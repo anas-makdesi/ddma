@@ -397,6 +397,9 @@ class BoundedDerivativeModel:
         return self.successor_bounds(idx, lo[:, :n], hi[:, :n], lo[:, n:], hi[:, n:])
 
 
+_W_CHUNK = 1_000_000  # step-2 pairs evaluated at once
+
+
 @renamed_keywords(Y="R")
 def estimate_derivative_bounds(
     Z,
@@ -425,10 +428,10 @@ def estimate_derivative_bounds(
     The guarantee of Proposition 9 (:func:`scenario_confidence`) holds with
     ``N = floor(K''/2)``, the number of independent pairs, and not with ``n_w_pairs``: the
     extra pairs share points, so they are not independent scenarios (Campi and Garatti
-    2008, Thm. 2.4, needs independent constraints). They can only make w larger, which keeps
-    the guarantee; this argument is new (see the Proposition 9 section of
-    ``docs/getting-started/concepts.md``). The confidence needs step 1 to use other points
-    than step 2, which is why the data are split.
+    2008, Thm. 2.4, needs independent constraints). That adding them keeps the guarantee
+    with the same N is new, unproven (R-0015). The confidence needs step 1 to use other
+    points than step 2, which is why the data are split. Step 2 uses every point of D'',
+    so its time grows with K; its memory does not (pairs are evaluated in chunks).
 
     ``w_weight`` multiplies the disturbance term of the LP cost (1 = equation (32) of the
     paper). Larger values trade slightly wider derivative bounds for a smaller disturbance
@@ -451,9 +454,10 @@ def estimate_derivative_bounds(
     R = R[:, None] if R.ndim == 1 else R
     K, n = Z.shape
     m = R.shape[1]
+    n_lp_pairs = int(n_lp_pairs)
     if R.shape[0] != K:
         raise ValueError(f"Z has {K} rows but R has {R.shape[0]}")
-    n_lp = min(K // 2, 2 * int(n_lp_pairs)) if n_lp_points is None else int(n_lp_points)
+    n_lp = min(K // 2, 2 * n_lp_pairs) if n_lp_points is None else int(n_lp_points)
     if n_lp < 2 or K - n_lp < 2:
         raise ValueError(f"need at least 2 points for each step; got K = {K}, n_lp_points = {n_lp}")
     perm = rng.permutation(K)
@@ -470,7 +474,6 @@ def estimate_derivative_bounds(
         return np.maximum(dz, 0), np.minimum(dz, 0), R[a] - R[b]
 
     P1, N1, dY1 = diffs(a1, b1)
-    P2, N2, dY2 = diffs(a2, b2)
     J_lo = np.zeros((m, n))
     J_hi = np.zeros((m, n))
     w = np.zeros(m)
@@ -490,8 +493,11 @@ def estimate_derivative_bounds(
             raise RuntimeError(f"LP for output {i} failed: {res.message}")
         J_hi[i] = res.x[n : 2 * n]
         J_lo[i] = np.minimum(res.x[:n], J_hi[i])  # J_lo <= J_hi up to solver tolerance
-        slack = dY2[:, i] - P2 @ J_hi[i] - N2 @ J_lo[i]
-        w[i] = max(0.5 * slack.max(), 0.0)
+    # step 2 in chunks, so that memory does not grow with K
+    for k0 in range(0, len(a2), _W_CHUNK):
+        P2, N2, dY2 = diffs(a2[k0 : k0 + _W_CHUNK], b2[k0 : k0 + _W_CHUNK])
+        slack = dY2 - P2 @ J_hi.T - N2 @ J_lo.T
+        w = np.maximum(w, 0.5 * slack.max(axis=0))
     if full_output:
         info = {"n_scenarios": N, "lp_pairs": (a1, b1), "w_pairs": (a2, b2)}
         return J_lo, J_hi, w, info

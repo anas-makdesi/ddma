@@ -763,30 +763,29 @@ h_i(\delta) = \tfrac12 \big( r^i - r'^i - \overline{J}_i^\star [z - z']^+ - \und
 \qquad V_i(w) = \Pr[\, h_i(\delta) > w \,],
 $$
 
-eq. (33) on the matching is $w_M = \max(0, \max_{k \le N} h_i(\delta_k))$, the solution of the
-scenario program (36) with one decision variable.
+eq. (33) on the matching, clipped at 0 as ddma does, is
+$w_M = \max(0, \max_{k \le N} h_i(\delta_k))$: the solution of the scenario program (36)
+with one decision variable and the fixed constraint $w \ge 0$ (ddma's addition).
 
-**Prop. 9 (verified at the source).** Given $D'$, the $\delta_k$ are independent with the
+**Prop. 9 (verified at the source).** The split and the matching are drawn without looking at
+the data values. Given $D'$, the $\delta_k$ are then independent with the
 law of a fresh pair, so Campi and Garatti 2008, Thm. 2.4 (`campi2008exact`) with $d = 1$
 gives $\Pr^N[V_i(w_M) > \varepsilon] \le (1 - \varepsilon)^N$. With
-$\varepsilon = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data, a
+$\varepsilon = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data and
+the random split, a
 fresh pair satisfies the growth inequality (31) with probability at least $\beta^{1/N}$
 ({func}`ddma.scenario_confidence`). $N$ counts independent pairs: pairs drawn with
 replacement from the same points, or step-1 points reused in step 2, are not covered, and
 an earlier version of ddma that did both reported a confidence that simulation showed to be
-false. The bound is attained when the program is fully supported (Campi and Garatti 2008),
-which the matching alone is in the test `tests/test_derivative_bound_confidence.py`.
+false. The bound can be attained: in the toy of `tests/test_derivative_bound_confidence.py`
+($V_i(0) > \varepsilon$ and a continuous $h_i$), $\Pr[V_i(w_M) > \varepsilon] = (1 - \varepsilon)^N$
+exactly, by direct calculation, and the test observes a failure rate of about $\beta$.
 The cost term `w_weight` of (32) does not matter: step 1 only has to be independent of
 $D''$.
 
-**Extra pairs (new, not in a source; [elementary]).** ddma also adds random pairs of
-$D''$ that share points, and uses $w_{\text{all}} = \max(0, \max h_i)$ over the matching
-and the extra pairs. Claim: the statement of Prop. 9 still holds with the same $N$.
-*Proof.* $w_{\text{all}} \ge w_M$ for every draw, because it is a maximum over a superset.
-$V_i$ is non-increasing in $w$. So $V_i(w_{\text{all}}) \le V_i(w_M)$ for every draw, the
-event $\{V_i(w_{\text{all}}) > \varepsilon\}$ is contained in $\{V_i(w_M) > \varepsilon\}$,
-and its probability is at most $(1 - \varepsilon)^N$. $\square$ Extra pairs therefore only
-make $w$ more conservative; they do not raise the confidence.
+**Extra pairs: new, unproven (R-0015).** ddma also adds random pairs of $D''$ that share
+points, and takes the maximum over the matching and the extra pairs. That the statement of
+Prop. 9 still holds with the same $N$ is ddma's own result, not in a source.
 
 For $m$ outputs, the union bound gives confidence $1 - m\beta$ and joint violation level
 $m(1 - \beta^{1/N})$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about

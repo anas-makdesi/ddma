@@ -166,8 +166,8 @@ def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_
     probability at least :math:`\\beta^{1/N}`. ``n_scenarios`` is :math:`N`, the number of
     independent pairs of the second step: :math:`\\lfloor K''/2 \\rfloor` for
     :func:`ddma.estimate_derivative_bounds` (``full_output=True`` returns it), not the number
-    of pairs drawn. That the extra pairs ddma adds keep the statement is ddma's own argument
-    (new, see the Concepts page). The statement is per output, so ``m`` outputs give
+    of pairs drawn. That the extra pairs ddma adds keep the statement is new, unproven
+    (R-0015). The statement is per output, so ``m`` outputs give
     :math:`1 - m\\beta` by the union bound, and the violation level of all outputs together
     is at most :math:`m (1 - \\beta^{1/N})` by the same bound. It assumes independent,
     identically distributed data points. It does not say that the bounds hold everywhere,
