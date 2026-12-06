@@ -38,11 +38,13 @@ import itertools
 import numpy as np
 
 from ._box_lp import max_min_affine
+from ._deprecation import deprecated_attribute, renamed_keywords
 from .partitioned import PartitionedSimulatingMap, _core
 
 __all__ = ["SignMatrixComponent", "GrowthComponent", "sign_patterns"]
 
 
+@renamed_keywords(g_lo="J_lo", g_hi="J_hi")
 def sign_patterns(J_lo, J_hi, which: str = "all"):
     """Slope vectors a (L, n) and sign patterns s (L, n) of the monotone transforms.
 
@@ -87,6 +89,13 @@ def _check_bounds(J_lo, J_hi):
 class SignMatrixComponent:
     """Approaches 2 ("box") and 3 ("lp"); approach 1 with ``which="two"``."""
 
+    # deprecated names (roadmap M1.6)
+    g_lo = deprecated_attribute("g_lo", "J_lo")
+    g_hi = deprecated_attribute("g_hi", "J_hi")
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    @renamed_keywords(g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
     def __init__(
         self,
         partition,
@@ -176,6 +185,13 @@ class GrowthComponent:
     relative).
     """
 
+    # deprecated names (roadmap M1.6)
+    g_lo = deprecated_attribute("g_lo", "J_lo")
+    g_hi = deprecated_attribute("g_hi", "J_hi")
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    @renamed_keywords(g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
     def __init__(self, partition, J_lo, J_hi, w_lo, w_hi, final="box", local=None, backend="auto"):
         self.partition = partition
         self.J_lo, self.J_hi = _check_bounds(J_lo, J_hi)

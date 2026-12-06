@@ -212,8 +212,8 @@ for method in ("all_matrix", "growth"):
         A_hi,
         B_lo,
         B_hi,
-        d_lo=-0.005,
-        d_hi=0.005,
+        w_lo=-0.005,
+        w_hi=0.005,
         method=method,
         local="slab" if method == "growth" else None,
     )
@@ -264,8 +264,8 @@ mdl = BoundedDerivativeModel.from_data(
     A_hi,
     B_lo,
     B_hi,
-    d_lo=-0.005,
-    d_hi=0.005,
+    w_lo=-0.005,
+    w_hi=0.005,
     method="growth",
     local="slab",
 )
@@ -304,8 +304,8 @@ mdl = BoundedDerivativeModel.from_data(
     p_["A_hi"],
     p_["B_lo"],
     p_["B_hi"],
-    d_lo=-0.005,
-    d_hi=0.005,
+    w_lo=-0.005,
+    w_hi=0.005,
     method="growth",
     local="slab",
 )
@@ -323,8 +323,8 @@ mf = BoundedDerivativeModel.from_data(
     p_["A_hi"],
     p_["B_lo"],
     p_["B_hi"],
-    d_lo=-0.005,
-    d_hi=0.005,
+    w_lo=-0.005,
+    w_hi=0.005,
     method="all_matrix",
     features=feats,
 )
@@ -407,8 +407,8 @@ m2 = BoundedDerivativeModel.from_data(
     p_["A_hi"],
     p_["B_lo"],
     p_["B_hi"],
-    d_lo=-0.005,
-    d_hi=0.005,
+    w_lo=-0.005,
+    w_hi=0.005,
 )
 idx = joint.all_indices()
 clo, chi = joint.cell_bounds(idx)

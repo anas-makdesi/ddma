@@ -33,7 +33,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._bd_components import GrowthComponent
-from ._deprecation import deprecated_attribute, renamed_keywords
+from ._deprecation import renamed_keywords
 from .partition import RectangularPartition
 
 __all__ = ["GrowthMap"]
@@ -59,12 +59,6 @@ class GrowthMap(GrowthComponent):
         (-inf / +inf where the data say nothing yet).
     n_data : number of data points added.
     """
-
-    # deprecated names (roadmap M1.6)
-    g_lo = deprecated_attribute("g_lo", "J_lo")
-    g_hi = deprecated_attribute("g_hi", "J_hi")
-    d_lo = deprecated_attribute("d_lo", "w_lo")
-    d_hi = deprecated_attribute("d_hi", "w_hi")
 
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
     #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given

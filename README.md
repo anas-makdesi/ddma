@@ -41,7 +41,7 @@ rng = np.random.default_rng(0)
 Z = rng.uniform(0, 3, size=(25, 1))
 Y = Z**2 + rng.uniform(-0.5, 0.5, size=Z.shape)
 
-S = MinimalSimulatingMap(Z, Y, d_lo=-0.5, d_hi=0.5)  # assumptions: increasing, |d| <= 0.5
+S = MinimalSimulatingMap(Z, Y, w_lo=-0.5, w_hi=0.5)  # assumptions: increasing, |w| <= 0.5
 lo, hi = S.bounds([[1.5]])
 print(f"guaranteed: f(1.5) + d in [{lo[0, 0]:.2f}, {hi[0, 0]:.2f}]")  # true: [1.75, 2.75]
 ```

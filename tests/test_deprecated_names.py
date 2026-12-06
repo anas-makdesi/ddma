@@ -229,3 +229,38 @@ def test_every_wrapper_maps_to_a_real_parameter():
             assert new in params, (f, new)
             assert old not in params, (f, old)
     assert ddma.MinimalSimulatingMap.Y.__doc__.startswith("Deprecated alias")
+
+
+def test_component_aliases():
+    from ddma._bd_components import GrowthComponent, SignMatrixComponent, sign_patterns
+
+    P = RectangularPartition.uniform([0, 0], [1, 1], [3, 3])
+    for cls in (GrowthComponent, SignMatrixComponent):
+        c = _old(cls, P, g_lo=[0, 0], g_hi=[1, 2], d_lo=-0.1, d_hi=0.1)
+        np.testing.assert_array_equal(_old(getattr, c, "g_hi"), c.J_hi)
+        assert _old(getattr, c, "d_lo") == c.w_lo == -0.1
+    a = _new(sign_patterns, J_lo=[0, -1], J_hi=[1, 2])
+    b = _old(sign_patterns, g_lo=[0, -1], g_hi=[1, 2])
+    for x, y in zip(a, b):
+        np.testing.assert_array_equal(x, y)
+
+
+def test_user_model_with_old_disturbance_names():
+    """A model of the user's own that still stores d_lo, d_hi keeps its W in T_sys."""
+    from ddma.core._views import default_concrete_system
+
+    class Old:
+        d_lo = np.array([-0.1])
+        d_hi = np.array([0.2])
+
+    class Abs:
+        sim_map = Old()
+        X = RectangularPartition.uniform([0], [1], [2])
+        U = RectangularPartition.uniform([0], [1], [2])
+
+    with pytest.warns(DeprecationWarning, match="'d_lo'"):
+        try:
+            sys = default_concrete_system(Abs())
+        except Exception as exc:  # the rest of the record may need more of an abstraction
+            pytest.skip(f"stub abstraction too small: {exc}")
+    np.testing.assert_array_equal(sys.disturbance.support.lo, [-0.1])

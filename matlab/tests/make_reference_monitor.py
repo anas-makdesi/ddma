@@ -84,8 +84,8 @@ def main():
         c_Z=Z,
         c_Y=Y,
         c_viol=viol_array(v),
-        c_dlo=mon.d_lo[None, :],
-        c_dhi=mon.d_hi[None, :],
+        c_dlo=mon.w_lo[None, :],
+        c_dhi=mon.w_hi[None, :],
         c_nchanges=float(len(mon.changes)),
     )
 
@@ -188,8 +188,8 @@ def main():
                 key + "Z": Z,
                 key + "y": y[:, None],
                 key + "viol": viol_array(v),
-                key + "dlo": mon.d_lo[None, :],
-                key + "dhi": mon.d_hi[None, :],
+                key + "dlo": mon.w_lo[None, :],
+                key + "dhi": mon.w_hi[None, :],
                 key + "fallback": float(mon.fallback_active),
                 key + "since": float(-1 if mon._fallback_since is None else mon._fallback_since),
             }

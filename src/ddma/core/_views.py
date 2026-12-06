@@ -7,6 +7,8 @@ and wraps it in the core records, so no existing result changes.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from .._deprecation import renamed_keywords
@@ -220,9 +222,19 @@ def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
     m = abs_.sim_map
     w = None
-    if getattr(m, "w_lo", None) is not None:
-        lo = np.broadcast_to(np.asarray(m.w_lo, float), (abs_.X.ndim,))
-        hi = np.broadcast_to(np.asarray(m.w_hi, float), (abs_.X.ndim,))
+    w_lo, w_hi = getattr(m, "w_lo", None), getattr(m, "w_hi", None)
+    if w_lo is None and getattr(m, "d_lo", None) is not None:
+        # a user model with the names used before roadmap M1.6
+        warnings.warn(
+            "model attributes 'd_lo', 'd_hi' are deprecated, use 'w_lo', 'w_hi'; see the "
+            "notation table of the Concepts page (roadmap M1.6)",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        w_lo, w_hi = m.d_lo, m.d_hi
+    if w_lo is not None:
+        lo = np.broadcast_to(np.asarray(w_lo, float), (abs_.X.ndim,))
+        hi = np.broadcast_to(np.asarray(w_hi, float), (abs_.X.ndim,))
         w = Uncertainty(support=Box(lo, hi))
     return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name="T_sys")
 

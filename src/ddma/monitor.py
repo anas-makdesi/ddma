@@ -12,8 +12,8 @@ output i and input j, plus a disturbance width per output:
     sign +1         ->  df_i/dz_j in [0, +inf)
     sign -1         ->  df_i/dz_j in (-inf, 0]
     sign 0          ->  df_i/dz_j in [0, 0]       (f_i does not depend on z_j)
-    bounded slopes  ->  df_i/dz_j in [g_lo_ij, g_hi_ij]
-    disturbance     ->  theta_i = d_hi_i - d_lo_i
+    bounded slopes  ->  df_i/dz_j in [slope_lo_ij, slope_hi_ij]
+    disturbance     ->  theta_i = w_hi_i - w_lo_i
 
 Two data points a, b (with y = f(z) + d, d in [w_lo, w_hi]) are consistent with these
 assumptions if and only if, for every output i,
