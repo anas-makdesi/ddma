@@ -180,7 +180,7 @@ own symbol is given in the last column.
 
 | symbol | meaning | source | code today |
 |---|---|---|---|
-| $F : Z \rightrightarrows \mathbb{R}^{n_r}$, $F(z) = f(z) + W$ | set-valued map that generated the data (only for learned models, never a transition map) | TAC 2024 | |
+| $F : Z \rightrightarrows \mathbb{R}^{n_r}$, $F(z) = f(z) + W$ | set-valued map that generated the data (only for learned models, never a transition map); ddma's record also allows the general form $F(z) = \{f(z, w) : w \in W\}$ (a ddma generalisation, new) | TAC 2024 | {class}`~ddma.core.SetValuedMap` |
 | $S$, $S_m$ | a simulating map ($F \subseteq S$), the minimal one | TAC 2024, Def. 3, 4 | {class}`~ddma.MinimalSimulatingMap` |
 | $\sigma$, $\sigma_m$ | simulating map on a partition | TAC 2024 | {class}`~ddma.PartitionedSimulatingMap` |
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |

@@ -42,8 +42,8 @@ def benchmark() -> Benchmark:
         system=LinearSystem(
             A,
             B,
-            C,
-            U,
+            state_space=C,
+            input_space=U,
             E=E,
             disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
             state_names=("T1", "T2"),

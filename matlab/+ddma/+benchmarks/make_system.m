@@ -18,8 +18,15 @@ X = o.state_space; if isempty(X), X = whole(n_x); end
 U = o.input_space; if isempty(U), U = whole(n_u); end
 names = {'state_names', o.state_names, 'input_names', o.input_names, ...
     'disturbance_names', o.disturbance_names};
+if ~isempty(o.tau) && ~strcmp(time, 'discrete')
+    warning('ddma:benchmarks:tau', ['tau is not part of a %s record: put it in the ' ...
+        'entry''s setup.tau'], time);
+end
 switch time
     case 'map'
+        if ~isempty(o.known_part)
+            error('ddma:benchmarks:make_system', 'known_part is for discrete time only');
+        end
         if n_x ~= 0, error('ddma:benchmarks:make_system', 'a static map has no state (n_x = 0)'); end
         n_r = o.n_r; if isempty(n_r), n_r = 1; end
         s = ddma.set_valued_map(@(Z, W) dynamics(zeros(size(Z, 1), 0), Z, W), U, n_r, ...

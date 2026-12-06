@@ -120,6 +120,15 @@ def _n_w_of(disturbance, n_w):
     return d
 
 
+def _labels(names) -> tuple:
+    """Labels as a tuple of strings; a single string is one label (not its letters)."""
+    if names is None:
+        return ()
+    if isinstance(names, str):
+        return (names,)
+    return tuple(names)
+
+
 def _as_uncertainty(w):
     """A set given for the disturbance or the noise is its support."""
     if w is None or isinstance(w, Uncertainty):
@@ -132,7 +141,7 @@ class _PointSystem(_SignatureMixin):
 
     def __post_init__(self):
         for k in ("state_names", "input_names", "disturbance_names"):
-            object.__setattr__(self, k, tuple(getattr(self, k, ())))
+            object.__setattr__(self, k, _labels(getattr(self, k, ())))
         object.__setattr__(self, "disturbance", _as_uncertainty(self.disturbance))
         object.__setattr__(self, "measurement_noise", _as_uncertainty(self.measurement_noise))
         object.__setattr__(self, "n_w", _n_w_of(self.disturbance, self.n_w))

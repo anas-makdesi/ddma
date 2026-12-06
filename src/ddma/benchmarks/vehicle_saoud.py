@@ -21,7 +21,8 @@ with :math:`m = 1370` kg, :math:`f_0 = 51.0709` N, :math:`f_2 = 0.4161` N sÂ²/mÂ
   :math:`d \\in [u_{min}, u_{max}]` is the disturbance.
 
 The source samples both with :math:`\\tau = 0.5` s but does not say how; the entries give the
-vector field (``time = "continuous"``, ``tau = 0.5``). No reproduction script yet.
+vector field (a :class:`~ddma.core.ContinuousTimeSystem`, with ``setup["tau"] = 0.5``). No
+reproduction script yet.
 """
 
 import numpy as np

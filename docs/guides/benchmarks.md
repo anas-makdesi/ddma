@@ -20,7 +20,7 @@ b.system.step(x, u, w)  # one step (or a batch of rows)
 b.system.simulate(x0, U, W)  # a trajectory
 b.sets["X"] is b.system.state_space  # True: the sets X and U are the system's
 b.noise.process  # the disturbance set W, a view of b.system.disturbance
-X, U, Xnext = b.sample_data(rng, 10_000)  # data drawn as in the source
+X, U, Xnext = b.sample_data(rng, 10_000)  # uniform data (the source's law, where it gives one)
 data = b.sample_transitions(rng, 10_000)  # the same draw as a ddma.TransitionData (M1.4)
 b.source.key, b.source.location  # 'makdesi2024datadriven', 'Section V-C, eq. (40)'
 ```
@@ -114,12 +114,19 @@ fit without changing it:
 - `system` is a `ddma.core.DiscreteTimeSystem`, `ContinuousTimeSystem` or `LinearSystem`
   (with the state and input sets, a time-domain object, the disturbance and any measurement
   noise), or, for the two static maps, a `ddma.core.SetValuedMap`
-  $F(z) = \{f(z, w) : w \in W\}$ with `evaluate(z, w)`. The time domain is an object:
-  `DiscreteTime(period=tau)` when a discrete-time model was sampled from a continuous-time
-  one; ask with `ddma.core.is_discrete_time(b)`, `is_continuous_time`, `is_static_map`.
-  `system.known_part` holds a known part $g$ when the source has one.
+  $F(z) = \{f(z, w) : w \in W\}$ (here $f(z) + W$) with `evaluate(z, w)`. The time domain
+  is an object; ask with `ddma.core.is_discrete_time(b)`, `is_continuous_time`,
+  `is_static_map`. `DiscreteTime(period=tau)` carries the step the M0.3 record gave as `tau`
+  (`lorenz_tac`, `acc_force_ifac`, `unicycle_mpc_online`); the three cruise-control entries
+  are Euler models too, with their step `T0` in `setup["parameters"]` and no period on the
+  time domain. `system.known_part` holds a known part $g$ when the source has one.
 - `sets["X"]` and `sets["U"]` (`sets["Z"]` for a map) are the system's own sets; the data
   domains `X_data`, `U_data` and the specification sets stay in `sets`.
+- The signature defaults of the core records are ddma conventions, not values read from the
+  sources: outputs $Y = X$ with $H$ the identity, initial set $X_0 = X$, and a uniform draw
+  on $W$ where the source gives no data law. For example, `thermal_two_zone` has $X_0$ equal
+  to the comfort band (the manuscript starts from its set $S_0$), and `unicycle_mpc_safe`
+  has $X_0 = X$ (the source starts at $(0.3, 0.3)$, in `setup["start"]`).
 - Sets are objects with `contains`; boxes and finite sets (the modes of switched
   systems) also have `dim` and `sample`, which the core set protocol treats as optional
   capabilities; zonotopes or polytopes add a new set type, not a new field.

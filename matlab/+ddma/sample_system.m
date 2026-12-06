@@ -20,9 +20,11 @@ f = T.vector_field;
 step = @(x, u, w) ddma.internal.rk4(f, x, u, w, tau, substeps);
 args = {'disturbance', T.disturbance, 'n_w', T.n_w, 'output_space', T.output_space, ...
         'initial', T.initial, 'time', ddma.discrete_time(tau), ...
-        'measurement_noise', T.measurement_noise, 'name', name, ...
-        'state_names', T.state_names, 'input_names', T.input_names, ...
-        'disturbance_names', T.disturbance_names};
+        'measurement_noise', T.measurement_noise, 'name', name};
+labels = {'state_names', 'input_names', 'disturbance_names'};
+for k = 1:numel(labels)  % structs built before the labels existed have none
+    if isfield(T, labels{k}), args = [args, {labels{k}, T.(labels{k})}]; end
+end
 if ~strcmp(T.output_name, 'identity_output'), args = [args, {'output', T.output}]; end
 D = ddma.discrete_time_system(step, T.state_space, T.input_space, args{:});
 if isempty(T.output_space), D.output_space = []; end  % an unset Y stays unset

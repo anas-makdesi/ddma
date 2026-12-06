@@ -1,10 +1,12 @@
 """Static set-valued maps (roadmap M1.5): the targets of the model task.
 
 A :class:`SetValuedMap` is :math:`F : Z \\rightrightarrows \\mathbb{R}^{n_r}`,
-:math:`F(z) = \\{f(z, w) : w \\in W\\}`: a map with no state and no time, such as the scalar
-maps of TAC 2024 (Sec. V-A, eq. (37)) and of the thesis (eq. (3.36)), where
-:math:`f(z, w) = F_0(z) + w`. The core interface spec makes such a map a record of its own,
-not a system with :math:`n_x = 0` (review M11); its ``time`` is the
+:math:`F(z) = \\{f(z, w) : w \\in W\\}`: a map with no state and no time. The maps of the
+sources have the additive form :math:`F(z) = f(z) + W` of the Concepts page (TAC 2024, Sec. V-A,
+eq. (37); thesis, eq. (3.36)), i.e. :math:`f(z, w)` is the value plus :math:`w`; the general
+form with a non-additive :math:`w` is a generalisation of ddma (new). The core interface spec
+makes such a map a record of its own, not a system with :math:`n_x = 0` (review M11); its
+``time`` is the
 :class:`~ddma.core.StaticMap` marker, so :func:`ddma.core.is_static_map` recognises it. The
 class design is new (core interface spec, 6 Dec 2026). MATLAB: ``ddma.set_valued_map``.
 """
@@ -17,7 +19,15 @@ from typing import Any
 
 import numpy as np
 
-from .statespace import _as_uncertainty, _dim, _n_w_of, _rows, _sample_set, _sample_uncertainty
+from .statespace import (
+    _as_uncertainty,
+    _dim,
+    _labels,
+    _n_w_of,
+    _rows,
+    _sample_set,
+    _sample_uncertainty,
+)
 from .timedomain import StaticMap
 
 __all__ = ["SetValuedMap"]
@@ -65,7 +75,7 @@ class SetValuedMap:
         if _dim(sup) is not None and _dim(sup) != self.n_w:
             raise ValueError(f"n_w is {self.n_w} but the disturbance support has dim {_dim(sup)}")
         for k in ("input_names", "disturbance_names", "value_names"):
-            object.__setattr__(self, k, tuple(getattr(self, k)))
+            object.__setattr__(self, k, _labels(getattr(self, k)))
 
     @property
     def time(self) -> StaticMap:
@@ -91,7 +101,8 @@ class SetValuedMap:
     def evaluate(self, z, w=None) -> np.ndarray:
         """:math:`f(z, w)` for one point (1-D ``z``) or rows (2-D ``z``); ``w`` defaults to
         zero, and a single row of ``w`` is used for every ``z``. One point gives a 1-D
-        array of length n_r."""
+        array of length n_r. With the default, the value lies in :math:`F(z)` only when
+        :math:`0 \\in W` (true for every benchmark entry)."""
         single = np.ndim(z) <= 1
         za = np.asarray(z, dtype=float)
         k = 1 if single else za.shape[0]

@@ -11,6 +11,7 @@ deprecated factory that returns the core class.
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -82,18 +83,28 @@ def System(
       the regressor :math:`z` in place of the input, and ``dynamics(x, z, w)`` called with
       an empty ``x``.
 
-    The spaces default to the whole space (an unbounded :class:`Box`) when not given;
-    ``disturbance`` is the set or :class:`~ddma.core.Uncertainty` of :math:`w`. Emits a
-    ``DeprecationWarning``: build the core classes directly. Kept for one minor release.
+    The spaces default to the whole space (an unbounded :class:`Box`) when not given; a
+    :class:`Benchmark` built from such a system takes ``sets["X"]``, ``sets["U"]`` (or
+    ``sets["Z"]``) as the system's sets. ``disturbance`` is the set or
+    :class:`~ddma.core.Uncertainty` of :math:`w`: give it here, since the record no longer
+    takes ``noise=``. Emits a ``DeprecationWarning``: build the core classes directly. Kept
+    for one minor release.
     """
     warnings.warn(
         "ddma.benchmarks.System is deprecated: build ddma.core.DiscreteTimeSystem, "
-        "ContinuousTimeSystem or SetValuedMap directly",
+        "ContinuousTimeSystem or SetValuedMap directly (pass the disturbance set as "
+        "disturbance=; Benchmark no longer takes noise=)",
         DeprecationWarning,
         stacklevel=2,
     )
     if time not in TIME_DOMAINS:
         raise ValueError(f"time must be one of {TIME_DOMAINS}, got {time!r}")
+    if tau is not None and time != "discrete":
+        warnings.warn(
+            f"tau is not part of a {time} record: put it in the benchmark's setup['tau']",
+            UserWarning,
+            stacklevel=2,
+        )
 
     def whole(n):
         return Box(np.full(n, -np.inf), np.full(n, np.inf))
@@ -102,17 +113,23 @@ def System(
         if n_x != 0:
             raise ValueError("a static map has no state (n_x = 0)")
 
+        if known_part is not None:
+            raise ValueError("known_part is defined for discrete-time systems only")
+
         def f(z, w):
             return dynamics(np.zeros((z.shape[0], 0)), z, w)
 
-        return SetValuedMap(
-            f,
-            whole(n_u) if input_space is None else input_space,
-            n_r=n_r if n_r is not None else 1,
-            disturbance=disturbance,
-            n_w=n_w,
-            input_names=input_names,
-            disturbance_names=disturbance_names,
+        return _whole(
+            input_space is None,
+            SetValuedMap(
+                f,
+                whole(n_u) if input_space is None else input_space,
+                n_r=n_r if n_r is not None else 1,
+                disturbance=disturbance,
+                n_w=n_w,
+                input_names=input_names,
+                disturbance_names=disturbance_names,
+            ),
         )
     common = {
         "disturbance": disturbance,
@@ -123,13 +140,40 @@ def System(
     }
     X = whole(n_x) if state_space is None else state_space
     U = whole(n_u) if input_space is None else input_space
+    whole = state_space is None or input_space is None
     if time == "discrete":
-        return DiscreteTimeSystem(
-            dynamics, X, U, known_part=known_part, time=DiscreteTime(period=tau), **common
+        return _whole(
+            whole,
+            DiscreteTimeSystem(
+                dynamics, X, U, known_part=known_part, time=DiscreteTime(period=tau), **common
+            ),
         )
     if known_part is not None:
         raise ValueError("known_part is defined for discrete-time systems only")
-    return ContinuousTimeSystem(dynamics, X, U, **common)
+    return _whole(whole, ContinuousTimeSystem(dynamics, X, U, **common))
+
+
+def _whole(flag: bool, system):
+    """Mark a system the deprecated factory built on the whole space, so that
+    :class:`Benchmark` takes the entry's sets as its sets."""
+    if flag:
+        object.__setattr__(system, "_ddma_whole_space", True)
+    return system
+
+
+def _adopt_sets(system, sets):
+    """A factory-built system (on the whole space) with the entry's sets as its sets."""
+    if not getattr(system, "_ddma_whole_space", False):
+        return system
+    if isinstance(system, SetValuedMap):
+        return dataclasses.replace(system, domain=sets.get("Z", system.domain))
+    return dataclasses.replace(
+        system,
+        state_space=sets.get("X", system.state_space),
+        input_space=sets.get("U", system.input_space),
+        output_space=None,
+        initial=None,
+    )
 
 
 @dataclass(frozen=True)
@@ -260,6 +304,7 @@ class Benchmark:
                 f"SetValuedMap, got {type(self.system).__name__}"
             )
         sets = dict(self.sets or {})
+        object.__setattr__(self, "system", _adopt_sets(self.system, sets))
         for key, space in self._views().items():
             if key in sets and not _core_sets.same_set(sets[key], space):
                 raise ValueError(f'sets["{key}"] differs from the system\'s set')
@@ -299,7 +344,9 @@ class Benchmark:
         return TransitionData(*self.sample_data(rng, n))
 
     def sample_data(self, rng: np.random.Generator, n: int):
-        """Draw ``n`` transitions as the source did: uniform on the data domains and on W.
+        """Draw ``n`` transitions: uniform on the data domains and on W, as the source did where
+        it states its data law (``setup["data_law"]``); elsewhere the uniform draw is a choice
+        of ddma.
 
         Returns ``(X, U, Xnext)`` for a discrete-time system (``X`` has ``n_x = 0`` columns for
         a static map, ``U`` holds the regressors and ``Xnext`` the map's values). The draw

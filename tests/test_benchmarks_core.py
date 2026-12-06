@@ -139,7 +139,7 @@ def test_deprecated_system_factory_returns_core_classes():
     assert np.all(np.isinf(d.state_space.lo)) and d.n_x == 1 and d.n_w == 0
     np.testing.assert_array_equal(d.step([2.0], [1.0]), [2.0])
     with pytest.warns(DeprecationWarning):
-        c = System(f, "continuous", 1, 1, 0, tau=0.5)
+        c = System(f, "continuous", 1, 1, 0)
     assert isinstance(c, core.ContinuousTimeSystem)
     with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="known_part"):
         System(f, "continuous", 1, 1, 0, known_part=lambda x, u: x)
@@ -210,3 +210,42 @@ def test_names_are_kept_through_sampling():
     lin = core.LinearSystem([[0.5]], [[1.0]], Box([0], [1]), Box([0], [1]), state_names=["x"])
     assert lin.state_names == ("x",) and lin.as_discrete_time_system().state_names == ("x",)
     assert "state_names" not in lin.to_dict()
+
+
+def test_deprecated_factory_keeps_m03_style_records_working():
+    """An M0.3-style call (no spaces) plus the entry's sets gives a record on those sets."""
+    X, U = Box([0.0], [1.0]), Box([-1.0], [1.0])
+    with pytest.warns(DeprecationWarning):
+        s = System(lambda x, u, w: 0.5 * x + 0.1 * u + w, "discrete", 1, 1, 1, disturbance=X)
+    b = Benchmark(
+        id="t",
+        catalogue_id="T",
+        title="t",
+        system=s,
+        sets={"X": X, "U": U},
+        spec=Specification("none"),
+        tags=(),
+        source=Source("makdesi2026synthesis", "test"),
+    )
+    assert b.system.state_space is X and b.system.input_space is U
+    assert b.system.initial is X and b.system.output_space is X
+    assert b.noise.kind == "bounded"
+    assert b.sample_data(np.random.default_rng(0), 4)[2].shape == (4, 1)
+    with pytest.warns(DeprecationWarning):
+        m = System(lambda x, z, w: z[:, :1] + w, "map", 0, 2, 1, n_r=1, disturbance=X)
+    Z = Box([0, 0], [1, 1])
+    bm = dataclasses.replace(b, system=m, sets={"Z": Z})
+    assert bm.system.domain is Z and bm.sets["Z"] is Z
+    with pytest.warns(DeprecationWarning), pytest.warns(UserWarning, match="setup"):
+        System(lambda x, u, w: x, "continuous", 1, 1, 0, tau=0.5)
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="known_part"):
+        System(lambda x, z, w: z, "map", 0, 1, 0, known_part=lambda x, u: x)
+
+
+def test_a_single_label_string_is_one_label():
+    s = core.DiscreteTimeSystem(
+        lambda x, u, w: x, Box([0], [1]), Box([0], [1]), state_names="theta"
+    )
+    assert s.state_names == ("theta",)
+    m = core.SetValuedMap(lambda z, w: z, Box([0], [1]), input_names="z")
+    assert m.input_names == ("z",)
