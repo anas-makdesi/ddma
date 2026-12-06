@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Concepts page, Step 2: the abstraction is no longer said to match every real trajectory. Thesis Thm. 3 gives an alternating simulation, which transfers closed-loop properties under controllers that use enabled pairs; it does not transfer verification of all behaviours. Docs only.
 - `ddma.benchmarks.System` and `ddma.benchmarks.Box` are now documented as provisional: they may change without a deprecation period until roadmap item M1.5, when the benchmark records switch to the core system and set classes. Roadmap items M1.1, M1.3 and M1.5 reworded after the core interface design (optional relation, precision with ε and δ, outputs, initial sets, time-domain objects, partition protocol). Docs only; no computed result changes.
 - `ddma.benchmarks` records are now read-only all the way down: nested `setup` and `reported` values (dicts, lists, arrays) are frozen copies, so changing one record can no longer change later `get()` results. Nested lists are now tuples. No computed result changes.
 - Bibliography: Allgöwer's name corrected in `alanwar2023datadriven`; `megawati2015bisimulation` replaced by the confirmed journal version `megawati2018bisimulation` (Int. J. Control 91(1), 2018).

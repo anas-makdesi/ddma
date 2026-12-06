@@ -82,12 +82,17 @@ $q$ under every input in $p$; the abstraction ({class}`~ddma.SymbolicAbstraction
 cells that box meets. A pair whose box leaves the grid is disabled: ddma cannot say where it
 goes.
 
-This finite system **over-approximates** the real one: every real trajectory is matched by a
-trajectory of the abstraction, which is enough to transfer verification results. Controllers
-transfer because the abstraction is moreover related to the real system by an **alternating
-simulation** (thesis, Thm. 3; see [Definitions](#definitions)): for every input cell the abstraction allows, every input in it
-keeps the real successor inside a cell the abstraction predicts. A controller synthesized on
-the abstraction is therefore correct for the real system.
+This finite system **over-approximates** the real one on the pairs it enables: for every
+input cell $p$ enabled at $q$, every real successor of every state in $X_q$ under every input
+in $U_p$ lies in a cell the abstraction stores. In the terms of the
+[Definitions](#definitions), the abstraction is related to the real system by an
+**alternating simulation** (thesis, Thm. 3), and a controller synthesized on the abstraction
+is therefore correct for the real system.
+
+The relation does not say that every real trajectory has a counterpart in the abstraction:
+an input that the real system could use may belong to a disabled pair. So what transfers is
+every property of the closed loop under a controller that uses enabled pairs only, not a
+verification result about all behaviours of the real system.
 
 ## Step 3: a certified controller
 
