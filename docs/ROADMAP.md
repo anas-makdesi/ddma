@@ -28,7 +28,9 @@ merges. Pull requests that only reword the plan (such as
 - **No silent change of results.** Milestones M0 and M1 change no number that ddma
   computes; the reproduction numbers, the tests and the MATLAB reference files stay valid.
   Any pull request that changes a computed result or a mathematical behaviour says so and
-  waits for the maintainer's go-ahead.
+  waits for the maintainer's go-ahead. One M1 exception, approved:
+  [#34](https://github.com/anas-makdesi/ddma/pull/34) changed the confidence of estimated
+  derivative bounds (and the numbers that depend on it), because the old one did not hold.
 - **Python and MATLAB together.** Every feature ships in both languages with the same
   results, checked in CI ([parity](PARITY.md)). Shared numerical work goes into the C++
   core.
@@ -115,6 +117,28 @@ Follow-ups from M1:
   half-open cell (sound towards $T_{\text{sys}}$). Found by the M1.3 math review; finite
   inputs are not affected.
 
+Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
+[#38](https://github.com/anas-makdesi/ddma/pull/38) and
+[#39](https://github.com/anas-makdesi/ddma/pull/39)):
+
+- **Harness soundness.** The one-step invariance check draws test states uniformly, so a
+  method that ignores the disturbance can pass (the failures sit near the set's boundary): add
+  a boundary-focused check. Also: an empty or vacuous result (infinite bounds, empty set)
+  still shows a full guarantee; `mu` can be lowered by bounding fewer points; tables use one
+  seed; there is no task-level applicability check; `monotone_envelope` runs on no entry and
+  no test pins the number of runs per method; the harness writes its guarantee summaries by
+  hand instead of deriving them from the core records, and they disagree in places.
+- **Core extensibility.** Capability checks by `isinstance` answer wrongly for
+  `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
+  sampling; benchmark records accept a closed list of system classes and specification
+  kinds; per-kind behaviour (δ > 0, refinement, falsifier) sits in module tables outside the
+  relation registry; the cell-membership witness does not use the partition protocol (see
+  M3.2).
+- **Results that change behaviour** (need the maintainer's go-ahead): the deprecated keyword
+  `n_w_pairs` of `scenario_confidence` and `estimated_bounds_assumptions` changed meaning in
+  #34 and should raise instead of being renamed; `LinearSystem.successor_box` returns NaN
+  for unbounded boxes.
+
 ## M1: Core records and contracts
 
 Goal: lay the general core under the existing code. Each concept arrives with two working
@@ -150,8 +174,8 @@ the method notes against the published version.
 
 | Item | Pull request | Done when | Status |
 |---|---|---|---|
-| M3.1 | **Set protocol** with two instances, boxes and zonotopes; every set has a box hull so the existing kernels keep working. | Box results unchanged; zonotope operations tested against exact cases. | planned |
-| M3.2 | **Partition protocol**: today's rectangular partition plus a second partition (non-uniform or adaptive cells). | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | planned |
+| M3.1 | **Set protocol** with two instances, boxes and zonotopes, on the core set protocol of M1.1 (`contains` only, with optional capabilities); a box hull is one such capability, used by the existing kernels where a set has it, not a requirement on every set. | Box results unchanged; zonotope operations tested against exact cases. | planned |
+| M3.2 | **Second partition**: a non-uniform or adaptive partition on the partition protocol of M1.3 (`ddma.core.Partition`); the cell-membership witness, `FiniteSystem` and `SymbolicAbstraction` then use the protocol instead of `RectangularPartition`. | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | planned |
 | M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. | planned |
 
 ## M4: Stochastic systems and interval MDPs
@@ -172,7 +196,7 @@ the method notes against the published version.
 | M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. | planned |
 | M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | planned |
 | M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. | planned |
-| M5.5 | **Layout.** The core moves into `ddma.core`, external methods live in `ddma.methods` (one module per paper), with deprecated aliases for every moved name. | No user-visible break within one minor release. | planned |
+| M5.5 | **Layout.** External methods live in `ddma.methods` (one module per paper), and the remaining core classes at the top level (models, `SymbolicAbstraction`, `Controller`) move into `ddma.core` (which exists since M1.1), with deprecated aliases for every moved name. | No user-visible break within one minor release. | planned |
 
 ## M6: Breadth
 

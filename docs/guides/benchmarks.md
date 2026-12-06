@@ -169,9 +169,10 @@ fit without changing it:
   domains `X_data`, `U_data` and the specification sets stay in `sets`.
 - The signature defaults of the core records are ddma conventions, not values read from the
   sources: outputs $Y = X$ with $H$ the identity, initial set $X_0 = X$, and a uniform draw
-  on $W$ where the source gives no data law. For example, `thermal_two_zone` has $X_0$ equal
-  to the comfort band (the manuscript starts from its set $S_0$), and `unicycle_mpc_safe`
-  has $X_0 = X$ (the source starts at $(0.3, 0.3)$, in `setup["start"]`).
+  on $W$ where the source gives no data law. Where the source states an initial set, the
+  entry uses it (see "Initial sets" above: `unicycle_mpc_safe` starts at $(0.3, 0.3)$; leaving
+  the heading free in $[-\pi/2, \pi/2]$ is ddma's choice, the source gives no initial
+  heading set).
 - Sets are objects with `contains`; boxes and finite sets (the modes of switched
   systems) also have `dim` and `sample`, which the core set protocol treats as optional
   capabilities; zonotopes or polytopes add a new set type, not a new field.

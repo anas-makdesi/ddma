@@ -144,7 +144,7 @@ def test_every_guarantee_label_matches_the_register(guarantees):
     # the scenarios above reach the IDs the code uses
     assert {"R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0008"} <= seen
     assert {"R-0010", "R-0011", "R-0013", "R-0014", "R-0015", "R-0016", "R-0017"} <= seen
-    assert {"R-0018", "R-0019", "R-0022"} <= seen
+    assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024"} <= seen
 
 
 def test_labels_reach_dicts_and_summaries(guarantees):
@@ -165,3 +165,21 @@ def test_labels_reach_dicts_and_summaries(guarantees):
     with pytest.raises(ValueError):
         core.Guarantee(core.ModelContainment(), (a,), sources=src, status="published")
     assert RESULT_ID.fullmatch("R-0002")
+
+
+def test_model_results_ids_and_order():
+    """R-0023 / R-0024 name the model's own result, before R-0019 for flipped signs; not
+    cited when estimated assumption records replace the model's assumptions."""
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (50, 2))
+    R = (Z[:, :1] - Z[:, 1:]) + 0.01 * rng.uniform(-1, 1, (50, 1))
+    P = RectangularPartition.uniform([0, 0], [1, 1], [3, 3])
+    for signs, extra in (([[1, 1]], ()), ([[1, -1]], ("R-0019",))):
+        msm = MinimalSimulatingMap(Z, R, [-0.01], [0.01], signs=signs)
+        psm = PartitionedSimulatingMap.from_data(Z, R, P, [-0.01], [0.01], signs=signs)
+        assert msm.guarantee.results == ("R-0023",) + extra
+        assert psm.guarantee.results == ("R-0024",) + extra
+    psm.assumption_records = core.estimated_bounds_assumptions(
+        100, 0.01, 1, np.zeros((1, 2)), np.ones((1, 2)), [0.01]
+    )
+    assert "R-0024" not in psm.guarantee.results
