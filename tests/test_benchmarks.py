@@ -92,7 +92,9 @@ def test_vector_field_or_successor_is_finite(bid):
     b = benchmarks.get(bid)
     rng = np.random.default_rng(3)
     X = b.sets["X"].sample(rng, 50)
-    U = b.sets["U"].sample(rng, 50) if _bounded(b) else rng.uniform(-1, 1, (50, b.system.n_u))
+    U_set = b.sets["U"]
+    can_draw = isinstance(U_set, FiniteSet) or np.all(np.isfinite([U_set.lo, U_set.hi]))
+    U = U_set.sample(rng, 50) if can_draw else rng.uniform(-1, 1, (50, b.system.n_u))
     out = b.system(X, U, b.noise.sample(rng, 50))
     assert out.shape == (50, b.system.n_x) and np.all(np.isfinite(out))
 
@@ -276,6 +278,10 @@ def test_finite_set():
     P = FiniteSet([[1.0], [2.0]])
     assert P.dim == 1 and P == FiniteSet([1.0, 2.0])
     np.testing.assert_array_equal(P.contains([[1.0], [1.5], [2.0]]), [True, False, True])
+    np.testing.assert_array_equal(P.contains([1.0, 2.0]), [True, True])
+    np.testing.assert_array_equal(P.contains(1.5), [False])
+    Q = FiniteSet([[0.0, 1.0], [1.0, 0.0]])
+    assert Q.contains([1.0, 0.0]) and not Q.contains([1.0, 1.0])
     assert set(P.sample(np.random.default_rng(0), 50)[:, 0]) == {1.0, 2.0}
     with pytest.raises(ValueError):
         FiniteSet(np.zeros((0, 2)))
@@ -348,9 +354,30 @@ def test_acc_force_ifac_is_monotone_in_state_and_input():
         dx[j] = 0.01
         assert np.all(b.system(X + dx, U, W) >= base - 1e-12)
     assert np.all(b.system(X, U + 10.0, W) >= base - 1e-12)
-    # saturations: a follower at rest under braking stays at rest
-    x = np.array([[-20.0, -30.0, 0.0]])
-    assert b.system(x, [[-1000.0]], [[0.0]])[0, 2] == 0.0
+    # saturations: a follower at rest under braking stays at rest, one just above rest
+    # stops at 0 (does not go backwards), and the step stays monotone across v_f = 0
+    x = np.array([[-20.0, -30.0, 0.0], [-20.0, -30.0, 0.01]])
+    nxt = b.system(x, [[-4000.0], [-4000.0]], [[0.0], [0.0]])
+    np.testing.assert_array_equal(nxt[:, 2], [0.0, 0.0])
+    # leader at rest (z = 0) braked stays at rest; just above rest it stops at z = 0
+    x = np.array([[0.0, -30.0, 10.0], [-0.01, -30.0, 10.0]])
+    nxt = b.system(x, [[0.0], [0.0]], [[-4000.0], [-4000.0]])
+    np.testing.assert_array_equal(nxt[:, 0], [0.0, 0.0])
+    # leader at v_max pushed further stays at v_max
+    x = np.array([[-30.0, -30.0, 10.0], [-29.99, -30.0, 10.0]])
+    nxt = b.system(x, [[0.0], [0.0]], [[2687.9], [2687.9]])
+    assert np.all(nxt[:, 0] == -30.0)
+    # monotone on a grid that includes the bounds
+    g = np.array([[z, -30.0, v] for z in (-30.0, -29.99, -15.0, -0.01, 0.0) for v in (0, 0.01, 15)])
+    for u in (-4000.0, 0.0, 2600.0):
+        for w in (-4000.0, 0.0, 2600.0):
+            base = b.system(g, np.full((len(g), 1), u), np.full((len(g), 1), w))
+            for j in (0, 2):
+                dx = np.zeros(3)
+                dx[j] = 0.005
+                up = b.system(g + dx, np.full((len(g), 1), u), np.full((len(g), 1), w))
+                ok = (g + dx)[:, 0] <= 0
+                assert np.all(up[ok] >= base[ok] - 1e-12)
 
 
 def test_vehicle_entries():
@@ -386,6 +413,8 @@ def test_dcdc_boost_matrices():
         cols = [b.system(np.eye(2)[j], np.array([float(p)])) - b0 for j in range(2)]
         np.testing.assert_allclose(np.column_stack(cols), A, rtol=1e-12)
     assert b.sets["U"] == FiniteSet([[1.0], [2.0]])
+    with pytest.raises(ValueError, match="mode"):
+        b.system(zero, np.array([3.0]))
 
 
 def test_unicycle_online_is_euler_of_safe_vector_field():

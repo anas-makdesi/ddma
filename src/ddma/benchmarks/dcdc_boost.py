@@ -46,7 +46,10 @@ B = SCALE @ _B
 
 def dynamics(x, u, w):
     """Vector field :math:`A_p x + b` in the rescaled state, ``u[:, 0]`` the mode 1 or 2."""
-    mode2 = (u[:, 0] == 2)[:, None]
+    mode = u[:, 0]
+    if not np.all((mode == 1) | (mode == 2)):
+        raise ValueError("the mode u must be 1 or 2")
+    mode2 = (mode == 2)[:, None]
     return np.where(mode2, x @ A2.T, x @ A1.T) + B
 
 
@@ -73,7 +76,7 @@ def benchmark() -> Benchmark:
             "safety",
             {"safe": safe},
             description="keep the state in [1.3, 1.7] x [5.7, 5.8] (rescaled coordinates); the "
-            "physical guarantee is this set enlarged by the precision epsilon",
+            "guarantee for the switched system is this set enlarged by the precision epsilon",
         ),
         tags={"linear", "switched", "incrementally_stable", "continuous_time"},
         source=Source(
@@ -93,6 +96,8 @@ def benchmark() -> Benchmark:
         notes=(
             "Read in the arXiv version 0807.5022 of the paper, not the TAC version.",
             "The state set X is the safe set; the paper states no larger domain.",
+            "The paper does not say in which coordinates the safe set is given; the values "
+            "5.7 to 5.8 fit 5 v_c (the mode-2 equilibrium has v_c near 0.95), not v_c.",
             "Kazemi et al. [kazemi2024datadriven] use a reach-and-stay variant on "
             "X = [0.65, 1.65] x [4.95, 5.95] (not part of this entry).",
         ),

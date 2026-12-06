@@ -76,10 +76,10 @@ Deviations from the printed sources are recorded in each entry's `notes`:
 |---|---|
 | `acc2d_l4dc` | input set (taken from the original experiment script) |
 | `vehicle_ct_saoud`, `vehicle3d_ct_saoud` | state set (read from the grid sizes and a reported volume), role of $d_1 = 10$ m in Table I, the discretisation used for $\tau = 0.5$ |
-| `acc_force_ifac` | how the Euler step treats the velocity saturations; the symbol $a$ in eq. (16) |
+| `acc_force_ifac` | how the Euler step treats the velocity saturations (the entry clips the velocities, which keeps the step monotone); the symbol $a$ in eq. (16) |
 | `lotka_volterra_2d` | the terms $a_{11}, a_{22}$ in the printed equation (see above) |
 | `nonlinear_chain_10d` | the input set (the entry's $U$ is unbounded, so it cannot draw data) |
-| `unicycle_mpc_safe`, `unicycle_mpc_online` | obstacle and region coordinates (figures only); the Euler step of the 2023 paper |
+| `unicycle_mpc_safe`, `unicycle_mpc_online` | obstacle and region coordinates (figures only); the Euler step of the 2023 paper; how data were drawn |
 
 ### Not entered yet
 

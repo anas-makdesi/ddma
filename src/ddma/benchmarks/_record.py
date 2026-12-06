@@ -118,8 +118,14 @@ class FiniteSet:
         return self.points.shape[1]
 
     def contains(self, x) -> np.ndarray:
-        """Whether each row of ``x`` (shape ``(K, dim)`` or ``(dim,)``) is one of the points."""
+        """Whether each row of ``x`` (shape ``(K, dim)`` or ``(dim,)``) is one of the points.
+
+        For a one-dimensional set a scalar or a 1-D array of ``K`` values also works (one
+        answer per value).
+        """
         x = np.asarray(x, dtype=float)
+        if x.ndim == 0 or (x.ndim == 1 and self.dim == 1):
+            x = x.reshape(-1, 1)
         return np.any(np.all(x[..., None, :] == self.points, axis=-1), axis=-1)
 
     def sample(self, rng: np.random.Generator, n: int) -> np.ndarray:
@@ -218,7 +224,7 @@ class Noise:
     has one yet). ``distribution`` is the law of :math:`w` for a stochastic system: an object
     with a ``sample(rng, n)`` method. When it is ``None``, :math:`w` is only known to lie in
     ``process`` (worst case); ``data_law`` then records how the source drew :math:`w` to
-    generate data (``"uniform"`` in all the current entries).
+    generate data (``"uniform"``, or ``None`` when the source does not say).
     """
 
     process: Box | None = None

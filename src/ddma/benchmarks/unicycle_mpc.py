@@ -60,12 +60,13 @@ def benchmark_safe() -> Benchmark:
         title="Unicycle around one obstacle (safe learning-based MPC)",
         system=System(vector_field, "continuous", n_x=3, n_u=2, n_w=3, **_NAMES),
         sets={"X": X, "U": U},
-        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law="uniform"),
+        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
         spec=Specification(
             "reach_avoid",
             {},
             description="from (0.3, 0.3) reach (4.5, 0.5) avoiding a 1 x 0.5 m obstacle 2.5 m "
-            "from the left side of a 2 x 5 m area (coordinates in Fig. 2 only)",
+            "from the left side of a 2 x 5 m area and all walls but the right one (v > 0, the "
+            "vehicle cannot stop); obstacle coordinates in Fig. 2 only",
         ),
         tags={"nonlinear", "bounded_derivatives", "bounded_noise", "continuous_time"},
         source=Source("makdesi2023safe", "Section 5, eq. (13)"),
@@ -73,17 +74,19 @@ def benchmark_safe() -> Benchmark:
             "n_data": 10**6,
             "cells_per_variable": 30,
             "variables_modelled": "theta, delta, v (dynamics do not depend on x, y)",
-            "workspace_grid": "40 sections on the y axis (x axis count in the text cut off)",
+            "workspace_grid": "x axis 100 sections, y axis 40 sections",
             "start": [0.3, 0.3],
             "target": [4.5, 0.5],
             "cost": "sum of distances to the target, eq. (14)",
             "L": L,
         },
+        reported={"time_overapproximation_s": 2.78, "time_invariant_s": 871.88},
         status="partial",
         notes=(
             "The obstacle coordinates are given only in Fig. 2; the entry has no avoid set.",
             "The x and y ranges [0, 5] x [0, 2] are read from the 2 x 5 m area of Fig. 2.",
             "The source discretises by Euler but does not state the step.",
+            "The source does not say how the data and disturbances were drawn.",
         ),
     )
 
@@ -98,12 +101,12 @@ def benchmark_online() -> Benchmark:
         title="Unicycle visiting four regions (online learning for safe MPC)",
         system=System(euler, "discrete", n_x=3, n_u=2, n_w=3, tau=DT, **_NAMES),
         sets={"X": X, "U": U, "X_data": X, "U_data": Box([0.0, -np.pi / 4], [1.0, np.pi / 4])},
-        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law="uniform"),
+        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
         spec=Specification(
             "ltl",
             {},
-            description="visit four regions in order, repeatedly, avoiding obstacles "
-            "(regions and obstacles in Fig. 4 only)",
+            description="visit the four regions in the order red, yellow, green, blue, ten "
+            "times, avoiding obstacles (coordinates in Fig. 4 only)",
         ),
         tags={"nonlinear", "bounded_derivatives", "bounded_noise", "euler"},
         source=Source("makdesi2024online", "Section 5, eq. (17)"),
@@ -115,13 +118,19 @@ def benchmark_online() -> Benchmark:
             "L": L,
             "dT": DT,
         },
-        reported={"time_update_ms": 1.7},
+        reported={
+            "time_update_overapproximation_ms": 1.7,
+            "time_abstraction_and_controller_s": 424.0,
+            "time_update_estimation_ms": 80.0,
+            "learning_rate_step": 1e-3,
+        },
         status="partial",
         notes=(
-            "The regions, obstacles and the formula are given only in Fig. 4; the entry has "
-            "no named sets.",
+            "The coordinates of the regions and obstacles are given only in Fig. 4; the entry "
+            "has no named sets and the source states the task in words, not as a formula.",
             "v lies in (0, 2] in the source; the box includes v = 0. Offline data use "
             "v in (0, 1] (U_data).",
             "The x and y ranges [0, 5]^2 are read from the 5 x 5 m area.",
+            "The source does not say how the data and disturbances were drawn.",
         ),
     )

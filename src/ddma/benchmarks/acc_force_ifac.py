@@ -50,12 +50,17 @@ def leader(w, vl):
 
 
 def dynamics(x, u, w):
-    """Euler step of eqs. (15) to (17) in the coordinates (z, h, v_f), for batches
-    ``x`` (K, 3), ``u`` (K, 1), ``w`` (K, 1)."""
+    """Euler step of eqs. (15) to (17) in the coordinates (z, h, v_f), with the velocities
+    clipped to their ranges, for batches ``x`` (K, 3), ``u`` (K, 1), ``w`` (K, 1)."""
     z, h, vf = x.T
     vl = -z
     rate = np.stack([-leader(w[:, 0], vl) / M, vf - vl, follower(u[:, 0], vf) / M], axis=1)
-    return x + TAU * rate
+    out = x + TAU * rate
+    # keep the velocities in their ranges, as the saturations of (15), (16) do in continuous
+    # time: v_f >= 0, 0 <= v_l <= v_max (z = -v_l in [-v_max, 0])
+    out[:, 0] = np.clip(out[:, 0], -V_MAX, 0.0)
+    out[:, 2] = np.maximum(out[:, 2], 0.0)
+    return out
 
 
 def benchmark() -> Benchmark:
@@ -104,16 +109,25 @@ def benchmark() -> Benchmark:
                 "tau": TAU,
             },
         },
-        reported={"max_safe_input_range_N": [-3500.0, 0.0]},
+        reported={
+            "valid_intersections": 2334263,
+            "skyline_points": 61,
+            "time_intersections_s": 80.0,
+            "time_skyline_s": 30.0,
+            "max_safe_input_range_N": [-3500.0, 0.0],
+        },
         status="partial",
         notes=(
             "Eq. (16) writes the leader's force as a in the saturated branches and w in the "
             "free one; the entry reads a = w.",
             "The source gives the saturations at v = 0 and v = v_max of the vector field, "
-            "not how the Euler step treats velocities that cross them; the entry applies "
-            "the saturated branch whenever the velocity is at or beyond the bound and does "
-            "not clip the result.",
+            "not how the Euler step treats velocities that cross them. The entry clips the "
+            "stepped velocities to v_f >= 0 and 0 <= v_l <= v_max; with the clipping the step "
+            "is continuous at the bounds and nondecreasing in (z, h, v_f) and u (without it, "
+            "a follower slightly above 0 would go backwards and the step would not be "
+            "monotone).",
             "The paper states no state set beyond the data domain; X is set to the data domain.",
-            "The reported input range (about 0 to -3500 N) is read from the text, not a table.",
+            "The reported times and the input range (about 0 to -3500 N) are approximate "
+            "values from the text. w acts in reverse order: z is nonincreasing in w.",
         ),
     )

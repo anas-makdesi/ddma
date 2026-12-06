@@ -25,5 +25,6 @@ b.reported = struct('alpha', 0.332, 'gamma_bar_w', 0.662, 'delta', [0.184 0.175]
     'U_eta', [-0.449 0.449; -0.649 0.649], 'area_S0', 2.560, 'area_C_gamma', 2.692);
 b.status = 'verified';
 b.notes = {'The reported values are printed with the sign ''approximately'' (3 digits).', ...
-    'The manuscript has no venue yet.'};
+    'The manuscript has no venue yet.', ...
+    'The manuscript states no state set; X is the comfort band C.'};
 end

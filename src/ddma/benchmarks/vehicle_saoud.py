@@ -109,8 +109,9 @@ def benchmark_2d() -> Benchmark:
         spec=Specification(
             "safety",
             {"safe": Box([0.0, 0.0], [inf, V_MAX])},
-            description="h > 0 and v in [0, v_max] (open at h = 0 in the source); lower "
-            "closed for the order y <=_2 x iff y1 >= x1, y2 <= x2",
+            description="h > 0 and v in [0, v_max] (open at h = 0 in the source). The source "
+            "calls it lower closed for the order y <=_2 x iff y1 >= x1, y2 <= x2 because the "
+            "model keeps v >= 0; as a box in R^2 it is not lower closed in v",
         ),
         tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
         source=_source(),
@@ -131,7 +132,11 @@ def benchmark_2d() -> Benchmark:
             "monte_carlo_success": [918, 1000],
         },
         status="partial",
-        notes=_NOTES_COMMON,
+        notes=_NOTES_COMMON
+        + (
+            "The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the "
+            "printed p_s, (27) gives N >= 517 932. The printed value is copied.",
+        ),
     )
 
 
@@ -172,6 +177,8 @@ def benchmark_3d() -> Benchmark:
             "on v2; the entry uses beta(u, v1) and gamma(d, v2).",
             "The source does not print the 3D order or the h range; the entry reuses those "
             "of the 2D case.",
+            "The source calls d the leader's acceleration, with d in [U_min, U_max] and "
+            "m v2' = gamma(d, v2); the entry calls it the leader force, as its units are.",
         )
         + _NOTES_COMMON,
     )

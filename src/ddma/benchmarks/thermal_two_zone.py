@@ -73,5 +73,6 @@ def benchmark() -> Benchmark:
         notes=(
             "The reported values are printed with the sign 'approximately' (3 digits).",
             "The manuscript has no venue yet.",
+            "The manuscript states no state set; X is the comfort band C.",
         ),
     )
