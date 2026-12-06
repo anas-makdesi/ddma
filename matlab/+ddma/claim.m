@@ -2,7 +2,8 @@ function c = claim(kind, varargin)
 %CLAIM What a guarantee asserts (roadmap M1.1): ddma.claim(kind, field, value, ...).
 %   Kinds as in Python: 'model_containment', 'relation_holds' (fields relation, left),
 %   'specification_satisfied' (specification), 'controlled_invariance',
-%   'reach_set_inclusion' (horizon), 'value_bounds', 'error_bound'. The set is open.
+%   'closed_loop_simulated' (ddma.refine), 'reach_set_inclusion' (horizon),
+%   'value_bounds', 'error_bound'. The set is open.
 c = struct('type', 'claim', 'kind', kind);
 for k = 1:2:numel(varargin), c.(varargin{k}) = varargin{k + 1}; end
 end

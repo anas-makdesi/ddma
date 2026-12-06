@@ -673,6 +673,34 @@ than the steps it rests on, so a controller built on an unproven step is unprove
 single step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, marked new and unproven
 ([elementary], above).
 
+**Refining a controller and testing a relation in code (roadmap M1.1b).**
+{func}`ddma.core.refine` turns a controller for the abstract system into one for the concrete
+system through the relation of an {class}`~ddma.core.Abstraction`. It follows Tabuada 2009,
+Sec. 8.2: with $T_a \preceq_{AS} T_c$ the refined controller is the abstract controller
+composed with a copy of $T_a$ (feedback composition, Def. 6.1), and the concrete closed loop,
+started from a related pair of initial states, is then simulated by the abstract closed loop
+(Prop. 8.7 with Prop. 6.3). Its behaviours are therefore behaviours of the abstract closed
+loop (Prop. 4.9); for specifications on maximal behaviours the abstract closed loop must also
+be non-blocking. The abstract controller may only use enabled inputs, and the outputs must be
+equal on related pairs; `refine` drops other inputs and refuses other output matches. A relation
+whose kind and direction do not transfer controllers is refused: in particular a lower
+abstraction, with the concrete system on the left, only transfers the negative answer
+(Saoud et al. 2026, text after Thm. 2). With a functional witness $h$ the copy of $T_a$ is not
+needed: condition 3 forces the next abstract state to be $h(x_c')$, so the refined controller
+is static **[elementary, not yet in a cited source]**; its guarantee is marked new and
+unproven. This needs every input the interface returns to answer $u_a$ at $(x_c, h(x_c))$. A
+controller that sees $x_c$ only through $h(x_c)$ is not correct for every alternating
+simulation (Reissig et al. 2017, Example IV.1); {class}`~ddma.Controller` is, because the
+proof of thesis Thm. 3 shows that every $u \in U_p$ answers $p$ at every $x \in X_q$. Approximate relations (Tabuada 2009, Sec. 11.3) are not
+refined yet.
+
+{func}`ddma.core.check_relation` is a sampling falsifier: it draws related pairs, plays the
+abstract inputs and the concrete inputs the interface returns against a simulator of the
+concrete system, and reports every successor that has no related abstract successor. It can
+refute a claimed relation (or the model it rests on), never prove one. For alternating
+simulation it plays only the inputs the interface returns, so a counterexample refutes the
+relation together with its interface, not necessarily the set $R$ alone.
+
 ### Open questions
 
 - **Is today's abstraction a feedback refinement relation?** Not literally, because its inputs

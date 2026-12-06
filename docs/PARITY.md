@@ -169,6 +169,14 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `Controller.guarantee` | `ddma.controller_guarantee(A, S, 'safety' / 'reach_avoid')` | yes |
 | `MonotoneEnvelope.guarantee`, `BoxEnvelope.guarantee` | `ddma.envelope_guarantee(E)` | yes |
 | `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
+| `core.refine(ctrl, a)`; `rc(x)`, `rc.start`, `rc.choose`, `rc.update` (M1.1b) | `rc = ddma.refine(allowed, a)`; `rc.choose(x, m, pick)`, `rc.start(x)`, `rc.update(m, ua, xn)` | yes (inputs on a grid of states, guarantee) |
+| `core.check_relation(a, sim, rng, n, states=...)` (M1.1b) | `ddma.check_relation(a, sim, 'states', X, ...)`, `sim(x, u)` without an rng | yes (counts with given states and a deterministic simulator) |
+
+In MATLAB, `ddma.as_abstraction` gives `T_symb` the handles `enabled(q)` and
+`successors(q, p)` (1-based indices), witnesses have `contains(x_c, x_a)` and interfaces
+`concrete_inputs(x_c, x_a, u_a)`; these are what `ddma.refine` and `ddma.check_relation`
+use. Random draws (sampled states, `'random'` picks) use each language's own generator, so
+they are compared only through deterministic settings.
 
 MATLAB has no model with `successor_bounds` (its `bd_fit` is a map, used with `g_bounds`),
 so `ddma.as_abstraction` always gives the two-step chain (marked new and unproven for a

@@ -8,7 +8,8 @@ function a = as_abstraction(A, S, sys)
 %   makes the guarantee conditional and new_unproven (clipped successors are not Thm. 3), and
 %   so does a bd_fit map (an adaptation of the proof). sys: the concrete system (default: ddma.system_record on the
 %   partitioned boxes with the disturbance bounds of S). Nothing is recomputed; the eager
-%   arrays of A are not read. Python SymbolicAbstraction.as_abstraction().
+%   arrays of A are not read. a.abstract (T_symb) has the finite dynamics handles
+%   enabled(q) and successors(q, p) (M1.1b). Python SymbolicAbstraction.as_abstraction().
 THESIS = 'makdesi2023thesis';
 Xe = A.Xedges; Ue = A.Uedges;
 nx = numel(Xe);
@@ -41,6 +42,9 @@ st = ''; if ~is_fit, st = 'new_unproven'; end
 tdata.output_name = 'abstract_state';
 tsymb = ddma.system_record('state_space', Q, 'input_space', ddma.index_set(prod(A.shapeU)), ...
     'name', 'T_symb', 'class', 'FiniteSystem');
+% finite dynamics capability (M1.1b): enab(q) and Delta(q, p), read from A and S (1-based)
+tsymb.enabled = @(q) ddma.internal.symb_dynamics(A, S, 'enabled', q);
+tsymb.successors = @(q, p) ddma.internal.symb_dynamics(A, S, 'successors', q, p);
 gm = ddma.model_guarantee(S);
 eq = ddma.output_match('equal');
 ident = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...

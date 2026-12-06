@@ -2,22 +2,26 @@
 
 Systems, relations between two systems, guarantees and abstractions, as specified in the core
 interface spec of 6 Dec 2026. The definitions these records carry are on the Concepts page
-(Definitions), each with its source; the record design itself is new. Today's grid pipeline
-is the first instance: :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain
-:math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every
-model, controller and envelope has a ``guarantee``.
+(Definitions), each with its source; the record design itself is new. :func:`refine` turns an
+abstract controller into a concrete one through the relation, and :func:`check_relation` tries
+to refute a claimed relation by sampling (M1.1b). Today's grid pipeline is the first instance:
+:meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
+T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller and envelope has a
+``guarantee``.
 
-Provisional (awaiting Anas): one record for all results (relation optional), the
-initial-state form of the start condition, mixed chains report no relation, no symbol yet
-for the violation level, and the class names. Each is one place in this package.
+Provisional (awaiting Anas): one record for all results (relation optional), the initial-state
+form of the start condition, mixed chains report no relation, no symbol yet for the violation
+level, and the class names. Each is one place in this package.
 """
 
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
+from .falsify import Counterexample, FalsificationReport, check_relation
 from .guarantees import (
     Assumption,
     Citation,
     Claim,
+    ClosedLoopSimulated,
     ControlledInvariance,
     ErrorBound,
     Guarantee,
@@ -27,6 +31,7 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
+from .refinement import AbstractController, RefinedController, refine
 from .relations import (
     CellInputs,
     CellMembership,
@@ -61,6 +66,7 @@ from .timedomain import (
 )
 
 __all__ = [
+    "AbstractController",
     "Abstraction",
     "Assumption",
     "Box",
@@ -69,16 +75,19 @@ __all__ = [
     "CellMembership",
     "Citation",
     "Claim",
+    "ClosedLoopSimulated",
     "ComposedInterface",
     "ComposedWitness",
     "ContinuousTime",
     "ControlledInvariance",
+    "Counterexample",
     "DataDrivenSystem",
     "DiscreteTime",
     "Enumerable",
     "Equal",
     "ErrorBound",
     "Euclidean",
+    "FalsificationReport",
     "FiniteSystem",
     "FunctionalWitness",
     "Guarantee",
@@ -90,6 +99,7 @@ __all__ = [
     "OutputMatch",
     "Precision",
     "ReachSetInclusion",
+    "RefinedController",
     "Relation",
     "RelationError",
     "RelationHolds",
@@ -105,11 +115,13 @@ __all__ = [
     "ValueBounds",
     "Witness",
     "as_time_domain",
+    "check_relation",
     "compose",
     "estimated_bounds_assumptions",
     "is_continuous_time",
     "is_discrete_time",
     "is_static_map",
+    "refine",
     "register_relation_kind",
     "relation_kind",
     "relation_kinds",

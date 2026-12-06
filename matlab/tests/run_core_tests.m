@@ -84,6 +84,8 @@ gf = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'feedback_refinemen
     'left', 'concrete'), 'sources', {ddma.citation('reissig2017feedback')});
 nfail = nfail + check(raises(@() ddma.abstraction_record(a.concrete, a.abstract, fr, {gf}, ...
     ddma.method_record('m'))), 'kind without implemented side conditions is refused');
+% M1.1b: refine and the relation falsifier, on grid data both languages rebuild
+nfail = nfail + refine_falsify_tests(R.refine_falsify);
 if nfail, error('%d core test(s) failed', nfail); end
 fprintf('all core tests passed\n');
 end
@@ -173,4 +175,108 @@ end
 
 function f = check(ok, name)
 if ok, fprintf('  ok   %s\n', name); f = 0; else, fprintf('  FAIL %s\n', name); f = 1; end
+end
+
+function nfail = refine_falsify_tests(E)
+nfail = 0;
+g = linspace(0, 1, 15); gu = linspace(0, 1, 5);
+[G1, G2, G3] = ndgrid(g, g, gu);
+Z = [G1(:), G2(:), G3(:)];
+Y = 0.5 * Z(:, 1:2) + 0.2 * Z(:, [3 3]) + 0.25;
+Xe = {linspace(0, 1, 9)', linspace(0, 1, 9)'}; Ue = {linspace(0, 1, 4)'};
+S = ddma.fit(Z, Y, [Xe, Ue], [0, 0], [0.01, 0.01]);
+A = ddma.abstraction(Xe, Ue, S);
+a = ddma.as_abstraction(A, S);
+[~, allowed] = ddma.safety(A, true(prod(A.shapeX), 1));
+rc = ddma.refine(allowed, a);
+q = linspace(-0.05, 1.05, 9);
+P = zeros(81, 2); k = 0;
+for i = 1:9, for j = 1:9, k = k + 1; P(k, :) = [q(i), q(j)]; end, end
+u = -ones(81, 1); same_as_ctrl = true;
+for k = 1:81
+    v = rc.choose(P(k, :), [], 'center');
+    if ~isempty(v), u(k) = v; end
+    same_as_ctrl = same_as_ctrl && isequal(v, ddma.controller_input(A, allowed, P(k, :)));
+end
+nfail = nfail + check(rc.static && max(abs(u - E.inputs(:))) < 1e-12, 'refined inputs equal Python');
+nfail = nfail + check(same_as_ctrl, 'static refinement equals ddma.controller_input');
+[ok, where] = same(E.guarantee, guarantee_summary(rc.guarantee), 'refine.guarantee');
+nfail = nfail + check(ok, where);
+off = {'falsify_true', 0.255; 'falsify_wrong', 0.4};
+for c = 1:2
+    o = off{c, 2};
+    rep = ddma.check_relation(a, @(x, u) 0.5 * x + 0.2 * u(1) + o, 'states', P);
+    e = E.(off{c, 1}); v = rep.n_violations;
+    got = [rep.n_pairs, rep.n_moves, rep.skipped, v.output, v.start, v.move, v.not_enabled, rep.refuted];
+    want = [e.n_pairs, e.n_moves, e.skipped, e.output, e.start, e.move, e.not_enabled, e.refuted];
+    nfail = nfail + check(isequal(got, want), [off{c, 1} ' counts equal Python']);
+end
+% a counterexample is genuine: its successor is in no successor cell of (x_a, u_a)
+rep = ddma.check_relation(a, @(x, u) 0.5 * x + 0.2 * u(1) + 0.4, 'states', P);
+c1 = rep.counterexamples(1);
+qn = ddma.internal.witness_image(a.relation.witness, c1.x_c_next);
+nfail = nfail + check(isempty(qn) || ~any(a.abstract.successors(c1.x_a, c1.u_a) == qn), ...
+    'counterexample is genuine');
+% code-review fixes: column states, a lazy controller, a finite simulation toy
+v = rc.choose([0.5; 0.5], [], 'center');
+nfail = nfail + check(isequal(v, ddma.controller_input(A, allowed, [0.5, 0.5])), 'column state');
+rep = ddma.check_relation(a, @(x, u) (0.5 * x + 0.2 * u(1) + 0.255)', 'states', [0.5 0.5]);
+nfail = nfail + check(~rep.refuted && rep.n_moves > 0, 'column successor is one state');
+Al = ddma.abstraction(Xe, Ue, S, [], [], [], true);
+[~, al] = ddma.safety(Al, true(prod(Al.shapeX), 1));
+rl = ddma.refine(al, ddma.as_abstraction(Al, S));
+same_lazy = true;
+for k = 1:81
+    same_lazy = same_lazy && isequal(rl.choose(P(k, :), [], 'center'), rc.choose(P(k, :), [], 'center'));
+end
+nfail = nfail + check(same_lazy, 'lazy controller refines to the same inputs');
+nfail = nfail + check(raises(@() ddma.refine(allowed(1:end - 1, :), a)), 'wrong-size controller refused');
+par = struct('type', 'witness', 'name', 'parity');
+par.abstract_state = @(x) mod(x - 1, 2) + 1; par.contains = @(xc, xa) mod(xc - 1, 2) + 1 == xa;
+Sc = ddma.system_record('state_space', ddma.index_set(4), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_c');
+Sa = ddma.system_record('state_space', ddma.index_set(2), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_a');
+Sa.enabled = @(q) [1 2]; Sa.successors = @(q, p) 3 - q;
+srel = ddma.relation('simulation', 'concrete', 'output_match', ddma.output_match('equal'), 'witness', par);
+gs = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'simulation', 'left', 'concrete'));
+sa = ddma.abstraction_record(Sc, Sa, srel, {gs}, ddma.method_record('toy'));
+rep = ddma.check_relation(sa, @(x, u) mod(x, 4) + 1, 'n', 20, 'concrete_inputs', 2);
+nfail = nfail + check(~rep.refuted && rep.n_moves == 40, 'finite simulation toy holds');
+Sa.successors = @(q, p) q;
+sb = ddma.abstraction_record(Sc, Sa, srel, {gs}, ddma.method_record('toy'));
+rep = ddma.check_relation(sb, @(x, u) mod(x, 4) + 1, 'n', 20);
+nfail = nfail + check(rep.n_violations.move == 20, 'finite simulation toy refuted');
+% refusals: a lower abstraction (concrete on the left) only transfers the negative answer
+low = a; low.relation.left = 'concrete';
+nfail = nfail + check(raises(@() ddma.refine(allowed, low)), 'lower abstraction refused');
+nfail = nfail + check(raises(@() ddma.check_relation(low, @(x, u) x)), 'falsifier refuses lower');
+nor = a; nor.relation = [];
+nfail = nfail + check(raises(@() ddma.refine(allowed, nor)), 'no relation refused');
+% dynamic refinement through a non-functional witness (toy finite systems)
+pairs = [0 0; 0 1; 1 1; 2 0; 3 1] + 1;   % 1-based (concrete, abstract)
+w = struct('type', 'witness', 'name', 'pairs');
+w.contains = @(xc, xa) any(pairs(:, 1) == xc & pairs(:, 2) == xa);
+Tc = ddma.system_record('state_space', ddma.index_set(4), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_c');
+Ta = ddma.system_record('state_space', ddma.index_set(2), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_a');
+Ta.enabled = @(q) [1 2]; Ta.successors = @(q, p) [1 2];
+rel = ddma.relation('alternating_simulation', 'abstract', 'output_match', ...
+    ddma.output_match('equal'), 'witness', w, 'interface', ddma.interface('same_input'));
+gt = ddma.guarantee(ddma.claim('relation_holds', 'relation', rel.kind, 'left', rel.left));
+toy = ddma.abstraction_record(Tc, Ta, rel, {gt}, ddma.method_record('toy'));
+rd = ddma.refine(struct('allowed_inputs', @(q) q), toy);
+m = rd.start(1); [u1, ua] = rd.choose(1, m, 'center');
+nfail = nfail + check(~rd.static && m == 1 && u1 == 1 && ua == 1 && rd.update(m, ua, 2) == 2, ...
+    'dynamic refinement tracks the abstract state');
+sim = @(x, u) mod(x - 1 + u, 4) + 1;   % 1-based version of (x + 1 + u) mod 4, u in {1, 2}
+rep = ddma.check_relation(toy, sim, 'states', (1:4)');
+nfail = nfail + check(~rep.refuted && rep.n_pairs == 4 && rep.n_moves == 8, 'toy relation holds');
+Ta.successors = @(q, p) q;
+bad = ddma.abstraction_record(Tc, Ta, rel, {gt}, ddma.method_record('toy'));
+rb = ddma.refine(struct('allowed_inputs', @(q) q), bad);
+nfail = nfail + check(raises(@() rb.update(rb.start(3), 1, 4)), 'update without a related successor raises');
+rep = ddma.check_relation(bad, sim, 'states', (1:4)');
+nfail = nfail + check(rep.refuted, 'toy wrong relation refuted');
 end
