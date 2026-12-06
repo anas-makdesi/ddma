@@ -32,7 +32,7 @@ ddma fits no model class. Instead it uses one structural assumption about $f$:
 | assumption | meaning | where it comes from | ddma class |
 |---|---|---|---|
 | **monotone** | $z \le z' \Rightarrow f(z) \le f(z')$ (componentwise); each dependence can also be decreasing or absent (`signs=`) | physics: more heat in, higher temperature; more throttle, more speed | {class}`~ddma.PartitionedSimulatingMap`, {class}`~ddma.MinimalSimulatingMap` |
-| **bounded derivatives** | $\partial f/\partial x \in [\underline{A}, \overline{A}]$, $\partial f/\partial u \in [\underline{B}, \overline{B}]$ (entrywise) | physics, or estimated from data with a probabilistic guarantee ({func}`~ddma.estimate_derivative_bounds`) | {class}`~ddma.BoundedDerivativeModel`, {class}`~ddma.GrowthMap` |
+| **bounded derivatives** | $\partial f/\partial x \in [\underline{A}, \overline{A}]$, $\partial f/\partial u \in [\underline{B}, \overline{B}]$ (entrywise) | physics, or estimated from data ({func}`~ddma.estimate_derivative_bounds`; TAC 2024, Prop. 9 is a sampling statement about the growth inequality, so results built on estimated bounds are conditional on them) | {class}`~ddma.BoundedDerivativeModel`, {class}`~ddma.GrowthMap` |
 
 plus the disturbance bounds $\underline{w}, \overline{w}$. **Every guarantee below holds as long as these
 assumptions hold.** If the real system is not monotone, or a derivative leaves its bounds, the
