@@ -424,3 +424,20 @@ def test_unicycle_online_is_euler_of_safe_vector_field():
     np.testing.assert_allclose(o.system(X, U, W), X + 0.2 * s.system(X, U, W))
     f = s.system(np.array([0.0, 0.0, 0.0]), np.array([0.5, np.pi / 4]))
     np.testing.assert_allclose(f, [0.5, 0.0, 0.5 / 0.1])
+
+
+def test_lotka_volterra_reproduction_facts(repro):
+    """Embeddings paper, Sec. 7.1: the facts behind REPRODUCTION.md note 7 (not reproduced)."""
+    m, b = repro("ifac_embeddings_lv"), benchmarks.get("lotka_volterra_2d")
+    X, U, Xn = m.data(0)
+    np.testing.assert_allclose(Xn, b.system(X, U, np.zeros((len(X), 0))))
+    # the printed derivative bounds hold for the entry's dynamics on X
+    lo, hi = m.jacobian_bounds(1.2)
+    g = np.linspace(0.5, 1.5, 51)
+    x1, x2 = (a.ravel() for a in np.meshgrid(g, g))
+    d11, d12 = 2 - 2.4 * x1 - 0.2 * x2, -0.2 * x1
+    assert lo[0, 0] <= d11.min() + 1e-12 and d11.max() <= hi[0, 0] + 1e-12
+    assert lo[0, 1] <= d12.min() + 1e-12 and d12.max() <= hi[0, 1] + 1e-12
+    assert m.certified_pairs(X, U, Xn, 1.2) == 0
+    assert m.certified_pairs(*m.data(0, a_ii=1.0), 1.0) == 0
+    assert 1.33 < m.max_viable_x1() < 1.34

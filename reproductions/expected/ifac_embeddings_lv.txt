@@ -1,0 +1,10 @@
+Paper (Sec. 7.1): 279 invariant pairs from 200 points, about <t>
+1. paper's test, a_ii = 1.2, printed bounds, 200 points, 20 seeds: certified pairs min 0, max 0 (<t> each)
+   printed equation (a_ii = 1, bounds [-1.3, 0.9] that hold for it): min 0, max 0
+   more data, seed 0: {500: 0, 1000: 0}
+   paper's test with the tightest Jacobian bounds over each box (from the model): min 3, max 30
+2. a_ii = 1.2: no input keeps f(x, u) in X once x1 > 1.333 (grid 401 x 401); Fig. 1 reaches x1 ~ 1.41, so it is not controlled invariant
+3. diagnostics, NOT sound (a_ii = 1.2), per seed: count, [lo1 lo2 hi1 hi2] of union
+   successors of the two points in the box: counts 105..374; seed 0: 183, [0.51 0.5  1.32 1.23]
+   literal z'_ij: counts 931..2156; seed 0: 931, [0.51 0.5  1.5  1.5 ]
+Verdict: NOT reproduced (see docs/REPRODUCTION.md, note 7)

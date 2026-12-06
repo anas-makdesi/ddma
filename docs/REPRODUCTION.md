@@ -31,6 +31,7 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **Thesis 3.4**, Fig. 3.9: µ vs number of cells (10⁴ points) | µ decreases with the number of cells; the approaches come together | µ from 12.6–20.1 (36 cells) to 2.3–3.1 (2,500 cells); the gaps between approaches shrink | ✅ trend reproduced |
 | **Thesis 3.4**, Fig. 3.5: bounds contain F | visual | all five approaches contain F at 200,000 random queries (10⁷ points) | ✅ |
 | **L4DC**, exact abstraction from 300 transitions | abstraction 923 s + invariant 341 s (Fig. 5) | 90,601 states × 301 inputs: abstraction 0.47 s + invariant 0.55 s; invariant = 63.5 % of the safe set; **0 violations** | ✅ reproduced |
+| **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 | the paper's test certifies **0 pairs** for 20 seeds, on both readings of the equation and with up to 1000 points | ❌ not reproduced (note 7) |
 
 ## Notes
 
@@ -63,6 +64,11 @@ Command: `python reproductions/tac_lorenz.py --full`.
 - Growth cones: the vertex values (eqs. 3.20–3.21) are computed exactly with one forward and one backward running min/max per axis, the fixed point of Proposition 11. The "Lin + Growth" step (eqs. 3.24–3.25) uses, for each cell vertex v, the cone slopes that hold inside the cell (∂f upper bound along coordinates where v is the lower corner, lower bound where it is the upper corner, and the reverse for the lower bound).
 - LP final steps: all cells are solved as one block-diagonal linear program per batch; the bound kept is the weak-duality bound from the solver's multipliers, so it is sound whatever the solver tolerance.
 - Times: ddma runs every approach in Python/C++; the thesis ran 1, 2, 4 in C++ and 3, 5 in MATLAB, so the two groups are compared separately there.
+
+**7. Embeddings paper, Lotka-Volterra (Sec. 7.1): not reproduced.** `reproductions/ifac_embeddings_lv.py`. The original code and seed are not available. Findings (to be checked by the author):
+- The test of Props. 3 and 6 and Sec. 6.2 (keep the box spanned by a data pair when the embedding's successor interval [g1, g2] fits inside it), as implemented in `ddma.embedding_envelope`, certifies no pair for 20 seeds of 200 points, with a_ii = 1.2 as listed or a_ii = 1 as printed (then with the bounds that hold for it, df_i/dx_i ∈ [−1.3, 0.9]; the printed [−1.9, 0.7] holds only for a_ii = 1.2), and with 500 or 1000 points. With the tightest Jacobian bounds over each box, taken from the model, 3 to 30 pairs pass.
+- Fig. 1 is not a controlled invariant set of the system with a_ii = 1.2: from any state with x1 > 1.333 every admissible input leads out of X, and Fig. 1 reaches x1 ≈ 1.41.
+- Two variants that are *not* sound come closer in some respects: requiring only the two data successors to lie in the box gives 105 to 374 pairs (279 is in range) but a union reaching only x1 ≈ 1.2–1.3; the literal formula z′ᵢⱼ = (−Mᵢⱼ y¹ᵢⱼ, Mᵢⱼ y²ᵢⱼ) of Sec. 6.1, with y¹ = g1 the lower and y² = g2 the upper bound, gives 931 to 2156 pairs covering almost all of X. Where xⱼ < xᵢ in a coordinate (M = −1), that formula asks g1 ≤ xᵢ and g2 ≥ xⱼ, which is not inclusion; the transformed successor there would need y¹ and y² swapped. This reading of Sec. 6.1 is new and unverified.
 
 ## Figures
 
