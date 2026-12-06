@@ -8,8 +8,8 @@ and feedback refinement. Today's box-partition methods become one instance of th
 next to methods from other authors.
 
 This page orders the work into milestones. Each item is sized as **one pull request with one
-goal**; its identifier (for example `M1.2`) names the branch, the pull request and any
-discussion about it. The order is a plan, not a promise: items move when a result shows a
+goal**; its identifier (for example `M1.2`) goes in the pull request title and any
+discussion about it (branch names are set by the tooling). The order is a plan, not a promise: items move when a result shows a
 better order, and this page is updated in the same pull request that changes the plan.
 
 ## Principles
@@ -68,7 +68,7 @@ instances. No computed result changes; every existing call keeps working.
 
 | Item | Pull request | Done when |
 |---|---|---|
-| M1.1 | **Guarantee, relation and abstraction records.** A `Guarantee` record (kind, confidence, assumptions and their origin, citation key), a `Relation` record (kind, direction, precision, witness) and an `Abstraction` (concrete system, abstract system, relation, guarantee, method). Today's `SymbolicAbstraction` becomes the first abstraction, with the quantizer as its relation. | The four existing models report their guarantee; guarantees combine by the union bound, with the source cited. |
+| M1.1 | **Guarantee, relation and abstraction records.** A `Guarantee` record (kind, confidence, assumptions and their origin, citation key), a `Relation` record (kind, direction, precision, witness) and an `Abstraction` (concrete system, abstract system, relation, guarantee, method). Today's `SymbolicAbstraction` becomes the first abstraction, with the quantizer as its relation. | The four existing models report their guarantee; confidence levels combine by the union bound, with the source cited (precisions such as ε and δ follow the composition rule of their own relation). |
 | M1.2 | **Model contract.** A written protocol for set-valued models (one successor set per state and input set, with a box form), so that any model reaches `SymbolicAbstraction` through the generic kernel path; grid models keep their fast paths. | An abstraction built from a minimal simulating map equals the one from a partitioned simulating map on the same partition. |
 | M1.3 | **Finite input sets.** Abstractions accept a finite set of input points as well as input cells. | For a model constant in the input inside each cell, the cell centres give the same abstraction as the cells. |
 | M1.4 | **Data container.** A `TransitionData` record (states, inputs, successors, optional measured outputs) from which today's arrays are derived. Every function still accepts plain arrays. | Round trip with the existing array formats; MATLAB struct counterpart. |
@@ -82,7 +82,7 @@ ddma's own. Order, chosen so that each method brings at most one new kind of mac
 
 | Item | Pull request | Why here |
 |---|---|---|
-| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses only M1.2 and M1.3. The cleanest first test of the method template, the reproduction rule and the comparison harness. |
+| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. |
 | M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. |
 | M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). |
 | M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. |

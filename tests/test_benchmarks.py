@@ -129,10 +129,18 @@ def test_lorenz_tac_matches_reproduction(repro):
     assert b.sets["X"] == Box(m.X_LO, m.X_HI) and b.sets["U"] == Box(m.U_LO, m.U_HI)
     assert b.noise.process == Box(-m.WB * np.ones(3), m.WB * np.ones(3))
     rep = b.reported
-    assert rep["Jx_hi_data"] == m.PAPER["J_hi"] and rep["Jx_lo_data"] == m.PAPER["J_lo"]
-    assert rep["Ju_hi_data"] == m.PAPER["Ju_hi"] and rep["Ju_lo_data"] == m.PAPER["Ju_lo"]
-    assert rep["wT0_data"] == m.PAPER["w_T0"] and rep["wT0_true"] == m.TRUE["w_T0"]
-    assert rep["Jx_hi_true"] == m.TRUE["J_hi"] and rep["Jx_lo_true"] == m.TRUE["J_lo"]
+    pairs = [
+        ("Jx_hi_data", m.PAPER["J_hi"]),
+        ("Jx_lo_data", m.PAPER["J_lo"]),
+        ("Ju_hi_data", m.PAPER["Ju_hi"]),
+        ("Ju_lo_data", m.PAPER["Ju_lo"]),
+        ("wT0_data", m.PAPER["w_T0"]),
+        ("wT0_true", m.TRUE["w_T0"]),
+        ("Jx_hi_true", m.TRUE["J_hi"]),
+        ("Jx_lo_true", m.TRUE["J_lo"]),
+    ]
+    for key, expected in pairs:
+        np.testing.assert_array_equal(np.asarray(rep[key]), np.asarray(expected), err_msg=key)
 
 
 def test_lorenz_first_line_is_sigma_y_minus_x():
@@ -177,6 +185,39 @@ def test_records_are_frozen_and_validated():
         Specification("liveness")
     with pytest.raises(ValueError, match="unbounded"):
         Box([-np.inf], [0.0]).sample(np.random.default_rng(0), 1)
+
+
+@pytest.mark.parametrize("bid", ALL)
+def test_nested_record_fields_are_read_only(bid):
+    """Changing a nested value of one record must not leak into later get() calls."""
+
+    def walk(value):
+        if isinstance(value, np.ndarray):
+            assert not value.flags.writeable
+        elif isinstance(value, dict):
+            raise AssertionError("mutable dict inside a record")
+        elif isinstance(value, list):
+            raise AssertionError("mutable list inside a record")
+        elif hasattr(value, "items"):
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, tuple):
+            for v in value:
+                walk(v)
+
+    b = benchmarks.get(bid)
+    for name in ("setup", "reported"):
+        walk(getattr(b, name))
+
+
+def test_nested_mutation_does_not_leak():
+    b = benchmarks.get("acc3d_adhs")
+    lo = b.setup["partition_state"]["inner_lo"]
+    with pytest.raises((ValueError, TypeError)):
+        lo[0] = -999.0
+    with pytest.raises(TypeError):
+        b.setup["partition_state"]["inner_lo"] = None
+    assert benchmarks.get("acc3d_adhs").spec.sets["guarantee"].lo[0] != -999.0
 
 
 def test_box_and_noise():
