@@ -1,0 +1,21 @@
+function out = transfer_registry(action, name, meaning)
+%TRANSFER_REGISTRY Registered kinds of answer that transfer from the abstract to the
+%   concrete system (internal): ('all') or ('add', name, meaning). Python
+%   ddma.core.relations.transfers / register_transfer.
+persistent T
+if isempty(T)
+    T = struct('control', 'an abstract controller refines to a concrete one', ...
+        'verification', 'properties of all behaviours of the abstraction hold for the concrete system', ...
+        'negative', 'no abstract controller means no concrete controller');
+end
+switch action
+    case 'all'
+        out = T;
+    case 'add'
+        if isfield(T, name) && ~strcmp(T.(name), meaning)
+            error('ddma:relation_kind', 'transfer ''%s'' is already registered with another meaning', name);
+        end
+        T.(name) = meaning;
+        out = name;
+end
+end

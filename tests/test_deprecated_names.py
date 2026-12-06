@@ -259,8 +259,5 @@ def test_user_model_with_old_disturbance_names():
         U = RectangularPartition.uniform([0], [1], [2])
 
     with pytest.warns(DeprecationWarning, match="'d_lo'"):
-        try:
-            sys = default_concrete_system(Abs())
-        except Exception as exc:  # the rest of the record may need more of an abstraction
-            pytest.skip(f"stub abstraction too small: {exc}")
+        sys = default_concrete_system(Abs())
     np.testing.assert_array_equal(sys.disturbance.support.lo, [-0.1])

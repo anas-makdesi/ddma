@@ -13,6 +13,8 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from .capabilities import register_capability
+
 __all__ = [
     "SetLike",
     "Euclidean",
@@ -35,6 +37,7 @@ class SetLike(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class Euclidean(Protocol):
     """Capability: a subset of :math:`\\mathbb{R}^n`, with its dimension ``dim``."""
@@ -45,6 +48,7 @@ class Euclidean(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class BoxBounded(Protocol):
     """Capability: a bounding box, which the compiled box kernels need."""
@@ -54,6 +58,7 @@ class BoxBounded(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class Sampleable(Protocol):
     """Capability: random points of the set."""
@@ -63,6 +68,7 @@ class Sampleable(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class Enumerable(Protocol):
     """Capability: a finite set whose elements can be listed."""

@@ -40,7 +40,10 @@ __all__ = [
     "Relation",
     "RelationKind",
     "RelationError",
+    "Player",
     "register_relation_kind",
+    "register_transfer",
+    "registered_transfers",
     "relation_kind",
     "relation_kinds",
     "SIDES",
@@ -49,8 +52,33 @@ __all__ = [
 
 #: values of :attr:`Relation.left`
 SIDES = ("concrete", "abstract")
-#: what may transfer from the abstract to the concrete system
+#: the built-in kinds of answer that may transfer from the abstract to the concrete system;
+#: :func:`register_transfer` adds others (:func:`registered_transfers` lists all)
 TRANSFERS = ("control", "verification", "negative")
+
+_TRANSFERS: dict[str, str] = {
+    "control": "an abstract controller refines to a concrete one",
+    "verification": "properties of all behaviours of the abstraction hold for the concrete system",
+    "negative": "no abstract controller means no concrete controller",
+}
+
+
+def register_transfer(name: str, meaning: str) -> str:
+    """Add a kind of answer that may transfer from the abstract to the concrete system (open
+    list; e.g. a probabilistic bound for a stochastic kind). ``meaning`` says in one
+    sentence what transfers. Re-registering a built-in or another name with a different
+    meaning raises. Returns ``name``."""
+    if not name or not meaning:
+        raise ValueError("a transfer needs a name and a meaning")
+    if name in _TRANSFERS and _TRANSFERS[name] != meaning:
+        raise ValueError(f"transfer {name!r} is already registered with another meaning")
+    _TRANSFERS[name] = meaning
+    return name
+
+
+def registered_transfers() -> dict[str, str]:
+    """All registered transfers (built-in and added) with their meaning."""
+    return dict(_TRANSFERS)
 
 
 class RelationError(ValueError):
@@ -434,6 +462,13 @@ class RelationKind:
     - ``check``: ``check(concrete, abstract, relation)`` raises :class:`RelationError` when
       a side condition of the definition fails, or ``NotImplementedError`` while the kind's
       side conditions are not implemented (then no relation of the kind can be built);
+    - ``stochastic``: whether relations of the kind may have :math:`\\delta > 0`
+      (:class:`Precision`); only a stochastic kind has a probability error;
+    - ``refine``: ``refine(controller, abstraction) -> RefinedController``, the kind's
+      controller-refinement rule (called by :func:`ddma.core.refine` after it has checked
+      that the relation transfers ``"control"``), or None if the kind has none;
+    - ``play``: per value of ``left``, a :class:`Player` with the conditions the sampling
+      falsifier :func:`ddma.core.check_relation` plays for the kind (empty: none);
     - ``compose``: ``compose(inner_abstraction, outer_abstraction) -> Relation | None``,
       the kind's cited composition rule, or None if it has none; ``compose_sources``
       cites that rule and ``compose_results`` gives its theory-register IDs;
@@ -456,9 +491,13 @@ class RelationKind:
     transfer_conditions: str = ""
     results: tuple = ()
     compose_results: tuple = ()
+    stochastic: bool = False
+    refine: Callable | None = None
+    play: Mapping = field(default_factory=dict)
 
     def to_dict(self) -> dict:
-        """Plain-data form, the same fields as the JSON table."""
+        """Plain-data form, the same fields as the JSON table (the hooks ``check``,
+        ``refine`` and ``play`` are code and are not part of it)."""
         return {
             "key": self.key,
             "symbol": self.symbol,
@@ -477,6 +516,7 @@ class RelationKind:
             "sources": [s.to_dict() for s in self.sources],
             "transfer_conditions": self.transfer_conditions,
             "results": list(self.results),
+            "stochastic": bool(self.stochastic),
         }
 
 
@@ -486,8 +526,9 @@ _REGISTRY: dict[str, RelationKind] = {}
 def register_relation_kind(kind: RelationKind, replace: bool = False) -> RelationKind:
     """Add a kind to the registry (open: a method module may add its own).
 
-    A kind needs at least one source, ``transfers`` entries for both sides drawn from
-    :data:`TRANSFERS`, and a ``check``. Re-registering a key raises unless ``replace``.
+    A kind needs at least one source, ``transfers`` entries for both sides drawn from the
+    registered transfers (:func:`registered_transfers`), and a ``check``; the keys of
+    ``play`` must be sides. Re-registering a key raises unless ``replace``.
     """
     if kind.key in _REGISTRY and not replace:
         raise ValueError(f"relation kind {kind.key!r} is already registered")
@@ -496,8 +537,14 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
     if kind.usual_left not in SIDES or set(kind.transfers) - set(SIDES):
         raise ValueError(f"usual_left and the keys of transfers must be in {SIDES}")
     for v in kind.transfers.values():
-        if set(v) - set(TRANSFERS):
-            raise ValueError(f"transfers must be drawn from {TRANSFERS}")
+        if set(v) - set(_TRANSFERS):
+            raise ValueError(
+                f"transfers must be drawn from {sorted(_TRANSFERS)} (register_transfer adds one)"
+            )
+    if set(kind.play) - set(SIDES):
+        raise ValueError(f"the keys of play must be in {SIDES}")
+    if kind.refine is not None and not callable(kind.refine):
+        raise ValueError("refine must be callable(controller, abstraction)")
     if kind.check is None:
         raise ValueError("a relation kind needs a check of its side conditions")
     if kind.compose is not None and not kind.compose_sources:
@@ -533,8 +580,10 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         raise RelationError(f"{k.key} has no output condition: output_match must be None")
     if k.needs_interface and relation.interface is None:
         raise RelationError(f"{k.key} refines controllers through an interface: give one")
-    if relation.precision.delta != 0 and k.key != "stochastic_simulation":
-        raise RelationError("delta != 0 is only meaningful for a stochastic relation")
+    if relation.precision.delta != 0 and not k.stochastic:
+        raise RelationError(
+            f"delta != 0 is only meaningful for a stochastic relation; {k.key!r} is not one"
+        )
     if isinstance(relation.output_match, Equal) and not relation.precision.exact:
         raise RelationError("output match 'equal' needs epsilon = 0")
     if k.output_condition and relation.output_match is not None:
@@ -612,6 +661,52 @@ _CHECKS = {
 _COMPOSE = {"alternating_simulation": _compose_alternating}
 
 
+def _lazy(module: str, name: str) -> Callable:
+    """A callable that imports ``module`` and calls its ``name`` on first use: the refinement
+    and falsifier modules import this one, so the built-in hooks are bound lazily."""
+
+    def hook(*args, **kwargs):
+        from importlib import import_module
+
+        return getattr(import_module(module, __package__), name)(*args, **kwargs)
+
+    hook.__name__ = hook.__qualname__ = f"{module.lstrip('.')}.{name}"
+    return hook
+
+
+@dataclass(frozen=True)
+class Player:
+    """The conditions the sampling falsifier (:func:`ddma.core.check_relation`) plays for one
+    relation kind and one value of ``left``.
+
+    - ``moves(game, x_c, x_a)``: plays the move condition at one related pair (and any other
+      per-pair condition except outputs, which the falsifier checks for every kind);
+    - ``start(game, states)``: plays the start condition on the drawn concrete states, or
+      None when it cannot be refuted from samples.
+
+    ``game`` is the falsifier's :class:`ddma.core.falsify.Game`: the abstraction, the
+    simulator, the options, the random generator, and helpers to find related states and
+    report violations.
+    """
+
+    moves: Callable
+    start: Callable | None = None
+
+
+_REFINE = {"alternating_simulation": _lazy(".refinement", "_refine_alternating")}
+_PLAY = {
+    "alternating_simulation": {
+        "abstract": Player(_lazy(".falsify", "_moves_alternating_abstract"))
+    },
+    "simulation": {
+        "concrete": Player(
+            _lazy(".falsify", "_moves_simulation_concrete"),
+            _lazy(".falsify", "_start_simulation_concrete"),
+        )
+    },
+}
+
+
 def builtin_table() -> dict:
     """The built-in table ``relation_kinds.json`` as read from the package."""
     text = resources.files("ddma.core").joinpath("relation_kinds.json").read_text("utf-8")
@@ -639,6 +734,9 @@ def _load_builtin() -> None:
                 transfer_conditions=e.get("transfer_conditions", ""),
                 results=tuple(e.get("results", ())),
                 compose_results=() if rule is None else tuple(rule.get("results", ())),
+                stochastic=bool(e.get("stochastic", False)),
+                refine=_REFINE.get(e["key"]),
+                play=dict(_PLAY.get(e["key"], {})),
             ),
             replace=True,
         )

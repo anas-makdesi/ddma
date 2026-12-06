@@ -36,6 +36,8 @@ for s = {'concrete', 'abstract'}
     if isempty(v), v = {}; end
     e.transfers.(s{1}) = reshape(cellstr(v), 1, []);
 end
+if ~isfield(e, 'stochastic'), e.stochastic = false; end
+e.stochastic = logical(e.stochastic);
 e.sources = as_cell(e.sources);
 if ~isfield(e, 'results'), e.results = {}; end
 e.results = ddma.internal.result_ids(e.results);

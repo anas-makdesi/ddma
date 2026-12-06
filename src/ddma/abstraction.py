@@ -166,8 +166,16 @@ class SymbolicAbstraction:
         # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map
         # with box_bounds (IntervalMap) takes the generic path, with no grid of its own
         self._box_dyn = None
-        if hasattr(sim_map, "successor_box") or (
-            hasattr(sim_map, "box_bounds") and not hasattr(sim_map, "partition")
+        from .core.capabilities import has
+        from .core.dynamics import BoxDynamics, IntervalMap, VectorField
+
+        if has(sim_map, VectorField) and not has(sim_map, BoxDynamics):
+            raise TypeError(
+                "the model is continuous time (a vector field): discretize it first, and give "
+                "a model of the contract (successor_box) for the sampled system"
+            )
+        if has(sim_map, BoxDynamics) or (
+            has(sim_map, IntervalMap) and not hasattr(sim_map, "partition")
         ):
             from .core.dynamics import as_box_dynamics
 

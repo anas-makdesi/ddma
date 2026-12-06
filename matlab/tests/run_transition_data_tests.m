@@ -60,11 +60,14 @@ f = ~ok;
 if f, fprintf('FAIL: %s\n', name); end
 end
 
-function r = raises(fn)
-r = false;
+function tf = raises(f, id)
+%RAISES True if f() raises an error of ddma (identifier 'ddma:...'), or one whose identifier
+%   starts with id when given: a typo or a wrong-arity call does not count (M1 review C15).
+if nargin < 2, id = 'ddma:'; end
+tf = false;
 try
-    fn();
-catch
-    r = true;
+    f();
+catch err
+    tf = strncmp(err.identifier, id, numel(id));
 end
 end

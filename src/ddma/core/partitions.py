@@ -22,6 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from .capabilities import register_capability
 from .sets import FiniteSet
 
 __all__ = ["BoxCells", "FinitePointPartition", "Partition"]
@@ -51,6 +52,7 @@ class Partition(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class BoxCells(Protocol):
     """Capability: every cell lies in a box, given by its corners. This is what the box

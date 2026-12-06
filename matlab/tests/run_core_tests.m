@@ -194,11 +194,15 @@ end
 if ~ok, where = [where ': value differs']; end
 end
 
-function tf = raises(f)
+function tf = raises(f, id)
+%RAISES True if f() raises an error of ddma (identifier 'ddma:...'), or one whose identifier
+%   starts with id when given: a typo or a wrong-arity call does not count (M1 review C15).
+if nargin < 2, id = 'ddma:'; end
+tf = false;
 try
-    f(); tf = false;
-catch
-    tf = true;
+    f();
+catch err
+    tf = strncmp(err.identifier, id, numel(id));
 end
 end
 

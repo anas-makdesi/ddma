@@ -16,12 +16,14 @@ Defaults keep today's systems unchanged: :math:`Y = X` with :math:`H` the identi
 from __future__ import annotations
 
 import dataclasses
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from .dynamics import BoxDynamics, FiniteDynamics, SetDynamics
 from .sets import IndexSet
 from .timedomain import DiscreteTime
 
@@ -29,7 +31,7 @@ __all__ = [
     "System",
     "UnknownSystem",
     "DataDrivenSystem",
-    "FiniteSystem",
+    "GridFiniteSystem",
     "with_output",
     "identity_output",
 ]
@@ -120,6 +122,10 @@ class UnknownSystem(_SignatureMixin):
     output_map: Callable | None = None
     name: str = ""
 
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: nothing (no dynamics are known)."""
+        return ()
+
 
 @dataclass(frozen=True, eq=False)
 class DataDrivenSystem(_SignatureMixin):
@@ -133,8 +139,9 @@ class DataDrivenSystem(_SignatureMixin):
     default all). A grid map such as :class:`ddma.PartitionedSimulatingMap` has neither
     (it is evaluated per cell by :class:`ddma.SymbolicAbstraction`), and these raise
     TypeError; so ``isinstance(t, BoxDynamics)`` (a structural check) is true for every
-    record but says nothing about its model. A model with ``successor_box`` already
-    includes g: setting ``g_bounds`` or ``features`` with one raises ValueError.
+    record but says nothing about its model: ask :func:`ddma.core.has`, which reads
+    :meth:`capabilities`. A model with ``successor_box`` already includes g: setting
+    ``g_bounds`` or ``features`` with one raises ValueError.
     """
 
     state_space: Any
@@ -149,6 +156,14 @@ class DataDrivenSystem(_SignatureMixin):
     output_map: Callable | None = None
     name: str = ""
     features: Any = None
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: the box and set forms of the model contract
+        when ``model`` has ``successor_box`` or ``box_bounds``, else nothing."""
+        m = self.model
+        if m is not None and (hasattr(m, "successor_box") or hasattr(m, "box_bounds")):
+            return (BoxDynamics, SetDynamics)
+        return ()
 
     def _box_dynamics(self):
         from .dynamics import as_box_dynamics
@@ -174,14 +189,18 @@ class DataDrivenSystem(_SignatureMixin):
 
 
 @dataclass(frozen=True, eq=False)
-class FiniteSystem(_SignatureMixin):
-    """A finite transition system on cell indices: :math:`T_{symb}` of a
+class GridFiniteSystem(_SignatureMixin):
+    """A finite transition system on the cell indices of a grid: :math:`T_{symb}` of a
     :class:`ddma.SymbolicAbstraction` (thesis Eq. 4.12, 4.13).
 
     States are the flat state-cell indices :math:`Q`, inputs the flat input-cell indices
     :math:`P`, outputs :math:`Y = Q` with :math:`H` the identity (thesis Thm. 3). Dynamics
-    capability (finite): :meth:`enabled` and :meth:`successors`, read from the abstraction
-    (eager or lazy).
+    capability :class:`~ddma.core.FiniteDynamics`: :meth:`enabled` and :meth:`successors`,
+    read from the abstraction (eager or lazy). The successor cells of a pair form an index
+    box of the state grid (thesis Eq. 4.13), so this class is the grid instance of finite
+    dynamics; other finite systems (interval MDPs, systems from other tools) offer
+    :class:`~ddma.core.FiniteDynamics` with their own class. Called ``FiniteSystem``
+    before the M1 review (D6); that name is a deprecated alias.
     """
 
     abstraction: Any = None
@@ -194,6 +213,10 @@ class FiniteSystem(_SignatureMixin):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = "T_symb"
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: finite dynamics."""
+        return (FiniteDynamics,)
 
     def __post_init__(self):
         a = self.abstraction
@@ -228,6 +251,18 @@ class FiniteSystem(_SignatureMixin):
         g = np.asarray(last)[0].astype(np.intp)
         grids = np.meshgrid(*[np.arange(a, b + 1) for a, b in zip(f, g)], indexing="ij")
         return np.sort(np.ravel_multi_index(tuple(m.ravel() for m in grids), X.shape))
+
+
+def __getattr__(name):
+    if name == "FiniteSystem":
+        warnings.warn(
+            "ddma.core.FiniteSystem is deprecated, use GridFiniteSystem (the grid instance "
+            "of finite dynamics) or the FiniteDynamics capability (M1 review D6)",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return GridFiniteSystem
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def with_output(system, output_space, output) -> Any:

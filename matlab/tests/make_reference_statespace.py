@@ -34,7 +34,7 @@ def reference() -> dict:
         return np.c_[x[:, 1], (1 - x[:, 0] ** 2) * x[:, 1] - x[:, 0] + u[:, 0]]
 
     V = ContinuousTimeSystem(vdp, Box([-3, -3], [3, 3]), Box([-1], [1]), name="vdp")
-    T = V.sample(0.1, substeps=5)
+    T = V.discretize(0.1, substeps=5)
     y = np.array([[1.0, 0.0], [0.5, -1.0], [-2.0, 2.0]])
     v = np.array([[0.0], [0.5], [-1.0]])
     return {

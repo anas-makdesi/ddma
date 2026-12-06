@@ -22,9 +22,11 @@ one place in this package.
 
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
+from .capabilities import capabilities, has, register_capability, registered_capabilities
 from .data import TransitionData, as_transition_arrays
 from .dynamics import (
     BoxDynamics,
+    FiniteDynamics,
     IntervalMap,
     MapDynamics,
     PointDynamics,
@@ -50,7 +52,7 @@ from .guarantees import (
 )
 from .maps import SetValuedMap
 from .partitions import BoxCells, FinitePointPartition, Partition
-from .refinement import AbstractController, RefinedController, refine
+from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
     CellInputs,
     CellMembership,
@@ -61,6 +63,7 @@ from .relations import (
     Identity,
     Interface,
     OutputMatch,
+    Player,
     Precision,
     Relation,
     RelationError,
@@ -68,6 +71,8 @@ from .relations import (
     SameInput,
     Witness,
     register_relation_kind,
+    register_transfer,
+    registered_transfers,
     relation_kind,
     relation_kinds,
 )
@@ -82,7 +87,7 @@ from .sets import (
     SetLike,
 )
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
-from .systems import DataDrivenSystem, FiniteSystem, System, UnknownSystem, with_output
+from .systems import DataDrivenSystem, GridFiniteSystem, System, UnknownSystem, with_output
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
@@ -125,7 +130,8 @@ __all__ = [
     "FalsificationReport",
     "FiniteSet",
     "FinitePointPartition",
-    "FiniteSystem",
+    "FiniteDynamics",
+    "GridFiniteSystem",
     "FunctionalWitness",
     "Guarantee",
     "Identity",
@@ -137,6 +143,7 @@ __all__ = [
     "Method",
     "ModelContainment",
     "OutputMatch",
+    "Player",
     "Partition",
     "PointDynamics",
     "Precision",
@@ -164,16 +171,31 @@ __all__ = [
     "as_transition_arrays",
     "as_time_domain",
     "box_successors",
+    "capabilities",
+    "has",
+    "register_capability",
+    "registered_capabilities",
     "check_relation",
     "compose",
     "estimated_bounds_assumptions",
     "is_continuous_time",
     "is_discrete_time",
     "is_static_map",
+    "refinable_kinds",
     "refine",
     "rk4_step",
     "register_relation_kind",
+    "register_transfer",
+    "registered_transfers",
     "relation_kind",
     "relation_kinds",
     "with_output",
 ]
+
+
+def __getattr__(name):
+    if name == "FiniteSystem":  # deprecated alias (M1 review D6)
+        from . import systems
+
+        return systems.__getattr__(name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

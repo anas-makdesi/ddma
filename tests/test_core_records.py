@@ -283,7 +283,8 @@ def test_chain_of_thesis_theorem_3(example):
     assert step1.abstract is step2.concrete
     assert isinstance(a.concrete, core.UnknownSystem)
     assert isinstance(step1.abstract, core.DataDrivenSystem)
-    assert isinstance(a.abstract, core.FiniteSystem) and len(a.abstract.output_space) == Px.n_cells
+    assert isinstance(a.abstract, core.GridFiniteSystem)
+    assert len(a.abstract.output_space) == Px.n_cells
     names = [x.name for x in a.all_assumptions()]
     assert names == ["monotone", "disturbance_bounds"]
     assert a.overall_confidence() == 1.0 and not a.conditional()
@@ -342,7 +343,7 @@ def test_successor_bounds_model_is_one_unproven_step(example):
 def test_finite_system_reads_the_abstraction(example):
     A, Px, Pu, S = example["A"], example["Px"], example["Pu"], example["S"]
     lazy = SymbolicAbstraction(Px, Pu, S, lazy=True)
-    T, Tl = core.FiniteSystem(abstraction=A), core.FiniteSystem(abstraction=lazy)
+    T, Tl = core.GridFiniteSystem(abstraction=A), core.GridFiniteSystem(abstraction=lazy)
     for q in range(Px.n_cells):
         en = T.enabled(q)
         assert np.array_equal(en, np.flatnonzero(A.enabled[q]))

@@ -47,11 +47,11 @@ GROUPS = [
         "`relation_kinds.json`, the table Python reads too.",
         "box index_set finite_set discrete_time continuous_time uncertainty system_record citation "
         "assumption claim guarantee overall_confidence is_conditional precision output_match "
-        "witness interface relation relation_kind register_relation_kind method_record "
-        "abstraction_record compose as_abstraction refine check_relation model_guarantee "
-        "controller_guarantee envelope_guarantee estimated_bounds_assumptions transition_data "
-        "transition_arrays discrete_time_system continuous_time_system linear_system sample_system "
-        "sample_transitions set_valued_map",
+        "witness interface relation relation_kind register_relation_kind register_transfer "
+        "method_record abstraction_record compose as_abstraction refine check_relation "
+        "model_guarantee controller_guarantee envelope_guarantee estimated_bounds_assumptions "
+        "transition_data transition_arrays discrete_time_system continuous_time_system "
+        "linear_system discretize sample_system sample_transitions set_valued_map",
     ),
     (
         "Safe envelopes without a grid",

@@ -23,12 +23,15 @@ Conditions played (definitions on the Concepts page, Exact relations):
 
 Conditions that need an existence over the concrete system (condition 1 of alternating
 simulation, the inverse direction of a two-sided relation) cannot be refuted from samples of
-one simulator and are not played. Other kinds and directions raise ``NotImplementedError``.
+one simulator and are not played. Which conditions are played is a hook of the relation
+kind (``RelationKind.play``, one :class:`~ddma.core.relations.Player` per value of
+``left``), so a registered kind brings its own; kinds and directions with none raise
+``NotImplementedError``.
 
-The abstract system needs finite dynamics (``enabled`` and ``successors``, as
-:class:`~ddma.core.FiniteSystem` has); the concrete system is reached only through
-``simulator(x_c, u_c, rng)``, which returns one successor (None when ``u_c`` is not enabled
-at ``x_c``). The falsifier itself is new tooling with no published source.
+The abstract system needs the :class:`~ddma.core.FiniteDynamics` capability (``enabled``
+and ``successors``, as :class:`~ddma.core.GridFiniteSystem` has); the concrete system is
+reached only through ``simulator(x_c, u_c, rng)``, which returns one successor (None when
+``u_c`` is not enabled at ``x_c``). The falsifier itself is new tooling with no published source.
 """
 
 from __future__ import annotations
@@ -39,12 +42,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .abstractions import Abstraction
+from .capabilities import has
+from .dynamics import FiniteDynamics
 from .relations import FunctionalWitness, functional_image
-from .sets import Box, FiniteSet
+from .sets import Box, Enumerable, FiniteSet, Sampleable
 
-__all__ = ["Counterexample", "FalsificationReport", "check_relation"]
-
-_PLAYED = {("alternating_simulation", "abstract"), ("simulation", "concrete")}
+__all__ = ["Counterexample", "FalsificationReport", "Game", "check_relation"]
 
 
 @dataclass(frozen=True)
@@ -125,7 +128,7 @@ def _point(x):
 
 
 def _points(S, rng, n):
-    if not hasattr(S, "sample"):
+    if not has(S, Sampleable):
         raise TypeError("the set must be Sampleable, or give the states explicitly")
     return S.sample(rng, n)
 
@@ -148,7 +151,7 @@ def _concrete_inputs(answer, k, rng):
         return pts
     if isinstance(answer, FiniteSet) and len(answer) <= k:  # a few points: all of them
         return list(answer.points)
-    if hasattr(answer, "sample"):
+    if has(answer, Sampleable):
         return list(answer.sample(rng, k))
     return [answer]
 
@@ -159,6 +162,117 @@ def _subset(items, k, rng):
         return items
     idx = rng.choice(len(items), size=k, replace=False)
     return [items[i] for i in sorted(idx)]
+
+
+@dataclass
+class Game:
+    """What a kind's :class:`~ddma.core.relations.Player` sees: the abstraction, the
+    simulator, the options of :func:`check_relation`, the random generator and the report,
+    with helpers to find related abstract states and to record a violation."""
+
+    abstraction: Abstraction
+    simulator: Callable
+    rng: object
+    report: FalsificationReport
+    states: object = None
+    n: int = 100
+    abstract_inputs: int | None = None
+    concrete_inputs: int = 1
+    successors: int = 1
+    max_counterexamples: int = 10
+    abstract_states: list | None = None
+
+    @property
+    def relation(self):
+        """The relation being played."""
+        return self.abstraction.relation
+
+    @property
+    def functional(self) -> bool:
+        """Whether the witness is functional (one related abstract state per state)."""
+        return isinstance(self.relation.witness, FunctionalWitness)
+
+    def related(self, x_c) -> list:
+        """The abstract states related to ``x_c`` (at most one for a functional witness)."""
+        return _related(self.relation.witness, x_c, self.abstract_states)
+
+    def related_next(self, x_next, x_a, u_as) -> bool:
+        """Whether ``x_next`` is related to a successor of ``x_a`` under one of ``u_as``."""
+        w, abst = self.relation.witness, self.abstraction.abstract
+        for u_a in u_as:
+            succ = abst.successors(x_a, u_a)
+            if self.functional:
+                q = functional_image(w, x_next)
+                if q is not None and any(np.array_equal(s, q) for s in succ):
+                    return True
+            elif any(w.contains(x_next, s) for s in succ):
+                return True
+        return False
+
+    def violate(self, cx: Counterexample) -> None:
+        """Count a violated condition and keep the counterexample (up to the maximum)."""
+        rep = self.report
+        rep.n_violations[cx.condition] = rep.n_violations.get(cx.condition, 0) + 1
+        if len(rep.counterexamples) < self.max_counterexamples:
+            rep.counterexamples.append(cx)
+
+
+def _start_simulation_concrete(game: Game, X) -> None:
+    """Simulation, concrete on the left, condition 1 (initial-state form, Tabuada 2009,
+    Def. 4.7): a sampled concrete initial state must be related to an abstract initial
+    state."""
+    conc, abst = game.abstraction.concrete, game.abstraction.abstract
+    if game.states is None:
+        X0 = _points(conc.initial, game.rng, game.n)
+    else:
+        X0 = X if conc.initial is None else [x for x in X if conc.initial.contains(x)]
+    a0 = abst.initial
+    for x in X0:
+        rel = game.related(x)
+        if not any(a0.contains(x_a) for x_a in rel):
+            game.violate(Counterexample("start", x, rel[0] if rel else None))
+
+
+def _moves_alternating_abstract(game: Game, x, x_a) -> None:
+    """Alternating simulation, abstraction on the left, condition 3 (thesis Def. 11;
+    Tabuada 2009, Def. 4.19): the interface's answers to enabled abstract inputs are
+    played, and every simulated successor must be related to an abstract successor."""
+    r, abst, rng, rep = game.relation, game.abstraction.abstract, game.rng, game.report
+    enabled = list(abst.enabled(x_a))
+    for u_a in _subset(enabled, game.abstract_inputs, rng):
+        answer = r.interface.concrete_inputs(x, x_a, u_a)
+        for u_c in _concrete_inputs(answer, game.concrete_inputs, rng):
+            for _ in range(game.successors):
+                x_next = game.simulator(x, u_c, rng)
+                rep.n_moves += 1
+                if x_next is None:
+                    game.violate(Counterexample("not_enabled", x, x_a, u_a, u_c))
+                    break
+                x_next = _point(x_next)
+                if not game.related_next(x_next, x_a, [u_a]):
+                    game.violate(Counterexample("move", x, x_a, u_a, u_c, x_next))
+
+
+def _moves_simulation_concrete(game: Game, x, x_a) -> None:
+    """Simulation, concrete on the left, condition 3 (thesis Def. 10): every simulated
+    successor under a sampled concrete input must be related to a successor of ``x_a``
+    under some enabled abstract input."""
+    conc, abst, rng, rep = (
+        game.abstraction.concrete,
+        game.abstraction.abstract,
+        game.rng,
+        game.report,
+    )
+    enabled = list(abst.enabled(x_a))
+    for u_c in _points(conc.input_space, rng, game.concrete_inputs):
+        for _ in range(game.successors):
+            x_next = game.simulator(x, u_c, rng)
+            if x_next is None:
+                break  # u_c not enabled at x: nothing to match
+            rep.n_moves += 1
+            x_next = _point(x_next)
+            if not game.related_next(x_next, x_a, enabled):
+                game.violate(Counterexample("move", x, x_a, None, u_c, x_next))
 
 
 def check_relation(
@@ -185,6 +299,10 @@ def check_relation(
       uniform samples of the concrete input space);
     - ``successors``: simulator calls per (pair, input), for nondeterministic simulators.
 
+    The output condition is checked for every kind that has one; the start and move
+    conditions are those of the kind's :class:`~ddma.core.relations.Player` for the
+    relation's ``left`` (``RelationKind.play``).
+
     Returns a :class:`FalsificationReport`; ``report.refuted`` is True when a condition
     failed. With ``states`` given, ``abstract_inputs=None``, ``concrete_inputs=1`` and a
     deterministic simulator, the result does not depend on ``rng``.
@@ -192,9 +310,13 @@ def check_relation(
     r = abstraction.relation
     if r is None:
         raise ValueError("the abstraction states no relation to check")
-    if (r.kind, r.left) not in _PLAYED:
+    player = r.kind_record.play.get(r.left)
+    if player is None:
+        from .relations import relation_kinds
+
+        played = sorted((k, side) for k, v in relation_kinds().items() for side in v.play)
         raise NotImplementedError(
-            f"no falsifier for {r.kind!r} with left={r.left!r} yet; played: {sorted(_PLAYED)}"
+            f"no falsifier for {r.kind!r} with left={r.left!r} yet; played: {played}"
         )
     if r.witness is None:
         raise ValueError("the relation has no witness to check against")
@@ -202,83 +324,43 @@ def check_relation(
         raise NotImplementedError("approximate relations are not played yet")
     rng = np.random.default_rng() if rng is None else rng
     conc, abst = abstraction.concrete, abstraction.abstract
-    for cap in ("enabled", "successors"):
-        if not hasattr(abst, cap):
-            raise TypeError(f"the abstract system needs finite dynamics ({cap})")
-    w = r.witness
-    functional = isinstance(w, FunctionalWitness)
-    abstract_states = None
-    if not functional:
-        if not hasattr(abst.state_space, "elements"):
+    if not has(abst, FiniteDynamics):
+        raise TypeError("the abstract system needs finite dynamics (enabled, successors)")
+    game = Game(
+        abstraction,
+        simulator,
+        rng,
+        FalsificationReport(r.kind, r.left),
+        states=states,
+        n=n,
+        abstract_inputs=abstract_inputs,
+        concrete_inputs=concrete_inputs,
+        successors=successors,
+        max_counterexamples=max_counterexamples,
+    )
+    if not game.functional:
+        if not has(abst.state_space, Enumerable):
             raise TypeError("a non-functional witness needs an enumerable abstract space")
-        abstract_states = list(abst.state_space.elements())
-    rep = FalsificationReport(r.kind, r.left)
-
-    def violate(cx):
-        rep.n_violations[cx.condition] += 1
-        if len(rep.counterexamples) < max_counterexamples:
-            rep.counterexamples.append(cx)
-
-    def related_next(x_next, x_a, u_as):
-        for u_a in u_as:
-            succ = abst.successors(x_a, u_a)
-            if functional:
-                q = functional_image(w, x_next)
-                if q is not None and any(np.array_equal(s, q) for s in succ):
-                    return True
-            elif any(w.contains(x_next, s) for s in succ):
-                return True
-        return False
+        game.abstract_states = list(abst.state_space.elements())
+    rep = game.report
 
     X = np.asarray(states, dtype=float) if states is not None else None
     if X is None:
         X = _points(conc.state_space, rng, n)
-
-    # start condition 1 of simulation, initial-state form
-    if r.kind == "simulation":
-        X0 = _points(conc.initial, rng, n) if states is None else X
-        if states is not None and conc.initial is not None:
-            X0 = [x for x in X if conc.initial.contains(x)]
-        a0 = abst.initial
-        for x in X0:
-            rel = _related(w, x, abstract_states)
-            if not any(a0.contains(x_a) for x_a in rel):
-                violate(Counterexample("start", x, rel[0] if rel else None))
+    if player.start is not None:
+        player.start(game, X)
 
     out_match = r.output_match
     for x in X:
-        rel = _related(w, x, abstract_states)
+        rel = game.related(x)
         if not rel:
             rep.skipped += 1
             continue
-        x_a = rel[0] if functional else rel[int(rng.integers(len(rel)))]
+        x_a = rel[0] if game.functional else rel[int(rng.integers(len(rel)))]
         rep.n_pairs += 1
         if out_match is not None and not out_match.matches(
             conc.output(x), abst.output(x_a), r.precision
         ):
-            violate(Counterexample("output", x, x_a))
-        enabled = list(abst.enabled(x_a))
-        if r.kind == "alternating_simulation":
-            for u_a in _subset(enabled, abstract_inputs, rng):
-                answer = r.interface.concrete_inputs(x, x_a, u_a)
-                for u_c in _concrete_inputs(answer, concrete_inputs, rng):
-                    for _ in range(successors):
-                        x_next = simulator(x, u_c, rng)
-                        rep.n_moves += 1
-                        if x_next is None:
-                            violate(Counterexample("not_enabled", x, x_a, u_a, u_c))
-                            break
-                        x_next = _point(x_next)
-                        if not related_next(x_next, x_a, [u_a]):
-                            violate(Counterexample("move", x, x_a, u_a, u_c, x_next))
-        else:  # simulation, concrete on the left: any enabled u_a may answer
-            for u_c in _points(conc.input_space, rng, concrete_inputs):
-                for _ in range(successors):
-                    x_next = simulator(x, u_c, rng)
-                    if x_next is None:
-                        break  # u_c not enabled at x: nothing to match
-                    rep.n_moves += 1
-                    x_next = _point(x_next)
-                    if not related_next(x_next, x_a, enabled):
-                        violate(Counterexample("move", x, x_a, None, u_c, x_next))
+            game.violate(Counterexample("output", x, x_a))
+        player.moves(game, x, x_a)
     return rep

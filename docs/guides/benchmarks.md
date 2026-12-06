@@ -66,7 +66,7 @@ core struct.
 Continuous-time entries (`ddma.core.is_continuous_time(b)`) are `ContinuousTimeSystem`
 records: `b.system.rhs(x, u, w)` is the vector field, and `b.setup["tau"]` the sampling
 period the source used (when it gives one). They do not draw data (`sample_data` raises): the
-source does not always say how it discretised. `b.system.sample(tau)` gives a numerical
+source does not always say how it discretised. `b.system.discretize(tau)` gives a numerical
 sampled model for simulation and data, which is not part of the source's experiment.
 
 Initial sets: `b.sets["X0"]` is the system's initial set (`b.system.initial`; static maps

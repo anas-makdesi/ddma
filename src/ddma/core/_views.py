@@ -24,7 +24,7 @@ from .guarantees import (
 )
 from .relations import CellInputs, CellMembership, Equal, Identity, Relation, SameInput
 from .sets import Box, FiniteSet, IndexSet
-from .systems import DataDrivenSystem, FiniteSystem, UnknownSystem, with_output
+from .systems import DataDrivenSystem, GridFiniteSystem, UnknownSystem, with_output
 from .timedomain import Uncertainty
 
 TAC = "makdesi2024datadriven"
@@ -308,7 +308,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     sys = default_concrete_system(abs_) if system is None else system
     sys_q = with_output(sys, Q, locate)
     g_model = _model_guarantee_of(abs_.sim_map) if model_guarantee_ is None else model_guarantee_
-    t_symb = FiniteSystem(abstraction=abs_)
+    t_symb = GridFiniteSystem(abstraction=abs_)
     cells = Relation(
         "alternating_simulation",
         "abstract",

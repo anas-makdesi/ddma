@@ -66,7 +66,7 @@ end
 st = ''; if ~is_fit, st = 'new_unproven'; end
 tdata.output_name = 'abstract_state';
 tsymb = ddma.system_record('state_space', Q, 'input_space', ddma.index_set(prod(A.shapeU)), ...
-    'name', 'T_symb', 'class', 'FiniteSystem');
+    'name', 'T_symb', 'class', 'GridFiniteSystem');
 % finite dynamics capability (M1.1b): enab(q) and Delta(q, p), read from A and S (1-based)
 tsymb.enabled = @(q) ddma.internal.symb_dynamics(A, S, 'enabled', q);
 tsymb.successors = @(q, p) ddma.internal.symb_dynamics(A, S, 'successors', q, p);

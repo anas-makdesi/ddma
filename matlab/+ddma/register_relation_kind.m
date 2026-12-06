@@ -1,9 +1,14 @@
 function k = register_relation_kind(s, replace)
 %REGISTER_RELATION_KIND Add a relation kind to the registry (open, as in Python).
 %   s has the fields of ddma.relation_kind; it needs at least one source, a usual_left of
-%   'concrete' or 'abstract', and transfers drawn from 'control', 'verification',
-%   'negative'. An existing key raises unless replace = true. Its side conditions are not implemented in MATLAB, so a relation of a new
-%   kind cannot be put in an abstraction record (as for the built-in kinds without checks).
+%   'concrete' or 'abstract', and transfers drawn from the registered transfers
+%   (ddma.register_transfer; built in: 'control', 'verification', 'negative'). An existing
+%   key raises unless replace = true. Optional fields: stochastic (delta > 0 allowed,
+%   default false), refine (handle rc = refine(ctrl, a), used by ddma.refine) and play
+%   (struct with a handle per value of left, rep = play(a, sim, opts), used by
+%   ddma.check_relation). Its side conditions are not implemented in MATLAB, so a relation
+%   of a new kind cannot be put in an abstraction record (as for the built-in kinds
+%   without checks).
 if nargin < 2, replace = false; end
 if isfield(ddma.internal.kind_registry('all'), s.key) && ~replace
     error('ddma:relation_kind', 'relation kind ''%s'' is already registered', s.key);
@@ -18,8 +23,10 @@ if ~all(ismember(f, {'concrete', 'abstract'}))
 end
 for j = 1:numel(f)
     v = cellstr(s.transfers.(f{j}));
-    if ~all(ismember(v, {'control', 'verification', 'negative'}))
-        error('ddma:relation_kind', 'transfers must be drawn from control, verification, negative');
+    known = fieldnames(ddma.internal.transfer_registry('all'));
+    if ~all(ismember(v, known))
+        error('ddma:relation_kind', 'transfers must be drawn from %s (ddma.register_transfer adds one)', ...
+              strjoin(known', ', '));
     end
 end
 k = ddma.internal.kind_registry('add', s);
