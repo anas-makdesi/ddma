@@ -42,6 +42,7 @@ Changelog = "https://github.com/anas-makdesi/ddma/blob/main/docs/CHANGELOG.md"
 [project.optional-dependencies]
 examples = ["matplotlib>=3.5", "scipy>=1.9"]
 lp = ["scipy>=1.9"]
+control = ["control>=0.10"]
 rl = ["gymnasium>=0.29"]
 rl-demo = ["gymnasium>=0.29", "stable-baselines3>=2.0", "matplotlib>=3.5"]
 docs = [
@@ -49,7 +50,9 @@ docs = [
   "jupytext", "ipykernel",
   "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29",
 ]
-dev = ["pytest>=7", "ruff==0.17.*", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29"]
+dev = [
+  "pytest>=7", "ruff==0.17.*", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29", "control>=0.10",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
