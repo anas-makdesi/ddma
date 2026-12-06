@@ -65,6 +65,7 @@ Details, including Octave, installing from a clone and supported systems:
 
 getting-started/installation
 getting-started/concepts
+theory/index
 ```
 
 ```{toctree}
