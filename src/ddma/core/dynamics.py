@@ -38,6 +38,8 @@ import numpy as np
 from .sets import Box
 
 __all__ = [
+    "PointDynamics",
+    "VectorField",
     "BoxDynamics",
     "IntervalMap",
     "MapDynamics",
@@ -45,6 +47,28 @@ __all__ = [
     "as_box_dynamics",
     "box_successors",
 ]
+
+
+@runtime_checkable
+class PointDynamics(Protocol):
+    """Point dynamics :math:`x^+ = f(x, u, w)`: a known model or a simulator (roadmap M1.5).
+
+    ``isinstance`` checks the method only (structural): a :class:`ddma.core.LinearSystem`
+    has both ``step`` and ``rhs`` and raises in the one its time domain does not offer.
+    """
+
+    def step(self, x, u, w=None):
+        """The successor of one point or of rows."""
+        ...
+
+
+@runtime_checkable
+class VectorField(Protocol):
+    """A vector field :math:`\\dot x = f(x, u, w)` (roadmap M1.5)."""
+
+    def rhs(self, x, u, w=None):
+        """The derivative at one point or at rows."""
+        ...
 
 
 @runtime_checkable

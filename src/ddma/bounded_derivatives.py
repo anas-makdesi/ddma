@@ -263,7 +263,13 @@ class BoundedDerivativeModel:
         return np.hstack([X, U]), Xn - gx
 
     def update(self, X, U=None, Xnext=None) -> BoundedDerivativeModel:
-        """Add a batch of transitions (in place; maps are intersected, TAC Prop. 3).
+        """Add a batch of transitions (in place; maps are intersected).
+
+        The map of the union of two data sets is the intersection of their maps: TAC 2024,
+        Prop. 3 gives this for minimal simulating maps, and a partitioned map takes the
+        minimal simulating map's bounds at the cell corners (Sec. II-C, eq. (11)), so it
+        carries over cell by cell (a one-line consequence, not stated as such in
+        the paper).
 
         ``X`` may also be a :class:`ddma.core.TransitionData` (``U``, ``Xnext`` left out).
         """

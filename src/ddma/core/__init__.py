@@ -8,7 +8,9 @@ to refute a claimed relation by sampling (M1.1b). The model contract (M1.2,
 :mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
 partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set, and
 :class:`TransitionData` (M1.4, :mod:`ddma.core.data`) holds the transitions methods learn
-from. Today's grid pipeline is the first instance:
+from. The state-space classes (M1.5, :mod:`ddma.core.statespace`) are systems known from a
+model: they produce data and are abstracted by the same code. Today's grid pipeline is the
+first instance:
 :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
 T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller and envelope has a
 ``guarantee``.
@@ -25,7 +27,9 @@ from .dynamics import (
     BoxDynamics,
     IntervalMap,
     MapDynamics,
+    PointDynamics,
     SetDynamics,
+    VectorField,
     as_box_dynamics,
     box_successors,
 )
@@ -76,6 +80,7 @@ from .sets import (
     Sampleable,
     SetLike,
 )
+from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .systems import DataDrivenSystem, FiniteSystem, System, UnknownSystem, with_output
 from .timedomain import (
     ContinuousTime,
@@ -104,10 +109,12 @@ __all__ = [
     "ComposedInterface",
     "ComposedWitness",
     "ContinuousTime",
+    "ContinuousTimeSystem",
     "ControlledInvariance",
     "Counterexample",
     "DataDrivenSystem",
     "DiscreteTime",
+    "DiscreteTimeSystem",
     "Enumerable",
     "Equal",
     "ErrorBound",
@@ -121,12 +128,14 @@ __all__ = [
     "Identity",
     "IndexSet",
     "IntervalMap",
+    "LinearSystem",
     "Interface",
     "MapDynamics",
     "Method",
     "ModelContainment",
     "OutputMatch",
     "Partition",
+    "PointDynamics",
     "Precision",
     "ReachSetInclusion",
     "RefinedController",
@@ -145,6 +154,7 @@ __all__ = [
     "Uncertainty",
     "UnknownSystem",
     "ValueBounds",
+    "VectorField",
     "Witness",
     "as_box_dynamics",
     "as_transition_arrays",
@@ -157,6 +167,7 @@ __all__ = [
     "is_discrete_time",
     "is_static_map",
     "refine",
+    "rk4_step",
     "register_relation_kind",
     "relation_kind",
     "relation_kinds",

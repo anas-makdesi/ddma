@@ -50,7 +50,8 @@ GROUPS = [
         "witness interface relation relation_kind register_relation_kind method_record "
         "abstraction_record compose as_abstraction refine check_relation model_guarantee "
         "controller_guarantee envelope_guarantee estimated_bounds_assumptions transition_data "
-        "transition_arrays",
+        "transition_arrays discrete_time_system continuous_time_system linear_system sample_system "
+        "sample_transitions",
     ),
     (
         "Safe envelopes without a grid",

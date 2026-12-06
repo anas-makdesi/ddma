@@ -163,7 +163,7 @@ own symbol is given in the last column.
 | $u \in U \subseteq \mathbb{R}^{n_u}$ | control input | TAC 2024 | `u`, `U`; dimension `p` or `m` |
 | $w \in W \subseteq \mathbb{R}^{n_w}$, $W = [\underline{w}, \overline{w}]$ | disturbance (process noise), bounded | TAC 2024 | `d_lo`, `d_hi`; `w_lo`, `w_hi` in {mod}`ddma.invariance` |
 | $x^+ \in f(x, u) + g(x, u) + W$ | ddma's current system class | thesis, Ch. 4 | |
-| $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance), *planned* | Saoud et al. 2026 (Eq. 1, with $d$) | |
+| $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance) | Saoud et al. 2026 (Eq. 1, with $d$) | {class}`~ddma.core.DiscreteTimeSystem` (`dynamics`, `step`) |
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
 | $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.abstraction` |
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
@@ -171,10 +171,10 @@ own symbol is given in the last column.
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext` |
 | $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `Y` (K, n_r) |
-| $\tau$, $t$ | sampling period, continuous time, *planned* | Pola and Tabuada 2009 | |
-| $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system, *planned* | Pola and Tabuada 2009, Def. 3.2 | |
-| $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix, *planned* | | `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
-| $x^+ = Ax + Bu + Ew$ | linear system with disturbance; $E$ is the disturbance matrix, *planned* | hierarchical manuscript (there $D$) | |
+| $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
+| $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `sample(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
+| $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
+| $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
 
 ### Models learned from data
 

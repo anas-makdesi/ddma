@@ -111,10 +111,26 @@ Systems:
    :members: enabled, successors
 .. autofunction:: ddma.core.with_output
 
+State-space systems (roadmap M1.5):
+
+.. automodule:: ddma.core.statespace
+   :no-members:
+.. autoclass:: ddma.core.DiscreteTimeSystem
+   :members: step, simulate, sample_transitions
+.. autoclass:: ddma.core.ContinuousTimeSystem
+   :members: rhs, sample
+.. autoclass:: ddma.core.LinearSystem
+   :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, sample, as_discrete_time_system, as_continuous_time_system, from_control
+.. autofunction:: ddma.core.rk4_step
+
 Model contract (roadmap M1.2):
 
 .. automodule:: ddma.core.dynamics
    :no-members:
+.. autoclass:: ddma.core.PointDynamics
+   :members: step
+.. autoclass:: ddma.core.VectorField
+   :members: rhs
 .. autoclass:: ddma.core.SetDynamics
    :members: successors
 .. autoclass:: ddma.core.BoxDynamics
