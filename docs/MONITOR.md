@@ -7,7 +7,7 @@ Every guarantee in ddma is conditional: the models are sound *if* the unknown sy
 
 ## One form for all models
 
-Each assumption becomes an interval of slopes per output *i* and input *j*, plus a disturbance width θᵢ = d_hi,i − d_lo,i:
+Each assumption becomes an interval of slopes per output *i* and input *j*, plus a disturbance width θᵢ = w_hi,i − w_lo,i:
 
 | assumption | slope interval of ∂fᵢ/∂zⱼ |
 |---|---|
@@ -25,7 +25,7 @@ This is the growth cone of point *b* containing point *a*; for sign patterns it 
 ## Before learning: `check_data`
 
 ```python
-res = ddma.check_data(Z, Y, d_lo=d_lo, d_hi=d_hi, signs=signs)  # or slope_lo=, slope_hi=
+res = ddma.check_data(Z, R, w_lo=w_lo, w_hi=w_hi, signs=signs)  # or slope_lo=, slope_hi=
 print(res.report())
 res.ok, res.violating, res.suspects()  # conflicting pairs per output, most suspicious points
 ```

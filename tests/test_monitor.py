@@ -193,7 +193,7 @@ def test_widen_policy_keeps_data_consistent_and_refit_contains_data():
     assert mon.changes and mon.needs_refit and mon.model_bounds is None
     assert mon.consistent()
     Zs, Ys = mon.data()
-    new = PartitionedSimulatingMap.from_data(Zs, Ys, P, mon.d_lo, mon.d_hi)
+    new = PartitionedSimulatingMap.from_data(Zs, Ys, P, mon.w_lo, mon.w_hi)
     assert new.contains(Zs, Ys).all() and not new.is_empty().any()
     mon.set_model(new.bounds, P.contains)
     assert not mon.needs_refit

@@ -47,6 +47,8 @@ from typing import Optional
 
 import numpy as np
 
+from ._deprecation import renamed_keywords
+
 _DEBUG = False
 
 __all__ = [
@@ -498,14 +500,15 @@ def _cone_rates(delta, a, b):
     return alpha_up, beta_up, alpha_lo, beta_lo
 
 
+@renamed_keywords(jx_lo="A_lo", jx_hi="A_hi", ju_lo="B_lo", ju_hi="B_hi")
 def embedding_envelope(
     X,
     Xn,
     U=None,
-    jx_lo=None,
-    jx_hi=None,
-    ju_lo=None,
-    ju_hi=None,
+    A_lo=None,
+    A_hi=None,
+    B_lo=None,
+    B_hi=None,
     w_lo=None,
     w_hi=None,
     x_lo=None,
@@ -519,8 +522,8 @@ def embedding_envelope(
     ----------
     X, Xn : (N, n) states and measured successors, x_k+ = f(x_k, u_k) + w_k.
     U : (N, m) inputs, or None.
-    jx_lo, jx_hi : (n, n) bounds on df_i/dx_j (scalars broadcast).
-    ju_lo, ju_hi : (n, m) bounds on df_i/du_k (needed when U is given).
+    A_lo, A_hi : (n, n) bounds on df_i/dx_j (scalars broadcast).
+    B_lo, B_hi : (n, m) bounds on df_i/du_k (needed when U is given).
     w_lo, w_hi : additive disturbance bounds, in state units (default 0).
     x_lo, x_hi : safety box (default unbounded); every certified box lies inside it.
     pairs : (P, 2) index pairs to examine (default: all pairs i < j).
@@ -539,21 +542,21 @@ def embedding_envelope(
         U = np.zeros((N, 0))
     U = _as_2d(U, "U")
     m = U.shape[1]
-    if jx_lo is None or jx_hi is None:
-        raise ValueError("jx_lo and jx_hi are required")
-    jx_lo = np.broadcast_to(np.asarray(jx_lo, float), (n, n))
-    jx_hi = np.broadcast_to(np.asarray(jx_hi, float), (n, n))
+    if A_lo is None or A_hi is None:
+        raise ValueError("A_lo and A_hi are required")
+    A_lo = np.broadcast_to(np.asarray(A_lo, float), (n, n))
+    A_hi = np.broadcast_to(np.asarray(A_hi, float), (n, n))
     if m:
-        if ju_lo is None or ju_hi is None:
-            raise ValueError("ju_lo and ju_hi are required when inputs are given")
-        ju_lo = np.broadcast_to(np.asarray(ju_lo, float), (n, m))
-        ju_hi = np.broadcast_to(np.asarray(ju_hi, float), (n, m))
+        if B_lo is None or B_hi is None:
+            raise ValueError("B_lo and B_hi are required when inputs are given")
+        B_lo = np.broadcast_to(np.asarray(B_lo, float), (n, m))
+        B_hi = np.broadcast_to(np.asarray(B_hi, float), (n, m))
     else:
-        ju_lo = ju_hi = np.zeros((n, 0))
-    if np.any(jx_lo > jx_hi) or np.any(ju_lo > ju_hi):
+        B_lo = B_hi = np.zeros((n, 0))
+    if np.any(A_lo > A_hi) or np.any(B_lo > B_hi):
         raise ValueError("derivative bounds must satisfy lo <= hi")
-    a = np.hstack([jx_lo, ju_lo])
-    b = np.hstack([jx_hi, ju_hi])
+    a = np.hstack([A_lo, B_lo])
+    b = np.hstack([A_hi, B_hi])
     w_lo = _vec(w_lo, n, "w_lo", 0.0)
     w_hi = _vec(w_hi, n, "w_hi", 0.0)
     if np.any(w_lo > w_hi):

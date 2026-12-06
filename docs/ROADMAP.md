@@ -84,6 +84,13 @@ Follow-ups from M0, each a small pull request of its own:
 
 Follow-ups from M1:
 
+- **MATLAB names (rest of M1.6).** The Python keywords follow the notation since M1.6; MATLAB
+  arguments are positional, but its struct fields still use the old names (`S.Y`, `S.d_lo`,
+  `S.d_hi`, `S.g_lo`, `S.g_hi`, monitor `M.d_lo`). Renaming them needs both fields for one
+  release (or accessor functions) in every function that reads or writes them, the parity
+  references and the MATLAB snippets of the docs. Smaller leftovers on the Python side: the
+  dictionary that `AssumptionMonitor.quarantine()` returns keeps its key `"Y"`, and tutorial
+  code still uses local variables named `Y`, `d_lo`, `d_hi` (positional, so it runs unchanged).
 - **Relation falsifier in the comparison harness.** `check_relation` (M1.1b) does not run in
   `ddma.comparison` yet. It needs a benchmark simulator with sampled disturbances, an
   `Abstraction` record from each method that states a relation, and a metric for counts of
@@ -123,7 +130,7 @@ instances. No computed result changes; every existing call keeps working.
 | M1.3 | **Finite input sets.** A minimal partition protocol with two instances, the rectangular grid and a finite set of points, and a `FiniteSet`; abstractions accept either for the inputs. (A point is not a degenerate grid cell in today's code, so this is a new type, not a special case.) | For a model constant in the input inside each cell, the cell centres give the same abstraction as the cells. | done [#26](https://github.com/anas-makdesi/ddma/pull/26) |
 | M1.4 | **Data container.** A `TransitionData` record (states, inputs, successors, optional measured outputs) from which today's arrays are derived. Every function still accepts plain arrays. | Round trip with the existing array formats; MATLAB struct counterpart. | done [#27](https://github.com/anas-makdesi/ddma/pull/27) |
 | M1.5 | **System classes.** Discrete-time and continuous-time state-space systems (with sampling), linear systems, and conversion from python-control (transfer functions through a realization), on the system signature of M1.1: outputs and an output map, an initial set, a time-domain object, and the disturbance and the measurement noise each as a set, a distribution or both. Dynamics are capabilities (point evaluation, set-valued successors, finite transitions), and sets need no box hull. A known system can produce data and can be abstracted from its model. The `Benchmark` record of M0.3 switches to these classes; its `System` and `Box` are provisional until then. | Two instances of a system: one known from a model, one known only from data, abstracted by the same code. | done: system classes [#28](https://github.com/anas-makdesi/ddma/pull/28) (done-when test passes); benchmark records on the core classes [#29](https://github.com/anas-makdesi/ddma/pull/29) |
-| M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. | planned |
+| M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. | in progress: Python keywords and attributes (PR link follows); MATLAB struct fields open |
 
 ## M2: First external methods (deterministic)
 

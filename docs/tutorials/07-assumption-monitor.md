@@ -62,7 +62,7 @@ import numpy as np
 from ddma import (AssumptionMonitor, PartitionedSimulatingMap, RectangularPartition,
                   SymbolicAbstraction, affine_bounds, check_data, safety, transitions_to_data)
 
-mon = AssumptionMonitor(slope_lo=[[0.0]], slope_hi=[[3.0]], d_lo=-0.01, d_hi=0.01)
+mon = AssumptionMonitor(slope_lo=[[0.0]], slope_hi=[[3.0]], w_lo=-0.01, w_hi=0.01)
 mon.add([[0.2]], [0.6])                 # a stored point b
 print(mon.check([[0.5]], [0.1]))        # the new point a
 print()
@@ -115,7 +115,7 @@ Z, Y = transitions_to_data(X, U, Xn, g)
 Z = Z[:, [1, 2]]                        # the unknown part depends on (v, u) only
 
 t0 = time.perf_counter()
-res = check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, **NAMES)
+res = check_data(Z, Y, w_lo=D_LO, w_hi=D_HI, signs=SIGNS, **NAMES)
 print(f"{time.perf_counter() - t0:.2f} s, {res.pairs_evaluated:,} pairs computed "
       f"of {K * (K - 1) // 2:,}")
 print(res.report())
@@ -128,7 +128,7 @@ noise bound.
 bad = rng.choice(K, 4, replace=False)
 Yc = Y.copy()
 Yc[bad, 1] += 0.3
-res = check_data(Z, Yc, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, **NAMES)
+res = check_data(Z, Yc, w_lo=D_LO, w_hi=D_HI, signs=SIGNS, **NAMES)
 print(res.report())
 print("\nthe corrupted points:", sorted(bad.tolist()))
 print("most conflicts:     ", sorted(res.suspects(4).tolist()))
@@ -227,7 +227,7 @@ def run(scenario, monitor, full="step", seed=2):
                 log.append(f"t = {k * T:5.1f} s: level {v.level!r:8s} {mon.output_names[v.output]},"
                            f" {v.gap:.3f} beyond the assumptions")
             if mon.needs_refit:              # widened: relearn with the widened bounds
-                sigma, ctrl, frac = synthesize(*mon.data(), mon.d_lo, mon.d_hi)
+                sigma, ctrl, frac = synthesize(*mon.data(), mon.w_lo, mon.w_hi)
                 mon.set_model(sigma.bounds, sigma.partition.contains)
                 log.append(f"           widened, refit: safe set {100 * frac:.0f} %")
         x_prev, x = x, xn
@@ -386,7 +386,7 @@ mon.add([[0.2]], [0.6])
 viol = mon.check([[0.5]], [0.1])
 print(mon.report())
 
-res = check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS)
+res = check_data(Z, Y, w_lo=D_LO, w_hi=D_HI, signs=SIGNS)
 print(res.report(), res.suspects(3))
 ```
 :::

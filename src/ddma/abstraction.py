@@ -2,11 +2,11 @@
 
 System (L4DC 2021 / ADHS 2021 / thesis Ch. 4):
 
-    x+ in f(x, u) + g(x, u) + D,
+    x+ in f(x, u) + g(x, u) + W,
 
-with f unknown and monotone, g known, D = [d_lo, d_hi] a known box. From transitions
+with f unknown and monotone, g known, W = [w_lo, w_hi] a known box. From transitions
 (x_k, u_k, x_k') one forms y_k = x_k' - g(x_k, u_k), learns a simulating map sigma of
-f + D on a partition, and builds the symbolic system on state cells q and input cells p:
+f + W on a partition, and builds the symbolic system on state cells q and input cells p:
 
     p enabled at q        <=>  sigma(q, p) + G(q, p)  is bounded and inside X,
     Delta(q, p)           =    { q' : X_q' meets sigma(q, p) + G(q, p) },

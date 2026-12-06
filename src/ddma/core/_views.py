@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .._deprecation import renamed_keywords
 from .abstractions import Abstraction, Method, compose
 from .guarantees import (
     Assumption,
@@ -48,7 +49,7 @@ def _disturbance(model) -> Assumption:
     return Assumption(
         "disturbance_bounds",
         "w in W = [w_lo, w_hi] at every step",
-        parameters={"w_lo": _arr(model.d_lo), "w_hi": _arr(model.d_hi)},
+        parameters={"w_lo": _arr(model.w_lo), "w_hi": _arr(model.w_hi)},
     )
 
 
@@ -103,7 +104,7 @@ def default_model_assumptions(model) -> tuple:
             Assumption(
                 "jacobian_bounds",
                 "J_lo <= df/dz <= J_hi on the partitioned box",
-                parameters={"J_lo": _arr(model.g_lo), "J_hi": _arr(model.g_hi)},
+                parameters={"J_lo": _arr(model.J_lo), "J_hi": _arr(model.J_hi)},
             ),
             _disturbance(model),
         )
@@ -154,7 +155,8 @@ def _model_guarantee_of(model) -> Guarantee:
     )
 
 
-def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi, w) -> tuple:
+@renamed_keywords(a_lo="J_lo", a_hi="J_hi")
+def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, J_lo, J_hi, w) -> tuple:
     """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
 
     TAC 2024, Prop. 9: with probability at least :math:`1 - \\beta` over the draw of the
@@ -176,8 +178,8 @@ def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi
             "disturbance bounds",
             origin="estimated",
             parameters={
-                "J_lo": _arr(a_lo),
-                "J_hi": _arr(a_hi),
+                "J_lo": _arr(J_lo),
+                "J_hi": _arr(J_hi),
                 "w": _arr(w),
                 "n_w_pairs": int(n_w_pairs),
                 "beta": float(beta),
@@ -218,9 +220,9 @@ def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
     m = abs_.sim_map
     w = None
-    if getattr(m, "d_lo", None) is not None:
-        lo = np.broadcast_to(np.asarray(m.d_lo, float), (abs_.X.ndim,))
-        hi = np.broadcast_to(np.asarray(m.d_hi, float), (abs_.X.ndim,))
+    if getattr(m, "w_lo", None) is not None:
+        lo = np.broadcast_to(np.asarray(m.w_lo, float), (abs_.X.ndim,))
+        hi = np.broadcast_to(np.asarray(m.w_hi, float), (abs_.X.ndim,))
         w = Uncertainty(support=Box(lo, hi))
     return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name="T_sys")
 

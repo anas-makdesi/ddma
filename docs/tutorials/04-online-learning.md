@@ -82,7 +82,7 @@ U0 = rng.uniform(-2, 2, (K, 1))
 Xn0 = np.array([plant(x, u, rng) for x, u in zip(X0, U0)])
 
 model = BoundedDerivativeModel.from_data(X0, U0, Xn0, P, A_lo, A_hi, B_lo, B_hi,
-                                         d_lo=[0, -D], d_hi=[0, D], g=known, g_bounds=g_bounds,
+                                         w_lo=[0, -D], w_hi=[0, D], g=known, g_bounds=g_bounds,
                                          method="growth", local="slab")
 abst = SymbolicAbstraction(Px, Pu, model)
 safe = abst.cells_inside([-0.8, -1.2], [0.8, 1.2])
@@ -111,7 +111,7 @@ compare settings.
 def run(window=3, batch_every=200, steps=1000, seed=1):
     rng = np.random.default_rng(seed)
     model = BoundedDerivativeModel.from_data(X0, U0, Xn0, P, A_lo, A_hi, B_lo, B_hi,
-                                             d_lo=[0, -D], d_hi=[0, D], g=known,
+                                             w_lo=[0, -D], w_hi=[0, D], g=known,
                                              g_bounds=g_bounds, method="growth", local="slab")
     abst = SymbolicAbstraction(Px, Pu, model)
     ctrl = safety(abst, safe)

@@ -47,7 +47,7 @@ Disturbances are given in state units: the change they can cause in `x+` in one 
 | Python (`ddma.invariance`) | MATLAB |
 |---|---|
 | `monotone_envelope(X, Xn, U, w_lo=, w_hi=, x_lo=, x_hi=, state_signs=, input_signs=, u_lo=, u_hi=)` | `ddma.monotone_envelope(X, Xn, U, opts)` (same option names in a struct) |
-| `embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, w_lo=, w_hi=, x_lo=, x_hi=, pairs=)` | `ddma.embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, opts)` (pairs 1-based) |
+| `embedding_envelope(X, Xn, U, A_lo, A_hi, B_lo, B_hi, w_lo=, w_hi=, x_lo=, x_hi=, pairs=)` | `ddma.embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, opts)` (pairs 1-based) |
 | `env.contains(x)` | `ddma.envelope_contains(E, x)` |
 | `env.safe_input(x, u_desired)` | `ddma.envelope_input(E, x, u_desired)` |
 | `maximal_points(P)`, `max_min_cones(p, q, alpha, beta)` | `ddma.maximal_points`, `ddma.max_min_cones` |
