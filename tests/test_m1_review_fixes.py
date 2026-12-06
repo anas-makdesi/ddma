@@ -65,7 +65,11 @@ def test_box_contains_rejects_wrong_dimension():
 def test_box_contains_scalar_in_one_dimension():
     B = Box([0], [1])
     assert B.contains(0.5) is True
+    assert B.contains([0.5]) is True
     assert list(B.contains([[0.5], [2.0]])) == [True, False]
+    # a 1-D array of values is that many points, as for FiniteSet
+    assert list(B.contains(np.array([0.5, 2.0]))) == [True, False]
+    assert list(FiniteSet([0.0, 1.0]).contains(np.array([0.0, 5.0]))) == [True, False]
 
 
 def test_box_rejects_nan():
@@ -122,8 +126,18 @@ def test_known_part_wrong_shape_raises():
 
 def test_known_part_constant_broadcasts():
     X, U, Xn = _data()
-    _, R = TransitionData(X, U, Xn).regression(lambda X, U: 1.0)
-    np.testing.assert_allclose(R, X)
+    for c in (1.0, np.array([1.0]), np.ones((1, 1))):
+        _, R = TransitionData(X, U, Xn).regression(lambda X, U, c=c: c)
+        np.testing.assert_allclose(R, X)
+
+
+def test_known_part_ambiguous_1d_raises():
+    X = np.array([[0.0, 1.0], [2.0, 3.0]])
+    U = np.zeros((2, 1))
+    with pytest.raises(ValueError):  # one value per sample, or a constant row?
+        TransitionData(X, U, X).regression(lambda X, U: X[:, 0])
+    _, R = TransitionData(X, U, X).regression(lambda X, U: np.ones((1, 2)))
+    np.testing.assert_allclose(R, X - 1.0)
 
 
 # --------------------------------------------------------------------- C5: compose

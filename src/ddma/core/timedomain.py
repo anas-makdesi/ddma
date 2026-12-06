@@ -30,17 +30,15 @@ __all__ = [
 class TimeDomain:
     """Base class of time-domain objects.
 
-    A new kind of time (hybrid time, a per-system sampling period, ...) subclasses it and
-    gives a ``to_dict``; :func:`as_time_domain` then accepts it, and the predicates
-    :func:`is_discrete_time`, :func:`is_continuous_time` and :func:`is_static_map` answer
-    ``False`` for it instead of raising (M1 review, D3).
+    A new kind of time (hybrid time, a per-system sampling period, ...) subclasses it;
+    :func:`as_time_domain` then accepts it, and the predicates :func:`is_discrete_time`,
+    :func:`is_continuous_time` and :func:`is_static_map` answer ``False`` for it instead of
+    raising (M1 review, D3). A subclass should give a ``to_dict`` (plain-data form, MATLAB
+    parity) and compare by value (a frozen dataclass does both of the latter), because
+    :func:`~ddma.core.compose` checks that both steps have equal time domains.
     """
 
     __slots__ = ()
-
-    def to_dict(self) -> dict:  # pragma: no cover - overridden by every subclass
-        """Plain-data form (MATLAB parity)."""
-        raise NotImplementedError
 
 
 @dataclass(frozen=True)

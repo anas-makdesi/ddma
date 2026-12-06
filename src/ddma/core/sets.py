@@ -107,9 +107,12 @@ class Box:
         """Boolean per row of ``x`` (a single point gives a single boolean).
 
         A point must have ``dim`` coordinates: a vector or an array of rows of another length
-        raises ``ValueError``.
+        raises ``ValueError``. For a 1-D box a 1-D array of N values is N points (as for
+        :class:`FiniteSet`).
         """
         a = np.asarray(x, dtype=float)
+        if self.dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
         single = a.ndim <= 1
         a = np.atleast_2d(a)
         if a.ndim != 2 or a.shape[1] != self.dim:

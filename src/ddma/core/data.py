@@ -346,16 +346,20 @@ def _known_part(g: Callable, X, U, shape) -> np.ndarray:
     """``g(X, U)`` as an array of ``shape`` (N, n_x).
 
     Accepted: an (N, n_x) array; a 1-D array of length N when n_x = 1 (read as one column);
-    a scalar or a 1-D array of length n_x > 1 (a constant, broadcast over the rows). Any
-    other shape raises ``ValueError`` instead of broadcasting: an (N,) array minus an (N, 1)
-    array would silently give an (N, N) target (M1 review, C4).
+    a constant, given as a scalar, a (1, n_x) row, or a 1-D array of length n_x (broadcast
+    over the rows; a 1-D array of length n_x > 1 is refused when N = n_x, because it could
+    also be one value per sample). Any other shape raises ``ValueError`` instead of
+    broadcasting: an (N,) array minus an (N, 1) array would silently give an (N, N) target
+    (M1 review, C4).
     """
     N, n = shape
     G = np.asarray(g(X, U), dtype=float)
     if G.ndim == 1 and n == 1 and G.shape[0] == N:
         G = G[:, None]
-    elif G.ndim == 0 or (G.ndim == 1 and n > 1 and G.shape[0] == n):
-        G = np.broadcast_to(G, shape)
+    elif (
+        G.ndim == 0 or G.shape == (1, n) or (G.ndim == 1 and G.shape[0] == n and (n == 1 or N != n))
+    ):
+        G = np.broadcast_to(G.reshape(1, -1) if G.ndim else G, shape)
     if G.shape != (N, n):
         raise ValueError(f"the known part g(X, U) has shape {G.shape}, expected {(N, n)}")
     return G

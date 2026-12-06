@@ -70,12 +70,16 @@ if isfield(s, f), v = s.(f); else, v = []; end
 end
 
 function tf = same_uncertainty(a, b)
-% Same disturbance or noise record: both empty, or the same support set and distribution.
+% Same disturbance or noise record, as Python: both empty, or the same support set (a bare
+% set counts as its own support) and equal distributions.
 if isempty(a) || isempty(b), tf = isempty(a) && isempty(b); return, end
-if isstruct(a) && isstruct(b) && isfield(a, 'support') && isfield(b, 'support')
-    tf = ddma.internal.same_set(a.support, b.support) && ...
-         isequal(field_or_empty(a, 'distribution'), field_or_empty(b, 'distribution'));
-else
-    tf = ddma.internal.same_set(a, b);
+[sa, da] = support_of(a); [sb, db] = support_of(b);
+tf = ddma.internal.same_set(sa, sb) && isequal(da, db);
+end
+
+function [s, d] = support_of(u)
+s = u; d = [];
+if isstruct(u) && isfield(u, 'type') && strcmp(u.type, 'uncertainty')
+    s = u.support; d = u.distribution;
 end
 end
