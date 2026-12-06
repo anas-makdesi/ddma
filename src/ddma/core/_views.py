@@ -119,7 +119,7 @@ def model_source(model) -> Citation:
     if isinstance(model, BoundedDerivativeModel):
         return Citation(THESIS, BDM_SOURCES.get(model.method, "Sec. 3.1"))
     if isinstance(model, GrowthMap):
-        return Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10")
+        return Citation(THESIS, "Sec. 3.1, Prop. 7; Sec. 3.1.2, Prop. 10")
     return Citation(TAC, "Thm. 2")
 
 
@@ -141,7 +141,9 @@ def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi
     TAC 2024, Prop. 9: with probability at least :math:`1 - \\beta` over the draw of the
     pairs, a fresh independent pair satisfies the growth inequality (31) of the estimated
     bounds with probability at least :math:`\\beta^{1/n_p}` (``n_p = n_w_pairs``). The
-    statement is per output, so ``m`` outputs give :math:`1 - m\\beta` by the union bound.
+    statement is per output, so ``m`` outputs give :math:`1 - m\\beta` by the union bound, and
+    the violation level of all outputs together is at most
+    :math:`m (1 - \\beta^{1/n_p})` by the same bound.
     It does not say that the bounds hold everywhere, so the record is uncertified and a
     worst-case result built on it is conditional. ddma draws the pairs with replacement
     from one data set, while Prop. 9 assumes independent pairs, so even the stated
@@ -163,7 +165,7 @@ def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi
             },  # fmt: skip
             certified=False,
             confidence=conf,
-            violation=1.0 - float(beta) ** (1.0 / int(n_w_pairs)),
+            violation=min(1.0, m * (1.0 - float(beta) ** (1.0 / int(n_w_pairs)))),
             source=Citation(TAC, "Prop. 9"),
         ),
     )
@@ -232,9 +234,20 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         return Abstraction(sys_q, t_symb, cells, (g,), symb_method)
 
     g_known = abs_._g_bounds is not None
+    # S already contains the disturbance (Delta_data = S + g, thesis Eq. 4.9): no w here
     t_data = DataDrivenSystem(
         _sys_box(X), _sys_box(U), model=abs_.sim_map, g_bounds=abs_._g_bounds,
-        output_space=Q, output_map=locate, disturbance=sys.disturbance, name="T_data",
+        output_space=Q, output_map=locate, name="T_data",
+    )  # fmt: skip
+    from .. import PartitionedSimulatingMap
+
+    # Thm. 3 is stated for a simulating map S = sigma o phi of the thesis; other grid maps
+    # are an adaptation of its proof, and an assumption box clips Delta_symb, which is then
+    # no longer (4.13): both are marked new and unproven
+    is_psm = isinstance(abs_.sim_map, PartitionedSimulatingMap)
+    adapted = None if is_psm else (
+        "[elementary] the map is not a partitioned simulating map; the proofs of thesis "
+        "Prop. 15 and Thm. 3 only use that it contains f + W and is constant on the cells"
     )  # fmt: skip
     ident = Relation(
         "alternating_simulation", "abstract", Equal(), witness=Identity(), interface=SameInput()
@@ -243,20 +256,22 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         RelationHolds(ident),
         sources=(Citation(THESIS, "Prop. 15"),),
         depends_on=(g_model,),
+        status=None if is_psm else "new_unproven",
+        note=adapted or "",
     )
     step1 = Abstraction(
         sys_q, t_data, ident, (g1,),
         Method("ddma.DataDrivenSystem", (Citation(THESIS, "Eq. 4.8, 4.9"),)),
     )  # fmt: skip
     # Thm. 3, item 2: bisimulation when g = 0, S = sigma o phi on this grid (a partitioned
-    # simulating map is; other grid maps are not claimed here), and no assumption box
-    # (which clips successors)
-    from .. import PartitionedSimulatingMap
-
+    # simulating map is; other grid maps are not claimed here), no assumption box (which
+    # clips successors), and no empty sigma(q, p) (the code disables such pairs, (4.12)
+    # enables them, and the proof of item 2 needs (4.12))
     two_sided = (
-        isinstance(abs_.sim_map, PartitionedSimulatingMap)
+        is_psm
         and not g_known
         and abs_._assumption is None
+        and bool(np.all(abs_.sim_map.lower <= abs_.sim_map.upper))
     )
     if two_sided:
         cells = Relation(
@@ -274,13 +289,19 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         )
     if g_known:
         extra += (Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),)
+    notes = [n for n in (adapted,) if n]
+    if env:
+        notes.append(
+            "assume-guarantee reading: successors are clipped to the assumption box, so "
+            "Delta_symb is not (4.13) and Thm. 3 does not apply as stated; no source proves "
+            "this case yet (ADHS 2021 only applies it)"
+        )
     g2 = Guarantee(
         RelationHolds(cells),
         assumptions=env + extra,
         sources=(Citation(THESIS, "Thm. 3" + (", item 2" if two_sided else ", item 1")),),
-        note=""
-        if not env
-        else "assume-guarantee: holds for runs that respect the environment assumption",
+        status="new_unproven" if notes else None,
+        note="; ".join(notes),
     )
     step2 = Abstraction(t_data, t_symb, cells, (g2,), symb_method)
     return compose(step1, step2)
@@ -293,17 +314,24 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     spec = getattr(ctrl, "specification", None) or (
         "safety" if ctrl.value is None else "reach_avoid"
     )
-    synth = (
-        Citation(THESIS, "Def. 12, Algorithm 2")
-        if spec == "safety"
-        else Citation(TABUADA, "Thm. 6.10 (reachability; the avoid set restricts the game)")
+    note = (
+        "static refinement through the functional witness q(x): any u in an allowed input "
+        "cell of the cell of x (the proof of thesis Thm. 3 shows every such u is enabled)"
     )
+    if spec == "safety":
+        synth, status = Citation(THESIS, "Def. 12, Algorithm 2"), None
+    else:
+        synth, status = Citation(TABUADA, "Thm. 6.10, avoid states removed"), "new_unproven"
+        note += (
+            "; reach-avoid: the reachability game of Thm. 6.10 with the avoid states "
+            "removed [elementary]"
+        )
     return Guarantee(
         SpecificationSatisfied(spec),
-        sources=(Citation(THESIS, "Thm. 3"), Citation(TABUADA, "Prop. 8.7"), synth),
+        sources=(Citation(THESIS, "Thm. 3 and its proof"), Citation(TABUADA, "Prop. 8.7"), synth),
         depends_on=chain.guarantees,
-        note="static refinement through the functional witness q(x): any u in an allowed "
-        "input cell of the cell of x",
+        status=status,
+        note=note,
     )
 
 
@@ -326,6 +354,8 @@ def monotone_envelope_guarantee(env) -> Guarantee:
             Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),
         ),
         sources=(Citation(SYNTH, "Thm. 1, Prop. 3"),),
+        note="for state_signs or input_signs other than +1 the source's result is applied in "
+        "flipped coordinates [elementary]",
     )
 
 

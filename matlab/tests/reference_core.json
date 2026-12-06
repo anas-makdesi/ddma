@@ -270,7 +270,7 @@
      "relation": "alternating_simulation",
      "left": "abstract"
     },
-    "status": "published",
+    "status": "new_unproven",
     "confidence": 1.0,
     "sources": [
      {
@@ -338,7 +338,7 @@
        "relation": "alternating_simulation",
        "left": "abstract"
       },
-      "status": "published",
+      "status": "new_unproven",
       "confidence": 1.0,
       "sources": [
        {
@@ -479,7 +479,7 @@
        "relation": "alternating_simulation",
        "left": "abstract"
       },
-      "status": "published",
+      "status": "new_unproven",
       "confidence": 1.0,
       "sources": [
        {
@@ -527,7 +527,7 @@
   "sources": [
    {
     "key": "makdesi2023thesis",
-    "location": "Thm. 3"
+    "location": "Thm. 3 and its proof"
    },
    {
     "key": "tabuada2009verification",
@@ -717,7 +717,7 @@
     "origin": "estimated",
     "certified": false,
     "confidence": 0.98,
-    "violation": 0.004594582648473011
+    "violation": 0.009189165296946022
    }
   ],
   "depends_on": [],

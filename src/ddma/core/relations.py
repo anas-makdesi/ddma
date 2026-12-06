@@ -376,8 +376,14 @@ class Relation:
     @property
     def transfers(self) -> frozenset:
         """What transfers from the abstract to the concrete system for this kind and this
-        value of ``left`` (registry; never from the kind alone)."""
-        return self.kind_record.transfers.get(self.left, frozenset())
+        value of ``left`` (registry; never from the kind alone). A two-sided relation also
+        holds with the roles swapped, so it transfers what both sides give."""
+        t = self.kind_record.transfers
+        out = t.get(self.left, frozenset())
+        if self.two_sided:
+            other = "abstract" if self.left == "concrete" else "concrete"
+            out = out | t.get(other, frozenset())
+        return out
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -413,7 +419,9 @@ class RelationKind:
       side conditions are not implemented (then no relation of the kind can be built);
     - ``compose``: ``compose(inner_abstraction, outer_abstraction) -> Relation | None``,
       the kind's cited composition rule, or None if it has none; ``compose_sources``
-      cites that rule.
+      cites that rule;
+    - ``transfer_conditions``: restrictions on what transfers (e.g. lower-closed
+      specifications only), empty when there are none.
     """
 
     key: str
@@ -427,6 +435,7 @@ class RelationKind:
     check: Callable | None = None
     compose: Callable | None = None
     compose_sources: tuple = ()
+    transfer_conditions: str = ""
 
     def to_dict(self) -> dict:
         """Plain-data form, the same fields as the JSON table."""
@@ -442,6 +451,7 @@ class RelationKind:
             if self.compose is None
             else {"rule": self.key, "sources": [s.to_dict() for s in self.compose_sources]},
             "sources": [s.to_dict() for s in self.sources],
+            "transfer_conditions": self.transfer_conditions,
         }
 
 
@@ -599,6 +609,7 @@ def _load_builtin() -> None:
                 compose_sources=()
                 if rule is None
                 else tuple(Citation(s["key"], s["location"]) for s in rule["sources"]),
+                transfer_conditions=e.get("transfer_conditions", ""),
             ),
             replace=True,
         )

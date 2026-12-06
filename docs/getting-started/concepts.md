@@ -666,8 +666,10 @@ a {class}`ddma.core.Abstraction`: the relation (kind `alternating_simulation`, `
 `"abstract"`, witness {class}`~ddma.core.CellMembership`, interface
 {class}`~ddma.core.CellInputs`, outputs $Y = Q$), its two steps in `steps`, and the guarantees
 with their assumptions and sources. The second step is marked two-sided only under the
-conditions above (a partitioned simulating map, $g = 0$, no `assumption` box); with an
-`assumption` box the guarantee is conditional. For a model with `successor_bounds` it is the
+conditions above (a partitioned simulating map, $g = 0$, no `assumption` box). With an
+`assumption` box the guarantee is conditional and marked new and unproven: clipped successors
+are no longer Eq. 4.13, so Thm. 3 does not apply as stated. A guarantee is never more proven
+than the steps it rests on, so a controller built on an unproven step is unproven too. For a model with `successor_bounds` it is the
 single step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, marked new and unproven
 ([elementary], above).
 

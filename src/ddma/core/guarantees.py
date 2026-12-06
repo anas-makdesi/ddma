@@ -49,7 +49,7 @@ __all__ = [
 STATUSES = ("published", "new_unproven")
 
 #: the union-bound rule, as cited by :meth:`Guarantee.overall_confidence`
-UNION_BOUND_SOURCE = ("kazemi2024datadriven", "Cor. 1 (union bound)")
+UNION_BOUND_SOURCE = ("kazemi2024datadriven", "Cor. 1 (arXiv 2206.08069; union bound)")
 
 
 def _plain(v: Any) -> Any:
@@ -259,7 +259,9 @@ class Guarantee:
       deterministic).
     - ``sources``: where the claim is proven.
     - ``status``: ``"published"`` or ``"new_unproven"``; defaults to ``"new_unproven"``
-      when ``sources`` is empty.
+      when ``sources`` is empty or when any guarantee it depends on (at any depth) is
+      ``"new_unproven"``: a result is only as proven as its weakest step. Asking for
+      ``"published"`` over an unproven dependency raises.
     - ``depends_on``: the guarantees this one is built on (never dropped when results are
       combined).
     - ``note``: free text, e.g. why a statement is marked new.
@@ -280,12 +282,16 @@ class Guarantee:
         object.__setattr__(self, "assumptions", tuple(self.assumptions))
         object.__setattr__(self, "sources", tuple(self.sources))
         object.__setattr__(self, "depends_on", tuple(self.depends_on))
+        weak = any(g.status == "new_unproven" for d in self.depends_on for g in d.chain())
         if self.status is None:
-            object.__setattr__(self, "status", "published" if self.sources else "new_unproven")
+            proven = bool(self.sources) and not weak
+            object.__setattr__(self, "status", "published" if proven else "new_unproven")
         if self.status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}")
         if self.status == "published" and not self.sources:
             raise ValueError("a published guarantee needs at least one source")
+        if self.status == "published" and weak:
+            raise ValueError("a guarantee that rests on an unproven one cannot be published")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must lie in [0, 1]")
         if not isinstance(self.claim, Claim):

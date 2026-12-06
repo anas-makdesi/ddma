@@ -1,99 +1,180 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'transfer_conditions' states restrictions on what transfers (empty: none).",
   "kinds": [
     {
       "key": "simulation",
       "symbol": "T_c \\preceq_S T_a",
       "usual_left": "concrete",
-      "transfers": {"concrete": ["verification"], "abstract": []},
+      "transfers": {
+        "concrete": [
+          "verification"
+        ],
+        "abstract": []
+      },
       "start": "initial_states",
       "output_condition": true,
       "needs_interface": false,
       "compose": null,
       "sources": [
-        {"key": "makdesi2023thesis", "location": "Def. 10"},
-        {"key": "tabuada2009verification", "location": "Def. 4.7, Prop. 4.9"}
-      ]
+        {
+          "key": "makdesi2023thesis",
+          "location": "Def. 10"
+        },
+        {
+          "key": "tabuada2009verification",
+          "location": "Def. 4.7, Prop. 4.9"
+        }
+      ],
+      "transfer_conditions": ""
     },
     {
       "key": "alternating_simulation",
       "symbol": "T_a \\preceq_{AS} T_c",
       "usual_left": "abstract",
-      "transfers": {"abstract": ["control"], "concrete": ["negative"]},
+      "transfers": {
+        "abstract": [
+          "control"
+        ],
+        "concrete": [
+          "negative"
+        ]
+      },
       "start": "initial_states",
       "output_condition": true,
       "needs_interface": true,
-      "compose": {"rule": "alternating_simulation", "sources": [{"key": "tabuada2009verification", "location": "Prop. 4.23"}]},
+      "compose": {
+        "rule": "alternating_simulation",
+        "sources": [
+          {
+            "key": "tabuada2009verification",
+            "location": "Prop. 4.23"
+          }
+        ]
+      },
       "sources": [
-        {"key": "makdesi2023thesis", "location": "Def. 11"},
-        {"key": "tabuada2009verification", "location": "Def. 4.19, Prop. 4.23, Prop. 8.7"},
-        {"key": "saoud2026complete", "location": "Thm. 2 and the remark after it"}
-      ]
+        {
+          "key": "makdesi2023thesis",
+          "location": "Def. 11"
+        },
+        {
+          "key": "tabuada2009verification",
+          "location": "Def. 4.19, Prop. 4.23, Prop. 8.7 (with the roles swapped, its contrapositive gives the negative transfer)"
+        }
+      ],
+      "transfer_conditions": ""
     },
     {
       "key": "feedback_refinement",
       "symbol": "T_c \\preccurlyeq_R T_a",
       "usual_left": "concrete",
-      "transfers": {"concrete": ["control"], "abstract": []},
+      "transfers": {
+        "concrete": [
+          "control"
+        ],
+        "abstract": []
+      },
       "start": "strict",
       "output_condition": false,
       "needs_interface": false,
       "compose": null,
       "sources": [
-        {"key": "reissig2017feedback", "location": "Def. V.2, Thm. V.4, Thm. VI.3"}
-      ]
+        {
+          "key": "reissig2017feedback",
+          "location": "Def. V.2, Thm. V.4, Thm. VI.3"
+        }
+      ],
+      "transfer_conditions": ""
     },
     {
       "key": "upper_alternating_simulation",
       "symbol": "T_a \\preccurlyeq^{\\varepsilon}_u T_c",
       "usual_left": "abstract",
-      "transfers": {"abstract": ["control"], "concrete": ["negative"]},
+      "transfers": {
+        "abstract": [
+          "control"
+        ],
+        "concrete": [
+          "negative"
+        ]
+      },
       "start": "initial_states",
       "output_condition": true,
       "needs_interface": true,
       "compose": null,
       "sources": [
-        {"key": "saoud2026complete", "location": "Def. 3, Prop. 1, Thm. 1, Thm. 2"}
-      ]
+        {
+          "key": "saoud2026complete",
+          "location": "Def. 3, Prop. 1, Thm. 1, Thm. 2 and the text after it"
+        }
+      ],
+      "transfer_conditions": "lower-closed specifications only, relaxed to Omega_eps(phi); refinement needs U_c in U_1 (Saoud et al. 2026, Thm. 1); the negative transfer is stated for complete pairs (text after Thm. 2)"
     },
     {
       "key": "upper_simulation",
-      "symbol": "T_c \\preccurlyeq^{\\varepsilon} T_a",
+      "symbol": "T_c \\preccurlyeq^{\\varepsilon}_{u,S} T_a",
       "usual_left": "concrete",
-      "transfers": {"concrete": ["verification"], "abstract": []},
+      "transfers": {
+        "concrete": [
+          "verification"
+        ],
+        "abstract": []
+      },
       "start": "initial_states",
       "output_condition": true,
       "needs_interface": false,
       "compose": null,
       "sources": [
-        {"key": "saoud2026complete", "location": "Def. 4, Prop. 4"}
-      ]
+        {
+          "key": "saoud2026complete",
+          "location": "Def. 4, Prop. 4"
+        }
+      ],
+      "transfer_conditions": "lower-closed specifications only, relaxed to Omega_eps(phi) (Saoud et al. 2026, Prop. 4); the source states Def. 4 as a proof tool for Thm. 1"
     },
     {
       "key": "stochastic_simulation",
       "symbol": "M_a \\preceq^{\\delta}_{\\varepsilon} M_c",
       "usual_left": "abstract",
-      "transfers": {"abstract": ["control", "verification"], "concrete": []},
+      "transfers": {
+        "abstract": [
+          "control",
+          "verification"
+        ],
+        "concrete": []
+      },
       "start": "initial_distributions",
       "output_condition": true,
       "needs_interface": true,
       "compose": null,
       "sources": [
-        {"key": "haesaert2017verification", "location": "Def. 8, Def. 9, Thm. 3, Thm. 5"}
-      ]
+        {
+          "key": "haesaert2017verification",
+          "location": "Def. 8, Def. 9, Thm. 3, Thm. 5"
+        }
+      ],
+      "transfer_conditions": "probabilities of events up to epsilon and 1 - (1 - delta)^(N+1) over horizon N, not exact verification (Haesaert et al. 2017, Thm. 3)"
     },
     {
       "key": "behaviour_inclusion",
       "symbol": "\\mathcal{B}(T_c) \\subseteq \\mathcal{B}(T_a)",
       "usual_left": "concrete",
-      "transfers": {"concrete": ["verification"], "abstract": []},
+      "transfers": {
+        "concrete": [
+          "verification"
+        ],
+        "abstract": []
+      },
       "start": "none",
       "output_condition": true,
       "needs_interface": false,
       "compose": null,
       "sources": [
-        {"key": "tabuada2009verification", "location": "Def. 4.1, Prop. 4.9"}
-      ]
+        {
+          "key": "tabuada2009verification",
+          "location": "Def. 4.1, Prop. 4.9"
+        }
+      ],
+      "transfer_conditions": ""
     }
   ]
 }

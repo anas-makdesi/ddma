@@ -123,6 +123,12 @@ def test_guarantee_status_confidence_and_conditional():
     assert g3.conditional() and g3.overall_confidence() is None
     with pytest.raises(ValueError):
         core.Assumption("x", origin="guessed")
+    # a result is only as proven as its weakest step
+    weak = core.Guarantee(core.ModelContainment(), note="no source")
+    on_weak = core.Guarantee(core.ValueBounds(), sources=(c,), depends_on=(weak,))
+    assert on_weak.status == "new_unproven"
+    with pytest.raises(ValueError):
+        core.Guarantee(core.ValueBounds(), sources=(c,), depends_on=(weak,), status="published")
 
 
 def test_estimated_bounds_assumptions_follow_prop_9():
@@ -131,7 +137,7 @@ def test_estimated_bounds_assumptions_follow_prop_9():
     )
     assert a.origin == "estimated" and not a.certified
     assert a.confidence == pytest.approx(1 - 3 * 0.01)
-    assert a.violation == pytest.approx(1 - ddma.scenario_confidence(1000, 0.01))
+    assert a.violation == pytest.approx(3 * (1 - ddma.scenario_confidence(1000, 0.01)))
     assert a.source.key == "makdesi2024datadriven" and a.source.location == "Prop. 9"
 
 
@@ -267,6 +273,8 @@ def test_chain_of_thesis_theorem_3(example):
     assert isinstance(step1.relation.interface, core.SameInput)
     assert step1.guarantee.sources[0].location == "Prop. 15"
     assert step2.relation.two_sided  # g = 0, partitioned simulating map, no assumption box
+    assert step2.relation.transfers == {"control", "negative"}  # two-sided: both directions
+    assert a.guarantee.status == "published"
     assert step2.guarantee.sources[0].location == "Thm. 3, item 2"
     assert step1.abstract is step2.concrete
     assert isinstance(a.concrete, core.UnknownSystem)
@@ -298,6 +306,9 @@ def test_chain_with_g_assumption_and_features(example):
     ab = b.as_abstraction()
     assert not ab.steps[1].relation.two_sided and ab.conditional()
     assert ab.overall_confidence() is None
+    # clipped successors are not (4.13): the step and everything on it are unproven
+    assert ab.steps[1].guarantee.status == "new_unproven" and ab.guarantee.status == "new_unproven"
+    assert safety(b, np.ones(Px.n_cells, bool)).guarantee.status == "new_unproven"
     env = [x for x in ab.all_assumptions() if x.name == "environment"]
     assert env and not env[0].certified
     # a map on fewer coordinates states sparsity
@@ -318,6 +329,10 @@ def test_successor_bounds_model_is_one_unproven_step(example):
     assert not a.steps and a.relation.kind == "alternating_simulation"
     assert a.guarantee.status == "new_unproven" and "[elementary]" in a.guarantee.note
     assert a.guarantee.depends_on[0].claim.kind == "model_containment"
+    # a controller on it is no more proven than the step it rests on
+    assert safety(SymbolicAbstraction(Px, Pu, bdm), np.ones(Px.n_cells, bool)).guarantee.status == (
+        "new_unproven"
+    )
 
 
 def test_finite_system_reads_the_abstraction(example):
@@ -353,7 +368,7 @@ def test_every_model_reports_its_guarantee(example):
     expect = {
         msm: ("makdesi2024datadriven", "Thm. 1", "monotone"),
         example["S"]: ("makdesi2024datadriven", "Thm. 2", "monotone"),
-        gm: ("makdesi2023thesis", "Sec. 3.1.2, Prop. 7, Prop. 10", "jacobian_bounds"),
+        gm: ("makdesi2023thesis", "Sec. 3.1, Prop. 7; Sec. 3.1.2, Prop. 10", "jacobian_bounds"),
         bdm: ("makdesi2023thesis", "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.24)-(3.25)",
               "jacobian_bounds"),
     }  # fmt: skip
@@ -382,7 +397,9 @@ def test_controller_and_envelope_guarantees(example):
     assert g.depends_on[0].claim.kind == "relation_holds" and g.overall_confidence() == 1.0
     target = np.zeros(Px.n_cells, bool)
     target[0] = True
-    assert reach_avoid(A, target).guarantee.claim.specification == "reach_avoid"
+    gr = reach_avoid(A, target).guarantee
+    assert gr.claim.specification == "reach_avoid" and gr.status == "new_unproven"
+    assert g.status == "published"
     X, U, Xn = example["X"], example["U"], example["Xn"]
     em = monotone_envelope(X, Xn, U, [0, 0], [0.01, 0.01], x_hi=[1, 1])
     assert em.guarantee.claim.kind == "controlled_invariance"
