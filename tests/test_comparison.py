@@ -68,6 +68,8 @@ def test_models_are_sound_and_metrics_consistent(quick):
     for r in runs:
         m = r.metrics
         assert m["soundness_rate"] == 1.0, r.method
+        if r.guarantee.kind == "deterministic":
+            assert m.get("soundness_rate_vertices", 1.0) == 1.0, r.method
         assert 0 <= m["bounded_fraction"] <= 1
         # the value set of a sound model contains f(z) + W, so its volume is >= vol(W)
         assert m["mu"] >= 1.0 - 1e-12, r.method
@@ -95,6 +97,8 @@ def test_invariant_sets_pass_the_one_step_check(quick):
         assert 0 <= m["safe_set_fraction"] <= 1
         if m["safe_set_fraction"] > 0:
             assert m["invariance_violation_rate"] == 0.0, r.method
+            if r.guarantee.kind == "deterministic":
+                assert m.get("invariance_violation_rate_vertices", 0.0) == 0.0, r.method
     sym = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives"]
     assert all(r.metrics["safe_set_fraction"] > 0.1 for r in sym)
     for r in sym:
@@ -316,8 +320,12 @@ def test_full_comparison():
     assert not [r for r in res.runs if r.status == "error"]
     for r in res.ok("model"):
         assert r.metrics["soundness_rate"] == 1.0
+        if r.guarantee.kind == "deterministic":
+            assert r.metrics.get("soundness_rate_vertices", 1.0) == 1.0
     for r in res.ok("invariant_set"):
         assert r.metrics.get("invariance_violation_rate", 0.0) == 0.0
+        if r.guarantee.kind == "deterministic":
+            assert r.metrics.get("invariance_violation_rate_vertices", 0.0) == 0.0
 
 
 class _Everything:
@@ -348,6 +356,131 @@ def test_a_set_larger_than_the_safe_set_is_caught():
         assert run.status == "ok"
         assert run.metrics["safe_set_fraction"] == 1.0
         assert run.metrics["invariance_violation_rate"] > 0
+    finally:
+        cmp.unregister(name)
+
+
+def test_disturbance_vertices():
+    from ddma.comparison._tasks import disturbance_vertices
+
+    assert disturbance_vertices(None) is None
+    W = benchmarks.get("lorenz_tac").noise.process
+    V = disturbance_vertices(W)
+    assert V.shape == (8, 3)
+    assert len({tuple(v) for v in V}) == 8
+    assert np.all((V == W.lo) | (V == W.hi))
+    # many vertices: the two extreme corners plus distinct random ones
+    from ddma.core import Box
+
+    big = Box(np.zeros(10), np.ones(10))
+    V = disturbance_vertices(big, np.random.default_rng(1), max_vertices=16)
+    assert V.shape == (16, 10) and len({tuple(v) for v in V}) == 16
+    assert any(np.all(v == 0) for v in V) and any(np.all(v == 1) for v in V)
+    with pytest.raises(ValueError):
+        disturbance_vertices(big, max_vertices=1)
+
+
+class _Gap:
+    """A two-box set on the first axis with a gap; the vertices of W jump over the gap."""
+
+    def __init__(self, S, u, gap):
+        self.S, self.u, self.gap = S, np.asarray(u, float), gap
+
+    def contains(self, x):
+        x = np.atleast_2d(x)
+        g0, g1 = self.gap
+        return np.asarray(self.S.contains(x), bool) & ~((x[:, 0] > g0) & (x[:, 0] < g1))
+
+    def safe_input(self, x):
+        return self.u
+
+
+def test_vertex_rate_is_never_below_the_random_rate_for_a_non_convex_set():
+    name = "test.gap"
+    try:
+
+        @cmp.register(name, task="invariant_set", sources=[])
+        def _(b, ctx):
+            from ddma.comparison._tasks import safe_box
+
+            S, U = safe_box(b), b.sets["U"]
+            c = (S.lo[0] + S.hi[0]) / 2
+            g = cmp.GuaranteeSummary("controlled_invariance")
+            return cmp.Outcome(g, _Gap(S, (U.lo + U.hi) / 2, (c - 1e-3, c + 1e-3)), {}, "gap")
+
+        (run,) = cmp.compare(["lorenz_tac"], [name]).runs
+        m = run.metrics
+        assert m["invariance_violation_rate_vertices"] >= m["invariance_violation_rate"]
+    finally:
+        cmp.unregister(name)
+
+
+class _ShrunkW:
+    """An unsound model of F(z) = f(z) + w: the exact value set for W shrunk by half."""
+
+    def __init__(self, benchmark):
+        self.s, W = benchmark.system, benchmark.noise.process
+        self.c, self.r = (W.lo + W.hi) / 2, (W.hi - W.lo) / 4
+
+    def bounds(self, z):
+        z = np.atleast_2d(z)
+        y = self.s.evaluate(z, np.tile(self.c, (len(z), 1)))
+        return y - self.r, y + self.r
+
+
+def test_vertex_soundness_catches_a_model_built_with_a_smaller_W():
+    name = "test.shrunk_w"
+    try:
+
+        @cmp.register(name, task="model", sources=[])
+        def _(b, ctx):
+            g = cmp.GuaranteeSummary("model_containment")
+            return cmp.Outcome(g, _ShrunkW(b), {}, "box")
+
+        (run,) = cmp.compare(["scalar_map_tac"], [name]).runs
+        m = run.metrics
+        assert run.status == "ok"
+        # random w is often inside the shrunk box, every vertex of W is outside it
+        assert m["soundness_rate"] > 0.1
+        assert m["soundness_rate_vertices"] == 0.0
+    finally:
+        cmp.unregister(name)
+
+
+class _SafeBox:
+    """The whole safe set with one fixed input (not invariant at the edges)."""
+
+    def __init__(self, S, u):
+        self.S, self.u = S, np.asarray(u, float)
+
+    def contains(self, x):
+        return np.asarray(self.S.contains(np.atleast_2d(x)), bool)
+
+    def safe_input(self, x):
+        return self.u
+
+
+def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
+    # for a box set and an additive box W, a random w that leads outside implies a vertex
+    # of W that leads outside, so the vertex rate is never below the random one
+    name = "test.safe_box"
+    try:
+
+        @cmp.register(name, task="invariant_set", sources=[])
+        def _(b, ctx):
+            from ddma.comparison._tasks import safe_box
+
+            U = b.sets["U"]
+            g = cmp.GuaranteeSummary("controlled_invariance")
+            return cmp.Outcome(g, _SafeBox(safe_box(b), (U.lo + U.hi) / 2), {}, "box")
+
+        (run,) = cmp.compare(["lorenz_tac"], [name]).runs
+        m = run.metrics
+        assert m["invariance_violation_rate_vertices"] >= m["invariance_violation_rate"]
+        assert m["invariance_violation_rate_vertices"] > 0
+        # no disturbance: no vertex metric
+        (run,) = cmp.compare(["acc2d_l4dc"], [name]).runs
+        assert "invariance_violation_rate_vertices" not in run.metrics
     finally:
         cmp.unregister(name)
 
