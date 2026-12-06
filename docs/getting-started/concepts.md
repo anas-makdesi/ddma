@@ -188,6 +188,7 @@ own symbol is given in the last column.
 | $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
+| $\zeta$ | violation level of an estimated assumption: the probability mass on which it may still fail (a fresh sample violates it with probability at most $\zeta$) | Campi and Garatti 2008 (there $\varepsilon$, which ddma keeps for precision; $\eta$ is the cell size) | `violation` of {class}`~ddma.core.Assumption` |
 
 ### Partitions and abstractions
 
@@ -240,7 +241,9 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $\mu$ | a probability distribution | |
 
 Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and $1 - \beta$
-(a **model** holds with a confidence level because it was learned from samples).
+(a **model** holds with a confidence level because it was learned from samples). A learned
+assumption also has a violation level $\zeta$: with confidence $1 - \beta$ over the data, a
+fresh sample violates it with probability at most $\zeta$.
 
 ### Why these choices
 
@@ -694,7 +697,8 @@ Sec. II-C, eq. (11), the partitioned simulating map. A minimal simulating map th
 exactly the abstraction of the partitioned simulating map of the same data on the same
 partition (tested in both languages; not bit for bit when that map is stored with
 `compact=True`, rounded outward); with sign patterns other than all $+1$ the corners are
-taken in the order of each output (ddma's extension, see `ddma._signs`). Grid maps keep their
+taken in the order of each output (the change of variables of
+[R-0019](../theory/R-0019.md), thesis Sec. 2.4; see `ddma._signs`). Grid maps keep their
 compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
 
 **Finite input sets (roadmap M1.3).** The inputs of an abstraction may be a finite set
@@ -764,15 +768,16 @@ with one decision variable and the fixed constraint $w \ge 0$ (ddma's addition).
 **Prop. 9 (verified at the source).** The split and the matching are drawn without looking at
 the data values. Given $D'$, the $\delta_k$ are then independent with the
 law of a fresh pair, so Campi and Garatti 2008, Thm. 2.4 (`campi2008exact`) with $d = 1$
-gives $\Pr^N[V_i(w_M) > \varepsilon] \le (1 - \varepsilon)^N$. With
-$\varepsilon = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data and
+gives $\Pr^N[V_i(w_M) > \zeta] \le (1 - \zeta)^N$ (the source writes $\varepsilon$ for the
+violation level $\zeta$). With
+$\zeta = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data and
 the random split, a
 fresh pair satisfies the growth inequality (31) with probability at least $\beta^{1/N}$
 ({func}`ddma.scenario_confidence`). $N$ counts independent pairs: pairs drawn with
 replacement from the same points, or step-1 points reused in step 2, are not covered, and
 an earlier version of ddma that did both reported a confidence that simulation showed to be
 false. The bound can be attained: in the toy of `tests/test_derivative_bound_confidence.py`
-($V_i(0) > \varepsilon$ and a continuous $h_i$), $\Pr[V_i(w_M) > \varepsilon] = (1 - \varepsilon)^N$
+($V_i(0) > \zeta$ and a continuous $h_i$), $\Pr[V_i(w_M) > \zeta] = (1 - \zeta)^N$
 exactly, by direct calculation, and the test observes a failure rate of about $\beta$.
 The cost term `w_weight` of (32) does not matter: step 1 only has to be independent of
 $D''$.
@@ -781,8 +786,8 @@ $D''$.
 points, and takes the maximum over the matching and the extra pairs. That the statement of
 Prop. 9 still holds with the same $N$ is ddma's own result, not in a source.
 
-For $m$ outputs, the union bound gives confidence $1 - m\beta$ and joint violation level
-$m(1 - \beta^{1/N})$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
+For $m$ outputs, the union bound gives confidence $1 - m\beta$ and a joint violation level
+at most $\min(1, m(1 - \beta^{1/N}))$, the value ddma stores as $\zeta$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
 a fresh pair drawn from the data distribution, not about every pair of points, so results
 built on estimated bounds stay conditional.
 

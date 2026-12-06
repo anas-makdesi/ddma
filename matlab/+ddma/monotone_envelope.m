@@ -5,7 +5,8 @@ function E = monotone_envelope(X, Xn, U, opts)
 %   opts (struct, all fields optional):
 %     w_lo, w_hi    additive disturbance bounds in state units (default 0)
 %     x_lo, x_hi    safety box, lower-closed in the flipped coordinates (default +-Inf)
-%     state_signs, input_signs   +1/-1 so that f increases in (s.*x, su.*u) (default +1)
+%     state_signs, input_signs   +1/-1 so that s.*f(x, u) increases in (s.*x, su.*u), the
+%                   successor flipped too (default +1); new, unproven (R-0022) if not +1
 %     u_lo, u_hi    input range where f is monotone (default: the data's range)
 %     max_states    limit on partial corners kept by the search (default 2e6)
 %   E.corners (L x n): maximal corners T (original coordinates); every state below T (in

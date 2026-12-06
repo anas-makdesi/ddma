@@ -6,24 +6,33 @@ function g = model_guarantee(S, varargin)
 %   simulating map of ddma.msm_bounds (TAC 2024, Thm. 1); for a model of the M1.2 contract,
 %   ddma.msm_dynamics gives the latter and ddma.box_dynamics an unproven containment.
 %   The given assumptions are used unless S.assumption_records (a cell of ddma.assumption
-%   records, e.g. from ddma.estimated_bounds_assumptions) is set. Python: model.guarantee.
+%   records, e.g. from ddma.estimated_bounds_assumptions) is set. A monotone map with a sign
+%   other than +1 also cites the change of variables of R-0019 (thesis Sec. 2.4); a
+%   ddma.linear_system is new, unproven (R-0016). Python: model.guarantee.
 TAC = 'makdesi2024datadriven'; THESIS = 'makdesi2023thesis';
 is_msm = isstruct(S) && isfield(S, 'successor_box') && isfield(S, 'msm_dynamics');
 if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
     % a user model of the M1.2 contract (ddma.box_dynamics): nothing known about it
     name = 'user'; if isfield(S, 'model'), name = S.model; end
     A = {}; if isfield(S, 'assumption_records'), A = S.assumption_records; end
+    if isfield(S, 'class') && strcmp(S.class, 'LinearSystem')
+        g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
+            'status', 'new_unproven', 'results', {'R-0016'}, 'note', ...
+            'new, unproven (R-0016): exact successor box of a linear system over a box');
+        return
+    end
     g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
         'status', 'new_unproven', 'note', ['user model ' name ': ddma does not know why ' ...
         'its successor sets contain every true successor']);
     return
 end
+signs = [];
 if is_msm   % ddma.msm_dynamics
     A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
-    src = ddma.citation(TAC, 'Thm. 1');
+    src = ddma.citation(TAC, 'Thm. 1'); signs = S.signs;
 elseif ischar(S) && strcmp(S, 'msm')
     A = {mono(varargin{3}), dist(varargin{1}, varargin{2})};
-    src = ddma.citation(TAC, 'Thm. 1');
+    src = ddma.citation(TAC, 'Thm. 1'); signs = varargin{3};
 elseif isfield(S, 'method')
     A = {ddma.assumption('jacobian_bounds', 'statement', ...
             'J_lo <= df/dz <= J_hi on the partitioned box', ...
@@ -37,10 +46,16 @@ elseif isfield(S, 'method')
     src = ddma.citation(THESIS, ddma.internal.bdm_source(S.method));
 else
     A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
-    src = ddma.citation(TAC, 'Thm. 2');
+    src = ddma.citation(TAC, 'Thm. 2'); signs = S.signs;
 end
 if isstruct(S) && isfield(S, 'assumption_records'), A = S.assumption_records; end
-g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, 'sources', {src});
+src = {src}; note = ''; ids = {};
+if any(signs(:) ~= 1)
+    src{end + 1} = ddma.citation(THESIS, 'Sec. 2.4');
+    note = ddma.internal.sign_flips_note(); ids = {'R-0019'};
+end
+g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, 'sources', src, ...
+    'note', note, 'results', ids);
 end
 
 function a = mono(signs)

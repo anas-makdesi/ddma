@@ -126,15 +126,44 @@ def model_source(model) -> Citation:
     return Citation(TAC, "Thm. 2")
 
 
+#: note on a result applied in flipped coordinates (theory register R-0019)
+SIGN_FLIPS = (
+    "sign pattern other than +1: the source's result is applied after the change of "
+    "variables z'_j = s_ij z_j (R-0019)"
+)
+#: where the change of variables is published
+SIGN_FLIPS_SOURCE = Citation(THESIS, "Sec. 2.4")
+#: note on an envelope in flipped coordinates (theory register R-0022)
+ORTHANT_FLIPS = (
+    "new, unproven (R-0022): a system monotone with respect to an orthant, by the diagonal "
+    "change of coordinates of states and inputs"
+)
+
+
+def _flipped(*signs) -> bool:
+    """True when a sign pattern has an entry other than +1 (a decreasing dependence -1 or
+    no dependence 0), so the change of variables of R-0019 is used."""
+    return any(s is not None and bool(np.any(np.asarray(s) != 1)) for s in signs)
+
+
 def model_guarantee(model) -> Guarantee:
     """:class:`ModelContainment` for one of the four models.
 
     The assumptions are ``model.assumption_records`` when set (for example the estimated
     ones of :func:`estimated_bounds_assumptions`), else the given ones the model was built
-    with.
+    with. A monotone model with a sign other than +1 also cites the change of variables of
+    R-0019 (thesis Sec. 2.4).
     """
     recs = getattr(model, "assumption_records", None)
     assumptions = tuple(recs) if recs is not None else default_model_assumptions(model)
+    if _flipped(getattr(model, "signs", None)):
+        return Guarantee(
+            ModelContainment(),
+            assumptions=assumptions,
+            sources=(model_source(model), SIGN_FLIPS_SOURCE),
+            note=SIGN_FLIPS,
+            results=("R-0019",),
+        )
     return Guarantee(ModelContainment(), assumptions=assumptions, sources=(model_source(model),))
 
 
@@ -149,6 +178,15 @@ def _model_guarantee_of(model) -> Guarantee:
     g = getattr(model, "guarantee", None)
     if isinstance(g, Guarantee):
         return g
+    from .statespace import LinearSystem
+
+    if isinstance(model, LinearSystem):
+        return Guarantee(
+            ModelContainment(),
+            status="new_unproven",
+            note="new, unproven (R-0016): exact successor box of a linear system over a box",
+            results=("R-0016",),
+        )
     return Guarantee(
         ModelContainment(),
         status="new_unproven",
@@ -167,11 +205,12 @@ def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_
     independent pairs of the second step: :math:`\\lfloor K''/2 \\rfloor` for
     :func:`ddma.estimate_derivative_bounds` (``full_output=True`` returns it), not the number
     of pairs drawn. That the extra pairs ddma adds keep the statement is new, unproven
-    (R-0015). The statement is per output, so ``m`` outputs give
-    :math:`1 - m\\beta` by the union bound, and the violation level of all outputs together
-    is at most :math:`m (1 - \\beta^{1/N})` by the same bound. It assumes independent,
-    identically distributed data points. It does not say that the bounds hold everywhere,
-    so the record is uncertified and a worst-case result built on it is conditional.
+    (R-0015); the record cites both (``results``). The statement is per output, so ``m``
+    outputs give :math:`1 - m\\beta` by the union bound, and the violation level of all
+    outputs together is at most :math:`\\zeta = m (1 - \\beta^{1/N})` by the same bound.
+    It assumes independent, identically distributed data points. It does not say that the
+    bounds hold everywhere, so the record is uncertified and a worst-case result built on it
+    is conditional.
     """
     N = int(n_scenarios)
     if N < 1:
@@ -194,6 +233,7 @@ def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_
             confidence=conf,
             violation=min(1.0, m * (1.0 - float(beta) ** (1.0 / N))),
             source=Citation(TAC, "Prop. 9"),
+            results=("R-0008", "R-0015"),
         ),
     )
 
@@ -211,14 +251,18 @@ def _input_space(partition):
 
 #: notes on a guarantee whose abstraction has a finite input set (roadmap M1.3): grid map
 FINITE_INPUTS = (
-    "[elementary] finite input set: the proof of thesis Thm. 3 applied to the partition of "
-    "the finite input set U into singletons {u_p}, with S = sigma o phi read at the grid "
-    "cell that contains u_p and g bounded on X_q x {u_p}; T_sys and T_data have input set U"
+    "new, unproven (R-0011): abstraction with a finite set of input points; T_sys and "
+    "T_data have input set U"
 )
 #: ... and a model of the contract (no grid is read)
 FINITE_INPUTS_MODEL = (
-    "[elementary] finite input set: the model's box over X_q x {u_p} contains every "
-    "successor; T_sys has input set U"
+    "new, unproven (R-0011): abstraction with a finite set of input points; T_sys has input set U"
+)
+#: note on a guarantee with an assumption box (assume-guarantee contract)
+ASSUMPTION_BOX = (
+    "new, unproven (R-0017): guarantee with an assumption box; successors are clipped to "
+    "the box, so Delta_symb is not (4.13) and thesis Thm. 3 does not apply as stated "
+    "(ADHS 2021 only applies it)"
 )
 
 
@@ -296,19 +340,25 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
                 extra += (
                     Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),
                 )
-        note = (
-            "[elementary] T_symb <=_AS T_sys directly: the successor bounds contain "
-            "every true successor of every x in X_q under every u in U_p (Concepts page)"
-        )
+        notes = [
+            "new, unproven (R-0010): a model of the successor-box contract gives "
+            "T_symb <=_AS T_sys directly"
+        ]
+        results = ["R-0010"]
         if not abs_._grid_inputs:
-            note += "; " + FINITE_INPUTS_MODEL
+            notes.append(FINITE_INPUTS_MODEL)
+            results.append("R-0011")
+        if env:
+            notes.append(ASSUMPTION_BOX)
+            results.append("R-0017")
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env + extra,
             sources=(Citation(THESIS, "Thm. 3, first part of the proof (adapted)"),),
             status="new_unproven",
             depends_on=(g_model,),
-            note=note,
+            note="; ".join(notes),
+            results=tuple(results),
         )
         return Abstraction(sys_q, t_symb, cells, (g,), symb_method)
 
@@ -337,6 +387,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         depends_on=(g_model,),
         status=None if is_psm else "new_unproven",
         note=adapted or "",
+        results=("R-0001",),
     )
     step1 = Abstraction(
         sys_q, t_data, ident, (g1,),
@@ -371,14 +422,13 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     if g_known:
         extra += (Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),)
     notes = [n for n in (adapted,) if n]
+    results = ["R-0002"]
     if not abs_._grid_inputs:
         notes.append(FINITE_INPUTS)
+        results.append("R-0011")
     if env:
-        notes.append(
-            "assume-guarantee reading: successors are clipped to the assumption box, so "
-            "Delta_symb is not (4.13) and Thm. 3 does not apply as stated; no source proves "
-            "this case yet (ADHS 2021 only applies it)"
-        )
+        notes.append(ASSUMPTION_BOX)
+        results.append("R-0017")
     g2 = Guarantee(
         RelationHolds(cells),
         assumptions=env + extra,
@@ -392,6 +442,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         ),
         status="new_unproven" if notes else None,
         note="; ".join(notes),
+        results=tuple(results),
     )
     step2 = Abstraction(t_data, t_symb, cells, (g2,), symb_method)
     return compose(step1, step2)
@@ -399,41 +450,51 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
 
 def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     """:class:`SpecificationSatisfied` for a :class:`ddma.Controller`, depending on the
-    guarantee of its abstraction's relation."""
+    guarantee of its abstraction's relation.
+
+    The controller is static: it applies an allowed input cell of the cell :math:`q(x)` of
+    the state. The proof of thesis Thm. 3 (third condition) holds for every :math:`u` in
+    :math:`U_p`, so every such input is enabled and its successors lie in cells of
+    :math:`\\Delta_{symb}(q, p)`; with thesis Def. 12 this keeps a safety controller's domain
+    invariant by induction [elementary, as in the proof of thesis Thm. 4]. A reach-avoid
+    controller rests on R-0014 and is new and unproven."""
     chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
     spec = getattr(ctrl, "specification", None) or (
         "safety" if ctrl.value is None else "reach_avoid"
     )
     note = (
-        "static refinement through the functional witness q(x): any u in an allowed input "
-        "cell of the cell of x (the proof of thesis Thm. 3 shows every such u is enabled)"
+        "static refinement through the cell q(x): any u in an allowed input cell of the cell "
+        "of x; the proof of thesis Thm. 3 (third condition) holds for every u in U_p, so every "
+        "such u is enabled and its successors lie in cells of Delta_symb(q, p) [elementary]"
     )
     if spec == "safety":
-        synth, status = Citation(THESIS, "Def. 12, Algorithm 2"), None
+        synth, status, results = Citation(THESIS, "Def. 12, Algorithm 2"), None, ("R-0005",)
     else:
         synth, status = Citation(TABUADA, "Thm. 6.10, avoid states removed"), "new_unproven"
-        note += (
-            "; reach-avoid: the reachability game of Thm. 6.10 with the avoid states "
-            "removed [elementary]"
-        )
+        note += "; reach-avoid controllers transfer to the real system: new, unproven (R-0014)"
+        results = ("R-0006", "R-0014")
     return Guarantee(
         SpecificationSatisfied(spec),
         sources=(Citation(THESIS, "Thm. 3 and its proof"), Citation(TABUADA, "Prop. 8.7"), synth),
         depends_on=chain.guarantees,
         status=status,
         note=note,
+        results=("R-0001", "R-0002") + results,
     )
 
 
 def monotone_envelope_guarantee(env) -> Guarantee:
     """:class:`ControlledInvariance` of a :class:`ddma.MonotoneEnvelope` (IFAC 2026
-    controlled invariant sets, Thm. 1 with Prop. 3)."""
+    controlled invariant sets, Thm. 1 with Prop. 3). With a sign other than +1 the source's
+    result is applied in flipped coordinates, new, unproven (R-0022)."""
+    flipped = _flipped(env.state_signs, env.input_signs)
     return Guarantee(
         ControlledInvariance(),
         assumptions=(
             Assumption(
                 "monotone",
-                "f is monotone with the coordinate flips state_signs, input_signs",
+                "state_signs * f is monotone increasing in (state_signs * x, "
+                "input_signs * u) (monotone with respect to an orthant)",
                 parameters={
                     "state_signs": _arr(env.state_signs),
                     "input_signs": _arr(env.input_signs),
@@ -444,8 +505,9 @@ def monotone_envelope_guarantee(env) -> Guarantee:
             Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),
         ),
         sources=(Citation(SYNTH, "Thm. 1, Prop. 3"),),
-        note="for state_signs or input_signs other than +1 the source's result is applied in "
-        "flipped coordinates [elementary]",
+        status="new_unproven" if flipped else None,
+        note=ORTHANT_FLIPS if flipped else "",
+        results=("R-0022",) if flipped else (),
     )
 
 
@@ -453,7 +515,7 @@ def box_envelope_guarantee(env) -> Guarantee:
     """:class:`ControlledInvariance` of a :class:`ddma.BoxEnvelope` (IFAC 2026 embeddings).
 
     With a disturbance this is a ddma extension of the source, which has none: then the
-    guarantee is marked new and unproven."""
+    guarantee is new and unproven (R-0018)."""
     disturbed = bool(getattr(env, "disturbed", False))
     assumptions = (Assumption("jacobian_bounds", "J_lo <= df/d(x, u) <= J_hi"),)
     if disturbed:
@@ -462,8 +524,9 @@ def box_envelope_guarantee(env) -> Guarantee:
             ControlledInvariance(),
             assumptions=assumptions,
             status="new_unproven",
-            note="robust version with disturbances: a ddma extension of the source "
-            "(makdesi2026embeddings, Props. 1-3, Prop. 6), which has none",
+            note="new, unproven (R-0018): gridless envelopes with disturbances, a ddma "
+            "extension of makdesi2026embeddings, Props. 1-3, Prop. 6, which has none",
+            results=("R-0018",),
         )
     return Guarantee(
         ControlledInvariance(),

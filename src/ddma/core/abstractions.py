@@ -194,5 +194,6 @@ def compose(inner: Abstraction, outer: Abstraction) -> Abstraction:
         sources=relation.kind_record.compose_sources,
         depends_on=deps,
         note="composition of the relations of the two steps",
+        results=relation.kind_record.compose_results,
     )
     return Abstraction(inner.concrete, outer.abstract, relation, (g,), method, (inner, outer))

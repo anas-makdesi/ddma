@@ -29,6 +29,8 @@ S_est = S;
 S_est.assumption_records = ddma.estimated_bounds_assumptions(1000, 0.01, 2, ...
     zeros(2, 3), ones(2, 3), [0.01, 0.01]);
 Em = struct('kind', 'monotone', 'state_signs', [1 1], 'input_signs', 1, 'u_lo', 0, 'u_hi', 1);
+Ef = Em; Ef.input_signs = -1;
+S_flip = ddma.fit([X, U], Xn, edges, [0, 0], [0.01, 0.01], [1 0 1; 0 1 -1]);
 Eb = struct('kind', 'boxes', 'disturbed', true);
 
 cases = {'chain', abstraction_summary(ddma.as_abstraction(A, S));
@@ -38,6 +40,9 @@ cases = {'chain', abstraction_summary(ddma.as_abstraction(A, S));
          'bdm_growth', guarantee_summary(ddma.model_guarantee(B));
          'estimated', guarantee_summary(ddma.model_guarantee(S_est));
          'monotone_envelope', guarantee_summary(ddma.envelope_guarantee(Em));
+         'monotone_envelope_flipped', guarantee_summary(ddma.envelope_guarantee(Ef));
+         'psm_flipped', guarantee_summary(ddma.model_guarantee(S_flip));
+         'reach_avoid', guarantee_summary(ddma.controller_guarantee(A, S, 'reach_avoid'));
          'embedding_envelope', guarantee_summary(ddma.envelope_guarantee(Eb))};
 for c = 1:size(cases, 1)
     [ok, where] = same(R.(cases{c, 1}), cases{c, 2}, cases{c, 1});
@@ -99,8 +104,10 @@ c = struct('kind', g.claim.kind);
 if isfield(g.claim, 'relation'), c.relation = g.claim.relation; c.left = g.claim.left; end
 if isfield(g.claim, 'specification'), c.specification = g.claim.specification; end
 A = cellfun(@(a) struct('name', a.name, 'origin', a.origin, 'certified', a.certified, ...
-    'confidence', a.confidence, 'violation', a.violation), g.assumptions, 'UniformOutput', false);
+    'confidence', a.confidence, 'violation', a.violation, 'results', {a.results}), ...
+    g.assumptions, 'UniformOutput', false);
 s = struct('claim', c, 'status', g.status, 'confidence', g.confidence);
+s.results = g.results;
 s.sources = cellfun(@(x) struct('key', x.key, 'location', x.location), g.sources, ...
     'UniformOutput', false);
 s.assumptions = A;

@@ -21,7 +21,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .guarantees import Citation
+from .guarantees import Citation, _results
 from .sets import same_set
 
 __all__ = [
@@ -431,9 +431,10 @@ class RelationKind:
       side conditions are not implemented (then no relation of the kind can be built);
     - ``compose``: ``compose(inner_abstraction, outer_abstraction) -> Relation | None``,
       the kind's cited composition rule, or None if it has none; ``compose_sources``
-      cites that rule;
+      cites that rule and ``compose_results`` gives its theory-register IDs;
     - ``transfer_conditions``: restrictions on what transfers (e.g. lower-closed
-      specifications only), empty when there are none.
+      specifications only), empty when there are none;
+    - ``results``: theory-register IDs (``docs/theory/index.md``) of the transfer results.
     """
 
     key: str
@@ -448,6 +449,8 @@ class RelationKind:
     compose: Callable | None = None
     compose_sources: tuple = ()
     transfer_conditions: str = ""
+    results: tuple = ()
+    compose_results: tuple = ()
 
     def to_dict(self) -> dict:
         """Plain-data form, the same fields as the JSON table."""
@@ -461,9 +464,14 @@ class RelationKind:
             "needs_interface": self.needs_interface,
             "compose": None
             if self.compose is None
-            else {"rule": self.key, "sources": [s.to_dict() for s in self.compose_sources]},
+            else {
+                "rule": self.key,
+                "sources": [s.to_dict() for s in self.compose_sources],
+                "results": list(self.compose_results),
+            },
             "sources": [s.to_dict() for s in self.sources],
             "transfer_conditions": self.transfer_conditions,
+            "results": list(self.results),
         }
 
 
@@ -489,6 +497,8 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
         raise ValueError("a relation kind needs a check of its side conditions")
     if kind.compose is not None and not kind.compose_sources:
         raise ValueError("a composition rule is registered only with a citation")
+    object.__setattr__(kind, "results", _results(kind.results))
+    object.__setattr__(kind, "compose_results", _results(kind.compose_results))
     _REGISTRY[kind.key] = kind
     return kind
 
@@ -622,6 +632,8 @@ def _load_builtin() -> None:
                 if rule is None
                 else tuple(Citation(s["key"], s["location"]) for s in rule["sources"]),
                 transfer_conditions=e.get("transfer_conditions", ""),
+                results=tuple(e.get("results", ())),
+                compose_results=() if rule is None else tuple(rule.get("results", ())),
             ),
             replace=True,
         )

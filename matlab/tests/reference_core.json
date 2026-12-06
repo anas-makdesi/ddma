@@ -34,6 +34,9 @@
       "location": "Prop. 4.23"
      }
     ],
+    "results": [
+     "R-0003"
+    ],
     "assumptions": [],
     "depends_on": [
      {
@@ -50,6 +53,9 @@
         "location": "Prop. 15"
        }
       ],
+      "results": [
+       "R-0001"
+      ],
       "assumptions": [],
       "depends_on": [
        {
@@ -64,20 +70,23 @@
           "location": "Thm. 2"
          }
         ],
+        "results": [],
         "assumptions": [
          {
           "name": "monotone",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          },
          {
           "name": "disturbance_bounds",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          }
         ],
         "depends_on": [],
@@ -101,6 +110,9 @@
         "key": "makdesi2023thesis",
         "location": "Thm. 3, item 2"
        }
+      ],
+      "results": [
+       "R-0002"
       ],
       "assumptions": [],
       "depends_on": [],
@@ -149,6 +161,9 @@
         "location": "Prop. 15"
        }
       ],
+      "results": [
+       "R-0001"
+      ],
       "assumptions": [],
       "depends_on": [
        {
@@ -163,20 +178,23 @@
           "location": "Thm. 2"
          }
         ],
+        "results": [],
         "assumptions": [
          {
           "name": "monotone",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          },
          {
           "name": "disturbance_bounds",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          }
         ],
         "depends_on": [],
@@ -228,6 +246,9 @@
         "location": "Thm. 3, item 2"
        }
       ],
+      "results": [
+       "R-0002"
+      ],
       "assumptions": [],
       "depends_on": [],
       "conditional": false,
@@ -278,6 +299,9 @@
       "location": "Prop. 4.23"
      }
     ],
+    "results": [
+     "R-0003"
+    ],
     "assumptions": [],
     "depends_on": [
      {
@@ -294,6 +318,9 @@
         "location": "Prop. 15"
        }
       ],
+      "results": [
+       "R-0001"
+      ],
       "assumptions": [],
       "depends_on": [
        {
@@ -308,20 +335,23 @@
           "location": "Thm. 2"
          }
         ],
+        "results": [],
         "assumptions": [
          {
           "name": "monotone",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          },
          {
           "name": "disturbance_bounds",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          }
         ],
         "depends_on": [],
@@ -346,20 +376,26 @@
         "location": "Thm. 3, item 1"
        }
       ],
+      "results": [
+       "R-0002",
+       "R-0017"
+      ],
       "assumptions": [
        {
         "name": "environment",
         "origin": "given",
         "certified": false,
         "confidence": 1.0,
-        "violation": 0.0
+        "violation": 0.0,
+        "results": []
        },
        {
         "name": "known_part",
         "origin": "given",
         "certified": true,
         "confidence": 1.0,
-        "violation": 0.0
+        "violation": 0.0,
+        "results": []
        }
       ],
       "depends_on": [],
@@ -408,6 +444,9 @@
         "location": "Prop. 15"
        }
       ],
+      "results": [
+       "R-0001"
+      ],
       "assumptions": [],
       "depends_on": [
        {
@@ -422,20 +461,23 @@
           "location": "Thm. 2"
          }
         ],
+        "results": [],
         "assumptions": [
          {
           "name": "monotone",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          },
          {
           "name": "disturbance_bounds",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          }
         ],
         "depends_on": [],
@@ -487,20 +529,26 @@
         "location": "Thm. 3, item 1"
        }
       ],
+      "results": [
+       "R-0002",
+       "R-0017"
+      ],
       "assumptions": [
        {
         "name": "environment",
         "origin": "given",
         "certified": false,
         "confidence": 1.0,
-        "violation": 0.0
+        "violation": 0.0,
+        "results": []
        },
        {
         "name": "known_part",
         "origin": "given",
         "certified": true,
         "confidence": 1.0,
-        "violation": 0.0
+        "violation": 0.0,
+        "results": []
        }
       ],
       "depends_on": [],
@@ -538,6 +586,11 @@
     "location": "Def. 12, Algorithm 2"
    }
   ],
+  "results": [
+   "R-0001",
+   "R-0002",
+   "R-0005"
+  ],
   "assumptions": [],
   "depends_on": [
    {
@@ -553,6 +606,9 @@
       "key": "tabuada2009verification",
       "location": "Prop. 4.23"
      }
+    ],
+    "results": [
+     "R-0003"
     ],
     "assumptions": [],
     "depends_on": [
@@ -570,6 +626,9 @@
         "location": "Prop. 15"
        }
       ],
+      "results": [
+       "R-0001"
+      ],
       "assumptions": [],
       "depends_on": [
        {
@@ -584,20 +643,23 @@
           "location": "Thm. 2"
          }
         ],
+        "results": [],
         "assumptions": [
          {
           "name": "monotone",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          },
          {
           "name": "disturbance_bounds",
           "origin": "given",
           "certified": true,
           "confidence": 1.0,
-          "violation": 0.0
+          "violation": 0.0,
+          "results": []
          }
         ],
         "depends_on": [],
@@ -621,6 +683,9 @@
         "key": "makdesi2023thesis",
         "location": "Thm. 3, item 2"
        }
+      ],
+      "results": [
+       "R-0002"
       ],
       "assumptions": [],
       "depends_on": [],
@@ -647,20 +712,23 @@
     "location": "Thm. 2"
    }
   ],
+  "results": [],
   "assumptions": [
    {
     "name": "monotone",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    },
    {
     "name": "disturbance_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    }
   ],
   "depends_on": [],
@@ -679,20 +747,23 @@
     "location": "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.26)-(3.27)"
    }
   ],
+  "results": [],
   "assumptions": [
    {
     "name": "jacobian_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    },
    {
     "name": "disturbance_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    }
   ],
   "depends_on": [],
@@ -703,7 +774,7 @@
   "claim": {
    "kind": "model_containment"
   },
-  "status": "published",
+  "status": "new_unproven",
   "confidence": 1.0,
   "sources": [
    {
@@ -711,13 +782,18 @@
     "location": "Thm. 2"
    }
   ],
+  "results": [],
   "assumptions": [
    {
     "name": "growth_inequality",
     "origin": "estimated",
     "certified": false,
     "confidence": 0.98,
-    "violation": 0.009189165296946022
+    "violation": 0.009189165296946022,
+    "results": [
+     "R-0008",
+     "R-0015"
+    ]
    }
   ],
   "depends_on": [],
@@ -736,23 +812,240 @@
     "location": "Thm. 1, Prop. 3"
    }
   ],
+  "results": [],
   "assumptions": [
    {
     "name": "monotone",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    },
    {
     "name": "disturbance_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    }
   ],
   "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "monotone_envelope_flipped": {
+  "claim": {
+   "kind": "controlled_invariance"
+  },
+  "status": "new_unproven",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2026synthesis",
+    "location": "Thm. 1, Prop. 3"
+   }
+  ],
+  "results": [
+   "R-0022"
+  ],
+  "assumptions": [
+   {
+    "name": "monotone",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0,
+    "results": []
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0,
+    "results": []
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "psm_flipped": {
+  "claim": {
+   "kind": "model_containment"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2024datadriven",
+    "location": "Thm. 2"
+   },
+   {
+    "key": "makdesi2023thesis",
+    "location": "Sec. 2.4"
+   }
+  ],
+  "results": [
+   "R-0019"
+  ],
+  "assumptions": [
+   {
+    "name": "monotone",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0,
+    "results": []
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0,
+    "results": []
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "reach_avoid": {
+  "claim": {
+   "kind": "specification_satisfied",
+   "specification": "reach_avoid"
+  },
+  "status": "new_unproven",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2023thesis",
+    "location": "Thm. 3 and its proof"
+   },
+   {
+    "key": "tabuada2009verification",
+    "location": "Prop. 8.7"
+   },
+   {
+    "key": "tabuada2009verification",
+    "location": "Thm. 6.10, avoid states removed"
+   }
+  ],
+  "results": [
+   "R-0001",
+   "R-0002",
+   "R-0006",
+   "R-0014"
+  ],
+  "assumptions": [],
+  "depends_on": [
+   {
+    "claim": {
+     "kind": "relation_holds",
+     "relation": "alternating_simulation",
+     "left": "abstract"
+    },
+    "status": "published",
+    "confidence": 1.0,
+    "sources": [
+     {
+      "key": "tabuada2009verification",
+      "location": "Prop. 4.23"
+     }
+    ],
+    "results": [
+     "R-0003"
+    ],
+    "assumptions": [],
+    "depends_on": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "results": [
+       "R-0001"
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "results": [],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0,
+          "results": []
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0,
+          "results": []
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     },
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 2"
+       }
+      ],
+      "results": [
+       "R-0002"
+      ],
+      "assumptions": [],
+      "depends_on": [],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "conditional": false,
+    "overall_confidence": 1.0
+   }
+  ],
   "conditional": false,
   "overall_confidence": 1.0
  },
@@ -763,20 +1056,25 @@
   "status": "new_unproven",
   "confidence": 1.0,
   "sources": [],
+  "results": [
+   "R-0018"
+  ],
   "assumptions": [
    {
     "name": "jacobian_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    },
    {
     "name": "disturbance_bounds",
     "origin": "given",
     "certified": true,
     "confidence": 1.0,
-    "violation": 0.0
+    "violation": 0.0,
+    "results": []
    }
   ],
   "depends_on": [],
@@ -887,6 +1185,10 @@
      "location": "Prop. 4.9"
     }
    ],
+   "results": [
+    "R-0004",
+    "R-0013"
+   ],
    "assumptions": [],
    "depends_on": [
     {
@@ -902,6 +1204,9 @@
        "key": "tabuada2009verification",
        "location": "Prop. 4.23"
       }
+     ],
+     "results": [
+      "R-0003"
      ],
      "assumptions": [],
      "depends_on": [
@@ -919,6 +1224,9 @@
          "location": "Prop. 15"
         }
        ],
+       "results": [
+        "R-0001"
+       ],
        "assumptions": [],
        "depends_on": [
         {
@@ -933,20 +1241,23 @@
            "location": "Thm. 2"
           }
          ],
+         "results": [],
          "assumptions": [
           {
            "name": "monotone",
            "origin": "given",
            "certified": true,
            "confidence": 1.0,
-           "violation": 0.0
+           "violation": 0.0,
+           "results": []
           },
           {
            "name": "disturbance_bounds",
            "origin": "given",
            "certified": true,
            "confidence": 1.0,
-           "violation": 0.0
+           "violation": 0.0,
+           "results": []
           }
          ],
          "depends_on": [],
@@ -970,6 +1281,9 @@
          "key": "makdesi2023thesis",
          "location": "Thm. 3, item 2"
         }
+       ],
+       "results": [
+        "R-0002"
        ],
        "assumptions": [],
        "depends_on": [],

@@ -28,7 +28,7 @@ end
 k = ddma.relation_kind(r.kind);
 g = ddma.guarantee(ddma.claim('relation_holds', 'relation', r.kind, 'left', r.left), ...
     'sources', k.compose.sources, 'depends_on', deps, ...
-    'note', 'composition of the relations of the two steps');
+    'note', 'composition of the relations of the two steps', 'results', k.compose.results);
 a = ddma.abstraction_record(inner.concrete, outer.abstract, r, {g}, m, {inner, outer});
 end
 

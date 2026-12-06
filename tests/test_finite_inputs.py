@@ -362,7 +362,7 @@ def test_record_view_and_refinement_with_points(gridded):
     if gridded:
         assert a.steps[1].concrete.input_space == P.set  # T_data
     g_cells = cell_step.guarantees[0]
-    assert g_cells.status == "new_unproven" and "finite input set" in g_cells.note
+    assert g_cells.status == "new_unproven" and "R-0011" in g_cells.results
     assert a.relation.interface.concrete_inputs(None, 0, 2) == FiniteSet([[0.5]])
     c = safety(A, A.cells_inside([0.0], [0.8]))
     assert c.domain.any()

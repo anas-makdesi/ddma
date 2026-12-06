@@ -25,14 +25,12 @@ simulation have no refinement rule here yet and raise ``NotImplementedError``. H
 the construction needs and enforces: equal outputs on related pairs, and abstract inputs
 that are enabled (the controller's other inputs are dropped; Tabuada 2009, Def. 6.1).
 
-The static case with a functional witness :math:`h` is an elementary specialisation of the
-dynamic one (condition 3 forces the next abstract state to be :math:`h(x_c')`, so it need
-not be stored). It needs every input the interface returns to answer :math:`u_a` at
-:math:`(x_c, h(x_c))`; a static controller in general cannot depend on :math:`x_c` only
-through :math:`h(x_c)` (Reissig et al. 2017, Example IV.1), and for ddma's cells this holds
-because every :math:`u \\in U_p` answers :math:`p` (proof of thesis Thm. 3). That argument is
-**[new, not yet in a cited source]** (core spec review), and the guarantee of a static
-refinement is marked ``new_unproven``.
+The static case with a functional witness :math:`h` (the controller reads :math:`h(x_c)`
+and keeps no copy of the abstraction) is new, unproven (R-0013); in general a controller
+that sees :math:`x_c` only through :math:`h(x_c)` is not correct (Reissig et al. 2017,
+Example IV.1). The guarantee of a static refinement is marked ``new_unproven``. For ddma's
+cells, the proof of thesis Thm. 3 shows that every :math:`u \\in U_p` answers :math:`p`,
+which is why :class:`ddma.Controller` is correct.
 """
 
 from __future__ import annotations
@@ -274,8 +272,7 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     The result is static when the witness is functional and dynamic otherwise (module
     docstring). Its ``guarantee`` claims :class:`~ddma.core.ClosedLoopSimulated` (Tabuada
     2009, Prop. 8.7, Prop. 6.3, Sec. 8.2) and depends on the abstraction's guarantees;
-    a static refinement is marked ``new_unproven`` (the specialisation is elementary and
-    not in a cited source).
+    a static refinement is marked ``new_unproven`` (R-0013).
     """
     if not isinstance(abstraction, Abstraction):
         raise TypeError("refine needs a ddma.core.Abstraction")
@@ -312,12 +309,11 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             sources=_SOURCES,
             status="new_unproven",
             depends_on=abstraction.guarantees,
-            note="static refinement through a functional witness h: condition 3 forces "
-            "the next abstract state of Tabuada's refined controller to be h(x_c'), so it "
-            "need not be stored [elementary, not yet in a cited source]; needs every "
-            "input the interface returns to answer u_a at (x_c, h(x_c)) (true for "
-            "CellInputs by the proof of thesis Thm. 3); behaviours transfer by Prop. 4.9; "
-            "maximal behaviours also need a non-blocking abstract closed loop",
+            note="static refinement through a functional witness h: new, unproven (R-0013); "
+            "needs every input the interface returns to answer u_a at (x_c, h(x_c)) (true "
+            "for CellInputs by the proof of thesis Thm. 3); behaviours transfer by "
+            "Prop. 4.9; maximal behaviours also need a non-blocking abstract closed loop",
+            results=("R-0004", "R-0013"),
         )
     else:
         g = Guarantee(
@@ -329,5 +325,6 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             "inputs; choosing one related successor only removes runs, and simulation "
             "is a pre-order; behaviours transfer by Prop. 4.9; maximal behaviours also "
             "need a non-blocking abstract closed loop",
+            results=("R-0004",),
         )
     return RefinedController(ctrl, abstraction, static, g)

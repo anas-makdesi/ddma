@@ -297,11 +297,11 @@ class SymbolicAbstraction:
         the map is a partitioned simulating map with no empty bound, g = 0, no ``assumption``
         box is set and the inputs are a grid (Thm. 3, item 2). With a finite input set
         (:class:`ddma.FinitePointPartition`) the systems have that set as inputs and the cell
-        step is one-sided and new and unproven (Concepts page). For a model with
+        step is one-sided and new, unproven (R-0011). For a model with
         ``successor_bounds`` (or of the model contract) it is the single step
-        :math:`T_{symb} \\preceq_{AS} T_{sys}`,
-        marked new and unproven ([elementary], Concepts page). An ``assumption`` box makes
-        the guarantee conditional on an environment assumption.
+        :math:`T_{symb} \\preceq_{AS} T_{sys}`, new, unproven (R-0010). An ``assumption``
+        box makes the guarantee conditional on an environment assumption and new, unproven
+        (R-0017). The guarantees cite these theory-register IDs in ``results``.
 
         ``system``: the concrete system :math:`T_{sys}` (default: an
         :class:`ddma.core.UnknownSystem` on the partitioned boxes with the model's
