@@ -329,6 +329,14 @@ class Benchmark:
         object.__setattr__(self, "reported", _frozen(self.reported))
         object.__setattr__(self, "notes", tuple(self.notes))
 
+    def sample_transitions(self, rng: np.random.Generator, n: int):
+        """:meth:`sample_data` as a :class:`ddma.core.TransitionData` (roadmap M1.4): the same
+        draw, the same arrays (``data.arrays()`` equals ``sample_data`` for the same ``rng``
+        state)."""
+        from ..core.data import TransitionData
+
+        return TransitionData(*self.sample_data(rng, n))
+
     def sample_data(self, rng: np.random.Generator, n: int):
         """Draw ``n`` transitions as the source did: uniform on the data domains and on W.
 

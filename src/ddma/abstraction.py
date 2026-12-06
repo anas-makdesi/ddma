@@ -24,6 +24,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from .core.data import as_transition_arrays
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, _core
 
@@ -74,8 +75,14 @@ def affine_bounds(A, B=None, c=None) -> BoundsFn:
     return AffineBounds(A, B, c)
 
 
-def transitions_to_data(X, U, Xnext, g: Optional[Callable] = None):
-    """Data (z_k, y_k) = ((x_k, u_k), x_k' - g(x_k, u_k)) for learning f + D."""
+def transitions_to_data(X, U=None, Xnext=None, g: Optional[Callable] = None):
+    """Data (z_k, y_k) = ((x_k, u_k), x_k' - g(x_k, u_k)) for learning f + D.
+
+    ``X`` may also be a :class:`ddma.core.TransitionData` (then leave ``U`` and ``Xnext``
+    out: ``transitions_to_data(data, g=g)``), which gives the same arrays as
+    :meth:`~ddma.core.TransitionData.regression`.
+    """
+    X, U, Xnext = as_transition_arrays(X, U, Xnext)
     X = np.atleast_2d(np.asarray(X, dtype=float))
     U = np.atleast_2d(np.asarray(U, dtype=float))
     Xnext = np.atleast_2d(np.asarray(Xnext, dtype=float))

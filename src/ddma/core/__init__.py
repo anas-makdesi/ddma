@@ -6,8 +6,9 @@ interface spec of 6 Dec 2026. The definitions these records carry are on the Con
 abstract controller into a concrete one through the relation, and :func:`check_relation` tries
 to refute a claimed relation by sampling (M1.1b). The model contract (M1.2,
 :mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
-partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set. Today's
-grid pipeline is the first instance:
+partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set, and
+:class:`TransitionData` (M1.4, :mod:`ddma.core.data`) holds the transitions methods learn
+from. Today's grid pipeline is the first instance:
 :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
 T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller and envelope has a
 ``guarantee``.
@@ -19,6 +20,7 @@ level, and the class names. Each is one place in this package.
 
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
+from .data import TransitionData, as_transition_arrays
 from .dynamics import (
     BoxDynamics,
     IntervalMap,
@@ -139,11 +141,13 @@ __all__ = [
     "SpecificationSatisfied",
     "StaticMap",
     "System",
+    "TransitionData",
     "Uncertainty",
     "UnknownSystem",
     "ValueBounds",
     "Witness",
     "as_box_dynamics",
+    "as_transition_arrays",
     "as_time_domain",
     "box_successors",
     "check_relation",

@@ -15,6 +15,9 @@ finite input set into its points (roadmap M1.3; see the core records below).
 
 .. autofunction:: transitions_to_data
 
+``ddma.TransitionData`` is :class:`ddma.core.TransitionData`, the record of transitions with
+optional measured outputs from which these arrays are derived (roadmap M1.4).
+
 Models of monotone systems
 --------------------------
 
@@ -74,6 +77,11 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.IndexSet
    :members: contains, elements, sample
 .. autoclass:: ddma.core.FiniteSet
+
+.. autoclass:: ddma.core.TransitionData
+   :members: arrays, regression, from_regression, select, concatenate, to_dict, from_dict
+
+.. autofunction:: ddma.core.as_transition_arrays
    :members: dim, contains, index, elements, sample, box_hull
 .. autoclass:: ddma.core.DiscreteTime
 .. autoclass:: ddma.core.ContinuousTime
@@ -186,7 +194,7 @@ Benchmark suite (``ddma.benchmarks``)
 .. autofunction:: ddma.benchmarks.all_benchmarks
 
 .. autoclass:: ddma.benchmarks.Benchmark
-   :members: sample_data
+   :members: sample_data, sample_transitions
 
 .. autoclass:: ddma.benchmarks.System
    :members: simulate

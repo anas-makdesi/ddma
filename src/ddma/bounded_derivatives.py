@@ -43,6 +43,7 @@ import numpy as np
 
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .abstraction import affine_bounds
+from .core.data import as_transition_arrays
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap
 
@@ -261,8 +262,12 @@ class BoundedDerivativeModel:
         gx = np.zeros_like(Xn) if self.g is None else self.g(X, U)
         return np.hstack([X, U]), Xn - gx
 
-    def update(self, X, U, Xnext) -> BoundedDerivativeModel:
-        """Add a batch of transitions (in place; maps are intersected, TAC Prop. 3)."""
+    def update(self, X, U=None, Xnext=None) -> BoundedDerivativeModel:
+        """Add a batch of transitions (in place; maps are intersected, TAC Prop. 3).
+
+        ``X`` may also be a :class:`ddma.core.TransitionData` (``U``, ``Xnext`` left out).
+        """
+        X, U, Xnext = as_transition_arrays(X, U, Xnext)
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))

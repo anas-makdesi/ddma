@@ -19,6 +19,7 @@ from .bounded_derivatives import (
     estimate_derivative_bounds,
     scenario_confidence,
 )
+from .core.data import TransitionData
 from .core.partitions import FinitePointPartition
 from .growth import GrowthMap
 from .invariance import (
@@ -64,5 +65,6 @@ __all__ = [
     "reach_avoid",
     "safety",
     "simulate",
+    "TransitionData",
     "transitions_to_data",
 ]
