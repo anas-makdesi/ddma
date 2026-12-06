@@ -1,0 +1,349 @@
+"""Guarantees: what a result is worth, its assumptions and where it is proven (roadmap M1.1).
+
+A :class:`Guarantee` is one claim, the assumptions it rests on, a confidence level and the
+sources that prove it. It attaches to any result (a learned model, an abstraction, a
+controller, an invariant set), so a result that states no system relation still says what
+it is worth. The record design is new (core interface spec, 6 Dec 2026).
+
+Three numbers are kept apart (Concepts page, notation table):
+
+- :math:`\\delta`, the probability error of a stochastic relation, lives in
+  :class:`~ddma.core.Precision`, never here;
+- :math:`1 - \\beta`, the confidence over the draw of the data, is
+  :attr:`Guarantee.confidence` and :attr:`Assumption.confidence`;
+- the violation level of an estimated assumption (the probability mass on which it may
+  still fail under the sampling law) is :attr:`Assumption.violation`. It has no symbol on
+  the Concepts page yet (a decision left to Anas).
+
+Combination rule. :meth:`Guarantee.overall_confidence` applies the union bound (Boole's
+inequality, as used in Kazemi et al. 2024, Cor. 1): the probabilities :math:`\\beta_i` of
+failure of every step and every certified assumption in the chain add up. When an
+assumption in the chain is not certified (estimated with no formal bound), no number is
+returned: :meth:`Guarantee.conditional` is then True.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
+
+__all__ = [
+    "Citation",
+    "Assumption",
+    "Claim",
+    "ModelContainment",
+    "RelationHolds",
+    "SpecificationSatisfied",
+    "ControlledInvariance",
+    "ReachSetInclusion",
+    "ValueBounds",
+    "ErrorBound",
+    "Guarantee",
+    "STATUSES",
+]
+
+#: allowed values of :attr:`Guarantee.status`
+STATUSES = ("published", "new_unproven")
+
+#: the union-bound rule, as cited by :meth:`Guarantee.overall_confidence`
+UNION_BOUND_SOURCE = ("kazemi2024datadriven", "Cor. 1 (arXiv 2206.08069; union bound)")
+
+
+def _plain(v: Any) -> Any:
+    """Numbers, strings, lists and dicts only (for ``to_dict``)."""
+    if hasattr(v, "to_dict"):
+        return v.to_dict()
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    if isinstance(v, np.generic):
+        return v.item()
+    if isinstance(v, Mapping):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    return type(v).__name__
+
+
+@dataclass(frozen=True)
+class Citation:
+    """Where something is proven: a key of ``docs/references.bib`` and the place in it."""
+
+    key: str
+    location: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.key}, {self.location}" if self.location else self.key
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"key": self.key, "location": self.location}
+
+
+@dataclass(frozen=True, eq=False)
+class Assumption:
+    """One assumption a guarantee rests on.
+
+    - ``name``: short identifier, e.g. ``"monotone"``, ``"jacobian_bounds"``,
+      ``"disturbance_bounds"``, ``"growth_inequality"``, ``"environment"``.
+    - ``statement``: the statement in the symbols of the notation table.
+    - ``origin``: ``"given"`` (stated by the user) or ``"estimated"`` (from data).
+    - ``parameters``: the numbers it fixes (signs, Jacobian bounds, w_lo, w_hi, ...).
+    - ``certified``: False when it is not known to hold (estimated with no formal bound, or
+      an environment assumption that ddma does not check); a guarantee that rests on it is
+      then *conditional*.
+    - ``confidence``: :math:`1 - \\beta` of an estimate with a sampling guarantee.
+    - ``violation``: the probability mass on which an estimate may still fail.
+    - ``source``: where the assumption or its estimate is justified.
+    """
+
+    name: str
+    statement: str = ""
+    origin: str = "given"
+    parameters: Mapping = field(default_factory=dict)
+    certified: bool = True
+    confidence: float = 1.0
+    violation: float = 0.0
+    source: Citation | None = None
+
+    def __post_init__(self):
+        if self.origin not in ("given", "estimated"):
+            raise ValueError("origin must be 'given' or 'estimated'")
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("confidence must lie in [0, 1]")
+        if not 0.0 <= self.violation <= 1.0:
+            raise ValueError("violation must lie in [0, 1]")
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "assumption",
+            "name": self.name,
+            "statement": self.statement,
+            "origin": self.origin,
+            "parameters": _plain(dict(self.parameters)),
+            "certified": bool(self.certified),
+            "confidence": float(self.confidence),
+            "violation": float(self.violation),
+            "source": None if self.source is None else self.source.to_dict(),
+        }
+
+
+@runtime_checkable
+class Claim(Protocol):
+    """What a guarantee asserts: any record with a ``kind`` string (an open set)."""
+
+    kind: str
+
+
+def _claim_dict(claim) -> dict:
+    out = {"type": "claim", "kind": claim.kind}
+    for k, v in vars(claim).items():
+        if k != "kind":
+            out[k] = _plain(v)
+    return out
+
+
+@dataclass(frozen=True, eq=False)
+class ModelContainment:
+    """:math:`F(z) \\subseteq S(z)` for every :math:`z`, for every system that satisfies the
+    assumptions and could have produced the data (simulating maps: TAC 2024, Def. 3, 4)."""
+
+    kind: str = field(default="model_containment", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class RelationHolds:
+    """The relation of an abstraction holds between its concrete and abstract systems."""
+
+    relation: Any
+    kind: str = field(default="relation_holds", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form; the relation is given by its kind and direction."""
+        r = self.relation
+        return {"type": "claim", "kind": self.kind, "relation": r.kind, "left": r.left}
+
+
+@dataclass(frozen=True, eq=False)
+class SpecificationSatisfied:
+    """The closed loop of the concrete system with the refined controller satisfies the
+    specification (``"safety"``, ``"reach_avoid"``, ...)."""
+
+    specification: str
+    kind: str = field(default="specification_satisfied", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ControlledInvariance:
+    """The set is controlled invariant for the concrete system (robustly, for every
+    disturbance in its support) and lies in the safe set it was computed for."""
+
+    kind: str = field(default="controlled_invariance", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ReachSetInclusion:
+    """The computed sets contain the reachable sets up to ``horizon`` (e.g. Alanwar et al.
+    2023); a result with no system relation."""
+
+    horizon: int | None = None
+    kind: str = field(default="reach_set_inclusion", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ValueBounds:
+    """Lower and upper bounds on the probability of satisfying ``specification`` within
+    ``horizon``, per abstract state (e.g. Skovbekk et al. 2025)."""
+
+    specification: str = ""
+    horizon: int | None = None
+    kind: str = field(default="value_bounds", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ErrorBound:
+    """A bound ``value`` on the distance (``metric``) between the outputs of two systems."""
+
+    metric: str = ""
+    value: Any = None
+    kind: str = field(default="error_bound", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+def _unique(items):
+    """Items in order, without repeats of the same object (identity)."""
+    seen, out = set(), []
+    for it in items:
+        if id(it) not in seen:
+            seen.add(id(it))
+            out.append(it)
+    return out
+
+
+@dataclass(frozen=True, eq=False)
+class Guarantee:
+    """One claim, its assumptions, its confidence and its sources.
+
+    - ``claim``: what is asserted (:class:`ModelContainment`, :class:`RelationHolds`, ...).
+    - ``assumptions``: the assumptions of *this* step; those of earlier steps are reached
+      through ``depends_on`` (see :meth:`all_assumptions`).
+    - ``confidence``: :math:`1 - \\beta` of this step given its assumptions (1.0:
+      deterministic).
+    - ``sources``: where the claim is proven.
+    - ``status``: ``"published"`` or ``"new_unproven"``; defaults to ``"new_unproven"``
+      when ``sources`` is empty or when any guarantee it depends on (at any depth) is
+      ``"new_unproven"``: a result is only as proven as its weakest step. Asking for
+      ``"published"`` over an unproven dependency raises.
+    - ``depends_on``: the guarantees this one is built on (never dropped when results are
+      combined).
+    - ``note``: free text, e.g. why a statement is marked new.
+
+    Assumptions and guarantees shared along a chain are counted once (by identity) by
+    :meth:`all_assumptions` and :meth:`overall_confidence`.
+    """
+
+    claim: Any
+    assumptions: tuple = ()
+    confidence: float = 1.0
+    sources: tuple = ()
+    status: str | None = None
+    depends_on: tuple = ()
+    note: str = ""
+
+    def __post_init__(self):
+        object.__setattr__(self, "assumptions", tuple(self.assumptions))
+        object.__setattr__(self, "sources", tuple(self.sources))
+        object.__setattr__(self, "depends_on", tuple(self.depends_on))
+        weak = any(g.status == "new_unproven" for d in self.depends_on for g in d.chain())
+        if self.status is None:
+            proven = bool(self.sources) and not weak
+            object.__setattr__(self, "status", "published" if proven else "new_unproven")
+        if self.status not in STATUSES:
+            raise ValueError(f"status must be one of {STATUSES}")
+        if self.status == "published" and not self.sources:
+            raise ValueError("a published guarantee needs at least one source")
+        if self.status == "published" and weak:
+            raise ValueError("a guarantee that rests on an unproven one cannot be published")
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("confidence must lie in [0, 1]")
+        if not isinstance(self.claim, Claim):
+            raise TypeError("claim must be a record with a 'kind' string")
+
+    def chain(self) -> tuple:
+        """This guarantee and every guarantee it depends on, each once (depth first)."""
+        out = [self]
+        for g in self.depends_on:
+            out.extend(g.chain())
+        return tuple(_unique(out))
+
+    def all_assumptions(self) -> tuple:
+        """Every assumption in the chain, each once."""
+        return tuple(_unique(a for g in self.chain() for a in g.assumptions))
+
+    def conditional(self) -> bool:
+        """True if any assumption in the chain is not certified."""
+        return any(not a.certified for a in self.all_assumptions())
+
+    def overall_confidence(self) -> float | None:
+        """Confidence of the whole chain by the union bound, or None when conditional.
+
+        :math:`1 - \\sum_i \\beta_i` over every guarantee of the chain and every assumption
+        in it (each counted once), floored at 0 (Boole's inequality; Kazemi et al. 2024,
+        Cor. 1 uses it the same way).
+        """
+        if self.conditional():
+            return None
+        beta = sum(1.0 - g.confidence for g in self.chain())
+        beta += sum(1.0 - a.confidence for a in self.all_assumptions())
+        return max(0.0, 1.0 - beta)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); ``depends_on`` is given recursively."""
+        oc = self.overall_confidence()
+        return {
+            "type": "guarantee",
+            "claim": self.claim.to_dict() if hasattr(self.claim, "to_dict") else _plain(self.claim),
+            "assumptions": [a.to_dict() for a in self.assumptions],
+            "confidence": float(self.confidence),
+            "sources": [s.to_dict() for s in self.sources],
+            "status": self.status,
+            "depends_on": [g.to_dict() for g in self.depends_on],
+            "note": self.note,
+            "conditional": self.conditional(),
+            "overall_confidence": oc,
+        }
+
+    def describe(self) -> str:
+        """One line: claim, confidence or 'conditional', status."""
+        oc = self.overall_confidence()
+        conf = "conditional" if oc is None else f"confidence {oc:g}"
+        src = "; ".join(str(s) for s in self.sources) or "no source"
+        return f"{self.claim.kind} ({conf}; {self.status}; {src})"

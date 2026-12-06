@@ -22,7 +22,7 @@ import traceback
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
@@ -65,6 +65,16 @@ class GuaranteeSummary:
       (estimated without a formal bound).
     - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
     - ``sources``: where the claim is proven; empty means new and unproven.
+    - ``relation_left``: ``"abstract"`` or ``"concrete"``, the system written on the left of
+      the relation symbol (core ``Relation.left``). A bare kind cannot tell an upper from a
+      lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
+    - ``epsilon``, ``delta``: the relation's precision (core ``Precision``); 0 is exact.
+    - ``two_sided``: the inverse relation holds too (a bisimulation of the kind).
+    - ``unproven``: the claim rests on a step with no published proof even though sources
+      are given (e.g. an adaptation of a cited proof); :attr:`status` is then
+      ``"new_unproven"``.
+
+    :meth:`from_guarantee` fills it from a core :class:`ddma.core.Guarantee`.
     """
 
     claim: str
@@ -73,11 +83,46 @@ class GuaranteeSummary:
     conditional: bool = False
     assumptions: tuple[str, ...] = ()
     sources: tuple[Citation, ...] = ()
+    relation_left: str | None = None
+    epsilon: Any = 0.0
+    delta: float = 0.0
+    two_sided: bool = False
+    unproven: bool = False
+
+    def __post_init__(self):
+        if self.relation_left not in (None, "abstract", "concrete"):
+            raise ValueError("relation_left must be None, 'abstract' or 'concrete'")
+        if self.relation is None and self.relation_left is not None:
+            raise ValueError("relation_left needs a relation")
+
+    @classmethod
+    def from_guarantee(cls, guarantee, relation=None) -> GuaranteeSummary:
+        """The summary of a core :class:`ddma.core.Guarantee`; ``relation`` is the
+        :class:`ddma.core.Relation` the result rests on, if any (by default the relation
+        of a ``RelationHolds`` claim)."""
+        if relation is None:
+            relation = getattr(guarantee.claim, "relation", None)
+        prec = None if relation is None else relation.precision
+        eps = 0.0 if prec is None else prec.epsilon
+        return cls(
+            claim=guarantee.claim.kind,
+            relation=None if relation is None else relation.kind,
+            confidence=guarantee.overall_confidence(),
+            conditional=guarantee.conditional(),
+            assumptions=tuple(a.name for a in guarantee.all_assumptions()),
+            sources=tuple(Citation(s.key, s.location) for s in guarantee.sources),
+            relation_left=None if relation is None else relation.left,
+            epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
+            delta=0.0 if prec is None else float(prec.delta),
+            two_sided=False if relation is None else bool(relation.two_sided),
+            unproven=guarantee.status == "new_unproven",
+        )
 
     @property
     def status(self) -> str:
-        """``"published"`` when a source is given, ``"new_unproven"`` otherwise."""
-        return "published" if self.sources else "new_unproven"
+        """``"published"`` when a source is given and ``unproven`` is False,
+        ``"new_unproven"`` otherwise."""
+        return "published" if self.sources and not self.unproven else "new_unproven"
 
     @property
     def kind(self) -> str:
@@ -173,14 +218,73 @@ class Context:
         return np.random.default_rng([self.budget.seed, *map(ord, purpose)])
 
 
+# ----------------------------------------------------------------------------- capabilities
+# The result object of an Outcome is evaluated through optional capabilities, each its own
+# Protocol (M0 review, finding M5). None is required; a task uses those it needs and a result
+# that has none of them is reported without the task's metrics. Box-valued and static forms
+# are fast paths, not the contract: the reserved general forms keep room for zonotope or GP
+# models, controllers that carry the abstract state, and output feedback.
+
+
+@runtime_checkable
+class BoxBounds(Protocol):
+    """Model capability, box form: ``bounds(z) -> (lo, hi)``, rows of ``z``, each (N, m)."""
+
+    def bounds(self, z):
+        """Lower and upper bounds (N, m) at the rows of z."""
+        ...
+
+
+@runtime_checkable
+class ValueSet(Protocol):
+    """Model capability, general form (reserved; no task uses it yet): ``value_set(z)`` is
+    a set (``ddma.core.SetLike``) containing every value at the point ``z``."""
+
+    def value_set(self, z):
+        """A set containing every value at z."""
+        ...
+
+
+@runtime_checkable
+class Membership(Protocol):
+    """Set capability: ``contains(x)``, one boolean per row of ``x``."""
+
+    def contains(self, x):
+        """One boolean per row of x."""
+        ...
+
+
+@runtime_checkable
+class StaticController(Protocol):
+    """Controller capability, static full-state fast path: ``safe_input(x)`` gives one
+    certified input at the state ``x`` (or None outside the set)."""
+
+    def safe_input(self, x):
+        """One certified input at x, or None."""
+        ...
+
+
+@runtime_checkable
+class ControllerProvider(Protocol):
+    """Controller capability, general form (reserved; no task uses it yet):
+    ``controller()`` returns a controller object that may carry its own state (e.g. the
+    abstract state, Reissig et al. 2017, Sec. IV) or act on measured outputs."""
+
+    def controller(self):
+        """A controller object."""
+        ...
+
+
 @dataclass
 class Outcome:
     """What a method's run function returns.
 
     - ``guarantee``: :class:`GuaranteeSummary` of the result.
-    - ``result``: the method's result object; the task evaluates it through its
-      capabilities (e.g. ``bounds(z)`` for a model, ``contains(x)`` and ``safe_input(x)``
-      for an invariant set). ``None`` if the method gives none.
+    - ``result``: the method's result object; the task evaluates it through its optional
+      capabilities (:class:`BoxBounds` for a model, :class:`Membership` and
+      :class:`StaticController` for an invariant set; :class:`ValueSet` and
+      :class:`ControllerProvider` are reserved general forms). ``None`` if the method gives
+      none.
     - ``metrics``: what only the method knows: ``n_samples`` (data actually used),
       ``representation_size`` (cells, corners, boxes, ...), abstraction sizes, partial
       times, ...
@@ -268,12 +372,17 @@ class Run:
             else {
                 "claim": g.claim,
                 "relation": g.relation,
+                "relation_left": g.relation_left,
+                "epsilon": _plain(g.epsilon),
+                "delta": g.delta,
+                "two_sided": g.two_sided,
                 "kind": g.kind,
                 "confidence": g.confidence,
                 "conditional": g.conditional,
                 "assumptions": list(g.assumptions),
                 "sources": [str(c) for c in g.sources],
                 "status": g.status,
+                "unproven": g.unproven,
             },
             "budget": None
             if self.budget is None

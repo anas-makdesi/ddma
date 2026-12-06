@@ -53,6 +53,82 @@ Synthesis and closed loop
 
 .. autofunction:: simulate
 
+Core records (``ddma.core``)
+----------------------------
+
+.. automodule:: ddma.core
+   :no-members:
+
+Sets, time and uncertainty:
+
+.. autoclass:: ddma.core.SetLike
+.. autoclass:: ddma.core.Euclidean
+.. autoclass:: ddma.core.BoxBounded
+.. autoclass:: ddma.core.Sampleable
+.. autoclass:: ddma.core.Enumerable
+.. autoclass:: ddma.core.Box
+   :members: dim, contains, sample, box_hull
+.. autoclass:: ddma.core.IndexSet
+   :members: contains, elements, sample
+.. autoclass:: ddma.core.DiscreteTime
+.. autoclass:: ddma.core.ContinuousTime
+.. autoclass:: ddma.core.StaticMap
+.. autoclass:: ddma.core.Uncertainty
+.. autofunction:: ddma.core.as_time_domain
+.. autofunction:: ddma.core.is_discrete_time
+.. autofunction:: ddma.core.is_continuous_time
+.. autofunction:: ddma.core.is_static_map
+
+Systems:
+
+.. autoclass:: ddma.core.System
+.. autoclass:: ddma.core.UnknownSystem
+.. autoclass:: ddma.core.DataDrivenSystem
+.. autoclass:: ddma.core.FiniteSystem
+   :members: enabled, successors
+.. autofunction:: ddma.core.with_output
+
+Guarantees:
+
+.. autoclass:: ddma.core.Guarantee
+   :members: chain, all_assumptions, conditional, overall_confidence, describe
+.. autoclass:: ddma.core.Assumption
+.. autoclass:: ddma.core.Citation
+.. autoclass:: ddma.core.ModelContainment
+.. autoclass:: ddma.core.RelationHolds
+.. autoclass:: ddma.core.SpecificationSatisfied
+.. autoclass:: ddma.core.ControlledInvariance
+.. autoclass:: ddma.core.ReachSetInclusion
+.. autoclass:: ddma.core.ValueBounds
+.. autoclass:: ddma.core.ErrorBound
+.. autofunction:: ddma.core.estimated_bounds_assumptions
+
+Relations:
+
+.. autoclass:: ddma.core.Relation
+   :members: kind_record, transfers
+.. autoclass:: ddma.core.Precision
+   :members: exact
+.. autoclass:: ddma.core.Equal
+.. autoclass:: ddma.core.Identity
+.. autoclass:: ddma.core.CellMembership
+.. autoclass:: ddma.core.ComposedWitness
+.. autoclass:: ddma.core.SameInput
+.. autoclass:: ddma.core.CellInputs
+.. autoclass:: ddma.core.ComposedInterface
+.. autoclass:: ddma.core.RelationKind
+.. autofunction:: ddma.core.relation_kind
+.. autofunction:: ddma.core.relation_kinds
+.. autofunction:: ddma.core.register_relation_kind
+.. autoclass:: ddma.core.RelationError
+
+Abstractions:
+
+.. autoclass:: ddma.core.Abstraction
+   :members: guarantee, conditional, overall_confidence, all_assumptions, describe
+.. autoclass:: ddma.core.Method
+.. autofunction:: ddma.core.compose
+
 Benchmark suite (``ddma.benchmarks``)
 -------------------------------------
 
@@ -171,7 +247,15 @@ Comparison harness (``ddma.comparison``)
 .. autoclass:: ddma.comparison.Outcome
 
 .. autoclass:: ddma.comparison.GuaranteeSummary
-   :members: kind, status, describe
+   :members: kind, status, describe, from_guarantee
+
+Capabilities of a result (optional protocols):
+
+.. autoclass:: ddma.comparison.BoxBounds
+.. autoclass:: ddma.comparison.Membership
+.. autoclass:: ddma.comparison.StaticController
+.. autoclass:: ddma.comparison.ValueSet
+.. autoclass:: ddma.comparison.ControllerProvider
 
 .. autoclass:: ddma.comparison.Citation
 

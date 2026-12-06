@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..core import is_discrete_time, is_static_map
 from ._core import Citation, GuaranteeSummary, Outcome, register
 from ._knowledge import flips, knowledge
 from ._tasks import safe_box
@@ -25,10 +26,10 @@ def _needs(*what):
     """``applies`` predicate: task-level structure plus the knowledge the method needs."""
 
     def applies(b):
-        if "map" in what and b.system.time != "map":
+        if "map" in what and not is_static_map(b):
             return "needs a static map (the model task compares models of maps)"
         if "safety" in what:
-            if b.system.time != "discrete":
+            if not is_discrete_time(b):
                 return "needs a discrete-time system"
             if b.spec.kind != "safety":
                 return f"needs a safety specification (entry has {b.spec.kind!r})"
@@ -307,6 +308,7 @@ def _sym_monotone(b, ctx):
     g = GuaranteeSummary(
         "controlled_invariance",
         relation="alternating_simulation",
+        relation_left="abstract",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2, Thm. 3"),),
     )
@@ -338,10 +340,16 @@ def _sym_bdm(b, ctx):
     g = GuaranteeSummary(
         "controlled_invariance",
         relation="alternating_simulation",
+        relation_left="abstract",
         assumptions=("jacobian_bounds", "disturbance_bounds"),
         sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
+        unproven=True,
     )
-    return Outcome(g, res, m, "winning cells")
+    notes = (
+        "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
+        "follows from the first part of the proof of Thm. 3 [elementary, unproven]",
+    )
+    return Outcome(g, res, m, "winning cells", notes)
 
 
 def _needs_scipy(b):
@@ -391,6 +399,7 @@ def _sym_bdm_est(b, ctx):
     g = GuaranteeSummary(
         "controlled_invariance",
         relation="alternating_simulation",
+        relation_left="abstract",
         confidence=None,
         conditional=True,
         assumptions=(
@@ -402,6 +411,7 @@ def _sym_bdm_est(b, ctx):
             Citation(TAC, "Sec. IV, Prop. 9"),
             Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
         ),
+        unproven=True,
     )
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
@@ -467,6 +477,7 @@ def _emb_env(b, ctx):
     g = GuaranteeSummary(
         "controlled_invariance",
         relation="alternating_simulation",
+        relation_left="abstract",
         assumptions=("jacobian_bounds", "disturbance_bounds")
         if disturbed
         else ("jacobian_bounds",),

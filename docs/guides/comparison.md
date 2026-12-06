@@ -87,6 +87,16 @@ The quick preset is small so that it runs on every CI build in seconds. `preset=
 
 ## Adding a method
 
+The result object is read only through optional capabilities, each a protocol:
+`BoxBounds` (`bounds(z)`, the box form of a model), `Membership` (`contains(x)`) and
+`StaticController` (`safe_input(x)`, the fast path for static full-state controllers).
+`ValueSet` (`value_set(z)`, a set-valued model of any shape) and `ControllerProvider`
+(`controller()`, a controller that may carry its own state or use outputs) are reserved for
+methods that do not fit the box and static forms. A guarantee with a relation states its
+direction (`relation_left`), its precision (`epsilon`, `delta`) and whether it is
+`two_sided`; `GuaranteeSummary.from_guarantee` fills all of it from a
+{class}`ddma.core.Guarantee`.
+
 Register a function `run(benchmark, ctx) -> Outcome`. `ctx.data()` returns the data draw
 shared by all methods on that entry; `applies` returns `None` or the reason the method
 cannot run on an entry. The result only needs the capabilities of its task: here, a

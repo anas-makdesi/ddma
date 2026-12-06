@@ -146,3 +146,32 @@ The examples use random data, so the two languages draw different samples and pr
 | `b.system(x, u, w)`, `b.system.simulate(x0, U, W)` | `b.system.dynamics(X, U, W)`, `ddma.benchmarks.simulate(b, x0, U, W)` | as above |
 | `Box(lo, hi)` | `ddma.benchmarks.box(lo, hi)` (struct with `lo`, `hi`) | exact |
 | `FiniteSet(points)` | `ddma.benchmarks.finite_set(points)` (struct with `points`) | exact |
+
+## Core records (roadmap M1.1)
+
+Python records of `ddma.core` are MATLAB structs with a `type` field; lists are cell arrays.
+`matlab/tests/run_core_tests.m` compares them with the Python records of the same examples
+(`matlab/tests/reference_core.json`, written by `make_reference_core.py`): kinds,
+directions, witnesses, interfaces, sources, statuses, assumptions and confidences.
+
+| Python | MATLAB | Tested against Python |
+|---|---|---|
+| `core.Box(lo, hi)`, `core.IndexSet(n)` | `ddma.box(lo, hi)`, `ddma.index_set(n)` | fields |
+| `core.DiscreteTime(tau)`, `core.ContinuousTime()`, `core.Uncertainty(support, distribution)` | `ddma.discrete_time(tau)`, `ddma.continuous_time()`, `ddma.uncertainty('support', S, 'distribution', d)` | fields |
+| `core.UnknownSystem(X, U, ...)` and the other system records | `ddma.system_record('state_space', X, 'input_space', U, ...)` | class, name, outputs |
+| `core.Citation`, `core.Assumption`, claims, `core.Guarantee` | `ddma.citation`, `ddma.assumption`, `ddma.claim(kind, ...)`, `ddma.guarantee(claim, ...)` | yes |
+| `g.overall_confidence()`, `g.conditional()` | `ddma.overall_confidence(g)`, `ddma.is_conditional(g)` | yes |
+| `core.Precision`, `core.Equal()`, `core.Identity()`, `core.CellMembership(P)`, `core.SameInput()`, `core.CellInputs(P)`, `core.Relation(kind, left, ...)` | `ddma.precision`, `ddma.output_match('equal')`, `ddma.witness('identity' / 'cell_membership', edges)`, `ddma.interface('same_input' / 'cell_inputs', edges)`, `ddma.relation(kind, left, ...)` | yes |
+| `core.relation_kind(key)`, `core.register_relation_kind(k)` | `ddma.relation_kind(key)`, `ddma.register_relation_kind(s)` | same table file |
+| `core.Abstraction(...)`, `core.Method(...)`, `core.compose(inner, outer)` | `ddma.abstraction_record(...)`, `ddma.method_record(...)`, `ddma.compose(inner, outer)` | yes |
+| `SymbolicAbstraction.as_abstraction()` | `ddma.as_abstraction(A, S)` | yes |
+| `model.guarantee` (four models) | `ddma.model_guarantee(S)`, `ddma.model_guarantee('msm', d_lo, d_hi, signs)` | yes (`fit`, `bd_fit`) |
+| `Controller.guarantee` | `ddma.controller_guarantee(A, S, 'safety' / 'reach_avoid')` | yes |
+| `MonotoneEnvelope.guarantee`, `BoxEnvelope.guarantee` | `ddma.envelope_guarantee(E)` | yes |
+| `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
+
+MATLAB has no model with `successor_bounds` (its `bd_fit` is a map, used with `g_bounds`),
+so `ddma.as_abstraction` always gives the two-step chain (marked new and unproven for a
+`bd_fit` map). Repeated records in a guarantee chain are found in MATLAB by record id and
+content (an edited copy is a new record) and in Python by identity; for records built by
+ddma the two agree.
