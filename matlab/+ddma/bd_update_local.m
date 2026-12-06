@@ -12,6 +12,7 @@ if ~any(strcmp(S.method, {'growth', 'lin_growth'}))
 end
 if isempty(Z), return; end
 [K, n] = size(Z); m = numel(S.raw);
+for i = 1:m, S.raw{i} = ddma.internal.renamed_fields(S.raw{i}); end   % once (M1.6)
 if size(Y, 1) ~= K || size(Y, 2) ~= m || n ~= numel(S.edges)
     error('ddma:bd_update_local', 'Z must be K x n and Y K x m');
 end
@@ -21,7 +22,7 @@ lp = strncmp(S.method, 'lin_', 4);
 for k = 1:K
     boxes = zeros(m, 2 * n);
     for i = 1:m
-        R = ddma.internal.renamed_fields(S.raw{i});
+        R = S.raw{i};
         nf = numel(R.feat);
         z = Z(k, R.feat); w = wfull(R.feat);
         c = ddma.internal.bd_cells_of(R.edges, z);

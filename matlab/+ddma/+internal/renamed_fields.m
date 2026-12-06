@@ -8,7 +8,9 @@ function S = renamed_fields(S, kind)
 %   release, so old code that reads S.d_lo keeps working. Reading a struct that has only
 %   an old name, or whose old field was changed so that it differs from the new one, warns
 %   ('ddma:deprecated'); with only the old name it is used, with both the new one wins.
-%   On return both names hold the same value. Python: ddma._deprecation.
+%   On return both names hold the same value. Each old name warns once per session.
+%   Writing an old field therefore has no effect (the new one wins): change values through
+%   the new names. Python: ddma._deprecation.
 if nargin < 2, kind = 'model'; end
 switch kind
     case 'model'
@@ -18,19 +20,27 @@ switch kind
     otherwise
         error('ddma:renamed_fields', 'kind must be ''model'' or ''monitor''');
 end
-if ~isstruct(S), return, end
+persistent warned
+if isempty(warned) || (ischar(S) && strcmp(S, 'reset')), warned = struct(); end
+if ~isstruct(S), return, end   % ('reset'): warn again (tests)
 for k = 1:size(P, 1)
     old = P{k, 1}; new = P{k, 2};
     if ~isfield(S, old)
         continue
     end
     if ~isfield(S, new)
-        warning('ddma:deprecated', ['struct field ''%s'' is deprecated, use ''%s'' (Concepts ' ...
-            'page, notation table; roadmap M1.6)'], old, new);
+        if ~isfield(warned, old)
+            warning('ddma:deprecated', ['struct field ''%s'' is deprecated, use ''%s'' ' ...
+                '(Concepts page, notation table; roadmap M1.6)'], old, new);
+            warned.(old) = true;
+        end
         S.(new) = S.(old);
     elseif ~isequaln(S.(old), S.(new))
-        warning('ddma:deprecated', ['struct fields ''%s'' (deprecated) and ''%s'' differ; ' ...
-            'using ''%s'''], old, new, new);
+        if ~isfield(warned, [old '_differs'])
+            warning('ddma:deprecated', ['struct fields ''%s'' (deprecated) and ''%s'' ' ...
+                'differ; using ''%s'' (change values through the new name)'], old, new, new);
+            warned.([old '_differs']) = true;
+        end
     end
     S.(old) = S.(new);
 end

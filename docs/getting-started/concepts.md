@@ -294,7 +294,7 @@ their own name. Dimensions are still written `n`, `m`, `p` in many docstrings
 
 | on paper | in Python | in MATLAB |
 |---|---|---|
-| data $(z_i, r_i)$ | `Z` (K, n_z), `R` (K, n_r) | `Z`, `Y` (positional); field `R` |
+| data $(z_i, r_i)$ | `Z` (K, n_z), `R` (K, n_r) | `Z`, `Y` (positional); field `R` of `ddma.msm_dynamics` (the monitor keeps `M.Y`) |
 | disturbance $[\underline{w}, \overline{w}]$ | `w_lo`, `w_hi` | `d_lo`, `d_hi` (positional); fields `w_lo`, `w_hi` |
 | monotonicity pattern $s$ | `signs` ($+1$, $-1$, $0$ per output and input) | `signs` |
 | grid $Q$ | {class}`~ddma.RectangularPartition` | cell array of edge vectors (`ddma.uniform_partition`) |

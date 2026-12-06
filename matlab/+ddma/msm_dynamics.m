@@ -7,7 +7,9 @@ function S = msm_dynamics(Z, Y, d_lo, d_hi, signs, g_bounds, features)
 %   (ddma.msm_box_bounds) plus g_bounds (thesis Eq. 4.9). ddma.abstraction(Xe, Ue, S)
 %   gives the same abstraction as ddma.abstraction(Xe, Ue, ddma.fit(Z, Y, edges, ...),
 %   g_bounds, features) on the same partition. Python: SymbolicAbstraction with a
-%   MinimalSimulatingMap.
+%   MinimalSimulatingMap. successor_box holds the data and bounds given here: changing the
+%   fields R, w_lo, w_hi (or the deprecated Y, d_lo, d_hi) afterwards has no effect; call
+%   ddma.msm_dynamics again.
 [~, n] = size(Z); m = size(Y, 2);
 if nargin < 5 || isempty(signs), signs = ones(m, n); end
 if nargin < 6, g_bounds = []; end

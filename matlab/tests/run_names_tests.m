@@ -39,12 +39,24 @@ nfail = nfail + check(M.w_hi > 0 && isequal(M.d_lo, M.w_lo) && isequal(M.d_hi, M
 Mo = rmfield(M, {'w_lo', 'w_hi'});
 [w, s] = warns(@() ddma.monitor_report(Mo));
 nfail = nfail + check(w && ischar(s), 'old-form monitor works, warns');
-% no warning on the normal path
-lastwarn('');
-ddma.model_guarantee(S); ddma.as_abstraction(ddma.abstraction(edges(1), edges(2), ...
-    ddma.fit(Z, Y, edges, -0.01, 0.02)), ddma.fit(Z, Y, edges, -0.01, 0.02));
-[~, id] = lastwarn();
-nfail = nfail + check(~strcmp(id, 'ddma:deprecated'), 'no deprecation warning on new structs');
+% warned once per session
+ddma.internal.renamed_fields('reset');
+[w1] = warns(@() f_bounds2(old, [0.3 0.3]));
+lastwarn(''); f_bounds2(old, [0.3 0.3]); [~, id] = lastwarn();
+nfail = nfail + check(w1 && ~strcmp(id, 'ddma:deprecated'), 'old name warns once');
+% no warning on the normal path: the deprecation warning is an error here
+ddma.internal.renamed_fields('reset');
+s = warning('error', 'ddma:deprecated');
+try
+    ddma.model_guarantee(S); ddma.f_bounds(S, [0.3 0.3]); ddma.fit_update(S, Z, Y);
+    ddma.as_abstraction(ddma.abstraction(edges(1), edges(2), S), S);
+    Mn = ddma.monitor_for_model(S, Z, Y); ddma.monitor_report(Mn);
+    ok = true;
+catch
+    ok = false;
+end
+warning(s);
+nfail = nfail + check(ok, 'no deprecation warning on new structs');
 if nfail, error('%d names test(s) failed', nfail); end
 fprintf('all names tests passed\n');
 end
@@ -54,6 +66,7 @@ function [lo, hi] = f_bounds2(S, z)
 end
 
 function varargout = warns(f)
+ddma.internal.renamed_fields('reset');
 lastwarn('');
 [varargout{2:nargout}] = f();   % the warning is printed (disabled warnings set no lastwarn)
 [~, id] = lastwarn();
