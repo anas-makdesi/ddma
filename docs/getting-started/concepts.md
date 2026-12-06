@@ -161,7 +161,7 @@ own symbol is given in the last column.
 |---|---|---|---|
 | $x \in X \subseteq \mathbb{R}^{n_x}$, $x^+$ | state, successor state | TAC 2024 | `x`, `X`; dimension `n` |
 | $u \in U \subseteq \mathbb{R}^{n_u}$ | control input | TAC 2024 | `u`, `U`; dimension `p` or `m` |
-| $w \in W \subseteq \mathbb{R}^{n_w}$, $W = [\underline{w}, \overline{w}]$ | disturbance (process noise), bounded | TAC 2024 | `d_lo`, `d_hi`; `w_lo`, `w_hi` in {mod}`ddma.invariance` |
+| $w \in W \subseteq \mathbb{R}^{n_w}$, $W = [\underline{w}, \overline{w}]$ | disturbance (process noise), bounded | TAC 2024 | `w_lo`, `w_hi` (before M1.6: `d_lo`, `d_hi`) |
 | $x^+ \in f(x, u) + g(x, u) + W$ | ddma's current system class | thesis, Ch. 4 | |
 | $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance) | Saoud et al. 2026 (Eq. 1, with $d$) | {class}`~ddma.core.DiscreteTimeSystem` (`dynamics`, `step`) |
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
@@ -170,7 +170,7 @@ own symbol is given in the last column.
 | $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext` |
-| $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `Y` (K, n_r) |
+| $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `R` (K, n_r) (before M1.6: `Y`) |
 | $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `sample(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
@@ -184,8 +184,8 @@ own symbol is given in the last column.
 | $S$, $S_m$ | a simulating map ($F \subseteq S$), the minimal one | TAC 2024, Def. 3, 4 | {class}`~ddma.MinimalSimulatingMap` |
 | $\sigma$, $\sigma_m$ | simulating map on a partition | TAC 2024 | {class}`~ddma.PartitionedSimulatingMap` |
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |
-| $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`… in {class}`~ddma.BoundedDerivativeModel`; `jx_lo`, `ju_lo`; `a_lo` |
-| $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `g_lo`, `g_hi` in {class}`~ddma.GrowthMap`; `a_lo`, `a_hi` from {func}`~ddma.estimate_derivative_bounds` |
+| $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
+| $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `estimate_derivative_bounds` (implicit) |
 
@@ -247,44 +247,46 @@ Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and
 - $y$ is reserved for outputs, because every relation is defined on outputs (Tabuada 2009).
   The data target, called $y$ in TAC 2024 and on earlier versions of this page, is now $r$.
 - The disturbance is $w \in W$, as in the ddma papers (TAC 2024, IFAC 2026 embeddings,
-  hierarchical manuscript); the code's `d_lo`, `d_hi` will follow. $D$ stays the
+  hierarchical manuscript); the code's keywords are `w_lo`, `w_hi` (since M1.6). $D$ stays the
   feedthrough matrix of a realization $(A, B, C, D)$, so a linear system with disturbance is
   written $x^+ = Ax + Bu + Ew$; the hierarchical manuscript writes $D$ for that matrix.
 - $\Delta$ is the transition map of a system and $F$ only a learned set-valued model, so the
   same symbol never names both the system and its model, as it did in L4DC and ADHS 2021.
 - Derivative bounds are Jacobian bounds $[\underline{A}, \overline{A}]$,
   $[\underline{B}, \overline{B}]$ (or $[\underline{J}, \overline{J}]$ in $z$), which reduce to
-  the matrices of a linear system when the bounds are tight; the code uses five names today.
+  the matrices of a linear system when the bounds are tight; the code names them `A_lo`, `A_hi`,
+  `B_lo`, `B_hi` and `J_lo`, `J_hi` (since M1.6).
 - The stochastic kernel is $\kappa$, not $t$ or $P$, because $t$ is time and $P$ the set of
   input cells.
 
 ### From code names to symbols
 
-The code keeps its current keywords until roadmap item M1.6, which renames them with the old
-names kept as deprecated aliases. The planned names below are a proposal for M1.6.
+Roadmap item M1.6 renamed the Python keywords and attributes below to the symbols of this
+page. The old names still work for at least one minor release: they emit a
+`DeprecationWarning` (positional calls are unaffected). MATLAB keeps the old names for now:
+its functions take positional arguments, and its struct fields follow in a later item.
 
-| code today | where | symbol | planned name |
+| old name (deprecated) | where | symbol | name since M1.6 |
 |---|---|---|---|
-| `Y` | data targets in most functions | $r_i$ | `R` |
-| `d_lo`, `d_hi` | models, abstraction, monitor | $\underline{w}$, $\overline{w}$ | `w_lo`, `w_hi` |
-| `w_lo`, `w_hi` | {mod}`ddma.invariance` | $\underline{w}$, $\overline{w}$ | unchanged |
-| `A_lo`, `A_hi`, `B_lo`, `B_hi` | {class}`~ddma.BoundedDerivativeModel` | $\underline{A}$, $\overline{A}$, $\underline{B}$, $\overline{B}$ | unchanged |
+| `Y` (`y` for one output) | data targets: {class}`~ddma.MinimalSimulatingMap`, {class}`~ddma.PartitionedSimulatingMap` (`from_data`, `update`, `contains`), {class}`~ddma.GrowthMap`, {func}`~ddma.estimate_derivative_bounds`, {func}`~ddma.check_data`, {class}`~ddma.AssumptionMonitor` (`for_model`, `add`, `check`), {meth}`TransitionData.from_regression <ddma.core.TransitionData.from_regression>`; attribute `MinimalSimulatingMap.Y` | $r_i$ | `R` (`r`) |
+| `d_lo`, `d_hi` | keywords and attributes of the models and the monitor | $\underline{w}$, $\overline{w}$ | `w_lo`, `w_hi` |
 | `jx_lo`, `jx_hi`, `ju_lo`, `ju_hi` | {func}`~ddma.embedding_envelope` | $\underline{A}$, $\overline{A}$, $\underline{B}$, $\overline{B}$ | `A_lo`, `A_hi`, `B_lo`, `B_hi` |
-| `g_lo`, `g_hi` | {class}`~ddma.GrowthMap`, bounded-derivative components | $\underline{J}_i$, $\overline{J}_i$ | `J_lo`, `J_hi` |
-| `a_lo`, `a_hi` (returned) | {func}`~ddma.estimate_derivative_bounds` | $\underline{J}$, $\overline{J}$ | `J_lo`, `J_hi` |
-| `g_lo`, `g_hi` | `g_bounds` in {class}`~ddma.SymbolicAbstraction` | $\underline{g}$, $\overline{g}$ | unchanged |
-| `a_lo`, `a_hi` (internal) | `assumption` box in {class}`~ddma.SymbolicAbstraction` | environment assumption box | internal, any name |
-| `n`, `m`, `p` | dimensions in docstrings | $n_x$, $n_u$, $n_r$ | `n_x`, `n_u`, `n_r` |
+| `g_lo`, `g_hi` | {class}`~ddma.GrowthMap` (keywords and attributes) | $\underline{J}_i$, $\overline{J}_i$ | `J_lo`, `J_hi` |
+| `a_lo`, `a_hi` | {func}`~ddma.core.estimated_bounds_assumptions` (the values {func}`~ddma.estimate_derivative_bounds` returns) | $\underline{J}$, $\overline{J}$ | `J_lo`, `J_hi` |
 
-`g_lo`, `g_hi` is the one real clash in the code today: it names derivative bounds in
-{class}`~ddma.GrowthMap` and bounds of the known part $g$ in the abstraction.
+Names that keep their meaning: `g_lo`, `g_hi` returned by `g_bounds` in
+{class}`~ddma.SymbolicAbstraction` are bounds of the known part $g$ ($\underline{g}$,
+$\overline{g}$); `a_lo`, `a_hi` inside the abstraction name its `assumption` box (internal);
+`slope_lo`, `slope_hi` of {class}`~ddma.AssumptionMonitor` are Jacobian bounds kept under
+their own name. Dimensions are still written `n`, `m`, `p` in many docstrings
+($n_x$, $n_u$, $n_r$); that is text, not an interface.
 
 ### Python and MATLAB names
 
 | on paper | in Python | in MATLAB |
 |---|---|---|
-| data $(z_i, r_i)$ | `Z` (K, n_z), `Y` (K, n_r) | `Z`, `Y` |
-| disturbance $[\underline{w}, \overline{w}]$ | `d_lo`, `d_hi` | `d_lo`, `d_hi` |
+| data $(z_i, r_i)$ | `Z` (K, n_z), `R` (K, n_r) | `Z`, `Y` |
+| disturbance $[\underline{w}, \overline{w}]$ | `w_lo`, `w_hi` | `d_lo`, `d_hi` |
 | monotonicity pattern $s$ | `signs` ($+1$, $-1$, $0$ per output and input) | `signs` |
 | grid $Q$ | {class}`~ddma.RectangularPartition` | cell array of edge vectors (`ddma.uniform_partition`) |
 | model on the grid, $\sigma$ | {class}`~ddma.PartitionedSimulatingMap` | struct from `ddma.fit` |

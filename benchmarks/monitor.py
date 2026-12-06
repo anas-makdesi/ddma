@@ -115,11 +115,11 @@ def measure(K, nt, Z, Y, Zq, Yq, sigma, lo, hi, theta):
 
     r["flush500_s"] = min(back() for _ in range(2))
     r["check_data_s"] = best(
-        lambda: check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS), 2 if K < 10**6 else 1
+        lambda: check_data(Z, Y, w_lo=D_LO, w_hi=D_HI, signs=SIGNS), 2 if K < 10**6 else 1
     )
     if K <= 20_000:
         r["check_data_noprune_s"] = best(
-            lambda: check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, prune=False), 1
+            lambda: check_data(Z, Y, w_lo=D_LO, w_hi=D_HI, signs=SIGNS, prune=False), 1
         )
     return r
 

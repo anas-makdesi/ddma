@@ -12,10 +12,10 @@ output i and input j, plus a disturbance width per output:
     sign +1         ->  df_i/dz_j in [0, +inf)
     sign -1         ->  df_i/dz_j in (-inf, 0]
     sign 0          ->  df_i/dz_j in [0, 0]       (f_i does not depend on z_j)
-    bounded slopes  ->  df_i/dz_j in [g_lo_ij, g_hi_ij]
-    disturbance     ->  theta_i = d_hi_i - d_lo_i
+    bounded slopes  ->  df_i/dz_j in [slope_lo_ij, slope_hi_ij]
+    disturbance     ->  theta_i = w_hi_i - w_lo_i
 
-Two data points a, b (with y = f(z) + d, d in [d_lo, d_hi]) are consistent with these
+Two data points a, b (with y = f(z) + d, d in [w_lo, w_hi]) are consistent with these
 assumptions if and only if, for every output i,
 
     y_a,i - y_b,i  <=  theta_i + sum_j s_ij(z_a,j - z_b,j),
@@ -65,8 +65,8 @@ widening the model must be refit from :meth:`AssumptionMonitor.data`.
 
 Example::
 
-    print(ddma.check_data(Z, Y, d_lo=d_lo, d_hi=d_hi, signs=signs).report())
-    sigma = PartitionedSimulatingMap.from_data(Z, Y, part, d_lo, d_hi)
+    print(ddma.check_data(Z, Y, w_lo=w_lo, w_hi=w_hi, signs=signs).report())
+    sigma = PartitionedSimulatingMap.from_data(Z, Y, part, w_lo, w_hi)
     mon = AssumptionMonitor.for_model(sigma, Z, Y, on_violation="widen_then_fallback")
     ...
     mon.check(z_new, y_new)          # every new transition
@@ -83,6 +83,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from . import _monitor_kernels as _np_kernels
+from ._deprecation import deprecated_attribute, renamed_keywords
 from ._signs import normalize_signs
 from .partitioned import _core
 
@@ -254,13 +255,14 @@ class DataCheck:
         return "\n".join(lines)
 
 
+@renamed_keywords(Y="R", d_lo="w_lo", d_hi="w_hi")
 def check_data(
     Z,
-    Y,
+    R,
     slope_lo=None,
     slope_hi=None,
-    d_lo=0.0,
-    d_hi=0.0,
+    w_lo=0.0,
+    w_hi=0.0,
     *,
     signs=None,
     tol: float = 1e-9,
@@ -273,21 +275,21 @@ def check_data(
 
     Needs only the data and the assumptions (no model). Give the slope intervals
     ``slope_lo``, ``slope_hi`` (m, n), or a sign pattern ``signs`` (as for the monotone
-    models). Y: (K, m), or (K,) for one output. Exact: every conflicting pair is found.
+    models). R: (K, m), or (K,) for one output. Exact: every conflicting pair is found.
     ``prune`` skips cells of a grid in which no pair can conflict (same result, less work).
     Runs in the C++ core on all cores (``ddma.set_num_threads``); ``backend="numpy"``
     checks all pairs in NumPy (slow, same result).
     """
     Z = np.ascontiguousarray(np.atleast_2d(np.asarray(Z, float)))
-    Y = np.asarray(Y, float)
-    if Y.ndim == 1:
-        Y = Y[:, None]
-    Y = np.ascontiguousarray(Y)
+    R = np.asarray(R, float)
+    if R.ndim == 1:
+        R = R[:, None]
+    R = np.ascontiguousarray(R)
     K, n = Z.shape
-    m = Y.shape[1]
-    if Y.shape[0] != K:
-        raise ValueError("Z and Y must have the same number of rows")
-    if not (np.all(np.isfinite(Z)) and np.all(np.isfinite(Y))):
+    m = R.shape[1]
+    if R.shape[0] != K:
+        raise ValueError("Z and R must have the same number of rows")
+    if not (np.all(np.isfinite(Z)) and np.all(np.isfinite(R))):
         raise ValueError("data must be finite")
     if signs is not None or slope_lo is None:
         lo, hi = slopes_from_signs(signs, m, n)
@@ -295,14 +297,14 @@ def check_data(
         lo, hi = _slopes(slope_lo, slope_hi, m)
     if lo.shape != (m, n):
         raise ValueError(f"slope bounds must be ({m}, {n})")
-    d_lo = np.broadcast_to(np.asarray(d_lo, float), (m,))
-    d_hi = np.broadcast_to(np.asarray(d_hi, float), (m,))
-    theta = np.ascontiguousarray(d_hi - d_lo)
+    w_lo = np.broadcast_to(np.asarray(w_lo, float), (m,))
+    w_hi = np.broadcast_to(np.asarray(w_hi, float), (m,))
+    theta = np.ascontiguousarray(w_hi - w_lo)
     if np.any(theta < 0):
-        raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
+        raise ValueError("disturbance bounds must satisfy w_lo <= w_hi")
     kern = _kernels(backend)
     need, count, worst, pair, conflicts, pairs = kern.monitor_all(
-        lo, hi, theta, float(tol), Z, Y, bool(prune)
+        lo, hi, theta, float(tol), Z, R, bool(prune)
     )
     width, nlo, nhi = theta.copy(), lo.copy(), hi.copy()
     _merge_need(need, width, nlo, nhi, theta)
@@ -359,7 +361,7 @@ class AssumptionMonitor:
     ----------
     slope_lo, slope_hi : (m, n) slope intervals (``-inf`` / ``+inf`` allowed), see the
         module docstring. ``(n,)`` arrays apply to every output; give ``m`` then.
-    d_lo, d_hi : disturbance bounds, scalars or (m,).
+    w_lo, w_hi : disturbance bounds, scalars or (m,).
     on_violation : ``"alarm"`` (default), ``"widen"``, ``"fallback"`` or
         ``"widen_then_fallback"``.
     widen : what widening changes: ``"disturbance"`` (default) or ``("slope_lo", i, j)`` /
@@ -386,12 +388,17 @@ class AssumptionMonitor:
     backend : ``"auto"`` (C++ if installed), ``"cpp"`` or ``"numpy"`` (same results).
     """
 
+    # deprecated names (roadmap M1.6)
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    @renamed_keywords(d_lo="w_lo", d_hi="w_hi")
     def __init__(
         self,
         slope_lo,
         slope_hi,
-        d_lo=0.0,
-        d_hi=0.0,
+        w_lo=0.0,
+        w_hi=0.0,
         *,
         m: Optional[int] = None,
         on_violation: str = "alarm",
@@ -416,10 +423,10 @@ class AssumptionMonitor:
         self.slope_lo, self.slope_hi = _slopes(slope_lo, slope_hi, m)
         self.slope_lo, self.slope_hi = self.slope_lo.copy(), self.slope_hi.copy()
         mm, n = self.slope_lo.shape
-        self.d_lo = np.broadcast_to(np.asarray(d_lo, float), (mm,)).copy()
-        self.d_hi = np.broadcast_to(np.asarray(d_hi, float), (mm,)).copy()
-        if np.any(self.d_lo > self.d_hi):
-            raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
+        self.w_lo = np.broadcast_to(np.asarray(w_lo, float), (mm,)).copy()
+        self.w_hi = np.broadcast_to(np.asarray(w_hi, float), (mm,)).copy()
+        if np.any(self.w_lo > self.w_hi):
+            raise ValueError("disturbance bounds must satisfy w_lo <= w_hi")
         if on_violation not in _RESPONSES:
             raise ValueError("on_violation must be one of " + ", ".join(_RESPONSES))
         if full not in ("step", "later"):
@@ -467,22 +474,24 @@ class AssumptionMonitor:
 
     # ------------------------------------------------------------------ constructors
     @classmethod
-    def monotone(cls, signs, d_lo=0.0, d_hi=0.0, *, m: int, n: int, **kwargs):
+    @renamed_keywords(d_lo="w_lo", d_hi="w_hi")
+    def monotone(cls, signs, w_lo=0.0, w_hi=0.0, *, m: int, n: int, **kwargs):
         """Monitor of a monotone model with sign pattern ``signs`` ((m, n), (n,) or None)."""
         lo, hi = slopes_from_signs(signs, m, n)
-        return cls(lo, hi, d_lo, d_hi, **kwargs)
+        return cls(lo, hi, w_lo, w_hi, **kwargs)
 
     @classmethod
-    def for_model(cls, model, Z=None, Y=None, **kwargs):
-        """Monitor of a ddma model, seeded with the data (Z, Y) it was learned from.
+    @renamed_keywords(Y="R")
+    def for_model(cls, model, Z=None, R=None, **kwargs):
+        """Monitor of a ddma model, seeded with the data (Z, R) it was learned from.
 
         ``model``: :class:`ddma.MinimalSimulatingMap` (its data are used when Z is None),
         :class:`ddma.PartitionedSimulatingMap`, :class:`ddma.GrowthMap` or
-        :class:`ddma.BoundedDerivativeModel` (data Z = [X U], Y = X' - g(X, U), as in
+        :class:`ddma.BoundedDerivativeModel` (data Z = [X U], R = X' - g(X, U), as in
         :func:`ddma.transitions_to_data`). The model's cell bounds are level 1 (inside
         its partition). For ``BoundedDerivativeModel`` the slope intervals are those the
-        method relies on: [min(g_lo, 0), max(g_hi, 0)] for "two_matrix", "all_matrix"
-        and "lin_mono", [g_lo, g_hi] for the growth methods; zero outside ``features``.
+        method relies on: [min(J_lo, 0), max(J_hi, 0)] for "two_matrix", "all_matrix"
+        and "lin_mono", [J_lo, J_hi] for the growth methods; zero outside ``features``.
         Monotone models can only widen the disturbance.
         """
         from .bounded_derivatives import BoundedDerivativeModel
@@ -500,12 +509,12 @@ class AssumptionMonitor:
         if isinstance(model, MinimalSimulatingMap):
             lo, hi = slopes_from_signs(model.signs, model.m, model.n)
             if Z is None:
-                Z, Y = model.Z, model.Y
-            mon = cls(lo, hi, model.d_lo, model.d_hi, **kwargs)
+                Z, R = model.Z, model.R
+            mon = cls(lo, hi, model.w_lo, model.w_hi, **kwargs)
         elif isinstance(model, PartitionedSimulatingMap):
             lo, hi = slopes_from_signs(model.signs, model.m, model.n)
             kw = dict(model_bounds=model.bounds, inside=model.partition.contains)
-            mon = cls(lo, hi, model.d_lo, model.d_hi, **kw, **kwargs)
+            mon = cls(lo, hi, model.w_lo, model.w_hi, **kw, **kwargs)
         elif isinstance(model, GrowthMap):
 
             def mb(Zq):
@@ -514,10 +523,10 @@ class AssumptionMonitor:
 
             kw = dict(model_bounds=mb, inside=model.partition.contains)
             mon = cls(
-                model.g_lo[None, :], model.g_hi[None, :], model.d_lo, model.d_hi, **kw, **kwargs
+                model.J_lo[None, :], model.J_hi[None, :], model.w_lo, model.w_hi, **kw, **kwargs
             )
-            if Y is not None:
-                Y = np.asarray(Y, float).reshape(-1, 1)
+            if R is not None:
+                R = np.asarray(R, float).reshape(-1, 1)
         elif isinstance(model, BoundedDerivativeModel):
             n_x = model.n_x
             n = model.partition.ndim
@@ -529,10 +538,10 @@ class AssumptionMonitor:
                 hi = np.zeros((n_x, n))
                 for i, (f, comp) in enumerate(model.components):
                     if model.method in ("growth", "lin_growth"):
-                        lo[i, f], hi[i, f] = comp.g_lo, comp.g_hi
+                        lo[i, f], hi[i, f] = comp.J_lo, comp.J_hi
                     else:
-                        lo[i, f] = np.minimum(comp.g_lo, 0.0)
-                        hi[i, f] = np.maximum(comp.g_hi, 0.0)
+                        lo[i, f] = np.minimum(comp.J_lo, 0.0)
+                        hi[i, f] = np.maximum(comp.J_hi, 0.0)
             gfun = model.g
 
             def mb(Zq):
@@ -545,11 +554,11 @@ class AssumptionMonitor:
 
             kw = dict(model_bounds=mb, inside=model.partition.contains)
             kwargs.setdefault("g", gfun)
-            mon = cls(lo, hi, model.d_lo, model.d_hi, **kw, **kwargs)
+            mon = cls(lo, hi, model.w_lo, model.w_hi, **kw, **kwargs)
         else:
             raise TypeError(f"no monitor for {type(model).__name__}")
         if Z is not None:
-            mon.add(Z, Y)
+            mon.add(Z, R)
         return mon
 
     def set_model(self, model_bounds: Optional[Callable], inside: Optional[Callable] = None):
@@ -570,8 +579,8 @@ class AssumptionMonitor:
 
     @property
     def theta(self) -> np.ndarray:
-        """Disturbance width per output, ``d_hi - d_lo`` (the only part data can test)."""
-        return self.d_hi - self.d_lo
+        """Disturbance width per output, ``w_hi - w_lo`` (the only part data can test)."""
+        return self.w_hi - self.w_lo
 
     @property
     def ok(self) -> bool:
@@ -656,18 +665,19 @@ class AssumptionMonitor:
             raise ValueError("data must be finite")
         return Z, Y
 
-    def add(self, Z, Y):
+    @renamed_keywords(Y="R")
+    def add(self, Z, R):
         """Store data without checking them (e.g. the data the model was learned from;
         check those with :func:`check_data`). Pending full checks are run first. Room is
         reserved for at least half as many new points, so a run does not trigger a copy."""
-        Z, Y = self._as_data(Z, Y)
+        Z, R = self._as_data(Z, R)
         if self.pending:
             self.flush()
         k = Z.shape[0]
         # room for at least half as many new points: no copy (time spike) during a run
         K2 = self._K + k
         self._reserve(K2 + max(4096, K2 // 2))
-        self._append(Z, Y, -(self._n_seed + 1 + np.arange(k)), 0)
+        self._append(Z, R, -(self._n_seed + 1 + np.arange(k)), 0)
         self._n_seed += k
         self._pending_from = self._K
         self.rebuild_index()
@@ -731,14 +741,15 @@ class AssumptionMonitor:
         self._x = int(u[-1])
         return u % V
 
-    def check(self, Z, Y) -> list:
+    @renamed_keywords(Y="R")
+    def check(self, Z, R) -> list:
         """Check new transitions one by one, store them, and respond. Returns the
         violations found during this call (with ``full="later"``: levels 1 and 2 only;
         :meth:`flush` runs level 3)."""
-        Z, Y = self._as_data(Z, Y)
+        Z, R = self._as_data(Z, R)
         found = []
         for k in range(Z.shape[0]):
-            found += self._check_one(Z[k], Y[k])
+            found += self._check_one(Z[k], R[k])
         return found
 
     def _check_one(self, z, y):
@@ -927,7 +938,7 @@ class AssumptionMonitor:
     def needed(self):
         """Smallest single changes that make all stored data consistent.
 
-        Returns a dict with ``width`` (m,): the disturbance width d_hi - d_lo needed,
+        Returns a dict with ``width`` (m,): the disturbance width w_hi - w_lo needed,
         ``slope_lo``, ``slope_hi`` (m, n): the slope bound needed, each with all other
         assumptions unchanged. Entries equal to the current value need no change; ``nan``
         means that this bound alone cannot explain the violations. Exact once no full
@@ -996,8 +1007,8 @@ class AssumptionMonitor:
                 if extra > 0:
                     extra *= 1.0 + self.margin
                     old = self.theta[i]
-                    self.d_lo[i] -= extra / 2
-                    self.d_hi[i] += extra / 2
+                    self.w_lo[i] -= extra / 2
+                    self.w_hi[i] += extra / 2
                     self.changes.append(
                         f"disturbance width of {self._out(i)}: {old:.4g} -> "
                         f"{self.theta[i]:.4g}{when}"

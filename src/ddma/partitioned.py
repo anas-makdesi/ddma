@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._deprecation import deprecated_attribute, renamed_keywords
 from ._signs import normalize_signs
 from .msm import _as_bounds, _as_data
 from .partition import RectangularPartition
@@ -72,8 +73,12 @@ class PartitionedSimulatingMap:
     partition : RectangularPartition of the input box.
     lower, upper : arrays of shape (*partition.shape, m), the bounds of sigma(q).
         Entries are -inf/+inf where no data point constrains the cell.
-    d_lo, d_hi, signs : as in :class:`ddma.MinimalSimulatingMap`.
+    w_lo, w_hi, signs : as in :class:`ddma.MinimalSimulatingMap`.
     """
+
+    # deprecated names (roadmap M1.6)
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
 
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
     #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given
@@ -87,28 +92,30 @@ class PartitionedSimulatingMap:
 
         return model_guarantee(self)
 
-    def __init__(self, partition, lower, upper, d_lo, d_hi, signs):
+    @renamed_keywords(d_lo="w_lo", d_hi="w_hi")
+    def __init__(self, partition, lower, upper, w_lo, w_hi, signs):
         self.partition = partition
         self.lower = lower
         self.upper = upper
-        self.d_lo = d_lo
-        self.d_hi = d_hi
+        self.w_lo = w_lo
+        self.w_hi = w_hi
         self.signs = signs
 
     # ------------------------------------------------------------------ construction
     @classmethod
+    @renamed_keywords(Y="R", d_lo="w_lo", d_hi="w_hi")
     def from_data(
         cls,
         Z,
-        Y,
+        R,
         partition: RectangularPartition,
-        d_lo=0.0,
-        d_hi=0.0,
+        w_lo=0.0,
+        w_hi=0.0,
         signs=None,
         backend: str = "auto",
         compact: bool = False,
     ):
-        """Compute sigma from data (Z, Y) on ``partition``.
+        """Compute sigma from data (Z, R) on ``partition``.
 
         Data points outside the partitioned box are allowed: they still bound the cells
         they dominate (or are dominated by).
@@ -119,13 +126,13 @@ class PartitionedSimulatingMap:
         ``compact=True`` stores the bounds as float32 (half the memory), rounded outward
         (lower bounds down, upper bounds up), so the map stays a sound over-approximation.
         """
-        Z, Y = _as_data(Z, Y)
+        Z, R = _as_data(Z, R)
         if Z.shape[1] != partition.ndim:
             raise ValueError(f"data has dimension {Z.shape[1]}, partition has {partition.ndim}")
-        m, n, shape = Y.shape[1], Z.shape[1], partition.shape
-        d_lo, d_hi = _as_bounds(d_lo, d_hi, m)
+        m, n, shape = R.shape[1], Z.shape[1], partition.shape
+        w_lo, w_hi = _as_bounds(w_lo, w_hi, m)
         signs = normalize_signs(signs, m, n)
-        theta = d_hi - d_lo
+        theta = w_hi - w_lo
         if backend not in ("auto", "cpp", "numpy"):
             raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
         if backend == "cpp" and _core is None:
@@ -133,13 +140,13 @@ class PartitionedSimulatingMap:
         if backend in ("auto", "cpp") and _core is not None:
             lower, upper = _core.fit_sigma(
                 Z,
-                Y,
+                R,
                 partition.edges,
                 theta,
                 np.ascontiguousarray(signs, dtype=np.int8),
                 bool(compact),
             )
-            return cls(partition, lower, upper, d_lo, d_hi, signs)
+            return cls(partition, lower, upper, w_lo, w_hi, signs)
 
         # For every coordinate j: "ub" = index of the last cell whose upper edge is <= z,
         # "lb" = index of the first cell whose lower edge is >= z. A data point bounds
@@ -185,12 +192,12 @@ class PartitionedSimulatingMap:
                 cache[key] = (corner(s, True), corner(s, False))
             (fu, vu), (fl, vl) = cache[key]
             upper[..., i] = _sweep(
-                _scatter(shape, fu, vu, Y[:, i] + theta[i], np.inf, np.minimum), s >= 0, np.minimum
+                _scatter(shape, fu, vu, R[:, i] + theta[i], np.inf, np.minimum), s >= 0, np.minimum
             )
             lower[..., i] = _sweep(
-                _scatter(shape, fl, vl, Y[:, i] - theta[i], -np.inf, np.maximum), s <= 0, np.maximum
+                _scatter(shape, fl, vl, R[:, i] - theta[i], -np.inf, np.maximum), s <= 0, np.maximum
             )
-        out = cls(partition, lower, upper, d_lo, d_hi, signs)
+        out = cls(partition, lower, upper, w_lo, w_hi, signs)
         return out.compact() if compact else out
 
     # ------------------------------------------------------------------ queries
@@ -216,22 +223,23 @@ class PartitionedSimulatingMap:
     __call__ = bounds
 
     def f_bounds(self, z) -> tuple[np.ndarray, np.ndarray]:
-        """Bounds on the unknown function f: [lower - d_lo, upper - d_hi]."""
+        """Bounds on the unknown function f: [lower - w_lo, upper - w_hi]."""
         lo, hi = self.bounds(z)
-        return lo - self.d_lo, hi - self.d_hi
+        return lo - self.w_lo, hi - self.w_hi
 
-    def contains(self, z, y, tol: float = 1e-12) -> np.ndarray:
-        """Whether each pair (z, y) satisfies y in sigma(phi(z))."""
+    @renamed_keywords(y="r")
+    def contains(self, z, r, tol: float = 1e-12) -> np.ndarray:
+        """Whether each pair (z, r) satisfies r in sigma(phi(z))."""
         lo, hi = self.bounds(z)
-        y = np.asarray(y, dtype=float).reshape(lo.shape)
-        return np.all((lo - tol <= y) & (y <= hi + tol), axis=1)
+        r = np.asarray(r, dtype=float).reshape(lo.shape)
+        return np.all((lo - tol <= r) & (r <= hi + tol), axis=1)
 
     # ------------------------------------------------------------------ data updates
     def _check_compatible(self, other: PartitionedSimulatingMap):
         if not (
             self.partition.same_as(other.partition)
-            and np.array_equal(self.d_lo, other.d_lo)
-            and np.array_equal(self.d_hi, other.d_hi)
+            and np.array_equal(self.w_lo, other.w_lo)
+            and np.array_equal(self.w_hi, other.w_hi)
             and np.array_equal(self.signs, other.signs)
         ):
             raise ValueError("maps must share partition, disturbance bounds and sign pattern")
@@ -260,15 +268,16 @@ class PartitionedSimulatingMap:
             self.partition,
             np.maximum(self.lower, other.lower),
             np.minimum(self.upper, other.upper),
-            self.d_lo,
-            self.d_hi,
+            self.w_lo,
+            self.w_hi,
             self.signs,
         )
 
-    def update(self, Z, Y) -> PartitionedSimulatingMap:
+    @renamed_keywords(Y="R")
+    def update(self, Z, R) -> PartitionedSimulatingMap:
         """Refine the map with new data, without revisiting the old data."""
         new = PartitionedSimulatingMap.from_data(
-            Z, Y, self.partition, self.d_lo, self.d_hi, self.signs
+            Z, R, self.partition, self.w_lo, self.w_hi, self.signs
         )
         return self.intersect(new)
 

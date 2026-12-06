@@ -2,11 +2,11 @@
 
 For an unknown f : Z -> R with
 
-    df/dz_j in [g_lo_j, g_hi_j]    and data    y_k = f(z_k) + d_k,  d_k in [d_lo, d_hi],
+    df/dz_j in [J_lo_j, J_hi_j]    and data    y_k = f(z_k) + d_k,  d_k in [w_lo, w_hi],
 
 every data point bounds f + d everywhere by a cone with apex (z_k, y_k). On a rectangular
 partition of Z, :class:`GrowthMap` keeps, for every cell, an interval [lower, upper] that
-contains f(z) + d for all z in the cell and all d in [d_lo, d_hi]: the intersection of the
+contains f(z) + d for all z in the cell and all d in [w_lo, w_hi]: the intersection of the
 cones of all data seen so far, evaluated at the grid vertices (thesis, Chapter 3,
 approaches 4 and 5) and, with ``local="slab"`` (default), on the cells themselves.
 
@@ -23,7 +23,7 @@ around each new point (cheaper on large grids, never tighter).
 Example::
 
     grid = RectangularPartition.uniform([-3.14, 0.1], [3.14, 2.0], [40, 40])
-    vx = GrowthMap.from_data(Z, y, grid, g_lo=[-2, -1], g_hi=[2, 1], d_lo=-0.05, d_hi=0.05)
+    vx = GrowthMap.from_data(Z, y, grid, J_lo=[-2, -1], J_hi=[2, 1], w_lo=-0.05, w_hi=0.05)
     lo, hi = vx.bounds(z_query)          # bounds on f(z) + d at the cells of z_query
     vx.update(z_new[None], [y_new])      # online
 """
@@ -33,6 +33,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._bd_components import GrowthComponent
+from ._deprecation import renamed_keywords
 from .partition import RectangularPartition
 
 __all__ = ["GrowthMap"]
@@ -44,8 +45,8 @@ class GrowthMap(GrowthComponent):
     Parameters
     ----------
     partition : RectangularPartition of the input box Z.
-    g_lo, g_hi : bounds on the partial derivatives of f (length n).
-    d_lo, d_hi : bounds on the measurement disturbance.
+    J_lo, J_hi : bounds on the partial derivatives of f (length n).
+    w_lo, w_hi : bounds on the measurement disturbance.
     local : ``"slab"`` (default, tightest), ``"cell"`` or ``None``; see
         :class:`ddma.BoundedDerivativeModel`.
     final : ``"box"`` (default, approach 4) or ``"lp"`` (approach 5).
@@ -71,61 +72,65 @@ class GrowthMap(GrowthComponent):
 
         return model_guarantee(self)
 
+    @renamed_keywords(g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
     def __init__(
         self,
         partition: RectangularPartition,
-        g_lo,
-        g_hi,
-        d_lo: float,
-        d_hi: float,
+        J_lo,
+        J_hi,
+        w_lo: float,
+        w_hi: float,
         local: str = "slab",
         final: str = "box",
         backend: str = "auto",
     ):
         n = partition.ndim
-        g_lo = np.broadcast_to(np.asarray(g_lo, float), (n,))
-        g_hi = np.broadcast_to(np.asarray(g_hi, float), (n,))
-        if d_lo > d_hi:
-            raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
+        J_lo = np.broadcast_to(np.asarray(J_lo, float), (n,))
+        J_hi = np.broadcast_to(np.asarray(J_hi, float), (n,))
+        if w_lo > w_hi:
+            raise ValueError("disturbance bounds must satisfy w_lo <= w_hi")
         if final not in ("box", "lp"):
             raise ValueError("final must be 'box' or 'lp'")
         super().__init__(
-            partition, g_lo, g_hi, d_lo, d_hi, final=final, local=local, backend=backend
+            partition, J_lo, J_hi, w_lo, w_hi, final=final, local=local, backend=backend
         )
         self.n_data = 0
 
     @classmethod
-    def from_data(cls, Z, y, partition, g_lo, g_hi, d_lo, d_hi, **kwargs) -> GrowthMap:
-        """Model from data Z (K, n), y (K,)."""
-        return cls(partition, g_lo, g_hi, d_lo, d_hi, **kwargs).update(Z, y)
+    @renamed_keywords(y="r", g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
+    def from_data(cls, Z, r, partition, J_lo, J_hi, w_lo, w_hi, **kwargs) -> GrowthMap:
+        """Model from data Z (K, n), r (K,)."""
+        return cls(partition, J_lo, J_hi, w_lo, w_hi, **kwargs).update(Z, r)
 
     # ------------------------------------------------------------------ updates
-    def update(self, Z, y) -> GrowthMap:
+    @renamed_keywords(y="r")
+    def update(self, Z, r) -> GrowthMap:
         """Add data (exact; in place; returns self)."""
         Z = np.atleast_2d(np.asarray(Z, float))
-        y = np.asarray(y, float).ravel()
-        if Z.shape != (y.size, self.partition.ndim):
-            raise ValueError("Z must have shape (K, n) and y shape (K,)")
-        super().update(Z, y)
-        self.n_data += y.size
+        r = np.asarray(r, float).ravel()
+        if Z.shape != (r.size, self.partition.ndim):
+            raise ValueError("Z must have shape (K, n) and r shape (K,)")
+        super().update(Z, r)
+        self.n_data += r.size
         return self
 
-    def update_local(self, Z, y, window) -> GrowthMap:
+    @renamed_keywords(y="r")
+    def update_local(self, Z, r, window) -> GrowthMap:
         """Add data, updating only ``window`` cells around each point (in place)."""
         Z = np.atleast_2d(np.asarray(Z, float))
-        y = np.asarray(y, float).ravel()
-        super().update_local(Z, y, window)
-        self.n_data += y.size
+        r = np.asarray(r, float).ravel()
+        super().update_local(Z, r, window)
+        self.n_data += r.size
         return self
 
     def copy(self) -> GrowthMap:
         """An independent copy of the model."""
         out = GrowthMap(
             self.partition,
-            self.g_lo,
-            self.g_hi,
-            self.d_lo,
-            self.d_hi,
+            self.J_lo,
+            self.J_hi,
+            self.w_lo,
+            self.w_hi,
             local=self.local,
             final=self.final,
             backend=self.backend,
@@ -148,8 +153,8 @@ class GrowthMap(GrowthComponent):
         return self.lower[idx], self.upper[idx]
 
     def f_bounds(self):
-        """Bounds on f itself per cell: (lower - d_lo, upper - d_hi)."""
-        return self.lower - self.d_lo, self.upper - self.d_hi
+        """Bounds on f itself per cell: (lower - w_lo, upper - w_hi)."""
+        return self.lower - self.w_lo, self.upper - self.w_hi
 
     def widths(self) -> np.ndarray:
         """upper - lower per cell (inf where unbounded)."""

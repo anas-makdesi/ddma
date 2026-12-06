@@ -58,7 +58,7 @@ def test_check_data_equals_brute_force_and_finds_the_bad_points():
     assert np.isnan(res.needed["slope_hi"][0]).all()  # upper bounds cannot explain it
     assert "Most conflicts" in res.report() and "w.r.t. v" in res.report()
     # the sign form gives the same, and clean data pass
-    res2 = check_data(Z, Y, d_lo=d_lo, d_hi=d_hi, signs=[[1, 1], [0, 0]])
+    res2 = check_data(Z, Y, w_lo=d_lo, w_hi=d_hi, signs=[[1, 1], [0, 0]])
     assert np.array_equal(res2.conflicts, res.conflicts)
     Y[bad, 0] += 0.4
     assert check_data(Z, Y, lo, hi, d_lo, d_hi).ok
@@ -212,8 +212,8 @@ def test_quarantine_prevents_follow_up_alarms():
         np.r_[[[good + 0.5, 3.0]], Yg],
         mon.slope_lo,
         mon.slope_hi,
-        mon.d_lo,
-        mon.d_hi,
+        mon.w_lo,
+        mon.w_hi,
     ).ok
     # ... but the bad one is quarantined, so they raise no alarm
     assert mon.check(Zg, Yg) == []

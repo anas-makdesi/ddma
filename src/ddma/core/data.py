@@ -27,6 +27,8 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from .._deprecation import renamed_keywords
+
 __all__ = ["TransitionData", "as_transition_arrays"]
 
 
@@ -189,25 +191,26 @@ class TransitionData:
         return np.hstack([X, U]), Y
 
     @classmethod
-    def from_regression(cls, Z, Y, n_x: int, g: Optional[Callable] = None) -> TransitionData:
-        """Transitions from regression data ``(Z, Y)``: inverse of :meth:`regression`.
+    @renamed_keywords(Y="R")
+    def from_regression(cls, Z, R, n_x: int, g: Optional[Callable] = None) -> TransitionData:
+        """Transitions from regression data ``(Z, R)``: inverse of :meth:`regression`.
 
         The first ``n_x`` columns of ``Z`` are the states (``n_x = 0`` for a static map), the
-        rest the inputs, and the successors are :math:`Y + g(X, U)` (``Y`` when ``g`` is
+        rest the inputs, and the successors are :math:`R + g(X, U)` (``R`` when ``g`` is
         None). With a ``g`` the round trip is exact up to the rounding of
         :math:`(x^+ - g) + g`.
         """
         Z = np.asarray(Z, dtype=float)
         Z = Z.reshape(-1, 1) if Z.ndim == 1 else np.atleast_2d(Z)
-        Y = np.asarray(Y, dtype=float)
-        if Y.ndim == 1:
-            Y = Y[:, None]
+        R = np.asarray(R, dtype=float)
+        if R.ndim == 1:
+            R = R[:, None]
         if not 0 <= n_x <= Z.shape[1]:
             raise ValueError(f"n_x must be between 0 and {Z.shape[1]}, got {n_x}")
-        if n_x and Y.shape[1] != n_x:
-            raise ValueError(f"Y has {Y.shape[1]} columns but n_x = {n_x}")
+        if n_x and R.shape[1] != n_x:
+            raise ValueError(f"R has {R.shape[1]} columns but n_x = {n_x}")
         X, U = Z[:, :n_x], Z[:, n_x:]
-        Xn = Y if g is None else Y + np.asarray(g(X, U), dtype=float)
+        Xn = R if g is None else R + np.asarray(g(X, U), dtype=float)
         return cls(X, U, Xn)
 
     # ------------------------------------------------------------------ combining

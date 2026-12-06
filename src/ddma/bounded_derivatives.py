@@ -42,6 +42,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from ._bd_components import GrowthComponent, SignMatrixComponent
+from ._deprecation import deprecated_attribute, renamed_keywords
 from .abstraction import affine_bounds
 from .core.data import as_transition_arrays
 from .partition import RectangularPartition
@@ -87,6 +88,10 @@ class BoundedDerivativeModel:
     offers the cheaper windowed update.
     """
 
+    # deprecated names (roadmap M1.6)
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
     #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given
     assumption_records = None
@@ -99,6 +104,7 @@ class BoundedDerivativeModel:
 
         return model_guarantee(self)
 
+    @renamed_keywords(d_lo="w_lo", d_hi="w_hi")
     def __init__(
         self,
         partition,
@@ -110,8 +116,8 @@ class BoundedDerivativeModel:
         Bp,
         g,
         g_bounds,
-        d_lo,
-        d_hi,
+        w_lo,
+        w_hi,
         backend,
         compact,
         method="two_matrix",
@@ -122,7 +128,7 @@ class BoundedDerivativeModel:
         self.groups = groups  # list of (features, outputs, map_minus, map_plus)
         self.Am, self.Ap, self.Bm, self.Bp = Am, Ap, Bm, Bp
         self.g, self.g_bounds = g, g_bounds
-        self.d_lo, self.d_hi = d_lo, d_hi
+        self.w_lo, self.w_hi = w_lo, w_hi
         self.backend, self.compact = backend, compact
         self.method = method
         self.components = components  # list of (features, component), one per output
@@ -150,6 +156,7 @@ class BoundedDerivativeModel:
         return self.groups[0][3]
 
     @classmethod
+    @renamed_keywords(d_lo="w_lo", d_hi="w_hi")
     def from_data(
         cls,
         X,
@@ -160,8 +167,8 @@ class BoundedDerivativeModel:
         A_hi,
         B_lo,
         B_hi,
-        d_lo=0.0,
-        d_hi=0.0,
+        w_lo=0.0,
+        w_hi=0.0,
         g: Optional[Callable] = None,
         g_bounds: Optional[Callable] = None,
         backend: str = "auto",
@@ -202,8 +209,8 @@ class BoundedDerivativeModel:
             mask[list(f)] = False
             Am[i, mask[:n_x]] = Ap[i, mask[:n_x]] = 0.0
             Bm[i, mask[n_x:]] = Bp[i, mask[n_x:]] = 0.0
-        d_lo = np.broadcast_to(np.asarray(d_lo, float), (n_x,)).copy()
-        d_hi = np.broadcast_to(np.asarray(d_hi, float), (n_x,)).copy()
+        w_lo = np.broadcast_to(np.asarray(w_lo, float), (n_x,)).copy()
+        w_hi = np.broadcast_to(np.asarray(w_hi, float), (n_x,)).copy()
         by_feats = {}
         for i, f in enumerate(features):
             by_feats.setdefault(tuple(int(j) for j in f), []).append(i)
@@ -224,11 +231,11 @@ class BoundedDerivativeModel:
                 gl, gh = g_lo_all[i, f], g_hi_all[i, f]
                 if method in ("growth", "lin_growth"):
                     comp = GrowthComponent(
-                        P, gl, gh, d_lo[i], d_hi[i], final=final, local=local, backend=backend
+                        P, gl, gh, w_lo[i], w_hi[i], final=final, local=local, backend=backend
                     )
                 else:
                     comp = SignMatrixComponent(
-                        P, gl, gh, d_lo[i], d_hi[i], final=final, backend=backend, compact=compact
+                        P, gl, gh, w_lo[i], w_hi[i], final=final, backend=backend, compact=compact
                     )
                 components.append((f, comp))
             groups = []
@@ -242,8 +249,8 @@ class BoundedDerivativeModel:
             Bp,
             g,
             g_bounds,
-            d_lo,
-            d_hi,
+            w_lo,
+            w_hi,
             backend,
             compact,
             method,
@@ -299,8 +306,8 @@ class BoundedDerivativeModel:
                 Z[:, feats],
                 ym[:, outs],
                 P,
-                self.d_lo[outs],
-                self.d_hi[outs],
+                self.w_lo[outs],
+                self.w_hi[outs],
                 signs=signs,
                 backend=self.backend,
                 compact=self.compact,
@@ -309,8 +316,8 @@ class BoundedDerivativeModel:
                 Z[:, feats],
                 yp[:, outs],
                 P,
-                -self.d_hi[outs],
-                -self.d_lo[outs],
+                -self.w_hi[outs],
+                -self.w_lo[outs],
                 signs=signs,
                 backend=self.backend,
                 compact=self.compact,
@@ -390,9 +397,10 @@ class BoundedDerivativeModel:
         return self.successor_bounds(idx, lo[:, :n], hi[:, :n], lo[:, n:], hi[:, n:])
 
 
+@renamed_keywords(Y="R")
 def estimate_derivative_bounds(
     Z,
-    Y,
+    R,
     n_lp_pairs: int = 50_000,
     n_w_pairs: int = 1_000_000,
     rng: Optional[np.random.Generator] = None,
@@ -400,39 +408,40 @@ def estimate_derivative_bounds(
 ):
     """Estimate derivative and disturbance bounds from data (TAC paper, Section IV).
 
-    Data (z_k, y_k) with y_k in f(z_k) + [-w, w]. Random pairs of samples are drawn;
-    for each output i the linear program (32) on ``n_lp_pairs`` pairs gives the
-    derivative bounds a_lo_i, a_hi_i, then (33) on ``n_w_pairs`` fresh pairs gives w_i.
+    Data (z_k, r_k) (data targets ``R``) with r_k in f(z_k) + [-w, w]. Random pairs of
+    samples are drawn; for each output i the linear program (32) on ``n_lp_pairs`` pairs
+    gives the derivative bounds (row i of ``J_lo``, ``J_hi``), then (33) on ``n_w_pairs``
+    fresh pairs gives w_i.
 
     ``w_weight`` multiplies the disturbance term of the LP cost (1 = equation (32) of the
     paper). Larger values trade slightly wider derivative bounds for a smaller disturbance
     bound; the original MATLAB experiments used 50. Any value keeps the guarantee of
     Proposition 9, which only concerns the second step (33).
 
-    Returns (a_lo, a_hi, w) with shapes (m, n), (m, n), (m,). The disturbance interval is
+    Returns (J_lo, J_hi, w) with shapes (m, n), (m, n), (m,). The disturbance interval is
     [-w, w]. See :func:`scenario_confidence` for the probabilistic guarantee.
     """
     from scipy.optimize import linprog
 
     rng = np.random.default_rng() if rng is None else rng
     Z = np.atleast_2d(np.asarray(Z, float))
-    Y = np.asarray(Y, float)
-    Y = Y[:, None] if Y.ndim == 1 else Y
+    R = np.asarray(R, float)
+    R = R[:, None] if R.ndim == 1 else R
     K, n = Z.shape
-    m = Y.shape[1]
+    m = R.shape[1]
 
     def pairs(count):
         a = rng.integers(0, K, count)
         b = rng.integers(0, K, count)
         dz = Z[a] - Z[b]
-        return np.maximum(dz, 0), np.minimum(dz, 0), Y[a] - Y[b]
+        return np.maximum(dz, 0), np.minimum(dz, 0), R[a] - R[b]
 
     P1, N1, dY1 = pairs(n_lp_pairs)
     P2, N2, dY2 = pairs(n_w_pairs)
-    a_lo = np.zeros((m, n))
-    a_hi = np.zeros((m, n))
+    J_lo = np.zeros((m, n))
+    J_hi = np.zeros((m, n))
     w = np.zeros(m)
-    # variables: [a_lo (n), a_hi (n), w]
+    # variables: [J_lo (n), J_hi (n), w]
     c = np.concatenate([N1.sum(0), P1.sum(0), [2.0 * n_lp_pairs * w_weight]])
     A_ub = np.vstack(
         [
@@ -446,11 +455,11 @@ def estimate_derivative_bounds(
         res = linprog(c, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method="highs")
         if res.status != 0:
             raise RuntimeError(f"LP for output {i} failed: {res.message}")
-        a_hi[i] = res.x[n : 2 * n]
-        a_lo[i] = np.minimum(res.x[:n], a_hi[i])  # a_lo <= a_hi up to solver tolerance
-        slack = dY2[:, i] - P2 @ a_hi[i] - N2 @ a_lo[i]
+        J_hi[i] = res.x[n : 2 * n]
+        J_lo[i] = np.minimum(res.x[:n], J_hi[i])  # J_lo <= J_hi up to solver tolerance
+        slack = dY2[:, i] - P2 @ J_hi[i] - N2 @ J_lo[i]
         w[i] = max(0.5 * slack.max(), 0.0)
-    return a_lo, a_hi, w
+    return J_lo, J_hi, w
 
 
 def scenario_confidence(n_w_pairs: int, beta: float) -> float:

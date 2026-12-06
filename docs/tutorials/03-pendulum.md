@@ -92,7 +92,7 @@ g_lo, g_hi, d = -0.7, 1.3, 0.1
 Zs = np.array([[1.2], [2.4], [3.9], [5.2]])
 ys = f1(Zs[:, 0]) + rng.uniform(-d, d, 4)
 grid = RectangularPartition.uniform([0], [2 * np.pi], [120])
-gm = GrowthMap.from_data(Zs, ys, grid, g_lo=[g_lo], g_hi=[g_hi], d_lo=-d, d_hi=d)
+gm = GrowthMap.from_data(Zs, ys, grid, J_lo=[g_lo], J_hi=[g_hi], w_lo=-d, w_hi=d)
 
 zs = np.linspace(0, 2 * np.pi, 600)
 lo, hi = gm.bounds(zs[:, None])
@@ -179,7 +179,7 @@ print(f"{'method':11s} {'model [s]':>9s} {'abstraction + safety [s]':>25s} {'saf
 for method in ("two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth"):
     t0 = time.perf_counter()
     model = BoundedDerivativeModel.from_data(
-        X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, d_lo=[0.0, -D], d_hi=[0.0, D],
+        X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, w_lo=[0.0, -D], w_hi=[0.0, D],
         g=known, g_bounds=g_bounds, features=[[1], [0, 1, 2]], method=method)
     t1 = time.perf_counter()
     ctrl = safety(SymbolicAbstraction(Px, Pu, model), np.ones(Px.n_cells, bool))
@@ -276,7 +276,7 @@ a_lo, a_hi, w = est[50]
 model = BoundedDerivativeModel.from_data(
     X, U, Xn, P, np.vstack([[0, 0], a_lo[:, :2]]), np.vstack([[0, 0], a_hi[:, :2]]),
     np.vstack([[0], a_lo[:, 2:]]), np.vstack([[0], a_hi[:, 2:]]),
-    d_lo=[0.0, -w[0]], d_hi=[0.0, w[0]], g=known, g_bounds=g_bounds,
+    w_lo=[0.0, -w[0]], w_hi=[0.0, w[0]], g=known, g_bounds=g_bounds,
     features=[[1], [0, 1, 2]], method="growth")
 ctrl_est = safety(SymbolicAbstraction(Px, Pu, model), np.ones(Px.n_cells, bool))
 print(f"safe region with estimated bounds: {100 * ctrl_est.winning_fraction():.1f} %"
@@ -336,8 +336,8 @@ model = BoundedDerivativeModel.from_data(
     A_hi,
     B_lo,
     B_hi,
-    d_lo=[0, -D],
-    d_hi=[0, D],
+    w_lo=[0, -D],
+    w_hi=[0, D],
     g=known,
     g_bounds=g_bounds,
     method="growth",

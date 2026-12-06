@@ -4,23 +4,25 @@ ddma has two interfaces on one C++ core. Every feature exists in both, and the M
 
 Python uses classes; MATLAB uses functions on structs (`S = ddma.bd_update(S, ...)`). The table maps one to the other.
 
+Since roadmap item M1.6 the Python keywords follow the notation table of the Concepts page (data targets `R`, disturbance `w_lo`, `w_hi`, Jacobian bounds `A_lo`, `B_lo`, `J_lo`, ...; the old names are deprecated aliases). MATLAB arguments are positional and its struct fields keep the old names (`Y`, `d_lo`, `d_hi`, `g_lo`, `g_hi`) for now.
+
 ## Models
 
 | Python | MATLAB | Tested against Python |
 |---|---|---|
-| `PartitionedSimulatingMap.from_data(Z, Y, partition, d_lo, d_hi, signs=)` | `S = ddma.fit(Z, Y, edges, d_lo, d_hi, signs)` | exact |
+| `PartitionedSimulatingMap.from_data(Z, R, partition, w_lo, w_hi, signs=)` | `S = ddma.fit(Z, Y, edges, d_lo, d_hi, signs)` | exact |
 | `..., compact=True` / `.compact()` | `ddma.fit(..., [], [], true)` / `ddma.compact(S)` | exact (single, rounded outward) |
-| `.update(Z, Y)`, `.intersect(other)` | `ddma.fit_update(S, Z, Y)`, `ddma.intersect(S, T)` | exact |
+| `.update(Z, R)`, `.intersect(other)` | `ddma.fit_update(S, Z, Y)`, `ddma.intersect(S, T)` | exact |
 | `.bounds(z)`, `.f_bounds(z)`, `.contains(z, y)` | `ddma.bounds(S, z)`, `ddma.f_bounds(S, z)`, `ddma.contains(S, z, y)` | exact |
 | `.widths()`, `.bounded_fraction()`, `.is_empty()` | `ddma.widths(S)`, `ddma.bounded_fraction(S)`, `ddma.is_empty(S)` | exact |
-| `MinimalSimulatingMap(Z, Y, d_lo, d_hi, signs).bounds(z)` | `ddma.msm_bounds(Z, Y, d_lo, d_hi, z, signs)` | exact |
+| `MinimalSimulatingMap(Z, R, w_lo, w_hi, signs).bounds(z)` | `ddma.msm_bounds(Z, Y, d_lo, d_hi, z, signs)` | exact |
 | `.f_bounds(z)`, `.estimate(z)`, `.is_consistent()` | `ddma.msm_f_bounds`, `ddma.msm_estimate`, `ddma.msm_is_consistent` | exact |
 | `.merge(other)` | concatenate the data: `[Z1; Z2]`, `[Y1; Y2]` | — |
 | `BoundedDerivativeModel.from_data(..., method=, local=, features=)` | `S = ddma.bd_fit(Z, Y, edges, g_lo, g_hi, d_lo, d_hi, method, local, backend, features)` | ≤ 1e-15 (all five methods, `local`, features) |
 | `.update(X, U, Xn)` | `S = ddma.bd_update(S, Z, Y)` | ≤ 1e-9 |
 | `.update_local(X, U, Xn, window)` | `S = ddma.bd_update_local(S, Z, Y, window)` | ≤ 1e-9 |
 | `GrowthMap(...)`, `.bounds`, `.f_bounds` | `ddma.growth_map(Z, y, edges, g_lo, g_hi, d_lo, d_hi, local, final)`, `ddma.bounds`, `ddma.f_bounds` | ≤ 1e-9 |
-| `estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight=)` | `ddma.estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs)` | same LP optimum on the same pairs |
+| `estimate_derivative_bounds(Z, R, n_lp_pairs, n_w_pairs, w_weight=)` | `ddma.estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs)` | same LP optimum on the same pairs |
 | `scenario_confidence(n, beta)` | `ddma.scenario_confidence(n, beta)` | exact |
 
 The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (`ddma.transitions_to_data`); the known part g goes to `ddma.abstraction` as `g_bounds`.
@@ -50,11 +52,11 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 
 | Python | MATLAB | Tested against Python |
 |---|---|---|
-| `check_data(Z, Y, slope_lo, slope_hi, d_lo, d_hi, signs=, tol=, prune=, backend=)` → `DataCheck` (`ok`, `violating`, `worst`, `worst_pair`, `conflicts`, `needed`, `suspects()`, `report()`) | `R = ddma.check_data(Z, Y, slope_lo, slope_hi, d_lo, d_hi, opts)` (struct with the same fields; `suspects`, `report` as fields; indices 1-based) | same counts, worst pair, conflicts, needed changes |
-| `AssumptionMonitor(slope_lo, slope_hi, d_lo, d_hi, on_violation=, widen=, widen_limit=, slope_limit=, margin=, full=, sample=, prune=, callback=, tol=, seed=, backend=)` | `M = ddma.monitor(slope_lo, slope_hi, d_lo, d_hi, opts)` (same option names in a struct; `widen` = `{'slope_lo', i, j}`, 1-based; unknown options are an error) | — |
-| `AssumptionMonitor.monotone(signs, d_lo, d_hi, m=, n=)` | `ddma.monitor_monotone(signs, d_lo, d_hi, opts)` | — |
-| `AssumptionMonitor.for_model(model, Z, Y)` | `ddma.monitor_for_model(S, Z, Y, opts)` (S from `ddma.fit`, `ddma.bd_fit`, `ddma.growth_map`) | same slope intervals |
-| `.add(Z, Y)`, `.check(Z, Y)` → list of `Violation` (`index`, `output`, `level`, `gap`, `witness`, `found_at`) | `ddma.monitor_add(M, Z, Y)`, `[M, viol] = ddma.monitor_check(M, Z, Y)` (struct array, indices 1-based, no witness = `nan`) | same violations, levels, gaps (≤ 1e-12), witnesses and `found_at`, also for level 2 (same random samples) |
+| `check_data(Z, R, slope_lo, slope_hi, w_lo, w_hi, signs=, tol=, prune=, backend=)` → `DataCheck` (`ok`, `violating`, `worst`, `worst_pair`, `conflicts`, `needed`, `suspects()`, `report()`) | `R = ddma.check_data(Z, Y, slope_lo, slope_hi, d_lo, d_hi, opts)` (struct with the same fields; `suspects`, `report` as fields; indices 1-based) | same counts, worst pair, conflicts, needed changes |
+| `AssumptionMonitor(slope_lo, slope_hi, w_lo, w_hi, on_violation=, widen=, widen_limit=, slope_limit=, margin=, full=, sample=, prune=, callback=, tol=, seed=, backend=)` | `M = ddma.monitor(slope_lo, slope_hi, d_lo, d_hi, opts)` (same option names in a struct; `widen` = `{'slope_lo', i, j}`, 1-based; unknown options are an error) | — |
+| `AssumptionMonitor.monotone(signs, w_lo, w_hi, m=, n=)` | `ddma.monitor_monotone(signs, d_lo, d_hi, opts)` | — |
+| `AssumptionMonitor.for_model(model, Z, R)` | `ddma.monitor_for_model(S, Z, Y, opts)` (S from `ddma.fit`, `ddma.bd_fit`, `ddma.growth_map`) | same slope intervals |
+| `.add(Z, R)`, `.check(Z, R)` → list of `Violation` (`index`, `output`, `level`, `gap`, `witness`, `found_at`) | `ddma.monitor_add(M, Z, Y)`, `[M, viol] = ddma.monitor_check(M, Z, Y)` (struct array, indices 1-based, no witness = `nan`) | same violations, levels, gaps (≤ 1e-12), witnesses and `found_at`, also for level 2 (same random samples) |
 | `.flush()`, `.status()`, `.pending` | `[M, viol] = ddma.monitor_flush(M)`, `ddma.monitor_status(M)` | same violations |
 | `.observe(X, U, Xn)` (with `g=`, `features=`) | `ddma.monitor_check(M, Z, X' - g)` | — |
 | `.needed()` | `ddma.monitor_needed(M)` | ≤ 1e-12 |
@@ -72,7 +74,7 @@ Tests: `matlab/tests/run_monitor_tests.m` (reference written by `matlab/tests/ma
 | Python | MATLAB | Tested against Python |
 |---|---|---|
 | `monotone_envelope(X, Xn, U, w_lo=, w_hi=, x_lo=, x_hi=, state_signs=, input_signs=, u_lo=, u_hi=)` | `ddma.monotone_envelope(X, Xn, U, opts)` (same option names in a struct) | same corners and (corner, input) pairs |
-| `embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, w_lo=, w_hi=, x_lo=, x_hi=, pairs=)` | `ddma.embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, opts)` (pairs 1-based) | same boxes, input boxes and pairs |
+| `embedding_envelope(X, Xn, U, A_lo, A_hi, B_lo, B_hi, w_lo=, w_hi=, x_lo=, x_hi=, pairs=)` | `ddma.embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, opts)` (pairs 1-based) | same boxes, input boxes and pairs |
 | returned objects `MonotoneEnvelope`, `BoxEnvelope` | structs with the same fields | — |
 | `env.contains(x)` | `ddma.envelope_contains(E, x)` | same on 2,000 states |
 | `env.safe_input(x, u_desired)` | `ddma.envelope_input(E, x, u_desired)` | same inputs |

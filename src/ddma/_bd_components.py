@@ -1,12 +1,12 @@
 """One-output building blocks of :class:`ddma.BoundedDerivativeModel`.
 
 Each component learns, on a rectangular partition of its input coordinates z, interval
-bounds of f_i(z) + [d_lo, d_hi] per cell, for a scalar function f_i whose partial
-derivatives lie in [g_lo_j, g_hi_j]. Data are pairs (z_k, y_k) with
-y_k in f_i(z_k) + [d_lo, d_hi]. Thesis, Chapter 3 (Section 3.4 numbers the approaches).
+bounds of f_i(z) + [w_lo, w_hi] per cell, for a scalar function f_i whose partial
+derivatives lie in [J_lo_j, J_hi_j]. Data are pairs (z_k, y_k) with
+y_k in f_i(z_k) + [w_lo, w_hi]. Thesis, Chapter 3 (Section 3.4 numbers the approaches).
 
 * :class:`SignMatrixComponent` (approaches 2 and 3, "All matrix" and "Lin + Mono").
-  For every slope vector a with a_j in {min(g_lo_j, 0), max(g_hi_j, 0)}, the function
+  For every slope vector a with a_j in {min(J_lo_j, 0), max(J_hi_j, 0)}, the function
   h = f_i - a . z is monotone: non-decreasing in z_j when a_j is the lower choice,
   non-increasing when it is the upper one (Remark 5: a coordinate flip). Its
   simulating map sigma_a is learned from y_k - a . z_k, and f_i + D lies in
@@ -18,9 +18,9 @@ y_k in f_i(z_k) + [d_lo, d_hi]. Thesis, Chapter 3 (Section 3.4 numbers the appro
   Every data point gives the growth cone (Def. 8)
 
       y_k - theta + phi_lo(z - z_k)  <=  f_i(z) + d  <=  y_k + theta + phi_hi(z - z_k),
-      phi_hi(t) = sum_j max(g_hi_j t_j, g_lo_j t_j),  phi_lo(t) = sum_j min(...),
+      phi_hi(t) = sum_j max(J_hi_j t_j, J_lo_j t_j),  phi_lo(t) = sum_j min(...),
 
-  theta = d_hi - d_lo. The tightest bounds at the grid vertices (eqs. 3.20-3.21) are
+  theta = w_hi - w_lo. The tightest bounds at the grid vertices (eqs. 3.20-3.21) are
   computed exactly: each point is written to the 2^n vertices of its cell, then a
   running min/max along every axis spreads it over the grid. This is the fixed point
   of Prop. 11, reached in one pass per axis because phi is a sum of one-dimensional
@@ -38,21 +38,23 @@ import itertools
 import numpy as np
 
 from ._box_lp import max_min_affine
+from ._deprecation import deprecated_attribute, renamed_keywords
 from .partitioned import PartitionedSimulatingMap, _core
 
 __all__ = ["SignMatrixComponent", "GrowthComponent", "sign_patterns"]
 
 
-def sign_patterns(g_lo, g_hi, which: str = "all"):
+@renamed_keywords(g_lo="J_lo", g_hi="J_hi")
+def sign_patterns(J_lo, J_hi, which: str = "all"):
     """Slope vectors a (L, n) and sign patterns s (L, n) of the monotone transforms.
 
-    ``which="all"``: every combination (2^n, less for coordinates with g_lo = g_hi = 0,
+    ``which="all"``: every combination (2^n, less for coordinates with J_lo = J_hi = 0,
     which get one choice a_j = 0, s_j = 0). ``which="two"``: only the all-lower and
     all-upper choices (approach 1).
     """
-    g_lo, g_hi = np.asarray(g_lo, float), np.asarray(g_hi, float)
+    J_lo, J_hi = np.asarray(J_lo, float), np.asarray(J_hi, float)
     choices = []
-    for lo, hi in zip(g_lo, g_hi):
+    for lo, hi in zip(J_lo, J_hi):
         if lo == 0.0 and hi == 0.0:
             choices.append([(0.0, 0)])
         else:
@@ -74,36 +76,43 @@ def _grid_corners(partition):
     return lo, hi
 
 
-def _check_bounds(g_lo, g_hi):
-    g_lo = np.asarray(g_lo, float).ravel()
-    g_hi = np.asarray(g_hi, float).ravel()
-    if g_lo.shape != g_hi.shape or np.any(g_lo > g_hi):
-        raise ValueError("derivative bounds must satisfy g_lo <= g_hi")
-    if not (np.all(np.isfinite(g_lo)) and np.all(np.isfinite(g_hi))):
+def _check_bounds(J_lo, J_hi):
+    J_lo = np.asarray(J_lo, float).ravel()
+    J_hi = np.asarray(J_hi, float).ravel()
+    if J_lo.shape != J_hi.shape or np.any(J_lo > J_hi):
+        raise ValueError("derivative bounds must satisfy J_lo <= J_hi")
+    if not (np.all(np.isfinite(J_lo)) and np.all(np.isfinite(J_hi))):
         raise ValueError("derivative bounds must be finite")
-    return g_lo, g_hi
+    return J_lo, J_hi
 
 
 class SignMatrixComponent:
     """Approaches 2 ("box") and 3 ("lp"); approach 1 with ``which="two"``."""
 
+    # deprecated names (roadmap M1.6)
+    g_lo = deprecated_attribute("g_lo", "J_lo")
+    g_hi = deprecated_attribute("g_hi", "J_hi")
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    @renamed_keywords(g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
     def __init__(
         self,
         partition,
-        g_lo,
-        g_hi,
-        d_lo,
-        d_hi,
+        J_lo,
+        J_hi,
+        w_lo,
+        w_hi,
         final="box",
         which="all",
         backend="auto",
         compact=False,
     ):
         self.partition = partition
-        self.g_lo, self.g_hi = _check_bounds(g_lo, g_hi)
-        self.d_lo, self.d_hi = float(d_lo), float(d_hi)
+        self.J_lo, self.J_hi = _check_bounds(J_lo, J_hi)
+        self.w_lo, self.w_hi = float(w_lo), float(w_hi)
         self.final = final
-        self.slopes, self.signs = sign_patterns(self.g_lo, self.g_hi, which)
+        self.slopes, self.signs = sign_patterns(self.J_lo, self.J_hi, which)
         self.backend, self.compact = backend, compact
         self.map = None
         self.lower = self.upper = None
@@ -121,8 +130,8 @@ class SignMatrixComponent:
             Z,
             Y,
             self.partition,
-            np.full(L, self.d_lo),
-            np.full(L, self.d_hi),
+            np.full(L, self.w_lo),
+            np.full(L, self.w_hi),
             signs=self.signs,
             backend=self.backend,
             compact=self.compact,
@@ -176,11 +185,18 @@ class GrowthComponent:
     relative).
     """
 
-    def __init__(self, partition, g_lo, g_hi, d_lo, d_hi, final="box", local=None, backend="auto"):
+    # deprecated names (roadmap M1.6)
+    g_lo = deprecated_attribute("g_lo", "J_lo")
+    g_hi = deprecated_attribute("g_hi", "J_hi")
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
+
+    @renamed_keywords(g_lo="J_lo", g_hi="J_hi", d_lo="w_lo", d_hi="w_hi")
+    def __init__(self, partition, J_lo, J_hi, w_lo, w_hi, final="box", local=None, backend="auto"):
         self.partition = partition
-        self.g_lo, self.g_hi = _check_bounds(g_lo, g_hi)
-        self.d_lo, self.d_hi = float(d_lo), float(d_hi)
-        self.theta = self.d_hi - self.d_lo
+        self.J_lo, self.J_hi = _check_bounds(J_lo, J_hi)
+        self.w_lo, self.w_hi = float(w_lo), float(w_hi)
+        self.theta = self.w_hi - self.w_lo
         self.final = final
         vshape = tuple(e.size for e in partition.edges)
         self.v_upper = np.full(vshape, np.inf)  # tightest bounds of f_i + D at vertices
@@ -203,8 +219,8 @@ class GrowthComponent:
 
     # -------------------------------------------------------------- cone helpers
     def _phi(self, dz):
-        hi = np.maximum(self.g_hi * dz, self.g_lo * dz).sum(axis=-1)
-        lo = np.minimum(self.g_hi * dz, self.g_lo * dz).sum(axis=-1)
+        hi = np.maximum(self.J_hi * dz, self.J_lo * dz).sum(axis=-1)
+        lo = np.minimum(self.J_hi * dz, self.J_lo * dz).sum(axis=-1)
         return lo, hi
 
     def _cells(self, Z):
@@ -218,7 +234,7 @@ class GrowthComponent:
         terms phi_hi_j(e - z), phi_lo_j(e - z), for points z (N,). Returns (N, cells)."""
         e = self.partition.edges[j][first : last + 2]
         t = e[None, :] - z[:, None]
-        gl, gh = self.g_lo[j], self.g_hi[j]
+        gl, gh = self.J_lo[j], self.J_hi[j]
         ph = np.maximum(gh * t, gl * t)
         pl = np.minimum(gh * t, gl * t)
         return np.maximum(ph[:, :-1], ph[:, 1:]), np.minimum(pl[:, :-1], pl[:, 1:])
@@ -232,7 +248,7 @@ class GrowthComponent:
         P = self.partition
         if block is None and self._use_cpp:
             lo, up = _core.growth_local(
-                Z, y, P.edges, self.g_lo, self.g_hi, self.theta, self.local == "slab"
+                Z, y, P.edges, self.J_lo, self.J_hi, self.theta, self.local == "slab"
             )
             np.minimum(self.loc_upper, up, out=self.loc_upper)
             np.maximum(self.loc_lower, lo, out=self.loc_lower)
@@ -295,7 +311,7 @@ class GrowthComponent:
         y = np.asarray(y, float).ravel()
         P = self.partition
         if self._use_cpp:
-            return _core.growth_vertices(Z, y, P.edges, self.g_lo, self.g_hi, self.theta)
+            return _core.growth_vertices(Z, y, P.edges, self.J_lo, self.J_hi, self.theta)
         vshape = self.v_upper.shape
         up = np.full(int(np.prod(vshape)), np.inf)
         lo = np.full(up.size, -np.inf)
@@ -312,15 +328,15 @@ class GrowthComponent:
             sh = [1] * len(vshape)
             sh[j] = e.size
             e = e.reshape(sh)
-            gl, gh = self.g_lo[j], self.g_hi[j]
-            # upper: forward (moving up costs g_hi per unit), backward (-g_lo per unit)
+            gl, gh = self.J_lo[j], self.J_hi[j]
+            # upper: forward (moving up costs J_hi per unit), backward (-J_lo per unit)
             w = up - gh * e
             np.minimum.accumulate(w, axis=j, out=w)
             np.minimum(up, w + gh * e, out=up)
             w = np.flip(up - gl * e, j)
             np.minimum.accumulate(w, axis=j, out=w)
             np.minimum(up, np.flip(w, j) + gl * e, out=up)
-            # lower: forward (+g_lo per unit), backward (-g_hi per unit)
+            # lower: forward (+J_lo per unit), backward (-J_hi per unit)
             w = lo - gl * e
             np.maximum.accumulate(w, axis=j, out=w)
             np.maximum(lo, w + gl * e, out=lo)
@@ -362,8 +378,8 @@ class GrowthComponent:
             t = e - z[j]
             sh = [1] * n
             sh[j] = e.size
-            up = up + np.maximum(self.g_hi[j] * t, self.g_lo[j] * t).reshape(sh)
-            lo = lo + np.minimum(self.g_hi[j] * t, self.g_lo[j] * t).reshape(sh)
+            up = up + np.maximum(self.J_hi[j] * t, self.J_lo[j] * t).reshape(sh)
+            lo = lo + np.minimum(self.J_hi[j] * t, self.J_lo[j] * t).reshape(sh)
             if self.local is not None:
                 tu, tl = self._axis_terms(z[j : j + 1], j, 0, e.size - 2)
                 cu.append(tu[0])
@@ -420,7 +436,7 @@ class GrowthComponent:
             seg = e[first[j] : last[j] + 2]
             h.append(np.diff(seg).reshape(sh))
             clo.append(seg[:-1].reshape(sh))
-        gl, gh = self.g_lo, self.g_hi
+        gl, gh = self.J_lo, self.J_hi
         upper = np.full(cshape, np.inf)
         lower = np.full(cshape, -np.inf)
         offs_u, offs_l = [], []
@@ -433,7 +449,7 @@ class GrowthComponent:
                 np.minimum(upper, vu + ru, out=upper)
                 np.maximum(lower, vl + rl, out=lower)
             if self.final == "lp":
-                # cone from vertex v, inside the cell: slope g_hi_j (upper) / g_lo_j (lower)
+                # cone from vertex v, inside the cell: slope J_hi_j (upper) / J_lo_j (lower)
                 # where v_j is the lower edge, the other bound where it is the upper edge
                 su = np.where(b == 0, gh, gl)
                 sl_ = np.where(b == 0, gl, gh)
@@ -467,7 +483,7 @@ class GrowthComponent:
                 sh = [1] * n
                 sh[j] = e.size - 1
                 h.append(np.diff(e).reshape(sh))
-            gl, gh = self.g_lo, self.g_hi
+            gl, gh = self.J_lo, self.J_hi
             cache = []
             for b in self._corners:
                 sl = tuple(slice(int(b[j]), int(b[j]) + P.shape[j]) for j in range(n))

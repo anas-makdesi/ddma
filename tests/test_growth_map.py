@@ -86,7 +86,7 @@ def test_same_as_bounded_derivative_model_growth():
     A_lo, A_hi = np.array([[-1.0]]), np.array([[1.0]])
     B_lo, B_hi = np.array([[0.3]]), np.array([[0.3]])
     M = BoundedDerivativeModel.from_data(
-        X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, d_lo=0, d_hi=0, method="growth", local="slab"
+        X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, w_lo=0, w_hi=0, method="growth", local="slab"
     )
     G = GrowthMap.from_data(np.c_[X, U], Xn[:, 0], P, [-1.0, 0.3], [1.0, 0.3], 0, 0)
     q = np.array([[0.1], [0.5], [-0.7]]), np.array([[0.2], [-0.4], [0.9]])

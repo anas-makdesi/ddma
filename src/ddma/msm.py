@@ -3,14 +3,14 @@
 Setting (Makdesi, Girard, Fribourg, "Data-driven models of monotone systems", IEEE TAC):
 data (z_k, y_k), k in K, satisfy
 
-    y_k in F(z_k) = f(z_k) + [d_lo, d_hi],
+    y_k in F(z_k) = f(z_k) + [w_lo, w_hi],
 
 with f: R^n -> R^m monotone and unknown, and the disturbance bounds known. The
 minimal simulating map is the interval-valued map
 
-    S_m(z) = [ sup{ y_k - (d_hi - d_lo) : z_k <= z },  inf{ y_k + (d_hi - d_lo) : z <= z_k } ],
+    S_m(z) = [ sup{ y_k - (w_hi - w_lo) : z_k <= z },  inf{ y_k + (w_hi - w_lo) : z <= z_k } ],
 
-the tightest set-valued map containing every map f~ + [d_lo, d_hi] (f~ monotone)
+the tightest set-valued map containing every map f~ + [w_lo, w_hi] (f~ monotone)
 that is consistent with the data. Empty sup/inf give -inf/+inf.
 """
 
@@ -18,29 +18,30 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._deprecation import deprecated_attribute, renamed_keywords
 from ._signs import normalize_signs
 
 __all__ = ["MinimalSimulatingMap"]
 
 
-def _as_data(Z, Y):
+def _as_data(Z, R):
     Z = np.atleast_2d(np.asarray(Z, dtype=float))
-    Y = np.asarray(Y, dtype=float)
-    if Y.ndim == 1:
-        Y = Y[:, None]
-    if Z.shape[0] != Y.shape[0]:
-        raise ValueError(f"Z has {Z.shape[0]} rows but Y has {Y.shape[0]}")
-    if not (np.all(np.isfinite(Z)) and np.all(np.isfinite(Y))):
+    R = np.asarray(R, dtype=float)
+    if R.ndim == 1:
+        R = R[:, None]
+    if Z.shape[0] != R.shape[0]:
+        raise ValueError(f"Z has {Z.shape[0]} rows but R has {R.shape[0]}")
+    if not (np.all(np.isfinite(Z)) and np.all(np.isfinite(R))):
         raise ValueError("data must be finite")
-    return Z, Y
+    return Z, R
 
 
-def _as_bounds(d_lo, d_hi, m):
-    d_lo = np.broadcast_to(np.asarray(d_lo, dtype=float), (m,)).copy()
-    d_hi = np.broadcast_to(np.asarray(d_hi, dtype=float), (m,)).copy()
-    if np.any(d_lo > d_hi):
-        raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
-    return d_lo, d_hi
+def _as_bounds(w_lo, w_hi, m):
+    w_lo = np.broadcast_to(np.asarray(w_lo, dtype=float), (m,)).copy()
+    w_hi = np.broadcast_to(np.asarray(w_hi, dtype=float), (m,)).copy()
+    if np.any(w_lo > w_hi):
+        raise ValueError("disturbance bounds must satisfy w_lo <= w_hi")
+    return w_lo, w_hi
 
 
 class MinimalSimulatingMap:
@@ -49,13 +50,18 @@ class MinimalSimulatingMap:
     Parameters
     ----------
     Z : (K, n) array of inputs z_k.
-    Y : (K, m) array of outputs y_k (or (K,) for m = 1).
-    d_lo, d_hi : disturbance bounds, scalars or (m,) arrays.
+    R : (K, m) array of data targets r_k (or (K,) for m = 1; TAC 2024 writes y_k).
+    w_lo, w_hi : disturbance bounds, scalars or (m,) arrays.
     signs : optional (m, n) or (n,) monotonicity pattern (see ``ddma._signs``).
 
     Evaluation costs O(|K| n) per query point. For large data sets use
     :class:`ddma.PartitionedSimulatingMap`, which is computed once on a grid.
     """
+
+    # deprecated names (roadmap M1.6)
+    Y = deprecated_attribute("Y", "R")
+    d_lo = deprecated_attribute("d_lo", "w_lo")
+    d_hi = deprecated_attribute("d_hi", "w_hi")
 
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
     #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given
@@ -69,9 +75,10 @@ class MinimalSimulatingMap:
 
         return model_guarantee(self)
 
-    def __init__(self, Z, Y, d_lo=0.0, d_hi=0.0, signs=None):
-        self.Z, self.Y = _as_data(Z, Y)
-        self.d_lo, self.d_hi = _as_bounds(d_lo, d_hi, self.Y.shape[1])
+    @renamed_keywords(Y="R", d_lo="w_lo", d_hi="w_hi")
+    def __init__(self, Z, R, w_lo=0.0, w_hi=0.0, signs=None):
+        self.Z, self.R = _as_data(Z, R)
+        self.w_lo, self.w_hi = _as_bounds(w_lo, w_hi, self.R.shape[1])
         self.signs = normalize_signs(signs, self.m, self.n)
 
     @property
@@ -82,12 +89,12 @@ class MinimalSimulatingMap:
     @property
     def m(self) -> int:
         """Output dimension."""
-        return self.Y.shape[1]
+        return self.R.shape[1]
 
     @property
     def theta(self) -> np.ndarray:
-        """Width of the disturbance interval, d_hi - d_lo."""
-        return self.d_hi - self.d_lo
+        """Width of the disturbance interval, w_hi - w_lo."""
+        return self.w_hi - self.w_lo
 
     def bounds(self, z, chunk: int = 2_000_000) -> tuple[np.ndarray, np.ndarray]:
         """Lower and upper bounds of S_m at the query points ``z`` (M, n)."""
@@ -100,8 +107,8 @@ class MinimalSimulatingMap:
         if K == 0:
             return lower, upper
         step = max(1, chunk // max(1, K * self.n))
-        y_up = self.Y + self.theta
-        y_lo = self.Y - self.theta
+        y_up = self.R + self.theta
+        y_lo = self.R - self.theta
         for s in range(0, M, step):
             diff = self.Z[None, :, :] - z[s : s + step, None, :]  # (B, K, n): z_k - z
             for i in range(self.m):
@@ -154,11 +161,11 @@ class MinimalSimulatingMap:
     def f_bounds(self, z) -> tuple[np.ndarray, np.ndarray]:
         """Bounds on the unknown monotone function f itself.
 
-        f(z) lies in [S_lo(z) - d_lo, S_hi(z) - d_hi]
-        = [sup{y_k - d_hi : z_k <= z}, inf{y_k - d_lo : z <= z_k}].
+        f(z) lies in [S_lo(z) - w_lo, S_hi(z) - w_hi]
+        = [sup{y_k - w_hi : z_k <= z}, inf{y_k - w_lo : z <= z_k}].
         """
         lo, hi = self.bounds(z)
-        return lo - self.d_lo, hi - self.d_hi
+        return lo - self.w_lo, hi - self.w_hi
 
     def estimate(self, z) -> np.ndarray:
         """Midpoint of the f-bounds (set-membership estimate); nan where unbounded."""
@@ -171,25 +178,25 @@ class MinimalSimulatingMap:
     def merge(self, other: MinimalSimulatingMap) -> MinimalSimulatingMap:
         """Map of the union of both data sets; equals the intersection of both maps."""
         if not (
-            np.array_equal(self.d_lo, other.d_lo)
-            and np.array_equal(self.d_hi, other.d_hi)
+            np.array_equal(self.w_lo, other.w_lo)
+            and np.array_equal(self.w_hi, other.w_hi)
             and np.array_equal(self.signs, other.signs)
         ):
             raise ValueError("maps must share disturbance bounds and sign pattern")
         return MinimalSimulatingMap(
             np.vstack([self.Z, other.Z]),
-            np.vstack([self.Y, other.Y]),
-            self.d_lo,
-            self.d_hi,
+            np.vstack([self.R, other.R]),
+            self.w_lo,
+            self.w_hi,
             self.signs,
         )
 
     def is_consistent(self, tol: float = 1e-12) -> bool:
-        """Whether some monotone f + [d_lo, d_hi] can explain the data.
+        """Whether some monotone f + [w_lo, w_hi] can explain the data.
 
-        Equivalent to y_k in S_m(z_k) for every data point, i.e. y_k <= y_l + (d_hi - d_lo)
+        Equivalent to y_k in S_m(z_k) for every data point, i.e. y_k <= y_l + (w_hi - w_lo)
         whenever z_k <= z_l. A violation shows that the monotonicity assumption (or the
         sign pattern) or the disturbance bounds are wrong.
         """
         lo, hi = self.bounds(self.Z)
-        return bool(np.all((lo <= self.Y + tol) & (self.Y <= hi + tol)))
+        return bool(np.all((lo <= self.R + tol) & (self.R <= hi + tol)))

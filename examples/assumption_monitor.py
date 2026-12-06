@@ -154,7 +154,7 @@ def run(ctrl, sigma, Zd, Y, scenario, mode, seed=2):
                 ev["alarm"] = k
             if mon.needs_refit:  # widened: refit on all data with the widened bounds
                 Zs, Ys = mon.data()
-                sigma, ctrl = synthesize(Zs, Ys, mon.d_lo, mon.d_hi)
+                sigma, ctrl = synthesize(Zs, Ys, mon.w_lo, mon.w_hi)
                 mon.set_model(sigma.bounds, sigma.partition.contains)
                 ev["refits"].append((k, safe_fraction(ctrl)))
         x_prev, x = x, xn
@@ -175,8 +175,8 @@ def main(n_samples=200_000):
     chk = check_data(
         Zd,
         Y,
-        d_lo=D_LO,
-        d_hi=D_HI,
+        w_lo=D_LO,
+        w_hi=D_HI,
         signs=SIGNS,
         input_names=["v", "u"],
         output_names=["gap update", "speed update"],
