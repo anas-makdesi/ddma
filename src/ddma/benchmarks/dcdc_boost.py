@@ -1,0 +1,99 @@
+"""C1 ``dcdc_boost``: switched boost DC-DC converter.
+
+Source: Girard, Pola, Tabuada [girard2010approximately], Section 5.1 (read in the arXiv
+version 0807.5022). The state is :math:`x = (i_l, v_c)`, and
+:math:`\\dot x = A_p x + b` for the mode :math:`p \\in \\{1, 2\\}`, with
+
+.. math::
+
+    A_1 = \\begin{bmatrix} -\\frac{r_l}{x_l} & 0 \\\\ 0 & -\\frac{1}{x_c}\\frac{1}{r_0 + r_c}
+    \\end{bmatrix}, \\quad
+    A_2 = \\begin{bmatrix} -\\frac{1}{x_l}\\left(r_l + \\frac{r_0 r_c}{r_0 + r_c}\\right) &
+    -\\frac{1}{x_l}\\frac{r_0}{r_0 + r_c} \\\\ \\frac{1}{x_c}\\frac{r_0}{r_0 + r_c} &
+    -\\frac{1}{x_c}\\frac{1}{r_0 + r_c} \\end{bmatrix}, \\quad
+    b = \\begin{bmatrix} \\frac{v_s}{x_l} \\\\ 0 \\end{bmatrix},
+
+:math:`x_c = 70`, :math:`x_l = 3`, :math:`r_c = 0.005`, :math:`r_l = 0.05`, :math:`r_0 = 1`,
+:math:`v_s = 1` (per unit), sampling period :math:`\\tau = 0.5`. As in the source's
+computations, the entry uses the rescaled state :math:`(i_l, 5 v_c)`, in which the
+off-diagonal entries of :math:`A_2` become :math:`a_{12}/5` and :math:`5 a_{21}`. The
+specification is safety in :math:`[1.3, 1.7] \\times [5.7, 5.8]` (rescaled coordinates).
+SCOTS [rungger2016scots] and Dionysos [calbert2024dionysos] use the same model with the safe
+set :math:`[1.15, 1.55] \\times [5.45, 5.85]`. No reproduction script yet.
+"""
+
+import numpy as np
+
+from ._record import Benchmark, Box, FiniteSet, Noise, Source, Specification, System
+
+XC, XL, RC, RL, R0, VS = 70.0, 3.0, 0.005, 0.05, 1.0, 1.0
+TAU = 0.5
+SCALE = np.diag([1.0, 5.0])  # rescaled state (i_l, 5 v_c)
+
+_A1 = np.array([[-RL / XL, 0.0], [0.0, -1.0 / XC / (R0 + RC)]])
+_A2 = np.array(
+    [
+        [-(RL + R0 * RC / (R0 + RC)) / XL, -R0 / (R0 + RC) / XL],
+        [R0 / (R0 + RC) / XC, -1.0 / XC / (R0 + RC)],
+    ]
+)
+_B = np.array([VS / XL, 0.0])
+# matrices in the rescaled coordinates: A' = S A S^-1, b' = S b
+A1 = SCALE @ _A1 @ np.linalg.inv(SCALE)
+A2 = SCALE @ _A2 @ np.linalg.inv(SCALE)
+B = SCALE @ _B
+
+
+def dynamics(x, u, w):
+    """Vector field :math:`A_p x + b` in the rescaled state, ``u[:, 0]`` the mode 1 or 2."""
+    mode2 = (u[:, 0] == 2)[:, None]
+    return np.where(mode2, x @ A2.T, x @ A1.T) + B
+
+
+def benchmark() -> Benchmark:
+    """The boost DC-DC converter of [girard2010approximately]."""
+    safe = Box([1.3, 5.7], [1.7, 5.8])
+    return Benchmark(
+        id="dcdc_boost",
+        catalogue_id="C1",
+        title="Switched boost DC-DC converter",
+        system=System(
+            dynamics,
+            "continuous",
+            n_x=2,
+            n_u=1,
+            n_w=0,
+            tau=TAU,
+            state_names=("i_l", "5 v_c"),
+            input_names=("mode",),
+        ),
+        sets={"X": safe, "U": FiniteSet([[1.0], [2.0]])},
+        noise=Noise(),
+        spec=Specification(
+            "safety",
+            {"safe": safe},
+            description="keep the state in [1.3, 1.7] x [5.7, 5.8] (rescaled coordinates); the "
+            "physical guarantee is this set enlarged by the precision epsilon",
+        ),
+        tags={"linear", "switched", "incrementally_stable", "continuous_time"},
+        source=Source(
+            "girard2010approximately",
+            "Section 5.1, unnumbered equations",
+            "read in arXiv 0807.5022; also [rungger2016scots], [calbert2024dionysos], "
+            "[kazemi2024datadriven] with other sets",
+        ),
+        setup={
+            "parameters": {"x_c": XC, "x_l": XL, "r_c": RC, "r_l": RL, "r_0": R0, "v_s": VS},
+            "tau": TAU,
+            "lyapunov_M": [[1.0224, 0.0084], [0.0084, 1.0031]],
+            "eta_bound": "eta <= epsilon / 145",
+        },
+        reported={"kappa": 0.014, "states_eta_1_over_4000_sqrt2": 642001},
+        status="verified",
+        notes=(
+            "Read in the arXiv version 0807.5022 of the paper, not the TAC version.",
+            "The state set X is the safe set; the paper states no larger domain.",
+            "Kazemi et al. [kazemi2024datadriven] use a reach-and-stay variant on "
+            "X = [0.65, 1.65] x [4.95, 5.95] (not part of this entry).",
+        ),
+    )

@@ -145,3 +145,4 @@ The examples use random data, so the two languages draw different samples and pr
 | `b = ddma.benchmarks.get(id)` (a `Benchmark` record) | `b = ddma.benchmarks.entry(id)` (a struct with the same fields) | dynamics ≤ 1e-12 relative, sets, tags and source exact (`matlab/tests/run_benchmark_tests.m`) |
 | `b.system(x, u, w)`, `b.system.simulate(x0, U, W)` | `b.system.dynamics(X, U, W)`, `ddma.benchmarks.simulate(b, x0, U, W)` | as above |
 | `Box(lo, hi)` | `ddma.benchmarks.box(lo, hi)` (struct with `lo`, `hi`) | exact |
+| `FiniteSet(points)` | `ddma.benchmarks.finite_set(points)` (struct with `points`) | exact |

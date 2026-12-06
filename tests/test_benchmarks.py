@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from ddma import benchmarks
-from ddma.benchmarks import Benchmark, Box, Noise, Specification, System
+from ddma.benchmarks import Benchmark, Box, FiniteSet, Noise, Specification, System
 
 ROOT = Path(__file__).resolve().parents[1]
 BIB_KEYS = set(re.findall(r"^@\w+\{([^,\s]+),", (ROOT / "docs/references.bib").read_text(), re.M))
@@ -35,11 +35,20 @@ def test_registry():
         "acc2d_l4dc",
         "acc3d_adhs",
         "acc3d_tac",
+        "acc_force_ifac",
+        "dcdc_boost",
         "lorenz_tac",
+        "lotka_volterra_2d",
+        "nonlinear_chain_10d",
         "scalar_map_tac",
         "scalar_map_thesis",
+        "thermal_two_zone",
+        "unicycle_mpc_online",
+        "unicycle_mpc_safe",
+        "vehicle3d_ct_saoud",
+        "vehicle_ct_saoud",
     ]
-    assert benchmarks.ids(tag="bounded_derivatives") == ["lorenz_tac", "scalar_map_thesis"]
+    assert benchmarks.ids(tag="linear") == ["dcdc_boost", "thermal_two_zone"]
     with pytest.raises(KeyError, match="unknown benchmark"):
         benchmarks.get("nope")
 
@@ -49,7 +58,7 @@ def test_entry_is_consistent(bid):
     b = benchmarks.get(bid)
     assert isinstance(b, Benchmark) and b.id == bid
     assert b.source.key in BIB_KEYS
-    assert re.search(r"eq\. \(\d", b.source.location), "cite the equation"
+    assert re.search(r"eqs?\. \(\d|unnumbered", b.source.location), "cite the equation"
     for key in re.findall(r"\[(\w+)\]", b.source.notes + " ".join(b.notes)):
         assert key in BIB_KEYS
     s = b.system
@@ -60,11 +69,38 @@ def test_entry_is_consistent(bid):
     assert (b.noise.process.dim if b.noise.process else 0) == s.n_w
     for box in b.spec.sets.values():
         assert box.dim == s.n_x
-    X, U, Xn = b.sample_data(np.random.default_rng(0), 7)
-    assert Xn.shape == (7, s.n_r) and np.all(np.isfinite(Xn))
+    assert b.status == "verified" or b.notes, "a partial entry says what is missing"
+    if s.time == "continuous":
+        with pytest.raises(NotImplementedError):
+            b.sample_data(np.random.default_rng(0), 7)
+    elif _bounded(b):
+        X, U, Xn = b.sample_data(np.random.default_rng(0), 7)
+        assert Xn.shape == (7, s.n_r) and np.all(np.isfinite(Xn))
+
+
+def _bounded(b):
+    """Whether the data domains of ``b`` are bounded (an unstated set is unbounded)."""
+    if b.system.n_x == 0:
+        sets = [b.sets["Z"]]
+    else:
+        sets = [b.sets.get("X_data", b.sets["X"]), b.sets.get("U_data", b.sets["U"])]
+    return all(not isinstance(v, Box) or np.all(np.isfinite([v.lo, v.hi])) for v in sets)
 
 
 @pytest.mark.parametrize("bid", [b for b in ALL if benchmarks.get(b).system.time != "map"])
+def test_vector_field_or_successor_is_finite(bid):
+    b = benchmarks.get(bid)
+    rng = np.random.default_rng(3)
+    X = b.sets["X"].sample(rng, 50)
+    U = b.sets["U"].sample(rng, 50) if _bounded(b) else rng.uniform(-1, 1, (50, b.system.n_u))
+    out = b.system(X, U, b.noise.sample(rng, 50))
+    assert out.shape == (50, b.system.n_x) and np.all(np.isfinite(out))
+
+
+@pytest.mark.parametrize(
+    "bid",
+    [b for b in ALL if benchmarks.get(b).system.time == "discrete" and _bounded(benchmarks.get(b))],
+)
 def test_entry_simulates(bid):
     b = benchmarks.get(bid)
     rng = np.random.default_rng(1)
@@ -234,3 +270,128 @@ def test_box_and_noise():
     noise = Noise(distribution=Gauss())
     assert noise.kind == "stochastic"
     assert noise.sample(np.random.default_rng(0), 4).shape == (4, 2)
+
+
+def test_finite_set():
+    P = FiniteSet([[1.0], [2.0]])
+    assert P.dim == 1 and P == FiniteSet([1.0, 2.0])
+    np.testing.assert_array_equal(P.contains([[1.0], [1.5], [2.0]]), [True, False, True])
+    assert set(P.sample(np.random.default_rng(0), 50)[:, 0]) == {1.0, 2.0}
+    with pytest.raises(ValueError):
+        FiniteSet(np.zeros((0, 2)))
+
+
+def _jacobian(f, x, u, h=1e-6):
+    """Central-difference Jacobians of f(x, u) (zero disturbance) at the rows of x, u."""
+    K, n, m = x.shape[0], x.shape[1], u.shape[1]
+    w = np.zeros((K, 0))
+    Jx, Ju = np.empty((K, n, n)), np.empty((K, n, m))
+    for j in range(n):
+        e = np.zeros(n)
+        e[j] = h
+        Jx[:, :, j] = (f(x + e, u, w) - f(x - e, u, w)) / (2 * h)
+    for j in range(m):
+        e = np.zeros(m)
+        e[j] = h
+        Ju[:, :, j] = (f(x, u + e, w) - f(x, u - e, w)) / (2 * h)
+    return Jx, Ju
+
+
+def test_lotka_volterra_meets_printed_derivative_bounds():
+    """With a11 = a22 = 1.2 the printed bounds hold on X and are tight; without, they fail."""
+    b = benchmarks.get("lotka_volterra_2d")
+    rng = np.random.default_rng(4)
+    X, U = b.sets["X"].sample(rng, 2000), b.sets["U"].sample(rng, 2000)
+    Jx, Ju = _jacobian(b.system.dynamics, X, U)
+    d = Jx[:, [0, 1], [0, 1]]
+    off = Jx[:, [0, 1], [1, 0]]
+    tol = 1e-6
+    assert d.min() >= -1.9 - tol and d.max() <= 0.7 + tol
+    assert off.min() >= -0.3 - tol and off.max() <= -0.1 + tol
+    np.testing.assert_allclose(Ju, np.broadcast_to(np.eye(2), Ju.shape), atol=1e-8)
+    corners = np.array([[1.5, 1.5], [0.5, 0.5]])
+    Jc, _ = _jacobian(b.system.dynamics, corners, np.zeros((2, 2)))
+    np.testing.assert_allclose(Jc[:, 0, 0], [-1.9, 0.7], atol=1e-6)
+
+
+def test_nonlinear_chain_meets_printed_derivative_bounds():
+    b = benchmarks.get("nonlinear_chain_10d")
+    rng = np.random.default_rng(5)
+    X, U = b.sets["X"].sample(rng, 200), rng.uniform(-1, 1, (200, 10))
+    Jx, Ju = _jacobian(b.system.dynamics, X, U)
+    i = np.arange(10)
+    np.testing.assert_allclose(Jx[:, i, i], 0.5, atol=1e-8)
+    assert np.abs(Jx[:, i, (i - 1) % 10]).max() <= 0.1 + 1e-8
+    assert np.abs(Jx[:, i, (i + 1) % 10]).max() <= 0.1 + 1e-8
+    mask = np.ones((10, 10), bool)
+    mask[i, i] = mask[i, (i - 1) % 10] = mask[i, (i + 1) % 10] = False
+    assert np.abs(Jx[:, mask]).max() < 1e-8
+    np.testing.assert_allclose(Ju, np.broadcast_to(np.eye(10), Ju.shape), atol=1e-8)
+
+
+def test_thermal_two_zone_matrices():
+    b = benchmarks.get("thermal_two_zone")
+    eye, zero = np.eye(2), np.zeros((2, 2))
+    np.testing.assert_array_equal(b.system(eye, zero, zero), [[0.85, 0.05], [-0.25, 0.60]])
+    np.testing.assert_array_equal(b.system(zero, eye, zero), [[0.15, 0.0], [0.0, 0.10]])
+    np.testing.assert_allclose(b.system(zero, zero, eye), 0.1 * eye)
+
+
+def test_acc_force_ifac_is_monotone_in_state_and_input():
+    """In the coordinates (z, h, v_f) the Euler step is nondecreasing in x and u."""
+    b = benchmarks.get("acc_force_ifac")
+    rng = np.random.default_rng(6)
+    X, U, W = b.sets["X"].sample(rng, 500), b.sets["U"].sample(rng, 500), b.noise.sample(rng, 500)
+    base = b.system(X, U, W)
+    for j in range(3):
+        dx = np.zeros(3)
+        dx[j] = 0.01
+        assert np.all(b.system(X + dx, U, W) >= base - 1e-12)
+    assert np.all(b.system(X, U + 10.0, W) >= base - 1e-12)
+    # saturations: a follower at rest under braking stays at rest
+    x = np.array([[-20.0, -30.0, 0.0]])
+    assert b.system(x, [[-1000.0]], [[0.0]])[0, 2] == 0.0
+
+
+def test_vehicle_entries():
+    b2, b3 = benchmarks.get("vehicle_ct_saoud"), benchmarks.get("vehicle3d_ct_saoud")
+    M, F0, F2 = 1370.0, 51.0709, 0.4161
+    f = b2.system(np.array([10.0, 5.0]), np.array([1000.0]), np.array([7.0]))
+    np.testing.assert_allclose(f, [7.0 - 5.0, (1000.0 - F0 - F2 * 25.0) / M])
+    assert b2.system(np.array([10.0, 0.0]), np.array([-500.0]), np.array([0.0]))[1] == 0.0
+    # 3D: leader saturates at v_max = 15 when pushed further
+    f = b3.system(np.array([10.0, 5.0, 15.0]), np.array([0.0]), np.array([2687.9]))
+    assert f[0] == 10.0 and f[2] == 0.0
+    f = b3.system(np.array([10.0, 5.0, 8.0]), np.array([0.0]), np.array([500.0]))
+    np.testing.assert_allclose(f[2], (500.0 - F0 - F2 * 64.0) / M)
+
+
+def test_dcdc_boost_matrices():
+    """The rescaled matrices follow from the printed formulas (Girard et al., Section 5.1)."""
+    b = benchmarks.get("dcdc_boost")
+    xc, xl, rc, rl, r0, vs = 70.0, 3.0, 0.005, 0.05, 1.0, 1.0
+    zero = np.zeros(2)
+    for p, A in [
+        (1, [[-rl / xl, 0.0], [0.0, -1 / xc / (r0 + rc)]]),
+        (
+            2,
+            [
+                [-(rl + r0 * rc / (r0 + rc)) / xl, -r0 / (r0 + rc) / xl / 5],
+                [5 * r0 / (r0 + rc) / xc, -1 / xc / (r0 + rc)],
+            ],
+        ),
+    ]:
+        b0 = b.system(zero, np.array([float(p)]))
+        np.testing.assert_allclose(b0, [vs / xl, 0.0])
+        cols = [b.system(np.eye(2)[j], np.array([float(p)])) - b0 for j in range(2)]
+        np.testing.assert_allclose(np.column_stack(cols), A, rtol=1e-12)
+    assert b.sets["U"] == FiniteSet([[1.0], [2.0]])
+
+
+def test_unicycle_online_is_euler_of_safe_vector_field():
+    s, o = benchmarks.get("unicycle_mpc_safe"), benchmarks.get("unicycle_mpc_online")
+    rng = np.random.default_rng(7)
+    X, U, W = o.sets["X"].sample(rng, 100), o.sets["U"].sample(rng, 100), o.noise.sample(rng, 100)
+    np.testing.assert_allclose(o.system(X, U, W), X + 0.2 * s.system(X, U, W))
+    f = s.system(np.array([0.0, 0.0, 0.0]), np.array([0.5, np.pi / 4]))
+    np.testing.assert_allclose(f, [0.5, 0.0, 0.5 / 0.1])

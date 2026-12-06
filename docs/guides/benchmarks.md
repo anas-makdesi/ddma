@@ -38,9 +38,23 @@ set classes. Do not import them outside the benchmark suite.
 | `acc2d_l4dc` | A1 | cruise control, leader at constant speed, $n_x = 2$, $n_u = 1$ | none | safety | L4DC 2021, Sec. 5.1, eq. (4) |
 | `acc3d_adhs` | A2 | cruise control, $n_x = 3$, $n_u = 1$, coordinates $(d, v_1, -v_2)$ | $w \in [-0.1, 0.1]^3$, additive | assume-guarantee (8) | ADHS 2021, Sec. 5, eq. (7) |
 | `acc3d_tac` | A3 | cruise control with known part $g$ and unknown monotone part | $w \in [-2, 2]$, through $T_0$ | assume-guarantee (39) | TAC 2024, Sec. V-B, eq. (38) |
+| `vehicle_ct_saoud` | A4 | vehicle following, continuous time ($\tau = 0.5$), $n_x = 2$ | leader velocity $d \in [0, 15]$ | safety (lower closed) | complete abstractions, Sec. VI, eq. (30) |
+| `vehicle3d_ct_saoud` | A4 | as above with the leader velocity as a state, $n_x = 3$ | leader force | safety (lower closed) | complete abstractions, Sec. VI, eq. (31) |
+| `acc_force_ifac` | A5 | cruise control with force inputs, Euler $\tau = 0.8$, coordinates $(-v_l, -d, v_f)$ | leader force $w \in [-0.3 mg, 0.2 mg]$ | safety (lower closed) | IFAC 2026, Sec. 6, eqs. (14)–(17) |
 | `lorenz_tac` | A6 | controlled Lorenz system, Euler step $T_0 = 0.01$ | $w \in [-0.5, 0.5]^3$, through $T_0$ | maximal controlled invariant in $X$ | TAC 2024, Sec. V-C, eq. (40) |
 | `scalar_map_tac` | A7 | static monotone map on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | TAC 2024, Sec. V-A, eq. (37) |
 | `scalar_map_thesis` | A7 | static map with bounded derivatives on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | thesis, Sec. 3.4, eq. (3.36) |
+| `lotka_volterra_2d` | A8 | competitive Lotka-Volterra, $n_x = n_u = 2$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.1 |
+| `nonlinear_chain_10d` | A9 | ring of ten coupled nonlinear units | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2 |
+| `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
+| `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
+| `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
+| `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
+
+Continuous-time entries (`system.time == "continuous"`) give the vector field and, in
+`system.tau`, the sampling period the source used. They cannot draw data yet
+(`sample_data` raises): the source does not always say how it discretised, and the
+sampled-data model comes with the core system classes (M1).
 
 Deviations from the printed sources are recorded in each entry's `notes`:
 
@@ -48,8 +62,38 @@ Deviations from the printed sources are recorded in each entry's `notes`:
   The Jacobian bounds printed in the same section and the true disturbance bound
   $w T_0 = 0.005$ fit $x + (\sigma(y - x) + w_1) T_0$, the standard Lorenz form, which the
   entry and `reproductions/tac_lorenz.py` use.
-- `acc2d_l4dc` is marked *partial*: the paper does not state the input set; the entry uses
-  $U = [-0.4 g, 0.4 g]$ from the original experiment script, as the reproduction does.
+- `lotka_volterra_2d`: the printed equation omits the self-competition terms
+  $a_{11} = a_{22} = 1.2$ that the paper lists. Only with them does the printed derivative
+  bound $\partial f_i / \partial x_i \in [-1.9, 0.7]$ hold (and is tight) on $X$; the entry
+  uses them. To confirm with the author.
+- `vehicle3d_ct_saoud`: eq. (31) prints $\beta(u, v_2)$ and $\gamma(d, v_1)$; the text
+  makes $v_1$ the follower and $v_2$ the leader, so the entry uses $\beta(u, v_1)$ and
+  $\gamma(d, v_2)$. To confirm with the author.
+
+### Partial entries: what is missing
+
+| ID | missing in the source |
+|---|---|
+| `acc2d_l4dc` | input set (taken from the original experiment script) |
+| `vehicle_ct_saoud`, `vehicle3d_ct_saoud` | state set (read from the grid sizes and a reported volume), role of $d_1 = 10$ m in Table I, the discretisation used for $\tau = 0.5$ |
+| `acc_force_ifac` | how the Euler step treats the velocity saturations; the symbol $a$ in eq. (16) |
+| `lotka_volterra_2d` | the terms $a_{11}, a_{22}$ in the printed equation (see above) |
+| `nonlinear_chain_10d` | the input set (the entry's $U$ is unbounded, so it cannot draw data) |
+| `unicycle_mpc_safe`, `unicycle_mpc_online` | obstacle and region coordinates (figures only); the Euler step of the 2023 paper |
+
+### Not entered yet
+
+These catalogue systems are not in the suite, because a value could not be read at its
+source:
+
+- **C2, vehicle path planning** (Reissig, Weber, Rungger 2017): the obstacle list is printed
+  in none of the papers checked, and the examples section of the original paper could not be
+  opened. The Dionysos documentation shows a variant on $[0, 4] \times [0, 10]$ with a
+  different target, so it cannot stand in for the original.
+- **L1 to L3** (Kazemi et al. 2024, Hashimoto et al. 2022, Alanwar et al. 2023): to be
+  entered with their methods (roadmap M2, M3), whose reproductions read the same sections;
+  L2 and L3 also need the published versions read.
+- **L4 and S1 to S6**: stochastic (roadmap M4).
 
 ## The record
 
@@ -58,8 +102,8 @@ later entries fit without changing it:
 
 - `system.time` is `"discrete"`, `"continuous"` or `"map"` (a static map with no state);
   `system.known_part` holds a known part $g$ when the source has one.
-- Sets are objects with `dim`, `contains` and `sample`; zonotopes or polytopes add a new set
-  type, not a new field.
+- Sets are objects with `dim`, `contains` and `sample`: boxes, and finite sets for the
+  modes of switched systems; zonotopes or polytopes add a new set type, not a new field.
 - `noise` separates the process disturbance $W$, measurement noise and, for stochastic
   systems, a distribution; `noise.kind` is `"none"`, `"bounded"` or `"stochastic"`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over
@@ -74,6 +118,8 @@ the set protocol of M3.
    `ddma/benchmarks/__init__.py`. Copy every value from the source and cite it in `source`
    (key of `docs/references.bib`, section and equation); a value that is not in the source
    goes in `notes` and makes the status `"partial"`.
+   The location cites the equation (`eq. (n)`), or says `unnumbered` when the source
+   prints the equation without a number.
 2. Write `matlab/+ddma/+benchmarks/<id>.m` with the same fields and add the ID to
    `ids.m`; regenerate the reference with `python matlab/tests/make_reference_benchmarks.py`.
 3. If a reproduction script exists, add a test in `tests/test_benchmarks.py` that compares
