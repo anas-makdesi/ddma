@@ -118,6 +118,12 @@ class FalsificationReport:
         )
 
 
+def _point(x):
+    """One state as given, with a column or row of shape (n, 1) / (1, n) made flat."""
+    a = np.asarray(x, dtype=float)
+    return a.ravel() if a.ndim > 1 and 1 in a.shape else a
+
+
 def _points(S, rng, n):
     if not hasattr(S, "sample"):
         raise TypeError("the set must be Sampleable, or give the states explicitly")
@@ -215,7 +221,7 @@ def check_relation(
             succ = abst.successors(x_a, u_a)
             if functional:
                 q = functional_image(w, x_next)
-                if q is not None and np.any(np.asarray(succ) == q):
+                if q is not None and any(np.array_equal(s, q) for s in succ):
                     return True
             elif any(w.contains(x_next, s) for s in succ):
                 return True
@@ -259,7 +265,7 @@ def check_relation(
                         if x_next is None:
                             violate(Counterexample("not_enabled", x, x_a, u_a, u_c))
                             break
-                        x_next = np.asarray(x_next, dtype=float)
+                        x_next = _point(x_next)
                         if not related_next(x_next, x_a, [u_a]):
                             violate(Counterexample("move", x, x_a, u_a, u_c, x_next))
         else:  # simulation, concrete on the left: any enabled u_a may answer
@@ -269,7 +275,7 @@ def check_relation(
                     if x_next is None:
                         break  # u_c not enabled at x: nothing to match
                     rep.n_moves += 1
-                    x_next = np.asarray(x_next, dtype=float)
+                    x_next = _point(x_next)
                     if not related_next(x_next, x_a, enabled):
                         violate(Counterexample("move", x, x_a, None, u_c, x_next))
     return rep

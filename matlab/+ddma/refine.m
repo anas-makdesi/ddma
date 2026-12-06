@@ -45,7 +45,23 @@ if isempty(r.witness) || isempty(r.interface)
     error('ddma:refine', 'refinement needs the relation''s witness and interface');
 end
 if (isnumeric(ctrl) || islogical(ctrl)) && ~isempty(ctrl)
-    M = logical(ctrl); raw = @(q) find(M(q, :));
+    M = logical(ctrl);
+    if isfield(a.abstract.state_space, 'n') && size(M, 1) ~= a.abstract.state_space.n
+        error('ddma:refine', 'the allowed matrix has %d rows, the abstraction %d states', ...
+            size(M, 1), a.abstract.state_space.n);
+    end
+    raw = @(q) find(M(q, :));
+elseif isstruct(ctrl) && isfield(ctrl, 'lazy') && isfield(ctrl, 'domain')
+    % lazy abstraction (ddma.safety): input p is allowed at q when every successor is in
+    % the domain, as in ddma.controller_input
+    if ~isfield(a.abstract, 'successors')
+        error('ddma:refine', 'a lazy controller needs the abstract successors');
+    end
+    if numel(ctrl.domain) ~= a.abstract.state_space.n
+        error('ddma:refine', 'the controller was synthesised on another abstraction');
+    end
+    T = a.abstract; dom = ctrl.domain;
+    raw = @(q) lazy_allowed(T, dom, q);
 elseif isstruct(ctrl) && isfield(ctrl, 'allowed_inputs')
     raw = ctrl.allowed_inputs;
 else
@@ -115,6 +131,15 @@ end
 m = pick_state(r.witness, allowed, x, cand);
 end
 
+function ps = lazy_allowed(T, dom, q)
+ps = [];
+if ~dom(q), return, end
+en = T.enabled(q);
+for p = en(:)'
+    if all(dom(T.successors(q, p))), ps(end + 1) = p; end %#ok<AGROW>
+end
+end
+
 function p = only_enabled(p, en)
 p = p(ismember(p, en));
 end
@@ -132,6 +157,7 @@ end
 function [u, ua] = choose(r, allowed, static, x, m, pick)
 u = []; ua = [];
 if nargin < 6 || isempty(pick), pick = 'center'; end
+if isnumeric(x) && iscolumn(x) && numel(x) > 1, x = x'; end
 if static
     xa = ddma.internal.witness_image(r.witness, x);
 else

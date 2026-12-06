@@ -122,8 +122,8 @@ class RefinedController:
         allowed = list(self.controller.allowed_inputs(x_a))
         abst = self.abstraction.abstract
         if hasattr(abst, "enabled") and allowed:
-            en = set(np.asarray(abst.enabled(x_a)).tolist())
-            allowed = [u for u in allowed if np.asarray(u).tolist() in en]
+            en = list(abst.enabled(x_a))
+            allowed = [u for u in allowed if any(np.array_equal(u, e) for e in en)]
         return allowed
 
     def _related(self, x_c, candidates):
@@ -224,11 +224,14 @@ class RefinedController:
         """Run the concrete closed loop from ``x0`` for at most ``steps`` steps.
 
         ``simulator(x_c, u_c, rng)`` returns one concrete successor (the user's model of the
-        real system, disturbance included). Stops early when the controller has no input.
-        Returns ``(states, inputs)`` as arrays (``len(states) == len(inputs) + 1``).
+        real system, disturbance included). Stops early when the controller has no input;
+        raises :class:`~ddma.core.RelationError` when the simulator returns None. Returns
+        ``(states, inputs)`` as arrays (``len(states) == len(inputs) + 1``).
         """
         rng = np.random.default_rng() if rng is None else rng
         x = np.asarray(x0, dtype=float)
+        if x.ndim > 1 and 1 in x.shape:
+            x = x.ravel()
         xs, us = [x], []
         memory = self.start(x)
         if not self.static and memory is None:
@@ -237,7 +240,12 @@ class RefinedController:
             u, u_a = self.choose(x, memory, pick, rng)
             if u is None:
                 break
-            x_next = np.asarray(simulator(x, u, rng), dtype=float)
+            x_next = simulator(x, u, rng)
+            if x_next is None:  # the simulator says u is not enabled at x
+                raise RelationError("the simulator refused the refined input (not enabled)")
+            x_next = np.asarray(x_next, dtype=float)
+            if x_next.ndim > 1 and 1 in x_next.shape:
+                x_next = x_next.ravel()
             memory = self.update(memory, u_a, x_next)
             xs.append(x_next)
             us.append(np.asarray(u, dtype=float))
@@ -288,6 +296,10 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     if r.witness is None or r.interface is None:
         raise ValueError("refinement needs the relation's witness and interface")
     ctrl = _as_abstract_controller(controller)
+    own = getattr(controller, "abstraction", None)
+    target = getattr(abstraction.abstract, "abstraction", None)
+    if own is not None and target is not None and own is not target:
+        raise ValueError("the controller was synthesised on another abstraction")
     static = isinstance(r.witness, FunctionalWitness)
     if not static and not hasattr(abstraction.abstract, "successors"):
         raise TypeError("a dynamic refinement needs abstract successors (finite dynamics)")

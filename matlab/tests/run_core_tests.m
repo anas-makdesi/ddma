@@ -217,6 +217,36 @@ c1 = rep.counterexamples(1);
 qn = ddma.internal.witness_image(a.relation.witness, c1.x_c_next);
 nfail = nfail + check(isempty(qn) || ~any(a.abstract.successors(c1.x_a, c1.u_a) == qn), ...
     'counterexample is genuine');
+% code-review fixes: column states, a lazy controller, a finite simulation toy
+v = rc.choose([0.5; 0.5], [], 'center');
+nfail = nfail + check(isequal(v, ddma.controller_input(A, allowed, [0.5, 0.5])), 'column state');
+rep = ddma.check_relation(a, @(x, u) (0.5 * x + 0.2 * u(1) + 0.255)', 'states', [0.5 0.5]);
+nfail = nfail + check(~rep.refuted && rep.n_moves > 0, 'column successor is one state');
+Al = ddma.abstraction(Xe, Ue, S, [], [], [], true);
+[~, al] = ddma.safety(Al, true(prod(Al.shapeX), 1));
+rl = ddma.refine(al, ddma.as_abstraction(Al, S));
+same_lazy = true;
+for k = 1:81
+    same_lazy = same_lazy && isequal(rl.choose(P(k, :), [], 'center'), rc.choose(P(k, :), [], 'center'));
+end
+nfail = nfail + check(same_lazy, 'lazy controller refines to the same inputs');
+nfail = nfail + check(raises(@() ddma.refine(allowed(1:end - 1, :), a)), 'wrong-size controller refused');
+par = struct('type', 'witness', 'name', 'parity');
+par.abstract_state = @(x) mod(x - 1, 2) + 1; par.contains = @(xc, xa) mod(xc - 1, 2) + 1 == xa;
+Sc = ddma.system_record('state_space', ddma.index_set(4), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_c');
+Sa = ddma.system_record('state_space', ddma.index_set(2), 'input_space', ddma.index_set(2), ...
+    'output_space', ddma.index_set(1), 'output', @(x) 1, 'name', 'T_a');
+Sa.enabled = @(q) [1 2]; Sa.successors = @(q, p) 3 - q;
+srel = ddma.relation('simulation', 'concrete', 'output_match', ddma.output_match('equal'), 'witness', par);
+gs = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'simulation', 'left', 'concrete'));
+sa = ddma.abstraction_record(Sc, Sa, srel, {gs}, ddma.method_record('toy'));
+rep = ddma.check_relation(sa, @(x, u) mod(x, 4) + 1, 'n', 20, 'concrete_inputs', 2);
+nfail = nfail + check(~rep.refuted && rep.n_moves == 40, 'finite simulation toy holds');
+Sa.successors = @(q, p) q;
+sb = ddma.abstraction_record(Sc, Sa, srel, {gs}, ddma.method_record('toy'));
+rep = ddma.check_relation(sb, @(x, u) mod(x, 4) + 1, 'n', 20);
+nfail = nfail + check(rep.n_violations.move == 20, 'finite simulation toy refuted');
 % refusals: a lower abstraction (concrete on the left) only transfers the negative answer
 low = a; low.relation.left = 'concrete';
 nfail = nfail + check(raises(@() ddma.refine(allowed, low)), 'lower abstraction refused');

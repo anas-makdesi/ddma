@@ -51,8 +51,10 @@ if strcmp(r.kind, 'simulation')
     if isempty(o.states), X0 = C.initial.sample(o.n); else, X0 = X(C.initial.contains(X), :); end
     for i = 1:size(X0, 1)
         rel = related(w, functional, X0(i, :), cand);
-        if ~any(arrayfun(@(xa) in_set(T.initial, xa), rel))
-            xa0 = []; if ~isempty(rel), xa0 = rel(1); end
+        if functional, ok0 = ~isempty(rel) && in_set(T.initial, rel);
+        else, ok0 = any(arrayfun(@(xa) in_set(T.initial, xa), rel)); end
+        if ~ok0
+            xa0 = []; if ~isempty(rel), xa0 = rel(1, :); end
             violate('start', X0(i, :), xa0, [], [], []);
         end
     end
@@ -61,7 +63,7 @@ for i = 1:size(X, 1)
     x = X(i, :);
     rel = related(w, functional, x, cand);
     if isempty(rel), rep.skipped = rep.skipped + 1; continue, end
-    if functional, xa = rel(1); else, xa = rel(ddma.internal.rand_int(1, numel(rel))); end
+    if functional, xa = rel; else, xa = rel(ddma.internal.rand_int(1, numel(rel))); end
     rep.n_pairs = rep.n_pairs + 1;
     if ~isempty(r.output_match) && ~isequal(C.output(x), T.output(xa))
         violate('output', x, xa, [], [], []);
@@ -76,6 +78,7 @@ for i = 1:size(X, 1)
             for j = 1:size(U, 1)
                 for s = 1:o.successors
                     xn = sim(x, U(j, :));
+                    if iscolumn(xn) && numel(xn) > 1, xn = xn'; end
                     rep.n_moves = rep.n_moves + 1;
                     if isempty(xn)
                         violate('not_enabled', x, xa, ua, U(j, :), []); break
@@ -92,6 +95,7 @@ for i = 1:size(X, 1)
             for s = 1:o.successors
                 xn = sim(x, U(j, :));
                 if isempty(xn), break, end
+                if iscolumn(xn) && numel(xn) > 1, xn = xn'; end
                 rep.n_moves = rep.n_moves + 1;
                 if ~related_next(w, functional, T, xn, xa, en)
                     violate('move', x, xa, [], U(j, :), xn);
@@ -117,11 +121,15 @@ function tf = related_next(w, functional, T, xn, xa, uas)
 tf = false;
 for ua = uas(:)'
     succ = T.successors(xa, ua);
+    if isvector(succ) && ~isempty(succ) && (isempty(xa) || isscalar(xa)), succ = succ(:); end
     if functional
         q = ddma.internal.witness_image(w, xn);
-        tf = ~isempty(q) && any(succ == q);
+        tf = false;
+        if ~isempty(q)
+            for k = 1:size(succ, 1), tf = tf || isequal(succ(k, :), q); end
+        end
     else
-        tf = any(arrayfun(@(c) w.contains(xn, c), succ));
+        tf = any(arrayfun(@(k) w.contains(xn, succ(k, :)), 1:size(succ, 1)));
     end
     if tf, return, end
 end

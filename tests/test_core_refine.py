@@ -404,3 +404,66 @@ def test_refine_needs_equal_outputs_and_a_point_for_center():
     with pytest.raises(NotImplementedError, match="box answer"):
         rc(0)
     assert rc(0, pick="random", rng=np.random.default_rng(0)) in (0, 1)
+
+
+def test_review_fixes_shapes_vectors_and_mismatched_controllers(example):
+    a, rc = example["a"], refine(example["ctrl"], example["a"])
+    # a simulator returning a column is read as one state, not as a refutation
+    col = check_relation(
+        a, lambda x, u, rng: (0.5 * x + 0.2 * u[0] + 0.255)[:, None], states=[[0.5, 0.5]]
+    )
+    assert not col.refuted and col.n_moves > 0
+    # a state of the wrong dimension is an error, not a skipped pair
+    with pytest.raises(ValueError, match="dimension"):
+        check_relation(a, true_step, states=np.zeros((2, 5)))
+    # a simulator that refuses the input stops the closed loop with a clear error
+    with pytest.raises(RelationError, match="not enabled"):
+        rc.closed_loop([0.5, 0.5], lambda x, u, rng: None, 3)
+    # a controller synthesised on another abstraction is refused
+    other = SymbolicAbstraction(
+        example["Px"], example["A"].U, example["A"].sim_map
+    )  # same grid, different object
+    with pytest.raises(ValueError, match="another abstraction"):
+        refine(safety(other, np.ones(example["Px"].n_cells, bool)), a)
+
+
+def test_vector_states_and_inputs_compare_as_whole_points():
+    @dataclass(frozen=True, eq=False)
+    class Vec:
+        """Two abstract states (0,0) and (1,0) in R^2, identity witness on them."""
+
+        state_space: object = None
+        input_space: object = None
+        output_space: object = field(default_factory=lambda: IndexSet(1))
+        initial: object = None
+        name: str = "vec"
+        succ: tuple = ((0.0, 1.0), (2.0, 3.0))
+
+        def output(self, x):
+            return 0
+
+        def enabled(self, x):
+            return np.array([[0.0, 0.0], [1.0, 0.0]])
+
+        def successors(self, x, u):
+            return np.array(self.succ)
+
+        def to_dict(self):
+            return {"type": "system", "name": self.name}
+
+    conc, abst = Vec(name="T_c"), Vec(name="T_a")
+    r = Relation(
+        "alternating_simulation", "abstract", Equal(), witness=core.Identity(),
+        interface=SameInput(),
+    )  # fmt: skip
+    a = Abstraction(conc, abst, r, (Guarantee(RelationHolds(r)),), Method("toy"))
+    # (0, 5) shares a coordinate with (0, 1) but is no successor: refuted
+    rep = check_relation(a, lambda x, u, rng: np.array([0.0, 5.0]), states=[[0.0, 0.0]])
+    assert rep.n_violations["move"] == 2
+
+    class Vin:
+        def allowed_inputs(self, x_a):
+            return [np.array([1.0, 0.0]), np.array([5.0, 5.0])]
+
+    rc = refine(Vin(), a)
+    assert [list(u) for u, _ in rc.answers([0.0, 0.0])] == [[1.0, 0.0]]
