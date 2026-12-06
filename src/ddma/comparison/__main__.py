@@ -2,6 +2,7 @@
 
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
+                                [--show-skipped]
 """
 
 import argparse
@@ -19,6 +20,11 @@ def main(argv=None):
     p.add_argument("--json", help="write every run as JSON to this file")
     p.add_argument("--markdown", help="write the tables as Markdown to this file")
     p.add_argument("--list", action="store_true", help="list the registered methods and exit")
+    p.add_argument(
+        "--show-skipped",
+        action="store_true",
+        help="also list the runs that did not apply, with the reason",
+    )
     a = p.parse_args(argv)
     if a.list:
         for m in methods():
@@ -33,7 +39,7 @@ def main(argv=None):
             print(f"  {r.benchmark:18s} {r.method:48s} {r.status}{extra}", file=sys.stderr)
 
     res = compare(a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress)
-    md = res.coverage() + "\n" + res.to_markdown()
+    md = res.coverage() + "\n" + res.to_markdown(show_skipped=a.show_skipped)
     if a.markdown:
         with open(a.markdown, "w") as f:
             f.write(md)

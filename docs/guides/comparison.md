@@ -27,13 +27,21 @@ for every method, from the result's capabilities only:
 | task | result needs | shared metrics |
 |---|---|---|
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
-| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices` |
+| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
+
+A task also decides where it applies at all, before any method is asked: `model` needs a
+static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
+safety specification and box sets (continuous-time entries are not compared by any task
+yet). A result without the task's capabilities is reported without the task's metrics,
+with a note.
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
   domain where the model is bounded. For a sound model $\mu \ge 1$ (the value set
   contains $f(z) + W$); a value below 1 shows that the model is unsound. The harness estimates it with
-  uniform test points, so it applies to any model, not only to models on a grid.
+  uniform test points, so it applies to any model, not only to models on a grid. Read it
+  together with `bounded_fraction`: a model that declines to bound the hard part of the
+  domain gets a lower $\mu$ (M1 review, finding H3).
 - `soundness_rate` and `invariance_violation_rate` are empirical checks: random points
   whose true value falls outside the model, and random states of the set whose certified
   input leads outside the set for a random disturbance. A sound method scores 1 and 0. A
@@ -58,6 +66,31 @@ for every method, from the result's capabilities only:
   can be missed by every vertex (which is why the random check is folded in). The vertex
   metrics are not a soundness test for probabilistic or scenario-based guarantees: those
   tolerate a small violation set, and the vertices have probability zero.
+- `invariance_violation_rate_boundary` (and its `_vertices` form) repeats the one-step
+  check at states on the boundary of the set, found by bisection between a test state in
+  the set and one of the safe set outside it, using only `contains`. A set computed with
+  too small a disturbance fails only where a successor lies within about the size of $W$
+  of the set's boundary; for a slowly moving system those states lie near the boundary
+  too, where uniform states almost never fall. The part of the set's boundary that lies on
+  the boundary of the safe set is not sampled. On `lorenz_tac`, a symbolic set built with $W = 0$ is
+  larger than the sound one and scores 0 on both uniform checks (M1 review, finding H1).
+- `disturbance_margin` (entries with a disturbance) is the smallest factor by which $W$,
+  scaled about its centre, makes a vertex lead a tested state outside the set or the safe
+  set. A local search starts from the uniform and boundary states and perturbs the ones
+  closest to failing. At most 1 is a counterexample to a worst-case claim (0: a tested
+  state had no valid input); the built-in sets of `lorenz_tac` score 20, the $W = 0$ set
+  above scores 1. Scales up to 2 are tested one by one; above, a bisection that is exact
+  for a convex set and an additive disturbance (the successors at a smaller scale are
+  convex combinations of those at the larger scale and the nominal one) and a heuristic
+  for unions of cells, where it can overstate the margin. It is a search for
+  counterexamples (new, not from a source) and proves nothing.
+- Every successor check uses the safe set intersected with $X$, so a successor that
+  leaves $X$ while staying in the safe set also counts as a violation.
+- The guarantee column adds `vacuous: ...` when the result certifies nothing (no test point
+  in the set, a model bounded at no test point, a result without the task's
+  capabilities), and `refuted: ...` when a deterministic claim met a
+  counterexample (a soundness rate below 1, a violation rate above 0, or a margin of at
+  most 1). Both are also fields of each run in the JSON export.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
   estimated with uniform points in the safe set. It needs only `contains`, so sets of any
   shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
@@ -103,7 +136,9 @@ Markdown(res.to_markdown())
 
 The quick preset is small so that it runs on every CI build in seconds. `preset="full"`
 (about a minute and a half) is closer to the experiments of the sources; run it with
-`python -m ddma.comparison --preset full` or `pytest -m slow`.
+`python -m ddma.comparison --preset full` or `pytest -m slow`; add `--show-skipped` to list
+the runs that did not apply, with the reason. The one-step checks use up to
+`Budget.options["n_check"]` states (default 2,000).
 
 ## Adding a method
 

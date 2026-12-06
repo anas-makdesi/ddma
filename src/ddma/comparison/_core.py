@@ -188,6 +188,11 @@ class Budget:
     def __post_init__(self):
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
 
+    def __hash__(self):
+        # options is a mapping (unhashable); equal budgets need equal hashes, so leave it
+        # out rather than normalise arbitrary option values
+        return hash((self.n_data, self.cells, self.n_test, self.seed, len(self.options)))
+
 
 class Context:
     """What a method gets besides the benchmark: the budget and the shared data.
@@ -333,15 +338,33 @@ class Method:
 class Task:
     """What is computed, and how its shared metrics are estimated.
 
-    ``evaluate(benchmark, outcome, context) -> dict`` computes the task's metrics from the
-    outcome's result, the same way for every method. ``metrics`` lists the names it may
-    return (keys of :func:`metrics`).
+    - ``evaluate(benchmark, outcome, context) -> dict`` computes the task's metrics from
+      the outcome's result, the same way for every method.
+    - ``metrics`` lists the names it may return (keys of :func:`metrics`).
+    - ``applies(benchmark) -> str | None``: whether the task can be evaluated on the entry
+      at all (``None``) or why not. It is checked before the method's own ``applies``, so a
+      method need not repeat the task's structural needs (time domain, specification kind,
+      sets).
+    - ``capabilities``: the capability protocols the result must have for ``evaluate``; a
+      result without them (or ``None``) is reported as ``ok`` without the task's metrics,
+      marked vacuous (:attr:`Run.vacuous`), with a note saying which capability is
+      missing.
+    - ``vacuous(metrics) -> str | None``: why the result certifies nothing (no test point
+      in the set, a model bounded at no test point), else ``None``. Shown with the
+      guarantee. It rests on the test sample: a tiny non-empty set can be missed.
+    - ``refuted(metrics) -> str | None``: the counterexamples the metrics found against a
+      deterministic claim, else ``None``. Shown with the guarantee (and only applied to
+      deterministic guarantees: a probabilistic one may fail with a small probability).
     """
 
     name: str
     description: str
     evaluate: Callable[[Any, Outcome, Context], dict[str, Any]]
     metrics: tuple[str, ...] = ()
+    applies: Callable[[Any], str | None] | None = None
+    capabilities: tuple[type, ...] = ()
+    vacuous: Callable[[Mapping[str, Any]], str | None] | None = None
+    refuted: Callable[[Mapping[str, Any]], str | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -350,7 +373,8 @@ class Run:
 
     ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
     ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
-    time of the method's run function, without the evaluation).
+    time of the method's run function, without the evaluation). ``missing`` names the
+    task capabilities the result lacks (the run is then vacuous, without task metrics).
     """
 
     method: str
@@ -362,6 +386,42 @@ class Run:
     representation: str = ""
     message: str = ""
     budget: Budget | None = None
+    missing: tuple[str, ...] = ()
+
+    @property
+    def vacuous(self) -> str | None:
+        """Why the result certifies nothing (e.g. ``"no test point in the set"``, or a
+        missing capability), else ``None``; decided by the task from the metrics
+        (:attr:`Task.vacuous`)."""
+        if self.status == "ok" and self.missing:
+            return f"the result lacks {', '.join(self.missing)}"
+        t = _TASKS.get(self.task)
+        if self.status != "ok" or t is None or t.vacuous is None:
+            return None
+        return t.vacuous(self.metrics)
+
+    @property
+    def refuted(self) -> str | None:
+        """The counterexamples found against a deterministic guarantee (e.g.
+        ``"invariance_violation_rate_boundary = 0.002"``), else ``None``."""
+        t = _TASKS.get(self.task)
+        g = self.guarantee
+        if self.status != "ok" or t is None or t.refuted is None or g is None:
+            return None
+        if g.kind != "deterministic":
+            return None
+        return t.refuted(self.metrics)
+
+    def guarantee_label(self) -> str:
+        """The guarantee's one-line description, followed by ``vacuous: ...`` and
+        ``refuted: ...`` when they apply (the table's guarantee column)."""
+        if self.guarantee is None:
+            return ""
+        s = self.guarantee.describe()
+        flags = [
+            f"{k}: {v}" for k, v in (("vacuous", self.vacuous), ("refuted", self.refuted)) if v
+        ]
+        return s + ("; " + "; ".join(flags) if flags else "")
 
     def as_dict(self) -> dict[str, Any]:
         """Plain dictionary (JSON-ready) of the run."""
@@ -372,6 +432,8 @@ class Run:
             "task": self.task,
             "status": self.status,
             "message": self.message,
+            "vacuous": self.vacuous,
+            "refuted": self.refuted,
             "metrics": {k: _plain(v) for k, v in self.metrics.items()},
             "representation": self.representation,
             "guarantee": None
@@ -457,15 +519,18 @@ def register(
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
         @register("mylab.my_method", task="invariant_set",
-                  applies=lambda b: None if b.spec.kind == "safety" else "needs safety",
+                  applies=lambda b: None if "monotone" in b.tags else "needs monotone",
                   sources=[Citation("mykey2025", "Thm. 2")])
         def _(benchmark, ctx):
             X, U, Xn = ctx.data()
             ...
             return Outcome(GuaranteeSummary("controlled_invariance", ...), result=my_set)
 
-    ``applies`` defaults to "applies to every benchmark". The decorated function is
-    returned unchanged.
+    The task's own ``applies`` (:attr:`Task.applies`: e.g. a discrete-time system with a
+    safety specification and a box safe set for ``"invariant_set"``) is checked first, so
+    ``applies`` only states what the method needs beyond the task; it defaults to "applies
+    to every entry the task applies to". If ``applies`` raises, the run is reported as an
+    error. The decorated function is returned unchanged.
     """
 
     if task not in _TASKS:
@@ -546,19 +611,31 @@ def run_method(
         context = Context(benchmark, budget or Budget())
     budget = context.budget
     base = {"method": method.name, "benchmark": benchmark.id, "task": method.task}
-    reason = method.applies(benchmark)
-    if reason is not None:
-        return Run(**base, status="not_applicable", message=reason, budget=budget)
+    task = _TASKS[method.task]
+    notes: list[str] = []
     try:
+        reason = None if task.applies is None else task.applies(benchmark)
+        if reason is not None:
+            reason = f"task {task.name!r}: {reason}"
+        else:
+            reason = method.applies(benchmark)
+        if reason is not None:
+            return Run(**base, status="not_applicable", message=reason, budget=budget)
         t0 = time.perf_counter()
         out = method.run(benchmark, context)
         dt = time.perf_counter() - t0
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
-        task = _TASKS[method.task]
         values = dict(out.metrics)
         values["runtime_s"] = dt
-        values.update(task.evaluate(benchmark, out, context))
+        missing = tuple(c.__name__ for c in task.capabilities if not isinstance(out.result, c))
+        if missing:
+            notes.append(
+                f"no task metrics: the result lacks the capabilities {', '.join(missing)} "
+                f"that the {task.name!r} task evaluates"
+            )
+        else:
+            values.update(task.evaluate(benchmark, out, context))
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -572,8 +649,9 @@ def run_method(
         metrics=MappingProxyType(values),
         guarantee=out.guarantee,
         representation=out.representation,
-        message="; ".join(out.notes),
+        message="; ".join((*out.notes, *notes)),
         budget=budget,
+        missing=missing,
     )
 
 
@@ -725,9 +803,7 @@ class Results:
             seen = {k for r in runs for k in r.metrics}
             columns = [m for m in _METRICS if m in seen] + sorted(seen - set(_METRICS))
         header = ["method", *columns, "guarantee"]
-        rows = [
-            [r.method, *[r.metrics.get(c) for c in columns], r.guarantee.describe()] for r in runs
-        ]
+        rows = [[r.method, *[r.metrics.get(c) for c in columns], r.guarantee_label()] for r in runs]
         return header, rows
 
     def to_markdown(
