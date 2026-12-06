@@ -1,0 +1,786 @@
+{
+ "chain": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "output_n": 12
+  },
+  "abstract": {
+   "class": "FiniteSystem",
+   "name": "T_symb",
+   "output_n": 12
+  },
+  "relation": {
+   "kind": "alternating_simulation",
+   "left": "abstract",
+   "output_match": "equal",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false,
+   "delta": 0.0
+  },
+  "guarantees": [
+   {
+    "claim": {
+     "kind": "relation_holds",
+     "relation": "alternating_simulation",
+     "left": "abstract"
+    },
+    "status": "published",
+    "confidence": 1.0,
+    "sources": [
+     {
+      "key": "tabuada2009verification",
+      "location": "Prop. 4.23"
+     }
+    ],
+    "assumptions": [],
+    "depends_on": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     },
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 2"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "conditional": false,
+    "overall_confidence": 1.0
+   }
+  ],
+  "method": "ddma.core.compose",
+  "steps": [
+   {
+    "concrete": {
+     "class": "UnknownSystem",
+     "name": "T_sys",
+     "output_n": 12
+    },
+    "abstract": {
+     "class": "DataDrivenSystem",
+     "name": "T_data",
+     "output_n": 12
+    },
+    "relation": {
+     "kind": "alternating_simulation",
+     "left": "abstract",
+     "output_match": "equal",
+     "witness": "identity",
+     "interface": "same_input",
+     "two_sided": false,
+     "delta": 0.0
+    },
+    "guarantees": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "method": "ddma.DataDrivenSystem",
+    "steps": [],
+    "conditional": false,
+    "overall_confidence": 1.0
+   },
+   {
+    "concrete": {
+     "class": "DataDrivenSystem",
+     "name": "T_data",
+     "output_n": 12
+    },
+    "abstract": {
+     "class": "FiniteSystem",
+     "name": "T_symb",
+     "output_n": 12
+    },
+    "relation": {
+     "kind": "alternating_simulation",
+     "left": "abstract",
+     "output_match": "equal",
+     "witness": "cell_membership",
+     "interface": "cell_inputs",
+     "two_sided": true,
+     "delta": 0.0
+    },
+    "guarantees": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 2"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "method": "ddma.SymbolicAbstraction",
+    "steps": [],
+    "conditional": false,
+    "overall_confidence": 1.0
+   }
+  ],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "chain_g_assumption": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "output_n": 12
+  },
+  "abstract": {
+   "class": "FiniteSystem",
+   "name": "T_symb",
+   "output_n": 12
+  },
+  "relation": {
+   "kind": "alternating_simulation",
+   "left": "abstract",
+   "output_match": "equal",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false,
+   "delta": 0.0
+  },
+  "guarantees": [
+   {
+    "claim": {
+     "kind": "relation_holds",
+     "relation": "alternating_simulation",
+     "left": "abstract"
+    },
+    "status": "published",
+    "confidence": 1.0,
+    "sources": [
+     {
+      "key": "tabuada2009verification",
+      "location": "Prop. 4.23"
+     }
+    ],
+    "assumptions": [],
+    "depends_on": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     },
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 1"
+       }
+      ],
+      "assumptions": [
+       {
+        "name": "environment",
+        "origin": "given",
+        "certified": false,
+        "confidence": 1.0,
+        "violation": 0.0
+       },
+       {
+        "name": "known_part",
+        "origin": "given",
+        "certified": true,
+        "confidence": 1.0,
+        "violation": 0.0
+       }
+      ],
+      "depends_on": [],
+      "conditional": true,
+      "overall_confidence": null
+     }
+    ],
+    "conditional": true,
+    "overall_confidence": null
+   }
+  ],
+  "method": "ddma.core.compose",
+  "steps": [
+   {
+    "concrete": {
+     "class": "UnknownSystem",
+     "name": "T_sys",
+     "output_n": 12
+    },
+    "abstract": {
+     "class": "DataDrivenSystem",
+     "name": "T_data",
+     "output_n": 12
+    },
+    "relation": {
+     "kind": "alternating_simulation",
+     "left": "abstract",
+     "output_match": "equal",
+     "witness": "identity",
+     "interface": "same_input",
+     "two_sided": false,
+     "delta": 0.0
+    },
+    "guarantees": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "method": "ddma.DataDrivenSystem",
+    "steps": [],
+    "conditional": false,
+    "overall_confidence": 1.0
+   },
+   {
+    "concrete": {
+     "class": "DataDrivenSystem",
+     "name": "T_data",
+     "output_n": 12
+    },
+    "abstract": {
+     "class": "FiniteSystem",
+     "name": "T_symb",
+     "output_n": 12
+    },
+    "relation": {
+     "kind": "alternating_simulation",
+     "left": "abstract",
+     "output_match": "equal",
+     "witness": "cell_membership",
+     "interface": "cell_inputs",
+     "two_sided": false,
+     "delta": 0.0
+    },
+    "guarantees": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 1"
+       }
+      ],
+      "assumptions": [
+       {
+        "name": "environment",
+        "origin": "given",
+        "certified": false,
+        "confidence": 1.0,
+        "violation": 0.0
+       },
+       {
+        "name": "known_part",
+        "origin": "given",
+        "certified": true,
+        "confidence": 1.0,
+        "violation": 0.0
+       }
+      ],
+      "depends_on": [],
+      "conditional": true,
+      "overall_confidence": null
+     }
+    ],
+    "method": "ddma.SymbolicAbstraction",
+    "steps": [],
+    "conditional": true,
+    "overall_confidence": null
+   }
+  ],
+  "conditional": true,
+  "overall_confidence": null
+ },
+ "controller": {
+  "claim": {
+   "kind": "specification_satisfied",
+   "specification": "safety"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2023thesis",
+    "location": "Thm. 3"
+   },
+   {
+    "key": "tabuada2009verification",
+    "location": "Prop. 8.7"
+   },
+   {
+    "key": "makdesi2023thesis",
+    "location": "Def. 12, Algorithm 2"
+   }
+  ],
+  "assumptions": [],
+  "depends_on": [
+   {
+    "claim": {
+     "kind": "relation_holds",
+     "relation": "alternating_simulation",
+     "left": "abstract"
+    },
+    "status": "published",
+    "confidence": 1.0,
+    "sources": [
+     {
+      "key": "tabuada2009verification",
+      "location": "Prop. 4.23"
+     }
+    ],
+    "assumptions": [],
+    "depends_on": [
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Prop. 15"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [
+       {
+        "claim": {
+         "kind": "model_containment"
+        },
+        "status": "published",
+        "confidence": 1.0,
+        "sources": [
+         {
+          "key": "makdesi2024datadriven",
+          "location": "Thm. 2"
+         }
+        ],
+        "assumptions": [
+         {
+          "name": "monotone",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         },
+         {
+          "name": "disturbance_bounds",
+          "origin": "given",
+          "certified": true,
+          "confidence": 1.0,
+          "violation": 0.0
+         }
+        ],
+        "depends_on": [],
+        "conditional": false,
+        "overall_confidence": 1.0
+       }
+      ],
+      "conditional": false,
+      "overall_confidence": 1.0
+     },
+     {
+      "claim": {
+       "kind": "relation_holds",
+       "relation": "alternating_simulation",
+       "left": "abstract"
+      },
+      "status": "published",
+      "confidence": 1.0,
+      "sources": [
+       {
+        "key": "makdesi2023thesis",
+        "location": "Thm. 3, item 2"
+       }
+      ],
+      "assumptions": [],
+      "depends_on": [],
+      "conditional": false,
+      "overall_confidence": 1.0
+     }
+    ],
+    "conditional": false,
+    "overall_confidence": 1.0
+   }
+  ],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "psm": {
+  "claim": {
+   "kind": "model_containment"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2024datadriven",
+    "location": "Thm. 2"
+   }
+  ],
+  "assumptions": [
+   {
+    "name": "monotone",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "bdm_growth": {
+  "claim": {
+   "kind": "model_containment"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2023thesis",
+    "location": "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.26)-(3.27)"
+   }
+  ],
+  "assumptions": [
+   {
+    "name": "jacobian_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "estimated": {
+  "claim": {
+   "kind": "model_containment"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2024datadriven",
+    "location": "Thm. 2"
+   }
+  ],
+  "assumptions": [
+   {
+    "name": "growth_inequality",
+    "origin": "estimated",
+    "certified": false,
+    "confidence": 0.98,
+    "violation": 0.004594582648473011
+   }
+  ],
+  "depends_on": [],
+  "conditional": true,
+  "overall_confidence": null
+ },
+ "monotone_envelope": {
+  "claim": {
+   "kind": "controlled_invariance"
+  },
+  "status": "published",
+  "confidence": 1.0,
+  "sources": [
+   {
+    "key": "makdesi2026synthesis",
+    "location": "Thm. 1, Prop. 3"
+   }
+  ],
+  "assumptions": [
+   {
+    "name": "monotone",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ },
+ "embedding_envelope": {
+  "claim": {
+   "kind": "controlled_invariance"
+  },
+  "status": "new_unproven",
+  "confidence": 1.0,
+  "sources": [],
+  "assumptions": [
+   {
+    "name": "jacobian_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   },
+   {
+    "name": "disturbance_bounds",
+    "origin": "given",
+    "certified": true,
+    "confidence": 1.0,
+    "violation": 0.0
+   }
+  ],
+  "depends_on": [],
+  "conditional": false,
+  "overall_confidence": 1.0
+ }
+}

@@ -190,6 +190,14 @@ class MonotoneEnvelope:
     n_valid: int = 0
 
     @property
+    def guarantee(self):
+        """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
+        claim ``ControlledInvariance`` (IFAC 2026, Thm. 1 with Prop. 3)."""
+        from .core._views import monotone_envelope_guarantee
+
+        return monotone_envelope_guarantee(self)
+
+    @property
     def n_corners(self) -> int:
         """Number of maximal corners."""
         return len(self.corners)
@@ -415,6 +423,7 @@ class BoxEnvelope:
         successor in box k, for every disturbance.
     pairs : (K, 2) indices of the data points spanning each box.
     n_pairs : number of pairs examined.
+    disturbed : True when it was computed with a non-zero disturbance interval.
     """
 
     lo: np.ndarray
@@ -423,6 +432,16 @@ class BoxEnvelope:
     uhi: np.ndarray
     pairs: np.ndarray
     n_pairs: int = 0
+    disturbed: bool = False
+
+    @property
+    def guarantee(self):
+        """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
+        claim ``ControlledInvariance``; new and unproven when ``disturbed`` (the source has
+        no disturbance)."""
+        from .core._views import box_envelope_guarantee
+
+        return box_envelope_guarantee(self)
 
     @property
     def n_boxes(self) -> int:
@@ -539,6 +558,7 @@ def embedding_envelope(
     w_hi = _vec(w_hi, n, "w_hi", 0.0)
     if np.any(w_lo > w_hi):
         raise ValueError("w_lo must be <= w_hi")
+    disturbed = bool(np.any(w_lo != 0) or np.any(w_hi != 0))
     x_lo = _vec(x_lo, n, "x_lo", -np.inf)
     x_hi = _vec(x_hi, n, "x_hi", np.inf)
     width = w_hi - w_lo
@@ -579,8 +599,14 @@ def embedding_envelope(
     if out_lo:
         cat = np.concatenate
         return BoxEnvelope(
-            cat(out_lo), cat(out_hi), cat(out_ulo), cat(out_uhi), cat(out_p), n_pairs
+            cat(out_lo),
+            cat(out_hi),
+            cat(out_ulo),
+            cat(out_uhi),
+            cat(out_p),
+            n_pairs,
+            disturbed,
         )
     z = np.zeros((0, n))
     zu = np.zeros((0, m))
-    return BoxEnvelope(z, z.copy(), zu, zu.copy(), np.zeros((0, 2), int), n_pairs)
+    return BoxEnvelope(z, z.copy(), zu, zu.copy(), np.zeros((0, 2), int), n_pairs, disturbed)

@@ -11,6 +11,7 @@ import time
 
 import numpy as np
 
+from ..core import is_static_map
 from ._core import Metric, Outcome, Task, register_metric, register_task
 
 # Metrics reported by methods themselves (the harness adds runtime_s).
@@ -75,7 +76,7 @@ for _m in (
 def _value_box(benchmark):
     """W in output units for a map F(z) = f(z) + w; None when it is not of that form."""
     s, W = benchmark.system, benchmark.noise.process
-    if s.time != "map" or W is None or W.dim != s.n_r or s.n_w != s.n_r:
+    if not is_static_map(s) or W is None or W.dim != s.n_r or s.n_w != s.n_r:
         return None
     return W
 
@@ -129,7 +130,7 @@ register_task(
 
 def safe_box(benchmark):
     """The safe set of a safety specification, intersected with X (a ``Box``)."""
-    from ..benchmarks import Box
+    from ..core import Box
 
     safe, X = benchmark.spec.sets["safe"], benchmark.sets["X"]
     return Box(np.maximum(safe.lo, X.lo), np.minimum(safe.hi, X.hi))

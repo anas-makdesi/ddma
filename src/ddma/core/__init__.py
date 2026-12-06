@@ -1,0 +1,117 @@
+"""ddma.core: the general records of ddma (roadmap M1.1).
+
+Systems, relations between two systems, guarantees and abstractions, as specified in the core
+interface spec of 6 Dec 2026. The definitions these records carry are on the Concepts page
+(Definitions), each with its source; the record design itself is new. Today's grid pipeline
+is the first instance: :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain
+:math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every
+model, controller and envelope has a ``guarantee``.
+
+Provisional (awaiting Anas): one record for all results (relation optional), the
+initial-state form of the start condition, mixed chains report no relation, no symbol yet
+for the violation level, and the class names. Each is one place in this package.
+"""
+
+from ._views import estimated_bounds_assumptions
+from .abstractions import Abstraction, Method, compose
+from .guarantees import (
+    Assumption,
+    Citation,
+    Claim,
+    ControlledInvariance,
+    ErrorBound,
+    Guarantee,
+    ModelContainment,
+    ReachSetInclusion,
+    RelationHolds,
+    SpecificationSatisfied,
+    ValueBounds,
+)
+from .relations import (
+    CellInputs,
+    CellMembership,
+    ComposedInterface,
+    ComposedWitness,
+    Equal,
+    FunctionalWitness,
+    Identity,
+    Interface,
+    OutputMatch,
+    Precision,
+    Relation,
+    RelationError,
+    RelationKind,
+    SameInput,
+    Witness,
+    register_relation_kind,
+    relation_kind,
+    relation_kinds,
+)
+from .sets import Box, BoxBounded, Enumerable, Euclidean, IndexSet, Sampleable, SetLike
+from .systems import DataDrivenSystem, FiniteSystem, System, UnknownSystem, with_output
+from .timedomain import (
+    ContinuousTime,
+    DiscreteTime,
+    StaticMap,
+    Uncertainty,
+    as_time_domain,
+    is_continuous_time,
+    is_discrete_time,
+    is_static_map,
+)
+
+__all__ = [
+    "Abstraction",
+    "Assumption",
+    "Box",
+    "BoxBounded",
+    "CellInputs",
+    "CellMembership",
+    "Citation",
+    "Claim",
+    "ComposedInterface",
+    "ComposedWitness",
+    "ContinuousTime",
+    "ControlledInvariance",
+    "DataDrivenSystem",
+    "DiscreteTime",
+    "Enumerable",
+    "Equal",
+    "ErrorBound",
+    "Euclidean",
+    "FiniteSystem",
+    "FunctionalWitness",
+    "Guarantee",
+    "Identity",
+    "IndexSet",
+    "Interface",
+    "Method",
+    "ModelContainment",
+    "OutputMatch",
+    "Precision",
+    "ReachSetInclusion",
+    "Relation",
+    "RelationError",
+    "RelationHolds",
+    "RelationKind",
+    "SameInput",
+    "Sampleable",
+    "SetLike",
+    "SpecificationSatisfied",
+    "StaticMap",
+    "System",
+    "Uncertainty",
+    "UnknownSystem",
+    "ValueBounds",
+    "Witness",
+    "as_time_domain",
+    "compose",
+    "estimated_bounds_assumptions",
+    "is_continuous_time",
+    "is_discrete_time",
+    "is_static_map",
+    "register_relation_kind",
+    "relation_kind",
+    "relation_kinds",
+    "with_output",
+]

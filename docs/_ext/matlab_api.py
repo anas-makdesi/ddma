@@ -34,6 +34,17 @@ GROUPS = [
     ("Abstraction", "", "abstraction abstraction_refresh affine_bounds box_all_in"),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
+        "Core records (roadmap M1.1)",
+        "Structs with a `type` field, the counterparts of `ddma.core` in Python: sets, time, "
+        "systems, relations, guarantees and abstractions. The relation kinds are read from "
+        "`relation_kinds.json`, the table Python reads too.",
+        "box index_set discrete_time continuous_time uncertainty system_record citation "
+        "assumption claim guarantee overall_confidence is_conditional precision output_match "
+        "witness interface relation relation_kind register_relation_kind method_record "
+        "abstraction_record compose as_abstraction model_guarantee controller_guarantee "
+        "envelope_guarantee estimated_bounds_assumptions",
+    ),
+    (
         "Safe envelopes without a grid",
         "",
         "monotone_envelope embedding_envelope envelope_contains envelope_input maximal_points "

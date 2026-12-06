@@ -192,6 +192,29 @@ class SymbolicAbstraction:
         self.enabled = np.zeros((nq, npi), dtype=bool)
         self._fill_rows(np.arange(nq))
 
+    def as_abstraction(self, system=None, model_guarantee=None):
+        """The record view of this abstraction (roadmap M1.1): a
+        :class:`ddma.core.Abstraction` from the real system to the finite one.
+
+        For a simulating map it is the chain
+        :math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3,
+        composed from its two steps (``.steps``): the identity between :math:`T_{data}` and
+        :math:`T_{sys}` (thesis Prop. 15) and cell membership between :math:`T_{symb}` and
+        :math:`T_{data}`, with outputs :math:`Y = Q`. The second step is two-sided when
+        g = 0 and no ``assumption`` box is set (Thm. 3, item 2). For a model with
+        ``successor_bounds`` it is the single step :math:`T_{symb} \\preceq_{AS} T_{sys}`,
+        marked new and unproven ([elementary], Concepts page). An ``assumption`` box makes
+        the guarantee conditional on an environment assumption.
+
+        ``system``: the concrete system :math:`T_{sys}` (default: an
+        :class:`ddma.core.UnknownSystem` on the partitioned boxes with the model's
+        disturbance bounds). ``model_guarantee``: the model's guarantee (default
+        ``sim_map.guarantee``). Nothing is recomputed.
+        """
+        from .core._views import symbolic_as_abstraction
+
+        return symbolic_as_abstraction(self, system, model_guarantee)
+
     def pair_boxes(self, Q, P):
         """Transitions of the state-input pairs (Q[k], P[k]) (flat cell indices).
 

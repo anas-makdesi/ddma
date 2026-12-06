@@ -1,0 +1,352 @@
+"""Core views of the existing ddma classes (roadmap M1.1): the guarantee of a model, of a
+controller and of an envelope, and the record view of a SymbolicAbstraction.
+
+Nothing here computes a number: each builder reads what the existing objects already hold
+and wraps it in the core records, so no existing result changes.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .abstractions import Abstraction, Method, compose
+from .guarantees import (
+    Assumption,
+    Citation,
+    ControlledInvariance,
+    Guarantee,
+    ModelContainment,
+    RelationHolds,
+    SpecificationSatisfied,
+)
+from .relations import CellInputs, CellMembership, Equal, Identity, Relation, SameInput
+from .sets import Box, IndexSet
+from .systems import DataDrivenSystem, FiniteSystem, UnknownSystem, with_output
+from .timedomain import Uncertainty
+
+TAC = "makdesi2024datadriven"
+THESIS = "makdesi2023thesis"
+SYNTH = "makdesi2026synthesis"
+EMBED = "makdesi2026embeddings"
+TABUADA = "tabuada2009verification"
+
+#: thesis locations of the five bounded-derivative approaches (as in ddma.comparison)
+BDM_SOURCES = {
+    "two_matrix": "Sec. 3.1.1, Prop. 9",
+    "all_matrix": "Sec. 3.1.1, Prop. 9, Remark 5",
+    "lin_mono": "Sec. 3.1.1, Prop. 9, Remark 5, eqs. (3.6)-(3.7)",
+    "growth": "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.26)-(3.27)",
+    "lin_growth": "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.24)-(3.25)",
+}
+
+
+def _arr(v):
+    return None if v is None else np.asarray(v, dtype=float)
+
+
+def _disturbance(model) -> Assumption:
+    return Assumption(
+        "disturbance_bounds",
+        "w in W = [w_lo, w_hi] at every step",
+        parameters={"w_lo": _arr(model.d_lo), "w_hi": _arr(model.d_hi)},
+    )
+
+
+def default_model_assumptions(model) -> tuple:
+    """The given assumptions a model was built with (origin ``"given"``)."""
+    from .. import BoundedDerivativeModel, GrowthMap, MinimalSimulatingMap, PartitionedSimulatingMap
+
+    if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
+        return (
+            Assumption(
+                "monotone",
+                "f is monotone in z with the sign pattern 'signs'",
+                parameters={"signs": _arr(model.signs)},
+            ),
+            _disturbance(model),
+        )
+    if isinstance(model, BoundedDerivativeModel):
+        out = [
+            Assumption(
+                "jacobian_bounds",
+                "A_lo <= df/dx <= A_hi and B_lo <= df/du <= B_hi on the partitioned box",
+                parameters={
+                    "A_lo": _arr(model.Am),
+                    "A_hi": _arr(model.Ap),
+                    "B_lo": _arr(model.Bm),
+                    "B_hi": _arr(model.Bp),
+                },
+            ),  # fmt: skip
+            _disturbance(model),
+        ]
+        full = list(range(model.partition.ndim))
+        feats = (
+            [list(map(int, f)) for f, _ in model.components]
+            if model.components is not None
+            else [list(map(int, f)) for f, _, _, _ in model.groups]
+        )
+        if any(f != full for f in feats):
+            out.append(
+                Assumption(
+                    "sparsity",
+                    "output i of f depends only on the coordinates features[i]",
+                    parameters={"features": feats},
+                )
+            )
+        if model.g is not None or model.g_bounds is not None:
+            out.append(
+                Assumption("known_part", "g is known and g_bounds encloses g on every cell pair")
+            )
+        return tuple(out)
+    if isinstance(model, GrowthMap):
+        return (
+            Assumption(
+                "jacobian_bounds",
+                "J_lo <= df/dz <= J_hi on the partitioned box",
+                parameters={"J_lo": _arr(model.g_lo), "J_hi": _arr(model.g_hi)},
+            ),
+            _disturbance(model),
+        )
+    raise TypeError(f"no default assumptions for {type(model).__name__}")
+
+
+def model_source(model) -> Citation:
+    """Where the model's containment is proven."""
+    from .. import BoundedDerivativeModel, GrowthMap, MinimalSimulatingMap
+
+    if isinstance(model, MinimalSimulatingMap):
+        return Citation(TAC, "Thm. 1")
+    if isinstance(model, BoundedDerivativeModel):
+        return Citation(THESIS, BDM_SOURCES.get(model.method, "Sec. 3.1"))
+    if isinstance(model, GrowthMap):
+        return Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10")
+    return Citation(TAC, "Thm. 2")
+
+
+def model_guarantee(model) -> Guarantee:
+    """:class:`ModelContainment` for one of the four models.
+
+    The assumptions are ``model.assumption_records`` when set (for example the estimated
+    ones of :func:`estimated_bounds_assumptions`), else the given ones the model was built
+    with.
+    """
+    recs = getattr(model, "assumption_records", None)
+    assumptions = tuple(recs) if recs is not None else default_model_assumptions(model)
+    return Guarantee(ModelContainment(), assumptions=assumptions, sources=(model_source(model),))
+
+
+def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi, w) -> tuple:
+    """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
+
+    TAC 2024, Prop. 9: with probability at least :math:`1 - \\beta` over the draw of the
+    pairs, a fresh independent pair satisfies the growth inequality (31) of the estimated
+    bounds with probability at least :math:`\\beta^{1/n_p}` (``n_p = n_w_pairs``). The
+    statement is per output, so ``m`` outputs give :math:`1 - m\\beta` by the union bound.
+    It does not say that the bounds hold everywhere, so the record is uncertified and a
+    worst-case result built on it is conditional. ddma draws the pairs with replacement
+    from one data set, while Prop. 9 assumes independent pairs, so even the stated
+    confidence holds at most for the empirical distribution (core spec review finding).
+    """
+    conf = max(0.0, 1.0 - m * float(beta))
+    return (
+        Assumption(
+            "growth_inequality",
+            "a fresh pair satisfies the growth inequality (31) of the estimated Jacobian and "
+            "disturbance bounds",
+            origin="estimated",
+            parameters={
+                "J_lo": _arr(a_lo),
+                "J_hi": _arr(a_hi),
+                "w": _arr(w),
+                "n_w_pairs": int(n_w_pairs),
+                "beta": float(beta),
+            },  # fmt: skip
+            certified=False,
+            confidence=conf,
+            violation=1.0 - float(beta) ** (1.0 / int(n_w_pairs)),
+            source=Citation(TAC, "Prop. 9"),
+        ),
+    )
+
+
+def _sys_box(partition) -> Box:
+    return Box(partition.lo, partition.hi)
+
+
+def default_concrete_system(abs_) -> UnknownSystem:
+    """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
+    m = abs_.sim_map
+    w = None
+    if getattr(m, "d_lo", None) is not None:
+        lo = np.broadcast_to(np.asarray(m.d_lo, float), (abs_.X.ndim,))
+        hi = np.broadcast_to(np.asarray(m.d_hi, float), (abs_.X.ndim,))
+        w = Uncertainty(support=Box(lo, hi))
+    return UnknownSystem(_sys_box(abs_.X), _sys_box(abs_.U), disturbance=w, name="T_sys")
+
+
+def _environment(abs_) -> Assumption:
+    a_lo, a_hi, _, _ = abs_._assumption
+    return Assumption(
+        "environment",
+        "the state stays in the assumption box (assume-guarantee contract, ADHS 2021); not "
+        "checked by ddma",
+        parameters={"lo": a_lo, "hi": a_hi},
+        certified=False,
+        source=Citation("makdesi2021efficient"),
+    )
+
+
+def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstraction:
+    """The chain :math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` of thesis
+    Thm. 3 for a :class:`ddma.SymbolicAbstraction` (see its ``as_abstraction``)."""
+    X, U = abs_.X, abs_.U
+    Q = IndexSet(X.n_cells)
+    locate = CellMembership(X).abstract_state
+    sys = default_concrete_system(abs_) if system is None else system
+    sys_q = with_output(sys, Q, locate)
+    g_model = model_guarantee(abs_.sim_map) if model_guarantee_ is None else model_guarantee_
+    t_symb = FiniteSystem(abstraction=abs_)
+    cells = Relation(
+        "alternating_simulation",
+        "abstract",
+        Equal(),
+        witness=CellMembership(X),
+        interface=CellInputs(U),
+        two_sided=False,
+    )
+    env = (_environment(abs_),) if abs_._assumption is not None else ()
+    symb_method = Method("ddma.SymbolicAbstraction", (Citation(THESIS, "Eq. 4.12, 4.13"),))
+
+    if abs_._is_model:
+        # model with successor_bounds (e.g. BoundedDerivativeModel): no T_data from a
+        # simulating map; the first part of the proof of thesis Thm. 3 uses containment only
+        g = Guarantee(
+            RelationHolds(cells),
+            assumptions=env,
+            sources=(Citation(THESIS, "Thm. 3, first part of the proof (adapted)"),),
+            status="new_unproven",
+            depends_on=(g_model,),
+            note="[elementary] T_symb <=_AS T_sys directly: the successor bounds contain "
+            "every true successor of every x in X_q under every u in U_p (Concepts page)",
+        )
+        return Abstraction(sys_q, t_symb, cells, (g,), symb_method)
+
+    g_known = abs_._g_bounds is not None
+    t_data = DataDrivenSystem(
+        _sys_box(X), _sys_box(U), model=abs_.sim_map, g_bounds=abs_._g_bounds,
+        output_space=Q, output_map=locate, disturbance=sys.disturbance, name="T_data",
+    )  # fmt: skip
+    ident = Relation(
+        "alternating_simulation", "abstract", Equal(), witness=Identity(), interface=SameInput()
+    )
+    g1 = Guarantee(
+        RelationHolds(ident),
+        sources=(Citation(THESIS, "Prop. 15"),),
+        depends_on=(g_model,),
+    )
+    step1 = Abstraction(
+        sys_q, t_data, ident, (g1,),
+        Method("ddma.DataDrivenSystem", (Citation(THESIS, "Eq. 4.8, 4.9"),)),
+    )  # fmt: skip
+    # Thm. 3, item 2: bisimulation when g = 0, S = sigma o phi on this grid (a partitioned
+    # simulating map is; other grid maps are not claimed here), and no assumption box
+    # (which clips successors)
+    from .. import PartitionedSimulatingMap
+
+    two_sided = (
+        isinstance(abs_.sim_map, PartitionedSimulatingMap)
+        and not g_known
+        and abs_._assumption is None
+    )
+    if two_sided:
+        cells = Relation(
+            "alternating_simulation", "abstract", Equal(), witness=CellMembership(X),
+            interface=CellInputs(U), two_sided=True,
+        )  # fmt: skip
+    extra = ()
+    if abs_.features != list(range(X.ndim + U.ndim)):
+        extra = (
+            Assumption(
+                "sparsity",
+                "f depends only on the (x, u) coordinates 'features'",
+                parameters={"features": list(map(int, abs_.features))},
+            ),
+        )
+    if g_known:
+        extra += (Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),)
+    g2 = Guarantee(
+        RelationHolds(cells),
+        assumptions=env + extra,
+        sources=(Citation(THESIS, "Thm. 3" + (", item 2" if two_sided else ", item 1")),),
+        note=""
+        if not env
+        else "assume-guarantee: holds for runs that respect the environment assumption",
+    )
+    step2 = Abstraction(t_data, t_symb, cells, (g2,), symb_method)
+    return compose(step1, step2)
+
+
+def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
+    """:class:`SpecificationSatisfied` for a :class:`ddma.Controller`, depending on the
+    guarantee of its abstraction's relation."""
+    chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
+    spec = getattr(ctrl, "specification", None) or (
+        "safety" if ctrl.value is None else "reach_avoid"
+    )
+    synth = (
+        Citation(THESIS, "Def. 12, Algorithm 2")
+        if spec == "safety"
+        else Citation(TABUADA, "Thm. 6.10 (reachability; the avoid set restricts the game)")
+    )
+    return Guarantee(
+        SpecificationSatisfied(spec),
+        sources=(Citation(THESIS, "Thm. 3"), Citation(TABUADA, "Prop. 8.7"), synth),
+        depends_on=chain.guarantees,
+        note="static refinement through the functional witness q(x): any u in an allowed "
+        "input cell of the cell of x",
+    )
+
+
+def monotone_envelope_guarantee(env) -> Guarantee:
+    """:class:`ControlledInvariance` of a :class:`ddma.MonotoneEnvelope` (IFAC 2026
+    controlled invariant sets, Thm. 1 with Prop. 3)."""
+    return Guarantee(
+        ControlledInvariance(),
+        assumptions=(
+            Assumption(
+                "monotone",
+                "f is monotone with the coordinate flips state_signs, input_signs",
+                parameters={
+                    "state_signs": _arr(env.state_signs),
+                    "input_signs": _arr(env.input_signs),
+                    "u_lo": _arr(env.u_lo),
+                    "u_hi": _arr(env.u_hi),
+                },
+            ),  # fmt: skip
+            Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),
+        ),
+        sources=(Citation(SYNTH, "Thm. 1, Prop. 3"),),
+    )
+
+
+def box_envelope_guarantee(env) -> Guarantee:
+    """:class:`ControlledInvariance` of a :class:`ddma.BoxEnvelope` (IFAC 2026 embeddings).
+
+    With a disturbance this is a ddma extension of the source, which has none: then the
+    guarantee is marked new and unproven."""
+    disturbed = bool(getattr(env, "disturbed", False))
+    assumptions = (Assumption("jacobian_bounds", "J_lo <= df/d(x, u) <= J_hi"),)
+    if disturbed:
+        assumptions += (Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),)
+        return Guarantee(
+            ControlledInvariance(),
+            assumptions=assumptions,
+            status="new_unproven",
+            note="robust version with disturbances: a ddma extension of the source "
+            "(makdesi2026embeddings, Props. 1-3, Prop. 6), which has none",
+        )
+    return Guarantee(
+        ControlledInvariance(),
+        assumptions=assumptions,
+        sources=(Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2"),),
+    )
