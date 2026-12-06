@@ -106,6 +106,10 @@ Details: [how it's tested](https://anas-makdesi.github.io/ddma/guides/testing.ht
 
 The methods come from the papers above. This package was rewritten from the original MATLAB research code with the help of Claude (Anthropic): the Python package, the C++ core, the MATLAB interface, the tests and the reproductions of the papers' experiments.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the set-up, the checks and the rules (pull requests only, tests, docstrings, cited sources). All references are in [`docs/references.bib`](docs/references.bib).
+
 ## Citing
 
 If you use this software, please cite the TAC paper (see `CITATION.cff`), for the bounded-derivative models also the thesis, and for the safe envelopes the IFAC 2026 papers (Makdesi & Zamani, *Data-driven synthesis of controlled invariant sets for monotone systems*; Makdesi, Zamani & Jafarpour, *Data-driven controlled invariance via monotone embeddings*):
