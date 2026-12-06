@@ -25,6 +25,12 @@ xn = b.system.dynamics(X, U, W);
 xs = ddma.benchmarks.simulate(b, x0, U, W);
 ```
 
+```{note}
+`ddma.benchmarks.System` and `ddma.benchmarks.Box` are provisional. They may change without
+a deprecation period until roadmap item M1.5, when the records switch to the core system and
+set classes. Do not import them outside the benchmark suite.
+```
+
 ## Entries
 
 | ID | catalogue | system | noise | specification | source |

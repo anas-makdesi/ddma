@@ -45,6 +45,9 @@ class Box:
 
     The first set type of the benchmark suite. Other sets (zonotopes, polytopes, ellipsoids)
     will provide the same three members: ``dim``, ``contains`` and ``sample``.
+
+    Provisional: this class may change without a deprecation period until roadmap item
+    M1.5, when the benchmark records switch to the core set classes.
     """
 
     lo: np.ndarray
@@ -103,6 +106,10 @@ class System:
 
     ``known_part`` is the known part :math:`g(x, u)` when the source splits the dynamics into
     a known and an unknown part, :math:`x^+ \\in f(x, u) + g(x, u) + W` (thesis, Ch. 4).
+
+    Provisional: this class may change without a deprecation period until roadmap item
+    M1.5, when the benchmark records switch to the core system classes (with outputs, an
+    initial set and a time-domain object).
     """
 
     dynamics: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
