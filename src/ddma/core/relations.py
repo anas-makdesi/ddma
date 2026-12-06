@@ -1,0 +1,618 @@
+"""Relations between two systems: kind, direction, output matching, precision, witness and
+interface, with an open registry of kinds (roadmap M1.1).
+
+Every relation is a set of (concrete, abstract) pairs :math:`R \\subseteq X_c \\times X_a`.
+Each kind fills the same three conditions (start, outputs, moves) in its own way; the
+definitions and their sources are on the Concepts page (Definitions). ``left`` records which
+system the source writes on the left of the relation symbol, because the literature does not
+put the abstraction on one fixed side (thesis Def. 10, 11; Saoud et al. 2026, Thm. 2).
+
+The record design is new (core interface spec, 6 Dec 2026). The built-in kinds are read from
+``relation_kinds.json``, the table that MATLAB reads too.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from importlib import resources
+from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
+
+from .guarantees import Citation
+from .sets import same_set
+
+__all__ = [
+    "Precision",
+    "OutputMatch",
+    "Equal",
+    "Witness",
+    "FunctionalWitness",
+    "Identity",
+    "CellMembership",
+    "ComposedWitness",
+    "Interface",
+    "SameInput",
+    "CellInputs",
+    "ComposedInterface",
+    "Relation",
+    "RelationKind",
+    "RelationError",
+    "register_relation_kind",
+    "relation_kind",
+    "relation_kinds",
+    "SIDES",
+    "TRANSFERS",
+]
+
+#: values of :attr:`Relation.left`
+SIDES = ("concrete", "abstract")
+#: what may transfer from the abstract to the concrete system
+TRANSFERS = ("control", "verification", "negative")
+
+
+class RelationError(ValueError):
+    """A relation does not meet the side conditions of its kind."""
+
+
+# ----------------------------------------------------------------------------- precision
+
+
+@dataclass(frozen=True, eq=False)
+class Precision:
+    """Precision :math:`(\\varepsilon, \\delta)` of a relation.
+
+    ``epsilon`` is a scalar (with a metric) or a vector used componentwise (Saoud et al.
+    2026, Def. 3); ``delta`` is the probability error of a stochastic relation (Haesaert et
+    al. 2017, Def. 9). An exact relation has both zero. ``delta`` is not the confidence
+    :math:`1 - \\beta` of a learned model (that belongs to a Guarantee).
+    """
+
+    epsilon: Any = 0.0
+    delta: float = 0.0
+
+    def __post_init__(self):
+        eps = np.asarray(self.epsilon, dtype=float)
+        if np.any(eps < 0) or not np.all(np.isfinite(eps)):
+            raise ValueError("epsilon must be finite and non-negative")
+        if not 0.0 <= float(self.delta) <= 1.0:
+            raise ValueError("delta must lie in [0, 1]")
+
+    @property
+    def exact(self) -> bool:
+        """True when :math:`\\varepsilon = 0` and :math:`\\delta = 0`."""
+        return bool(np.all(np.asarray(self.epsilon) == 0) and self.delta == 0)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        eps = np.asarray(self.epsilon, dtype=float)
+        return {
+            "type": "precision",
+            "epsilon": float(eps) if eps.ndim == 0 else eps.tolist(),
+            "delta": float(self.delta),
+        }
+
+
+# ----------------------------------------------------------------------------- output match
+
+
+@runtime_checkable
+class OutputMatch(Protocol):
+    """Condition (ii) of a relation: when the outputs of a related pair match."""
+
+    name: str
+
+    def matches(self, y_left, y_right, precision: Precision) -> bool:
+        """True if the output of the left system and that of the right one match."""
+        ...
+
+
+@dataclass(frozen=True)
+class Equal:
+    """Equal outputs, :math:`H_c(x_c) = H_a(x_a)` (thesis Def. 10, 11). Needs
+    :math:`\\varepsilon = 0`."""
+
+    name: str = field(default="equal", init=False)
+
+    def matches(self, y_left, y_right, precision: Precision | None = None) -> bool:
+        """Exact equality of the two outputs."""
+        return bool(np.array_equal(np.asarray(y_left), np.asarray(y_right)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "output_match", "name": self.name}
+
+
+# ----------------------------------------------------------------------------- witnesses
+
+
+@runtime_checkable
+class Witness(Protocol):
+    """A representation of :math:`R` as (concrete, abstract) pairs."""
+
+    name: str
+
+    def contains(self, x_c, x_a) -> bool:
+        """True if :math:`(x_c, x_a) \\in R`."""
+        ...
+
+
+@runtime_checkable
+class FunctionalWitness(Witness, Protocol):
+    """A relation that is a map from concrete to abstract states."""
+
+    def abstract_state(self, x_c):
+        """The abstract state related to ``x_c``."""
+        ...
+
+
+@dataclass(frozen=True)
+class Identity:
+    """:math:`R = \\{(x, x)\\}` (thesis Prop. 15, between :math:`T_{data}` and
+    :math:`T_{sys}`)."""
+
+    name: str = field(default="identity", init=False)
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when the two states are equal."""
+        return bool(np.array_equal(np.asarray(x_c), np.asarray(x_a)))
+
+    def abstract_state(self, x_c):
+        """The state itself."""
+        return x_c
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "witness", "name": self.name}
+
+
+@dataclass(frozen=True, eq=False)
+class CellMembership:
+    """:math:`R = \\{(x, q) : x \\in X_q\\}` for a partition of the state space (thesis,
+    proof of Thm. 3, which writes the pairs as :math:`(q, x)`). Functional: :math:`q(x)` is
+    the flat (C-order) index of the cell of :math:`x`, as located by the partition, so a
+    point on a cell boundary belongs to one cell only."""
+
+    partition: Any
+    name: str = field(default="cell_membership", init=False)
+
+    def abstract_state(self, x_c):
+        """Flat index of the cell of each row of ``x_c`` (an int for one point)."""
+        x = np.asarray(x_c, dtype=float)
+        single = x.ndim <= 1
+        P = self.partition
+        idx = np.ravel_multi_index(tuple(P.locate(np.atleast_2d(x)).T), P.shape)
+        return int(idx[0]) if single else idx
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when ``x_c`` lies in the partition's box and its cell is ``x_a``."""
+        x = np.atleast_2d(np.asarray(x_c, dtype=float))
+        if not np.all(self.partition.contains(x)):
+            return False
+        return bool(np.all(self.abstract_state(x) == np.asarray(x_a)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); the partition by its shape."""
+        return {"type": "witness", "name": self.name, "shape": list(self.partition.shape)}
+
+
+@dataclass(frozen=True, eq=False)
+class ComposedWitness:
+    """:math:`R_2 \\circ R_1 = \\{(x_c, x_a) : \\exists x_m, (x_c, x_m) \\in R_1, (x_m, x_a)
+    \\in R_2\\}` for two functional witnesses (``inner`` from concrete to middle, ``outer``
+    from middle to abstract); it is functional again."""
+
+    inner: Any
+    outer: Any
+    name: str = field(default="composed", init=False)
+
+    def abstract_state(self, x_c):
+        """``outer.abstract_state(inner.abstract_state(x_c))``."""
+        return self.outer.abstract_state(self.inner.abstract_state(x_c))
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when the composed map sends ``x_c`` to ``x_a``."""
+        return bool(np.array_equal(np.asarray(self.abstract_state(x_c)), np.asarray(x_a)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "witness",
+            "name": self.name,
+            "inner": self.inner.to_dict(),
+            "outer": self.outer.to_dict(),
+        }
+
+
+def compose_witnesses(inner, outer):
+    """Composition of two witnesses, or None when it has no computable form.
+
+    The identity is a unit; two functional witnesses compose to a :class:`ComposedWitness`.
+    """
+    if inner is None or outer is None:
+        return None
+    if isinstance(inner, Identity):
+        return outer
+    if isinstance(outer, Identity):
+        return inner
+    if isinstance(inner, FunctionalWitness) and isinstance(outer, FunctionalWitness):
+        return ComposedWitness(inner, outer)
+    return None
+
+
+# ----------------------------------------------------------------------------- interfaces
+
+
+@runtime_checkable
+class Interface(Protocol):
+    """The concrete inputs that answer an abstract input."""
+
+    name: str
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """One input, a set of inputs, or a distribution over inputs."""
+        ...
+
+
+@dataclass(frozen=True)
+class SameInput:
+    """:math:`u_c = u_a` (thesis Prop. 15; Reissig et al. 2017)."""
+
+    name: str = field(default="same_input", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The abstract input itself."""
+        return u_a
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "interface", "name": self.name}
+
+
+@dataclass(frozen=True, eq=False)
+class CellInputs:
+    """Any :math:`u \\in U_p` answers the input cell :math:`p` (proof of thesis Thm. 3).
+
+    :meth:`concrete_inputs` returns the cell :math:`U_p` as a :class:`~ddma.core.Box`.
+    """
+
+    partition: Any
+    name: str = field(default="cell_inputs", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The input cell :math:`U_p` of the flat index ``u_a``, as a box."""
+        from .sets import Box
+
+        P = self.partition
+        idx = np.array(np.unravel_index(int(u_a), P.shape))[None, :]
+        lo, hi = P.cell_bounds(idx)
+        return Box(lo[0], hi[0])
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); the partition by its shape."""
+        return {"type": "interface", "name": self.name, "shape": list(self.partition.shape)}
+
+
+@dataclass(frozen=True, eq=False)
+class ComposedInterface:
+    """Abstract input to middle inputs (``outer``), then to concrete inputs (``inner``).
+
+    Only built when the middle answer is a single input; a set-valued middle answer needs a
+    choice rule, which no cited result gives yet, so composition returns None then.
+    """
+
+    inner: Any
+    outer: Any
+    name: str = field(default="composed", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """``inner.concrete_inputs(x_c, x_m, outer.concrete_inputs(x_m, x_a, u_a))``; the
+        middle state is not known here, so both parts must ignore it."""
+        u_m = self.outer.concrete_inputs(None, x_a, u_a)
+        return self.inner.concrete_inputs(x_c, None, u_m)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "interface",
+            "name": self.name,
+            "inner": self.inner.to_dict(),
+            "outer": self.outer.to_dict(),
+        }
+
+
+def compose_interfaces(inner, outer):
+    """Composition of two interfaces (``outer``: abstract to middle, ``inner``: middle to
+    concrete), or None. :class:`SameInput` is a unit; other pairs give None for now."""
+    if inner is None or outer is None:
+        return None
+    if isinstance(inner, SameInput):
+        return outer
+    if isinstance(outer, SameInput):
+        return inner
+    return None
+
+
+# ----------------------------------------------------------------------------- relation
+
+
+@dataclass(frozen=True, eq=False)
+class Relation:
+    """Which relation holds, in which direction, and how it is represented.
+
+    - ``kind``: key of the relation-kind registry (:func:`relation_kinds`).
+    - ``left``: ``"concrete"`` or ``"abstract"``, the system on the left of the symbol.
+    - ``output_match``: condition (ii); None only for a kind with no output condition.
+    - ``precision``: :class:`Precision` :math:`(\\varepsilon, \\delta)`.
+    - ``witness``: :math:`R` as (concrete, abstract) pairs; None when a theorem asserts
+      :math:`R` without a computable form.
+    - ``interface``: abstract to concrete inputs; required by kinds that refine controllers.
+    - ``two_sided``: the inverse relation holds with the roles of the systems swapped
+      (a bisimulation of the kind).
+
+    The relation does not hold its two systems: an :class:`~ddma.core.Abstraction` does.
+    """
+
+    kind: str
+    left: str
+    output_match: Any = None
+    precision: Precision = field(default_factory=Precision)
+    witness: Any = None
+    interface: Any = None
+    two_sided: bool = False
+
+    def __post_init__(self):
+        if self.left not in SIDES:
+            raise ValueError(f"left must be one of {SIDES}")
+        relation_kind(self.kind)  # raises for an unregistered kind
+
+    @property
+    def kind_record(self) -> RelationKind:
+        """The registry entry of :attr:`kind`."""
+        return relation_kind(self.kind)
+
+    @property
+    def transfers(self) -> frozenset:
+        """What transfers from the abstract to the concrete system for this kind and this
+        value of ``left`` (registry; never from the kind alone). A two-sided relation also
+        holds with the roles swapped, so it transfers what both sides give."""
+        t = self.kind_record.transfers
+        out = t.get(self.left, frozenset())
+        if self.two_sided:
+            other = "abstract" if self.left == "concrete" else "concrete"
+            out = out | t.get(other, frozenset())
+        return out
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "relation",
+            "kind": self.kind,
+            "left": self.left,
+            "output_match": None if self.output_match is None else self.output_match.to_dict(),
+            "precision": self.precision.to_dict(),
+            "witness": None if self.witness is None else self.witness.to_dict(),
+            "interface": None if self.interface is None else self.interface.to_dict(),
+            "two_sided": bool(self.two_sided),
+        }
+
+
+# ----------------------------------------------------------------------------- registry
+
+
+@dataclass(frozen=True, eq=False)
+class RelationKind:
+    """An entry of the relation-kind registry.
+
+    - ``key``, ``symbol`` (LaTeX), ``usual_left`` (the side the source writes on the left);
+    - ``transfers``: per value of ``left``, what goes from the abstract to the concrete
+      system (subset of :data:`TRANSFERS`);
+    - ``start``: form of condition (i): ``"initial_states"``, ``"strict"`` (every concrete
+      state related), ``"initial_distributions"`` or ``"none"``;
+    - ``output_condition``: whether condition (ii) exists for this kind;
+    - ``needs_interface``: whether a relation of this kind must carry an interface;
+    - ``sources``: citations of the definition and of each transfer result;
+    - ``check``: ``check(concrete, abstract, relation)`` raises :class:`RelationError` when
+      a side condition of the definition fails, or ``NotImplementedError`` while the kind's
+      side conditions are not implemented (then no relation of the kind can be built);
+    - ``compose``: ``compose(inner_abstraction, outer_abstraction) -> Relation | None``,
+      the kind's cited composition rule, or None if it has none; ``compose_sources``
+      cites that rule;
+    - ``transfer_conditions``: restrictions on what transfers (e.g. lower-closed
+      specifications only), empty when there are none.
+    """
+
+    key: str
+    symbol: str
+    usual_left: str
+    transfers: Mapping
+    start: str
+    output_condition: bool
+    needs_interface: bool
+    sources: tuple
+    check: Callable | None = None
+    compose: Callable | None = None
+    compose_sources: tuple = ()
+    transfer_conditions: str = ""
+
+    def to_dict(self) -> dict:
+        """Plain-data form, the same fields as the JSON table."""
+        return {
+            "key": self.key,
+            "symbol": self.symbol,
+            "usual_left": self.usual_left,
+            "transfers": {k: sorted(v) for k, v in self.transfers.items()},
+            "start": self.start,
+            "output_condition": self.output_condition,
+            "needs_interface": self.needs_interface,
+            "compose": None
+            if self.compose is None
+            else {"rule": self.key, "sources": [s.to_dict() for s in self.compose_sources]},
+            "sources": [s.to_dict() for s in self.sources],
+            "transfer_conditions": self.transfer_conditions,
+        }
+
+
+_REGISTRY: dict[str, RelationKind] = {}
+
+
+def register_relation_kind(kind: RelationKind, replace: bool = False) -> RelationKind:
+    """Add a kind to the registry (open: a method module may add its own).
+
+    A kind needs at least one source, ``transfers`` entries for both sides drawn from
+    :data:`TRANSFERS`, and a ``check``. Re-registering a key raises unless ``replace``.
+    """
+    if kind.key in _REGISTRY and not replace:
+        raise ValueError(f"relation kind {kind.key!r} is already registered")
+    if not kind.sources:
+        raise ValueError("a relation kind is registered only with a citation")
+    if kind.usual_left not in SIDES or set(kind.transfers) - set(SIDES):
+        raise ValueError(f"usual_left and the keys of transfers must be in {SIDES}")
+    for v in kind.transfers.values():
+        if set(v) - set(TRANSFERS):
+            raise ValueError(f"transfers must be drawn from {TRANSFERS}")
+    if kind.check is None:
+        raise ValueError("a relation kind needs a check of its side conditions")
+    if kind.compose is not None and not kind.compose_sources:
+        raise ValueError("a composition rule is registered only with a citation")
+    _REGISTRY[kind.key] = kind
+    return kind
+
+
+def relation_kind(key: str) -> RelationKind:
+    """The registered kind ``key`` (``KeyError`` with the known keys otherwise)."""
+    try:
+        return _REGISTRY[key]
+    except KeyError:
+        raise KeyError(f"unknown relation kind {key!r}; known: {sorted(_REGISTRY)}") from None
+
+
+def relation_kinds() -> dict[str, RelationKind]:
+    """All registered kinds by key."""
+    return dict(_REGISTRY)
+
+
+# --------------------------------------------------------------- side conditions and rules
+
+
+def _generic_check(concrete, abstract, relation: Relation) -> None:
+    """Side conditions every kind shares."""
+    k = relation.kind_record
+    if k.output_condition and relation.output_match is None:
+        raise RelationError(f"{k.key} has an output condition: give an output_match")
+    if not k.output_condition and relation.output_match is not None:
+        raise RelationError(f"{k.key} has no output condition: output_match must be None")
+    if k.needs_interface and relation.interface is None:
+        raise RelationError(f"{k.key} refines controllers through an interface: give one")
+    if relation.precision.delta != 0 and k.key != "stochastic_simulation":
+        raise RelationError("delta != 0 is only meaningful for a stochastic relation")
+    if isinstance(relation.output_match, Equal) and not relation.precision.exact:
+        raise RelationError("output match 'equal' needs epsilon = 0")
+    if k.output_condition and relation.output_match is not None:
+        if not same_set(concrete.output_space, abstract.output_space):
+            raise RelationError(
+                f"{k.key} with output match {relation.output_match.name!r} compares outputs "
+                "in one common output set; the two systems have different output spaces"
+            )
+
+
+def _check_simulation_like(concrete, abstract, relation: Relation) -> None:
+    """(Alternating) simulation: the shared conditions, and one common output set
+    (Tabuada 2009, Def. 4.7, 4.19; thesis Def. 10, 11)."""
+    _generic_check(concrete, abstract, relation)
+
+
+def _not_implemented(key: str, when: str):
+    def check(concrete, abstract, relation):
+        raise NotImplementedError(
+            f"the side conditions of {key!r} are not implemented yet ({when}); a relation "
+            "of this kind cannot be checked, so it is not built"
+        )
+
+    return check
+
+
+def _compose_alternating(inner, outer):
+    """Tabuada 2009, Prop. 4.23 (used in thesis Thm. 3): :math:`T_a \\preceq_{AS} T_m` and
+    :math:`T_m \\preceq_{AS} T_c` give :math:`T_a \\preceq_{AS} T_c`, with one common output
+    set. ``inner`` relates (concrete, middle), ``outer`` (middle, abstract); both with the
+    abstraction on the left. Only exact relations are composed here: no approximate
+    composition rule is registered yet. Returns None when a side condition fails."""
+    r1, r2 = inner.relation, outer.relation
+    if r1 is None or r2 is None or r1.kind != r2.kind:
+        return None
+    if r1.left != "abstract" or r2.left != "abstract":
+        return None
+    if not (r1.precision.exact and r2.precision.exact):
+        return None
+    if not (
+        same_set(inner.concrete.output_space, inner.abstract.output_space)
+        and same_set(outer.concrete.output_space, outer.abstract.output_space)
+        and same_set(inner.concrete.output_space, outer.abstract.output_space)
+    ):
+        return None
+    if not isinstance(r1.output_match, Equal) or not isinstance(r2.output_match, Equal):
+        return None
+    interface = compose_interfaces(r1.interface, r2.interface)
+    if interface is None:
+        return None
+    return Relation(
+        kind=r1.kind,
+        left="abstract",
+        output_match=Equal(),
+        precision=Precision(),
+        witness=compose_witnesses(r1.witness, r2.witness),
+        interface=interface,
+        two_sided=False,
+    )
+
+
+_CHECKS = {
+    "simulation": _check_simulation_like,
+    "alternating_simulation": _check_simulation_like,
+    "feedback_refinement": _not_implemented("feedback_refinement", "U_a in U_c, strict R"),
+    "upper_alternating_simulation": _not_implemented(
+        "upper_alternating_simulation", "input order, compact input sets; roadmap M5"
+    ),
+    "upper_simulation": _not_implemented("upper_simulation", "ordered outputs; roadmap M5"),
+    "stochastic_simulation": _not_implemented(
+        "stochastic_simulation", "lifting and measurable interface; roadmap M4"
+    ),
+    "behaviour_inclusion": _not_implemented("behaviour_inclusion", "behaviours; roadmap M5"),
+}
+_COMPOSE = {"alternating_simulation": _compose_alternating}
+
+
+def builtin_table() -> dict:
+    """The built-in table ``relation_kinds.json`` as read from the package."""
+    text = resources.files("ddma.core").joinpath("relation_kinds.json").read_text("utf-8")
+    return json.loads(text)
+
+
+def _load_builtin() -> None:
+    for e in builtin_table()["kinds"]:
+        rule = e["compose"]
+        register_relation_kind(
+            RelationKind(
+                key=e["key"],
+                symbol=e["symbol"],
+                usual_left=e["usual_left"],
+                transfers={k: frozenset(v) for k, v in e["transfers"].items()},
+                start=e["start"],
+                output_condition=bool(e["output_condition"]),
+                needs_interface=bool(e["needs_interface"]),
+                sources=tuple(Citation(s["key"], s["location"]) for s in e["sources"]),
+                check=_CHECKS[e["key"]],
+                compose=None if rule is None else _COMPOSE[rule["rule"]],
+                compose_sources=()
+                if rule is None
+                else tuple(Citation(s["key"], s["location"]) for s in rule["sources"]),
+                transfer_conditions=e.get("transfer_conditions", ""),
+            ),
+            replace=True,
+        )
+
+
+_load_builtin()

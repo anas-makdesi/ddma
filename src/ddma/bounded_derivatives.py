@@ -86,6 +86,18 @@ class BoundedDerivativeModel:
     offers the cheaper windowed update.
     """
 
+    #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
+    #: :func:`ddma.core.estimated_bounds_assumptions` for estimated bounds); None: given
+    assumption_records = None
+
+    @property
+    def guarantee(self):
+        """What the model is worth: a :class:`ddma.core.Guarantee` with claim
+        ``ModelContainment``, its assumptions and its source (roadmap M1.1)."""
+        from .core._views import model_guarantee
+
+        return model_guarantee(self)
+
     def __init__(
         self,
         partition,

@@ -1,0 +1,219 @@
+"""The System signature and the first system records (roadmap M1.1).
+
+:class:`System` is the signature shared by a transition system
+:math:`T = (X, X_0, U, \\Delta, Y, H)` (Tabuada 2009, Def. 1.1; thesis Def. 9 with
+:math:`X_0 = X`) and a Markov decision process :math:`M = (X, \\pi, \\kappa, U, H, Y)`
+(Haesaert et al. 2017, Def. 1, 2): spaces, a start, an output map and a time domain. How the
+system moves is a capability (point dynamics, set-valued successors, a kernel), added by
+roadmap items M1.2 and M1.5, so a system known only through data and assumptions is a
+System with no dynamics at all. The split into signature and capabilities is new (core
+interface spec, 6 Dec 2026).
+
+Defaults keep today's systems unchanged: :math:`Y = X` with :math:`H` the identity,
+:math:`X_0 = X`, discrete time, no measurement noise.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
+
+from .sets import IndexSet
+from .timedomain import DiscreteTime
+
+__all__ = [
+    "System",
+    "UnknownSystem",
+    "DataDrivenSystem",
+    "FiniteSystem",
+    "with_output",
+    "identity_output",
+]
+
+
+def identity_output(x):
+    """:math:`H(x) = x`."""
+    return x
+
+
+@runtime_checkable
+class System(Protocol):
+    """Signature shared by transition systems and Markov decision processes.
+
+    ``state_space`` X, ``input_space`` U (control inputs only), ``output_space`` Y,
+    ``initial`` (:math:`X_0`, or :math:`\\pi` for a stochastic system), ``time`` (a time
+    domain object), ``disturbance`` w and ``measurement_noise`` v (each an
+    :class:`~ddma.core.Uncertainty` or None), and the output map :meth:`output` (H).
+    """
+
+    state_space: Any
+    input_space: Any
+    output_space: Any
+    initial: Any
+    time: Any
+    disturbance: Any
+    measurement_noise: Any
+
+    def output(self, x):
+        """:math:`H(x)`."""
+        ...
+
+
+class _SignatureMixin:
+    """Defaults and common methods of the system records."""
+
+    def __post_init__(self):
+        if self.output_space is None:
+            object.__setattr__(self, "output_space", self.state_space)
+        if self.initial is None:
+            object.__setattr__(self, "initial", self.state_space)
+        if self.output_map is None:
+            object.__setattr__(self, "output_map", identity_output)
+
+    def output(self, x):
+        """:math:`H(x)`."""
+        return self.output_map(x)
+
+    def _signature_dict(self) -> dict:
+        def d(v):
+            return v.to_dict() if hasattr(v, "to_dict") else None
+
+        return {
+            "type": "system",
+            "class": type(self).__name__,
+            "name": self.name,
+            "state_space": d(self.state_space),
+            "input_space": d(self.input_space),
+            "output_space": d(self.output_space),
+            "initial": d(self.initial),
+            "time": d(self.time),
+            "disturbance": d(self.disturbance),
+            "measurement_noise": d(self.measurement_noise),
+            "output": getattr(self.output_map, "__name__", type(self.output_map).__name__),
+        }
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return self._signature_dict()
+
+
+@dataclass(frozen=True, eq=False)
+class UnknownSystem(_SignatureMixin):
+    """:math:`T_{sys}`: the real system, known through its signature, its assumptions and
+    data. It offers no dynamics capability.
+
+    ``output_space`` and ``initial`` default to the state space and ``output_map`` to the
+    identity.
+    """
+
+    state_space: Any
+    input_space: Any
+    output_space: Any = None
+    initial: Any = None
+    time: Any = field(default_factory=DiscreteTime)
+    disturbance: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = ""
+
+
+@dataclass(frozen=True, eq=False)
+class DataDrivenSystem(_SignatureMixin):
+    """:math:`T_{data}`: a learned set-valued model plus the known part :math:`g`,
+    :math:`\\Delta_{data}(x, u) = S(x, u) + g(x, u)` (thesis Eq. 4.8, 4.9).
+
+    In M1.1 this is the signature with the ``model`` and ``g_bounds`` it is built from;
+    the dynamics capabilities (set-valued successors, box form) arrive with the model
+    contract of roadmap M1.2.
+    """
+
+    state_space: Any
+    input_space: Any
+    model: Any = None
+    g_bounds: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = field(default_factory=DiscreteTime)
+    disturbance: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = ""
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); the model by its class name."""
+        out = self._signature_dict()
+        out["model"] = None if self.model is None else type(self.model).__name__
+        return out
+
+
+@dataclass(frozen=True, eq=False)
+class FiniteSystem(_SignatureMixin):
+    """A finite transition system on cell indices: :math:`T_{symb}` of a
+    :class:`ddma.SymbolicAbstraction` (thesis Eq. 4.12, 4.13).
+
+    States are the flat state-cell indices :math:`Q`, inputs the flat input-cell indices
+    :math:`P`, outputs :math:`Y = Q` with :math:`H` the identity (thesis Thm. 3). Dynamics
+    capability (finite): :meth:`enabled` and :meth:`successors`, read from the abstraction
+    (eager or lazy).
+    """
+
+    abstraction: Any = None
+    state_space: Any = None
+    input_space: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = field(default_factory=DiscreteTime)
+    disturbance: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = "T_symb"
+
+    def __post_init__(self):
+        a = self.abstraction
+        if self.state_space is None:
+            object.__setattr__(self, "state_space", IndexSet(a.X.n_cells))
+        if self.input_space is None:
+            object.__setattr__(self, "input_space", IndexSet(a.U.n_cells))
+        super().__post_init__()
+
+    def _pairs(self, q, P):
+        a = self.abstraction
+        P = np.atleast_1d(np.asarray(P, dtype=np.intp))
+        Q = np.full(P.size, int(q), dtype=np.intp)
+        if getattr(a, "lazy", False) or a.enabled is None:
+            return a.pair_boxes(Q, P)
+        return a.enabled[Q, P], a.first[Q, P], a.last[Q, P]
+
+    def enabled(self, q) -> np.ndarray:
+        """:math:`enab(q)`: the enabled input cells at state cell ``q``."""
+        P = np.arange(self.abstraction.U.n_cells)
+        ok, _, _ = self._pairs(q, P)
+        return P[np.asarray(ok, bool)]
+
+    def successors(self, q, p) -> np.ndarray:
+        """:math:`\\Delta(q, p)`: flat indices of the successor cells (empty if ``p`` is not
+        enabled at ``q``)."""
+        ok, first, last = self._pairs(q, [p])
+        if not bool(np.asarray(ok)[0]):
+            return np.array([], dtype=np.intp)
+        X = self.abstraction.X
+        f = np.asarray(first)[0].astype(np.intp)
+        g = np.asarray(last)[0].astype(np.intp)
+        grids = np.meshgrid(*[np.arange(a, b + 1) for a, b in zip(f, g)], indexing="ij")
+        return np.sort(np.ravel_multi_index(tuple(m.ravel() for m in grids), X.shape))
+
+
+def with_output(system, output_space, output) -> Any:
+    """The same system with another output set and map :math:`(Y, H)`.
+
+    A relation is stated for a choice of outputs: thesis Thm. 3 takes :math:`Y = Q` and
+    :math:`H(x) = q(x)` on the concrete side. Works for the dataclass records of this
+    module; other systems need their own way to change outputs.
+    """
+    if not dataclasses.is_dataclass(system):
+        raise TypeError("with_output needs a system record of ddma.core")
+    return dataclasses.replace(system, output_space=output_space, output_map=output)

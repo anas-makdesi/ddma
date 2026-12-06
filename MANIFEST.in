@@ -1,1 +1,2 @@
 include cpp/*.hpp cpp/*.cpp
+include src/ddma/core/relation_kinds.json

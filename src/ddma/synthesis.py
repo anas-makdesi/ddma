@@ -99,6 +99,15 @@ class Controller:
         ok, first, last = self.abstraction.pair_boxes(np.full(P.size, q), P)
         return ok & (_bad_in_boxes(self._sat, first, last) == 0)
 
+    @property
+    def guarantee(self):
+        """What the controller is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
+        claim ``SpecificationSatisfied`` ("safety" for :func:`safety`, "reach_avoid" for
+        :func:`reach_avoid`), depending on the guarantee of the abstraction's relation."""
+        from .core._views import controller_guarantee
+
+        return controller_guarantee(self)
+
     def winning_fraction(self) -> float:
         """Fraction of the state cells in the domain (winning set)."""
         return float(np.mean(self.domain))

@@ -20,22 +20,29 @@ Tasks (``tasks()``): ``"model"`` compares set-valued models of static maps
 certified controlled invariant sets for safety specifications (volume fraction of the safe
 set, one-step invariance check). Both only use capabilities of the result (``bounds``;
 ``contains`` and ``safe_input``), so a method with other sets, no partition or no relation
-fits. Command line: ``python -m ddma.comparison --help``.
+fits; these capabilities are optional protocols (``BoxBounds``, ``Membership``,
+``StaticController``, with ``ValueSet`` and ``ControllerProvider`` reserved for general
+models and stateful controllers). Command line: ``python -m ddma.comparison --help``.
 """
 
 from . import _builtin, _tasks  # noqa: F401  (registers the built-in tasks and methods)
 from ._core import (
     PRESETS,
+    BoxBounds,
     Budget,
     Citation,
     Context,
+    ControllerProvider,
     GuaranteeSummary,
+    Membership,
     Method,
     Metric,
     Outcome,
     Results,
     Run,
+    StaticController,
     Task,
+    ValueSet,
     compare,
     default_budget,
     get_method,
@@ -51,7 +58,12 @@ from ._core import (
 from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
 
 __all__ = [
+    "BoxBounds",
     "Budget",
+    "ControllerProvider",
+    "Membership",
+    "StaticController",
+    "ValueSet",
     "Citation",
     "Context",
     "GuaranteeSummary",

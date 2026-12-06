@@ -661,6 +661,18 @@ $\Delta_{\text{symb}}(q, p)$. That is why a static controller, which applies any
 $u \in U_p$ for an allowed $p$ in the cell of $x$, is correct; {class}`~ddma.Controller`
 works this way.
 
+In code (roadmap M1.1), {meth}`ddma.SymbolicAbstraction.as_abstraction` returns this chain as
+a {class}`ddma.core.Abstraction`: the relation (kind `alternating_simulation`, `left` =
+`"abstract"`, witness {class}`~ddma.core.CellMembership`, interface
+{class}`~ddma.core.CellInputs`, outputs $Y = Q$), its two steps in `steps`, and the guarantees
+with their assumptions and sources. The second step is marked two-sided only under the
+conditions above (a partitioned simulating map, $g = 0$, no `assumption` box). With an
+`assumption` box the guarantee is conditional and marked new and unproven: clipped successors
+are no longer Eq. 4.13, so Thm. 3 does not apply as stated. A guarantee is never more proven
+than the steps it rests on, so a controller built on an unproven step is unproven too. For a model with `successor_bounds` it is the
+single step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, marked new and unproven
+([elementary], above).
+
 ### Open questions
 
 - **Is today's abstraction a feedback refinement relation?** Not literally, because its inputs

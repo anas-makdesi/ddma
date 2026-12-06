@@ -64,7 +64,8 @@ for s = 1:chunk:n_pairs
     PP{end + 1} = [i(ok), j(ok)]; %#ok<AGROW>
 end
 E = struct('kind', 'boxes', 'lo', cat0(L, n), 'hi', cat0(H, n), 'ulo', cat0(UL, m), ...
-           'uhi', cat0(UH, m), 'pairs', cat0(PP, 2), 'n_pairs', n_pairs);
+           'uhi', cat0(UH, m), 'pairs', cat0(PP, 2), 'n_pairs', n_pairs, ...
+           'disturbed', any(w_lo ~= 0) || any(w_hi ~= 0));
 end
 
 function A = expand(A, r, c)
