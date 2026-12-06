@@ -11,10 +11,14 @@ function rc = refine(ctrl, a)
 %   With a functional witness (a handle abstract_state) the refined controller is static;
 %   otherwise it carries the abstract state (Tabuada 2009, Sec. 8.2: S_cont x_F S_abs).
 %
+%   Needs equal outputs; abstract inputs the controller allows but a.abstract does not
+%   enable are dropped (Tabuada 2009, Def. 6.1).
+%
 %   rc fields: type 'refined_controller', static, abstraction, guarantee (claim
-%   'closed_loop_simulated', Tabuada 2009, Prop. 8.7, Prop. 6.3; new_unproven when static,
-%   an elementary specialisation), and handles
-%     m = rc.start(x)                 first memory ([] when static)
+%   'closed_loop_simulated', Tabuada 2009, Prop. 8.7, Prop. 6.3, Prop. 4.9; new_unproven
+%   when static, an elementary specialisation), and handles
+%     m = rc.start(x)                 first memory: a related abstract initial state
+%                                     ([] when static)
 %     [u, ua] = rc.choose(x, m, pick) concrete input and the abstract input it answers
 %                                     ([] outside the domain); pick 'center' or 'random'
 %     m = rc.update(m, ua, xnext)     next memory ([] when static)
@@ -34,32 +38,48 @@ end
 if any(r.precision.epsilon(:) ~= 0)
     error('ddma:refine', 'approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented');
 end
+if isempty(r.output_match) || ~strcmp(r.output_match.name, 'equal')
+    error('ddma:refine', 'refinement needs equal outputs (Tabuada 2009, Def. 4.19): not implemented');
+end
 if isempty(r.witness) || isempty(r.interface)
     error('ddma:refine', 'refinement needs the relation''s witness and interface');
 end
 if (isnumeric(ctrl) || islogical(ctrl)) && ~isempty(ctrl)
-    M = logical(ctrl); allowed = @(q) find(M(q, :));
+    M = logical(ctrl); raw = @(q) find(M(q, :));
 elseif isstruct(ctrl) && isfield(ctrl, 'allowed_inputs')
-    allowed = ctrl.allowed_inputs;
+    raw = ctrl.allowed_inputs;
 else
     error('ddma:refine', 'ctrl must be an allowed matrix or a struct with allowed_inputs');
 end
+% only enabled abstract inputs (feedback composability, Tabuada 2009, Def. 6.1)
+if isfield(a.abstract, 'enabled')
+    en = a.abstract.enabled;
+    allowed = @(q) only_enabled(raw(q), en(q));
+else
+    allowed = raw;
+end
 static = isfield(r.witness, 'abstract_state');
-src = {ddma.citation(TAB, 'Prop. 8.7, Sec. 8.2'), ddma.citation(TAB, 'Def. 6.1, Prop. 6.3')};
+src = {ddma.citation(TAB, 'Prop. 8.7, Sec. 8.2'), ddma.citation(TAB, 'Def. 6.1, Prop. 6.3'), ...
+       ddma.citation(TAB, 'Prop. 4.9')};
 if static
     g = ddma.guarantee(ddma.claim('closed_loop_simulated'), 'sources', src, ...
         'status', 'new_unproven', 'depends_on', a.guarantees, 'note', ...
-        ['static refinement through the functional witness q: condition 3 forces the next ' ...
-         'abstract state of Tabuada''s refined controller to be q(x_c''), so it need not be ' ...
-         'stored [elementary, not yet in a cited source]; the interface must return only ' ...
-         'inputs that answer u_a']);
+        ['static refinement through a functional witness h: condition 3 forces the next ' ...
+         'abstract state of Tabuada''s refined controller to be h(x_c''), so it need not be ' ...
+         'stored [elementary, not yet in a cited source]; needs every input the interface ' ...
+         'returns to answer u_a at (x_c, h(x_c)) (true for CellInputs by the proof of thesis ' ...
+         'Thm. 3); behaviours transfer by Prop. 4.9; maximal behaviours also need a ' ...
+         'non-blocking abstract closed loop']);
 else
     if ~isfield(a.abstract, 'successors')
         error('ddma:refine', 'a dynamic refinement needs abstract successors (finite dynamics)');
     end
     g = ddma.guarantee(ddma.claim('closed_loop_simulated'), 'sources', src, ...
         'depends_on', a.guarantees, 'note', ['refined controller S_cont x_F S_abs of ' ...
-        'Tabuada 2009, Sec. 8.2, with a memoryless abstract controller']);
+        'Tabuada 2009, Sec. 8.2: the memoryless abstract controller is a system on X_a, ' ...
+        'restricted to enabled inputs; choosing one related successor only removes runs, ' ...
+        'and simulation is a pre-order; behaviours transfer by Prop. 4.9; maximal ' ...
+        'behaviours also need a non-blocking abstract closed loop']);
 end
 rc = struct('type', 'refined_controller', 'static', static, 'abstraction', a, 'guarantee', g);
 rc.allowed_inputs = allowed;
@@ -85,7 +105,18 @@ end
 function m = start_memory(r, a, allowed, static, x)
 m = [];
 if static, return, end
-m = pick_state(r.witness, allowed, x, 1:a.abstract.state_space.n);
+cand = 1:a.abstract.state_space.n;
+init = a.abstract.initial;
+if isstruct(init) && isfield(init, 'contains')
+    cand = cand(arrayfun(@(c) init.contains(c), cand));
+elseif isstruct(init) && strcmp(init.type, 'index_set')
+    cand = cand(cand <= init.n);
+end
+m = pick_state(r.witness, allowed, x, cand);
+end
+
+function p = only_enabled(p, en)
+p = p(ismember(p, en));
 end
 
 function xa = pick_state(w, allowed, x, cand)
@@ -118,6 +149,10 @@ ua = ps(k);
 ans_ = r.interface.concrete_inputs(x, xa, ua);
 if isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'box')
     if strcmp(pick, 'random'), u = ans_.sample(1); else, u = 0.5 * (ans_.lo + ans_.hi); end
+elseif isstruct(ans_) && isfield(ans_, 'sample') && strcmp(pick, 'random')
+    u = ans_.sample(1);
+elseif isstruct(ans_)
+    error('ddma:refine', 'pick ''center'' needs a box answer; use ''random''');
 else
     u = ans_;
 end

@@ -340,3 +340,67 @@ def test_falsifier_refuses_what_it_cannot_play(example):
     none = Abstraction(lower.concrete, lower.abstract, None, (g,), Method("m"))
     with pytest.raises(ValueError, match="no relation"):
         check_relation(none, table_sim(lower))
+
+
+def test_refine_drops_disabled_inputs_and_starts_from_initial_states():
+    R = Pairs(frozenset({(0, 0), (0, 1), (1, 1), (2, 0), (3, 1)}))
+    conc = Table(4, 2, lambda x, u: [(x + 1 + u) % 4], name="T_c")
+
+    @dataclass(frozen=True, eq=False)
+    class OnlyZero(Table):
+        def enabled(self, x):
+            return np.array([0])
+
+    abst = OnlyZero(2, 2, lambda q, u: [0, 1], initial=IndexSet(1), name="T_a")
+    r = Relation("alternating_simulation", "abstract", Equal(), witness=R, interface=SameInput())
+    a = Abstraction(conc, abst, r, (Guarantee(RelationHolds(r)),), Method("toy"))
+
+    class Both:
+        def allowed_inputs(self, x_a):
+            return [1, 0]  # input 1 is not enabled at any abstract state
+
+    rc = refine(Both(), a)
+    assert [u for u, _ in rc.answers(0, 1)] == [0]
+    assert rc.start(0) == 0  # 0 ~ 0 and 1, but only abstract state 0 is initial
+    assert rc.start(1) is None  # 1 ~ 1 only, which is not initial
+
+
+def test_refine_needs_equal_outputs_and_a_point_for_center():
+    @dataclass(frozen=True)
+    class Any_:
+        name: str = "any"
+
+        def matches(self, y_left, y_right, precision):
+            return True
+
+        def to_dict(self):
+            return {"type": "output_match", "name": self.name}
+
+    conc = Table(4, 2, lambda x, u: [x], name="T_c")
+    abst = Table(2, 2, lambda a, u: [a], name="T_a")
+    r = Relation(
+        "alternating_simulation", "abstract", Any_(), witness=Parity(), interface=SameInput()
+    )
+    a = Abstraction(conc, abst, r, (Guarantee(RelationHolds(r)),), Method("toy"))
+    with pytest.raises(NotImplementedError, match="equal outputs"):
+        refine(AllowState(), a)
+
+    @dataclass(frozen=True)
+    class SetAnswer:
+        name: str = "set_answer"
+
+        def concrete_inputs(self, x_c, x_a, u_a):
+            return IndexSet(2)
+
+        def to_dict(self):
+            return {"type": "interface", "name": self.name}
+
+    r = Relation(
+        "alternating_simulation", "abstract", Equal(), witness=Parity(), interface=SetAnswer()
+    )
+    rc = refine(
+        AllowState(), Abstraction(conc, abst, r, (Guarantee(RelationHolds(r)),), Method("t"))
+    )
+    with pytest.raises(NotImplementedError, match="box answer"):
+        rc(0)
+    assert rc(0, pick="random", rng=np.random.default_rng(0)) in (0, 1)

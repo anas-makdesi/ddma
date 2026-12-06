@@ -5,8 +5,8 @@
 by the relation, not by the controller class (core interface spec, 6 Dec 2026, "Controller
 refinement"):
 
-- with a functional witness :math:`q` the refined controller is **static**: at
-  :math:`x_c` it reads :math:`x_a = q(x_c)`, takes an allowed abstract input :math:`u_a` and
+- with a functional witness :math:`h` the refined controller is **static**: at
+  :math:`x_c` it reads :math:`x_a = h(x_c)`, takes an allowed abstract input :math:`u_a` and
   applies an input the interface returns for it. This is what :class:`ddma.Controller` does
   today;
 - otherwise it is **dynamic**: it carries an abstract state and updates it along the run,
@@ -21,12 +21,18 @@ Soundness. The construction rests on Tabuada 2009, Prop. 8.7 (with Prop. 6.3): w
 particular a lower abstraction (concrete system on the left, Saoud et al. 2026, Thm. 2 and
 the text after it) only transfers the negative answer and is refused. Approximate relations
 (:math:`\\varepsilon > 0`, Tabuada 2009, Sec. 11.3) and kinds other than alternating
-simulation have no refinement rule here yet and raise ``NotImplementedError``.
+simulation have no refinement rule here yet and raise ``NotImplementedError``. Hypotheses
+the construction needs and enforces: equal outputs on related pairs, and abstract inputs
+that are enabled (the controller's other inputs are dropped; Tabuada 2009, Def. 6.1).
 
-The static case with a functional witness is an elementary specialisation of the dynamic
-one (condition 3 forces the next abstract state to be :math:`q(x_c')`, so it need not be
-stored); that argument is **[new, not yet in a cited source]** (core spec review), and the
-guarantee of a static refinement is marked ``new_unproven``.
+The static case with a functional witness :math:`h` is an elementary specialisation of the
+dynamic one (condition 3 forces the next abstract state to be :math:`h(x_c')`, so it need
+not be stored). It needs every input the interface returns to answer :math:`u_a` at
+:math:`(x_c, h(x_c))`; a static controller in general cannot depend on :math:`x_c` only
+through :math:`h(x_c)` (Reissig et al. 2017, Example IV.1), and for ddma's cells this holds
+because every :math:`u \\in U_p` answers :math:`p` (proof of thesis Thm. 3). That argument is
+**[new, not yet in a cited source]** (core spec review), and the guarantee of a static
+refinement is marked ``new_unproven``.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ import numpy as np
 
 from .abstractions import Abstraction
 from .guarantees import Citation, ClosedLoopSimulated, Guarantee
-from .relations import FunctionalWitness, RelationError, functional_image
+from .relations import Equal, FunctionalWitness, RelationError, functional_image
 from .sets import Box
 
 __all__ = ["AbstractController", "RefinedController", "refine", "REFINABLE_KINDS"]
@@ -52,6 +58,7 @@ REFINABLE_KINDS = ("alternating_simulation",)
 _SOURCES = (
     Citation(TABUADA, "Prop. 8.7, Sec. 8.2"),
     Citation(TABUADA, "Def. 6.1, Prop. 6.3"),
+    Citation(TABUADA, "Prop. 4.9"),
 )
 
 
@@ -74,8 +81,10 @@ def _pick_point(answer, pick: str, rng):
         if pick == "random":
             return answer.sample(rng, 1)[0]
         return 0.5 * (answer.lo + answer.hi)
-    if pick == "random" and hasattr(answer, "sample"):
-        return np.asarray(answer.sample(rng, 1))[0]
+    if hasattr(answer, "contains"):  # a set other than a box
+        if pick == "random" and hasattr(answer, "sample"):
+            return np.asarray(answer.sample(rng, 1))[0]
+        raise NotImplementedError("pick='center' needs a box answer; use pick='random'")
     return answer
 
 
@@ -107,6 +116,16 @@ class RefinedController:
 
     # ------------------------------------------------------------------ abstract state
 
+    def _allowed(self, x_a):
+        """The controller's inputs at ``x_a`` that are enabled there (feedback
+        composability, Tabuada 2009, Def. 6.1, needs them to be enabled)."""
+        allowed = list(self.controller.allowed_inputs(x_a))
+        abst = self.abstraction.abstract
+        if hasattr(abst, "enabled") and allowed:
+            en = set(np.asarray(abst.enabled(x_a)).tolist())
+            allowed = [u for u in allowed if np.asarray(u).tolist() in en]
+        return allowed
+
     def _related(self, x_c, candidates):
         w = self.relation.witness
         return [x_a for x_a in candidates if w.contains(x_c, x_a)]
@@ -115,12 +134,12 @@ class RefinedController:
         """A related abstract state, preferring one where the controller allows an input."""
         related = self._related(x_c, candidates)
         for x_a in related:
-            if len(self.controller.allowed_inputs(x_a)) > 0:
+            if len(self._allowed(x_a)) > 0:
                 return x_a
         return related[0] if related else None
 
     def abstract_state(self, x_c, memory=None):
-        """The abstract state the controller acts on at ``x_c``: :math:`q(x_c)` when static
+        """The abstract state the controller acts on at ``x_c``: :math:`h(x_c)` when static
         (None if ``x_c`` is outside the witness's domain), the memory when dynamic."""
         if not self.static:
             return memory
@@ -128,29 +147,32 @@ class RefinedController:
 
     def start(self, x_c):
         """First memory at the concrete state ``x_c``: None when static; when dynamic, an
-        abstract state related to ``x_c`` (one with an allowed input if there is one), or
-        None if none is related. Needs an enumerable abstract state space."""
+        abstract initial state related to ``x_c`` (one with an allowed input if there is
+        one), or None if none is related. Needs an enumerable abstract state space.
+
+        The closed loops start from related pairs of initial states (Tabuada 2009,
+        Def. 6.1); a static controller does not check that ``x_c`` is initial."""
         if self.static:
             return None
-        X_a = self.abstraction.abstract.state_space
+        abst = self.abstraction.abstract
+        X_a = abst.state_space
         if not hasattr(X_a, "elements"):
             raise TypeError("a dynamic refinement needs an enumerable abstract state space")
-        return self._choose_state(x_c, X_a.elements())
+        init = getattr(abst, "initial", None)
+        cands = [x for x in X_a.elements() if init is None or init.contains(x)]
+        return self._choose_state(x_c, cands)
 
     # ------------------------------------------------------------------ inputs
 
     def answers(self, x_c, memory=None) -> list:
         """``[(u_a, answer)]`` for every allowed abstract input at the current abstract
-        state; ``answer`` is what the interface returns (a point, or a set every point of
-        which answers ``u_a``). Empty outside the domain."""
+        state that is also enabled there; ``answer`` is what the interface returns (a
+        point, or a set every point of which answers ``u_a``). Empty outside the domain."""
         x_a = self.abstract_state(x_c, memory)
         if x_a is None:
             return []
         iface = self.relation.interface
-        return [
-            (u_a, iface.concrete_inputs(x_c, x_a, u_a))
-            for u_a in self.controller.allowed_inputs(x_a)
-        ]
+        return [(u_a, iface.concrete_inputs(x_c, x_a, u_a)) for u_a in self._allowed(x_a)]
 
     def choose(self, x_c, memory=None, pick: str = "center", rng=None):
         """A concrete input and the abstract input it answers, ``(u_c, u_a)``.
@@ -178,7 +200,9 @@ class RefinedController:
     def update(self, memory, u_a, x_c_next):
         """Next memory after the concrete successor ``x_c_next`` is measured.
 
-        Static: None. Dynamic: an abstract successor :math:`x_a' \\in \\Delta_a(x_a, u_a)`
+        Static: None (a static controller does not notice a failure of condition 3; use
+        :func:`~ddma.core.check_relation` to test the relation). Dynamic: an abstract
+        successor :math:`x_a' \\in \\Delta_a(x_a, u_a)`
         related to ``x_c_next`` (one with an allowed input if there is one). Condition 3 of
         alternating simulation guarantees one exists; if none does, the relation does not
         hold at this pair and :class:`~ddma.core.RelationError` is raised.
@@ -259,6 +283,8 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
         raise NotImplementedError(
             "approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented"
         )
+    if not isinstance(r.output_match, Equal):
+        raise NotImplementedError("refinement needs equal outputs (Tabuada 2009, Def. 4.19)")
     if r.witness is None or r.interface is None:
         raise ValueError("refinement needs the relation's witness and interface")
     ctrl = _as_abstract_controller(controller)
@@ -271,17 +297,22 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             sources=_SOURCES,
             status="new_unproven",
             depends_on=abstraction.guarantees,
-            note="static refinement through the functional witness q: condition 3 forces "
-            "the next abstract state of Tabuada's refined controller to be q(x_c'), so it "
-            "need not be stored [elementary, not yet in a cited source]; the interface "
-            "must return only inputs that answer u_a",
+            note="static refinement through a functional witness h: condition 3 forces "
+            "the next abstract state of Tabuada's refined controller to be h(x_c'), so it "
+            "need not be stored [elementary, not yet in a cited source]; needs every "
+            "input the interface returns to answer u_a at (x_c, h(x_c)) (true for "
+            "CellInputs by the proof of thesis Thm. 3); behaviours transfer by Prop. 4.9; "
+            "maximal behaviours also need a non-blocking abstract closed loop",
         )
     else:
         g = Guarantee(
             ClosedLoopSimulated(),
             sources=_SOURCES,
             depends_on=abstraction.guarantees,
-            note="refined controller S_cont x_F S_abs of Tabuada 2009, Sec. 8.2, with a "
-            "memoryless abstract controller",
+            note="refined controller S_cont x_F S_abs of Tabuada 2009, Sec. 8.2: the "
+            "memoryless abstract controller is a system on X_a, restricted to enabled "
+            "inputs; choosing one related successor only removes runs, and simulation "
+            "is a pre-order; behaviours transfer by Prop. 4.9; maximal behaviours also "
+            "need a non-blocking abstract closed loop",
         )
     return RefinedController(ctrl, abstraction, static, g)

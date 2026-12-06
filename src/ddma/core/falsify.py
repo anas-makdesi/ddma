@@ -8,20 +8,20 @@ spec, 6 Dec 2026, "One test tool comes with M1.1").
 
 Conditions played (definitions on the Concepts page, Exact relations):
 
-- output condition (ii), for every kind that has one: ``output_match.matches`` on
+- output condition 2, for every kind that has one: ``output_match.matches`` on
   :math:`H_c(x_c)` and :math:`H_a(x_a)`;
-- alternating simulation with the abstraction on the left, condition (iii) (thesis Def. 11;
+- alternating simulation with the abstraction on the left, condition 3 (thesis Def. 11;
   Tabuada 2009, Def. 4.19): for an enabled abstract input :math:`u_a`, the concrete inputs
   the relation's interface returns are played, and every simulated successor
   :math:`x_c'` must be related to some :math:`x_a' \\in \\Delta_a(x_a, u_a)`. The interface
   is part of the record, so a violation refutes the relation *with that interface*;
-- simulation with the concrete system on the left, conditions (i) (initial-state form,
-  Tabuada 2009, Def. 4.7) and (iii) (thesis Def. 10): a sampled concrete initial state must
+- simulation with the concrete system on the left, conditions 1 (initial-state form,
+  Tabuada 2009, Def. 4.7) and 3 (thesis Def. 10): a sampled concrete initial state must
   be related to an abstract initial state, and every simulated successor under a sampled
   concrete input must be related to a successor of :math:`x_a` under some enabled
   :math:`u_a`.
 
-Conditions that need an existence over the concrete system (condition (i) of alternating
+Conditions that need an existence over the concrete system (condition 1 of alternating
 simulation, the inverse direction of a two-sided relation) cannot be refuted from samples of
 one simulator and are not played. Other kinds and directions raise ``NotImplementedError``.
 
@@ -98,13 +98,19 @@ class FalsificationReport:
 
     @property
     def refuted(self) -> bool:
-        """True if any condition was violated: the relation does not hold (as far as the
-        simulator is a faithful model of the concrete system)."""
+        """True if any condition was violated: the relation record does not hold (as far
+        as the simulator returns only true successors). For alternating simulation only
+        the interface's answers are played, so a move or not-enabled violation refutes
+        the relation together with its interface, not the set R alone."""
         return sum(self.n_violations.values()) > 0
 
     def describe(self) -> str:
         """One line: verdict and counts."""
-        verdict = "refuted" if self.refuted else "no counterexample found (not a proof)"
+        verdict = (
+            "refuted (relation with its interface)"
+            if self.refuted
+            else "no counterexample found (not a proof)"
+        )
         v = ", ".join(f"{k} {n}" for k, n in self.n_violations.items() if n)
         return (
             f"{self.kind} (left={self.left}): {verdict}; {self.n_pairs} pairs, "
@@ -219,7 +225,7 @@ def check_relation(
     if X is None:
         X = _points(conc.state_space, rng, n)
 
-    # start condition (i) of simulation, initial-state form
+    # start condition 1 of simulation, initial-state form
     if r.kind == "simulation":
         X0 = _points(conc.initial, rng, n) if states is None else X
         if states is not None and conc.initial is not None:

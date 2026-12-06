@@ -201,11 +201,12 @@ class ControlledInvariance:
 
 @dataclass(frozen=True, eq=False)
 class ClosedLoopSimulated:
-    """The closed loop of the concrete system with a refined controller is simulated by the
-    closed loop of the abstract system with the abstract controller, so every output
-    behaviour of the first is one of the second and every specification on output
-    behaviours that the abstract closed loop meets transfers (Tabuada 2009, Prop. 6.3,
-    Prop. 8.7 and Sec. 8.2)."""
+    """The closed loop of the concrete system with a refined controller, started from a
+    related pair of initial states, is simulated by the closed loop of the abstract system
+    with the abstract controller (Tabuada 2009, Prop. 6.3, Prop. 8.7 and Sec. 8.2). So every
+    output behaviour of the first is one of the second (Prop. 4.9) and a specification on
+    behaviours that the abstract closed loop meets transfers; for maximal behaviours the
+    abstract closed loop must also be non-blocking on its reachable states."""
 
     kind: str = field(default="closed_loop_simulated", init=False)
 

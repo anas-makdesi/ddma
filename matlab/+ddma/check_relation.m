@@ -8,7 +8,8 @@ function rep = check_relation(a, sim, varargin)
 %   on the left: the interface's answers to each enabled abstract input, centre first, then
 %   uniform samples; every successor must be related to a successor of x_a) or of simulation
 %   (concrete on the left, with the initial-state start condition). It can refute a
-%   relation, never prove one. a.abstract needs the handles enabled and successors
+%   relation, never prove one; for alternating simulation only the interface's answers are
+%   played, so 'refuted' refutes the relation together with its interface. a.abstract needs the handles enabled and successors
 %   (ddma.as_abstraction gives them). 'abstract_inputs' = [] plays all enabled inputs.
 %   rep: kind, left, n_pairs, n_moves, skipped, n_violations (output, start, move,
 %   not_enabled), counterexamples (struct array), refuted. Python ddma.core.check_relation.
