@@ -21,7 +21,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .guarantees import Citation
+from .guarantees import Citation, _results
 from .sets import same_set
 
 __all__ = [
@@ -497,6 +497,8 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
         raise ValueError("a relation kind needs a check of its side conditions")
     if kind.compose is not None and not kind.compose_sources:
         raise ValueError("a composition rule is registered only with a citation")
+    object.__setattr__(kind, "results", _results(kind.results))
+    object.__setattr__(kind, "compose_results", _results(kind.compose_results))
     _REGISTRY[kind.key] = kind
     return kind
 

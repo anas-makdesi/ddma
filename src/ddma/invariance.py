@@ -27,7 +27,12 @@ Two methods, both deterministic and both working on raw transitions (x_k, u_k, x
 
 Coordinates: monotone systems are often monotone only after flipping some coordinates
 (e.g. distance -> -distance, cooling -> -cooling). Pass ``state_signs`` / ``input_signs``
-(+1 or -1 per coordinate) and work in the original coordinates everywhere else.
+(+1 or -1 per coordinate) and work in the original coordinates everywhere else. The flip
+applies to the successor too: the system must be monotone in the flipped coordinates,
+:math:`s_i s_j \\, \\partial f_i / \\partial x_j \\ge 0` and
+:math:`s_i s^u_p \\, \\partial f_i / \\partial u_p \\ge 0` (a monotone system with respect
+to an orthant). Using the source's result in these coordinates is new, unproven
+(R-0022).
 
 Disturbances are in state units (the change they cause in x+ in one step). In the data,
 x_k+ = f(x_k, u_k) + w_k with w_k unknown; the guarantee holds for every w in the bounds.
@@ -177,7 +182,9 @@ class MonotoneEnvelope:
     pairs_T, pairs_U : (P, n), (P, m) every non-dominated (corner, input limit) pair:
         for x below T (in the order of ``state_signs``), every input u with
         input_signs * u <= input_signs * U and inside [u_lo, u_hi] is certified.
-    state_signs, input_signs : the coordinate flips that make f monotone increasing.
+    state_signs, input_signs : the coordinate flips that make the system monotone
+        increasing: ``state_signs * f(x, u)`` is increasing in
+        ``(state_signs * x, input_signs * u)``.
     u_lo, u_hi : the input range in which monotonicity was assumed (default: the data's).
     n_valid : number of valid corner candidates found by the search (before the skyline).
     """
@@ -194,8 +201,8 @@ class MonotoneEnvelope:
     @property
     def guarantee(self):
         """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
-        claim ``ControlledInvariance`` (IFAC 2026, Thm. 1 with Prop. 3; with a sign other than
-        +1 also R-0019)."""
+        claim ``ControlledInvariance`` (IFAC 2026, Thm. 1 with Prop. 3); new, unproven (R-0022)
+        with a sign other than +1."""
         from .core._views import monotone_envelope_guarantee
 
         return monotone_envelope_guarantee(self)
@@ -342,8 +349,9 @@ def monotone_envelope(
     x_lo, x_hi : safety specification as a box (use +-inf for "no bound"). It must be
         lower-closed in the flipped coordinates: only x_hi where ``state_signs`` is +1,
         only x_lo where it is -1.
-    state_signs, input_signs : +1 / -1 per coordinate so that f is increasing in
-        (state_signs * x, input_signs * u).
+    state_signs, input_signs : +1 / -1 per coordinate so that ``state_signs * f(x, u)`` is
+        increasing in ``(state_signs * x, input_signs * u)`` (the successor is flipped
+        too: a system monotone with respect to an orthant).
     u_lo, u_hi : input range in which f is known to be monotone; certified inputs stay in
         it (default: the range of the data).
 

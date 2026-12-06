@@ -50,7 +50,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0007](R-0007.md) | controllers transfer through a feedback refinement relation | Reissig et al. 2017, Thm. V.4, VI.3 | not used yet (see R-0012) |
 | [R-0008](R-0008.md) | confidence of estimated derivative bounds | TAC 2024, Prop. 9 | {func}`ddma.estimate_derivative_bounds` |
 | [R-0009](R-0009.md) | controller refinement through an $\varepsilon$-ASUAS, and its composition | Saoud et al. 2026, Thm. 1, Prop. 1 | relation kind `upper_alternating_simulation` in `ddma/core/relation_kinds.json` |
-| [R-0019](R-0019.md) | sign patterns other than $+1$ by a change of variables | thesis Sec. 2.4 (linear $f$); TAC 2024, Sec. V-B | monotone models with `signs`, {func}`ddma.monotone_envelope` (`state_signs`, `input_signs`) |
+| [R-0019](R-0019.md) | sign patterns other than $+1$ by a change of variables | thesis Sec. 2.4 (linear $f$); TAC 2024, Sec. V-B | monotone models with `signs` ({class}`~ddma.MinimalSimulatingMap`, {class}`~ddma.PartitionedSimulatingMap`) |
 
 ## New results (statements kept private until published)
 
@@ -67,6 +67,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0018 | gridless envelopes with disturbances | new, unproven | {class}`ddma.BoxEnvelope` (`disturbed`) |
 | R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
+| R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
 
 ```{toctree}
 :hidden:

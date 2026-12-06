@@ -321,7 +321,7 @@ def _sym_monotone(b, ctx):
         relation_left="abstract",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2, Thm. 3"),),
-        **_sign_flips(k.signs, ("R-0002", "R-0005")),
+        **_sign_flips(k.signs, ("R-0001", "R-0002", "R-0003", "R-0005")),
     )
     return Outcome(g, res, m, "winning cells")
 
@@ -355,7 +355,7 @@ def _sym_bdm(b, ctx):
         assumptions=("jacobian_bounds", "disturbance_bounds"),
         sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
         unproven=True,
-        results=("R-0010", "R-0005"),
+        results=("R-0002", "R-0005", "R-0010"),
     )
     notes = (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
@@ -425,7 +425,7 @@ def _sym_bdm_est(b, ctx):
             Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
         ),
         unproven=True,
-        results=("R-0008", "R-0015", "R-0010", "R-0005"),
+        results=("R-0002", "R-0005", "R-0008", "R-0010", "R-0015"),
     )
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
@@ -459,13 +459,15 @@ def _mono_env(b, ctx):
     notes = ()
     if np.any(s != 1):
         notes = (
-            "coordinate flips applied (an order change; the source treats f increasing; R-0019)",
+            "coordinate flips applied (the source treats a monotone increasing system): "
+            "new, unproven (R-0022)",
         )
     g = GuaranteeSummary(
         "controlled_invariance",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(SYNTH, "Thm. 1"),),
-        **_sign_flips(s),
+        unproven=bool(np.any(s != 1)),
+        results=("R-0022",) if np.any(s != 1) else (),
     )
     return Outcome(
         g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes

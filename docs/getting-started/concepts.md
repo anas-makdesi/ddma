@@ -786,8 +786,8 @@ $D''$.
 points, and takes the maximum over the matching and the extra pairs. That the statement of
 Prop. 9 still holds with the same $N$ is ddma's own result, not in a source.
 
-For $m$ outputs, the union bound gives confidence $1 - m\beta$ and joint violation level
-$\zeta = m(1 - \beta^{1/N})$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
+For $m$ outputs, the union bound gives confidence $1 - m\beta$ and a joint violation level
+at most $\min(1, m(1 - \beta^{1/N}))$, the value ddma stores as $\zeta$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
 a fresh pair drawn from the data distribution, not about every pair of points, so results
 built on estimated bounds stay conditional.
 

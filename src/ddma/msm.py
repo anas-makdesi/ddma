@@ -135,7 +135,8 @@ class MinimalSimulatingMap:
         sigma(q) of TAC 2024, Sec. II-C, eq. (11) (sigma(q) = [S_lo(inf D_q),
         S_hi(sup D_q)]), i.e. the :class:`ddma.PartitionedSimulatingMap` of the same data
         (bit for bit, except when that map is stored with ``compact=True``, rounded outward).
-        Sign patterns other than all +1 are ddma's extension (``ddma._signs``).
+        Sign patterns other than all +1 use the change of variables of R-0019 (thesis
+        Sec. 2.4; ``ddma._signs``).
         This makes the map an :class:`ddma.core.IntervalMap` (model contract, roadmap M1.2).
         """
         z_lo = np.atleast_2d(np.asarray(z_lo, dtype=float))

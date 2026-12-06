@@ -4,8 +4,8 @@ function g = controller_guarantee(A, S, spec)
 %   Algorithm 2) or 'reach_avoid' (ddma.reach_avoid: Tabuada 2009, Thm. 6.10), refined
 %   through the alternating simulation of ddma.as_abstraction(A, S) (thesis Thm. 3;
 %   Tabuada 2009, Prop. 8.7). Static: the proof of thesis Thm. 3 holds for every u in U_p,
-%   so any u in an allowed input cell works [elementary]. Theory register: R-0002, R-0004,
-%   R-0005 (safety); reach-avoid also R-0006 and new, unproven (R-0014).
+%   so any u in an allowed input cell works [elementary]. Theory register: R-0001, R-0002,
+%   R-0005 (safety); reach-avoid R-0006 and new, unproven (R-0014).
 %   Python Controller.guarantee.
 THESIS = 'makdesi2023thesis'; TAB = 'tabuada2009verification';
 chain = ddma.as_abstraction(A, S);
@@ -25,5 +25,5 @@ end
 g = ddma.guarantee(ddma.claim('specification_satisfied', 'specification', spec), ...
     'sources', {ddma.citation(THESIS, 'Thm. 3 and its proof'), ddma.citation(TAB, 'Prop. 8.7'), ...
     synth}, 'depends_on', chain.guarantees, 'status', st, 'note', note, ...
-    'results', [{'R-0002', 'R-0004'}, ids]);
+    'results', [{'R-0001', 'R-0002'}, ids]);
 end

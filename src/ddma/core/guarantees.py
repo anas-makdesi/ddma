@@ -52,10 +52,21 @@ __all__ = [
     "Guarantee",
     "STATUSES",
     "RESULT_ID",
+    "NEW_RESULTS",
 ]
 
 #: allowed values of :attr:`Guarantee.status`
 STATUSES = ("published", "new_unproven")
+
+#: the new (unpublished) results of the theory register, ``docs/theory/index.md``; a
+#: guarantee or assumption that cites one makes the guarantee ``"new_unproven"`` (kept equal
+#: to the register by ``tests/test_theory_register.py``)
+NEW_RESULTS = frozenset(
+    {
+        "R-0010", "R-0011", "R-0012", "R-0013", "R-0014", "R-0015", "R-0016", "R-0017",
+        "R-0018", "R-0020", "R-0021", "R-0022",
+    }
+)  # fmt: skip
 
 #: form of a theory-register ID (``docs/theory/index.md``), e.g. ``"R-0002"``
 RESULT_ID = re.compile(r"R-\d{4}")
@@ -304,8 +315,9 @@ class Guarantee:
       deterministic).
     - ``sources``: where the claim is proven.
     - ``status``: ``"published"`` or ``"new_unproven"``; defaults to ``"new_unproven"``
-      when ``sources`` is empty or when any guarantee it depends on (at any depth) is
-      ``"new_unproven"``: a result is only as proven as its weakest step. Asking for
+      when ``sources`` is empty, when it or one of its assumptions cites a new result of
+      the theory register (:data:`NEW_RESULTS`), or when any guarantee it depends on (at
+      any depth) is ``"new_unproven"``: a result is only as proven as its weakest step. Asking for
       ``"published"`` over an unproven dependency raises.
     - ``depends_on``: the guarantees this one is built on (never dropped when results are
       combined).
@@ -333,6 +345,8 @@ class Guarantee:
         object.__setattr__(self, "sources", tuple(self.sources))
         object.__setattr__(self, "depends_on", tuple(self.depends_on))
         weak = any(g.status == "new_unproven" for d in self.depends_on for g in d.chain())
+        cited = set(self.results).union(*(a.results for a in self.assumptions))
+        weak = weak or bool(cited & NEW_RESULTS)
         if self.status is None:
             proven = bool(self.sources) and not weak
             object.__setattr__(self, "status", "published" if proven else "new_unproven")
@@ -341,7 +355,9 @@ class Guarantee:
         if self.status == "published" and not self.sources:
             raise ValueError("a published guarantee needs at least one source")
         if self.status == "published" and weak:
-            raise ValueError("a guarantee that rests on an unproven one cannot be published")
+            raise ValueError(
+                "a guarantee that rests on an unproven one or on a new result cannot be published"
+            )
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must lie in [0, 1]")
         if not isinstance(self.claim, Claim):

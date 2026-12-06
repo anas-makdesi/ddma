@@ -26,11 +26,11 @@ the construction needs and enforces: equal outputs on related pairs, and abstrac
 that are enabled (the controller's other inputs are dropped; Tabuada 2009, Def. 6.1).
 
 The static case with a functional witness :math:`h` (the controller reads :math:`h(x_c)`
-and keeps no copy of the abstraction) is new, unproven (R-0013). It needs every input the
-interface returns to answer :math:`u_a` at :math:`(x_c, h(x_c))`: a static controller in
-general cannot depend on :math:`x_c` only through :math:`h(x_c)` (Reissig et al. 2017,
-Example IV.1); for ddma's cells every :math:`u \\in U_p` answers :math:`p` (proof of thesis
-Thm. 3). The guarantee of a static refinement is marked ``new_unproven``.
+and keeps no copy of the abstraction) is new, unproven (R-0013); in general a controller
+that sees :math:`x_c` only through :math:`h(x_c)` is not correct (Reissig et al. 2017,
+Example IV.1). The guarantee of a static refinement is marked ``new_unproven``. For ddma's
+cells, the proof of thesis Thm. 3 shows that every :math:`u \\in U_p` answers :math:`p`,
+which is why :class:`ddma.Controller` is correct.
 """
 
 from __future__ import annotations

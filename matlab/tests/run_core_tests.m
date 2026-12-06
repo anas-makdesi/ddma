@@ -31,7 +31,6 @@ S_est.assumption_records = ddma.estimated_bounds_assumptions(1000, 0.01, 2, ...
 Em = struct('kind', 'monotone', 'state_signs', [1 1], 'input_signs', 1, 'u_lo', 0, 'u_hi', 1);
 Ef = Em; Ef.input_signs = -1;
 S_flip = ddma.fit([X, U], Xn, edges, [0, 0], [0.01, 0.01], [1 0 1; 0 1 -1]);
-target = false(prod(A.shapeX), 1); target(1) = true;
 Eb = struct('kind', 'boxes', 'disturbed', true);
 
 cases = {'chain', abstraction_summary(ddma.as_abstraction(A, S));

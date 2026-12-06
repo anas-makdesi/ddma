@@ -133,6 +133,11 @@ SIGN_FLIPS = (
 )
 #: where the change of variables is published
 SIGN_FLIPS_SOURCE = Citation(THESIS, "Sec. 2.4")
+#: note on an envelope in flipped coordinates (theory register R-0022)
+ORTHANT_FLIPS = (
+    "new, unproven (R-0022): a system monotone with respect to an orthant, by the diagonal "
+    "change of coordinates of states and inputs"
+)
 
 
 def _flipped(*signs) -> bool:
@@ -474,21 +479,22 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         depends_on=chain.guarantees,
         status=status,
         note=note,
-        results=("R-0002", "R-0004") + results,
+        results=("R-0001", "R-0002") + results,
     )
 
 
 def monotone_envelope_guarantee(env) -> Guarantee:
     """:class:`ControlledInvariance` of a :class:`ddma.MonotoneEnvelope` (IFAC 2026
-    controlled invariant sets, Thm. 1 with Prop. 3). With a sign other than +1 it also cites
-    the change of variables of R-0019."""
+    controlled invariant sets, Thm. 1 with Prop. 3). With a sign other than +1 the source's
+    result is applied in flipped coordinates, new, unproven (R-0022)."""
     flipped = _flipped(env.state_signs, env.input_signs)
     return Guarantee(
         ControlledInvariance(),
         assumptions=(
             Assumption(
                 "monotone",
-                "f is monotone with the coordinate flips state_signs, input_signs",
+                "state_signs * f is monotone increasing in (state_signs * x, "
+                "input_signs * u) (monotone with respect to an orthant)",
                 parameters={
                     "state_signs": _arr(env.state_signs),
                     "input_signs": _arr(env.input_signs),
@@ -498,9 +504,10 @@ def monotone_envelope_guarantee(env) -> Guarantee:
             ),  # fmt: skip
             Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),
         ),
-        sources=(Citation(SYNTH, "Thm. 1, Prop. 3"),) + ((SIGN_FLIPS_SOURCE,) if flipped else ()),
-        note=SIGN_FLIPS if flipped else "",
-        results=("R-0019",) if flipped else (),
+        sources=(Citation(SYNTH, "Thm. 1, Prop. 3"),),
+        status="new_unproven" if flipped else None,
+        note=ORTHANT_FLIPS if flipped else "",
+        results=("R-0022",) if flipped else (),
     )
 
 

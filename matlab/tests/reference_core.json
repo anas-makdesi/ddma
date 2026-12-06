@@ -587,8 +587,8 @@
    }
   ],
   "results": [
+   "R-0001",
    "R-0002",
-   "R-0004",
    "R-0005"
   ],
   "assumptions": [],
@@ -774,7 +774,7 @@
   "claim": {
    "kind": "model_containment"
   },
-  "status": "published",
+  "status": "new_unproven",
   "confidence": 1.0,
   "sources": [
    {
@@ -839,20 +839,16 @@
   "claim": {
    "kind": "controlled_invariance"
   },
-  "status": "published",
+  "status": "new_unproven",
   "confidence": 1.0,
   "sources": [
    {
     "key": "makdesi2026synthesis",
     "location": "Thm. 1, Prop. 3"
-   },
-   {
-    "key": "makdesi2023thesis",
-    "location": "Sec. 2.4"
    }
   ],
   "results": [
-   "R-0019"
+   "R-0022"
   ],
   "assumptions": [
    {
@@ -939,8 +935,8 @@
    }
   ],
   "results": [
+   "R-0001",
    "R-0002",
-   "R-0004",
    "R-0006",
    "R-0014"
   ],

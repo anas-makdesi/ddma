@@ -3,7 +3,8 @@ function g = guarantee(claim, varargin)
 %   g = ddma.guarantee(claim, 'assumptions', {a1, ...}, 'confidence', 1, 'sources',
 %   {c1, ...}, 'status', '', 'depends_on', {g1, ...}, 'note', '', 'results', {}).
 %   results: theory-register IDs the claim rests on (docs/theory/index.md), e.g. {'R-0002'}.
-%   status defaults to 'published' with sources and 'new_unproven' without, or when any
+%   status defaults to 'published' with sources and 'new_unproven' without, when it or an
+%   assumption cites a new result of the theory register, or when any
 %   guarantee it depends on is 'new_unproven' (a result is only as proven as its weakest
 %   step). A published guarantee needs a source. Python ddma.core.Guarantee; ddma.overall_confidence and
 %   ddma.is_conditional combine the chain.
@@ -16,6 +17,11 @@ for k = 1:numel(o.depends_on)
     G = ddma.internal.guarantee_chain(o.depends_on{k});
     weak = weak || any(cellfun(@(x) strcmp(x.status, 'new_unproven'), G));
 end
+cited = o.results;
+for k = 1:numel(o.assumptions)
+    if isfield(o.assumptions{k}, 'results'), cited = [cited, o.assumptions{k}.results]; end %#ok<AGROW>
+end
+weak = weak || any(ismember(cited, ddma.internal.new_results()));
 if isempty(o.status)
     if isempty(o.sources) || weak, o.status = 'new_unproven'; else, o.status = 'published'; end
 end

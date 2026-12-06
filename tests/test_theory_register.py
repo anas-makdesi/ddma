@@ -27,7 +27,7 @@ from ddma import (
 )
 from ddma import comparison as cmp
 from ddma.core import Box, LinearSystem, refine
-from ddma.core.guarantees import RESULT_ID
+from ddma.core.guarantees import NEW_RESULTS, RESULT_ID
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"R-\d{4}")
@@ -47,6 +47,9 @@ PUBLISHED, NEW = register()
 
 def test_register_tables_and_pages():
     assert PUBLISHED and NEW and not PUBLISHED & NEW
+    assert NEW_RESULTS == NEW
+    ml = (ROOT / "matlab" / "+ddma" / "+internal" / "new_results.m").read_text()
+    assert set(ID.findall(ml)) == NEW
     pages = {p.stem for p in (ROOT / "docs" / "theory").glob("R-*.md")}
     assert pages == PUBLISHED  # new results have no public page
 
@@ -133,7 +136,7 @@ def test_every_guarantee_label_matches_the_register(guarantees):
     for g in guarantees:
         ids = set(g.results) | {r for a in g.assumptions for r in a.results}
         assert ids <= PUBLISHED | NEW, ids - PUBLISHED - NEW
-        if set(g.results) & NEW:
+        if ids & NEW:
             assert g.status == "new_unproven", (g.describe(), g.results)
         for rid in set(g.results) & NEW:
             assert rid in g.note, f"{rid} is not named in the note: {g.note}"
@@ -141,7 +144,7 @@ def test_every_guarantee_label_matches_the_register(guarantees):
     # the scenarios above reach the IDs the code uses
     assert {"R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0008"} <= seen
     assert {"R-0010", "R-0011", "R-0013", "R-0014", "R-0015", "R-0016", "R-0017"} <= seen
-    assert {"R-0018", "R-0019"} <= seen
+    assert {"R-0018", "R-0019", "R-0022"} <= seen
 
 
 def test_labels_reach_dicts_and_summaries(guarantees):
@@ -153,4 +156,12 @@ def test_labels_reach_dicts_and_summaries(guarantees):
         core.Guarantee(core.ModelContainment(), results=("thm 3",))
     with pytest.raises(ValueError):
         core.Assumption("x", results=("R-12",))
+    with pytest.raises(ValueError):
+        cmp.GuaranteeSummary("x", results=("R-1",))
+    # a new result cited by an assumption makes the guarantee unproven
+    a = core.Assumption("x", results=("R-0015",))
+    src = (core.Citation("k"),)
+    assert core.Guarantee(core.ModelContainment(), (a,), sources=src).status == "new_unproven"
+    with pytest.raises(ValueError):
+        core.Guarantee(core.ModelContainment(), (a,), sources=src, status="published")
     assert RESULT_ID.fullmatch("R-0002")

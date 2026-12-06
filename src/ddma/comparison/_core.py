@@ -93,6 +93,9 @@ class GuaranteeSummary:
     results: tuple[str, ...] = ()
 
     def __post_init__(self):
+        from ..core.guarantees import _results
+
+        object.__setattr__(self, "results", _results(self.results))
         if self.relation_left not in (None, "abstract", "concrete"):
             raise ValueError("relation_left must be None, 'abstract' or 'concrete'")
         if self.relation is None and self.relation_left is not None:
