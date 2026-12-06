@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ddma.benchmarks` records are now read-only all the way down: nested `setup` and `reported` values (dicts, lists, arrays) are frozen copies, so changing one record can no longer change later `get()` results. Nested lists are now tuples. No computed result changes.
+- Bibliography: Allgöwer's name corrected in `alanwar2023datadriven`; `megawati2015bisimulation` replaced by the confirmed journal version `megawati2018bisimulation` (Int. J. Control 91(1), 2018).
 - New `ddma.benchmarks` (roadmap M0.3): a `Benchmark` record (system, sets, noise, specification, tags, source with equation, setup and reported numbers) and six entries taken from the paper reproductions: the three cruise-control variants (L4DC 2021, ADHS 2021, TAC 2024), the controlled Lorenz system (TAC 2024, read with sigma (y - x); eq. (40) prints a sign typo) and the two scalar maps (TAC 2024, thesis). MATLAB has the same entries in `+ddma/+benchmarks` (`ddma.benchmarks.entry(id)`), tested against Python. No computed result changes.
 - Roadmap rewritten as ordered milestones toward a general framework for systems and abstraction relations (M0 foundations to M6 breadth, plus long-term targets: PDEs, hybrid and timed automata); each item is one pull request.
 

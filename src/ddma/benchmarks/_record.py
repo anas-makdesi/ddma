@@ -21,8 +21,22 @@ SPEC_KINDS = ("none", "safety", "reach_avoid", "assume_guarantee", "ltl")
 STATUSES = ("verified", "partial")
 
 
+def _deep_freeze(value):
+    """Return a read-only copy of ``value``: mappings become read-only proxies, lists and
+    tuples become tuples, NumPy arrays become read-only copies (recursively)."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _deep_freeze(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_deep_freeze(v) for v in value)
+    if isinstance(value, np.ndarray):
+        arr = value.copy()
+        arr.flags.writeable = False
+        return arr
+    return value
+
+
 def _frozen(mapping):
-    return MappingProxyType(dict(mapping or {}))
+    return _deep_freeze(dict(mapping or {}))
 
 
 @dataclass(frozen=True)
