@@ -24,7 +24,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from .core.data import as_transition_arrays
+from .core.data import _known_part, as_transition_arrays
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, _core
 
@@ -86,7 +86,7 @@ def transitions_to_data(X, U=None, Xnext=None, g: Optional[Callable] = None):
     X = np.atleast_2d(np.asarray(X, dtype=float))
     U = np.atleast_2d(np.asarray(U, dtype=float))
     Xnext = np.atleast_2d(np.asarray(Xnext, dtype=float))
-    Y = Xnext if g is None else Xnext - g(X, U)
+    Y = Xnext if g is None else Xnext - _known_part(g, X, U, Xnext.shape)
     return np.hstack([X, U]), Y
 
 

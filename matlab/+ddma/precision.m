@@ -7,6 +7,6 @@ if nargin < 2, delta = 0; end
 if any(epsilon(:) < 0) || any(~isfinite(epsilon(:)))
     error('ddma:precision', 'epsilon must be finite and non-negative');
 end
-if delta < 0 || delta > 1, error('ddma:precision', 'delta must lie in [0, 1]'); end
+if ~(delta >= 0 && delta <= 1), error('ddma:precision', 'delta must lie in [0, 1]'); end
 p = struct('type', 'precision', 'epsilon', double(epsilon), 'delta', double(delta));
 end

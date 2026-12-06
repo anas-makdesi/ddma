@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 __all__ = [
+    "TimeDomain",
     "DiscreteTime",
     "ContinuousTime",
     "StaticMap",
@@ -26,8 +27,22 @@ __all__ = [
 ]
 
 
+class TimeDomain:
+    """Base class of time-domain objects.
+
+    A new kind of time (hybrid time, a per-system sampling period, ...) subclasses it;
+    :func:`as_time_domain` then accepts it, and the predicates :func:`is_discrete_time`,
+    :func:`is_continuous_time` and :func:`is_static_map` answer ``False`` for it instead of
+    raising (M1 review, D3). A subclass should give a ``to_dict`` (plain-data form, MATLAB
+    parity) and compare by value (a frozen dataclass does both of the latter), because
+    :func:`~ddma.core.compose` checks that both steps have equal time domains.
+    """
+
+    __slots__ = ()
+
+
 @dataclass(frozen=True)
-class DiscreteTime:
+class DiscreteTime(TimeDomain):
     """Discrete time :math:`k = 0, 1, 2, \\dots`.
 
     ``period`` is the sampling period :math:`\\tau` when the system is the time-:math:`\\tau`
@@ -43,7 +58,7 @@ class DiscreteTime:
 
 
 @dataclass(frozen=True)
-class ContinuousTime:
+class ContinuousTime(TimeDomain):
     """Continuous time :math:`t \\ge 0`."""
 
     def to_dict(self) -> dict:
@@ -52,7 +67,7 @@ class ContinuousTime:
 
 
 @dataclass(frozen=True)
-class StaticMap:
+class StaticMap(TimeDomain):
     """Not a time domain: marks a static set-valued map :math:`F : Z \\rightrightarrows
     \\mathbb{R}^{n_r}` (the targets of the model task), which has no time.
 
@@ -73,12 +88,13 @@ _STRINGS = {"discrete": DiscreteTime, "continuous": ContinuousTime, "map": Stati
 def as_time_domain(time: Any, period: float | None = None):
     """The time-domain object for ``time`` (an object, or ``"discrete"``, ``"continuous"``,
     ``"map"``). ``period`` is used for ``"discrete"`` only. Raises ``ValueError`` for an
-    unknown string, so a typo is never silently treated as "not applicable"."""
+    unknown string, so a typo is never silently treated as "not applicable". Any
+    :class:`TimeDomain` instance is returned as it is."""
     if isinstance(time, str):
         if time not in _STRINGS:
             raise ValueError(f"unknown time domain {time!r}; expected one of {sorted(_STRINGS)}")
         return DiscreteTime(period) if time == "discrete" else _STRINGS[time]()
-    if isinstance(time, (DiscreteTime, ContinuousTime, StaticMap)):
+    if isinstance(time, TimeDomain):
         return time
     raise TypeError(f"not a time domain: {time!r}")
 
@@ -87,7 +103,7 @@ def _time_of(obj: Any):
     """Accepts a time domain, a string, a system (``.time``) or a benchmark (``.system``)."""
     if hasattr(obj, "system") and not isinstance(obj, str):
         obj = obj.system
-    if hasattr(obj, "time") and not isinstance(obj, (str, DiscreteTime)):
+    if hasattr(obj, "time") and not isinstance(obj, (str, TimeDomain)):
         obj = obj.time
     return as_time_domain(obj)
 

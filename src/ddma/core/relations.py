@@ -74,9 +74,14 @@ class Precision:
     delta: float = 0.0
 
     def __post_init__(self):
-        eps = np.asarray(self.epsilon, dtype=float)
+        eps = np.array(self.epsilon, dtype=float)  # a copy: the caller's array can change
         if np.any(eps < 0) or not np.all(np.isfinite(eps)):
             raise ValueError("epsilon must be finite and non-negative")
+        if eps.ndim == 0:
+            eps = float(eps)
+        else:
+            eps.setflags(write=False)
+        object.__setattr__(self, "epsilon", eps)
         if not 0.0 <= float(self.delta) <= 1.0:
             raise ValueError("delta must lie in [0, 1]")
 

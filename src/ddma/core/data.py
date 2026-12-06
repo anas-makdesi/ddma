@@ -187,7 +187,7 @@ class TransitionData:
         output-only data.
         """
         X, U, Xn = self.arrays()
-        Y = Xn if g is None else Xn - np.asarray(g(X, U), dtype=float)
+        Y = Xn if g is None else Xn - _known_part(g, X, U, Xn.shape)
         return np.hstack([X, U]), Y
 
     @classmethod
@@ -210,7 +210,7 @@ class TransitionData:
         if n_x and R.shape[1] != n_x:
             raise ValueError(f"R has {R.shape[1]} columns but n_x = {n_x}")
         X, U = Z[:, :n_x], Z[:, n_x:]
-        Xn = R if g is None else R + np.asarray(g(X, U), dtype=float)
+        Xn = R if g is None else R + _known_part(g, X, U, R.shape)
         return cls(X, U, Xn)
 
     # ------------------------------------------------------------------ combining
@@ -340,3 +340,26 @@ def as_transition_arrays(X, U=None, Xnext=None):
     if U is None or Xnext is None:
         raise ValueError("pass X, U and Xnext, or a TransitionData")
     return X, U, Xnext
+
+
+def _known_part(g: Callable, X, U, shape) -> np.ndarray:
+    """``g(X, U)`` as an array of ``shape`` (N, n_x).
+
+    Accepted: an (N, n_x) array; a 1-D array of length N when n_x = 1 (read as one column);
+    a constant, given as a scalar, a (1, n_x) row, or a 1-D array of length n_x (broadcast
+    over the rows; a 1-D array of length n_x > 1 is refused when N = n_x, because it could
+    also be one value per sample). Any other shape raises ``ValueError`` instead of
+    broadcasting: an (N,) array minus an (N, 1) array would silently give an (N, N) target
+    (M1 review, C4).
+    """
+    N, n = shape
+    G = np.asarray(g(X, U), dtype=float)
+    if G.ndim == 1 and n == 1 and G.shape[0] == N:
+        G = G[:, None]
+    elif (
+        G.ndim == 0 or G.shape == (1, n) or (G.ndim == 1 and G.shape[0] == n and (n == 1 or N != n))
+    ):
+        G = np.broadcast_to(G.reshape(1, -1) if G.ndim else G, shape)
+    if G.shape != (N, n):
+        raise ValueError(f"the known part g(X, U) has shape {G.shape}, expected {(N, n)}")
+    return G

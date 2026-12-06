@@ -1,13 +1,20 @@
 function a = compose(inner, outer)
 %COMPOSE The abstraction from inner.concrete to outer.abstract (roadmap M1.1).
-%   Needs inner.abstract to be outer.concrete (same class, name, state space and outputs). The relation
+%   Needs inner.abstract to be outer.concrete (same class, name, state, input, initial and
+%   output sets, time domain, disturbance and measurement noise). The relation
 %   comes from the composition rule of the kind (alternating simulation: Tabuada 2009,
 %   Prop. 4.23, exact relations with one common output set) or is [] (mixed kinds report
 %   no single relation). Python ddma.core.compose.
 ia = inner.abstract; oc = outer.concrete;
 ss = @ddma.internal.same_set;
 if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space, oc.state_space) ...
-        && ss(ia.output_space, oc.output_space) && strcmp(ia.output_name, oc.output_name))
+        && ss(ia.output_space, oc.output_space) && strcmp(ia.output_name, oc.output_name) ...
+        && ss(field_or_empty(ia, 'input_space'), field_or_empty(oc, 'input_space')) ...
+        && ss(field_or_empty(ia, 'initial'), field_or_empty(oc, 'initial')) ...
+        && ss(field_or_empty(ia, 'time'), field_or_empty(oc, 'time')) ...
+        && same_uncertainty(field_or_empty(ia, 'disturbance'), field_or_empty(oc, 'disturbance')) ...
+        && same_uncertainty(field_or_empty(ia, 'measurement_noise'), ...
+                            field_or_empty(oc, 'measurement_noise')))
     error('ddma:compose', 'compose needs inner.abstract to be outer.concrete');
 end
 deps = [inner.guarantees, outer.guarantees];
@@ -56,4 +63,23 @@ else, w = ddma.witness('composed', r1.witness, r2.witness);
 end
 r = ddma.relation(r1.kind, 'abstract', 'output_match', ddma.output_match('equal'), ...
     'precision', ddma.precision(), 'witness', w, 'interface', f, 'two_sided', false);
+end
+
+function v = field_or_empty(s, f)
+if isfield(s, f), v = s.(f); else, v = []; end
+end
+
+function tf = same_uncertainty(a, b)
+% Same disturbance or noise record, as Python: both empty, or the same support set (a bare
+% set counts as its own support) and equal distributions.
+if isempty(a) || isempty(b), tf = isempty(a) && isempty(b); return, end
+[sa, da] = support_of(a); [sb, db] = support_of(b);
+tf = ddma.internal.same_set(sa, sb) && isequal(da, db);
+end
+
+function [s, d] = support_of(u)
+s = u; d = [];
+if isstruct(u) && isfield(u, 'type') && strcmp(u.type, 'uncertainty')
+    s = u.support; d = u.distribution;
+end
 end

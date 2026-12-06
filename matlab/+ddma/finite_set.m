@@ -23,6 +23,9 @@ S.box_hull = @() ddma.box(min(points, [], 1), max(points, [], 1));
 end
 
 function k = point_index(points, x)
+if size(x, 2) ~= size(points, 2)
+    error('ddma:finite_set', 'points must have %d coordinates, got %d', size(points, 2), size(x, 2));
+end
 k = zeros(size(x, 1), 1);
 for i = 1:size(x, 1)
     hit = find(all(bsxfun(@eq, points, x(i, :)), 2), 1);

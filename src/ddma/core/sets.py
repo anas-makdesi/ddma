@@ -89,6 +89,8 @@ class Box:
         lo, hi = np.broadcast_arrays(lo, hi)
         if lo.ndim != 1:
             raise ValueError("box bounds must be vectors")
+        if np.any(np.isnan(lo)) or np.any(np.isnan(hi)):
+            raise ValueError("box bounds must not be NaN")
         if np.any(lo > hi):
             raise ValueError("box bounds must satisfy lo <= hi")
         self.lo = lo.copy()
@@ -102,10 +104,19 @@ class Box:
         return int(self.lo.size)
 
     def contains(self, x):
-        """Boolean per row of ``x`` (a single point gives a single boolean)."""
+        """Boolean per row of ``x`` (a single point gives a single boolean).
+
+        A point must have ``dim`` coordinates: a vector or an array of rows of another length
+        raises ``ValueError``. For a 1-D box a 1-D array of N values is N points (as for
+        :class:`FiniteSet`).
+        """
         a = np.asarray(x, dtype=float)
+        if self.dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
         single = a.ndim <= 1
-        a = np.atleast_2d(a).reshape(-1, self.dim)
+        a = np.atleast_2d(a)
+        if a.ndim != 2 or a.shape[1] != self.dim:
+            raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
         out = np.all((a >= self.lo) & (a <= self.hi), axis=1)
         return bool(out[0]) if single else out
 
@@ -196,7 +207,7 @@ class FiniteSet:
 
     def __init__(self, points):
         pts = np.asarray(points, dtype=float)
-        pts = pts.reshape(-1, 1) if pts.ndim == 1 else pts.copy()
+        pts = (pts.reshape(-1, 1) if pts.ndim == 1 else pts).copy()
         if pts.ndim != 2 or pts.shape[0] == 0 or pts.shape[1] == 0:
             raise ValueError("points must be a non-empty (k, dim) array")
         if not np.all(np.isfinite(pts)):
