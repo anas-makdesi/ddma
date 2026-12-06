@@ -1,6 +1,7 @@
 function n = make_noise(process, data_law)
 %MAKE_NOISE Noise struct: process set W (box struct or []), kind 'none' or 'bounded'.
-%   Mirrors Python's ddma.benchmarks.Noise (measurement noise and stochastic laws: planned).
+%   Mirrors Python's ddma.benchmarks.Noise. The entries build theirs from the system with
+%   ddma.benchmarks.noise_view (roadmap M1.5).
 if nargin < 1, process = []; end
 if nargin < 2, data_law = ''; end
 kind = 'none';

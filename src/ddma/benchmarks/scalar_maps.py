@@ -13,31 +13,36 @@ Two entries, both maps :math:`F : [-\\pi, \\pi]^2 \\rightrightarrows \\mathbb{R}
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.maps import SetValuedMap
+from ._record import Benchmark, Box, Source, Specification
 
 LO, HI, W_BOUND = -np.pi, np.pi, 0.1
 
 
-def f_tac(x, u, w):
-    """Eq. (37) of TAC 2024 at the regressors ``u`` (K, 2), plus ``w`` (K, 1)."""
-    return (2 * (np.sin(u[:, 0]) + np.sin(u[:, 1]) + u[:, 0] + u[:, 1]))[:, None] + w
+def f_tac(z, w):
+    """Eq. (37) of TAC 2024 at the regressors ``z`` (K, 2), plus ``w`` (K, 1)."""
+    return (2 * (np.sin(z[:, 0]) + np.sin(z[:, 1]) + z[:, 0] + z[:, 1]))[:, None] + w
 
 
-def f_thesis(x, u, w):
-    """Eq. (3.36) of the thesis at the regressors ``u`` (K, 2), plus ``w`` (K, 1)."""
-    return (np.cos(u[:, 0]) + 0.5 * np.cos(u[:, 1]))[:, None] + w
+def f_thesis(z, w):
+    """Eq. (3.36) of the thesis at the regressors ``z`` (K, 2), plus ``w`` (K, 1)."""
+    return (np.cos(z[:, 0]) + 0.5 * np.cos(z[:, 1]))[:, None] + w
 
 
 def _map(f):
-    return System(
-        f, "map", n_x=0, n_u=2, n_w=1, n_r=1, input_names=("z1", "z2"), disturbance_names=("w",)
+    return SetValuedMap(
+        f,
+        Box([LO, LO], [HI, HI]),
+        n_r=1,
+        disturbance=Box([-W_BOUND], [W_BOUND]),
+        input_names=("z1", "z2"),
+        disturbance_names=("w",),
     )
 
 
 def _common():
     return {
-        "sets": {"Z": Box([LO, LO], [HI, HI])},
-        "noise": Noise(process=Box([-W_BOUND], [W_BOUND]), data_law="uniform"),
+        "sets": {},
         "spec": Specification("none", description="over-approximation of F (criterion mu)"),
     }
 
@@ -52,6 +57,7 @@ def benchmark_tac() -> Benchmark:
         tags={"monotone", "map", "bounded_noise"},
         source=Source("makdesi2024datadriven", "Section V-A, eq. (37)"),
         setup={
+            "data_law": "uniform",
             "figure_8": {"n_data": 10**6, "K": (30, 30), "c": 0.01},
             "experiment_partition_size": {"n_data": 10**6, "c": 0.01},
             "signs": (1, 1),
@@ -73,6 +79,7 @@ def benchmark_thesis() -> Benchmark:
         tags={"bounded_derivatives", "map", "bounded_noise"},
         source=Source("makdesi2023thesis", "Section 3.4, eq. (3.36)"),
         setup={
+            "data_law": "uniform",
             "figure_3_5": {"n_data": 10**7, "K": (50, 50), "c": 0.01},
             "J_lo": (-1.0, -0.5),
             "J_hi": (1.0, 0.5),

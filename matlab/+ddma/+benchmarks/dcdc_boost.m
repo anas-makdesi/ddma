@@ -14,10 +14,10 @@ safe = B([1.3 5.7], [1.7 5.8]);
 b.id = 'dcdc_boost';
 b.catalogue_id = 'C1';
 b.title = 'Switched boost DC-DC converter';
-b.system = ddma.benchmarks.make_system(f, 'continuous', 2, 1, 0, 'tau', TAU, ...
-    'state_names', {{'i_l', '5 v_c'}}, 'input_names', {{'mode'}});
+b.system = ddma.continuous_time_system(f, safe, ddma.benchmarks.finite_set([1; 2]), ...
+    'state_names', {'i_l', '5 v_c'}, 'input_names', {'mode'});
 b.sets = struct('X', safe, 'U', ddma.benchmarks.finite_set([1; 2]));
-b.noise = ddma.benchmarks.make_noise();
+b.noise = ddma.benchmarks.noise_view(b.system);
 b.spec = struct('kind', 'safety', 'sets', struct('safe', safe), 'formula', '', 'description', ...
     ['keep the state in [1.3, 1.7] x [5.7, 5.8] (rescaled coordinates); the guarantee for ' ...
     'the switched system is this set enlarged by the precision epsilon']);

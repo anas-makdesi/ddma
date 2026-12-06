@@ -123,6 +123,13 @@ State-space systems (roadmap M1.5):
    :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, sample, as_discrete_time_system, as_continuous_time_system, from_control
 .. autofunction:: ddma.core.rk4_step
 
+Static set-valued maps (roadmap M1.5):
+
+.. automodule:: ddma.core.maps
+   :no-members:
+.. autoclass:: ddma.core.SetValuedMap
+   :members: evaluate, sample_pairs, to_dict
+
 Model contract (roadmap M1.2):
 
 .. automodule:: ddma.core.dynamics
@@ -210,15 +217,10 @@ Benchmark suite (``ddma.benchmarks``)
 .. autoclass:: ddma.benchmarks.Benchmark
    :members: sample_data, sample_transitions
 
-.. autoclass:: ddma.benchmarks.System
-   :members: simulate
-   :special-members: __call__
+.. autofunction:: ddma.benchmarks.System
 
-.. autoclass:: ddma.benchmarks.Box
-   :members: dim, contains, sample
-
-.. autoclass:: ddma.benchmarks.FiniteSet
-   :members: dim, contains, sample
+``ddma.benchmarks.Box`` and ``ddma.benchmarks.FiniteSet`` are the core sets
+:class:`ddma.core.Box` and :class:`ddma.core.FiniteSet` (roadmap M1.5).
 
 .. autoclass:: ddma.benchmarks.Noise
    :members: kind, sample

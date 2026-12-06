@@ -11,10 +11,10 @@ Ubox = B([-0.1 -0.1], [0.1 0.1]);
 b.id = 'lotka_volterra_2d';
 b.catalogue_id = 'A8';
 b.title = 'Competitive Lotka-Volterra system with control';
-b.system = ddma.benchmarks.make_system(f, 'discrete', 2, 2, 0, ...
-    'state_names', {{'x1', 'x2'}}, 'input_names', {{'u1', 'u2'}});
+b.system = ddma.discrete_time_system(f, X, Ubox, 'state_names', {'x1', 'x2'}, 'input_names', ...
+    {'u1', 'u2'});
 b.sets = struct('X', X, 'U', Ubox, 'X_data', X, 'U_data', Ubox);
-b.noise = ddma.benchmarks.make_noise();
+b.noise = ddma.benchmarks.noise_view(b.system);
 b.spec = struct('kind', 'safety', 'sets', struct('safe', X), 'formula', '', ...
     'description', 'controlled invariant set in X');
 b.tags = {'bounded_derivatives', 'nonlinear', 'polynomial'};

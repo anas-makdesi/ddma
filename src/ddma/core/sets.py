@@ -78,9 +78,9 @@ class Box:
     """The closed box :math:`[lo, hi] \\subseteq \\mathbb{R}^n`.
 
     Capabilities: :class:`Euclidean`, :class:`BoxBounded`, :class:`Sampleable`. It has the
-    members of the provisional ``ddma.benchmarks.Box`` (``lo``, ``hi``, ``dim``,
-    ``contains``, ``sample``) plus :meth:`box_hull`, so that ``ddma.benchmarks.Box`` can
-    become an alias of it in roadmap M1.5.
+    members of the former provisional ``ddma.benchmarks.Box`` (``lo``, ``hi``, ``dim``,
+    ``contains``, ``sample``) plus :meth:`box_hull`; since roadmap M1.5
+    ``ddma.benchmarks.Box`` is an alias of it.
     """
 
     def __init__(self, lo, hi):
@@ -189,8 +189,9 @@ class FiniteSet:
     :class:`Euclidean`, :class:`Enumerable`, :class:`Sampleable`, :class:`BoxBounded`.
     Membership is exact equality of coordinates (no tolerance), so points are found when the
     same floating-point values are passed. The order of the rows is kept: element ``k`` is
-    row ``k``. It has the members of the provisional ``ddma.benchmarks.FiniteSet`` (``points``,
-    ``dim``, ``contains``, ``sample``), which can become an alias of it in roadmap M1.5.
+    row ``k``. It has the members of the former provisional ``ddma.benchmarks.FiniteSet``
+    (``points``, ``dim``, ``contains``, ``sample``); since roadmap M1.5 that name is an alias of
+    it.
     """
 
     def __init__(self, points):

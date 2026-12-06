@@ -5,7 +5,8 @@ function T = continuous_time_system(f, X, U, varargin)
 %   the capability handle rhs(x, u[, w]). ddma.sample_system(T, tau) gives a
 %   discrete-time system for simulation and data. Python: ddma.core.ContinuousTimeSystem.
 d = struct('disturbance', [], 'n_w', [], 'output_space', [], 'output', [], ...
-           'initial', [], 'time', ddma.continuous_time(), 'measurement_noise', [], 'name', '');
+           'initial', [], 'time', ddma.continuous_time(), 'measurement_noise', [], 'name', '', ...
+           'state_names', {{}}, 'input_names', {{}}, 'disturbance_names', {{}});
 o = ddma.internal.name_values(d, varargin);
 if ~isa(f, 'function_handle'), error('ddma:system', 'vector_field must be a function handle'); end
 if ~strcmp(o.time.type, 'continuous_time')

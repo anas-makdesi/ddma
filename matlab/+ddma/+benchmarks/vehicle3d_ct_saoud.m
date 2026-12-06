@@ -8,15 +8,17 @@ f = @(X, U, W) [X(:, 3) - X(:, 2), P.beta(U(:, 1), X(:, 2)) / P.M, P.gamma(W(:, 
 b.id = 'vehicle3d_ct_saoud';
 b.catalogue_id = 'A4';
 b.title = 'Continuous-time vehicle following, leader force as disturbance';
-b.system = ddma.benchmarks.make_system(f, 'continuous', 3, 1, 1, 'tau', P.tau, ...
-    'state_names', {{'h', 'v1', 'v2'}}, 'input_names', {{'u'}}, 'disturbance_names', {{'d'}});
+b.system = ddma.continuous_time_system(f, B([0 0 0], [P.h_max P.v_max P.v_max]), ...
+    B(P.u_min, P.u_max), 'disturbance', B(P.u_min, P.u_max), 'state_names', {'h', 'v1', 'v2'}, ...
+    'input_names', {'u'}, 'disturbance_names', {'d'});
 b.sets = struct('X', B([0 0 0], [P.h_max P.v_max P.v_max]), 'U', B(P.u_min, P.u_max));
-b.noise = ddma.benchmarks.make_noise(B(P.u_min, P.u_max));
+b.noise = ddma.benchmarks.noise_view(b.system);
 b.spec = struct('kind', 'safety', 'sets', struct('safe', B([0 0 0], [inf P.v_max P.v_max])), ...
     'formula', '', 'description', 'h > 0 and v1 in [0, v_max], with v2 in [0, v_max] (as for eq. (30))');
 b.tags = {'bounded_noise', 'continuous_time', 'monotone', 'nonlinear'};
 b.source = P.source;
 b.setup = struct('grid', '20 x 14 x 14 states, 10 inputs', 'parameters', P.parameters);
+b.setup.tau = P.tau;
 b.reported = struct();
 b.status = 'partial';
 b.notes = [{['Erratum (to confirm): eq. (31) prints m v1'' = beta(u, v2) and m v2'' = gamma(d, v1). ' ...

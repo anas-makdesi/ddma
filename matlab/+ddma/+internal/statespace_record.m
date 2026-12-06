@@ -1,7 +1,8 @@
 function T = statespace_record(cls, X, U, o)
 %STATESPACE_RECORD The System signature of a state-space record with n_x, n_u, n_w (internal).
 %   o holds disturbance (ddma.uncertainty, a set taken as its support, or []), n_w ([] reads
-%   it from the support), output_space, output, initial, time, measurement_noise, name.
+%   it from the support), output_space, output, initial, time, measurement_noise, name, and
+%   optionally state_names, input_names, disturbance_names (labels; {} when absent).
 dist = o.disturbance;
 if ~isempty(dist) && ~(isstruct(dist) && isfield(dist, 'type') && strcmp(dist.type, 'uncertainty'))
     dist = ddma.uncertainty('support', dist);
@@ -31,4 +32,9 @@ args = {'state_space', X, 'input_space', U, 'output_space', o.output_space, ...
 if ~isempty(o.output), args = [args, {'output', o.output}]; end
 T = ddma.system_record(args{:});
 T.n_x = X.dim; T.n_u = U.dim; T.n_w = n_w;
+names = {'state_names', 'input_names', 'disturbance_names'};
+for k = 1:numel(names)
+    T.(names{k}) = {};
+    if isfield(o, names{k}), T.(names{k}) = o.(names{k}); end
+end
 end

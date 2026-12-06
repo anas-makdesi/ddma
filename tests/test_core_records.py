@@ -79,11 +79,13 @@ def test_time_domains_accept_objects_and_strings():
         core.as_time_domain("discret")  # a typo is an error, never "not applicable"
     with pytest.raises(TypeError):
         core.as_time_domain(3)
-    # benchmarks (strings today) and core systems (objects) answer the same way
+    # benchmarks (core records since M1.5): a benchmark and its system answer the same way
+    kinds = {core.DiscreteTime: "discrete", core.ContinuousTime: "continuous"}
+    kinds[core.StaticMap] = "map"
     for b in benchmarks.all_benchmarks():
-        t = b.system.time
-        assert core.is_discrete_time(b) == (t == "discrete")
-        assert core.is_static_map(b) == (t == "map")
+        t = kinds[type(b.system.time)]
+        assert core.is_discrete_time(b) == core.is_discrete_time(t) == (t == "discrete")
+        assert core.is_static_map(b) == core.is_static_map(b.system) == (t == "map")
         assert core.is_continuous_time(b.system) == (t == "continuous")
     sys = core.UnknownSystem(core.Box([0], [1]), core.Box([0], [1]))
     assert core.is_discrete_time(sys)

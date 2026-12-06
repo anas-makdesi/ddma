@@ -26,7 +26,8 @@ vector field (``time = "continuous"``, ``tau = 0.5``). No reproduction script ye
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import ContinuousTimeSystem
+from ._record import Benchmark, Box, Source, Specification
 
 M, F0, F2 = 1370.0, 51.0709, 0.4161
 U_MIN, U_MAX = -4031.9, 2687.9
@@ -93,19 +94,16 @@ def benchmark_2d() -> Benchmark:
         id="vehicle_ct_saoud",
         catalogue_id="A4",
         title="Continuous-time vehicle following, leader velocity as disturbance",
-        system=System(
+        system=ContinuousTimeSystem(
             dynamics_2d,
-            "continuous",
-            n_x=2,
-            n_u=1,
-            n_w=1,
-            tau=TAU,
+            X,
+            U,
+            disturbance=Box([0.0], [V_MAX]),
             state_names=("h", "v"),
             input_names=("u",),
             disturbance_names=("d",),
         ),
         sets={"X": X, "U": U},
-        noise=Noise(process=Box([0.0], [V_MAX])),
         spec=Specification(
             "safety",
             {"safe": Box([0.0, 0.0], [inf, V_MAX])},
@@ -116,6 +114,7 @@ def benchmark_2d() -> Benchmark:
         tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
         source=_source(),
         setup={
+            "tau": TAU,
             "grids": ["20 x 14 states, 10 inputs", "280 x 60 states, 10 inputs (eta = 0.25)"],
             "data_driven": "70 x 20 states, 10 inputs, 1e4 samples at the maximal disturbance",
             "order": "y <=_2 x iff y1 >= x1 and y2 <= x2",
@@ -150,19 +149,16 @@ def benchmark_3d() -> Benchmark:
         id="vehicle3d_ct_saoud",
         catalogue_id="A4",
         title="Continuous-time vehicle following, leader force as disturbance",
-        system=System(
+        system=ContinuousTimeSystem(
             dynamics_3d,
-            "continuous",
-            n_x=3,
-            n_u=1,
-            n_w=1,
-            tau=TAU,
+            X,
+            U,
+            disturbance=Box([U_MIN], [U_MAX]),
             state_names=("h", "v1", "v2"),
             input_names=("u",),
             disturbance_names=("d",),
         ),
         sets={"X": X, "U": U},
-        noise=Noise(process=Box([U_MIN], [U_MAX])),
         spec=Specification(
             "safety",
             {"safe": Box([0.0, 0.0, 0.0], [inf, V_MAX, V_MAX])},
@@ -170,7 +166,7 @@ def benchmark_3d() -> Benchmark:
         ),
         tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
         source=_source(),
-        setup={"grid": "20 x 14 x 14 states, 10 inputs", "parameters": _parameters()},
+        setup={"tau": TAU, "grid": "20 x 14 x 14 states, 10 inputs", "parameters": _parameters()},
         status="partial",
         notes=(
             "Erratum (to confirm): eq. (31) prints m v1' = beta(u, v2) and m v2' = gamma(d, v1). "

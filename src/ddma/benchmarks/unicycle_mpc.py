@@ -25,7 +25,9 @@ The obstacle and region coordinates are drawn only in the figures. No reproducti
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
+from ..core.timedomain import DiscreteTime
+from ._record import Benchmark, Box, Source, Specification
 
 L = 0.1
 DT = 0.2
@@ -58,9 +60,10 @@ def benchmark_safe() -> Benchmark:
         id="unicycle_mpc_safe",
         catalogue_id="A11",
         title="Unicycle around one obstacle (safe learning-based MPC)",
-        system=System(vector_field, "continuous", n_x=3, n_u=2, n_w=3, **_NAMES),
+        system=ContinuousTimeSystem(
+            vector_field, X, U, disturbance=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), **_NAMES
+        ),
         sets={"X": X, "U": U},
-        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
         spec=Specification(
             "reach_avoid",
             {},
@@ -99,9 +102,15 @@ def benchmark_online() -> Benchmark:
         id="unicycle_mpc_online",
         catalogue_id="A11",
         title="Unicycle visiting four regions (online learning for safe MPC)",
-        system=System(euler, "discrete", n_x=3, n_u=2, n_w=3, tau=DT, **_NAMES),
+        system=DiscreteTimeSystem(
+            euler,
+            X,
+            U,
+            disturbance=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)),
+            time=DiscreteTime(period=DT),
+            **_NAMES,
+        ),
         sets={"X": X, "U": U, "X_data": X, "U_data": Box([0.0, -np.pi / 4], [1.0, np.pi / 4])},
-        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
         spec=Specification(
             "ltl",
             {},

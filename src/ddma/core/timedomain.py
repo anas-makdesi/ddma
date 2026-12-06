@@ -5,8 +5,8 @@ that hybrid time or per-system sampling periods can be added later as new object
 new field on :class:`~ddma.core.System`. The predicates :func:`is_discrete_time`,
 :func:`is_continuous_time` and :func:`is_static_map` accept both these objects and the
 strings ``"discrete"``, ``"continuous"`` and ``"map"`` of the provisional benchmark records
-(``ddma.benchmarks.System.time``), so code written against them keeps working when the
-benchmarks switch to the core classes in roadmap M1.5.
+(the former ``ddma.benchmarks.System.time``), so code written against them kept working when
+the benchmarks switched to the core classes in roadmap M1.5.
 """
 
 from __future__ import annotations
@@ -56,9 +56,10 @@ class StaticMap:
     """Not a time domain: marks a static set-valued map :math:`F : Z \\rightrightarrows
     \\mathbb{R}^{n_r}` (the targets of the model task), which has no time.
 
-    It exists only so that the string ``"map"`` of the provisional benchmark records has an
-    object counterpart; the core spec makes such a map a ``SetValuedMap``, not a system
-    (review M11), and this marker goes away with that class.
+    It is the ``time`` of a :class:`~ddma.core.SetValuedMap` (roadmap M1.5): the core spec
+    makes such a map a record of its own, not a system (review M11), and this marker lets
+    :func:`is_static_map` recognise it, as it recognises the string ``"map"`` of the M0.3
+    benchmark records.
     """
 
     def to_dict(self) -> dict:

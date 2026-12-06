@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma import benchmarks
+from ddma import benchmarks, core
 from ddma.benchmarks import Benchmark, Box, FiniteSet, Noise, Specification, System
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,15 @@ def repro():
 
 
 ALL = benchmarks.ids()
+
+
+def _f(b):
+    """The entry's point dynamics as ``f(x, u, w)``: ``step`` in discrete time, ``rhs`` in
+    continuous time, and ``evaluate(z, w)`` (``x`` ignored) for a static map."""
+    s = b.system
+    if core.is_static_map(s):
+        return lambda x, z, w=None: s.evaluate(z, w)
+    return s.rhs if core.is_continuous_time(s) else s.step
 
 
 def test_registry():
@@ -62,7 +71,7 @@ def test_entry_is_consistent(bid):
     for key in re.findall(r"\[(\w+)\]", b.source.notes + " ".join(b.notes)):
         assert key in BIB_KEYS
     s = b.system
-    if s.time == "map":
+    if core.is_static_map(s):
         assert b.sets["Z"].dim == s.n_u
     else:
         assert b.sets["X"].dim == s.n_x and b.sets["U"].dim == s.n_u
@@ -70,12 +79,14 @@ def test_entry_is_consistent(bid):
     for box in b.spec.sets.values():
         assert box.dim == s.n_x
     assert b.status == "verified" or b.notes, "a partial entry says what is missing"
-    if s.time == "continuous":
+    if core.is_continuous_time(s):
         with pytest.raises(NotImplementedError):
             b.sample_data(np.random.default_rng(0), 7)
     elif _bounded(b):
         X, U, Xn = b.sample_data(np.random.default_rng(0), 7)
-        assert Xn.shape == (7, s.n_r) and np.all(np.isfinite(Xn))
+        assert Xn.shape == (7, s.n_r if core.is_static_map(s) else s.n_x) and np.all(
+            np.isfinite(Xn)
+        )
 
 
 def _bounded(b):
@@ -87,7 +98,7 @@ def _bounded(b):
     return all(not isinstance(v, Box) or np.all(np.isfinite([v.lo, v.hi])) for v in sets)
 
 
-@pytest.mark.parametrize("bid", [b for b in ALL if benchmarks.get(b).system.time != "map"])
+@pytest.mark.parametrize("bid", [b for b in ALL if not core.is_static_map(benchmarks.get(b))])
 def test_vector_field_or_successor_is_finite(bid):
     b = benchmarks.get(bid)
     rng = np.random.default_rng(3)
@@ -95,13 +106,13 @@ def test_vector_field_or_successor_is_finite(bid):
     U_set = b.sets["U"]
     can_draw = isinstance(U_set, FiniteSet) or np.all(np.isfinite([U_set.lo, U_set.hi]))
     U = U_set.sample(rng, 50) if can_draw else rng.uniform(-1, 1, (50, b.system.n_u))
-    out = b.system(X, U, b.noise.sample(rng, 50))
+    out = _f(b)(X, U, b.noise.sample(rng, 50))
     assert out.shape == (50, b.system.n_x) and np.all(np.isfinite(out))
 
 
 @pytest.mark.parametrize(
     "bid",
-    [b for b in ALL if benchmarks.get(b).system.time == "discrete" and _bounded(benchmarks.get(b))],
+    [b for b in ALL if core.is_discrete_time(benchmarks.get(b)) and _bounded(benchmarks.get(b))],
 )
 def test_entry_simulates(bid):
     b = benchmarks.get(bid)
@@ -111,10 +122,8 @@ def test_entry_simulates(bid):
     ws = b.noise.sample(rng, 5)
     xs = b.system.simulate(x0, us, ws)
     assert xs.shape == (6, b.system.n_x)
-    np.testing.assert_array_equal(xs[1], b.system(x0, us[0], ws[0]))
-    np.testing.assert_array_equal(
-        xs[1:], np.vstack([b.system(xs[k], us[k], ws[k]) for k in range(5)])
-    )
+    np.testing.assert_array_equal(xs[1], _f(b)(x0, us[0], ws[0]))
+    np.testing.assert_array_equal(xs[1:], np.vstack([_f(b)(xs[k], us[k], ws[k]) for k in range(5)]))
 
 
 def _points(b, n=1000, seed=2):
@@ -129,14 +138,14 @@ def _points(b, n=1000, seed=2):
 def test_acc2d_l4dc_matches_reproduction(repro):
     m, b = repro("l4dc_acc"), benchmarks.get("acc2d_l4dc")
     X, U, W = _points(b)
-    np.testing.assert_array_equal(b.system(X, U, W), m.plant(X, U))
+    np.testing.assert_array_equal(_f(b)(X, U, W), m.plant(X, U))
     assert b.sets["X_data"] == Box(m.X_LO, m.X_HI) and b.sets["U_data"] == Box(m.U_LO, m.U_HI)
 
 
 def test_acc3d_adhs_matches_reproduction(repro):
     m, b = repro("adhs_acc"), benchmarks.get("acc3d_adhs")
     X, U, W = _points(b)
-    np.testing.assert_array_equal(b.system(X, U, W), m.plant(X, U, W))
+    np.testing.assert_array_equal(_f(b)(X, U, W), m.plant(X, U, W))
     assert b.sets["X_data"] == Box(m.XD_LO, m.XD_HI) and b.sets["U_data"] == Box(m.UD_LO, m.UD_HI)
     assert b.noise.process == Box(-m.WB * np.ones(3), m.WB * np.ones(3))
     g = b.spec.sets["guarantee"]
@@ -147,7 +156,7 @@ def test_acc3d_adhs_matches_reproduction(repro):
 def test_acc3d_tac_matches_reproduction(repro):
     m, b = repro("tac_acc"), benchmarks.get("acc3d_tac")
     X, U, W = _points(b)
-    np.testing.assert_array_equal(b.system(X, U, W), m.plant(X, U, W[:, 0]))
+    np.testing.assert_array_equal(_f(b)(X, U, W), m.plant(X, U, W[:, 0]))
     np.testing.assert_array_equal(b.system.known_part(X, U), m.g(X, U))
     assert b.sets["X"] == Box(m.X_LO, m.X_HI) and b.sets["U"] == Box(m.U_LO, m.U_HI)
     assert b.noise.process == Box([-m.WL], [m.WL])
@@ -163,7 +172,7 @@ def test_acc3d_tac_matches_reproduction(repro):
 def test_lorenz_tac_matches_reproduction(repro):
     m, b = repro("tac_lorenz"), benchmarks.get("lorenz_tac")
     X, U, W = _points(b)
-    np.testing.assert_array_equal(b.system(X, U, W), m.lorenz(X, U, W))
+    np.testing.assert_array_equal(_f(b)(X, U, W), m.lorenz(X, U, W))
     assert b.sets["X"] == Box(m.X_LO, m.X_HI) and b.sets["U"] == Box(m.U_LO, m.U_HI)
     assert b.noise.process == Box(-m.WB * np.ones(3), m.WB * np.ones(3))
     rep = b.reported
@@ -184,7 +193,7 @@ def test_lorenz_tac_matches_reproduction(repro):
 def test_lorenz_first_line_is_sigma_y_minus_x():
     """The entry uses sigma (y - x), not the sign printed in eq. (40) of TAC 2024."""
     b = benchmarks.get("lorenz_tac")
-    x = b.system(np.array([0.0, 1.0, 0.0]), np.zeros(1))
+    x = _f(b)(np.array([0.0, 1.0, 0.0]), np.zeros(1))
     assert x[0] == pytest.approx(10 * 1 * 0.01)
     assert any("Erratum" in n for n in b.notes)
 
@@ -196,8 +205,8 @@ def test_lorenz_first_line_is_sigma_y_minus_x():
 def test_scalar_maps_match_reproductions(repro, bid, script):
     m, b = repro(script), benchmarks.get(bid)
     X, Z, W = _points(b)
-    np.testing.assert_array_equal(b.system(X, Z, W), m.F(Z)[:, None] + W)
-    np.testing.assert_array_equal(b.system(None, Z[0], W[0]), m.F(Z[:1]) + W[0])
+    np.testing.assert_array_equal(_f(b)(X, Z, W), m.F(Z)[:, None] + W)
+    np.testing.assert_array_equal(b.system.evaluate(Z[0], W[0]), m.F(Z[:1]) + W[0])
     assert b.sets["Z"] == Box([m.LO, m.LO], [m.HI, m.HI])
     assert b.noise.process == Box([-m.WB], [m.WB])
     if bid == "scalar_map_thesis":
@@ -213,11 +222,11 @@ def test_records_are_frozen_and_validated():
         b.sets["X"] = None
     with pytest.raises(ValueError):
         b.sets["X"].lo[0] = 0.0
-    with pytest.raises(ValueError, match="empty box"):
+    with pytest.raises(ValueError, match="lo <= hi"):
         Box([1.0], [0.0])
-    with pytest.raises(ValueError, match="time"):
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="time"):
         System(lambda x, u, w: x, "hybrid", 1, 1, 0)
-    with pytest.raises(ValueError, match="no state"):
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="no state"):
         System(lambda x, u, w: x, "map", 1, 1, 0)
     with pytest.raises(ValueError, match="kind"):
         Specification("liveness")
@@ -338,9 +347,9 @@ def test_nonlinear_chain_meets_printed_derivative_bounds():
 def test_thermal_two_zone_matrices():
     b = benchmarks.get("thermal_two_zone")
     eye, zero = np.eye(2), np.zeros((2, 2))
-    np.testing.assert_array_equal(b.system(eye, zero, zero), [[0.85, 0.05], [-0.25, 0.60]])
-    np.testing.assert_array_equal(b.system(zero, eye, zero), [[0.15, 0.0], [0.0, 0.10]])
-    np.testing.assert_allclose(b.system(zero, zero, eye), 0.1 * eye)
+    np.testing.assert_array_equal(_f(b)(eye, zero, zero), [[0.85, 0.05], [-0.25, 0.60]])
+    np.testing.assert_array_equal(_f(b)(zero, eye, zero), [[0.15, 0.0], [0.0, 0.10]])
+    np.testing.assert_allclose(_f(b)(zero, zero, eye), 0.1 * eye)
 
 
 def test_acc_force_ifac_is_monotone_in_state_and_input():
@@ -348,34 +357,34 @@ def test_acc_force_ifac_is_monotone_in_state_and_input():
     b = benchmarks.get("acc_force_ifac")
     rng = np.random.default_rng(6)
     X, U, W = b.sets["X"].sample(rng, 500), b.sets["U"].sample(rng, 500), b.noise.sample(rng, 500)
-    base = b.system(X, U, W)
+    base = _f(b)(X, U, W)
     for j in range(3):
         dx = np.zeros(3)
         dx[j] = 0.01
-        assert np.all(b.system(X + dx, U, W) >= base - 1e-12)
-    assert np.all(b.system(X, U + 10.0, W) >= base - 1e-12)
+        assert np.all(_f(b)(X + dx, U, W) >= base - 1e-12)
+    assert np.all(_f(b)(X, U + 10.0, W) >= base - 1e-12)
     # saturations: a follower at rest under braking stays at rest, one just above rest
     # stops at 0 (does not go backwards), and the step stays monotone across v_f = 0
     x = np.array([[-20.0, -30.0, 0.0], [-20.0, -30.0, 0.01]])
-    nxt = b.system(x, [[-4000.0], [-4000.0]], [[0.0], [0.0]])
+    nxt = _f(b)(x, [[-4000.0], [-4000.0]], [[0.0], [0.0]])
     np.testing.assert_array_equal(nxt[:, 2], [0.0, 0.0])
     # leader at rest (z = 0) braked stays at rest; just above rest it stops at z = 0
     x = np.array([[0.0, -30.0, 10.0], [-0.01, -30.0, 10.0]])
-    nxt = b.system(x, [[0.0], [0.0]], [[-4000.0], [-4000.0]])
+    nxt = _f(b)(x, [[0.0], [0.0]], [[-4000.0], [-4000.0]])
     np.testing.assert_array_equal(nxt[:, 0], [0.0, 0.0])
     # leader at v_max pushed further stays at v_max
     x = np.array([[-30.0, -30.0, 10.0], [-29.99, -30.0, 10.0]])
-    nxt = b.system(x, [[0.0], [0.0]], [[2687.9], [2687.9]])
+    nxt = _f(b)(x, [[0.0], [0.0]], [[2687.9], [2687.9]])
     assert np.all(nxt[:, 0] == -30.0)
     # monotone on a grid that includes the bounds
     g = np.array([[z, -30.0, v] for z in (-30.0, -29.99, -15.0, -0.01, 0.0) for v in (0, 0.01, 15)])
     for u in (-4000.0, 0.0, 2600.0):
         for w in (-4000.0, 0.0, 2600.0):
-            base = b.system(g, np.full((len(g), 1), u), np.full((len(g), 1), w))
+            base = _f(b)(g, np.full((len(g), 1), u), np.full((len(g), 1), w))
             for j in (0, 2):
                 dx = np.zeros(3)
                 dx[j] = 0.005
-                up = b.system(g + dx, np.full((len(g), 1), u), np.full((len(g), 1), w))
+                up = _f(b)(g + dx, np.full((len(g), 1), u), np.full((len(g), 1), w))
                 ok = (g + dx)[:, 0] <= 0
                 assert np.all(up[ok] >= base[ok] - 1e-12)
 
@@ -383,13 +392,13 @@ def test_acc_force_ifac_is_monotone_in_state_and_input():
 def test_vehicle_entries():
     b2, b3 = benchmarks.get("vehicle_ct_saoud"), benchmarks.get("vehicle3d_ct_saoud")
     M, F0, F2 = 1370.0, 51.0709, 0.4161
-    f = b2.system(np.array([10.0, 5.0]), np.array([1000.0]), np.array([7.0]))
+    f = b2.system.rhs(np.array([10.0, 5.0]), np.array([1000.0]), np.array([7.0]))
     np.testing.assert_allclose(f, [7.0 - 5.0, (1000.0 - F0 - F2 * 25.0) / M])
-    assert b2.system(np.array([10.0, 0.0]), np.array([-500.0]), np.array([0.0]))[1] == 0.0
+    assert b2.system.rhs(np.array([10.0, 0.0]), np.array([-500.0]), np.array([0.0]))[1] == 0.0
     # 3D: leader saturates at v_max = 15 when pushed further
-    f = b3.system(np.array([10.0, 5.0, 15.0]), np.array([0.0]), np.array([2687.9]))
+    f = b3.system.rhs(np.array([10.0, 5.0, 15.0]), np.array([0.0]), np.array([2687.9]))
     assert f[0] == 10.0 and f[2] == 0.0
-    f = b3.system(np.array([10.0, 5.0, 8.0]), np.array([0.0]), np.array([500.0]))
+    f = b3.system.rhs(np.array([10.0, 5.0, 8.0]), np.array([0.0]), np.array([500.0]))
     np.testing.assert_allclose(f[2], (500.0 - F0 - F2 * 64.0) / M)
 
 
@@ -408,30 +417,32 @@ def test_dcdc_boost_matrices():
             ],
         ),
     ]:
-        b0 = b.system(zero, np.array([float(p)]))
+        b0 = _f(b)(zero, np.array([float(p)]))
         np.testing.assert_allclose(b0, [vs / xl, 0.0])
-        cols = [b.system(np.eye(2)[j], np.array([float(p)])) - b0 for j in range(2)]
+        cols = [_f(b)(np.eye(2)[j], np.array([float(p)])) - b0 for j in range(2)]
         np.testing.assert_allclose(np.column_stack(cols), A, rtol=1e-12)
     assert b.sets["U"] == FiniteSet([[1.0], [2.0]])
     with pytest.raises(ValueError, match="mode"):
-        b.system(zero, np.array([3.0]))
+        _f(b)(zero, np.array([3.0]))
 
 
 def test_unicycle_online_is_euler_of_safe_vector_field():
     s, o = benchmarks.get("unicycle_mpc_safe"), benchmarks.get("unicycle_mpc_online")
     rng = np.random.default_rng(7)
     X, U, W = o.sets["X"].sample(rng, 100), o.sets["U"].sample(rng, 100), o.noise.sample(rng, 100)
-    np.testing.assert_allclose(o.system(X, U, W), X + 0.2 * s.system(X, U, W))
-    f = s.system(np.array([0.0, 0.0, 0.0]), np.array([0.5, np.pi / 4]))
+    np.testing.assert_allclose(o.system.step(X, U, W), X + 0.2 * s.system.rhs(X, U, W))
+    f = s.system.rhs(np.array([0.0, 0.0, 0.0]), np.array([0.5, np.pi / 4]))
     np.testing.assert_allclose(f, [0.5, 0.0, 0.5 / 0.1])
 
 
 def test_sample_data_refuses_measurement_noise():
     import dataclasses
 
-    b = benchmarks.get("scalar_map_tac")
+    b = benchmarks.get("acc3d_tac")
     noisy = dataclasses.replace(
-        b, noise=dataclasses.replace(b.noise, measurement=Box([-0.1], [0.1]))
+        b, system=dataclasses.replace(b.system, measurement_noise=Box([-0.1] * 3, [0.1] * 3))
     )
+    assert noisy.noise.measurement == Box([-0.1] * 3, [0.1] * 3)
+    assert noisy.noise.kind == "bounded"
     with pytest.raises(NotImplementedError, match="measurement noise"):
         noisy.sample_data(np.random.default_rng(0), 5)

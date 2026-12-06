@@ -21,7 +21,8 @@ Reproduction: ``reproductions/tac_acc.py``.
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ._record import Benchmark, Box, Source, Specification
 
 T0, M, F0, F1, F2 = 0.7, 1370.0, 51.0, 1.2567, 0.4342
 X_LO, X_HI = np.array([-50.0, 0.0, 5.0]), np.array([-5.0, 30.0, 25.0])
@@ -59,19 +60,17 @@ def benchmark() -> Benchmark:
         id="acc3d_tac",
         catalogue_id="A3",
         title="Cruise control with an unknown monotone part",
-        system=System(
+        system=DiscreteTimeSystem(
             dynamics,
-            "discrete",
-            n_x=3,
-            n_u=1,
-            n_w=1,
+            X,
+            U,
+            disturbance=Box([-W_BOUND], [W_BOUND]),
             known_part=known_part,
             state_names=("d", "v_f", "v_l"),
             input_names=("u",),
             disturbance_names=("w",),
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": U},
-        noise=Noise(process=Box([-W_BOUND], [W_BOUND]), data_law="uniform"),
         spec=Specification(
             "assume_guarantee",
             {
@@ -88,6 +87,7 @@ def benchmark() -> Benchmark:
             "[nilsson2016correct]",
         ),
         setup={
+            "data_law": "uniform",
             "n_data": 10**6,
             "K": K_CELLS,
             "c": C_MARGIN,
