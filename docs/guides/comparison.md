@@ -31,7 +31,8 @@ for every method, from the result's capabilities only:
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
-  domain where the model is bounded ($\mu = 1$ is exact). The harness estimates it with
+  domain where the model is bounded. For a sound model $\mu \ge 1$ (the value set
+  contains $f(z) + W$); a value below 1 shows that the model is unsound. The harness estimates it with
   uniform test points, so it applies to any model, not only to models on a grid.
 - `soundness_rate` and `invariance_violation_rate` are empirical checks: random points
   whose true value falls outside the model, and random states of the set whose certified
@@ -45,8 +46,9 @@ Each method also reports what only it knows: `n_samples` (data used),
 `representation_size` (cells, corners, boxes, ... in the method's own unit), the sizes of
 its finite abstraction if it builds one, and a **guarantee summary**: the claim
 (`model_containment`, `controlled_invariance`, ...), the relation it rests on if any, the
-confidence ($1$ for deterministic, $1 - \beta$ for probabilistic, none if it rests on an
-uncertified estimate), the assumptions and the sources. The harness adds `runtime_s`.
+confidence ($1$ for deterministic, $1 - \beta$ for probabilistic, none if a worst-case
+claim rests on estimated assumptions), the assumptions and the sources. A guarantee without
+a source is reported as new and unproven. The harness adds `runtime_s`.
 
 ```{note}
 Assumptions that the methods need but the benchmark records do not hold yet (monotonicity

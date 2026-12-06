@@ -35,7 +35,7 @@ for _m in (
     Metric(
         "mu",
         "conservatism: volume of the model's value set over the volume of W, averaged "
-        "over the domain where it is bounded (1 is exact); criterion mu of "
+        "over the domain where it is bounded (>= 1 for a sound model); criterion mu of "
         "[makdesi2024datadriven], Sec. V-A, as a Monte Carlo average",
         "",
         "lower",

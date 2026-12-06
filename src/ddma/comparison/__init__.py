@@ -48,7 +48,7 @@ from ._core import (
     tasks,
     unregister,
 )
-from ._knowledge import Knowledge, knowledge
+from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
 
 __all__ = [
     "Budget",
@@ -66,13 +66,16 @@ __all__ = [
     "compare",
     "default_budget",
     "get_method",
+    "flips",
     "knowledge",
     "methods",
     "metrics",
     "register",
+    "register_knowledge",
     "register_metric",
     "register_task",
     "run_method",
     "tasks",
     "unregister",
+    "unregister_knowledge",
 ]

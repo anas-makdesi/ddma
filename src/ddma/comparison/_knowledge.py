@@ -123,3 +123,50 @@ def knowledge(benchmark) -> Knowledge:
     """The prior knowledge of an entry (an empty record for entries without any)."""
     make = _KNOWN.get(benchmark.id)
     return Knowledge() if make is None else make(benchmark)
+
+
+def register_knowledge(benchmark_id: str, make) -> None:
+    """Add (or replace) the knowledge of an entry: ``make(benchmark) -> Knowledge``.
+
+    For entries defined outside ``ddma.benchmarks`` (and for tests), until the core records
+    of roadmap M1 carry assumptions.
+    """
+    _KNOWN[benchmark_id] = make
+
+
+def unregister_knowledge(benchmark_id: str) -> None:
+    """Remove the knowledge registered for an entry."""
+    _KNOWN.pop(benchmark_id, None)
+
+
+def flips(signs, n_x: int):
+    """Coordinate flips that make a system monotone increasing, from its sign matrix.
+
+    ``signs`` is ``(n_x, n_x + n_u)`` for the successor of ``(x, u)``. The system is monotone
+    in the usual sense after the change of coordinates ``x_i -> s_i x_i``, ``u_j -> s_j u_j``
+    exactly when ``signs[i, j] = s_i s_j`` wherever ``signs[i, j] != 0``. Returns the vector
+    ``s`` (state part, then input part), or ``None`` if no such flips exist.
+    """
+    S = np.asarray(signs)
+    n_in = S.shape[1]
+    s = np.zeros(n_in, int)
+    s[0] = 1
+    changed = True
+    while changed:  # propagate s_j = signs[i, j] s_i along nonzero entries (both ways)
+        changed = False
+        for i in range(n_x):
+            for j in range(n_in):
+                if S[i, j] == 0:
+                    continue
+                if s[i] and not s[j]:
+                    s[j] = S[i, j] * s[i]
+                    changed = True
+                elif s[j] and not s[i] and j < n_x:
+                    s[i] = S[i, j] * s[j]
+                    changed = True
+                elif s[i] and s[j] and S[i, j] != s[i] * s[j]:
+                    return None
+        if not changed and np.any(s == 0):  # a coordinate not linked yet: start it at +1
+            s[np.flatnonzero(s == 0)[0]] = 1
+            changed = True
+    return s

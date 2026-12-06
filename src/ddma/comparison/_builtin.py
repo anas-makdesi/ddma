@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._core import Citation, GuaranteeSummary, Outcome, register
-from ._knowledge import knowledge
+from ._knowledge import flips, knowledge
 from ._tasks import safe_box
 
 TAC = "makdesi2024datadriven"
@@ -38,11 +38,13 @@ def _needs(*what):
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
         if "lower_closed" in what:
-            S = safe_box(b)
             if k.signs is None:
                 return "needs monotonicity signs"
-            s = k.signs[np.arange(b.system.n_x), np.arange(b.system.n_x)]
-            closed = np.where(s > 0, ~np.isfinite(S.lo), ~np.isfinite(S.hi))
+            s = flips(k.signs, b.system.n_x)
+            if s is None:
+                return "the signs admit no coordinate flips that make the system monotone"
+            safe = b.spec.sets["safe"]
+            closed = np.where(s[: b.system.n_x] > 0, ~np.isfinite(safe.lo), ~np.isfinite(safe.hi))
             if not np.all(closed):
                 return "needs a lower-closed safe set (only upper bounds, in the sign order)"
         return None
@@ -80,7 +82,7 @@ def _grid(lo, hi, cells, ctx):
     task="model",
     applies=_needs("map", "signs"),
     sources=[Citation(TAC, "Thm. 1")],
-    description="exact minimal simulating map of monotone data (pointwise, no partition); "
+    description="minimal (a.e.) simulating map of the samples used (pointwise, no partition); "
     "uses at most options['msm_points'] (default 20,000) samples, as each query costs "
     "O(samples)",
 )
@@ -96,7 +98,9 @@ def _msm(b, ctx):
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 1"),),
     )
-    return Outcome(g, m, {"n_samples": len(Z), "representation_size": len(Z)}, "data points")
+    note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
+    n = {"n_samples": len(Z), "representation_size": len(Z)}
+    return Outcome(g, m, n, "data points", note)
 
 
 @register(
@@ -134,10 +138,10 @@ class _MapBounds:
 
 _APPROACHES = {
     "two_matrix": (1, "Sec. 3.1.1, Prop. 9"),
-    "all_matrix": (2, "Sec. 3.1.1, Prop. 10"),
-    "lin_mono": (3, "Sec. 3.1.1, Prop. 10"),
-    "growth": (4, "Sec. 3.1.2, Prop. 7"),
-    "lin_growth": (5, "Sec. 3.1.2, Prop. 7"),
+    "all_matrix": (2, "Sec. 3.1.1, Prop. 9, Remark 5"),
+    "lin_mono": (3, "Sec. 3.1.1, Prop. 9, Remark 5, eqs. (3.6)-(3.7)"),
+    "growth": (4, "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.26)-(3.27)"),
+    "lin_growth": (5, "Sec. 3.1.2, Prop. 10, Prop. 11, eqs. (3.24)-(3.25)"),
 }
 
 
@@ -183,7 +187,7 @@ for _method, (_number, _loc) in _APPROACHES.items():
     "ddma.growth_map",
     task="model",
     applies=_needs("map", "jacobian"),
-    sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 7")],
+    sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10")],
     parameters={"local": "slab", "final": "box"},
     description="GrowthMap: growth cones at the grid vertices and on the cells' slabs",
 )
@@ -200,7 +204,7 @@ def _growth(b, ctx):
     g = GuaranteeSummary(
         "model_containment",
         assumptions=("jacobian_bounds", "disturbance_bounds"),
-        sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 7"),),
+        sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10"),),
     )
     return Outcome(g, _Scalar(m), {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
 
@@ -301,7 +305,7 @@ def _sym_monotone(b, ctx):
     "ddma.symbolic.bounded_derivatives",
     task="invariant_set",
     applies=_needs("safety", "jacobian"),
-    sources=[Citation(TAC, "Prop. 8, Thm. 3"), Citation(THESIS, "Sec. 3.1.2")],
+    sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3")],
     parameters={"method": "growth"},
     description="bounded-derivative model (growth), symbolic abstraction, maximal safety "
     "controller",
@@ -323,7 +327,7 @@ def _sym_bdm(b, ctx):
         "controlled_invariance",
         relation="alternating_simulation",
         assumptions=("jacobian_bounds", "disturbance_bounds"),
-        sources=(Citation(TAC, "Prop. 8, Thm. 3"), Citation(THESIS, "Sec. 3.1.2")),
+        sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
     )
     return Outcome(g, res, m, "winning cells")
 
@@ -340,7 +344,10 @@ def _needs_scipy(b):
     "ddma.symbolic.bounded_derivatives.estimated",
     task="invariant_set",
     applies=_needs_scipy,
-    sources=[Citation(TAC, "Sec. IV, Prop. 8, Prop. 9, Thm. 3")],
+    sources=[
+        Citation(TAC, "Sec. IV, Prop. 9"),
+        Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
+    ],
     parameters={
         "method": "growth",
         "n_lp_pairs": "options, default 5,000",
@@ -374,13 +381,21 @@ def _sym_bdm_est(b, ctx):
         relation="alternating_simulation",
         confidence=None,
         conditional=True,
-        assumptions=("jacobian_bounds (estimated)", "disturbance_bounds (estimated)"),
-        sources=(Citation(TAC, "Sec. IV, Prop. 8, Prop. 9, Thm. 3"),),
+        assumptions=(
+            "jacobian_bounds (estimated)",
+            "disturbance_bounds (estimated)",
+            "sparsity (prior: features)",
+        ),
+        sources=(
+            Citation(TAC, "Sec. IV, Prop. 9"),
+            Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
+        ),
     )
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
         "that a fresh pair of samples violates the growth inequality, not the bounds "
-        "everywhere",
+        "everywhere; the pairs are drawn with replacement from the model's own data, "
+        "while Prop. 9 assumes i.i.d. samples and a separate data set for the bounds",
     )
     return Outcome(g, res, m, "winning cells", notes)
 
@@ -397,26 +412,31 @@ def _mono_env(b, ctx):
 
     k = knowledge(b)
     n = b.system.n_x
+    s = flips(k.signs, n)
     X, U, Xn = ctx.data(min(ctx.budget.n_data, ctx.budget.options.get("envelope_points", 5000)))
-    S, Us = safe_box(b), b.sets["U"]
+    safe, Us = b.spec.sets["safe"], b.sets["U"]
     env = monotone_envelope(
-        X, Xn, U, k.w_lo, k.w_hi, x_lo=S.lo, x_hi=S.hi,
-        state_signs=np.diag(k.signs[:, :n]), input_signs=k.signs[0, n:],
-        u_lo=Us.lo, u_hi=Us.hi,
+        X, Xn, U, k.w_lo, k.w_hi, x_lo=safe.lo, x_hi=safe.hi,
+        state_signs=s[:n], input_signs=s[n:], u_lo=Us.lo, u_hi=Us.hi,
     )  # fmt: skip
+    notes = ()
+    if np.any(s < 0):
+        notes = ("coordinate flips applied (an order change; the source treats f increasing)",)
     g = GuaranteeSummary(
         "controlled_invariance",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(SYNTH, "Thm. 1"),),
     )
-    return Outcome(g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners")
+    return Outcome(
+        g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes
+    )
 
 
 @register(
     "ddma.embedding_envelope",
     task="invariant_set",
     applies=_needs("safety", "jacobian"),
-    sources=[Citation(EMBED, "Prop. 6, Sec. 6.2")],
+    sources=[Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2")],
     description="gridless safe envelope from monotone embeddings (union of invariant boxes)",
 )
 def _emb_env(b, ctx):
@@ -430,9 +450,21 @@ def _emb_env(b, ctx):
         X, Xn, U, k.J_lo[:, :n], k.J_hi[:, :n], k.J_lo[:, n:], k.J_hi[:, n:],
         k.w_lo, k.w_hi, x_lo=S.lo, x_hi=S.hi,
     )  # fmt: skip
+    disturbed = bool(np.any(k.w_lo != 0) or np.any(k.w_hi != 0))
+    cite = (Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2"),)
     g = GuaranteeSummary(
         "controlled_invariance",
-        assumptions=("jacobian_bounds", "disturbance_bounds"),
-        sources=(Citation(EMBED, "Prop. 6, Sec. 6.2"),),
+        relation="alternating_simulation",
+        assumptions=("jacobian_bounds", "disturbance_bounds")
+        if disturbed
+        else ("jacobian_bounds",),
+        sources=() if disturbed else cite,
     )
-    return Outcome(g, env, {"n_samples": len(X), "representation_size": env.n_boxes}, "boxes")
+    notes = ()
+    if disturbed:
+        notes = (
+            "robust version with disturbances: a ddma extension of the source, which has none "
+            "(new, unproven)",
+        )
+    n = {"n_samples": len(X), "representation_size": env.n_boxes}
+    return Outcome(g, env, n, "boxes", notes)

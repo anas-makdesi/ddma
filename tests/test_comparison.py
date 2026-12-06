@@ -101,17 +101,86 @@ def test_invariant_sets_pass_the_one_step_check(quick):
         assert r.metrics["n_abstract_states"] > 0 and r.metrics["n_transitions"] > 0
         assert r.guarantee.relation == "alternating_simulation"
     est = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives.estimated"]
-    assert est and all(r.guarantee.kind == "conditional" for r in est)
+    assert all(r.guarantee.kind == "conditional" for r in est)
+    try:
+        import scipy  # noqa: F401
+
+        assert est
+    except ImportError:
+        pass
 
 
 def test_same_data_for_every_method():
     b = benchmarks.get("acc2d_l4dc")
     ctx = cmp.Context(b, cmp.Budget(n_data=50, seed=3))
     a = ctx.data()
-    assert ctx.data() is a
     again = cmp.Context(b, cmp.Budget(n_data=50, seed=3)).data()
     for x, y in zip(a, again):
         np.testing.assert_array_equal(x, y)
+        assert not x.flags.writeable
+    for x, y in zip(ctx.data(10), a):  # a smaller request is part of the shared draw
+        np.testing.assert_array_equal(x, y[:10])
+    assert len(ctx.data(80)[0]) == 80
+
+
+def test_flips():
+    assert list(cmp.flips(np.ones((2, 3)), 2)) == [1, 1, 1]
+    # x1+ = x1 - a x2 + u, x2+ = x2 - a x1 - u: monotone with flips (1, -1, 1)
+    assert list(cmp.flips([[1, -1, 1], [-1, 1, -1]], 2)) == [1, -1, 1]
+    assert cmp.flips([[1, -1], [1, 1]], 2) is None  # x1 up in x2, x2 up in x1 needs s1 s2 = -1
+    assert list(cmp.flips([[1, 0, 0], [0, 1, -1]], 2)) == [1, 1, -1]
+
+
+def _contractive(signs_x2=1.0):
+    """x+ = 0.5 x + 0.2 u + w on [0, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8."""
+    from ddma.benchmarks import Benchmark, Box, Noise, Source, Specification, System
+
+    def f(x, u, w):
+        return 0.5 * x + 0.2 * u + w
+
+    X, U = Box([0, 0], [1, 1]), Box([0], [1])
+    inf = np.inf
+    return Benchmark(
+        id="test_contractive",
+        catalogue_id="T",
+        title="test",
+        system=System(f, "discrete", n_x=2, n_u=1, n_w=2),
+        sets={"X": X, "U": U},
+        noise=Noise(process=Box([-0.01] * 2, [0.01] * 2), data_law="uniform"),
+        spec=Specification("safety", {"safe": Box([-inf, -inf], [0.8, 0.8])}),
+        tags={"monotone"},
+        source=Source("makdesi2026synthesis", "test system"),
+    )
+
+
+def test_envelopes_certify_non_empty_sound_sets():
+    b = _contractive()
+    J_lo = np.array([[0.5, 0.0, 0.2], [0.0, 0.5, 0.2]])
+    cmp.register_knowledge(
+        b.id,
+        lambda b: cmp.Knowledge(
+            signs=np.ones((2, 3), int), J_lo=J_lo, J_hi=J_lo,
+            w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
+        ),
+    )  # fmt: skip
+    try:
+        res = cmp.compare(
+            [b],
+            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            cmp.Budget(n_data=400, cells=10, n_test=5000),
+            raise_errors=True,
+        )
+        assert all(r.status == "ok" for r in res.runs), [r.message for r in res.runs]
+        for r in res.runs:
+            assert r.metrics["safe_set_fraction"] > 0.05, r.method
+            assert r.metrics["invariance_violation_rate"] == 0.0, r.method
+        emb = res.filter(method="ddma.embedding_envelope").runs[0]
+        assert emb.guarantee.status == "new_unproven"  # robust version: ddma's own extension
+        mono = res.filter(method="ddma.monotone_envelope").runs[0]
+        assert mono.guarantee.status == "published"
+    finally:
+        cmp.unregister_knowledge(b.id)
+    assert cmp.knowledge(b).signs is None
 
 
 class _Ball:
@@ -201,6 +270,10 @@ def test_exports(quick, tmp_path):
     quick.to_json(p, preset="quick")
     data = json.loads(p.read_text())
     assert data["preset"] == "quick" and len(data["runs"]) == len(quick.runs)
+    from ddma.comparison._core import _plain
+
+    assert json.dumps(_plain(np.array([np.inf, 1.0]))) == '["inf", 1.0]'
+    assert _plain(np.float64("nan")) == "nan"
     header, rows = quick.table("model", "scalar_map_thesis")
     assert header[0] == "method" and header[-1] == "guarantee" and rows
     assert len(quick.filter(benchmark="lorenz_tac").runs) == len(cmp.methods())

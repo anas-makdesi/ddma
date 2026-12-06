@@ -193,6 +193,12 @@ Comparison harness (``ddma.comparison``)
 
 .. autofunction:: ddma.comparison.knowledge
 
+.. autofunction:: ddma.comparison.register_knowledge
+
+.. autofunction:: ddma.comparison.unregister_knowledge
+
+.. autofunction:: ddma.comparison.flips
+
 .. autofunction:: ddma.comparison.methods
 
 .. autofunction:: ddma.comparison.get_method

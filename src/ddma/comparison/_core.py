@@ -148,13 +148,20 @@ class Context:
         """``(X, U, Xnext)`` drawn as the source did (see ``Benchmark.sample_data``).
 
         For a static map, ``X`` has no columns, ``U`` holds the regressors ``z`` and
-        ``Xnext`` the values. ``n`` defaults to ``budget.n_data``.
+        ``Xnext`` the values. ``n`` defaults to ``budget.n_data``. One draw of
+        ``budget.n_data`` samples is shared by every method; ``n`` smaller than that returns
+        its first ``n`` rows (the rows are independent, so this is a random subsample), and
+        a larger ``n`` makes a separate draw. The arrays are read-only.
         """
         n = self.budget.n_data if n is None else int(n)
-        if n not in self._cache:
-            rng = np.random.default_rng([self.budget.seed, n])
-            self._cache[n] = self.benchmark.sample_data(rng, n)
-        return self._cache[n]
+        size = max(n, self.budget.n_data)
+        if size not in self._cache:
+            rng = np.random.default_rng([self.budget.seed, size])
+            arrays = self.benchmark.sample_data(rng, size)
+            for a in arrays:
+                a.flags.writeable = False
+            self._cache[size] = arrays
+        return tuple(a[:n] for a in self._cache[size])
 
     def rng(self, purpose: str) -> np.random.Generator:
         """A generator seeded by ``budget.seed`` and ``purpose`` (same for every method)."""
@@ -277,9 +284,11 @@ class Run:
 
 def _plain(v):
     if isinstance(v, (np.floating, np.integer, np.bool_)):
-        return v.item()
-    if isinstance(v, np.ndarray):
-        return v.tolist()
+        v = v.item()
+    elif isinstance(v, np.ndarray):
+        v = v.tolist()
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
     if isinstance(v, float) and not math.isfinite(v):
         return str(v)
     return v
