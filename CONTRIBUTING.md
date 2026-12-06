@@ -41,6 +41,19 @@ the tests cover.
    [`docs/ROADMAP.md`](docs/ROADMAP.md): *in progress* with its link while open, *done* with
    its link before it merges.
 
+## Theory register and what stays private
+
+Every result the code relies on has an ID (`R-0001`, ...) in the
+[theory register](docs/theory/index.md), one page per result with its status: *published*
+(with its source), *new, reviewed* or *new, unproven*. Add a result when code first needs it,
+using the [page template](docs/theory/template.md), and cite its ID in the docstring or the
+guarantee's note.
+
+New, unpublished results and methods are possible papers. Their statements and proofs stay in
+private notes, and their code in the private repository `ddma-private`, until the paper is
+accepted; public ddma names them only by ID with the label **new, unproven**. When the paper
+is accepted, the code, its reproduction and its theory pages move here under the same IDs.
+
 ## Bibliography
 
 `docs/references.bib` holds one BibTeX entry per source. Keys have the form

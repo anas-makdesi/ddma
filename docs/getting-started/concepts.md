@@ -99,9 +99,9 @@ options of {class}`~ddma.SymbolicAbstraction` go beyond that proof:
 - With a model that has `successor_bounds` (for example {class}`~ddma.BoundedDerivativeModel`),
   there is no $T_{\text{data}}$ built from a simulating map, so the chain below does not apply
   as stated. If the bounds contain every true successor of every $x \in X_q$ under every
-  $u \in U_p$, the argument of the first part of the proof of thesis Thm. 3, which only uses
-  containment, gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ directly **[elementary]**;
-  the bisimulation statement below does not hold.
+  $u \in U_p$, ddma claims $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ directly; this is
+  ddma's own result, **new and unproven** ([R-0010](../theory/index.md)). The bisimulation
+  statement below does not hold.
 
 The relation does not say that every real trajectory has a counterpart in the abstraction:
 an input that the real system could use may belong to a disabled pair. So what transfers is
@@ -301,7 +301,8 @@ in the symbols of the [Notation](#notation) tables. Each definition names its so
 the definition number and the key of its entry in `docs/references.bib`. Where a source
 orders the pair of systems differently, this is said next to the definition. A statement
 marked **[elementary]** follows from the definitions in a few lines and has no source; one
-marked **[not verified]** was not re-read at the source for this page. Definition numbers of
+marked **[not verified]** was not re-read at the source for this page. Results (theorems and
+ddma's own claims) have IDs in the {doc}`theory register <../theory/index>`. Definition numbers of
 Tabuada 2009, Reissig et al. 2017 and Girard and Pappas 2009 were read in the published texts.
 Girard and Pappas 2007 was read in its 2005 preprint and Pola and Tabuada 2009 in its arXiv
 version (arXiv:0707.4205), whose definition numbers are given where they may differ from the
@@ -673,15 +674,15 @@ conditions above (a partitioned simulating map, $g = 0$, no `assumption` box). W
 are no longer Eq. 4.13, so Thm. 3 does not apply as stated. A guarantee is never more proven
 than the steps it rests on, so a controller built on an unproven step is unproven too. For a model with `successor_bounds` it is the
 single step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, marked new and unproven
-([elementary], above).
+([R-0010](../theory/index.md)).
 
 **The model contract (roadmap M1.2).** Any model reaches the abstraction if it gives, for a
 box of states and a box of inputs, a box that contains every successor of every state in the
 first box under every input in the second, disturbance and known part $g$ included (the box
 form, {class}`ddma.core.BoxDynamics`, method `successor_box`; the set form
-{class}`ddma.core.SetDynamics` returns any set). Eq. 4.12 and 4.13 use nothing else, so such a
-model gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ by the [elementary] argument above;
-the record marks it new and unproven, and for a model ddma does not know it also marks the
+{class}`ddma.core.SetDynamics` returns any set). Eq. 4.12 and 4.13 use nothing else; ddma
+claims that such a model gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ (new and unproven,
+[R-0010](../theory/index.md)), and the record marks it so, and for a model ddma does not know it also marks the
 model's containment unproven. A learned map of $f + W$ that gives an interval over a box
 ({class}`ddma.core.IntervalMap`, method `box_bounds`) becomes such a model by adding $g$
 ({class}`ddma.core.MapDynamics`, thesis Eq. 4.9). The minimal simulating map is one: its lower
@@ -702,16 +703,10 @@ instead of a grid of cells: {class}`ddma.FinitePointPartition` partitions $U$ in
 singletons $U_p = \{u_p\}$ ({class}`ddma.core.FiniteSet`; the protocol
 {class}`ddma.core.Partition` has the grid and the point set as its two instances). Models are
 evaluated on the degenerate box $[u_p, u_p]$, and a grid map $\sigma$ at the grid cell $c(p)$
-that contains $u_p$ (half-open cells, as in thesis Sec. 2.2.1). For a grid map the argument is
-the proof of thesis Thm. 3 with these singletons as input cells: $T_{\text{data}}$ and
-$T_{\text{sys}}$ have the input set $U$, and Prop. 15 holds for them because its proof works
-point by point in $(x, u)$; for $x \in X_q$, $S(x, u_p) = \sigma(q, c(p))$ because $S = \sigma
-\circ \phi$, and $G(q, p)$ bounds $g$ on $X_q \times \{u_p\}$, so (4.15) holds with
-$u = u_p$. For a model of the contract there is no $T_{\text{data}}$: its box over
-$X_q \times \{u_p\}$ contains every successor, which gives
-$T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ by the [elementary] argument above. Both
-adaptations are ddma's own (**new and unproven**, [elementary]); the record marks the cell
-step so and one-sided (the bisimulation of item 2 should carry over in the same way when
+that contains $u_p$ (half-open cells, as in thesis Sec. 2.2.1). ddma claims part 1 of
+[R-0002](../theory/R-0002.md) for these singleton input cells, for a grid map and for a model of
+the contract; this adaptation is ddma's own (**new and unproven**,
+[R-0011](../theory/index.md)), and the record marks the cell step so and one-sided (the bisimulation of item 2 should carry over in the same way when
 $g = 0$, but it is not claimed). When the whole successor box, the enclosure of $g$
 included, is constant in $u$ on each input cell, the cell centres give the same abstraction
 as the cells (tested in both languages). When it is an inclusion-monotone interval extension
@@ -734,9 +729,8 @@ equal on related pairs; `refine` drops other inputs and refuses other output mat
 whose kind and direction do not transfer controllers is refused: in particular a lower
 abstraction, with the concrete system on the left, only transfers the negative answer
 (Saoud et al. 2026, text after Thm. 2). With a functional witness $h$ the copy of $T_a$ is not
-needed: condition 3 forces the next abstract state to be $h(x_c')$, so the refined controller
-is static **[elementary, not yet in a cited source]**; its guarantee is marked new and
-unproven. This needs every input the interface returns to answer $u_a$ at $(x_c, h(x_c))$. A
+needed and the refined controller is static (ddma's own result, **new and unproven**,
+[R-0013](../theory/index.md)); its guarantee is marked so. This needs every input the interface returns to answer $u_a$ at $(x_c, h(x_c))$. A
 controller that sees $x_c$ only through $h(x_c)$ is not correct for every alternating
 simulation (Reissig et al. 2017, Example IV.1); {class}`~ddma.Controller` is, because the
 proof of thesis Thm. 3 shows that every $u \in U_p$ answers $p$ at every $x \in X_q$. Approximate relations (Tabuada 2009, Sec. 11.3) are not
@@ -753,15 +747,12 @@ relation together with its interface, not necessarily the set $R$ alone.
 
 - **Is today's abstraction a feedback refinement relation?** Not literally, because its inputs
   are cells $p$ and a feedback refinement relation needs $U_a \subseteq U_c$. If each cell is
-  replaced by one input point $u_p \in U_p$, then $R = \{(x, q) : x \in X_q\}$ is a feedback
-  refinement relation from $T_{\text{sys}}$ to $T_{\text{symb}}$ **[elementary, not in a
-  source]**: condition 1 is the enabledness part of the proof of thesis Thm. 3 together with
-  $\operatorname{enab}_{\text{data}} \subseteq \operatorname{enab}_{\text{sys}}$ (thesis,
-  Prop. 15); condition 2 holds because every successor lies in $\sigma(q, p) + G(q, p)$ and
-  $\Delta_{\text{symb}}(q, p)$ holds every cell that set meets (Eq. 4.13). This should be
-  written out and reviewed before ddma claims it.
+  replaced by one input point $u_p \in U_p$, then $R = \{(x, q) : x \in X_q\}$ should be a
+  feedback refinement relation from $T_{\text{sys}}$ to $T_{\text{symb}}$ (**new and unproven**,
+  [R-0012](../theory/index.md)); then [R-0007](../theory/R-0007.md) would apply. ddma does not
+  claim it.
 - Whether the $(0, 0)$-stochastic simulation of a system with Dirac kernels is the same as
-  simulation. Plausible, **[new, unproven]**.
+  simulation. Plausible, **new and unproven** ([R-0021](../theory/index.md)).
 - How the core composes guarantees of different kinds ($\varepsilon$ adds for ordered and
   stochastic relations, $\delta$ adds for stochastic ones, confidences $1 - \beta$ combine by
   a union bound). Each composition rule must cite its own source.

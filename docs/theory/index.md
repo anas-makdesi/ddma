@@ -1,0 +1,84 @@
+# Theory register
+
+Every mathematical result that ddma's code relies on has an ID here, of the form `R-` and four
+digits (for example `R-0002`). One result per page: its statement, its proof or the source
+that proves it, its status, and the code that uses it. Definitions and notation stay on the
+[Concepts](../getting-started/concepts.md) page; a result page uses its symbols.
+
+## Status
+
+| status | meaning |
+|---|---|
+| **published** | proven in a published source, cited down to the theorem and checked at the source |
+| **new, reviewed** | ddma's own result; a written proof was checked by an independent review; not published |
+| **new, unproven** | ddma's own result without a reviewed proof |
+
+A result is only as proven as its weakest step: a code guarantee that rests on a *new* result
+is marked `new_unproven` in code (see {class}`ddma.core.Guarantee`), even after review, until
+the result is published.
+
+## What is public
+
+- **Published results** have a full page here.
+- **New results** are possible papers. Their statement and proof are kept in private notes
+  until they are published; this register lists only the ID, a short title, the status and
+  the code that uses it. Code and documentation cite a new result as
+  "new, unproven (`R-00xx`)".
+- A one-line consequence of a definition that would not be a contribution in a paper (for
+  example "with $\varepsilon = 0$ the approximate relation is the exact one") needs no ID; it
+  stays inline on the Concepts page, marked **[elementary]**. When in doubt, it gets an ID and
+  stays private.
+- When a new result is published, its page moves here under the same ID with status
+  *published*, and the code's label is updated. IDs are never reused.
+
+## Adding a result
+
+Add a result when code first needs it, not ahead of time. Take the next free ID in the tables
+below, copy the [page template](template.md), and add a row. Code that relies on the result
+cites its ID in the docstring or in the guarantee's note.
+
+## Published results
+
+| ID | result | source | used by |
+|---|---|---|---|
+| [R-0001](R-0001.md) | the data-driven system is an alternating simulation of the real one | thesis Prop. 15; TAC 2024 Prop. 7 | {meth}`ddma.SymbolicAbstraction.as_abstraction` |
+| [R-0002](R-0002.md) | the abstraction chain $T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}}$ | thesis Thm. 3; TAC 2024 Thm. 3 | {meth}`ddma.SymbolicAbstraction.as_abstraction`, {class}`ddma.Controller` |
+| [R-0003](R-0003.md) | alternating simulation relations compose | Tabuada 2009, Prop. 4.23 | {class}`ddma.core.Abstraction` (steps) |
+| [R-0004](R-0004.md) | controller refinement through an alternating simulation | Tabuada 2009, Prop. 8.7, 6.3, 4.9 | {func}`ddma.core.refine` |
+| [R-0005](R-0005.md) | the safety fixed point and its controller | Tabuada 2009, Thm. 6.6; thesis Alg. 2 | {func}`ddma.safety` |
+| [R-0006](R-0006.md) | the reachability fixed point and its controller | Tabuada 2009, Thm. 6.10; thesis Alg. 3 | {func}`ddma.reach_avoid` |
+| [R-0007](R-0007.md) | controllers transfer through a feedback refinement relation | Reissig et al. 2017, Thm. V.4, VI.3 | not used yet (see R-0012) |
+| [R-0008](R-0008.md) | confidence of estimated derivative bounds | TAC 2024, Prop. 9 | {func}`ddma.estimate_derivative_bounds` |
+| [R-0009](R-0009.md) | controller refinement through an $\varepsilon$-ASUAS, and its composition | Saoud et al. 2026, Thm. 1, Prop. 1 | relation kind `upper_alternating_simulation` in `ddma/core/relation_kinds.json` |
+
+## New results (statements kept private until published)
+
+| ID | result | status | used by |
+|---|---|---|---|
+| R-0010 | a model of the successor-box contract gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ | new, unproven | {meth}`ddma.SymbolicAbstraction.as_abstraction` (models with `successor_bounds`, contract models) |
+| R-0011 | abstraction with a finite set of input points | new, unproven | {class}`ddma.FinitePointPartition` |
+| R-0012 | with input points, the cell relation is a feedback refinement relation | new, unproven | not claimed in code |
+| R-0013 | static refinement with a functional witness | new, unproven | {func}`ddma.core.refine` |
+| R-0014 | reach-avoid controllers transfer to the real system | new, unproven | {func}`ddma.reach_avoid` |
+| R-0015 | a corrected confidence for estimated derivative bounds | new, unproven | {func}`ddma.estimate_derivative_bounds` (fix in progress) |
+| R-0016 | exact successor box of a linear system over a box | new, unproven | {class}`ddma.core.LinearSystem` `successor_box` |
+| R-0017 | guarantee with an `assumption` box (clipped successors) | new, unproven | {class}`ddma.SymbolicAbstraction` |
+| R-0018 | gridless envelopes with disturbances | new, unproven | {class}`ddma.BoxEnvelope` (`disturbed`) |
+| R-0019 | sign patterns other than $+1$ by flipping coordinates | new, unproven | monotone models with `state_signs`, `input_signs` |
+| R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
+| R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
+
+```{toctree}
+:hidden:
+
+template
+R-0001
+R-0002
+R-0003
+R-0004
+R-0005
+R-0006
+R-0007
+R-0008
+R-0009
+```
