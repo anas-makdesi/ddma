@@ -1,0 +1,4 @@
+# Commits that only reformat code; skipped by git blame
+# (git config blame.ignoreRevsFile .git-blame-ignore-revs; GitHub reads this file by itself).
+# ruff format over the whole code base
+9ea193e931b8e056c0e64ae3dd8d11087afcffb5

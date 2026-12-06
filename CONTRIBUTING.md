@@ -5,8 +5,11 @@
 ```bash
 pip install -e ".[dev]"    # builds the C++ kernel; needs a C++17 compiler
 ruff check .               # lint (configuration in pyproject.toml)
+ruff format .              # format; CI fails on unformatted code (ruff format --check .)
 pytest -q                  # whole Python test suite, under a minute
 ```
+
+The ruff version is pinned in `pyproject.toml` so that everyone formats the same way.
 
 CI (`.github/workflows/ci.yml`) runs these on every push and pull request, together with the
 examples, the documentation build, the MATLAB tests under Octave and the reported numbers
