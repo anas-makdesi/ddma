@@ -102,11 +102,830 @@
   author    = {Makdesi, Anas and Zamani, Majid},
   booktitle = {2026 IEEE Conference on Control Technology and Applications (CCTA)},
   pages     = {719--724},
-  year      = {2026}
+  year      = {2026},
+  doi       = {10.1109/CCTA62090.2026.11684302}
 }
 
 @unpublished{makdesi_hierarchical,
   title  = {Monotone Embedding for Hierarchical Control of Linear Systems with Disturbances},
   author = {Makdesi, Anas and Zamani, Majid and Jafarpour, Saber},
   note   = {Manuscript, not yet listed with a venue.}
+}
+
+% =======================================================================================
+% Sources from the research programme documents (tool landscape survey, theory note on
+% systems and abstraction relations, method notes, benchmark catalogue). Every entry
+% below was checked on 2026-12-06 against its Crossref record (DOI), its PMLR page or
+% its arXiv abstract page. A `note` flags any difference from the source record.
+% Not yet added, because they could not be identified or verified: the CommonRoad
+% vehicle-model report (Althoff, 2018), the NAPS 2016 power-system model of Ma and Fan
+% cited by kazemi2024datadriven, and citations for CORA, JuliaReach and TuLiP.
+% =======================================================================================
+
+% --- Surveys and benchmark reports ------------------------------------------------------
+
+@misc{samari2026datadriven,
+  title         = {Data-Driven Formal Methods for Complex Dynamical Systems: A Survey},
+  author        = {Samari, Behrad and Abate, Alessandro and Girard, Antoine and Zamani, Majid and Nejati, Ameneh and Lavaei, Abolfazl},
+  year          = {2026},
+  eprint        = {2607.27908},
+  archiveprefix = {arXiv},
+  primaryclass  = {eess.SY}
+}
+
+@inproceedings{abate2018archcomp,
+  title     = {{ARCH-COMP18} Category Report: Stochastic Modelling},
+  author    = {Abate, Alessandro and Blom, Henk and Cauchi, Nathalie and Haesaert, Sofie and Hartmanns, Arnd and Lesser, Kendra and Oishi, Meeko and Sivaramakrishnan, Vignesh and Soudjani, Sadegh and Vasile, Cristian-Ioan and Vinod, Abraham P.},
+  booktitle = {5th International Workshop on Applied Verification of Continuous and Hybrid Systems (ARCH18)},
+  series    = {EPiC Series in Computing},
+  volume    = {54},
+  pages     = {71--103},
+  year      = {2018},
+  doi       = {10.29007/7ks7},
+  note      = {End page from the EasyChair page; the Crossref record has a malformed page range}
+}
+
+@inproceedings{abate2020archcomp,
+  title     = {{ARCH-COMP20} Category Report: Stochastic Models},
+  author    = {Abate, Alessandro and Blom, Henk and Cauchi, Nathalie and Delicaris, Joanna and Hartmanns, Arnd and Khaled, Mahmoud and Lavaei, Abolfazl and Pilch, Carina and Remke, Anne and Schupp, Stefan and Shmarov, Fedor and Soudjani, Sadegh and Vinod, Abraham and Wooding, Ben and Zamani, Majid and Zuliani, Paolo},
+  booktitle = {7th International Workshop on Applied Verification of Continuous and Hybrid Systems (ARCH20)},
+  series    = {EPiC Series in Computing},
+  volume    = {74},
+  pages     = {76--106},
+  year      = {2020},
+  doi       = {10.29007/mqzc},
+  note      = {End page from the EasyChair page; the Crossref record has a malformed page range}
+}
+
+@inproceedings{abate2021archcomp,
+  title     = {{ARCH-COMP21} Category Report: Stochastic Models},
+  author    = {Abate, Alessandro and Blom, Henk and Bouissou, Marc and Cauchi, Nathalie and Chraibi, Hassane and Delicaris, Joanna and Haesaert, Sofie and Hartmanns, Arnd and Khaled, Mahmoud and Lavaei, Abolfazl and Ma, Hao and Mallik, Kaushik and Niehage, Mathis and Remke, Anne and Schupp, Stefan and Shmarov, Fedor and Soudjani, Sadegh and Thorpe, Adam and Turcuman, Vlad and Zuliani, Paolo},
+  booktitle = {8th International Workshop on Applied Verification of Continuous and Hybrid Systems (ARCH21)},
+  series    = {EPiC Series in Computing},
+  volume    = {80},
+  pages     = {55--89},
+  year      = {2021},
+  doi       = {10.29007/dprv},
+  note      = {End page from the EasyChair page; the Crossref record has a malformed page range}
+}
+
+@misc{abate2025archcomp,
+  title         = {{ARCH-COMP25} Category Report: Stochastic Models},
+  author        = {Abate, Alessandro and Akbarzadeh, Omid and Blom, Henk A. P. and Haesaert, Sofie and Hassani, Sina and Lavaei, Abolfazl and Mathiesen, Frederik Baymler and Misra, Rahul and Nejati, Amy and Niehage, Mathis and {\O}rum, Fie and Remke, Anne and Samari, Behrad and Wang, Ruohan and Wisniewski, Rafal and Wooding, Ben and Zaker, Mahdieh},
+  year          = {2025},
+  eprint        = {2506.17602},
+  archiveprefix = {arXiv},
+  primaryclass  = {cs.LO}
+}
+
+@article{cauchi2018benchmarks,
+  title   = {Benchmarks for Cyber-Physical Systems: A Modular Model Library for Building Automation Systems},
+  author  = {Cauchi, Nathalie and Abate, Alessandro},
+  journal = {IFAC-PapersOnLine},
+  volume  = {51},
+  number  = {16},
+  pages   = {49--54},
+  year    = {2018},
+  doi     = {10.1016/j.ifacol.2018.08.009}
+}
+
+% --- Abstraction and synthesis tools ----------------------------------------------------
+
+@inproceedings{rungger2016scots,
+  title     = {{SCOTS}: A Tool for the Synthesis of Symbolic Controllers},
+  author    = {Rungger, Matthias and Zamani, Majid},
+  booktitle = {Proceedings of the 19th International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {99--104},
+  year      = {2016},
+  doi       = {10.1145/2883817.2883834}
+}
+
+@article{calbert2024dionysos,
+  title   = {{Dionysos.jl}: a Modular Platform for Smart Symbolic Control},
+  author  = {Calbert, Julien and Banse, Adrien and Legat, Beno{\^\i}t and Jungers, Rapha{\"e}l},
+  journal = {JuliaCon Proceedings},
+  volume  = {6},
+  number  = {66},
+  pages   = {160},
+  year    = {2024},
+  doi     = {10.21105/jcon.00160},
+  note    = {arXiv:2404.14114}
+}
+
+@inproceedings{majumdar2023flexible,
+  title     = {A Flexible Toolchain for Symbolic {Rabin} Games under Fair and Stochastic Uncertainties},
+  author    = {Majumdar, Rupak and Mallik, Kaushik and Rychlicki, Mateusz and Schmuck, Anne-Kathrin and Soudjani, Sadegh},
+  booktitle = {Computer Aided Verification (CAV)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {3--15},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-37709-9_1}
+}
+
+@inproceedings{hsu2018multilayered,
+  title     = {Multi-Layered Abstraction-Based Controller Synthesis for Continuous-Time Systems},
+  author    = {Hsu, Kyle and Majumdar, Rupak and Mallik, Kaushik and Schmuck, Anne-Kathrin},
+  booktitle = {Proceedings of the 21st International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {120--129},
+  year      = {2018},
+  doi       = {10.1145/3178126.3178143}
+}
+
+@inproceedings{khaled2019pfaces,
+  title     = {{pFaces}: An Acceleration Ecosystem for Symbolic Control},
+  author    = {Khaled, Mahmoud and Zamani, Majid},
+  booktitle = {Proceedings of the 22nd ACM International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {252--257},
+  year      = {2019},
+  doi       = {10.1145/3302504.3311798}
+}
+
+@inproceedings{lavaei2020amytiss,
+  title     = {{AMYTISS}: Parallelized Automated Controller Synthesis for Large-Scale Stochastic Systems},
+  author    = {Lavaei, Abolfazl and Khaled, Mahmoud and Soudjani, Sadegh and Zamani, Majid},
+  booktitle = {Computer Aided Verification (CAV)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {461--474},
+  year      = {2020},
+  doi       = {10.1007/978-3-030-53291-8_24},
+  note      = {arXiv:2005.06191}
+}
+
+@inproceedings{wooding2024impact,
+  title     = {{IMPaCT}: Interval {MDP} Parallel Construction for Controller Synthesis of Large-Scale Stochastic Systems},
+  author    = {Wooding, Ben and Lavaei, Abolfazl},
+  booktitle = {Quantitative Evaluation of Systems and Formal Modeling and Analysis of Timed Systems (QEST+FORMATS)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {249--267},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-68416-6_15},
+  note      = {arXiv:2401.03555}
+}
+
+@article{mathiesen2024intervalmdp,
+  title   = {{IntervalMDP.jl}: Accelerated Value Iteration for Interval {Markov} Decision Processes},
+  author  = {Mathiesen, Frederik Baymler and Lahijanian, Morteza and Laurenti, Luca},
+  journal = {IFAC-PapersOnLine},
+  volume  = {58},
+  number  = {11},
+  pages   = {1--6},
+  year    = {2024},
+  doi     = {10.1016/j.ifacol.2024.07.416},
+  note    = {arXiv:2401.04068}
+}
+
+@inproceedings{vanhuijgevoort2023syscore,
+  title     = {{SySCoRe}: Synthesis via Stochastic Coupling Relations},
+  author    = {van Huijgevoort, Birgit and Sch{\"o}n, Oliver and Soudjani, Sadegh and Haesaert, Sofie},
+  booktitle = {Proceedings of the 26th ACM International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {1--11},
+  year      = {2023},
+  doi       = {10.1145/3575870.3587123},
+  note      = {arXiv:2302.12294}
+}
+
+@article{vanhuijgevoort2025syscore,
+  title   = {{SySCoRe} 2.0: Toolset for Formal Control Synthesis of Continuous-State Stochastic Systems and Temporal Logic Specifications},
+  author  = {van Huijgevoort, Birgit C. and Engelaar, Maico H. W. and Soudjani, Sadegh and Haesaert, Sofie},
+  journal = {Nonlinear Analysis: Hybrid Systems},
+  volume  = {58},
+  pages   = {101607},
+  year    = {2025},
+  doi     = {10.1016/j.nahs.2025.101607}
+}
+
+@inproceedings{mazo2010pessoa,
+  title     = {{PESSOA}: A Tool for Embedded Controller Synthesis},
+  author    = {Mazo Jr., Manuel and Davitian, Anna and Tabuada, Paulo},
+  booktitle = {Computer Aided Verification (CAV)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {566--569},
+  year      = {2010},
+  doi       = {10.1007/978-3-642-14295-6_49}
+}
+
+@inproceedings{mouelhi2013cosyma,
+  title     = {{CoSyMA}: A Tool for Controller Synthesis Using Multi-Scale Abstractions},
+  author    = {Mouelhi, Sebti and Girard, Antoine and G{\"o}ssler, Gregor},
+  booktitle = {Proceedings of the 16th International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {83--88},
+  year      = {2013},
+  doi       = {10.1145/2461328.2461343}
+}
+
+@inproceedings{jagtap2017quest,
+  title     = {{QUEST}: A Tool for State-Space Quantization-Free Synthesis of Symbolic Controllers},
+  author    = {Jagtap, Pushpak and Zamani, Majid},
+  booktitle = {Quantitative Evaluation of Systems (QEST)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {309--313},
+  year      = {2017},
+  doi       = {10.1007/978-3-319-66335-7_21}
+}
+
+@inproceedings{li2018rocs,
+  title     = {{ROCS}: A Robustly Complete Control Synthesis Tool for Nonlinear Dynamical Systems},
+  author    = {Li, Yinan and Liu, Jun},
+  booktitle = {Proceedings of the 21st International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {130--135},
+  year      = {2018},
+  doi       = {10.1145/3178126.3178153}
+}
+
+% --- Libraries ----------------------------------------------------------------------------
+
+@article{harapanahalli2024immrax,
+  title   = {immrax: A Parallelizable and Differentiable Toolbox for Interval Analysis and Mixed Monotone Reachability in {JAX}},
+  author  = {Harapanahalli, Akash and Jafarpour, Saber and Coogan, Samuel},
+  journal = {IFAC-PapersOnLine},
+  volume  = {58},
+  number  = {11},
+  pages   = {75--80},
+  year    = {2024},
+  doi     = {10.1016/j.ifacol.2024.07.428},
+  note    = {8th IFAC Conference on Analysis and Design of Hybrid Systems (ADHS). arXiv:2401.11608}
+}
+
+@inproceedings{meyer2019tira,
+  title     = {{TIRA}: Toolbox for Interval Reachability Analysis},
+  author    = {Meyer, Pierre-Jean and Devonport, Alex and Arcak, Murat},
+  booktitle = {Proceedings of the 22nd ACM International Conference on Hybrid Systems: Computation and Control (HSCC)},
+  pages     = {224--229},
+  year      = {2019},
+  doi       = {10.1145/3302504.3311808},
+  note      = {arXiv:1902.05204}
+}
+
+% --- Data-driven abstraction, reachability and identification methods ------------------
+
+@article{kazemi2024datadriven,
+  title   = {Data-Driven Abstraction-Based Control Synthesis},
+  author  = {Kazemi, Milad and Majumdar, Rupak and Salamati, Mahmoud and Soudjani, Sadegh and Wooding, Ben},
+  journal = {Nonlinear Analysis: Hybrid Systems},
+  volume  = {52},
+  pages   = {101467},
+  year    = {2024},
+  doi     = {10.1016/j.nahs.2024.101467},
+  note    = {arXiv:2206.08069}
+}
+
+@inproceedings{devonport2021symbolic,
+  title     = {Symbolic Abstractions From Data: A {PAC} Learning Approach},
+  author    = {Devonport, Alex and Saoud, Adnane and Arcak, Murat},
+  booktitle = {60th IEEE Conference on Decision and Control (CDC)},
+  pages     = {599--604},
+  year      = {2021},
+  doi       = {10.1109/CDC45484.2021.9683316},
+  note      = {arXiv:2104.13901}
+}
+
+@article{lavaei2023datadriven,
+  title   = {Data-Driven Synthesis of Symbolic Abstractions With Guaranteed Confidence},
+  author  = {Lavaei, Abolfazl and Frazzoli, Emilio},
+  journal = {IEEE Control Systems Letters},
+  volume  = {7},
+  pages   = {253--258},
+  year    = {2023},
+  doi     = {10.1109/LCSYS.2022.3186100},
+  note    = {arXiv:2206.09397}
+}
+
+@article{ajeleye2023datadriven,
+  title   = {Data-Driven Controller Synthesis via Finite Abstractions With Formal Guarantees},
+  author  = {Ajeleye, Daniel and Lavaei, Abolfazl and Zamani, Majid},
+  journal = {IEEE Control Systems Letters},
+  volume  = {7},
+  pages   = {3453--3458},
+  year    = {2023},
+  doi     = {10.1109/LCSYS.2023.3331385}
+}
+
+@article{coppola2026datadriven,
+  title   = {Data-Driven Abstractions for Control Systems via Random Exploration},
+  author  = {Coppola, Rudi and Peruffo, Andrea and Mazo Jr., Manuel},
+  journal = {Automatica},
+  volume  = {191},
+  pages   = {113129},
+  year    = {2026},
+  doi     = {10.1016/j.automatica.2026.113129},
+  note    = {arXiv:2402.10668}
+}
+
+@inproceedings{banse2023datadriven,
+  title     = {Data-Driven Memory-Dependent Abstractions of Dynamical Systems},
+  author    = {Banse, Adrien and Romao, Licio and Abate, Alessandro and Jungers, Rapha{\"e}l},
+  booktitle = {Proceedings of the 5th Annual Learning for Dynamics and Control Conference (L4DC)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {211},
+  pages     = {891--902},
+  year      = {2023}
+}
+
+@article{skovbekk2025formal,
+  title   = {Formal Verification of Unknown Dynamical Systems via {Gaussian} Process Regression},
+  author  = {Skovbekk, John and Laurenti, Luca and Frew, Eric and Lahijanian, Morteza},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {70},
+  number  = {8},
+  pages   = {4960--4975},
+  year    = {2025},
+  doi     = {10.1109/TAC.2025.3532812},
+  note    = {arXiv:2201.00655}
+}
+
+@article{hashimoto2022learning,
+  title   = {Learning-Based Symbolic Abstractions for Nonlinear Control Systems},
+  author  = {Hashimoto, Kazumune and Saoud, Adnane and Kishida, Masako and Ushio, Toshimitsu and Dimarogonas, Dimos V.},
+  journal = {Automatica},
+  volume  = {146},
+  pages   = {110646},
+  year    = {2022},
+  doi     = {10.1016/j.automatica.2022.110646},
+  note    = {arXiv:2004.01879}
+}
+
+@article{badings2023robust,
+  title   = {Robust Control for Dynamical Systems with Non-{Gaussian} Noise via Formal Abstractions},
+  author  = {Badings, Thom and Romao, Licio and Abate, Alessandro and Parker, David and Poonawala, Hasan A. and Stoelinga, Marielle and Jansen, Nils},
+  journal = {Journal of Artificial Intelligence Research},
+  volume  = {76},
+  pages   = {341--391},
+  year    = {2023},
+  doi     = {10.1613/jair.1.14253}
+}
+
+@article{alanwar2023datadriven,
+  title   = {Data-Driven Reachability Analysis From Noisy Data},
+  author  = {Alanwar, Amr and Koch, Anne and All{\"o}wer, Frank and Johansson, Karl Henrik},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {68},
+  number  = {5},
+  pages   = {3054--3069},
+  year    = {2023},
+  doi     = {10.1109/TAC.2023.3257167},
+  note    = {arXiv:2105.07229}
+}
+
+@article{nejati2023formal,
+  title   = {Formal Verification of Unknown Discrete- and Continuous-Time Systems: A Data-Driven Approach},
+  author  = {Nejati, Ameneh and Lavaei, Abolfazl and Jagtap, Pushpak and Soudjani, Sadegh and Zamani, Majid},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {68},
+  number  = {5},
+  pages   = {3011--3024},
+  year    = {2023},
+  doi     = {10.1109/TAC.2023.3255141}
+}
+
+@inproceedings{novara2000set,
+  title     = {Set Membership Identification of Nonlinear Systems},
+  author    = {Novara, Carlo and Milanese, Mario},
+  booktitle = {Proceedings of the 39th IEEE Conference on Decision and Control (CDC)},
+  volume    = {3},
+  pages     = {2831--2836},
+  year      = {2000},
+  doi       = {10.1109/CDC.2000.914238}
+}
+
+@article{milanese2004set,
+  title   = {Set Membership Identification of Nonlinear Systems},
+  author  = {Milanese, Mario and Novara, Carlo},
+  journal = {Automatica},
+  volume  = {40},
+  number  = {6},
+  pages   = {957--975},
+  year    = {2004},
+  doi     = {10.1016/j.automatica.2004.02.002}
+}
+
+@article{mohajerinesfahani2015performance,
+  title   = {Performance Bounds for the Scenario Approach and an Extension to a Class of Non-Convex Programs},
+  author  = {Mohajerin Esfahani, Peyman and Sutter, Tobias and Lygeros, John},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {60},
+  number  = {1},
+  pages   = {46--58},
+  year    = {2015},
+  doi     = {10.1109/TAC.2014.2330702}
+}
+
+@inproceedings{chowdhury2017kernelized,
+  title     = {On Kernelized Multi-Armed Bandits},
+  author    = {Chowdhury, Sayak Ray and Gopalan, Aditya},
+  booktitle = {Proceedings of the 34th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {70},
+  pages     = {844--853},
+  year      = {2017}
+}
+
+@inproceedings{blaas2020adversarial,
+  title     = {Adversarial Robustness Guarantees for Classification with {Gaussian} Processes},
+  author    = {Blaas, Arno and Patane, Andrea and Laurenti, Luca and Cardelli, Luca and Kwiatkowska, Marta and Roberts, Stephen},
+  booktitle = {Proceedings of the 23rd International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {108},
+  pages     = {3372--3382},
+  year      = {2020}
+}
+
+@article{adams2022formal,
+  title   = {Formal Control Synthesis for Stochastic Neural Network Dynamic Models},
+  author  = {Adams, Steven and Lahijanian, Morteza and Laurenti, Luca},
+  journal = {IEEE Control Systems Letters},
+  volume  = {6},
+  pages   = {2858--2863},
+  year    = {2022},
+  doi     = {10.1109/LCSYS.2022.3178143}
+}
+
+@inproceedings{delimpaltadakis2021abstracting,
+  title     = {Abstracting the Sampling Behaviour of Stochastic Linear Periodic Event-Triggered Control Systems},
+  author    = {Delimpaltadakis, Giannis and Laurenti, Luca and Mazo Jr., Manuel},
+  booktitle = {60th IEEE Conference on Decision and Control (CDC)},
+  pages     = {1287--1294},
+  year      = {2021},
+  doi       = {10.1109/CDC45484.2021.9683751}
+}
+
+% --- Systems, abstraction relations and symbolic control --------------------------------
+
+@book{tabuada2009verification,
+  title     = {Verification and Control of Hybrid Systems: A Symbolic Approach},
+  author    = {Tabuada, Paulo},
+  publisher = {Springer},
+  year      = {2009},
+  doi       = {10.1007/978-1-4419-0224-5}
+}
+
+@article{reissig2017feedback,
+  title   = {Feedback Refinement Relations for the Synthesis of Symbolic Controllers},
+  author  = {Reissig, Gunther and Weber, Alexander and Rungger, Matthias},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {62},
+  number  = {4},
+  pages   = {1781--1796},
+  year    = {2017},
+  doi     = {10.1109/TAC.2016.2593947},
+  note    = {arXiv:1503.03715}
+}
+
+@article{weber2017optimized,
+  title   = {Optimized State Space Grids for Abstractions},
+  author  = {Weber, Alexander and Rungger, Matthias and Reissig, Gunther},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {62},
+  number  = {11},
+  pages   = {5816--5821},
+  year    = {2017},
+  doi     = {10.1109/TAC.2016.2642794}
+}
+
+@inproceedings{alur1998alternating,
+  title     = {Alternating Refinement Relations},
+  author    = {Alur, Rajeev and Henzinger, Thomas A. and Kupferman, Orna and Vardi, Moshe Y.},
+  booktitle = {CONCUR'98 Concurrency Theory},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {163--178},
+  year      = {1998},
+  doi       = {10.1007/BFb0055622}
+}
+
+@article{alur1994theory,
+  title   = {A Theory of Timed Automata},
+  author  = {Alur, Rajeev and Dill, David L.},
+  journal = {Theoretical Computer Science},
+  volume  = {126},
+  number  = {2},
+  pages   = {183--235},
+  year    = {1994},
+  doi     = {10.1016/0304-3975(94)90010-8}
+}
+
+@inproceedings{henzinger1996theory,
+  title     = {The Theory of Hybrid Automata},
+  author    = {Henzinger, Thomas A.},
+  booktitle = {Proceedings of the 11th Annual IEEE Symposium on Logic in Computer Science (LICS)},
+  pages     = {278--292},
+  year      = {1996},
+  doi       = {10.1109/LICS.1996.561342}
+}
+
+@article{angeli2002lyapunov,
+  title   = {A {Lyapunov} Approach to Incremental Stability Properties},
+  author  = {Angeli, David},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {47},
+  number  = {3},
+  pages   = {410--421},
+  year    = {2002},
+  doi     = {10.1109/9.989067}
+}
+
+@article{benveniste2018contracts,
+  title   = {Contracts for System Design},
+  author  = {Benveniste, Albert and Caillaud, Beno{\^\i}t and Nickovic, Dejan and Passerone, Roberto and Raclet, Jean-Baptiste and Reinkemeier, Philipp and Sangiovanni-Vincentelli, Alberto and Damm, Werner and Henzinger, Thomas A. and Larsen, Kim G.},
+  journal = {Foundations and Trends in Electronic Design Automation},
+  volume  = {12},
+  number  = {2--3},
+  pages   = {124--400},
+  year    = {2018},
+  doi     = {10.1561/1000000053}
+}
+
+@article{girard2007approximation,
+  title   = {Approximation Metrics for Discrete and Continuous Systems},
+  author  = {Girard, Antoine and Pappas, George J.},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {52},
+  number  = {5},
+  pages   = {782--798},
+  year    = {2007},
+  doi     = {10.1109/TAC.2007.895849}
+}
+
+@article{girard2009hierarchical,
+  title   = {Hierarchical Control System Design Using Approximate Simulation},
+  author  = {Girard, Antoine and Pappas, George J.},
+  journal = {Automatica},
+  volume  = {45},
+  number  = {2},
+  pages   = {566--571},
+  year    = {2009},
+  doi     = {10.1016/j.automatica.2008.09.016}
+}
+
+@article{girard2010approximately,
+  title   = {Approximately Bisimilar Symbolic Models for Incrementally Stable Switched Systems},
+  author  = {Girard, Antoine and Pola, Giordano and Tabuada, Paulo},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {55},
+  number  = {1},
+  pages   = {116--126},
+  year    = {2010},
+  doi     = {10.1109/TAC.2009.2034922}
+}
+
+@article{girard2012controller,
+  title   = {Controller Synthesis for Safety and Reachability via Approximate Bisimulation},
+  author  = {Girard, Antoine},
+  journal = {Automatica},
+  volume  = {48},
+  number  = {5},
+  pages   = {947--953},
+  year    = {2012},
+  doi     = {10.1016/j.automatica.2012.02.037}
+}
+
+@article{pola2008approximately,
+  title   = {Approximately Bisimilar Symbolic Models for Nonlinear Control Systems},
+  author  = {Pola, Giordano and Girard, Antoine and Tabuada, Paulo},
+  journal = {Automatica},
+  volume  = {44},
+  number  = {10},
+  pages   = {2508--2516},
+  year    = {2008},
+  doi     = {10.1016/j.automatica.2008.02.021}
+}
+
+@article{pola2009symbolic,
+  title   = {Symbolic Models for Nonlinear Control Systems: Alternating Approximate Bisimulations},
+  author  = {Pola, Giordano and Tabuada, Paulo},
+  journal = {SIAM Journal on Control and Optimization},
+  volume  = {48},
+  number  = {2},
+  pages   = {719--733},
+  year    = {2009},
+  doi     = {10.1137/070698580}
+}
+
+@article{pola2010symbolic,
+  title   = {Symbolic Models for Nonlinear Time-Delay Systems Using Approximate Bisimulations},
+  author  = {Pola, Giordano and Pepe, Pierdomenico and Di Benedetto, Maria D. and Tabuada, Paulo},
+  journal = {Systems \& Control Letters},
+  volume  = {59},
+  number  = {6},
+  pages   = {365--373},
+  year    = {2010},
+  doi     = {10.1016/j.sysconle.2010.04.001}
+}
+
+@article{zamani2012symbolic,
+  title   = {Symbolic Models for Nonlinear Control Systems Without Stability Assumptions},
+  author  = {Zamani, Majid and Pola, Giordano and Mazo Jr., Manuel and Tabuada, Paulo},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {57},
+  number  = {7},
+  pages   = {1804--1809},
+  year    = {2012},
+  doi     = {10.1109/TAC.2011.2176409}
+}
+
+@article{zamani2014symbolic,
+  title   = {Symbolic Control of Stochastic Systems via Approximately Bisimilar Finite Abstractions},
+  author  = {Zamani, Majid and Mohajerin Esfahani, Peyman and Majumdar, Rupak and Abate, Alessandro and Lygeros, John},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {59},
+  number  = {12},
+  pages   = {3135--3150},
+  year    = {2014},
+  doi     = {10.1109/TAC.2014.2351652}
+}
+
+@article{rungger2018compositional,
+  title   = {Compositional Construction of Approximate Abstractions of Interconnected Control Systems},
+  author  = {Rungger, Matthias and Zamani, Majid},
+  journal = {IEEE Transactions on Control of Network Systems},
+  volume  = {5},
+  number  = {1},
+  pages   = {116--127},
+  year    = {2018},
+  doi     = {10.1109/TCNS.2016.2583063}
+}
+
+@article{zamani2018compositional,
+  title   = {Compositional Abstraction for Networks of Control Systems: A Dissipativity Approach},
+  author  = {Zamani, Majid and Arcak, Murat},
+  journal = {IEEE Transactions on Control of Network Systems},
+  volume  = {5},
+  number  = {3},
+  pages   = {1003--1015},
+  year    = {2018},
+  doi     = {10.1109/TCNS.2017.2670330}
+}
+
+@article{kim2017symbolic,
+  title   = {Symbolic Control Design for Monotone Systems with Directed Specifications},
+  author  = {Kim, Eric S. and Arcak, Murat and Seshia, Sanjit A.},
+  journal = {Automatica},
+  volume  = {83},
+  pages   = {10--19},
+  year    = {2017},
+  doi     = {10.1016/j.automatica.2017.04.060}
+}
+
+@article{ivanova2022lazy,
+  title   = {Lazy Controller Synthesis for Monotone Transition Systems and Directed Safety Specifications},
+  author  = {Ivanova, Elena and Saoud, Adnane and Girard, Antoine},
+  journal = {Automatica},
+  volume  = {135},
+  pages   = {109993},
+  year    = {2022},
+  doi     = {10.1016/j.automatica.2021.109993}
+}
+
+@article{saoud2021contract,
+  title   = {Contract-Based Design of Symbolic Controllers for Safety in Distributed Multiperiodic Sampled-Data Systems},
+  author  = {Saoud, Adnane and Girard, Antoine and Fribourg, Laurent},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {66},
+  number  = {3},
+  pages   = {1055--1070},
+  year    = {2021},
+  doi     = {10.1109/TAC.2020.2992446}
+}
+
+@article{yordanov2012temporal,
+  title   = {Temporal Logic Control of Discrete-Time Piecewise Affine Systems},
+  author  = {Yordanov, Boyan and T{\r{u}}mov{\'a}, Jana and {\v{C}}ern{\'a}, Ivana and Barnat, Ji{\v{r}}{\'\i} and Belta, Calin},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {57},
+  number  = {6},
+  pages   = {1491--1504},
+  year    = {2012},
+  doi     = {10.1109/TAC.2011.2178328}
+}
+
+@article{vanderschaft2004equivalence,
+  title   = {Equivalence of Dynamical Systems by Bisimulation},
+  author  = {van der Schaft, Arjan},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {49},
+  number  = {12},
+  pages   = {2160--2172},
+  year    = {2004},
+  doi     = {10.1109/TAC.2004.838497}
+}
+
+@misc{megawati2015bisimulation,
+  title         = {Bisimulation Equivalence of {DAE} Systems},
+  author        = {Megawati, Noorma Yulia and van der Schaft, Arjan},
+  year          = {2015},
+  eprint        = {1512.04689},
+  archiveprefix = {arXiv},
+  primaryclass  = {math.DS},
+  note          = {Probably the preprint of: Bisimulation equivalence of differential-algebraic systems, International Journal of Control 91(1):45--56, doi:10.1080/00207179.2016.1266519 (link not confirmed)}
+}
+
+@article{willems2005note,
+  title   = {A Note on Persistency of Excitation},
+  author  = {Willems, Jan C. and Rapisarda, Paolo and Markovsky, Ivan and De Moor, Bart L. M.},
+  journal = {Systems \& Control Letters},
+  volume  = {54},
+  number  = {4},
+  pages   = {325--329},
+  year    = {2005},
+  doi     = {10.1016/j.sysconle.2004.09.003}
+}
+
+@article{willems2007behavioral,
+  title   = {The Behavioral Approach to Open and Interconnected Systems},
+  author  = {Willems, Jan C.},
+  journal = {IEEE Control Systems Magazine},
+  volume  = {27},
+  number  = {6},
+  pages   = {46--99},
+  year    = {2007},
+  doi     = {10.1109/MCS.2007.906923},
+  note    = {The theory note cites doi:10.1109/MCS.2007.4339280, a duplicate Crossref record without issue and pages}
+}
+
+% --- Stochastic systems and probabilistic abstractions ----------------------------------
+
+@article{larsen1991bisimulation,
+  title   = {Bisimulation through Probabilistic Testing},
+  author  = {Larsen, Kim G. and Skou, Arne},
+  journal = {Information and Computation},
+  volume  = {94},
+  number  = {1},
+  pages   = {1--28},
+  year    = {1991},
+  doi     = {10.1016/0890-5401(91)90030-6}
+}
+
+@inproceedings{jonsson1991specification,
+  title     = {Specification and Refinement of Probabilistic Processes},
+  author    = {Jonsson, Bengt and Larsen, Kim G.},
+  booktitle = {Proceedings of the 6th Annual IEEE Symposium on Logic in Computer Science (LICS)},
+  pages     = {266--277},
+  year      = {1991},
+  doi       = {10.1109/LICS.1991.151651}
+}
+
+@article{givan2000bounded,
+  title   = {Bounded-Parameter {Markov} Decision Processes},
+  author  = {Givan, Robert and Leach, Sonia and Dean, Thomas},
+  journal = {Artificial Intelligence},
+  volume  = {122},
+  number  = {1--2},
+  pages   = {71--109},
+  year    = {2000},
+  doi     = {10.1016/S0004-3702(00)00047-3}
+}
+
+@article{julius2009approximations,
+  title   = {Approximations of Stochastic Hybrid Systems},
+  author  = {Julius, A. Agung and Pappas, George J.},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {54},
+  number  = {6},
+  pages   = {1193--1203},
+  year    = {2009},
+  doi     = {10.1109/TAC.2009.2019791}
+}
+
+@article{lahijanian2015formal,
+  title   = {Formal Verification and Synthesis for Discrete-Time Stochastic Systems},
+  author  = {Lahijanian, Morteza and Andersson, Sean B. and Belta, Calin},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {60},
+  number  = {8},
+  pages   = {2031--2045},
+  year    = {2015},
+  doi     = {10.1109/TAC.2015.2398883}
+}
+
+@article{haesaert2017verification,
+  title   = {Verification of General {Markov} Decision Processes by Approximate Similarity Relations and Policy Refinement},
+  author  = {Haesaert, Sofie and Esmaeil Zadeh Soudjani, Sadegh and Abate, Alessandro},
+  journal = {SIAM Journal on Control and Optimization},
+  volume  = {55},
+  number  = {4},
+  pages   = {2333--2367},
+  year    = {2017},
+  doi     = {10.1137/16M1079397}
+}
+
+% --- Benchmark sources -------------------------------------------------------------------
+
+@article{lorenz1963deterministic,
+  title   = {Deterministic Nonperiodic Flow},
+  author  = {Lorenz, Edward N.},
+  journal = {Journal of the Atmospheric Sciences},
+  volume  = {20},
+  number  = {2},
+  pages   = {130--141},
+  year    = {1963},
+  doi     = {10.1175/1520-0469(1963)020<0130:DNF>2.0.CO;2}
+}
+
+@article{nilsson2016correct,
+  title   = {Correct-by-Construction Adaptive Cruise Control: Two Approaches},
+  author  = {Nilsson, Petter and Hussien, Omar and Balkan, Ayca and Chen, Yuxiao and Ames, Aaron D. and Grizzle, Jessy W. and Ozay, Necmiye and Peng, Huei and Tabuada, Paulo},
+  journal = {IEEE Transactions on Control Systems Technology},
+  volume  = {24},
+  number  = {4},
+  pages   = {1294--1307},
+  year    = {2016},
+  doi     = {10.1109/TCST.2015.2501351}
 }
