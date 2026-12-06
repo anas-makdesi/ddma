@@ -112,8 +112,10 @@ def _lorenz_tac(b):
 
 
 def _lotka_volterra_2d(b):
-    # derivative bounds printed in Sec. 7.1 of the embeddings paper (entry setup); they hold
-    # for the entry's dynamics on X: df_i/dx_i = 2 - 2.4 x_i - 0.2 x_j, df_i/dx_j = -0.2 x_i
+    # derivative bounds of the entry's setup (Sec. 7.1 of the embeddings paper): for
+    # lotka_volterra_2d the printed ones, exact on X for the printed model (dt = 1):
+    # df_i/dx_i = 2 - 2.4 x_i - 0.2 x_j, df_i/dx_j = -0.2 x_i; for lotka_volterra_2d_euler
+    # the exact ranges of the model the code ran (dt = 0.1), df_i/du_i = dt
     d = b.setup["derivative_bounds"]
     lo_ii, hi_ii = d["dfi_dxi"]
     lo_ij, hi_ij = d["dfi_dxj"]
@@ -125,8 +127,32 @@ def _lotka_volterra_2d(b):
         J_hi=np.hstack([Jx_hi, Ju]),
         w_lo=np.zeros(2),
         w_hi=np.zeros(2),
-        origin="setup of the entry ([makdesi2026embeddings], Sec. 7.1); checked against the "
-        "entry's equations on X",
+        origin=f"setup of the entry {b.id} ([makdesi2026embeddings], Sec. 7.1); checked "
+        "against the entry's equations on X",
+    )
+
+
+def _chain(b):
+    # derivative bounds printed in Sec. 7.2 of the embeddings paper (entry setup):
+    # df_i/dx_i = 0.5, df_i/dx_{i-1} = 0.1 cos(x_{i-1}) and df_i/dx_{i+1} = -0.1 sin(x_{i+1})
+    # in [-0.1, 0.1], df_i/du_i = 1. The ring (nonlinear_chain_10d) has the wrap-around
+    # entries (1, N) and (N, 1); the open chain the code ran (nonlinear_chain_10d_open) has not.
+    d = b.setup["derivative_bounds"]
+    n = b.setup["N"]
+    ring = b.setup["boundary"] == "ring"  # "open": x_0 = x_{N+1} = 0, no wrap-around
+    Jx_lo, Jx_hi = d["dfi_dxi"] * np.eye(n), d["dfi_dxi"] * np.eye(n)
+    for i in range(n):
+        for j, (lo, hi) in ((i - 1, d["dfi_dxim1"]), (i + 1, d["dfi_dxip1"])):
+            if 0 <= j < n or ring:
+                Jx_lo[i, j % n], Jx_hi[i, j % n] = lo, hi
+    Ju = d["dfi_dui"] * np.eye(n)
+    return Knowledge(
+        J_lo=np.hstack([Jx_lo, Ju]),
+        J_hi=np.hstack([Jx_hi, Ju]),
+        w_lo=np.zeros(n),
+        w_hi=np.zeros(n),
+        origin=f"setup of the entry {b.id} ([makdesi2026embeddings], Sec. 7.2); checked "
+        "against the entry's equations on X",
     )
 
 
@@ -136,6 +162,9 @@ _KNOWN = {
     "acc2d_l4dc": _acc2d_l4dc,
     "lorenz_tac": _lorenz_tac,
     "lotka_volterra_2d": _lotka_volterra_2d,
+    "lotka_volterra_2d_euler": _lotka_volterra_2d,
+    "nonlinear_chain_10d": _chain,
+    "nonlinear_chain_10d_open": _chain,
 }
 
 

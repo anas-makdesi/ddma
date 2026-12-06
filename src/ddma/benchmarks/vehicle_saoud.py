@@ -35,11 +35,16 @@ U_MIN, U_MAX = -4031.9, 2687.9
 V_MAX, H_MAX, TAU = 15.0, 70.0, 0.5
 
 _NOTES_COMMON = (
-    "The state set X = [0, 70] x [0, 15] is not printed as such. It is read from the grids: "
-    "280 x 60 cells for eta = (0.25, 0.25), and the extended state space of volume 1092.75 "
-    "= 70.5 x 15.5 in Section VI-E. Table I lists d' = 70 m, probably the same bound.",
-    "Table I also lists d1 = 10 m, whose role is not stated (the text uses D = [0, v_max] "
-    "for the leader velocity).",
+    "The state set X = [0, 70] x [0, 15] is not printed as a set. It is read from the "
+    "source: v in [0, v_max] with v_max = 15 m/s (Table I, Sec. VI-A), h up to d' = 70 m "
+    "(Table I), the h axes of Figs. 4 to 10 (0 to 70 m), the 280 x 60 grid for "
+    "eta = (0.25, 0.25) (70 / 0.25 = 280; 15 / 0.25 = 60), and the extended state space of "
+    "volume 1092.75 = 70.5 x 15.5 (that is, X enlarged by xi = 0.5) in Sec. VI-D.",
+    "Table I also lists d1 = 10 m. The paper takes Table I from [saoud2021contract] and uses "
+    "no d1 = 10 m anywhere: its safety specification is h > 0 (Sec. VI-A), and the symbol "
+    "d1 in the text is the lower bound of the leader velocity set D = [d1, d2] = [0, v_max] "
+    "(2D case) or of the leader force set D = [U_min, U_max] (3D case), not 10 m. The entry "
+    "follows the text and does not use d1 = 10 m.",
     "The source does not say how the discrete-time model with tau = 0.5 s is obtained; the "
     "entry gives the vector field.",
     "Eq. (29) defines the follower only for v >= 0; the entry uses the v = 0 branch for v <= 0.",
@@ -68,7 +73,8 @@ def dynamics_2d(x, u, w):
 
 
 def dynamics_3d(x, u, w):
-    """Vector field of eq. (31), read with beta(u, v1) and gamma(d, v2), for batches
+    """Vector field of eq. (31), with beta(u, v1) and gamma(d, v2) (the printed equation
+    swaps v1 and v2; see the entry's notes), for batches
     ``x`` (K, 3) = (h, v1, v2), ``u`` (K, 1), ``w`` (K, 1) = d."""
     h, v1, v2 = x.T
     return np.stack([v2 - v1, beta(u[:, 0], v1) / M, gamma(w[:, 0], v2) / M], axis=1)
@@ -170,9 +176,11 @@ def benchmark_3d() -> Benchmark:
         setup={"tau": TAU, "grid": "20 x 14 x 14 states, 10 inputs", "parameters": _parameters()},
         status="partial",
         notes=(
-            "Erratum (to confirm): eq. (31) prints m v1' = beta(u, v2) and m v2' = gamma(d, v1). "
-            "The text calls v1 the follower and v2 the leader velocity, and gamma is defined "
-            "on v2; the entry uses beta(u, v1) and gamma(d, v2).",
+            "Erratum: eq. (31) prints m v1' = beta(u, v2) and m v2' = gamma(d, v1), with the "
+            "velocities swapped. The text right after it calls v1 the follower velocity, with "
+            "beta from (29), and v2 the leader velocity, and it defines gamma on v2 "
+            "(d - f0 - f2 v2^2 for 0 < v2 < v_max); the entry uses beta(u, v1) and "
+            "gamma(d, v2).",
             "The source does not print the 3D order or the h range; the entry reuses those "
             "of the 2D case.",
             "The source calls d the leader's acceleration, with d in [U_min, U_max] and "

@@ -19,10 +19,12 @@ for dt = 0.1 on X:
     df_i/dx_j = -dt a_ij x_i                       in [-0.03, -0.01].
 
 Paper reports: 279 invariant pairs from 200 uniform points, about 2.5 s; Fig. 1 shows the
-union of the certified boxes covering most of X. The seed is not known and the count
-depends strongly on the sample, so the script reports the spread over 20 seeds, checks
-every certified box against the true dynamics, and shows that the printed model (dt = 1)
-certifies nothing.
+union of the certified boxes covering most of X. The author's script
+(examples/compute_invariance_new_examples.py, read 2026-12-06) seeds NumPy's legacy
+generator with 42; drawing x, then u, for each of the 200 samples from it (``published_data``)
+gives exactly the published 279 pairs. The count depends strongly on the sample, so the
+script also reports the spread over 20 seeds, checks every certified box against the true
+dynamics, and shows that the printed model (dt = 1) certifies nothing.
 
 Run:  python reproductions/ifac_embeddings_lv.py
 """
@@ -65,6 +67,19 @@ def data(seed, n=N_DATA, dt=DT):
     rng = np.random.default_rng(seed)
     X = rng.uniform(X_LO, X_HI, (n, 2))
     U = rng.uniform(U_LO, U_HI, (n, 2))
+    return X, U, lv(X, U, dt)
+
+
+def published_data(n=N_DATA, dt=DT, seed=42):
+    """The data of the published run: NumPy's legacy generator seeded with 42 (the author's
+    script), one state and then one input drawn uniformly per sample. The seed and the
+    number of samples are the script's; the per-sample draw order is the one that
+    reproduces the published count."""
+    rs = np.random.RandomState(seed)  # the legacy generator, without touching global state
+    S = np.array(
+        [np.concatenate([rs.uniform(X_LO, X_HI), rs.uniform(U_LO, U_HI)]) for _ in range(n)]
+    )
+    X, U = S[:, :2], S[:, 2:]
     return X, U, lv(X, U, dt)
 
 
@@ -111,8 +126,15 @@ def covered_fraction(env, k=201):
 
 
 def main():
-    print("Paper (Sec. 7.1): 279 invariant pairs from 200 points, about 2.5 s (seed unknown)")
+    print("Paper (Sec. 7.1): 279 invariant pairs from 200 points, about 2.5 s")
     rng = np.random.default_rng(12345)
+    pub = envelope(*published_data())
+    pub_viol = violations(pub, np.random.default_rng(0))  # own stream: seeds below unchanged
+    print(
+        f"Published run (seed 42, legacy generator, x then u per sample): invariant pairs "
+        f"{pub.n_boxes}; one-step violations: {pub_viol} of {N_CHECK:,}; exact "
+        f"margin {exact_margin(pub):.1e}"
+    )
     with Timer() as t:
         envs = [envelope(*data(s)) for s in SEEDS]
     counts = [e.n_boxes for e in envs]
@@ -142,13 +164,14 @@ def main():
         f"invariant pairs min {min(printed)}, max {max(printed)}"
     )
     print(
-        "Verdict: reproduced with the model the code ran (the count depends on the sample; "
-        "the seed behind 279 is unknown); the printed model does not give the result"
+        "Verdict: reproduced exactly (279 pairs) with the model and the seed the code ran; "
+        "the count depends strongly on the sample; the printed model does not give the result"
     )
     save(
         "ifac_embeddings_lv",
         {
             "paper": {"invariant_pairs": 279, "time_s": 2.5},
+            "published_run_pairs": pub.n_boxes,
             "dt": DT,
             "pairs_per_seed": counts,
             "covered_fraction": cover,

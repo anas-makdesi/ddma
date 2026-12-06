@@ -483,3 +483,31 @@ def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
         assert "invariance_violation_rate_vertices" not in run.metrics
     finally:
         cmp.unregister(name)
+
+
+@pytest.mark.parametrize(
+    "bid",
+    [
+        "lotka_volterra_2d",
+        "lotka_volterra_2d_euler",
+        "nonlinear_chain_10d",
+        "nonlinear_chain_10d_open",
+    ],
+)
+def test_knowledge_jacobian_bounds_hold_on_the_entry(bid):
+    """The registered Jacobian bounds contain central-difference Jacobians of the entry's
+    dynamics at random points of X x U (and the open chain has no wrap-around entries)."""
+    b = benchmarks.get(bid)
+    k = cmp.knowledge(b)
+    s = b.system
+    n, m = s.n_x, s.n_u
+    rng = np.random.default_rng(3)
+    X, U = b.sets["X"].sample(rng, 300), b.sets["U"].sample(rng, 300)
+    h = 1e-6
+    for j in range(n + m):
+        e = np.zeros(n + m)
+        e[j] = h
+        col = (s.step(X + e[:n], U + e[n:]) - s.step(X - e[:n], U - e[n:])) / (2 * h)
+        assert np.all(col >= k.J_lo[:, j] - 1e-6) and np.all(col <= k.J_hi[:, j] + 1e-6)
+    if bid == "nonlinear_chain_10d_open":
+        assert k.J_lo[0, n - 1] == k.J_hi[0, n - 1] == 0 == k.J_lo[n - 1, 0] == k.J_hi[n - 1, 0]

@@ -3,6 +3,7 @@
     "invariant_pairs": 279,
     "time_s": 2.5
   },
+  "published_run_pairs": 279,
   "dt": 0.1,
   "pairs_per_seed": [
     202,

@@ -56,12 +56,19 @@ def benchmark_safe() -> Benchmark:
     """The obstacle-avoidance case study of [makdesi2023safe]."""
     X = Box([0.0, 0.0, -np.pi / 2], [5.0, 2.0, np.pi / 2])
     U = Box([0.025, -1.0], [0.5, 1.0])
+    # start position (0.3, 0.3) of Sec. 5; the source states no initial heading
+    X0 = Box([0.3, 0.3, -np.pi / 2], [0.3, 0.3, np.pi / 2])
     return Benchmark(
         id="unicycle_mpc_safe",
         catalogue_id="A11",
         title="Unicycle around one obstacle (safe learning-based MPC)",
         system=ContinuousTimeSystem(
-            vector_field, X, U, disturbance=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), **_NAMES
+            vector_field,
+            X,
+            U,
+            disturbance=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)),
+            initial=X0,
+            **_NAMES,
         ),
         sets={"X": X, "U": U},
         spec=Specification(
@@ -79,6 +86,7 @@ def benchmark_safe() -> Benchmark:
             "variables_modelled": "theta, delta, v (dynamics do not depend on x, y)",
             "workspace_grid": "x axis 100 sections, y axis 40 sections",
             "start": [0.3, 0.3],
+            "X0_source": "Section 5: starting position x0 = (0.3, 0.3); heading not stated",
             "target": [4.5, 0.5],
             "cost": "sum of distances to the target, eq. (14)",
             "L": L,
@@ -90,6 +98,8 @@ def benchmark_safe() -> Benchmark:
             "The x and y ranges [0, 5] x [0, 2] are read from the 2 x 5 m area of Fig. 2.",
             "The source discretises by Euler but does not state the step.",
             "The source does not say how the data and disturbances were drawn.",
+            "The initial set X0 fixes the start position (0.3, 0.3) and leaves the heading "
+            "free in [-pi/2, pi/2], since the source does not state it.",
         ),
     )
 

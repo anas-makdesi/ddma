@@ -77,5 +77,7 @@ def benchmark() -> Benchmark:
             "The reported values are printed with the sign 'approximately' (3 digits).",
             "The manuscript has no venue yet.",
             "The manuscript states no state set; X is the comfort band C.",
+            "S0 (Sec. VI-A) is not a given initial set: it is the set the learned barrier "
+            "certifies (a result, area in reported), so the entry's X0 is X.",
         ),
     )
