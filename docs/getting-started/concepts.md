@@ -40,10 +40,10 @@ model can exclude the truth and the guarantees are lost.
 
 To check monotonicity from a model: for a continuously differentiable $f$, a sufficient
 condition is that **all** entries of $\partial f/\partial x$ and $\partial f/\partial u$ are
-$\ge 0$, the diagonal of $\partial f/\partial x$ included (Saoud et al. 2026, Sec. II-C; with
-`signs=`, each entry has the sign of its $s_{ij}$). The continuous-time (Kamke) condition, which
-asks this only of the off-diagonal entries ("cooperative" systems), is not enough in discrete
-time: $x^+ = -x$ has no off-diagonal entries and is not monotone.
+$\ge 0$, the diagonal of $\partial f/\partial x$ included (Saoud et al. 2026, Sec. II-C, where it
+is called the Kamke–Müller condition; with `signs=`, each entry has the sign of its $s_{ij}$).
+The continuous-time condition for cooperative systems, which asks this only of the
+off-diagonal entries, is not enough in discrete time: $x^+ = -x$ has no off-diagonal entries and is not monotone.
 
 ## Step 1: the tightest model consistent with the data
 
@@ -85,7 +85,7 @@ goes.
 This finite system **over-approximates** the real one: every real trajectory is matched by a
 trajectory of the abstraction, which is enough to transfer verification results. Controllers
 transfer because the abstraction is moreover related to the real system by an **alternating
-simulation** (thesis, Thm. 3): for every input cell the abstraction allows, every input in it
+simulation** (thesis, Thm. 3; see [Definitions](#definitions)): for every input cell the abstraction allows, every input in it
 keeps the real successor inside a cell the abstraction predicts. A controller synthesized on
 the abstraction is therefore correct for the real system.
 
@@ -199,7 +199,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | simulation, bisimulation | Tabuada 2009; thesis, Def. 10 |
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
-| $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Pola and Tabuada 2009, Def. 3.5 |
+| $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation (ddma's one-directional version of the A$\varepsilon$A bisimulation, see [Definitions](#definitions)) | modelled on Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar) |
 | $\rho$ | metric on outputs, $\rho(y, y')$ | Pola and Tabuada 2009 ($\mathbf{d}$) |
@@ -211,11 +211,11 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 
 | symbol | meaning | source |
 |---|---|---|
-| $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1 ($t$ for the kernel) |
-| $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($t$) |
+| $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
+| $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
-| $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$ | interval MDP: bounds on transition probabilities between cells | Givan et al. 2000; Lahijanian et al. 2015 |
-| $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9, Sec. 3.3 ($M_1$ abstract, $M_2$ concrete) |
+| $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$ | interval MDP: bounds on transition probabilities between cells | Givan et al. 2000; Lahijanian et al. 2015, Def. 5 |
+| $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $\mu$ | a probability distribution | |
@@ -271,6 +271,349 @@ names kept as deprecated aliases. The planned names below are a proposal for M1.
 | model on the grid, $\sigma$ | {class}`~ddma.PartitionedSimulatingMap` | struct from `ddma.fit` |
 | abstraction $T_a$ | {class}`~ddma.SymbolicAbstraction` | struct from `ddma.abstraction` |
 | controller $\mathcal{C}$ | {class}`~ddma.Controller` (`domain`, `allowed`) | `[domain, allowed] = ddma.safety(...)` |
+
+(definitions)=
+## Definitions
+
+This section states the system classes and relations that ddma's general core is built on,
+in the symbols of the [Notation](#notation) tables. Each definition names its source with
+the definition number and the key of its entry in `docs/references.bib`. Where a source
+orders the pair of systems differently, this is said next to the definition. A statement
+marked **[elementary]** follows from the definitions in a few lines and has no source; one
+marked **[not verified]** was not re-read at the source for this page.
+
+**Direction, once more.** Every relation below is stored as a set of (concrete, abstract)
+pairs, $R \subseteq X_c \times X_a$, and $R(x_c) = \{x_a : (x_c, x_a) \in R\}$. The relation
+symbol says which system is on which side:
+
+- **simulation** is written with the concrete system on the left, $T_c \preceq_S T_a$: the
+  abstraction can reproduce every concrete behaviour (it over-approximates);
+- **alternating simulation**, the **ordered** and the **stochastic** relations are written with
+  the abstraction on the left, $T_a \preceq_{AS} T_c$: every input the abstraction offers can be
+  implemented on the concrete system;
+- a **feedback refinement relation** is written with the concrete system on the left,
+  $T_c \preccurlyeq_R T_a$, but it is a game relation like alternating simulation.
+
+### Systems
+
+**Transition system** (Saoud et al. 2026, Def. 1, `saoud2026complete`; thesis, Def. 9,
+`makdesi2023thesis`, without initial states). A transition system is a tuple
+$T = (X, X_0, U, \Delta, Y, H)$ with states $X$, initial states $X_0 \subseteq X$, inputs
+$U$, a transition relation $\Delta \subseteq X \times U \times X$, written
+$x' \in \Delta(x, u)$, outputs $Y$ and an output map $H : X \to Y$.
+
+- The **enabled inputs** at $x$ are $\operatorname{enab}(x) = \{u \in U : \Delta(x, u) \ne \emptyset\}$.
+- $T$ is **finite** (symbolic) if $X$ and $U$ are finite, **deterministic** if every
+  $\Delta(x, u)$ has at most one element, and **non-blocking** if $\operatorname{enab}(x) \ne \emptyset$
+  for every $x$ (thesis, Def. 9).
+- A **trajectory** is a sequence $(x_0, u_0), (x_1, u_1), \dots$ with $x_0 \in X_0$ and
+  $x_{k+1} \in \Delta(x_k, u_k)$; its output behaviour is $H(x_0), H(x_1), \dots$, and
+  $\mathcal{B}(T) \subseteq Y^\omega$ is the set of all output behaviours (Saoud et al. 2026,
+  Sec. II-A). $T$ satisfies a specification $\varphi \subseteq Y^\omega$ if
+  $\mathcal{B}(T) \subseteq \varphi$ (Saoud et al. 2026, Sec. II-B).
+
+The general reference for transition systems in control is Tabuada 2009
+(`tabuada2009verification`) **[not verified]** for definition numbers.
+
+**Discrete-time state-space system** (Saoud et al. 2026, Eq. 1–2). The system
+$x^+ = f(x, u, w)$, $w \in W$, is the transition system
+$T = (X, X_0, U, \Delta, X, \mathrm{id})$ with $\Delta(x, u) = \{f(x, u, w) : w \in W\}$
+(Saoud et al. write $d \in D$ for the disturbance). It is **monotone** if
+$x \le x'$, $u \le u'$, $w \le w'$ imply $f(x, u, w) \le f(x', u', w')$ (Saoud et al. 2026,
+Def. 2).
+
+ddma's current class, $x^+ \in f(x, u) + g(x, u) + W$, is the transition system $T_{\text{sys}}$
+with (thesis, Eq. 4.6–4.7; TAC 2024, Eq. 20–21, `makdesi2024datadriven`)
+
+$$
+u \in \operatorname{enab}_{\text{sys}}(x) \iff f(x, u) + g(x, u) + W \subseteq X, \qquad
+\Delta_{\text{sys}}(x, u) = f(x, u) + g(x, u) + W \text{ for } u \in \operatorname{enab}_{\text{sys}}(x),
+$$
+
+and $\Delta_{\text{sys}}(x, u) = \emptyset$ otherwise, so an input is enabled only if every
+successor stays in $X$. The data-driven model
+$T_{\text{data}}$ is the same with $f + W$ replaced by a simulating map $S$ (thesis,
+Eq. 4.8–4.9), and the finite abstraction $T_{\text{symb}}$ has states $Q$, inputs $P$, outputs
+$Q$ and (thesis, Eq. 4.12–4.13)
+
+$$
+p \in \operatorname{enab}_{\text{symb}}(q) \iff \sigma(q, p) + G(q, p) \subseteq X, \qquad
+\Delta_{\text{symb}}(q, p) = \{q' \in Q : (\sigma(q, p) + G(q, p)) \cap X_{q'} \ne \emptyset\}
+\text{ for } p \in \operatorname{enab}_{\text{symb}}(q),
+$$
+
+and $\Delta_{\text{symb}}(q, p) = \emptyset$ otherwise, where $G(q, p)$ contains $g(x, u)$ for all $x \in X_q$, $u \in U_p$ (thesis, Eq. 4.11).
+
+**Continuous-time system** (Pola and Tabuada 2009, Def. 3.2, `pola2009symbolic`). Relations
+are not defined on $\dot x = f(x, u, w)$ itself but on its **time-$\tau$ sampled transition
+system** $T_\tau$: its states are $\mathbb{R}^{n_x}$, its labels are pairs of input and
+disturbance signals on $[0, \tau]$, and $x \to x'$ under a label if a trajectory of the system
+with these signals goes from $x$ to $x'$ in time $\tau$. Behaviour between sampling instants is
+not covered by $T_\tau$.
+
+**Markov decision process** (Haesaert, Soudjani and Abate 2017, Def. 1–2,
+`haesaert2017verification`). A (general) Markov decision process is a tuple
+$M = (X, \pi, \kappa, U, H, Y)$ with an initial distribution $\pi$ on $X$, a stochastic kernel
+$\kappa(\cdot \mid x, u)$ that gives a probability measure on $X$ for each $x \in X$ and
+$u \in U$, and a measurable output map $H : X \to Y$ into a metric space $(Y, \rho)$. The source
+writes $T$ for the kernel and $h$ for the output map. A system
+$x^+ = f(x, u, w)$ with $w$ drawn independently at each step from a fixed distribution has the
+kernel $\kappa(A \mid x, u) = \Pr[f(x, u, w) \in A]$ **[elementary]**.
+
+**Interval Markov decision process** (Lahijanian, Andersson and Belta 2015, Def. 5, there
+called a bounded-parameter MDP, `lahijanian2015formal`; introduced by Givan, Leach and Dean 2000,
+`givan2000bounded`). On finite sets of states $Q$ and actions $P$, an interval MDP gives lower
+and upper bounds $\underline{\kappa}(q' \mid q, p) \le \overline{\kappa}(q' \mid q, p)$ on each
+transition probability, with $\sum_{q'} \underline{\kappa}(q' \mid q, p) \le 1 \le
+\sum_{q'} \overline{\kappa}(q' \mid q, p)$. Each time a state is visited, the controller picks
+the action and an adversary picks a distribution within the bounds (Lahijanian et al. 2015,
+Sec. II and III-A). As an abstraction of a stochastic system on a partition, the bounds are the
+minimum and maximum over $x \in X_q$ of $\kappa(X_{q'} \mid x, p)$ (Lahijanian et al. 2015,
+Eq. 11, where an action selects one of finitely many dynamics). How input cells $U_p$ enter
+these bounds in ddma is open.
+
+### Exact relations
+
+In this subsection $T_c$ and $T_a$ share the output set $Y$.
+
+**Simulation and bisimulation** (thesis, Def. 10, with $T_1 = T_c$, $T_2 = T_a$; same pair
+order as here). $R \subseteq X_c \times X_a$ is a simulation relation from $T_c$ to $T_a$,
+written $T_c \preceq_S T_a$, if
+
+1. for every $x_c \in X_c$ there is $x_a \in X_a$ with $(x_c, x_a) \in R$;
+2. $H_c(x_c) = H_a(x_a)$ for every $(x_c, x_a) \in R$;
+3. for every $(x_c, x_a) \in R$, every $u_c \in \operatorname{enab}_c(x_c)$ and every
+   $x_c' \in \Delta_c(x_c, u_c)$, there are $u_a \in \operatorname{enab}_a(x_a)$ and
+   $x_a' \in \Delta_a(x_a, u_a)$ with $(x_c', x_a') \in R$.
+
+$T_c$ and $T_a$ are **bisimilar**, $T_c \cong_S T_a$, if $R$ is a simulation relation from
+$T_c$ to $T_a$ and $R^{-1}$ one from $T_a$ to $T_c$ (thesis, Def. 10).
+
+*What it transfers:* verification. If moreover every initial $x_c$ is related to an initial
+$x_a$, then $\mathcal{B}(T_c) \subseteq \mathcal{B}(T_a)$, so every specification that $T_a$
+satisfies, $T_c$ satisfies **[elementary]**; Saoud et al. 2026, Prop. 4, prove an analogue for
+their ordered simulation (Def. 4) and lower-closed specifications. It does not transfer controllers: the abstraction may use an input that
+the concrete system does not have (thesis, Sec. 4.2).
+
+**Alternating simulation and alternating bisimulation** (thesis, Def. 11, and TAC 2024,
+Def. 6, with $T_1 = T_a$, $T_2 = T_c$; the sources store pairs as (abstract, concrete), the
+transpose of $R$ here; introduced by Alur, Henzinger, Kupferman and Vardi 1998,
+`alur1998alternating`). $R \subseteq X_c \times X_a$ is an alternating simulation relation
+from $T_a$ to $T_c$, written $T_a \preceq_{AS} T_c$, if
+
+1. for every $x_a \in X_a$ there is $x_c \in X_c$ with $(x_c, x_a) \in R$;
+2. $H_c(x_c) = H_a(x_a)$ for every $(x_c, x_a) \in R$;
+3. for every $(x_c, x_a) \in R$ and every $u_a \in \operatorname{enab}_a(x_a)$ there is
+   $u_c \in \operatorname{enab}_c(x_c)$ such that for every $x_c' \in \Delta_c(x_c, u_c)$
+   there is $x_a' \in \Delta_a(x_a, u_a)$ with $(x_c', x_a') \in R$.
+
+Read condition 3 as a game: the abstraction proposes $u_a$, the concrete system answers
+with $u_c$, the disturbance picks the concrete successor, and the abstraction must have a
+matching successor. $T_a$ and $T_c$ are **alternatingly bisimilar**, $T_a \cong_{AS} T_c$, if
+the same $R$ also satisfies the conditions in the other direction (thesis, Def. 11):
+for every $x_c$ there is $x_a$ with $(x_c, x_a) \in R$, and for every $(x_c, x_a) \in R$ and
+every $u_c \in \operatorname{enab}_c(x_c)$ there is $u_a \in \operatorname{enab}_a(x_a)$ such
+that for every $x_a' \in \Delta_a(x_a, u_a)$ there is $x_c' \in \Delta_c(x_c, u_c)$ with
+$(x_c', x_a') \in R$.
+
+*What it transfers:* controllers. A controller synthesized on $T_a$ refines to one for $T_c$
+(thesis, Sec. 4.2.1). Alternating bisimulation also transfers the absence of a controller:
+if none exists for $T_a$, none exists for $T_c$ (thesis, Sec. 4.2).
+
+*For deterministic systems* (every $\Delta(x, u)$ has at most one element),
+$T_a \preceq_{AS} T_c$ holds with $R$ if and only if $T_a \preceq_S T_c$ holds with the
+transpose of $R$: the concrete system simulates the abstraction, the opposite of the
+over-approximation direction $T_c \preceq_S T_a$ **[elementary]**. Alternating and plain
+relations differ only when there is non-determinism, which in ddma is the disturbance and the
+model uncertainty.
+
+**Feedback refinement relation** (Reissig, Weber and Rungger 2017, Def. V.2,
+`reissig2017feedback`, "from $S_1$ to $S_2$" with $S_1 = T_c$, $S_2 = T_a$; same pair order
+as here; the source names the relation $Q$). Let $T_c$ and $T_a$ have no outputs (the source
+takes $Y = X$, $H = \mathrm{id}$) and $U_a \subseteq U_c$. A relation $R \subseteq X_c \times X_a$
+that relates every $x_c$ to at least one $x_a$ (a strict relation) is a feedback refinement
+relation from $T_c$ to $T_a$, written $T_c \preccurlyeq_R T_a$, if for every
+$(x_c, x_a) \in R$
+
+1. $\operatorname{enab}_a(x_a) \subseteq \operatorname{enab}_c(x_c)$;
+2. for every $u \in \operatorname{enab}_a(x_a)$: $R(\Delta_c(x_c, u)) \subseteq \Delta_a(x_a, u)$.
+
+Two differences from alternating simulation: the concrete input is the abstract input itself,
+and the abstraction must contain **every** abstract state related to **every** concrete
+successor. *What it transfers:* controllers, in closed loop only. A controller $\mathcal{C}$ for
+$T_a$ is used on $T_c$ as $\mathcal{C} \circ R$ (find a related abstract state, then apply
+$\mathcal{C}$), with no copy of the abstraction inside the controller; the closed-loop
+behaviours of $T_c$ are then matched by those of $T_a$ (Reissig et al. 2017, Thm. V.4).
+Concrete inputs outside $U_a$ are not matched, so open-loop verification does not transfer
+**[elementary]**.
+
+*Relation to alternating simulation:* if $T_c \preccurlyeq_R T_a$, every $x_a$ is related to
+some $x_c$, and outputs are chosen equal on related pairs (for example $R$ is the graph of a
+quantizer $q : X_c \to X_a$, $H_c = q$, $H_a = \mathrm{id}$), then $T_a \preceq_{AS} T_c$
+with the same $R$: take $u_c = u_a$ **[elementary]**. Reissig et al. 2017 (Sec. IV) define
+their alternating simulation without an output condition and give examples where an
+alternating simulation does not allow such a static controller, so the converse fails.
+
+### Ordered relations for monotone systems
+
+**$\varepsilon$-approximate strong upper alternating simulation** (Saoud et al. 2026, Def. 3,
+"from $S_2$ to $S_1$" with $S_1 = T_c$, $S_2 = T_a$; same pair order as here). Let $U_c, U_a$
+be compact subsets of one partially ordered set and $Y_c, Y_a$ subsets of one partially
+ordered set $Y \subseteq \mathbb{R}^{n_y}$ (Saoud et al. 2026, Assumption 2), and let
+$\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$. $R \subseteq X_c \times X_a$ is an $\varepsilon$-ASUAS
+from $T_a$ to $T_c$, written $T_a \preccurlyeq^{\varepsilon}_{u} T_c$, if
+
+1. for every $x_{a,0} \in X_{a,0}$ there is $x_{c,0} \in X_{c,0}$ with $(x_{c,0}, x_{a,0}) \in R$;
+2. $H_c(x_c) \le H_a(x_a) + \varepsilon$ for every $(x_c, x_a) \in R$;
+3. $U_a \subseteq {\uparrow} U_c$, and for every $(x_c, x_a) \in R$ and every
+   $u_a \in \operatorname{enab}_a(x_a)$: ${\downarrow} u_a \cap U_c \subseteq \operatorname{enab}_c(x_c)$;
+4. for every $(x_c, x_a) \in R$, every $u_a \in \operatorname{enab}_a(x_a)$, every
+   $u_c \in \operatorname{enab}_c(x_c)$ with $u_c \le u_a$ and every
+   $x_c' \in \Delta_c(x_c, u_c)$, there is $x_a' \in \Delta_a(x_a, u_a)$ with
+   $(x_c', x_a') \in R$.
+
+Here ${\downarrow} u = \{v : v \le u\}$ and ${\uparrow} U_c = \{v : v \ge u \text{ for some } u \in U_c\}$.
+Condition 4 asks for **every** concrete input below the abstract one, which makes the refined
+controller permissive (Saoud et al. 2026, Remark 3). *What it transfers:* controllers for
+lower-closed specifications $\varphi$: a controller for $T_a$ whose inputs lie in $U_c$ refines
+to a controller for $T_c$ under the inflated specification $\Omega_\varepsilon(\varphi)$, which
+allows each output to exceed a behaviour of $\varphi$ by at most $\varepsilon_j$ in coordinate
+$j$ at every step (Saoud et al. 2026, Thm. 1). Saoud et al. assume every input is enabled at
+every state (Sec. II-A); ddma's $T_{\text{sys}}$ and $T_{\text{symb}}$ disable inputs, which
+must be handled before Thm. 1 or Prop. 1 is applied to them. *Composition:* $T_3 \preccurlyeq^{\varepsilon_2}_u T_2$ and
+$T_2 \preccurlyeq^{\varepsilon_1}_u T_1$ imply $T_3 \preccurlyeq^{\varepsilon_1 + \varepsilon_2}_u T_1$,
+provided $U_1 \subseteq U_2$ or $U_3 \subseteq U_2$ (Saoud et al. 2026, Prop. 1).
+
+### Approximate relations
+
+Let $Y$ carry a metric $\rho$ and let $\varepsilon \ge 0$ be a scalar.
+
+**$\varepsilon$-approximate simulation and bisimulation** (Girard and Pappas 2007, Def. 10
+and 14, `girard2007approximation`). These are simulation and bisimulation with condition 2
+replaced by $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$; the concrete system is on the left,
+$T_c \preceq^{\varepsilon}_S T_a$. With $\varepsilon = 0$ they are the exact relations
+(Girard and Pappas 2007, after Def. 10). **[not verified]**: the definition numbers were
+checked at the source, the conditions were not, because the available text lost its symbols;
+Girard and Pappas match transitions with equal labels, which this transcription does not
+require.
+
+**Alternating $\varepsilon$-approximate bisimulation** (Pola and Tabuada 2009, Def. 3.5,
+between $T_1 = T_\tau$, the concrete sampled system, and $T_2$, the symbolic model; same pair
+order as here). The source separates control labels $a \in A$ from disturbance labels
+$b \in B$. $R \subseteq X_c \times X_a$ is an A$\varepsilon$A bisimulation relation if for
+every $(x_c, x_a) \in R$
+
+1. $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$;
+2. for every $a_c$ there is $a_a$ such that for every $b_a$ there is $b_c$ with
+   $x_c \xrightarrow{a_c, b_c} x_c'$, $x_a \xrightarrow{a_a, b_a} x_a'$ and $(x_c', x_a') \in R$;
+3. for every $a_a$ there is $a_c$ such that for every $b_c$ there is $b_a$ with
+   $x_c \xrightarrow{a_c, b_c} x_c'$, $x_a \xrightarrow{a_a, b_a} x_a'$ and $(x_c', x_a') \in R$.
+
+Def. 3.5 defines only the bisimulation. ddma uses the one-directional
+**$\varepsilon$-approximate alternating simulation** $T_a \preceq^{\varepsilon}_{AS} T_c$
+(abstraction on the left), defined here as the alternating simulation above with condition 2
+replaced by $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$ and disturbances folded into $\Delta$.
+This definition is **ddma's own**, modelled on conditions 1 and 3 of Def. 3.5; it matches them
+only for non-blocking systems in which every label yields a transition, because the source
+quantifies over all labels while ddma quantifies over enabled inputs. With $\varepsilon = 0$
+it is the exact alternating simulation **[elementary]**. For a $\delta$-GAS system the source
+also gives the existence condition $\beta(\varepsilon, \tau) + \mu + \eta/2 < \varepsilon$ for
+its symbolic model (Pola and Tabuada 2009, Thm. 4.7, Eq. 4.12).
+
+### Stochastic relations
+
+**$\delta$-lifting** (Haesaert et al. 2017, Def. 8). Probability measures $\mu_a$ on $X_a$ and
+$\mu_c$ on $X_c$ are related, $\mu_a \bar R_\delta \mu_c$, if there is a probability measure
+$\mathcal{W}$ on $X_a \times X_c$ with marginals $\mu_a$ and $\mu_c$ under which
+$(x_c, x_a) \in R$ with probability at least $1 - \delta$. Here $R$ must be a measurable set.
+
+**$(\varepsilon, \delta)$-approximate probabilistic simulation** (Haesaert et al. 2017, Def. 9,
+"$M_1$ is $(\varepsilon, \delta)$-stochastically simulated by $M_2$" with $M_1 = M_a$ the
+abstraction and $M_2 = M_c$ the concrete model, Sec. 4.2; the source stores pairs as
+(abstract, concrete), the transpose of $R$ here, and writes $U_v$ for the interface).
+$M_a \preceq^{\delta}_{\varepsilon} M_c$ if there are a measurable relation
+$R \subseteq X_c \times X_a$ and a measurable interface
+$\mathcal{K}(x_c, x_a, u_a) \in \mathcal{P}(U_c)$ (the source's argument order is
+$U_a \times X_a \times X_c$) such that
+
+1. $\rho(H_a(x_a), H_c(x_c)) \le \varepsilon$ for every $(x_c, x_a) \in R$;
+2. $\kappa_a(\cdot \mid x_a, u_a) \, \bar R_\delta \, \kappa_c(\cdot \mid x_c, \mathcal{K}(x_c, x_a, u_a))$
+   for every $(x_c, x_a) \in R$ and every $u_a \in U_a$, with a lifting that depends
+   measurably on $(x_c, x_a, u_a)$;
+3. $\pi_a \bar R_\delta \pi_c$.
+
+The interface maps an **abstract** input to a distribution over **concrete** inputs, so an
+abstract policy refines to a concrete one. *What it transfers* (Haesaert et al. 2017, Thm. 3):
+for every policy on $M_a$ there is a policy on $M_c$ such that for every measurable event
+$A$ on output traces of length $N + 1$,
+
+$$
+\Pr\nolimits_a(A_{-\varepsilon}) - \gamma \;\le\; \Pr\nolimits_c(A) \;\le\; \Pr\nolimits_a(A_{\varepsilon}) + \gamma,
+\qquad \gamma = 1 - (1 - \delta)^{N + 1},
+$$
+
+where $A_{-\varepsilon}$ and $A_\varepsilon$ are the $\varepsilon$-contraction and
+$\varepsilon$-expansion of $A$. The bound degrades with the horizon $N$. *Composition:*
+$\varepsilon$ and $\delta$ add (Haesaert et al. 2017, Thm. 5). Exact probabilistic bisimulation
+goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
+
+**Interval MDP abstraction.** With the bounds built as minimum and maximum over each cell
+(see *Interval Markov decision process* above), the probability that the concrete system moves
+from any $x \in X_q$ into $X_{q'}$ lies in $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$
+**[elementary]**. Lahijanian et al. 2015 verify PCTL formulas on the interval model and obtain
+lower and upper bounds on the satisfaction probability of the concrete system.
+
+### Summary of directions
+
+| relation | written | game (controllers transfer) | order of the pair in the source | source |
+|---|---|---|---|---|
+| simulation, bisimulation | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | no | (concrete, abstract) | thesis, Def. 10 |
+| alternating (bi)simulation | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | yes | (abstract, concrete) | thesis, Def. 11; TAC 2024, Def. 6 |
+| feedback refinement | $T_c \preccurlyeq_R T_a$ | yes, closed loop | (concrete, abstract) | Reissig et al. 2017, Def. V.2 |
+| $\varepsilon$-ASUAS | $T_a \preccurlyeq^{\varepsilon}_u T_c$ | yes, lower-closed specs | (concrete, abstract) | Saoud et al. 2026, Def. 3 |
+| $\varepsilon$-approximate (bi)simulation | $T_c \preceq^{\varepsilon}_S T_a$ | no | (concrete, abstract) **[not verified]** | Girard and Pappas 2007, Def. 10, 14 |
+| A$\varepsilon$A bisimulation; one-directional version | $T_a \preceq^{\varepsilon}_{AS} T_c$ | yes | (concrete, abstract) | Pola and Tabuada 2009, Def. 3.5 (bisimulation only) |
+| $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
+
+ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,
+concrete), ddma's $R$ is the transpose of the source's relation.
+
+### Which relation ddma's abstraction satisfies today
+
+With outputs $H(x) = q$ for $x \in X_q$ on $T_{\text{sys}}$ and $T_{\text{data}}$, and
+$H_{\text{symb}} = \mathrm{id}$ on $Q$ (thesis, Thm. 3; TAC 2024, Thm. 3):
+
+$$
+T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}},
+\qquad\text{and}\qquad T_{\text{symb}} \cong_{AS} T_{\text{data}} \text{ if } g = 0 .
+$$
+
+The relations are the identity between $T_{\text{data}}$ and $T_{\text{sys}}$ (thesis, Prop. 15;
+TAC 2024, Prop. 7) and $R = \{(x, q) : x \in X_q\}$ between $T_{\text{data}}$ and
+$T_{\text{symb}}$ (thesis, proof of Thm. 3, which writes the pairs as $(q, x)$). The proof
+shows more than condition 3 of alternating simulation asks: for an enabled input cell $p$,
+**every** $u \in U_p$ is enabled and keeps every successor inside a cell of
+$\Delta_{\text{symb}}(q, p)$. That is why a static controller, which applies any
+$u \in U_p$ for an allowed $p$ in the cell of $x$, is correct; {class}`~ddma.Controller`
+works this way.
+
+### Open questions
+
+- **Is today's abstraction a feedback refinement relation?** Not literally, because its inputs
+  are cells $p$ and a feedback refinement relation needs $U_a \subseteq U_c$. If each cell is
+  replaced by one input point $u_p \in U_p$, then $R = \{(x, q) : x \in X_q\}$ is a feedback
+  refinement relation from $T_{\text{sys}}$ to $T_{\text{symb}}$ **[elementary, not in a
+  source]**: condition 1 is the enabledness part of the proof of thesis Thm. 3 together with
+  $\operatorname{enab}_{\text{data}} \subseteq \operatorname{enab}_{\text{sys}}$ (thesis,
+  Prop. 15); condition 2 holds because every successor lies in $\sigma(q, p) + G(q, p)$ and
+  $\Delta_{\text{symb}}(q, p)$ holds every cell that set meets (Eq. 4.13). This should be
+  written out and reviewed before ddma claims it.
+- Whether the $(0, 0)$-stochastic simulation of a system with Dirac kernels is the same as
+  simulation. Plausible, **[new, unproven]**.
+- How the core composes guarantees of different kinds ($\varepsilon$ adds for ordered and
+  stochastic relations, $\delta$ adds for stochastic ones, confidences $1 - \beta$ combine by
+  a union bound). Each composition rule must cite its own source.
+- Which inputs an interval MDP abstraction should use when the inputs are cells (see above).
 
 ## Where the methods come from
 
