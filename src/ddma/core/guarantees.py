@@ -12,8 +12,14 @@ Three numbers are kept apart (Concepts page, notation table):
 - :math:`1 - \\beta`, the confidence over the draw of the data, is
   :attr:`Guarantee.confidence` and :attr:`Assumption.confidence`;
 - the violation level of an estimated assumption (the probability mass on which it may
-  still fail under the sampling law) is :attr:`Assumption.violation`. It has no symbol on
-  the Concepts page yet (a decision left to Anas).
+  still fail under the sampling law) is :math:`\\zeta`, :attr:`Assumption.violation`
+  (Concepts page, notation table; the scenario literature writes :math:`\\varepsilon`,
+  which ddma keeps for the precision of a relation).
+
+Theory register. ``results`` on a guarantee or an assumption lists the IDs of the
+theory register (``docs/theory/index.md``, ``R-0001``, ...) that the claim rests on. A new
+result there makes the guarantee ``"new_unproven"`` (tests check every guarantee ddma builds
+against the register).
 
 Combination rule. :meth:`Guarantee.overall_confidence` applies the union bound (Boole's
 inequality, as used in Kazemi et al. 2024, Cor. 1): the probabilities :math:`\\beta_i` of
@@ -24,6 +30,7 @@ returned: :meth:`Guarantee.conditional` is then True.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -44,10 +51,26 @@ __all__ = [
     "ErrorBound",
     "Guarantee",
     "STATUSES",
+    "RESULT_ID",
 ]
 
 #: allowed values of :attr:`Guarantee.status`
 STATUSES = ("published", "new_unproven")
+
+#: form of a theory-register ID (``docs/theory/index.md``), e.g. ``"R-0002"``
+RESULT_ID = re.compile(r"R-\d{4}")
+
+
+def _results(values) -> tuple:
+    """``values`` as a tuple of theory-register IDs (raises on another form)."""
+    if isinstance(values, str):
+        values = (values,)
+    out = tuple(values)
+    for v in out:
+        if not isinstance(v, str) or not RESULT_ID.fullmatch(v):
+            raise ValueError(f"results must be theory-register IDs like 'R-0002', not {v!r}")
+    return out
+
 
 #: the union-bound rule, as cited by :meth:`Guarantee.overall_confidence`
 UNION_BOUND_SOURCE = ("kazemi2024datadriven", "Cor. 1 (arXiv 2206.08069; union bound)")
@@ -98,8 +121,10 @@ class Assumption:
       an environment assumption that ddma does not check); a guarantee that rests on it is
       then *conditional*.
     - ``confidence``: :math:`1 - \\beta` of an estimate with a sampling guarantee.
-    - ``violation``: the probability mass on which an estimate may still fail.
+    - ``violation``: the violation level :math:`\\zeta`, the probability mass on which an
+      estimate may still fail.
     - ``source``: where the assumption or its estimate is justified.
+    - ``results``: theory-register IDs the estimate rests on (e.g. ``("R-0008",)``).
     """
 
     name: str
@@ -110,8 +135,10 @@ class Assumption:
     confidence: float = 1.0
     violation: float = 0.0
     source: Citation | None = None
+    results: tuple = ()
 
     def __post_init__(self):
+        object.__setattr__(self, "results", _results(self.results))
         if self.origin not in ("given", "estimated"):
             raise ValueError("origin must be 'given' or 'estimated'")
         if not 0.0 <= self.confidence <= 1.0:
@@ -131,6 +158,7 @@ class Assumption:
             "confidence": float(self.confidence),
             "violation": float(self.violation),
             "source": None if self.source is None else self.source.to_dict(),
+            "results": list(self.results),
         }
 
 
@@ -282,6 +310,9 @@ class Guarantee:
     - ``depends_on``: the guarantees this one is built on (never dropped when results are
       combined).
     - ``note``: free text, e.g. why a statement is marked new.
+    - ``results``: the theory-register IDs (``docs/theory/index.md``) the claim rests on,
+      e.g. ``("R-0002",)``; a new result there is cited as "new, unproven (R-00xx)" and its
+      proof is not public.
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -294,8 +325,10 @@ class Guarantee:
     status: str | None = None
     depends_on: tuple = ()
     note: str = ""
+    results: tuple = ()
 
     def __post_init__(self):
+        object.__setattr__(self, "results", _results(self.results))
         object.__setattr__(self, "assumptions", tuple(self.assumptions))
         object.__setattr__(self, "sources", tuple(self.sources))
         object.__setattr__(self, "depends_on", tuple(self.depends_on))
@@ -354,13 +387,15 @@ class Guarantee:
             "status": self.status,
             "depends_on": [g.to_dict() for g in self.depends_on],
             "note": self.note,
+            "results": list(self.results),
             "conditional": self.conditional(),
             "overall_confidence": oc,
         }
 
     def describe(self) -> str:
-        """One line: claim, confidence or 'conditional', status."""
+        """One line: claim, confidence or 'conditional', status, sources, register IDs."""
         oc = self.overall_confidence()
         conf = "conditional" if oc is None else f"confidence {oc:g}"
         src = "; ".join(str(s) for s in self.sources) or "no source"
-        return f"{self.claim.kind} ({conf}; {self.status}; {src})"
+        ids = f"; {', '.join(self.results)}" if self.results else ""
+        return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids})"

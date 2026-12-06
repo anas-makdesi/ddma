@@ -3,8 +3,9 @@
 Run from the repository root:  python matlab/tests/make_reference_core.py
 The MATLAB records (ddma.as_abstraction, ddma.model_guarantee, ...) must give the same
 fields (run_core_tests.m). Only the fields that describe the guarantee are compared:
-kinds, directions, witnesses, interfaces, sources, statuses, assumption names and origins,
-confidences; numbers in assumption parameters and statements are not.
+kinds, directions, witnesses, interfaces, sources, statuses, theory-register IDs
+(``results``), assumption names and origins, confidences; numbers in assumption parameters
+and statements are not.
 """
 
 import json
@@ -20,6 +21,7 @@ from ddma import (
     affine_bounds,
     embedding_envelope,
     monotone_envelope,
+    reach_avoid,
     safety,
 )
 from ddma.core import check_relation, estimated_bounds_assumptions, refine
@@ -36,6 +38,7 @@ def assumption(a):
         "certified": bool(a.certified),
         "confidence": float(a.confidence),
         "violation": float(a.violation),
+        "results": list(a.results),
     }
 
 
@@ -55,6 +58,7 @@ def guarantee(g):
         "status": g.status,
         "confidence": float(g.confidence),
         "sources": [citation(s) for s in g.sources],
+        "results": list(g.results),
         "assumptions": [assumption(a) for a in g.assumptions],
         "depends_on": [guarantee(d) for d in g.depends_on],
         "conditional": g.conditional(),
@@ -91,6 +95,12 @@ def abstraction(a):
         "conditional": a.conditional(),
         "overall_confidence": a.overall_confidence(),
     }
+
+
+def _first_cell(P):
+    target = np.zeros(P.n_cells, bool)
+    target[0] = True
+    return target
 
 
 def refine_falsify():
@@ -145,6 +155,10 @@ def main():
         1000, 0.01, 2, np.zeros((2, 3)), np.ones((2, 3)), np.full(2, 0.01)
     )
     env_m = monotone_envelope(X, Xn, U, [0, 0], [0.01, 0.01], x_hi=[1, 1])
+    env_f = monotone_envelope(X, Xn, U, [0, 0], [0.01, 0.01], x_hi=[1, 1], input_signs=[-1])
+    S_flip = PartitionedSimulatingMap.from_data(
+        np.hstack([X, U]), Xn, J, 0.0, 0.01, signs=np.array([[1, 0, 1], [0, 1, -1]])
+    )
     env_b = embedding_envelope(
         X, Xn, U, 0.5 * np.eye(2), 0.5 * np.eye(2), 0.3 * np.ones((2, 1)), 0.3 * np.ones((2, 1)),
         [0, 0], [0.01, 0.01], x_lo=[0, 0], x_hi=[1, 1],
@@ -157,6 +171,9 @@ def main():
         "bdm_growth": guarantee(bdm.guarantee),
         "estimated": guarantee(S_est.guarantee),
         "monotone_envelope": guarantee(env_m.guarantee),
+        "monotone_envelope_flipped": guarantee(env_f.guarantee),
+        "psm_flipped": guarantee(S_flip.guarantee),
+        "reach_avoid": guarantee(reach_avoid(A, _first_cell(Px)).guarantee),
         "embedding_envelope": guarantee(env_b.guarantee),
         "refine_falsify": refine_falsify(),
     }

@@ -73,6 +73,8 @@ class GuaranteeSummary:
     - ``unproven``: the claim rests on a step with no published proof even though sources
       are given (e.g. an adaptation of a cited proof); :attr:`status` is then
       ``"new_unproven"``.
+    - ``results``: theory-register IDs (``docs/theory/index.md``) the claim rests on, as
+      in :attr:`ddma.core.Guarantee.results`.
 
     :meth:`from_guarantee` fills it from a core :class:`ddma.core.Guarantee`.
     """
@@ -88,6 +90,7 @@ class GuaranteeSummary:
     delta: float = 0.0
     two_sided: bool = False
     unproven: bool = False
+    results: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.relation_left not in (None, "abstract", "concrete"):
@@ -116,6 +119,7 @@ class GuaranteeSummary:
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
             unproven=guarantee.status == "new_unproven",
+            results=tuple(guarantee.results),
         )
 
     @property
@@ -383,6 +387,7 @@ class Run:
                 "sources": [str(c) for c in g.sources],
                 "status": g.status,
                 "unproven": g.unproven,
+                "results": list(g.results),
             },
             "budget": None
             if self.budget is None

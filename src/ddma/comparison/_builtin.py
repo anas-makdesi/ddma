@@ -87,6 +87,14 @@ def _grid(lo, hi, cells, ctx):
     )
 
 
+def _sign_flips(signs, results=()) -> dict:
+    """Summary fields for a sign pattern: one other than all +1 also rests on the change of
+    variables of R-0019, as in :func:`ddma.core.model_guarantee`."""
+    if signs is not None and np.any(np.asarray(signs) != 1):
+        return {"results": tuple(results) + ("R-0019",)}
+    return {"results": tuple(results)}
+
+
 # ----------------------------------------------------------------------------- model task
 
 
@@ -110,6 +118,7 @@ def _msm(b, ctx):
         "model_containment",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 1"),),
+        **_sign_flips(k.signs),
     )
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
@@ -135,6 +144,7 @@ def _psm(b, ctx):
         "model_containment",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2"),),
+        **_sign_flips(k.signs),
     )
     return Outcome(g, m, {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
 
@@ -311,6 +321,7 @@ def _sym_monotone(b, ctx):
         relation_left="abstract",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2, Thm. 3"),),
+        **_sign_flips(k.signs, ("R-0002", "R-0005")),
     )
     return Outcome(g, res, m, "winning cells")
 
@@ -344,10 +355,11 @@ def _sym_bdm(b, ctx):
         assumptions=("jacobian_bounds", "disturbance_bounds"),
         sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
         unproven=True,
+        results=("R-0010", "R-0005"),
     )
     notes = (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
-        "follows from the first part of the proof of Thm. 3 [elementary, unproven]",
+        "is new, unproven (R-0010)",
     )
     return Outcome(g, res, m, "winning cells", notes)
 
@@ -413,6 +425,7 @@ def _sym_bdm_est(b, ctx):
             Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
         ),
         unproven=True,
+        results=("R-0008", "R-0015", "R-0010", "R-0005"),
     )
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
@@ -444,12 +457,15 @@ def _mono_env(b, ctx):
         state_signs=s[:n], input_signs=s[n:], u_lo=Us.lo, u_hi=Us.hi,
     )  # fmt: skip
     notes = ()
-    if np.any(s < 0):
-        notes = ("coordinate flips applied (an order change; the source treats f increasing)",)
+    if np.any(s != 1):
+        notes = (
+            "coordinate flips applied (an order change; the source treats f increasing; R-0019)",
+        )
     g = GuaranteeSummary(
         "controlled_invariance",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(SYNTH, "Thm. 1"),),
+        **_sign_flips(s),
     )
     return Outcome(
         g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes
@@ -484,12 +500,13 @@ def _emb_env(b, ctx):
         if disturbed
         else ("jacobian_bounds",),
         sources=() if disturbed else cite,
+        results=("R-0018",) if disturbed else (),
     )
     notes = ()
     if disturbed:
         notes = (
             "robust version with disturbances: a ddma extension of the source, which has none "
-            "(new, unproven)",
+            "(new, unproven, R-0018)",
         )
     n = {"n_samples": len(X), "representation_size": env.n_boxes}
     return Outcome(g, env, n, "boxes", notes)

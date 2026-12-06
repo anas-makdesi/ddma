@@ -194,7 +194,8 @@ class MonotoneEnvelope:
     @property
     def guarantee(self):
         """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
-        claim ``ControlledInvariance`` (IFAC 2026, Thm. 1 with Prop. 3)."""
+        claim ``ControlledInvariance`` (IFAC 2026, Thm. 1 with Prop. 3; with a sign other than
+        +1 also R-0019)."""
         from .core._views import monotone_envelope_guarantee
 
         return monotone_envelope_guarantee(self)
@@ -439,8 +440,8 @@ class BoxEnvelope:
     @property
     def guarantee(self):
         """What the envelope is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with
-        claim ``ControlledInvariance``; new and unproven when ``disturbed`` (the source has
-        no disturbance)."""
+        claim ``ControlledInvariance``; new, unproven (R-0018) when ``disturbed`` (the source
+        has no disturbance)."""
         from .core._views import box_envelope_guarantee
 
         return box_envelope_guarantee(self)

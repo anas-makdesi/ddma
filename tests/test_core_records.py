@@ -331,7 +331,7 @@ def test_successor_bounds_model_is_one_unproven_step(example):
     )  # fmt: skip
     a = SymbolicAbstraction(Px, Pu, bdm).as_abstraction()
     assert not a.steps and a.relation.kind == "alternating_simulation"
-    assert a.guarantee.status == "new_unproven" and "[elementary]" in a.guarantee.note
+    assert a.guarantee.status == "new_unproven" and a.guarantee.results == ("R-0010",)
     assert a.guarantee.depends_on[0].claim.kind == "model_containment"
     # a controller on it is no more proven than the step it rests on
     assert safety(SymbolicAbstraction(Px, Pu, bdm), np.ones(Px.n_cells, bool)).guarantee.status == (
@@ -441,7 +441,7 @@ def test_guarantee_summary_carries_direction_and_precision(example):
     d = q.ok()[0].as_dict()["guarantee"]
     assert d["relation_left"] == "abstract" and d["two_sided"] is False
     q = cmp.compare(["lorenz_tac"], methods=["ddma.symbolic.bounded_derivatives"])
-    assert q.ok()[0].guarantee.status == "new_unproven"  # successor_bounds: [elementary]
+    assert q.ok()[0].guarantee.status == "new_unproven"  # successor_bounds: R-0010
 
 
 def test_every_builtin_method_runs_somewhere():

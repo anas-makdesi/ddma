@@ -16,8 +16,8 @@ T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller an
 ``guarantee``.
 
 Provisional (awaiting Anas): one record for all results (relation optional), the initial-state
-form of the start condition, mixed chains report no relation, no symbol yet for the violation
-level, and the class names. Each is one place in this package.
+form of the start condition, mixed chains report no relation, and the class names. Each is
+one place in this package.
 """
 
 from ._views import estimated_bounds_assumptions

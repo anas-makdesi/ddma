@@ -37,7 +37,13 @@ for s = {'concrete', 'abstract'}
     e.transfers.(s{1}) = reshape(cellstr(v), 1, []);
 end
 e.sources = as_cell(e.sources);
-if isstruct(e.compose), e.compose.sources = as_cell(e.compose.sources); end
+if ~isfield(e, 'results'), e.results = {}; end
+e.results = ddma.internal.result_ids(e.results);
+if isstruct(e.compose)
+    e.compose.sources = as_cell(e.compose.sources);
+    if ~isfield(e.compose, 'results'), e.compose.results = {}; end
+    e.compose.results = ddma.internal.result_ids(e.compose.results);
+end
 end
 
 function c = as_cell(s)
