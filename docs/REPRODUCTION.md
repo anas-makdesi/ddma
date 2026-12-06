@@ -31,7 +31,7 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **Thesis 3.4**, Fig. 3.9: µ vs number of cells (10⁴ points) | µ decreases with the number of cells; the approaches come together | µ from 12.6–20.1 (36 cells) to 2.3–3.1 (2,500 cells); the gaps between approaches shrink | ✅ trend reproduced |
 | **Thesis 3.4**, Fig. 3.5: bounds contain F | visual | all five approaches contain F at 200,000 random queries (10⁷ points) | ✅ |
 | **L4DC**, exact abstraction from 300 transitions | abstraction 923 s + invariant 341 s (Fig. 5) | 90,601 states × 301 inputs: abstraction 0.47 s + invariant 0.55 s; invariant = 63.5 % of the safe set; **0 violations** | ✅ reproduced |
-| **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 | the paper's test certifies **0 pairs** for 20 seeds, on both readings of the equation and with up to 1000 points | ❌ not reproduced (note 7) |
+| **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 covering most of X | with the model the code ran (Euler, dt = 0.1): 66–270 pairs over 20 seeds (median 183), union covers 61–94 % of X, 0 one-step violations on the true dynamics in 10⁶ samples; 0.01 s per run | ✅ reproduced (seed unknown; printed model differs, note 7) |
 
 ## Notes
 
@@ -65,10 +65,10 @@ Command: `python reproductions/tac_lorenz.py --full`.
 - LP final steps: all cells are solved as one block-diagonal linear program per batch; the bound kept is the weak-duality bound from the solver's multipliers, so it is sound whatever the solver tolerance.
 - Times: ddma runs every approach in Python/C++; the thesis ran 1, 2, 4 in C++ and 3, 5 in MATLAB, so the two groups are compared separately there.
 
-**7. Embeddings paper, Lotka-Volterra (Sec. 7.1): not reproduced.** `reproductions/ifac_embeddings_lv.py`. The original code and seed are not available. Findings (to be checked by the author):
-- The test of Props. 3 and 6 and Sec. 6.2 (keep the box spanned by a data pair when the embedding's successor interval [g1, g2] fits inside it), as implemented in `ddma.embedding_envelope`, certifies no pair for 20 seeds of 200 points, with a_ii = 1.2 as listed or a_ii = 1 as printed (then with the bounds that hold for it, df_i/dx_i ∈ [−1.3, 0.9]; the printed [−1.9, 0.7] holds only for a_ii = 1.2), and with 500 or 1000 points. With the tightest Jacobian bounds over each box, taken from the model, 3 to 30 pairs pass.
-- Fig. 1 is not a controlled invariant set of the system with a_ii = 1.2: from any state with x1 > 1.333 every admissible input leads out of X, and Fig. 1 reaches x1 ≈ 1.41.
-- Two variants that are *not* sound come closer in some respects: requiring only the two data successors to lie in the box gives 105 to 374 pairs (279 is in range) but a union reaching only x1 ≈ 1.2–1.3; the literal formula z′ᵢⱼ = (−Mᵢⱼ y¹ᵢⱼ, Mᵢⱼ y²ᵢⱼ) of Sec. 6.1, with y¹ = g1 the lower and y² = g2 the upper bound, gives 931 to 2156 pairs covering almost all of X. Where xⱼ < xᵢ in a coordinate (M = −1), that formula asks g1 ≤ xᵢ and g2 ≥ xⱼ, which is not inclusion; the transformed successor there would need y¹ and y² swapped. This reading of Sec. 6.1 is new and unverified.
+**7. Embeddings paper, Lotka-Volterra (Sec. 7.1): model description.** `reproductions/ifac_embeddings_lv.py`. The paper's code (author's confirmation, 2026-12-06) takes an Euler step of dt = 0.1 with self-regulation a₁₁ = a₂₂ = 1.2: xᵢ⁺ = xᵢ + dt (xᵢ (1 − aᵢᵢ xᵢ − aᵢⱼ xⱼ) + uᵢ), so ∂fᵢ/∂uᵢ = 0.1. The printed equation has no time step and no aᵢᵢ, and prints ∂fᵢ/∂uᵢ = 1; its Jacobian bounds [−1.9, 0.7] and [−0.3, −0.1] are the code's formulas at dt = 1. The script uses the exact bounds at dt = 0.1 ([0.71, 0.97] and [−0.03, −0.01]). The model description in the paper should be corrected in a later version; the result stands.
+- The pair count depends strongly on the sample: 66 to 270 over 20 seeds (the author saw 84 to 225 over 6). The seed behind 279 is unknown, so the script reports the spread, not one number.
+- Every certified box is checked on the true dynamics with random states and inputs from its input box: no successor leaves its box.
+- The printed model (dt = 1, printed bounds) certifies no pair, which is why the comparison harness, whose `lotka_volterra_2d` entry follows the printed form, finds nothing there.
 
 ## Figures
 

@@ -426,21 +426,29 @@ def test_unicycle_online_is_euler_of_safe_vector_field():
     np.testing.assert_allclose(f, [0.5, 0.0, 0.5 / 0.1])
 
 
-def test_lotka_volterra_reproduction_facts(repro):
-    """Embeddings paper, Sec. 7.1: the facts behind REPRODUCTION.md note 7 (not reproduced)."""
-    m, b = repro("ifac_embeddings_lv"), benchmarks.get("lotka_volterra_2d")
-    X, U, Xn = m.data(0)
-    np.testing.assert_allclose(Xn, b.system(X, U, np.zeros((len(X), 0))))
-    # the printed derivative bounds hold for the entry's dynamics on X
-    lo, hi = m.jacobian_bounds(1.2)
-    g = np.linspace(0.5, 1.5, 51)
-    x1, x2 = (a.ravel() for a in np.meshgrid(g, g))
-    d11, d12 = 2 - 2.4 * x1 - 0.2 * x2, -0.2 * x1
-    assert lo[0, 0] <= d11.min() + 1e-12 and d11.max() <= hi[0, 0] + 1e-12
-    assert lo[0, 1] <= d12.min() + 1e-12 and d12.max() <= hi[0, 1] + 1e-12
-    assert m.certified_pairs(X, U, Xn, 1.2) == 0
-    assert m.certified_pairs(*m.data(0, a_ii=1.0), 1.0) == 0
-    assert 1.33 < m.max_viable_x1() < 1.34
+def test_lotka_volterra_reproduction(repro):
+    """Embeddings paper, Sec. 7.1 (REPRODUCTION.md note 7): the model the code ran
+    (Euler dt = 0.1) certifies boxes that hold on the true dynamics; the printed one none."""
+    m = repro("ifac_embeddings_lv")
+    # the Jacobian bounds are the exact ranges on X (checked on a grid)
+    for dt in (m.DT, 1.0):
+        Jlo, Jhi, Ju = m.jacobian_bounds(dt)
+        g = np.linspace(0.5, 1.5, 51)
+        x1, x2 = (a.ravel() for a in np.meshgrid(g, g))
+        d11 = 1 + dt * (1 - 2 * m.A_II * x1 - m.A_IJ * x2)
+        d12 = -dt * m.A_IJ * x1
+        np.testing.assert_allclose([d11.min(), d11.max()], [Jlo[0, 0], Jhi[0, 0]])
+        np.testing.assert_allclose([d12.min(), d12.max()], [Jlo[0, 1], Jhi[0, 1]])
+        np.testing.assert_allclose(Ju, dt * np.eye(2))
+    # dt = 1 gives the paper's printed derivative bounds
+    Jlo, Jhi, _ = m.jacobian_bounds(1.0)
+    np.testing.assert_allclose(
+        [Jlo[0, 0], Jhi[0, 0], Jlo[0, 1], Jhi[0, 1]], [-1.9, 0.7, -0.3, -0.1]
+    )
+    env = m.envelope(*m.data(0))
+    assert env.n_boxes == 202
+    assert m.violations(env, np.random.default_rng(1)) == 0
+    assert m.envelope(*m.data(0, dt=1.0), dt=1.0).n_boxes == 0
 
 
 def test_sample_data_refuses_measurement_noise():
