@@ -128,6 +128,16 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   seed; there is no task-level applicability check; `monotone_envelope` runs on no entry and
   no test pins the number of runs per method; the harness writes its guarantee summaries by
   hand instead of deriving them from the core records, and they disagree in places.
+  **Done** in [#40](https://github.com/anas-makdesi/ddma/pull/40) (boundary check and
+  disturbance-margin search; vacuous/refuted labels; task-level applicability; capability
+  checks) and [#42](https://github.com/anas-makdesi/ddma/pull/42) (summaries from the core
+  records; `seeds=`; linear entries get exact knowledge, `acc_force_ifac` excluded with its
+  erratum as reason; pinned run counts). Still open: a common-region `mu`; whether a
+  successor that leaves X but stays in the safe set is a violation (the harness tests
+  safe ∩ X); restricting what methods see of the true system and the test seed; the three
+  entries whose safe set is invariant under a constant input; why `embedding_envelope` is
+  empty on four entries; `monotone_envelope` still runs on no entry; the claim key of the
+  symbolic controllers (`controlled_invariance` vs core `specification_satisfied`).
 - **Core extensibility.** Capability checks by `isinstance` answer wrongly for
   `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
   sampling; benchmark records accept a closed list of system classes and specification
