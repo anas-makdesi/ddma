@@ -53,7 +53,8 @@ for _m in (
     Metric(
         "soundness_rate_vertices",
         "fraction of random z whose true value lies in the model's set for every vertex w of "
-        "W (worst case over W for an additive box W; 1 for a sound model)",
+        "W and for the random w (the worst case for an additive box W; 1 for a sound "
+        "worst-case model)",
         "",
         "higher",
         True,
@@ -77,8 +78,9 @@ for _m in (
     Metric(
         "invariance_violation_rate_vertices",
         "fraction of random states in the set whose certified input leads outside the "
-        "set, or outside the safe set, for at least one vertex of W (a worst-case test; "
-        "0 for a sound method)",
+        "set, or outside the safe set, for at least one vertex of W or the random w (the "
+        "worst case for an additive disturbance and a convex set; 0 for a sound "
+        "worst-case method)",
         "",
         "lower",
         True,
@@ -98,17 +100,21 @@ def disturbance_vertices(W, rng: np.random.Generator | None = None, max_vertices
 
     All ``2**n_w`` vertices when there are at most ``max_vertices``; otherwise the lower and
     upper corners plus ``max_vertices - 2`` distinct random vertices drawn with ``rng``. A
-    degenerate side (``lo == hi``) gives repeated rows, which only repeats a test.
+    degenerate side (``lo == hi``) gives repeated rows, which only repeats a test. Above the
+    cap, the random vertices are drawn once and shared by all test points.
 
     Why vertices: for an additive disturbance, ``f(x, u) + W`` with ``W`` a box is the box
     with corners ``f(x, u) + w_lo`` and ``f(x, u) + w_hi`` (the model of
-    [makdesi2021efficient], eq. (2)), so a box contains every successor if and only if it
-    contains the successors at the vertices of ``W``. The same holds for any convex set
-    and any ``f`` affine in ``w`` (the successors are then the convex hull of the vertex
-    successors). This step is elementary, not taken from a source. For a non-convex set
-    (a union of cells) or ``f`` not affine in ``w``, the vertex test is a stricter
-    falsifier than random sampling but not an exact worst case.
+    [makdesi2021efficient], Sec. 3, eq. (2)), so a box contains every successor if and only
+    if it contains the successors at the vertices of ``W``. The same holds for any convex
+    set and any ``f`` affine in ``w`` (the successors are then the convex hull of the vertex
+    successors). This step is elementary, not taken from a source. For a non-convex set (a
+    union of cells) or ``f`` not affine in ``w``, the vertex test is not exact: a gap of the
+    set inside the successors can be missed by every vertex. The vertex metrics therefore
+    also count the failures of the random check, so they are never below it.
     """
+    if max_vertices < 2:
+        raise ValueError(f"max_vertices must be at least 2, got {max_vertices}")
     if W is None:
         return None
     lo, hi = np.asarray(W.lo, float), np.asarray(W.hi, float)
@@ -162,12 +168,14 @@ def evaluate_model(benchmark, outcome: Outcome, ctx) -> dict:
     }
     V = disturbance_vertices(benchmark.noise.process, ctx.rng("model-vertices"))
     if V is not None:
-        nv = len(V)
-        yv = benchmark.system.evaluate(np.repeat(Z, nv, axis=0), np.tile(V, (n, 1)))
-        yv = np.asarray(yv, float).reshape(n, nv, -1)
-        tv = 1e-9 * (1.0 + np.abs(yv))
-        inv = (lo[:, None, :] <= yv + tv) & (yv - tv <= hi[:, None, :])
-        out["soundness_rate_vertices"] = float(np.all(inv, axis=(1, 2)).mean())
+        # one vertex at a time keeps memory at the size of the random check
+        sound = inside.copy()
+        for v in V:
+            yv = np.asarray(benchmark.system.evaluate(Z, np.tile(v, (n, 1))), float)
+            yv = yv.reshape(n, -1)
+            tv = 1e-9 * (1.0 + np.abs(yv))
+            sound &= np.all((lo <= yv + tv) & (yv - tv <= hi), axis=1)
+        out["soundness_rate_vertices"] = float(sound.mean())
     W = _value_box(benchmark)
     if W is not None and bounded.any():
         vol_w = float(np.prod(W.hi - W.lo))
@@ -208,9 +216,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
     the benchmark's noise, and counts successors outside the set or outside the safe set (or
     missing inputs). When the benchmark has a disturbance set ``W``, the same points are
     also tested at every vertex of ``W`` (:func:`disturbance_vertices`), and a point counts
-    as a violation if any vertex disturbance leads outside: the worst-case rate is reported
-    next to the random one. Counting successors outside the safe set can catch a set that is not
-    contained in the safe set (successors that land in the set but outside the safe set);
+    as a violation if the random disturbance or any vertex leads outside: this rate is
+    reported next to the random one and is never below it. Counting successors outside
+    the safe set can catch a set that is not contained in the safe set (successors that
+    land in the set but outside the safe set);
     the check tests the invariance of the part of the set inside the safe set, which is what
     safety needs, but does not test containment in the safe set itself.
     """
@@ -243,10 +252,11 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
         ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
         bad += int(np.sum(~ok))
         if V is not None:
+            # a point fails if the random w or any vertex of W leads outside
             k, nv = len(xs), len(V)
             nxt = s.step(np.repeat(xs, nv, axis=0), np.repeat(us, nv, axis=0), np.tile(V, (k, 1)))
-            ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
-            bad_v += int(np.sum(~np.all(ok.reshape(k, nv), axis=1)))
+            okv = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
+            bad_v += int(np.sum(~(ok & np.all(okv.reshape(k, nv), axis=1))))
     out["invariance_violation_rate"] = bad / len(cand)
     if V is not None:
         out["invariance_violation_rate_vertices"] = bad_v / len(cand)
