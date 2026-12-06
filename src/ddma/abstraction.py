@@ -97,7 +97,9 @@ class SymbolicAbstraction:
     ----------
     state_partition : RectangularPartition of X.
     input_partition : RectangularPartition of U, or (roadmap M1.3) a
-        :class:`ddma.FinitePointPartition` of a finite input set. Input ``p`` then stands for
+        :class:`ddma.FinitePointPartition` of a finite input set (or any partition of the
+        protocol :class:`ddma.core.Partition` with :class:`ddma.core.BoxCells` whose cells
+        are points). Input ``p`` then stands for
         the single input ``u_p``: models are evaluated on the box ``[u_p, u_p]`` and a grid
         map on the cell of its input grid that contains ``u_p``, so the map's partition only
         has to match the state partition. When the whole successor box (the enclosure of g
@@ -152,15 +154,25 @@ class SymbolicAbstraction:
         self.X = state_partition
         self.U = input_partition
         self.sim_map = sim_map
-        # inputs (roadmap M1.3): a rectangular partition, or a finite point partition, whose
-        # cells are the degenerate boxes [u, u]
-        from .core.partitions import FinitePointPartition
+        # inputs (roadmap M1.3): a rectangular partition, or any partition of the protocol
+        # with box cells whose cells are points, the degenerate boxes [u, u] (M1 review D6;
+        # FinitePointPartition is one)
+        from .core.capabilities import has as _has
+        from .core.partitions import BoxCells, Partition
 
         self._grid_inputs = isinstance(self.U, RectangularPartition)
-        if not self._grid_inputs and not isinstance(self.U, FinitePointPartition):
-            raise TypeError(
-                "input_partition must be a RectangularPartition or a FinitePointPartition"
-            )
+        if not self._grid_inputs:
+            if not (isinstance(self.U, Partition) and _has(self.U, BoxCells)):
+                raise TypeError(
+                    "input_partition must be a RectangularPartition or a partition with box "
+                    "cells (ddma.core.Partition and BoxCells), e.g. a FinitePointPartition"
+                )
+            u_lo, u_hi = self.U.cell_boxes(np.arange(self.U.n_cells))
+            if not np.array_equal(u_lo, u_hi):
+                raise NotImplementedError(
+                    "an input partition that is not a grid must have point cells: no result "
+                    "of the theory register covers other cells yet (R-0011 covers points)"
+                )
         n, nu = self.X.ndim, self.U.ndim
         self.features = list(range(n + nu)) if features is None else list(features)
         # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map

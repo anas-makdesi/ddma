@@ -214,34 +214,64 @@ class Identity:
         return {"type": "witness", "name": self.name}
 
 
+def _covers(partition, x) -> np.ndarray:
+    """Per row of ``x``: whether the partition has a cell containing it. Uses the
+    partition's ``covers`` when it has one, else asks ``index_of`` row by row (a partition
+    of the protocol raises ValueError outside its cells)."""
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    f = getattr(partition, "covers", None)
+    if f is not None:
+        return np.asarray(f(x), dtype=bool).reshape(-1)
+    out = np.ones(x.shape[0], dtype=bool)
+    for i, row in enumerate(x):
+        try:
+            partition.index_of(row[None, :])
+        except ValueError:
+            out[i] = False
+    return out
+
+
+def _partition_shape(partition) -> list:
+    """The partition's grid shape when it has one, else ``[n_cells]`` (one flat axis)."""
+    shape = getattr(partition, "shape", None)
+    return list(shape) if shape is not None else [int(partition.n_cells)]
+
+
 @dataclass(frozen=True, eq=False)
 class CellMembership:
     """:math:`R = \\{(x, q) : x \\in X_q\\}` for a partition of the state space (thesis,
     proof of Thm. 3, which writes the pairs as :math:`(q, x)`). Functional: :math:`q(x)` is
-    the flat (C-order) index of the cell of :math:`x`, as located by the partition, so a
-    point on a cell boundary belongs to one cell only."""
+    the flat index of the cell of :math:`x` (C order for a grid), as the partition's
+    ``index_of`` gives it, so a point on a cell boundary belongs to one cell only.
+
+    Any partition of the protocol :class:`~ddma.core.Partition` works (M1 review D6):
+    membership asks the partition's ``covers`` when it has one, else ``index_of``."""
 
     partition: Any
     name: str = field(default="cell_membership", init=False)
 
     def abstract_state(self, x_c):
-        """Flat index of the cell of each row of ``x_c`` (an int for one point)."""
+        """Flat index of the cell of each row of ``x_c`` (an int for one point); a point no
+        cell contains raises ValueError ("outside")."""
         x = np.asarray(x_c, dtype=float)
         single = x.ndim <= 1
-        P = self.partition
-        idx = np.ravel_multi_index(tuple(P.locate(np.atleast_2d(x)).T), P.shape)
+        X = np.atleast_2d(x)
+        if not np.all(_covers(self.partition, X)):
+            raise ValueError("some points lie outside the partitioned set")
+        idx = np.asarray(self.partition.index_of(X)).reshape(-1)
         return int(idx[0]) if single else idx
 
     def contains(self, x_c, x_a) -> bool:
-        """True when ``x_c`` lies in the partition's box and its cell is ``x_a``."""
+        """True when ``x_c`` lies in a cell of the partition and that cell is ``x_a``."""
         x = np.atleast_2d(np.asarray(x_c, dtype=float))
-        if not np.all(self.partition.contains(x)):
+        if not np.all(_covers(self.partition, x)):
             return False
         return bool(np.all(self.abstract_state(x) == np.asarray(x_a)))
 
     def to_dict(self) -> dict:
-        """Plain-data form (MATLAB parity); the partition by its shape."""
-        return {"type": "witness", "name": self.name, "shape": list(self.partition.shape)}
+        """Plain-data form (MATLAB parity); the partition by its shape (``[n_cells]`` for a
+        partition with no grid shape)."""
+        return {"type": "witness", "name": self.name, "shape": _partition_shape(self.partition)}
 
 
 @dataclass(frozen=True, eq=False)
@@ -336,8 +366,9 @@ class CellInputs:
         return self.partition.cell(int(u_a))
 
     def to_dict(self) -> dict:
-        """Plain-data form (MATLAB parity); the partition by its shape."""
-        return {"type": "interface", "name": self.name, "shape": list(self.partition.shape)}
+        """Plain-data form (MATLAB parity); the partition by its shape (``[n_cells]`` for a
+        partition with no grid shape)."""
+        return {"type": "interface", "name": self.name, "shape": _partition_shape(self.partition)}
 
 
 @dataclass(frozen=True, eq=False)

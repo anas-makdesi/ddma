@@ -244,9 +244,17 @@ def _sys_box(partition) -> Box:
 
 def _input_space(partition):
     """The concrete input set behind an input partition: its box for a rectangular
-    partition, the finite set itself for a finite point partition (roadmap M1.3)."""
+    partition, the finite set itself for a finite point partition (roadmap M1.3), and for
+    another partition with point cells the finite set of its points (M1 review D6)."""
     finite = getattr(partition, "set", None)
-    return finite if isinstance(finite, FiniteSet) else _sys_box(partition)
+    if isinstance(finite, FiniteSet):
+        return finite
+    from .. import RectangularPartition
+
+    if isinstance(partition, RectangularPartition):
+        return _sys_box(partition)
+    lo, _ = partition.cell_boxes(np.arange(partition.n_cells))
+    return FiniteSet(lo)
 
 
 #: notes on a guarantee whose abstraction has a finite input set (roadmap M1.3): grid map

@@ -52,6 +52,11 @@ class Partition(Protocol):
         ...
 
 
+# Optional member of a partition: ``covers(x)``, per row of ``x`` whether some cell contains
+# it. Consumers (e.g. :class:`ddma.core.CellMembership`) use it when present and otherwise
+# ask ``index_of``, which raises ValueError for a point no cell contains.
+
+
 @register_capability
 @runtime_checkable
 class BoxCells(Protocol):
@@ -122,6 +127,10 @@ class FinitePointPartition:
         return f"FinitePointPartition(n_cells={self.n_cells}, ndim={self.ndim})"
 
     # ------------------------------------------------------------------ protocol
+    def covers(self, x) -> np.ndarray:
+        """Per row of ``x``: whether it is one of the points (exact equality)."""
+        return np.asarray(self.set.contains(x), dtype=bool).reshape(-1)
+
     def index_of(self, x) -> np.ndarray:
         """Flat index of each point of ``x``; a point that is not one of the cells raises
         ``ValueError`` (membership is exact equality, as in :class:`FiniteSet`)."""
