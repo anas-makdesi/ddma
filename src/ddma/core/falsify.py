@@ -40,7 +40,7 @@ import numpy as np
 
 from .abstractions import Abstraction
 from .relations import FunctionalWitness, functional_image
-from .sets import Box
+from .sets import Box, FiniteSet
 
 __all__ = ["Counterexample", "FalsificationReport", "check_relation"]
 
@@ -139,12 +139,15 @@ def _related(witness, x_c, abstract_states):
 
 def _concrete_inputs(answer, k, rng):
     """``k`` concrete inputs from an interface answer: its centre first, then uniform
-    samples (a Box); the point itself (a point)."""
+    samples (a Box); all points of a FiniteSet with at most ``k`` of them; the point
+    itself (a point)."""
     if isinstance(answer, Box):
         pts = [0.5 * (answer.lo + answer.hi)]
         if k > 1:
             pts += list(answer.sample(rng, k - 1))
         return pts
+    if isinstance(answer, FiniteSet) and len(answer) <= k:  # a few points: all of them
+        return list(answer.points)
     if hasattr(answer, "sample"):
         return list(answer.sample(rng, k))
     return [answer]

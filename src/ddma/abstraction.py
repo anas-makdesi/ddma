@@ -88,7 +88,14 @@ class SymbolicAbstraction:
 
     Parameters
     ----------
-    state_partition, input_partition : RectangularPartition of X and U.
+    state_partition : RectangularPartition of X.
+    input_partition : RectangularPartition of U, or (roadmap M1.3) a
+        :class:`ddma.FinitePointPartition` of a finite input set. Input ``p`` then stands for
+        the single input ``u_p``: models are evaluated on the box ``[u_p, u_p]`` and a grid
+        map on the cell of its input grid that contains ``u_p``, so the map's partition only
+        has to match the state partition. When the whole successor box (the enclosure of g
+        included) is constant in the input on each input cell, the cell centres give the
+        same abstraction as the cells.
     sim_map : PartitionedSimulatingMap of f + D. Its inputs are the coordinates
         ``features`` of the stacked vector (x, u) (default: all of them), and its
         partition must be the projection of state_partition x input_partition on
@@ -138,6 +145,15 @@ class SymbolicAbstraction:
         self.X = state_partition
         self.U = input_partition
         self.sim_map = sim_map
+        # inputs (roadmap M1.3): a rectangular partition, or a finite point partition, whose
+        # cells are the degenerate boxes [u, u]
+        from .core.partitions import FinitePointPartition
+
+        self._grid_inputs = isinstance(self.U, RectangularPartition)
+        if not self._grid_inputs and not isinstance(self.U, FinitePointPartition):
+            raise TypeError(
+                "input_partition must be a RectangularPartition or a FinitePointPartition"
+            )
         n, nu = self.X.ndim, self.U.ndim
         self.features = list(range(n + nu)) if features is None else list(features)
         # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map
@@ -150,13 +166,16 @@ class SymbolicAbstraction:
 
             full = features is not None and list(features) == list(range(n + nu))
             self._box_dyn = as_box_dynamics(sim_map, g_bounds, None if full else features)
-        else:
+        p_sub = None  # subscripts of the input cells in the grid of sim_map
+        if self._box_dyn is None and self._grid_inputs:
             joint = RectangularPartition.product(self.X, self.U)
             if not joint.project(self.features).same_as(sim_map.partition):
                 raise ValueError(
                     "sim_map.partition must equal the state x input partition restricted to "
                     "features"
                 )
+        elif self._box_dyn is None:
+            p_sub = self._input_subscripts(sim_map.partition, n)
         is_model = hasattr(sim_map, "successor_bounds") or self._box_dyn is not None
         if (
             hasattr(sim_map, "successor_bounds")
@@ -196,9 +215,15 @@ class SymbolicAbstraction:
         kmax = max(self.X.shape)
         self.index_dtype = np.uint8 if kmax <= 256 else (np.uint16 if kmax <= 65536 else np.int32)
         self._q_all = self.X.all_indices()
-        self._p_all = self.U.all_indices()
         self._xq_lo, self._xq_hi = self.X.cell_bounds(self._q_all)
-        self._up_lo, self._up_hi = self.U.cell_bounds(self._p_all)
+        if self._grid_inputs:
+            self._p_all = self.U.all_indices()
+            self._up_lo, self._up_hi = self.U.cell_bounds(self._p_all)
+        else:
+            # input cell p is read at the grid cell p_sub[p] of the map (zeros when the
+            # model has no grid); the model is evaluated on the box of the input cell
+            self._p_all = np.zeros((npi, nu), dtype=np.intp) if p_sub is None else p_sub
+            self._up_lo, self._up_hi = self.U.cell_boxes(np.arange(npi))
         self.lazy = bool(lazy)
         self.n_evaluated = 0  # state-input pairs evaluated by pair_boxes
         if backend not in ("auto", "cpp", "numpy"):
@@ -218,6 +243,41 @@ class SymbolicAbstraction:
         self.enabled = np.zeros((nq, npi), dtype=bool)
         self._fill_rows(np.arange(nq))
 
+    def _input_subscripts(self, grid: RectangularPartition, n: int) -> np.ndarray:
+        """Subscripts (|P|, nu) of the input cells of a non-grid input partition in the
+        input coordinates of ``grid`` (the partition of the map, on ``features``).
+
+        The state coordinates of ``grid`` must be those of the state partition. Each input
+        cell box must lie in one cell of ``grid`` (always true for points inside its box),
+        so that the map's bound on that grid cell holds on the input cell. Coordinates the
+        map does not use get subscript 0.
+        """
+        nu = self.U.ndim
+        if grid.ndim != len(self.features):
+            raise ValueError("sim_map.partition must have one axis per entry of features")
+        lo, hi = self.U.cell_boxes(np.arange(self.U.n_cells))
+        sub = np.zeros((self.U.n_cells, nu), dtype=np.intp)
+        for k, j in enumerate(self.features):
+            e = grid.edges[k]
+            if j < n:
+                if not (e.shape == self.X.edges[j].shape and np.array_equal(e, self.X.edges[j])):
+                    raise ValueError(
+                        "sim_map.partition must equal the state partition on the state "
+                        "coordinates of features"
+                    )
+                continue
+            a, b = lo[:, j - n], hi[:, j - n]
+            if np.any(a < e[0]) or np.any(b > e[-1]):
+                raise ValueError("some input cells lie outside the input box of sim_map")
+            ia = np.clip(grid.search(k, a, "right") - 1, 0, e.size - 2)
+            ib = np.clip(grid.search(k, b, "right") - 1, 0, e.size - 2)
+            if np.any(ia != ib):
+                raise ValueError(
+                    "every input cell must lie in one cell of the input grid of sim_map"
+                )
+            sub[:, j - n] = ia
+        return sub
+
     def as_abstraction(self, system=None, model_guarantee=None):
         """The record view of this abstraction (roadmap M1.1): a
         :class:`ddma.core.Abstraction` from the real system to the finite one.
@@ -227,8 +287,12 @@ class SymbolicAbstraction:
         composed from its two steps (``.steps``): the identity between :math:`T_{data}` and
         :math:`T_{sys}` (thesis Prop. 15) and cell membership between :math:`T_{symb}` and
         :math:`T_{data}`, with outputs :math:`Y = Q`. The second step is two-sided when
-        g = 0 and no ``assumption`` box is set (Thm. 3, item 2). For a model with
-        ``successor_bounds`` it is the single step :math:`T_{symb} \\preceq_{AS} T_{sys}`,
+        the map is a partitioned simulating map with no empty bound, g = 0, no ``assumption``
+        box is set and the inputs are a grid (Thm. 3, item 2). With a finite input set
+        (:class:`ddma.FinitePointPartition`) the systems have that set as inputs and the cell
+        step is one-sided and new and unproven (Concepts page). For a model with
+        ``successor_bounds`` (or of the model contract) it is the single step
+        :math:`T_{symb} \\preceq_{AS} T_{sys}`,
         marked new and unproven ([elementary], Concepts page). An ``assumption`` box makes
         the guarantee conditional on an environment assumption.
 

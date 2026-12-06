@@ -2,13 +2,13 @@ function [ok, F, L] = pair_boxes(A, S, q, p)
 %PAIR_BOXES Successor boxes of state-input pairs (q(k), p(k)) (1-based column vectors):
 %   ok(k) whether the pair is enabled, F/L (k x nx, 0-based) the first/last successor
 %   cells. Shared by the eager abstraction (all pairs) and the lazy one (on demand).
-Xedges = A.Xedges; Uedges = A.Uedges;
+Xedges = A.Xedges;
 nx = numel(Xedges);
 g_bounds = A.opts.g_bounds; features = A.opts.features; assumption = A.opts.assumption;
 k = numel(q);
-qs = ddma.all_subs_of(A.shapeX, q); ps = ddma.all_subs_of(A.shapeU, p);
+qs = ddma.all_subs_of(A.shapeX, q); ps = ddma.internal.input_subs(A, p);
 [xlo, xhi] = ddma.cell_bounds(Xedges, qs);
-[ulo, uhi] = ddma.cell_bounds(Uedges, ps);
+[ulo, uhi] = ddma.internal.input_boxes(A, p);
 if isstruct(S) && isfield(S, 'successor_box')
     % model contract (M1.2): the model gives the successor boxes, g included
     [lo, hi] = S.successor_box(xlo, xhi, ulo, uhi);

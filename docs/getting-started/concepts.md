@@ -694,6 +694,31 @@ partition (tested in both languages; not bit for bit when that map is stored wit
 taken in the order of each output (ddma's extension, see `ddma._signs`). Grid maps keep their
 compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
 
+**Finite input sets (roadmap M1.3).** The inputs of an abstraction may be a finite set
+$U = \{u_1, \dots, u_k\}$ of points (the modes of a switched system, chosen input values)
+instead of a grid of cells: {class}`ddma.FinitePointPartition` partitions $U$ into the
+singletons $U_p = \{u_p\}$ ({class}`ddma.core.FiniteSet`; the protocol
+{class}`ddma.core.Partition` has the grid and the point set as its two instances). Models are
+evaluated on the degenerate box $[u_p, u_p]$, and a grid map $\sigma$ at the grid cell $c(p)$
+that contains $u_p$ (half-open cells, as in thesis Sec. 2.2.1). For a grid map the argument is
+the proof of thesis Thm. 3 with these singletons as input cells: $T_{\text{data}}$ and
+$T_{\text{sys}}$ have the input set $U$, and Prop. 15 holds for them because its proof works
+point by point in $(x, u)$; for $x \in X_q$, $S(x, u_p) = \sigma(q, c(p))$ because $S = \sigma
+\circ \phi$, and $G(q, p)$ bounds $g$ on $X_q \times \{u_p\}$, so (4.15) holds with
+$u = u_p$. For a model of the contract there is no $T_{\text{data}}$: its box over
+$X_q \times \{u_p\}$ contains every successor, which gives
+$T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ by the [elementary] argument above. Both
+adaptations are ddma's own (**new and unproven**, [elementary]); the record marks the cell
+step so and one-sided (the bisimulation of item 2 should carry over in the same way when
+$g = 0$, but it is not claimed). When the whole successor box, the enclosure of $g$
+included, is constant in $u$ on each input cell, the cell centres give the same abstraction
+as the cells (tested in both languages). When it is an inclusion-monotone interval extension
+(a grid map with $g = 0$ or affine $g$; the minimal simulating map, whose bounds are monotone
+in $z$, with $g = 0$ or affine $g$) and the point's box is not empty, each point's successor
+box lies in the box of its cell, so the centres enable at least the pairs the cells enable,
+with fewer successors. With inconsistent data a point's box can be empty while its cell's is
+not; then that pair is disabled for the point.
+
 **Refining a controller and testing a relation in code (roadmap M1.1b).**
 {func}`ddma.core.refine` turns a controller for the abstract system into one for the concrete
 system through the relation of an {class}`~ddma.core.Abstraction`. It follows Tabuada 2009,

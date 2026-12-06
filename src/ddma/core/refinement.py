@@ -46,7 +46,7 @@ import numpy as np
 from .abstractions import Abstraction
 from .guarantees import Citation, ClosedLoopSimulated, Guarantee
 from .relations import Equal, FunctionalWitness, RelationError, functional_image
-from .sets import Box
+from .sets import Box, FiniteSet
 
 __all__ = ["AbstractController", "RefinedController", "refine", "REFINABLE_KINDS"]
 
@@ -76,11 +76,14 @@ class AbstractController(Protocol):
 
 
 def _pick_point(answer, pick: str, rng):
-    """One concrete input from an interface answer (a point, a Box, or a sampleable set)."""
+    """One concrete input from an interface answer (a point, a Box, a finite set, or a
+    sampleable set)."""
     if isinstance(answer, Box):
         if pick == "random":
             return answer.sample(rng, 1)[0]
         return 0.5 * (answer.lo + answer.hi)
+    if pick != "random" and isinstance(answer, FiniteSet):  # finite set of points: the first
+        return answer.points[0]
     if hasattr(answer, "contains"):  # a set other than a box
         if pick == "random" and hasattr(answer, "sample"):
             return np.asarray(answer.sample(rng, 1))[0]

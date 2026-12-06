@@ -11,7 +11,7 @@ if nargin < 7, stop_in = []; end
 if nargin < 8, nominal = []; end
 Xlo = cellfun(@(e) e(1), A.Xedges(:)'); Xhi = cellfun(@(e) e(end), A.Xedges(:)');
 x = x0(:)';
-xs = x; us = zeros(0, numel(A.Uedges));
+xs = x; us = zeros(0, ddma.internal.input_dim(A));
 for k = 1:n_steps
     if ~isempty(stop_in) && all(x >= Xlo & x <= Xhi)
         q = ddma.flat_index(A.shapeX, ddma.locate(A.Xedges, x));

@@ -11,12 +11,33 @@ function a = as_abstraction(A, S, sys)
 %   arrays of A are not read. For a model of the M1.2 contract (S.successor_box, e.g.
 %   ddma.msm_dynamics) it is the single step T_symb <=_AS T_sys, marked new and unproven
 %   ([elementary], Concepts page), as in Python. a.abstract (T_symb) has the finite dynamics handles
-%   enabled(q) and successors(q, p) (M1.1b). Python SymbolicAbstraction.as_abstraction().
+%   enabled(q) and successors(q, p) (M1.1b). With a finite input set (ddma.point_partition,
+%   M1.3) the concrete systems have the finite set as inputs, the cell step is one-sided and
+%   marked new and unproven, and the interface answers the point. Python
+%   SymbolicAbstraction.as_abstraction().
 THESIS = 'makdesi2023thesis';
 Xe = A.Xedges; Ue = A.Uedges;
-nx = numel(Xe);
+nx = numel(Xe); nu = ddma.internal.input_dim(A);
 lo = cellfun(@(e) e(1), Xe); hi = cellfun(@(e) e(end), Xe);
-ulo = cellfun(@(e) e(1), Ue); uhi = cellfun(@(e) e(end), Ue);
+points = isfield(A, 'Upoints') && ~isempty(A.Upoints);
+finite_note = '';
+if points
+    % finite input set (roadmap M1.3): T_sys and T_data have the finite set as inputs
+    Uset = ddma.finite_set(A.Upoints);
+    Ue = ddma.point_partition(Uset);
+    if isfield(S, 'successor_box')
+        finite_note = ['[elementary] finite input set: the model''s box over X_q x {u_p} ' ...
+            'contains every successor; T_sys has input set U'];
+    else
+        finite_note = ['[elementary] finite input set: the proof of thesis Thm. 3 applied ' ...
+            'to the partition of the finite input set U into singletons {u_p}, with ' ...
+            'S = sigma o phi read at the grid cell that contains u_p and g bounded on ' ...
+            'X_q x {u_p}; T_sys and T_data have input set U'];
+    end
+else
+    ulo = cellfun(@(e) e(1), Ue); uhi = cellfun(@(e) e(end), Ue);
+    Uset = ddma.box(ulo, uhi);
+end
 W = [];
 if isfield(S, 'd_lo')
     dlo = S.d_lo(:)'; dhi = S.d_hi(:)';
@@ -24,7 +45,7 @@ if isfield(S, 'd_lo')
     W = ddma.uncertainty('support', ddma.box(dlo, dhi));
 end
 if nargin < 3 || isempty(sys)
-    sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', ddma.box(ulo, uhi), ...
+    sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', Uset, ...
         'disturbance', W, 'name', 'T_sys');
 end
 Q = ddma.index_set(prod(A.shapeX));
@@ -32,7 +53,7 @@ cells = ddma.witness('cell_membership', Xe);
 sysq = sys; sysq.output_space = Q; sysq.output = cells.abstract_state;
 sysq.output_name = 'abstract_state';
 % S already contains the disturbance (Delta_data = S + g, thesis Eq. 4.9)
-tdata = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', ddma.box(ulo, uhi), ...
+tdata = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', Uset, ...
     'output_space', Q, 'output', cells.abstract_state, 'name', 'T_data', ...
     'class', 'DataDrivenSystem');
 % Thm. 3 is stated for a simulating map of the thesis (ddma.fit); a bd_fit map is an
@@ -68,7 +89,7 @@ if isfield(S, 'successor_box')
         'witness', cells, 'interface', ddma.interface('cell_inputs', Ue), 'two_sided', false);
     extra = {};
     if isfield(S, 'msm_dynamics')
-        if ~isempty(S.features) && ~isequal(S.features(:)', 1:(nx + numel(Ue)))
+        if ~isempty(S.features) && ~isequal(S.features(:)', 1:(nx + nu))
             extra{end + 1} = ddma.assumption('sparsity', 'statement', ...
                 'f depends only on the (x, u) coordinates ''features''', ...
                 'parameters', struct('features', S.features - 1));
@@ -81,8 +102,9 @@ if isfield(S, 'successor_box')
     g = ddma.guarantee(rel_claim(cr), 'assumptions', [env, extra], 'sources', ...
         {ddma.citation(THESIS, 'Thm. 3, first part of the proof (adapted)')}, ...
         'status', 'new_unproven', 'depends_on', {gm}, 'note', ...
-        ['[elementary] T_symb <=_AS T_sys directly: the successor bounds contain every true ' ...
-         'successor of every x in X_q under every u in U_p (Concepts page)']);
+        strjoin([{['[elementary] T_symb <=_AS T_sys directly: the successor bounds contain ' ...
+         'every true successor of every x in X_q under every u in U_p (Concepts page)']}, ...
+         nonempty(finite_note)], '; '));
     a = ddma.abstraction_record(sysq, tsymb, cr, {g}, symb_method);
     return
 end
@@ -93,9 +115,9 @@ g1 = ddma.guarantee(rel_claim(ident), 'sources', {ddma.citation(THESIS, 'Prop. 1
 step1 = ddma.abstraction_record(sysq, tdata, ident, {g1}, ...
     ddma.method_record('ddma.DataDrivenSystem', {ddma.citation(THESIS, 'Eq. 4.8, 4.9')}));
 g_known = ~isempty(A.opts.g_bounds);
-two = is_fit && ~g_known && isempty(env) && all(S.lower(:) <= S.upper(:));
+two = is_fit && ~points && ~g_known && isempty(env) && all(S.lower(:) <= S.upper(:));
 extra = {};
-if ~isequal(A.opts.features(:)', 1:(nx + numel(Ue)))
+if ~isequal(A.opts.features(:)', 1:(nx + nu))
     extra{end + 1} = ddma.assumption('sparsity', 'statement', ...
         'f depends only on the (x, u) coordinates ''features''', ...
         'parameters', struct('features', A.opts.features - 1));
@@ -107,8 +129,10 @@ end
 cr = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...
     'witness', cells, 'interface', ddma.interface('cell_inputs', Ue), 'two_sided', two);
 if two, item = 'Thm. 3, item 2'; else, item = 'Thm. 3, item 1'; end
+if points, item = [item, ' (proof adapted)']; end
 notes = {};
 if ~isempty(adapted), notes{end + 1} = adapted; end
+if points, notes{end + 1} = finite_note; end
 if ~isempty(env)
     notes{end + 1} = ['assume-guarantee reading: successors are clipped to the assumption ' ...
         'box, so Delta_symb is not (4.13) and Thm. 3 does not apply as stated; no source ' ...
@@ -119,6 +143,10 @@ g2 = ddma.guarantee(rel_claim(cr), 'assumptions', [env, extra], ...
     'sources', {ddma.citation(THESIS, item)}, 'status', st2, 'note', strjoin(notes, '; '));
 step2 = ddma.abstraction_record(tdata, tsymb, cr, {g2}, symb_method);
 a = ddma.compose(step1, step2);
+end
+
+function c = nonempty(s)
+if isempty(s), c = {}; else, c = {s}; end
 end
 
 function c = rel_claim(r)

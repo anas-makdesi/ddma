@@ -8,7 +8,7 @@ function [ok, F, L] = abs_mex(A, S, q, p, paired, glo, ghi)
 %   calls) do not pay for the whole grid.
 nx = numel(A.Xedges);
 q = q(:); p = p(:);
-qs = ddma.all_subs_of(A.shapeX, q); ps = ddma.all_subs_of(A.shapeU, p);
+qs = ddma.all_subs_of(A.shapeX, q); ps = ddma.internal.input_subs(A, p);
 features = A.opts.features;
 if isfield(S, 'features') && ~isempty(S.features)
     G = repmat(struct('offq', [], 'offp', [], 'lo', [], 'hi', [], 'outs', []), 1, numel(S.raw));

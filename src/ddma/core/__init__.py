@@ -5,7 +5,8 @@ interface spec of 6 Dec 2026. The definitions these records carry are on the Con
 (Definitions), each with its source; the record design itself is new. :func:`refine` turns an
 abstract controller into a concrete one through the relation, and :func:`check_relation` tries
 to refute a claimed relation by sampling (M1.1b). The model contract (M1.2,
-:mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction. Today's
+:mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
+partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set. Today's
 grid pipeline is the first instance:
 :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
 T_{data} \\preceq_{AS} T_{sys}` of thesis Thm. 3, and every model, controller and envelope has a
@@ -41,6 +42,7 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
+from .partitions import BoxCells, FinitePointPartition, Partition
 from .refinement import AbstractController, RefinedController, refine
 from .relations import (
     CellInputs,
@@ -62,7 +64,16 @@ from .relations import (
     relation_kind,
     relation_kinds,
 )
-from .sets import Box, BoxBounded, Enumerable, Euclidean, IndexSet, Sampleable, SetLike
+from .sets import (
+    Box,
+    BoxBounded,
+    Enumerable,
+    Euclidean,
+    FiniteSet,
+    IndexSet,
+    Sampleable,
+    SetLike,
+)
 from .systems import DataDrivenSystem, FiniteSystem, System, UnknownSystem, with_output
 from .timedomain import (
     ContinuousTime,
@@ -81,6 +92,7 @@ __all__ = [
     "Assumption",
     "Box",
     "BoxBounded",
+    "BoxCells",
     "BoxDynamics",
     "CellInputs",
     "CellMembership",
@@ -99,6 +111,8 @@ __all__ = [
     "ErrorBound",
     "Euclidean",
     "FalsificationReport",
+    "FiniteSet",
+    "FinitePointPartition",
     "FiniteSystem",
     "FunctionalWitness",
     "Guarantee",
@@ -110,6 +124,7 @@ __all__ = [
     "Method",
     "ModelContainment",
     "OutputMatch",
+    "Partition",
     "Precision",
     "ReachSetInclusion",
     "RefinedController",

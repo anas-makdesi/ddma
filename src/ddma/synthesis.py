@@ -136,13 +136,13 @@ class Controller:
         ``pick`` = "center" (centre of the first allowed cell), "random" (uniform in a
         random allowed cell), or "min_norm" (the allowed cell centre with smallest norm).
         Any point of an allowed cell is admissible. Returns None outside the domain.
+        With a finite input set (:class:`ddma.FinitePointPartition`) the cells are points,
+        so every pick returns one of the allowed points.
         """
         ps = self.input_cells(x)
         if ps.size == 0:
             return None
-        U = self.abstraction.U
-        idx = np.stack(np.unravel_index(ps, U.shape), axis=1)
-        lo, hi = U.cell_bounds(idx)
+        lo, hi = self.abstraction.U.cell_boxes(ps)
         if pick == "random":
             rng = np.random.default_rng() if rng is None else rng
             k = rng.integers(ps.size)
@@ -156,14 +156,14 @@ class Controller:
         """Safety filter: the admissible input closest to ``u_desired`` (Euclidean).
 
         Returns ``u_desired`` unchanged when it lies in an allowed input cell, the
-        nearest point of the allowed cells otherwise, and None outside the domain.
+        nearest point of the allowed cells otherwise, and None outside the domain. With a
+        finite input set the answer is the nearest allowed point.
         """
         ps = self.input_cells(x)
         if ps.size == 0:
             return None
-        U = self.abstraction.U
         u = np.asarray(u_desired, dtype=float).ravel()
-        lo, hi = U.cell_bounds(np.stack(np.unravel_index(ps, U.shape), axis=1))
+        lo, hi = self.abstraction.U.cell_boxes(ps)
         # keep a margin inside each cell so the returned point is not on a boundary
         # that belongs to a neighbouring (possibly forbidden) half-open cell
         eps = 1e-9 * (hi - lo)

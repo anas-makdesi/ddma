@@ -288,20 +288,19 @@ class SameInput:
 class CellInputs:
     """Any :math:`u \\in U_p` answers the input cell :math:`p` (proof of thesis Thm. 3).
 
-    :meth:`concrete_inputs` returns the cell :math:`U_p` as a :class:`~ddma.core.Box`.
+    :meth:`concrete_inputs` returns the cell :math:`U_p`: a :class:`~ddma.core.Box` for a
+    :class:`ddma.RectangularPartition`, the one-point :class:`~ddma.core.FiniteSet`
+    :math:`\\{u_p\\}` for a :class:`ddma.FinitePointPartition` (roadmap M1.3), and in general
+    ``partition.cell(p)``.
     """
 
     partition: Any
     name: str = field(default="cell_inputs", init=False)
 
     def concrete_inputs(self, x_c, x_a, u_a):
-        """The input cell :math:`U_p` of the flat index ``u_a``, as a box."""
-        from .sets import Box
-
-        P = self.partition
-        idx = np.array(np.unravel_index(int(u_a), P.shape))[None, :]
-        lo, hi = P.cell_bounds(idx)
-        return Box(lo[0], hi[0])
+        """The input cell :math:`U_p` of the flat index ``u_a`` (a box for a rectangular
+        partition, as ``partition.cell``)."""
+        return self.partition.cell(int(u_a))
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity); the partition by its shape."""

@@ -5,7 +5,10 @@ A partition is given, for every coordinate i, by strictly increasing edges
     lo_i = e_i[0] < e_i[1] < ... < e_i[K_i] = hi_i,
 
 which define the K_i intervals [e_i[j], e_i[j+1]) (the last one closed). Cells are
-products of such intervals and are indexed by integer tuples q = (q_1, ..., q_n).
+products of such intervals and are indexed by integer tuples q = (q_1, ..., q_n), or by flat
+indices in C order. A rectangular partition is an instance of the partition protocol
+:class:`ddma.core.Partition` (roadmap M1.3), with the box capability
+:class:`ddma.core.BoxCells`.
 """
 
 from __future__ import annotations
@@ -190,6 +193,47 @@ class RectangularPartition:
         lo = np.stack(np.meshgrid(*[e[:-1] for e in self.edges], indexing="ij"), axis=-1)
         hi = np.stack(np.meshgrid(*[e[1:] for e in self.edges], indexing="ij"), axis=-1)
         return lo, hi
+
+    # ------------------------------------------------------------------ partition protocol
+    def index_of(self, x) -> np.ndarray:
+        """Flat cell index (C order) of each point of ``x`` (N, n); points outside
+        [lo, hi] raise ValueError. Protocol :class:`ddma.core.Partition`."""
+        return np.ravel_multi_index(tuple(self.locate(x).T), self.shape)
+
+    def cell(self, q):
+        """The closure of cell ``q`` (flat index) as a :class:`ddma.core.Box`.
+
+        The cell itself is half-open (see the module docstring); the box is its closed hull.
+        """
+        from .core.sets import Box
+
+        lo, hi = self.cell_boxes([q])
+        return Box(lo[0], hi[0])
+
+    def cell_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
+        """Lower and upper corners (k, n) of the cells with flat indices ``q``. Capability
+        :class:`ddma.core.BoxCells`."""
+        q = np.asarray(q, dtype=np.intp).reshape(-1)
+        return self.cell_bounds(np.stack(np.unravel_index(q, self.shape), axis=1))
+
+    def cells_meeting(self, S) -> np.ndarray:
+        """Flat indices (sorted) of the cells that meet the box hull of ``S``.
+
+        ``S`` needs a box hull (:class:`ddma.core.BoxBounded`, e.g. a
+        :class:`ddma.core.Box`). Cells are half-open as in :meth:`box_to_cells`, so for a box
+        the answer is exact; for other sets it is a superset of the cells meeting ``S``.
+        """
+        if not hasattr(S, "box_hull"):
+            raise TypeError("cells_meeting needs a set with a box hull (BoxBounded)")
+        h = S.box_hull()
+        a = np.maximum(np.asarray(h.lo, float), self.lo)
+        b = np.minimum(np.asarray(h.hi, float), self.hi)
+        if np.any(a > b):
+            return np.array([], dtype=np.intp)
+        first, last = self.box_to_cells(a[None, :], b[None, :])
+        ranges = [np.arange(f, g + 1) for f, g in zip(first[0], last[0])]
+        grid = np.meshgrid(*ranges, indexing="ij")
+        return np.sort(np.ravel_multi_index(tuple(m.ravel() for m in grid), self.shape))
 
     def box_to_cells(self, a, b) -> tuple[np.ndarray, np.ndarray]:
         """Index range of the cells that intersect the closed boxes [a, b].
