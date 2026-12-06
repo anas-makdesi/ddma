@@ -782,5 +782,227 @@
   "depends_on": [],
   "conditional": false,
   "overall_confidence": 1.0
+ },
+ "refine_falsify": {
+  "inputs": [
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   0.16666666666666666,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0,
+   -1.0
+  ],
+  "guarantee": {
+   "claim": {
+    "kind": "closed_loop_simulated"
+   },
+   "status": "new_unproven",
+   "confidence": 1.0,
+   "sources": [
+    {
+     "key": "tabuada2009verification",
+     "location": "Prop. 8.7, Sec. 8.2"
+    },
+    {
+     "key": "tabuada2009verification",
+     "location": "Def. 6.1, Prop. 6.3"
+    },
+    {
+     "key": "tabuada2009verification",
+     "location": "Prop. 4.9"
+    }
+   ],
+   "assumptions": [],
+   "depends_on": [
+    {
+     "claim": {
+      "kind": "relation_holds",
+      "relation": "alternating_simulation",
+      "left": "abstract"
+     },
+     "status": "published",
+     "confidence": 1.0,
+     "sources": [
+      {
+       "key": "tabuada2009verification",
+       "location": "Prop. 4.23"
+      }
+     ],
+     "assumptions": [],
+     "depends_on": [
+      {
+       "claim": {
+        "kind": "relation_holds",
+        "relation": "alternating_simulation",
+        "left": "abstract"
+       },
+       "status": "published",
+       "confidence": 1.0,
+       "sources": [
+        {
+         "key": "makdesi2023thesis",
+         "location": "Prop. 15"
+        }
+       ],
+       "assumptions": [],
+       "depends_on": [
+        {
+         "claim": {
+          "kind": "model_containment"
+         },
+         "status": "published",
+         "confidence": 1.0,
+         "sources": [
+          {
+           "key": "makdesi2024datadriven",
+           "location": "Thm. 2"
+          }
+         ],
+         "assumptions": [
+          {
+           "name": "monotone",
+           "origin": "given",
+           "certified": true,
+           "confidence": 1.0,
+           "violation": 0.0
+          },
+          {
+           "name": "disturbance_bounds",
+           "origin": "given",
+           "certified": true,
+           "confidence": 1.0,
+           "violation": 0.0
+          }
+         ],
+         "depends_on": [],
+         "conditional": false,
+         "overall_confidence": 1.0
+        }
+       ],
+       "conditional": false,
+       "overall_confidence": 1.0
+      },
+      {
+       "claim": {
+        "kind": "relation_holds",
+        "relation": "alternating_simulation",
+        "left": "abstract"
+       },
+       "status": "published",
+       "confidence": 1.0,
+       "sources": [
+        {
+         "key": "makdesi2023thesis",
+         "location": "Thm. 3, item 2"
+        }
+       ],
+       "assumptions": [],
+       "depends_on": [],
+       "conditional": false,
+       "overall_confidence": 1.0
+      }
+     ],
+     "conditional": false,
+     "overall_confidence": 1.0
+    }
+   ],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "falsify_true": {
+   "n_pairs": 49,
+   "n_moves": 147,
+   "skipped": 32,
+   "output": 0,
+   "start": 0,
+   "move": 0,
+   "not_enabled": 0,
+   "refuted": false
+  },
+  "falsify_wrong": {
+   "n_pairs": 49,
+   "n_moves": 147,
+   "skipped": 32,
+   "output": 0,
+   "start": 0,
+   "move": 86,
+   "not_enabled": 0,
+   "refuted": true
+  }
  }
 }

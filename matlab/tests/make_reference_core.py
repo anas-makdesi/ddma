@@ -22,7 +22,7 @@ from ddma import (
     monotone_envelope,
     safety,
 )
-from ddma.core import estimated_bounds_assumptions
+from ddma.core import check_relation, estimated_bounds_assumptions, refine
 
 
 def citation(c):
@@ -93,6 +93,36 @@ def abstraction(a):
     }
 
 
+def refine_falsify():
+    """M1.1b: refined inputs and falsifier counts on grid data both languages rebuild."""
+    g, gu = np.linspace(0, 1, 15), np.linspace(0, 1, 5)
+    Z = np.array(np.meshgrid(g, g, gu, indexing="ij")).reshape(3, -1).T
+    Y = 0.5 * Z[:, :2] + 0.2 * Z[:, 2:] + 0.25
+    Px = RectangularPartition.uniform([0, 0], [1, 1], [8, 8])
+    Pu = RectangularPartition.uniform([0], [1], [3])
+    S = PartitionedSimulatingMap.from_data(Z, Y, RectangularPartition.product(Px, Pu), 0.0, 0.01)
+    A = SymbolicAbstraction(Px, Pu, S)
+    a = A.as_abstraction()
+    rc = refine(safety(A, np.ones(Px.n_cells, bool)), a)
+    q = np.linspace(-0.05, 1.05, 9)
+    P = np.array(np.meshgrid(q, q, indexing="ij")).reshape(2, -1).T
+    inputs = [-1.0 if u is None else float(u[0]) for u in map(rc, P)]
+
+    def counts(offset):
+        rep = check_relation(a, lambda x, u, rng: 0.5 * x + 0.2 * u[0] + offset, states=P)
+        out = {k: getattr(rep, k) for k in ("n_pairs", "n_moves", "skipped")}
+        out.update(rep.n_violations)
+        out["refuted"] = rep.refuted
+        return out
+
+    return {
+        "inputs": inputs,
+        "guarantee": guarantee(rc.guarantee),
+        "falsify_true": counts(0.255),
+        "falsify_wrong": counts(0.4),
+    }
+
+
 def main():
     rng = np.random.default_rng(0)
     X = rng.uniform(0, 1, (400, 2))
@@ -128,6 +158,7 @@ def main():
         "estimated": guarantee(S_est.guarantee),
         "monotone_envelope": guarantee(env_m.guarantee),
         "embedding_envelope": guarantee(env_b.guarantee),
+        "refine_falsify": refine_falsify(),
     }
     path = Path(__file__).with_name("reference_core.json")
     path.write_text(json.dumps(out, indent=1) + "\n")

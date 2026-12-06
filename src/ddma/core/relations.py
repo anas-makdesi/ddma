@@ -148,6 +148,19 @@ class FunctionalWitness(Witness, Protocol):
         ...
 
 
+def functional_image(witness, x_c):
+    """The abstract state a functional witness relates to ``x_c``, or None when ``x_c`` is
+    outside the witness's domain (no abstract state is related to it). Errors other than
+    "outside the domain" (a point of the wrong dimension) are raised."""
+    try:
+        x_a = witness.abstract_state(x_c)
+    except ValueError as e:
+        if "outside" not in str(e):
+            raise
+        return None
+    return x_a if witness.contains(x_c, x_a) else None
+
+
 @dataclass(frozen=True)
 class Identity:
     """:math:`R = \\{(x, x)\\}` (thesis Prop. 15, between :math:`T_{data}` and
