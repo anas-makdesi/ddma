@@ -50,6 +50,14 @@ for _m in (
         "higher",
         True,
     ),
+    Metric(
+        "soundness_rate_vertices",
+        "fraction of random z whose true value lies in the model's set for every vertex w of "
+        "W (worst case over W for an additive box W; 1 for a sound model)",
+        "",
+        "higher",
+        True,
+    ),
     # invariant_set task
     Metric(
         "safe_set_fraction",
@@ -66,8 +74,54 @@ for _m in (
         "lower",
         True,
     ),
+    Metric(
+        "invariance_violation_rate_vertices",
+        "fraction of random states in the set whose certified input leads outside the "
+        "set, or outside the safe set, for at least one vertex of W (a worst-case test; "
+        "0 for a sound method)",
+        "",
+        "lower",
+        True,
+    ),
 ):
     register_metric(_m)
+
+
+# ----------------------------------------------------------------------------- disturbances
+
+#: Most vertices of W tested per point; above, the two extreme corners and random vertices.
+MAX_VERTICES = 64
+
+
+def disturbance_vertices(W, rng: np.random.Generator | None = None, max_vertices=MAX_VERTICES):
+    """The vertices of the box ``W`` as rows (shape ``(n_v, n_w)``), or ``None`` without W.
+
+    All ``2**n_w`` vertices when there are at most ``max_vertices``; otherwise the lower and
+    upper corners plus ``max_vertices - 2`` distinct random vertices drawn with ``rng``. A
+    degenerate side (``lo == hi``) gives repeated rows, which only repeats a test.
+
+    Why vertices: for an additive disturbance, ``f(x, u) + W`` with ``W`` a box is the box
+    with corners ``f(x, u) + w_lo`` and ``f(x, u) + w_hi`` (the model of
+    [makdesi2021efficient], eq. (2)), so a box contains every successor if and only if it
+    contains the successors at the vertices of ``W``. The same holds for any convex set
+    and any ``f`` affine in ``w`` (the successors are then the convex hull of the vertex
+    successors). This step is elementary, not taken from a source. For a non-convex set
+    (a union of cells) or ``f`` not affine in ``w``, the vertex test is a stricter
+    falsifier than random sampling but not an exact worst case.
+    """
+    if W is None:
+        return None
+    lo, hi = np.asarray(W.lo, float), np.asarray(W.hi, float)
+    n = lo.size
+    if n < 63 and 2**n <= max_vertices:
+        bits = (np.arange(2**n)[:, None] >> np.arange(n)) & 1
+    else:
+        rng = np.random.default_rng(0) if rng is None else rng
+        picked = {(0,) * n, (1,) * n}
+        while len(picked) < max_vertices:
+            picked.add(tuple(rng.integers(0, 2, n)))
+        bits = np.array(sorted(picked))
+    return np.where(bits.astype(bool), hi, lo)
 
 
 # ----------------------------------------------------------------------------- model
@@ -106,6 +160,14 @@ def evaluate_model(benchmark, outcome: Outcome, ctx) -> dict:
         "bounded_fraction": float(bounded.mean()),
         "soundness_rate": float(inside.mean()),
     }
+    V = disturbance_vertices(benchmark.noise.process, ctx.rng("model-vertices"))
+    if V is not None:
+        nv = len(V)
+        yv = benchmark.system.evaluate(np.repeat(Z, nv, axis=0), np.tile(V, (n, 1)))
+        yv = np.asarray(yv, float).reshape(n, nv, -1)
+        tv = 1e-9 * (1.0 + np.abs(yv))
+        inv = (lo[:, None, :] <= yv + tv) & (yv - tv <= hi[:, None, :])
+        out["soundness_rate_vertices"] = float(np.all(inv, axis=(1, 2)).mean())
     W = _value_box(benchmark)
     if W is not None and bounded.any():
         vol_w = float(np.prod(W.hi - W.lo))
@@ -120,7 +182,7 @@ register_task(
         "model",
         "a set-valued model F(z) of a static map with noise, compared on the map's domain",
         evaluate_model,
-        ("query_time_s", "bounded_fraction", "mu", "soundness_rate"),
+        ("query_time_s", "bounded_fraction", "mu", "soundness_rate", "soundness_rate_vertices"),
     )
 )
 
@@ -144,7 +206,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
     ``n_test`` uniform points in the safe set; the one-step check takes up to ``n_check``
     of those that lie in the set, applies the certified input and a disturbance drawn from
     the benchmark's noise, and counts successors outside the set or outside the safe set (or
-    missing inputs). Counting successors outside the safe set can catch a set that is not
+    missing inputs). When the benchmark has a disturbance set ``W``, the same points are
+    also tested at every vertex of ``W`` (:func:`disturbance_vertices`), and a point counts
+    as a violation if any vertex disturbance leads outside: the worst-case rate is reported
+    next to the random one. Counting successors outside the safe set can catch a set that is not
     contained in the safe set (successors that land in the set but outside the safe set);
     the check tests the invariance of the part of the set inside the safe set, which is what
     safety needs, but does not test containment in the safe set itself.
@@ -169,13 +234,22 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
             continue
         xs.append(x)
         us.append(np.asarray(u, float).reshape(-1))
+    V = disturbance_vertices(benchmark.noise.process, ctx.rng("invariance-vertices"))
+    bad_v = bad
     if xs:
         xs, us = np.array(xs), np.array(us)
         w = benchmark.noise.sample(rng, len(xs))
         nxt = s.step(xs, us, w)
         ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
         bad += int(np.sum(~ok))
+        if V is not None:
+            k, nv = len(xs), len(V)
+            nxt = s.step(np.repeat(xs, nv, axis=0), np.repeat(us, nv, axis=0), np.tile(V, (k, 1)))
+            ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
+            bad_v += int(np.sum(~np.all(ok.reshape(k, nv), axis=1)))
     out["invariance_violation_rate"] = bad / len(cand)
+    if V is not None:
+        out["invariance_violation_rate_vertices"] = bad_v / len(cand)
     return out
 
 
@@ -184,6 +258,10 @@ register_task(
         "invariant_set",
         "a certified controlled invariant subset of the safe set of a safety specification",
         evaluate_invariant_set,
-        ("safe_set_fraction", "invariance_violation_rate"),
+        (
+            "safe_set_fraction",
+            "invariance_violation_rate",
+            "invariance_violation_rate_vertices",
+        ),
     )
 )
