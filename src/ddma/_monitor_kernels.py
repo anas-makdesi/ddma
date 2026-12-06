@@ -22,8 +22,14 @@ def cone(t, lo, hi):
 
 def new_need(m, n):
     """Empty need tuple (any, width_r, hi, hi_out, lo, lo_out)."""
-    return (np.zeros(m, bool), np.full(m, -np.inf), np.full((m, n), -np.inf),
-            np.zeros((m, n), bool), np.full((m, n), np.inf), np.zeros((m, n), bool))
+    return (
+        np.zeros(m, bool),
+        np.full(m, -np.inf),
+        np.full((m, n), -np.inf),
+        np.zeros((m, n), bool),
+        np.full((m, n), np.inf),
+        np.zeros((m, n), bool),
+    )
 
 
 def pair_gaps(lo, hi, theta, i, zq, yq, Z, Y):
@@ -74,8 +80,7 @@ def _eval(need, lo, hi, theta, tol, zq, yq, Z, Y):
         if vn.any():
             accumulate(need, lo, hi, theta, i, zq[None, :] - Z[vn], yq[i] - Y[vn, i], gn[vn])
         if vo.any():
-            accumulate(need, lo, hi, theta, i, -(zq[None, :] - Z[vo]), -(yq[i] - Y[vo, i]),
-                       go[vo])
+            accumulate(need, lo, hi, theta, i, -(zq[None, :] - Z[vo]), -(yq[i] - Y[vo, i]), go[vo])
         g[:, i] = np.maximum(gn, go)
     return g
 

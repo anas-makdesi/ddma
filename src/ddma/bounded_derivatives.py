@@ -86,8 +86,24 @@ class BoundedDerivativeModel:
     offers the cheaper windowed update.
     """
 
-    def __init__(self, partition, n_x, groups, Am, Ap, Bm, Bp, g, g_bounds, d_lo, d_hi,
-                 backend, compact, method="two_matrix", components=None):
+    def __init__(
+        self,
+        partition,
+        n_x,
+        groups,
+        Am,
+        Ap,
+        Bm,
+        Bp,
+        g,
+        g_bounds,
+        d_lo,
+        d_hi,
+        backend,
+        compact,
+        method="two_matrix",
+        components=None,
+    ):
         self.partition = partition
         self.n_x = n_x
         self.groups = groups  # list of (features, outputs, map_minus, map_plus)
@@ -181,10 +197,12 @@ class BoundedDerivativeModel:
         groups = [(list(f), outs, None, None) for f, outs in by_feats.items()]
         components = None
         if method != "two_matrix":
-            g_lo_all = np.hstack([np.atleast_2d(np.asarray(A_lo, float)),
-                                  np.atleast_2d(np.asarray(B_lo, float))])
-            g_hi_all = np.hstack([np.atleast_2d(np.asarray(A_hi, float)),
-                                  np.atleast_2d(np.asarray(B_hi, float))])
+            g_lo_all = np.hstack(
+                [np.atleast_2d(np.asarray(A_lo, float)), np.atleast_2d(np.asarray(B_lo, float))]
+            )
+            g_hi_all = np.hstack(
+                [np.atleast_2d(np.asarray(A_hi, float)), np.atleast_2d(np.asarray(B_hi, float))]
+            )
             final = "lp" if method.startswith("lin_") else "box"
             components = []
             for i, f in enumerate(features):
@@ -192,15 +210,32 @@ class BoundedDerivativeModel:
                 P = partition.project(f)
                 gl, gh = g_lo_all[i, f], g_hi_all[i, f]
                 if method in ("growth", "lin_growth"):
-                    comp = GrowthComponent(P, gl, gh, d_lo[i], d_hi[i], final=final,
-                                           local=local, backend=backend)
+                    comp = GrowthComponent(
+                        P, gl, gh, d_lo[i], d_hi[i], final=final, local=local, backend=backend
+                    )
                 else:
-                    comp = SignMatrixComponent(P, gl, gh, d_lo[i], d_hi[i], final=final,
-                                               backend=backend, compact=compact)
+                    comp = SignMatrixComponent(
+                        P, gl, gh, d_lo[i], d_hi[i], final=final, backend=backend, compact=compact
+                    )
                 components.append((f, comp))
             groups = []
-        model = cls(partition, n_x, groups, Am, Ap, Bm, Bp, g, g_bounds, d_lo, d_hi,
-                    backend, compact, method, components)
+        model = cls(
+            partition,
+            n_x,
+            groups,
+            Am,
+            Ap,
+            Bm,
+            Bp,
+            g,
+            g_bounds,
+            d_lo,
+            d_hi,
+            backend,
+            compact,
+            method,
+            components,
+        )
         model.update(X, U, Xnext)
         return model
 
@@ -231,14 +266,29 @@ class BoundedDerivativeModel:
         Gp = np.hstack([self.Ap, self.Bp])
         for k, (feats, outs, sm, sp) in enumerate(self.groups):
             P = self.partition.project(feats)
-            signs = np.where((Gm[np.ix_(outs, feats)] == 0) & (Gp[np.ix_(outs, feats)] == 0),
-                             0, 1).astype(np.int8)
+            signs = np.where(
+                (Gm[np.ix_(outs, feats)] == 0) & (Gp[np.ix_(outs, feats)] == 0), 0, 1
+            ).astype(np.int8)
             new_m = PartitionedSimulatingMap.from_data(
-                Z[:, feats], ym[:, outs], P, self.d_lo[outs], self.d_hi[outs], signs=signs,
-                backend=self.backend, compact=self.compact)
+                Z[:, feats],
+                ym[:, outs],
+                P,
+                self.d_lo[outs],
+                self.d_hi[outs],
+                signs=signs,
+                backend=self.backend,
+                compact=self.compact,
+            )
             new_p = PartitionedSimulatingMap.from_data(
-                Z[:, feats], yp[:, outs], P, -self.d_hi[outs], -self.d_lo[outs], signs=signs,
-                backend=self.backend, compact=self.compact)
+                Z[:, feats],
+                yp[:, outs],
+                P,
+                -self.d_hi[outs],
+                -self.d_lo[outs],
+                signs=signs,
+                backend=self.backend,
+                compact=self.compact,
+            )
             sm = new_m if sm is None else sm.intersect_(new_m)
             del new_m
             sp = new_p if sp is None else sp.intersect_(new_p)
@@ -358,10 +408,12 @@ def estimate_derivative_bounds(
     w = np.zeros(m)
     # variables: [a_lo (n), a_hi (n), w]
     c = np.concatenate([N1.sum(0), P1.sum(0), [2.0 * n_lp_pairs * w_weight]])
-    A_ub = np.vstack([
-        -np.hstack([N1, P1, 2 * np.ones((n_lp_pairs, 1))]),
-        np.hstack([np.eye(n), -np.eye(n), np.zeros((n, 1))]),
-    ])
+    A_ub = np.vstack(
+        [
+            -np.hstack([N1, P1, 2 * np.ones((n_lp_pairs, 1))]),
+            np.hstack([np.eye(n), -np.eye(n), np.zeros((n, 1))]),
+        ]
+    )
     bounds = [(None, None)] * (2 * n) + [(0, None)]
     for i in range(m):
         b_ub = np.concatenate([-dY1[:, i], np.zeros(n)])

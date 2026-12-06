@@ -55,11 +55,17 @@ TRUE = {
 
 def lorenz(X, U, W):
     x, y, z = X.T
-    return np.stack([
-        x + S * (y - x) * T0,
-        y + (R * x - x * z - y + U[:, 0]) * T0,
-        z + (x * y - B * z) * T0,
-    ], 1) + W * T0
+    return (
+        np.stack(
+            [
+                x + S * (y - x) * T0,
+                y + (R * x - x * z - y + U[:, 0]) * T0,
+                z + (x * y - B * z) * T0,
+            ],
+            1,
+        )
+        + W * T0
+    )
 
 
 def sample(rng, K):
@@ -75,19 +81,29 @@ def main(full, w_weight):
     # Step 1: bounds from data
     X, U, Xn = sample(rng, 2 * 10**6)
     with Timer() as t1:
-        a_lo, a_hi, w = estimate_derivative_bounds(np.hstack([X, U]), Xn, 50_000, 1_000_000,
-                                                   rng=rng, w_weight=w_weight)
+        a_lo, a_hi, w = estimate_derivative_bounds(
+            np.hstack([X, U]), Xn, 50_000, 1_000_000, rng=rng, w_weight=w_weight
+        )
     np.set_printoptions(precision=3, suppress=False)
     print(f"bounds estimated in {t1.dt:.1f}s")
     print("J_x upper (data):\n", a_hi[:, :3], "\nJ_x lower (data):\n", a_lo[:, :3])
     print("J_u upper/lower (data):", a_hi[:, 3], a_lo[:, 3])
     print("w*T0 (data):", w, "  true:", TRUE["w_T0"], "  paper:", PAPER["w_T0"])
-    print(f"Prop. 9 with beta = 1e-6: violation probability <= "
-          f"{1 - scenario_confidence(1_000_000, 1e-6):.2e} (paper: < 2e-5)")
+    print(
+        f"Prop. 9 with beta = 1e-6: violation probability <= "
+        f"{1 - scenario_confidence(1_000_000, 1e-6):.2e} (paper: < 2e-5)"
+    )
     out["w_weight"] = w_weight
-    out["bounds"] = {"J_lo": a_lo[:, :3], "J_hi": a_hi[:, :3], "Ju_lo": a_lo[:, 3],
-                     "Ju_hi": a_hi[:, 3], "w_T0": w, "time": t1.dt,
-                     "paper": PAPER, "true": TRUE}
+    out["bounds"] = {
+        "J_lo": a_lo[:, :3],
+        "J_hi": a_hi[:, :3],
+        "Ju_lo": a_lo[:, 3],
+        "Ju_hi": a_hi[:, 3],
+        "w_T0": w,
+        "time": t1.dt,
+        "paper": PAPER,
+        "true": TRUE,
+    }
 
     # Step 2: abstraction and maximal controlled invariant
     K, N = (100, 10**8) if full else (50, 10**7)
@@ -102,8 +118,19 @@ def main(full, w_weight):
         with Timer() as tm:
             if model is None:
                 model = BoundedDerivativeModel.from_data(
-                    X, U, Xn, joint, a_lo[:, :3], a_hi[:, :3], a_lo[:, 3:], a_hi[:, 3:], -w, w,
-                    features=features, compact=True)
+                    X,
+                    U,
+                    Xn,
+                    joint,
+                    a_lo[:, :3],
+                    a_hi[:, :3],
+                    a_lo[:, 3:],
+                    a_hi[:, 3:],
+                    -w,
+                    w,
+                    features=features,
+                    compact=True,
+                )
             else:
                 model.update(X, U, Xn)
         t_model += tm.dt
@@ -114,8 +141,10 @@ def main(full, w_weight):
     with Timer() as ts:
         ctrl = safety(abst, np.ones(abst.n_states, bool))
     total = t_model + ta.dt
-    print(f"{N:.0e} samples, {joint.n_cells:,} cells: model {t_model:.1f}s, abstraction "
-          f"{ta.dt:.1f}s (paper, 1e8 / 101^4: 929 s), invariant {ts.dt:.1f}s")
+    print(
+        f"{N:.0e} samples, {joint.n_cells:,} cells: model {t_model:.1f}s, abstraction "
+        f"{ta.dt:.1f}s (paper, 1e8 / 101^4: 929 s), invariant {ts.dt:.1f}s"
+    )
     print(f"maximal controlled invariant: {100 * ctrl.winning_fraction():.1f}% of the cells")
 
     # closed loop on the true Lorenz system
@@ -128,14 +157,23 @@ def main(full, w_weight):
         xs, us = simulate(step, ctrl, x0, 500, rng=rng, pick="random")
         viol += int(len(us) < 500 or np.any((xs < X_LO) | (xs > X_HI)))
     print(f"closed loop: 200 runs x 500 steps, violations: {viol}")
-    out["abstraction"] = {"n_samples": N, "K": K, "n_cells": joint.n_cells,
-                          "time_model": t_model, "time_abstraction": ta.dt,
-                          "time_total": total, "time_invariant": ts.dt,
-                          "invariant_fraction": ctrl.winning_fraction(),
-                          "closed_loop_violations": viol}
+    out["abstraction"] = {
+        "n_samples": N,
+        "K": K,
+        "n_cells": joint.n_cells,
+        "time_model": t_model,
+        "time_abstraction": ta.dt,
+        "time_total": total,
+        "time_invariant": ts.dt,
+        "invariant_fraction": ctrl.winning_fraction(),
+        "closed_loop_violations": viol,
+    }
     tag = f"w{w_weight:g}" + ("_full" if full else "")
-    np.savez_compressed(RESULTS / f"tac_lorenz_{tag}_domain.npz", domain=ctrl.domain_grid(),
-                        edges=np.array(Xp.edges, dtype=object))
+    np.savez_compressed(
+        RESULTS / f"tac_lorenz_{tag}_domain.npz",
+        domain=ctrl.domain_grid(),
+        edges=np.array(Xp.edges, dtype=object),
+    )
     save(f"tac_lorenz_{tag}", out)
 
     dom = ctrl.domain_grid()
@@ -144,23 +182,31 @@ def main(full, w_weight):
     for ax, k in zip(axs, (5, dom.shape[2] // 2, dom.shape[2] - 6)):
         ax.pcolormesh(e[0], e[1], dom[:, :, k].T, cmap="Blues", vmin=0, vmax=1.4)
         if not dom[:, :, k].any():
-            ax.text(0.5, 0.5, "empty", transform=ax.transAxes, ha="center", va="center",
-                    color="0.35")
+            ax.text(
+                0.5, 0.5, "empty", transform=ax.transAxes, ha="center", va="center", color="0.35"
+            )
         ax.set(xlabel="$x$", title=f"$z \\in$ [{e[2][k]:.1f}, {e[2][k + 1]:.1f}]")
     axs[0].set_ylabel("$y$")
-    note = "" if dom.any() else (f" -- EMPTY with w_weight={w_weight:g}"
-                                 " (disturbance bounds too large; use 50)")
-    fig.suptitle("TAC Fig. 12: maximal controlled invariant of the Lorenz system (slices)"
-                 + note, fontsize=10)
+    note = (
+        ""
+        if dom.any()
+        else (f" -- EMPTY with w_weight={w_weight:g} (disturbance bounds too large; use 50)")
+    )
+    fig.suptitle(
+        "TAC Fig. 12: maximal controlled invariant of the Lorenz system (slices)" + note,
+        fontsize=10,
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / f"tac_fig12_{tag}_slices.png", dpi=150)
     fig = plt.figure(figsize=(6.5, 5.2))
     ax = fig.add_subplot(projection="3d")
     plot_set_3d(Xp, ctrl.domain, ax=ax, color="#3a7dc1", axis_labels=("$x$", "$y$", "$z$"))
     ax.view_init(22, -50)
-    ax.set_title(f"TAC Fig. 12: maximal controlled invariant of the Lorenz system\n"
-                 f"({N:.0e} samples, {joint.n_cells:,} cells, w_weight={w_weight:g})",
-                 fontsize=9)
+    ax.set_title(
+        f"TAC Fig. 12: maximal controlled invariant of the Lorenz system\n"
+        f"({N:.0e} samples, {joint.n_cells:,} cells, w_weight={w_weight:g})",
+        fontsize=9,
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / f"tac_fig12_{tag}.png", dpi=150)
 
@@ -168,7 +214,11 @@ def main(full, w_weight):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--full", action="store_true")
-    ap.add_argument("--w-weight", type=float, default=50.0,
-                    help="LP weight of the disturbance term (1 = eq. (32); 50 = original code)")
+    ap.add_argument(
+        "--w-weight",
+        type=float,
+        default=50.0,
+        help="LP weight of the disturbance term (1 = eq. (32); 50 = original code)",
+    )
     a = ap.parse_args()
     main(a.full, a.w_weight)

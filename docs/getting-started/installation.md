@@ -28,9 +28,10 @@ Check what you got:
 
 ```python
 import ddma
-ddma.compiled_backend_available()   # True: the C++ kernels were built
-ddma.openmp_available()             # True: they run on several threads
-ddma.get_num_threads()              # all cores by default
+
+ddma.compiled_backend_available()  # True: the C++ kernels were built
+ddma.openmp_available()  # True: they run on several threads
+ddma.get_num_threads()  # all cores by default
 ```
 
 **Without a C++ compiler** the package falls back to NumPy. The results are identical, only

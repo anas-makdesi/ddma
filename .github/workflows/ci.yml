@@ -18,6 +18,7 @@ jobs:
       - name: compiled kernel was built
         run: python -c "import ddma, sys; sys.exit(0 if ddma.compiled_backend_available() else 1)"
       - run: ruff check .
+      - run: ruff format --check .
       - run: pytest -q
       - run: MPLBACKEND=Agg python examples/scalar_map.py && MPLBACKEND=Agg python examples/adaptive_cruise_control.py && python examples/lazy_synthesis.py 30
       - name: assumption monitor (example)

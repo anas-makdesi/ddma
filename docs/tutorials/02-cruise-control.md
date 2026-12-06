@@ -364,9 +364,10 @@ u = ddma.controller_input(A, allowed, [30 15], 3);      % safety filter of u = 3
 Z, Y = transitions_to_data(X, U, Xn, g)
 Xgrid = RectangularPartition.uniform([5, 0], [60, 30], [110, 60])
 Ugrid = RectangularPartition.uniform([-3], [3], 24)
-features = [1, 2]                                        # (v, u), 0-based
+features = [1, 2]  # (v, u), 0-based
 sigma = PartitionedSimulatingMap.from_data(
-    Z[:, features], Y, RectangularPartition.product(Xgrid, Ugrid).project(features), d_lo, d_hi)
+    Z[:, features], Y, RectangularPartition.product(Xgrid, Ugrid).project(features), d_lo, d_hi
+)
 abst = SymbolicAbstraction(Xgrid, Ugrid, sigma, g_bounds=affine_bounds(A_G), features=features)
 safe = abst.cells_inside([10, 2], [50, 28])
 ctrl = safety(abst, safe)

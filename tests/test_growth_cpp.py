@@ -7,8 +7,9 @@ from ddma import BoundedDerivativeModel, GrowthMap, RectangularPartition
 from ddma._bd_components import GrowthComponent
 from ddma.partitioned import compiled_backend_available
 
-pytestmark = pytest.mark.skipif(not compiled_backend_available(),
-                                reason="compiled kernel not installed")
+pytestmark = pytest.mark.skipif(
+    not compiled_backend_available(), reason="compiled kernel not installed"
+)
 
 ATTRS = ("v_upper", "v_lower", "lower", "upper")
 
@@ -28,8 +29,9 @@ def _random_case(rng):
     if rng.random() < 0.5:
         P = RectangularPartition.uniform(lo, hi, K)
     else:
-        P = RectangularPartition([np.sort(np.r_[a, rng.uniform(a, b, k - 1), b])
-                                  for a, b, k in zip(lo, hi, K)])
+        P = RectangularPartition(
+            [np.sort(np.r_[a, rng.uniform(a, b, k - 1), b]) for a, b, k in zip(lo, hi, K)]
+        )
     gl = rng.uniform(-2, 1, n)
     gh = gl + rng.uniform(0, 2, n)
     if rng.random() < 0.3:
@@ -98,8 +100,9 @@ def test_growth_map_and_model_backends_agree():
     U = rng.uniform(-1, 1, (300, 1))
     Xn = 0.9 * X + 0.2 * np.tanh(U)
     PP = RectangularPartition.uniform([-1, -1], [1, 1], [10, 6])
-    kw = dict(A_lo=[[0.85]], A_hi=[[0.95]], B_lo=[[0.0]], B_hi=[[0.25]], method="growth",
-              local="slab")
+    kw = dict(
+        A_lo=[[0.85]], A_hi=[[0.95]], B_lo=[[0.0]], B_hi=[[0.25]], method="growth", local="slab"
+    )
     ma = BoundedDerivativeModel.from_data(X, U, Xn, PP, backend="numpy", **kw)
     mb = BoundedDerivativeModel.from_data(X, U, Xn, PP, backend="cpp", **kw)
     for (_, ca), (_, cb) in zip(ma.components, mb.components):

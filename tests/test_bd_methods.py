@@ -61,8 +61,10 @@ def test_components_sound(n, which):
     f, glo, ghi = make_function(rng, n)
     Z, y = data(rng, f, n, 3000, margin=0.3)  # some points outside the box
     P = RectangularPartition.uniform([-2] * n, [2] * n, [12, 9, 6][:n] if n > 1 else 15)
-    for comp in (SignMatrixComponent(P, glo, ghi, -0.1, 0.1, final=which),
-                 GrowthComponent(P, glo, ghi, -0.1, 0.1, final=which)):
+    for comp in (
+        SignMatrixComponent(P, glo, ghi, -0.1, 0.1, final=which),
+        GrowthComponent(P, glo, ghi, -0.1, 0.1, final=which),
+    ):
         comp.update(Z, y)
         check_sound(comp, f, rng)
         assert np.all(comp.lower <= comp.upper + TOL)
@@ -122,12 +124,22 @@ def test_growth_box_step_equals_definition():
     for q in itertools.product(*map(range, P.shape)):
         verts = [tuple(np.array(q) + b) for b in itertools.product((0, 1), repeat=2)]
         coords = {v: np.array([P.edges[j][v[j]] for j in range(2)]) for v in verts}
-        U = min(max(bup[v] + np.maximum(ghi * (coords[w] - coords[v]),
-                                        glo * (coords[w] - coords[v])).sum() for w in verts)
-                for v in verts)
-        L = max(min(blo[v] + np.minimum(ghi * (coords[w] - coords[v]),
-                                        glo * (coords[w] - coords[v])).sum() for w in verts)
-                for v in verts)
+        U = min(
+            max(
+                bup[v]
+                + np.maximum(ghi * (coords[w] - coords[v]), glo * (coords[w] - coords[v])).sum()
+                for w in verts
+            )
+            for v in verts
+        )
+        L = max(
+            min(
+                blo[v]
+                + np.minimum(ghi * (coords[w] - coords[v]), glo * (coords[w] - coords[v])).sum()
+                for w in verts
+            )
+            for v in verts
+        )
         assert comp.upper[q] == pytest.approx(U, abs=1e-12)
         assert comp.lower[q] == pytest.approx(L, abs=1e-12)
 
@@ -151,8 +163,15 @@ def test_bounds_on_cells_without_data():
 
 
 # ---------------------------------------------------------------------------- updates
-@pytest.mark.parametrize("cls,final", [(SignMatrixComponent, "box"), (SignMatrixComponent, "lp"),
-                                       (GrowthComponent, "box"), (GrowthComponent, "lp")])
+@pytest.mark.parametrize(
+    "cls,final",
+    [
+        (SignMatrixComponent, "box"),
+        (SignMatrixComponent, "lp"),
+        (GrowthComponent, "box"),
+        (GrowthComponent, "lp"),
+    ],
+)
 def test_update_equals_refit(cls, final):
     rng = np.random.default_rng(7)
     f, glo, ghi = make_function(rng, 2)
@@ -187,8 +206,10 @@ def test_local_update(final):
     _, bup = brute_vertex_values(P, Zn, yn, glo, ghi, 0.2)
     for k, c in enumerate(cells):
         a, b = np.maximum(c - 2, 0), np.minimum(c + 2, 9) + 2
-        _, bk = brute_vertex_values(P, Zn[k:k + 1], yn[k:k + 1], glo, ghi, 0.2)
-        exp[a[0]:b[0], a[1]:b[1]] = np.minimum(exp[a[0]:b[0], a[1]:b[1]], bk[a[0]:b[0], a[1]:b[1]])
+        _, bk = brute_vertex_values(P, Zn[k : k + 1], yn[k : k + 1], glo, ghi, 0.2)
+        exp[a[0] : b[0], a[1] : b[1]] = np.minimum(
+            exp[a[0] : b[0], a[1] : b[1]], bk[a[0] : b[0], a[1] : b[1]]
+        )
     np.testing.assert_allclose(comp.v_upper, exp, atol=1e-12, rtol=0)
     # not tighter than the global update
     full = GrowthComponent(P, glo, ghi, -0.1, 0.1, final=final)
@@ -218,8 +239,13 @@ def test_max_min_affine_matches_reference_lp():
     for k in range(1, N):
         fin = np.isfinite(off[k])
         A = np.hstack([-slopes[fin], np.ones((fin.sum(), 1))])
-        res = linprog(np.r_[np.zeros(n), -1], A_ub=A, b_ub=off[k, fin],
-                      bounds=list(zip(lo[k], hi[k])) + [(None, None)], method="highs")
+        res = linprog(
+            np.r_[np.zeros(n), -1],
+            A_ub=A,
+            b_ub=off[k, fin],
+            bounds=list(zip(lo[k], hi[k])) + [(None, None)],
+            method="highs",
+        )
         assert got[k] >= -res.fun - 1e-9  # sound
         assert got[k] <= -res.fun + 1e-6  # tight
 
@@ -233,9 +259,18 @@ def test_two_patterns_equal_approach_one():
     P = RectangularPartition.uniform([-2, -2], [2, 2], [12, 10])
     comp = SignMatrixComponent(P, glo, ghi, -0.1, 0.1, which="two")
     comp.update(Z, y)
-    M = BoundedDerivativeModel.from_data(Z[:, :1], Z[:, 1:], y[:, None], P, glo[None, :1],
-                                         ghi[None, :1], glo[None, 1:], ghi[None, 1:],
-                                         -0.1, 0.1)
+    M = BoundedDerivativeModel.from_data(
+        Z[:, :1],
+        Z[:, 1:],
+        y[:, None],
+        P,
+        glo[None, :1],
+        ghi[None, :1],
+        glo[None, 1:],
+        ghi[None, 1:],
+        -0.1,
+        0.1,
+    )
     idx = P.all_indices()
     lo, hi = P.cell_bounds(idx)
     mlo, mhi = M.successor_bounds(idx, lo[:, :1], hi[:, :1], lo[:, 1:], hi[:, 1:])
@@ -256,9 +291,18 @@ def test_two_matrix_with_zero_bounds_equals_two_patterns():
     P = RectangularPartition.uniform([-1.5, -1], [1.5, 1], [10, 4])  # data not at the ends
     comp = SignMatrixComponent(P, glo, ghi, -0.05, 0.05, which="two")
     comp.update(Z, y)
-    M = BoundedDerivativeModel.from_data(Z[:, :1], Z[:, 1:], y[:, None], P, glo[None, :1],
-                                         ghi[None, :1], glo[None, 1:], ghi[None, 1:],
-                                         -0.05, 0.05)
+    M = BoundedDerivativeModel.from_data(
+        Z[:, :1],
+        Z[:, 1:],
+        y[:, None],
+        P,
+        glo[None, :1],
+        ghi[None, :1],
+        glo[None, 1:],
+        ghi[None, 1:],
+        -0.05,
+        0.05,
+    )
     idx = P.all_indices()
     lo, hi = P.cell_bounds(idx)
     mlo, mhi = M.successor_bounds(idx, lo[:, :1], hi[:, :1], lo[:, 1:], hi[:, 1:])
@@ -291,9 +335,22 @@ def test_model_methods_sound_with_known_part_and_features(method):
     Xn = lorenz_like(X, U) + g(X, U) + W
     A_lo, A_hi, B_lo, B_hi = lorenz_like_bounds()
     P = RectangularPartition.uniform([-1, -1, -1], [1, 1, 1], [8, 8, 4])
-    M = BoundedDerivativeModel.from_data(X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, -0.01, 0.01,
-                                         g=g, g_bounds=g_b, method=method,
-                                         features=[[0, 1], [0, 1, 2]])
+    M = BoundedDerivativeModel.from_data(
+        X,
+        U,
+        Xn,
+        P,
+        A_lo,
+        A_hi,
+        B_lo,
+        B_hi,
+        -0.01,
+        0.01,
+        g=g,
+        g_bounds=g_b,
+        method=method,
+        features=[[0, 1], [0, 1, 2]],
+    )
     Xt = rng.uniform(-1, 1, (20000, 2))
     Ut = rng.uniform(-1, 1, (20000, 1))
     lo, hi = M.bounds(Xt, Ut)
@@ -311,14 +368,14 @@ def test_model_plugs_into_abstraction(method):
     Px = RectangularPartition.uniform([-1], [1], [40])
     Pu = RectangularPartition.uniform([-0.2], [0.2], [5])
     P = RectangularPartition.product(Px, Pu)
-    M = BoundedDerivativeModel.from_data(X, U, Xn, P, [[0.9 - 0.3]], [[1.2]], [[1.0]], [[1.0]],
-                                         method=method)
+    M = BoundedDerivativeModel.from_data(
+        X, U, Xn, P, [[0.9 - 0.3]], [[1.2]], [[1.0]], [[1.0]], method=method
+    )
     abst = SymbolicAbstraction(Px, Pu, M)
     ctrl = ddma.safety(abst, np.ones(Px.n_cells, bool))
     assert ctrl.domain.sum() > 0.5 * Px.n_cells
     lazy = SymbolicAbstraction(Px, Pu, M, lazy=True)
-    np.testing.assert_array_equal(ddma.safety(lazy, np.ones(Px.n_cells, bool)).domain,
-                                  ctrl.domain)
+    np.testing.assert_array_equal(ddma.safety(lazy, np.ones(Px.n_cells, bool)).domain, ctrl.domain)
 
 
 def test_model_errors():
@@ -326,8 +383,9 @@ def test_model_errors():
     X, U = np.zeros((3, 1)), np.zeros((3, 1))
     with pytest.raises(ValueError):
         BoundedDerivativeModel.from_data(X, U, X, P, [[0]], [[1]], [[0]], [[1]], method="nope")
-    M = BoundedDerivativeModel.from_data(X, U, X, P, [[0]], [[1]], [[0]], [[1]],
-                                         method="all_matrix")
+    M = BoundedDerivativeModel.from_data(
+        X, U, X, P, [[0]], [[1]], [[0]], [[1]], method="all_matrix"
+    )
     with pytest.raises(ValueError):
         M.update_local(X, U, X, window=1)
 
@@ -404,8 +462,13 @@ def test_local_map_with_windowed_update(local):
 # ---------------------------------------------------------------------------- online loop
 def online_setup(lazy=False, local=None):
     rng = np.random.default_rng(40)
-    step = lambda X, U: np.stack([X[:, 0] + 0.1 * X[:, 1],  # noqa: E731
-                                  X[:, 1] + 0.1 * (2 * np.sin(X[:, 0]) + U[:, 0])], 1)
+    step = lambda X, U: np.stack(  # noqa: E731
+        [
+            X[:, 0] + 0.1 * X[:, 1],
+            X[:, 1] + 0.1 * (2 * np.sin(X[:, 0]) + U[:, 0]),
+        ],
+        1,
+    )
     Px = RectangularPartition.uniform([-1, -1], [1, 1], [24, 24])
     Pu = RectangularPartition.uniform([-2], [2], [5])
     P = RectangularPartition.product(Px, Pu)
@@ -414,8 +477,9 @@ def online_setup(lazy=False, local=None):
     B = np.array([[0.0], [0.1]])
     X = rng.uniform(-1, 1, (300, 2))
     U = rng.uniform(-2, 2, (300, 1))
-    M = BoundedDerivativeModel.from_data(X, U, step(X, U), P, A_lo, A_hi, B, B,
-                                         method="growth", local=local)
+    M = BoundedDerivativeModel.from_data(
+        X, U, step(X, U), P, A_lo, A_hi, B, B, method="growth", local=local
+    )
     abst = SymbolicAbstraction(Px, Pu, M, lazy=lazy)
     return rng, step, Px, Pu, P, M, abst
 

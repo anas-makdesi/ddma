@@ -81,6 +81,7 @@ def test_merge_is_intersection():
 
 def test_sign_patterns_are_sound():
     rng = np.random.default_rng(3)
+
     # f1 increasing in z1, decreasing in z2; f2 independent of z1, increasing in z2.
     def f(z):
         return np.stack([z[:, 0] ** 3 - np.tanh(2 * z[:, 1]), np.exp(z[:, 1])], axis=1)

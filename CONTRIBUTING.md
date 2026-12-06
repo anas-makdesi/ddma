@@ -1,0 +1,45 @@
+# Contributing to ddma
+
+## Set up and check
+
+```bash
+pip install -e ".[dev]"    # builds the C++ kernel; needs a C++17 compiler
+ruff check .               # lint (configuration in pyproject.toml)
+ruff format .              # format; CI fails on unformatted code (ruff format --check .)
+pytest -q                  # whole Python test suite, under a minute
+```
+
+The ruff version is pinned in `pyproject.toml` so that everyone formats the same way.
+
+CI (`.github/workflows/ci.yml`) runs these on every push and pull request, together with the
+examples, the documentation build, the MATLAB tests under Octave and the reported numbers
+(`python reproductions/check_numbers.py`). [How it's tested](docs/guides/testing.md) says what
+the tests cover.
+
+## Rules
+
+1. **Pull requests only.** Work on a branch and open a pull request; nothing is pushed to
+   `main` directly. Anas Makdesi reviews and merges.
+2. **Tests and CI.** Every pull request comes with tests for what it changes and passes CI.
+   A test is never skipped or disabled to get a green run.
+3. **Docstrings.** Every public function, class and method has a docstring (the API
+   reference is generated from them; `tests/test_docs.py` enforces it for Python). Public
+   MATLAB functions have a help block.
+4. **Sources.** Every mathematical claim or method cites its source in the docstring or the
+   documentation, down to the theorem, proposition or section where possible: one of the
+   papers behind ddma, the thesis, or any other published work. Give the full reference by
+   adding it to [`docs/references.bib`](docs/references.bib) and citing its key. Anything
+   without a published source is marked clearly as **new and unproven**.
+5. **Notation.** Use the same symbols and names in code, documentation and papers. The
+   table "Notation and code" in [Concepts](docs/getting-started/concepts.md) is the
+   reference: extend it when a new symbol is introduced instead of inventing a second name.
+6. **Python and MATLAB agree.** A feature present in both languages gives the same results
+   in both ([parity](docs/guides/parity.md)); CI checks it.
+7. **User-visible changes** get an entry in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+
+## Bibliography
+
+`docs/references.bib` holds one BibTeX entry per source. Keys have the form
+`<firstauthor><year><firstword>` (for example `makdesi2024datadriven`); add a DOI, arXiv or
+HAL identifier whenever one exists. `tests/test_bibliography.py` checks that keys are unique
+and that the required fields are present.

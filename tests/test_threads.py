@@ -27,8 +27,13 @@ def restore_settings():
 
 def bitwise_equal(a, b):
     a, b = np.asarray(a), np.asarray(b)
-    return a.dtype == b.dtype and a.shape == b.shape and np.array_equal(
-        np.ascontiguousarray(a).view(np.uint8), np.ascontiguousarray(b).view(np.uint8))
+    return (
+        a.dtype == b.dtype
+        and a.shape == b.shape
+        and np.array_equal(
+            np.ascontiguousarray(a).view(np.uint8), np.ascontiguousarray(b).view(np.uint8)
+        )
+    )
 
 
 def all_settings(chunks=(1 << 20, 997)):
@@ -69,8 +74,9 @@ def test_thread_setting():
 
 
 # Grids big enough to be cut into several blocks / parts (> 256 KB).
-@pytest.mark.parametrize("n,k,K,m", [(1, 40, 3000, 1), (2, 150, 60_000, 2), (3, 40, 80_000, 3),
-                                     (4, 14, 50_000, 1)])
+@pytest.mark.parametrize(
+    "n,k,K,m", [(1, 40, 3000, 1), (2, 150, 60_000, 2), (3, 40, 80_000, 3), (4, 14, 50_000, 1)]
+)
 @pytest.mark.parametrize("uniform", [True, False])
 @pytest.mark.parametrize("single", [False, True])
 def test_fit_sigma_same_bits(n, k, K, m, uniform, single):
@@ -83,8 +89,9 @@ def test_fit_sigma_same_bits(n, k, K, m, uniform, single):
     check_all_settings(lambda: _core.fit_sigma(Z, Y, edges, theta, signs, single))
 
 
-@pytest.mark.parametrize("n,k,K", [(1, 30, 2000), (2, 200, 40_000), (3, 25, 30_000),
-                                   (4, 9, 20_000)])
+@pytest.mark.parametrize(
+    "n,k,K", [(1, 30, 2000), (2, 200, 40_000), (3, 25, 30_000), (4, 9, 20_000)]
+)
 @pytest.mark.parametrize("uniform", [True, False])
 def test_growth_kernels_same_bits(n, k, K, uniform):
     rng = np.random.default_rng(n * 10 + k)
@@ -105,10 +112,14 @@ def test_points_in_one_cell_and_nan_values():
     Z = np.full((20_000, 2), 0.5) + rng.uniform(0, 1e-4, (20_000, 2))
     Y = rng.normal(size=(20_000, 1))
     Y[::7] = np.nan
-    check_all_settings(lambda: _core.fit_sigma(Z, Y, edges, np.array([0.1]),
-                                               np.array([[1, -1]], np.int8), False))
-    check_all_settings(lambda: _core.growth_vertices(Z, Y[:, 0], edges, np.array([-1.0, 0]),
-                                                     np.array([1.0, 2.0]), 0.0))
+    check_all_settings(
+        lambda: _core.fit_sigma(Z, Y, edges, np.array([0.1]), np.array([[1, -1]], np.int8), False)
+    )
+    check_all_settings(
+        lambda: _core.growth_vertices(
+            Z, Y[:, 0], edges, np.array([-1.0, 0]), np.array([1.0, 2.0]), 0.0
+        )
+    )
 
 
 def test_public_classes_same_bits():
@@ -119,16 +130,18 @@ def test_public_classes_same_bits():
     Y = np.stack([Z[:, 0] + Z[:, 1] ** 2, np.sin(3 * Z[:, 2]) - Z[:, 0]], 1)
 
     def monotone(compact):
-        mp = PartitionedSimulatingMap.from_data(Z, Y, P, -0.01, 0.01,
-                                                signs=[[1, 1, 0], [-1, 0, 1]], compact=compact)
+        mp = PartitionedSimulatingMap.from_data(
+            Z, Y, P, -0.01, 0.01, signs=[[1, 1, 0], [-1, 0, 1]], compact=compact
+        )
         return mp.lower, mp.upper
 
     check_all_settings(lambda: monotone(False))
     check_all_settings(lambda: monotone(True))
 
     def growth(local):
-        g = GrowthMap.from_data(Z, Y[:, 1], P, [-1.5, -0.1, -3.1], [0.1, 0.1, 3.1],
-                                -0.01, 0.01, local=local)
+        g = GrowthMap.from_data(
+            Z, Y[:, 1], P, [-1.5, -0.1, -3.1], [0.1, 0.1, 3.1], -0.01, 0.01, local=local
+        )
         return g.lower, g.upper, g.v_lower, g.v_upper
 
     for local in (None, "cell", "slab"):
@@ -143,6 +156,5 @@ def test_same_as_numpy_backend_with_threads():
     Y = (Z[:, :1] - 0.5 * Z[:, 1:]) + rng.uniform(-0.01, 0.01, (30_000, 1))
     set_num_threads(None)
     a = PartitionedSimulatingMap.from_data(Z, Y, P, -0.01, 0.01, signs=[[1, -1]], backend="cpp")
-    b = PartitionedSimulatingMap.from_data(Z, Y, P, -0.01, 0.01, signs=[[1, -1]],
-                                           backend="numpy")
+    b = PartitionedSimulatingMap.from_data(Z, Y, P, -0.01, 0.01, signs=[[1, -1]], backend="numpy")
     assert bitwise_equal(a.lower, b.lower) and bitwise_equal(a.upper, b.upper)

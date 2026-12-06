@@ -69,8 +69,7 @@ def speed_update(v, u, trailer=False):
 
 def plant_step(x, u, rng, vl, trailer=False):
     h, v = x
-    return np.array([h - T * v + T * vl,
-                     speed_update(v, u[0], trailer) + rng.uniform(-W, W)])
+    return np.array([h - T * v + T * vl, speed_update(v, u[0], trailer) + rng.uniform(-W, W)])
 
 
 def synthesize(Zd, Y, d_lo, d_hi):
@@ -123,13 +122,21 @@ def run(ctrl, sigma, Zd, Y, scenario, mode, seed=2):
 
     if mode != "none":
         mon = AssumptionMonitor.for_model(
-            sigma, Zd, Y, g=g, features=FEATS, on_violation="widen_then_fallback",
-            widen_limit=2.0, margin=0.2, callback=on_alarm, input_names=["v", "u"],
-            output_names=["gap update", "speed update"])
+            sigma,
+            Zd,
+            Y,
+            g=g,
+            features=FEATS,
+            on_violation="widen_then_fallback",
+            widen_limit=2.0,
+            margin=0.2,
+            callback=on_alarm,
+            input_names=["v", "u"],
+            output_names=["gap update", "speed update"],
+        )
     x = x_prev = np.array([30.0, 15.0])
     xs, us = [x], []
-    ev = {"alarm": None, "refits": [], "outside": None, "first": first, "seen": seen,
-          "t_check": []}
+    ev = {"alarm": None, "refits": [], "outside": None, "first": first, "seen": seen, "t_check": []}
     for k in range(N):
         if mon is not None and mon.fallback_active:
             u = fallback(x, x_prev)
@@ -165,14 +172,25 @@ def main(n_samples=200_000):
     Zd, Y = transitions_to_data(X, U, Xn, g)
     Zd = Zd[:, FEATS]
     t0 = time.perf_counter()
-    chk = check_data(Zd, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, input_names=["v", "u"],
-                     output_names=["gap update", "speed update"])
-    print(f"learning data checked ({n_samples:,} points, every pair) in "
-          f"{time.perf_counter() - t0:.2f} s: {chk.report()}")
+    chk = check_data(
+        Zd,
+        Y,
+        d_lo=D_LO,
+        d_hi=D_HI,
+        signs=SIGNS,
+        input_names=["v", "u"],
+        output_names=["gap update", "speed update"],
+    )
+    print(
+        f"learning data checked ({n_samples:,} points, every pair) in "
+        f"{time.perf_counter() - t0:.2f} s: {chk.report()}"
+    )
     t0 = time.perf_counter()
     sigma, ctrl = synthesize(Zd, Y, D_LO, D_HI)
-    print(f"learned from {n_samples:,} transitions in {time.perf_counter() - t0:.2f} s; "
-          f"certified safe set: {100 * safe_fraction(ctrl):.0f} % of the specification")
+    print(
+        f"learned from {n_samples:,} transitions in {time.perf_counter() - t0:.2f} s; "
+        f"certified safe set: {100 * safe_fraction(ctrl):.0f} % of the specification"
+    )
 
     results = {}
     for scenario in ("slow leader", "trailer"):
@@ -181,25 +199,37 @@ def main(n_samples=200_000):
             xs, us, ev, mon = run(ctrl, sigma, Zd, Y, scenario, mode)
             bad = np.flatnonzero(np.any((xs < SAFE_LO) | (xs > SAFE_HI), axis=1))
             results[scenario, mode] = (xs, us, ev, bad)
-            print(f"\n--- {scenario}, {'no monitor' if mode == 'none' else 'monitor'}"
-                  f" ({time.perf_counter() - t0:.1f} s): min gap {xs[:, 0].min():.1f} m, "
-                  + (f"outside the specification for {bad.size} steps (first at t = "
-                     f"{bad[0] * T:.1f} s)" if bad.size else "specification never violated"))
+            print(
+                f"\n--- {scenario}, {'no monitor' if mode == 'none' else 'monitor'}"
+                f" ({time.perf_counter() - t0:.1f} s): min gap {xs[:, 0].min():.1f} m, "
+                + (
+                    f"outside the specification for {bad.size} steps (first at t = "
+                    f"{bad[0] * T:.1f} s)"
+                    if bad.size
+                    else "specification never violated"
+                )
+            )
             if ev["alarm"] is not None:
-                print(f"event at t = {K_EVENT * T:.1f} s, first alarm at t = "
-                      f"{ev['alarm'] * T:.1f} s ({ev['alarm'] - K_EVENT + 1} transitions later)")
+                print(
+                    f"event at t = {K_EVENT * T:.1f} s, first alarm at t = "
+                    f"{ev['alarm'] * T:.1f} s ({ev['alarm'] - K_EVENT + 1} transitions later)"
+                )
             if ev["outside"] is not None:
                 print(f"left the certified domain at t = {ev['outside'] * T:.1f} s")
             for k, frac in ev["refits"]:
                 print(f"  refit at t = {k * T:.1f} s: certified safe set {100 * frac:.0f} %")
             if mon is not None:
                 tc = 1e3 * np.array(ev["t_check"])
-                print(f"monitor check per step (all {mon.n_points - N:,} learning points + run): "
-                      f"median {np.median(tc):.3f} ms, max {tc.max():.2f} ms")
+                print(
+                    f"monitor check per step (all {mon.n_points - N:,} learning points + run): "
+                    f"median {np.median(tc):.3f} ms, max {tc.max():.2f} ms"
+                )
                 print("caught by (level, transition, found at):")
                 for v in ev["seen"][:6]:
-                    print(f"  {v.level:6s} t = {v.index * T:5.1f} s ({mon._out(v.output)}), "
-                          f"found {v.found_at - v.index} steps later, gap {v.gap:.3g}")
+                    print(
+                        f"  {v.level:6s} t = {v.index * T:5.1f} s ({mon._out(v.output)}), "
+                        f"found {v.found_at - v.index} steps later, gap {v.gap:.3g}"
+                    )
                 if len(ev["seen"]) > 6:
                     print(f"  ... {len(ev['seen']) - 6} more")
                 print("At the first alarm:\n" + ev["first"][0])
@@ -216,15 +246,20 @@ def plot(results):
     figdir.mkdir(parents=True, exist_ok=True)
     t = np.arange(N + 1) * T
     fig, axs = plt.subplots(2, 1, figsize=(7.5, 5.2), sharex=True)
-    titles = {"slow leader": "A. leader slower than assumed (disturbance bound wrong)",
-              "trailer": "B. trailer hitched (the learned map no longer fits)"}
+    titles = {
+        "slow leader": "A. leader slower than assumed (disturbance bound wrong)",
+        "trailer": "B. trailer hitched (the learned map no longer fits)",
+    }
     for ax, scenario in zip(axs, ("slow leader", "trailer")):
         for (sc, mode), (xs, _us, ev, _bad) in results.items():
             if sc != scenario:
                 continue
             c = "#e76f51" if mode == "none" else "#264653"
-            lab = "no monitor" if mode == "none" else ("monitor → fallback" if ev["fell"]
-                                                       else "monitor → widen + refit")
+            lab = (
+                "no monitor"
+                if mode == "none"
+                else ("monitor → fallback" if ev["fell"] else "monitor → widen + refit")
+            )
             ax.plot(t[: len(xs)], xs[:, 0], color=c, lw=1.3, label=lab)
             if ev["alarm"] is not None:
                 ax.axvline(ev["alarm"] * T, color=c, ls=":", lw=1.2)
@@ -237,8 +272,9 @@ def plot(results):
         ax.set_title(titles[scenario], fontsize=9, loc="left")
         ax.legend(fontsize=8, frameon=False, loc="lower left", ncol=2)
     axs[1].set_xlabel("time [s]")
-    fig.suptitle("Assumptions broken at t = 75 s (shaded): alarm (dotted) and response",
-                 fontsize=10)
+    fig.suptitle(
+        "Assumptions broken at t = 75 s (shaded): alarm (dotted) and response", fontsize=10
+    )
     fig.tight_layout()
     fig.savefig(figdir / "monitor_cruise_control.png", dpi=160)
     print(f"saved {figdir / 'monitor_cruise_control.png'}")

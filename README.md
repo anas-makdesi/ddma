@@ -41,9 +41,9 @@ rng = np.random.default_rng(0)
 Z = rng.uniform(0, 3, size=(25, 1))
 Y = Z**2 + rng.uniform(-0.5, 0.5, size=Z.shape)
 
-S = MinimalSimulatingMap(Z, Y, d_lo=-0.5, d_hi=0.5)    # assumptions: increasing, |d| <= 0.5
+S = MinimalSimulatingMap(Z, Y, d_lo=-0.5, d_hi=0.5)  # assumptions: increasing, |d| <= 0.5
 lo, hi = S.bounds([[1.5]])
-print(f"guaranteed: f(1.5) + d in [{lo[0, 0]:.2f}, {hi[0, 0]:.2f}]")   # true: [1.75, 2.75]
+print(f"guaranteed: f(1.5) + d in [{lo[0, 0]:.2f}, {hi[0, 0]:.2f}]")  # true: [1.75, 2.75]
 ```
 
 ```matlab
@@ -105,6 +105,10 @@ Details: [how it's tested](https://anas-makdesi.github.io/ddma/guides/testing.ht
 - **Majid Zamani** (University of Colorado Boulder; LMU Munich) and **Saber Jafarpour** (University of Colorado Boulder): co-authors of the safe-envelope methods (`ddma.invariance`, IFAC World Congress 2026).
 
 The methods come from the papers above. This package was rewritten from the original MATLAB research code with the help of Claude (Anthropic): the Python package, the C++ core, the MATLAB interface, the tests and the reproductions of the papers' experiments.
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/anas-makdesi/ddma/blob/main/CONTRIBUTING.md) for the set-up, the checks and the rules (pull requests only, tests, docstrings, cited sources). All references are in [`docs/references.bib`](https://github.com/anas-makdesi/ddma/blob/main/docs/references.bib).
 
 ## Citing
 

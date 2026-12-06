@@ -62,8 +62,9 @@ def evaluate(model, ctrl, filtered, episodes=20):
             viol += info["violation"]
             speeds.append(float(obs[1]))
         returns.append(ret)
-    return dict(violations=int(viol), mean_speed=float(np.mean(speeds)),
-                mean_return=float(np.mean(returns)))
+    return dict(
+        violations=int(viol), mean_speed=float(np.mean(speeds)), mean_return=float(np.mean(returns))
+    )
 
 
 def main(steps=100_000, seeds=3):
@@ -83,14 +84,22 @@ def main(steps=100_000, seeds=3):
             model = PPO("MlpPolicy", env, seed=seed, verbose=0)
             model.learn(steps)
             ev = evaluate(model, ctrl, filtered)
-            run = dict(filtered=filtered, seed=seed, train_violations=len(rec.violation_steps),
-                       violation_steps=rec.violation_steps, time=time.perf_counter() - t0,
-                       filtered_actions=getattr(env, "n_filtered", 0), **ev)
+            run = dict(
+                filtered=filtered,
+                seed=seed,
+                train_violations=len(rec.violation_steps),
+                violation_steps=rec.violation_steps,
+                time=time.perf_counter() - t0,
+                filtered_actions=getattr(env, "n_filtered", 0),
+                **ev,
+            )
             results["runs"].append(run)
-            print(f"{'with filter' if filtered else 'no filter  '} seed {seed}: "
-                  f"{run['train_violations']:4d} violations in training, "
-                  f"{ev['violations']} in evaluation, mean speed {ev['mean_speed']:.1f} m/s, "
-                  f"return {ev['mean_return']:.0f}  ({run['time']:.0f} s)")
+            print(
+                f"{'with filter' if filtered else 'no filter  '} seed {seed}: "
+                f"{run['train_violations']:4d} violations in training, "
+                f"{ev['violations']} in evaluation, mean speed {ev['mean_speed']:.1f} m/s, "
+                f"return {ev['mean_return']:.0f}  ({run['time']:.0f} s)"
+            )
     return results
 
 

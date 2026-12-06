@@ -24,8 +24,7 @@ def test_maximal_points_brute_force():
     for d in (1, 2, 3, 5):
         P = rng.integers(0, 6, (300, d)).astype(float)
         M = maximal_points(P)
-        ref = {tuple(p) for p in P
-               if not any(np.all(q >= p) and np.any(q > p) for q in P)}
+        ref = {tuple(p) for p in P if not any(np.all(q >= p) and np.any(q > p) for q in P)}
         assert {tuple(r) for r in M} == ref
         assert len(M) == len(ref)  # duplicates kept once
 
@@ -41,8 +40,13 @@ def test_max_min_cones_equals_lp(d):
         c = np.zeros(d + 1)
         c[0] = -1
         A = np.array([np.r_[1, -alpha], np.r_[1, beta]])
-        res = linprog(c, A_ub=A, b_ub=[p, q + beta.sum()],
-                      bounds=[(None, None)] + [(0, 1)] * d, method="highs")
+        res = linprog(
+            c,
+            A_ub=A,
+            b_ub=[p, q + beta.sum()],
+            bounds=[(None, None)] + [(0, 1)] * d,
+            method="highs",
+        )
         assert abs(max_min_cones(p, q, alpha, beta) - (-res.fun)) < 1e-9
 
 
@@ -119,8 +123,9 @@ def test_signs_and_spec_validation():
     X = np.zeros((3, 2))
     with pytest.raises(ValueError):
         monotone_envelope(X, X, x_lo=[0, 0])  # not lower-closed for +1 signs
-    env = monotone_envelope(X, X - [1, -1], state_signs=[1, -1], x_hi=[1, np.inf],
-                            x_lo=[-np.inf, -5])
+    env = monotone_envelope(
+        X, X - [1, -1], state_signs=[1, -1], x_hi=[1, np.inf], x_lo=[-np.inf, -5]
+    )
     assert env.contains([[0, 0]]).all()
 
 
@@ -142,8 +147,13 @@ def test_autonomous_contraction():
 
 def competition(x, u):
     """Two competing species (discrete Lotka-Volterra), r = 1, a = 0.2."""
-    return np.stack([x[:, 0] * (2 - x[:, 0] - 0.2 * x[:, 1]) + u[:, 0],
-                     x[:, 1] * (2 - x[:, 1] - 0.2 * x[:, 0]) + u[:, 1]], 1)
+    return np.stack(
+        [
+            x[:, 0] * (2 - x[:, 0] - 0.2 * x[:, 1]) + u[:, 0],
+            x[:, 1] * (2 - x[:, 1] - 0.2 * x[:, 0]) + u[:, 1],
+        ],
+        1,
+    )
 
 
 LO, HI = 0.6, 1.1  # domain around the coexistence equilibrium (0.833, 0.833)
@@ -165,8 +175,9 @@ def test_embedding_boxes_are_invariant():
     W = 0.005
     Xn = competition(X, U) + rng.uniform(-W, W, (N, 2))
     jx_lo, jx_hi, ju_lo, ju_hi = competition_bounds()
-    env = embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, w_lo=-W, w_hi=W,
-                             x_lo=[LO, LO], x_hi=[HI, HI])
+    env = embedding_envelope(
+        X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, w_lo=-W, w_hi=W, x_lo=[LO, LO], x_hi=[HI, HI]
+    )
     assert env.n_boxes > 10
     assert env.n_pairs == N * (N - 1) // 2
     # each box, under every input of its input box and every disturbance, maps into itself
@@ -193,9 +204,11 @@ def test_embedding_bound_is_sound_and_tight_for_one_pair():
     U = np.array([[0.05, -0.02], [-0.03, 0.04]])
     Xn = competition(X, U)
     from ddma.invariance import _cone_rates
+
     W = np.hstack([X, U])
-    au, bu, al, bl = _cone_rates((W[1] - W[0])[None], np.hstack([jx_lo, ju_lo]),
-                                 np.hstack([jx_hi, ju_hi]))
+    au, bu, al, bl = _cone_rates(
+        (W[1] - W[0])[None], np.hstack([jx_lo, ju_lo]), np.hstack([jx_hi, ju_hi])
+    )
     hi = max_min_cones(Xn[0][None], Xn[1][None], au, bu)[0]
     lo = -max_min_cones(-Xn[0][None], -Xn[1][None], al, bl)[0]
     x = rng.uniform(X.min(0), X.max(0), (20000, 2))

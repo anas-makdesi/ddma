@@ -26,8 +26,7 @@ def main() -> int:
                 script = Path(tmp) / f"snippet_{i}.m"
                 mdir = (ROOT / "matlab").as_posix()
                 # run() changes to the script's folder: go back to matlab/ first
-                script.write_text(f"cd('{mdir}'); addpath('{mdir}');\n" + code,
-                                  encoding="utf-8")
+                script.write_text(f"cd('{mdir}'); addpath('{mdir}');\n" + code, encoding="utf-8")
                 if use_matlab:
                     cmd = ["matlab", "-batch", f"run('{script}')"]
                 else:

@@ -30,6 +30,7 @@ def compiled_backend_available() -> bool:
     """Whether the compiled C++ kernel (ddma._core) is installed."""
     return _core is not None
 
+
 __all__ = ["PartitionedSimulatingMap"]
 
 
@@ -85,7 +86,13 @@ class PartitionedSimulatingMap:
     # ------------------------------------------------------------------ construction
     @classmethod
     def from_data(
-        cls, Z, Y, partition: RectangularPartition, d_lo=0.0, d_hi=0.0, signs=None,
+        cls,
+        Z,
+        Y,
+        partition: RectangularPartition,
+        d_lo=0.0,
+        d_hi=0.0,
+        signs=None,
         backend: str = "auto",
         compact: bool = False,
     ):
@@ -113,7 +120,11 @@ class PartitionedSimulatingMap:
             raise RuntimeError("compiled kernel ddma._core is not installed")
         if backend in ("auto", "cpp") and _core is not None:
             lower, upper = _core.fit_sigma(
-                Z, Y, partition.edges, theta, np.ascontiguousarray(signs, dtype=np.int8),
+                Z,
+                Y,
+                partition.edges,
+                theta,
+                np.ascontiguousarray(signs, dtype=np.int8),
                 bool(compact),
             )
             return cls(partition, lower, upper, d_lo, d_hi, signs)
@@ -237,7 +248,9 @@ class PartitionedSimulatingMap:
             self.partition,
             np.maximum(self.lower, other.lower),
             np.minimum(self.upper, other.upper),
-            self.d_lo, self.d_hi, self.signs,
+            self.d_lo,
+            self.d_hi,
+            self.signs,
         )
 
     def update(self, Z, Y) -> PartitionedSimulatingMap:

@@ -47,7 +47,9 @@ def known(X, U):
 def step(x, u, rng):
     X, Ul = x[None], np.atleast_1d(u)[None]
     return (known(X, Ul) + np.stack([0 * X[:, 0], unknown(X, Ul)], 1))[0] + [
-        0.0, rng.uniform(-D, D)]
+        0.0,
+        rng.uniform(-D, D),
+    ]
 
 
 def main(n_data=10**6, cells=(101, 101), n_u=25, methods=None, seed=0):
@@ -70,13 +72,28 @@ def main(n_data=10**6, cells=(101, 101), n_u=25, methods=None, seed=0):
     methods = methods or ["two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth"]
     results = {}
     print(f"{n_data:.0e} transitions, {Px.n_cells} state cells x {Pu.n_cells} inputs")
-    print(f"{'method':12s} {'model [s]':>9s} {'abstr. [s]':>10s} {'safety [s]':>10s} "
-          f"{'invariant (% of cells)':>23s}  closed loop")
+    print(
+        f"{'method':12s} {'model [s]':>9s} {'abstr. [s]':>10s} {'safety [s]':>10s} "
+        f"{'invariant (% of cells)':>23s}  closed loop"
+    )
     for m in methods:
         t0 = time.perf_counter()
         M = BoundedDerivativeModel.from_data(
-            X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, [0.0, -D], [0.0, D],
-            g=known, g_bounds=g_bounds, features=[[1], [0, 1, 2]], method=m)
+            X,
+            U,
+            Xn,
+            P,
+            A_lo,
+            A_hi,
+            B_lo,
+            B_hi,
+            [0.0, -D],
+            [0.0, D],
+            g=known,
+            g_bounds=g_bounds,
+            features=[[1], [0, 1, 2]],
+            method=m,
+        )
         t1 = time.perf_counter()
         abst = SymbolicAbstraction(Px, Pu, M)
         t2 = time.perf_counter()
@@ -91,8 +108,10 @@ def main(n_data=10**6, cells=(101, 101), n_u=25, methods=None, seed=0):
             xs, us = simulate(step, ctrl, x0, 300, rng=rng, pick="random")
             viol += len(us) < 300 or not np.all(Px.contains(xs))
         results[m] = (ctrl, t1 - t0, t2 - t1, t3 - t2)
-        print(f"{m:12s} {t1 - t0:9.2f} {t2 - t1:10.2f} {t3 - t2:10.2f} "
-              f"{100 * ctrl.winning_fraction():22.1f}%  {viol} violations / 100 runs")
+        print(
+            f"{m:12s} {t1 - t0:9.2f} {t2 - t1:10.2f} {t3 - t2:10.2f} "
+            f"{100 * ctrl.winning_fraction():22.1f}%  {viol} violations / 100 runs"
+        )
     return results, Px
 
 
@@ -105,15 +124,36 @@ if __name__ == "__main__":
     c = [0.5 * (e[1:] + e[:-1]) for e in Px.edges]
     fig, ax = plt.subplots(figsize=(7, 4.2))
     best = res["lin_growth"][0]
-    ax.contourf(c[0], c[1], best.domain_grid().T.astype(float), levels=[0.5, 1.5],
-                colors=["#2a9d8f"], alpha=0.35)
-    ax.plot([], [], "s", color="#2a9d8f", alpha=0.5, ms=10,
-            label=f"growth cones + LP (approach 5): {100 * best.winning_fraction():.1f} %")
-    for m, col, lab in (("growth", "#264653", "growth cones (approach 4)"),
-                        ("two_matrix", "#e76f51", "two matrices (approach 1)")):
+    ax.contourf(
+        c[0],
+        c[1],
+        best.domain_grid().T.astype(float),
+        levels=[0.5, 1.5],
+        colors=["#2a9d8f"],
+        alpha=0.35,
+    )
+    ax.plot(
+        [],
+        [],
+        "s",
+        color="#2a9d8f",
+        alpha=0.5,
+        ms=10,
+        label=f"growth cones + LP (approach 5): {100 * best.winning_fraction():.1f} %",
+    )
+    for m, col, lab in (
+        ("growth", "#264653", "growth cones (approach 4)"),
+        ("two_matrix", "#e76f51", "two matrices (approach 1)"),
+    ):
         ctrl = res[m][0]
-        ax.contour(c[0], c[1], ctrl.domain_grid().T.astype(float), levels=[0.5],
-                   colors=[col], linewidths=1.3)
+        ax.contour(
+            c[0],
+            c[1],
+            ctrl.domain_grid().T.astype(float),
+            levels=[0.5],
+            colors=[col],
+            linewidths=1.3,
+        )
         ax.plot([], [], color=col, label=f"{lab}: {100 * ctrl.winning_fraction():.1f} %")
     rng = np.random.default_rng(3)
     dom = np.flatnonzero(best.domain)
@@ -123,10 +163,15 @@ if __name__ == "__main__":
         ax.plot(xs[:, 0], xs[:, 1], color="#f4a261", lw=0.9)
         ax.plot(*xs[0], "o", color="#f4a261", ms=4)
     ax.plot([], [], color="#f4a261", label="closed loop on the true pendulum")
-    ax.set(xlabel=r"angle $\theta$ from upright [rad]", ylabel=r"angular velocity $\omega$ [rad/s]",
-           xlim=(-2, 2), ylim=(-4, 4))
-    ax.set_title("Inverted pendulum learned from data: certified safe region (share of the box)",
-                 fontsize=10)
+    ax.set(
+        xlabel=r"angle $\theta$ from upright [rad]",
+        ylabel=r"angular velocity $\omega$ [rad/s]",
+        xlim=(-2, 2),
+        ylim=(-4, 4),
+    )
+    ax.set_title(
+        "Inverted pendulum learned from data: certified safe region (share of the box)", fontsize=10
+    )
     ax.legend(loc="lower left", fontsize=8, frameon=False)
     fig.tight_layout()
     out = Path(__file__).resolve().parents[1] / "docs" / "figures" / "pendulum_invariant.png"

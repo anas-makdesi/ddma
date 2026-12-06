@@ -31,8 +31,9 @@ from ddma import (
 
 
 def uneven(rng, lo, hi, k):
-    return RectangularPartition([np.r_[a, np.sort(rng.uniform(a, b, kk - 1)), b]
-                                 for a, b, kk in zip(lo, hi, k)])
+    return RectangularPartition(
+        [np.r_[a, np.sort(rng.uniform(a, b, kk - 1)), b] for a, b, kk in zip(lo, hi, k)]
+    )
 
 
 def cruise_control(rng):
@@ -40,8 +41,13 @@ def cruise_control(rng):
     n = 300
     X = rng.uniform([10.0, 19.0], [30.0, 21.0], (n, 2))
     U = rng.uniform(-3.9, 3.9, (n, 1))
-    Y = np.stack([X[:, 0] + (X[:, 1] - 20.0) * 0.1,
-                  X[:, 1] + 0.1 * (U[:, 0] - (0.1 + 5e-3 * X[:, 1] + 2.5e-4 * X[:, 1] ** 2))], 1)
+    Y = np.stack(
+        [
+            X[:, 0] + (X[:, 1] - 20.0) * 0.1,
+            X[:, 1] + 0.1 * (U[:, 0] - (0.1 + 5e-3 * X[:, 1] + 2.5e-4 * X[:, 1] ** 2)),
+        ],
+        1,
+    )
     Xp = RectangularPartition.from_data(X, [10.0, 19.0], [30.0, 21.0])
     Up = RectangularPartition.from_data(U, [-3.9], [3.9])
     joint = RectangularPartition.product(Xp, Up)
@@ -57,8 +63,17 @@ def lorenz(rng):
     X = rng.uniform(lo, hi, (N, 3))
     U = rng.uniform(-200, 200, (N, 1))
     x, y, z = X.T
-    Xn = np.stack([x + s * (y - x) * T0, y + (r * x - x * z - y + U[:, 0]) * T0,
-                   z + (x * y - b * z) * T0], 1) + rng.uniform(-0.5, 0.5, (N, 3)) * T0
+    Xn = (
+        np.stack(
+            [
+                x + s * (y - x) * T0,
+                y + (r * x - x * z - y + U[:, 0]) * T0,
+                z + (x * y - b * z) * T0,
+            ],
+            1,
+        )
+        + rng.uniform(-0.5, 0.5, (N, 3)) * T0
+    )
     Jl = np.array([[0.9, 0.1, -1e-6, 0], [0.18, 0.98, -0.1, 0.0099], [-0.1, -0.1, 0.97, 0]])
     Jh = np.array([[0.9, 0.1, 1e-6, 0], [0.38, 0.99, 0.1, 0.0101], [0.1, 0.1, 0.98, 0]])
     Xp = RectangularPartition.uniform(lo, hi, [51] * 3)
@@ -66,8 +81,19 @@ def lorenz(rng):
     joint = RectangularPartition.product(Xp, Up)
     w = 0.005 * np.ones(3)
     m = BoundedDerivativeModel.from_data(
-        X, U, Xn, joint, Jl[:, :3], Jh[:, :3], Jl[:, 3:], Jh[:, 3:], -w, w,
-        features=[[0, 1], [0, 1, 2, 3], [0, 1, 2]], compact=True)
+        X,
+        U,
+        Xn,
+        joint,
+        Jl[:, :3],
+        Jh[:, :3],
+        Jl[:, 3:],
+        Jh[:, 3:],
+        -w,
+        w,
+        features=[[0, 1], [0, 1, 2, 3], [0, 1, 2]],
+        compact=True,
+    )
     return "two-matrix model + features, 51^3 x 51 (6.8 M pairs)", Xp, Up, m, {}
 
 
@@ -83,8 +109,11 @@ def room_with_g(rng):
     Y = 0.02 * np.sin(3 * X)  # what is left after the known affine part
     sm = PartitionedSimulatingMap.from_data(X, Y, Xp, -0.01, 0.01)
     e = Xp.edges[2]
-    kw = dict(g_bounds=affine_bounds(A, B, c=[0.05, 0.05, 0.05]), features=[0, 1, 2],
-              assumption=([-np.inf, -np.inf, e[3]], [np.inf, np.inf, e[-4]]))
+    kw = dict(
+        g_bounds=affine_bounds(A, B, c=[0.05, 0.05, 0.05]),
+        features=[0, 1, 2],
+        assumption=([-np.inf, -np.inf, e[3]], [np.inf, np.inf, e[-4]]),
+    )
     return "map + affine g + assumption, uneven 60^3 x 12 (2.6 M pairs)", Xp, Up, sm, kw
 
 
@@ -100,12 +129,19 @@ def best_of(f, repeat):
 def run(case, args) -> dict:
     name, Xp, Up, sm, kw = case
     t_cpp, A = best_of(lambda: SymbolicAbstraction(Xp, Up, sm, backend="cpp", **kw), args.repeat)
-    row = {"workload": name, "cpp": t_cpp, "threads": ddma.get_num_threads(),
-           "enabled": float(A.enabled.mean())}
+    row = {
+        "workload": name,
+        "cpp": t_cpp,
+        "threads": ddma.get_num_threads(),
+        "enabled": float(A.enabled.mean()),
+    }
     if not args.skip_numpy:
         t_np, R = best_of(lambda: SymbolicAbstraction(Xp, Up, sm, backend="numpy", **kw), 1)
-        same = (np.array_equal(A.enabled, R.enabled) and np.array_equal(A.first, R.first)
-                and np.array_equal(A.last, R.last))
+        same = (
+            np.array_equal(A.enabled, R.enabled)
+            and np.array_equal(A.first, R.first)
+            and np.array_equal(A.last, R.last)
+        )
         if not same:
             raise SystemExit(f"{name}: backends differ")
         row["numpy"] = t_np

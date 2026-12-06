@@ -328,8 +328,20 @@ fprintf('safe region: %.1f %% of the box\n', 100 * mean(domain));
 :::{tab-item} Python
 ```python
 model = BoundedDerivativeModel.from_data(
-    X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, d_lo=[0, -D], d_hi=[0, D],
-    g=known, g_bounds=g_bounds, method="growth")
+    X,
+    U,
+    Xn,
+    P,
+    A_lo,
+    A_hi,
+    B_lo,
+    B_hi,
+    d_lo=[0, -D],
+    d_hi=[0, D],
+    g=known,
+    g_bounds=g_bounds,
+    method="growth",
+)
 ctrl = safety(SymbolicAbstraction(Px, Pu, model), np.ones(Px.n_cells, bool))
 ```
 :::

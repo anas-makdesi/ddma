@@ -49,7 +49,7 @@ docs = [
   "jupytext", "ipykernel",
   "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29",
 ]
-dev = ["pytest>=7", "ruff>=0.4", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29"]
+dev = ["pytest>=7", "ruff==0.17.*", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -254,6 +254,7 @@ The code is the same as above. Only the agent changes:
 
 ```python
 from stable_baselines3 import PPO
+
 model = PPO("MlpPolicy", SafetyFilterWrapper(CruiseControlEnv(), ctrl)).learn(100_000)
 ```
 

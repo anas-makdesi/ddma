@@ -20,8 +20,9 @@ Default: the value of `OMP_NUM_THREADS` if it is set, otherwise all cores.
 
 ```python
 import ddma
-ddma.set_num_threads(4)      # 4 threads
-ddma.set_num_threads(None)   # back to the default
+
+ddma.set_num_threads(4)  # 4 threads
+ddma.set_num_threads(None)  # back to the default
 ddma.get_num_threads(), ddma.openmp_available()
 ```
 

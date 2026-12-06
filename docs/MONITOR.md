@@ -25,9 +25,9 @@ This is the growth cone of point *b* containing point *a*; for sign patterns it 
 ## Before learning: `check_data`
 
 ```python
-res = ddma.check_data(Z, Y, d_lo=d_lo, d_hi=d_hi, signs=signs)   # or slope_lo=, slope_hi=
+res = ddma.check_data(Z, Y, d_lo=d_lo, d_hi=d_hi, signs=signs)  # or slope_lo=, slope_hi=
 print(res.report())
-res.ok, res.violating, res.suspects()   # conflicting pairs per output, most suspicious points
+res.ok, res.violating, res.suspects()  # conflicting pairs per output, most suspicious points
 ```
 
 It needs only the data and the assumptions, no model, and checks every pair exactly (in the C++ core, on all cores). `conflicts[k]` counts the points that point *k* conflicts with; corrupted readings come out on top of `suspects()`. `needed` is the same diagnosis as the monitor's (below). With checked learning data, the model's empty cells are no longer needed as a sign of inconsistent data.

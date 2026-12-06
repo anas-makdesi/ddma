@@ -61,8 +61,11 @@ def main(reps):
     plot_staircase_bounds(s, ax=ax, true_fn=F, trim=1)
     ax.set(xlabel="$z_1$", ylabel="$z_2$", zlabel=r"$\sigma \circ \phi$")
     ax.view_init(25, -125)
-    ax.set_title("TAC Fig. 8: $F$ with $w = 0$ (solid) and the bounds of the\n"
-                 "over-approximation (transparent), $|K| = 10^6$, 31 x 31 cells", fontsize=9)
+    ax.set_title(
+        "TAC Fig. 8: $F$ with $w = 0$ (solid) and the bounds of the\n"
+        "over-approximation (transparent), $|K| = 10^6$, 31 x 31 cells",
+        fontsize=9,
+    )
     ax = fig.add_subplot(1, 2, 2, projection="3d")
     plot_staircase_bounds(s, ax=ax, true_fn=F, trim=1, region=(13, 18, 13, 18), alpha=0.45)
     ax.set(xlabel="$z_1$", ylabel="$z_2$", zlabel=r"$\sigma \circ \phi$")

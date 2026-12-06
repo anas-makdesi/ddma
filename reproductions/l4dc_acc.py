@@ -57,8 +57,10 @@ def main(n=300):
     vol = np.prod(area[1] - area[0], axis=1)
     frac = vol[ctrl.domain].sum() / vol.sum()
     print(f"{abst.n_states:,} states x {abst.n_inputs} inputs = {abst.enabled.size:,} pairs")
-    print(f"times: map {tf.dt:.2f}s, abstraction {ta.dt:.2f}s, invariant {ts.dt:.2f}s "
-          f"(paper: 923 s + 341 s)")
+    print(
+        f"times: map {tf.dt:.2f}s, abstraction {ta.dt:.2f}s, invariant {ts.dt:.2f}s "
+        f"(paper: 923 s + 341 s)"
+    )
     print(f"maximal controlled invariant: {100 * frac:.1f}% of the safe set (by area)")
 
     def step(x, u, rng):
@@ -70,18 +72,29 @@ def main(n=300):
         xs, us = simulate(step, ctrl, x0, 500, rng=rng, pick="random")
         viol += int(len(us) < 500 or np.any((xs < X_LO) | (xs > X_HI)))
     print(f"closed loop: 200 runs x 500 steps, violations: {viol}")
-    save("l4dc_acc", {
-        "n_data": n, "n_states": abst.n_states, "n_inputs": abst.n_inputs,
-        "time_map": tf.dt, "time_abstraction": ta.dt, "time_invariant": ts.dt,
-        "invariant_area_fraction": float(frac), "closed_loop_violations": viol,
-    })
+    save(
+        "l4dc_acc",
+        {
+            "n_data": n,
+            "n_states": abst.n_states,
+            "n_inputs": abst.n_inputs,
+            "time_map": tf.dt,
+            "time_abstraction": ta.dt,
+            "time_invariant": ts.dt,
+            "invariant_area_fraction": float(frac),
+            "closed_loop_violations": viol,
+        },
+    )
 
     fig, ax = plt.subplots(figsize=(6.4, 4))
     e0, e1 = Xp.edges
     ax.pcolormesh(e0, e1, ctrl.domain_grid().T, cmap="Reds", vmin=0, vmax=1.6)
     ax.plot(*X.T, ".", ms=3, color="#264653", label="data points")
-    ax.set(xlabel="$d$ [m]", ylabel="$v$ [m/s]",
-           title="L4DC Fig. 5: invariant set (red) from 300 transitions")
+    ax.set(
+        xlabel="$d$ [m]",
+        ylabel="$v$ [m/s]",
+        title="L4DC Fig. 5: invariant set (red) from 300 transitions",
+    )
     ax.legend(loc="upper right", fontsize=8)
     fig.tight_layout()
     fig.savefig(RESULTS / "l4dc_fig5.png", dpi=150)

@@ -54,9 +54,18 @@ CHECKS = {
     "tac_lorenz_w50": (["reproductions/tac_lorenz.py"], "full"),
     "tac_lorenz_w1": (["reproductions/tac_lorenz.py", "--w-weight", "1"], "full"),
 }
-MATLAB = ["scalar_map", "bounded_derivative_map", "acc_safety_filter", "lazy_synthesis",
-          "pendulum_bounded_derivatives", "online_refinement", "rl_safety_filter",
-          "assumption_monitor", "envelope_room_cooling", "envelope_nonlinear"]
+MATLAB = [
+    "scalar_map",
+    "bounded_derivative_map",
+    "acc_safety_filter",
+    "lazy_synthesis",
+    "pendulum_bounded_derivatives",
+    "online_refinement",
+    "rl_safety_filter",
+    "assumption_monitor",
+    "envelope_room_cooling",
+    "envelope_nonlinear",
+]
 for _m in MATLAB:
     CHECKS[f"matlab_{_m}"] = (_m, "matlab")
 
@@ -72,8 +81,9 @@ def normalize(text):
         line = re.sub(r"t =\s+(-?[\d.]+) s\b", r"t=\1sec", line)
         line = re.sub(r"\d+(\.\d+)? / \d+(\.\d+)? / \d+(\.\d+)?", "<t> / <t> / <t>", line)
         # timing columns of the pendulum table (model, abstraction, safety, then the %)
-        line = re.sub(r"^(\w+)\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+(?=[\d.]+\s?%)",
-                      r"\1  <t> <t> <t>  ", line)
+        line = re.sub(
+            r"^(\w+)\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+(?=[\d.]+\s?%)", r"\1  <t> <t> <t>  ", line
+        )
         line = re.sub(r"\b\d+(\.\d+)?(e[-+]?\d+)?\s?(s|ms|µs|us)\b", "<t>", line)
         out.append(line.rstrip())
     while out and not out[-1]:
@@ -82,20 +92,27 @@ def normalize(text):
 
 
 def run_python(cmd, workdir, env):
-    return subprocess.run([sys.executable, *cmd], cwd=workdir, env=env,
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, *cmd], cwd=workdir, env=env, capture_output=True, text=True
+    )
 
 
 def run_matlab(example, env):
     pre = "K = 20; " if example == "lazy_synthesis" else ""  # as in CI
     expr = f"set(0,'defaultfigurevisible','off'); {pre}run examples/{example}"
-    return subprocess.run(["octave", "--no-gui", "--eval", expr], cwd=ROOT / "matlab", env=env,
-                          capture_output=True, text=True)
+    return subprocess.run(
+        ["octave", "--no-gui", "--eval", expr],
+        cwd=ROOT / "matlab",
+        env=env,
+        capture_output=True,
+        text=True,
+    )
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--full", action="store_true", help="also the slow reproductions (~10 min)")
     ap.add_argument("--matlab", action="store_true", help="the MATLAB examples in Octave instead")
     ap.add_argument("--only", nargs="+", metavar="NAME", help="run these checks only")
@@ -105,8 +122,9 @@ def main():
     if a.only:
         unknown = set(a.only) - set(CHECKS)
         if unknown:
-            ap.error(f"unknown check(s): {', '.join(sorted(unknown))}; "
-                     f"choose from {', '.join(CHECKS)}")
+            ap.error(
+                f"unknown check(s): {', '.join(sorted(unknown))}; choose from {', '.join(CHECKS)}"
+            )
         names = a.only
     elif a.matlab:
         names = [n for n, (_, t) in CHECKS.items() if t == "matlab"]
@@ -150,8 +168,9 @@ def main():
             else:
                 failed.append(name)
                 print(f"FAIL  {name}: output differs from {rel} ({dt:.0f} s)")
-                diff = difflib.unified_diff(ref.splitlines(), got.splitlines(), "expected", "now",
-                                            lineterm="", n=0)
+                diff = difflib.unified_diff(
+                    ref.splitlines(), got.splitlines(), "expected", "now", lineterm="", n=0
+                )
                 print("      " + "\n      ".join(diff))
     if failed:
         print(f"\n{len(failed)} of {len(names)} checks failed: {', '.join(failed)}")

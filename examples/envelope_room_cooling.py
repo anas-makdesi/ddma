@@ -40,8 +40,9 @@ def main(N=1000, n_abstraction=200_000, seed=0, plot=True):
     Xn = plant(X, U) + rng.uniform(0.0, W_HI, (N, 3))
 
     t0 = time.perf_counter()
-    env = monotone_envelope(X, Xn, U, w_lo=0.0, w_hi=W_HI, input_signs=[-1],
-                            x_hi=[T_MAX] * 3, u_lo=[0.0], u_hi=[1.0])
+    env = monotone_envelope(
+        X, Xn, U, w_lo=0.0, w_hi=W_HI, input_signs=[-1], x_hi=[T_MAX] * 3, u_lo=[0.0], u_hi=[1.0]
+    )
     t_env = time.perf_counter() - t0
 
     # ddma's grid abstraction (30 cells per axis, 21 input cells) needs data in every
@@ -53,8 +54,11 @@ def main(N=1000, n_abstraction=200_000, seed=0, plot=True):
     Xp = RectangularPartition.uniform([T_LO] * 3, [T_HI] * 3, 30)
     Up = RectangularPartition.uniform([0.0], [1.0], 21)
     sigma = PartitionedSimulatingMap.from_data(
-        np.hstack([Xa, Ua]), Xan, RectangularPartition.product(Xp, Up),
-        signs=np.array([[1, 1, 1, -1]] * 3))
+        np.hstack([Xa, Ua]),
+        Xan,
+        RectangularPartition.product(Xp, Up),
+        signs=np.array([[1, 1, 1, -1]] * 3),
+    )
     A = SymbolicAbstraction(Xp, Up, sigma, lazy=True)
     ctrl = safety(A, A.state_mask(lambda lo, hi: np.all(hi <= T_MAX, axis=1)))
     t_abs = time.perf_counter() - t0
@@ -62,10 +66,14 @@ def main(N=1000, n_abstraction=200_000, seed=0, plot=True):
     S = rng.uniform(T_LO, T_MAX, (200_000, 3))  # the safe temperature box
     in_env = env.contains(S)
     in_abs = ctrl.domain_grid()[tuple(Xp.locate(S).T)]
-    print(f"  envelope:    {t_env:6.3f} s, {N:,} transitions, {env.n_corners} corners, "
-          f"certifies {in_env.mean():.1%} of the safe box")
-    print(f"  abstraction: {t_abs:6.3f} s, {n_abstraction:,} transitions, 30^3 x 21 cells, "
-          f"certifies {in_abs.mean():.1%} of the safe box")
+    print(
+        f"  envelope:    {t_env:6.3f} s, {N:,} transitions, {env.n_corners} corners, "
+        f"certifies {in_env.mean():.1%} of the safe box"
+    )
+    print(
+        f"  abstraction: {t_abs:6.3f} s, {n_abstraction:,} transitions, 30^3 x 21 cells, "
+        f"certifies {in_abs.mean():.1%} of the safe box"
+    )
     print("  corners (deg C) and the least cooling each needs:")
     for T, u in sorted(zip(env.pairs_T.tolist(), env.pairs_U[:, 0].tolist()))[:8]:
         print(f"    {np.round(T, 2)}  u >= {u:.2f}")
@@ -80,8 +88,10 @@ def main(N=1000, n_abstraction=200_000, seed=0, plot=True):
         x = plant(x, u[:, None]) + rng.choice([0.0, W_HI], size=x.shape)
         assert env.contains(x).all()
         worst = max(worst, x.max())
-    print(f"  closed loop, 500 starts x 200 steps: hottest room {worst:.2f} C "
-          f"(limit {T_MAX}), 0 violations, mean cooling {np.mean(energy):.2f}")
+    print(
+        f"  closed loop, 500 starts x 200 steps: hottest room {worst:.2f} C "
+        f"(limit {T_MAX}), 0 violations, mean cooling {np.mean(energy):.2f}"
+    )
 
     if plot:
         plot_slice(env, ctrl, Xp)

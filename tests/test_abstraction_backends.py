@@ -129,8 +129,19 @@ def _model(seed, method, compact=False, g_bounds=None, features=None):
     if g_bounds is not None:
         kw.update(g=lambda X, U: X @ A.T, g_bounds=g_bounds(A))
         J = np.hstack([np.zeros_like(A), B])
-    m = BoundedDerivativeModel.from_data(X, U, Y, joint, J[:, :2] - 0.2, J[:, :2] + 0.2,
-                                         J[:, 2:] - 0.01, J[:, 2:] + 0.01, -0.02, 0.02, **kw)
+    m = BoundedDerivativeModel.from_data(
+        X,
+        U,
+        Y,
+        joint,
+        J[:, :2] - 0.2,
+        J[:, :2] + 0.2,
+        J[:, 2:] - 0.01,
+        J[:, 2:] + 0.01,
+        -0.02,
+        0.02,
+        **kw,
+    )
     return Xp, Up, m
 
 
@@ -173,8 +184,9 @@ def test_index_dtypes():
         Up = RectangularPartition.uniform([-1.0], [1.0], [3])
         rng = np.random.default_rng(0)
         X, U = rng.uniform(-1, 1, (2000, 1)), rng.uniform(-1, 1, (2000, 1))
-        sm = PartitionedSimulatingMap.from_data(np.hstack([X, U]), 0.9 * X + 0.05 * U,
-                                                RectangularPartition.product(Xp, Up), -1e-3, 1e-3)
+        sm = PartitionedSimulatingMap.from_data(
+            np.hstack([X, U]), 0.9 * X + 0.05 * U, RectangularPartition.product(Xp, Up), -1e-3, 1e-3
+        )
         ref = _check(Xp, Up, sm, threads=(2,))
         assert ref.first.dtype == dtype
 
@@ -191,8 +203,10 @@ def test_lazy_pairs_and_refresh():
     assert np.array_equal(ok, ref.enabled[Q, P])
     assert np.array_equal(first, ref.first[Q, P]) and np.array_equal(last, ref.last[Q, P])
     assert first.dtype == ref.first.dtype and lz.n_evaluated == 500
-    assert np.array_equal(safety(lz, np.ones(lz.n_states, bool)).domain,
-                          safety(ref, np.ones(ref.n_states, bool)).domain)
+    assert np.array_equal(
+        safety(lz, np.ones(lz.n_states, bool)).domain,
+        safety(ref, np.ones(ref.n_states, bool)).domain,
+    )
     # refresh after a refinement: recomputed rows equal a fresh abstraction
     A = SymbolicAbstraction(Xp, Up, sm, backend="cpp")
     rows = rng.random(A.n_states) < 0.3
@@ -206,8 +220,9 @@ def test_lazy_pairs_and_refresh():
 
 def test_backend_argument():
     rng, Xp, Up, X, U, Y, A, B = _system(0)
-    sm = PartitionedSimulatingMap.from_data(np.hstack([X, U]), Y,
-                                            RectangularPartition.product(Xp, Up))
+    sm = PartitionedSimulatingMap.from_data(
+        np.hstack([X, U]), Y, RectangularPartition.product(Xp, Up)
+    )
     with pytest.raises(ValueError):
         SymbolicAbstraction(Xp, Up, sm, backend="gpu")
     assert SymbolicAbstraction(Xp, Up, sm, backend="numpy")._spec is None

@@ -87,8 +87,18 @@ def _check_bounds(g_lo, g_hi):
 class SignMatrixComponent:
     """Approaches 2 ("box") and 3 ("lp"); approach 1 with ``which="two"``."""
 
-    def __init__(self, partition, g_lo, g_hi, d_lo, d_hi, final="box", which="all",
-                 backend="auto", compact=False):
+    def __init__(
+        self,
+        partition,
+        g_lo,
+        g_hi,
+        d_lo,
+        d_hi,
+        final="box",
+        which="all",
+        backend="auto",
+        compact=False,
+    ):
         self.partition = partition
         self.g_lo, self.g_hi = _check_bounds(g_lo, g_hi)
         self.d_lo, self.d_hi = float(d_lo), float(d_hi)
@@ -108,8 +118,15 @@ class SignMatrixComponent:
         Y = y[:, None] - Z @ self.slopes.T
         L = self.n_patterns
         new = PartitionedSimulatingMap.from_data(
-            Z, Y, self.partition, np.full(L, self.d_lo), np.full(L, self.d_hi),
-            signs=self.signs, backend=self.backend, compact=self.compact)
+            Z,
+            Y,
+            self.partition,
+            np.full(L, self.d_lo),
+            np.full(L, self.d_hi),
+            signs=self.signs,
+            backend=self.backend,
+            compact=self.compact,
+        )
         self.map = new if self.map is None else self.map.intersect_(new)
         self._finalize()
 
@@ -118,9 +135,11 @@ class SignMatrixComponent:
         a = self.slopes  # (L, n)
         # interval of a . z over each cell, per pattern: (*shape, L)
         az_lo = np.einsum("...j,lj->...l", clo, np.maximum(a, 0)) + np.einsum(
-            "...j,lj->...l", chi, np.minimum(a, 0))
+            "...j,lj->...l", chi, np.minimum(a, 0)
+        )
         az_hi = np.einsum("...j,lj->...l", chi, np.maximum(a, 0)) + np.einsum(
-            "...j,lj->...l", clo, np.minimum(a, 0))
+            "...j,lj->...l", clo, np.minimum(a, 0)
+        )
         s_lo = self.map.lower.astype(float)
         s_hi = self.map.upper.astype(float)
         with np.errstate(invalid="ignore"):
@@ -129,10 +148,12 @@ class SignMatrixComponent:
         if self.final == "lp":
             shape, n = self.partition.shape, self.partition.ndim
             lo2, hi2 = clo.reshape(-1, n), chi.reshape(-1, n)
-            upper = max_min_affine(s_hi.reshape(-1, self.n_patterns), a, lo2, hi2,
-                                   upper.ravel()).reshape(shape)
-            lower = -max_min_affine(-s_lo.reshape(-1, self.n_patterns), -a, lo2, hi2,
-                                    -lower.ravel()).reshape(shape)
+            upper = max_min_affine(
+                s_hi.reshape(-1, self.n_patterns), a, lo2, hi2, upper.ravel()
+            ).reshape(shape)
+            lower = -max_min_affine(
+                -s_lo.reshape(-1, self.n_patterns), -a, lo2, hi2, -lower.ravel()
+            ).reshape(shape)
         self.lower, self.upper = lower, upper
 
 
@@ -155,8 +176,7 @@ class GrowthComponent:
     relative).
     """
 
-    def __init__(self, partition, g_lo, g_hi, d_lo, d_hi, final="box", local=None,
-                 backend="auto"):
+    def __init__(self, partition, g_lo, g_hi, d_lo, d_hi, final="box", local=None, backend="auto"):
         self.partition = partition
         self.g_lo, self.g_hi = _check_bounds(g_lo, g_hi)
         self.d_lo, self.d_hi = float(d_lo), float(d_hi)
@@ -211,8 +231,9 @@ class GrowthComponent:
         """Min/max-scatter the per-cell cone bounds of the points into loc_upper/lower."""
         P = self.partition
         if block is None and self._use_cpp:
-            lo, up = _core.growth_local(Z, y, P.edges, self.g_lo, self.g_hi, self.theta,
-                                        self.local == "slab")
+            lo, up = _core.growth_local(
+                Z, y, P.edges, self.g_lo, self.g_hi, self.theta, self.local == "slab"
+            )
             np.minimum(self.loc_upper, up, out=self.loc_upper)
             np.maximum(self.loc_lower, lo, out=self.loc_lower)
             return
@@ -248,8 +269,8 @@ class GrowthComponent:
                 r = slice(s0, s0 + chunk)
                 N = len(y[r])
                 ix = np.arange(N)
-                vu = (base_u[r] + terms[j][0][r][ix, cells[r, j]])
-                vl = (base_l[r] + terms[j][1][r][ix, cells[r, j]])
+                vu = base_u[r] + terms[j][0][r][ix, cells[r, j]]
+                vl = base_l[r] + terms[j][1][r][ix, cells[r, j]]
                 shp_u, shp_l = vu.reshape(N, *([1] * n)), vl.reshape(N, *([1] * n))
                 for i in range(n):
                     if i == j:
@@ -344,7 +365,7 @@ class GrowthComponent:
             up = up + np.maximum(self.g_hi[j] * t, self.g_lo[j] * t).reshape(sh)
             lo = lo + np.minimum(self.g_hi[j] * t, self.g_lo[j] * t).reshape(sh)
             if self.local is not None:
-                tu, tl = self._axis_terms(z[j:j + 1], j, 0, e.size - 2)
+                tu, tl = self._axis_terms(z[j : j + 1], j, 0, e.size - 2)
                 cu.append(tu[0])
                 cl.append(tl[0])
         np.minimum(self.v_upper, up, out=self.v_upper)
@@ -354,10 +375,12 @@ class GrowthComponent:
         cell = self._cells(z[None])[0]
         if self.local == "cell":
             idx = tuple(cell)
-            self.loc_upper[idx] = min(self.loc_upper[idx],
-                                      y + self.theta + sum(cu[j][cell[j]] for j in range(n)))
-            self.loc_lower[idx] = max(self.loc_lower[idx],
-                                      y - self.theta + sum(cl[j][cell[j]] for j in range(n)))
+            self.loc_upper[idx] = min(
+                self.loc_upper[idx], y + self.theta + sum(cu[j][cell[j]] for j in range(n))
+            )
+            self.loc_lower[idx] = max(
+                self.loc_lower[idx], y - self.theta + sum(cl[j][cell[j]] for j in range(n))
+            )
             return
         for j in range(n):  # slab j: all cells whose index on axis j is the point's
             su = y + self.theta + cu[j][cell[j]]
@@ -448,10 +471,8 @@ class GrowthComponent:
             cache = []
             for b in self._corners:
                 sl = tuple(slice(int(b[j]), int(b[j]) + P.shape[j]) for j in range(n))
-                ru = sum(np.maximum(0.0, (gh[j] if b[j] == 0 else -gl[j]) * h[j])
-                         for j in range(n))
-                rl = sum(np.minimum(0.0, (gl[j] if b[j] == 0 else -gh[j]) * h[j])
-                         for j in range(n))
+                ru = sum(np.maximum(0.0, (gh[j] if b[j] == 0 else -gl[j]) * h[j]) for j in range(n))
+                rl = sum(np.minimum(0.0, (gl[j] if b[j] == 0 else -gh[j]) * h[j]) for j in range(n))
                 cache.append((sl, np.broadcast_to(ru, P.shape), np.broadcast_to(rl, P.shape)))
             self._full_box_cache = cache
         upper = np.full(P.shape, np.inf)

@@ -59,15 +59,19 @@ def main():
     # the same information on the (vf, u) grid only (gamma does not depend on d, vl)
     feats = [1, 3]
     with Timer() as t2:
-        sigma = PartitionedSimulatingMap.from_data(Z[:, feats], Y, joint.project(feats), d_lo,
-                                                   d_hi, signs=signs[:, feats])
+        sigma = PartitionedSimulatingMap.from_data(
+            Z[:, feats], Y, joint.project(feats), d_lo, d_hi, signs=signs[:, feats]
+        )
     inner_lo = np.array([e[1] for e in Xp.edges])
     inner_hi = np.array([e[-2] for e in Xp.edges])
-    assumption = (np.array([-np.inf, -np.inf, inner_lo[2]]),
-                  np.array([np.inf, np.inf, inner_hi[2]]))
+    assumption = (
+        np.array([-np.inf, -np.inf, inner_lo[2]]),
+        np.array([np.inf, np.inf, inner_hi[2]]),
+    )
     with Timer() as ta:
-        abst = SymbolicAbstraction(Xp, Up, sigma, g_bounds=affine_bounds(A_G), features=feats,
-                                   assumption=assumption)
+        abst = SymbolicAbstraction(
+            Xp, Up, sigma, g_bounds=affine_bounds(A_G), features=feats, assumption=assumption
+        )
     safe = abst.cells_inside(inner_lo, inner_hi)
     with Timer() as ts:
         ctrl = safety(abst, safe)
@@ -87,35 +91,54 @@ def main():
         xs, us = simulate(step, ctrl, x0, 300, rng=rng, pick="random")
         viol += int(len(us) < 300 or np.any((xs < inner_lo) | (xs > inner_hi)))
     print(f"closed loop: 200 runs x 300 steps, violations: {viol}")
-    save("tac_acc", {
-        "time_fit_4d": t4.dt, "time_fit_2d": t2.dt, "n_cells_4d": joint.n_cells,
-        "time_abstraction": ta.dt, "time_synthesis": ts.dt,
-        "n_states": abst.n_states, "n_inputs": abst.n_inputs,
-        "controllable_fraction_of_safe_cells": float(frac),
-        "closed_loop_runs": 200, "closed_loop_violations": viol,
-    })
+    save(
+        "tac_acc",
+        {
+            "time_fit_4d": t4.dt,
+            "time_fit_2d": t2.dt,
+            "n_cells_4d": joint.n_cells,
+            "time_abstraction": ta.dt,
+            "time_synthesis": ts.dt,
+            "n_states": abst.n_states,
+            "n_inputs": abst.n_inputs,
+            "controllable_fraction_of_safe_cells": float(frac),
+            "closed_loop_runs": 200,
+            "closed_loop_violations": viol,
+        },
+    )
 
     dom = ctrl.domain_grid()
     e0, e1, e2 = Xp.edges
     fig, axs = plt.subplots(1, 3, figsize=(11, 3.3), sharey=True)
     for ax, k in zip(axs, (1, 25, 49)):
         ax.pcolormesh(e0, e1, dom[:, :, k].T, cmap="Greens", vmin=0, vmax=1.4)
-        ax.set(xlim=(inner_lo[0], inner_hi[0]), ylim=(inner_lo[1], inner_hi[1]),
-               xlabel="$d$ [m]", title=f"$v_l \\in$ [{e2[k]:.1f}, {e2[k + 1]:.1f}] m/s")
+        ax.set(
+            xlim=(inner_lo[0], inner_hi[0]),
+            ylim=(inner_lo[1], inner_hi[1]),
+            xlabel="$d$ [m]",
+            title=f"$v_l \\in$ [{e2[k]:.1f}, {e2[k + 1]:.1f}] m/s",
+        )
     axs[0].set_ylabel("$v_f$ [m/s]")
-    fig.suptitle("TAC Fig. 11: controllable set (green), slices at three leader speeds",
-                 fontsize=10)
+    fig.suptitle(
+        "TAC Fig. 11: controllable set (green), slices at three leader speeds", fontsize=10
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / "tac_fig11_slices.png", dpi=150)
     np.savez_compressed(RESULTS / "tac_acc_domain.npz", domain=dom)
     fig = plt.figure(figsize=(6.5, 5.2))
     ax = fig.add_subplot(projection="3d")
     plot_set_3d(Xp, ctrl.domain, ax=ax, color="#2a9d8f", axis_labels=("$d$", "$v_f$", "$v_l$"))
-    ax.set(xlim=(inner_lo[0], inner_hi[0]), ylim=(inner_lo[1], inner_hi[1]),
-           zlim=(inner_lo[2], inner_hi[2]))
+    ax.set(
+        xlim=(inner_lo[0], inner_hi[0]),
+        ylim=(inner_lo[1], inner_hi[1]),
+        zlim=(inner_lo[2], inner_hi[2]),
+    )
     ax.view_init(22, -60)
-    ax.set_title("TAC Fig. 11: controllable set of the symbolic controller\n"
-                 "enforcing the assume-guarantee contract (39)", fontsize=9)
+    ax.set_title(
+        "TAC Fig. 11: controllable set of the symbolic controller\n"
+        "enforcing the assume-guarantee contract (39)",
+        fontsize=9,
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / "tac_fig11.png", dpi=150)
 

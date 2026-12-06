@@ -285,8 +285,9 @@ u = ddma.envelope_input(E, [24 25 24.5], 0);            % least cooling that is 
 :::
 :::{tab-item} Python
 ```python
-env = monotone_envelope(X, Xn, U, w_lo=0, w_hi=0.15, input_signs=[-1], x_hi=[26, 26, 26],
-                        u_lo=[0], u_hi=[1])
+env = monotone_envelope(
+    X, Xn, U, w_lo=0, w_hi=0.15, input_signs=[-1], x_hi=[26, 26, 26], u_lo=[0], u_hi=[1]
+)
 inside = env.contains([[24, 25, 24.5]])
 u = env.safe_input([24, 25, 24.5], [0.0])
 ```

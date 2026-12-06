@@ -119,6 +119,7 @@ def test_backend_argument_is_checked():
 
 # ---------------------------------------------------------------- lazy scan
 
+
 def as_lazy(a):
     """The same abstraction, seen through pair_boxes only (as a lazy abstraction)."""
     lz = object.__new__(SymbolicAbstraction)
