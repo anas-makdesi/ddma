@@ -139,7 +139,7 @@ def _chain(b):
     # entries (1, N) and (N, 1); the open chain the code ran (nonlinear_chain_10d_open) has not.
     d = b.setup["derivative_bounds"]
     n = b.setup["N"]
-    ring = b.id == "nonlinear_chain_10d"
+    ring = b.setup["boundary"] == "ring"  # "open": x_0 = x_{N+1} = 0, no wrap-around
     Jx_lo, Jx_hi = d["dfi_dxi"] * np.eye(n), d["dfi_dxi"] * np.eye(n)
     for i in range(n):
         for j, (lo, hi) in ((i - 1, d["dfi_dxim1"]), (i + 1, d["dfi_dxip1"])):

@@ -172,7 +172,7 @@ def _adopt_sets(system, sets):
         state_space=sets.get("X", system.state_space),
         input_space=sets.get("U", system.input_space),
         output_space=None,
-        initial=None,
+        initial=sets.get("X0"),
     )
 
 

@@ -597,3 +597,21 @@ def test_sample_data_refuses_measurement_noise():
     assert noisy.noise.kind == "bounded"
     with pytest.raises(NotImplementedError, match="measurement noise"):
         noisy.sample_data(np.random.default_rng(0), 5)
+
+
+def test_factory_system_keeps_given_initial_set():
+    """A benchmark on the deprecated factory takes sets["X0"] as the system's initial set."""
+    with pytest.warns(DeprecationWarning):
+        s = System(lambda x, u, w: x + u, "discrete", 1, 1, 0)
+    X0 = Box([0.0], [0.5])
+    b = Benchmark(
+        id="t",
+        catalogue_id="T",
+        title="t",
+        system=s,
+        sets={"X": Box([0.0], [1.0]), "U": Box([0.0], [1.0]), "X0": X0},
+        spec=Specification("none"),
+        tags=(),
+        source=benchmarks.get("lorenz_tac").source,
+    )
+    assert b.system.initial == X0 and b.sets["X0"] == X0

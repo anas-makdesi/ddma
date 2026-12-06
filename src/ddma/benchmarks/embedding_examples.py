@@ -198,7 +198,7 @@ _CHAIN_SOURCE_CODE = (
 )
 
 
-def _chain_entry(bid, title, dynamics, location, notes, reported) -> Benchmark:
+def _chain_entry(bid, title, dynamics, boundary, location, notes, reported) -> Benchmark:
     X = Box(-2.0 * np.ones(N_CHAIN), 2.0 * np.ones(N_CHAIN))
     U = Box(-U_CHAIN * np.ones(N_CHAIN), U_CHAIN * np.ones(N_CHAIN))
     return Benchmark(
@@ -219,6 +219,7 @@ def _chain_entry(bid, title, dynamics, location, notes, reported) -> Benchmark:
         setup={
             "n_data": 1000,
             "N": N_CHAIN,
+            "boundary": boundary,
             "derivative_bounds": {
                 "dfi_dxi": 0.5,
                 "dfi_dxim1": [-0.1, 0.1],
@@ -238,6 +239,7 @@ def benchmark_chain() -> Benchmark:
         "nonlinear_chain_10d",
         "Ring of ten coupled nonlinear units",
         chain,
+        "ring",
         "Section 7.2, unnumbered equation",
         (
             "The model as printed (indices modulo N, a ring). The paper's code ran an open "
@@ -256,6 +258,7 @@ def benchmark_chain_open() -> Benchmark:
         "nonlinear_chain_10d_open",
         "Open chain of ten coupled nonlinear units (as run)",
         chain_open,
+        "open",
         "Section 7.2, unnumbered equation (open chain, as the code ran it)",
         (
             "The paper prints a ring (indices modulo N). The author's script uses "

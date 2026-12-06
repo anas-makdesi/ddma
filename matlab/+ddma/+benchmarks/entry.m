@@ -10,13 +10,17 @@ function b = entry(id)
 %   sets; sets are ddma.box structs or, for finite sets such as the modes of a switched
 %   system, ddma.finite_set structs. b.noise is ddma.benchmarks.noise_view of the system.
 %   b.sets.X0 (not for a static map) is the system's initial set: the one the source states,
-%   or X where it states none (b.setup.X0_source says where the source states it).
+%   or X where it states none (b.setup.X0_source says where the source states it). Only
+%   entry(id) adds b.sets.X0: call it rather than an entry's constructor.
 known = ddma.benchmarks.ids();
 if ~any(strcmp(known, id))
     error('ddma:benchmarks:unknown', 'unknown benchmark ''%s''; known: %s', id, strjoin(known, ', '));
 end
 b = feval(['ddma.benchmarks.' id]);
-if isfield(b.system, 'initial') && ~isfield(b.sets, 'X0')
+if isfield(b.system, 'initial')
+    if isfield(b.sets, 'X0') && ~isequal(b.sets.X0, b.system.initial)
+        error('ddma:benchmarks:X0', 'sets.X0 of ''%s'' differs from the system''s initial set', id);
+    end
     b.sets.X0 = b.system.initial;
 end
 end

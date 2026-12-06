@@ -75,12 +75,9 @@ def published_data(n=N_DATA, dt=DT, seed=42):
     script), one state and then one input drawn uniformly per sample. The seed and the
     number of samples are the script's; the per-sample draw order is the one that
     reproduces the published count."""
-    np.random.seed(seed)
+    rs = np.random.RandomState(seed)  # the legacy generator, without touching global state
     S = np.array(
-        [
-            np.concatenate([np.random.uniform(X_LO, X_HI), np.random.uniform(U_LO, U_HI)])
-            for _ in range(n)
-        ]
+        [np.concatenate([rs.uniform(X_LO, X_HI), rs.uniform(U_LO, U_HI)]) for _ in range(n)]
     )
     X, U = S[:, :2], S[:, 2:]
     return X, U, lv(X, U, dt)
@@ -132,9 +129,10 @@ def main():
     print("Paper (Sec. 7.1): 279 invariant pairs from 200 points, about 2.5 s")
     rng = np.random.default_rng(12345)
     pub = envelope(*published_data())
+    pub_viol = violations(pub, np.random.default_rng(0))  # own stream: seeds below unchanged
     print(
         f"Published run (seed 42, legacy generator, x then u per sample): invariant pairs "
-        f"{pub.n_boxes}; one-step violations: {violations(pub, rng)} of {N_CHECK:,}; exact "
+        f"{pub.n_boxes}; one-step violations: {pub_viol} of {N_CHECK:,}; exact "
         f"margin {exact_margin(pub):.1e}"
     )
     with Timer() as t:
