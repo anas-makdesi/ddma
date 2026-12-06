@@ -74,14 +74,18 @@ cells that box meets. A pair whose box leaves the grid is disabled: ddma cannot 
 goes.
 
 This finite system **over-approximates** the real one: every real trajectory is matched by a
-trajectory of the abstraction. Whatever a controller certifies on the abstraction therefore
-holds for the real system.
+trajectory of the abstraction, which is enough to transfer verification results. Controllers
+transfer because the abstraction is moreover related to the real system by an **alternating
+simulation** (thesis, Thm. 3): for every input cell the abstraction allows, every input in it
+keeps the real successor inside a cell the abstraction predicts. A controller synthesized on
+the abstraction is therefore correct for the real system.
 
 ## Step 3: a certified controller
 
-- {func}`~ddma.safety` computes the **maximal controlled invariant set** inside a safe set:
-  the cells from which some input keeps every successor inside the set, forever. It returns a
-  {class}`~ddma.Controller` with the allowed input cells of every state cell.
+- {func}`~ddma.safety` computes the **maximal controlled invariant set of the abstraction**
+  inside a safe set: the cells from which some input keeps every successor inside the set, forever. It returns a
+  {class}`~ddma.Controller` with the allowed input cells of every state cell. For the real
+  system this set is controlled invariant but in general smaller than its maximal one.
 - {func}`~ddma.reach_avoid` computes the cells that can be driven into a target while avoiding
   a set, with the number of steps.
 
@@ -120,7 +124,7 @@ own symbol is given in the last column.
   coordinates. Data points need not be consecutive in time, so they get their own index.
 - Subscripts $c$ and $a$ mark the **concrete** and the **abstract** system of a relation.
 - Sets are upper case, their elements lower case ($x \in X$, $q \in Q$); set-valued maps are
-  written $F : Z \rightrightarrows \mathbb{R}^{n_x}$.
+  written $F : Z \rightrightarrows \mathbb{R}^{n_r}$.
 
 ### Systems and data
 
@@ -141,6 +145,7 @@ own symbol is given in the last column.
 | $\tau$, $t$ | sampling period, continuous time, *planned* | Pola and Tabuada 2009 | |
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system, *planned* | Pola and Tabuada 2009, Def. 3.2 | |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix, *planned* | | `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
+| $x^+ = Ax + Bu + Ew$ | linear system with disturbance; $E$ is the disturbance matrix, *planned* | hierarchical manuscript (there $D$) | |
 
 ### Models learned from data
 
@@ -167,7 +172,7 @@ own symbol is given in the last column.
 | $\Delta(x, u) \subseteq X$ | transition map (set of successors) | thesis | {meth}`SymbolicAbstraction.successors <ddma.SymbolicAbstraction.successors>` (finite case) |
 | $\operatorname{enab}(x) = \{u : \Delta(x, u) \ne \emptyset\}$ | enabled inputs | thesis | disabled pair = box leaves the grid |
 | $T_c$, $T_a$ | concrete system, abstraction | | |
-| $C$ | controller (state $\mapsto$ set of allowed inputs) | | {class}`~ddma.Controller` (`domain`, `allowed`) |
+| $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
 | $\varphi$ | specification | Saoud et al. 2026 | |
 
@@ -176,7 +181,7 @@ own symbol is given in the last column.
 Every relation is a set of **(concrete, abstract) pairs**, $R \subseteq X_c \times X_a$, also
 where a source orders them differently; the relation symbol carries the direction. Note that
 the literature writes simulation with the concrete system on the left and alternating
-simulation with the abstraction on the left thesis (Def. 10, 11).
+simulation with the abstraction on the left (thesis, Def. 10, 11).
 
 | symbol | meaning | source |
 |---|---|---|
@@ -186,7 +191,7 @@ simulation with the abstraction on the left thesis (Def. 10, 11).
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
-| $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ | precision (componentwise) | Saoud et al. 2026 |
+| $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar) |
 | $\rho$ | metric on outputs, $\rho(y, y')$ | Pola and Tabuada 2009 ($\mathbf{d}$) |
 | $V(x_c, x_a)$ | simulation function | Girard and Pappas 2009; hierarchical manuscript, Def. 1 |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009 ($u_V$) |
@@ -200,7 +205,7 @@ simulation with the abstraction on the left thesis (Def. 10, 11).
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($t$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
 | $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$ | interval MDP: bounds on transition probabilities between cells | Givan et al. 2000; Lahijanian et al. 2015 |
-| $M_c \trianglelefteq^{\varepsilon}_{\delta} M_a$ | $(\varepsilon, \delta)$-approximate probabilistic simulation | Haesaert et al. 2017, Def. 9 |
+| $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9, Sec. 3.3 ($M_1$ abstract, $M_2$ concrete) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $\mu$ | a probability distribution | |
@@ -210,12 +215,12 @@ Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and
 
 ### Why these choices
 
-- $y$ is reserved for outputs, because every relation is defined on outputs
-  Tabuada 2009. The data target, called $y$ in
-  TAC 2024 and on earlier versions of this page, is now $r$.
+- $y$ is reserved for outputs, because every relation is defined on outputs (Tabuada 2009).
+  The data target, called $y$ in TAC 2024 and on earlier versions of this page, is now $r$.
 - The disturbance is $w \in W$, as in the ddma papers (TAC 2024, IFAC 2026 embeddings,
-  hierarchical manuscript); this frees $d$ and $D$ for the feedthrough matrix of $(A, B,
-  C, D)$, and the code's `d_lo`, `d_hi` will follow.
+  hierarchical manuscript); the code's `d_lo`, `d_hi` will follow. $D$ stays the
+  feedthrough matrix of a realization $(A, B, C, D)$, so a linear system with disturbance is
+  written $x^+ = Ax + Bu + Ew$; the hierarchical manuscript writes $D$ for that matrix.
 - $\Delta$ is the transition map of a system and $F$ only a learned set-valued model, so the
   same symbol never names both the system and its model, as it did in L4DC and ADHS 2021.
 - Derivative bounds are Jacobian bounds $[\underline{A}, \overline{A}]$,
@@ -255,7 +260,7 @@ names kept as deprecated aliases. The planned names below are a proposal for M1.
 | grid $Q$ | {class}`~ddma.RectangularPartition` | cell array of edge vectors (`ddma.uniform_partition`) |
 | model on the grid, $\sigma$ | {class}`~ddma.PartitionedSimulatingMap` | struct from `ddma.fit` |
 | abstraction $T_a$ | {class}`~ddma.SymbolicAbstraction` | struct from `ddma.abstraction` |
-| controller $C$ | {class}`~ddma.Controller` (`domain`, `allowed`) | `[domain, allowed] = ddma.safety(...)` |
+| controller $\mathcal{C}$ | {class}`~ddma.Controller` (`domain`, `allowed`) | `[domain, allowed] = ddma.safety(...)` |
 
 ## Where the methods come from
 
