@@ -69,17 +69,26 @@ with a note.
 - `invariance_violation_rate_boundary` (and its `_vertices` form) repeats the one-step
   check at states on the boundary of the set, found by bisection between a test state in
   the set and one of the safe set outside it, using only `contains`. A set computed with
-  too small a disturbance fails only within about the size of $W$ of its boundary, where
-  uniform states almost never fall: on `lorenz_tac`, a symbolic set built with $W = 0$ is
+  too small a disturbance fails only where a successor lies within about the size of $W$
+  of the set's boundary; for a slowly moving system those states lie near the boundary
+  too, where uniform states almost never fall. The part of the set's boundary that lies on
+  the boundary of the safe set is not sampled. On `lorenz_tac`, a symbolic set built with $W = 0$ is
   larger than the sound one and scores 0 on both uniform checks (M1 review, finding H1).
 - `disturbance_margin` (entries with a disturbance) is the smallest factor by which $W$,
   scaled about its centre, makes a vertex lead a tested state outside the set or the safe
   set. A local search starts from the uniform and boundary states and perturbs the ones
-  closest to failing. At most 1 is a counterexample to a worst-case claim; the sound sets
-  of `lorenz_tac` score 20, the $W = 0$ set above scores 1. It is a heuristic for finding
+  closest to failing. At most 1 is a counterexample to a worst-case claim (0: a tested
+  state had no valid input); the built-in sets of `lorenz_tac` score 20, the $W = 0$ set
+  above scores 1. Scales up to 2 are tested one by one; above, a bisection that is exact
+  for a convex set and an additive disturbance (the successors at a smaller scale are
+  convex combinations of those at the larger scale and the nominal one) and a heuristic
+  for unions of cells, where it can overstate the margin. It is a search for
   counterexamples (new, not from a source) and proves nothing.
-- The guarantee column adds `vacuous: ...` when the result certifies nothing (an empty set,
-  a model bounded nowhere), and `refuted: ...` when a deterministic claim met a
+- Every successor check uses the safe set intersected with $X$, so a successor that
+  leaves $X$ while staying in the safe set also counts as a violation.
+- The guarantee column adds `vacuous: ...` when the result certifies nothing (no test point
+  in the set, a model bounded at no test point, a result without the task's
+  capabilities), and `refuted: ...` when a deterministic claim met a
   counterexample (a soundness rate below 1, a violation rate above 0, or a margin of at
   most 1). Both are also fields of each run in the JSON export.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,

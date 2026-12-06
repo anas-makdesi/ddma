@@ -146,7 +146,7 @@ def test_invariant_sets_pass_the_one_step_check(quick):
     empty = {(r.method, r.benchmark) for r in runs if r.vacuous}
     assert empty <= KNOWN_EMPTY, empty - KNOWN_EMPTY
     for r in runs:
-        assert (r.vacuous == "empty set") == (r.metrics["safe_set_fraction"] == 0)
+        assert (r.vacuous == "no test point in the set") == (r.metrics["safe_set_fraction"] == 0)
     sym = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives"]
     assert all(r.metrics["safe_set_fraction"] > 0.1 for r in sym)
     for r in sym:
@@ -186,9 +186,10 @@ def test_flips():
 def _contractive(signs_x2=1.0):
     """x+ = 0.5 x + 0.2 u + w on X = [-0.1, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8.
 
-    X contains every successor of X (0.5 x + 0.2 u + w >= -0.06), so the harness's
-    S = safe & X is the safe set as the methods see it (with X = [0, 1]^2, w < 0 at
-    x = 0 left X, which the margin search of the M1 review found)."""
+    X contains every successor of X (0.5 x + 0.2 u + w >= -0.06). With X = [0, 1]^2,
+    w < 0 at x = 0 left X, and the margin search counted that as a violation of the
+    monotone envelope, which certifies the safe set, not X: the harness tests
+    S = safe & X (open question, PR 40 review)."""
     from ddma.benchmarks import Benchmark, Box, Source, Specification
     from ddma.core import DiscreteTimeSystem
 
@@ -582,7 +583,7 @@ def test_boundary_points_lie_on_the_boundary():
     e = boundary_points(disc, pts[inside], pts[~inside], rng, 500)
     assert e.shape == (500, 2) and np.all(disc(e))
     r = np.linalg.norm(e, axis=1)
-    assert np.all(r <= 1.0) and np.all(r > 1.0 - 1e-8)  # 30 halvings of <= 4 sqrt(2)
+    assert np.all(r <= 1.0) and np.all(r > 1.0 - 6e-6)  # 20 halvings of <= 4 sqrt(2)
     assert boundary_points(disc, pts[inside], pts[:0], rng, 10).shape == (0, 2)
 
 
@@ -665,13 +666,14 @@ def test_vacuous_and_refuted_results_are_labelled():
         res = cmp.compare(["scalar_map_tac", "acc2d_l4dc"], list(names))
         unb = res.filter(method=names[0], benchmark="scalar_map_tac").runs[0]
         assert unb.metrics["soundness_rate"] == 1.0  # sound, but says nothing
-        assert unb.vacuous == "bounded nowhere" and unb.refuted is None
+        assert unb.vacuous == "bounded at no test point" and unb.refuted is None
         emp = res.filter(method=names[1], benchmark="acc2d_l4dc").runs[0]
-        assert emp.vacuous == "empty set" and "vacuous: empty set" in emp.guarantee_label()
+        assert emp.vacuous == "no test point in the set"
+        assert "vacuous: no test point in the set" in emp.guarantee_label()
         shr = res.filter(method=names[2], benchmark="scalar_map_tac").runs[0]
         assert shr.refuted and "soundness_rate_vertices" in shr.refuted
         md = res.to_markdown()
-        assert "vacuous: bounded nowhere" in md and "refuted:" in md
+        assert "vacuous: bounded at no test point" in md and "refuted:" in md
         # a probabilistic guarantee is not "refuted" by a nonzero rate
         g = cmp.GuaranteeSummary("model_containment", confidence=0.9)
         assert replace(shr, guarantee=g).refuted is None
@@ -728,6 +730,7 @@ def test_missing_capabilities_and_raising_applies():
         res = cmp.compare(["scalar_map_tac", "acc2d_l4dc"], list(names))
         r0 = res.filter(method=names[0], benchmark="scalar_map_tac").runs[0]
         assert r0.status == "ok" and "BoxBounds" in r0.message
+        assert r0.vacuous == "the result lacks BoxBounds"
         assert "soundness_rate" not in r0.metrics
         r1 = res.filter(method=names[1], benchmark="acc2d_l4dc").runs[0]
         assert r1.status == "ok" and "Membership" in r1.message and "StaticController" in r1.message
@@ -743,6 +746,8 @@ def test_budget_is_hashable():
     b = cmp.Budget(options={"cells": [1, 2], "margin": 0.01})
     assert a == b and hash(a) == hash(b)
     assert len({a, b, cmp.Budget()}) == 2
+    c = cmp.Budget(options={"m": {"a": 1, "b": 2}, 1: 0})
+    assert hash(c) == hash(cmp.Budget(options={1: 0, "m": {"b": 2, "a": 1}}))
 
 
 def test_command_line_shows_skipped_runs(tmp_path):

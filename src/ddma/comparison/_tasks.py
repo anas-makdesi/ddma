@@ -89,10 +89,13 @@ for _m in (
     Metric(
         "invariance_violation_rate_boundary",
         "fraction of states near the boundary of the set (found by bisection between a "
-        "state in the set and a state of the safe set outside it) whose certified input "
-        "leads outside the set, or outside the safe set, for a random disturbance (0 for a "
-        "sound method). Failures caused by an underestimated disturbance occur only within "
-        "about the size of W of the boundary, where uniform test states rarely fall",
+        "state in the set and a state of S = safe set & X outside it) whose certified "
+        "input leads outside the set, or outside S, for a random disturbance (0 for a "
+        "sound method). An underestimated disturbance makes a set fail only where some "
+        "successor lies within about the size of W of the set's boundary; for a slow "
+        "system those states are near the boundary too, where uniform states rarely fall. "
+        "The part of the set's boundary on the boundary of S is not sampled, and a set "
+        "equal to S has no such states (no value)",
         "",
         "lower",
         True,
@@ -108,13 +111,15 @@ for _m in (
     Metric(
         "disturbance_margin",
         "smallest factor by which W, scaled about its centre, makes a vertex lead some "
-        "tested state outside the set or the safe set (a search over the uniform and "
-        "boundary states and local perturbations of the closest calls; values from the "
-        "ladder 1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100, inf if none fails). At most 1 "
-        "means a counterexample to a worst-case claim was found; a sound worst-case method "
-        "scores above 1. It is an upper estimate of the true margin; above 1 the scaled "
-        "vertices lie outside W, so beyond 1 it is a diagnostic for additive disturbances "
-        "only",
+        "tested state outside the set or outside S = safe set & X (a search over the "
+        "uniform and boundary states and local perturbations of the closest calls; values "
+        "from the ladder 1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100; 0 if a tested state has "
+        "no valid certified input; inf if none fails). At most 1 means a counterexample to "
+        "a worst-case claim was found; a sound worst-case method scores above 1. Any finite "
+        "value is an observed failure; above 2 it is found by bisection, exact for a convex "
+        "set and an additive disturbance and a heuristic otherwise (it can overstate the "
+        "margin of a union of cells); above 1 the scaled vertices lie outside W, so beyond "
+        "1 it is a diagnostic only",
         "",
         "higher",
         True,
@@ -239,7 +244,7 @@ def _model_applies(b):
 
 def _model_vacuous(m):
     if m.get("bounded_fraction") == 0:
-        return "bounded nowhere"
+        return "bounded at no test point"
     return None
 
 
@@ -277,9 +282,11 @@ def safe_box(benchmark):
     return Box(np.maximum(safe.lo, X.lo), np.minimum(safe.hi, X.hi))
 
 
-#: Bisection steps of the boundary check: the inner point ends within 2**-30 of the
-#: segment's length of a point where membership changes.
-N_BISECT = 30
+#: Bisection steps of the boundary check: the inner point ends within 2**-20 of the
+#: segment's length of a point where membership changes. Not more: a state within
+#: rounding error of the boundary of an exactly invariant set can step one ulp outside
+#: it, which would be a false counterexample (PR 40 review).
+N_BISECT = 20
 
 
 def _one_step(benchmark, res, S, cand, rng, V):
@@ -357,14 +364,21 @@ def _inputs(res, U, xs):
     return us, ok
 
 
+#: Ladder scales tested one by one (the rest by bisection, see :func:`_margins`).
+N_LINEAR = 4
+
+
 def _margins(benchmark, res, S, xs, us, V):
     """Smallest scale of :data:`MARGIN_LADDER` at which a scaled vertex of W leads each row
     of ``xs`` (with input ``us``) outside the set or ``S``; ``inf`` when none does.
 
-    Scale 1 (W itself) is always tested exactly. Above it, a bisection over the ladder
-    assumes that a larger W fails whenever a smaller one does (true for a convex set and an
-    additive disturbance; otherwise the value is a heuristic), which needs about four
-    evaluations per state instead of one per scale.
+    The first :data:`N_LINEAR` scales (1 to 2) are tested one by one, scale 1 with the
+    vertices ``V`` themselves. Above, a bisection over the ladder assumes that a larger W
+    fails whenever a smaller one does. That holds for a convex set and a successor affine
+    in w (the successors at scale t' < t are convex combinations of those at t and of the
+    nominal one at the centre of W, which is in the set when the scale-t vertices are);
+    for a non-convex set, such as a union of cells, values above 2 are a heuristic and
+    can overstate the margin. Any finite value is an observed failure.
     """
     W = benchmark.noise.process
     c = (np.asarray(W.lo, float) + np.asarray(W.hi, float)) / 2
@@ -376,7 +390,9 @@ def _margins(benchmark, res, S, xs, us, V):
     def fails(idx, t):
         """Whether the states ``idx`` fail at their scales ``t`` (one per state)."""
         m = len(idx)
-        w = c + np.repeat(t, nv)[:, None] * (np.tile(V, (m, 1)) - c)
+        Vt = np.tile(V, (m, 1))
+        t = np.repeat(t, nv)[:, None]
+        w = np.where(t == 1.0, Vt, c + t * (Vt - c))  # scale 1: the vertices exactly
         nxt = benchmark.system.step(
             np.repeat(xs[idx], nv, axis=0), np.repeat(us[idx], nv, axis=0), w
         )
@@ -384,19 +400,25 @@ def _margins(benchmark, res, S, xs, us, V):
         return ~np.all(ok.reshape(m, nv), axis=1)
 
     out = np.full(k, np.inf)
-    at1 = fails(np.arange(k), np.ones(k))
-    out[at1] = ladder[0]
-    # bisection on the ladder indices above 0 for the states that pass at scale 1:
-    # lo = largest index known to pass, hi = smallest index known to fail (len: none yet)
-    lo, hi = np.zeros(k, int), np.full(k, len(ladder))
-    act = np.flatnonzero(~at1)
+    act = np.arange(k)
+    for t in ladder[:N_LINEAR]:
+        if not len(act):
+            break
+        f = fails(act, np.full(len(act), t))
+        out[act[f]] = t
+        act = act[~f]
+    # bisection on the remaining indices: lo = largest index known to pass, hi = smallest
+    # index known to fail (len: none yet)
+    lo = np.full(k, N_LINEAR - 1)
+    hi = np.full(k, len(ladder))
+    act = act[hi[act] - lo[act] > 1]
     while len(act):
         mid = (lo[act] + hi[act]) // 2
         f = fails(act, ladder[mid])
         hi[act[f]] = mid[f]
         lo[act[~f]] = mid[~f]
         act = act[hi[act] - lo[act] > 1]
-    found = ~at1 & (hi < len(ladder))
+    found = np.isinf(out) & (hi < len(ladder))
     out[found] = ladder[hi[found]]
     return out
 
@@ -470,8 +492,12 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     a scaled W, starting from up to ``n_check`` of the tested states
     (``disturbance_margin``; at most 1 is a counterexample to a worst-case claim).
 
-    ``n_check`` defaults to ``budget.options["n_check"]``, else 2,000. With an empty set
-    only ``safe_set_fraction`` (0) is reported, and the run is marked vacuous.
+    ``n_check`` defaults to ``budget.options["n_check"]``, else 2,000. When no test point
+    lies in the set, only ``safe_set_fraction`` (0) is reported, and the run is marked
+    vacuous.
+
+    S is the safe set intersected with X (:func:`safe_box`, as since PR 22), so a
+    successor that leaves X but stays in the safe set also counts as a violation.
     """
     res = outcome.result
     if n_check is None:
@@ -521,7 +547,7 @@ def _invariant_applies(b):
 
 def _invariant_vacuous(m):
     if m.get("safe_set_fraction") == 0:
-        return "empty set"
+        return "no test point in the set"
     return None
 
 

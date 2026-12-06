@@ -189,17 +189,9 @@ class Budget:
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
 
     def __hash__(self):
-        # options is a read-only mapping (unhashable itself); hash its sorted items, with
-        # unhashable values (lists, arrays) by their repr
-        def key(v):
-            try:
-                hash(v)
-                return v
-            except TypeError:
-                return repr(v)
-
-        items = tuple(sorted((k, key(v)) for k, v in self.options.items()))
-        return hash((self.n_data, self.cells, self.n_test, self.seed, items))
+        # options is a mapping (unhashable); equal budgets need equal hashes, so leave it
+        # out rather than normalise arbitrary option values
+        return hash((self.n_data, self.cells, self.n_test, self.seed, len(self.options)))
 
 
 class Context:
@@ -355,9 +347,11 @@ class Task:
       sets).
     - ``capabilities``: the capability protocols the result must have for ``evaluate``; a
       result without them (or ``None``) is reported as ``ok`` without the task's metrics,
-      with a note saying which capability is missing.
-    - ``vacuous(metrics) -> str | None``: why the result certifies nothing (an empty set,
-      a model bounded nowhere), else ``None``. Shown with the guarantee.
+      marked vacuous (:attr:`Run.vacuous`), with a note saying which capability is
+      missing.
+    - ``vacuous(metrics) -> str | None``: why the result certifies nothing (no test point
+      in the set, a model bounded at no test point), else ``None``. Shown with the
+      guarantee. It rests on the test sample: a tiny non-empty set can be missed.
     - ``refuted(metrics) -> str | None``: the counterexamples the metrics found against a
       deterministic claim, else ``None``. Shown with the guarantee (and only applied to
       deterministic guarantees: a probabilistic one may fail with a small probability).
@@ -379,7 +373,8 @@ class Run:
 
     ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
     ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
-    time of the method's run function, without the evaluation).
+    time of the method's run function, without the evaluation). ``missing`` names the
+    task capabilities the result lacks (the run is then vacuous, without task metrics).
     """
 
     method: str
@@ -391,11 +386,15 @@ class Run:
     representation: str = ""
     message: str = ""
     budget: Budget | None = None
+    missing: tuple[str, ...] = ()
 
     @property
     def vacuous(self) -> str | None:
-        """Why the result certifies nothing (e.g. ``"empty set"``), else ``None``; decided
-        by the task from the metrics (:attr:`Task.vacuous`)."""
+        """Why the result certifies nothing (e.g. ``"no test point in the set"``, or a
+        missing capability), else ``None``; decided by the task from the metrics
+        (:attr:`Task.vacuous`)."""
+        if self.status == "ok" and self.missing:
+            return f"the result lacks {', '.join(self.missing)}"
         t = _TASKS.get(self.task)
         if self.status != "ok" or t is None or t.vacuous is None:
             return None
@@ -629,7 +628,7 @@ def run_method(
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
         values = dict(out.metrics)
         values["runtime_s"] = dt
-        missing = [c.__name__ for c in task.capabilities if not isinstance(out.result, c)]
+        missing = tuple(c.__name__ for c in task.capabilities if not isinstance(out.result, c))
         if missing:
             notes.append(
                 f"no task metrics: the result lacks the capabilities {', '.join(missing)} "
@@ -652,6 +651,7 @@ def run_method(
         representation=out.representation,
         message="; ".join((*out.notes, *notes)),
         budget=budget,
+        missing=missing,
     )
 
 
