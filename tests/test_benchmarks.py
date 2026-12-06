@@ -424,3 +424,14 @@ def test_unicycle_online_is_euler_of_safe_vector_field():
     np.testing.assert_allclose(o.system(X, U, W), X + 0.2 * s.system(X, U, W))
     f = s.system(np.array([0.0, 0.0, 0.0]), np.array([0.5, np.pi / 4]))
     np.testing.assert_allclose(f, [0.5, 0.0, 0.5 / 0.1])
+
+
+def test_sample_data_refuses_measurement_noise():
+    import dataclasses
+
+    b = benchmarks.get("scalar_map_tac")
+    noisy = dataclasses.replace(
+        b, noise=dataclasses.replace(b.noise, measurement=Box([-0.1], [0.1]))
+    )
+    with pytest.raises(NotImplementedError, match="measurement noise"):
+        noisy.sample_data(np.random.default_rng(0), 5)

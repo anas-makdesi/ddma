@@ -337,6 +337,11 @@ class Benchmark:
         disturbance; it does not reproduce the random streams of the reproduction scripts.
         """
         s = self.system
+        if self.noise.measurement is not None:
+            raise NotImplementedError(
+                "sample_data does not yet apply measurement noise (roadmap M4.1); "
+                "it would return exact states for a noisy-data entry"
+            )
         if s.time == "continuous":
             raise NotImplementedError(
                 "sample_data needs a sampled-data model; continuous-time entries give the "

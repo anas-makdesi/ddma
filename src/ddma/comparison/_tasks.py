@@ -60,7 +60,7 @@ for _m in (
     Metric(
         "invariance_violation_rate",
         "fraction of random states in the set whose certified input leads outside the "
-        "set for a random disturbance (0 for a sound method)",
+        "set, or outside the safe set, for a random disturbance (0 for a sound method)",
         "",
         "lower",
         True,
@@ -142,7 +142,11 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
     state, returns an input or ``None``). The volume fraction is estimated with
     ``n_test`` uniform points in the safe set; the one-step check takes up to ``n_check``
     of those that lie in the set, applies the certified input and a disturbance drawn from
-    the benchmark's noise, and counts successors outside the set (or missing inputs).
+    the benchmark's noise, and counts successors outside the set or outside the safe set (or
+    missing inputs). Counting successors outside the safe set can catch a set that is not
+    contained in the safe set (successors that land in the set but outside the safe set);
+    the check tests the invariance of the part of the set inside the safe set, which is what
+    safety needs, but does not test containment in the safe set itself.
     """
     res = outcome.result
     S = safe_box(benchmark)
@@ -168,7 +172,8 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
         xs, us = np.array(xs), np.array(us)
         w = benchmark.noise.sample(rng, len(xs))
         nxt = s(xs, us, w)
-        bad += int(np.sum(~np.asarray(res.contains(nxt), bool)))
+        ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
+        bad += int(np.sum(~ok))
     out["invariance_violation_rate"] = bad / len(cand)
     return out
 

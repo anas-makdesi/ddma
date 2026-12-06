@@ -26,5 +26,5 @@ b.reported = struct('epsilon_20x14', [7 7], 'safe_cells_model_based_70x20', 1172
     'N_required', 517939, 'monte_carlo_success', [918 1000]);
 b.status = 'partial';
 b.notes = [P.notes, {['The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the ' ...
-    'printed p_s, (27) gives N >= 517 932. The printed value is copied.']}];
+    'exact p_s = 0.25/10927.5, (27) gives N >= 517 932 (517 933 with the rounded p_s). The printed value is copied.']}];
 end

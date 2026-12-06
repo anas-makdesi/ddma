@@ -135,7 +135,8 @@ def benchmark_2d() -> Benchmark:
         notes=_NOTES_COMMON
         + (
             "The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the "
-            "printed p_s, (27) gives N >= 517 932. The printed value is copied.",
+            "exact p_s = 0.25/10927.5, (27) gives N >= 517 932 (517 933 with the rounded p_s). "
+            "The printed value is copied.",
         ),
     )
 

@@ -32,7 +32,7 @@ ddma fits no model class. Instead it uses one structural assumption about $f$:
 | assumption | meaning | where it comes from | ddma class |
 |---|---|---|---|
 | **monotone** | $z \le z' \Rightarrow f(z) \le f(z')$ (componentwise); each dependence can also be decreasing or absent (`signs=`) | physics: more heat in, higher temperature; more throttle, more speed | {class}`~ddma.PartitionedSimulatingMap`, {class}`~ddma.MinimalSimulatingMap` |
-| **bounded derivatives** | $\partial f/\partial x \in [\underline{A}, \overline{A}]$, $\partial f/\partial u \in [\underline{B}, \overline{B}]$ (entrywise) | physics, or estimated from data with a probabilistic guarantee ({func}`~ddma.estimate_derivative_bounds`) | {class}`~ddma.BoundedDerivativeModel`, {class}`~ddma.GrowthMap` |
+| **bounded derivatives** | $\partial f/\partial x \in [\underline{A}, \overline{A}]$, $\partial f/\partial u \in [\underline{B}, \overline{B}]$ (entrywise) | physics, or estimated from data ({func}`~ddma.estimate_derivative_bounds`; TAC 2024, Prop. 9 is a sampling statement about the growth inequality, so results built on estimated bounds are conditional on them) | {class}`~ddma.BoundedDerivativeModel`, {class}`~ddma.GrowthMap` |
 
 plus the disturbance bounds $\underline{w}, \overline{w}$. **Every guarantee below holds as long as these
 assumptions hold.** If the real system is not monotone, or a derivative leaves its bounds, the
@@ -88,6 +88,20 @@ in $U_p$ lies in a cell the abstraction stores. In the terms of the
 [Definitions](#definitions), the abstraction is related to the real system by an
 **alternating simulation** (thesis, Thm. 3), and a controller synthesized on the abstraction
 is therefore correct for the real system.
+
+This holds for an abstraction built from a simulating map of the data, as in the thesis. Two
+options of {class}`~ddma.SymbolicAbstraction` go beyond that proof:
+
+- With an `assumption` box, successor sets are clipped to the box, so the abstraction no
+  longer contains every real successor. The guarantee is then conditional: it holds for
+  trajectories that respect the assumption (an assume-guarantee result, not an unconditional
+  alternating simulation).
+- With a model that has `successor_bounds` (for example {class}`~ddma.BoundedDerivativeModel`),
+  there is no $T_{\text{data}}$ built from a simulating map, so the chain below does not apply
+  as stated. If the bounds contain every true successor of every $x \in X_q$ under every
+  $u \in U_p$, the argument of the first part of the proof of thesis Thm. 3, which only uses
+  containment, gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ directly **[elementary]**;
+  the bisimulation statement below does not hold.
 
 The relation does not say that every real trajectory has a counterpart in the abstraction:
 an input that the real system could use may belong to a disabled pair. So what transfers is
@@ -449,7 +463,9 @@ if none exists for $T_a$, none exists for $T_c$ (thesis, Sec. 4.2).
 *For deterministic systems* (every $\Delta(x, u)$ has at most one element),
 $T_a \preceq_{AS} T_c$ holds with $R$ if and only if $T_a \preceq_S T_c$ holds with the
 transpose of $R$: the concrete system simulates the abstraction, the opposite of the
-over-approximation direction $T_c \preceq_S T_a$ **[elementary]**. Alternating and plain
+over-approximation direction $T_c \preceq_S T_a$ (Tabuada 2009, Sec. 4.3, remark after
+Example 4.21: the two notions coincide for deterministic systems; the transpose comes from
+ddma's (concrete, abstract) storage order). Alternating and plain
 relations differ only when there is non-determinism, which in ddma is the disturbance and the
 model uncertainty.
 
@@ -607,11 +623,11 @@ lower and upper bounds on the satisfaction probability of the concrete system.
 
 | relation | written | game (controllers transfer) | order of the pair in the source | source |
 |---|---|---|---|---|
-| simulation, bisimulation | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | no | (concrete, abstract) | thesis, Def. 10; Tabuada 2009, Def. 4.7, 4.13 |
+| simulation, bisimulation | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | no | (concrete, abstract) | thesis, Def. 10; Tabuada 2009, Def. 4.7, 4.8, 4.12, 4.13 |
 | alternating (bi)simulation | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | yes | (abstract, concrete) | thesis, Def. 11; TAC 2024, Def. 6; Tabuada 2009, Def. 4.19, 4.24 |
 | feedback refinement | $T_c \preccurlyeq_R T_a$ | yes, closed loop | (concrete, abstract) | Reissig et al. 2017, Def. V.2 |
 | $\varepsilon$-ASUAS | $T_a \preccurlyeq^{\varepsilon}_u T_c$ | yes, lower-closed specs | (concrete, abstract) | Saoud et al. 2026, Def. 3 |
-| $\varepsilon$-approximate (bi)simulation | $T_c \preceq^{\varepsilon}_S T_a$ | no | (concrete, abstract) | Tabuada 2009, Def. 9.2, 9.5; Girard and Pappas 2007, Def. 10, 14 |
+| $\varepsilon$-approximate (bi)simulation | $T_c \preceq^{\varepsilon}_S T_a$ | no | (concrete, abstract) | Tabuada 2009, Def. 9.2, 9.5; Girard and Pappas 2007, Def. 10, 14 (numbers counted in the preprint; journal numbering not checked) |
 | $\varepsilon$-approximate alternating (bi)simulation | $T_a \preceq^{\varepsilon}_{AS} T_c$ | yes | (abstract, concrete) | Tabuada 2009, Def. 9.6, 9.8 |
 | A$\varepsilon$A bisimulation | two-sided | yes | (concrete, abstract) | Pola and Tabuada 2009, Def. 3.5 |
 | $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
@@ -628,6 +644,13 @@ $$
 T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}},
 \qquad\text{and}\qquad T_{\text{symb}} \cong_{AS} T_{\text{data}} \text{ if } g = 0 .
 $$
+
+The bisimulation needs more than $g = 0$: the model must be the simulating map of the
+abstraction's own grid, $S = \sigma \circ \phi$, so that $S(x, u) = \sigma(q, p)$ for every
+$x \in X_q$ and $u \in U_p$ (the hypothesis of thesis Thm. 3, used in the second part of its
+proof), and no `assumption` box may be set. The bisimulation relates $T_{\text{symb}}$ and
+$T_{\text{data}}$, not $T_{\text{sys}}$. A pointwise model or a {class}`~ddma.BoundedDerivativeModel`
+gives only the alternating simulation.
 
 The relations are the identity between $T_{\text{data}}$ and $T_{\text{sys}}$ (thesis, Prop. 15;
 TAC 2024, Prop. 7) and $R = \{(x, q) : x \in X_q\}$ between $T_{\text{data}}$ and

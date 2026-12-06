@@ -317,3 +317,35 @@ def test_full_comparison():
         assert r.metrics["soundness_rate"] == 1.0
     for r in res.ok("invariant_set"):
         assert r.metrics.get("invariance_violation_rate", 0.0) == 0.0
+
+
+class _Everything:
+    """A fake result that claims the whole space and always applies one input."""
+
+    def __init__(self, u):
+        self.u = np.asarray(u, float)
+
+    def contains(self, x):
+        return np.ones(np.atleast_2d(x).shape[0], bool)
+
+    def safe_input(self, x):
+        return self.u
+
+
+def test_a_set_larger_than_the_safe_set_is_caught():
+    # contains() is True everywhere, so successors are always "in the set"; the one-step
+    # check must still count successors that leave the safe set
+    name = "test.everything"
+    try:
+
+        @cmp.register(name, task="invariant_set", sources=[])
+        def _(b, ctx):
+            g = cmp.GuaranteeSummary("controlled_invariance")
+            return cmp.Outcome(g, _Everything(b.sets["U"].lo), {}, "everything")
+
+        (run,) = cmp.compare(["acc2d_l4dc"], [name]).runs
+        assert run.status == "ok"
+        assert run.metrics["safe_set_fraction"] == 1.0
+        assert run.metrics["invariance_violation_rate"] > 0
+    finally:
+        cmp.unregister(name)
