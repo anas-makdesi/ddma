@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Roadmap rewritten as ordered milestones toward a general framework for systems and abstraction relations (M0 foundations to M6 breadth, plus long-term targets: PDEs, hybrid and timed automata); each item is one pull request.
+
 ## 0.12.3 (20 November 2026)
 
 The Python code is the same as 0.12.2. In MATLAB, partition edges and random integers no longer depend on the Octave or MATLAB version, so results can differ slightly from 0.12.2 where data points lie exactly on cell edges.
