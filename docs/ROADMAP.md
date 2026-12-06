@@ -35,7 +35,7 @@ Every item below is done only when its pull request has:
 2. a citation for every mathematical claim, down to the theorem or section, with the full
    reference in `docs/references.bib`; anything without a published source is marked
    **new and unproven**;
-3. the notation of the table "Notation and code" on the Concepts page, extended there when a
+3. the notation of the "Notation" section of the Concepts page, extended there when a
    new symbol is needed;
 4. for a method taken from a paper, additionally:
    - a **reproduction test** that recomputes the results the paper reports (numbers,
