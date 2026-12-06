@@ -34,7 +34,7 @@ end
 if strcmp(o.status, 'published') && isempty(o.sources)
     error('ddma:guarantee', 'a published guarantee needs at least one source');
 end
-if o.confidence < 0 || o.confidence > 1
+if ~(o.confidence >= 0 && o.confidence <= 1)
     error('ddma:guarantee', 'confidence must lie in [0, 1]');
 end
 g = struct('type', 'guarantee', 'claim', claim, 'assumptions', {o.assumptions(:)'}, ...

@@ -13,7 +13,7 @@ o.results = ddma.internal.result_ids(o.results);
 if ~any(strcmp(o.origin, {'given', 'estimated'}))
     error('ddma:assumption', 'origin must be ''given'' or ''estimated''');
 end
-if o.confidence < 0 || o.confidence > 1 || o.violation < 0 || o.violation > 1
+if ~(o.confidence >= 0 && o.confidence <= 1 && o.violation >= 0 && o.violation <= 1)
     error('ddma:assumption', 'confidence and violation must lie in [0, 1]');
 end
 a = struct('type', 'assumption', 'name', name, 'statement', o.statement, ...

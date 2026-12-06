@@ -39,15 +39,35 @@ class Method:
         }
 
 
+def _same_uncertainty(a, b) -> bool:
+    """Two disturbance (or noise) records that are provably the same: the same object, both
+    None, or the same support set and the same distribution object."""
+    if a is b:
+        return True
+    if a is None or b is None:
+        return False
+    return same_set(getattr(a, "support", a), getattr(b, "support", b)) and getattr(
+        a, "distribution", None
+    ) is getattr(b, "distribution", None)
+
+
 def _same_signature(a, b) -> bool:
     """The abstract system of one step is the concrete system of the next: the same object,
-    or two records of the same class and name with the same state space, model and outputs."""
+    or two records of the same class and name with the same state, input, initial and output
+    sets, time domain, disturbance, measurement noise, model and output map."""
     if a is b:
         return True
     return (
         type(a) is type(b)
         and getattr(a, "name", None) == getattr(b, "name", None)
         and same_set(a.state_space, b.state_space)
+        and same_set(getattr(a, "input_space", None), getattr(b, "input_space", None))
+        and same_set(getattr(a, "initial", None), getattr(b, "initial", None))
+        and same_set(getattr(a, "time", None), getattr(b, "time", None))
+        and _same_uncertainty(getattr(a, "disturbance", None), getattr(b, "disturbance", None))
+        and _same_uncertainty(
+            getattr(a, "measurement_noise", None), getattr(b, "measurement_noise", None)
+        )
         and getattr(a, "model", None) is getattr(b, "model", None)
         and getattr(a, "abstraction", None) is getattr(b, "abstraction", None)
         and getattr(a, "output_map", None) is getattr(b, "output_map", None)
