@@ -126,9 +126,13 @@ class DataDrivenSystem(_SignatureMixin):
     """:math:`T_{data}`: a learned set-valued model plus the known part :math:`g`,
     :math:`\\Delta_{data}(x, u) = S(x, u) + g(x, u)` (thesis Eq. 4.8, 4.9).
 
-    In M1.1 this is the signature with the ``model`` and ``g_bounds`` it is built from;
-    the dynamics capabilities (set-valued successors, box form) arrive with the model
-    contract of roadmap M1.2.
+    The signature with the ``model`` and ``g_bounds`` it is built from (M1.1), and the
+    dynamics capabilities of the model contract (M1.2, :mod:`ddma.core.dynamics`):
+    :meth:`successor_box` and :meth:`successors`, available when ``model`` has
+    ``successor_box`` or ``box_bounds`` (``features``: the (x, u) coordinates the map takes,
+    default all). A grid map such as :class:`ddma.PartitionedSimulatingMap` has neither
+    (it is evaluated per cell by :class:`ddma.SymbolicAbstraction`), and these raise
+    TypeError.
     """
 
     state_space: Any
@@ -142,6 +146,25 @@ class DataDrivenSystem(_SignatureMixin):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = ""
+    features: Any = None
+
+    def _box_dynamics(self):
+        from .dynamics import as_box_dynamics
+
+        if hasattr(self.model, "successor_box"):
+            return as_box_dynamics(self.model)
+        return as_box_dynamics(self.model, self.g_bounds, self.features)
+
+    def successor_box(self, x_lo, x_hi, u_lo, u_hi) -> tuple:
+        """Box form of :math:`\\Delta_{data} = S + g` over rows of box pairs."""
+        return self._box_dynamics().successor_box(x_lo, x_hi, u_lo, u_hi)
+
+    def successors(self, x_set, u_set):
+        """A :class:`Box` containing :math:`\\Delta_{data}(x, u)` for all x in ``x_set``,
+        u in ``u_set`` (through the box hulls)."""
+        from .dynamics import box_successors
+
+        return box_successors(self._box_dynamics(), x_set, u_set)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity); the model by its class name."""

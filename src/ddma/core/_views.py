@@ -135,6 +135,24 @@ def model_guarantee(model) -> Guarantee:
     return Guarantee(ModelContainment(), assumptions=assumptions, sources=(model_source(model),))
 
 
+def _model_guarantee_of(model) -> Guarantee:
+    """The model's guarantee: one of the four models, else its own ``guarantee`` (a model
+    of the M1.2 contract may carry one), else an unproven containment claim."""
+    try:
+        return model_guarantee(model)
+    except TypeError:
+        pass
+    g = getattr(model, "guarantee", None)
+    if isinstance(g, Guarantee):
+        return g
+    return Guarantee(
+        ModelContainment(),
+        status="new_unproven",
+        note=f"user model {type(model).__name__}: ddma does not know why its successor sets "
+        "contain every true successor",
+    )
+
+
 def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, a_lo, a_hi, w) -> tuple:
     """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
 
@@ -206,7 +224,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     locate = CellMembership(X).abstract_state
     sys = default_concrete_system(abs_) if system is None else system
     sys_q = with_output(sys, Q, locate)
-    g_model = model_guarantee(abs_.sim_map) if model_guarantee_ is None else model_guarantee_
+    g_model = _model_guarantee_of(abs_.sim_map) if model_guarantee_ is None else model_guarantee_
     t_symb = FiniteSystem(abstraction=abs_)
     cells = Relation(
         "alternating_simulation",
@@ -220,8 +238,10 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     symb_method = Method("ddma.SymbolicAbstraction", (Citation(THESIS, "Eq. 4.12, 4.13"),))
 
     if abs_._is_model:
-        # model with successor_bounds (e.g. BoundedDerivativeModel): no T_data from a
-        # simulating map; the first part of the proof of thesis Thm. 3 uses containment only
+        # model with successor_bounds (e.g. BoundedDerivativeModel) or of the M1.2 model
+        # contract (successor_box, or an interval map such as the minimal simulating map):
+        # no T_data from a partitioned simulating map; the first part of the proof of
+        # thesis Thm. 3 uses containment only
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env,

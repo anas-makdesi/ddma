@@ -114,6 +114,38 @@ class MinimalSimulatingMap:
 
     __call__ = bounds
 
+    def box_bounds(self, z_lo, z_hi) -> tuple[np.ndarray, np.ndarray]:
+        """Interval hull of S_m over the closed boxes [z_lo, z_hi] (rows, (M, n) each).
+
+        The lower bound of S_m is non-decreasing and so is the upper bound (in the order of
+        each output), because K^-(z) and K^+(z) of TAC 2024, eq. (4), grow and shrink with
+        z. So the hull over a box is [S_lo(lower corner), S_hi(upper corner)], with the
+        corners taken in the order of each output (a coordinate with sign -1 swaps them, one
+        with sign 0 does not matter). On a cell D_q of a rectangular partition this is
+        sigma(q) of TAC 2024, Sec. II-C, eq. (11) (sigma(q) = [S_lo(inf D_q),
+        S_hi(sup D_q)]), i.e. the :class:`ddma.PartitionedSimulatingMap` of the same data.
+        This makes the map an :class:`ddma.core.IntervalMap` (model contract, roadmap M1.2).
+        """
+        z_lo = np.atleast_2d(np.asarray(z_lo, dtype=float))
+        z_hi = np.atleast_2d(np.asarray(z_hi, dtype=float))
+        if z_lo.shape != z_hi.shape or z_lo.shape[1] != self.n:
+            raise ValueError(f"boxes must be two (M, {self.n}) arrays")
+        if np.any(z_lo > z_hi):
+            raise ValueError("boxes must satisfy z_lo <= z_hi")
+        lower = np.empty((z_lo.shape[0], self.m))
+        upper = np.empty_like(lower)
+        cache = {}
+        for i in range(self.m):
+            s = self.signs[i]
+            key = tuple(s)
+            if key not in cache:
+                lo_corner = np.where(s < 0, z_hi, z_lo)  # least point in the order of s
+                hi_corner = np.where(s < 0, z_lo, z_hi)  # greatest point
+                cache[key] = (self.bounds(lo_corner)[0], self.bounds(hi_corner)[1])
+            lower[:, i] = cache[key][0][:, i]
+            upper[:, i] = cache[key][1][:, i]
+        return lower, upper
+
     def f_bounds(self, z) -> tuple[np.ndarray, np.ndarray]:
         """Bounds on the unknown monotone function f itself.
 

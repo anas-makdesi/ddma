@@ -9,19 +9,34 @@ k = numel(q);
 qs = ddma.all_subs_of(A.shapeX, q); ps = ddma.all_subs_of(A.shapeU, p);
 [xlo, xhi] = ddma.cell_bounds(Xedges, qs);
 [ulo, uhi] = ddma.cell_bounds(Uedges, ps);
+if isstruct(S) && isfield(S, 'successor_box')
+    % model contract (M1.2): the model gives the successor boxes, g included
+    [lo, hi] = S.successor_box(xlo, xhi, ulo, uhi);
+    if ~isequal(size(lo), [k, nx]) || ~isequal(size(hi), [k, nx])
+        error('ddma:abstraction', 'successor_box must return two %d x %d arrays', k, nx);
+    end
+    [ok, F, L] = clip(A, lo, hi, assumption);
+    return
+end
 if ddma.internal.abs_use_mex(A)
     glo = []; ghi = [];
     if ~isempty(g_bounds), [glo, ghi] = g_bounds(xlo, xhi, ulo, uhi); end
     [ok, F, L] = ddma.internal.abs_mex(A, S, q, p, true, glo, ghi);
     return
 end
-Xlo = cellfun(@(e) e(1), Xedges(:)'); Xhi = cellfun(@(e) e(end), Xedges(:)');
 sub = [qs, ps];
 [lo, hi] = ddma.internal.map_bounds_at(S, sub(:, features));
 if ~isempty(g_bounds)
     [glo, ghi] = g_bounds(xlo, xhi, ulo, uhi);
     lo = lo + glo; hi = hi + ghi;
 end
+[ok, F, L] = clip(A, lo, hi, assumption);
+end
+
+function [ok, F, L] = clip(A, lo, hi, assumption)
+%CLIP Enabled pairs and successor cell ranges of the successor boxes [lo, hi].
+Xedges = A.Xedges; nx = numel(Xedges); k = size(lo, 1);
+Xlo = cellfun(@(e) e(1), Xedges(:)'); Xhi = cellfun(@(e) e(end), Xedges(:)');
 if ~isempty(assumption)
     % NaN bounds stay NaN (max/min would drop them), so the pair is not enabled
     nl = isnan(lo); nh = isnan(hi);

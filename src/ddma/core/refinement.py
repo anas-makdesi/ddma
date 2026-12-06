@@ -301,7 +301,7 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     if own is not None and target is not None and own is not target:
         raise ValueError("the controller was synthesised on another abstraction")
     static = isinstance(r.witness, FunctionalWitness)
-    if not static and not hasattr(abstraction.abstract, "successors"):
+    if not static and not all(hasattr(abstraction.abstract, c) for c in ("enabled", "successors")):
         raise TypeError("a dynamic refinement needs abstract successors (finite dynamics)")
     if static:
         g = Guarantee(

@@ -673,6 +673,25 @@ than the steps it rests on, so a controller built on an unproven step is unprove
 single step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, marked new and unproven
 ([elementary], above).
 
+**The model contract (roadmap M1.2).** Any model reaches the abstraction if it gives, for a
+box of states and a box of inputs, a box that contains every successor of every state in the
+first box under every input in the second, disturbance and known part $g$ included (the box
+form, {class}`ddma.core.BoxDynamics`, method `successor_box`; the set form
+{class}`ddma.core.SetDynamics` returns any set). Eq. 4.12 and 4.13 use nothing else, so such a
+model gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ by the [elementary] argument above;
+the record marks it new and unproven, and for a model ddma does not know it also marks the
+model's containment unproven. A learned map of $f + W$ that gives an interval over a box
+({class}`ddma.core.IntervalMap`, method `box_bounds`) becomes such a model by adding $g$
+({class}`ddma.core.MapDynamics`, thesis Eq. 4.9). The minimal simulating map is one: its lower
+and upper bounds grow with $z$ (the sets $K^-(z)$ and $K^+(z)$ of TAC 2024, eq. (4), grow and
+shrink with $z$), so its hull over a box is $[\underline{S}_m(\text{lower corner}),
+\overline{S}_m(\text{upper corner})]$, and on a grid cell $D_q$ this is $\sigma(q)$ of TAC 2024,
+Sec. II-C, eq. (11), the partitioned simulating map. A minimal simulating map therefore gives
+exactly the abstraction of the partitioned simulating map of the same data on the same
+partition (tested in both languages); with sign patterns other than all $+1$ the corners are
+taken in the order of each output (ddma's extension, see `ddma._signs`). Grid maps keep their
+compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
+
 **Refining a controller and testing a relation in code (roadmap M1.1b).**
 {func}`ddma.core.refine` turns a controller for the abstract system into one for the concrete
 system through the relation of an {class}`~ddma.core.Abstraction`. It follows Tabuada 2009,
