@@ -96,6 +96,7 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "acc2d_l4dc"),
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
+    ("ddma.embedding_envelope", "thermal_two_zone"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -109,10 +110,10 @@ OK_RUNS = {
     "ddma.growth_map": 2,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
-    "ddma.symbolic.monotone": 1,
-    "ddma.symbolic.bounded_derivatives": 4,
-    "ddma.symbolic.bounded_derivatives.estimated": 4,
-    "ddma.embedding_envelope": 6,
+    "ddma.symbolic.monotone": 2,
+    "ddma.symbolic.bounded_derivatives": 5,
+    "ddma.symbolic.bounded_derivatives.estimated": 5,
+    "ddma.embedding_envelope": 7,
     "ddma.monotone_envelope": 0,
 }
 
@@ -757,3 +758,86 @@ def test_command_line_shows_skipped_runs(tmp_path):
     args = ["--benchmarks", "acc2d_l4dc", "--methods", "ddma.growth_map", "--markdown", str(md)]
     assert main(args) == 0 and "not_applicable" not in md.read_text()
     assert main([*args, "--show-skipped"]) == 0 and "not_applicable" in md.read_text()
+
+
+# --------------------------------------------------------------------- M1 review (H4, H5, H9)
+
+
+def test_builtin_summaries_agree_with_the_core_guarantees(quick):
+    # M1 review, H4: the table's summary is built from the core guarantee of the object
+    # the run returns; the symbolic controllers keep the shared claim key (M0 call 2)
+    done = set()
+    for r in quick.ok():
+        if r.method in done or not r.method.startswith("ddma."):
+            continue
+        done.add(r.method)
+        b = benchmarks.get(r.benchmark)
+        out = cmp.get_method(r.method).run(b, cmp.Context(b, r.budget))
+        res = out.result
+        # the core object: a controller (CellSet), a wrapped model, or the result itself
+        from ddma.comparison import _builtin as bi
+
+        unwrap = {bi.CellSet: "controller", bi._MapBounds: "model", bi._Scalar: "m"}
+        obj = getattr(res, unwrap[type(res)]) if type(res) in unwrap else res
+        core = obj.guarantee
+        expected = cmp.GuaranteeSummary.from_guarantee(core)
+        if expected.claim == "specification_satisfied":
+            expected = replace(expected, claim="controlled_invariance")
+        assert out.guarantee == expected, r.method
+    assert len(done) == len(OK_RUNS) - 1  # every built-in with an ok run (not monotone_envelope)
+
+
+def test_estimated_bounds_make_the_returned_object_conditional(quick):
+    est = [r for r in quick.ok() if r.method == "ddma.symbolic.bounded_derivatives.estimated"]
+    if not est:
+        pytest.skip("needs SciPy")
+    for r in est:
+        g = r.guarantee
+        assert g.kind == "conditional" and g.confidence is None
+        assert "growth_inequality" in g.assumptions
+        assert {"R-0008", "R-0015"} <= set(g.results)
+    emb = [r for r in quick.ok() if r.method == "ddma.embedding_envelope"]
+    assert all(r.guarantee.relation is None for r in emb)  # no abstraction is built
+
+
+def test_from_guarantee_reads_the_whole_chain():
+    from ddma.core import Assumption, Citation, ControlledInvariance, Guarantee, ModelContainment
+
+    a = Assumption(
+        "x", "test", certified=False, source=Citation("k1", "Prop. 1"), results=("R-0008",)
+    )
+    inner = Guarantee(ModelContainment(), assumptions=(a,), sources=(Citation("k2", "Thm. 1"),),
+                      results=("R-0001",))  # fmt: skip
+    outer = Guarantee(ControlledInvariance(), sources=(Citation("k3", "Thm. 2"),),
+                      depends_on=(inner,), status="new_unproven", results=("R-0002",))  # fmt: skip
+    g = cmp.GuaranteeSummary.from_guarantee(outer)
+    assert g.results == ("R-0002", "R-0001", "R-0008")
+    assert [c.key for c in g.sources] == ["k3", "k2", "k1"]
+    assert g.assumptions == ("x",) and g.kind == "conditional" and g.unproven
+
+
+def test_seeds_give_one_row_per_method_with_a_spread():
+    res = cmp.compare(["scalar_map_tac"], ["ddma.partitioned_simulating_map"], seeds=[0, 1, 2])
+    assert [r.budget.seed for r in res.runs] == [0, 1, 2]
+    header, rows = res.table("model", "scalar_map_tac")
+    assert len(rows) == 1
+    mu = rows[0][header.index("mu")]
+    vals = [r.metrics["mu"] for r in res.runs]
+    assert isinstance(mu, cmp.Spread) and mu.n == 3
+    assert mu.min == min(vals) and mu.max == max(vals) and mu.median == float(np.median(vals))
+    assert rows[0][header.index("n_samples")].median == 10_000  # counts stay integers
+    assert "[" in res.to_markdown()
+
+
+def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
+    b = benchmarks.get("thermal_two_zone")
+    k = cmp.knowledge(b)
+    s = b.system
+    np.testing.assert_array_equal(k.J_lo, np.hstack([s.A, s.B]))
+    np.testing.assert_array_equal(k.J_hi, k.J_lo)
+    W, E = b.noise.process, np.asarray(s.E)
+    for w in W.sample(np.random.default_rng(0), 200):  # E w lies in the box
+        assert np.all(k.w_lo <= E @ w + 1e-12) and np.all(E @ w <= k.w_hi + 1e-12)
+    np.testing.assert_allclose(k.w_hi, np.abs(E) @ W.hi)  # tight (W is symmetric here)
+    r = cmp.run_method("ddma.symbolic.monotone", "acc_force_ifac")
+    assert r.status == "not_applicable" and r.message.startswith("excluded:")

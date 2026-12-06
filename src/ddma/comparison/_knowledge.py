@@ -23,6 +23,8 @@ class Knowledge:
     - ``w_lo``, ``w_hi``: additive disturbance in output (state) units.
     - ``features``: per output, the coordinates of ``z`` it depends on (``None``: all).
     - ``origin``: where the values come from.
+    - ``excluded``: why methods that need knowledge must not run on the entry even though
+      it has the structure they need (empty: not excluded).
     """
 
     signs: np.ndarray | None = None
@@ -32,6 +34,7 @@ class Knowledge:
     w_hi: np.ndarray | None = None
     features: tuple[tuple[int, ...], ...] | None = None
     origin: str = ""
+    excluded: str = ""
 
 
 def _scalar_map_tac(b):
@@ -156,6 +159,40 @@ def _chain(b):
     )
 
 
+def _acc_force_ifac(b):
+    return Knowledge(
+        excluded="the published example's certificate does not hold (erratum on the "
+        "entry: the leader force is not an additive disturbance in state units, and the "
+        "run used a placeholder W); no prior knowledge is registered until the author "
+        "decides between a corrigendum and another example",
+        origin="notes of the entry acc_force_ifac",
+    )
+
+
+def _linear(b):
+    """Exact knowledge of a discrete-time ``LinearSystem`` x+ = A x + B u + E w + c."""
+    s = b.system
+    J = np.hstack([np.asarray(s.A, float), np.asarray(s.B, float)])
+    W = b.noise.process
+    if W is None or s.E is None:
+        w_lo = w_hi = np.zeros(s.n_x)
+    else:
+        E = np.asarray(s.E, float)
+        lo, hi = np.asarray(W.lo, float), np.asarray(W.hi, float)
+        w_lo = np.maximum(E, 0) @ lo + np.minimum(E, 0) @ hi
+        w_hi = np.maximum(E, 0) @ hi + np.minimum(E, 0) @ lo
+    return Knowledge(
+        signs=np.sign(J).astype(int),
+        J_lo=J,
+        J_hi=J,
+        w_lo=w_lo,
+        w_hi=w_hi,
+        origin="derived from the linear system of the entry: the Jacobian is (A, B) "
+        "exactly; the disturbance in state units is the box hull of E W (interval "
+        "arithmetic, exact for each coordinate)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -165,13 +202,24 @@ _KNOWN = {
     "lotka_volterra_2d_euler": _lotka_volterra_2d,
     "nonlinear_chain_10d": _chain,
     "nonlinear_chain_10d_open": _chain,
+    "acc_force_ifac": _acc_force_ifac,
 }
 
 
 def knowledge(benchmark) -> Knowledge:
-    """The prior knowledge of an entry (an empty record for entries without any)."""
+    """The prior knowledge of an entry (an empty record for entries without any).
+
+    A discrete-time :class:`ddma.core.LinearSystem` without a registered record gets its
+    exact knowledge (Jacobian (A, B), disturbance hull of E W, signs of (A, B)).
+    """
     make = _KNOWN.get(benchmark.id)
-    return Knowledge() if make is None else make(benchmark)
+    if make is not None:
+        return make(benchmark)
+    from ..core import LinearSystem, is_discrete_time
+
+    if isinstance(benchmark.system, LinearSystem) and is_discrete_time(benchmark.system):
+        return _linear(benchmark)
+    return Knowledge()
 
 
 def register_knowledge(benchmark_id: str, make) -> None:

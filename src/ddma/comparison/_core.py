@@ -20,7 +20,7 @@ import math
 import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
@@ -103,11 +103,25 @@ class GuaranteeSummary:
 
     @classmethod
     def from_guarantee(cls, guarantee, relation=None) -> GuaranteeSummary:
-        """The summary of a core :class:`ddma.core.Guarantee`; ``relation`` is the
-        :class:`ddma.core.Relation` the result rests on, if any (by default the relation
-        of a ``RelationHolds`` claim)."""
+        """The summary of a core :class:`ddma.core.Guarantee`.
+
+        ``relation`` is the :class:`ddma.core.Relation` the result rests on, if any; by
+        default the relation of the first ``RelationHolds`` claim in the chain
+        (``guarantee.chain()``: the guarantee and those it depends on). ``assumptions``,
+        ``confidence``, ``sources``, ``results`` and ``unproven`` cover the whole chain:
+        ``sources`` and ``results`` are the unions (in chain order, each once) over the
+        guarantees of the chain and their assumptions, and ``unproven`` says that some
+        guarantee of the chain is new, unproven.
+        """
+        chain = guarantee.chain()
         if relation is None:
-            relation = getattr(guarantee.claim, "relation", None)
+            for g in chain:
+                relation = getattr(g.claim, "relation", None)
+                if relation is not None:
+                    break
+        assumptions = guarantee.all_assumptions()
+        sources = [c for g in chain for c in g.sources]
+        sources += [a.source for a in assumptions if getattr(a, "source", None) is not None]
         prec = None if relation is None else relation.precision
         eps = 0.0 if prec is None else prec.epsilon
         return cls(
@@ -115,14 +129,14 @@ class GuaranteeSummary:
             relation=None if relation is None else relation.kind,
             confidence=guarantee.overall_confidence(),
             conditional=guarantee.conditional(),
-            assumptions=tuple(a.name for a in guarantee.all_assumptions()),
-            sources=tuple(Citation(s.key, s.location) for s in guarantee.sources),
+            assumptions=tuple(a.name for a in assumptions),
+            sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
             relation_left=None if relation is None else relation.left,
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
-            unproven=guarantee.status == "new_unproven",
-            results=tuple(guarantee.results),
+            unproven=any(g.status == "new_unproven" for g in chain),
+            results=tuple(dict.fromkeys(r for x in (*chain, *assumptions) for r in x.results)),
         )
 
     @property
@@ -663,6 +677,7 @@ def compare(
     preset: str = "quick",
     raise_errors: bool = False,
     progress: Callable[[Run], None] | None = None,
+    seeds: Sequence[int] | None = None,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -671,6 +686,11 @@ def compare(
     :class:`Budget` for all entries or a mapping from ID to budget; entries not in the
     mapping use the preset (``"quick"``, the CI size, or ``"full"``) from
     :func:`default_budget`. All methods on one entry share one data draw.
+
+    ``seeds``: run everything once per seed (the budget's ``seed`` replaced), so that the
+    tables show the spread over data draws and test points: :meth:`Results.table` then
+    gives the median and the range of each metric (M1 review, finding H5). By default
+    each entry runs once with its budget's seed.
     """
     from .. import benchmarks as _bm
 
@@ -682,12 +702,13 @@ def compare(
             budget = budgets
         else:
             budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
-        ctx = Context(b, budget)
-        for m in ms:
-            r = run_method(m, b, context=ctx, raise_errors=raise_errors)
-            runs.append(r)
-            if progress is not None:
-                progress(r)
+        for seed in [budget.seed] if seeds is None else seeds:
+            ctx = Context(b, replace(budget, seed=int(seed)))
+            for m in ms:
+                r = run_method(m, b, context=ctx, raise_errors=raise_errors)
+                runs.append(r)
+                if progress is not None:
+                    progress(r)
     return Results(tuple(runs))
 
 
@@ -796,14 +817,33 @@ class Results:
         """``(header, rows)`` of the successful runs of ``task`` on ``benchmark``.
 
         Default columns: the method, every metric any of these runs reported (registered
-        metrics first, in table order), and the guarantee.
+        metrics first, in table order), and the guarantee. One row per method: when a
+        method has several runs (several seeds, see :func:`compare`), a numeric cell is a
+        :class:`Spread` (median, min, max over the runs that report it), and the guarantee
+        says in how many runs it was vacuous or refuted.
         """
         runs = [r for r in self.ok(task) if r.benchmark == benchmark]
         if columns is None:
             seen = {k for r in runs for k in r.metrics}
             columns = [m for m in _METRICS if m in seen] + sorted(seen - set(_METRICS))
         header = ["method", *columns, "guarantee"]
-        rows = [[r.method, *[r.metrics.get(c) for c in columns], r.guarantee_label()] for r in runs]
+        groups: dict[str, list[Run]] = {}
+        for r in runs:
+            groups.setdefault(r.method, []).append(r)
+        rows = []
+        for name, rs in groups.items():
+            if len(rs) == 1:
+                r = rs[0]
+                rows.append([name, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
+                continue
+            label = rs[0].guarantee.describe()
+            for what in ("vacuous", "refuted"):
+                k = sum(1 for r in rs if getattr(r, what))
+                if k:
+                    label += f"; {what} in {k}/{len(rs)} runs"
+            rows.append(
+                [name, *[Spread.of([r.metrics.get(c) for r in rs]) for c in columns], label]
+            )
         return header, rows
 
     def to_markdown(
@@ -862,6 +902,40 @@ class Results:
         return "\n".join(out) + "\n"
 
 
+@dataclass(frozen=True)
+class Spread:
+    """Median, minimum and maximum of one metric over several runs (seeds), and how many
+    runs reported it. Shown as ``median [min, max]``."""
+
+    median: float
+    min: float
+    max: float
+    n: int
+
+    @classmethod
+    def of(cls, values):
+        """The spread of the numeric values (``None`` and booleans ignored); ``None`` if
+        there is none."""
+        v = [
+            float(x)
+            for x in values
+            if isinstance(x, (int, float, np.integer, np.floating))
+            and not isinstance(x, (bool, np.bool_))
+        ]
+        if not v:
+            return None
+        med = float(np.median(v))
+        if all(isinstance(x, (int, np.integer)) for x in values if x is not None):
+            # counts stay counts in the table (a median of an even number may be .5)
+            return cls(int(med) if med.is_integer() else med, int(min(v)), int(max(v)), len(v))
+        return cls(med, min(v), max(v), len(v))
+
+    def __str__(self) -> str:
+        if self.min == self.max:
+            return _fmt(self.median)
+        return f"{_fmt(self.median)} [{_fmt(self.min)}, {_fmt(self.max)}]"
+
+
 def _label(name: str) -> str:
     m = _METRICS.get(name)
     return f"{name} [{m.unit}]" if m is not None and m.unit else name
@@ -870,6 +944,8 @@ def _label(name: str) -> str:
 def _fmt(v) -> str:
     if v is None:
         return ""
+    if isinstance(v, Spread):
+        return str(v)
     if isinstance(v, (bool, np.bool_)):
         return "yes" if v else "no"
     if isinstance(v, (int, np.integer)):
@@ -895,6 +971,7 @@ __all__ = [
     "PRESETS",
     "Results",
     "Run",
+    "Spread",
     "Task",
     "compare",
     "default_budget",
