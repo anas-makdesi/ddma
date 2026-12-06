@@ -97,10 +97,11 @@ options of {class}`~ddma.SymbolicAbstraction` go beyond that proof:
   trajectories that respect the assumption (an assume-guarantee result, not an unconditional
   alternating simulation).
 - With a model that has `successor_bounds` (for example {class}`~ddma.BoundedDerivativeModel`),
-  the successor boxes contain the true successors but are not the model's own cells. The
-  over-approximation, and with it the alternating simulation above, still follows by the first
-  part of the proof of thesis Thm. 3, which only needs containment **[elementary]**; the
-  bisimulation statement below does not.
+  there is no $T_{\text{data}}$ built from a simulating map, so the chain below does not apply
+  as stated. If the bounds contain every true successor of every $x \in X_q$ under every
+  $u \in U_p$, the argument of the first part of the proof of thesis Thm. 3, which only uses
+  containment, gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ directly **[elementary]**;
+  the bisimulation statement below does not hold.
 
 The relation does not say that every real trajectory has a counterpart in the abstraction:
 an input that the real system could use may belong to a disabled pair. So what transfers is
@@ -645,9 +646,10 @@ T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}},
 $$
 
 The bisimulation needs more than $g = 0$: the model must be the simulating map of the
-abstraction's own grid, so that its successor set at $(x, u)$ equals the successor cells of the
-pair $(q, p)$ (the second part of the proof of thesis Thm. 3 uses this equality), and no
-`assumption` box may be set. A pointwise model or a {class}`~ddma.BoundedDerivativeModel`
+abstraction's own grid, $S = \sigma \circ \phi$, so that $S(x, u) = \sigma(q, p)$ for every
+$x \in X_q$ and $u \in U_p$ (the hypothesis of thesis Thm. 3, used in the second part of its
+proof), and no `assumption` box may be set. The bisimulation relates $T_{\text{symb}}$ and
+$T_{\text{data}}$, not $T_{\text{sys}}$. A pointwise model or a {class}`~ddma.BoundedDerivativeModel`
 gives only the alternating simulation.
 
 The relations are the identity between $T_{\text{data}}$ and $T_{\text{sys}}$ (thesis, Prop. 15;

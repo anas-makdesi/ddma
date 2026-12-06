@@ -143,9 +143,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
     ``n_test`` uniform points in the safe set; the one-step check takes up to ``n_check``
     of those that lie in the set, applies the certified input and a disturbance drawn from
     the benchmark's noise, and counts successors outside the set or outside the safe set (or
-    missing inputs). Counting successors outside the safe set catches a method whose set is
-    invariant but not contained in the safe set: the test points are drawn in the safe set,
-    so the set's containment is otherwise never checked.
+    missing inputs). Counting successors outside the safe set can catch a set that is not
+    contained in the safe set (successors that land in the set but outside the safe set);
+    the check tests the invariance of the part of the set inside the safe set, which is what
+    safety needs, but does not test containment in the safe set itself.
     """
     res = outcome.result
     S = safe_box(benchmark)
