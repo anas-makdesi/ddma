@@ -1,0 +1,136 @@
+"""A11 ``unicycle_mpc_safe`` and ``unicycle_mpc_online``: kinematic vehicle for safe MPC.
+
+Sources: [makdesi2023safe], Section 5, eq. (13), and [makdesi2024online], Section 5,
+eq. (17). Both use
+
+.. math::
+
+    \\dot x = v \\cos\\theta + w_1, \\quad \\dot y = v \\sin\\theta + w_2, \\quad
+    \\dot\\theta = \\frac{v}{L} \\tan\\delta + w_3,
+
+with :math:`L = 0.1` m and inputs :math:`(v, \\delta)`.
+
+- ``unicycle_mpc_safe`` (2023): :math:`\\theta \\in [-\\pi/2, \\pi/2]`,
+  :math:`\\delta \\in [-1, 1]`, :math:`v \\in [0.025, 0.5]`, :math:`w \\in [-0.05, 0.05]^3`;
+  a 2 x 5 m area with a 1 x 0.5 m obstacle 2.5 m from the left side; start (0.3, 0.3),
+  target (4.5, 0.5). The source discretises by Euler without giving the step: the entry is
+  the vector field.
+- ``unicycle_mpc_online`` (2024): Euler with :math:`dT = 0.2` s,
+  :math:`\\theta \\in [-\\pi, \\pi]`, :math:`\\delta \\in [-\\pi/4, \\pi/4]`,
+  :math:`v \\in (0, 2]`, :math:`d \\in [-0.05, 0.05]^3`; data only for :math:`v \\le 1`; a
+  5 x 5 m area, four regions to visit in order, repeatedly, avoiding obstacles.
+
+The obstacle and region coordinates are drawn only in the figures. No reproduction script yet.
+"""
+
+import numpy as np
+
+from ._record import Benchmark, Box, Noise, Source, Specification, System
+
+L = 0.1
+DT = 0.2
+
+
+def vector_field(x, u, w):
+    """Right-hand side of eq. (13) / (17) for batches ``x`` (K, 3) = (x, y, theta),
+    ``u`` (K, 2) = (v, delta), ``w`` (K, 3)."""
+    th, v, de = x[:, 2], u[:, 0], u[:, 1]
+    return np.stack([v * np.cos(th), v * np.sin(th), v / L * np.tan(de)], axis=1) + w
+
+
+def euler(x, u, w):
+    """Euler step of eq. (17) with dT = 0.2 s."""
+    return x + DT * vector_field(x, u, w)
+
+
+_NAMES = {
+    "state_names": ("x", "y", "theta"),
+    "input_names": ("v", "delta"),
+    "disturbance_names": ("w1", "w2", "w3"),
+}
+
+
+def benchmark_safe() -> Benchmark:
+    """The obstacle-avoidance case study of [makdesi2023safe]."""
+    X = Box([0.0, 0.0, -np.pi / 2], [5.0, 2.0, np.pi / 2])
+    U = Box([0.025, -1.0], [0.5, 1.0])
+    return Benchmark(
+        id="unicycle_mpc_safe",
+        catalogue_id="A11",
+        title="Unicycle around one obstacle (safe learning-based MPC)",
+        system=System(vector_field, "continuous", n_x=3, n_u=2, n_w=3, **_NAMES),
+        sets={"X": X, "U": U},
+        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
+        spec=Specification(
+            "reach_avoid",
+            {},
+            description="from (0.3, 0.3) reach (4.5, 0.5) avoiding a 1 x 0.5 m obstacle 2.5 m "
+            "from the left side of a 2 x 5 m area and all walls but the right one (v > 0, the "
+            "vehicle cannot stop); obstacle coordinates in Fig. 2 only",
+        ),
+        tags={"nonlinear", "bounded_derivatives", "bounded_noise", "continuous_time"},
+        source=Source("makdesi2023safe", "Section 5, eq. (13)"),
+        setup={
+            "n_data": 10**6,
+            "cells_per_variable": 30,
+            "variables_modelled": "theta, delta, v (dynamics do not depend on x, y)",
+            "workspace_grid": "x axis 100 sections, y axis 40 sections",
+            "start": [0.3, 0.3],
+            "target": [4.5, 0.5],
+            "cost": "sum of distances to the target, eq. (14)",
+            "L": L,
+        },
+        reported={"time_overapproximation_s": 2.78, "time_invariant_s": 871.88},
+        status="partial",
+        notes=(
+            "The obstacle coordinates are given only in Fig. 2; the entry has no avoid set.",
+            "The x and y ranges [0, 5] x [0, 2] are read from the 2 x 5 m area of Fig. 2.",
+            "The source discretises by Euler but does not state the step.",
+            "The source does not say how the data and disturbances were drawn.",
+        ),
+    )
+
+
+def benchmark_online() -> Benchmark:
+    """The sequenced-visits case study of [makdesi2024online]."""
+    X = Box([0.0, 0.0, -np.pi], [5.0, 5.0, np.pi])
+    U = Box([0.0, -np.pi / 4], [2.0, np.pi / 4])
+    return Benchmark(
+        id="unicycle_mpc_online",
+        catalogue_id="A11",
+        title="Unicycle visiting four regions (online learning for safe MPC)",
+        system=System(euler, "discrete", n_x=3, n_u=2, n_w=3, tau=DT, **_NAMES),
+        sets={"X": X, "U": U, "X_data": X, "U_data": Box([0.0, -np.pi / 4], [1.0, np.pi / 4])},
+        noise=Noise(process=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)), data_law=None),
+        spec=Specification(
+            "ltl",
+            {},
+            description="visit the four regions in the order red, yellow, green, blue, ten "
+            "times, avoiding obstacles (coordinates in Fig. 4 only)",
+        ),
+        tags={"nonlinear", "bounded_derivatives", "bounded_noise", "euler"},
+        source=Source("makdesi2024online", "Section 5, eq. (17)"),
+        setup={
+            "n_data_offline": 10**4,
+            "cells_per_variable": 40,
+            "window": "11 x 11",
+            "workspace_grid": "50 x 50 cells on 5 x 5 m",
+            "L": L,
+            "dT": DT,
+        },
+        reported={
+            "time_update_overapproximation_ms": 1.7,
+            "time_abstraction_and_controller_s": 424.0,
+            "time_update_estimation_ms": 80.0,
+            "learning_rate_step": 1e-3,
+        },
+        status="partial",
+        notes=(
+            "The coordinates of the regions and obstacles are given only in Fig. 4; the entry "
+            "has no named sets and the source states the task in words, not as a formula.",
+            "v lies in (0, 2] in the source; the box includes v = 0. Offline data use "
+            "v in (0, 1] (U_data).",
+            "The x and y ranges [0, 5]^2 are read from the 5 x 5 m area.",
+            "The source does not say how the data and disturbances were drawn.",
+        ),
+    )

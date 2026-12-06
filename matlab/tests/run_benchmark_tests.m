@@ -7,8 +7,8 @@ R = load(fullfile(here, 'reference_benchmarks.mat'));
 nfail = 0;
 ids = ddma.benchmarks.ids();
 nfail = nfail + check(isequal(ids(:), reshape(cellstr(R.ids), [], 1)), 'same entries as Python');
-nfail = nfail + check(isequal(ddma.benchmarks.ids('bounded_derivatives'), ...
-    {'lorenz_tac', 'scalar_map_thesis'}), 'ids by tag');
+nfail = nfail + check(isequal(ddma.benchmarks.ids('linear'), ...
+    {'dcdc_boost', 'thermal_two_zone'}), 'ids by tag');
 for k = 1:numel(ids)
     b = ddma.benchmarks.entry(ids{k});
     r = R.(ids{k});
@@ -49,7 +49,11 @@ if isempty(f), ok = isequal(fieldnames(R), {'none'}); return; end
 ok = isequal(sort(f), sort(fieldnames(R)));
 for k = 1:numel(f)
     if ~ok, return; end
-    ok = isequal(S.(f{k}).lo, R.(f{k}).lo) && isequal(S.(f{k}).hi, R.(f{k}).hi);
+    if isfield(S.(f{k}), 'points')
+        ok = isfield(R.(f{k}), 'points') && isequal(S.(f{k}).points, R.(f{k}).points);
+    else
+        ok = isequal(S.(f{k}).lo, R.(f{k}).lo) && isequal(S.(f{k}).hi, R.(f{k}).hi);
+    end
 end
 end
 
