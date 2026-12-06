@@ -118,7 +118,7 @@ def _msm(b, ctx):
         "model_containment",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 1"),),
-        **_sign_flips(k.signs),
+        **_sign_flips(k.signs, ("R-0023",)),
     )
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
@@ -144,7 +144,7 @@ def _psm(b, ctx):
         "model_containment",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2"),),
-        **_sign_flips(k.signs),
+        **_sign_flips(k.signs, ("R-0024",)),
     )
     return Outcome(g, m, {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
 
@@ -321,7 +321,7 @@ def _sym_monotone(b, ctx):
         relation_left="abstract",
         assumptions=("monotone", "disturbance_bounds"),
         sources=(Citation(TAC, "Thm. 2, Thm. 3"),),
-        **_sign_flips(k.signs, ("R-0001", "R-0002", "R-0003", "R-0005")),
+        **_sign_flips(k.signs, ("R-0001", "R-0002", "R-0003", "R-0005", "R-0024")),
     )
     return Outcome(g, res, m, "winning cells")
 

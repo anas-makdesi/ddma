@@ -70,7 +70,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -178,7 +180,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -335,7 +339,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -461,7 +467,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -643,7 +651,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -712,7 +722,9 @@
     "location": "Thm. 2"
    }
   ],
-  "results": [],
+  "results": [
+   "R-0024"
+  ],
   "assumptions": [
    {
     "name": "monotone",
@@ -889,6 +901,7 @@
    }
   ],
   "results": [
+   "R-0024",
    "R-0019"
   ],
   "assumptions": [
@@ -992,7 +1005,9 @@
           "location": "Thm. 2"
          }
         ],
-        "results": [],
+        "results": [
+         "R-0024"
+        ],
         "assumptions": [
          {
           "name": "monotone",
@@ -1241,7 +1256,9 @@
            "location": "Thm. 2"
           }
          ],
-         "results": [],
+         "results": [
+          "R-0024"
+         ],
          "assumptions": [
           {
            "name": "monotone",

@@ -273,10 +273,10 @@ class BoundedDerivativeModel:
         """Add a batch of transitions (in place; maps are intersected).
 
         The map of the union of two data sets is the intersection of their maps: TAC 2024,
-        Prop. 3 gives this for minimal simulating maps, and a partitioned map takes the
-        minimal simulating map's bounds at the cell corners (Sec. II-C, eq. (11)), so it
-        carries over cell by cell (a one-line consequence, not stated as such in the
-        paper). Here the maps are those of the transformed data :math:`D^-`, :math:`D^+`
+        Prop. 3 gives this for minimal simulating maps, and Sec. II-C states, after Thm. 2,
+        that similar results to Props. 2 and 3 hold for the partitioned map
+        :math:`\\sigma \\circ \\phi` of eq. (11). Here the maps are those of the
+        transformed data :math:`D^-`, :math:`D^+`
         (TAC 2024, Sec. III-C, Prop. 8) with signs 0 or 1; the transformation acts on each
         data point separately, so the union of two batches transforms to the union of
         their transformed data.

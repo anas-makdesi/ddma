@@ -51,6 +51,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0008](R-0008.md) | confidence of estimated derivative bounds | TAC 2024, Prop. 9 | {func}`ddma.estimate_derivative_bounds` |
 | [R-0009](R-0009.md) | controller refinement through an $\varepsilon$-ASUAS, and its composition | Saoud et al. 2026, Thm. 1, Prop. 1 | relation kind `upper_alternating_simulation` in `ddma/core/relation_kinds.json` |
 | [R-0019](R-0019.md) | sign patterns other than $+1$ by a change of variables | thesis Sec. 2.4 (linear $f$); TAC 2024, Sec. V-B | monotone models with `signs` ({class}`~ddma.MinimalSimulatingMap`, {class}`~ddma.PartitionedSimulatingMap`) |
+| [R-0023](R-0023.md) | the minimal simulating map of monotone data | TAC 2024, Thm. 1 | {class}`ddma.MinimalSimulatingMap` |
+| [R-0024](R-0024.md) | the minimal simulating map on a rectangular partition, $\sigma \circ \phi$ | TAC 2024, Thm. 2 | {class}`ddma.PartitionedSimulatingMap`, MATLAB `ddma.fit` |
 
 ## New results (statements kept private until published)
 
@@ -83,4 +85,6 @@ R-0007
 R-0008
 R-0009
 R-0019
+R-0023
+R-0024
 ```
