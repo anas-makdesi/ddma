@@ -64,7 +64,8 @@ class GuaranteeSummary:
     - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
       (estimated without a formal bound).
     - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
-    - ``sources``: where the claim is proven; empty means new and unproven.
+    - ``sources``: where the claim and what it rests on are proven (for a summary of a
+      core guarantee, the union over its chain); empty means new and unproven.
     - ``relation_left``: ``"abstract"`` or ``"concrete"``, the system written on the left of
       the relation symbol (core ``Relation.left``). A bare kind cannot tell an upper from a
       lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
@@ -694,6 +695,10 @@ def compare(
     """
     from .. import benchmarks as _bm
 
+    if seeds is not None:
+        seeds = [int(x) for x in seeds]
+        if not seeds:
+            raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
     ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
     runs = []
@@ -703,7 +708,7 @@ def compare(
         else:
             budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
         for seed in [budget.seed] if seeds is None else seeds:
-            ctx = Context(b, replace(budget, seed=int(seed)))
+            ctx = Context(b, replace(budget, seed=seed))
             for m in ms:
                 r = run_method(m, b, context=ctx, raise_errors=raise_errors)
                 runs.append(r)
@@ -830,20 +835,26 @@ class Results:
         groups: dict[str, list[Run]] = {}
         for r in runs:
             groups.setdefault(r.method, []).append(r)
+        n_all: dict[str, int] = {}
+        for r in self.runs:
+            if r.task == task and r.benchmark == benchmark:
+                n_all[r.method] = n_all.get(r.method, 0) + 1
         rows = []
         for name, rs in groups.items():
-            if len(rs) == 1:
+            n = n_all.get(name, len(rs))
+            if n == 1:
                 r = rs[0]
                 rows.append([name, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
                 continue
-            label = rs[0].guarantee.describe()
+            labels = list(dict.fromkeys(r.guarantee_label().split("; ")[0] for r in rs))
+            label = labels[0] if len(labels) == 1 else " | ".join(labels) + " (differs by run)"
+            if len(rs) < n:
+                label += f"; ok in {len(rs)}/{n} runs"
             for what in ("vacuous", "refuted"):
                 k = sum(1 for r in rs if getattr(r, what))
                 if k:
                     label += f"; {what} in {k}/{len(rs)} runs"
-            rows.append(
-                [name, *[Spread.of([r.metrics.get(c) for r in rs]) for c in columns], label]
-            )
+            rows.append([name, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
     def to_markdown(
@@ -888,52 +899,82 @@ class Results:
 
     def coverage(self) -> str:
         """Markdown matrix of methods (rows) by benchmarks (columns): ``ok``, ``error`` or
-        ``-`` (does not apply)."""
+        ``-`` (does not apply); with several runs per cell (seeds) and mixed outcomes,
+        each status with its count, e.g. ``ok 4/5, error 1/5``."""
         bms = list(dict.fromkeys(r.benchmark for r in self.runs))
         ms = list(dict.fromkeys(r.method for r in self.runs))
-        cell = {(r.method, r.benchmark): r.status for r in self.runs}
+        statuses: dict[tuple[str, str], list[str]] = {}
+        for r in self.runs:
+            statuses.setdefault((r.method, r.benchmark), []).append(r.status)
         sym = {"ok": "ok", "error": "error", "not_applicable": "-"}
+
+        def mark(st):
+            if not st:
+                return ""
+            if len(set(st)) == 1:
+                return sym.get(st[0], st[0])
+            return ", ".join(f"{sym.get(x, x)} {st.count(x)}/{len(st)}" for x in dict.fromkeys(st))
+
         out = ["| method | task | " + " | ".join(f"`{b}`" for b in bms) + " |"]
         out.append("|---|---|" + "---|" * len(bms))
         task = {r.method: r.task for r in self.runs}
         for m in ms:
-            row = [sym.get(cell.get((m, b)), "") for b in bms]
+            row = [mark(statuses.get((m, b), [])) for b in bms]
             out.append(f"| {m} | {task[m]} | " + " | ".join(row) + " |")
         return "\n".join(out) + "\n"
+
+
+def _cell(values):
+    """One table cell for the values of a metric over several runs: a :class:`Spread` for
+    numbers, the common value when all runs agree, else ``"varies"``."""
+    sp = Spread.of(values)
+    if sp is not None:
+        return sp
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None
+    return vals[0] if all(v == vals[0] for v in vals) else "varies"
 
 
 @dataclass(frozen=True)
 class Spread:
     """Median, minimum and maximum of one metric over several runs (seeds), and how many
-    runs reported it. Shown as ``median [min, max]``."""
+    runs gave a finite value. Shown as ``median [min, max]``, followed by ``(n = k)``
+    when only ``k`` of the runs gave one (missing, NaN or infinite values are left out)."""
 
     median: float
     min: float
     max: float
     n: int
+    of_runs: int = 0
 
     @classmethod
     def of(cls, values):
         """The spread of the numeric values (``None`` and booleans ignored); ``None`` if
         there is none."""
-        v = [
-            float(x)
+        nums = [
+            x
             for x in values
             if isinstance(x, (int, float, np.integer, np.floating))
             and not isinstance(x, (bool, np.bool_))
         ]
+        v = [float(x) for x in nums if math.isfinite(float(x))]
         if not v:
             return None
         med = float(np.median(v))
-        if all(isinstance(x, (int, np.integer)) for x in values if x is not None):
+        if all(isinstance(x, (int, np.integer)) for x in nums):
             # counts stay counts in the table (a median of an even number may be .5)
-            return cls(int(med) if med.is_integer() else med, int(min(v)), int(max(v)), len(v))
-        return cls(med, min(v), max(v), len(v))
+            med = int(med) if med.is_integer() else med
+            return cls(med, int(min(v)), int(max(v)), len(v), len(values))
+        return cls(med, min(v), max(v), len(v), len(values))
 
     def __str__(self) -> str:
-        if self.min == self.max:
-            return _fmt(self.median)
-        return f"{_fmt(self.median)} [{_fmt(self.min)}, {_fmt(self.max)}]"
+        s = _fmt(self.median)
+        if self.min != self.max:
+            s += f" [{_fmt(self.min)}, {_fmt(self.max)}]"
+        if self.of_runs and self.n < self.of_runs:
+            s += f" (n = {self.n})"
+        return s
 
 
 def _label(name: str) -> str:

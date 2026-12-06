@@ -841,3 +841,54 @@ def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
     np.testing.assert_allclose(k.w_hi, np.abs(E) @ W.hi)  # tight (W is symmetric here)
     r = cmp.run_method("ddma.symbolic.monotone", "acc_force_ifac")
     assert r.status == "not_applicable" and r.message.startswith("excluded:")
+
+
+def test_several_seeds_keep_failures_and_odd_values_visible():
+    name = "test.flaky"
+    try:
+
+        @cmp.register(name, task="model", sources=[])
+        def _(b, ctx):
+            if ctx.budget.seed == 1:
+                raise RuntimeError("seed 1 fails")
+            m = {
+                "n_samples": 5,
+                "flag": ctx.budget.seed == 0,
+                "x": np.nan if ctx.budget.seed else 2.0,
+            }
+            return cmp.Outcome(None, _Unbounded(), m)
+
+        res = cmp.compare(["scalar_map_tac"], [name], seeds=[0, 1, 2])
+        assert "ok 2/3, error 1/3" in res.coverage()
+        header, (row,) = res.table("model", "scalar_map_tac")
+        assert "ok in 2/3 runs" in row[-1]
+        assert row[header.index("flag")] == "varies"
+        x = row[header.index("x")]
+        assert x.n == 1 and x.median == 2.0 and "(n = 1)" in str(x)
+        res.to_markdown()  # no error with a run without a guarantee
+        with pytest.raises(ValueError):
+            cmp.compare(["scalar_map_tac"], [name], seeds=[])
+    finally:
+        cmp.unregister(name)
+
+
+def test_estimated_bounds_keep_the_sparsity_prior(quick):
+    est = [
+        r
+        for r in quick.ok()
+        if r.method == "ddma.symbolic.bounded_derivatives.estimated" and r.benchmark == "lorenz_tac"
+    ]
+    if not est:
+        pytest.skip("needs SciPy")
+    assert set(est[0].guarantee.assumptions) == {"growth_inequality", "sparsity"}
+
+
+def test_linear_entry_with_a_distribution_only_gets_no_knowledge():
+    from dataclasses import replace as dc_replace
+
+    from ddma.core import Uncertainty
+
+    b = benchmarks.get("thermal_two_zone")
+    s = dc_replace(b.system, disturbance=Uncertainty(distribution="gaussian"))
+    k = cmp.knowledge(dc_replace(b, id="thermal_gauss", system=s))
+    assert k.J_lo is None and k.w_lo is None

@@ -32,6 +32,8 @@ def main(argv=None):
         help="also list the runs that did not apply, with the reason",
     )
     a = p.parse_args(argv)
+    if a.seeds is not None and a.seeds < 1:
+        p.error("--seeds needs at least 1")
     if a.list:
         for m in methods():
             src = "; ".join(map(str, m.sources)) or "new, unpublished"

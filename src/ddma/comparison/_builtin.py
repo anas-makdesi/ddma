@@ -358,6 +358,8 @@ def _needs_scipy(b):
         "n_lp_pairs": "options, default 5,000",
         "n_w_pairs": "options, default 100,000 (step-2 pairs in all; Prop. 9 counts only "
         "the disjoint matching, N = floor(K''/2))",
+        "beta": "options, default 1e-3 (the confidence parameter of the estimated-bounds "
+        "record, Prop. 9; it changes no table entry, since the claim is conditional)",
     },
     description="as ddma.symbolic.bounded_derivatives, with Jacobian and disturbance bounds "
     "estimated from the same data (TAC 2024, Sec. IV)",
@@ -365,6 +367,7 @@ def _needs_scipy(b):
 def _sym_bdm_est(b, ctx):
     from .. import BoundedDerivativeModel, estimate_derivative_bounds
     from ..core import estimated_bounds_assumptions
+    from ..core._views import default_model_assumptions
 
     n = b.system.n_x
     k = knowledge(b)
@@ -386,7 +389,11 @@ def _sym_bdm_est(b, ctx):
             X, U, Xn, joint, a_lo[:, :n], a_hi[:, :n], a_lo[:, n:], a_hi[:, n:], -w, w,
             features=k.features, method="growth",
         )  # fmt: skip
-        mdl.assumption_records = records
+        # the estimated records replace the given Jacobian and disturbance bounds; the
+        # model's other assumptions (sparsity of features, a known part) stay
+        given = default_model_assumptions(mdl)
+        keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
+        mdl.assumption_records = records + keep
         return mdl
 
     res, m = _symbolic(b, ctx, model)

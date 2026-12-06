@@ -17,8 +17,10 @@ import numpy as np
 class Knowledge:
     """Assumptions about one benchmark, as methods use them.
 
-    - ``signs``: ``(n_out, n_in)`` monotonicity signs (+1 increasing, -1 decreasing) of the
-      unknown map in its inputs ``z = (x, u)``; ``None`` if the entry is not monotone.
+    - ``signs``: ``(n_out, n_in)`` monotonicity signs (+1 increasing, -1 decreasing, 0 no
+      dependence) of the unknown map in its inputs ``z = (x, u)``, per output (a mixed
+      pattern is covered by the change of variables of R-0019); ``None`` if no sign
+      pattern is known.
     - ``J_lo``, ``J_hi``: ``(n_out, n_in)`` bounds on the partial derivatives in ``z``.
     - ``w_lo``, ``w_hi``: additive disturbance in output (state) units.
     - ``features``: per output, the coordinates of ``z`` it depends on (``None``: all).
@@ -161,7 +163,7 @@ def _chain(b):
 
 def _acc_force_ifac(b):
     return Knowledge(
-        excluded="the published example's certificate does not hold (erratum on the "
+        excluded="nothing is certified for the stated leader-force range (erratum on the "
         "entry: the leader force is not an additive disturbance in state units, and the "
         "run used a placeholder W); no prior knowledge is registered until the author "
         "decides between a corrigendum and another example",
@@ -171,11 +173,17 @@ def _acc_force_ifac(b):
 
 def _linear(b):
     """Exact knowledge of a discrete-time ``LinearSystem`` x+ = A x + B u + E w + c."""
+    from ..core import Box
+
     s = b.system
     J = np.hstack([np.asarray(s.A, float), np.asarray(s.B, float)])
     W = b.noise.process
-    if W is None or s.E is None:
+    if s.n_w == 0:
         w_lo = w_hi = np.zeros(s.n_x)
+    elif not isinstance(W, Box):
+        # a disturbance without a box support (e.g. Gaussian noise): no worst-case
+        # knowledge, rather than assuming no disturbance
+        return Knowledge(origin="linear entry whose disturbance has no box support")
     else:
         E = np.asarray(s.E, float)
         lo, hi = np.asarray(W.lo, float), np.asarray(W.hi, float)
