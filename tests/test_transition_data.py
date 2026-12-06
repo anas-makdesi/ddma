@@ -98,6 +98,8 @@ def test_benchmark_sample_transitions_equals_sample_data():
         X, U, Xn = b.sample_data(np.random.default_rng(3), 50)
         d = b.sample_transitions(np.random.default_rng(3), 50)
         assert d == TransitionData(X, U, Xn)
+        for a, b in zip(d.arrays(), (X, U, Xn)):
+            assert a.shape == b.shape and np.array_equal(a, b)
         assert d.n_x == X.shape[1]  # 0 for a static map
 
 
@@ -110,6 +112,8 @@ def test_select_and_concatenate(arrays):
     assert len(d.select(mask)) == 100
     with pytest.raises(ValueError, match="mask"):
         d.select(mask[:10])
+    assert len(d.select([])) == 0 and len(d.select(1)) == 1
+    assert d.select(1) == d.select([1])
     with pytest.raises(ValueError, match="outputs is stored"):
         TransitionData.concatenate(a, TransitionData(*arrays))
 
@@ -178,6 +182,23 @@ def test_noisy_output_data():
         with pytest.raises(ValueError, match="output-only"):
             call()
     assert TransitionData.from_dict(only.to_dict()) == only
+
+
+def test_copy_and_pickle(arrays):
+    import copy
+    import pickle
+
+    d = TransitionData(*arrays, outputs=arrays[0][:, :1])
+    assert copy.deepcopy(d) == d and copy.copy(d) == d
+    assert pickle.loads(pickle.dumps(d)) == d
+
+
+def test_from_regression_static_scalar_map():
+    k = np.arange(5.0)
+    d = TransitionData.from_regression(k, k**2, n_x=0)
+    assert (d.n_x, d.n_u, len(d)) == (0, 1, 5)
+    Z, Y = d.regression()
+    assert np.array_equal(Z[:, 0], k) and np.array_equal(Y[:, 0], k**2)
 
 
 def test_dict_round_trip(arrays):

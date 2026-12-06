@@ -23,10 +23,12 @@ has_xn = ~(isempty(Xnext) && size(Xnext, 2) == 0 && size(Xnext, 1) == 0);
 if has_x ~= has_xn
     error('ddma:transition_data', 'give both states and successors, or neither (output-only data)');
 end
+has_y = ~isequal(size(o.outputs), [0 0]);
+has_yn = ~isequal(size(o.successor_outputs), [0 0]);
 Y = []; Yn = [];
-if ~isempty(o.outputs), Y = as_matrix(o.outputs, 'outputs'); end
-if ~isempty(o.successor_outputs), Yn = as_matrix(o.successor_outputs, 'successor_outputs'); end
-if ~has_x && (isempty(Y) || isempty(Yn))
+if has_y, Y = as_matrix(o.outputs, 'outputs'); end
+if has_yn, Yn = as_matrix(o.successor_outputs, 'successor_outputs'); end
+if ~has_x && ~(has_y && has_yn)
     error('ddma:transition_data', 'output-only data needs both outputs and successor_outputs');
 end
 if has_x
@@ -40,14 +42,14 @@ if has_x
 else
     X = []; Xnext = []; n_x = [];
 end
-if ~isempty(Y), check_rows(Y, n, 'outputs'); end
-if ~isempty(Yn), check_rows(Yn, n, 'successor_outputs'); end
-if ~isempty(Y) && ~isempty(Yn) && size(Y, 2) ~= size(Yn, 2)
+if has_y, check_rows(Y, n, 'outputs'); end
+if has_yn, check_rows(Yn, n, 'successor_outputs'); end
+if has_y && has_yn && size(Y, 2) ~= size(Yn, 2)
     error('ddma:transition_data', 'outputs have %d columns but successor_outputs %d', ...
         size(Y, 2), size(Yn, 2));
 end
 n_y = [];
-if ~isempty(Y), n_y = size(Y, 2); elseif ~isempty(Yn), n_y = size(Yn, 2); end
+if has_y, n_y = size(Y, 2); elseif has_yn, n_y = size(Yn, 2); end
 D = struct('type', 'transition_data', 'n', n, 'n_x', n_x, 'n_u', size(U, 2), 'n_y', n_y, ...
     'states', X, 'inputs', U, 'successors', Xnext, 'outputs', Y, 'successor_outputs', Yn, ...
     'has_states', has_x);

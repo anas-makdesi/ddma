@@ -76,7 +76,7 @@ def affine_bounds(A, B=None, c=None) -> BoundsFn:
 
 
 def transitions_to_data(X, U=None, Xnext=None, g: Optional[Callable] = None):
-    """Data (z_k, y_k) = ((x_k, u_k), x_k' - g(x_k, u_k)) for learning f + D.
+    """Data (z_i, r_i) = ((x_i, u_i), x_i^+ - g(x_i, u_i)) for learning f + W (arrays Z, Y).
 
     ``X`` may also be a :class:`ddma.core.TransitionData` (then leave ``U`` and ``Xnext``
     out: ``transitions_to_data(data, g=g)``), which gives the same arrays as

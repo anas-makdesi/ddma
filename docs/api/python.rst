@@ -77,12 +77,10 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.IndexSet
    :members: contains, elements, sample
 .. autoclass:: ddma.core.FiniteSet
-
+   :members: dim, contains, index, elements, sample, box_hull
 .. autoclass:: ddma.core.TransitionData
    :members: arrays, regression, from_regression, select, concatenate, to_dict, from_dict
-
 .. autofunction:: ddma.core.as_transition_arrays
-   :members: dim, contains, index, elements, sample, box_hull
 .. autoclass:: ddma.core.DiscreteTime
 .. autoclass:: ddma.core.ContinuousTime
 .. autoclass:: ddma.core.StaticMap

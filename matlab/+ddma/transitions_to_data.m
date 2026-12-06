@@ -1,5 +1,5 @@
 function [Z, Y] = transitions_to_data(X, U, Xnext, g)
-%TRANSITIONS_TO_DATA Data (z_k, y_k) = ((x_k, u_k), x_k' - g(x_k, u_k)) for learning f + W.
+%TRANSITIONS_TO_DATA Data (z_i, r_i) = ((x_i, u_i), x_i^+ - g(x_i, u_i)) for learning f + W.
 %   g (optional): handle g(X, U) -> K x nx of the known part. Same as the Python function.
 %   X may also be a ddma.transition_data struct: ddma.transitions_to_data(D) or
 %   ddma.transitions_to_data(D, [], [], g) (roadmap M1.4).

@@ -3,18 +3,22 @@
 A :class:`TransitionData` holds transitions :math:`(x_i, u_i, x_i^+)`, :math:`i = 1, \\dots, N`,
 of a discrete-time system, and optionally the measured outputs of the states and of the
 successors. Today's arrays are derived from it: ``(X, U, Xnext)`` by :meth:`arrays` and the
-regression data ``(Z, Y)`` of :func:`ddma.transitions_to_data` by :meth:`regression`. Every
+regression data ``(Z, Y)`` of :func:`ddma.transitions_to_data` by :meth:`regression`, whose rows
+are :math:`z_i = (x_i, u_i)` and the data target :math:`r_i = x_i^+ - g(x_i, u_i)` (the symbol
+:math:`y` is kept for outputs, Concepts page "Notation"). Every
 function of ddma still accepts plain arrays; the record is what new methods and the M1.5
 system classes produce and consume.
 
-Measured outputs (core interface spec, "Measurement noise"): states, when present, are exact.
-``outputs`` and ``successor_outputs`` are measurements :math:`y = H(x) + v` of the states and
-of the successors, with :math:`H` and the noise :math:`v` described by the system
-(``System.output`` and ``System.measurement_noise``), not by the data. A record may hold
-measured outputs only (no states): no method of ddma learns from such data yet (roadmap M4),
-so :meth:`arrays` and :meth:`regression` refuse it instead of handing out outputs as states.
-The record design is new (no source); the data :math:`(z_i, y_i) = ((x_i, u_i), x_i^+ -
-g(x_i, u_i))` are those of TAC 2024, Sec. III, and thesis Ch. 4.
+Measured outputs: states, when present, are exact. ``outputs`` and ``successor_outputs`` are
+measurements of the outputs :math:`H(x)` of the states and of the successors, corrupted by the
+measurement noise :math:`v`; :math:`H` and :math:`v` are described by the system
+(``System.output`` and ``System.measurement_noise``), not by the data. The additive form
+:math:`y = H(x) + v` used in the tests is an example, not a requirement (new, no source).
+A record may hold measured outputs only (no states): no method of ddma learns from such data
+yet (roadmap M4), so :meth:`arrays` and :meth:`regression` refuse it instead of handing out
+outputs as states.
+The record design is new (no source); the regression data :math:`(z_i, r_i)` are the data
+:math:`D'` of TAC 2024, Sec. III, and thesis Sec. 4.4 (written there :math:`(x_k, u_k, y_k)`).
 """
 
 from __future__ import annotations
@@ -114,6 +118,12 @@ class TransitionData:
     def __setattr__(self, name, value):
         raise AttributeError("TransitionData is immutable")
 
+    def __reduce__(self):
+        return (
+            _rebuild,
+            (self.states, self.inputs, self.successors, self.outputs, self.successor_outputs),
+        )
+
     # ------------------------------------------------------------------ sizes
     def __len__(self) -> int:
         return int(self.inputs.shape[0])
@@ -168,7 +178,7 @@ class TransitionData:
         return self.states.copy(), self.inputs.copy(), self.successors.copy()
 
     def regression(self, g: Optional[Callable] = None):
-        """``(Z, Y)`` with :math:`z_i = (x_i, u_i)` and :math:`y_i = x_i^+ - g(x_i, u_i)`.
+        """``(Z, Y)`` with rows :math:`z_i = (x_i, u_i)` and :math:`r_i = x_i^+ - g(x_i, u_i)`.
 
         Equal to ``ddma.transitions_to_data(*self.arrays(), g)``; ``g`` (vectorized,
         ``(X, U) -> (N, n_x)``) is the known part, None for g = 0. Raises ValueError for
@@ -187,7 +197,8 @@ class TransitionData:
         None). With a ``g`` the round trip is exact up to the rounding of
         :math:`(x^+ - g) + g`.
         """
-        Z = np.atleast_2d(np.asarray(Z, dtype=float))
+        Z = np.asarray(Z, dtype=float)
+        Z = Z.reshape(-1, 1) if Z.ndim == 1 else np.atleast_2d(Z)
         Y = np.asarray(Y, dtype=float)
         if Y.ndim == 1:
             Y = Y[:, None]
@@ -203,8 +214,15 @@ class TransitionData:
     def select(self, idx) -> TransitionData:
         """The transitions with indices (or boolean mask) ``idx``, in that order."""
         idx = np.asarray(idx)
-        if idx.dtype == bool and idx.shape != (len(self),):
-            raise ValueError(f"a mask needs {len(self)} entries")
+        if idx.dtype == bool:
+            if idx.shape != (len(self),):
+                raise ValueError(f"a mask needs {len(self)} entries")
+        else:
+            idx = np.atleast_1d(idx)
+            if idx.size == 0:
+                idx = idx.astype(int)
+            if idx.ndim != 1:
+                raise ValueError("idx must be a 1-D array of indices or a boolean mask")
 
         def pick(a):
             return None if a is None else a[idx]
@@ -298,6 +316,12 @@ class TransitionData:
         kind = "exact states" if self.has_states else "outputs only"
         y = f", n_y={self.n_y}" if self.has_outputs else ""
         return f"TransitionData(N={len(self)}, n_x={self.n_x}, n_u={self.n_u}{y}, {kind})"
+
+
+def _rebuild(states, inputs, successors, outputs, successor_outputs):
+    return TransitionData(
+        states, inputs, successors, outputs=outputs, successor_outputs=successor_outputs
+    )
 
 
 def as_transition_arrays(X, U=None, Xnext=None):

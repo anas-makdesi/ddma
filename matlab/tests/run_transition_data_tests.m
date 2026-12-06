@@ -49,6 +49,8 @@ nfail = nfail + check(raises(@() ddma.transition_data(X, U, [Xn, Xn])), 'column 
 nfail = nfail + check(raises(@() ddma.transition_data([], U, [], 'outputs', X)), ...
     'output-only data needs both outputs');
 nfail = nfail + check(raises(@() ddma.transition_data(X, U, Xn, 'bogus', 1)), 'unknown option');
+E = ddma.transition_data(X, U, Xn, 'outputs', zeros(6, 0), 'successor_outputs', zeros(6, 0));
+nfail = nfail + check(E.n_y == 0, 'zero-width outputs are stored (n_y = 0, as in Python)');
 if nfail, error('%d transition data test(s) failed', nfail); end
 fprintf('transition data tests passed\n');
 end
