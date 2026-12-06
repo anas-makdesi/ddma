@@ -177,8 +177,27 @@ def test_continuous_time_sampling():
 def test_linear_outputs_and_checks():
     L = LinearSystem(A, B, X, U, C=[[1.0, 0.0]], D=[[0.5]])
     np.testing.assert_allclose(L.output([0.3, 0.4], [1.0]), [0.8])
-    np.testing.assert_allclose(L.output([0.3, 0.4]), [0.3])
+    with pytest.raises(TypeError, match="give u"):
+        L.output([0.3, 0.4])
+    with pytest.raises(TypeError, match="H\\(x\\) is not defined"):
+        L.output_map(np.array([0.3, 0.4]))
     assert L.output_space is None and L.n_w == 0
+    # C != I, D = 0: H(x) = C x; the output space stays unset through conversions
+    Lc = LinearSystem(-np.eye(2), B, X, U, C=[[1.0, 0.0]], time=ContinuousTime())
+    np.testing.assert_allclose(Lc.output_map(np.array([[0.3, 0.4]])), [[0.3]])
+    assert Lc.output_space is None and Lc.sample(0.1).output_space is None
+    # C = I and D = 0 given explicitly: outputs are the states, as with the defaults
+    assert LinearSystem(A, B, X, U, C=np.eye(2), D=np.zeros((2, 1))).output_space == X
+    with pytest.raises(ValueError, match="give E"):
+        LinearSystem(A, B, X, U, disturbance=W)
+    with pytest.raises(ValueError, match="n_w"):
+        LinearSystem(A, B, X, U, E=np.ones((2, 1)), disturbance=W)
+
+    def bad(x, u, w):  # returns (n_x, k) instead of (k, n_x)
+        return np.vstack([x[:, 1], -x[:, 0], x[:, 0]])
+
+    with pytest.raises(ValueError, match="returned shape"):
+        DiscreteTimeSystem(bad, X, U).step(np.zeros((2, 2)), np.zeros((2, 1)))
     with pytest.raises(ValueError, match="square"):
         LinearSystem(np.ones((2, 3)), B, X, U)
     with pytest.raises(ValueError, match="n_u"):
@@ -209,6 +228,12 @@ def test_from_control_state_space_and_transfer_function():
     assert Ld.time == DiscreteTime(period=0.2)
     with pytest.raises(ValueError, match="input indices"):
         LinearSystem.from_control(sys, X, U, disturbance_inputs=[5])
+    with pytest.raises(ValueError, match="unspecified timebase"):
+        LinearSystem.from_control(control.ss(A, B, np.eye(2), 0, None), X, U)
+    Lu = LinearSystem.from_control(control.ss(A, B, np.eye(2), 0, None), X, U, time=DiscreteTime())
+    assert Lu.time == DiscreteTime()
+    with pytest.raises(ValueError, match="give E"):
+        LinearSystem.from_control(control.ss(A, B, np.eye(2), 0, 0.1), X, U, disturbance=W)
     with pytest.raises(TypeError, match="StateSpace"):
         LinearSystem.from_control(object(), X, U)
 

@@ -81,6 +81,16 @@ def _batch(sys, x, u, w):
     return X, U, W, single
 
 
+def _checked(out, k: int, n: int) -> np.ndarray:
+    """The dynamics' value as (k, n); a 1-D array of length k is accepted when n = 1."""
+    a = np.asarray(out, dtype=float)
+    if a.ndim == 1 and n == 1 and a.size == k:
+        a = a.reshape(k, 1)
+    if a.shape != (k, n):
+        raise ValueError(f"the dynamics returned shape {a.shape}, expected {(k, n)}")
+    return a
+
+
 def _sample_set(space, rng, n: int, what: str) -> np.ndarray:
     if not hasattr(space, "sample"):
         raise TypeError(f"cannot sample {what}: its set has no sample method")
@@ -124,6 +134,9 @@ class _PointSystem(_SignatureMixin):
         object.__setattr__(self, "disturbance", _as_uncertainty(self.disturbance))
         object.__setattr__(self, "measurement_noise", _as_uncertainty(self.measurement_noise))
         object.__setattr__(self, "n_w", _n_w_of(self.disturbance, self.n_w))
+        sup = None if self.disturbance is None else self.disturbance.support
+        if _dim(sup) is not None and _dim(sup) != self.n_w:
+            raise ValueError(f"n_w is {self.n_w} but the disturbance support has dim {_dim(sup)}")
         for name, space in (("n_x", self.state_space), ("n_u", self.input_space)):
             d = _dim(space)
             if d is None:
@@ -188,7 +201,7 @@ class DiscreteTimeSystem(_PointSystem):
         """:math:`x^+ = f(x, u, w)` for one point (1-D ``x``) or rows (2-D ``x``); ``w``
         defaults to zero, and a single row of ``u`` or ``w`` is used for every ``x``."""
         X, U, W, single = _batch(self, x, u, w)
-        out = np.asarray(self.dynamics(X, U, W), dtype=float).reshape(X.shape[0], self.n_x)
+        out = _checked(self.dynamics(X, U, W), X.shape[0], self.n_x)
         return out[0] if single else out
 
     def simulate(self, x0, inputs, disturbances=None) -> np.ndarray:
@@ -282,22 +295,26 @@ class ContinuousTimeSystem(_PointSystem):
     def rhs(self, x, u, w=None) -> np.ndarray:
         """:math:`f(x, u, w)` for one point or rows (as :meth:`DiscreteTimeSystem.step`)."""
         X, U, W, single = _batch(self, x, u, w)
-        out = np.asarray(self.vector_field(X, U, W), dtype=float).reshape(X.shape[0], self.n_x)
+        out = _checked(self.vector_field(X, U, W), X.shape[0], self.n_x)
         return out[0] if single else out
 
     def sample(self, tau: float, substeps: int = 10, name: str | None = None):
         """A :class:`DiscreteTimeSystem` with time ``DiscreteTime(period=tau)`` whose step
         integrates the vector field over :math:`[0, \\tau]` with the input and the
-        disturbance held constant, by :func:`rk4_step` with ``substeps`` steps. Constant
-        signals on :math:`[0, \\tau]` are one kind of label of the time-:math:`\\tau`
-        sampled system :math:`T_\\tau` (Pola and Tabuada 2009, Def. 3.2, whose labels are
-        input and disturbance signals on :math:`[0, \\tau]`).
+        disturbance held constant, by :func:`rk4_step` with ``substeps`` steps: a constant
+        input and a constant disturbance on :math:`[0, \\tau]`, which is one label of the
+        time-:math:`\\tau` sampled system :math:`T_\\tau` as the Concepts page states it
+        (Pola and Tabuada 2009, Def. 3.2; the definition was not re-read at the source for
+        this class).
 
         Sampling is not over-approximation: the result approximates the sampled system
         :math:`T_\\tau` numerically and is meant for simulation and data; a sound set-valued
         model of :math:`T_\\tau` needs a reachability bound (core interface spec), and the
         behaviour between samples is not covered by :math:`T_\\tau`. Holding the
-        disturbance constant over a period is a modelling choice of ddma (new).
+        disturbance constant over a period is a modelling choice of ddma (new): a
+        disturbance that varies within the period can move the state further, so data from
+        the sampled system do not cover every move of :math:`T_\\tau`, and a model learned
+        from them needs a larger :math:`W` to be related to :math:`T_\\tau`.
         """
         tau = float(tau)
         if not tau > 0:
@@ -307,23 +324,34 @@ class ContinuousTimeSystem(_PointSystem):
 
         def step(x, u, w):
             def rhs(xx, uu, ww):
-                return np.asarray(f(xx, uu, ww), dtype=float).reshape(xx.shape[0], n_x)
+                return _checked(f(xx, uu, ww), xx.shape[0], n_x)
 
             return rk4_step(rhs, x, u, w, tau, substeps)
 
-        return DiscreteTimeSystem(
-            step,
-            self.state_space,
-            self.input_space,
-            disturbance=self.disturbance,
-            n_w=self.n_w,
-            output_space=self.output_space,
-            initial=self.initial,
-            time=DiscreteTime(period=tau),
-            measurement_noise=self.measurement_noise,
-            output_map=self.output_map,
-            name=self.name if name is None else name,
+        return _keep_outputs(
+            self,
+            DiscreteTimeSystem(
+                step,
+                self.state_space,
+                self.input_space,
+                disturbance=self.disturbance,
+                n_w=self.n_w,
+                output_space=self.output_space,
+                initial=self.initial,
+                time=DiscreteTime(period=tau),
+                measurement_noise=self.measurement_noise,
+                output_map=self.output_map,
+                name=self.name if name is None else name,
+            ),
         )
+
+
+def _keep_outputs(source, target):
+    """Copy an unset output space (None) from ``source`` to ``target``: the signature
+    defaults would otherwise claim :math:`Y = X` again."""
+    if source.output_space is None:
+        object.__setattr__(target, "output_space", None)
+    return target
 
 
 def _matrix(M, rows: int | None, name: str) -> np.ndarray:
@@ -343,9 +371,10 @@ class LinearSystem(_PointSystem):
     + c` (continuous time), with output :math:`y = C x + D u` (roadmap M1.5).
 
     ``E`` defaults to no disturbance input, ``c`` to zero, ``C`` to the identity and ``D``
-    to zero; when ``C`` is the identity and ``D`` zero, the outputs are the states
-    (:math:`Y = X`). The output space defaults to the state space when :math:`C = I`,
-    :math:`D = 0`, and is left unset (None) otherwise: give it when a relation needs it.
+    to zero; when :math:`C = I` and :math:`D = 0` (given or by default) the outputs are the
+    states (:math:`Y = X`). Otherwise the output space is left unset (None) unless given, and
+    with :math:`D \\neq 0` the output map :math:`H(x)` raises (see :meth:`output`). A
+    disturbance set needs ``E``.
 
     Capabilities: :meth:`step` (discrete time) or :meth:`rhs` (continuous time); in discrete
     time also the box form of the model contract, :meth:`successor_box` and
@@ -380,22 +409,34 @@ class LinearSystem(_PointSystem):
         c = np.zeros(n) if self.c is None else np.asarray(self.c, dtype=float).reshape(n)
         c = c.copy()
         c.setflags(write=False)
-        identity_out = self.C is None and self.D is None
         C = _matrix(np.eye(n) if self.C is None else self.C, None, "C")
         if C.shape[1] != n:
             raise ValueError(f"C must have {n} columns, got shape {C.shape}")
         D = _matrix(np.zeros((C.shape[0], B.shape[1])) if self.D is None else self.D, None, "D")
         if D.shape != (C.shape[0], B.shape[1]):
             raise ValueError(f"D must have shape {(C.shape[0], B.shape[1])}, got {D.shape}")
+        identity_out = C.shape == (n, n) and np.array_equal(C, np.eye(n)) and not np.any(D)
+        feedthrough = bool(np.any(D))
         for k, v in (("A", A), ("B", B), ("E", E), ("c", c), ("C", C), ("D", D)):
             object.__setattr__(self, k, v)
         if not isinstance(self.time, (DiscreteTime, ContinuousTime)):
             raise TypeError("time must be DiscreteTime or ContinuousTime")
+        if self.disturbance is not None and E.shape[1] == 0:
+            raise ValueError("a disturbance is given but E has no columns: give E")
         if self.n_w is None:
             object.__setattr__(self, "n_w", E.shape[1])
         linear_out = self.output_map is None and not identity_out
         object.__setattr__(self, "_linear_out", linear_out)
-        if linear_out:
+        if linear_out and feedthrough:
+
+            def linear_output_with_feedthrough(x):
+                raise TypeError(
+                    "the output depends on the input (D != 0): H(x) is not defined; "
+                    "use LinearSystem.output(x, u)"
+                )
+
+            object.__setattr__(self, "output_map", linear_output_with_feedthrough)
+        elif linear_out:
 
             def linear_output(x):
                 return np.asarray(x, dtype=float) @ C.T
@@ -412,11 +453,18 @@ class LinearSystem(_PointSystem):
                 raise ValueError(f"{name}: the matrices give {want}, the sets give {got}")
 
     def output(self, x, u=None):
-        """:math:`y = C x + D u` (``u`` defaults to zero), or the given ``output_map``."""
+        """:math:`y = C x + D u`, or the given ``output_map``.
+
+        When :math:`D \\neq 0` the output depends on the input, so ``u`` is required and the
+        record's output map :math:`H(x)` raises: a relation on outputs needs :math:`H(x)`,
+        which such a system does not have (the System signature has no input in H).
+        """
         if not self._linear_out:
             return self.output_map(x)
         y = np.asarray(x, dtype=float) @ self.C.T
-        if u is not None and self.D.size:
+        if np.any(self.D):
+            if u is None:
+                raise TypeError("the output depends on the input (D != 0): give u")
             y = y + np.asarray(u, dtype=float) @ self.D.T
         return y
 
@@ -464,7 +512,9 @@ class LinearSystem(_PointSystem):
         both ends are attained at vertices; this is the interval image of the map, the
         elementary argument stated here (no published source checked). The set itself is a
         zonotope; sets beyond boxes arrive with roadmap M3. The disturbance enters through
-        the box hull of its support, which is exact when the support is a box.
+        the box hull of its support, which is exact when the support is a box. Smallest and
+        sound in exact arithmetic; floating-point rounding (about 1e-16) is not directed,
+        as in the other box computations of ddma.
         """
         if not self.is_discrete_time:
             raise TypeError("successor_box needs discrete time (sample the system first)")
@@ -509,35 +559,41 @@ class LinearSystem(_PointSystem):
         """The same discrete-time model as a :class:`DiscreteTimeSystem` (point dynamics)."""
         if not self.is_discrete_time:
             raise TypeError("a continuous-time linear system: use sample(tau) first")
-        return DiscreteTimeSystem(
-            self._affine,
-            self.state_space,
-            self.input_space,
-            disturbance=self.disturbance,
-            n_w=self.n_w,
-            output_space=self.output_space,
-            initial=self.initial,
-            time=self.time,
-            measurement_noise=self.measurement_noise,
-            output_map=self.output_map,
-            name=self.name,
+        return _keep_outputs(
+            self,
+            DiscreteTimeSystem(
+                self._affine,
+                self.state_space,
+                self.input_space,
+                disturbance=self.disturbance,
+                n_w=self.n_w,
+                output_space=self.output_space,
+                initial=self.initial,
+                time=self.time,
+                measurement_noise=self.measurement_noise,
+                output_map=self.output_map,
+                name=self.name,
+            ),
         )
 
     def as_continuous_time_system(self) -> ContinuousTimeSystem:
         """The same continuous-time model as a :class:`ContinuousTimeSystem`."""
         if self.is_discrete_time:
             raise TypeError("a discrete-time linear system has no vector field")
-        return ContinuousTimeSystem(
-            self._affine,
-            self.state_space,
-            self.input_space,
-            disturbance=self.disturbance,
-            n_w=self.n_w,
-            output_space=self.output_space,
-            initial=self.initial,
-            measurement_noise=self.measurement_noise,
-            output_map=self.output_map,
-            name=self.name,
+        return _keep_outputs(
+            self,
+            ContinuousTimeSystem(
+                self._affine,
+                self.state_space,
+                self.input_space,
+                disturbance=self.disturbance,
+                n_w=self.n_w,
+                output_space=self.output_space,
+                initial=self.initial,
+                measurement_noise=self.measurement_noise,
+                output_map=self.output_map,
+                name=self.name,
+            ),
         )
 
     def sample(self, tau: float, substeps: int = 10, name: str | None = None):
@@ -574,7 +630,8 @@ class LinearSystem(_PointSystem):
         relation on states) is in the coordinates of the realization python-control
         returns; the input-output behaviour does not depend on that choice. The time domain
         follows ``sys.dt``: 0 is continuous time, a positive number a sampling period,
-        ``True`` (or None) discrete time with no period given.
+        ``True`` discrete time with no period given; an unspecified timebase (None) is
+        refused unless ``time`` is given (which also overrides ``sys.dt``).
 
         ``disturbance_inputs`` lists the columns of ``sys``'s inputs that are disturbances
         :math:`w` (their columns of B form E, and their columns of D must be zero);
@@ -601,22 +658,27 @@ class LinearSystem(_PointSystem):
         if dist and np.any(D[:, dist] != 0):
             raise ValueError("a disturbance input with a direct feedthrough (D) is not supported")
         dt = sys.dt
-        if dt is None or dt is True:
-            time = DiscreteTime()
-        elif dt == 0:
-            time = ContinuousTime()
-        else:
-            time = DiscreteTime(period=float(dt))
-        identity_out = C.shape == A.shape and np.array_equal(C, np.eye(A.shape[0]))
-        identity_out = identity_out and not np.any(D[:, ctrl])
+        time = kwargs.pop("time", None)
+        if time is None:
+            if dt is None:
+                raise ValueError(
+                    "the python-control system has an unspecified timebase (dt=None): "
+                    "give time=DiscreteTime(...) or ContinuousTime()"
+                )
+            if dt is True:
+                time = DiscreteTime()
+            elif dt == 0:
+                time = ContinuousTime()
+            else:
+                time = DiscreteTime(period=float(dt))
         return cls(
             A,
             B[:, ctrl],
             state_space,
             input_space,
             E=B[:, dist] if dist else None,
-            C=None if identity_out else C,
-            D=None if identity_out else D[:, ctrl],
+            C=C,
+            D=D[:, ctrl],
             disturbance=disturbance,
             n_w=len(dist),
             time=time,

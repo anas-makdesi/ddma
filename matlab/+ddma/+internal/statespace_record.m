@@ -17,6 +17,11 @@ if isempty(n_w)
     else, error('ddma:system', 'give n_w: the disturbance support has no dimension');
     end
 end
+if ~isempty(dist) && isstruct(dist.support) && isfield(dist.support, 'dim') && ...
+        dist.support.dim ~= n_w
+    error('ddma:system', 'n_w is %d but the disturbance support has dim %d', n_w, ...
+          dist.support.dim);
+end
 if ~(isstruct(X) && isfield(X, 'dim')) || ~(isstruct(U) && isfield(U, 'dim'))
     error('ddma:system', 'the state and input spaces need a dimension (e.g. ddma.box)');
 end

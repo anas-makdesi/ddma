@@ -23,4 +23,6 @@ args = {'disturbance', T.disturbance, 'n_w', T.n_w, 'output_space', T.output_spa
         'measurement_noise', T.measurement_noise, 'name', name};
 if ~strcmp(T.output_name, 'identity_output'), args = [args, {'output', T.output}]; end
 D = ddma.discrete_time_system(step, T.state_space, T.input_space, args{:});
+if isempty(T.output_space), D.output_space = []; end  % an unset Y stays unset
+D.output_name = T.output_name;
 end
