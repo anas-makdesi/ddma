@@ -41,8 +41,8 @@ GROUPS = [
         "box index_set discrete_time continuous_time uncertainty system_record citation "
         "assumption claim guarantee overall_confidence is_conditional precision output_match "
         "witness interface relation relation_kind register_relation_kind method_record "
-        "abstraction_record compose as_abstraction refine check_relation model_guarantee controller_guarantee "
-        "envelope_guarantee estimated_bounds_assumptions",
+        "abstraction_record compose as_abstraction refine check_relation model_guarantee "
+        "controller_guarantee envelope_guarantee estimated_bounds_assumptions",
     ),
     (
         "Safe envelopes without a grid",
