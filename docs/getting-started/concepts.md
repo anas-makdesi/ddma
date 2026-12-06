@@ -204,7 +204,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | simulation, bisimulation | Tabuada 2009, Def. 4.7, 4.8, 4.12; thesis, Def. 10 |
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; Tabuada 2009, Def. 4.19, 4.20, 4.24; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
-| $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided version in Pola and Tabuada 2009, Def. 3.5 |
+| $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar) |
 | $\rho$ | metric on outputs, $\rho(y, y')$ | Pola and Tabuada 2009 ($\mathbf{d}$) |
@@ -402,7 +402,8 @@ $T_c$ to $T_a$ and $R^{-1}$ one from $T_a$ to $T_c$ (thesis, Def. 10).
 Tabuada 2009, Def. 4.7, 4.8 and 4.12 (simulation from $S_a$ to $S_b$, written
 $S_a \preceq_S S_b$, with $S_a = T_c$, $S_b = T_a$; same pair order as here) asks condition 1
 only of initial states: every $x_c \in X_{c,0}$ is related to some $x_a \in X_{a,0}$. The
-thesis form above is the case $X_{c,0} = X_c$.
+thesis systems have no initial states; its form above is the case $X_{c,0} = X_c$ and
+$X_{a,0} = X_a$.
 
 *What it transfers:* verification. With the initial-state condition,
 $\mathcal{B}(T_c) \subseteq \mathcal{B}(T_a)$ (Tabuada 2009, Prop. 4.9), so every
@@ -433,10 +434,12 @@ that for every $x_a' \in \Delta_a(x_a, u_a)$ there is $x_c' \in \Delta_c(x_c, u_
 $(x_c', x_a') \in R$.
 
 Tabuada 2009, Def. 4.19, asks condition 1 of initial states only (every $x_a \in X_{a,0}$ is
-related to some $x_c \in X_{c,0}$); the thesis form is the case $X_{a,0} = X_a$. Alternating
-simulation relations compose: if $R_1$ is one from $T_1$ to $T_2$ and $R_2$ one from $T_2$ to
-$T_3$, all with the same outputs, their composition is one from $T_1$ to $T_3$ (Tabuada 2009,
-Prop. 4.23).
+related to some $x_c \in X_{c,0}$); the thesis form is the case $X_{a,0} = X_a$ and
+$X_{c,0} = X_c$. Alternating simulation relations compose: if $T_a \preceq_{AS} T_m$ with
+$R_1 \subseteq X_m \times X_a$ and $T_m \preceq_{AS} T_c$ with $R_2 \subseteq X_c \times X_m$, all
+with the same outputs, then $T_a \preceq_{AS} T_c$ with
+$R = \{(x_c, x_a) : (x_c, x_m) \in R_2,\ (x_m, x_a) \in R_1 \text{ for some } x_m\}$ (Tabuada 2009,
+Prop. 4.23, stated for pairs in the source's (abstract, concrete) order).
 
 *What it transfers:* controllers. A controller synthesized on $T_a$ refines to one for $T_c$
 (Tabuada 2009, Prop. 8.7 and Sec. 8.2; thesis, Sec. 4.2.1). The refined controller runs a copy
@@ -519,11 +522,14 @@ with $S_a = T_c$, $S_b = T_a$; Girard and Pappas 2007, Def. 10 and 14,
 (concrete, abstract), as here). These are simulation and bisimulation with condition 2
 replaced by $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$, and condition 1 asked of initial
 states; the concrete system is on the left, $T_c \preceq^{\varepsilon}_S T_a$. With
-$\varepsilon = 0$ they are the exact relations (Tabuada 2009, after Def. 9.2). Girard and
-Pappas 2007 differ in one point: a concrete transition must be matched by an abstract one with
-the **same label** (2005 preprint, Def. 4.7 and 4.22, which are the 10th and 14th definitions
-of the paper; the journal numbering was not re-read). *Composition:* precisions add (Girard and
-Pappas 2007, preprint Prop. 4.11 (3); Tabuada 2009, Sec. 9.1, stated without proof).
+$\varepsilon = 0$ they are the exact relations (Tabuada 2009, after Def. 9.2). In Girard and
+Pappas 2007 (read in the 2005 preprint, Def. 4.7, 4.8, 4.22 and 4.23; Def. 4.7 and 4.22 are the
+10th and 14th definitions of the paper, the journal numbering was not re-read) two things
+differ: a concrete transition must be matched by an abstract one with the **same label**, and
+the initial-state condition is part of the relation between systems (Def. 4.8, 4.23), not of the
+relation on states (Def. 4.7, 4.22). *Composition:* precisions add (Girard and Pappas 2007,
+preprint Prop. 4.11 (3) for simulation and Prop. 4.25 (3) for bisimulation; Tabuada 2009,
+Sec. 9.1, stated without proof).
 
 **Alternating $\varepsilon$-approximate bisimulation** (Pola and Tabuada 2009, Def. 3.5,
 between $T_1 = T_\tau$, the concrete sampled system, and $T_2$, the symbolic model; same pair
@@ -545,7 +551,8 @@ to $S_b = T_c$; the source stores pairs as (abstract, concrete), the transpose o
 $T_a \preceq^{\varepsilon}_{AS} T_c$ is the alternating simulation above with condition 2
 replaced by $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$ and condition 1 asked of initial states;
 disturbances are folded into $\Delta$. Its two-sided version is Tabuada 2009, Def. 9.8. With
-$\varepsilon = 0$ it is the exact alternating simulation (Tabuada 2009, Sec. 9.2). It matches
+$\varepsilon = 0$ it is the exact alternating simulation, as for Def. 9.2
+**[elementary]**. It matches
 conditions 1 and 3 of Pola and Tabuada's Def. 3.5 only for non-blocking systems in which every
 label yields a transition, because Pola and Tabuada quantify over all labels while Tabuada 2009
 quantifies over enabled inputs **[elementary]**. For a $\delta$-GAS system the source
