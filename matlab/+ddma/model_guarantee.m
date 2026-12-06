@@ -7,7 +7,8 @@ function g = model_guarantee(S, varargin)
 %   ddma.msm_dynamics gives the latter and ddma.box_dynamics an unproven containment.
 %   The given assumptions are used unless S.assumption_records (a cell of ddma.assumption
 %   records, e.g. from ddma.estimated_bounds_assumptions) is set. A monotone map with a sign
-%   other than +1 also cites the change of variables of R-0019 (thesis Sec. 2.4); a
+%   other than +1 also cites the change of variables of R-0019 (thesis Sec. 2.4). Theory
+%   register IDs: R-0023 (TAC Thm. 1), R-0024 (TAC Thm. 2); a
 %   ddma.linear_system is new, unproven (R-0016). Python: model.guarantee.
 TAC = 'makdesi2024datadriven'; THESIS = 'makdesi2023thesis';
 is_msm = isstruct(S) && isfield(S, 'successor_box') && isfield(S, 'msm_dynamics');
@@ -26,14 +27,14 @@ if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
         'its successor sets contain every true successor']);
     return
 end
-signs = [];
+signs = []; ids = {};
 if isstruct(S), S = ddma.internal.renamed_fields(S); end
 if is_msm   % ddma.msm_dynamics
     A = {mono(S.signs), dist(S.w_lo, S.w_hi)};
-    src = ddma.citation(TAC, 'Thm. 1'); signs = S.signs;
+    src = ddma.citation(TAC, 'Thm. 1'); signs = S.signs; ids = {'R-0023'};
 elseif ischar(S) && strcmp(S, 'msm')
     A = {mono(varargin{3}), dist(varargin{1}, varargin{2})};
-    src = ddma.citation(TAC, 'Thm. 1'); signs = varargin{3};
+    src = ddma.citation(TAC, 'Thm. 1'); signs = varargin{3}; ids = {'R-0023'};
 elseif isfield(S, 'method')
     A = {ddma.assumption('jacobian_bounds', 'statement', ...
             'J_lo <= df/dz <= J_hi on the partitioned box', ...
@@ -47,13 +48,13 @@ elseif isfield(S, 'method')
     src = ddma.citation(THESIS, ddma.internal.bdm_source(S.method));
 else
     A = {mono(S.signs), dist(S.w_lo, S.w_hi)};
-    src = ddma.citation(TAC, 'Thm. 2'); signs = S.signs;
+    src = ddma.citation(TAC, 'Thm. 2'); signs = S.signs; ids = {'R-0024'};
 end
 if isstruct(S) && isfield(S, 'assumption_records'), A = S.assumption_records; end
-src = {src}; note = ''; ids = {};
+src = {src}; note = '';
 if any(signs(:) ~= 1)
     src{end + 1} = ddma.citation(THESIS, 'Sec. 2.4');
-    note = ddma.internal.sign_flips_note(); ids = {'R-0019'};
+    note = ddma.internal.sign_flips_note(); ids{end + 1} = 'R-0019';
 end
 g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, 'sources', src, ...
     'note', note, 'results', ids);

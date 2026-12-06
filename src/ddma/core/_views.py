@@ -156,15 +156,31 @@ def model_guarantee(model) -> Guarantee:
     """
     recs = getattr(model, "assumption_records", None)
     assumptions = tuple(recs) if recs is not None else default_model_assumptions(model)
+    ids = model_results(model)
     if _flipped(getattr(model, "signs", None)):
         return Guarantee(
             ModelContainment(),
             assumptions=assumptions,
             sources=(model_source(model), SIGN_FLIPS_SOURCE),
             note=SIGN_FLIPS,
-            results=("R-0019",),
+            results=ids + ("R-0019",),
         )
-    return Guarantee(ModelContainment(), assumptions=assumptions, sources=(model_source(model),))
+    return Guarantee(
+        ModelContainment(), assumptions=assumptions, sources=(model_source(model),), results=ids
+    )
+
+
+def model_results(model) -> tuple:
+    """Theory-register IDs of the model's containment result: R-0023 (TAC 2024, Thm. 1) for
+    the minimal simulating map, R-0024 (Thm. 2) for the partitioned one; the thesis models
+    have no ID yet."""
+    from .. import MinimalSimulatingMap, PartitionedSimulatingMap
+
+    if isinstance(model, MinimalSimulatingMap):
+        return ("R-0023",)
+    if isinstance(model, PartitionedSimulatingMap):
+        return ("R-0024",)
+    return ()
 
 
 def _model_guarantee_of(model) -> Guarantee:
