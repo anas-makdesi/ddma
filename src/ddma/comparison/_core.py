@@ -9,8 +9,9 @@ are estimated the same way for every method from those capabilities. Methods are
 within a task, on the same benchmark, with the same data.
 
 Nothing here assumes boxes, a partition, a relation or a deterministic guarantee: a method
-without a relation reports a guarantee with another claim, a stochastic method reports a
-confidence, and a set of any shape only needs ``contains``.
+without a relation reports a guarantee with another claim, a data-driven method reports its
+confidence :math:`1 - \\beta` over the draw of the data (not the violation level
+:math:`\\delta` of a stochastic relation), and a set of any shape only needs ``contains``.
 """
 
 from __future__ import annotations
@@ -57,7 +58,9 @@ class GuaranteeSummary:
       (e.g. ``"alternating_simulation"``); ``None`` when the method states none.
     - ``confidence``: :math:`1 - \\beta` over the draw of the data; ``1.0`` is
       deterministic, ``None`` means no number can be given (e.g. an uncertified estimate
-      in the chain).
+      in the chain). It is not the violation level :math:`\\delta` of an
+      :math:`(\\varepsilon, \\delta)` stochastic relation, which belongs to the relation
+      (core ``Precision``, roadmap M1.1), not to the confidence.
     - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
       (estimated without a formal bound).
     - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
