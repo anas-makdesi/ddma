@@ -694,6 +694,23 @@ partition (tested in both languages; not bit for bit when that map is stored wit
 taken in the order of each output (ddma's extension, see `ddma._signs`). Grid maps keep their
 compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
 
+**Finite input sets (roadmap M1.3).** The inputs of an abstraction may be a finite set
+$U = \{u_1, \dots, u_k\}$ of points (the modes of a switched system, chosen input values)
+instead of a grid of cells: {class}`ddma.FinitePointPartition` partitions $U$ into the
+singletons $U_p = \{u_p\}$ ({class}`ddma.core.FiniteSet`; the protocol
+{class}`ddma.core.Partition` has the grid and the point set as its two instances). Models are
+evaluated on the degenerate box $[u_p, u_p]$, and a grid map at the grid cell that contains
+$u_p$. The argument is the proof of thesis Thm. 3 with these singletons as input cells: the map
+read at that grid cell contains $f(x, u_p) + W$ for every $x \in X_q$, and $G(q, p)$ bounds
+$g$ on $X_q \times \{u_p\}$, so (4.15) holds with $u = u_p$; $T_{\text{sys}}$ and
+$T_{\text{data}}$ then have the input set $U$. This adaptation is ddma's own
+(**new and unproven**, [elementary]); the record marks the cell step so and never two-sided.
+For a model constant in $u$ on each grid cell, the cell centres give the same abstraction as
+the cells (tested in both languages). For a model whose box shrinks with the input box (an
+interval extension that is monotone under inclusion, such as a grid map with affine $g$ or the
+minimal simulating map), each point's successor box lies in the box of its cell, so the
+centres enable at least the pairs the cells enable, with fewer successors.
+
 **Refining a controller and testing a relation in code (roadmap M1.1b).**
 {func}`ddma.core.refine` turns a controller for the abstract system into one for the concrete
 system through the relation of an {class}`~ddma.core.Abstraction`. It follows Tabuada 2009,

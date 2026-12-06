@@ -20,7 +20,7 @@ from .guarantees import (
     SpecificationSatisfied,
 )
 from .relations import CellInputs, CellMembership, Equal, Identity, Relation, SameInput
-from .sets import Box, IndexSet
+from .sets import Box, FiniteSet, IndexSet
 from .systems import DataDrivenSystem, FiniteSystem, UnknownSystem, with_output
 from .timedomain import Uncertainty
 
@@ -194,6 +194,22 @@ def _sys_box(partition) -> Box:
     return Box(partition.lo, partition.hi)
 
 
+def _input_space(partition):
+    """The concrete input set behind an input partition: its box for a rectangular
+    partition, the finite set itself for a finite point partition (roadmap M1.3)."""
+    finite = getattr(partition, "set", None)
+    return finite if isinstance(finite, FiniteSet) else _sys_box(partition)
+
+
+#: note on a guarantee whose abstraction has a finite input set (roadmap M1.3)
+FINITE_INPUTS = (
+    "[elementary] finite input set: the proof of thesis Thm. 3 applied to the partition of "
+    "the finite input set U into singletons {u_p}, with the map read at the grid cell that "
+    "contains u_p (it contains f + W there) and g bounded on X_q x {u_p}; T_sys and T_data "
+    "have input set U"
+)
+
+
 def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
     m = abs_.sim_map
@@ -202,7 +218,7 @@ def default_concrete_system(abs_) -> UnknownSystem:
         lo = np.broadcast_to(np.asarray(m.d_lo, float), (abs_.X.ndim,))
         hi = np.broadcast_to(np.asarray(m.d_hi, float), (abs_.X.ndim,))
         w = Uncertainty(support=Box(lo, hi))
-    return UnknownSystem(_sys_box(abs_.X), _sys_box(abs_.U), disturbance=w, name="T_sys")
+    return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name="T_sys")
 
 
 def _environment(abs_) -> Assumption:
@@ -258,21 +274,26 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
                 extra += (
                     Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),
                 )
+        note = (
+            "[elementary] T_symb <=_AS T_sys directly: the successor bounds contain "
+            "every true successor of every x in X_q under every u in U_p (Concepts page)"
+        )
+        if not abs_._grid_inputs:
+            note += "; " + FINITE_INPUTS
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env + extra,
             sources=(Citation(THESIS, "Thm. 3, first part of the proof (adapted)"),),
             status="new_unproven",
             depends_on=(g_model,),
-            note="[elementary] T_symb <=_AS T_sys directly: the successor bounds contain "
-            "every true successor of every x in X_q under every u in U_p (Concepts page)",
+            note=note,
         )
         return Abstraction(sys_q, t_symb, cells, (g,), symb_method)
 
     g_known = abs_._g_bounds is not None
     # S already contains the disturbance (Delta_data = S + g, thesis Eq. 4.9): no w here
     t_data = DataDrivenSystem(
-        _sys_box(X), _sys_box(U), model=abs_.sim_map, g_bounds=abs_._g_bounds,
+        _sys_box(X), _input_space(U), model=abs_.sim_map, g_bounds=abs_._g_bounds,
         output_space=Q, output_map=locate, name="T_data",
     )  # fmt: skip
     from .. import PartitionedSimulatingMap
@@ -301,10 +322,12 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     )  # fmt: skip
     # Thm. 3, item 2: bisimulation when g = 0, S = sigma o phi on this grid (a partitioned
     # simulating map is; other grid maps are not claimed here), no assumption box (which
-    # clips successors), and no empty sigma(q, p) (the code disables such pairs, (4.12)
-    # enables them, and the proof of item 2 needs (4.12))
+    # clips successors), no empty sigma(q, p) (the code disables such pairs, (4.12)
+    # enables them, and the proof of item 2 needs (4.12)), and input cells of the grid (a
+    # finite input set is not claimed two-sided)
     two_sided = (
         is_psm
+        and abs_._grid_inputs
         and not g_known
         and abs_._assumption is None
         and bool(np.all(abs_.sim_map.lower <= abs_.sim_map.upper))
@@ -326,6 +349,8 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     if g_known:
         extra += (Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),)
     notes = [n for n in (adapted,) if n]
+    if not abs_._grid_inputs:
+        notes.append(FINITE_INPUTS)
     if env:
         notes.append(
             "assume-guarantee reading: successors are clipped to the assumption box, so "

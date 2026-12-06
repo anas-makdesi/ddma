@@ -19,6 +19,7 @@ from .bounded_derivatives import (
     estimate_derivative_bounds,
     scenario_confidence,
 )
+from .core.partitions import FinitePointPartition
 from .growth import GrowthMap
 from .invariance import (
     BoxEnvelope,
@@ -55,6 +56,7 @@ __all__ = [
     "get_num_threads",
     "openmp_available",
     "set_num_threads",
+    "FinitePointPartition",
     "RectangularPartition",
     "SymbolicAbstraction",
     "AffineBounds",

@@ -20,6 +20,7 @@ __all__ = [
     "Sampleable",
     "Enumerable",
     "Box",
+    "FiniteSet",
     "IndexSet",
     "same_set",
 ]
@@ -139,8 +140,8 @@ class IndexSet:
     """The finite set :math:`\\{0, 1, \\dots, n-1\\}` of cell or symbol indices.
 
     The state and input spaces of a finite abstraction (flat cell indices, C order).
-    Capabilities: :class:`Enumerable`, :class:`Sampleable`. Roadmap M1.3 brings the general
-    ``FiniteSet`` of points; this is the special case of indices.
+    Capabilities: :class:`Enumerable`, :class:`Sampleable`. :class:`FiniteSet` (roadmap M1.3)
+    is the finite set of points of :math:`\\mathbb{R}^n`; this is the special case of indices.
     """
 
     def __init__(self, n: int):
@@ -177,6 +178,92 @@ class IndexSet:
 
     def __repr__(self) -> str:
         return f"IndexSet({self.n})"
+
+
+class FiniteSet:
+    """A finite set of distinct points of :math:`\\mathbb{R}^n`, one per row of ``points``
+    (roadmap M1.3).
+
+    For finite input sets (the modes of a switched system, a chosen set of input values) and
+    for the cells of a :class:`ddma.core.FinitePointPartition`. Capabilities:
+    :class:`Euclidean`, :class:`Enumerable`, :class:`Sampleable`, :class:`BoxBounded`.
+    Membership is exact equality of coordinates (no tolerance), so points are found when the
+    same floating-point values are passed. The order of the rows is kept: element ``k`` is
+    row ``k``. It has the members of the provisional ``ddma.benchmarks.FiniteSet`` (``points``,
+    ``dim``, ``contains``, ``sample``), which can become an alias of it in roadmap M1.5.
+    """
+
+    def __init__(self, points):
+        pts = np.asarray(points, dtype=float)
+        pts = pts.reshape(-1, 1) if pts.ndim == 1 else pts.copy()
+        if pts.ndim != 2 or pts.shape[0] == 0 or pts.shape[1] == 0:
+            raise ValueError("points must be a non-empty (k, dim) array")
+        if not np.all(np.isfinite(pts)):
+            raise ValueError("points must be finite")
+        if np.unique(pts, axis=0).shape[0] != pts.shape[0]:
+            raise ValueError("points must be distinct")
+        pts.setflags(write=False)
+        self.points = pts
+
+    @property
+    def dim(self) -> int:
+        """Dimension n of the space the points live in."""
+        return int(self.points.shape[1])
+
+    def __len__(self) -> int:
+        return int(self.points.shape[0])
+
+    def elements(self) -> np.ndarray:
+        """All points, shape (k, dim), in the order given."""
+        return self.points
+
+    def index(self, x) -> np.ndarray:
+        """Row of each point of ``x`` in ``points`` (-1 where it is not an element).
+
+        ``x``: shape (N, dim) or (dim,); for a one-dimensional set also a scalar or a 1-D
+        array of N values. Returns an integer array of shape (N,).
+        """
+        a = np.asarray(x, dtype=float)
+        if a.ndim == 0 or (a.ndim == 1 and self.dim == 1):
+            a = a.reshape(-1, 1)
+        a = np.atleast_2d(a)
+        if a.shape[-1] != self.dim:
+            raise ValueError(f"points have dimension {a.shape[-1]}, the set has {self.dim}")
+        hit = np.all(a[:, None, :] == self.points[None, :, :], axis=-1)
+        return np.where(hit.any(axis=1), hit.argmax(axis=1), -1)
+
+    def contains(self, x):
+        """Whether each row of ``x`` is one of the points (a single point gives a single
+        boolean; see :meth:`index` for the accepted shapes)."""
+        a = np.asarray(x, dtype=float)
+        single = a.ndim == 0 or (a.ndim == 1 and self.dim > 1)
+        out = self.index(a) >= 0
+        return bool(out[0]) if single else out
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` points drawn uniformly among the elements, shape (n, dim)."""
+        return self.points[rng.integers(0, len(self), size=int(n))]
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the points."""
+        return Box(self.points.min(axis=0), self.points.max(axis=0))
+
+    def __eq__(self, other) -> bool:
+        pts = getattr(other, "points", None)
+        return (
+            type(other).__name__ == "FiniteSet"
+            and isinstance(pts, np.ndarray)
+            and np.array_equal(self.points, pts)
+        )
+
+    __hash__ = None
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "finite_set", "points": self.points.tolist()}
+
+    def __repr__(self) -> str:
+        return f"FiniteSet({self.points.tolist()})"
 
 
 def same_set(a, b) -> bool:

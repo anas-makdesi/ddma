@@ -10,6 +10,9 @@ Data and partitions
 
 .. autoclass:: RectangularPartition
 
+``ddma.FinitePointPartition`` is :class:`ddma.core.FinitePointPartition`, the partition of a
+finite input set into its points (roadmap M1.3; see the core records below).
+
 .. autofunction:: transitions_to_data
 
 Models of monotone systems
@@ -70,6 +73,8 @@ Sets, time and uncertainty:
    :members: dim, contains, sample, box_hull
 .. autoclass:: ddma.core.IndexSet
    :members: contains, elements, sample
+.. autoclass:: ddma.core.FiniteSet
+   :members: dim, contains, index, elements, sample, box_hull
 .. autoclass:: ddma.core.DiscreteTime
 .. autoclass:: ddma.core.ContinuousTime
 .. autoclass:: ddma.core.StaticMap
@@ -78,6 +83,17 @@ Sets, time and uncertainty:
 .. autofunction:: ddma.core.is_discrete_time
 .. autofunction:: ddma.core.is_continuous_time
 .. autofunction:: ddma.core.is_static_map
+
+Partitions (roadmap M1.3):
+
+.. automodule:: ddma.core.partitions
+   :no-members:
+.. autoclass:: ddma.core.Partition
+   :members: n_cells, index_of, cell, cells_meeting
+.. autoclass:: ddma.core.BoxCells
+   :members: ndim, cell_boxes
+.. autoclass:: ddma.core.FinitePointPartition
+   :members: points, n_cells, ndim, index_of, cell, cells_meeting, cell_boxes
 
 Systems:
 

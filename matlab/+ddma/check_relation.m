@@ -139,6 +139,11 @@ function U = inputs(ans_, k)
 if isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'box')
     U = 0.5 * (ans_.lo + ans_.hi);
     if k > 1, U = [U; ans_.sample(k - 1)]; end
+elseif isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'finite_set') && ...
+        size(ans_.points, 1) <= k
+    U = ans_.points;   % a few points (M1.3): all of them
+elseif isstruct(ans_) && isfield(ans_, 'sample')
+    U = ans_.sample(k);
 else
     U = ans_;
 end

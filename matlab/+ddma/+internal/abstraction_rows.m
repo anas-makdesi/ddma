@@ -17,7 +17,7 @@ if ddma.internal.abs_use_mex(A)
     block = max(1, floor(1e6 / nQ));
     for p0 = 1:block:nP
         ps = (p0:min(nP, p0 + block - 1))';
-        [ulo, uhi] = ddma.cell_bounds(A.Uedges, ddma.all_subs_of(A.shapeU, ps));
+        [ulo, uhi] = ddma.internal.input_boxes(A, ps);
         r = repmat((1:nQ)', numel(ps), 1); c = kron((1:numel(ps))', ones(nQ, 1));
         [glo, ghi] = g_bounds(xlo(r, :), xhi(r, :), ulo(c, :), uhi(c, :));
         [ok, F, L] = ddma.internal.abs_mex(A, S, qidx, ps, false, glo, ghi);

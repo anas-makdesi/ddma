@@ -23,7 +23,17 @@ function A = abstraction(Xedges, Uedges, S, g_bounds, features, assumption, lazy
 %   included (then g_bounds and features must be empty). Its boxes are computed in MATLAB
 %   and clipped to the partition. ddma.msm_dynamics of the data gives the same
 %   abstraction as ddma.fit of the same data on the same partition.
+%   Finite inputs (roadmap M1.3): Uedges may be a ddma.point_partition of a finite input
+%   set; input p is then the single input u_p (see ddma.point_partition). A.Upoints keeps
+%   the points and A.Usubs their cells in the map's input grid (0-based).
+Upoints = [];
+if isstruct(Uedges) && isfield(Uedges, 'type') && strcmp(Uedges.type, 'finite_point_partition')
+    Upoints = Uedges.points; Uedges = {};
+elseif ~iscell(Uedges)
+    error('ddma:abstraction', 'Uedges must be a cell array of edges or a ddma.point_partition');
+end
 nx = numel(Xedges); nu = numel(Uedges);
+if ~isempty(Upoints), nu = size(Upoints, 2); end
 if nargin < 4, g_bounds = []; end
 if nargin < 5 || isempty(features), features = 1:(nx + nu); end
 if nargin < 6, assumption = []; end
@@ -46,7 +56,7 @@ if generic
         error('ddma:abstraction', 'a model with successor_box is evaluated in MATLAB');
     end
     backend = 'matlab';
-else
+elseif isempty(Upoints)
     joint = [Xedges(:); Uedges(:)];
     for k = 1:numel(features)
         if ~isequal(joint{features(k)}(:), S.edges{k}(:))
@@ -54,11 +64,32 @@ else
         end
     end
 end
+Usubs = zeros(size(Upoints, 1), nu);
+if ~isempty(Upoints) && ~generic
+    % the map is read at the cell of its input grid that contains each point
+    for k = 1:numel(features)
+        j = features(k); e = S.edges{k}(:);
+        if j <= nx
+            if ~isequal(e, Xedges{j}(:))
+                error('ddma:abstraction', ['S.edges must equal the state partition on the ' ...
+                    'state coordinates of features']);
+            end
+            continue
+        end
+        v = Upoints(:, j - nx);
+        if any(v < e(1)) || any(v > e(end))
+            error('ddma:abstraction', 'some input points lie outside the input box of S');
+        end
+        Usubs(:, j - nx) = min(max(ddma.searchsorted(e, v, 'right') - 1, 0), numel(e) - 2);
+    end
+end
 shX = ddma.grid_shape(Xedges); shU = ddma.grid_shape(Uedges);
+if ~isempty(Upoints), shU = size(Upoints, 1); end
 nQ = prod(shX); nP = prod(shU);
 A = struct('Xedges', {Xedges}, 'Uedges', {Uedges}, 'shapeX', shX, 'shapeU', shU, ...
            'first', zeros(0, 0, nx, 'int32'), 'last', zeros(0, 0, nx, 'int32'), ...
            'enabled', false(0, 0), 'lazy', logical(lazy));
+if ~isempty(Upoints), A.Upoints = Upoints; A.Usubs = Usubs; end
 A.opts = struct('g_bounds', {g_bounds}, 'features', features, 'assumption', assumption, ...
                 'backend', backend);
 if A.lazy

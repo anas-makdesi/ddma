@@ -174,6 +174,9 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `MinimalSimulatingMap.box_bounds(z_lo, z_hi)` (M1.2) | `ddma.msm_box_bounds(Z, Y, d_lo, d_hi, zlo, zhi, signs)` | equal to `fit` on cells, in both languages |
 | `SymbolicAbstraction(X, U, msm, g_bounds, features)` (M1.2) | `ddma.abstraction(Xe, Ue, ddma.msm_dynamics(Z, Y, d_lo, d_hi, signs, g_bounds, features))` | equal to the `fit` abstraction, in both languages |
 | any object with `successor_box(x_lo, x_hi, u_lo, u_hi)` (`core.BoxDynamics`, M1.2) | `ddma.box_dynamics(@(xlo, xhi, ulo, uhi) ...)` | same transitions; record and guarantee as Python |
+| `core.FiniteSet(points)` (M1.3) | `ddma.finite_set(points)` (handles `contains`, `index` 1-based, `sample`, `box_hull`) | fields |
+| `FinitePointPartition(points)`; `index_of`, `cell`, `cells_meeting` (M1.3) | `ddma.point_partition(points)`; the same handles, 1-based | yes |
+| `SymbolicAbstraction(X, FinitePointPartition(points), model, ...)` (M1.3) | `ddma.abstraction(Xe, ddma.point_partition(points), S, ...)` | counts on shared deterministic data (`test_matlab_parity_counts`) |
 
 In MATLAB, `ddma.as_abstraction` gives `T_symb` the handles `enabled(q)` and
 `successors(q, p)` (1-based indices), witnesses have `contains(x_c, x_a)` and interfaces

@@ -1,5 +1,6 @@
 function u = controller_input(A, allowed, x, pick)
-%CONTROLLER_INPUT A concrete input at state x: point of an allowed input cell.
+%CONTROLLER_INPUT A concrete input at state x: point of an allowed input cell (for a
+%   finite input set, ddma.point_partition, one of the allowed points).
 %   pick: 'center' (default, first allowed cell), 'random', or a desired input vector
 %   (safety filter: nearest admissible point). Returns [] outside the domain.
 %   allowed: the matrix from ddma.safety / ddma.reach_avoid, or the struct that
@@ -21,7 +22,7 @@ else
     ps = find(allowed(q, :));
 end
 if isempty(ps), return; end
-[lo, hi] = ddma.cell_bounds(A.Uedges, ddma.all_subs_of(A.shapeU, ps));
+[lo, hi] = ddma.internal.input_boxes(A, ps);
 if ischar(pick) && strcmp(pick, 'random')
     k = ddma.internal.rand_int(1, numel(ps)); u = lo(k, :) + rand(1, size(lo, 2)) .* (hi(k, :) - lo(k, :));
 elseif ischar(pick)

@@ -175,6 +175,9 @@ ua = ps(k);
 ans_ = r.interface.concrete_inputs(x, xa, ua);
 if isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'box')
     if strcmp(pick, 'random'), u = ans_.sample(1); else, u = 0.5 * (ans_.lo + ans_.hi); end
+elseif isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'finite_set') && ...
+        ~strcmp(pick, 'random')
+    u = ans_.points(1, :);   % finite set of points (M1.3): its first point
 elseif isstruct(ans_) && isfield(ans_, 'sample') && strcmp(pick, 'random')
     u = ans_.sample(1);
 elseif isstruct(ans_)

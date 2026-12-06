@@ -35,8 +35,9 @@ GROUPS = [
     (
         "Abstraction",
         "A fitted map, or any model of the model contract (roadmap M1.2): a struct with a "
-        "handle `successor_box`.",
-        "abstraction abstraction_refresh affine_bounds box_all_in box_dynamics msm_dynamics",
+        "handle `successor_box`. Inputs on a grid, or a finite input set (roadmap M1.3).",
+        "abstraction abstraction_refresh affine_bounds box_all_in box_dynamics msm_dynamics "
+        "point_partition",
     ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
@@ -44,7 +45,7 @@ GROUPS = [
         "Structs with a `type` field, the counterparts of `ddma.core` in Python: sets, time, "
         "systems, relations, guarantees and abstractions. The relation kinds are read from "
         "`relation_kinds.json`, the table Python reads too.",
-        "box index_set discrete_time continuous_time uncertainty system_record citation "
+        "box index_set finite_set discrete_time continuous_time uncertainty system_record citation "
         "assumption claim guarantee overall_confidence is_conditional precision output_match "
         "witness interface relation relation_kind register_relation_kind method_record "
         "abstraction_record compose as_abstraction refine check_relation model_guarantee "
