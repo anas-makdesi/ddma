@@ -1,0 +1,679 @@
+"""Records, registries and the runner of the comparison harness (roadmap item M0.6).
+
+Design (new, not from a published source): a *method* is a function that takes a benchmark
+entry and a :class:`Context` (the shared data and the size of the run) and returns an
+:class:`Outcome`: the method's own metrics, a summary of its guarantee, and the result
+object with whatever *capabilities* it has (``bounds``, ``contains``, ``safe_input``, ...).
+A *task* names what is computed ("model", "invariant_set", ...) and owns the metrics that
+are estimated the same way for every method from those capabilities. Methods are compared
+within a task, on the same benchmark, with the same data.
+
+Nothing here assumes boxes, a partition, a relation or a deterministic guarantee: a method
+without a relation reports a guarantee with another claim, a stochastic method reports a
+confidence, and a set of any shape only needs ``contains``.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import traceback
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+
+# ----------------------------------------------------------------------------- records
+
+
+@dataclass(frozen=True)
+class Citation:
+    """Where a method or claim is proven: a key of ``docs/references.bib`` and the place.
+
+    Provisional: the core ``Citation`` record of roadmap item M1.1 replaces it, with the same
+    two fields.
+    """
+
+    key: str
+    location: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.key}, {self.location}" if self.location else self.key
+
+
+@dataclass(frozen=True)
+class GuaranteeSummary:
+    """What a method's result is worth, in a form every method can fill.
+
+    A flat summary of the core ``Guarantee`` record of the interface spec (roadmap M1.1),
+    enough to compare guarantees in a table:
+
+    - ``claim``: what is asserted, e.g. ``"model_containment"`` (the model contains every
+      value the system can take), ``"controlled_invariance"``, ``"relation_holds"``,
+      ``"reach_set_inclusion"``, ``"value_bounds"``, or ``"none"`` (no guarantee).
+    - ``relation``: the abstraction relation the result rests on, if any
+      (e.g. ``"alternating_simulation"``); ``None`` when the method states none.
+    - ``confidence``: :math:`1 - \\beta` over the draw of the data; ``1.0`` is
+      deterministic, ``None`` means no number can be given (e.g. an uncertified estimate
+      in the chain).
+    - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
+      (estimated without a formal bound).
+    - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
+    - ``sources``: where the claim is proven; empty means new and unproven.
+    """
+
+    claim: str
+    relation: str | None = None
+    confidence: float | None = 1.0
+    conditional: bool = False
+    assumptions: tuple[str, ...] = ()
+    sources: tuple[Citation, ...] = ()
+
+    @property
+    def status(self) -> str:
+        """``"published"`` when a source is given, ``"new_unproven"`` otherwise."""
+        return "published" if self.sources else "new_unproven"
+
+    @property
+    def kind(self) -> str:
+        """``"deterministic"``, ``"probabilistic"``, ``"conditional"`` or ``"none"``."""
+        if self.claim == "none":
+            return "none"
+        if self.conditional or self.confidence is None:
+            return "conditional"
+        return "deterministic" if self.confidence == 1.0 else "probabilistic"
+
+    def describe(self) -> str:
+        """One line for tables: claim, kind and confidence."""
+        if self.kind == "none":
+            return "none"
+        s = f"{self.claim} ({self.kind}"
+        if self.kind == "probabilistic":
+            s += f", 1-beta = {self.confidence:g}"
+        return s + ")"
+
+
+@dataclass(frozen=True)
+class Metric:
+    """A quantity reported by the harness.
+
+    ``better`` is ``"lower"``, ``"higher"`` or ``None`` (no order: a count or a property).
+    ``estimated`` marks a Monte Carlo estimate (it then depends on ``Budget.n_test`` and
+    the seed).
+    """
+
+    name: str
+    description: str
+    unit: str = ""
+    better: str | None = None
+    estimated: bool = False
+
+
+@dataclass(frozen=True)
+class Budget:
+    """The size of one run, shared by all methods on a benchmark.
+
+    - ``n_data``: number of transitions (or map samples) drawn for the methods.
+    - ``cells``: cells per axis for methods that work on a grid (ignored by the others).
+    - ``n_test``: Monte Carlo sample size of the estimated metrics.
+    - ``seed``: seed of the data and of the test points.
+    - ``options``: further per-benchmark settings (open).
+    """
+
+    n_data: int = 10_000
+    cells: int = 20
+    n_test: int = 20_000
+    seed: int = 0
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self):
+        object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
+
+
+class Context:
+    """What a method gets besides the benchmark: the budget and the shared data.
+
+    :meth:`data` returns the same draw to every method that asks for the same number of
+    samples, so methods are compared on identical data.
+    """
+
+    def __init__(self, benchmark, budget: Budget):
+        self.benchmark = benchmark
+        self.budget = budget
+        self._cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+
+    def data(self, n: int | None = None):
+        """``(X, U, Xnext)`` drawn as the source did (see ``Benchmark.sample_data``).
+
+        For a static map, ``X`` has no columns, ``U`` holds the regressors ``z`` and
+        ``Xnext`` the values. ``n`` defaults to ``budget.n_data``.
+        """
+        n = self.budget.n_data if n is None else int(n)
+        if n not in self._cache:
+            rng = np.random.default_rng([self.budget.seed, n])
+            self._cache[n] = self.benchmark.sample_data(rng, n)
+        return self._cache[n]
+
+    def rng(self, purpose: str) -> np.random.Generator:
+        """A generator seeded by ``budget.seed`` and ``purpose`` (same for every method)."""
+        return np.random.default_rng([self.budget.seed, *map(ord, purpose)])
+
+
+@dataclass
+class Outcome:
+    """What a method's run function returns.
+
+    - ``guarantee``: :class:`GuaranteeSummary` of the result.
+    - ``result``: the method's result object; the task evaluates it through its
+      capabilities (e.g. ``bounds(z)`` for a model, ``contains(x)`` and ``safe_input(x)``
+      for an invariant set). ``None`` if the method gives none.
+    - ``metrics``: what only the method knows: ``n_samples`` (data actually used),
+      ``representation_size`` (cells, corners, boxes, ...), abstraction sizes, partial
+      times, ...
+    - ``representation``: what one unit of ``representation_size`` is (``"cells"``, ...).
+    - ``notes``: free text shown with the run.
+    """
+
+    guarantee: GuaranteeSummary
+    result: Any = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    representation: str = ""
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Method:
+    """A registered method.
+
+    - ``name``: unique name, e.g. ``"ddma.partitioned_simulating_map"``.
+    - ``task``: what it computes (a key of :func:`tasks`).
+    - ``run``: ``run(benchmark, context) -> Outcome``.
+    - ``applies``: ``applies(benchmark) -> str | None``: ``None`` if the method can run on
+      the entry, else the reason it cannot (shown in the results).
+    - ``sources``: where the method is published (empty: new, unpublished).
+    - ``parameters``: fixed settings of this registration (shown in the results).
+    - ``description``: one line.
+    """
+
+    name: str
+    task: str
+    run: Callable[[Any, Context], Outcome]
+    applies: Callable[[Any], str | None]
+    sources: tuple[Citation, ...] = ()
+    parameters: Mapping[str, Any] = field(default_factory=dict)
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Task:
+    """What is computed, and how its shared metrics are estimated.
+
+    ``evaluate(benchmark, outcome, context) -> dict`` computes the task's metrics from the
+    outcome's result, the same way for every method. ``metrics`` lists the names it may
+    return (keys of :func:`metrics`).
+    """
+
+    name: str
+    description: str
+    evaluate: Callable[[Any, Outcome, Context], dict[str, Any]]
+    metrics: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Run:
+    """One method on one benchmark.
+
+    ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
+    ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
+    time of the method's run function, without the evaluation).
+    """
+
+    method: str
+    benchmark: str
+    task: str
+    status: str
+    metrics: Mapping[str, Any] = field(default_factory=dict)
+    guarantee: GuaranteeSummary | None = None
+    representation: str = ""
+    message: str = ""
+    budget: Budget | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Plain dictionary (JSON-ready) of the run."""
+        g = self.guarantee
+        return {
+            "method": self.method,
+            "benchmark": self.benchmark,
+            "task": self.task,
+            "status": self.status,
+            "message": self.message,
+            "metrics": {k: _plain(v) for k, v in self.metrics.items()},
+            "representation": self.representation,
+            "guarantee": None
+            if g is None
+            else {
+                "claim": g.claim,
+                "relation": g.relation,
+                "kind": g.kind,
+                "confidence": g.confidence,
+                "conditional": g.conditional,
+                "assumptions": list(g.assumptions),
+                "sources": [str(c) for c in g.sources],
+                "status": g.status,
+            },
+            "budget": None
+            if self.budget is None
+            else {
+                "n_data": self.budget.n_data,
+                "cells": self.budget.cells,
+                "n_test": self.budget.n_test,
+                "seed": self.budget.seed,
+                "options": {k: _plain(v) for k, v in self.budget.options.items()},
+            },
+        }
+
+
+def _plain(v):
+    if isinstance(v, (np.floating, np.integer, np.bool_)):
+        return v.item()
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    if isinstance(v, float) and not math.isfinite(v):
+        return str(v)
+    return v
+
+
+# ----------------------------------------------------------------------------- registries
+
+_METHODS: dict[str, Method] = {}
+_TASKS: dict[str, Task] = {}
+_METRICS: dict[str, Metric] = {}
+
+
+def register_metric(metric: Metric) -> Metric:
+    """Add a metric to the table of known metrics (names are unique)."""
+    if metric.name in _METRICS and _METRICS[metric.name] != metric:
+        raise ValueError(f"metric {metric.name!r} is already registered differently")
+    _METRICS[metric.name] = metric
+    return metric
+
+
+def register_task(task: Task) -> Task:
+    """Add a task (names are unique); its metrics must be registered first."""
+    unknown = [m for m in task.metrics if m not in _METRICS]
+    if unknown:
+        raise ValueError(f"task {task.name!r} uses unregistered metrics {unknown}")
+    if task.name in _TASKS and _TASKS[task.name] != task:
+        raise ValueError(f"task {task.name!r} is already registered")
+    _TASKS[task.name] = task
+    return task
+
+
+def register(
+    name: str,
+    task: str,
+    *,
+    applies: Callable[[Any], str | None] | None = None,
+    sources: Sequence[Citation] = (),
+    parameters: Mapping[str, Any] | None = None,
+    description: str = "",
+    replace_existing: bool = False,
+):
+    """Decorator that registers ``run(benchmark, context) -> Outcome`` as a method.
+
+    One call per method (roadmap M0.6: "adding a method is one registration call")::
+
+        @register("mylab.my_method", task="invariant_set",
+                  applies=lambda b: None if b.spec.kind == "safety" else "needs safety",
+                  sources=[Citation("mykey2025", "Thm. 2")])
+        def _(benchmark, ctx):
+            X, U, Xn = ctx.data()
+            ...
+            return Outcome(GuaranteeSummary("controlled_invariance", ...), result=my_set)
+
+    ``applies`` defaults to "applies to every benchmark". The decorated function is
+    returned unchanged.
+    """
+
+    if task not in _TASKS:
+        raise ValueError(f"unknown task {task!r}; known: {sorted(_TASKS)}")
+
+    def deco(run):
+        if name in _METHODS and not replace_existing:
+            raise ValueError(f"method {name!r} is already registered")
+        _METHODS[name] = Method(
+            name=name,
+            task=task,
+            run=run,
+            applies=applies or (lambda b: None),
+            sources=tuple(sources),
+            parameters=MappingProxyType(dict(parameters or {})),
+            description=description or (run.__doc__ or "").strip().split("\n")[0],
+        )
+        return run
+
+    return deco
+
+
+def unregister(name: str) -> None:
+    """Remove a method (mainly for tests)."""
+    _METHODS.pop(name)
+
+
+def methods(task: str | None = None) -> list[Method]:
+    """Registered methods (of one task), sorted by name."""
+    return [_METHODS[k] for k in sorted(_METHODS) if task is None or _METHODS[k].task == task]
+
+
+def get_method(name: str) -> Method:
+    """The registered method ``name``."""
+    try:
+        return _METHODS[name]
+    except KeyError:
+        raise KeyError(f"unknown method {name!r}; known: {sorted(_METHODS)}") from None
+
+
+_all_methods = methods
+
+
+def tasks() -> dict[str, Task]:
+    """Registered tasks by name."""
+    return dict(_TASKS)
+
+
+def metrics() -> dict[str, Metric]:
+    """Registered metrics by name."""
+    return dict(_METRICS)
+
+
+# ----------------------------------------------------------------------------- runner
+
+
+def run_method(
+    method: Method | str,
+    benchmark,
+    budget: Budget | None = None,
+    *,
+    context: Context | None = None,
+    raise_errors: bool = False,
+) -> Run:
+    """Run one method on one benchmark entry and evaluate it with its task.
+
+    ``benchmark`` is a ``ddma.benchmarks.Benchmark`` record (or an ID). ``context`` lets
+    several methods share one data draw; it is created from ``budget`` when omitted.
+    Errors are caught and reported as ``status="error"`` unless ``raise_errors``.
+    """
+    from .. import benchmarks as _bm
+
+    if isinstance(method, str):
+        method = get_method(method)
+    if isinstance(benchmark, str):
+        benchmark = _bm.get(benchmark)
+    if context is None:
+        context = Context(benchmark, budget or Budget())
+    budget = context.budget
+    base = {"method": method.name, "benchmark": benchmark.id, "task": method.task}
+    reason = method.applies(benchmark)
+    if reason is not None:
+        return Run(**base, status="not_applicable", message=reason, budget=budget)
+    try:
+        t0 = time.perf_counter()
+        out = method.run(benchmark, context)
+        dt = time.perf_counter() - t0
+        if not isinstance(out, Outcome):
+            raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
+        task = _TASKS[method.task]
+        values = dict(out.metrics)
+        values["runtime_s"] = dt
+        values.update(task.evaluate(benchmark, out, context))
+    except Exception as exc:  # reported, so that one failing method does not stop the rest
+        if raise_errors:
+            raise
+        msg = f"{type(exc).__name__}: {exc}"
+        return Run(
+            **base, status="error", message=msg + "\n" + traceback.format_exc(), budget=budget
+        )
+    return Run(
+        **base,
+        status="ok",
+        metrics=MappingProxyType(values),
+        guarantee=out.guarantee,
+        representation=out.representation,
+        message="; ".join(out.notes),
+        budget=budget,
+    )
+
+
+def compare(
+    benchmarks: Sequence | None = None,
+    methods: Sequence | None = None,
+    budgets: Mapping[str, Budget] | Budget | None = None,
+    *,
+    preset: str = "quick",
+    raise_errors: bool = False,
+    progress: Callable[[Run], None] | None = None,
+) -> Results:
+    """Run every method on every benchmark entry (all against all).
+
+    ``benchmarks``: entries or IDs (default: all of ``ddma.benchmarks``). ``methods``:
+    :class:`Method` objects or names (default: all registered). ``budgets``: one
+    :class:`Budget` for all entries or a mapping from ID to budget; entries not in the
+    mapping use the preset (``"quick"``, the CI size, or ``"full"``) from
+    :func:`default_budget`. All methods on one entry share one data draw.
+    """
+    from .. import benchmarks as _bm
+
+    entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
+    ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
+    runs = []
+    for b in entries:
+        if isinstance(budgets, Budget):
+            budget = budgets
+        else:
+            budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
+        ctx = Context(b, budget)
+        for m in ms:
+            r = run_method(m, b, context=ctx, raise_errors=raise_errors)
+            runs.append(r)
+            if progress is not None:
+                progress(r)
+    return Results(tuple(runs))
+
+
+#: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
+#: experiments of the sources (minutes). Entries without a line use ``Budget()``.
+PRESETS: dict[str, dict[str, Budget]] = {
+    "quick": {
+        "scalar_map_tac": Budget(n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}),
+        "scalar_map_thesis": Budget(
+            n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}
+        ),
+        "acc2d_l4dc": Budget(n_data=2_000, cells=20, n_test=20_000),
+        "lorenz_tac": Budget(
+            n_data=500_000, cells=24, n_test=20_000, options={"input_cells": 8, "margin": 0.05}
+        ),
+    },
+    "full": {
+        "scalar_map_tac": Budget(
+            n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
+        ),
+        "scalar_map_thesis": Budget(
+            n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
+        ),
+        "acc2d_l4dc": Budget(n_data=20_000, cells=60, n_test=200_000),
+        "lorenz_tac": Budget(
+            n_data=10_000_000,
+            cells=51,
+            n_test=200_000,
+            options={
+                "input_cells": 51,
+                "margin": 0.05,
+                "n_lp_pairs": 50_000,
+                "n_w_pairs": 1_000_000,
+            },
+        ),
+    },
+}
+
+
+def default_budget(benchmark_id: str, preset: str = "quick") -> Budget:
+    """The budget of ``benchmark_id`` in ``preset`` (``"quick"`` or ``"full"``)."""
+    if preset not in PRESETS:
+        raise ValueError(f"preset must be one of {sorted(PRESETS)}")
+    return PRESETS[preset].get(benchmark_id, Budget())
+
+
+# ----------------------------------------------------------------------------- results
+
+
+@dataclass(frozen=True)
+class Results:
+    """The runs of :func:`compare`, with tables and export."""
+
+    runs: tuple[Run, ...]
+
+    def ok(self, task: str | None = None) -> list[Run]:
+        """Successful runs (of one task)."""
+        return [r for r in self.runs if r.status == "ok" and (task is None or r.task == task)]
+
+    def filter(self, **kw) -> Results:
+        """Runs whose attributes equal the given values, e.g. ``filter(benchmark="lorenz_tac")``."""
+        return Results(
+            tuple(r for r in self.runs if all(getattr(r, k) == v for k, v in kw.items()))
+        )
+
+    def as_dicts(self) -> list[dict[str, Any]]:
+        """Every run as a plain dictionary."""
+        return [r.as_dict() for r in self.runs]
+
+    def to_json(self, path=None, **meta) -> str:
+        """JSON of every run (written to ``path`` if given); ``meta`` adds top-level fields."""
+        import json
+
+        text = json.dumps({**meta, "runs": self.as_dicts()}, indent=2)
+        if path is not None:
+            from pathlib import Path
+
+            Path(path).write_text(text)
+        return text
+
+    def table(self, task: str, benchmark: str, columns: Sequence[str] | None = None):
+        """``(header, rows)`` of the successful runs of ``task`` on ``benchmark``.
+
+        Default columns: the method, every metric any of these runs reported (registered
+        metrics first, in table order), and the guarantee.
+        """
+        runs = [r for r in self.ok(task) if r.benchmark == benchmark]
+        if columns is None:
+            seen = {k for r in runs for k in r.metrics}
+            columns = [m for m in _METRICS if m in seen] + sorted(seen - set(_METRICS))
+        header = ["method", *columns, "guarantee"]
+        rows = [
+            [r.method, *[r.metrics.get(c) for c in columns], r.guarantee.describe()] for r in runs
+        ]
+        return header, rows
+
+    def to_markdown(
+        self,
+        task: str | None = None,
+        benchmark: str | None = None,
+        columns: Sequence[str] | None = None,
+        show_skipped: bool = False,
+    ) -> str:
+        """Markdown tables, one per (task, benchmark) pair with successful runs, then the
+        failed runs (and, with ``show_skipped``, the runs that did not apply, with why)."""
+        pairs = []
+        for r in self.ok(task):
+            key = (r.task, r.benchmark)
+            if (benchmark is None or r.benchmark == benchmark) and key not in pairs:
+                pairs.append(key)
+        out = []
+        for t, b in pairs:
+            header, rows = self.table(t, b, columns)
+            out.append(f"**{t}** on `{b}`\n")
+            out.append("| " + " | ".join(_label(h) for h in header) + " |")
+            out.append("|" + "---|" * len(header))
+            for row in rows:
+                out.append("| " + " | ".join(_fmt(v) for v in row) + " |")
+            out.append("")
+        statuses = ("error", "not_applicable") if show_skipped else ("error",)
+        other = [
+            r
+            for r in self.runs
+            if r.status in statuses
+            and (task is None or r.task == task)
+            and (benchmark is None or r.benchmark == benchmark)
+        ]
+        if other:
+            out.append("| method | benchmark | status | reason |")
+            out.append("|---|---|---|---|")
+            for r in other:
+                reason = r.message.splitlines()[0] if r.message else ""
+                out.append(f"| {r.method} | `{r.benchmark}` | {r.status} | {reason} |")
+            out.append("")
+        return "\n".join(out)
+
+    def coverage(self) -> str:
+        """Markdown matrix of methods (rows) by benchmarks (columns): ``ok``, ``error`` or
+        ``-`` (does not apply)."""
+        bms = list(dict.fromkeys(r.benchmark for r in self.runs))
+        ms = list(dict.fromkeys(r.method for r in self.runs))
+        cell = {(r.method, r.benchmark): r.status for r in self.runs}
+        sym = {"ok": "ok", "error": "error", "not_applicable": "-"}
+        out = ["| method | task | " + " | ".join(f"`{b}`" for b in bms) + " |"]
+        out.append("|---|---|" + "---|" * len(bms))
+        task = {r.method: r.task for r in self.runs}
+        for m in ms:
+            row = [sym.get(cell.get((m, b)), "") for b in bms]
+            out.append(f"| {m} | {task[m]} | " + " | ".join(row) + " |")
+        return "\n".join(out) + "\n"
+
+
+def _label(name: str) -> str:
+    m = _METRICS.get(name)
+    return f"{name} [{m.unit}]" if m is not None and m.unit else name
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, (bool, np.bool_)):
+        return "yes" if v else "no"
+    if isinstance(v, (int, np.integer)):
+        return f"{int(v):,}"
+    if isinstance(v, (float, np.floating)):
+        v = float(v)
+        if not math.isfinite(v):
+            return str(v)
+        if v == 0:
+            return "0"
+        return f"{v:.3g}" if abs(v) < 1e4 else f"{v:,.0f}"
+    return str(v)
+
+
+__all__ = [
+    "Budget",
+    "Citation",
+    "Context",
+    "GuaranteeSummary",
+    "Method",
+    "Metric",
+    "Outcome",
+    "PRESETS",
+    "Results",
+    "Run",
+    "Task",
+    "compare",
+    "default_budget",
+    "get_method",
+    "methods",
+    "metrics",
+    "register",
+    "register_metric",
+    "register_task",
+    "run_method",
+    "tasks",
+    "unregister",
+]

@@ -56,6 +56,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# heavy runs are opt-in: pytest -m slow
+addopts = "-m 'not slow'"
+markers = ["slow: long runs (minutes), skipped unless selected with -m slow"]
 
 [tool.ruff]
 line-length = 100

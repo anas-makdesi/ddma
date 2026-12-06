@@ -5,7 +5,8 @@ compared on the same problems (roadmap items M0.3, M0.5, M0.6). Each entry is a
 {class}`~ddma.benchmarks.Benchmark` record: the system, its sets, the noise, the
 specification, structural tags, the source down to the equation, the experiment of the
 source and the numbers it reports. Every entry is tested against the paper reproduction in
-`reproductions/` and has a MATLAB twin with the same values.
+`reproductions/` and has a MATLAB twin with the same values. To run methods against each
+other on the entries, see {doc}`comparison`.
 
 ```python
 from ddma import benchmarks
