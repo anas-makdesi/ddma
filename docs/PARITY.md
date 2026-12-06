@@ -171,6 +171,9 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
 | `core.refine(ctrl, a)`; `rc(x)`, `rc.start`, `rc.choose`, `rc.update` (M1.1b) | `rc = ddma.refine(allowed, a)`; `rc.choose(x, m, pick)`, `rc.start(x)`, `rc.update(m, ua, xn)` | yes (inputs on a grid of states, guarantee) |
 | `core.check_relation(a, sim, rng, n, states=...)` (M1.1b) | `ddma.check_relation(a, sim, 'states', X, ...)`, `sim(x, u)` without an rng | yes (counts with given states and a deterministic simulator) |
+| `MinimalSimulatingMap.box_bounds(z_lo, z_hi)` (M1.2) | `ddma.msm_box_bounds(Z, Y, d_lo, d_hi, zlo, zhi, signs)` | equal to `fit` on cells, in both languages |
+| `SymbolicAbstraction(X, U, msm, g_bounds, features)` (M1.2) | `ddma.abstraction(Xe, Ue, ddma.msm_dynamics(Z, Y, d_lo, d_hi, signs, g_bounds, features))` | equal to the `fit` abstraction, in both languages |
+| any object with `successor_box(x_lo, x_hi, u_lo, u_hi)` (`core.BoxDynamics`, M1.2) | `ddma.box_dynamics(@(xlo, xhi, ulo, uhi) ...)` | same transitions; record and guarantee as Python |
 
 In MATLAB, `ddma.as_abstraction` gives `T_symb` the handles `enabled(q)` and
 `successors(q, p)` (1-based indices), witnesses have `contains(x_c, x_a)` and interfaces

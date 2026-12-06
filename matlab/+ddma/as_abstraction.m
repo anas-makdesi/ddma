@@ -8,16 +8,21 @@ function a = as_abstraction(A, S, sys)
 %   makes the guarantee conditional and new_unproven (clipped successors are not Thm. 3), and
 %   so does a bd_fit map (an adaptation of the proof). sys: the concrete system (default: ddma.system_record on the
 %   partitioned boxes with the disturbance bounds of S). Nothing is recomputed; the eager
-%   arrays of A are not read. a.abstract (T_symb) has the finite dynamics handles
+%   arrays of A are not read. For a model of the M1.2 contract (S.successor_box, e.g.
+%   ddma.msm_dynamics) it is the single step T_symb <=_AS T_sys, marked new and unproven
+%   ([elementary], Concepts page), as in Python. a.abstract (T_symb) has the finite dynamics handles
 %   enabled(q) and successors(q, p) (M1.1b). Python SymbolicAbstraction.as_abstraction().
 THESIS = 'makdesi2023thesis';
 Xe = A.Xedges; Ue = A.Uedges;
 nx = numel(Xe);
 lo = cellfun(@(e) e(1), Xe); hi = cellfun(@(e) e(end), Xe);
 ulo = cellfun(@(e) e(1), Ue); uhi = cellfun(@(e) e(end), Ue);
-dlo = S.d_lo(:)'; dhi = S.d_hi(:)';
-if isscalar(dlo), dlo = repmat(dlo, 1, nx); dhi = repmat(dhi, 1, nx); end
-W = ddma.uncertainty('support', ddma.box(dlo, dhi));
+W = [];
+if isfield(S, 'd_lo')
+    dlo = S.d_lo(:)'; dhi = S.d_hi(:)';
+    if isscalar(dlo), dlo = repmat(dlo, 1, nx); dhi = repmat(dhi, 1, nx); end
+    W = ddma.uncertainty('support', ddma.box(dlo, dhi));
+end
 if nargin < 3 || isempty(sys)
     sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', ddma.box(ulo, uhi), ...
         'disturbance', W, 'name', 'T_sys');
@@ -47,13 +52,6 @@ tsymb.enabled = @(q) ddma.internal.symb_dynamics(A, S, 'enabled', q);
 tsymb.successors = @(q, p) ddma.internal.symb_dynamics(A, S, 'successors', q, p);
 gm = ddma.model_guarantee(S);
 eq = ddma.output_match('equal');
-ident = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...
-    'witness', ddma.witness('identity'), 'interface', ddma.interface('same_input'));
-g1 = ddma.guarantee(rel_claim(ident), 'sources', {ddma.citation(THESIS, 'Prop. 15')}, ...
-    'depends_on', {gm}, 'status', st, 'note', adapted);
-step1 = ddma.abstraction_record(sysq, tdata, ident, {g1}, ...
-    ddma.method_record('ddma.DataDrivenSystem', {ddma.citation(THESIS, 'Eq. 4.8, 4.9')}));
-g_known = ~isempty(A.opts.g_bounds);
 env = {};
 if ~isempty(A.opts.assumption)
     env = {ddma.assumption('environment', 'statement', ...
@@ -62,6 +60,39 @@ if ~isempty(A.opts.assumption)
         'hi', A.opts.assumption(2, :)), 'certified', false, ...
         'source', ddma.citation('makdesi2021efficient'))};
 end
+symb_method = ddma.method_record('ddma.SymbolicAbstraction', {ddma.citation(THESIS, 'Eq. 4.12, 4.13')});
+if isfield(S, 'successor_box')
+    % model contract (M1.2): no T_data from a partitioned simulating map; the first part
+    % of the proof of thesis Thm. 3 uses containment only (Python _is_model branch)
+    cr = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...
+        'witness', cells, 'interface', ddma.interface('cell_inputs', Ue), 'two_sided', false);
+    extra = {};
+    if isfield(S, 'msm_dynamics')
+        if ~isempty(S.features) && ~isequal(S.features(:)', 1:(nx + numel(Ue)))
+            extra{end + 1} = ddma.assumption('sparsity', 'statement', ...
+                'f depends only on the (x, u) coordinates ''features''', ...
+                'parameters', struct('features', S.features - 1));
+        end
+        if ~isempty(S.g_bounds)
+            extra{end + 1} = ddma.assumption('known_part', 'statement', ...
+                'g_bounds encloses g on every cell pair (4.11)');
+        end
+    end
+    g = ddma.guarantee(rel_claim(cr), 'assumptions', [env, extra], 'sources', ...
+        {ddma.citation(THESIS, 'Thm. 3, first part of the proof (adapted)')}, ...
+        'status', 'new_unproven', 'depends_on', {gm}, 'note', ...
+        ['[elementary] T_symb <=_AS T_sys directly: the successor bounds contain every true ' ...
+         'successor of every x in X_q under every u in U_p (Concepts page)']);
+    a = ddma.abstraction_record(sysq, tsymb, cr, {g}, symb_method);
+    return
+end
+ident = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...
+    'witness', ddma.witness('identity'), 'interface', ddma.interface('same_input'));
+g1 = ddma.guarantee(rel_claim(ident), 'sources', {ddma.citation(THESIS, 'Prop. 15')}, ...
+    'depends_on', {gm}, 'status', st, 'note', adapted);
+step1 = ddma.abstraction_record(sysq, tdata, ident, {g1}, ...
+    ddma.method_record('ddma.DataDrivenSystem', {ddma.citation(THESIS, 'Eq. 4.8, 4.9')}));
+g_known = ~isempty(A.opts.g_bounds);
 two = is_fit && ~g_known && isempty(env) && all(S.lower(:) <= S.upper(:));
 extra = {};
 if ~isequal(A.opts.features(:)', 1:(nx + numel(Ue)))
@@ -86,8 +117,7 @@ end
 st2 = ''; if ~isempty(notes), st2 = 'new_unproven'; end
 g2 = ddma.guarantee(rel_claim(cr), 'assumptions', [env, extra], ...
     'sources', {ddma.citation(THESIS, item)}, 'status', st2, 'note', strjoin(notes, '; '));
-step2 = ddma.abstraction_record(tdata, tsymb, cr, {g2}, ...
-    ddma.method_record('ddma.SymbolicAbstraction', {ddma.citation(THESIS, 'Eq. 4.12, 4.13')}));
+step2 = ddma.abstraction_record(tdata, tsymb, cr, {g2}, symb_method);
 a = ddma.compose(step1, step2);
 end
 

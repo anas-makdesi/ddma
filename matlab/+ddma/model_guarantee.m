@@ -3,11 +3,25 @@ function g = model_guarantee(S, varargin)
 %   g = ddma.model_guarantee(S) for a map S from ddma.fit (TAC 2024, Thm. 2) or
 %   ddma.bd_fit / ddma.growth_map (thesis Ch. 3, by approach);
 %   g = ddma.model_guarantee('msm', d_lo, d_hi, signs) for the pointwise minimal
-%   simulating map of ddma.msm_bounds (TAC 2024, Thm. 1).
+%   simulating map of ddma.msm_bounds (TAC 2024, Thm. 1); for a model of the M1.2 contract,
+%   ddma.msm_dynamics gives the latter and ddma.box_dynamics an unproven containment.
 %   The given assumptions are used unless S.assumption_records (a cell of ddma.assumption
 %   records, e.g. from ddma.estimated_bounds_assumptions) is set. Python: model.guarantee.
 TAC = 'makdesi2024datadriven'; THESIS = 'makdesi2023thesis';
-if ischar(S) && strcmp(S, 'msm')
+is_msm = isstruct(S) && isfield(S, 'successor_box') && isfield(S, 'msm_dynamics');
+if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
+    % a user model of the M1.2 contract (ddma.box_dynamics): nothing known about it
+    name = 'user'; if isfield(S, 'model'), name = S.model; end
+    A = {}; if isfield(S, 'assumption_records'), A = S.assumption_records; end
+    g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
+        'status', 'new_unproven', 'note', ['user model ' name ': ddma does not know why ' ...
+        'its successor sets contain every true successor']);
+    return
+end
+if is_msm   % ddma.msm_dynamics
+    A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
+    src = ddma.citation(TAC, 'Thm. 1');
+elseif ischar(S) && strcmp(S, 'msm')
     A = {mono(varargin{3}), dist(varargin{1}, varargin{2})};
     src = ddma.citation(TAC, 'Thm. 1');
 elseif isfield(S, 'method')

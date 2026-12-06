@@ -23,7 +23,8 @@ GROUPS = [
         "Models of monotone systems",
         "",
         "transitions_to_data fit fit_update intersect compact bounds f_bounds contains widths "
-        "bounded_fraction is_empty msm_bounds msm_f_bounds msm_estimate msm_is_consistent",
+        "bounded_fraction is_empty msm_bounds msm_f_bounds msm_estimate msm_is_consistent "
+        "msm_box_bounds",
     ),
     (
         "Models of systems with bounded derivatives",
@@ -31,7 +32,12 @@ GROUPS = [
         "bd_fit bd_update bd_update_local growth_map estimate_derivative_bounds "
         "scenario_confidence max_min_affine",
     ),
-    ("Abstraction", "", "abstraction abstraction_refresh affine_bounds box_all_in"),
+    (
+        "Abstraction",
+        "A fitted map, or any model of the model contract (roadmap M1.2): a struct with a "
+        "handle `successor_box`.",
+        "abstraction abstraction_refresh affine_bounds box_all_in box_dynamics msm_dynamics",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Core records (roadmap M1.1)",
