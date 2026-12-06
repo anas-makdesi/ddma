@@ -343,8 +343,13 @@ def _sym_bdm(b, ctx):
         relation_left="abstract",
         assumptions=("jacobian_bounds", "disturbance_bounds"),
         sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
+        unproven=True,
     )
-    return Outcome(g, res, m, "winning cells")
+    notes = (
+        "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
+        "follows from the first part of the proof of Thm. 3 [elementary, unproven]",
+    )
+    return Outcome(g, res, m, "winning cells", notes)
 
 
 def _needs_scipy(b):
@@ -406,6 +411,7 @@ def _sym_bdm_est(b, ctx):
             Citation(TAC, "Sec. IV, Prop. 9"),
             Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
         ),
+        unproven=True,
     )
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "

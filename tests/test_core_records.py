@@ -56,6 +56,8 @@ def test_box_and_index_set_capabilities():
     assert np.all(B.contains(B.sample(np.random.default_rng(0), 50)))
     with pytest.raises(ValueError):
         core.Box([1], [0])
+    with pytest.raises(ValueError):
+        core.Box([0], [np.inf]).sample(np.random.default_rng(0), 3)
     Q = core.IndexSet(4)
     assert isinstance(Q, core.Enumerable) and isinstance(Q, core.SetLike)
     assert not isinstance(Q, core.Euclidean)
@@ -423,6 +425,12 @@ def test_guarantee_summary_carries_direction_and_precision(example):
         "abstract",
     )
     assert s.epsilon == 0.0 and s.delta == 0.0 and not s.two_sided and s.confidence == 1.0
+    assert s.status == "published"
+    # an unproven core guarantee stays unproven in the summary, sources or not
+    target = np.zeros(example["Px"].n_cells, bool)
+    target[0] = True
+    su = cmp.GuaranteeSummary.from_guarantee(reach_avoid(example["A"], target).guarantee)
+    assert su.sources and su.status == "new_unproven" and "new, unproven" in su.describe()
     with pytest.raises(ValueError):
         cmp.GuaranteeSummary("x", relation_left="abstract")  # direction without a relation
     with pytest.raises(ValueError):
@@ -430,6 +438,8 @@ def test_guarantee_summary_carries_direction_and_precision(example):
     q = cmp.compare(["acc2d_l4dc"], methods=["ddma.symbolic.monotone"])
     d = q.ok()[0].as_dict()["guarantee"]
     assert d["relation_left"] == "abstract" and d["two_sided"] is False
+    q = cmp.compare(["lorenz_tac"], methods=["ddma.symbolic.bounded_derivatives"])
+    assert q.ok()[0].guarantee.status == "new_unproven"  # successor_bounds: [elementary]
 
 
 def test_every_builtin_method_runs_somewhere():

@@ -68,6 +68,12 @@ nfail = nfail + check(strcmp(ab.steps{2}.guarantees{1}.status, 'new_unproven') &
 nfail = nfail + check(raises(@() ddma.guarantee(ddma.claim('x'), 'sources', ...
     {ddma.citation('k')}, 'depends_on', {ddma.guarantee(ddma.claim('y'))}, 'status', 'published')), ...
     'published over an unproven step raises');
+% an edited copy of an assumption is a new record (not merged with the original)
+a0 = ddma.assumption('w', 'confidence', 1); a1 = a0; a1.certified = false;
+ge = ddma.guarantee(ddma.claim('value_bounds'), 'assumptions', {a0, a1});
+nfail = nfail + check(ddma.is_conditional(ge), 'edited copy keeps its own certified flag');
+nfail = nfail + check(raises(@() ddma.register_relation_kind(ddma.relation_kind('simulation'))), ...
+    'registering an existing kind raises');
 % refusals
 nfail = nfail + check(raises(@() ddma.relation('nope', 'abstract')), 'unknown kind raises');
 nfail = nfail + check(raises(@() ddma.relation('simulation', 'left')), 'bad side raises');

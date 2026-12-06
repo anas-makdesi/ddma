@@ -1,12 +1,13 @@
 function a = compose(inner, outer)
 %COMPOSE The abstraction from inner.concrete to outer.abstract (roadmap M1.1).
-%   Needs inner.abstract to be outer.concrete (same class, name and outputs). The relation
+%   Needs inner.abstract to be outer.concrete (same class, name, state space and outputs). The relation
 %   comes from the composition rule of the kind (alternating simulation: Tabuada 2009,
 %   Prop. 4.23, exact relations with one common output set) or is [] (mixed kinds report
 %   no single relation). Python ddma.core.compose.
 ia = inner.abstract; oc = outer.concrete;
-if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ...
-        isequal(ia.output_space, oc.output_space) && strcmp(ia.output_name, oc.output_name))
+ss = @ddma.internal.same_set;
+if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space, oc.state_space) ...
+        && ss(ia.output_space, oc.output_space) && strcmp(ia.output_name, oc.output_name))
     error('ddma:compose', 'compose needs inner.abstract to be outer.concrete');
 end
 deps = [inner.guarantees, outer.guarantees];
@@ -38,8 +39,9 @@ if ~strcmp(r1.left, 'abstract') || ~strcmp(r2.left, 'abstract'), return, end
 exact = @(p) all(p.epsilon(:) == 0) && p.delta == 0;
 if ~exact(r1.precision) || ~exact(r2.precision), return, end
 Y = inner.concrete.output_space;
-if ~(isequal(Y, inner.abstract.output_space) && isequal(Y, outer.concrete.output_space) && ...
-        isequal(Y, outer.abstract.output_space)), return, end
+ss = @ddma.internal.same_set;
+if ~(ss(Y, inner.abstract.output_space) && ss(Y, outer.concrete.output_space) && ...
+        ss(Y, outer.abstract.output_space)), return, end
 if ~strcmp(r1.output_match.name, 'equal') || ~strcmp(r2.output_match.name, 'equal'), return, end
 % interfaces: same_input is a unit; other pairs have no composition yet
 if strcmp(r1.interface.name, 'same_input'), f = r2.interface;

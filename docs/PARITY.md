@@ -171,6 +171,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `core.estimated_bounds_assumptions(...)`, `model.assumption_records = ...` | `ddma.estimated_bounds_assumptions(...)`, `S.assumption_records = ...` | yes |
 
 MATLAB has no model with `successor_bounds` (its `bd_fit` is a map, used with `g_bounds`),
-so `ddma.as_abstraction` always gives the two-step chain. Repeated records in a guarantee
-chain are found by value in MATLAB and by identity in Python; for records built by ddma the
-two agree.
+so `ddma.as_abstraction` always gives the two-step chain (marked new and unproven for a
+`bd_fit` map). Repeated records in a guarantee chain are found in MATLAB by record id and
+content (an edited copy is a new record) and in Python by identity; for records built by
+ddma the two agree.

@@ -109,7 +109,9 @@ class Box:
         return bool(out[0]) if single else out
 
     def sample(self, rng, n: int):
-        """``n`` points drawn uniformly in the box, shape (n, dim)."""
+        """``n`` points drawn uniformly in the box, shape (n, dim) (bounds must be finite)."""
+        if not (np.all(np.isfinite(self.lo)) and np.all(np.isfinite(self.hi))):
+            raise ValueError("cannot sample uniformly from an unbounded box")
         return rng.uniform(self.lo, self.hi, size=(int(n), self.dim))
 
     def box_hull(self) -> Box:

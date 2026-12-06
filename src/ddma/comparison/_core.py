@@ -70,6 +70,9 @@ class GuaranteeSummary:
       lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
     - ``epsilon``, ``delta``: the relation's precision (core ``Precision``); 0 is exact.
     - ``two_sided``: the inverse relation holds too (a bisimulation of the kind).
+    - ``unproven``: the claim rests on a step with no published proof even though sources
+      are given (e.g. an adaptation of a cited proof); :attr:`status` is then
+      ``"new_unproven"``.
 
     :meth:`from_guarantee` fills it from a core :class:`ddma.core.Guarantee`.
     """
@@ -84,6 +87,7 @@ class GuaranteeSummary:
     epsilon: Any = 0.0
     delta: float = 0.0
     two_sided: bool = False
+    unproven: bool = False
 
     def __post_init__(self):
         if self.relation_left not in (None, "abstract", "concrete"):
@@ -111,12 +115,14 @@ class GuaranteeSummary:
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
+            unproven=guarantee.status == "new_unproven",
         )
 
     @property
     def status(self) -> str:
-        """``"published"`` when a source is given, ``"new_unproven"`` otherwise."""
-        return "published" if self.sources else "new_unproven"
+        """``"published"`` when a source is given and ``unproven`` is False,
+        ``"new_unproven"`` otherwise."""
+        return "published" if self.sources and not self.unproven else "new_unproven"
 
     @property
     def kind(self) -> str:
@@ -376,6 +382,7 @@ class Run:
                 "assumptions": list(g.assumptions),
                 "sources": [str(c) for c in g.sources],
                 "status": g.status,
+                "unproven": g.unproven,
             },
             "budget": None
             if self.budget is None

@@ -17,7 +17,7 @@ end
 if strcmp(r.output_match.name, 'equal') && any(r.precision.epsilon(:) ~= 0)
     error('ddma:relation', 'output match ''equal'' needs epsilon = 0');
 end
-if ~isequal(concrete.output_space, abstract.output_space)
+if ~ddma.internal.same_set(concrete.output_space, abstract.output_space)
     error('ddma:relation', '%s compares outputs in one common output set', r.kind);
 end
 end
