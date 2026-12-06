@@ -1,0 +1,319 @@
+"""Comparison harness (roadmap M0.6): registry, runner, shared metrics, built-in methods."""
+
+import json
+
+import numpy as np
+import pytest
+
+from ddma import benchmarks
+from ddma import comparison as cmp
+
+
+@pytest.fixture(scope="module")
+def quick():
+    """The quick comparison of all built-in methods on all entries (CI size)."""
+    return cmp.compare()
+
+
+def test_builtin_methods_registered():
+    names = {m.name for m in cmp.methods()}
+    for expected in (
+        "ddma.minimal_simulating_map",
+        "ddma.partitioned_simulating_map",
+        "ddma.growth_map",
+        "ddma.symbolic.monotone",
+        "ddma.symbolic.bounded_derivatives",
+        "ddma.monotone_envelope",
+        "ddma.embedding_envelope",
+    ):
+        assert expected in names
+    assert {
+        f"ddma.bounded_derivatives.{m}"
+        for m in ("two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth")
+    } <= names
+    for m in cmp.methods():
+        assert m.task in cmp.tasks()
+        assert m.sources, f"{m.name} cites no source"
+        for c in m.sources:
+            assert c.key and c.location
+
+
+def test_every_builtin_cites_keys_of_the_bibliography():
+    from pathlib import Path
+
+    bib = (Path(__file__).resolve().parents[1] / "docs" / "references.bib").read_text()
+    for m in cmp.methods():
+        for c in m.sources:
+            assert "{" + c.key + "," in bib, c.key
+
+
+def test_quick_comparison_runs_without_errors(quick):
+    errors = [r for r in quick.runs if r.status == "error"]
+    assert not errors, errors[0].message
+    # every method that applies somewhere ran, and the expected pairs are covered
+    ok = {(r.method, r.benchmark) for r in quick.ok()}
+    assert ("ddma.partitioned_simulating_map", "scalar_map_tac") in ok
+    assert ("ddma.bounded_derivatives.lin_growth", "scalar_map_thesis") in ok
+    assert ("ddma.symbolic.monotone", "acc2d_l4dc") in ok
+    assert ("ddma.symbolic.bounded_derivatives", "lorenz_tac") in ok
+    assert ("ddma.embedding_envelope", "lorenz_tac") in ok
+    for r in quick.runs:
+        if r.status == "not_applicable":
+            assert r.message
+
+
+def test_models_are_sound_and_metrics_consistent(quick):
+    runs = quick.ok("model")
+    assert runs
+    for r in runs:
+        m = r.metrics
+        assert m["soundness_rate"] == 1.0, r.method
+        assert 0 <= m["bounded_fraction"] <= 1
+        # the value set of a sound model contains f(z) + W, so its volume is >= vol(W)
+        assert m["mu"] >= 1.0 - 1e-12, r.method
+        assert m["runtime_s"] >= 0 and m["n_samples"] > 0
+        assert r.guarantee.claim == "model_containment" and r.guarantee.kind == "deterministic"
+
+
+def test_lp_final_step_is_never_looser(quick):
+    # thesis Sec. 3.1: approaches 3 and 5 tighten approaches 2 and 4 with a linear program
+    for b in ("scalar_map_tac", "scalar_map_thesis"):
+        mu = {
+            r.method.split(".")[-1]: r.metrics["mu"]
+            for r in quick.ok("model")
+            if r.benchmark == b and r.method.startswith("ddma.bounded_derivatives.")
+        }
+        assert mu["lin_growth"] <= mu["growth"] + 1e-12
+        assert mu["lin_mono"] <= mu["all_matrix"] + 1e-12
+
+
+def test_invariant_sets_pass_the_one_step_check(quick):
+    runs = quick.ok("invariant_set")
+    assert runs
+    for r in runs:
+        m = r.metrics
+        assert 0 <= m["safe_set_fraction"] <= 1
+        if m["safe_set_fraction"] > 0:
+            assert m["invariance_violation_rate"] == 0.0, r.method
+    sym = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives"]
+    assert all(r.metrics["safe_set_fraction"] > 0.1 for r in sym)
+    for r in sym:
+        assert r.metrics["n_abstract_states"] > 0 and r.metrics["n_transitions"] > 0
+        assert r.guarantee.relation == "alternating_simulation"
+    est = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives.estimated"]
+    assert all(r.guarantee.kind == "conditional" for r in est)
+    try:
+        import scipy  # noqa: F401
+
+        assert est
+    except ImportError:
+        pass
+
+
+def test_same_data_for_every_method():
+    b = benchmarks.get("acc2d_l4dc")
+    ctx = cmp.Context(b, cmp.Budget(n_data=50, seed=3))
+    a = ctx.data()
+    again = cmp.Context(b, cmp.Budget(n_data=50, seed=3)).data()
+    for x, y in zip(a, again):
+        np.testing.assert_array_equal(x, y)
+        assert not x.flags.writeable
+    for x, y in zip(ctx.data(10), a):  # a smaller request is part of the shared draw
+        np.testing.assert_array_equal(x, y[:10])
+    assert len(ctx.data(80)[0]) == 80
+
+
+def test_flips():
+    assert list(cmp.flips(np.ones((2, 3)), 2)) == [1, 1, 1]
+    # x1+ = x1 - a x2 + u, x2+ = x2 - a x1 - u: monotone with flips (1, -1, 1)
+    assert list(cmp.flips([[1, -1, 1], [-1, 1, -1]], 2)) == [1, -1, 1]
+    assert cmp.flips([[1, -1], [1, 1]], 2) is None  # x1 up in x2, x2 up in x1 needs s1 s2 = -1
+    assert list(cmp.flips([[1, 0, 0], [0, 1, -1]], 2)) == [1, 1, -1]
+
+
+def _contractive(signs_x2=1.0):
+    """x+ = 0.5 x + 0.2 u + w on [0, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8."""
+    from ddma.benchmarks import Benchmark, Box, Noise, Source, Specification, System
+
+    def f(x, u, w):
+        return 0.5 * x + 0.2 * u + w
+
+    X, U = Box([0, 0], [1, 1]), Box([0], [1])
+    inf = np.inf
+    return Benchmark(
+        id="test_contractive",
+        catalogue_id="T",
+        title="test",
+        system=System(f, "discrete", n_x=2, n_u=1, n_w=2),
+        sets={"X": X, "U": U},
+        noise=Noise(process=Box([-0.01] * 2, [0.01] * 2), data_law="uniform"),
+        spec=Specification("safety", {"safe": Box([-inf, -inf], [0.8, 0.8])}),
+        tags={"monotone"},
+        source=Source("makdesi2026synthesis", "test system"),
+    )
+
+
+def test_envelopes_certify_non_empty_sound_sets():
+    b = _contractive()
+    J_lo = np.array([[0.5, 0.0, 0.2], [0.0, 0.5, 0.2]])
+    cmp.register_knowledge(
+        b.id,
+        lambda b: cmp.Knowledge(
+            signs=np.ones((2, 3), int), J_lo=J_lo, J_hi=J_lo,
+            w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
+        ),
+    )  # fmt: skip
+    try:
+        res = cmp.compare(
+            [b],
+            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            cmp.Budget(n_data=400, cells=10, n_test=5000),
+            raise_errors=True,
+        )
+        assert all(r.status == "ok" for r in res.runs), [r.message for r in res.runs]
+        for r in res.runs:
+            assert r.metrics["safe_set_fraction"] > 0.05, r.method
+            assert r.metrics["invariance_violation_rate"] == 0.0, r.method
+        emb = res.filter(method="ddma.embedding_envelope").runs[0]
+        assert emb.guarantee.status == "new_unproven"  # robust version: ddma's own extension
+        mono = res.filter(method="ddma.monotone_envelope").runs[0]
+        assert mono.guarantee.status == "published"
+    finally:
+        cmp.unregister_knowledge(b.id)
+    assert cmp.knowledge(b).signs is None
+
+
+class _Ball:
+    """A non-box set (a disc) with a constant input: exercises the capability interface."""
+
+    def __init__(self, c, r, u):
+        self.c, self.r, self.u = np.asarray(c, float), float(r), np.asarray(u, float)
+
+    def contains(self, x):
+        x = np.atleast_2d(x)
+        return np.sum(((x - self.c) / [10.0, 1.0]) ** 2, axis=1) <= self.r**2
+
+    def safe_input(self, x):
+        return self.u
+
+
+def test_register_a_method_with_a_non_box_set_and_a_probabilistic_guarantee():
+    name = "test.disc"
+    try:
+
+        @cmp.register(
+            name,
+            task="invariant_set",
+            applies=lambda b: None if b.id == "acc2d_l4dc" else "only acc2d",
+            sources=[cmp.Citation("makdesi2021datadriven", "test")],
+        )
+        def _(b, ctx):
+            X, U, Xn = ctx.data(10)
+            g = cmp.GuaranteeSummary("controlled_invariance", confidence=0.99)
+            return cmp.Outcome(g, _Ball([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")
+
+        res = cmp.compare(["acc2d_l4dc", "lorenz_tac"], [name])
+        ok, skipped = res.runs
+        assert ok.status == "ok" and skipped.status == "not_applicable"
+        assert skipped.message == "only acc2d"
+        # the disc covers about pi/4 * (10 * 1) / (20 * 2) of the safe box
+        assert abs(ok.metrics["safe_set_fraction"] - np.pi * 0.25 * 10 / 40) < 0.02
+        assert ok.metrics["invariance_violation_rate"] > 0  # a constant input is not enough
+        assert ok.guarantee.kind == "probabilistic"
+        assert "1-beta = 0.99" in ok.guarantee.describe()
+        with pytest.raises(ValueError):
+            cmp.register(name, task="invariant_set")(lambda b, c: None)
+    finally:
+        cmp.unregister(name)
+
+
+def test_errors_are_reported_or_raised():
+    name = "test.broken"
+    try:
+
+        @cmp.register(name, task="model", sources=[])
+        def _(b, ctx):
+            raise RuntimeError("boom")
+
+        r = cmp.run_method(name, "scalar_map_tac", cmp.Budget(n_data=10, n_test=10))
+        assert r.status == "error" and "boom" in r.message
+        assert cmp.get_method(name).sources == ()
+        with pytest.raises(RuntimeError):
+            cmp.run_method(name, "scalar_map_tac", cmp.Budget(n_data=10), raise_errors=True)
+    finally:
+        cmp.unregister(name)
+    with pytest.raises(ValueError):
+        cmp.register("test.x", task="no_such_task")
+    with pytest.raises(KeyError):
+        cmp.get_method("no.such.method")
+
+
+def test_guarantee_summary_kinds():
+    G = cmp.GuaranteeSummary
+    assert G("none").kind == "none"
+    assert G("model_containment").kind == "deterministic"
+    assert G("value_bounds", confidence=0.9).kind == "probabilistic"
+    assert G("controlled_invariance", conditional=True).kind == "conditional"
+    assert G("controlled_invariance", confidence=None).kind == "conditional"
+    assert G("x").status == "new_unproven"
+    assert G("x", sources=(cmp.Citation("k"),)).status == "published"
+
+
+def test_exports(quick, tmp_path):
+    md = quick.to_markdown()
+    assert "**model** on `scalar_map_tac`" in md and "ddma.growth_map" in md
+    assert "not_applicable" not in md
+    assert "not_applicable" in quick.to_markdown(show_skipped=True)
+    cov = quick.coverage()
+    assert "ddma.symbolic.monotone" in cov and "`lorenz_tac`" in cov
+    p = tmp_path / "runs.json"
+    quick.to_json(p, preset="quick")
+    data = json.loads(p.read_text())
+    assert data["preset"] == "quick" and len(data["runs"]) == len(quick.runs)
+    from ddma.comparison._core import _plain
+
+    assert json.dumps(_plain(np.array([np.inf, 1.0]))) == '["inf", 1.0]'
+    assert _plain(np.float64("nan")) == "nan"
+    header, rows = quick.table("model", "scalar_map_thesis")
+    assert header[0] == "method" and header[-1] == "guarantee" and rows
+    assert len(quick.filter(benchmark="lorenz_tac").runs) == len(cmp.methods())
+
+
+def test_command_line(capsys, tmp_path):
+    from ddma.comparison.__main__ import main
+
+    assert main(["--list"]) == 0
+    assert "ddma.symbolic.monotone" in capsys.readouterr().out
+    md, js = tmp_path / "t.md", tmp_path / "t.json"
+    rc = main(
+        [
+            "--benchmarks",
+            "scalar_map_thesis",
+            "--methods",
+            "ddma.growth_map",
+            "--markdown",
+            str(md),
+            "--json",
+            str(js),
+        ]
+    )
+    assert rc == 0 and "ddma.growth_map" in md.read_text()
+    assert json.loads(js.read_text())["runs"][0]["status"] == "ok"
+
+
+def test_presets():
+    assert cmp.default_budget("lorenz_tac", "full").n_data > cmp.default_budget("lorenz_tac").n_data
+    assert cmp.default_budget("no_such_entry") == cmp.Budget()
+    with pytest.raises(ValueError):
+        cmp.default_budget("lorenz_tac", "huge")
+
+
+@pytest.mark.slow
+def test_full_comparison():
+    """The full preset (minutes): opt in with ``pytest -m slow``."""
+    res = cmp.compare(preset="full")
+    assert not [r for r in res.runs if r.status == "error"]
+    for r in res.ok("model"):
+        assert r.metrics["soundness_rate"] == 1.0
+    for r in res.ok("invariant_set"):
+        assert r.metrics.get("invariance_violation_rate", 0.0) == 0.0

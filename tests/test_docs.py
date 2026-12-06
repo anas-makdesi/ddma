@@ -6,10 +6,11 @@ import pytest
 
 import ddma
 import ddma.benchmarks
+import ddma.comparison
 import ddma.invariance
 import ddma.plotting
 
-MODULES = [ddma, ddma.benchmarks, ddma.invariance, ddma.plotting]
+MODULES = [ddma, ddma.benchmarks, ddma.comparison, ddma.invariance, ddma.plotting]
 try:
     import ddma.rl
 

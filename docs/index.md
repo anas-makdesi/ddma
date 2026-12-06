@@ -87,6 +87,7 @@ tutorials/07-assumption-monitor
 
 guides/parity
 guides/benchmarks
+guides/comparison
 guides/envelopes
 guides/monitor
 guides/performance

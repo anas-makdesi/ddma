@@ -155,3 +155,65 @@ Needs ``matplotlib``.
 
 .. automodule:: ddma.plotting
    :members:
+
+Comparison harness (``ddma.comparison``)
+----------------------------------------
+
+.. automodule:: ddma.comparison
+   :no-members:
+
+.. autofunction:: ddma.comparison.compare
+
+.. autofunction:: ddma.comparison.run_method
+
+.. autofunction:: ddma.comparison.register
+
+.. autoclass:: ddma.comparison.Outcome
+
+.. autoclass:: ddma.comparison.GuaranteeSummary
+   :members: kind, status, describe
+
+.. autoclass:: ddma.comparison.Citation
+
+.. autoclass:: ddma.comparison.Budget
+
+.. autoclass:: ddma.comparison.Context
+   :members: data, rng
+
+.. autoclass:: ddma.comparison.Results
+   :members:
+
+.. autoclass:: ddma.comparison.Run
+   :members: as_dict
+
+.. autoclass:: ddma.comparison.Method
+
+.. autoclass:: ddma.comparison.Task
+
+.. autoclass:: ddma.comparison.Metric
+
+.. autoclass:: ddma.comparison.Knowledge
+
+.. autofunction:: ddma.comparison.knowledge
+
+.. autofunction:: ddma.comparison.register_knowledge
+
+.. autofunction:: ddma.comparison.unregister_knowledge
+
+.. autofunction:: ddma.comparison.flips
+
+.. autofunction:: ddma.comparison.methods
+
+.. autofunction:: ddma.comparison.get_method
+
+.. autofunction:: ddma.comparison.unregister
+
+.. autofunction:: ddma.comparison.tasks
+
+.. autofunction:: ddma.comparison.metrics
+
+.. autofunction:: ddma.comparison.register_task
+
+.. autofunction:: ddma.comparison.register_metric
+
+.. autofunction:: ddma.comparison.default_budget
