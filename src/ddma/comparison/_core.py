@@ -86,12 +86,14 @@ class GuaranteeSummary:
         return "deterministic" if self.confidence == 1.0 else "probabilistic"
 
     def describe(self) -> str:
-        """One line for tables: claim, kind and confidence."""
+        """One line for tables: claim, kind, confidence, and whether it is unproven."""
         if self.kind == "none":
             return "none"
         s = f"{self.claim} ({self.kind}"
         if self.kind == "probabilistic":
             s += f", 1-beta = {self.confidence:g}"
+        if self.status == "new_unproven":
+            s += ", new, unproven"
         return s + ")"
 
 
