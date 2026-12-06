@@ -78,7 +78,7 @@ def _setstate_renamed(self, state):
 class _RenamedAttribute(property):
     # A property for a renamed attribute; on its class it also installs a ``__setstate__``
     # that reads pickles with the old name (unless the class defines its own). No class
-    # docstring: before Python 3.12 it would replace each property's own ``__doc__``.
+    # docstring: before Python 3.12 it would hide each property's own ``__doc__``.
 
     def __set_name__(self, owner, name):
         table = owner.__dict__.get("_ddma_renamed_attributes")
@@ -117,5 +117,6 @@ def deprecated_attribute(old: str, new: str) -> property:
 
     fget.__doc__ = f"Deprecated alias of ``{new}`` (roadmap M1.6)."
     p = _RenamedAttribute(fget, fset, doc=fget.__doc__)
+    p.__doc__ = fget.__doc__  # a property subclass drops ``doc`` before Python 3.12
     p._ddma_new = new
     return p
