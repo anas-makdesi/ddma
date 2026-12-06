@@ -71,7 +71,7 @@ for s = 1:2
                 if ~isempty(v) && isnan(alarm), alarm = k; end
                 if Mon.needs_refit             % widened: refit on all stored data
                     [Zs, Ys] = ddma.monitor_data(Mon);
-                    S2 = ddma.fit(Zs, Ys, {Xedges{2}, Uedges{1}}, Mon.d_lo, Mon.d_hi, SIGNS);
+                    S2 = ddma.fit(Zs, Ys, {Xedges{2}, Uedges{1}}, Mon.w_lo, Mon.w_hi, SIGNS);
                     As = ddma.abstraction(Xedges, Uedges, S2, ddma.affine_bounds(A_G), features);
                     [dom2, al] = ddma.safety(As, safe);
                     Mon.model = S2; Mon.needs_refit = false;

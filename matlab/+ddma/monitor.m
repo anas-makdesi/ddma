@@ -6,7 +6,8 @@ function M = monitor(slope_lo, slope_hi, d_lo, d_hi, opts)
 %   slope_lo, slope_hi (m x n): interval of df_i/dz_j assumed by the model (-inf / inf
 %   allowed): sign +1 -> [0, inf], sign -1 -> [-inf, 0], sign 0 or not a feature ->
 %   [0, 0], bounded derivatives -> [g_lo, g_hi] (see ddma.monitor_monotone and
-%   ddma.monitor_for_model). d_lo, d_hi: disturbance bounds (scalars or 1 x m).
+%   ddma.monitor_for_model). d_lo, d_hi: disturbance bounds (scalars or 1 x m), stored
+%   as M.w_lo, M.w_hi (also as the deprecated M.d_lo, M.d_hi, roadmap M1.6).
 %
 %   Two data points a, b are consistent with the assumptions iff for every output i
 %       y_a(i) - y_b(i) <= (d_hi(i) - d_lo(i)) + sum_j s_ij(z_a(j) - z_b(j)),
@@ -64,7 +65,8 @@ if ~any(strcmp(o.on_violation, {'alarm', 'widen', 'fallback', 'widen_then_fallba
 end
 if ~any(strcmp(o.full, {'step', 'later'})), error('ddma:monitor', 'full must be ''step'' or ''later'''); end
 M = o;
-M.slope_lo = slope_lo; M.slope_hi = slope_hi; M.d_lo = d_lo; M.d_hi = d_hi;
+M.slope_lo = slope_lo; M.slope_hi = slope_hi; M.w_lo = d_lo; M.w_hi = d_hi;
+M.d_lo = d_lo; M.d_hi = d_hi;   % deprecated names of w_lo, w_hi (roadmap M1.6)
 M.m = m; M.n = n;
 M.widen_limit = o.widen_limit(:)' .* ones(1, m);
 ddma.internal.monitor_target(M, o.widen);

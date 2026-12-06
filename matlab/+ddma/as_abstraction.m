@@ -37,8 +37,9 @@ else
     Uset = ddma.box(ulo, uhi);
 end
 W = [];
-if isfield(S, 'd_lo')
-    dlo = S.d_lo(:)'; dhi = S.d_hi(:)';
+S = ddma.internal.renamed_fields(S);
+if isfield(S, 'w_lo')
+    dlo = S.w_lo(:)'; dhi = S.w_hi(:)';
     if isscalar(dlo), dlo = repmat(dlo, 1, nx); dhi = repmat(dhi, 1, nx); end
     W = ddma.uncertainty('support', ddma.box(dlo, dhi));
 end

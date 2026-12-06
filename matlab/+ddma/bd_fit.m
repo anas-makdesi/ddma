@@ -19,7 +19,9 @@ function S = bd_fit(Z, Y, edges, g_lo, g_hi, d_lo, d_hi, method, local, backend,
 %   Octave's glpk; their bounds are certified by weak duality, so they stay sound
 %   whatever the solver tolerance.
 %   S has the fields of ddma.fit (edges, shape, lower, upper: N x m, cells in
-%   column-major order, d_lo, d_hi), so ddma.bounds and ddma.abstraction take it as is.
+%   column-major order, w_lo, w_hi), so ddma.bounds and ddma.abstraction take it as is;
+%   S.J_lo, S.J_hi are g_lo, g_hi (Jacobian bounds). The deprecated names S.d_lo, S.d_hi,
+%   S.g_lo, S.g_hi are stored too (roadmap M1.6).
 %   As with ddma.fit, subtract a known part g from the data first and pass its bounds to
 %   ddma.abstraction.
 %   features (optional): cell array with, for each output i, the coordinates (1-based)
@@ -72,7 +74,8 @@ for i = 1:m
     if isempty(features), feat = 1:n; else, feat = sort(features{i}(:)'); end
     sh = shape(feat); N = prod(sh); NV = prod(sh + 1);
     R = struct('feat', feat, 'edges', {edges(feat)}, 'shape', sh, ...
-               'gl', g_lo(i, feat), 'gh', g_hi(i, feat), 'd_lo', d_lo(i), 'd_hi', d_hi(i), ...
+               'gl', g_lo(i, feat), 'gh', g_hi(i, feat), 'w_lo', d_lo(i), 'w_hi', d_hi(i), ...
+               'd_lo', d_lo(i), 'd_hi', d_hi(i), ...
                'lo', -inf(N, 1), 'up', inf(N, 1));
     if isGrowth
         R.kind = 'growth';
@@ -89,8 +92,9 @@ for i = 1:m
 end
 if isempty(features), L0 = -inf(prod(shape), m); else, L0 = []; end
 S = struct('edges', {edges}, 'shape', shape, 'lower', L0, 'upper', -L0, ...
-           'd_lo', d_lo, 'd_hi', d_hi, 'method', method, 'local', local, ...
-           'g_lo', g_lo, 'g_hi', g_hi, 'backend', backend, 'n_data', 0);
+           'w_lo', d_lo, 'w_hi', d_hi, 'method', method, 'local', local, ...
+           'J_lo', g_lo, 'J_hi', g_hi, 'backend', backend, 'n_data', 0, ...
+           'd_lo', d_lo, 'd_hi', d_hi, 'g_lo', g_lo, 'g_hi', g_hi);
 S.raw = raw;
 S.features = features;
 S.changed = zeros(0, 2 * n);   % boxes of cells changed by bd_update_local: [first, last]

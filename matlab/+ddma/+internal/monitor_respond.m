@@ -48,7 +48,7 @@ end
 
 function reason = beyond_limit(M, kind, i, j)
 reason = '';
-th = M.d_hi - M.d_lo;
+th = M.w_hi - M.w_lo;
 if strcmp(kind, 'disturbance')
     need = max(M.need_width, M.need_width_model);
     lim = M.widen_limit .* M.theta0;

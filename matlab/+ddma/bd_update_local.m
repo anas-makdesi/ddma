@@ -21,7 +21,7 @@ lp = strncmp(S.method, 'lin_', 4);
 for k = 1:K
     boxes = zeros(m, 2 * n);
     for i = 1:m
-        R = S.raw{i};
+        R = ddma.internal.renamed_fields(S.raw{i});
         nf = numel(R.feat);
         z = Z(k, R.feat); w = wfull(R.feat);
         c = ddma.internal.bd_cells_of(R.edges, z);
@@ -32,7 +32,7 @@ for k = 1:K
         v = ddma.flat_index(R.shape + 1, ddma.all_subs(bshape + 1) + first);   % window vertices
         csub = ddma.all_subs(bshape) + first;                                % window cells
         f = ddma.flat_index(R.shape, csub);
-        y = Y(k, i); theta = R.d_hi - R.d_lo;
+        y = Y(k, i); theta = R.w_hi - R.w_lo;
         % the point's cone at the window's vertices (separable sum over the axes)
         up = y + theta; lo = y - theta;
         for j = 1:nf

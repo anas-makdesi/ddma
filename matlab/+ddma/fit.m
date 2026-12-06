@@ -7,7 +7,8 @@ function S = fit(Z, Y, edges, d_lo, d_hi, signs, backend, compact)
 %   Optional: signs (m x n, -1/0/+1), backend 'auto' (MEX if compiled) | 'mex' | 'matlab'.
 %   compact = true: store the bounds as single, rounded outward (half the memory, still
 %   sound; see ddma.compact).
-%   S.lower, S.upper: N x m, cells in column-major order; S.shape, S.edges, S.d_lo, ...
+%   S.lower, S.upper: N x m, cells in column-major order; S.shape, S.edges, S.w_lo, S.w_hi
+%   (disturbance bounds; also stored as the deprecated S.d_lo, S.d_hi), S.signs.
 %   Refine with new data: ddma.fit_update (exact, TAC Prop. 3).
 [K, n] = size(Z); m = size(Y, 2);
 if nargin < 6 || isempty(signs), signs = ones(m, n); end
@@ -24,7 +25,7 @@ else
     [lower, upper] = fit_matlab(Z, Y, edges, theta, signs, shape);
 end
 S = struct('edges', {edges}, 'shape', shape, 'lower', lower, 'upper', upper, ...
-           'd_lo', d_lo, 'd_hi', d_hi, 'signs', signs);
+           'w_lo', d_lo, 'w_hi', d_hi, 'signs', signs, 'd_lo', d_lo, 'd_hi', d_hi);
 if compact, S = ddma.compact(S); end
 end
 

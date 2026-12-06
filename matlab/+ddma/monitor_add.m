@@ -2,6 +2,7 @@ function M = monitor_add(M, Z, Y)
 %MONITOR_ADD Store data without checking them (e.g. the data the model was learned from;
 %   check those with ddma.check_data). Pending full checks are run first. Room is reserved
 %   for at least half as many new points, so a run does not trigger a copy.
+M = ddma.internal.renamed_fields(M, 'monitor');   % deprecated d_lo, d_hi (M1.6)
 if size(Z, 2) ~= M.n || size(Y, 2) ~= M.m || size(Z, 1) ~= size(Y, 1)
     error('ddma:monitor', 'expected Z (K x %d) and Y (K x %d)', M.n, M.m);
 end
