@@ -36,6 +36,10 @@ the tests cover.
 6. **Python and MATLAB agree.** A feature present in both languages gives the same results
    in both ([parity](docs/guides/parity.md)); CI checks it.
 7. **User-visible changes** get an entry in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+8. **Roadmap status.** A pull request for a roadmap item (its identifier, such as `M1.2`, is
+   in the title) updates that item's row in the Status column of
+   [`docs/ROADMAP.md`](docs/ROADMAP.md): *in progress* with its link while open, *done* with
+   its link before it merges.
 
 ## Bibliography
 
