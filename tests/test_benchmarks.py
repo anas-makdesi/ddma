@@ -441,3 +441,14 @@ def test_lotka_volterra_reproduction_facts(repro):
     assert m.certified_pairs(X, U, Xn, 1.2) == 0
     assert m.certified_pairs(*m.data(0, a_ii=1.0), 1.0) == 0
     assert 1.33 < m.max_viable_x1() < 1.34
+
+
+def test_sample_data_refuses_measurement_noise():
+    import dataclasses
+
+    b = benchmarks.get("scalar_map_tac")
+    noisy = dataclasses.replace(
+        b, noise=dataclasses.replace(b.noise, measurement=Box([-0.1], [0.1]))
+    )
+    with pytest.raises(NotImplementedError, match="measurement noise"):
+        noisy.sample_data(np.random.default_rng(0), 5)

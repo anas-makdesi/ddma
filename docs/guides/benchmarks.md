@@ -4,8 +4,9 @@
 compared on the same problems (roadmap items M0.3, M0.5, M0.6). Each entry is a
 {class}`~ddma.benchmarks.Benchmark` record: the system, its sets, the noise, the
 specification, structural tags, the source down to the equation, the experiment of the
-source and the numbers it reports. Every entry is tested against the paper reproduction in
-`reproductions/` and has a MATLAB twin with the same values. To run methods against each
+source and the numbers it reports. Entries that have a paper reproduction in
+`reproductions/` are tested against it; the others are tested against the numbers and
+matrices printed in the source. Every entry has a MATLAB twin with the same values. To run methods against each
 other on the entries, see {doc}`comparison`.
 
 ```python
@@ -103,15 +104,16 @@ later entries fit without changing it:
 
 - `system.time` is `"discrete"`, `"continuous"` or `"map"` (a static map with no state);
   `system.known_part` holds a known part $g$ when the source has one.
-- Sets are objects with `dim`, `contains` and `sample`: boxes, and finite sets for the
-  modes of switched systems; zonotopes or polytopes add a new set type, not a new field.
+- Sets are objects with `contains`; boxes and finite sets (the modes of switched
+  systems) also have `dim` and `sample`, which the core set protocol treats as optional
+  capabilities; zonotopes or polytopes add a new set type, not a new field.
 - `noise` separates the process disturbance $W$, measurement noise and, for stochastic
   systems, a distribution; `noise.kind` is `"none"`, `"bounded"` or `"stochastic"`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over
   named sets.
 
 In roadmap item M1.5 the `system` field switches to the core system classes, and the sets to
-the set protocol of M3.
+the core set protocol of M1.1 (only `contains` is required).
 
 ## Adding an entry
 
