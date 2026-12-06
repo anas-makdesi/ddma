@@ -389,6 +389,55 @@ def test_acc_force_ifac_is_monotone_in_state_and_input():
                 assert np.all(up[ok] >= base[ok] - 1e-12)
 
 
+def test_acc_force_ifac_hard_braking_breaks_every_moving_lower_set():
+    """Erratum of the IFAC 2026 cruise-control example: under hard braking (w = F_min) no
+    lower set {x <= T} of the specification with a moving car is robustly invariant.
+
+    At the corner T itself, with v_l > 0 the leader slows down, so z = -v_l grows for every
+    input; with v_l = 0 and v_f > 0 the gap shrinks, so h = -d grows. (Elementary argument
+    from eqs. (14) to (17), made in ddma; see the entry's docstring.)"""
+    from ddma.benchmarks import acc_force_ifac as m
+
+    b = benchmarks.get("acc_force_ifac")
+    assert any(n.startswith("Erratum (published result)") for n in b.notes)
+    assert "not robust" in b.reported["certified_disturbance"]
+    rng = np.random.default_rng(7)
+    T = b.sets["X"].sample(rng, 400)  # corners in the safe set: h <= -10, v_f <= 30
+    T[:100, 0] = 0.0  # leader at rest at the corner, follower moving
+    T[:100, 2] = rng.uniform(0.01, 30.0, 100)
+    T[100:, 0] = np.minimum(T[100:, 0], -0.01)  # leader moving
+    for u in np.linspace(m.F_MIN, m.F_MAX, 41):  # every input on a fine grid of U
+        nxt = _f(b)(T, np.full((len(T), 1), u), np.full((len(T), 1), m.F_MIN))
+        assert np.all(np.any(nxt > T, axis=1)), "some moving corner survived hard braking"
+    # only the corner with both cars at rest stays put (with a non-pushing input)
+    rest = np.array([[0.0, -20.0, 0.0]])
+    np.testing.assert_array_equal(_f(b)(rest, [[0.0]], [[m.F_MIN]]), rest)
+
+
+def test_acc_force_ifac_published_setup_is_not_robust():
+    """The published run's setup (one leader force per data point, W = [-0.01, 0.01] per
+    state coordinate) certifies corners with ``monotone_envelope``, but every certified
+    (corner, input) pair leaves its lower set in one step when the leader brakes hard, and
+    many leave under a random leader force: the result is not robust over [F_min, F_max]."""
+    from ddma.benchmarks import acc_force_ifac as m
+    from ddma.invariance import monotone_envelope
+
+    b = benchmarks.get("acc_force_ifac")
+    rng = np.random.default_rng(0)
+    n = 200  # the paper uses 1000; 200 keeps the test fast and shows the same thing
+    X, U, W = b.sets["X"].sample(rng, n), b.sets["U"].sample(rng, n), b.noise.sample(rng, n)
+    env = monotone_envelope(
+        X, _f(b)(X, U, W), U, [-0.01] * 3, [0.01] * 3, x_hi=[np.inf, -10.0, 30.0],
+        u_lo=[m.F_MIN], u_hi=[m.F_MAX],
+    )  # fmt: skip
+    T, Up = env.pairs_T, env.pairs_U
+    assert env.n_corners > 0 and len(T) > 0
+    braked = _f(b)(T, Up, np.full((len(T), 1), m.F_MIN))
+    assert np.all(np.any(braked > T + 1e-9, axis=1))
+    random = _f(b)(T, Up, b.noise.sample(rng, len(T)))
+    assert np.any(np.any(random > T + 1e-9, axis=1))
+
+
 def test_vehicle_entries():
     b2, b3 = benchmarks.get("vehicle_ct_saoud"), benchmarks.get("vehicle3d_ct_saoud")
     M, F0, F2 = 1370.0, 51.0709, 0.4161

@@ -19,6 +19,23 @@ Parameters: :math:`m = 1370` kg,
 :math:`u, w \\in [-0.3 m g, 0.2 m g]`, :math:`g = 9.81` m/s², :math:`v_{max} = 30` m/s.
 Specification: safety of the lower-closed set :math:`v_f \\le 30`, :math:`h \\le -10`.
 No reproduction script yet.
+
+Known issue with the published result (found by the author, 2026-12-06): Section 6.1 states
+that the leader's force acts as a disturbance in :math:`[F_{min}, F_{max}]` and that the
+61 skyline points of Fig. 1 give a robust safe region. The run behind Fig. 1 drew one leader
+force per data point and gave the method (whose disturbance is additive, in state units)
+the placeholder bounds :math:`W = [-0.01, 0.01]` in every state coordinate. The leader's
+effect, :math:`\\tau |\\alpha(F_{min}, v_l)| / m \\approx 2.4` to :math:`2.6` m/s per step on
+:math:`z` in this entry, is not in that margin. What the run certifies is invariance for
+the sampled leader behaviour plus a :math:`\\pm 0.01` margin, not robustness over
+:math:`[F_{min}, F_{max}]`. With the leader braking hard (:math:`w = F_{min}`) no lower set
+:math:`\\{x \\le T\\}` of this specification with a moving car is robustly invariant: if
+:math:`v_l > 0` at the corner, :math:`z` grows for every input; if :math:`v_l = 0` and
+:math:`v_f > 0`, :math:`h` grows (an elementary argument made in ddma from eqs. (14) to (17),
+not from a published source; checked in ``tests/test_benchmarks.py``). The entry keeps the
+leader force as the disturbance over :math:`[F_{min}, F_{max}]`, so a method run on it must
+be robust to that range; ``reported`` holds the published numbers and, under
+``certified_disturbance``, what they actually certify.
 """
 
 import numpy as np
@@ -116,9 +133,21 @@ def benchmark() -> Benchmark:
             "time_intersections_s": 80.0,
             "time_skyline_s": 30.0,
             "max_safe_input_range_N": [-3500.0, 0.0],
+            "certified_disturbance": (
+                "one leader force per data point, uniform in [F_min, F_max], plus additive "
+                "W = [-0.01, 0.01] in every state coordinate (placeholder); not robust over "
+                "[F_min, F_max]"
+            ),
         },
         status="partial",
         notes=(
+            "Erratum (published result): Sec. 6.1 claims a safe region robust to every "
+            "leader force in [F_min, F_max], but the run behind Fig. 1 used W = [-0.01, 0.01] "
+            "per state coordinate as a placeholder and one sampled leader force per data "
+            "point. The 61 skyline points certify invariance for the sampled leader "
+            "behaviour plus a +-0.01 margin only. Under hard braking (w = F_min) no lower set "
+            "of this specification with a moving car is robustly invariant (see the module "
+            "docstring). The author is deciding between a corrigendum and another example.",
             "Eq. (16) writes the leader's force as a in the saturated branches and w in the "
             "free one; the entry reads a = w.",
             "The source gives the saturations at v = 0 and v = v_max of the vector field, "

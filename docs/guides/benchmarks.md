@@ -50,7 +50,7 @@ core struct.
 | `acc3d_tac` | A3 | cruise control with known part $g$ and unknown monotone part | $w \in [-2, 2]$, through $T_0$ | assume-guarantee (39) | TAC 2024, Sec. V-B, eq. (38) |
 | `vehicle_ct_saoud` | A4 | vehicle following, continuous time ($\tau = 0.5$), $n_x = 2$ | leader velocity $d \in [0, 15]$ | safety (lower closed) | complete abstractions, Sec. VI, eq. (30) |
 | `vehicle3d_ct_saoud` | A4 | as above with the leader velocity as a state, $n_x = 3$ | leader force | safety (lower closed) | complete abstractions, Sec. VI, eq. (31) |
-| `acc_force_ifac` | A5 | cruise control with force inputs, Euler $\tau = 0.8$, coordinates $(-v_l, -d, v_f)$ | leader force $w \in [-0.3 mg, 0.2 mg]$ | safety (lower closed) | IFAC 2026, Sec. 6, eqs. (14)–(17) |
+| `acc_force_ifac` | A5 | cruise control with force inputs, Euler $\tau = 0.8$, coordinates $(-v_l, -d, v_f)$ | leader force $w \in [-0.3 mg, 0.2 mg]$ | safety (lower closed) | IFAC 2026, Sec. 6, eqs. (14)–(17) (published result not robust, see below) |
 | `lorenz_tac` | A6 | controlled Lorenz system, Euler step $T_0 = 0.01$ | $w \in [-0.5, 0.5]^3$, through $T_0$ | maximal controlled invariant in $X$ | TAC 2024, Sec. V-C, eq. (40) |
 | `scalar_map_tac` | A7 | static monotone map on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | TAC 2024, Sec. V-A, eq. (37) |
 | `scalar_map_thesis` | A7 | static map with bounded derivatives on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | thesis, Sec. 3.4, eq. (3.36) |
@@ -69,6 +69,20 @@ sampled model for simulation and data, which is not part of the source's experim
 
 Deviations from the printed sources are recorded in each entry's `notes`:
 
+- `acc_force_ifac` (erratum of the published result, found by the author): Sec. 6.1 of
+  the IFAC 2026 paper says the safe region is robust to every leader force in
+  $[F_{min}, F_{max}]$. The method's disturbance is additive and in state units; the run
+  behind Fig. 1 drew one leader force per data point and used the placeholder
+  $W = [-0.01, 0.01]$ in every state coordinate, while the leader moves $z = -v_l$ by about
+  2.4 to 2.6 m/s per step when it brakes hard. The 61 skyline points therefore certify
+  invariance for the sampled leader behaviour plus a $\pm 0.01$ margin, not robustness over
+  $[F_{min}, F_{max}]$. Under hard braking no lower set of this specification with a moving
+  car is robustly invariant (an elementary argument made in ddma, not taken from a source:
+  at the corner, $z$ grows if $v_l > 0$, otherwise $h$ grows if $v_f > 0$, for every input).
+  The entry keeps $w \in [F_{min}, F_{max}]$ as the disturbance, and
+  `reported["certified_disturbance"]` states what the published numbers certify. Tests:
+  `test_acc_force_ifac_hard_braking_breaks_every_moving_lower_set` and
+  `test_acc_force_ifac_published_setup_is_not_robust` in `tests/test_benchmarks.py`.
 - `lorenz_tac`: eq. (40) of TAC 2024 prints the first line as $\sigma(x - y + w_1) T_0$.
   The Jacobian bounds printed in the same section and the true disturbance bound
   $w T_0 = 0.005$ fit $x + (\sigma(y - x) + w_1) T_0$, the standard Lorenz form, which the
