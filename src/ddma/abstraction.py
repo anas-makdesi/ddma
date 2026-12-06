@@ -148,7 +148,8 @@ class SymbolicAbstraction:
         ):
             from .core.dynamics import as_box_dynamics
 
-            self._box_dyn = as_box_dynamics(sim_map, g_bounds, features)
+            full = features is not None and list(features) == list(range(n + nu))
+            self._box_dyn = as_box_dynamics(sim_map, g_bounds, None if full else features)
         else:
             joint = RectangularPartition.product(self.X, self.U)
             if not joint.project(self.features).same_as(sim_map.partition):

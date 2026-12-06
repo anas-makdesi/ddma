@@ -8,14 +8,17 @@ function g = model_guarantee(S, varargin)
 %   The given assumptions are used unless S.assumption_records (a cell of ddma.assumption
 %   records, e.g. from ddma.estimated_bounds_assumptions) is set. Python: model.guarantee.
 TAC = 'makdesi2024datadriven'; THESIS = 'makdesi2023thesis';
-if isstruct(S) && isfield(S, 'successor_box') && ~strcmp(S.model, 'msm')
+is_msm = isstruct(S) && isfield(S, 'successor_box') && isfield(S, 'msm_dynamics');
+if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
     % a user model of the M1.2 contract (ddma.box_dynamics): nothing known about it
-    g = ddma.guarantee(ddma.claim('model_containment'), 'status', 'new_unproven', 'note', ...
-        ['user model ' S.model ': ddma does not know why its successor sets contain ' ...
-         'every true successor']);
+    name = 'user'; if isfield(S, 'model'), name = S.model; end
+    A = {}; if isfield(S, 'assumption_records'), A = S.assumption_records; end
+    g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
+        'status', 'new_unproven', 'note', ['user model ' name ': ddma does not know why ' ...
+        'its successor sets contain every true successor']);
     return
 end
-if isstruct(S) && isfield(S, 'successor_box')   % ddma.msm_dynamics
+if is_msm   % ddma.msm_dynamics
     A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
     src = ddma.citation(TAC, 'Thm. 1');
 elseif ischar(S) && strcmp(S, 'msm')

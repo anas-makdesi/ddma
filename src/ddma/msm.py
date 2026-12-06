@@ -115,15 +115,20 @@ class MinimalSimulatingMap:
     __call__ = bounds
 
     def box_bounds(self, z_lo, z_hi) -> tuple[np.ndarray, np.ndarray]:
-        """Interval hull of S_m over the closed boxes [z_lo, z_hi] (rows, (M, n) each).
+        """Interval enclosure of S_m over the closed boxes [z_lo, z_hi] (rows, (M, n) each);
+        the hull for consistent data.
 
         The lower bound of S_m is non-decreasing and so is the upper bound (in the order of
         each output), because K^-(z) and K^+(z) of TAC 2024, eq. (4), grow and shrink with
-        z. So the hull over a box is [S_lo(lower corner), S_hi(upper corner)], with the
-        corners taken in the order of each output (a coordinate with sign -1 swaps them, one
-        with sign 0 does not matter). On a cell D_q of a rectangular partition this is
+        z (proof of TAC 2024, Prop. 2). So the interval [S_lo(lower corner), S_hi(upper
+        corner)] contains S_m(z) for every z in the box, and it is the hull when the data are
+        consistent (no empty S_m). The corners are taken in the order of each output (a
+        coordinate with sign -1 swaps them, one with sign 0 does not matter). On a cell D_q of a
+        rectangular partition this is
         sigma(q) of TAC 2024, Sec. II-C, eq. (11) (sigma(q) = [S_lo(inf D_q),
-        S_hi(sup D_q)]), i.e. the :class:`ddma.PartitionedSimulatingMap` of the same data.
+        S_hi(sup D_q)]), i.e. the :class:`ddma.PartitionedSimulatingMap` of the same data
+        (bit for bit, except when that map is stored with ``compact=True``, rounded outward).
+        Sign patterns other than all +1 are ddma's extension (``ddma._signs``).
         This makes the map an :class:`ddma.core.IntervalMap` (model contract, roadmap M1.2).
         """
         z_lo = np.atleast_2d(np.asarray(z_lo, dtype=float))

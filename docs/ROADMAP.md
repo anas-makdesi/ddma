@@ -91,7 +91,9 @@ Follow-ups from M1:
   its own.
 - **Proven status for the minimal simulating map's abstraction.** Its abstraction equals the
   one of the partitioned simulating map on the same grid (TAC 2024, Sec. II-C, eq. (11)), so
-  the published chain of thesis Thm. 3 should carry over; today the record reports the single
+  the published chain of thesis Thm. 3 should carry over with $T_{\text{data}}$ built from the
+  partitioned map $\sigma \circ \phi$ (not from $S_m$, for which item 2, the bisimulation,
+  does not hold); today the record reports the single
   step $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$, new and unproven, until that argument is
   written out and reviewed.
 

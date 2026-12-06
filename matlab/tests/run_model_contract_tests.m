@@ -69,6 +69,18 @@ catch
     raised = true;
 end
 nfail = nfail + check(raised, 'g_bounds with a successor_box model is refused');
+% review fixes: a bare struct with successor_box; assumptions of msm_dynamics with g, features
+Sb = struct('successor_box', M.successor_box);
+ab = ddma.as_abstraction(ddma.abstraction(Xe, Ue, Sb), Sb);
+nfail = nfail + check(strcmp(ab.guarantees{1}.status, 'new_unproven'), 'bare successor_box struct');
+Mg = ddma.msm_dynamics(Z(:, [1 3]), Yf, 0, w, [], G, [1 3]);
+ag = ddma.as_abstraction(ddma.abstraction(Xe, Ue, Mg), Mg);
+nm = cellfun(@(x) x.name, ag.guarantees{1}.assumptions, 'UniformOutput', false);
+nfail = nfail + check(any(strcmp(nm, 'sparsity')) && any(strcmp(nm, 'known_part')), ...
+    'msm record lists sparsity and known_part');
+Un = ddma.box_dynamics(M.successor_box, 'msm');
+gn = ddma.model_guarantee(Un);
+nfail = nfail + check(strcmp(gn.status, 'new_unproven'), 'a user model named msm stays unproven');
 % falsifier: data of x+ = 0.5 x + 0.2 u + 0.2 + w, w in [0, w]
 rand('state', 2); %#ok<RAND>
 Zt = rand(2000, 3);

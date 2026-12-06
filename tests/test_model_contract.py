@@ -237,3 +237,28 @@ def test_as_box_dynamics_and_map_dynamics():
         as_box_dynamics(object())
     with pytest.raises(TypeError, match="box_bounds"):
         MapDynamics(object())
+
+
+def test_review_fixes_records_and_conflicts():
+    """Code and math review of PR 25: assumptions in the record, no borrowed sources,
+    no silent loss of g."""
+    X, U = grids()
+    Z, Y = data(np.random.default_rng(9))
+    feats = [0, 2]
+    msm = MinimalSimulatingMap(Z[:, feats], Y, -W, W)
+    g = affine_bounds(0.5 * np.eye(2), np.zeros((2, 1)))
+    rec = SymbolicAbstraction(X, U, msm, g_bounds=g, features=feats).as_abstraction()
+    names = [a.name for a in rec.guarantees[0].assumptions]
+    assert "sparsity" in names and "known_part" in names
+    # a user model with its own assumption records is not reported as TAC Thm. 2
+    user = AffineModel(np.eye(2), np.zeros((2, 1)), np.zeros(2), [W, W])
+    user.assumption_records = ()
+    gm = SymbolicAbstraction(X, U, user).as_abstraction().guarantees[0].depends_on[0]
+    assert gm.status == "new_unproven" and gm.sources == ()
+    # features equal to all of (x, u) are accepted, as in MATLAB
+    a = SymbolicAbstraction(X, U, user, features=[0, 1, 2])
+    assert same(a, SymbolicAbstraction(X, U, user))
+    # a successor_box model with g_bounds on the record is refused, not silently dropped
+    t = DataDrivenSystem(Box([0, 0], [1, 1]), Box([0], [1]), model=user, g_bounds=g)
+    with pytest.raises(ValueError, match="already includes g"):
+        t.successor_box([[0, 0]], [[1, 1]], [[0]], [[1]])

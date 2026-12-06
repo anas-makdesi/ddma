@@ -684,11 +684,13 @@ model's containment unproven. A learned map of $f + W$ that gives an interval ov
 ({class}`ddma.core.IntervalMap`, method `box_bounds`) becomes such a model by adding $g$
 ({class}`ddma.core.MapDynamics`, thesis Eq. 4.9). The minimal simulating map is one: its lower
 and upper bounds grow with $z$ (the sets $K^-(z)$ and $K^+(z)$ of TAC 2024, eq. (4), grow and
-shrink with $z$), so its hull over a box is $[\underline{S}_m(\text{lower corner}),
-\overline{S}_m(\text{upper corner})]$, and on a grid cell $D_q$ this is $\sigma(q)$ of TAC 2024,
+shrink with $z$; proof of TAC 2024, Prop. 2), so $[\underline{S}_m(\text{lower corner}),
+\overline{S}_m(\text{upper corner})]$ contains its values over a box (its hull when the data
+are consistent), and on a grid cell $D_q$ this is $\sigma(q)$ of TAC 2024,
 Sec. II-C, eq. (11), the partitioned simulating map. A minimal simulating map therefore gives
 exactly the abstraction of the partitioned simulating map of the same data on the same
-partition (tested in both languages); with sign patterns other than all $+1$ the corners are
+partition (tested in both languages; not bit for bit when that map is stored with
+`compact=True`, rounded outward); with sign patterns other than all $+1$ the corners are
 taken in the order of each output (ddma's extension, see `ddma._signs`). Grid maps keep their
 compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
 

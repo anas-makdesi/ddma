@@ -138,10 +138,11 @@ def model_guarantee(model) -> Guarantee:
 def _model_guarantee_of(model) -> Guarantee:
     """The model's guarantee: one of the four models, else its own ``guarantee`` (a model
     of the M1.2 contract may carry one), else an unproven containment claim."""
-    try:
+    from .. import BoundedDerivativeModel, GrowthMap, MinimalSimulatingMap, PartitionedSimulatingMap
+
+    known = (BoundedDerivativeModel, GrowthMap, MinimalSimulatingMap, PartitionedSimulatingMap)
+    if isinstance(model, known):
         return model_guarantee(model)
-    except TypeError:
-        pass
     g = getattr(model, "guarantee", None)
     if isinstance(g, Guarantee):
         return g
@@ -242,9 +243,24 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         # contract (successor_box, or an interval map such as the minimal simulating map):
         # no T_data from a partitioned simulating map; the first part of the proof of
         # thesis Thm. 3 uses containment only
+        extra = ()
+        if abs_._box_dyn is not None and abs_._box_dyn is not abs_.sim_map:
+            # an interval map combined with features and g here (MapDynamics)
+            if abs_.features != list(range(X.ndim + U.ndim)):
+                extra += (
+                    Assumption(
+                        "sparsity",
+                        "f depends only on the (x, u) coordinates 'features'",
+                        parameters={"features": list(map(int, abs_.features))},
+                    ),
+                )
+            if abs_._g_bounds is not None:
+                extra += (
+                    Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),
+                )
         g = Guarantee(
             RelationHolds(cells),
-            assumptions=env,
+            assumptions=env + extra,
             sources=(Citation(THESIS, "Thm. 3, first part of the proof (adapted)"),),
             status="new_unproven",
             depends_on=(g_model,),

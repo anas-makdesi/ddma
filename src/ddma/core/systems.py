@@ -132,7 +132,9 @@ class DataDrivenSystem(_SignatureMixin):
     ``successor_box`` or ``box_bounds`` (``features``: the (x, u) coordinates the map takes,
     default all). A grid map such as :class:`ddma.PartitionedSimulatingMap` has neither
     (it is evaluated per cell by :class:`ddma.SymbolicAbstraction`), and these raise
-    TypeError.
+    TypeError; so ``isinstance(t, BoxDynamics)`` (a structural check) is true for every
+    record but says nothing about its model. A model with ``successor_box`` already
+    includes g: setting ``g_bounds`` or ``features`` with one raises ValueError.
     """
 
     state_space: Any
@@ -151,8 +153,6 @@ class DataDrivenSystem(_SignatureMixin):
     def _box_dynamics(self):
         from .dynamics import as_box_dynamics
 
-        if hasattr(self.model, "successor_box"):
-            return as_box_dynamics(self.model)
         return as_box_dynamics(self.model, self.g_bounds, self.features)
 
     def successor_box(self, x_lo, x_hi, u_lo, u_hi) -> tuple:

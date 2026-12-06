@@ -4,7 +4,8 @@ function [lo, hi] = msm_box_bounds(Z, Y, d_lo, d_hi, zlo, zhi, signs)
 %   Y (K x m), disturbance bounds d_lo, d_hi, and boxes [zlo(a, :), zhi(a, :)] (M x n).
 %   Optional signs (m x n, entries -1/0/+1). The lower and upper bounds of S_m grow with z
 %   in the order of each output (TAC 2024, eq. (4)), so the hull is
-%   [S_lo(lower corner), S_hi(upper corner)]; on a cell of a partition it is sigma(q) of
+%   [S_lo(lower corner), S_hi(upper corner)] (proof of TAC 2024, Prop. 2; the hull when
+%   the data are consistent, an enclosure otherwise); on a cell of a partition it is sigma(q) of
 %   TAC 2024, Sec. II-C, eq. (11), i.e. what ddma.fit gives. Python
 %   MinimalSimulatingMap.box_bounds.
 [~, n] = size(Z); m = size(Y, 2);
