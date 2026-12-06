@@ -53,6 +53,35 @@ Synthesis and closed loop
 
 .. autofunction:: simulate
 
+Benchmark suite (``ddma.benchmarks``)
+-------------------------------------
+
+.. automodule:: ddma.benchmarks
+   :no-members:
+
+.. autofunction:: ddma.benchmarks.get
+
+.. autofunction:: ddma.benchmarks.ids
+
+.. autofunction:: ddma.benchmarks.all_benchmarks
+
+.. autoclass:: ddma.benchmarks.Benchmark
+   :members: sample_data
+
+.. autoclass:: ddma.benchmarks.System
+   :members: simulate
+   :special-members: __call__
+
+.. autoclass:: ddma.benchmarks.Box
+   :members: dim, contains, sample
+
+.. autoclass:: ddma.benchmarks.Noise
+   :members: kind, sample
+
+.. autoclass:: ddma.benchmarks.Specification
+
+.. autoclass:: ddma.benchmarks.Source
+
 Safe envelopes without a grid (``ddma.invariance``)
 ---------------------------------------------------
 
