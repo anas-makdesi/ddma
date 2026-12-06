@@ -38,6 +38,13 @@ plus the disturbance bounds $\underline{w}, \overline{w}$. **Every guarantee bel
 assumptions hold.** If the real system is not monotone, or a derivative leaves its bounds, the
 model can exclude the truth and the guarantees are lost.
 
+To check monotonicity from a model: for a continuously differentiable $f$, a sufficient
+condition is that **all** entries of $\partial f/\partial x$ and $\partial f/\partial u$ are
+$\ge 0$, the diagonal of $\partial f/\partial x$ included (Saoud et al. 2026, Sec. II-C; with
+`signs=`, each entry has the sign of its $s_{ij}$). The continuous-time (Kamke) condition, which
+asks this only of the off-diagonal entries ("cooperative" systems), is not enough in discrete
+time: $x^+ = -x$ has no off-diagonal entries and is not monotone.
+
 ## Step 1: the tightest model consistent with the data
 
 For a monotone $f$, the **minimal simulating map** (TAC paper) is
@@ -53,7 +60,9 @@ is a ceiling. Two properties make it the right object:
 
 - **sound**: $F(z) \subseteq S_m(z)$ for every monotone system that could have produced the
   data, so in particular for the true one;
-- **minimal**: no smaller set-valued map has that guarantee.
+- **minimal** (almost everywhere): for almost every $z$, no sound map gives a smaller set
+  (TAC 2024, Def. 4 and Remark 2). Soundness is required at every $z$, so $S_m$ always
+  over-approximates $F$.
 
 Where no data point lies below (above) $z$, the lower (upper) bound is $-\infty$ ($+\infty$).
 
@@ -84,8 +93,9 @@ the abstraction is therefore correct for the real system.
 
 - {func}`~ddma.safety` computes the **maximal controlled invariant set of the abstraction**
   inside a safe set: the cells from which some input keeps every successor inside the set, forever. It returns a
-  {class}`~ddma.Controller` with the allowed input cells of every state cell. For the real
-  system this set is controlled invariant but in general smaller than its maximal one.
+  {class}`~ddma.Controller` with the allowed input cells of every state cell. Its cells form a
+  sound controlled invariant set of the real system, which in general is smaller than the real
+  system's maximal controlled invariant set.
 - {func}`~ddma.reach_avoid` computes the cells that can be driven into a target while avoiding
   a set, with the number of steps.
 
