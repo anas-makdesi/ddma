@@ -65,8 +65,22 @@ Docs and additive code only; no computed result changes.
 | M0.2 | **Notation.** Settle the symbols for the general core and write them into the notation table: `y` is reserved for outputs and the data target $x^+ - g$ gets its own name; $\Delta$ is a transition map and $F$ only a learned set-valued model; relations are sets of (concrete, abstract) pairs; one name each for derivative bounds and for the disturbance. Docs only; the code keywords follow in `M1.6`. | The table covers every symbol used by M1 and by the five shortlisted methods; the docs build. | done [#8](https://github.com/anas-makdesi/ddma/pull/8), [#11](https://github.com/anas-makdesi/ddma/pull/11), [#12](https://github.com/anas-makdesi/ddma/pull/12) |
 | M0.3 | **Benchmark suite skeleton.** A `ddma.benchmarks` package: a `Benchmark` record (dynamics, sets, noise, specification, tags, source, reported numbers) and the first entries taken from the existing reproductions (cruise control in its three paper variants, the controlled Lorenz system, the scalar maps). Concrete types for now (callables and boxes); they become core objects in M1. | Each entry cites its source down to the equation, simulates, and agrees with the reproduction scripts; MATLAB has the same entries. | done [#9](https://github.com/anas-makdesi/ddma/pull/9), [#10](https://github.com/anas-makdesi/ddma/pull/10) |
 | M0.4 | **Concepts page: definitions.** System, simulation, alternating simulation, feedback refinement and their approximate versions, copied from the sources with definition numbers, and the statement of which relation today's abstraction satisfies (thesis, Theorem 3). | Every definition cites its source and number; open questions (is today's abstraction a feedback refinement relation?) are listed as open. | done [#13](https://github.com/anas-makdesi/ddma/pull/13), [#15](https://github.com/anas-makdesi/ddma/pull/15) |
-| M0.5 | **Benchmark entries, deterministic.** Add the remaining deterministic entries of the catalogue whose values are verified (vehicle following, Lotka–Volterra, nonlinear chain, thermal cell, DC-DC boost converter, path planning) and record the open gaps of the others. | As M0.3; unverified values are not entered. | planned |
-| M0.6 | **Comparison harness.** A script and a docs page that run several methods on the same benchmark and report the same metrics: samples used, model and abstraction size, size of the safe or reach set, run time, and the guarantee. First comparison: the models already in ddma (simulating maps, bounded-derivative models, growth maps, envelopes) on the M0.3 entries. | The page is generated in CI from the harness output; adding a method is one registration call. | planned |
+| M0.5 | **Benchmark entries, deterministic.** Add the remaining deterministic entries of the catalogue (vehicle following, Lotka–Volterra, nonlinear chain, thermal cell, DC-DC boost converter, path planning) and record the open gaps of the others. | As M0.3; a value not stated in the source may be entered only as an inferred value, flagged as inferred in the entry's notes, and gaps that cannot be filled are recorded. | done [#18](https://github.com/anas-makdesi/ddma/pull/18) |
+| M0.6 | **Comparison harness.** A script and a docs page that run several methods on the same benchmark and report the same metrics: samples used, model and abstraction size, size of the safe or reach set, run time, and the guarantee. First comparison: the models already in ddma (simulating maps, bounded-derivative models, growth maps, envelopes) on the M0.3 entries. | The page is generated in CI from the harness output; adding a method is one registration call. | done [#19](https://github.com/anas-makdesi/ddma/pull/19) |
+
+Follow-ups from M0, each a small pull request of its own:
+
+- **MATLAB entry point for the comparison harness.** `ddma.comparison` runs in Python only
+  so far; MATLAB gets a way to run it and read its results, as the parity rule asks.
+- **Assume-guarantee entries in the comparison.** The `acc3d_*` benchmark entries are not
+  compared yet; they need a task for assume-guarantee (contract) results.
+- **Method prior knowledge into benchmark records.** The prior knowledge the compared
+  methods use (monotonicity signs, Jacobian bounds, the disturbance set) lives in
+  `ddma.comparison` for now. It moves into the benchmark records once those carry
+  assumptions with their origin (M1.1, M1.5), not earlier.
+- **Embedding envelope on Lotka–Volterra.** `embedding_envelope` certifies no invariant set
+  on `lotka_volterra_2d` in the comparison, while the monotone-embeddings paper reports 279
+  invariant pairs. Find the cause with a reproduction script of that result.
 
 ## M1: Core records and contracts
 
