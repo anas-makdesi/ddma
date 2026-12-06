@@ -1,0 +1,33 @@
+function b = lotka_volterra_2d()
+%LOTKA_VOLTERRA_2D A8: competitive Lotka-Volterra system (embeddings paper, Sec. 7.1).
+%   Same entry as Python's ddma.benchmarks.get('lotka_volterra_2d'), with the
+%   self-competition terms a11 = a22 = 1.2 (see the notes).
+R = 1; A11 = 1.2; A12 = 0.2;
+B = @ddma.benchmarks.box;
+f = @(X, U, W) [X(:, 1) .* (1 + R * (1 - A11 * X(:, 1) - A12 * X(:, 2))) + U(:, 1), ...
+    X(:, 2) .* (1 + R * (1 - A11 * X(:, 2) - A12 * X(:, 1))) + U(:, 2)];
+X = B([0.5 0.5], [1.5 1.5]);
+Ubox = B([-0.1 -0.1], [0.1 0.1]);
+b.id = 'lotka_volterra_2d';
+b.catalogue_id = 'A8';
+b.title = 'Competitive Lotka-Volterra system with control';
+b.system = ddma.benchmarks.make_system(f, 'discrete', 2, 2, 0, ...
+    'state_names', {{'x1', 'x2'}}, 'input_names', {{'u1', 'u2'}});
+b.sets = struct('X', X, 'U', Ubox, 'X_data', X, 'U_data', Ubox);
+b.noise = ddma.benchmarks.make_noise();
+b.spec = struct('kind', 'safety', 'sets', struct('safe', X), 'formula', '', ...
+    'description', 'controlled invariant set in X');
+b.tags = {'bounded_derivatives', 'nonlinear', 'polynomial'};
+b.source = struct('key', 'makdesi2026embeddings', 'location', 'Section 7.1, unnumbered equation', ...
+    'notes', '');
+b.setup = struct('n_data', 200, ...
+    'derivative_bounds', struct('dfi_dxi', [-1.9 0.7], 'dfi_dxj', [-0.3 -0.1], 'dfi_dui', 1), ...
+    'parameters', struct('r1', R, 'r2', R, 'a11', A11, 'a22', A11, 'a12', A12, 'a21', A12));
+b.reported = struct('invariant_pairs', 279, 'time_s', 2.5);
+b.status = 'partial';
+b.notes = {['The printed equation reads x_i (1 + r_i (1 - x_i - a_ij x_j)) and does not use ' ...
+    'a11 = a22 = 1.2, which the paper lists. The printed derivative bound ' ...
+    'df_i/dx_i in [-1.9, 0.7] holds for x_i (1 + r_i (1 - a_ii x_i - a_ij x_j)) on X ' ...
+    '(2 - 2.4 x_i - 0.2 x_j), not for the printed equation ([-1.3, 0.9]); the entry ' ...
+    'uses a_ii. To confirm with the author.']};
+end

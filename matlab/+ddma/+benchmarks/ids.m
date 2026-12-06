@@ -3,7 +3,10 @@ function out = ids(tag)
 %   ddma.benchmarks.ids()            % all entries
 %   ddma.benchmarks.ids('monotone')  % entries tagged 'monotone'
 %   Same entries as Python's ddma.benchmarks.ids.
-out = {'acc2d_l4dc', 'acc3d_adhs', 'acc3d_tac', 'lorenz_tac', 'scalar_map_tac', 'scalar_map_thesis'};
+out = {'acc2d_l4dc', 'acc3d_adhs', 'acc3d_tac', 'acc_force_ifac', 'dcdc_boost', 'lorenz_tac', ...
+    'lotka_volterra_2d', 'nonlinear_chain_10d', 'scalar_map_tac', 'scalar_map_thesis', ...
+    'thermal_two_zone', 'unicycle_mpc_online', 'unicycle_mpc_safe', 'vehicle3d_ct_saoud', ...
+    'vehicle_ct_saoud'};
 if nargin > 0
     keep = false(size(out));
     for k = 1:numel(out)

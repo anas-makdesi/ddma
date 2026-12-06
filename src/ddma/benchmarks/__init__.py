@@ -3,28 +3,50 @@
 Each entry is a :class:`Benchmark` record built by a module ``ddma.benchmarks.<id>`` and
 cites its source down to the equation (keys of ``docs/references.bib``). The entries and
 their IDs follow the benchmark catalogue of the ddma research programme; roadmap items M0.3
-(this skeleton) and M0.5 (further deterministic entries).
+(this skeleton) and M0.5 (further deterministic entries, including continuous-time ones that
+give the vector field).
 
 >>> from ddma import benchmarks
 >>> b = benchmarks.get("lorenz_tac")
 >>> b.system.n_x, b.source.key
 (3, 'makdesi2024datadriven')
->>> benchmarks.ids(tag="monotone")
-['acc2d_l4dc', 'acc3d_adhs', 'acc3d_tac', 'scalar_map_tac']
+>>> benchmarks.ids(tag="linear")
+['dcdc_boost', 'thermal_two_zone']
 """
 
 from collections.abc import Callable
 
-from . import acc2d_l4dc, acc3d_adhs, acc3d_tac, lorenz_tac, scalar_maps
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from . import (
+    acc2d_l4dc,
+    acc3d_adhs,
+    acc3d_tac,
+    acc_force_ifac,
+    dcdc_boost,
+    embedding_examples,
+    lorenz_tac,
+    scalar_maps,
+    thermal_two_zone,
+    unicycle_mpc,
+    vehicle_saoud,
+)
+from ._record import Benchmark, Box, FiniteSet, Noise, Source, Specification, System
 
 _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "acc2d_l4dc": acc2d_l4dc.benchmark,
     "acc3d_adhs": acc3d_adhs.benchmark,
     "acc3d_tac": acc3d_tac.benchmark,
+    "acc_force_ifac": acc_force_ifac.benchmark,
+    "dcdc_boost": dcdc_boost.benchmark,
     "lorenz_tac": lorenz_tac.benchmark,
+    "lotka_volterra_2d": embedding_examples.benchmark_lotka_volterra,
+    "nonlinear_chain_10d": embedding_examples.benchmark_chain,
     "scalar_map_tac": scalar_maps.benchmark_tac,
     "scalar_map_thesis": scalar_maps.benchmark_thesis,
+    "thermal_two_zone": thermal_two_zone.benchmark,
+    "unicycle_mpc_online": unicycle_mpc.benchmark_online,
+    "unicycle_mpc_safe": unicycle_mpc.benchmark_safe,
+    "vehicle3d_ct_saoud": vehicle_saoud.benchmark_3d,
+    "vehicle_ct_saoud": vehicle_saoud.benchmark_2d,
 }
 
 
@@ -51,6 +73,7 @@ def all_benchmarks() -> list[Benchmark]:
 __all__ = [
     "Benchmark",
     "Box",
+    "FiniteSet",
     "Noise",
     "Source",
     "Specification",

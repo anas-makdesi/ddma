@@ -92,6 +92,53 @@ class Box:
 
 
 @dataclass(frozen=True)
+class FiniteSet:
+    """Finite set of points in :math:`\\mathbb{R}^n`, one point per row of ``points``.
+
+    For discrete inputs such as the modes of a switched system. Provides the same members as
+    :class:`Box`: ``dim``, ``contains`` and ``sample``.
+
+    Provisional: this class may change without a deprecation period until roadmap item
+    M1.5, when the benchmark records switch to the core set classes.
+    """
+
+    points: np.ndarray
+
+    def __post_init__(self):
+        pts = np.asarray(self.points, dtype=float)
+        pts = pts.reshape(-1, 1) if pts.ndim == 1 else pts.copy()
+        if pts.ndim != 2 or pts.shape[0] == 0:
+            raise ValueError("points must be a non-empty (k, dim) array")
+        pts.flags.writeable = False
+        object.__setattr__(self, "points", pts)
+
+    @property
+    def dim(self) -> int:
+        """Dimension of the space the points live in."""
+        return self.points.shape[1]
+
+    def contains(self, x) -> np.ndarray:
+        """Whether each row of ``x`` (shape ``(K, dim)`` or ``(dim,)``) is one of the points.
+
+        For a one-dimensional set a scalar or a 1-D array of ``K`` values also works (one
+        answer per value).
+        """
+        x = np.asarray(x, dtype=float)
+        if x.ndim == 0 or (x.ndim == 1 and self.dim == 1):
+            x = x.reshape(-1, 1)
+        return np.any(np.all(x[..., None, :] == self.points, axis=-1), axis=-1)
+
+    def sample(self, rng: np.random.Generator, n: int) -> np.ndarray:
+        """``n`` points drawn uniformly among ``points``, shape ``(n, dim)``."""
+        return self.points[rng.integers(0, len(self.points), n)]
+
+    def __eq__(self, other):
+        return isinstance(other, FiniteSet) and np.array_equal(self.points, other.points)
+
+    __hash__ = None
+
+
+@dataclass(frozen=True)
 class System:
     """A system given by a vectorised callable.
 
@@ -100,7 +147,8 @@ class System:
 
     - ``"discrete"``: the successor :math:`x^+ = f(x, u, w)`; ``tau`` is the sampling period
       when the model was obtained from a continuous-time one (``None`` otherwise).
-    - ``"continuous"``: the vector field :math:`\\dot x = f(x, u, w)` (no entry yet).
+    - ``"continuous"``: the vector field :math:`\\dot x = f(x, u, w)`; ``tau`` is the sampling
+      period the source used to obtain a discrete-time model (``None`` if it used none).
     - ``"map"``: a static set-valued map :math:`F(z) = f(z) + W` with no state
       (``n_x = 0``): ``u`` is the regressor :math:`z` and the value has ``n_r`` columns.
 
@@ -176,7 +224,7 @@ class Noise:
     has one yet). ``distribution`` is the law of :math:`w` for a stochastic system: an object
     with a ``sample(rng, n)`` method. When it is ``None``, :math:`w` is only known to lie in
     ``process`` (worst case); ``data_law`` then records how the source drew :math:`w` to
-    generate data (``"uniform"`` in all the current entries).
+    generate data (``"uniform"``, or ``None`` when the source does not say).
     """
 
     process: Box | None = None
@@ -284,11 +332,16 @@ class Benchmark:
     def sample_data(self, rng: np.random.Generator, n: int):
         """Draw ``n`` transitions as the source did: uniform on the data domains and on W.
 
-        Returns ``(X, U, Xnext)`` for a system with a state (``X`` has ``n_x = 0`` columns for
+        Returns ``(X, U, Xnext)`` for a discrete-time system (``X`` has ``n_x = 0`` columns for
         a static map, and ``Xnext`` holds the map's values). The draw order is state, input,
         disturbance; it does not reproduce the random streams of the reproduction scripts.
         """
         s = self.system
+        if s.time == "continuous":
+            raise NotImplementedError(
+                "sample_data needs a sampled-data model; continuous-time entries give the "
+                "vector field only (sampling period in system.tau)"
+            )
         if s.n_x:
             X = self.sets.get("X_data", self.sets["X"]).sample(rng, n)
             U = self.sets.get("U_data", self.sets["U"]).sample(rng, n)

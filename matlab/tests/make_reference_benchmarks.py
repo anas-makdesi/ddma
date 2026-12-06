@@ -10,10 +10,18 @@ import numpy as np
 from scipy.io import savemat
 
 from ddma import benchmarks
+from ddma.benchmarks import FiniteSet
 
 
 def box(b):
+    if isinstance(b, FiniteSet):
+        return {"points": b.points}
     return {"lo": b.lo[None, :], "hi": b.hi[None, :]}
+
+
+def finite(s):
+    """Whether points can be drawn from set ``s`` (finite sets and bounded boxes)."""
+    return isinstance(s, FiniteSet) or bool(np.all(np.isfinite([s.lo, s.hi])))
 
 
 def main():
@@ -23,7 +31,9 @@ def main():
         s = b.system
         n = 50
         if s.n_x:
-            X, U = b.sets["X"].sample(rng, n), b.sets["U"].sample(rng, n)
+            U_set = b.sets["U"]
+            X = b.sets["X"].sample(rng, n)
+            U = U_set.sample(rng, n) if finite(U_set) else rng.uniform(-1, 1, (n, s.n_u))
         else:
             X, U = np.zeros((n, 0)), b.sets["Z"].sample(rng, n)
         W = b.noise.sample(rng, n)

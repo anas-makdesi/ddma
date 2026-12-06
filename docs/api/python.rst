@@ -75,6 +75,9 @@ Benchmark suite (``ddma.benchmarks``)
 .. autoclass:: ddma.benchmarks.Box
    :members: dim, contains, sample
 
+.. autoclass:: ddma.benchmarks.FiniteSet
+   :members: dim, contains, sample
+
 .. autoclass:: ddma.benchmarks.Noise
    :members: kind, sample
 

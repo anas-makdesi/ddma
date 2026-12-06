@@ -1,0 +1,184 @@
+"""A4 ``vehicle_ct_saoud`` and ``vehicle3d_ct_saoud``: continuous-time vehicle following.
+
+Source: Saoud, Makdesi, Girard, Fribourg [saoud2026complete], Section VI, eqs. (29) to (31),
+Table I. Follower dynamics, eq. (29):
+
+.. math::
+
+    m \\dot v = \\beta(u, v) = \\begin{cases} u - f_0 - f_2 v^2 & v > 0, \\\\
+    \\max(u - f_0, 0) & v = 0, \\end{cases}
+
+with :math:`m = 1370` kg, :math:`f_0 = 51.0709` N, :math:`f_2 = 0.4161` N s²/m²,
+:math:`u \\in [-4031.9, 2687.9]`, :math:`v_{max} = 15` m/s (Table I).
+
+- 2D, eq. (30): :math:`\\dot h = d - v`, :math:`m \\dot v = \\beta(u, v)`; the leader velocity
+  :math:`d \\in [0, v_{max}]` is the disturbance. Specification: safety
+  :math:`((0, +\\infty) \\times [0, v_{max}])`, lower closed for the order
+  :math:`y \\le_2 x \\iff y_1 \\ge x_1, y_2 \\le x_2`.
+- 3D, eq. (31): :math:`\\dot h = v_2 - v_1`, :math:`m \\dot v_1 = \\beta(u, v_1)`,
+  :math:`m \\dot v_2 = \\gamma(d, v_2)`, with :math:`\\gamma` the leader's version of
+  :math:`\\beta` saturated at :math:`0` and :math:`v_{max}`; the leader force
+  :math:`d \\in [u_{min}, u_{max}]` is the disturbance.
+
+The source samples both with :math:`\\tau = 0.5` s but does not say how; the entries give the
+vector field (``time = "continuous"``, ``tau = 0.5``). No reproduction script yet.
+"""
+
+import numpy as np
+
+from ._record import Benchmark, Box, Noise, Source, Specification, System
+
+M, F0, F2 = 1370.0, 51.0709, 0.4161
+U_MIN, U_MAX = -4031.9, 2687.9
+V_MAX, H_MAX, TAU = 15.0, 70.0, 0.5
+
+_NOTES_COMMON = (
+    "The state set X = [0, 70] x [0, 15] is not printed as such. It is read from the grids: "
+    "280 x 60 cells for eta = (0.25, 0.25), and the extended state space of volume 1092.75 "
+    "= 70.5 x 15.5 in Section VI-E. Table I lists d' = 70 m, probably the same bound.",
+    "Table I also lists d1 = 10 m, whose role is not stated (the text uses D = [0, v_max] "
+    "for the leader velocity).",
+    "The source does not say how the discrete-time model with tau = 0.5 s is obtained; the "
+    "entry gives the vector field.",
+    "Eq. (29) defines the follower only for v >= 0; the entry uses the v = 0 branch for v <= 0.",
+)
+
+
+def beta(u, v):
+    """Follower force balance :math:`\\beta(u, v)` of eq. (29) (the ``v = 0`` branch for
+    ``v <= 0``)."""
+    return np.where(v > 0, u - F0 - F2 * v**2, np.maximum(u - F0, 0.0))
+
+
+def gamma(d, v):
+    """Leader force balance :math:`\\gamma(d, v)` of Section VI-C, saturated at 0 and v_max."""
+    inner = d - F0 - F2 * v**2
+    at_zero = np.maximum(d - F0, 0.0)
+    at_max = np.minimum(d - F0 - F2 * V_MAX**2, 0.0)
+    return np.where(v <= 0, at_zero, np.where(v >= V_MAX, at_max, inner))
+
+
+def dynamics_2d(x, u, w):
+    """Vector field of eq. (30) for batches ``x`` (K, 2) = (h, v), ``u`` (K, 1),
+    ``w`` (K, 1) = d."""
+    h_dot = w[:, 0] - x[:, 1]
+    return np.stack([h_dot, beta(u[:, 0], x[:, 1]) / M], axis=1)
+
+
+def dynamics_3d(x, u, w):
+    """Vector field of eq. (31), read with beta(u, v1) and gamma(d, v2), for batches
+    ``x`` (K, 3) = (h, v1, v2), ``u`` (K, 1), ``w`` (K, 1) = d."""
+    h, v1, v2 = x.T
+    return np.stack([v2 - v1, beta(u[:, 0], v1) / M, gamma(w[:, 0], v2) / M], axis=1)
+
+
+def _source():
+    return Source(
+        "saoud2026complete",
+        "Section VI, eqs. (29) to (31), Table I",
+        "model adapted from [saoud2021contract]",
+    )
+
+
+def _parameters():
+    return {"M": M, "f0": F0, "f2": F2, "v_max": V_MAX, "tau": TAU}
+
+
+def benchmark_2d() -> Benchmark:
+    """The 2D vehicle-following benchmark, eq. (30)."""
+    inf = np.inf
+    X = Box([0.0, 0.0], [H_MAX, V_MAX])
+    U = Box([U_MIN], [U_MAX])
+    return Benchmark(
+        id="vehicle_ct_saoud",
+        catalogue_id="A4",
+        title="Continuous-time vehicle following, leader velocity as disturbance",
+        system=System(
+            dynamics_2d,
+            "continuous",
+            n_x=2,
+            n_u=1,
+            n_w=1,
+            tau=TAU,
+            state_names=("h", "v"),
+            input_names=("u",),
+            disturbance_names=("d",),
+        ),
+        sets={"X": X, "U": U},
+        noise=Noise(process=Box([0.0], [V_MAX])),
+        spec=Specification(
+            "safety",
+            {"safe": Box([0.0, 0.0], [inf, V_MAX])},
+            description="h > 0 and v in [0, v_max] (open at h = 0 in the source). The source "
+            "calls it lower closed for the order y <=_2 x iff y1 >= x1, y2 <= x2 because the "
+            "model keeps v >= 0; as a box in R^2 it is not lower closed in v",
+        ),
+        tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
+        source=_source(),
+        setup={
+            "grids": ["20 x 14 states, 10 inputs", "280 x 60 states, 10 inputs (eta = 0.25)"],
+            "data_driven": "70 x 20 states, 10 inputs, 1e4 samples at the maximal disturbance",
+            "order": "y <=_2 x iff y1 >= x1 and y2 <= x2",
+            "parameters": _parameters(),
+        },
+        reported={
+            "epsilon_20x14": [7.0, 7.0],
+            "safe_cells_model_based_70x20": 1172,
+            "safe_cells_data_driven_70x20": 1200,
+            "xi": [0.5, 0.5],
+            "p_s": 2.2878e-5,
+            "beta": 0.1,
+            "N_required": 517939,
+            "monte_carlo_success": [918, 1000],
+        },
+        status="partial",
+        notes=_NOTES_COMMON
+        + (
+            "The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the "
+            "printed p_s, (27) gives N >= 517 932. The printed value is copied.",
+        ),
+    )
+
+
+def benchmark_3d() -> Benchmark:
+    """The 3D vehicle-following benchmark, eq. (31)."""
+    inf = np.inf
+    X = Box([0.0, 0.0, 0.0], [H_MAX, V_MAX, V_MAX])
+    U = Box([U_MIN], [U_MAX])
+    return Benchmark(
+        id="vehicle3d_ct_saoud",
+        catalogue_id="A4",
+        title="Continuous-time vehicle following, leader force as disturbance",
+        system=System(
+            dynamics_3d,
+            "continuous",
+            n_x=3,
+            n_u=1,
+            n_w=1,
+            tau=TAU,
+            state_names=("h", "v1", "v2"),
+            input_names=("u",),
+            disturbance_names=("d",),
+        ),
+        sets={"X": X, "U": U},
+        noise=Noise(process=Box([U_MIN], [U_MAX])),
+        spec=Specification(
+            "safety",
+            {"safe": Box([0.0, 0.0, 0.0], [inf, V_MAX, V_MAX])},
+            description="h > 0 and v1 in [0, v_max], with v2 in [0, v_max] (as for eq. (30))",
+        ),
+        tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
+        source=_source(),
+        setup={"grid": "20 x 14 x 14 states, 10 inputs", "parameters": _parameters()},
+        status="partial",
+        notes=(
+            "Erratum (to confirm): eq. (31) prints m v1' = beta(u, v2) and m v2' = gamma(d, v1). "
+            "The text calls v1 the follower and v2 the leader velocity, and gamma is defined "
+            "on v2; the entry uses beta(u, v1) and gamma(d, v2).",
+            "The source does not print the 3D order or the h range; the entry reuses those "
+            "of the 2D case.",
+            "The source calls d the leader's acceleration, with d in [U_min, U_max] and "
+            "m v2' = gamma(d, v2); the entry calls it the leader force, as its units are.",
+        )
+        + _NOTES_COMMON,
+    )
