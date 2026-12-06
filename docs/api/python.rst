@@ -98,6 +98,7 @@ Guarantees:
 .. autoclass:: ddma.core.RelationHolds
 .. autoclass:: ddma.core.SpecificationSatisfied
 .. autoclass:: ddma.core.ControlledInvariance
+.. autoclass:: ddma.core.ClosedLoopSimulated
 .. autoclass:: ddma.core.ReachSetInclusion
 .. autoclass:: ddma.core.ValueBounds
 .. autoclass:: ddma.core.ErrorBound
@@ -128,6 +129,17 @@ Abstractions:
    :members: guarantee, conditional, overall_confidence, all_assumptions, describe
 .. autoclass:: ddma.core.Method
 .. autofunction:: ddma.core.compose
+
+Controller refinement and the relation falsifier (M1.1b):
+
+.. autofunction:: ddma.core.refine
+.. autoclass:: ddma.core.AbstractController
+.. autoclass:: ddma.core.RefinedController
+   :members: relation, abstract_state, start, answers, choose, update, closed_loop
+.. autofunction:: ddma.core.check_relation
+.. autoclass:: ddma.core.FalsificationReport
+   :members: refuted, describe
+.. autoclass:: ddma.core.Counterexample
 
 Benchmark suite (``ddma.benchmarks``)
 -------------------------------------

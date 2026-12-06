@@ -99,6 +99,11 @@ class Controller:
         ok, first, last = self.abstraction.pair_boxes(np.full(P.size, q), P)
         return ok & (_bad_in_boxes(self._sat, first, last) == 0)
 
+    def allowed_inputs(self, q: int) -> np.ndarray:
+        """Flat indices of the allowed input cells at state cell ``q`` (empty outside the
+        domain): the abstract-controller protocol of :func:`ddma.core.refine`."""
+        return np.flatnonzero(self.allowed_row(int(q)))
+
     @property
     def guarantee(self):
         """What the controller is worth (roadmap M1.1): a :class:`ddma.core.Guarantee` with

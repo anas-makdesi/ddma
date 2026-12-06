@@ -1,0 +1,133 @@
+function rc = refine(ctrl, a)
+%REFINE Refine a controller for a.abstract to one for a.concrete (roadmap M1.1b).
+%   rc = ddma.refine(allowed, a) with allowed the matrix from ddma.safety / ddma.reach_avoid
+%   (allowed(q, p): input cell p allowed at state cell q), or a struct with a handle
+%   allowed_inputs(x_a) (the allowed abstract inputs at x_a), and a = ddma.as_abstraction(..)
+%   or any abstraction record with a relation.
+%
+%   Refused (error) when a has no relation, or its kind does not transfer controllers for
+%   its value of left (a lower abstraction only transfers the negative answer); refused as
+%   not implemented for kinds other than alternating simulation and for epsilon > 0.
+%   With a functional witness (a handle abstract_state) the refined controller is static;
+%   otherwise it carries the abstract state (Tabuada 2009, Sec. 8.2: S_cont x_F S_abs).
+%
+%   rc fields: type 'refined_controller', static, abstraction, guarantee (claim
+%   'closed_loop_simulated', Tabuada 2009, Prop. 8.7, Prop. 6.3; new_unproven when static,
+%   an elementary specialisation), and handles
+%     m = rc.start(x)                 first memory ([] when static)
+%     [u, ua] = rc.choose(x, m, pick) concrete input and the abstract input it answers
+%                                     ([] outside the domain); pick 'center' or 'random'
+%     m = rc.update(m, ua, xnext)     next memory ([] when static)
+%   Static: rc.choose(x, [], 'center') equals ddma.controller_input(A, allowed, x).
+%   Python ddma.core.refine.
+TAB = 'tabuada2009verification';
+r = a.relation;
+if isempty(r), error('ddma:refine', 'the abstraction states no relation, so no controller refines'); end
+t = transfers(r);
+if ~any(strcmp(t, 'control'))
+    error('ddma:refine', ['a ''%s'' relation with left=''%s'' does not transfer controllers; ' ...
+        'a lower abstraction only transfers the negative answer'], r.kind, r.left);
+end
+if ~strcmp(r.kind, 'alternating_simulation')
+    error('ddma:refine', 'no refinement rule for ''%s'' yet (not implemented)', r.kind);
+end
+if any(r.precision.epsilon(:) ~= 0)
+    error('ddma:refine', 'approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented');
+end
+if isempty(r.witness) || isempty(r.interface)
+    error('ddma:refine', 'refinement needs the relation''s witness and interface');
+end
+if (isnumeric(ctrl) || islogical(ctrl)) && ~isempty(ctrl)
+    M = logical(ctrl); allowed = @(q) find(M(q, :));
+elseif isstruct(ctrl) && isfield(ctrl, 'allowed_inputs')
+    allowed = ctrl.allowed_inputs;
+else
+    error('ddma:refine', 'ctrl must be an allowed matrix or a struct with allowed_inputs');
+end
+static = isfield(r.witness, 'abstract_state');
+src = {ddma.citation(TAB, 'Prop. 8.7, Sec. 8.2'), ddma.citation(TAB, 'Def. 6.1, Prop. 6.3')};
+if static
+    g = ddma.guarantee(ddma.claim('closed_loop_simulated'), 'sources', src, ...
+        'status', 'new_unproven', 'depends_on', a.guarantees, 'note', ...
+        ['static refinement through the functional witness q: condition 3 forces the next ' ...
+         'abstract state of Tabuada''s refined controller to be q(x_c''), so it need not be ' ...
+         'stored [elementary, not yet in a cited source]; the interface must return only ' ...
+         'inputs that answer u_a']);
+else
+    if ~isfield(a.abstract, 'successors')
+        error('ddma:refine', 'a dynamic refinement needs abstract successors (finite dynamics)');
+    end
+    g = ddma.guarantee(ddma.claim('closed_loop_simulated'), 'sources', src, ...
+        'depends_on', a.guarantees, 'note', ['refined controller S_cont x_F S_abs of ' ...
+        'Tabuada 2009, Sec. 8.2, with a memoryless abstract controller']);
+end
+rc = struct('type', 'refined_controller', 'static', static, 'abstraction', a, 'guarantee', g);
+rc.allowed_inputs = allowed;
+rc.start = @(x) start_memory(r, a, allowed, static, x);
+rc.choose = @(x, m, pick) choose(r, allowed, static, x, m, pick);
+rc.update = @(m, ua, xn) update_memory(r, a, allowed, static, m, ua, xn);
+end
+
+function t = transfers(r)
+k = ddma.relation_kind(r.kind);
+t = side(k, r.left);
+if r.two_sided
+    if strcmp(r.left, 'abstract'), o = 'concrete'; else, o = 'abstract'; end
+    t = [t, side(k, o)];
+end
+end
+
+function t = side(k, s)
+t = {};
+if isfield(k.transfers, s) && iscell(k.transfers.(s)), t = k.transfers.(s)(:)'; end
+end
+
+function m = start_memory(r, a, allowed, static, x)
+m = [];
+if static, return, end
+m = pick_state(r.witness, allowed, x, 1:a.abstract.state_space.n);
+end
+
+function xa = pick_state(w, allowed, x, cand)
+xa = [];
+for c = cand(:)'
+    if w.contains(x, c)
+        if isempty(xa), xa = c; end
+        if ~isempty(allowed(c)), xa = c; return, end
+    end
+end
+end
+
+function [u, ua] = choose(r, allowed, static, x, m, pick)
+u = []; ua = [];
+if nargin < 6 || isempty(pick), pick = 'center'; end
+if static
+    xa = ddma.internal.witness_image(r.witness, x);
+else
+    xa = m;
+end
+if isempty(xa), return, end
+ps = allowed(xa);
+if isempty(ps), return, end
+switch pick
+    case 'center', k = 1;
+    case 'random', k = ddma.internal.rand_int(1, numel(ps));
+    otherwise, error('ddma:refine', 'pick must be ''center'' or ''random''');
+end
+ua = ps(k);
+ans_ = r.interface.concrete_inputs(x, xa, ua);
+if isstruct(ans_) && isfield(ans_, 'type') && strcmp(ans_.type, 'box')
+    if strcmp(pick, 'random'), u = ans_.sample(1); else, u = 0.5 * (ans_.lo + ans_.hi); end
+else
+    u = ans_;
+end
+end
+
+function m = update_memory(r, a, allowed, static, m, ua, xn)
+if static, m = []; return, end
+m = pick_state(r.witness, allowed, xn, a.abstract.successors(m, ua));
+if isempty(m)
+    error('ddma:refine', ['no abstract successor is related to the measured concrete ' ...
+        'state: the relation does not hold here (a counterexample to condition 3)']);
+end
+end

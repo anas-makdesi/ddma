@@ -38,6 +38,7 @@ __all__ = [
     "RelationHolds",
     "SpecificationSatisfied",
     "ControlledInvariance",
+    "ClosedLoopSimulated",
     "ReachSetInclusion",
     "ValueBounds",
     "ErrorBound",
@@ -192,6 +193,21 @@ class ControlledInvariance:
     disturbance in its support) and lies in the safe set it was computed for."""
 
     kind: str = field(default="controlled_invariance", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ClosedLoopSimulated:
+    """The closed loop of the concrete system with a refined controller is simulated by the
+    closed loop of the abstract system with the abstract controller, so every output
+    behaviour of the first is one of the second and every specification on output
+    behaviours that the abstract closed loop meets transfers (Tabuada 2009, Prop. 6.3,
+    Prop. 8.7 and Sec. 8.2)."""
+
+    kind: str = field(default="closed_loop_simulated", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
