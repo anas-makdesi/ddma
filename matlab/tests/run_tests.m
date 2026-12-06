@@ -241,8 +241,9 @@ if isfield(R, 'par')
     ok = ok && isequal(ddma.cells_meeting(p.Xedges, [-0.2, -1.0], [0.0, 0.0]), logical(q.meeting(:)));
     nfail = nfail + check(ok, 'simulate, cells_meeting');
     % derivative-bound estimation (same pairs): both LP solutions optimal, same w rule
-    pr = struct('a1', q.est_a1(:), 'b1', q.est_b1(:), 'a2', q.est_a2(:), 'b2', q.est_b2(:));
-    [a_lo, a_hi, w] = ddma.estimate_derivative_bounds(q.est_Z, q.est_Y, [], [], 1, pr);
+    pr = struct('a1', q.est_a1(:), 'b1', q.est_b1(:), 'a2', q.est_a2(:), 'b2', q.est_b2(:), ...
+                'n_scenarios', q.est_n_scenarios);
+    [a_lo, a_hi, w, est_info] = ddma.estimate_derivative_bounds(q.est_Z, q.est_Y, [], [], 1, pr);
     dz = q.est_Z(pr.a1, :) - q.est_Z(pr.b1, :); P1 = max(dz, 0); N1 = min(dz, 0);
     dY = q.est_Y(pr.a1, :) - q.est_Y(pr.b1, :);
     ok = true; worst = 0;
@@ -253,7 +254,8 @@ if isfield(R, 'par')
         worst = max([worst, max(abs(a_lo(i, :) - q.est_a_lo(i, :))), max(abs(a_hi(i, :) - q.est_a_hi(i, :)))]);
     end
     ok = ok && max(abs(w - q.est_w)) <= 1e-6 + 2 * worst * 4 && ...
-         abs(ddma.scenario_confidence(20000, 1e-6) - q.conf) < 1e-15;
+         est_info.n_scenarios == q.est_n_scenarios && ...
+         abs(ddma.scenario_confidence(est_info.n_scenarios, 1e-6) - q.conf) < 1e-15;
     nfail = nfail + check(ok, sprintf('estimate_derivative_bounds (same optimum; max coefficient diff %.1e)', worst));
     % GrowthMap, compact maps, map update, minimal-map extras, data partition
     G = ddma.growth_map(q.est_Z(1:500, :), q.est_Y(1:500, 1), q.gm_edges, [-2 0.5], [2 0.5], -0.01, 0.01);

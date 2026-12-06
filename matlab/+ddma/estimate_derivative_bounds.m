@@ -1,23 +1,55 @@
-function [a_lo, a_hi, w] = estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs)
+function [a_lo, a_hi, w, info] = estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs, n_lp_points)
 %ESTIMATE_DERIVATIVE_BOUNDS Derivative and disturbance bounds from data (TAC Sec. IV).
-%   [a_lo, a_hi, w] = ddma.estimate_derivative_bounds(Z, Y) with data Y(k, :) in
-%   f(Z(k, :)) + [-w, w]. Random pairs of samples are drawn; for each output i the linear
-%   program (32) on n_lp_pairs pairs (default 50000) gives the derivative bounds
-%   a_lo(i, :), a_hi(i, :), then (33) on n_w_pairs fresh pairs (default 1e6) gives w(i).
+%   [a_lo, a_hi, w, info] = ddma.estimate_derivative_bounds(Z, Y) with independent data
+%   Y(k, :) in f(Z(k, :)) + [-w, w]. The K points are split at random into two disjoint
+%   parts (the paper's D' and D''). Step 1, the linear program (32), runs on n_lp_pairs
+%   (default 50000) random pairs of the n_lp_points points of D' (default
+%   min(floor(K/2), 2*n_lp_pairs)) and gives a_lo(i, :), a_hi(i, :). Step 2, eq. (33), sets
+%   w(i) from the K'' = K - n_lp_points points of D'': a fixed disjoint matching of
+%   N = floor(K''/2) pairs, then random pairs of D'' up to n_w_pairs pairs in all
+%   (default 1e6; none if n_w_pairs <= N).
+%   info.n_scenarios = N is the number for ddma.scenario_confidence and
+%   ddma.estimated_bounds_assumptions (Prop. 9 needs independent pairs, so not n_w_pairs;
+%   that the extra pairs keep the guarantee is ddma's own argument, see the Concepts page).
 %   w_weight (default 1) multiplies the disturbance term of the LP cost (the original
-%   experiments used 50); any value keeps the guarantee of Proposition 9, which concerns
-%   only the second step. pairs (optional) fixes the pairs: struct with 1-based index
-%   vectors a1, b1 (first step) and a2, b2 (second step).
-%   a_lo, a_hi: m x n; w: 1 x m (disturbance interval [-w, w]). See
-%   ddma.scenario_confidence for the probabilistic guarantee. Needs linprog or glpk.
+%   experiments used 50); any value keeps the guarantee, because step 1 uses other points.
+%   pairs (optional) fixes the pairs: struct with 1-based index vectors a1, b1 (step 1),
+%   a2, b2 (step 2) and n_scenarios (the first n_scenarios rows of a2, b2 are the
+%   matching; they must be distinct points not used in a1, b1; 0 or absent: no guarantee).
+%   info.lp_pairs = [a1 b1], info.w_pairs = [a2 b2]. a_lo, a_hi: m x n; w: 1 x m
+%   (disturbance interval [-w, w]). Needs linprog or glpk.
 %   Same as the Python estimate_derivative_bounds.
 [K, n] = size(Z); m = size(Y, 2);
+if size(Y, 1) ~= K
+    error('ddma:estimate_derivative_bounds', 'Z has %d rows but Y has %d', K, size(Y, 1));
+end
 if nargin < 3 || isempty(n_lp_pairs), n_lp_pairs = 50000; end
 if nargin < 4 || isempty(n_w_pairs), n_w_pairs = 1000000; end
 if nargin < 5 || isempty(w_weight), w_weight = 1; end
 if nargin < 6 || isempty(pairs)
-    ri = @(n) ddma.internal.rand_int(1, K, n, 1);
-    pairs = struct('a1', ri(n_lp_pairs), 'b1', ri(n_lp_pairs), 'a2', ri(n_w_pairs), 'b2', ri(n_w_pairs));
+    if nargin < 7 || isempty(n_lp_points), n_lp_points = min(floor(K / 2), 2 * n_lp_pairs); end
+    if n_lp_points < 2 || K - n_lp_points < 2
+        error('ddma:estimate_derivative_bounds', ...
+              'need at least 2 points for each step; got K = %d, n_lp_points = %d', K, n_lp_points);
+    end
+    [~, perm] = sort(rand(K, 1));
+    D1 = perm(1:n_lp_points); D2 = perm(n_lp_points + 1:end);
+    N = floor(numel(D2) / 2);
+    ri = @(hi, c) ddma.internal.rand_int(1, hi, c, 1);
+    a1 = D1(ri(n_lp_points, n_lp_pairs)); b1 = D1(ri(n_lp_points, n_lp_pairs));
+    n_extra = max(n_w_pairs - N, 0);
+    a2 = [D2(1:2:2 * N); D2(ri(numel(D2), n_extra))];
+    b2 = [D2(2:2:2 * N); D2(ri(numel(D2), n_extra))];
+    pairs = struct('a1', a1, 'b1', b1, 'a2', a2, 'b2', b2, 'n_scenarios', N);
+end
+if ~isfield(pairs, 'n_scenarios'), pairs.n_scenarios = 0; end
+N = pairs.n_scenarios;
+if N > 0
+    M = [pairs.a2(1:N); pairs.b2(1:N)];
+    if numel(unique(M)) ~= 2 * N || any(ismember(M, [pairs.a1(:); pairs.b1(:)]))
+        error('ddma:estimate_derivative_bounds', ...
+              'the first n_scenarios step-2 pairs must use distinct points not used in step 1');
+    end
 end
 dz1 = Z(pairs.a1, :) - Z(pairs.b1, :); P1 = max(dz1, 0); N1 = min(dz1, 0);
 dz2 = Z(pairs.a2, :) - Z(pairs.b2, :); P2 = max(dz2, 0); N2 = min(dz2, 0);
@@ -37,4 +69,6 @@ for i = 1:m
     slack = dY2(:, i) - P2 * a_hi(i, :)' - N2 * a_lo(i, :)';
     w(i) = max(0.5 * max(slack), 0);
 end
+info = struct('n_scenarios', N, 'lp_pairs', [pairs.a1(:), pairs.b1(:)], ...
+              'w_pairs', [pairs.a2(:), pairs.b2(:)]);
 end

@@ -157,38 +157,42 @@ def _model_guarantee_of(model) -> Guarantee:
     )
 
 
-@renamed_keywords(a_lo="J_lo", a_hi="J_hi")
-def estimated_bounds_assumptions(n_w_pairs: int, beta: float, m: int, J_lo, J_hi, w) -> tuple:
+@renamed_keywords(a_lo="J_lo", a_hi="J_hi", n_w_pairs="n_scenarios")
+def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_hi, w) -> tuple:
     """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
 
-    TAC 2024, Prop. 9: with probability at least :math:`1 - \\beta` over the draw of the
-    pairs, a fresh independent pair satisfies the growth inequality (31) of the estimated
-    bounds with probability at least :math:`\\beta^{1/n_p}` (``n_p = n_w_pairs``). The
-    statement is per output, so ``m`` outputs give :math:`1 - m\\beta` by the union bound, and
-    the violation level of all outputs together is at most
-    :math:`m (1 - \\beta^{1/n_p})` by the same bound.
-    It does not say that the bounds hold everywhere, so the record is uncertified and a
-    worst-case result built on it is conditional. ddma draws the pairs with replacement
-    from one data set, while Prop. 9 assumes independent pairs, so even the stated
-    confidence holds at most for the empirical distribution (core spec review finding).
+    TAC 2024, Prop. 9: with probability at least :math:`1 - \\beta` over the data, a fresh pair
+    of independent samples satisfies the growth inequality (31) of the estimated bounds with
+    probability at least :math:`\\beta^{1/N}`. ``n_scenarios`` is :math:`N`, the number of
+    independent pairs of the second step: :math:`\\lfloor K''/2 \\rfloor` for
+    :func:`ddma.estimate_derivative_bounds` (``full_output=True`` returns it), not the number
+    of pairs drawn. That the extra pairs ddma adds keep the statement is ddma's own argument
+    (new, see the Concepts page). The statement is per output, so ``m`` outputs give
+    :math:`1 - m\\beta` by the union bound, and the violation level of all outputs together
+    is at most :math:`m (1 - \\beta^{1/N})` by the same bound. It assumes independent,
+    identically distributed data points. It does not say that the bounds hold everywhere,
+    so the record is uncertified and a worst-case result built on it is conditional.
     """
+    N = int(n_scenarios)
+    if N < 1:
+        raise ValueError("n_scenarios must be at least 1")
     conf = max(0.0, 1.0 - m * float(beta))
     return (
         Assumption(
             "growth_inequality",
-            "a fresh pair satisfies the growth inequality (31) of the estimated Jacobian and "
-            "disturbance bounds",
+            "a fresh pair of independent samples satisfies the growth inequality (31) of the "
+            "estimated Jacobian and disturbance bounds",
             origin="estimated",
             parameters={
                 "J_lo": _arr(J_lo),
                 "J_hi": _arr(J_hi),
                 "w": _arr(w),
-                "n_w_pairs": int(n_w_pairs),
+                "n_scenarios": N,
                 "beta": float(beta),
             },  # fmt: skip
             certified=False,
             confidence=conf,
-            violation=min(1.0, m * (1.0 - float(beta) ** (1.0 / int(n_w_pairs)))),
+            violation=min(1.0, m * (1.0 - float(beta) ** (1.0 / N))),
             source=Citation(TAC, "Prop. 9"),
         ),
     )

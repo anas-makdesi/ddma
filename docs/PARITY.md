@@ -22,8 +22,8 @@ Since roadmap item M1.6 the Python keywords follow the notation table of the Con
 | `.update(X, U, Xn)` | `S = ddma.bd_update(S, Z, Y)` | ≤ 1e-9 |
 | `.update_local(X, U, Xn, window)` | `S = ddma.bd_update_local(S, Z, Y, window)` | ≤ 1e-9 |
 | `GrowthMap(...)`, `.bounds`, `.f_bounds` | `ddma.growth_map(Z, y, edges, g_lo, g_hi, d_lo, d_hi, local, final)`, `ddma.bounds`, `ddma.f_bounds` | ≤ 1e-9 |
-| `estimate_derivative_bounds(Z, R, n_lp_pairs, n_w_pairs, w_weight=)` | `ddma.estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs)` | same LP optimum on the same pairs |
-| `scenario_confidence(n, beta)` | `ddma.scenario_confidence(n, beta)` | exact |
+| `estimate_derivative_bounds(Z, R, n_lp_pairs, n_w_pairs, w_weight=, n_lp_points=, full_output=)` | `[a_lo, a_hi, w, info] = ddma.estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs, n_lp_points)` (`info.n_scenarios`, `info.lp_pairs`, `info.w_pairs`; `pairs.n_scenarios` marks the matching) | same LP optimum on the same pairs (split and draws differ: different random generators) |
+| `scenario_confidence(n_scenarios, beta)` | `ddma.scenario_confidence(n_scenarios, beta)` | exact |
 
 The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (`ddma.transitions_to_data`); the known part g goes to `ddma.abstraction` as `g_bounds`.
 

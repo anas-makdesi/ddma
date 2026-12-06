@@ -21,7 +21,7 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **TAC V-A**, Fig. 10: µ vs partition size (10⁶ points) | µ from ≈ 18 down to ≈ 2.7 at 10⁴ cells; 0.3–0.65 s | µ = 15.4 → 2.70 at 10,201 cells; 0.05–0.09 s | ✅ reproduced |
 | **TAC V-A**, Fig. 8: map contains F | visual | contains F at 200,000 random queries | ✅ |
 | **TAC V-B**, cruise control, 10⁶ points, 51⁴ grid | fit 0.633 s; controllable set (Fig. 11) | fit 0.47 s on 4-D grid (0.10 s on the (v_f, u) grid); abstraction 0.20 s; synthesis 0.24 s; 27.9 % of the safe cells; **0 violations** | ✅ reproduced |
-| **TAC V-C**, Lorenz: derivative bounds (scenario LP) | J and w table | Close to the table: e.g. J₂₁ ∈ [0.183, 0.372] (paper [0.185, 0.377], true [0.18, 0.38]); w·T₀ = [0.003, 0.047, 0.035] (paper [0.005, 0.059, 0.058]) | ✅ with the LP weighting of note 3 |
+| **TAC V-C**, Lorenz: derivative bounds (scenario LP) | J and w table | Close to the table: e.g. J₂₁ ∈ [0.183, 0.378] (paper [0.185, 0.377], true [0.18, 0.38]); w·T₀ = [0.002, 0.033, 0.030] (paper [0.005, 0.059, 0.058]); Prop. 9 with N = 950,000 independent pairs: violation ≤ 1.45·10⁻⁵ at β = 10⁻⁶ (paper < 2·10⁻⁵) | ✅ with the LP weighting of note 3 |
 | **TAC V-C**, Lorenz: abstraction + invariant | 10⁸ points, 101⁴ cells, 929 s; invariant (Fig. 12) | **Same size** (10⁸ points, 104 M cells) on an 8 GB machine: model 149 s + abstraction 4.6 s = 154 s; invariant 7.7 s (50 s before v0.3); invariant = 80 % of the cells; **0 violations**; peak memory 4.3 GB | ✅ reproduced at full scale |
 | **ADHS**, Fig. 3: µ vs number of data points | µ ≈ 2500 → 1700, 150–650 s per abstraction | With the settings of the original experiment scripts (note 2): their saved output is 4010 → 3280, ddma gives 3888 → 3158; 0.02–0.15 s | ✅ matches the original scripts |
 | **ADHS**, Fig. 5: µ vs partition size (10⁴ points) | decreasing, 3.5·10⁴ → 0.5·10⁴ | decreasing, 4.6·10⁴ → 806 | ✅ trend reproduced (values depend on the settings, note 2) |
@@ -43,9 +43,9 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 - The absolute values of µ depend on these choices (partition, input range, and how cells next to the unbounded outer cells are counted). Varying them gives curves in the range of the published figure (2700–3000 → 2200–2500).
 
 **3. Lorenz: weight of the disturbance term in the LP.**
-- The scenario LP that estimates the derivative and disturbance bounds weighs the disturbance term. `ddma.estimate_derivative_bounds` exposes this weight as `w_weight` (1 is equation (32)). The reproduction uses 50, as in the original experiment code: this gives bounds close to the paper's table and the 65 % invariant set above.
-- With `w_weight=1` the derivative bounds are very close to the true ones but the disturbance bounds are larger (w·T₀ = [0.005, 0.068, 0.110]), and the invariant set at 51⁴ cells is empty.
-- The guarantee of Proposition 9 holds for any weight; the weight only trades derivative bounds against disturbance bounds.
+- The scenario LP that estimates the derivative and disturbance bounds weighs the disturbance term. `ddma.estimate_derivative_bounds` exposes this weight as `w_weight` (1 is equation (32)). The reproduction uses 50, as in the original experiment code: this gives bounds close to the paper's table and the 67 % invariant set at 51⁴ cells.
+- With `w_weight=1` the derivative bounds are very close to the true ones but the disturbance bounds are larger (w·T₀ = [0.005, 0.061, 0.045]); the invariant set at 51⁴ cells covers 63.6 % of the cells. (Before `estimate_derivative_bounds` split the data between its two steps it was empty, with w·T₀ = [0.005, 0.068, 0.110]: the result is sensitive to the random pairs.)
+- The guarantee of Proposition 9 holds for any weight, because the LP uses other data points than the disturbance step; the weight only trades derivative bounds against disturbance bounds.
 - With the *true* bounds, the invariant set at 51⁴ cells covers 71 % of the cells.
 
 **4. Lorenz at full scale on an 8 GB machine.** Done naively, 101⁴ cells × 3 outputs × 2 maps needs about 10 GB as float64. Three changes bring the peak down to 4.3 GB:
@@ -77,7 +77,7 @@ Command: `python reproductions/tac_lorenz.py --full`.
 - `tac_fig9_fig10.png`: time and µ curves.
 - `tac_fig11.png`: 3-D controllable set; `tac_fig11_slices.png`: slices.
 - `tac_fig12_w50_full_3d.png`: Lorenz invariant set at full scale.
-- `tac_fig12_w1.png`, `tac_fig12_w1_slices.png`: the same with `w_weight=1` (equation (32) as written). The set is **empty** (note 3), and the figures say so; they show the effect of the weight.
+- `tac_fig12_w1.png`, `tac_fig12_w1_slices.png`: the same with `w_weight=1` (equation (32) as written). They show the effect of the weight (note 3).
 - `adhs_fig3_fig5.png`, `adhs_fig6.png`: ADHS curves and 3-D controllable set.
 - `l4dc_fig5.png`: L4DC invariant set with the data points.
 - `thesis_fig3_5.png`: F and the transparent staircase bounds of approach 5, with a zoom where the steps are visible (as `tac_fig8.png`); `thesis_fig3_6_to_3_9.png`: µ and time curves of the five approaches.

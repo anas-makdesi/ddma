@@ -345,16 +345,16 @@ x0 = Xp.cell_centers(Xp.all_indices()[np.flatnonzero(ctrl.domain)[:1]])[0]
 xs, us = simulate(plant, ctrl, x0, 40, pick="center")
 par["sim_x0"], par["sim_xs"], par["sim_us"] = x0, xs, us
 par["meeting"] = lazy.cells_meeting([-0.2, -1.0], [0.0, 0.0]).reshape(Xp.shape)
-# derivative-bound estimation with fixed pairs (indices drawn as the Python function does)
+# derivative-bound estimation with fixed pairs (the indices the Python function drew)
 Kd = 4000
 Zd = rng.uniform(-1, 1, (Kd, 2))
 Yd = np.stack([np.sin(2 * Zd[:, 0]) + 0.5 * Zd[:, 1], Zd[:, 0] * Zd[:, 1]], 1)
 Yd = Yd + rng.uniform(-0.01, 0.01, Yd.shape)
 r1 = np.random.default_rng(11)
-a_lo, a_hi, w = estimate_derivative_bounds(Zd, Yd, 3000, 20000, rng=r1, w_weight=1.0)
-r2 = np.random.default_rng(11)
-pa1, pb1 = r2.integers(0, Kd, 3000), r2.integers(0, Kd, 3000)
-pa2, pb2 = r2.integers(0, Kd, 20000), r2.integers(0, Kd, 20000)
+a_lo, a_hi, w, est_info = estimate_derivative_bounds(
+    Zd, Yd, 3000, 20000, rng=r1, w_weight=1.0, full_output=True
+)
+(pa1, pb1), (pa2, pb2) = est_info["lp_pairs"], est_info["w_pairs"]
 par.update(
     est_Z=Zd,
     est_Y=Yd,
@@ -362,10 +362,11 @@ par.update(
     est_b1=pb1 + 1.0,
     est_a2=pa2 + 1.0,
     est_b2=pb2 + 1.0,
+    est_n_scenarios=float(est_info["n_scenarios"]),
     est_a_lo=a_lo,
     est_a_hi=a_hi,
     est_w=w,
-    conf=scenario_confidence(20000, 1e-6),
+    conf=scenario_confidence(est_info["n_scenarios"], 1e-6),
 )
 # GrowthMap, compact maps, map update, minimal-map extras, data partition
 P2 = RectangularPartition.uniform([-1, -1], [1, 1], [9, 7])

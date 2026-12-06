@@ -371,7 +371,8 @@ def _needs_scipy(b):
     parameters={
         "method": "growth",
         "n_lp_pairs": "options, default 5,000",
-        "n_w_pairs": "options, default 100,000",
+        "n_w_pairs": "options, default 100,000 (step-2 pairs in all; Prop. 9 counts only "
+        "the disjoint matching, N = floor(K''/2))",
     },
     description="as ddma.symbolic.bounded_derivatives, with Jacobian and disturbance bounds "
     "estimated from the same data (TAC 2024, Sec. IV)",
@@ -416,8 +417,9 @@ def _sym_bdm_est(b, ctx):
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
         "that a fresh pair of samples violates the growth inequality, not the bounds "
-        "everywhere; the pairs are drawn with replacement from the model's own data, "
-        "while Prop. 9 assumes i.i.d. samples and a separate data set for the bounds",
+        "everywhere; the bounds are estimated on a split of the model's own data (LP and "
+        "w steps on disjoint points, Prop. 9 with N = floor(K''/2) independent pairs), "
+        "assuming i.i.d. samples",
     )
     return Outcome(g, res, m, "winning cells", notes)
 
