@@ -576,6 +576,9 @@ def test_lotka_volterra_reproduction(repro):
     np.testing.assert_allclose(
         [Jlo[0, 0], Jhi[0, 0], Jlo[0, 1], Jhi[0, 1]], [-1.9, 0.7, -0.3, -0.1]
     )
+    pub = m.envelope(*m.published_data())
+    assert pub.n_boxes == 279  # the published count, with the author's seed
+    assert m.violations(pub, np.random.default_rng(1)) == 0 and m.exact_margin(pub) >= 0
     env = m.envelope(*m.data(0))
     assert env.n_boxes == 202
     assert m.violations(env, np.random.default_rng(1)) == 0
