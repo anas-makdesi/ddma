@@ -54,8 +54,10 @@ core struct.
 | `lorenz_tac` | A6 | controlled Lorenz system, Euler step $T_0 = 0.01$ | $w \in [-0.5, 0.5]^3$, through $T_0$ | maximal controlled invariant in $X$ | TAC 2024, Sec. V-C, eq. (40) |
 | `scalar_map_tac` | A7 | static monotone map on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | TAC 2024, Sec. V-A, eq. (37) |
 | `scalar_map_thesis` | A7 | static map with bounded derivatives on $[-\pi, \pi]^2$ | $w \in [-0.1, 0.1]$ | none (fitting) | thesis, Sec. 3.4, eq. (3.36) |
-| `lotka_volterra_2d` | A8 | competitive Lotka-Volterra, $n_x = n_u = 2$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.1 |
-| `nonlinear_chain_10d` | A9 | ring of ten coupled nonlinear units | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2 |
+| `lotka_volterra_2d` | A8 | competitive Lotka-Volterra as printed, $n_x = n_u = 2$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.1 |
+| `lotka_volterra_2d_euler` | A8 | the same as the code ran it: Euler step $\Delta t = 0.1$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.1; `reproductions/ifac_embeddings_lv.py` |
+| `nonlinear_chain_10d` | A9 | ring of ten coupled nonlinear units as printed, $u \in [-0.1, 0.1]^{10}$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2 |
+| `nonlinear_chain_10d_open` | A9 | the same as the code ran it: an open chain ($x_0 = x_{N+1} = 0$) | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2; author's script |
 | `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
@@ -66,6 +68,19 @@ records: `b.system.rhs(x, u, w)` is the vector field, and `b.setup["tau"]` the s
 period the source used (when it gives one). They do not draw data (`sample_data` raises): the
 source does not always say how it discretised. `b.system.sample(tau)` gives a numerical
 sampled model for simulation and data, which is not part of the source's experiment.
+
+Initial sets: `b.sets["X0"]` is the system's initial set (`b.system.initial`; static maps
+have none). It is the source's initial set where the source states one, and then
+`b.setup["X0_source"]` says where; elsewhere it is $X$, the default of the core `System`
+(a ddma convention). Of the current entries only `unicycle_mpc_safe` has one: the start
+position $(0.3, 0.3)$ with the heading free in $[-\pi/2, \pi/2]$. The set $S_0$ of the
+thermal example is a certified result (its area is in `reported`), not a given initial set.
+
+Printed model and model run: where the source's code ran another model than the one printed
+(confirmed by the author), both are entries, so methods can be compared on either: the
+printed one keeps the paper's equation, and the one that was run carries the reported
+numbers (`lotka_volterra_2d` / `lotka_volterra_2d_euler`, `nonlinear_chain_10d` /
+`nonlinear_chain_10d_open`).
 
 Deviations from the printed sources are recorded in each entry's `notes`:
 
@@ -93,20 +108,33 @@ Deviations from the printed sources are recorded in each entry's `notes`:
 - `lotka_volterra_2d`: the printed equation omits the self-competition terms
   $a_{11} = a_{22} = 1.2$ that the paper lists. Only with them does the printed derivative
   bound $\partial f_i / \partial x_i \in [-1.9, 0.7]$ hold (and is tight) on $X$; the entry
-  uses them. To confirm with the author.
-- `vehicle3d_ct_saoud`: eq. (31) prints $\beta(u, v_2)$ and $\gamma(d, v_1)$; the text
-  makes $v_1$ the follower and $v_2$ the leader, so the entry uses $\beta(u, v_1)$ and
-  $\gamma(d, v_2)$. To confirm with the author.
+  uses them. The paper's code ran an Euler step $\Delta t = 0.1$ of these equations
+  (confirmed by the author): that is `lotka_volterra_2d_euler`, whose derivative bounds are
+  the exact ranges for $\Delta t = 0.1$ and which carries the reported 279 pairs. The
+  printed model is the case $\Delta t = 1$, on which the method certifies nothing.
+- `nonlinear_chain_10d`: the paper says the indices are taken modulo $N$ (a ring) and gives
+  no input set. The author's script uses $u \in [-0.1, 0.1]^{10}$ (both entries use it) and
+  an open chain with $x_0 = x_{N+1} = 0$ (`nonlinear_chain_10d_open`, which carries the
+  reported time).
+- `vehicle3d_ct_saoud`: eq. (31) prints $\beta(u, v_2)$ and $\gamma(d, v_1)$, a swap: the
+  text right after it makes $v_1$ the follower (with $\beta$ of (29)) and $v_2$ the leader,
+  and defines $\gamma$ on $v_2$. The entry uses $\beta(u, v_1)$ and $\gamma(d, v_2)$.
+- `vehicle_ct_saoud`, `vehicle3d_ct_saoud`: Table I, taken from Saoud, Girard, Fribourg
+  2021, lists $d_1 = 10$ m, which the paper does not use: its specification is $h > 0$, and
+  its $d_1$ is the lower bound of the disturbance set $D = [d_1, d_2]$ (here $[0, v_{max}]$
+  or $[U_{min}, U_{max}]$). The state set $[0, 70] \times [0, 15]$ comes from $d' = 70$ m and
+  $v_{max} = 15$ m/s (Table I), the grids and the extended volume $70.5 \times 15.5$.
 
 ### Partial entries: what is missing
 
 | ID | missing in the source |
 |---|---|
 | `acc2d_l4dc` | input set (taken from the original experiment script) |
-| `vehicle_ct_saoud`, `vehicle3d_ct_saoud` | state set (read from the grid sizes and a reported volume), role of $d_1 = 10$ m in Table I, the discretisation used for $\tau = 0.5$ |
+| `vehicle_ct_saoud`, `vehicle3d_ct_saoud` | state set as a set (read from Table I, the grids and a reported volume); the discretisation used for $\tau = 0.5$ |
 | `acc_force_ifac` | how the Euler step treats the velocity saturations (the entry clips the velocities, which keeps the step monotone); the symbol $a$ in eq. (16) |
 | `lotka_volterra_2d` | the terms $a_{11}, a_{22}$ in the printed equation (see above) |
-| `nonlinear_chain_10d` | the input set (the entry's $U$ is unbounded, so it cannot draw data) |
+| `lotka_volterra_2d_euler` | the step $\Delta t = 0.1$ (from the author's code) |
+| `nonlinear_chain_10d`, `nonlinear_chain_10d_open` | the input set (from the author's script); the open chain is not printed |
 | `unicycle_mpc_safe`, `unicycle_mpc_online` | obstacle and region coordinates (figures only); the Euler step of the 2023 paper; how data were drawn |
 
 ### Not entered yet

@@ -265,9 +265,12 @@ class Benchmark:
       disturbance :math:`W` (``system.disturbance``) and any measurement noise.
     - ``sets``: named sets. ``"X"`` and ``"U"`` are the state and input sets of the source
       (views of ``system.state_space`` and ``system.input_space``; a static map has
-      ``"Z"``, the view of ``system.domain``), ``"X_data"``, ``"U_data"`` the domains the
+      ``"Z"``, the view of ``system.domain``), ``"X0"`` the initial set (view of
+      ``system.initial``; not for a static map), ``"X_data"``, ``"U_data"`` the domains the
       source sampled its data from. The view keys are filled from the system; when given,
-      they must be the same sets.
+      they must be the same sets. ``"X0"`` is the initial set the source states; where it
+      states none, it is ``X`` (the default of :class:`~ddma.core.System`, a convention of
+      ddma), and ``setup["X0_source"]`` says where the source states it otherwise.
     - ``spec``: :class:`Specification`.
     - ``tags``: structural properties (``"monotone"``, ``"bounded_derivatives"``,
       ``"polynomial"``, ``"known_part"``, ...), used to select subsets.
@@ -319,7 +322,7 @@ class Benchmark:
         s = self.system
         if isinstance(s, SetValuedMap):
             return {"Z": s.domain}
-        return {"X": s.state_space, "U": s.input_space}
+        return {"X": s.state_space, "U": s.input_space, "X0": s.initial}
 
     @property
     def noise(self) -> Noise:

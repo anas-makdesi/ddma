@@ -48,7 +48,9 @@ def test_registry():
         "dcdc_boost",
         "lorenz_tac",
         "lotka_volterra_2d",
+        "lotka_volterra_2d_euler",
         "nonlinear_chain_10d",
+        "nonlinear_chain_10d_open",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",
@@ -327,6 +329,68 @@ def test_lotka_volterra_meets_printed_derivative_bounds():
     corners = np.array([[1.5, 1.5], [0.5, 0.5]])
     Jc, _ = _jacobian(b.system.dynamics, corners, np.zeros((2, 2)))
     np.testing.assert_allclose(Jc[:, 0, 0], [-1.9, 0.7], atol=1e-6)
+
+
+def test_lotka_volterra_euler_is_the_model_the_code_ran(repro):
+    """The Euler entry equals the reproduction's model (dt = 0.1), its derivative bounds
+    are the exact ranges on X x U, and the printed entry is the same equations with dt = 1."""
+    m = repro("ifac_embeddings_lv")
+    e, p = benchmarks.get("lotka_volterra_2d_euler"), benchmarks.get("lotka_volterra_2d")
+    rng = np.random.default_rng(11)
+    X, U = e.sets["X"].sample(rng, 500), e.sets["U"].sample(rng, 500)
+    np.testing.assert_allclose(e.system.step(X, U), m.lv(X, U), rtol=0, atol=1e-14)
+    np.testing.assert_allclose(p.system.step(X, U), m.lv(X, U, dt=1.0), rtol=0, atol=1e-14)
+    assert e.system.time.period == 0.1 and m.DT == 0.1
+    Jlo, Jhi, Ju = m.jacobian_bounds()
+    d = e.setup["derivative_bounds"]
+    np.testing.assert_allclose(d["dfi_dxi"], [Jlo[0, 0], Jhi[0, 0]], atol=1e-15)
+    np.testing.assert_allclose(d["dfi_dxj"], [Jlo[0, 1], Jhi[0, 1]], atol=1e-15)
+    assert d["dfi_dui"] == Ju[0, 0]
+    # the paper's numbers belong to the run, not to the printed model
+    assert e.reported["invariant_pairs"] == 279 and not p.reported
+
+
+def test_chain_entries_ring_and_open():
+    """The ring (as printed) and the open chain (as run) differ only at the ends: x_1 has
+    no left neighbour (0.1 sin 0 = 0) and x_N sees x_{N+1} = 0 (0.1 cos 0 = 0.1)."""
+    r, o = benchmarks.get("nonlinear_chain_10d"), benchmarks.get("nonlinear_chain_10d_open")
+    assert r.sets["U"] == o.sets["U"] == Box(-0.1 * np.ones(10), 0.1 * np.ones(10))
+    rng = np.random.default_rng(12)
+    X, U = r.sets["X"].sample(rng, 300), r.sets["U"].sample(rng, 300)
+    fr, fo = r.system.step(X, U), o.system.step(X, U)
+    np.testing.assert_allclose(fo[:, 1:-1], fr[:, 1:-1], atol=1e-15)
+    np.testing.assert_allclose(fo[:, 0] - fr[:, 0], -0.1 * np.sin(X[:, -1]), atol=1e-15)
+    np.testing.assert_allclose(fo[:, -1] - fr[:, -1], 0.1 - 0.1 * np.cos(X[:, 0]), atol=1e-15)
+    # both draw data now that U is bounded
+    assert o.sample_data(rng, 5)[1].shape == (5, 10)
+    assert o.reported and not r.reported
+
+
+def test_initial_sets():
+    """X0 is a view of the system's initial set: the source's where it states one (the
+    unicycle start), X elsewhere; a static map has none."""
+    for bid in ALL:
+        b = benchmarks.get(bid)
+        if core.is_static_map(b.system):
+            assert "X0" not in b.sets
+            continue
+        assert b.sets["X0"] == b.system.initial
+        if "X0_source" not in b.setup:
+            assert b.sets["X0"] == b.sets["X"], bid
+    u = benchmarks.get("unicycle_mpc_safe")
+    assert u.sets["X0"] == Box([0.3, 0.3, -np.pi / 2], [0.3, 0.3, np.pi / 2])
+    assert u.sets["X0"] != u.sets["X"] and u.sets["X"].contains(u.sets["X0"].lo[None])[0]
+    with pytest.raises(ValueError, match="X0"):
+        Benchmark(
+            id="t",
+            catalogue_id="T",
+            title="t",
+            system=u.system,
+            sets={"X0": u.sets["X"]},
+            spec=Specification("none"),
+            tags=(),
+            source=u.source,
+        )
 
 
 def test_nonlinear_chain_meets_printed_derivative_bounds():

@@ -78,9 +78,9 @@ Follow-ups from M0, each a small pull request of its own:
   methods use (monotonicity signs, Jacobian bounds, the disturbance set) lives in
   `ddma.comparison` for now. It moves into the benchmark records once those carry
   assumptions with their origin (M1.1, M1.5), not earlier.
-- **Embedding envelope on Lotka–Volterra.** `embedding_envelope` certifies no invariant set
-  on `lotka_volterra_2d` in the comparison, while the monotone-embeddings paper reports 279
-  invariant pairs. Find the cause with a reproduction script of that result.
+- **Embedding envelope on Lotka–Volterra.** Resolved: the paper's code ran an Euler step
+  0.1 (`lotka_volterra_2d_euler`), on which `embedding_envelope` certifies boxes; on the
+  printed model (`lotka_volterra_2d`) it certifies none, as the reproduction shows.
 
 Follow-ups from M1:
 
