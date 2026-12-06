@@ -198,3 +198,25 @@ def test_linear_successor_box_with_infinite_bounds():
     lo, hi = L.successor_box([[-1, 0]], [[1, 2]], [[0]], [[1]])
     np.testing.assert_array_equal(lo, [[-1, -2]])
     np.testing.assert_array_equal(hi, [[6, 0]])
+
+
+def test_linear_successor_box_degenerate_and_per_row():
+    from ddma.core import LinearSystem
+
+    inf = np.inf
+    rng = np.random.default_rng(0)
+    L = LinearSystem(
+        A=rng.normal(size=(3, 3)),
+        B=np.zeros((3, 1)),
+        state_space=Box([-inf] * 3, [inf] * 3),
+        input_space=Box([0], [1]),
+    )
+    with pytest.raises(ValueError):
+        L.successor_box([[inf, 0, 0]], [[inf, 1, 1]], [[0]], [[1]])
+    xl = rng.normal(size=(1, 3))
+    alone = L.successor_box(xl, xl + 1, [[0]], [[1]])
+    batch = L.successor_box(
+        np.vstack([xl, xl]), np.vstack([xl + 1, [[inf, 1, 1]]]), [[0], [0]], [[1], [1]]
+    )
+    np.testing.assert_array_equal(alone[0][0], batch[0][0])  # finite row unchanged
+    np.testing.assert_array_equal(alone[1][0], batch[1][0])

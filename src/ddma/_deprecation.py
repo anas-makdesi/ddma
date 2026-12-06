@@ -4,6 +4,9 @@ The keywords and attributes of the disturbance (``w_lo``, ``w_hi``), the Jacobia
 (``J_lo``, ``J_hi``; ``A_lo``, ``B_lo``, ...) and the data target (``R``, ``r``) follow the
 notation table of the Concepts page. The names used before (``d_lo``, ``g_lo``, ``jx_lo``,
 ``Y``, ...) still work for at least one minor release and emit a ``DeprecationWarning``.
+A keyword whose meaning changed is refused instead (:func:`removed_keywords`, for example
+``n_w_pairs`` of :func:`ddma.scenario_confidence`), because an alias would give a wrong
+result without an error.
 """
 
 from __future__ import annotations

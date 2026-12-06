@@ -559,25 +559,35 @@ class LinearSystem(_PointSystem):
         if np.any(x_lo > x_hi) or np.any(u_lo > u_hi):
             raise ValueError("successor_box needs lo <= hi")
         w_lo, w_hi = self._w_box()
-        finite = all(np.all(np.isfinite(a)) for a in (x_lo, x_hi, u_lo, u_hi, w_lo, w_hi))
-        if not finite:
-            lo = hi = self.c
+        for a, b in ((x_lo, x_hi), (u_lo, u_hi), (w_lo, w_hi)):
+            if np.any(np.isinf(a) & (a == b)):
+                raise ValueError("successor_box needs bounds that are not both +inf or both -inf")
+        with np.errstate(invalid="ignore"):  # inf - inf on rows replaced below
+            mid = (
+                0.5 * (x_lo + x_hi) @ self.A.T
+                + 0.5 * (u_lo + u_hi) @ self.B.T
+                + 0.5 * (w_lo + w_hi) @ self.E.T
+                + self.c
+            )
+            rad = (
+                0.5 * (x_hi - x_lo) @ np.abs(self.A).T
+                + 0.5 * (u_hi - u_lo) @ np.abs(self.B).T
+                + 0.5 * (w_hi - w_lo) @ np.abs(self.E).T
+            )
+            lo, hi = mid - rad, mid + rad
+        w_finite = bool(np.all(np.isfinite(w_lo)) and np.all(np.isfinite(w_hi)))
+        rows = ~np.all(np.isfinite(np.hstack([x_lo, x_hi, u_lo, u_hi])), axis=1) | (not w_finite)
+        if np.any(rows):  # vertex form, only on rows with an infinite bound
+            vlo = vhi = self.c
             for M, a, b in ((self.A, x_lo, x_hi), (self.B, u_lo, u_hi), (self.E, w_lo, w_hi)):
-                l_, h_ = _interval_image(M, np.atleast_2d(a), np.atleast_2d(b))
-                lo, hi = lo + l_, hi + h_
-            return lo, hi
-        mid = (
-            0.5 * (x_lo + x_hi) @ self.A.T
-            + 0.5 * (u_lo + u_hi) @ self.B.T
-            + 0.5 * (w_lo + w_hi) @ self.E.T
-            + self.c
-        )
-        rad = (
-            0.5 * (x_hi - x_lo) @ np.abs(self.A).T
-            + 0.5 * (u_hi - u_lo) @ np.abs(self.B).T
-            + 0.5 * (w_hi - w_lo) @ np.abs(self.E).T
-        )
-        return mid - rad, mid + rad
+                a, b = np.atleast_2d(a), np.atleast_2d(b)
+                if a.shape[0] == 1 and x_lo.shape[0] > 1:
+                    a, b = (np.repeat(v, x_lo.shape[0], axis=0) for v in (a, b))
+                l_, h_ = _interval_image(M, a, b)
+                vlo, vhi = vlo + l_, vhi + h_
+            lo = np.where(rows[:, None], vlo, lo)
+            hi = np.where(rows[:, None], vhi, hi)
+        return lo, hi
 
     def successors(self, x_set, u_set) -> Box:
         """A :class:`~ddma.core.Box` containing every successor of ``x_set`` and ``u_set``
