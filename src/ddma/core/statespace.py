@@ -39,7 +39,7 @@ from typing import Any
 
 import numpy as np
 
-from .capabilities import has
+from .capability import has
 from .dynamics import BoxDynamics, PointDynamics, SetDynamics, VectorField
 from .sets import Box, Sampleable
 from .systems import _SignatureMixin, identity_output
@@ -518,6 +518,9 @@ class LinearSystem(_PointSystem):
         built = isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput))
         if built or self.output_map is identity_output:
             object.__setattr__(self, "output_map", None)
+            if self.output_space is self.state_space and not identity_out:
+                # Y = X was the default of the record replace() copied, not a given set
+                object.__setattr__(self, "output_space", None)
         linear_out = self.output_map is None and not identity_out
         object.__setattr__(self, "_linear_out", linear_out)
         if linear_out and feedthrough:

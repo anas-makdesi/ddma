@@ -295,7 +295,9 @@ def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model.
 
     When the model is itself a system record (for example a :class:`LinearSystem`, which
-    has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16)."""
+    has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16): then W is
+    the model's disturbance input (entering through E for a linear system), not an additive
+    set on the state."""
     m = abs_.sim_map
     w = None
     if hasattr(m, "state_space") and hasattr(m, "disturbance"):

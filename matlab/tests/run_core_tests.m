@@ -331,4 +331,6 @@ nfail = nfail + check(raises(@() ddma.register_relation_kind(kb), 'ddma:relation
     'a transfer that is not registered is refused');
 nfail = nfail + check(raises(@() ddma.register_transfer('control', 'other'), 'ddma:relation_kind'), ...
     'a built-in transfer keeps its meaning');
+nfail = nfail + check(raises(@() ddma.register_transfer('pctl-bound', 'a bound'), 'ddma:relation_kind'), ...
+    'a transfer name must be an identifier');
 end

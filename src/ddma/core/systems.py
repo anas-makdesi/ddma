@@ -23,7 +23,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .dynamics import BoxDynamics, FiniteDynamics, SetDynamics
+from .dynamics import BoxDynamics, FiniteDynamics, IntervalMap, SetDynamics
 from .sets import IndexSet
 from .timedomain import DiscreteTime
 
@@ -160,8 +160,10 @@ class DataDrivenSystem(_SignatureMixin):
     def capabilities(self) -> tuple:
         """What :func:`ddma.core.has` reports: the box and set forms of the model contract
         when ``model`` has ``successor_box`` or ``box_bounds``, else nothing."""
+        from .capability import has
+
         m = self.model
-        if m is not None and (hasattr(m, "successor_box") or hasattr(m, "box_bounds")):
+        if m is not None and (has(m, BoxDynamics) or has(m, IntervalMap)):
             return (BoxDynamics, SetDynamics)
         return ()
 
@@ -255,14 +257,18 @@ class GridFiniteSystem(_SignatureMixin):
 
 def __getattr__(name):
     if name == "FiniteSystem":
-        warnings.warn(
-            "ddma.core.FiniteSystem is deprecated, use GridFiniteSystem (the grid instance "
-            "of finite dynamics) or the FiniteDynamics capability (M1 review D6)",
-            DeprecationWarning,
-            stacklevel=2,
-        )
+        _warn_finite_system(3)
         return GridFiniteSystem
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _warn_finite_system(stacklevel):
+    warnings.warn(
+        "ddma.core.FiniteSystem is deprecated, use GridFiniteSystem (the grid instance "
+        "of finite dynamics) or the FiniteDynamics capability (M1 review D6)",
+        DeprecationWarning,
+        stacklevel=stacklevel,
+    )
 
 
 def with_output(system, output_space, output) -> Any:

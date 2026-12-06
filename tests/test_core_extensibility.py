@@ -59,12 +59,9 @@ from ddma.core.relations import _generic_check
 @pytest.fixture(autouse=True)
 def _clean_registries():
     """Every registry these tests extend is restored afterwards."""
-    import sys
-
     from ddma.benchmarks import _record
+    from ddma.core import capability as capabilities
     from ddma.core import relations
-
-    capabilities = sys.modules["ddma.core.capabilities"]  # the name is also a function
 
     saved = (
         dict(relations._REGISTRY),
@@ -133,6 +130,18 @@ def test_has_falls_back_to_isinstance_and_registry_is_open():
     assert Kernel in core.registered_capabilities()
     assert not has(Declared(), Kernel)
     assert has(Declared(), Enumerable) is False
+
+
+def test_subclass_that_adds_a_capability_keeps_it():
+    @dataclasses.dataclass(frozen=True, eq=False)
+    class Mono(core.DiscreteTimeSystem):
+        def successor_box(self, x_lo, x_hi, u_lo, u_hi):
+            return x_lo, x_hi
+
+    m = Mono(lambda x, u, w: x, Box([0], [1]), Box([0], [1]))
+    assert has(m, BoxDynamics) and has(m, PointDynamics) and not has(m, VectorField)
+    d = core.DataDrivenSystem(Box([0, 0], [1, 1]), Box([0], [1]), model=_lin(core.ContinuousTime()))
+    assert not has(d, BoxDynamics)
 
 
 def test_discretize_and_deprecated_sample():
@@ -209,7 +218,12 @@ def _custom_abstraction(key, delta=0.0):
 
 
 def test_delta_follows_the_stochastic_flag_not_the_key():
-    _custom_kind("test_stochastic_kind", stochastic=True, output_condition=False)
+    _custom_kind(
+        "test_stochastic_kind",
+        stochastic=True,
+        output_condition=False,
+        transfer_conditions="up to the probability error delta",
+    )
     _custom_kind("test_exact_kind", output_condition=False)
     assert _custom_abstraction("test_stochastic_kind", 0.1).relation.precision.delta == 0.1
     with pytest.raises(RelationError, match="stochastic"):
@@ -274,6 +288,10 @@ def test_builtin_hooks_and_open_transfers():
     assert "test_probability" in core.registered_transfers()
     with pytest.raises(ValueError, match="another meaning"):
         core.register_transfer("control", "something else")
+    with pytest.raises(ValueError, match="identifier"):
+        core.register_transfer("pctl-bound", "a bound")
+    with pytest.raises(ValueError, match="transfer_conditions"):
+        _custom_kind("test_stochastic_no_conditions", stochastic=True)
     with pytest.raises(ValueError, match="play"):
         _custom_kind("test_bad_play", play={"left": Player(lambda g, x, a: None)})
 
@@ -327,6 +345,8 @@ def test_cell_membership_on_any_partition():
     assert wl.abstract_state([2.0]) == 1 and not wl.contains([1.0], 0)
     assert wl.to_dict()["shape"] == [2]
     assert core.relations.functional_image(wl, [1.0]) is None
+    with pytest.raises(ValueError, match="dimension"):
+        wl.contains([1.0, 2.0], 0)
     assert core.CellInputs(L).to_dict()["shape"] == [2]
 
 
@@ -443,6 +463,10 @@ def test_linear_output_survives_replace_and_pickle():
     assert P.to_dict() == L2.to_dict()
     with pytest.raises(TypeError, match="D != 0"):
         L.output_map(x)
+    L3 = LinearSystem([[1.0, 0.0], [0.0, 1.0]], [[1.0], [0.0]], Box([0, 0], [1, 1]), U)
+    L4 = dataclasses.replace(L3, C=[[1.0, 0.0]], D=[[0.0]])
+    assert L3.output_space is L3.state_space and L4.output_space is None
+    np.testing.assert_allclose(L4.output(np.array([[2.0, 3.0]])), [[2.0]])
 
 
 def test_empty_successor_set():
@@ -455,6 +479,8 @@ def test_empty_successor_set():
     assert e.contains([0.5, 0.5]) is False
     assert not e.contains(np.zeros((3, 2))).any()
     assert e.to_dict() == {"type": "empty_set", "dim": 2}
+    again = _lin().successors(e, Box([0], [1]))  # Post of the empty set is empty
+    assert isinstance(again, EmptySet) and again.dim == 2
 
 
 def test_old_pickles_load_under_the_new_names():
@@ -496,3 +522,30 @@ def test_unused_names_still_importable():
     # names other modules may import keep working
     assert ddma.core.refinement.REFINABLE_KINDS == ("alternating_simulation",)
     assert PartitionedSimulatingMap and ClosedLoopSimulated and SameInput
+
+
+def test_registered_player_runs_for_a_stochastic_relation():
+    seen = []
+
+    @dataclass(frozen=True)
+    class Mod2:
+        name: str = "mod2"
+
+        def abstract_state(self, x_c):
+            return int(np.asarray(x_c)) % 2
+
+        def contains(self, x_c, x_a):
+            return int(np.asarray(x_c)) % 2 == int(x_a)
+
+    _custom_kind(
+        "test_stochastic_played",
+        stochastic=True,
+        output_condition=False,
+        transfer_conditions="up to delta",
+        play={"abstract": Player(lambda game, x_c, x_a: seen.append(x_a))},
+    )
+    conc, abst = Table(4, 2, lambda x, u: [(x + u) % 4]), Table(2, 2, lambda x, u: [x])
+    r = Relation("test_stochastic_played", "abstract", None, Precision(0.0, 0.05), Mod2())
+    a = Abstraction(conc, abst, r, (Guarantee(RelationHolds(r)),), Method("m"))
+    rep = check_relation(a, lambda x, u, rng: x, states=np.arange(4.0))
+    assert seen == [0, 1, 0, 1] and rep.n_pairs == 4

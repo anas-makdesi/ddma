@@ -35,7 +35,7 @@ from typing import Any, Callable, Optional, Protocol, runtime_checkable
 
 import numpy as np
 
-from .capabilities import has, register_capability
+from .capability import has, register_capability
 from .sets import Box, EmptySet
 
 __all__ = [
@@ -135,7 +135,11 @@ def box_successors(dynamics: BoxDynamics, x_set, u_set):
     ``x_set`` and ``u_set`` (each a :class:`Box` or a set with ``box_hull()``). Sound because
     the hulls contain the sets; exact up to the hull. When the model returns an empty
     successor box (``lo > hi`` in some coordinate, the convention of this module), the
-    result is an :class:`~ddma.core.EmptySet` (M1 review C12)."""
+    result is an :class:`~ddma.core.EmptySet` (M1 review C12), as it is for an empty
+    ``x_set`` or ``u_set``."""
+    if isinstance(x_set, EmptySet) or isinstance(u_set, EmptySet):
+        n = x_set.dim  # successors are states: the dimension of the state set
+        return EmptySet(n)
     xb = x_set if isinstance(x_set, Box) else x_set.box_hull()
     ub = u_set if isinstance(u_set, Box) else u_set.box_hull()
     lo, hi = dynamics.successor_box(_rows(xb.lo), _rows(xb.hi), _rows(ub.lo), _rows(ub.hi))

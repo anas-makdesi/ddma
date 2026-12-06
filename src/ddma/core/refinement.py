@@ -42,7 +42,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .abstractions import Abstraction
-from .capabilities import has
+from .capability import has
 from .dynamics import FiniteDynamics
 from .guarantees import Citation, ClosedLoopSimulated, Guarantee
 from .relations import Equal, FunctionalWitness, RelationError, functional_image

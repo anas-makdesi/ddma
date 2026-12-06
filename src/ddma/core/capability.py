@@ -48,6 +48,22 @@ def _declared(obj) -> frozenset | None:
     return frozenset(obj.capabilities())
 
 
+def _members(cap: type) -> list[str]:
+    """The public members a capability protocol asks for."""
+    return [n for n in vars(cap) if not n.startswith("_")]
+
+
+def _added_below_declaration(obj, cap: type) -> bool:
+    """True when every member of ``cap`` is defined by a subclass below the class whose
+    ``capabilities()`` the object inherits: a subclass that adds a capability without
+    overriding the declaration still reports it."""
+    mro = type(obj).__mro__
+    decl = next(i for i, k in enumerate(mro) if "capabilities" in vars(k))
+    below = mro[:decl]
+    members = _members(cap)
+    return bool(members) and all(any(n in vars(k) for k in below) for n in members)
+
+
 def _offers(declared, cap: type) -> bool:
     # a declared class offers ``cap`` when cap is the class or one of its bases
     return any(cap is c or cap in getattr(c, "__mro__", ()) for c in declared)
@@ -57,12 +73,15 @@ def has(obj: Any, cap: type) -> bool:
     """Whether ``obj`` offers the capability ``cap`` (a protocol class).
 
     When ``obj`` declares ``capabilities()`` and ``cap`` is registered, the declaration is
-    the answer (a declared subprotocol counts). Otherwise the answer is
-    ``isinstance(obj, cap)``. Kernels should ask this, never a bare ``isinstance``.
+    the answer (a declared subprotocol counts), except that a subclass which defines the
+    capability's methods itself, below the class that declares, also offers it. Otherwise
+    the answer is ``isinstance(obj, cap)``. Kernels should ask this, never a bare ``isinstance``.
     """
     declared = _declared(obj)
     if declared is not None and cap in _CAPABILITIES:
-        return _offers(declared, cap)
+        if _offers(declared, cap):
+            return True
+        return _added_below_declaration(obj, cap) and isinstance(obj, cap)
     return isinstance(obj, cap)
 
 

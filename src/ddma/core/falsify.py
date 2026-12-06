@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .abstractions import Abstraction
-from .capabilities import has
+from .capability import has
 from .dynamics import FiniteDynamics
 from .relations import FunctionalWitness, functional_image
 from .sets import Box, Enumerable, FiniteSet, Sampleable
@@ -217,6 +217,15 @@ class Game:
             rep.counterexamples.append(cx)
 
 
+def _requires_exact_finite(abstraction) -> None:
+    """Preconditions of the built-in players: an exact relation and an abstract system with
+    finite dynamics."""
+    if not abstraction.relation.precision.exact:
+        raise NotImplementedError("approximate relations are not played yet")
+    if not has(abstraction.abstract, FiniteDynamics):
+        raise TypeError("the abstract system needs finite dynamics (enabled, successors)")
+
+
 def _start_simulation_concrete(game: Game, X) -> None:
     """Simulation, concrete on the left, condition 1 (initial-state form, Tabuada 2009,
     Def. 4.7): a sampled concrete initial state must be related to an abstract initial
@@ -320,12 +329,10 @@ def check_relation(
         )
     if r.witness is None:
         raise ValueError("the relation has no witness to check against")
-    if not r.precision.exact:
-        raise NotImplementedError("approximate relations are not played yet")
+    if player.requires is not None:
+        player.requires(abstraction)
     rng = np.random.default_rng() if rng is None else rng
     conc, abst = abstraction.concrete, abstraction.abstract
-    if not has(abst, FiniteDynamics):
-        raise TypeError("the abstract system needs finite dynamics (enabled, successors)")
     game = Game(
         abstraction,
         simulator,

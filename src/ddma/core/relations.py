@@ -70,6 +70,8 @@ def register_transfer(name: str, meaning: str) -> str:
     meaning raises. Returns ``name``."""
     if not name or not meaning:
         raise ValueError("a transfer needs a name and a meaning")
+    if not name.isidentifier():
+        raise ValueError(f"a transfer name must be an identifier (as in MATLAB): {name!r}")
     if name in _TRANSFERS and _TRANSFERS[name] != meaning:
         raise ValueError(f"transfer {name!r} is already registered with another meaning")
     _TRANSFERS[name] = meaning
@@ -219,6 +221,9 @@ def _covers(partition, x) -> np.ndarray:
     partition's ``covers`` when it has one, else asks ``index_of`` row by row (a partition
     of the protocol raises ValueError outside its cells)."""
     x = np.atleast_2d(np.asarray(x, dtype=float))
+    d = getattr(partition, "ndim", None)
+    if d is not None and x.shape[1] != int(d):
+        raise ValueError(f"points have dimension {x.shape[1]}, partition has {int(d)}")
     f = getattr(partition, "covers", None)
     if f is not None:
         return np.asarray(f(x), dtype=bool).reshape(-1)
@@ -574,6 +579,11 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
             )
     if set(kind.play) - set(SIDES):
         raise ValueError(f"the keys of play must be in {SIDES}")
+    if kind.stochastic and any(kind.transfers.values()) and not kind.transfer_conditions:
+        raise ValueError(
+            "a stochastic kind transfers answers only up to its probability error: state that "
+            "in transfer_conditions (e.g. Haesaert et al. 2017, Thm. 3)"
+        )
     if kind.refine is not None and not callable(kind.refine):
         raise ValueError("refine must be callable(controller, abstraction)")
     if kind.check is None:
@@ -713,7 +723,9 @@ class Player:
     - ``moves(game, x_c, x_a)``: plays the move condition at one related pair (and any other
       per-pair condition except outputs, which the falsifier checks for every kind);
     - ``start(game, states)``: plays the start condition on the drawn concrete states, or
-      None when it cannot be refuted from samples.
+      None when it cannot be refuted from samples;
+    - ``requires(abstraction)``: raises when the player cannot play this abstraction (for
+      the built-in players: an exact relation and finite abstract dynamics), or None.
 
     ``game`` is the falsifier's :class:`ddma.core.falsify.Game`: the abstraction, the
     simulator, the options, the random generator, and helpers to find related states and
@@ -722,17 +734,22 @@ class Player:
 
     moves: Callable
     start: Callable | None = None
+    requires: Callable | None = None
 
 
 _REFINE = {"alternating_simulation": _lazy(".refinement", "_refine_alternating")}
 _PLAY = {
     "alternating_simulation": {
-        "abstract": Player(_lazy(".falsify", "_moves_alternating_abstract"))
+        "abstract": Player(
+            _lazy(".falsify", "_moves_alternating_abstract"),
+            requires=_lazy(".falsify", "_requires_exact_finite"),
+        )
     },
     "simulation": {
         "concrete": Player(
             _lazy(".falsify", "_moves_simulation_concrete"),
             _lazy(".falsify", "_start_simulation_concrete"),
+            _lazy(".falsify", "_requires_exact_finite"),
         )
     },
 }

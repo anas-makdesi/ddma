@@ -22,7 +22,7 @@ one place in this package.
 
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
-from .capabilities import capabilities, has, register_capability, registered_capabilities
+from .capability import capabilities, has, register_capability, registered_capabilities
 from .data import TransitionData, as_transition_arrays
 from .dynamics import (
     BoxDynamics,
@@ -197,7 +197,8 @@ __all__ = [
 
 def __getattr__(name):
     if name == "FiniteSystem":  # deprecated alias (M1 review D6)
-        from . import systems
+        from .systems import GridFiniteSystem, _warn_finite_system
 
-        return systems.__getattr__(name)
+        _warn_finite_system(3)
+        return GridFiniteSystem
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

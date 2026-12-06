@@ -13,7 +13,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .capabilities import register_capability
+from .capability import register_capability
 
 __all__ = [
     "SetLike",

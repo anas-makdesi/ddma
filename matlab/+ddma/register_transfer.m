@@ -5,5 +5,8 @@ function name = register_transfer(name, meaning)
 if isempty(name) || isempty(meaning)
     error('ddma:relation_kind', 'a transfer needs a name and a meaning');
 end
+if ~isvarname(name)
+    error('ddma:relation_kind', 'a transfer name must be a valid identifier: %s', name);
+end
 name = ddma.internal.transfer_registry('add', name, meaning);
 end

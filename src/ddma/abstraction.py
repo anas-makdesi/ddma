@@ -157,7 +157,7 @@ class SymbolicAbstraction:
         # inputs (roadmap M1.3): a rectangular partition, or any partition of the protocol
         # with box cells whose cells are points, the degenerate boxes [u, u] (M1 review D6;
         # FinitePointPartition is one)
-        from .core.capabilities import has as _has
+        from .core.capability import has as _has
         from .core.partitions import BoxCells, Partition
 
         self._grid_inputs = isinstance(self.U, RectangularPartition)
@@ -170,15 +170,16 @@ class SymbolicAbstraction:
             u_lo, u_hi = self.U.cell_boxes(np.arange(self.U.n_cells))
             if not np.array_equal(u_lo, u_hi):
                 raise NotImplementedError(
-                    "an input partition that is not a grid must have point cells: no result "
-                    "of the theory register covers other cells yet (R-0011 covers points)"
+                    "an input partition that is not a grid must have point cells: the record "
+                    "of other cells is not implemented yet (R-0011 covers points; R-0010 may "
+                    "cover models of the contract, not checked)"
                 )
         n, nu = self.X.ndim, self.U.ndim
         self.features = list(range(n + nu)) if features is None else list(features)
         # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map
         # with box_bounds (IntervalMap) takes the generic path, with no grid of its own
         self._box_dyn = None
-        from .core.capabilities import has
+        from .core.capability import has
         from .core.dynamics import BoxDynamics, IntervalMap, VectorField
 
         if has(sim_map, VectorField) and not has(sim_map, BoxDynamics):

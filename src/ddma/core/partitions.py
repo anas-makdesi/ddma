@@ -22,7 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
-from .capabilities import register_capability
+from .capability import register_capability
 from .sets import FiniteSet
 
 __all__ = ["BoxCells", "FinitePointPartition", "Partition"]
@@ -39,7 +39,9 @@ class Partition(Protocol):
         ...
 
     def index_of(self, x) -> np.ndarray:
-        """:math:`q(x)`: the flat index of the cell that contains each row of ``x``."""
+        """:math:`q(x)`: the flat index of the cell that contains each row of ``x``. Must raise
+        ``ValueError`` for a point that no cell contains (consumers such as
+        :class:`~ddma.core.CellMembership` rely on it when the partition has no ``covers``)."""
         ...
 
     def cell(self, q) -> Any:
