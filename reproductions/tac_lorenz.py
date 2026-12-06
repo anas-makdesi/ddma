@@ -7,7 +7,8 @@
     X = [-10, 10]^3, U = [-200, 200]
 
 Step 1 (Section IV): estimate derivative and disturbance bounds with the scenario LP
-(5e4 pairs) and (33) (1e6 pairs). Compared with the table of the paper.
+(5e4 pairs on 1e5 points) and (33) on the other 1.9e6 points (a disjoint matching of
+9.5e5 pairs, the N of Prop. 9, plus 5e4 extra pairs). Compared with the table of the paper.
 Step 2: data-driven abstraction with the estimated bounds and maximal controlled invariant
 set with Xs = X. Paper: 1e8 samples, K = 100 per axis (101^4 cells), 929 s.
 Memory: each output is learned only on the variables it depends on (x+ on (x, y), z+ on
@@ -81,17 +82,19 @@ def main(full, w_weight):
     # Step 1: bounds from data
     X, U, Xn = sample(rng, 2 * 10**6)
     with Timer() as t1:
-        a_lo, a_hi, w = estimate_derivative_bounds(
-            np.hstack([X, U]), Xn, 50_000, 1_000_000, rng=rng, w_weight=w_weight
-        )
+        a_lo, a_hi, w, est = estimate_derivative_bounds(
+            np.hstack([X, U]), Xn, 50_000, 1_000_000, rng=rng, w_weight=w_weight,
+            full_output=True,
+        )  # fmt: skip
     np.set_printoptions(precision=3, suppress=False)
     print(f"bounds estimated in {t1.dt:.1f}s")
     print("J_x upper (data):\n", a_hi[:, :3], "\nJ_x lower (data):\n", a_lo[:, :3])
     print("J_u upper/lower (data):", a_hi[:, 3], a_lo[:, 3])
     print("w*T0 (data):", w, "  true:", TRUE["w_T0"], "  paper:", PAPER["w_T0"])
     print(
-        f"Prop. 9 with beta = 1e-6: violation probability <= "
-        f"{1 - scenario_confidence(1_000_000, 1e-6):.2e} (paper: < 2e-5)"
+        f"Prop. 9 with beta = 1e-6, N = {est['n_scenarios']:,} independent pairs: "
+        f"violation probability <= {1 - scenario_confidence(est['n_scenarios'], 1e-6):.2e} "
+        "(paper: < 2e-5)"
     )
     out["w_weight"] = w_weight
     out["bounds"] = {

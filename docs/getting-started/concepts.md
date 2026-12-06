@@ -187,7 +187,7 @@ own symbol is given in the last column.
 | $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
 | $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
-| $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `estimate_derivative_bounds` (implicit) |
+| $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
 
 ### Partitions and abstractions
 
@@ -742,6 +742,49 @@ concrete system, and reports every successor that has no related abstract succes
 refute a claimed relation (or the model it rests on), never prove one. For alternating
 simulation it plays only the inputs the interface returns, so a counterexample refutes the
 relation together with its interface, not necessarily the set $R$ alone.
+
+### Estimated derivative bounds (TAC 2024, Prop. 9)
+
+{func}`ddma.estimate_derivative_bounds` follows TAC 2024, Sec. IV (`makdesi2024datadriven`).
+The $K$ data points $(z_k, r_k)$ are assumed independent and identically distributed. They
+are split at random into two disjoint parts $D'$ and $D''$ ($K''$ points). The linear program
+(32) on pairs of $D'$ gives $\underline{J}_i^\star, \overline{J}_i^\star$ for each output
+$i$. On $D''$, the fixed disjoint matching $(z_1, z_2), (z_3, z_4), \dots$ gives
+$N = \lfloor K''/2 \rfloor$ independent pairs $\delta_k = (z, r, z', r')$. With
+
+$$
+h_i(\delta) = \tfrac12 \big( r^i - r'^i - \overline{J}_i^\star [z - z']^+ - \underline{J}_i^\star [z - z']^- \big),
+\qquad V_i(w) = \Pr[\, h_i(\delta) > w \,],
+$$
+
+eq. (33) on the matching, clipped at 0 as ddma does, is
+$w_M = \max(0, \max_{k \le N} h_i(\delta_k))$: the solution of the scenario program (36)
+with one decision variable and the fixed constraint $w \ge 0$ (ddma's addition).
+
+**Prop. 9 (verified at the source).** The split and the matching are drawn without looking at
+the data values. Given $D'$, the $\delta_k$ are then independent with the
+law of a fresh pair, so Campi and Garatti 2008, Thm. 2.4 (`campi2008exact`) with $d = 1$
+gives $\Pr^N[V_i(w_M) > \varepsilon] \le (1 - \varepsilon)^N$. With
+$\varepsilon = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data and
+the random split, a
+fresh pair satisfies the growth inequality (31) with probability at least $\beta^{1/N}$
+({func}`ddma.scenario_confidence`). $N$ counts independent pairs: pairs drawn with
+replacement from the same points, or step-1 points reused in step 2, are not covered, and
+an earlier version of ddma that did both reported a confidence that simulation showed to be
+false. The bound can be attained: in the toy of `tests/test_derivative_bound_confidence.py`
+($V_i(0) > \varepsilon$ and a continuous $h_i$), $\Pr[V_i(w_M) > \varepsilon] = (1 - \varepsilon)^N$
+exactly, by direct calculation, and the test observes a failure rate of about $\beta$.
+The cost term `w_weight` of (32) does not matter: step 1 only has to be independent of
+$D''$.
+
+**Extra pairs: new, unproven (R-0015).** ddma also adds random pairs of $D''$ that share
+points, and takes the maximum over the matching and the extra pairs. That the statement of
+Prop. 9 still holds with the same $N$ is ddma's own result, not in a source.
+
+For $m$ outputs, the union bound gives confidence $1 - m\beta$ and joint violation level
+$m(1 - \beta^{1/N})$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
+a fresh pair drawn from the data distribution, not about every pair of points, so results
+built on estimated bounds stay conditional.
 
 ### Open questions
 

@@ -60,7 +60,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0012 | with input points, the cell relation is a feedback refinement relation | new, unproven | not claimed in code |
 | R-0013 | static refinement with a functional witness | new, unproven | {func}`ddma.core.refine` |
 | R-0014 | reach-avoid controllers transfer to the real system | new, unproven | {func}`ddma.reach_avoid` |
-| R-0015 | a corrected confidence for estimated derivative bounds | new, unproven | {func}`ddma.estimate_derivative_bounds` (fix in progress) |
+| R-0015 | a corrected confidence for estimated derivative bounds | new, unproven | {func}`ddma.estimate_derivative_bounds` |
 | R-0016 | exact successor box of a linear system over a box | new, unproven | {class}`ddma.core.LinearSystem` `successor_box` |
 | R-0017 | guarantee with an `assumption` box (clipped successors) | new, unproven | {class}`ddma.SymbolicAbstraction` |
 | R-0018 | gridless envelopes with disturbances | new, unproven | {class}`ddma.BoxEnvelope` (`disturbed`) |

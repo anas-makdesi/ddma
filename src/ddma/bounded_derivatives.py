@@ -397,6 +397,9 @@ class BoundedDerivativeModel:
         return self.successor_bounds(idx, lo[:, :n], hi[:, :n], lo[:, n:], hi[:, n:])
 
 
+_W_CHUNK = 1_000_000  # step-2 pairs evaluated at once
+
+
 @renamed_keywords(Y="R")
 def estimate_derivative_bounds(
     Z,
@@ -405,21 +408,43 @@ def estimate_derivative_bounds(
     n_w_pairs: int = 1_000_000,
     rng: Optional[np.random.Generator] = None,
     w_weight: float = 1.0,
+    n_lp_points: Optional[int] = None,
+    full_output: bool = False,
 ):
     """Estimate derivative and disturbance bounds from data (TAC paper, Section IV).
 
-    Data (z_k, r_k) (data targets ``R``) with r_k in f(z_k) + [-w, w]. Random pairs of
-    samples are drawn; for each output i the linear program (32) on ``n_lp_pairs`` pairs
-    gives the derivative bounds (row i of ``J_lo``, ``J_hi``), then (33) on ``n_w_pairs``
-    fresh pairs gives w_i.
+    Data (z_k, r_k) (data targets ``R``) with r_k in f(z_k) + [-w, w], drawn independently
+    from one distribution. The data are split at random into two disjoint parts, as the
+    paper's D' and D'' (Sec. IV):
+
+    1. Step 1, the linear program (32), runs on ``n_lp_pairs`` random pairs of the
+       ``n_lp_points`` points of D' (default ``min(K // 2, 2 * n_lp_pairs)``) and gives the
+       derivative bounds (row i of ``J_lo``, ``J_hi``).
+    2. Step 2, equation (33), sets w_i from the K'' = K - n_lp_points points of D'': first
+       a fixed disjoint matching (x_1, x_2), (x_3, x_4), ... of N = floor(K''/2) pairs,
+       then random pairs of D'' up to ``n_w_pairs`` pairs in all (none if
+       ``n_w_pairs <= N``).
+
+    The guarantee of Proposition 9 (:func:`scenario_confidence`) holds with
+    ``N = floor(K''/2)``, the number of independent pairs, and not with ``n_w_pairs``: the
+    extra pairs share points, so they are not independent scenarios (Campi and Garatti
+    2008, Thm. 2.4, needs independent constraints). That adding them keeps the guarantee
+    with the same N is new, unproven (R-0015). The confidence needs step 1 to use other
+    points than step 2, which is why the data are split. Step 2 uses every point of D'',
+    so its time grows with K; its memory does not (pairs are evaluated in chunks).
 
     ``w_weight`` multiplies the disturbance term of the LP cost (1 = equation (32) of the
     paper). Larger values trade slightly wider derivative bounds for a smaller disturbance
     bound; the original MATLAB experiments used 50. Any value keeps the guarantee of
-    Proposition 9, which only concerns the second step (33).
+    Proposition 9, because step 1 only fixes J_lo, J_hi, and the guarantee holds for any
+    J_lo, J_hi chosen without the points of step 2.
 
     Returns (J_lo, J_hi, w) with shapes (m, n), (m, n), (m,). The disturbance interval is
-    [-w, w]. See :func:`scenario_confidence` for the probabilistic guarantee.
+    [-w, w]. With ``full_output=True`` a fourth element, a dict, gives ``n_scenarios`` (N,
+    the number to pass to :func:`scenario_confidence` and
+    :func:`ddma.core.estimated_bounds_assumptions`), ``lp_pairs`` and ``w_pairs`` (index
+    arrays (a, b) into the rows of ``Z``; the first N rows of ``w_pairs`` are the
+    matching).
     """
     from scipy.optimize import linprog
 
@@ -429,15 +454,26 @@ def estimate_derivative_bounds(
     R = R[:, None] if R.ndim == 1 else R
     K, n = Z.shape
     m = R.shape[1]
+    n_lp_pairs = int(n_lp_pairs)
+    if R.shape[0] != K:
+        raise ValueError(f"Z has {K} rows but R has {R.shape[0]}")
+    n_lp = min(K // 2, 2 * n_lp_pairs) if n_lp_points is None else int(n_lp_points)
+    if n_lp < 2 or K - n_lp < 2:
+        raise ValueError(f"need at least 2 points for each step; got K = {K}, n_lp_points = {n_lp}")
+    perm = rng.permutation(K)
+    D1, D2 = perm[:n_lp], perm[n_lp:]
+    N = len(D2) // 2
+    a1 = D1[rng.integers(0, n_lp, n_lp_pairs)]
+    b1 = D1[rng.integers(0, n_lp, n_lp_pairs)]
+    n_extra = max(int(n_w_pairs) - N, 0)
+    a2 = np.concatenate([D2[0 : 2 * N : 2], D2[rng.integers(0, len(D2), n_extra)]])
+    b2 = np.concatenate([D2[1 : 2 * N : 2], D2[rng.integers(0, len(D2), n_extra)]])
 
-    def pairs(count):
-        a = rng.integers(0, K, count)
-        b = rng.integers(0, K, count)
+    def diffs(a, b):
         dz = Z[a] - Z[b]
         return np.maximum(dz, 0), np.minimum(dz, 0), R[a] - R[b]
 
-    P1, N1, dY1 = pairs(n_lp_pairs)
-    P2, N2, dY2 = pairs(n_w_pairs)
+    P1, N1, dY1 = diffs(a1, b1)
     J_lo = np.zeros((m, n))
     J_hi = np.zeros((m, n))
     w = np.zeros(m)
@@ -457,12 +493,27 @@ def estimate_derivative_bounds(
             raise RuntimeError(f"LP for output {i} failed: {res.message}")
         J_hi[i] = res.x[n : 2 * n]
         J_lo[i] = np.minimum(res.x[:n], J_hi[i])  # J_lo <= J_hi up to solver tolerance
-        slack = dY2[:, i] - P2 @ J_hi[i] - N2 @ J_lo[i]
-        w[i] = max(0.5 * slack.max(), 0.0)
+    # step 2 in chunks, so that memory does not grow with K
+    for k0 in range(0, len(a2), _W_CHUNK):
+        P2, N2, dY2 = diffs(a2[k0 : k0 + _W_CHUNK], b2[k0 : k0 + _W_CHUNK])
+        slack = dY2 - P2 @ J_hi.T - N2 @ J_lo.T
+        w = np.maximum(w, 0.5 * slack.max(axis=0))
+    if full_output:
+        info = {"n_scenarios": N, "lp_pairs": (a1, b1), "w_pairs": (a2, b2)}
+        return J_lo, J_hi, w, info
     return J_lo, J_hi, w
 
 
-def scenario_confidence(n_w_pairs: int, beta: float) -> float:
-    """Proposition 9: with probability >= 1 - beta, a fresh pair of samples satisfies the
-    estimated bounds with probability >= beta ** (1 / n_w_pairs)."""
-    return float(beta ** (1.0 / n_w_pairs))
+@renamed_keywords(n_w_pairs="n_scenarios")
+def scenario_confidence(n_scenarios: int, beta: float) -> float:
+    """Proposition 9 (TAC paper): with probability >= 1 - beta, a fresh pair of independent
+    samples satisfies the estimated bounds with probability >= beta ** (1 / n_scenarios).
+
+    ``n_scenarios`` is N, the number of independent pairs in step 2: floor(K''/2) for
+    :func:`estimate_derivative_bounds` (its ``full_output`` gives it), not the number of
+    pairs drawn. The formula is the scenario bound of Campi and Garatti (2008, Thm. 2.4)
+    with one decision variable: P^N{V(w*) > eps} <= (1 - eps)^N.
+    """
+    if int(n_scenarios) < 1:
+        raise ValueError("n_scenarios must be at least 1")
+    return float(beta ** (1.0 / int(n_scenarios)))

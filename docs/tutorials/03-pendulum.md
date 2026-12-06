@@ -233,12 +233,15 @@ for m, ctrl in ctrls.items():
 ## When you don't know the derivative bounds
 
 {func}`~ddma.estimate_derivative_bounds` estimates them from data (TAC paper, Section IV).
-Step 1 solves an LP on random pairs of samples: the tightest slopes that explain the
-differences between pairs, with a disturbance term. Step 2 checks the result on many fresh
-pairs and sets the disturbance bound $w$ so that all of them are explained. Step 2 comes with
-a **probabilistic** guarantee (scenario approach, {func}`~ddma.scenario_confidence`): with
+The samples are split in two disjoint parts. Step 1 solves an LP on random pairs of the
+first part: the tightest slopes that explain the differences between pairs, with a
+disturbance term. Step 2 checks the result on pairs of the second part and sets the
+disturbance bound $w$ so that all of them are explained. Step 2 comes with a
+**probabilistic** guarantee (scenario approach, {func}`~ddma.scenario_confidence`): with
 probability $\ge 1 - \beta$, a new pair of samples is consistent with the bounds with
-probability $\ge \beta^{1/N}$.
+probability $\ge \beta^{1/N}$. Here $N$ counts only **independent** pairs: the
+$\lfloor K''/2 \rfloor$ disjoint pairs of the $K''$ points of step 2, not all the pairs drawn
+(`full_output=True` returns it).
 
 ```{code-cell} ipython3
 from ddma import estimate_derivative_bounds, scenario_confidence
@@ -249,18 +252,20 @@ print("true            lower", np.round([T * A * np.cos(2), -T * B, T * C], 3),
       " upper", np.round([T * A, -T * B, T * C], 3), f" w = {D}")
 est = {}
 for w_weight in (1, 50):
-    a_lo, a_hi, w = estimate_derivative_bounds(Zd, yd, n_lp_pairs=5_000, n_w_pairs=200_000,
-                                               rng=np.random.default_rng(1), w_weight=w_weight)
+    a_lo, a_hi, w, info = estimate_derivative_bounds(
+        Zd, yd, n_lp_pairs=5_000, n_w_pairs=200_000, rng=np.random.default_rng(1),
+        w_weight=w_weight, full_output=True)
     est[w_weight] = (a_lo, a_hi, w)
     print(f"w_weight = {w_weight:<3d}  lower", np.round(a_lo[0], 3), " upper", np.round(a_hi[0], 3),
           f" w = {w[0]:.4f}")
-print(f"guarantee: with probability >= 1 - 1e-6, a fresh pair is consistent with probability "
-      f">= {scenario_confidence(200_000, 1e-6):.5f}")
+N = info["n_scenarios"]
+print(f"guarantee (N = {N:,} independent pairs): with probability >= 1 - 1e-6, a fresh pair "
+      f"is consistent with probability >= {scenario_confidence(N, 1e-6):.5f}")
 ```
 
 Look at the result critically. The LP trades slope against disturbance, and with the cost of
 the paper (`w_weight=1`) it explains the data with **one slope** for $	heta$ and a disturbance
-about 13 times the true one: the pendulum's nonlinearity is absorbed into "noise". Weighting the
+about 12 times the true one: the pendulum's nonlinearity is absorbed into "noise". Weighting the
 disturbance more (`w_weight=50`, the setting of the original experiments) gives slopes close
 to physics and a disturbance close to the truth. The lower slope in $	heta$ is still
 narrower than the true $Ta\cos 2 = -0.204$: the steepest negative slopes only occur near
@@ -283,7 +288,8 @@ print(f"safe region with estimated bounds: {100 * ctrl_est.winning_fraction():.1
       f" (with the physical bounds: {100 * ctrls['growth'].winning_fraction():.1f} %)")
 ```
 
-The larger disturbance bound costs part of the safe region. When physics gives you bounds,
+Here the estimate gives the same safe region as the physical bounds; a larger disturbance
+bound (as with `w_weight=1`) would cost part of it. When physics gives you bounds,
 prefer them; when it doesn't, this is how you get usable ones, and you should state the
 probabilistic nature of the guarantee.
 
