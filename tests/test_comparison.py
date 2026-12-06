@@ -133,7 +133,8 @@ def test_flips():
 
 def _contractive(signs_x2=1.0):
     """x+ = 0.5 x + 0.2 u + w on [0, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8."""
-    from ddma.benchmarks import Benchmark, Box, Noise, Source, Specification, System
+    from ddma.benchmarks import Benchmark, Box, Source, Specification
+    from ddma.core import DiscreteTimeSystem
 
     def f(x, u, w):
         return 0.5 * x + 0.2 * u + w
@@ -144,12 +145,12 @@ def _contractive(signs_x2=1.0):
         id="test_contractive",
         catalogue_id="T",
         title="test",
-        system=System(f, "discrete", n_x=2, n_u=1, n_w=2),
+        system=DiscreteTimeSystem(f, X, U, disturbance=Box([-0.01] * 2, [0.01] * 2)),
         sets={"X": X, "U": U},
-        noise=Noise(process=Box([-0.01] * 2, [0.01] * 2), data_law="uniform"),
         spec=Specification("safety", {"safe": Box([-inf, -inf], [0.8, 0.8])}),
         tags={"monotone"},
         source=Source("makdesi2026synthesis", "test system"),
+        setup={"data_law": "uniform"},
     )
 
 

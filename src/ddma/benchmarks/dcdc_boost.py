@@ -24,7 +24,8 @@ set :math:`[1.15, 1.55] \\times [5.45, 5.85]`. No reproduction script yet.
 
 import numpy as np
 
-from ._record import Benchmark, Box, FiniteSet, Noise, Source, Specification, System
+from ..core.statespace import ContinuousTimeSystem
+from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 XC, XL, RC, RL, R0, VS = 70.0, 3.0, 0.005, 0.05, 1.0, 1.0
 TAU = 0.5
@@ -60,18 +61,14 @@ def benchmark() -> Benchmark:
         id="dcdc_boost",
         catalogue_id="C1",
         title="Switched boost DC-DC converter",
-        system=System(
+        system=ContinuousTimeSystem(
             dynamics,
-            "continuous",
-            n_x=2,
-            n_u=1,
-            n_w=0,
-            tau=TAU,
+            safe,
+            FiniteSet([[1.0], [2.0]]),
             state_names=("i_l", "5 v_c"),
             input_names=("mode",),
         ),
         sets={"X": safe, "U": FiniteSet([[1.0], [2.0]])},
-        noise=Noise(),
         spec=Specification(
             "safety",
             {"safe": safe},

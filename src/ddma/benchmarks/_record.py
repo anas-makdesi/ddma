@@ -1,20 +1,29 @@
-"""The benchmark record and the concrete types it holds (roadmap item M0.3).
+"""The benchmark record and the types it holds (roadmap item M0.3; on the core classes since
+M1.5).
 
-The types are deliberately small and concrete (callables and boxes). Each field is an object
-rather than a flag, so that entries with other kinds of sets, continuous time, stochastic noise
-or temporal-logic specifications fit without changing the record: those add new set, noise or
-specification objects, not new fields. In roadmap item M1.5 the system field switches to the
-core system classes.
+Each field is an object rather than a flag, so that entries with other kinds of sets,
+continuous time, stochastic noise or temporal-logic specifications fit without changing the
+record: those add new set, noise or specification objects, not new fields. Since roadmap M1.5
+the system is a core record (:mod:`ddma.core.statespace`, :class:`ddma.core.SetValuedMap`),
+:class:`Box` and :class:`FiniteSet` are aliases of the core sets, and :func:`System` is a
+deprecated factory that returns the core class.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import dataclasses
+import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
 import numpy as np
+
+from ..core import sets as _core_sets
+from ..core.maps import SetValuedMap
+from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
+from ..core.timedomain import DiscreteTime, is_continuous_time
 
 TIME_DOMAINS = ("discrete", "continuous", "map")
 SPEC_KINDS = ("none", "safety", "reach_avoid", "assume_guarantee", "ltl")
@@ -39,185 +48,142 @@ def _frozen(mapping):
     return _deep_freeze(dict(mapping or {}))
 
 
-@dataclass(frozen=True)
-class Box:
-    """Axis-aligned box ``[lo, hi]`` in :math:`\\mathbb{R}^n` (closed, bounds may be infinite).
+Box = _core_sets.Box
+FiniteSet = _core_sets.FiniteSet
 
-    The first set type of the benchmark suite. Other sets (zonotopes, polytopes, ellipsoids)
-    will provide the same three members: ``dim``, ``contains`` and ``sample``.
+_SYSTEM_TYPES = (DiscreteTimeSystem, ContinuousTimeSystem, LinearSystem, SetValuedMap)
 
-    Provisional: this class may change without a deprecation period until roadmap item
-    M1.5, when the benchmark records switch to the core set classes.
+
+def System(
+    dynamics,
+    time,
+    n_x,
+    n_u,
+    n_w,
+    n_r=None,
+    tau=None,
+    known_part=None,
+    state_names=(),
+    input_names=(),
+    disturbance_names=(),
+    *,
+    state_space=None,
+    input_space=None,
+    disturbance=None,
+):
+    """Deprecated factory with the signature of the provisional benchmark ``System`` of
+    roadmap M0.3; it returns the core class (roadmap M1.5).
+
+    - ``time="discrete"``: a :class:`~ddma.core.DiscreteTimeSystem` with time
+      ``DiscreteTime(period=tau)``;
+    - ``time="continuous"``: a :class:`~ddma.core.ContinuousTimeSystem` (``tau``, the period
+      the source sampled with, is not part of the system: put it in the benchmark's
+      ``setup``);
+    - ``time="map"`` (``n_x = 0``): a :class:`~ddma.core.SetValuedMap` with ``n_r`` values,
+      the regressor :math:`z` in place of the input, and ``dynamics(x, z, w)`` called with
+      an empty ``x``.
+
+    The spaces default to the whole space (an unbounded :class:`Box`) when not given; a
+    :class:`Benchmark` built from such a system takes ``sets["X"]``, ``sets["U"]`` (or
+    ``sets["Z"]``) as the system's sets. ``disturbance`` is the set or
+    :class:`~ddma.core.Uncertainty` of :math:`w`: give it here, since the record no longer
+    takes ``noise=``. Emits a ``DeprecationWarning``: build the core classes directly. Kept
+    for one minor release.
     """
-
-    lo: np.ndarray
-    hi: np.ndarray
-
-    def __post_init__(self):
-        lo = np.atleast_1d(np.asarray(self.lo, dtype=float)).copy()
-        hi = np.atleast_1d(np.asarray(self.hi, dtype=float)).copy()
-        if lo.shape != hi.shape or lo.ndim != 1:
-            raise ValueError("lo and hi must be 1-D arrays of the same length")
-        if np.any(lo > hi):
-            raise ValueError("empty box: lo > hi")
-        lo.flags.writeable = False
-        hi.flags.writeable = False
-        object.__setattr__(self, "lo", lo)
-        object.__setattr__(self, "hi", hi)
-
-    @property
-    def dim(self) -> int:
-        """Dimension of the space the box lives in."""
-        return self.lo.size
-
-    def contains(self, x) -> np.ndarray:
-        """Whether each row of ``x`` (shape ``(K, dim)`` or ``(dim,)``) lies in the box."""
-        x = np.asarray(x, dtype=float)
-        return np.all((x >= self.lo) & (x <= self.hi), axis=-1)
-
-    def sample(self, rng: np.random.Generator, n: int) -> np.ndarray:
-        """``n`` points drawn uniformly in the box, shape ``(n, dim)`` (bounds must be finite)."""
-        if not (np.all(np.isfinite(self.lo)) and np.all(np.isfinite(self.hi))):
-            raise ValueError("cannot sample uniformly from an unbounded box")
-        return rng.uniform(self.lo, self.hi, (n, self.dim))
-
-    def __eq__(self, other):
-        return (
-            isinstance(other, Box)
-            and np.array_equal(self.lo, other.lo)
-            and np.array_equal(self.hi, other.hi)
+    warnings.warn(
+        "ddma.benchmarks.System is deprecated: build ddma.core.DiscreteTimeSystem, "
+        "ContinuousTimeSystem or SetValuedMap directly (pass the disturbance set as "
+        "disturbance=; Benchmark no longer takes noise=)",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    if time not in TIME_DOMAINS:
+        raise ValueError(f"time must be one of {TIME_DOMAINS}, got {time!r}")
+    if tau is not None and time != "discrete":
+        warnings.warn(
+            f"tau is not part of a {time} record: put it in the benchmark's setup['tau']",
+            UserWarning,
+            stacklevel=2,
         )
 
-    __hash__ = None
+    def whole(n):
+        return Box(np.full(n, -np.inf), np.full(n, np.inf))
 
-
-@dataclass(frozen=True)
-class FiniteSet:
-    """Finite set of points in :math:`\\mathbb{R}^n`, one point per row of ``points``.
-
-    For discrete inputs such as the modes of a switched system. Provides the same members as
-    :class:`Box`: ``dim``, ``contains`` and ``sample``.
-
-    Provisional: this class may change without a deprecation period until roadmap item
-    M1.5, when the benchmark records switch to the core set classes.
-    """
-
-    points: np.ndarray
-
-    def __post_init__(self):
-        pts = np.asarray(self.points, dtype=float)
-        pts = pts.reshape(-1, 1) if pts.ndim == 1 else pts.copy()
-        if pts.ndim != 2 or pts.shape[0] == 0:
-            raise ValueError("points must be a non-empty (k, dim) array")
-        pts.flags.writeable = False
-        object.__setattr__(self, "points", pts)
-
-    @property
-    def dim(self) -> int:
-        """Dimension of the space the points live in."""
-        return self.points.shape[1]
-
-    def contains(self, x) -> np.ndarray:
-        """Whether each row of ``x`` (shape ``(K, dim)`` or ``(dim,)``) is one of the points.
-
-        For a one-dimensional set a scalar or a 1-D array of ``K`` values also works (one
-        answer per value).
-        """
-        x = np.asarray(x, dtype=float)
-        if x.ndim == 0 or (x.ndim == 1 and self.dim == 1):
-            x = x.reshape(-1, 1)
-        return np.any(np.all(x[..., None, :] == self.points, axis=-1), axis=-1)
-
-    def sample(self, rng: np.random.Generator, n: int) -> np.ndarray:
-        """``n`` points drawn uniformly among ``points``, shape ``(n, dim)``."""
-        return self.points[rng.integers(0, len(self.points), n)]
-
-    def __eq__(self, other):
-        return isinstance(other, FiniteSet) and np.array_equal(self.points, other.points)
-
-    __hash__ = None
-
-
-@dataclass(frozen=True)
-class System:
-    """A system given by a vectorised callable.
-
-    ``dynamics(x, u, w)`` takes arrays of shapes ``(K, n_x)``, ``(K, n_u)``, ``(K, n_w)`` and
-    returns an array with one row per sample. Its meaning depends on ``time``:
-
-    - ``"discrete"``: the successor :math:`x^+ = f(x, u, w)`; ``tau`` is the sampling period
-      when the model was obtained from a continuous-time one (``None`` otherwise).
-    - ``"continuous"``: the vector field :math:`\\dot x = f(x, u, w)`; ``tau`` is the sampling
-      period the source used to obtain a discrete-time model (``None`` if it used none).
-    - ``"map"``: a static set-valued map :math:`F(z) = f(z) + W` with no state
-      (``n_x = 0``): ``u`` is the regressor :math:`z` and the value has ``n_r`` columns.
-
-    ``known_part`` is the known part :math:`g(x, u)` when the source splits the dynamics into
-    a known and an unknown part, :math:`x^+ \\in f(x, u) + g(x, u) + W` (thesis, Ch. 4).
-
-    Provisional: this class may change without a deprecation period until roadmap item
-    M1.5, when the benchmark records switch to the core system classes (with outputs, an
-    initial set and a time-domain object).
-    """
-
-    dynamics: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
-    time: str
-    n_x: int
-    n_u: int
-    n_w: int
-    n_r: int | None = None
-    tau: float | None = None
-    known_part: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None
-    state_names: tuple[str, ...] = ()
-    input_names: tuple[str, ...] = ()
-    disturbance_names: tuple[str, ...] = ()
-
-    def __post_init__(self):
-        if self.time not in TIME_DOMAINS:
-            raise ValueError(f"time must be one of {TIME_DOMAINS}, got {self.time!r}")
-        if self.time == "map" and self.n_x != 0:
+    if time == "map":
+        if n_x != 0:
             raise ValueError("a static map has no state (n_x = 0)")
-        if self.n_r is None:
-            object.__setattr__(self, "n_r", self.n_x)
 
-    def __call__(self, x, u, w=None) -> np.ndarray:
-        """Evaluate ``dynamics`` on a batch (2-D arrays) or one point (1-D arrays).
+        if known_part is not None:
+            raise ValueError("known_part is defined for discrete-time systems only")
 
-        ``w`` defaults to zero; a 1-D call returns a 1-D array.
-        """
-        single = np.ndim(u) == 1
-        u = np.atleast_2d(np.asarray(u, dtype=float))
-        K = u.shape[0]
-        x = np.zeros((K, 0)) if self.n_x == 0 and x is None else x
-        x = np.atleast_2d(np.asarray(x, dtype=float)).reshape(K, self.n_x)
-        w = np.zeros((K, self.n_w)) if w is None else np.asarray(w, dtype=float)
-        w = w.reshape(K, self.n_w)
-        out = np.asarray(self.dynamics(x, u, w), dtype=float)
-        return out[0] if single else out
+        def f(z, w):
+            return dynamics(np.zeros((z.shape[0], 0)), z, w)
 
-    def simulate(self, x0, inputs, disturbances=None) -> np.ndarray:
-        """Trajectory of a discrete-time system, shape ``(N + 1, n_x)``.
+        return _whole(
+            input_space is None,
+            SetValuedMap(
+                f,
+                whole(n_u) if input_space is None else input_space,
+                n_r=n_r if n_r is not None else 1,
+                disturbance=disturbance,
+                n_w=n_w,
+                input_names=input_names,
+                disturbance_names=disturbance_names,
+            ),
+        )
+    common = {
+        "disturbance": disturbance,
+        "n_w": n_w,
+        "state_names": state_names,
+        "input_names": input_names,
+        "disturbance_names": disturbance_names,
+    }
+    X = whole(n_x) if state_space is None else state_space
+    U = whole(n_u) if input_space is None else input_space
+    whole = state_space is None or input_space is None
+    if time == "discrete":
+        return _whole(
+            whole,
+            DiscreteTimeSystem(
+                dynamics, X, U, known_part=known_part, time=DiscreteTime(period=tau), **common
+            ),
+        )
+    if known_part is not None:
+        raise ValueError("known_part is defined for discrete-time systems only")
+    return _whole(whole, ContinuousTimeSystem(dynamics, X, U, **common))
 
-        ``inputs`` has shape ``(N, n_u)``; ``disturbances`` has shape ``(N, n_w)`` (zero if
-        omitted). Row ``k`` of the result is :math:`x_k`, starting from ``x0``.
-        """
-        if self.time != "discrete":
-            raise NotImplementedError("simulate is defined for discrete-time systems only")
-        inputs = np.asarray(inputs, dtype=float).reshape(-1, self.n_u)
-        N = inputs.shape[0]
-        if disturbances is None:
-            disturbances = np.zeros((N, self.n_w))
-        disturbances = np.asarray(disturbances, dtype=float).reshape(N, self.n_w)
-        xs = np.empty((N + 1, self.n_x))
-        xs[0] = x0
-        for k in range(N):
-            xs[k + 1] = self(xs[k], inputs[k], disturbances[k])
-        return xs
+
+def _whole(flag: bool, system):
+    """Mark a system the deprecated factory built on the whole space, so that
+    :class:`Benchmark` takes the entry's sets as its sets."""
+    if flag:
+        object.__setattr__(system, "_ddma_whole_space", True)
+    return system
+
+
+def _adopt_sets(system, sets):
+    """A factory-built system (on the whole space) with the entry's sets as its sets."""
+    if not getattr(system, "_ddma_whole_space", False):
+        return system
+    if isinstance(system, SetValuedMap):
+        return dataclasses.replace(system, domain=sets.get("Z", system.domain))
+    return dataclasses.replace(
+        system,
+        state_space=sets.get("X", system.state_space),
+        input_space=sets.get("U", system.input_space),
+        output_space=None,
+        initial=None,
+    )
 
 
 @dataclass(frozen=True)
 class Noise:
     """Noise acting on a system and on its data.
+
+    Since roadmap M1.5 this is a read-only view (:attr:`Benchmark.noise`): the system holds
+    the disturbance as ``system.disturbance`` (an :class:`~ddma.core.Uncertainty` with
+    support ``process`` and law ``distribution``) and the measurement noise as
+    ``system.measurement_noise``; ``data_law`` comes from the benchmark's ``setup``.
 
     ``process`` is the set :math:`W` of the disturbance :math:`w` (``None`` if there is none);
     ``measurement`` the set of the measurement noise :math:`v` on the data (planned; no entry
@@ -292,26 +258,35 @@ class Benchmark:
 
     - ``id``: the entry's name, also its module name (``ddma.benchmarks.<id>``);
       ``catalogue_id`` is the entry's label in the benchmark catalogue (e.g. ``"A3"``).
-    - ``system``: the dynamics (:class:`System`).
-    - ``sets``: named sets. ``"X"`` and ``"U"`` are the state and input sets of the source,
-      ``"X_data"``, ``"U_data"`` the domains the source sampled its data from (a static map
-      has ``"Z"`` only).
-    - ``noise``: :class:`Noise`; ``spec``: :class:`Specification`.
+    - ``system``: the dynamics, a core record (roadmap M1.5):
+      :class:`~ddma.core.DiscreteTimeSystem`, :class:`~ddma.core.ContinuousTimeSystem`,
+      :class:`~ddma.core.LinearSystem` or, for a static map, a
+      :class:`~ddma.core.SetValuedMap`. It holds the state and input spaces, the
+      disturbance :math:`W` (``system.disturbance``) and any measurement noise.
+    - ``sets``: named sets. ``"X"`` and ``"U"`` are the state and input sets of the source
+      (views of ``system.state_space`` and ``system.input_space``; a static map has
+      ``"Z"``, the view of ``system.domain``), ``"X_data"``, ``"U_data"`` the domains the
+      source sampled its data from. The view keys are filled from the system; when given,
+      they must be the same sets.
+    - ``spec``: :class:`Specification`.
     - ``tags``: structural properties (``"monotone"``, ``"bounded_derivatives"``,
       ``"polynomial"``, ``"known_part"``, ...), used to select subsets.
     - ``source``: :class:`Source` (citation key and equation).
-    - ``setup``: the experiment of the source (number of samples, partition, ...).
+    - ``setup``: the experiment of the source (number of samples, partition, ...; and
+      ``"data_law"``, how the source drew :math:`w` for its data, ``"tau"``, the sampling
+      period a continuous-time source used).
     - ``reported``: numbers the source reports, to compare reproductions with.
     - ``status``: ``"verified"`` (every value read at the source) or ``"partial"``;
       ``notes``: open points and deviations from the printed source.
+
+    :attr:`noise` is a read-only :class:`Noise` view of the system's uncertainties.
     """
 
     id: str
     catalogue_id: str
     title: str
-    system: System
-    sets: Mapping[str, Box]
-    noise: Noise
+    system: Any
+    sets: Mapping[str, Any]
     spec: Specification
     tags: frozenset[str]
     source: Source
@@ -323,11 +298,42 @@ class Benchmark:
     def __post_init__(self):
         if self.status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {self.status!r}")
-        object.__setattr__(self, "sets", _frozen(self.sets))
+        if not isinstance(self.system, _SYSTEM_TYPES):
+            raise TypeError(
+                "system must be a DiscreteTimeSystem, ContinuousTimeSystem, LinearSystem or "
+                f"SetValuedMap, got {type(self.system).__name__}"
+            )
+        sets = dict(self.sets or {})
+        object.__setattr__(self, "system", _adopt_sets(self.system, sets))
+        for key, space in self._views().items():
+            if key in sets and not _core_sets.same_set(sets[key], space):
+                raise ValueError(f'sets["{key}"] differs from the system\'s set')
+            sets[key] = space
+        object.__setattr__(self, "sets", _frozen(sets))
         object.__setattr__(self, "tags", frozenset(self.tags))
         object.__setattr__(self, "setup", _frozen(self.setup))
         object.__setattr__(self, "reported", _frozen(self.reported))
         object.__setattr__(self, "notes", tuple(self.notes))
+
+    def _views(self) -> dict:
+        s = self.system
+        if isinstance(s, SetValuedMap):
+            return {"Z": s.domain}
+        return {"X": s.state_space, "U": s.input_space}
+
+    @property
+    def noise(self) -> Noise:
+        """The disturbance and measurement noise of :attr:`system` as a :class:`Noise`
+        (read-only view; ``data_law`` comes from ``setup["data_law"]``)."""
+        s = self.system
+        d = s.disturbance
+        m = getattr(s, "measurement_noise", None)
+        return Noise(
+            process=None if d is None else d.support,
+            measurement=None if m is None else m.support,
+            distribution=None if d is None else d.distribution,
+            data_law=self.setup.get("data_law"),
+        )
 
     def sample_transitions(self, rng: np.random.Generator, n: int):
         """:meth:`sample_data` as a :class:`ddma.core.TransitionData` (roadmap M1.4): the same
@@ -338,27 +344,35 @@ class Benchmark:
         return TransitionData(*self.sample_data(rng, n))
 
     def sample_data(self, rng: np.random.Generator, n: int):
-        """Draw ``n`` transitions as the source did: uniform on the data domains and on W.
+        """Draw ``n`` transitions: uniform on the data domains and on W, as the source did where
+        it states its data law (``setup["data_law"]``); elsewhere the uniform draw is a choice
+        of ddma.
 
         Returns ``(X, U, Xnext)`` for a discrete-time system (``X`` has ``n_x = 0`` columns for
-        a static map, and ``Xnext`` holds the map's values). The draw order is state, input,
-        disturbance; it does not reproduce the random streams of the reproduction scripts.
+        a static map, ``U`` holds the regressors and ``Xnext`` the map's values). The draw
+        order is state, input, disturbance; it does not reproduce the random streams of the
+        reproduction scripts. Delegates to
+        :meth:`ddma.core.DiscreteTimeSystem.sample_transitions` (with ``X_data``, ``U_data``
+        when given) and :meth:`ddma.core.SetValuedMap.sample_pairs`.
         """
         s = self.system
-        if self.noise.measurement is not None:
+        if getattr(s, "measurement_noise", None) is not None:
             raise NotImplementedError(
                 "sample_data does not yet apply measurement noise (roadmap M4.1); "
                 "it would return exact states for a noisy-data entry"
             )
-        if s.time == "continuous":
+        if is_continuous_time(s):
             raise NotImplementedError(
                 "sample_data needs a sampled-data model; continuous-time entries give the "
-                "vector field only (sampling period in system.tau)"
+                'vector field only (sampling period of the source in setup["tau"])'
             )
-        if s.n_x:
-            X = self.sets.get("X_data", self.sets["X"]).sample(rng, n)
-            U = self.sets.get("U_data", self.sets["U"]).sample(rng, n)
+        if isinstance(s, SetValuedMap):
+            data = s.sample_pairs(rng, n, domain=self.sets["Z"])
         else:
-            X = np.zeros((n, 0))
-            U = self.sets["Z"].sample(rng, n)
-        return X, U, s(X, U, self.noise.sample(rng, n))
+            data = s.sample_transitions(
+                rng,
+                n,
+                states=self.sets.get("X_data", self.sets["X"]),
+                inputs=self.sets.get("U_data", self.sets["U"]),
+            )
+        return data.arrays()

@@ -2,11 +2,13 @@ function b = entry(id)
 %ENTRY Benchmark entry ID as a struct (same fields as Python's ddma.benchmarks.get(id)).
 %   b = ddma.benchmarks.entry('lorenz_tac')
 %   Fields: id, catalogue_id, title, system, sets, noise, spec, tags, source, setup,
-%   reported, status, notes. b.system.dynamics(X, U, W) evaluates the dynamics on a batch
-%   (one row per sample); sets are structs with fields lo, hi (ddma.benchmarks.box) or, for
-%   finite sets such as the modes of a switched system, a field points
-%   (ddma.benchmarks.finite_set). Continuous-time entries (system.time = 'continuous')
-%   give the vector field.
+%   reported, status, notes. Since roadmap M1.5 b.system is a core struct:
+%   ddma.discrete_time_system (b.system.step(X, U, W), one row per sample), ddma.linear_system,
+%   ddma.continuous_time_system (b.system.rhs(X, U, W), the vector field; the source's
+%   sampling period in b.setup.tau) or, for a static map, ddma.set_valued_map
+%   (b.system.evaluate(Z, W)). b.sets.X, b.sets.U (b.sets.Z for a map) are the system's
+%   sets; sets are ddma.box structs or, for finite sets such as the modes of a switched
+%   system, ddma.finite_set structs. b.noise is ddma.benchmarks.noise_view of the system.
 known = ddma.benchmarks.ids();
 if ~any(strcmp(known, id))
     error('ddma:benchmarks:unknown', 'unknown benchmark ''%s''; known: %s', id, strjoin(known, ', '));

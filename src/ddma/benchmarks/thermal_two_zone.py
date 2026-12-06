@@ -16,7 +16,8 @@ ddma's notation table. No reproduction script yet.
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import LinearSystem
+from ._record import Benchmark, Box, Source, Specification
 
 A = np.array([[0.85, -0.25], [0.05, 0.60]])
 B = np.diag([0.15, 0.10])
@@ -24,7 +25,9 @@ E = 0.1 * np.eye(2)  # D in the manuscript
 
 
 def dynamics(x, u, w):
-    """Successor :math:`A x + B u + E w` for batches of shape (K, 2)."""
+    """Successor :math:`A x + B u + E w` for batches of shape (K, 2) (the entry's system is
+    the :class:`~ddma.core.LinearSystem` with these matrices, whose ``step`` gives the same
+    values)."""
     return x @ A.T + u @ B.T + w @ E.T
 
 
@@ -36,18 +39,18 @@ def benchmark() -> Benchmark:
         id="thermal_two_zone",
         catalogue_id="A10",
         title="Linear two-zone thermal cell (not monotone)",
-        system=System(
-            dynamics,
-            "discrete",
-            n_x=2,
-            n_u=2,
-            n_w=2,
+        system=LinearSystem(
+            A,
+            B,
+            state_space=C,
+            input_space=U,
+            E=E,
+            disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
             state_names=("T1", "T2"),
             input_names=("u1", "u2"),
             disturbance_names=("w1", "w2"),
         ),
         sets={"X": C, "U": U},
-        noise=Noise(process=Box([-0.4, -0.4], [0.4, 0.4])),
         spec=Specification(
             "safety", {"safe": C}, description="comfort band C = [-1, 1]^2 (output y = x)"
         ),

@@ -23,7 +23,9 @@ No reproduction script yet.
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ..core.timedomain import DiscreteTime
+from ._record import Benchmark, Box, Source, Specification
 
 M, F0, F1, F2, G = 1370.0, 51.0709, 0.3494, 0.4161, 9.81
 F_MIN, F_MAX = -0.3 * M * G, 0.2 * M * G
@@ -72,19 +74,17 @@ def benchmark() -> Benchmark:
         id="acc_force_ifac",
         catalogue_id="A5",
         title="Cruise control with force inputs (monotone coordinates)",
-        system=System(
+        system=DiscreteTimeSystem(
             dynamics,
-            "discrete",
-            n_x=3,
-            n_u=1,
-            n_w=1,
-            tau=TAU,
+            X,
+            U,
+            disturbance=Box([F_MIN], [F_MAX]),
+            time=DiscreteTime(period=TAU),
             state_names=("z", "h", "v_f"),
             input_names=("u",),
             disturbance_names=("w",),
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": U},
-        noise=Noise(process=Box([F_MIN], [F_MAX]), data_law="uniform"),
         spec=Specification(
             "safety",
             {"safe": Box([-inf, -inf, -inf], [inf, -10.0, 30.0])},
@@ -97,6 +97,7 @@ def benchmark() -> Benchmark:
             "parameters from [ivanova2022lazy]",
         ),
         setup={
+            "data_law": "uniform",
             "n_data": 1000,
             "data_domain": "z in [-30, 0], h in [-50, -10], v_f in [0, 30]; u, w uniform",
             "parameters": {

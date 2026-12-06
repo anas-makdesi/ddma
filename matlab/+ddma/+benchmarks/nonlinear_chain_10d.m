@@ -11,10 +11,10 @@ b.catalogue_id = 'A9';
 b.title = 'Ring of ten coupled nonlinear units';
 names = arrayfun(@(i) sprintf('x%d', i), 1:N, 'UniformOutput', false);
 unames = arrayfun(@(i) sprintf('u%d', i), 1:N, 'UniformOutput', false);
-b.system = ddma.benchmarks.make_system(f, 'discrete', N, N, 0, ...
-    'state_names', {names}, 'input_names', {unames});
+b.system = ddma.discrete_time_system(f, X, B(-inf(1, N), inf(1, N)), 'state_names', names, ...
+    'input_names', unames);
 b.sets = struct('X', X, 'U', B(-inf(1, N), inf(1, N)), 'X_data', X);
-b.noise = ddma.benchmarks.make_noise();
+b.noise = ddma.benchmarks.noise_view(b.system);
 b.spec = struct('kind', 'safety', 'sets', struct('safe', X), 'formula', '', ...
     'description', 'controlled invariant set in X');
 b.tags = {'bounded_derivatives', 'nonlinear', 'scalable'};

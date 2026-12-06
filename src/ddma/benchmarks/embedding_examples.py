@@ -26,7 +26,8 @@ Both ask for a controlled invariant set in the state set. No reproduction script
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ._record import Benchmark, Box, Source, Specification
 
 R1 = R2 = 1.0
 A11 = A22 = 1.2
@@ -59,17 +60,14 @@ def benchmark_lotka_volterra() -> Benchmark:
         id="lotka_volterra_2d",
         catalogue_id="A8",
         title="Competitive Lotka-Volterra system with control",
-        system=System(
+        system=DiscreteTimeSystem(
             lotka_volterra,
-            "discrete",
-            n_x=2,
-            n_u=2,
-            n_w=0,
+            X,
+            U,
             state_names=("x1", "x2"),
             input_names=("u1", "u2"),
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": U},
-        noise=Noise(),
         spec=Specification("safety", {"safe": X}, description="controlled invariant set in X"),
         tags={"bounded_derivatives", "nonlinear", "polynomial"},
         source=Source("makdesi2026embeddings", "Section 7.1, unnumbered equation"),
@@ -102,17 +100,14 @@ def benchmark_chain() -> Benchmark:
         id="nonlinear_chain_10d",
         catalogue_id="A9",
         title="Ring of ten coupled nonlinear units",
-        system=System(
+        system=DiscreteTimeSystem(
             chain,
-            "discrete",
-            n_x=N_CHAIN,
-            n_u=N_CHAIN,
-            n_w=0,
+            X,
+            Box(-inf * np.ones(N_CHAIN), inf * np.ones(N_CHAIN)),
             state_names=tuple(f"x{i}" for i in range(1, N_CHAIN + 1)),
             input_names=tuple(f"u{i}" for i in range(1, N_CHAIN + 1)),
         ),
         sets={"X": X, "U": Box(-inf * np.ones(N_CHAIN), inf * np.ones(N_CHAIN)), "X_data": X},
-        noise=Noise(),
         spec=Specification("safety", {"safe": X}, description="controlled invariant set in X"),
         tags={"bounded_derivatives", "nonlinear", "scalable"},
         source=Source("makdesi2026embeddings", "Section 7.2, unnumbered equation"),

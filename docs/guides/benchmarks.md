@@ -15,23 +15,30 @@ from ddma import benchmarks
 benchmarks.ids()  # all entries
 benchmarks.ids(tag="monotone")  # a subset
 b = benchmarks.get("lorenz_tac")
-b.system(x, u, w)  # one step (or a batch of rows)
+b.system  # a ddma.core.DiscreteTimeSystem (since roadmap M1.5)
+b.system.step(x, u, w)  # one step (or a batch of rows)
 b.system.simulate(x0, U, W)  # a trajectory
-X, U, Xnext = b.sample_data(rng, 10_000)  # data drawn as in the source
+b.sets["X"] is b.system.state_space  # True: the sets X and U are the system's
+b.noise.process  # the disturbance set W, a view of b.system.disturbance
+X, U, Xnext = b.sample_data(rng, 10_000)  # uniform data (the source's law, where it gives one)
 data = b.sample_transitions(rng, 10_000)  # the same draw as a ddma.TransitionData (M1.4)
 b.source.key, b.source.location  # 'makdesi2024datadriven', 'Section V-C, eq. (40)'
 ```
 
 ```matlab
 b = ddma.benchmarks.entry('lorenz_tac');
-xn = b.system.dynamics(X, U, W);
+xn = b.system.step(X, U, W);
 xs = ddma.benchmarks.simulate(b, x0, U, W);
 ```
 
 ```{note}
-`ddma.benchmarks.System` and `ddma.benchmarks.Box` are provisional. They may change without
-a deprecation period until roadmap item M1.5, when the records switch to the core system and
-set classes. Do not import them outside the benchmark suite.
+Since roadmap item M1.5 the records hold the core classes: `ddma.benchmarks.Box` and
+`FiniteSet` are the core sets `ddma.core.Box` and `ddma.core.FiniteSet`, and
+`ddma.benchmarks.System(dynamics, time, n_x, n_u, n_w, ...)` is a deprecated factory that
+returns a `DiscreteTimeSystem`, `ContinuousTimeSystem` or `SetValuedMap` (with a
+`DeprecationWarning`; kept for one minor release). In MATLAB,
+`ddma.benchmarks.box` is `ddma.box` and `ddma.benchmarks.make_system` warns and returns the
+core struct.
 ```
 
 ## Entries
@@ -54,10 +61,11 @@ set classes. Do not import them outside the benchmark suite.
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
 
-Continuous-time entries (`system.time == "continuous"`) give the vector field and, in
-`system.tau`, the sampling period the source used. They cannot draw data yet
-(`sample_data` raises): the source does not always say how it discretised, and the
-sampled-data model comes with the core system classes (M1).
+Continuous-time entries (`ddma.core.is_continuous_time(b)`) are `ContinuousTimeSystem`
+records: `b.system.rhs(x, u, w)` is the vector field, and `b.setup["tau"]` the sampling
+period the source used (when it gives one). They do not draw data (`sample_data` raises): the
+source does not always say how it discretised. `b.system.sample(tau)` gives a numerical
+sampled model for simulation and data, which is not part of the source's experiment.
 
 Deviations from the printed sources are recorded in each entry's `notes`:
 
@@ -100,21 +108,36 @@ source:
 
 ## The record
 
-The types are concrete for now (vectorised callables and boxes). The record is built so that
-later entries fit without changing it:
+Since roadmap item M1.5 the record holds the core classes. It is built so that later entries
+fit without changing it:
 
-- `system.time` is `"discrete"`, `"continuous"` or `"map"` (a static map with no state);
-  `system.known_part` holds a known part $g$ when the source has one.
+- `system` is a `ddma.core.DiscreteTimeSystem`, `ContinuousTimeSystem` or `LinearSystem`
+  (with the state and input sets, a time-domain object, the disturbance and any measurement
+  noise), or, for the two static maps, a `ddma.core.SetValuedMap`
+  $F(z) = \{f(z, w) : w \in W\}$ (here $f(z) + W$) with `evaluate(z, w)`. The time domain
+  is an object; ask with `ddma.core.is_discrete_time(b)`, `is_continuous_time`,
+  `is_static_map`. `DiscreteTime(period=tau)` carries the step the M0.3 record gave as `tau`
+  (`lorenz_tac`, `acc_force_ifac`, `unicycle_mpc_online`); the three cruise-control entries
+  are Euler models too, with their step `T0` in `setup["parameters"]` and no period on the
+  time domain. `system.known_part` holds a known part $g$ when the source has one.
+- `sets["X"]` and `sets["U"]` (`sets["Z"]` for a map) are the system's own sets; the data
+  domains `X_data`, `U_data` and the specification sets stay in `sets`.
+- The signature defaults of the core records are ddma conventions, not values read from the
+  sources: outputs $Y = X$ with $H$ the identity, initial set $X_0 = X$, and a uniform draw
+  on $W$ where the source gives no data law. For example, `thermal_two_zone` has $X_0$ equal
+  to the comfort band (the manuscript starts from its set $S_0$), and `unicycle_mpc_safe`
+  has $X_0 = X$ (the source starts at $(0.3, 0.3)$, in `setup["start"]`).
 - Sets are objects with `contains`; boxes and finite sets (the modes of switched
   systems) also have `dim` and `sample`, which the core set protocol treats as optional
   capabilities; zonotopes or polytopes add a new set type, not a new field.
-- `noise` separates the process disturbance $W$, measurement noise and, for stochastic
-  systems, a distribution; `noise.kind` is `"none"`, `"bounded"` or `"stochastic"`.
+- `noise` is a read-only view of the system: the process disturbance $W$
+  (`system.disturbance.support`), the measurement noise (`system.measurement_noise`) and, for
+  stochastic systems, a distribution; `noise.kind` is `"none"`, `"bounded"` or
+  `"stochastic"`. How the source drew $w$ for its data is `setup["data_law"]`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over
   named sets.
 
-In roadmap item M1.5 the `system` field switches to the core system classes, and the sets to
-the core set protocol of M1.1 (only `contains` is required).
+Sets follow the core set protocol of M1.1 (only `contains` is required).
 
 ## Adding an entry
 

@@ -4,7 +4,7 @@ function T = linear_system(A, B, X, U, varargin)
 %   Name-value options: 'E' (default: no disturbance input), 'c' (default 0), 'C' (default
 %   identity), 'D' (default 0), 'disturbance' (ddma.uncertainty or a set), 'n_w', 'time'
 %   (ddma.discrete_time() default, or ddma.continuous_time()), 'output_space', 'initial',
-%   'measurement_noise', 'name'. With C = I and D = 0 (given or by default) the outputs are
+%   'measurement_noise', 'name', 'state_names', 'input_names', 'disturbance_names'. With C = I and D = 0 (given or by default) the outputs are
 %   the states (Y = X); otherwise output(x) = C x, or output(x, u) = C x + D u when D ~= 0
 %   (then output(x) errors: H(x) is not defined), and output_space is [] unless given.
 %   A disturbance set needs E.
@@ -19,7 +19,8 @@ function T = linear_system(A, B, X, U, varargin)
 %   (LinearSystem.from_control converts python-control systems; Python only).
 d = struct('E', [], 'c', [], 'C', [], 'D', [], 'disturbance', [], 'n_w', [], ...
            'time', ddma.discrete_time(), 'output_space', [], 'initial', [], ...
-           'measurement_noise', [], 'name', '');
+           'measurement_noise', [], 'name', '', ...
+           'state_names', {{}}, 'input_names', {{}}, 'disturbance_names', {{}});
 o = ddma.internal.name_values(d, varargin);
 n = size(A, 1);
 if size(A, 2) ~= n, error('ddma:linear_system', 'A must be square'); end
@@ -43,7 +44,9 @@ end
 if isempty(o.n_w), o.n_w = size(E, 2); end
 r = struct('disturbance', o.disturbance, 'n_w', o.n_w, 'output_space', o.output_space, ...
            'output', [], 'initial', o.initial, 'time', o.time, ...
-           'measurement_noise', o.measurement_noise, 'name', o.name);
+           'measurement_noise', o.measurement_noise, 'name', o.name, ...
+           'state_names', {o.state_names}, 'input_names', {o.input_names}, ...
+           'disturbance_names', {o.disturbance_names});
 if ~identity_out, r.output = @(x, varargin) linear_output(C, D, x, varargin{:}); end
 T = ddma.internal.statespace_record('LinearSystem', X, U, r);
 if ~identity_out

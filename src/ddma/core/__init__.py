@@ -48,6 +48,7 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
+from .maps import SetValuedMap
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .refinement import AbstractController, RefinedController, refine
 from .relations import (
@@ -145,6 +146,7 @@ __all__ = [
     "RelationKind",
     "SameInput",
     "Sampleable",
+    "SetValuedMap",
     "SetDynamics",
     "SetLike",
     "SpecificationSatisfied",

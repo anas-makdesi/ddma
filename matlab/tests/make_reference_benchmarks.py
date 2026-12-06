@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import savemat
 
-from ddma import benchmarks
+from ddma import benchmarks, core
 from ddma.benchmarks import FiniteSet
 
 
@@ -22,6 +22,20 @@ def box(b):
 def finite(s):
     """Whether points can be drawn from set ``s`` (finite sets and bounded boxes)."""
     return isinstance(s, FiniteSet) or bool(np.all(np.isfinite([s.lo, s.hi])))
+
+
+def time_name(s):
+    """The time domain as the strings of the M0.3 records ("discrete", "continuous", "map")."""
+    if core.is_static_map(s):
+        return "map"
+    return "continuous" if core.is_continuous_time(s) else "discrete"
+
+
+def value(s, X, U, W):
+    """Point dynamics: the map's values, the vector field or the successor."""
+    if core.is_static_map(s):
+        return s.evaluate(U, W)
+    return s.rhs(X, U, W) if core.is_continuous_time(s) else s.step(X, U, W)
 
 
 def main():
@@ -41,9 +55,9 @@ def main():
             "X": X,
             "U": U,
             "W": W,
-            "value": s(X, U, W),
-            "n": np.array([s.n_x, s.n_u, s.n_w, s.n_r], float),
-            "time": s.time,
+            "value": value(s, X, U, W),
+            "n": np.array([s.n_x, s.n_u, s.n_w, getattr(s, "n_r", s.n_x)], float),
+            "time": time_name(s),
             "key": b.source.key,
             "location": b.source.location,
             "status": b.status,
@@ -53,7 +67,7 @@ def main():
             "spec_sets": {k: box(v) for k, v in b.spec.sets.items()} or {"none": 0.0},
             "noise_kind": b.noise.kind,
         }
-        if s.known_part is not None:
+        if getattr(s, "known_part", None) is not None:
             out[b.id]["known"] = s.known_part(X, U)
     path = Path(__file__).resolve().parent / "reference_benchmarks.mat"
     savemat(path, out, do_compression=True)

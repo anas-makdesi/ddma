@@ -120,6 +120,15 @@ def _n_w_of(disturbance, n_w):
     return d
 
 
+def _labels(names) -> tuple:
+    """Labels as a tuple of strings; a single string is one label (not its letters)."""
+    if names is None:
+        return ()
+    if isinstance(names, str):
+        return (names,)
+    return tuple(names)
+
+
 def _as_uncertainty(w):
     """A set given for the disturbance or the noise is its support."""
     if w is None or isinstance(w, Uncertainty):
@@ -131,6 +140,8 @@ class _PointSystem(_SignatureMixin):
     """Common part of the state-space records: dimensions, uncertainties, names."""
 
     def __post_init__(self):
+        for k in ("state_names", "input_names", "disturbance_names"):
+            object.__setattr__(self, k, _labels(getattr(self, k, ())))
         object.__setattr__(self, "disturbance", _as_uncertainty(self.disturbance))
         object.__setattr__(self, "measurement_noise", _as_uncertainty(self.measurement_noise))
         object.__setattr__(self, "n_w", _n_w_of(self.disturbance, self.n_w))
@@ -171,6 +182,9 @@ class DiscreteTimeSystem(_PointSystem):
     output_space, output_map, initial, time, measurement_noise, name : the signature of
         :class:`~ddma.core.System` (defaults: :math:`Y = X`, :math:`H` the identity,
         :math:`X_0 = X`, discrete time with no period, no measurement noise).
+    state_names, input_names, disturbance_names : labels of the coordinates (kept by
+        :meth:`ContinuousTimeSystem.sample` and the ``as_*`` conversions; not part of
+        ``to_dict``).
 
     Capabilities: point dynamics :meth:`step`, :meth:`simulate`, and data
     :meth:`sample_transitions`. It offers no set-valued successors: a sound successor set of
@@ -189,6 +203,9 @@ class DiscreteTimeSystem(_PointSystem):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = ""
+    state_names: tuple = ()
+    input_names: tuple = ()
+    disturbance_names: tuple = ()
 
     def __post_init__(self):
         if not callable(self.dynamics):
@@ -284,6 +301,9 @@ class ContinuousTimeSystem(_PointSystem):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = ""
+    state_names: tuple = ()
+    input_names: tuple = ()
+    disturbance_names: tuple = ()
 
     def __post_init__(self):
         if not callable(self.vector_field):
@@ -342,8 +362,18 @@ class ContinuousTimeSystem(_PointSystem):
                 measurement_noise=self.measurement_noise,
                 output_map=self.output_map,
                 name=self.name if name is None else name,
+                **_names(self),
             ),
         )
+
+
+def _names(sys) -> dict:
+    """The labels of ``sys`` as keyword arguments."""
+    return {
+        "state_names": sys.state_names,
+        "input_names": sys.input_names,
+        "disturbance_names": sys.disturbance_names,
+    }
 
 
 def _keep_outputs(source, target):
@@ -398,6 +428,9 @@ class LinearSystem(_PointSystem):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = ""
+    state_names: tuple = ()
+    input_names: tuple = ()
+    disturbance_names: tuple = ()
 
     def __post_init__(self):
         A = _matrix(self.A, None, "A")
@@ -573,6 +606,7 @@ class LinearSystem(_PointSystem):
                 measurement_noise=self.measurement_noise,
                 output_map=self.output_map,
                 name=self.name,
+                **_names(self),
             ),
         )
 
@@ -593,6 +627,7 @@ class LinearSystem(_PointSystem):
                 measurement_noise=self.measurement_noise,
                 output_map=self.output_map,
                 name=self.name,
+                **_names(self),
             ),
         )
 

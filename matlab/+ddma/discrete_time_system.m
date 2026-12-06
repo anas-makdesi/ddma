@@ -5,7 +5,8 @@ function T = discrete_time_system(f, X, U, varargin)
 %   Name-value options: 'disturbance' (ddma.uncertainty or a set, taken as its support),
 %   'n_w' (default: the support's dim), 'known_part' (handle g(x, u), when the source splits
 %   the dynamics as f + g; f stays the whole right-hand side), 'output_space', 'output',
-%   'initial', 'time' (default ddma.discrete_time()), 'measurement_noise', 'name'.
+%   'initial', 'time' (default ddma.discrete_time()), 'measurement_noise', 'name',
+%   'state_names', 'input_names', 'disturbance_names' (labels, cell arrays of char).
 %   The struct is a ddma.system_record (class 'DiscreteTimeSystem') with n_x, n_u, n_w and the
 %   capability handle step(x, u[, w]) (w = 0 when omitted; one row of u or w is used for
 %   every row of x). Data: ddma.sample_transitions(T, n). No set-valued successors: a sound
@@ -13,7 +14,8 @@ function T = discrete_time_system(f, X, U, varargin)
 %   Python: ddma.core.DiscreteTimeSystem.
 d = struct('disturbance', [], 'n_w', [], 'known_part', [], 'output_space', [], ...
            'output', [], 'initial', [], 'time', ddma.discrete_time(), ...
-           'measurement_noise', [], 'name', '');
+           'measurement_noise', [], 'name', '', ...
+           'state_names', {{}}, 'input_names', {{}}, 'disturbance_names', {{}});
 o = ddma.internal.name_values(d, varargin);
 if ~isa(f, 'function_handle'), error('ddma:system', 'dynamics must be a function handle'); end
 if ~strcmp(o.time.type, 'discrete_time')

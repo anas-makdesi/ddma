@@ -143,9 +143,13 @@ The examples use random data, so the two languages draw different samples and pr
 |---|---|---|
 | `ddma.benchmarks.ids(tag=)` | `ddma.benchmarks.ids(tag)` | same list |
 | `b = ddma.benchmarks.get(id)` (a `Benchmark` record) | `b = ddma.benchmarks.entry(id)` (a struct with the same fields) | dynamics ≤ 1e-12 relative, sets, tags and source exact (`matlab/tests/run_benchmark_tests.m`) |
-| `b.system(x, u, w)`, `b.system.simulate(x0, U, W)` | `b.system.dynamics(X, U, W)`, `ddma.benchmarks.simulate(b, x0, U, W)` | as above |
-| `Box(lo, hi)` | `ddma.benchmarks.box(lo, hi)` (struct with `lo`, `hi`) | exact |
-| `FiniteSet(points)` | `ddma.benchmarks.finite_set(points)` (struct with `points`) | exact |
+| `b.system.step(x, u, w)` (`rhs` in continuous time), `b.system.simulate(x0, U, W)` | `b.system.step(X, U, W)` (`rhs`), `ddma.benchmarks.simulate(b, x0, U, W)` | as above |
+| `ddma.core.SetValuedMap(function, domain, n_r, disturbance=)`, `.evaluate(z, w)`, `.sample_pairs(rng, n)` | `ddma.set_valued_map(fun, Z, n_r, 'disturbance', W)`, `.evaluate(Z, W)` (field `fun`, as `function` is a keyword; no `sample_pairs`) | values in `run_benchmark_tests.m` |
+| `b.noise` (view of `b.system`) | `b.noise = ddma.benchmarks.noise_view(b.system, data_law)` | kind compared |
+| `Box(lo, hi)` (= `ddma.core.Box`) | `ddma.benchmarks.box(lo, hi)` (= `ddma.box`) | exact |
+| `FiniteSet(points)` (= `ddma.core.FiniteSet`) | `ddma.benchmarks.finite_set(points)` (`ddma.finite_set`; a row vector is read as scalars) | exact |
+| `ddma.benchmarks.System(...)` (deprecated factory) | `ddma.benchmarks.make_system(...)` (deprecated, warns) | returns the core record |
+| `state_names`, `input_names`, `disturbance_names` on the state-space records | the same name-value options and fields | not in `to_dict` |
 
 ## Core records (roadmap M1.1)
 

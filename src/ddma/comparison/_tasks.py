@@ -98,7 +98,7 @@ def evaluate_model(benchmark, outcome: Outcome, ctx) -> dict:
     hi = np.asarray(hi, float).reshape(n, -1)
     bounded = np.all(np.isfinite(lo) & np.isfinite(hi), axis=1)
     w = benchmark.noise.sample(rng, n)
-    y = benchmark.system(np.zeros((n, 0)), Z, w)
+    y = benchmark.system.evaluate(Z, w)
     tol = 1e-9 * (1.0 + np.abs(y))
     inside = np.all((lo <= y + tol) & (y - tol <= hi), axis=1)
     out = {
@@ -172,7 +172,7 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
     if xs:
         xs, us = np.array(xs), np.array(us)
         w = benchmark.noise.sample(rng, len(xs))
-        nxt = s(xs, us, w)
+        nxt = s.step(xs, us, w)
         ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
         bad += int(np.sum(~ok))
     out["invariance_violation_rate"] = bad / len(cand)

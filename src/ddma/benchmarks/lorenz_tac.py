@@ -16,7 +16,9 @@ maximal controlled invariant set in :math:`X_s = X`. Reproduction: ``reproductio
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ..core.timedomain import DiscreteTime
+from ._record import Benchmark, Box, Source, Specification
 
 SIGMA, BETA, RHO, T0, W_BOUND = 10.0, 8.0 / 3.0, 28.0, 0.01, 0.5
 X_LO, X_HI = -10.0 * np.ones(3), 10.0 * np.ones(3)
@@ -61,19 +63,17 @@ def benchmark() -> Benchmark:
         id="lorenz_tac",
         catalogue_id="A6",
         title="Controlled Lorenz system",
-        system=System(
+        system=DiscreteTimeSystem(
             dynamics,
-            "discrete",
-            n_x=3,
-            n_u=1,
-            n_w=3,
-            tau=T0,
+            X,
+            U,
+            disturbance=Box(-W_BOUND * np.ones(3), W_BOUND * np.ones(3)),
+            time=DiscreteTime(period=T0),
             state_names=("x", "y", "z"),
             input_names=("u",),
             disturbance_names=("w1", "w2", "w3"),
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": U},
-        noise=Noise(process=Box(-W_BOUND * np.ones(3), W_BOUND * np.ones(3)), data_law="uniform"),
         spec=Specification(
             "safety", {"safe": X}, description="maximal controlled invariant set in X_s = X"
         ),
@@ -84,6 +84,7 @@ def benchmark() -> Benchmark:
             "also thesis Section 4.5.3 [makdesi2023thesis]; system from [lorenz1963deterministic]",
         ),
         setup={
+            "data_law": "uniform",
             "n_data_bounds_step1": 5 * 10**4,
             "n_data_bounds_step2": 10**6,
             "n_data_abstraction": 10**8,

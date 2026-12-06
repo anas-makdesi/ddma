@@ -16,7 +16,8 @@ points sampled in the safe set. Reproduction: ``reproductions/l4dc_acc.py``.
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ._record import Benchmark, Box, Source, Specification
 
 VC, T0, M, F0, F1, F2 = 20.0, 0.1, 1370.0, 52.0, 1.2567, 0.4342
 G_ACC = 9.82  # gravity used for the input range of the original experiment script
@@ -38,17 +39,14 @@ def benchmark() -> Benchmark:
         id="acc2d_l4dc",
         catalogue_id="A1",
         title="Cruise control, leader at constant speed",
-        system=System(
+        system=DiscreteTimeSystem(
             dynamics,
-            "discrete",
-            n_x=2,
-            n_u=1,
-            n_w=0,
+            safe,
+            Box(U_LO, U_HI),
             state_names=("d", "v"),
             input_names=("u",),
         ),
         sets={"X": safe, "U": Box(U_LO, U_HI), "X_data": safe, "U_data": Box(U_LO, U_HI)},
-        noise=Noise(),
         spec=Specification(
             "safety", {"safe": safe}, description="keep d in [10, 30] m and v in [19, 21] m/s"
         ),

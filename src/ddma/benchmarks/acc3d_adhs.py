@@ -18,7 +18,8 @@ Specification: assume-guarantee contract (8). Reproduction: ``reproductions/adhs
 
 import numpy as np
 
-from ._record import Benchmark, Box, Noise, Source, Specification, System
+from ..core.statespace import DiscreteTimeSystem
+from ._record import Benchmark, Box, Source, Specification
 
 T0, M, F0, F1, F2 = 0.5, 1370.0, 51.0, 1.2567, 0.4342
 XD_LO, XD_HI = np.array([-100.0, 10.0, -22.0]), np.array([0.0, 30.0, -18.0])
@@ -44,18 +45,16 @@ def benchmark() -> Benchmark:
         id="acc3d_adhs",
         catalogue_id="A2",
         title="Cruise control with additive disturbances",
-        system=System(
+        system=DiscreteTimeSystem(
             dynamics,
-            "discrete",
-            n_x=3,
-            n_u=1,
-            n_w=3,
+            X,
+            U,
+            disturbance=Box(-W_BOUND * np.ones(3), W_BOUND * np.ones(3)),
             state_names=("d", "v1", "-v2"),
             input_names=("u",),
             disturbance_names=("w1", "w2", "w3"),
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": U},
-        noise=Noise(process=Box(-W_BOUND * np.ones(3), W_BOUND * np.ones(3)), data_law="uniform"),
         spec=Specification(
             "assume_guarantee",
             {
@@ -73,6 +72,7 @@ def benchmark() -> Benchmark:
             "friction values from [nilsson2016correct]",
         ),
         setup={
+            "data_law": "uniform",
             "partition_state": {"N": (30, 30, 20), "inner_lo": INNER_X_LO, "inner_hi": INNER_X_HI},
             "partition_input": {"M": 12, "inner_lo": INNER_U_LO, "inner_hi": INNER_U_HI},
             "n_data_experiment_1": tuple(k * 10**5 for k in range(1, 9)),

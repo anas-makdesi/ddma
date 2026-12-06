@@ -10,10 +10,10 @@ Ubox = B(-0.4 * G, 0.4 * G);
 b.id = 'acc2d_l4dc';
 b.catalogue_id = 'A1';
 b.title = 'Cruise control, leader at constant speed';
-b.system = ddma.benchmarks.make_system(f, 'discrete', 2, 1, 0, ...
-    'state_names', {{'d', 'v'}}, 'input_names', {{'u'}});
+b.system = ddma.discrete_time_system(f, safe, Ubox, 'state_names', {'d', 'v'}, 'input_names', ...
+    {'u'});
 b.sets = struct('X', safe, 'U', Ubox, 'X_data', safe, 'U_data', Ubox);
-b.noise = ddma.benchmarks.make_noise();
+b.noise = ddma.benchmarks.noise_view(b.system);
 b.spec = struct('kind', 'safety', 'sets', struct('safe', safe), 'formula', '', ...
     'description', 'keep d in [10, 30] m and v in [19, 21] m/s');
 b.tags = {'deterministic', 'monotone', 'nonlinear', 'polynomial'};
