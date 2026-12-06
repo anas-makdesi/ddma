@@ -275,9 +275,16 @@ ASSUMPTION_BOX = (
 
 
 def default_concrete_system(abs_) -> UnknownSystem:
-    """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
+    """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model.
+
+    When the model is itself a system record (for example a :class:`LinearSystem`, which
+    has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16)."""
     m = abs_.sim_map
     w = None
+    if hasattr(m, "state_space") and hasattr(m, "disturbance"):
+        return UnknownSystem(
+            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name="T_sys"
+        )
     w_lo, w_hi = getattr(m, "w_lo", None), getattr(m, "w_hi", None)
     if w_lo is None and getattr(m, "d_lo", None) is not None:
         # a user model with the names used before roadmap M1.6

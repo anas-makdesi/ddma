@@ -22,6 +22,7 @@ __all__ = [
     "Sampleable",
     "Enumerable",
     "Box",
+    "EmptySet",
     "FiniteSet",
     "IndexSet",
     "same_set",
@@ -145,12 +146,63 @@ class Box:
 
     __hash__ = None  # mutable-looking numeric content: compare, do not hash
 
+    def __reduce__(self):
+        # rebuild through the constructor: copies and pickles keep read-only bounds (C14)
+        return (type(self), (np.array(self.lo), np.array(self.hi)))
+
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
         return {"type": "box", "lo": self.lo.tolist(), "hi": self.hi.tolist()}
 
     def __repr__(self) -> str:
         return f"Box(lo={self.lo.tolist()}, hi={self.hi.tolist()})"
+
+
+class EmptySet:
+    """The empty subset of :math:`\\mathbb{R}^n` (M1 review C12).
+
+    What a set-valued model returns when a pair of sets has no successor (the model
+    contract writes an empty successor box as a row with ``lo > hi``). Capability:
+    :class:`Euclidean`. It contains no point, has no box hull and cannot be sampled.
+    """
+
+    def __init__(self, dim: int):
+        self._dim = int(dim)
+        if self._dim < 0:
+            raise ValueError("dim must be non-negative")
+
+    @property
+    def dim(self) -> int:
+        """Dimension n of the ambient space."""
+        return self._dim
+
+    @property
+    def is_empty(self) -> bool:
+        """Always True."""
+        return True
+
+    def contains(self, x):
+        """False for every point (one boolean per row; a single point gives one)."""
+        a = np.asarray(x, dtype=float)
+        if self._dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
+        single = a.ndim <= 1
+        a = np.atleast_2d(a)
+        if a.ndim != 2 or a.shape[1] != self._dim:
+            raise ValueError(f"points must have {self._dim} coordinates, got shape {np.shape(x)}")
+        return False if single else np.zeros(a.shape[0], dtype=bool)
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, EmptySet) and other.dim == self.dim
+
+    __hash__ = None
+
+    def __repr__(self) -> str:
+        return f"EmptySet({self._dim})"
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "empty_set", "dim": self._dim}
 
 
 class IndexSet:
@@ -222,6 +274,10 @@ class FiniteSet:
             raise ValueError("points must be distinct")
         pts.setflags(write=False)
         self.points = pts
+
+    def __reduce__(self):
+        # rebuild through the constructor: copies and pickles keep read-only points (C14)
+        return (type(self), (np.array(self.points),))
 
     @property
     def dim(self) -> int:

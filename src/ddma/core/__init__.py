@@ -79,6 +79,7 @@ from .relations import (
 from .sets import (
     Box,
     BoxBounded,
+    EmptySet,
     Enumerable,
     Euclidean,
     FiniteSet,
@@ -123,6 +124,7 @@ __all__ = [
     "DiscreteTime",
     "TimeDomain",
     "DiscreteTimeSystem",
+    "EmptySet",
     "Enumerable",
     "Equal",
     "ErrorBound",

@@ -42,7 +42,7 @@ import numpy as np
 from .capabilities import has
 from .dynamics import BoxDynamics, PointDynamics, SetDynamics, VectorField
 from .sets import Box, Sampleable
-from .systems import _SignatureMixin
+from .systems import _SignatureMixin, identity_output
 from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
 
 __all__ = [
@@ -424,6 +424,32 @@ def _matrix(M, rows: int | None, name: str) -> np.ndarray:
     return a
 
 
+class _LinearOutput:
+    """The output map :math:`H(x) = C x` a :class:`LinearSystem` builds (a module-level
+    class, so the record pickles and ``dataclasses.replace`` recognises it, M1 review C11)."""
+
+    __name__ = "linear_output"
+
+    def __init__(self, C):
+        self.C = C
+
+    def __call__(self, x):
+        return np.asarray(x, dtype=float) @ self.C.T
+
+
+class _FeedthroughOutput:
+    """The output map of a :class:`LinearSystem` with :math:`D \\neq 0`: :math:`H(x)` is
+    not defined, so it raises."""
+
+    __name__ = "linear_output_with_feedthrough"
+
+    def __call__(self, x):
+        raise TypeError(
+            "the output depends on the input (D != 0): H(x) is not defined; "
+            "use LinearSystem.output(x, u)"
+        )
+
+
 @dataclass(frozen=True, eq=False)
 class LinearSystem(_PointSystem):
     """:math:`x^+ = A x + B u + E w + c` (discrete time) or :math:`\\dot x = A x + B u + E w
@@ -487,23 +513,17 @@ class LinearSystem(_PointSystem):
             raise ValueError("a disturbance is given but E has no columns: give E")
         if self.n_w is None:
             object.__setattr__(self, "n_w", E.shape[1])
+        # a map built here before (dataclasses.replace passes it back in) is rebuilt from the
+        # current C and D, not taken as the user's own map
+        built = isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput))
+        if built or self.output_map is identity_output:
+            object.__setattr__(self, "output_map", None)
         linear_out = self.output_map is None and not identity_out
         object.__setattr__(self, "_linear_out", linear_out)
         if linear_out and feedthrough:
-
-            def linear_output_with_feedthrough(x):
-                raise TypeError(
-                    "the output depends on the input (D != 0): H(x) is not defined; "
-                    "use LinearSystem.output(x, u)"
-                )
-
-            object.__setattr__(self, "output_map", linear_output_with_feedthrough)
+            object.__setattr__(self, "output_map", _FeedthroughOutput())
         elif linear_out:
-
-            def linear_output(x):
-                return np.asarray(x, dtype=float) @ C.T
-
-            object.__setattr__(self, "output_map", linear_output)
+            object.__setattr__(self, "output_map", _LinearOutput(C))
         given_y = self.output_space
         super().__post_init__()
         if given_y is None and not identity_out:

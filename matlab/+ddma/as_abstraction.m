@@ -42,6 +42,8 @@ if isfield(S, 'w_lo')
     dlo = S.w_lo(:)'; dhi = S.w_hi(:)';
     if isscalar(dlo), dlo = repmat(dlo, 1, nx); dhi = repmat(dhi, 1, nx); end
     W = ddma.uncertainty('support', ddma.box(dlo, dhi));
+elseif isfield(S, 'state_space') && isfield(S, 'disturbance')
+    W = S.disturbance;  % a system record as the model (e.g. ddma.linear_system): its own W
 end
 if nargin < 3 || isempty(sys)
     sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', Uset, ...

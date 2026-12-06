@@ -168,7 +168,8 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `core.Citation`, `core.Assumption`, claims, `core.Guarantee` | `ddma.citation`, `ddma.assumption`, `ddma.claim(kind, ...)`, `ddma.guarantee(claim, ...)` | yes |
 | `g.overall_confidence()`, `g.conditional()` | `ddma.overall_confidence(g)`, `ddma.is_conditional(g)` | yes |
 | `core.Precision`, `core.Equal()`, `core.Identity()`, `core.CellMembership(P)`, `core.SameInput()`, `core.CellInputs(P)`, `core.Relation(kind, left, ...)` | `ddma.precision`, `ddma.output_match('equal')`, `ddma.witness('identity' / 'cell_membership', edges)`, `ddma.interface('same_input' / 'cell_inputs', edges)`, `ddma.relation(kind, left, ...)` | yes |
-| `core.relation_kind(key)`, `core.register_relation_kind(k)` | `ddma.relation_kind(key)`, `ddma.register_relation_kind(s)` | same table file |
+| `core.relation_kind(key)`, `core.register_relation_kind(k)`; `RelationKind.stochastic`, `.refine`, `.play`; `core.register_transfer(name, meaning)` (M1 review D5) | `ddma.relation_kind(key)`, `ddma.register_relation_kind(s)`; fields `stochastic` (from the table), `refine` (handle `rc = refine(ctrl, a)`) and `play.(left)` (handle `rep = play(a, sim, opts)`: the whole falsifier, where Python's `Player` plays per pair); `ddma.register_transfer(name, meaning)` | same table file |
+| `core.has(obj, Capability)`, `obj.capabilities()` (M1 review D2) | none: MATLAB structs carry a handle field for each capability they have (`step`, `rhs`, `successor_box`, `enabled`, `successors`), so `isfield` is the check | n/a |
 | `core.Abstraction(...)`, `core.Method(...)`, `core.compose(inner, outer)` | `ddma.abstraction_record(...)`, `ddma.method_record(...)`, `ddma.compose(inner, outer)` | yes |
 | `SymbolicAbstraction.as_abstraction()` | `ddma.as_abstraction(A, S)` | yes |
 | `model.guarantee` (four models) | `ddma.model_guarantee(S)`, `ddma.model_guarantee('msm', d_lo, d_hi, signs)` | yes (`fit`, `bd_fit`) |

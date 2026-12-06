@@ -48,8 +48,56 @@ def renamed_keywords(**renames: str):
     return decorate
 
 
+def _setstate_renamed(self, state):
+    """``__setstate__`` installed on classes with renamed attributes: an object pickled
+    before the rename stores the old keys, which the class-level property would hide; move
+    them to the new names (with a warning) so that old pickles keep working (M1 review C13)."""
+    slots = None
+    if isinstance(state, tuple) and len(state) == 2:
+        state, slots = state
+    state = dict(state or {})
+    renames = {}
+    for klass in reversed(type(self).__mro__):
+        renames.update(klass.__dict__.get("_ddma_renamed_attributes", {}))
+    moved = [old for old in renames if old in state]
+    for old in moved:
+        value = state.pop(old)
+        state.setdefault(renames[old], value)
+    if moved:
+        warnings.warn(
+            f"an object of {type(self).__name__} pickled with the old attribute names "
+            f"{sorted(moved)} was loaded under the new names; " + _SEE,
+            DeprecationWarning,
+            stacklevel=2,
+        )
+    self.__dict__.update(state)
+    for k, v in (slots or {}).items():
+        object.__setattr__(self, k, v)
+
+
+class _RenamedAttribute(property):
+    """A property for a renamed attribute; on its class it also installs a ``__setstate__``
+    that reads pickles with the old name (unless the class defines its own)."""
+
+    def __set_name__(self, owner, name):
+        table = owner.__dict__.get("_ddma_renamed_attributes")
+        if table is None:
+            table = {}
+            owner._ddma_renamed_attributes = table
+        table[name] = self._ddma_new
+        if "__setstate__" not in owner.__dict__ and not any(
+            "__setstate__" in k.__dict__ and k.__dict__["__setstate__"] is not _setstate_renamed
+            for k in owner.__mro__[1:]
+            if k is not object
+        ):
+            owner.__setstate__ = _setstate_renamed
+
+
 def deprecated_attribute(old: str, new: str) -> property:
-    """A property ``old`` that reads and writes the attribute ``new``, with a warning."""
+    """A property ``old`` that reads and writes the attribute ``new``, with a warning.
+
+    Objects pickled while the attribute was still called ``old`` load with it under ``new``
+    (a ``__setstate__`` is added to the class unless it defines its own)."""
 
     def _warn():
         warnings.warn(
@@ -67,4 +115,6 @@ def deprecated_attribute(old: str, new: str) -> property:
         setattr(self, new, value)
 
     fget.__doc__ = f"Deprecated alias of ``{new}`` (roadmap M1.6)."
-    return property(fget, fset, doc=fget.__doc__)
+    p = _RenamedAttribute(fget, fset, doc=fget.__doc__)
+    p._ddma_new = new
+    return p

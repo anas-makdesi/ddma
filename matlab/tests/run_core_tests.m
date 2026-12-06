@@ -312,4 +312,23 @@ rb = ddma.refine(struct('allowed_inputs', @(q) q), bad);
 nfail = nfail + check(raises(@() rb.update(rb.start(3), 1, 4)), 'update without a related successor raises');
 rep = ddma.check_relation(bad, sim, 'states', (1:4)');
 nfail = nfail + check(rep.refuted, 'toy wrong relation refuted');
+% M1 review D5: delta, refinement and the falsifier are hooks of the relation kind
+ks = ddma.relation_kind('alternating_simulation');
+kst = ddma.relation_kind('stochastic_simulation');
+nfail = nfail + check(~ks.stochastic && kst.stochastic, 'stochastic flag read from the table');
+ddma.register_transfer('test_probability', 'a probability bound transfers');
+kn = ks; kn.key = 'test_hooked';
+kn.transfers = struct('abstract', {{'control', 'test_probability'}}, 'concrete', {{}});
+kn.refine = @(c, a) 'refined';
+kn.play = struct('abstract', @(a, sim, o) struct('refuted', false, 'custom', true));
+ddma.register_relation_kind(kn, true);
+hk = toy; hk.relation.kind = 'test_hooked';
+nfail = nfail + check(strcmp(ddma.refine(1, hk), 'refined'), 'a registered kind brings its refinement rule');
+rh = ddma.check_relation(hk, sim);
+nfail = nfail + check(rh.custom, 'a registered kind brings its falsifier');
+kb = kn; kb.key = 'test_bad'; kb.transfers = struct('abstract', {{'nope'}}, 'concrete', {{}});
+nfail = nfail + check(raises(@() ddma.register_relation_kind(kb), 'ddma:relation_kind'), ...
+    'a transfer that is not registered is refused');
+nfail = nfail + check(raises(@() ddma.register_transfer('control', 'other'), 'ddma:relation_kind'), ...
+    'a built-in transfer keeps its meaning');
 end

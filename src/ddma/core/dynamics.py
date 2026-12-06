@@ -36,7 +36,7 @@ from typing import Any, Callable, Optional, Protocol, runtime_checkable
 import numpy as np
 
 from .capabilities import has, register_capability
-from .sets import Box
+from .sets import Box, EmptySet
 
 __all__ = [
     "PointDynamics",
@@ -130,14 +130,19 @@ def _rows(a) -> np.ndarray:
     return np.atleast_2d(np.asarray(a, dtype=float))
 
 
-def box_successors(dynamics: BoxDynamics, x_set, u_set) -> Box:
+def box_successors(dynamics: BoxDynamics, x_set, u_set):
     """:class:`SetDynamics` from :class:`BoxDynamics`: the successor box of the box hulls of
     ``x_set`` and ``u_set`` (each a :class:`Box` or a set with ``box_hull()``). Sound because
-    the hulls contain the sets; exact up to the hull."""
+    the hulls contain the sets; exact up to the hull. When the model returns an empty
+    successor box (``lo > hi`` in some coordinate, the convention of this module), the
+    result is an :class:`~ddma.core.EmptySet` (M1 review C12)."""
     xb = x_set if isinstance(x_set, Box) else x_set.box_hull()
     ub = u_set if isinstance(u_set, Box) else u_set.box_hull()
     lo, hi = dynamics.successor_box(_rows(xb.lo), _rows(xb.hi), _rows(ub.lo), _rows(ub.hi))
-    return Box(np.asarray(lo, float)[0], np.asarray(hi, float)[0])
+    lo, hi = np.asarray(lo, float)[0], np.asarray(hi, float)[0]
+    if np.any(lo > hi):
+        return EmptySet(lo.size)
+    return Box(lo, hi)
 
 
 class MapDynamics:
