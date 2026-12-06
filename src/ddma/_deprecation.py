@@ -76,8 +76,9 @@ def _setstate_renamed(self, state):
 
 
 class _RenamedAttribute(property):
-    """A property for a renamed attribute; on its class it also installs a ``__setstate__``
-    that reads pickles with the old name (unless the class defines its own)."""
+    # A property for a renamed attribute; on its class it also installs a ``__setstate__``
+    # that reads pickles with the old name (unless the class defines its own). No class
+    # docstring: before Python 3.12 it would replace each property's own ``__doc__``.
 
     def __set_name__(self, owner, name):
         table = owner.__dict__.get("_ddma_renamed_attributes")
