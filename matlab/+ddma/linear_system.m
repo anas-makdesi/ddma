@@ -99,9 +99,29 @@ if any(xl(:) > xh(:)) || any(ul(:) > uh(:))
     error('ddma:linear_system', 'successor_box needs lo <= hi');
 end
 k = size(xl, 1);
+if ~all(isfinite([xl(:); xh(:); ul(:); uh(:); wl(:); wh(:)]))
+    % infinite bounds: vertex form with 0 * inf = 0 (as Python; M1 review, C1)
+    [l1, h1] = interval_image(A, xl, xh); [l2, h2] = interval_image(B, ul, uh);
+    [l3, h3] = interval_image(E, wl, wh);
+    lo = l1 + l2 + repmat(l3 + c, k, 1); hi = h1 + h2 + repmat(h3 + c, k, 1);
+    return
+end
 mid = 0.5 * (xl + xh) * A' + 0.5 * (ul + uh) * B' + ...
       repmat(0.5 * (wl + wh) * E' + c, k, 1);
 rad = 0.5 * (xh - xl) * abs(A)' + 0.5 * (uh - ul) * abs(B)' + ...
       repmat(0.5 * (wh - wl) * abs(E)', k, 1);
 lo = mid - rad; hi = mid + rad;
+end
+
+function [lo, hi] = interval_image(M, l, h)
+% Range of v -> M v over the boxes [l(i,:), h(i,:)], with 0 * inf = 0.
+r = size(l, 1); k = size(M, 1);
+lo = zeros(r, k); hi = zeros(r, k);
+for i = 1:r
+    for j = 1:k
+        pa = M(j, :) .* l(i, :); pb = M(j, :) .* h(i, :);
+        pa(M(j, :) == 0) = 0; pb(M(j, :) == 0) = 0;
+        lo(i, j) = sum(min(pa, pb)); hi(i, j) = sum(max(pa, pb));
+    end
+end
 end

@@ -11,7 +11,7 @@ import warnings
 
 import numpy as np
 
-from .._deprecation import renamed_keywords
+from .._deprecation import N_W_PAIRS_REMOVED, removed_keywords, renamed_keywords
 from .abstractions import Abstraction, Method, compose
 from .guarantees import (
     Assumption,
@@ -212,7 +212,8 @@ def _model_guarantee_of(model) -> Guarantee:
     )
 
 
-@renamed_keywords(a_lo="J_lo", a_hi="J_hi", n_w_pairs="n_scenarios")
+@removed_keywords(n_w_pairs=N_W_PAIRS_REMOVED)
+@renamed_keywords(a_lo="J_lo", a_hi="J_hi")
 def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_hi, w) -> tuple:
     """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
 

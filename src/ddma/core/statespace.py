@@ -547,7 +547,10 @@ class LinearSystem(_PointSystem):
         zonotope; sets beyond boxes arrive with roadmap M3. The disturbance enters through
         the box hull of its support, which is exact when the support is a box. Smallest and
         sound in exact arithmetic; floating-point rounding (about 1e-16) is not directed,
-        as in the other box computations of ddma.
+        as in the other box computations of ddma. Infinite bounds are allowed: then each end
+        is computed from the vertex form :math:`\\sum_j \\max(a_j \\ell_j, a_j h_j)` with
+        :math:`0 \\cdot \\infty = 0`, so a coordinate that does not depend on an unbounded
+        variable stays bounded (M1 review, C1).
         """
         if not self.is_discrete_time:
             raise TypeError("successor_box needs discrete time (sample the system first)")
@@ -556,6 +559,13 @@ class LinearSystem(_PointSystem):
         if np.any(x_lo > x_hi) or np.any(u_lo > u_hi):
             raise ValueError("successor_box needs lo <= hi")
         w_lo, w_hi = self._w_box()
+        finite = all(np.all(np.isfinite(a)) for a in (x_lo, x_hi, u_lo, u_hi, w_lo, w_hi))
+        if not finite:
+            lo = hi = self.c
+            for M, a, b in ((self.A, x_lo, x_hi), (self.B, u_lo, u_hi), (self.E, w_lo, w_hi)):
+                l_, h_ = _interval_image(M, np.atleast_2d(a), np.atleast_2d(b))
+                lo, hi = lo + l_, hi + h_
+            return lo, hi
         mid = (
             0.5 * (x_lo + x_hi) @ self.A.T
             + 0.5 * (u_lo + u_hi) @ self.B.T
@@ -719,3 +729,19 @@ class LinearSystem(_PointSystem):
             time=time,
             **kwargs,
         )
+
+
+def _interval_image(M, lo, hi):
+    """Rows ``(lo, hi)`` of the range of :math:`v \\mapsto M v` over the boxes
+    ``[lo, hi]`` (one per row), with :math:`0 \\cdot \\infty = 0` (elementary interval
+    arithmetic). ``M`` is (k, n), ``lo`` and ``hi`` are (rows, n)."""
+    M = np.asarray(M, dtype=float)
+    if M.size == 0:
+        return np.zeros((lo.shape[0], M.shape[0])), np.zeros((lo.shape[0], M.shape[0]))
+    P = M[None, :, :]  # (1, k, n)
+    a = lo[:, None, :]
+    b = hi[:, None, :]
+    with np.errstate(invalid="ignore"):
+        pa = np.where(P == 0, 0.0, P * a)
+        pb = np.where(P == 0, 0.0, P * b)
+    return np.minimum(pa, pb).sum(axis=2), np.maximum(pa, pb).sum(axis=2)
