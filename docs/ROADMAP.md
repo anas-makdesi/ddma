@@ -134,10 +134,8 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   kinds; per-kind behaviour (δ > 0, refinement, falsifier) sits in module tables outside the
   relation registry; the cell-membership witness does not use the partition protocol (see
   M3.2).
-- **Results that change behaviour** (need the maintainer's go-ahead): the deprecated keyword
-  `n_w_pairs` of `scenario_confidence` and `estimated_bounds_assumptions` changed meaning in
-  #34 and should raise instead of being renamed; `LinearSystem.successor_box` returns NaN
-  for unbounded boxes.
+- **Results that change behaviour:** done (approved by the maintainer): `n_w_pairs` is
+  refused with an explanation, and `LinearSystem.successor_box` handles infinite bounds.
 
 ## M1: Core records and contracts
 

@@ -162,3 +162,61 @@ def test_compose_refuses_a_different_middle_system():
             compose(a1, record(concrete=B2, abstract=C, method=m))
     same = UnknownSystem(X, Box([0], [1]), name="B")
     assert compose(a1, record(concrete=same, abstract=C, method=m)).concrete is A
+
+
+# --------------------------------------------------------------------- C2: n_w_pairs refused
+def test_n_w_pairs_is_refused_with_an_explanation():
+    with pytest.raises(TypeError, match="independent pairs"):
+        ddma.scenario_confidence(n_w_pairs=1_000_000, beta=1e-6)
+    with pytest.raises(TypeError, match="n_scenarios"):
+        ddma.core.estimated_bounds_assumptions(
+            n_w_pairs=100, beta=0.01, m=1, J_lo=np.zeros((1, 2)), J_hi=np.ones((1, 2)), w=[0.1]
+        )
+    assert ddma.scenario_confidence(n_scenarios=500, beta=1e-6) == pytest.approx(1e-6 ** (1 / 500))
+
+
+# --------------------------------------------------------------------- C1: infinite bounds
+def test_linear_successor_box_with_infinite_bounds():
+    from ddma.core import LinearSystem
+
+    inf = np.inf
+    L = LinearSystem(
+        A=np.array([[1.0, 2.0], [0.0, -1.0]]),
+        B=np.array([[1.0], [0.0]]),
+        state_space=Box([-inf, -inf], [inf, inf]),
+        input_space=Box([0], [1]),
+    )
+    lo, hi = L.successor_box([[-1, 0]], [[1, inf]], [[0]], [[1]])
+    assert not np.any(np.isnan(lo)) and not np.any(np.isnan(hi))
+    np.testing.assert_array_equal(lo, [[-1, -inf]])
+    np.testing.assert_array_equal(hi, [[inf, 0]])
+    # a coordinate that does not depend on the unbounded one stays bounded
+    lo, hi = L.successor_box([[-inf, 0]], [[inf, 1]], [[0]], [[1]])
+    np.testing.assert_array_equal(lo, [[-inf, -1]])
+    np.testing.assert_array_equal(hi, [[inf, 0]])
+    # finite boxes: the same numbers as before (centre and radius form)
+    lo, hi = L.successor_box([[-1, 0]], [[1, 2]], [[0]], [[1]])
+    np.testing.assert_array_equal(lo, [[-1, -2]])
+    np.testing.assert_array_equal(hi, [[6, 0]])
+
+
+def test_linear_successor_box_degenerate_and_per_row():
+    from ddma.core import LinearSystem
+
+    inf = np.inf
+    rng = np.random.default_rng(0)
+    L = LinearSystem(
+        A=rng.normal(size=(3, 3)),
+        B=np.zeros((3, 1)),
+        state_space=Box([-inf] * 3, [inf] * 3),
+        input_space=Box([0], [1]),
+    )
+    with pytest.raises(ValueError):
+        L.successor_box([[inf, 0, 0]], [[inf, 1, 1]], [[0]], [[1]])
+    xl = rng.normal(size=(1, 3))
+    alone = L.successor_box(xl, xl + 1, [[0]], [[1]])
+    batch = L.successor_box(
+        np.vstack([xl, xl]), np.vstack([xl + 1, [[inf, 1, 1]]]), [[0], [0]], [[1], [1]]
+    )
+    np.testing.assert_array_equal(alone[0][0], batch[0][0])  # finite row unchanged
+    np.testing.assert_array_equal(alone[1][0], batch[1][0])

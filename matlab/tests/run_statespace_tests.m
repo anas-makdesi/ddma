@@ -37,6 +37,14 @@ nfail = nfail + check(strcmp(T.class, R.vdp_sampled.class) && T.time.period == 0
     strcmp(T.name, R.vdp_sampled.name), 'sampled record = Python');
 nfail = nfail + check(max(max(abs(T.step(R.vdp_x, R.vdp_u) - R.vdp_step))) < tol, ...
     'sampled step (RK4) = Python');
+% infinite bounds: vertex form, no NaN (M1 review, C1)
+Li = ddma.linear_system([1 2; 0 -1], [1; 0], ddma.box([-Inf -Inf], [Inf Inf]), ddma.box(0, 1));
+[l1, h1] = Li.successor_box([-1 0], [1 Inf], 0, 1);
+[l2, h2] = Li.successor_box([-Inf 0], [Inf 1], 0, 1);
+[l3, h3] = Li.successor_box([-1 0], [1 2], 0, 1);
+nfail = nfail + check(isequal(l1, [-1 -Inf]) && isequal(h1, [Inf 0]) && ...
+    isequal(l2, [-Inf -1]) && isequal(h2, [Inf 0]) && isequal(l3, [-1 -2]) && isequal(h3, [6 0]), ...
+    'successor_box with infinite bounds = Python');
 % x' = -x + u: the sampled step is close to the exact solution
 D1 = ddma.box(-1, 1);
 S = ddma.continuous_time_system(@(x, u, w) -x + u, D1, D1);
