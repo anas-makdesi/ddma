@@ -37,6 +37,11 @@ def _needs(*what):
             return "needs monotonicity signs (entry is not known to be monotone)"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
+        if "grid" in what:
+            n_x = b.system.n_x
+            size = float(ctx_cells(b)) ** n_x
+            if size > 5e6:
+                return f"state grid too large for a symbolic abstraction ({size:.1e} cells)"
         if "lower_closed" in what:
             if k.signs is None:
                 return "needs monotonicity signs"
@@ -50,6 +55,13 @@ def _needs(*what):
         return None
 
     return applies
+
+
+def ctx_cells(b) -> int:
+    """Cells per axis of the quick budget of ``b`` (applicability is decided per entry)."""
+    from ._core import default_budget
+
+    return default_budget(b.id).cells
 
 
 def _z_data(ctx):
@@ -277,7 +289,7 @@ def _symbolic(b, ctx, model_fn):
 @register(
     "ddma.symbolic.monotone",
     task="invariant_set",
-    applies=_needs("safety", "signs"),
+    applies=_needs("safety", "signs", "grid"),
     sources=[Citation(TAC, "Thm. 2, Thm. 3")],
     description="partitioned simulating map, symbolic abstraction, maximal safety controller",
 )
@@ -304,7 +316,7 @@ def _sym_monotone(b, ctx):
 @register(
     "ddma.symbolic.bounded_derivatives",
     task="invariant_set",
-    applies=_needs("safety", "jacobian"),
+    applies=_needs("safety", "jacobian", "grid"),
     sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3")],
     parameters={"method": "growth"},
     description="bounded-derivative model (growth), symbolic abstraction, maximal safety "
@@ -337,7 +349,7 @@ def _needs_scipy(b):
         import scipy  # noqa: F401
     except ImportError:
         return "needs SciPy (pip install ddma[lp])"
-    return _needs("safety", "jacobian")(b)
+    return _needs("safety", "jacobian", "grid")(b)
 
 
 @register(

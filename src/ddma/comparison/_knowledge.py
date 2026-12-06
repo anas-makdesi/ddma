@@ -111,11 +111,31 @@ def _lorenz_tac(b):
     )
 
 
+def _lotka_volterra_2d(b):
+    # derivative bounds printed in Sec. 7.1 of the embeddings paper (entry setup); they hold
+    # for the entry's dynamics on X: df_i/dx_i = 2 - 2.4 x_i - 0.2 x_j, df_i/dx_j = -0.2 x_i
+    d = b.setup["derivative_bounds"]
+    lo_ii, hi_ii = d["dfi_dxi"]
+    lo_ij, hi_ij = d["dfi_dxj"]
+    Jx_lo = np.array([[lo_ii, lo_ij], [lo_ij, lo_ii]])
+    Jx_hi = np.array([[hi_ii, hi_ij], [hi_ij, hi_ii]])
+    Ju = d["dfi_dui"] * np.eye(2)
+    return Knowledge(
+        J_lo=np.hstack([Jx_lo, Ju]),
+        J_hi=np.hstack([Jx_hi, Ju]),
+        w_lo=np.zeros(2),
+        w_hi=np.zeros(2),
+        origin="setup of the entry ([makdesi2026embeddings], Sec. 7.1); checked against the "
+        "entry's equations on X",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
     "acc2d_l4dc": _acc2d_l4dc,
     "lorenz_tac": _lorenz_tac,
+    "lotka_volterra_2d": _lotka_volterra_2d,
 }
 
 

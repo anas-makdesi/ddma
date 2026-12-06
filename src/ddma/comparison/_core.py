@@ -502,6 +502,12 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}
         ),
         "acc2d_l4dc": Budget(n_data=2_000, cells=20, n_test=20_000),
+        "lotka_volterra_2d": Budget(
+            n_data=2_000,
+            cells=20,
+            n_test=20_000,
+            options={"input_cells": 5, "envelope_points": 200},
+        ),
         "lorenz_tac": Budget(
             n_data=500_000, cells=24, n_test=20_000, options={"input_cells": 8, "margin": 0.05}
         ),
@@ -514,6 +520,12 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
         ),
         "acc2d_l4dc": Budget(n_data=20_000, cells=60, n_test=200_000),
+        "lotka_volterra_2d": Budget(
+            n_data=50_000,
+            cells=60,
+            n_test=200_000,
+            options={"input_cells": 9, "envelope_points": 2_000},
+        ),
         "lorenz_tac": Budget(
             n_data=10_000_000,
             cells=51,
