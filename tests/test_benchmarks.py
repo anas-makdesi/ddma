@@ -448,6 +448,7 @@ def test_lotka_volterra_reproduction(repro):
     env = m.envelope(*m.data(0))
     assert env.n_boxes == 202
     assert m.violations(env, np.random.default_rng(1)) == 0
+    assert m.exact_margin(env) >= 0
     assert m.envelope(*m.data(0, dt=1.0), dt=1.0).n_boxes == 0
 
 

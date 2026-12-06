@@ -10,9 +10,10 @@ a_ii = 1.2,
     x_i+ = x_i + dt (r_i x_i (1 - a_ii x_i - a_ij x_j) + u_i),
     r = 1, a_ii = 1.2, a_ij = 0.2, x in [0.5, 1.5]^2, u in [-0.1, 0.1]^2,
 
-so df_i/du_i = dt = 0.1. The printed equation has no time step and no a_ii, and prints
-df_i/du_i = 1; its Jacobian bounds ([-1.9, 0.7] and [-0.3, -0.1]) are what the code's
-formulas give with dt = 1. Here the bounds are the exact ranges for dt = 0.1 on X:
+so df_i/du_i = dt = 0.1. The printed equation omits dt and a_ii (a_ii = 1.2 is listed
+below it), and prints df_i/du_i = 1; its Jacobian bounds ([-1.9, 0.7] and [-0.3, -0.1])
+are what the code's formulas give with dt = 1. Here the bounds are the exact ranges
+for dt = 0.1 on X:
 
     df_i/dx_i = 1 + dt (1 - 2 a_ii x_i - a_ij x_j)  in [0.71, 0.97],
     df_i/dx_j = -dt a_ij x_i                       in [-0.03, -0.01].
@@ -85,6 +86,23 @@ def violations(env, rng, n=N_CHECK, dt=DT):
     return int(np.sum(~np.all((Q >= env.lo[k]) & (Q <= env.hi[k]), 1)))
 
 
+def exact_margin(env, dt=DT):
+    """Smallest margin by which a certified box contains its exact image (negative = fails).
+
+    For dt = 0.1, f_i increases in x_i and u_i and decreases in x_j on X x U (see
+    jacobian_bounds), so its extremes over a box times its input box sit at corners.
+    """
+    if env.n_boxes == 0:
+        return np.inf
+    lo, hi, ulo, uhi = env.lo, env.hi, env.ulo, env.uhi
+    up1 = lv(np.c_[hi[:, 0], lo[:, 1]], uhi, dt)[:, 0]
+    up2 = lv(np.c_[lo[:, 0], hi[:, 1]], uhi, dt)[:, 1]
+    dn1 = lv(np.c_[lo[:, 0], hi[:, 1]], ulo, dt)[:, 0]
+    dn2 = lv(np.c_[hi[:, 0], lo[:, 1]], ulo, dt)[:, 1]
+    return float(min((hi[:, 0] - up1).min(), (hi[:, 1] - up2).min(),
+                     (dn1 - lo[:, 0]).min(), (dn2 - lo[:, 1]).min()))  # fmt: skip
+
+
 def covered_fraction(env, k=201):
     """Fraction of X (grid of k x k points) inside the union of certified boxes."""
     g = np.linspace(X_LO[0], X_HI[0], k)
@@ -100,6 +118,7 @@ def main():
     counts = [e.n_boxes for e in envs]
     viol = [violations(e, rng) for e in envs]
     cover = [covered_fraction(e) for e in envs]
+    margin = min(exact_margin(e) for e in envs)
     print(
         f"Euler dt = {DT}, a_ii = {A_II}, {N_DATA} points, {len(SEEDS)} seeds: "
         f"invariant pairs min {min(counts)}, median {int(np.median(counts))}, "
@@ -110,6 +129,10 @@ def main():
         f"  union of boxes covers {100 * min(cover):.0f}-{100 * max(cover):.0f} % of X; "
         f"one-step violations on the true dynamics: {sum(viol)} of "
         f"{N_CHECK * len(SEEDS):,} samples"
+    )
+    print(
+        f"  exact check (image extremes at box corners): smallest margin {margin:.1e} "
+        f"({'all boxes hold' if margin >= 0 else 'SOME BOX FAILS'})"
     )
     big = {n: envelope(*data(0, n)).n_boxes for n in (500, 1000)}
     print(f"  more data, seed 0: {big}")
@@ -130,6 +153,7 @@ def main():
             "pairs_per_seed": counts,
             "covered_fraction": cover,
             "violations": viol,
+            "exact_margin": margin,
             "more_data_seed0": big,
             "printed_model_pairs": printed,
         },
