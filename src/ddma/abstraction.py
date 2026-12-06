@@ -90,13 +90,12 @@ class SymbolicAbstraction:
     ----------
     state_partition : RectangularPartition of X.
     input_partition : RectangularPartition of U, or (roadmap M1.3) a
-        :class:`ddma.FinitePointPartition` of a finite input set (any partition with
-        ``cell_boxes``, :class:`ddma.core.BoxCells`, works the same way). Input ``p`` then
-        stands for the single input ``u_p``: models are evaluated on the box
-        ``[u_p, u_p]`` and a grid map on the cell of its input grid that contains ``u_p``,
-        so the map's partition only has to match the state partition. For a model that is
-        constant in the input inside each grid cell, the cell centres give the same
-        abstraction as the cells.
+        :class:`ddma.FinitePointPartition` of a finite input set. Input ``p`` then stands for
+        the single input ``u_p``: models are evaluated on the box ``[u_p, u_p]`` and a grid
+        map on the cell of its input grid that contains ``u_p``, so the map's partition only
+        has to match the state partition. When the whole successor box (the enclosure of g
+        included) is constant in the input on each input cell, the cell centres give the
+        same abstraction as the cells.
     sim_map : PartitionedSimulatingMap of f + D. Its inputs are the coordinates
         ``features`` of the stacked vector (x, u) (default: all of them), and its
         partition must be the projection of state_partition x input_partition on
@@ -146,15 +145,14 @@ class SymbolicAbstraction:
         self.X = state_partition
         self.U = input_partition
         self.sim_map = sim_map
-        # inputs (roadmap M1.3): a rectangular partition, or any partition with box cells
-        # (e.g. a FinitePointPartition, whose cells are the degenerate boxes [u, u])
+        # inputs (roadmap M1.3): a rectangular partition, or a finite point partition, whose
+        # cells are the degenerate boxes [u, u]
+        from .core.partitions import FinitePointPartition
+
         self._grid_inputs = isinstance(self.U, RectangularPartition)
-        if not self._grid_inputs and not (
-            hasattr(self.U, "cell_boxes") and hasattr(self.U, "n_cells")
-        ):
+        if not self._grid_inputs and not isinstance(self.U, FinitePointPartition):
             raise TypeError(
-                "input_partition must be a RectangularPartition or a partition with "
-                "cell_boxes (ddma.core.BoxCells), such as ddma.FinitePointPartition"
+                "input_partition must be a RectangularPartition or a FinitePointPartition"
             )
         n, nu = self.X.ndim, self.U.ndim
         self.features = list(range(n + nu)) if features is None else list(features)
@@ -289,8 +287,12 @@ class SymbolicAbstraction:
         composed from its two steps (``.steps``): the identity between :math:`T_{data}` and
         :math:`T_{sys}` (thesis Prop. 15) and cell membership between :math:`T_{symb}` and
         :math:`T_{data}`, with outputs :math:`Y = Q`. The second step is two-sided when
-        g = 0 and no ``assumption`` box is set (Thm. 3, item 2). For a model with
-        ``successor_bounds`` it is the single step :math:`T_{symb} \\preceq_{AS} T_{sys}`,
+        the map is a partitioned simulating map with no empty bound, g = 0, no ``assumption``
+        box is set and the inputs are a grid (Thm. 3, item 2). With a finite input set
+        (:class:`ddma.FinitePointPartition`) the systems have that set as inputs and the cell
+        step is one-sided and new and unproven (Concepts page). For a model with
+        ``successor_bounds`` (or of the model contract) it is the single step
+        :math:`T_{symb} \\preceq_{AS} T_{sys}`,
         marked new and unproven ([elementary], Concepts page). An ``assumption`` box makes
         the guarantee conditional on an environment assumption.
 

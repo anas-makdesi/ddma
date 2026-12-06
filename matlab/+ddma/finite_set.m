@@ -1,7 +1,7 @@
 function S = finite_set(points)
 %FINITE_SET A finite set of distinct points as a core set record (roadmap M1.3).
-%   S = ddma.finite_set(points): points is k x n, one point per row (a row vector is one
-%   point). Struct with type 'finite_set', points, dim and the handles
+%   S = ddma.finite_set(points): points is k x n, one point per row. A row vector is one
+%   point; k scalars are a column (Python reads a 1-D array as k scalars). Struct with type 'finite_set', points, dim and the handles
 %     contains(x)  one logical per row of x (exact equality of coordinates),
 %     index(x)     the 1-based row of each row of x in points (0 where it is none),
 %     sample(m)    m points drawn uniformly among the elements (m x n),

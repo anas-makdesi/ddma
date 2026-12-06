@@ -201,12 +201,16 @@ def _input_space(partition):
     return finite if isinstance(finite, FiniteSet) else _sys_box(partition)
 
 
-#: note on a guarantee whose abstraction has a finite input set (roadmap M1.3)
+#: notes on a guarantee whose abstraction has a finite input set (roadmap M1.3): grid map
 FINITE_INPUTS = (
     "[elementary] finite input set: the proof of thesis Thm. 3 applied to the partition of "
-    "the finite input set U into singletons {u_p}, with the map read at the grid cell that "
-    "contains u_p (it contains f + W there) and g bounded on X_q x {u_p}; T_sys and T_data "
-    "have input set U"
+    "the finite input set U into singletons {u_p}, with S = sigma o phi read at the grid "
+    "cell that contains u_p and g bounded on X_q x {u_p}; T_sys and T_data have input set U"
+)
+#: ... and a model of the contract (no grid is read)
+FINITE_INPUTS_MODEL = (
+    "[elementary] finite input set: the model's box over X_q x {u_p} contains every "
+    "successor; T_sys has input set U"
 )
 
 
@@ -279,7 +283,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
             "every true successor of every x in X_q under every u in U_p (Concepts page)"
         )
         if not abs_._grid_inputs:
-            note += "; " + FINITE_INPUTS
+            note += "; " + FINITE_INPUTS_MODEL
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env + extra,
@@ -360,7 +364,14 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     g2 = Guarantee(
         RelationHolds(cells),
         assumptions=env + extra,
-        sources=(Citation(THESIS, "Thm. 3" + (", item 2" if two_sided else ", item 1")),),
+        sources=(
+            Citation(
+                THESIS,
+                "Thm. 3"
+                + (", item 2" if two_sided else ", item 1")
+                + ("" if abs_._grid_inputs else " (proof adapted)"),
+            ),
+        ),
         status="new_unproven" if notes else None,
         note="; ".join(notes),
     )

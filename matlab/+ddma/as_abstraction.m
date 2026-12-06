@@ -25,10 +25,15 @@ if points
     % finite input set (roadmap M1.3): T_sys and T_data have the finite set as inputs
     Uset = ddma.finite_set(A.Upoints);
     Ue = ddma.point_partition(Uset);
-    finite_note = ['[elementary] finite input set: the proof of thesis Thm. 3 applied to ' ...
-        'the partition of the finite input set U into singletons {u_p}, with the map read ' ...
-        'at the grid cell that contains u_p (it contains f + W there) and g bounded on ' ...
-        'X_q x {u_p}; T_sys and T_data have input set U'];
+    if isfield(S, 'successor_box')
+        finite_note = ['[elementary] finite input set: the model''s box over X_q x {u_p} ' ...
+            'contains every successor; T_sys has input set U'];
+    else
+        finite_note = ['[elementary] finite input set: the proof of thesis Thm. 3 applied ' ...
+            'to the partition of the finite input set U into singletons {u_p}, with ' ...
+            'S = sigma o phi read at the grid cell that contains u_p and g bounded on ' ...
+            'X_q x {u_p}; T_sys and T_data have input set U'];
+    end
 else
     ulo = cellfun(@(e) e(1), Ue); uhi = cellfun(@(e) e(end), Ue);
     Uset = ddma.box(ulo, uhi);
@@ -124,6 +129,7 @@ end
 cr = ddma.relation('alternating_simulation', 'abstract', 'output_match', eq, ...
     'witness', cells, 'interface', ddma.interface('cell_inputs', Ue), 'two_sided', two);
 if two, item = 'Thm. 3, item 2'; else, item = 'Thm. 3, item 1'; end
+if points, item = [item, ' (proof adapted)']; end
 notes = {};
 if ~isempty(adapted), notes{end + 1} = adapted; end
 if points, notes{end + 1} = finite_note; end

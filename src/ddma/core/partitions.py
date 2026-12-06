@@ -130,7 +130,10 @@ class FinitePointPartition:
 
     def cell(self, q) -> FiniteSet:
         """The cell :math:`\\{u_q\\}` as a one-point :class:`FiniteSet` (exact)."""
-        return FiniteSet(self.points[int(q)][None, :])
+        q = int(q)
+        if not 0 <= q < self.n_cells:
+            raise ValueError(f"cell index {q} out of range 0..{self.n_cells - 1}")
+        return FiniteSet(self.points[q][None, :])
 
     def cells_meeting(self, S) -> np.ndarray:
         """Flat indices of the points that lie in ``S`` (exact: uses ``S.contains``)."""
@@ -139,6 +142,8 @@ class FinitePointPartition:
     def cell_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
         """The degenerate boxes :math:`[u_q, u_q]`: both corners are the points (k, ndim)."""
         q = np.asarray(q, dtype=np.intp).reshape(-1)
+        if np.any((q < 0) | (q >= self.n_cells)):
+            raise ValueError("cell index out of range")
         p = self.points[q]
         return p.copy(), p.copy()
 

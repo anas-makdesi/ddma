@@ -233,10 +233,11 @@ class FiniteSet:
         return np.where(hit.any(axis=1), hit.argmax(axis=1), -1)
 
     def contains(self, x):
-        """Whether each row of ``x`` is one of the points (a single point gives a single
-        boolean; see :meth:`index` for the accepted shapes)."""
+        """Whether each row of ``x`` is one of the points. A scalar or a 1-D array of length
+        ``dim`` is one point and gives one boolean (as for :class:`Box`); otherwise one
+        boolean per point (see :meth:`index` for the accepted shapes)."""
         a = np.asarray(x, dtype=float)
-        single = a.ndim == 0 or (a.ndim == 1 and self.dim > 1)
+        single = a.ndim == 0 or (a.ndim == 1 and a.size == self.dim)
         out = self.index(a) >= 0
         return bool(out[0]) if single else out
 

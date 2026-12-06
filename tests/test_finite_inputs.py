@@ -388,3 +388,32 @@ def test_grid_view_unchanged():
     assert a.concrete.input_space == Box([0], [1])
     assert a.steps[1].relation.two_sided is True
     assert a.relation.interface.concrete_inputs(None, 0, 2) == Box(U.edges[0][2:3], U.edges[0][3:4])
+
+
+def test_review_fixes():
+    """Review of PR 26: other partitions are refused, cell indices are checked, a 1-D point
+    of a one-dimensional set gives one boolean, and the finite-input citation says
+    'proof adapted' (grid map) or uses the model note (contract model)."""
+    P = FinitePointPartition([0.0, 0.5])
+    for bad in (-1, 2):
+        with pytest.raises(ValueError):
+            P.cell(bad)
+    with pytest.raises(ValueError):
+        P.cell_boxes([2])
+    assert P.set.contains(np.array([0.5])) is True
+    assert FiniteSet([[0.0, 1.0]]).contains(np.array([0.0, 1.0])) is True
+
+    class BoxOnly:
+        ndim, n_cells = 1, 2
+
+        def cell_boxes(self, q):
+            return P.cell_boxes(q)
+
+    X, Pm, model, _ = _switched()
+    with pytest.raises(TypeError):
+        SymbolicAbstraction(X, BoxOnly(), model)
+    a = SymbolicAbstraction(X, Pm, model).as_abstraction()
+    assert "grid cell" not in a.guarantees[0].note
+    X, Pm, sm, _ = _switched(gridded=True)
+    g = SymbolicAbstraction(X, Pm, sm).as_abstraction().steps[1].guarantees[0]
+    assert g.sources[0].location == "Thm. 3, item 1 (proof adapted)"
