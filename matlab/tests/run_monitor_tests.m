@@ -29,7 +29,7 @@ M = ddma.monitor_monotone([1 1; 1 -1], -0.01, 0.01, struct('on_violation', 'wide
 M = ddma.monitor_add(M, R.c_Z(1:100, :), R.c_Y(1:100, :));
 [M, v] = ddma.monitor_check(M, R.c_Z(101:end, :), R.c_Y(101:end, :));
 nfail = nfail + check(same_viol(v, R.c_viol), 'violations (widen policy)');
-nfail = nfail + check(max(abs([M.d_lo - R.c_dlo, M.d_hi - R.c_dhi])) < 1e-12 ...
+nfail = nfail + check(max(abs([M.w_lo - R.c_dlo, M.w_hi - R.c_dhi])) < 1e-12 ...
     && numel(M.changes) == R.c_nchanges && M.needs_refit, 'widened disturbance bounds');
 nfail = nfail + check(ddma.monitor_consistent(M), 'all data consistent after widening');
 
@@ -83,7 +83,7 @@ for key = {'h_', 'i_'}
     [M, v] = ddma.monitor_check(M, R.([k 'Z'])(401:end), R.([k 'y'])(401:end));
     since = M.fallback_since; if isempty(since), since = -1; else, since = since - 1; end
     ok = same_viol(v, R.([k 'viol'])) && M.fallback_active == R.([k 'fallback']) && since == R.([k 'since']) ...
-         && max(abs([M.d_lo - R.([k 'dlo']), M.d_hi - R.([k 'dhi'])])) < 1e-12;
+         && max(abs([M.w_lo - R.([k 'dlo']), M.w_hi - R.([k 'dhi'])])) < 1e-12;
     nfail = nfail + check(ok, ['widen_then_fallback, ' k(1)]);
 end
 

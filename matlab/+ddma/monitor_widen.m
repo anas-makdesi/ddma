@@ -5,6 +5,7 @@ function [M, changed] = monitor_widen(M, target, at)
 %   checks are run first; quarantined points then rejoin the data. The model must be
 %   refit from ddma.monitor_data(M) with the new assumptions (M.needs_refit).
 %   Same as AssumptionMonitor.widen.
+M = ddma.internal.renamed_fields(M, 'monitor');   % deprecated d_lo, d_hi (M1.6)
 if nargin < 2 || isempty(target), target = 'disturbance'; end
 if nargin < 3, when = ''; else, when = sprintf(' at transition %d', at); end
 [kind, i, j] = ddma.internal.monitor_target(M, target);
@@ -14,13 +15,14 @@ changed = false;
 if strcmp(kind, 'disturbance')
     need = max(M.need_width, M.need_width_model);
     for i = 1:M.m
-        th = M.d_hi(i) - M.d_lo(i);
+        th = M.w_hi(i) - M.w_lo(i);
         extra = need(i) - th;
         if extra > 0
             extra = extra * (1 + M.margin);
-            M.d_lo(i) = M.d_lo(i) - extra / 2; M.d_hi(i) = M.d_hi(i) + extra / 2;
+            M.w_lo(i) = M.w_lo(i) - extra / 2; M.w_hi(i) = M.w_hi(i) + extra / 2;
+            M.d_lo = M.w_lo; M.d_hi = M.w_hi;   % deprecated names, kept equal
             M.changes{end + 1} = sprintf('disturbance width of %s: %.4g -> %.4g%s', ...
-                ddma.internal.monitor_name(M, 'out', i), th, M.d_hi(i) - M.d_lo(i), when);
+                ddma.internal.monitor_name(M, 'out', i), th, M.w_hi(i) - M.w_lo(i), when);
             changed = true;
         end
     end
@@ -51,7 +53,7 @@ if changed
     M.needs_refit = true;
     M.model = [];          % built on the old assumptions
     M.st(1:M.K) = 0;       % all data consistent now: the quarantine is lifted
-    M.need_width = M.d_hi - M.d_lo; M.need_lo = M.slope_lo; M.need_hi = M.slope_hi;
-    M.need_width_model = M.d_hi - M.d_lo;
+    M.need_width = M.w_hi - M.w_lo; M.need_lo = M.slope_lo; M.need_hi = M.slope_hi;
+    M.need_width_model = M.w_hi - M.w_lo;
 end
 end

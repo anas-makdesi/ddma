@@ -2,6 +2,7 @@ function txt = monitor_report(M)
 %MONITOR_REPORT Plain-words summary: checks, violations, the levels that found them, and
 %   the single changes of the assumptions that would explain them. Same text as
 %   AssumptionMonitor.report (transition numbers are 1-based here).
+M = ddma.internal.renamed_fields(M, 'monitor');   % deprecated d_lo, d_hi (M1.6)
 nv = numel(M.violating);
 L = {sprintf('Assumption monitor: %d transitions checked, %d inconsistent with the assumptions', ...
              M.n_checked, nv)};
@@ -16,7 +17,7 @@ if st.pending
     L{end + 1} = sprintf(['%d full checks pending (ddma.monitor_flush runs them); the needed ' ...
         'changes below cover the pairs checked so far.'], st.pending);
 end
-th = M.d_hi - M.d_lo;
+th = M.w_hi - M.w_lo;
 need = ddma.monitor_needed(M);
 out = @(i) ddma.internal.monitor_name(M, 'out', i);
 inp = @(j) ddma.internal.monitor_name(M, 'in', j);

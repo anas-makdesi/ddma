@@ -5,6 +5,7 @@ function M = monitor_for_model(S, Z, Y, opts)
 %   The map's cell bounds are level 1. Monotone maps (ddma.fit) can only widen the
 %   disturbance. Same as AssumptionMonitor.for_model.
 if nargin < 4, opts = struct(); end
+S = ddma.internal.renamed_fields(S);
 if isfield(S, 'signs')
     if isfield(opts, 'widen') && ~(ischar(opts.widen) && strcmp(opts.widen, 'disturbance'))
         error('ddma:monitor_for_model', ['a monotone model can only widen the disturbance ' ...
@@ -32,7 +33,7 @@ else
     error('ddma:monitor_for_model', 'S must come from ddma.fit, ddma.bd_fit or ddma.growth_map');
 end
 opts.model = S;
-M = ddma.monitor(lo, hi, S.d_lo, S.d_hi, opts);
+M = ddma.monitor(lo, hi, S.w_lo, S.w_hi, opts);
 if nargin >= 3 && ~isempty(Z)
     M = ddma.monitor_add(M, Z, Y);
 end

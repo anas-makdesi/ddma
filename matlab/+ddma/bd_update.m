@@ -16,12 +16,12 @@ useMex = ddma.internal.bd_use_mex(S.backend);
 fb = S.backend; if strcmp(fb, 'mex'), fb = 'auto'; end
 lp = strncmp(S.method, 'lin_', 4);
 for i = 1:m
-    R = S.raw{i};
+    R = ddma.internal.renamed_fields(S.raw{i});
     Zi = Z(:, R.feat);
-    theta = R.d_hi - R.d_lo;
+    theta = R.w_hi - R.w_lo;
     if strcmp(R.kind, 'sign')
         L = size(R.a, 1);
-        M = ddma.fit(Zi, Y(:, i) - Zi * R.a', R.edges, R.d_lo * ones(1, L), R.d_hi * ones(1, L), R.s, fb);
+        M = ddma.fit(Zi, Y(:, i) - Zi * R.a', R.edges, R.w_lo * ones(1, L), R.w_hi * ones(1, L), R.s, fb);
         R.slo = max(R.slo, M.lower); R.shi = min(R.shi, M.upper);
     else
         [vl, vu] = ddma.internal.bd_growth_vertices(Zi, Y(:, i), R.edges, R.gl, R.gh, theta, useMex);

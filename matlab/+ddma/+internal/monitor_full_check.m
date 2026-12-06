@@ -5,7 +5,7 @@ function [M, out] = monitor_full_check(M)
 out = M.violations([]);
 first = M.pending_from; K = M.K;
 if first >= K, return; end
-th = M.d_hi - M.d_lo;
+th = M.w_hi - M.w_lo;
 [N, worst, wit, inr, gaps] = ddma.internal.monitor_k_full(M.slope_lo, M.slope_hi, th, M.tol, ...
     M.Z, M.Y, K, M.st, first, M.grid, M.prune, M.use_mex);
 [M.need_width, M.need_lo, M.need_hi] = ddma.internal.monitor_merge(N, M.need_width, ...

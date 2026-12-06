@@ -266,11 +266,17 @@ fresh sample violates it with probability at most $\zeta$.
 
 Roadmap item M1.6 renamed the Python keywords and attributes below to the symbols of this
 page. The old names still work for at least one minor release: they emit a
-`DeprecationWarning` (positional calls are unaffected). MATLAB keeps the old names for now:
-its functions take positional arguments, and its struct fields follow in a later item.
+`DeprecationWarning` (positional calls are unaffected). MATLAB functions take positional
+arguments; their struct fields follow the same names (table below, last column), and the
+structs ddma builds also hold the old field names for at least one release. A struct that
+has only an old name (for example one saved before), or whose old field was changed, still
+works and warns `ddma:deprecated`; when both names are present the new one is used.
 
 | old name (deprecated) | where | symbol | name since M1.6 |
 |---|---|---|---|
+| MATLAB `S.d_lo`, `S.d_hi`, `M.d_lo`, `M.d_hi` | struct fields of `ddma.fit`, `ddma.bd_fit` (and its components `S.raw{i}`), `ddma.growth_map`, `ddma.msm_dynamics`, `ddma.monitor` | $\underline{w}$, $\overline{w}$ | `w_lo`, `w_hi` |
+| MATLAB `S.g_lo`, `S.g_hi` | struct fields of `ddma.bd_fit`, `ddma.growth_map` | $\underline{J}$, $\overline{J}$ | `J_lo`, `J_hi` |
+| MATLAB `S.Y` | struct field of `ddma.msm_dynamics` | $r_i$ | `R` |
 | `Y` (`y` for one output) | data targets: {class}`~ddma.MinimalSimulatingMap`, {class}`~ddma.PartitionedSimulatingMap` (`from_data`, `update`, `contains`), {class}`~ddma.GrowthMap`, {func}`~ddma.estimate_derivative_bounds`, {func}`~ddma.check_data`, {class}`~ddma.AssumptionMonitor` (`for_model`, `add`, `check`), {meth}`TransitionData.from_regression <ddma.core.TransitionData.from_regression>`; attribute `MinimalSimulatingMap.Y` | $r_i$ | `R` (`r`) |
 | `d_lo`, `d_hi` | keywords and attributes of the models and the monitor | $\underline{w}$, $\overline{w}$ | `w_lo`, `w_hi` |
 | `jx_lo`, `jx_hi`, `ju_lo`, `ju_hi` | {func}`~ddma.embedding_envelope` | $\underline{A}$, $\overline{A}$, $\underline{B}$, $\overline{B}$ | `A_lo`, `A_hi`, `B_lo`, `B_hi` |
@@ -288,8 +294,8 @@ their own name. Dimensions are still written `n`, `m`, `p` in many docstrings
 
 | on paper | in Python | in MATLAB |
 |---|---|---|
-| data $(z_i, r_i)$ | `Z` (K, n_z), `R` (K, n_r) | `Z`, `Y` |
-| disturbance $[\underline{w}, \overline{w}]$ | `w_lo`, `w_hi` | `d_lo`, `d_hi` |
+| data $(z_i, r_i)$ | `Z` (K, n_z), `R` (K, n_r) | `Z`, `Y` (positional); field `R` of `ddma.msm_dynamics` (the monitor keeps `M.Y`) |
+| disturbance $[\underline{w}, \overline{w}]$ | `w_lo`, `w_hi` | `d_lo`, `d_hi` (positional); fields `w_lo`, `w_hi` |
 | monotonicity pattern $s$ | `signs` ($+1$, $-1$, $0$ per output and input) | `signs` |
 | grid $Q$ | {class}`~ddma.RectangularPartition` | cell array of edge vectors (`ddma.uniform_partition`) |
 | model on the grid, $\sigma$ | {class}`~ddma.PartitionedSimulatingMap` | struct from `ddma.fit` |

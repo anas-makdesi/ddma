@@ -12,6 +12,7 @@ if ~any(strcmp(S.method, {'growth', 'lin_growth'}))
 end
 if isempty(Z), return; end
 [K, n] = size(Z); m = numel(S.raw);
+for i = 1:m, S.raw{i} = ddma.internal.renamed_fields(S.raw{i}); end   % once (M1.6)
 if size(Y, 1) ~= K || size(Y, 2) ~= m || n ~= numel(S.edges)
     error('ddma:bd_update_local', 'Z must be K x n and Y K x m');
 end
@@ -32,7 +33,7 @@ for k = 1:K
         v = ddma.flat_index(R.shape + 1, ddma.all_subs(bshape + 1) + first);   % window vertices
         csub = ddma.all_subs(bshape) + first;                                % window cells
         f = ddma.flat_index(R.shape, csub);
-        y = Y(k, i); theta = R.d_hi - R.d_lo;
+        y = Y(k, i); theta = R.w_hi - R.w_lo;
         % the point's cone at the window's vertices (separable sum over the axes)
         up = y + theta; lo = y - theta;
         for j = 1:nf

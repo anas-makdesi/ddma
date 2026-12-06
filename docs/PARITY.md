@@ -4,7 +4,7 @@ ddma has two interfaces on one C++ core. Every feature exists in both, and the M
 
 Python uses classes; MATLAB uses functions on structs (`S = ddma.bd_update(S, ...)`). The table maps one to the other.
 
-Since roadmap item M1.6 the Python keywords follow the notation table of the Concepts page (data targets `R`, disturbance `w_lo`, `w_hi`, Jacobian bounds `A_lo`, `B_lo`, `J_lo`, ...; the old names are deprecated aliases). MATLAB arguments are positional and its struct fields keep the old names (`Y`, `d_lo`, `d_hi`, `g_lo`, `g_hi`) for now.
+Since roadmap item M1.6 the Python keywords follow the notation table of the Concepts page (data targets `R`, disturbance `w_lo`, `w_hi`, Jacobian bounds `A_lo`, `B_lo`, `J_lo`, ...; the old names are deprecated aliases). MATLAB arguments are positional (their help text still writes `Y`, `d_lo`, `d_hi`, `g_lo`, `g_hi`); the struct fields follow the notation (`w_lo`, `w_hi`, `J_lo`, `J_hi`, `R`), and the structs ddma builds also hold the old field names for at least one release (a struct with only the old names warns `ddma:deprecated`; `run_names_tests.m`).
 
 ## Models
 

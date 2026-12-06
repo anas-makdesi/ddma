@@ -27,8 +27,9 @@ if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
     return
 end
 signs = [];
+if isstruct(S), S = ddma.internal.renamed_fields(S); end
 if is_msm   % ddma.msm_dynamics
-    A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
+    A = {mono(S.signs), dist(S.w_lo, S.w_hi)};
     src = ddma.citation(TAC, 'Thm. 1'); signs = S.signs;
 elseif ischar(S) && strcmp(S, 'msm')
     A = {mono(varargin{3}), dist(varargin{1}, varargin{2})};
@@ -36,7 +37,7 @@ elseif ischar(S) && strcmp(S, 'msm')
 elseif isfield(S, 'method')
     A = {ddma.assumption('jacobian_bounds', 'statement', ...
             'J_lo <= df/dz <= J_hi on the partitioned box', ...
-            'parameters', struct('J_lo', S.g_lo, 'J_hi', S.g_hi)), dist(S.d_lo, S.d_hi)};
+            'parameters', struct('J_lo', S.J_lo, 'J_hi', S.J_hi)), dist(S.w_lo, S.w_hi)};
     nz = numel(S.edges);
     if isfield(S, 'features') && ~isempty(S.features) && ...
             ~all(cellfun(@(f) isequal(sort(f(:)'), 1:nz), S.features))
@@ -45,7 +46,7 @@ elseif isfield(S, 'method')
     end
     src = ddma.citation(THESIS, ddma.internal.bdm_source(S.method));
 else
-    A = {mono(S.signs), dist(S.d_lo, S.d_hi)};
+    A = {mono(S.signs), dist(S.w_lo, S.w_hi)};
     src = ddma.citation(TAC, 'Thm. 2'); signs = S.signs;
 end
 if isstruct(S) && isfield(S, 'assumption_records'), A = S.assumption_records; end

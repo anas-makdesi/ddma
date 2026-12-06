@@ -6,6 +6,7 @@ function [M, viol] = monitor_check(M, Z, Y)
 %   and found_at (index of the last checked transition when found). With full = 'later'
 %   only levels 1-2 run here; ddma.monitor_flush runs level 3.
 %   Same as AssumptionMonitor.check.
+M = ddma.internal.renamed_fields(M, 'monitor');   % deprecated d_lo, d_hi (M1.6)
 if size(Z, 2) ~= M.n || size(Y, 2) ~= M.m || size(Z, 1) ~= size(Y, 1)
     error('ddma:monitor', 'expected Z (K x %d) and Y (K x %d)', M.n, M.m);
 end
@@ -20,7 +21,7 @@ end
 function [M, this] = check_one(M, z, y)
 idx = M.n_checked + 1;
 this = M.violations([]);
-th = M.d_hi - M.d_lo;
+th = M.w_hi - M.w_lo;
 % level 1: the model's bounds at the point's cell
 if ~isempty(M.model)
     e = M.model.edges;
