@@ -1,0 +1,8 @@
+Paper (Sec. 7.1): 279 invariant pairs from 200 points, about <t> (seed unknown)
+Euler dt = 0.1, a_ii = 1.2, 200 points, 20 seeds: invariant pairs min 66, median 183, max 270 (<t> each)
+  per seed: [202, 217, 66, 106, 146, 198, 131, 144, 119, 226, 194, 270, 200, 204, 163, 106, 183, 184, 74, 224]
+  union of boxes covers 61-94 % of X; one-step violations on the true dynamics: 0 of 1,000,000 samples
+  exact check (image extremes at box corners): smallest margin 1.3e-06 (all boxes hold)
+  more data, seed 0: {500: 681, 1000: 4227}
+printed model (dt = 1, the paper's printed Jacobian bounds): invariant pairs min 0, max 0
+Verdict: reproduced with the model the code ran (the count depends on the sample; the seed behind 279 is unknown); the printed model does not give the result

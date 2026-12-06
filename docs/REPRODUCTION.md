@@ -31,6 +31,7 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **Thesis 3.4**, Fig. 3.9: µ vs number of cells (10⁴ points) | µ decreases with the number of cells; the approaches come together | µ from 12.6–20.1 (36 cells) to 2.3–3.1 (2,500 cells); the gaps between approaches shrink | ✅ trend reproduced |
 | **Thesis 3.4**, Fig. 3.5: bounds contain F | visual | all five approaches contain F at 200,000 random queries (10⁷ points) | ✅ |
 | **L4DC**, exact abstraction from 300 transitions | abstraction 923 s + invariant 341 s (Fig. 5) | 90,601 states × 301 inputs: abstraction 0.47 s + invariant 0.55 s; invariant = 63.5 % of the safe set; **0 violations** | ✅ reproduced |
+| **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 covering most of X | with the model the code ran (Euler, dt = 0.1): 66–270 pairs over 20 seeds (median 183), union covers 61–94 % of X, 0 one-step violations on the true dynamics in 10⁶ samples; 0.01 s per run | ✅ reproduced (seed unknown; printed model differs, note 7) |
 
 ## Notes
 
@@ -63,6 +64,11 @@ Command: `python reproductions/tac_lorenz.py --full`.
 - Growth cones: the vertex values (eqs. 3.20–3.21) are computed exactly with one forward and one backward running min/max per axis, the fixed point of Proposition 11. The "Lin + Growth" step (eqs. 3.24–3.25) uses, for each cell vertex v, the cone slopes that hold inside the cell (∂f upper bound along coordinates where v is the lower corner, lower bound where it is the upper corner, and the reverse for the lower bound).
 - LP final steps: all cells are solved as one block-diagonal linear program per batch; the bound kept is the weak-duality bound from the solver's multipliers, so it is sound whatever the solver tolerance.
 - Times: ddma runs every approach in Python/C++; the thesis ran 1, 2, 4 in C++ and 3, 5 in MATLAB, so the two groups are compared separately there.
+
+**7. Embeddings paper, Lotka-Volterra (Sec. 7.1): model description.** `reproductions/ifac_embeddings_lv.py`. The paper's code (author's confirmation, 2026-12-06) takes an Euler step of dt = 0.1 with self-regulation a₁₁ = a₂₂ = 1.2: xᵢ⁺ = xᵢ + dt (xᵢ (1 − aᵢᵢ xᵢ − aᵢⱼ xⱼ) + uᵢ), so ∂fᵢ/∂uᵢ = 0.1. The printed equation omits dt and aᵢᵢ (though a₁₁ = a₂₂ = 1.2 is listed below it), and prints ∂fᵢ/∂uᵢ = 1; its Jacobian bounds [−1.9, 0.7] and [−0.3, −0.1] are the code's formulas at dt = 1. The script uses the exact bounds at dt = 0.1 ([0.71, 0.97] and [−0.03, −0.01]). The model description in the paper should be corrected in a later version; the result stands.
+- The pair count depends strongly on the sample: 66 to 270 over 20 seeds (the author saw 84 to 225 over 6). The seed behind 279 is unknown, so the script reports the spread, not one number.
+- Every certified box is checked on the true dynamics, exactly (f is monotone on X × U at dt = 0.1, so the image's extremes are at box corners; smallest margin about 1e-6) and with random states and inputs from its input box: no box fails.
+- The printed model (dt = 1, printed bounds) certifies no pair, which is why the comparison harness, whose `lotka_volterra_2d` entry follows the printed form, finds nothing there.
 
 ## Figures
 
