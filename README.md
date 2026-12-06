@@ -108,7 +108,7 @@ The methods come from the papers above. This package was rewritten from the orig
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the set-up, the checks and the rules (pull requests only, tests, docstrings, cited sources). All references are in [`docs/references.bib`](docs/references.bib).
+See [CONTRIBUTING.md](https://github.com/anas-makdesi/ddma/blob/main/CONTRIBUTING.md) for the set-up, the checks and the rules (pull requests only, tests, docstrings, cited sources). All references are in [`docs/references.bib`](https://github.com/anas-makdesi/ddma/blob/main/docs/references.bib).
 
 ## Citing
 
