@@ -389,6 +389,64 @@ def test_acc_force_ifac_is_monotone_in_state_and_input():
                 assert np.all(up[ok] >= base[ok] - 1e-12)
 
 
+def test_acc_force_ifac_hard_braking_breaks_every_moving_corner():
+    """Erratum of the IFAC 2026 cruise-control example: under hard braking (w = F_min) no
+    certificate of Prop. 3 (corner T in X, input u, f(T, u) + W_u <= T) holds when a car
+    moves at the corner.
+
+    With v_l > 0 at T the leader slows down, so z = -v_l grows for every input (also at
+    v_l = v_max); with v_l = 0 and v_f > 0 the gap shrinks, so h = -d grows. Only corners
+    with both cars at rest survive. (Elementary argument from eqs. (14) to (17), made in
+    ddma; see the entry's docstring.)"""
+    from ddma.benchmarks import acc_force_ifac as m
+
+    b = benchmarks.get("acc_force_ifac")
+    assert any(n.startswith("Erratum (published result)") for n in b.notes)
+    assert tuple(b.setup["published_run"]["w_hi"]) == (0.01, 0.01, 0.01)
+    rng = np.random.default_rng(7)
+    T = b.sets["X"].sample(rng, 400)  # corners in X and in the safe set
+    T[:100, 0] = 0.0  # leader at rest, follower moving: h must grow
+    T[:100, 2] = rng.uniform(0.01, 30.0, 100)
+    T[100:, 0] = np.minimum(T[100:, 0], -0.01)  # leader moving: z must grow
+    T[100:120, 0] = -m.V_MAX  # leader at v_max
+    T[120:140, 2] = 0.0  # follower at rest, leader moving
+    for u in np.linspace(m.F_MIN, m.F_MAX, 41):  # every input on a fine grid of U
+        nxt = _f(b)(T, np.full((len(T), 1), u), np.full((len(T), 1), m.F_MIN))
+        assert np.all(nxt[:100, 1] > T[:100, 1])
+        assert np.all(nxt[100:, 0] > T[100:, 0])
+    # a corner with both cars at rest stays put (with an input that does not push)
+    rest = np.array([[0.0, -20.0, 0.0]])
+    np.testing.assert_array_equal(_f(b)(rest, [[0.0]], [[m.F_MIN]]), rest)
+
+
+def test_acc_force_ifac_published_setup_is_not_robust():
+    """The published run's setup (one leader force per data point, W = [-0.01, 0.01] per
+    state coordinate) certifies corners with ``monotone_envelope``; on this seeded sample
+    every maximal certified (corner, input) pair has a moving car at its corner, so it
+    leaves its lower set in one step when the leader brakes hard (as the test above
+    shows in general), and some leave under a random leader force too."""
+    from ddma.benchmarks import acc_force_ifac as m
+    from ddma.invariance import monotone_envelope
+
+    b = benchmarks.get("acc_force_ifac")
+    run = b.setup["published_run"]
+    rng = np.random.default_rng(0)
+    n = 200  # the paper uses 1000; 200 keeps the test fast and shows the same thing
+    X, U, W = b.sets["X"].sample(rng, n), b.sets["U"].sample(rng, n), b.noise.sample(rng, n)
+    env = monotone_envelope(
+        X, _f(b)(X, U, W), U, run["w_lo"], run["w_hi"], x_hi=[np.inf, -10.0, 30.0],
+        u_lo=[m.F_MIN], u_hi=[m.F_MAX],
+    )  # fmt: skip
+    T, Up = env.pairs_T, env.pairs_U
+    assert env.n_corners > 0 and len(T) > 0
+    moving = (T[:, 0] < 0) | (T[:, 2] > 0)
+    braked = _f(b)(T, Up, np.full((len(T), 1), m.F_MIN))
+    assert np.all(np.any(braked > T + 1e-9, axis=1) == moving)
+    assert np.all(moving)  # on this sample (both cars at rest has probability 0)
+    random = _f(b)(T, Up, b.noise.sample(rng, len(T)))
+    assert np.any(np.any(random > T + 1e-9, axis=1))
+
+
 def test_vehicle_entries():
     b2, b3 = benchmarks.get("vehicle_ct_saoud"), benchmarks.get("vehicle3d_ct_saoud")
     M, F0, F2 = 1370.0, 51.0709, 0.4161

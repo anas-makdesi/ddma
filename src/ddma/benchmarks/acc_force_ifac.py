@@ -19,6 +19,30 @@ Parameters: :math:`m = 1370` kg,
 :math:`u, w \\in [-0.3 m g, 0.2 m g]`, :math:`g = 9.81` m/s², :math:`v_{max} = 30` m/s.
 Specification: safety of the lower-closed set :math:`v_f \\le 30`, :math:`h \\le -10`.
 No reproduction script yet.
+
+Known issue with the published result (found by the author, 2026-12-06): Sections 6 and 6.1
+take the leader's force as the disturbance, writing :math:`[W_l, W_u] = [F_{min}, F_{max}]`
+with the symbol :math:`W` of eq. (1), and Sections 6 and 7 present the 61 skyline points of
+Fig. 1 as a robust safe region. The method's disturbance is additive and in state units
+(eq. (1); see also (3), (5), (12)); a force that enters through :math:`\\alpha` inside the
+dynamics is not that disturbance. The run behind Fig. 1 drew one leader force per data point
+(as Sec. 6 states) and used the placeholder :math:`W = [-0.01, 0.01]` in every state
+coordinate (recorded in ``setup["published_run"]``), while hard braking moves
+:math:`z = -v_l` by :math:`\\tau |\\alpha(F_{min}, v_l)| / m \\approx 2.38` to :math:`2.61` m/s per
+step in this entry (before :math:`z` is clipped at 0). The certificate is valid only under
+the hypothesis that the data come from one monotone map with additive noise in
+:math:`[-0.01, 0.01]`; the varying leader force breaks that hypothesis, so nothing is
+certified for the stated leader-force range.
+
+Under hard braking (:math:`w = F_{min}`), no certificate of Prop. 3 (a corner
+:math:`T \\in X` with an input :math:`u` such that :math:`f(T, u) + W_u \\preceq T`, eq. (12))
+holds when a car moves at the corner: if :math:`v_l > 0` at :math:`T`, :math:`z` grows for
+every input; if :math:`v_l = 0` and :math:`v_f > 0`, :math:`h` grows. Only corners with both
+cars at rest survive. This is an elementary argument made in ddma from eqs. (14) to (17),
+not from a published source, checked in ``tests/test_benchmarks.py``. It is about single
+lower sets (the method's certificates); it does not say that no robust safe region with
+moving cars exists. The entry keeps the leader force as the disturbance over
+:math:`[F_{min}, F_{max}]`, so a method run on it must be robust to that range.
 """
 
 import numpy as np
@@ -109,6 +133,12 @@ def benchmark() -> Benchmark:
                 "v_max": V_MAX,
                 "tau": TAU,
             },
+            # what the run behind Fig. 1 used (the author's script, 2026-12-06); see notes[0]
+            "published_run": {
+                "w_lo": [-0.01, -0.01, -0.01],
+                "w_hi": [0.01, 0.01, 0.01],
+                "leader_force": "one uniform draw in [F_min, F_max] per data point",
+            },
         },
         reported={
             "valid_intersections": 2334263,
@@ -119,6 +149,16 @@ def benchmark() -> Benchmark:
         },
         status="partial",
         notes=(
+            "Erratum (published result): Secs. 6 and 6.1 take the leader force in [F_min, F_max] "
+            "as the disturbance and Secs. 6 and 7 present the 61 skyline points as a robust "
+            "safe region, but the method's disturbance is additive in state units (eq. (1)) "
+            "and the run behind Fig. 1 used W = [-0.01, 0.01] per state coordinate as a "
+            "placeholder (setup['published_run']) with one sampled leader force per data "
+            "point. The certificate is valid only if the data come from one monotone map "
+            "with additive noise in [-0.01, 0.01]; the varying leader force breaks that, so "
+            "nothing is certified for the stated leader-force range. Under hard braking no "
+            "Prop. 3 certificate with a moving car at its corner holds (see the module "
+            "docstring). The author is deciding between a corrigendum and another example.",
             "Eq. (16) writes the leader's force as a in the saturated branches and w in the "
             "free one; the entry reads a = w.",
             "The source gives the saturations at v = 0 and v = v_max of the vector field, "
