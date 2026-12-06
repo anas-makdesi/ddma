@@ -12,6 +12,13 @@ goal**; its identifier (for example `M1.2`) goes in the pull request title and a
 discussion about it (branch names are set by the tooling). The order is a plan, not a promise: items move when a result shows a
 better order, and this page is updated in the same pull request that changes the plan.
 
+The **Status** column says where each item stands: *planned* (not started), *in progress*
+(a pull request is open; it is linked) or *done* (merged; the pull requests that delivered
+the item are linked). Each pull request for a roadmap item updates its own status row: it
+sets *in progress* with its link when it opens and *done* in the same pull request before it
+merges. Pull requests that only reword the plan (such as
+[#14](https://github.com/anas-makdesi/ddma/pull/14) for M1) do not change a status.
+
 ## Principles
 
 - **Build concrete, test, then generalize.** A concept enters the core only together with
@@ -52,72 +59,72 @@ Every item below is done only when its pull request has:
 Goal: references, notation, definitions and benchmarks in place before the core changes.
 Docs and additive code only; no computed result changes.
 
-| Item | Pull request | Done when |
-|---|---|---|
-| M0.1 | **References.** Add the verified references of the landscape survey, the theory note, the method notes and the benchmark catalogue to `docs/references.bib` (systems and relations, the shortlisted data-driven methods, the tools ddma interoperates with, the benchmark sources). | Every entry checked at the source (DOI, arXiv or publisher page); the bibliography test passes. |
-| M0.2 | **Notation.** Settle the symbols for the general core and write them into the notation table: `y` is reserved for outputs and the data target $x^+ - g$ gets its own name; $\Delta$ is a transition map and $F$ only a learned set-valued model; relations are sets of (concrete, abstract) pairs; one name each for derivative bounds and for the disturbance. Docs only; the code keywords follow in `M1.6`. | The table covers every symbol used by M1 and by the five shortlisted methods; the docs build. |
-| M0.3 | **Benchmark suite skeleton.** A `ddma.benchmarks` package: a `Benchmark` record (dynamics, sets, noise, specification, tags, source, reported numbers) and the first entries taken from the existing reproductions (cruise control in its three paper variants, the controlled Lorenz system, the scalar maps). Concrete types for now (callables and boxes); they become core objects in M1. | Each entry cites its source down to the equation, simulates, and agrees with the reproduction scripts; MATLAB has the same entries. |
-| M0.4 | **Concepts page: definitions.** System, simulation, alternating simulation, feedback refinement and their approximate versions, copied from the sources with definition numbers, and the statement of which relation today's abstraction satisfies (thesis, Theorem 3). | Every definition cites its source and number; open questions (is today's abstraction a feedback refinement relation?) are listed as open. |
-| M0.5 | **Benchmark entries, deterministic.** Add the remaining deterministic entries of the catalogue whose values are verified (vehicle following, Lotka–Volterra, nonlinear chain, thermal cell, DC-DC boost converter, path planning) and record the open gaps of the others. | As M0.3; unverified values are not entered. |
-| M0.6 | **Comparison harness.** A script and a docs page that run several methods on the same benchmark and report the same metrics: samples used, model and abstraction size, size of the safe or reach set, run time, and the guarantee. First comparison: the models already in ddma (simulating maps, bounded-derivative models, growth maps, envelopes) on the M0.3 entries. | The page is generated in CI from the harness output; adding a method is one registration call. |
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| M0.1 | **References.** Add the verified references of the landscape survey, the theory note, the method notes and the benchmark catalogue to `docs/references.bib` (systems and relations, the shortlisted data-driven methods, the tools ddma interoperates with, the benchmark sources). | Every entry checked at the source (DOI, arXiv or publisher page); the bibliography test passes. | done [#7](https://github.com/anas-makdesi/ddma/pull/7) |
+| M0.2 | **Notation.** Settle the symbols for the general core and write them into the notation table: `y` is reserved for outputs and the data target $x^+ - g$ gets its own name; $\Delta$ is a transition map and $F$ only a learned set-valued model; relations are sets of (concrete, abstract) pairs; one name each for derivative bounds and for the disturbance. Docs only; the code keywords follow in `M1.6`. | The table covers every symbol used by M1 and by the five shortlisted methods; the docs build. | done [#8](https://github.com/anas-makdesi/ddma/pull/8), [#11](https://github.com/anas-makdesi/ddma/pull/11), [#12](https://github.com/anas-makdesi/ddma/pull/12) |
+| M0.3 | **Benchmark suite skeleton.** A `ddma.benchmarks` package: a `Benchmark` record (dynamics, sets, noise, specification, tags, source, reported numbers) and the first entries taken from the existing reproductions (cruise control in its three paper variants, the controlled Lorenz system, the scalar maps). Concrete types for now (callables and boxes); they become core objects in M1. | Each entry cites its source down to the equation, simulates, and agrees with the reproduction scripts; MATLAB has the same entries. | done [#9](https://github.com/anas-makdesi/ddma/pull/9), [#10](https://github.com/anas-makdesi/ddma/pull/10) |
+| M0.4 | **Concepts page: definitions.** System, simulation, alternating simulation, feedback refinement and their approximate versions, copied from the sources with definition numbers, and the statement of which relation today's abstraction satisfies (thesis, Theorem 3). | Every definition cites its source and number; open questions (is today's abstraction a feedback refinement relation?) are listed as open. | done [#13](https://github.com/anas-makdesi/ddma/pull/13), [#15](https://github.com/anas-makdesi/ddma/pull/15) |
+| M0.5 | **Benchmark entries, deterministic.** Add the remaining deterministic entries of the catalogue whose values are verified (vehicle following, Lotka–Volterra, nonlinear chain, thermal cell, DC-DC boost converter, path planning) and record the open gaps of the others. | As M0.3; unverified values are not entered. | planned |
+| M0.6 | **Comparison harness.** A script and a docs page that run several methods on the same benchmark and report the same metrics: samples used, model and abstraction size, size of the safe or reach set, run time, and the guarantee. First comparison: the models already in ddma (simulating maps, bounded-derivative models, growth maps, envelopes) on the M0.3 entries. | The page is generated in CI from the harness output; adding a method is one registration call. | planned |
 
 ## M1: Core records and contracts
 
 Goal: lay the general core under the existing code. Each concept arrives with two working
 instances. No computed result changes; every existing call keeps working.
 
-| Item | Pull request | Done when |
-|---|---|---|
-| M1.1 | **Guarantee, relation and abstraction records.** A `Guarantee` record (one claim, its assumptions with their origin, a confidence level, citations; it attaches to any result). A `Relation` record (kind from an open registry, the system written on the left, an output-matching rule, a precision record with $\varepsilon$ and $\delta$, a witness for $R$, an optional interface from abstract to concrete inputs). An `Abstraction` (concrete system, abstract system, an **optional** relation, guarantees, method), so that results that state no system relation fit the same record. The minimal system signature these need (state, input and output spaces, initial set, output map, time-domain object) and the set protocol with `Box` come with this item. Today's `SymbolicAbstraction` becomes the first abstraction: the chain $T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}}$ of the thesis (Prop. 15, Thm. 3) gives the two relation instances. | The four existing models report their guarantee; the chain of an existing example reports its kind, direction, witness and assumptions; confidence levels combine by the union bound, with the source cited, and a chain with an uncertified estimated assumption reports that it is conditional (precisions such as ε and δ follow the composition rule of their own relation). |
-| M1.2 | **Model contract.** A written protocol for set-valued models (one successor set per state and input set, with a box form), so that any model reaches `SymbolicAbstraction` through the generic kernel path; grid models keep their fast paths. | An abstraction built from a minimal simulating map equals the one from a partitioned simulating map on the same partition. |
-| M1.3 | **Finite input sets.** A minimal partition protocol with two instances, the rectangular grid and a finite set of points, and a `FiniteSet`; abstractions accept either for the inputs. (A point is not a degenerate grid cell in today's code, so this is a new type, not a special case.) | For a model constant in the input inside each cell, the cell centres give the same abstraction as the cells. |
-| M1.4 | **Data container.** A `TransitionData` record (states, inputs, successors, optional measured outputs) from which today's arrays are derived. Every function still accepts plain arrays. | Round trip with the existing array formats; MATLAB struct counterpart. |
-| M1.5 | **System classes.** Discrete-time and continuous-time state-space systems (with sampling), linear systems, and conversion from python-control (transfer functions through a realization), on the system signature of M1.1: outputs and an output map, an initial set, a time-domain object, and the disturbance and the measurement noise each as a set, a distribution or both. Dynamics are capabilities (point evaluation, set-valued successors, finite transitions), and sets need no box hull. A known system can produce data and can be abstracted from its model. The `Benchmark` record of M0.3 switches to these classes; its `System` and `Box` are provisional until then. | Two instances of a system: one known from a model, one known only from data, abstracted by the same code. |
-| M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. |
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| M1.1 | **Guarantee, relation and abstraction records.** A `Guarantee` record (one claim, its assumptions with their origin, a confidence level, citations; it attaches to any result). A `Relation` record (kind from an open registry, the system written on the left, an output-matching rule, a precision record with $\varepsilon$ and $\delta$, a witness for $R$, an optional interface from abstract to concrete inputs). An `Abstraction` (concrete system, abstract system, an **optional** relation, guarantees, method), so that results that state no system relation fit the same record. The minimal system signature these need (state, input and output spaces, initial set, output map, time-domain object) and the set protocol with `Box` come with this item. Today's `SymbolicAbstraction` becomes the first abstraction: the chain $T_{\text{symb}} \preceq_{AS} T_{\text{data}} \preceq_{AS} T_{\text{sys}}$ of the thesis (Prop. 15, Thm. 3) gives the two relation instances. | The four existing models report their guarantee; the chain of an existing example reports its kind, direction, witness and assumptions; confidence levels combine by the union bound, with the source cited, and a chain with an uncertified estimated assumption reports that it is conditional (precisions such as ε and δ follow the composition rule of their own relation). | planned |
+| M1.2 | **Model contract.** A written protocol for set-valued models (one successor set per state and input set, with a box form), so that any model reaches `SymbolicAbstraction` through the generic kernel path; grid models keep their fast paths. | An abstraction built from a minimal simulating map equals the one from a partitioned simulating map on the same partition. | planned |
+| M1.3 | **Finite input sets.** A minimal partition protocol with two instances, the rectangular grid and a finite set of points, and a `FiniteSet`; abstractions accept either for the inputs. (A point is not a degenerate grid cell in today's code, so this is a new type, not a special case.) | For a model constant in the input inside each cell, the cell centres give the same abstraction as the cells. | planned |
+| M1.4 | **Data container.** A `TransitionData` record (states, inputs, successors, optional measured outputs) from which today's arrays are derived. Every function still accepts plain arrays. | Round trip with the existing array formats; MATLAB struct counterpart. | planned |
+| M1.5 | **System classes.** Discrete-time and continuous-time state-space systems (with sampling), linear systems, and conversion from python-control (transfer functions through a realization), on the system signature of M1.1: outputs and an output map, an initial set, a time-domain object, and the disturbance and the measurement noise each as a set, a distribution or both. Dynamics are capabilities (point evaluation, set-valued successors, finite transitions), and sets need no box hull. A known system can produce data and can be abstracted from its model. The `Benchmark` record of M0.3 switches to these classes; its `System` and `Box` are provisional until then. | Two instances of a system: one known from a model, one known only from data, abstracted by the same code. | planned |
+| M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. | planned |
 
 ## M2: First external methods (deterministic)
 
 Goal: the first methods of other authors, each reproduced from its paper and compared with
 ddma's own. Order, chosen so that each method brings at most one new kind of machinery:
 
-| Item | Pull request | Why here |
-|---|---|---|
-| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. |
-| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. |
-| M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). |
-| M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. |
-| M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. |
+| Item | Pull request | Why here | Status |
+|---|---|---|---|
+| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | planned |
+| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | planned |
+| M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | planned |
+| M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | planned |
+| M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
 
 ## M3: Sets beyond boxes
 
-| Item | Pull request | Done when |
-|---|---|---|
-| M3.1 | **Set protocol** with two instances, boxes and zonotopes; every set has a box hull so the existing kernels keep working. | Box results unchanged; zonotope operations tested against exact cases. |
-| M3.2 | **Partition protocol**: today's rectangular partition plus a second partition (non-uniform or adaptive cells). | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. |
-| M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. |
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| M3.1 | **Set protocol** with two instances, boxes and zonotopes; every set has a box hull so the existing kernels keep working. | Box results unchanged; zonotope operations tested against exact cases. | planned |
+| M3.2 | **Partition protocol**: today's rectangular partition plus a second partition (non-uniform or adaptive cells). | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | planned |
+| M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. | planned |
 
 ## M4: Stochastic systems and interval MDPs
 
-| Item | Pull request | Done when |
-|---|---|---|
-| M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. |
-| M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. |
-| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications. | Values checked against a published example and against an external solver on the same file. |
-| M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. |
-| M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. |
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. | planned |
+| M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. | planned |
+| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications. | Values checked against a published example and against an external solver on the same file. | planned |
+| M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. | planned |
+| M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
-| Item | Pull request | Done when |
-|---|---|---|
-| M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. | Error bound of the source reproduced on its example. |
-| M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. |
-| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. |
-| M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. |
-| M5.5 | **Layout.** The core moves into `ddma.core`, external methods live in `ddma.methods` (one module per paper), with deprecated aliases for every moved name. | No user-visible break within one minor release. |
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. | Error bound of the source reproduced on its example. | planned |
+| M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. | planned |
+| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | planned |
+| M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. | planned |
+| M5.5 | **Layout.** The core moves into `ddma.core`, external methods live in `ddma.methods` (one module per paper), with deprecated aliases for every moved name. | No user-visible break within one minor release. | planned |
 
 ## M6: Breadth
 
