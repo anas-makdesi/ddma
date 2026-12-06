@@ -18,6 +18,11 @@ function A = abstraction(Xedges, Uedges, S, g_bounds, features, assumption, lazy
 %   Same as the Python SymbolicAbstraction(..., lazy=True).
 %   backend: 'auto' (default: the MEX kernel ddma_abs_mex if built, on all cores, see
 %   ddma.set_num_threads), 'mex' or 'matlab'. All give the same abstraction.
+%   Model contract (roadmap M1.2): S may also be a model with a handle S.successor_box
+%   (ddma.box_dynamics, ddma.msm_dynamics), whose boxes contain every successor, g
+%   included (then g_bounds and features must be empty). Its boxes are computed in MATLAB
+%   and clipped to the partition. ddma.msm_dynamics of the data gives the same
+%   abstraction as ddma.fit of the same data on the same partition.
 nx = numel(Xedges); nu = numel(Uedges);
 if nargin < 4, g_bounds = []; end
 if nargin < 5 || isempty(features), features = 1:(nx + nu); end
@@ -30,10 +35,23 @@ end
 if strcmp(backend, 'mex') && exist('ddma_abs_mex', 'file') ~= 3
     error('ddma:abstraction', 'ddma_abs_mex is not built (run build_mex)');
 end
-joint = [Xedges(:); Uedges(:)];
-for k = 1:numel(features)
-    if ~isequal(joint{features(k)}(:), S.edges{k}(:))
-        error('ddma:abstraction', 'S.edges must equal the state x input partition on features');
+generic = isstruct(S) && isfield(S, 'successor_box');
+if generic
+    % model contract (M1.2): S's successor boxes already contain g; evaluated in MATLAB
+    if ~isempty(g_bounds) || ~isequal(features(:)', 1:(nx + nu))
+        error('ddma:abstraction', ['a model with successor_box already includes g and ' ...
+            'all of (x, u): pass g_bounds and features to its constructor']);
+    end
+    if strcmp(backend, 'mex')
+        error('ddma:abstraction', 'a model with successor_box is evaluated in MATLAB');
+    end
+    backend = 'matlab';
+else
+    joint = [Xedges(:); Uedges(:)];
+    for k = 1:numel(features)
+        if ~isequal(joint{features(k)}(:), S.edges{k}(:))
+            error('ddma:abstraction', 'S.edges must equal the state x input partition on features');
+        end
     end
 end
 shX = ddma.grid_shape(Xedges); shU = ddma.grid_shape(Uedges);

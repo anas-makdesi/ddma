@@ -98,6 +98,15 @@ class SymbolicAbstraction:
         :func:`affine_bounds` for affine g. None means g = 0.
         ``sim_map`` may instead be a model with a ``successor_bounds`` method (e.g.
         :class:`ddma.BoundedDerivativeModel`), which already includes g.
+        Model contract (roadmap M1.2, :mod:`ddma.core.dynamics`): ``sim_map`` may also be
+        any :class:`ddma.core.BoxDynamics` (a ``successor_box(x_lo, x_hi, u_lo, u_hi)``
+        method whose boxes contain every successor, g included; then g_bounds and
+        features must be None) or any :class:`ddma.core.IntervalMap` of f + D (a
+        ``box_bounds(z_lo, z_hi)`` method, e.g. :class:`ddma.MinimalSimulatingMap`), which
+        is combined with g_bounds and features. These take the generic path: the boxes are
+        computed in Python per cell pair and the compiled kernel (if any) only clips them
+        and finds the cell ranges. A minimal simulating map gives the same abstraction as
+        the partitioned simulating map of the same data on the same partition.
     assumption : optional (lo, hi) state box describing an environment assumption, for
         assume-guarantee contracts ("if the leader's speed stays in [a, b] then ...").
         Successor sets are restricted to the state cells inside this box (on the
@@ -131,13 +140,29 @@ class SymbolicAbstraction:
         self.sim_map = sim_map
         n, nu = self.X.ndim, self.U.ndim
         self.features = list(range(n + nu)) if features is None else list(features)
-        joint = RectangularPartition.product(self.X, self.U)
-        if not joint.project(self.features).same_as(sim_map.partition):
-            raise ValueError(
-                "sim_map.partition must equal the state x input partition restricted to features"
-            )
-        is_model = hasattr(sim_map, "successor_bounds")
-        if is_model and features is not None and list(features) != list(range(n + nu)):
+        # model contract (roadmap M1.2): a model with successor_box (BoxDynamics) or a map
+        # with box_bounds (IntervalMap) takes the generic path, with no grid of its own
+        self._box_dyn = None
+        if hasattr(sim_map, "successor_box") or (
+            hasattr(sim_map, "box_bounds") and not hasattr(sim_map, "partition")
+        ):
+            from .core.dynamics import as_box_dynamics
+
+            full = features is not None and list(features) == list(range(n + nu))
+            self._box_dyn = as_box_dynamics(sim_map, g_bounds, None if full else features)
+        else:
+            joint = RectangularPartition.product(self.X, self.U)
+            if not joint.project(self.features).same_as(sim_map.partition):
+                raise ValueError(
+                    "sim_map.partition must equal the state x input partition restricted to "
+                    "features"
+                )
+        is_model = hasattr(sim_map, "successor_bounds") or self._box_dyn is not None
+        if (
+            hasattr(sim_map, "successor_bounds")
+            and features is not None
+            and list(features) != list(range(n + nu))
+        ):
             raise ValueError("models with successor_bounds must be defined on all of (x, u)")
         if assumption is not None:
             a_lo = np.broadcast_to(np.asarray(assumption[0], float), (n,))
@@ -157,8 +182,9 @@ class SymbolicAbstraction:
             )
             if np.any(c_lo > c_hi):
                 raise ValueError("the assumption box contains no complete cell")
-        if sim_map.m != n:
-            raise ValueError(f"sim_map has {sim_map.m} outputs, state has dimension {n}")
+        m_out = getattr(sim_map, "m", None)  # a successor_box model is checked when evaluated
+        if m_out is not None and m_out != n:
+            raise ValueError(f"sim_map has {m_out} outputs, state has dimension {n}")
 
         self._g_bounds = g_bounds
         self._is_model = is_model
@@ -236,6 +262,15 @@ class SymbolicAbstraction:
         """Successor boxes [lo, hi] (k, n) of the pairs, before clipping (NumPy)."""
         joint_idx = np.hstack([self._q_all[Q], self._p_all[P]])
         x_lo, x_hi, u_lo, u_hi = self._xq_lo[Q], self._xq_hi[Q], self._up_lo[P], self._up_hi[P]
+        if self._box_dyn is not None:
+            lo, hi = self._box_dyn.successor_box(x_lo, x_hi, u_lo, u_hi)
+            lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
+            if lo.shape != (Q.size, self.X.ndim) or hi.shape != lo.shape:
+                raise ValueError(
+                    f"successor_box returned shapes {lo.shape}, {hi.shape}; expected "
+                    f"({Q.size}, {self.X.ndim})"
+                )
+            return lo, hi
         if self._is_model:
             return self.sim_map.successor_bounds(joint_idx, x_lo, x_hi, u_lo, u_hi)
         lo, hi = self.sim_map.bounds_at(joint_idx[:, self.features])

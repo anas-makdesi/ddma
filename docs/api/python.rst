@@ -84,9 +84,25 @@ Systems:
 .. autoclass:: ddma.core.System
 .. autoclass:: ddma.core.UnknownSystem
 .. autoclass:: ddma.core.DataDrivenSystem
+   :members: successor_box, successors
 .. autoclass:: ddma.core.FiniteSystem
    :members: enabled, successors
 .. autofunction:: ddma.core.with_output
+
+Model contract (roadmap M1.2):
+
+.. automodule:: ddma.core.dynamics
+   :no-members:
+.. autoclass:: ddma.core.SetDynamics
+   :members: successors
+.. autoclass:: ddma.core.BoxDynamics
+   :members: successor_box
+.. autoclass:: ddma.core.IntervalMap
+   :members: box_bounds
+.. autoclass:: ddma.core.MapDynamics
+   :members: successor_box, successors, guarantee
+.. autofunction:: ddma.core.as_box_dynamics
+.. autofunction:: ddma.core.box_successors
 
 Guarantees:
 
