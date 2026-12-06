@@ -1,19 +1,162 @@
 # Roadmap
 
-Planned work, roughly in order. Contributions and suggestions are welcome through issues.
+ddma is growing from a toolbox for data-driven abstractions of monotone systems into a
+general framework for **systems and the relations between them**: state-space models in
+discrete and continuous time, transfer functions, stochastic systems and finite
+abstractions, related by (alternating, approximate, stochastic) simulation, bisimulation
+and feedback refinement. Today's box-partition methods become one instance of that core,
+next to methods from other authors.
 
-## Applications
-- **Safe learning-based MPC**: the online refinement of the model and the safety controller is in v0.4 (`update_local`, `refresh`, incremental `safety`); the compatible estimates and the MPC that uses them (compatible-models approach) are developed in a separate package that uses `GrowthMap` (v0.5).
+This page orders the work into milestones. Each item is sized as **one pull request with one
+goal**; its identifier (for example `M1.2`) names the branch, the pull request and any
+discussion about it. The order is a plan, not a promise: items move when a result shows a
+better order, and this page is updated in the same pull request that changes the plan.
 
-## Methods
-- **Safe envelopes in the safety filters**: use the gridless envelopes of v0.9 as the safe set of the RL safety filter and of the safe learning-based MPC.
-- **Richer specifications**: reach-while-stay, recurrence, and specifications given by automata.
+## Principles
 
-## Performance
-- Streaming fit with constant memory for any number of samples.
-- Non-uniform and adaptive partitions that refine where the specification is decided.
+- **Build concrete, test, then generalize.** A concept enters the core only together with
+  two working instances of it (for example a set protocol with boxes *and* zonotopes).
+- **Leave room to grow.** When two designs both work, pick the one that closes fewer doors.
+  The long-term targets at the end of this page are constraints on every earlier milestone.
+- **No silent change of results.** Milestones M0 and M1 change no number that ddma
+  computes; the reproduction numbers, the tests and the MATLAB reference files stay valid.
+  Any pull request that changes a computed result or a mathematical behaviour says so and
+  waits for the maintainer's go-ahead.
+- **Python and MATLAB together.** Every feature ships in both languages with the same
+  results, checked in CI ([parity](PARITY.md)). Shared numerical work goes into the C++
+  core.
 
-## Distribution
-Pre-built wheels and the MATLAB toolbox file are available since 0.12.1. Still to come:
-- Wheels for macOS 14 on Apple silicon (today pip builds from source there).
-- Wheels for musl-based Linux (Alpine) and for free-threaded Python.
+## What every pull request brings
+
+Every item below is done only when its pull request has:
+
+1. tests for what it adds, passing CI, and docstrings (Python) or help blocks (MATLAB) on
+   every public name;
+2. a citation for every mathematical claim, down to the theorem or section, with the full
+   reference in `docs/references.bib`; anything without a published source is marked
+   **new and unproven**;
+3. the notation of the table "Notation and code" on the Concepts page, extended there when a
+   new symbol is needed;
+4. for a method taken from a paper, additionally:
+   - a **reproduction test** that recomputes the results the paper reports (numbers,
+     tables or figures) within a stated tolerance, recorded like the existing ones in
+     `reproductions/`;
+   - a **comparison** with the methods already in ddma on the shared benchmarks wherever the
+     comparison is meaningful, run by the comparison harness (`M0.6`), with the result
+     added to the comparison page;
+   - a record of the **guarantee** the method gives and the **relation** it establishes,
+     once those records exist (`M1.1`).
+
+## M0: Foundations
+
+Goal: references, notation, definitions and benchmarks in place before the core changes.
+Docs and additive code only; no computed result changes.
+
+| Item | Pull request | Done when |
+|---|---|---|
+| M0.1 | **References.** Add the verified references of the landscape survey, the theory note, the method notes and the benchmark catalogue to `docs/references.bib` (systems and relations, the shortlisted data-driven methods, the tools ddma interoperates with, the benchmark sources). | Every entry checked at the source (DOI, arXiv or publisher page); the bibliography test passes. |
+| M0.2 | **Notation.** Settle the symbols for the general core and write them into the notation table: `y` is reserved for outputs and the data target $x^+ - g$ gets its own name; $\Delta$ is a transition map and $F$ only a learned set-valued model; relations are sets of (concrete, abstract) pairs; one name each for derivative bounds and for the disturbance. Docs only; the code keywords follow in `M1.6`. | The table covers every symbol used by M1 and by the five shortlisted methods; the docs build. |
+| M0.3 | **Benchmark suite skeleton.** A `ddma.benchmarks` package: a `Benchmark` record (dynamics, sets, noise, specification, tags, source, reported numbers) and the first entries taken from the existing reproductions (cruise control in its three paper variants, the controlled Lorenz system, the scalar maps). Concrete types for now (callables and boxes); they become core objects in M1. | Each entry cites its source down to the equation, simulates, and agrees with the reproduction scripts; MATLAB has the same entries. |
+| M0.4 | **Concepts page: definitions.** System, simulation, alternating simulation, feedback refinement and their approximate versions, copied from the sources with definition numbers, and the statement of which relation today's abstraction satisfies (thesis, Theorem 3). | Every definition cites its source and number; open questions (is today's abstraction a feedback refinement relation?) are listed as open. |
+| M0.5 | **Benchmark entries, deterministic.** Add the remaining deterministic entries of the catalogue whose values are verified (vehicle following, Lotka–Volterra, nonlinear chain, thermal cell, DC-DC boost converter, path planning) and record the open gaps of the others. | As M0.3; unverified values are not entered. |
+| M0.6 | **Comparison harness.** A script and a docs page that run several methods on the same benchmark and report the same metrics: samples used, model and abstraction size, size of the safe or reach set, run time, and the guarantee. First comparison: the models already in ddma (simulating maps, bounded-derivative models, growth maps, envelopes) on the M0.3 entries. | The page is generated in CI from the harness output; adding a method is one registration call. |
+
+## M1: Core records and contracts
+
+Goal: lay the general core under the existing code. Each concept arrives with two working
+instances. No computed result changes; every existing call keeps working.
+
+| Item | Pull request | Done when |
+|---|---|---|
+| M1.1 | **Guarantee, relation and abstraction records.** A `Guarantee` record (kind, confidence, assumptions and their origin, citation key), a `Relation` record (kind, direction, precision, witness) and an `Abstraction` (concrete system, abstract system, relation, guarantee, method). Today's `SymbolicAbstraction` becomes the first abstraction, with the quantizer as its relation. | The four existing models report their guarantee; guarantees combine by the union bound, with the source cited. |
+| M1.2 | **Model contract.** A written protocol for set-valued models (one successor set per state and input set, with a box form), so that any model reaches `SymbolicAbstraction` through the generic kernel path; grid models keep their fast paths. | An abstraction built from a minimal simulating map equals the one from a partitioned simulating map on the same partition. |
+| M1.3 | **Finite input sets.** Abstractions accept a finite set of input points as well as input cells. | For a model constant in the input inside each cell, the cell centres give the same abstraction as the cells. |
+| M1.4 | **Data container.** A `TransitionData` record (states, inputs, successors, optional measured outputs) from which today's arrays are derived. Every function still accepts plain arrays. | Round trip with the existing array formats; MATLAB struct counterpart. |
+| M1.5 | **System classes.** Discrete-time and continuous-time state-space systems (with sampling), linear systems, and conversion from python-control (transfer functions through a realization). A known system can produce data and can be abstracted from its model. The `Benchmark` record of M0.3 switches to these classes. | Two instances of a system: one known from a model, one known only from data, abstracted by the same code. |
+| M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. |
+
+## M2: First external methods (deterministic)
+
+Goal: the first methods of other authors, each reproduced from its paper and compared with
+ddma's own. Order, chosen so that each method brings at most one new kind of machinery:
+
+| Item | Pull request | Why here |
+|---|---|---|
+| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses only M1.2 and M1.3. The cleanest first test of the method template, the reproduction rule and the comparison harness. |
+| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. |
+| M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). |
+| M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. |
+| M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. |
+
+Before each method's pull request, a short reading thread checks the suspected errors noted in
+the method notes against the published version.
+
+## M3: Sets beyond boxes
+
+| Item | Pull request | Done when |
+|---|---|---|
+| M3.1 | **Set protocol** with two instances, boxes and zonotopes; every set has a box hull so the existing kernels keep working. | Box results unchanged; zonotope operations tested against exact cases. |
+| M3.2 | **Partition protocol**: today's rectangular partition plus a second partition (non-uniform or adaptive cells). | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. |
+| M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. |
+
+## M4: Stochastic systems and interval MDPs
+
+| Item | Pull request | Done when |
+|---|---|---|
+| M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. |
+| M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. |
+| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications. | Values checked against a published example and against an external solver on the same file. |
+| M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. |
+| M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. |
+
+## M5: Relations without a partition, and ddma's own unpackaged results
+
+| Item | Pull request | Done when |
+|---|---|---|
+| M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. | Error bound of the source reproduced on its example. |
+| M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. |
+| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. |
+| M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. |
+| M5.5 | **Layout.** The core moves into `ddma.core`, external methods live in `ddma.methods` (one module per paper), with deprecated aliases for every moved name. | No user-visible break within one minor release. |
+
+## M6: Breadth
+
+Added when a method or a user needs them, each fitting the M1 to M5 core: switched and
+piecewise-affine systems, time-delay systems (augmented state), stochastic differential
+equations (sampled into Markov systems), neural-network models abstracted to interval MDPs,
+behavioural (Willems) data models of linear systems, and compositional abstraction of
+interconnected systems (small-gain and dissipativity conditions, assume-guarantee
+contracts).
+
+## Long-term targets
+
+These are not scheduled, but every design choice above must keep them possible. Each one
+names what the core must not rule out.
+
+- **Partial differential equations.** Route: a model reduction to a finite-dimensional
+  system with a proven error bound, then the usual abstraction. The core must allow a
+  concrete system that is known only through a reduced model and an error bound, and
+  relations that compose along such chains (M5.4). State spaces must not be assumed to be
+  boxes in $\mathbb{R}^n$ at the level of the `System` protocol.
+- **Hybrid automata.** A state is a discrete mode together with a continuous state; guards
+  restrict transitions and resets map states between modes. The core must allow product
+  state spaces with a mode index, mode-dependent dynamics, and transitions that are enabled
+  only on a set.
+- **Timed automata.** Clocks as continuous states with rate one, clock constraints as guards,
+  zone abstractions as a further abstract system type. The core must not assume a single
+  sampling period for every system, and the abstract-system type must stay open beyond
+  finite transition systems and interval MDPs.
+
+## Ongoing tracks
+
+Work that runs next to the milestones, in its own small pull requests:
+
+- **Applications.** Safe learning-based MPC with the compatible-models approach, developed in
+  a separate package that uses `GrowthMap`; the gridless envelopes as the safe set of the RL
+  safety filter and of the safe MPC.
+- **Specifications.** Reach-while-stay, recurrence and specifications given by automata,
+  first on finite transition systems, then on interval MDPs (M4.3).
+- **Performance.** Streaming fit with constant memory for any number of samples; adaptive
+  partitions that refine where the specification is decided (with M3.2).
+- **Distribution.** Wheels for macOS 14 on Apple silicon, for musl-based Linux and for
+  free-threaded Python.
