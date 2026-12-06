@@ -50,7 +50,9 @@ else
     A = {mono(S.signs), dist(S.w_lo, S.w_hi)};
     src = ddma.citation(TAC, 'Thm. 2'); signs = S.signs; ids = {'R-0024'};
 end
-if isstruct(S) && isfield(S, 'assumption_records'), A = S.assumption_records; end
+if isstruct(S) && isfield(S, 'assumption_records')
+    A = S.assumption_records; ids = {};  % R-0023/R-0024 need the model's own assumptions
+end
 src = {src}; note = '';
 if any(signs(:) ~= 1)
     src{end + 1} = ddma.citation(THESIS, 'Sec. 2.4');

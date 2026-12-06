@@ -117,6 +117,28 @@ Follow-ups from M1:
   half-open cell (sound towards $T_{\text{sys}}$). Found by the M1.3 math review; finite
   inputs are not affected.
 
+Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
+[#38](https://github.com/anas-makdesi/ddma/pull/38) and
+[#39](https://github.com/anas-makdesi/ddma/pull/39)):
+
+- **Harness soundness.** The one-step invariance check draws test states uniformly, so a
+  method that ignores the disturbance can pass (the failures sit near the set's boundary): add
+  a boundary-focused check. Also: an empty or vacuous result (infinite bounds, empty set)
+  still shows a full guarantee; `mu` can be lowered by bounding fewer points; tables use one
+  seed; there is no task-level applicability check; `monotone_envelope` runs on no entry and
+  no test pins the number of runs per method; the harness writes its guarantee summaries by
+  hand instead of deriving them from the core records, and they disagree in places.
+- **Core extensibility.** Capability checks by `isinstance` answer wrongly for
+  `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
+  sampling; benchmark records accept a closed list of system classes and specification
+  kinds; per-kind behaviour (δ > 0, refinement, falsifier) sits in module tables outside the
+  relation registry; the cell-membership witness does not use the partition protocol (see
+  M3.2).
+- **Results that change behaviour** (need the maintainer's go-ahead): the deprecated keyword
+  `n_w_pairs` of `scenario_confidence` and `estimated_bounds_assumptions` changed meaning in
+  #34 and should raise instead of being renamed; `LinearSystem.successor_box` returns NaN
+  for unbounded boxes.
+
 ## M1: Core records and contracts
 
 Goal: lay the general core under the existing code. Each concept arrives with two working
