@@ -26,8 +26,8 @@ for every method, from the result's capabilities only:
 
 | task | result needs | shared metrics |
 |---|---|---|
-| `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `query_time_s` |
-| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate` |
+| `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
+| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices` |
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
@@ -38,6 +38,26 @@ for every method, from the result's capabilities only:
   whose true value falls outside the model, and random states of the set whose certified
   input leads outside the set for a random disturbance. A sound method scores 1 and 0. A
   random check can only find a violation, not prove there is none.
+- `soundness_rate_vertices` and `invariance_violation_rate_vertices` repeat the same checks
+  at every vertex of the disturbance box $W$ as well: a point counts as sound only if it
+  passes for the random $w$ and for all vertices ($2^{n_w}$ of them; above 64, the two
+  extreme corners and random vertices shared by all points). So they are never better
+  than the random checks. They are reported next to them, and only for entries with a
+  disturbance. Random $w$ rarely reaches the corners, where the worst case sits for an
+  additive disturbance and a convex set: a model built for half of $W$ scores about 0.5
+  on the random check of `scalar_map_tac` but 0 at the vertices.
+
+  Why vertices: with an additive disturbance, as in `scalar_map_*` ($f(z) + w$) and
+  `lorenz_tac` ($f(x, u) + T_0 w$), the model form of [makdesi2021efficient] (Sec. 3,
+  eq. (2)), the values over a box $W = [\underline w, \overline w]$
+  form the box $[f(z) + \underline w, f(z) + \overline w]$, so a box contains all of them
+  exactly when it contains the vertex values. The same holds for a convex set and any
+  $f$ affine in $w$, since the values are then the convex hull of the vertex values. This
+  step is elementary (no source). For a non-convex set, such as a union of cells, or $f$
+  not affine in $w$, the vertex check is not exact: a gap of the set inside the successors
+  can be missed by every vertex (which is why the random check is folded in). The vertex
+  metrics are not a soundness test for probabilistic or scenario-based guarantees: those
+  tolerate a small violation set, and the vertices have probability zero.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
   estimated with uniform points in the safe set. It needs only `contains`, so sets of any
   shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
