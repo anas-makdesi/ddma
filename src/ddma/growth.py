@@ -59,8 +59,17 @@ class GrowthMap(GrowthComponent):
     n_data : number of data points added.
     """
 
-    def __init__(self, partition: RectangularPartition, g_lo, g_hi, d_lo: float, d_hi: float,
-                 local: str = "slab", final: str = "box", backend: str = "auto"):
+    def __init__(
+        self,
+        partition: RectangularPartition,
+        g_lo,
+        g_hi,
+        d_lo: float,
+        d_hi: float,
+        local: str = "slab",
+        final: str = "box",
+        backend: str = "auto",
+    ):
         n = partition.ndim
         g_lo = np.broadcast_to(np.asarray(g_lo, float), (n,))
         g_hi = np.broadcast_to(np.asarray(g_hi, float), (n,))
@@ -68,8 +77,9 @@ class GrowthMap(GrowthComponent):
             raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
         if final not in ("box", "lp"):
             raise ValueError("final must be 'box' or 'lp'")
-        super().__init__(partition, g_lo, g_hi, d_lo, d_hi, final=final, local=local,
-                         backend=backend)
+        super().__init__(
+            partition, g_lo, g_hi, d_lo, d_hi, final=final, local=local, backend=backend
+        )
         self.n_data = 0
 
     @classmethod
@@ -98,8 +108,16 @@ class GrowthMap(GrowthComponent):
 
     def copy(self) -> GrowthMap:
         """An independent copy of the model."""
-        out = GrowthMap(self.partition, self.g_lo, self.g_hi, self.d_lo, self.d_hi,
-                        local=self.local, final=self.final, backend=self.backend)
+        out = GrowthMap(
+            self.partition,
+            self.g_lo,
+            self.g_hi,
+            self.d_lo,
+            self.d_hi,
+            local=self.local,
+            final=self.final,
+            backend=self.backend,
+        )
         for a in ("v_upper", "v_lower", "lower", "upper"):
             setattr(out, a, getattr(self, a).copy())
         if self.local is not None:

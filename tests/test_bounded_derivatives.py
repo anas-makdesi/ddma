@@ -19,8 +19,9 @@ W = 0.01
 
 
 def f(X, U):
-    return np.stack([X[:, 0] + 0.1 * np.sin(2 * X[:, 1]),
-                     0.8 * X[:, 1] - 0.2 * X[:, 0] + 0.3 * U[:, 0]], axis=1)
+    return np.stack(
+        [X[:, 0] + 0.1 * np.sin(2 * X[:, 1]), 0.8 * X[:, 1] - 0.2 * X[:, 0] + 0.3 * U[:, 0]], axis=1
+    )
 
 
 A_LO = np.array([[1.0, -0.2], [-0.2, 0.8]])
@@ -106,15 +107,17 @@ def test_batched_compact_and_per_output_features_are_sound():
     P = RectangularPartition.uniform([-1, -1, -1], [1, 1, 1], [20, 20, 7])
     full = BoundedDerivativeModel.from_data(X, U, Xn, P, A_LO, A_HI, B_LO, B_HI, -W, W)
     # batches give exactly the same model (TAC Prop. 3)
-    batched = BoundedDerivativeModel.from_data(X[:20_000], U[:20_000], Xn[:20_000], P,
-                                               A_LO, A_HI, B_LO, B_HI, -W, W)
+    batched = BoundedDerivativeModel.from_data(
+        X[:20_000], U[:20_000], Xn[:20_000], P, A_LO, A_HI, B_LO, B_HI, -W, W
+    )
     batched.update(X[20_000:], U[20_000:], Xn[20_000:])
     np.testing.assert_array_equal(full.sigma_minus.lower, batched.sigma_minus.lower)
     np.testing.assert_array_equal(full.sigma_plus.upper, batched.sigma_plus.upper)
     # float32 storage is outward-rounded, per-output features are sound
     feats = [[0, 1], [0, 1, 2]]  # x1+ does not depend on u
-    small = BoundedDerivativeModel.from_data(X, U, Xn, P, A_LO, A_HI, B_LO, B_HI, -W, W,
-                                             features=feats, compact=True)
+    small = BoundedDerivativeModel.from_data(
+        X, U, Xn, P, A_LO, A_HI, B_LO, B_HI, -W, W, features=feats, compact=True
+    )
     assert len(small.groups) == 2
     assert small.groups[0][2].lower.dtype == np.float32
     q = rng.uniform(-1, 1, (5000, 3))
@@ -125,6 +128,11 @@ def test_batched_compact_and_per_output_features_are_sound():
         assert np.all((lo <= v + d + 1e-12) & (v + d <= hi + 1e-12))
     s64 = full.sigma_minus
     s32 = PartitionedSimulatingMap.from_data(
-        np.hstack([X, U]), Xn - X @ np.minimum(A_LO, 0).T - U @ np.minimum(B_LO, 0).T, P,
-        -W, W, compact=True)
+        np.hstack([X, U]),
+        Xn - X @ np.minimum(A_LO, 0).T - U @ np.minimum(B_LO, 0).T,
+        P,
+        -W,
+        W,
+        compact=True,
+    )
     assert np.all(s32.lower <= s64.lower) and np.all(s32.upper >= s64.upper)

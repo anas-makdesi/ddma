@@ -102,8 +102,9 @@ def main(reps):
         e2["n_state_cells"].append(k**3)
         e2["time"].append(t.dt)
         e2["mu"].append(mu(s, Xp2, Up2))
-        print(f"exp2 k={k:>2} inner state cells {k**3:>6,}  time {t.dt:.3f}s  "
-              f"mu {e2['mu'][-1]:.0f}")
+        print(
+            f"exp2 k={k:>2} inner state cells {k**3:>6,}  time {t.dt:.3f}s  mu {e2['mu'][-1]:.0f}"
+        )
     out["experiment2"] = e2
 
     # Controller synthesis (Fig. 6): assume-guarantee contract, 1e6 samples
@@ -117,9 +118,11 @@ def main(reps):
     with Timer() as t_syn:
         ctrl = safety(abst, safe)
     frac = ctrl.domain.sum() / safe.sum()
-    print(f"synthesis: {abst.n_states} x {abst.n_inputs} abstraction, controllable set "
-          f"{100 * frac:.1f}% of the safe cells; times map {t_map.dt:.2f}s, "
-          f"abstraction {t_abs.dt:.2f}s, synthesis {t_syn.dt:.2f}s")
+    print(
+        f"synthesis: {abst.n_states} x {abst.n_inputs} abstraction, controllable set "
+        f"{100 * frac:.1f}% of the safe cells; times map {t_map.dt:.2f}s, "
+        f"abstraction {t_abs.dt:.2f}s, synthesis {t_syn.dt:.2f}s"
+    )
 
     # closed-loop check on the true plant, leader speed within the assumption
     def step(x, u, rng):
@@ -137,9 +140,13 @@ def main(reps):
         viol += int(len(us) < 300 or np.any((xs < A_LO) | (xs > A_HI)))
     out["synthesis"] = {
         "controllable_fraction_of_safe_cells": float(frac),
-        "n_states": abst.n_states, "n_inputs": abst.n_inputs,
-        "time_map": t_map.dt, "time_abstraction": t_abs.dt, "time_synthesis": t_syn.dt,
-        "closed_loop_runs": 200, "closed_loop_violations": viol,
+        "n_states": abst.n_states,
+        "n_inputs": abst.n_inputs,
+        "time_map": t_map.dt,
+        "time_abstraction": t_abs.dt,
+        "time_synthesis": t_syn.dt,
+        "closed_loop_runs": 200,
+        "closed_loop_violations": viol,
     }
     print(f"closed loop: 200 runs x 300 steps, violations: {viol}")
     save("adhs_acc", out)
@@ -147,11 +154,13 @@ def main(reps):
     # figures
     fig, axs = plt.subplots(1, 2, figsize=(10, 3.4))
     axs[0].plot(np.array(Ns) / 1e5, e1["mu"], "o-", color="#e76f51")
-    axs[0].set(xlabel="number of data points [$10^5$]", ylabel=r"$\mu(D,Q,P)$",
-               title="ADHS Fig. 3")
+    axs[0].set(xlabel="number of data points [$10^5$]", ylabel=r"$\mu(D,Q,P)$", title="ADHS Fig. 3")
     axs[1].plot(e2["n_state_cells"], e2["mu"], "o-", color="#e76f51")
-    axs[1].set(xlabel="inner state cells $N_1 N_2 N_3$", ylabel=r"$\mu(D,Q,P)$",
-               title="ADHS Fig. 5 (N = $10^4$)")
+    axs[1].set(
+        xlabel="inner state cells $N_1 N_2 N_3$",
+        ylabel=r"$\mu(D,Q,P)$",
+        title="ADHS Fig. 5 (N = $10^4$)",
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / "adhs_fig3_fig5.png", dpi=150)
 
@@ -160,22 +169,35 @@ def main(reps):
     fig, axs = plt.subplots(1, 3, figsize=(11, 3.3), sharey=True)
     for ax, k in zip(axs, (1, dom.shape[2] // 2, dom.shape[2] - 2)):
         ax.pcolormesh(e0, ev, dom[:, :, k].T, cmap="Greens", vmin=0, vmax=1.4, shading="flat")
-        ax.set(xlim=(A_LO[0], A_HI[0]), ylim=(A_LO[1], A_HI[1]), xlabel="$d$ [m]",
-               title=f"leader speed $v_2 \\in$ [{-el[k + 1]:.2f}, {-el[k]:.2f}] m/s")
+        ax.set(
+            xlim=(A_LO[0], A_HI[0]),
+            ylim=(A_LO[1], A_HI[1]),
+            xlabel="$d$ [m]",
+            title=f"leader speed $v_2 \\in$ [{-el[k + 1]:.2f}, {-el[k]:.2f}] m/s",
+        )
     axs[0].set_ylabel("$v_1$ [m/s]")
-    fig.suptitle("ADHS Fig. 6: controllable set (green), slices at three leader speeds",
-                 fontsize=10)
+    fig.suptitle(
+        "ADHS Fig. 6: controllable set (green), slices at three leader speeds", fontsize=10
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / "adhs_fig6_slices.png", dpi=150)
     np.savez_compressed(RESULTS / "adhs_domain.npz", domain=dom)
     fig = plt.figure(figsize=(6.5, 5.2))
     ax = fig.add_subplot(projection="3d")
-    plot_set_3d(Xp, ctrl.domain, ax=ax, color="#1a9e9a",
-                axis_labels=("$d$ [m]", "$v_1$ [m/s]", "$-v_2$ [m/s]"))
+    plot_set_3d(
+        Xp,
+        ctrl.domain,
+        ax=ax,
+        color="#1a9e9a",
+        axis_labels=("$d$ [m]", "$v_1$ [m/s]", "$-v_2$ [m/s]"),
+    )
     ax.set(xlim=(A_LO[0], A_HI[0]), ylim=(A_LO[1], A_HI[1]), zlim=(A_LO[2], A_HI[2]))
     ax.view_init(22, -55)
-    ax.set_title("ADHS Fig. 6: controllable set of the symbolic controller\n"
-                 "enforcing the assume-guarantee contract (8)", fontsize=9)
+    ax.set_title(
+        "ADHS Fig. 6: controllable set of the symbolic controller\n"
+        "enforcing the assume-guarantee contract (8)",
+        fontsize=9,
+    )
     fig.tight_layout()
     fig.savefig(RESULTS / "adhs_fig6.png", dpi=150)
 

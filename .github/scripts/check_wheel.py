@@ -10,7 +10,9 @@ import sys
 import ddma
 
 print(f"ddma {ddma.__version__} from {ddma.__file__}")
-print(f"compiled kernels: {ddma.compiled_backend_available()}, "
-      f"OpenMP: {ddma.openmp_available()}, threads: {ddma.get_num_threads()}")
+print(
+    f"compiled kernels: {ddma.compiled_backend_available()}, "
+    f"OpenMP: {ddma.openmp_available()}, threads: {ddma.get_num_threads()}"
+)
 if not (ddma.compiled_backend_available() and ddma.openmp_available()):
     sys.exit("the wheel lacks the compiled kernels or OpenMP")

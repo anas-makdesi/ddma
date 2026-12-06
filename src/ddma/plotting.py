@@ -31,9 +31,20 @@ def _staircase_grid(edges, values):
     return X, Y, Z
 
 
-def plot_staircase_bounds(sigma, output=0, ax=None, true_fn=None, trim=1, clip=None,
-                          alpha=0.3, cmap="viridis", bound_color="0.25",
-                          bound_cmap="plasma", region=None, cell_edges="auto"):
+def plot_staircase_bounds(
+    sigma,
+    output=0,
+    ax=None,
+    true_fn=None,
+    trim=1,
+    clip=None,
+    alpha=0.3,
+    cmap="viridis",
+    bound_color="0.25",
+    bound_cmap="plasma",
+    region=None,
+    cell_edges="auto",
+):
     """Transparent staircase upper/lower bounds of a 2-D-input simulating map.
 
     sigma : PartitionedSimulatingMap with two inputs. ``trim`` outer cells are dropped on
@@ -52,13 +63,13 @@ def plot_staircase_bounds(sigma, output=0, ax=None, true_fn=None, trim=1, clip=N
     if ax is None:
         ax = plt.figure(figsize=(6.5, 4.8)).add_subplot(projection="3d")
     sl = slice(trim, -trim if trim else None)
-    edges = [e[trim: len(e) - trim] for e in sigma.partition.edges]
+    edges = [e[trim : len(e) - trim] for e in sigma.partition.edges]
     lo = sigma.lower[sl, sl, output].astype(float)
     hi = sigma.upper[sl, sl, output].astype(float)
     if region is not None:
         i0, i1, j0, j1 = region
         lo, hi = lo[i0:i1, j0:j1], hi[i0:i1, j0:j1]
-        edges = [edges[0][i0:i1 + 1], edges[1][j0:j1 + 1]]
+        edges = [edges[0][i0 : i1 + 1], edges[1][j0 : j1 + 1]]
     if clip is not None:
         lo, hi = np.clip(lo, *clip), np.clip(hi, *clip)
     if true_fn is not None:
@@ -66,8 +77,9 @@ def plot_staircase_bounds(sigma, output=0, ax=None, true_fn=None, trim=1, clip=N
         gy = np.linspace(edges[1][0], edges[1][-1], 80)
         GX, GY = np.meshgrid(gx, gy, indexing="ij")
         GZ = np.asarray(true_fn(np.stack([GX.ravel(), GY.ravel()], 1))).reshape(GX.shape)
-        ax.plot_surface(GX, GY, GZ, cmap=cmap, linewidth=0, antialiased=True, alpha=1.0,
-                        rstride=1, cstride=1)
+        ax.plot_surface(
+            GX, GY, GZ, cmap=cmap, linewidth=0, antialiased=True, alpha=1.0, rstride=1, cstride=1
+        )
     if cell_edges == "auto":
         cell_edges = max(lo.shape) <= 30
     lw, ec = (0.2, (0, 0, 0, 0.25)) if cell_edges else (0.0, (0, 0, 0, 0))
@@ -77,18 +89,19 @@ def plot_staircase_bounds(sigma, output=0, ax=None, true_fn=None, trim=1, clip=N
     for vals in (lo, hi):
         X, Y, Z = _staircase_grid(edges, vals)
         if bound_cmap is None:
-            ax.plot_surface(X, Y, Z, color=bound_color, alpha=alpha, linewidth=lw,
-                            edgecolor=ec, shade=False)
+            ax.plot_surface(
+                X, Y, Z, color=bound_color, alpha=alpha, linewidth=lw, edgecolor=ec, shade=False
+            )
         else:
             fc = cm((Z - zmin) / max(zmax - zmin, 1e-12))
             fc[..., 3] = alpha
-            ax.plot_surface(X, Y, Z, facecolors=fc, linewidth=lw, edgecolor=ec, shade=False,
-                            antialiased=False)
+            ax.plot_surface(
+                X, Y, Z, facecolors=fc, linewidth=lw, edgecolor=ec, shade=False, antialiased=False
+            )
     return ax
 
 
-def plot_set_3d(partition, mask, ax=None, color="#2a9d8f", alpha=0.95, step=1,
-                axis_labels=None):
+def plot_set_3d(partition, mask, ax=None, color="#2a9d8f", alpha=0.95, step=1, axis_labels=None):
     """A set of cells of a 3-D partition as a shaded surface.
 
     ``mask`` is a boolean array over the cells (flat or of shape partition.shape). Uses the
@@ -127,8 +140,9 @@ def plot_set_3d(partition, mask, ax=None, color="#2a9d8f", alpha=0.95, step=1,
         shade = 0.45 + 0.55 * np.abs(nrm @ (light / np.linalg.norm(light)))
         base = np.array(plt.matplotlib.colors.to_rgb(color))
         fc = np.clip(base[None] * shade[:, None], 0, 1)
-        coll = Poly3DCollection(tri, facecolors=np.c_[fc, np.full(len(fc), alpha)],
-                                edgecolor="none")
+        coll = Poly3DCollection(
+            tri, facecolors=np.c_[fc, np.full(len(fc), alpha)], edgecolor="none"
+        )
         ax.add_collection3d(coll)
     except ImportError:
         X, Y, Z = np.meshgrid(*edges, indexing="ij")
@@ -153,8 +167,7 @@ def plot_set_2d(partition, mask, ax=None, color="#d62828", points=None, alpha=0.
     if not M.any():
         _mark_empty(ax, partition.edges)
     M[M == 0] = np.nan
-    ax.pcolormesh(*partition.edges, M.T, cmap=ListedColormap([color]), alpha=alpha,
-                  shading="flat")
+    ax.pcolormesh(*partition.edges, M.T, cmap=ListedColormap([color]), alpha=alpha, shading="flat")
     if points is not None:
         ax.plot(points[:, 0], points[:, 1], ".", ms=3, color="#1d3557")
     ax.set_xlim(partition.edges[0][0], partition.edges[0][-1])

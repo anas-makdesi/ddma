@@ -25,8 +25,7 @@ def test_sound(n, local):
     P = RectangularPartition.uniform(-np.ones(n), np.ones(n), [10] * n)
     d = 0.05
     Z = rng.uniform(-1, 1, (300, n))
-    G = GrowthMap.from_data(Z, f(Z) + rng.uniform(-d, d, 300), P, g_lo, g_hi, -d, d,
-                            local=local)
+    G = GrowthMap.from_data(Z, f(Z) + rng.uniform(-d, d, 300), P, g_lo, g_hi, -d, d, local=local)
     T = rng.uniform(-1, 1, (20000, n))
     lo, hi = G.bounds(T)
     assert np.all(f(T) - d >= lo - 1e-12) and np.all(f(T) + d <= hi + 1e-12)
@@ -60,7 +59,7 @@ def test_more_data_only_shrinks_and_copy_is_independent():
     G1 = GrowthMap.from_data(Z[:50], f(Z[:50]), P, g_lo, g_hi, 0, 0)
     G2 = G1.copy().update(Z[50:], f(Z[50:]))
     assert np.all(G2.upper <= G1.upper) and np.all(G2.lower >= G1.lower)
-    assert np.any(G2.upper < G1.upper)        # the copy did not change G1 ...
+    assert np.any(G2.upper < G1.upper)  # the copy did not change G1 ...
     assert G1.n_data == 50 and G2.n_data == 200
 
 
@@ -80,14 +79,15 @@ def test_window_update_is_sound_and_never_tighter():
 def test_same_as_bounded_derivative_model_growth():
     """GrowthMap is the growth model of BoundedDerivativeModel for one output."""
     rng = np.random.default_rng(4)
-    P = RectangularPartition.uniform([-1, -1], [1, 1], [8, 6])     # joint (x, u) grid
+    P = RectangularPartition.uniform([-1, -1], [1, 1], [8, 6])  # joint (x, u) grid
     X = rng.uniform(-1, 1, (400, 1))
     U = rng.uniform(-1, 1, (400, 1))
     Xn = 0.5 * np.sin(2 * X) + 0.3 * U
     A_lo, A_hi = np.array([[-1.0]]), np.array([[1.0]])
     B_lo, B_hi = np.array([[0.3]]), np.array([[0.3]])
-    M = BoundedDerivativeModel.from_data(X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, d_lo=0, d_hi=0,
-                                         method="growth", local="slab")
+    M = BoundedDerivativeModel.from_data(
+        X, U, Xn, P, A_lo, A_hi, B_lo, B_hi, d_lo=0, d_hi=0, method="growth", local="slab"
+    )
     G = GrowthMap.from_data(np.c_[X, U], Xn[:, 0], P, [-1.0, 0.3], [1.0, 0.3], 0, 0)
     q = np.array([[0.1], [0.5], [-0.7]]), np.array([[0.2], [-0.4], [0.9]])
     lo_m, hi_m = M.bounds(*q)

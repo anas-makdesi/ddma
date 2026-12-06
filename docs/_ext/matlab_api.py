@@ -12,34 +12,52 @@ import re
 from pathlib import Path
 
 GROUPS = [
-    ("Partitions",
-     "Grids are cell arrays of edge vectors, one per coordinate. Cell subscripts are 0-based "
-     "(as in Python); linear indices are 1-based, column-major.",
-     "uniform_partition margin_partition data_partition grid_shape cell_bounds cells_inside "
-     "cells_meeting locate searchsorted all_subs all_subs_of flat_index"),
-    ("Models of monotone systems", "",
-     "transitions_to_data fit fit_update intersect compact bounds f_bounds contains widths "
-     "bounded_fraction is_empty msm_bounds msm_f_bounds msm_estimate msm_is_consistent"),
-    ("Models of systems with bounded derivatives", "",
-     "bd_fit bd_update bd_update_local growth_map estimate_derivative_bounds "
-     "scenario_confidence max_min_affine"),
+    (
+        "Partitions",
+        "Grids are cell arrays of edge vectors, one per coordinate. Cell subscripts are 0-based "
+        "(as in Python); linear indices are 1-based, column-major.",
+        "uniform_partition margin_partition data_partition grid_shape cell_bounds cells_inside "
+        "cells_meeting locate searchsorted all_subs all_subs_of flat_index",
+    ),
+    (
+        "Models of monotone systems",
+        "",
+        "transitions_to_data fit fit_update intersect compact bounds f_bounds contains widths "
+        "bounded_fraction is_empty msm_bounds msm_f_bounds msm_estimate msm_is_consistent",
+    ),
+    (
+        "Models of systems with bounded derivatives",
+        "",
+        "bd_fit bd_update bd_update_local growth_map estimate_derivative_bounds "
+        "scenario_confidence max_min_affine",
+    ),
     ("Abstraction", "", "abstraction abstraction_refresh affine_bounds box_all_in"),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
-    ("Safe envelopes without a grid", "",
-     "monotone_envelope embedding_envelope envelope_contains envelope_input maximal_points "
-     "max_min_cones"),
-    ("Assumption monitor",
-     "Check data against the model's assumptions: the learning data before learning "
-     "(`check_data`), new transitions while the system runs (`monitor*`).",
-     "check_data monitor monitor_monotone monitor_for_model monitor_add monitor_check "
-     "monitor_flush monitor_status monitor_data monitor_quarantine monitor_needed "
-     "monitor_widen monitor_consistent monitor_reset monitor_report monitor_rebuild_index"),
-    ("Reinforcement learning",
-     "Wrappers for environments in the form used by the Reinforcement Learning Toolbox "
-     "(`rlFunctionEnv`).",
-     "safe_step safe_reset"),
-    ("Threads, plotting and helpers", "",
-     "set_num_threads get_num_threads plot_bounds plot_set seed"),
+    (
+        "Safe envelopes without a grid",
+        "",
+        "monotone_envelope embedding_envelope envelope_contains envelope_input maximal_points "
+        "max_min_cones",
+    ),
+    (
+        "Assumption monitor",
+        "Check data against the model's assumptions: the learning data before learning "
+        "(`check_data`), new transitions while the system runs (`monitor*`).",
+        "check_data monitor monitor_monotone monitor_for_model monitor_add monitor_check "
+        "monitor_flush monitor_status monitor_data monitor_quarantine monitor_needed "
+        "monitor_widen monitor_consistent monitor_reset monitor_report monitor_rebuild_index",
+    ),
+    (
+        "Reinforcement learning",
+        "Wrappers for environments in the form used by the Reinforcement Learning Toolbox "
+        "(`rlFunctionEnv`).",
+        "safe_step safe_reset",
+    ),
+    (
+        "Threads, plotting and helpers",
+        "",
+        "set_num_threads get_num_threads plot_bounds plot_set seed",
+    ),
 ]
 
 
@@ -74,14 +92,20 @@ def write_page(src_dir: Path, out: Path) -> None:
     missing = sorted(set(have) - set(listed))
     unknown = sorted(set(listed) - set(have))
     if missing or unknown:
-        raise RuntimeError(f"docs/_ext/matlab_api.py: functions not listed {missing}, "
-                           f"listed but absent {unknown}")
-    md = ["# MATLAB", "",
-          "The `+ddma` package in `matlab/`. Functions work on structs (`S = ddma.fit(...)`,",
-          "`A = ddma.abstraction(...)`). Below each signature is the function's help text, as",
-          "`help ddma.<name>` shows it in MATLAB. Run `build_mex` once to use the compiled",
-          "kernels; without it the `.m` code gives the same results.", "",
-          "Each function's Python counterpart is listed in {doc}`../guides/parity`.", ""]
+        raise RuntimeError(
+            f"docs/_ext/matlab_api.py: functions not listed {missing}, listed but absent {unknown}"
+        )
+    md = [
+        "# MATLAB",
+        "",
+        "The `+ddma` package in `matlab/`. Functions work on structs (`S = ddma.fit(...)`,",
+        "`A = ddma.abstraction(...)`). Below each signature is the function's help text, as",
+        "`help ddma.<name>` shows it in MATLAB. Run `build_mex` once to use the compiled",
+        "kernels; without it the `.m` code gives the same results.",
+        "",
+        "Each function's Python counterpart is listed in {doc}`../guides/parity`.",
+        "",
+    ]
     for title, intro, names in GROUPS:
         md += [f"## {title}", ""]
         if intro:

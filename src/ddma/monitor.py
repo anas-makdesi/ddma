@@ -148,8 +148,10 @@ def _explain(i, need, theta, slope_lo, slope_hi, tol, out, inp):
     if w > theta[i] + tol:
         cands.append(f"disturbance width {theta[i]:.4g} -> {w:.4g}")
     for j in range(slope_lo.shape[1]):
-        for side, arr, cur in (("lower", need["slope_lo"], slope_lo),
-                               ("upper", need["slope_hi"], slope_hi)):
+        for side, arr, cur in (
+            ("lower", need["slope_lo"], slope_lo),
+            ("upper", need["slope_hi"], slope_hi),
+        ):
             v, c = arr[i, j], cur[i, j]
             name = f"{side} slope bound w.r.t. {inp(j)}"
             if np.isnan(v):
@@ -157,11 +159,17 @@ def _explain(i, need, theta, slope_lo, slope_hi, tol, out, inp):
             elif v != c:
                 note = ""
                 if side == "lower" and c == 0 and v < 0:
-                    note = (" (contradicts 'does not depend on it')" if slope_hi[i, j] == 0
-                            else " (contradicts 'non-decreasing')")
+                    note = (
+                        " (contradicts 'does not depend on it')"
+                        if slope_hi[i, j] == 0
+                        else " (contradicts 'non-decreasing')"
+                    )
                 if side == "upper" and c == 0 and v > 0:
-                    note = (" (contradicts 'does not depend on it')" if slope_lo[i, j] == 0
-                            else " (contradicts 'non-increasing')")
+                    note = (
+                        " (contradicts 'does not depend on it')"
+                        if slope_lo[i, j] == 0
+                        else " (contradicts 'non-increasing')"
+                    )
                 cands.append(f"{name} {c:.4g} -> {v:.4g}{note}")
     lines = []
     if cands:
@@ -219,27 +227,48 @@ class DataCheck:
         out = _names(self.output_names, "output")
         inp = _names(self.input_names, "input")
         nbad = int(np.count_nonzero(self.conflicts))
-        lines = [f"Data check: {self.n_points} points, "
-                 + ("all consistent with the assumptions." if self.ok else
-                    f"{nbad} involved in pairs that contradict the assumptions.")]
+        lines = [
+            f"Data check: {self.n_points} points, "
+            + (
+                "all consistent with the assumptions."
+                if self.ok
+                else f"{nbad} involved in pairs that contradict the assumptions."
+            )
+        ]
         for i in range(len(self.violating)):
             if not self.violating[i]:
                 continue
             a, b = self.worst_pair[i]
-            lines.append(f"{out(i)}: {self.violating[i]} conflicting pairs, worst "
-                         f"{self.worst[i]:.4g} beyond the assumptions (points {a} and {b}).")
-            lines += _explain(i, self.needed, self.theta, self.slope_lo, self.slope_hi,
-                              self.tol, out, inp)
+            lines.append(
+                f"{out(i)}: {self.violating[i]} conflicting pairs, worst "
+                f"{self.worst[i]:.4g} beyond the assumptions (points {a} and {b})."
+            )
+            lines += _explain(
+                i, self.needed, self.theta, self.slope_lo, self.slope_hi, self.tol, out, inp
+            )
         if not self.ok:
             s = self.suspects(5)
-            lines.append("Most conflicts: " + ", ".join(
-                f"point {k} ({self.conflicts[k]})" for k in s) + ".")
+            lines.append(
+                "Most conflicts: " + ", ".join(f"point {k} ({self.conflicts[k]})" for k in s) + "."
+            )
         return "\n".join(lines)
 
 
-def check_data(Z, Y, slope_lo=None, slope_hi=None, d_lo=0.0, d_hi=0.0, *, signs=None,
-               tol: float = 1e-9, prune: bool = True, backend: str = "auto",
-               input_names=None, output_names=None) -> DataCheck:
+def check_data(
+    Z,
+    Y,
+    slope_lo=None,
+    slope_hi=None,
+    d_lo=0.0,
+    d_hi=0.0,
+    *,
+    signs=None,
+    tol: float = 1e-9,
+    prune: bool = True,
+    backend: str = "auto",
+    input_names=None,
+    output_names=None,
+) -> DataCheck:
     """Check every pair of data points against the assumptions, before learning.
 
     Needs only the data and the assumptions (no model). Give the slope intervals
@@ -272,16 +301,27 @@ def check_data(Z, Y, slope_lo=None, slope_hi=None, d_lo=0.0, d_hi=0.0, *, signs=
     if np.any(theta < 0):
         raise ValueError("disturbance bounds must satisfy d_lo <= d_hi")
     kern = _kernels(backend)
-    need, count, worst, pair, conflicts, pairs = kern.monitor_all(lo, hi, theta, float(tol),
-                                                                  Z, Y, bool(prune))
+    need, count, worst, pair, conflicts, pairs = kern.monitor_all(
+        lo, hi, theta, float(tol), Z, Y, bool(prune)
+    )
     width, nlo, nhi = theta.copy(), lo.copy(), hi.copy()
     _merge_need(need, width, nlo, nhi, theta)
-    return DataCheck(ok=not np.any(count), n_points=K, pairs_evaluated=int(pairs),
-                     violating=np.asarray(count), worst=np.asarray(worst),
-                     worst_pair=np.asarray(pair), conflicts=np.asarray(conflicts),
-                     needed={"width": width, "slope_lo": nlo, "slope_hi": nhi},
-                     slope_lo=lo, slope_hi=hi, theta=theta, tol=tol,
-                     input_names=input_names, output_names=output_names)
+    return DataCheck(
+        ok=not np.any(count),
+        n_points=K,
+        pairs_evaluated=int(pairs),
+        violating=np.asarray(count),
+        worst=np.asarray(worst),
+        worst_pair=np.asarray(pair),
+        conflicts=np.asarray(conflicts),
+        needed={"width": width, "slope_lo": nlo, "slope_hi": nhi},
+        slope_lo=lo,
+        slope_hi=hi,
+        theta=theta,
+        tol=tol,
+        input_names=input_names,
+        output_names=output_names,
+    )
 
 
 # ====================================================================== monitor
@@ -346,14 +386,33 @@ class AssumptionMonitor:
     backend : ``"auto"`` (C++ if installed), ``"cpp"`` or ``"numpy"`` (same results).
     """
 
-    def __init__(self, slope_lo, slope_hi, d_lo=0.0, d_hi=0.0, *, m: Optional[int] = None,
-                 on_violation: str = "alarm", widen="disturbance", widen_limit=2.0,
-                 slope_limit: Optional[float] = None, margin: float = 0.0,
-                 full: str = "step", sample: int = 2000, prune: bool = True,
-                 model_bounds: Optional[Callable] = None, inside: Optional[Callable] = None,
-                 callback: Optional[Callable] = None, tol: float = 1e-9,
-                 g: Optional[Callable] = None, features=None, input_names=None,
-                 output_names=None, seed: int = 0, backend: str = "auto"):
+    def __init__(
+        self,
+        slope_lo,
+        slope_hi,
+        d_lo=0.0,
+        d_hi=0.0,
+        *,
+        m: Optional[int] = None,
+        on_violation: str = "alarm",
+        widen="disturbance",
+        widen_limit=2.0,
+        slope_limit: Optional[float] = None,
+        margin: float = 0.0,
+        full: str = "step",
+        sample: int = 2000,
+        prune: bool = True,
+        model_bounds: Optional[Callable] = None,
+        inside: Optional[Callable] = None,
+        callback: Optional[Callable] = None,
+        tol: float = 1e-9,
+        g: Optional[Callable] = None,
+        features=None,
+        input_names=None,
+        output_names=None,
+        seed: int = 0,
+        backend: str = "auto",
+    ):
         self.slope_lo, self.slope_hi = _slopes(slope_lo, slope_hi, m)
         self.slope_lo, self.slope_hi = self.slope_lo.copy(), self.slope_hi.copy()
         mm, n = self.slope_lo.shape
@@ -433,9 +492,11 @@ class AssumptionMonitor:
 
         if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
             if kwargs.get("widen", "disturbance") != "disturbance":
-                raise ValueError("a monotone model can only widen the disturbance (widening a "
-                                 "sign makes the model non-monotone: use a "
-                                 "BoundedDerivativeModel)")
+                raise ValueError(
+                    "a monotone model can only widen the disturbance (widening a "
+                    "sign makes the model non-monotone: use a "
+                    "BoundedDerivativeModel)"
+                )
         if isinstance(model, MinimalSimulatingMap):
             lo, hi = slopes_from_signs(model.signs, model.m, model.n)
             if Z is None:
@@ -446,13 +507,15 @@ class AssumptionMonitor:
             kw = dict(model_bounds=model.bounds, inside=model.partition.contains)
             mon = cls(lo, hi, model.d_lo, model.d_hi, **kw, **kwargs)
         elif isinstance(model, GrowthMap):
+
             def mb(Zq):
                 lo_, hi_ = model.bounds(Zq)
                 return lo_[:, None], hi_[:, None]
 
             kw = dict(model_bounds=mb, inside=model.partition.contains)
-            mon = cls(model.g_lo[None, :], model.g_hi[None, :], model.d_lo, model.d_hi,
-                      **kw, **kwargs)
+            mon = cls(
+                model.g_lo[None, :], model.g_hi[None, :], model.d_lo, model.d_hi, **kw, **kwargs
+            )
             if Y is not None:
                 Y = np.asarray(Y, float).reshape(-1, 1)
         elif isinstance(model, BoundedDerivativeModel):
@@ -527,10 +590,13 @@ class AssumptionMonitor:
 
     def status(self) -> dict:
         """Counts: stored points, pending full checks, quarantined points, grid cells."""
-        return {"points": self._K, "pending": self.pending,
-                "quarantined": int(np.count_nonzero(self._st[: self._K] == 2)),
-                "full": self.full,
-                "cells": int(self._grid[7].size) if self._grid is not None else 0}
+        return {
+            "points": self._K,
+            "pending": self.pending,
+            "quarantined": int(np.count_nonzero(self._st[: self._K] == 2)),
+            "full": self.full,
+            "cells": int(self._grid[7].size) if self._grid is not None else 0,
+        }
 
     # ------------------------------------------------------------------ storage
     def _reserve(self, cap):
@@ -570,8 +636,12 @@ class AssumptionMonitor:
         q = np.flatnonzero(self._st[: self._K] == 2)
         ids = self._ib[q].copy()
         s = set(ids.tolist())
-        return {"ids": ids, "Z": self._Zb[q].copy(), "Y": self._Yb[q].copy(),
-                "violations": [v for v in self.violations if v.index in s]}
+        return {
+            "ids": ids,
+            "Z": self._Zb[q].copy(),
+            "Y": self._Yb[q].copy(),
+            "violations": [v for v in self.violations if v.index in s],
+        }
 
     def _as_data(self, Z, Y):
         Z = np.atleast_2d(np.asarray(Z, float))
@@ -579,8 +649,9 @@ class AssumptionMonitor:
         if Y.ndim == 1:
             Y = Y[:, None] if self.m == 1 else Y[None, :]
         if Z.shape[1] != self.n or Y.shape[1] != self.m or Z.shape[0] != Y.shape[0]:
-            raise ValueError(f"expected Z (K, {self.n}) and Y (K, {self.m}), "
-                             f"got {Z.shape} and {Y.shape}")
+            raise ValueError(
+                f"expected Z (K, {self.n}) and Y (K, {self.m}), got {Z.shape} and {Y.shape}"
+            )
         if not (np.all(np.isfinite(Z)) and np.all(np.isfinite(Y))):
             raise ValueError("data must be finite")
         return Z, Y
@@ -675,8 +746,7 @@ class AssumptionMonitor:
         this = []
         theta = self.theta
         # level 1: the model's bounds at the point's cell
-        if self.model_bounds is not None and (self.inside is None
-                                              or bool(self.inside(z[None])[0])):
+        if self.model_bounds is not None and (self.inside is None or bool(self.inside(z[None])[0])):
             lo, hi = self.model_bounds(z[None])
             gap = np.maximum(np.asarray(lo, float).ravel() - y, y - np.asarray(hi, float).ravel())
             for i in np.flatnonzero(gap > self.tol):
@@ -687,14 +757,26 @@ class AssumptionMonitor:
         if self.full == "later" and self.sample > 0 and V > 0:
             sidx = self._sample(V)
             need, worst, wit = self._kern.monitor_list(
-                self.slope_lo, self.slope_hi, theta, self.tol, self._Zb[:V], self._Yb[:V],
-                z, y, sidx, self._st[:V])
+                self.slope_lo,
+                self.slope_hi,
+                theta,
+                self.tol,
+                self._Zb[:V],
+                self._Yb[:V],
+                z,
+                y,
+                sidx,
+                self._st[:V],
+            )
             _merge_need(need, self._need_width, self._need_lo, self._need_hi, theta)
             done = {v.output for v in this}
             for i in np.flatnonzero(worst > self.tol):
                 if int(i) not in done:
-                    this.append(Violation(idx, int(i), "sample", float(worst[i]),
-                                          int(self._ib[wit[i]]), idx))
+                    this.append(
+                        Violation(
+                            idx, int(i), "sample", float(worst[i]), int(self._ib[wit[i]]), idx
+                        )
+                    )
         # store (quarantined if levels 1-2 caught it)
         self._append(z[None], y[None], [idx], 2 if this else 0)
         self.n_checked += 1
@@ -718,8 +800,18 @@ class AssumptionMonitor:
             return []
         theta = self.theta
         need, worst, wit, inr, gaps, _pairs = self._kern.monitor_full(
-            self.slope_lo, self.slope_hi, theta, self.tol, self._Zb[:last], self._Yb[:last],
-            self._st[:last], first, last, self._grid, self.prune)
+            self.slope_lo,
+            self.slope_hi,
+            theta,
+            self.tol,
+            self._Zb[:last],
+            self._Yb[:last],
+            self._st[:last],
+            first,
+            last,
+            self._grid,
+            self.prune,
+        )
         _merge_need(need, self._need_width, self._need_lo, self._need_hi, theta)
         found_at = self.n_checked - 1
         out = []
@@ -739,8 +831,16 @@ class AssumptionMonitor:
             if hit.size:
                 self._st[q] = 2
                 for i in hit:
-                    out.append(Violation(int(self._ib[q]), int(i), "full", float(row_g[i]),
-                                         int(self._ib[row_k[i]]), found_at))
+                    out.append(
+                        Violation(
+                            int(self._ib[q]),
+                            int(i),
+                            "full",
+                            float(row_g[i]),
+                            int(self._ib[row_k[i]]),
+                            found_at,
+                        )
+                    )
         self._pending_from = last
         return out
 
@@ -801,15 +901,20 @@ class AssumptionMonitor:
             lim = self.widen_limit * self._theta0
             for i in range(self.m):
                 if need[i] > self.theta[i] + self.tol and need[i] > lim[i] + self.tol:
-                    return (f"disturbance width of {self._out(i)} would need {need[i]:.4g}, "
-                            f"beyond the limit {lim[i]:.4g} ({self.widen_limit[i]:g} x the "
-                            f"original {self._theta0[i]:.4g})")
+                    return (
+                        f"disturbance width of {self._out(i)} would need {need[i]:.4g}, "
+                        f"beyond the limit {lim[i]:.4g} ({self.widen_limit[i]:g} x the "
+                        f"original {self._theta0[i]:.4g})"
+                    )
             return None
         need = self._target_need(target)
         if (target[0] == "slope_hi" and need > self.slope_limit) or (
-                target[0] == "slope_lo" and need < self.slope_limit):
-            return (f"{self._target_name(target)} would need {need:.4g}, beyond the limit "
-                    f"{self.slope_limit:.4g}")
+            target[0] == "slope_lo" and need < self.slope_limit
+        ):
+            return (
+                f"{self._target_name(target)} would need {need:.4g}, beyond the limit "
+                f"{self.slope_limit:.4g}"
+            )
         return None
 
     # ------------------------------------------------------------------ diagnosis
@@ -830,8 +935,11 @@ class AssumptionMonitor:
         cover the pairs checked so far. Violations found only by level 1 (the model's
         bounds) are not included; widening also covers them.
         """
-        return {"width": self._need_width.copy(), "slope_lo": self._need_lo.copy(),
-                "slope_hi": self._need_hi.copy()}
+        return {
+            "width": self._need_width.copy(),
+            "slope_lo": self._need_lo.copy(),
+            "slope_hi": self._need_hi.copy(),
+        }
 
     def _disturbance_need(self):
         return np.maximum(self._need_width, self._need_width_model)
@@ -839,14 +947,20 @@ class AssumptionMonitor:
     def _check_target(self, target):
         if target == "disturbance":
             return
-        if (not isinstance(target, tuple) or len(target) != 3
-                or target[0] not in ("slope_lo", "slope_hi")):
-            raise ValueError("widen target must be 'disturbance', ('slope_lo', i, j) "
-                             "or ('slope_hi', i, j)")
+        if (
+            not isinstance(target, tuple)
+            or len(target) != 3
+            or target[0] not in ("slope_lo", "slope_hi")
+        ):
+            raise ValueError(
+                "widen target must be 'disturbance', ('slope_lo', i, j) or ('slope_hi', i, j)"
+            )
         _, i, j = target
         if not (np.isfinite(self.slope_lo[i, j]) and np.isfinite(self.slope_hi[i, j])):
-            raise ValueError("only a finite slope interval can be widened (a sign has no "
-                             "scale: use a bounded-derivative model)")
+            raise ValueError(
+                "only a finite slope interval can be widened (a sign has no "
+                "scale: use a bounded-derivative model)"
+            )
         if self.slope_limit is None or not np.isfinite(self.slope_limit):
             raise ValueError("widening a slope bound needs an explicit finite slope_limit")
 
@@ -884,8 +998,10 @@ class AssumptionMonitor:
                     old = self.theta[i]
                     self.d_lo[i] -= extra / 2
                     self.d_hi[i] += extra / 2
-                    self.changes.append(f"disturbance width of {self._out(i)}: {old:.4g} -> "
-                                        f"{self.theta[i]:.4g}{when}")
+                    self.changes.append(
+                        f"disturbance width of {self._out(i)}: {old:.4g} -> "
+                        f"{self.theta[i]:.4g}{when}"
+                    )
                     changed = True
         else:
             kind, i, j = target
@@ -899,13 +1015,16 @@ class AssumptionMonitor:
                 lim = self.slope_limit
                 beyond = need > lim if kind == "slope_hi" else need < lim
                 if beyond:
-                    self.notes.append(f"{self._target_name(target)} not widened: it would "
-                                      f"need {need:.4g}, beyond the limit {lim:.4g}{when}")
+                    self.notes.append(
+                        f"{self._target_name(target)} not widened: it would "
+                        f"need {need:.4g}, beyond the limit {lim:.4g}{when}"
+                    )
                 else:
                     new = min(new, lim) if kind == "slope_hi" else max(new, lim)
                     arr[i, j] = new
-                    self.changes.append(f"{self._target_name(target)}: {old:.4g} -> "
-                                        f"{new:.4g}{when}")
+                    self.changes.append(
+                        f"{self._target_name(target)}: {old:.4g} -> {new:.4g}{when}"
+                    )
                     changed = True
         if changed:
             self.needs_refit = True
@@ -921,8 +1040,14 @@ class AssumptionMonitor:
         if self._K < 2:
             return True
         need, count, *_ = self._kern.monitor_all(
-            self.slope_lo, self.slope_hi, self.theta, self.tol, self._Zb[: self._K],
-            self._Yb[: self._K], self.prune)
+            self.slope_lo,
+            self.slope_hi,
+            self.theta,
+            self.tol,
+            self._Zb[: self._K],
+            self._Yb[: self._K],
+            self.prune,
+        )
         return not np.any(count)
 
     def reset(self):
@@ -947,51 +1072,76 @@ class AssumptionMonitor:
         out = []
         for i in range(self.m):
             vs = [v for v in self.violations if v.output == i]
-            out.append({"violations": len(vs),
-                        "worst_gap": max((v.gap for v in vs), default=0.0),
-                        "levels": {lv: sum(v.level == lv for v in vs) for lv in _LEVELS}})
+            out.append(
+                {
+                    "violations": len(vs),
+                    "worst_gap": max((v.gap for v in vs), default=0.0),
+                    "levels": {lv: sum(v.level == lv for v in vs) for lv in _LEVELS},
+                }
+            )
         st = self.status()
-        return {"checked": self.n_checked, "violating": len(self.violating),
-                "first": self.violating[0] if self.violating else None,
-                "levels": {lv: sum(v.level == lv for v in self.violations) for lv in _LEVELS},
-                "outputs": out, "pending": st["pending"], "quarantined": st["quarantined"],
-                "fallback_active": self.fallback_active,
-                "fallback_reason": self.fallback_reason,
-                "changes": list(self.changes), "notes": list(self.notes),
-                "needs_refit": self.needs_refit}
+        return {
+            "checked": self.n_checked,
+            "violating": len(self.violating),
+            "first": self.violating[0] if self.violating else None,
+            "levels": {lv: sum(v.level == lv for v in self.violations) for lv in _LEVELS},
+            "outputs": out,
+            "pending": st["pending"],
+            "quarantined": st["quarantined"],
+            "fallback_active": self.fallback_active,
+            "fallback_reason": self.fallback_reason,
+            "changes": list(self.changes),
+            "notes": list(self.notes),
+            "needs_refit": self.needs_refit,
+        }
 
     def report(self) -> str:
         """Plain-words summary of the checks, the violations and what would explain them."""
         s = self.summary()
-        lines = [f"Assumption monitor: {s['checked']} transitions checked, "
-                 f"{s['violating']} inconsistent with the assumptions"
-                 + (f" (first: #{s['first']})." if s["first"] is not None else ".")]
+        lines = [
+            f"Assumption monitor: {s['checked']} transitions checked, "
+            f"{s['violating']} inconsistent with the assumptions"
+            + (f" (first: #{s['first']})." if s["first"] is not None else ".")
+        ]
         if s["violating"]:
             lv = s["levels"]
-            lines.append(f"Found by: cells {lv['cells']}, sample {lv['sample']}, "
-                         f"full check {lv['full']}. Quarantined points: {s['quarantined']}.")
+            lines.append(
+                f"Found by: cells {lv['cells']}, sample {lv['sample']}, "
+                f"full check {lv['full']}. Quarantined points: {s['quarantined']}."
+            )
         if s["pending"]:
-            lines.append(f"{s['pending']} full checks pending (flush() runs them); the "
-                         "needed changes below cover the pairs checked so far.")
+            lines.append(
+                f"{s['pending']} full checks pending (flush() runs them); the "
+                "needed changes below cover the pairs checked so far."
+            )
         need = self.needed()
         for i, o in enumerate(s["outputs"]):
             if not o["violations"]:
                 continue
             nv = o["violations"]
-            lines.append(f"{self._out(i)}: {nv} violation{'s' if nv != 1 else ''}, worst "
-                         f"{o['worst_gap']:.4g} beyond the assumptions.")
-            ex = _explain(i, need, self.theta, self.slope_lo, self.slope_hi, self.tol,
-                          self._out, self._inp)
+            lines.append(
+                f"{self._out(i)}: {nv} violation{'s' if nv != 1 else ''}, worst "
+                f"{o['worst_gap']:.4g} beyond the assumptions."
+            )
+            ex = _explain(
+                i, need, self.theta, self.slope_lo, self.slope_hi, self.tol, self._out, self._inp
+            )
             if not ex and o["levels"]["cells"] == nv:
-                ex = ["  Found through the model's cell bounds only: at least the disturbance "
-                      "width must grow by the gap."]
+                ex = [
+                    "  Found through the model's cell bounds only: at least the disturbance "
+                    "width must grow by the gap."
+                ]
             lines += ex
         if self.fallback_active:
-            lines.append(f"Fallback active since #{self._fallback_since}"
-                         + (f": {self.fallback_reason}." if self.fallback_reason else "."))
+            lines.append(
+                f"Fallback active since #{self._fallback_since}"
+                + (f": {self.fallback_reason}." if self.fallback_reason else ".")
+            )
         if self.changes:
-            lines.append("Assumptions widened (the model must be refit; its guarantees "
-                         "now rest on bounds fitted to the data):")
+            lines.append(
+                "Assumptions widened (the model must be refit; its guarantees "
+                "now rest on bounds fitted to the data):"
+            )
             lines += [f"   - {c}" for c in self.changes]
         if self.notes:
             lines += [f"Note: {t}." for t in self.notes]

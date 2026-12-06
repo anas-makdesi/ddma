@@ -25,8 +25,13 @@ from ddma import BoundedDerivativeModel
 LO, HI, WB = -np.pi, np.pi, 0.1
 G_LO, G_HI = np.array([-1.0, -0.5]), np.array([1.0, 0.5])
 METHODS = ["two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth"]
-LABELS = {"two_matrix": "1: 2 matrix", "all_matrix": "2: All matrix",
-          "lin_mono": "3: Lin + Mono", "growth": "4: Growth", "lin_growth": "5: Lin + Growth"}
+LABELS = {
+    "two_matrix": "1: 2 matrix",
+    "all_matrix": "2: All matrix",
+    "lin_mono": "3: Lin + Mono",
+    "growth": "4: Growth",
+    "lin_growth": "5: Lin + Growth",
+}
 
 
 def F(Z):
@@ -42,9 +47,19 @@ def fit(method, Z, Y, K):
     """Bounds of F on every cell, arrays of shape (K+1, K+1), and the fit time."""
     P = tac_partition([LO, LO], [HI, HI], K, 0.01)
     with Timer() as t:
-        M = BoundedDerivativeModel.from_data(Z[:, :1], Z[:, 1:], Y, P, G_LO[None, :1],
-                                             G_HI[None, :1], G_LO[None, 1:], G_HI[None, 1:],
-                                             -WB, WB, method=method)
+        M = BoundedDerivativeModel.from_data(
+            Z[:, :1],
+            Z[:, 1:],
+            Y,
+            P,
+            G_LO[None, :1],
+            G_HI[None, :1],
+            G_LO[None, 1:],
+            G_HI[None, 1:],
+            -WB,
+            WB,
+            method=method,
+        )
     idx = P.all_indices()
     lo, hi = P.cell_bounds(idx)
     blo, bhi = M.successor_bounds(idx, lo[:, :1], hi[:, :1], lo[:, 1:], hi[:, 1:])
@@ -136,30 +151,39 @@ def main(reps, max_exp):
     ax.legend(fontsize=8)
     ax = axs[0, 1]
     for m in t7:
-        ax.errorbar(Ns, out["fig3_7"][m]["time"], out["fig3_7"][m]["time_std"],
-                    label=LABELS[m], capsize=2)
+        ax.errorbar(
+            Ns, out["fig3_7"][m]["time"], out["fig3_7"][m]["time_std"], label=LABELS[m], capsize=2
+        )
     ax.set(xlabel="$|K|$", ylabel="time (s)", title="Fig. 3.7: time vs data (approaches 1, 2, 4)")
     ax.legend(fontsize=8)
     ax = axs[1, 0]
     for m in ("lin_mono", "lin_growth"):
         ax.errorbar(exps, res[m]["time"], res[m]["time_std"], label=LABELS[m], capsize=2)
-    ax.set(xlabel=r"$\log_{10}|K|$", ylabel="time (s)",
-           title="Fig. 3.8: time vs data (approaches 3, 5)")
+    ax.set(
+        xlabel=r"$\log_{10}|K|$",
+        ylabel="time (s)",
+        title="Fig. 3.8: time vs data (approaches 3, 5)",
+    )
     ax.legend(fontsize=8)
     ax = axs[1, 1]
     for m in METHODS:
         ax.plot(out["fig3_9_cells"], m9[m], "o-", label=LABELS[m], ms=3)
-    ax.set(xlabel="number of cells", ylabel=r"$\mu$",
-           title=r"Fig. 3.9: conservatism vs cells ($|K| = 10^4$)")
+    ax.set(
+        xlabel="number of cells",
+        ylabel=r"$\mu$",
+        title=r"Fig. 3.9: conservatism vs cells ($|K| = 10^4$)",
+    )
     ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(RESULTS / "thesis_fig3_6_to_3_9.png", dpi=150)
     plt.close(fig)
     save("thesis_ch3", out)
     for m in METHODS:
-        print(f"{LABELS[m]:16s} mu(10^{max_exp}) = {res[m]['mu'][-1]:.3f}   "
-              f"mu(10^3) = {res[m]['mu'][0]:.2f}   fit time at 10^{max_exp}: "
-              f"{res[m]['time'][-1]:.2f} s   sound: {out['fig3_5'][m]['sound']}")
+        print(
+            f"{LABELS[m]:16s} mu(10^{max_exp}) = {res[m]['mu'][-1]:.3f}   "
+            f"mu(10^3) = {res[m]['mu'][0]:.2f}   fit time at 10^{max_exp}: "
+            f"{res[m]['time'][-1]:.2f} s   sound: {out['fig3_5'][m]['sound']}"
+        )
 
 
 def staircase_figure(P, lo, hi, max_exp, out):
@@ -174,8 +198,11 @@ def staircase_figure(P, lo, hi, max_exp, out):
     plot_staircase_bounds(m, ax=ax, true_fn=F, trim=1, alpha=0.12)
     ax.set(xlabel="$z_1$", ylabel="$z_2$", zlabel="bounds")
     ax.view_init(25, -125)
-    ax.set_title(f"$F(z) = \\cos z_1 + 0.5\\cos z_2$ (solid) and the bounds of the growth-cone "
-                 f"model\n(approach 5), $|K| = 10^{max_exp}$ samples, 51 x 51 cells", fontsize=9)
+    ax.set_title(
+        f"$F(z) = \\cos z_1 + 0.5\\cos z_2$ (solid) and the bounds of the growth-cone "
+        f"model\n(approach 5), $|K| = 10^{max_exp}$ samples, 51 x 51 cells",
+        fontsize=9,
+    )
     ax = fig.add_subplot(1, 2, 2, projection="3d")
     plot_staircase_bounds(m, ax=ax, true_fn=F, trim=1, region=(20, 26, 20, 26), alpha=0.45)
     ax.set(xlabel="$z_1$", ylabel="$z_2$", zlabel="bounds")
@@ -192,20 +219,36 @@ def readme_figure():
     from pathlib import Path
 
     d = json.loads((RESULTS / "thesis_ch3.json").read_text())
-    colors = {"two_matrix": "#e76f51", "all_matrix": "#f4a261", "lin_mono": "#e9c46a",
-              "growth": "#264653", "lin_growth": "#2a9d8f"}
+    colors = {
+        "two_matrix": "#e76f51",
+        "all_matrix": "#f4a261",
+        "lin_mono": "#e9c46a",
+        "growth": "#264653",
+        "lin_growth": "#2a9d8f",
+    }
     fig, axs = plt.subplots(1, 2, figsize=(9, 3.6))
     for m in METHODS:
-        axs[0].plot(d["fig3_6_log10_K"], d["fig3_6"][m]["mu"], "o-", ms=3, color=colors[m],
-                    label=LABELS[m])
+        axs[0].plot(
+            d["fig3_6_log10_K"], d["fig3_6"][m]["mu"], "o-", ms=3, color=colors[m], label=LABELS[m]
+        )
         axs[1].plot(d["fig3_9_cells"], d["fig3_9"][m], "o-", ms=3, color=colors[m])
-    axs[0].set(xlabel=r"number of samples ($\log_{10}$)", ylabel=r"conservatism $\mu$",
-               title="51 x 51 cells")
-    axs[1].set(xlabel="number of cells", ylabel=r"conservatism $\mu$",
-               title=r"$10^4$ samples", ylim=(0, 21))
+    axs[0].set(
+        xlabel=r"number of samples ($\log_{10}$)",
+        ylabel=r"conservatism $\mu$",
+        title="51 x 51 cells",
+    )
+    axs[1].set(
+        xlabel="number of cells",
+        ylabel=r"conservatism $\mu$",
+        title=r"$10^4$ samples",
+        ylim=(0, 21),
+    )
     axs[0].legend(fontsize=8, frameon=False)
-    fig.suptitle(r"Five models of $F(z) = \cos z_1 + 0.5 \cos z_2 + [-0.1, 0.1]$"
-                 r" (lower $\mu$ = tighter; 1 = exact)", fontsize=10)
+    fig.suptitle(
+        r"Five models of $F(z) = \cos z_1 + 0.5 \cos z_2 + [-0.1, 0.1]$"
+        r" (lower $\mu$ = tighter; 1 = exact)",
+        fontsize=10,
+    )
     fig.tight_layout()
     figdir = Path(__file__).resolve().parents[1] / "docs" / "figures"
     out = figdir / "bounded_derivative_methods.png"
@@ -217,8 +260,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--max-exp", type=int, default=7)
-    ap.add_argument("--readme-figure", action="store_true",
-                    help="only redraw the README figure from the saved results")
+    ap.add_argument(
+        "--readme-figure",
+        action="store_true",
+        help="only redraw the README figure from the saved results",
+    )
     a = ap.parse_args()
     if not a.readme_figure:
         main(a.reps, a.max_exp)
@@ -229,6 +275,11 @@ if __name__ == "__main__":
     P, lo, hi, _ = fit("lin_growth", Z, Y, 50)
     staircase_figure(P, lo, hi, a.max_exp, RESULTS / "thesis_fig3_5.png")
     from pathlib import Path
-    staircase_figure(P, lo, hi, a.max_exp,
-                     Path(__file__).resolve().parents[1] / "docs" / "figures"
-                     / "bounded_derivative_3d.png")
+
+    staircase_figure(
+        P,
+        lo,
+        hi,
+        a.max_exp,
+        Path(__file__).resolve().parents[1] / "docs" / "figures" / "bounded_derivative_3d.png",
+    )

@@ -26,16 +26,22 @@ def ctrl():
     X = rng.uniform(lo, hi, (K, 2))
     U = rng.uniform(-3, 3, (K, 1))
     vl = rng.uniform(*E.VL, K)
-    Xn = np.stack([X[:, 0] - E.T * X[:, 1] + E.T * vl,
-                   E.speed_update(X[:, 1], U[:, 0]) + rng.uniform(-E.W, E.W, K)], 1)
+    Xn = np.stack(
+        [
+            X[:, 0] - E.T * X[:, 1] + E.T * vl,
+            E.speed_update(X[:, 1], U[:, 0]) + rng.uniform(-E.W, E.W, K),
+        ],
+        1,
+    )
     A_G = np.array([[1.0, -E.T], [0.0, 0.0]])
     Z, Y = transitions_to_data(X, U, Xn, lambda X, U: X @ A_G.T)
     Xp = RectangularPartition.uniform(lo, hi, [110, 60])
     Up = RectangularPartition.uniform([-3], [3], 24)
     feats = [1, 2]
     part = RectangularPartition.product(Xp, Up).project(feats)
-    sigma = PartitionedSimulatingMap.from_data(Z[:, feats], Y, part, [E.T * E.VL[0], -E.W],
-                                               [E.T * E.VL[1], E.W])
+    sigma = PartitionedSimulatingMap.from_data(
+        Z[:, feats], Y, part, [E.T * E.VL[0], -E.W], [E.T * E.VL[1], E.W]
+    )
     a = SymbolicAbstraction(Xp, Up, sigma, g_bounds=affine_bounds(A_G), features=feats)
     c = safety(a, a.cells_inside(E.SAFE_LO, E.SAFE_HI))
     assert c.domain.any()
@@ -50,8 +56,11 @@ def test_random_and_aggressive_agents_never_violate(ctrl):
         env.reset(seed=ep)
         done = False
         while not done:
-            a = env.action_space.sample() if ep % 3 else np.array([3.0 if ep % 2 else -3.0],
-                                                                   np.float32)
+            a = (
+                env.action_space.sample()
+                if ep % 3
+                else np.array([3.0 if ep % 2 else -3.0], np.float32)
+            )
             _, _, term, trunc, info = env.step(a)
             viol += info["violation"]
             assert not info["outside_domain"]

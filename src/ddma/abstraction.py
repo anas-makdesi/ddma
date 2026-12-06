@@ -143,10 +143,18 @@ class SymbolicAbstraction:
             a_lo = np.broadcast_to(np.asarray(assumption[0], float), (n,))
             a_hi = np.broadcast_to(np.asarray(assumption[1], float), (n,))
             # index range of the cells inside the assumption box, per coordinate
-            c_lo = np.array([np.searchsorted(e, a, "left") if np.isfinite(a) else 0
-                             for e, a in zip(self.X.edges, a_lo)])
-            c_hi = np.array([np.searchsorted(e, b, "right") - 2 if np.isfinite(b) else e.size - 2
-                             for e, b in zip(self.X.edges, a_hi)])
+            c_lo = np.array(
+                [
+                    np.searchsorted(e, a, "left") if np.isfinite(a) else 0
+                    for e, a in zip(self.X.edges, a_lo)
+                ]
+            )
+            c_hi = np.array(
+                [
+                    np.searchsorted(e, b, "right") - 2 if np.isfinite(b) else e.size - 2
+                    for e, b in zip(self.X.edges, a_hi)
+                ]
+            )
             if np.any(c_lo > c_hi):
                 raise ValueError("the assumption box contains no complete cell")
         if sim_map.m != n:
@@ -196,8 +204,9 @@ class SymbolicAbstraction:
         self.n_evaluated += Q.size
         if self._spec is not None:
             spec = self._spec_for(Q, P)
-            return _core.abstraction_pairs(spec, Q.astype(np.int64), P.astype(np.int64),
-                                           np.dtype(self.index_dtype))
+            return _core.abstraction_pairs(
+                spec, Q.astype(np.int64), P.astype(np.int64), np.dtype(self.index_dtype)
+            )
         return self._pair_boxes_numpy(Q, P)
 
     def _successor_boxes(self, Q, P):
@@ -243,24 +252,43 @@ class SymbolicAbstraction:
         evaluated here per pair.
         """
         n = self.X.ndim
-        spec = dict(mode=2, n=n, nq=self.X.n_cells, np=self.U.n_cells,
-                    edges=[np.ascontiguousarray(e, float) for e in self.X.edges],
-                    gathers=[], gm=None, gp=None, g=None, g_lo=None, g_hi=None,
-                    box_lo=None, box_hi=None, assumption=None)
+        spec = dict(
+            mode=2,
+            n=n,
+            nq=self.X.n_cells,
+            np=self.U.n_cells,
+            edges=[np.ascontiguousarray(e, float) for e in self.X.edges],
+            gathers=[],
+            gm=None,
+            gp=None,
+            g=None,
+            g_lo=None,
+            g_hi=None,
+            box_lo=None,
+            box_hi=None,
+            assumption=None,
+        )
         if self._assumption is not None:
             a_lo, a_hi, c_lo, c_hi = self._assumption
-            spec["assumption"] = (list(map(float, a_lo)), list(map(float, a_hi)),
-                                  list(map(int, c_lo)), list(map(int, c_hi)))
+            spec["assumption"] = (
+                list(map(float, a_lo)),
+                list(map(float, a_hi)),
+                list(map(int, c_lo)),
+                list(map(int, c_hi)),
+            )
         self._g_user = None  # g evaluated here per pair (not in parts)
         sm = self.sim_map
         if not self._is_model and _is_grid_map(sm, n):
             spec["mode"] = 0
             spec["gathers"] = [self._gather(self.features, sm, range(n), 0)]
             g = self._g_bounds
-        elif (self._is_model and getattr(sm, "components", None) is None
-              and isinstance(getattr(sm, "_gm", None), AffineBounds)
-              and isinstance(getattr(sm, "_gp", None), AffineBounds)
-              and all(_is_grid_map(m, len(outs)) for _, outs, a, b in sm.groups for m in (a, b))):
+        elif (
+            self._is_model
+            and getattr(sm, "components", None) is None
+            and isinstance(getattr(sm, "_gm", None), AffineBounds)
+            and isinstance(getattr(sm, "_gp", None), AffineBounds)
+            and all(_is_grid_map(m, len(outs)) for _, outs, a, b in sm.groups for m in (a, b))
+        ):
             spec["mode"] = 1
             for feats, outs, s_minus, s_plus in sm.groups:
                 spec["gathers"].append(self._gather(feats, s_minus, outs, 1))
@@ -278,6 +306,7 @@ class SymbolicAbstraction:
 
     def _affine_parts(self, a: AffineBounds):
         x_mid, x_rad, u_mid, u_rad = a.parts(self._xq_lo, self._xq_hi, self._up_lo, self._up_hi)
+
         def c(a):
             return None if a is None else np.ascontiguousarray(a, float)
 
@@ -307,13 +336,16 @@ class SymbolicAbstraction:
         spec = self._spec
         if spec["mode"] == 2:
             lo, hi = self._successor_boxes(Q, P)
-            spec = dict(spec, box_lo=np.ascontiguousarray(lo, float),
-                        box_hi=np.ascontiguousarray(hi, float))
+            spec = dict(
+                spec, box_lo=np.ascontiguousarray(lo, float), box_hi=np.ascontiguousarray(hi, float)
+            )
         elif self._g_user is not None:
-            g_lo, g_hi = self._g_user(self._xq_lo[Q], self._xq_hi[Q],
-                                      self._up_lo[P], self._up_hi[P])
-            spec = dict(spec, g_lo=np.ascontiguousarray(g_lo, float),
-                        g_hi=np.ascontiguousarray(g_hi, float))
+            g_lo, g_hi = self._g_user(
+                self._xq_lo[Q], self._xq_hi[Q], self._up_lo[P], self._up_hi[P]
+            )
+            spec = dict(
+                spec, g_lo=np.ascontiguousarray(g_lo, float), g_hi=np.ascontiguousarray(g_hi, float)
+            )
         return spec
 
     def _fill_rows(self, qs, chunk=None):
@@ -336,8 +368,9 @@ class SymbolicAbstraction:
             P = np.tile(np.arange(npi), q.size)
             if spec is not None:
                 self.n_evaluated += Q.size
-                _core.abstraction_rows(self._spec_for(Q, P), q.astype(np.int64),
-                                       self.enabled, self.first, self.last)
+                _core.abstraction_rows(
+                    self._spec_for(Q, P), q.astype(np.int64), self.enabled, self.first, self.last
+                )
                 continue
             ok, first, last = self.pair_boxes(Q, P)
             self.enabled[q] = ok.reshape(q.size, npi)
@@ -424,7 +457,13 @@ class SymbolicAbstraction:
 def _is_grid_map(m, n_out: int) -> bool:
     """Whether ``m`` stores its bounds as grids lower/upper of shape (*cells, n_out)."""
     lo, hi = getattr(m, "lower", None), getattr(m, "upper", None)
-    return (isinstance(lo, np.ndarray) and isinstance(hi, np.ndarray) and lo.shape == hi.shape
-            and lo.dtype == hi.dtype and lo.dtype in (np.float32, np.float64)
-            and lo.ndim >= 2 and lo.shape[-1] == n_out
-            and type(m).bounds_at is PartitionedSimulatingMap.bounds_at)
+    return (
+        isinstance(lo, np.ndarray)
+        and isinstance(hi, np.ndarray)
+        and lo.shape == hi.shape
+        and lo.dtype == hi.dtype
+        and lo.dtype in (np.float32, np.float64)
+        and lo.ndim >= 2
+        and lo.shape[-1] == n_out
+        and type(m).bounds_at is PartitionedSimulatingMap.bounds_at
+    )

@@ -48,9 +48,19 @@ def test_correct_bd_model_never_alarms(method):
     f = lambda Z: 0.5 * np.sin(2 * Z[:, 0]) + 0.3 * Z[:, 1]  # noqa: E731
     P = RectangularPartition.uniform([-1, -1], [1, 1], [8, 8])
     Z, y = noisy(rng, f, 400, 2, 0.02, -1, 1)
-    model = BoundedDerivativeModel.from_data(Z[:, :1], Z[:, 1:], y[:, None], P,
-                                             [[-1.0]], [[1.0]], [[0.3]], [[0.3]],
-                                             -0.02, 0.02, method=method)
+    model = BoundedDerivativeModel.from_data(
+        Z[:, :1],
+        Z[:, 1:],
+        y[:, None],
+        P,
+        [[-1.0]],
+        [[1.0]],
+        [[0.3]],
+        [[0.3]],
+        -0.02,
+        0.02,
+        method=method,
+    )
     mon = AssumptionMonitor.for_model(model, Z, y[:, None])
     Zn, yn = noisy(rng, f, 300, 2, 0.02, -1, 1)
     assert mon.check(Zn, yn[:, None]) == []
@@ -157,9 +167,14 @@ def test_disturbance_too_large_detected_and_measured():
 def test_system_change_detected_through_model_bounds_only():
     """With no stored data there is no witness; level 1 (the model's bounds) catches it."""
     rng = np.random.default_rng(7)
-    g = GrowthMap.from_data(*noisy(rng, lambda Z: Z[:, 0], 500, 1, 0.01),
-                            RectangularPartition.uniform([0], [1], [20]), [0.5], [1.5],
-                            -0.01, 0.01)
+    g = GrowthMap.from_data(
+        *noisy(rng, lambda Z: Z[:, 0], 500, 1, 0.01),
+        RectangularPartition.uniform([0], [1], [20]),
+        [0.5],
+        [1.5],
+        -0.01,
+        0.01,
+    )
     mon = AssumptionMonitor.for_model(g)
     viol = mon.check([[0.5]], [[0.5 + 0.5]])  # f jumped by 0.5
     assert viol and viol[0].level == "cells" and viol[0].gap > 0.3 and viol[0].witness is None
@@ -187,8 +202,9 @@ def test_widen_policy_keeps_data_consistent_and_refit_contains_data():
 def test_fallback_latches_until_reset_and_callback():
     rng = np.random.default_rng(9)
     seen = []
-    mon = AssumptionMonitor([[0.0]], [[1.0]], -0.01, 0.01, on_violation="fallback",
-                            callback=seen.append)
+    mon = AssumptionMonitor(
+        [[0.0]], [[1.0]], -0.01, 0.01, on_violation="fallback", callback=seen.append
+    )
     Z, y = noisy(rng, lambda Z: Z[:, 0], 50, 1, 0.01)
     mon.add(Z, y)
     assert mon.check([[0.5]], [0.5]) == [] and not mon.fallback_active

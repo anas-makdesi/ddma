@@ -41,8 +41,9 @@ def _libomp_prefix():
     """
     candidates = [os.environ.get("LIBOMP_PREFIX")]
     try:
-        out = subprocess.run(["brew", "--prefix", "libomp"], capture_output=True, text=True,
-                             timeout=20)
+        out = subprocess.run(
+            ["brew", "--prefix", "libomp"], capture_output=True, text=True, timeout=20
+        )
         if out.returncode == 0:
             candidates.append(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
@@ -72,8 +73,12 @@ class OptionalBuildExt(build_ext):
         if sys.platform == "darwin":  # Apple's compiler: needs Homebrew's libomp
             prefix = _libomp_prefix()
             if prefix:
-                sets.append((["-Xpreprocessor", "-fopenmp", f"-I{prefix}/include"],
-                             [f"-L{prefix}/lib", "-lomp", f"-Wl,-rpath,{prefix}/lib"]))
+                sets.append(
+                    (
+                        ["-Xpreprocessor", "-fopenmp", f"-I{prefix}/include"],
+                        [f"-L{prefix}/lib", "-lomp", f"-Wl,-rpath,{prefix}/lib"],
+                    )
+                )
         return sets + [([], [])]
 
     def build_extension(self, ext):
@@ -89,15 +94,18 @@ class OptionalBuildExt(build_ext):
             try:
                 super().build_extension(ext)
                 if not omp and len(sets) > 1:
-                    hint = (" (on macOS: brew install libomp, then reinstall)"
-                            if sys.platform == "darwin" else "")
-                    print(f"NOTE: {ext.name} built without OpenMP; kernels run on one "
-                          f"thread{hint}.")
+                    hint = (
+                        " (on macOS: brew install libomp, then reinstall)"
+                        if sys.platform == "darwin"
+                        else ""
+                    )
+                    print(
+                        f"NOTE: {ext.name} built without OpenMP; kernels run on one thread{hint}."
+                    )
                 return
             except Exception as exc:  # pragma: no cover
                 if i == len(sets) - 1:
-                    print(f"WARNING: could not build {ext.name} ({exc}); "
-                          "using the NumPy backend.")
+                    print(f"WARNING: could not build {ext.name} ({exc}); using the NumPy backend.")
 
 
 setup(ext_modules=ext_modules, cmdclass={"build_ext": OptionalBuildExt})

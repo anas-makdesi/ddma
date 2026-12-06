@@ -51,6 +51,8 @@ def plant_step(x, u, rng, vl=None):
 
 # known part g(x, u) = (h - T v, 0); everything else (incl. T v_l and w) goes in f + D
 A_G = np.array([[1.0, -T], [0.0, 0.0]])
+
+
 def g(X, U):
     return X @ A_G.T
 
@@ -92,8 +94,10 @@ if __name__ == "__main__":
         a = ctrl.abstraction
         frac = ctrl.domain.sum() / a.cells_inside(SAFE_LO, SAFE_HI).sum()
         results[K] = ctrl
-        print(f"{K:>7}   {100 * frac:6.1f}                           "
-              f"{t['map']:.3f} / {t['abstraction']:.3f} / {t['synthesis']:.3f}")
+        print(
+            f"{K:>7}   {100 * frac:6.1f}                           "
+            f"{t['map']:.3f} / {t['abstraction']:.3f} / {t['synthesis']:.3f}"
+        )
 
     ctrl = results[200_000]
     a = ctrl.abstraction
@@ -136,11 +140,16 @@ if __name__ == "__main__":
     assert np.all((xs >= SAFE_LO) & (xs <= SAFE_HI)), "specification violated"
     viol = np.flatnonzero(np.any((xs_raw < SAFE_LO) | (xs_raw > SAFE_HI), axis=1))
     changed = np.mean(np.any(np.abs(us - np.array([nominal(x) for x in xs[:-1]])) > 1e-9, axis=1))
-    print(f"nominal controller alone: gap below {SAFE_LO[0]:.0f} m at t = {viol[0] * T:.1f} s, "
-          f"collision at t = {(len(xs_raw) - 1) * T:.1f} s" if viol.size else
-          "nominal controller alone: no violation")
-    print(f"with safety filter:       min gap {xs[:, 0].min():.1f} m, no violation in {N} steps; "
-          f"filter modified the input in {100 * changed:.0f}% of steps")
+    print(
+        f"nominal controller alone: gap below {SAFE_LO[0]:.0f} m at t = {viol[0] * T:.1f} s, "
+        f"collision at t = {(len(xs_raw) - 1) * T:.1f} s"
+        if viol.size
+        else "nominal controller alone: no violation"
+    )
+    print(
+        f"with safety filter:       min gap {xs[:, 0].min():.1f} m, no violation in {N} steps; "
+        f"filter modified the input in {100 * changed:.0f}% of steps"
+    )
 
     figdir = Path(__file__).resolve().parents[1] / "docs" / "figures"
     figdir.mkdir(parents=True, exist_ok=True)
@@ -149,18 +158,34 @@ if __name__ == "__main__":
 
     # winning sets for increasing amounts of data
     fig, ax = plt.subplots(figsize=(7, 4.2))
-    ax.contourf(hc, vc, results[200_000].domain_grid().T.astype(float), levels=[0.5, 1.5],
-                colors=["#2a9d8f"], alpha=0.35)
+    ax.contourf(
+        hc,
+        vc,
+        results[200_000].domain_grid().T.astype(float),
+        levels=[0.5, 1.5],
+        colors=["#2a9d8f"],
+        alpha=0.35,
+    )
     ax.plot([], [], "s", color="#2a9d8f", alpha=0.5, ms=10, label="200,000 samples")
     for K, c in ((20_000, "#f4a261"), (2_000, "#e76f51")):
-        ax.contour(hc, vc, results[K].domain_grid().T.astype(float), levels=[0.5],
-                   colors=[c], linewidths=1.5)
+        ax.contour(
+            hc,
+            vc,
+            results[K].domain_grid().T.astype(float),
+            levels=[0.5],
+            colors=[c],
+            linewidths=1.5,
+        )
         ax.plot([], [], color=c, label=f"{K:,} samples")
-    ax.add_patch(plt.Rectangle(SAFE_LO, *(SAFE_HI - SAFE_LO), fill=False, ls="--", lw=1,
-                               ec="k", label="specification"))
+    ax.add_patch(
+        plt.Rectangle(
+            SAFE_LO, *(SAFE_HI - SAFE_LO), fill=False, ls="--", lw=1, ec="k", label="specification"
+        )
+    )
     ax.set(xlabel="gap $h$ [m]", ylabel="follower speed $v$ [m/s]", xlim=(5, 60), ylim=(0, 30))
-    ax.set_title("Certified safe region (maximal controlled invariant set) vs. amount of data",
-                 fontsize=10)
+    ax.set_title(
+        "Certified safe region (maximal controlled invariant set) vs. amount of data", fontsize=10
+    )
     ax.legend(loc="upper left", fontsize=8, frameon=False)
     fig.tight_layout()
     fig.savefig(figdir / "acc_invariant.png", dpi=160)
@@ -177,13 +202,20 @@ if __name__ == "__main__":
     axs[1].step(t[:-1], vl_profile, where="post", color="#8d99ae", lw=1, label="leader")
     axs[1].set_ylabel("speed [m/s]")
     axs[1].legend(fontsize=8, frameon=False, loc="upper right", ncol=2)
-    axs[2].step(t[:-1], [nominal(x)[0] for x in xs[:-1]], where="post", color="#8d99ae",
-                lw=1, label="nominal")
+    axs[2].step(
+        t[:-1],
+        [nominal(x)[0] for x in xs[:-1]],
+        where="post",
+        color="#8d99ae",
+        lw=1,
+        label="nominal",
+    )
     axs[2].step(t[:-1], us[:, 0], where="post", color="#2a9d8f", lw=1.2, label="applied")
     axs[2].set(ylabel="$u$ [m/s$^2$]", xlabel="time [s]")
     axs[2].legend(fontsize=8, frameon=False, loc="upper right", ncol=2)
-    fig.suptitle("A naive cruise controller with and without the data-driven safety filter",
-                 fontsize=10)
+    fig.suptitle(
+        "A naive cruise controller with and without the data-driven safety filter", fontsize=10
+    )
     fig.tight_layout()
     fig.savefig(figdir / "acc_closed_loop.png", dpi=160)
     print(f"saved figures in {figdir}")

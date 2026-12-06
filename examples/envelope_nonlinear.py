@@ -24,8 +24,13 @@ LO, HI, U_MAX, W = 0.6, 1.1, 0.02, 0.005
 
 
 def competition(x, u):
-    return np.stack([x[:, 0] * (2 - x[:, 0] - 0.2 * x[:, 1]) + u[:, 0],
-                     x[:, 1] * (2 - x[:, 1] - 0.2 * x[:, 0]) + u[:, 1]], 1)
+    return np.stack(
+        [
+            x[:, 0] * (2 - x[:, 0] - 0.2 * x[:, 1]) + u[:, 0],
+            x[:, 1] * (2 - x[:, 1] - 0.2 * x[:, 0]) + u[:, 1],
+        ],
+        1,
+    )
 
 
 def competition_example(N=400, seed=0):
@@ -37,12 +42,15 @@ def competition_example(N=400, seed=0):
     jx_lo = np.array([[2 - 2.2 * HI, -0.2 * HI], [-0.2 * HI, 2 - 2.2 * HI]])
     jx_hi = np.array([[2 - 2.2 * LO, -0.2 * LO], [-0.2 * LO, 2 - 2.2 * LO]])
     t0 = time.perf_counter()
-    env = embedding_envelope(X, Xn, U, jx_lo, jx_hi, np.eye(2), np.eye(2), w_lo=-W, w_hi=W,
-                             x_lo=[LO, LO], x_hi=[HI, HI])
+    env = embedding_envelope(
+        X, Xn, U, jx_lo, jx_hi, np.eye(2), np.eye(2), w_lo=-W, w_hi=W, x_lo=[LO, LO], x_hi=[HI, HI]
+    )
     dt = time.perf_counter() - t0
     S = rng.uniform(LO, HI, (200_000, 2))
-    print(f"competition: {N} transitions, {env.n_pairs:,} pairs in {dt:.2f} s -> "
-          f"{env.n_boxes} invariant boxes, {env.contains(S).mean():.1%} of the domain")
+    print(
+        f"competition: {N} transitions, {env.n_pairs:,} pairs in {dt:.2f} s -> "
+        f"{env.n_boxes} invariant boxes, {env.contains(S).mean():.1%} of the domain"
+    )
 
     # closed loop: a controller that harvests as much as possible (u = -0.02), filtered
     starts = S[env.contains(S)][:300]
@@ -73,8 +81,10 @@ def chain_example(n=10, N=1000, seed=1):
     t0 = time.perf_counter()
     env = embedding_envelope(X, chain(X), None, jx_lo, jx_hi)
     dt = time.perf_counter() - t0
-    print(f"10-D chain: {N} transitions, {env.n_pairs:,} pairs in {dt:.2f} s -> "
-          f"{env.n_boxes} invariant boxes")
+    print(
+        f"10-D chain: {N} transitions, {env.n_pairs:,} pairs in {dt:.2f} s -> "
+        f"{env.n_boxes} invariant boxes"
+    )
     for k in range(env.n_boxes):  # check: random states of each box stay in it for 50 steps
         x = rng.uniform(env.lo[k], env.hi[k], (2000, n))
         for _ in range(50):
@@ -106,8 +116,14 @@ def plot(env2, X, traj, env10):
     a.legend(loc="lower left", fontsize=8)
     n = env10.lo.shape[1]
     i = np.arange(n)
-    b.fill_between(i, env10.lo.min(0), env10.hi.max(0), color="#d1495b", alpha=0.12,
-                   label="union of certified boxes")
+    b.fill_between(
+        i,
+        env10.lo.min(0),
+        env10.hi.max(0),
+        color="#d1495b",
+        alpha=0.12,
+        label="union of certified boxes",
+    )
     for lo, hi in zip(env10.lo, env10.hi):
         b.plot(i, hi, color="#d1495b", lw=1)
         b.plot(i, lo, color="#2e5e8c", lw=1)

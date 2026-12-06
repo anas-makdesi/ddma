@@ -61,9 +61,11 @@ def best(f, reps=5):
 
 def per_point(f, Zq, Yq, reps=3):
     """Best over repeats of the mean time per query point."""
+
     def run():
         for z, y in zip(Zq, Yq):
             f(z, y)
+
     return best(run, reps) / len(Zq)
 
 
@@ -75,7 +77,8 @@ def measure(K, nt, Z, Y, Zq, Yq, sigma, lo, hi, theta):
     r["cells_ms"] = 1e3 * per_point(lambda z, y: sigma.bounds(z[None]), Zq, Yq)
     sidx = np.random.default_rng(2).integers(0, K, 2000)
     r["sample_ms"] = 1e3 * per_point(
-        lambda z, y: _core.monitor_list(lo, hi, theta, 1e-9, Z, Y, z, y, sidx, st), Zq, Yq)
+        lambda z, y: _core.monitor_list(lo, hi, theta, 1e-9, Z, Y, z, y, sidx, st), Zq, Yq
+    )
     # level 3 for one new point: store it as point K, check it against [0, K)
     Zb = np.vstack([Z, Zq[:1]])
     Yb = np.vstack([Y, Yq[:1]])
@@ -83,8 +86,9 @@ def measure(K, nt, Z, Y, Zq, Yq, sigma, lo, hi, theta):
 
     def full(z, y, prune):
         Zb[K], Yb[K] = z, y
-        return _core.monitor_full(lo, hi, theta, 1e-9, Zb, Yb, st, K, K + 1,
-                                  gb if prune else None, prune)
+        return _core.monitor_full(
+            lo, hi, theta, 1e-9, Zb, Yb, st, K, K + 1, gb if prune else None, prune
+        )
 
     r["full_ms"] = 1e3 * per_point(lambda z, y: full(z, y, True), Zq[:50], Yq[:50])
     r["pairs_per_point"] = int(full(Zq[0], Yq[0], True)[5])
@@ -110,11 +114,13 @@ def measure(K, nt, Z, Y, Zq, Yq, sigma, lo, hi, theta):
         return time.perf_counter() - t0
 
     r["flush500_s"] = min(back() for _ in range(2))
-    r["check_data_s"] = best(lambda: check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS),
-                             2 if K < 10**6 else 1)
+    r["check_data_s"] = best(
+        lambda: check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS), 2 if K < 10**6 else 1
+    )
     if K <= 20_000:
-        r["check_data_noprune_s"] = best(lambda: check_data(
-            Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, prune=False), 1)
+        r["check_data_noprune_s"] = best(
+            lambda: check_data(Z, Y, d_lo=D_LO, d_hi=D_HI, signs=SIGNS, prune=False), 1
+        )
     return r
 
 
@@ -122,8 +128,9 @@ def numpy_full(K, Z, Y, Zq, Yq, lo, hi, theta):
     """Round 1's cost: NumPy, one point against every stored point."""
     st = np.zeros(K, np.uint8)
     idx = np.arange(K)
-    return 1e3 * per_point(lambda z, y: npk.monitor_list(lo, hi, theta, 1e-9, Z, Y, z, y, idx,
-                                                         st), Zq[:5], Yq[:5], 1)
+    return 1e3 * per_point(
+        lambda z, y: npk.monitor_list(lo, hi, theta, 1e-9, Z, Y, z, y, idx, st), Zq[:5], Yq[:5], 1
+    )
 
 
 def main():

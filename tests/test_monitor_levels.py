@@ -15,8 +15,10 @@ needs_cpp = pytest.mark.skipif(_core is None, reason="compiled kernel not instal
 def monotone_data(rng, K, w=0.05):
     """Two outputs: increasing in (z0, z1), and constant; noise uses its full width."""
     Z = rng.uniform(0, 1, (K, 2))
-    Y = np.c_[0.8 * Z[:, 0] + 0.3 * Z[:, 1] + 0.2 * Z[:, 0] ** 2 + rng.uniform(-w, w, K),
-              3 + rng.uniform(-1, 1, K)]
+    Y = np.c_[
+        0.8 * Z[:, 0] + 0.3 * Z[:, 1] + 0.2 * Z[:, 0] ** 2 + rng.uniform(-w, w, K),
+        3 + rng.uniform(-1, 1, K),
+    ]
     lo = np.zeros((2, 2))
     hi = np.array([[np.inf, np.inf], [0.0, 0.0]])
     return Z, Y, lo, hi, np.array([-w, -1.0]), np.array([w, 1.0])
@@ -158,8 +160,9 @@ def test_monitor_identical_for_backends_pruning_and_threads(full):
     Yn[rng.choice(300, 3, replace=False), 1] += 1.5
 
     def run(backend, prune):
-        mon = AssumptionMonitor(lo, hi, d_lo, d_hi, full=full, sample=300, prune=prune,
-                                backend=backend, seed=7)
+        mon = AssumptionMonitor(
+            lo, hi, d_lo, d_hi, full=full, sample=300, prune=prune, backend=backend, seed=7
+        )
         mon.add(Z, Y)
         mon.check(Zn, Yn)
         mon.flush()
@@ -204,8 +207,14 @@ def test_quarantine_prevents_follow_up_alarms():
     Zg = np.array([[0.5, 0.5], [0.52, 0.5], [0.5, 0.53]])
     Yg = np.c_[0.8 * Zg[:, 0] + 0.3 * Zg[:, 1] + 0.2 * Zg[:, 0] ** 2, [3.0] * 3]
     # these good points do contradict the bad one ...
-    assert not check_data(np.r_[[bad_z], Zg], np.r_[[[good + 0.5, 3.0]], Yg],
-                          mon.slope_lo, mon.slope_hi, mon.d_lo, mon.d_hi).ok
+    assert not check_data(
+        np.r_[[bad_z], Zg],
+        np.r_[[[good + 0.5, 3.0]], Yg],
+        mon.slope_lo,
+        mon.slope_hi,
+        mon.d_lo,
+        mon.d_hi,
+    ).ok
     # ... but the bad one is quarantined, so they raise no alarm
     assert mon.check(Zg, Yg) == []
     assert mon.data()[0].shape[0] == 503 and mon.data(quarantined=True)[0].shape[0] == 504
@@ -214,10 +223,10 @@ def test_quarantine_prevents_follow_up_alarms():
 
 def test_earlier_point_is_trusted_and_quarantined_partners_blame_no_one():
     mon = AssumptionMonitor.monotone(None, -0.01, 0.01, m=1, n=1)
-    mon.check([[0.0]], [0.0])      # 0: first, trusted
-    mon.check([[1.0]], [-1.0])     # 1: decreases: blamed (0 was first)
-    mon.check([[2.0]], [-0.5])     # 2: conflicts only with 0 (and agrees with 1): blamed
-    mon.check([[3.0]], [5.0])      # 3: fine with 0; conflicts with nobody clean
+    mon.check([[0.0]], [0.0])  # 0: first, trusted
+    mon.check([[1.0]], [-1.0])  # 1: decreases: blamed (0 was first)
+    mon.check([[2.0]], [-0.5])  # 2: conflicts only with 0 (and agrees with 1): blamed
+    mon.check([[3.0]], [5.0])  # 3: fine with 0; conflicts with nobody clean
     assert [v.index for v in mon.violations] == [1, 2]
     assert mon.quarantine()["ids"].tolist() == [1, 2]
 
@@ -261,17 +270,30 @@ def test_slope_widening_only_with_a_limit():
     Z = rng.uniform(0, 1, (600, 1))
     y = 3.0 * Z[:, 0] + rng.uniform(-0.01, 0.01, 600)
     for limit, widened in ((4.0, True), (2.5, False)):
-        mon = AssumptionMonitor([[0.0]], [[2.0]], -0.01, 0.01, on_violation="widen",
-                                widen=("slope_hi", 0, 0), slope_limit=limit)
+        mon = AssumptionMonitor(
+            [[0.0]],
+            [[2.0]],
+            -0.01,
+            0.01,
+            on_violation="widen",
+            widen=("slope_hi", 0, 0),
+            slope_limit=limit,
+        )
         mon.add(Z[:100], y[:100])
         mon.check(Z[100:], y[100:])
         if widened:
             assert 2.9 < mon.slope_hi[0, 0] <= 3.0 + 1e-9 and mon.consistent()
         else:
             assert mon.slope_hi[0, 0] == 2.0 and mon.notes and not mon.changes
-        mon2 = AssumptionMonitor([[0.0]], [[2.0]], -0.01, 0.01,
-                                 on_violation="widen_then_fallback",
-                                 widen=("slope_hi", 0, 0), slope_limit=limit)
+        mon2 = AssumptionMonitor(
+            [[0.0]],
+            [[2.0]],
+            -0.01,
+            0.01,
+            on_violation="widen_then_fallback",
+            widen=("slope_hi", 0, 0),
+            slope_limit=limit,
+        )
         mon2.add(Z[:100], y[:100])
         mon2.check(Z[100:], y[100:])
         assert mon2.fallback_active != widened

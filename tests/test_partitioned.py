@@ -71,6 +71,7 @@ def test_data_induced_partition_recovers_minimal_map():
 
 def test_partitioned_map_is_sound_and_contains_minimal_map():
     rng = np.random.default_rng(6)
+
     def f(z):
         return np.stack([z[:, 0] + z[:, 1] ** 3, np.tanh(3 * z[:, 0])], axis=1)
 
@@ -101,8 +102,9 @@ def test_update_equals_recomputation():
 
 def test_partition_locate_and_errors():
     P = RectangularPartition([[0, 1, 2], [0, 0.5, 1]])
-    np.testing.assert_array_equal(P.locate([[0, 0], [1, 0.5], [2, 1], [0.99, 0.49]]),
-                                  [[0, 0], [1, 1], [1, 1], [0, 0]])
+    np.testing.assert_array_equal(
+        P.locate([[0, 0], [1, 0.5], [2, 1], [0.99, 0.49]]), [[0, 0], [1, 1], [1, 1], [0, 0]]
+    )
     with pytest.raises(ValueError):
         P.locate([[2.1, 0]])
     with pytest.raises(ValueError):
@@ -153,8 +155,9 @@ def test_compact_float32_is_outward_and_backend_independent(seed):
     sg = rng.choice([-1, 0, 1], (2, n))
     exact = PartitionedSimulatingMap.from_data(Z, Y, P, -0.1, 0.3, signs=sg, backend="numpy")
     for b in BACKENDS:
-        c = PartitionedSimulatingMap.from_data(Z, Y, P, -0.1, 0.3, signs=sg, backend=b,
-                                               compact=True)
+        c = PartitionedSimulatingMap.from_data(
+            Z, Y, P, -0.1, 0.3, signs=sg, backend=b, compact=True
+        )
         assert c.lower.dtype == np.float32 and c.upper.dtype == np.float32
         assert np.all(c.lower <= exact.lower) and np.all(c.upper >= exact.upper)
         fin = np.isfinite(exact.upper)  # rounding moves a bound by at most ~1 float32 ulp

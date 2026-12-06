@@ -79,12 +79,12 @@ def maximal_points(P, return_index: bool = False):
     front = np.empty((0, P.shape[1]))
     block = 256
     for start in range(0, len(S), block):
-        C = S[start:start + block]
+        C = S[start : start + block]
         idx = np.arange(start, start + len(C))
         if len(front):
             dom = np.zeros(len(C), bool)
             for f0 in range(0, len(front), 4096):
-                F = front[f0:f0 + 4096]
+                F = front[f0 : f0 + 4096]
                 dom |= np.all(F[None, :, :] >= C[:, None, :], axis=2).any(axis=1)
             C, idx = C[~dom], idx[~dom]
         if len(C) == 0:
@@ -131,8 +131,9 @@ def max_min_cones(p, q, alpha, beta):
     lam_star = np.where(s0 >= 0, 0.0, np.where(has, lam_star, 1.0))
     lam_star = np.clip(lam_star, 0.0, 1.0)
     L = lam_star[..., None]
-    val = (lam_star * p + (1 - lam_star) * (q + beta.sum(-1))
-           + np.maximum(0.0, L * tot - beta).sum(-1))
+    val = (
+        lam_star * p + (1 - lam_star) * (q + beta.sum(-1)) + np.maximum(0.0, L * tot - beta).sum(-1)
+    )
     return val
 
 
@@ -201,7 +202,7 @@ class MonotoneEnvelope:
         T = self.corners * self.state_signs
         out = np.zeros(len(x), bool)
         for s in range(0, len(x), 4096):
-            out[s:s + 4096] = np.all(x[s:s + 4096, None, :] <= T[None] + 0.0, axis=2).any(1)
+            out[s : s + 4096] = np.all(x[s : s + 4096, None, :] <= T[None] + 0.0, axis=2).any(1)
         return out
 
     def input_limits(self, x) -> np.ndarray:
@@ -245,27 +246,32 @@ def _monotone_search(Z, Zn_eff, V, order, max_states, z_max):
     t = np.zeros((1, 0))
     # candidate walls per dimension: the worst-case successor did not increase in that
     # coordinate, and it already meets the specification there (t <= T <= z_max)
-    cands = [np.flatnonzero((Zn_eff[:, d] <= Z[:, d]) & (Zn_eff[:, d] <= z_max[d]))
-             for d in order]
+    cands = [np.flatnonzero((Zn_eff[:, d] <= Z[:, d]) & (Zn_eff[:, d] <= z_max[d])) for d in order]
     # lowest value each coordinate can still reach from the remaining layers
-    floor = [np.min(np.vstack([Z[c] for c in cands[i + 1:]]), axis=0) if i + 1 < len(order)
-             and all(len(c) for c in cands[i + 1:]) else np.full(n, np.inf)
-             for i in range(len(order))]
+    floor = [
+        np.min(np.vstack([Z[c] for c in cands[i + 1 :]]), axis=0)
+        if i + 1 < len(order) and all(len(c) for c in cands[i + 1 :])
+        else np.full(n, np.inf)
+        for i in range(len(order))
+    ]
     for layer, dim in enumerate(order):
         cand = cands[layer]
         if len(cand) == 0:
             return np.zeros((0, n)), np.zeros((0, mv)), 0
         Zc, Vc, tc = Z[cand], V[cand], Zn_eff[cand, dim]
         new_m, new_mu, new_t = [], [], []
-        chosen = np.asarray(order[:layer + 1])
+        chosen = np.asarray(order[: layer + 1])
         block = max(1, 2_000_000 // (len(cand) * (n + mv + 1)))
         for s in range(0, len(m), block):
-            M = np.minimum(m[s:s + block, None, :], Zc[None])          # (P, Q, n)
-            MU = np.minimum(mu[s:s + block, None, :], Vc[None])       # (P, Q, mv)
-            Tt = np.concatenate([np.broadcast_to(t[s:s + block, None, :],
-                                                 (len(M), len(cand), layer)),
-                                 np.broadcast_to(tc[None, :, None], (len(M), len(cand), 1))],
-                                axis=2)
+            M = np.minimum(m[s : s + block, None, :], Zc[None])  # (P, Q, n)
+            MU = np.minimum(mu[s : s + block, None, :], Vc[None])  # (P, Q, mv)
+            Tt = np.concatenate(
+                [
+                    np.broadcast_to(t[s : s + block, None, :], (len(M), len(cand), layer)),
+                    np.broadcast_to(tc[None, :, None], (len(M), len(cand), 1)),
+                ],
+                axis=2,
+            )
             ok = np.all(Tt <= M[:, :, chosen], axis=2)
             new_m.append(M[ok])
             new_mu.append(MU[ok])
@@ -289,18 +295,32 @@ def _monotone_search(Z, Zn_eff, V, order, max_states, z_max):
         idx = first[idx]
         m, mu, t = m[idx], mu[idx], t[idx]
         if _DEBUG:
-            print(f"layer {layer} (dim {dim}): {len(key)} expanded, {len(first)} distinct, "
-                  f"{len(idx)} kept")
+            print(
+                f"layer {layer} (dim {dim}): {len(key)} expanded, {len(first)} distinct, "
+                f"{len(idx)} kept"
+            )
         if len(m) > max_states:
             raise MemoryError(
                 f"{len(m)} partial corners after dimension {dim}; reduce the data or raise "
-                "max_states")
+                "max_states"
+            )
     return m, mu, len(m)
 
 
-def monotone_envelope(X, Xn, U=None, w_lo=None, w_hi=None, x_lo=None, x_hi=None,
-                      state_signs=None, input_signs=None, u_lo=None, u_hi=None,
-                      max_states: int = 2_000_000) -> MonotoneEnvelope:
+def monotone_envelope(
+    X,
+    Xn,
+    U=None,
+    w_lo=None,
+    w_hi=None,
+    x_lo=None,
+    x_hi=None,
+    state_signs=None,
+    input_signs=None,
+    u_lo=None,
+    u_hi=None,
+    max_states: int = 2_000_000,
+) -> MonotoneEnvelope:
     """Certified safe envelope of a monotone system from transitions (no model, no grid).
 
     Parameters
@@ -341,8 +361,10 @@ def monotone_envelope(X, Xn, U=None, w_lo=None, w_hi=None, x_lo=None, x_hi=None,
     x_lo = _vec(x_lo, n, "x_lo", -np.inf)
     x_hi = _vec(x_hi, n, "x_hi", np.inf)
     if np.any(np.isfinite(x_lo) & (s > 0)) or np.any(np.isfinite(x_hi) & (s < 0)):
-        raise ValueError("the safety box must be lower-closed in the flipped coordinates: "
-                         "give x_hi where state_signs = +1 and x_lo where it is -1")
+        raise ValueError(
+            "the safety box must be lower-closed in the flipped coordinates: "
+            "give x_hi where state_signs = +1 and x_lo where it is -1"
+        )
     u_lo = _vec(u_lo, m, "u_lo", np.nan) if m else np.zeros(0)
     u_hi = _vec(u_hi, m, "u_hi", np.nan) if m else np.zeros(0)
     if m:
@@ -368,8 +390,15 @@ def monotone_envelope(X, Xn, U=None, w_lo=None, w_hi=None, x_lo=None, x_hi=None,
     else:
         corners = np.zeros((0, n))
     return MonotoneEnvelope(
-        corners=corners * s, pairs_T=T * s, pairs_U=Uv * su if m else Uv,
-        state_signs=s, input_signs=su, u_lo=u_lo, u_hi=u_hi, n_valid=int(n_valid))
+        corners=corners * s,
+        pairs_T=T * s,
+        pairs_U=Uv * su if m else Uv,
+        state_signs=s,
+        input_signs=su,
+        u_lo=u_lo,
+        u_hi=u_hi,
+        n_valid=int(n_valid),
+    )
 
 
 # ----------------------------------------------------------------- embedding envelope
@@ -412,8 +441,8 @@ class BoxEnvelope:
         if self.n_boxes == 0:
             return out
         for s in range(0, len(x), 2048):
-            xs = x[s:s + 2048, None, :]
-            out[s:s + 2048] = np.all((self.lo[None] <= xs) & (xs <= self.hi[None]), 2).any(1)
+            xs = x[s : s + 2048, None, :]
+            out[s : s + 2048] = np.all((self.lo[None] <= xs) & (xs <= self.hi[None]), 2).any(1)
         return out
 
     def safe_input(self, x, u_desired=None) -> Optional[np.ndarray]:
@@ -443,16 +472,28 @@ def _cone_rates(delta, a, b):
     pos = (delta > 0)[:, None, :]
     bp = np.maximum(b, 0.0)[None]
     am = np.maximum(-a, 0.0)[None]
-    alpha_up = ad * np.where(pos, bp, am)   # upper cone from mu, growing towards nu
-    beta_up = ad * np.where(pos, am, bp)    # upper cone from nu, growing towards mu
-    alpha_lo = ad * np.where(pos, am, bp)   # -(lower cone) from mu
+    alpha_up = ad * np.where(pos, bp, am)  # upper cone from mu, growing towards nu
+    beta_up = ad * np.where(pos, am, bp)  # upper cone from nu, growing towards mu
+    alpha_lo = ad * np.where(pos, am, bp)  # -(lower cone) from mu
     beta_lo = ad * np.where(pos, bp, am)
     return alpha_up, beta_up, alpha_lo, beta_lo
 
 
-def embedding_envelope(X, Xn, U=None, jx_lo=None, jx_hi=None, ju_lo=None, ju_hi=None,
-                       w_lo=None, w_hi=None, x_lo=None, x_hi=None, pairs=None,
-                       chunk: int = 20_000) -> BoxEnvelope:
+def embedding_envelope(
+    X,
+    Xn,
+    U=None,
+    jx_lo=None,
+    jx_hi=None,
+    ju_lo=None,
+    ju_hi=None,
+    w_lo=None,
+    w_hi=None,
+    x_lo=None,
+    x_hi=None,
+    pairs=None,
+    chunk: int = 20_000,
+) -> BoxEnvelope:
     """Certified safe envelope of a nonlinear system with bounded Jacobians, from data.
 
     Parameters
@@ -501,8 +542,8 @@ def embedding_envelope(X, Xn, U=None, jx_lo=None, jx_hi=None, ju_lo=None, ju_hi=
     x_lo = _vec(x_lo, n, "x_lo", -np.inf)
     x_hi = _vec(x_hi, n, "x_hi", np.inf)
     width = w_hi - w_lo
-    y_up = Xn + width   # f(x_k) + w <= x_k+ - w_lo + w_hi
-    y_lo = Xn - width   # f(x_k) + w >= x_k+ - w_hi + w_lo
+    y_up = Xn + width  # f(x_k) + w <= x_k+ - w_lo + w_hi
+    y_lo = Xn - width  # f(x_k) + w >= x_k+ - w_hi + w_lo
     # a box contains both endpoints, so each endpoint's successor bound must fit in it
     W = np.hstack([X, U])
 
@@ -514,7 +555,7 @@ def embedding_envelope(X, Xn, U=None, jx_lo=None, jx_hi=None, ju_lo=None, ju_hi=
     n_pairs = len(first)
     out_lo, out_hi, out_ulo, out_uhi, out_p = [], [], [], [], []
     for s in range(0, len(first), chunk):
-        i, j = first[s:s + chunk], second[s:s + chunk]
+        i, j = first[s : s + chunk], second[s : s + chunk]
         lo = np.minimum(X[i], X[j])
         hi = np.maximum(X[i], X[j])
         ok = np.all(lo >= x_lo, 1) & np.all(hi <= x_hi, 1)
@@ -524,7 +565,7 @@ def embedding_envelope(X, Xn, U=None, jx_lo=None, jx_hi=None, ju_lo=None, ju_hi=
             continue
         delta = W[j] - W[i]
         au, bu, al, bl = _cone_rates(delta, a, b)
-        g_hi = max_min_cones(y_up[i], y_up[j], au, bu)          # (P, n)
+        g_hi = max_min_cones(y_up[i], y_up[j], au, bu)  # (P, n)
         g_lo = -max_min_cones(-y_lo[i], -y_lo[j], al, bl)
         ok = np.all((g_hi <= hi) & (g_lo >= lo), axis=1)
         if not ok.any():
@@ -537,8 +578,9 @@ def embedding_envelope(X, Xn, U=None, jx_lo=None, jx_hi=None, ju_lo=None, ju_hi=
         out_p.append(np.stack([i, j], 1))
     if out_lo:
         cat = np.concatenate
-        return BoxEnvelope(cat(out_lo), cat(out_hi), cat(out_ulo), cat(out_uhi), cat(out_p),
-                           n_pairs)
+        return BoxEnvelope(
+            cat(out_lo), cat(out_hi), cat(out_ulo), cat(out_uhi), cat(out_p), n_pairs
+        )
     z = np.zeros((0, n))
     zu = np.zeros((0, m))
     return BoxEnvelope(z, z.copy(), zu, zu.copy(), np.zeros((0, 2), int), n_pairs)

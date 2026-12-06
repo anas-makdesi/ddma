@@ -54,9 +54,15 @@ class SafetyFilterWrapper(gym.Wrapper):
     ``outside_domain``; :attr:`n_steps`, :attr:`n_filtered` count over the wrapper's life.
     """
 
-    def __init__(self, env, controller: Controller,
-                 state_fn: Optional[Callable] = None, penalty: float = 0.0,
-                 outside: str = "pass", reset_in_domain: bool = True):
+    def __init__(
+        self,
+        env,
+        controller: Controller,
+        state_fn: Optional[Callable] = None,
+        penalty: float = 0.0,
+        outside: str = "pass",
+        reset_in_domain: bool = True,
+    ):
         super().__init__(env)
         if outside not in ("pass", "raise"):
             raise ValueError("outside must be 'pass' or 'raise'")
@@ -104,11 +110,13 @@ class SafetyFilterWrapper(gym.Wrapper):
         corr = float(np.linalg.norm(s - u))
         filtered = corr > 0.0
         obs, reward, terminated, truncated, info = self.env.step(
-            s.astype(np.asarray(action).dtype if hasattr(action, "dtype") else float))
+            s.astype(np.asarray(action).dtype if hasattr(action, "dtype") else float)
+        )
         self.n_steps += 1
         self.n_filtered += int(filtered)
-        info = dict(info, safe_action=s, filtered=filtered, correction=corr,
-                    outside_domain=not inside)
+        info = dict(
+            info, safe_action=s, filtered=filtered, correction=corr, outside_domain=not inside
+        )
         if self.penalty:
             reward = reward - self.penalty * corr
         return obs, reward, terminated, truncated, info
@@ -144,7 +152,8 @@ class CruiseControlEnv(gym.Env):
         self.init_lo, self.init_hi = np.array(init_lo, float), np.array(init_hi, float)
         self.action_space = spaces.Box(-3.0, 3.0, shape=(1,), dtype=np.float32)
         self.observation_space = spaces.Box(
-            np.array([0.0, 0.0, -10.0], np.float32), np.array([80.0, 40.0, 10.0], np.float32))
+            np.array([0.0, 0.0, -10.0], np.float32), np.array([80.0, 40.0, 10.0], np.float32)
+        )
         self.state = np.zeros(2)
         self._k = 0
         self._dh = 0.0

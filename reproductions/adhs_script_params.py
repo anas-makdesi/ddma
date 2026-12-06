@@ -3,6 +3,7 @@ data inputs in [-4, 4], inner partition points linspace(-80,-20,29), linspace(15
 linspace(-21.5,-18.5,19), linspace(-3,3,13), and the script's criterion R_F: state-input
 pairs whose cell or successor touches an outer (unbounded) cell are skipped; successor
 volume = span of the successor cells."""
+
 import numpy as np
 from common import save
 
@@ -22,8 +23,11 @@ def edges(lo, hi, pts):
     return np.concatenate(([lo], pts, [hi]))
 
 
-Xe = [edges(-100, 0, np.linspace(-80, -20, 29)), edges(10, 30, np.linspace(15, 25, 29)),
-      edges(-22, -18, np.linspace(-21.5, -18.5, 19))]
+Xe = [
+    edges(-100, 0, np.linspace(-80, -20, 29)),
+    edges(10, 30, np.linspace(15, 25, 29)),
+    edges(-22, -18, np.linspace(-21.5, -18.5, 19)),
+]
 Ue = [edges(-4, 4, np.linspace(-3, 3, 13))]
 joint = RectangularPartition(Xe + Ue)
 

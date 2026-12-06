@@ -57,9 +57,7 @@ def naive_safety(a, safe):
     while True:
         keep = W_.copy()
         for q in np.flatnonzero(W_):
-            ok = any(
-                a.enabled[q, p] and np.all(W_[a.successors(q, p)]) for p in range(a.n_inputs)
-            )
+            ok = any(a.enabled[q, p] and np.all(W_[a.successors(q, p)]) for p in range(a.n_inputs))
             keep[q] = ok
         if np.array_equal(keep, W_):
             return W_
@@ -191,8 +189,9 @@ def test_safety_filter(abstraction):
 
 def test_lazy_abstraction_gives_the_same_controller(abstraction):
     a = abstraction
-    lazy = SymbolicAbstraction(a.X, a.U, a.sim_map, g_bounds=affine_bounds(A_G),
-                               features=a.features, lazy=True)
+    lazy = SymbolicAbstraction(
+        a.X, a.U, a.sim_map, g_bounds=affine_bounds(A_G), features=a.features, lazy=True
+    )
     assert lazy.first is None and lazy.enabled is None
     q, p = 123, 4
     np.testing.assert_array_equal(lazy.successors(q, p), a.successors(q, p))

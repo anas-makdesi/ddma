@@ -128,8 +128,11 @@ class MinimalSimulatingMap:
         ):
             raise ValueError("maps must share disturbance bounds and sign pattern")
         return MinimalSimulatingMap(
-            np.vstack([self.Z, other.Z]), np.vstack([self.Y, other.Y]),
-            self.d_lo, self.d_hi, self.signs,
+            np.vstack([self.Z, other.Z]),
+            np.vstack([self.Y, other.Y]),
+            self.d_lo,
+            self.d_hi,
+            self.signs,
         )
 
     def is_consistent(self, tol: float = 1e-12) -> bool:
