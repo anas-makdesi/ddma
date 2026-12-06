@@ -101,13 +101,20 @@ its finite abstraction if it builds one, and a **guarantee summary**: the claim
 (`model_containment`, `controlled_invariance`, ...), the relation it rests on if any, the
 confidence ($1$ for deterministic, $1 - \beta$ for probabilistic, none if a worst-case
 claim rests on estimated assumptions), the assumptions and the sources. A guarantee without
-a source is reported as new and unproven. The harness adds `runtime_s`.
+a source is reported as new and unproven. The harness adds `runtime_s`. The built-in
+methods build this summary with `GuaranteeSummary.from_guarantee` from the core
+guarantee of the object they return, over its whole chain (assumptions, sources and
+theory-register IDs of every guarantee it depends on), so the table and the object agree.
 
 ```{note}
 Assumptions that the methods need but the benchmark records do not hold yet (monotonicity
 signs, Jacobian bounds, the disturbance in state units) are kept in
 `ddma.comparison.knowledge`, each with where it comes from, until the core records of
-roadmap M1 carry assumptions. Assume-guarantee entries (`acc3d_*`) are not compared yet.
+roadmap M1 carry assumptions. A discrete-time linear entry (`thermal_two_zone`) gets its
+exact knowledge from the system: Jacobian $(A, B)$, the box hull of $E W$. An entry can be
+excluded with a reason: `acc_force_ifac` is, because its published certificate does not
+hold (see the erratum on the entry). Assume-guarantee entries (`acc3d_*`) are not compared
+yet.
 ```
 
 ## The quick comparison
@@ -137,7 +144,13 @@ Markdown(res.to_markdown())
 The quick preset is small so that it runs on every CI build in seconds. `preset="full"`
 (about a minute and a half) is closer to the experiments of the sources; run it with
 `python -m ddma.comparison --preset full` or `pytest -m slow`; add `--show-skipped` to list
-the runs that did not apply, with the reason. The one-step checks use up to
+the runs that did not apply, with the reason.
+
+One run is one draw of data and test points, and some results move a lot between draws
+(on `acc2d_l4dc` the safe set fraction of `ddma.symbolic.monotone` ranges from 0 to 0.555
+over seeds 0 to 4 at the quick size). `compare(..., seeds=range(5))` (command line:
+`--seeds 5`) runs everything once per seed, and the tables then show each metric as
+median [min, max] over the seeds. The one-step checks use up to
 `Budget.options["n_check"]` states (default 2,000).
 
 ## Adding a method

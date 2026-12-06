@@ -7,6 +7,8 @@ invariant sets for safety specifications).
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from ..core import is_discrete_time, is_static_map
@@ -34,6 +36,8 @@ def _needs(*what):
             if b.spec.kind != "safety":
                 return f"needs a safety specification (entry has {b.spec.kind!r})"
         k = knowledge(b)
+        if k.excluded and ({"signs", "jacobian", "lower_closed"} & set(what)):
+            return f"excluded: {k.excluded}"
         if "signs" in what and k.signs is None:
             return "needs monotonicity signs (entry is not known to be monotone)"
         if "jacobian" in what and k.J_lo is None:
@@ -87,12 +91,14 @@ def _grid(lo, hi, cells, ctx):
     )
 
 
-def _sign_flips(signs, results=()) -> dict:
-    """Summary fields for a sign pattern: one other than all +1 also rests on the change of
-    variables of R-0019, as in :func:`ddma.core.model_guarantee`."""
-    if signs is not None and np.any(np.asarray(signs) != 1):
-        return {"results": tuple(results) + ("R-0019",)}
-    return {"results": tuple(results)}
+def _summary(guarantee, claim=None) -> GuaranteeSummary:
+    """The harness summary of the core guarantee of the object the run returns, so that the
+    table and the object agree (M1 review, finding H4). ``claim`` overrides the claim key:
+    the symbolic controllers' core claim is ``specification_satisfied`` (safety), shown
+    here as ``controlled_invariance`` so that all invariant-set methods share one key (M0
+    review, judgement call 2, open)."""
+    g = GuaranteeSummary.from_guarantee(guarantee)
+    return g if claim is None else replace(g, claim=claim)
 
 
 # ----------------------------------------------------------------------------- model task
@@ -114,12 +120,7 @@ def _msm(b, ctx):
     X, U, Y = ctx.data(min(ctx.budget.n_data, ctx.budget.options.get("msm_points", 20_000)))
     Z = np.hstack([X, U])
     m = MinimalSimulatingMap(Z, Y, k.w_lo, k.w_hi, signs=k.signs)
-    g = GuaranteeSummary(
-        "model_containment",
-        assumptions=("monotone", "disturbance_bounds"),
-        sources=(Citation(TAC, "Thm. 1"),),
-        **_sign_flips(k.signs, ("R-0023",)),
-    )
+    g = _summary(m.guarantee)
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
     return Outcome(g, m, n, "data points", note)
@@ -140,12 +141,7 @@ def _psm(b, ctx):
     D = b.sets["Z"]
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     m = PartitionedSimulatingMap.from_data(Z, Y, P, k.w_lo, k.w_hi, signs=k.signs)
-    g = GuaranteeSummary(
-        "model_containment",
-        assumptions=("monotone", "disturbance_bounds"),
-        sources=(Citation(TAC, "Thm. 2"),),
-        **_sign_flips(k.signs, ("R-0024",)),
-    )
+    g = _summary(m.guarantee)
     return Outcome(g, m, {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
 
 
@@ -193,11 +189,7 @@ def _register_bdm(method, number, location):
             J_lo[:, :n_out], J_hi[:, :n_out], J_lo[:, n_out:], J_hi[:, n_out:],
             k.w_lo, k.w_hi, method=method,
         )  # fmt: skip
-        g = GuaranteeSummary(
-            "model_containment",
-            assumptions=("jacobian_bounds", "disturbance_bounds"),
-            sources=(Citation(THESIS, location),),
-        )
+        g = _summary(model.guarantee)
         n = {"n_samples": len(Z), "representation_size": P.n_cells}
         return Outcome(g, _MapBounds(model, n_out), n, "cells")
 
@@ -224,11 +216,7 @@ def _growth(b, ctx):
     D = b.sets["Z"]
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     m = GrowthMap.from_data(Z, Y[:, 0], P, k.J_lo[0], k.J_hi[0], k.w_lo[0], k.w_hi[0])
-    g = GuaranteeSummary(
-        "model_containment",
-        assumptions=("jacobian_bounds", "disturbance_bounds"),
-        sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10"),),
-    )
+    g = _summary(m.guarantee)
     return Outcome(g, _Scalar(m), {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
 
 
@@ -315,14 +303,7 @@ def _sym_monotone(b, ctx):
         )
 
     res, m = _symbolic(b, ctx, model)
-    g = GuaranteeSummary(
-        "controlled_invariance",
-        relation="alternating_simulation",
-        relation_left="abstract",
-        assumptions=("monotone", "disturbance_bounds"),
-        sources=(Citation(TAC, "Thm. 2, Thm. 3"),),
-        **_sign_flips(k.signs, ("R-0001", "R-0002", "R-0003", "R-0005", "R-0024")),
-    )
+    g = _summary(res.controller.guarantee, "controlled_invariance")
     return Outcome(g, res, m, "winning cells")
 
 
@@ -348,15 +329,7 @@ def _sym_bdm(b, ctx):
         )  # fmt: skip
 
     res, m = _symbolic(b, ctx, model)
-    g = GuaranteeSummary(
-        "controlled_invariance",
-        relation="alternating_simulation",
-        relation_left="abstract",
-        assumptions=("jacobian_bounds", "disturbance_bounds"),
-        sources=(Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),),
-        unproven=True,
-        results=("R-0002", "R-0005", "R-0010"),
-    )
+    g = _summary(res.controller.guarantee, "controlled_invariance")
     notes = (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
         "is new, unproven (R-0010)",
@@ -385,48 +358,46 @@ def _needs_scipy(b):
         "n_lp_pairs": "options, default 5,000",
         "n_w_pairs": "options, default 100,000 (step-2 pairs in all; Prop. 9 counts only "
         "the disjoint matching, N = floor(K''/2))",
+        "beta": "options, default 1e-3 (the confidence parameter of the estimated-bounds "
+        "record, Prop. 9; it changes no table entry, since the claim is conditional)",
     },
     description="as ddma.symbolic.bounded_derivatives, with Jacobian and disturbance bounds "
     "estimated from the same data (TAC 2024, Sec. IV)",
 )
 def _sym_bdm_est(b, ctx):
     from .. import BoundedDerivativeModel, estimate_derivative_bounds
+    from ..core import estimated_bounds_assumptions
+    from ..core._views import default_model_assumptions
 
     n = b.system.n_x
     k = knowledge(b)
     X, U, Xn = ctx.data()
     opts = ctx.budget.options
-    a_lo, a_hi, w = estimate_derivative_bounds(
+    a_lo, a_hi, w, info = estimate_derivative_bounds(
         np.hstack([X, U]), Xn, int(opts.get("n_lp_pairs", 5_000)),
         int(opts.get("n_w_pairs", 100_000)), rng=ctx.rng("estimate-bounds"),
-        w_weight=float(opts.get("w_weight", 50.0)),
+        w_weight=float(opts.get("w_weight", 50.0)), full_output=True,
     )  # fmt: skip
+    # the model carries the estimated-bounds records, so its guarantee (and the
+    # controller's) is conditional, as the summary is (M1 review, H4 / D1)
+    records = estimated_bounds_assumptions(
+        info["n_scenarios"], float(opts.get("beta", 1e-3)), n, a_lo, a_hi, w
+    )
 
     def model(X, U, Xn, joint):
-        return BoundedDerivativeModel.from_data(
+        mdl = BoundedDerivativeModel.from_data(
             X, U, Xn, joint, a_lo[:, :n], a_hi[:, :n], a_lo[:, n:], a_hi[:, n:], -w, w,
             features=k.features, method="growth",
         )  # fmt: skip
+        # the estimated records replace the given Jacobian and disturbance bounds; the
+        # model's other assumptions (sparsity of features, a known part) stay
+        given = default_model_assumptions(mdl)
+        keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
+        mdl.assumption_records = records + keep
+        return mdl
 
     res, m = _symbolic(b, ctx, model)
-    g = GuaranteeSummary(
-        "controlled_invariance",
-        relation="alternating_simulation",
-        relation_left="abstract",
-        confidence=None,
-        conditional=True,
-        assumptions=(
-            "jacobian_bounds (estimated)",
-            "disturbance_bounds (estimated)",
-            "sparsity (prior: features)",
-        ),
-        sources=(
-            Citation(TAC, "Sec. IV, Prop. 9"),
-            Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3"),
-        ),
-        unproven=True,
-        results=("R-0002", "R-0005", "R-0008", "R-0010", "R-0015"),
-    )
+    g = _summary(res.controller.guarantee, "controlled_invariance")
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
         "that a fresh pair of samples violates the growth inequality, not the bounds "
@@ -462,13 +433,7 @@ def _mono_env(b, ctx):
             "coordinate flips applied (the source treats a monotone increasing system): "
             "new, unproven (R-0022)",
         )
-    g = GuaranteeSummary(
-        "controlled_invariance",
-        assumptions=("monotone", "disturbance_bounds"),
-        sources=(Citation(SYNTH, "Thm. 1"),),
-        unproven=bool(np.any(s != 1)),
-        results=("R-0022",) if np.any(s != 1) else (),
-    )
+    g = _summary(env.guarantee)
     return Outcome(
         g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes
     )
@@ -493,17 +458,7 @@ def _emb_env(b, ctx):
         k.w_lo, k.w_hi, x_lo=S.lo, x_hi=S.hi,
     )  # fmt: skip
     disturbed = bool(np.any(k.w_lo != 0) or np.any(k.w_hi != 0))
-    cite = (Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2"),)
-    g = GuaranteeSummary(
-        "controlled_invariance",
-        relation="alternating_simulation",
-        relation_left="abstract",
-        assumptions=("jacobian_bounds", "disturbance_bounds")
-        if disturbed
-        else ("jacobian_bounds",),
-        sources=() if disturbed else cite,
-        results=("R-0018",) if disturbed else (),
-    )
+    g = _summary(env.guarantee)  # no relation: no abstraction is built (M1 review, H4)
     notes = ()
     if disturbed:
         notes = (

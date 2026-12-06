@@ -20,7 +20,7 @@ import math
 import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
@@ -64,7 +64,8 @@ class GuaranteeSummary:
     - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
       (estimated without a formal bound).
     - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
-    - ``sources``: where the claim is proven; empty means new and unproven.
+    - ``sources``: where the claim and what it rests on are proven (for a summary of a
+      core guarantee, the union over its chain); empty means new and unproven.
     - ``relation_left``: ``"abstract"`` or ``"concrete"``, the system written on the left of
       the relation symbol (core ``Relation.left``). A bare kind cannot tell an upper from a
       lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
@@ -103,11 +104,25 @@ class GuaranteeSummary:
 
     @classmethod
     def from_guarantee(cls, guarantee, relation=None) -> GuaranteeSummary:
-        """The summary of a core :class:`ddma.core.Guarantee`; ``relation`` is the
-        :class:`ddma.core.Relation` the result rests on, if any (by default the relation
-        of a ``RelationHolds`` claim)."""
+        """The summary of a core :class:`ddma.core.Guarantee`.
+
+        ``relation`` is the :class:`ddma.core.Relation` the result rests on, if any; by
+        default the relation of the first ``RelationHolds`` claim in the chain
+        (``guarantee.chain()``: the guarantee and those it depends on). ``assumptions``,
+        ``confidence``, ``sources``, ``results`` and ``unproven`` cover the whole chain:
+        ``sources`` and ``results`` are the unions (in chain order, each once) over the
+        guarantees of the chain and their assumptions, and ``unproven`` says that some
+        guarantee of the chain is new, unproven.
+        """
+        chain = guarantee.chain()
         if relation is None:
-            relation = getattr(guarantee.claim, "relation", None)
+            for g in chain:
+                relation = getattr(g.claim, "relation", None)
+                if relation is not None:
+                    break
+        assumptions = guarantee.all_assumptions()
+        sources = [c for g in chain for c in g.sources]
+        sources += [a.source for a in assumptions if getattr(a, "source", None) is not None]
         prec = None if relation is None else relation.precision
         eps = 0.0 if prec is None else prec.epsilon
         return cls(
@@ -115,14 +130,14 @@ class GuaranteeSummary:
             relation=None if relation is None else relation.kind,
             confidence=guarantee.overall_confidence(),
             conditional=guarantee.conditional(),
-            assumptions=tuple(a.name for a in guarantee.all_assumptions()),
-            sources=tuple(Citation(s.key, s.location) for s in guarantee.sources),
+            assumptions=tuple(a.name for a in assumptions),
+            sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
             relation_left=None if relation is None else relation.left,
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
-            unproven=guarantee.status == "new_unproven",
-            results=tuple(guarantee.results),
+            unproven=any(g.status == "new_unproven" for g in chain),
+            results=tuple(dict.fromkeys(r for x in (*chain, *assumptions) for r in x.results)),
         )
 
     @property
@@ -663,6 +678,7 @@ def compare(
     preset: str = "quick",
     raise_errors: bool = False,
     progress: Callable[[Run], None] | None = None,
+    seeds: Sequence[int] | None = None,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -671,9 +687,18 @@ def compare(
     :class:`Budget` for all entries or a mapping from ID to budget; entries not in the
     mapping use the preset (``"quick"``, the CI size, or ``"full"``) from
     :func:`default_budget`. All methods on one entry share one data draw.
+
+    ``seeds``: run everything once per seed (the budget's ``seed`` replaced), so that the
+    tables show the spread over data draws and test points: :meth:`Results.table` then
+    gives the median and the range of each metric (M1 review, finding H5). By default
+    each entry runs once with its budget's seed.
     """
     from .. import benchmarks as _bm
 
+    if seeds is not None:
+        seeds = [int(x) for x in seeds]
+        if not seeds:
+            raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
     ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
     runs = []
@@ -682,12 +707,13 @@ def compare(
             budget = budgets
         else:
             budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
-        ctx = Context(b, budget)
-        for m in ms:
-            r = run_method(m, b, context=ctx, raise_errors=raise_errors)
-            runs.append(r)
-            if progress is not None:
-                progress(r)
+        for seed in [budget.seed] if seeds is None else seeds:
+            ctx = Context(b, replace(budget, seed=seed))
+            for m in ms:
+                r = run_method(m, b, context=ctx, raise_errors=raise_errors)
+                runs.append(r)
+                if progress is not None:
+                    progress(r)
     return Results(tuple(runs))
 
 
@@ -796,14 +822,39 @@ class Results:
         """``(header, rows)`` of the successful runs of ``task`` on ``benchmark``.
 
         Default columns: the method, every metric any of these runs reported (registered
-        metrics first, in table order), and the guarantee.
+        metrics first, in table order), and the guarantee. One row per method: when a
+        method has several runs (several seeds, see :func:`compare`), a numeric cell is a
+        :class:`Spread` (median, min, max over the runs that report it), and the guarantee
+        says in how many runs it was vacuous or refuted.
         """
         runs = [r for r in self.ok(task) if r.benchmark == benchmark]
         if columns is None:
             seen = {k for r in runs for k in r.metrics}
             columns = [m for m in _METRICS if m in seen] + sorted(seen - set(_METRICS))
         header = ["method", *columns, "guarantee"]
-        rows = [[r.method, *[r.metrics.get(c) for c in columns], r.guarantee_label()] for r in runs]
+        groups: dict[str, list[Run]] = {}
+        for r in runs:
+            groups.setdefault(r.method, []).append(r)
+        n_all: dict[str, int] = {}
+        for r in self.runs:
+            if r.task == task and r.benchmark == benchmark:
+                n_all[r.method] = n_all.get(r.method, 0) + 1
+        rows = []
+        for name, rs in groups.items():
+            n = n_all.get(name, len(rs))
+            if n == 1:
+                r = rs[0]
+                rows.append([name, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
+                continue
+            labels = list(dict.fromkeys(r.guarantee_label().split("; ")[0] for r in rs))
+            label = labels[0] if len(labels) == 1 else " | ".join(labels) + " (differs by run)"
+            if len(rs) < n:
+                label += f"; ok in {len(rs)}/{n} runs"
+            for what in ("vacuous", "refuted"):
+                k = sum(1 for r in rs if getattr(r, what))
+                if k:
+                    label += f"; {what} in {k}/{len(rs)} runs"
+            rows.append([name, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
     def to_markdown(
@@ -848,18 +899,82 @@ class Results:
 
     def coverage(self) -> str:
         """Markdown matrix of methods (rows) by benchmarks (columns): ``ok``, ``error`` or
-        ``-`` (does not apply)."""
+        ``-`` (does not apply); with several runs per cell (seeds) and mixed outcomes,
+        each status with its count, e.g. ``ok 4/5, error 1/5``."""
         bms = list(dict.fromkeys(r.benchmark for r in self.runs))
         ms = list(dict.fromkeys(r.method for r in self.runs))
-        cell = {(r.method, r.benchmark): r.status for r in self.runs}
+        statuses: dict[tuple[str, str], list[str]] = {}
+        for r in self.runs:
+            statuses.setdefault((r.method, r.benchmark), []).append(r.status)
         sym = {"ok": "ok", "error": "error", "not_applicable": "-"}
+
+        def mark(st):
+            if not st:
+                return ""
+            if len(set(st)) == 1:
+                return sym.get(st[0], st[0])
+            return ", ".join(f"{sym.get(x, x)} {st.count(x)}/{len(st)}" for x in dict.fromkeys(st))
+
         out = ["| method | task | " + " | ".join(f"`{b}`" for b in bms) + " |"]
         out.append("|---|---|" + "---|" * len(bms))
         task = {r.method: r.task for r in self.runs}
         for m in ms:
-            row = [sym.get(cell.get((m, b)), "") for b in bms]
+            row = [mark(statuses.get((m, b), [])) for b in bms]
             out.append(f"| {m} | {task[m]} | " + " | ".join(row) + " |")
         return "\n".join(out) + "\n"
+
+
+def _cell(values):
+    """One table cell for the values of a metric over several runs: a :class:`Spread` for
+    numbers, the common value when all runs agree, else ``"varies"``."""
+    sp = Spread.of(values)
+    if sp is not None:
+        return sp
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None
+    return vals[0] if all(v == vals[0] for v in vals) else "varies"
+
+
+@dataclass(frozen=True)
+class Spread:
+    """Median, minimum and maximum of one metric over several runs (seeds), and how many
+    runs gave a finite value. Shown as ``median [min, max]``, followed by ``(n = k)``
+    when only ``k`` of the runs gave one (missing, NaN or infinite values are left out)."""
+
+    median: float
+    min: float
+    max: float
+    n: int
+    of_runs: int = 0
+
+    @classmethod
+    def of(cls, values):
+        """The spread of the numeric values (``None`` and booleans ignored); ``None`` if
+        there is none."""
+        nums = [
+            x
+            for x in values
+            if isinstance(x, (int, float, np.integer, np.floating))
+            and not isinstance(x, (bool, np.bool_))
+        ]
+        v = [float(x) for x in nums if math.isfinite(float(x))]
+        if not v:
+            return None
+        med = float(np.median(v))
+        if all(isinstance(x, (int, np.integer)) for x in nums):
+            # counts stay counts in the table (a median of an even number may be .5)
+            med = int(med) if med.is_integer() else med
+            return cls(med, int(min(v)), int(max(v)), len(v), len(values))
+        return cls(med, min(v), max(v), len(v), len(values))
+
+    def __str__(self) -> str:
+        s = _fmt(self.median)
+        if self.min != self.max:
+            s += f" [{_fmt(self.min)}, {_fmt(self.max)}]"
+        if self.of_runs and self.n < self.of_runs:
+            s += f" (n = {self.n})"
+        return s
 
 
 def _label(name: str) -> str:
@@ -870,6 +985,8 @@ def _label(name: str) -> str:
 def _fmt(v) -> str:
     if v is None:
         return ""
+    if isinstance(v, Spread):
+        return str(v)
     if isinstance(v, (bool, np.bool_)):
         return "yes" if v else "no"
     if isinstance(v, (int, np.integer)):
@@ -895,6 +1012,7 @@ __all__ = [
     "PRESETS",
     "Results",
     "Run",
+    "Spread",
     "Task",
     "compare",
     "default_budget",
