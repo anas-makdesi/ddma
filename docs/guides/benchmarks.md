@@ -18,6 +18,7 @@ b = benchmarks.get("lorenz_tac")
 b.system(x, u, w)  # one step (or a batch of rows)
 b.system.simulate(x0, U, W)  # a trajectory
 X, U, Xnext = b.sample_data(rng, 10_000)  # data drawn as in the source
+data = b.sample_transitions(rng, 10_000)  # the same draw as a ddma.TransitionData (M1.4)
 b.source.key, b.source.location  # 'makdesi2024datadriven', 'Section V-C, eq. (40)'
 ```
 

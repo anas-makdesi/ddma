@@ -176,6 +176,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | any object with `successor_box(x_lo, x_hi, u_lo, u_hi)` (`core.BoxDynamics`, M1.2) | `ddma.box_dynamics(@(xlo, xhi, ulo, uhi) ...)` | same transitions; record and guarantee as Python |
 | `core.FiniteSet(points)` (M1.3) | `ddma.finite_set(points)` (handles `contains`, `index` 1-based, `sample`, `box_hull`). Rows are points in both; a Python 1-D array of k scalars is a MATLAB column, and a MATLAB row vector is one point | fields |
 | `FinitePointPartition(points)`; `index_of`, `cell`, `cells_meeting` (M1.3) | `ddma.point_partition(points)`; the same handles, 1-based | yes |
+| `TransitionData(X, U, Xnext, outputs=..., successor_outputs=...)` (M1.4); `.arrays()`, `.regression(g)`, `transitions_to_data(data, g=g)` | `ddma.transition_data(X, U, Xnext, 'outputs', ..., 'successor_outputs', ...)`; `ddma.transition_arrays(D)`, `ddma.transitions_to_data(D, [], [], g)`. Absent fields are `None` in Python and `[]` in MATLAB; a Python 1-D array of N scalars is a MATLAB column | fields (`reference_transition_data.json`) |
 | `SymbolicAbstraction(X, FinitePointPartition(points), model, ...)` (M1.3) | `ddma.abstraction(Xe, ddma.point_partition(points), S, ...)` | counts on shared deterministic data (`test_matlab_parity_counts`) |
 
 In MATLAB, `ddma.as_abstraction` gives `T_symb` the handles `enabled(q)` and
