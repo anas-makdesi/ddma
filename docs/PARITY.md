@@ -136,3 +136,12 @@ The examples use random data, so the two languages draw different samples and pr
 - **LP final steps** (`'lin_mono'`, `'lin_growth'`) and `estimate_derivative_bounds` need `linprog` (Optimization Toolbox) in MATLAB; Octave has `glpk` built in. The LP bounds are certified by weak duality in both languages, so they are sound whatever the solver.
 - **RL training** in MATLAB needs the Reinforcement Learning Toolbox; ddma's filter functions do not, and the MATLAB example runs without it.
 - **Compiled kernels**: Python builds them on install; MATLAB with `build_mex` (plain MATLAB code is used otherwise, with the same results). Both use threads (OpenMP) when the compiler supports it; the plain MATLAB code runs on one thread.
+
+## Benchmark suite
+
+| Python | MATLAB | Tested against Python |
+|---|---|---|
+| `ddma.benchmarks.ids(tag=)` | `ddma.benchmarks.ids(tag)` | same list |
+| `b = ddma.benchmarks.get(id)` (a `Benchmark` record) | `b = ddma.benchmarks.entry(id)` (a struct with the same fields) | dynamics ≤ 1e-12 relative, sets, tags and source exact (`matlab/tests/run_benchmark_tests.m`) |
+| `b.system(x, u, w)`, `b.system.simulate(x0, U, W)` | `b.system.dynamics(X, U, W)`, `ddma.benchmarks.simulate(b, x0, U, W)` | as above |
+| `Box(lo, hi)` | `ddma.benchmarks.box(lo, hi)` (struct with `lo`, `hi`) | exact |

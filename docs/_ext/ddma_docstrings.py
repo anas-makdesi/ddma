@@ -17,7 +17,9 @@ _FIELD = {"Parameters": "param", "Attributes": "ivar", "Returns": None}
 
 
 def _escape(line: str) -> str:
-    if "``" in line or line.lstrip().startswith(">>>"):
+    if line.lstrip().startswith(">>>"):
+        return line  # doctest code: no escaping
+    if "``" in line:
         # leave inline literals alone, escape only outside them
         parts = line.split("``")
         for i in range(0, len(parts), 2):
