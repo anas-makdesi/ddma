@@ -171,6 +171,27 @@ Problems found in the source; each is also logged in the project's literature er
 - The abstraction is a variant of Reissig et al.'s construction (local growth bound,
   disturbed centre successor); the source cites Reissig et al.'s theorem without the
   adaptation (see "Abstraction and relation").
+- Program (13) need not have a unique minimiser. The constraints of the pairs $l = \bar l$
+  bound only a weighted sum of each row of $\vartheta_1$ from below (weights $\bar w \tau$, a
+  plain row sum when the disturbance bounds are equal), and when they are the active ones
+  any split of that sum that meets the other constraints is optimal. The paper does not say
+  which minimiser is used, and the reach radius $\vartheta_1 (r + \bar w \tau)$ depends on
+  the split unless $r + \bar w \tau$ has equal components (square cells and equal
+  disturbance bounds). So different linear-programming solvers can give different
+  abstractions from the same data; each is sound under the same conditions, since each
+  minimiser satisfies the constraints. Found when porting to MATLAB: HiGHS (Python) and
+  GLPK (Octave) return the same optimal values but different matrices on the test data.
+
+## MATLAB
+
+The same method is in MATLAB (`ddma.lipschitz_bounds`, `ddma.subcell_points`,
+`ddma.bias_term`, `ddma.fit_growth_matrix`, `ddma.growth_bound`,
+`ddma.build_growth_bound_abstraction`, with both bias terms and the corrected one as the
+default). The abstraction struct has the fields of `ddma.abstraction`, so `ddma.safety` and
+`ddma.reach_avoid` take it. `matlab/tests/run_growth_bound_tests.m` checks the sub-cell
+points, bias terms, optimal values of the fitted matrices, reach boxes and transitions
+against Python on a deterministic simulator (the matrices themselves are compared through
+their optimal values, see "Known issues"), and soundness on random disturbances.
 
 ## In the comparison harness
 
@@ -202,5 +223,5 @@ bias of coordinates the disturbance does not enter (not in the source; not imple
 
 ## Not yet in ddma
 
-MATLAB version; grid optimisation (16); the vehicle of the case study as a benchmark entry
-and a reach-avoid task in the harness; Fig. 2.
+Grid optimisation (16); the vehicle of the case study as a benchmark entry and a
+reach-avoid task in the harness; Fig. 2.
