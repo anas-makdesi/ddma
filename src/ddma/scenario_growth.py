@@ -44,9 +44,12 @@ Two variants (``kind``):
   docs page). For s > 0 the proof needs a unique optimiser, which holds when every
   cell half-width is below 1.
 
-In both, the number of samples is N(zeta, beta / (|Q| |P|), q) (paper Eq. (6), Alg. 1
-line 4) with q the number of decision variables as in Thm. 1 (n^2 + n, or n when s = 0),
-the sample space has dimension n plus the number of non-zero entries of w_bar (paper
+In the paper variant the number of samples is N(zeta, beta / (|Q| |P|), q) (paper Eq. (6),
+Alg. 1 line 4) with q the number of decision variables as in Thm. 1 (n^2 + n). The corrected
+variant takes the least N for which the smaller of that count (q = n when s = 0) and the
+row-by-row count (:func:`pair_failure_bound`; R-0028) is at most beta / (|Q| |P|); for
+s = 0 that is N = ceil(ln(n |Q| |P| / beta) / -ln(1 - zeta)) in practice. In both, the
+sample space has dimension n plus the number of non-zero entries of w_bar (paper
 Remark 4), and g is the corner-ball probability of the uniform law on X_q x W.
 """
 
@@ -69,6 +72,8 @@ __all__ = [
     "binomial_tail",
     "scenario_sample_size",
     "scenario_violation_confidence",
+    "pair_failure_bound",
+    "pair_sample_size",
     "sample_dimension",
     "ball_radius_for_probability",
     "scenario_margin",
@@ -171,6 +176,54 @@ def scenario_sample_size(zeta: float, beta: float, q: int) -> int:
 def scenario_violation_confidence(n_samples: int, zeta: float, q: int) -> float:
     """1 - :func:`binomial_tail`: confidence that the scenario solution has violation <= zeta."""
     return 1.0 - binomial_tail(n_samples, zeta, q)
+
+
+def pair_failure_bound(
+    n_samples: int, zeta: float, n: int, kind: str = "corrected", row_sum_cap: float | None = 0.0
+) -> float:
+    """Bound on the probability that the growth bound of one (cell, input) pair fails.
+
+    ``n``: state dimension. ``kind="paper"``: :func:`binomial_tail` with q = n^2 + n
+    decision variables (Campi and Garatti 2008, Thm. 2.4; paper Thm. 1). ``kind="corrected"``
+    (R-0028, new, reviewed): the smaller of the joint count (q = n when the row-sum cap s is
+    0, else n^2 + n) and the row-by-row count, n times :func:`binomial_tail` with one
+    variable per row when s = 0 (that is n (1 - zeta)^N) and n + 1 variables per row
+    otherwise. The row count is valid because each row of the program can be treated alone.
+    """
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}")
+    if kind == "paper":
+        return binomial_tail(n_samples, zeta, n * n + n)
+    if row_sum_cap is None or float(row_sum_cap) < 0:
+        raise ValueError("kind='corrected' needs a non-negative row_sum_cap")
+    constant = float(row_sum_cap) == 0.0
+    joint = binomial_tail(n_samples, zeta, n if constant else n * n + n)
+    rows = n * binomial_tail(n_samples, zeta, 1 if constant else n + 1)
+    return float(min(joint, rows))
+
+
+def pair_sample_size(
+    zeta: float, beta: float, n: int, kind: str = "corrected", row_sum_cap: float | None = 0.0
+) -> int:
+    """The least N with :func:`pair_failure_bound` at most ``beta`` (one pair's share).
+
+    For ``kind="paper"`` this is :func:`scenario_sample_size` with q = n^2 + n. For
+    ``kind="corrected"`` with cap 0 and the usual small ``beta`` it equals
+    ceil(ln(n / beta) / -ln(1 - zeta)) (R-0028, new, reviewed).
+    """
+    if not 0.0 < beta < 1.0:
+        raise ValueError("beta must lie in (0, 1)")
+    hi = 1
+    while pair_failure_bound(hi, zeta, n, kind, row_sum_cap) > beta:
+        hi *= 2
+    lo = 1
+    while lo < hi:  # the bound is non-increasing in N
+        mid = (lo + hi) // 2
+        if pair_failure_bound(mid, zeta, n, kind, row_sum_cap) <= beta:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
 
 
 def sample_dimension(n: int, w_bar) -> int:
@@ -536,7 +589,8 @@ def build_scenario_abstraction(
     abstraction, split evenly over the |Q| |P| pairs (paper Alg. 1, line 4).
     ``n_samples``: fix N instead (beta is then recomputed from N by the union bound and
     may be 1, i.e. no guarantee). ``row_sum_cap`` (corrected only): bound s on the row sums
-    of Theta, default 0 (constant bound, n decision variables).
+    of Theta, default 0 (constant bound, n decision variables). N is
+    :func:`pair_sample_size` of beta / (|Q| |P|).
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
@@ -557,11 +611,11 @@ def build_scenario_abstraction(
         cap = 0.0 if row_sum_cap is None else float(row_sum_cap)
     q = n if cap == 0.0 else n * n + n
     if n_samples is None:
-        N = scenario_sample_size(zeta, beta / (n_cells * n_u), q)
+        N = pair_sample_size(zeta, beta / (n_cells * n_u), n, kind, cap)
         beta_total = float(beta)
     else:
         N = int(n_samples)
-        beta_total = min(1.0, n_cells * n_u * binomial_tail(N, zeta, q))
+        beta_total = min(1.0, n_cells * n_u * pair_failure_bound(N, zeta, n, kind, cap))
     gamma = scenario_margin(lipschitz.L, zeta, r, w_bar, kind, 0.0 if cap is None else cap)
 
     theta = np.zeros((n_cells, n_u, n, n))

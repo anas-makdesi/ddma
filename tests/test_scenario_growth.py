@@ -16,6 +16,8 @@ from ddma.scenario_growth import (  # noqa: E402
     build_scenario_abstraction,
     estimate_flow_lipschitz,
     fit_scenario_growth,
+    pair_failure_bound,
+    pair_sample_size,
     sample_cell,
     sample_dimension,
     scenario_margin,
@@ -156,7 +158,8 @@ def test_abstraction_contains_exact_reach_sets(kind, cap, q):
         simulate, X, inputs, wb, TAU, FlowLipschitz(true_lipschitz()), 0.01, 0.01, kind,
         np.random.default_rng(0), row_sum_cap=cap,
     )  # fmt: skip
-    assert ab.q == q and ab.n_samples == scenario_sample_size(0.01, 0.01 / 32, q)
+    assert ab.q == q and ab.n_samples == pair_sample_size(0.01, 0.01 / 32, 2, kind, cap or 0.0)
+    assert ab.n_samples <= scenario_sample_size(0.01, 0.01 / 32, q)
     if kind == "corrected" and cap is None:
         assert np.all(ab.theta == 0)
     # exact reach radius of a cell around the nominal successor: |P| r + |G| w_bar
@@ -188,7 +191,8 @@ def test_estimated_constant_makes_guarantee_conditional_and_fixed_n():
         rng=np.random.default_rng(0), n_samples=100,
     )  # fmt: skip
     assert ab.n_samples == 100
-    assert ab.beta == pytest.approx(min(1.0, 4 * binomial_tail(100, 0.05, 2)))
+    assert ab.beta == pytest.approx(4 * pair_failure_bound(100, 0.05, 2))
+    assert ab.beta == pytest.approx(4 * 2 * 0.95**100)  # the row-by-row count is the smaller
     assert ab.guarantee.conditional() and ab.guarantee.overall_confidence() is None
     assert ab.time.period == TAU
     with pytest.raises(ValueError):
@@ -260,3 +264,20 @@ def test_confidence_bound_of_r0028_is_met_and_tight():
     assert bound == pytest.approx(binomial_tail(N, zeta, 1))
     assert abs(fail - bound) < 0.01
     assert (z.max(1) + gamma / 2 < 2 * L * rho).mean() > 2 * bound
+
+
+def test_pair_sample_size_row_by_row_counts():
+    # DC-DC grid of the source: n = 2, 40,000 cells x 2 inputs, zeta = beta = 0.01
+    b = 0.01 / 80_000
+    assert pair_sample_size(0.01, b, 2) == 1651 == math.ceil(math.log(2 / b) / -math.log(0.99))
+    assert pair_sample_size(0.01, b, 2, "corrected", 1.0) == 2209
+    assert pair_sample_size(0.01, b, 2, "paper") == scenario_sample_size(0.01, b, 6) == 2784
+    assert scenario_sample_size(0.01, b, 2) == 1880
+    # the bound is the smaller of the joint and the row-by-row count
+    for N in (1, 5, 8, 40, 400):
+        joint, rows = binomial_tail(N, 0.1, 2), 2 * 0.9**N
+        assert pair_failure_bound(N, 0.1, 2) == pytest.approx(min(joint, rows))
+    assert pair_failure_bound(8, 0.1, 2) == pytest.approx(binomial_tail(8, 0.1, 2))  # joint wins
+    assert pair_failure_bound(400, 0.1, 2) == pytest.approx(2 * 0.9**400)  # rows win
+    with pytest.raises(ValueError):
+        pair_failure_bound(10, 0.1, 2, "corrected", None)
