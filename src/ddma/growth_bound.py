@@ -220,8 +220,10 @@ class GrowthBoundAbstraction:
     box is disabled (Reissig et al. 2017, the overflow convention of SCOTS).
 
     ``theta`` (n_cells, n_inputs, n, n) holds the fitted matrices, ``reach`` the reach-box
-    radii, ``center_succ`` the observed successors of the cell centres, and
-    ``n_samples`` the data used per pair (excluding the centre trajectory).
+    radii, ``center_succ`` the observed successors of the cell centres,
+    ``n_samples`` the data used per pair (excluding the centre trajectory), and
+    ``centre_samples`` whether the samples are the sub-cell centres (else arbitrary points
+    of the sub-cells, which the source's Thm. 2 does not cover).
     """
 
     X: RectangularPartition
@@ -239,6 +241,7 @@ class GrowthBoundAbstraction:
     n_samples: int
     time: Any = None
     lazy: bool = False
+    centre_samples: bool = True
 
     def __post_init__(self):
         if self.time is None:  # one abstract step per sampling period
@@ -291,9 +294,11 @@ class GrowthBoundAbstraction:
     def guarantee(self) -> Guarantee:
         """Feedback refinement from the sampled system to this abstraction.
 
-        Published for ``bias="paper"`` as far as the source goes, with the note that its
-        proof depends on paper Lemma 1; for ``bias="corrected"`` it rests on the new result
-        R-0027 (proof reviewed, not published), so its status is ``new_unproven``.
+        Published for ``bias="paper"`` with sub-cell centres as samples, as far as the
+        source goes, with the note that its proof depends on paper Lemma 1; with other
+        sample points the source does not cover it and its inequality (3) can fail, so the
+        status is ``new_unproven``. For ``bias="corrected"`` it rests on the new result
+        R-0027 (proof reviewed, not published), so its status is ``new_unproven`` too.
         """
         lam = Assumption(
             name="disturbance_bounds",
@@ -303,16 +308,22 @@ class GrowthBoundAbstraction:
         claim = RelationHolds(self.relation)
         assumptions = (self.lipschitz.assumption(), lam)
         if self.bias == "paper":
+            note = (
+                "Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the "
+                "fitted Theta can violate; see docs/methods/ajeleye2023.md."
+            )
+            if not self.centre_samples:
+                note += (
+                    " The samples are not the sub-cell centres: the source does not cover "
+                    "this case, and its growth-bound inequality (3) can fail (counterexample "
+                    "on that page), so this guarantee is unproven."
+                )
             return Guarantee(
                 claim,
                 assumptions,
                 sources=(SOURCE, FRR_SOURCE),
-                note=(
-                    "Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the "
-                    "fitted Theta can violate; with sample points other than sub-cell "
-                    "centres the growth-bound inequality (3) of the source can fail "
-                    "(counterexample in docs/methods/ajeleye2023.md)."
-                ),
+                status=None if self.centre_samples else "new_unproven",
+                note=note,
             )
         return Guarantee(
             claim,
@@ -322,9 +333,8 @@ class GrowthBoundAbstraction:
             results=("R-0027",),
             note=(
                 "Bias of ajeleye2023datadriven Eq. (14) replaced by a Theta-dependent "
-                "bound that does not need its Lemma 1: new result R-0027 (new, reviewed; "
-                "holds for every feasible Theta; proof not published). See "
-                "docs/methods/ajeleye2023.md."
+                "bound that does not need its Lemma 1: new, unproven (R-0027; proof "
+                "reviewed, not published). See docs/methods/ajeleye2023.md."
             ),
         )
 
@@ -410,6 +420,7 @@ def build_growth_bound_abstraction(
         first=first,
         last=last,
         n_samples=k**n,
+        centre_samples=rng is None,
     )
 
 

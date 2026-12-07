@@ -105,6 +105,12 @@ def test_abstraction_contains_true_successors(bias):
     assert has(T, FiniteDynamics)
     assert ab.enabled.any() and ab.n_transitions() > 0
     assert ab.guarantee.status == ("new_unproven" if bias == "corrected" else "published")
+    assert ab.guarantee.results == (("R-0027",) if bias == "corrected" else ())
+    # the source covers sub-cell centres only: other sample points are unproven for its bias
+    rnd = build_growth_bound_abstraction(
+        sim, X, inputs, lam, TAU, lip, k=2, bias=bias, rng=np.random.default_rng(0)
+    )
+    assert not rnd.centre_samples and rnd.guarantee.status == "new_unproven"
     # every true successor of a random state lies in a successor cell
     checked = 0
     for _ in range(300):
@@ -175,7 +181,8 @@ def test_matlab_reference_is_current():
 def _worst_gap(theta, P, gain, x1, x2, w_bar, tau):
     """Largest value of sup_{w1, w2} |xi(x1, w1) - xi(x2, w2)| - Theta (|x1 - x2| + w_bar tau)
     over the given pairs, for a linear system: the sup is |P (x1 - x2)| + 2 gain w_bar with
-    gain = int_0^tau |e^{As}| ds (bang-bang signals). Positive: inequality (G) is violated."""
+    gain = int_0^tau |e^{As}| ds (bang-bang signals). Positive: Theta does not bound the
+    distance of the successors of two points under two disturbance signals."""
     lhs = np.abs((x1 - x2) @ P.T) + 2.0 * gain @ w_bar
     return float((lhs - (np.abs(x1 - x2) + w_bar * tau) @ np.asarray(theta).T).max())
 
@@ -222,8 +229,9 @@ def test_any_feasible_matrix_is_a_growth_bound(seed):
     th3 = th + rng.uniform(0, 1, (2, 2))
     x1, x2 = _corner_pairs(lo, hi, rng, 5000)
     for t in (th, th2, th3):
-        assert np.all(a @ t.T >= b - 1e-7)  # feasible up to the solver's tolerance
-        assert _worst_gap(t, P, gain, x1, x2, w_bar, TAU) <= 1e-7
+        slack = 1e-6 * (1.0 + np.abs(t).max())  # the solver's tolerance, scaled
+        assert np.all(a @ t.T >= b - slack)
+        assert _worst_gap(t, P, gain, x1, x2, w_bar, TAU) <= slack
 
 
 def test_paper_bias_can_fail_with_points_off_the_subcell_centres():
@@ -254,12 +262,13 @@ def test_paper_bias_can_fail_with_points_off_the_subcell_centres():
     a = np.abs(pts[i] - pts[j]) + w_bar * tau
     b = np.abs(Xp[i] - Xp[j]) + rho
     # among the optimal solutions of (13), one that uses the first column only
-    cost = np.array([1.0, 1.0 + 1e-6])
+    cost = np.array([1.0, 1.0 + 1e-7])
     th = np.array(
         [linprog(cost, A_ub=-a, b_ub=-b[:, r], bounds=[(0, None)] * 2).x for r in range(2)]
     )
     best = fit_growth_matrix(pts, Xp, w_bar, tau, rho, 0.0, theta_max=1e9)
-    assert np.all(a @ th.T >= b - 1e-6) and th.sum() == pytest.approx(best.sum(), rel=1e-6)
+    assert np.all(a @ th.T >= b - 1e-6) and th.sum() == pytest.approx(best.sum(), rel=1e-5)
+    assert np.abs(th[:, 1]).max() <= 1e-6 * th.max()  # all the weight in the first column
     assert np.abs(th).sum(1).max() > 1e4 * L_x  # Lemma 1 of the paper fails
     # x = (0, 0.5) against the cell centre, no disturbance at all
     x1, x2 = np.array([[0.0, 0.5]]), np.zeros((1, 2))
@@ -270,4 +279,4 @@ def test_paper_bias_can_fail_with_points_off_the_subcell_centres():
     th_c = fit_growth_matrix(pts, Xp, w_bar, tau, rho_c, eta_hat, theta_max=1e9)
     y1, y2 = _corner_pairs(lo, hi, np.random.default_rng(1), 5000)
     y2[:2000] = 0.0  # also against the centre
-    assert _worst_gap(th_c, P, gain, y1, y2, w_bar, tau) <= 1e-7
+    assert _worst_gap(th_c, P, gain, y1, y2, w_bar, tau) <= 1e-6

@@ -181,8 +181,10 @@ vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and a reach radius about 6 % sm
 the paper's bias. The paper's bias is not covered by this argument: it lacks the term
 $2d\,\Theta\mathbf 1$.
 
-`bias="paper"` keeps (13)-(14) for reproduction (with $\hat\eta$ the sub-cell side); its
-guarantee is labelled *published* with a note that Thm. 2's proof rests on Lemma 1. Default
+`bias="paper"` keeps (13)-(14) for reproduction (with $\hat\eta$ the sub-cell side); with
+the sub-cell centres as samples its guarantee is labelled *published* with a note that
+Thm. 2's proof rests on Lemma 1, and with other sample points (which the source does not
+cover, see the counterexample in finding 2) it is labelled *new, unproven*. Default
 chosen by the maintainer on 2026-12-07: the corrected bias.
 
 ## Known issues
@@ -209,9 +211,10 @@ Problems found in the source; each is also logged in the project's literature er
   which minimiser is used, and the reach radius $\vartheta_1 (r + \bar w \tau)$ depends on
   the split unless $r + \bar w \tau$ has equal components (square cells and equal
   disturbance bounds). So different linear-programming solvers can give different
-  abstractions from the same data. For the corrected program each of them is sound
-  (R-0027 holds for every matrix that satisfies the constraints); for the paper's program
-  this is as unproven as Thm. 2. Found when porting to MATLAB: HiGHS (Python) and
+  abstractions from the same data. For the corrected program each of them is covered by
+  R-0027, which holds for every matrix that satisfies the constraints (up to the solver's
+  tolerance, which R-0027 does not cover); for the paper's program this is as unproven as
+  Thm. 2. Found when porting to MATLAB: HiGHS (Python) and
   GLPK (Octave) return the same optimal values but different matrices on the test data.
 
 ## MATLAB
@@ -230,7 +233,8 @@ their optimal values, see "Known issues"), and soundness on random disturbances.
 Registered as `ddma.symbolic.growth_bound` (corrected bias) and
 `ddma.symbolic.growth_bound.paper_bias` for the `invariant_set` task, on the simulator
 track: the method queries the sampled system at the sub-cell points and cell centres it
-chooses (`view.simulate`), with disturbances drawn by the harness, and needs the flow
+chooses (`view.simulate`; the sub-cell points are random, so the paper-bias method is
+labelled *new, unproven* there too), with disturbances drawn by the harness, and needs the flow
 bounds $L_x$, $L_w$, $\bar w$ as prior knowledge of the entry. It builds the abstraction
 on a uniform grid with the centres of the input grid as abstract inputs, then the maximal
 safety controller ({func}`ddma.growth_bound.safety_controller`: the greatest fixed point of
