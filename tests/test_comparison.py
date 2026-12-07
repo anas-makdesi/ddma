@@ -9,6 +9,7 @@ import pytest
 from ddma import benchmarks
 from ddma import comparison as cmp
 from ddma.comparison import _tasks
+from ddma.comparison._core import sampled_entry
 from ddma.core import Box as core_box
 from ddma.core import is_discrete_time
 
@@ -122,6 +123,9 @@ OK_RUNS = {
     # tests/test_comparison_sampled.py for a run on a test entry)
     "ddma.symbolic.growth_bound": 0,
     "ddma.symbolic.growth_bound.paper_bias": 0,
+    # the two maze entries; the quick preset's coarse grid wins no state (vacuous runs),
+    # tests/test_comparison_reach.py runs it on a small test entry
+    "ddma.symbolic.flow_bound": 2,
 }
 
 
@@ -903,7 +907,7 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
         if r.method in done or not r.method.startswith("ddma."):
             continue
         done.add(r.method)
-        b = benchmarks.get(r.benchmark)
+        b = sampled_entry(benchmarks.get(r.benchmark), r.budget)
         m = cmp.get_method(r.method)
         out = m.run(cmp.MethodView(b, m.access), cmp.MethodContext(cmp.Context(b, r.budget)))
         res = out.result

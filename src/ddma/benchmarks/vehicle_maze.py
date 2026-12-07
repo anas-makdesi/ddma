@@ -102,7 +102,7 @@ def dynamics(x, u, w):
     return vector_field(x, u) + np.asarray(w, dtype=float)
 
 
-def flow(x, u, tau):
+def flow(x, u, tau, w=None):
     """The exact solution at time ``tau`` of :math:`\\dot x = f(x, u)` with ``u`` constant
     (no disturbance), for batches ``x`` (K, 3) and one input ``u`` (2,) or a batch (K, 2).
 
@@ -110,21 +110,32 @@ def flow(x, u, tau):
     :math:`x_3(t) = x_3 + \\omega t`, and for :math:`\\omega \\ne 0`
     :math:`x_1(t) = x_1 + (s/\\omega)(\\sin(\\alpha + x_3(t)) - \\sin(\\alpha + x_3))`,
     :math:`x_2(t) = x_2 - (s/\\omega)(\\cos(\\alpha + x_3(t)) - \\cos(\\alpha + x_3))`;
-    for :math:`\\omega = 0` the motion is straight. Elementary integration of the source's
-    vector field (no source needed); used by the reproduction, not by the entries.
+    for :math:`\\omega = 0` the motion is straight. With a disturbance ``w`` (K, 3) or (3,)
+    held constant, :math:`\\dot x = f(x, u) + w`: :math:`\\omega` becomes
+    :math:`\\omega + w_3` and :math:`w_1 t`, :math:`w_2 t` are added. Elementary integration
+    of the source's vector field (no source needed); used by the reproduction and by the
+    comparison harness's sampler of the maze entries.
     """
     x = np.atleast_2d(np.asarray(x, dtype=float))
     u = np.broadcast_to(np.asarray(u, dtype=float), (x.shape[0], 2))
     alpha = np.arctan(np.tan(u[:, 1]) / 2.0)
     s = u[:, 0] / np.cos(alpha)
-    omega = u[:, 0] * np.tan(u[:, 1])
+    w = (
+        np.zeros((x.shape[0], 3))
+        if w is None
+        else np.broadcast_to(np.asarray(w, float), (x.shape[0], 3))
+    )
+    omega = u[:, 0] * np.tan(u[:, 1]) + w[:, 2]
     th0 = alpha + x[:, 2]
     th1 = th0 + omega * tau
     straight = np.abs(omega) < 1e-12
     safe = np.where(straight, 1.0, omega)
     dx1 = np.where(straight, tau * s * np.cos(th0), s / safe * (np.sin(th1) - np.sin(th0)))
     dx2 = np.where(straight, tau * s * np.sin(th0), -s / safe * (np.cos(th1) - np.cos(th0)))
-    return np.stack([x[:, 0] + dx1, x[:, 1] + dx2, x[:, 2] + omega * tau], axis=1)
+    return np.stack(
+        [x[:, 0] + dx1 + tau * w[:, 0], x[:, 1] + dx2 + tau * w[:, 1], x[:, 2] + omega * tau],
+        axis=1,
+    )
 
 
 def obstacles(x3_lo=-np.inf, x3_hi=np.inf) -> UnionSet:
