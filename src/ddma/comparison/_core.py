@@ -847,6 +847,8 @@ def retire_criterion(name: str) -> Metric:
     again (``replace_existing=True``) to restore it. A metric a task still lists cannot
     be removed, only retired."""
     old = _METRICS[name]
+    if not old.ranked:
+        raise ValueError(f"metric {name!r} is not a ranked criterion")
     _METRICS[name] = replace(old, family="", kind="")
     return old
 
@@ -1051,6 +1053,10 @@ def default_budget(benchmark_id: str, preset: str = "quick") -> Budget:
 
 # ----------------------------------------------------------------------------- results
 
+#: Default grouping of :meth:`Results.dominances`: information track and guarantee kind
+#: (names of :data:`ddma.comparison.GROUPINGS`).
+DEFAULT_GROUPING = ("track", "guarantee")
+
 
 @dataclass(frozen=True)
 class Results:
@@ -1125,36 +1131,51 @@ class Results:
             rows.append([shown, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
-    def dominance(self, task: str, benchmark: str, **kw):
+    def dominance(self, task: str, benchmark: str, *, group_by: Sequence = DEFAULT_GROUPING, **kw):
         """The Pareto dominance relation of the methods of ``task`` on ``benchmark``
         (:func:`ddma.comparison.dominance`; keywords ``criteria``, ``kinds``, ``include``,
-        ``group`` are passed on)."""
-        from ._criteria import dominance
+        ``group`` are passed on). Raises ``ValueError`` if the ok runs fall in several
+        groups of ``group_by`` (see :meth:`dominances`): pass ``include=`` to pick one,
+        ``group_by=()`` to rank them together, or call :meth:`dominances`."""
+        from ._criteria import dominance, group_key
 
+        if group_by and kw.get("include") is None:
+            key = group_key(group_by)
+            labels = {key(r) for r in self.ok(task) if r.benchmark == benchmark}
+            if len(labels) > 1:
+                raise ValueError(
+                    f"the runs fall in several groups {sorted(labels)}; pass include=, "
+                    "group_by=() or use dominances()"
+                )
         return dominance(self.runs, task, benchmark, **kw)
 
-    def dominances(self, *, group_by: Sequence = ("track",), **kw) -> list:
+    def dominances(self, *, group_by: Sequence = DEFAULT_GROUPING, **kw) -> list:
         """One :class:`~ddma.comparison.Dominance` per (task, benchmark) pair with ok runs
-        and per group of runs: ``group_by`` names groupings of
+        and per group of ok runs: ``group_by`` names groupings of
         :data:`ddma.comparison.GROUPINGS` (``"track"``, ``"guarantee"``, or one added
         with :func:`~ddma.comparison.register_grouping`) and/or functions of a run;
-        methods are ranked only within their group. A pair whose runs all fall in one
+        methods are ranked only within their group. A pair whose ok runs all fall in one
         group is not split. ``group_by=()`` ranks all methods together. By default
-        methods that see the true system are ranked apart from data-driven ones."""
+        (:data:`DEFAULT_GROUPING`) methods that see the true system are ranked apart from
+        data-driven ones, and deterministic, probabilistic and conditional claims apart
+        from each other."""
         from ._criteria import dominance, group_key
 
         key = group_key(group_by)
         out = []
         pairs = list(dict.fromkeys((r.task, r.benchmark) for r in self.ok()))
         for t, b in pairs:
-            mine = [r for r in self.runs if (r.task, r.benchmark) == (t, b)]
-            labels = list(dict.fromkeys(key(r) for r in mine)) if group_by else []
+            ok = [r for r in self.ok(t) if r.benchmark == b]
+            labels = list(dict.fromkeys(key(r) for r in ok)) if group_by else []
             if len(labels) <= 1:
-                out.append(dominance(mine, t, b, **kw))
+                out.append(dominance(self.runs, t, b, **kw))
                 continue
             for lab in labels:
-                sel = [r for r in mine if key(r) == lab]
-                out.append(dominance(sel, t, b, group=lab, **kw))
+                out.append(
+                    dominance(
+                        self.runs, t, b, include=lambda r, lab=lab: key(r) == lab, group=lab, **kw
+                    )
+                )
         return out
 
     def dominance_counts(self, **kw) -> str:

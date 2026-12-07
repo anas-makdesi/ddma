@@ -84,6 +84,10 @@ class Dominance:
     - ``pairs``: :class:`PairVerdict` for every ordered pair of distinct ranked methods.
     - ``front``: the ranked methods no other ranked method dominates (Pareto front).
     - ``excluded``: method -> why it was not ranked (refuted, vacuous, failed in a seed).
+    - ``orders``: the order of each criterion when computed (``"lower"``, ``"higher"``,
+      ``"partial order"``).
+    - ``unchecked``: ranked methods whose claim is not deterministic, so the soundness
+      gate did not test it (a statistical test is planned).
     """
 
     task: str
@@ -94,6 +98,8 @@ class Dominance:
     pairs: dict[tuple[str, str], PairVerdict] = field(default_factory=dict)
     front: tuple[str, ...] = ()
     excluded: dict[str, str] = field(default_factory=dict)
+    orders: tuple[str, ...] = ()
+    unchecked: tuple[str, ...] = ()
 
     def verdict(self, a: str, b: str) -> str:
         """The verdict of ``a`` against ``b``."""
@@ -113,6 +119,7 @@ class Dominance:
             "criteria": list(self.criteria),
             "front": list(self.front),
             "excluded": dict(self.excluded),
+            "unchecked": list(self.unchecked),
             "pairs": [p.as_dict() for p in self.pairs.values()],
         }
 
@@ -123,9 +130,7 @@ class Dominance:
         group = "" if self.group == "all" else f", {self.group}"
         out = [f"*Dominance on `{self.benchmark}` ({self.task}{group})*", ""]
         if self.methods:
-            crit = ", ".join(
-                f"{c} ({_METRICS[c].better or 'partial order'})" for c in self.criteria
-            )
+            crit = ", ".join(f"{c} ({o})" for c, o in zip(self.criteria, self.orders))
             out.append(f"Criteria: {crit}.")
             out.append("")
             out.append("Pareto front: " + ", ".join(self.front) + ".")
@@ -140,7 +145,9 @@ class Dominance:
             out.append("")
         for m, why in self.excluded.items():
             out.append(f"- not ranked: {m} ({why})")
-        if self.excluded:
+        for m in self.unchecked:
+            out.append(f"- soundness not gated: {m} (claim not deterministic)")
+        if self.excluded or self.unchecked:
             out.append("")
         return "\n".join(out)
 
@@ -275,9 +282,14 @@ def dominance(
 
     ``criteria``: names of ranked criteria to use (default: every ranked criterion,
     optionally only those of the given ``kinds``, see :data:`CRITERION_KINDS`).
-    ``include``: keep only the runs it accepts (a comparison of a subset of methods: one
-    track, one guarantee kind, a list of names, ...). ``group``: label of that subset,
-    shown with the result.
+    ``include``: keep only the ok runs it accepts (a comparison of a subset of methods:
+    one track, one guarantee kind, a list of names, ...); the gate still looks at every
+    run of a method on the benchmark, and a method with only some of its runs in the
+    subset is not ranked. ``group``: label of that subset, shown with the result.
+
+    The gate uses :attr:`Run.refuted`, which tests deterministic claims only; probabilistic
+    and conditional claims are not gated yet (a statistical test of the claimed
+    confidence is planned), which :attr:`Dominance.unchecked` lists.
     """
     if criteria is None:
         criteria = [
@@ -287,22 +299,26 @@ def dominance(
         bad = [c for c in criteria if c not in _METRICS or not _METRICS[c].ranked]
         if bad:
             raise ValueError(f"not ranked criteria: {bad}")
-    mine = [r for r in runs if r.task == task and r.benchmark == benchmark]
-    if include is not None:
-        mine = [r for r in mine if include(r)]
-    groups: dict[str, list[Run]] = {}
-    for r in mine:
-        groups.setdefault(r.method, []).append(r)
+    pair = [r for r in runs if r.task == task and r.benchmark == benchmark]
+    every: dict[str, list[Run]] = {}
+    for r in pair:
+        every.setdefault(r.method, []).append(r)
     # a method that never applied is not part of the comparison at all
-    groups = {k: v for k, v in groups.items() if any(r.status != "not_applicable" for r in v)}
-    n_all = max((len(v) for v in groups.values()), default=0)
+    every = {k: v for k, v in every.items() if any(r.status != "not_applicable" for r in v)}
+    # the gate looks at all runs of a method on the pair (all seeds), whatever the subset
+    n_all = max((len(v) for v in every.values()), default=0)
     ranked: dict[str, list[Run]] = {}
     excluded: dict[str, str] = {}
-    for name, rs in groups.items():
+    for name, rs in every.items():
         ok = [r for r in rs if r.status == "ok"]
+        here = ok if include is None else [r for r in ok if include(r)]
+        if include is not None and not here:
+            continue  # not part of this subset
         why = _gate(ok, n_all)
+        if why is None and len(here) < len(ok):
+            why = f"its runs fall in several groups ({len(here)}/{len(ok)} here)"
         if why is None:
-            ranked[name] = ok
+            ranked[name] = here
         else:
             excluded[name] = why
     names = tuple(ranked)
@@ -316,4 +332,10 @@ def dominance(
         b for b in names if not any(pairs[(a, b)].verdict == DOMINATES for a in names if a != b)
     )
     used = tuple(c for c in criteria if any(c in r.metrics for rs in ranked.values() for r in rs))
-    return Dominance(task, benchmark, group, names, used, pairs, front, excluded)
+    orders = tuple(_METRICS[c].better or "partial order" for c in used)
+    unchecked = tuple(
+        n
+        for n in names
+        if any(r.guarantee is None or r.guarantee.kind != "deterministic" for r in ranked[n])
+    )
+    return Dominance(task, benchmark, group, names, used, pairs, front, excluded, orders, unchecked)

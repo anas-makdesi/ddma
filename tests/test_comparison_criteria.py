@@ -180,11 +180,18 @@ def test_groups_tracks_guarantee_kinds_and_subsets():
         run("model_m", mu=1.5, access="model"),
     ]
     res = cmp.Results(tuple(runs))
-    ds = res.dominances(criteria=["mu"])
+    ds = res.dominances(criteria=["mu"], group_by=("track",))
     assert {d.group for d in ds} == {"data track", "model track"}
     data = next(d for d in ds if d.group == "data track")
     assert data.front == ("data_a",) and "model_m" not in data.methods
     assert "(model, data track)" in data.to_markdown()
+    # default grouping: track and guarantee kind
+    assert {d.group for d in res.dominances(criteria=["mu"])} == {
+        "data track, deterministic guarantee",
+        "model track, deterministic guarantee",
+    }
+    with pytest.raises(ValueError, match="several groups"):
+        res.dominance("model", "b")
     together = res.dominances(group_by=(), criteria=["mu"])
     assert len(together) == 1 and together[0].front == ("model_m",)
     sub = res.dominance("model", "b", criteria=["mu"], include=lambda r: r.method != "data_a")
@@ -206,8 +213,8 @@ def test_groups_tracks_guarantee_kinds_and_subsets():
         cmp.GROUPINGS.pop("test_initial")
     with pytest.raises(ValueError, match="unknown grouping"):
         res.dominances(group_by=("nope",))
-    # one group only: not split, no label
-    one = cmp.Results(tuple(runs[:2])).dominances(criteria=["mu"])
+    # one group only: not split, no label (default grouping)
+    one = cmp.Results(tuple(runs[:2])).dominances(criteria=["mu"], group_by=("track",))
     assert len(one) == 1 and one[0].group == "all"
 
 
@@ -270,3 +277,57 @@ def test_quick_comparison_dominance_is_a_strict_partial_order():
             for c in d.methods:
                 if (b, c) in dom_:
                     assert (c, a) not in dom_
+
+
+def test_review_findings_gate_with_groups_and_non_deterministic_claims():
+    pac = cmp.GuaranteeSummary("model_containment", confidence=0.9)
+    # an unsound probabilistic run is not ranked against deterministic ones by default,
+    # and is marked as not gated
+    runs = [run("good", mu=2.0), replace(run("pac", mu=1.0, soundness_rate=0.3), guarantee=pac)]
+    ds = cmp.Results(tuple(runs)).dominances(criteria=["mu"])
+    assert len(ds) == 2
+    det = next(d for d in ds if "deterministic" in d.group)
+    prob = next(d for d in ds if "probabilistic" in d.group)
+    assert det.front == ("good",) and prob.unchecked == ("pac",)
+    assert "soundness not gated: pac" in prob.to_markdown()
+    # an error in one seed excludes the method in every group
+    runs = [
+        run("A", 0, mu=2.0),
+        cmp.Run("A", "b", "model", "error", budget=cmp.Budget(seed=1)),
+        run("B", 0, mu=3.0),
+        cmp.Run("B", "b", "model", "error", budget=cmp.Budget(seed=1)),
+        run("C", 0, mu=4.0),
+        run("C", 1, mu=4.0),
+    ]
+    ds = cmp.Results(tuple(runs)).dominances(criteria=["mu"])
+    assert len(ds) == 1  # no group of error runs only
+    assert ds[0].methods == ("C",) and set(ds[0].excluded) == {"A", "B"}
+    # a method whose guarantee kind differs between seeds is ranked in no group
+    runs = [
+        run("D", 0, mu=1.0),
+        replace(run("D", 1, mu=1.0), guarantee=pac),
+        run("C", 0, mu=4.0),
+        run("C", 1, mu=4.0),
+    ]
+    ds = cmp.Results(tuple(runs)).dominances(criteria=["mu"])
+    assert all("D" not in d.methods for d in ds)
+    assert all("several groups" in d.excluded["D"] for d in ds)
+
+
+def test_retire_twice_and_render_after_unregister():
+    cmp.retire_criterion("mu")
+    try:
+        with pytest.raises(ValueError, match="not a ranked"):
+            cmp.retire_criterion("mu")
+    finally:
+        cmp.register_metric(
+            replace(cmp.metrics()["mu"], family="tightness", kind="semantic"),
+            replace_existing=True,
+        )
+    assert "mu" in cmp.criteria()
+    fam = cmp.register_family(cmp.Family("test_f", "t"))
+    c = cmp.register_criterion(cmp.Criterion("test_c", "t", better="lower", family="test_f"))
+    d = dom([run("a", test_c=1.0), run("b", test_c=2.0)], criteria=["test_c"])
+    _core._METRICS.pop(c.name)
+    _core._FAMILIES.pop(fam.name)
+    assert "test_c (lower)" in d.to_markdown()

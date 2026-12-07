@@ -196,10 +196,13 @@ abstraction methods by dominance, the seed rule and the tie tolerances below are
 - **Ties.** Timings within 20 % or 10 ms of each other tie (one wall-time measurement
   varies by about that much; a proposal, no source).
 - **Groups and subsets.** Methods are ranked only within a group of runs. By default
-  methods that see the true system (model track) are ranked apart from data-driven ones;
-  `res.dominances(group_by=("track", "guarantee"))` also ranks deterministic,
-  probabilistic and conditional guarantees apart, `group_by=()` ranks everything
-  together, and `cmp.register_grouping` adds any other grouping.
+  methods that see the true system (model track) are ranked apart from data-driven ones,
+  and deterministic, probabilistic and conditional guarantees apart from each other
+  (`group_by=("track", "guarantee")`); `group_by=("track",)` ranks guarantee kinds
+  together, `group_by=()` ranks everything together, and `cmp.register_grouping` adds
+  any other grouping. The gate tests deterministic claims only: probabilistic and
+  conditional claims are ranked but marked "soundness not gated" until a statistical
+  test of the claimed confidence is added.
   `Results.dominance(task, benchmark, criteria=..., kinds=..., include=...)` ranks a
   chosen subset of runs on chosen criteria, for comparisons that only make sense within
   a group.
