@@ -12,7 +12,7 @@ function A = build_growth_bound_abstraction(simulate, Xedges, inputs, w_bar, tau
 %   lipschitz: ddma.lipschitz_bounds of the sampled flow.
 %   k: sub-cells per axis, so N = k^n samples per cell and input.
 %   'random', true: each sample uniform in its sub-cell (rand), else sub-cell centres.
-%   'bias': 'corrected' (default; new, unproven: needs no bound on Theta) or 'paper'
+%   'bias': 'corrected' (default; new result R-0027, reviewed: needs no bound on Theta) or 'paper'
 %     (Eq. (14); its proof uses Lemma 1 of the paper, which the fitted Theta can violate;
 %     kept to reproduce the paper). See docs/methods/ajeleye2023.md.
 %   For each cell q and input p, Theta is fitted by ddma.fit_growth_matrix and the
@@ -91,6 +91,7 @@ end
 A = struct('Xedges', {Xedges}, 'Uedges', {{}}, 'Upoints', U.points, 'shapeX', shX, ...
            'shapeU', nP, 'first', first, 'last', last, 'enabled', enabled, 'lazy', false);
 A.theta = theta; A.reach = reach; A.center_succ = succ;
+A.centre_samples = ~o.random;
 A.tau = double(tau); A.w_bar = w_bar; A.lipschitz = lipschitz; A.bias = o.bias;
 A.n_samples = k ^ n;
 cnt = prod(double(last - first + 1), 3);
@@ -104,22 +105,34 @@ end
 
 function g = growth_guarantee(A)
 % Feedback refinement from the sampled system to A: published as far as the source goes for
-% bias 'paper' (with the Lemma 1 note), new and unproven for bias 'corrected'.
+% bias 'paper' with sub-cell centres (with the Lemma 1 note), unproven with other sample
+% points (not covered by the source); bias 'corrected' rests on the new result R-0027
+% (proof reviewed, not published), so its status is 'new_unproven'.
 lam = ddma.assumption('disturbance_bounds', 'statement', 'w(t) in [-w_bar, w_bar] for all t', ...
                       'parameters', struct('w_bar', A.w_bar));
 claim = ddma.claim('relation_holds', 'relation', 'feedback_refinement');
 as = {A.lipschitz.assumption, lam};
 if strcmp(A.bias, 'paper')
+    note = ['Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the ' ...
+            'fitted Theta can violate; see docs/methods/ajeleye2023.md.'];
+    status = '';
+    if ~A.centre_samples   % not covered by the source; its inequality (3) can fail
+        note = [note ' The samples are not the sub-cell centres: the source does not ' ...
+                'cover this case, and its growth-bound inequality (3) can fail ' ...
+                '(counterexample on that page), so this guarantee is unproven.'];
+        status = 'new_unproven';
+    end
     g = ddma.guarantee(claim, 'assumptions', as, 'sources', ...
         {ddma.citation('ajeleye2023datadriven', 'Sec. III, Thm. 2, Eqs. (6), (13), (14)'), ...
          ddma.citation('reissig2017feedback', ...
                        'Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)')}, ...
-        'note', ['Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the ' ...
-                 'fitted Theta can violate; see docs/methods/ajeleye2023.md.']);
+        'status', status, 'note', note);
 else
-    g = ddma.guarantee(claim, 'assumptions', as, 'status', 'new_unproven', 'note', ...
+    g = ddma.guarantee(claim, 'assumptions', as, 'status', 'new_unproven', ...
+        'results', {'R-0027'}, 'note', ...
         ['Bias of ajeleye2023datadriven Eq. (14) replaced by a Theta-dependent bound that ' ...
-         'does not need its Lemma 1; derivation in docs/methods/ajeleye2023.md (new, unproven).']);
+         'does not need its Lemma 1: new, unproven (R-0027; proof reviewed, not ' ...
+         'published). See docs/methods/ajeleye2023.md.']);
 end
 end
 

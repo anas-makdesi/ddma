@@ -163,7 +163,9 @@ def test_growth_bound_method_on_a_sampled_entry(toy, name):
     g = r.guarantee
     assert g.claim == "specification_satisfied" and g.relation == "feedback_refinement"
     assert g.kind == "deterministic"
-    assert g.unproven == (name == "ddma.symbolic.growth_bound")
+    # corrected bias: new result R-0027; paper bias: the harness samples random points of the
+    # sub-cells, which the source does not cover (its inequality (3) can fail there)
+    assert g.unproven
     keys = {c.key for c in g.sources}
     assert {"ajeleye2023datadriven", "reissig2017feedback", "tabuada2009verification"} <= keys
     assert "continuous-time entry sampled with period 0.5" in r.message

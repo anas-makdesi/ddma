@@ -69,6 +69,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
 | R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
 | R-0025 | lower closure of a set that is controlled invariant for a projected monotone system (leaving a grid through an open side of a lower-closed specification counts as safe) | new, unproven | comparison harness grid methods on lower-closed entries (`ddma.comparison`, `LowerClosure`); {class}`ddma.SymbolicAbstraction` (`projection`) |
+| R-0027 | data-driven growth bound with a corrected bias gives a feedback refinement relation, for any feasible matrix (correction of Ajeleye et al. 2023, Thm. 2, without its Lemma 1) | new, reviewed (independent review, 2026-12-07) | {func}`ddma.growth_bound.build_growth_bound_abstraction` (`bias="corrected"`), MATLAB `ddma.build_growth_bound_abstraction` |
 | R-0028 | the corrected scenario growth-bound abstraction (after Kazemi et al. 2024) is a feedback refinement with confidence $1 - \beta$, given the Lipschitz constant | new, reviewed (7 Dec 2026) | {func}`ddma.scenario_growth.build_scenario_abstraction` (`kind="corrected"`) |
 
 ## Retired IDs
