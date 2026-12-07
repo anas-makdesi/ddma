@@ -39,8 +39,10 @@ Two variants (``kind``):
   the Lipschitz constant L_phi + s of the constraint function, and the reach radius is
   kappa(r) (Thm. 1 already makes kappa a growth bound; the paper adds gamma twice). The
   default s = 0 fixes Theta = 0: the program then has n decision variables and returns the
-  smallest constant bound vartheta = kappa(r), which is all Alg. 1 uses. New, unproven
-  (derivation on the docs page).
+  smallest constant bound vartheta = kappa(r), which is all Alg. 1 uses. New, reviewed
+  (R-0028: a written proof, checked by an independent review, not published; statement
+  on the docs page). For s > 0 the proof needs a unique optimiser, which holds when every
+  cell half-width is below 1.
 
 In both, the number of samples is N(zeta, beta / (|Q| |P|), q) (paper Eq. (6), Alg. 1
 line 4) with q the number of decision variables as in Thm. 1 (n^2 + n, or n when s = 0),
@@ -248,8 +250,8 @@ def scenario_margin(
     ``r``: half-widths of the cell, ``w_bar``: disturbance bound. ``kind="paper"``:
     L_d = 2 L_phi (paper Eq. (13), proof of Thm. 3). ``kind="corrected"``:
     L_d = L_phi + s, s = ``row_sum_cap`` (default 0), the Lipschitz constant in (x, w) of
-    the constraint function when every row sum of Theta is at most s (new, unproven; docs
-    page). Pass the same s to :func:`fit_scenario_growth`.
+    the constraint function when every row sum of Theta is at most s (new, reviewed (R-0028);
+    docs page). Pass the same s to :func:`fit_scenario_growth`.
     """
     _check_w_bar(w_bar)
     r = np.atleast_1d(np.asarray(r, float))
@@ -298,7 +300,10 @@ def fit_scenario_growth(
     (the paper prints +theta_2 on the right of "<= 0"; the sign in its Eq. (14), used here,
     is the one that makes the program a growth-bound fit). Row i of (Theta, vartheta) appears
     only in row i of the constraints and of the objective, so the optimum is found as n
-    linear programs with n + 1 variables each (HiGHS via SciPy). Returns (Theta, vartheta).
+    linear programs with n + 1 variables each (HiGHS via SciPy). With ``row_sum_cap`` 0 the
+    optimiser is Theta = 0 and vartheta = max_k |x'_k - x'_nom| + gamma, computed directly
+    (no solver tolerance; the proof of R-0028 needs this value exactly). Returns
+    (Theta, vartheta).
     """
     from scipy.optimize import linprog
 
@@ -307,6 +312,11 @@ def fit_scenario_growth(
     A = np.hstack([np.abs(X - np.asarray(x_center, float)), np.ones((len(X), 1))])
     B = np.abs(Xp - np.asarray(x_nominal, float)) + gamma
     theta, offset = np.zeros((n, n)), np.zeros(n)
+    if row_sum_cap is not None and float(row_sum_cap) == 0.0:
+        offset = B.max(axis=0)
+        if np.any(offset > theta_max):
+            raise ValueError("scenario program infeasible: the constant bound exceeds theta_max")
+        return theta, offset
     A_cap = b_cap = None
     if row_sum_cap is not None:
         A_cap = np.concatenate([np.ones(n), [0.0]])[None]
@@ -432,8 +442,10 @@ class ScenarioGrowthAbstraction:
         """Feedback refinement from the sampled system to this abstraction, confidence 1 - beta.
 
         Conditional when the Lipschitz constant is estimated (then no overall confidence
-        number). Published for ``kind="paper"`` as far as the source goes, with a note; new
-        and unproven for ``kind="corrected"``.
+        number). Published for ``kind="paper"`` as far as the source goes, with a note. For
+        ``kind="corrected"`` it rests on ddma's own result R-0028 (new, reviewed: proof
+        checked by an independent review, not published), so by the rule of the theory
+        register the status stays ``"new_unproven"`` until publication.
         """
         dist = Assumption(
             name="disturbance_bounds",
@@ -468,17 +480,29 @@ class ScenarioGrowthAbstraction:
         note = (
             "Margin of kazemi2024datadriven Eq. (13) recomputed with the Lipschitz "
             "constant L_phi + s of the constraint function under row sums of Theta <= s, "
-            "and the reach radius without the second gamma; derivation in "
-            "docs/methods/kazemi2024.md (new, unproven)."
+            "and the reach radius without the second gamma. New, reviewed (R-0028): a "
+            "written proof checked by an independent review, not published; see "
+            "docs/methods/kazemi2024.md."
         )
-        if self.row_sum_cap:
+        if self.row_sum_cap and not self._small_cells():
             note += (
-                " With s > 0 the scenario program may have several optima and the solver's "
-                "choice is not a tie-break rule of the sources (open)."
+                " With s > 0 and a cell half-width of 1 or more the scenario program may have "
+                "several optima and the solver's choice is not a tie-break rule of the "
+                "sources, so the proof does not cover this setting (open)."
             )
         return Guarantee(
-            claim, assumptions, confidence=conf, sources=(), status="new_unproven", note=note
+            claim,
+            assumptions,
+            confidence=conf,
+            sources=(),
+            status="new_unproven",
+            note=note,
+            results=("R-0028",),
         )
+
+    def _small_cells(self) -> bool:
+        """Every cell half-width is below 1 (then the scenario optimiser is unique, R-0028)."""
+        return all(float(np.max(np.diff(e))) / 2.0 < 1.0 for e in self.X.edges)
 
 
 def build_scenario_abstraction(

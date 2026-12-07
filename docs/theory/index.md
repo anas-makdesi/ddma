@@ -68,6 +68,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
 | R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
+| R-0028 | the corrected scenario growth-bound abstraction (after Kazemi et al. 2024) is a feedback refinement with confidence $1 - \beta$, given the Lipschitz constant | new, reviewed (7 Dec 2026) | {func}`ddma.scenario_growth.build_scenario_abstraction` (`kind="corrected"`) |
 
 ## Retired IDs
 

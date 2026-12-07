@@ -167,6 +167,9 @@ def test_abstraction_contains_exact_reach_sets(kind, cap, q):
     g = ab.guarantee
     assert g.confidence == pytest.approx(0.99) and g.overall_confidence() == pytest.approx(0.99)
     assert g.status == ("new_unproven" if kind == "corrected" else "published")
+    # the corrected variant rests on the reviewed result R-0028 (still a new result)
+    assert g.results == (("R-0028",) if kind == "corrected" else ())
+    assert "(open)" not in g.note  # cell half-widths 0.25 < 1: unique optimiser also for s > 0
     rng = np.random.default_rng(5)
     for _ in range(200):
         x = rng.uniform(0, 2, (1, 2))
@@ -208,3 +211,43 @@ def test_lipschitz_estimate_is_close_on_linear_flow():
     assert 0.8 * L <= est.L <= 1.5 * L
     with pytest.raises(ValueError, match="delta"):
         estimate_flow_lipschitz(simulate, [0, 0], [2, 2], [0.1, 0.1], [0.0], delta=0.0)
+
+
+def test_cap_zero_is_the_exact_maximum():
+    rng = np.random.default_rng(3)
+    xs = rng.uniform(0, 1e-3, (500, 2))
+    Xp = 1e-6 * rng.standard_normal((500, 2))
+    th, of = fit_scenario_growth(xs, Xp, [5e-4, 5e-4], [0.0, 0.0], 1e-7, 0.0)
+    assert np.all(th == 0) and np.array_equal(of, np.abs(Xp).max(0) + 1e-7)
+    with pytest.raises(ValueError, match="theta_max"):
+        fit_scenario_growth(xs, Xp + 5.0, [5e-4, 5e-4], [0.0, 0.0], 0.0, 0.0, theta_max=1.0)
+
+
+def test_large_cells_with_a_cap_keep_the_open_note():
+    X = RectangularPartition.uniform([0, 0], [8, 8], [2, 2])  # half-widths 2 >= 1
+    ab = build_scenario_abstraction(
+        simulate, X, np.array([[0.0]]), np.zeros(2), TAU, FlowLipschitz(true_lipschitz()),
+        0.1, 0.1, "corrected", np.random.default_rng(0), row_sum_cap=1.0,
+    )  # fmt: skip
+    g = ab.guarantee
+    assert g.results == ("R-0028",) and g.status == "new_unproven" and "(open)" in g.note
+
+
+def test_confidence_bound_of_r0028_is_met_and_tight():
+    """Worst case of R-0028 (s = 0, one row): a peak of slope L at a corner of the cell.
+
+    The growth bound fails exactly when no sample falls within rho of the corner, with
+    probability (1 - zeta)^N; with half the margin it fails far more often.
+    """
+    L, zeta, N, trials = 2.0, 0.1, 15, 20000
+    rho = ball_radius_for_probability(zeta, [0.5])
+    gamma = scenario_margin(L, zeta, [0.5], [0.0])
+    assert rho == pytest.approx(0.1) and gamma == pytest.approx(L * rho)
+    rng = np.random.default_rng(11)
+    x = rng.uniform(0, 1, (trials, N))
+    z = L * np.maximum(0.0, 2 * rho - x)  # |phi(x) - phi(centre)|, largest value 2 L rho
+    fail = (z.max(1) + gamma < 2 * L * rho).mean()
+    bound = (1 - zeta) ** N
+    assert bound == pytest.approx(binomial_tail(N, zeta, 1))
+    assert abs(fail - bound) < 0.01
+    assert (z.max(1) + gamma / 2 < 2 * L * rho).mean() > 2 * bound
