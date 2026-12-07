@@ -100,6 +100,10 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
     ("ddma.embedding_envelope", "thermal_two_zone"),
+    # the growth-bound reach box spans many cells of the quick grid (Lipschitz constants in the
+    # infinity norm): no winning cell with the leader in [5, 15] m/s
+    ("ddma.symbolic.growth_bound", "vehicle_ct_saoud"),
+    ("ddma.symbolic.growth_bound.paper_bias", "vehicle_ct_saoud"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -118,11 +122,10 @@ OK_RUNS = {
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,
     "ddma.monotone_envelope": 1,
-    # no shipped entry has a disturbance bound w_bar > 0 together with flow bounds
-    # (vehicle_ct_saoud fixes the leader at 5 m/s); tests/test_comparison_sampled.py has a
-    # run on a test entry
-    "ddma.symbolic.growth_bound": 0,
-    "ddma.symbolic.growth_bound.paper_bias": 0,
+    # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
+    # tests/test_comparison_sampled.py has a run on a test entry)
+    "ddma.symbolic.growth_bound": 1,
+    "ddma.symbolic.growth_bound.paper_bias": 1,
     # the two maze entries; the quick preset's coarse grid wins no state (vacuous runs),
     # tests/test_comparison_reach.py runs it on a small test entry
     "ddma.symbolic.flow_bound": 2,

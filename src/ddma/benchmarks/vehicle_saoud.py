@@ -12,9 +12,9 @@ with :math:`m = 1370` kg, :math:`f_0 = 51.0709` N, :math:`f_2 = 0.4161` N sÂ²/mÂ
 :math:`u \\in [-4031.9, 2687.9]`, :math:`v_{max} = 15` m/s (Table I).
 
 - 2D, eq. (30): :math:`\\dot h = d - v`, :math:`m \\dot v = \\beta(u, v)`; the leader velocity
-  :math:`d \\in [0, v_{max}]` is the disturbance in the text; the entry fixes
-  :math:`d = 5` m/s, as the author's code behind Sec. VI does (erratum; with the printed range
-  no cell-based abstraction certifies any state). Specification: safety
+  :math:`d \\in [0, v_{max}]` is the disturbance in the text; the author's code behind
+  Sec. VI fixes :math:`d = 5` m/s (erratum; with the printed range no cell-based abstraction
+  certifies any state). The entry takes :math:`d \\in [5, v_{max}]`. Specification: safety
   :math:`((0, +\\infty) \\times [0, v_{max}])`, lower closed for the order
   :math:`y \\le_2 x \\iff y_1 \\ge x_1, y_2 \\le x_2`; the entry counts every
   :math:`h > 70` m as safe.
@@ -39,8 +39,9 @@ from ._record import Benchmark, Box, Source, Specification
 M, F0, F2 = 1370.0, 51.0709, 0.4161
 U_MIN, U_MAX = -4031.9, 2687.9
 V_MAX, H_MAX, TAU = 15.0, 70.0, 0.5
-#: leader velocity of the source's runs (m/s); see :data:`_ERRATUM_RUN`
-D_RUN = 5.0
+#: leader velocity range of the entry (m/s): lower end of the source's runs; see
+#: :data:`_ERRATUM_RUN`
+D_LO, D_HI = 5.0, V_MAX
 
 _ERRATUM_RUN = (
     "Erratum (the author's code, read 2026-12-07): the runs behind Sec. VI fix the leader "
@@ -50,8 +51,11 @@ _ERRATUM_RUN = (
     "(disturbance_bounds [[-5, -5]], tau = 0.5 s, RK4, 70 x 20 grid). Both treat leaving "
     "through h = 70 as safe. With d in [0, v_max] the leader may stop, and no cell-based "
     "abstraction certifies any state (the lowest winning cell always has a successor below "
-    "it). The entry follows the code: d = 5 m/s, tau = 0.5 s (maintainer's decision "
-    "2026-12-07; the printed range is not in ddma)."
+    "it). The entry takes d in [5, v_max] = [5, 15] m/s with tau = 0.5 s (maintainer's "
+    "decision 2026-12-07): a real disturbance whose slowest leader is the code's 5 m/s. A "
+    "faster leader only increases h, which is never worse in the order <=_2, so the true "
+    "winning set is the one of the code's run (elementary: the model is monotone in d). "
+    "The reported numbers come from the code's 5 m/s runs."
 )
 
 _NOTES_COMMON = (
@@ -198,12 +202,12 @@ def _parameters():
 
 
 def benchmark_2d() -> Benchmark:
-    """The 2D vehicle-following benchmark, eq. (30), as the source's code ran it.
+    """The 2D vehicle-following benchmark, eq. (30), with leader velocity in [5, 15] m/s.
 
-    The leader velocity is fixed at :math:`d = 5` m/s, as in the author's code behind
-    Sec. VI, not the range :math:`[0, v_{max}]` of the text (erratum in the notes;
-    maintainer's decision 2026-12-07). With the printed range no cell-based abstraction
-    certifies any state.
+    The leader velocity ranges over :math:`[5, v_{max}]` m/s: the text has
+    :math:`[0, v_{max}]`, with which no cell-based abstraction certifies any state, and the
+    author's code behind Sec. VI fixes :math:`d = 5` m/s (erratum in the notes; maintainer's
+    decision 2026-12-07).
 
     Encoded lower closed for the order :math:`\\le_2` of the source (Sec. VI-A), as its
     safety specification is: the state set and the safe set are
@@ -216,7 +220,7 @@ def benchmark_2d() -> Benchmark:
     X = Box([0.0, -inf], [inf, V_MAX])
     G = Box([0.0, 0.0], [H_MAX, V_MAX])
     U = Box([U_MIN], [U_MAX])
-    D = Box([D_RUN], [D_RUN])
+    D = Box([D_LO], [D_HI])
     reported = {
         "epsilon_20x14": [7.0, 7.0],
         "safe_cells_model_based_70x20": 1172,
@@ -230,7 +234,7 @@ def benchmark_2d() -> Benchmark:
     return Benchmark(
         id="vehicle_ct_saoud",
         catalogue_id="A4",
-        title="Continuous-time vehicle following, leader at 5 m/s (the source's code)",
+        title="Continuous-time vehicle following, leader velocity in [5, 15] m/s",
         system=ContinuousTimeSystem(
             dynamics_2d,
             X,
