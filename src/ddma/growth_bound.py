@@ -178,6 +178,15 @@ def fit_growth_matrix(
     without the paper's Lemma 1. Row i of Theta appears only in row i of the constraints, so the
     program is solved as n linear programs with n variables each (HiGHS via SciPy).
 
+    A solver meets the constraints only up to its tolerance, while the guarantee (theory
+    register R-0027) needs them to hold. So each row is repaired after solving: negative
+    entries are set to zero and, if some constraint is still violated by v > 0, v divided by
+    the smallest row sum of the coefficients of the violated constraints is added to every
+    entry of the row (all coefficients are non-negative, so this restores them), until the
+    constraints hold as evaluated in floating point (an error if that fails). The change
+    is of the order of the solver's tolerance; the repaired row may exceed ``theta_max``
+    by that much.
+
     Raises ``ValueError`` if some row is infeasible (e.g. w_bar tau = 0 with varrho > 0:
     the pairs l = l' then ask Theta 0 >= varrho).
     """
@@ -191,6 +200,8 @@ def fit_growth_matrix(
     A = np.maximum(np.abs(X[i] - X[j]) - 2.0 * d, 0.0) + w_bar * tau  # (P, n)
     B = np.abs(Xp[i] - Xp[j]) + varrho  # (P, n), right-hand sides per row
     theta = np.zeros((n, n))
+    a_sum = A.sum(axis=1)  # A (delta 1) = delta a_sum
+    eps = np.finfo(float).eps
     for r in range(n):
         res = linprog(
             np.ones(n),
@@ -201,7 +212,20 @@ def fit_growth_matrix(
         )
         if res.status != 0:
             raise ValueError(f"scenario program infeasible for row {r}: {res.message}")
-        theta[r] = res.x
+        row = np.maximum(res.x, 0.0)
+        for _ in range(100):  # repair: make the constraints hold as evaluated
+            viol = B[:, r] - A @ row
+            v = float(viol.max())
+            if v <= 0.0:
+                break
+            s = float(a_sum[viol > 0.0].min())
+            if s <= 0.0:  # a violated constraint without coefficients cannot be repaired
+                raise ValueError(f"scenario program infeasible for row {r}")
+            # at least a few units in the last place, so that the row really moves
+            row = row + max(v / s * (1.0 + 1e-9), 4.0 * eps * float(row.max()))
+        else:
+            raise ValueError(f"could not make the constraints of row {r} hold exactly")
+        theta[r] = row
     return theta
 
 

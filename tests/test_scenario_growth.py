@@ -294,3 +294,17 @@ def test_pair_sample_size_row_by_row_counts():
         pair_failure_bound(10, 0.1, 2, "paper", 1.0)
     with pytest.raises(ValueError, match="state dimension"):
         pair_sample_size(0.01, 1e-3, 0)
+
+
+@pytest.mark.parametrize("cap", [1.5, None])
+def test_solver_rows_meet_the_constraints_exactly(cap):
+    rng = np.random.default_rng(8)
+    c = np.array([3.0, 3.0])
+    xs = c + rng.uniform(-2, 2, (400, 2))  # entries of |x - c| above 1: the solver is used
+    Xp = xs @ np.array([[0.9, 0.4], [0.2, 1.1]]) + 0.05 * rng.standard_normal((400, 2))
+    nom = c @ np.array([[0.9, 0.4], [0.2, 1.1]])
+    th, of = fit_scenario_growth(xs, Xp, c, nom, 0.03, cap)
+    assert np.any(th > 0) and np.all(th >= 0) and np.all(of >= 0)
+    if cap is not None:
+        assert np.all(th.sum(1) <= cap)
+    assert np.all(np.abs(xs - c) @ th.T + of >= np.abs(Xp - nom) + 0.03)  # no tolerance

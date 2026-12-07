@@ -363,7 +363,10 @@ def fit_scenario_growth(
     linear programs with n + 1 variables each (HiGHS via SciPy). With ``row_sum_cap`` 0, or
     with a cap and every entry of |x_k - x_q| below 1, the optimiser is Theta = 0 and
     vartheta = max_k |x'_k - x'_nom| + gamma, computed directly (no solver tolerance; the
-    proof of R-0028 needs this value exactly). Returns
+    proof of R-0028 needs this value exactly). Rows found by the solver are repaired afterwards
+    (entries clipped at 0, row sum scaled down to the cap, vartheta raised) so that every
+    constraint holds exactly as evaluated; the change is of the order of the solver's
+    tolerance and only enlarges the bound. Returns
     (Theta, vartheta).
     """
     from scipy.optimize import linprog
@@ -398,7 +401,16 @@ def fit_scenario_growth(
         )  # fmt: skip
         if res.status != 0:
             raise ValueError(f"scenario program infeasible for row {i}: {res.message}")
-        theta[i], offset[i] = res.x[:n], res.x[n]
+        # repair: the solver meets the constraints only up to its tolerance, and the proof
+        # (R-0028) needs them to hold; the repaired row can only be a larger bound
+        th = np.clip(res.x[:n], 0.0, None)
+        if row_sum_cap is not None:
+            while th.sum() > float(row_sum_cap):
+                th *= float(row_sum_cap) / th.sum() * float(np.nextafter(1.0, 0.0))
+        of = max(float(res.x[n]), 0.0, float((B[:, i] - A[:, :n] @ th).max()))
+        while np.any(A[:, :n] @ th + of < B[:, i]):
+            of = float(np.nextafter(of, np.inf))
+        theta[i], offset[i] = th, of
     return theta, offset
 
 
