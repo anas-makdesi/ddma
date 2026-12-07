@@ -12,6 +12,10 @@ function theta = fit_growth_matrix(X, Xp, w_bar, tau, varrho, d, theta_max)
 %   (new, unproven (R-0027), docs/methods/ajeleye2023.md). Row i of Theta appears only in row i of
 %   the constraints, so the program is solved as n linear programs with n variables each
 %   (derived in ddma, not stated in the paper), with linprog (MATLAB) or glpk (Octave).
+%   After solving, each row is repaired so that the constraints hold as evaluated in
+%   floating point (the solver meets them only up to its tolerance, the guarantee R-0027
+%   needs them to hold): negative entries are set to zero, and a remaining violation v is
+%   removed by adding v / (smallest row sum of the coefficients) to every entry of the row.
 %   Error 'ddma:fit_growth_matrix' if a row is infeasible (e.g. w_bar tau = 0 with
 %   varrho > 0). Same as the Python ddma.growth_bound.fit_growth_matrix.
 if nargin < 6 || isempty(d), d = 0; end
@@ -23,13 +27,20 @@ varrho = varrho(:)' .* ones(1, n);
 A = max(abs(X(i, :) - X(j, :)) - 2 * d, 0) + w_bar * tau;   % P x n
 B = abs(Xp(i, :) - Xp(j, :)) + varrho;                      % P x n
 theta = zeros(n, n);
+a_min = min(sum(A, 2));   % A (delta 1) >= delta a_min in every constraint
 for r = 1:n
     [x, ok] = ddma.internal.lp_solve(ones(n, 1), -A, -B(:, r), zeros(n, 1), ...
                                      theta_max * ones(n, 1));
     if ~ok
         error('ddma:fit_growth_matrix', 'scenario program infeasible for row %d', r);
     end
-    theta(r, :) = x';
+    row = max(x(:), 0);
+    for it = 1:10   % repair: make the constraints hold as evaluated
+        v = max(B(:, r) - A * row);
+        if v <= 0 || a_min <= 0, break; end
+        row = row + (v / a_min) * (1 + 1e-9);
+    end
+    theta(r, :) = row';
 end
 end
 

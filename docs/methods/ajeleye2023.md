@@ -174,9 +174,10 @@ the Lipschitz constants hold on the cell, that solutions exist over a sampling p
 that the data are exact. The result is ddma's, not from a published source; its written
 proof passed an independent review (an automated one, not by a person, 2026-12-07) and is
 kept private until published, so the status is *new, reviewed* and guarantees built with it
-stay `new_unproven` in code. Not covered: the solver satisfies the constraints only up
-to its tolerance (violations up to about $10^{-10}$ were seen), which the statement
-ignores. On the
+stay `new_unproven` in code. A solver satisfies the constraints only up
+to its tolerance (violations up to about $10^{-10}$ were seen), so ddma repairs each row of
+the fitted matrix until the constraints hold as evaluated in floating point (it adds the
+largest violation, divided by the smallest row sum of the coefficients, to the row). On the
 vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and a reach radius about 6 % smaller than
 the paper's bias. The paper's bias is not covered by this argument: it lacks the term
 $2d\,\Theta\mathbf 1$.
