@@ -621,8 +621,9 @@ def _invariant_notes(b):
     if u is None:
         return ()
     return (
-        f"the safe set itself is invariant under the constant input {u} for every "
-        "disturbance, so safe_set_fraction 1 is attainable trivially",
+        f"the safe set itself is invariant under the constant input {u} (no disturbance; "
+        "checked on random points and every vertex), so safe_set_fraction 1 is attainable "
+        "trivially",
     )
 
 

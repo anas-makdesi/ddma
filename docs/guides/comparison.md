@@ -184,7 +184,8 @@ Register a function `run(view, ctx) -> Outcome`. The view
 specification, dimensions and declared prior knowledge (`view.knowledge`), not the true
 system. `ctx.data()` returns the data draw shared by all methods on that entry; `ctx.budget`
 is the run's budget without its seed, and `ctx.rng(purpose)` refuses the purposes of the
-test points, so a method cannot regenerate them (M1 review, finding H6). A model-based
+test points (M1 review, finding H6; a convention that Python cannot enforce, not a
+sandbox). A model-based
 method registers with `access="model"`: its view also has `view.system`, the true system,
 and its runs are marked `(model)` in the tables and `access` in the JSON, so data-driven
 and model-based methods are not mixed up. A benchmark or comparison may use only one track

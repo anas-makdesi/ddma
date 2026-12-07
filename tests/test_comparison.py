@@ -1035,25 +1035,25 @@ def test_a_safe_set_outside_X_is_refused():
 
 def test_methods_see_a_view_without_the_true_system_or_the_test_seed():
     seen = {}
-
-    @cmp.register("test.data_track", task="invariant_set", sources=[])
-    def _(view, ctx):
-        seen["data"] = (view, ctx)
-        with pytest.raises(AttributeError, match="access='model'"):
-            view.system  # noqa: B018
-        with pytest.raises(ValueError, match="reserved"):
-            ctx.rng("invariance-test")
-        with pytest.raises(AttributeError):
-            view.spec = None
-        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
-
-    @cmp.register("test.model_track", task="invariant_set", sources=[], access="model")
-    def _(view, ctx):
-        seen["model"] = view.system
-        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
-
-    b = _contractive()
+    b = replace(_contractive(), sets={**_contractive().sets, "X_eval": core_box([0, 0], [1, 1])})
     try:
+
+        @cmp.register("test.data_track", task="invariant_set", sources=[])
+        def _(view, ctx):
+            seen["data"] = (view, ctx)
+            with pytest.raises(AttributeError, match="access='model'"):
+                view.system  # noqa: B018
+            with pytest.raises(ValueError, match="reserved"):
+                ctx.rng("invariance-test")
+            with pytest.raises(AttributeError):
+                view.spec = None
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
+
+        @cmp.register("test.model_track", task="invariant_set", sources=[], access="model")
+        def _(view, ctx):
+            seen["model"] = view.system
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
+
         res = cmp.compare(
             [b], ["test.data_track", "test.model_track"], cmp.Budget(n_data=50, n_test=200),
             raise_errors=True,
@@ -1062,7 +1062,7 @@ def test_methods_see_a_view_without_the_true_system_or_the_test_seed():
         assert isinstance(view, cmp.MethodView) and isinstance(ctx, cmp.MethodContext)
         assert ctx.budget.seed is None and view.n_x == 2 and view.n_u == 1
         assert is_discrete_time(view)
-        assert not hasattr(ctx, "benchmark")
+        assert not hasattr(ctx, "benchmark") and "X_eval" not in view.sets
         assert seen["model"] is b.system
         by = {r.method: r for r in res.runs}
         assert by["test.data_track"].access == "data"

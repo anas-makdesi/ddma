@@ -211,7 +211,8 @@ class Budget:
 
 
 class Context:
-    """What a method gets besides the benchmark: the budget and the shared data.
+    """The harness's context of one entry: the budget and the shared data. Methods get a
+    :class:`MethodContext` of it, the tasks' evaluation the context itself.
 
     :meth:`data` returns the same draw to every method that asks for the same number of
     samples, so methods are compared on identical data.
@@ -279,8 +280,11 @@ class MethodView:
     ``time`` (the time domain, so :func:`ddma.core.is_discrete_time` and
     :func:`ddma.core.is_static_map` work on it), ``n_x``, ``n_u`` (the signature's
     dimensions; 0 for a static map) and ``knowledge`` (:func:`knowledge` of the entry,
-    declared by the harness). Python cannot hide the entry from a determined caller; the
-    view states what a method may use.
+    declared by the harness; ``None`` if its factory failed, so that :func:`knowledge`
+    raises again for the methods that read it). ``sets`` leaves out the harness's
+    evaluation box ``"X_eval"``. Python cannot hide the entry from a determined caller
+    (nor the seed, which is a small integer): the view states what a method may use, and
+    is a convention, not a sandbox.
     """
 
     __slots__ = ("id", "catalogue_id", "title", "source", "tags", "sets", "spec", "time",
@@ -290,12 +294,19 @@ class MethodView:
         from ._knowledge import knowledge
 
         sys_ = benchmark.system
-        for name in ("id", "catalogue_id", "title", "source", "tags", "sets", "spec"):
+        for name in ("id", "catalogue_id", "title", "source", "tags", "spec"):
             object.__setattr__(self, name, getattr(benchmark, name))
+        # the evaluation box of an unbounded safe set is the harness's, not the method's
+        sets = {k: v for k, v in benchmark.sets.items() if k != "X_eval"}
+        object.__setattr__(self, "sets", MappingProxyType(sets))
         object.__setattr__(self, "time", sys_.time)
         object.__setattr__(self, "n_x", int(getattr(sys_, "n_x", 0) or 0))
         object.__setattr__(self, "n_u", int(getattr(sys_, "n_u", 0) or 0))
-        object.__setattr__(self, "knowledge", knowledge(benchmark))
+        try:
+            k = knowledge(benchmark)
+        except Exception:  # a failing factory fails only the methods that read knowledge
+            k = None
+        object.__setattr__(self, "knowledge", k)
         object.__setattr__(self, "access", access)
         if access == "model":
             object.__setattr__(self, "system", sys_)
@@ -658,7 +669,7 @@ def register(
         @register("mylab.my_method", task="invariant_set",
                   applies=lambda b: None if "monotone" in b.tags else "needs monotone",
                   sources=[Citation("mykey2025", "Thm. 2")])
-        def _(benchmark, ctx):
+        def _(view, ctx):
             X, U, Xn = ctx.data()
             ...
             return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)

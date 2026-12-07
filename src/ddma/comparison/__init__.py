@@ -9,7 +9,7 @@ on every benchmark entry it applies to, on the same data, with the same metrics:
     print(res.to_markdown())
 
     @cmp.register("mylab.my_model", task="model", sources=[cmp.Citation("key2025", "Thm. 1")])
-    def _(benchmark, ctx):
+    def _(view, ctx):                             # MethodView, MethodContext
         X, U, Y = ctx.data()                      # the shared data draw
         ...
         return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), my_model,
