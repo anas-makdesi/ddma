@@ -8,6 +8,8 @@ import pytest
 
 from ddma import benchmarks
 from ddma import comparison as cmp
+from ddma.comparison import _tasks
+from ddma.core import Box as core_box
 
 
 @pytest.fixture(scope="module")
@@ -184,23 +186,28 @@ def test_flips():
     assert list(cmp.flips([[1, 0, 0], [0, 1, -1]], 2)) == [1, 1, -1]
 
 
-def _contractive(signs_x2=1.0):
+def _contractive(signs_x2=1.0, lower_closed=False):
     """x+ = 0.5 x + 0.2 u + w on X = [-0.1, 1]^2, u in [0, 1], |w| <= 0.01; safe set
-    [-0.1, 0.8]^2, inside X. X is invariant: every successor lies in [-0.06, 0.71]^2."""
+    [-0.1, 0.8]^2, inside X. X is invariant: every successor lies in [-0.06, 0.71]^2.
+
+    With ``lower_closed``: X = (-inf, 1]^2 and safe set (-inf, 0.8]^2, as in
+    [makdesi2026synthesis], Sec. 2.2 and 3; data and evaluation on X_data = [-0.1, 1]^2."""
     from ddma.benchmarks import Benchmark, Box, Source, Specification
     from ddma.core import DiscreteTimeSystem
 
     def f(x, u, w):
         return 0.5 * x + 0.2 * u + w
 
-    X, U = Box([-0.1, -0.1], [1, 1]), Box([0], [1])
+    lo = -np.inf if lower_closed else -0.1
+    X, U = Box([lo, lo], [1, 1]), Box([0], [1])
+    X_data = Box([-0.1, -0.1], [1, 1])
     return Benchmark(
-        id="test_contractive",
+        id="test_contractive_lc" if lower_closed else "test_contractive",
         catalogue_id="T",
         title="test",
         system=DiscreteTimeSystem(f, X, U, disturbance=Box([-0.01] * 2, [0.01] * 2)),
-        sets={"X": X, "U": U},
-        spec=Specification("safety", {"safe": Box([-0.1, -0.1], [0.8, 0.8])}),
+        sets={"X": X, "U": U, "X_data": X_data},
+        spec=Specification("safety", {"safe": Box([lo, lo], [0.8, 0.8])}),
         tags={"monotone"},
         source=Source("makdesi2026synthesis", "test system"),
         setup={"data_law": "uniform"},
@@ -272,6 +279,93 @@ def test_envelopes_certify_non_empty_sound_sets():
         cmp.unregister_knowledge(b.id)
         cmp.unregister(name)
     assert cmp.knowledge(b).signs is None
+
+
+def test_monotone_envelope_runs_on_a_lower_closed_safe_set():
+    # the real ddma.monotone_envelope through the harness: lower-closed X and safe set,
+    # measured on the entry's bounded data box, which the method never sees
+    b = _contractive(lower_closed=True)
+    J_lo = np.array([[0.5, 0.0, 0.2], [0.0, 0.5, 0.2]])
+    cmp.register_knowledge(
+        b.id,
+        lambda b: cmp.Knowledge(
+            signs=np.ones((2, 3), int), J_lo=J_lo, J_hi=J_lo,
+            w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
+        ),
+    )  # fmt: skip
+    try:
+        assert _tasks.evaluation_region(b) is not None
+        assert np.allclose(_tasks.evaluation_region(b).lo, -0.1)
+        assert np.allclose(_tasks.evaluation_region(b).hi, 0.8)
+        res = cmp.compare(
+            [b],
+            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            cmp.Budget(n_data=400, cells=10, n_test=5000, options={"n_check": 500}),
+            raise_errors=True,
+        )
+        by = {r.method: r for r in res.runs}
+        mono = by["ddma.monotone_envelope"]
+        assert mono.status == "ok", mono.message
+        assert mono.metrics["safe_set_fraction"] > 0.05
+        assert mono.metrics["invariance_violation_rate"] == 0.0
+        assert mono.metrics["invariance_violation_rate_boundary_vertices"] == 0.0
+        assert mono.metrics["disturbance_margin"] > 1.0
+        assert mono.guarantee.claim == "specification_satisfied"
+        for m in ("ddma.embedding_envelope", "ddma.symbolic.monotone"):
+            assert by[m].status == "not_applicable" and "bounded" in by[m].message, m
+    finally:
+        cmp.unregister_knowledge(b.id)
+
+
+class _LowerSet:
+    """{x <= c} (unbounded below) with the constant input u = 1."""
+
+    def __init__(self, c):
+        self.c = c
+
+    def contains(self, x):
+        return np.all(np.atleast_2d(x) <= self.c, axis=1)
+
+    def safe_input(self, x):
+        return np.array([1.0])
+
+
+def test_an_unsound_lower_set_is_caught_on_a_narrow_evaluation_box():
+    # {x <= 0.3} with u = 1 is not invariant: x = 0.3 goes to 0.35 + w. The evaluation box
+    # ends at 0.2, below the set's boundary; the finite bound 0.8 of the safe set is kept,
+    # so the boundary is still sampled
+    b = _contractive(lower_closed=True)
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [0.2, 0.2])})
+    R = _tasks.evaluation_region(b)
+    assert np.allclose(R.lo, -0.1) and np.allclose(R.hi, 0.8)
+    name = "test.unsound_lower_set"
+
+    @cmp.register(name, task="invariant_set", sources=[])
+    def _(b, ctx):
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(0.3))
+
+    try:
+        res = cmp.compare(
+            [b], [name], cmp.Budget(n_data=100, n_test=5000, options={"n_check": 500}),
+            raise_errors=True,
+        )  # fmt: skip
+        m = res.runs[0].metrics
+        assert m["invariance_violation_rate_boundary"] > 0.5
+        assert m["disturbance_margin"] <= 1.0
+        assert res.runs[0].refuted
+    finally:
+        cmp.unregister(name)
+
+
+def test_an_unbounded_safe_set_needs_an_evaluation_box():
+    b = _contractive(lower_closed=True)
+    b = replace(b, sets={k: v for k, v in b.sets.items() if k != "X_data"})
+    assert _tasks.evaluation_region(b) is None
+    assert "evaluation box" in _tasks.safe_set_problem(b)
+    # an evaluation box but no bounded data domain: refused, not an error at run time
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [1, 1])})
+    assert _tasks.evaluation_region(b) is not None
+    assert "data domain" in _tasks.safe_set_problem(b)
 
 
 class _Ball:

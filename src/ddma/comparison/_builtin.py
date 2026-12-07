@@ -40,6 +40,13 @@ def _needs(*what):
             return "needs monotonicity signs (entry is not known to be monotone)"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
+        if "bounded" in what or "grid" in what:
+            sets = [b.spec.sets["safe"]] + ([b.sets["X"]] if "X" in b.sets else [])
+            if not all(
+                hasattr(S, "lo") and np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi))
+                for S in sets
+            ):
+                return "needs a bounded X and safe set (a grid or box set over them)"
         if "grid" in what:
             n_x = b.system.n_x
             size = float(ctx_cells(b)) ** n_x
@@ -437,7 +444,7 @@ def _mono_env(b, ctx):
 @register(
     "ddma.embedding_envelope",
     task="invariant_set",
-    applies=_needs("safety", "jacobian"),
+    applies=_needs("safety", "jacobian", "bounded"),
     sources=[Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2")],
     description="gridless safe envelope from monotone embeddings (union of invariant boxes)",
 )
