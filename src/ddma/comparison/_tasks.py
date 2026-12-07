@@ -292,8 +292,14 @@ def safe_set_problem(benchmark) -> str | None:
     safe, X = benchmark.spec.sets.get("safe"), benchmark.sets.get("X")
     if not isinstance(safe, Box) or not isinstance(X, Box):
         return "needs a box safe set and a box state set X"
-    if np.any(safe.lo < X.lo) or np.any(safe.hi > X.hi):
-        return "ill-posed specification: the safe set is not inside X"
+    tol = 1e-12 * np.maximum(1.0, np.maximum(np.abs(X.lo), np.abs(X.hi)))
+    with np.errstate(invalid="ignore"):
+        outside = np.any(safe.lo < X.lo - tol) or np.any(safe.hi > X.hi + tol)
+    if outside:
+        return (
+            "the safe set is not inside X (a well-posed safety specification has it "
+            "inside X; encode the safe set as its part inside X)"
+        )
     if not (np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi))):
         return "needs a bounded safe set (the checks sample it uniformly)"
     return None

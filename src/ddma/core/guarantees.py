@@ -216,7 +216,11 @@ class RelationHolds:
 @dataclass(frozen=True, eq=False)
 class SpecificationSatisfied:
     """The closed loop of the concrete system with the refined controller satisfies the
-    specification (``"safety"``, ``"reach_avoid"``, ...)."""
+    specification (``"safety"``, ``"reach_avoid"``, ...), from every state of the
+    controller's domain. For a safe envelope (a controlled invariant set with a map of
+    certified inputs, :class:`ddma.MonotoneEnvelope`, :class:`ddma.BoxEnvelope`) the
+    controller is that map and its domain the envelope: every safety result has this one
+    claim (maintainer's decision, 2026-12-07)."""
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)

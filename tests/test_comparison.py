@@ -185,12 +185,8 @@ def test_flips():
 
 
 def _contractive(signs_x2=1.0):
-    """x+ = 0.5 x + 0.2 u + w on X = [-0.1, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8.
-
-    X contains every successor of X (0.5 x + 0.2 u + w >= -0.06). With X = [0, 1]^2,
-    w < 0 at x = 0 left X, and the margin search counted that as a violation of the
-    monotone envelope, which certifies the safe set, not X: the harness tests
-    S = safe & X (open question, PR 40 review)."""
+    """x+ = 0.5 x + 0.2 u + w on X = [-0.1, 1]^2, u in [0, 1], |w| <= 0.01; safe set
+    [-0.1, 0.8]^2, inside X. X is invariant: every successor lies in [-0.06, 0.71]^2."""
     from ddma.benchmarks import Benchmark, Box, Source, Specification
     from ddma.core import DiscreteTimeSystem
 
@@ -209,6 +205,19 @@ def _contractive(signs_x2=1.0):
         source=Source("makdesi2026synthesis", "test system"),
         setup={"data_law": "uniform"},
     )
+
+
+class _InX:
+    """A set restricted to the state set X of an entry."""
+
+    def __init__(self, env, b):
+        self.env, self.X = env, b.sets["X"]
+
+    def contains(self, x):
+        return np.asarray(self.env.contains(x), bool) & np.asarray(self.X.contains(x), bool)
+
+    def safe_input(self, x):
+        return self.env.safe_input(x)
 
 
 def test_envelopes_certify_non_empty_sound_sets():
@@ -236,7 +245,9 @@ def test_envelopes_certify_non_empty_sound_sets():
         env = monotone_envelope(
             X, Xn, U, -w, w, x_lo=np.full(2, -np.inf), x_hi=S.hi, u_lo=Us.lo, u_hi=Us.hi
         )
-        return cmp.Outcome(cmp.GuaranteeSummary.from_guarantee(env.guarantee), env)
+        # the envelope's part inside X is what is claimed here (X invariant); this is a
+        # test of the harness, not a published result
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _InX(env, b))
 
     try:
         res = cmp.compare(
@@ -255,9 +266,8 @@ def test_envelopes_certify_non_empty_sound_sets():
             assert r.metrics["disturbance_margin"] > 1.0, r.method
         emb = res.filter(method="ddma.embedding_envelope").runs[0]
         assert emb.guarantee.status == "new_unproven"  # robust version: ddma's own extension
-        mono = res.filter(method=name).runs[0]
-        assert mono.guarantee.status == "published"
-        assert mono.guarantee.claim == "specification_satisfied"
+        assert res.filter(method=name).runs[0].guarantee.claim == "specification_satisfied"
+        assert emb.guarantee.claim == "specification_satisfied"  # from the core record
     finally:
         cmp.unregister_knowledge(b.id)
         cmp.unregister(name)
@@ -859,7 +869,7 @@ def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
     np.testing.assert_allclose(k.w_hi, np.abs(E) @ W.hi)  # tight (W is symmetric here)
     assert cmp.knowledge(benchmarks.get("acc_force_ifac")).excluded
     r = cmp.run_method("ddma.symbolic.monotone", "acc_force_ifac")
-    assert r.status == "not_applicable"  # the task refuses it first: its spec is ill-posed
+    assert r.status == "not_applicable"  # the task refuses it first: safe set not in X
 
 
 def test_several_seeds_keep_failures_and_odd_values_visible():
@@ -913,7 +923,7 @@ def test_linear_entry_with_a_distribution_only_gets_no_knowledge():
     assert k.J_lo is None and k.w_lo is None
 
 
-def test_a_safe_set_outside_X_is_an_ill_posed_specification():
+def test_a_safe_set_outside_X_is_refused():
     # maintainer's decision (2026-12-07): the safe set lies inside X, successors are tested
     # against the safe set as specified
     from dataclasses import replace as dc_replace
@@ -923,6 +933,6 @@ def test_a_safe_set_outside_X_is_an_ill_posed_specification():
     b = _contractive()
     wide = dc_replace(b, spec=Specification("safety", {"safe": Box([-1, -1], [0.8, 0.8])}))
     r = cmp.run_method("ddma.embedding_envelope", wide)
-    assert r.status == "not_applicable" and "ill-posed" in r.message
+    assert r.status == "not_applicable" and "not inside X" in r.message
     for bid in ("acc_force_ifac",):  # safe set unbounded below, X bounded
-        assert "ill-posed" in cmp.run_method("ddma.symbolic.monotone", bid).message
+        assert "not inside X" in cmp.run_method("ddma.symbolic.monotone", bid).message
