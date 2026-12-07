@@ -268,13 +268,18 @@ def _needs(*what):
             return "needs monotonicity signs (entry is not known to be monotone)"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
-        if "bounded" in what or "grid" in what:
+        if "bounded" in what:
             sets = [b.spec.sets["safe"]] + ([b.sets["X"]] if "X" in b.sets else [])
             if not all(
                 hasattr(S, "lo") and np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi))
                 for S in sets
             ):
-                return "needs a bounded X and safe set (a grid or box set over them)"
+                return "needs a bounded X and safe set (a box set over them)"
+        if "grid" in what and grid_domain(b) is None:
+            return (
+                "needs a bounded X and safe set, or a lower-closed safety specification of a "
+                "monotone system with a bounded data domain sets['X_data'] to grid"
+            )
         if "grid" in what:
             n_x = b.n_x
             size = float(ctx_cells(b)) ** n_x
@@ -283,12 +288,9 @@ def _needs(*what):
         if "lower_closed" in what:
             if k.signs is None:
                 return "needs monotonicity signs"
-            s = flips(k.signs, b.n_x)
-            if s is None:
+            if flips(k.signs, b.n_x) is None:
                 return "the signs admit no coordinate flips that make the system monotone"
-            safe = b.spec.sets["safe"]
-            closed = np.where(s[: b.n_x] > 0, ~np.isfinite(safe.lo), ~np.isfinite(safe.hi))
-            if not np.all(closed):
+            if lower_closed_order(b, require_X=False) is None:
                 return "needs a lower-closed safe set (only upper bounds, in the sign order)"
         return None
 
@@ -300,6 +302,108 @@ def ctx_cells(b) -> int:
     from ._core import default_budget
 
     return default_budget(b.id).cells
+
+
+def _n_x(b) -> int:
+    """State dimension of an entry or of a method's view of it."""
+    n = getattr(b, "n_x", None)
+    return int(n) if n is not None else int(b.system.n_x)
+
+
+def lower_closed_order(b, require_X: bool = True):
+    """The order in which the safety specification of ``b`` is lower closed, or ``None``.
+
+    Returns the sign vector :math:`\\sigma` (state part, then input part) of an orthant
+    order :math:`x \\preceq y \\iff \\sigma_i x_i \\le \\sigma_i y_i` in which the system is
+    monotone (from the entry's known signs, :func:`~ddma.comparison.flips`, with either
+    orientation of each independent part of the system) and the safe set, and X too when
+    ``require_X``, are boxes that are lower closed: unbounded on the lower side of every
+    coordinate in that order. Such a
+    specification is the one of [saoud2026complete], Sec. II-B and VI-A, and
+    [makdesi2026synthesis], Sec. 3.
+    """
+    k = knowledge(b)
+    if k.signs is None or k.excluded or b.spec.kind != "safety":
+        return None
+    n = _n_x(b)
+    s = flips(k.signs, n)
+    if s is None:
+        return None
+    sets = [b.spec.sets.get("safe")] + ([b.sets.get("X")] if require_X else [])
+    if not all(hasattr(S, "lo") and hasattr(S, "hi") for S in sets):
+        return None
+    # the flips are fixed up to one sign per connected part of the sign graph (state and
+    # input coordinates linked by nonzero signs); try every choice of those signs
+    comp = _sign_components(k.signs, n)
+    n_comp = int(comp.max()) + 1
+    if n_comp > 12:
+        n_comp, comp = 1, np.zeros_like(comp)  # too many parts to enumerate: s and -s only
+    for bits in range(2**n_comp):
+        flip = np.array([1 - 2 * ((bits >> c) & 1) for c in range(n_comp)])
+        sigma = s * flip[comp]
+        sx = sigma[:n]
+        if all(np.all(np.where(sx > 0, np.isneginf(S.lo), np.isposinf(S.hi))) for S in sets):
+            return sigma
+    return None
+
+
+def _sign_components(signs, n_x: int) -> np.ndarray:
+    """Connected part of each coordinate (states, then inputs) in the graph that links
+    successor coordinate i with argument j where ``signs[i, j] != 0``."""
+    S = np.asarray(signs)
+    m = S.shape[1]
+    parent = list(range(m))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for i in range(n_x):
+        for j in range(m):
+            if S[i, j] != 0:
+                parent[find(i)] = find(j)
+    roots = [find(a) for a in range(m)]
+    labels = {r: c for c, r in enumerate(dict.fromkeys(roots))}
+    return np.array([labels[r] for r in roots])
+
+
+def grid_domain(b):
+    """The box a grid method partitions, or ``None``: X when X and the safe set are
+    bounded; else, for a lower-closed specification of a monotone system
+    (:func:`lower_closed_order`), the bounded data domain ``sets["X_data"]``, whose open
+    sides (the lower sides in the order) are then crossed by projecting successors onto it
+    (:func:`projection_box`, :class:`LowerClosure`, new, unproven, R-0025)."""
+    X, S = b.sets.get("X"), b.spec.sets.get("safe")
+    if not (hasattr(X, "lo") and hasattr(S, "lo")):
+        return None
+    if all(np.all(np.isfinite(B.lo)) and np.all(np.isfinite(B.hi)) for B in (X, S)):
+        return X
+    sigma = lower_closed_order(b)
+    G = b.sets.get("X_data")
+    if sigma is None or not hasattr(G, "lo"):
+        return None
+    if not (np.all(np.isfinite(G.lo)) and np.all(np.isfinite(G.hi)) and np.all(G.lo < G.hi)):
+        return None
+    if np.any(G.lo < X.lo) or np.any(G.hi > X.hi):  # the grid must lie in X
+        return None
+    return G
+
+
+def projection_box(b):
+    """``(lo, hi)`` of the projection :math:`p` onto the grid domain G across its open
+    sides, or ``None`` when the grid domain is X itself: in the order
+    :math:`\\sigma` of :func:`lower_closed_order`, :math:`p` raises each coordinate to G's
+    bound on its lower side and leaves the others free, so :math:`z \\preceq p(z)` for all
+    z (the hypothesis of R-0025)."""
+    G = grid_domain(b)
+    if G is None or G is b.sets.get("X"):
+        return None
+    sx = lower_closed_order(b)[: _n_x(b)]
+    lo = np.where(sx > 0, np.asarray(G.lo, float), -np.inf)
+    hi = np.where(sx < 0, np.asarray(G.hi, float), np.inf)
+    return lo, hi
 
 
 def _z_data(ctx):
@@ -488,6 +592,119 @@ class CellSet:
         """The controller's input at ``x`` (centre of the first allowed input cell)."""
         return self.controller(np.asarray(x, float))
 
+    @property
+    def guarantee(self):
+        """The controller's guarantee."""
+        return self.controller.guarantee
+
+
+class LowerClosure:
+    """The lower closure :math:`\\downarrow C` of a set C with a static controller, for a
+    monotone system and a lower-closed safety specification (new, unproven, R-0025).
+
+    ``inner`` has ``contains``, ``safe_input`` and ``guarantee`` (for example a
+    :class:`CellSet`, whose cells give the boxes ``cells`` (lo, hi) of C). ``sigma``: the
+    state signs of the order (:func:`lower_closed_order`). A state x is in
+    :math:`\\downarrow C` when some y in C has :math:`x \\preceq y`; the certified input at
+    x is the one of such a y. R-0025: if the system f is monotone in the order, C is
+    controlled invariant for :math:`p \\circ f` with :math:`z \\preceq p(z)`, and C lies in
+    a lower-closed safe set, then :math:`\\downarrow C` is controlled invariant for f with
+    that input and lies in the safe set.
+
+    The witness y is the point of a cell nearest to x in the order: x clipped to the cell,
+    with the cell's upper bound replaced by the next float below it (cells are half-open),
+    then checked with ``inner.contains``, so a witness is always in C (sound); a state
+    whose only witnesses lie on a shared face may be missed (conservative).
+    """
+
+    #: most states per chunk of the membership test (fewer on large grids: each temporary
+    #: array of a chunk has chunk x cells x n floats, kept to about 8 MB)
+    CHUNK = 256
+
+    def __init__(self, inner, cells, sigma, monotone_origin: str = ""):
+        self.inner = inner
+        lo, hi = (np.atleast_2d(np.asarray(a, float)) for a in cells)
+        self._lo, self._hi = lo, np.nextafter(hi, -np.inf)
+        self.sigma = np.asarray(sigma, float).reshape(-1)
+        self.monotone_origin = monotone_origin
+
+    def _witness(self, x):
+        """Rows of ``x``: (found mask, witness points y in C with x below y)."""
+        x = np.atleast_2d(np.asarray(x, float))
+        found = np.zeros(len(x), bool)
+        y = np.array(x, copy=True)
+        if len(self._lo) == 0 or len(x) == 0:
+            return found, y
+        # about 8 MB per temporary array of a chunk (chunk x cells x n floats)
+        chunk = max(1, min(self.CHUNK, 1_000_000 // max(1, self._lo.size)))
+        for a in range(0, len(x), chunk):
+            xc = x[a : a + chunk]
+            yc = np.clip(xc[:, None, :], self._lo[None], self._hi[None])
+            ok = np.all(self.sigma * (yc - xc[:, None, :]) >= 0, axis=2)
+            has = ok.any(axis=1)
+            q = np.argmax(ok, axis=1)
+            idx = np.flatnonzero(has)
+            y[a + idx] = yc[idx, q[idx]]
+            found[a + idx] = True
+        if found.any():
+            found[found] = np.asarray(self.inner.contains(y[found]), bool)
+        return found, y
+
+    def contains(self, x):
+        """Whether each row of ``x`` lies in the lower closure (a witness was found)."""
+        return self._witness(x)[0]
+
+    def safe_input(self, x):
+        """The certified input of a witness y above ``x`` in the order, or ``None``."""
+        found, y = self._witness(np.asarray(x, float).reshape(1, -1))
+        return self.inner.safe_input(y[0]) if found[0] else None
+
+    @property
+    def guarantee(self):
+        """``SpecificationSatisfied("safety")`` for the lower closure: new, unproven
+        (R-0025), resting on the guarantee of C for the projected system and on the
+        monotonicity of the system in the order."""
+        from ..core.guarantees import Assumption, Guarantee, SpecificationSatisfied
+
+        mono = Assumption(
+            "monotone",
+            "f(x, u, w) <= f(y, u, w) whenever x <= y, for the order x <= y iff "
+            "sigma_i x_i <= sigma_i y_i, for all states in the lower closure (R-0025 needs "
+            "no more); from the entry's known signs: " + (self.monotone_origin or "given"),
+            parameters={"sigma": self.sigma.tolist()},
+            source=None,
+        )
+        return Guarantee(
+            SpecificationSatisfied("safety"),
+            assumptions=(mono,),
+            status="new_unproven",
+            depends_on=(self.inner.guarantee,),
+            note="new, unproven (R-0025): the lower closure of a set that is controlled "
+            "invariant for the projected system p o f (z <= p(z)) is controlled invariant "
+            "for the monotone system f and safe for a lower-closed safe set; monotonicity: "
+            + (self.monotone_origin or "given"),
+            results=("R-0025",),
+        )
+
+
+def _lower_closure(b, cellset):
+    """``cellset`` as a :class:`LowerClosure` when ``b`` is gridded on its data domain
+    (:func:`grid_domain` is not X), else ``cellset`` itself; with the run note."""
+    if projection_box(b) is None and grid_domain(b) is b.sets.get("X"):
+        return cellset, ()
+    X = cellset.X
+    q = np.flatnonzero(cellset.controller.domain)
+    k = knowledge(b)
+    res = LowerClosure(
+        cellset, X.cell_boxes(q), lower_closed_order(b)[: _n_x(b)], monotone_origin=k.origin
+    )
+    note = (
+        "gridded on the data domain; successors leaving it through its open sides are "
+        "projected onto it and the certified set is the lower closure of the winning cells, "
+        "by the order of the specification (new, unproven, R-0025)",
+    )
+    return res, note
+
 
 def _abstraction_metrics(abst, ctrl, n_samples):
     first = abst.first.astype(np.int64)
@@ -506,17 +723,18 @@ def _symbolic(b, ctx, model_fn):
     from .. import RectangularPartition, SymbolicAbstraction, safety
 
     X, U, Xn = ctx.data()
-    Xs, Us = b.sets["X"], b.sets["U"]
+    Xs, Us = grid_domain(b), b.sets["U"]
     cells = ctx.budget.cells
     Xp = _grid(Xs.lo, Xs.hi, cells, ctx)
     Up = _grid(Us.lo, Us.hi, ctx.budget.options.get("input_cells", cells), ctx)
     joint = RectangularPartition.product(Xp, Up)
     model = model_fn(X, U, Xn, joint)
-    abst = SymbolicAbstraction(Xp, Up, model)
+    abst = SymbolicAbstraction(Xp, Up, model, projection=projection_box(b))
     S = safe_box(b)
     safe = abst.cells_inside(S.lo, S.hi)
     ctrl = safety(abst, safe)
-    return CellSet(ctrl), _abstraction_metrics(abst, ctrl, len(X))
+    res, note = _lower_closure(b, CellSet(ctrl))
+    return res, _abstraction_metrics(abst, ctrl, len(X)), note
 
 
 @register(
@@ -537,9 +755,9 @@ def _sym_monotone(b, ctx):
             np.hstack([X, U]), Xn, joint, k.w_lo, k.w_hi, signs=k.signs
         )
 
-    res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee)
-    return Outcome(g, res, m, "winning cells")
+    res, m, note = _symbolic(b, ctx, model)
+    g = _summary(res.guarantee)
+    return Outcome(g, res, m, "winning cells", note)
 
 
 @register(
@@ -564,9 +782,9 @@ def _sym_bdm(b, ctx):
             k.w_lo, k.w_hi, features=k.features, method="growth",
         )  # fmt: skip
 
-    res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee)
-    notes = (
+    res, m, note = _symbolic(b, ctx, model)
+    g = _summary(res.guarantee)
+    notes = note + (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
         "is new, unproven (R-0010)",
     )
@@ -584,7 +802,13 @@ def _needs_flow(b):
     period = getattr(b.time, "period", None)
     if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
         return "the flow bounds are for another sampling period"
-    reason = _needs("bounded", "grid")(b)
+    if not np.any(np.asarray(k.flow.w_bar, float) * k.flow.tau > 0):
+        return (
+            "needs a disturbance bound w_bar > 0 in some coordinate: with w_bar tau = 0 the "
+            "pairs l = l' of program (13) are infeasible (ajeleye2023datadriven, Eq. (13); "
+            "see ddma.growth_bound.fit_growth_matrix)"
+        )
+    reason = _needs("grid")(b)
     if reason is not None:
         return reason
     # one Python-level step per (cell, input): n_x small linear programs and k^n_x + 1
@@ -611,7 +835,7 @@ def _growth_bound_run(bias):
         )
 
         F = knowledge(b).flow
-        Xs, Us = b.sets["X"], b.sets["U"]
+        Xs, Us = grid_domain(b), b.sets["U"]
         opts = ctx.budget.options
         cells = ctx.budget.cells
         Xp = RectangularPartition.uniform(Xs.lo, Xs.hi, np.full(b.n_x, cells))
@@ -647,7 +871,15 @@ def _growth_bound_run(bias):
                 + ", ".join(f"{r:.3g}" for r in abst.reach.reshape(-1, b.n_x).mean(axis=0))
                 + ")",
             )
-        return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+        res, lc_note = _lower_closure(b, CellSet(ctrl))
+        if lc_note:
+            lc_note = (
+                "gridded on the data domain; successors that leave it disable their pair (no "
+                "projection: the growth-bound abstraction has no projection box), and the "
+                "certified set is the lower closure of the winning cells, by the order of "
+                "the specification (new, unproven, R-0025)",
+            )
+        return Outcome(_summary(res.guarantee), res, metrics, "winning cells", lc_note + notes)
 
     return run
 
@@ -742,9 +974,9 @@ def _sym_bdm_est(b, ctx):
         mdl.assumption_records = records + keep
         return mdl
 
-    res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee)
-    notes = (
+    res, m, lc_note = _symbolic(b, ctx, model)
+    g = _summary(res.guarantee)
+    notes = lc_note + (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
         "that a fresh pair of samples violates the growth inequality, not the bounds "
         "everywhere; the bounds are estimated on a split of the model's own data (LP and "
@@ -767,7 +999,7 @@ def _mono_env(b, ctx):
 
     k = knowledge(b)
     n = b.n_x
-    s = flips(k.signs, n)
+    s = lower_closed_order(b, require_X=False)
     X, U, Xn = ctx.data(min(ctx.budget.n_data, ctx.budget.options.get("envelope_points", 5000)))
     safe, Us = b.spec.sets["safe"], b.sets["U"]
     env = monotone_envelope(

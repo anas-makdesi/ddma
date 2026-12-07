@@ -48,7 +48,7 @@ core struct.
 | `acc2d_l4dc` | A1 | cruise control, leader at constant speed, $n_x = 2$, $n_u = 1$ | none | safety | L4DC 2021, Sec. 5.1, eq. (4) |
 | `acc3d_adhs` | A2 | cruise control, $n_x = 3$, $n_u = 1$, coordinates $(d, v_1, -v_2)$ | $w \in [-0.1, 0.1]^3$, additive | assume-guarantee (8) | ADHS 2021, Sec. 5, eq. (7) |
 | `acc3d_tac` | A3 | cruise control with known part $g$ and unknown monotone part | $w \in [-2, 2]$, through $T_0$ | assume-guarantee (39) | TAC 2024, Sec. V-B, eq. (38) |
-| `vehicle_ct_saoud` | A4 | vehicle following, continuous time ($\tau = 0.5$), $n_x = 2$ | leader velocity $d \in [0, 15]$ | safety (lower closed) | complete abstractions, Sec. VI, eq. (30) |
+| `vehicle_ct_saoud` | A4 | vehicle following, continuous time ($\tau = 0.5$), $n_x = 2$ | leader velocity $d \in [5, 15]$ (the text has $[0, 15]$, the source's code $d = 5$) | safety (lower closed) | complete abstractions, Sec. VI, eq. (30) |
 | `vehicle3d_ct_saoud` | A4 | as above with the leader velocity as a state, $n_x = 3$ | leader force | safety (lower closed) | complete abstractions, Sec. VI, eq. (31) |
 | `acc_force_ifac` | A5 | cruise control with force inputs, Euler $\tau = 0.8$, coordinates $(-v_l, -d, v_f)$ | leader force $w \in [-0.3 mg, 0.2 mg]$ | safety (lower closed) | IFAC 2026, Sec. 6, eqs. (14)–(17) (published result not certified for this range, see below) |
 | `lorenz_tac` | A6 | controlled Lorenz system, Euler step $T_0 = 0.01$ | $w \in [-0.5, 0.5]^3$, through $T_0$ | maximal controlled invariant in $X$ | TAC 2024, Sec. V-C, eq. (40) |
@@ -140,6 +140,12 @@ Deviations from the printed sources are recorded in each entry's `notes`:
   its $d_1$ is the lower bound of the disturbance set $D = [d_1, d_2]$ (here $[0, v_{max}]$
   or $[U_{min}, U_{max}]$). The state set $[0, 70] \times [0, 15]$ comes from $d' = 70$ m and
   $v_{max} = 15$ m/s (Table I), the grids and the extended volume $70.5 \times 15.5$.
+- `vehicle_ct_saoud`: the text takes the leader velocity $d \in [0, v_{max}]$ as the
+  disturbance, but the author's code behind Sec. VI fixes $d = 5$ m/s (MATLAB with
+  $\tau = 0.9$ s, Python with $\tau = 0.5$ s, RK4), and both count leaving through
+  $h = 70$ m as safe. With the printed range the leader may stop, and no cell-based
+  abstraction certifies any state. The entry takes $d \in [5, 15]$ m/s and $\tau = 0.5$ s
+  (a faster leader only increases $h$, so the true winning set is the code's) and counts every $h > 70$ m as safe (maintainer's decision, 2026-12-07).
 
 ### Partial entries: what is missing
 

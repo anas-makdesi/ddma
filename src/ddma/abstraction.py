@@ -130,6 +130,15 @@ class SymbolicAbstraction:
         which is conservative: trajectories that break the assumption are not the
         controller's responsibility. Use -inf / inf for unconstrained coordinates; finite
         bounds should lie on cell edges.
+    projection : optional (lo, hi) state box (use -inf / inf for free coordinates). Each
+        successor box is clipped to it, as with ``assumption``, but the meaning differs: the
+        abstraction is then one of the projected system :math:`p \\circ f`, with
+        :math:`p` the projection onto the box (componentwise clip), and its guarantee is
+        unconditional for that system (``as_abstraction``; no environment assumption).
+        Successors of :math:`p \\circ f` lie in the clipped boxes because :math:`p` is
+        monotone in each coordinate [elementary]. Used, for example, to let a grid treat
+        leaving through an open side of a lower-closed specification as safe (R-0025).
+        Not together with ``assumption``.
     lazy : if True, transitions are not precomputed: :meth:`pair_boxes` evaluates them on
         demand. Memory is then O(|Q|) instead of O(|Q| |P|). Use with
         :func:`ddma.safety`, which evaluates only the pairs it needs; the other
@@ -149,6 +158,36 @@ class SymbolicAbstraction:
         chunk: int = 1_000_000,
         assumption=None,
         lazy: bool = False,
+        backend: str = "auto",
+        projection=None,
+    ):
+        if projection is not None and assumption is not None:
+            raise ValueError("give either an assumption box or a projection box, not both")
+        #: the projection box (lo, hi) of :math:`p \\circ f`, or None
+        self.projection = None
+        if projection is not None:
+            n_ = state_partition.ndim
+            self.projection = (
+                np.broadcast_to(np.asarray(projection[0], float), (n_,)).copy(),
+                np.broadcast_to(np.asarray(projection[1], float), (n_,)).copy(),
+            )
+            # the clipping is computed exactly as for an assumption box
+            assumption = self.projection
+        self._init(
+            state_partition, input_partition, sim_map, g_bounds, features, chunk, assumption,
+            lazy, backend,
+        )  # fmt: skip
+
+    def _init(
+        self,
+        state_partition,
+        input_partition,
+        sim_map,
+        g_bounds,
+        features,
+        chunk,
+        assumption,
+        lazy,
         backend: str = "auto",
     ):
         self.X = state_partition
