@@ -447,6 +447,29 @@ Capabilities of a result (optional protocols):
 
 .. autoclass:: ddma.comparison.Method
 
+Stored results:
+
+.. autoclass:: ddma.comparison.ResultStore
+   :members:
+
+.. autoclass:: ddma.comparison.StoredRun
+   :members:
+
+.. autoclass:: ddma.comparison.Codec
+.. autofunction:: ddma.comparison.register_codec
+.. autofunction:: ddma.comparison.codecs
+.. autoclass:: ddma.comparison.GridWinningSet
+   :members:
+.. autofunction:: ddma.comparison.run_key
+.. autofunction:: ddma.comparison.key_components
+.. autofunction:: ddma.comparison.register_execution_option
+.. autofunction:: ddma.comparison.provenance
+
+Figures (``ddma.comparison.figures``):
+
+.. automodule:: ddma.comparison.figures
+   :members: plot_sets, plot_scores, projected_fraction, style, method_color, method_label
+
 .. autoclass:: ddma.comparison.Task
 
 .. autoclass:: ddma.comparison.Metric
