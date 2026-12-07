@@ -32,32 +32,46 @@ available.
 
 ## Abstraction and relation
 
-The state set is covered by a uniform grid of cells $X_q$ with sizes $\eta_x$ (centre
-$\hat x_q$, half-widths $r = \eta_x/2$), the inputs by a finite set. A *growth bound*
+The state set is covered by a uniform grid of cells $X_q$ (centre $\hat x_q$), the inputs by
+a finite set. ddma takes $\eta_x$ as the cell *side* (half-widths $r = \eta_x/2$) and uses
+the half-open cells of {class}`~ddma.RectangularPartition`. The paper is ambiguous here: its
+notation $\Phi_{\bar r}(c) = c \oplus [-\bar r, \bar r]$ makes $\eta_x$ the *half-width*
+of the cells $\Phi_{\eta_x}(\hat x)$, which fits Def. 6 and Alg. 1 applying
+$\chi(\eta_x)$, while Thm. 2 speaks of "a cell with length $\eta$". A *growth bound*
 $\chi$ (paper Def. 5, Eq. (3)) satisfies
 $|\xi(x, u, w_1) - \xi(\hat x_q, u, w_2)| \le \chi(|x - \hat x_q|)$ componentwise for all
 $x \in X_q$ and all disturbance signals. The abstraction has a transition from $q$ to every
 cell met by the box $c \oplus [-\chi(r), \chi(r)]$, $c$ the observed successor of the centre
-(paper Def. 6, Alg. 1); a pair whose box leaves $X$ is disabled. Then
+(paper Def. 6, Alg. 1, there $\chi(\eta_x)$; ddma applies $\chi$ to the half-width $r$, the
+same under the half-width reading); a pair whose box leaves $X$ is disabled. Then
 $T_\tau \preccurlyeq_R T_a$ with $R = \{(x, q) : x \in X_q\}$, a feedback refinement
-relation (paper Thm. 1 = `reissig2017feedback`, Thm. V.5).
+relation (paper Thm. 1, from `reissig2017feedback`, Defs. VIII.2, VIII.3, Thm. VIII.4). The
+source's construction is not literally Reissig's: Reissig's growth bound holds on the whole
+state set and is applied around the *undisturbed* successor of the centre, while here
+$\chi$ is local to the cell and the centre's successor is observed under an unknown
+disturbance. Inequality (3) with $w_2$ arbitrary still puts every successor of the cell in
+$c \oplus [-\chi(r), \chi(r)]$, so the box is sound whenever (3) holds; disabling pairs only
+removes admissible inputs, which keeps the relation a feedback refinement relation
+([elementary]).
 
 The growth bound is parametrised as (paper Eq. (6))
 
 $$\chi_\Theta(s) = \Theta\,(s + \bar w\,\tau), \qquad \Theta \in \mathbb{R}^{n_x \times n_x}_{\ge 0},$$
 
-one $\Theta$ per cell and input, fitted by the scenario program (paper Eq. (13)): with $N$
-samples, one in each sub-cell of size $\hat\eta = \eta_x / N^{1/n_x}$,
+one $\Theta$ per cell and input ($\Theta$ is the paper's $\vartheta_1$; $\vartheta$ is its
+stacked vector), fitted by the scenario program (paper Eq. (13)): with $N$ samples, one in
+each sub-cell of size $\hat\eta = \eta_x / N^{1/n_x}$,
 
 $$\min_{0 \le \Theta \le \bar\Theta} \mathbf 1^\top \Theta \mathbf 1 \quad \text{s.t.} \quad
-|x_l' - x_{l'}'| + \varrho \le \Theta\,(|x_l - x_{l'}| + \bar w \tau) \quad \forall l, l',$$
+|x_l' - x_{\bar l}'| + \varrho \le \Theta\,(|x_l - x_{\bar l}| + \bar w \tau)
+\quad \forall l, \bar l \in \{1, \dots, N\},$$
 
 $$\varrho = 4\,(L_x \hat\eta + L_w \bar w) \qquad \text{(paper Eq. (14))}.$$
 
-The paper writes $\rho$ for the bias; ddma uses $\varrho$, since $\rho$ is the output metric
-in the notation table. With the infinity-norm constants of (7), ddma takes
+The bias $\varrho$ is the paper's own symbol (its $\rho$ is the reach radius of Alg. 1). With
+the infinity-norm constants of (7), ddma takes $\|\hat\eta\|_\infty$ and
 $\|\bar w\|_\infty$ in $\varrho$ (all components equal); the paper's vector form has no
-justification from (7) for components with smaller $\bar w_i$.
+justification from (7) for components with smaller $\hat\eta_i$ or $\bar w_i$.
 
 **Main claim** (paper Thm. 2): any feasible $\Theta$ gives a growth bound, so the abstraction
 is related to $T_\tau$ by $R$ with confidence 1 (no probability involved).
@@ -82,8 +96,9 @@ simulations plus one for the centre, and one linear program. The program splits 
 row $i$ of $\Theta$ appears only in row $i$ of the constraints, so it is $n_x$ linear programs
 with $n_x$ variables and $N(N+1)/2$ constraints each. Overall
 $O(|Q|\,|P|\,N)$ simulations and $|Q|\,|P|\,n_x$ linear programs of size
-$n_x \times N^2/2$; the transitions of a pair are $\prod_i (\lfloor 2\chi_i(r)/\eta_i \rfloor + 1)$,
-which is what the grid optimisation minimises. In the case study $N = 1331 = 11^3$.
+$n_x \times N^2/2$; the transitions of a pair are at least
+$\prod_i \lceil 2\chi_i(r)/\eta_i \rceil$ and at most $\prod_i (\lceil 2\chi_i(r)/\eta_i \rceil + 1)$;
+their expected number is what the grid optimisation minimises. In the case study $N = 1331 = 11^3$.
 
 ## Findings when checking the source
 
@@ -95,9 +110,10 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    $N = 300, 10^3, 10^4, 4 \cdot 10^4$; the figure shows about 1.08, 0.97, 0.82, 0.79.
 2. **Lemma 1 does not hold for the fitted $\Theta$.** The lemma states
    $\|\Theta\| \le L_x$. On one cell of the optimised grid ($N = 512$), the optimum of (13) has
-   $\|\Theta\|_\infty = 23.0$ against $L_x = 1.17$. This is forced: the constraints with
-   $l = l'$ read $\Theta \bar w \tau \ge \varrho \ge 4 L_w \|\bar w\|$, so
-   $\|\Theta\|_\infty \ge 4 L_w / \tau = 19.4$. The lemma's proof by contradiction does not
+   $\|\Theta\|_\infty = 24.5$ against $L_x = 1.17$. This is forced: the constraints with
+   $l = \bar l$ read $\Theta \bar w \tau \ge \varrho \ge 4 L_w \|\bar w\|$, so
+   $\|\Theta\|_\infty \ge 4 L_w / \tau = 19.4$ (row of the largest $\bar w_i$; without
+   the pairs $l = \bar l$, neighbouring sub-cells still force about 16). The lemma's proof by contradiction does not
    go through (from (10) and (11) it derives $\|\Theta\| \le \tau$, which contradicts
    nothing). The proof of Thm. 2 uses the lemma where it bounds
    $\Theta|x_1 - x_l|$ by $L_x|x_1 - x_l|$, so Thm. 2 as proven does not cover the fitted
@@ -105,36 +121,56 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    constant disturbances (the bound is very conservative there), so no counterexample to the
    *claim* is known.
 3. **Table I is not consistent with Eq. (14) as printed.** Since
-   $\Theta \bar w \tau \ge \varrho$, the reach radius is $\chi(r) \ge \varrho \ge 0.726$ in
-   every coordinate, whatever $N$. On the grid $\eta_x^* = [0.0669, 0.0669, 0.1899]$ that is
-   at least 3,872 transitions per enabled (cell, input) pair, while Table I's
-   $1.6 \cdot 10^8$ transitions over about $8.6 \cdot 10^5$ cells and 49 inputs (input
-   count assumed: $\eta_u = 0.3$ on $[-1, 1]^2$) give about 4 per pair. The implementation
-   behind Table I must differ from (13)-(14) (for example in how the bias enters), so ddma
-   does not try to reproduce Table I; its row for Kazemi et al. ($1.7 \cdot 10^{10}$) is of
-   the order the bound predicts.
+   $\Theta \bar w \tau \ge \varrho$, the reach radius is $\chi(r) \ge \varrho$ in every
+   coordinate, with the printed vector $\varrho_i = 4(L_x \hat\eta_i + L_w \bar w_i)$
+   and $N = 1331$. On the grid $\eta_x^* = [0.0669, 0.0669, 0.1899]$ that is at least 1,058
+   transitions per enabled (cell, input) pair if $\eta_x$ is the cell side, while Table I's
+   $1.6 \cdot 10^8$ transitions over about $8.6 \cdot 10^5$ cells and 49 inputs (input count
+   assumed: $\eta_u = 0.3$ on $[-1, 1]^2$) give about 4 per pair; if $\eta_x$ is the
+   half-width, at least 288 against about 31. The implementation behind Table I must differ
+   from (13)-(14) (for example in how the bias enters), so ddma does not try to reproduce
+   Table I. Neither reading of $\eta_x$ matches the reported controller domain of 927,916
+   states either (more than the $8.6 \cdot 10^5$ or $1.1 \cdot 10^5$ cells of $X$). Its row
+   for Kazemi et al. ($1.7 \cdot 10^{10}$) is of the order the bound predicts.
 
 ## ddma's corrected variant (new, unproven)
 
 `bias="corrected"` (the default) avoids Lemma 1. Let $d$ bound $|x - x_l|$ for $x$ in the
 sub-cell of $x_l$ ($\hat\eta$ for arbitrary sample points, $\hat\eta/2$ for sub-cell
-centres). For $x_1, x_2$ in the cell, with $x_l, x_{l'}$ the samples of their sub-cells,
+centres). For $x_1, x_2$ in the cell, with $x_l, x_{\bar l}$ the samples of their sub-cells,
 the triangle inequality and (7) give
-$|\xi(x_1, u, w_1) - \xi(x_2, u, w_2)| \le |x_l' - x_{l'}'| + 2(L_x d + 2 L_w \|\bar w\|)\mathbf 1$,
-and $|x_1 - x_2| \ge \max(|x_l - x_{l'}| - 2d\,\mathbf 1, 0)$ componentwise. Since
+$|\xi(x_1, u, w_1) - \xi(x_2, u, w_2)| \le |x_l' - x_{\bar l}'| + 2(L_x d + 2 L_w \|\bar w\|)\mathbf 1$,
+and $|x_1 - x_2| \ge \max(|x_l - x_{\bar l}| - 2d\,\mathbf 1, 0)$ componentwise. Since
 $\Theta \ge 0$, the constraints
 
-$$|x_l' - x_{l'}'| + \varrho_c \le \Theta\,(\max(|x_l - x_{l'}| - 2d\,\mathbf 1, 0) + \bar w\tau),
+$$|x_l' - x_{\bar l}'| + \varrho_c \le \Theta\,(\max(|x_l - x_{\bar l}| - 2d\,\mathbf 1, 0) + \bar w\tau),
 \qquad \varrho_c = 2(L_x d + 2 L_w \|\bar w\|_\infty)\,\mathbf 1,$$
 
-for all $l, l'$ (including $l = l'$) imply $\chi_\Theta$ is a growth bound for pairs of
+for all $l, \bar l$ (including $l = \bar l$) imply $\chi_\Theta$ is a growth bound for pairs of
 points of the cell, with no bound on $\Theta$. Taking $x_2 = \hat x_q$ gives (3). This
-argument is ddma's, not reviewed; guarantees built with it are *new, unproven*. On the
-vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and the same reach radius as the paper's
-bias to within 1 %.
+argument is ddma's (checked by an independent review subagent, not by a person); guarantees built with it are *new, unproven*. On the
+vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and a reach radius about 6 % smaller than
+the paper's bias. The paper's bias is not covered by this argument: it lacks the term
+$2d\,\Theta\mathbf 1$.
 
-`bias="paper"` keeps (13)-(14) for reproduction; its guarantee is labelled *published* with
-a note that Thm. 2's proof rests on Lemma 1.
+`bias="paper"` keeps (13)-(14) for reproduction (with $\hat\eta$ the sub-cell side); its
+guarantee is labelled *published* with a note that Thm. 2's proof rests on Lemma 1. Default
+chosen by the maintainer on 2026-12-07: the corrected bias.
+
+## Known issues
+
+Problems found in the source; each is also logged in the project's literature errata.
+
+- Lemma 1 ($\|\vartheta_1\| \le L_x$) does not hold for the matrices program (13)
+  produces, and its proof does not establish it; the proof of Thm. 2 uses it (finding 2).
+- Table I is not consistent with Eq. (14) and program (13) as printed (finding 3).
+- The meaning of $\eta_x$ (cell side or half-width) is ambiguous; Fig. 3 does not state the
+  cell size (ddma infers $\|\eta_x\| = 0.5$, finding 1).
+- Eq. (14) is stated componentwise with $\bar w$ as a vector, while the Lipschitz constants
+  (7) are in the infinity norm.
+- The abstraction is a variant of Reissig et al.'s construction (local growth bound,
+  disturbed centre successor); the source cites Reissig et al.'s theorem without the
+  adaptation (see "Abstraction and relation").
 
 ## Not yet in ddma
 

@@ -120,3 +120,20 @@ def test_abstraction_contains_true_successors(bias):
 def test_growth_bound_formula():
     th = np.array([[1.0, 2.0], [0.0, 1.0]])
     assert growth_bound(th, [0.1, 0.2], [0.5, 0.0], 0.2) == pytest.approx([0.6, 0.2])
+
+
+def test_records_time_and_assumption_status():
+    from ddma.core import is_discrete_time
+
+    rng = np.random.default_rng(0)
+    lam = np.array([0.1, 0.1])
+    sim, P, G = _simulate(rng, lam)
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [4, 4])
+    lip = LipschitzBounds(2.0, 1.0, origin="estimated")
+    assert lip.assumption().certified is False
+    ab = build_growth_bound_abstraction(sim, X, [[0.0, 0.0]], lam, TAU, lip, k=2)
+    assert is_discrete_time(ab.finite_system()) and ab.time.period == TAU
+    assert ab.guarantee.conditional()
+    assert LipschitzBounds(1.0, 1.0).assumption().certified is True
+    with pytest.raises(ValueError):
+        LipschitzBounds(1.0, 1.0, origin="guess")

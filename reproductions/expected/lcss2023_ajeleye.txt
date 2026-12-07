@@ -4,7 +4,8 @@ Fig. 3: ||varrho|| = 4 (L_x eta_hat + L_w ||w_bar||), eta_hat = eta / N^(1/3)
   N =  10000   ||varrho|| = 0.835   (read off the figure: 0.82)
   N =  40000   ||varrho|| = 0.794   (read off the figure: 0.79)
 One cell, u = [1.0, 0.9], N = 512 samples, sub-cell half-width 0.0119
-  bias paper      ||Theta||_inf =   23.04 (L_x = 1.1697)   violations of (3) on 20000 pairs: 0.000   reach radius = [1.642, 1.622, 1.584]
+  bias paper      ||Theta||_inf =   24.52 (L_x = 1.1697)   violations of (3) on 20000 pairs: 0.000   reach radius = [1.747, 1.727, 1.689]
   bias corrected  ||Theta||_inf =   22.93 (L_x = 1.1697)   violations of (3) on 20000 pairs: 0.000   reach radius = [1.634, 1.608, 1.577]
-Table I: Eq. (14) forces reach radius >= 0.726, so >= 3872 transitions per (cell, input); Table I implies about 3.8 (855000 cells x 49 inputs, 1.6e8 transitions)
+Table I, eta_x as side: Eq. (14) forces reach radius >= [0.754, 0.754, 0.153], so >= 1058 transitions per (cell, input); Table I implies about 3.8 (855000 cells x 49 inputs, 1.6e8)
+Table I, eta_x as half-width: Eq. (14) forces reach radius >= [0.783, 0.783, 0.234], so >= 288 transitions per (cell, input); Table I implies about 30.6 (106875 cells x 49 inputs, 1.6e8)
 saved reproductions<path>

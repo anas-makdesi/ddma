@@ -17,7 +17,8 @@ satisfies |xi(x, u, w1) - xi(x_hat, u, w2)| <= chi(|x - x_hat|) on the cell
 (paper Eq. (3)). The finite abstraction then has a transition from a cell to every cell met
 by the box c (+) [-chi(r), chi(r)] around the successor c of the cell centre, and the cells
 are related to the concrete states by a feedback refinement relation (paper Def. 6, Thm. 1;
-Reissig et al. 2017, Thm. V.5).
+the growth-bound abstractions of Reissig et al. 2017, Sec. VIII, Thm. VIII.4). Cells are the
+half-open cells of :class:`ddma.RectangularPartition`.
 
 The fit is the scenario program (13) of the paper. It is a linear program, and it splits
 into one small linear program per row of Theta (derived here, not stated in the paper).
@@ -38,14 +39,14 @@ offered:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 
 import numpy as np
 
 from .core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from .core.partitions import FinitePointPartition
-from .core.timedomain import ContinuousTime
+from .core.timedomain import DiscreteTime
 from .partition import RectangularPartition
 
 __all__ = [
@@ -61,7 +62,9 @@ __all__ = [
 
 BIASES = ("corrected", "paper")
 SOURCE = Citation("ajeleye2023datadriven", "Sec. III, Thm. 2, Eqs. (6), (13), (14)")
-FRR_SOURCE = Citation("reissig2017feedback", "Thm. V.5 (as Thm. 1 of ajeleye2023datadriven)")
+FRR_SOURCE = Citation(
+    "reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)"
+)
 
 
 @dataclass(frozen=True)
@@ -71,15 +74,19 @@ class LipschitzBounds:
     ``L_x``: |xi(x, u, w) - xi(x', u, w)|_inf <= L_x |x - x'|_inf.
     ``L_w``: |xi(x, u, w1) - xi(x, u, w2)|_inf <= L_w sup_t |w1(t) - w2(t)|_inf.
     ``origin``: ``"given"`` or ``"estimated"``; ``certified``: False when they are not
-    known to hold (e.g. estimated from data without a formal bound).
+    known to hold; defaults to False for estimated constants, True for given ones.
     """
 
     L_x: float
     L_w: float
     origin: str = "given"
-    certified: bool = True
+    certified: bool | None = None
 
     def __post_init__(self):
+        if self.certified is None:  # estimated constants are not certified unless stated
+            object.__setattr__(self, "certified", self.origin != "estimated")
+        if self.origin not in ("given", "estimated"):
+            raise ValueError("origin must be 'given' or 'estimated'")
         if not (self.L_x >= 0 and self.L_w >= 0):
             raise ValueError("Lipschitz constants must be non-negative")
 
@@ -216,8 +223,12 @@ class GrowthBoundAbstraction:
     first: np.ndarray
     last: np.ndarray
     n_samples: int
-    time: Any = field(default_factory=ContinuousTime)
+    time: Any = None
     lazy: bool = False
+
+    def __post_init__(self):
+        if self.time is None:  # one abstract step per sampling period
+            self.time = DiscreteTime(period=self.tau)
 
     def n_transitions(self) -> int:
         """Total number of transitions of the enabled pairs."""
@@ -300,7 +311,9 @@ def build_growth_bound_abstraction(
     w_sub = widths / k
     # bound on |x - x_l|_inf for x in a sub-cell and x_l its data point
     d = float(np.max(w_sub if rng is not None else w_sub / 2.0))
-    varrho = bias_term(lipschitz.L_x, lipschitz.L_w, d, w_bar, bias)
+    # paper Eq. (14) uses the sub-cell size eta_hat itself, whatever the sample points
+    d_bias = float(np.max(w_sub)) if bias == "paper" else d
+    varrho = bias_term(lipschitz.L_x, lipschitz.L_w, d_bias, w_bar, bias)
     d_corr = d if bias == "corrected" else 0.0
 
     shape = X.shape
@@ -314,9 +327,8 @@ def build_growth_bound_abstraction(
     lo_all = np.array([e[0] for e in X.edges])
     hi_all = np.array([e[-1] for e in X.edges])
     for q in range(n_cells):
-        idx = np.array(np.unravel_index(q, shape))
-        lo = lo_all + idx * widths
-        hi = lo + widths
+        cl, ch = X.cell_boxes([q])
+        lo, hi = cl[0], ch[0]
         center = (lo + hi) / 2.0
         pts = subcell_points(lo, hi, k, rng)
         for p in range(n_u):
@@ -329,8 +341,10 @@ def build_growth_bound_abstraction(
             blo, bhi = c - rr, c + rr
             if np.all(blo >= lo_all) and np.all(bhi <= hi_all):
                 enabled[q, p] = True
-                first[q, p] = np.clip(np.floor((blo - lo_all) / widths), 0, np.array(shape) - 1)
-                last[q, p] = np.clip(np.floor((bhi - lo_all) / widths), 0, np.array(shape) - 1)
+                # widen by a relative tolerance so rounding can only add cells
+                tol = 1e-9 * widths
+                first[q, p] = X.locate(np.maximum(blo - tol, lo_all)[None])[0]
+                last[q, p] = X.locate(np.minimum(bhi + tol, hi_all)[None])[0]
     return GrowthBoundAbstraction(
         X=X,
         U=U,

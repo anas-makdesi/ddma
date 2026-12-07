@@ -93,7 +93,9 @@ def main():
     lhs = np.abs(flow(x, u, l1) - flow(np.tile(c, (M, 1)), u, l2))
     print(f"One cell, u = {u.tolist()}, N = {k**3} samples, sub-cell half-width {d:.4f}")
     for kind in ("paper", "corrected"):
-        varrho = bias_term(LIP.L_x, LIP.L_w, d, LAM, kind)
+        # Eq. (14) uses the sub-cell size itself; the corrected bias the distance bound d
+        dk = float(np.max(ETA_STAR / k)) if kind == "paper" else d
+        varrho = bias_term(LIP.L_x, LIP.L_w, dk, LAM, kind)
         th = fit_growth_matrix(pts, Xp, LAM, TAU, varrho, d if kind == "corrected" else 0.0)
         norm = float(np.abs(th).sum(1).max())
         rhs = (th @ (np.abs(x - c) + LAM * TAU).T).T
@@ -107,19 +109,25 @@ def main():
         )
 
     # 3. Table I against Eq. (14). The constraints of (13) with l = l-bar read
-    # Theta w_bar tau >= varrho, so chi(eta / 2) = Theta (eta / 2 + w_bar tau) >= varrho, and
-    # varrho >= 4 L_w ||w_bar|| whatever the number of samples.
-    rmin = bias_term(LIP.L_x, LIP.L_w, 0.0, LAM, "paper")
-    per_pair = float(np.prod(np.floor(2 * rmin / ETA_STAR) + 1))
-    cells = int(np.prod(np.ceil((X_HI - X_LO) / ETA_STAR)))
+    # Theta w_bar tau >= varrho, so the reach radius Theta (r + w_bar tau) >= varrho. Eq. (14)
+    # as printed is a vector, varrho_i = 4 (L_x eta_hat_i + L_w w_bar_i); N = 1331. The cell
+    # size eta_x is read two ways: as the cell side (ddma) or as the half-width (the paper's
+    # notation Phi_r(c) = c + [-r, r]). An interval of length L meets >= ceil(L / side) cells.
     n_u = 7 * 7  # eta_u = 0.3 on [-1, 1]^2: 7 points per axis (assumed)
-    implied = 1.6e8 / (cells * n_u)
-    print(
-        f"Table I: Eq. (14) forces reach radius >= {rmin[0]:.3f}, so >= {per_pair:.0f} "
-        f"transitions per (cell, input); Table I implies about {implied:.1f} "
-        f"({cells} cells x {n_u} inputs, 1.6e8 transitions)"
-    )
-    out["table1"] = {"min_per_pair": per_pair, "implied_per_pair": implied, "cells": cells}
+    table1 = {}
+    for reading, side in (("side", ETA_STAR), ("half-width", 2 * ETA_STAR)):
+        eta_hat = side / 1331 ** (1 / 3)
+        vr = 4 * (LIP.L_x * eta_hat + LIP.L_w * LAM)
+        per_pair = float(np.prod(np.ceil(2 * vr / side)))
+        cells = int(np.prod(np.ceil((X_HI - X_LO) / side)))
+        implied = 1.6e8 / (cells * n_u)
+        table1[reading] = {"min_per_pair": per_pair, "implied_per_pair": implied, "cells": cells}
+        print(
+            f"Table I, eta_x as {reading}: Eq. (14) forces reach radius >= "
+            f"{np.round(vr, 3).tolist()}, so >= {per_pair:.0f} transitions per (cell, input); "
+            f"Table I implies about {implied:.1f} ({cells} cells x {n_u} inputs, 1.6e8)"
+        )
+    out["table1"] = table1
     save("lcss2023_ajeleye", out)
     print("saved", "reproductions/results/lcss2023_ajeleye.json")
 
