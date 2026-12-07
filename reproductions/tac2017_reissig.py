@@ -14,10 +14,13 @@ L13 = |u1| sqrt(tan(u2)^2/4 + 1) (Thm. VIII.5). It reports
 
 This script recounts both. The successor of (cell, input) is the box centred at the exact
 solution from the cell centre (``vehicle_maze.flow``) with radius beta(r, u); its successor
-cells are the cells that meet that box. The source does not say whether cells that only
-touch (share a face) count as meeting, for the successors or for the obstacles; for inputs
-with u1 = 0 or u2 = 0 the successor box has faces exactly on the grid, so the answer
-changes the count. The script prints the count for each of the four conventions.
+cells are the cells that meet that box. Cells are closed, so a cell that only shares a face
+with the box meets it (Def. VIII.3, eq. (24): the test is a nonempty intersection with the
+closed cell), and a cell that only shares a face with an obstacle meets the obstacle (the
+test x2 cap A1,a != empty of Sec. IX-A; Fig. 6 draws those cells in A2,a). This is the
+source's convention ("source" below). For inputs with u1 = 0 or u2 = 0 the successor box has
+faces exactly on the grid, so the convention moves the counts; the other three conventions
+are printed for comparison only.
 
 Run:  python reproductions/tac2017_reissig.py
 """
@@ -67,9 +70,9 @@ def obstacle_cells(x, touch):
 
 def cells_met_12(lo, hi, touch):
     """Compact cells of one planar axis met by [lo, hi], and unbounded cells met (0-2)."""
-    first = np.clip(np.ceil((lo - R12) / STEP12 - touch), 0, N12 - 1)
-    last = np.clip(np.floor((hi + R12) / STEP12 + touch), 0, N12 - 1)
-    compact = np.maximum(last - first + 1, 0)
+    first = np.maximum(np.ceil((lo - R12) / STEP12 - touch), 0)
+    last = np.minimum(np.floor((hi + R12) / STEP12 + touch), N12 - 1)
+    compact = np.maximum(last - first + 1, 0)  # 0 when the box lies wholly outside
     edge = touch * STEP12
     unbounded = (hi > N12 * STEP12 - R12 + edge).astype(int) + (lo < -R12 - edge).astype(int)
     return compact, unbounded
@@ -119,9 +122,8 @@ def main():
                 f"  {'':20}{'yes' if ts > 0 else 'no':>11}{'yes' if to > 0 else 'no':>11}"
                 f"{cells:>13,}{n:>14,}{rel:>+13.2f} %"
             )
-        best = min(counts, key=lambda n: abs(n - reported[sup_l]))
-        rel = 100.0 * (best - reported[sup_l]) / reported[sup_l]
-        print(f"  closest convention: {best:,} ({rel:+.2f} % of the reported value)")
+        rel = 100.0 * (counts[0] - reported[sup_l]) / reported[sup_l]
+        print(f"  source's convention (first row): {counts[0]:,} ({rel:+.2f} % of the reported)")
 
 
 if __name__ == "__main__":

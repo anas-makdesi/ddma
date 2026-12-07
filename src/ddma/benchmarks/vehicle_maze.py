@@ -17,7 +17,8 @@ The vehicle moves in a maze of 15 box obstacles in the plane (any orientation). 
 draw the obstacles only (Fig. 6 of the origin; Fig. 2 of [ajeleye2023datadriven]; Figs. 3, 4
 of [kazemi2024datadriven]); the coordinates are those of the SCOTS vehicle example
 [rungger2015scotsvehicle], which match the three figures. The target
-:math:`[9, 9.51] \\times [0, 0.51]` of the reach-avoid variants is also from that example.
+:math:`[9, 9.51] \\times [0, 0.51]` of the reach-avoid variants is printed in both papers
+(and is the target of that example).
 
 Three entries share the model and the maze; they differ in the experiment of their source:
 
@@ -36,9 +37,10 @@ Three entries share the model and the maze; they differ in the experiment of the
   only on :math:`\\dot x_1`, :math:`|w| \\le \\bar w_1 = 0.01` (the source also runs
   :math:`\\bar w = 0`), start :math:`(0, 1.2, 0)`, reach the target avoiding the obstacles.
 
-The maze is not monotone and has no disturbance-free direction in which the growth of
-neighbouring solutions vanishes, so it favours none of the monotone methods: it is the
-counterpart of the cruise-control entries for growth-bound and Lipschitz methods.
+Why these entries (a ddma judgement, not from a source): the vehicle is not monotone, so the
+monotone methods of the cruise-control entries do not apply as they are, while the entries
+are the case studies of the growth-bound methods. They balance the suite, whose other
+entries were chosen for monotone methods.
 """
 
 import numpy as np
@@ -190,7 +192,8 @@ def benchmark_patrol() -> Benchmark:
             "growth_bound": "beta(r, u) = r + r3 L13(u) (tau, tau, 0), "
             "L13 = L23 = |u1 sqrt(tan(u2)^2/4 + 1)|, other entries 0 (Thm. VIII.5)",
             "obstacle_cells": "F2(x2, u) is empty when the cell x2 meets an obstacle",
-            "synthesis": "nu Z. cap_i mu Y. pre(Y cup (A2,ri cap Z)) (GR(1) with two goals)",
+            "synthesis": "nu Z. cap_i mu Y. (pre(Y) cup (A2,ri cap pre(Z))), pre(A) = cells "
+            "with an input whose successors are nonempty and in A (GR(1) with two goals)",
         },
         reported={
             "transitions": 37266181,
@@ -207,8 +210,9 @@ def benchmark_patrol() -> Benchmark:
             "box covered by the source's compact cells, [-0.1, 10.1]^2 x [-pi, pi].",
             "With the growth bound sup_u L(u) the source's abstraction has 43288873 "
             "transitions and the control problem is unsolvable (Sec. IX-A, last paragraph).",
-            "reproductions/tac2017_reissig.py recomputes both transition counts; how cells that "
-            "only touch (shared faces) are counted is not stated, and it changes the counts.",
+            "reproductions/tac2017_reissig.py recounts both transition counts with the source's "
+            "convention (closed cells, touching cells meet; Def. VIII.3 eq. (24), Fig. 6): "
+            "38836577 (+4.2 %) and 41670917 (-3.7 %). The gaps are not explained.",
         ),
     )
 
@@ -239,7 +243,7 @@ def benchmark_ajeleye() -> Benchmark:
         source=Source(
             "ajeleye2023datadriven",
             "Section IV, eq. (17), Table I, Fig. 2",
-            "model from [reissig2017feedback]; obstacles and target from [rungger2015scotsvehicle]",
+            "model from [reissig2017feedback]; obstacles from [rungger2015scotsvehicle]",
         ),
         setup={
             "tau": TAU_AJELEYE,
@@ -295,7 +299,7 @@ def benchmark_kazemi() -> Benchmark:
         source=Source(
             "kazemi2024datadriven",
             "Section VI-B, eq. (20), Table II, Figs. 3-4",
-            "read in arXiv 2206.08069v1; obstacles and target from [rungger2015scotsvehicle]",
+            "read in arXiv 2206.08069v1; obstacles from [rungger2015scotsvehicle]",
         ),
         setup={
             "tau": TAU_SCOTS,
@@ -322,7 +326,7 @@ def benchmark_kazemi() -> Benchmark:
             "SCOTS example it compares with (an assumption).",
             "The source runs w_bar = (0, 0, 0) and (0.01, 0, 0); the entry holds the second, "
             "the disturbance being w1 in [-0.01, 0.01] on dx1/dt only.",
-            "Table II reports n_u = 24, while eta_u = 0.3 on [-1, 1]^2 gives 7 x 7 = 49 grid "
+            "Sec. VI-B reports n_u = 24, while eta_u = 0.3 on [-1, 1]^2 gives 7 x 7 = 49 grid "
             "inputs, and winning regions |V| larger than n_x = 88500 (the refinement changes "
             "the grid); all copied as printed.",
         ),

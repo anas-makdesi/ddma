@@ -126,11 +126,12 @@ Deviations from the printed sources are recorded in each entry's `notes`:
   al. The obstacles are a `ddma.core.UnionSet` of boxes, unbounded in the angle. Reissig et
   al. take $X = \mathbb{R}^3$ with the angle periodic (`setup["periodic"]`); `X_data` is the
   box their compact cells cover. `reproductions/tac2017_reissig.py` recounts their
-  abstraction: with the input-independent bound $\sup_u L(u)$ it gets 43 277 766 transitions
-  against the printed 43 288 873 ($-0.03$ %), with $L(u)$ 38 922 276 to 40 342 386 against
-  the printed 37 266 181 (+4.4 % to +8.3 %). The source does not say whether cells that only
-  share a face with a successor box or an obstacle count; that choice moves the counts, and
-  no single choice matches both printed values.
+  abstraction with their convention (cells are closed, so cells that only share a face with
+  a successor box or an obstacle meet it: Def. VIII.3, eq. (24), and Fig. 6): 38 836 577
+  transitions against the printed 37 266 181 (+4.2 %) with the growth bound $L(u)$, and
+  41 670 917 against 43 288 873 ($-3.7$ %) with $\sup_u L(u)$. The gaps are not explained
+  (candidates: how the source integrated the flow from the cell centres, rounding at grid
+  faces); the script also prints the counts under the other conventions.
 - `vehicle3d_ct_saoud`: eq. (31) prints $\beta(u, v_2)$ and $\gamma(d, v_1)$, a swap: the
   text right after it makes $v_1$ the follower (with $\beta$ of (29)) and $v_2$ the leader,
   and defines $\gamma$ on $v_2$. The entry uses $\beta(u, v_1)$ and $\gamma(d, v_2)$.

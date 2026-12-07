@@ -644,7 +644,8 @@ def test_union_set():
         False,
     ]
     assert s.box_hull() == Box([0.0, 0.0], [3.0, 1.0])
-    assert s == core.UnionSet([a, b]) and s != core.UnionSet([b, a])
+    assert s == core.UnionSet([b, a]) and s == core.UnionSet([a, b, a])
+    assert s != core.UnionSet([a]) and s != core.UnionSet([a, Box([2.0, 0.0], [3.0, 2.0])])
     assert s.to_dict()["members"][1] == b.to_dict()
     assert isinstance(s, core.BoxBounded) and isinstance(s, core.Euclidean)
     with pytest.raises(ValueError):
@@ -709,13 +710,16 @@ def test_maze_obstacles_and_targets():
 
 def test_reissig_transition_counts(repro):
     """reproductions/tac2017_reissig.py recounts the abstraction of Reissig et al. 2017,
-    Sec. IX-A: with the bound sup_u L(u) within 0.1 % of the printed 43 288 873, with L(u)
-    within 5 % of the printed 37 266 181 when touching cells count (the source does not say
-    how it counts them; see the script)."""
+    Sec. IX-A, with the source's convention (closed cells: touching cells meet): within 5 %
+    of the printed 37 266 181 (growth bound L(u)) and 43 288 873 (sup_u L(u)). The gaps,
+    +4.2 % and -3.7 %, are not explained (see the script and the entry's notes)."""
     m = repro("tac2017_reissig")
     b = benchmarks.get("vehicle_patrol_reissig")
-    n_sup, _ = m.count(m.TOUCH, -m.TOUCH, sup_l=True)
-    assert abs(n_sup / b.reported["transitions_sup_L"] - 1) < 1e-3
     n, cells = m.count(m.TOUCH, m.TOUCH)
-    assert abs(n / b.reported["transitions"] - 1) < 0.05
     assert cells == 65345  # free cells when touching an obstacle counts
+    assert abs(n / b.reported["transitions"] - 1) < 0.05
+    n_sup, _ = m.count(m.TOUCH, m.TOUCH, sup_l=True)
+    assert abs(n_sup / b.reported["transitions_sup_L"] - 1) < 0.05
+    # a successor box wholly outside the grid meets no compact cell
+    assert m.cells_met_12(np.array([10.2]), np.array([10.5]), m.TOUCH)[0][0] == 0
+    assert m.cells_met_12(np.array([-0.5]), np.array([-0.2]), m.TOUCH)[0][0] == 0

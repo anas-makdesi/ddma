@@ -348,9 +348,12 @@ class UnionSet:
     Built for sets such as the obstacles of a path-planning problem (a union of boxes), but
     any member with a membership test fits (new, ddma design; no source needed: it is the
     set union). Capabilities: :class:`Euclidean` (all members must have the same ``dim``)
-    and, when every member is :class:`BoxBounded`, :class:`BoxBounded` (the smallest box
-    containing the members' hulls). It cannot be sampled: uniform sampling of a union with
-    overlaps needs more than the members offer.
+    and :class:`BoxBounded`: :meth:`box_hull` is the smallest box containing the members'
+    hulls, and raises ``TypeError`` when a member has none. It cannot be sampled: uniform
+    sampling of a union with overlaps needs more than the members offer. Two unions are
+    equal when each member of one equals a member of the other (order and repeats do not
+    matter; a union of other members that covers the same points compares unequal, the
+    conservative answer of :func:`same_set`).
 
     >>> U = UnionSet([Box([0, 0], [1, 1]), Box([2, 0], [3, 1])])
     >>> U.contains([[0.5, 0.5], [1.5, 0.5]]).tolist()
@@ -399,10 +402,11 @@ class UnionSet:
         return Box(np.min([h.lo for h in hulls], axis=0), np.max([h.hi for h in hulls], axis=0))
 
     def __eq__(self, other) -> bool:
-        return (
-            isinstance(other, UnionSet)
-            and len(other.members) == len(self.members)
-            and all(same_set(a, b) for a, b in zip(self.members, other.members, strict=True))
+        if not isinstance(other, UnionSet) or other.dim != self.dim:
+            return False
+        mine, theirs = self.members, other.members
+        return all(any(same_set(a, b) for b in theirs) for a in mine) and all(
+            any(same_set(b, a) for a in mine) for b in theirs
         )
 
     __hash__ = None
