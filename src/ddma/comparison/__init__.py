@@ -74,9 +74,11 @@ from ._core import (
     register_criterion,
     register_family,
     register_metric,
+    register_sampler,
     register_task,
     retire_criterion,
     run_method,
+    sampled_entry,
     tasks,
     unregister,
 )
@@ -91,7 +93,14 @@ from ._criteria import (
     register_common_criterion,
     register_grouping,
 )
-from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
+from ._knowledge import (
+    FlowBounds,
+    Knowledge,
+    flips,
+    knowledge,
+    register_knowledge,
+    unregister_knowledge,
+)
 
 __all__ = [
     "CommonRegionCriterion",
@@ -128,6 +137,7 @@ __all__ = [
     "Citation",
     "Context",
     "GuaranteeSummary",
+    "FlowBounds",
     "Knowledge",
     "Method",
     "Metric",
@@ -147,8 +157,10 @@ __all__ = [
     "register",
     "register_knowledge",
     "register_metric",
+    "register_sampler",
     "register_task",
     "run_method",
+    "sampled_entry",
     "tasks",
     "unregister",
     "unregister_knowledge",

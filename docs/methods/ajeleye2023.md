@@ -193,8 +193,35 @@ points, bias terms, optimal values of the fitted matrices, reach boxes and trans
 against Python on a deterministic simulator (the matrices themselves are compared through
 their optimal values, see "Known issues"), and soundness on random disturbances.
 
+## In the comparison harness
+
+Registered as `ddma.symbolic.growth_bound` (corrected bias) and
+`ddma.symbolic.growth_bound.paper_bias` for the `invariant_set` task, on the simulator
+track: the method queries the sampled system at the sub-cell points and cell centres it
+chooses (`view.simulate`), with disturbances drawn by the harness, and needs the flow
+bounds $L_x$, $L_w$, $\bar w$ as prior knowledge of the entry. It builds the abstraction
+on a uniform grid with the centres of the input grid as abstract inputs, then the maximal
+safety controller ({func}`ddma.growth_bound.safety_controller`: the greatest fixed point of
+the safety operator, Tabuada 2009, Thm. 6.6, refined through the cells by Reissig et al.
+2017, Thm. VI.3; the abstract specification "stay in cells inside the safe set" is
+associated with the concrete one [elementary]). Continuous-time entries are compared through
+their sampled system (comparison guide).
+
+No shipped entry runs it yet. The method needs a disturbance ($\bar w \tau > 0$, else
+the pairs $l = \bar l$ are infeasible) and room: those pairs force
+$\Theta\bar w\tau \ge \varrho$, so the reach radius is at least $\varrho$ in every
+coordinate, with $\varrho \ge 4 L_w \|\bar w\|_\infty$ for the corrected bias and the
+paper's alike (it also grows with $\Theta r$). On the vehicle-following entry
+`vehicle_ct_saoud` (leader velocity in $[0, 15]$ m/s, $\tau = 0.5$ s, flow bounds
+$L_x = 1.5$, $L_w = 0.5$), $\varrho > 15$ for both biases, so the reach box is more than 30
+wide in $v$ on a velocity range of 15 and every pair is disabled, whatever the grid. The
+radius in $h$ shrinks as the grid is refined (mean about 59, 37 and 28 m with 10, 20 and 40
+cells per axis, corrected bias, 3 sub-cells per axis, 10 inputs; independent check). That
+entry is not yet compared by any method, since its safe set is unbounded in $h$. The infinity-norm constants of (7) put the
+whole disturbance into every coordinate's bias; componentwise constants would shrink the
+bias of coordinates the disturbance does not enter (not in the source; not implemented).
+
 ## Not yet in ddma
 
-Grid optimisation (16); the vehicle as a benchmark entry; controller
-synthesis and Fig. 2; registration in the comparison harness (its tasks are discrete-time
-model and safety tasks; a continuous-time reach-avoid task is needed first).
+Grid optimisation (16); the vehicle of the case study as a benchmark entry and a
+reach-avoid task in the harness; Fig. 2.

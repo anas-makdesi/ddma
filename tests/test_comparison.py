@@ -118,6 +118,10 @@ OK_RUNS = {
     "ddma.symbolic.bounded_derivatives.estimated": 5,
     "ddma.embedding_envelope": 7,
     "ddma.monotone_envelope": 0,
+    # no shipped entry yet has the flow bounds and a usable safe set (see
+    # tests/test_comparison_sampled.py for a run on a test entry)
+    "ddma.symbolic.growth_bound": 0,
+    "ddma.symbolic.growth_bound.paper_bias": 0,
 }
 
 
@@ -827,9 +831,12 @@ def test_task_applicability_comes_before_the_method():
             (r.method, r.benchmark, r.message) for r in res.runs if r.status == "error"
         ]
         by = {(r.method, r.benchmark): r for r in res.runs}
-        for bid in ("vehicle_ct_saoud", "dcdc_boost"):
+        for bid in ("vehicle_ct_saoud", "unicycle_mpc_safe"):
             r = by[(names[0], bid)]
             assert r.status == "not_applicable" and r.message.startswith("task 'invariant_set'")
+        # a continuous-time entry with a sampling period is run through its sampled system
+        r = by[(names[0], "dcdc_boost")]
+        assert r.status == "ok" and "sampled with period 0.5" in r.message
         assert by[(names[1], "acc2d_l4dc")].status == "not_applicable"
         assert by[(names[1], "scalar_map_tac")].status == "ok"
     finally:
@@ -908,7 +915,8 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
         core = obj.guarantee
         expected = cmp.GuaranteeSummary.from_guarantee(core)
         assert out.guarantee == expected, r.method
-    assert len(done) == len(OK_RUNS) - 1  # every built-in with an ok run (not monotone_envelope)
+    # every built-in with an ok run in the quick preset
+    assert done == {name for name, n in OK_RUNS.items() if n > 0}
 
 
 def test_estimated_bounds_make_the_returned_object_conditional(quick):

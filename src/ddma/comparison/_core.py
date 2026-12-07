@@ -395,12 +395,15 @@ class Context:
     """The harness's context of one entry: the budget and the shared data. Methods get a
     :class:`MethodContext` of it, the tasks' evaluation the context itself.
 
+    A continuous-time entry is replaced by its sampled version (:func:`sampled_entry`), so
+    that ``context.benchmark`` is what every method and task of the run sees.
+
     :meth:`data` returns the same draw to every method that asks for the same number of
     samples, so methods are compared on identical data.
     """
 
     def __init__(self, benchmark, budget: Budget):
-        self.benchmark = benchmark
+        self.benchmark = sampled_entry(benchmark, budget)
         self.budget = budget
         self._cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
 
@@ -438,6 +441,7 @@ EVALUATION_PURPOSES = frozenset(
         "invariance-vertices",
         "invariance-boundary",
         "invariance-margin",
+        "simulator-disturbance",
     }
 )
 
@@ -447,8 +451,10 @@ EVALUATION_PURPOSES = frozenset(
 POINTWISE = "pointwise"
 
 #: Information tracks of a method (:func:`register`): ``"data"`` sees the data, sets,
-#: specification and declared knowledge; ``"model"`` sees the true system as well.
-ACCESS = ("data", "model")
+#: specification and declared knowledge; ``"simulator"`` may also query the true system at
+#: states and inputs of its choice, with disturbances it neither chooses nor sees
+#: (:attr:`MethodView.simulate`); ``"model"`` sees the true system itself.
+ACCESS = ("data", "simulator", "model")
 
 
 class MethodView:
@@ -459,8 +465,11 @@ class MethodView:
     :class:`MethodContext`), the sets, the specification and the declared prior knowledge,
     never the true system (M1 review, finding H6). A method on the ``"model"`` track also
     gets ``system``, the entry's true system (model-based methods, e.g. abstractions of a
-    known model); its runs are marked as such in the results, so the two tracks are not
-    mixed up. The view
+    known model); its runs are marked as such in the results, so the tracks are not
+    mixed up. A method on the ``"simulator"`` track gets ``simulate(x, u)``: one observed
+    successor per row of ``x`` (states) and ``u`` (inputs), with a disturbance drawn from the
+    entry's noise by the harness (methods that choose where to sample, as with a black-box
+    simulator or an experiment, e.g. [ajeleye2023datadriven]). The view
     has ``id``, ``catalogue_id``, ``title``, ``source``, ``tags``, ``sets``, ``spec``,
     ``time`` (the time domain, so :func:`ddma.core.is_discrete_time` and
     :func:`ddma.core.is_static_map` work on it), ``n_x``, ``n_u`` (the signature's
@@ -473,9 +482,9 @@ class MethodView:
     """
 
     __slots__ = ("id", "catalogue_id", "title", "source", "tags", "sets", "spec", "time",
-                 "n_x", "n_u", "knowledge", "access", "system")  # fmt: skip
+                 "n_x", "n_u", "knowledge", "access", "system", "simulate")  # fmt: skip
 
-    def __init__(self, benchmark, access: str = "data"):
+    def __init__(self, benchmark, access: str = "data", rng: np.random.Generator | None = None):
         from ._knowledge import knowledge
 
         sys_ = benchmark.system
@@ -495,12 +504,19 @@ class MethodView:
         object.__setattr__(self, "access", access)
         if access == "model":
             object.__setattr__(self, "system", sys_)
+        if access in ("simulator", "model") and hasattr(sys_, "step"):
+            object.__setattr__(self, "simulate", _simulator(benchmark, rng))
 
     def __getattr__(self, name):
         if name == "system":
             raise AttributeError(
-                "a method on the 'data' track does not see the true system; register it "
-                "with access='model' if it is model-based"
+                f"a method on the {self.access!r} track does not see the true system; "
+                "register it with access='model' if it is model-based"
+            )
+        if name == "simulate":
+            raise AttributeError(
+                f"a method on the {self.access!r} track cannot query the system; register it "
+                "with access='simulator' if it chooses its own sample points"
             )
         raise AttributeError(name)
 
@@ -509,6 +525,78 @@ class MethodView:
 
     def __repr__(self):
         return f"MethodView({self.id!r})"
+
+
+def _simulator(benchmark, rng):
+    """``simulate(x, u)`` for the simulator track: successors of the rows of ``x`` under the
+    rows of ``u`` (one input row is used for every state), each with a disturbance drawn from
+    the entry's noise with ``rng`` (the harness's stream ``"simulator-disturbance"``)."""
+    system = benchmark.system
+    rng = np.random.default_rng() if rng is None else rng
+
+    def simulate(x, u):
+        x = np.atleast_2d(np.asarray(x, float))
+        u = np.atleast_2d(np.asarray(u, float))
+        if u.shape[0] == 1 and x.shape[0] > 1:
+            u = np.repeat(u, x.shape[0], axis=0)
+        if getattr(system, "n_w", 0):
+            w = np.asarray(benchmark.noise.sample(rng, x.shape[0]), float)
+            return system.step(x, u, w)
+        return system.step(x, u)
+
+    return simulate
+
+
+#: How to sample a continuous-time entry, per entry ID: ``make(system, tau) ->`` a
+#: discrete-time system (:func:`register_sampler`); entries without one use
+#: ``system.discretize(tau)``.
+_SAMPLERS: dict[str, Callable[[Any, float], Any]] = {}
+
+
+def register_sampler(benchmark_id: str, make: Callable[[Any, float], Any]) -> None:
+    """Set how the harness samples the continuous-time entry ``benchmark_id``:
+    ``make(system, tau)`` returns a discrete-time system with period ``tau``. For entries
+    whose vector field defeats the default (classical Runge-Kutta steps with input and
+    disturbance held constant, :meth:`ddma.core.ContinuousTimeSystem.discretize`), e.g. a
+    right-hand side that jumps."""
+    _SAMPLERS[benchmark_id] = make
+
+
+def sampled_entry(benchmark, budget: Budget | None = None):
+    """The entry as the harness runs it: a continuous-time entry is replaced by its
+    time-``tau`` sampled system, with ``tau`` from ``budget.options["tau"]``, else the
+    period the source sampled with (``setup["tau"]``). Other entries, and continuous-time
+    entries without a period, are returned unchanged.
+
+    The sampled entry keeps the ID, sets and specification, gains the tag ``"sampled"``
+    and ``setup["sampled"]`` (period and sampler). Its system holds the input and the
+    disturbance constant over a period (a modelling choice of ddma; see
+    :meth:`ddma.core.ContinuousTimeSystem.discretize`), so the tasks' one-step checks test
+    the sampled system, not the behaviour between samples.
+    """
+    from ..core import is_continuous_time
+
+    if not is_continuous_time(benchmark.system):
+        return benchmark
+    options = {} if budget is None else budget.options
+    tau = options.get("tau", benchmark.setup.get("tau"))
+    if tau is None:
+        return benchmark
+    tau = float(tau)
+    make = _SAMPLERS.get(benchmark.id)
+    if make is None:
+        substeps = int(options.get("substeps", 10))
+        system = benchmark.system.discretize(tau, substeps)
+        how = f"classical Runge-Kutta, {substeps} steps per period"
+    else:
+        system = make(benchmark.system, tau)
+        how = getattr(make, "__doc__", "") or "the entry's sampler"
+        how = how.strip().split("\n")[0]
+    setup = dict(benchmark.setup)
+    setup["sampled"] = {"tau": tau, "sampler": how}
+    return replace(
+        benchmark, system=system, setup=setup, tags=frozenset(benchmark.tags) | {"sampled"}
+    )
 
 
 class MethodContext:
@@ -639,7 +727,8 @@ class Method:
     - ``sources``: where the method is published (empty: new, unpublished).
     - ``parameters``: fixed settings of this registration (shown in the results).
     - ``description``: one line.
-    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default) or
+    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default),
+      ``"simulator"`` (may query the system at points of its choice, ``view.simulate``) or
       ``"model"`` (sees the true system, :class:`MethodView`).
     - ``complexity``: its :class:`Complexity` (``None``: not given yet).
     """
@@ -884,7 +973,10 @@ def register(
     declared knowledge; no simulator) and a :class:`MethodContext` (the shared data, the
     budget without its seed), not the benchmark record. ``access="model"`` puts the method
     on the model track: its view also has ``system``, the true system, and its runs are
-    marked (``Run.access``, ``(model)`` after the name in tables). Data-driven methods
+    marked (``Run.access``, ``(model)`` after the name in tables). ``access="simulator"``
+    puts it on the simulator track: its view has ``simulate(x, u)`` (successors at states
+    and inputs it chooses, with disturbances drawn by the harness), marked ``(simulator)``.
+    Data-driven methods
     stay on the default ``"data"`` track; a benchmark or comparison may then use only one
     track when that compares its methods better. ``complexity``: the method's
     :class:`Complexity`, each step cited (or marked derived), shown with the scores.
@@ -1007,6 +1099,9 @@ def run_method(
         benchmark = _bm.get(benchmark)
     if context is None:
         context = Context(benchmark, budget or Budget())
+    elif context.benchmark.id != benchmark.id:
+        raise ValueError(f"the context is for {context.benchmark.id!r}, not for {benchmark.id!r}")
+    benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
     base = {
         "method": method.name,
@@ -1023,7 +1118,7 @@ def run_method(
         if reason is not None:
             reason = f"task {task.name!r}: {reason}"
         else:
-            view = MethodView(benchmark, method.access)
+            view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
         if reason is not None:
             return Run(**base, status="not_applicable", message=reason, budget=budget)
@@ -1054,6 +1149,12 @@ def run_method(
             pointwise = dict(values.pop(POINTWISE, None) or {})
         if task.notes is not None:
             notes.extend(task.notes(benchmark))
+        sampled = benchmark.setup.get("sampled")
+        if sampled is not None:
+            notes.append(
+                f"continuous-time entry sampled with period {sampled['tau']:g} "
+                f"({sampled['sampler']}); input and disturbance held constant over a period"
+            )
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -1252,7 +1353,7 @@ class Results:
         rows = []
         for name, rs in groups.items():
             n = n_all.get(name, len(rs))
-            shown = name + (" (model)" if rs[0].access == "model" else "")
+            shown = name + (f" ({rs[0].access})" if rs[0].access != "data" else "")
             if n == 1:
                 r = rs[0]
                 rows.append([shown, *[r.metrics.get(c) for c in columns], r.guarantee_label()])

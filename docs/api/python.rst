@@ -64,7 +64,10 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autofunction:: ddma.growth_bound.growth_bound
 .. autofunction:: ddma.growth_bound.build_growth_bound_abstraction
 .. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
-   :members: n_transitions, finite_system, guarantee
+   :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs, cells_inside
+.. autofunction:: ddma.growth_bound.safety_controller
+.. autoclass:: ddma.growth_bound.GrowthBoundController
+   :members: guarantee
 
 Scenario growth bounds (``ddma.scenario_growth``)
 -------------------------------------------------
@@ -412,6 +415,9 @@ Capabilities of a result (optional protocols):
 .. autoclass:: ddma.comparison.Metric
 
 .. autoclass:: ddma.comparison.Knowledge
+.. autoclass:: ddma.comparison.FlowBounds
+.. autofunction:: ddma.comparison.sampled_entry
+.. autofunction:: ddma.comparison.register_sampler
 
 .. autofunction:: ddma.comparison.knowledge
 
