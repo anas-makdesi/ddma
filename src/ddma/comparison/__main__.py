@@ -2,7 +2,8 @@
 
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
-                                [--seeds N] [--show-skipped]
+                                [--seeds N] [--show-skipped] [--no-scores] [--dominance]
+                                [--timing-repeats N]
 """
 
 import argparse
@@ -31,6 +32,22 @@ def main(argv=None):
         action="store_true",
         help="also list the runs that did not apply, with the reason",
     )
+    p.add_argument(
+        "--no-scores",
+        action="store_true",
+        help="leave out the score table over the criteria after each table",
+    )
+    p.add_argument(
+        "--dominance",
+        action="store_true",
+        help="also show the Pareto dominance matrix and the count over all entries",
+    )
+    p.add_argument(
+        "--timing-repeats",
+        type=int,
+        default=None,
+        help="run each method N times on the same data and report the mean run time",
+    )
     a = p.parse_args(argv)
     if a.seeds is not None and a.seeds < 1:
         p.error("--seeds needs at least 1")
@@ -47,10 +64,36 @@ def main(argv=None):
             print(f"  {r.benchmark:18s} {r.method:48s} {r.status}{extra}", file=sys.stderr)
 
     seeds = None if a.seeds is None else range(a.seeds)
+    budgets = None
+    if a.timing_repeats is not None:
+        if a.timing_repeats < 1:
+            p.error("--timing-repeats needs at least 1")
+        from dataclasses import replace
+
+        from .. import benchmarks as _bm
+        from . import _core
+
+        budgets = {}
+        for bid in a.benchmarks or _bm.ids():
+            b = _core.default_budget(bid, a.preset)
+            budgets[bid] = replace(b, options={**b.options, "timing_repeats": a.timing_repeats})
     res = compare(
-        a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress, seeds=seeds
+        a.benchmarks or None,
+        a.methods or None,
+        budgets,
+        preset=a.preset,
+        progress=progress,
+        seeds=seeds,
     )
-    md = res.coverage() + "\n" + res.to_markdown(show_skipped=a.show_skipped)
+    md = (
+        res.coverage()
+        + "\n"
+        + res.to_markdown(
+            show_skipped=a.show_skipped, scores=not a.no_scores, dominance=a.dominance
+        )
+    )
+    if a.dominance:
+        md += "\n**Dominance over all entries**\n\n" + res.dominance_counts()
     if a.markdown:
         with open(a.markdown, "w") as f:
             f.write(md)

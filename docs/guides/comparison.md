@@ -167,6 +167,83 @@ over seeds 0 to 4 at the quick size). `compare(..., seeds=range(5))` (command li
 median [min, max] over the seeds. The one-step checks use up to
 `Budget.options["n_check"]` states (default 2,000).
 
+## Scores over the criteria
+
+The harness does not reduce a run to one score. Each metric with a *criterion family* and an
+order is a criterion, and every table above is followed by a **score table**: one row per
+method, one column per criterion (grouped by family; `↓` lower is better, `↑` higher is
+better), each value followed by its difference from the best sound value in that column,
+in % of the best (or a factor, `×20`, for a lower-is-better value at least ten times the
+best), so small differences are visible as small. A last column says whether the result
+passed the soundness checks.
+
+Methods can also be compared by **Pareto dominance** over these criteria: method A
+dominates B when A is better on at least one criterion and no worse on any other
+criterion that both report. The methods no other method dominates (the Pareto front) are
+marked `*` in the score table; the full dominance matrix is shown on request
+(`to_markdown(dominance=True)`, command line `--dominance`). The design was agreed with
+the maintainer on 2026-12-07 (criteria decision doc); the criteria come from the
+published sources named in the metric descriptions, while ranking abstraction methods by
+dominance, the seed rule and the tie tolerances below are new.
+
+- **Soundness is a gate, not a criterion.** A run whose deterministic claim is refuted by
+  the checks, or whose result certifies nothing (vacuous), is listed but never ranked; so
+  is a method that failed in some seed. A tighter but unsound result cannot win.
+- **Families are open.** The starting families are soundness (the gate), guarantee,
+  coverage, tightness, outcome and cost; each criterion is also tagged *semantic*
+  (depends only on the result's behaviour), *representation* (depends on its data
+  structure) or *cost*. `cmp.register_family` and `cmp.register_criterion` add new ones
+  from any package; a criterion may have a partially ordered value (`order=`), for
+  example a pair (epsilon, confidence).
+- **Only shared criteria count.** A criterion that one of the two methods does not report
+  (its result lacks the capability) is left out of that pair; it is not a loss.
+- **No weights.** Nothing is summed. Across benchmarks, `Results.dominance_counts()` counts
+  how often a method is on the front, dominates or is dominated.
+- **Seeds.** With several seeds, A is better on a numeric criterion when A's worst seed is
+  better than B's median (a proposal, no source); otherwise the pair ties on it.
+- **Soft criteria and ties.** Wall times are *soft* criteria (maintainer, 2026-12-07): they
+  are noisy, so they are not fully trusted. Over several seeds they compare means, timings
+  within 20 % or 10 ms of each other tie (a proposal, no source), and a verdict that holds
+  only because of a soft criterion is marked `~` in the matrix; the front without soft
+  criteria is shown when it differs. `Budget.options["timing_repeats"]` (command line
+  `--timing-repeats N`) runs each method N times on the same data and reports the mean
+  run time.
+- **Groups and subsets.** Methods are ranked only within a group of runs. By default
+  methods that see the true system (model track) are ranked apart from data-driven ones,
+  and deterministic, probabilistic and conditional guarantees apart from each other
+  (`group_by=("track", "guarantee")`); `group_by=("track",)` ranks guarantee kinds
+  together, `group_by=()` ranks everything together, and `cmp.register_grouping` adds
+  any other grouping. The gate tests deterministic claims only: probabilistic and
+  conditional claims are ranked but marked "soundness not gated" until a statistical
+  test of the claimed confidence is added.
+  `Results.dominance(task, benchmark, criteria=..., kinds=..., include=...)` ranks a
+  chosen subset of runs on chosen criteria, for comparisons that only make sense within
+  a group.
+- **Criteria change as comparisons teach us.** `register_criterion(...,
+  replace_existing=True)` changes a criterion (its order, tolerances or family) and
+  `retire_criterion` stops ranking by it while keeping it in the tables.
+
+```{code-cell} ipython3
+from ddma import comparison as cmp
+
+sorted(cmp.criteria())  # the ranked criteria
+```
+
+Only the semantic criteria, with the dominance matrix (row against column: `>`
+dominates, `<` is dominated, `=` equal on every shared criterion, `∥` incomparable, `?` no
+shared criterion; `~` the verdict rests on soft criteria), for one entry:
+
+```{code-cell} ipython3
+d = res.dominance("model", "scalar_map_thesis", kinds=["semantic"])
+Markdown(d.score_table() + "\n" + d.to_markdown())
+```
+
+Across all entries, how often each method is on the front, dominates or is dominated:
+
+```{code-cell} ipython3
+Markdown(res.dominance_counts())
+```
+
 ## Adding a method
 
 The result object is read only through optional capabilities, each a protocol:
@@ -239,7 +316,9 @@ python -m ddma.comparison --preset quick --json runs.json # tables to stdout, ru
 python -m ddma.comparison --benchmarks lorenz_tac --methods ddma.symbolic.bounded_derivatives
 ```
 
-`Results.to_json` writes every run with its budget, metrics and guarantee;
+`Results.to_json` writes every run with its budget, metrics and guarantee, and every
+dominance relation with its scores; `--no-scores` leaves the score tables out and
+`--dominance` adds the dominance matrices;
 `Results.table(task, benchmark)` gives the rows for plots.
 
 ```{note}
