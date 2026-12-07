@@ -40,6 +40,9 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 | `Controller(x, pick=)`, `.filter(x, u)` | `ddma.controller_input(A, allowed, x, pick)` (pick = desired input for the filter) | same inputs |
 | `simulate(step, ctrl, x0, n, pick=, stop_in=, nominal=)` | `[xs, us] = ddma.simulate(step, A, allowed, x0, n, pick, stop_in, nominal)` | same trajectory |
 | `affine_bounds(A, B, c)` | `ddma.affine_bounds(A, B, c)` | exact |
+| `symbolic.lipschitz_matrix(A_lo, A_hi)` | `ddma.lipschitz_matrix(A_lo, A_hi)` | exact |
+| `symbolic.LipschitzGrowthBound(L, tau, w_bar)(r, u)` (Reissig et al. 2017, Thm. VIII.5) | `ddma.lipschitz_growth_bound(L, tau, w_bar, r, u)` | ≤ 1e-12 relative (different matrix exponentials) |
+| `symbolic.build_abstraction(step, X, inputs, cells, growth_bound, w_center=)` | `ddma.build_symbolic_abstraction(step, Xedges, inputs, growth, w_center, assumption)` | exact transitions |
 
 ## Reinforcement learning
 
