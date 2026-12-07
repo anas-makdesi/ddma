@@ -41,7 +41,8 @@ with a note.
   contains $f(z) + W$); a value below 1 shows that the model is unsound. The harness estimates it with
   uniform test points, so it applies to any model, not only to models on a grid. Read it
   together with `bounded_fraction`: a model that declines to bound the hard part of the
-  domain gets a lower $\mu$ (M1 review, finding H3).
+  domain gets a lower $\mu$ (M1 review, finding H3). For that reason it is shown in the
+  score table but not used for the Pareto front; `mu_common` is used instead (below).
 - `soundness_rate` and `invariance_violation_rate` are empirical checks: random points
   whose true value falls outside the model, and random states of the set whose certified
   input leads outside the set for a random disturbance. A sound method scores 1 and 0. A
@@ -219,6 +220,18 @@ dominance, the seed rule and the tie tolerances below are new.
   `Results.dominance(task, benchmark, criteria=..., kinds=..., include=...)` ranks a
   chosen subset of runs on chosen criteria, for comparisons that only make sense within
   a group.
+- **Common region (decision D2).** `mu_common` is $\mu$ averaged over the test points
+  where *every* compared method gives finite bounds, so that no method gains by
+  declining the hard part of the domain. In the score table the region is the one
+  common to all ranked methods of the group (a note under the table gives its size); in
+  the dominance relation it is the one common to each pair, so adding a method changes no
+  other pair's verdict. Below 10 % of the test points (a proposal, no source) the
+  criterion is not scored, and a pair is not compared on it. Own-region `mu` and
+  `bounded_fraction` stay in the table next to it. The averaging over a common region is
+  the TAC 2024 criterion [makdesi2024datadriven] restricted to a smaller domain; using it
+  for comparison is new (criteria decision doc). Any other criterion can be measured the
+  same way: a task returns per-point values (`cmp.POINTWISE`) and
+  `cmp.register_common_criterion` names them.
 - **Criteria change as comparisons teach us.** `register_criterion(...,
   replace_existing=True)` changes a criterion (its order, tolerances or family) and
   `retire_criterion` stops ranking by it while keeping it in the tables.
