@@ -428,6 +428,7 @@ def dominance(
     kinds: Sequence[str] | None = None,
     include: Callable[[Run], bool] | None = None,
     group: str = "all",
+    keep_failed: bool = False,
 ) -> Dominance:
     """The dominance relation of the methods of ``task`` on ``benchmark`` among ``runs``.
 
@@ -437,6 +438,8 @@ def dominance(
     one track, one guarantee kind, a list of names, ...); the gate still looks at every
     run of a method on the benchmark, and a method with only some of its runs in the
     subset is not ranked. ``group``: label of that subset, shown with the result.
+    ``keep_failed``: with ``include``, also list (as not ranked) the methods that have no
+    ok run at all, which belong to no subset.
 
     The gate uses :attr:`Run.refuted`, which tests deterministic claims only; probabilistic
     and conditional claims are not gated yet (a statistical test of the claimed
@@ -463,7 +466,7 @@ def dominance(
     for name, rs in every.items():
         ok = [r for r in rs if r.status == "ok"]
         here = ok if include is None else [r for r in ok if include(r)]
-        if include is not None and not here:
+        if include is not None and not here and (ok or not keep_failed):
             continue  # not part of this subset
         why = _gate(ok, n_all)
         if why is None and len(here) < len(ok):
@@ -506,8 +509,9 @@ def dominance(
             if m.order is not None:
                 row[c] = vals[0] if all(v == vals[0] for v in vals) else "varies"
             elif len(vals) == 1:
-                raw = ok[0].metrics.get(c)
-                row[c] = raw if _is_num(raw) else vals[0]
+                raws = [r.metrics.get(c) for r in ok]
+                raws = [v for v in raws if _is_num(v) and np.isfinite(v)]
+                row[c] = raws[0] if len(raws) == 1 else vals[0]
             else:
                 row[c] = float(np.mean(vals) if m.soft else np.median(vals))
         scores[name] = row

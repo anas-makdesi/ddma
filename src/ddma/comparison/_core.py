@@ -1185,10 +1185,17 @@ class Results:
             if len(labels) <= 1:
                 out.append(dominance(self.runs, t, b, **kw))
                 continue
-            for lab in labels:
+            for i, lab in enumerate(labels):
+                # methods with no ok run belong to no group: list them with the first
                 out.append(
                     dominance(
-                        self.runs, t, b, include=lambda r, lab=lab: key(r) == lab, group=lab, **kw
+                        self.runs,
+                        t,
+                        b,
+                        include=lambda r, lab=lab: key(r) == lab,
+                        group=lab,
+                        keep_failed=i == 0,
+                        **kw,
                     )
                 )
         return out

@@ -403,3 +403,15 @@ def test_score_table_gaps_groups_and_integers():
     assert det + " | yes |" in md
     assert "pac * | 1 (best) | 4 (+100%) | 500 (best) | data track, probabilistic guarantee" in md
     assert "not gated" in md
+
+
+def test_a_method_failing_everywhere_stays_listed_when_grouped():
+    pac = cmp.GuaranteeSummary("model_containment", confidence=0.99)
+    runs = [
+        run("det", mu=2.0),
+        replace(run("pac", mu=3.0), guarantee=pac),
+        cmp.Run("broken", "b", "model", "error", message="boom"),
+    ]
+    ds = cmp.Results(tuple(runs)).dominances(criteria=["mu"])
+    listed = [d for d in ds if "broken" in d.excluded]
+    assert len(listed) == 1 and listed[0].excluded["broken"] == "ok in 0/1 runs"
