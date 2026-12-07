@@ -1226,12 +1226,12 @@ def compare(
     return Results(tuple(runs))
 
 
-#: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
-#: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 #: input points per axis of the vehicle maze entries: the 0.3 grid of the sources
 #: (Reissig et al. 2017, Sec. IX-A; Ajeleye et al. 2023 and Kazemi et al. 2024, eta_u = 0.3)
 _MAZE_INPUTS = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)
 
+#: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
+#: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 PRESETS: dict[str, dict[str, Budget]] = {
     "quick": {
         "scalar_map_tac": Budget(n_data=10_000, cells=20, n_test=5_000, options={"margin": 0.01}),

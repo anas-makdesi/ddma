@@ -30,8 +30,9 @@ from ._knowledge import knowledge
 REISSIG = "reissig2017feedback"
 TABUADA = "tabuada2009verification"
 FRR_SOURCE = Citation(REISSIG, "Defs. VIII.2, VIII.3, Thm. VIII.4")
+GROWTH_SOURCE = Citation(REISSIG, "Thm. VIII.5 (componentwise growth bound)")
 REFINE_SOURCE = Citation(REISSIG, "Thm. VI.3 (refined controller C o Q)")
-REACH_SOURCE = Citation(TABUADA, "Thm. 6.10, avoid states removed")
+REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed [elementary])")
 
 
 class FlowBoundAbstraction:
@@ -83,7 +84,10 @@ class FlowBoundAbstraction:
                 parameters={"max_radius": [float(v) for v in self.radius.max(axis=0)]},
                 certified=bool(self.flow.certified),
             )
-            how = "componentwise growth bound per input point (from the entry's knowledge)"
+            how = (
+                "componentwise growth bound per input point (from the entry's knowledge, "
+                "Thm. VIII.5)"
+            )
         else:
             assumption = Assumption(
                 name="flow_bounds",
@@ -97,13 +101,18 @@ class FlowBoundAbstraction:
                 "a growth bound in the sense of Def. VIII.2 when the flow bounds hold "
                 "[elementary]"
             )
+        sources = (FRR_SOURCE, GROWTH_SOURCE) if self.componentwise else (FRR_SOURCE,)
         return Guarantee(
             RelationHolds(self._relation),
             (assumption,),
-            sources=(FRR_SOURCE,),
+            sources=sources,
             note=(
-                f"{how}. The cell centres' successors come from the harness's sampled system "
-                "(numerical integration), whose error is not covered"
+                f"{how}. Each state is related to the one cell that locates it, a sub-relation "
+                "of 'x in the closed cell', which is still a feedback refinement "
+                "[elementary]; states outside the grid map to an implicit overflow symbol "
+                "with no enabled input (Def. VIII.3 (iv)). The growth bound must hold for the "
+                "sampled system the cell centres' successors come from (the harness's "
+                "sampler; exact for the vehicle maze entries)"
             ),
         )
 
@@ -163,6 +172,9 @@ def _needs_flow_and_boxes(view):
         return "needs an avoid set made of boxes"
     if not isinstance(view.spec.sets["target"], Box):
         return "needs a box target"
+    d = view.system.disturbance if hasattr(view, "system") else None
+    if d is not None and not isinstance(getattr(d, "support", None), Box):
+        return "needs a box disturbance set"
     return None
 
 
@@ -187,6 +199,11 @@ def build_flow_bound_abstraction(
     from ..core.relations import CellInputs, CellMembership, Relation
 
     cells = np.asarray(cells, int)
+    if cells.shape != (X.dim,) or np.any(cells < (2 if centred else 1)):
+        raise ValueError(
+            f"cells must give {X.dim} counts, each at least {2 if centred else 1}, got "
+            f"{cells.tolist()}"
+        )
     lo_g, hi_g = np.asarray(X.lo, float), np.asarray(X.hi, float)
     if centred:
         half = (hi_g - lo_g) / (cells - 1) / 2
@@ -198,13 +215,17 @@ def build_flow_bound_abstraction(
     widths = hi[0] - lo[0]
     n_q, n_p, n = Xp.n_cells, Up.n_cells, X.dim
     if growth_bound is None:
-        scalar = flow.L_x * float(np.max(widths / 2)) + flow.L_w * float(np.max(flow.w_bar))
+        scalar = flow.L_x * float(np.max(widths / 2)) * (1 + 1e-9) + flow.L_w * float(
+            np.max(flow.w_bar)
+        )
         radius = np.full((n_p, n), scalar)
     else:
-        radius = np.array([growth_bound(widths / 2, Up.points[p]) for p in range(n_p)], float)
+        # half widths widened by a rounding margin: cell lookup may place x a few ulp out
+        r = widths / 2 * (1 + 1e-9)
+        radius = np.array([growth_bound(r, Up.points[p]) for p in range(n_p)], float)
     enabled = np.zeros((n_q, n_p), bool)
-    first = np.zeros((n_q, n_p, n), np.intp)
-    last = np.zeros((n_q, n_p, n), np.intp)
+    first = np.zeros((n_q, n_p, n), np.int32)
+    last = np.zeros((n_q, n_p, n), np.int32)
     shape = np.asarray(Xp.shape)
     for p in range(n_p):
         u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
@@ -289,6 +310,8 @@ def _flow_bound_reach(view, ctx):
     cells = opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x)
     if "input_axes" in opts:
         axes = [np.asarray(a, float) for a in opts["input_axes"]]
+        if len(axes) != view.n_u:
+            raise ValueError(f"input_axes needs {view.n_u} axes, got {len(axes)}")
         for j, a in enumerate(axes):
             if np.any(a < U.lo[j]) or np.any(a > U.hi[j]):
                 raise ValueError(f"input_axes[{j}] leaves U")

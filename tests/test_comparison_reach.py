@@ -180,3 +180,50 @@ def test_full_preset_solves_kazemi_maze():
     assert r.metrics["initial_states_won"] == 1.0
     assert r.metrics["winning_fraction"] > 0.6
     assert r.metrics["reach_violation_rate"] == 0.0
+
+
+def test_bad_grid_and_input_options_are_refused(corridor):
+    X = Box([0.0, 0.0], [10.0, 10.0])
+    flow = FlowBounds(L_x=1.0, L_w=1.0, w_bar=np.array([W_BAR] * 2), tau=1.0)
+    u = np.zeros((1, 2))
+    with pytest.raises(ValueError):
+        build_flow_bound_abstraction(_shift, X, u, flow, [10, 1], np.zeros(2), centred=True)
+    with pytest.raises(ValueError):
+        build_flow_bound_abstraction(_shift, X, u, flow, [10], np.zeros(2))
+    short = cmp.Budget(cells=20, n_test=500, options={"input_axes": [[-1, -0.5, 0.5, 1]]})
+    assert cmp.run_method("ddma.symbolic.flow_bound", corridor, short).status == "error"
+
+
+def test_maze_sampler_is_the_exact_flow():
+    from ddma import benchmarks
+    from ddma.benchmarks import vehicle_maze
+    from ddma.comparison._core import sampled_entry
+
+    b = sampled_entry(benchmarks.get("vehicle_reach_ajeleye"))
+    assert "exact" in b.setup["sampled"]["sampler"]
+    rng = np.random.default_rng(0)
+    x = rng.uniform([0, 0, -3], [10, 10, 3], (50, 3))
+    u = rng.uniform(-1, 1, (50, 2))
+    w = rng.uniform(-0.15, 0.15, (50, 3))
+    # the exact step agrees with fine Runge-Kutta integration of f(x, u) + w
+    fine = b.system.step(x, u, w)
+    rk = benchmarks.get("vehicle_reach_ajeleye").system.discretize(0.25, 200).step(x, u, w)
+    assert np.allclose(fine, rk, atol=1e-9)
+    # w = 0 gives the undisturbed flow
+    assert np.allclose(b.system.step(x, u, 0 * w), vehicle_maze.flow(x, u, 0.25))
+
+
+def test_starts_in_the_avoid_set_fail_at_once():
+    class _All:
+        def contains(self, x):
+            return np.ones(np.atleast_2d(x).shape[0], bool)
+
+        def safe_input(self, x):
+            return np.zeros(2)
+
+    from ddma.comparison._tasks import _closed_loop
+
+    b = _corridor()
+    starts = np.array([[5.0, 3.0], [9.0, 9.0]])  # in the wall, in the target
+    failed, steps = _closed_loop(b, _All(), starts, np.random.default_rng(0), None, 5)
+    assert failed.tolist() == [True, False] and steps[1] == 0

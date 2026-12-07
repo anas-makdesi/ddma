@@ -757,7 +757,8 @@ _TAGS.update(
     initial_states_won=dict(family="outcome", kind="semantic"),
     reach_violation_rate=dict(family="soundness", kind="semantic"),
     reach_violation_rate_vertices=dict(family="soundness", kind="semantic"),
-    steps_to_target=dict(family="outcome", kind="semantic"),
+    # averaged over each method's own winning set, so not comparable across methods
+    steps_to_target=dict(family="outcome", kind="semantic", use_in_dominance=False),
 )
 for _m in (
     Metric(
@@ -830,9 +831,14 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
     x = np.array(starts, float)
     failed = np.zeros(k, bool)
     steps = np.full(k, np.nan)
-    there = np.asarray(target.contains(x), bool)  # a start in the target has reached it
+    # a start in the avoid set or outside X fails at once; one in the target has reached it
+    bad0 = ~np.asarray(X.contains(x), bool)
+    if avoid is not None:
+        bad0 |= np.asarray(avoid.contains(x), bool)
+    failed[bad0] = True
+    there = np.asarray(target.contains(x), bool) & ~bad0
     steps[there] = 0
-    active = ~there
+    active = ~there & ~bad0
     for t in range(1, horizon + 1):
         idx = np.flatnonzero(active)
         if idx.size == 0:
@@ -877,12 +883,14 @@ def evaluate_reach_avoid(
     ``None``). ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
     the avoid set; ``initial_states_won`` is the fraction of the source's initial states in
     the set (only when the source states an initial set: ``setup["X0_source"]``, finite
-    ``sets["X0"]``). The closed-loop check then starts from up to ``n_check`` of the test
-    points in the set (and the initial states in it) and applies the certified input until
+    ``sets["X0"]``). The closed-loop check then starts from up to ``n_check`` states of the
+    set (the initial states in it first, then test points) and applies the certified input until
     the target is reached, with a disturbance drawn at each step from the benchmark's noise
     (``reach_violation_rate``) or a random vertex of W (``reach_violation_rate_vertices``,
-    when W has vertices). A run fails when it hits the avoid set, leaves X, gets no
-    admissible input, or has not reached the target after ``horizon`` steps. States are
+    when W has vertices). A run fails when it starts in or hits the avoid set, leaves X,
+    gets no admissible input, or has not reached the target after ``horizon`` steps (a
+    sound controller that needs longer is counted as failing: choose ``horizon`` above
+    its worst case). States are
     checked at the sampling instants only: a continuous-time trajectory between two
     instants is not checked (as in the sources' sampled-system specifications).
 
@@ -906,7 +914,7 @@ def evaluate_reach_avoid(
     if "X0_source" in benchmark.setup and hasattr(X0, "points"):
         won = np.asarray(res.contains(X0.points), bool)
         out["initial_states_won"] = float(won.mean())
-        starts = np.vstack([X0.points[won], starts]) if won.any() else starts
+        starts = np.vstack([X0.points[won], starts])[:n_check] if won.any() else starts
     if len(starts) == 0:
         return out
     failed, steps = _closed_loop(

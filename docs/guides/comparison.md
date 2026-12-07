@@ -45,14 +45,16 @@ with a note.
 **Reach-avoid.** `winning_fraction` is the share of the free states ($X$ minus the avoid
 set) in the result's set; `initial_states_won` the share of the source's initial states in
 it (only when the source states one), which says whether the method solves the source's own
-problem. The closed loop then runs from up to 300 states of the set (`n_check_reach`) with
+problem. The closed loop then runs from up to 300 states of the set (`n_check_reach`; the
+won initial states first) with
 the certified input, a random disturbance per step (or a random vertex of $W$ for the
 `_vertices` rate), for at most 1,000 steps (`horizon`); a run fails when it hits the avoid
 set, leaves $X$, gets no input, or misses the target. Avoid set and $X$ are checked at the
 sampling instants only. `steps_to_target` is the mean number of steps of the successful
-runs. The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
+runs (shown, not ranked: each method averages over its own set). The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
 of the known sampled system with a growth bound (Reissig et al. 2017, Defs. VIII.2-3, Thm.
-VIII.4; the entry's componentwise one per input when known, else one from flow bounds),
+VIII.4; the entry's componentwise one per input when known, as Thm. VIII.5, else one from
+flow bounds),
 then the reach-avoid fixed point. On the vehicle maze the quick preset's grid is too coarse
 (empty set, vacuous); the full preset (76 x 76 x 41 cells, centres on the bounds of $X$)
 solves Kazemi et al.'s problem (`vehicle_reach_kazemi`: about 74 % of the free states, the
