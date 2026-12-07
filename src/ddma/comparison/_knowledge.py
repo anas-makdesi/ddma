@@ -263,20 +263,21 @@ def _vehicle_maze(b):
     W = b.noise.process
     w_bar = (np.asarray(W.hi, float) - np.asarray(W.lo, float)) / 2
 
-    def growth_bound(r, u):
-        # Thm. VIII.5 of the source applied directly (W = [-w_bar, w_bar], symmetric here)
-        # with its L(u) of Sec. IX-A (nilpotent, e^{L tau} = I + L tau):
-        # e^{L tau} r + int_0^tau e^{L s} w_bar ds
+    def lipschitz(u):
+        # L(u) of Sec. IX-A: L13 = L23 = |u1| sqrt(tan(u2)^2/4 + 1), all other entries 0
         lu = abs(u[0]) * np.sqrt(np.tan(u[1]) ** 2 / 4 + 1)
-        r = np.asarray(r, float)
-        drift = tau * lu * r[2] + lu * tau**2 / 2 * w_bar[2]
-        return np.array(
-            [
-                r[0] + drift + tau * w_bar[0],
-                r[1] + drift + tau * w_bar[1],
-                r[2] + tau * w_bar[2],
-            ]
-        )
+        return np.array([[0.0, 0.0, lu], [0.0, 0.0, lu], [0.0, 0.0, 0.0]])
+
+    from ..symbolic import LipschitzGrowthBound
+
+    # Thm. VIII.5 of the source (W = [-w_bar, w_bar] after shifting f by the centre of W)
+    growth_bound = LipschitzGrowthBound(
+        lipschitz,
+        tau,
+        w_bar,
+        origin="Reissig et al. 2017, Sec. IX-A (|D_3 f_1|, |D_3 f_2| <= L13(u), all other "
+        "partial derivatives of f in x vanish)",
+    )
 
     # the derivation needs |w_i| <= bound, so use the largest modulus (W need not be symmetric)
     w_abs = np.maximum(np.abs(np.asarray(W.lo, float)), np.abs(np.asarray(W.hi, float)))

@@ -12,13 +12,14 @@ methods (Ajeleye et al. 2023, Kazemi et al. 2024) approximate from data.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
 from ..core import (
     Box,
     Citation,
     Guarantee,
-    RelationHolds,
     SpecificationSatisfied,
     UnionSet,
 )
@@ -30,95 +31,12 @@ from ._knowledge import knowledge
 REISSIG = "reissig2017feedback"
 TABUADA = "tabuada2009verification"
 FRR_SOURCE = Citation(REISSIG, "Defs. VIII.2, VIII.3, Thm. VIII.4")
-GROWTH_SOURCE = Citation(REISSIG, "Thm. VIII.5 (componentwise growth bound)")
 REFINE_SOURCE = Citation(REISSIG, "Thm. VI.3 (refined controller C o Q)")
 REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed [elementary])")
 
 
-class FlowBoundAbstraction:
-    """Grid abstraction of a sampled system with a growth bound (componentwise per input,
-    or input-independent from flow bounds).
-
-    The fields are those :func:`ddma.reach_avoid` and :class:`ddma.Controller` read: ``X``
-    (uniform state partition), ``U`` (input points), and per (cell, input) ``enabled``,
-    ``first``, ``last`` (the index box of the successor cells, closed: cells that only touch
-    the reach box count, Reissig et al. 2017, eq. (24)). A pair whose reach box leaves X is
-    disabled (the overflow symbols of Def. VIII.3 (iv)).
-    """
-
-    lazy = False
-
-    def __init__(self, X, U, enabled, first, last, radius, flow, relation, componentwise):
-        self.X, self.U = X, U
-        self.enabled, self.first, self.last = enabled, first, last
-        self.radius, self.flow = radius, flow
-        self.componentwise = componentwise
-        self._relation = relation
-
-    @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
-
-    @property
-    def n_inputs(self) -> int:
-        """Number of abstract inputs."""
-        return self.U.n_cells
-
-    def n_transitions(self) -> int:
-        """Transitions of the enabled pairs."""
-        k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
-
-    @property
-    def guarantee(self) -> Guarantee:
-        """Feedback refinement from the sampled system to the abstraction, given the flow
-        bounds (an assumption: certified or estimated, see ``flow.origin``)."""
-        from ..core import Assumption
-
-        if self.componentwise:
-            assumption = Assumption(
-                name="growth_bound",
-                statement="the entry's componentwise growth bound beta(r, u) bounds "
-                "|xi(x, u, w) - xi(c, u, w_c)| for |x - c| <= r and w in W (Def. VIII.2)",
-                parameters={"max_radius": [float(v) for v in self.radius.max(axis=0)]},
-                certified=bool(self.flow.certified),
-            )
-            how = (
-                "componentwise growth bound per input point (from the entry's knowledge, "
-                "Thm. VIII.5)"
-            )
-        else:
-            assumption = Assumption(
-                name="flow_bounds",
-                statement="|xi(x, u, w) - xi(x', u, w_c)|_inf <= L_x |x - x'|_inf + "
-                "L_w |w_bar|_inf for the sampled flow xi and the centre w_c of W",
-                parameters={"L_x": self.flow.L_x, "L_w": self.flow.L_w},
-                certified=bool(self.flow.certified),
-            )
-            how = (
-                "growth bound beta(r) = (L_x |r|_inf + L_w |w_bar|_inf) 1, input-independent; "
-                "a growth bound in the sense of Def. VIII.2 when the flow bounds hold "
-                "[elementary]"
-            )
-        sources = (FRR_SOURCE, GROWTH_SOURCE) if self.componentwise else (FRR_SOURCE,)
-        return Guarantee(
-            RelationHolds(self._relation),
-            (assumption,),
-            sources=sources,
-            note=(
-                f"{how}. Each state is related to the one cell that locates it, a sub-relation "
-                "of 'x in the closed cell', which is still a feedback refinement "
-                "[elementary]; states outside the grid map to an implicit overflow symbol "
-                "with no enabled input (Def. VIII.3 (iv)). The growth bound must hold for the "
-                "sampled system the cell centres' successors come from (the harness's "
-                "sampler; exact for the vehicle maze entries)"
-            ),
-        )
-
-
 class FlowBoundController:
-    """Reach-avoid controller of a :class:`FlowBoundAbstraction` (wraps a
+    """Reach-avoid controller of a :class:`ddma.symbolic.GridAbstraction` (wraps a
     :class:`ddma.Controller`)."""
 
     def __init__(self, ctrl):
@@ -181,85 +99,69 @@ def _needs_flow_and_boxes(view):
 def build_flow_bound_abstraction(
     step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False
 ):
-    """The abstraction of :class:`FlowBoundAbstraction` on a uniform grid of ``cells`` per
-    axis of the box ``X``, for the input points ``inputs`` (p, m). ``step(x, u, w)`` is the
-    sampled system; the cell centres' successors use the disturbance ``w_center``.
+    """:func:`ddma.symbolic.build_abstraction` with the growth bound of the harness's
+    knowledge: ``growth_bound(r, u)`` (componentwise, per input; e.g. Thm. VIII.5 of
+    [reissig2017feedback]) if given, else the scalar
+    :func:`ddma.symbolic.flow_bound_growth` of ``flow``. The cell centres' successors use
+    the disturbance ``w_center``. The result has ``componentwise`` and ``flow`` set."""
+    from ..core import Assumption
+    from ..symbolic import build_abstraction, flow_bound_growth
 
-    The successor box of a cell is its centre's successor plus or minus a radius: with
-    ``growth_bound(r, u)`` (componentwise, per input; Def. VIII.2 of [reissig2017feedback])
-    the vector ``growth_bound(half widths, u_p)``, else the scalar
-    ``L_x max(half widths) + L_w max(w_bar)`` of ``flow`` in every coordinate. ``radius``
-    of the result is (p, n).
-
-    With ``centred`` the cell centres include both ends of every axis of ``X`` (``cells``
-    centres per axis, spacing ``(hi - lo) / (cells - 1)``), so the grid box sticks out of
-    ``X`` by half a cell, as the grid of Reissig et al. 2017, Sec. IX-A; a pair is enabled
-    only when its reach box lies in ``X``."""
-    from .. import FinitePointPartition
-    from ..core.relations import CellInputs, CellMembership, Relation
-
-    cells = np.asarray(cells, int)
-    if cells.shape != (X.dim,) or np.any(cells < (2 if centred else 1)):
-        raise ValueError(
-            f"cells must give {X.dim} counts, each at least {2 if centred else 1}, got "
-            f"{cells.tolist()}"
-        )
-    Xp = reach_partition(X, cells, centred)
-    lo_g = np.array([e[0] for e in Xp.edges])
-    Up = FinitePointPartition(np.asarray(inputs, float))
-    lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
-    centres = (lo + hi) / 2
-    widths = hi[0] - lo[0]
-    n_q, n_p, n = Xp.n_cells, Up.n_cells, X.dim
     if growth_bound is None:
-        scalar = flow.L_x * float(np.max(widths / 2)) * (1 + 1e-9) + flow.L_w * float(
-            np.max(flow.w_bar)
+        beta = flow_bound_growth(flow.L_x, flow.L_w, flow.w_bar)
+        assumption = Assumption(
+            name="flow_bounds",
+            statement="|xi(x, u, w) - xi(x', u, w_c)|_inf <= L_x |x - x'|_inf + "
+            "L_w |w_bar|_inf for the sampled flow xi and the centre w_c of W",
+            parameters={"L_x": flow.L_x, "L_w": flow.L_w},
+            certified=bool(flow.certified),
         )
-        radius = np.full((n_p, n), scalar)
+        how = (
+            "growth bound beta(r) = (L_x |r|_inf + L_w |w_bar|_inf) 1, input-independent; "
+            "a growth bound in the sense of Def. VIII.2 when the flow bounds hold "
+            "[elementary]"
+        )
     else:
-        # half widths widened by a rounding margin: cell lookup may place x a few ulp out
-        r = widths / 2 * (1 + 1e-9)
-        radius = np.array([growth_bound(r, Up.points[p]) for p in range(n_p)], float)
-    enabled = np.zeros((n_q, n_p), bool)
-    first = np.zeros((n_q, n_p, n), np.int32)
-    last = np.zeros((n_q, n_p, n), np.int32)
-    shape = np.asarray(Xp.shape)
-    for p in range(n_p):
-        u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
-        w = np.broadcast_to(w_center, (n_q, len(w_center)))
-        c = np.asarray(step(centres, u, w), float)
-        blo, bhi = c - radius[p], c + radius[p]
-        inside = np.all(blo >= X.lo, axis=1) & np.all(bhi <= X.hi, axis=1)
-        enabled[:, p] = inside
-        tol = 1e-9 * widths
-        f = np.ceil((blo - lo_g - tol) / widths - 1).astype(np.intp)
-        g = np.floor((bhi - lo_g + tol) / widths).astype(np.intp)
-        first[:, p] = np.clip(f, 0, shape - 1)
-        last[:, p] = np.clip(g, 0, shape - 1)
-    relation = Relation(
-        "feedback_refinement",
-        "concrete",
-        None,
-        witness=CellMembership(Xp),
-        interface=CellInputs(Up),
+        beta = growth_bound
+        make = getattr(growth_bound, "assumption", None)
+        if callable(make):
+            assumption = make()
+            if flow is not None and not flow.certified:  # estimated knowledge: conditional
+                assumption = dataclasses.replace(assumption, certified=False)
+        else:
+            assumption = Assumption(
+                name="growth_bound",
+                statement="the entry's componentwise growth bound beta(r, u) bounds "
+                "|xi(x, u, w) - xi(c, u, w_c)| for |x - c| <= r and w in W (Def. VIII.2)",
+                certified=bool(flow.certified) if flow is not None else False,
+            )
+        how = "componentwise growth bound per input point (from the entry's knowledge)"
+    abst = build_abstraction(
+        step,
+        X,
+        inputs,
+        cells,
+        beta,
+        w_center=w_center,
+        centred=centred,
+        assumption=assumption,
+        how=how,
     )
-    return FlowBoundAbstraction(
-        Xp, Up, enabled, first, last, radius, flow, relation, growth_bound is not None
-    )
+    if growth_bound is not None:  # record the radii the componentwise bound gave
+        params = dict(abst.assumption.parameters)
+        params["max_radius"] = [float(v) for v in abst.radius.max(axis=0)]
+        abst.assumption = dataclasses.replace(abst.assumption, parameters=params)
+    abst.componentwise = growth_bound is not None
+    abst.flow = flow
+    return abst
 
 
 def reach_partition(X, cells, centred=False):
-    """The uniform state grid of the reach-avoid methods: ``cells`` per axis on the box
-    ``X``, or with ``centred`` cell centres on both ends of every axis (the grid box sticks
-    out of ``X`` by half a cell, as Reissig et al. 2017, Sec. IX-A)."""
-    from .. import RectangularPartition
+    """:func:`ddma.symbolic.grid_partition` (the uniform state grid of the reach-avoid
+    methods)."""
+    from ..symbolic import grid_partition
 
-    cells = np.asarray(cells, int)
-    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    if centred:
-        half = (hi - lo) / (cells - 1) / 2
-        lo, hi = lo - half, hi + half
-    return RectangularPartition.uniform(lo, hi, cells)
+    return grid_partition(X, cells, centred)
 
 
 def reach_grid(view, ctx):
@@ -307,10 +209,11 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "O(|Q| |P| n_x) plus |Q| |P| simulations",
+            "O(|P| n_x^3 + |Q| |P| n_x) plus |Q| |P| simulations",
             None,
-            "one successor of the cell centre per (cell, input) and its index box; derived "
-            "(the source states no cost)",
+            "one matrix exponential per input point (growth bound of Thm. VIII.5), one "
+            "successor of the cell centre per (cell, input) and its index box; derived "
+            "(the source states run times only; docs/methods/reissig2017.md)",
         ),
         ComplexityStep(
             "synthesis",
@@ -334,11 +237,13 @@ COMPLEXITY = Complexity(
         "grid": "options['grid']: 'aligned' (default, cells tile X) or 'centred' (cell "
         "centres on both ends of each axis, as Reissig et al. 2017, Sec. IX-A)",
     },
-    description="reference on the model track: grid abstraction from the true sampled system "
-    "and a growth bound (componentwise if known, else from flow bounds), reach-avoid fixed "
-    "point",
+    description="Reissig, Weber, Rungger 2017 on the model track (ddma.symbolic): grid "
+    "abstraction from the true sampled system and a growth bound (Thm. VIII.5 or another "
+    "componentwise one if known, else from flow bounds), reach-avoid fixed point",
     access="model",
     complexity=COMPLEXITY,
+    # 2: growth bound from ddma.symbolic (Thm. VIII.5 widened by 1e-9; PR 67)
+    version="2",
 )
 def _flow_bound_reach(view, ctx):
     from ..synthesis import reach_avoid

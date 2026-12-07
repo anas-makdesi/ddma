@@ -47,6 +47,25 @@ Abstraction
 .. autoclass:: AffineBounds
    :special-members: __call__
 
+Model-based growth-bound abstractions (``ddma.symbolic``)
+---------------------------------------------------------
+
+Method of Reissig, Weber and Rungger 2017 (feedback refinement relations, growth bound of
+Thm. VIII.5); see :doc:`../methods/reissig2017`.
+
+.. automodule:: ddma.symbolic
+   :no-members:
+
+.. autofunction:: ddma.symbolic.lipschitz_matrix
+.. autoclass:: ddma.symbolic.LipschitzGrowthBound
+   :members: matrix, matrices, assumption
+   :special-members: __call__
+.. autofunction:: ddma.symbolic.flow_bound_growth
+.. autofunction:: ddma.symbolic.grid_partition
+.. autofunction:: ddma.symbolic.build_abstraction
+.. autoclass:: ddma.symbolic.GridAbstraction
+   :members: n_transitions, pair_boxes, guarantee, n_states, n_inputs
+
 Data-driven growth bounds (``ddma.growth_bound``)
 -------------------------------------------------
 
