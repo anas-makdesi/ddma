@@ -66,6 +66,8 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
    :members: n_transitions, finite_system, guarantee
 
+.. currentmodule:: ddma
+
 Synthesis and closed loop
 -------------------------
 
