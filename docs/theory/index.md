@@ -23,7 +23,7 @@ the result is published.
 - **New results** are possible papers. Their statement and proof are kept in private notes
   until they are published; this register lists only the ID, a short title, the status and
   the code that uses it. Code and documentation cite a new result as
-  "new, unproven (`R-00xx`)".
+  "new, unproven (`R-00xx`)", or "new, reviewed (`R-00xx`)" once its proof has been reviewed.
 - A one-line consequence of a definition that would not be a contribution in a paper (for
   example "with $\varepsilon = 0$ the approximate relation is the exact one") needs no ID; it
   stays inline on the Concepts page, marked **[elementary]**. When in doubt, it gets an ID and
@@ -68,6 +68,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
 | R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
+| R-0028 | the corrected scenario growth-bound abstraction (after Kazemi et al. 2024) is a feedback refinement with confidence $1 - \beta$, given the Lipschitz constant | new, reviewed (7 Dec 2026) | {func}`ddma.scenario_growth.build_scenario_abstraction` (`kind="corrected"`) |
 
 ## Retired IDs
 
