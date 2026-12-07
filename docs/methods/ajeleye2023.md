@@ -172,8 +172,9 @@ Problems found in the source; each is also logged in the project's literature er
   disturbed centre successor); the source cites Reissig et al.'s theorem without the
   adaptation (see "Abstraction and relation").
 - Program (13) need not have a unique minimiser. The constraints of the pairs $l = \bar l$
-  bound only the row sums of $\vartheta_1$ from below, and when they are the active ones any
-  split of a row sum that meets the other constraints is optimal. The paper does not say
+  bound only a weighted sum of each row of $\vartheta_1$ from below (weights $\bar w \tau$, a
+  plain row sum when the disturbance bounds are equal), and when they are the active ones
+  any split of that sum that meets the other constraints is optimal. The paper does not say
   which minimiser is used, and the reach radius $\vartheta_1 (r + \bar w \tau)$ depends on
   the split unless $r + \bar w \tau$ has equal components (square cells and equal
   disturbance bounds). So different linear-programming solvers can give different

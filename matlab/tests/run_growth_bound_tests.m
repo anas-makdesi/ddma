@@ -61,7 +61,15 @@ for b = {'corrected', 'paper'}
         strcmp(A.guarantee.claim.relation, 'feedback_refinement'), [bias ': guarantee status = Python']);
 end
 % ---------------------------------------------------------------- soundness, random disturbances
-rand('seed', 3); %#ok<RAND>
+if exist('OCTAVE_VERSION', 'builtin')      % seed, and put the generator back at the end
+    old_state = rand('state');
+    restore = onCleanup(@() rand('state', old_state)); %#ok<NASGU>
+    rand('state', 3);
+else
+    old_state = rng;
+    restore = onCleanup(@() rng(old_state)); %#ok<NASGU>
+    rng(3);
+end
 Pr = R.P; Gr = R.G;
 simr = @(x, u) x * Pr' + ((2 * rand(size(x)) - 1) .* lam) * Gr' + u;
 Xe20 = ddma.uniform_partition([-1 -1], [1 1], [20 20]);
@@ -77,6 +85,7 @@ for b = {'corrected', 'paper'}
         for p = T.enabled(q)
             checked = checked + 1;
             y = simr(x, inputs(p, :));
+            if any(y < -1 | y > 1), ok = false; continue, end   % left the state box
             ok = ok && any(T.successors(q, p) == ddma.flat_index(A.shapeX, ddma.locate(Xe20, y)));
         end
     end

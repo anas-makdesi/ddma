@@ -8,7 +8,9 @@ function P = subcell_points(lo, hi, k, random)
 %   centres. Ajeleye, Lavaei and Zamani, L-CSS 2023, Thm. 2 and Fig. 1.
 if nargin < 4 || isempty(random), random = false; end
 lo = lo(:)'; hi = hi(:)'; n = numel(lo);
-if k < 1, error('ddma:subcell_points', 'k must be at least 1'); end
+if ~(isscalar(k) && k >= 1 && k == round(k))
+    error('ddma:subcell_points', 'k must be a positive integer');
+end
 w = (hi - lo) / k;
 N = k ^ n;
 idx = zeros(N, n);

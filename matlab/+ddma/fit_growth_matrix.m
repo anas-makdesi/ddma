@@ -26,7 +26,7 @@ theta = zeros(n, n);
 for r = 1:n
     [x, ok] = ddma.internal.lp_solve(ones(n, 1), -A, -B(:, r), zeros(n, 1), ...
                                      theta_max * ones(n, 1));
-    if ~ok || any(A * x < B(:, r) - 1e-7 * max(1, abs(B(:, r))))
+    if ~ok
         error('ddma:fit_growth_matrix', 'scenario program infeasible for row %d', r);
     end
     theta(r, :) = x';

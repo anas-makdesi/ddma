@@ -169,4 +169,4 @@ def test_matlab_reference_is_current():
             for k in ("reach", "center_succ"):
                 assert np.allclose(a[k], b[k], atol=1e-9), (key, k)
         else:
-            assert np.allclose(a, b, atol=1e-12), key
+            assert np.allclose(a, b, rtol=0, atol=1e-12), key
