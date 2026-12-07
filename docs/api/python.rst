@@ -47,6 +47,27 @@ Abstraction
 .. autoclass:: AffineBounds
    :special-members: __call__
 
+Data-driven growth bounds (``ddma.growth_bound``)
+-------------------------------------------------
+
+Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
+:doc:`../methods/ajeleye2023`.
+
+.. automodule:: ddma.growth_bound
+   :no-members:
+
+.. autoclass:: ddma.growth_bound.LipschitzBounds
+   :members: assumption
+.. autofunction:: ddma.growth_bound.subcell_points
+.. autofunction:: ddma.growth_bound.bias_term
+.. autofunction:: ddma.growth_bound.fit_growth_matrix
+.. autofunction:: ddma.growth_bound.growth_bound
+.. autofunction:: ddma.growth_bound.build_growth_bound_abstraction
+.. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
+   :members: n_transitions, finite_system, guarantee
+
+.. currentmodule:: ddma
+
 Synthesis and closed loop
 -------------------------
 

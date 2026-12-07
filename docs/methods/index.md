@@ -1,0 +1,12 @@
+# Methods
+
+One page per implemented method: the system class, assumptions, abstraction and relation,
+main results with exact citations, the guarantee, the complexity and what ddma found when
+checking the source, in the notation of the [Concepts](../getting-started/concepts.md) page.
+Statements marked *new, unproven* are ddma's own and have no published proof.
+
+```{toctree}
+:maxdepth: 1
+
+ajeleye2023
+```
