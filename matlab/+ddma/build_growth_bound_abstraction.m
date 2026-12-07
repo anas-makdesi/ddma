@@ -12,7 +12,7 @@ function A = build_growth_bound_abstraction(simulate, Xedges, inputs, w_bar, tau
 %   lipschitz: ddma.lipschitz_bounds of the sampled flow.
 %   k: sub-cells per axis, so N = k^n samples per cell and input.
 %   'random', true: each sample uniform in its sub-cell (rand), else sub-cell centres.
-%   'bias': 'corrected' (default; new, unproven: needs no bound on Theta) or 'paper'
+%   'bias': 'corrected' (default; new result R-0027, reviewed: needs no bound on Theta) or 'paper'
 %     (Eq. (14); its proof uses Lemma 1 of the paper, which the fitted Theta can violate;
 %     kept to reproduce the paper). See docs/methods/ajeleye2023.md.
 %   For each cell q and input p, Theta is fitted by ddma.fit_growth_matrix and the
@@ -104,7 +104,8 @@ end
 
 function g = growth_guarantee(A)
 % Feedback refinement from the sampled system to A: published as far as the source goes for
-% bias 'paper' (with the Lemma 1 note), new and unproven for bias 'corrected'.
+% bias 'paper' (with the Lemma 1 note); bias 'corrected' rests on the new result R-0027
+% (proof reviewed, not published), so its status is 'new_unproven'.
 lam = ddma.assumption('disturbance_bounds', 'statement', 'w(t) in [-w_bar, w_bar] for all t', ...
                       'parameters', struct('w_bar', A.w_bar));
 claim = ddma.claim('relation_holds', 'relation', 'feedback_refinement');
@@ -115,11 +116,15 @@ if strcmp(A.bias, 'paper')
          ddma.citation('reissig2017feedback', ...
                        'Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)')}, ...
         'note', ['Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the ' ...
-                 'fitted Theta can violate; see docs/methods/ajeleye2023.md.']);
+                 'fitted Theta can violate; with sample points other than sub-cell ' ...
+                 'centres the growth-bound inequality (3) of the source can fail ' ...
+                 '(counterexample in docs/methods/ajeleye2023.md).']);
 else
-    g = ddma.guarantee(claim, 'assumptions', as, 'status', 'new_unproven', 'note', ...
+    g = ddma.guarantee(claim, 'assumptions', as, 'status', 'new_unproven', ...
+        'results', {'R-0027'}, 'note', ...
         ['Bias of ajeleye2023datadriven Eq. (14) replaced by a Theta-dependent bound that ' ...
-         'does not need its Lemma 1; derivation in docs/methods/ajeleye2023.md (new, unproven).']);
+         'does not need its Lemma 1: new result R-0027 (new, reviewed; holds for every ' ...
+         'feasible Theta; proof not published). See docs/methods/ajeleye2023.md.']);
 end
 end
 

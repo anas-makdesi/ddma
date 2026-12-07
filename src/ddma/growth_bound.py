@@ -33,8 +33,11 @@ offered:
   reproducing the paper and is marked accordingly.
 - ``bias="corrected"`` (default): varrho = 2 (L_x d + 2 L_w ||w_bar||) and the data
   distances |x_l - x_l'| are replaced by max(|x_l - x_l'| - 2 d, 0), a lower bound over the
-  two sub-cells, so no bound on Theta is needed. New, unproven (derivation in the docs
-  page).
+  two sub-cells, so no bound on Theta is needed. New result R-0027 of the theory register:
+  for every non-negative Theta that satisfies the constraints (optimal or not), chi is a
+  growth bound on the cell and the abstraction is related to the sampled system by a
+  feedback refinement relation. Its proof was checked by an independent review and is not
+  published, so guarantees stay ``new_unproven`` in code.
 """
 
 from __future__ import annotations
@@ -289,7 +292,8 @@ class GrowthBoundAbstraction:
         """Feedback refinement from the sampled system to this abstraction.
 
         Published for ``bias="paper"`` as far as the source goes, with the note that its
-        proof depends on paper Lemma 1; new and unproven for ``bias="corrected"``.
+        proof depends on paper Lemma 1; for ``bias="corrected"`` it rests on the new result
+        R-0027 (proof reviewed, not published), so its status is ``new_unproven``.
         """
         lam = Assumption(
             name="disturbance_bounds",
@@ -305,7 +309,9 @@ class GrowthBoundAbstraction:
                 sources=(SOURCE, FRR_SOURCE),
                 note=(
                     "Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the "
-                    "fitted Theta can violate; see docs/methods/ajeleye2023.md."
+                    "fitted Theta can violate; with sample points other than sub-cell "
+                    "centres the growth-bound inequality (3) of the source can fail "
+                    "(counterexample in docs/methods/ajeleye2023.md)."
                 ),
             )
         return Guarantee(
@@ -313,10 +319,12 @@ class GrowthBoundAbstraction:
             assumptions,
             sources=(),
             status="new_unproven",
+            results=("R-0027",),
             note=(
                 "Bias of ajeleye2023datadriven Eq. (14) replaced by a Theta-dependent "
-                "bound that does not need its Lemma 1; derivation in "
-                "docs/methods/ajeleye2023.md (new, unproven)."
+                "bound that does not need its Lemma 1: new result R-0027 (new, reviewed; "
+                "holds for every feasible Theta; proof not published). See "
+                "docs/methods/ajeleye2023.md."
             ),
         )
 
