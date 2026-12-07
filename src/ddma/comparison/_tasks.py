@@ -73,7 +73,8 @@ for _m in (
     # invariant_set task
     Metric(
         "safe_set_fraction",
-        "volume of the certified set over the volume of the safe set",
+        "volume of the certified set over the volume of the safe set (of its part inside the "
+        "entry's evaluation box when the safe set is unbounded)",
         "",
         "higher",
         True,
@@ -285,23 +286,55 @@ def safe_box(benchmark):
     return benchmark.spec.sets["safe"]
 
 
+#: Keys of ``Benchmark.sets`` that can give the bounded box on which an unbounded safe set
+#: is measured, in order of preference.
+EVALUATION_KEYS = ("X_eval", "X_data")
+
+
+def evaluation_region(benchmark):
+    """The bounded box on which the one-step checks sample states and the volume fraction
+    is measured: the safe set itself when it is bounded; otherwise the safe set intersected
+    with the entry's evaluation box (``sets["X_eval"]``, else the data domain
+    ``sets["X_data"]``). ``None`` when there is no such bounded, non-empty box.
+
+    An unbounded safe set inside an unbounded X is well-posed (for example a lower-closed
+    safe set of a monotone system, [makdesi2026synthesis], Sec. 2.2 and 3); the methods get the
+    safe set as specified, only the harness's measurement is restricted to the box.
+    """
+    safe = benchmark.spec.sets["safe"]
+    if np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi)):
+        return safe
+    for key in EVALUATION_KEYS:
+        E = benchmark.sets.get(key)
+        if isinstance(E, Box):
+            lo, hi = np.maximum(safe.lo, E.lo), np.minimum(safe.hi, E.hi)
+            if np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(lo < hi):
+                return Box(lo, hi)
+    return None
+
+
 def safe_set_problem(benchmark) -> str | None:
     """Why the safe set of a safety specification is unusable for the one-step checks, or
-    ``None``: it must be a box inside X (else the specification is ill-posed) with finite
-    bounds (the checks sample it uniformly)."""
+    ``None``: it must be a box inside X (else the specification is ill-posed, maintainer's
+    decision 2026-12-07; relative tolerance 1e-12 per bound), and the checks need a bounded
+    box to sample (:func:`evaluation_region`)."""
     safe, X = benchmark.spec.sets.get("safe"), benchmark.sets.get("X")
     if not isinstance(safe, Box) or not isinstance(X, Box):
         return "needs a box safe set and a box state set X"
-    tol = 1e-12 * np.maximum(1.0, np.maximum(np.abs(X.lo), np.abs(X.hi)))
     with np.errstate(invalid="ignore"):
-        outside = np.any(safe.lo < X.lo - tol) or np.any(safe.hi > X.hi + tol)
+        tol_lo = 1e-12 * np.maximum(1.0, np.abs(X.lo))
+        tol_hi = 1e-12 * np.maximum(1.0, np.abs(X.hi))
+        outside = np.any(safe.lo < X.lo - tol_lo) or np.any(safe.hi > X.hi + tol_hi)
     if outside:
         return (
             "the safe set is not inside X (a well-posed safety specification has it "
             "inside X; encode the safe set as its part inside X)"
         )
-    if not (np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi))):
-        return "needs a bounded safe set (the checks sample it uniformly)"
+    if evaluation_region(benchmark) is None:
+        return (
+            "the safe set is unbounded and the entry gives no bounded evaluation box "
+            f"(sets[{EVALUATION_KEYS[0]!r}]) to measure it on"
+        )
     return None
 
 
@@ -446,7 +479,9 @@ def _margins(benchmark, res, S, xs, us, V):
     return out
 
 
-def margin_search(benchmark, res, S, start, V, rng, rounds=6, keep=200, spread=5, n_start=2_000):
+def margin_search(
+    benchmark, res, S, start, V, rng, rounds=6, keep=200, spread=5, n_start=2_000, region=None
+):
     """The disturbance margin of a set: a local search for the state that fails first.
 
     Starts from the rows of ``start`` (states in the set; a random ``n_start`` of them if
@@ -459,7 +494,8 @@ def margin_search(benchmark, res, S, start, V, rng, rounds=6, keep=200, spread=5
     it finds counterexamples, it proves nothing.
     """
     U = benchmark.sets["U"]
-    width = np.asarray(S.hi, float) - np.asarray(S.lo, float)
+    R = S if region is None else region
+    width = np.asarray(R.hi, float) - np.asarray(R.lo, float)
 
     def score(xs):
         us, ok = _inputs(res, U, xs)
@@ -492,14 +528,16 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
 
     Uses ``outcome.result.contains(x)`` (rows) and ``outcome.result.safe_input(x)`` (one
     state, returns an input or ``None``). The volume fraction is estimated with
-    ``n_test`` uniform points in the safe set S. Two one-step checks follow; each applies
+    ``n_test`` uniform points in the evaluation region R (:func:`evaluation_region`: S
+    itself when it is bounded, else S intersected with the entry's bounded evaluation
+    box; the method never sees R). Two one-step checks follow; each applies
     the certified input and a disturbance drawn from the benchmark's noise, and counts
     successors outside the set or outside S (or missing inputs):
 
     - the *uniform* check takes up to ``n_check`` of the test points that lie in the set
       (``invariance_violation_rate``);
     - the *boundary* check takes up to ``n_check`` states at the boundary of the set, found
-      by bisection between test points in the set and test points of S outside it
+      by bisection between test points in the set and test points of R outside it
       (:func:`boundary_points`; ``invariance_violation_rate_boundary``). A set computed
       with an underestimated disturbance fails only within about the size of W of its
       boundary, where uniform points almost never fall (M1 review, finding H1).
@@ -526,8 +564,9 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     if n_check is None:
         n_check = int(ctx.budget.options.get("n_check", 2_000))
     S = safe_box(benchmark)
+    R = evaluation_region(benchmark)
     rng = ctx.rng("invariance-test")
-    pts = S.sample(rng, ctx.budget.n_test)
+    pts = R.sample(rng, ctx.budget.n_test)
     inside = np.asarray(res.contains(pts), bool)
     out = {"safe_set_fraction": float(inside.mean())}
     cand = pts[inside][:n_check]
@@ -550,7 +589,7 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
         rng_m = ctx.rng("invariance-margin")
         start = np.vstack([cand, edge]) if len(edge) else cand
         out["disturbance_margin"] = margin_search(
-            benchmark, res, S, start, V, rng_m, n_start=n_check
+            benchmark, res, S, start, V, rng_m, n_start=n_check, region=R
         )
     return out
 
