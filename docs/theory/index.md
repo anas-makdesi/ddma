@@ -61,15 +61,23 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0010 | a model of the successor-box contract gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ | new, unproven | {meth}`ddma.SymbolicAbstraction.as_abstraction` (models with `successor_bounds`, contract models) |
 | R-0011 | abstraction with a finite set of input points | new, unproven | {class}`ddma.FinitePointPartition` |
 | R-0012 | with input points, the cell relation is a feedback refinement relation | new, unproven | not claimed in code |
-| R-0013 | static refinement with a functional witness | new, unproven | {func}`ddma.core.refine` |
-| R-0014 | reach-avoid controllers transfer to the real system | new, unproven | {func}`ddma.reach_avoid` |
-| R-0015 | a corrected confidence for estimated derivative bounds | new, unproven | {func}`ddma.estimate_derivative_bounds` |
-| R-0016 | exact successor box of a linear system over a box | new, unproven | {class}`ddma.core.LinearSystem` `successor_box` |
+| R-0013 | static refinement with a functional witness other than ddma's cells | new, unproven | {func}`ddma.core.refine` (functional witnesses other than ddma's cell membership with cell inputs) |
+| R-0014 | reach-avoid controllers transfer through a witness other than ddma's cells | new, unproven | not claimed in code ({func}`ddma.reach_avoid` works on ddma's cells, see [R-0006](R-0006.md)) |
 | R-0017 | guarantee with an `assumption` box (clipped successors) | new, unproven | {class}`ddma.SymbolicAbstraction` |
 | R-0018 | gridless envelopes with disturbances | new, unproven | {class}`ddma.BoxEnvelope` (`disturbed`) |
 | R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
 | R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
+
+## Retired IDs
+
+These IDs were given to statements that turned out to be known or elementary facts. They are
+never reused; code must not cite them.
+
+| ID | was | now |
+|---|---|---|
+| R-0015 | extra pairs keep the confidence of estimated derivative bounds | elementary step on [R-0008](R-0008.md): adding pairs can only raise the disturbance bound |
+| R-0016 | exact successor box of a linear system over a box | elementary interval arithmetic, argument on the [Concepts](../getting-started/concepts.md) page |
 
 ```{toctree}
 :hidden:

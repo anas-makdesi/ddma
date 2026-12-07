@@ -40,7 +40,7 @@ def test_confidence_holds_and_is_tight_with_the_matching_only():
 
 
 def test_extra_pairs_keep_the_confidence():
-    # Many extra pairs share points; the guarantee with the same N is new, unproven (R-0015).
+    # Many extra pairs share points; the guarantee keeps the same N (elementary, R-0008).
     # A smoke test: the observed rate here is about 0.
     rate, N = _failure_rate(K=200, beta=0.1, n_w_pairs=20_000, trials=300, seed=2)
     assert N == 90

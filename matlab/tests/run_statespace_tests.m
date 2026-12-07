@@ -113,7 +113,8 @@ for d = 1:2
 end
 nfail = nfail + check(ok, 'model and data abstracted by the same code, data contains model');
 g = ddma.model_guarantee(Lm);
-nfail = nfail + check(strcmp(g.status, 'new_unproven'), 'model abstraction is new_unproven');
+nfail = nfail + check(strcmp(g.status, 'published') && strcmp(g.sources{1}.key, 'belta2017formal'), ...
+    'linear model containment is published (exact successor box, elementary)');
 if nfail, error('%d state-space test(s) failed', nfail); end
 fprintf('state-space tests passed\n');
 end

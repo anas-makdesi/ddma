@@ -603,8 +603,11 @@ class LinearSystem(_PointSystem):
         Each coordinate is a linear function of :math:`(x, u, w)` over a box, so its range is
         :math:`m \\pm r` with :math:`m` the value at the centre and :math:`r = |A|\\,\\rho_x +
         |B|\\,\\rho_u + |E|\\,\\rho_w` (radii :math:`\\rho`, absolute values entrywise), and
-        both ends are attained at vertices; this is the interval image of the map, the
-        elementary argument stated here (no published source checked). The set itself is a
+        both ends are attained at vertices [elementary]: for a full-dimensional box this is
+        the image of a polytope under an affine map, the convex hull of the vertex images
+        (Belta et al. 2017, App. A.3, Eq. (A.4), ``belta2017formal``); degenerate and
+        unbounded boxes follow from the same coordinate-wise argument, not from the
+        citation. The set itself is a
         zonotope; sets beyond boxes arrive with roadmap M3. The disturbance enters through
         the box hull of its support, which is exact when the support is a box. Smallest and
         sound in exact arithmetic; floating-point rounding (about 1e-16) is not directed,

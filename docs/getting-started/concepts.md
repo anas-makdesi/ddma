@@ -536,7 +536,16 @@ to a controller for $T_c$ under the inflated specification $\Omega_\varepsilon(\
 allows each output to exceed a behaviour of $\varphi$ by at most $\varepsilon_j$ in coordinate
 $j$ at every step (Saoud et al. 2026, Thm. 1). Saoud et al. assume every input is enabled at
 every state (Sec. II-A); ddma's $T_{\text{sys}}$ and $T_{\text{symb}}$ disable inputs, which
-must be handled before Thm. 1 or Prop. 1 is applied to them. *Composition:* $T_3 \preccurlyeq^{\varepsilon_2}_u T_2$ and
+must be handled before Thm. 1 or Prop. 1 is applied to them. *Lower abstraction:* with the
+concrete system on the left, $T_c \preccurlyeq^{\varepsilon}_u T_a$, Thm. 1 with the roles
+swapped gives the negative answer only in this form: if no controller for $T_a$ enforces
+$\Omega_\varepsilon(\varphi)$, then no controller for $T_c$ **whose inputs lie in the input
+set $U_a$ of $T_a$** enforces $\varphi$ (for the lower-sparse abstraction $L_\Sigma$, $U_a =
+U_L$, a finite set); controllers are meant in Saoud et al.'s sense, under their Assumption 2
+and with every input enabled.
+The text after Saoud et al. 2026, Thm. 2 (where $\varepsilon = 0$) states the conclusion
+without the input condition; whether monotonicity removes it is open, so ddma states both
+conditions ([R-0009](../theory/R-0009.md)). *Composition:* $T_3 \preccurlyeq^{\varepsilon_2}_u T_2$ and
 $T_2 \preccurlyeq^{\varepsilon_1}_u T_1$ imply $T_3 \preccurlyeq^{\varepsilon_1 + \varepsilon_2}_u T_1$,
 provided $U_1 \subseteq U_2$ or $U_3 \subseteq U_2$ (Saoud et al. 2026, Prop. 1).
 
@@ -692,7 +701,13 @@ form, {class}`ddma.core.BoxDynamics`, method `successor_box`; the set form
 {class}`ddma.core.SetDynamics` returns any set). Eq. 4.12 and 4.13 use nothing else; ddma
 claims that such a model gives $T_{\text{symb}} \preceq_{AS} T_{\text{sys}}$ (new and unproven,
 [R-0010](../theory/index.md)), and the record marks it so, and for a model ddma does not know it also marks the
-model's containment unproven. A learned map of $f + W$ that gives an interval over a box
+model's containment unproven. A {class}`~ddma.core.LinearSystem` is such a model: over boxes of
+states and inputs and the box hull of $W$, its `successor_box` is $m \pm (|A| \rho_x + |B|
+\rho_u + |E| \rho_w)$, with $m$ the successor of the centres, $\rho$ the radii and $|\cdot|$
+taken entrywise, and this is the smallest box that contains every successor
+**[elementary]**: the image of a box under an affine map is the convex hull of the images of
+its vertices (Belta et al. 2017, App. A.3, Eq. (A.4), `belta2017formal`), and each coordinate
+is extremal at the vertex that follows the signs of its coefficients. A learned map of $f + W$ that gives an interval over a box
 ({class}`ddma.core.IntervalMap`, method `box_bounds`) becomes such a model by adding $g$
 ({class}`ddma.core.MapDynamics`, thesis Eq. 4.9). The minimal simulating map is one: its lower
 and upper bounds grow with $z$ (the sets $K^-(z)$ and $K^+(z)$ of TAC 2024, eq. (4), grow and
@@ -738,13 +753,19 @@ be non-blocking. The abstract controller may only use enabled inputs, and the ou
 equal on related pairs; `refine` drops other inputs and refuses other output matches. A relation
 whose kind and direction do not transfer controllers is refused: in particular a lower
 abstraction, with the concrete system on the left, only transfers the negative answer
-(Saoud et al. 2026, text after Thm. 2). With a functional witness $h$ the copy of $T_a$ is not
-needed and the refined controller is static (ddma's own result, **new and unproven**,
-[R-0013](../theory/index.md)); its guarantee is marked so. This needs every input the interface returns to answer $u_a$ at $(x_c, h(x_c))$. A
-controller that sees $x_c$ only through $h(x_c)$ is not correct for every alternating
-simulation (Reissig et al. 2017, Example IV.1); {class}`~ddma.Controller` is, because the
-proof of thesis Thm. 3 shows that every $u \in U_p$ answers $p$ at every $x \in X_q$. Approximate relations (Tabuada 2009, Sec. 11.3) are not
-refined yet.
+(Saoud et al. 2026, text after Thm. 2, with the conditions under *Ordered relations*). With a
+functional witness $h$ the refined controller can be static, with no copy of $T_a$, when every
+input the interface returns answers $u_a$ at $(x_c, h(x_c))$. A controller that sees $x_c$
+only through $h(x_c)$ is not correct for every alternating simulation (Reissig et al. 2017,
+Example IV.1). For ddma's own cells (witness $q(x)$, interface $U_p$) of the abstraction of
+thesis Thm. 3 ({meth}`~ddma.SymbolicAbstraction.as_abstraction`) it is: the proofs of thesis
+Thm. 3 and Prop. 15 show that every $u$ in the half-open cell $U_p$ answers $p$ at every
+$x \in X_q$, so the copy of
+$T_a$ is always in state $q(x_c)$ **[elementary]**, and the guarantee of `refine` is then as
+proven as the abstraction's ([R-0004](../theory/R-0004.md)); this is also why
+{class}`~ddma.Controller` is correct. For other functional witnesses the static case is
+ddma's own result, **new and unproven** ([R-0013](../theory/index.md)), and its guarantee is
+marked so. Approximate relations (Tabuada 2009, Sec. 11.3) are not refined yet.
 
 {func}`ddma.core.check_relation` is a sampling falsifier: it draws related pairs, plays the
 abstract inputs and the concrete inputs the interface returns against a simulator of the
@@ -788,9 +809,11 @@ exactly, by direct calculation, and the test observes a failure rate of about $\
 The cost term `w_weight` of (32) does not matter: step 1 only has to be independent of
 $D''$.
 
-**Extra pairs: new, unproven (R-0015).** ddma also adds random pairs of $D''$ that share
-points, and takes the maximum over the matching and the extra pairs. That the statement of
-Prop. 9 still holds with the same $N$ is ddma's own result, not in a source.
+**Extra pairs [elementary].** ddma also adds random pairs of $D''$ that share points, and
+takes the maximum over the matching and the extra pairs. The statement of Prop. 9 still holds
+with the same $N$: the maximum over more pairs gives a disturbance bound $w \ge w_M$, and a
+larger bound can only lower the violation level, so $V_i(w) > \zeta$ implies
+$V_i(w_M) > \zeta$ ([R-0008](../theory/R-0008.md)).
 
 For $m$ outputs, the union bound gives confidence $1 - m\beta$ and a joint violation level
 at most $\min(1, m(1 - \beta^{1/N}))$, the value ddma stores as $\zeta$ ({func}`ddma.core.estimated_bounds_assumptions`). The statement is about
