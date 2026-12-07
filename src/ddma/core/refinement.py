@@ -25,12 +25,16 @@ simulation have no refinement rule here yet and raise ``NotImplementedError``. H
 the construction needs and enforces: equal outputs on related pairs, and abstract inputs
 that are enabled (the controller's other inputs are dropped; Tabuada 2009, Def. 6.1).
 
-The static case with a functional witness :math:`h` (the controller reads :math:`h(x_c)`
-and keeps no copy of the abstraction) is new, unproven (R-0013); in general a controller
-that sees :math:`x_c` only through :math:`h(x_c)` is not correct (Reissig et al. 2017,
-Example IV.1). The guarantee of a static refinement is marked ``new_unproven``. For ddma's
-cells, the proof of thesis Thm. 3 shows that every :math:`u \\in U_p` answers :math:`p`,
-which is why :class:`ddma.Controller` is correct.
+The static case (the controller reads :math:`h(x_c)` and keeps no copy of the
+abstraction) needs every input the interface returns to answer :math:`u_a`; in general a
+controller that sees :math:`x_c` only through :math:`h(x_c)` is not correct (Reissig et al.
+2017, Example IV.1). For ddma's own cells (witness :class:`~ddma.core.CellMembership`,
+interface :class:`~ddma.core.CellInputs`, on the partitions of the
+:class:`ddma.SymbolicAbstraction` that built the abstract system) the proof of thesis Thm. 3
+shows that every :math:`u \\in U_p` answers :math:`p` [elementary step on published results,
+theory register R-0004], which is also why :class:`ddma.Controller` is correct. For any other
+functional witness the static case is new, unproven (R-0013), and its guarantee is marked
+``new_unproven``.
 """
 
 from __future__ import annotations
@@ -45,7 +49,14 @@ from .abstractions import Abstraction
 from .capability import has
 from .dynamics import FiniteDynamics
 from .guarantees import Citation, ClosedLoopSimulated, Guarantee
-from .relations import Equal, FunctionalWitness, RelationError, functional_image
+from .relations import (
+    CellInputs,
+    CellMembership,
+    Equal,
+    FunctionalWitness,
+    RelationError,
+    functional_image,
+)
 from .sets import Box, Enumerable, FiniteSet, Sampleable
 
 __all__ = [
@@ -57,6 +68,7 @@ __all__ = [
 ]
 
 TABUADA = "tabuada2009verification"
+THESIS = "makdesi2023thesis"
 
 #: built-in relation kinds with a refinement rule (this module); a registered kind adds its
 #: own through ``RelationKind.refine`` (:func:`refinable_kinds` lists all)
@@ -277,6 +289,23 @@ def _as_abstract_controller(controller):
     raise TypeError("the controller must provide allowed_inputs(x_a) (AbstractController)")
 
 
+def _ddma_cells(abstraction, relation) -> bool:
+    """True when ``relation`` relates states to ddma's own cells: witness
+    :class:`~ddma.core.CellMembership` and interface :class:`~ddma.core.CellInputs` on the
+    state and input partitions of the :class:`ddma.SymbolicAbstraction` that built the
+    abstract system (so the proof of thesis Thm. 3 applies to every input of a cell)."""
+    from .. import SymbolicAbstraction
+
+    symb = getattr(abstraction.abstract, "abstraction", None)
+    return (
+        isinstance(symb, SymbolicAbstraction)
+        and isinstance(relation.witness, CellMembership)
+        and isinstance(relation.interface, CellInputs)
+        and relation.witness.partition is symb.X
+        and relation.interface.partition is symb.U
+    )
+
+
 def refine(controller, abstraction: Abstraction) -> RefinedController:
     """Refine a controller for ``abstraction.abstract`` to one for ``abstraction.concrete``.
 
@@ -292,7 +321,8 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     The result is static when the witness is functional and dynamic otherwise (module
     docstring). Its ``guarantee`` claims :class:`~ddma.core.ClosedLoopSimulated` (Tabuada
     2009, Prop. 8.7, Prop. 6.3, Sec. 8.2) and depends on the abstraction's guarantees;
-    a static refinement is marked ``new_unproven`` (R-0013).
+    a static refinement is marked ``new_unproven`` (R-0013) unless it is through ddma's own
+    cells (module docstring).
     """
     if not isinstance(abstraction, Abstraction):
         raise TypeError("refine needs a ddma.core.Abstraction")
@@ -331,7 +361,19 @@ def _refine_alternating(controller, abstraction: Abstraction) -> RefinedControll
     static = isinstance(r.witness, FunctionalWitness)
     if not static and not has(abstraction.abstract, FiniteDynamics):
         raise TypeError("a dynamic refinement needs abstract successors (finite dynamics)")
-    if static:
+    if static and _ddma_cells(abstraction, r):
+        g = Guarantee(
+            ClosedLoopSimulated(),
+            sources=_SOURCES + (Citation(THESIS, "Thm. 3 and its proof"),),
+            depends_on=abstraction.guarantees,
+            note="static refinement through ddma's cells: the proof of thesis Thm. 3 holds for "
+            "every u in U_p, so every input of an allowed input cell is enabled and its "
+            "successors lie in cells of Delta_symb(q, p), and the copy of T_a is always in "
+            "state q(x_c) [elementary]; behaviours transfer by Prop. 4.9; maximal behaviours "
+            "also need a non-blocking abstract closed loop",
+            results=("R-0002", "R-0004"),
+        )
+    elif static:
         g = Guarantee(
             ClosedLoopSimulated(),
             sources=_SOURCES,

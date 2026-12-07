@@ -11,6 +11,7 @@ import pytest
 import ddma
 from ddma import (
     BoundedDerivativeModel,
+    FinitePointPartition,
     GrowthMap,
     MinimalSimulatingMap,
     PartitionedSimulatingMap,
@@ -403,7 +404,8 @@ def test_controller_and_envelope_guarantees(example):
     target = np.zeros(Px.n_cells, bool)
     target[0] = True
     gr = reach_avoid(A, target).guarantee
-    assert gr.claim.specification == "reach_avoid" and gr.status == "new_unproven"
+    assert gr.claim.specification == "reach_avoid" and gr.status == "published"
+    assert "R-0014" not in gr.results and "R-0006" in gr.results
     assert g.status == "published"
     X, U, Xn = example["X"], example["U"], example["Xn"]
     em = monotone_envelope(X, Xn, U, [0, 0], [0.01, 0.01], x_hi=[1, 1])
@@ -432,9 +434,10 @@ def test_guarantee_summary_carries_direction_and_precision(example):
     assert s.epsilon == 0.0 and s.delta == 0.0 and not s.two_sided and s.confidence == 1.0
     assert s.status == "published"
     # an unproven core guarantee stays unproven in the summary, sources or not
-    target = np.zeros(example["Px"].n_cells, bool)
-    target[0] = True
-    su = cmp.GuaranteeSummary.from_guarantee(reach_avoid(example["A"], target).guarantee)
+    # (finite input points rest on the new result R-0011)
+    A = example["A"]
+    B = SymbolicAbstraction(A.X, FinitePointPartition([[0.2], [0.7]]), A.sim_map)
+    su = cmp.GuaranteeSummary.from_guarantee(safety(B, np.ones(B.n_states, bool)).guarantee)
     assert su.sources and su.status == "new_unproven" and "new, unproven" in su.describe()
     with pytest.raises(ValueError):
         cmp.GuaranteeSummary("x", relation_left="abstract")  # direction without a relation

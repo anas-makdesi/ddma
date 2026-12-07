@@ -14,6 +14,7 @@ from ddma import (
 )
 from ddma.core import (
     Abstraction,
+    Citation,
     ClosedLoopSimulated,
     Equal,
     Guarantee,
@@ -168,8 +169,10 @@ def test_refined_guarantee_and_closed_loop(example):
     a, rc = example["a"], refine(example["ctrl"], example["a"])
     g = rc.guarantee
     assert isinstance(g.claim, ClosedLoopSimulated) and g.claim.kind == "closed_loop_simulated"
-    assert g.status == "new_unproven"  # the static specialisation is [elementary]
-    assert {s.key for s in g.sources} == {"tabuada2009verification"}
+    # ddma's own cells: the static case rests on the proof of thesis Thm. 3 [elementary]
+    assert a.guarantee.status == "published" and g.status == "published"
+    assert {s.key for s in g.sources} == {"tabuada2009verification", "makdesi2023thesis"}
+    assert g.results == ("R-0002", "R-0004")
     assert all(d in g.depends_on for d in a.guarantees)
     assert g.to_dict()["claim"]["kind"] == "closed_loop_simulated"
     # the winning set is kept by the true system under the refined controller
@@ -182,6 +185,18 @@ def test_refined_guarantee_and_closed_loop(example):
         assert len(xs) == 31 and len(us) == 30
         q = np.ravel_multi_index(tuple(example["Px"].locate(xs).T), example["Px"].shape)
         assert dom[q].all()
+
+
+def test_static_refinement_through_another_witness_is_new():
+    """A functional witness other than ddma's cells: static refinement is R-0013."""
+    ab = toy("alternating_simulation", "abstract", Parity(), lambda q, u: [(q + 1 + u) % 2])
+    ab = Abstraction(
+        ab.concrete, ab.abstract, ab.relation, (Guarantee(RelationHolds(ab.relation), sources=(
+            Citation("tabuada2009verification"),)),), Method("toy"),
+    )  # fmt: skip
+    rc = refine(AllowState(), ab)
+    assert rc.static and rc.guarantee.status == "new_unproven"
+    assert rc.guarantee.results == ("R-0004", "R-0013") and "R-0013" in rc.guarantee.note
 
 
 def test_refine_refuses_relations_that_do_not_transfer_control(example):

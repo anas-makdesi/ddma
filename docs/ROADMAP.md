@@ -151,7 +151,15 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   sampling; benchmark records accept a closed list of system classes and specification
   kinds; per-kind behaviour (δ > 0, refinement, falsifier) sits in module tables outside the
   relation registry; the cell-membership witness does not use the partition protocol (see
-  M3.2).
+  M3.2). **Done** in [#41](https://github.com/anas-makdesi/ddma/pull/41) (`has()` and
+  `capabilities()`, `discretize(tau)`, relation-kind hooks for δ, refinement and the
+  falsifier, the partition protocol in the cell witness, open benchmark records).
+- **Theory labels** (maintainer's answers, 2026-12-07). Done in the next PR: reach-avoid on
+  ddma's cells and static refinement through ddma's cells rest on published results (thesis
+  Thm. 3 and Prop. 15, Tabuada 2009 Thm. 6.10) with elementary steps; R-0013 and R-0014
+  stay new only for other witnesses; R-0015 and R-0016 are retired as known or elementary
+  facts; the lower abstraction of Saoud et al. 2026 states its conditions (inputs in the
+  abstraction's input set, $\Omega_\varepsilon(\varphi)$).
 - **Results that change behaviour:** done (approved by the maintainer): `n_w_pairs` is
   refused with an explanation, and `LinearSystem.successor_box` handles infinite bounds.
 

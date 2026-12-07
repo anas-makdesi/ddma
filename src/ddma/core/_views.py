@@ -31,6 +31,7 @@ THESIS = "makdesi2023thesis"
 SYNTH = "makdesi2026synthesis"
 EMBED = "makdesi2026embeddings"
 TABUADA = "tabuada2009verification"
+BELTA = "belta2017formal"
 
 #: thesis locations of the five bounded-derivative approaches (as in ddma.comparison)
 BDM_SOURCES = {
@@ -199,9 +200,10 @@ def _model_guarantee_of(model) -> Guarantee:
     if isinstance(model, LinearSystem):
         return Guarantee(
             ModelContainment(),
-            status="new_unproven",
-            note="new, unproven (R-0016): exact successor box of a linear system over a box",
-            results=("R-0016",),
+            sources=(Citation(BELTA, "App. A.3, Eq. (A.4)"),),
+            note="exact successor box of a linear system over a box: the image of a box under "
+            "an affine map is the hull of the vertex images, so each coordinate ranges over "
+            "centre +- |A| r_x + |B| r_u + |E| r_w [elementary]",
         )
     return Guarantee(
         ModelContainment(),
@@ -221,8 +223,9 @@ def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_
     probability at least :math:`\\beta^{1/N}`. ``n_scenarios`` is :math:`N`, the number of
     independent pairs of the second step: :math:`\\lfloor K''/2 \\rfloor` for
     :func:`ddma.estimate_derivative_bounds` (``full_output=True`` returns it), not the number
-    of pairs drawn. That the extra pairs ddma adds keep the statement is new, unproven
-    (R-0015); the record cites both (``results``). The statement is per output, so ``m``
+    of pairs drawn. The extra pairs ddma adds keep the statement [elementary]: they can only
+    raise the disturbance bound, which can only lower the violation level (theory register
+    R-0008). The statement is per output, so ``m``
     outputs give :math:`1 - m\\beta` by the union bound, and the violation level of all
     outputs together is at most :math:`\\zeta = m (1 - \\beta^{1/N})` by the same bound.
     It assumes independent, identically distributed data points. It does not say that the
@@ -250,7 +253,7 @@ def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_
             confidence=conf,
             violation=min(1.0, m * (1.0 - float(beta) ** (1.0 / N))),
             source=Citation(TAC, "Prop. 9"),
-            results=("R-0008", "R-0015"),
+            results=("R-0008",),
         ),
     )
 
@@ -491,7 +494,11 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     :math:`U_p`, so every such input is enabled and its successors lie in cells of
     :math:`\\Delta_{symb}(q, p)`; with thesis Def. 12 this keeps a safety controller's domain
     invariant by induction [elementary, as in the proof of thesis Thm. 4]. A reach-avoid
-    controller rests on R-0014 and is new and unproven."""
+    controller: the fixed point of Tabuada 2009, Thm. 6.10 with no input enabled at avoid
+    cells gives the value :math:`v(q)` (steps to the target); the allowed input cells lead
+    only to cells of smaller value, and by the proofs of thesis Thm. 3 and Prop. 15 this holds
+    for every :math:`u \\in U_p` on the real system, so the value decreases along every
+    real trajectory and no avoid cell is entered [elementary] (theory register R-0006)."""
     chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
     spec = getattr(ctrl, "specification", None) or (
         "safety" if ctrl.value is None else "reach_avoid"
@@ -504,9 +511,12 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     if spec == "safety":
         synth, status, results = Citation(THESIS, "Def. 12, Algorithm 2"), None, ("R-0005",)
     else:
-        synth, status = Citation(TABUADA, "Thm. 6.10, avoid states removed"), "new_unproven"
-        note += "; reach-avoid controllers transfer to the real system: new, unproven (R-0014)"
-        results = ("R-0006", "R-0014")
+        synth, status = Citation(TABUADA, "Thm. 6.10, avoid states removed"), None
+        note += (
+            "; reach-avoid: avoid cells have no enabled input, and the value (steps to the "
+            "target) decreases along every real trajectory [elementary]"
+        )
+        results = ("R-0006",)
     return Guarantee(
         SpecificationSatisfied(spec),
         sources=(Citation(THESIS, "Thm. 3 and its proof"), Citation(TABUADA, "Prop. 8.7"), synth),
