@@ -212,7 +212,7 @@ def benchmark_patrol() -> Benchmark:
             "transitions and the control problem is unsolvable (Sec. IX-A, last paragraph).",
             "reproductions/tac2017_reissig.py recounts both transition counts with the source's "
             "convention (closed cells, touching cells meet; Def. VIII.3 eq. (24), Fig. 6): "
-            "38836577 (+4.2 %) and 41670917 (-3.7 %). The gaps are not explained.",
+            "38879942 (+4.3 %) and 41670917 (-3.7 %). The gaps are not explained.",
         ),
     )
 

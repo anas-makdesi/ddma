@@ -712,7 +712,7 @@ def test_reissig_transition_counts(repro):
     """reproductions/tac2017_reissig.py recounts the abstraction of Reissig et al. 2017,
     Sec. IX-A, with the source's convention (closed cells: touching cells meet): within 5 %
     of the printed 37 266 181 (growth bound L(u)) and 43 288 873 (sup_u L(u)). The gaps,
-    +4.2 % and -3.7 %, are not explained (see the script and the entry's notes)."""
+    +4.3 % and -3.7 %, are not explained (see the script and the entry's notes)."""
     m = repro("tac2017_reissig")
     b = benchmarks.get("vehicle_patrol_reissig")
     n, cells = m.count(m.TOUCH, m.TOUCH)

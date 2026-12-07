@@ -127,8 +127,8 @@ Deviations from the printed sources are recorded in each entry's `notes`:
   al. take $X = \mathbb{R}^3$ with the angle periodic (`setup["periodic"]`); `X_data` is the
   box their compact cells cover. `reproductions/tac2017_reissig.py` recounts their
   abstraction with their convention (cells are closed, so cells that only share a face with
-  a successor box or an obstacle meet it: Def. VIII.3, eq. (24), and Fig. 6): 38 836 577
-  transitions against the printed 37 266 181 (+4.2 %) with the growth bound $L(u)$, and
+  a successor box or an obstacle meet it: Def. VIII.3, eq. (24), and Fig. 6): 38 879 942
+  transitions against the printed 37 266 181 (+4.3 %) with the growth bound $L(u)$, and
   41 670 917 against 43 288 873 ($-3.7$ %) with $\sup_u L(u)$. The gaps are not explained
   (candidates: how the source integrated the flow from the cell centres, rounding at grid
   faces); the script also prints the counts under the other conventions.

@@ -74,7 +74,7 @@ def cells_met_12(lo, hi, touch):
     last = np.minimum(np.floor((hi + R12) / STEP12 + touch), N12 - 1)
     compact = np.maximum(last - first + 1, 0)  # 0 when the box lies wholly outside
     edge = touch * STEP12
-    unbounded = (hi > N12 * STEP12 - R12 + edge).astype(int) + (lo < -R12 - edge).astype(int)
+    unbounded = (hi > N12 * STEP12 - R12 - edge).astype(int) + (lo < -R12 + edge).astype(int)
     return compact, unbounded
 
 

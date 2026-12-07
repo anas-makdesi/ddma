@@ -3,11 +3,11 @@ Reissig et al. 2017, Sec. IX-A: transitions of the vehicle abstraction
 
 growth bound with L(u): reported 37,266,181
   touching counts for   successors  obstacles   free cells   transitions   vs reported
-                              yes        yes       65,345    38,836,577        +4.21 %
-                              yes         no       67,725    40,253,717        +8.02 %
-                               no        yes       65,345    23,920,495       -35.81 %
-                               no         no       67,725    24,793,083       -33.47 %
-  source's convention (first row): 38,836,577 (+4.21 % of the reported)
+                              yes        yes       65,345    38,879,942        +4.33 %
+                              yes         no       67,725    40,298,552        +8.14 %
+                               no        yes       65,345    23,877,130       -35.93 %
+                               no         no       67,725    24,748,248       -33.59 %
+  source's convention (first row): 38,879,942 (+4.33 % of the reported)
 
 growth bound with sup_u L(u): reported 43,288,873
   touching counts for   successors  obstacles   free cells   transitions   vs reported
