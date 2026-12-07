@@ -13,12 +13,12 @@
   zeta = 0.10  gamma = 0.0678
   zeta = 0.20  gamma = 0.0854   (read off: 0.085)
 3. Column N of Tables I-III from Eq. (6), zeta = 0.01, beta = 0.01
-  DC-DC, w = 0 [Sec. IV]                         table  1807   q=2n, beta/|Q|: 1807   q=n+n_w (Remark 4), beta/(|Q||P|): 1880   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 2784
-  DC-DC, w_bar = (0.01, 0) [Sec. IV]             table  2285   q=2n, beta/|Q|: 2285   q=n+n_w (Remark 4), beta/(|Q||P|): 2133   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 2784
-  path planning, w = 0 [Sec. V]                  table  3127   q=2n, beta/|Q|: 2144   q=n+n_w (Remark 4), beta/(|Q||P|): 2489   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4328
-  path planning, w_bar = (0.01, 0, 0) [Sec. V]   table  4277   q=2n, beta/|Q|: 2796   q=n+n_w (Remark 4), beta/(|Q||P|): 2731   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4328
-  power, fixed grid [Sec. IV]                    table  3290   q=2n, beta/|Q|: 2909   q=n+n_w (Remark 4), beta/(|Q||P|): 3045   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4429
-  power, refinement [Sec. V]                     table  4460   q=2n, beta/|Q|: 2909   q=n+n_w (Remark 4), beta/(|Q||P|): 3045   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4429
+  DC-DC, w = 0 [Sec. IV]                         table  1807   q=n or 2n, beta/|Q|: 1807   q=n or 2n, beta/(|Q||P|): 1880   q=n+n_w (Remark 4), beta/(|Q||P|): 1880   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 2784
+  DC-DC, w_bar = (0.01, 0) [Sec. IV]             table  2285   q=n or 2n, beta/|Q|: 2285   q=n or 2n, beta/(|Q||P|): 2363   q=n+n_w (Remark 4), beta/(|Q||P|): 2133   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 2784
+  path planning, w = 0 [Sec. V]                  table  3127   q=n or 2n, beta/|Q|: 2144   q=n or 2n, beta/(|Q||P|): 2489   q=n+n_w (Remark 4), beta/(|Q||P|): 2489   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4328
+  path planning, w_bar = (0.01, 0, 0) [Sec. V]   table  4277   q=n or 2n, beta/|Q|: 2796   q=n or 2n, beta/(|Q||P|): 3173   q=n+n_w (Remark 4), beta/(|Q||P|): 2731   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4328
+  power, fixed grid [Sec. IV]                    table  3290   q=n or 2n, beta/|Q|: 2909   q=n or 2n, beta/(|Q||P|): 3262   q=n+n_w (Remark 4), beta/(|Q||P|): 3045   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4429
+  power, refinement [Sec. V]                     table  4460   q=n or 2n, beta/|Q|: 2909   q=n or 2n, beta/(|Q||P|): 3262   q=n+n_w (Remark 4), beta/(|Q||P|): 3045   Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|): 4429
 4. DC-DC (eta_x = 0.005, zeta = 0.01, beta = 0.01 over the full 40,000 x 2 grid)
   L_phi: model 1.5345 (max over modes of ||[P G]||_inf), Alg. 2 estimate 1.51 (mode 2), paper 0.9935; max_p ||P_p||_2 = 0.99345
   w_bar = [0.0, 0.0]  paper     N = 2784  gamma = 1.53e-03  reach radius <= 5.63e-03  (exact 2.57e-03, cell half-width 2.5e-03)

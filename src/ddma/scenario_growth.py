@@ -181,6 +181,11 @@ def sample_dimension(n: int, w_bar) -> int:
     return int(n + np.count_nonzero(w_bar > 0))
 
 
+def _check_w_bar(w_bar) -> None:
+    if np.any(np.asarray(w_bar, float) < 0):
+        raise ValueError("w_bar must be non-negative (W = [-w_bar, w_bar])")
+
+
 def _positive_half_widths(r, w_bar) -> np.ndarray:
     a = np.concatenate([np.atleast_1d(np.asarray(r, float)), np.atleast_1d(w_bar)])
     return a[a > 0]
@@ -197,12 +202,14 @@ def ball_radius_for_probability(prob: float, half_widths, kind: str = "corrected
     ``ValueError`` is raised when it is not (the closed form then overstates the
     probability). ``kind="corrected"``: g^{-1}(prob) for all prob in (0, 1].
     """
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}")
+    if not 0.0 < prob <= 1.0:
+        raise ValueError("prob must lie in (0, 1]")
     a = np.asarray(half_widths, float)
     a = a[a > 0]
     if a.size == 0:
         return 0.0  # deterministic samples: every sample is the whole space
-    if not 0.0 < prob <= 1.0:
-        raise ValueError("prob must lie in (0, 1]")
     D = a.size
     closed = 2.0 * math.exp((math.log(prob) + float(np.log(a).sum())) / D)
     if kind == "paper":
@@ -212,8 +219,6 @@ def ball_radius_for_probability(prob: float, half_widths, kind: str = "corrected
                 "smallest box width); use kind='corrected'"
             )
         return closed
-    if kind != "corrected":
-        raise ValueError(f"kind must be one of {KINDS}")
     if closed <= 2.0 * a.min():
         return closed
 
@@ -236,7 +241,7 @@ def scenario_margin(
     r,
     w_bar,
     kind: str = "corrected",
-    row_sum_cap: float | None = None,
+    row_sum_cap: float = 0.0,
 ) -> float:
     """The margin gamma = L_d g^{-1}(zeta) that tightens the scenario constraints.
 
@@ -244,8 +249,9 @@ def scenario_margin(
     L_d = 2 L_phi (paper Eq. (13), proof of Thm. 3). ``kind="corrected"``:
     L_d = L_phi + s, s = ``row_sum_cap`` (default 0), the Lipschitz constant in (x, w) of
     the constraint function when every row sum of Theta is at most s (new, unproven; docs
-    page).
+    page). Pass the same s to :func:`fit_scenario_growth`.
     """
+    _check_w_bar(w_bar)
     r = np.atleast_1d(np.asarray(r, float))
     w_bar = np.atleast_1d(np.asarray(w_bar, float))
     a = _positive_half_widths(r, w_bar)
@@ -253,7 +259,9 @@ def scenario_margin(
     if kind == "paper":
         L_d = 2.0 * L_phi
     else:
-        s = 0.0 if row_sum_cap is None else float(row_sum_cap)
+        if row_sum_cap is None:
+            raise ValueError("kind='corrected' needs a row_sum_cap (0 for a constant bound)")
+        s = float(row_sum_cap)
         if s < 0:
             raise ValueError("row_sum_cap must be non-negative")
         L_d = L_phi + s
@@ -262,6 +270,7 @@ def scenario_margin(
 
 def sample_cell(lo, hi, w_bar, n_samples: int, rng: np.random.Generator):
     """N i.i.d. pairs (x, w), uniform on the cell [lo, hi] x [-w_bar, w_bar] (paper Alg. 1)."""
+    _check_w_bar(w_bar)
     lo, hi = np.atleast_1d(np.asarray(lo, float)), np.atleast_1d(np.asarray(hi, float))
     w_bar = np.broadcast_to(np.asarray(w_bar, float), lo.shape)
     x = rng.uniform(lo, hi, (n_samples, lo.size))
@@ -275,13 +284,14 @@ def fit_scenario_growth(
     x_center,
     x_nominal,
     gamma: float,
-    row_sum_cap: float | None = None,
+    row_sum_cap: float | None = 0.0,
     theta_max: float = 1e6,
 ):
     """Solve the scenario program of paper Eq. (12) for one cell and input.
 
     Minimise the sum of all entries of Theta and vartheta over 0 <= Theta, vartheta <=
-    ``theta_max`` (and row sums of Theta <= ``row_sum_cap`` when given) subject to
+    ``theta_max`` and row sums of Theta <= ``row_sum_cap`` (default 0, the same default as
+    :func:`scenario_margin`; ``None``: no cap, the paper's variant) subject to
 
         |x'_k - x'_nom| + gamma <= Theta |x_k - x_q| + vartheta   for every sample k
 
@@ -339,6 +349,9 @@ def estimate_flow_lipschitz(
     """
     from scipy.stats import weibull_max
 
+    if not delta > 0:
+        raise ValueError("delta must be positive")
+    _check_w_bar(w_bar)
     rng = np.random.default_rng() if rng is None else rng
     lo, hi = np.atleast_1d(np.asarray(lo, float)), np.atleast_1d(np.asarray(hi, float))
     w_bar = np.broadcast_to(np.asarray(w_bar, float), lo.shape)
@@ -353,6 +366,8 @@ def estimate_flow_lipschitz(
         y2 = np.asarray(simulate(d2[:, :k], u, d2[:, k:]), float)
         den = np.abs(d1 - d2).max(1)
         ok = den > 0
+        if not ok.any():
+            raise ValueError("no pair with distinct points; increase delta or the domain")
         maxima[j] = (np.abs(y1 - y2).max(1)[ok] / den[ok]).max()
     if np.ptp(maxima) == 0:
         return FlowLipschitz(float(maxima.max()), origin="estimated")
@@ -450,18 +465,19 @@ class ScenarioGrowthAbstraction:
                     "docs/methods/kazemi2024.md."
                 ),
             )
+        note = (
+            "Margin of kazemi2024datadriven Eq. (13) recomputed with the Lipschitz "
+            "constant L_phi + s of the constraint function under row sums of Theta <= s, "
+            "and the reach radius without the second gamma; derivation in "
+            "docs/methods/kazemi2024.md (new, unproven)."
+        )
+        if self.row_sum_cap:
+            note += (
+                " With s > 0 the scenario program may have several optima and the solver's "
+                "choice is not a tie-break rule of the sources (open)."
+            )
         return Guarantee(
-            claim,
-            assumptions,
-            confidence=conf,
-            sources=(),
-            status="new_unproven",
-            note=(
-                "Margin of kazemi2024datadriven Eq. (13) recomputed with the Lipschitz "
-                "constant L_phi + s of the constraint function under row sums of Theta <= s, "
-                "and the reach radius without the second gamma; derivation in "
-                "docs/methods/kazemi2024.md (new, unproven)."
-            ),
+            claim, assumptions, confidence=conf, sources=(), status="new_unproven", note=note
         )
 
 
@@ -500,6 +516,7 @@ def build_scenario_abstraction(
     rng = np.random.default_rng() if rng is None else rng
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
     n = X.ndim
+    _check_w_bar(w_bar)
     w_bar = np.broadcast_to(np.asarray(w_bar, float), (n,)).copy()
     widths = np.array([e[1] - e[0] for e in X.edges])
     r = widths / 2.0
@@ -514,7 +531,7 @@ def build_scenario_abstraction(
     else:
         N = int(n_samples)
         beta_total = min(1.0, n_cells * n_u * binomial_tail(N, zeta, q))
-    gamma = scenario_margin(lipschitz.L, zeta, r, w_bar, kind, cap)
+    gamma = scenario_margin(lipschitz.L, zeta, r, w_bar, kind, 0.0 if cap is None else cap)
 
     theta = np.zeros((n_cells, n_u, n, n))
     offset = np.zeros((n_cells, n_u, n))

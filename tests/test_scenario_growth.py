@@ -95,6 +95,12 @@ def test_margin_formulas():
     assert scenario_margin(1.5, 0.01, r, wb, row_sum_cap=1.5) == pytest.approx(3.0 * rho)
     with pytest.raises(ValueError):
         scenario_margin(1.5, 0.01, r, wb, row_sum_cap=-1.0)
+    with pytest.raises(ValueError):
+        scenario_margin(1.5, 0.01, r, wb, row_sum_cap=None)
+    with pytest.raises(ValueError, match="non-negative"):
+        scenario_margin(1.5, 0.01, r, [-0.1, 0.0])
+    with pytest.raises(ValueError):
+        ball_radius_for_probability(5.0, [0.0, 0.0])
 
 
 def test_fit_satisfies_constraints_and_cap():
@@ -104,13 +110,14 @@ def test_fit_satisfies_constraints_and_cap():
     assert np.all((xs >= lo) & (xs <= hi)) and np.all(np.abs(ws) <= wb)
     c = (lo + hi) / 2
     Xp, nom = simulate(xs, [0.0], ws), simulate(c[None], [0.0], np.zeros((1, 2)))[0]
-    for cap in (None, 0.5):
+    for cap in (None, 0.0, 0.5):
         th, of = fit_scenario_growth(xs, Xp, c, nom, 0.01, row_sum_cap=cap)
         assert np.all(th >= 0) and np.all(of >= 0)
         lhs = np.abs(Xp - nom) + 0.01
         assert np.all(lhs <= np.abs(xs - c) @ th.T + of + 1e-9)
         if cap is not None:
             assert np.all(th.sum(1) <= cap + 1e-9)
+    assert np.all(fit_scenario_growth(xs, Xp, c, nom, 0.01)[0] == 0)  # default cap 0
     with pytest.raises(ValueError, match="infeasible"):
         fit_scenario_growth(xs, Xp, c, nom, 0.01, theta_max=1e-6)
 
@@ -199,3 +206,5 @@ def test_lipschitz_estimate_is_close_on_linear_flow():
     )  # fmt: skip
     assert est.origin == "estimated" and est.certified is False
     assert 0.8 * L <= est.L <= 1.5 * L
+    with pytest.raises(ValueError, match="delta"):
+        estimate_flow_lipschitz(simulate, [0, 0], [2, 2], [0.1, 0.1], [0.0], delta=0.0)

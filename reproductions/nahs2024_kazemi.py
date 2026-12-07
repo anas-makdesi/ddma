@@ -103,7 +103,8 @@ def main():
     for name, (n_tab, n, nq, npp, nw, sec) in TABLES.items():
         q_2n = 2 * n if nw else n  # the paper's "2n" (Thm. 3) when there is a disturbance
         cand = {
-            "q=2n, beta/|Q|": scenario_sample_size(0.01, 0.01 / nq, q_2n),
+            "q=n or 2n, beta/|Q|": scenario_sample_size(0.01, 0.01 / nq, q_2n),
+            "q=n or 2n, beta/(|Q||P|)": scenario_sample_size(0.01, 0.01 / (nq * npp), q_2n),
             "q=n+n_w (Remark 4), beta/(|Q||P|)": scenario_sample_size(
                 0.01, 0.01 / (nq * npp), n + nw
             ),
