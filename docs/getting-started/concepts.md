@@ -205,6 +205,9 @@ own symbol is given in the last column.
 | $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
 | $\varphi$ | specification | Saoud et al. 2026 | |
+| $\mathsf{AP}$, $a \in \mathsf{AP}$, $A_a$ | atomic propositions; the named set of $a$ ($a$ holds at $x$ when $x \in A_a$) | Baier and Katoen 2008 ($AP$); [Specifications](../guides/specifications.md) | `propositions` of {class}`~ddma.core.TemporalSpecification` |
+| $L^{\pm}(q)$ | conservative literal labels of cell $q$: $a$ if $\overline{X}_q \subseteq A_a$, $\neg a$ if $\overline{X}_q \cap A_a = \emptyset$ | Reissig et al. 2017, Sec. IX-A | {class}`~ddma.core.CellLabels`, `ddma.cell_labels` |
+| $\mathcal{A}$ | automaton of a specification (HOA format; states numbered from 0) | Babiak et al. 2015 | {class}`~ddma.core.Automaton`, `ddma.hoa_read` |
 
 ### Relations between systems
 
