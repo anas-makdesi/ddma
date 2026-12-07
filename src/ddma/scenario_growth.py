@@ -40,8 +40,8 @@ Two variants (``kind``):
   kappa(r) (Thm. 1 already makes kappa a growth bound; the paper adds gamma twice). The
   default s = 0 fixes Theta = 0: the program then has n decision variables and returns the
   smallest constant bound vartheta = kappa(r), which is all Alg. 1 uses. New, reviewed
-  (R-0028: a written proof, checked by an independent review, not published; statement
-  on the docs page). For s > 0 the proof needs a unique optimiser, which holds when every
+  (R-0028: a written proof, checked by an independent review, not published; see the
+  docs page). For s > 0 the proof needs a unique optimiser, which holds when every
   cell half-width is below 1.
 
 In both, the number of samples is N(zeta, beta / (|Q| |P|), q) (paper Eq. (6), Alg. 1
@@ -300,9 +300,10 @@ def fit_scenario_growth(
     (the paper prints +theta_2 on the right of "<= 0"; the sign in its Eq. (14), used here,
     is the one that makes the program a growth-bound fit). Row i of (Theta, vartheta) appears
     only in row i of the constraints and of the objective, so the optimum is found as n
-    linear programs with n + 1 variables each (HiGHS via SciPy). With ``row_sum_cap`` 0 the
-    optimiser is Theta = 0 and vartheta = max_k |x'_k - x'_nom| + gamma, computed directly
-    (no solver tolerance; the proof of R-0028 needs this value exactly). Returns
+    linear programs with n + 1 variables each (HiGHS via SciPy). With ``row_sum_cap`` 0, or
+    with a cap and every entry of |x_k - x_q| below 1, the optimiser is Theta = 0 and
+    vartheta = max_k |x'_k - x'_nom| + gamma, computed directly (no solver tolerance; the
+    proof of R-0028 needs this value exactly). Returns
     (Theta, vartheta).
     """
     from scipy.optimize import linprog
@@ -312,7 +313,13 @@ def fit_scenario_growth(
     A = np.hstack([np.abs(X - np.asarray(x_center, float)), np.ones((len(X), 1))])
     B = np.abs(Xp - np.asarray(x_nominal, float)) + gamma
     theta, offset = np.zeros((n, n)), np.zeros(n)
-    if row_sum_cap is not None and float(row_sum_cap) == 0.0:
+    if len(X) == 0:
+        raise ValueError("the scenario program needs at least one sample")
+    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(B))):
+        raise ValueError("samples, successors and gamma must be finite")
+    if row_sum_cap is not None and (float(row_sum_cap) == 0.0 or A[:, :n].max() < 1.0):
+        # Theta = 0 is optimal (and the only optimum): raising an entry of Theta by t costs
+        # t and lowers vartheta by less than t when every |x_k - x_q| entry is below 1
         offset = B.max(axis=0)
         if np.any(offset > theta_max):
             raise ValueError("scenario program infeasible: the constant bound exceeds theta_max")
@@ -502,7 +509,7 @@ class ScenarioGrowthAbstraction:
 
     def _small_cells(self) -> bool:
         """Every cell half-width is below 1 (then the scenario optimiser is unique, R-0028)."""
-        return all(float(np.max(np.diff(e))) / 2.0 < 1.0 for e in self.X.edges)
+        return all(float(np.max(np.diff(e))) / 2.0 < 1.0 - 1e-9 for e in self.X.edges)
 
 
 def build_scenario_abstraction(

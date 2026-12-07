@@ -219,6 +219,15 @@ def test_cap_zero_is_the_exact_maximum():
     Xp = 1e-6 * rng.standard_normal((500, 2))
     th, of = fit_scenario_growth(xs, Xp, [5e-4, 5e-4], [0.0, 0.0], 1e-7, 0.0)
     assert np.all(th == 0) and np.array_equal(of, np.abs(Xp).max(0) + 1e-7)
+    # a cap with all |x_k - x_q| < 1: same exact optimum, no solver
+    th, of2 = fit_scenario_growth(xs, Xp, [5e-4, 5e-4], [0.0, 0.0], 1e-7, 0.7)
+    assert np.all(th == 0) and np.array_equal(of2, of)
+    with pytest.raises(ValueError, match="at least one sample"):
+        fit_scenario_growth(xs[:0], Xp[:0], [5e-4, 5e-4], [0.0, 0.0], 0.0, 0.0)
+    bad = Xp.copy()
+    bad[0, 0] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        fit_scenario_growth(xs, bad, [5e-4, 5e-4], [0.0, 0.0], 0.0, 0.0)
     with pytest.raises(ValueError, match="theta_max"):
         fit_scenario_growth(xs, Xp + 5.0, [5e-4, 5e-4], [0.0, 0.0], 0.0, 0.0, theta_max=1.0)
 

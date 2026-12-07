@@ -23,7 +23,7 @@ the result is published.
 - **New results** are possible papers. Their statement and proof are kept in private notes
   until they are published; this register lists only the ID, a short title, the status and
   the code that uses it. Code and documentation cite a new result as
-  "new, unproven (`R-00xx`)".
+  "new, unproven (`R-00xx`)", or "new, reviewed (`R-00xx`)" once its proof has been reviewed.
 - A one-line consequence of a definition that would not be a contribution in a paper (for
   example "with $\varepsilon = 0$ the approximate relation is the exact one") needs no ID; it
   stays inline on the Concepts page, marked **[elementary]**. When in doubt, it gets an ID and

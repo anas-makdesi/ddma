@@ -146,8 +146,8 @@ and returns the smallest constant bound $\vartheta_i = \max_k |x_k' - x'_{\mathr
 \gamma = \kappa_i(r)$, which is exactly what Alg. 1 uses; the general $\Theta$ only matters for
 the refinement of Sec. V. The scenario program is always feasible here ($\vartheta$ can absorb
 every constraint for $\bar\theta$ large). Uniqueness of the optimiser holds for $s = 0$
-($\vartheta_i$ is a maximum). For $s > 0$ and for the paper's variant the linear program can
-have several optima and ddma takes the one HiGHS returns; that is not one of the tie-break
+($\vartheta_i$ is a maximum). For $s > 0$ with a cell half-width of 1 or more, and for the paper's variant, the linear
+program can have several optima and ddma takes the one HiGHS returns; that is not one of the tie-break
 rules of the sources (minimum norm in `campi2008exact`, a strictly convex second stage in
 `mohajerinesfahani2015performance`, Sec. 3.3), so for those settings the confidence also
 rests on this gap (open).
@@ -244,7 +244,5 @@ the abstraction refinement of Sec. V and the PAC comparison of Table IV.
 
 - Sec. V (abstraction refinement with pairwise samples, margin of paper Eq. (19)).
 - Registration in the comparison harness (needs a continuous-time task), MATLAB parity.
-- Smaller sample sizes are valid (`R-0028`, reviewed) but not used yet: counting row by row
-  ($n_x + 1$ variables per row, or one when $s = 0$, with $\beta / n_x$ per row) gives
-  $N = 1{,}651$ instead of $1{,}880$ on the DC-DC grid for $s = 0$.
+- Smaller sample sizes than the ones used are valid (`R-0028`, reviewed); not used yet.
 - For $s > 0$ with cell half-widths of 1 or more: a tie-break rule (minimum norm) in the solver.
