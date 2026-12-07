@@ -206,6 +206,9 @@ class Metric:
       strength, a pair (epsilon, confidence), ...): ``order(a, b)`` returns ``1`` if ``a``
       is better, ``-1`` if worse, ``0`` if equal and ``None`` if incomparable. It replaces
       ``better`` (and the tolerances) when given.
+    - ``soft``: a criterion that is not fully trusted (a noisy measurement such as a wall
+      time). Over several seeds it compares means, and a dominance verdict that holds
+      only because of soft criteria is marked as such (:class:`PairVerdict`).
 
     A metric is *ranked* (:attr:`ranked`) when its family is not a gate and it has an
     order. Which metrics a run has is decided by its task, from the capabilities of the
@@ -222,6 +225,7 @@ class Metric:
     rtol: float = 0.0
     atol: float = 0.0
     order: Callable[[Any, Any], int | None] | None = None
+    soft: bool = False
 
     def __post_init__(self):
         if self.better not in (None, "lower", "higher"):
@@ -588,8 +592,10 @@ class Run:
 
     ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
     ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
-    time of the method's run function, without the evaluation). ``missing`` names the
-    task capabilities the result lacks (the run is then vacuous, without task metrics).
+    time of the method's run function, without the evaluation; the mean over
+    ``Budget.options["timing_repeats"]`` runs on the same data when that is above 1).
+    ``missing`` names the task capabilities the result lacks (the run is then vacuous,
+    without task metrics).
     """
 
     method: str
@@ -904,6 +910,15 @@ def run_method(
         t0 = time.perf_counter()
         out = method.run(view, MethodContext(context))
         dt = time.perf_counter() - t0
+        repeats = int(budget.options.get("timing_repeats", 1))
+        if repeats > 1:
+            # wall time is noisy: run again on the same data and keep the mean (the
+            # result of the first run is the one evaluated)
+            for _ in range(repeats - 1):
+                t0 = time.perf_counter()
+                method.run(view, MethodContext(context))
+                dt += time.perf_counter() - t0
+            dt /= repeats
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
         values = dict(out.metrics)

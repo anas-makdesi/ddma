@@ -3,6 +3,7 @@
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
                                 [--seeds N] [--show-skipped] [--no-dominance]
+                                [--timing-repeats N]
 """
 
 import argparse
@@ -36,6 +37,12 @@ def main(argv=None):
         action="store_true",
         help="leave out the Pareto dominance relation after each table",
     )
+    p.add_argument(
+        "--timing-repeats",
+        type=int,
+        default=None,
+        help="run each method N times on the same data and report the mean run time",
+    )
     a = p.parse_args(argv)
     if a.seeds is not None and a.seeds < 1:
         p.error("--seeds needs at least 1")
@@ -52,8 +59,26 @@ def main(argv=None):
             print(f"  {r.benchmark:18s} {r.method:48s} {r.status}{extra}", file=sys.stderr)
 
     seeds = None if a.seeds is None else range(a.seeds)
+    budgets = None
+    if a.timing_repeats is not None:
+        if a.timing_repeats < 1:
+            p.error("--timing-repeats needs at least 1")
+        from dataclasses import replace
+
+        from .. import benchmarks as _bm
+        from . import _core
+
+        budgets = {}
+        for bid in a.benchmarks or _bm.ids():
+            b = _core.default_budget(bid, a.preset)
+            budgets[bid] = replace(b, options={**b.options, "timing_repeats": a.timing_repeats})
     res = compare(
-        a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress, seeds=seeds
+        a.benchmarks or None,
+        a.methods or None,
+        budgets,
+        preset=a.preset,
+        progress=progress,
+        seeds=seeds,
     )
     md = (
         res.coverage()

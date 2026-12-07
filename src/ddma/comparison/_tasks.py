@@ -45,11 +45,12 @@ for _f in (
 
 #: Family and kind of each built-in metric, and tie tolerances. Timings within 20 % (or
 #: 10 ms) of each other count as a tie: one wall-time measurement varies by about that
-#: much between runs. The 20 % and 10 ms are a proposal (new, no source).
+#: much between runs. The 20 % and 10 ms are a proposal (new, no source). Timings are soft
+#: criteria (maintainer, 2026-12-07: noisy, not fully trusted; compared by their mean).
 _TAGS = {
     "n_samples": dict(family="cost", kind="cost"),
-    "runtime_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01),
-    "query_time_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01),
+    "runtime_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
+    "query_time_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
     "representation_size": dict(family="cost", kind="representation"),
     "n_abstract_states": dict(family="cost", kind="representation"),
     "n_abstract_inputs": dict(family="cost", kind="representation"),

@@ -49,6 +49,8 @@ class PairVerdict:
     of the two reports. ``verdict`` is one of ``"dominates"``, ``"dominated"``,
     ``"equal"`` (tied on every shared criterion), ``"incomparable"`` (better on one,
     worse or incomparable on another) and ``"not comparable"`` (no shared criterion).
+    ``soft`` is True when the verdict would differ without the soft criteria (it rests on
+    noisy measurements).
     """
 
     a: str
@@ -59,6 +61,7 @@ class PairVerdict:
     ties: tuple[str, ...] = ()
     incomparable: tuple[str, ...] = ()
     missing: tuple[str, ...] = ()
+    soft: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         """Plain dictionary (JSON-ready)."""
@@ -71,6 +74,7 @@ class PairVerdict:
             "ties": list(self.ties),
             "incomparable": list(self.incomparable),
             "missing": list(self.missing),
+            "soft": self.soft,
         }
 
 
@@ -109,6 +113,22 @@ class Dominance:
         """The ranked methods that dominate ``b``."""
         return tuple(a for a in self.methods if a != b and self.verdict(a, b) == DOMINATES)
 
+    def _cell(self, a: str, b: str) -> str:
+        p = self.pairs[(a, b)]
+        return _SYMBOL[p.verdict] + ("~" if p.soft else "")
+
+    @property
+    def front_hard(self) -> tuple[str, ...]:
+        """The Pareto front when the soft criteria are left out."""
+        hard = [c for c in self.criteria if not _METRICS.get(c, Metric(c, "")).soft]
+        return tuple(
+            b
+            for b in self.methods
+            if not any(
+                _hard_verdict(self.pairs[(a, b)], hard) == DOMINATES for a in self.methods if a != b
+            )
+        )
+
     def as_dict(self) -> dict[str, Any]:
         """Plain dictionary (JSON-ready)."""
         return {
@@ -118,6 +138,7 @@ class Dominance:
             "methods": list(self.methods),
             "criteria": list(self.criteria),
             "front": list(self.front),
+            "front_hard": list(self.front_hard),
             "excluded": dict(self.excluded),
             "unchecked": list(self.unchecked),
             "pairs": [p.as_dict() for p in self.pairs.values()],
@@ -125,8 +146,9 @@ class Dominance:
 
     def to_markdown(self) -> str:
         """The Pareto front, the dominance matrix (row against column: ``>`` dominates,
-        ``<`` is dominated, ``=`` equal, ``∥`` incomparable, ``?`` no shared criterion)
-        and the methods left out with why."""
+        ``<`` is dominated, ``=`` equal, ``∥`` incomparable, ``?`` no shared criterion;
+        ``~`` after a symbol: the verdict rests on soft criteria) and the methods left out
+        with why."""
         group = "" if self.group == "all" else f", {self.group}"
         out = [f"*Dominance on `{self.benchmark}` ({self.task}{group})*", ""]
         if self.methods:
@@ -134,13 +156,17 @@ class Dominance:
             out.append(f"Criteria: {crit}.")
             out.append("")
             out.append("Pareto front: " + ", ".join(self.front) + ".")
+            if self.front_hard != self.front:
+                out.append(
+                    "Without the soft criteria (noisy timings): " + ", ".join(self.front_hard) + "."
+                )
             out.append("")
         if len(self.methods) > 1:
             idx = {m: i + 1 for i, m in enumerate(self.methods)}
             out.append("| | method | " + " | ".join(str(idx[m]) for m in self.methods) + " |")
             out.append("|---|---|" + "---|" * len(self.methods))
             for a in self.methods:
-                cells = ["" if a == b else _SYMBOL[self.verdict(a, b)] for b in self.methods]
+                cells = ["" if a == b else self._cell(a, b) for b in self.methods]
                 out.append(f"| {idx[a]} | {a} | " + " | ".join(cells) + " |")
             out.append("")
         for m, why in self.excluded.items():
@@ -150,6 +176,13 @@ class Dominance:
         if self.excluded or self.unchecked:
             out.append("")
         return "\n".join(out)
+
+
+def _hard_verdict(p: PairVerdict, hard: Sequence[str]) -> str:
+    keep = set(hard)
+    return _verdict(
+        *[[c for c in x if c in keep] for x in (p.better, p.worse, p.ties, p.incomparable)]
+    )
 
 
 def _gate(runs: Sequence[Run], n_all: int) -> str | None:
@@ -197,6 +230,8 @@ def compare_on(metric: Metric, a_vals: Sequence, b_vals: Sequence) -> int | None
         if cmp == {0}:
             return 0
         return None
+    if metric.soft:  # noisy: compare the means over the seeds
+        return metric.compare(float(np.mean(a_vals)), float(np.mean(b_vals)))
     a_med, b_med = float(np.median(a_vals)), float(np.median(b_vals))
     if metric.compare(_worst(list(a_vals), metric), b_med) == 1:
         return 1
@@ -219,19 +254,24 @@ def pair_verdict(
             continue
         r = compare_on(m, av, bv)
         {1: better, -1: worse, 0: ties, None: inc}[r].append(c)
-    if not (better or worse or ties or inc):
-        verdict = NOT_COMPARABLE
-    elif better and not (worse or inc):
-        verdict = DOMINATES
-    elif worse and not (better or inc):
-        verdict = DOMINATED
-    elif not (better or worse or inc):
-        verdict = EQUAL
-    else:
-        verdict = INCOMPARABLE
+    verdict = _verdict(better, worse, ties, inc)
+    hard = [[c for c in x if not _METRICS[c].soft] for x in (better, worse, ties, inc)]
+    soft = verdict != _verdict(*hard)
     return PairVerdict(
-        a, b, verdict, tuple(better), tuple(worse), tuple(ties), tuple(inc), tuple(missing)
+        a, b, verdict, tuple(better), tuple(worse), tuple(ties), tuple(inc), tuple(missing), soft
     )
+
+
+def _verdict(better, worse, ties, inc) -> str:
+    if not (better or worse or ties or inc):
+        return NOT_COMPARABLE
+    if better and not (worse or inc):
+        return DOMINATES
+    if worse and not (better or inc):
+        return DOMINATED
+    if not (better or worse or inc):
+        return EQUAL
+    return INCOMPARABLE
 
 
 def _guarantee_kind(r: Run) -> str:

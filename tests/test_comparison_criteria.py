@@ -331,3 +331,44 @@ def test_retire_twice_and_render_after_unregister():
     _core._METRICS.pop(c.name)
     _core._FAMILIES.pop(fam.name)
     assert "test_c (lower)" in d.to_markdown()
+
+
+def test_soft_criteria_compare_means_and_mark_verdicts():
+    assert cmp.metrics()["runtime_s"].soft and not cmp.metrics()["mu"].soft
+    # a beats b on mu; b is faster: incomparable, and only because of the soft timing
+    runs = [run("a", mu=2.0, runtime_s=5.0), run("b", mu=3.0, runtime_s=0.1)]
+    d = dom(runs, criteria=["mu", "runtime_s"])
+    p = d.pairs[("a", "b")]
+    assert p.verdict == "incomparable" and p.soft
+    assert set(d.front) == {"a", "b"} and d.front_hard == ("a",)
+    md = d.to_markdown()
+    assert "∥~" in md and "Without the soft criteria (noisy timings): a." in md
+    assert json.loads(json.dumps(d.as_dict()))["front_hard"] == ["a"]
+    # over seeds a soft criterion compares means (worst-vs-median would call this a tie)
+    a = [run("A", s, runtime_s=v) for s, v in enumerate((1.0, 1.0, 4.0))]
+    b = [run("B", s, runtime_s=v) for s, v in enumerate((3.0, 3.0, 3.0))]
+    assert dom(a + b, criteria=["runtime_s"]).verdict("A", "B") == "dominates"
+
+
+def test_timing_repeats_average_the_run_time():
+    calls = []
+
+    @cmp.register("test.timed", task="model", replace_existing=True)
+    def _(view, ctx):
+        calls.append(1)
+        return cmp.Outcome(cmp.GuaranteeSummary("none"))
+
+    try:
+        b = cmp.Budget(n_data=10, n_test=10, options={"timing_repeats": 3})
+        r = cmp.run_method("test.timed", "scalar_map_thesis", b)
+        assert r.status == "ok" and len(calls) == 3 and r.metrics["runtime_s"] >= 0
+    finally:
+        cmp.unregister("test.timed")
+
+
+def test_command_line_timing_repeats(capsys):
+    from ddma.comparison.__main__ import main
+
+    argv = ["--benchmarks", "scalar_map_thesis", "--methods", "ddma.growth_map"]
+    assert main([*argv, "--timing-repeats", "2"]) == 0
+    assert "Dominance over all entries" in capsys.readouterr().out

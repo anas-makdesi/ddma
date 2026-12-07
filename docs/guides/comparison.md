@@ -193,8 +193,13 @@ abstraction methods by dominance, the seed rule and the tie tolerances below are
   how often a method is on the front, dominates or is dominated.
 - **Seeds.** With several seeds, A is better on a numeric criterion when A's worst seed is
   better than B's median (a proposal, no source); otherwise the pair ties on it.
-- **Ties.** Timings within 20 % or 10 ms of each other tie (one wall-time measurement
-  varies by about that much; a proposal, no source).
+- **Soft criteria and ties.** Wall times are *soft* criteria (maintainer, 2026-12-07): they
+  are noisy, so they are not fully trusted. Over several seeds they compare means, timings
+  within 20 % or 10 ms of each other tie (a proposal, no source), and a verdict that holds
+  only because of a soft criterion is marked `~` in the matrix; the front without soft
+  criteria is shown when it differs. `Budget.options["timing_repeats"]` (command line
+  `--timing-repeats N`) runs each method N times on the same data and reports the mean
+  run time.
 - **Groups and subsets.** Methods are ranked only within a group of runs. By default
   methods that see the true system (model track) are ranked apart from data-driven ones,
   and deterministic, probabilistic and conditional guarantees apart from each other
