@@ -117,10 +117,18 @@ abstraction is related to the sampled system with confidence $1 - \beta$.
 | ball radius $\pi^{-1}(\zeta)$ | closed form $2(\zeta \prod a_i)^{1/m}$, refused when invalid | exact inverse of $\prod_i \min(1, \rho / 2a_i)$ |
 | decision variables $n_\theta$ | $n_x^2 + n_x$ | $n_x^2 + n_x$, or $n_x$ when $s = 0$ |
 | reach radius $\lambda$ | $\kappa(r) + \gamma$ (Alg. 1, line 14) | $\kappa(r)$ |
-| status | published, with a note | **new, unproven** |
+| status | published, with a note | **new, reviewed** (`R-0028`) |
 
 Both take $a$ = the half-widths of $X_q$ and the non-zero $\bar w_i$ ($m$ of them: the
-sample-space dimension), and split $\beta$ over the pairs. *Derivation of the corrected variant (new, unproven):* for $d, d' \in D$ and
+sample-space dimension), and split $\beta$ over the pairs. ddma runs the **corrected** variant by default, not the paper's formulas. Its guarantee is
+ddma's own result `R-0028` of the [theory register](../theory/index.md): **new, reviewed** (a
+full written proof, checked by an independent review on 7 Dec 2026; not published, so the proof
+is kept in private notes and the code label stays `new_unproven`, as for every new result). The
+proof covers $s = 0$ (the default) in full, and $s > 0$ when every cell half-width is below 1
+(the optimiser is then unique, with $\Theta = 0$); for $s > 0$ with larger cells it needs a
+unique optimiser or the minimum-norm rule of `campi2008exact`, which the code does not
+enforce (open). On a fixed grid $s > 0$ never gives a smaller reach box than $s = 0$.
+*Outline of the derivation:* for $d, d' \in D$ and
 $\theta \in T$, each term of the max changes by at most
 $|\phi_i(d) - \phi_i(d')| + \sum_j \Theta_{ij} \big||x_j - x_{q,j}| - |x'_j - x_{q,j}|\big|
 \le (L_\phi + s)\|d - d'\|_\infty$, so $L_d = L_\phi + s$ uniformly on $T$. For the uniform law
@@ -138,8 +146,8 @@ and returns the smallest constant bound $\vartheta_i = \max_k |x_k' - x'_{\mathr
 \gamma = \kappa_i(r)$, which is exactly what Alg. 1 uses; the general $\Theta$ only matters for
 the refinement of Sec. V. The scenario program is always feasible here ($\vartheta$ can absorb
 every constraint for $\bar\theta$ large). Uniqueness of the optimiser holds for $s = 0$
-($\vartheta_i$ is a maximum). For $s > 0$ and for the paper's variant the linear program can
-have several optima and ddma takes the one HiGHS returns; that is not one of the tie-break
+($\vartheta_i$ is a maximum). For $s > 0$ with a cell half-width of 1 or more, and for the paper's variant, the linear
+program can have several optima and ddma takes the one HiGHS returns; that is not one of the tie-break
 rules of the sources (minimum norm in `campi2008exact`, a strictly convex second stage in
 `mohajerinesfahani2015performance`, Sec. 3.3), so for those settings the confidence also
 rests on this gap (open).
@@ -166,11 +174,15 @@ of pairs (for example $N = 1{,}880$ for $n_\theta = 2$ and $N = 2{,}784$ for $n_
 $\zeta = \beta = 0.01$). Overall $O(|Q|\,|P|\,N)$ simulations. Alg. 2 costs $2nm$ simulations per
 input plus one reverse Weibull fit.
 
-## Findings when checking the source
+## Findings when checking the source (known issues)
+
+Two of the findings are **major**: finding 1 (the sample sizes reported in the paper are too
+small for the stated confidence) and finding 4 (the proof of the paper's Thm. 3, hence Cor. 1,
+does not hold as written, so the paper's margin is not justified). ddma's default avoids both.
 
 Checked with `reproductions/nahs2024_kazemi.py`. Logged in the project's literature errata.
 
-1. **Figs. 11 and 12 reproduced exactly, but with $q = n_x$ or $2 n_x$ instead of the number
+1. **(Major.) Figs. 11 and 12 reproduced exactly, but with $q = n_x$ or $2 n_x$ instead of the number
    of decision variables.** With $q = 3$ (no disturbance) and $q = 6 = 2n_x$ (disturbance;
    the sample-space dimension of Thm. 3, although by Remark 4 it is 4 for
    $\bar w = (0.01, 0, 0)$; Sec. VI-E says the sample complexity grows "as the dimension of the
@@ -193,7 +205,7 @@ Checked with `reproductions/nahs2024_kazemi.py`. Logged in the project's literat
    grid (3,290) is close to $q = 2n_x = 6$ with $\beta$ split over all pairs (3,262) but not
    equal. Path planning and the power refinement use the Sec. V method, so Eq. (6) is not
    expected to give their $N$.
-4. **The Lipschitz constant in the proof of Thm. 3.** The proof bounds $\|\theta_1\|$ by
+4. **(Major.) The Lipschitz constant in the proof of Thm. 3.** The proof bounds $\|\theta_1\|$ by
    $L_\phi$ to get $L_d = 2 L_\phi$, but $T = [0, \bar\theta]$ with $\bar\theta$ "sufficiently
    large" does not enforce it, and Remark 2 itself offers $\theta_1 = L_\phi \mathbf 1_{n \times
    n}$, whose norm is $n L_\phi$. Prop. 3.8 needs the constant uniformly on $T$. The corrected
@@ -220,6 +232,10 @@ Checked with `reproductions/nahs2024_kazemi.py`. Logged in the project's literat
 9. **Closed-form ball probability:** $h(\varepsilon) = (\varepsilon/2)^{2n} / \prod \eta_x(i) \prod
    \bar w(i)$ is a valid lower bound only while the radius is below the smallest width of $D$;
    ddma's paper variant refuses other cases, the corrected one uses the exact corner formula.
+10. **The objective of program (12) depends on the units of the state.** When every cell
+   half-width is below 1 the optimiser always has $\theta_1 = 0$ (raising an entry of $\theta_1$
+   by $t$ costs $t$ and saves less than $t$ in $\theta_2$); with larger numbers it can be
+   non-zero.
 
 Not reproduced: Tables I-III runtimes and winning domains, Figs. 1-10 (closed loops, SCOTS),
 the abstraction refinement of Sec. V and the PAC comparison of Table IV.
@@ -228,5 +244,5 @@ the abstraction refinement of Sec. V and the PAC comparison of Table IV.
 
 - Sec. V (abstraction refinement with pairwise samples, margin of paper Eq. (19)).
 - Registration in the comparison harness (needs a continuous-time task), MATLAB parity.
-- A row-wise scenario bound ($q = n_x + 1$ per row with $\beta / n_x$) could lower $N$ further
-  for $s > 0$; not used (new, unchecked).
+- Smaller sample sizes than the ones used are valid (`R-0028`, reviewed); not used yet.
+- For $s > 0$ with cell half-widths of 1 or more: a tie-break rule (minimum norm) in the solver.

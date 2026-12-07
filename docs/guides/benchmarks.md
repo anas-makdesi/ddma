@@ -62,6 +62,9 @@ core struct.
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
+| `vehicle_patrol_reissig` | C2 | vehicle (bicycle model) in a maze of 15 box obstacles, continuous time ($\tau = 0.3$), $x_3$ periodic, $X = \mathbb{R}^3$ | none | patrol two regions avoiding the obstacles (LTL) | Reissig, Weber, Rungger 2017, Sec. IX-A, eq. (28); `reproductions/tac2017_reissig.py` |
+| `vehicle_reach_ajeleye` | C2 | the same vehicle and maze, $\tau = 0.25$ | $w \in [-\bar\lambda, \bar\lambda]$, $\bar\lambda = (0.15, 0.15, 0.015)$ | reach-avoid | Ajeleye, Lavaei, Zamani 2023, Sec. IV, eq. (17) |
+| `vehicle_reach_kazemi` | C2 | the same vehicle and maze ($\tau = 0.3$ assumed) | $w_1 \in [-0.01, 0.01]$ on $\dot x_1$ | reach-avoid | Kazemi et al. 2024, Sec. VI-B, eq. (20) |
 
 Continuous-time entries (`ddma.core.is_continuous_time(b)`) are `ContinuousTimeSystem`
 records: `b.system.rhs(x, u, w)` is the vector field, and `b.setup["tau"]` the sampling
@@ -116,6 +119,19 @@ Deviations from the printed sources are recorded in each entry's `notes`:
   no input set. The author's script uses $u \in [-0.1, 0.1]^{10}$ (both entries use it) and
   an open chain with $x_0 = x_{N+1} = 0$ (`nonlinear_chain_10d_open`, which carries the
   reported time).
+- `vehicle_patrol_reissig`, `vehicle_reach_ajeleye`, `vehicle_reach_kazemi` (catalogue C2,
+  the vehicle maze): the three papers draw the 15 obstacles but print no coordinates; the
+  entries take them from the SCOTS vehicle example (`rungger2015scotsvehicle`), checked by
+  eye against Fig. 6 of Reissig et al., Fig. 2 of Ajeleye et al. and Figs. 3-4 of Kazemi et
+  al. The obstacles are a `ddma.core.UnionSet` of boxes, unbounded in the angle. Reissig et
+  al. take $X = \mathbb{R}^3$ with the angle periodic (`setup["periodic"]`); `X_data` is the
+  box their compact cells cover. `reproductions/tac2017_reissig.py` recounts their
+  abstraction with their convention (cells are closed, so cells that only share a face with
+  a successor box or an obstacle meet it: Def. VIII.3, eq. (24), and Fig. 6): 38 879 942
+  transitions against the printed 37 266 181 (+4.3 %) with the growth bound $L(u)$, and
+  41 670 917 against 43 288 873 ($-3.7$ %) with $\sup_u L(u)$. The gaps are not explained
+  (candidates: how the source integrated the flow from the cell centres, rounding at grid
+  faces); the script also prints the counts under the other conventions.
 - `vehicle3d_ct_saoud`: eq. (31) prints $\beta(u, v_2)$ and $\gamma(d, v_1)$, a swap: the
   text right after it makes $v_1$ the follower (with $\beta$ of (29)) and $v_2$ the leader,
   and defines $\gamma$ on $v_2$. The entry uses $\beta(u, v_1)$ and $\gamma(d, v_2)$.
@@ -135,6 +151,7 @@ Deviations from the printed sources are recorded in each entry's `notes`:
 | `lotka_volterra_2d` | the terms $a_{11}, a_{22}$ in the printed equation (see above) |
 | `lotka_volterra_2d_euler` | the step $\Delta t = 0.1$ (from the author's code) |
 | `nonlinear_chain_10d`, `nonlinear_chain_10d_open` | the input set (from the author's script); the open chain is not printed |
+| `vehicle_reach_ajeleye`, `vehicle_reach_kazemi` | the obstacle coordinates (drawn only; taken from the SCOTS vehicle example, which matches the figures); Kazemi et al.: the sampling period (0.3 of the SCOTS example assumed); Ajeleye et al.: Table I is an image, its absolute numbers are not copied |
 | `unicycle_mpc_safe`, `unicycle_mpc_online` | obstacle and region coordinates (figures only); the Euler step of the 2023 paper; how data were drawn |
 
 ### Not entered yet
