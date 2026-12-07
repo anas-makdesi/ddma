@@ -67,7 +67,7 @@ def test_ids_cited_in_code_are_registered():
         text = f.read_text(errors="ignore")
         for rid in ID.findall(text):
             assert rid in PUBLISHED | NEW, f"{f}: {rid} is not in the register"
-        for rid in re.findall(r"new, unproven \((R-\d{4})", text):
+        for rid in re.findall(r"new, (?:unproven|reviewed) \((R-\d{4})", text):
             assert rid in NEW, f"{f}: {rid} is cited as new but the register says published"
 
 

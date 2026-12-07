@@ -1,0 +1,120 @@
+{
+  "figs11_12": {
+    "without": {
+      "fig11": {
+        "0.01": 838,
+        "0.05": 628,
+        "0.1": 531,
+        "0.15": 471,
+        "0.2": 427
+      },
+      "fig12": {
+        "0.01": 838,
+        "0.02": 418,
+        "0.05": 165,
+        "0.1": 81,
+        "0.2": 39
+      }
+    },
+    "with": {
+      "fig11": {
+        "0.01": 1307,
+        "0.05": 1049,
+        "0.1": 926,
+        "0.15": 848,
+        "0.2": 790
+      },
+      "fig12": {
+        "0.01": 1307,
+        "0.02": 652,
+        "0.05": 259,
+        "0.1": 127,
+        "0.2": 62
+      }
+    }
+  },
+  "figs11_12_thm1": {
+    "q12": 2144,
+    "q12_split": 4328
+  },
+  "fig13_without": {
+    "0.01": 0.031454746474465514,
+    "0.02": 0.03963049720228564,
+    "0.05": 0.05378685988014963,
+    "0.1": 0.0677671969707466,
+    "0.2": 0.0853813179558157
+  },
+  "tables": {
+    "DC-DC, w = 0": {
+      "table": 1807,
+      "q=dim D, beta/n_x": 1807,
+      "q=dim D, beta/(n_x n_u)": 1880,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 2784
+    },
+    "DC-DC, w_bar = (0.01, 0)": {
+      "table": 2285,
+      "q=dim D, beta/n_x": 2285,
+      "q=dim D, beta/(n_x n_u)": 2363,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 2784
+    },
+    "path planning, w = 0": {
+      "table": 3127,
+      "q=dim D, beta/n_x": 2144,
+      "q=dim D, beta/(n_x n_u)": 2489,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 4328
+    },
+    "path planning, w_bar = (0.01, 0, 0)": {
+      "table": 4277,
+      "q=dim D, beta/n_x": 2796,
+      "q=dim D, beta/(n_x n_u)": 3173,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 4328
+    },
+    "power, fixed grid": {
+      "table": 3290,
+      "q=dim D, beta/n_x": 2909,
+      "q=dim D, beta/(n_x n_u)": 3262,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 4429
+    },
+    "power, refinement": {
+      "table": 4460,
+      "q=dim D, beta/n_x": 2909,
+      "q=dim D, beta/(n_x n_u)": 3262,
+      "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": 4429
+    }
+  },
+  "dcdc_lipschitz": {
+    "model": 1.5345399268036537,
+    "estimate_mode2": 1.5132473864899267,
+    "paper": 0.9935
+  },
+  "dcdc_patch": {
+    "w_bar=[0.0, 0.0] paper": {
+      "N": 2784,
+      "gamma": 0.0015345399268036212,
+      "max_reach": 0.005634372991033282,
+      "exact_reach": 0.00256893737159491,
+      "transitions": 0
+    },
+    "w_bar=[0.0, 0.0] corrected": {
+      "N": 2784,
+      "gamma": 0.0023018098902054317,
+      "max_reach": 0.004867103027631471,
+      "exact_reach": 0.00256893737159491,
+      "transitions": 0
+    },
+    "w_bar=[0.01, 0.0] paper": {
+      "N": 2784,
+      "gamma": 0.005248052728098462,
+      "max_reach": 0.017956511445100888,
+      "exact_reach": 0.007534155933209727,
+      "transitions": 0
+    },
+    "w_bar=[0.01, 0.0] corrected": {
+      "N": 2784,
+      "gamma": 0.007872079092147693,
+      "max_reach": 0.015332485081051655,
+      "exact_reach": 0.007534155933209727,
+      "transitions": 0
+    }
+  }
+}

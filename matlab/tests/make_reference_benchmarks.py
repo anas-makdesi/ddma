@@ -16,7 +16,20 @@ from ddma.benchmarks import FiniteSet
 def box(b):
     if isinstance(b, FiniteSet):
         return {"points": b.points}
+    if isinstance(b, core.UnionSet):
+        return {
+            "members_lo": np.array([m.lo for m in b.members]),
+            "members_hi": np.array([m.hi for m in b.members]),
+        }
     return {"lo": b.lo[None, :], "hi": b.hi[None, :]}
+
+
+def state_region(b):
+    """The state set, or X_data where X is unbounded (the source's X may be R^n)."""
+    X = b.sets["X"]
+    if not finite(X) and "X_data" in b.sets:
+        return b.sets["X_data"]
+    return X
 
 
 def finite(s):
@@ -46,7 +59,7 @@ def main():
         n = 50
         if s.n_x:
             U_set = b.sets["U"]
-            X = b.sets.get("X_data", b.sets["X"]).sample(rng, n)  # X may be unbounded
+            X = state_region(b).sample(rng, n)
             U = U_set.sample(rng, n) if finite(U_set) else rng.uniform(-1, 1, (n, s.n_u))
         else:
             X, U = np.zeros((n, 0)), b.sets["Z"].sample(rng, n)

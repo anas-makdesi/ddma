@@ -50,6 +50,8 @@ CHECKS = {
     "adhs_script_params": (["reproductions/adhs_script_params.py"], "quick"),
     "ifac_embeddings_lv": (["reproductions/ifac_embeddings_lv.py"], "quick"),
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
+    "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
+    "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),
     "tac_overapproximation": (["reproductions/tac_overapproximation.py"], "full"),
     "thesis_ch3": (["reproductions/thesis_ch3.py"], "full"),

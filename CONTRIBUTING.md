@@ -51,7 +51,8 @@ guarantee's note.
 
 New, unpublished results and methods are possible papers. Their statements and proofs stay in
 private notes, and their code in the private repository `ddma-private`, until the paper is
-accepted; public ddma names them only by ID with the label **new, unproven**. When the paper
+accepted; public ddma names them only by ID with the label **new, unproven** (or
+**new, reviewed** once the proof has been checked by an independent review). When the paper
 is accepted, the code, its reproduction and its theory pages move here under the same IDs.
 
 ## Bibliography
