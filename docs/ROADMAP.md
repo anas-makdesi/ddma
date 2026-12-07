@@ -186,14 +186,29 @@ ddma's own. Order, chosen so that each method brings at most one new kind of mac
 
 | Item | Pull request | Why here | Status |
 |---|---|---|---|
-| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | planned |
-| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | planned |
+| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | Python part done [#50](https://github.com/anas-makdesi/ddma/pull/50); registered in the harness (simulator track, sampled continuous-time entries) in the follow-up PR; open: MATLAB, grid optimisation (16), a shipped benchmark it runs on (follow-ups below) |
+| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done with M2.1's registration (`access="simulator"`, `view.simulate(x, u)`); a core-level query interface (budget of queries, MATLAB) open |
 | M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | planned |
 | M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | planned |
 | M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | planned |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
+
+Follow-ups of M2.1's harness registration:
+
+- **A shipped benchmark for the growth-bound method.** Its own case study (the vehicle of
+  Reissig et al. 2017, Sec. IX-A, with the target and obstacles of Ajeleye et al. 2023,
+  Fig. 2) needs a benchmark entry (obstacle coordinates are only drawn in both papers) and
+  a reach-avoid task in the harness. The vehicle-following entry `vehicle_ct_saoud` has flow
+  bounds, but its safe set is unbounded in the distance; how to bound it is a modelling
+  question for the maintainer (with $h \le 70$ as a hard bound even a fine model-based
+  abstraction certifies nothing, since a leader at full speed pushes the distance up).
+- **Conservatism of the growth bound with large disturbances.** The pairs $l = \bar l$ of
+  program (13) force $\Theta \bar w \tau \ge \varrho$, so the reach radius is at least
+  $\varrho \ge 4 L_w \|\bar w\|$ (corrected bias) in every coordinate; on
+  `vehicle_ct_saoud` that is about 36 m in a 70 m state set, so the method certifies
+  nothing there whatever the grid.
 
 ## M3: Sets beyond boxes
 

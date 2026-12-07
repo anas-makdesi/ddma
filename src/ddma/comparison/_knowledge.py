@@ -14,6 +14,28 @@ import numpy as np
 
 
 @dataclass(frozen=True)
+class FlowBounds:
+    """Bounds on the time-``tau`` flow of a sampled continuous-time entry (the
+    assumptions of growth-bound methods, e.g. [ajeleye2023datadriven], Eq. (7)).
+
+    - ``L_x``, ``L_w``: |xi(x, u, w1) - xi(x', u, w2)|_inf <= L_x |x - x'|_inf + L_w
+      sup_t |w1(t) - w2(t)|_inf for the sampled successor xi (per input u).
+    - ``w_bar``: half-width of the disturbance as it enters the vector field additively,
+      dx/dt = f(x, u) + w with w in c + [-w_bar, w_bar] (length n_x; 0 where none enters).
+    - ``tau``: the sampling period the bounds hold for.
+    - ``origin``: where the values come from; ``certified``: whether they are known to
+      hold (False for estimated values).
+    """
+
+    L_x: float
+    L_w: float
+    w_bar: np.ndarray
+    tau: float
+    origin: str = ""
+    certified: bool = True
+
+
+@dataclass(frozen=True)
 class Knowledge:
     """Assumptions about one benchmark, as methods use them.
 
@@ -27,6 +49,8 @@ class Knowledge:
     - ``origin``: where the values come from.
     - ``excluded``: why methods that need knowledge must not run on the entry even though
       it has the structure they need (empty: not excluded).
+    - ``flow``: :class:`FlowBounds` of a sampled continuous-time entry (``None``: none
+      known).
     """
 
     signs: np.ndarray | None = None
@@ -37,6 +61,7 @@ class Knowledge:
     features: tuple[tuple[int, ...], ...] | None = None
     origin: str = ""
     excluded: str = ""
+    flow: FlowBounds | None = None
 
 
 def _scalar_map_tac(b):
@@ -171,6 +196,44 @@ def _acc_force_ifac(b):
     )
 
 
+def _vehicle_ct_saoud(b):
+    # the sampled model of the entry (vehicle_saoud.discretize_2d, explicit Euler steps of
+    # length delta, v projected onto v >= 0) over z = (h, v, u); see its docstring for the
+    # slopes per step: v -> max(v + delta (u - f0 - f2 v^2) / m, 0) has slope in [0, 1] in v
+    # and in [0, delta / m] in u, and h gains delta (d - v) per step. Summing over the
+    # tau / delta steps: dv+/dv in [0, 1], dv+/du in [0, tau / m], dh+/dh = 1,
+    # dh+/dv in [-tau, 0], dh+/du in [-tau^2 / (2 m), 0]; d adds tau d to h.
+    period = getattr(b.system.time, "period", None)
+    if period is None or "sampled" not in b.tags:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    tau = float(period)
+    m = float(b.setup["parameters"]["M"])
+    D = b.noise.process  # leader velocity d in [0, v_max]
+    J_lo = np.array([[1.0, -tau, -(tau**2) / (2 * m)], [0.0, 0.0, 0.0]])
+    J_hi = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, tau / m]])
+    w_half = float(D.hi[0] - D.lo[0]) / 2
+    return Knowledge(
+        signs=np.array([[1, -1, -1], [0, 1, 1]]),
+        J_lo=J_lo,
+        J_hi=J_hi,
+        w_lo=np.array([tau * D.lo[0], 0.0]),
+        w_hi=np.array([tau * D.hi[0], 0.0]),
+        flow=FlowBounds(
+            L_x=1.0 + tau,
+            L_w=tau,
+            w_bar=np.array([w_half, 0.0]),
+            tau=tau,
+            origin="derived from the sampled model of the entry (Euler steps with v >= 0): "
+            "|v+ - v'+| <= |v - v'| and |h+ - h'+| <= |h - h'| + tau |v - v'| + tau |d - d'|",
+        ),
+        origin="derived from the entry's sampled model (vehicle_saoud.discretize_2d, Euler "
+        "steps with v projected onto v >= 0) [elementary]: monotone with signs (h+ up in h, "
+        "down in v and u; v+ up in v and u), Jacobian bounds summed over the steps; the "
+        "leader velocity adds tau d to h (exact for any d(t) in [0, v_max], since only its "
+        "mean over the period enters)",
+    )
+
+
 def _linear(b):
     """Exact knowledge of a discrete-time ``LinearSystem`` x+ = A x + B u + E w + c."""
     from ..core import Box
@@ -211,7 +274,29 @@ _KNOWN = {
     "nonlinear_chain_10d": _chain,
     "nonlinear_chain_10d_open": _chain,
     "acc_force_ifac": _acc_force_ifac,
+    "vehicle_ct_saoud": _vehicle_ct_saoud,
 }
+
+
+def _register_samplers():
+    from ..benchmarks import vehicle_saoud
+    from ._core import register_sampler
+
+    def vehicle_2d(system, tau):
+        """explicit Euler, 100 steps per period, v projected onto v >= 0
+        (vehicle_saoud.discretize_2d)"""
+        return vehicle_saoud.discretize_2d(system, tau)
+
+    def vehicle_3d(system, tau):
+        """explicit Euler, 100 steps per period, velocities projected onto their bounds
+        (vehicle_saoud.discretize_3d)"""
+        return vehicle_saoud.discretize_3d(system, tau)
+
+    register_sampler("vehicle_ct_saoud", vehicle_2d)
+    register_sampler("vehicle3d_ct_saoud", vehicle_3d)
+
+
+_register_samplers()
 
 
 def knowledge(benchmark) -> Knowledge:

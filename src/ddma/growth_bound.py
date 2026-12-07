@@ -44,10 +44,17 @@ from typing import Any, Callable
 
 import numpy as np
 
-from .core.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from .core.guarantees import (
+    Assumption,
+    Citation,
+    Guarantee,
+    RelationHolds,
+    SpecificationSatisfied,
+)
 from .core.partitions import FinitePointPartition
 from .core.timedomain import DiscreteTime
 from .partition import RectangularPartition
+from .synthesis import Controller, safety
 
 __all__ = [
     "BIASES",
@@ -58,6 +65,8 @@ __all__ = [
     "growth_bound",
     "GrowthBoundAbstraction",
     "build_growth_bound_abstraction",
+    "GrowthBoundController",
+    "safety_controller",
 ]
 
 BIASES = ("corrected", "paper")
@@ -65,6 +74,8 @@ SOURCE = Citation("ajeleye2023datadriven", "Sec. III, Thm. 2, Eqs. (6), (13), (1
 FRR_SOURCE = Citation(
     "reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)"
 )
+REFINE_SOURCE = Citation("reissig2017feedback", "Thm. VI.3 (refined controller C o Q)")
+SAFETY_SOURCE = Citation("tabuada2009verification", "Thm. 6.6 (maximal fixed point)")
 
 
 @dataclass(frozen=True)
@@ -230,6 +241,21 @@ class GrowthBoundAbstraction:
         if self.time is None:  # one abstract step per sampling period
             self.time = DiscreteTime(period=self.tau)
 
+    @property
+    def n_states(self) -> int:
+        """Number of state cells."""
+        return self.X.n_cells
+
+    @property
+    def n_inputs(self) -> int:
+        """Number of abstract inputs."""
+        return self.U.n_cells
+
+    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
+        """Flat mask of the state cells contained in the box [box_lo, box_hi]."""
+        lo, hi = self.X.cell_boxes(np.arange(self.n_states))
+        return np.all((lo >= np.asarray(box_lo, float)) & (hi <= np.asarray(box_hi, float)), axis=1)
+
     def n_transitions(self) -> int:
         """Total number of transitions of the enabled pairs."""
         k = np.prod(self.last - self.first + 1, axis=-1)
@@ -240,6 +266,21 @@ class GrowthBoundAbstraction:
         from .core.systems import GridFiniteSystem
 
         return GridFiniteSystem(abstraction=self, time=self.time)
+
+    @property
+    def relation(self):
+        """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
+        to the abstraction (concrete system on the left; abstract input p answered by the
+        input point u_p)."""
+        from .core.relations import CellInputs, CellMembership, Equal, Relation
+
+        return Relation(
+            "feedback_refinement",
+            "concrete",
+            Equal(),
+            witness=CellMembership(self.X),
+            interface=CellInputs(self.U),
+        )
 
     @property
     def guarantee(self) -> Guarantee:
@@ -253,7 +294,7 @@ class GrowthBoundAbstraction:
             statement="w(t) in [-w_bar, w_bar] for all t",
             parameters={"w_bar": self.w_bar.tolist()},
         )
-        claim = RelationHolds(relation="feedback_refinement")
+        claim = RelationHolds(self.relation)
         assumptions = (self.lipschitz.assumption(), lam)
         if self.bias == "paper":
             return Guarantee(
@@ -360,3 +401,39 @@ def build_growth_bound_abstraction(
         last=last,
         n_samples=k**n,
     )
+
+
+class GrowthBoundController(Controller):
+    """Maximal safety controller of a :class:`GrowthBoundAbstraction`, refined to the
+    sampled system through the cells (see :func:`safety_controller`)."""
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """The closed loop of the sampled system with the refined controller stays in the
+        safe cells from every state of the domain: Tabuada 2009, Thm. 6.6 (the maximal
+        fixed point solves the abstract safety game) and Reissig et al. 2017, Thm. VI.3 (a
+        controller of the abstraction composed with the quantizer x -> cell of x solves
+        the concrete problem when the relation is a feedback refinement relation and the
+        abstract specification is associated with the concrete one; staying in cells
+        inside the safe set implies staying in the safe set [elementary]). Depends on the
+        abstraction's guarantee."""
+        return Guarantee(
+            SpecificationSatisfied("safety"),
+            sources=(SAFETY_SOURCE, REFINE_SOURCE),
+            depends_on=(self.abstraction.guarantee,),
+            note=(
+                "static controller: any allowed input point of the cell of x; the safe cells "
+                "lie inside the safe set, so the abstract specification is associated with "
+                "the concrete one (Reissig et al. 2017, Def. VI.2) [elementary]"
+            ),
+        )
+
+
+def safety_controller(abstraction: GrowthBoundAbstraction, safe_lo, safe_hi):
+    """Maximal safety controller of ``abstraction`` for the box [safe_lo, safe_hi]: the safe
+    cells are those inside the box, and the greatest fixed point of the safety operator over
+    them (Tabuada 2009, Thm. 6.6) is computed by :func:`ddma.safety`. Returns a
+    :class:`GrowthBoundController` (a :class:`ddma.Controller` whose guarantee rests on the
+    feedback refinement relation of the abstraction)."""
+    ctrl = safety(abstraction, abstraction.cells_inside(safe_lo, safe_hi))
+    return GrowthBoundController(ctrl.abstraction, ctrl.allowed, ctrl.domain)

@@ -21,13 +21,16 @@ with :math:`m = 1370` kg, :math:`f_0 = 51.0709` N, :math:`f_2 = 0.4161` N sÂ²/mÂ
   :math:`d \\in [u_{min}, u_{max}]` is the disturbance.
 
 The source samples both with :math:`\\tau = 0.5` s but does not say how; the entries give the
-vector field (a :class:`~ddma.core.ContinuousTimeSystem`, with ``setup["tau"] = 0.5``). No
-reproduction script yet.
+vector field (a :class:`~ddma.core.ContinuousTimeSystem`, with ``setup["tau"] = 0.5``).
+:func:`discretize_2d` and :func:`discretize_3d` give ddma's sampled model (explicit Euler
+steps projected onto the velocity bounds), which the comparison harness uses for these
+entries. No reproduction script yet.
 """
 
 import numpy as np
 
-from ..core.statespace import ContinuousTimeSystem
+from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
+from ..core.timedomain import DiscreteTime
 from ._record import Benchmark, Box, Source, Specification
 
 M, F0, F2 = 1370.0, 51.0709, 0.4161
@@ -48,6 +51,13 @@ _NOTES_COMMON = (
     "The source does not say how the discrete-time model with tau = 0.5 s is obtained; the "
     "entry gives the vector field.",
     "Eq. (29) defines the follower only for v >= 0; the entry uses the v = 0 branch for v <= 0.",
+    "Sampled model (discretize_2d, discretize_3d): the source does not say how it samples. "
+    "Classical Runge-Kutta steps are not usable here: the right-hand side jumps at v = 0 "
+    "(braking with u < f0 gives u - f0 < 0 for v > 0 and 0 at v = 0), and RK4 steps across "
+    "the jump give negative velocities and successors that are not Lipschitz in v (checked "
+    "on random pairs, slopes above 1000). ddma uses explicit Euler steps with each velocity "
+    "projected onto its bounds after every step (v >= 0; the leader's v2 also <= v_max), "
+    "which is the v = 0 branch of eq. (29) (new modelling choice, not in the source).",
 )
 
 
@@ -78,6 +88,80 @@ def dynamics_3d(x, u, w):
     ``x`` (K, 3) = (h, v1, v2), ``u`` (K, 1), ``w`` (K, 1) = d."""
     h, v1, v2 = x.T
     return np.stack([v2 - v1, beta(u[:, 0], v1) / M, gamma(w[:, 0], v2) / M], axis=1)
+
+
+#: Euler steps per sampling period of :func:`discretize_2d` and :func:`discretize_3d`.
+SUBSTEPS = 100
+
+
+def _euler_2d(x, u, w, tau, substeps):
+    h, v = x[:, 0].copy(), x[:, 1].copy()
+    a, d, dt = u[:, 0], w[:, 0], tau / substeps
+    for _ in range(substeps):
+        h = h + dt * (d - v)
+        v = np.maximum(v + dt * beta(a, v) / M, 0.0)
+    return np.stack([h, v], axis=1)
+
+
+def _euler_3d(x, u, w, tau, substeps):
+    h, v1, v2 = (x[:, i].copy() for i in range(3))
+    a, d, dt = u[:, 0], w[:, 0], tau / substeps
+    for _ in range(substeps):
+        h = h + dt * (v2 - v1)
+        v1n = np.maximum(v1 + dt * beta(a, v1) / M, 0.0)
+        v2 = np.clip(v2 + dt * gamma(d, v2) / M, 0.0, V_MAX)
+        v1 = v1n
+    return np.stack([h, v1, v2], axis=1)
+
+
+def _sampled(system, step, tau):
+    return DiscreteTimeSystem(
+        step,
+        system.state_space,
+        system.input_space,
+        disturbance=system.disturbance,
+        initial=system.initial,
+        time=DiscreteTime(period=tau),
+        name=system.name,
+        state_names=system.state_names,
+        input_names=system.input_names,
+        disturbance_names=system.disturbance_names,
+    )
+
+
+def discretize_2d(system, tau: float = TAU, substeps: int = SUBSTEPS) -> DiscreteTimeSystem:
+    """ddma's sampled model of eq. (30): ``substeps`` explicit Euler steps over ``tau`` with
+    the input and the leader velocity held constant, the velocity projected onto
+    :math:`v \\ge 0` after each step (the ``v = 0`` branch of eq. (29)).
+
+    Properties used by the comparison harness [elementary, from the step]: each velocity
+    step :math:`v \\mapsto \\max(v + \\delta (u - f_0 - f_2 v^2)/m, 0)` has slope in
+    :math:`[0, 1]` in v (for :math:`v < m / (2 \\delta f_2)`, about 3e5 m/s here) and in
+    :math:`[0, \\delta / m]` in u, and h gains :math:`\\delta (d - v)` per step. So the
+    sampled map is increasing in h, v, u for v and decreasing in v, u for h, the leader
+    velocity enters as :math:`+ \\tau d` in h, and the map is Lipschitz in the infinity norm
+    with constant :math:`1 + \\tau` in the state and :math:`\\tau` in d. A leader velocity that
+    varies within the period adds its mean times :math:`\\tau`, so holding d constant loses
+    no successor. New modelling choice (the source does not say how it samples).
+    """
+    tau, substeps = float(tau), int(substeps)
+
+    def step(x, u, w):
+        return _euler_2d(np.atleast_2d(x), np.atleast_2d(u), np.atleast_2d(w), tau, substeps)
+
+    return _sampled(system, step, tau)
+
+
+def discretize_3d(system, tau: float = TAU, substeps: int = SUBSTEPS) -> DiscreteTimeSystem:
+    """ddma's sampled model of eq. (31): as :func:`discretize_2d`, with the leader velocity
+    :math:`v_2` projected onto :math:`[0, v_{max}]` (the saturation of :math:`\\gamma`) and
+    the leader force d held constant over the period (new modelling choice)."""
+    tau, substeps = float(tau), int(substeps)
+
+    def step(x, u, w):
+        return _euler_3d(np.atleast_2d(x), np.atleast_2d(u), np.atleast_2d(w), tau, substeps)
+
+    return _sampled(system, step, tau)
 
 
 def _source():
