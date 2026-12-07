@@ -98,6 +98,19 @@ class Complexity:
         """All steps with their sources, separated by ``"; "``."""
         return "; ".join(s.describe() for s in self.steps)
 
+    def as_list(self) -> list[dict[str, Any]]:
+        """The steps as plain dictionaries (JSON-ready)."""
+        return [
+            {
+                "step": s.step,
+                "cost": s.cost,
+                "source": None if s.source is None else str(s.source),
+                "note": s.note,
+                "unproven": s.unproven,
+            }
+            for s in self.steps
+        ]
+
     def short(self) -> str:
         """All steps without sources; a derived step is marked ``†``."""
         return "; ".join(f"{s.step} {s.cost}" + ("†" if s.unproven else "") for s in self.steps)
@@ -111,7 +124,9 @@ class Complexity:
 COMPLEXITY_SYMBOLS = (
     "K: data points; n: dimension of z = (x, u); n_x: state dimension; m: outputs; "
     "|Q|: state (or argument) "
-    "cells; |P|: input cells; K_j: cells along axis j; |V|: grid vertices"
+    "cells; |P|: input cells; K_j: cells along axis j; |V|: grid vertices; C_max: largest "
+    "category of data points, M: candidate corners (monotone envelope); B: boxes kept "
+    "(embedding envelope); N_lp, N_w: sampled pairs of the two estimation steps"
 )
 
 
@@ -693,6 +708,7 @@ class Run:
     without task metrics). ``pointwise`` holds per-test-point values of the task's
     evaluation (name -> array over the test points, NaN where undefined; see
     :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
+    ``complexity`` is the method's :class:`Complexity` when it ran.
     """
 
     method: str
@@ -707,6 +723,7 @@ class Run:
     missing: tuple[str, ...] = ()
     access: str = "data"
     pointwise: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    complexity: Complexity | None = field(default=None, repr=False, compare=False)
 
     @property
     def vacuous(self) -> str | None:
@@ -996,6 +1013,7 @@ def run_method(
         "benchmark": benchmark.id,
         "task": method.task,
         "access": method.access,
+        "complexity": method.complexity,
     }
     task = _TASKS[method.task]
     notes: list[str] = []

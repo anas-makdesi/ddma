@@ -558,20 +558,16 @@ def test_complexity_record_and_score_table_column():
     assert c.unproven and not cited.unproven
     assert c.describe() == "build O(K) [key, Prop. 1]; query O(|Q|) [derived, new, unproven]"
     assert c.short() == "build O(K); query O(|Q|)†"
-    try:
-
-        @cmp.register("test.cx", task="model", complexity=c)
-        def _(view, ctx):  # never run
-            raise AssertionError
-
-        runs = [run("test.cx", mu=2.0), run("other", mu=3.0)]
-        md = cmp.Results(tuple(runs)).to_markdown()
-        assert "| cost: complexity |" in md
-        assert "| build O(K); query O(\\|Q\\|)† |" in md  # pipes escaped in the cell
-        assert "  - O(K): key, Prop. 1" in md and "† derived by ddma" in md
-        d = cmp.Results(tuple(runs)).dominance("model", "b")
-        assert d.as_dict()["complexity"] == {"test.cx": c.describe()}
-    finally:
-        cmp.unregister("test.cx")
-    # no method with a complexity: no column
+    runs = [replace(run("test.cx", mu=2.0), complexity=c), run("other", mu=3.0)]
+    md = cmp.Results(tuple(runs)).to_markdown()
+    assert "| cost: complexity |" in md
+    assert "| build O(K); query O(\\|Q\\|)† |" in md  # pipes escaped in the cell
+    assert "  - build O(K) [key, Prop. 1] (test.cx)" in md and "† derived by ddma" in md
+    d = cmp.Results(tuple(runs)).dominance("model", "b")
+    assert d.as_dict()["complexity"] == {"test.cx": c.as_list()}
+    assert d.as_dict()["complexity"]["test.cx"][1]["unproven"]
+    # the complexity travels with the run, not with the (changeable) registry
+    r = cmp.compare(["scalar_map_thesis"], methods=["ddma.growth_map"]).runs[0]
+    assert r.complexity is cmp.get_method("ddma.growth_map").complexity
+    runs = [run("test.cx", mu=2.0), run("other", mu=3.0)]
     assert "complexity" not in cmp.Results(tuple(runs)).to_markdown()

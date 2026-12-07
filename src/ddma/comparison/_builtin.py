@@ -21,25 +21,32 @@ EMBED = "makdesi2026embeddings"
 
 # ----------------------------------------------------------------------------- complexity
 # Each step cites where its bound is stated (page/equation checked in the source PDF on
-# 2026-12-07); a step without a source is ddma's own derivation (new, unproven).
+# 2026-12-07; an independent check confirmed every location); the cost is the source's,
+# in COMPLEXITY_SYMBOLS. A step without a source is ddma's own derivation (new, unproven),
+# from the implementation. Notes say what a cited bound leaves out and how ddma differs.
 
+_THESIS_GROWTH = Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)")
 _PSM_BUILD = ComplexityStep(
     "build",
-    "O(K log|Q| + |Q|)",
+    "O(K log|Q| + |Q|) per output",
     Citation(TAC, "Sec. II-C.2, Prop. 6"),
-    "per output; O(K + |Q|) on a uniform grid (thesis Sec. 2.3, Remark 4)",
+    "O(K + |Q|) on a uniform grid (thesis Sec. 2.3, Remark 4); the source leaves the "
+    "factor n of the sweep over Q implicit (ddma: O(K sum_j log K_j + n m |Q|))",
 )
 _CELL_QUERY = ComplexityStep(
     "query",
     "O(sum_j log K_j) per point",
     Citation(TAC, "Sec. II-C.2 (cell of a point by binary search per component)"),
+    "the source uses the search for data points while building; O(n) on a uniform grid",
 )
 _GROWTH_BUILD = ComplexityStep(
     "build",
-    "O(K log|V| + |V| (max_j K_j + 1))",
-    Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
-    "per output; the source counts the work per cell and per vertex (2^n vertices, the "
-    "min-max of eqs. (3.26)-(3.27) or the linear program of eqs. (3.24)-(3.25)) as constant",
+    "O(K log|V| + |V| (max_j K_j + 1)) per output",
+    _THESIS_GROWTH,
+    "the source counts the work per cell and per vertex (4^n vertex pairs in the min-max "
+    "of eqs. (3.26)-(3.27), the linear program of eqs. (3.24)-(3.25)) as constant; ddma "
+    "reaches the vertex values by one sweep per axis, O(K 2^n + n |V|) per output (its "
+    "equality with the fixed point of Prop. 11 is ddma's own claim)",
 )
 
 
@@ -50,14 +57,16 @@ def _derived(step: str, cost: str, note: str = "") -> ComplexityStep:
 _SYMBOLIC_STEPS = (
     _derived(
         "abstraction",
-        "O(|Q| |P| n_x)",
-        "one successor box per (state cell, input cell), from the model's bounds",
+        "O(|Q| |P| (n_x n + sum_j log K_j)) + |Q| |P| model evaluations",
+        "one successor box per (state cell, input cell): the model's bounds, then the "
+        "cells the box meets (a search per axis)",
     ),
     _derived(
         "safety synthesis",
-        "O(2^n_x |Q| |P| + |Q|^2)",
-        "ddma's fixed point (ddma.safety): each (state, input) pair is tested at most once, "
-        "in O(2^n_x) with a summed-area table; at most |Q| rounds of O(|Q|) bookkeeping",
+        "O(2^n_x |Q| |P| + (2^n_x + n_x) |Q|^2)",
+        "ddma's fixed point (ddma.safety): each (state, input) pair is tested at most once "
+        "in O(2^n_x) with a summed-area table; at most |Q| rounds, each rebuilding the table "
+        "and re-checking one input per state",
     ),
 )
 
@@ -67,10 +76,10 @@ COMPLEXITY = {
             _derived("build", "O(K n)", "keeps the (sign-flipped) samples"),
             ComplexityStep(
                 "query",
-                "O(K n) per point",
+                "O(K) per point",
                 Citation(TAC, "Sec. II-C.2 (straightforward algorithm: O(|K| x |Q|))"),
-                "one pass over the data per evaluation point; the factor n is implicit "
-                "in the source",
+                "one pass over the data per evaluation point, read from the source's bound "
+                "for all |Q| cells; ddma: O(K n m) per point",
             ),
         )
     ),
@@ -79,20 +88,24 @@ COMPLEXITY = {
         (
             _derived(
                 "build",
-                "O(m (K log|Q| + |Q|))",
-                "two partitioned maps per output on transformed data (thesis Sec. 3.1.1, "
-                "Prop. 9), each by TAC Prop. 6; final step eqs. (3.8)-(3.9) in O(|Q|)",
+                "O(K sum_j log K_j + K n m + n m |Q|)",
+                "the data transformed by the two matrices of thesis Sec. 3.1.1, Prop. 9, then "
+                "two partitioned maps (TAC Prop. 6) sharing one search",
             ),
-            _CELL_QUERY,
+            _derived(
+                "query",
+                "O(sum_j log K_j + n m) per point",
+                "the cell, then the affine bounds of eqs. (3.8)-(3.9) on it",
+            ),
         )
     ),
     "ddma.bounded_derivatives.all_matrix": Complexity(
         (
             _derived(
                 "build",
-                "O(m 2^n (K log|Q| + |Q|))",
+                "O(K sum_j log K_j + m 2^n (K n + n |Q|))",
                 "one partitioned map per slope choice, 2^n choices per output (thesis Sec. "
-                "3.1.1, Remark 5), each by TAC Prop. 6",
+                "3.1.1, Remark 5), sharing one search",
             ),
             _CELL_QUERY,
         )
@@ -101,22 +114,35 @@ COMPLEXITY = {
         (
             _derived(
                 "build",
-                "O(m 2^n (K log|Q| + |Q|)) + 2 m |Q| linear programs",
-                "as all_matrix, then one linear program (eqs. (3.6)-(3.7)) per cell, output "
-                "and bound; each LP's cost depends on the solver",
+                "O(K sum_j log K_j + m 2^n (K n + n |Q|)) + 2 m |Q| linear programs",
+                "as all_matrix, then one linear program per cell, output and bound (eqs. "
+                "(3.6)-(3.7), with one constraint per slope choice: n + 1 variables, 2^n "
+                "constraints); each LP's cost depends on the solver",
             ),
             _CELL_QUERY,
         )
     ),
     "ddma.bounded_derivatives.growth": Complexity((_GROWTH_BUILD, _CELL_QUERY)),
-    "ddma.bounded_derivatives.lin_growth": Complexity((_GROWTH_BUILD, _CELL_QUERY)),
+    "ddma.bounded_derivatives.lin_growth": Complexity(
+        (
+            _GROWTH_BUILD,
+            _derived(
+                "final step",
+                "2 m |Q| linear programs",
+                "eqs. (3.24)-(3.25): one LP per cell, output and bound, counted as constant "
+                "in the cited bound; each LP's cost depends on the solver",
+            ),
+            _CELL_QUERY,
+        )
+    ),
     "ddma.growth_map": Complexity(
         (
             _GROWTH_BUILD,
             _derived(
                 "slab step",
-                "O(K sum_j |Q| / K_j)",
-                "ddma's default local='slab' refinement (not in the source)",
+                "O(K n sum_j |Q| / K_j)",
+                "ddma's default local='slab' refinement (not in the source), NumPy path; the "
+                "compiled kernel costs O(n 3^n) per point plus O(n 3^n |Q|)",
             ),
             _CELL_QUERY,
         )
@@ -125,9 +151,9 @@ COMPLEXITY = {
         (
             ComplexityStep(
                 "model",
-                "O(K log(|Q||P|) + |Q||P|)",
+                "O(K log(|Q||P|) + |Q||P|) per state coordinate",
                 Citation(TAC, "Sec. II-C.2, Prop. 6; Sec. III-B"),
-                "Prop. 6 on the partition of X x U (|Q||P| cells), per state coordinate",
+                "Prop. 6 on the partition of X x U (|Q||P| cells), as Sec. III-B builds it",
             ),
             *_SYMBOLIC_STEPS,
         )
@@ -136,10 +162,9 @@ COMPLEXITY = {
         (
             ComplexityStep(
                 "model",
-                "O(K log|V| + |V| (max_j K_j + 1))",
-                Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
-                "on the grid of X x U, per state coordinate; work per cell and vertex "
-                "counted as constant in the source",
+                "O(K log|V| + |V| (max_j K_j + 1)) per state coordinate",
+                _THESIS_GROWTH,
+                "on the grid of X x U; see the growth model for what the bound leaves out",
             ),
             *_SYMBOLIC_STEPS,
         )
@@ -150,13 +175,13 @@ COMPLEXITY = {
                 "bound estimation",
                 "n_x linear programs + O(N_w n n_x)",
                 "TAC Sec. IV: step 1, one LP (32) per state coordinate over N_lp sampled pairs "
-                "(2n + 1 variables, 2 N_lp constraints); step 2, eq. (33) over N_w pairs",
+                "(2n + 1 variables, N_lp + n constraints); step 2, eq. (33) over N_w pairs",
             ),
             ComplexityStep(
                 "model",
-                "O(K log|V| + |V| (max_j K_j + 1))",
-                Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
-                "on the grid of X x U, per state coordinate",
+                "O(K log|V| + |V| (max_j K_j + 1)) per state coordinate",
+                _THESIS_GROWTH,
+                "on the grid of X x U; see the growth model for what the bound leaves out",
             ),
             *_SYMBOLIC_STEPS,
         )
@@ -164,23 +189,26 @@ COMPLEXITY = {
     "ddma.monotone_envelope": Complexity(
         (
             ComplexityStep(
-                "preprocessing",
+                "preprocessing (autonomous case)",
                 "O(K)",
                 Citation(SYNTH, "Sec. 4.4 (1)"),
-                "stated for the autonomous case; ddma also runs the controlled case (Sec. 5), "
-                "whose cost the source does not state",
             ),
             ComplexityStep(
-                "intersection search",
-                "O(C_max^n_x) unpruned",
+                "search (autonomous case)",
+                "O(C_max^n_x) nodes, unpruned",
                 Citation(SYNTH, "Sec. 4.4 (2)"),
-                "C_max: largest category of data points; pruning reduces it in practice",
+                "work per node not counted; pruning reduces the nodes in practice",
             ),
             ComplexityStep(
-                "skyline",
+                "skyline (autonomous case)",
                 "O(M log M + M^2)",
                 Citation(SYNTH, "Sec. 4.4 (3)"),
-                "M: candidate corners found by the search",
+            ),
+            _derived(
+                "ddma's search, controlled case",
+                "O(C_max^(2 n_x) (n_x + m))",
+                "the source states no cost for the controlled case (Sec. 5); ddma searches "
+                "layer by layer and keeps only the maximal partial corners of each layer",
             ),
         )
     ),
@@ -188,11 +216,11 @@ COMPLEXITY = {
         (
             _derived(
                 "build",
-                "O(K^2 n_x n)",
+                "O(K^2 n_x n log n)",
                 "the source examines all unordered pairs of data points (Sec. 5); each pair's "
-                "box check costs O(n_x n)",
+                "box check is a closed-form max-min with a sort over n coordinates",
             ),
-            _derived("query", "O(B n_x) per point", "B: boxes kept in the envelope"),
+            _derived("query", "O(B n_x) per point"),
         )
     ),
 }

@@ -36,17 +36,7 @@ from typing import Any
 
 import numpy as np
 
-from ._core import _FAMILIES, _METHODS, _METRICS, COMPLEXITY_SYMBOLS, Metric, Run, _fmt
-
-
-def _complexity(method: str, short: bool = False) -> str | None:
-    """The method's complexity as one line (with sources, or ``short``), or None (unknown
-    or unregistered)."""
-    m = _METHODS.get(method)
-    if m is None or m.complexity is None:
-        return None
-    return m.complexity.short() if short else m.complexity.describe()
-
+from ._core import _FAMILIES, _METRICS, COMPLEXITY_SYMBOLS, Complexity, Metric, Run, _fmt
 
 #: Verdicts of one pair (A, B) on all its shared criteria.
 DOMINATES, DOMINATED, EQUAL, INCOMPARABLE, NOT_COMPARABLE = (
@@ -211,6 +201,8 @@ class Dominance:
       is scored for the ranked methods only, on the region common to all of them.
     - ``reported``: criteria shown in the score table that take no part in the dominance
       relation (:attr:`Metric.use_in_dominance` is False), with ``reported_orders``.
+    - ``complexity``: method -> its :class:`Complexity` (as recorded on its runs), for
+      the methods that state one.
     - ``common``: common-region criterion -> fraction of the test points in the region
       common to all ranked methods that report it (the smallest over the seeds; ``nan``
       when those methods do not share their test points).
@@ -230,6 +222,7 @@ class Dominance:
     reported: tuple[str, ...] = ()
     reported_orders: tuple[str, ...] = ()
     common: dict[str, float] = field(default_factory=dict)
+    complexity: dict[str, Complexity] = field(default_factory=dict)
 
     def verdict(self, a: str, b: str) -> str:
         """The verdict of ``a`` against ``b``."""
@@ -268,9 +261,7 @@ class Dominance:
             "excluded": dict(self.excluded),
             "unchecked": list(self.unchecked),
             "reported": list(self.reported),
-            "complexity": {
-                m: _complexity(m) for m in (*self.methods, *self.excluded) if _complexity(m)
-            },
+            "complexity": {m: c.as_list() for m, c in self.complexity.items()},
             "common_region_fraction": dict(self.common),
             "scores": {m: {c: _json(v) for c, v in row.items()} for m, row in self.scores.items()},
             "pairs": [p.as_dict() for p in self.pairs.values()],
@@ -364,7 +355,7 @@ def score_table(doms: Sequence[Dominance]) -> str:
         soft = "~" if m is not None and m.soft else ""
         head.append(f"{fam}{c} {arrow.get(orders[c], '')}{soft}")
     out = [title, ""]
-    show_cx = any(_complexity(m) for d in doms for m in d.scores)
+    show_cx = any(m in d.complexity for d in doms for m in d.scores)
     extra = (" | group" if several else "") + (" | cost: complexity" if show_cx else "")
     out.append("| method | " + " | ".join(head) + extra + " | sound |")
     out.append("|---|" + "---|" * (len(head) + 1 + several + show_cx))
@@ -392,7 +383,8 @@ def score_table(doms: Sequence[Dominance]) -> str:
             star = " *" if m in d.front else ""
             grp = [d.group] if several else []
             # "|" inside a Markdown table cell must be escaped
-            cx = [(_complexity(m, short=True) or "").replace("|", "\\|")] if show_cx else []
+            c = d.complexity.get(m)
+            cx = [("" if c is None else c.short()).replace("|", "\\|")] if show_cx else []
             out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, *cx, sound]) + " |")
     out.append("")
     notes = []
@@ -416,19 +408,19 @@ def score_table(doms: Sequence[Dominance]) -> str:
             notes.append(f"- {c}: shown, not used for the Pareto front.")
     if show_cx:
         notes.append(
-            "- complexity: as stated by the source below; † derived by ddma (new, "
+            "- complexity: as stated by the source listed below; † derived by ddma (new, "
             "unproven); not ranked. Symbols: " + COMPLEXITY_SYMBOLS + "."
         )
-        seen = set()
+        steps: dict[tuple[str, str], list[str]] = {}
         for d in doms:
             for m in d.scores:
-                meth = _METHODS.get(m)
-                if meth is None or meth.complexity is None:
-                    continue
-                for st in meth.complexity.steps:
-                    if st.source is not None and (st.cost, str(st.source)) not in seen:
-                        seen.add((st.cost, str(st.source)))
-                        notes.append(f"  - {st.cost}: {st.source}")
+                c = d.complexity.get(m)
+                for st in () if c is None else c.steps:
+                    who = steps.setdefault((st.describe(), st.note), [])
+                    if m not in who:
+                        who.append(m)
+        for (text, note), who in steps.items():
+            notes.append(f"  - {text} ({', '.join(who)})" + (f": {note}" if note else ""))
     if notes:
         out.extend(list(dict.fromkeys(notes)))
         out.append("")
@@ -738,6 +730,12 @@ def dominance(
         for name, v in vals.items():
             if v:
                 scores[name][c] = float(np.mean(v) if _METRICS[c].soft else np.median(v))
+    complexity = {
+        name: c
+        for name in (*names, *excluded)
+        for c in [next((r.complexity for r in every[name] if r.complexity), None)]
+        if c is not None
+    }
     unchecked = tuple(
         n
         for n in names
@@ -758,4 +756,5 @@ def dominance(
         reported,
         reported_orders,
         common,
+        complexity,
     )
