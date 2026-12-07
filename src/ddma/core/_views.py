@@ -11,12 +11,11 @@ import warnings
 
 import numpy as np
 
-from .._deprecation import renamed_keywords
+from .._deprecation import N_W_PAIRS_REMOVED, removed_keywords, renamed_keywords
 from .abstractions import Abstraction, Method, compose
 from .guarantees import (
     Assumption,
     Citation,
-    ControlledInvariance,
     Guarantee,
     ModelContainment,
     RelationHolds,
@@ -212,7 +211,8 @@ def _model_guarantee_of(model) -> Guarantee:
     )
 
 
-@renamed_keywords(a_lo="J_lo", a_hi="J_hi", n_w_pairs="n_scenarios")
+@removed_keywords(n_w_pairs=N_W_PAIRS_REMOVED)
+@renamed_keywords(a_lo="J_lo", a_hi="J_hi")
 def estimated_bounds_assumptions(n_scenarios: int, beta: float, m: int, J_lo, J_hi, w) -> tuple:
     """Assumption records for bounds from :func:`ddma.estimate_derivative_bounds`.
 
@@ -518,12 +518,13 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
 
 
 def monotone_envelope_guarantee(env) -> Guarantee:
-    """:class:`ControlledInvariance` of a :class:`ddma.MonotoneEnvelope` (IFAC 2026
-    controlled invariant sets, Thm. 1 with Prop. 3). With a sign other than +1 the source's
-    result is applied in flipped coordinates, new, unproven (R-0022)."""
+    """``SpecificationSatisfied("safety")`` of a :class:`ddma.MonotoneEnvelope` (IFAC 2026
+    controlled invariant sets, Thm. 1 with Prop. 3): from any state of the envelope, its
+    inputs keep the system in the envelope and so in the safe set. With a sign other than
+    +1 the source's result is applied in flipped coordinates, new, unproven (R-0022)."""
     flipped = _flipped(env.state_signs, env.input_signs)
     return Guarantee(
-        ControlledInvariance(),
+        SpecificationSatisfied("safety"),
         assumptions=(
             Assumption(
                 "monotone",
@@ -546,7 +547,8 @@ def monotone_envelope_guarantee(env) -> Guarantee:
 
 
 def box_envelope_guarantee(env) -> Guarantee:
-    """:class:`ControlledInvariance` of a :class:`ddma.BoxEnvelope` (IFAC 2026 embeddings).
+    """``SpecificationSatisfied("safety")`` of a :class:`ddma.BoxEnvelope` (IFAC 2026
+    embeddings): a union of controlled invariant boxes inside the safe set.
 
     With a disturbance this is a ddma extension of the source, which has none: then the
     guarantee is new and unproven (R-0018)."""
@@ -555,7 +557,7 @@ def box_envelope_guarantee(env) -> Guarantee:
     if disturbed:
         assumptions += (Assumption("disturbance_bounds", "w in W = [w_lo, w_hi] at every step"),)
         return Guarantee(
-            ControlledInvariance(),
+            SpecificationSatisfied("safety"),
             assumptions=assumptions,
             status="new_unproven",
             note="new, unproven (R-0018): gridless envelopes with disturbances, a ddma "
@@ -563,7 +565,7 @@ def box_envelope_guarantee(env) -> Guarantee:
             results=("R-0018",),
         )
     return Guarantee(
-        ControlledInvariance(),
+        SpecificationSatisfied("safety"),
         assumptions=assumptions,
         sources=(Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2"),),
     )

@@ -27,13 +27,21 @@ for every method, from the result's capabilities only:
 | task | result needs | shared metrics |
 |---|---|---|
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
-| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices` |
+| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
+
+A task also decides where it applies at all, before any method is asked: `model` needs a
+static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
+safety specification and box sets, with the safe set inside $X$ (continuous-time entries are not compared by any task
+yet). A result without the task's capabilities is reported without the task's metrics,
+with a note.
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
   domain where the model is bounded. For a sound model $\mu \ge 1$ (the value set
   contains $f(z) + W$); a value below 1 shows that the model is unsound. The harness estimates it with
-  uniform test points, so it applies to any model, not only to models on a grid.
+  uniform test points, so it applies to any model, not only to models on a grid. Read it
+  together with `bounded_fraction`: a model that declines to bound the hard part of the
+  domain gets a lower $\mu$ (M1 review, finding H3).
 - `soundness_rate` and `invariance_violation_rate` are empirical checks: random points
   whose true value falls outside the model, and random states of the set whose certified
   input leads outside the set for a random disturbance. A sound method scores 1 and 0. A
@@ -58,23 +66,66 @@ for every method, from the result's capabilities only:
   can be missed by every vertex (which is why the random check is folded in). The vertex
   metrics are not a soundness test for probabilistic or scenario-based guarantees: those
   tolerate a small violation set, and the vertices have probability zero.
+- `invariance_violation_rate_boundary` (and its `_vertices` form) repeats the one-step
+  check at states on the boundary of the set, found by bisection between a test state in
+  the set and one of the safe set outside it, using only `contains`. A set computed with
+  too small a disturbance fails only where a successor lies within about the size of $W$
+  of the set's boundary; for a slowly moving system those states lie near the boundary
+  too, where uniform states almost never fall. The part of the set's boundary that lies on
+  the boundary of the safe set is not sampled. On `lorenz_tac`, a symbolic set built with $W = 0$ is
+  larger than the sound one and scores 0 on both uniform checks (M1 review, finding H1).
+- `disturbance_margin` (entries with a disturbance) is the smallest factor by which $W$,
+  scaled about its centre, makes a vertex lead a tested state outside the set or the safe
+  set. A local search starts from the uniform and boundary states and perturbs the ones
+  closest to failing. At most 1 is a counterexample to a worst-case claim (0: a tested
+  state had no valid input); the built-in sets of `lorenz_tac` score 20, the $W = 0$ set
+  above scores 1. Scales up to 2 are tested one by one; above, a bisection that is exact
+  for a convex set and an additive disturbance (the successors at a smaller scale are
+  convex combinations of those at the larger scale and the nominal one) and a heuristic
+  for unions of cells, where it can overstate the margin. It is a search for
+  counterexamples (new, not from a source) and proves nothing.
+- Every successor check uses the safe set as specified. A safety specification whose safe
+  set is not inside $X$ is ill-posed, and the `invariant_set` task does not apply to it.
+  The safe set may be unbounded, for example a lower-closed safe set
+  [makdesi2026synthesis], Sec. 2.2 and 3 (its Sec. 6.1 example is unbounded), inside a
+  lower-closed $X$ (ddma's encoding). The method gets both sets unchanged. The harness
+  measures on the safe set with each infinite bound replaced by that of the entry's
+  evaluation box, `sets["X_eval"]`, else the data box `sets["X_data"]`; finite bounds of
+  the safe set are kept. The method is not given that box (with `X_data` it is implicit
+  in the data), and states of the set outside it are never tested. Without such a box
+  the task does not apply. Methods that grid or bound
+  the state set (the symbolic methods, `ddma.embedding_envelope`) need a bounded $X$ and
+  safe set and are not applicable otherwise.
+- The guarantee column adds `vacuous: ...` when the result certifies nothing (no test point
+  in the set, a model bounded at no test point, a result without the task's
+  capabilities), and `refuted: ...` when a deterministic claim met a
+  counterexample (a soundness rate below 1, a violation rate above 0, or a margin of at
+  most 1). Both are also fields of each run in the JSON export.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
-  estimated with uniform points in the safe set. It needs only `contains`, so sets of any
+  estimated with uniform points in the safe set (when the safe set is unbounded, both within the
+  safe set with its infinite bounds taken from the evaluation box). It needs only `contains`, so sets of any
   shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
 
 Each method also reports what only it knows: `n_samples` (data used),
 `representation_size` (cells, corners, boxes, ... in the method's own unit), the sizes of
 its finite abstraction if it builds one, and a **guarantee summary**: the claim
-(`model_containment`, `controlled_invariance`, ...), the relation it rests on if any, the
+(`model_containment`, `specification_satisfied` for every safety result, ...), the relation it rests on if any, the
 confidence ($1$ for deterministic, $1 - \beta$ for probabilistic, none if a worst-case
 claim rests on estimated assumptions), the assumptions and the sources. A guarantee without
-a source is reported as new and unproven. The harness adds `runtime_s`.
+a source is reported as new and unproven. The harness adds `runtime_s`. The built-in
+methods build this summary with `GuaranteeSummary.from_guarantee` from the core
+guarantee of the object they return, over its whole chain (assumptions, sources and
+theory-register IDs of every guarantee it depends on), so the table and the object agree.
 
 ```{note}
 Assumptions that the methods need but the benchmark records do not hold yet (monotonicity
 signs, Jacobian bounds, the disturbance in state units) are kept in
 `ddma.comparison.knowledge`, each with where it comes from, until the core records of
-roadmap M1 carry assumptions. Assume-guarantee entries (`acc3d_*`) are not compared yet.
+roadmap M1 carry assumptions. A discrete-time linear entry (`thermal_two_zone`) gets its
+exact knowledge from the system: Jacobian $(A, B)$, the box hull of $E W$. An entry can be
+excluded with a reason: `acc_force_ifac` is, because its published certificate does not
+hold (see the erratum on the entry). Assume-guarantee entries (`acc3d_*`) are not compared
+yet.
 ```
 
 ## The quick comparison
@@ -103,7 +154,15 @@ Markdown(res.to_markdown())
 
 The quick preset is small so that it runs on every CI build in seconds. `preset="full"`
 (about a minute and a half) is closer to the experiments of the sources; run it with
-`python -m ddma.comparison --preset full` or `pytest -m slow`.
+`python -m ddma.comparison --preset full` or `pytest -m slow`; add `--show-skipped` to list
+the runs that did not apply, with the reason.
+
+One run is one draw of data and test points, and some results move a lot between draws
+(on `acc2d_l4dc` the safe set fraction of `ddma.symbolic.monotone` ranges from 0 to 0.555
+over seeds 0 to 4 at the quick size). `compare(..., seeds=range(5))` (command line:
+`--seeds 5`) runs everything once per seed, and the tables then show each metric as
+median [min, max] over the seeds. The one-step checks use up to
+`Budget.options["n_check"]` states (default 2,000).
 
 ## Adding a method
 
@@ -145,7 +204,7 @@ class Disc:
 )
 def disc(benchmark, ctx):
     X, U, Xn = ctx.data(100)
-    guarantee = cmp.GuaranteeSummary("controlled_invariance", confidence=0.99)
+    guarantee = cmp.GuaranteeSummary("specification_satisfied", confidence=0.99)
     return cmp.Outcome(guarantee, Disc([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")
 
 

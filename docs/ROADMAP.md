@@ -128,16 +128,28 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   seed; there is no task-level applicability check; `monotone_envelope` runs on no entry and
   no test pins the number of runs per method; the harness writes its guarantee summaries by
   hand instead of deriving them from the core records, and they disagree in places.
+  **Done** in [#40](https://github.com/anas-makdesi/ddma/pull/40) (boundary check and
+  disturbance-margin search; vacuous/refuted labels; task-level applicability; capability
+  checks) and [#42](https://github.com/anas-makdesi/ddma/pull/42) (summaries from the core
+  records; `seeds=`; linear entries get exact knowledge, `acc_force_ifac` excluded with its
+  erratum as reason; pinned run counts). Decided by the maintainer (2026-12-07) and done
+  in [#44](https://github.com/anas-makdesi/ddma/pull/44): the safe set of a well-posed
+  safety specification lies inside X (successors are tested against it as specified; the
+  task refuses an ill-posed entry: `acc_force_ifac`, and the two `vehicle_*` entries have
+  the same shape), and every safety result has the one claim key `specification_satisfied`.
+  Still open: a common-region `mu`; restricting what methods see of the true system and
+  the test seed; the three entries whose safe set is invariant under a constant input; why
+  `embedding_envelope` is empty on four entries; `monotone_envelope` runs on no entry (it
+  needs a safe set without lower bounds, which a safe set inside a bounded X cannot be,
+  unless X is known to be invariant).
 - **Core extensibility.** Capability checks by `isinstance` answer wrongly for
   `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
   sampling; benchmark records accept a closed list of system classes and specification
   kinds; per-kind behaviour (δ > 0, refinement, falsifier) sits in module tables outside the
   relation registry; the cell-membership witness does not use the partition protocol (see
   M3.2).
-- **Results that change behaviour** (need the maintainer's go-ahead): the deprecated keyword
-  `n_w_pairs` of `scenario_confidence` and `estimated_bounds_assumptions` changed meaning in
-  #34 and should raise instead of being renamed; `LinearSystem.successor_box` returns NaN
-  for unbounded boxes.
+- **Results that change behaviour:** done (approved by the maintainer): `n_w_pairs` is
+  refused with an explanation, and `LinearSystem.successor_box` handles infinite bounds.
 
 ## M1: Core records and contracts
 

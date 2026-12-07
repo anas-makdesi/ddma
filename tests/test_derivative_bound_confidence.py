@@ -6,8 +6,6 @@ difference has the triangular density on [-2, 2] and P(y - y' > t) = (2 - t)^2 /
 true violation of every estimate is known exactly.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 
@@ -96,11 +94,10 @@ def test_arguments_are_checked():
         core.estimated_bounds_assumptions(0, 0.1, 1, [[0.0]], [[0.0]], [0.0])
 
 
-def test_old_keyword_name_still_works():
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        assert scenario_confidence(n_w_pairs=100, beta=0.5) == scenario_confidence(100, 0.5)
-    assert any(issubclass(c.category, DeprecationWarning) for c in caught)
+def test_old_keyword_is_refused():
+    # n_w_pairs counted the pairs drawn; Prop. 9 needs N (M1 review, C2), so no alias
+    with pytest.raises(TypeError, match="independent pairs"):
+        scenario_confidence(n_w_pairs=100, beta=0.5)
     (rec,) = core.estimated_bounds_assumptions(50, 0.01, 2, J_lo=[[0.0]], J_hi=[[1.0]], w=[0.1])
     assert rec.parameters["n_scenarios"] == 50
     assert rec.violation == pytest.approx(2 * (1 - 0.01 ** (1 / 50)))

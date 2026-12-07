@@ -2,6 +2,7 @@
 
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
+                                [--seeds N] [--show-skipped]
 """
 
 import argparse
@@ -19,7 +20,20 @@ def main(argv=None):
     p.add_argument("--json", help="write every run as JSON to this file")
     p.add_argument("--markdown", help="write the tables as Markdown to this file")
     p.add_argument("--list", action="store_true", help="list the registered methods and exit")
+    p.add_argument(
+        "--seeds",
+        type=int,
+        default=None,
+        help="run with seeds 0..N-1 and show the median and range of each metric",
+    )
+    p.add_argument(
+        "--show-skipped",
+        action="store_true",
+        help="also list the runs that did not apply, with the reason",
+    )
     a = p.parse_args(argv)
+    if a.seeds is not None and a.seeds < 1:
+        p.error("--seeds needs at least 1")
     if a.list:
         for m in methods():
             src = "; ".join(map(str, m.sources)) or "new, unpublished"
@@ -32,8 +46,11 @@ def main(argv=None):
         if r.status != "not_applicable":
             print(f"  {r.benchmark:18s} {r.method:48s} {r.status}{extra}", file=sys.stderr)
 
-    res = compare(a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress)
-    md = res.coverage() + "\n" + res.to_markdown()
+    seeds = None if a.seeds is None else range(a.seeds)
+    res = compare(
+        a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress, seeds=seeds
+    )
+    md = res.coverage() + "\n" + res.to_markdown(show_skipped=a.show_skipped)
     if a.markdown:
         with open(a.markdown, "w") as f:
             f.write(md)

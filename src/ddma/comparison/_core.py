@@ -20,7 +20,7 @@ import math
 import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
@@ -52,7 +52,8 @@ class GuaranteeSummary:
     enough to compare guarantees in a table:
 
     - ``claim``: what is asserted, e.g. ``"model_containment"`` (the model contains every
-      value the system can take), ``"controlled_invariance"``, ``"relation_holds"``,
+      value the system can take), ``"specification_satisfied"`` (every safety result,
+      controlled invariance included), ``"relation_holds"``,
       ``"reach_set_inclusion"``, ``"value_bounds"``, or ``"none"`` (no guarantee).
     - ``relation``: the abstraction relation the result rests on, if any
       (e.g. ``"alternating_simulation"``); ``None`` when the method states none.
@@ -64,7 +65,8 @@ class GuaranteeSummary:
     - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
       (estimated without a formal bound).
     - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
-    - ``sources``: where the claim is proven; empty means new and unproven.
+    - ``sources``: where the claim and what it rests on are proven (for a summary of a
+      core guarantee, the union over its chain); empty means new and unproven.
     - ``relation_left``: ``"abstract"`` or ``"concrete"``, the system written on the left of
       the relation symbol (core ``Relation.left``). A bare kind cannot tell an upper from a
       lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
@@ -103,11 +105,25 @@ class GuaranteeSummary:
 
     @classmethod
     def from_guarantee(cls, guarantee, relation=None) -> GuaranteeSummary:
-        """The summary of a core :class:`ddma.core.Guarantee`; ``relation`` is the
-        :class:`ddma.core.Relation` the result rests on, if any (by default the relation
-        of a ``RelationHolds`` claim)."""
+        """The summary of a core :class:`ddma.core.Guarantee`.
+
+        ``relation`` is the :class:`ddma.core.Relation` the result rests on, if any; by
+        default the relation of the first ``RelationHolds`` claim in the chain
+        (``guarantee.chain()``: the guarantee and those it depends on). ``assumptions``,
+        ``confidence``, ``sources``, ``results`` and ``unproven`` cover the whole chain:
+        ``sources`` and ``results`` are the unions (in chain order, each once) over the
+        guarantees of the chain and their assumptions, and ``unproven`` says that some
+        guarantee of the chain is new, unproven.
+        """
+        chain = guarantee.chain()
         if relation is None:
-            relation = getattr(guarantee.claim, "relation", None)
+            for g in chain:
+                relation = getattr(g.claim, "relation", None)
+                if relation is not None:
+                    break
+        assumptions = guarantee.all_assumptions()
+        sources = [c for g in chain for c in g.sources]
+        sources += [a.source for a in assumptions if getattr(a, "source", None) is not None]
         prec = None if relation is None else relation.precision
         eps = 0.0 if prec is None else prec.epsilon
         return cls(
@@ -115,14 +131,14 @@ class GuaranteeSummary:
             relation=None if relation is None else relation.kind,
             confidence=guarantee.overall_confidence(),
             conditional=guarantee.conditional(),
-            assumptions=tuple(a.name for a in guarantee.all_assumptions()),
-            sources=tuple(Citation(s.key, s.location) for s in guarantee.sources),
+            assumptions=tuple(a.name for a in assumptions),
+            sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
             relation_left=None if relation is None else relation.left,
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
-            unproven=guarantee.status == "new_unproven",
-            results=tuple(guarantee.results),
+            unproven=any(g.status == "new_unproven" for g in chain),
+            results=tuple(dict.fromkeys(r for x in (*chain, *assumptions) for r in x.results)),
         )
 
     @property
@@ -187,6 +203,11 @@ class Budget:
 
     def __post_init__(self):
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
+
+    def __hash__(self):
+        # options is a mapping (unhashable); equal budgets need equal hashes, so leave it
+        # out rather than normalise arbitrary option values
+        return hash((self.n_data, self.cells, self.n_test, self.seed, len(self.options)))
 
 
 class Context:
@@ -333,15 +354,33 @@ class Method:
 class Task:
     """What is computed, and how its shared metrics are estimated.
 
-    ``evaluate(benchmark, outcome, context) -> dict`` computes the task's metrics from the
-    outcome's result, the same way for every method. ``metrics`` lists the names it may
-    return (keys of :func:`metrics`).
+    - ``evaluate(benchmark, outcome, context) -> dict`` computes the task's metrics from
+      the outcome's result, the same way for every method.
+    - ``metrics`` lists the names it may return (keys of :func:`metrics`).
+    - ``applies(benchmark) -> str | None``: whether the task can be evaluated on the entry
+      at all (``None``) or why not. It is checked before the method's own ``applies``, so a
+      method need not repeat the task's structural needs (time domain, specification kind,
+      sets).
+    - ``capabilities``: the capability protocols the result must have for ``evaluate``; a
+      result without them (or ``None``) is reported as ``ok`` without the task's metrics,
+      marked vacuous (:attr:`Run.vacuous`), with a note saying which capability is
+      missing.
+    - ``vacuous(metrics) -> str | None``: why the result certifies nothing (no test point
+      in the set, a model bounded at no test point), else ``None``. Shown with the
+      guarantee. It rests on the test sample: a tiny non-empty set can be missed.
+    - ``refuted(metrics) -> str | None``: the counterexamples the metrics found against a
+      deterministic claim, else ``None``. Shown with the guarantee (and only applied to
+      deterministic guarantees: a probabilistic one may fail with a small probability).
     """
 
     name: str
     description: str
     evaluate: Callable[[Any, Outcome, Context], dict[str, Any]]
     metrics: tuple[str, ...] = ()
+    applies: Callable[[Any], str | None] | None = None
+    capabilities: tuple[type, ...] = ()
+    vacuous: Callable[[Mapping[str, Any]], str | None] | None = None
+    refuted: Callable[[Mapping[str, Any]], str | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -350,7 +389,8 @@ class Run:
 
     ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
     ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
-    time of the method's run function, without the evaluation).
+    time of the method's run function, without the evaluation). ``missing`` names the
+    task capabilities the result lacks (the run is then vacuous, without task metrics).
     """
 
     method: str
@@ -362,6 +402,42 @@ class Run:
     representation: str = ""
     message: str = ""
     budget: Budget | None = None
+    missing: tuple[str, ...] = ()
+
+    @property
+    def vacuous(self) -> str | None:
+        """Why the result certifies nothing (e.g. ``"no test point in the set"``, or a
+        missing capability), else ``None``; decided by the task from the metrics
+        (:attr:`Task.vacuous`)."""
+        if self.status == "ok" and self.missing:
+            return f"the result lacks {', '.join(self.missing)}"
+        t = _TASKS.get(self.task)
+        if self.status != "ok" or t is None or t.vacuous is None:
+            return None
+        return t.vacuous(self.metrics)
+
+    @property
+    def refuted(self) -> str | None:
+        """The counterexamples found against a deterministic guarantee (e.g.
+        ``"invariance_violation_rate_boundary = 0.002"``), else ``None``."""
+        t = _TASKS.get(self.task)
+        g = self.guarantee
+        if self.status != "ok" or t is None or t.refuted is None or g is None:
+            return None
+        if g.kind != "deterministic":
+            return None
+        return t.refuted(self.metrics)
+
+    def guarantee_label(self) -> str:
+        """The guarantee's one-line description, followed by ``vacuous: ...`` and
+        ``refuted: ...`` when they apply (the table's guarantee column)."""
+        if self.guarantee is None:
+            return ""
+        s = self.guarantee.describe()
+        flags = [
+            f"{k}: {v}" for k, v in (("vacuous", self.vacuous), ("refuted", self.refuted)) if v
+        ]
+        return s + ("; " + "; ".join(flags) if flags else "")
 
     def as_dict(self) -> dict[str, Any]:
         """Plain dictionary (JSON-ready) of the run."""
@@ -372,6 +448,8 @@ class Run:
             "task": self.task,
             "status": self.status,
             "message": self.message,
+            "vacuous": self.vacuous,
+            "refuted": self.refuted,
             "metrics": {k: _plain(v) for k, v in self.metrics.items()},
             "representation": self.representation,
             "guarantee": None
@@ -457,15 +535,18 @@ def register(
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
         @register("mylab.my_method", task="invariant_set",
-                  applies=lambda b: None if b.spec.kind == "safety" else "needs safety",
+                  applies=lambda b: None if "monotone" in b.tags else "needs monotone",
                   sources=[Citation("mykey2025", "Thm. 2")])
         def _(benchmark, ctx):
             X, U, Xn = ctx.data()
             ...
-            return Outcome(GuaranteeSummary("controlled_invariance", ...), result=my_set)
+            return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)
 
-    ``applies`` defaults to "applies to every benchmark". The decorated function is
-    returned unchanged.
+    The task's own ``applies`` (:attr:`Task.applies`: e.g. a discrete-time system with a
+    safety specification and a box safe set for ``"invariant_set"``) is checked first, so
+    ``applies`` only states what the method needs beyond the task; it defaults to "applies
+    to every entry the task applies to". If ``applies`` raises, the run is reported as an
+    error. The decorated function is returned unchanged.
     """
 
     if task not in _TASKS:
@@ -546,19 +627,31 @@ def run_method(
         context = Context(benchmark, budget or Budget())
     budget = context.budget
     base = {"method": method.name, "benchmark": benchmark.id, "task": method.task}
-    reason = method.applies(benchmark)
-    if reason is not None:
-        return Run(**base, status="not_applicable", message=reason, budget=budget)
+    task = _TASKS[method.task]
+    notes: list[str] = []
     try:
+        reason = None if task.applies is None else task.applies(benchmark)
+        if reason is not None:
+            reason = f"task {task.name!r}: {reason}"
+        else:
+            reason = method.applies(benchmark)
+        if reason is not None:
+            return Run(**base, status="not_applicable", message=reason, budget=budget)
         t0 = time.perf_counter()
         out = method.run(benchmark, context)
         dt = time.perf_counter() - t0
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
-        task = _TASKS[method.task]
         values = dict(out.metrics)
         values["runtime_s"] = dt
-        values.update(task.evaluate(benchmark, out, context))
+        missing = tuple(c.__name__ for c in task.capabilities if not isinstance(out.result, c))
+        if missing:
+            notes.append(
+                f"no task metrics: the result lacks the capabilities {', '.join(missing)} "
+                f"that the {task.name!r} task evaluates"
+            )
+        else:
+            values.update(task.evaluate(benchmark, out, context))
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -572,8 +665,9 @@ def run_method(
         metrics=MappingProxyType(values),
         guarantee=out.guarantee,
         representation=out.representation,
-        message="; ".join(out.notes),
+        message="; ".join((*out.notes, *notes)),
         budget=budget,
+        missing=missing,
     )
 
 
@@ -585,6 +679,7 @@ def compare(
     preset: str = "quick",
     raise_errors: bool = False,
     progress: Callable[[Run], None] | None = None,
+    seeds: Sequence[int] | None = None,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -593,9 +688,18 @@ def compare(
     :class:`Budget` for all entries or a mapping from ID to budget; entries not in the
     mapping use the preset (``"quick"``, the CI size, or ``"full"``) from
     :func:`default_budget`. All methods on one entry share one data draw.
+
+    ``seeds``: run everything once per seed (the budget's ``seed`` replaced), so that the
+    tables show the spread over data draws and test points: :meth:`Results.table` then
+    gives the median and the range of each metric (M1 review, finding H5). By default
+    each entry runs once with its budget's seed.
     """
     from .. import benchmarks as _bm
 
+    if seeds is not None:
+        seeds = [int(x) for x in seeds]
+        if not seeds:
+            raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
     ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
     runs = []
@@ -604,12 +708,13 @@ def compare(
             budget = budgets
         else:
             budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
-        ctx = Context(b, budget)
-        for m in ms:
-            r = run_method(m, b, context=ctx, raise_errors=raise_errors)
-            runs.append(r)
-            if progress is not None:
-                progress(r)
+        for seed in [budget.seed] if seeds is None else seeds:
+            ctx = Context(b, replace(budget, seed=seed))
+            for m in ms:
+                r = run_method(m, b, context=ctx, raise_errors=raise_errors)
+                runs.append(r)
+                if progress is not None:
+                    progress(r)
     return Results(tuple(runs))
 
 
@@ -718,16 +823,39 @@ class Results:
         """``(header, rows)`` of the successful runs of ``task`` on ``benchmark``.
 
         Default columns: the method, every metric any of these runs reported (registered
-        metrics first, in table order), and the guarantee.
+        metrics first, in table order), and the guarantee. One row per method: when a
+        method has several runs (several seeds, see :func:`compare`), a numeric cell is a
+        :class:`Spread` (median, min, max over the runs that report it), and the guarantee
+        says in how many runs it was vacuous or refuted.
         """
         runs = [r for r in self.ok(task) if r.benchmark == benchmark]
         if columns is None:
             seen = {k for r in runs for k in r.metrics}
             columns = [m for m in _METRICS if m in seen] + sorted(seen - set(_METRICS))
         header = ["method", *columns, "guarantee"]
-        rows = [
-            [r.method, *[r.metrics.get(c) for c in columns], r.guarantee.describe()] for r in runs
-        ]
+        groups: dict[str, list[Run]] = {}
+        for r in runs:
+            groups.setdefault(r.method, []).append(r)
+        n_all: dict[str, int] = {}
+        for r in self.runs:
+            if r.task == task and r.benchmark == benchmark:
+                n_all[r.method] = n_all.get(r.method, 0) + 1
+        rows = []
+        for name, rs in groups.items():
+            n = n_all.get(name, len(rs))
+            if n == 1:
+                r = rs[0]
+                rows.append([name, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
+                continue
+            labels = list(dict.fromkeys(r.guarantee_label().split("; ")[0] for r in rs))
+            label = labels[0] if len(labels) == 1 else " | ".join(labels) + " (differs by run)"
+            if len(rs) < n:
+                label += f"; ok in {len(rs)}/{n} runs"
+            for what in ("vacuous", "refuted"):
+                k = sum(1 for r in rs if getattr(r, what))
+                if k:
+                    label += f"; {what} in {k}/{len(rs)} runs"
+            rows.append([name, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
     def to_markdown(
@@ -772,18 +900,82 @@ class Results:
 
     def coverage(self) -> str:
         """Markdown matrix of methods (rows) by benchmarks (columns): ``ok``, ``error`` or
-        ``-`` (does not apply)."""
+        ``-`` (does not apply); with several runs per cell (seeds) and mixed outcomes,
+        each status with its count, e.g. ``ok 4/5, error 1/5``."""
         bms = list(dict.fromkeys(r.benchmark for r in self.runs))
         ms = list(dict.fromkeys(r.method for r in self.runs))
-        cell = {(r.method, r.benchmark): r.status for r in self.runs}
+        statuses: dict[tuple[str, str], list[str]] = {}
+        for r in self.runs:
+            statuses.setdefault((r.method, r.benchmark), []).append(r.status)
         sym = {"ok": "ok", "error": "error", "not_applicable": "-"}
+
+        def mark(st):
+            if not st:
+                return ""
+            if len(set(st)) == 1:
+                return sym.get(st[0], st[0])
+            return ", ".join(f"{sym.get(x, x)} {st.count(x)}/{len(st)}" for x in dict.fromkeys(st))
+
         out = ["| method | task | " + " | ".join(f"`{b}`" for b in bms) + " |"]
         out.append("|---|---|" + "---|" * len(bms))
         task = {r.method: r.task for r in self.runs}
         for m in ms:
-            row = [sym.get(cell.get((m, b)), "") for b in bms]
+            row = [mark(statuses.get((m, b), [])) for b in bms]
             out.append(f"| {m} | {task[m]} | " + " | ".join(row) + " |")
         return "\n".join(out) + "\n"
+
+
+def _cell(values):
+    """One table cell for the values of a metric over several runs: a :class:`Spread` for
+    numbers, the common value when all runs agree, else ``"varies"``."""
+    sp = Spread.of(values)
+    if sp is not None:
+        return sp
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None
+    return vals[0] if all(v == vals[0] for v in vals) else "varies"
+
+
+@dataclass(frozen=True)
+class Spread:
+    """Median, minimum and maximum of one metric over several runs (seeds), and how many
+    runs gave a finite value. Shown as ``median [min, max]``, followed by ``(n = k)``
+    when only ``k`` of the runs gave one (missing, NaN or infinite values are left out)."""
+
+    median: float
+    min: float
+    max: float
+    n: int
+    of_runs: int = 0
+
+    @classmethod
+    def of(cls, values):
+        """The spread of the numeric values (``None`` and booleans ignored); ``None`` if
+        there is none."""
+        nums = [
+            x
+            for x in values
+            if isinstance(x, (int, float, np.integer, np.floating))
+            and not isinstance(x, (bool, np.bool_))
+        ]
+        v = [float(x) for x in nums if math.isfinite(float(x))]
+        if not v:
+            return None
+        med = float(np.median(v))
+        if all(isinstance(x, (int, np.integer)) for x in nums):
+            # counts stay counts in the table (a median of an even number may be .5)
+            med = int(med) if med.is_integer() else med
+            return cls(med, int(min(v)), int(max(v)), len(v), len(values))
+        return cls(med, min(v), max(v), len(v), len(values))
+
+    def __str__(self) -> str:
+        s = _fmt(self.median)
+        if self.min != self.max:
+            s += f" [{_fmt(self.min)}, {_fmt(self.max)}]"
+        if self.of_runs and self.n < self.of_runs:
+            s += f" (n = {self.n})"
+        return s
 
 
 def _label(name: str) -> str:
@@ -794,6 +986,8 @@ def _label(name: str) -> str:
 def _fmt(v) -> str:
     if v is None:
         return ""
+    if isinstance(v, Spread):
+        return str(v)
     if isinstance(v, (bool, np.bool_)):
         return "yes" if v else "no"
     if isinstance(v, (int, np.integer)):
@@ -819,6 +1013,7 @@ __all__ = [
     "PRESETS",
     "Results",
     "Run",
+    "Spread",
     "Task",
     "compare",
     "default_budget",

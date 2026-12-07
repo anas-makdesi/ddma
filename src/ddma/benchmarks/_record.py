@@ -323,10 +323,13 @@ class Benchmark:
       (views of ``system.state_space`` and ``system.input_space``; a static map has
       ``"Z"``, the view of ``system.domain``), ``"X0"`` the initial set (view of
       ``system.initial``; not for a static map), ``"X_data"``, ``"U_data"`` the domains the
-      source sampled its data from. The view keys are filled from the system; when given,
-      they must be the same sets. ``"X0"`` is the initial set the source states; where it
-      states none, it is ``X`` (the default of :class:`~ddma.core.System`, a convention of
-      ddma), and ``setup["X0_source"]`` says where the source states it otherwise.
+      source sampled its data from, ``"X_eval"`` an optional bounded box on which the
+      comparison harness measures an unbounded safe set (its infinite bounds are taken
+      from it, else from ``"X_data"``; not passed to methods). The view keys are filled
+      from the system; when given, they must be the same sets. ``"X0"`` is the initial
+      set the source states; where it states none, it is ``X`` (the default of
+      :class:`~ddma.core.System`, a convention of ddma), and ``setup["X0_source"]`` says
+      where the source states it otherwise.
     - ``spec``: :class:`Specification`.
     - ``tags``: structural properties (``"monotone"``, ``"bounded_derivatives"``,
       ``"polynomial"``, ``"known_part"``, ...), used to select subsets.

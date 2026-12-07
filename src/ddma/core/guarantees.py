@@ -216,7 +216,11 @@ class RelationHolds:
 @dataclass(frozen=True, eq=False)
 class SpecificationSatisfied:
     """The closed loop of the concrete system with the refined controller satisfies the
-    specification (``"safety"``, ``"reach_avoid"``, ...)."""
+    specification (``"safety"``, ``"reach_avoid"``, ...), from every state of the
+    controller's domain. For a safe envelope (a controlled invariant set with a map of
+    certified inputs, :class:`ddma.MonotoneEnvelope`, :class:`ddma.BoxEnvelope`) the
+    controller is that map and its domain the envelope: every safety result has this one
+    claim (maintainer's decision, 2026-12-07)."""
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)
@@ -229,7 +233,12 @@ class SpecificationSatisfied:
 @dataclass(frozen=True, eq=False)
 class ControlledInvariance:
     """The set is controlled invariant for the concrete system (robustly, for every
-    disturbance in its support) and lies in the safe set it was computed for."""
+    disturbance in its support) and lies in the safe set it was computed for.
+
+    Not used by ddma's own results: one claim key, ``SpecificationSatisfied("safety")``,
+    covers every safety result, controlled invariance being one way to satisfy a safety
+    specification (decision of the maintainer, 2026-12-07). Kept so that existing records
+    and user code still load."""
 
     kind: str = field(default="controlled_invariance", init=False)
 

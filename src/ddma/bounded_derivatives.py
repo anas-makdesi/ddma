@@ -42,7 +42,12 @@ from typing import Callable, Optional
 import numpy as np
 
 from ._bd_components import GrowthComponent, SignMatrixComponent
-from ._deprecation import deprecated_attribute, renamed_keywords
+from ._deprecation import (
+    N_W_PAIRS_REMOVED,
+    deprecated_attribute,
+    removed_keywords,
+    renamed_keywords,
+)
 from .abstraction import affine_bounds
 from .core.data import as_transition_arrays
 from .partition import RectangularPartition
@@ -504,7 +509,7 @@ def estimate_derivative_bounds(
     return J_lo, J_hi, w
 
 
-@renamed_keywords(n_w_pairs="n_scenarios")
+@removed_keywords(n_w_pairs=N_W_PAIRS_REMOVED)
 def scenario_confidence(n_scenarios: int, beta: float) -> float:
     """Proposition 9 (TAC paper): with probability >= 1 - beta, a fresh pair of independent
     samples satisfies the estimated bounds with probability >= beta ** (1 / n_scenarios).

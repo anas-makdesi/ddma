@@ -11,8 +11,17 @@ import time
 
 import numpy as np
 
-from ..core import is_static_map
-from ._core import Metric, Outcome, Task, register_metric, register_task
+from ..core import Box, is_discrete_time, is_static_map
+from ._core import (
+    BoxBounds,
+    Membership,
+    Metric,
+    Outcome,
+    StaticController,
+    Task,
+    register_metric,
+    register_task,
+)
 
 # Metrics reported by methods themselves (the harness adds runtime_s).
 for _m in (
@@ -37,7 +46,9 @@ for _m in (
         "mu",
         "conservatism: volume of the model's value set over the volume of W, averaged "
         "over the domain where it is bounded (>= 1 for a sound model); criterion mu of "
-        "[makdesi2024datadriven], Sec. V-A, as a Monte Carlo average",
+        "[makdesi2024datadriven], Sec. V-A, as a Monte Carlo average. Compare mu only "
+        "together with bounded_fraction: a model that declines to bound the hard part of "
+        "the domain gets a lower mu",
         "",
         "lower",
         True,
@@ -62,7 +73,9 @@ for _m in (
     # invariant_set task
     Metric(
         "safe_set_fraction",
-        "volume of the certified set over the volume of the safe set",
+        "volume of the certified set over the volume of the safe set (both within the "
+        "evaluation region when the safe set is unbounded: its infinite bounds taken from "
+        "the entry's evaluation box)",
         "",
         "higher",
         True,
@@ -73,6 +86,44 @@ for _m in (
         "set, or outside the safe set, for a random disturbance (0 for a sound method)",
         "",
         "lower",
+        True,
+    ),
+    Metric(
+        "invariance_violation_rate_boundary",
+        "fraction of states near the boundary of the set (found by bisection between a "
+        "state in the set and a state of the safe set S outside it) whose certified "
+        "input leads outside the set, or outside S, for a random disturbance (0 for a "
+        "sound method). An underestimated disturbance makes a set fail only where some "
+        "successor lies within about the size of W of the set's boundary; for a slow "
+        "system those states are near the boundary too, where uniform states rarely fall. "
+        "The part of the set's boundary on the boundary of S is not sampled, and a set "
+        "equal to S has no such states (no value)",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "invariance_violation_rate_boundary_vertices",
+        "as invariance_violation_rate_boundary, counting a state as a violation if the "
+        "random w or any vertex of W leads outside (0 for a sound worst-case method)",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "disturbance_margin",
+        "smallest factor by which W, scaled about its centre, makes a vertex lead some "
+        "tested state outside the set or outside the safe set S (a search over the "
+        "uniform and boundary states and local perturbations of the closest calls; values "
+        "from the ladder 1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100; 0 if a tested state has "
+        "no valid certified input; inf if none fails). At most 1 means a counterexample to "
+        "a worst-case claim was found; a sound worst-case method scores above 1. Any finite "
+        "value is an observed failure; above 2 it is found by bisection, exact for a convex "
+        "set and an additive disturbance and a heuristic otherwise (it can overstate the "
+        "margin of a union of cells); above 1 the scaled vertices lie outside W, so beyond "
+        "1 it is a diagnostic only",
+        "",
+        "higher",
         True,
     ),
     Metric(
@@ -185,12 +236,39 @@ def evaluate_model(benchmark, outcome: Outcome, ctx) -> dict:
     return out
 
 
+def _model_applies(b):
+    if not is_static_map(b):
+        return "needs a static map (the model task compares models of maps)"
+    if "Z" not in b.sets:
+        return "needs the map's domain sets['Z']"
+    return None
+
+
+def _model_vacuous(m):
+    if m.get("bounded_fraction") == 0:
+        return "bounded at no test point"
+    return None
+
+
+def _model_refuted(m):
+    bad = [
+        f"{k} = {m[k]:.3g}"
+        for k in ("soundness_rate", "soundness_rate_vertices")
+        if m.get(k, 1) < 1
+    ]
+    return ", ".join(bad) or None
+
+
 register_task(
     Task(
         "model",
         "a set-valued model F(z) of a static map with noise, compared on the map's domain",
         evaluate_model,
         ("query_time_s", "bounded_fraction", "mu", "soundness_rate", "soundness_rate_vertices"),
+        applies=_model_applies,
+        capabilities=(BoxBounds,),
+        vacuous=_model_vacuous,
+        refuted=_model_refuted,
     )
 )
 
@@ -199,39 +277,92 @@ register_task(
 
 
 def safe_box(benchmark):
-    """The safe set of a safety specification, intersected with X (a ``Box``)."""
-    from ..core import Box
+    """The safe set of a safety specification, as specified (a ``Box``).
 
-    safe, X = benchmark.spec.sets["safe"], benchmark.sets["X"]
-    return Box(np.maximum(safe.lo, X.lo), np.minimum(safe.hi, X.hi))
-
-
-def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_000) -> dict:
-    """Metrics of a certified controlled invariant set for a safety specification.
-
-    Uses ``outcome.result.contains(x)`` (rows) and ``outcome.result.safe_input(x)`` (one
-    state, returns an input or ``None``). The volume fraction is estimated with
-    ``n_test`` uniform points in the safe set; the one-step check takes up to ``n_check``
-    of those that lie in the set, applies the certified input and a disturbance drawn from
-    the benchmark's noise, and counts successors outside the set or outside the safe set (or
-    missing inputs). When the benchmark has a disturbance set ``W``, the same points are
-    also tested at every vertex of ``W`` (:func:`disturbance_vertices`), and a point counts
-    as a violation if the random disturbance or any vertex leads outside: this rate is
-    reported next to the random one and is never below it. Counting successors outside
-    the safe set can catch a set that is not contained in the safe set (successors that
-    land in the set but outside the safe set);
-    the check tests the invariance of the part of the set inside the safe set, which is what
-    safety needs, but does not test containment in the safe set itself.
+    A well-posed safety specification has its safe set inside X (maintainer's decision,
+    2026-12-07); the ``invariant_set`` task does not apply to an entry whose safe set is not
+    (:func:`safe_set_problem`), so successors are tested against this set alone, and
+    leaving X is not a separate violation.
     """
-    res = outcome.result
-    S = safe_box(benchmark)
-    rng = ctx.rng("invariance-test")
-    pts = S.sample(rng, ctx.budget.n_test)
-    inside = np.asarray(res.contains(pts), bool)
-    out = {"safe_set_fraction": float(inside.mean())}
-    cand = pts[inside][:n_check]
-    if len(cand) == 0:
-        return out
+    return benchmark.spec.sets["safe"]
+
+
+#: Keys of ``Benchmark.sets`` that can give the bounded box on which an unbounded safe set
+#: is measured, in order of preference.
+EVALUATION_KEYS = ("X_eval", "X_data")
+
+
+def evaluation_region(benchmark):
+    """The bounded box on which the one-step checks sample states and the volume fraction
+    is measured: the safe set itself when it is bounded; otherwise the safe set with each
+    infinite bound replaced by the bound of the entry's evaluation box (``sets["X_eval"]``,
+    else the data domain ``sets["X_data"]``). Finite bounds of the safe set are kept, so the
+    box never cuts off a part of the certified set near a finite bound, where violations
+    occur. ``None`` when there is no such bounded, non-empty box.
+
+    An unbounded safe set inside an unbounded X is well-posed (for example a lower-closed
+    safe set, [makdesi2026synthesis], Sec. 2.2 and 3, whose Sec. 6.1 example is unbounded;
+    that X is lower-closed too is ddma's encoding, maintainer's decision 2026-12-07). The
+    methods get the safe set as specified, only the harness's measurement is restricted to
+    the box; states of the set outside the box are never tested.
+    """
+    safe = benchmark.spec.sets["safe"]
+    if np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi)):
+        return safe
+    for key in EVALUATION_KEYS:
+        E = benchmark.sets.get(key)
+        if isinstance(E, Box):
+            lo = np.where(np.isfinite(safe.lo), safe.lo, E.lo)
+            hi = np.where(np.isfinite(safe.hi), safe.hi, E.hi)
+            if np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(lo < hi):
+                return Box(lo, hi)
+    return None
+
+
+def safe_set_problem(benchmark) -> str | None:
+    """Why the safe set of a safety specification is unusable for the one-step checks, or
+    ``None``: it must be a box inside X (else the specification is ill-posed, maintainer's
+    decision 2026-12-07; relative tolerance 1e-12 per bound), and the checks need a bounded
+    box to sample (:func:`evaluation_region`)."""
+    safe, X = benchmark.spec.sets.get("safe"), benchmark.sets.get("X")
+    if not isinstance(safe, Box) or not isinstance(X, Box):
+        return "needs a box safe set and a box state set X"
+    with np.errstate(invalid="ignore"):
+        tol_lo = 1e-12 * np.maximum(1.0, np.abs(X.lo))
+        tol_hi = 1e-12 * np.maximum(1.0, np.abs(X.hi))
+        outside = np.any(safe.lo < X.lo - tol_lo) or np.any(safe.hi > X.hi + tol_hi)
+    if outside:
+        return (
+            "the safe set is not inside X (a well-posed safety specification has it "
+            "inside X; encode the safe set as its part inside X)"
+        )
+    if evaluation_region(benchmark) is None:
+        given = [k for k in EVALUATION_KEYS if k in benchmark.sets]
+        why = f" ({', '.join(given)} given, but unbounded or empty there)" if given else ""
+        return (
+            "the safe set is unbounded and the entry gives no usable evaluation box "
+            f"(sets['X_eval'] or sets['X_data'], bounded where the safe set is not){why}"
+        )
+    D = benchmark.sets.get("X_data", X)
+    if not (isinstance(D, Box) and np.all(np.isfinite(D.lo)) and np.all(np.isfinite(D.hi))):
+        return "needs a bounded data domain (sets['X_data'], else X) to draw data from"
+    return None
+
+
+#: Bisection steps of the boundary check: the inner point ends within 2**-20 of the
+#: segment's length of a point where membership changes. Not more: a state within
+#: rounding error of the boundary of an exactly invariant set can step one ulp outside
+#: it, which would be a false counterexample (PR 40 review).
+N_BISECT = 20
+
+
+def _one_step(benchmark, res, S, cand, rng, V):
+    """Violation counts of the one-step check at the states ``cand`` (rows in the set).
+
+    Returns ``(bad, bad_v)``: states whose certified input is missing, outside U, or leads
+    outside the set or the safe set ``S`` for a random w drawn with ``rng``; and the same
+    where also any vertex of W (rows of ``V``, or ``None``) counts.
+    """
     U = benchmark.sets["U"]
     s = benchmark.system
     bad = 0
@@ -243,7 +374,6 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
             continue
         xs.append(x)
         us.append(np.asarray(u, float).reshape(-1))
-    V = disturbance_vertices(benchmark.noise.process, ctx.rng("invariance-vertices"))
     bad_v = bad
     if xs:
         xs, us = np.array(xs), np.array(us)
@@ -257,10 +387,256 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int = 2_00
             nxt = s.step(np.repeat(xs, nv, axis=0), np.repeat(us, nv, axis=0), np.tile(V, (k, 1)))
             okv = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
             bad_v += int(np.sum(~(ok & np.all(okv.reshape(k, nv), axis=1))))
+    return bad, bad_v
+
+
+def boundary_points(contains, inner, outer, rng, n, steps=N_BISECT):
+    """Up to ``n`` states of a set near its boundary, found with ``contains`` only.
+
+    Draws ``n`` random pairs (a row of ``inner``, in the set; a row of ``outer``, not in
+    it) and bisects each segment ``steps`` times, keeping the end in the set. The returned
+    rows are in the set and within ``2**-steps`` of the segment's length of a point where
+    membership changes, so for any set shape (a box, a union of cells, a level set) they
+    lie at its boundary. Returns an empty array when ``inner`` or ``outer`` is empty.
+    """
+    if len(inner) == 0 or len(outer) == 0 or n <= 0:
+        return np.empty((0, inner.shape[1] if inner.ndim == 2 else 0))
+    a = inner[rng.integers(0, len(inner), n)].copy()
+    b = outer[rng.integers(0, len(outer), n)].copy()
+    for _ in range(steps):
+        m = (a + b) / 2
+        inside = np.asarray(contains(m), bool)
+        a[inside] = m[inside]
+        b[~inside] = m[~inside]
+    # a stays in the set unless contains is not deterministic; keep only those that are
+    return a[np.asarray(contains(a), bool)]
+
+
+#: Scales of W tried by the margin search (1 is W itself).
+MARGIN_LADDER = (1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0)
+
+
+def _inputs(res, U, xs):
+    """Certified inputs at the rows of ``xs`` and a mask of the rows that have a valid one."""
+    us, ok = [], np.zeros(len(xs), bool)
+    for i, x in enumerate(xs):
+        u = res.safe_input(x)
+        if u is not None:
+            u = np.asarray(u, float).reshape(-1)
+            if U.contains(u):
+                ok[i] = True
+                us.append(u)
+                continue
+        us.append(None)
+    return us, ok
+
+
+#: Ladder scales tested one by one (the rest by bisection, see :func:`_margins`).
+N_LINEAR = 4
+
+
+def _margins(benchmark, res, S, xs, us, V):
+    """Smallest scale of :data:`MARGIN_LADDER` at which a scaled vertex of W leads each row
+    of ``xs`` (with input ``us``) outside the set or ``S``; ``inf`` when none does.
+
+    The first :data:`N_LINEAR` scales (1 to 2) are tested one by one, scale 1 with the
+    vertices ``V`` themselves. Above, a bisection over the ladder assumes that a larger W
+    fails whenever a smaller one does. That holds for a convex set and a successor affine
+    in w (the successors at scale t' < t are convex combinations of those at t and of the
+    nominal one at the centre of W, which is in the set when the scale-t vertices are);
+    for a non-convex set, such as a union of cells, values above 2 are a heuristic and
+    can overstate the margin. Any finite value is an observed failure.
+    """
+    W = benchmark.noise.process
+    c = (np.asarray(W.lo, float) + np.asarray(W.hi, float)) / 2
+    k, nv = len(xs), len(V)
+    ladder = np.asarray(MARGIN_LADDER)
+    if k == 0:
+        return np.full(0, np.inf)
+
+    def fails(idx, t):
+        """Whether the states ``idx`` fail at their scales ``t`` (one per state)."""
+        m = len(idx)
+        Vt = np.tile(V, (m, 1))
+        t = np.repeat(t, nv)[:, None]
+        w = np.where(t == 1.0, Vt, c + t * (Vt - c))  # scale 1: the vertices exactly
+        nxt = benchmark.system.step(
+            np.repeat(xs[idx], nv, axis=0), np.repeat(us[idx], nv, axis=0), w
+        )
+        ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
+        return ~np.all(ok.reshape(m, nv), axis=1)
+
+    out = np.full(k, np.inf)
+    act = np.arange(k)
+    for t in ladder[:N_LINEAR]:
+        if not len(act):
+            break
+        f = fails(act, np.full(len(act), t))
+        out[act[f]] = t
+        act = act[~f]
+    # bisection on the remaining indices: lo = largest index known to pass, hi = smallest
+    # index known to fail (len: none yet)
+    lo = np.full(k, N_LINEAR - 1)
+    hi = np.full(k, len(ladder))
+    act = act[hi[act] - lo[act] > 1]
+    while len(act):
+        mid = (lo[act] + hi[act]) // 2
+        f = fails(act, ladder[mid])
+        hi[act[f]] = mid[f]
+        lo[act[~f]] = mid[~f]
+        act = act[hi[act] - lo[act] > 1]
+    found = np.isinf(out) & (hi < len(ladder))
+    out[found] = ladder[hi[found]]
+    return out
+
+
+def margin_search(
+    benchmark, res, S, start, V, rng, rounds=6, keep=200, spread=5, n_start=2_000, region=None
+):
+    """The disturbance margin of a set: a local search for the state that fails first.
+
+    Starts from the rows of ``start`` (states in the set; a random ``n_start`` of them if
+    there are more). Each round keeps the ``keep`` states with the smallest margin
+    (:func:`_margins`), perturbs each ``spread`` times with Gaussian steps of
+    ``0.02 / 2**round`` of the width of ``region`` (default ``S``) per axis, keeps the
+    perturbations that are in the set and in ``region``, and scores them. Returns the smallest
+    margin found (``inf`` if no scaled vertex ever leads outside). A state without a valid
+    certified input has margin 0. New heuristic (M1 review, finding H1), not from a source:
+    it finds counterexamples, it proves nothing.
+    """
+    U = benchmark.sets["U"]
+    R = S if region is None else region
+    width = np.asarray(R.hi, float) - np.asarray(R.lo, float)
+
+    def score(xs):
+        us, ok = _inputs(res, U, xs)
+        m = np.zeros(len(xs))
+        if ok.any():
+            m[ok] = _margins(
+                benchmark, res, S, xs[ok], np.array([u for u in us if u is not None]), V
+            )
+        return m
+
+    xs = np.asarray(start, float)
+    if len(xs) > n_start:
+        xs = xs[rng.choice(len(xs), n_start, replace=False)]
+    m = score(xs)
+    for r in range(rounds):
+        if len(xs) == 0 or m.min() <= MARGIN_LADDER[0]:  # a counterexample: done
+            break
+        base = xs[np.argsort(m, kind="stable")[:keep]]
+        cand = np.repeat(base, spread, axis=0)
+        cand = cand + rng.standard_normal(cand.shape) * (0.02 / 2**r) * width
+        cand = cand[np.asarray(res.contains(cand), bool) & np.asarray(R.contains(cand), bool)]
+        if len(cand):
+            xs = np.vstack([xs, cand])
+            m = np.concatenate([m, score(cand)])
+    return float(m.min()) if len(m) else float("inf")
+
+
+def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None = None) -> dict:
+    """Metrics of a certified controlled invariant set for a safety specification.
+
+    Uses ``outcome.result.contains(x)`` (rows) and ``outcome.result.safe_input(x)`` (one
+    state, returns an input or ``None``). The volume fraction is estimated with
+    ``n_test`` uniform points in the evaluation region R (:func:`evaluation_region`: S
+    itself when it is bounded, else S with its infinite bounds taken from the entry's
+    evaluation box; R is not passed to the method). Two one-step checks follow; each applies
+    the certified input and a disturbance drawn from the benchmark's noise, and counts
+    successors outside the set or outside S (or missing inputs):
+
+    - the *uniform* check takes up to ``n_check`` of the test points that lie in the set
+      (``invariance_violation_rate``);
+    - the *boundary* check takes up to ``n_check`` states at the boundary of the set, found
+      by bisection between test points in the set and test points of R outside it
+      (:func:`boundary_points`; ``invariance_violation_rate_boundary``). A set computed
+      with an underestimated disturbance fails only within about the size of W of its
+      boundary, where uniform points almost never fall (M1 review, finding H1).
+
+    When the benchmark has a disturbance set ``W``, both checks also test every vertex of
+    ``W`` (:func:`disturbance_vertices`); a state counts as a violation if the random
+    disturbance or any vertex leads outside (the ``_vertices`` rates, never below the
+    random ones). Counting successors outside S catches a set that is not contained in S
+    (successors that land in the set but outside S); the checks test the invariance of the
+    part of the set inside S, which is what safety needs, not containment in S itself.
+
+    When W is given, :func:`margin_search` then looks for the state that fails first under
+    a scaled W, starting from up to ``n_check`` of the tested states
+    (``disturbance_margin``; at most 1 is a counterexample to a worst-case claim).
+
+    ``n_check`` defaults to ``budget.options["n_check"]``, else 2,000. When no test point
+    lies in the set, only ``safe_set_fraction`` (0) is reported, and the run is marked
+    vacuous.
+
+    S is the safe set as specified (:func:`safe_box`); the task applies only when it lies
+    inside X.
+    """
+    res = outcome.result
+    if n_check is None:
+        n_check = int(ctx.budget.options.get("n_check", 2_000))
+    S = safe_box(benchmark)
+    R = evaluation_region(benchmark)
+    rng = ctx.rng("invariance-test")
+    pts = R.sample(rng, ctx.budget.n_test)
+    inside = np.asarray(res.contains(pts), bool)
+    out = {"safe_set_fraction": float(inside.mean())}
+    cand = pts[inside][:n_check]
+    if len(cand) == 0:
+        return out
+    V = disturbance_vertices(benchmark.noise.process, ctx.rng("invariance-vertices"))
+    bad, bad_v = _one_step(benchmark, res, S, cand, rng, V)
     out["invariance_violation_rate"] = bad / len(cand)
     if V is not None:
         out["invariance_violation_rate_vertices"] = bad_v / len(cand)
+    # boundary check: its own generator, so the uniform check above is unchanged
+    rng_b = ctx.rng("invariance-boundary")
+    edge = boundary_points(res.contains, pts[inside], pts[~inside], rng_b, n_check)
+    if len(edge):
+        bad, bad_v = _one_step(benchmark, res, S, edge, rng_b, V)
+        out["invariance_violation_rate_boundary"] = bad / len(edge)
+        if V is not None:
+            out["invariance_violation_rate_boundary_vertices"] = bad_v / len(edge)
+    if V is not None:
+        rng_m = ctx.rng("invariance-margin")
+        start = np.vstack([cand, edge]) if len(edge) else cand
+        out["disturbance_margin"] = margin_search(
+            benchmark, res, S, start, V, rng_m, n_start=n_check, region=R
+        )
     return out
+
+
+def _invariant_applies(b):
+    if not is_discrete_time(b):
+        return "needs a discrete-time system (no continuous-time one-step check yet)"
+    if b.spec.kind != "safety":
+        return f"needs a safety specification (entry has {b.spec.kind!r})"
+    problem = safe_set_problem(b)
+    if problem is not None:
+        return problem
+    if "U" not in b.sets:
+        return "needs an input set U"
+    return None
+
+
+def _invariant_vacuous(m):
+    if m.get("safe_set_fraction") == 0:
+        return "no test point in the set"
+    return None
+
+
+_INV_RATES = (
+    "invariance_violation_rate",
+    "invariance_violation_rate_vertices",
+    "invariance_violation_rate_boundary",
+    "invariance_violation_rate_boundary_vertices",
+)
+
+
+def _invariant_refuted(m):
+    bad = [f"{k} = {m[k]:.3g}" for k in _INV_RATES if m.get(k, 0) > 0]
+    if m.get("disturbance_margin", np.inf) <= 1:
+        bad.append(f"disturbance_margin = {m['disturbance_margin']:.3g}")
+    return ", ".join(bad) or None
 
 
 register_task(
@@ -268,10 +644,10 @@ register_task(
         "invariant_set",
         "a certified controlled invariant subset of the safe set of a safety specification",
         evaluate_invariant_set,
-        (
-            "safe_set_fraction",
-            "invariance_violation_rate",
-            "invariance_violation_rate_vertices",
-        ),
+        ("safe_set_fraction", *_INV_RATES, "disturbance_margin"),
+        applies=_invariant_applies,
+        capabilities=(Membership, StaticController),
+        vacuous=_invariant_vacuous,
+        refuted=_invariant_refuted,
     )
 )

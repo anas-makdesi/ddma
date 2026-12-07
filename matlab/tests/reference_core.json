@@ -814,7 +814,8 @@
  },
  "monotone_envelope": {
   "claim": {
-   "kind": "controlled_invariance"
+   "kind": "specification_satisfied",
+   "specification": "safety"
   },
   "status": "published",
   "confidence": 1.0,
@@ -849,7 +850,8 @@
  },
  "monotone_envelope_flipped": {
   "claim": {
-   "kind": "controlled_invariance"
+   "kind": "specification_satisfied",
+   "specification": "safety"
   },
   "status": "new_unproven",
   "confidence": 1.0,
@@ -1066,7 +1068,8 @@
  },
  "embedding_envelope": {
   "claim": {
-   "kind": "controlled_invariance"
+   "kind": "specification_satisfied",
+   "specification": "safety"
   },
   "status": "new_unproven",
   "confidence": 1.0,

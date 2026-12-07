@@ -407,13 +407,15 @@ def test_controller_and_envelope_guarantees(example):
     assert g.status == "published"
     X, U, Xn = example["X"], example["U"], example["Xn"]
     em = monotone_envelope(X, Xn, U, [0, 0], [0.01, 0.01], x_hi=[1, 1])
-    assert em.guarantee.claim.kind == "controlled_invariance"
+    c = em.guarantee.claim  # one claim key for every safety result (2026-12-07)
+    assert c.kind == "specification_satisfied" and c.specification == "safety"
     assert em.guarantee.sources[0].key == "makdesi2026synthesis"
     args = (0.5 * np.eye(2), 0.5 * np.eye(2), 0.3 * np.ones((2, 1)), 0.3 * np.ones((2, 1)))
     e0 = embedding_envelope(X, Xn, U, *args, x_lo=[0, 0], x_hi=[1, 1])
     e1 = embedding_envelope(X, Xn, U, *args, [0, 0], [0.01, 0.01], x_lo=[0, 0], x_hi=[1, 1])
     assert not e0.disturbed and e0.guarantee.status == "published"
     assert e1.disturbed and e1.guarantee.status == "new_unproven"
+    assert e0.guarantee.claim.kind == e1.guarantee.claim.kind == "specification_satisfied"
 
 
 # ----------------------------------------------------------------------------- harness and parity

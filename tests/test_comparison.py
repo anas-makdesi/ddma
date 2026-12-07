@@ -1,12 +1,15 @@
 """Comparison harness (roadmap M0.6): registry, runner, shared metrics, built-in methods."""
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from ddma import benchmarks
 from ddma import comparison as cmp
+from ddma.comparison import _tasks
+from ddma.core import Box as core_box
 
 
 @pytest.fixture(scope="module")
@@ -89,6 +92,45 @@ def test_lp_final_step_is_never_looser(quick):
         assert mu["lin_mono"] <= mu["all_matrix"] + 1e-12
 
 
+#: Built-in runs of the quick preset that certify an empty set (M1 review, H2): the
+#: embedding envelope finds no invariant box on these entries (not yet investigated).
+KNOWN_EMPTY = {
+    ("ddma.embedding_envelope", "acc2d_l4dc"),
+    ("ddma.embedding_envelope", "lorenz_tac"),
+    ("ddma.embedding_envelope", "lotka_volterra_2d"),
+    ("ddma.embedding_envelope", "thermal_two_zone"),
+}
+
+#: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
+#: coverage must update this table on purpose.
+OK_RUNS = {
+    "ddma.bounded_derivatives.all_matrix": 2,
+    "ddma.bounded_derivatives.growth": 2,
+    "ddma.bounded_derivatives.lin_growth": 2,
+    "ddma.bounded_derivatives.lin_mono": 2,
+    "ddma.bounded_derivatives.two_matrix": 2,
+    "ddma.growth_map": 2,
+    "ddma.minimal_simulating_map": 1,
+    "ddma.partitioned_simulating_map": 1,
+    "ddma.symbolic.monotone": 2,
+    "ddma.symbolic.bounded_derivatives": 5,
+    "ddma.symbolic.bounded_derivatives.estimated": 5,
+    "ddma.embedding_envelope": 7,
+    "ddma.monotone_envelope": 0,
+}
+
+
+def test_ok_runs_per_method(quick):
+    try:
+        import scipy  # noqa: F401
+    except ImportError:
+        pytest.skip("the estimated method needs SciPy")
+    builtin = {r.method for r in quick.runs if r.method.startswith("ddma.")}
+    assert builtin == set(OK_RUNS)
+    for name, n in OK_RUNS.items():
+        assert len([r for r in quick.ok() if r.method == name]) == n, name
+
+
 def test_invariant_sets_pass_the_one_step_check(quick):
     runs = quick.ok("invariant_set")
     assert runs
@@ -97,8 +139,17 @@ def test_invariant_sets_pass_the_one_step_check(quick):
         assert 0 <= m["safe_set_fraction"] <= 1
         if m["safe_set_fraction"] > 0:
             assert m["invariance_violation_rate"] == 0.0, r.method
+            assert m.get("invariance_violation_rate_boundary", 0.0) == 0.0, r.method
             if r.guarantee.kind == "deterministic":
                 assert m.get("invariance_violation_rate_vertices", 0.0) == 0.0, r.method
+                assert m.get("invariance_violation_rate_boundary_vertices", 0.0) == 0.0
+                assert m.get("disturbance_margin", np.inf) > 1, r.method
+        assert r.refuted is None, (r.method, r.benchmark, r.refuted)
+    # empty sets are labelled vacuous; only the known ones may be empty (M1 review, H2)
+    empty = {(r.method, r.benchmark) for r in runs if r.vacuous}
+    assert empty <= KNOWN_EMPTY, empty - KNOWN_EMPTY
+    for r in runs:
+        assert (r.vacuous == "no test point in the set") == (r.metrics["safe_set_fraction"] == 0)
     sym = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives"]
     assert all(r.metrics["safe_set_fraction"] > 0.1 for r in sym)
     for r in sym:
@@ -135,27 +186,45 @@ def test_flips():
     assert list(cmp.flips([[1, 0, 0], [0, 1, -1]], 2)) == [1, 1, -1]
 
 
-def _contractive(signs_x2=1.0):
-    """x+ = 0.5 x + 0.2 u + w on [0, 1]^2, u in [0, 1], |w| <= 0.01; safe: x <= 0.8."""
+def _contractive(signs_x2=1.0, lower_closed=False):
+    """x+ = 0.5 x + 0.2 u + w on X = [-0.1, 1]^2, u in [0, 1], |w| <= 0.01; safe set
+    [-0.1, 0.8]^2, inside X. X is invariant: every successor lies in [-0.06, 0.71]^2.
+
+    With ``lower_closed``: X = (-inf, 1]^2 and safe set (-inf, 0.8]^2, as in
+    [makdesi2026synthesis], Sec. 2.2 and 3; data and evaluation on X_data = [-0.1, 1]^2."""
     from ddma.benchmarks import Benchmark, Box, Source, Specification
     from ddma.core import DiscreteTimeSystem
 
     def f(x, u, w):
         return 0.5 * x + 0.2 * u + w
 
-    X, U = Box([0, 0], [1, 1]), Box([0], [1])
-    inf = np.inf
+    lo = -np.inf if lower_closed else -0.1
+    X, U = Box([lo, lo], [1, 1]), Box([0], [1])
+    X_data = Box([-0.1, -0.1], [1, 1])
     return Benchmark(
-        id="test_contractive",
+        id="test_contractive_lc" if lower_closed else "test_contractive",
         catalogue_id="T",
         title="test",
         system=DiscreteTimeSystem(f, X, U, disturbance=Box([-0.01] * 2, [0.01] * 2)),
-        sets={"X": X, "U": U},
-        spec=Specification("safety", {"safe": Box([-inf, -inf], [0.8, 0.8])}),
+        sets={"X": X, "U": U, "X_data": X_data},
+        spec=Specification("safety", {"safe": Box([lo, lo], [0.8, 0.8])}),
         tags={"monotone"},
         source=Source("makdesi2026synthesis", "test system"),
         setup={"data_law": "uniform"},
     )
+
+
+class _InX:
+    """A set restricted to the state set X of an entry."""
+
+    def __init__(self, env, b):
+        self.env, self.X = env, b.sets["X"]
+
+    def contains(self, x):
+        return np.asarray(self.env.contains(x), bool) & np.asarray(self.X.contains(x), bool)
+
+    def safe_input(self, x):
+        return self.env.safe_input(x)
 
 
 def test_envelopes_certify_non_empty_sound_sets():
@@ -168,24 +237,135 @@ def test_envelopes_certify_non_empty_sound_sets():
             w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
         ),
     )  # fmt: skip
+    # the monotone envelope needs a safe set without lower bounds (lower-closed), which a
+    # safe set inside a bounded X cannot be; X here is invariant (successors >= -0.06), so
+    # the lower bound -0.1 of the safe set is never reached and the envelope may drop it
+    name = "test.monotone_envelope_in_X"
+
+    @cmp.register(name, task="invariant_set", sources=[])
+    def _(b, ctx):
+        from ddma.invariance import monotone_envelope
+
+        X, U, Xn = ctx.data()
+        S, Us = b.spec.sets["safe"], b.sets["U"]
+        w = 0.01 * np.ones(2)
+        env = monotone_envelope(
+            X, Xn, U, -w, w, x_lo=np.full(2, -np.inf), x_hi=S.hi, u_lo=Us.lo, u_hi=Us.hi
+        )
+        # the envelope's part inside X is what is claimed here (X invariant); this is a
+        # test of the harness, not a published result
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _InX(env, b))
+
     try:
         res = cmp.compare(
             [b],
-            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
-            cmp.Budget(n_data=400, cells=10, n_test=5000),
+            [name, "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            cmp.Budget(n_data=400, cells=10, n_test=5000, options={"n_check": 500}),
             raise_errors=True,
         )
         assert all(r.status == "ok" for r in res.runs), [r.message for r in res.runs]
+        skipped = cmp.run_method("ddma.monotone_envelope", b)
+        assert skipped.status == "not_applicable" and "lower-closed" in skipped.message
         for r in res.runs:
             assert r.metrics["safe_set_fraction"] > 0.05, r.method
             assert r.metrics["invariance_violation_rate"] == 0.0, r.method
+            assert r.metrics["invariance_violation_rate_boundary_vertices"] == 0.0, r.method
+            assert r.metrics["disturbance_margin"] > 1.0, r.method
         emb = res.filter(method="ddma.embedding_envelope").runs[0]
         assert emb.guarantee.status == "new_unproven"  # robust version: ddma's own extension
-        mono = res.filter(method="ddma.monotone_envelope").runs[0]
-        assert mono.guarantee.status == "published"
+        assert res.filter(method=name).runs[0].guarantee.claim == "specification_satisfied"
+        assert emb.guarantee.claim == "specification_satisfied"  # from the core record
     finally:
         cmp.unregister_knowledge(b.id)
+        cmp.unregister(name)
     assert cmp.knowledge(b).signs is None
+
+
+def test_monotone_envelope_runs_on_a_lower_closed_safe_set():
+    # the real ddma.monotone_envelope through the harness: lower-closed X and safe set,
+    # measured on the entry's bounded data box, which the method never sees
+    b = _contractive(lower_closed=True)
+    J_lo = np.array([[0.5, 0.0, 0.2], [0.0, 0.5, 0.2]])
+    cmp.register_knowledge(
+        b.id,
+        lambda b: cmp.Knowledge(
+            signs=np.ones((2, 3), int), J_lo=J_lo, J_hi=J_lo,
+            w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
+        ),
+    )  # fmt: skip
+    try:
+        assert _tasks.evaluation_region(b) is not None
+        assert np.allclose(_tasks.evaluation_region(b).lo, -0.1)
+        assert np.allclose(_tasks.evaluation_region(b).hi, 0.8)
+        res = cmp.compare(
+            [b],
+            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            cmp.Budget(n_data=400, cells=10, n_test=5000, options={"n_check": 500}),
+            raise_errors=True,
+        )
+        by = {r.method: r for r in res.runs}
+        mono = by["ddma.monotone_envelope"]
+        assert mono.status == "ok", mono.message
+        assert mono.metrics["safe_set_fraction"] > 0.05
+        assert mono.metrics["invariance_violation_rate"] == 0.0
+        assert mono.metrics["invariance_violation_rate_boundary_vertices"] == 0.0
+        assert mono.metrics["disturbance_margin"] > 1.0
+        assert mono.guarantee.claim == "specification_satisfied"
+        for m in ("ddma.embedding_envelope", "ddma.symbolic.monotone"):
+            assert by[m].status == "not_applicable" and "bounded" in by[m].message, m
+    finally:
+        cmp.unregister_knowledge(b.id)
+
+
+class _LowerSet:
+    """{x <= c} (unbounded below) with the constant input u = 1."""
+
+    def __init__(self, c):
+        self.c = c
+
+    def contains(self, x):
+        return np.all(np.atleast_2d(x) <= self.c, axis=1)
+
+    def safe_input(self, x):
+        return np.array([1.0])
+
+
+def test_an_unsound_lower_set_is_caught_on_a_narrow_evaluation_box():
+    # {x <= 0.3} with u = 1 is not invariant: x = 0.3 goes to 0.35 + w. The evaluation box
+    # ends at 0.2, below the set's boundary; the finite bound 0.8 of the safe set is kept,
+    # so the boundary is still sampled
+    b = _contractive(lower_closed=True)
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [0.2, 0.2])})
+    R = _tasks.evaluation_region(b)
+    assert np.allclose(R.lo, -0.1) and np.allclose(R.hi, 0.8)
+    name = "test.unsound_lower_set"
+
+    @cmp.register(name, task="invariant_set", sources=[])
+    def _(b, ctx):
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(0.3))
+
+    try:
+        res = cmp.compare(
+            [b], [name], cmp.Budget(n_data=100, n_test=5000, options={"n_check": 500}),
+            raise_errors=True,
+        )  # fmt: skip
+        m = res.runs[0].metrics
+        assert m["invariance_violation_rate_boundary"] > 0.5
+        assert m["disturbance_margin"] <= 1.0
+        assert res.runs[0].refuted
+    finally:
+        cmp.unregister(name)
+
+
+def test_an_unbounded_safe_set_needs_an_evaluation_box():
+    b = _contractive(lower_closed=True)
+    b = replace(b, sets={k: v for k, v in b.sets.items() if k != "X_data"})
+    assert _tasks.evaluation_region(b) is None
+    assert "evaluation box" in _tasks.safe_set_problem(b)
+    # an evaluation box but no bounded data domain: refused, not an error at run time
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [1, 1])})
+    assert _tasks.evaluation_region(b) is not None
+    assert "data domain" in _tasks.safe_set_problem(b)
 
 
 class _Ball:
@@ -214,7 +394,7 @@ def test_register_a_method_with_a_non_box_set_and_a_probabilistic_guarantee():
         )
         def _(b, ctx):
             X, U, Xn = ctx.data(10)
-            g = cmp.GuaranteeSummary("controlled_invariance", confidence=0.99)
+            g = cmp.GuaranteeSummary("specification_satisfied", confidence=0.99)
             return cmp.Outcome(g, _Ball([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")
 
         res = cmp.compare(["acc2d_l4dc", "lorenz_tac"], [name])
@@ -258,8 +438,8 @@ def test_guarantee_summary_kinds():
     assert G("none").kind == "none"
     assert G("model_containment").kind == "deterministic"
     assert G("value_bounds", confidence=0.9).kind == "probabilistic"
-    assert G("controlled_invariance", conditional=True).kind == "conditional"
-    assert G("controlled_invariance", confidence=None).kind == "conditional"
+    assert G("specification_satisfied", conditional=True).kind == "conditional"
+    assert G("specification_satisfied", confidence=None).kind == "conditional"
     assert G("x").status == "new_unproven"
     assert G("x", sources=(cmp.Citation("k"),)).status == "published"
 
@@ -349,7 +529,7 @@ def test_a_set_larger_than_the_safe_set_is_caught():
 
         @cmp.register(name, task="invariant_set", sources=[])
         def _(b, ctx):
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _Everything(b.sets["U"].lo), {}, "everything")
 
         (run,) = cmp.compare(["acc2d_l4dc"], [name]).runs
@@ -405,7 +585,7 @@ def test_vertex_rate_is_never_below_the_random_rate_for_a_non_convex_set():
 
             S, U = safe_box(b), b.sets["U"]
             c = (S.lo[0] + S.hi[0]) / 2
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _Gap(S, (U.lo + U.hi) / 2, (c - 1e-3, c + 1e-3)), {}, "gap")
 
         (run,) = cmp.compare(["lorenz_tac"], [name]).runs
@@ -471,7 +651,7 @@ def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
             from ddma.comparison._tasks import safe_box
 
             U = b.sets["U"]
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _SafeBox(safe_box(b), (U.lo + U.hi) / 2), {}, "box")
 
         (run,) = cmp.compare(["lorenz_tac"], [name]).runs
@@ -511,3 +691,342 @@ def test_knowledge_jacobian_bounds_hold_on_the_entry(bid):
         assert np.all(col >= k.J_lo[:, j] - 1e-6) and np.all(col <= k.J_hi[:, j] + 1e-6)
     if bid == "nonlinear_chain_10d_open":
         assert k.J_lo[0, n - 1] == k.J_hi[0, n - 1] == 0 == k.J_lo[n - 1, 0] == k.J_hi[n - 1, 0]
+
+
+# ----------------------------------------------------------------------------- M1 review (H1)
+
+
+def test_boundary_points_lie_on_the_boundary():
+    from ddma.comparison._tasks import boundary_points
+
+    def disc(x):
+        return np.sum(np.atleast_2d(x) ** 2, axis=1) <= 1.0
+
+    rng = np.random.default_rng(0)
+    pts = rng.uniform(-2, 2, (4000, 2))
+    inside = disc(pts)
+    e = boundary_points(disc, pts[inside], pts[~inside], rng, 500)
+    assert e.shape == (500, 2) and np.all(disc(e))
+    r = np.linalg.norm(e, axis=1)
+    assert np.all(r <= 1.0) and np.all(r > 1.0 - 6e-6)  # 20 halvings of <= 4 sqrt(2)
+    assert boundary_points(disc, pts[inside], pts[:0], rng, 10).shape == (0, 2)
+
+
+def _register_shrunk_w_symbolic(name, scale):
+    """ddma.symbolic.bounded_derivatives with W scaled by ``scale`` (unsound below 1)."""
+    from ddma import BoundedDerivativeModel
+    from ddma.comparison import _builtin
+
+    @cmp.register(name, task="invariant_set", sources=[], replace_existing=True)
+    def _(b, ctx):
+        k = cmp.knowledge(b)
+        n = b.system.n_x
+
+        def model(X, U, Xn, joint):
+            return BoundedDerivativeModel.from_data(
+                X, U, Xn, joint, k.J_lo[:, :n], k.J_hi[:, :n], k.J_lo[:, n:], k.J_hi[:, n:],
+                scale * k.w_lo, scale * k.w_hi, features=k.features, method="growth",
+            )  # fmt: skip
+
+        res, m = _builtin._symbolic(b, ctx, model)
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, m, "cells")
+
+
+def test_a_set_that_ignores_the_disturbance_is_refuted():
+    # M1 review, H1: on lorenz_tac a symbolic set built with W = 0 is larger than the sound
+    # one and passes the uniform checks (random and vertex w), since it fails only within
+    # about |W| of its boundary; the boundary check and the margin search find it
+    names = {"test.w1": 1.0, "test.w0": 0.0}
+    try:
+        for name, scale in names.items():
+            _register_shrunk_w_symbolic(name, scale)
+        res = cmp.compare(["lorenz_tac"], list(names))
+        sound, unsound = (res.filter(method=n).runs[0] for n in names)
+        assert sound.status == unsound.status == "ok"
+        assert unsound.metrics["safe_set_fraction"] > sound.metrics["safe_set_fraction"]
+        assert unsound.metrics["invariance_violation_rate_vertices"] == 0.0  # blind spot
+        assert unsound.metrics["disturbance_margin"] <= 1.0
+        assert unsound.refuted and "disturbance_margin" in unsound.refuted
+        assert "refuted" in unsound.guarantee_label()
+        assert sound.metrics["disturbance_margin"] > 1.0 and sound.refuted is None
+        assert res.as_dicts()[1]["refuted"] == unsound.refuted
+    finally:
+        for name in names:
+            cmp.unregister(name)
+
+
+# ---------------------------------------------------- M1 review (H2, H7, H11, H12, H15)
+
+
+class _Unbounded:
+    def bounds(self, z):
+        z = np.atleast_2d(z)
+        return np.full((len(z), 1), -np.inf), np.full((len(z), 1), np.inf)
+
+
+class _Empty:
+    def contains(self, x):
+        return np.zeros(np.atleast_2d(x).shape[0], bool)
+
+    def safe_input(self, x):
+        return None
+
+
+def test_vacuous_and_refuted_results_are_labelled():
+    names = ("test.unbounded", "test.empty", "test.shrunk_w_label")
+    try:
+
+        @cmp.register(names[0], task="model", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), _Unbounded())
+
+        @cmp.register(names[1], task="invariant_set", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Empty())
+
+        @cmp.register(names[2], task="model", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), _ShrunkW(b))
+
+        res = cmp.compare(["scalar_map_tac", "acc2d_l4dc"], list(names))
+        unb = res.filter(method=names[0], benchmark="scalar_map_tac").runs[0]
+        assert unb.metrics["soundness_rate"] == 1.0  # sound, but says nothing
+        assert unb.vacuous == "bounded at no test point" and unb.refuted is None
+        emp = res.filter(method=names[1], benchmark="acc2d_l4dc").runs[0]
+        assert emp.vacuous == "no test point in the set"
+        assert "vacuous: no test point in the set" in emp.guarantee_label()
+        shr = res.filter(method=names[2], benchmark="scalar_map_tac").runs[0]
+        assert shr.refuted and "soundness_rate_vertices" in shr.refuted
+        md = res.to_markdown()
+        assert "vacuous: bounded at no test point" in md and "refuted:" in md
+        # a probabilistic guarantee is not "refuted" by a nonzero rate
+        g = cmp.GuaranteeSummary("model_containment", confidence=0.9)
+        assert replace(shr, guarantee=g).refuted is None
+    finally:
+        for n in names:
+            cmp.unregister(n)
+
+
+def test_task_applicability_comes_before_the_method():
+    # M1 review, H7: a method with the default "applies" is skipped (not an error) where
+    # its task cannot be evaluated: continuous time, finite sets, maps vs systems
+    names = ("test.any_set", "test.any_model")
+    try:
+
+        @cmp.register(names[0], task="invariant_set", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Empty())
+
+        @cmp.register(names[1], task="model", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), _Unbounded())
+
+        res = cmp.compare(methods=list(names))
+        assert not [r for r in res.runs if r.status == "error"], [
+            (r.method, r.benchmark, r.message) for r in res.runs if r.status == "error"
+        ]
+        by = {(r.method, r.benchmark): r for r in res.runs}
+        for bid in ("vehicle_ct_saoud", "dcdc_boost"):
+            r = by[(names[0], bid)]
+            assert r.status == "not_applicable" and r.message.startswith("task 'invariant_set'")
+        assert by[(names[1], "acc2d_l4dc")].status == "not_applicable"
+        assert by[(names[1], "scalar_map_tac")].status == "ok"
+    finally:
+        for n in names:
+            cmp.unregister(n)
+
+
+def test_missing_capabilities_and_raising_applies():
+    names = ("test.no_bounds", "test.none", "test.bad_applies")
+    try:
+
+        @cmp.register(names[0], task="model", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), object())
+
+        @cmp.register(names[1], task="invariant_set", sources=[])
+        def _(b, ctx):
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), None)
+
+        @cmp.register(names[2], task="model", sources=[], applies=lambda b: 1 / 0)
+        def _(b, ctx):
+            raise AssertionError("not reached")
+
+        res = cmp.compare(["scalar_map_tac", "acc2d_l4dc"], list(names))
+        r0 = res.filter(method=names[0], benchmark="scalar_map_tac").runs[0]
+        assert r0.status == "ok" and "BoxBounds" in r0.message
+        assert r0.vacuous == "the result lacks BoxBounds"
+        assert "soundness_rate" not in r0.metrics
+        r1 = res.filter(method=names[1], benchmark="acc2d_l4dc").runs[0]
+        assert r1.status == "ok" and "Membership" in r1.message and "StaticController" in r1.message
+        r2 = res.filter(method=names[2], benchmark="scalar_map_tac").runs[0]
+        assert r2.status == "error" and "ZeroDivisionError" in r2.message
+    finally:
+        for n in names:
+            cmp.unregister(n)
+
+
+def test_budget_is_hashable():
+    a = cmp.Budget(options={"margin": 0.01, "cells": [1, 2]})
+    b = cmp.Budget(options={"cells": [1, 2], "margin": 0.01})
+    assert a == b and hash(a) == hash(b)
+    assert len({a, b, cmp.Budget()}) == 2
+    c = cmp.Budget(options={"m": {"a": 1, "b": 2}, 1: 0})
+    assert hash(c) == hash(cmp.Budget(options={1: 0, "m": {"b": 2, "a": 1}}))
+
+
+def test_command_line_shows_skipped_runs(tmp_path):
+    from ddma.comparison.__main__ import main
+
+    md = tmp_path / "t.md"
+    args = ["--benchmarks", "acc2d_l4dc", "--methods", "ddma.growth_map", "--markdown", str(md)]
+    assert main(args) == 0 and "not_applicable" not in md.read_text()
+    assert main([*args, "--show-skipped"]) == 0 and "not_applicable" in md.read_text()
+
+
+# --------------------------------------------------------------------- M1 review (H4, H5, H9)
+
+
+def test_builtin_summaries_agree_with_the_core_guarantees(quick):
+    # M1 review, H4: the table's summary is built from the core guarantee of the object
+    # the run returns; the symbolic controllers keep the shared claim key (M0 call 2)
+    done = set()
+    for r in quick.ok():
+        if r.method in done or not r.method.startswith("ddma."):
+            continue
+        done.add(r.method)
+        b = benchmarks.get(r.benchmark)
+        out = cmp.get_method(r.method).run(b, cmp.Context(b, r.budget))
+        res = out.result
+        # the core object: a controller (CellSet), a wrapped model, or the result itself
+        from ddma.comparison import _builtin as bi
+
+        unwrap = {bi.CellSet: "controller", bi._MapBounds: "model", bi._Scalar: "m"}
+        obj = getattr(res, unwrap[type(res)]) if type(res) in unwrap else res
+        core = obj.guarantee
+        expected = cmp.GuaranteeSummary.from_guarantee(core)
+        assert out.guarantee == expected, r.method
+    assert len(done) == len(OK_RUNS) - 1  # every built-in with an ok run (not monotone_envelope)
+
+
+def test_estimated_bounds_make_the_returned_object_conditional(quick):
+    est = [r for r in quick.ok() if r.method == "ddma.symbolic.bounded_derivatives.estimated"]
+    if not est:
+        pytest.skip("needs SciPy")
+    for r in est:
+        g = r.guarantee
+        assert g.kind == "conditional" and g.confidence is None
+        assert "growth_inequality" in g.assumptions
+        assert {"R-0008", "R-0015"} <= set(g.results)
+    emb = [r for r in quick.ok() if r.method == "ddma.embedding_envelope"]
+    assert all(r.guarantee.relation is None for r in emb)  # no abstraction is built
+
+
+def test_from_guarantee_reads_the_whole_chain():
+    from ddma.core import Assumption, Citation, ControlledInvariance, Guarantee, ModelContainment
+
+    a = Assumption(
+        "x", "test", certified=False, source=Citation("k1", "Prop. 1"), results=("R-0008",)
+    )
+    inner = Guarantee(ModelContainment(), assumptions=(a,), sources=(Citation("k2", "Thm. 1"),),
+                      results=("R-0001",))  # fmt: skip
+    outer = Guarantee(ControlledInvariance(), sources=(Citation("k3", "Thm. 2"),),
+                      depends_on=(inner,), status="new_unproven", results=("R-0002",))  # fmt: skip
+    g = cmp.GuaranteeSummary.from_guarantee(outer)
+    assert g.results == ("R-0002", "R-0001", "R-0008")
+    assert [c.key for c in g.sources] == ["k3", "k2", "k1"]
+    assert g.assumptions == ("x",) and g.kind == "conditional" and g.unproven
+
+
+def test_seeds_give_one_row_per_method_with_a_spread():
+    res = cmp.compare(["scalar_map_tac"], ["ddma.partitioned_simulating_map"], seeds=[0, 1, 2])
+    assert [r.budget.seed for r in res.runs] == [0, 1, 2]
+    header, rows = res.table("model", "scalar_map_tac")
+    assert len(rows) == 1
+    mu = rows[0][header.index("mu")]
+    vals = [r.metrics["mu"] for r in res.runs]
+    assert isinstance(mu, cmp.Spread) and mu.n == 3
+    assert mu.min == min(vals) and mu.max == max(vals) and mu.median == float(np.median(vals))
+    assert rows[0][header.index("n_samples")].median == 10_000  # counts stay integers
+    assert "[" in res.to_markdown()
+
+
+def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
+    b = benchmarks.get("thermal_two_zone")
+    k = cmp.knowledge(b)
+    s = b.system
+    np.testing.assert_array_equal(k.J_lo, np.hstack([s.A, s.B]))
+    np.testing.assert_array_equal(k.J_hi, k.J_lo)
+    W, E = b.noise.process, np.asarray(s.E)
+    for w in W.sample(np.random.default_rng(0), 200):  # E w lies in the box
+        assert np.all(k.w_lo <= E @ w + 1e-12) and np.all(E @ w <= k.w_hi + 1e-12)
+    np.testing.assert_allclose(k.w_hi, np.abs(E) @ W.hi)  # tight (W is symmetric here)
+    assert cmp.knowledge(benchmarks.get("acc_force_ifac")).excluded
+    r = cmp.run_method("ddma.symbolic.monotone", "acc_force_ifac")
+    assert r.status == "not_applicable"  # the task refuses it first: safe set not in X
+
+
+def test_several_seeds_keep_failures_and_odd_values_visible():
+    name = "test.flaky"
+    try:
+
+        @cmp.register(name, task="model", sources=[])
+        def _(b, ctx):
+            if ctx.budget.seed == 1:
+                raise RuntimeError("seed 1 fails")
+            m = {
+                "n_samples": 5,
+                "flag": ctx.budget.seed == 0,
+                "x": np.nan if ctx.budget.seed else 2.0,
+            }
+            return cmp.Outcome(None, _Unbounded(), m)
+
+        res = cmp.compare(["scalar_map_tac"], [name], seeds=[0, 1, 2])
+        assert "ok 2/3, error 1/3" in res.coverage()
+        header, (row,) = res.table("model", "scalar_map_tac")
+        assert "ok in 2/3 runs" in row[-1]
+        assert row[header.index("flag")] == "varies"
+        x = row[header.index("x")]
+        assert x.n == 1 and x.median == 2.0 and "(n = 1)" in str(x)
+        res.to_markdown()  # no error with a run without a guarantee
+        with pytest.raises(ValueError):
+            cmp.compare(["scalar_map_tac"], [name], seeds=[])
+    finally:
+        cmp.unregister(name)
+
+
+def test_estimated_bounds_keep_the_sparsity_prior(quick):
+    est = [
+        r
+        for r in quick.ok()
+        if r.method == "ddma.symbolic.bounded_derivatives.estimated" and r.benchmark == "lorenz_tac"
+    ]
+    if not est:
+        pytest.skip("needs SciPy")
+    assert set(est[0].guarantee.assumptions) == {"growth_inequality", "sparsity"}
+
+
+def test_linear_entry_with_a_distribution_only_gets_no_knowledge():
+    from dataclasses import replace as dc_replace
+
+    from ddma.core import Uncertainty
+
+    b = benchmarks.get("thermal_two_zone")
+    s = dc_replace(b.system, disturbance=Uncertainty(distribution="gaussian"))
+    k = cmp.knowledge(dc_replace(b, id="thermal_gauss", system=s))
+    assert k.J_lo is None and k.w_lo is None
+
+
+def test_a_safe_set_outside_X_is_refused():
+    # maintainer's decision (2026-12-07): the safe set lies inside X, successors are tested
+    # against the safe set as specified
+    from dataclasses import replace as dc_replace
+
+    from ddma.benchmarks import Box, Specification
+
+    b = _contractive()
+    wide = dc_replace(b, spec=Specification("safety", {"safe": Box([-1, -1], [0.8, 0.8])}))
+    r = cmp.run_method("ddma.embedding_envelope", wide)
+    assert r.status == "not_applicable" and "not inside X" in r.message
+    for bid in ("acc_force_ifac",):  # safe set unbounded below, X bounded
+        assert "not inside X" in cmp.run_method("ddma.symbolic.monotone", bid).message
