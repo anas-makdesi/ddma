@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md.",
   "kinds": [
     {
       "key": "simulation",
@@ -26,7 +26,8 @@
         }
       ],
       "transfer_conditions": "",
-      "results": []
+      "results": [],
+      "stochastic": false
     },
     {
       "key": "alternating_simulation",
@@ -68,7 +69,8 @@
       "transfer_conditions": "",
       "results": [
         "R-0004"
-      ]
+      ],
+      "stochastic": false
     },
     {
       "key": "feedback_refinement",
@@ -93,7 +95,8 @@
       "transfer_conditions": "",
       "results": [
         "R-0007"
-      ]
+      ],
+      "stochastic": false
     },
     {
       "key": "upper_alternating_simulation",
@@ -120,7 +123,8 @@
       "transfer_conditions": "lower-closed specifications only, relaxed to Omega_eps(phi); refinement needs U_c in U_1 (Saoud et al. 2026, Thm. 1); the negative transfer is stated for complete pairs (text after Thm. 2)",
       "results": [
         "R-0009"
-      ]
+      ],
+      "stochastic": false
     },
     {
       "key": "upper_simulation",
@@ -143,7 +147,8 @@
         }
       ],
       "transfer_conditions": "lower-closed specifications only, relaxed to Omega_eps(phi) (Saoud et al. 2026, Prop. 4); the source states Def. 4 as a proof tool for Thm. 1",
-      "results": []
+      "results": [],
+      "stochastic": false
     },
     {
       "key": "stochastic_simulation",
@@ -167,7 +172,8 @@
         }
       ],
       "transfer_conditions": "probabilities of events up to epsilon and 1 - (1 - delta)^(N+1) over horizon N, not exact verification (Haesaert et al. 2017, Thm. 3)",
-      "results": []
+      "results": [],
+      "stochastic": true
     },
     {
       "key": "behaviour_inclusion",
@@ -190,7 +196,8 @@
         }
       ],
       "transfer_conditions": "",
-      "results": []
+      "results": [],
+      "stochastic": false
     }
   ]
 }

@@ -195,6 +195,15 @@ class RectangularPartition:
         return lo, hi
 
     # ------------------------------------------------------------------ partition protocol
+    def covers(self, x) -> np.ndarray:
+        """Per row of ``x``: whether some cell contains it, i.e. whether it lies in the closed
+        box [lo, hi] (the cells cover the box). Optional member of
+        :class:`ddma.core.Partition`. Points of another dimension raise ValueError."""
+        Z = np.atleast_2d(np.asarray(x, dtype=float))
+        if Z.shape[1] != self.ndim:
+            raise ValueError(f"points have dimension {Z.shape[1]}, partition has {self.ndim}")
+        return self.contains(Z)
+
     def index_of(self, x) -> np.ndarray:
         """Flat cell index (C order) of each point of ``x`` (N, n); points outside
         [lo, hi] raise ValueError. Protocol :class:`ddma.core.Partition`."""

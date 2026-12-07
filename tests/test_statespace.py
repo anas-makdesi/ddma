@@ -156,18 +156,18 @@ def test_continuous_time_sampling():
     S = ContinuousTimeSystem(lambda x, u, w: -x + u, one, one, name="decay")
     assert isinstance(S, VectorField) and isinstance(S.time, ContinuousTime)
     np.testing.assert_allclose(S.rhs([0.5], [0.0]), [-0.5])
-    T = S.sample(0.5, substeps=20)
+    T = S.discretize(0.5, substeps=20)
     assert isinstance(T, DiscreteTimeSystem) and T.time == DiscreteTime(period=0.5)
     x, u = np.array([[0.8], [-0.4]]), np.array([[0.1], [0.3]])
     exact = np.exp(-0.5) * x + (1 - np.exp(-0.5)) * u
     np.testing.assert_allclose(T.step(x, u), exact, atol=1e-9)
     np.testing.assert_allclose(rk4_step(lambda a, b, c: -a + b, x, u, None, 0.5, 20), T.step(x, u))
     with pytest.raises(ValueError, match="positive"):
-        S.sample(0.0)
+        S.discretize(0.0)
     # a continuous-time linear system: rhs, and sampling through the same integrator
     Lc = LinearSystem([[-1.0]], [[1.0]], one, one, time=ContinuousTime())
     np.testing.assert_allclose(Lc.rhs([0.5], [0.0]), [-0.5])
-    np.testing.assert_allclose(Lc.sample(0.5, 20).step(x, u), T.step(x, u))
+    np.testing.assert_allclose(Lc.discretize(0.5, 20).step(x, u), T.step(x, u))
     with pytest.raises(TypeError, match="discrete time"):
         Lc.successor_box([[0.0]], [[1.0]], [[0.0]], [[1.0]])
     with pytest.raises(TypeError, match="continuous time"):
@@ -185,7 +185,7 @@ def test_linear_outputs_and_checks():
     # C != I, D = 0: H(x) = C x; the output space stays unset through conversions
     Lc = LinearSystem(-np.eye(2), B, X, U, C=[[1.0, 0.0]], time=ContinuousTime())
     np.testing.assert_allclose(Lc.output_map(np.array([[0.3, 0.4]])), [[0.3]])
-    assert Lc.output_space is None and Lc.sample(0.1).output_space is None
+    assert Lc.output_space is None and Lc.discretize(0.1).output_space is None
     # C = I and D = 0 given explicitly: outputs are the states, as with the defaults
     assert LinearSystem(A, B, X, U, C=np.eye(2), D=np.zeros((2, 1))).output_space == X
     with pytest.raises(ValueError, match="give E"):

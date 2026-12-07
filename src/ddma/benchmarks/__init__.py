@@ -29,7 +29,17 @@ from . import (
     unicycle_mpc,
     vehicle_saoud,
 )
-from ._record import Benchmark, Box, FiniteSet, Noise, Source, Specification, System
+from ._record import (
+    Benchmark,
+    Box,
+    FiniteSet,
+    Noise,
+    Source,
+    Specification,
+    System,
+    register_spec_kind,
+    spec_kinds,
+)
 
 _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "acc2d_l4dc": acc2d_l4dc.benchmark,
@@ -83,4 +93,6 @@ __all__ = [
     "all_benchmarks",
     "get",
     "ids",
+    "register_spec_kind",
+    "spec_kinds",
 ]

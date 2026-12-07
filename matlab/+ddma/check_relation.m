@@ -9,8 +9,10 @@ function rep = check_relation(a, sim, varargin)
 %   uniform samples; every successor must be related to a successor of x_a) or of simulation
 %   (concrete on the left, with the initial-state start condition). It can refute a
 %   relation, never prove one; for alternating simulation only the interface's answers are
-%   played, so 'refuted' refutes the relation together with its interface. a.abstract needs the handles enabled and successors
-%   (ddma.as_abstraction gives them). 'abstract_inputs' = [] plays all enabled inputs.
+%   played, so 'refuted' refutes the relation together with its interface. a.abstract needs
+%   the handles enabled and successors (ddma.as_abstraction gives them). 'abstract_inputs'
+%   = [] plays all enabled inputs. A registered kind brings its own falsifier as a field
+%   play.(left), a handle rep = play(a, sim, opts) (ddma.register_relation_kind).
 %   rep: kind, left, n_pairs, n_moves, skipped, n_violations (output, start, move,
 %   not_enabled), counterexamples (struct array), refuted. Python ddma.core.check_relation.
 d = struct('n', 100, 'states', [], 'abstract_inputs', [], 'concrete_inputs', 1, ...
@@ -18,6 +20,11 @@ d = struct('n', 100, 'states', [], 'abstract_inputs', [], 'concrete_inputs', 1, 
 o = ddma.internal.name_values(d, varargin);
 r = a.relation;
 if isempty(r), error('ddma:check_relation', 'the abstraction states no relation to check'); end
+k = ddma.relation_kind(r.kind);
+if isfield(k, 'play') && isstruct(k.play) && isfield(k.play, r.left)
+    rep = k.play.(r.left)(a, sim, o);  % the kind's own falsifier (Python RelationKind.play)
+    return
+end
 played = (strcmp(r.kind, 'alternating_simulation') && strcmp(r.left, 'abstract')) || ...
          (strcmp(r.kind, 'simulation') && strcmp(r.left, 'concrete'));
 if ~played

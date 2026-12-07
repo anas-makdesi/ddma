@@ -42,6 +42,8 @@ if isfield(S, 'w_lo')
     dlo = S.w_lo(:)'; dhi = S.w_hi(:)';
     if isscalar(dlo), dlo = repmat(dlo, 1, nx); dhi = repmat(dhi, 1, nx); end
     W = ddma.uncertainty('support', ddma.box(dlo, dhi));
+elseif isfield(S, 'state_space') && isfield(S, 'disturbance')
+    W = S.disturbance;  % a system record as the model (e.g. ddma.linear_system): its own W
 end
 if nargin < 3 || isempty(sys)
     sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', Uset, ...
@@ -66,7 +68,7 @@ end
 st = ''; if ~is_fit, st = 'new_unproven'; end
 tdata.output_name = 'abstract_state';
 tsymb = ddma.system_record('state_space', Q, 'input_space', ddma.index_set(prod(A.shapeU)), ...
-    'name', 'T_symb', 'class', 'FiniteSystem');
+    'name', 'T_symb', 'class', 'GridFiniteSystem');
 % finite dynamics capability (M1.1b): enab(q) and Delta(q, p), read from A and S (1-based)
 tsymb.enabled = @(q) ddma.internal.symb_dynamics(A, S, 'enabled', q);
 tsymb.successors = @(q, p) ddma.internal.symb_dynamics(A, S, 'successors', q, p);

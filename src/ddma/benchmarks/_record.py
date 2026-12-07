@@ -21,13 +21,43 @@ from typing import Any
 import numpy as np
 
 from ..core import sets as _core_sets
+from ..core.guarantees import Citation
 from ..core.maps import SetValuedMap
 from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
+from ..core.systems import System as _CoreSystem
 from ..core.timedomain import DiscreteTime, is_continuous_time
 
 TIME_DOMAINS = ("discrete", "continuous", "map")
+#: the built-in specification kinds; :func:`register_spec_kind` adds others
 SPEC_KINDS = ("none", "safety", "reach_avoid", "assume_guarantee", "ltl")
 STATUSES = ("verified", "partial")
+
+_SPEC_KINDS: dict[str, str] = {
+    "none": "a model-fitting benchmark (no specification)",
+    "safety": 'stay in sets["safe"]; the maximal controlled invariant set is sought',
+    "reach_avoid": 'reach sets["target"] while avoiding sets["avoid"]',
+    "assume_guarantee": 'if the environment stays in sets["assumption"], keep the state in '
+    'sets["guarantee"]',
+    "ltl": "the formula over the named sets",
+}
+
+
+def register_spec_kind(kind: str, description: str) -> str:
+    """Add a specification kind (open registry, M1 review D4), e.g. a PCTL formula for a
+    stochastic entry. ``description`` says in one sentence what the kind asks and which
+    named sets it reads. Re-registering a kind with another description raises. Returns
+    ``kind``."""
+    if not kind or not description:
+        raise ValueError("a specification kind needs a name and a description")
+    if kind in _SPEC_KINDS and _SPEC_KINDS[kind] != description:
+        raise ValueError(f"specification kind {kind!r} is already registered")
+    _SPEC_KINDS[kind] = description
+    return kind
+
+
+def spec_kinds() -> dict[str, str]:
+    """All registered specification kinds with their description."""
+    return dict(_SPEC_KINDS)
 
 
 def _deep_freeze(value):
@@ -52,6 +82,18 @@ Box = _core_sets.Box
 FiniteSet = _core_sets.FiniteSet
 
 _SYSTEM_TYPES = (DiscreteTimeSystem, ContinuousTimeSystem, LinearSystem, SetValuedMap)
+
+
+def _is_static_map(system) -> bool:
+    """A static map (data pairs, no time): it has a ``domain`` and no state space."""
+    return isinstance(system, SetValuedMap) or (
+        hasattr(system, "domain") and not hasattr(system, "state_space")
+    )
+
+
+def _accepted(system) -> bool:
+    """Any system of the core signature (:class:`ddma.core.System`) or a static map."""
+    return isinstance(system, _CoreSystem) or _is_static_map(system)
 
 
 def System(
@@ -223,31 +265,42 @@ class Noise:
 class Specification:
     """What is to be enforced or computed on the benchmark.
 
-    ``kind`` is one of ``"none"`` (a model-fitting benchmark), ``"safety"`` (stay in
-    ``sets["safe"]``; the maximal controlled invariant set is sought), ``"reach_avoid"``
-    (reach ``sets["target"]`` avoiding ``sets["avoid"]``), ``"assume_guarantee"`` (if the
+    ``kind`` is a registered specification kind (:func:`spec_kinds`); built in are
+    ``"none"`` (a model-fitting benchmark), ``"safety"`` (stay in ``sets["safe"]``; the
+    maximal controlled invariant set is sought), ``"reach_avoid"`` (reach
+    ``sets["target"]`` avoiding ``sets["avoid"]``), ``"assume_guarantee"`` (if the
     environment stays in ``sets["assumption"]``, keep the state in ``sets["guarantee"]``) and
-    ``"ltl"`` (``formula`` over the named ``sets``).
+    ``"ltl"`` (``formula`` over the named ``sets``); :func:`register_spec_kind` adds others.
+    ``sets`` holds any sets (``SetLike``), boxes today.
     """
 
     kind: str
-    sets: Mapping[str, Box] = field(default_factory=dict)
+    sets: Mapping[str, Any] = field(default_factory=dict)
     formula: str | None = None
     description: str = ""
 
     def __post_init__(self):
-        if self.kind not in SPEC_KINDS:
-            raise ValueError(f"kind must be one of {SPEC_KINDS}, got {self.kind!r}")
+        if self.kind not in _SPEC_KINDS:
+            raise ValueError(
+                f"kind must be one of {sorted(_SPEC_KINDS)} (register_spec_kind adds one), "
+                f"got {self.kind!r}"
+            )
         object.__setattr__(self, "sets", _frozen(self.sets))
 
 
 @dataclass(frozen=True)
-class Source:
-    """Where an entry comes from: a key of ``docs/references.bib`` and the place in it."""
+class Source(Citation):
+    """Where an entry comes from: a :class:`ddma.core.Citation` (a key of
+    ``docs/references.bib`` and the place in it) with free-text ``notes`` (M1 review D10:
+    one citation record for the core and the benchmarks)."""
 
-    key: str
-    location: str
     notes: str = ""
+
+    def to_dict(self) -> dict:
+        """Plain-data form: the citation's fields and the notes."""
+        out = super().to_dict()
+        out["notes"] = self.notes
+        return out
 
 
 @dataclass(frozen=True)
@@ -261,7 +314,10 @@ class Benchmark:
     - ``system``: the dynamics, a core record (roadmap M1.5):
       :class:`~ddma.core.DiscreteTimeSystem`, :class:`~ddma.core.ContinuousTimeSystem`,
       :class:`~ddma.core.LinearSystem` or, for a static map, a
-      :class:`~ddma.core.SetValuedMap`. It holds the state and input spaces, the
+      :class:`~ddma.core.SetValuedMap`; since the M1 review (D4) any system of the core
+      signature :class:`ddma.core.System` (for example a Markov system or a hybrid
+      automaton of another package) or static map with a ``domain``. It holds the state and
+      input spaces, the
       disturbance :math:`W` (``system.disturbance``) and any measurement noise.
     - ``sets``: named sets. ``"X"`` and ``"U"`` are the state and input sets of the source
       (views of ``system.state_space`` and ``system.input_space``; a static map has
@@ -304,10 +360,11 @@ class Benchmark:
     def __post_init__(self):
         if self.status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {self.status!r}")
-        if not isinstance(self.system, _SYSTEM_TYPES):
+        if not _accepted(self.system):
             raise TypeError(
-                "system must be a DiscreteTimeSystem, ContinuousTimeSystem, LinearSystem or "
-                f"SetValuedMap, got {type(self.system).__name__}"
+                "system must be a system of the core signature (state_space, input_space, "
+                "output_space, initial, time, disturbance, measurement_noise, output) or be a "
+                f"static map with a domain, got {type(self.system).__name__}"
             )
         sets = dict(self.sets or {})
         object.__setattr__(self, "system", _adopt_sets(self.system, sets))
@@ -323,7 +380,7 @@ class Benchmark:
 
     def _views(self) -> dict:
         s = self.system
-        if isinstance(s, SetValuedMap):
+        if _is_static_map(s):
             return {"Z": s.domain}
         return {"X": s.state_space, "U": s.input_space, "X0": s.initial}
 
@@ -372,8 +429,13 @@ class Benchmark:
                 "sample_data needs a sampled-data model; continuous-time entries give the "
                 'vector field only (sampling period of the source in setup["tau"])'
             )
-        if isinstance(s, SetValuedMap):
+        if _is_static_map(s):
             data = s.sample_pairs(rng, n, domain=self.sets["Z"])
+        elif not hasattr(s, "sample_transitions"):
+            raise NotImplementedError(
+                f"{type(s).__name__} does not produce data (no sample_transitions); the entry "
+                "needs a system with point dynamics or its own data"
+            )
         else:
             data = s.sample_transitions(
                 rng,

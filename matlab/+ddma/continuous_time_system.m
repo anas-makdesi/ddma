@@ -2,7 +2,7 @@ function T = continuous_time_system(f, X, U, varargin)
 %CONTINUOUS_TIME_SYSTEM dx/dt = f(x, u, w) known from a model (roadmap M1.5).
 %   T = ddma.continuous_time_system(f, X, U, ...): as ddma.discrete_time_system with a
 %   vector field f in place of the step (time ddma.continuous_time(), no 'known_part') and
-%   the capability handle rhs(x, u[, w]). ddma.sample_system(T, tau) gives a
+%   the capability handle rhs(x, u[, w]). ddma.discretize(T, tau) gives a
 %   discrete-time system for simulation and data. Python: ddma.core.ContinuousTimeSystem.
 d = struct('disturbance', [], 'n_w', [], 'output_space', [], 'output', [], ...
            'initial', [], 'time', ddma.continuous_time(), 'measurement_noise', [], 'name', '', ...

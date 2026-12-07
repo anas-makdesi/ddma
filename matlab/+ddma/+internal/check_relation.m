@@ -11,7 +11,7 @@ end
 if k.needs_interface && isempty(r.interface)
     error('ddma:relation', '%s refines controllers through an interface: give one', r.kind);
 end
-if r.precision.delta ~= 0
+if r.precision.delta ~= 0 && ~k.stochastic
     error('ddma:relation', 'delta ~= 0 is only meaningful for a stochastic relation');
 end
 if strcmp(r.output_match.name, 'equal') && any(r.precision.epsilon(:) ~= 0)

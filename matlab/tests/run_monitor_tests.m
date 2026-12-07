@@ -108,7 +108,7 @@ if exist('ddma_monitor_mex', 'file') == 3
 end
 
 % input rules
-nfail = nfail + check(raises(@() ddma.monitor(0, inf, 0, 1, struct('widen', {{'slope_hi', 1, 1}}), 'slope_limit', 3)), ...
+nfail = nfail + check(raises(@() ddma.monitor(0, inf, 0, 1, struct('widen', {{'slope_hi', 1, 1}}, 'slope_limit', 3))), ...
     'a sign cannot be widened');
 nfail = nfail + check(raises(@() ddma.monitor(0, 1, 0, 1, struct('widen', {{'slope_hi', 1, 1}}))), ...
     'a slope target needs slope_limit');
@@ -166,12 +166,15 @@ D = ddma.check_data(Z, Y, zeros(2), [inf inf; 0 0], [-0.1 -1], [0.1 1], ...
 r.D = rmfield(D, 'pairs_evaluated');
 end
 
-function tf = raises(f)
+function tf = raises(f, id)
+%RAISES True if f() raises an error of ddma (identifier 'ddma:...'), or one whose identifier
+%   starts with id when given: a typo or a wrong-arity call does not count (M1 review C15).
+if nargin < 2, id = 'ddma:'; end
 tf = false;
 try
     f();
-catch
-    tf = true;
+catch err
+    tf = strncmp(err.identifier, id, numel(id));
 end
 end
 

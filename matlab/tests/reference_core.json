@@ -6,7 +6,7 @@
    "output_n": 12
   },
   "abstract": {
-   "class": "FiniteSystem",
+   "class": "GridFiniteSystem",
    "name": "T_symb",
    "output_n": 12
   },
@@ -222,7 +222,7 @@
      "output_n": 12
     },
     "abstract": {
-     "class": "FiniteSystem",
+     "class": "GridFiniteSystem",
      "name": "T_symb",
      "output_n": 12
     },
@@ -275,7 +275,7 @@
    "output_n": 12
   },
   "abstract": {
-   "class": "FiniteSystem",
+   "class": "GridFiniteSystem",
    "name": "T_symb",
    "output_n": 12
   },
@@ -509,7 +509,7 @@
      "output_n": 12
     },
     "abstract": {
-     "class": "FiniteSystem",
+     "class": "GridFiniteSystem",
      "name": "T_symb",
      "output_n": 12
     },

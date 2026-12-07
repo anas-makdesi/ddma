@@ -9,7 +9,7 @@ function T = linear_system(A, B, X, U, varargin)
 %   (then output(x) errors: H(x) is not defined), and output_space is [] unless given.
 %   A disturbance set needs E.
 %   Capabilities: step(x, u[, w]) in discrete time, rhs(x, u[, w]) in continuous time
-%   (ddma.sample_system(T, tau) then gives a numerical discrete-time system); in discrete
+%   (ddma.discretize(T, tau) then gives a numerical discrete-time system); in discrete
 %   time also successor_box(x_lo, x_hi, u_lo, u_hi): the smallest box containing
 %   A x + B u + E w + c over the box of (x, u) and the box hull of the disturbance support,
 %   per row (mid +- |A| rx + |B| ru + |E| rw; each coordinate is linear on a box, so its
