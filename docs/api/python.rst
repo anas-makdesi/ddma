@@ -66,6 +66,30 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
    :members: n_transitions, finite_system, guarantee
 
+Scenario growth bounds (``ddma.scenario_growth``)
+-------------------------------------------------
+
+Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); see
+:doc:`../methods/kazemi2024`.
+
+.. automodule:: ddma.scenario_growth
+   :no-members:
+
+.. autoclass:: ddma.scenario_growth.FlowLipschitz
+   :members: assumption
+.. autofunction:: ddma.scenario_growth.binomial_tail
+.. autofunction:: ddma.scenario_growth.scenario_sample_size
+.. autofunction:: ddma.scenario_growth.scenario_violation_confidence
+.. autofunction:: ddma.scenario_growth.sample_dimension
+.. autofunction:: ddma.scenario_growth.ball_radius_for_probability
+.. autofunction:: ddma.scenario_growth.scenario_margin
+.. autofunction:: ddma.scenario_growth.sample_cell
+.. autofunction:: ddma.scenario_growth.fit_scenario_growth
+.. autofunction:: ddma.scenario_growth.estimate_flow_lipschitz
+.. autofunction:: ddma.scenario_growth.build_scenario_abstraction
+.. autoclass:: ddma.scenario_growth.ScenarioGrowthAbstraction
+   :members: n_transitions, finite_system, guarantee
+
 .. currentmodule:: ddma
 
 Synthesis and closed loop
