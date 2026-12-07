@@ -62,6 +62,42 @@ initial state won, no violation) but not Ajeleye et al.'s, whose disturbance is 
 larger (`vehicle_reach_ajeleye`: under 1 %, initial state not won; the source used cells of
 0.067).
 
+The data-driven growth-bound methods run on the same task, on the reference's grid and input
+points (budget options `cells_per_axis`, `grid`, `input_axes`), so that the runs differ only
+in the method (a design of ddma for a fair head-to-head, no source):
+
+- `ddma.symbolic.growth_bound.reach`: Ajeleye et al. 2023 (corrected bias), $3^{n_x}$
+  uniform sub-cell points per (cell, input), simulator track;
+- `ddma.symbolic.scenario_growth.reach`: Kazemi et al. 2024 (corrected variant, constant
+  bound), $N$ i.i.d. samples of $(x, w)$ per pair with the disturbance set by the method
+  (`simulate(x, u, w)`), confidence $1 - \beta$ over the whole abstraction;
+- `ddma.symbolic.bounded_derivatives.reach`: the bounded-derivative model (TAC 2024,
+  Sec. III-C; thesis Ch. 3, approach 4) with the entry's Jacobian bounds, learned from the
+  **same data** as the Ajeleye run (same points, same simulator draws), on the joint grid of
+  the state cells and thin input cells around the input points;
+- `ddma.symbolic.bounded_derivatives.estimated.reach`: the same with the bounds estimated
+  from the entry's i.i.d. data (TAC 2024, Sec. IV).
+
+The vehicle entries' Jacobian bounds of the sampled map are derived from the vector field
+(`vehicle_jacobian_bounds`; new, elementary, checked by an independent review). A method
+whose cost depends on the grid declines grids above its pair limit (budget option
+`max_pairs`; the full preset lifts it, and `workers="auto"` solves Ajeleye's linear programs
+on all cores). Full preset on the small course `vehicle_reach_course` (25 x 25 x 21 cells,
+centres on the bounds of $X$, 25 inputs, 2026-12-07):
+
+| method | free states won | start won | successor half-size $(x_1, x_2)$ |
+|---|---|---|---|
+| `ddma.symbolic.flow_bound` (model) | 90.6 % | yes | at most 0.097 |
+| `ddma.symbolic.bounded_derivatives.reach` | 22.2 % | no | 0.104 (mean) |
+| `ddma.symbolic.scenario_growth.reach` | 3.0 % | no | 0.13 (mean) |
+| `ddma.symbolic.bounded_derivatives.estimated.reach` | 1.6 % (target only) | no | 0.24, 0.17 (mean) |
+| `ddma.symbolic.growth_bound.reach` | 1.6 % (target only) | no | about 7 (no pair enabled) |
+
+No run violated the specification in the closed-loop checks. Ajeleye et al.'s program bounds
+the gap between nearby sample points only by $\Theta \bar w \tau$; with $\bar w$ zero in
+$x_2$ and $x_3$ its growth matrix becomes large and every pair leaves $X$, at any grid of
+this size.
+
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
   domain where the model is bounded. For a sound model $\mu \ge 1$ (the value set

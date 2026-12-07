@@ -67,6 +67,7 @@ __all__ = [
     "fit_growth_matrix",
     "growth_bound",
     "GrowthBoundAbstraction",
+    "growth_bound_samples",
     "build_growth_bound_abstraction",
     "GrowthBoundController",
     "safety_controller",
@@ -363,6 +364,36 @@ class GrowthBoundAbstraction:
         )
 
 
+def growth_bound_samples(simulate, X: RectangularPartition, inputs, k: int, rng=None):
+    """The data of paper Alg. 1, cell by cell: yields ``(q, pts, centre, p, succ, c)``.
+
+    For each cell ``q`` of ``X`` (in flat order), ``pts`` are its k^n sub-cell points
+    (:func:`subcell_points` with ``rng``), and for each input ``p`` (in order) ``succ`` are
+    their observed successors ``simulate(pts, u_p)`` and ``c`` that of the cell centre.
+    :func:`build_growth_bound_abstraction` consumes exactly this sequence, so another method
+    that calls it with the same ``simulate`` state and ``rng`` sees the same data.
+    """
+    U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
+    for q in range(X.n_cells):
+        cl, ch = X.cell_boxes([q])
+        lo, hi = cl[0], ch[0]
+        center = (lo + hi) / 2.0
+        pts = subcell_points(lo, hi, k, rng)
+        for p in range(U.n_cells):
+            u = U.points[p]
+            succ = np.asarray(simulate(pts, u), float)
+            c = np.asarray(simulate(center[None], u), float)[0]
+            yield q, pts, center, p, succ, c
+
+
+def _fit_many(args):
+    """Worker of :func:`build_growth_bound_abstraction`: fits a list of pairs."""
+    jobs, w_bar, tau, varrho, d_corr, theta_max = args
+    return [
+        fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max) for pts, succ in jobs
+    ]
+
+
 def build_growth_bound_abstraction(
     simulate: Callable[[np.ndarray, np.ndarray], np.ndarray],
     X: RectangularPartition,
@@ -374,6 +405,8 @@ def build_growth_bound_abstraction(
     bias: str = "corrected",
     rng: np.random.Generator | None = None,
     theta_max: float = 1e6,
+    domain=None,
+    workers: int = 1,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -383,6 +416,12 @@ def build_growth_bound_abstraction(
     ``k``: sub-cells per axis, so N = k^n samples per cell and input. ``rng``: draw each
     sample uniformly in its sub-cell (else sub-cell centres). Grid optimisation (paper
     Eq. (16)) is not part of this function.
+
+    ``domain`` (optional ``(lo, hi)``): a pair is enabled only when its reach box lies in
+    this box and in the box of the grid (default: the box of the grid). Pass the state set
+    when the grid sticks out of it (cell centres on its bounds). ``workers > 1`` solves the
+    scenario programs in that many processes (same result; the data are drawn in this
+    process, in the order of :func:`growth_bound_samples`).
     """
     if bias not in BIASES:
         raise ValueError(f"bias must be one of {BIASES}")
@@ -411,25 +450,57 @@ def build_growth_bound_abstraction(
     last = np.zeros((n_cells, n_u, n), np.intp)
     lo_all = np.array([e[0] for e in X.edges])
     hi_all = np.array([e[-1] for e in X.edges])
-    for q in range(n_cells):
-        cl, ch = X.cell_boxes([q])
-        lo, hi = cl[0], ch[0]
-        center = (lo + hi) / 2.0
-        pts = subcell_points(lo, hi, k, rng)
-        for p in range(n_u):
-            u = U.points[p]
-            Xp = np.asarray(simulate(pts, u), float)
-            th = fit_growth_matrix(pts, Xp, w_bar, tau, varrho, d_corr, theta_max)
-            c = np.asarray(simulate(center[None], u), float)[0]
-            rr = growth_bound(th, r, w_bar, tau)
-            theta[q, p], reach[q, p], succ[q, p] = th, rr, c
-            blo, bhi = c - rr, c + rr
-            if np.all(blo >= lo_all) and np.all(bhi <= hi_all):
-                enabled[q, p] = True
-                # widen by a relative tolerance so rounding can only add cells
-                tol = 1e-9 * widths
-                first[q, p] = X.locate(np.maximum(blo - tol, lo_all)[None])[0]
-                last[q, p] = X.locate(np.minimum(bhi + tol, hi_all)[None])[0]
+    if domain is None:
+        d_lo, d_hi = lo_all, hi_all
+    else:
+        # a reach box must also lie in the grid, else its cells are not known
+        d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
+        d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
+    fit_args = (w_bar, tau, varrho, d_corr, theta_max)
+
+    def finish(q, p, th, c):
+        rr = growth_bound(th, r, w_bar, tau)
+        theta[q, p], reach[q, p], succ[q, p] = th, rr, c
+        blo, bhi = c - rr, c + rr
+        if np.all(blo >= d_lo) and np.all(bhi <= d_hi):
+            enabled[q, p] = True
+            # widen by a relative tolerance so rounding can only add cells
+            tol = 1e-9 * widths
+            first[q, p] = X.locate(np.clip(blo - tol, lo_all, hi_all)[None])[0]
+            last[q, p] = X.locate(np.clip(bhi + tol, lo_all, hi_all)[None])[0]
+
+    samples = growth_bound_samples(simulate, X, U, k, rng)
+    if int(workers) <= 1:
+        for q, pts, _, p, xs, c in samples:
+            finish(q, p, fit_growth_matrix(pts, xs, *fit_args), c)
+    else:
+        import concurrent.futures as cf
+        import multiprocessing as mp
+
+        chunk = 64  # pairs per task
+        # "spawn": a forked child of a multi-threaded process can deadlock
+        ctx = mp.get_context("spawn")
+        with cf.ProcessPoolExecutor(int(workers), mp_context=ctx) as pool:
+            pending = []
+
+            def drain(block):
+                for fut, keys in pending[:block]:
+                    for (q, p, c), th in zip(keys, fut.result()):
+                        finish(q, p, th, c)
+                del pending[:block]
+
+            jobs, keys = [], []
+            for q, pts, _, p, xs, c in samples:
+                jobs.append((pts, xs))
+                keys.append((q, p, c))
+                if len(jobs) == chunk:
+                    pending.append((pool.submit(_fit_many, (jobs, *fit_args)), keys))
+                    jobs, keys = [], []
+                    if len(pending) > 8 * int(workers):  # bound the memory in flight
+                        drain(len(pending) - 4 * int(workers))
+            if jobs:
+                pending.append((pool.submit(_fit_many, (jobs, *fit_args)), keys))
+            drain(len(pending))
     return GrowthBoundAbstraction(
         X=X,
         U=U,

@@ -62,6 +62,7 @@ _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "vehicle_patrol_reissig": vehicle_maze.benchmark_patrol,
     "vehicle_reach_ajeleye": vehicle_maze.benchmark_ajeleye,
     "vehicle_reach_kazemi": vehicle_maze.benchmark_kazemi,
+    "vehicle_reach_course": vehicle_maze.benchmark_course,
     "vehicle_ct_saoud": vehicle_saoud.benchmark_2d,
 }
 

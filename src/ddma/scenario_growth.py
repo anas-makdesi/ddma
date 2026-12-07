@@ -507,6 +507,16 @@ class ScenarioGrowthAbstraction:
         if self.time is None:
             self.time = DiscreteTime(period=self.tau)
 
+    @property
+    def n_states(self) -> int:
+        """Number of state cells."""
+        return self.X.n_cells
+
+    @property
+    def n_inputs(self) -> int:
+        """Number of abstract inputs."""
+        return self.U.n_cells
+
     def n_transitions(self) -> int:
         """Total number of transitions of the enabled pairs."""
         k = np.prod(self.last - self.first + 1, axis=-1)
@@ -551,7 +561,7 @@ class ScenarioGrowthAbstraction:
             },
             source=Citation("kazemi2024datadriven", "Assumption 1, Sec. IV-B"),
         )
-        claim = RelationHolds(relation="feedback_refinement")
+        claim = RelationHolds(self.relation)
         assumptions = (self.lipschitz.assumption(), dist, sampling)
         conf = max(0.0, 1.0 - self.beta)
         if self.kind == "paper":
@@ -590,6 +600,21 @@ class ScenarioGrowthAbstraction:
             results=("R-0028",),
         )
 
+    @property
+    def relation(self):
+        """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
+        to the abstraction (concrete system on the left; abstract input p answered by the
+        input point u_p; no output condition, Reissig et al. 2017, Def. V.2)."""
+        from .core.relations import CellInputs, CellMembership, Relation
+
+        return Relation(
+            "feedback_refinement",
+            "concrete",
+            None,
+            witness=CellMembership(self.X),
+            interface=CellInputs(self.U),
+        )
+
     def _small_cells(self) -> bool:
         """Every cell half-width is below 1 (then the scenario optimiser is unique, R-0028)."""
         return all(float(np.max(np.diff(e))) / 2.0 < 1.0 - 1e-9 for e in self.X.edges)
@@ -609,6 +634,7 @@ def build_scenario_abstraction(
     row_sum_cap: float | None = None,
     n_samples: int | None = None,
     theta_max: float = 1e6,
+    domain=None,
 ) -> ScenarioGrowthAbstraction:
     """Build the abstraction of paper Alg. 1 on a uniform grid.
 
@@ -622,6 +648,10 @@ def build_scenario_abstraction(
     of Theta, default 0 (constant bound). N is :func:`pair_sample_size` of
     beta / (|Q| |P|): for the corrected variant the row-by-row count usually decides (one
     variable per row for cap 0, n + 1 otherwise), not the joint number of decision variables.
+
+    ``domain`` (optional ``(lo, hi)``): a pair is enabled only when its reach box lies in
+    this box and in the box of the grid (default: the box of the grid); pass the state set
+    when the grid sticks out of it (cell centres on its bounds).
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
@@ -658,6 +688,10 @@ def build_scenario_abstraction(
     last = np.zeros((n_cells, n_u, n), np.intp)
     lo_all = np.array([e[0] for e in X.edges])
     hi_all = np.array([e[-1] for e in X.edges])
+    d_lo, d_hi = lo_all, hi_all
+    if domain is not None:  # a reach box must also lie in the grid, else its cells are unknown
+        d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
+        d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
     zero = np.zeros((1, n))
     for c in range(n_cells):
         cl, ch = X.cell_boxes([c])
@@ -672,11 +706,11 @@ def build_scenario_abstraction(
             lam = th @ r + of + (gamma if kind == "paper" else 0.0)
             theta[c, p], offset[c, p], reach[c, p], succ[c, p] = th, of, lam, nom
             blo, bhi = nom - lam, nom + lam
-            if np.all(blo >= lo_all) and np.all(bhi <= hi_all):
+            if np.all(blo >= d_lo) and np.all(bhi <= d_hi):
                 enabled[c, p] = True
                 tol = 1e-9 * widths  # rounding can only add cells
-                first[c, p] = X.locate(np.maximum(blo - tol, lo_all)[None])[0]
-                last[c, p] = X.locate(np.minimum(bhi + tol, hi_all)[None])[0]
+                first[c, p] = X.locate(np.clip(blo - tol, lo_all, hi_all)[None])[0]
+                last[c, p] = X.locate(np.clip(bhi + tol, lo_all, hi_all)[None])[0]
     return ScenarioGrowthAbstraction(
         X=X,
         U=U,

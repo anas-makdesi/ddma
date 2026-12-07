@@ -65,6 +65,7 @@ core struct.
 | `vehicle_patrol_reissig` | C2 | vehicle (bicycle model) in a maze of 15 box obstacles, continuous time ($\tau = 0.3$), $x_3$ periodic, $X = \mathbb{R}^3$ | none | patrol two regions avoiding the obstacles (LTL) | Reissig, Weber, Rungger 2017, Sec. IX-A, eq. (28); `reproductions/tac2017_reissig.py` |
 | `vehicle_reach_ajeleye` | C2 | the same vehicle and maze, $\tau = 0.25$ | $w \in [-\bar\lambda, \bar\lambda]$, $\bar\lambda = (0.15, 0.15, 0.015)$ | reach-avoid | Ajeleye, Lavaei, Zamani 2023, Sec. IV, eq. (17) |
 | `vehicle_reach_kazemi` | C2 | the same vehicle and maze ($\tau = 0.3$ assumed) | $w_1 \in [-0.01, 0.01]$ on $\dot x_1$ | reach-avoid | Kazemi et al. 2024, Sec. VI-B, eq. (20) |
+| `vehicle_reach_course` | C2 | the same vehicle ($\tau = 0.3$) on a small course made by ddma (**not from a paper**): $X = [0, 3]^2 \times [-2, 2]$, one obstacle $[1.2, 1.8] \times [0, 1.8]$ | $w_1 \in [-0.01, 0.01]$ on $\dot x_1$ (as Kazemi et al.) | reach $[2.2, 2.8] \times [0.2, 0.8]$ from $(0.5, 0.5, 0)$ | vehicle of Reissig, Weber, Rungger 2017, Sec. IX-A; course by ddma, for head-to-head runs of the growth-bound methods |
 
 Continuous-time entries (`ddma.core.is_continuous_time(b)`) are `ContinuousTimeSystem`
 records: `b.system.rhs(x, u, w)` is the vector field, and `b.setup["tau"]` the sampling
