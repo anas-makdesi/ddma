@@ -14,6 +14,7 @@ import numpy as np
 
 from ..core import Box, is_discrete_time, is_static_map
 from ._core import (
+    POINTWISE,
     BoxBounds,
     Family,
     Membership,
@@ -25,6 +26,7 @@ from ._core import (
     register_metric,
     register_task,
 )
+from ._criteria import CommonRegionCriterion, register_common_criterion
 
 # The six starting families of the criteria decision doc (D3, accepted 2026-12-07); the
 # set is open: register_family adds more.
@@ -56,7 +58,10 @@ _TAGS = {
     "n_abstract_inputs": dict(family="cost", kind="representation"),
     "n_transitions": dict(family="cost", kind="representation"),
     "bounded_fraction": dict(family="coverage", kind="semantic"),
-    "mu": dict(family="tightness", kind="semantic"),
+    # mu on a method's own region is shown, not ranked: it rewards declining the hard part
+    # of the domain; the dominance relation uses mu_common (criteria decision doc, D2)
+    "mu": dict(family="tightness", kind="semantic", use_in_dominance=False),
+    "mu_common": dict(family="tightness", kind="semantic"),
     "soundness_rate": dict(family="soundness", kind="semantic"),
     "soundness_rate_vertices": dict(family="soundness", kind="semantic"),
     "safe_set_fraction": dict(family="outcome", kind="semantic"),
@@ -93,6 +98,16 @@ for _m in (
         "[makdesi2024datadriven], Sec. V-A, as a Monte Carlo average. Compare mu only "
         "together with bounded_fraction: a model that declines to bound the hard part of "
         "the domain gets a lower mu",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "mu_common",
+        "mu averaged over the test points where every compared method gives finite bounds "
+        "(criteria decision doc, D2): in the score table the region common to all ranked "
+        "methods, in the dominance relation the region common to each pair. Not a "
+        "per-run metric: computed from the runs' per-point values when methods are compared",
         "",
         "lower",
         True,
@@ -182,6 +197,8 @@ for _m in (
     ),
 ):
     register_metric(replace(_m, **_TAGS.get(_m.name, {})))
+
+register_common_criterion(CommonRegionCriterion("mu_common", "mu"))
 
 
 # ----------------------------------------------------------------------------- disturbances
@@ -275,8 +292,11 @@ def evaluate_model(benchmark, outcome: Outcome, ctx) -> dict:
     if W is not None and bounded.any():
         vol_w = float(np.prod(W.hi - W.lo))
         if vol_w > 0:
-            vol = np.prod(np.maximum(hi[bounded] - lo[bounded], 0.0), axis=1)
-            out["mu"] = float(vol.mean() / vol_w)
+            ratio = np.full(n, np.nan)
+            ratio[bounded] = np.prod(np.maximum(hi[bounded] - lo[bounded], 0.0), axis=1) / vol_w
+            out["mu"] = float(ratio[bounded].mean())
+            # per test point, for mu_common (the test points depend on the budget only)
+            out[POINTWISE] = {"mu": ratio}
     return out
 
 

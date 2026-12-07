@@ -38,6 +38,7 @@ from ._core import (
     ACCESS,
     CRITERION_KINDS,
     EVALUATION_PURPOSES,
+    POINTWISE,
     PRESETS,
     BoxBounds,
     Budget,
@@ -76,10 +77,25 @@ from ._core import (
     tasks,
     unregister,
 )
-from ._criteria import GROUPINGS, Dominance, PairVerdict, dominance, register_grouping
+from ._criteria import (
+    GROUPINGS,
+    CommonRegionCriterion,
+    Dominance,
+    PairVerdict,
+    common_criteria,
+    common_region_values,
+    dominance,
+    register_common_criterion,
+    register_grouping,
+)
 from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
 
 __all__ = [
+    "CommonRegionCriterion",
+    "common_criteria",
+    "common_region_values",
+    "register_common_criterion",
+    "POINTWISE",
     "CRITERION_KINDS",
     "Criterion",
     "Dominance",
