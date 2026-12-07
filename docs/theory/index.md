@@ -68,6 +68,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0020 | the ACC benchmark has no certificate with a moving car under hard braking | new, unproven | `ddma.benchmarks.acc_force_ifac` |
 | R-0021 | $(0, 0)$-stochastic simulation of Dirac kernels is simulation | open question | not claimed in code |
 | R-0022 | a system monotone with respect to an orthant, by a diagonal change of coordinates (safe envelope) | new, unproven | {func}`ddma.monotone_envelope` (`state_signs`, `input_signs` other than $+1$) |
+| R-0025 | lower closure of a set that is controlled invariant for a projected monotone system (leaving a grid through an open side of a lower-closed specification counts as safe) | new, unproven | comparison harness grid methods on lower-closed entries (`ddma.comparison`, `LowerClosure`); {class}`ddma.SymbolicAbstraction` (`projection`) |
 
 ## Retired IDs
 

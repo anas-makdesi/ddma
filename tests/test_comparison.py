@@ -100,6 +100,16 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
     ("ddma.embedding_envelope", "thermal_two_zone"),
+    # vehicle following with distances above 70 m safe (maintainer's decision 2026-12-07):
+    # every method is empty; when the leader can stop, the cell abstractions let the
+    # distance drop by a cell per step (thread "Compare methods on vehicle following"), and
+    # the monotone envelope shifts every successor by the whole leader-speed range
+    ("ddma.monotone_envelope", "vehicle_ct_saoud"),
+    ("ddma.symbolic.monotone", "vehicle_ct_saoud"),
+    ("ddma.symbolic.bounded_derivatives", "vehicle_ct_saoud"),
+    ("ddma.symbolic.bounded_derivatives.estimated", "vehicle_ct_saoud"),
+    ("ddma.symbolic.growth_bound", "vehicle_ct_saoud"),
+    ("ddma.symbolic.growth_bound.paper_bias", "vehicle_ct_saoud"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -113,15 +123,15 @@ OK_RUNS = {
     "ddma.growth_map": 2,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
-    "ddma.symbolic.monotone": 2,
-    "ddma.symbolic.bounded_derivatives": 5,
-    "ddma.symbolic.bounded_derivatives.estimated": 5,
+    "ddma.symbolic.monotone": 3,
+    "ddma.symbolic.bounded_derivatives": 6,
+    "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,
-    "ddma.monotone_envelope": 0,
-    # no shipped entry yet has the flow bounds and a usable safe set (see
-    # tests/test_comparison_sampled.py for a run on a test entry)
-    "ddma.symbolic.growth_bound": 0,
-    "ddma.symbolic.growth_bound.paper_bias": 0,
+    "ddma.monotone_envelope": 1,
+    # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
+    # tests/test_comparison_sampled.py has a run on a test entry)
+    "ddma.symbolic.growth_bound": 1,
+    "ddma.symbolic.growth_bound.paper_bias": 1,
 }
 
 
@@ -155,7 +165,12 @@ def test_invariant_sets_pass_the_one_step_check(quick):
     assert empty <= KNOWN_EMPTY, empty - KNOWN_EMPTY
     for r in runs:
         assert (r.vacuous == "no test point in the set") == (r.metrics["safe_set_fraction"] == 0)
-    sym = [r for r in runs if r.method == "ddma.symbolic.bounded_derivatives"]
+    sym = [
+        r
+        for r in runs
+        if r.method == "ddma.symbolic.bounded_derivatives"
+        and (r.method, r.benchmark) not in KNOWN_EMPTY
+    ]
     assert all(r.metrics["safe_set_fraction"] > 0.1 for r in sym)
     for r in sym:
         assert r.metrics["n_abstract_states"] > 0 and r.metrics["n_transitions"] > 0
@@ -316,8 +331,13 @@ def test_monotone_envelope_runs_on_a_lower_closed_safe_set():
         assert mono.metrics["invariance_violation_rate_boundary_vertices"] == 0.0
         assert mono.metrics["disturbance_margin"] > 1.0
         assert mono.guarantee.claim == "specification_satisfied"
-        for m in ("ddma.embedding_envelope", "ddma.symbolic.monotone"):
-            assert by[m].status == "not_applicable" and "bounded" in by[m].message, m
+        emb = by["ddma.embedding_envelope"]
+        assert emb.status == "not_applicable" and "bounded" in emb.message
+        # the grid method grids the data box and certifies the lower closure (R-0025)
+        sym = by["ddma.symbolic.monotone"]
+        assert sym.status == "ok", sym.message
+        assert sym.metrics["safe_set_fraction"] > 0.05 and sym.refuted is None
+        assert "R-0025" in sym.guarantee.results and sym.guarantee.status == "new_unproven"
     finally:
         cmp.unregister_knowledge(b.id)
 
@@ -733,7 +753,7 @@ def _register_shrunk_w_symbolic(name, scale):
                 scale * k.w_lo, scale * k.w_hi, features=k.features, method="growth",
             )  # fmt: skip
 
-        res, m = _builtin._symbolic(b, ctx, model)
+        res, m, _ = _builtin._symbolic(b, ctx, model)
         return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, m, "cells")
 
 
@@ -831,7 +851,9 @@ def test_task_applicability_comes_before_the_method():
             (r.method, r.benchmark, r.message) for r in res.runs if r.status == "error"
         ]
         by = {(r.method, r.benchmark): r for r in res.runs}
-        for bid in ("vehicle_ct_saoud", "unicycle_mpc_safe"):
+        # the vehicle entry is lower closed and sampled: the task applies (empty set here)
+        assert by[(names[0], "vehicle_ct_saoud")].status == "ok"
+        for bid in ("unicycle_mpc_safe",):
             r = by[(names[0], bid)]
             assert r.status == "not_applicable" and r.message.startswith("task 'invariant_set'")
         # a continuous-time entry with a sampling period is run through its sampled system
@@ -903,9 +925,10 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
         if r.method in done or not r.method.startswith("ddma."):
             continue
         done.add(r.method)
-        b = benchmarks.get(r.benchmark)
+        ctx = cmp.Context(benchmarks.get(r.benchmark), r.budget)
+        b = ctx.benchmark  # the sampled entry for a continuous-time one
         m = cmp.get_method(r.method)
-        out = m.run(cmp.MethodView(b, m.access), cmp.MethodContext(cmp.Context(b, r.budget)))
+        out = m.run(cmp.MethodView(b, m.access), cmp.MethodContext(ctx))
         res = out.result
         # the core object: a controller (CellSet), a wrapped model, or the result itself
         from ddma.comparison import _builtin as bi

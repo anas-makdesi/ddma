@@ -294,9 +294,22 @@ ASSUMPTION_BOX = (
     "(ADHS 2021 only applies it)"
 )
 
+#: note on a guarantee with a projection box (successors projected onto the box)
+PROJECTION_BOX = (
+    "[elementary] successors are projected onto the projection box (componentwise clip p): "
+    "Delta_symb is built from the clipped successor boxes, which contain p(f(x, u, w)) "
+    "because p is monotone in each coordinate, so the relation holds with the projected "
+    "system p o f, not with f (lifting to f needs a further argument, e.g. R-0025 for "
+    "monotone systems and lower-closed specifications)"
+)
+
 
 def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model.
+
+    With a ``projection`` box on the abstraction the record is named ``"T_sys projected"``:
+    the relation is then with the projected system :math:`p \\circ f` (see
+    :data:`PROJECTION_BOX`), not with :math:`f`.
 
     When the model is itself a system record (for example a :class:`LinearSystem`, which
     has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16): then W is
@@ -304,9 +317,10 @@ def default_concrete_system(abs_) -> UnknownSystem:
     set on the state."""
     m = abs_.sim_map
     w = None
+    name = "T_sys" if getattr(abs_, "projection", None) is None else "T_sys projected"
     if hasattr(m, "state_space") and hasattr(m, "disturbance"):
         return UnknownSystem(
-            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name="T_sys"
+            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name=name
         )
     w_lo, w_hi = getattr(m, "w_lo", None), getattr(m, "w_hi", None)
     if w_lo is None and getattr(m, "d_lo", None) is not None:
@@ -322,7 +336,7 @@ def default_concrete_system(abs_) -> UnknownSystem:
         lo = np.broadcast_to(np.asarray(w_lo, float), (abs_.X.ndim,))
         hi = np.broadcast_to(np.asarray(w_hi, float), (abs_.X.ndim,))
         w = Uncertainty(support=Box(lo, hi))
-    return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name="T_sys")
+    return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name=name)
 
 
 def _environment(abs_) -> Assumption:
@@ -355,7 +369,8 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         interface=CellInputs(U),
         two_sided=False,
     )
-    env = (_environment(abs_),) if abs_._assumption is not None else ()
+    projected = getattr(abs_, "projection", None) is not None
+    env = (_environment(abs_),) if abs_._assumption is not None and not projected else ()
     symb_method = Method("ddma.SymbolicAbstraction", (Citation(THESIS, "Eq. 4.12, 4.13"),))
 
     if abs_._is_model:
@@ -389,6 +404,8 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         if env:
             notes.append(ASSUMPTION_BOX)
             results.append("R-0017")
+        if projected:
+            notes.append(PROJECTION_BOX)
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env + extra,
@@ -467,6 +484,8 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     if env:
         notes.append(ASSUMPTION_BOX)
         results.append("R-0017")
+    if projected:
+        notes.append(PROJECTION_BOX)
     g2 = Guarantee(
         RelationHolds(cells),
         assumptions=env + extra,

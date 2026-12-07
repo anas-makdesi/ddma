@@ -181,9 +181,18 @@ def _parameters():
 
 
 def benchmark_2d() -> Benchmark:
-    """The 2D vehicle-following benchmark, eq. (30)."""
+    """The 2D vehicle-following benchmark, eq. (30).
+
+    Encoded lower closed for the order :math:`\\le_2` of the source (Sec. VI-A), as its
+    safety specification is: the state set and the safe set are
+    :math:`X = S = [0, +\\infty) \\times (-\\infty, v_{max}]` (only :math:`h \\ge 0` and
+    :math:`v \\le v_{max}` are constraints; distances above 70 m are safe, maintainer's
+    decision 2026-12-07), and the source's grid domain :math:`[0, 70] \\times [0, 15]` is
+    the data domain and evaluation box (``sets["X_data"]``, ``sets["X_eval"]``).
+    """
     inf = np.inf
-    X = Box([0.0, 0.0], [H_MAX, V_MAX])
+    X = Box([0.0, -inf], [inf, V_MAX])
+    G = Box([0.0, 0.0], [H_MAX, V_MAX])
     U = Box([U_MIN], [U_MAX])
     return Benchmark(
         id="vehicle_ct_saoud",
@@ -198,13 +207,18 @@ def benchmark_2d() -> Benchmark:
             input_names=("u",),
             disturbance_names=("d",),
         ),
-        sets={"X": X, "U": U},
+        sets={"X": X, "U": U, "X_data": G, "X_eval": G},
         spec=Specification(
             "safety",
-            {"safe": Box([0.0, 0.0], [inf, V_MAX])},
-            description="h > 0 and v in [0, v_max] (open at h = 0 in the source). The source "
-            "calls it lower closed for the order y <=_2 x iff y1 >= x1, y2 <= x2 because the "
-            "model keeps v >= 0; as a box in R^2 it is not lower closed in v",
+            {"safe": Box([0.0, -inf], [inf, V_MAX])},
+            description="h > 0 and v <= v_max (closed at h = 0 here; open in the source), "
+            "with any h above 70 m safe (maintainer's decision 2026-12-07; the source's "
+            "specification is h > 0 only). The source states the specification as "
+            "(0, +inf) x [0, v_max] and calls it lower closed for the order y <=_2 x iff "
+            "y1 >= x1, y2 <= x2 because the model keeps v >= 0; the entry drops the bound "
+            "v >= 0 so that the set is lower closed as a set in R^2. Both are the same for "
+            "every trajectory that starts with v >= 0, since the model (and ddma's sampled "
+            "model) never leaves v >= 0",
         ),
         tags={"monotone", "nonlinear", "bounded_noise", "continuous_time"},
         source=_source(),
@@ -213,6 +227,7 @@ def benchmark_2d() -> Benchmark:
             "grids": ["20 x 14 states, 10 inputs", "280 x 60 states, 10 inputs (eta = 0.25)"],
             "data_driven": "70 x 20 states, 10 inputs, 1e4 samples at the maximal disturbance",
             "order": "y <=_2 x iff y1 >= x1 and y2 <= x2",
+            "grid_domain": "[0, 70] x [0, 15] (sets['X_data']): the source's grids cover it",
             "parameters": _parameters(),
         },
         reported={
@@ -228,6 +243,12 @@ def benchmark_2d() -> Benchmark:
         status="partial",
         notes=_NOTES_COMMON
         + (
+            "In this 2D entry the box [0, 70] x [0, 15] above is the data domain and "
+            "evaluation box (sets['X_data'], sets['X_eval']), and X is the lower-closed set "
+            "[0, +inf) x (-inf, 15], as the specification (maintainer's decision "
+            "2026-12-07: distances above 70 m count as safe). Grid methods in the comparison "
+            "harness grid the data domain and treat leaving it through h = 70 (or v = 0) as "
+            "safe, by the order of the source (new, unproven, R-0025).",
             "The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the "
             "exact p_s = 0.25/10927.5, (27) gives N >= 517 932 (517 933 with the rounded p_s). "
             "The printed value is copied.",

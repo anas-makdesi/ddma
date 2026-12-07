@@ -91,13 +91,14 @@ def test_vehicle_sampler_is_monotone_lipschitz_and_stays_at_nonnegative_speed():
     sys_ = s.system
     rng = np.random.default_rng(0)
     n = 20_000
-    X = b.sets["X"].sample(rng, n)
+    G = b.sets["X_data"]  # the bounded grid domain [0, 70] x [0, 15]
+    X = G.sample(rng, n)
     X[: n // 4, 1] = rng.uniform(0, 0.5, n // 4)  # near the jump of the vector field at v = 0
     U = b.sets["U"].sample(rng, n)
     D = rng.uniform(0, 15, (n, 1))
     A = sys_.step(X, U, D)
     assert A[:, 1].min() >= 0
-    X2 = np.clip(X + rng.normal(size=X.shape) * 0.05, b.sets["X"].lo, b.sets["X"].hi)
+    X2 = np.clip(X + rng.normal(size=X.shape) * 0.05, G.lo, G.hi)
     D2 = np.clip(D + rng.normal(size=D.shape) * 0.5, 0, 15)
     B = sys_.step(X2, U, D2)
     k = cmp.knowledge(s)

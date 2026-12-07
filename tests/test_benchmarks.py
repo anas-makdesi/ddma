@@ -104,7 +104,7 @@ def _bounded(b):
 def test_vector_field_or_successor_is_finite(bid):
     b = benchmarks.get(bid)
     rng = np.random.default_rng(3)
-    X = b.sets["X"].sample(rng, 50)
+    X = b.sets.get("X_data", b.sets["X"]).sample(rng, 50)
     U_set = b.sets["U"]
     can_draw = isinstance(U_set, FiniteSet) or np.all(np.isfinite([U_set.lo, U_set.hi]))
     U = U_set.sample(rng, 50) if can_draw else rng.uniform(-1, 1, (50, b.system.n_u))
