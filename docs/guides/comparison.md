@@ -167,16 +167,24 @@ over seeds 0 to 4 at the quick size). `compare(..., seeds=range(5))` (command li
 median [min, max] over the seeds. The one-step checks use up to
 `Budget.options["n_check"]` states (default 2,000).
 
-## Ranking methods: criteria and dominance
+## Scores over the criteria
 
 The harness does not reduce a run to one score. Each metric with a *criterion family* and an
-order is a criterion, and methods on one benchmark are compared by **Pareto dominance** over
-these criteria: method A dominates B when A is better on at least one criterion and no worse
-on any other criterion that both report. Two methods can therefore be ordered on one
-benchmark and incomparable on another, and the result is a partial order, not a league
-table. The design was agreed with the maintainer on 2026-12-07 (criteria decision doc); the
-criteria come from the published sources named in the metric descriptions, while ranking
-abstraction methods by dominance, the seed rule and the tie tolerances below are new.
+order is a criterion, and every table above is followed by a **score table**: one row per
+method, one column per criterion (grouped by family; `↓` lower is better, `↑` higher is
+better), each value followed by its difference from the best sound value in that column,
+in % of the best (or a factor, `×20`, for a lower-is-better value at least ten times the
+best), so small differences are visible as small. A last column says whether the result
+passed the soundness checks.
+
+Methods can also be compared by **Pareto dominance** over these criteria: method A
+dominates B when A is better on at least one criterion and no worse on any other
+criterion that both report. The methods no other method dominates (the Pareto front) are
+marked `*` in the score table; the full dominance matrix is shown on request
+(`to_markdown(dominance=True)`, command line `--dominance`). The design was agreed with
+the maintainer on 2026-12-07 (criteria decision doc); the criteria come from the
+published sources named in the metric descriptions, while ranking abstraction methods by
+dominance, the seed rule and the tie tolerances below are new.
 
 - **Soundness is a gate, not a criterion.** A run whose deterministic claim is refuted by
   the checks, or whose result certifies nothing (vacuous), is listed but never ranked; so
@@ -221,16 +229,16 @@ from ddma import comparison as cmp
 sorted(cmp.criteria())  # the ranked criteria
 ```
 
-The tables above are each followed by their dominance relation: the Pareto front, a
-matrix (row against column: `>` dominates, `<` is dominated, `=` equal on every shared
-criterion, `∥` incomparable, `?` no shared criterion) and the methods left out with why.
-Only the semantic criteria, for one entry:
+Only the semantic criteria, with the dominance matrix (row against column: `>`
+dominates, `<` is dominated, `=` equal on every shared criterion, `∥` incomparable, `?` no
+shared criterion; `~` the verdict rests on soft criteria), for one entry:
 
 ```{code-cell} ipython3
-Markdown(res.dominance("model", "scalar_map_thesis", kinds=["semantic"]).to_markdown())
+d = res.dominance("model", "scalar_map_thesis", kinds=["semantic"])
+Markdown(d.score_table() + "\n" + d.to_markdown())
 ```
 
-Across all entries:
+Across all entries, how often each method is on the front, dominates or is dominated:
 
 ```{code-cell} ipython3
 Markdown(res.dominance_counts())
@@ -309,7 +317,8 @@ python -m ddma.comparison --benchmarks lorenz_tac --methods ddma.symbolic.bounde
 ```
 
 `Results.to_json` writes every run with its budget, metrics and guarantee, and every
-dominance relation; `--no-dominance` leaves the dominance relations out of the tables;
+dominance relation with its scores; `--no-scores` leaves the score tables out and
+`--dominance` adds the dominance matrices;
 `Results.table(task, benchmark)` gives the rows for plots.
 
 ```{note}

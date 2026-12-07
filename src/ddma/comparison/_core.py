@@ -1219,11 +1219,14 @@ class Results:
         benchmark: str | None = None,
         columns: Sequence[str] | None = None,
         show_skipped: bool = False,
-        dominance: bool = True,
+        scores: bool = True,
+        dominance: bool = False,
     ) -> str:
         """Markdown tables, one per (task, benchmark) pair with successful runs, each
-        followed (with ``dominance``) by the Pareto dominance relation of its methods, then
-        the failed runs (and, with ``show_skipped``, the runs that did not apply, with
+        followed (with ``scores``) by the score table of its methods over the ranked
+        criteria (:meth:`Dominance.score_table`: values, gap to the best, soundness, the
+        Pareto front marked) and (with ``dominance``) by the dominance matrix, then the
+        failed runs (and, with ``show_skipped``, the runs that did not apply, with
         why)."""
         pairs = []
         for r in self.ok(task):
@@ -1232,7 +1235,7 @@ class Results:
                 pairs.append(key)
         out = []
         doms: dict[tuple[str, str], list] = {}
-        if dominance:
+        if dominance or scores:
             for d in self.dominances():
                 doms.setdefault((d.task, d.benchmark), []).append(d)
         for t, b in pairs:
@@ -1243,6 +1246,10 @@ class Results:
             for row in rows:
                 out.append("| " + " | ".join(_fmt(v) for v in row) + " |")
             out.append("")
+            if scores:
+                from ._criteria import score_table
+
+                out.append(score_table(doms.get((t, b), [])))
             if dominance:
                 for d in doms.get((t, b), []):
                     out.append(d.to_markdown())

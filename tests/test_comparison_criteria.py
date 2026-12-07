@@ -248,10 +248,16 @@ def test_markdown_json_and_counts():
         run("b", benchmark="b2", mu=3.0),
     ]
     res = cmp.Results(tuple(runs))
-    md = res.to_markdown()
+    md = res.to_markdown(dominance=True)
     assert "Pareto front: a." in md and "not ranked: c (refuted" in md
     assert "| 1 | a |  | > |" in md
-    assert "Dominance" not in res.to_markdown(dominance=False)
+    assert "Dominance" not in res.to_markdown()  # the matrix is opt-in
+    md = res.to_markdown()
+    assert "*Scores on `b` (model)*" in md
+    assert "| a * | 1 (best) | 2 (best) | yes |" in md
+    assert "| b | 1 (best) | 3 (+50%) | yes |" in md
+    assert "| c | 1 (best) | 1 (-50%) | not ranked: refuted: soundness_rate = 0.5 |" in md
+    assert "Scores" not in res.to_markdown(scores=False)
     doc = json.loads(res.to_json())
     assert {d["benchmark"] for d in doc["dominance"]} == {"b", "b2"}
     counts = res.dominance_counts()
@@ -371,4 +377,29 @@ def test_command_line_timing_repeats(capsys):
 
     argv = ["--benchmarks", "scalar_map_thesis", "--methods", "ddma.growth_map"]
     assert main([*argv, "--timing-repeats", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "Scores on" in out and "Dominance over all entries" not in out
+    assert main([*argv, "--dominance"]) == 0
     assert "Dominance over all entries" in capsys.readouterr().out
+
+
+def test_score_table_gaps_groups_and_integers():
+    from ddma.comparison._criteria import _score_cell
+
+    assert _score_cell(4.0, 2.0, "lower") == "4 (+100%)"
+    assert _score_cell(30.0, 2.0, "lower") == "30 (×15)"
+    assert _score_cell(0.2, 0.4, "higher") == "0.2 (-50%)"
+    assert _score_cell(0.4, 0.4, "higher") == "0.4 (best)"
+    assert _score_cell(None, 0.4, "higher") == ""
+    pac = cmp.GuaranteeSummary("model_containment", confidence=0.99)
+    runs = [
+        run("det", mu=2.0, n_samples=1000),
+        replace(run("pac", mu=4.0, n_samples=500), guarantee=pac),
+    ]
+    md = cmp.Results(tuple(runs)).to_markdown()
+    # one table per benchmark, both groups in it, gaps against the best over all groups
+    assert md.count("*Scores on") == 1
+    det = "| det * | 1 (best) | 2 (best) | 1,000 (+100%) | data track, deterministic guarantee"
+    assert det + " | yes |" in md
+    assert "pac * | 1 (best) | 4 (+100%) | 500 (best) | data track, probabilistic guarantee" in md
+    assert "not gated" in md

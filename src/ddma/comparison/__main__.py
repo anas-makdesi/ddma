@@ -2,7 +2,7 @@
 
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
-                                [--seeds N] [--show-skipped] [--no-dominance]
+                                [--seeds N] [--show-skipped] [--no-scores] [--dominance]
                                 [--timing-repeats N]
 """
 
@@ -33,9 +33,14 @@ def main(argv=None):
         help="also list the runs that did not apply, with the reason",
     )
     p.add_argument(
-        "--no-dominance",
+        "--no-scores",
         action="store_true",
-        help="leave out the Pareto dominance relation after each table",
+        help="leave out the score table over the criteria after each table",
+    )
+    p.add_argument(
+        "--dominance",
+        action="store_true",
+        help="also show the Pareto dominance matrix and the count over all entries",
     )
     p.add_argument(
         "--timing-repeats",
@@ -83,9 +88,11 @@ def main(argv=None):
     md = (
         res.coverage()
         + "\n"
-        + res.to_markdown(show_skipped=a.show_skipped, dominance=not a.no_dominance)
+        + res.to_markdown(
+            show_skipped=a.show_skipped, scores=not a.no_scores, dominance=a.dominance
+        )
     )
-    if not a.no_dominance:
+    if a.dominance:
         md += "\n**Dominance over all entries**\n\n" + res.dominance_counts()
     if a.markdown:
         with open(a.markdown, "w") as f:

@@ -26,7 +26,7 @@ from typing import Any
 
 import numpy as np
 
-from ._core import _METRICS, Metric, Run
+from ._core import _FAMILIES, _METRICS, Metric, Run, _fmt
 
 #: Verdicts of one pair (A, B) on all its shared criteria.
 DOMINATES, DOMINATED, EQUAL, INCOMPARABLE, NOT_COMPARABLE = (
@@ -92,6 +92,8 @@ class Dominance:
       ``"partial order"``).
     - ``unchecked``: ranked methods whose claim is not deterministic, so the soundness
       gate did not test it (a statistical test is planned).
+    - ``scores``: method -> criterion -> value (the median over the seeds, the mean for a
+      soft criterion), for the ranked and the excluded methods with ok runs.
     """
 
     task: str
@@ -104,6 +106,7 @@ class Dominance:
     excluded: dict[str, str] = field(default_factory=dict)
     orders: tuple[str, ...] = ()
     unchecked: tuple[str, ...] = ()
+    scores: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def verdict(self, a: str, b: str) -> str:
         """The verdict of ``a`` against ``b``."""
@@ -141,8 +144,13 @@ class Dominance:
             "front_hard": list(self.front_hard),
             "excluded": dict(self.excluded),
             "unchecked": list(self.unchecked),
+            "scores": {m: {c: _json(v) for c, v in row.items()} for m, row in self.scores.items()},
             "pairs": [p.as_dict() for p in self.pairs.values()],
         }
+
+    def score_table(self) -> str:
+        """Markdown table of the scores (:func:`score_table` of this relation alone)."""
+        return score_table([self])
 
     def to_markdown(self) -> str:
         """The Pareto front, the dominance matrix (row against column: ``>`` dominates,
@@ -176,6 +184,109 @@ class Dominance:
         if self.excluded or self.unchecked:
             out.append("")
         return "\n".join(out)
+
+
+def score_table(doms: Sequence[Dominance]) -> str:
+    """Markdown table of the scores of the dominance relations of one task and benchmark
+    (one per group): one row per method, one column per criterion (grouped by family,
+    ``↓`` lower is better, ``↑`` higher is better, ``~`` a soft criterion), each value
+    followed by its difference from the best value of a ranked method in that column, in
+    % of the best (``best``, ``+24%``, ``-49%``, or ``×12`` for a lower-is-better value
+    at least 10 times the best), the group (when there are
+    several) and a soundness column (``yes``; ``not gated`` for a claim that is not
+    deterministic; else why the method is not ranked). A method on the Pareto front of
+    its group is marked ``*``."""
+    doms = [d for d in doms if d.scores]
+    if not doms:
+        return ""
+    d0 = doms[0]
+    crit: list[str] = []
+    orders: dict[str, str] = {}
+    for d in doms:
+        for c, o in zip(d.criteria, d.orders):
+            if c not in orders:
+                crit.append(c)
+                orders[c] = o
+    fam_rank = {f: i for i, f in enumerate(_FAMILIES)}
+    crit.sort(
+        key=lambda c: fam_rank.get(_METRICS[c].family, len(fam_rank)) if c in _METRICS else 99
+    )
+    arrow = {"lower": "↓", "higher": "↑"}
+    best = {}
+    for c in crit:
+        vals = [d.scores[m].get(c) for d in doms for m in d.methods if m in d.scores]
+        vals = [v for v in vals if _is_num(v) and np.isfinite(v)]
+        if vals and orders[c] in arrow:
+            best[c] = min(vals) if orders[c] == "lower" else max(vals)
+    several = len(doms) > 1
+    title = (
+        f"*Scores on `{d0.benchmark}` ({d0.task})*"
+        if several
+        else (
+            f"*Scores on `{d0.benchmark}` ({d0.task}"
+            + ("" if d0.group == "all" else f", {d0.group}")
+            + ")*"
+        )
+    )
+    head = []
+    for c in crit:
+        m = _METRICS.get(c)
+        fam = f"{m.family}: " if m is not None and m.family else ""
+        soft = "~" if m is not None and m.soft else ""
+        head.append(f"{fam}{c} {arrow.get(orders[c], '')}{soft}")
+    out = [title, ""]
+    out.append("| method | " + " | ".join(head) + (" | group" if several else "") + " | sound |")
+    out.append("|---|" + "---|" * (len(head) + 1 + several))
+    for d in doms:
+        for m in (*d.methods, *d.excluded):
+            if m not in d.scores:
+                continue
+            cells = [_score_cell(d.scores[m].get(c), best.get(c), orders[c]) for c in crit]
+            if m in d.excluded:
+                sound = f"not ranked: {d.excluded[m]}"
+            elif m in d.unchecked:
+                sound = "not gated (claim not deterministic)"
+            else:
+                sound = "yes"
+            star = " *" if m in d.front else ""
+            grp = [d.group] if several else []
+            out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, sound]) + " |")
+    out.append("")
+    return "\n".join(out)
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)
+
+
+def _json(v):
+    if isinstance(v, float) and not np.isfinite(v):
+        return str(v)
+    return v if isinstance(v, (int, float, str)) else str(v)
+
+
+def _pct(x: float) -> str:
+    a = abs(x)
+    body = f"{a:.0f}" if a >= 10 else f"{a:.1f}" if a >= 1 else f"{a:.2f}"
+    return ("+" if x > 0 else "-") + body + "%"
+
+
+def _score_cell(v, best, order) -> str:
+    """The value and its difference from the best value, in % of the best (or a factor
+    when it is at least 10 times the best of a lower-is-better criterion)."""
+    if v is None:
+        return ""
+    text = _fmt(v)
+    if best is None or not _is_num(v) or not np.isfinite(v):
+        return text
+    if v == best:
+        return text + " (best)"
+    if best == 0:
+        return text
+    if order == "lower" and best > 0 and v / best >= 10:
+        return f"{text} (×{v / best:.0f})"
+    gap = 100 * (v - best) / abs(best)
+    return f"{text} ({_pct(gap)})" if abs(gap) >= 0.005 else text
 
 
 def _hard_verdict(p: PairVerdict, hard: Sequence[str]) -> str:
@@ -372,10 +483,39 @@ def dominance(
         b for b in names if not any(pairs[(a, b)].verdict == DOMINATES for a in names if a != b)
     )
     used = tuple(c for c in criteria if any(c in r.metrics for rs in ranked.values() for r in rs))
+    fam_rank = {f: i for i, f in enumerate(_FAMILIES)}
+    used = tuple(sorted(used, key=lambda c: fam_rank.get(_METRICS[c].family, len(fam_rank))))
     orders = tuple(_METRICS[c].better or "partial order" for c in used)
+    scores: dict[str, dict[str, Any]] = {}
+    for name in (*names, *excluded):
+        ok = [r for r in every[name] if r.status == "ok"]
+        if include is not None:
+            ok = [r for r in ok if include(r)] or ok
+        if not ok:
+            continue
+        row = {}
+        for c in used:
+            m = _METRICS[c]
+            vals = _finite_values(ok, c, m)
+            if not vals:
+                vals = [r.metrics[c] for r in ok if r.metrics.get(c) is not None]
+                if vals and m.order is None:
+                    vals = [float(v) for v in vals if np.isfinite(float(v))]
+            if not vals:
+                continue
+            if m.order is not None:
+                row[c] = vals[0] if all(v == vals[0] for v in vals) else "varies"
+            elif len(vals) == 1:
+                raw = ok[0].metrics.get(c)
+                row[c] = raw if _is_num(raw) else vals[0]
+            else:
+                row[c] = float(np.mean(vals) if m.soft else np.median(vals))
+        scores[name] = row
     unchecked = tuple(
         n
         for n in names
         if any(r.guarantee is None or r.guarantee.kind != "deterministic" for r in ranked[n])
     )
-    return Dominance(task, benchmark, group, names, used, pairs, front, excluded, orders, unchecked)
+    return Dominance(
+        task, benchmark, group, names, used, pairs, front, excluded, orders, unchecked, scores
+    )
