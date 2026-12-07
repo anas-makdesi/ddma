@@ -5,6 +5,7 @@ import json
 import math
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from ddma import comparison as cmp
@@ -14,8 +15,13 @@ G = cmp.GuaranteeSummary("model_containment")
 SOUND = {"soundness_rate": 1.0, "soundness_rate_vertices": 1.0}
 
 
-def run(method, seed=0, status="ok", access="data", benchmark="b", **metrics):
-    """A synthetic ok run of the model task (sound unless the metrics say otherwise)."""
+def run(method, seed=0, status="ok", access="data", benchmark="b", pointwise=None, **metrics):
+    """A synthetic ok run of the model task (sound unless the metrics say otherwise). A
+    given ``mu`` is also its per-point value at 10 test points (so ``mu_common`` = ``mu``)
+    unless ``pointwise`` is given."""
+    if pointwise is None:
+        mu = metrics.get("mu")
+        pointwise = {} if mu is None else {"mu": np.full(10, float(mu))}
     return cmp.Run(
         method=method,
         benchmark=benchmark,
@@ -25,6 +31,7 @@ def run(method, seed=0, status="ok", access="data", benchmark="b", **metrics):
         guarantee=G,
         budget=cmp.Budget(seed=seed),
         access=access,
+        pointwise=pointwise,
     )
 
 
@@ -43,7 +50,9 @@ def test_builtin_families_and_tags():
     crit = cmp.criteria()
     for name in ("soundness_rate", "invariance_violation_rate_boundary", "representation_size"):
         assert name in ms and name not in crit
-    assert {"mu", "bounded_fraction", "safe_set_fraction", "runtime_s"} <= set(crit)
+    assert {"mu_common", "bounded_fraction", "safe_set_fraction", "runtime_s"} <= set(crit)
+    # mu on the own region is shown, not ranked (D2)
+    assert "mu" not in crit and ms["mu"].scored and not ms["mu"].use_in_dominance
     for m in ms.values():
         assert m.family in fams, m.name
         assert m.kind in cmp.CRITERION_KINDS
@@ -166,7 +175,7 @@ def test_open_registry_custom_family_and_partial_order():
         assert dom(runs2, criteria=["test_eps_conf"]).verdict("a", "b") == "incomparable"
         with pytest.raises(ValueError, match="unknown family"):
             cmp.register_metric(cmp.Metric("test_orphan", "", family="nope"))
-        with pytest.raises(ValueError, match="not ranked"):
+        with pytest.raises(ValueError, match="not criteria"):
             dom(runs, criteria=["soundness_rate"])
     finally:
         _core._METRICS.pop(crit.name)
@@ -254,9 +263,10 @@ def test_markdown_json_and_counts():
     assert "Dominance" not in res.to_markdown()  # the matrix is opt-in
     md = res.to_markdown()
     assert "*Scores on `b` (model)*" in md
-    assert "| a * | 1 (best) | 2 (best) | yes |" in md
-    assert "| b | 1 (best) | 3 (+50%) | yes |" in md
-    assert "| c | 1 (best) | 1 (-50%) | not ranked: refuted: soundness_rate = 0.5 |" in md
+    assert "| a * | 1 (best) | 2 (best) | 2 (best) | yes |" in md
+    assert "| b | 1 (best) | 3 (+50%) | 3 (+50%) | yes |" in md
+    # a method not ranked gets no common-region value (the region is the ranked ones')
+    assert "| c | 1 (best) |  | 1 (-50%) | not ranked: refuted: soundness_rate = 0.5 |" in md
     assert "Scores" not in res.to_markdown(scores=False)
     doc = json.loads(res.to_json())
     assert {d["benchmark"] for d in doc["dominance"]} == {"b", "b2"}
@@ -323,14 +333,14 @@ def test_review_findings_gate_with_groups_and_non_deterministic_claims():
 def test_retire_twice_and_render_after_unregister():
     cmp.retire_criterion("mu")
     try:
-        with pytest.raises(ValueError, match="not a ranked"):
+        with pytest.raises(ValueError, match="not a criterion"):
             cmp.retire_criterion("mu")
     finally:
         cmp.register_metric(
             replace(cmp.metrics()["mu"], family="tightness", kind="semantic"),
             replace_existing=True,
         )
-    assert "mu" in cmp.criteria()
+    assert cmp.metrics()["mu"].scored
     fam = cmp.register_family(cmp.Family("test_f", "t"))
     c = cmp.register_criterion(cmp.Criterion("test_c", "t", better="lower", family="test_f"))
     d = dom([run("a", test_c=1.0), run("b", test_c=2.0)], criteria=["test_c"])
@@ -399,9 +409,14 @@ def test_score_table_gaps_groups_and_integers():
     md = cmp.Results(tuple(runs)).to_markdown()
     # one table per benchmark, both groups in it, gaps against the best over all groups
     assert md.count("*Scores on") == 1
-    det = "| det * | 1 (best) | 2 (best) | 1,000 (+100%) | data track, deterministic guarantee"
+    det = (
+        "| det * | 1 (best) | 2 (best) | 2 (best) | 1,000 (+100%) | "
+        "data track, deterministic guarantee"
+    )
     assert det + " | yes |" in md
-    assert "pac * | 1 (best) | 4 (+100%) | 500 (best) | data track, probabilistic guarantee" in md
+    # mu_common is measured on each group's own region, so its gap is taken within the group
+    pac_row = "pac * | 1 (best) | 4 (best) | 4 (+100%) | 500 (best) | data track, probabilistic"
+    assert pac_row in md
     assert "not gated" in md
 
 
@@ -415,3 +430,104 @@ def test_a_method_failing_everywhere_stays_listed_when_grouped():
     ds = cmp.Results(tuple(runs)).dominances(criteria=["mu"])
     listed = [d for d in ds if "broken" in d.excluded]
     assert len(listed) == 1 and listed[0].excluded["broken"] == "ok in 0/1 runs"
+
+
+def _pw(*values):
+    """Per-point mu values (None: no bounds at that test point)."""
+    return {"mu": np.array([np.nan if v is None else v for v in values], float)}
+
+
+def test_common_region_mu_does_not_reward_declining_hard_points():
+    # "picky" bounds only the easy half (mu 2 there) and so has the lower own-region mu;
+    # on the common region (the easy half) "full" is tighter (1.5)
+    picky = run("picky", mu=2.0, bounded_fraction=0.5, pointwise=_pw(2, 2, None, None))
+    full = run("full", mu=5.25, pointwise=_pw(1.5, 1.5, 9, 9))
+    d = dom([picky, full])
+    assert "mu" not in d.criteria and "mu" in d.reported
+    assert d.scores["picky"]["mu_common"] == 2.0 and d.scores["full"]["mu_common"] == 1.5
+    assert d.scores["picky"]["mu"] == 2.0  # own region still shown
+    assert d.common == {"mu_common": 0.5}
+    assert d.verdict("full", "picky") == "dominates"  # tighter and covers more
+    md = d.score_table()
+    assert "50 % of them" in md and "mu: shown, not used for the Pareto front" in md
+
+
+def test_common_region_pairwise_in_dominance_all_methods_in_scores():
+    a = run("a", mu=2.0, pointwise=_pw(2, 2, 2, 2, 2, 2, 2, 2, 2, 2))
+    b = run("b", mu=3.0, pointwise=_pw(3, 3, 3, 3, 3, 3, 3, 3, 3, 1))
+    # c bounds only the last point, where b is tightest
+    c = run("c", mu=2.5, bounded_fraction=0.1, pointwise=_pw(*[None] * 9, 2.5))
+    d = dom([a, b, c], criteria=["mu_common"])
+    # pair (a, b) uses the region common to a and b only: c changes nothing there
+    assert d.verdict("a", "b") == "dominates"
+    assert dom([a, b], criteria=["mu_common"]).verdict("a", "b") == "dominates"
+    # the score table uses the region common to all three: the last point only
+    assert d.common["mu_common"] == pytest.approx(0.1)
+    assert d.scores["b"]["mu_common"] == 1.0 and d.scores["a"]["mu_common"] == 2.0
+
+
+def test_common_region_below_minimum_is_not_compared():
+    a = run("a", mu=2.0, pointwise=_pw(*[2] * 19, None))
+    b = run("b", mu=1.0, bounded_fraction=0.05, pointwise=_pw(*[None] * 19, 1))
+    d = dom([a, b], criteria=["mu_common"])
+    p = d.pairs[("a", "b")]
+    assert p.missing == ("mu_common",) and p.verdict == "not comparable"
+    assert "mu_common" not in d.scores["a"] and d.common["mu_common"] == 0.0
+    assert "below the 10 % minimum, not scored" in d.score_table()
+    # a method without per-point values takes no part and does not shrink the region
+    e = run("e", mu=None)
+    vals, fracs = cmp.common_region_values(cmp.common_criteria()["mu_common"], {"a": [a], "e": [e]})
+    assert vals == {"a": [2.0]} and fracs == [0.95]
+
+
+def test_common_region_per_seed_and_mismatched_test_points():
+    a = [run("a", s, mu=2.0, pointwise=_pw(2, 2)) for s in range(3)]
+    b = [run("b", s, mu=3.0, pointwise=_pw(3, 3)) for s in range(3)]
+    d = dom(a + b, criteria=["mu_common"])
+    assert d.verdict("a", "b") == "dominates" and d.scores["b"]["mu_common"] == 3.0
+    # different test points (sizes) for one seed: the criterion is not computed
+    odd = run("b", 0, mu=3.0, pointwise=_pw(3, 3, 3))
+    cc = cmp.common_criteria()["mu_common"]
+    assert cmp.common_region_values(cc, {"a": a[:1], "b": [odd]}) == ({"a": [], "b": []}, [])
+    d = dom([a[0], odd], criteria=["mu_common"])
+    assert d.pairs[("a", "b")].missing == ("mu_common",)
+    assert "do not share their test points" in d.score_table()
+    # a method without per-point values in one of its seeds does not report the
+    # criterion (as for ordinary criteria) and does not shrink the others' region
+    b_part = [*b[:2], run("b", 2, mu=3.0, pointwise={})]
+    vals, _ = cmp.common_region_values(cc, {"a": a, "b": b_part})
+    assert set(vals) == {"a"}
+    assert dom(a + b_part, criteria=["mu_common"]).pairs[("a", "b")].missing == ("mu_common",)
+    # two runs of one method on the same test points: not silently reduced to one
+    assert cmp.common_region_values(cc, {"a": [a[0], a[0]]}) == ({}, [])
+
+
+def test_common_region_small_in_one_seed_only():
+    a = [run("a", s, mu=2.0, pointwise=_pw(*[2] * 20)) for s in range(2)]
+    b = [
+        run("b", 0, mu=1.0, pointwise=_pw(*[1] * 18, None, None)),
+        run("b", 1, mu=1.0, bounded_fraction=0.05, pointwise=_pw(*[None] * 19, 1)),
+    ]
+    d = dom(a + b, criteria=["mu_common"])
+    assert d.common["mu_common"] == pytest.approx(0.05)  # the smallest over the seeds
+    assert "mu_common" not in d.scores["a"]
+    assert "5 % of them; below the 10 % minimum, not scored" in d.score_table()
+
+
+def test_common_criterion_registry():
+    with pytest.raises(ValueError, match="register the metric"):
+        cmp.register_common_criterion(cmp.CommonRegionCriterion("test_nope", "x"))
+    with pytest.raises(ValueError, match="min_fraction"):
+        cmp.CommonRegionCriterion("mu_common", "mu", min_fraction=2.0)
+    assert cmp.common_criteria()["mu_common"].pointwise == "mu"
+
+
+def test_model_task_keeps_per_point_mu_out_of_metrics_and_json():
+    res = cmp.compare(["scalar_map_thesis"], methods=["ddma.growth_map"])
+    (r,) = res.ok()
+    assert "pointwise" not in r.metrics and "pointwise" not in r.as_dict()
+    pw = r.pointwise["mu"]
+    assert pw.shape == (r.budget.n_test,)
+    assert np.nanmean(pw) == pytest.approx(r.metrics["mu"])
+    doc = json.loads(res.to_json())
+    assert doc["dominance"][0]["common_region_fraction"] == {"mu_common": 1.0}

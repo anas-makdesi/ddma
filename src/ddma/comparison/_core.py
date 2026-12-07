@@ -209,10 +209,15 @@ class Metric:
     - ``soft``: a criterion that is not fully trusted (a noisy measurement such as a wall
       time). Over several seeds it compares means, and a dominance verdict that holds
       only because of soft criteria is marked as such (:class:`PairVerdict`).
+    - ``use_in_dominance``: ``False`` for a criterion that is shown in the score table
+      (:attr:`scored`) but takes no part in the dominance relation (e.g. ``mu`` on a
+      method's own region, which rewards declining hard regions; the dominance relation
+      uses ``mu_common`` instead, criteria decision doc, D2).
 
-    A metric is *ranked* (:attr:`ranked`) when its family is not a gate and it has an
-    order. Which metrics a run has is decided by its task, from the capabilities of the
-    result, so a criterion only compares the runs that report it.
+    A metric is *ranked* (:attr:`ranked`) when its family is not a gate, it has an
+    order and ``use_in_dominance`` holds. Which metrics a run has is decided by its task,
+    from the capabilities of the result, so a criterion only compares the runs that report
+    it.
     """
 
     name: str
@@ -226,6 +231,7 @@ class Metric:
     atol: float = 0.0
     order: Callable[[Any, Any], int | None] | None = None
     soft: bool = False
+    use_in_dominance: bool = True
 
     def __post_init__(self):
         if self.better not in (None, "lower", "higher"):
@@ -236,12 +242,19 @@ class Metric:
             raise ValueError(f"metric {self.name!r}: tolerances must be >= 0")
 
     @property
-    def ranked(self) -> bool:
-        """Whether the metric is a criterion of the dominance relation."""
+    def scored(self) -> bool:
+        """Whether the metric is a criterion shown in the score table: its family is not a
+        gate and it has an order."""
         fam = _FAMILIES.get(self.family)
         return (
             fam is not None and not fam.gate and (self.better is not None or self.order is not None)
         )
+
+    @property
+    def ranked(self) -> bool:
+        """Whether the metric is a criterion of the dominance relation (:attr:`scored` and
+        ``use_in_dominance``)."""
+        return self.scored and self.use_in_dominance
 
     def compare(self, a, b) -> int | None:
         """``1`` if value ``a`` is better than ``b``, ``-1`` if worse, ``0`` if they tie,
@@ -342,6 +355,10 @@ EVALUATION_PURPOSES = frozenset(
     }
 )
 
+
+#: Key under which :attr:`Task.evaluate` returns per-test-point values (see
+#: :attr:`Run.pointwise`).
+POINTWISE = "pointwise"
 
 #: Information tracks of a method (:func:`register`): ``"data"`` sees the data, sets,
 #: specification and declared knowledge; ``"model"`` sees the true system as well.
@@ -571,6 +588,11 @@ class Task:
     - ``refuted(metrics) -> str | None``: the counterexamples the metrics found against a
       deterministic claim, else ``None``. Shown with the guarantee (and only applied to
       deterministic guarantees: a probabilistic one may fail with a small probability).
+    - ``evaluate`` may also return, under the key :data:`POINTWISE`, a mapping from names
+      to arrays of per-test-point values (NaN where undefined); they go to
+      :attr:`Run.pointwise`, not to the metrics, and feed the common-region criteria
+      (:class:`~ddma.comparison.CommonRegionCriterion`). The test points must depend on
+      the budget only (seed, ``n_test``), so that runs of one seed share them.
     - ``notes(benchmark) -> tuple[str, ...]``: notes on the entry shown with every ok run
       of the task (e.g. that its safe set is trivially invariant). Not given to methods.
     """
@@ -595,7 +617,9 @@ class Run:
     time of the method's run function, without the evaluation; the mean over
     ``Budget.options["timing_repeats"]`` runs on the same data when that is above 1).
     ``missing`` names the task capabilities the result lacks (the run is then vacuous,
-    without task metrics).
+    without task metrics). ``pointwise`` holds per-test-point values of the task's
+    evaluation (name -> array over the test points, NaN where undefined; see
+    :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
     """
 
     method: str
@@ -609,6 +633,7 @@ class Run:
     budget: Budget | None = None
     missing: tuple[str, ...] = ()
     access: str = "data"
+    pointwise: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def vacuous(self) -> str | None:
@@ -853,8 +878,8 @@ def retire_criterion(name: str) -> Metric:
     again (``replace_existing=True``) to restore it. A metric a task still lists cannot
     be removed, only retired."""
     old = _METRICS[name]
-    if not old.ranked:
-        raise ValueError(f"metric {name!r} is not a ranked criterion")
+    if not old.scored:
+        raise ValueError(f"metric {name!r} is not a criterion")
     _METRICS[name] = replace(old, family="", kind="")
     return old
 
@@ -898,6 +923,7 @@ def run_method(
     }
     task = _TASKS[method.task]
     notes: list[str] = []
+    pointwise: dict[str, Any] = {}
     try:
         reason = None if task.applies is None else task.applies(benchmark)
         if reason is not None:
@@ -931,6 +957,7 @@ def run_method(
             )
         else:
             values.update(task.evaluate(benchmark, out, context))
+            pointwise = dict(values.pop(POINTWISE, None) or {})
         if task.notes is not None:
             notes.extend(task.notes(benchmark))
     except Exception as exc:  # reported, so that one failing method does not stop the rest
@@ -949,6 +976,7 @@ def run_method(
         message="; ".join((*out.notes, *notes)),
         budget=budget,
         missing=missing,
+        pointwise=MappingProxyType(pointwise),
     )
 
 
