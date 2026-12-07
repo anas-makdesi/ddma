@@ -1,0 +1,33 @@
+function b = vehicle_reach_kazemi()
+%VEHICLE_REACH_KAZEMI C2: vehicle reach-avoid with a disturbance on x1
+%   ([kazemi2024datadriven], Sec. VI-B, eq. (20)). Same entry as Python's
+%   ddma.benchmarks.get('vehicle_reach_kazemi'); see ddma.benchmarks.vehicle_maze.
+P = ddma.benchmarks.vehicle_maze_common();
+B = @ddma.benchmarks.box;
+X = B([0 0 -pi - 0.4], [10 10 pi + 0.4]);
+X0 = ddma.finite_set([0 1.2 0]);
+w = [0.01 0 0];
+b.id = 'vehicle_reach_kazemi';
+b.catalogue_id = 'C2';
+b.title = ['Vehicle reaching a target through a maze, disturbance on x1 (scenario growth ' ...
+    'bounds)'];
+b.system = ddma.continuous_time_system(P.f, X, P.U, 'disturbance', B(-w, w), ...
+    'initial', X0, P.names{:});
+b.sets = struct('X', X, 'U', P.U, 'X0', X0);
+b.noise = ddma.benchmarks.noise_view(b.system);
+b.spec = struct('kind', 'reach_avoid', 'sets', struct('target', P.target_scots, ...
+    'avoid', P.avoid), 'formula', '', 'description', ...
+    'from (0, 1.2, 0) reach [9, 9.51] x [0, 0.51] avoiding the obstacles drawn in Figs. 3 and 4');
+b.tags = {'bounded_noise', 'continuous_time', 'nonlinear', 'path_planning'};
+b.source = struct('key', 'kazemi2024datadriven', 'location', ...
+    'Section VI-B, eq. (20), Table II, Figs. 3-4', 'notes', ['read in arXiv 2206.08069v1; ' ...
+    'obstacles and target from [rungger2015scotsvehicle]']);
+b.setup = struct('tau', 0.3, 'eta_u', [0.3 0.3], 'eta_x_start', [1.6 1.6 1.6], ...
+    'beta', 0.01, 'epsilon', 0.01, 'L_phi_estimated', 1.46, ...
+    'X0_source', 'Sec. VI-B, (x0, y0, theta0) = (0, 1.2, 0)');
+b.reported = struct('n_x', 88500, 'n_u', 24, 'samples_N', [3127 4277], ...
+    'time_min', [225 513], 'winning_states', [405493 447212]);
+b.status = 'partial';
+b.notes = {P.obstacle_note, ['The source does not state the sampling period; the entry ' ...
+    'uses tau = 0.3 of the SCOTS example it compares with (an assumption).']};
+end

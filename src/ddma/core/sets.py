@@ -25,6 +25,7 @@ __all__ = [
     "EmptySet",
     "FiniteSet",
     "IndexSet",
+    "UnionSet",
     "same_set",
 ]
 
@@ -339,6 +340,79 @@ class FiniteSet:
 
     def __repr__(self) -> str:
         return f"FiniteSet({self.points.tolist()})"
+
+
+class UnionSet:
+    """The finite union :math:`S_1 \\cup \\dots \\cup S_k` of sets of one dimension.
+
+    Built for sets such as the obstacles of a path-planning problem (a union of boxes), but
+    any member with a membership test fits (new, ddma design; no source needed: it is the
+    set union). Capabilities: :class:`Euclidean` (all members must have the same ``dim``)
+    and, when every member is :class:`BoxBounded`, :class:`BoxBounded` (the smallest box
+    containing the members' hulls). It cannot be sampled: uniform sampling of a union with
+    overlaps needs more than the members offer.
+
+    >>> U = UnionSet([Box([0, 0], [1, 1]), Box([2, 0], [3, 1])])
+    >>> U.contains([[0.5, 0.5], [1.5, 0.5]]).tolist()
+    [True, False]
+    >>> U.box_hull()
+    Box(lo=[0.0, 0.0], hi=[3.0, 1.0])
+    """
+
+    def __init__(self, members):
+        members = tuple(members)
+        if not members:
+            raise ValueError("a union needs at least one member (use EmptySet for none)")
+        dims = {getattr(m, "dim", None) for m in members}
+        if len(dims) != 1 or None in dims:
+            raise ValueError("all members of a union must have the same dimension dim")
+        self.members = members
+        self._dim = int(dims.pop())
+
+    @property
+    def dim(self) -> int:
+        """Dimension n of the ambient space."""
+        return self._dim
+
+    def __len__(self) -> int:
+        return len(self.members)
+
+    def contains(self, x):
+        """Boolean per row of ``x``: the point lies in at least one member (a single point
+        gives a single boolean)."""
+        a = np.asarray(x, dtype=float)
+        single = a.ndim <= 1 and not (self._dim == 1 and a.ndim == 1 and a.size != 1)
+        out = None
+        for m in self.members:
+            hit = np.atleast_1d(np.asarray(m.contains(x), dtype=bool))
+            out = hit if out is None else (out | hit)
+        return bool(out[0]) if single else out
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the box hulls of the members (raises ``TypeError`` if
+        a member has none)."""
+        hulls = []
+        for m in self.members:
+            if not isinstance(m, BoxBounded):
+                raise TypeError(f"member {m!r} has no box hull")
+            hulls.append(m.box_hull())
+        return Box(np.min([h.lo for h in hulls], axis=0), np.max([h.hi for h in hulls], axis=0))
+
+    def __eq__(self, other) -> bool:
+        return (
+            isinstance(other, UnionSet)
+            and len(other.members) == len(self.members)
+            and all(same_set(a, b) for a, b in zip(self.members, other.members, strict=True))
+        )
+
+    __hash__ = None
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity): the members' plain-data forms, in order."""
+        return {"type": "union", "members": [m.to_dict() for m in self.members]}
+
+    def __repr__(self) -> str:
+        return f"UnionSet({list(self.members)!r})"
 
 
 def same_set(a, b) -> bool:

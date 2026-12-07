@@ -39,6 +39,15 @@ def _f(b):
     return s.rhs if core.is_continuous_time(s) else s.step
 
 
+def _sample_region(b):
+    """The state set, or the data domain X_data where the state set is unbounded (the
+    source's X is R^n, as in vehicle_patrol_reissig)."""
+    X = b.sets["X"]
+    if isinstance(X, Box) and not np.all(np.isfinite([X.lo, X.hi])) and "X_data" in b.sets:
+        return b.sets["X_data"]
+    return X
+
+
 def test_registry():
     assert ALL == [
         "acc2d_l4dc",
@@ -58,6 +67,9 @@ def test_registry():
         "unicycle_mpc_safe",
         "vehicle3d_ct_saoud",
         "vehicle_ct_saoud",
+        "vehicle_patrol_reissig",
+        "vehicle_reach_ajeleye",
+        "vehicle_reach_kazemi",
     ]
     assert benchmarks.ids(tag="linear") == ["dcdc_boost", "thermal_two_zone"]
     with pytest.raises(KeyError, match="unknown benchmark"):
@@ -104,7 +116,7 @@ def _bounded(b):
 def test_vector_field_or_successor_is_finite(bid):
     b = benchmarks.get(bid)
     rng = np.random.default_rng(3)
-    X = b.sets["X"].sample(rng, 50)
+    X = _sample_region(b).sample(rng, 50)
     U_set = b.sets["U"]
     can_draw = isinstance(U_set, FiniteSet) or np.all(np.isfinite([U_set.lo, U_set.hi]))
     U = U_set.sample(rng, 50) if can_draw else rng.uniform(-1, 1, (50, b.system.n_u))
@@ -615,3 +627,81 @@ def test_factory_system_keeps_given_initial_set():
         source=benchmarks.get("lorenz_tac").source,
     )
     assert b.system.initial == X0 and b.sets["X0"] == X0
+
+
+MAZE = ("vehicle_patrol_reissig", "vehicle_reach_ajeleye", "vehicle_reach_kazemi")
+
+
+def test_union_set():
+    """UnionSet: membership is "in some member", hull of the hulls, equality by members."""
+    a, b = Box([0.0, 0.0], [1.0, 1.0]), Box([2.0, 0.0], [3.0, 1.0])
+    s = core.UnionSet([a, b])
+    assert s.dim == 2 and len(s) == 2
+    assert s.contains([2.5, 0.5]) is True and s.contains([1.5, 0.5]) is False
+    assert s.contains(np.array([[0.0, 0.0], [1.0, 1.0], [1.01, 0.5]])).tolist() == [
+        True,
+        True,
+        False,
+    ]
+    assert s.box_hull() == Box([0.0, 0.0], [3.0, 1.0])
+    assert s == core.UnionSet([a, b]) and s != core.UnionSet([b, a])
+    assert s.to_dict()["members"][1] == b.to_dict()
+    assert isinstance(s, core.BoxBounded) and isinstance(s, core.Euclidean)
+    with pytest.raises(ValueError):
+        core.UnionSet([])
+    with pytest.raises(ValueError):
+        core.UnionSet([a, Box([0.0], [1.0])])
+    with pytest.raises(TypeError):
+        core.UnionSet([core.FiniteSet([[0.0]]), _NoHull()]).box_hull()
+    one = core.UnionSet([Box([0.0], [1.0]), Box([2.0], [3.0])])
+    assert one.contains(np.array([0.5, 1.5, 2.5])).tolist() == [True, False, True]
+
+
+class _NoHull:
+    dim = 1
+
+    def contains(self, x):
+        return np.zeros(np.atleast_2d(x).shape[0], dtype=bool)
+
+
+def test_maze_obstacles_and_targets():
+    """The maze of the SCOTS vehicle example (Reissig et al. 2017, Fig. 6): 15 boxes, the
+    start points outside them, the targets reachable (outside the obstacles), and the
+    vehicle's vector field of Sec. IX-A."""
+    from ddma.benchmarks import vehicle_maze as m
+
+    for bid in MAZE:
+        b = benchmarks.get(bid)
+        avoid = b.spec.sets["avoid"]
+        assert isinstance(avoid, core.UnionSet) and len(avoid) == 15
+        assert not avoid.contains(b.sets["X0"].points).any(), bid
+        targets = [v for k, v in b.spec.sets.items() if k.startswith("target")]
+        for t in targets:
+            centre = np.r_[(t.lo[:2] + t.hi[:2]) / 2, 0.0]
+            assert not avoid.contains(centre), bid
+        # obstacles block the straight line from start to target: x1 = 1.1 is a wall up to 9
+        assert avoid.contains([1.1, 4.0, 2.0]) and not avoid.contains([1.1, 9.5, 2.0])
+    p = benchmarks.get("vehicle_patrol_reissig")
+    assert p.spec.kind == "ltl" and p.reported["transitions"] == 37266181
+    assert p.system.disturbance.support == Box(np.zeros(3), np.zeros(3))
+    a, k = benchmarks.get("vehicle_reach_ajeleye"), benchmarks.get("vehicle_reach_kazemi")
+    assert a.spec.kind == k.spec.kind == "reach_avoid"
+    assert a.setup["tau"] == 0.25 and k.setup["tau"] == 0.3
+    np.testing.assert_array_equal(a.system.disturbance.support.hi, [0.15, 0.15, 0.015])
+    np.testing.assert_array_equal(k.system.disturbance.support.hi, [0.01, 0.0, 0.0])
+    # vector field: straight ahead along the heading for u2 = 0, turn rate u1 tan u2
+    x = np.array([[1.0, 2.0, np.pi / 2], [0.0, 0.0, 0.0]])
+    u = np.array([[0.5, 0.0], [1.0, 0.6]])
+    f = p.system.rhs(x, u, np.zeros((2, 3)))
+    np.testing.assert_allclose(f[0], [0.0, 0.5, 0.0], atol=1e-15)
+    alpha = np.arctan(np.tan(0.6) / 2)
+    np.testing.assert_allclose(f[1], [1.0, np.tan(alpha), np.tan(0.6)], rtol=1e-14)
+    # the closed-form flow agrees with a fine Runge-Kutta solution
+    rng = np.random.default_rng(0)
+    xs, us = rng.uniform([0, 0, -3], [10, 10, 3], (20, 3)), rng.uniform(-1, 1, (20, 2))
+    us[:3, 1] = 0.0
+    ref = xs.copy()
+    h = 0.3 / 400
+    for _ in range(400):
+        ref = core.rk4_step(lambda z, v, _w: m.vector_field(z, v), ref, us, None, h, 1)
+    np.testing.assert_allclose(m.flow(xs, us, 0.3), ref, atol=1e-10)

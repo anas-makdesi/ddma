@@ -66,6 +66,15 @@ try
 catch
     nfail = nfail + check(true, 'unknown id raises');
 end
+% union of sets (C2 maze obstacles): membership in some member, hull of the hulls
+U = ddma.union_set({ddma.box([0 0], [1 1]), ddma.box([2 0], [3 1])});
+h = U.box_hull();
+nfail = nfail + check(isequal(U.contains([0.5 0.5; 1.5 0.5; 3 1]), [true; false; true]) ...
+    && isequal(h.lo, [0 0]) && isequal(h.hi, [3 1]) && U.dim == 2, 'union_set');
+maze = ddma.benchmarks.entry('vehicle_patrol_reissig');
+nfail = nfail + check(numel(maze.spec.sets.avoid.members) == 15 ...
+    && ~maze.spec.sets.avoid.contains([0.4 0.4 0]) && maze.spec.sets.avoid.contains([1.1 4 2]), ...
+    'maze obstacles');
 if nfail, error('%d benchmark test(s) failed', nfail); end
 fprintf('all benchmark tests passed\n');
 end
@@ -78,9 +87,20 @@ for k = 1:numel(f)
     if ~ok, return; end
     if isfield(S.(f{k}), 'points')
         ok = isfield(R.(f{k}), 'points') && isequal(S.(f{k}).points, R.(f{k}).points);
+    elseif strcmp(S.(f{k}).type, 'union')
+        ok = isfield(R.(f{k}), 'members_lo') && same_union(S.(f{k}), R.(f{k}));
     else
         ok = isequal(S.(f{k}).lo, R.(f{k}).lo) && isequal(S.(f{k}).hi, R.(f{k}).hi);
     end
+end
+end
+
+function ok = same_union(S, R)
+m = S.members;
+ok = numel(m) == size(R.members_lo, 1);
+for j = 1:numel(m)
+    if ~ok, return; end
+    ok = isequal(m{j}.lo, R.members_lo(j, :)) && isequal(m{j}.hi, R.members_hi(j, :));
 end
 end
 

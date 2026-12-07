@@ -86,6 +86,7 @@ from .sets import (
     IndexSet,
     Sampleable,
     SetLike,
+    UnionSet,
 )
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .systems import DataDrivenSystem, GridFiniteSystem, System, UnknownSystem, with_output
@@ -165,6 +166,7 @@ __all__ = [
     "System",
     "TransitionData",
     "Uncertainty",
+    "UnionSet",
     "UnknownSystem",
     "ValueBounds",
     "VectorField",

@@ -27,6 +27,7 @@ from . import (
     scalar_maps,
     thermal_two_zone,
     unicycle_mpc,
+    vehicle_maze,
     vehicle_saoud,
 )
 from ._record import (
@@ -58,6 +59,9 @@ _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "unicycle_mpc_online": unicycle_mpc.benchmark_online,
     "unicycle_mpc_safe": unicycle_mpc.benchmark_safe,
     "vehicle3d_ct_saoud": vehicle_saoud.benchmark_3d,
+    "vehicle_patrol_reissig": vehicle_maze.benchmark_patrol,
+    "vehicle_reach_ajeleye": vehicle_maze.benchmark_ajeleye,
+    "vehicle_reach_kazemi": vehicle_maze.benchmark_kazemi,
     "vehicle_ct_saoud": vehicle_saoud.benchmark_2d,
 }
 
