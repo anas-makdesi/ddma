@@ -73,7 +73,7 @@ for _m in (
     # invariant_set task
     Metric(
         "safe_set_fraction",
-        "volume of the certified set over the volume of the safe set (of its part inside the "
+        "volume of the certified set over the volume of the safe set (both restricted to the "
         "entry's evaluation box when the safe set is unbounded)",
         "",
         "higher",
@@ -293,13 +293,17 @@ EVALUATION_KEYS = ("X_eval", "X_data")
 
 def evaluation_region(benchmark):
     """The bounded box on which the one-step checks sample states and the volume fraction
-    is measured: the safe set itself when it is bounded; otherwise the safe set intersected
-    with the entry's evaluation box (``sets["X_eval"]``, else the data domain
-    ``sets["X_data"]``). ``None`` when there is no such bounded, non-empty box.
+    is measured: the safe set itself when it is bounded; otherwise the safe set with each
+    infinite bound replaced by the bound of the entry's evaluation box (``sets["X_eval"]``,
+    else the data domain ``sets["X_data"]``). Finite bounds of the safe set are kept, so the
+    box never cuts off a part of the certified set near a finite bound, where violations
+    occur. ``None`` when there is no such bounded, non-empty box.
 
     An unbounded safe set inside an unbounded X is well-posed (for example a lower-closed
-    safe set of a monotone system, [makdesi2026synthesis], Sec. 2.2 and 3); the methods get the
-    safe set as specified, only the harness's measurement is restricted to the box.
+    safe set, [makdesi2026synthesis], Sec. 2.2 and 3, whose Sec. 6.1 example is unbounded;
+    that X is lower-closed too is ddma's encoding, maintainer's decision 2026-12-07). The
+    methods get the safe set as specified, only the harness's measurement is restricted to
+    the box; states of the set outside the box are never tested.
     """
     safe = benchmark.spec.sets["safe"]
     if np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi)):
@@ -307,7 +311,8 @@ def evaluation_region(benchmark):
     for key in EVALUATION_KEYS:
         E = benchmark.sets.get(key)
         if isinstance(E, Box):
-            lo, hi = np.maximum(safe.lo, E.lo), np.minimum(safe.hi, E.hi)
+            lo = np.where(np.isfinite(safe.lo), safe.lo, E.lo)
+            hi = np.where(np.isfinite(safe.hi), safe.hi, E.hi)
             if np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(lo < hi):
                 return Box(lo, hi)
     return None
@@ -487,8 +492,8 @@ def margin_search(
     Starts from the rows of ``start`` (states in the set; a random ``n_start`` of them if
     there are more). Each round keeps the ``keep`` states with the smallest margin
     (:func:`_margins`), perturbs each ``spread`` times with Gaussian steps of
-    ``0.02 / 2**round`` of the width of ``S`` per axis, keeps the
-    perturbations that are in the set and in ``S``, and scores them. Returns the smallest
+    ``0.02 / 2**round`` of the width of ``region`` (default ``S``) per axis, keeps the
+    perturbations that are in the set and in ``region``, and scores them. Returns the smallest
     margin found (``inf`` if no scaled vertex ever leads outside). A state without a valid
     certified input has margin 0. New heuristic (M1 review, finding H1), not from a source:
     it finds counterexamples, it proves nothing.
@@ -516,7 +521,7 @@ def margin_search(
         base = xs[np.argsort(m, kind="stable")[:keep]]
         cand = np.repeat(base, spread, axis=0)
         cand = cand + rng.standard_normal(cand.shape) * (0.02 / 2**r) * width
-        cand = cand[np.asarray(res.contains(cand), bool) & np.asarray(S.contains(cand), bool)]
+        cand = cand[np.asarray(res.contains(cand), bool) & np.asarray(R.contains(cand), bool)]
         if len(cand):
             xs = np.vstack([xs, cand])
             m = np.concatenate([m, score(cand)])

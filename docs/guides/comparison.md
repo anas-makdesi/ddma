@@ -86,11 +86,14 @@ with a note.
   counterexamples (new, not from a source) and proves nothing.
 - Every successor check uses the safe set as specified. A safety specification whose safe
   set is not inside $X$ is ill-posed, and the `invariant_set` task does not apply to it.
-  The safe set may be unbounded, for example lower-closed inside a lower-closed $X$ as in
-  the synthesis paper [makdesi2026synthesis], Sec. 2.2 and 3: the method gets both sets
-  unchanged, and the harness measures on the safe set intersected with the entry's bounded
-  evaluation box, `sets["X_eval"]`, else the data box `sets["X_data"]` (the method never
-  sees that box). Without such a box the task does not apply. Methods that grid or bound
+  The safe set may be unbounded, for example a lower-closed safe set
+  [makdesi2026synthesis], Sec. 2.2 and 3 (its Sec. 6.1 example is unbounded), inside a
+  lower-closed $X$ (ddma's encoding). The method gets both sets unchanged. The harness
+  measures on the safe set with each infinite bound replaced by that of the entry's
+  evaluation box, `sets["X_eval"]`, else the data box `sets["X_data"]`; finite bounds of
+  the safe set are kept. The method is not given that box (with `X_data` it is implicit
+  in the data), and states of the set outside it are never tested. Without such a box
+  the task does not apply. Methods that grid or bound
   the state set (the symbolic methods, `ddma.embedding_envelope`) need a bounded $X$ and
   safe set and are not applicable otherwise.
 - The guarantee column adds `vacuous: ...` when the result certifies nothing (no test point
@@ -99,7 +102,7 @@ with a note.
   counterexample (a soundness rate below 1, a violation rate above 0, or a margin of at
   most 1). Both are also fields of each run in the JSON export.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
-  estimated with uniform points in the safe set (in its part inside the evaluation box when
+  estimated with uniform points in the safe set (both restricted to the evaluation box when
   the safe set is unbounded). It needs only `contains`, so sets of any
   shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
 

@@ -9,6 +9,7 @@ import pytest
 from ddma import benchmarks
 from ddma import comparison as cmp
 from ddma.comparison import _tasks
+from ddma.core import Box as core_box
 
 
 @pytest.fixture(scope="module")
@@ -314,6 +315,46 @@ def test_monotone_envelope_runs_on_a_lower_closed_safe_set():
             assert by[m].status == "not_applicable" and "bounded" in by[m].message, m
     finally:
         cmp.unregister_knowledge(b.id)
+
+
+class _LowerSet:
+    """{x <= c} (unbounded below) with the constant input u = 1."""
+
+    def __init__(self, c):
+        self.c = c
+
+    def contains(self, x):
+        return np.all(np.atleast_2d(x) <= self.c, axis=1)
+
+    def safe_input(self, x):
+        return np.array([1.0])
+
+
+def test_an_unsound_lower_set_is_caught_on_a_narrow_evaluation_box():
+    # {x <= 0.3} with u = 1 is not invariant: x = 0.3 goes to 0.35 + w. The evaluation box
+    # ends at 0.2, below the set's boundary; the finite bound 0.8 of the safe set is kept,
+    # so the boundary is still sampled
+    b = _contractive(lower_closed=True)
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [0.2, 0.2])})
+    R = _tasks.evaluation_region(b)
+    assert np.allclose(R.lo, -0.1) and np.allclose(R.hi, 0.8)
+    name = "test.unsound_lower_set"
+
+    @cmp.register(name, task="invariant_set", sources=[])
+    def _(b, ctx):
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(0.3))
+
+    try:
+        res = cmp.compare(
+            [b], [name], cmp.Budget(n_data=100, n_test=5000, options={"n_check": 500}),
+            raise_errors=True,
+        )  # fmt: skip
+        m = res.runs[0].metrics
+        assert m["invariance_violation_rate_boundary"] > 0.5
+        assert m["disturbance_margin"] <= 1.0
+        assert res.runs[0].refuted
+    finally:
+        cmp.unregister(name)
 
 
 def test_an_unbounded_safe_set_needs_an_evaluation_box():
