@@ -49,6 +49,14 @@ GROUPS = [
     ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
+        "Specifications (roadmap MS.1)",
+        "LTL formulas over named sets, their negation normal form, automata in the HOA "
+        "format and conservative cell labels; see the Specifications guide.",
+        "temporal_specification ltl_parse ltl_string ltl_nnf ltl_atoms ltl_literals "
+        "ltl_evaluate ltl_holds hoa_read hoa_write automaton_step automaton_properties "
+        "cell_labels label_mask",
+    ),
+    (
         "Core records (roadmap M1.1)",
         "Structs with a `type` field, the counterparts of `ddma.core` in Python: sets, time, "
         "systems, relations, guarantees and abstractions. The relation kinds are read from "

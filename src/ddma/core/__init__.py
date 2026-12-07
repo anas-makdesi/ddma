@@ -22,6 +22,7 @@ one place in this package.
 
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
+from .automata import Acceptance, Automaton, Edge, read_hoa
 from .capability import capabilities, has, register_capability, registered_capabilities
 from .data import TransitionData, as_transition_arrays
 from .dynamics import (
@@ -50,6 +51,8 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
+from .labels import BoxTests, CellLabels, box_tests, label_cells
+from .ltl import Formula, parse_ltl
 from .maps import SetValuedMap
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
@@ -88,6 +91,7 @@ from .sets import (
     SetLike,
     UnionSet,
 )
+from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .systems import DataDrivenSystem, GridFiniteSystem, System, UnknownSystem, with_output
 from .timedomain import (
@@ -104,6 +108,17 @@ from .timedomain import (
 
 __all__ = [
     "AbstractController",
+    "Acceptance",
+    "Automaton",
+    "BoxTests",
+    "CellLabels",
+    "Edge",
+    "Formula",
+    "TemporalSpecification",
+    "box_tests",
+    "label_cells",
+    "parse_ltl",
+    "read_hoa",
     "Abstraction",
     "Assumption",
     "Box",

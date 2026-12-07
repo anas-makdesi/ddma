@@ -93,6 +93,7 @@ guides/envelopes
 guides/monitor
 guides/performance
 guides/reproduction
+guides/specifications
 guides/testing
 ```
 

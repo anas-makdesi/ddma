@@ -287,6 +287,26 @@ class Specification:
             )
         object.__setattr__(self, "sets", _frozen(self.sets))
 
+    def temporal(self):
+        """This specification as a :class:`ddma.core.TemporalSpecification` over the named
+        ``sets`` (roadmap MS.1): ``"safety"`` gives ``G safe``, ``"reach_avoid"`` gives
+        ``!avoid U (target & !avoid)``, ``"ltl"`` gives ``formula``. Other kinds, and an
+        entry without the sets or the formula it needs, raise ``ValueError``."""
+        from ..core.specifications import TemporalSpecification
+
+        need = {"safety": ("safe",), "reach_avoid": ("target", "avoid")}.get(self.kind, ())
+        if any(k not in self.sets for k in need):
+            raise ValueError(f"a {self.kind!r} specification needs the sets {need}")
+        if self.kind == "safety":
+            return TemporalSpecification.safety(self.sets["safe"])
+        if self.kind == "reach_avoid":
+            return TemporalSpecification.reach_avoid(self.sets["target"], self.sets["avoid"])
+        if self.kind == "ltl" and self.formula:
+            return TemporalSpecification(
+                self.sets, self.formula, name="ltl", description=self.description
+            )
+        raise ValueError(f"no temporal formula for a {self.kind!r} specification")
+
 
 @dataclass(frozen=True)
 class Source(Citation):

@@ -1,0 +1,1951 @@
+{
+ "formulas": [
+  {
+   "text": "G !avoid & G F target1 & G F target2",
+   "spot": "(G !avoid & G F target1) & G F target2",
+   "nnf": "(G !avoid & G F target1) & G F target2",
+   "atoms": [
+    "avoid",
+    "target1",
+    "target2"
+   ],
+   "literals": [
+    "!avoid",
+    "target1",
+    "target2"
+   ],
+   "tree": {
+    "op": "and",
+    "args": [
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "G",
+        "args": [
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "ap",
+            "name": "avoid",
+            "args": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "G",
+        "args": [
+         {
+          "op": "F",
+          "args": [
+           {
+            "op": "ap",
+            "name": "target1",
+            "args": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "G",
+      "args": [
+       {
+        "op": "F",
+        "args": [
+         {
+          "op": "ap",
+          "name": "target2",
+          "args": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "!avoid U (target & !avoid)",
+   "spot": "!avoid U (target & !avoid)",
+   "nnf": "!avoid U (target & !avoid)",
+   "atoms": [
+    "avoid",
+    "target"
+   ],
+   "literals": [
+    "!avoid",
+    "target"
+   ],
+   "tree": {
+    "op": "U",
+    "args": [
+     {
+      "op": "not",
+      "args": [
+       {
+        "op": "ap",
+        "name": "avoid",
+        "args": []
+       }
+      ]
+     },
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "ap",
+        "name": "target",
+        "args": []
+       },
+       {
+        "op": "not",
+        "args": [
+         {
+          "op": "ap",
+          "name": "avoid",
+          "args": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "G safe",
+   "spot": "G safe",
+   "nnf": "G safe",
+   "atoms": [
+    "safe"
+   ],
+   "literals": [
+    "safe"
+   ],
+   "tree": {
+    "op": "G",
+    "args": [
+     {
+      "op": "ap",
+      "name": "safe",
+      "args": []
+     }
+    ]
+   }
+  },
+  {
+   "text": "!(a U b) -> (c W d) xor GFa",
+   "spot": "!(a U b) -> ((c W d) xor G F a)",
+   "nnf": "(a U b) | ((((c & !d) U (!c & !d)) | F G !a) & ((c W d) | G F a))",
+   "atoms": [
+    "a",
+    "b",
+    "c",
+    "d"
+   ],
+   "literals": [
+    "!a",
+    "!c",
+    "!d",
+    "a",
+    "b",
+    "c",
+    "d"
+   ],
+   "tree": {
+    "op": "implies",
+    "args": [
+     {
+      "op": "not",
+      "args": [
+       {
+        "op": "U",
+        "args": [
+         {
+          "op": "ap",
+          "name": "a",
+          "args": []
+         },
+         {
+          "op": "ap",
+          "name": "b",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "xor",
+      "args": [
+       {
+        "op": "W",
+        "args": [
+         {
+          "op": "ap",
+          "name": "c",
+          "args": []
+         },
+         {
+          "op": "ap",
+          "name": "d",
+          "args": []
+         }
+        ]
+       },
+       {
+        "op": "G",
+        "args": [
+         {
+          "op": "F",
+          "args": [
+           {
+            "op": "ap",
+            "name": "a",
+            "args": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "!(a M b) | X !(a R b)",
+   "spot": "!(a M b) | X !(a R b)",
+   "nnf": "(!b R (!a | !b)) | X (!a U !b)",
+   "atoms": [
+    "a",
+    "b"
+   ],
+   "literals": [
+    "!a",
+    "!b"
+   ],
+   "tree": {
+    "op": "or",
+    "args": [
+     {
+      "op": "not",
+      "args": [
+       {
+        "op": "M",
+        "args": [
+         {
+          "op": "ap",
+          "name": "a",
+          "args": []
+         },
+         {
+          "op": "ap",
+          "name": "b",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "X",
+      "args": [
+       {
+        "op": "not",
+        "args": [
+         {
+          "op": "R",
+          "args": [
+           {
+            "op": "ap",
+            "name": "a",
+            "args": []
+           },
+           {
+            "op": "ap",
+            "name": "b",
+            "args": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "a <-> !b",
+   "spot": "a <-> !b",
+   "nnf": "(a & !b) | (!a & b)",
+   "atoms": [
+    "a",
+    "b"
+   ],
+   "literals": [
+    "!a",
+    "!b",
+    "a",
+    "b"
+   ],
+   "tree": {
+    "op": "equiv",
+    "args": [
+     {
+      "op": "ap",
+      "name": "a",
+      "args": []
+     },
+     {
+      "op": "not",
+      "args": [
+       {
+        "op": "ap",
+        "name": "b",
+        "args": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "[]<>a && <>[]!b",
+   "spot": "G F a & F G !b",
+   "nnf": "G F a & F G !b",
+   "atoms": [
+    "a",
+    "b"
+   ],
+   "literals": [
+    "!b",
+    "a"
+   ],
+   "tree": {
+    "op": "and",
+    "args": [
+     {
+      "op": "G",
+      "args": [
+       {
+        "op": "F",
+        "args": [
+         {
+          "op": "ap",
+          "name": "a",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "F",
+      "args": [
+       {
+        "op": "G",
+        "args": [
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "ap",
+            "name": "b",
+            "args": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "a V b => true",
+   "spot": "(a R b) -> 1",
+   "nnf": "(!a U !b) | 1",
+   "atoms": [
+    "a",
+    "b"
+   ],
+   "literals": [
+    "!a",
+    "!b"
+   ],
+   "tree": {
+    "op": "implies",
+    "args": [
+     {
+      "op": "R",
+      "args": [
+       {
+        "op": "ap",
+        "name": "a",
+        "args": []
+       },
+       {
+        "op": "ap",
+        "name": "b",
+        "args": []
+       }
+      ]
+     },
+     {
+      "op": "true",
+      "args": []
+     }
+    ]
+   }
+  },
+  {
+   "text": "\"Fuel\" U \"x y\"",
+   "spot": "\"Fuel\" U \"x y\"",
+   "nnf": "\"Fuel\" U \"x y\"",
+   "atoms": [
+    "Fuel",
+    "x y"
+   ],
+   "literals": [
+    "Fuel",
+    "x y"
+   ],
+   "tree": {
+    "op": "U",
+    "args": [
+     {
+      "op": "ap",
+      "name": "Fuel",
+      "args": []
+     },
+     {
+      "op": "ap",
+      "name": "x y",
+      "args": []
+     }
+    ]
+   }
+  },
+  {
+   "text": "X0 & F G1 | FALSE",
+   "spot": "(X0 & F G1) | 0",
+   "nnf": "(X0 & F G1) | 0",
+   "atoms": [
+    "G1",
+    "X0"
+   ],
+   "literals": [
+    "G1",
+    "X0"
+   ],
+   "tree": {
+    "op": "or",
+    "args": [
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "ap",
+        "name": "X0",
+        "args": []
+       },
+       {
+        "op": "F",
+        "args": [
+         {
+          "op": "ap",
+          "name": "G1",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "false",
+      "args": []
+     }
+    ]
+   }
+  },
+  {
+   "text": "!(a & (b | !c))",
+   "spot": "!(a & (b | !c))",
+   "nnf": "!a | (!b & c)",
+   "atoms": [
+    "a",
+    "b",
+    "c"
+   ],
+   "literals": [
+    "!a",
+    "!b",
+    "c"
+   ],
+   "tree": {
+    "op": "not",
+    "args": [
+     {
+      "op": "and",
+      "args": [
+       {
+        "op": "ap",
+        "name": "a",
+        "args": []
+       },
+       {
+        "op": "or",
+        "args": [
+         {
+          "op": "ap",
+          "name": "b",
+          "args": []
+         },
+         {
+          "op": "not",
+          "args": [
+           {
+            "op": "ap",
+            "name": "c",
+            "args": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "text": "G(request -> F grant)",
+   "spot": "G (request -> F grant)",
+   "nnf": "G (!request | F grant)",
+   "atoms": [
+    "grant",
+    "request"
+   ],
+   "literals": [
+    "!request",
+    "grant"
+   ],
+   "tree": {
+    "op": "G",
+    "args": [
+     {
+      "op": "implies",
+      "args": [
+       {
+        "op": "ap",
+        "name": "request",
+        "args": []
+       },
+       {
+        "op": "F",
+        "args": [
+         {
+          "op": "ap",
+          "name": "grant",
+          "args": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "guards": [
+  {
+   "guard": "a & !b | c",
+   "literals": [
+    "a",
+    "!b"
+   ],
+   "holds": true
+  },
+  {
+   "guard": "a & !b | c",
+   "literals": [
+    "a"
+   ],
+   "holds": false
+  },
+  {
+   "guard": "a & !b | c",
+   "literals": [
+    "c"
+   ],
+   "holds": true
+  },
+  {
+   "guard": "!(a & b)",
+   "literals": [
+    "!a"
+   ],
+   "holds": true
+  },
+  {
+   "guard": "!(a & b)",
+   "literals": [],
+   "holds": false
+  },
+  {
+   "guard": "a -> b",
+   "literals": [
+    "!a"
+   ],
+   "holds": true
+  },
+  {
+   "guard": "a xor b",
+   "literals": [
+    "a",
+    "!b"
+   ],
+   "holds": true
+  },
+  {
+   "guard": "a xor b",
+   "literals": [
+    "a"
+   ],
+   "holds": false
+  },
+  {
+   "guard": "a | !a",
+   "literals": [],
+   "holds": false
+  },
+  {
+   "guard": "true",
+   "literals": [],
+   "holds": true
+  }
+ ],
+ "valuations": [
+  {
+   "guard": "a & !b | c",
+   "valuation": [
+    "a"
+   ],
+   "value": true
+  },
+  {
+   "guard": "a -> b",
+   "valuation": [],
+   "value": true
+  },
+  {
+   "guard": "a xor b",
+   "valuation": [
+    "a",
+    "b"
+   ],
+   "value": false
+  },
+  {
+   "guard": "!(a | b)",
+   "valuation": [
+    "b"
+   ],
+   "value": false
+  }
+ ],
+ "automata": [
+  {
+   "n_states": 2,
+   "initial": [
+    [
+     0
+    ]
+   ],
+   "aps": [
+    "a",
+    "b"
+   ],
+   "n_sets": 2,
+   "acceptance": "Fin(0) & Inf(1)",
+   "acceptance_kind": "parity_min_odd",
+   "edges": [
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & !b"
+    },
+    {
+     "src": 0,
+     "dst": [
+      1
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "b"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "1"
+    }
+   ],
+   "acc_name": [
+    "Rabin",
+    "1"
+   ],
+   "name": null,
+   "properties": [],
+   "deterministic": true,
+   "complete": false,
+   "alternating": false,
+   "hoa": "HOA: v1\nStates: 2\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\n--BODY--\nState: 0 \"a U b\"\n  [0 & !1] 0 {0}\n  [1] 1 {0}\nState: 1\n  [t] 1 {1}\n--END--\n",
+   "text": "HOA: v1\nStates: 2\nStart: 0\nacc-name: Rabin 1\nAcceptance: 2 (Fin(0) & Inf(1))\nAP: 2 \"a\" \"b\"\n--BODY--\nState: 0 \"a U b\"   /* An example of named state */\n  [0 & !1] 0 {0}\n  [1] 1 {0}\nState: 1\n  [t] 1 {1}\n--END--\n",
+   "file": "rabin_explicit.hoa"
+  },
+  {
+   "n_states": 3,
+   "initial": [
+    [
+     0
+    ]
+   ],
+   "aps": [
+    "a",
+    "b"
+   ],
+   "n_sets": 2,
+   "acceptance": "Fin(0) & Inf(1)",
+   "acceptance_kind": "parity_min_odd",
+   "edges": [
+    {
+     "src": 0,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "!a & !b"
+    },
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & !b"
+    },
+    {
+     "src": 0,
+     "dst": [
+      1
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "!a & b"
+    },
+    {
+     "src": 0,
+     "dst": [
+      1
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & b"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "!a & !b"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "a & !b"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "!a & b"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "a & b"
+    },
+    {
+     "src": 2,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "!a & !b"
+    },
+    {
+     "src": 2,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & !b"
+    },
+    {
+     "src": 2,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "!a & b"
+    },
+    {
+     "src": 2,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & b"
+    }
+   ],
+   "acc_name": [
+    "Rabin",
+    "1"
+   ],
+   "name": null,
+   "properties": [],
+   "deterministic": true,
+   "complete": true,
+   "alternating": false,
+   "hoa": "HOA: v1\nStates: 3\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\n--BODY--\nState: 0 \"a U b\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 0 {0}\n  [!0 & 1] 1 {0}\n  [0 & 1] 1 {0}\nState: 1\n  [!0 & !1] 1 {1}\n  [0 & !1] 1 {1}\n  [!0 & 1] 1 {1}\n  [0 & 1] 1 {1}\nState: 2 \"sink state\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 2 {0}\n  [!0 & 1] 2 {0}\n  [0 & 1] 2 {0}\n--END--\n",
+   "text": "HOA: v1\nStates: 3\nStart: 0\nacc-name: Rabin 1\nAcceptance: 2 (Fin(0) & Inf(1))\nAP: 2 \"a\" \"b\"\n--BODY--\nState: 0 \"a U b\" { 0 }\n  2  /* !a  & !b */\n  0  /*  a  & !b */\n  1  /* !a  &  b */\n  1  /*  a  &  b */\nState: 1 { 1 }\n  1 1 1 1       /* four transitions on one line */\nState: 2 \"sink state\" { 0 }\n  2 2 2 2\n--END--\n",
+   "file": "rabin_implicit.hoa"
+  },
+  {
+   "n_states": 1,
+   "initial": [
+    [
+     0
+    ]
+   ],
+   "aps": [
+    "a",
+    "b",
+    "c"
+   ],
+   "n_sets": 2,
+   "acceptance": "Inf(0) & Inf(1)",
+   "acceptance_kind": "generalized_buchi",
+   "edges": [
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [],
+     "guard": "!a & !(b & c)"
+    },
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a & !(b & c)"
+    },
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      1
+     ],
+     "guard": "!a & (b & c)"
+    },
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      0,
+      1
+     ],
+     "guard": "a & (b & c)"
+    }
+   ],
+   "acc_name": [
+    "generalized-Buchi",
+    "2"
+   ],
+   "name": "GFa & GF(b & c)",
+   "properties": [],
+   "deterministic": true,
+   "complete": true,
+   "alternating": false,
+   "hoa": "HOA: v1\nname: \"GFa & GF(b & c)\"\nStates: 1\nStart: 0\nAP: 3 \"a\" \"b\" \"c\"\nacc-name: generalized-Buchi 2\nAcceptance: 2 Inf(0) & Inf(1)\n--BODY--\nState: 0\n  [!0 & !(1 & 2)] 0\n  [0 & !(1 & 2)] 0 {0}\n  [!0 & (1 & 2)] 0 {1}\n  [0 & (1 & 2)] 0 {0 1}\n--END--\n",
+   "text": "HOA: v1\nname: \"GFa & GF(b & c)\"\nStates: 1\nStart: 0\nacc-name: generalized-Buchi 2\nAcceptance: 2 (Inf(0) & Inf(1))\nAP: 3 \"a\" \"b\" \"c\"\nAlias: @a 0\nAlias: @bc 1 & 2\n--BODY--\nState: 0\n[!@a & !@bc] 0\n[@a & !@bc]  0 {0}\n[!@a & @bc]  0 {1}\n[@a & @bc]   0 {0 1}\n--END--\n",
+   "file": "tgba_aliases.hoa"
+  },
+  {
+   "n_states": 2,
+   "initial": [
+    [
+     0
+    ],
+    [
+     1
+    ]
+   ],
+   "aps": [
+    "a"
+   ],
+   "n_sets": 1,
+   "acceptance": "Inf(0)",
+   "acceptance_kind": "buchi",
+   "edges": [
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a"
+    },
+    {
+     "src": 0,
+     "dst": [
+      1
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "a"
+    },
+    {
+     "src": 1,
+     "dst": [
+      0
+     ],
+     "acc": [],
+     "guard": "!a"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [],
+     "guard": "!a"
+    }
+   ],
+   "acc_name": [
+    "Buchi"
+   ],
+   "name": "GFa",
+   "properties": [],
+   "deterministic": false,
+   "complete": false,
+   "alternating": false,
+   "hoa": "HOA: v1\nname: \"GFa\"\nStates: 2\nStart: 0\nStart: 1\nAP: 1 \"a\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\n--BODY--\nState: 0\n  [0] 0 {0}\n  [0] 1 {0}\nState: 1\n  [!0] 0\n  [!0] 1\n--END--\n",
+   "text": "HOA: v1\nname: \"GFa\"\nStates: 2\nStart: 0\nStart: 1\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nAP: 1 \"a\"\n--BODY--\nState: [0] 0 {0}\n  0 1\nState: [!0] 1\n  0 1\n--END--\n",
+   "file": "state_labels.hoa"
+  },
+  {
+   "n_states": 3,
+   "initial": [
+    [
+     0
+    ]
+   ],
+   "aps": [
+    "avoid",
+    "target1",
+    "target2"
+   ],
+   "n_sets": 1,
+   "acceptance": "Inf(0)",
+   "acceptance_kind": "buchi",
+   "edges": [
+    {
+     "src": 0,
+     "dst": [
+      0
+     ],
+     "acc": [],
+     "guard": "!avoid & !target1"
+    },
+    {
+     "src": 0,
+     "dst": [
+      1
+     ],
+     "acc": [],
+     "guard": "!avoid & target1"
+    },
+    {
+     "src": 1,
+     "dst": [
+      1
+     ],
+     "acc": [],
+     "guard": "!avoid & !target2"
+    },
+    {
+     "src": 1,
+     "dst": [
+      2
+     ],
+     "acc": [],
+     "guard": "!avoid & target2"
+    },
+    {
+     "src": 2,
+     "dst": [
+      2
+     ],
+     "acc": [
+      0
+     ],
+     "guard": "1"
+    }
+   ],
+   "acc_name": [
+    "Buchi"
+   ],
+   "name": "!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))",
+   "properties": [
+    "trans-labels",
+    "explicit-labels",
+    "deterministic"
+   ],
+   "deterministic": true,
+   "complete": false,
+   "alternating": false,
+   "hoa": "HOA: v1\nname: \"!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels deterministic\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2\n  [t] 2 {0}\n--END--\n",
+   "text": "HOA: v1\nname: \"!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels deterministic\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2 {0}\n  [t] 2\n--END--\n",
+   "file": "sequence.hoa"
+  }
+ ],
+ "steps": [
+  {
+   "state": 0,
+   "letters": [
+    "target1"
+   ],
+   "mode": "exact",
+   "edges": [
+    1
+   ]
+  },
+  {
+   "state": 0,
+   "letters": [
+    "avoid",
+    "target1"
+   ],
+   "mode": "exact",
+   "edges": []
+  },
+  {
+   "state": 0,
+   "letters": [
+    "!avoid",
+    "!target2",
+    "target1"
+   ],
+   "mode": "conservative",
+   "edges": [
+    1
+   ]
+  },
+  {
+   "state": 0,
+   "letters": [
+    "!avoid",
+    "!target2"
+   ],
+   "mode": "conservative",
+   "edges": []
+  },
+  {
+   "state": 1,
+   "letters": [
+    "!avoid",
+    "target2"
+   ],
+   "mode": "conservative",
+   "edges": [
+    3
+   ]
+  },
+  {
+   "state": 2,
+   "letters": [],
+   "mode": "conservative",
+   "edges": [
+    4
+   ]
+  }
+ ],
+ "labels": {
+  "edges": [
+   [
+    0.0,
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.0,
+    3.5,
+    4.0
+   ],
+   [
+    0.0,
+    0.5,
+    1.5,
+    2.0,
+    3.0,
+    4.0
+   ]
+  ],
+  "names": [
+   "A",
+   "O",
+   "P"
+  ],
+  "inside": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ]
+  ],
+  "outside": [
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ]
+  ],
+  "partly": [
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    1,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "holds": {
+   "A & !O": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "!(A | O)": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   "A -> P": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "A | !A": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  }
+ }
+}

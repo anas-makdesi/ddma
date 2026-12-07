@@ -150,6 +150,40 @@ Sets, time and uncertainty:
 .. autofunction:: ddma.core.is_continuous_time
 .. autofunction:: ddma.core.is_static_map
 
+Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
+
+.. automodule:: ddma.core.ltl
+   :no-members:
+
+.. autoclass:: ddma.core.Formula
+   :members:
+.. autofunction:: ddma.core.parse_ltl
+
+.. automodule:: ddma.core.automata
+   :no-members:
+
+.. autoclass:: ddma.core.Automaton
+   :members:
+.. autoclass:: ddma.core.Edge
+.. autoclass:: ddma.core.Acceptance
+   :members:
+.. autofunction:: ddma.core.read_hoa
+
+.. automodule:: ddma.core.labels
+   :no-members:
+
+.. autofunction:: ddma.core.label_cells
+.. autoclass:: ddma.core.CellLabels
+   :members:
+.. autoclass:: ddma.core.BoxTests
+.. autofunction:: ddma.core.box_tests
+
+.. automodule:: ddma.core.specifications
+   :no-members:
+
+.. autoclass:: ddma.core.TemporalSpecification
+   :members:
+
 Partitions (roadmap M1.3):
 
 .. automodule:: ddma.core.partitions
