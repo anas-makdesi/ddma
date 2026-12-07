@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import is_discrete_time, is_static_map
-from ._core import Citation, GuaranteeSummary, Outcome, register
+from ._core import Citation, Complexity, ComplexityStep, GuaranteeSummary, Outcome, register
 from ._knowledge import flips, knowledge
 from ._tasks import safe_box
 
@@ -18,6 +18,184 @@ TAC = "makdesi2024datadriven"
 THESIS = "makdesi2023thesis"
 SYNTH = "makdesi2026synthesis"
 EMBED = "makdesi2026embeddings"
+
+# ----------------------------------------------------------------------------- complexity
+# Each step cites where its bound is stated (page/equation checked in the source PDF on
+# 2026-12-07); a step without a source is ddma's own derivation (new, unproven).
+
+_PSM_BUILD = ComplexityStep(
+    "build",
+    "O(K log|Q| + |Q|)",
+    Citation(TAC, "Sec. II-C.2, Prop. 6"),
+    "per output; O(K + |Q|) on a uniform grid (thesis Sec. 2.3, Remark 4)",
+)
+_CELL_QUERY = ComplexityStep(
+    "query",
+    "O(sum_j log K_j) per point",
+    Citation(TAC, "Sec. II-C.2 (cell of a point by binary search per component)"),
+)
+_GROWTH_BUILD = ComplexityStep(
+    "build",
+    "O(K log|V| + |V| (max_j K_j + 1))",
+    Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
+    "per output; the source counts the work per cell and per vertex (2^n vertices, the "
+    "min-max of eqs. (3.26)-(3.27) or the linear program of eqs. (3.24)-(3.25)) as constant",
+)
+
+
+def _derived(step: str, cost: str, note: str = "") -> ComplexityStep:
+    return ComplexityStep(step, cost, None, note)
+
+
+_SYMBOLIC_STEPS = (
+    _derived(
+        "abstraction",
+        "O(|Q| |P| n_x)",
+        "one successor box per (state cell, input cell), from the model's bounds",
+    ),
+    _derived(
+        "safety synthesis",
+        "O(2^n_x |Q| |P| + |Q|^2)",
+        "ddma's fixed point (ddma.safety): each (state, input) pair is tested at most once, "
+        "in O(2^n_x) with a summed-area table; at most |Q| rounds of O(|Q|) bookkeeping",
+    ),
+)
+
+COMPLEXITY = {
+    "ddma.minimal_simulating_map": Complexity(
+        (
+            _derived("build", "O(K n)", "keeps the (sign-flipped) samples"),
+            ComplexityStep(
+                "query",
+                "O(K n) per point",
+                Citation(TAC, "Sec. II-C.2 (straightforward algorithm: O(|K| x |Q|))"),
+                "one pass over the data per evaluation point; the factor n is implicit "
+                "in the source",
+            ),
+        )
+    ),
+    "ddma.partitioned_simulating_map": Complexity((_PSM_BUILD, _CELL_QUERY)),
+    "ddma.bounded_derivatives.two_matrix": Complexity(
+        (
+            _derived(
+                "build",
+                "O(m (K log|Q| + |Q|))",
+                "two partitioned maps per output on transformed data (thesis Sec. 3.1.1, "
+                "Prop. 9), each by TAC Prop. 6; final step eqs. (3.8)-(3.9) in O(|Q|)",
+            ),
+            _CELL_QUERY,
+        )
+    ),
+    "ddma.bounded_derivatives.all_matrix": Complexity(
+        (
+            _derived(
+                "build",
+                "O(m 2^n (K log|Q| + |Q|))",
+                "one partitioned map per slope choice, 2^n choices per output (thesis Sec. "
+                "3.1.1, Remark 5), each by TAC Prop. 6",
+            ),
+            _CELL_QUERY,
+        )
+    ),
+    "ddma.bounded_derivatives.lin_mono": Complexity(
+        (
+            _derived(
+                "build",
+                "O(m 2^n (K log|Q| + |Q|)) + 2 m |Q| linear programs",
+                "as all_matrix, then one linear program (eqs. (3.6)-(3.7)) per cell, output "
+                "and bound; each LP's cost depends on the solver",
+            ),
+            _CELL_QUERY,
+        )
+    ),
+    "ddma.bounded_derivatives.growth": Complexity((_GROWTH_BUILD, _CELL_QUERY)),
+    "ddma.bounded_derivatives.lin_growth": Complexity((_GROWTH_BUILD, _CELL_QUERY)),
+    "ddma.growth_map": Complexity(
+        (
+            _GROWTH_BUILD,
+            _derived(
+                "slab step",
+                "O(K sum_j |Q| / K_j)",
+                "ddma's default local='slab' refinement (not in the source)",
+            ),
+            _CELL_QUERY,
+        )
+    ),
+    "ddma.symbolic.monotone": Complexity(
+        (
+            ComplexityStep(
+                "model",
+                "O(K log(|Q||P|) + |Q||P|)",
+                Citation(TAC, "Sec. II-C.2, Prop. 6; Sec. III-B"),
+                "Prop. 6 on the partition of X x U (|Q||P| cells), per state coordinate",
+            ),
+            *_SYMBOLIC_STEPS,
+        )
+    ),
+    "ddma.symbolic.bounded_derivatives": Complexity(
+        (
+            ComplexityStep(
+                "model",
+                "O(K log|V| + |V| (max_j K_j + 1))",
+                Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
+                "on the grid of X x U, per state coordinate; work per cell and vertex "
+                "counted as constant in the source",
+            ),
+            *_SYMBOLIC_STEPS,
+        )
+    ),
+    "ddma.symbolic.bounded_derivatives.estimated": Complexity(
+        (
+            _derived(
+                "bound estimation",
+                "n_x linear programs + O(N_w n n_x)",
+                "TAC Sec. IV: step 1, one LP (32) per state coordinate over N_lp sampled pairs "
+                "(2n + 1 variables, 2 N_lp constraints); step 2, eq. (33) over N_w pairs",
+            ),
+            ComplexityStep(
+                "model",
+                "O(K log|V| + |V| (max_j K_j + 1))",
+                Citation(THESIS, "Sec. 3.1.2, Prop. 12 and p. 64 after eq. (3.27)"),
+                "on the grid of X x U, per state coordinate",
+            ),
+            *_SYMBOLIC_STEPS,
+        )
+    ),
+    "ddma.monotone_envelope": Complexity(
+        (
+            ComplexityStep(
+                "preprocessing",
+                "O(K)",
+                Citation(SYNTH, "Sec. 4.4 (1)"),
+                "stated for the autonomous case; ddma also runs the controlled case (Sec. 5), "
+                "whose cost the source does not state",
+            ),
+            ComplexityStep(
+                "intersection search",
+                "O(C_max^n_x) unpruned",
+                Citation(SYNTH, "Sec. 4.4 (2)"),
+                "C_max: largest category of data points; pruning reduces it in practice",
+            ),
+            ComplexityStep(
+                "skyline",
+                "O(M log M + M^2)",
+                Citation(SYNTH, "Sec. 4.4 (3)"),
+                "M: candidate corners found by the search",
+            ),
+        )
+    ),
+    "ddma.embedding_envelope": Complexity(
+        (
+            _derived(
+                "build",
+                "O(K^2 n_x n)",
+                "the source examines all unordered pairs of data points (Sec. 5); each pair's "
+                "box check costs O(n_x n)",
+            ),
+            _derived("query", "O(B n_x) per point", "B: boxes kept in the envelope"),
+        )
+    ),
+}
 
 # ----------------------------------------------------------------------------- applicability
 
@@ -108,6 +286,7 @@ def _summary(guarantee) -> GuaranteeSummary:
 
 @register(
     "ddma.minimal_simulating_map",
+    complexity=COMPLEXITY["ddma.minimal_simulating_map"],
     task="model",
     applies=_needs("map", "signs"),
     sources=[Citation(TAC, "Thm. 1")],
@@ -130,6 +309,7 @@ def _msm(b, ctx):
 
 @register(
     "ddma.partitioned_simulating_map",
+    complexity=COMPLEXITY["ddma.partitioned_simulating_map"],
     task="model",
     applies=_needs("map", "signs"),
     sources=[Citation(TAC, "Thm. 2")],
@@ -169,6 +349,7 @@ _APPROACHES = {
 def _register_bdm(method, number, location):
     @register(
         f"ddma.bounded_derivatives.{method}",
+        complexity=COMPLEXITY[f"ddma.bounded_derivatives.{method}"],
         task="model",
         applies=_needs("map", "jacobian"),
         sources=[Citation(THESIS, location)],
@@ -202,6 +383,7 @@ for _method, (_number, _loc) in _APPROACHES.items():
 
 @register(
     "ddma.growth_map",
+    complexity=COMPLEXITY["ddma.growth_map"],
     task="model",
     applies=_needs("map", "jacobian"),
     sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10")],
@@ -289,6 +471,7 @@ def _symbolic(b, ctx, model_fn):
 
 @register(
     "ddma.symbolic.monotone",
+    complexity=COMPLEXITY["ddma.symbolic.monotone"],
     task="invariant_set",
     applies=_needs("safety", "signs", "grid"),
     sources=[Citation(TAC, "Thm. 2, Thm. 3")],
@@ -311,6 +494,7 @@ def _sym_monotone(b, ctx):
 
 @register(
     "ddma.symbolic.bounded_derivatives",
+    complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives"],
     task="invariant_set",
     applies=_needs("safety", "jacobian", "grid"),
     sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3")],
@@ -349,6 +533,7 @@ def _needs_scipy(b):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated",
+    complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives.estimated"],
     task="invariant_set",
     applies=_needs_scipy,
     sources=[
@@ -412,6 +597,7 @@ def _sym_bdm_est(b, ctx):
 
 @register(
     "ddma.monotone_envelope",
+    complexity=COMPLEXITY["ddma.monotone_envelope"],
     task="invariant_set",
     applies=_needs("safety", "signs", "lower_closed"),
     sources=[Citation(SYNTH, "Thm. 1")],
@@ -443,6 +629,7 @@ def _mono_env(b, ctx):
 
 @register(
     "ddma.embedding_envelope",
+    complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",
     applies=_needs("safety", "jacobian", "bounded"),
     sources=[Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2")],

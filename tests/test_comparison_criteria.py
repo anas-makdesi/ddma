@@ -531,3 +531,47 @@ def test_model_task_keeps_per_point_mu_out_of_metrics_and_json():
     assert np.nanmean(pw) == pytest.approx(r.metrics["mu"])
     doc = json.loads(res.to_json())
     assert doc["dominance"][0]["common_region_fraction"] == {"mu_common": 1.0}
+
+
+def test_every_builtin_method_states_its_complexity_with_sources():
+    import re
+    from pathlib import Path
+
+    bib = Path(__file__).resolve().parents[1] / "docs" / "references.bib"
+    keys = set(re.findall(r"@\w+\{([^,]+),", bib.read_text()))
+    for m in cmp.methods():
+        assert m.name.startswith("ddma.") and m.complexity is not None, m.name
+        for st in m.complexity.steps:
+            assert st.cost.startswith("O(") or "linear programs" in st.cost, (m.name, st)
+            if st.source is not None:
+                assert st.source.key in keys and st.source.location, (m.name, st)
+            else:
+                assert st.unproven and "derived, new, unproven" in st.describe()
+
+
+def test_complexity_record_and_score_table_column():
+    with pytest.raises(ValueError, match="at least one step"):
+        cmp.Complexity(())
+    cited = cmp.ComplexityStep("build", "O(K)", cmp.Citation("key", "Prop. 1"))
+    own = cmp.ComplexityStep("query", "O(|Q|)")
+    c = cmp.Complexity([cited, own])
+    assert c.unproven and not cited.unproven
+    assert c.describe() == "build O(K) [key, Prop. 1]; query O(|Q|) [derived, new, unproven]"
+    assert c.short() == "build O(K); query O(|Q|)†"
+    try:
+
+        @cmp.register("test.cx", task="model", complexity=c)
+        def _(view, ctx):  # never run
+            raise AssertionError
+
+        runs = [run("test.cx", mu=2.0), run("other", mu=3.0)]
+        md = cmp.Results(tuple(runs)).to_markdown()
+        assert "| cost: complexity |" in md
+        assert "| build O(K); query O(\\|Q\\|)† |" in md  # pipes escaped in the cell
+        assert "  - O(K): key, Prop. 1" in md and "† derived by ddma" in md
+        d = cmp.Results(tuple(runs)).dominance("model", "b")
+        assert d.as_dict()["complexity"] == {"test.cx": c.describe()}
+    finally:
+        cmp.unregister("test.cx")
+    # no method with a complexity: no column
+    assert "complexity" not in cmp.Results(tuple(runs)).to_markdown()

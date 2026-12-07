@@ -36,7 +36,17 @@ from typing import Any
 
 import numpy as np
 
-from ._core import _FAMILIES, _METRICS, Metric, Run, _fmt
+from ._core import _FAMILIES, _METHODS, _METRICS, COMPLEXITY_SYMBOLS, Metric, Run, _fmt
+
+
+def _complexity(method: str, short: bool = False) -> str | None:
+    """The method's complexity as one line (with sources, or ``short``), or None (unknown
+    or unregistered)."""
+    m = _METHODS.get(method)
+    if m is None or m.complexity is None:
+        return None
+    return m.complexity.short() if short else m.complexity.describe()
+
 
 #: Verdicts of one pair (A, B) on all its shared criteria.
 DOMINATES, DOMINATED, EQUAL, INCOMPARABLE, NOT_COMPARABLE = (
@@ -258,6 +268,9 @@ class Dominance:
             "excluded": dict(self.excluded),
             "unchecked": list(self.unchecked),
             "reported": list(self.reported),
+            "complexity": {
+                m: _complexity(m) for m in (*self.methods, *self.excluded) if _complexity(m)
+            },
             "common_region_fraction": dict(self.common),
             "scores": {m: {c: _json(v) for c, v in row.items()} for m, row in self.scores.items()},
             "pairs": [p.as_dict() for p in self.pairs.values()],
@@ -308,9 +321,10 @@ def score_table(doms: Sequence[Dominance]) -> str:
     followed by its difference from the best value of a ranked method in that column, in
     % of the best (``best``, ``+24%``, ``-49%``, or ``×12`` for a lower-is-better value
     at least 10 times the best), the group (when there are
-    several) and a soundness column (``yes``; ``not gated`` for a claim that is not
-    deterministic; else why the method is not ranked). A method on the Pareto front of
-    its group is marked ``*``."""
+    several), a complexity column when some method states its complexity (each step with
+    its source, or marked derived; not ranked) and a soundness column (``yes``; ``not
+    gated`` for a claim that is not deterministic; else why the method is not ranked). A
+    method on the Pareto front of its group is marked ``*``."""
     doms = [d for d in doms if d.scores]
     if not doms:
         return ""
@@ -350,8 +364,10 @@ def score_table(doms: Sequence[Dominance]) -> str:
         soft = "~" if m is not None and m.soft else ""
         head.append(f"{fam}{c} {arrow.get(orders[c], '')}{soft}")
     out = [title, ""]
-    out.append("| method | " + " | ".join(head) + (" | group" if several else "") + " | sound |")
-    out.append("|---|" + "---|" * (len(head) + 1 + several))
+    show_cx = any(_complexity(m) for d in doms for m in d.scores)
+    extra = (" | group" if several else "") + (" | cost: complexity" if show_cx else "")
+    out.append("| method | " + " | ".join(head) + extra + " | sound |")
+    out.append("|---|" + "---|" * (len(head) + 1 + several + show_cx))
     for d in doms:
         # a common-region value is measured on its group's region: compare it within the
         # group only
@@ -375,7 +391,9 @@ def score_table(doms: Sequence[Dominance]) -> str:
                 sound = "yes"
             star = " *" if m in d.front else ""
             grp = [d.group] if several else []
-            out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, sound]) + " |")
+            # "|" inside a Markdown table cell must be escaped
+            cx = [(_complexity(m, short=True) or "").replace("|", "\\|")] if show_cx else []
+            out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, *cx, sound]) + " |")
     out.append("")
     notes = []
     for d in doms:
@@ -396,6 +414,21 @@ def score_table(doms: Sequence[Dominance]) -> str:
             )
         for c in d.reported:
             notes.append(f"- {c}: shown, not used for the Pareto front.")
+    if show_cx:
+        notes.append(
+            "- complexity: as stated by the source below; † derived by ddma (new, "
+            "unproven); not ranked. Symbols: " + COMPLEXITY_SYMBOLS + "."
+        )
+        seen = set()
+        for d in doms:
+            for m in d.scores:
+                meth = _METHODS.get(m)
+                if meth is None or meth.complexity is None:
+                    continue
+                for st in meth.complexity.steps:
+                    if st.source is not None and (st.cost, str(st.source)) not in seen:
+                        seen.add((st.cost, str(st.source)))
+                        notes.append(f"  - {st.cost}: {st.source}")
     if notes:
         out.extend(list(dict.fromkeys(notes)))
         out.append("")
