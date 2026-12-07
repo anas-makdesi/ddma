@@ -123,9 +123,15 @@ OK_RUNS = {
     # tests/test_comparison_sampled.py for a run on a test entry)
     "ddma.symbolic.growth_bound": 0,
     "ddma.symbolic.growth_bound.paper_bias": 0,
-    # the two maze entries; the quick preset's coarse grid wins no state (vacuous runs),
-    # tests/test_comparison_reach.py runs it on a small test entry
-    "ddma.symbolic.flow_bound": 2,
+    # the two maze entries and the small course; the quick preset's coarse grids win no
+    # state (vacuous runs), tests/test_comparison_reach.py runs it on a small test entry
+    "ddma.symbolic.flow_bound": 3,
+    # the data-driven reach methods run on the small course only in the quick preset (the
+    # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
+    "ddma.symbolic.growth_bound.reach": 0,
+    "ddma.symbolic.scenario_growth.reach": 1,
+    "ddma.symbolic.bounded_derivatives.reach": 1,
+    "ddma.symbolic.bounded_derivatives.estimated.reach": 1,
 }
 
 

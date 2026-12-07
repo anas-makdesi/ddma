@@ -62,6 +62,7 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autofunction:: ddma.growth_bound.bias_term
 .. autofunction:: ddma.growth_bound.fit_growth_matrix
 .. autofunction:: ddma.growth_bound.growth_bound
+.. autofunction:: ddma.growth_bound.growth_bound_samples
 .. autofunction:: ddma.growth_bound.build_growth_bound_abstraction
 .. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs, cells_inside
@@ -93,7 +94,7 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autofunction:: ddma.scenario_growth.estimate_flow_lipschitz
 .. autofunction:: ddma.scenario_growth.build_scenario_abstraction
 .. autoclass:: ddma.scenario_growth.ScenarioGrowthAbstraction
-   :members: n_transitions, finite_system, guarantee
+   :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
 .. currentmodule:: ddma
 

@@ -1,5 +1,5 @@
 """C2 vehicle in a maze: ``vehicle_patrol_reissig``, ``vehicle_reach_ajeleye``,
-``vehicle_reach_kazemi``.
+``vehicle_reach_kazemi``, and the small course ``vehicle_reach_course`` (made by ddma).
 
 Source: Reissig, Weber, Rungger [reissig2017feedback], Section IX-A (origin; the bicycle model
 of their ref. [47, Ch. 2.4]). The state :math:`x = (x_1, x_2, x_3)` is the position and the
@@ -36,6 +36,15 @@ Three entries share the model and the maze; they differ in the experiment of the
 - ``vehicle_reach_kazemi`` ([kazemi2024datadriven], Sec. VI-B, eq. (20)): the disturbance
   only on :math:`\\dot x_1`, :math:`|w| \\le \\bar w_1 = 0.01` (the source also runs
   :math:`\\bar w = 0`), start :math:`(0, 1.2, 0)`, reach the target avoiding the obstacles.
+
+- ``vehicle_reach_course`` (made by ddma, **not from a paper**): the same vehicle and
+  disturbance as ``vehicle_reach_kazemi`` (:math:`\\tau = 0.3`, :math:`|w_1| \\le 0.01` on
+  :math:`\\dot x_1`) on a small course, :math:`X = [0, 3]^2 \\times [-2, 2]`, one obstacle
+  :math:`[1.2, 1.8] \\times [0, 1.8]` (any orientation), target
+  :math:`[2.2, 2.8] \\times [0.2, 0.8]`, start :math:`(0.5, 0.5, 0)`, inputs
+  :math:`\\{0, \\pm 0.45, \\pm 0.9\\}^2`. It exists so that every growth-bound method,
+  including the slow ones, can be compared on the same grid and data in minutes; the
+  model-based reference wins the start on a 25 x 25 x 21 grid with centres on the bounds.
 
 Why these entries (a ddma judgement, not from a source): the vehicle is not monotone, so the
 monotone methods of the cruise-control entries do not apply as they are, while the entries
@@ -340,5 +349,63 @@ def benchmark_kazemi() -> Benchmark:
             "Sec. VI-B reports n_u = 24, while eta_u = 0.3 on [-1, 1]^2 gives 7 x 7 = 49 grid "
             "inputs, and winning regions |V| larger than n_x = 88500 (the refinement changes "
             "the grid); all copied as printed.",
+        ),
+    )
+
+
+#: the small course of ``vehicle_reach_course`` (made by ddma, not from a paper)
+COURSE_X = ((0.0, 0.0, -2.0), (3.0, 3.0, 2.0))
+COURSE_OBSTACLE = (1.2, 1.8, 0.0, 1.8)
+COURSE_TARGET = ((2.2, 0.2), (2.8, 0.8))
+COURSE_START = (0.5, 0.5, 0.0)
+COURSE_INPUTS = (-0.9, -0.45, 0.0, 0.45, 0.9)
+
+
+def benchmark_course() -> Benchmark:
+    """A small reach-avoid course for the same vehicle (made by ddma, not from a paper)."""
+    X = Box(*COURSE_X)
+    U = Box(*U_SET)
+    X0 = FiniteSet([list(COURSE_START)])
+    w_bar = np.asarray(W_BAR_KAZEMI)
+    a, b, c, d = COURSE_OBSTACLE
+    avoid = UnionSet([Box([a, c, -np.inf], [b, d, np.inf])])
+    return Benchmark(
+        id="vehicle_reach_course",
+        catalogue_id="C2",
+        title="Vehicle reaching a target around one obstacle, disturbance on x1 (small course "
+        "made by ddma)",
+        system=ContinuousTimeSystem(
+            dynamics, X, U, disturbance=Box(-w_bar, w_bar), initial=X0, **_NAMES
+        ),
+        sets={"X": X, "U": U, "X0": X0},
+        spec=Specification(
+            "reach_avoid",
+            {"target": _target(*COURSE_TARGET), "avoid": avoid},
+            description="from (0.5, 0.5, 0) reach [2.2, 2.8] x [0.2, 0.8] (any orientation) "
+            "avoiding [1.2, 1.8] x [0, 1.8]",
+        ),
+        tags={"nonlinear", "continuous_time", "path_planning", "bounded_noise", "ddma_made"},
+        source=Source(
+            "reissig2017feedback",
+            "Section IX-A (vehicle model only; unnumbered vector field)",
+            "course made by ddma (not from a paper); disturbance as [kazemi2024datadriven], "
+            "eq. (20)",
+        ),
+        setup={
+            "tau": TAU_SCOTS,
+            "inputs": "{0, +-0.45, +-0.9}^2 (25 inputs)",
+            "X0_source": "made by ddma: x0 = (0.5, 0.5, 0)",
+            "made_by": "ddma (2026-12-07), for head-to-head runs of the growth-bound methods",
+        },
+        reported={},
+        status="verified",
+        notes=(
+            "Made by ddma, not from a paper: a course small enough that every growth-bound "
+            "method (Ajeleye et al. 2023, Kazemi et al. 2024, the bounded-derivative models of "
+            "TAC 2024 / the thesis) runs on the same grid in minutes. The vehicle is that of "
+            "[reissig2017feedback], the disturbance that of [kazemi2024datadriven].",
+            "The model-based reference (ddma.symbolic.flow_bound) wins the start with a "
+            "25 x 25 x 21 grid with cell centres on the bounds of X (also 28 x 28 x 17), "
+            "not with 25 x 25 x 17 (ddma's check, 2026-12-07).",
         ),
     )
