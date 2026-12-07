@@ -3,7 +3,12 @@
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
                                 [--seeds N] [--show-skipped] [--no-scores] [--dominance]
-                                [--timing-repeats N]
+                                [--timing-repeats N] [--store DIR]
+                                [--store-level scores|set|full] [--refresh [NAME ...]]
+
+With --store, runs already stored in DIR (same method version, entry, budget and data) are
+loaded instead of computed, and new runs are saved there with their computed sets
+(``python -m ddma.comparison.store --help`` lists, imports and archives stored runs).
 """
 
 import argparse
@@ -48,7 +53,28 @@ def main(argv=None):
         default=None,
         help="run each method N times on the same data and report the mean run time",
     )
+    p.add_argument(
+        "--store",
+        metavar="DIR",
+        help="load runs already stored in DIR instead of computing them; save new runs there",
+    )
+    p.add_argument(
+        "--store-level",
+        default="set",
+        choices=["scores", "set", "full"],
+        help="what --store keeps of new runs: scores only; also the computed set and "
+        "controller (default); or also the whole result with its abstraction",
+    )
+    p.add_argument(
+        "--refresh",
+        nargs="*",
+        metavar="NAME",
+        default=None,
+        help="with --store: recompute (and store again) these methods, or all if none named",
+    )
     a = p.parse_args(argv)
+    if a.refresh is not None and not a.store:
+        p.error("--refresh needs --store")
     if a.seeds is not None and a.seeds < 1:
         p.error("--seeds needs at least 1")
     if a.list:
@@ -61,6 +87,8 @@ def main(argv=None):
         t = r.metrics.get("runtime_s")
         extra = f" {t:.2f}s" if t is not None else ""
         if r.status != "not_applicable":
+            if "loaded from the result store" in r.message:
+                extra += " (stored)"
             print(f"  {r.benchmark:18s} {r.method:48s} {r.status}{extra}", file=sys.stderr)
 
     seeds = None if a.seeds is None else range(a.seeds)
@@ -77,6 +105,12 @@ def main(argv=None):
         for bid in a.benchmarks or _bm.ids():
             b = _core.default_budget(bid, a.preset)
             budgets[bid] = replace(b, options={**b.options, "timing_repeats": a.timing_repeats})
+    store = None
+    if a.store:
+        from ._store import ResultStore
+
+        store = ResultStore(a.store, level=a.store_level)
+    refresh = False if a.refresh is None else (a.refresh or True)
     res = compare(
         a.benchmarks or None,
         a.methods or None,
@@ -84,6 +118,8 @@ def main(argv=None):
         preset=a.preset,
         progress=progress,
         seeds=seeds,
+        store=store,
+        refresh=refresh,
     )
     md = (
         res.coverage()

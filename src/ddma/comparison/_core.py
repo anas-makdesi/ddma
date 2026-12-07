@@ -747,6 +747,9 @@ class Method:
       ``"simulator"`` (may query the system at points of its choice, ``view.simulate``) or
       ``"model"`` (sees the true system, :class:`MethodView`).
     - ``complexity``: its :class:`Complexity` (``None``: not given yet).
+    - ``version``: version of the method's behaviour (default ``"1"``); part of the key
+      of stored runs (:class:`~ddma.comparison.ResultStore`), so raise it whenever a
+      change can change the method's results, else stored runs are reused.
     """
 
     name: str
@@ -758,6 +761,7 @@ class Method:
     description: str = ""
     access: str = "data"
     complexity: Complexity | None = None
+    version: str = "1"
 
 
 @dataclass(frozen=True)
@@ -813,7 +817,8 @@ class Run:
     without task metrics). ``pointwise`` holds per-test-point values of the task's
     evaluation (name -> array over the test points, NaN where undefined; see
     :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
-    ``complexity`` is the method's :class:`Complexity` when it ran.
+    ``complexity`` is the method's :class:`Complexity` when it ran; ``method_version``
+    its :attr:`Method.version`.
     """
 
     method: str
@@ -829,6 +834,7 @@ class Run:
     access: str = "data"
     pointwise: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     complexity: Complexity | None = field(default=None, repr=False, compare=False)
+    method_version: str = "1"
 
     @property
     def vacuous(self) -> str | None:
@@ -870,6 +876,7 @@ class Run:
         g = self.guarantee
         return {
             "method": self.method,
+            "method_version": self.method_version,
             "benchmark": self.benchmark,
             "task": self.task,
             "access": self.access,
@@ -877,6 +884,7 @@ class Run:
             "message": self.message,
             "vacuous": self.vacuous,
             "refuted": self.refuted,
+            "missing": list(self.missing),
             "metrics": {k: _plain(v) for k, v in self.metrics.items()},
             "representation": self.representation,
             "guarantee": None
@@ -982,6 +990,7 @@ def register(
     replace_existing: bool = False,
     access: str = "data",
     complexity: Complexity | None = None,
+    version: str = "1",
 ):
     """Decorator that registers ``run(view, context) -> Outcome`` as a method.
 
@@ -996,6 +1005,8 @@ def register(
     stay on the default ``"data"`` track; a benchmark or comparison may then use only one
     track when that compares its methods better. ``complexity``: the method's
     :class:`Complexity`, each step cited (or marked derived), shown with the scores.
+    ``version``: raise it whenever a change can change the method's results; stored runs
+    (:class:`~ddma.comparison.ResultStore`) of another version are not reused.
 
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
@@ -1032,6 +1043,7 @@ def register(
             description=description or (run.__doc__ or "").strip().split("\n")[0],
             access=access,
             complexity=complexity,
+            version=str(version),
         )
         return run
 
@@ -1107,14 +1119,22 @@ def run_method(
     *,
     context: Context | None = None,
     raise_errors: bool = False,
+    store=None,
+    refresh: bool = False,
 ) -> Run:
     """Run one method on one benchmark entry and evaluate it with its task.
 
     ``benchmark`` is a ``ddma.benchmarks.Benchmark`` record (or an ID). ``context`` lets
     several methods share one data draw; it is created from ``budget`` when omitted.
     Errors are caught and reported as ``status="error"`` unless ``raise_errors``.
+
+    ``store``: a :class:`~ddma.comparison.ResultStore` (or a folder): a run stored with the
+    same key (method and its version, entry, budget, data; see
+    :func:`~ddma.comparison.run_key`) is loaded instead of computed, and a new ``ok`` run
+    is saved. ``refresh=True`` computes and saves again even if the run is stored.
     """
     from .. import benchmarks as _bm
+    from ._store import as_store
 
     if isinstance(method, str):
         method = get_method(method)
@@ -1124,6 +1144,65 @@ def run_method(
         context = Context(benchmark, budget or Budget())
     elif context.benchmark.id != benchmark.id:
         raise ValueError(f"the context is for {context.benchmark.id!r}, not for {benchmark.id!r}")
+    store = as_store(store)
+    if store is None:
+        return _run_method(method, context, raise_errors)[0]
+    if not refresh and _not_applicable(method, context) is None:
+        # only runs that can apply are looked up: the key needs the data draw
+        try:
+            stored = store.get(method, context)
+        except Exception:  # e.g. no data draw for the entry: run (and report) as usual
+            if raise_errors:
+                raise
+            stored = None
+        if stored is not None:
+            return _loaded(stored.run(), budget=context.budget)
+    run, outcome = _run_method(method, context, raise_errors)
+    if run.status == "ok":
+        try:
+            store.put(run, outcome, context, method)
+        except Exception as exc:  # a failing save must not lose the computed run
+            if raise_errors:
+                raise
+            run = replace(run, message=f"{run.message}; not stored: {type(exc).__name__}: {exc}")
+    return run
+
+
+def _loaded(run: Run, budget: Budget) -> Run:
+    """A stored run, with a note when its run time was measured with other execution
+    options than asked for now (``workers``, ``timing_repeats``: not part of the key)."""
+    from ._store import EXECUTION_OPTIONS
+
+    then = dict(run.budget.options) if run.budget is not None else {}
+    now = dict(budget.options)
+    diff = sorted(
+        k for k in EXECUTION_OPTIONS if k in then or k in now if then.get(k) != now.get(k)
+    )
+    if not diff:
+        return run
+    was = ", ".join(f"{k}={then.get(k)!r}" for k in diff)
+    return replace(
+        run, message=f"{run.message}; runtime_s was measured with {was}, not as asked now"
+    )
+
+
+def _not_applicable(method: Method, context: Context) -> str | None:
+    """Why the method or its task does not apply to the context's entry (``None`` if it
+    applies, or if the check itself fails: the run then reports the error)."""
+    benchmark = context.benchmark
+    task = _TASKS[method.task]
+    try:
+        reason = None if task.applies is None else task.applies(benchmark)
+        if reason is None:
+            view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
+            reason = method.applies(view)
+    except Exception:
+        return None
+    return reason
+
+
+def _run_method(method: Method, context: Context, raise_errors: bool):
+    """(Run, Outcome or None) of one method on the context's entry."""
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
     base = {
@@ -1132,6 +1211,7 @@ def run_method(
         "task": method.task,
         "access": method.access,
         "complexity": method.complexity,
+        "method_version": method.version,
     }
     task = _TASKS[method.task]
     notes: list[str] = []
@@ -1144,7 +1224,7 @@ def run_method(
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
         if reason is not None:
-            return Run(**base, status="not_applicable", message=reason, budget=budget)
+            return Run(**base, status="not_applicable", message=reason, budget=budget), None
         t0 = time.perf_counter()
         out = method.run(view, MethodContext(context))
         dt = time.perf_counter() - t0
@@ -1179,13 +1259,19 @@ def run_method(
                 f"({sampled['sampler']}); input and disturbance held constant over a period"
             )
     except NotApplicable as exc:  # applicability that depends on the budget
-        return Run(**base, status="not_applicable", message=str(exc), budget=budget)
+        return Run(**base, status="not_applicable", message=str(exc), budget=budget), None
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
         msg = f"{type(exc).__name__}: {exc}"
-        return Run(
-            **base, status="error", message=msg + "\n" + traceback.format_exc(), budget=budget
+        return (
+            Run(
+                **base,
+                status="error",
+                message=msg + "\n" + traceback.format_exc(),
+                budget=budget,
+            ),
+            None,
         )
     return Run(
         **base,
@@ -1197,7 +1283,7 @@ def run_method(
         budget=budget,
         missing=missing,
         pointwise=MappingProxyType(pointwise),
-    )
+    ), out
 
 
 def compare(
@@ -1209,6 +1295,8 @@ def compare(
     raise_errors: bool = False,
     progress: Callable[[Run], None] | None = None,
     seeds: Sequence[int] | None = None,
+    store=None,
+    refresh: bool | Sequence[str] = False,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -1222,15 +1310,29 @@ def compare(
     tables show the spread over data draws and test points: :meth:`Results.table` then
     gives the median and the range of each metric (M1 review, finding H5). By default
     each entry runs once with its budget's seed.
+
+    ``store``: a :class:`~ddma.comparison.ResultStore` or a folder. Runs already stored
+    are loaded, not recomputed (their messages say so), and new ``ok`` runs are saved.
+    ``refresh``: ``True`` recomputes (and saves again) every run, a list of method names
+    only those.
     """
     from .. import benchmarks as _bm
+    from ._store import as_store
 
+    store = as_store(store)
     if seeds is not None:
         seeds = [int(x) for x in seeds]
         if not seeds:
             raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
     ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
+    if isinstance(refresh, str):
+        refresh = [refresh]
+    if not isinstance(refresh, bool):
+        refresh = set(refresh)
+        unknown = refresh - {m.name for m in ms}
+        if unknown:
+            raise ValueError(f"refresh names methods that are not compared: {sorted(unknown)}")
     runs = []
     for b in entries:
         if isinstance(budgets, Budget):
@@ -1240,7 +1342,10 @@ def compare(
         for seed in [budget.seed] if seeds is None else seeds:
             ctx = Context(b, replace(budget, seed=seed))
             for m in ms:
-                r = run_method(m, b, context=ctx, raise_errors=raise_errors)
+                again = refresh is True or (not isinstance(refresh, bool) and m.name in refresh)
+                r = run_method(
+                    m, b, context=ctx, raise_errors=raise_errors, store=store, refresh=again
+                )
                 runs.append(r)
                 if progress is not None:
                     progress(r)
