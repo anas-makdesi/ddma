@@ -9,7 +9,7 @@ on every benchmark entry it applies to, on the same data, with the same metrics:
     print(res.to_markdown())
 
     @cmp.register("mylab.my_model", task="model", sources=[cmp.Citation("key2025", "Thm. 1")])
-    def _(benchmark, ctx):
+    def _(view, ctx):                             # MethodView, MethodContext
         X, U, Y = ctx.data()                      # the shared data draw
         ...
         return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), my_model,
@@ -27,6 +27,8 @@ models and stateful controllers). Command line: ``python -m ddma.comparison --he
 
 from . import _builtin, _tasks  # noqa: F401  (registers the built-in tasks and methods)
 from ._core import (
+    ACCESS,
+    EVALUATION_PURPOSES,
     PRESETS,
     BoxBounds,
     Budget,
@@ -36,6 +38,8 @@ from ._core import (
     GuaranteeSummary,
     Membership,
     Method,
+    MethodContext,
+    MethodView,
     Metric,
     Outcome,
     Results,
@@ -59,6 +63,10 @@ from ._core import (
 from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
 
 __all__ = [
+    "ACCESS",
+    "EVALUATION_PURPOSES",
+    "MethodContext",
+    "MethodView",
     "BoxBounds",
     "Budget",
     "ControllerProvider",
