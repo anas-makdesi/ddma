@@ -608,7 +608,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
 #: Entries whose safe set is itself invariant under a constant input, so the volume
 #: fraction 1 is attainable without any method (M1 review, finding H8; checked by
 #: ``tests/test_comparison.py::test_trivially_invariant_entries``). On these entries
-#: ``safe_set_fraction`` measures conservatism against a known answer.
+#: ``safe_set_fraction`` measures conservatism against a known answer. [elementary] With
+#: u = 0: the chains give |x_i+| <= 0.5 * 2 + 0.1 + 0.1 = 1.2 < 2; the Lotka-Volterra
+#: Euler step is increasing in its own state (derivative >= 1 + 0.1 (1 - 3.6 - 0.3) > 0)
+#: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365].
 TRIVIALLY_INVARIANT = {
     "lotka_volterra_2d_euler": "u = 0",
     "nonlinear_chain_10d": "u = 0",
