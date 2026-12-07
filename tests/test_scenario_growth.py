@@ -185,6 +185,10 @@ def test_estimated_constant_makes_guarantee_conditional_and_fixed_n():
         FlowLipschitz(1.0, origin="guess")
     with pytest.raises(ValueError):
         build_scenario_abstraction(simulate, X, [[0.0]], 0.0, TAU, lip, 0.1, 0.1, kind="x")
+    with pytest.raises(ValueError, match="corrected"):
+        build_scenario_abstraction(
+            simulate, X, [[0.0]], 0.0, TAU, lip, 0.1, 0.1, kind="paper", row_sum_cap=1.0
+        )
 
 
 def test_lipschitz_estimate_is_close_on_linear_flow():

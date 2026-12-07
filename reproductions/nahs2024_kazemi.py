@@ -12,7 +12,8 @@ Reproduced here:
    disturbance matches eta_x = 0.025 in every coordinate (inferred; not stated). The curve
    with disturbance has the exponent 1/6 of Eq. (13) but its eta_x, w_bar are not identified.
 3. Tables I-III, column N, from Eq. (6) under several readings; only the DC-DC values are
-   matched (q = 2n and beta / n_x, n_u ignored).
+   matched (q = 2n and beta / |Q|, |P| ignored). Path planning and the power refinement use
+   the Sec. V method, which Eq. (6) does not describe.
 4. DC-DC boost converter (Sec. VI-A, ddma benchmark dcdc_boost, tau = 0.5 assumed from
    SCOTS): on a patch of the paper's grid (eta_x = 0.005), the reach radius of the paper's
    variant and of the corrected one against the exact reach radius of this linear system,
@@ -40,16 +41,18 @@ from ddma.scenario_growth import (
 )
 
 # Figs. 11-13, read off the published plots (approximate)
-FIG11_READ = {"without": {0.01: 840, 0.2: 440}, "with": {0.01: 1305, 0.2: 790}}
+FIG11_READ = {"without": {0.01: 840, 0.2: 428}, "with": {0.01: 1305, 0.2: 790}}
 FIG13_READ = {0.01: 0.031, 0.2: 0.085}
 TABLES = {
-    # name: (N in the table, n, n_x, n_u, disturbance present)
-    "DC-DC, w = 0": (1807, 2, 40_000, 2, False),
-    "DC-DC, w_bar = (0.01, 0)": (2285, 2, 40_000, 2, True),
-    "path planning, w = 0": (3127, 3, 88_500, 24, False),
-    "path planning, w_bar = (0.01, 0, 0)": (4277, 3, 88_500, 24, True),
-    "power, fixed grid": (3290, 3, 228_480, 20, True),
-    "power, refinement": (4460, 3, 228_480, 20, True),
+    # name: (N in the table, n, |Q|, |P|, non-zero disturbance components, method section).
+    # Path planning and the power refinement use the Sec. V method (pairwise samples), so
+    # Eq. (6) is not expected to give their N; they are listed for completeness.
+    "DC-DC, w = 0": (1807, 2, 40_000, 2, 0, "IV"),
+    "DC-DC, w_bar = (0.01, 0)": (2285, 2, 40_000, 2, 1, "IV"),
+    "path planning, w = 0": (3127, 3, 88_500, 24, 0, "V"),
+    "path planning, w_bar = (0.01, 0, 0)": (4277, 3, 88_500, 24, 1, "V"),
+    "power, fixed grid": (3290, 3, 228_480, 20, 2, "IV"),
+    "power, refinement": (4460, 3, 228_480, 20, 2, "V"),
 }
 TAU = 0.5
 L_PAPER_DCDC = 0.9935
@@ -97,18 +100,21 @@ def main():
 
     print("3. Column N of Tables I-III from Eq. (6), zeta = 0.01, beta = 0.01")
     tab = {}
-    for name, (n_tab, n, nx, nu, dist) in TABLES.items():
-        q_dim = 2 * n if dist else n
+    for name, (n_tab, n, nq, npp, nw, sec) in TABLES.items():
+        q_2n = 2 * n if nw else n  # the paper's "2n" (Thm. 3) when there is a disturbance
         cand = {
-            "q=dim D, beta/n_x": scenario_sample_size(0.01, 0.01 / nx, q_dim),
-            "q=dim D, beta/(n_x n_u)": scenario_sample_size(0.01, 0.01 / (nx * nu), q_dim),
-            "Thm.1+Alg.1: q=n^2+n, beta/(n_x n_u)": scenario_sample_size(
-                0.01, 0.01 / (nx * nu), n * n + n
+            "q=2n, beta/|Q|": scenario_sample_size(0.01, 0.01 / nq, q_2n),
+            "q=n+n_w (Remark 4), beta/(|Q||P|)": scenario_sample_size(
+                0.01, 0.01 / (nq * npp), n + nw
+            ),
+            "Thm.1+Alg.1: q=n^2+n, beta/(|Q||P|)": scenario_sample_size(
+                0.01, 0.01 / (nq * npp), n * n + n
             ),
         }
-        tab[name] = {"table": n_tab, **cand}
+        tab[name] = {"table": n_tab, "section": sec, **cand}
+        name = f"{name} [Sec. {sec}]"
         cols = "   ".join(f"{k}: {v}" for k, v in cand.items())
-        print(f"  {name:36s} table {n_tab:5d}   {cols}")
+        print(f"  {name:46s} table {n_tab:5d}   {cols}")
     out["tables"] = tab
 
     print("4. DC-DC (eta_x = 0.005, zeta = 0.01, beta = 0.01 over the full 40,000 x 2 grid)")

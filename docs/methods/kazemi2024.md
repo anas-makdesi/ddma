@@ -54,9 +54,12 @@ pair per cell and input. The abstraction has a transition from $q$ to every cell
 $\phi(x_q, u, 0) \oplus [-\lambda, \lambda]$ (paper Alg. 1, lines 13-15); a pair whose box leaves
 $X$ is disabled (as in {doc}`ajeleye2023`). With $\kappa$ a growth bound, every successor of the
 cell lies in the box with $\lambda = \kappa(r)$, so $R = \{(x, q) : x \in X_q\}$ is a feedback
-refinement relation (`reissig2017feedback`, Defs. VIII.2, VIII.3, Thm. VIII.4: a growth bound
-around the nominal successor of the centre, here local to each cell; disabling pairs only
-removes admissible inputs) **[elementary]**.
+refinement relation in the sense of `reissig2017feedback`, Def. V.2 **[elementary]**: an input
+enabled at $q$ is an input of the concrete system at every $x \in X_q$, and every successor
+$x' = \phi(x, u, w)$ of such an $x$ lies in the box inside $X$, so the cell $q'$ with
+$x' \in X_{q'}$ meets the box and is a successor of $q$. (Thm. VIII.4 there is not applied
+directly: it assumes a growth bound on the whole state set, time-varying disturbances and
+overflow symbols; disabled pairs replace the overflow symbols here.)
 
 **Robust and scenario programs.** For fixed $(q, u)$ let
 
@@ -81,9 +84,14 @@ optimum is the same as for the joint program.
 $N \ge N(\zeta, \beta)$ samples the scenario solution violates the constraint with probability
 at most $\zeta$, with confidence $1 - \beta$), Lemma 3.2 (a point that violates with
 probability at most $\zeta$ violates by at most $h(\zeta)$ everywhere, $h$ a uniform level-set
-bound) and Prop. 3.8 ($h(\zeta) = L_d\, g_{\mathrm{ball}}^{-1}(\zeta)$ when $d \mapsto g(\theta, d)$
-is $L_d$-Lipschitz uniformly in $\theta \in T$ and $P(B_\rho(d)) \ge g_{\mathrm{ball}}(\rho)$
-for all $d$). The source paper does not tighten constraints by a margin; applied to
+bound, Def. 3.1) and Prop. 3.8 ($h(\zeta) = L_d\, \pi^{-1}(\zeta)$ when $d \mapsto g(\theta, d)$
+is $L_d$-Lipschitz uniformly in $\theta \in T$ and $P(B_\rho(d)) \ge \pi(\rho)$ for all $d$,
+$B_\rho$ the open ball, $\pi$ strictly increasing). Standing hypotheses there: $T$ compact and
+convex; $g$ measurable, convex in $\theta$, bounded in $d$; every scenario program feasible
+with a unique optimiser (`mohajerinesfahani2015performance`, Assumption 2.1;
+`campi2008exact`, Thm. 2.4, where a tie-break rule may select the optimiser). In Sec. IV,
+$T$ is the box $[0, \bar\theta]$ (compact, convex) and $g$ is continuous in $d$ on the compact
+$D$. The source paper does not tighten constraints by a margin; applied to
 $g + \gamma$ with $\gamma = h(\zeta)$ (the level-set bound is unchanged by a constant shift), the
 three give: the optimiser of $\mathrm{SCP}_\gamma$ is feasible for the robust program with
 confidence $1 - \beta$. Here
@@ -91,7 +99,7 @@ confidence $1 - \beta$. Here
 $$N(\zeta, \beta) = \min\Big\{ N : \sum_{i=0}^{q-1} \binom{N}{i} \zeta^i (1 - \zeta)^{N - i} \le \beta \Big\}
 \qquad \text{(paper Eq. (6))},$$
 
-$q$ the number of decision variables, and the paper's $\varepsilon$ is ddma's violation level
+$q$ (ddma: $n_\theta$) the number of decision variables, and the paper's $\varepsilon$ is ddma's violation level
 $\zeta$ (Concepts page). Thm. 3 instantiates it with the uniform law on $D$ and
 $\gamma = 4 L_\phi \big(\zeta \prod_i \eta_x(i) \prod_i \bar w(i)\big)^{1/(2n)}$ (paper Eq. (13)),
 from $L_d = 2 L_\phi$ and the corner-ball probability $(\rho/2)^{2n} / \prod \eta_x(i) \prod
@@ -106,27 +114,35 @@ abstraction is related to the sampled system with confidence $1 - \beta$.
 |---|---|---|
 | decision set $T$ | $0 \le \theta \le \bar\theta$ | $0 \le \theta \le \bar\theta$ and row sums of $\Theta \le s$ (default $s = 0$) |
 | Lipschitz constant of $g$ in $d$ | $L_d = 2 L_\phi$ (paper) | $L_d = L_\phi + s$ |
-| ball radius $g_{\mathrm{ball}}^{-1}(\zeta)$ | closed form $2(\zeta \prod a_i)^{1/D}$, refused when invalid | exact inverse of $\prod_i \min(1, \rho / 2a_i)$ |
-| decision variables $q$ | $n_x^2 + n_x$ | $n_x^2 + n_x$, or $n_x$ when $s = 0$ |
+| ball radius $\pi^{-1}(\zeta)$ | closed form $2(\zeta \prod a_i)^{1/m}$, refused when invalid | exact inverse of $\prod_i \min(1, \rho / 2a_i)$ |
+| decision variables $n_\theta$ | $n_x^2 + n_x$ | $n_x^2 + n_x$, or $n_x$ when $s = 0$ |
 | reach radius $\lambda$ | $\kappa(r) + \gamma$ (Alg. 1, line 14) | $\kappa(r)$ |
 | status | published, with a note | **new, unproven** |
 
-Both take $a$ = the half-widths of $X_q$ and the non-zero $\bar w_i$, and split $\beta$ over the
-pairs. *Derivation of the corrected variant (new, unproven):* for $d, d' \in D$ and
+Both take $a$ = the half-widths of $X_q$ and the non-zero $\bar w_i$ ($m$ of them: the
+sample-space dimension), and split $\beta$ over the pairs. *Derivation of the corrected variant (new, unproven):* for $d, d' \in D$ and
 $\theta \in T$, each term of the max changes by at most
 $|\phi_i(d) - \phi_i(d')| + \sum_j \Theta_{ij} \big||x_j - x_{q,j}| - |x'_j - x_{q,j}|\big|
 \le (L_\phi + s)\|d - d'\|_\infty$, so $L_d = L_\phi + s$ uniformly on $T$. For the uniform law
 on a box with half-widths $a_i > 0$, an infinity-norm ball of radius $\rho$ centred at a corner
-has the smallest probability, $\prod_i \min(1, \rho / 2a_i)$, which is therefore a valid
-$g_{\mathrm{ball}}$ for all $\rho$ and equals the paper's for $\rho \le 2 \min_i a_i$. Thm. 1
+has the smallest probability, $\prod_i \min(1, \rho / 2a_i)$, which is therefore a lower
+bound $\pi$ for all $\rho$ and equals the paper's for $\rho \le 2 \min_i a_i$ (beyond that the
+paper's closed form exceeds the true probability). This $\pi$ is strictly increasing on
+$[0, 2 \max_i a_i]$ and equal to 1 after; for $\zeta < 1$ the strictly increasing minorants
+$\pi_\lambda(\rho) = \pi(\rho)\,(\lambda + (1 - \lambda)\rho/(1 + \rho))$ satisfy Prop. 3.8 and
+$\pi_\lambda^{-1}(\zeta) \to \pi^{-1}(\zeta)$ as $\lambda \to 1$, so Lemma 3.2 gives
+$\sup_d g \le L_d \pi^{-1}(\zeta) - \gamma = 0$ in the limit. Thm. 1
 then makes $\kappa$ a growth bound, so $\lambda = \kappa(r)$ suffices; adding $\gamma$ again is
 sound but conservative. With $s = 0$, $\Theta = 0$ is fixed, the program has $n_x$ variables
 and returns the smallest constant bound $\vartheta_i = \max_k |x_k' - x'_{\mathrm{nom}}|_i +
 \gamma = \kappa_i(r)$, which is exactly what Alg. 1 uses; the general $\Theta$ only matters for
 the refinement of Sec. V. The scenario program is always feasible here ($\vartheta$ can absorb
-every constraint for $\bar\theta$ large), and the scenario theorem assumes a unique optimiser
-(`mohajerinesfahani2015performance`, Assumption 2.1; `campi2008exact` allow a tie-break rule):
-the HiGHS solver is deterministic on given data, which ddma takes as the tie-break rule.
+every constraint for $\bar\theta$ large). Uniqueness of the optimiser holds for $s = 0$
+($\vartheta_i$ is a maximum). For $s > 0$ and for the paper's variant the linear program can
+have several optima and ddma takes the one HiGHS returns; that is not one of the tie-break
+rules of the sources (minimum norm in `campi2008exact`, a strictly convex second stage in
+`mohajerinesfahani2015performance`, Sec. 3.3), so for those settings the confidence also
+rests on this gap (open).
 
 ## Guarantee type
 
@@ -145,8 +161,8 @@ changes the confidence, not only the conservatism.
 The paper states none. Derived here (new, elementary counting): per (cell, input) pair $N$
 simulations plus one nominal one and $n_x$ linear programs with $N$ constraints and $n_x + 1$
 variables (one variable when $s = 0$, then a maximum over the samples). $N$ comes from
-Eq. (6) with $\beta / (|Q|\,|P|)$, so it grows with $q$ and only logarithmically with the number
-of pairs (for example $N = 1{,}880$ for $q = 2$ and $N = 2{,}784$ for $q = 6$ on the DC-DC grid,
+Eq. (6) with $\beta / (|Q|\,|P|)$, so it grows with $n_\theta$ and only logarithmically with the number
+of pairs (for example $N = 1{,}880$ for $n_\theta = 2$ and $N = 2{,}784$ for $n_\theta = 6$ on the DC-DC grid,
 $\zeta = \beta = 0.01$). Overall $O(|Q|\,|P|\,N)$ simulations. Alg. 2 costs $2nm$ simulations per
 input plus one reverse Weibull fit.
 
@@ -154,24 +170,29 @@ input plus one reverse Weibull fit.
 
 Checked with `reproductions/nahs2024_kazemi.py`. Logged in the project's literature errata.
 
-1. **Figs. 11 and 12 reproduced exactly, but with $q$ = dimension of the sample space.** With
-   $q = 3$ (no disturbance) and $q = 6$ (disturbance), $\beta$ not split over the pairs, Eq. (6)
+1. **Figs. 11 and 12 reproduced exactly, but with $q = n_x$ or $2 n_x$ instead of the number
+   of decision variables.** With $q = 3$ (no disturbance) and $q = 6 = 2n_x$ (disturbance;
+   the sample-space dimension of Thm. 3, although by Remark 4 it is 4 for
+   $\bar w = (0.01, 0, 0)$; Sec. VI-E says the sample complexity grows "as the dimension of the
+   sample space becomes larger"), $\beta$ not split over the pairs, Eq. (6)
    gives $N = 838, 628, 531, 471, 427$ and $1307, 1049, 926, 848, 790$ against $\beta$, and
    $838, 418, 165, 81, 39$ and $1307, 652, 259, 127, 62$ against $\zeta$, matching the plots.
    Thm. 1 needs $q$ = number of decision variables, $n_x^2 + n_x = 12$, so the paper's own
    choice gives $N = 2{,}144$ at $\zeta = \beta = 0.01$, and $4{,}328$ once $\beta$ is split over
    the $88{,}500 \times 24$ pairs as Alg. 1 says. The sample sizes in the paper are therefore too
-   small for the stated confidence (they match the dimension of the uncertainty, which plays no
-   role in the scenario bound).
+   small for the stated confidence (the dimension of the uncertainty plays no role in the
+   scenario bound).
 2. **Fig. 13 (no disturbance) reproduced** with $\eta_x = 0.025$ in every coordinate (inferred:
    $\gamma = 0.0315$ and $0.0854$ at $\zeta = 0.01, 0.2$; read off $0.031$, $0.085$). The curve with
    disturbance has the exponent $1/6$ of Eq. (13) (its ratio between $\zeta = 0.2$ and $0.01$ is
-   $20^{1/6}$), but with $\bar w = (0.01, 0, 0)$ the product $\prod \bar w(i)$ in Eq. (13) is zero;
-   the values used are not identified.
+   $20^{1/6}$), but with $\bar w = (0.01, 0, 0)$ the product $\prod \bar w(i)$ in Eq. (13) is zero,
+   and Remark 4 would give the exponent $1/4$; the values used are not identified.
 3. **Table column $N$:** the DC-DC values 1,807 and 2,285 are Eq. (6) with $q = 2$ and $q = 4$
-   (sample-space dimension $2n_x$, although $\bar w_2 = 0$, against Remark 4) and $\beta / n_x$
-   ($n_u = 2$ not counted, against Alg. 1). The path-planning and power-system values are not
-   matched by any reading tried (closest: 3,173 vs 4,277 and 3,262 vs 3,290).
+   ($n_x$ and $2n_x$, although $\bar w_2 = 0$, against Remark 4) and $\beta$ divided by the
+   40,000 cells only (the 2 inputs not counted, against Alg. 1). The power system with a fixed
+   grid (3,290) is close to $q = 2n_x = 6$ with $\beta$ split over all pairs (3,262) but not
+   equal. Path planning and the power refinement use the Sec. V method, so Eq. (6) is not
+   expected to give their $N$.
 4. **The Lipschitz constant in the proof of Thm. 3.** The proof bounds $\|\theta_1\|$ by
    $L_\phi$ to get $L_d = 2 L_\phi$, but $T = [0, \bar\theta]$ with $\bar\theta$ "sufficiently
    large" does not enforce it, and Remark 2 itself offers $\theta_1 = L_\phi \mathbf 1_{n \times
@@ -188,8 +209,11 @@ Checked with `reproductions/nahs2024_kazemi.py`. Logged in the project's literat
 7. **The DC-DC Lipschitz constant 0.9935 is not the one of Eq. (15).** It equals the largest
    spectral norm of $e^{A_p \tau}$ over the two modes ($0.99345$, with $\tau = 0.5$ as in SCOTS),
    a constant in $x$ alone and in the Euclidean norm. Eq. (15) asks for $(x, w)$ and the infinity
-   norm: $\max_p \|[e^{A_p\tau}\ G_p]\|_\infty = 1.53$ (Alg. 2 estimates 1.51 in mode 2), so with
-   the disturbance the margin used is about 1.5 times too small (inference from one number).
+   norm: $\max_p \|[e^{A_p\tau}\ G_p]\|_\infty = 1.53$; on the domain of the check
+   ($\bar w_2 = 0$) the true constant of mode 2 is 1.52 and Alg. 2 estimates 1.51, below it, an
+   example of why an estimate is not certified. With the disturbance the margin used is about
+   1.5 times too small; even without it the infinity-norm constant in $x$ is
+   $\max_p \|e^{A_p\tau}\|_\infty = 1.03 > 0.9935$ (inference from one number).
 8. **$\eta_x$ is used two ways:** as the radius of $\Omega_{\eta_x}(\hat x)$ in Sec. II and
    Eq. (13), but the cell counts (DC-DC: 40,000 cells of side 0.005) take it as the grid spacing
    of SCOTS. ddma samples on the cell itself and uses its half-widths in $\gamma$.

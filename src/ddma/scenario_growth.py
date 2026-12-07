@@ -83,7 +83,7 @@ SCENARIO_SOURCE = Citation(
     "mohajerinesfahani2015performance", "Thm. 2.2, Lemma 3.2, Prop. 3.8 (paper Thm. 1)"
 )
 CG_SOURCE = Citation("campi2008exact", "Thm. 2.4")
-FRR_SOURCE = Citation("reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4")
+FRR_SOURCE = Citation("reissig2017feedback", "Def. V.2 (checked directly for the box construction)")
 
 
 @dataclass(frozen=True)
@@ -333,7 +333,9 @@ def estimate_flow_lipschitz(
     ||phi(x,u,w) - phi(x',u,w')|| / ||(x,w) - (x',w')|| of each batch, fits a reverse
     Weibull law to the m maxima and returns its location parameter (the upper end of its
     support; never below the largest observed slope), following Wood and Zhang 1996 and
-    Weng et al. 2018 as cited by the paper. The result is marked estimated and not certified.
+    Weng et al. 2018 as cited by the paper. The second point of a pair is the first plus a
+    uniform offset, clipped to the domain, so the pair law is only close to uniform near the
+    boundary. The result is marked estimated and not certified.
     """
     from scipy.stats import weibull_max
 
@@ -443,7 +445,9 @@ class ScenarioGrowthAbstraction:
                 sources=(SOURCE, SCENARIO_SOURCE, CG_SOURCE, FRR_SOURCE),
                 note=(
                     "Thm. 3 of the source bounds ||Theta|| by L_phi, which program (12) does "
-                    "not enforce; see docs/methods/kazemi2024.md."
+                    "not enforce, so its proof does not cover the stated confidence; the "
+                    "scenario theorem also assumes a unique optimiser. See "
+                    "docs/methods/kazemi2024.md."
                 ),
             )
         return Guarantee(
@@ -489,6 +493,8 @@ def build_scenario_abstraction(
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
+    if kind == "paper" and row_sum_cap is not None:
+        raise ValueError("row_sum_cap applies to kind='corrected' only")
     if not all(X._uniform):
         raise ValueError("X must be a uniform partition")
     rng = np.random.default_rng() if rng is None else rng
