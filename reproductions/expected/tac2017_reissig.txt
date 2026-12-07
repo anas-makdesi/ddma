@@ -1,0 +1,18 @@
+Reissig et al. 2017, Sec. IX-A: transitions of the vehicle abstraction
+49 inputs, 51 x 51 x 35 compact cells + 4 unbounded cells
+
+growth bound with L(u): reported 37,266,181
+  touching counts for   successors  obstacles   free cells   transitions   vs reported
+                              yes        yes       65,345    38,879,942        +4.33 %
+                              yes         no       67,725    40,298,552        +8.14 %
+                               no        yes       65,345    23,877,130       -35.93 %
+                               no         no       67,725    24,748,248       -33.59 %
+  source's convention (first row): 38,879,942 (+4.33 % of the reported)
+
+growth bound with sup_u L(u): reported 43,288,873
+  touching counts for   successors  obstacles   free cells   transitions   vs reported
+                              yes        yes       65,345    41,670,917        -3.74 %
+                              yes         no       67,725    43,191,801        -0.22 %
+                               no        yes       65,345    29,807,939       -31.14 %
+                               no         no       67,725    30,895,871       -28.63 %
+  source's convention (first row): 41,670,917 (-3.74 % of the reported)
