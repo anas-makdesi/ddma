@@ -1,0 +1,143 @@
+# Data-driven growth bounds (Ajeleye, Lavaei, Zamani 2023)
+
+**Source:** `ajeleye2023datadriven` (IEEE Control Systems Letters 7, 2023,
+pp. 3453-3458), read at the source on 2026-12-07. Built on growth-bound abstractions and
+feedback refinement relations `reissig2017feedback` and optimised grids
+`weber2017optimized`. **Code:** {mod}`ddma.growth_bound`; reproduction
+`reproductions/lcss2023_ajeleye.py` (roadmap M2.1).
+
+## System class
+
+A continuous-time system with unknown vector field and additive bounded disturbance,
+
+$$\dot x(t) = f(x(t), u(t)) + w(t), \qquad w(t) \in W = [-\bar w, \bar w],$$
+
+$x \in X \subset \mathbb{R}^{n_x}$ compact, $u \in U$, $f$ locally Lipschitz (paper Def. 3;
+the paper writes $\lambda$, $\Lambda$, $\bar\lambda$ for $w$, $W$, $\bar w$). Inputs are held
+constant over the sampling period $\tau$; $\xi(x, u, w)$ is the state at time $\tau$ from $x$
+under input $u$ and disturbance signal $w$, and the time-$\tau$ sampled system $T_\tau$ has a
+transition $x \to x'$ under $u$ when $x' = \xi(x, u, w)$ for some signal $w$ (paper Def. 4).
+Only samples $(x_l, u_l, x_l')$ with $x_l' = \xi(x_l, u_l, w_l)$, $w_l$ unknown, are
+available.
+
+## Assumptions
+
+- **Lipschitz constants of the sampled flow** (paper Eq. (7)): for each abstract input $u$,
+  $\|\xi(x, u, w_1) - \xi(x', u, w_2)\|_\infty \le L_x \|x - x'\|_\infty
+  + L_w \|w_1 - w_2\|_{[0, \tau]}$. The paper assumes correct upper bounds are known
+  (Remark 2); in its case study they are *estimated* (Wood and Zhang; Nejati et al.,
+  Alg. 2), so in practice the guarantee is conditional on that estimate. ddma records them
+  as an {class}`~ddma.core.Assumption` (`flow_lipschitz`; `certified=False` when estimated).
+- **Disturbance bound** $w(t) \in [-\bar w, \bar w]$ for all $t$.
+
+## Abstraction and relation
+
+The state set is covered by a uniform grid of cells $X_q$ with sizes $\eta_x$ (centre
+$\hat x_q$, half-widths $r = \eta_x/2$), the inputs by a finite set. A *growth bound*
+$\chi$ (paper Def. 5, Eq. (3)) satisfies
+$|\xi(x, u, w_1) - \xi(\hat x_q, u, w_2)| \le \chi(|x - \hat x_q|)$ componentwise for all
+$x \in X_q$ and all disturbance signals. The abstraction has a transition from $q$ to every
+cell met by the box $c \oplus [-\chi(r), \chi(r)]$, $c$ the observed successor of the centre
+(paper Def. 6, Alg. 1); a pair whose box leaves $X$ is disabled. Then
+$T_\tau \preccurlyeq_R T_a$ with $R = \{(x, q) : x \in X_q\}$, a feedback refinement
+relation (paper Thm. 1 = `reissig2017feedback`, Thm. V.5).
+
+The growth bound is parametrised as (paper Eq. (6))
+
+$$\chi_\Theta(s) = \Theta\,(s + \bar w\,\tau), \qquad \Theta \in \mathbb{R}^{n_x \times n_x}_{\ge 0},$$
+
+one $\Theta$ per cell and input, fitted by the scenario program (paper Eq. (13)): with $N$
+samples, one in each sub-cell of size $\hat\eta = \eta_x / N^{1/n_x}$,
+
+$$\min_{0 \le \Theta \le \bar\Theta} \mathbf 1^\top \Theta \mathbf 1 \quad \text{s.t.} \quad
+|x_l' - x_{l'}'| + \varrho \le \Theta\,(|x_l - x_{l'}| + \bar w \tau) \quad \forall l, l',$$
+
+$$\varrho = 4\,(L_x \hat\eta + L_w \bar w) \qquad \text{(paper Eq. (14))}.$$
+
+The paper writes $\rho$ for the bias; ddma uses $\varrho$, since $\rho$ is the output metric
+in the notation table. With the infinity-norm constants of (7), ddma takes
+$\|\bar w\|_\infty$ in $\varrho$ (all components equal); the paper's vector form has no
+justification from (7) for components with smaller $\bar w_i$.
+
+**Main claim** (paper Thm. 2): any feasible $\Theta$ gives a growth bound, so the abstraction
+is related to $T_\tau$ by $R$ with confidence 1 (no probability involved).
+
+**Grid optimisation** (paper Eq. (16), Thm. 3, from `weber2017optimized`): for a fixed
+cell volume, choose $\eta_x = e^{\alpha}$ minimising the expected number of transitions
+$\sum_j E_j(e^\alpha)$; convex in $\alpha$, unique optimum when some $\Theta^j$ is
+irreducible (proof omitted in the paper; it refers to Weber et al., Thm. V.4). *Not yet
+implemented in ddma.*
+
+## Guarantee type
+
+Deterministic (confidence 1), **conditional** on the Lipschitz constants and the disturbance
+bound. It is not a scenario or PAC guarantee: the number of samples only changes
+conservatism, through $\hat\eta$ in $\varrho$. ddma's guarantee: claim
+{class}`~ddma.core.RelationHolds` (feedback refinement) with the two assumptions above.
+
+## Complexity
+
+The paper states none. Derived here (new, elementary counting): per (cell, input) pair, $N$
+simulations plus one for the centre, and one linear program. The program splits by rows:
+row $i$ of $\Theta$ appears only in row $i$ of the constraints, so it is $n_x$ linear programs
+with $n_x$ variables and $N(N+1)/2$ constraints each. Overall
+$O(|Q|\,|P|\,N)$ simulations and $|Q|\,|P|\,n_x$ linear programs of size
+$n_x \times N^2/2$; the transitions of a pair are $\prod_i (\lfloor 2\chi_i(r)/\eta_i \rfloor + 1)$,
+which is what the grid optimisation minimises. In the case study $N = 1331 = 11^3$.
+
+## Findings when checking the source
+
+Checked with `reproductions/lcss2023_ajeleye.py` on the case-study vehicle (paper Eq. (17),
+$\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
+
+1. **Fig. 3 reproduced** with $\|\eta_x\| = 0.5$, which the figure does not state (inferred
+   from the curve): $\|\varrho\| = 1.075, 0.960, 0.835, 0.794$ at
+   $N = 300, 10^3, 10^4, 4 \cdot 10^4$; the figure shows about 1.08, 0.97, 0.82, 0.79.
+2. **Lemma 1 does not hold for the fitted $\Theta$.** The lemma states
+   $\|\Theta\| \le L_x$. On one cell of the optimised grid ($N = 512$), the optimum of (13) has
+   $\|\Theta\|_\infty = 23.0$ against $L_x = 1.17$. This is forced: the constraints with
+   $l = l'$ read $\Theta \bar w \tau \ge \varrho \ge 4 L_w \|\bar w\|$, so
+   $\|\Theta\|_\infty \ge 4 L_w / \tau = 19.4$. The lemma's proof by contradiction does not
+   go through (from (10) and (11) it derives $\|\Theta\| \le \tau$, which contradicts
+   nothing). The proof of Thm. 2 uses the lemma where it bounds
+   $\Theta|x_1 - x_l|$ by $L_x|x_1 - x_l|$, so Thm. 2 as proven does not cover the fitted
+   $\Theta$. In the check, inequality (3) still held on 20,000 random pairs with extreme
+   constant disturbances (the bound is very conservative there), so no counterexample to the
+   *claim* is known.
+3. **Table I is not consistent with Eq. (14) as printed.** Since
+   $\Theta \bar w \tau \ge \varrho$, the reach radius is $\chi(r) \ge \varrho \ge 0.726$ in
+   every coordinate, whatever $N$. On the grid $\eta_x^* = [0.0669, 0.0669, 0.1899]$ that is
+   at least 3,872 transitions per enabled (cell, input) pair, while Table I's
+   $1.6 \cdot 10^8$ transitions over about $8.6 \cdot 10^5$ cells and 49 inputs (input
+   count assumed: $\eta_u = 0.3$ on $[-1, 1]^2$) give about 4 per pair. The implementation
+   behind Table I must differ from (13)-(14) (for example in how the bias enters), so ddma
+   does not try to reproduce Table I; its row for Kazemi et al. ($1.7 \cdot 10^{10}$) is of
+   the order the bound predicts.
+
+## ddma's corrected variant (new, unproven)
+
+`bias="corrected"` (the default) avoids Lemma 1. Let $d$ bound $|x - x_l|$ for $x$ in the
+sub-cell of $x_l$ ($\hat\eta$ for arbitrary sample points, $\hat\eta/2$ for sub-cell
+centres). For $x_1, x_2$ in the cell, with $x_l, x_{l'}$ the samples of their sub-cells,
+the triangle inequality and (7) give
+$|\xi(x_1, u, w_1) - \xi(x_2, u, w_2)| \le |x_l' - x_{l'}'| + 2(L_x d + 2 L_w \|\bar w\|)\mathbf 1$,
+and $|x_1 - x_2| \ge \max(|x_l - x_{l'}| - 2d\,\mathbf 1, 0)$ componentwise. Since
+$\Theta \ge 0$, the constraints
+
+$$|x_l' - x_{l'}'| + \varrho_c \le \Theta\,(\max(|x_l - x_{l'}| - 2d\,\mathbf 1, 0) + \bar w\tau),
+\qquad \varrho_c = 2(L_x d + 2 L_w \|\bar w\|_\infty)\,\mathbf 1,$$
+
+for all $l, l'$ (including $l = l'$) imply $\chi_\Theta$ is a growth bound for pairs of
+points of the cell, with no bound on $\Theta$. Taking $x_2 = \hat x_q$ gives (3). This
+argument is ddma's, not reviewed; guarantees built with it are *new, unproven*. On the
+vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and the same reach radius as the paper's
+bias to within 1 %.
+
+`bias="paper"` keeps (13)-(14) for reproduction; its guarantee is labelled *published* with
+a note that Thm. 2's proof rests on Lemma 1.
+
+## Not yet in ddma
+
+MATLAB version; grid optimisation (16); the vehicle as a benchmark entry; controller
+synthesis and Fig. 2; registration in the comparison harness (its tasks are discrete-time
+model and safety tasks; a continuous-time reach-avoid task is needed first).

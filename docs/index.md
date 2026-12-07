@@ -98,6 +98,13 @@ guides/testing
 
 ```{toctree}
 :hidden:
+:caption: Methods
+
+methods/index
+```
+
+```{toctree}
+:hidden:
 :caption: API reference
 
 api/index

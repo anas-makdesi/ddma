@@ -49,6 +49,7 @@ CHECKS = {
     "adhs_acc": (["reproductions/adhs_acc.py"], "quick"),
     "adhs_script_params": (["reproductions/adhs_script_params.py"], "quick"),
     "ifac_embeddings_lv": (["reproductions/ifac_embeddings_lv.py"], "quick"),
+    "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),
     "tac_overapproximation": (["reproductions/tac_overapproximation.py"], "full"),
     "thesis_ch3": (["reproductions/thesis_ch3.py"], "full"),
