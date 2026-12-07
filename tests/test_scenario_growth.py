@@ -159,7 +159,16 @@ def test_abstraction_contains_exact_reach_sets(kind, cap, q):
         np.random.default_rng(0), row_sum_cap=cap,
     )  # fmt: skip
     assert ab.q == q and ab.n_samples == pair_sample_size(0.01, 0.01 / 32, 2, kind, cap or 0.0)
-    assert ab.n_samples <= scenario_sample_size(0.01, 0.01 / 32, q)
+    # independent values: closed form for cap 0, row count n B(N, zeta, n + 1), Eq. (6)
+    b = 0.01 / 32
+    expected = {
+        ("corrected", None): math.ceil(math.log(2 / b) / -math.log(0.99)),
+        ("corrected", 2.0): next(N for N in range(3, 9999) if 2 * binomial_tail(N, 0.01, 3) <= b),
+        ("paper", None): scenario_sample_size(0.01, b, 6),
+    }
+    assert ab.n_samples == expected[kind, cap]
+    pars = g_pars = ab.guarantee.assumptions[2].parameters
+    assert g_pars["N"] == ab.n_samples and 32 * pars["pair_failure_bound"] <= 0.01
     if kind == "corrected" and cap is None:
         assert np.all(ab.theta == 0)
     # exact reach radius of a cell around the nominal successor: |P| r + |G| w_bar
@@ -281,3 +290,7 @@ def test_pair_sample_size_row_by_row_counts():
     assert pair_failure_bound(400, 0.1, 2) == pytest.approx(2 * 0.9**400)  # rows win
     with pytest.raises(ValueError):
         pair_failure_bound(10, 0.1, 2, "corrected", None)
+    with pytest.raises(ValueError, match="corrected"):
+        pair_failure_bound(10, 0.1, 2, "paper", 1.0)
+    with pytest.raises(ValueError, match="state dimension"):
+        pair_sample_size(0.01, 1e-3, 0)

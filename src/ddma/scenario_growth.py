@@ -189,10 +189,17 @@ def pair_failure_bound(
     0, else n^2 + n) and the row-by-row count, n times :func:`binomial_tail` with one
     variable per row when s = 0 (that is n (1 - zeta)^N) and n + 1 variables per row
     otherwise. The row count is valid because each row of the program can be treated alone.
+    For s > 0 both counts need a unique optimiser (see the guarantee's note for cells with a
+    half-width of 1 or more). ``row_sum_cap`` must be left at its default for the paper
+    variant, which has no cap.
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
+    if n < 1 or n_samples < 0:
+        raise ValueError("need a state dimension n >= 1 and n_samples >= 0")
     if kind == "paper":
+        if row_sum_cap:
+            raise ValueError("row_sum_cap applies to kind='corrected' only")
         return binomial_tail(n_samples, zeta, n * n + n)
     if row_sum_cap is None or float(row_sum_cap) < 0:
         raise ValueError("kind='corrected' needs a non-negative row_sum_cap")
@@ -455,8 +462,10 @@ class ScenarioGrowthAbstraction:
 
     ``theta`` (cells, inputs, n, n) and ``offset`` (cells, inputs, n) hold the fitted
     Theta and vartheta, ``reach`` the reach radii, ``nominal_succ`` the nominal successors
-    phi(x_q, u, 0). ``n_samples`` is N per pair, ``q`` the number of decision variables used
-    for N, ``zeta`` the violation level, ``gamma`` the margin and ``beta`` the failure
+    phi(x_q, u, 0). ``n_samples`` is N per pair, ``q`` the number of decision variables of the
+    scenario program (N comes from :func:`pair_sample_size`, which for the corrected variant
+    may use the row-by-row count instead), ``zeta`` the violation level, ``gamma`` the
+    margin and ``beta`` the failure
     probability of the whole abstraction (union bound over the pairs, paper Cor. 1).
     """
 
@@ -518,7 +527,16 @@ class ScenarioGrowthAbstraction:
                 "the (x, w) of the N samples per pair are i.i.d. uniform on the cell x W, and "
                 "the nominal successor phi(x_q, u, 0) is observed exactly"
             ),
-            parameters={"N": int(self.n_samples), "zeta": float(self.zeta), "q": int(self.q)},
+            parameters={
+                "N": int(self.n_samples),
+                "zeta": float(self.zeta),
+                "q": int(self.q),
+                "pair_failure_bound": float(
+                    pair_failure_bound(
+                        self.n_samples, self.zeta, self.X.ndim, self.kind, self.row_sum_cap
+                    )
+                ),
+            },
             source=Citation("kazemi2024datadriven", "Assumption 1, Sec. IV-B"),
         )
         claim = RelationHolds(relation="feedback_refinement")
@@ -589,8 +607,9 @@ def build_scenario_abstraction(
     abstraction, split evenly over the |Q| |P| pairs (paper Alg. 1, line 4).
     ``n_samples``: fix N instead (beta is then recomputed from N by the union bound and
     may be 1, i.e. no guarantee). ``row_sum_cap`` (corrected only): bound s on the row sums
-    of Theta, default 0 (constant bound, n decision variables). N is
-    :func:`pair_sample_size` of beta / (|Q| |P|).
+    of Theta, default 0 (constant bound). N is :func:`pair_sample_size` of
+    beta / (|Q| |P|): for the corrected variant the row-by-row count usually decides (one
+    variable per row for cap 0, n + 1 otherwise), not the joint number of decision variables.
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
