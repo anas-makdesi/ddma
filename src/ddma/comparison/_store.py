@@ -50,6 +50,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import uuid
@@ -334,8 +335,10 @@ _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 
 
 def _stable_repr(obj) -> str:
-    """repr without memory addresses (functions, objects without a repr)."""
-    return _ADDRESS.sub("", repr(obj))
+    """repr without memory addresses (functions, objects without a repr), arrays in
+    full."""
+    with np.printoptions(threshold=sys.maxsize, precision=17):
+        return _ADDRESS.sub("", repr(obj))
 
 
 def _plain_options(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -365,6 +368,20 @@ def benchmark_fingerprint(benchmark) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
+def knowledge_fingerprint(benchmark) -> str:
+    """Digest of the prior knowledge the harness declares for an entry
+    (:func:`~ddma.comparison.knowledge`: signs, Jacobian, disturbance and flow bounds).
+    Functions in it (a growth bound) enter by name only: when one changes, raise the
+    methods' versions or recompute with ``refresh``."""
+    from ._knowledge import knowledge
+
+    try:
+        k = knowledge(benchmark)
+    except Exception as exc:  # no knowledge could be built: the key says so
+        return f"error:{type(exc).__name__}"
+    return hashlib.sha256(_stable_repr(k).encode()).hexdigest()[:16]
+
+
 def data_digest(context) -> str:
     """Digest of the shared data draw of a context (``context.data()``), computed once per
     context."""
@@ -380,19 +397,23 @@ def data_digest(context) -> str:
     return d
 
 
-def key_components(method, context) -> dict[str, Any]:
-    """What determines a run's result (the key is their digest)."""
+def key_components(method, context, *, method_version: str | None = None) -> dict[str, Any]:
+    """What determines a run's result (the key is their digest). ``method_version``
+    replaces the registered method's version (for imported runs)."""
     b = context.benchmark
     budget = context.budget
     sampled = dict(b.setup.get("sampled") or {})
     return {
         "format": STORE_FORMAT,
         "method": method.name,
-        "method_version": str(getattr(method, "version", "1")),
+        "method_version": str(
+            getattr(method, "version", "1") if method_version is None else method_version
+        ),
         "method_parameters": _stable_repr(dict(method.parameters)),
         "task": method.task,
         "benchmark": b.id,
         "benchmark_fingerprint": benchmark_fingerprint(b),
+        "knowledge": knowledge_fingerprint(b),
         "sampled": _stable_repr(sampled),
         "n_data": budget.n_data,
         "cells": budget.cells,
@@ -482,6 +503,7 @@ def _run_state(run) -> dict[str, Any]:
         "missing": tuple(run.missing),
         "access": run.access,
         "complexity": run.complexity,
+        "method_version": run.method_version,
     }
 
 
@@ -598,35 +620,51 @@ class StoredRun:
         return None
 
 
+def _num(v):
+    return float(v) if v in ("inf", "-inf", "nan") else v
+
+
 def _state_from_json(d) -> dict[str, Any]:
-    from ._core import GuaranteeSummary
+    """Run state from a run as :meth:`Run.as_dict` writes it (score files)."""
+    from ._core import Citation, GuaranteeSummary
 
     g = d.get("guarantee")
     guarantee = None
     if g:
+        eps = g.get("epsilon", 0.0)
         guarantee = GuaranteeSummary(
             g["claim"],
-            relation=g.get("relation") or "",
-            epsilon=g.get("epsilon"),
-            confidence=g.get("confidence"),
+            relation=g.get("relation"),
+            confidence=g.get("confidence", 1.0),
+            conditional=bool(g.get("conditional", False)),
             assumptions=tuple(g.get("assumptions") or ()),
+            # the JSON keeps each source as its text; the key is kept whole
+            sources=tuple(Citation(str(c)) for c in g.get("sources") or ()),
+            relation_left=g.get("relation_left"),
+            epsilon=[_num(x) for x in eps] if isinstance(eps, list) else _num(eps),
+            delta=g.get("delta", 0.0),
+            two_sided=bool(g.get("two_sided", False)),
+            unproven=bool(g.get("unproven", False)),
+            results=tuple(g.get("results") or ()),
         )
     b = d.get("budget")
+    missing = d.get("missing")
+    if missing is None and d.get("vacuous") and str(d["vacuous"]).startswith("the result lacks"):
+        missing = tuple(x.strip() for x in d["vacuous"][len("the result lacks") :].split(","))
     return {
         "method": d["method"],
         "benchmark": d["benchmark"],
         "task": d["task"],
         "status": d["status"],
-        "metrics": {
-            k: (float(v) if v in ("inf", "-inf", "nan") else v) for k, v in d["metrics"].items()
-        },
+        "metrics": {k: _num(v) for k, v in d["metrics"].items()},
         "guarantee": guarantee,
         "representation": d.get("representation", ""),
         "message": d.get("message", ""),
         "budget": None if b is None else {**b, "options": dict(b.get("options") or {})},
-        "missing": (),
+        "missing": tuple(missing or ()),
         "access": d.get("access", "data"),
         "complexity": None,
+        "method_version": str(d.get("method_version") or "1"),
     }
 
 
@@ -680,6 +718,8 @@ class ResultStore:
             return []
         out = []
         for p in sorted(self.root.glob("*/*/*/run.json")):
+            if any(part.startswith(".") for part in p.relative_to(self.root).parts):
+                continue  # an entry being written (or left by a killed process)
             e = StoredRun(p.parent, json.loads(p.read_text()))
             if benchmark is not None and e.benchmark != benchmark:
                 continue
@@ -766,9 +806,20 @@ class ResultStore:
                 "run": run.as_dict(),
             }
             (tmp / "run.json").write_text(json.dumps(info, indent=2, default=str))
-            if final.exists():  # recomputed (refresh): replace the old entry
-                shutil.rmtree(final)
-            os.replace(tmp, final)
+            old = None
+            if final.exists():  # recomputed (refresh): set the old entry aside first
+                old = final.parent / f".old-{key}-{uuid.uuid4().hex[:8]}"
+                os.replace(final, old)
+            try:
+                os.replace(tmp, final)
+            except OSError:
+                if old is not None and not final.exists():
+                    os.replace(old, final)  # keep the old entry rather than none
+                    old = None
+                raise
+            finally:
+                if old is not None:
+                    shutil.rmtree(old, ignore_errors=True)
         finally:
             if tmp.exists():
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -795,7 +846,8 @@ class ResultStore:
             context = Context(_bm.get(old.benchmark), b)
         task = _TASKS[old.task]
         out = Outcome(old.guarantee, result)
-        values = dict(old.metrics)
+        # keep the method's own metrics and run time; the task's come from the new run
+        values = {k: v for k, v in old.metrics.items() if k not in set(task.metrics)}
         new = dict(task.evaluate(context.benchmark, out, context))
         pointwise = dict(new.pop(POINTWISE, None) or {})
         values.update(new)
@@ -810,11 +862,16 @@ class ResultStore:
 
     # -- import and archive
 
-    def import_json(self, path, *, note: str = "") -> list[StoredRun]:
+    def import_json(
+        self, path, *, note: str = "", assume_current_version: bool = False
+    ) -> list[StoredRun]:
         """Import the ``ok`` runs of a JSON file written by ``--json`` (scores only: no
-        result is kept, so figures and new set-based criteria need a rerun). The key is
-        rebuilt from the current method registration and the run's budget; runs whose
-        method or entry is no longer registered are skipped."""
+        set is kept, so figures and set-based criteria need a rerun). The key is rebuilt
+        from the run's method version (``method_version`` in the file), its budget and
+        the current entry; runs whose method or entry is no longer registered are
+        skipped. A file written before method versions were recorded is refused unless
+        ``assume_current_version`` (then the runs are filed under the method's current
+        version: only right if the method has not changed since)."""
         from .. import benchmarks as _bm
         from ._core import Budget, Context, get_method
 
@@ -828,6 +885,15 @@ class ResultStore:
                 bench = _bm.get(d["benchmark"])
             except (KeyError, ValueError):
                 continue
+            version = d.get("method_version")  # absent in files written before PR 66
+            if version is None:
+                if not assume_current_version:
+                    raise ValueError(
+                        f"{path}: run of {d['method']} has no method_version (written "
+                        "before versions were recorded); pass assume_current_version=True "
+                        "(--assume-current-version) if the method has not changed since"
+                    )
+                version = method.version
             b = d.get("budget") or {}
             budget = Budget(
                 n_data=b.get("n_data", 10_000),
@@ -837,7 +903,7 @@ class ResultStore:
                 options=b.get("options") or {},
             )
             ctx = Context(bench, budget)
-            components = key_components(method, ctx)
+            components = key_components(method, ctx, method_version=version)
             key = _digest(components)[:16]
             final = self._dir(d["benchmark"], d["method"], key)
             if (final / "run.json").exists():
@@ -886,7 +952,10 @@ class ResultStore:
                 if Path(m.name).is_absolute() or ".." in parts or len(parts) < 3:
                     raise ValueError(f"unsafe or unexpected path in archive: {m.name}")
             with tempfile.TemporaryDirectory(dir=self.root) as tmp:
-                tar.extractall(tmp, members=members, filter="data")
+                if hasattr(tarfile, "data_filter"):  # Python 3.10.12+, 3.11.4+, 3.12
+                    tar.extractall(tmp, members=members, filter="data")
+                else:  # the paths were checked above
+                    tar.extractall(tmp, members=members)
                 for p in sorted(Path(tmp).glob("*/*/*/run.json")):
                     rel = p.parent.relative_to(tmp)
                     dest = self.root / rel
@@ -945,6 +1014,7 @@ __all__ = [
     "codecs",
     "data_digest",
     "key_components",
+    "knowledge_fingerprint",
     "provenance",
     "register_codec",
     "register_execution_option",

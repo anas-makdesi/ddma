@@ -2,6 +2,7 @@
 
 Run:  python -m ddma.comparison.store list DIR
       python -m ddma.comparison.store import DIR RESULTS.json [--note TEXT]
+                                            [--assume-current-version]
       python -m ddma.comparison.store pack DIR ARCHIVE.tar [--benchmark ID] [--method NAME]
       python -m ddma.comparison.store unpack DIR ARCHIVE.tar
       python -m ddma.comparison.store table DIR [--benchmark ID]
@@ -28,6 +29,12 @@ def main(argv=None):
     s.add_argument("store")
     s.add_argument("json")
     s.add_argument("--note", default="")
+    s.add_argument(
+        "--assume-current-version",
+        action="store_true",
+        help="file runs written before method versions were recorded under the current "
+        "versions (only if the methods have not changed since)",
+    )
     s = sub.add_parser("pack", help="write stored runs to a .tar archive")
     s.add_argument("store")
     s.add_argument("archive")
@@ -44,7 +51,9 @@ def main(argv=None):
     if a.cmd == "list":
         print(store.summary() or "(empty)")
     elif a.cmd == "import":
-        added = store.import_json(a.json, note=a.note)
+        added = store.import_json(
+            a.json, note=a.note, assume_current_version=a.assume_current_version
+        )
         print(f"{len(added)} runs in {store.root}")
     elif a.cmd == "pack":
         path = store.pack(a.archive, benchmark=a.benchmark, method=a.method)

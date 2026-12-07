@@ -292,8 +292,9 @@ def plot_sets(
     ``(lo, hi)`` of the plotted box (default: the entry's evaluation region or X; a
     stored grid fills unbounded sides). Other coordinates are projected
     (:func:`projected_fraction` with ``hidden`` samples each): the shade is the share of
-    them in the set. Panel titles give the method and, with ``show_fraction``, the
-    share of the plotted region in the set. Returns the matplotlib figure.
+    them in the set. Panel titles give the method and, with ``show_fraction``, the run's
+    ``winning_fraction`` or ``safe_set_fraction`` (the tables' value), else the share of
+    the plotted region in the set. Returns the matplotlib figure.
     """
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap, ListedColormap
@@ -312,14 +313,16 @@ def plot_sets(
     lo, hi = _bounds(benchmark, region, [s for _, s, _ in items if s is not None])
     a, b = axes
     n = len(items)
-    ncols = ncols or min(n, 3)
+    ncols = ncols or (2 if n == 4 else min(n, 3))
     nrows = math.ceil(n / ncols)
     aspect = (hi[b] - lo[b]) / (hi[a] - lo[a])
     # equal scales only when the two coordinates have comparable ranges; else a panel
     # of 4:3 so that neither coordinate is squashed
     equal = 0.5 <= aspect <= 2.0
     panel_w = width / ncols
-    panel_h = (panel_w * aspect if equal else 0.75 * panel_w) + 0.45
+    # the colour bar takes about 0.6 in of the width
+    plot_w = panel_w - (0.6 / ncols if n > 0 else 0) - 0.15
+    panel_h = (plot_w * aspect if equal else 0.75 * plot_w) + 0.5
     cmap = LinearSegmentedColormap.from_list("ddma_share", _SEQUENTIAL)
     flat = ListedColormap([PALETTE[0]])  # 2-D sets: in or out, one colour
     if state_labels is None and benchmark is not None:
@@ -378,8 +381,19 @@ def plot_sets(
                 if "X0" in benchmark.sets:
                     _draw_region(ax, benchmark.sets["X0"], axes, lo, hi, kind="start")
             if show_fraction:
-                share = float(F.mean())
-                label = f"{label}\n{100 * share:.1f} % of the region"
+                run = _info.get("run")
+                shown = None
+                for key, what in (
+                    ("winning_fraction", "winning"),
+                    ("safe_set_fraction", "certified safe"),
+                ):
+                    v = None if run is None else run.metrics.get(key)
+                    if isinstance(v, (int, float)) and math.isfinite(v):
+                        shown = f"{what}: {100 * v:.1f} % ({key})"
+                        break
+                if shown is None:
+                    shown = f"{100 * float(F.mean()):.1f} % of the plotted region"
+                label = f"{label}\n{shown}"
             ax.set_title(label, loc="left")
         for k in range(n, nrows * ncols):
             axs[k // ncols][k % ncols].set_visible(False)
@@ -413,7 +427,8 @@ def plot_scores(
     benchmark (or name ``benchmark``). ``criteria``: metric names (default: the ranked
     criteria the runs have, and ``runtime_s``). Values over seeds are shown as the
     median with a range line. ``log``: criteria drawn on a log axis. Runs that are not
-    ``ok`` are left out; a refuted or vacuous run is marked with its reason's first word.
+    ``ok`` are left out; a method refuted or vacuous in some run is drawn hatched, marked
+    "refuted" or "vacuous", and never marked best (soundness gate).
     Returns the matplotlib figure.
     """
     import matplotlib.pyplot as plt
@@ -436,6 +451,12 @@ def plot_scores(
         if "runtime_s" in have and "runtime_s" not in criteria:
             criteria.append("runtime_s")
     names = list(dict.fromkeys(r.method for r in runs))
+    flag = {}
+    for r in runs:
+        if r.refuted:
+            flag[r.method] = "refuted"
+        elif r.vacuous and flag.get(r.method) != "refuted":
+            flag[r.method] = "vacuous"
     for nm in names:
         method_color(nm)
     ncols = min(len(criteria), 3)
@@ -459,19 +480,32 @@ def plot_scores(
                 vals.append((np.median(v), min(v), max(v)) if v else None)
             y = np.arange(len(names))[::-1]
             finite = [v[0] for v in vals if v is not None]
+            sound = [v[0] for nm, v in zip(names, vals) if v is not None and nm not in flag]
             better = getattr(m, "better", None)
             best = None
-            if finite and better in ("higher", "lower"):
-                best = max(finite) if better == "higher" else min(finite)
+            if sound and better in ("higher", "lower") and len(set(finite)) > 1:
+                best = max(sound) if better == "higher" else min(sound)
             for yi, nm, v in zip(y, names, vals):
                 if v is None:
                     ax.text(0, yi, " n/a", va="center", color=_INK_2, fontsize=6)
                     continue
                 med, vmin, vmax = v
-                ax.barh(yi, med, height=0.55, color=method_color(nm), lw=0, zorder=2)
+                bad = flag.get(nm)
+                ax.barh(
+                    yi,
+                    med,
+                    height=0.55,
+                    color="white" if bad else method_color(nm),
+                    edgecolor=method_color(nm),
+                    hatch="////" if bad else None,
+                    lw=0.6 if bad else 0,
+                    zorder=2,
+                )
                 if vmax > vmin:
                     ax.plot([vmin, vmax], [yi, yi], color=_INK, lw=0.8, zorder=3)
-                if best is not None and med == best:
+                if bad:
+                    ax.text(med, yi, f" {bad}", va="center", fontsize=6, color=_INK_2)
+                elif best is not None and med == best:
                     ax.text(med, yi, " best", va="center", fontsize=6, color=_INK)
             ax.set_yticks(y)
             if k % ncols == 0:

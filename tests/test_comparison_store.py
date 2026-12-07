@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from ddma import comparison as cmp
+from ddma.benchmarks import get as cmp_bm
 from ddma.comparison import _store
 
 SAFE = ("acc2d_l4dc", "ddma.symbolic.monotone")
@@ -98,6 +99,78 @@ def test_refresh_recomputes_and_replaces(tmp_path, counting):
     assert len(counting) == 3
     (entry,) = store.entries()
     assert entry.result().n == 3
+
+
+def test_failing_lookup_does_not_stop_the_comparison(tmp_path, counting, monkeypatch):
+    store = cmp.ResultStore(tmp_path)
+
+    def broken(method, context):
+        raise NotImplementedError("no data draw for this entry")
+
+    monkeypatch.setattr(store, "get", broken)
+    (r,) = cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store).runs
+    assert r.status == "ok" and len(counting) == 1
+
+
+def test_knowledge_is_part_of_the_key(tmp_path, counting):
+    from ddma.comparison import _knowledge
+
+    store = cmp.ResultStore(tmp_path)
+    cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store)
+    old = _knowledge._KNOWN.get("acc2d_l4dc")
+    k = cmp.knowledge(cmp_bm("acc2d_l4dc"))
+    try:
+        cmp.register_knowledge("acc2d_l4dc", lambda b: replace(k, origin=k.origin + " (new)"))
+        cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store)
+    finally:
+        if old is None:
+            _knowledge._KNOWN.pop("acc2d_l4dc", None)
+        else:
+            _knowledge._KNOWN["acc2d_l4dc"] = old
+    assert len(counting) == 2
+
+
+def test_loaded_run_notes_other_execution_options(tmp_path, counting):
+    store = cmp.ResultStore(tmp_path)
+    b = cmp.default_budget("acc2d_l4dc")
+    cmp.compare(["acc2d_l4dc"], ["test.counting"], b, store=store)
+    (r,) = cmp.compare(
+        ["acc2d_l4dc"], ["test.counting"], replace(b, options={"timing_repeats": 5}), store=store
+    ).runs
+    assert len(counting) == 1
+    assert "runtime_s was measured with timing_repeats=None" in r.message
+
+
+def test_refresh_names_are_checked(tmp_path, counting):
+    store = cmp.ResultStore(tmp_path)
+    cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store)
+    cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store, refresh="test.counting")
+    assert len(counting) == 2
+    with pytest.raises(ValueError, match="not compared"):
+        cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store, refresh=["ddma.nope"])
+
+
+def test_reevaluate_drops_task_metrics_the_new_evaluation_lacks(tmp_path):
+    store = cmp.ResultStore(tmp_path)
+    cmp.compare([SAFE[0]], [SAFE[1]], store=store)
+    (entry,) = store.entries()
+    state = pickle.loads((entry.path / "run.pkl").read_bytes())
+    state["metrics"]["invariance_violation_rate"] = 0.5  # a stale task metric
+    state["metrics"]["n_abstract_states"] = 123  # the method's own: kept
+    (entry.path / "run.pkl").write_bytes(pickle.dumps(state))
+    again = store.reevaluate(entry)
+    assert again.metrics["invariance_violation_rate"] == 0.0
+    assert again.metrics["n_abstract_states"] == 123
+
+
+def test_entries_skip_unfinished_folders(tmp_path):
+    store = cmp.ResultStore(tmp_path)
+    cmp.compare([SAFE[0]], [SAFE[1]], store=store)
+    (entry,) = store.entries()
+    tmp = entry.path.parent / ".tmp-x"
+    tmp.mkdir()
+    (tmp / "run.json").write_text((entry.path / "run.json").read_text())
+    assert len(store.entries()) == 1
 
 
 def test_errors_and_not_applicable_are_not_stored(tmp_path):
@@ -218,6 +291,52 @@ def test_run_json_records_key_and_provenance(tmp_path):
     assert info["run"]["metrics"]["safe_set_fraction"] > 0
 
 
+def test_import_json_needs_the_method_version(tmp_path, counting):
+    res = cmp.compare(["acc2d_l4dc"], ["test.counting"])
+    data = json.loads(res.to_json())
+    for d in data["runs"]:
+        del d["method_version"]  # a file written before versions were recorded
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(data))
+    store = cmp.ResultStore(tmp_path / "store")
+    with pytest.raises(ValueError, match="method_version"):
+        store.import_json(path)
+    assert len(store.import_json(path, assume_current_version=True)) == 1
+
+
+def test_import_keeps_the_whole_guarantee_and_missing_capabilities(tmp_path):
+    g = cmp.GuaranteeSummary(
+        "specification_satisfied",
+        relation="feedback_refinement",
+        relation_left="abstract",
+        confidence=0.99,
+        conditional=True,
+        sources=(cmp.Citation("reissig2017feedback", "Thm. VI.3"),),
+        unproven=True,
+        results=("R-0027",),
+    )
+
+    def run(view, ctx):
+        return cmp.Outcome(g, object())  # no contains: vacuous by a missing capability
+
+    cmp.register("test.guarantee", "invariant_set", version="7")(run)
+    try:
+        res = cmp.compare(["acc2d_l4dc"], ["test.guarantee"])
+        (orig,) = res.runs
+        assert orig.vacuous
+        path = tmp_path / "s.json"
+        res.to_json(path)
+        (entry,) = cmp.ResultStore(tmp_path / "st").import_json(path)
+        assert entry.info["components"]["method_version"] == "7"
+        back = entry.run()
+        assert back.guarantee.kind == orig.guarantee.kind == "conditional"
+        assert back.guarantee.status == orig.guarantee.status
+        assert back.guarantee.results == orig.guarantee.results
+        assert back.missing == orig.missing and back.vacuous == orig.vacuous
+    finally:
+        cmp.unregister("test.guarantee")
+
+
 def test_import_json_then_reuse(tmp_path, counting):
     res = cmp.compare(["acc2d_l4dc"], ["test.counting"])
     path = tmp_path / "scores.json"
@@ -335,3 +454,22 @@ def test_figure_of_a_3d_winning_set(tmp_path):
     assert any("share of" in a.get_ylabel() for a in fig.axes)  # the colour bar
     with pytest.raises(ValueError, match="no sets"):
         figures.plot_sets([])
+
+
+def test_score_figure_never_marks_a_refuted_run_best(tmp_path):
+    pytest.importorskip("matplotlib")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from ddma.comparison import figures
+
+    (r,) = cmp.compare([SAFE[0]], [SAFE[1]]).runs
+    bad = replace(
+        r,
+        method="test.refuted",
+        metrics={**r.metrics, "safe_set_fraction": 0.99, "invariance_violation_rate": 0.1},
+    )
+    assert bad.refuted
+    fig = figures.plot_scores(cmp.Results((r, bad)), criteria=["safe_set_fraction"])
+    texts = [t.get_text().strip() for t in fig.axes[0].texts]
+    assert "refuted" in texts and texts.count("best") == 1
