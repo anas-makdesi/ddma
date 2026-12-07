@@ -86,17 +86,24 @@ def common_criteria() -> dict[str, CommonRegionCriterion]:
     return dict(_COMMON)
 
 
-def _seed(r: Run):
-    return None if r.budget is None else r.budget.seed
+def _test_points(r: Run):
+    """What the run's test points depend on (the task draws them from the budget)."""
+    b = r.budget
+    return None if b is None else (b.seed, b.n_test, b.n_data, b.cells)
 
 
-def _pointwise_by_seed(runs: Sequence[Run], key: str) -> dict:
+def _pointwise_by_run(runs: Sequence[Run], key: str) -> dict | None:
+    """Per-point values of each run, keyed by its test points; None when some run lacks
+    them or two runs share test points (as for ordinary criteria, a value missing in one
+    run means the method does not report the criterion)."""
     out = {}
     for r in runs:
         v = r.pointwise.get(key)
-        if v is not None:
-            out[_seed(r)] = np.asarray(v, float).reshape(-1)
-    return out
+        k = _test_points(r)
+        if v is None or k in out:
+            return None
+        out[k] = np.asarray(v, float).reshape(-1)
+    return out or None
 
 
 def common_region_values(
@@ -104,27 +111,34 @@ def common_region_values(
 ) -> tuple[dict[str, list[float]], list[float]]:
     """The values of ``criterion`` on the region common to the methods of ``runs``
     (method -> its runs), one per seed, and the fraction of the test points in that
-    region per seed. Methods whose runs have no per-point values for the criterion take
-    no part (they do not shrink the region). The values are empty when the methods
-    share no seed, when their test points differ, or when the region is below
-    ``min_fraction`` in some seed."""
-    per = {m: _pointwise_by_seed(rs, criterion.pointwise) for m, rs in runs.items()}
+    region per seed.
+
+    Only methods with per-point values in every run take part (the others do not shrink
+    the region and get no value). The participants get empty value lists when they do
+    not share the same test points in every run (the fractions are then empty too) or
+    when the region is below ``min_fraction`` in some seed (all fractions are returned,
+    so that ``min(fractions)`` shows it)."""
+    per = {m: _pointwise_by_run(rs, criterion.pointwise) for m, rs in runs.items()}
     per = {m: d for m, d in per.items() if d}
     if not per:
         return {}, []
-    seeds = sorted(set.intersection(*(set(d) for d in per.values())), key=str)
+    empty: dict[str, list[float]] = {m: [] for m in per}
+    keys = [set(d) for d in per.values()]
+    if any(k != keys[0] for k in keys):
+        return empty, []
     vals: dict[str, list[float]] = {m: [] for m in per}
     fracs: list[float] = []
-    for s in seeds:
-        arrs = [per[m][s] for m in per]
+    for k in sorted(keys[0], key=str):
+        arrs = [per[m][k] for m in per]
         if len({a.shape for a in arrs}) > 1:
-            return {}, []
+            return empty, []
         mask = np.logical_and.reduce([np.isfinite(a) for a in arrs])
         fracs.append(float(mask.mean()) if mask.size else 0.0)
-        if not mask.any() or fracs[-1] < criterion.min_fraction:
-            return {m: [] for m in per}, fracs
         for m in per:
-            vals[m].append(float(per[m][s][mask].mean()))
+            if mask.any():
+                vals[m].append(float(per[m][k][mask].mean()))
+    if min(fracs) < criterion.min_fraction or not all(fracs):
+        return empty, fracs
     return vals, fracs
 
 
@@ -135,7 +149,7 @@ class PairVerdict:
     ``better`` / ``worse`` / ``ties`` / ``incomparable`` name the criteria on which ``a``
     is better, worse, tied or incomparable; ``missing`` the ranked criteria that only one
     of the two reports, or (common-region criteria) on which the two share too small a
-    region. ``verdict`` is one of ``"dominates"``, ``"dominated"``,
+    region or no test points. ``verdict`` is one of ``"dominates"``, ``"dominated"``,
     ``"equal"`` (tied on every shared criterion), ``"incomparable"`` (better on one,
     worse or incomparable on another) and ``"not comparable"`` (no shared criterion).
     ``soft`` is True when the verdict would differ without the soft criteria (it rests on
@@ -188,7 +202,8 @@ class Dominance:
     - ``reported``: criteria shown in the score table that take no part in the dominance
       relation (:attr:`Metric.use_in_dominance` is False), with ``reported_orders``.
     - ``common``: common-region criterion -> fraction of the test points in the region
-      common to all ranked methods that report it (median over the seeds).
+      common to all ranked methods that report it (the smallest over the seeds; ``nan``
+      when those methods do not share their test points).
     """
 
     task: str
@@ -338,10 +353,20 @@ def score_table(doms: Sequence[Dominance]) -> str:
     out.append("| method | " + " | ".join(head) + (" | group" if several else "") + " | sound |")
     out.append("|---|" + "---|" * (len(head) + 1 + several))
     for d in doms:
+        # a common-region value is measured on its group's region: compare it within the
+        # group only
+        local = {}
+        for c in crit:
+            if c in _COMMON and c in best:
+                vs = [d.scores[m].get(c) for m in d.methods if m in d.scores]
+                vs = [v for v in vs if _is_num(v) and np.isfinite(v)]
+                local[c] = (min(vs) if orders[c] == "lower" else max(vs)) if vs else None
         for m in (*d.methods, *d.excluded):
             if m not in d.scores:
                 continue
-            cells = [_score_cell(d.scores[m].get(c), best.get(c), orders[c]) for c in crit]
+            cells = [
+                _score_cell(d.scores[m].get(c), local.get(c, best.get(c)), orders[c]) for c in crit
+            ]
             if m in d.excluded:
                 sound = f"not ranked: {d.excluded[m]}"
             elif m in d.unchecked:
@@ -357,10 +382,15 @@ def score_table(doms: Sequence[Dominance]) -> str:
         where = f" ({d.group})" if several else ""
         for c, frac in d.common.items():
             cc = _COMMON.get(c)
+            head = f"- {c}{where}: averaged over the test points where every ranked method "
+            head += "with per-point values gives one"
+            if not np.isfinite(frac):
+                notes.append(head + "; not scored: the methods do not share their test points.")
+                continue
             low = cc is not None and frac < cc.min_fraction
             notes.append(
-                f"- {c}{where}: averaged over the test points where every ranked method "
-                f"gives a value, {100 * frac:.0f} % of them"
+                head
+                + f", {100 * frac:.0f} % of them"
                 + (f"; below the {100 * cc.min_fraction:.0f} % minimum, not scored" if low else "")
                 + "."
             )
@@ -478,8 +508,8 @@ def pair_verdict(
         if c in _COMMON:
             vals, _ = common_region_values(_COMMON[c], {a: a_runs, b: b_runs})
             av, bv = vals.get(a, []), vals.get(b, [])
-            if not av and not bv and (a in vals or b in vals):
-                missing.append(c)  # both report it, on too small a common region
+            if not av and not bv and a in vals and b in vals:
+                missing.append(c)  # both report it, but share too small a region
                 continue
         else:
             av, bv = _finite_values(a_runs, c, m), _finite_values(b_runs, c, m)
@@ -670,8 +700,8 @@ def dominance(
         if c not in _COMMON:
             continue
         vals, fracs = common_region_values(_COMMON[c], ranked)
-        if fracs:
-            common[c] = float(np.median(fracs))
+        if vals:
+            common[c] = float(min(fracs)) if fracs else float("nan")
         for name, v in vals.items():
             if v:
                 scores[name][c] = float(np.mean(v) if _METRICS[c].soft else np.median(v))

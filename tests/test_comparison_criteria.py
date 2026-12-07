@@ -414,7 +414,8 @@ def test_score_table_gaps_groups_and_integers():
         "data track, deterministic guarantee"
     )
     assert det + " | yes |" in md
-    pac_row = "pac * | 1 (best) | 4 (+100%) | 4 (+100%) | 500 (best) | data track, probabilistic"
+    # mu_common is measured on each group's own region, so its gap is taken within the group
+    pac_row = "pac * | 1 (best) | 4 (best) | 4 (+100%) | 500 (best) | data track, probabilistic"
     assert pac_row in md
     assert "not gated" in md
 
@@ -487,7 +488,30 @@ def test_common_region_per_seed_and_mismatched_test_points():
     # different test points (sizes) for one seed: the criterion is not computed
     odd = run("b", 0, mu=3.0, pointwise=_pw(3, 3, 3))
     cc = cmp.common_criteria()["mu_common"]
-    assert cmp.common_region_values(cc, {"a": a[:1], "b": [odd]}) == ({}, [])
+    assert cmp.common_region_values(cc, {"a": a[:1], "b": [odd]}) == ({"a": [], "b": []}, [])
+    d = dom([a[0], odd], criteria=["mu_common"])
+    assert d.pairs[("a", "b")].missing == ("mu_common",)
+    assert "do not share their test points" in d.score_table()
+    # a method without per-point values in one of its seeds does not report the
+    # criterion (as for ordinary criteria) and does not shrink the others' region
+    b_part = [*b[:2], run("b", 2, mu=3.0, pointwise={})]
+    vals, _ = cmp.common_region_values(cc, {"a": a, "b": b_part})
+    assert set(vals) == {"a"}
+    assert dom(a + b_part, criteria=["mu_common"]).pairs[("a", "b")].missing == ("mu_common",)
+    # two runs of one method on the same test points: not silently reduced to one
+    assert cmp.common_region_values(cc, {"a": [a[0], a[0]]}) == ({}, [])
+
+
+def test_common_region_small_in_one_seed_only():
+    a = [run("a", s, mu=2.0, pointwise=_pw(*[2] * 20)) for s in range(2)]
+    b = [
+        run("b", 0, mu=1.0, pointwise=_pw(*[1] * 18, None, None)),
+        run("b", 1, mu=1.0, bounded_fraction=0.05, pointwise=_pw(*[None] * 19, 1)),
+    ]
+    d = dom(a + b, criteria=["mu_common"])
+    assert d.common["mu_common"] == pytest.approx(0.05)  # the smallest over the seeds
+    assert "mu_common" not in d.scores["a"]
+    assert "5 % of them; below the 10 % minimum, not scored" in d.score_table()
 
 
 def test_common_criterion_registry():
