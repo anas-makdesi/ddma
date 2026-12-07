@@ -1,0 +1,362 @@
+"""Data-driven growth bounds and finite abstractions of sampled continuous-time systems.
+
+Method of Ajeleye, Lavaei and Zamani (IEEE L-CSS 7, 2023, ``ajeleye2023datadriven``),
+built on the growth-bound abstractions of Reissig, Weber and Rungger (TAC 2017,
+``reissig2017feedback``). The concrete system is
+
+    dx/dt = f(x, u) + w(t),   w(t) in W = [-w_bar, w_bar]   (the paper writes lambda, Lambda),
+
+with f unknown, inputs held constant over a sampling time tau, and the sampled flow
+xi(x, u, w) (the state at time tau) observed through data. For each state cell and
+abstract input, a matrix Theta in R^{n x n}_{>=0} is fitted from data so that the growth
+bound (paper Eq. (6))
+
+    chi(s) = Theta (s + w_bar * tau)
+
+satisfies |xi(x, u, w1) - xi(x_hat, u, w2)| <= chi(|x - x_hat|) on the cell
+(paper Eq. (3)). The finite abstraction then has a transition from a cell to every cell met
+by the box c (+) [-chi(r), chi(r)] around the successor c of the cell centre, and the cells
+are related to the concrete states by a feedback refinement relation (paper Def. 6, Thm. 1;
+the growth-bound abstractions of Reissig et al. 2017, Sec. VIII, Thm. VIII.4). Cells are the
+half-open cells of :class:`ddma.RectangularPartition`.
+
+The fit is the scenario program (13) of the paper. It is a linear program, and it splits
+into one small linear program per row of Theta (derived here, not stated in the paper).
+
+The guarantee rests on Lipschitz constants L_x, L_w of the sampled flow (paper Eq. (7))
+that the user supplies; the paper assumes them correct (Remark 2). Two bias terms are
+offered:
+
+- ``bias="paper"``: varrho = 4 (L_x d + L_w ||w_bar||) (paper Eq. (14), Thm. 2), with d
+  the sub-cell size. Its proof needs ||Theta|| <= L_x (paper Lemma 1), which the fitted Theta
+  can violate (see ``docs/methods/ajeleye2023.md``), so this variant is kept for
+  reproducing the paper and is marked accordingly.
+- ``bias="corrected"`` (default): varrho = 2 (L_x d + 2 L_w ||w_bar||) and the data
+  distances |x_l - x_l'| are replaced by max(|x_l - x_l'| - 2 d, 0), a lower bound over the
+  two sub-cells, so no bound on Theta is needed. New, unproven (derivation in the docs
+  page).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import numpy as np
+
+from .core.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from .core.partitions import FinitePointPartition
+from .core.timedomain import DiscreteTime
+from .partition import RectangularPartition
+
+__all__ = [
+    "BIASES",
+    "LipschitzBounds",
+    "subcell_points",
+    "bias_term",
+    "fit_growth_matrix",
+    "growth_bound",
+    "GrowthBoundAbstraction",
+    "build_growth_bound_abstraction",
+]
+
+BIASES = ("corrected", "paper")
+SOURCE = Citation("ajeleye2023datadriven", "Sec. III, Thm. 2, Eqs. (6), (13), (14)")
+FRR_SOURCE = Citation(
+    "reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)"
+)
+
+
+@dataclass(frozen=True)
+class LipschitzBounds:
+    """Lipschitz constants of the sampled flow in the infinity norm (paper Eq. (7)).
+
+    ``L_x``: |xi(x, u, w) - xi(x', u, w)|_inf <= L_x |x - x'|_inf.
+    ``L_w``: |xi(x, u, w1) - xi(x, u, w2)|_inf <= L_w sup_t |w1(t) - w2(t)|_inf.
+    ``origin``: ``"given"`` or ``"estimated"``; ``certified``: False when they are not
+    known to hold; defaults to False for estimated constants, True for given ones.
+    """
+
+    L_x: float
+    L_w: float
+    origin: str = "given"
+    certified: bool | None = None
+
+    def __post_init__(self):
+        if self.certified is None:  # estimated constants are not certified unless stated
+            object.__setattr__(self, "certified", self.origin != "estimated")
+        if self.origin not in ("given", "estimated"):
+            raise ValueError("origin must be 'given' or 'estimated'")
+        if not (self.L_x >= 0 and self.L_w >= 0):
+            raise ValueError("Lipschitz constants must be non-negative")
+
+    def assumption(self) -> Assumption:
+        """The assumption a guarantee built from these constants rests on."""
+        return Assumption(
+            name="flow_lipschitz",
+            statement=(
+                "|xi(x,u,w1) - xi(x',u,w2)|_inf <= L_x |x - x'|_inf + L_w ||w1 - w2||_[0,tau]"
+            ),
+            origin=self.origin,
+            parameters={"L_x": float(self.L_x), "L_w": float(self.L_w)},
+            certified=self.certified,
+            source=Citation("ajeleye2023datadriven", "Eq. (7), Remark 2"),
+        )
+
+
+def subcell_points(lo, hi, k: int, rng: np.random.Generator | None = None) -> np.ndarray:
+    """One point in each of the k^n sub-cells of the box [lo, hi] (paper Thm. 2, Fig. 1).
+
+    With ``rng`` the point is drawn uniformly in its sub-cell, else it is the sub-cell
+    centre. Every point of the box then lies within the sub-cell width (infinity norm) of
+    the point of its own sub-cell, or within half of it for centres. Returns (k^n, n).
+    """
+    lo, hi = np.atleast_1d(np.asarray(lo, float)), np.atleast_1d(np.asarray(hi, float))
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    w = (hi - lo) / k
+    idx = np.stack(np.meshgrid(*[np.arange(k)] * lo.size, indexing="ij"), -1).reshape(-1, lo.size)
+    off = 0.5 if rng is None else rng.uniform(size=idx.shape)
+    return lo + (idx + off) * w
+
+
+def bias_term(L_x: float, L_w: float, d, w_bar, kind: str = "paper") -> np.ndarray:
+    """Constant part of the bias of the scenario constraints, a vector of length n.
+
+    ``d``: bound on |x - x_l|_inf between a cell point and the data point of its sub-cell
+    (the sub-cell width eta_hat in the paper). ``kind="paper"``: 4 (L_x d + L_w
+    ||w_bar||_inf) 1 (paper Eq. (14), with the norm the Lipschitz constants are stated
+    in). ``kind="corrected"``: 2 (L_x d + 2 L_w ||w_bar||_inf) 1; the remaining part,
+    2 d Theta 1, depends on Theta and enters the program itself (see
+    :func:`fit_growth_matrix`).
+    """
+    w_bar = np.atleast_1d(np.asarray(w_bar, float))
+    lam = float(np.max(np.abs(w_bar)))
+    d = float(np.max(d))
+    if kind == "paper":
+        val = 4.0 * (L_x * d + L_w * lam)
+    elif kind == "corrected":
+        val = 2.0 * (L_x * d + 2.0 * L_w * lam)
+    else:
+        raise ValueError(f"kind must be one of {BIASES}")
+    return np.full(w_bar.size, val)
+
+
+def _pairs(n_pts: int):
+    # all pairs l <= l', the pairs l = l' included (paper Eq. (13): all l, l-bar)
+    i, j = np.triu_indices(n_pts, k=0)
+    return i, j
+
+
+def fit_growth_matrix(
+    X, Xp, w_bar, tau: float, varrho, d: float = 0.0, theta_max: float = 1e6
+) -> np.ndarray:
+    """Solve the scenario program (13) of the paper for one cell and input.
+
+    Minimise sum(Theta) over 0 <= Theta <= theta_max subject to, for every pair of data
+    points (l, l'),
+
+        |x'_l - x'_l'| + varrho <= Theta (max(|x_l - x_l'| - 2 d 1, 0) + w_bar tau).
+
+    ``d = 0`` is the paper's program; ``d > 0`` (``bias="corrected"``, with d the bound on
+    |x - x_l| between a cell point and the data point of its sub-cell) replaces |x_l - x_l'|
+    by a lower bound on |x1 - x2| over the two sub-cells, which is what the proof needs
+    without the paper's Lemma 1. Row i of Theta appears only in row i of the constraints, so the
+    program is solved as n linear programs with n variables each (HiGHS via SciPy).
+
+    Raises ``ValueError`` if some row is infeasible (e.g. w_bar tau = 0 with varrho > 0:
+    the pairs l = l' then ask Theta 0 >= varrho).
+    """
+    from scipy.optimize import linprog
+
+    X, Xp = np.asarray(X, float), np.asarray(Xp, float)
+    n = X.shape[1]
+    w_bar = np.broadcast_to(np.asarray(w_bar, float), (n,))
+    varrho = np.broadcast_to(np.asarray(varrho, float), (n,))
+    i, j = _pairs(X.shape[0])
+    A = np.maximum(np.abs(X[i] - X[j]) - 2.0 * d, 0.0) + w_bar * tau  # (P, n)
+    B = np.abs(Xp[i] - Xp[j]) + varrho  # (P, n), right-hand sides per row
+    theta = np.zeros((n, n))
+    for r in range(n):
+        res = linprog(
+            np.ones(n),
+            A_ub=-A,
+            b_ub=-B[:, r],
+            bounds=[(0.0, theta_max)] * n,
+            method="highs",
+        )
+        if res.status != 0:
+            raise ValueError(f"scenario program infeasible for row {r}: {res.message}")
+        theta[r] = res.x
+    return theta
+
+
+def growth_bound(theta, s, w_bar, tau: float) -> np.ndarray:
+    """The growth bound chi(s) = Theta (s + w_bar tau) of paper Eq. (6)."""
+    return np.asarray(theta, float) @ (np.asarray(s, float) + np.asarray(w_bar, float) * tau)
+
+
+@dataclass(eq=False)
+class GrowthBoundAbstraction:
+    """A finite abstraction built from data-driven growth bounds (paper Alg. 1).
+
+    Attributes match what :class:`ddma.core.GridFiniteSystem` reads: ``X`` (state
+    partition), ``U`` (input points), and per (cell, input) pair ``enabled``, ``first``,
+    ``last`` (the index box of successor cells). A pair whose reach box leaves the state
+    box is disabled (Reissig et al. 2017, the overflow convention of SCOTS).
+
+    ``theta`` (n_cells, n_inputs, n, n) holds the fitted matrices, ``reach`` the reach-box
+    radii, ``center_succ`` the observed successors of the cell centres, and
+    ``n_samples`` the data used per pair (excluding the centre trajectory).
+    """
+
+    X: RectangularPartition
+    U: FinitePointPartition
+    tau: float
+    w_bar: np.ndarray
+    lipschitz: LipschitzBounds
+    bias: str
+    theta: np.ndarray
+    reach: np.ndarray
+    center_succ: np.ndarray
+    enabled: np.ndarray
+    first: np.ndarray
+    last: np.ndarray
+    n_samples: int
+    time: Any = None
+    lazy: bool = False
+
+    def __post_init__(self):
+        if self.time is None:  # one abstract step per sampling period
+            self.time = DiscreteTime(period=self.tau)
+
+    def n_transitions(self) -> int:
+        """Total number of transitions of the enabled pairs."""
+        k = np.prod(self.last - self.first + 1, axis=-1)
+        return int(k[self.enabled].sum())
+
+    def finite_system(self):
+        """The abstraction as a :class:`ddma.core.GridFiniteSystem`."""
+        from .core.systems import GridFiniteSystem
+
+        return GridFiniteSystem(abstraction=self, time=self.time)
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Feedback refinement from the sampled system to this abstraction.
+
+        Published for ``bias="paper"`` as far as the source goes, with the note that its
+        proof depends on paper Lemma 1; new and unproven for ``bias="corrected"``.
+        """
+        lam = Assumption(
+            name="disturbance_bounds",
+            statement="w(t) in [-w_bar, w_bar] for all t",
+            parameters={"w_bar": self.w_bar.tolist()},
+        )
+        claim = RelationHolds(relation="feedback_refinement")
+        assumptions = (self.lipschitz.assumption(), lam)
+        if self.bias == "paper":
+            return Guarantee(
+                claim,
+                assumptions,
+                sources=(SOURCE, FRR_SOURCE),
+                note=(
+                    "Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the "
+                    "fitted Theta can violate; see docs/methods/ajeleye2023.md."
+                ),
+            )
+        return Guarantee(
+            claim,
+            assumptions,
+            sources=(),
+            status="new_unproven",
+            note=(
+                "Bias of ajeleye2023datadriven Eq. (14) replaced by a Theta-dependent "
+                "bound that does not need its Lemma 1; derivation in "
+                "docs/methods/ajeleye2023.md (new, unproven)."
+            ),
+        )
+
+
+def build_growth_bound_abstraction(
+    simulate: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    X: RectangularPartition,
+    inputs,
+    w_bar,
+    tau: float,
+    lipschitz: LipschitzBounds,
+    k: int,
+    bias: str = "corrected",
+    rng: np.random.Generator | None = None,
+    theta_max: float = 1e6,
+) -> GrowthBoundAbstraction:
+    """Build the abstraction of paper Alg. 1 on a given uniform grid.
+
+    ``simulate(x, u)``: one observed sampled successor xi(x, u, w) (any unknown
+    disturbance signal in W), for x of shape (m, n) and one input u; returns (m, n). ``X``:
+    uniform state partition (the grid of eta_x). ``inputs``: the abstract inputs, (p, m).
+    ``k``: sub-cells per axis, so N = k^n samples per cell and input. ``rng``: draw each
+    sample uniformly in its sub-cell (else sub-cell centres). Grid optimisation (paper
+    Eq. (16)) is not part of this function.
+    """
+    if bias not in BIASES:
+        raise ValueError(f"bias must be one of {BIASES}")
+    U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
+    w_bar = np.atleast_1d(np.asarray(w_bar, float))
+    n = X.ndim
+    widths = np.array([e[1] - e[0] for e in X.edges])
+    if not all(X._uniform):
+        raise ValueError("X must be a uniform partition")
+    r = widths / 2.0
+    w_sub = widths / k
+    # bound on |x - x_l|_inf for x in a sub-cell and x_l its data point
+    d = float(np.max(w_sub if rng is not None else w_sub / 2.0))
+    # paper Eq. (14) uses the sub-cell size eta_hat itself, whatever the sample points
+    d_bias = float(np.max(w_sub)) if bias == "paper" else d
+    varrho = bias_term(lipschitz.L_x, lipschitz.L_w, d_bias, w_bar, bias)
+    d_corr = d if bias == "corrected" else 0.0
+
+    shape = X.shape
+    n_cells, n_u = int(np.prod(shape)), U.n_cells
+    theta = np.zeros((n_cells, n_u, n, n))
+    reach = np.zeros((n_cells, n_u, n))
+    succ = np.zeros((n_cells, n_u, n))
+    enabled = np.zeros((n_cells, n_u), bool)
+    first = np.zeros((n_cells, n_u, n), np.intp)
+    last = np.zeros((n_cells, n_u, n), np.intp)
+    lo_all = np.array([e[0] for e in X.edges])
+    hi_all = np.array([e[-1] for e in X.edges])
+    for q in range(n_cells):
+        cl, ch = X.cell_boxes([q])
+        lo, hi = cl[0], ch[0]
+        center = (lo + hi) / 2.0
+        pts = subcell_points(lo, hi, k, rng)
+        for p in range(n_u):
+            u = U.points[p]
+            Xp = np.asarray(simulate(pts, u), float)
+            th = fit_growth_matrix(pts, Xp, w_bar, tau, varrho, d_corr, theta_max)
+            c = np.asarray(simulate(center[None], u), float)[0]
+            rr = growth_bound(th, r, w_bar, tau)
+            theta[q, p], reach[q, p], succ[q, p] = th, rr, c
+            blo, bhi = c - rr, c + rr
+            if np.all(blo >= lo_all) and np.all(bhi <= hi_all):
+                enabled[q, p] = True
+                # widen by a relative tolerance so rounding can only add cells
+                tol = 1e-9 * widths
+                first[q, p] = X.locate(np.maximum(blo - tol, lo_all)[None])[0]
+                last[q, p] = X.locate(np.minimum(bhi + tol, hi_all)[None])[0]
+    return GrowthBoundAbstraction(
+        X=X,
+        U=U,
+        tau=float(tau),
+        w_bar=w_bar,
+        lipschitz=lipschitz,
+        bias=bias,
+        theta=theta,
+        reach=reach,
+        center_succ=succ,
+        enabled=enabled,
+        first=first,
+        last=last,
+        n_samples=k**n,
+    )
