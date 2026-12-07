@@ -232,6 +232,16 @@ dominance, the seed rule and the tie tolerances below are new.
   for comparison is new (criteria decision doc). Any other criterion can be measured the
   same way: a task returns per-point values (`cmp.POINTWISE`) and
   `cmp.register_common_criterion` names them.
+- **Computational complexity.** Each method states its complexity when it is registered
+  (`register(..., complexity=cmp.Complexity([...]))`): one `cmp.ComplexityStep` per step
+  (build, query, abstraction, synthesis, ...), each with the place in its source that
+  states the bound (paper, section, proposition or page), or with no source when ddma
+  derived it, which is then marked `†` (new, unproven). The score table shows it as a
+  column, with the sources listed under the table; it is never ranked, since bounds in
+  O-notation of different methods are not comparable in general (maintainer, 2026-12-07).
+  Symbols (`cmp.COMPLEXITY_SYMBOLS`): $K$ data points, $n$ dimension of $z = (x, u)$,
+  $n_x$ state dimension, $m$ outputs, $|Q|$ state cells, $|P|$ input cells, $K_j$ cells
+  along axis $j$, $|V|$ grid vertices.
 - **Criteria change as comparisons teach us.** `register_criterion(...,
   replace_existing=True)` changes a criterion (its order, tolerances or family) and
   `retire_criterion` stops ranking by it while keeping it in the tables.

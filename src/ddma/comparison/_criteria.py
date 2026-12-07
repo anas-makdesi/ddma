@@ -36,7 +36,7 @@ from typing import Any
 
 import numpy as np
 
-from ._core import _FAMILIES, _METRICS, Metric, Run, _fmt
+from ._core import _FAMILIES, _METRICS, COMPLEXITY_SYMBOLS, Complexity, Metric, Run, _fmt
 
 #: Verdicts of one pair (A, B) on all its shared criteria.
 DOMINATES, DOMINATED, EQUAL, INCOMPARABLE, NOT_COMPARABLE = (
@@ -201,6 +201,8 @@ class Dominance:
       is scored for the ranked methods only, on the region common to all of them.
     - ``reported``: criteria shown in the score table that take no part in the dominance
       relation (:attr:`Metric.use_in_dominance` is False), with ``reported_orders``.
+    - ``complexity``: method -> its :class:`Complexity` (as recorded on its runs), for
+      the methods that state one.
     - ``common``: common-region criterion -> fraction of the test points in the region
       common to all ranked methods that report it (the smallest over the seeds; ``nan``
       when those methods do not share their test points).
@@ -220,6 +222,7 @@ class Dominance:
     reported: tuple[str, ...] = ()
     reported_orders: tuple[str, ...] = ()
     common: dict[str, float] = field(default_factory=dict)
+    complexity: dict[str, Complexity] = field(default_factory=dict)
 
     def verdict(self, a: str, b: str) -> str:
         """The verdict of ``a`` against ``b``."""
@@ -258,6 +261,7 @@ class Dominance:
             "excluded": dict(self.excluded),
             "unchecked": list(self.unchecked),
             "reported": list(self.reported),
+            "complexity": {m: c.as_list() for m, c in self.complexity.items()},
             "common_region_fraction": dict(self.common),
             "scores": {m: {c: _json(v) for c, v in row.items()} for m, row in self.scores.items()},
             "pairs": [p.as_dict() for p in self.pairs.values()],
@@ -308,9 +312,10 @@ def score_table(doms: Sequence[Dominance]) -> str:
     followed by its difference from the best value of a ranked method in that column, in
     % of the best (``best``, ``+24%``, ``-49%``, or ``×12`` for a lower-is-better value
     at least 10 times the best), the group (when there are
-    several) and a soundness column (``yes``; ``not gated`` for a claim that is not
-    deterministic; else why the method is not ranked). A method on the Pareto front of
-    its group is marked ``*``."""
+    several), a complexity column when some method states its complexity (each step with
+    its source, or marked derived; not ranked) and a soundness column (``yes``; ``not
+    gated`` for a claim that is not deterministic; else why the method is not ranked). A
+    method on the Pareto front of its group is marked ``*``."""
     doms = [d for d in doms if d.scores]
     if not doms:
         return ""
@@ -350,8 +355,10 @@ def score_table(doms: Sequence[Dominance]) -> str:
         soft = "~" if m is not None and m.soft else ""
         head.append(f"{fam}{c} {arrow.get(orders[c], '')}{soft}")
     out = [title, ""]
-    out.append("| method | " + " | ".join(head) + (" | group" if several else "") + " | sound |")
-    out.append("|---|" + "---|" * (len(head) + 1 + several))
+    show_cx = any(m in d.complexity for d in doms for m in d.scores)
+    extra = (" | group" if several else "") + (" | cost: complexity" if show_cx else "")
+    out.append("| method | " + " | ".join(head) + extra + " | sound |")
+    out.append("|---|" + "---|" * (len(head) + 1 + several + show_cx))
     for d in doms:
         # a common-region value is measured on its group's region: compare it within the
         # group only
@@ -375,7 +382,10 @@ def score_table(doms: Sequence[Dominance]) -> str:
                 sound = "yes"
             star = " *" if m in d.front else ""
             grp = [d.group] if several else []
-            out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, sound]) + " |")
+            # "|" inside a Markdown table cell must be escaped
+            c = d.complexity.get(m)
+            cx = [("" if c is None else c.short()).replace("|", "\\|")] if show_cx else []
+            out.append(f"| {m}{star} | " + " | ".join([*cells, *grp, *cx, sound]) + " |")
     out.append("")
     notes = []
     for d in doms:
@@ -396,6 +406,21 @@ def score_table(doms: Sequence[Dominance]) -> str:
             )
         for c in d.reported:
             notes.append(f"- {c}: shown, not used for the Pareto front.")
+    if show_cx:
+        notes.append(
+            "- complexity: as stated by the source listed below; † derived by ddma (new, "
+            "unproven); not ranked. Symbols: " + COMPLEXITY_SYMBOLS + "."
+        )
+        steps: dict[tuple[str, str], list[str]] = {}
+        for d in doms:
+            for m in d.scores:
+                c = d.complexity.get(m)
+                for st in () if c is None else c.steps:
+                    who = steps.setdefault((st.describe(), st.note), [])
+                    if m not in who:
+                        who.append(m)
+        for (text, note), who in steps.items():
+            notes.append(f"  - {text} ({', '.join(who)})" + (f": {note}" if note else ""))
     if notes:
         out.extend(list(dict.fromkeys(notes)))
         out.append("")
@@ -705,6 +730,12 @@ def dominance(
         for name, v in vals.items():
             if v:
                 scores[name][c] = float(np.mean(v) if _METRICS[c].soft else np.median(v))
+    complexity = {
+        name: c
+        for name in (*names, *excluded)
+        for c in [next((r.complexity for r in every[name] if r.complexity), None)]
+        if c is not None
+    }
     unchecked = tuple(
         n
         for n in names
@@ -725,4 +756,5 @@ def dominance(
         reported,
         reported_orders,
         common,
+        complexity,
     )

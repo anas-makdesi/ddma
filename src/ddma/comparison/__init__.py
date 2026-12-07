@@ -36,6 +36,7 @@ Command line: ``python -m ddma.comparison --help``.
 from . import _builtin, _tasks  # noqa: F401  (registers the built-in tasks and methods)
 from ._core import (
     ACCESS,
+    COMPLEXITY_SYMBOLS,
     CRITERION_KINDS,
     EVALUATION_PURPOSES,
     POINTWISE,
@@ -43,6 +44,8 @@ from ._core import (
     BoxBounds,
     Budget,
     Citation,
+    Complexity,
+    ComplexityStep,
     Context,
     ControllerProvider,
     Criterion,
@@ -92,6 +95,9 @@ from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregis
 
 __all__ = [
     "CommonRegionCriterion",
+    "Complexity",
+    "ComplexityStep",
+    "COMPLEXITY_SYMBOLS",
     "common_criteria",
     "common_region_values",
     "register_common_criterion",

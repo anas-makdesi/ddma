@@ -45,6 +45,92 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class ComplexityStep:
+    """The cost of one step of a method (building the model, one query, the abstraction,
+    the synthesis, ...), in O-notation.
+
+    - ``step``: what is counted (``"build"``, ``"query"``, ``"abstraction"``, ...).
+    - ``cost``: the bound as text, in the symbols of :data:`COMPLEXITY_SYMBOLS` (e.g.
+      ``"O(K log|Q| + |Q|)"``).
+    - ``source``: where it is stated; ``None`` when ddma derived it (new, unproven).
+    - ``note``: what the bound leaves out or assumes (e.g. a factor held fixed).
+    """
+
+    step: str
+    cost: str
+    source: Citation | None = None
+    note: str = ""
+
+    @property
+    def unproven(self) -> bool:
+        """True when the bound is ddma's own derivation (no published source)."""
+        return self.source is None
+
+    def describe(self) -> str:
+        """One line: ``step cost [source]`` or ``step cost [derived, new, unproven]``."""
+        where = str(self.source) if self.source is not None else "derived, new, unproven"
+        return f"{self.step} {self.cost} [{where}]"
+
+
+@dataclass(frozen=True)
+class Complexity:
+    """Computational complexity of a method: one :class:`ComplexityStep` per step.
+
+    A non-numeric criterion of the cost family: shown with the scores, never ranked
+    (bounds in O-notation of different methods are not comparable in general). Each step
+    cites the source that states it; a step ddma derived itself has no source and is
+    marked new and unproven (project rule 4).
+    """
+
+    steps: tuple[ComplexityStep, ...]
+
+    def __post_init__(self):
+        object.__setattr__(self, "steps", tuple(self.steps))
+        if not self.steps:
+            raise ValueError("Complexity needs at least one step")
+
+    @property
+    def unproven(self) -> bool:
+        """True when some step has no published source."""
+        return any(s.unproven for s in self.steps)
+
+    def describe(self) -> str:
+        """All steps with their sources, separated by ``"; "``."""
+        return "; ".join(s.describe() for s in self.steps)
+
+    def as_list(self) -> list[dict[str, Any]]:
+        """The steps as plain dictionaries (JSON-ready)."""
+        return [
+            {
+                "step": s.step,
+                "cost": s.cost,
+                "source": None if s.source is None else str(s.source),
+                "note": s.note,
+                "unproven": s.unproven,
+            }
+            for s in self.steps
+        ]
+
+    def short(self) -> str:
+        """All steps without sources; a derived step is marked ``†``."""
+        return "; ".join(f"{s.step} {s.cost}" + ("†" if s.unproven else "") for s in self.steps)
+
+
+#: Symbols of the complexity bounds (ddma notation, Concepts page): ``K`` data points,
+#: ``n`` dimension of the map's argument z (state and input), ``n_x`` state dimension,
+#: ``m`` outputs, ``|Q|`` cells
+#: of the state (or argument) partition, ``|P|`` input cells, ``K_j`` cells along axis j,
+#: ``|V|`` grid vertices, ``|Delta|`` transitions of an abstraction.
+COMPLEXITY_SYMBOLS = (
+    "K: data points; n: dimension of z = (x, u); n_x: state dimension; m: outputs; "
+    "|Q|: state (or argument) "
+    "cells; |P|: input cells; K_j: cells along axis j; |V|: grid vertices; C_max: largest "
+    "category of data points, M: candidate corners (monotone envelope); B: boxes kept "
+    "(embedding envelope); N_lp, N_w: sampled pairs of the two estimation steps"
+)
+
+
+@dataclass(frozen=True)
 class GuaranteeSummary:
     """What a method's result is worth, in a form every method can fill.
 
@@ -555,6 +641,7 @@ class Method:
     - ``description``: one line.
     - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default) or
       ``"model"`` (sees the true system, :class:`MethodView`).
+    - ``complexity``: its :class:`Complexity` (``None``: not given yet).
     """
 
     name: str
@@ -565,6 +652,7 @@ class Method:
     parameters: Mapping[str, Any] = field(default_factory=dict)
     description: str = ""
     access: str = "data"
+    complexity: Complexity | None = None
 
 
 @dataclass(frozen=True)
@@ -620,6 +708,7 @@ class Run:
     without task metrics). ``pointwise`` holds per-test-point values of the task's
     evaluation (name -> array over the test points, NaN where undefined; see
     :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
+    ``complexity`` is the method's :class:`Complexity` when it ran.
     """
 
     method: str
@@ -634,6 +723,7 @@ class Run:
     missing: tuple[str, ...] = ()
     access: str = "data"
     pointwise: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    complexity: Complexity | None = field(default=None, repr=False, compare=False)
 
     @property
     def vacuous(self) -> str | None:
@@ -786,6 +876,7 @@ def register(
     description: str = "",
     replace_existing: bool = False,
     access: str = "data",
+    complexity: Complexity | None = None,
 ):
     """Decorator that registers ``run(view, context) -> Outcome`` as a method.
 
@@ -795,7 +886,8 @@ def register(
     on the model track: its view also has ``system``, the true system, and its runs are
     marked (``Run.access``, ``(model)`` after the name in tables). Data-driven methods
     stay on the default ``"data"`` track; a benchmark or comparison may then use only one
-    track when that compares its methods better.
+    track when that compares its methods better. ``complexity``: the method's
+    :class:`Complexity`, each step cited (or marked derived), shown with the scores.
 
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
@@ -831,6 +923,7 @@ def register(
             parameters=MappingProxyType(dict(parameters or {})),
             description=description or (run.__doc__ or "").strip().split("\n")[0],
             access=access,
+            complexity=complexity,
         )
         return run
 
@@ -920,6 +1013,7 @@ def run_method(
         "benchmark": benchmark.id,
         "task": method.task,
         "access": method.access,
+        "complexity": method.complexity,
     }
     task = _TASKS[method.task]
     notes: list[str] = []
