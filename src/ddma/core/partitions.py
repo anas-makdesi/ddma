@@ -22,6 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from .capability import register_capability
 from .sets import FiniteSet
 
 __all__ = ["BoxCells", "FinitePointPartition", "Partition"]
@@ -38,7 +39,9 @@ class Partition(Protocol):
         ...
 
     def index_of(self, x) -> np.ndarray:
-        """:math:`q(x)`: the flat index of the cell that contains each row of ``x``."""
+        """:math:`q(x)`: the flat index of the cell that contains each row of ``x``. Must raise
+        ``ValueError`` for a point that no cell contains (consumers such as
+        :class:`~ddma.core.CellMembership` rely on it when the partition has no ``covers``)."""
         ...
 
     def cell(self, q) -> Any:
@@ -51,6 +54,12 @@ class Partition(Protocol):
         ...
 
 
+# Optional member of a partition: ``covers(x)``, per row of ``x`` whether some cell contains
+# it. Consumers (e.g. :class:`ddma.core.CellMembership`) use it when present and otherwise
+# ask ``index_of``, which raises ValueError for a point no cell contains.
+
+
+@register_capability
 @runtime_checkable
 class BoxCells(Protocol):
     """Capability: every cell lies in a box, given by its corners. This is what the box
@@ -120,6 +129,10 @@ class FinitePointPartition:
         return f"FinitePointPartition(n_cells={self.n_cells}, ndim={self.ndim})"
 
     # ------------------------------------------------------------------ protocol
+    def covers(self, x) -> np.ndarray:
+        """Per row of ``x``: whether it is one of the points (exact equality)."""
+        return np.asarray(self.set.contains(x), dtype=bool).reshape(-1)
+
     def index_of(self, x) -> np.ndarray:
         """Flat index of each point of ``x``; a point that is not one of the cells raises
         ``ValueError`` (membership is exact equality, as in :class:`FiniteSet`)."""

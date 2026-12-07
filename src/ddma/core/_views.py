@@ -23,7 +23,7 @@ from .guarantees import (
 )
 from .relations import CellInputs, CellMembership, Equal, Identity, Relation, SameInput
 from .sets import Box, FiniteSet, IndexSet
-from .systems import DataDrivenSystem, FiniteSystem, UnknownSystem, with_output
+from .systems import DataDrivenSystem, GridFiniteSystem, UnknownSystem, with_output
 from .timedomain import Uncertainty
 
 TAC = "makdesi2024datadriven"
@@ -261,9 +261,17 @@ def _sys_box(partition) -> Box:
 
 def _input_space(partition):
     """The concrete input set behind an input partition: its box for a rectangular
-    partition, the finite set itself for a finite point partition (roadmap M1.3)."""
+    partition, the finite set itself for a finite point partition (roadmap M1.3), and for
+    another partition with point cells the finite set of its points (M1 review D6)."""
     finite = getattr(partition, "set", None)
-    return finite if isinstance(finite, FiniteSet) else _sys_box(partition)
+    if isinstance(finite, FiniteSet):
+        return finite
+    from .. import RectangularPartition
+
+    if isinstance(partition, RectangularPartition):
+        return _sys_box(partition)
+    lo, _ = partition.cell_boxes(np.arange(partition.n_cells))
+    return FiniteSet(lo)
 
 
 #: notes on a guarantee whose abstraction has a finite input set (roadmap M1.3): grid map
@@ -284,9 +292,18 @@ ASSUMPTION_BOX = (
 
 
 def default_concrete_system(abs_) -> UnknownSystem:
-    """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model."""
+    """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model.
+
+    When the model is itself a system record (for example a :class:`LinearSystem`, which
+    has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16): then W is
+    the model's disturbance input (entering through E for a linear system), not an additive
+    set on the state."""
     m = abs_.sim_map
     w = None
+    if hasattr(m, "state_space") and hasattr(m, "disturbance"):
+        return UnknownSystem(
+            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name="T_sys"
+        )
     w_lo, w_hi = getattr(m, "w_lo", None), getattr(m, "w_hi", None)
     if w_lo is None and getattr(m, "d_lo", None) is not None:
         # a user model with the names used before roadmap M1.6
@@ -325,7 +342,7 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     sys = default_concrete_system(abs_) if system is None else system
     sys_q = with_output(sys, Q, locate)
     g_model = _model_guarantee_of(abs_.sim_map) if model_guarantee_ is None else model_guarantee_
-    t_symb = FiniteSystem(abstraction=abs_)
+    t_symb = GridFiniteSystem(abstraction=abs_)
     cells = Relation(
         "alternating_simulation",
         "abstract",

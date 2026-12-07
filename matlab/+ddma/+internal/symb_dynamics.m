@@ -1,5 +1,5 @@
 function out = symb_dynamics(A, S, what, q, p)
-%SYMB_DYNAMICS Finite dynamics of T_symb (internal; Python FiniteSystem.enabled/successors).
+%SYMB_DYNAMICS Finite dynamics of T_symb (internal; Python GridFiniteSystem.enabled/successors).
 %   symb_dynamics(A, S, 'enabled', q): enabled input cells at state cell q (1-based flat).
 %   symb_dynamics(A, S, 'successors', q, p): flat indices (1-based, sorted) of the successor
 %   cells of (q, p); empty when p is not enabled at q.

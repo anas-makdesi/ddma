@@ -172,7 +172,7 @@ own symbol is given in the last column.
 | $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext` |
 | $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `R` (K, n_r) (before M1.6: `Y`) |
 | $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
-| $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `sample(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
+| $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `discretize(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
 | $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
 

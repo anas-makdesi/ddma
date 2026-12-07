@@ -205,7 +205,7 @@ def test_names_are_kept_through_sampling():
         state_names=("x",),
         input_names=("u",),
     )
-    d = c.sample(0.1)
+    d = c.discretize(0.1)
     assert d.state_names == ("x",) and d.input_names == ("u",)
     lin = core.LinearSystem([[0.5]], [[1.0]], Box([0], [1]), Box([0], [1]), state_names=["x"])
     assert lin.state_names == ("x",) and lin.as_discrete_time_system().state_names == ("x",)

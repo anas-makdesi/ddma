@@ -65,6 +65,14 @@ Core records (``ddma.core``)
 .. automodule:: ddma.core
    :no-members:
 
+Capabilities (M1 review D2): ask an object what it offers with ``has``, never a bare
+``isinstance``.
+
+.. autofunction:: ddma.core.has
+.. autofunction:: ddma.core.capabilities
+.. autofunction:: ddma.core.register_capability
+.. autofunction:: ddma.core.registered_capabilities
+
 Sets, time and uncertainty:
 
 .. autoclass:: ddma.core.SetLike
@@ -78,6 +86,8 @@ Sets, time and uncertainty:
    :members: contains, elements, sample
 .. autoclass:: ddma.core.FiniteSet
    :members: dim, contains, index, elements, sample, box_hull
+.. autoclass:: ddma.core.EmptySet
+   :members: dim, is_empty, contains
 .. autoclass:: ddma.core.TransitionData
    :members: arrays, regression, from_regression, select, concatenate, to_dict, from_dict
 .. autofunction:: ddma.core.as_transition_arrays
@@ -99,7 +109,7 @@ Partitions (roadmap M1.3):
 .. autoclass:: ddma.core.BoxCells
    :members: ndim, cell_boxes
 .. autoclass:: ddma.core.FinitePointPartition
-   :members: points, n_cells, ndim, index_of, cell, cells_meeting, cell_boxes
+   :members: points, n_cells, ndim, covers, index_of, cell, cells_meeting, cell_boxes
 
 Systems:
 
@@ -107,8 +117,8 @@ Systems:
 .. autoclass:: ddma.core.UnknownSystem
 .. autoclass:: ddma.core.DataDrivenSystem
    :members: successor_box, successors
-.. autoclass:: ddma.core.FiniteSystem
-   :members: enabled, successors
+.. autoclass:: ddma.core.GridFiniteSystem
+   :members: enabled, successors, capabilities
 .. autofunction:: ddma.core.with_output
 
 State-space systems (roadmap M1.5):
@@ -118,9 +128,9 @@ State-space systems (roadmap M1.5):
 .. autoclass:: ddma.core.DiscreteTimeSystem
    :members: step, simulate, sample_transitions
 .. autoclass:: ddma.core.ContinuousTimeSystem
-   :members: rhs, sample
+   :members: rhs, discretize, capabilities
 .. autoclass:: ddma.core.LinearSystem
-   :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, sample, as_discrete_time_system, as_continuous_time_system, from_control
+   :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, discretize, capabilities, as_discrete_time_system, as_continuous_time_system, from_control
 .. autofunction:: ddma.core.rk4_step
 
 Static set-valued maps (roadmap M1.5):
@@ -144,6 +154,8 @@ Model contract (roadmap M1.2):
    :members: successor_box
 .. autoclass:: ddma.core.IntervalMap
    :members: box_bounds
+.. autoclass:: ddma.core.FiniteDynamics
+   :members: enabled, successors
 .. autoclass:: ddma.core.MapDynamics
    :members: successor_box, successors, guarantee
 .. autofunction:: ddma.core.as_box_dynamics
@@ -182,6 +194,9 @@ Relations:
 .. autofunction:: ddma.core.relation_kind
 .. autofunction:: ddma.core.relation_kinds
 .. autofunction:: ddma.core.register_relation_kind
+.. autoclass:: ddma.core.Player
+.. autofunction:: ddma.core.register_transfer
+.. autofunction:: ddma.core.registered_transfers
 .. autoclass:: ddma.core.RelationError
 
 Abstractions:
@@ -194,10 +209,13 @@ Abstractions:
 Controller refinement and the relation falsifier (M1.1b):
 
 .. autofunction:: ddma.core.refine
+.. autofunction:: ddma.core.refinable_kinds
 .. autoclass:: ddma.core.AbstractController
 .. autoclass:: ddma.core.RefinedController
    :members: relation, abstract_state, start, answers, choose, update, closed_loop
 .. autofunction:: ddma.core.check_relation
+.. autoclass:: ddma.core.falsify.Game
+   :members: relation, functional, related, related_next, violate
 .. autoclass:: ddma.core.FalsificationReport
    :members: refuted, describe
 .. autoclass:: ddma.core.Counterexample
@@ -226,6 +244,10 @@ Benchmark suite (``ddma.benchmarks``)
    :members: kind, sample
 
 .. autoclass:: ddma.benchmarks.Specification
+
+.. autofunction:: ddma.benchmarks.register_spec_kind
+
+.. autofunction:: ddma.benchmarks.spec_kinds
 
 .. autoclass:: ddma.benchmarks.Source
 

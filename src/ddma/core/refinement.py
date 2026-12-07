@@ -42,16 +42,33 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .abstractions import Abstraction
+from .capability import has
+from .dynamics import FiniteDynamics
 from .guarantees import Citation, ClosedLoopSimulated, Guarantee
 from .relations import Equal, FunctionalWitness, RelationError, functional_image
-from .sets import Box, FiniteSet
+from .sets import Box, Enumerable, FiniteSet, Sampleable
 
-__all__ = ["AbstractController", "RefinedController", "refine", "REFINABLE_KINDS"]
+__all__ = [
+    "AbstractController",
+    "RefinedController",
+    "refine",
+    "refinable_kinds",
+    "REFINABLE_KINDS",
+]
 
 TABUADA = "tabuada2009verification"
 
-#: relation kinds with a refinement rule in this module
+#: built-in relation kinds with a refinement rule (this module); a registered kind adds its
+#: own through ``RelationKind.refine`` (:func:`refinable_kinds` lists all)
 REFINABLE_KINDS = ("alternating_simulation",)
+
+
+def refinable_kinds() -> tuple:
+    """Keys of the registered relation kinds that have a refinement rule."""
+    from .relations import relation_kinds
+
+    return tuple(k for k, v in relation_kinds().items() if v.refine is not None)
+
 
 _SOURCES = (
     Citation(TABUADA, "Prop. 8.7, Sec. 8.2"),
@@ -83,7 +100,7 @@ def _pick_point(answer, pick: str, rng):
     if pick != "random" and isinstance(answer, FiniteSet):  # finite set of points: the first
         return answer.points[0]
     if hasattr(answer, "contains"):  # a set other than a box
-        if pick == "random" and hasattr(answer, "sample"):
+        if pick == "random" and has(answer, Sampleable):
             return np.asarray(answer.sample(rng, 1))[0]
         raise NotImplementedError("pick='center' needs a box answer; use pick='random'")
     return answer
@@ -122,7 +139,7 @@ class RefinedController:
         composability, Tabuada 2009, Def. 6.1, needs them to be enabled)."""
         allowed = list(self.controller.allowed_inputs(x_a))
         abst = self.abstraction.abstract
-        if hasattr(abst, "enabled") and allowed:
+        if has(abst, FiniteDynamics) and allowed:
             en = list(abst.enabled(x_a))
             allowed = [u for u in allowed if any(np.array_equal(u, e) for e in en)]
         return allowed
@@ -157,7 +174,7 @@ class RefinedController:
             return None
         abst = self.abstraction.abstract
         X_a = abst.state_space
-        if not hasattr(X_a, "elements"):
+        if not has(X_a, Enumerable):
             raise TypeError("a dynamic refinement needs an enumerable abstract state space")
         init = getattr(abst, "initial", None)
         cands = [x for x in X_a.elements() if init is None or init.contains(x)]
@@ -263,11 +280,14 @@ def _as_abstract_controller(controller):
 def refine(controller, abstraction: Abstraction) -> RefinedController:
     """Refine a controller for ``abstraction.abstract`` to one for ``abstraction.concrete``.
 
-    Raises ``ValueError`` when the abstraction has no relation or the relation, for its
-    value of ``left``, does not transfer controllers (e.g. a lower abstraction, which only
-    transfers the negative answer); ``NotImplementedError`` for kinds other than
-    alternating simulation and for approximate relations, whose refinement rules are not
-    implemented; ``ValueError`` when the relation has no witness or no interface.
+    A dispatcher: it checks that the relation, for its value of ``left``, transfers
+    controllers, then calls the refinement rule of the relation's kind
+    (``RelationKind.refine``, so a registered kind brings its own). Raises ``ValueError``
+    when the abstraction has no relation or the relation does not transfer controllers
+    (e.g. a lower abstraction, which only transfers the negative answer);
+    ``NotImplementedError`` for a kind with no refinement rule. The built-in rule for
+    alternating simulation also raises ``NotImplementedError`` for approximate relations,
+    and ``ValueError`` when the relation has no witness or no interface.
 
     The result is static when the witness is functional and dynamic otherwise (module
     docstring). Its ``guarantee`` claims :class:`~ddma.core.ClosedLoopSimulated` (Tabuada
@@ -285,8 +305,16 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             f"(it transfers {sorted(r.transfers) or 'nothing'}); a lower abstraction only "
             "transfers the negative answer"
         )
-    if r.kind not in REFINABLE_KINDS:
+    rule = r.kind_record.refine
+    if rule is None:
         raise NotImplementedError(f"no refinement rule for {r.kind!r} yet")
+    return rule(controller, abstraction)
+
+
+def _refine_alternating(controller, abstraction: Abstraction) -> RefinedController:
+    """The refinement rule of alternating simulation with the abstraction on the left
+    (module docstring; Tabuada 2009, Prop. 8.7, Sec. 8.2), called by :func:`refine`."""
+    r = abstraction.relation
     if not r.precision.exact:
         raise NotImplementedError(
             "approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented"
@@ -301,7 +329,7 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     if own is not None and target is not None and own is not target:
         raise ValueError("the controller was synthesised on another abstraction")
     static = isinstance(r.witness, FunctionalWitness)
-    if not static and not hasattr(abstraction.abstract, "successors"):
+    if not static and not has(abstraction.abstract, FiniteDynamics):
         raise TypeError("a dynamic refinement needs abstract successors (finite dynamics)")
     if static:
         g = Guarantee(

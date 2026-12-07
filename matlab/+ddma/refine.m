@@ -7,7 +7,9 @@ function rc = refine(ctrl, a)
 %
 %   Refused (error) when a has no relation, or its kind does not transfer controllers for
 %   its value of left (a lower abstraction only transfers the negative answer); refused as
-%   not implemented for kinds other than alternating simulation and for epsilon > 0.
+%   not implemented for kinds with no refinement rule and for epsilon > 0. A registered kind
+%   brings its own rule as a handle field refine(ctrl, a) (ddma.register_relation_kind);
+%   alternating simulation is built in.
 %   With a functional witness (a handle abstract_state) the refined controller is static;
 %   otherwise it carries the abstract state (Tabuada 2009, Sec. 8.2: S_cont x_F S_abs).
 %
@@ -31,6 +33,11 @@ t = transfers(r);
 if ~any(strcmp(t, 'control'))
     error('ddma:refine', ['a ''%s'' relation with left=''%s'' does not transfer controllers; ' ...
         'a lower abstraction only transfers the negative answer'], r.kind, r.left);
+end
+k = ddma.relation_kind(r.kind);
+if isfield(k, 'refine') && isa(k.refine, 'function_handle')
+    rc = k.refine(ctrl, a);  % the kind's own rule (Python RelationKind.refine)
+    return
 end
 if ~strcmp(r.kind, 'alternating_simulation')
     error('ddma:refine', 'no refinement rule for ''%s'' yet (not implemented)', r.kind);

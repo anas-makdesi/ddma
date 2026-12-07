@@ -35,13 +35,15 @@ from typing import Any, Callable, Optional, Protocol, runtime_checkable
 
 import numpy as np
 
-from .sets import Box
+from .capability import has, register_capability
+from .sets import Box, EmptySet
 
 __all__ = [
     "PointDynamics",
     "VectorField",
     "BoxDynamics",
     "IntervalMap",
+    "FiniteDynamics",
     "MapDynamics",
     "SetDynamics",
     "as_box_dynamics",
@@ -49,6 +51,7 @@ __all__ = [
 ]
 
 
+@register_capability
 @runtime_checkable
 class PointDynamics(Protocol):
     """Point dynamics :math:`x^+ = f(x, u, w)`: a known model or a simulator (roadmap M1.5).
@@ -62,6 +65,7 @@ class PointDynamics(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class VectorField(Protocol):
     """A vector field :math:`\\dot x = f(x, u, w)` (roadmap M1.5)."""
@@ -71,6 +75,7 @@ class VectorField(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class SetDynamics(Protocol):
     """A set containing :math:`\\Delta(x, u)` for all :math:`x` in ``x_set`` and :math:`u`
@@ -81,6 +86,7 @@ class SetDynamics(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class BoxDynamics(Protocol):
     """Box form of :class:`SetDynamics` (the model contract, box form)."""
@@ -90,6 +96,7 @@ class BoxDynamics(Protocol):
         ...
 
 
+@register_capability
 @runtime_checkable
 class IntervalMap(Protocol):
     """A set-valued map of :math:`z = (x, u)` (for example of :math:`f + W`) that gives an
@@ -100,18 +107,46 @@ class IntervalMap(Protocol):
         ...
 
 
+@register_capability
+@runtime_checkable
+class FiniteDynamics(Protocol):
+    """Finite dynamics: the enabled inputs at a state and the successors of a pair, both
+    listed (the "Finite" capability of the core interface spec): :math:`\\operatorname{enab}(x)`
+    and :math:`\\Delta(x, u)` of a finite transition system (Concepts page, Transition
+    system: Saoud et al. 2026, Def. 1; Tabuada 2009, Def. 1.1). Grid abstractions offer
+    it (:class:`~ddma.core.GridFiniteSystem`); interval MDPs and finite systems from other
+    tools can too."""
+
+    def enabled(self, x):
+        """The inputs enabled at ``x`` (a sequence, possibly empty)."""
+        ...
+
+    def successors(self, x, u):
+        """The successors of ``(x, u)`` (a sequence; empty when ``u`` is not enabled)."""
+        ...
+
+
 def _rows(a) -> np.ndarray:
     return np.atleast_2d(np.asarray(a, dtype=float))
 
 
-def box_successors(dynamics: BoxDynamics, x_set, u_set) -> Box:
+def box_successors(dynamics: BoxDynamics, x_set, u_set):
     """:class:`SetDynamics` from :class:`BoxDynamics`: the successor box of the box hulls of
     ``x_set`` and ``u_set`` (each a :class:`Box` or a set with ``box_hull()``). Sound because
-    the hulls contain the sets; exact up to the hull."""
+    the hulls contain the sets; exact up to the hull. When the model returns an empty
+    successor box (``lo > hi`` in some coordinate, the convention of this module), the
+    result is an :class:`~ddma.core.EmptySet` (M1 review C12), as it is for an empty
+    ``x_set`` or ``u_set``."""
+    if isinstance(x_set, EmptySet) or isinstance(u_set, EmptySet):
+        n = x_set.dim  # successors are states: the dimension of the state set
+        return EmptySet(n)
     xb = x_set if isinstance(x_set, Box) else x_set.box_hull()
     ub = u_set if isinstance(u_set, Box) else u_set.box_hull()
     lo, hi = dynamics.successor_box(_rows(xb.lo), _rows(xb.hi), _rows(ub.lo), _rows(ub.hi))
-    return Box(np.asarray(lo, float)[0], np.asarray(hi, float)[0])
+    lo, hi = np.asarray(lo, float)[0], np.asarray(hi, float)[0]
+    if np.any(lo > hi):
+        return EmptySet(lo.size)
+    return Box(lo, hi)
 
 
 class MapDynamics:
@@ -167,14 +202,14 @@ def as_box_dynamics(model, g_bounds=None, features=None) -> BoxDynamics:
     ``successor_box`` (then ``g_bounds`` and ``features`` must be None, since its successor
     sets already contain g), a :class:`MapDynamics` when it is an :class:`IntervalMap`.
     Raises TypeError otherwise (grid maps reach the abstraction through their own path)."""
-    if hasattr(model, "successor_box"):
+    if has(model, BoxDynamics):
         if g_bounds is not None or features is not None:
             raise ValueError(
                 "a model with successor_box already includes g and all of (x, u): pass "
                 "g_bounds and features to MapDynamics instead"
             )
         return model
-    if hasattr(model, "box_bounds"):
+    if has(model, IntervalMap):
         return MapDynamics(model, g_bounds, features)
     raise TypeError(
         f"{type(model).__name__} offers neither successor_box(x_lo, x_hi, u_lo, u_hi) "
