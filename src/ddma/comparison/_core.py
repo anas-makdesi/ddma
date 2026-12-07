@@ -211,7 +211,8 @@ class Budget:
 
 
 class Context:
-    """What a method gets besides the benchmark: the budget and the shared data.
+    """The harness's context of one entry: the budget and the shared data. Methods get a
+    :class:`MethodContext` of it, the tasks' evaluation the context itself.
 
     :meth:`data` returns the same draw to every method that asks for the same number of
     samples, so methods are compared on identical data.
@@ -244,6 +245,119 @@ class Context:
     def rng(self, purpose: str) -> np.random.Generator:
         """A generator seeded by ``budget.seed`` and ``purpose`` (same for every method)."""
         return np.random.default_rng([self.budget.seed, *map(ord, purpose)])
+
+
+#: Purposes of the random streams the tasks use for their test points; a method's
+#: :meth:`MethodContext.rng` refuses them, so a method cannot regenerate the test points.
+EVALUATION_PURPOSES = frozenset(
+    {
+        "model-test",
+        "model-vertices",
+        "invariance-test",
+        "invariance-vertices",
+        "invariance-boundary",
+        "invariance-margin",
+    }
+)
+
+
+#: Information tracks of a method (:func:`register`): ``"data"`` sees the data, sets,
+#: specification and declared knowledge; ``"model"`` sees the true system as well.
+ACCESS = ("data", "model")
+
+
+class MethodView:
+    """What a method sees of a benchmark entry: no test points, and no simulator unless the
+    method is registered on the model track.
+
+    A method on the ``"data"`` track (the default) gets the data (through
+    :class:`MethodContext`), the sets, the specification and the declared prior knowledge,
+    never the true system (M1 review, finding H6). A method on the ``"model"`` track also
+    gets ``system``, the entry's true system (model-based methods, e.g. abstractions of a
+    known model); its runs are marked as such in the results, so the two tracks are not
+    mixed up. The view
+    has ``id``, ``catalogue_id``, ``title``, ``source``, ``tags``, ``sets``, ``spec``,
+    ``time`` (the time domain, so :func:`ddma.core.is_discrete_time` and
+    :func:`ddma.core.is_static_map` work on it), ``n_x``, ``n_u`` (the signature's
+    dimensions; 0 for a static map) and ``knowledge`` (:func:`knowledge` of the entry,
+    declared by the harness; ``None`` if its factory failed, so that :func:`knowledge`
+    raises again for the methods that read it). ``sets`` leaves out the harness's
+    evaluation box ``"X_eval"``. Python cannot hide the entry from a determined caller
+    (nor the seed, which is a small integer): the view states what a method may use, and
+    is a convention, not a sandbox.
+    """
+
+    __slots__ = ("id", "catalogue_id", "title", "source", "tags", "sets", "spec", "time",
+                 "n_x", "n_u", "knowledge", "access", "system")  # fmt: skip
+
+    def __init__(self, benchmark, access: str = "data"):
+        from ._knowledge import knowledge
+
+        sys_ = benchmark.system
+        for name in ("id", "catalogue_id", "title", "source", "tags", "spec"):
+            object.__setattr__(self, name, getattr(benchmark, name))
+        # the evaluation box of an unbounded safe set is the harness's, not the method's
+        sets = {k: v for k, v in benchmark.sets.items() if k != "X_eval"}
+        object.__setattr__(self, "sets", MappingProxyType(sets))
+        object.__setattr__(self, "time", sys_.time)
+        object.__setattr__(self, "n_x", int(getattr(sys_, "n_x", 0) or 0))
+        object.__setattr__(self, "n_u", int(getattr(sys_, "n_u", 0) or 0))
+        try:
+            k = knowledge(benchmark)
+        except Exception:  # a failing factory fails only the methods that read knowledge
+            k = None
+        object.__setattr__(self, "knowledge", k)
+        object.__setattr__(self, "access", access)
+        if access == "model":
+            object.__setattr__(self, "system", sys_)
+
+    def __getattr__(self, name):
+        if name == "system":
+            raise AttributeError(
+                "a method on the 'data' track does not see the true system; register it "
+                "with access='model' if it is model-based"
+            )
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("MethodView is read-only")
+
+    def __repr__(self):
+        return f"MethodView({self.id!r})"
+
+
+class MethodContext:
+    """What a method gets besides the :class:`MethodView`: the shared data, its budget
+    without the seed, and random streams of its own.
+
+    - :meth:`data`: as :meth:`Context.data` (the same draw for every method);
+    - ``budget``: the run's :class:`Budget` with ``seed=None`` (the seed also fixes the
+      test points);
+    - :meth:`rng`: as :meth:`Context.rng`, but the purposes of the tasks' test points
+      (:data:`EVALUATION_PURPOSES`) are refused.
+    """
+
+    __slots__ = ("_ctx", "budget")
+
+    def __init__(self, context: Context):
+        from dataclasses import replace
+
+        object.__setattr__(self, "_ctx", context)
+        object.__setattr__(self, "budget", replace(context.budget, seed=None))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("MethodContext is read-only")
+
+    def data(self, n: int | None = None):
+        """``(X, U, Xnext)``: see :meth:`Context.data`."""
+        return self._ctx.data(n)
+
+    def rng(self, purpose: str) -> np.random.Generator:
+        """A generator for ``purpose``, the same for every method; the purposes of the test
+        points are refused."""
+        if purpose in EVALUATION_PURPOSES:
+            raise ValueError(f"the purpose {purpose!r} is reserved for the test points")
+        return self._ctx.rng(purpose)
 
 
 # ----------------------------------------------------------------------------- capabilities
@@ -333,21 +447,25 @@ class Method:
 
     - ``name``: unique name, e.g. ``"ddma.partitioned_simulating_map"``.
     - ``task``: what it computes (a key of :func:`tasks`).
-    - ``run``: ``run(benchmark, context) -> Outcome``.
-    - ``applies``: ``applies(benchmark) -> str | None``: ``None`` if the method can run on
+    - ``run``: ``run(view, context) -> Outcome`` (:class:`MethodView`,
+      :class:`MethodContext`).
+    - ``applies``: ``applies(view) -> str | None``: ``None`` if the method can run on
       the entry, else the reason it cannot (shown in the results).
     - ``sources``: where the method is published (empty: new, unpublished).
     - ``parameters``: fixed settings of this registration (shown in the results).
     - ``description``: one line.
+    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default) or
+      ``"model"`` (sees the true system, :class:`MethodView`).
     """
 
     name: str
     task: str
-    run: Callable[[Any, Context], Outcome]
+    run: Callable[[Any, Any], Outcome]
     applies: Callable[[Any], str | None]
     sources: tuple[Citation, ...] = ()
     parameters: Mapping[str, Any] = field(default_factory=dict)
     description: str = ""
+    access: str = "data"
 
 
 @dataclass(frozen=True)
@@ -371,6 +489,8 @@ class Task:
     - ``refuted(metrics) -> str | None``: the counterexamples the metrics found against a
       deterministic claim, else ``None``. Shown with the guarantee (and only applied to
       deterministic guarantees: a probabilistic one may fail with a small probability).
+    - ``notes(benchmark) -> tuple[str, ...]``: notes on the entry shown with every ok run
+      of the task (e.g. that its safe set is trivially invariant). Not given to methods.
     """
 
     name: str
@@ -381,6 +501,7 @@ class Task:
     capabilities: tuple[type, ...] = ()
     vacuous: Callable[[Mapping[str, Any]], str | None] | None = None
     refuted: Callable[[Mapping[str, Any]], str | None] | None = None
+    notes: Callable[[Any], tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -403,6 +524,7 @@ class Run:
     message: str = ""
     budget: Budget | None = None
     missing: tuple[str, ...] = ()
+    access: str = "data"
 
     @property
     def vacuous(self) -> str | None:
@@ -446,6 +568,7 @@ class Run:
             "method": self.method,
             "benchmark": self.benchmark,
             "task": self.task,
+            "access": self.access,
             "status": self.status,
             "message": self.message,
             "vacuous": self.vacuous,
@@ -529,15 +652,24 @@ def register(
     parameters: Mapping[str, Any] | None = None,
     description: str = "",
     replace_existing: bool = False,
+    access: str = "data",
 ):
-    """Decorator that registers ``run(benchmark, context) -> Outcome`` as a method.
+    """Decorator that registers ``run(view, context) -> Outcome`` as a method.
+
+    ``run`` and ``applies`` get a :class:`MethodView` of the entry (sets, specification,
+    declared knowledge; no simulator) and a :class:`MethodContext` (the shared data, the
+    budget without its seed), not the benchmark record. ``access="model"`` puts the method
+    on the model track: its view also has ``system``, the true system, and its runs are
+    marked (``Run.access``, ``(model)`` after the name in tables). Data-driven methods
+    stay on the default ``"data"`` track; a benchmark or comparison may then use only one
+    track when that compares its methods better.
 
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
         @register("mylab.my_method", task="invariant_set",
                   applies=lambda b: None if "monotone" in b.tags else "needs monotone",
                   sources=[Citation("mykey2025", "Thm. 2")])
-        def _(benchmark, ctx):
+        def _(view, ctx):
             X, U, Xn = ctx.data()
             ...
             return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)
@@ -551,6 +683,8 @@ def register(
 
     if task not in _TASKS:
         raise ValueError(f"unknown task {task!r}; known: {sorted(_TASKS)}")
+    if access not in ACCESS:
+        raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
 
     def deco(run):
         if name in _METHODS and not replace_existing:
@@ -563,6 +697,7 @@ def register(
             sources=tuple(sources),
             parameters=MappingProxyType(dict(parameters or {})),
             description=description or (run.__doc__ or "").strip().split("\n")[0],
+            access=access,
         )
         return run
 
@@ -626,7 +761,12 @@ def run_method(
     if context is None:
         context = Context(benchmark, budget or Budget())
     budget = context.budget
-    base = {"method": method.name, "benchmark": benchmark.id, "task": method.task}
+    base = {
+        "method": method.name,
+        "benchmark": benchmark.id,
+        "task": method.task,
+        "access": method.access,
+    }
     task = _TASKS[method.task]
     notes: list[str] = []
     try:
@@ -634,11 +774,12 @@ def run_method(
         if reason is not None:
             reason = f"task {task.name!r}: {reason}"
         else:
-            reason = method.applies(benchmark)
+            view = MethodView(benchmark, method.access)
+            reason = method.applies(view)
         if reason is not None:
             return Run(**base, status="not_applicable", message=reason, budget=budget)
         t0 = time.perf_counter()
-        out = method.run(benchmark, context)
+        out = method.run(view, MethodContext(context))
         dt = time.perf_counter() - t0
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
@@ -652,6 +793,8 @@ def run_method(
             )
         else:
             values.update(task.evaluate(benchmark, out, context))
+        if task.notes is not None:
+            notes.extend(task.notes(benchmark))
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -843,9 +986,10 @@ class Results:
         rows = []
         for name, rs in groups.items():
             n = n_all.get(name, len(rs))
+            shown = name + (" (model)" if rs[0].access == "model" else "")
             if n == 1:
                 r = rs[0]
-                rows.append([name, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
+                rows.append([shown, *[r.metrics.get(c) for c in columns], r.guarantee_label()])
                 continue
             labels = list(dict.fromkeys(r.guarantee_label().split("; ")[0] for r in rs))
             label = labels[0] if len(labels) == 1 else " | ".join(labels) + " (differs by run)"
@@ -855,7 +999,7 @@ class Results:
                 k = sum(1 for r in rs if getattr(r, what))
                 if k:
                     label += f"; {what} in {k}/{len(rs)} runs"
-            rows.append([name, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
+            rows.append([shown, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
     def to_markdown(

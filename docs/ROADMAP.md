@@ -137,11 +137,15 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   safety specification lies inside X (successors are tested against it as specified; the
   task refuses an ill-posed entry: `acc_force_ifac`, and the two `vehicle_*` entries have
   the same shape), and every safety result has the one claim key `specification_satisfied`.
-  Still open: a common-region `mu`; restricting what methods see of the true system and
-  the test seed; the three entries whose safe set is invariant under a constant input; why
-  `embedding_envelope` is empty on four entries; `monotone_envelope` runs on no entry (it
-  needs a safe set without lower bounds, which a safe set inside a bounded X cannot be,
-  unless X is known to be invariant).
+  Done in [#45](https://github.com/anas-makdesi/ddma/pull/45) (maintainer's decision):
+  a lower-closed safe set inside a lower-closed X is accepted and measured on the entry's
+  evaluation box, so `monotone_envelope` can run (no shipped entry has such a safe set
+  yet). Done in the next PR: methods get a view without the true system or the test seed
+  (data track), model-based methods register on a model track that sees the true system
+  and is marked in the results (maintainer: tests may serve only one track), and the
+  three entries whose safe set is invariant under a constant input are flagged in their
+  runs. Still open: a common-region `mu` (criteria decision doc, own thread); why
+  `embedding_envelope` is empty on four entries; a shipped entry for `monotone_envelope`.
 - **Core extensibility.** Capability checks by `isinstance` answer wrongly for
   `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
   sampling; benchmark records accept a closed list of system classes and specification

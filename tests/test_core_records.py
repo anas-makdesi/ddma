@@ -453,7 +453,7 @@ def test_every_builtin_method_runs_somewhere():
     applicable = {m.name: 0 for m in cmp.methods()}
     for b in benchmarks.all_benchmarks():
         for m in cmp.methods():
-            if m.applies is None or m.applies(b) is None:
+            if m.applies is None or m.applies(cmp.MethodView(b, m.access)) is None:
                 applicable[m.name] += 1
     expected_min = {name: 1 for name in applicable}
     expected_min["ddma.monotone_envelope"] = 0  # no quick entry has a lower-closed safe set

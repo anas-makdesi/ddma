@@ -220,6 +220,9 @@ def knowledge(benchmark) -> Knowledge:
     A discrete-time :class:`ddma.core.LinearSystem` without a registered record gets its
     exact knowledge (Jacobian (A, B), disturbance hull of E W, signs of (A, B)).
     """
+    own = getattr(benchmark, "knowledge", None)
+    if isinstance(own, Knowledge):  # a MethodView carries the knowledge declared for it
+        return own
     make = _KNOWN.get(benchmark.id)
     if make is not None:
         return make(benchmark)

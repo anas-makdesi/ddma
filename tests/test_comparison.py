@@ -10,6 +10,7 @@ from ddma import benchmarks
 from ddma import comparison as cmp
 from ddma.comparison import _tasks
 from ddma.core import Box as core_box
+from ddma.core import is_discrete_time
 
 
 @pytest.fixture(scope="module")
@@ -599,7 +600,7 @@ class _ShrunkW:
     """An unsound model of F(z) = f(z) + w: the exact value set for W shrunk by half."""
 
     def __init__(self, benchmark):
-        self.s, W = benchmark.system, benchmark.noise.process
+        self.s, W = benchmark.system, benchmark.system.disturbance.support
         self.c, self.r = (W.lo + W.hi) / 2, (W.hi - W.lo) / 4
 
     def bounds(self, z):
@@ -612,7 +613,7 @@ def test_vertex_soundness_catches_a_model_built_with_a_smaller_W():
     name = "test.shrunk_w"
     try:
 
-        @cmp.register(name, task="model", sources=[])
+        @cmp.register(name, task="model", sources=[], access="model")
         def _(b, ctx):
             g = cmp.GuaranteeSummary("model_containment")
             return cmp.Outcome(g, _ShrunkW(b), {}, "box")
@@ -720,7 +721,7 @@ def _register_shrunk_w_symbolic(name, scale):
     @cmp.register(name, task="invariant_set", sources=[], replace_existing=True)
     def _(b, ctx):
         k = cmp.knowledge(b)
-        n = b.system.n_x
+        n = b.n_x
 
         def model(X, U, Xn, joint):
             return BoundedDerivativeModel.from_data(
@@ -784,7 +785,7 @@ def test_vacuous_and_refuted_results_are_labelled():
         def _(b, ctx):
             return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Empty())
 
-        @cmp.register(names[2], task="model", sources=[])
+        @cmp.register(names[2], task="model", sources=[], access="model")
         def _(b, ctx):
             return cmp.Outcome(cmp.GuaranteeSummary("model_containment"), _ShrunkW(b))
 
@@ -896,7 +897,8 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
             continue
         done.add(r.method)
         b = benchmarks.get(r.benchmark)
-        out = cmp.get_method(r.method).run(b, cmp.Context(b, r.budget))
+        m = cmp.get_method(r.method)
+        out = m.run(cmp.MethodView(b, m.access), cmp.MethodContext(cmp.Context(b, r.budget)))
         res = out.result
         # the core object: a controller (CellSet), a wrapped model, or the result itself
         from ddma.comparison import _builtin as bi
@@ -969,16 +971,15 @@ def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
 def test_several_seeds_keep_failures_and_odd_values_visible():
     name = "test.flaky"
     try:
+        calls = []  # methods do not see the seed; the seeds run in order 0, 1, 2
 
         @cmp.register(name, task="model", sources=[])
         def _(b, ctx):
-            if ctx.budget.seed == 1:
+            seed = len(calls)
+            calls.append(seed)
+            if seed == 1:
                 raise RuntimeError("seed 1 fails")
-            m = {
-                "n_samples": 5,
-                "flag": ctx.budget.seed == 0,
-                "x": np.nan if ctx.budget.seed else 2.0,
-            }
+            m = {"n_samples": 5, "flag": seed == 0, "x": np.nan if seed else 2.0}
             return cmp.Outcome(None, _Unbounded(), m)
 
         res = cmp.compare(["scalar_map_tac"], [name], seeds=[0, 1, 2])
@@ -1030,3 +1031,62 @@ def test_a_safe_set_outside_X_is_refused():
     assert r.status == "not_applicable" and "not inside X" in r.message
     for bid in ("acc_force_ifac",):  # safe set unbounded below, X bounded
         assert "not inside X" in cmp.run_method("ddma.symbolic.monotone", bid).message
+
+
+def test_methods_see_a_view_without_the_true_system_or_the_test_seed():
+    seen = {}
+    b = replace(_contractive(), sets={**_contractive().sets, "X_eval": core_box([0, 0], [1, 1])})
+    try:
+
+        @cmp.register("test.data_track", task="invariant_set", sources=[])
+        def _(view, ctx):
+            seen["data"] = (view, ctx)
+            with pytest.raises(AttributeError, match="access='model'"):
+                view.system  # noqa: B018
+            with pytest.raises(ValueError, match="reserved"):
+                ctx.rng("invariance-test")
+            with pytest.raises(AttributeError):
+                view.spec = None
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
+
+        @cmp.register("test.model_track", task="invariant_set", sources=[], access="model")
+        def _(view, ctx):
+            seen["model"] = view.system
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _LowerSet(-1.0))
+
+        res = cmp.compare(
+            [b], ["test.data_track", "test.model_track"], cmp.Budget(n_data=50, n_test=200),
+            raise_errors=True,
+        )  # fmt: skip
+        view, ctx = seen["data"]
+        assert isinstance(view, cmp.MethodView) and isinstance(ctx, cmp.MethodContext)
+        assert ctx.budget.seed is None and view.n_x == 2 and view.n_u == 1
+        assert is_discrete_time(view)
+        assert not hasattr(ctx, "benchmark") and "X_eval" not in view.sets
+        assert seen["model"] is b.system
+        by = {r.method: r for r in res.runs}
+        assert by["test.data_track"].access == "data"
+        assert by["test.model_track"].as_dict()["access"] == "model"
+        _, rows = res.table("invariant_set", b.id)
+        assert {r[0] for r in rows} == {"test.data_track", "test.model_track (model)"}
+    finally:
+        cmp.unregister("test.data_track")
+        cmp.unregister("test.model_track")
+    with pytest.raises(ValueError, match="access"):
+        cmp.register("test.bad", task="invariant_set", access="oracle")(lambda v, c: None)
+
+
+@pytest.mark.parametrize("entry", sorted(_tasks.TRIVIALLY_INVARIANT))
+def test_trivially_invariant_entries(entry):
+    # the safe set is invariant under the constant input u = 0 (M1 review, H8): random
+    # points and every vertex stay in it
+    b = benchmarks.get(entry)
+    S = b.spec.sets["safe"]
+    rng = np.random.default_rng(0)
+    n = b.system.n_x
+    corners = np.array(np.meshgrid(*[[0, 1]] * n)).reshape(n, -1).T
+    pts = np.vstack([S.sample(rng, 20_000), S.lo + corners * (S.hi - S.lo)])
+    nxt = b.system.step(pts, np.zeros((len(pts), b.system.n_u)))
+    assert np.all(S.contains(nxt))
+    run = cmp.run_method("ddma.embedding_envelope", b, cmp.Budget(n_data=200, n_test=500))
+    assert run.status == "ok" and "invariant under the constant input" in run.message
