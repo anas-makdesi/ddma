@@ -22,7 +22,7 @@
 4. DC-DC (eta_x = 0.005, zeta = 0.01, beta = 0.01 over the full 40,000 x 2 grid)
   L_phi: model 1.5345 (max over modes of ||[P G]||_inf), Alg. 2 estimate 1.51 (mode 2), paper 0.9935; max_p ||P_p||_2 = 0.99345
   w_bar = [0.0, 0.0]  paper     N = 2784  gamma = 1.53e-03  reach radius <= 5.63e-03  (exact 2.57e-03, cell half-width 2.5e-03)
-  w_bar = [0.0, 0.0]  corrected N = 1880  gamma = 7.67e-04  reach radius <= 3.33e-03  (exact 2.57e-03, cell half-width 2.5e-03)
+  w_bar = [0.0, 0.0]  corrected N = 1651  gamma = 7.67e-04  reach radius <= 3.33e-03  (exact 2.57e-03, cell half-width 2.5e-03)
   w_bar = [0.01, 0.0] paper     N = 2784  gamma = 5.25e-03  reach radius <= 1.80e-02  (exact 7.53e-03, cell half-width 2.5e-03)
-  w_bar = [0.01, 0.0] corrected N = 1880  gamma = 2.62e-03  reach radius <= 1.01e-02  (exact 7.53e-03, cell half-width 2.5e-03)
+  w_bar = [0.01, 0.0] corrected N = 1651  gamma = 2.62e-03  reach radius <= 1.01e-02  (exact 7.53e-03, cell half-width 2.5e-03)
 saved reproductions<path>
