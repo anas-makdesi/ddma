@@ -192,9 +192,11 @@ $\Theta\bar w\tau \ge \varrho$, so the reach radius is at least $\varrho$ in eve
 coordinate, with $\varrho \ge 4 L_w \|\bar w\|_\infty$ for the corrected bias and the
 paper's alike (it also grows with $\Theta r$). On the vehicle-following entry
 `vehicle_ct_saoud` (leader velocity in $[0, 15]$ m/s, $\tau = 0.5$ s, flow bounds
-$L_x = 1.5$, $L_w = 0.5$) the reach radius is about 36 m in $h$ and 27 m/s in $v$, on a state
-set of 70 m by 15 m, so every pair is disabled; that entry is not yet compared by any
-method, since its safe set is unbounded in $h$. The infinity-norm constants of (7) put the
+$L_x = 1.5$, $L_w = 0.5$), $\varrho > 15$ for both biases, so the reach box is more than 30
+wide in $v$ on a velocity range of 15 and every pair is disabled, whatever the grid. The
+radius in $h$ shrinks as the grid is refined (mean about 59, 37 and 28 m with 10, 20 and 40
+cells per axis, corrected bias, 3 sub-cells per axis, 10 inputs; independent check). That
+entry is not yet compared by any method, since its safe set is unbounded in $h$. The infinity-norm constants of (7) put the
 whole disturbance into every coordinate's bias; componentwise constants would shrink the
 bias of coordinates the disturbance does not enter (not in the source; not implemented).
 

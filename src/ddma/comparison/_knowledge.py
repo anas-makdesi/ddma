@@ -206,6 +206,8 @@ def _vehicle_ct_saoud(b):
     period = getattr(b.system.time, "period", None)
     if period is None or "sampled" not in b.tags:
         return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    if "discretize_2d" not in str(b.setup.get("sampled", {}).get("sampler", "")):
+        return Knowledge(origin="derived for the sampler vehicle_saoud.discretize_2d only")
     tau = float(period)
     m = float(b.setup["parameters"]["M"])
     D = b.noise.process  # leader velocity d in [0, v_max]
@@ -282,15 +284,22 @@ def _register_samplers():
     from ..benchmarks import vehicle_saoud
     from ._core import register_sampler
 
+    n = vehicle_saoud.SUBSTEPS
+
     def vehicle_2d(system, tau):
-        """explicit Euler, 100 steps per period, v projected onto v >= 0
-        (vehicle_saoud.discretize_2d)"""
         return vehicle_saoud.discretize_2d(system, tau)
 
     def vehicle_3d(system, tau):
-        """explicit Euler, 100 steps per period, velocities projected onto their bounds
-        (vehicle_saoud.discretize_3d)"""
         return vehicle_saoud.discretize_3d(system, tau)
+
+    vehicle_2d.__doc__ = (
+        f"explicit Euler, {n} steps per period, v projected onto v >= 0 "
+        "(vehicle_saoud.discretize_2d)"
+    )
+    vehicle_3d.__doc__ = (
+        f"explicit Euler, {n} steps per period, velocities projected onto their bounds "
+        "(vehicle_saoud.discretize_3d)"
+    )
 
     register_sampler("vehicle_ct_saoud", vehicle_2d)
     register_sampler("vehicle3d_ct_saoud", vehicle_3d)

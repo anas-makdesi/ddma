@@ -727,7 +727,8 @@ class Method:
     - ``sources``: where the method is published (empty: new, unpublished).
     - ``parameters``: fixed settings of this registration (shown in the results).
     - ``description``: one line.
-    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default) or
+    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default),
+      ``"simulator"`` (may query the system at points of its choice, ``view.simulate``) or
       ``"model"`` (sees the true system, :class:`MethodView`).
     - ``complexity``: its :class:`Complexity` (``None``: not given yet).
     """
@@ -1098,6 +1099,8 @@ def run_method(
         benchmark = _bm.get(benchmark)
     if context is None:
         context = Context(benchmark, budget or Budget())
+    elif context.benchmark.id != benchmark.id:
+        raise ValueError(f"the context is for {context.benchmark.id!r}, not for {benchmark.id!r}")
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
     base = {

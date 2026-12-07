@@ -272,12 +272,14 @@ class GrowthBoundAbstraction:
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
         input point u_p)."""
-        from .core.relations import CellInputs, CellMembership, Equal, Relation
+        from .core.relations import CellInputs, CellMembership, Relation
 
+        # a feedback refinement relation has no output condition (Reissig et al. 2017,
+        # Def. V.2; relation_kinds.json)
         return Relation(
             "feedback_refinement",
             "concrete",
-            Equal(),
+            None,
             witness=CellMembership(self.X),
             interface=CellInputs(self.U),
         )
@@ -424,7 +426,11 @@ class GrowthBoundController(Controller):
             note=(
                 "static controller: any allowed input point of the cell of x; the safe cells "
                 "lie inside the safe set, so the abstract specification is associated with "
-                "the concrete one (Reissig et al. 2017, Def. VI.2) [elementary]"
+                "the concrete one (Reissig et al. 2017, Def. VI.2) [elementary]. The relation "
+                "is defined on X only; a pair whose reach box leaves X is disabled, which "
+                "plays the role of the overflow symbols of Reissig et al. 2017, Def. VIII.3 "
+                "(iv), and the successors of enabled pairs stay in X by the growth bound, so "
+                "the refined loop never leaves X and C o Q is well defined on it [elementary]"
             ),
         )
 

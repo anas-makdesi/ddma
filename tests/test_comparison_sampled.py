@@ -187,3 +187,30 @@ def test_growth_bound_not_applicable_without_flow_bounds():
     assert r.status == "not_applicable" and "Lipschitz" in r.message
     r = cmp.run_method("ddma.symbolic.growth_bound", "unicycle_mpc_safe")
     assert r.status == "not_applicable" and "sampling period" in r.message
+
+
+def test_review_fixes(toy):
+    # the feedback refinement relation has no output condition (registry rule)
+    from ddma import RectangularPartition
+    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+
+    X = RectangularPartition.uniform([0.0], [1.0], np.array([2]))
+    a = build_growth_bound_abstraction(
+        lambda x, u: 0.5 * x, X, np.array([[0.0]]), [0.1], 0.5, LipschitzBounds(0.5, 0.5), 2
+    )
+    assert a.relation.output_match is None
+    assert a.guarantee.to_dict()["claim"]["relation"] == "feedback_refinement"
+    # a context built for another entry is refused
+    ctx = cmp.Context(toy, cmp.Budget(n_data=10))
+    with pytest.raises(ValueError, match="context"):
+        cmp.run_method("ddma.symbolic.monotone", "lotka_volterra_2d", context=ctx)
+    # the vehicle knowledge holds for ddma's Euler sampler only
+    b = benchmarks.get("vehicle_ct_saoud")
+    try:
+        cmp.register_sampler("vehicle_ct_saoud", lambda s, tau: s.discretize(tau))
+        assert cmp.knowledge(sampled_entry(b)).flow is None
+    finally:
+        from ddma.comparison import _knowledge
+
+        _knowledge._register_samplers()
+    assert cmp.knowledge(sampled_entry(b)).flow is not None

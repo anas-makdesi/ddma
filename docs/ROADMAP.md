@@ -206,9 +206,9 @@ Follow-ups of M2.1's harness registration:
   abstraction certifies nothing, since a leader at full speed pushes the distance up).
 - **Conservatism of the growth bound with large disturbances.** The pairs $l = \bar l$ of
   program (13) force $\Theta \bar w \tau \ge \varrho$, so the reach radius is at least
-  $\varrho \ge 4 L_w \|\bar w\|$ (corrected bias) in every coordinate; on
-  `vehicle_ct_saoud` that is about 36 m in a 70 m state set, so the method certifies
-  nothing there whatever the grid.
+  $\varrho \ge 4 L_w \|\bar w\|$ (both biases) in every coordinate; on
+  `vehicle_ct_saoud`, $\varrho > 15$ makes the reach box wider than the velocity range,
+  so the method certifies nothing there whatever the grid.
 
 ## M3: Sets beyond boxes
 

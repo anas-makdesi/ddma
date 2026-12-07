@@ -10,7 +10,15 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import is_discrete_time, is_static_map
-from ._core import Citation, Complexity, ComplexityStep, GuaranteeSummary, Outcome, register
+from ._core import (
+    Citation,
+    Complexity,
+    ComplexityStep,
+    GuaranteeSummary,
+    Outcome,
+    default_budget,
+    register,
+)
 from ._knowledge import flips, knowledge
 from ._tasks import safe_box
 
@@ -576,7 +584,21 @@ def _needs_flow(b):
     period = getattr(b.time, "period", None)
     if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
         return "the flow bounds are for another sampling period"
-    return _needs("bounded", "grid")(b)
+    reason = _needs("bounded", "grid")(b)
+    if reason is not None:
+        return reason
+    # one Python-level step per (cell, input): n_x small linear programs and k^n_x + 1
+    # simulations; keep the quick preset to minutes
+    budget = default_budget(b.id)
+    n_lp = budget.cells**b.n_x * int(budget.options.get("input_cells", budget.cells)) ** b.n_u
+    n_lp *= b.n_x
+    if n_lp > GROWTH_BOUND_MAX_LPS:
+        return f"too many growth-bound linear programs for the quick budget ({n_lp:.1e})"
+    return None
+
+
+#: Most linear programs (cells x inputs x n_x) the growth-bound method accepts per run.
+GROWTH_BOUND_MAX_LPS = 50_000
 
 
 def _growth_bound_run(bias):
