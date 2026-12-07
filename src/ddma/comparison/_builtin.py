@@ -42,7 +42,10 @@ def _needs(*what):
             return "needs Jacobian bounds (none known for this entry)"
         if "bounded" in what or "grid" in what:
             sets = [b.spec.sets["safe"]] + ([b.sets["X"]] if "X" in b.sets else [])
-            if not all(np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi)) for S in sets):
+            if not all(
+                hasattr(S, "lo") and np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi))
+                for S in sets
+            ):
                 return "needs a bounded X and safe set (a grid or box set over them)"
         if "grid" in what:
             n_x = b.system.n_x

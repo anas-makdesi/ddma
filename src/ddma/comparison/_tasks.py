@@ -73,8 +73,9 @@ for _m in (
     # invariant_set task
     Metric(
         "safe_set_fraction",
-        "volume of the certified set over the volume of the safe set (both restricted to the "
-        "entry's evaluation box when the safe set is unbounded)",
+        "volume of the certified set over the volume of the safe set (both within the "
+        "evaluation region when the safe set is unbounded: its infinite bounds taken from "
+        "the entry's evaluation box)",
         "",
         "higher",
         True,
@@ -336,10 +337,15 @@ def safe_set_problem(benchmark) -> str | None:
             "inside X; encode the safe set as its part inside X)"
         )
     if evaluation_region(benchmark) is None:
+        given = [k for k in EVALUATION_KEYS if k in benchmark.sets]
+        why = f" ({', '.join(given)} given, but unbounded or empty there)" if given else ""
         return (
-            "the safe set is unbounded and the entry gives no bounded evaluation box "
-            f"(sets[{EVALUATION_KEYS[0]!r}]) to measure it on"
+            "the safe set is unbounded and the entry gives no usable evaluation box "
+            f"(sets['X_eval'] or sets['X_data'], bounded where the safe set is not){why}"
         )
+    D = benchmark.sets.get("X_data", X)
+    if not (isinstance(D, Box) and np.all(np.isfinite(D.lo)) and np.all(np.isfinite(D.hi))):
+        return "needs a bounded data domain (sets['X_data'], else X) to draw data from"
     return None
 
 
@@ -534,8 +540,8 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     Uses ``outcome.result.contains(x)`` (rows) and ``outcome.result.safe_input(x)`` (one
     state, returns an input or ``None``). The volume fraction is estimated with
     ``n_test`` uniform points in the evaluation region R (:func:`evaluation_region`: S
-    itself when it is bounded, else S intersected with the entry's bounded evaluation
-    box; the method never sees R). Two one-step checks follow; each applies
+    itself when it is bounded, else S with its infinite bounds taken from the entry's
+    evaluation box; R is not passed to the method). Two one-step checks follow; each applies
     the certified input and a disturbance drawn from the benchmark's noise, and counts
     successors outside the set or outside S (or missing inputs):
 

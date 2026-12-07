@@ -362,6 +362,10 @@ def test_an_unbounded_safe_set_needs_an_evaluation_box():
     b = replace(b, sets={k: v for k, v in b.sets.items() if k != "X_data"})
     assert _tasks.evaluation_region(b) is None
     assert "evaluation box" in _tasks.safe_set_problem(b)
+    # an evaluation box but no bounded data domain: refused, not an error at run time
+    b = replace(b, sets={**b.sets, "X_eval": core_box([-0.1, -0.1], [1, 1])})
+    assert _tasks.evaluation_region(b) is not None
+    assert "data domain" in _tasks.safe_set_problem(b)
 
 
 class _Ball:

@@ -102,8 +102,8 @@ with a note.
   counterexample (a soundness rate below 1, a violation rate above 0, or a margin of at
   most 1). Both are also fields of each run in the JSON export.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
-  estimated with uniform points in the safe set (both restricted to the evaluation box when
-  the safe set is unbounded). It needs only `contains`, so sets of any
+  estimated with uniform points in the safe set (when the safe set is unbounded, both within the
+  safe set with its infinite bounds taken from the evaluation box). It needs only `contains`, so sets of any
   shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
 
 Each method also reports what only it knows: `n_samples` (data used),
