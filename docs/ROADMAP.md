@@ -132,12 +132,16 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   disturbance-margin search; vacuous/refuted labels; task-level applicability; capability
   checks) and [#42](https://github.com/anas-makdesi/ddma/pull/42) (summaries from the core
   records; `seeds=`; linear entries get exact knowledge, `acc_force_ifac` excluded with its
-  erratum as reason; pinned run counts). Still open: a common-region `mu`; whether a
-  successor that leaves X but stays in the safe set is a violation (the harness tests
-  safe ∩ X); restricting what methods see of the true system and the test seed; the three
-  entries whose safe set is invariant under a constant input; why `embedding_envelope` is
-  empty on four entries; `monotone_envelope` still runs on no entry; the claim key of the
-  symbolic controllers (`controlled_invariance` vs core `specification_satisfied`).
+  erratum as reason; pinned run counts). Decided by the maintainer (2026-12-07) and done
+  in [#44](https://github.com/anas-makdesi/ddma/pull/44): the safe set of a well-posed
+  safety specification lies inside X (successors are tested against it as specified; the
+  task refuses an ill-posed entry: `acc_force_ifac`, and the two `vehicle_*` entries have
+  the same shape), and every safety result has the one claim key `specification_satisfied`.
+  Still open: a common-region `mu`; restricting what methods see of the true system and
+  the test seed; the three entries whose safe set is invariant under a constant input; why
+  `embedding_envelope` is empty on four entries; `monotone_envelope` runs on no entry (it
+  needs a safe set without lower bounds, which a safe set inside a bounded X cannot be,
+  unless X is known to be invariant).
 - **Core extensibility.** Capability checks by `isinstance` answer wrongly for
   `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set
   sampling; benchmark records accept a closed list of system classes and specification

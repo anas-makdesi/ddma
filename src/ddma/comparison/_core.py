@@ -52,7 +52,8 @@ class GuaranteeSummary:
     enough to compare guarantees in a table:
 
     - ``claim``: what is asserted, e.g. ``"model_containment"`` (the model contains every
-      value the system can take), ``"controlled_invariance"``, ``"relation_holds"``,
+      value the system can take), ``"specification_satisfied"`` (every safety result,
+      controlled invariance included), ``"relation_holds"``,
       ``"reach_set_inclusion"``, ``"value_bounds"``, or ``"none"`` (no guarantee).
     - ``relation``: the abstraction relation the result rests on, if any
       (e.g. ``"alternating_simulation"``); ``None`` when the method states none.
@@ -539,7 +540,7 @@ def register(
         def _(benchmark, ctx):
             X, U, Xn = ctx.data()
             ...
-            return Outcome(GuaranteeSummary("controlled_invariance", ...), result=my_set)
+            return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)
 
     The task's own ``applies`` (:attr:`Task.applies`: e.g. a discrete-time system with a
     safety specification and a box safe set for ``"invariant_set"``) is checked first, so

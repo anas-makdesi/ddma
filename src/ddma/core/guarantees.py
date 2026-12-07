@@ -229,7 +229,12 @@ class SpecificationSatisfied:
 @dataclass(frozen=True, eq=False)
 class ControlledInvariance:
     """The set is controlled invariant for the concrete system (robustly, for every
-    disturbance in its support) and lies in the safe set it was computed for."""
+    disturbance in its support) and lies in the safe set it was computed for.
+
+    Not used by ddma's own results: one claim key, ``SpecificationSatisfied("safety")``,
+    covers every safety result, controlled invariance being one way to satisfy a safety
+    specification (decision of the maintainer, 2026-12-07). Kept so that existing records
+    and user code still load."""
 
     kind: str = field(default="controlled_invariance", init=False)
 

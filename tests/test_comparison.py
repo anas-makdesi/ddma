@@ -198,14 +198,13 @@ def _contractive(signs_x2=1.0):
         return 0.5 * x + 0.2 * u + w
 
     X, U = Box([-0.1, -0.1], [1, 1]), Box([0], [1])
-    inf = np.inf
     return Benchmark(
         id="test_contractive",
         catalogue_id="T",
         title="test",
         system=DiscreteTimeSystem(f, X, U, disturbance=Box([-0.01] * 2, [0.01] * 2)),
         sets={"X": X, "U": U},
-        spec=Specification("safety", {"safe": Box([-inf, -inf], [0.8, 0.8])}),
+        spec=Specification("safety", {"safe": Box([-0.1, -0.1], [0.8, 0.8])}),
         tags={"monotone"},
         source=Source("makdesi2026synthesis", "test system"),
         setup={"data_law": "uniform"},
@@ -222,14 +221,33 @@ def test_envelopes_certify_non_empty_sound_sets():
             w_lo=-0.01 * np.ones(2), w_hi=0.01 * np.ones(2),
         ),
     )  # fmt: skip
+    # the monotone envelope needs a safe set without lower bounds (lower-closed), which a
+    # safe set inside a bounded X cannot be; X here is invariant (successors >= -0.06), so
+    # the lower bound -0.1 of the safe set is never reached and the envelope may drop it
+    name = "test.monotone_envelope_in_X"
+
+    @cmp.register(name, task="invariant_set", sources=[])
+    def _(b, ctx):
+        from ddma.invariance import monotone_envelope
+
+        X, U, Xn = ctx.data()
+        S, Us = b.spec.sets["safe"], b.sets["U"]
+        w = 0.01 * np.ones(2)
+        env = monotone_envelope(
+            X, Xn, U, -w, w, x_lo=np.full(2, -np.inf), x_hi=S.hi, u_lo=Us.lo, u_hi=Us.hi
+        )
+        return cmp.Outcome(cmp.GuaranteeSummary.from_guarantee(env.guarantee), env)
+
     try:
         res = cmp.compare(
             [b],
-            ["ddma.monotone_envelope", "ddma.embedding_envelope", "ddma.symbolic.monotone"],
+            [name, "ddma.embedding_envelope", "ddma.symbolic.monotone"],
             cmp.Budget(n_data=400, cells=10, n_test=5000, options={"n_check": 500}),
             raise_errors=True,
         )
         assert all(r.status == "ok" for r in res.runs), [r.message for r in res.runs]
+        skipped = cmp.run_method("ddma.monotone_envelope", b)
+        assert skipped.status == "not_applicable" and "lower-closed" in skipped.message
         for r in res.runs:
             assert r.metrics["safe_set_fraction"] > 0.05, r.method
             assert r.metrics["invariance_violation_rate"] == 0.0, r.method
@@ -237,10 +255,12 @@ def test_envelopes_certify_non_empty_sound_sets():
             assert r.metrics["disturbance_margin"] > 1.0, r.method
         emb = res.filter(method="ddma.embedding_envelope").runs[0]
         assert emb.guarantee.status == "new_unproven"  # robust version: ddma's own extension
-        mono = res.filter(method="ddma.monotone_envelope").runs[0]
+        mono = res.filter(method=name).runs[0]
         assert mono.guarantee.status == "published"
+        assert mono.guarantee.claim == "specification_satisfied"
     finally:
         cmp.unregister_knowledge(b.id)
+        cmp.unregister(name)
     assert cmp.knowledge(b).signs is None
 
 
@@ -270,7 +290,7 @@ def test_register_a_method_with_a_non_box_set_and_a_probabilistic_guarantee():
         )
         def _(b, ctx):
             X, U, Xn = ctx.data(10)
-            g = cmp.GuaranteeSummary("controlled_invariance", confidence=0.99)
+            g = cmp.GuaranteeSummary("specification_satisfied", confidence=0.99)
             return cmp.Outcome(g, _Ball([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")
 
         res = cmp.compare(["acc2d_l4dc", "lorenz_tac"], [name])
@@ -314,8 +334,8 @@ def test_guarantee_summary_kinds():
     assert G("none").kind == "none"
     assert G("model_containment").kind == "deterministic"
     assert G("value_bounds", confidence=0.9).kind == "probabilistic"
-    assert G("controlled_invariance", conditional=True).kind == "conditional"
-    assert G("controlled_invariance", confidence=None).kind == "conditional"
+    assert G("specification_satisfied", conditional=True).kind == "conditional"
+    assert G("specification_satisfied", confidence=None).kind == "conditional"
     assert G("x").status == "new_unproven"
     assert G("x", sources=(cmp.Citation("k"),)).status == "published"
 
@@ -405,7 +425,7 @@ def test_a_set_larger_than_the_safe_set_is_caught():
 
         @cmp.register(name, task="invariant_set", sources=[])
         def _(b, ctx):
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _Everything(b.sets["U"].lo), {}, "everything")
 
         (run,) = cmp.compare(["acc2d_l4dc"], [name]).runs
@@ -461,7 +481,7 @@ def test_vertex_rate_is_never_below_the_random_rate_for_a_non_convex_set():
 
             S, U = safe_box(b), b.sets["U"]
             c = (S.lo[0] + S.hi[0]) / 2
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _Gap(S, (U.lo + U.hi) / 2, (c - 1e-3, c + 1e-3)), {}, "gap")
 
         (run,) = cmp.compare(["lorenz_tac"], [name]).runs
@@ -527,7 +547,7 @@ def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
             from ddma.comparison._tasks import safe_box
 
             U = b.sets["U"]
-            g = cmp.GuaranteeSummary("controlled_invariance")
+            g = cmp.GuaranteeSummary("specification_satisfied")
             return cmp.Outcome(g, _SafeBox(safe_box(b), (U.lo + U.hi) / 2), {}, "box")
 
         (run,) = cmp.compare(["lorenz_tac"], [name]).runs
@@ -605,7 +625,7 @@ def _register_shrunk_w_symbolic(name, scale):
             )  # fmt: skip
 
         res, m = _builtin._symbolic(b, ctx, model)
-        return cmp.Outcome(cmp.GuaranteeSummary("controlled_invariance"), res, m, "cells")
+        return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, m, "cells")
 
 
 def test_a_set_that_ignores_the_disturbance_is_refuted():
@@ -658,7 +678,7 @@ def test_vacuous_and_refuted_results_are_labelled():
 
         @cmp.register(names[1], task="invariant_set", sources=[])
         def _(b, ctx):
-            return cmp.Outcome(cmp.GuaranteeSummary("controlled_invariance"), _Empty())
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Empty())
 
         @cmp.register(names[2], task="model", sources=[])
         def _(b, ctx):
@@ -691,7 +711,7 @@ def test_task_applicability_comes_before_the_method():
 
         @cmp.register(names[0], task="invariant_set", sources=[])
         def _(b, ctx):
-            return cmp.Outcome(cmp.GuaranteeSummary("controlled_invariance"), _Empty())
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Empty())
 
         @cmp.register(names[1], task="model", sources=[])
         def _(b, ctx):
@@ -722,7 +742,7 @@ def test_missing_capabilities_and_raising_applies():
 
         @cmp.register(names[1], task="invariant_set", sources=[])
         def _(b, ctx):
-            return cmp.Outcome(cmp.GuaranteeSummary("controlled_invariance"), None)
+            return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), None)
 
         @cmp.register(names[2], task="model", sources=[], applies=lambda b: 1 / 0)
         def _(b, ctx):
@@ -781,8 +801,6 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
         obj = getattr(res, unwrap[type(res)]) if type(res) in unwrap else res
         core = obj.guarantee
         expected = cmp.GuaranteeSummary.from_guarantee(core)
-        if expected.claim == "specification_satisfied":
-            expected = replace(expected, claim="controlled_invariance")
         assert out.guarantee == expected, r.method
     assert len(done) == len(OK_RUNS) - 1  # every built-in with an ok run (not monotone_envelope)
 
@@ -839,8 +857,9 @@ def test_linear_entries_get_exact_knowledge_and_acc_force_is_excluded():
     for w in W.sample(np.random.default_rng(0), 200):  # E w lies in the box
         assert np.all(k.w_lo <= E @ w + 1e-12) and np.all(E @ w <= k.w_hi + 1e-12)
     np.testing.assert_allclose(k.w_hi, np.abs(E) @ W.hi)  # tight (W is symmetric here)
+    assert cmp.knowledge(benchmarks.get("acc_force_ifac")).excluded
     r = cmp.run_method("ddma.symbolic.monotone", "acc_force_ifac")
-    assert r.status == "not_applicable" and r.message.startswith("excluded:")
+    assert r.status == "not_applicable"  # the task refuses it first: its spec is ill-posed
 
 
 def test_several_seeds_keep_failures_and_odd_values_visible():
@@ -892,3 +911,18 @@ def test_linear_entry_with_a_distribution_only_gets_no_knowledge():
     s = dc_replace(b.system, disturbance=Uncertainty(distribution="gaussian"))
     k = cmp.knowledge(dc_replace(b, id="thermal_gauss", system=s))
     assert k.J_lo is None and k.w_lo is None
+
+
+def test_a_safe_set_outside_X_is_an_ill_posed_specification():
+    # maintainer's decision (2026-12-07): the safe set lies inside X, successors are tested
+    # against the safe set as specified
+    from dataclasses import replace as dc_replace
+
+    from ddma.benchmarks import Box, Specification
+
+    b = _contractive()
+    wide = dc_replace(b, spec=Specification("safety", {"safe": Box([-1, -1], [0.8, 0.8])}))
+    r = cmp.run_method("ddma.embedding_envelope", wide)
+    assert r.status == "not_applicable" and "ill-posed" in r.message
+    for bid in ("acc_force_ifac",):  # safe set unbounded below, X bounded
+        assert "ill-posed" in cmp.run_method("ddma.symbolic.monotone", bid).message

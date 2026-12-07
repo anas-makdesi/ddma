@@ -31,7 +31,7 @@ for every method, from the result's capabilities only:
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
-safety specification and box sets (continuous-time entries are not compared by any task
+safety specification and box sets, with the safe set inside $X$ (continuous-time entries are not compared by any task
 yet). A result without the task's capabilities is reported without the task's metrics,
 with a note.
 
@@ -84,8 +84,8 @@ with a note.
   convex combinations of those at the larger scale and the nominal one) and a heuristic
   for unions of cells, where it can overstate the margin. It is a search for
   counterexamples (new, not from a source) and proves nothing.
-- Every successor check uses the safe set intersected with $X$, so a successor that
-  leaves $X$ while staying in the safe set also counts as a violation.
+- Every successor check uses the safe set as specified. A safety specification whose safe
+  set is not inside $X$ is ill-posed, and the `invariant_set` task does not apply to it.
 - The guarantee column adds `vacuous: ...` when the result certifies nothing (no test point
   in the set, a model bounded at no test point, a result without the task's
   capabilities), and `refuted: ...` when a deterministic claim met a
@@ -98,7 +98,7 @@ with a note.
 Each method also reports what only it knows: `n_samples` (data used),
 `representation_size` (cells, corners, boxes, ... in the method's own unit), the sizes of
 its finite abstraction if it builds one, and a **guarantee summary**: the claim
-(`model_containment`, `controlled_invariance`, ...), the relation it rests on if any, the
+(`model_containment`, `specification_satisfied` for every safety result, ...), the relation it rests on if any, the
 confidence ($1$ for deterministic, $1 - \beta$ for probabilistic, none if a worst-case
 claim rests on estimated assumptions), the assumptions and the sources. A guarantee without
 a source is reported as new and unproven. The harness adds `runtime_s`. The built-in
@@ -193,7 +193,7 @@ class Disc:
 )
 def disc(benchmark, ctx):
     X, U, Xn = ctx.data(100)
-    guarantee = cmp.GuaranteeSummary("controlled_invariance", confidence=0.99)
+    guarantee = cmp.GuaranteeSummary("specification_satisfied", confidence=0.99)
     return cmp.Outcome(guarantee, Disc([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")
 
 

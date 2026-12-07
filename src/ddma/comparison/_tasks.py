@@ -89,7 +89,7 @@ for _m in (
     Metric(
         "invariance_violation_rate_boundary",
         "fraction of states near the boundary of the set (found by bisection between a "
-        "state in the set and a state of S = safe set & X outside it) whose certified "
+        "state in the set and a state of the safe set S outside it) whose certified "
         "input leads outside the set, or outside S, for a random disturbance (0 for a "
         "sound method). An underestimated disturbance makes a set fail only where some "
         "successor lies within about the size of W of the set's boundary; for a slow "
@@ -111,7 +111,7 @@ for _m in (
     Metric(
         "disturbance_margin",
         "smallest factor by which W, scaled about its centre, makes a vertex lead some "
-        "tested state outside the set or outside S = safe set & X (a search over the "
+        "tested state outside the set or outside the safe set S (a search over the "
         "uniform and boundary states and local perturbations of the closest calls; values "
         "from the ladder 1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100; 0 if a tested state has "
         "no valid certified input; inf if none fails). At most 1 means a counterexample to "
@@ -275,11 +275,28 @@ register_task(
 
 
 def safe_box(benchmark):
-    """The safe set of a safety specification, intersected with X (a ``Box``)."""
-    from ..core import Box
+    """The safe set of a safety specification, as specified (a ``Box``).
 
-    safe, X = benchmark.spec.sets["safe"], benchmark.sets["X"]
-    return Box(np.maximum(safe.lo, X.lo), np.minimum(safe.hi, X.hi))
+    A well-posed safety specification has its safe set inside X (maintainer's decision,
+    2026-12-07); the ``invariant_set`` task does not apply to an entry whose safe set is not
+    (:func:`safe_set_problem`), so successors are tested against this set alone, and
+    leaving X is not a separate violation.
+    """
+    return benchmark.spec.sets["safe"]
+
+
+def safe_set_problem(benchmark) -> str | None:
+    """Why the safe set of a safety specification is unusable for the one-step checks, or
+    ``None``: it must be a box inside X (else the specification is ill-posed) with finite
+    bounds (the checks sample it uniformly)."""
+    safe, X = benchmark.spec.sets.get("safe"), benchmark.sets.get("X")
+    if not isinstance(safe, Box) or not isinstance(X, Box):
+        return "needs a box safe set and a box state set X"
+    if np.any(safe.lo < X.lo) or np.any(safe.hi > X.hi):
+        return "ill-posed specification: the safe set is not inside X"
+    if not (np.all(np.isfinite(safe.lo)) and np.all(np.isfinite(safe.hi))):
+        return "needs a bounded safe set (the checks sample it uniformly)"
+    return None
 
 
 #: Bisection steps of the boundary check: the inner point ends within 2**-20 of the
@@ -496,8 +513,8 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     lies in the set, only ``safe_set_fraction`` (0) is reported, and the run is marked
     vacuous.
 
-    S is the safe set intersected with X (:func:`safe_box`, as since PR 22), so a
-    successor that leaves X but stays in the safe set also counts as a violation.
+    S is the safe set as specified (:func:`safe_box`); the task applies only when it lies
+    inside X.
     """
     res = outcome.result
     if n_check is None:
@@ -537,9 +554,9 @@ def _invariant_applies(b):
         return "needs a discrete-time system (no continuous-time one-step check yet)"
     if b.spec.kind != "safety":
         return f"needs a safety specification (entry has {b.spec.kind!r})"
-    safe = b.spec.sets.get("safe")
-    if not isinstance(safe, Box) or not isinstance(b.sets.get("X"), Box):
-        return "needs a box safe set and a box state set X"
+    problem = safe_set_problem(b)
+    if problem is not None:
+        return problem
     if "U" not in b.sets:
         return "needs an input set U"
     return None
