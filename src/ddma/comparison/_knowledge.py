@@ -8,6 +8,7 @@ equations of an entry (rather than printed in the source) say so.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -51,6 +52,11 @@ class Knowledge:
       it has the structure they need (empty: not excluded).
     - ``flow``: :class:`FlowBounds` of a sampled continuous-time entry (``None``: none
       known).
+    - ``growth_bound``: a componentwise growth bound of the sampled flow,
+      ``growth_bound(r, u) -> (n_x,)``: every successor xi(x, u, w) with
+      ``|x - c| <= r`` (componentwise) and w in W lies within ``growth_bound(r, u)`` of
+      the successor of c with w the centre of W, componentwise (Reissig et al. 2017, Def.
+      VIII.2, with the disturbance included); ``None``: none known.
     """
 
     signs: np.ndarray | None = None
@@ -62,6 +68,7 @@ class Knowledge:
     origin: str = ""
     excluded: str = ""
     flow: FlowBounds | None = None
+    growth_bound: Callable | None = None
 
 
 def _scalar_map_tac(b):
@@ -236,6 +243,56 @@ def _vehicle_ct_saoud(b):
     )
 
 
+def _vehicle_maze(b):
+    # bicycle model of [reissig2017feedback], Sec. IX-A, plus an additive disturbance w held
+    # constant over the period (the harness's sampler). For two solutions with the same u:
+    # e3' = dw3, so |e3(t)| <= |e3(0)| + t |dw3|; f1, f2 depend on x only through x3, with
+    # |df_i/dx3| <= L13(u) = |u1| sqrt(tan(u2)^2/4 + 1) (Sec. IX-A), so
+    # |e_i(tau)| <= |e_i(0)| + tau L13 |e3(0)| + tau |dw_i| + L13 tau^2/2 |dw3| (i = 1, 2).
+    # In the infinity norm: L_x = 1 + tau Lbar, L_w = tau + Lbar tau^2 / 2, Lbar = max over
+    # U = [-1, 1]^2 of L13 = sqrt(tan(1)^2/4 + 1) [elementary].
+    period = getattr(b.system.time, "period", None)
+    if period is None or "sampled" not in b.tags:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    tau = float(period)
+    U = b.sets["U"]
+    u1 = float(np.max(np.abs([U.lo[0], U.hi[0]])))
+    u2 = float(np.max(np.abs([U.lo[1], U.hi[1]])))
+    l_bar = u1 * np.sqrt(np.tan(u2) ** 2 / 4 + 1)
+    W = b.noise.process
+    w_bar = (np.asarray(W.hi, float) - np.asarray(W.lo, float)) / 2
+
+    def growth_bound(r, u):
+        # componentwise, from the same estimates with L13(u) of the input: Thm. VIII.5 of
+        # the source with its L(u) of Sec. IX-A (nilpotent, e^{L tau} = I + L tau):
+        # e^{L tau} r + int_0^tau e^{L s} w_bar ds, for w constant over the period
+        lu = abs(u[0]) * np.sqrt(np.tan(u[1]) ** 2 / 4 + 1)
+        r = np.asarray(r, float)
+        drift = tau * lu * r[2] + lu * tau**2 / 2 * w_bar[2]
+        return np.array(
+            [
+                r[0] + drift + tau * w_bar[0],
+                r[1] + drift + tau * w_bar[1],
+                r[2] + tau * w_bar[2],
+            ]
+        )
+
+    return Knowledge(
+        growth_bound=growth_bound,
+        flow=FlowBounds(
+            L_x=1.0 + tau * l_bar,
+            L_w=tau + l_bar * tau**2 / 2,
+            w_bar=w_bar,
+            tau=tau,
+            origin="derived from the vector field of the entry (Reissig et al. 2017, Sec. "
+            "IX-A: |df/dx3| <= L13(u)) for the exact flow with w constant over the period "
+            "[elementary, new]; the harness samples with Runge-Kutta steps, whose error is "
+            "not covered",
+        ),
+        origin="flow bounds of the sampled vehicle (see flow.origin)",
+    )
+
+
 def _linear(b):
     """Exact knowledge of a discrete-time ``LinearSystem`` x+ = A x + B u + E w + c."""
     from ..core import Box
@@ -277,6 +334,8 @@ _KNOWN = {
     "nonlinear_chain_10d_open": _chain,
     "acc_force_ifac": _acc_force_ifac,
     "vehicle_ct_saoud": _vehicle_ct_saoud,
+    "vehicle_reach_ajeleye": _vehicle_maze,
+    "vehicle_reach_kazemi": _vehicle_maze,
 }
 
 

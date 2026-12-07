@@ -33,7 +33,8 @@ soundness gate (refuted or vacuous runs are listed, never ranked), within groups
 Command line: ``python -m ddma.comparison --help``.
 """
 
-from . import _builtin, _tasks  # noqa: F401  (registers the built-in tasks and methods)
+# registers the built-in tasks and methods
+from . import _builtin, _reach_methods, _tasks  # noqa: F401
 from ._core import (
     ACCESS,
     COMPLEXITY_SYMBOLS,

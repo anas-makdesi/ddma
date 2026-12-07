@@ -744,3 +744,217 @@ register_task(
         notes=_invariant_notes,
     )
 )
+
+
+# ----------------------------------------------------------------------------- reach-avoid
+
+#: Default closed-loop horizon (steps) and number of start states of the reach-avoid check.
+REACH_HORIZON = 1_000
+REACH_N_CHECK = 300
+
+_TAGS.update(
+    winning_fraction=dict(family="outcome", kind="semantic"),
+    initial_states_won=dict(family="outcome", kind="semantic"),
+    reach_violation_rate=dict(family="soundness", kind="semantic"),
+    reach_violation_rate_vertices=dict(family="soundness", kind="semantic"),
+    steps_to_target=dict(family="outcome", kind="semantic"),
+)
+for _m in (
+    Metric(
+        "winning_fraction",
+        "fraction of the free state set (X minus the avoid set) in the result's set, from "
+        "which the result claims the target is reached",
+        "",
+        "higher",
+        True,
+    ),
+    Metric(
+        "initial_states_won",
+        "fraction of the source's initial states (sets['X0'], when the source states one) "
+        "in the result's set: whether the method solves the source's own problem",
+        "",
+        "higher",
+    ),
+    Metric(
+        "reach_violation_rate",
+        "fraction of closed-loop runs from states of the set that hit the avoid set, leave "
+        "X, get no admissible input, or miss the target within the horizon (random "
+        "disturbance at each step; avoid and X checked at the sampling instants only)",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "reach_violation_rate_vertices",
+        "as reach_violation_rate, with a random vertex of W at each step",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "steps_to_target",
+        "mean number of steps to the target over the closed-loop runs that reached it",
+        "",
+        "lower",
+        True,
+    ),
+):
+    register_metric(replace(_m, **_TAGS[_m.name]))
+
+
+def _reach_applies(b):
+    if not is_discrete_time(b):
+        return (
+            "needs a discrete-time system, or a continuous-time one with a sampling period "
+            "(setup['tau'] or Budget.options['tau']), which the harness then samples"
+        )
+    if b.spec.kind != "reach_avoid":
+        return f"needs a reach-avoid specification (entry has {b.spec.kind!r})"
+    X = b.sets.get("X")
+    if not (isinstance(X, Box) and np.all(np.isfinite(X.lo)) and np.all(np.isfinite(X.hi))):
+        return "needs a bounded box state set X (test states are drawn from it)"
+    if "target" not in b.spec.sets:
+        return "needs a target set (spec.sets['target'])"
+    if "U" not in b.sets:
+        return "needs an input set U"
+    return None
+
+
+def _closed_loop(benchmark, res, starts, rng, V, horizon):
+    """Run the closed loop from each row of ``starts``; returns (failed, steps) with
+    ``steps`` the step at which the target was reached (NaN if never)."""
+    s, X, U = benchmark.system, benchmark.sets["X"], benchmark.sets["U"]
+    target = benchmark.spec.sets["target"]
+    avoid = benchmark.spec.sets.get("avoid")
+    k = len(starts)
+    x = np.array(starts, float)
+    failed = np.zeros(k, bool)
+    steps = np.full(k, np.nan)
+    there = np.asarray(target.contains(x), bool)  # a start in the target has reached it
+    steps[there] = 0
+    active = ~there
+    for t in range(1, horizon + 1):
+        idx = np.flatnonzero(active)
+        if idx.size == 0:
+            break
+        us = np.zeros((idx.size, s.n_u))
+        ok = np.ones(idx.size, bool)
+        for j, i in enumerate(idx):
+            u = res.safe_input(x[i])
+            if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
+                ok[j] = False
+            else:
+                us[j] = np.asarray(u, float).reshape(-1)
+        failed[idx[~ok]] = True
+        active[idx[~ok]] = False
+        idx, us = idx[ok], us[ok]
+        if idx.size == 0:
+            break
+        if V is None:
+            w = benchmark.noise.sample(rng, idx.size)
+        else:
+            w = V[rng.integers(len(V), size=idx.size)]
+        nxt = s.step(x[idx], us, w)
+        x[idx] = nxt
+        bad = ~np.asarray(X.contains(nxt), bool)
+        if avoid is not None:
+            bad |= np.asarray(avoid.contains(nxt), bool)
+        hit = np.asarray(target.contains(nxt), bool) & ~bad
+        failed[idx[bad]] = True
+        steps[idx[hit]] = t
+        active[idx[bad | hit]] = False
+    failed |= active  # horizon reached without the target
+    return failed, steps
+
+
+def evaluate_reach_avoid(
+    benchmark, outcome: Outcome, ctx, n_check: int | None = None, horizon: int | None = None
+) -> dict:
+    """Metrics of a certified reach-avoid controller.
+
+    Uses ``outcome.result.contains(x)`` (rows: the states from which the result claims the
+    target is reached) and ``outcome.result.safe_input(x)`` (one state, returns an input or
+    ``None``). ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
+    the avoid set; ``initial_states_won`` is the fraction of the source's initial states in
+    the set (only when the source states an initial set: ``setup["X0_source"]``, finite
+    ``sets["X0"]``). The closed-loop check then starts from up to ``n_check`` of the test
+    points in the set (and the initial states in it) and applies the certified input until
+    the target is reached, with a disturbance drawn at each step from the benchmark's noise
+    (``reach_violation_rate``) or a random vertex of W (``reach_violation_rate_vertices``,
+    when W has vertices). A run fails when it hits the avoid set, leaves X, gets no
+    admissible input, or has not reached the target after ``horizon`` steps. States are
+    checked at the sampling instants only: a continuous-time trajectory between two
+    instants is not checked (as in the sources' sampled-system specifications).
+
+    ``n_check`` and ``horizon`` default to ``budget.options["n_check_reach"]`` (300) and
+    ``budget.options["horizon"]`` (1,000). A design of ddma (new, no source); the metric
+    names follow the invariant-set task.
+    """
+    res = outcome.result
+    opts = ctx.budget.options
+    n_check = int(opts.get("n_check_reach", REACH_N_CHECK)) if n_check is None else n_check
+    horizon = int(opts.get("horizon", REACH_HORIZON)) if horizon is None else horizon
+    X = benchmark.sets["X"]
+    avoid = benchmark.spec.sets.get("avoid")
+    rng = ctx.rng("reach-test")
+    pts = X.sample(rng, ctx.budget.n_test)
+    free = np.ones(len(pts), bool) if avoid is None else ~np.asarray(avoid.contains(pts), bool)
+    inside = np.asarray(res.contains(pts), bool) & free
+    out = {"winning_fraction": float(inside.sum() / max(1, free.sum()))}
+    starts = pts[inside][:n_check]
+    X0 = benchmark.sets.get("X0")
+    if "X0_source" in benchmark.setup and hasattr(X0, "points"):
+        won = np.asarray(res.contains(X0.points), bool)
+        out["initial_states_won"] = float(won.mean())
+        starts = np.vstack([X0.points[won], starts]) if won.any() else starts
+    if len(starts) == 0:
+        return out
+    failed, steps = _closed_loop(
+        benchmark, res, starts, ctx.rng("reach-disturbance"), None, horizon
+    )
+    out["reach_violation_rate"] = float(failed.mean())
+    if np.any(~np.isnan(steps)):
+        out["steps_to_target"] = float(np.nanmean(steps))
+    V = disturbance_vertices(benchmark.noise.process, ctx.rng("reach-vertices"))
+    if V is not None:
+        failed_v, _ = _closed_loop(
+            benchmark, res, starts, ctx.rng("reach-disturbance-vertices"), V, horizon
+        )
+        out["reach_violation_rate_vertices"] = float(failed_v.mean())
+    return out
+
+
+def _reach_vacuous(m):
+    if m.get("winning_fraction") == 0 and not m.get("initial_states_won"):
+        return "no test point in the set"
+    return None
+
+
+def _reach_refuted(m):
+    bad = [
+        f"{k} = {m[k]:.3g}"
+        for k in ("reach_violation_rate", "reach_violation_rate_vertices")
+        if m.get(k, 0) > 0
+    ]
+    return ", ".join(bad) or None
+
+
+register_task(
+    Task(
+        "reach_avoid",
+        "a certified set of states from which a controller reaches the target of a "
+        "reach-avoid specification while avoiding its avoid set, and the controller",
+        evaluate_reach_avoid,
+        (
+            "winning_fraction",
+            "initial_states_won",
+            "reach_violation_rate",
+            "reach_violation_rate_vertices",
+            "steps_to_target",
+        ),
+        applies=_reach_applies,
+        capabilities=(Membership, StaticController),
+        vacuous=_reach_vacuous,
+        refuted=_reach_refuted,
+    )
+)

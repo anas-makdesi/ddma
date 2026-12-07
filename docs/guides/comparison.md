@@ -28,16 +28,37 @@ for every method, from the result's capabilities only:
 |---|---|---|
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
 | `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
+| `reach_avoid` | `contains(x)`, `safe_input(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target` |
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
-safety specification and box sets, with the safe set inside $X$. A continuous-time entry
+safety specification and box sets, with the safe set inside $X$; `reach_avoid` needs a
+discrete-time (or sampled) system, a reach-avoid specification with a target, a bounded box
+$X$ and an input set. A continuous-time entry
 with a sampling period (`setup["tau"]`, or `Budget.options["tau"]`) is compared through its
 sampled system: the harness replaces it by the time-$\tau$ sampled system before any
 method or task sees it (input and disturbance held constant over a period; classical
 Runge-Kutta steps unless the entry registers its own sampler with `register_sampler`), so
 the one-step checks test the sampled system, not the behaviour between samples. A result without the task's capabilities is reported without the task's metrics,
 with a note.
+
+**Reach-avoid.** `winning_fraction` is the share of the free states ($X$ minus the avoid
+set) in the result's set; `initial_states_won` the share of the source's initial states in
+it (only when the source states one), which says whether the method solves the source's own
+problem. The closed loop then runs from up to 300 states of the set (`n_check_reach`) with
+the certified input, a random disturbance per step (or a random vertex of $W$ for the
+`_vertices` rate), for at most 1,000 steps (`horizon`); a run fails when it hits the avoid
+set, leaves $X$, gets no input, or misses the target. Avoid set and $X$ are checked at the
+sampling instants only. `steps_to_target` is the mean number of steps of the successful
+runs. The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
+of the known sampled system with a growth bound (Reissig et al. 2017, Defs. VIII.2-3, Thm.
+VIII.4; the entry's componentwise one per input when known, else one from flow bounds),
+then the reach-avoid fixed point. On the vehicle maze the quick preset's grid is too coarse
+(empty set, vacuous); the full preset (76 x 76 x 41 cells, centres on the bounds of $X$)
+solves Kazemi et al.'s problem (`vehicle_reach_kazemi`: about 74 % of the free states, the
+initial state won, no violation) but not Ajeleye et al.'s, whose disturbance is 15 times
+larger (`vehicle_reach_ajeleye`: under 1 %, initial state not won; the source used cells of
+0.067).
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
   volume of the model's value set over the volume of $W$, averaged over the part of the
