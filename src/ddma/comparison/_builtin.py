@@ -7,8 +7,6 @@ invariant sets for safety specifications).
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 
 from ..core import is_discrete_time, is_static_map
@@ -91,14 +89,11 @@ def _grid(lo, hi, cells, ctx):
     )
 
 
-def _summary(guarantee, claim=None) -> GuaranteeSummary:
+def _summary(guarantee) -> GuaranteeSummary:
     """The harness summary of the core guarantee of the object the run returns, so that the
-    table and the object agree (M1 review, finding H4). ``claim`` overrides the claim key:
-    the symbolic controllers' core claim is ``specification_satisfied`` (safety), shown
-    here as ``controlled_invariance`` so that all invariant-set methods share one key (M0
-    review, judgement call 2, open)."""
-    g = GuaranteeSummary.from_guarantee(guarantee)
-    return g if claim is None else replace(g, claim=claim)
+    table and the object agree (M1 review, finding H4). Every safety result has the claim
+    ``specification_satisfied`` (maintainer's decision, 2026-12-07)."""
+    return GuaranteeSummary.from_guarantee(guarantee)
 
 
 # ----------------------------------------------------------------------------- model task
@@ -303,7 +298,7 @@ def _sym_monotone(b, ctx):
         )
 
     res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee, "controlled_invariance")
+    g = _summary(res.controller.guarantee)
     return Outcome(g, res, m, "winning cells")
 
 
@@ -329,7 +324,7 @@ def _sym_bdm(b, ctx):
         )  # fmt: skip
 
     res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee, "controlled_invariance")
+    g = _summary(res.controller.guarantee)
     notes = (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
         "is new, unproven (R-0010)",
@@ -397,7 +392,7 @@ def _sym_bdm_est(b, ctx):
         return mdl
 
     res, m = _symbolic(b, ctx, model)
-    g = _summary(res.controller.guarantee, "controlled_invariance")
+    g = _summary(res.controller.guarantee)
     notes = (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
         "that a fresh pair of samples violates the growth inequality, not the bounds "

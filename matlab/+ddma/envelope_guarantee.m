@@ -1,11 +1,12 @@
 function g = envelope_guarantee(E)
-%ENVELOPE_GUARANTEE What a safe envelope is worth (roadmap M1.1): 'controlled_invariance'.
+%ENVELOPE_GUARANTEE What a safe envelope is worth (roadmap M1.1): 'specification_satisfied'
+%   with specification 'safety' (one claim key for every safety result).
 %   For ddma.monotone_envelope: IFAC 2026 controlled invariant sets, Thm. 1 with Prop. 3.
 %   For ddma.embedding_envelope: IFAC 2026 embeddings, Props. 1-3, Prop. 6; with a
 %   disturbance (E.disturbed) it is a ddma extension of the source, new, unproven (R-0018).
 %   A monotone envelope with a sign other than +1 is new, unproven (R-0022).
 %   Python MonotoneEnvelope.guarantee, BoxEnvelope.guarantee.
-c = ddma.claim('controlled_invariance');
+c = ddma.claim('specification_satisfied', 'specification', 'safety');
 w = ddma.assumption('disturbance_bounds', 'statement', 'w in W = [w_lo, w_hi] at every step');
 if strcmp(E.kind, 'monotone')
     m = ddma.assumption('monotone', 'statement', ...
