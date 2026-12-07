@@ -210,6 +210,36 @@ Follow-ups of M2.1's harness registration:
   `vehicle_ct_saoud`, $\varrho > 15$ makes the reach box wider than the velocity range,
   so the method certifies nothing there whatever the grid.
 
+## MS: Specifications and controller synthesis
+
+Goal: synthesise controllers for specifications beyond safety and reach-avoid (co-safe,
+safety and full LTL, specifications given by automata) on every finite abstraction whose
+relation transfers controllers, and compare methods on them. Route: the specification
+becomes a deterministic automaton, the product with the abstraction is solved as a game
+(Belta, Yordanov, Aydin Gol 2017, Ch. 5); today's safety and reach-avoid solvers (Tabuada
+2009, Thm. 6.6 and 6.10) are its first two instances. Which specifications a relation
+transfers is recorded per relation kind and side (Reissig, Weber, Rungger 2017, Thm. VI.3
+for feedback refinement; Tabuada 2009, Prop. 8.7 for alternating simulation). Outside tools
+(Spot for formulas, PRISM and Storm as cross-checks) are optional and exchange files only;
+games run in the C++ core for Python and MATLAB alike. Design and the maintainer's
+decisions (7 Dec 2026): regions are labelled on cells conservatively (a cell is in a region
+only if it lies inside it, outside only if it lies outside), and results can also show the
+cells only partly inside a region, as information that never enters a guarantee. Runs in
+parallel with the remaining M2 methods.
+
+| Item | Pull request | Done when | Status |
+|---|---|---|---|
+| MS.1 | **Specification records.** Propositions as named sets, LTL formulas, automaton records (finite, Büchi, parity) with a reader for the HOA automaton format in both languages, the conservative cell labelling and the partly-inside region, and a docs math page with the specification classes and their sources. | Safety and reach-avoid written as specifications give exactly today's results on every test and reproduction; the labelling argument is on the math page. | planned |
+| MS.2 | **Product and finite-automaton games.** Safety and co-safe games on the product of an abstraction and an automaton, in the C++ core (the box kernel run once per automaton state); controllers that remember the automaton state; guarantees with their sources. Needs MS.1. | Belta et al. 2017, Example 5.11 reproduced as a test; MATLAB gives the same winning sets. | planned |
+| MS.3 | **Transfer by relation kind.** Each relation kind states, per side, which specification classes its controllers transfer; synthesis refuses or reports "not applicable" with the reason; controllers with memory refine through ddma's cells and through feedback refinement relations. Needs MS.2; ddma's own cells beyond reach-avoid rest on R-0029 (new, unproven until its proof is written and reviewed). | Each refusal tested; a co-safe controller on a growth-bound abstraction refines and passes a closed-loop check. | planned |
+| MS.4 | **Spot adapter and stored automata.** Formulas to deterministic automata through Spot as an optional outside program; benchmark automata stored as HOA files with their formula and Spot version. Needs MS.1. | The unicycle task's automaton is generated, stored and read in both languages; ddma runs without Spot installed. | planned |
+| MS.5 | **Synthesis task in the comparison.** Winning share on the common region, specification enforced, closed-loop check as the soundness gate, synthesis time as a soft criterion; builds on the reach-avoid task. Needs MS.3 and MS.4; changes outputs, so a sample table goes to the maintainer first. | ddma's abstraction and a growth-bound abstraction compared on at least two specification benchmarks; the table is generated in CI. | planned |
+| MS.6 | **Büchi, then parity games** for full LTL, cross-checked against Spot in tests. Needs MS.2 (and MS.4 for the cross-check). | Reissig et al. 2017, Sec. IX-A (patrolling the maze, entry `vehicle_patrol_reissig`) reproduced within a stated tolerance. | planned |
+
+Later, outside MS: M4.3 extends the product to interval MDPs. Adapters for abstraction
+toolboxes (SCOTS, IMPaCT, or CORA as a one-step successor computation) arrive one at a
+time, when a reproduction needs them.
+
 ## M3: Sets beyond boxes
 
 | Item | Pull request | Done when | Status |
@@ -224,7 +254,7 @@ Follow-ups of M2.1's harness registration:
 |---|---|---|---|
 | M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. | planned |
 | M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. | planned |
-| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications. | Values checked against a published example and against an external solver on the same file. | planned |
+| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | planned |
 | M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. | planned |
 | M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
 
@@ -273,8 +303,7 @@ Work that runs next to the milestones, in its own small pull requests:
 - **Applications.** Safe learning-based MPC with the compatible-models approach, developed in
   a separate package that uses `GrowthMap`; the gridless envelopes as the safe set of the RL
   safety filter and of the safe MPC.
-- **Specifications.** Reach-while-stay, recurrence and specifications given by automata,
-  first on finite transition systems, then on interval MDPs (M4.3).
+- **Specifications.** Moved into milestone MS (above).
 - **Performance.** Streaming fit with constant memory for any number of samples; adaptive
   partitions that refine where the specification is decided (with M3.2).
 - **Distribution.** Wheels for macOS 14 on Apple silicon, for musl-based Linux and for

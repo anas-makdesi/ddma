@@ -1276,6 +1276,10 @@ PRESETS: dict[str, dict[str, Budget]] = {
         "lorenz_tac": Budget(
             n_data=500_000, cells=24, n_test=20_000, options={"input_cells": 8, "margin": 0.05}
         ),
+        # 10 input cells as in [saoud2026complete], Sec. VI-B
+        "vehicle_ct_saoud": Budget(
+            n_data=10_000, cells=20, n_test=20_000, options={"input_cells": 10}
+        ),
         # coarse grids: the model-based reference finds no winning state here (seconds);
         # the full preset's grids solve the sources' problem
         **{

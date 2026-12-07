@@ -218,7 +218,7 @@ def _vehicle_ct_saoud(b):
         return Knowledge(origin="derived for the sampler vehicle_saoud.discretize_2d only")
     tau = float(period)
     m = float(b.setup["parameters"]["M"])
-    D = b.noise.process  # leader velocity d in [0, v_max]
+    D = b.noise.process  # leader velocity d
     J_lo = np.array([[1.0, -tau, -(tau**2) / (2 * m)], [0.0, 0.0, 0.0]])
     J_hi = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, tau / m]])
     w_half = float(D.hi[0] - D.lo[0]) / 2
