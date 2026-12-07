@@ -117,9 +117,25 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    go through (from (10) and (11) it derives $\|\Theta\| \le \tau$, which contradicts
    nothing). The proof of Thm. 2 uses the lemma where it bounds
    $\Theta|x_1 - x_l|$ by $L_x|x_1 - x_l|$, so Thm. 2 as proven does not cover the fitted
-   $\Theta$. In the check, inequality (3) still held on 20,000 random pairs with extreme
-   constant disturbances (the bound is very conservative there), so no counterexample to the
-   *claim* is known.
+   $\Theta$. In the check on the vehicle, inequality (3) still held on 20,000 random pairs
+   with extreme constant disturbances (the bound is very conservative there).
+
+   **Counterexample when the samples are not the sub-cell centres.** If each sample is an
+   arbitrary point of its sub-cell (as ddma allows; the paper's notation takes the
+   representative points, the centres), an optimal solution of (13) can violate (3):
+   $\dot x = (3 x_2, -3 x_1) + w$, $\tau = 0.5$, cell $[-0.5, 0.5]^2$, $16 \times 16$
+   sub-cells with one random point each, $\bar w = 3 \cdot 10^{-5}\,\mathbf 1$, data
+   without disturbance, $L_x = 1.068$, $L_w = 0.642$ (exact) and
+   $\varrho = 4(L_x \hat\eta + L_w \|\bar w\|)$ with $\hat\eta$ the sub-cell side. The
+   pairs $l = \bar l$ force each row of $\Theta$ to sum to about 17,809, and one optimal
+   solution puts it all in the first column; for $x = (0, 0.5)$ against the centre the
+   bound in (3) is 0.267 while the true distance of the successors is 0.499, without any
+   disturbance. So "any feasible solution of (13) results in a growth bound" (end of the
+   proof of Thm. 2) is false for such samples. With the sub-cell centres as samples no
+   violation was found (about 2,500 trials), and the reach box of Alg. 1 was never
+   violated, so whether Thm. 2 holds as stated remains open; its proof does not. The
+   corrected program below gives a growth bound on the same data
+   (`tests/test_growth_bound.py`).
 3. **Table I is not consistent with Eq. (14) as printed.** Since
    $\Theta \bar w \tau \ge \varrho$, the reach radius is $\chi(r) \ge \varrho$ in every
    coordinate, with the printed vector $\varrho_i = 4(L_x \hat\eta_i + L_w \bar w_i)$
@@ -133,7 +149,7 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    states either (more than the $8.6 \cdot 10^5$ or $1.1 \cdot 10^5$ cells of $X$). Its row
    for Kazemi et al. ($1.7 \cdot 10^{10}$) is of the order the bound predicts.
 
-## ddma's corrected variant (new, unproven)
+## ddma's corrected variant (new, reviewed: R-0027)
 
 `bias="corrected"` (the default) avoids Lemma 1. Let $d$ bound $|x - x_l|$ for $x$ in the
 sub-cell of $x_l$ ($\hat\eta$ for arbitrary sample points, $\hat\eta/2$ for sub-cell
@@ -147,22 +163,40 @@ $$|x_l' - x_{\bar l}'| + \varrho_c \le \Theta\,(\max(|x_l - x_{\bar l}| - 2d\,\m
 \qquad \varrho_c = 2(L_x d + 2 L_w \|\bar w\|_\infty)\,\mathbf 1,$$
 
 for all $l, \bar l$ (including $l = \bar l$) imply $\chi_\Theta$ is a growth bound for pairs of
-points of the cell, with no bound on $\Theta$. Taking $x_2 = \hat x_q$ gives (3). This
-argument is ddma's (checked by an independent review subagent, not by a person); guarantees built with it are *new, unproven*. On the
+points of the cell, with no bound on $\Theta$. Taking $x_2 = \hat x_q$ gives (3), hence the
+reach box and, directly from the definition (`reissig2017feedback`, Def. V.2), the feedback
+refinement relation $R$.
+
+This is result R-0027 of the [theory register](../theory/index.md): it holds for **every**
+non-negative $\Theta$ that satisfies the constraints, so optimality is not needed and
+every minimiser, whichever the solver returns, gives a sound abstraction. It assumes that
+the Lipschitz constants hold on the cell, that solutions exist over a sampling period, and
+that the data are exact. The result is ddma's, not from a published source; its written
+proof passed an independent review (an automated one, not by a person, 2026-12-07) and is
+kept private until published, so the status is *new, reviewed* and guarantees built with it
+stay `new_unproven` in code. A solver satisfies the constraints only up
+to its tolerance (violations up to about $10^{-10}$ were seen), so ddma repairs each row of
+the fitted matrix until the constraints hold as evaluated in floating point (it adds the
+largest violation, divided by the smallest row sum of the coefficients, to the row). On the
 vehicle cell it gives $\|\Theta\|_\infty = 22.9$ and a reach radius about 6 % smaller than
 the paper's bias. The paper's bias is not covered by this argument: it lacks the term
 $2d\,\Theta\mathbf 1$.
 
-`bias="paper"` keeps (13)-(14) for reproduction (with $\hat\eta$ the sub-cell side); its
-guarantee is labelled *published* with a note that Thm. 2's proof rests on Lemma 1. Default
+`bias="paper"` keeps (13)-(14) for reproduction (with $\hat\eta$ the sub-cell side); with
+the sub-cell centres as samples its guarantee is labelled *published* with a note that
+Thm. 2's proof rests on Lemma 1, and with other sample points (which the source does not
+cover, see the counterexample in finding 2) it is labelled *new, unproven*. Default
 chosen by the maintainer on 2026-12-07: the corrected bias.
 
 ## Known issues
 
 Problems found in the source; each is also logged in the project's literature errata.
 
-- Lemma 1 ($\|\vartheta_1\| \le L_x$) does not hold for the matrices program (13)
-  produces, and its proof does not establish it; the proof of Thm. 2 uses it (finding 2).
+- **Major.** Lemma 1 ($\|\vartheta_1\| \le L_x$) does not hold for the matrices program
+  (13) produces, and its proof does not establish it; the proof of Thm. 2 uses it, so the
+  paper's main guarantee is unproven. With samples that are not the sub-cell centres,
+  inequality (3) fails for an optimal solution of (13) (counterexample in finding 2); with
+  the centres no violation is known. ddma's default is the corrected program (R-0027).
 - Table I is not consistent with Eq. (14) and program (13) as printed (finding 3).
 - The meaning of $\eta_x$ (cell side or half-width) is ambiguous; Fig. 3 does not state the
   cell size (ddma infers $\|\eta_x\| = 0.5$, finding 1).
@@ -178,8 +212,10 @@ Problems found in the source; each is also logged in the project's literature er
   which minimiser is used, and the reach radius $\vartheta_1 (r + \bar w \tau)$ depends on
   the split unless $r + \bar w \tau$ has equal components (square cells and equal
   disturbance bounds). So different linear-programming solvers can give different
-  abstractions from the same data; each is sound under the same conditions, since each
-  minimiser satisfies the constraints. Found when porting to MATLAB: HiGHS (Python) and
+  abstractions from the same data. For the corrected program each of them is covered by
+  R-0027, which holds for every matrix that satisfies the constraints (up to the solver's
+  tolerance, which R-0027 does not cover); for the paper's program this is as unproven as
+  Thm. 2. Found when porting to MATLAB: HiGHS (Python) and
   GLPK (Octave) return the same optimal values but different matrices on the test data.
 
 ## MATLAB
@@ -198,7 +234,8 @@ their optimal values, see "Known issues"), and soundness on random disturbances.
 Registered as `ddma.symbolic.growth_bound` (corrected bias) and
 `ddma.symbolic.growth_bound.paper_bias` for the `invariant_set` task, on the simulator
 track: the method queries the sampled system at the sub-cell points and cell centres it
-chooses (`view.simulate`), with disturbances drawn by the harness, and needs the flow
+chooses (`view.simulate`; the sub-cell points are random, so the paper-bias method is
+labelled *new, unproven* there too), with disturbances drawn by the harness, and needs the flow
 bounds $L_x$, $L_w$, $\bar w$ as prior knowledge of the entry. It builds the abstraction
 on a uniform grid with the centres of the input grid as abstract inputs, then the maximal
 safety controller ({func}`ddma.growth_bound.safety_controller`: the greatest fixed point of
