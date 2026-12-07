@@ -132,6 +132,9 @@ OK_RUNS = {
     # tests/test_comparison_sampled.py has a run on a test entry)
     "ddma.symbolic.growth_bound": 1,
     "ddma.symbolic.growth_bound.paper_bias": 1,
+    # the two maze entries; the quick preset's coarse grid wins no state (vacuous runs),
+    # tests/test_comparison_reach.py runs it on a small test entry
+    "ddma.symbolic.flow_bound": 2,
 }
 
 

@@ -442,6 +442,10 @@ EVALUATION_PURPOSES = frozenset(
         "invariance-boundary",
         "invariance-margin",
         "simulator-disturbance",
+        "reach-test",
+        "reach-vertices",
+        "reach-disturbance",
+        "reach-disturbance-vertices",
     }
 )
 
@@ -1222,6 +1226,10 @@ def compare(
     return Results(tuple(runs))
 
 
+#: input points per axis of the vehicle maze entries: the 0.3 grid of the sources
+#: (Reissig et al. 2017, Sec. IX-A; Ajeleye et al. 2023 and Kazemi et al. 2024, eta_u = 0.3)
+_MAZE_INPUTS = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)
+
 #: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
 #: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 PRESETS: dict[str, dict[str, Budget]] = {
@@ -1250,6 +1258,21 @@ PRESETS: dict[str, dict[str, Budget]] = {
         "vehicle_ct_saoud": Budget(
             n_data=10_000, cells=20, n_test=20_000, options={"input_cells": 10}
         ),
+        # coarse grids: the model-based reference finds no winning state here (seconds);
+        # the full preset's grids solve the sources' problem
+        **{
+            bid: Budget(
+                n_data=2_000,
+                cells=20,
+                n_test=5_000,
+                options={
+                    "cells_per_axis": [26, 26, 17],
+                    "grid": "centred",
+                    "input_axes": [_MAZE_INPUTS, _MAZE_INPUTS],
+                },
+            )
+            for bid in ("vehicle_reach_ajeleye", "vehicle_reach_kazemi")
+        },
     },
     "full": {
         "scalar_map_tac": Budget(
@@ -1282,6 +1305,22 @@ PRESETS: dict[str, dict[str, Budget]] = {
                 "n_w_pairs": 1_000_000,
             },
         ),
+        # grid of 0.13 x 0.13 x 0.18 with cell centres on the bounds of X (as the grid of
+        # Reissig et al. 2017, Sec. IX-A, refined); the sources' inputs {0, +-0.3, +-0.6,
+        # +-0.9}^2 (input grid 0.3 in all three sources)
+        **{
+            bid: Budget(
+                n_data=20_000,
+                cells=40,
+                n_test=50_000,
+                options={
+                    "cells_per_axis": [76, 76, 41],
+                    "grid": "centred",
+                    "input_axes": [_MAZE_INPUTS, _MAZE_INPUTS],
+                },
+            )
+            for bid in ("vehicle_reach_ajeleye", "vehicle_reach_kazemi")
+        },
     },
 }
 

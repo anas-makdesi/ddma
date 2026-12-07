@@ -454,8 +454,14 @@ def test_every_builtin_method_runs_somewhere():
     """Counts the ok runs per method on the quick preset, so that a predicate that silently
     turns false (e.g. a string time check after M1.5) fails here (M0 review, finding M4)."""
     applicable = {m.name: 0 for m in cmp.methods()}
+    from ddma.comparison._core import _TASKS
+
     for b in map(cmp.sampled_entry, benchmarks.all_benchmarks()):
         for m in cmp.methods():
+            # as the harness does: the task's own check first (methods may assume it)
+            task_applies = _TASKS[m.task].applies
+            if task_applies is not None and task_applies(b) is not None:
+                continue
             if m.applies is None or m.applies(cmp.MethodView(b, m.access)) is None:
                 applicable[m.name] += 1
     expected_min = {name: 1 for name in applicable}
