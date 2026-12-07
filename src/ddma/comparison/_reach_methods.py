@@ -242,6 +242,8 @@ COMPLEXITY = Complexity(
     "componentwise one if known, else from flow bounds), reach-avoid fixed point",
     access="model",
     complexity=COMPLEXITY,
+    # 2: growth bound from ddma.symbolic (Thm. VIII.5 widened by 1e-9; PR 67)
+    version="2",
 )
 def _flow_bound_reach(view, ctx):
     from ..synthesis import reach_avoid

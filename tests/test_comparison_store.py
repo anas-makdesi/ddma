@@ -264,7 +264,7 @@ def test_full_level_keeps_the_abstraction(tmp_path):
     arrays, meta = entry.portable("grid_cells")
     assert {"enabled", "first", "last"} <= set(arrays)
     assert arrays["first"].dtype == np.uint8  # compact index boxes
-    assert meta["abstraction"] == "FlowBoundAbstraction"
+    assert meta["abstraction"] == "GridAbstraction"
 
 
 def test_scores_level_keeps_only_the_record(tmp_path):
