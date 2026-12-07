@@ -705,3 +705,17 @@ def test_maze_obstacles_and_targets():
     for _ in range(400):
         ref = core.rk4_step(lambda z, v, _w: m.vector_field(z, v), ref, us, None, h, 1)
     np.testing.assert_allclose(m.flow(xs, us, 0.3), ref, atol=1e-10)
+
+
+def test_reissig_transition_counts(repro):
+    """reproductions/tac2017_reissig.py recounts the abstraction of Reissig et al. 2017,
+    Sec. IX-A: with the bound sup_u L(u) within 0.1 % of the printed 43 288 873, with L(u)
+    within 5 % of the printed 37 266 181 when touching cells count (the source does not say
+    how it counts them; see the script)."""
+    m = repro("tac2017_reissig")
+    b = benchmarks.get("vehicle_patrol_reissig")
+    n_sup, _ = m.count(m.TOUCH, -m.TOUCH, sup_l=True)
+    assert abs(n_sup / b.reported["transitions_sup_L"] - 1) < 1e-3
+    n, cells = m.count(m.TOUCH, m.TOUCH)
+    assert abs(n / b.reported["transitions"] - 1) < 0.05
+    assert cells == 65345  # free cells when touching an obstacle counts
