@@ -48,18 +48,18 @@ def _needs(*what):
             ):
                 return "needs a bounded X and safe set (a grid or box set over them)"
         if "grid" in what:
-            n_x = b.system.n_x
+            n_x = b.n_x
             size = float(ctx_cells(b)) ** n_x
             if size > 5e6:
                 return f"state grid too large for a symbolic abstraction ({size:.1e} cells)"
         if "lower_closed" in what:
             if k.signs is None:
                 return "needs monotonicity signs"
-            s = flips(k.signs, b.system.n_x)
+            s = flips(k.signs, b.n_x)
             if s is None:
                 return "the signs admit no coordinate flips that make the system monotone"
             safe = b.spec.sets["safe"]
-            closed = np.where(s[: b.system.n_x] > 0, ~np.isfinite(safe.lo), ~np.isfinite(safe.hi))
+            closed = np.where(s[: b.n_x] > 0, ~np.isfinite(safe.lo), ~np.isfinite(safe.hi))
             if not np.all(closed):
                 return "needs a lower-closed safe set (only upper bounds, in the sign order)"
         return None
@@ -322,7 +322,7 @@ def _sym_bdm(b, ctx):
     from .. import BoundedDerivativeModel
 
     k = knowledge(b)
-    n = b.system.n_x
+    n = b.n_x
 
     def model(X, U, Xn, joint):
         return BoundedDerivativeModel.from_data(
@@ -371,7 +371,7 @@ def _sym_bdm_est(b, ctx):
     from ..core import estimated_bounds_assumptions
     from ..core._views import default_model_assumptions
 
-    n = b.system.n_x
+    n = b.n_x
     k = knowledge(b)
     X, U, Xn = ctx.data()
     opts = ctx.budget.options
@@ -421,7 +421,7 @@ def _mono_env(b, ctx):
     from ..invariance import monotone_envelope
 
     k = knowledge(b)
-    n = b.system.n_x
+    n = b.n_x
     s = flips(k.signs, n)
     X, U, Xn = ctx.data(min(ctx.budget.n_data, ctx.budget.options.get("envelope_points", 5000)))
     safe, Us = b.spec.sets["safe"], b.sets["U"]
@@ -452,7 +452,7 @@ def _emb_env(b, ctx):
     from ..invariance import embedding_envelope
 
     k = knowledge(b)
-    n = b.system.n_x
+    n = b.n_x
     X, U, Xn = ctx.data(min(ctx.budget.n_data, ctx.budget.options.get("envelope_points", 2000)))
     S = safe_box(b)
     env = embedding_envelope(

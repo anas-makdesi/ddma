@@ -104,7 +104,10 @@ with a note.
 - `safe_set_fraction` is the volume of the certified set over the volume of the safe set,
   estimated with uniform points in the safe set (when the safe set is unbounded, both within the
   safe set with its infinite bounds taken from the evaluation box). It needs only `contains`, so sets of any
-  shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler.
+  shape (cells, boxes, lower sets, zonotopes, ...) are measured with the same ruler. On
+  `lotka_volterra_2d_euler` and both `nonlinear_chain_10d` entries the safe set itself is
+  invariant under the input 0, so the fraction 1 is attainable trivially; their runs say
+  so (M1 review, finding H8).
 
 Each method also reports what only it knows: `n_samples` (data used),
 `representation_size` (cells, corners, boxes, ... in the method's own unit), the sizes of
@@ -176,8 +179,16 @@ direction (`relation_left`), its precision (`epsilon`, `delta`) and whether it i
 `two_sided`; `GuaranteeSummary.from_guarantee` fills all of it from a
 {class}`ddma.core.Guarantee`.
 
-Register a function `run(benchmark, ctx) -> Outcome`. `ctx.data()` returns the data draw
-shared by all methods on that entry; `applies` returns `None` or the reason the method
+Register a function `run(view, ctx) -> Outcome`. The view
+({class}`ddma.comparison.MethodView`) holds what a method may use of the entry: its sets,
+specification, dimensions and declared prior knowledge (`view.knowledge`), not the true
+system. `ctx.data()` returns the data draw shared by all methods on that entry; `ctx.budget`
+is the run's budget without its seed, and `ctx.rng(purpose)` refuses the purposes of the
+test points, so a method cannot regenerate them (M1 review, finding H6). A model-based
+method registers with `access="model"`: its view also has `view.system`, the true system,
+and its runs are marked `(model)` in the tables and `access` in the JSON, so data-driven
+and model-based methods are not mixed up. A benchmark or comparison may use only one track
+when that compares its methods better. `applies` returns `None` or the reason the method
 cannot run on an entry. The result only needs the capabilities of its task: here, a
 disc-shaped "invariant set" with a constant input, and a probabilistic guarantee.
 
@@ -202,7 +213,7 @@ class Disc:
     task="invariant_set",
     applies=lambda b: None if b.id == "acc2d_l4dc" else "example for acc2d_l4dc only",
 )
-def disc(benchmark, ctx):
+def disc(view, ctx):
     X, U, Xn = ctx.data(100)
     guarantee = cmp.GuaranteeSummary("specification_satisfied", confidence=0.99)
     return cmp.Outcome(guarantee, Disc([20.0, 20.0], 0.5, [0.0]), {"n_samples": len(X)}, "discs")

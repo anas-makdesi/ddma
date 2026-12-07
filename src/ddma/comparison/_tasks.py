@@ -605,6 +605,27 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     return out
 
 
+#: Entries whose safe set is itself invariant under a constant input, so the volume
+#: fraction 1 is attainable without any method (M1 review, finding H8; checked by
+#: ``tests/test_comparison.py::test_trivially_invariant_entries``). On these entries
+#: ``safe_set_fraction`` measures conservatism against a known answer.
+TRIVIALLY_INVARIANT = {
+    "lotka_volterra_2d_euler": "u = 0",
+    "nonlinear_chain_10d": "u = 0",
+    "nonlinear_chain_10d_open": "u = 0",
+}
+
+
+def _invariant_notes(b):
+    u = TRIVIALLY_INVARIANT.get(b.id)
+    if u is None:
+        return ()
+    return (
+        f"the safe set itself is invariant under the constant input {u} for every "
+        "disturbance, so safe_set_fraction 1 is attainable trivially",
+    )
+
+
 def _invariant_applies(b):
     if not is_discrete_time(b):
         return "needs a discrete-time system (no continuous-time one-step check yet)"
@@ -649,5 +670,6 @@ register_task(
         capabilities=(Membership, StaticController),
         vacuous=_invariant_vacuous,
         refuted=_invariant_refuted,
+        notes=_invariant_notes,
     )
 )
