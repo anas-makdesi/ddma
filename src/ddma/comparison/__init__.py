@@ -22,12 +22,21 @@ set, one-step invariance check). Both only use capabilities of the result (``bou
 ``contains`` and ``safe_input``), so a method with other sets, no partition or no relation
 fits; these capabilities are optional protocols (``BoxBounds``, ``Membership``,
 ``StaticController``, with ``ValueSet`` and ``ControllerProvider`` reserved for general
-models and stateful controllers). Command line: ``python -m ddma.comparison --help``.
+models and stateful controllers).
+
+Ranking: every metric with a criterion family and an order is a *criterion*
+(``criteria()``; the families, ``families()``, and the criteria are open registries:
+``register_family``, ``register_criterion``). ``Results.dominance`` compares the methods
+of one benchmark by Pareto dominance over these criteria, without weights, after a
+soundness gate (refuted or vacuous runs are listed, never ranked), within groups of runs
+(``GROUPINGS``: information track, guarantee kind, or any ``register_grouping``).
+Command line: ``python -m ddma.comparison --help``.
 """
 
 from . import _builtin, _tasks  # noqa: F401  (registers the built-in tasks and methods)
 from ._core import (
     ACCESS,
+    CRITERION_KINDS,
     EVALUATION_PURPOSES,
     PRESETS,
     BoxBounds,
@@ -35,6 +44,8 @@ from ._core import (
     Citation,
     Context,
     ControllerProvider,
+    Criterion,
+    Family,
     GuaranteeSummary,
     Membership,
     Method,
@@ -49,20 +60,39 @@ from ._core import (
     Task,
     ValueSet,
     compare,
+    criteria,
     default_budget,
+    families,
     get_method,
     methods,
     metrics,
     register,
+    register_criterion,
+    register_family,
     register_metric,
     register_task,
+    retire_criterion,
     run_method,
     tasks,
     unregister,
 )
+from ._criteria import GROUPINGS, Dominance, PairVerdict, dominance, register_grouping
 from ._knowledge import Knowledge, flips, knowledge, register_knowledge, unregister_knowledge
 
 __all__ = [
+    "CRITERION_KINDS",
+    "Criterion",
+    "Dominance",
+    "GROUPINGS",
+    "register_grouping",
+    "retire_criterion",
+    "Family",
+    "PairVerdict",
+    "criteria",
+    "dominance",
+    "families",
+    "register_criterion",
+    "register_family",
     "ACCESS",
     "EVALUATION_PURPOSES",
     "MethodContext",
