@@ -696,7 +696,10 @@ def _invariant_notes(b):
 
 def _invariant_applies(b):
     if not is_discrete_time(b):
-        return "needs a discrete-time system (no continuous-time one-step check yet)"
+        return (
+            "needs a discrete-time system, or a continuous-time one with a sampling period "
+            "(setup['tau'] or Budget.options['tau']), which the harness then samples"
+        )
     if b.spec.kind != "safety":
         return f"needs a safety specification (entry has {b.spec.kind!r})"
     problem = safe_set_problem(b)

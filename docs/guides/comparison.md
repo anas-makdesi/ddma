@@ -31,8 +31,12 @@ for every method, from the result's capabilities only:
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
-safety specification and box sets, with the safe set inside $X$ (continuous-time entries are not compared by any task
-yet). A result without the task's capabilities is reported without the task's metrics,
+safety specification and box sets, with the safe set inside $X$. A continuous-time entry
+with a sampling period (`setup["tau"]`, or `Budget.options["tau"]`) is compared through its
+sampled system: the harness replaces it by the time-$\tau$ sampled system before any
+method or task sees it (input and disturbance held constant over a period; classical
+Runge-Kutta steps unless the entry registers its own sampler with `register_sampler`), so
+the one-step checks test the sampled system, not the behaviour between samples. A result without the task's capabilities is reported without the task's metrics,
 with a note.
 
 - `mu` is the conservatism criterion of TAC 2024, Sec. V-A [makdesi2024datadriven]: the
@@ -288,8 +292,12 @@ test points (M1 review, finding H6; a convention that Python cannot enforce, not
 sandbox). A model-based
 method registers with `access="model"`: its view also has `view.system`, the true system,
 and its runs are marked `(model)` in the tables and `access` in the JSON, so data-driven
-and model-based methods are not mixed up. A benchmark or comparison may use only one track
-when that compares its methods better. `applies` returns `None` or the reason the method
+and model-based methods are not mixed up. A method that chooses where to sample (a
+black-box simulator or an experiment, as the data-driven growth bounds of
+[ajeleye2023datadriven]) registers with `access="simulator"`: its view has
+`view.simulate(x, u)`, one observed successor per state row with a disturbance the harness
+draws from the entry's noise, and its runs form the simulator track. A benchmark or
+comparison may use only one track when that compares its methods better. `applies` returns `None` or the reason the method
 cannot run on an entry. The result only needs the capabilities of its task: here, a
 disc-shaped "invariant set" with a constant input, and a probabilistic guarantee.
 

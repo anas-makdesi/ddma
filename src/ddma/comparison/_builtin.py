@@ -10,7 +10,15 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import is_discrete_time, is_static_map
-from ._core import Citation, Complexity, ComplexityStep, GuaranteeSummary, Outcome, register
+from ._core import (
+    Citation,
+    Complexity,
+    ComplexityStep,
+    GuaranteeSummary,
+    Outcome,
+    default_budget,
+    register,
+)
 from ._knowledge import flips, knowledge
 from ._tasks import safe_box
 
@@ -18,6 +26,7 @@ TAC = "makdesi2024datadriven"
 THESIS = "makdesi2023thesis"
 SYNTH = "makdesi2026synthesis"
 EMBED = "makdesi2026embeddings"
+AJELEYE = "ajeleye2023datadriven"
 
 # ----------------------------------------------------------------------------- complexity
 # Each step cites where its bound is stated (page/equation checked in the source PDF on
@@ -210,6 +219,19 @@ COMPLEXITY = {
                 "the source states no cost for the controlled case (Sec. 5); ddma searches "
                 "layer by layer and keeps only the maximal partial corners of each layer",
             ),
+        )
+    ),
+    "ddma.symbolic.growth_bound": Complexity(
+        (
+            _derived(
+                "abstraction",
+                "|Q| |P| (N + 1) simulations + |Q| |P| n_x linear programs (n_x variables, "
+                "N (N + 1) / 2 constraints each)",
+                "the source states no cost; one scenario program (13) per (cell, input), split "
+                "by rows of Theta (docs/methods/ajeleye2023.md, Complexity); N = k^n_x samples "
+                "per cell and input",
+            ),
+            _SYMBOLIC_STEPS[1],
         )
     ),
     "ddma.embedding_envelope": Complexity(
@@ -549,6 +571,115 @@ def _sym_bdm(b, ctx):
         "is new, unproven (R-0010)",
     )
     return Outcome(g, res, m, "winning cells", notes)
+
+
+def _needs_flow(b):
+    try:
+        import scipy  # noqa: F401
+    except ImportError:
+        return "needs SciPy (pip install ddma[lp])"
+    k = knowledge(b)
+    if k.flow is None:
+        return "needs Lipschitz bounds of the sampled flow (none known for this entry)"
+    period = getattr(b.time, "period", None)
+    if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
+        return "the flow bounds are for another sampling period"
+    reason = _needs("bounded", "grid")(b)
+    if reason is not None:
+        return reason
+    # one Python-level step per (cell, input): n_x small linear programs and k^n_x + 1
+    # simulations; keep the quick preset to minutes
+    budget = default_budget(b.id)
+    n_lp = budget.cells**b.n_x * int(budget.options.get("input_cells", budget.cells)) ** b.n_u
+    n_lp *= b.n_x
+    if n_lp > GROWTH_BOUND_MAX_LPS:
+        return f"too many growth-bound linear programs for the quick budget ({n_lp:.1e})"
+    return None
+
+
+#: Most linear programs (cells x inputs x n_x) the growth-bound method accepts per run.
+GROWTH_BOUND_MAX_LPS = 50_000
+
+
+def _growth_bound_run(bias):
+    def run(b, ctx):
+        from .. import RectangularPartition
+        from ..growth_bound import (
+            LipschitzBounds,
+            build_growth_bound_abstraction,
+            safety_controller,
+        )
+
+        F = knowledge(b).flow
+        Xs, Us = b.sets["X"], b.sets["U"]
+        opts = ctx.budget.options
+        cells = ctx.budget.cells
+        Xp = RectangularPartition.uniform(Xs.lo, Xs.hi, np.full(b.n_x, cells))
+        Up = RectangularPartition.uniform(
+            Us.lo, Us.hi, np.full(b.n_u, int(opts.get("input_cells", cells)))
+        )
+        lo, hi = Up.cell_boxes(np.arange(Up.n_cells))
+        inputs = (lo + hi) / 2  # abstract inputs: centres of the input grid
+        L = LipschitzBounds(F.L_x, F.L_w, origin="given" if F.certified else "estimated")
+        k = int(opts.get("subcells", 3))
+        abst = build_growth_bound_abstraction(
+            b.simulate, Xp, inputs, F.w_bar, F.tau, L, k, bias=bias,
+            rng=ctx.rng("growth-bound-samples"),
+        )  # fmt: skip
+        S = safe_box(b)
+        ctrl = safety_controller(abst, S.lo, S.hi)
+        n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1)
+        metrics = {
+            "n_samples": n_sim,
+            "representation_size": int(ctrl.domain.sum()),
+            "n_abstract_states": abst.n_states,
+            "n_abstract_inputs": abst.n_inputs,
+            "n_transitions": abst.n_transitions(),
+        }
+        notes = (
+            f"{abst.n_samples} simulator queries per (cell, input) plus the cell centre; "
+            f"Lipschitz bounds of the flow: {F.origin}",
+        )
+        if not abst.enabled.any():
+            notes += (
+                "every (cell, input) pair is disabled: the reach box of the growth bound "
+                "leaves the state set (mean radius "
+                + ", ".join(f"{r:.3g}" for r in abst.reach.reshape(-1, b.n_x).mean(axis=0))
+                + ")",
+            )
+        return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+
+    return run
+
+
+for _name, _bias, _desc in (
+    (
+        "ddma.symbolic.growth_bound",
+        "corrected",
+        "data-driven growth bounds (Ajeleye et al. 2023) with ddma's corrected bias, "
+        "feedback refinement abstraction, maximal safety controller",
+    ),
+    (
+        "ddma.symbolic.growth_bound.paper_bias",
+        "paper",
+        "data-driven growth bounds (Ajeleye et al. 2023) with the bias of its Eq. (14), "
+        "feedback refinement abstraction, maximal safety controller",
+    ),
+):
+    register(
+        _name,
+        complexity=COMPLEXITY["ddma.symbolic.growth_bound"],
+        task="invariant_set",
+        applies=_needs_flow,
+        sources=[Citation(AJELEYE, "Sec. III, Thm. 2, Alg. 1")],
+        parameters={
+            "bias": _bias,
+            "subcells": "options, default 3 per axis (N = 3^n_x samples per cell and input)",
+            "inputs": "centres of the input grid (options input_cells, else cells per axis)",
+        },
+        description=_desc,
+        access="simulator",
+    )(_growth_bound_run(_bias))
 
 
 def _needs_scipy(b):

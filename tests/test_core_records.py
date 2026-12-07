@@ -454,12 +454,17 @@ def test_every_builtin_method_runs_somewhere():
     """Counts the ok runs per method on the quick preset, so that a predicate that silently
     turns false (e.g. a string time check after M1.5) fails here (M0 review, finding M4)."""
     applicable = {m.name: 0 for m in cmp.methods()}
-    for b in benchmarks.all_benchmarks():
+    for b in map(cmp.sampled_entry, benchmarks.all_benchmarks()):
         for m in cmp.methods():
             if m.applies is None or m.applies(cmp.MethodView(b, m.access)) is None:
                 applicable[m.name] += 1
     expected_min = {name: 1 for name in applicable}
     expected_min["ddma.monotone_envelope"] = 0  # no quick entry has a lower-closed safe set
+    # no shipped entry has flow bounds and a bounded safe set yet (the sampled
+    # vehicle-following entry has flow bounds, but its safe set is unbounded in distance);
+    # tests/test_comparison_sampled.py runs them on a test entry
+    expected_min["ddma.symbolic.growth_bound"] = 0
+    expected_min["ddma.symbolic.growth_bound.paper_bias"] = 0
     for name, n in applicable.items():
         assert n >= expected_min[name], f"{name} applies to no benchmark"
 
