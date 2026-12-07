@@ -9,7 +9,7 @@ function theta = fit_growth_matrix(X, Xp, w_bar, tau, varrho, d, theta_max)
 %       |x'_l - x'_l'| + varrho <= Theta (max(|x_l - x_l'| - 2 d 1, 0) + w_bar tau).
 %   d = 0 is the paper's program (Ajeleye, Lavaei and Zamani, L-CSS 2023, Eq. (13));
 %   d > 0 (bias 'corrected') replaces |x_l - x_l'| by a lower bound over the two sub-cells
-%   (new, unproven, docs/methods/ajeleye2023.md). Row i of Theta appears only in row i of
+%   (new, unproven (R-0027), docs/methods/ajeleye2023.md). Row i of Theta appears only in row i of
 %   the constraints, so the program is solved as n linear programs with n variables each
 %   (derived in ddma, not stated in the paper), with linprog (MATLAB) or glpk (Octave).
 %   Error 'ddma:fit_growth_matrix' if a row is infeasible (e.g. w_bar tau = 0 with
