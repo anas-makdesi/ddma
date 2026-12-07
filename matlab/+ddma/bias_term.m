@@ -6,7 +6,7 @@ function v = bias_term(L_x, L_w, d, w_bar, kind)
 %   L-CSS 2023, Eq. (14), with the norm the Lipschitz constants are stated in).
 %   kind = 'corrected': 2 (L_x d + 2 L_w ||w_bar||_inf) 1; the remaining part, 2 d Theta 1,
 %   depends on Theta and enters the program itself (ddma.fit_growth_matrix with d > 0).
-%   The corrected bias is new, unproven (docs/methods/ajeleye2023.md).
+%   The corrected bias is new, unproven (R-0027; docs/methods/ajeleye2023.md).
 %   Same as the Python ddma.growth_bound.bias_term.
 if nargin < 5 || isempty(kind), kind = 'paper'; end
 lam = max(abs(w_bar(:)));
