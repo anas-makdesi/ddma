@@ -154,7 +154,8 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   M3.2). **Done** in [#41](https://github.com/anas-makdesi/ddma/pull/41) (`has()` and
   `capabilities()`, `discretize(tau)`, relation-kind hooks for δ, refinement and the
   falsifier, the partition protocol in the cell witness, open benchmark records).
-- **Theory labels** (maintainer's answers, 2026-12-07). Done in the next PR: reach-avoid on
+- **Theory labels** (maintainer's answers, 2026-12-07). **Done** in
+  [#48](https://github.com/anas-makdesi/ddma/pull/48): reach-avoid on
   ddma's cells and static refinement through ddma's cells rest on published results (thesis
   Thm. 3 and Prop. 15, Tabuada 2009 Thm. 6.10) with elementary steps; R-0013 and R-0014
   stay new only for other witnesses; R-0015 and R-0016 are retired as known or elementary

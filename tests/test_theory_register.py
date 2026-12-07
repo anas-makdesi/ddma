@@ -146,9 +146,10 @@ def test_every_guarantee_label_matches_the_register(guarantees):
         seen |= ids
     # the scenarios above reach the IDs the code uses
     assert {"R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0008"} <= seen
-    assert {"R-0010", "R-0011", "R-0017"} <= seen
-    # ddma's own cells: static refinement and reach-avoid rest on published results only
-    assert not {"R-0013", "R-0014"} & seen
+    # R-0013: static refinement on abstractions that are not the thesis Thm. 3 chain (models)
+    assert {"R-0010", "R-0011", "R-0013", "R-0017"} <= seen
+    # reach-avoid on ddma's cells rests on published results only
+    assert "R-0014" not in seen
     assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024"} <= seen
 
 

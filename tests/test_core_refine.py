@@ -199,6 +199,17 @@ def test_static_refinement_through_another_witness_is_new():
     assert rc.guarantee.results == ("R-0004", "R-0013") and "R-0013" in rc.guarantee.note
 
 
+def test_cells_asserted_by_hand_stay_new(example):
+    """ddma's cell witness and interface, but a relation asserted by hand (not the thesis
+    Thm. 3 chain): an alternating simulation only gives some answering input, so R-0013."""
+    a = example["a"]
+    g = Guarantee(RelationHolds(a.relation), sources=(Citation("tabuada2009verification"),))
+    ab = Abstraction(a.concrete, a.abstract, a.relation, (g,), Method("user"))
+    rc = refine(example["ctrl"], ab)
+    assert rc.static and rc.guarantee.status == "new_unproven"
+    assert rc.guarantee.results == ("R-0004", "R-0013")
+
+
 def test_refine_refuses_relations_that_do_not_transfer_control(example):
     with pytest.raises(TypeError):
         refine(example["ctrl"], object())

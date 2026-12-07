@@ -18,9 +18,10 @@ function rc = refine(ctrl, a)
 %
 %   rc fields: type 'refined_controller', static, abstraction, guarantee (claim
 %   'closed_loop_simulated', Tabuada 2009, Prop. 8.7, Prop. 6.3, Prop. 4.9 (R-0004); when
-%   static through ddma's cells (witness cell_membership, interface cell_inputs, a.abstract
-%   the T_symb of ddma.as_abstraction) the proof of thesis Thm. 3 covers every u in U_p
-%   [elementary]; static through another witness: new, unproven (R-0013)), and handles
+%   static through ddma's cells (witness cell_membership, interface cell_inputs on the grids
+%   of a.abstract, the T_symb of ddma.as_abstraction, and a guarantee of thesis Thm. 3,
+%   R-0002, in a.guarantees) the proof of thesis Thm. 3 covers every u in the half-open
+%   cell U_p [elementary]; static otherwise: new, unproven (R-0013)), and handles
 %     m = rc.start(x)                 first memory: a related abstract initial state
 %                                     ([] when static)
 %     [u, ua] = rc.choose(x, m, pick) concrete input and the abstract input it answers
@@ -86,9 +87,7 @@ end
 static = isfield(r.witness, 'abstract_state');
 src = {ddma.citation(TAB, 'Prop. 8.7, Sec. 8.2'), ddma.citation(TAB, 'Def. 6.1, Prop. 6.3'), ...
        ddma.citation(TAB, 'Prop. 4.9')};
-cells = static && strcmp(r.witness.name, 'cell_membership') && ~isempty(r.interface) && ...
-    strcmp(r.interface.name, 'cell_inputs') && isfield(a.abstract, 'class') && ...
-    strcmp(a.abstract.class, 'GridFiniteSystem');
+cells = static && ddma_cells(a, r);
 if cells
     g = ddma.guarantee(ddma.claim('closed_loop_simulated'), 'sources', ...
         [src, {ddma.citation('makdesi2023thesis', 'Thm. 3 and its proof')}], ...
@@ -213,5 +212,39 @@ m = pick_state(r.witness, allowed, xn, a.abstract.successors(m, ua));
 if isempty(m)
     error('ddma:refine', ['no abstract successor is related to the measured concrete ' ...
         'state: the relation does not hold here (a counterexample to condition 3)']);
+end
+end
+
+function ok = ddma_cells(a, r)
+% ddma's own cells as thesis Thm. 3 builds them (Python refinement._ddma_cells): cell witness
+% and cell inputs on the grids of T_symb, and the relation guarantee of thesis Thm. 3
+% (R-0002) in the chain. A hand-asserted alternating simulation only gives some answering
+% input (Tabuada 2009, Def. 4.19), so it falls back to R-0013.
+ok = false;
+if ~strcmp(r.witness.name, 'cell_membership') || isempty(r.interface) || ...
+        ~strcmp(r.interface.name, 'cell_inputs') || ~isfield(a.abstract, 'class') || ...
+        ~strcmp(a.abstract.class, 'GridFiniteSystem')
+    return
+end
+if ~isfield(a.abstract, 'state_space') || ~isfield(a.abstract, 'input_space') || ...
+        prod(r.witness.shape) ~= a.abstract.state_space.n || ...
+        prod(r.interface.shape) ~= a.abstract.input_space.n
+    return
+end
+for k = 1:numel(a.guarantees)
+    G = ddma.internal.guarantee_chain(a.guarantees{k});
+    for j = 1:numel(G)
+        g = G{j};
+        if ~strcmp(g.claim.kind, 'relation_holds') || ~any(strcmp(g.results, 'R-0002'))
+            continue
+        end
+        for s = 1:numel(g.sources)
+            c = g.sources{s};
+            if strcmp(c.key, 'makdesi2023thesis') && strncmp(c.location, 'Thm. 3', 6)
+                ok = true;
+                return
+            end
+        end
+    end
 end
 end

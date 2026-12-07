@@ -201,9 +201,10 @@ def _model_guarantee_of(model) -> Guarantee:
         return Guarantee(
             ModelContainment(),
             sources=(Citation(BELTA, "App. A.3, Eq. (A.4)"),),
-            note="exact successor box of a linear system over a box: the image of a box under "
+            note="successor box of a linear system over a box: the image of a box under "
             "an affine map is the hull of the vertex images, so each coordinate ranges over "
-            "centre +- |A| r_x + |B| r_u + |E| r_w [elementary]",
+            "centre +- |A| r_x + |B| r_u + |E| r_w [elementary; degenerate or unbounded "
+            "boxes by the same coordinate-wise argument]; rounding is not directed",
         )
     return Guarantee(
         ModelContainment(),

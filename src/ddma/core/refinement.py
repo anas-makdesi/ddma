@@ -30,11 +30,13 @@ abstraction) needs every input the interface returns to answer :math:`u_a`; in g
 controller that sees :math:`x_c` only through :math:`h(x_c)` is not correct (Reissig et al.
 2017, Example IV.1). For ddma's own cells (witness :class:`~ddma.core.CellMembership`,
 interface :class:`~ddma.core.CellInputs`, on the partitions of the
-:class:`ddma.SymbolicAbstraction` that built the abstract system) the proof of thesis Thm. 3
-shows that every :math:`u \\in U_p` answers :math:`p` [elementary step on published results,
-theory register R-0004], which is also why :class:`ddma.Controller` is correct. For any other
-functional witness the static case is new, unproven (R-0013), and its guarantee is marked
-``new_unproven``.
+:class:`ddma.SymbolicAbstraction` that built the abstract system, with the relation and its
+thesis Thm. 3 guarantee from :meth:`ddma.SymbolicAbstraction.as_abstraction`) the proofs of
+thesis Thm. 3 and Prop. 15 show that every :math:`u` in the half-open cell :math:`U_p`
+answers :math:`p` [elementary step on published results, theory register R-0004], which is
+also why :class:`ddma.Controller` is correct. For any other functional witness, or a
+relation asserted by hand, the static case is new, unproven (R-0013), and its guarantee is
+marked ``new_unproven``.
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ import numpy as np
 from .abstractions import Abstraction
 from .capability import has
 from .dynamics import FiniteDynamics
-from .guarantees import Citation, ClosedLoopSimulated, Guarantee
+from .guarantees import Citation, ClosedLoopSimulated, Guarantee, RelationHolds
 from .relations import (
     CellInputs,
     CellMembership,
@@ -290,20 +292,37 @@ def _as_abstract_controller(controller):
 
 
 def _ddma_cells(abstraction, relation) -> bool:
-    """True when ``relation`` relates states to ddma's own cells: witness
-    :class:`~ddma.core.CellMembership` and interface :class:`~ddma.core.CellInputs` on the
-    state and input partitions of the :class:`ddma.SymbolicAbstraction` that built the
-    abstract system (so the proof of thesis Thm. 3 applies to every input of a cell)."""
+    """True when ``relation`` relates states to ddma's own cells as thesis Thm. 3 builds them:
+    witness :class:`~ddma.core.CellMembership` and interface :class:`~ddma.core.CellInputs` on
+    the state and input partitions of the :class:`ddma.SymbolicAbstraction` that built the
+    abstract system, and the abstraction's guarantees contain the relation guarantee of thesis
+    Thm. 3 (R-0002) for this witness, as :meth:`ddma.SymbolicAbstraction.as_abstraction`
+    gives it. Only then does the proof of thesis Thm. 3 show that every input of the
+    (half-open) cell :math:`U_p` answers :math:`p`; an alternating simulation asserted
+    by hand gives only some answering input (Tabuada 2009, Def. 4.19)."""
     from .. import SymbolicAbstraction
 
     symb = getattr(abstraction.abstract, "abstraction", None)
-    return (
+    if not (
         isinstance(symb, SymbolicAbstraction)
         and isinstance(relation.witness, CellMembership)
         and isinstance(relation.interface, CellInputs)
         and relation.witness.partition is symb.X
         and relation.interface.partition is symb.U
-    )
+    ):
+        return False
+    for top in abstraction.guarantees:
+        for g in top.chain():
+            rel = getattr(g.claim, "relation", None)
+            if (
+                isinstance(g.claim, RelationHolds)
+                and rel is not None
+                and rel.witness is relation.witness
+                and "R-0002" in g.results
+                and any(c.key == THESIS and c.location.startswith("Thm. 3") for c in g.sources)
+            ):
+                return True
+    return False
 
 
 def refine(controller, abstraction: Abstraction) -> RefinedController:

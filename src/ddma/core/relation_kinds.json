@@ -120,7 +120,7 @@
           "location": "Def. 3, Prop. 1, Thm. 1, Thm. 2 and the text after it"
         }
       ],
-      "transfer_conditions": "lower-closed specifications only. Abstract on the left (control): a controller for T_a with inputs in U_c that enforces phi refines to one for T_c that enforces Omega_eps(phi) (Saoud et al. 2026, Thm. 1). Concrete on the left (negative, lower abstraction): if no controller for T_a enforces Omega_eps(phi), then no controller for T_c with inputs in U_a enforces phi (Thm. 1 with the roles swapped; for the lower-sparse abstraction U_a = U_L). The text after Thm. 2 (eps = 0) states the negative answer without the input condition; ddma keeps both conditions until a proof removes them",
+      "transfer_conditions": "lower-closed specifications only. Abstract on the left (control): a controller for T_a whose inputs lie in the input set of T_c (Saoud's U_c in U_1) and that enforces phi refines to one for T_c that enforces Omega_eps(phi) (Saoud et al. 2026, Thm. 1). Concrete on the left (negative, lower abstraction): if no controller for T_a enforces Omega_eps(phi), then no controller for T_c whose inputs lie in the input set of T_a enforces phi (Thm. 1 with the roles swapped; for the lower-sparse abstraction that set is U_L). Controllers in Saoud's sense; Assumption 2 and all inputs enabled (Sec. II-A). The text after Thm. 2 (eps = 0) states the negative answer without the input condition; ddma keeps both conditions until a proof removes them",
       "results": [
         "R-0009"
       ],

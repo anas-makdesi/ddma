@@ -539,8 +539,10 @@ every state (Sec. II-A); ddma's $T_{\text{sys}}$ and $T_{\text{symb}}$ disable i
 must be handled before Thm. 1 or Prop. 1 is applied to them. *Lower abstraction:* with the
 concrete system on the left, $T_c \preccurlyeq^{\varepsilon}_u T_a$, Thm. 1 with the roles
 swapped gives the negative answer only in this form: if no controller for $T_a$ enforces
-$\Omega_\varepsilon(\varphi)$, then no controller for $T_c$ **whose inputs lie in $U_a$**
-enforces $\varphi$ (for the lower-sparse abstraction $L_\Sigma$, $U_a = U_L$, a finite set).
+$\Omega_\varepsilon(\varphi)$, then no controller for $T_c$ **whose inputs lie in the input
+set $U_a$ of $T_a$** enforces $\varphi$ (for the lower-sparse abstraction $L_\Sigma$, $U_a =
+U_L$, a finite set); controllers are meant in Saoud et al.'s sense, under their Assumption 2
+and with every input enabled.
 The text after Saoud et al. 2026, Thm. 2 (where $\varepsilon = 0$) states the conclusion
 without the input condition; whether monotonicity removes it is open, so ddma states both
 conditions ([R-0009](../theory/R-0009.md)). *Composition:* $T_3 \preccurlyeq^{\varepsilon_2}_u T_2$ and
@@ -755,8 +757,10 @@ abstraction, with the concrete system on the left, only transfers the negative a
 functional witness $h$ the refined controller can be static, with no copy of $T_a$, when every
 input the interface returns answers $u_a$ at $(x_c, h(x_c))$. A controller that sees $x_c$
 only through $h(x_c)$ is not correct for every alternating simulation (Reissig et al. 2017,
-Example IV.1). For ddma's own cells (witness $q(x)$, interface $U_p$) it is: the proof of
-thesis Thm. 3 shows that every $u \in U_p$ answers $p$ at every $x \in X_q$, so the copy of
+Example IV.1). For ddma's own cells (witness $q(x)$, interface $U_p$) of the abstraction of
+thesis Thm. 3 ({meth}`~ddma.SymbolicAbstraction.as_abstraction`) it is: the proofs of thesis
+Thm. 3 and Prop. 15 show that every $u$ in the half-open cell $U_p$ answers $p$ at every
+$x \in X_q$, so the copy of
 $T_a$ is always in state $q(x_c)$ **[elementary]**, and the guarantee of `refine` is then as
 proven as the abstraction's ([R-0004](../theory/R-0004.md)); this is also why
 {class}`~ddma.Controller` is correct. For other functional witnesses the static case is
