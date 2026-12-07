@@ -8,20 +8,64 @@ Estimated metrics are Monte Carlo estimates with ``Budget.n_test`` points.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import numpy as np
 
 from ..core import Box, is_discrete_time, is_static_map
 from ._core import (
     BoxBounds,
+    Family,
     Membership,
     Metric,
     Outcome,
     StaticController,
     Task,
+    register_family,
     register_metric,
     register_task,
 )
+
+# The six starting families of the criteria decision doc (D3, accepted 2026-12-07); the
+# set is open: register_family adds more.
+for _f in (
+    Family(
+        "soundness",
+        "whether the claimed guarantee survives the harness's checks; a gate: a refuted or "
+        "vacuous run is reported but never ranked",
+        gate=True,
+    ),
+    Family("guarantee", "strength of the claimed guarantee (kind, relation, parameters)"),
+    Family("coverage", "how much of the domain the result says something about"),
+    Family("tightness", "how conservative the result is where it says something"),
+    Family("outcome", "how well the result serves the task (safe set size, robustness)"),
+    Family("cost", "resources used: data, time, memory, size of the result"),
+):
+    register_family(_f)
+
+#: Family and kind of each built-in metric, and tie tolerances. Timings within 20 % (or
+#: 10 ms) of each other count as a tie: one wall-time measurement varies by about that
+#: much between runs. The 20 % and 10 ms are a proposal (new, no source). Timings are soft
+#: criteria (maintainer, 2026-12-07: noisy, not fully trusted; compared by their mean).
+_TAGS = {
+    "n_samples": dict(family="cost", kind="cost"),
+    "runtime_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
+    "query_time_s": dict(family="cost", kind="cost", rtol=0.2, atol=0.01, soft=True),
+    "representation_size": dict(family="cost", kind="representation"),
+    "n_abstract_states": dict(family="cost", kind="representation"),
+    "n_abstract_inputs": dict(family="cost", kind="representation"),
+    "n_transitions": dict(family="cost", kind="representation"),
+    "bounded_fraction": dict(family="coverage", kind="semantic"),
+    "mu": dict(family="tightness", kind="semantic"),
+    "soundness_rate": dict(family="soundness", kind="semantic"),
+    "soundness_rate_vertices": dict(family="soundness", kind="semantic"),
+    "safe_set_fraction": dict(family="outcome", kind="semantic"),
+    "invariance_violation_rate": dict(family="soundness", kind="semantic"),
+    "invariance_violation_rate_boundary": dict(family="soundness", kind="semantic"),
+    "invariance_violation_rate_boundary_vertices": dict(family="soundness", kind="semantic"),
+    "disturbance_margin": dict(family="outcome", kind="semantic"),
+    "invariance_violation_rate_vertices": dict(family="soundness", kind="semantic"),
+}
 
 # Metrics reported by methods themselves (the harness adds runtime_s).
 for _m in (
@@ -137,7 +181,7 @@ for _m in (
         True,
     ),
 ):
-    register_metric(_m)
+    register_metric(replace(_m, **_TAGS.get(_m.name, {})))
 
 
 # ----------------------------------------------------------------------------- disturbances

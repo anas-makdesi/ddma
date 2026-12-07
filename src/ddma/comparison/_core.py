@@ -168,13 +168,51 @@ class GuaranteeSummary:
         return s + ")"
 
 
+#: Kinds of criterion (the criteria decision doc, Principle "Label the criterion type"):
+#: ``semantic`` depends only on the behaviour of the result (two results with the same
+#: behaviour tie), ``representation`` on its data structure, ``cost`` on the resources used.
+CRITERION_KINDS = ("semantic", "representation", "cost")
+
+
+@dataclass(frozen=True)
+class Family:
+    """A family of criteria (soundness, tightness, cost, ...); the set of families is open
+    (:func:`register_family`).
+
+    ``gate=True`` marks a family whose criteria decide whether a run may be ranked at all
+    (soundness: a refuted run is reported but never ranked) instead of being traded against
+    the other criteria.
+    """
+
+    name: str
+    description: str
+    gate: bool = False
+
+
 @dataclass(frozen=True)
 class Metric:
-    """A quantity reported by the harness.
+    """A quantity reported by the harness; with a family and an order it is a *criterion*
+    used to rank methods (:meth:`Results.dominance`).
 
-    ``better`` is ``"lower"``, ``"higher"`` or ``None`` (no order: a count or a property).
-    ``estimated`` marks a Monte Carlo estimate (it then depends on ``Budget.n_test`` and
-    the seed).
+    - ``better``: ``"lower"``, ``"higher"`` or ``None`` (no order: a count or a property).
+    - ``estimated``: a Monte Carlo estimate (it then depends on ``Budget.n_test`` and the
+      seed).
+    - ``family``: name of a registered :class:`Family` (``""``: a plain metric, never
+      ranked).
+    - ``kind``: one of :data:`CRITERION_KINDS` (``""`` for a plain metric).
+    - ``rtol``, ``atol``: two values ``a``, ``b`` count as a tie when
+      ``|a - b| <= max(atol, rtol * max(|a|, |b|))`` (for noisy quantities such as times).
+    - ``order``: for values that are only partially ordered (an ordinal guarantee
+      strength, a pair (epsilon, confidence), ...): ``order(a, b)`` returns ``1`` if ``a``
+      is better, ``-1`` if worse, ``0`` if equal and ``None`` if incomparable. It replaces
+      ``better`` (and the tolerances) when given.
+    - ``soft``: a criterion that is not fully trusted (a noisy measurement such as a wall
+      time). Over several seeds it compares means, and a dominance verdict that holds
+      only because of soft criteria is marked as such (:class:`PairVerdict`).
+
+    A metric is *ranked* (:attr:`ranked`) when its family is not a gate and it has an
+    order. Which metrics a run has is decided by its task, from the capabilities of the
+    result, so a criterion only compares the runs that report it.
     """
 
     name: str
@@ -182,6 +220,50 @@ class Metric:
     unit: str = ""
     better: str | None = None
     estimated: bool = False
+    family: str = ""
+    kind: str = ""
+    rtol: float = 0.0
+    atol: float = 0.0
+    order: Callable[[Any, Any], int | None] | None = None
+    soft: bool = False
+
+    def __post_init__(self):
+        if self.better not in (None, "lower", "higher"):
+            raise ValueError(f"metric {self.name!r}: better must be 'lower', 'higher' or None")
+        if self.kind and self.kind not in CRITERION_KINDS:
+            raise ValueError(f"metric {self.name!r}: kind must be one of {CRITERION_KINDS}")
+        if self.rtol < 0 or self.atol < 0:
+            raise ValueError(f"metric {self.name!r}: tolerances must be >= 0")
+
+    @property
+    def ranked(self) -> bool:
+        """Whether the metric is a criterion of the dominance relation."""
+        fam = _FAMILIES.get(self.family)
+        return (
+            fam is not None and not fam.gate and (self.better is not None or self.order is not None)
+        )
+
+    def compare(self, a, b) -> int | None:
+        """``1`` if value ``a`` is better than ``b``, ``-1`` if worse, ``0`` if they tie,
+        ``None`` if incomparable (or the metric has no order)."""
+        if self.order is not None:
+            return self.order(a, b)
+        if self.better is None:
+            return None
+        a, b = float(a), float(b)
+        if math.isnan(a) or math.isnan(b):
+            return None
+        if a == b:
+            return 0
+        if math.isfinite(a) and math.isfinite(b):
+            if abs(a - b) <= max(self.atol, self.rtol * max(abs(a), abs(b))):
+                return 0
+        s = 1 if a > b else -1
+        return s if self.better == "higher" else -s
+
+
+#: A criterion is a :class:`Metric` with a family (criteria decision doc, D3).
+Criterion = Metric
 
 
 @dataclass(frozen=True)
@@ -510,8 +592,10 @@ class Run:
 
     ``status`` is ``"ok"``, ``"not_applicable"`` or ``"error"`` (``message`` says why).
     ``metrics`` merges the method's own metrics, the task's metrics and ``runtime_s`` (wall
-    time of the method's run function, without the evaluation). ``missing`` names the
-    task capabilities the result lacks (the run is then vacuous, without task metrics).
+    time of the method's run function, without the evaluation; the mean over
+    ``Budget.options["timing_repeats"]`` runs on the same data when that is above 1).
+    ``missing`` names the task capabilities the result lacks (the run is then vacuous,
+    without task metrics).
     """
 
     method: str
@@ -622,11 +706,35 @@ def _plain(v):
 _METHODS: dict[str, Method] = {}
 _TASKS: dict[str, Task] = {}
 _METRICS: dict[str, Metric] = {}
+_FAMILIES: dict[str, Family] = {}
 
 
-def register_metric(metric: Metric) -> Metric:
-    """Add a metric to the table of known metrics (names are unique)."""
-    if metric.name in _METRICS and _METRICS[metric.name] != metric:
+def register_family(family: Family) -> Family:
+    """Add a criterion family (names are unique). The built-in families are ``soundness``
+    (a gate), ``guarantee``, ``coverage``, ``tightness``, ``outcome`` and ``cost``; any
+    package may add its own."""
+    if family.name in _FAMILIES and _FAMILIES[family.name] != family:
+        raise ValueError(f"family {family.name!r} is already registered differently")
+    _FAMILIES[family.name] = family
+    return family
+
+
+def families() -> dict[str, Family]:
+    """Registered criterion families by name."""
+    return dict(_FAMILIES)
+
+
+def register_metric(metric: Metric, *, replace_existing: bool = False) -> Metric:
+    """Add a metric (or criterion) to the table of known metrics (names are unique; with
+    ``replace_existing`` a metric of the same name is replaced, e.g. to change a
+    criterion's family, order or tolerances); its family, if any, must be registered
+    first."""
+    if metric.family and metric.family not in _FAMILIES:
+        raise ValueError(
+            f"metric {metric.name!r}: unknown family {metric.family!r}; "
+            f"known: {sorted(_FAMILIES)} (register_family adds one)"
+        )
+    if metric.name in _METRICS and _METRICS[metric.name] != metric and not replace_existing:
         raise ValueError(f"metric {metric.name!r} is already registered differently")
     _METRICS[metric.name] = metric
     return metric
@@ -735,6 +843,27 @@ def metrics() -> dict[str, Metric]:
     return dict(_METRICS)
 
 
+#: Same as :func:`register_metric` (a criterion is a metric with a family).
+register_criterion = register_metric
+
+
+def retire_criterion(name: str) -> Metric:
+    """Stop ranking by criterion ``name``: it stays a reported metric, without a family
+    (so tables and old results still show it). Returns the retired record; register it
+    again (``replace_existing=True``) to restore it. A metric a task still lists cannot
+    be removed, only retired."""
+    old = _METRICS[name]
+    if not old.ranked:
+        raise ValueError(f"metric {name!r} is not a ranked criterion")
+    _METRICS[name] = replace(old, family="", kind="")
+    return old
+
+
+def criteria() -> dict[str, Metric]:
+    """Registered ranked criteria by name (:attr:`Metric.ranked`)."""
+    return {k: m for k, m in _METRICS.items() if m.ranked}
+
+
 # ----------------------------------------------------------------------------- runner
 
 
@@ -781,6 +910,15 @@ def run_method(
         t0 = time.perf_counter()
         out = method.run(view, MethodContext(context))
         dt = time.perf_counter() - t0
+        repeats = int(budget.options.get("timing_repeats", 1))
+        if repeats > 1:
+            # wall time is noisy: run again on the same data and keep the mean (the
+            # result of the first run is the one evaluated)
+            for _ in range(repeats - 1):
+                t0 = time.perf_counter()
+                method.run(view, MethodContext(context))
+                dt += time.perf_counter() - t0
+            dt /= repeats
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
         values = dict(out.metrics)
@@ -930,6 +1068,10 @@ def default_budget(benchmark_id: str, preset: str = "quick") -> Budget:
 
 # ----------------------------------------------------------------------------- results
 
+#: Default grouping of :meth:`Results.dominances`: information track and guarantee kind
+#: (names of :data:`ddma.comparison.GROUPINGS`).
+DEFAULT_GROUPING = ("track", "guarantee")
+
 
 @dataclass(frozen=True)
 class Results:
@@ -952,10 +1094,12 @@ class Results:
         return [r.as_dict() for r in self.runs]
 
     def to_json(self, path=None, **meta) -> str:
-        """JSON of every run (written to ``path`` if given); ``meta`` adds top-level fields."""
+        """JSON of every run and of the dominance relations (:meth:`dominances`), written
+        to ``path`` if given; ``meta`` adds top-level fields."""
         import json
 
-        text = json.dumps({**meta, "runs": self.as_dicts()}, indent=2)
+        doms = [d.as_dict() for d in self.dominances()]
+        text = json.dumps({**meta, "runs": self.as_dicts(), "dominance": doms}, indent=2)
         if path is not None:
             from pathlib import Path
 
@@ -1002,21 +1146,105 @@ class Results:
             rows.append([shown, *[_cell([r.metrics.get(c) for r in rs]) for c in columns], label])
         return header, rows
 
+    def dominance(self, task: str, benchmark: str, *, group_by: Sequence = DEFAULT_GROUPING, **kw):
+        """The Pareto dominance relation of the methods of ``task`` on ``benchmark``
+        (:func:`ddma.comparison.dominance`; keywords ``criteria``, ``kinds``, ``include``,
+        ``group`` are passed on). Raises ``ValueError`` if the ok runs fall in several
+        groups of ``group_by`` (see :meth:`dominances`): pass ``include=`` to pick one,
+        ``group_by=()`` to rank them together, or call :meth:`dominances`."""
+        from ._criteria import dominance, group_key
+
+        if group_by and kw.get("include") is None:
+            key = group_key(group_by)
+            labels = {key(r) for r in self.ok(task) if r.benchmark == benchmark}
+            if len(labels) > 1:
+                raise ValueError(
+                    f"the runs fall in several groups {sorted(labels)}; pass include=, "
+                    "group_by=() or use dominances()"
+                )
+        return dominance(self.runs, task, benchmark, **kw)
+
+    def dominances(self, *, group_by: Sequence = DEFAULT_GROUPING, **kw) -> list:
+        """One :class:`~ddma.comparison.Dominance` per (task, benchmark) pair with ok runs
+        and per group of ok runs: ``group_by`` names groupings of
+        :data:`ddma.comparison.GROUPINGS` (``"track"``, ``"guarantee"``, or one added
+        with :func:`~ddma.comparison.register_grouping`) and/or functions of a run;
+        methods are ranked only within their group. A pair whose ok runs all fall in one
+        group is not split. ``group_by=()`` ranks all methods together. By default
+        (:data:`DEFAULT_GROUPING`) methods that see the true system are ranked apart from
+        data-driven ones, and deterministic, probabilistic and conditional claims apart
+        from each other."""
+        from ._criteria import dominance, group_key
+
+        key = group_key(group_by)
+        out = []
+        pairs = list(dict.fromkeys((r.task, r.benchmark) for r in self.ok()))
+        for t, b in pairs:
+            ok = [r for r in self.ok(t) if r.benchmark == b]
+            labels = list(dict.fromkeys(key(r) for r in ok)) if group_by else []
+            if len(labels) <= 1:
+                out.append(dominance(self.runs, t, b, **kw))
+                continue
+            for i, lab in enumerate(labels):
+                # methods with no ok run belong to no group: list them with the first
+                out.append(
+                    dominance(
+                        self.runs,
+                        t,
+                        b,
+                        include=lambda r, lab=lab: key(r) == lab,
+                        group=lab,
+                        keep_failed=i == 0,
+                        **kw,
+                    )
+                )
+        return out
+
+    def dominance_counts(self, **kw) -> str:
+        """Markdown count, over all benchmarks, of how often each ranked method dominates
+        another and is dominated, and how often it is on the Pareto front (raw values of
+        different benchmarks are never averaged)."""
+        stats: dict[str, list[int]] = {}
+        for d in self.dominances(**kw):
+            for m in d.methods:
+                s = stats.setdefault(m, [0, 0, 0, 0])
+                s[0] += 1
+                s[1] += m in d.front
+                s[2] += sum(1 for o in d.methods if o != m and d.verdict(m, o) == "dominates")
+                s[3] += len(d.dominated_by(m))
+        out = [
+            "| method | ranked on | on the front | dominates | dominated by |",
+            "|---|---|---|---|---|",
+        ]
+        for m, (n, f, w, lost) in stats.items():
+            out.append(f"| {m} | {n} | {f} | {w} | {lost} |")
+        return "\n".join(out) + "\n"
+
     def to_markdown(
         self,
         task: str | None = None,
         benchmark: str | None = None,
         columns: Sequence[str] | None = None,
         show_skipped: bool = False,
+        scores: bool = True,
+        dominance: bool = False,
     ) -> str:
-        """Markdown tables, one per (task, benchmark) pair with successful runs, then the
-        failed runs (and, with ``show_skipped``, the runs that did not apply, with why)."""
+        """Markdown tables, one per (task, benchmark) pair with successful runs, each
+        followed (with ``scores``) by the score table of its methods over the ranked
+        criteria (:meth:`Dominance.score_table`: values, gap to the best, soundness, the
+        Pareto front marked) and (with ``dominance``) by the dominance matrix, then the
+        failed runs (and, with ``show_skipped``, the runs that did not apply, with
+        why)."""
         pairs = []
         for r in self.ok(task):
             key = (r.task, r.benchmark)
             if (benchmark is None or r.benchmark == benchmark) and key not in pairs:
                 pairs.append(key)
         out = []
+        doms: dict[tuple[str, str], list] = {}
+        if dominance or scores:
+            for d in self.dominances():
+                doms.setdefault((d.task, d.benchmark), []).append(d)
         for t, b in pairs:
             header, rows = self.table(t, b, columns)
             out.append(f"**{t}** on `{b}`\n")
@@ -1025,6 +1253,13 @@ class Results:
             for row in rows:
                 out.append("| " + " | ".join(_fmt(v) for v in row) + " |")
             out.append("")
+            if scores:
+                from ._criteria import score_table
+
+                out.append(score_table(doms.get((t, b), [])))
+            if dominance:
+                for d in doms.get((t, b), []):
+                    out.append(d.to_markdown())
         statuses = ("error", "not_applicable") if show_skipped else ("error",)
         other = [
             r
@@ -1147,6 +1382,14 @@ def _fmt(v) -> str:
 
 
 __all__ = [
+    "CRITERION_KINDS",
+    "Criterion",
+    "Family",
+    "criteria",
+    "families",
+    "register_criterion",
+    "register_family",
+    "retire_criterion",
     "Budget",
     "Citation",
     "Context",
