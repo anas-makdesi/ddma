@@ -802,6 +802,12 @@ def _needs_flow(b):
     period = getattr(b.time, "period", None)
     if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
         return "the flow bounds are for another sampling period"
+    if not np.any(np.asarray(k.flow.w_bar, float) * k.flow.tau > 0):
+        return (
+            "needs a disturbance bound w_bar > 0 in some coordinate: with w_bar tau = 0 the "
+            "pairs l = l' of program (13) are infeasible (ajeleye2023datadriven, Eq. (13); "
+            "see ddma.growth_bound.fit_growth_matrix)"
+        )
     reason = _needs("grid")(b)
     if reason is not None:
         return reason

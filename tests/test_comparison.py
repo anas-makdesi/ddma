@@ -100,16 +100,6 @@ KNOWN_EMPTY = {
     ("ddma.embedding_envelope", "lorenz_tac"),
     ("ddma.embedding_envelope", "lotka_volterra_2d"),
     ("ddma.embedding_envelope", "thermal_two_zone"),
-    # vehicle following with distances above 70 m safe (maintainer's decision 2026-12-07):
-    # every method is empty; when the leader can stop, the cell abstractions let the
-    # distance drop by a cell per step (thread "Compare methods on vehicle following"), and
-    # the monotone envelope shifts every successor by the whole leader-speed range
-    ("ddma.monotone_envelope", "vehicle_ct_saoud"),
-    ("ddma.symbolic.monotone", "vehicle_ct_saoud"),
-    ("ddma.symbolic.bounded_derivatives", "vehicle_ct_saoud"),
-    ("ddma.symbolic.bounded_derivatives.estimated", "vehicle_ct_saoud"),
-    ("ddma.symbolic.growth_bound", "vehicle_ct_saoud"),
-    ("ddma.symbolic.growth_bound.paper_bias", "vehicle_ct_saoud"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -128,10 +118,11 @@ OK_RUNS = {
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,
     "ddma.monotone_envelope": 1,
-    # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
-    # tests/test_comparison_sampled.py has a run on a test entry)
-    "ddma.symbolic.growth_bound": 1,
-    "ddma.symbolic.growth_bound.paper_bias": 1,
+    # no shipped entry has a disturbance bound w_bar > 0 together with flow bounds
+    # (vehicle_ct_saoud fixes the leader at 5 m/s); tests/test_comparison_sampled.py has a
+    # run on a test entry
+    "ddma.symbolic.growth_bound": 0,
+    "ddma.symbolic.growth_bound.paper_bias": 0,
     # the two maze entries; the quick preset's coarse grid wins no state (vacuous runs),
     # tests/test_comparison_reach.py runs it on a small test entry
     "ddma.symbolic.flow_bound": 2,
@@ -854,7 +845,7 @@ def test_task_applicability_comes_before_the_method():
             (r.method, r.benchmark, r.message) for r in res.runs if r.status == "error"
         ]
         by = {(r.method, r.benchmark): r for r in res.runs}
-        # the vehicle entry is lower closed and sampled: the task applies (empty set here)
+        # the vehicle entry is lower closed and sampled: the task applies
         assert by[(names[0], "vehicle_ct_saoud")].status == "ok"
         for bid in ("unicycle_mpc_safe",):
             r = by[(names[0], bid)]

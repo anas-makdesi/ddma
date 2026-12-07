@@ -12,9 +12,12 @@ with :math:`m = 1370` kg, :math:`f_0 = 51.0709` N, :math:`f_2 = 0.4161` N sÂ²/mÂ
 :math:`u \\in [-4031.9, 2687.9]`, :math:`v_{max} = 15` m/s (Table I).
 
 - 2D, eq. (30): :math:`\\dot h = d - v`, :math:`m \\dot v = \\beta(u, v)`; the leader velocity
-  :math:`d \\in [0, v_{max}]` is the disturbance. Specification: safety
+  :math:`d \\in [0, v_{max}]` is the disturbance in the text; the entry fixes
+  :math:`d = 5` m/s, as the author's code behind Sec. VI does (erratum; with the printed range
+  no cell-based abstraction certifies any state). Specification: safety
   :math:`((0, +\\infty) \\times [0, v_{max}])`, lower closed for the order
-  :math:`y \\le_2 x \\iff y_1 \\ge x_1, y_2 \\le x_2`.
+  :math:`y \\le_2 x \\iff y_1 \\ge x_1, y_2 \\le x_2`; the entry counts every
+  :math:`h > 70` m as safe.
 - 3D, eq. (31): :math:`\\dot h = v_2 - v_1`, :math:`m \\dot v_1 = \\beta(u, v_1)`,
   :math:`m \\dot v_2 = \\gamma(d, v_2)`, with :math:`\\gamma` the leader's version of
   :math:`\\beta` saturated at :math:`0` and :math:`v_{max}`; the leader force
@@ -36,6 +39,20 @@ from ._record import Benchmark, Box, Source, Specification
 M, F0, F2 = 1370.0, 51.0709, 0.4161
 U_MIN, U_MAX = -4031.9, 2687.9
 V_MAX, H_MAX, TAU = 15.0, 70.0, 0.5
+#: leader velocity of the source's runs (m/s); see :data:`_ERRATUM_RUN`
+D_RUN = 5.0
+
+_ERRATUM_RUN = (
+    "Erratum (the author's code, read 2026-12-07): the runs behind Sec. VI fix the leader "
+    "velocity at d = 5 m/s, with no disturbance range, while the text has d in [0, v_max]. "
+    "MATLAB Matlab/Old/arcak_basis_modified.m (assume=[0 -5], grid 280 x 60, 10 inputs, "
+    "tau = 0.9 s) and Python Complete_abstractions_monotone/code/systems.py with main.py "
+    "(disturbance_bounds [[-5, -5]], tau = 0.5 s, RK4, 70 x 20 grid). Both treat leaving "
+    "through h = 70 as safe. With d in [0, v_max] the leader may stop, and no cell-based "
+    "abstraction certifies any state (the lowest winning cell always has a successor below "
+    "it). The entry follows the code: d = 5 m/s, tau = 0.5 s (maintainer's decision "
+    "2026-12-07; the printed range is not in ddma)."
+)
 
 _NOTES_COMMON = (
     "The state set X = [0, 70] x [0, 15] is not printed as a set. It is read from the "
@@ -181,7 +198,12 @@ def _parameters():
 
 
 def benchmark_2d() -> Benchmark:
-    """The 2D vehicle-following benchmark, eq. (30).
+    """The 2D vehicle-following benchmark, eq. (30), as the source's code ran it.
+
+    The leader velocity is fixed at :math:`d = 5` m/s, as in the author's code behind
+    Sec. VI, not the range :math:`[0, v_{max}]` of the text (erratum in the notes;
+    maintainer's decision 2026-12-07). With the printed range no cell-based abstraction
+    certifies any state.
 
     Encoded lower closed for the order :math:`\\le_2` of the source (Sec. VI-A), as its
     safety specification is: the state set and the safe set are
@@ -194,15 +216,26 @@ def benchmark_2d() -> Benchmark:
     X = Box([0.0, -inf], [inf, V_MAX])
     G = Box([0.0, 0.0], [H_MAX, V_MAX])
     U = Box([U_MIN], [U_MAX])
+    D = Box([D_RUN], [D_RUN])
+    reported = {
+        "epsilon_20x14": [7.0, 7.0],
+        "safe_cells_model_based_70x20": 1172,
+        "safe_cells_data_driven_70x20": 1200,
+        "xi": [0.5, 0.5],
+        "p_s": 2.2878e-5,
+        "beta": 0.1,
+        "N_required": 517939,
+        "monte_carlo_success": [918, 1000],
+    }
     return Benchmark(
         id="vehicle_ct_saoud",
         catalogue_id="A4",
-        title="Continuous-time vehicle following, leader velocity as disturbance",
+        title="Continuous-time vehicle following, leader at 5 m/s (the source's code)",
         system=ContinuousTimeSystem(
             dynamics_2d,
             X,
             U,
-            disturbance=Box([0.0], [V_MAX]),
+            disturbance=D,
             state_names=("h", "v"),
             input_names=("u",),
             disturbance_names=("d",),
@@ -230,16 +263,7 @@ def benchmark_2d() -> Benchmark:
             "grid_domain": "[0, 70] x [0, 15] (sets['X_data']): the source's grids cover it",
             "parameters": _parameters(),
         },
-        reported={
-            "epsilon_20x14": [7.0, 7.0],
-            "safe_cells_model_based_70x20": 1172,
-            "safe_cells_data_driven_70x20": 1200,
-            "xi": [0.5, 0.5],
-            "p_s": 2.2878e-5,
-            "beta": 0.1,
-            "N_required": 517939,
-            "monte_carlo_success": [918, 1000],
-        },
+        reported=reported,
         status="partial",
         notes=_NOTES_COMMON
         + (
@@ -252,6 +276,7 @@ def benchmark_2d() -> Benchmark:
             "The paper prints N >= 517 939 for (27); with M = 14000, beta = 0.1 and the "
             "exact p_s = 0.25/10927.5, (27) gives N >= 517 932 (517 933 with the rounded p_s). "
             "The printed value is copied.",
+            _ERRATUM_RUN,
         ),
     )
 
