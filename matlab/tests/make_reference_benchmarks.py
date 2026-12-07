@@ -46,7 +46,7 @@ def main():
         n = 50
         if s.n_x:
             U_set = b.sets["U"]
-            X = b.sets["X"].sample(rng, n)
+            X = b.sets.get("X_data", b.sets["X"]).sample(rng, n)  # X may be unbounded
             U = U_set.sample(rng, n) if finite(U_set) else rng.uniform(-1, 1, (n, s.n_u))
         else:
             X, U = np.zeros((n, 0)), b.sets["Z"].sample(rng, n)

@@ -315,26 +315,58 @@ def lower_closed_order(b, require_X: bool = True):
 
     Returns the sign vector :math:`\\sigma` (state part, then input part) of an orthant
     order :math:`x \\preceq y \\iff \\sigma_i x_i \\le \\sigma_i y_i` in which the system is
-    monotone (from the entry's known signs, :func:`~ddma.comparison.flips`, either
-    orientation) and the safe set, and X too when ``require_X``, are boxes that are lower
-    closed: unbounded on the lower side of every coordinate in that order. Such a
+    monotone (from the entry's known signs, :func:`~ddma.comparison.flips`, with either
+    orientation of each independent part of the system) and the safe set, and X too when
+    ``require_X``, are boxes that are lower closed: unbounded on the lower side of every
+    coordinate in that order. Such a
     specification is the one of [saoud2026complete], Sec. II-B and VI-A, and
     [makdesi2026synthesis], Sec. 3.
     """
     k = knowledge(b)
     if k.signs is None or k.excluded or b.spec.kind != "safety":
         return None
-    s = flips(k.signs, _n_x(b))
+    n = _n_x(b)
+    s = flips(k.signs, n)
     if s is None:
         return None
     sets = [b.spec.sets.get("safe")] + ([b.sets.get("X")] if require_X else [])
     if not all(hasattr(S, "lo") and hasattr(S, "hi") for S in sets):
         return None
-    for sigma in (s, -s):
-        sx = sigma[: _n_x(b)]
+    # the flips are fixed up to one sign per connected part of the sign graph (state and
+    # input coordinates linked by nonzero signs); try every choice of those signs
+    comp = _sign_components(k.signs, n)
+    n_comp = int(comp.max()) + 1
+    if n_comp > 12:
+        n_comp, comp = 1, np.zeros_like(comp)  # too many parts to enumerate: s and -s only
+    for bits in range(2**n_comp):
+        flip = np.array([1 - 2 * ((bits >> c) & 1) for c in range(n_comp)])
+        sigma = s * flip[comp]
+        sx = sigma[:n]
         if all(np.all(np.where(sx > 0, np.isneginf(S.lo), np.isposinf(S.hi))) for S in sets):
             return sigma
     return None
+
+
+def _sign_components(signs, n_x: int) -> np.ndarray:
+    """Connected part of each coordinate (states, then inputs) in the graph that links
+    successor coordinate i with argument j where ``signs[i, j] != 0``."""
+    S = np.asarray(signs)
+    m = S.shape[1]
+    parent = list(range(m))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for i in range(n_x):
+        for j in range(m):
+            if S[i, j] != 0:
+                parent[find(i)] = find(j)
+    roots = [find(a) for a in range(m)]
+    labels = {r: c for c, r in enumerate(dict.fromkeys(roots))}
+    return np.array([labels[r] for r in roots])
 
 
 def grid_domain(b):
@@ -585,7 +617,8 @@ class LowerClosure:
     whose only witnesses lie on a shared face may be missed (conservative).
     """
 
-    #: states per chunk of the membership test (memory: chunk x cells x n floats)
+    #: most states per chunk of the membership test (fewer on large grids: each temporary
+    #: array of a chunk has chunk x cells x n floats, kept to about 8 MB)
     CHUNK = 256
 
     def __init__(self, inner, cells, sigma, monotone_origin: str = ""):
@@ -602,8 +635,10 @@ class LowerClosure:
         y = np.array(x, copy=True)
         if len(self._lo) == 0 or len(x) == 0:
             return found, y
-        for a in range(0, len(x), self.CHUNK):
-            xc = x[a : a + self.CHUNK]
+        # about 8 MB per temporary array of a chunk (chunk x cells x n floats)
+        chunk = max(1, min(self.CHUNK, 1_000_000 // max(1, self._lo.size)))
+        for a in range(0, len(x), chunk):
+            xc = x[a : a + chunk]
             yc = np.clip(xc[:, None, :], self._lo[None], self._hi[None])
             ok = np.all(self.sigma * (yc - xc[:, None, :]) >= 0, axis=2)
             has = ok.any(axis=1)

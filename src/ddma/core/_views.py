@@ -405,7 +405,15 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         else:
             # a grid map clipped by the projection: the first part of the proof of thesis
             # Thm. 3, with p o (f + W) enclosed by the clipped boxes of the map (+ g)
+            from .. import PartitionedSimulatingMap
+
             notes = []
+            if not isinstance(abs_.sim_map, PartitionedSimulatingMap):
+                notes.append(
+                    "[elementary] the map is not a partitioned simulating map; the proofs of "
+                    "thesis Prop. 15 and Thm. 3 only use that it contains f + W and is "
+                    "constant on the cells"
+                )
             results = ["R-0002"]
         if not abs_._grid_inputs:
             notes.append(FINITE_INPUTS_MODEL)
@@ -493,8 +501,6 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     if env:
         notes.append(ASSUMPTION_BOX)
         results.append("R-0017")
-    if projected:
-        notes.append(PROJECTION_BOX)
     g2 = Guarantee(
         RelationHolds(cells),
         assumptions=env + extra,

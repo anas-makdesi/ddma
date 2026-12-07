@@ -211,7 +211,7 @@ def benchmark_2d() -> Benchmark:
         spec=Specification(
             "safety",
             {"safe": Box([0.0, -inf], [inf, V_MAX])},
-            description="h > 0 and v <= v_max (closed at h = 0 here; open in the source), "
+            description="h >= 0 and v <= v_max (h > 0, open, in the source), "
             "with any h above 70 m safe (maintainer's decision 2026-12-07; the source's "
             "specification is h > 0 only). The source states the specification as "
             "(0, +inf) x [0, v_max] and calls it lower closed for the order y <=_2 x iff "
