@@ -433,8 +433,9 @@ def estimate_derivative_bounds(
     The guarantee of Proposition 9 (:func:`scenario_confidence`) holds with
     ``N = floor(K''/2)``, the number of independent pairs, and not with ``n_w_pairs``: the
     extra pairs share points, so they are not independent scenarios (Campi and Garatti
-    2008, Thm. 2.4, needs independent constraints). That adding them keeps the guarantee
-    with the same N is new, unproven (R-0015). The confidence needs step 1 to use other
+    2008, Thm. 2.4, needs independent constraints). Adding them keeps the guarantee with
+    the same N [elementary]: they can only raise w, and a larger w can only lower the
+    violation level (theory register R-0008). The confidence needs step 1 to use other
     points than step 2, which is why the data are split. Step 2 uses every point of D'',
     so its time grows with K; its memory does not (pairs are evaluated in chunks).
 

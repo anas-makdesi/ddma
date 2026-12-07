@@ -786,7 +786,7 @@
   "claim": {
    "kind": "model_containment"
   },
-  "status": "new_unproven",
+  "status": "published",
   "confidence": 1.0,
   "sources": [
    {
@@ -803,8 +803,7 @@
     "confidence": 0.98,
     "violation": 0.009189165296946022,
     "results": [
-     "R-0008",
-     "R-0015"
+     "R-0008"
     ]
    }
   ],
@@ -933,7 +932,7 @@
    "kind": "specification_satisfied",
    "specification": "reach_avoid"
   },
-  "status": "new_unproven",
+  "status": "published",
   "confidence": 1.0,
   "sources": [
    {
@@ -952,8 +951,7 @@
   "results": [
    "R-0001",
    "R-0002",
-   "R-0006",
-   "R-0014"
+   "R-0006"
   ],
   "assumptions": [],
   "depends_on": [
@@ -1187,7 +1185,7 @@
    "claim": {
     "kind": "closed_loop_simulated"
    },
-   "status": "new_unproven",
+   "status": "published",
    "confidence": 1.0,
    "sources": [
     {
@@ -1201,11 +1199,15 @@
     {
      "key": "tabuada2009verification",
      "location": "Prop. 4.9"
+    },
+    {
+     "key": "makdesi2023thesis",
+     "location": "Thm. 3 and its proof"
     }
    ],
    "results": [
-    "R-0004",
-    "R-0013"
+    "R-0002",
+    "R-0004"
    ],
    "assumptions": [],
    "depends_on": [

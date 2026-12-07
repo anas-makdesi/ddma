@@ -3,6 +3,6 @@ function c = new_results()
 %   docs/theory/index.md; a guarantee or assumption that cites one makes the guarantee
 %   'new_unproven'. Python ddma.core.guarantees.NEW_RESULTS (tests keep both equal to the
 %   register).
-c = {'R-0010', 'R-0011', 'R-0012', 'R-0013', 'R-0014', 'R-0015', 'R-0016', 'R-0017', ...
-     'R-0018', 'R-0020', 'R-0021', 'R-0022'};
+c = {'R-0010', 'R-0011', 'R-0012', 'R-0013', 'R-0014', 'R-0017', 'R-0018', 'R-0020', ...
+     'R-0021', 'R-0022'};
 end

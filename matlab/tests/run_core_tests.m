@@ -286,6 +286,15 @@ nfail = nfail + check(raises(@() ddma.refine(allowed, low)), 'lower abstraction 
 nfail = nfail + check(raises(@() ddma.check_relation(low, @(x, u) x)), 'falsifier refuses lower');
 nor = a; nor.relation = [];
 nfail = nfail + check(raises(@() ddma.refine(allowed, nor)), 'no relation refused');
+% ddma's cells but a relation asserted by hand (not the thesis Thm. 3 chain): R-0013
+gh = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'alternating_simulation', ...
+    'left', 'abstract'), 'sources', {ddma.citation('tabuada2009verification', 'Def. 4.19')});
+hand = a; hand.guarantees = {gh};
+rh = ddma.refine(allowed, hand);
+nfail = nfail + check(rh.static && strcmp(rh.guarantee.status, 'new_unproven') && ...
+    any(strcmp(rh.guarantee.results, 'R-0013')), 'hand-asserted cells: static refinement is R-0013');
+nfail = nfail + check(strcmp(rc.guarantee.status, 'published') && ...
+    ~any(strcmp(rc.guarantee.results, 'R-0013')), 'thesis Thm. 3 cells: static refinement published');
 % dynamic refinement through a non-functional witness (toy finite systems)
 pairs = [0 0; 0 1; 1 1; 2 0; 3 1] + 1;   % 1-based (concrete, abstract)
 w = struct('type', 'witness', 'name', 'pairs');
