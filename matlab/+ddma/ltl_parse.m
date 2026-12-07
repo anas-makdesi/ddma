@@ -3,7 +3,8 @@ function f = ltl_parse(text)
 %   f = ddma.ltl_parse(text) returns the formula as a tree of structs with fields op, name
 %   and args (a cell array of sub-formulas). op is one of 'true', 'false', 'ap' (name holds
 %   the proposition), 'not', 'and', 'or', 'implies', 'equiv', 'xor', 'X', 'F', 'G', 'U',
-%   'R', 'W', 'M'. Spellings and priorities are those of Spot (duretlutz2026spot, Sec. 2):
+%   'R', 'W', 'M'. Spellings and priorities are those of Spot (duretlutz2026spot,
+%   Sec. 2.1-2.4 and 3.1):
 %   lowest -> and <-> (right associative), xor, |, & (left), U W M R (right), then the
 %   prefix operators F G X !. Also read: ~ && || /\ \/ => --> <=> <--> ^ [] <> V, the
 %   constants true/false/1/0, and double-quoted names. An identifier starting with F, G or

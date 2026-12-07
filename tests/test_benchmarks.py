@@ -69,6 +69,7 @@ def test_registry():
         "vehicle_ct_saoud",
         "vehicle_patrol_reissig",
         "vehicle_reach_ajeleye",
+        "vehicle_reach_course",
         "vehicle_reach_kazemi",
     ]
     assert benchmarks.ids(tag="linear") == ["dcdc_boost", "thermal_two_zone"]

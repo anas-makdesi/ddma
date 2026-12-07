@@ -3,7 +3,7 @@
 A formula is a tree of :class:`Formula` nodes. Atomic propositions are names; a
 :class:`~ddma.core.TemporalSpecification` maps each name to a set, and a proposition holds at
 a state when the state lies in its set. :func:`parse_ltl` reads the syntax of Spot
-(`duretlutz2026spot`, Sec. 2) for the LTL operators below, so that a formula written for
+(`duretlutz2026spot`, Sec. 2.1-2.4) for the LTL operators below, so that a formula written for
 Spot means the same in ddma; :meth:`Formula.nnf` puts a formula in negation normal form
 (release positive normal form, `baier2008principles`, Def. 5.23, Thm. 5.24), where
 negation only stands in front of propositions.
@@ -31,7 +31,7 @@ Operators (``op``), with the spellings :func:`parse_ltl` accepts:
 ``M``          ``M``                           strong release
 =============  ==============================  =============================================
 
-Priorities, lowest first, as in Spot (`duretlutz2026spot`, Sec. 2.6): ``->`` and ``<->``
+Priorities, lowest first, as in Spot (`duretlutz2026spot`, Sec. 3.1): ``->`` and ``<->``
 (right associative), ``xor``, ``|``, ``&`` (left associative), ``U W M R`` (right
 associative), then the prefix operators ``F G``, ``X`` and ``!``. So ``!a U b & c`` reads
 ``((!a) U b) & c``. As in Spot, an identifier that starts with ``F``, ``G`` or ``X`` and is
@@ -192,16 +192,19 @@ class Formula:
         :math:`\\neg(\\varphi U \\psi) \\equiv \\neg\\varphi R \\neg\\psi` and
         :math:`\\neg(\\varphi R \\psi) \\equiv \\neg\\varphi U \\neg\\psi` (Def. 5.23 and
         the identity :math:`\\varphi U \\psi \\equiv \\neg(\\neg\\varphi R \\neg\\psi)`,
-        p. 257), :math:`\\neg(\\varphi W \\psi) \\equiv (\\varphi \\wedge \\neg\\psi) U
-        (\\neg\\varphi \\wedge \\neg\\psi)` (p. 253). For strong release the definition
-        :math:`\\varphi M \\psi \\equiv \\psi U (\\varphi \\wedge \\psi)`
-        (`duretlutz2026spot`, App. A) gives
-        :math:`\\neg(\\varphi M \\psi) \\equiv \\neg\\psi R (\\neg\\varphi \\vee \\neg\\psi)`.
-        Implication, equivalence and exclusive or are expanded:
+        p. 257). Weak until and strong release are dual to each other:
+        :math:`\\neg(\\varphi W \\psi) \\equiv \\neg\\varphi M \\neg\\psi` and
+        :math:`\\neg(\\varphi M \\psi) \\equiv \\neg\\varphi W \\neg\\psi`, from
+        :math:`\\varphi W \\psi \\equiv (\\varphi U \\psi) \\vee G\\varphi` and
+        :math:`\\varphi M \\psi \\equiv (\\varphi R \\psi) \\wedge F\\varphi`
+        (`duretlutz2026spot`, App. A) and the rules above; unlike the rule of
+        `baier2008principles`, p. 252, they copy no argument, so nested negated ``W`` stay
+        linear. Implication, equivalence and exclusive or are expanded:
         :math:`\\varphi \\to \\psi \\equiv \\neg\\varphi \\vee \\psi`,
         :math:`\\varphi \\leftrightarrow \\psi \\equiv (\\varphi \\wedge \\psi) \\vee
-        (\\neg\\varphi \\wedge \\neg\\psi)`, and xor is the negated equivalence. The constants
-        are kept (no simplification), so the result has the same propositions.
+        (\\neg\\varphi \\wedge \\neg\\psi)`, and xor is the negated equivalence (these copy
+        their arguments). The constants are kept (no simplification), so the result has the
+        same propositions.
         """
         return _nnf(self, False)
 
@@ -301,12 +304,8 @@ def _nnf(f: Formula, negate: bool) -> Formula:
         return Formula("R", (_nnf(a[0], True), _nnf(a[1], True)))
     if op == "R":
         return Formula("U", (_nnf(a[0], True), _nnf(a[1], True)))
-    if op == "W":  # !(p W q) == (p & !q) U (!p & !q)
-        left = Formula("and", (_nnf(a[0], False), _nnf(a[1], True)))
-        right = Formula("and", (_nnf(a[0], True), _nnf(a[1], True)))
-        return Formula("U", (left, right))
-    # op == "M": p M q == q U (p & q), so !(p M q) == !q R (!p | !q)
-    return Formula("R", (_nnf(a[1], True), Formula("or", (_nnf(a[0], True), _nnf(a[1], True)))))
+    # W and M are dual: !(p W q) == !p M !q, !(p M q) == !p W !q
+    return Formula({"W": "M", "M": "W"}[op], (_nnf(a[0], True), _nnf(a[1], True)))
 
 
 def _evaluate(f: Formula, val: frozenset) -> bool:
@@ -518,8 +517,8 @@ class _Parser:
 
 def parse_ltl(text: str) -> Formula:
     """Read an LTL formula written in Spot's syntax (see the module docstring for the
-    operators and their priorities, `duretlutz2026spot`, Sec. 2). Raises ``ValueError``
-    for text it cannot read.
+    operators, `duretlutz2026spot`, Sec. 2.1-2.4, and their priorities, Sec. 3.1). Raises
+    ``ValueError`` for text it cannot read.
 
     >>> str(parse_ltl("G !avoid & G F target1"))
     'G !avoid & G F target1'

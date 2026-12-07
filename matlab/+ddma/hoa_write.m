@@ -2,8 +2,11 @@ function text = hoa_write(A, file)
 %HOA_WRITE The automaton A (from ddma.hoa_read) as HOA v1 text (roadmap MS.1).
 %   text = ddma.hoa_write(A) writes explicit transition labels and transition acceptance
 %   (guards use the proposition numbers of A.aps; states are written 0-based, as in the
-%   file format). ddma.hoa_write(A, file) also writes the text to file. ddma.hoa_read reads
-%   it back to the same automaton. Same text as the Python Automaton.to_hoa.
+%   file format). Properties that describe how a body is written (state-labels,
+%   implicit-labels, state-acc, colored, ...) are replaced by 'trans-labels explicit-labels
+%   trans-acc'. ddma.hoa_write(A, file) also writes the text to file. ddma.hoa_read reads it
+%   back to the same automaton, up to those properties. Same text as the Python
+%   Automaton.to_hoa.
 nl = sprintf('\n');
 L = {'HOA: v1'};
 if ~isempty(A.name), L{end + 1} = ['name: ' q(A.name)]; end
@@ -18,7 +21,10 @@ for j = 1:numel(A.aps), ap = [ap ' ' q(A.aps{j})]; end %#ok<AGROW>
 L{end + 1} = ap;
 if ~isempty(A.acc_name), L{end + 1} = ['acc-name: ' join_(A.acc_name)]; end
 L{end + 1} = sprintf('Acceptance: %d %s', A.n_sets, A.acceptance);
-if ~isempty(A.properties), L{end + 1} = ['properties: ' join_(A.properties)]; end
+style = {'implicit-labels', 'explicit-labels', 'state-labels', 'trans-labels', 'state-acc', ...
+    'trans-acc', 'colored'};   % how a body is written: replaced by the style written here
+props = A.properties(~ismember(A.properties, style));
+L{end + 1} = ['properties: ' join_([props(:)', {'trans-labels', 'explicit-labels', 'trans-acc'}])];
 for i = 1:size(A.headers, 1), L{end + 1} = [A.headers{i, 1} ': ' A.headers{i, 2}]; end %#ok<AGROW>
 L{end + 1} = '--BODY--';
 for s = 1:A.n_states

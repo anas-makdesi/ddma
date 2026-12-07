@@ -195,7 +195,7 @@ def build_flow_bound_abstraction(
     centres per axis, spacing ``(hi - lo) / (cells - 1)``), so the grid box sticks out of
     ``X`` by half a cell, as the grid of Reissig et al. 2017, Sec. IX-A; a pair is enabled
     only when its reach box lies in ``X``."""
-    from .. import FinitePointPartition, RectangularPartition
+    from .. import FinitePointPartition
     from ..core.relations import CellInputs, CellMembership, Relation
 
     cells = np.asarray(cells, int)
@@ -204,11 +204,8 @@ def build_flow_bound_abstraction(
             f"cells must give {X.dim} counts, each at least {2 if centred else 1}, got "
             f"{cells.tolist()}"
         )
-    lo_g, hi_g = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    if centred:
-        half = (hi_g - lo_g) / (cells - 1) / 2
-        lo_g, hi_g = lo_g - half, hi_g + half
-    Xp = RectangularPartition.uniform(lo_g, hi_g, cells)
+    Xp = reach_partition(X, cells, centred)
+    lo_g = np.array([e[0] for e in Xp.edges])
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     centres = (lo + hi) / 2
@@ -249,6 +246,48 @@ def build_flow_bound_abstraction(
     return FlowBoundAbstraction(
         Xp, Up, enabled, first, last, radius, flow, relation, growth_bound is not None
     )
+
+
+def reach_partition(X, cells, centred=False):
+    """The uniform state grid of the reach-avoid methods: ``cells`` per axis on the box
+    ``X``, or with ``centred`` cell centres on both ends of every axis (the grid box sticks
+    out of ``X`` by half a cell, as Reissig et al. 2017, Sec. IX-A)."""
+    from .. import RectangularPartition
+
+    cells = np.asarray(cells, int)
+    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    if centred:
+        half = (hi - lo) / (cells - 1) / 2
+        lo, hi = lo - half, hi + half
+    return RectangularPartition.uniform(lo, hi, cells)
+
+
+def reach_grid(view, ctx):
+    """``(partition, inputs, (cells, centred))`` of a reach-avoid run from the budget options
+    ``cells_per_axis`` (else budget cells), ``grid`` ("aligned" or "centred") and
+    ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7):
+    the same grid and input points for every method of the task."""
+    X, U = view.sets["X"], view.sets["U"]
+    opts = ctx.budget.options
+    cells = np.asarray(opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x), int)
+    if "input_axes" in opts:
+        axes = [np.asarray(a, float) for a in opts["input_axes"]]
+        if len(axes) != view.n_u:
+            raise ValueError(f"input_axes needs {view.n_u} axes, got {len(axes)}")
+        for j, a in enumerate(axes):
+            if np.any(a < U.lo[j]) or np.any(a > U.hi[j]):
+                raise ValueError(f"input_axes[{j}] leaves U")
+    else:
+        k = int(opts.get("input_cells", 7))
+        axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
+    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
+    centred = opts.get("grid", "aligned") == "centred"
+    if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
+        raise ValueError(
+            f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
+            f"{cells.tolist()}"
+        )
+    return reach_partition(X, cells, centred), inputs, (cells, centred)
 
 
 def _cells_meeting(abst, boxes):
@@ -305,24 +344,11 @@ def _flow_bound_reach(view, ctx):
     from ..synthesis import reach_avoid
 
     F = knowledge(view).flow
-    X, U = view.sets["X"], view.sets["U"]
-    opts = ctx.budget.options
-    cells = opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x)
-    if "input_axes" in opts:
-        axes = [np.asarray(a, float) for a in opts["input_axes"]]
-        if len(axes) != view.n_u:
-            raise ValueError(f"input_axes needs {view.n_u} axes, got {len(axes)}")
-        for j, a in enumerate(axes):
-            if np.any(a < U.lo[j]) or np.any(a > U.hi[j]):
-                raise ValueError(f"input_axes[{j}] leaves U")
-    else:
-        k = int(opts.get("input_cells", 7))
-        axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
+    X = view.sets["X"]
+    _, inputs, (cells, centred) = reach_grid(view, ctx)
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
     G = knowledge(view).growth_bound
-    centred = opts.get("grid", "aligned") == "centred"
     abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid

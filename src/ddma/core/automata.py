@@ -256,7 +256,8 @@ class Automaton:
             yield frozenset(a for j, a in enumerate(self.aps) if bits >> j & 1)
 
     def is_deterministic(self) -> bool:
-        """At most one initial state (not a conjunction) and, from every state, at most
+        """At most one initial state, no universal branching (stricter than the format
+        document, whose ``deterministic`` allows it) and, from every state, at most
         one edge for each valuation of the propositions (checked by enumerating the
         ``2^|AP|`` valuations; up to 16 propositions)."""
         if len(self.initial) > 1 or self.is_alternating:
@@ -301,10 +302,13 @@ class Automaton:
     # ------------------------------------------------------------------ files
     def to_hoa(self) -> str:
         """The automaton as HOA v1 text, with explicit transition labels and transition
-        acceptance (guards use the proposition numbers of ``aps``). :func:`read_hoa` reads
-        it back to an equal automaton, up to ``properties`` that describe labels."""
+        acceptance (guards use the proposition numbers of ``aps``). The properties that
+        describe how a body is written (``state-labels``, ``implicit-labels``,
+        ``state-acc``, ``colored``, ...) are replaced by ``trans-labels explicit-labels
+        trans-acc``; the other properties are kept. :func:`read_hoa` reads the text back to
+        an equal automaton, up to those properties."""
         out = ["HOA: v1"]
-        if self.name is not None:
+        if self.name:
             out.append(f"name: {_quote(self.name)}")
         if self.tool:
             out.append("tool: " + " ".join(_quote(t) for t in self.tool))
@@ -315,15 +319,15 @@ class Automaton:
         if self.acc_name:
             out.append("acc-name: " + " ".join(self.acc_name))
         out.append(f"Acceptance: {self.n_sets} {self.acceptance}")
-        if self.properties:
-            out.append("properties: " + " ".join(self.properties))
+        props = [p for p in self.properties if p not in _BODY_STYLE] + list(_WRITTEN_STYLE)
+        out.append("properties: " + " ".join(props))
         for key, value in self.headers:
             out.append(f"{key}: {value}")
         out.append("--BODY--")
         index = {a: j for j, a in enumerate(self.aps)}
         for s in range(self.n_states):
             line = f"State: {s}"
-            if self.state_names and self.state_names[s] is not None:
+            if self.state_names and self.state_names[s]:
                 line += " " + _quote(self.state_names[s])
             out.append(line)
             for e in self.out_edges(s):
@@ -347,6 +351,15 @@ class Automaton:
             "name": self.name,
             "properties": list(self.properties),
         }
+
+
+# properties that describe how the body is written; to_hoa always writes explicit transition
+# labels and transition acceptance, so it replaces them by _WRITTEN_STYLE
+_BODY_STYLE = frozenset(
+    {"implicit-labels", "explicit-labels", "state-labels", "trans-labels", "state-acc",
+     "trans-acc", "colored"}
+)  # fmt: skip
+_WRITTEN_STYLE = ("trans-labels", "explicit-labels", "trans-acc")
 
 
 def _quote(s: str) -> str:
@@ -608,7 +621,7 @@ class _HoaParser:
             elif key == "name":
                 name = self.take("str")
             elif key == "tool":
-                tool = tuple(v.strip('"') for v in self.header_values())
+                tool = tuple(self.take("str") for _ in range(2) if self.at("str"))
             elif key == "properties":
                 properties.extend(self.header_values())
             else:
@@ -708,17 +721,22 @@ def _implicit_label(i: int, aps) -> Formula:
 def read_hoa(source) -> Automaton:
     """Read one automaton in the HOA v1 format (`babiak2015hanoi`).
 
-    ``source`` is the text itself or a path (:class:`pathlib.Path`, or a string without a
-    newline that names an existing file). Reads every item of the format document's grammar:
+    ``source`` is the text itself (it starts with ``HOA:``) or a path
+    (:class:`pathlib.Path`, or any other string); a missing file raises
+    ``FileNotFoundError``. Reads every item of the format document's grammar:
     comments, aliases, implicit, state and transition labels, state and transition
     acceptance, universal branching. Unknown header items whose name starts with a lower-case
     letter are kept as text; unknown upper-case ones are refused, as the document asks.
     Raises ``ValueError`` for text that is not a valid automaton.
     """
-    if isinstance(source, Path) or (isinstance(source, str) and "\n" not in source):
-        p = Path(source)
-        if p.is_file():
-            source = p.read_text()
-        elif isinstance(source, Path):
-            raise FileNotFoundError(str(source))
+    if isinstance(source, Path):
+        source = source.read_text()
+    elif not isinstance(source, str):
+        raise TypeError("source must be HOA text or a path")
+    elif not source.lstrip().startswith("HOA:"):
+        # not HOA text: a file name
+        try:
+            source = Path(source).read_text()
+        except OSError as err:
+            raise FileNotFoundError(f"no HOA file {source!r} ({err.strerror})") from None
     return _HoaParser(_hoa_tokens(source)).automaton()

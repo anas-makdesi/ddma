@@ -1,5 +1,5 @@
 HOA: v1
-name: "!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))"
+name: "!avoid U (target1 & !avoid & X(!avoid U (target2 & !avoid)))"
 tool: "hand-written" "1"
 States: 3
 Start: 0

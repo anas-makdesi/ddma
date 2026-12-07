@@ -35,9 +35,9 @@ while i <= n
         end
     end
     if hit, continue, end
-    if isletter(c) || c == '_'
+    if asc(c) || c == '_'
         j = i;
-        while j < n && (isletter(text(j + 1)) || any(text(j + 1) == '0123456789_'))
+        while j < n && (asc(text(j + 1)) || any(text(j + 1) == '0123456789_'))
             j = j + 1;
         end
         id = text(i:j); i = j + 1;
@@ -60,11 +60,16 @@ while i <= n
         end
         continue
     end
-    if any(c == '01') && (i == n || ~(isletter(text(i + 1)) || any(text(i + 1) == '0123456789_')))
+    if any(c == '01') && (i == n || ~(asc(text(i + 1)) || any(text(i + 1) == '0123456789_')))
         if c == '1', tok{end + 1} = {'const', 'true'}; else, tok{end + 1} = {'const', 'false'}; end %#ok<AGROW>
         i = i + 1; continue
     end
     error('ddma:ltl_parse', 'cannot read the formula at position %d: ''%s''', i - 1, ...
         text(i:min(n, i + 9)));
 end
+end
+
+function tf = asc(c)
+% an ASCII letter (as the Python reader)
+tf = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 end

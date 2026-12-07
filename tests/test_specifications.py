@@ -174,8 +174,8 @@ def test_nnf_rules():
     n = lambda s: parse_ltl(s).nnf()  # noqa: E731
     assert n("!(a U b)") == parse_ltl("!a R !b")
     assert n("!(a R b)") == parse_ltl("!a U !b")
-    assert n("!(a W b)") == parse_ltl("(a & !b) U (!a & !b)")
-    assert n("!(a M b)") == parse_ltl("!b R (!a | !b)")
+    assert n("!(a W b)") == parse_ltl("!a M !b")
+    assert n("!(a M b)") == parse_ltl("!a W !b")
     assert n("!G a") == parse_ltl("F !a")
     assert n("!F a") == parse_ltl("G !a")
     assert n("!X a") == parse_ltl("X !a")
@@ -227,7 +227,8 @@ def test_holds_is_sound_for_every_completion():
 # ---------------------------------------------------------------------- HOA automata
 
 # the examples of the HOA format document (https://adl.github.io/hoaf/, "Examples"), and a
-# co-safe automaton "visit target1, then target2, never avoid" (terminal Buchi); shared with
+# co-safe automaton "visit target1, then strictly later target2, avoid untouched until then"
+# (terminal Buchi, its formula in the name: line); shared with
 # the MATLAB tests (matlab/tests/make_reference_specifications.py)
 HOA_DIR = Path(__file__).resolve().parent / "data" / "hoa"
 RABIN_EXPLICIT = (HOA_DIR / "rabin_explicit.hoa").read_text()
@@ -285,10 +286,49 @@ def test_hoa_state_labels_nondeterministic():
 
 
 def test_hoa_write_read_round_trip():
+    from dataclasses import replace
+
     for text in (RABIN_EXPLICIT, RABIN_IMPLICIT, TGBA_ALIASES, STATE_LABELS, SEQUENCE):
         A = read_hoa(text)
         B2 = read_hoa(A.to_hoa())
-        assert B2 == A
+        assert replace(B2, properties=()) == replace(A, properties=())
+    # properties that describe the body are replaced by the style to_hoa writes
+    S = read_hoa(SEQUENCE)
+    assert S.properties == ("trans-labels", "explicit-labels", "deterministic")
+    assert read_hoa(S.to_hoa()).properties == (
+        "deterministic",
+        "trans-labels",
+        "explicit-labels",
+        "trans-acc",
+    )
+    text = STATE_LABELS.replace(
+        "acc-name: Buchi", "properties: state-labels state-acc\nacc-name: Buchi"
+    )
+    W = read_hoa(read_hoa(text).to_hoa())
+    assert "state-labels" not in W.properties and "state-acc" not in W.properties
+
+
+def test_hoa_sequence_matches_its_formula():
+    """The test automaton accepts exactly the words of the formula in its name: line
+    (terminal Buchi: accepted iff the accepting sink is reached), on random lasso words."""
+    A = read_hoa(SEQUENCE)
+    f = parse_ltl(A.name)
+    rng = np.random.default_rng(4)
+    aps = ("avoid", "target1", "target2")
+    for _ in range(2000):
+        word, loop = _random_word(rng, aps)
+        s, n = 0, len(word)
+        reached = False
+        for i in range(n + 3 * n):  # long enough to pass the loop twice
+            letter = word[i] if i < n else word[loop + (i - n) % (n - loop)]
+            es = A.step(s, letter)
+            if not es:
+                break
+            s = es[0].dst[0]
+            if s == 2:
+                reached = True
+                break
+        assert reached == bool(_check(f, word, loop)[0]), (word, loop)
 
 
 def test_hoa_sequence_and_conservative_steps():
@@ -367,6 +407,15 @@ def test_hoa_comments_unknown_headers_and_files(tmp_path):
     assert read_hoa(p) == read_hoa(str(p)) == read_hoa(SEQUENCE)
     with pytest.raises(FileNotFoundError):
         read_hoa(tmp_path / "missing.hoa")
+    with pytest.raises(FileNotFoundError):
+        read_hoa(str(tmp_path / "missing.hoa"))
+    # long HOA text on one line is text, not a file name
+    one_line = " ".join(SEQUENCE.split()) + " /* " + "x" * 300 + " */"
+    assert read_hoa(one_line).n_states == 3
+    # a tool string with quotes survives a round trip
+    q = SEQUENCE.replace('tool: "hand-written" "1"', 'tool: "my \\"tool\\"" "1"')
+    assert read_hoa(q).tool == ('my "tool"', "1")
+    assert read_hoa(read_hoa(q).to_hoa()).tool == ('my "tool"', "1")
 
 
 def test_hoa_universal_branching_is_kept():
@@ -376,7 +425,8 @@ def test_hoa_universal_branching_is_kept():
     )
     A = read_hoa(text)
     assert A.is_alternating and A.initial == ((0, 1),) and not A.is_deterministic()
-    assert read_hoa(A.to_hoa()) == A
+    B2 = read_hoa(A.to_hoa())
+    assert B2.edges == A.edges and B2.initial == A.initial
 
 
 def test_automaton_validation():
@@ -526,6 +576,10 @@ def test_temporal_specification_record():
         TemporalSpecification({"a": Box([0], [1])})
     with pytest.raises(TypeError):
         TemporalSpecification({"a": Box([0], [1])}, formula=3)
+    # set names that the parser would read as operators are kept as names
+    for name in ("Fuel", "safe set", "X"):
+        T = TemporalSpecification.safety(Box([0], [1]), name=name)
+        assert T.formula == Formula("G", (Formula.ap(name),)) and T.atoms() == {name}
     # an automaton alone, from HOA text
     T = TemporalSpecification(
         {n: Box([0, 0], [1, 1]) for n in ("avoid", "target1", "target2")}, automaton=SEQUENCE
@@ -547,7 +601,7 @@ def test_reach_avoid_as_specification_gives_todays_masks(bid):
     """Written as a specification, reach-avoid labels exactly the cells that the reach-avoid
     task gives ddma.reach_avoid today: target = cells inside the target and off the
     obstacles, avoid = cells meeting an obstacle (ddma.comparison._reach_methods)."""
-    from ddma.comparison._reach_methods import _avoid_boxes, _cells_inside
+    from ddma.comparison._reach_methods import _avoid_boxes, _cells_inside, _cells_meeting
 
     entry = B.get(bid)
     S = entry.spec.temporal()
@@ -559,10 +613,7 @@ def test_reach_avoid_as_specification_gives_todays_masks(bid):
         n_states = P.n_cells
 
     L = S.labels(P)
-    lo, hi = P.cell_boxes(np.arange(P.n_cells))
-    avoid = np.zeros(P.n_cells, bool)
-    for b in _avoid_boxes(entry.spec.sets["avoid"]):
-        avoid |= np.all((lo <= b.hi) & (hi >= b.lo), axis=1)
+    avoid = _cells_meeting(_A, _avoid_boxes(entry.spec.sets["avoid"]))
     target = _cells_inside(_A, entry.spec.sets["target"]) & ~avoid
     assert np.array_equal(~L.mask("!avoid"), avoid)
     assert np.array_equal(L.holds(parse_ltl("target & !avoid")), target)

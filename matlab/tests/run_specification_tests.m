@@ -67,14 +67,16 @@ for i = 1:numel(Aut)
         P.alternating == E.alternating;
     ok = ok && strcmp(ddma.hoa_write(A), E.hoa);
     B = ddma.hoa_read(ddma.hoa_write(A));
-    ok = ok && isequal(rmfield(B, 'edges'), rmfield(A, 'edges')) && same_edges(A, B);
+    ok = ok && isequal(rmfield(B, {'edges', 'properties'}), rmfield(A, {'edges', 'properties'})) && same_edges(A, B);
     nfail = nfail + check(ok, sprintf('HOA %s: automaton, properties and written text = Python', E.file));
 end
 % the files themselves, by name
 hoa_dir = fullfile(here, '..', '..', 'tests', 'data', 'hoa');
 A = ddma.hoa_read(fullfile(hoa_dir, 'sequence.hoa'));
 nfail = nfail + check(A.n_states == 3 && strcmp(A.acceptance_kind, 'buchi') && ...
-    isequal(A.tool, {'hand-written', '1'}), 'HOA read from a file');
+    isequal(A.tool, {'hand-written', '1'}) && ...
+    raises(@() ddma.hoa_read(fullfile(hoa_dir, 'missing.hoa')), 'ddma:hoa_read'), ...
+    'HOA read from a file; a missing file refused');
 S = R.steps; if isstruct(S), S = num2cell(S); end
 ok = true;
 for i = 1:numel(S)

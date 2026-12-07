@@ -72,13 +72,15 @@ class TemporalSpecification:
     def safety(cls, safe, name: str = "safe") -> TemporalSpecification:
         """Stay in ``safe`` forever: ``G safe`` (the safety problem of
         `tabuada2009verification`, Def. 6.4, solved by :func:`ddma.safety`)."""
-        return cls({name: safe}, f"G {name}", name="safety")
+        return cls({name: safe}, Formula.make("G", Formula.ap(name)), name="safety")
 
     @classmethod
     def reach_avoid(cls, target, avoid) -> TemporalSpecification:
         """Reach ``target`` without touching ``avoid`` on the way, the target cell
-        included: ``!avoid U (target & !avoid)`` (the problem :func:`ddma.reach_avoid`
-        solves; ddma's formula for it)."""
+        included: ``!avoid U (target & !avoid)`` (ddma's formula for the problem
+        :func:`ddma.reach_avoid` solves; a run that stops at the target counts, since a finite
+        run satisfies a formula when it is a good prefix of it: see the Specifications
+        page)."""
         return cls(
             {"target": target, "avoid": avoid},
             "!avoid U (target & !avoid)",

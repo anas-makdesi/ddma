@@ -1,6 +1,7 @@
 function A = hoa_read(source)
 %HOA_READ Read one automaton in the HOA v1 format (babiak2015hanoi; roadmap MS.1).
-%   A = ddma.hoa_read(source): source is the text of the automaton or the name of a file.
+%   A = ddma.hoa_read(source): source is the text of the automaton (it starts with 'HOA:')
+%   or the name of a file.
 %   Reads the whole grammar of the format document (https://adl.github.io/hoaf/): nested
 %   comments, aliases, implicit, state and transition labels, state and transition
 %   acceptance, universal branching. As in the format, acceptance is transition based: a
@@ -21,7 +22,10 @@ function A = hoa_read(source)
 %   unknown upper-case ones are refused, as the format document asks. Same as the Python
 %   ddma.core.read_hoa (Automaton.to_dict, with states shifted by one).
 if ~ischar(source), error('ddma:hoa_read', 'source must be text or a file name'); end
-if isempty(strfind(source, sprintf('\n'))) && exist(source, 'file') == 2 %#ok<STREMP>
+if ~strncmp(strtrim(source), 'HOA:', 4)   % not HOA text: a file name
+    if exist(source, 'file') ~= 2
+        error('ddma:hoa_read', 'no HOA file ''%s''', source);
+    end
     source = fileread(source);
 end
 t = ddma.internal.hoa_tokens(source);
@@ -70,8 +74,8 @@ while ~at(t, k, 'mark', '--BODY--')
             if ~at(t, k, 'str'), error('ddma:hoa_read', 'HOA: name: needs a string'); end
             name = t{k, 2}; k = k + 1;
         case 'tool'
-            [tool, k] = values(t, k);
-            tool = cellfun(@(v) strip_quotes(v), tool, 'UniformOutput', false);
+            tool = {};
+            while numel(tool) < 2 && at(t, k, 'str'), tool{end + 1} = t{k, 2}; k = k + 1; end %#ok<AGROW>
         case 'properties'
             [p, k] = values(t, k);
             props = [props, p]; %#ok<AGROW>
@@ -205,11 +209,6 @@ while k <= size(t, 1) && any(strcmp(t{k, 1}, {'bool', 'int', 'str', 'ident'}))
     end
     k = k + 1;
 end
-end
-
-function s = strip_quotes(v)
-s = v;
-if numel(v) >= 2 && v(1) == '"' && v(end) == '"', s = v(2:end - 1); end
 end
 
 function s = strjoin_(c)

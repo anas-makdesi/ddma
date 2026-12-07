@@ -3,8 +3,9 @@ function g = ltl_nnf(f)
 %   g = ddma.ltl_nnf(f), f from ddma.ltl_parse (or text). Negation is pushed to the
 %   propositions with the rules of baier2008principles, Sec. 5.1.5 (release positive normal
 %   form, Def. 5.23): double negation, De Morgan, !X a = X !a, !F a = G !a, !G a = F !a,
-%   !(a U b) = !a R !b, !(a R b) = !a U !b, !(a W b) = (a & !b) U (!a & !b); with
-%   a M b = b U (a & b) (duretlutz2026spot, App. A), !(a M b) = !b R (!a | !b).
+%   !(a U b) = !a R !b, !(a R b) = !a U !b; weak until and strong release are dual,
+%   !(a W b) = !a M !b and !(a M b) = !a W !b (from a W b = (a U b) | G a and
+%   a M b = (a R b) & F a, duretlutz2026spot, App. A).
 %   Implication, equivalence and xor are expanded. Same as the Python Formula.nnf.
 if ischar(f), f = ddma.ltl_parse(f); end
 g = nnf(f, false);
@@ -51,11 +52,10 @@ switch f.op
                 g = node('R', {nnf(a{1}, true), nnf(a{2}, true)});
             case 'R'
                 g = node('U', {nnf(a{1}, true), nnf(a{2}, true)});
-            case 'W'
-                g = node('U', {node('and', {nnf(a{1}, false), nnf(a{2}, true)}), ...
-                    node('and', {nnf(a{1}, true), nnf(a{2}, true)})});
+            case 'W'   % W and M are dual
+                g = node('M', {nnf(a{1}, true), nnf(a{2}, true)});
             case 'M'
-                g = node('R', {nnf(a{2}, true), node('or', {nnf(a{1}, true), nnf(a{2}, true)})});
+                g = node('W', {nnf(a{1}, true), nnf(a{2}, true)});
         end
 end
 end

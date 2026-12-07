@@ -5,8 +5,9 @@ function tok = hoa_tokens(text)
 %   (unescaped), 'punct'. Comments /* ... */ (nested) and whitespace are dropped.
 tok = cell(0, 2);
 n = numel(text); i = 1;
-idstart = @(c) isletter(c) || c == '_';
-idchar = @(c) isletter(c) || any(c == '0123456789_-');
+asc = @(c) (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+idstart = @(c) asc(c) || c == '_';
+idchar = @(c) asc(c) || any(c == '0123456789_-');
 while i <= n
     c = text(i);
     if any(c == sprintf(' \t\n\r')), i = i + 1; continue, end
@@ -69,7 +70,7 @@ while i <= n
     end
     if c == '@'
         j = i;
-        while j < n && (isletter(text(j + 1)) || any(text(j + 1) == '0123456789_-')), j = j + 1; end
+        while j < n && idchar(text(j + 1)), j = j + 1; end
         if j == i, error('ddma:hoa_read', 'HOA: empty alias name'); end
         tok(end + 1, :) = {'alias', text(i:j)}; %#ok<AGROW>
         i = j + 1; continue

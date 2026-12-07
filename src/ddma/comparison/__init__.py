@@ -34,7 +34,7 @@ Command line: ``python -m ddma.comparison --help``.
 """
 
 # registers the built-in tasks and methods
-from . import _builtin, _reach_methods, _tasks  # noqa: F401
+from . import _builtin, _reach_growth, _reach_methods, _tasks  # noqa: F401
 from ._core import (
     ACCESS,
     COMPLEXITY_SYMBOLS,
@@ -57,6 +57,7 @@ from ._core import (
     MethodContext,
     MethodView,
     Metric,
+    NotApplicable,
     Outcome,
     Results,
     Run,
@@ -129,6 +130,7 @@ __all__ = [
     "EVALUATION_PURPOSES",
     "MethodContext",
     "MethodView",
+    "NotApplicable",
     "BoxBounds",
     "Budget",
     "ControllerProvider",

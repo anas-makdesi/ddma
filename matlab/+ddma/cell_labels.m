@@ -62,7 +62,7 @@ switch A.type
             meet = meet | all(bsxfun(@le, lo, p) & bsxfun(@ge, hi, p), 2);
         end
         in = all(lo == hi, 2) & meet;
-    case 'empty'
+    case {'empty', 'empty_set'}
         in = false(size(lo, 1), 1); meet = in;
     otherwise
         error('ddma:cell_labels', 'cannot label cells by a set of type ''%s''', A.type);

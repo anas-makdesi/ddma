@@ -532,17 +532,29 @@ class MethodView:
 
 
 def _simulator(benchmark, rng):
-    """``simulate(x, u)`` for the simulator track: successors of the rows of ``x`` under the
-    rows of ``u`` (one input row is used for every state), each with a disturbance drawn from
-    the entry's noise with ``rng`` (the harness's stream ``"simulator-disturbance"``)."""
+    """``simulate(x, u, w=None)`` for the simulator track: successors of the rows of ``x``
+    under the rows of ``u`` (one input row is used for every state), each with a disturbance
+    drawn from the entry's noise with ``rng`` (the harness's stream
+    ``"simulator-disturbance"``). A method that sets the disturbance itself, as an
+    experiment where w is an input (e.g. [kazemi2024datadriven], Alg. 1), passes ``w``
+    (rows, or one row for all); it must lie in the support of the entry's disturbance."""
     system = benchmark.system
     rng = np.random.default_rng() if rng is None else rng
 
-    def simulate(x, u):
+    def simulate(x, u, w=None):
         x = np.atleast_2d(np.asarray(x, float))
         u = np.atleast_2d(np.asarray(u, float))
         if u.shape[0] == 1 and x.shape[0] > 1:
             u = np.repeat(u, x.shape[0], axis=0)
+        if w is not None:
+            n_w = int(getattr(system, "n_w", 0) or 0)
+            if n_w == 0:
+                raise ValueError("this entry has no disturbance input")
+            w = np.broadcast_to(np.asarray(w, float), (x.shape[0], n_w))
+            W = benchmark.noise.process
+            if not np.all(np.asarray(W.contains(w), bool)):
+                raise ValueError("w must lie in the support of the entry's disturbance")
+            return system.step(x, u, np.array(w))
         if getattr(system, "n_w", 0):
             w = np.asarray(benchmark.noise.sample(rng, x.shape[0]), float)
             return system.step(x, u, w)
@@ -1081,6 +1093,13 @@ def criteria() -> dict[str, Metric]:
 # ----------------------------------------------------------------------------- runner
 
 
+class NotApplicable(Exception):
+    """Raised by a method's ``run`` when it does not apply with this budget (e.g. a grid too
+    large for a slow method in the quick preset); the run is reported as not applicable with
+    the exception's message. Applicability that depends only on the entry belongs in the
+    method's ``applies``."""
+
+
 def run_method(
     method: Method | str,
     benchmark,
@@ -1159,6 +1178,8 @@ def run_method(
                 f"continuous-time entry sampled with period {sampled['tau']:g} "
                 f"({sampled['sampler']}); input and disturbance held constant over a period"
             )
+    except NotApplicable as exc:  # applicability that depends on the budget
+        return Run(**base, status="not_applicable", message=str(exc), budget=budget)
     except Exception as exc:  # reported, so that one failing method does not stop the rest
         if raise_errors:
             raise
@@ -1229,6 +1250,7 @@ def compare(
 #: input points per axis of the vehicle maze entries: the 0.3 grid of the sources
 #: (Reissig et al. 2017, Sec. IX-A; Ajeleye et al. 2023 and Kazemi et al. 2024, eta_u = 0.3)
 _MAZE_INPUTS = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)
+_COURSE_INPUTS = (-0.9, -0.45, 0.0, 0.45, 0.9)  # vehicle_maze.COURSE_INPUTS
 
 #: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
 #: experiments of the sources (minutes). Entries without a line use ``Budget()``.
@@ -1273,6 +1295,18 @@ PRESETS: dict[str, dict[str, Budget]] = {
             )
             for bid in ("vehicle_reach_ajeleye", "vehicle_reach_kazemi")
         },
+        # small course (made by ddma): a coarse grid on which no method wins (seconds); the
+        # slow growth-bound method (Ajeleye et al.) is skipped by its pair limit
+        "vehicle_reach_course": Budget(
+            n_data=2_000,
+            cells=9,
+            n_test=5_000,
+            options={
+                "cells_per_axis": [9, 9, 7],
+                "grid": "centred",
+                "input_axes": [_COURSE_INPUTS, _COURSE_INPUTS],
+            },
+        ),
     },
     "full": {
         "scalar_map_tac": Budget(
@@ -1317,10 +1351,26 @@ PRESETS: dict[str, dict[str, Budget]] = {
                     "cells_per_axis": [76, 76, 41],
                     "grid": "centred",
                     "input_axes": [_MAZE_INPUTS, _MAZE_INPUTS],
+                    "max_pairs": None,
+                    "workers": "auto",
                 },
             )
             for bid in ("vehicle_reach_ajeleye", "vehicle_reach_kazemi")
         },
+        # the head-to-head grid of the small course: the reference wins the start here
+        # (25 x 25 x 21 centred cells, 25 inputs; about 330,000 pairs)
+        "vehicle_reach_course": Budget(
+            n_data=20_000,
+            cells=25,
+            n_test=20_000,
+            options={
+                "cells_per_axis": [25, 25, 21],
+                "grid": "centred",
+                "input_axes": [_COURSE_INPUTS, _COURSE_INPUTS],
+                "max_pairs": None,
+                "workers": "auto",
+            },
+        ),
     },
 }
 

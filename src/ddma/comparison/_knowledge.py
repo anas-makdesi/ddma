@@ -278,7 +278,16 @@ def _vehicle_maze(b):
             ]
         )
 
+    # the derivation needs |w_i| <= bound, so use the largest modulus (W need not be symmetric)
+    w_abs = np.maximum(np.abs(np.asarray(W.lo, float)), np.abs(np.asarray(W.hi, float)))
+    J_lo, J_hi, d_bar = vehicle_jacobian_bounds(tau, u1, u2, w_abs)
     return Knowledge(
+        J_lo=J_lo,
+        J_hi=J_hi,
+        w_lo=-d_bar,
+        w_hi=d_bar,
+        # x1+ does not depend on x2, x2+ not on x1, x3+ only on (x3, u) (exact solution)
+        features=((0, 2, 3, 4), (1, 2, 3, 4), (2, 3, 4)),
         growth_bound=growth_bound,
         flow=FlowBounds(
             L_x=1.0 + tau * l_bar,
@@ -290,8 +299,56 @@ def _vehicle_maze(b):
             "[elementary, new]; the harness samples these entries with the exact solution "
             "(vehicle_maze.flow)",
         ),
-        origin="flow bounds of the sampled vehicle (see flow.origin)",
+        origin="flow bounds of the sampled vehicle (see flow.origin); Jacobian bounds of the "
+        "sampled map x+ = xi(x, u, 0) in z = (x, u) and the disturbance effect "
+        "xi(x, u, w) - xi(x, u, 0) in [w_lo, w_hi], derived from the vector field (see "
+        "vehicle_jacobian_bounds) [elementary, new; independent review in "
+        "reviews/2026-12-07-maze-jacobian]",
     )
+
+
+def vehicle_jacobian_bounds(tau, u1_max, u2_max, w_bar):
+    """Bounds on the partial derivatives of the sampled bicycle map and on its disturbance
+    effect (derived, new, elementary).
+
+    The map is xi(x, u, w), the state at time ``tau`` of dx/dt = f(x, u) + w
+    ([reissig2017feedback], Sec. IX-A) with u and w constant, for |u_1| <= ``u1_max``,
+    |u_2| <= ``u2_max`` < pi/2 and |w_i| <= ``w_bar[i]``. With
+    alpha = arctan(tan(u_2)/2), s = u_1 / cos(alpha), omega = u_1 tan(u_2) and
+    theta(t) = alpha + x_3 + omega t, the solution is x_3(t) = x_3 + omega t and
+    x_1(t) = x_1 + int_0^t s cos(theta), x_2(t) = x_2 + int_0^t s sin(theta). With
+    c = u1_max sqrt(1 + tan(u2_max)^2 / 4) >= |s| (1/cos(alpha) = sqrt(1 + tan(u_2)^2/4)):
+
+    - d x_i(tau) / d x_3 = -+ int s sin/cos(theta): |.| <= tau c (i = 1, 2); x_3 moves
+      one for one; x_1(tau) does not depend on x_2 nor x_2(tau) on x_1.
+    - d/du_1: |ds/du_1| = 1/cos(alpha) <= b11 = sqrt(1 + tan(u2_max)^2/4) and
+      |d omega/du_1| = |tan u_2| <= b31 = tan(u2_max), so rows 1, 2 are bounded by
+      tau b11 + c b31 tau^2/2 and row 3 by tau b31.
+    - d/du_2: d(s cos theta)/du_2 at t = 0 is s' cos - s alpha' sin, whose modulus is at
+      most sqrt(s'^2 + (s alpha')^2) = |u_1| sec(u_2)^2 / 2 <= b12 = u1_max sec(u2_max)^2/2;
+      the term t d omega/du_2 = t u_1 sec(u_2)^2 <= t b32, b32 = u1_max sec(u2_max)^2,
+      adds c b32 t; integrated: rows 1, 2 <= tau b12 + c b32 tau^2/2, row 3 <= tau b32.
+    - disturbance: xi(x, u, w) - xi(x, u, 0) has |.|_i <= tau w_bar_i + c w_bar_3 tau^2/2
+      (i = 1, 2; |cos a - cos b| <= |a - b|) and |.|_3 <= tau w_bar_3.
+
+    Returns ``(J_lo, J_hi, d_bar)``: (3, 5) bounds in z = (x, u) (symmetric, the identity
+    added in x) and the (3,) bound of the disturbance effect.
+    """
+    tau, u1, u2 = float(tau), float(u1_max), float(u2_max)
+    w_bar = np.asarray(w_bar, float)
+    if not 0 <= u2 < np.pi / 2:
+        raise ValueError("u2_max must lie in [0, pi/2)")
+    b11 = np.sqrt(1 + np.tan(u2) ** 2 / 4)
+    c = u1 * b11
+    b31 = np.tan(u2)
+    sec2 = 1 / np.cos(u2) ** 2
+    b12, b32 = u1 * sec2 / 2, u1 * sec2
+    row12 = [0.0, 0.0, tau * c, tau * b11 + c * b31 * tau**2 / 2, tau * b12 + c * b32 * tau**2 / 2]
+    J = np.array([row12, row12, [0.0, 0.0, 0.0, tau * b31, tau * b32]])
+    eye = np.hstack([np.eye(3), np.zeros((3, 2))])
+    d12 = tau * w_bar[:2] + c * w_bar[2] * tau**2 / 2
+    d_bar = np.array([d12[0], d12[1], tau * w_bar[2]])
+    return eye - J, eye + J, d_bar
 
 
 def _linear(b):
@@ -337,6 +394,7 @@ _KNOWN = {
     "vehicle_ct_saoud": _vehicle_ct_saoud,
     "vehicle_reach_ajeleye": _vehicle_maze,
     "vehicle_reach_kazemi": _vehicle_maze,
+    "vehicle_reach_course": _vehicle_maze,
 }
 
 
@@ -376,7 +434,12 @@ def _register_samplers():
     vehicle_maze_exact.__doc__ = (
         "exact solution, input and disturbance held constant (vehicle_maze.flow)"
     )
-    for bid in ("vehicle_patrol_reissig", "vehicle_reach_ajeleye", "vehicle_reach_kazemi"):
+    for bid in (
+        "vehicle_patrol_reissig",
+        "vehicle_reach_ajeleye",
+        "vehicle_reach_kazemi",
+        "vehicle_reach_course",
+    ):
         register_sampler(bid, vehicle_maze_exact)
 
 

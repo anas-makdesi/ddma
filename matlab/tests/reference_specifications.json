@@ -142,7 +142,7 @@
   {
    "text": "!(a U b) -> (c W d) xor GFa",
    "spot": "!(a U b) -> ((c W d) xor G F a)",
-   "nnf": "(a U b) | ((((c & !d) U (!c & !d)) | F G !a) & ((c W d) | G F a))",
+   "nnf": "(a U b) | (((!c M !d) | F G !a) & ((c W d) | G F a))",
    "atoms": [
     "a",
     "b",
@@ -222,7 +222,7 @@
   {
    "text": "!(a M b) | X !(a R b)",
    "spot": "!(a M b) | X !(a R b)",
-   "nnf": "(!b R (!a | !b)) | X (!a U !b)",
+   "nnf": "(!a W !b) | X (!a U !b)",
    "atoms": [
     "a",
     "b"
@@ -719,7 +719,7 @@
    "deterministic": true,
    "complete": false,
    "alternating": false,
-   "hoa": "HOA: v1\nStates: 2\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\n--BODY--\nState: 0 \"a U b\"\n  [0 & !1] 0 {0}\n  [1] 1 {0}\nState: 1\n  [t] 1 {1}\n--END--\n",
+   "hoa": "HOA: v1\nStates: 2\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\nproperties: trans-labels explicit-labels trans-acc\n--BODY--\nState: 0 \"a U b\"\n  [0 & !1] 0 {0}\n  [1] 1 {0}\nState: 1\n  [t] 1 {1}\n--END--\n",
    "text": "HOA: v1\nStates: 2\nStart: 0\nacc-name: Rabin 1\nAcceptance: 2 (Fin(0) & Inf(1))\nAP: 2 \"a\" \"b\"\n--BODY--\nState: 0 \"a U b\"   /* An example of named state */\n  [0 & !1] 0 {0}\n  [1] 1 {0}\nState: 1\n  [t] 1 {1}\n--END--\n",
    "file": "rabin_explicit.hoa"
   },
@@ -868,7 +868,7 @@
    "deterministic": true,
    "complete": true,
    "alternating": false,
-   "hoa": "HOA: v1\nStates: 3\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\n--BODY--\nState: 0 \"a U b\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 0 {0}\n  [!0 & 1] 1 {0}\n  [0 & 1] 1 {0}\nState: 1\n  [!0 & !1] 1 {1}\n  [0 & !1] 1 {1}\n  [!0 & 1] 1 {1}\n  [0 & 1] 1 {1}\nState: 2 \"sink state\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 2 {0}\n  [!0 & 1] 2 {0}\n  [0 & 1] 2 {0}\n--END--\n",
+   "hoa": "HOA: v1\nStates: 3\nStart: 0\nAP: 2 \"a\" \"b\"\nacc-name: Rabin 1\nAcceptance: 2 Fin(0) & Inf(1)\nproperties: trans-labels explicit-labels trans-acc\n--BODY--\nState: 0 \"a U b\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 0 {0}\n  [!0 & 1] 1 {0}\n  [0 & 1] 1 {0}\nState: 1\n  [!0 & !1] 1 {1}\n  [0 & !1] 1 {1}\n  [!0 & 1] 1 {1}\n  [0 & 1] 1 {1}\nState: 2 \"sink state\"\n  [!0 & !1] 2 {0}\n  [0 & !1] 2 {0}\n  [!0 & 1] 2 {0}\n  [0 & 1] 2 {0}\n--END--\n",
    "text": "HOA: v1\nStates: 3\nStart: 0\nacc-name: Rabin 1\nAcceptance: 2 (Fin(0) & Inf(1))\nAP: 2 \"a\" \"b\"\n--BODY--\nState: 0 \"a U b\" { 0 }\n  2  /* !a  & !b */\n  0  /*  a  & !b */\n  1  /* !a  &  b */\n  1  /*  a  &  b */\nState: 1 { 1 }\n  1 1 1 1       /* four transitions on one line */\nState: 2 \"sink state\" { 0 }\n  2 2 2 2\n--END--\n",
    "file": "rabin_implicit.hoa"
   },
@@ -937,7 +937,7 @@
    "deterministic": true,
    "complete": true,
    "alternating": false,
-   "hoa": "HOA: v1\nname: \"GFa & GF(b & c)\"\nStates: 1\nStart: 0\nAP: 3 \"a\" \"b\" \"c\"\nacc-name: generalized-Buchi 2\nAcceptance: 2 Inf(0) & Inf(1)\n--BODY--\nState: 0\n  [!0 & !(1 & 2)] 0\n  [0 & !(1 & 2)] 0 {0}\n  [!0 & (1 & 2)] 0 {1}\n  [0 & (1 & 2)] 0 {0 1}\n--END--\n",
+   "hoa": "HOA: v1\nname: \"GFa & GF(b & c)\"\nStates: 1\nStart: 0\nAP: 3 \"a\" \"b\" \"c\"\nacc-name: generalized-Buchi 2\nAcceptance: 2 Inf(0) & Inf(1)\nproperties: trans-labels explicit-labels trans-acc\n--BODY--\nState: 0\n  [!0 & !(1 & 2)] 0\n  [0 & !(1 & 2)] 0 {0}\n  [!0 & (1 & 2)] 0 {1}\n  [0 & (1 & 2)] 0 {0 1}\n--END--\n",
    "text": "HOA: v1\nname: \"GFa & GF(b & c)\"\nStates: 1\nStart: 0\nacc-name: generalized-Buchi 2\nAcceptance: 2 (Inf(0) & Inf(1))\nAP: 3 \"a\" \"b\" \"c\"\nAlias: @a 0\nAlias: @bc 1 & 2\n--BODY--\nState: 0\n[!@a & !@bc] 0\n[@a & !@bc]  0 {0}\n[!@a & @bc]  0 {1}\n[@a & @bc]   0 {0 1}\n--END--\n",
    "file": "tgba_aliases.hoa"
   },
@@ -1003,7 +1003,7 @@
    "deterministic": false,
    "complete": false,
    "alternating": false,
-   "hoa": "HOA: v1\nname: \"GFa\"\nStates: 2\nStart: 0\nStart: 1\nAP: 1 \"a\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\n--BODY--\nState: 0\n  [0] 0 {0}\n  [0] 1 {0}\nState: 1\n  [!0] 0\n  [!0] 1\n--END--\n",
+   "hoa": "HOA: v1\nname: \"GFa\"\nStates: 2\nStart: 0\nStart: 1\nAP: 1 \"a\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels trans-acc\n--BODY--\nState: 0\n  [0] 0 {0}\n  [0] 1 {0}\nState: 1\n  [!0] 0\n  [!0] 1\n--END--\n",
    "text": "HOA: v1\nname: \"GFa\"\nStates: 2\nStart: 0\nStart: 1\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nAP: 1 \"a\"\n--BODY--\nState: [0] 0 {0}\n  0 1\nState: [!0] 1\n  0 1\n--END--\n",
    "file": "state_labels.hoa"
   },
@@ -1069,7 +1069,7 @@
    "acc_name": [
     "Buchi"
    ],
-   "name": "!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))",
+   "name": "!avoid U (target1 & !avoid & X(!avoid U (target2 & !avoid)))",
    "properties": [
     "trans-labels",
     "explicit-labels",
@@ -1078,8 +1078,8 @@
    "deterministic": true,
    "complete": false,
    "alternating": false,
-   "hoa": "HOA: v1\nname: \"!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels deterministic\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2\n  [t] 2 {0}\n--END--\n",
-   "text": "HOA: v1\nname: \"!avoid U (target1 & !avoid & (!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels deterministic\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2 {0}\n  [t] 2\n--END--\n",
+   "hoa": "HOA: v1\nname: \"!avoid U (target1 & !avoid & X(!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: deterministic trans-labels explicit-labels trans-acc\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2\n  [t] 2 {0}\n--END--\n",
+   "text": "HOA: v1\nname: \"!avoid U (target1 & !avoid & X(!avoid U (target2 & !avoid)))\"\ntool: \"hand-written\" \"1\"\nStates: 3\nStart: 0\nAP: 3 \"avoid\" \"target1\" \"target2\"\nacc-name: Buchi\nAcceptance: 1 Inf(0)\nproperties: trans-labels explicit-labels deterministic\n--BODY--\nState: 0\n  [!0 & !1] 0\n  [!0 & 1] 1\nState: 1\n  [!0 & !2] 1\n  [!0 & 2] 2\nState: 2 {0}\n  [t] 2\n--END--\n",
    "file": "sequence.hoa"
   }
  ],
