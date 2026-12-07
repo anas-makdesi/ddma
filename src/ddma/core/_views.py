@@ -294,9 +294,22 @@ ASSUMPTION_BOX = (
     "(ADHS 2021 only applies it)"
 )
 
+#: note on a guarantee with a projection box (successors projected onto the box)
+PROJECTION_BOX = (
+    "[elementary] successors are projected onto the projection box (componentwise clip p): "
+    "Delta_symb is built from the clipped successor boxes, which contain p(f(x, u, w)) "
+    "because p is monotone in each coordinate, so the relation holds with the projected "
+    "system p o f, not with f (lifting to f needs a further argument, e.g. R-0025 for "
+    "monotone systems and lower-closed specifications)"
+)
+
 
 def default_concrete_system(abs_) -> UnknownSystem:
     """:math:`T_{sys}` from what the abstraction knows: X and U boxes, W from the model.
+
+    With a ``projection`` box on the abstraction the record is named ``"T_sys projected"``:
+    the relation is then with the projected system :math:`p \\circ f` (see
+    :data:`PROJECTION_BOX`), not with :math:`f`.
 
     When the model is itself a system record (for example a :class:`LinearSystem`, which
     has no ``w_lo``), its own ``disturbance`` is :math:`T_{sys}`'s (M1 review C16): then W is
@@ -304,9 +317,10 @@ def default_concrete_system(abs_) -> UnknownSystem:
     set on the state."""
     m = abs_.sim_map
     w = None
+    name = "T_sys" if getattr(abs_, "projection", None) is None else "T_sys projected"
     if hasattr(m, "state_space") and hasattr(m, "disturbance"):
         return UnknownSystem(
-            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name="T_sys"
+            _sys_box(abs_.X), _input_space(abs_.U), disturbance=m.disturbance, name=name
         )
     w_lo, w_hi = getattr(m, "w_lo", None), getattr(m, "w_hi", None)
     if w_lo is None and getattr(m, "d_lo", None) is not None:
@@ -322,7 +336,7 @@ def default_concrete_system(abs_) -> UnknownSystem:
         lo = np.broadcast_to(np.asarray(w_lo, float), (abs_.X.ndim,))
         hi = np.broadcast_to(np.asarray(w_hi, float), (abs_.X.ndim,))
         w = Uncertainty(support=Box(lo, hi))
-    return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name="T_sys")
+    return UnknownSystem(_sys_box(abs_.X), _input_space(abs_.U), disturbance=w, name=name)
 
 
 def _environment(abs_) -> Assumption:
@@ -355,16 +369,20 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
         interface=CellInputs(U),
         two_sided=False,
     )
-    env = (_environment(abs_),) if abs_._assumption is not None else ()
+    projected = getattr(abs_, "projection", None) is not None
+    env = (_environment(abs_),) if abs_._assumption is not None and not projected else ()
     symb_method = Method("ddma.SymbolicAbstraction", (Citation(THESIS, "Eq. 4.12, 4.13"),))
 
-    if abs_._is_model:
+    if abs_._is_model or projected:
+        # with a projection box: one step to the projected system p o f, as the clipped
+        # boxes enclose p o f but not f, so there is no identity step to T_data (math
+        # review of R-0025, 2026-12-07)
         # model with successor_bounds (e.g. BoundedDerivativeModel) or of the M1.2 model
         # contract (successor_box, or an interval map such as the minimal simulating map):
         # no T_data from a partitioned simulating map; the first part of the proof of
         # thesis Thm. 3 uses containment only
         extra = ()
-        if abs_._box_dyn is not None and abs_._box_dyn is not abs_.sim_map:
+        if not abs_._is_model or (abs_._box_dyn is not None and abs_._box_dyn is not abs_.sim_map):
             # an interval map combined with features and g here (MapDynamics)
             if abs_.features != list(range(X.ndim + U.ndim)):
                 extra += (
@@ -378,17 +396,33 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
                 extra += (
                     Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),
                 )
-        notes = [
-            "new, unproven (R-0010): a model of the successor-box contract gives "
-            "T_symb <=_AS T_sys directly"
-        ]
-        results = ["R-0010"]
+        if abs_._is_model:
+            notes = [
+                "new, unproven (R-0010): a model of the successor-box contract gives "
+                "T_symb <=_AS T_sys directly"
+            ]
+            results = ["R-0010"]
+        else:
+            # a grid map clipped by the projection: the first part of the proof of thesis
+            # Thm. 3, with p o (f + W) enclosed by the clipped boxes of the map (+ g)
+            from .. import PartitionedSimulatingMap
+
+            notes = []
+            if not isinstance(abs_.sim_map, PartitionedSimulatingMap):
+                notes.append(
+                    "[elementary] the map is not a partitioned simulating map; the proofs of "
+                    "thesis Prop. 15 and Thm. 3 only use that it contains f + W and is "
+                    "constant on the cells"
+                )
+            results = ["R-0002"]
         if not abs_._grid_inputs:
             notes.append(FINITE_INPUTS_MODEL)
             results.append("R-0011")
         if env:
             notes.append(ASSUMPTION_BOX)
             results.append("R-0017")
+        if projected:
+            notes.append(PROJECTION_BOX)
         g = Guarantee(
             RelationHolds(cells),
             assumptions=env + extra,
