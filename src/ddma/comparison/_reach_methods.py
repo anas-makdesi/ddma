@@ -12,6 +12,8 @@ methods (Ajeleye et al. 2023, Kazemi et al. 2024) approximate from data.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
 from ..core import (
@@ -29,13 +31,12 @@ from ._knowledge import knowledge
 REISSIG = "reissig2017feedback"
 TABUADA = "tabuada2009verification"
 FRR_SOURCE = Citation(REISSIG, "Defs. VIII.2, VIII.3, Thm. VIII.4")
-GROWTH_SOURCE = Citation(REISSIG, "Thm. VIII.5 (componentwise growth bound)")
 REFINE_SOURCE = Citation(REISSIG, "Thm. VI.3 (refined controller C o Q)")
 REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed [elementary])")
 
 
 class FlowBoundController:
-    """Reach-avoid controller of a :class:`FlowBoundAbstraction` (wraps a
+    """Reach-avoid controller of a :class:`ddma.symbolic.GridAbstraction` (wraps a
     :class:`ddma.Controller`)."""
 
     def __init__(self, ctrl):
@@ -123,16 +124,17 @@ def build_flow_bound_abstraction(
     else:
         beta = growth_bound
         make = getattr(growth_bound, "assumption", None)
-        assumption = (
-            None
-            if callable(make)
-            else Assumption(
+        if callable(make):
+            assumption = make()
+            if flow is not None and not flow.certified:  # estimated knowledge: conditional
+                assumption = dataclasses.replace(assumption, certified=False)
+        else:
+            assumption = Assumption(
                 name="growth_bound",
                 statement="the entry's componentwise growth bound beta(r, u) bounds "
                 "|xi(x, u, w) - xi(c, u, w_c)| for |x - c| <= r and w in W (Def. VIII.2)",
                 certified=bool(flow.certified) if flow is not None else False,
             )
-        )
         how = "componentwise growth bound per input point (from the entry's knowledge)"
     abst = build_abstraction(
         step,
@@ -145,6 +147,10 @@ def build_flow_bound_abstraction(
         assumption=assumption,
         how=how,
     )
+    if growth_bound is not None:  # record the radii the componentwise bound gave
+        params = dict(abst.assumption.parameters)
+        params["max_radius"] = [float(v) for v in abst.radius.max(axis=0)]
+        abst.assumption = dataclasses.replace(abst.assumption, parameters=params)
     abst.componentwise = growth_bound is not None
     abst.flow = flow
     return abst

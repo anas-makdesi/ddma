@@ -10,7 +10,9 @@ function A = build_symbolic_abstraction(step, Xedges, inputs, growth, w_center, 
 %   bound rests on (ddma.assumption; default an uncertified 'growth_bound' assumption).
 %   The successor box of a cell is the successor of its centre plus or minus growth(half
 %   widths, u); its successor cells are the closed cells it meets (eq. (24)); a pair whose
-%   box leaves X is disabled (overflow symbols, Def. VIII.3 (iv)). A has the fields that
+%   box leaves X is disabled (removing inputs keeps a feedback refinement, Def. V.2 and
+%   Prop. VII.1 [elementary]; overflow cells stay implicit, as in SCOTS). step must add w
+%   to the vector field (eq. (22)) and be exact up to what the growth bound absorbs. A has the fields that
 %   ddma.safety and ddma.reach_avoid read (Xedges, Uedges = {}, Upoints, shapeX, shapeU,
 %   first, last (0-based, nQ x nP x n, int32), enabled, lazy = false; cells in column-major
 %   order), plus radius (nP x n), center_succ (nQ x nP x n), n_transitions and guarantee
@@ -77,5 +79,6 @@ A.guarantee = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'feedback_
     'assumptions', {assumption}, 'sources', src, 'note', ...
     ['Each state is related to the one cell that locates it (a sub-relation of x in the ' ...
      'closed cell, still a feedback refinement [elementary]); states outside the grid map ' ...
-     'to an implicit overflow symbol with no enabled input (Def. VIII.3 (iv)).']);
+     'to no cell; pairs whose box leaves X are disabled, which keeps a feedback refinement ' ...
+     '(Def. V.2, Prop. VII.1) [elementary].']);
 end

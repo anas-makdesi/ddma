@@ -20,9 +20,12 @@ priori enclosure". It reports an abstraction with **about 9.38e9 transitions**.
 The source does not print L(u). This script takes the matrix of the SCOTS v0.2 example
 ``examples/aircraft/aircraft.cc`` (Rungger, 2016; it cites this paper and uses the same
 system, w and z): L11 = -0.00191867 (2.7 + 3.08 (1.25 + 4.2 u2)^2), L12 = 9.81,
-L21 = 0.002933 + 0.004802 u2, L22 = 0.003623, L31 = 0.07483, L32 = 83.22, L_i3 = 0. The
-growth bound is ``ddma.symbolic.LipschitzGrowthBound`` (matrix exponential), the centre
-successors come from RK4 with 5 steps as in SCOTS.
+L21 = 0.002933 + 0.004802 u2, L22 = 0.003623, L31 = 0.07483, L32 = 83.22, L_i3 = 0. That L21
+is too small for the theorem (see ``lipschitz_matrix``); the default uses a valid L21 and
+the SCOTS value is printed for comparison. Further assumptions the source does not state:
+one unbounded overflow cell per side and axis, the 10 angles include 0 and 8 deg, RK4 with
+5 steps for the centre successors as in SCOTS (its error is not bounded here). The growth
+bound is ``ddma.symbolic.LipschitzGrowthBound`` (matrix exponential).
 
 Counting conventions (the source does not state them; all are printed):
 
@@ -33,8 +36,8 @@ Counting conventions (the source does not state them; all are printed):
   faces count once).
 
 Run:  python reproductions/tac2017_reissig_aircraft.py [cells_per_axis]
-(default 210, the source's grid; about 5-10 minutes on 4 cores; 9.3 million cells x 20
-inputs).
+(default 210, the source's grid: 9.3 million cells x 20 inputs, four counts of about four
+minutes each on one core).
 """
 
 from __future__ import annotations
@@ -79,22 +82,48 @@ def flow(x, u, tau=TAU, steps=5):
     return x
 
 
-def lipschitz_matrix(u):
-    """L(u) of the SCOTS v0.2 aircraft example (see the module docstring)."""
+X1_MIN = 57.56  # lower velocity bound of the enclosure the SCOTS matrix fits (see below)
+
+
+def lipschitz_matrix(u, variant="valid"):
+    """L(u) for Thm. VIII.5.
+
+    ``variant="scots"``: the matrix of the SCOTS v0.2 aircraft example (module docstring).
+    Its entry L21 = 0.002933 + 0.004802 u2 is below sup |D_1 f_2| on the enclosure: with
+    f_2 = (u1 sin u2 + 68.6 c x1^2 - m g cos x2) / (m x1), c = 1.25 + 4.2 u2,
+    D_1 f_2 = 68.6 c / m + g cos x2 / x1^2 - u1 sin u2 / (m x1^2), whose supremum for
+    x1 >= 57.56 is 68.6 c / m + 9.81 / 57.56^2 (u1, u2 >= 0) [elementary]; SCOTS's value
+    misses the term 68.6 * 1.25 / m. The other entries fit an enclosure with
+    x1 in [57.56, 83.22] and flight path angle in about [-4, 1.2] deg (independent math
+    review, reviews/2026-12-07-pr67; checked by tests/test_symbolic.py).
+    ``variant="valid"`` (default): the SCOTS matrix with that L21 (a valid L(u) on such an
+    enclosure; new, elementary).
+    """
     c = 1.25 + 4.2 * u[1]
+    if variant == "scots":
+        l21 = 0.002933 + 0.004802 * u[1]
+    elif variant == "valid":
+        l21 = 68.6 * c / MASS + 9.81 / X1_MIN**2
+    else:
+        raise ValueError("variant must be 'valid' or 'scots'")
     return np.array(
         [
             [-0.00191867 * (2.7 + 3.08 * c * c), 9.81, 0.0],
-            [0.002933 + 0.004802 * u[1], 0.003623, 0.0],
+            [l21, 0.003623, 0.0],
             [0.07483, 83.22, 0.0],
         ]
     )
 
 
-def growth_bound():
-    """Thm. VIII.5 with the L(u) above and w = (0.108, 0.002, 0)."""
+def growth_bound(variant="valid"):
+    """Thm. VIII.5 with ``lipschitz_matrix(u, variant)`` and w = (0.108, 0.002, 0). Only the
+    "valid" matrix meets the theorem's hypothesis (the "scots" one is marked uncertified)."""
     return LipschitzGrowthBound(
-        lipschitz_matrix, TAU, W_BAR, origin="SCOTS v0.2 example aircraft.cc"
+        lambda u: lipschitz_matrix(u, variant),
+        TAU,
+        W_BAR,
+        origin=f"SCOTS v0.2 example aircraft.cc ({variant} L21)",
+        certified=variant == "valid",
     )
 
 
@@ -111,12 +140,13 @@ def _met(lo, hi, a, eta, n, convention):
     return first, last
 
 
-def count(cells=210, convention="source", chunk=2_000_000):
-    """Number of transitions of the aircraft abstraction on ``cells``^3 cells."""
+def count(cells=210, convention="source", variant="valid", chunk=2_000_000):
+    """Number of transitions of the aircraft abstraction on ``cells``^3 cells, with the
+    Lipschitz matrix ``variant`` ("valid" or "scots", see :func:`lipschitz_matrix`)."""
     n = np.full(3, cells)
     eta = (HI - LO) / n
     r = eta / 2 + Z  # radius of the inflated cells P2^{-1}(Omega)
-    beta = growth_bound()
+    beta = growth_bound(variant)
     # compact cells that do not meet A_a: the inflated cell lies in the closed box
     idx = [np.arange(cells)] * 3
     inner = []
@@ -141,7 +171,8 @@ def count(cells=210, convention="source", chunk=2_000_000):
                     ok &= (blo[:, j] > LO[j]) & (bhi[:, j] < HI[j])
                 else:
                     over += (fj < 0).astype(np.int64) + (lj > cells - 1).astype(np.int64)
-                fj, lj = np.clip(fj, 0, cells - 1), np.clip(lj, 0, cells - 1)
+                # clamp each end separately: a box wholly outside the grid meets no cell
+                fj, lj = np.maximum(fj, 0), np.minimum(lj, cells - 1)
                 k *= np.maximum(lj - fj + 1, 0).astype(np.int64)
             total += int(k[ok].sum() + over[ok].sum())
     return total, len(centres)
@@ -151,13 +182,14 @@ def main():
     cells = int(sys.argv[1]) if len(sys.argv) > 1 else 210
     print("Reissig et al. 2017, Sec. IX-B: transitions of the aircraft abstraction")
     print(f"{cells}^3 cells, {len(INPUTS)} inputs; reported (210^3 cells): about {REPORTED:.3g}")
-    for conv in ("source", "scots"):
-        n, q = count(cells, conv)
-        rel = 100 * (n - REPORTED) / REPORTED
-        print(
-            f"  {conv:>7} convention: {q:,} cells with transitions, {n:,} transitions "
-            f"({n:.3g}; {rel:+.2f} % of the reported)"
-        )
+    for variant in ("valid", "scots"):
+        for conv in ("source", "scots"):
+            n, q = count(cells, conv, variant)
+            rel = 100 * (n - REPORTED) / REPORTED
+            print(
+                f"  L21 {variant:>5}, {conv:>6} convention: {q:,} cells with transitions, "
+                f"{n:,} transitions ({n:.3g}; {rel:+.2f} % of the reported)"
+            )
 
 
 if __name__ == "__main__":

@@ -237,8 +237,10 @@ class GridAbstraction:
     :class:`ddma.Controller`: ``X`` (uniform state partition), ``U`` (input points), and
     per (cell, input) ``enabled``, ``first``, ``last`` (the index box of the successor
     cells; cells are closed, so cells that only touch the reach box count, eq. (24)). A
-    pair whose reach box leaves the state box is disabled (the overflow symbols of
-    Def. VIII.3 (iv)). ``radius`` (p, n) is the growth radius per input point,
+    pair whose reach box leaves the state box is disabled: removing inputs keeps a feedback
+    refinement relation (Def. V.2, Prop. VII.1; the source's footnote 2 allows an empty
+    transition set) [elementary], and the overflow cells of Def. VIII.3 stay implicit, as in
+    SCOTS. ``radius`` (p, n) is the growth radius per input point,
     ``centre_successors`` (n_q, p, n) the successors of the cell centres.
     """
 
@@ -289,9 +291,11 @@ class GridAbstraction:
             note=(
                 f"{self.how}. Each state is related to the one cell that locates it, a "
                 "sub-relation of 'x in the closed cell', which is still a feedback "
-                "refinement [elementary]; states outside the grid map to an implicit "
-                "overflow symbol with no enabled input (Def. VIII.3 (iv)). The growth bound "
-                "must hold for the sampled system the centre successors come from"
+                "refinement [elementary]; pairs whose box leaves X are disabled, which keeps a "
+                "feedback refinement (Def. V.2, Prop. VII.1) [elementary]; the overflow cells "
+                "of Def. VIII.3 stay implicit. The growth bound must hold for the sampled "
+                "system the centre successors come from (exact solutions, or an integration "
+                "error the growth bound absorbs)"
             ),
         )
 
@@ -346,8 +350,12 @@ def build_abstraction(
 
     The successor box of a cell is its centre's successor plus or minus
     ``growth_bound(half widths, u)``; its successor cells are the closed cells it meets.
-    A pair is enabled only when its box lies in ``X`` (the overflow symbols of
-    Def. VIII.3 (iv), as in SCOTS).
+    A pair is enabled only when its box lies in ``X`` (disabling inputs keeps the relation
+    a feedback refinement, Def. V.2 and Prop. VII.1 [elementary]; as in SCOTS).
+
+    ``step`` must be the solution of :math:`\\dot x = f(x, u) + w` with ``w`` added to the
+    vector field and held constant (eq. (22)), computed exactly or with an error that the
+    growth bound absorbs: the guarantee does not account for integration error.
     """
     from . import FinitePointPartition
     from .core.relations import CellInputs, CellMembership, Relation

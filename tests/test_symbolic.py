@@ -227,7 +227,7 @@ def aircraft():
 
 
 # transitions on the 30^3 grid (regression values of the script, 2026-12-07)
-N_AIRCRAFT_30 = {"source": 6_031_340, "scots": 5_568_276}
+N_AIRCRAFT_30 = {"source": 6_198_276, "scots": 5_870_508}
 
 
 def test_aircraft_reproduction_small_grid(aircraft):
@@ -239,14 +239,48 @@ def test_aircraft_reproduction_small_grid(aircraft):
     assert cells == cells2 == 28**3  # the boundary cells, inflated by z, meet A_a
     assert (n_src, n_scots) == (N_AIRCRAFT_30["source"], N_AIRCRAFT_30["scots"])
     assert n_scots <= n_src
-    u = aircraft.INPUTS[7]
-    np.testing.assert_allclose(aircraft.lipschitz_matrix(u)[0, 1], 9.81)
+    # SCOTS's own matrix gives fewer transitions (its L21 is too small, see below)
+    assert aircraft.count(30, "scots", "scots")[0] == 5_568_276
+    # a successor box wholly outside the grid meets no compact cell
+    f, last = aircraft._met(np.array([-3.0]), np.array([-1.0]), 0.0, 1.0, 5, "source")
+    assert max(last[0], -1) - max(f[0], 0) + 1 <= 0
+
+
+def test_aircraft_lipschitz_matrix_bounds_the_jacobian(aircraft):
+    """The default L(u) satisfies the hypothesis of Thm. VIII.5 on x1 in [57.56, 83.22]
+    (central differences at random states with the flight path angle in [-4, 1.2] deg, the
+    range the other SCOTS entries fit); SCOTS's L21 does not."""
+    rng = np.random.default_rng(5)
+    x = np.column_stack(
+        [
+            rng.uniform(57.56, 83.22, 3000),
+            rng.uniform(-4 * np.pi / 180, 1.2 * np.pi / 180, 3000),
+            rng.uniform(0, 60, 3000),
+        ]
+    )
+    h = 1e-6
+    worst_scots = 0.0
+    for u in aircraft.INPUTS:
+        J = np.stack(
+            [(aircraft.f(x + h * e, u) - aircraft.f(x - h * e, u)) / (2 * h) for e in np.eye(3)],
+            axis=2,
+        )  # J[k, i, j] = D_j f_i
+        for variant in ("valid", "scots"):
+            L = aircraft.lipschitz_matrix(u, variant)
+            off = ~np.eye(3, dtype=bool)
+            need = np.where(off, np.abs(J), J).max(axis=0)
+            if variant == "valid":
+                assert np.all(need <= L + 1e-7), (u, need - L)
+            else:
+                worst_scots = max(worst_scots, float((need - L)[1, 0]))
+    assert worst_scots > 1e-3  # SCOTS's L21 misses 68.6 * 1.25 / m = 0.00143
 
 
 @pytest.mark.slow
 def test_aircraft_reproduction_full(aircraft):
     """The source's grid (210^3 cells, 20 inputs): about 9.38e9 transitions reported; the
-    source's convention gives 9.406e9 (+0.27 %)."""
+    source's convention with the valid L(u) gives 9,553,204,133 (+1.85 %)."""
     n, cells = aircraft.count(210, "source")
     assert cells == 208**3
-    assert abs(n / aircraft.REPORTED - 1) < 0.01
+    assert n == 9_553_204_133
+    assert abs(n / aircraft.REPORTED - 1) < 0.02

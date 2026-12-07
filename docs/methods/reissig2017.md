@@ -28,8 +28,9 @@ system $\dot x = f(x, u)$.
 ## Growth bound and abstraction
 
 A map $\beta: \mathbb R^{n_x}_{\ge 0} \times U' \to \mathbb R^{n_x}_{\ge 0}$ is a *growth bound*
-on $K, U'$ for $\tau$ (Def. VIII.2) if it is increasing in $r$ and every solution $\xi$ of
-(22) with input $u \in U'$ and $\xi(0), p \in K$ satisfies, componentwise,
+on $K, U'$ for $\tau$ (Def. VIII.2) if it is increasing in $r$,
+$[0, \tau] \times K \times U' \subseteq \operatorname{dom}\varphi$, and every solution $\xi$
+of (22) on $[0, \tau]$ with input $u \in U'$ and $\xi(0), p \in K$ satisfies, componentwise,
 
 $$|\xi(\tau) - \varphi(\tau, p, u)| \le \beta(|\xi(0) - p|, u). \tag{23}$$
 
@@ -47,16 +48,22 @@ the quantizer $Q$ then solves the concrete problem (Thm. VI.3).
 
 ddma's construction ({func}`ddma.symbolic.build_abstraction`): uniform grid of closed cells
 on a box $X$ (optionally with cell centres on both ends of each axis, the grid of
-Sec. IX-A); a pair is enabled only when its box (24) lies in $X$ (the overflow cells stay
-implicit, as in SCOTS); each state is related to the one cell that contains it
+Sec. IX-A); a pair is enabled only when its box (24) lies in $X$. Def. VIII.3 (iii) would
+make the met overflow cells successors instead; disabling the pair only removes inputs,
+which keeps a feedback refinement relation (Def. V.2 via Prop. VII.1; footnote 2 of the
+source allows an empty transition set) [elementary], and the overflow cells stay implicit,
+as in SCOTS. Each state is related to the one cell that contains it
 (a sub-relation of $Q$, still a feedback refinement [elementary]). For
 $W = [w_{lo}, w_{hi}]$ not centred at 0, $f$ is shifted by the centre of $W$ and the
-centre successor uses that centre [elementary].
+centre successor uses that centre [elementary]; this needs the step function to add $w$ to
+the vector field as in (22) and to be the exact solution (or an integration error the
+growth bound absorbs; the guarantee does not cover integration error).
 
 ## The growth bound of Thm. VIII.5
 
 Let $W = [\![-\bar w, \bar w]\!]$, $f(\cdot, u)$ continuously differentiable, $K \subseteq K'$
-with $K'$ convex and containing every solution from $K$ on $[0, \tau]$, and
+with $K'$ convex such that every solution of (22) on any $[0, \tau']$, $\tau' \le \tau$,
+with $\xi(0) \in K$ stays in $K'$, and
 
 $$L_{ii}(u) \ge D_i f_i(x, u), \qquad L_{ij}(u) \ge |D_j f_i(x, u)| \ (i \ne j)
 \qquad \forall x \in K',\ u \in U'.$$
@@ -67,7 +74,7 @@ $$\beta(r, u) = e^{L(u)\tau} r + \int_0^\tau e^{L(u)s}\, \bar w \, ds$$
 
 is a growth bound on $K, U'$ (Thm. VIII.5; proof via Lemma VIII.6, a componentwise
 comparison lemma). It bounds each coordinate separately and may depend on the input;
-Sec. IX-A shows both matter.
+Sec. IX-A shows that the input dependence matters (and remarks on the componentwise form).
 
 In ddma ({class}`ddma.symbolic.LipschitzGrowthBound`): $L$ is a matrix or a function of the
 input point; the off-diagonal entries must be nonnegative (then $e^{L\tau} \ge 0$,
@@ -75,7 +82,8 @@ input point; the off-diagonal entries must be nonnegative (then $e^{L\tau} \ge 0
 exponential, $\exp\!\big(\begin{smallmatrix} L & \bar w \\ 0 & 0\end{smallmatrix}\tau\big)$
 (Van Loan's block formula [elementary]), computed in floating point by scaling and squaring
 and widened by a relative $10^{-9}$; this is not interval arithmetic, so the bound is
-sound up to rounding of that order. {func}`ddma.symbolic.lipschitz_matrix` builds $L$ from
+sound up to rounding of that order (a stiff $L$, with large negative diagonal entries, can
+lose more accuracy than the margin covers). {func}`ddma.symbolic.lipschitz_matrix` builds $L$ from
 Jacobian bounds $A_{lo} \le \partial f / \partial x \le A_{hi}$ on $K'$:
 $L_{ii} = (A_{hi})_{ii}$, $L_{ij} = \max(|(A_{lo})_{ij}|, |(A_{hi})_{ij}|)$, which
 satisfies the hypothesis directly. Choosing the enclosure $K'$ and bounding the
@@ -103,8 +111,9 @@ The source states run times, not a complexity. Derived here (elementary counting
 one matrix exponential of size $n_x + 1$ per input point, one solution of the unperturbed
 system per (cell, input) pair, and per pair the index box of the met cells, so
 $O(|P|\,n_x^3 + |Q|\,|P|\,(T_\varphi + n_x))$ with $T_\varphi$ the cost of one solution.
-A pair has between $\prod_i \lceil 2\beta_i(r, u)/\eta_i \rceil$ and
-$\prod_i (\lceil 2\beta_i(r, u)/\eta_i \rceil + 1)$ transitions ($\eta$ the cell widths).
+With closed cells a pair has between $\prod_i \lceil 2\beta_i(r, u)/\eta_i \rceil$ and
+$\prod_i (\lfloor 2\beta_i(r, u)/\eta_i \rfloor + 2)$ transitions ($\eta$ the cell widths;
+a box equal to one cell meets three cells per axis).
 
 ## Reproduction of the reported results
 
@@ -134,11 +143,28 @@ $[58, 83] \times [-3°, 0°] \times [0, 56]$, cells inflated by the measurement 
 $z = \tfrac1{20}(0.25, 0.05°, 1)$ (Sec. VI-B), 20 inputs, $\bar w = (0.108, 0.002, 0)$ and
 "a suitable a priori enclosure". It does not print $L(u)$; ddma takes the matrix of the SCOTS
 v0.2 aircraft example `rungger2016scotsaircraft` (same authors' tool, same system, $\bar w$
-and $z$; $L_{i3} = 0$). Result with closed cells and overflow cells counted as successors:
-**9,405,604,470 transitions (+0.27 %)** from 8,998,912 cells ($208^3$: the boundary cells,
-once inflated, meet the avoid set and carry none). With SCOTS's conventions (pairs leaving
-the grid disabled, faces counted once): 8,997,046,727 (-4.1 %). The full run takes about 4
-minutes per convention on one core.
+and $z$; $L_{i3} = 0$). **Finding:** that matrix's entry
+$L_{21} = 0.002933 + 0.004802\,u_2$ is below $\sup |D_1 f_2|$: from
+$f_2 = (u_1 \sin u_2 + 68.6\,c\,x_1^2 - m g \cos x_2)/(m x_1)$, $c = 1.25 + 4.2 u_2$,
+$D_1 f_2 = 68.6 c/m + g\cos x_2/x_1^2 - u_1 \sin u_2/(m x_1^2)$, whose supremum for
+$x_1 \ge 57.56$ is $68.6 c/m + 9.81/57.56^2$; SCOTS's value misses $68.6 \cdot 1.25/m$
+[elementary; found by the independent math review]. The other entries fit an enclosure
+with $x_1 \in [57.56, 83.22]$ and flight path angle in about $[-4°, 1.2°]$. ddma's default
+uses that valid $L_{21}$ (a test checks the hypothesis of Thm. VIII.5 on that enclosure
+by finite differences); the SCOTS matrix is kept for comparison and marked uncertified.
+
+| $L_{21}$ | closed cells, overflow cells count (Def. VIII.3) | SCOTS's conventions (pairs leaving the grid disabled, faces once) |
+|---|---|---|
+| valid (default) | **9,553,204,133 (+1.85 %)** | 9,311,701,501 (-0.73 %) |
+| SCOTS example | 9,224,846,638 (-1.65 %) | 8,997,046,727 (-4.08 %) |
+
+All counts use 8,998,912 cells ($208^3$: the boundary cells, once inflated, meet the avoid
+set and carry none). The reported value is "about $9.38 \cdot 10^9$", so with the valid
+matrix the source's own convention lands within 2 %; which convention and which enclosure
+the source used is not stated. Assumptions not in the source: one unbounded overflow cell
+per side and axis, the 10 angles include $0°$ and $8°$, fourth-order Runge-Kutta with 5
+steps (as SCOTS) for the centre successors, whose error the growth bound does not cover.
+Each count takes about 4 minutes on one core.
 
 **SCOTS as an outside cross-check.** The growth bound of SCOTS integrates
 $\dot\rho = L(u)\rho + \bar w$ with a Runge-Kutta scheme; a test checks that ddma's matrix
