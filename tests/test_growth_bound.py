@@ -88,6 +88,13 @@ def test_fitted_matrix_satisfies_the_constraints_exactly():
         b = np.abs(Xp[i] - Xp[j]) + rho
         assert np.all(th >= 0)
         assert all(np.all(a @ th[r] >= b[:, r]) for r in range(2))
+    # no disturbance and no bias: the pairs l = l' have no coefficients and ask 0 >= 0
+    pts = subcell_points([0, 0], [1, 1], 3)
+    Xp = pts @ phi().T
+    th = fit_growth_matrix(pts, Xp, [0.0, 0.0], TAU, 0.0)
+    i, j = np.triu_indices(len(pts), 0)
+    a, b = np.abs(pts[i] - pts[j]), np.abs(Xp[i] - Xp[j])
+    assert all(np.all(a @ th[r] >= b[:, r]) for r in range(2))
 
 
 def test_infeasible_correction_raises():
