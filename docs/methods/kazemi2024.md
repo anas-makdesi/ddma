@@ -116,6 +116,7 @@ abstraction is related to the sampled system with confidence $1 - \beta$.
 | Lipschitz constant of $g$ in $d$ | $L_d = 2 L_\phi$ (paper) | $L_d = L_\phi + s$ |
 | ball radius $\pi^{-1}(\zeta)$ | closed form $2(\zeta \prod a_i)^{1/m}$, refused when invalid | exact inverse of $\prod_i \min(1, \rho / 2a_i)$ |
 | decision variables $n_\theta$ | $n_x^2 + n_x$ | $n_x^2 + n_x$, or $n_x$ when $s = 0$ |
+| failure bound of one pair | $B(N, \zeta, n_\theta)$, the sum in Eq. (6) | $\min\{B(N, \zeta, n_\theta),\ n_x B(N, \zeta, n_{\text{row}})\}$, $n_{\text{row}} = 1$ when $s = 0$, else $n_x + 1$ (`R-0028`) |
 | reach radius $\lambda$ | $\kappa(r) + \gamma$ (Alg. 1, line 14) | $\kappa(r)$ |
 | status | published, with a note | **new, reviewed** (`R-0028`) |
 
@@ -168,10 +169,11 @@ changes the confidence, not only the conservatism.
 
 The paper states none. Derived here (new, elementary counting): per (cell, input) pair $N$
 simulations plus one nominal one and $n_x$ linear programs with $N$ constraints and $n_x + 1$
-variables (one variable when $s = 0$, then a maximum over the samples). $N$ comes from
-Eq. (6) with $\beta / (|Q|\,|P|)$, so it grows with $n_\theta$ and only logarithmically with the number
-of pairs (for example $N = 1{,}880$ for $n_\theta = 2$ and $N = 2{,}784$ for $n_\theta = 6$ on the DC-DC grid,
-$\zeta = \beta = 0.01$). Overall $O(|Q|\,|P|\,N)$ simulations. Alg. 2 costs $2nm$ simulations per
+variables (one variable when $s = 0$, then a maximum over the samples). $N$ is the least
+number whose failure bound (table above) is at most $\beta / (|Q|\,|P|)$, so it grows only
+logarithmically with the number of pairs. On the DC-DC grid with $\zeta = \beta = 0.01$: paper
+variant $N = 2{,}784$ ($n_\theta = 6$); corrected variant $N = 1{,}651$ for $s = 0$ (row by row;
+Eq. (6) with $n_\theta = 2$ would give $1{,}880$) and $2{,}209$ for $s > 0$. Overall $O(|Q|\,|P|\,N)$ simulations. Alg. 2 costs $2nm$ simulations per
 input plus one reverse Weibull fit.
 
 ## Findings when checking the source (known issues)
@@ -244,5 +246,4 @@ the abstraction refinement of Sec. V and the PAC comparison of Table IV.
 
 - Sec. V (abstraction refinement with pairwise samples, margin of paper Eq. (19)).
 - Registration in the comparison harness (needs a continuous-time task), MATLAB parity.
-- Smaller sample sizes than the ones used are valid (`R-0028`, reviewed); not used yet.
 - For $s > 0$ with cell half-widths of 1 or more: a tie-break rule (minimum norm) in the solver.
