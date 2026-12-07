@@ -1,0 +1,272 @@
+"""Comparison criteria: open family/criterion registries and Pareto dominance (D1-D4 of
+the criteria decision doc)."""
+
+import json
+import math
+from dataclasses import replace
+
+import pytest
+
+from ddma import comparison as cmp
+from ddma.comparison import _core
+
+G = cmp.GuaranteeSummary("model_containment")
+SOUND = {"soundness_rate": 1.0, "soundness_rate_vertices": 1.0}
+
+
+def run(method, seed=0, status="ok", access="data", benchmark="b", **metrics):
+    """A synthetic ok run of the model task (sound unless the metrics say otherwise)."""
+    return cmp.Run(
+        method=method,
+        benchmark=benchmark,
+        task="model",
+        status=status,
+        metrics={**SOUND, "bounded_fraction": 1.0, **metrics},
+        guarantee=G,
+        budget=cmp.Budget(seed=seed),
+        access=access,
+    )
+
+
+def dom(runs, **kw):
+    return cmp.dominance(runs, "model", "b", **kw)
+
+
+def test_builtin_families_and_tags():
+    fams = cmp.families()
+    assert {"soundness", "guarantee", "coverage", "tightness", "outcome", "cost"} <= set(fams)
+    assert fams["soundness"].gate and not fams["tightness"].gate
+    ms = cmp.metrics()
+    assert ms["mu"].family == "tightness" and ms["mu"].kind == "semantic"
+    assert ms["runtime_s"].kind == "cost"
+    # soundness metrics are gates, never ranked; unordered sizes are not ranked
+    crit = cmp.criteria()
+    for name in ("soundness_rate", "invariance_violation_rate_boundary", "representation_size"):
+        assert name in ms and name not in crit
+    assert {"mu", "bounded_fraction", "safe_set_fraction", "runtime_s"} <= set(crit)
+    for m in ms.values():
+        assert m.family in fams, m.name
+        assert m.kind in cmp.CRITERION_KINDS
+
+
+def test_metric_compare():
+    lo = cmp.Metric("x", "", better="lower")
+    hi = cmp.Metric("y", "", better="higher")
+    assert lo.compare(1, 2) == 1 and lo.compare(2, 1) == -1 and lo.compare(1, 1) == 0
+    assert hi.compare(1, 2) == -1
+    assert hi.compare(math.inf, 20) == 1 and hi.compare(math.inf, math.inf) == 0
+    assert lo.compare(math.nan, 1) is None
+    t = cmp.Metric("t", "", better="lower", rtol=0.2, atol=0.01)
+    assert t.compare(1.0, 1.1) == 0 and t.compare(1.0, 1.5) == 1
+    assert t.compare(0.001, 0.009) == 0
+    assert cmp.Metric("n", "").compare(1, 2) is None
+    with pytest.raises(ValueError):
+        cmp.Metric("bad", "", better="up")
+    with pytest.raises(ValueError):
+        cmp.Metric("bad", "", kind="pretty")
+
+
+def test_dominance_basic_front_and_antisymmetry():
+    runs = [
+        run("tight", mu=2.0, runtime_s=1.0),
+        run("loose", mu=4.0, runtime_s=1.0),
+        run("fast", mu=3.0, runtime_s=0.1),
+    ]
+    d = dom(runs, criteria=["mu", "runtime_s"])
+    assert d.verdict("tight", "loose") == "dominates"
+    assert d.verdict("loose", "tight") == "dominated"
+    assert d.verdict("tight", "fast") == "incomparable"
+    assert d.verdict("fast", "loose") == "dominates"
+    assert set(d.front) == {"tight", "fast"}
+    assert d.dominated_by("loose") == ("tight", "fast")
+    p = d.pairs[("tight", "fast")]
+    assert p.better == ("mu",) and p.worse == ("runtime_s",)
+
+
+def test_equal_and_tolerance():
+    runs = [run("a", mu=2.0, runtime_s=1.0), run("b", mu=2.0, runtime_s=1.05)]
+    d = dom(runs, criteria=["mu", "runtime_s"])
+    assert d.verdict("a", "b") == "equal" and set(d.front) == {"a", "b"}
+
+
+def test_soundness_gate_excludes_refuted_vacuous_and_failed_runs():
+    runs = [
+        run("good", mu=3.0),
+        run("cheat", mu=1.0, soundness_rate=0.9),  # refuted: tighter but unsound
+        run("empty", mu=None, bounded_fraction=0.0),  # vacuous
+        cmp.Run("broken", "b", "model", "error", message="boom"),
+        cmp.Run("elsewhere", "b", "model", "not_applicable", message="no"),
+    ]
+    d = dom(runs)
+    assert d.methods == ("good",) and d.front == ("good",)
+    assert "refuted" in d.excluded["cheat"] and "vacuous" in d.excluded["empty"]
+    assert "ok in 0/1" in d.excluded["broken"]
+    assert "elsewhere" not in d.excluded  # never applied: not part of the comparison
+
+
+def test_missing_criterion_is_not_a_loss():
+    runs = [run("a", mu=2.0, runtime_s=1.0), run("b", runtime_s=1.0)]
+    d = dom(runs, criteria=["mu", "runtime_s"])
+    p = d.pairs[("a", "b")]
+    assert p.missing == ("mu",) and p.verdict == "equal"
+    runs = [run("a", mu=2.0, bounded_fraction=None), run("b", runtime_s=1.0, bounded_fraction=None)]
+    assert dom(runs, criteria=["mu", "runtime_s"]).verdict("a", "b") == "not comparable"
+
+
+def test_seed_rule():
+    # A's worst seed (2.5) beats B's median (3.0): better
+    a = [run("A", s, mu=v) for s, v in enumerate((2.0, 2.2, 2.5))]
+    b = [run("B", s, mu=v) for s, v in enumerate((2.4, 3.0, 3.5))]
+    assert dom(a + b, criteria=["mu"]).verdict("A", "B") == "dominates"
+    # overlapping spreads: a tie
+    b = [run("B", s, mu=v) for s, v in enumerate((2.1, 2.3, 2.6))]
+    assert dom(a + b, criteria=["mu"]).verdict("A", "B") == "equal"
+    # refuted in one seed: not ranked
+    b = [run("B", 0, mu=3.0), run("B", 1, mu=3.0, soundness_rate=0.5), run("B", 2, mu=3.0)]
+    d = dom(a + b, criteria=["mu"])
+    assert "B" in d.excluded and "1/3" in d.excluded["B"]
+    # an error in one seed: not ranked
+    b = [run("B", 0, mu=3.0), run("B", 1, status="error"), run("B", 2, mu=3.0)]
+    assert dom(a + b, criteria=["mu"]).excluded["B"] == "ok in 2/3 runs"
+
+
+def test_open_registry_custom_family_and_partial_order():
+    """A new family and a criterion with partially ordered values (here a pair
+    (epsilon, confidence): better only if better or equal in both) join the ranking."""
+
+    def pair_order(a, b):
+        if a == b:
+            return 0
+        if a[0] <= b[0] and a[1] >= b[1]:
+            return 1
+        if a[0] >= b[0] and a[1] <= b[1]:
+            return -1
+        return None
+
+    fam = cmp.register_family(cmp.Family("test_strength", "test family"))
+    crit = cmp.register_criterion(
+        cmp.Criterion(
+            "test_eps_conf", "test", family="test_strength", kind="semantic", order=pair_order
+        )
+    )
+    try:
+        assert "test_eps_conf" in cmp.criteria()
+        runs = [
+            run("a", test_eps_conf=(0.1, 0.99)),
+            run("b", test_eps_conf=(0.2, 0.95)),
+            run("c", test_eps_conf=(0.05, 0.9)),
+        ]
+        d = dom(runs, criteria=["test_eps_conf"])
+        assert d.verdict("a", "b") == "dominates"
+        assert d.verdict("a", "c") == "incomparable"
+        assert set(d.front) == {"a", "c"}
+        # several seeds: better only if every seed of a beats every seed of b
+        runs2 = runs + [run("a", 1, test_eps_conf=(0.3, 0.9))]
+        runs2 += [run("b", 1, test_eps_conf=(0.2, 0.95)), run("c", 1, test_eps_conf=(0.05, 0.9))]
+        assert dom(runs2, criteria=["test_eps_conf"]).verdict("a", "b") == "incomparable"
+        with pytest.raises(ValueError, match="unknown family"):
+            cmp.register_metric(cmp.Metric("test_orphan", "", family="nope"))
+        with pytest.raises(ValueError, match="not ranked"):
+            dom(runs, criteria=["soundness_rate"])
+    finally:
+        _core._METRICS.pop(crit.name)
+        _core._FAMILIES.pop(fam.name)
+
+
+def test_groups_tracks_guarantee_kinds_and_subsets():
+    runs = [
+        run("data_a", mu=3.0),
+        run("data_b", mu=4.0),
+        run("model_m", mu=1.5, access="model"),
+    ]
+    res = cmp.Results(tuple(runs))
+    ds = res.dominances(criteria=["mu"])
+    assert {d.group for d in ds} == {"data track", "model track"}
+    data = next(d for d in ds if d.group == "data track")
+    assert data.front == ("data_a",) and "model_m" not in data.methods
+    assert "(model, data track)" in data.to_markdown()
+    together = res.dominances(group_by=(), criteria=["mu"])
+    assert len(together) == 1 and together[0].front == ("model_m",)
+    sub = res.dominance("model", "b", criteria=["mu"], include=lambda r: r.method != "data_a")
+    assert sub.methods == ("data_b", "model_m")
+    # probabilistic and deterministic guarantees ranked apart
+    pac = cmp.GuaranteeSummary("model_containment", confidence=0.99)
+    runs2 = runs[:2] + [replace(run("pac", mu=1.0), guarantee=pac)]
+    ds = cmp.Results(tuple(runs2)).dominances(group_by=("track", "guarantee"), criteria=["mu"])
+    assert {d.group for d in ds} == {
+        "data track, deterministic guarantee",
+        "data track, probabilistic guarantee",
+    }
+    # a custom grouping
+    cmp.register_grouping("test_initial", lambda r: r.method[0])
+    try:
+        ds = res.dominances(group_by=("test_initial",), criteria=["mu"])
+        assert {d.group for d in ds} == {"d", "m"}
+    finally:
+        cmp.GROUPINGS.pop("test_initial")
+    with pytest.raises(ValueError, match="unknown grouping"):
+        res.dominances(group_by=("nope",))
+    # one group only: not split, no label
+    one = cmp.Results(tuple(runs[:2])).dominances(criteria=["mu"])
+    assert len(one) == 1 and one[0].group == "all"
+
+
+def test_change_and_retire_a_criterion():
+    runs = [run("a", mu=2.0, runtime_s=5.0), run("b", mu=3.0, runtime_s=0.1)]
+    old = cmp.retire_criterion("runtime_s")
+    try:
+        assert "runtime_s" not in cmp.criteria() and "runtime_s" in cmp.metrics()
+        assert dom(runs).verdict("a", "b") == "dominates"
+        with pytest.raises(ValueError, match="registered differently"):
+            cmp.register_metric(old)
+        cmp.register_metric(replace(old, rtol=100.0), replace_existing=True)
+        assert dom(runs).verdict("a", "b") == "dominates"  # times now tie
+    finally:
+        cmp.register_metric(old, replace_existing=True)
+    assert dom(runs).verdict("a", "b") == "incomparable"
+
+
+def test_kinds_filter():
+    runs = [run("a", mu=2.0, runtime_s=5.0), run("b", mu=3.0, runtime_s=0.1)]
+    assert dom(runs).verdict("a", "b") == "incomparable"
+    assert dom(runs, kinds=["semantic"]).verdict("a", "b") == "dominates"
+
+
+def test_markdown_json_and_counts():
+    runs = [
+        run("a", mu=2.0),
+        run("b", mu=3.0),
+        run("c", mu=1.0, soundness_rate=0.5),
+        run("a", benchmark="b2", mu=5.0),
+        run("b", benchmark="b2", mu=3.0),
+    ]
+    res = cmp.Results(tuple(runs))
+    md = res.to_markdown()
+    assert "Pareto front: a." in md and "not ranked: c (refuted" in md
+    assert "| 1 | a |  | > |" in md
+    assert "Dominance" not in res.to_markdown(dominance=False)
+    doc = json.loads(res.to_json())
+    assert {d["benchmark"] for d in doc["dominance"]} == {"b", "b2"}
+    counts = res.dominance_counts()
+    assert "| a | 2 | 1 | 1 | 1 |" in counts and "| b | 2 | 1 | 1 | 1 |" in counts
+
+
+def test_quick_comparison_dominance_is_a_strict_partial_order():
+    res = cmp.compare(["scalar_map_thesis", "lorenz_tac", "acc2d_l4dc"])
+    ds = res.dominances()
+    assert ds
+    for d in ds:
+        assert d.front or not d.methods
+        for (a, b), p in d.pairs.items():
+            back = d.verdict(b, a)
+            flip = {"dominates": "dominated", "dominated": "dominates"}
+            assert back == flip.get(p.verdict, p.verdict)
+        for m in d.methods:
+            r = [x for x in res.ok() if x.method == m and x.benchmark == d.benchmark]
+            assert not any(x.refuted or x.vacuous for x in r)
+        # no cycle a > b > c > a
+        dom_ = {(a, b) for (a, b), p in d.pairs.items() if p.verdict == "dominates"}
+        for a, b in dom_:
+            for c in d.methods:
+                if (b, c) in dom_:
+                    assert (c, a) not in dom_

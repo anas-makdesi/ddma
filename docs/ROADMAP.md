@@ -144,7 +144,10 @@ Follow-ups from the M1 milestone review (2026-12-06; small fixes landed in
   (data track), model-based methods register on a model track that sees the true system
   and is marked in the results (maintainer: tests may serve only one track), and the
   three entries whose safe set is invariant under a constant input are flagged in their
-  runs. Still open: a common-region `mu` (criteria decision doc, own thread); why
+  runs. Comparison criteria (criteria decision doc): open criterion families and Pareto
+  dominance after a soundness gate, done in the criteria PR; still open there: a
+  common-region `mu`, guarantee strength as a criterion, construction and synthesis time
+  split. Still open: why
   `embedding_envelope` is empty on four entries; a shipped entry for `monotone_envelope`.
 - **Core extensibility.** Capability checks by `isinstance` answer wrongly for
   `LinearSystem` and for continuous-time `sample(tau)`, which shares its name with set

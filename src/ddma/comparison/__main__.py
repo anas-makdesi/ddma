@@ -2,7 +2,7 @@
 
 Run:  python -m ddma.comparison [--preset quick|full] [--benchmarks ID ...]
                                 [--methods NAME ...] [--json PATH] [--markdown PATH]
-                                [--seeds N] [--show-skipped]
+                                [--seeds N] [--show-skipped] [--no-dominance]
 """
 
 import argparse
@@ -31,6 +31,11 @@ def main(argv=None):
         action="store_true",
         help="also list the runs that did not apply, with the reason",
     )
+    p.add_argument(
+        "--no-dominance",
+        action="store_true",
+        help="leave out the Pareto dominance relation after each table",
+    )
     a = p.parse_args(argv)
     if a.seeds is not None and a.seeds < 1:
         p.error("--seeds needs at least 1")
@@ -50,7 +55,13 @@ def main(argv=None):
     res = compare(
         a.benchmarks or None, a.methods or None, preset=a.preset, progress=progress, seeds=seeds
     )
-    md = res.coverage() + "\n" + res.to_markdown(show_skipped=a.show_skipped)
+    md = (
+        res.coverage()
+        + "\n"
+        + res.to_markdown(show_skipped=a.show_skipped, dominance=not a.no_dominance)
+    )
+    if not a.no_dominance:
+        md += "\n**Dominance over all entries**\n\n" + res.dominance_counts()
     if a.markdown:
         with open(a.markdown, "w") as f:
             f.write(md)
