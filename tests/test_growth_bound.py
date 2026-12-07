@@ -72,6 +72,31 @@ def test_row_split_equals_joint_program():
     assert th.sum() == pytest.approx(res.fun, rel=1e-6)
 
 
+def test_fitted_matrix_satisfies_the_constraints_exactly():
+    # the repair step: no constraint is violated as evaluated, whatever the solver's tolerance
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        k = int(rng.integers(1, 6))
+        pts = subcell_points([0, 0], [1, 2], k, rng)
+        Xp = pts @ phi().T * rng.uniform(0.5, 50) + rng.uniform(-0.3, 0.3, pts.shape)
+        lam = rng.uniform(1e-4, 0.2, 2)
+        d = float(rng.uniform(0, 0.2))
+        rho = rng.uniform(0.01, 2.0)
+        th = fit_growth_matrix(pts, Xp, lam, TAU, rho, d)
+        i, j = np.triu_indices(len(pts), 0)
+        a = np.maximum(np.abs(pts[i] - pts[j]) - 2 * d, 0) + lam * TAU
+        b = np.abs(Xp[i] - Xp[j]) + rho
+        assert np.all(th >= 0)
+        assert all(np.all(a @ th[r] >= b[:, r]) for r in range(2))
+    # no disturbance and no bias: the pairs l = l' have no coefficients and ask 0 >= 0
+    pts = subcell_points([0, 0], [1, 1], 3)
+    Xp = pts @ phi().T
+    th = fit_growth_matrix(pts, Xp, [0.0, 0.0], TAU, 0.0)
+    i, j = np.triu_indices(len(pts), 0)
+    a, b = np.abs(pts[i] - pts[j]), np.abs(Xp[i] - Xp[j])
+    assert all(np.all(a @ th[r] >= b[:, r]) for r in range(2))
+
+
 def test_infeasible_correction_raises():
     # no disturbance but a positive bias: the pairs l = l' ask Theta 0 >= rho
     pts = subcell_points([0, 0], [1, 1], 2)

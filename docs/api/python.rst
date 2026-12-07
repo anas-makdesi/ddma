@@ -83,6 +83,8 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autofunction:: ddma.scenario_growth.binomial_tail
 .. autofunction:: ddma.scenario_growth.scenario_sample_size
 .. autofunction:: ddma.scenario_growth.scenario_violation_confidence
+.. autofunction:: ddma.scenario_growth.pair_failure_bound
+.. autofunction:: ddma.scenario_growth.pair_sample_size
 .. autofunction:: ddma.scenario_growth.sample_dimension
 .. autofunction:: ddma.scenario_growth.ball_radius_for_probability
 .. autofunction:: ddma.scenario_growth.scenario_margin
