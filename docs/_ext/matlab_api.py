@@ -47,6 +47,12 @@ GROUPS = [
         "build_growth_bound_abstraction fit_growth_matrix growth_bound bias_term "
         "subcell_points lipschitz_bounds",
     ),
+    (
+        "Model-based growth bounds (Reissig et al. 2017)",
+        "Grid abstractions from the growth bound of Reissig, Weber, Rungger 2017, Thm. VIII.5; "
+        "the result has the fields of `abstraction`, so `safety` and `reach_avoid` take it.",
+        "build_symbolic_abstraction lipschitz_growth_bound lipschitz_matrix",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Specifications (roadmap MS.1)",
