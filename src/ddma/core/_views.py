@@ -373,13 +373,16 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
     env = (_environment(abs_),) if abs_._assumption is not None and not projected else ()
     symb_method = Method("ddma.SymbolicAbstraction", (Citation(THESIS, "Eq. 4.12, 4.13"),))
 
-    if abs_._is_model:
+    if abs_._is_model or projected:
+        # with a projection box: one step to the projected system p o f, as the clipped
+        # boxes enclose p o f but not f, so there is no identity step to T_data (math
+        # review of R-0025, 2026-12-07)
         # model with successor_bounds (e.g. BoundedDerivativeModel) or of the M1.2 model
         # contract (successor_box, or an interval map such as the minimal simulating map):
         # no T_data from a partitioned simulating map; the first part of the proof of
         # thesis Thm. 3 uses containment only
         extra = ()
-        if abs_._box_dyn is not None and abs_._box_dyn is not abs_.sim_map:
+        if not abs_._is_model or (abs_._box_dyn is not None and abs_._box_dyn is not abs_.sim_map):
             # an interval map combined with features and g here (MapDynamics)
             if abs_.features != list(range(X.ndim + U.ndim)):
                 extra += (
@@ -393,11 +396,17 @@ def symbolic_as_abstraction(abs_, system=None, model_guarantee_=None) -> Abstrac
                 extra += (
                     Assumption("known_part", "g_bounds encloses g on every cell pair (4.11)"),
                 )
-        notes = [
-            "new, unproven (R-0010): a model of the successor-box contract gives "
-            "T_symb <=_AS T_sys directly"
-        ]
-        results = ["R-0010"]
+        if abs_._is_model:
+            notes = [
+                "new, unproven (R-0010): a model of the successor-box contract gives "
+                "T_symb <=_AS T_sys directly"
+            ]
+            results = ["R-0010"]
+        else:
+            # a grid map clipped by the projection: the first part of the proof of thesis
+            # Thm. 3, with p o (f + W) enclosed by the clipped boxes of the map (+ g)
+            notes = []
+            results = ["R-0002"]
         if not abs_._grid_inputs:
             notes.append(FINITE_INPUTS_MODEL)
             results.append("R-0011")

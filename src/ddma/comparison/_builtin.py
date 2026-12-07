@@ -354,6 +354,8 @@ def grid_domain(b):
         return None
     if not (np.all(np.isfinite(G.lo)) and np.all(np.isfinite(G.hi)) and np.all(G.lo < G.hi)):
         return None
+    if np.any(G.lo < X.lo) or np.any(G.hi > X.hi):  # the grid must lie in X
+        return None
     return G
 
 
@@ -632,7 +634,8 @@ class LowerClosure:
         mono = Assumption(
             "monotone",
             "f(x, u, w) <= f(y, u, w) whenever x <= y, for the order x <= y iff "
-            "sigma_i x_i <= sigma_i y_i, on all of R^n",
+            "sigma_i x_i <= sigma_i y_i, for all states in the lower closure (R-0025 needs "
+            "no more); from the entry's known signs: " + (self.monotone_origin or "given"),
             parameters={"sigma": self.sigma.tolist()},
             source=None,
         )
