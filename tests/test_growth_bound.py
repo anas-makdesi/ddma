@@ -137,3 +137,36 @@ def test_records_time_and_assumption_status():
     assert LipschitzBounds(1.0, 1.0).assumption().certified is True
     with pytest.raises(ValueError):
         LipschitzBounds(1.0, 1.0, origin="guess")
+
+
+def test_matlab_reference_is_current():
+    """The reference values of matlab/tests/run_growth_bound_tests.m match this code.
+
+    The minimiser of program (13) need not be unique, so Theta is compared by its row sums
+    (the optimal values); everything else to rounding, transitions exactly.
+    """
+    import json
+    from importlib import util
+    from pathlib import Path
+
+    ref = Path(__file__).resolve().parents[1] / "matlab" / "tests"
+    spec = util.spec_from_file_location(
+        "make_reference_growth_bound", ref / "make_reference_growth_bound.py"
+    )
+    mod = util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    new = json.loads(json.dumps(mod.reference()))
+    saved = json.loads((ref / "reference_growth_bound.json").read_text())
+    assert new.keys() == saved.keys()
+    for key in new:
+        a, b = new[key], saved[key]
+        if key.startswith("fit_theta"):
+            assert np.allclose(np.sum(a, 1), np.sum(b, 1), atol=1e-9)
+        elif isinstance(a, dict):
+            for k in ("enabled", "first", "last", "n_transitions", "n_samples", "status"):
+                assert a[k] == b[k], (key, k)
+            assert np.allclose(np.sum(a["theta"], -1), np.sum(b["theta"], -1), atol=1e-9)
+            for k in ("reach", "center_succ"):
+                assert np.allclose(a[k], b[k], atol=1e-9), (key, k)
+        else:
+            assert np.allclose(a, b, rtol=0, atol=1e-12), key

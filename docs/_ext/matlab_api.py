@@ -39,6 +39,14 @@ GROUPS = [
         "abstraction abstraction_refresh affine_bounds box_all_in box_dynamics msm_dynamics "
         "point_partition",
     ),
+    (
+        "Data-driven growth bounds (Ajeleye et al. 2023, roadmap M2.1)",
+        "Finite abstractions of sampled continuous-time systems from data-driven growth "
+        "bounds; the result has the fields of `abstraction`, so `safety` and `reach_avoid` "
+        "take it.",
+        "build_growth_bound_abstraction fit_growth_matrix growth_bound bias_term "
+        "subcell_points lipschitz_bounds",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Core records (roadmap M1.1)",
