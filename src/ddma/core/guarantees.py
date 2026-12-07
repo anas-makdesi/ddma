@@ -63,8 +63,8 @@ STATUSES = ("published", "new_unproven")
 #: to the register by ``tests/test_theory_register.py``)
 NEW_RESULTS = frozenset(
     {
-        "R-0010", "R-0011", "R-0012", "R-0013", "R-0014", "R-0015", "R-0016", "R-0017",
-        "R-0018", "R-0020", "R-0021", "R-0022",
+        "R-0010", "R-0011", "R-0012", "R-0013", "R-0014", "R-0017", "R-0018", "R-0020",
+        "R-0021", "R-0022",
     }
 )  # fmt: skip
 

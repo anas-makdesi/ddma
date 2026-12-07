@@ -34,19 +34,22 @@ ID = re.compile(r"R-\d{4}")
 
 
 def register():
-    """(published IDs, new IDs) from the two tables of docs/theory/index.md."""
+    """(published, new, retired IDs) from the three tables of docs/theory/index.md."""
     text = (ROOT / "docs" / "theory" / "index.md").read_text()
-    pub_part, new_part = text.split("## New results", 1)
+    pub_part, rest = text.split("## New results", 1)
+    new_part, retired_part = rest.split("## Retired IDs", 1)
     pub = set(re.findall(r"^\| \[(R-\d{4})\]", pub_part, re.M))
     new = set(re.findall(r"^\| (R-\d{4}) \|", new_part, re.M))
-    return pub, new
+    retired = set(re.findall(r"^\| (R-\d{4}) \|", retired_part, re.M))
+    return pub, new, retired
 
 
-PUBLISHED, NEW = register()
+PUBLISHED, NEW, RETIRED = register()
 
 
 def test_register_tables_and_pages():
     assert PUBLISHED and NEW and not PUBLISHED & NEW
+    assert {"R-0015", "R-0016"} <= RETIRED and not RETIRED & (PUBLISHED | NEW)
     assert NEW_RESULTS == NEW
     ml = (ROOT / "matlab" / "+ddma" / "+internal" / "new_results.m").read_text()
     assert set(ID.findall(ml)) == NEW
@@ -143,7 +146,9 @@ def test_every_guarantee_label_matches_the_register(guarantees):
         seen |= ids
     # the scenarios above reach the IDs the code uses
     assert {"R-0001", "R-0002", "R-0003", "R-0004", "R-0005", "R-0006", "R-0008"} <= seen
-    assert {"R-0010", "R-0011", "R-0013", "R-0014", "R-0015", "R-0016", "R-0017"} <= seen
+    assert {"R-0010", "R-0011", "R-0017"} <= seen
+    # ddma's own cells: static refinement and reach-avoid rest on published results only
+    assert not {"R-0013", "R-0014"} & seen
     assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024"} <= seen
 
 
@@ -159,7 +164,7 @@ def test_labels_reach_dicts_and_summaries(guarantees):
     with pytest.raises(ValueError):
         cmp.GuaranteeSummary("x", results=("R-1",))
     # a new result cited by an assumption makes the guarantee unproven
-    a = core.Assumption("x", results=("R-0015",))
+    a = core.Assumption("x", results=("R-0017",))
     src = (core.Citation("k"),)
     assert core.Guarantee(core.ModelContainment(), (a,), sources=src).status == "new_unproven"
     with pytest.raises(ValueError):

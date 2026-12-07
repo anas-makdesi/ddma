@@ -10,7 +10,7 @@ function [a_lo, a_hi, w, info] = estimate_derivative_bounds(Z, Y, n_lp_pairs, n_
 %   (default 1e6; none if n_w_pairs <= N).
 %   info.n_scenarios = N is the number for ddma.scenario_confidence and
 %   ddma.estimated_bounds_assumptions (Prop. 9 needs independent pairs, so not n_w_pairs;
-%   that the extra pairs keep the guarantee is new, unproven (R-0015)).
+%   the extra pairs keep the guarantee [elementary]: they can only raise w; R-0008).
 %   w_weight (default 1) multiplies the disturbance term of the LP cost (the original
 %   experiments used 50); any value keeps the guarantee, because step 1 uses other points.
 %   pairs (optional) fixes the pairs: struct with 1-based index vectors a1, b1 (step 1),

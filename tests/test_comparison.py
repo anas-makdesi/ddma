@@ -919,7 +919,7 @@ def test_estimated_bounds_make_the_returned_object_conditional(quick):
         g = r.guarantee
         assert g.kind == "conditional" and g.confidence is None
         assert "growth_inequality" in g.assumptions
-        assert {"R-0008", "R-0015"} <= set(g.results)
+        assert "R-0008" in g.results and "R-0015" not in g.results
     emb = [r for r in quick.ok() if r.method == "ddma.embedding_envelope"]
     assert all(r.guarantee.relation is None for r in emb)  # no abstraction is built
 

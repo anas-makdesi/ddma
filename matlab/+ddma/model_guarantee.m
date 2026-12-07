@@ -8,8 +8,10 @@ function g = model_guarantee(S, varargin)
 %   The given assumptions are used unless S.assumption_records (a cell of ddma.assumption
 %   records, e.g. from ddma.estimated_bounds_assumptions) is set. A monotone map with a sign
 %   other than +1 also cites the change of variables of R-0019 (thesis Sec. 2.4). Theory
-%   register IDs: R-0023 (TAC Thm. 1), R-0024 (TAC Thm. 2); a
-%   ddma.linear_system is new, unproven (R-0016). Python: model.guarantee.
+%   register IDs: R-0023 (TAC Thm. 1), R-0024 (TAC Thm. 2). The successor box of a
+%   ddma.linear_system is exact: the image of a box under an affine map is the hull of the
+%   vertex images (Belta et al. 2017, App. A.3, Eq. (A.4)), so each coordinate's range is
+%   centre +- |coefficients| * radii [elementary]. Python: model.guarantee.
 TAC = 'makdesi2024datadriven'; THESIS = 'makdesi2023thesis';
 is_msm = isstruct(S) && isfield(S, 'successor_box') && isfield(S, 'msm_dynamics');
 if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
@@ -18,8 +20,9 @@ if isstruct(S) && isfield(S, 'successor_box') && ~is_msm
     A = {}; if isfield(S, 'assumption_records'), A = S.assumption_records; end
     if isfield(S, 'class') && strcmp(S.class, 'LinearSystem')
         g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
-            'status', 'new_unproven', 'results', {'R-0016'}, 'note', ...
-            'new, unproven (R-0016): exact successor box of a linear system over a box');
+            'sources', {ddma.citation('belta2017formal', 'App. A.3, Eq. (A.4)')}, 'note', ...
+            ['exact successor box of a linear system over a box: centre +- |A| r_x + ' ...
+             '|B| r_u + |E| r_w, attained at vertices [elementary]']);
         return
     end
     g = ddma.guarantee(ddma.claim('model_containment'), 'assumptions', A, ...
