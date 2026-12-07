@@ -30,6 +30,11 @@ Ranking: every metric with a criterion family and an order is a *criterion*
 of one benchmark by Pareto dominance over these criteria, without weights, after a
 soundness gate (refuted or vacuous runs are listed, never ranked), within groups of runs
 (``GROUPINGS``: information track, guarantee kind, or any ``register_grouping``).
+Stored results (:class:`ResultStore`): ``compare(..., store="results/")`` loads every run
+already computed with the same method version, entry, budget and data instead of rerunning
+it, and saves the new ones with their computed sets, so slow methods run once and figures
+(:mod:`ddma.comparison.figures`) and new criteria need no rerun.
+
 Command line: ``python -m ddma.comparison --help``.
 """
 
@@ -103,8 +108,36 @@ from ._knowledge import (
     register_knowledge,
     unregister_knowledge,
 )
+from ._store import (
+    EXECUTION_OPTIONS,
+    LEVELS,
+    STORE_FORMAT,
+    Codec,
+    GridWinningSet,
+    ResultStore,
+    StoredRun,
+    codecs,
+    key_components,
+    provenance,
+    register_codec,
+    register_execution_option,
+    run_key,
+)
 
 __all__ = [
+    "Codec",
+    "EXECUTION_OPTIONS",
+    "GridWinningSet",
+    "LEVELS",
+    "ResultStore",
+    "STORE_FORMAT",
+    "StoredRun",
+    "codecs",
+    "key_components",
+    "provenance",
+    "register_codec",
+    "register_execution_option",
+    "run_key",
     "CommonRegionCriterion",
     "Complexity",
     "ComplexityStep",

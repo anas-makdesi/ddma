@@ -411,6 +411,64 @@ dominance relation with its scores; `--no-scores` leaves the score tables out an
 `--dominance` adds the dominance matrices;
 `Results.table(task, benchmark)` gives the rows for plots.
 
+## Stored results and figures
+
+Slow runs are computed once. Pass a folder as `store=` (or `--store DIR` on the command
+line) and every run already stored there is loaded instead of recomputed; new runs are
+saved:
+
+```text
+python -m ddma.comparison --preset full --benchmarks vehicle_reach_course --store runs/store
+python -m ddma.comparison.store list runs/store       # what is stored, sizes, dates
+python -m ddma.comparison.store table runs/store      # score tables, nothing recomputed
+```
+
+A run is found again by its *key*: the method's name, its `version` (raise it in
+`register(..., version="2")` whenever a change can change the method's results), its fixed
+parameters, the entry (ID and a fingerprint of its sets, specification and setup), the
+budget (sizes, seed, the options that change results; `workers` and `timing_repeats` are
+left out) and a digest of the shared data draw. The code version (git commit, ddma
+version) and the machine are recorded with each run but are not part of the key, so an
+unrelated change does not throw away an overnight run. `refresh=True` (or
+`--refresh [NAME ...]`) recomputes anyway.
+
+What is kept of each run is the store's *level*:
+
+- `"scores"`: the run record (metrics, guarantee, budget, messages, provenance);
+- `"set"` (default): also the per-test-point values of the evaluation and the computed set
+  with its controller, so figures and set-based criteria never need a rerun. A *codec*
+  writes a result kind it knows as plain arrays (`portable-<codec>.npz`; built in: winning
+  cells of grid controllers and their lower closures, about 0.3 MB for the full vehicle
+  maze); a result no codec knows is kept whole, in its own form, when its compressed pickle
+  is at most 5 MB;
+- `"full"`: also the whole result with its abstraction (about 20 to 30 MB per method on
+  the full maze).
+
+Nothing assumes boxes: codecs are an open registry (`register_codec`), and what to keep for
+which test will be fixed when the comparison phase starts. `ResultStore.reevaluate`
+evaluates a stored set again with the task's current evaluation (new metrics, no rerun).
+Large stores stay out of the git history: keep them where they were computed and archive
+them with `python -m ddma.comparison.store pack DIR FILE.tar` (for example as a release
+asset); `unpack` adds an archive's runs to a store, `import` adds the scores of a `--json`
+file written without a store. Unpickling runs code, so load only stores you trust.
+
+`ddma.comparison.figures` draws publication figures from stored runs (or from any objects
+with `contains`): `plot_sets` gives one panel per method with its certified set over two
+state coordinates, the specification on top (avoid set grey, target hatched, safe set
+dashed, start as a circle) and hidden coordinates projected as the share of their samples
+in the set; `plot_scores` gives one small panel per criterion with the methods in a fixed
+colour (`method_color`), the best value marked. Both use the shared `style()` (sizes for a
+3.5 in column and a 7.16 in page; save as `.pdf` for vector output).
+
+```python
+from ddma import comparison as cmp
+from ddma.comparison import figures
+
+store = cmp.ResultStore("runs/store")
+figures.plot_sets(store.entries("vehicle_reach_course")).savefig("course_sets.pdf")
+figures.plot_scores(store.results("vehicle_reach_course")).savefig("course_scores.pdf")
+```
+
 ```{note}
 The harness is Python only for now. A MATLAB entry point (running the MATLAB twins of the
 methods on `ddma.benchmarks.entry`) is a follow-up.
