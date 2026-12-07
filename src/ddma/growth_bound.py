@@ -418,10 +418,10 @@ def build_growth_bound_abstraction(
     Eq. (16)) is not part of this function.
 
     ``domain`` (optional ``(lo, hi)``): a pair is enabled only when its reach box lies in
-    this box (default: the box of the grid). Pass the state set when the grid sticks out of
-    it (cell centres on its bounds). ``workers > 1`` solves the scenario programs in that
-    many processes (same result; the data are drawn in this process, in the order of
-    :func:`growth_bound_samples`).
+    this box and in the box of the grid (default: the box of the grid). Pass the state set
+    when the grid sticks out of it (cell centres on its bounds). ``workers > 1`` solves the
+    scenario programs in that many processes (same result; the data are drawn in this
+    process, in the order of :func:`growth_bound_samples`).
     """
     if bias not in BIASES:
         raise ValueError(f"bias must be one of {BIASES}")
@@ -453,7 +453,9 @@ def build_growth_bound_abstraction(
     if domain is None:
         d_lo, d_hi = lo_all, hi_all
     else:
-        d_lo, d_hi = (np.asarray(v, float) for v in domain)
+        # a reach box must also lie in the grid, else its cells are not known
+        d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
+        d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
     fit_args = (w_bar, tau, varrho, d_corr, theta_max)
 
     def finish(q, p, th, c):

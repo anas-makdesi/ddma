@@ -650,8 +650,8 @@ def build_scenario_abstraction(
     variable per row for cap 0, n + 1 otherwise), not the joint number of decision variables.
 
     ``domain`` (optional ``(lo, hi)``): a pair is enabled only when its reach box lies in
-    this box (default: the box of the grid); pass the state set when the grid sticks out of
-    it (cell centres on its bounds).
+    this box and in the box of the grid (default: the box of the grid); pass the state set
+    when the grid sticks out of it (cell centres on its bounds).
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
@@ -688,7 +688,10 @@ def build_scenario_abstraction(
     last = np.zeros((n_cells, n_u, n), np.intp)
     lo_all = np.array([e[0] for e in X.edges])
     hi_all = np.array([e[-1] for e in X.edges])
-    d_lo, d_hi = (lo_all, hi_all) if domain is None else (np.asarray(v, float) for v in domain)
+    d_lo, d_hi = lo_all, hi_all
+    if domain is not None:  # a reach box must also lie in the grid, else its cells are unknown
+        d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
+        d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
     zero = np.zeros((1, n))
     for c in range(n_cells):
         cl, ch = X.cell_boxes([c])

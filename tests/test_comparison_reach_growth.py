@@ -213,3 +213,22 @@ def test_quick_preset_skips_ajeleye_on_the_course():
         cmp.default_budget("vehicle_reach_course"),
     )
     assert r.status == "not_applicable"
+
+
+def test_domain_larger_than_the_grid_does_not_enable_pairs_leaving_it():
+    # code review finding: a reach box outside the grid has no known cells
+    from ddma import RectangularPartition
+    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+    from ddma.scenario_growth import FlowLipschitz, build_scenario_abstraction
+
+    X = RectangularPartition.uniform([0.0], [1.0], [4])
+    a = build_growth_bound_abstraction(
+        lambda x, u: x + 0.6, X, np.array([[0.0]]), [0.1], 1.0, LipschitzBounds(0.0, 0.0), 1,
+        domain=([0.0], [5.0]),
+    )  # fmt: skip
+    assert not a.enabled[2:].any()
+    s = build_scenario_abstraction(
+        lambda x, u, w: x + 0.6, X, np.array([[0.0]]), [0.1], 1.0, FlowLipschitz(0.0),
+        0.1, 0.1, rng=np.random.default_rng(0), domain=([0.0], [5.0]),
+    )  # fmt: skip
+    assert not s.enabled[2:].any()
