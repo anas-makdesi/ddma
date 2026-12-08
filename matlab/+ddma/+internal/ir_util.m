@@ -44,10 +44,11 @@ switch what
         varargout = {double(u)};
     case 'integration'
         I = varargin{1}; tau = varargin{2};
+        if isempty(tau), ts = 'None'; else, ts = sprintf('%g', tau); end
         varargout = {ddma.assumption('integration', 'statement', sprintf(['the numerical ' ...
-            'solution over tau = %g (%s) equals the exact flow; its error is not bounded ' ...
+            'solution over tau = %s (%s) equals the exact flow; its error is not bounded ' ...
             '(as in TIRA, meyer2019tira Sec. 2), and the solutions exist and are unique'], ...
-            tau, describe(I)), 'parameters', I, 'certified', false)};
+            ts, describe(I)), 'parameters', I, 'certified', false)};
     case 'merge'
         name = varargin{1}; parts = varargin{2}; src = varargin{3};
         if numel(varargin) >= 4, par = varargin{4}; else, par = struct(); end

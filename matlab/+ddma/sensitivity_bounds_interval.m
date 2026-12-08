@@ -31,7 +31,7 @@ if isempty(order)
     r = r_min;
     while rem_(r, nt) > 1e-12 && r < r_min + 200, r = r + 1; end
 else
-    r = round(order);
+    r = fix(order);
 end
 if r < r_min
     error('ddma:sensitivity_bounds_interval', 'the Taylor order must exceed ||A|| tau - 2 = %.3g', nt - 2);

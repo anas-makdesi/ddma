@@ -11,7 +11,8 @@ function [eps_, delta, ok] = orthant_signs(x_signs, w_signs, continuous)
 %   ddma.interval_reachability.orthant_signs (None there when ok is false).
 if nargin < 2 || isempty(w_signs), w_signs = zeros(size(x_signs, 1), 0); end
 if nargin < 3, continuous = false; end
-n = size(x_signs, 1); n_w = size(w_signs, 2);
+n = size(x_signs, 1);
+w_signs = reshape(w_signs, n, []); n_w = size(w_signs, 2);
 eps_ = []; delta = []; ok = false;
 if ~continuous && any(diag(x_signs) < 0), return, end
 m = n + n_w;

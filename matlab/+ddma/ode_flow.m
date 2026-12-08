@@ -14,7 +14,7 @@ tau = double(tau);
 if ~(tau > 0), error('ddma:ode_flow', 'tau must be positive'); end
 flow = struct('type', 'flow', 'tau', tau, 'exact', false, ...
     'integration', struct('solver', 'ode45', 'rtol', o.rtol, 'atol', o.atol));
-flow.map = @(x, u, w) integrate(f, tau, o, x, u, w);
+flow.map = @(varargin) integrate(f, tau, o, varargin{:});
 end
 
 function y = integrate(f, tau, o, x, u, w)

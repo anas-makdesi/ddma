@@ -76,7 +76,7 @@ asm = ddma.internal.ir_util('merge', 'mixed_monotone_reachability', parts, sourc
     struct('n_w', n_w));
 S = struct('f', f, 'bfun', bfun, 'n_w', n_w, 'wlo', wlo, 'whi', whi, ...
     'continuous', logical(o.continuous), 'tau', o.tau, 'X', {Xb}, 'n_checks', o.n_checks, ...
-    'rtol', o.rtol, 'atol', o.atol);
+    'rtol', o.rtol, 'atol', o.atol, 'local_certified', local && bcert);
 O = ddma.internal.ir_oracle(name, sources, @(lo, hi, u) image(S, lo, hi, u), asm);
 O.continuous = S.continuous; O.tau = o.tau; O.n_w = n_w;
 O.decomposition = @(x, w, xh, wh, u, P) ddma.internal.ir_decomposition(f, x, w, xh, wh, ...
@@ -105,6 +105,10 @@ k = size(lo, 1); n = size(lo, 2);
 b = S.bfun(lo, hi, u);
 if ~isstruct(b) || ~isfield(b, 'type') || ~strcmp(b.type, 'jacobian_bounds')
     error('ddma:mixed_monotone_reachability', 'the bounds callable must return a ddma.jacobian_bounds');
+end
+if S.local_certified && ~b.certified
+    error('ddma:mixed_monotone_reachability', ['the callable''s bounds are marked ' ...
+          'certified but it returned uncertified bounds; set certified = false']);
 end
 if b.n ~= n || b.n_w ~= S.n_w
     error('ddma:mixed_monotone_reachability', ...
@@ -145,7 +149,10 @@ if isempty(S.X)
     Z = Z(end, :);
 else
     tt = linspace(0, S.tau, max(2, S.n_checks + 1));
+    two = numel(tt) == 2;
+    if two, tt = [0, S.tau / 2, S.tau]; end   % ode45 reads two times as [t0 tf]
     [~, Z] = ode45(rhs, tt, reshape([lo, hi], [], 1), opts);
+    if two, Z = Z([1 end], :); end
 end
 Yend = reshape(Z(end, :), k, 2 * n);
 ylo = Yend(:, 1:n); yhi = Yend(:, n + 1:end);
