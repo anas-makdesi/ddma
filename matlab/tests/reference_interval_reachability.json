@@ -1,0 +1,2039 @@
+{
+ "lo": [
+  [
+   0.0,
+   0.0
+  ],
+  [
+   0.5,
+   1.0
+  ],
+  [
+   1.2,
+   0.3
+  ]
+ ],
+ "hi": [
+  [
+   0.4,
+   0.5
+  ],
+  [
+   1.0,
+   1.6
+  ],
+  [
+   2.0,
+   0.9
+  ]
+ ],
+ "u": [
+  [
+   0.1
+  ],
+  [
+   -0.2
+  ],
+  [
+   0.0
+  ]
+ ],
+ "tau": 0.3,
+ "points_skip0": {
+  "alpha": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    -0.0,
+    0.2
+   ],
+   [
+    0.0,
+    2.0,
+    4.0
+   ]
+  ],
+  "hat": [
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    0,
+    1,
+    0
+   ]
+  ]
+ },
+ "points_skip1": {
+  "alpha": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.2
+   ],
+   [
+    0.0,
+    2.0,
+    0.0
+   ]
+  ],
+  "hat": [
+   [
+    0,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    1
+   ],
+   [
+    0,
+    1,
+    0
+   ]
+  ]
+ },
+ "J_lo": [
+  [
+   -1.0,
+   -1e+300,
+   0.5
+  ],
+  [
+   -2.0,
+   0.0,
+   -0.3
+  ],
+  [
+   1.0,
+   -1e+300,
+   -4.0
+  ]
+ ],
+ "J_hi": [
+  [
+   2.0,
+   -1.0,
+   1e+300
+  ],
+  [
+   1.0,
+   0.0,
+   0.2
+  ],
+  [
+   3.0,
+   2.0,
+   1e+300
+  ]
+ ],
+ "orthants": {
+  "mono": {
+   "x_signs": [
+    [
+     1,
+     -1
+    ],
+    [
+     -1,
+     1
+    ]
+   ],
+   "w_signs": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     -1
+    ]
+   ],
+   "continuous": false,
+   "ok": true,
+   "eps": [
+    0,
+    1
+   ],
+   "delta": [
+    0,
+    0
+   ]
+  },
+  "none": {
+   "x_signs": [
+    [
+     1,
+     1,
+     -1
+    ],
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     -1,
+     1,
+     1
+    ]
+   ],
+   "w_signs": [],
+   "continuous": false,
+   "ok": false,
+   "eps": [],
+   "delta": []
+  },
+  "ct_diag": {
+   "x_signs": [
+    [
+     -1,
+     1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "w_signs": [
+    [
+     -1
+    ],
+    [
+     -1
+    ]
+   ],
+   "continuous": true,
+   "ok": true,
+   "eps": [
+    0,
+    0
+   ],
+   "delta": [
+    1
+   ]
+  },
+  "dt_diag": {
+   "x_signs": [
+    [
+     -1,
+     1
+    ],
+    [
+     1,
+     -1
+    ]
+   ],
+   "w_signs": [],
+   "continuous": false,
+   "ok": false,
+   "eps": [],
+   "delta": []
+  }
+ },
+ "dt_monotone": {
+  "ylo": [
+   [
+    -0.05000000000105,
+    -0.15000000000115
+   ],
+   [
+    -0.32000000000132006,
+    0.36999999999863
+   ],
+   [
+    0.3699999999986299,
+    -0.44730000000144726
+   ]
+  ],
+  "yhi": [
+   [
+    0.35000000000135,
+    0.3325000000013325
+   ],
+   [
+    0.15000000000114996,
+    1.2396000000022396
+   ],
+   [
+    0.99000000000199,
+    0.27290000000127296
+   ]
+  ],
+  "assumption": {
+   "name": "monotone_reachability",
+   "origin": "given",
+   "certified": true,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.1, Prop. 3.1 (discrete-time monotonicity)"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.1, Prop. 3.1 (discrete-time monotonicity)"
+   }
+  ],
+  "status": "published",
+  "conditional": false
+ },
+ "ct_monotone": {
+  "ylo": [
+   [
+    -0.025973013569719223,
+    -0.0011312346887551864
+   ],
+   [
+    0.461771943979176,
+    0.8251421601336473
+   ],
+   [
+    0.9035728133336322,
+    0.3190634051221443
+   ]
+  ],
+  "yhi": [
+   [
+    0.4077074115762354,
+    0.4257295412691541
+   ],
+   [
+    0.9815231667686654,
+    1.338073733735818
+   ],
+   [
+    1.6471018474497803,
+    0.8526557276845378
+   ]
+  ],
+  "assumption": {
+   "name": "monotone_reachability",
+   "origin": "given",
+   "certified": false,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.2, Prop. 3.2 (continuous-time monotonicity)"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.2, Prop. 3.2 (continuous-time monotonicity)"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "App. A, Assumption 12, Prop. 13"
+   }
+  ],
+  "status": "published",
+  "conditional": true
+ },
+ "ct_monotone_exact": {
+  "ylo": [
+   [
+    -0.025973013572119487,
+    -0.001131234687338085
+   ],
+   [
+    0.4617719439921277,
+    0.8251421601256034
+   ],
+   [
+    0.9035728133031947,
+    0.3190634051401877
+   ]
+  ],
+  "yhi": [
+   [
+    0.40770741158404866,
+    0.42572954126437007
+   ],
+   [
+    0.9815231667918111,
+    1.3380737337215536
+   ],
+   [
+    1.6471018474202104,
+    0.8526557277019221
+   ]
+  ],
+  "assumption": {
+   "name": "monotone_reachability",
+   "origin": "given",
+   "certified": true,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.2, Prop. 3.2 (continuous-time monotonicity)"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 3.2, Prop. 3.2 (continuous-time monotonicity)"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "App. A, Assumption 12, Prop. 13"
+   }
+  ],
+  "status": "published",
+  "conditional": false
+ },
+ "dt_mm": {
+  "ylo": [
+   [
+    0.19999999999879997,
+    0.17999999999882002
+   ],
+   [
+    -0.10200000000110211,
+    0.8299999999981701
+   ],
+   [
+    1.0359999999979639,
+    0.8999999999980999
+   ]
+  ],
+  "yhi": [
+   [
+    0.8700000000018699,
+    0.6300000000016301
+   ],
+   [
+    0.9700000000019701,
+    1.3700000000023702
+   ],
+   [
+    2.1120000000031123,
+    1.59000000000259
+   ]
+  ],
+  "assumption": {
+   "name": "mixed_monotone_reachability",
+   "origin": "given",
+   "certified": true,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 10, Prop. 11"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "published",
+  "conditional": false
+ },
+ "dt_mm_local": {
+  "ylo": [
+   [
+    0.19999999999879997,
+    0.17999999999882002
+   ],
+   [
+    -0.10200000000110211,
+    0.8299999999981701
+   ],
+   [
+    1.0359999999979639,
+    0.8999999999980999
+   ]
+  ],
+  "yhi": [
+   [
+    0.8700000000018699,
+    0.6300000000016301
+   ],
+   [
+    0.9700000000019701,
+    1.3700000000023702
+   ],
+   [
+    2.1120000000031123,
+    1.59000000000259
+   ]
+  ],
+  "assumption": {
+   "name": "mixed_monotone_reachability",
+   "origin": "given",
+   "certified": false,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 10, Prop. 11"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "published",
+  "conditional": true
+ },
+ "ct_mm": {
+  "ylo": [
+   [
+    -0.07109772004949562,
+    0.022627882699315968
+   ],
+   [
+    0.2754784035585741,
+    0.7178955599904336
+   ],
+   [
+    0.607778802002071,
+    0.28901520590698776
+   ]
+  ],
+  "yhi": [
+   [
+    0.34194258282304124,
+    0.4249935260945052
+   ],
+   [
+    0.7412881091932046,
+    1.1998537229871087
+   ],
+   [
+    1.2656361729606374,
+    0.7896113457655698
+   ]
+  ],
+  "assumption": {
+   "name": "mixed_monotone_reachability",
+   "origin": "given",
+   "certified": false,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.1, eqs. (4.1)-(4.2), Prop. 4.1"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.1, eqs. (4.1)-(4.2), Prop. 4.1"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 5, eqs. (5)-(7), Prop. 6"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "published",
+  "conditional": true
+ },
+ "ct_mm_X": {
+  "ylo": [
+   [
+    -2.5,
+    -2.8
+   ],
+   [
+    0.2754784035585741,
+    0.7178955599904336
+   ],
+   [
+    -2.5,
+    -2.8
+   ]
+  ],
+  "yhi": [
+   [
+    4.0,
+    4.6
+   ],
+   [
+    0.7412881091932046,
+    1.1998537229871087
+   ],
+   [
+    4.0,
+    4.6
+   ]
+  ],
+  "assumption": {
+   "name": "mixed_monotone_reachability",
+   "origin": "given",
+   "certified": false,
+   "results": [
+    "R-0037"
+   ],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.1, eqs. (4.1)-(4.2), Prop. 4.1"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.1, eqs. (4.1)-(4.2), Prop. 4.1"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 5, eqs. (5)-(7), Prop. 6"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "new_unproven",
+  "conditional": true
+ },
+ "sens_interval": {
+  "x_lo": [
+   [
+    0.7123085113577909,
+    0.07241046516570582
+   ],
+   [
+    0.02797567822580837,
+    0.7697636964898156
+   ]
+  ],
+  "x_hi": [
+   [
+    0.8749970624367982,
+    0.16738690843433615
+   ],
+   [
+    0.1149103702644227,
+    0.888984901549889
+   ]
+  ],
+  "w_lo": [
+   [
+    0.2564183076450137
+   ],
+   [
+    0.005795929186965503
+   ]
+  ],
+  "w_hi": [
+   [
+    0.278508034088703
+   ],
+   [
+    0.01737054536147117
+   ]
+  ],
+  "origin": "interval analysis of the sensitivity system (book Prop. 5.2, Taylor order 13) from Jacobian bounds: by hand"
+ },
+ "sens_interval_order6": {
+  "x_lo": [
+   [
+    0.7122701687527486,
+    0.07237185335704868
+   ],
+   [
+    0.027937065963648675,
+    0.7697252622590611
+   ]
+  ],
+  "x_hi": [
+   [
+    0.8750356728801514,
+    0.16742525115340132
+   ],
+   [
+    0.11494880454077631,
+    0.8890235146260512
+   ]
+  ]
+ },
+ "sens_sampled": {
+  "x_lo": [
+   [
+    0.7459260377151722,
+    0.1147819387037341
+   ],
+   [
+    0.06886916322250067,
+    0.7918388131855636
+   ]
+  ],
+  "x_hi": [
+   [
+    0.7459260377221111,
+    0.11478193873148967
+   ],
+   [
+    0.06886916326109827,
+    0.7918388132133192
+   ]
+  ],
+  "w_lo": [
+   [
+    0.2597301356816411
+   ],
+   [
+    0.011312346846296489
+   ]
+  ],
+  "w_hi": [
+   [
+    0.25973013571318154
+   ],
+   [
+    0.011312346867323438
+   ]
+  ]
+ },
+ "sd_mm": {
+  "ylo": [
+   [
+    -0.025973013572119487,
+    -0.001131234687338085
+   ],
+   [
+    0.4617719439921277,
+    0.8251421601256034
+   ],
+   [
+    0.9035728133031947,
+    0.3190634051401877
+   ]
+  ],
+  "yhi": [
+   [
+    0.40770741158404866,
+    0.42572954126437007
+   ],
+   [
+    0.9815231667918111,
+    1.3380737337215536
+   ],
+   [
+    1.6471018474202104,
+    0.8526557277019221
+   ]
+  ],
+  "assumption": {
+   "name": "sampled_data_mixed_monotone",
+   "origin": "given",
+   "certified": true,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 5.1, eqs. (5.1)-(5.3), Prop. 5.1"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 5.1, eqs. (5.1)-(5.3), Prop. 5.1"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 8, eq. (8), Prop. 9"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "published",
+  "conditional": false
+ },
+ "sd_mm_ode": {
+  "ylo": [
+   [
+    -0.0259730135701414,
+    -0.0011312346885058787
+   ],
+   [
+    0.46177194398145466,
+    0.8251421601322326
+   ],
+   [
+    0.9035728133282784,
+    0.31906340512531867
+   ]
+  ],
+  "yhi": [
+   [
+    0.4077074115544694,
+    0.4257295412824754
+   ],
+   [
+    0.981523166704182,
+    1.3380737337755333
+   ],
+   [
+    1.647101847532126,
+    0.8526557276361035
+   ]
+  ],
+  "assumption": {
+   "name": "sampled_data_mixed_monotone",
+   "origin": "given",
+   "certified": false,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Assumption 5.1, eqs. (5.1)-(5.3), Prop. 5.1"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 5.1, eqs. (5.1)-(5.3), Prop. 5.1"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 8, eq. (8), Prop. 9"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   }
+  ],
+  "status": "published",
+  "conditional": true
+ },
+ "growth": {
+  "ylo": [
+   [
+    -0.05194602737306576,
+    -0.002262469587672131
+   ],
+   [
+    0.4357989301481979,
+    0.8240109251822361
+   ],
+   [
+    0.8775997993473761,
+    0.3179321701864901
+   ]
+  ],
+  "yhi": [
+   [
+    0.40770741181387543,
+    0.42572954147836606
+   ],
+   [
+    0.9815231670646734,
+    1.338073733978585
+   ],
+   [
+    1.6471018478049615,
+    0.8526557279692837
+   ]
+  ],
+  "assumption": {
+   "name": "growth_bound_reachability",
+   "origin": "given",
+   "certified": true,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Sec. 6.1, Prop. 6.1; Assumption 6.3, Prop. 6.3, eq. (6.5)"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Sec. 6.1, Prop. 6.1; Assumption 6.3, Prop. 6.3, eq. (6.5)"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 3, eq. (4), Prop. 4"
+   },
+   {
+    "key": "reissig2017feedback",
+    "location": "Thm. VIII.5"
+   }
+  ],
+  "status": "published",
+  "conditional": false
+ },
+ "growth_default": {
+  "ylo": [
+   [
+    -0.1221193077808952,
+    -0.16326646405602804
+   ],
+   [
+    0.3336610486048291,
+    0.6310423295785224
+   ],
+   [
+    0.6623508235741217,
+    0.1352939490764842
+   ]
+  ],
+  "yhi": [
+   [
+    0.4778806922217049,
+    0.586733535946722
+   ],
+   [
+    1.0836610486082465,
+    1.5310423295826847
+   ],
+   [
+    1.8623508235786466,
+    1.0352939490796549
+   ]
+  ],
+  "assumption": {
+   "name": "growth_bound_reachability",
+   "origin": "given",
+   "certified": false,
+   "results": [],
+   "source": {
+    "key": "meyer2021interval",
+    "location": "Sec. 6.1, Prop. 6.1; Assumption 6.3, Prop. 6.3, eq. (6.5)"
+   }
+  },
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Sec. 6.1, Prop. 6.1; Assumption 6.3, Prop. 6.3, eq. (6.5)"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 3, eq. (4), Prop. 4"
+   },
+   {
+    "key": "reissig2017feedback",
+    "location": "Thm. VIII.5"
+   }
+  ],
+  "status": "published",
+  "conditional": true
+ },
+ "abstraction": {
+  "edges": [
+   [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5
+   ],
+   [
+    0.0,
+    0.3,
+    0.6,
+    0.9,
+    1.2,
+    1.5
+   ]
+  ],
+  "inputs": [
+   [
+    -0.3
+   ],
+   [
+    0.0
+   ],
+   [
+    0.2
+   ]
+  ],
+  "enabled": [
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0,
+    0
+   ]
+  ],
+  "first": [
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   [
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ]
+   ],
+   [
+    [
+     2,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   [
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   [
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   [
+    [
+     2,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   [
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   [
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   [
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ]
+   ],
+   [
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   [
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ]
+  ],
+  "last": [
+   [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   [
+    [
+     1,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   [
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   [
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ]
+   ],
+   [
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   [
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   [
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ]
+   ],
+   [
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   [
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   [
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   [
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   [
+    [
+     1,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   [
+    [
+     2,
+     4
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   [
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   [
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     4
+    ]
+   ]
+  ],
+  "n_transitions": 332,
+  "safety_domain_size": 24,
+  "status": "published",
+  "sources": [
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "Assumption 10, Prop. 11"
+   },
+   {
+    "key": "meyer2019tira",
+    "location": "eqs. (6), (8) (evaluation points and shifts)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "App. A (shifting a bounded variable)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "Sec. 10.1, eq. (10.2)"
+   },
+   {
+    "key": "reissig2017feedback",
+    "location": "Def. V.2 (feedback refinement relation)"
+   },
+   {
+    "key": "meyer2021interval",
+    "location": "Assumption 4.2, eq. (4.5), Prop. 4.2"
+   }
+  ],
+  "method": "ddma.oracles"
+ }
+}
