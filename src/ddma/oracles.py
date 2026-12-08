@@ -77,6 +77,8 @@ def build_oracle_abstraction(
     *,
     assume_invariant: bool = False,
     cells_may_leave_X: bool = False,
+    system=None,
+    method_name: str | None = None,
 ):
     """Grid abstraction from a successor oracle: for each cell of a uniform grid of
     ``cells`` per axis of the box ``X`` (or a :class:`ddma.RectangularPartition`) and each
@@ -86,7 +88,9 @@ def build_oracle_abstraction(
     cell" is a feedback refinement relation from the concrete system to the result
     ([reissig2017feedback], Def. V.2, Prop. VII.1 for disabled pairs [elementary]).
     Returns a :class:`ddma.symbolic.GridAbstraction` that :func:`ddma.safety` and
-    :func:`ddma.reach_avoid` accept. ``assume_invariant``, ``cells_may_leave_X``: as in
+    :func:`ddma.reach_avoid` accept. ``assume_invariant``, ``cells_may_leave_X``,
+    ``system`` (the discrete-time core system record, for ``as_abstraction()``) and
+    ``method_name`` (default ``"ddma.oracles"``): as in
     :func:`ddma.symbolic.build_box_abstraction`."""
     from .symbolic import build_box_abstraction
 
@@ -100,4 +104,6 @@ def build_oracle_abstraction(
         assumption=oracle.assumption(),
         how=f"box images from the successor oracle {oracle.name}",
         sources=tuple(oracle.sources) + (ABSTRACTION_SOURCE, FRR_DEF),
+        system=system,
+        method_name=method_name or "ddma.oracles",
     )
