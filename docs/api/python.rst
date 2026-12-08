@@ -125,6 +125,18 @@ CORA (MATLAB) and JuliaReach (Julia) as successor oracles; see
 .. autofunction:: ddma.reach_tools.juliareach_available
 .. autofunction:: ddma.reach_tools.setup_juliareach
 
+Grid-free reach tubes of linear systems (the tools as verifiers); see
+:doc:`../methods/grid-free-verification`.
+
+.. automodule:: ddma.reach_tools.tubes
+   :no-members:
+
+.. autofunction:: ddma.reach_tools.cora_linear_tube
+.. autofunction:: ddma.reach_tools.juliareach_linear_tube
+.. autoclass:: ddma.reach_tools.OutputTube
+   :members: n_sets, covers, at_instants, overall, plus_box
+.. autofunction:: ddma.reach_tools.tubes.tube_session
+
 Interval reachability and successor oracles (``ddma.interval_reachability``, ``ddma.oracles``)
 ------------------------------------------------------------------------------------------------
 

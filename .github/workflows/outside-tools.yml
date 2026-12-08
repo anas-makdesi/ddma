@@ -17,6 +17,10 @@ on:
       - "tests/test_reach_tools.py"
       - "reproductions/archcomp2023_laub_loomis.py"
       - ".github/workflows/outside-tools.yml"
+      - "src/ddma/comparison/_verification_tools.py"
+      - "tests/test_verification_tools.py"
+      - "reproductions/archcomp_linear_tubes.py"
+      - ".github/scripts/cora_tube_roundtrip.py"
   workflow_dispatch:
 
 env:
@@ -46,6 +50,12 @@ jobs:
         run: python -m pytest -q -m tools tests/test_reach_tools.py -rs -s -k "juliareach or not cora"
       - name: ARCH-COMP23 Laub-Loomis (all cases)
         run: python reproductions/archcomp2023_laub_loomis.py --tool juliareach
+      - name: grid-free tubes (tests with the real tool)
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q -m tools tests/test_verification_tools.py -rs -s
+      - name: grid-free tubes on the ARCH linear entries (building, space station)
+        if: ${{ !cancelled() }}
+        run: python reproductions/archcomp_linear_tubes.py --tool juliareach
 
   cora:
     runs-on: ubuntu-latest
@@ -74,3 +84,23 @@ jobs:
           command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); disp(CORAVERSION); d = dir('cora-io/*.in.json'); for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); ddma_cora_cli(f, strrep(f, '.in.json', '.out.json')); end
       - name: check the answers
         run: python .github/scripts/cora_roundtrip.py check cora-io
+      - name: grid-free tubes, write the requests (ARCH linear entries)
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/cora_tube_roundtrip.py prepare cora-tubes
+      - name: grid-free tubes, CORA answers the small systems (scalar, building)
+        if: ${{ !cancelled() }}
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); d = dir('cora-tubes/t00*.in.json'); for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); disp(d(i).name); ddma_cora_linear_tube(f, strrep(f, '.in.json', '.out.json')); end
+      - name: grid-free tubes, check the small systems (space station not run yet)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python .github/scripts/cora_tube_roundtrip.py check cora-tubes
+      - name: grid-free tubes, CORA answers the space station (270 states)
+        if: ${{ !cancelled() }}
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); d = dir('cora-tubes/t02*.in.json'); for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); disp(d(i).name); ddma_cora_linear_tube(f, strrep(f, '.in.json', '.out.json')); end
+      - name: grid-free tubes, check all answers
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/cora_tube_roundtrip.py check cora-tubes
