@@ -254,12 +254,43 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autoclass:: ddma.reduction.PeakErrorBound
 .. autofunction:: ddma.reduction.hankel_singular_values
 
+Control through a reduced model (``ddma.reduced_control``)
+----------------------------------------------------------
+
+Reduced model as controller memory, specification shrunk by the per-step error range,
+finite-horizon synthesis on a grid (R-0036); see :doc:`../methods/reduced-control`.
+
+.. automodule:: ddma.reduced_control
+   :no-members:
+
+.. autofunction:: ddma.reduced_control.control_through_reduction
+.. autofunction:: ddma.reduced_control.full_state_horizon
+.. autofunction:: ddma.reduced_control.balanced_reduction
+.. autofunction:: ddma.reduced_control.error_range
+.. autofunction:: ddma.reduced_control.state_range
+.. autofunction:: ddma.reduced_control.steady_state
+.. autofunction:: ddma.reduced_control.build_reduced_abstraction
+.. autofunction:: ddma.reduced_control.output_masks
+.. autoclass:: ddma.reduced_control.ReducedModel
+   :members:
+.. autoclass:: ddma.reduced_control.ReducedModelController
+   :members:
+.. autoclass:: ddma.reduced_control.StateFeedbackHorizonController
+   :members:
+.. autoclass:: ddma.reduced_control.ReducedControlResult
+   :members:
+
 .. currentmodule:: ddma
 
 Synthesis and closed loop
 -------------------------
 
 .. autofunction:: safety
+
+.. autofunction:: safety_horizon
+
+.. autoclass:: HorizonController
+   :members:
 
 .. autofunction:: reach_avoid
 
