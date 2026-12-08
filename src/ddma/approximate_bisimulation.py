@@ -10,14 +10,15 @@ Two linear systems with inputs constrained to boxes and initial states in boxes,
 
 with the same number of outputs. The inputs are *internal* (disturbances, not chosen by a
 controller): each system's input is part of its non-determinism. A **bisimulation function**
-(`girard2007approximation` Def. 7.6 = journal Def. 14, `girard2007constrained` Def. 2.6)
+(`girard2007approximation` preprint Def. 7.6, `girard2007constrained` Def. 2.6)
 bounds the output distance and does not increase along matched evolutions; its level set at
 :math:`\\delta` is a :math:`\\delta`-approximate bisimulation relation (Thm. 2.8), and if every
 initial state of each system is :math:`\\delta`-close to one of the other the systems are
 approximately bisimilar with precision :math:`\\delta` (Thm. 2.9): every output trajectory of
-one is within :math:`\\delta` (Euclidean norm) of an output trajectory of the other, at all
-times (Thm. 2.5), so :math:`\\mathrm{Reach}(\\Delta_1) \\subseteq \\mathrm{Reach}(\\Delta_2)
-\\oplus \\delta B` and conversely.
+one is within :math:`\\delta` (Euclidean norm) of an output trajectory of the other at every
+time of the matched transitions (Thm. 2.5; with a shared input, at all times), so
+:math:`\\mathrm{Reach}(\\Delta_1) \\subseteq \\mathrm{Reach}(\\Delta_2) \\oplus \\delta B` and
+conversely.
 
 Method (continuous time; `girard2007constrained` Thm. 4.6, Thm. 2.9, Thm. 5.3, Alg. 5.4)
 -------------------------------------------------------------------------------------
@@ -39,9 +40,9 @@ ddma's right-hand side is at least as large (swap :math:`\\sup_x` and :math:`\\i
 then Cauchy-Schwarz in the :math:`M` semi-inner product) [elementary], and computable: the
 inner infimum is a bounded least-squares problem and the outer supremum of a convex
 function over a box sits at a vertex. With the **same input** on both sides
-(``matching="same_input"``, e.g. a projection, :math:`U_2 = U_1`) the bound is
-:math:`\\frac{1}{\\lambda}\\sup_u \\|(B_1 + B_2) u\\|_M`, exactly the paper's
-:math:`\\alpha_s` of (5.4).
+(``matching="same_input"``, :math:`U_2 = U_1`) the bound is
+:math:`\\frac{1}{\\lambda}\\sup_u \\|(B_1 + B_2) u\\|_M`; for a projection
+(:math:`B_2 = H B_1`) this is exactly the paper's :math:`\\alpha_s` of (5.4).
 
 The precision is :math:`\\delta = \\max(\\alpha, \\beta)` with :math:`\\beta` the value of the
 initial-state game :math:`\\max(\\sup_{x_1} \\inf_{x_2} \\|z\\|_M, \\sup_{x_2} \\inf_{x_1}
@@ -51,9 +52,11 @@ x_1)\\|_M` (5.5).
 
 The projection of `girard2007constrained` (5.1): :math:`A_2 = H A_1 H^+`,
 :math:`B_2 = H B_1`, :math:`C_2 = C_1 H^+`, :math:`U_2 = U_1`, :math:`X_{0,2} = H X_{0,1}`
-(:func:`projection`). :math:`H` is chosen by the paper's heuristic (projection on an invariant
-subspace of :math:`A_1`, ``basis="dominant"``: the modes with the largest real part) or by
-balanced truncation (``basis="balanced"``, which the paper reports to do worse), or given.
+(:func:`projection`). :math:`H` is chosen by ddma's reading of the paper's heuristic (an
+invariant subspace of :math:`A_1`, ``basis="modal"``: the modes of largest input-output
+weight), by the modes with the largest real part (``basis="dominant"``,
+`girard2007approximation` Sec. 8.2), by balanced truncation (``basis="balanced"``, which the
+paper reports to do worse), or given.
 
 Discrete time [elementary analogue, not in the source]
 ------------------------------------------------------
@@ -98,7 +101,7 @@ from .certificates import (
 from .core.abstractions import Abstraction, Method
 from .core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 from .core.relations import Distance, Precision, Relation, SameInput
-from .core.sets import Box
+from .core.sets import Box, same_set
 from .core.statespace import LinearSystem
 from .core.timedomain import is_continuous_time
 
@@ -313,13 +316,15 @@ def _alpha(cert, P1, P2, U1, U2, matching, time):
         M = cert.M
         parts = (_sup_inf(M, L, P1, P2, U1, U2), _sup_inf(M, L, P2, P1, U2, U1))
     div = cert.rate if time == "continuous" else 1.0 - cert.rate
-    if div <= 0:
+    if time == "continuous" and cert.rate == 0:
         # rate 0 (continuous time): a pure quadratic V needs both input terms to vanish,
         # i.e. ker(M) + B_1 U_1 = ker(M) - B_2 U_2 (girard2007constrained Thm. 4.2, (4.7))
-        # the norms are square roots of rounded quadratic forms: compare at 1e-6 relative
+        # the norms are square roots of rounded quadratic forms (rounding ~1e-8 relative):
+        # compare at 1e-7 relative; with no decay this slack is not absorbed (an
+        # uncertified rounding step, listed on the guarantee)
         scale = float(np.linalg.norm(L @ np.hstack([P1, P2]), 2))
         scale *= max(1.0, np.max(np.abs(np.r_[U1.lo, U1.hi, U2.lo, U2.hi])))
-        if max(parts) > 1e-6 * max(scale, 1e-300):
+        if max(parts) > 1e-7 * max(scale, 1e-300):
             raise CertificateError(
                 "rate 0 needs both input terms to vanish (girard2007constrained Thm. 4.2, (4.7))"
             )
@@ -386,8 +391,15 @@ def bisimulation_function(
     else:
         from .certificates import check_quadratic_decay
 
-        ok, margins = check_quadratic_decay(certificate.M, A, C, certificate.rate, time)
-        if not ok or certificate.time != time:
+        r = float(certificate.rate)
+        if certificate.time != time:
+            raise CertificateError("the given certificate is for the other time domain")
+        if (time == "continuous" and r < 0) or (time == "discrete" and not 0 <= r < 1):
+            raise CertificateError(
+                "the certificate's rate must be >= 0 (continuous time) or in [0, 1) (discrete time)"
+            )
+        ok, margins = check_quadratic_decay(certificate.M, A, C, r, time)
+        if not ok:
             raise CertificateError(f"the given certificate fails the check (margins {margins})")
     alpha, parts = _alpha(certificate, P1, P2, U1, U2, matching, time)
     return BisimulationFunction(
@@ -454,6 +466,22 @@ class ApproximateBisimulation:
     pairing: Any = None
     tried: tuple = ()
     method: str = "lyapunov"
+    stable: bool = True
+
+    def is_projection(self, rtol: float = 1e-9) -> bool:
+        """True when ``sys2`` is the projection of ``sys1`` by ``pairing`` (5.1):
+        :math:`A_2 = H A_1 H^+`, :math:`B_2 = H B_1`, :math:`C_2 = C_1 H^+` (relative
+        tolerance ``rtol``), the setting of `girard2007constrained` Thm. 5.3."""
+        if self.pairing is None:
+            return False
+        H = np.atleast_2d(np.asarray(self.pairing, float))
+        Hp = np.linalg.pinv(H)
+        s1, s2 = self.sys1, self.sys2
+
+        def close(a, b):
+            return np.allclose(a, b, rtol=rtol, atol=rtol * max(1.0, np.abs(b).max(initial=0)))
+
+        return close(s2.A, H @ s1.A @ Hp) and close(s2.B, H @ s1.B) and close(s2.C, s1.C @ Hp)
 
     @property
     def delta(self) -> float:
@@ -470,10 +498,13 @@ class ApproximateBisimulation:
         bisimulation (relation kind ``simulation``, two-sided), Euclidean output distance at
         most :math:`\\delta`, witness the level set :math:`\\{V \\le \\delta\\}`, inputs internal
         (no interface; with ``matching="same_input"`` the interface :class:`~ddma.core.SameInput`
-        records that the same input drives both). Continuous time: published
-        (`girard2007constrained` Thm. 4.6, 2.8, 2.9, 5.3; R-0040); the discrete-time analogue and
-        the minimax input bound for two different input sets are ddma's [elementary] steps,
-        so those guarantees are marked new."""
+        records that the same input drives both). Published (`girard2007constrained` Thm. 4.6,
+        2.8, 2.9, 5.3, Alg. 5.4; R-0040) only for the paper's setting: continuous time, a
+        projection (:math:`A_2 = H A_1 H^+`, :math:`B_2 = H B_1`, :math:`C_2 = C_1 H^+`) with
+        the same input and paired initial states. Every other use (two different input sets
+        with ddma's minimax input term, shared inputs between systems that are not a
+        projection, discrete time, rate 0) rests on ddma's [elementary] steps (R-0040 page),
+        so its guarantee is marked new."""
         bf = self.function
         same = bf.matching == "same_input"
         relation = Relation(
@@ -488,7 +519,9 @@ class ApproximateBisimulation:
         assumptions = (
             Assumption(
                 "stable",
-                "A_1 and A_2 asymptotically stable (checked numerically)",
+                "A_1 and A_2 asymptotically stable: "
+                + ("checked numerically" if self.stable else "NO (a given certificate was used)"),
+                certified=bool(self.stable),
             ),
             Assumption(
                 "certificate",
@@ -505,17 +538,23 @@ class ApproximateBisimulation:
             ),
         )
         continuous = self.time == "continuous"
+        paper = continuous and same and self.is_projection() and bf.certificate.rate > 0
         if continuous:
             sources = (
-                Citation(GP07, "Thm. 4.6, Thm. 2.8, Thm. 2.9" + (", Thm. 5.3" if same else "")),
-                Citation(GP07TAC, "Def. 14 (preprint Def. 7.6), Thm. 15-16"),
+                Citation(GP07, "Thm. 4.6, Thm. 2.8, Thm. 2.9" + (", Thm. 5.3" if paper else "")),
+                Citation(GP07TAC, "preprint Def. 4.22, Def. 7.6, Thm. 7.8, Thm. 7.9"),
             )
-            elementary = (
-                ""
-                if same
-                else "; input term: ddma's minimax upper bound of (4.17)-(4.18) [elementary]"
-            )
-            status = None if same else "new_unproven"
+            if paper:
+                elementary = ""
+            elif bf.certificate.rate == 0:
+                elementary = "; rate 0 with input terms vanishing to 1e-7 relative (Thm. 4.2)"
+            elif same:
+                elementary = "; shared input between systems that are not a projection [elementary]"
+            else:
+                elementary = (
+                    "; input term: ddma's minimax upper bound of (4.17)-(4.18) [elementary]"
+                )
+            status = None if paper else "new_unproven"
             note = "truncated quadratic bisimulation function (Girard-Pappas 2007)" + elementary
         else:
             sources = (Citation(GP07, "Thm. 2.8, Thm. 2.9 (any metric transition system)"),)
@@ -534,7 +573,9 @@ class ApproximateBisimulation:
         )
         g_err = Guarantee(
             ErrorBound(
-                metric="||y_1(t) - y_2(t)||_2 for all times (matched runs)", value=self.delta
+                metric="||y_1(t) - y_2(t)||_2 at the times of matched runs (all times with a "
+                "shared input)",
+                value=self.delta,
             ),
             depends_on=(g_rel,),
             sources=(Citation(GP07, "Thm. 2.5"),),
@@ -552,7 +593,21 @@ class ApproximateBisimulation:
                 "time": self.time,
             },
         )
-        return Abstraction(self.sys1, self.sys2, relation, (g_rel, g_err), method)
+        s1, s2 = _common_output_space(self.sys1, self.sys2)
+        return Abstraction(s1, s2, relation, (g_rel, g_err), method)
+
+
+def _common_output_space(s1, s2):
+    """The two systems with one common output set, as the relation compares outputs there:
+    kept when they already share one, else both get the whole output space R^p (a linear
+    system with a general output matrix carries no output set of its own)."""
+    if s1.output_space is not None and s2.output_space is not None:
+        if same_set(s1.output_space, s2.output_space):
+            return s1, s2
+    p = s1.C.shape[0]
+    whole = Box(np.full(p, -np.inf), np.full(p, np.inf))
+    return (replace(s1, output_space=whole),
+            replace(s2, output_space=whole))  # fmt: skip
 
 
 def _rates(A, time):
@@ -608,8 +663,10 @@ def approximate_bisimulation(
       kept (the paper leaves
       :math:`\\lambda` to the user: "the larger :math:`\\lambda_s`, the better", Sec. 5);
     - ``objective``: SDP objective; ``"precision"`` minimises :math:`\\delta` itself when
-      the input and initial vertices are few and the inputs are shared (default: the trace,
-      as the paper suggests).
+      the input and initial vertices are few and the inputs are shared; a matrix :math:`G`
+      minimises :math:`\\operatorname{tr} G^\\top M G`; default: with a pairing the trace of
+      :math:`Q_s = [I\\ H^\\top] M [I; H]`, as the paper suggests (Sec. 5), else the trace of
+      :math:`M`.
     """
     U1b = _box(sys1.input_space if U1 is None else U1, "U1")
     U2b = _box(sys2.input_space if U2 is None else U2, "U2")
@@ -628,10 +685,14 @@ def approximate_bisimulation(
     best, tried = None, []
     for r in candidates:
         obj = objective
-        if objective == "precision":
+        if isinstance(objective, str) and objective == "precision":
             obj = None
             if method == "sdp" and matching == "same_input" and pairing is not None:
                 obj = _precision_objective(P1 + P2, U1b, X1, pairing, time, r)
+        if obj is None and pairing is not None:
+            # the paper's objective: the trace of Q_s = [I H^T] M [I; H] (Sec. 5), which does
+            # not depend on the basis of the reduced state
+            obj = np.vstack([np.eye(X1.dim), np.atleast_2d(np.asarray(pairing, float))])
         try:
             bf = bisimulation_function(
                 sys1, sys2, U1b, U2b, rate=r, method=method, matching=matching, objective=obj,

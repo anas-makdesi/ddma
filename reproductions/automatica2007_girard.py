@@ -10,9 +10,10 @@ with ``ddma.approximate_bisimulation``.
    Thm. 2.9 is solved on I1 = {6 <= z1 <= 8, -3 <= z2 <= -2, -1 <= z1 - z2 + z3 <= 1}
    (the printed "-2 <= z2 <= -3" is empty; read as -3 <= z2 <= -2). The two sides of the
    game are 1/sqrt(2) and 1/2, as the paper computes, but the paper then states the precision
-   delta = 1/2; Thm. 2.9 gives the maximum, 1/sqrt(2) (literature erratum).
+   delta = 1/2, which does not follow from Thm. 2.9 with this V: the theorem gives the
+   maximum, 1/sqrt(2) (literature erratum, minor).
 2. **Example 4.7** (Automatica): M = C^T C, lambda = 1 gives alpha = 1, i.e.
-   V = max(|x1 - x2|, 1), as printed; ddma's search over rates gives about 1.05 (its rates
+   V = max(|x1 - x2|, 1), as printed; ddma's search over rates gives 1.005 (its rates
    stay strictly inside the admissible interval).
 3. **Example 8.1** (TAC): the paper proves precision 1 with the non-quadratic function
    |x1 - y1 - z1| + |y1 + z1 - x2|. ddma's truncated quadratic functions (Lyapunov and SDP
@@ -242,7 +243,7 @@ def main(quick: bool = False):
         "  game sides: sup_x1 inf_x2 V = %.4f (paper 1/sqrt(2) = 0.7071), "
         "sup_x2 inf_x1 V = %.4f (paper 1/2)" % (r["side1"], r["side2"])
     )
-    print("  precision by Thm. 2.9 = %.4f (paper states 1/2: erratum)" % r["delta"])
+    print("  precision by Thm. 2.9 = %.4f (paper states 1/2, which does not follow)" % r["delta"])
     r = example_4_7()
     print(
         "Example 4.7 (Automatica): alpha with the printed M at lambda = 1: %.4f (paper 1); "

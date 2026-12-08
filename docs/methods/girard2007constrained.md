@@ -31,7 +31,8 @@ The inputs are **internal** (disturbances): each system's input is part of its
 non-determinism, nobody chooses it. Each system is read as a metric transition system whose
 transitions are labelled by the elapsed time $t$ (preprint Sec. 3). Find the smallest
 $\delta$ for which the two are approximately bisimilar: every output trajectory of one stays
-within $\delta$ (Euclidean norm) of some output trajectory of the other, at all times (Thm. 2.5).
+within $\delta$ (Euclidean norm) of some output trajectory of the other at every time of the
+matched transitions (Thm. 2.5; with a shared input, at all times).
 In particular $\mathrm{Reach}(\Delta_1) \subseteq \mathrm{Reach}(\Delta_2) \oplus \delta\mathbb B$,
 so a safety check on a small system decides one on a large system with the unsafe set grown
 by $\delta$.
@@ -39,7 +40,7 @@ by $\delta$.
 ## Relation
 
 A $\delta$-approximate bisimulation relation (preprint Def. 2.3; `girard2007approximation`
-Def. 14): related states have outputs within $\delta$, and every transition of either side
+preprint Def. 4.22): related states have outputs within $\delta$, and every transition of either side
 is matched by a transition of the other with the **same time label** to a related pair. In ddma:
 relation kind `simulation`, two-sided, output match {class}`~ddma.core.Distance` with
 `norm="2"`, witness the level set $\{V \le \delta\}$
@@ -81,7 +82,9 @@ are always approximately bisimilar.
    `method="lyapunov"`: $M = C^\top C + N$ with $(A + \lambda I)^\top N + N(A + \lambda I) = -Q_+$,
    $Q_+$ the positive part of $(A + \lambda I)^\top C^\top C + C^\top C(A + \lambda I)$ (proof of
    Prop. 4.3 / 4.8; the paper's fast variant), or `method="sdp"`: minimise a linear objective
-   over the LMIs with CVXPY (default the trace of $M$, as Sec. 5 suggests; `objective="precision"`
+   over the LMIs with CVXPY (default for a projection the trace of
+   $Q_s = [I\ H^\top] M [I; H]$, as Sec. 5 suggests, which does not depend on the basis of the
+   reduced state; else the trace of $M$; `objective="precision"`
    minimises $\delta^2$ itself when the inputs are shared and the initial box has at most 4,096
    vertices: one linear constraint per vertex, ddma's choice). Every $M$ is then **checked
    independently** by eigenvalues (relative tolerance $10^{-9}$), whatever produced it.
@@ -103,8 +106,10 @@ $\rho < 1$ and $\alpha$ divided by $1 - \rho$ instead of $\lambda$; the guarante
 ## Guarantee
 
 {meth}`~ddma.approximate_bisimulation.ApproximateBisimulation.as_abstraction` returns a
-{class}`ddma.core.Abstraction` with the relation guarantee (continuous time, same input:
-*published*, `girard2007constrained` Thm. 4.6, 2.8, 2.9, 5.3, R-0040) and an
+{class}`ddma.core.Abstraction` with the relation guarantee, *published*
+(`girard2007constrained` Thm. 4.6, 2.8, 2.9, 5.3, R-0040) only in the paper's setting
+(continuous time, a projection, same input, paired initial states, rate above 0); every other
+use rests on an [elementary] step of R-0040 and is marked new and an
 {class}`~ddma.core.ErrorBound` ($\|y_1(t) - y_2(t)\|_2 \le \delta$ for matched runs, Thm. 2.5).
 Assumptions: stability (checked), the certificate (checked, margins recorded) and
 floating-point rounding (**not certified**, as everywhere in ddma's linear algebra).
@@ -120,7 +125,7 @@ floating-point rounding (**not certified**, as everywhere in ddma's linear algeb
 | Sec. 6.2 heat rod, $k = 10$ | 1.27 | 1.279 |
 | Sec. 6.2 heat rod, $k = 20$ | 0.32 | 0.322 |
 | Sec. 6.1, $k = 5$ | 2.016 (SDP) / 4.636 (Lyap.) | best invariant subspace: 17.9 (Lyap.), 11.5 (SDP, trace), 8.6 (SDP, precision objective) |
-| Sec. 6.1, $k = 7$ | 0.359 (SDP) / 4.072 (Lyap.) | best invariant subspace: 0.413 (Lyap.), 0.62 (SDP, trace), 0.088 (SDP, precision objective) |
+| Sec. 6.1, $k = 7$ | 0.359 (SDP) / 4.072 (Lyap.) | best invariant subspace: 0.413 (Lyap.), 0.109 (SDP, trace), 0.088 (SDP, precision objective) |
 
 The heat rod's diffusivity is not printed: $0.01$ is inferred from the level of the
 paper's Fig. 2 (steady output $u/(9 \cdot 0.01) = 11.1$-$12.2$); with 101 interior nodes
@@ -171,7 +176,7 @@ else the sound bound of R-0040.
   the theorem needs their maximum, $1/\sqrt2$. The reach-set conclusion
   $(-0.5, 8] \subseteq \mathrm{Reach} \subseteq (-1.5, 9]$ must use $1/\sqrt2$. The initial set is
   printed as $-2 \le z_2 \le -3$ (empty); read as $-3 \le z_2 \le -2$. Minor (the method is
-  unaffected). Checked against the preprint only; the journal version may differ.
+  unaffected; the inner inclusion also silently needs the reach set to be connected). Checked against the preprint only; the journal version may differ.
 - **Sec. 6.1 / 6.2:** the projections and the heat rod's diffusivity are not printed (results
   only partly checkable).
 

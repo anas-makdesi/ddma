@@ -153,3 +153,33 @@ def test_reproduction_heat_rod(repro):
     r = repro.heat_precisions()
     assert r[10] == pytest.approx(1.27, rel=0.02)
     assert r[20] == pytest.approx(0.32, rel=0.02)
+
+
+def test_given_certificate_with_inadmissible_rate_is_refused():
+    """Math review MAJOR-1: a negative rate must not fall into the rate-0 branch."""
+    from ddma.approximate_bisimulation import bisimulation_function
+    from ddma.certificates import QuadraticCertificate
+
+    ct = ContinuousTime()
+    s = _sys([[1.0]], [[0.0]], [[1.0]], Box([0], [0]), Box([0], [1]), ct)
+    M = np.array([[1.0, -1.0], [-1.0, 1.0]])
+    bad = QuadraticCertificate(M, -1.0, "continuous", "given", (0.0, 0.0))
+    with pytest.raises(CertificateError, match="rate"):
+        bisimulation_function(s, s, certificate=bad)
+    dt = _random_dt(0, n=2)
+    bad = QuadraticCertificate(np.eye(4), 1.5, "discrete", "given", (0.0, 0.0))
+    with pytest.raises(CertificateError, match="rate"):
+        bisimulation_function(dt, dt, certificate=bad)
+
+
+def test_paper_setting_only_is_published():
+    """Shared input between two systems that are not a projection: new, not published."""
+    rng = np.random.default_rng(7)
+    A = rng.normal(size=(4, 4))
+    A -= (np.max(np.linalg.eigvals(A).real) + 0.5) * np.eye(4)
+    U, X0 = Box([-1], [1]), Box(-np.ones(4), np.ones(4))
+    s1 = _sys(A, rng.normal(size=(4, 1)), rng.normal(size=(1, 4)), U, X0, ContinuousTime())
+    s2 = _sys([[-1.0]], [[1.0]], [[1.0]], U, Box([-1], [1]), ContinuousTime())
+    ab = approximate_bisimulation(s1, s2, matching="same_input")
+    assert not ab.is_projection()
+    assert ab.as_abstraction().guarantee.status == "new_unproven"
