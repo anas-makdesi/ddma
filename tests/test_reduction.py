@@ -316,3 +316,31 @@ def test_as_abstraction_enforces_r0030_hypotheses():
     ct = balanced_truncation(_ct_system(), 3).as_abstraction()
     l1 = [a for a in ct.all_assumptions() if a.name == "l1_impulse_bound"]
     assert l1 and not l1[0].certified
+
+
+def test_code_review_refusals_and_defaults():
+    """Bounds of another truncation, user output maps, non-box state spaces, and the
+    system's own initial set as the default X0."""
+    from dataclasses import replace
+
+    from ddma.core import UnionSet
+
+    sysm = _dt_system(7)
+    bt2, bt3 = balanced_truncation(sysm, 2), balanced_truncation(sysm, 3)
+    b2 = bt2.peak_error_bound()
+    with pytest.raises(ValueError, match="another truncation"):
+        bt3.as_abstraction(bound=b2)
+    with pytest.raises(ValueError, match="not both"):
+        bt2.as_abstraction(X0=Box(np.zeros(8), np.ones(8)), bound=b2)
+    assert np.allclose(bt2.as_abstraction(bound=b2).relation.precision.epsilon, b2.epsilon)
+    custom = replace(sysm, output_map=lambda x: 5 * np.asarray(x)[..., :1])
+    with pytest.raises(NotImplementedError, match="output map"):
+        balanced_truncation(custom, 2)
+    union = replace(sysm, state_space=UnionSet([Box(-np.ones(8), np.ones(8))]))
+    with pytest.raises(ValueError, match="R\\^n"):
+        balanced_truncation(union, 2).as_abstraction(X0=Box(np.zeros(8), np.zeros(8)))
+    X0 = Box(np.full(8, -0.2), np.full(8, 0.2))
+    started = replace(sysm, initial=X0)
+    bt = balanced_truncation(started, 3)
+    b = bt.peak_error_bound()
+    assert b.X0 is X0 and np.all(b.initial_part > 0)

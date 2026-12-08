@@ -53,7 +53,7 @@ from .core.abstractions import Abstraction, Method
 from .core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
 from .core.relations import Distance, Precision, Relation, SameInput
 from .core.sets import Box
-from .core.statespace import LinearSystem
+from .core.statespace import LinearSystem, _FeedthroughOutput, _LinearOutput, identity_output
 from .core.timedomain import is_continuous_time
 
 __all__ = [
@@ -85,6 +85,14 @@ def _check_plain(system) -> None:
         raise NotImplementedError("an affine term c is not supported yet")
     if system.B.shape[1] == 0:
         raise ValueError("the system has no input")
+    om = system.output_map
+    built = isinstance(om, (_LinearOutput, _FeedthroughOutput))
+    if not (om is None or om is identity_output or built):
+        raise NotImplementedError(
+            "the system has its own output map; balanced truncation needs y = C x + D u"
+        )
+    if system.measurement_noise is not None:
+        raise NotImplementedError("measurement noise is not supported yet")
 
 
 def _stable(A, ct: bool) -> bool:
@@ -196,6 +204,7 @@ class PeakErrorBound:
     results: tuple = ()
     note: str = ""
     assumptions: tuple = ()
+    truncation: Any = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -273,8 +282,16 @@ class BalancedTruncation:
         """
         if bound is None:
             bound = self.peak_error_bound(X0, U, **options)
+        else:
+            if bound.truncation is not self:
+                raise ValueError("the bound was computed for another truncation")
+            if X0 is not None or U is not None or options:
+                raise ValueError("give either a bound or X0, U and options, not both")
         ss = self.concrete.state_space
-        if hasattr(ss, "lo") and (np.any(np.isfinite(ss.lo)) or np.any(np.isfinite(ss.hi))):
+        unbounded = (
+            isinstance(ss, Box) and np.all(np.isneginf(ss.lo)) and np.all(np.isposinf(ss.hi))
+        )
+        if not unbounded:
             raise ValueError(
                 "the concrete state space must be all of R^n: R-0030 needs every input enabled "
                 "in every state, which a bounded state space does not give"
@@ -346,7 +363,8 @@ def _assumptions(bt: BalancedTruncation, bound: PeakErrorBound) -> tuple:
         Assumption(
             "floating_point",
             "Lyapunov equations, eigenvalues and sums computed in floating point; "
-            "rounding errors are not bounded",
+            "rounding errors are not bounded (Tran Thm. 1 also accepts a balanced A~ + A~^T "
+            "whose largest eigenvalue is positive within 1e-8 max|A~|)",
             certified=False,
         ),
     ]
@@ -443,7 +461,12 @@ def _box(S, n: int, name: str, default=None) -> Box:
 
 def _boxes(bt, X0, U):
     n, m = bt.concrete.n_x, bt.concrete.n_u
-    X0 = _box(X0, n, "X0", default=Box(np.zeros(n), np.zeros(n)))
+    init = bt.concrete.initial
+    if init is None or init is bt.concrete.state_space:
+        init = Box(np.zeros(n), np.zeros(n))  # no initial set declared (default X = initial)
+    elif X0 is None and not isinstance(init, Box):
+        raise ValueError("the system's initial set is not a box: give the box X0")
+    X0 = _box(X0, n, "X0", default=init)
     inp = bt.concrete.input_space
     U = _box(U, m, "U", default=inp if isinstance(inp, Box) else None)
     return X0, U
@@ -470,7 +493,9 @@ def peak_error_bound(
     time, every input with values in the box ``U`` (shared by both systems) and every initial
     state :math:`x(0) \\in X_0` with :math:`x_r(0) = W^\\top x(0)`.
 
-    ``X0`` defaults to :math:`\\{0\\}`, ``U`` to the system's input space (a box).
+    ``X0`` defaults to the system's declared initial set (a bounded box), or
+    :math:`\\{0\\}` when it declares none (initial set = state space); ``U`` to the
+    system's input space (a box).
     ``method``:
 
     - ``"exact_sum"`` (discrete time; the default there): with the error system
@@ -578,6 +603,7 @@ def peak_error_bound(
         sources=(),
         results=(),
         note=note,
+        truncation=bt,
     )
 
 
@@ -625,6 +651,7 @@ def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
         method="tran2017",
         X0=X0,
         U=U,
+        truncation=bt,
         sources=(Citation(TRAN, "Thm. 1 (corrected: square root), Thm. 3, eq. (4)"),),
         note=note,
         assumptions=(
@@ -653,6 +680,7 @@ def _tran_thm1(bt: BalancedTruncation, X0: Box) -> np.ndarray:
     Hinv = (Lc @ Zt.T) * root
     At = H @ bt.concrete.A @ Hinv
     mu = la.eigvalsh(At + At.T)[-1]
+    # tolerance: rounding level of the balanced matrix (recorded in 'floating_point')
     if mu > 1e-8 * max(1.0, np.abs(At).max()):
         raise ValueError(
             "the balanced realization is not contractive numerically (A~ + A~^T has a "

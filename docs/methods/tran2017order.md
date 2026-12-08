@@ -82,6 +82,8 @@ $\max_i |y_i - y'_i| / \varepsilon_i$ with precision 1 (the precision function o
 it) [elementary]. Its hypotheses are enforced on the records the abstraction holds: the concrete
 state space must be all of $\mathbb R^n$ (every input enabled everywhere), both systems get the
 input set $U$, and the initial sets $X_0$ and $W^\top X_0$ ({class}`~ddma.reduction.BoxImage`).
+$X_0$ defaults to the system's declared initial box ($\{0\}$ when none is declared); a bound
+computed for another truncation, a user output map and measurement noise are refused.
 The relation is not computable as a set: the record has `witness=None`. With a feedthrough
 $D \ne 0$ the output depends on the input, so the outputs compared are $y = Cx + Du$ and
 $y_r = C_r x_r + D u$ under the shared input. In ddma:

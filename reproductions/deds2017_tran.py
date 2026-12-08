@@ -176,7 +176,8 @@ def worst_error_ct(bt, U, h, T):
     s = np.einsum("lij,j->i", psi, cu)
     worst = np.abs(s) + np.einsum("lij,j->i", np.abs(psi), ru)
     # input at step l (applied on [l h, (l + 1) h]) uses psi_{N - 1 - l}
-    inputs = cu + np.sign(s)[:, None, None] * np.sign(psi[::-1].transpose(1, 0, 2)) * ru
+    sign_s = np.where(s >= 0, 1.0, -1.0)[:, None, None]
+    inputs = cu + sign_s * np.sign(psi[::-1].transpose(1, 0, 2)) * ru
     return worst, inputs
 
 
