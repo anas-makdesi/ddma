@@ -1,0 +1,22 @@
+Coogan and Arcak, HSCC 2015
+
+Example 4 (eq. (29)): reported [(2, 0.36), (5.423, 4)]
+  decomposition (18):           [(2, 0.36), (5.423, 4)]
+  Prop. 1 from signs (14)-(17): [(2, 0.36), (5.423, 4)]
+
+Sec. 5.1 insect population model
+  X invariant on 200,000 samples: max successor / upper bound 0.9941, min 0.0009
+  cells 2,376 (reported 2,376), transitions 24,367
+  stuttering self-loops removed (Alg. 4, N_max 50): 14 (reported 14)
+  formula (40) on the abstraction: 352 of 396 p-cells have a violating path (reported: verified)
+  equilibrium x_e = (82.74, 69.42, 90.67)
+  counterexample to (40): x0 = (2.5, 210.0209605830, 385.0), max x1 over 40 steps 82.74 < 150, |x_40 - x_e| < 1e-6
+  Fig. 4 trajectory from (0, 0, 300): x1 >= 150 first at week 26
+
+Sec. 5.2 traffic network
+  sign pattern of Prop. 3: 0 negative entries; smallest signed partial derivative on samples 0.00e+00
+  cells 3,600 (reported 3,600), 4 modes, 3 disturbance boxes
+  pairs leaving X disabled: 0 of 14400 pairs enabled
+  X assumed invariant (source's setting): 691,269 transitions (exact unions), hull boxes 691,269
+  time: <t> here, reported <t> (different hardware and grid)
+  Rabin-game synthesis (46-state automaton): not reproduced (needs milestone MS)

@@ -185,6 +185,7 @@ own symbol is given in the last column.
 | $\sigma$, $\sigma_m$ | simulating map on a partition | TAC 2024 | {class}`~ddma.PartitionedSimulatingMap` |
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |
 | $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
+| $d(x, w, \hat x, \hat w)$ | decomposition function of a mixed-monotone system: $d(x, w, x, w) = f(x, u, w)$, nondecreasing in $(x, w)$, nonincreasing in $(\hat x, \hat w)$ (per input $u$) | Coogan and Arcak 2015, Defs. 2-3 ($f(x, d, y, e)$) | {class}`~ddma.mixed_monotone.DecompositionFunction` |
 | $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |

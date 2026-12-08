@@ -118,6 +118,8 @@ OK_RUNS = {
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
     "ddma.symbolic.monotone": 3,
+    # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
+    "ddma.mixed_monotone.sign_stable": 3,
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,

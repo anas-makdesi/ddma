@@ -26,12 +26,18 @@ any growth bound (any over-approximation of the attainable sets of the form
 "centre successor plus a radius", Sec. VIII-C remark), so other growth bounds (estimated
 ones, or the scalar bound of :func:`flow_bound_growth`) plug in unchanged.
 
+:func:`build_box_abstraction` is the same construction for any box over-approximation of the
+one-step reachable set of a cell (``box_image(lo, hi, u)``), for example the two-point bound
+of mixed-monotone systems in :mod:`ddma.mixed_monotone` (Coogan and Arcak 2015, Thm. 2);
+a union of boxes (a disturbance set made of several boxes) is allowed.
+
 Not yet covered (see docs/methods/reissig2017.md): periodic coordinates (Thm. VIII.7),
 measurement errors (Sec. VI-B), finer covers of a cell (remark after Thm. VIII.4).
 """
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 
 import numpy as np
@@ -42,6 +48,7 @@ __all__ = [
     "GridAbstraction",
     "LipschitzGrowthBound",
     "build_abstraction",
+    "build_box_abstraction",
     "flow_bound_growth",
     "grid_partition",
     "lipschitz_matrix",
@@ -231,7 +238,8 @@ def flow_bound_growth(L_x: float, L_w: float, w_bar) -> Callable:
 
 class GridAbstraction:
     """Grid abstraction of a sampled system built from a growth bound
-    (:func:`build_abstraction`).
+    (:func:`build_abstraction`) or from any box image of the cells
+    (:func:`build_box_abstraction`).
 
     Fields read by :func:`ddma.reach_avoid`, :func:`ddma.safety` and
     :class:`ddma.Controller`: ``X`` (uniform state partition), ``U`` (input points), and
@@ -241,13 +249,35 @@ class GridAbstraction:
     refinement relation (Def. V.2, Prop. VII.1; the source's footnote 2 allows an empty
     transition set) [elementary], and the overflow cells of Def. VIII.3 stay implicit, as in
     SCOTS. ``radius`` (p, n) is the growth radius per input point,
-    ``centre_successors`` (n_q, p, n) the successors of the cell centres.
+    ``centre_successors`` (n_q, p, n) the successors of the cell centres (both ``None`` for
+    :func:`build_box_abstraction`).
+
+    When the image of a pair is a union of L > 1 boxes (:func:`build_box_abstraction`),
+    ``first``/``last`` hold the index box of their hull (what synthesis uses; sound, as the
+    hull contains every successor [elementary]) and ``parts_first``/``parts_last``
+    (n_q, p, L, n) the index box of each part; :meth:`successor_cells` and
+    :meth:`n_transitions` use the exact union.
     """
 
     lazy = False
 
     def __init__(
-        self, X, U, enabled, first, last, radius, centre_successors, relation, assumption, how
+        self,
+        X,
+        U,
+        enabled,
+        first,
+        last,
+        radius,
+        centre_successors,
+        relation,
+        assumption,
+        how,
+        *,
+        sources=None,
+        note=None,
+        parts_first=None,
+        parts_last=None,
     ):
         self.X, self.U = X, U
         self.enabled, self.first, self.last = enabled, first, last
@@ -256,6 +286,9 @@ class GridAbstraction:
         self._relation = relation
         self.assumption = assumption
         self.how = how
+        self._sources = sources
+        self._note = note
+        self.parts_first, self.parts_last = parts_first, parts_last
 
     @property
     def n_states(self) -> int:
@@ -268,9 +301,27 @@ class GridAbstraction:
         return self.U.n_cells
 
     def n_transitions(self) -> int:
-        """Transitions of the enabled pairs."""
-        k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
+        """Transitions of the enabled pairs (the exact union of the parts, if any)."""
+        if self.parts_first is None:
+            k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
+            return int(k[self.enabled].sum())
+        return int(sum(self.successor_cells(q, p).size for q, p in zip(*np.nonzero(self.enabled))))
+
+    def successor_cells(self, q: int, p: int) -> np.ndarray:
+        """Flat indices (C order) of the successor cells of the pair ``(q, p)``, sorted;
+        empty for a disabled pair. With parts, the union of the parts' index boxes."""
+        if not self.enabled[q, p]:
+            return np.zeros(0, np.intp)
+        if self.parts_first is None:
+            boxes = [(self.first[q, p], self.last[q, p])]
+        else:
+            boxes = list(zip(self.parts_first[q, p], self.parts_last[q, p]))
+        out = []
+        for f, la in boxes:
+            axes = [np.arange(a, b + 1) for a, b in zip(f, la)]
+            grid = np.meshgrid(*axes, indexing="ij")
+            out.append(np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape))
+        return np.unique(np.concatenate(out))
 
     def pair_boxes(self, q, p):
         """``(enabled, first, last)`` of the pairs ``(q[i], p[i])``."""
@@ -279,25 +330,40 @@ class GridAbstraction:
 
     @property
     def guarantee(self) -> Guarantee:
-        """Feedback refinement from the sampled system to the abstraction
-        ([reissig2017feedback], Thm. VIII.4), given the growth bound (an assumption)."""
-        sources = (FRR_SOURCE,)
+        """Feedback refinement from the concrete system to the abstraction
+        ([reissig2017feedback], Thm. VIII.4, for a growth bound; the sources given by the
+        builder otherwise), given the assumption."""
+        sources = (FRR_SOURCE,) if self._sources is None else tuple(self._sources)
         if self.assumption.source is not None:
             sources = sources + (self.assumption.source,)
-        return Guarantee(
-            RelationHolds(self._relation),
-            (self.assumption,),
-            sources=sources,
-            note=(
-                f"{self.how}. Each state is related to the one cell that locates it, a "
+        note = self._note
+        if note is None:
+            note = (
+                "Each state is related to the one cell that locates it, a "
                 "sub-relation of 'x in the closed cell', which is still a feedback "
                 "refinement [elementary]; pairs whose box leaves X are disabled, which keeps a "
                 "feedback refinement (Def. V.2, Prop. VII.1) [elementary]; the overflow cells "
                 "of Def. VIII.3 stay implicit. The growth bound must hold for the sampled "
                 "system the centre successors come from (exact solutions, or an integration "
                 "error the growth bound absorbs)"
-            ),
+            )
+        return Guarantee(
+            RelationHolds(self._relation),
+            (self.assumption,),
+            sources=sources,
+            note=f"{self.how}. {note}",
         )
+
+
+def _index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi):
+    """``(enabled, first, last)`` for reach boxes ``[blo, bhi]`` (k, n) on a uniform grid:
+    enabled when the box lies in ``[X_lo, X_hi]``; the index box of the closed cells it
+    meets (cells only touching it count, up to a relative 1e-9 of the cell width)."""
+    enabled = np.all(blo >= X_lo, axis=-1) & np.all(bhi <= X_hi, axis=-1)
+    tol = 1e-9 * widths
+    f = np.ceil((blo - lo_g - tol) / widths - 1).astype(np.intp)
+    g = np.floor((bhi - lo_g + tol) / widths).astype(np.intp)
+    return enabled, np.clip(f, 0, shape - 1), np.clip(g, 0, shape - 1)
 
 
 def grid_partition(X, cells, centred: bool = False):
@@ -385,12 +451,9 @@ def build_abstraction(
         c = np.asarray(step(centres, u, w), float)
         succ[:, p] = c
         blo, bhi = c - radius[p], c + radius[p]
-        enabled[:, p] = np.all(blo >= X_lo, axis=1) & np.all(bhi <= X_hi, axis=1)
-        tol = 1e-9 * widths
-        f = np.ceil((blo - lo_g - tol) / widths - 1).astype(np.intp)
-        g = np.floor((bhi - lo_g + tol) / widths).astype(np.intp)
-        first[:, p] = np.clip(f, 0, shape - 1)
-        last[:, p] = np.clip(g, 0, shape - 1)
+        enabled[:, p], first[:, p], last[:, p] = _index_boxes(
+            blo, bhi, lo_g, widths, shape, X_lo, X_hi
+        )
     if assumption is None:
         make = getattr(growth_bound, "assumption", None)
         assumption = (
@@ -417,3 +480,179 @@ def build_abstraction(
         interface=CellInputs(Up),
     )
     return GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
+
+
+def _index_boxes_edges(blo, bhi, edges, X_lo, X_hi):
+    """:func:`_index_boxes` for any rectangular grid (``edges`` per axis): the closed cell
+    ``[e_j, e_(j+1)]`` meets ``[blo, bhi]`` when ``e_j <= bhi`` and ``e_(j+1) >= blo`` (up
+    to a relative 1e-9 of the smallest cell width of the axis)."""
+    enabled = np.all(blo >= X_lo, axis=-1) & np.all(bhi <= X_hi, axis=-1)
+    f = np.empty(blo.shape, np.intp)
+    g = np.empty(bhi.shape, np.intp)
+    for j, e in enumerate(edges):
+        e = np.asarray(e, float)
+        tol = 1e-9 * float(np.min(np.diff(e)))
+        f[..., j] = np.searchsorted(e[1:], blo[..., j] - tol, side="left")
+        g[..., j] = np.searchsorted(e[:-1], bhi[..., j] + tol, side="right") - 1
+        f[..., j] = np.clip(f[..., j], 0, e.size - 2)
+        g[..., j] = np.clip(g[..., j], 0, e.size - 2)
+    return enabled, f, g
+
+
+def build_box_abstraction(
+    box_image: Callable,
+    X,
+    inputs,
+    cells,
+    *,
+    centred: bool = False,
+    assume_invariant: bool = False,
+    assumption: Assumption | None = None,
+    how: str = "",
+    sources=None,
+    note: str | None = None,
+) -> GridAbstraction:
+    """Grid abstraction from any over-approximation of the one-step reachable set of a cell
+    by a box, or by a union of boxes.
+
+    - ``box_image(lo, hi, u) -> (ylo, yhi)``: for cells ``[lo, hi]`` (k, n) and inputs ``u``
+      (k, m; one input point repeated), arrays (k, n), or (L, k, n) for a union of L boxes,
+      such that every successor of every state of the cell under ``u`` and every disturbance
+      lies in the box (in one of the boxes). For example
+      :meth:`ddma.mixed_monotone.DecompositionFunction.box_image` (Coogan and Arcak 2015,
+      Thm. 1).
+    - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``
+      (``centred`` as in :func:`build_abstraction`), or a
+      :class:`ddma.RectangularPartition` with any edges whose box is ``X``.
+    - ``inputs``: the input points (p, m).
+    - ``assume_invariant``: the caller knows that every successor of a state of ``X`` lies
+      in ``X`` (F maps X into X, as [coogan2015efficient] assumes in Sec. 3.1). Then no
+      pair is disabled and the successors are the cells of ``X`` that meet the box (the
+      part outside ``X`` holds no successor); the assumption becomes part of the guarantee.
+      Default False: a pair whose box leaves ``X`` is disabled.
+    - ``assumption``: what ``box_image`` rests on (default: an uncertified "box_image"
+      assumption); ``how``: a phrase for the guarantee note; ``sources``: citations of the
+      construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
+      default guarantee note.
+
+    The successor cells of a pair are the closed cells that meet the box (the union of the
+    cells meeting each box); a pair is enabled only when every box lies in ``X`` (unless
+    ``assume_invariant``). Then "x lies in the cell" is a feedback refinement relation from
+    the concrete system to the abstraction (Def. V.2 of [reissig2017feedback]: the
+    successors of every related state are related only to successor cells) [elementary, as
+    in Thm. VIII.4]. With L > 1 the pair's ``first``/``last`` hold the hull of the parts
+    (see :class:`GridAbstraction`).
+    """
+    from . import FinitePointPartition, RectangularPartition
+    from .core.relations import CellInputs, CellMembership, Relation
+
+    n = int(np.asarray(X.lo).size)
+    X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    if isinstance(cells, RectangularPartition):
+        Xp = cells
+        if Xp.ndim != n or not (
+            np.allclose(Xp.lo, X_lo, rtol=0, atol=1e-12 * (1 + np.abs(X_lo)).max())
+            and np.allclose(Xp.hi, X_hi, rtol=0, atol=1e-12 * (1 + np.abs(X_hi)).max())
+        ):
+            raise ValueError("the partition's box must be X")
+        uniform = False
+    else:
+        Xp = grid_partition(X, cells, centred)
+        uniform = True
+    lo_g = np.array([e[0] for e in Xp.edges])
+    Up = FinitePointPartition(np.asarray(inputs, float))
+    lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
+    widths = hi[0] - lo[0]
+    n_q, n_p = Xp.n_cells, Up.n_cells
+    shape = np.asarray(Xp.shape)
+    enabled = np.zeros((n_q, n_p), bool)
+    first = np.zeros((n_q, n_p, n), np.int32)
+    last = np.zeros((n_q, n_p, n), np.int32)
+    parts_first = parts_last = None
+    for p in range(n_p):
+        u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
+        ylo, yhi = (np.asarray(a, float) for a in box_image(lo, hi, u))
+        if ylo.ndim == 2:
+            ylo, yhi = ylo[None], yhi[None]
+        if ylo.shape != yhi.shape or ylo.shape[1:] != (n_q, n):
+            raise ValueError(
+                f"box_image must return two arrays of shape ({n_q}, {n}) or (L, {n_q}, {n}), "
+                f"got {ylo.shape} and {yhi.shape}"
+            )
+        if np.any(np.isnan(ylo)) or np.any(np.isnan(yhi)) or np.any(ylo > yhi):
+            raise ValueError("box_image returned an empty or undefined box")
+        if assume_invariant:  # successors lie in X: keep the part of each box inside X
+            ylo, yhi = np.maximum(ylo, X_lo), np.minimum(yhi, X_hi)
+            if np.any(ylo > yhi):
+                raise ValueError(
+                    "a box image misses X although assume_invariant=True: F does not map X into X"
+                )
+        if uniform:
+            ok, f, g = _index_boxes(ylo, yhi, lo_g, widths, shape, X_lo, X_hi)
+        else:
+            ok, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
+        if assume_invariant:
+            ok = np.ones_like(ok)
+        L = ylo.shape[0]
+        if L > 1 and parts_first is None:
+            parts_first = np.zeros((n_q, n_p, L, n), np.int32)
+            parts_last = np.zeros((n_q, n_p, L, n), np.int32)
+        if parts_first is not None:
+            if parts_first.shape[2] != L:
+                raise ValueError("box_image must return the same number of boxes for every input")
+            parts_first[:, p] = np.moveaxis(f, 0, 1)
+            parts_last[:, p] = np.moveaxis(g, 0, 1)
+        enabled[:, p] = ok.all(axis=0)
+        first[:, p] = f.min(axis=0)
+        last[:, p] = g.max(axis=0)
+    if assumption is None:
+        assumption = Assumption(
+            name="box_image",
+            statement="box_image(lo, hi, u) contains every successor of every state of the "
+            "cell [lo, hi] under u and every disturbance",
+            certified=False,
+        )
+    if assume_invariant:
+        params = dict(assumption.parameters)
+        params["X_invariant"] = True
+        assumption = dataclasses.replace(
+            assumption,
+            statement=assumption.statement + "; and every successor of a state of X lies in X "
+            "(F maps X into X, given by the caller)",
+            parameters=params,
+        )
+    relation = Relation(
+        "feedback_refinement",
+        "concrete",
+        None,
+        witness=CellMembership(Xp),
+        interface=CellInputs(Up),
+    )
+    if note is None:
+        note = (
+            "Each state is related to the one cell that locates it, a sub-relation of 'x in "
+            "the closed cell', still a feedback refinement [elementary]; "
+            + (
+                "X is invariant by assumption, so the part of a box outside X holds no "
+                "successor [elementary]"
+                if assume_invariant
+                else "pairs whose image leaves X are disabled, which keeps a feedback "
+                "refinement (Def. V.2, Prop. VII.1 of reissig2017feedback) [elementary]"
+            )
+        )
+    return GridAbstraction(
+        Xp,
+        Up,
+        enabled,
+        first,
+        last,
+        None,
+        None,
+        relation,
+        assumption,
+        how or "box image given by the caller",
+        sources=sources,
+        note=note,
+        parts_first=parts_first,
+        parts_last=parts_last,
+    )

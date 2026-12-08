@@ -53,6 +53,13 @@ GROUPS = [
         "the result has the fields of `abstraction`, so `safety` and `reach_avoid` take it.",
         "build_symbolic_abstraction lipschitz_growth_bound lipschitz_matrix",
     ),
+    (
+        "Mixed-monotone abstractions (Coogan and Arcak 2015)",
+        "Box images from two evaluations of a decomposition function (Thm. 1) and the interval "
+        "abstraction of Thm. 2; the result has the fields of `abstraction`, so `safety` and "
+        "`reach_avoid` take it.",
+        "build_mixed_monotone_abstraction mixed_monotone_box sign_stable_decomposition",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Specifications (roadmap MS.1)",

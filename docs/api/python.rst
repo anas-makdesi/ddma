@@ -63,8 +63,30 @@ Thm. VIII.5); see :doc:`../methods/reissig2017`.
 .. autofunction:: ddma.symbolic.flow_bound_growth
 .. autofunction:: ddma.symbolic.grid_partition
 .. autofunction:: ddma.symbolic.build_abstraction
+.. autofunction:: ddma.symbolic.build_box_abstraction
 .. autoclass:: ddma.symbolic.GridAbstraction
-   :members: n_transitions, pair_boxes, guarantee, n_states, n_inputs
+   :members: n_transitions, successor_cells, pair_boxes, guarantee, n_states, n_inputs
+
+Mixed-monotone abstractions (``ddma.mixed_monotone``)
+------------------------------------------------------
+
+Method of Coogan and Arcak 2015 (decomposition functions, two-point box images, interval
+finite state abstractions); see :doc:`../methods/coogan2015`.
+
+.. automodule:: ddma.mixed_monotone
+   :no-members:
+
+.. autoclass:: ddma.mixed_monotone.DecompositionFunction
+   :members: box_image, assumption, n_boxes
+   :special-members: __call__
+.. autofunction:: ddma.mixed_monotone.sign_stable_decomposition
+.. autofunction:: ddma.mixed_monotone.signs_from_jacobian_bounds
+.. autofunction:: ddma.mixed_monotone.build_mixed_monotone_abstraction
+.. autofunction:: ddma.mixed_monotone.safety_controller
+.. autoclass:: ddma.mixed_monotone.MixedMonotoneSafetyController
+   :members: guarantee
+.. autofunction:: ddma.mixed_monotone.is_stuttering
+.. autofunction:: ddma.mixed_monotone.stuttering_cells
 
 Data-driven growth bounds (``ddma.growth_bound``)
 -------------------------------------------------
