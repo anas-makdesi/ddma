@@ -19,6 +19,7 @@ tran2017order
 reduced-control
 girard2007constrained
 girard2009hierarchical
+pola2008approximately
 ajeleye2023
 kazemi2024
 bound-estimators

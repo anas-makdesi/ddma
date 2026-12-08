@@ -1,0 +1,146 @@
+"""Tests of ddma.incremental_stability (Pola-Girard-Tabuada 2008; Tabuada 2009 Thm. 11.26)."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from ddma.certificates import sdp_available
+from ddma.core import Box
+from ddma.incremental_stability import (
+    build_symbolic_model,
+    incremental_certificate,
+    interval_vertices,
+    safety_controller,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+needs_sdp = pytest.mark.skipif(not sdp_available(), reason="needs CVXPY with an SDP solver")
+
+
+@pytest.fixture(scope="module")
+def repro():
+    sys.path.insert(0, str(ROOT / "reproductions"))
+    try:
+        yield importlib.import_module("automatica2008_pola")
+    finally:
+        sys.path.remove(str(ROOT / "reproductions"))
+
+
+# a nonlinear contracting step map with additive disturbance: x+ = A x + 0.2 sin(x) + B u + w
+A = np.array([[0.5, 0.2], [-0.1, 0.4]])
+B = np.array([[0.3], [0.1]])
+JLO, JHI = A - 0.2 * np.eye(2), A + 0.2 * np.eye(2)  # d/dx 0.2 sin(x) in [-0.2, 0.2] diag
+
+
+def F(X, u):
+    X = np.atleast_2d(X)
+    return X @ A.T + 0.2 * np.sin(X) + np.atleast_1d(u) @ B.T
+
+
+def test_interval_vertices():
+    V = interval_vertices([[0, 1], [2, 3]], [[1, 1], [2, 4]])
+    assert V.shape == (4, 2, 2)
+    assert {tuple(v.ravel()) for v in V} == {
+        (0, 1, 2, 3), (1, 1, 2, 3), (0, 1, 2, 4), (1, 1, 2, 4)
+    }  # fmt: skip
+    with pytest.raises(ValueError, match="vertices"):
+        interval_vertices(np.zeros((4, 4)), np.ones((4, 4)), max_vertices=100)
+
+
+def test_given_P_rates_by_eigenvalues():
+    Ac = np.array([[-7.0, 1.0], [8.0, -10.0]])
+    c = incremental_certificate(Ac, Ac, time="continuous", P=np.eye(2))
+    assert c.rate == pytest.approx(-np.linalg.eigvalsh((Ac + Ac.T) / 2)[-1])
+    Ad = np.array([[0.5, 0.3], [0.0, 0.6]])
+    c = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2))
+    assert c.rate == pytest.approx(np.linalg.norm(Ad, 2))
+    with pytest.raises(ValueError, match="contraction"):
+        incremental_certificate(2 * np.eye(2), 2 * np.eye(2), time="discrete", P=np.eye(2))
+
+
+def test_eta_and_epsilon_are_inverse():
+    Ac = np.array([[-1.0, 1.0], [-1.0, -1.0]])
+    c = incremental_certificate(Ac, Ac, np.ones((2, 1)), np.ones((2, 1)), time="continuous",
+                                P=np.array([[1, 1 / 16], [1 / 16, 1.0]]))  # fmt: skip
+    for omega, d in ((0.0, 0.0), (0.01, 0.0)):
+        eta = c.max_eta(0.3, tau=0.5, omega=omega, disturbance=d)
+        assert eta > 0
+        assert c.min_epsilon(eta, tau=0.5, omega=omega, disturbance=d) == pytest.approx(0.3)
+
+
+@needs_sdp
+def test_sdp_certificate_contracts_on_samples():
+    c = incremental_certificate(JLO, JHI, B, B, time="discrete")
+    assert c.method == "sdp" and 0 < c.rate < 1 and c.n_vertices == 4
+    rng = np.random.default_rng(0)
+    X, Y = rng.uniform(-3, 3, (2000, 2)), rng.uniform(-3, 3, (2000, 2))
+    u, v = rng.uniform(-1, 1, (2000, 1)), rng.uniform(-1, 1, (2000, 1))
+    lhs = c.norm(np.array([F(x, a)[0] - F(y, b)[0] for x, y, a, b in zip(X, Y, u, v)]))
+    rhs = c.rate * c.norm(X - Y) + c.input_gain * np.abs(u - v)[:, 0]
+    assert np.all(lhs <= rhs * (1 + 1e-9) + 1e-12)
+
+
+@needs_sdp
+def test_safety_controller_closed_loop_with_disturbance():
+    c = incremental_certificate(JLO, JHI, B, B, time="discrete", region=Box([-2, -2], [2, 2]))
+    W = Box([-0.02, -0.02], [0.02, 0.02])
+    m = build_symbolic_model(
+        F, c, np.linspace(-1, 1, 5)[:, None], Box([-2, -2], [2, 2]), eta=0.03, disturbance=W
+    )
+    assert m.eps == pytest.approx(c.min_epsilon(0.03, disturbance=m.disturbance))
+    safe = Box([-1.5, -1.5], [1.5, 1.5])
+    ctrl = safety_controller(m, safe)
+    assert ctrl.n_winning > 0
+    rng = np.random.default_rng(1)
+    x = rng.uniform(-1.5, 1.5, (4000, 2))
+    x = x[ctrl.contains(x)]
+    assert len(x) > 100
+    for _ in range(15):
+        u = ctrl.safe_input(x)
+        assert not np.isnan(u).any()
+        x = np.array([F(xi, ui)[0] for xi, ui in zip(x, u)]) + rng.uniform(-0.02, 0.02, x.shape)
+        assert np.all(safe.contains(x))
+        assert np.all(ctrl.contains(x))
+    g = ctrl.guarantee
+    assert g.status == "new_unproven" and "R-0042" in g.results
+
+
+def test_published_only_in_the_source_setting(repro):
+    cert, book_eta, model = repro.example_10_9()
+    assert book_eta == pytest.approx(0.08027, abs=5e-6)
+    assert model.guarantee.status == "published" and model.is_published()
+    rel = model.relation()
+    assert rel.kind == "alternating_simulation" and rel.left == "abstract"
+    # the same model with an uncertified flow error is not published
+    m2 = build_symbolic_model(
+        lambda X, u: X, cert, np.zeros((1, 1)), Box([0, 0], [1, 1]), eps=0.5, tau=0.05
+    )
+    assert m2.guarantee.status == "new_unproven"
+
+
+def test_nearest_point_transitions_within_eta():
+    Ad = np.array([[0.5, 0.1], [0.0, 0.5]])
+    c = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2))
+
+    def step(X, u):
+        return np.atleast_2d(X) @ Ad.T + 0.1
+
+    m = build_symbolic_model(step, c, np.zeros((1, 1)), Box([-1, -1], [1, 1]), eps=0.4)
+    ok = m.successor[:, 0] >= 0
+    dist = np.linalg.norm(m.points[m.successor[ok, 0]] - step(m.points[ok], 0), axis=1)
+    assert np.all(dist <= m.eta + 1e-12)
+
+
+def test_reproduction_pendulum_constants(repro):
+    pc = repro.pendulum_paper_constants()
+    assert pc["alpha_1"] == pytest.approx(0.486, abs=1e-3)
+    assert pc["alpha_2"] == pytest.approx(18.51, abs=1e-2)
+    assert pc["a"] == pytest.approx(4.04, abs=5e-3) and pc["b"] == 8
+    assert pc["beta_const"] == pytest.approx(6.17, abs=5e-3)
+    assert pc["rate_paper_formula"] == pytest.approx(2.08, abs=5e-3)  # erratum 71
+    assert repro.pendulum_counterexample() > 6.17 * np.exp(-2.08 * 2)

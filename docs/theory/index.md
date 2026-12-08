@@ -56,6 +56,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0039](R-0039.md) | confidence of the largest-slope Lipschitz estimate (fresh pair) | Campi and Garatti 2008, Thm. 1 ($d = 1$) | {func}`ddma.bound_estimators.max_slope_lipschitz` |
 | [R-0040](R-0040.md) | truncated quadratic bisimulation functions of stable constrained linear systems, the precision game and the projection algorithm | Girard and Pappas 2007 (Automatica), Thm. 4.6, 2.8, 2.9, 5.3, Alg. 5.4 | {func}`ddma.approximate_bisimulation.approximate_bisimulation`, {func}`ddma.approximate_bisimulation.projection_bisimulation` |
 | [R-0041](R-0041.md) | simulation functions and linear interfaces for hierarchical control of linear systems; abstraction maps and $\Pi$-related abstract systems | Girard and Pappas 2009 (Automatica), Thm. 1, 2, 4, Prop. 1, 2, Lemmas 2-3 | {func}`ddma.hierarchical_control.simulation_function`, {func}`ddma.hierarchical_control.abstract_system`, relation kind `simulation_function` |
+| [R-0042](R-0042.md) | approximately bisimilar symbolic models of incrementally stable control systems (lattice, nearest-point transitions, precision-quantisation condition) | Tabuada 2009, Thm. 10.8, 11.12, 11.14, 11.26; Pola, Girard and Tabuada 2008 (Automatica), Thm. 4.1, 5.1 | {func}`ddma.incremental_stability.build_symbolic_model`, {func}`ddma.incremental_stability.safety_controller` |
 
 ## New results (statements kept private until published)
 
@@ -110,4 +111,5 @@ R-0024
 R-0039
 R-0040
 R-0041
+R-0042
 ```

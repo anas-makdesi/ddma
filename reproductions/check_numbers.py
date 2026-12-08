@@ -67,6 +67,7 @@ CHECKS = {
     "hscc2019_tira_full": (["reproductions/hscc2019_tira.py", "--full"], "full"),
     "automatica2007_girard": (["reproductions/automatica2007_girard.py"], "full"),
     "automatica2009_girard": (["reproductions/automatica2009_girard.py"], "full"),
+    "automatica2008_pola": (["reproductions/automatica2008_pola.py"], "full"),
 }
 MATLAB = [
     "scalar_map",
