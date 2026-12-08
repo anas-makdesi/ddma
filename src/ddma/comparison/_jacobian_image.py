@@ -199,15 +199,16 @@ SAFETY_COMPLEXITY = Complexity(
         Citation("tabuada2009verification", "Thm. 6.6"),
     ],
     parameters={
-        "final": "vertices",
+        "final": "vertices (point bound, eqs. (3.10)-(3.11))",
+        "points_per_axis": "options, default 3",
         "cells": "budget cells per state axis, uniform grid on X",
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
         "ends included (as ddma.mixed_monotone.sign_stable)",
     },
     description="bounded-derivative abstraction of the KNOWN system (thesis Ch. 3, model "
-    "track; ddma.jacobian_image): box images from the growth cones of every cell's "
-    "vertices with the entry's state Jacobian bounds (any sign), grid abstraction, maximal "
-    "safety controller",
+    "track; ddma.jacobian_image): box images from the growth cones of exact values at r^n "
+    "points of every cell (options points_per_axis, default 3) with the entry's state "
+    "Jacobian bounds (any sign), grid abstraction, maximal safety controller",
     access="model",
     complexity=SAFETY_COMPLEXITY,
     version="1",
@@ -290,14 +291,16 @@ def _reach_applies(view):
         Citation("tabuada2009verification", "Thm. 6.10"),
     ],
     parameters={
-        "final": "vertices",
+        "final": "vertices (point bound, eqs. (3.10)-(3.11))",
+        "points_per_axis": "options, default 3",
         "grid, inputs": "those of ddma.symbolic.flow_bound (budget options cells_per_axis, "
         "grid, input_axes)",
     },
     description="bounded-derivative abstraction of the KNOWN sampled system (thesis Ch. 3, "
-    "model track): box images from the growth cones of every cell's vertices with the "
-    "entry's Jacobian bounds, on the reference's grid, reach-avoid fixed point; the parent "
-    "of ddma.symbolic.bounded_derivatives.reach",
+    "model track): box images from the growth cones of exact values at r^n points of every "
+    "cell (options points_per_axis, default 3) with the entry's Jacobian bounds (which hold "
+    "on the whole centred grid), on the reference's grid, reach-avoid fixed point; the "
+    "parent of ddma.symbolic.bounded_derivatives.reach",
     access="model",
     complexity=REACH_COMPLEXITY,
     version="1",

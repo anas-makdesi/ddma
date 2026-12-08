@@ -40,35 +40,37 @@ $[\underline B, \overline B]$ is needed).
 
 ## The bound
 
-**Growth cone** ([makdesi2023thesis] Def. 8 and Prop. 7). For a point $p$ with known value
-$f(p)$ and any $z$ (the mean value theorem along the segment):
+**Growth cone** ([makdesi2023thesis] Def. 8 and Prop. 7, with the sign convention of the
+proof's first step, see Known issues). For an evaluation point $s$ with known value $f(s)$
+and any $z$ (the mean value theorem along the segment), for every output $\ell$:
 
-$$f_i(z) \le f_i(p) + \sum_j \begin{cases} \overline J_{ij} (z_j - p_j) & z_j \ge p_j \\
-\underline J_{ij} (z_j - p_j) & z_j < p_j \end{cases}$$
+$$f_\ell(z) \le f_\ell(s) + \sum_j \begin{cases} \overline J_{\ell j} (z_j - s_j) & z_j \ge s_j \\
+\underline J_{\ell j} (z_j - s_j) & z_j < s_j \end{cases}$$
 
-and the lower cone with $\underline J$ and $\overline J$ swapped. (The thesis prints
-(3.3)-(3.5) with the slopes and the sign of $z - p$ exchanged, which agrees with this form
-only for symmetric bounds $\underline J = -\overline J$; the proof of Prop. 7 and Fig. 3.4
-use the form above. See Known issues.)
+and the lower cone with $\underline J$ and $\overline J$ swapped.
 
-**Box bound** (eqs. (3.10)-(3.11), Prop. 10). On a box $[\underline z, \overline z]$ that
-contains $p$, the cone is largest at a vertex, chosen coordinate by coordinate:
+**Box bound** (eqs. (3.10)-(3.11), Prop. 10). The cone is separable in $z$, so on a box
+$[\underline z, \overline z]$ that contains $s$ its maximum is the sum over $j$ of the
+larger end term [elementary]; keeping the best point of a set $S$:
 
-$$\overline y_i = \min_{p \in P} \Big( f_i(p) + \sum_j \max\big(
-\max(\overline J_{ij}, 0)(\overline z_j - p_j),\ \max(-\underline J_{ij}, 0)(p_j -
+$$\overline b_\ell = \min_{s \in S} \Big( f_\ell(s) + \sum_j \max\big(
+\max(\overline J_{\ell j}, 0)(\overline z_j - s_j),\ \max(-\underline J_{\ell j}, 0)(s_j -
 \underline z_j) \big) \Big),$$
 
-$$\underline y_i = \max_{p \in P} \Big( f_i(p) - \sum_j \max\big(
-\max(-\underline J_{ij}, 0)(\overline z_j - p_j),\ \max(\overline J_{ij}, 0)(p_j -
+$$\underline b_\ell = \max_{s \in S} \Big( f_\ell(s) - \sum_j \max\big(
+\max(-\underline J_{\ell j}, 0)(\overline z_j - s_j),\ \max(\overline J_{\ell j}, 0)(s_j -
 \underline z_j) \big) \Big),$$
 
-and $f([\underline z, \overline z]) + W \subseteq [\underline y + \underline w,
-\overline y + \overline w]$. Prop. 10 proves this for any data set (here $P$ with the exact
-values, noise set $D = \{0\}$); adding $W$ is a Minkowski sum [elementary].
+and $f([\underline z, \overline z]) + W \subseteq [\underline b + \underline w,
+\overline b + \overline w]$. This is the thesis' (3.10)-(3.11) for the data set
+$\{(s, f(s)) : s \in S\}$ with noise set $D = \{0\}$ (Prop. 10 states it for any data set);
+adding $W$ is a Minkowski sum [elementary]. The values hold up to floating-point rounding:
+ddma widens them outward by a relative $10^{-12}$, which covers rounding in the
+evaluations but is not interval arithmetic.
 {meth}`JacobianBoundImage.box_image <ddma.jacobian_image.JacobianBoundImage.box_image>`
 evaluates it.
 
-- `points_per_axis` chooses $P$: a uniform grid of $r$ points per non-degenerate axis, ends
+- `points_per_axis` chooses $S$: a uniform grid of $r$ points per non-degenerate axis, ends
   included. $r = 2$: the vertices, where the formula is eqs. (3.26)-(3.27) with
   $\sigma_1(v) = f(v)$ (exact data at the vertices are the optimal vertex values (3.20)-(3.21)).
   $r = 3$ (the default) adds the edge midpoints and the centre; for an entry with symmetric
@@ -82,10 +84,13 @@ evaluates it.
 
 **Relation to other bounds** (each [elementary], checked in `tests/test_jacobian_image.py`):
 
-- *Two-matrix form* (TAC 2024 Prop. 8; thesis Prop. 9, eqs. (3.8)-(3.9), approach 1).
-  With exact values it bounds $f$ on the box by the cones of the two corners
-  $\underline z$, $\overline z$ only, so it is never tighter than the point bound with
-  $r \ge 2$, and strictly looser on some boxes of the thesis' example.
+- *Two-matrix form* (TAC 2024 Prop. 8; thesis Prop. 9 with the interval final step
+  (3.8)-(3.9), approach 1). With exact values it bounds $f$ on the box by the cones of the
+  two corners $\underline z$, $\overline z$ only, so it is never tighter than the point
+  bound with $r \ge 2$, and strictly looser on some boxes of the thesis' example. With the
+  LP final step (3.6)-(3.7) of the same proposition (approach 3) it can beat the $r = 2$
+  point bound ($f = 0$ on $[0, 1]$, $J \in [-1, 1]$: 0.5 against 1, independent review), but
+  never `final="lp"`.
 - *Mixed-monotone bound* (Coogan and Arcak 2015, Thm. 1 with the decomposition of Prop. 1).
   When every entry of $[\underline J, \overline J]$ has one sign, the best vertex of each
   output is the corner $z^i$ of their Prop. 1, so for $r \ge 2$ the point bound **equals**
@@ -93,9 +98,12 @@ evaluates it.
   the harness gives identical transitions on the three sign-stable entries). The
   bounded-derivative bound also covers Jacobian bounds of both signs, which Prop. 1 does
   not.
-- *Data-driven children.* The data-driven growth models fitted on exact samples of the
-  same map are never tighter (test with 20,000 samples); with dense data they reach the
-  parent (reproduction below).
+- *Data-driven children.* The data-driven growth model (approach 4, `local=None`) fitted on
+  exact samples of the same map is never tighter (test with 20,000 samples); with dense
+  data it reaches the parent (reproduction below). ddma's own `local="slab"` refinement
+  (not in the source; used by the harness's data-driven reach method) uses the data inside
+  each cell and can be tighter than the parent with $r \le 3$ (independent review: $f = 0$
+  on $[0, 4]$, $\partial f/\partial x \in [-1, 3]$, 0.75 against 1.0).
 
 ## Abstraction and relation
 
@@ -134,8 +142,9 @@ $2 n_x$ linear programs ($d + 1$ variables, $2^d$ constraints) per box.
 The thesis reports only data-driven results. `reproductions/thesis_ch3_model.py` (numbers
 pinned in `reproductions/expected/thesis_ch3_model.txt`, test in
 `tests/test_jacobian_image.py`) runs the Sec. 3.4 example ($f(z) = \cos z_1 + 0.5 \cos
-z_2$, $W = [-0.1, 0.1]$, bounds $[-1, 1]$ and $[-0.5, 0.5]$, the TAC partition with
-$51 \times 51$ cells) with the map known:
+z_2$, $W = [-0.1, 0.1]$, the TAC partition with $51 \times 51$ cells) with the map known.
+The derivative bounds $[-1, 1]$ and $[-0.5, 0.5]$ are not printed in the thesis; they are
+the exact bounds of this $f$, ddma's choice (as in `reproductions/thesis_ch3.py`):
 
 | bound | $\mu$ |
 |---|---|
@@ -164,9 +173,10 @@ Quick preset (`python -m ddma.comparison`; model track):
   Jacobian changes sign it runs where the mixed-monotone method cannot: `lorenz_tac` 0.56
   (data-driven `ddma.symbolic.bounded_derivatives` 0.41), `lotka_volterra_2d` 0.504
   (0.437).
-- reach-avoid, `vehicle_reach_course`, full preset: 23.4 % of the cells won, exactly as the
-  data-driven `ddma.symbolic.bounded_derivatives.reach` (the Ajeleye run's data are dense
-  enough to reach the parent), against 90.9 % for the growth-bound reference
+- reach-avoid, `vehicle_reach_course`, full preset: 23.4 % of the cells won, the same as
+  the data-driven `ddma.symbolic.bounded_derivatives.reach` on this grid (its slab
+  refinement can be tighter or looser than the parent, so the equality is particular to
+  this run), against 90.9 % for the growth-bound reference
   `ddma.symbolic.flow_bound`. The gap is the global Jacobian bounds over $U$ (the
   dependence on the heading is zero at speed 0 but bounded by its worst case); with $r = 2$
   (vertices only) the method wins only 4.0 %.
@@ -174,14 +184,20 @@ Quick preset (`python -m ddma.comparison`; model track):
 ## Known issues
 
 - **Thesis eqs. (3.3)-(3.5) sign convention** (minor): as printed the cone adds
-  $-\underline J_{ij}|z_j - p_j|$ above the data point, where the bound needs
-  $+\overline J_{ij}|z_j - p_j|$; correct only for symmetric bounds (counterexample
+  $-\underline J_{\ell j}|z_j - z_{k,j}|$ above the data point $z_k$, where the bound needs
+  $+\overline J_{\ell j}|z_j - z_{k,j}|$; correct only for symmetric bounds (counterexample
   $f(z) = 2z$, $\underline J = \overline J = 2$, data $(0, 0)$: (3.3) gives $-2$ at
-  $z = 1$). The proof of Prop. 7 and Fig. 3.4 use the correct form, and so does ddma. The
-  same form recurs in (3.22)-(3.27).
-- **Thesis Algorithm 1, lines 9-10** (minor): the update of $\overline\sigma_1$ uses a max
-  of lower-bound terms and line 10 updates $\underline\sigma_1(q^\star)$; Prop. 11, eqs.
-  (3.22)-(3.23), give the intended min/max form (typos).
+  $z = 1$). Fig. 3.4 draws the correct lines, and the proof of Prop. 7 writes the correct
+  sign of $z - z_k$ but, read with (3.4) as printed, the same wrong slopes. The form recurs in
+  Prop. 10 and (3.22)-(3.27). ddma uses the corrected form with the one-line argument above.
+- **Thesis Algorithm 1** (minor): lines 9-10 update $\overline\sigma_1$ with a max of
+  lower-bound terms and $\underline\sigma_1(q^\star)$ ($q^\star$ undefined, also in line 11),
+  and overwrite the value instead of taking the min/max with it; Prop. 11, eqs.
+  (3.22)-(3.23), give the intended form (typos).
+- **Thesis eqs. (3.8)-(3.9)** (minor): min and max are swapped, which gives the hull of the
+  two bounds instead of their intersection (sound but looser); Example 4 uses the right form.
+- **TAC 2024 Sec. III-C** (minor): $f^+$ is printed with $-B^+u$ (must be $+B^+u$), and
+  $g^\pm$ map into $\overline{\mathbb R}^{n_u}$ where $\overline{\mathbb R}^{n_x}$ is meant.
 
 Both are logged in the project's errata of Anas's papers.
 

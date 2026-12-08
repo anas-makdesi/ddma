@@ -75,9 +75,25 @@ __all__ = [
 ]
 
 THESIS = "makdesi2023thesis"
-CONE_SOURCE = Citation(THESIS, "Def. 8, Prop. 7 (growth cones of a bounded-derivative map)")
-VERTEX_SOURCE = Citation(THESIS, "Sec. 3.1.2, Prop. 10, eqs. (3.10)-(3.11) and (3.26)-(3.27)")
+CONE_SOURCE = Citation(
+    THESIS, "Def. 8, Prop. 7 (growth cones of a bounded-derivative map; with the sign "
+    "convention of the proof, eqs. (3.3)-(3.5) as printed hold for symmetric bounds only)"
+)
+VERTEX_SOURCE = Citation(
+    THESIS, "Sec. 3.1.2, Prop. 10, eqs. (3.10)-(3.11); with the vertices, (3.26)-(3.27)"
+)
 LP_SOURCE = Citation(THESIS, "Sec. 3.1.2, eqs. (3.24)-(3.25)")
+
+#: the one-line argument behind every bound (the thesis' cone with the sign of its proof)
+CONE_NOTE = (
+    "for each evaluation point p of a box, the mean value theorem along the segment from p "
+    "gives f_i(z) <= f_i(p) + sum_j (J_hi_ij (z_j - p_j) if z_j >= p_j else J_lo_ij "
+    "(z_j - p_j)), separable in z, so its maximum over the box is the sum over j of the "
+    "larger end term (the thesis' Prop. 7 and eq. (3.10) for the exact data (p, f(p)), noise "
+    "set {0}; the thesis prints the cone with a sign convention that is right only for "
+    "symmetric bounds) [elementary]; adding W is a Minkowski sum [elementary]; values hold "
+    "up to floating-point rounding (outward margin 1e-12 relative)"
+)
 FRR_DEF = Citation("reissig2017feedback", "Def. V.2 (feedback refinement relation)")
 
 FINALS = ("vertices", "lp")
@@ -270,19 +286,19 @@ class JacobianBoundImage:
             ModelContainment(),
             assumptions=(self.assumption(),),
             sources=(CONE_SOURCE, final),
-            note="the map is evaluated at the vertices of each box (exact data, noise set "
-            "{0}); adding W is a Minkowski sum [elementary]",
+            note=f"the map is evaluated at {self.points_per_axis} points per axis of each box; "
+            + CONE_NOTE,
         )
 
-    def assumption(self) -> Assumption:
-        """That the Jacobian bounds hold (and W bounds the disturbance), as an
-        :class:`ddma.core.Assumption`."""
+    def assumption(self, domain: str = "X times the inputs used") -> Assumption:
+        """That the Jacobian bounds hold on ``domain`` (and W bounds the disturbance), as
+        an :class:`ddma.core.Assumption`."""
         return Assumption(
             name="jacobian_bounds",
             statement="x+ in f(x, u) + [w_lo, w_hi] with f known and differentiable, "
             "df/dx in [A_lo, A_hi]"
             + (" and df/du in [B_lo, B_hi]" if self.B_lo is not None else "")
-            + " entrywise on X times the inputs used"
+            + f" entrywise on {domain}"
             + (f"; bounds from: {self.origin}" if self.origin else ""),
             origin="given",
             parameters={
@@ -318,7 +334,15 @@ def build_jacobian_bound_abstraction(
     :func:`ddma.reach_avoid` and :func:`safety_controller`)."""
     from .symbolic import build_box_abstraction
 
+    from . import RectangularPartition
+
     srcs = (CONE_SOURCE, VERTEX_SOURCE if image.final == "vertices" else LP_SOURCE, FRR_DEF)
+    domain = "X times the inputs used"
+    if cells_may_leave_X and isinstance(cells, RectangularPartition):
+        domain = (
+            f"the partition box [{np.round(cells.lo, 12).tolist()}, "
+            f"{np.round(cells.hi, 12).tolist()}] (which contains X) times the inputs used"
+        )
     return build_box_abstraction(
         image.box_image,
         X,
@@ -326,16 +350,15 @@ def build_jacobian_bound_abstraction(
         cells,
         assume_invariant=assume_invariant,
         cells_may_leave_X=cells_may_leave_X,
-        assumption=image.assumption(),
+        assumption=image.assumption(domain),
         how=(
-            "box images from the growth cones of the cell's vertices (thesis Sec. 3.1.2, "
-            f"final step {image.final!r}), f evaluated at the vertices"
+            "box images from the growth cones of exact values of f at "
+            f"{image.points_per_axis} points per axis of each cell (thesis Sec. 3.1.2, "
+            f"final step {image.final!r})"
         ),
         sources=srcs,
         note=(
-            "the vertex values are exact data of f (noise set {0}), so thesis Prop. 10 "
-            "('vertices') or Prop. 7 with eqs. (3.24)-(3.25) ('lp') bound f on the cell; "
-            "adding W is a Minkowski sum [elementary]; each state related to the cell that "
+            CONE_NOTE + "; each state related to the cell that "
             "locates it gives the feedback refinement condition of Def. V.2 of "
             "reissig2017feedback for the shared input points [elementary]; "
             + (

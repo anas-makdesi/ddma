@@ -271,6 +271,8 @@ def test_cells_may_leave_X():
     ylo, yhi = im.box_image(lo, hi, [[0.0]])
     inside = np.all(ylo >= -2e-12, 1) & np.all(yhi <= 1 + 2e-12, 1)
     np.testing.assert_array_equal(ab.enabled[:, 0], inside)
+    # the assumption covers the whole partition box, not only X
+    assert "partition box" in ab.guarantee.assumptions[0].statement
     with pytest.raises(ValueError):
         build_jacobian_bound_abstraction(
             im, X, [[0.0]], P, cells_may_leave_X=True, assume_invariant=True
