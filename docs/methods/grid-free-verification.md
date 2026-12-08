@@ -32,7 +32,7 @@ $$\dot x(t) = A x(t) + B u(t), \qquad y(t) = C x(t) + D u(t),$$
 
 with $x(0) \in X_0$ and $u(t) \in U$ for all $t$ (boxes; the input may vary arbitrarily in
 time, the "F" instances of [althoff2018archcomp]), and a safe output box $Y_{\text{safe}}$
-over the horizon $[0, T]$. The **tube** of a tool is a sequence of sets
+over the horizon $[0, T]$ (the specification's horizon; the tube is asked for all of it). The **tube** of a tool is a sequence of sets
 $\hat Y_k \supseteq \{ y(t) : t \in [t_k, t_{k+1}] \}$ (every run, every input signal) whose
 time intervals cover $[0, T]$. ddma keeps for each set the interval of each output, i.e. the
 support function of the set in the directions $\pm e_i$ of the output space.
@@ -41,12 +41,14 @@ support function of the set in the directions $\pm e_i$ of the output space.
   `linAlg = "adaptive"`, the automated tuning of [wetzlinger2023fully] (Alg. 2, Sec.
   IV-B): time step, truncation order and zonotope order are chosen so that the Hausdorff
   distance between the computed outer approximation and the exact reachable set stays below
-  $\varepsilon_{\max}$ (state space, Def. 6-7); the output error is then at most
-  $\varepsilon_{\max} \|C\|_2$ (Prop. 5). The source derives the algorithm for a constant
-  input term and calls the time-varying case a straightforward extension; CORA's
-  implementation takes `params.U` as a time-varying input set (as in its own ARCH scripts for
-  the F instances). ddma sets $\varepsilon_{\max} = 0.01\, b / \|C\|_2$, $b$ the smallest
-  finite bound of $Y_{\text{safe}}$ (option `cora_error`).
+  a bound (Defs. 6-7, Sec. III); for outputs the state bound $\varepsilon_x$ gives at most
+  $\varepsilon_x \|C\|_2$ (Prop. 5). CORA reads its option `error` as the bound in the
+  **output** space and divides it by $\|C\|_2$ itself (CORA v2026.1.0,
+  `priv_reach_adaptive`). The source derives the algorithm for a constant input term and
+  calls the time-varying case a straightforward extension; CORA's implementation takes
+  `params.U` as a time-varying input set (as in its own ARCH scripts for the F instances).
+  ddma sets `error` to 1 % of the smallest of the finite bounds of $Y_{\text{safe}}$ in
+  absolute value and the half-widths of its bounded intervals (option `cora_error`).
 - **JuliaReach** ({func}`~ddma.reach_tools.juliareach_linear_tube`): `LGG09`, the
   support-function algorithm of [leguernic2010reachability], with template directions
   $\pm C_i$ (the rows of $C$) and the tool's default discretisation for dense time
@@ -65,7 +67,8 @@ $\tau$, the instants $t_j = j\tau$, $j = 0, \dots, N$). ddma takes, at each inst
 of the tube's sets whose time interval contains $t_j$
 ({meth}`~ddma.reach_tools.OutputTube.at_instants`). These bounds contain the sampled system's
 exact range [elementary: a zero-order-hold input is one of the time-varying signals, and
-$t_j$ lies in some interval], so the harness's soundness check against the exact range
+$t_j$ lies in some interval; ddma matches instants to intervals with a relative tolerance of
+$10^{-9}$, which only adds sets], so the harness's soundness check against the exact range
 applies unchanged. Two extra metrics read the whole tube:
 
 - `proved_safe_dense_time` is 1 when every set of the tube lies in $Y_{\text{safe}}$: a

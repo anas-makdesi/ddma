@@ -18,9 +18,10 @@ output directions: support functions), as an :class:`OutputTube`.
 - **CORA** (``cora_linear_tube``): ``linearSys`` ``reach`` with ``linAlg = "adaptive"``, the
   automated tuning of [wetzlinger2023fully], Alg. 2 (Sec. IV-B): time step, truncation order
   and zonotope order are chosen so that the Hausdorff distance between the outer
-  approximation and the exact reachable set stays below ``error`` (state space; the output
-  error is at most ``error * ||C||_2``, their Prop. 5). Output sets ``C x`` are computed by
-  CORA; ddma takes their interval hulls.
+  approximation and the exact reachable set stays below a bound. CORA reads ``error`` as the
+  bound in the OUTPUT space: it divides it by :math:`\\|C\\|_2` and tunes the state sets
+  to that (``priv_reach_adaptive``, after their Prop. 5 / Eq. (44)). Output sets ``C x`` are
+  computed by CORA; ddma takes their interval hulls.
 - **JuliaReach** (``juliareach_linear_tube``): ``LGG09``, the support-function algorithm of
   [leguernic2010reachability] in ReachabilityAnalysis.jl, with the output rows
   :math:`\\pm C_i` as template directions, step ``delta`` and the tool's default
@@ -108,12 +109,16 @@ class OutputTube:
     def __post_init__(self):
         for name in ("t0", "t1", "lo", "hi"):
             object.__setattr__(self, name, np.asarray(getattr(self, name), float))
+        if self.t0.size == 0 or self.lo.size == 0 or self.lo.size % len(self.t0):
+            raise TubeError("a tube needs one time interval per set and at least one set")
         object.__setattr__(self, "lo", np.atleast_2d(self.lo).reshape(len(self.t0), -1))
         object.__setattr__(self, "hi", np.atleast_2d(self.hi).reshape(len(self.t0), -1))
         if not (len(self.t0) == len(self.t1) == len(self.lo) == len(self.hi)) or not len(self.t0):
             raise TubeError("a tube needs one time interval per set and at least one set")
         if np.any(self.t1 < self.t0) or np.any(np.diff(self.t0) < 0):
             raise TubeError("the time intervals must be ordered")
+        if self.lo.shape != self.hi.shape:
+            raise TubeError("lower and upper bounds differ in shape")
         if not (np.all(np.isfinite(self.lo)) and np.all(np.isfinite(self.hi))):
             raise TubeError("the tool returned non-finite bounds")
         if np.any(self.lo > self.hi):
@@ -128,8 +133,9 @@ class OutputTube:
         """True when the intervals cover ``[0, T]`` without gaps (tolerance
         :data:`TIME_TOL` relative to ``T``)."""
         tol = TIME_TOL * max(1.0, abs(T))
-        gaps = self.t0[1:] > self.t1[:-1] + tol
-        return bool(self.t0[0] <= tol and self.t1[-1] >= T - tol and not np.any(gaps))
+        reach = np.maximum.accumulate(self.t1)  # intervals may overlap
+        gaps = self.t0[1:] > reach[:-1] + tol
+        return bool(self.t0[0] <= tol and reach[-1] >= T - tol and not np.any(gaps))
 
     def at_instants(self, times):
         """``(lo, hi)`` of shape ``(len(times), p)``: at each instant, the hull of the bounds
@@ -137,17 +143,25 @@ class OutputTube:
         never unsound). Raises :class:`TubeError` if an instant lies in no interval."""
         times = np.asarray(times, float).reshape(-1)
         tol = TIME_TOL * max(1.0, float(np.max(np.abs(times))) if times.size else 1.0)
-        # the intervals are ordered: the sets containing t are those from the first with
-        # t1 >= t - tol to the last with t0 <= t + tol
-        first = np.searchsorted(self.t1, times - tol, side="left")
-        last = np.searchsorted(self.t0, times + tol, side="right")
         p = self.lo.shape[1]
         lo, hi = np.empty((len(times), p)), np.empty((len(times), p))
-        for j, (a, b) in enumerate(zip(first, last)):
-            if b <= a:
-                raise TubeError(f"the tube does not cover the instant t = {times[j]:g}")
-            lo[j] = self.lo[a:b].min(axis=0)
-            hi[j] = self.hi[a:b].max(axis=0)
+        last = np.searchsorted(self.t0, times + tol, side="right")
+        if np.all(np.diff(self.t1) >= 0):
+            # both ends ordered: the sets containing t are those from the first with
+            # t1 >= t - tol to the last with t0 <= t + tol
+            first = np.searchsorted(self.t1, times - tol, side="left")
+            for j, (a, b) in enumerate(zip(first, last)):
+                if b <= a:
+                    raise TubeError(f"the tube does not cover the instant t = {times[j]:g}")
+                lo[j] = self.lo[a:b].min(axis=0)
+                hi[j] = self.hi[a:b].max(axis=0)
+            return lo, hi
+        for j, (t, b) in enumerate(zip(times, last)):  # overlapping intervals: a mask
+            mask = self.t1[:b] >= t - tol
+            if not mask.any():
+                raise TubeError(f"the tube does not cover the instant t = {t:g}")
+            lo[j] = self.lo[:b][mask].min(axis=0)
+            hi[j] = self.hi[:b][mask].max(axis=0)
         return lo, hi
 
     def overall(self):
@@ -200,13 +214,19 @@ def parse_answer(answer: dict, p: int, T: float, tool: str) -> OutputTube:
     ``hi``; ``ok`` false or ``msg`` with an error raises), checked to cover ``[0, T]``."""
     if not answer.get("ok", False):
         raise TubeError(f"{tool} failed: {answer.get('msg', '?')}")
-    t0 = np.asarray(answer["t0"], float).reshape(-1)
-    k = len(t0)
+    try:
+        t0 = np.asarray(answer["t0"], float).reshape(-1)
+        k = len(t0)
+        arrays = [np.asarray(answer[key], float).reshape(-1) for key in ("t1", "lo", "hi")]
+    except (KeyError, TypeError, ValueError) as err:
+        raise TubeError(f"{tool}'s answer is malformed: {err}") from err
+    if k == 0 or arrays[0].size != k or arrays[1].size != k * p or arrays[2].size != k * p:
+        raise TubeError(f"{tool}'s answer has {k} time intervals and bounds of the wrong size")
     tube = OutputTube(
         t0,
-        np.asarray(answer["t1"], float).reshape(-1),
-        np.asarray(answer["lo"], float).reshape(k, p),
-        np.asarray(answer["hi"], float).reshape(k, p),
+        arrays[0],
+        arrays[1].reshape(k, p),
+        arrays[2].reshape(k, p),
         tool,
         {
             "version": str(answer.get("version", "?")),
@@ -279,12 +299,17 @@ class CORATubeSession:
             fin, fout = os.path.join(d, "in.json"), os.path.join(d, "out.json")
             with open(fin, "w") as fh:
                 json.dump(request, fh)
-            if backend == "engine":
-                _cora._engine().ddma_cora_linear_tube(fin, fout, nargout=0)
-            else:
-                r = _cora._batch(f"ddma_cora_linear_tube({_quote(fin)}, {_quote(fout)})")
-                if r.returncode != 0 or not os.path.exists(fout):
-                    raise TubeError(f"MATLAB failed:\n{(r.stdout + r.stderr)[-3000:]}")
+            try:
+                if backend == "engine":
+                    _cora._engine().ddma_cora_linear_tube(fin, fout, nargout=0)
+                else:
+                    r = _cora._batch(f"ddma_cora_linear_tube({_quote(fin)}, {_quote(fout)})")
+                    if r.returncode != 0 or not os.path.exists(fout):
+                        raise TubeError(f"MATLAB failed:\n{(r.stdout + r.stderr)[-3000:]}")
+            except TubeError:
+                raise
+            except Exception as err:  # engine errors, timeouts
+                raise TubeError(f"MATLAB failed: {err}") from err
             with open(fout) as fh:
                 return json.load(fh)
 
@@ -308,10 +333,13 @@ class JuliaTubeSession:
             fin, fout = os.path.join(d, "in.json"), os.path.join(d, "out.json")
             with open(fin, "w") as fh:
                 json.dump(request, fh)
-            r = subprocess.run(
-                [exe, "--startup-file=no", *_jl._project_args(), script, fin, fout],
-                capture_output=True, text=True, timeout=self.timeout,
-            )  # fmt: skip
+            try:
+                r = subprocess.run(
+                    [exe, "--startup-file=no", *_jl._project_args(), script, fin, fout],
+                    capture_output=True, text=True, timeout=self.timeout,
+                )  # fmt: skip
+            except (OSError, subprocess.TimeoutExpired) as err:
+                raise TubeError(f"Julia failed: {err}") from err
             if r.returncode != 0 or not os.path.exists(fout):
                 raise TubeError(f"Julia failed:\n{(r.stdout + r.stderr)[-3000:]}")
             with open(fout) as fh:
@@ -333,12 +361,12 @@ def cora_linear_tube(A, B, C, X0, U, T, *, error, D=None, options=None, session=
     """CORA's output tube of :math:`\\dot x = Ax + Bu`, :math:`y = Cx + Du` on ``[0, T]``
     from the box ``X0`` with time-varying inputs in the box ``U``.
 
-    ``error``: the largest Hausdorff distance (state space) between CORA's outer
-    approximation and the exact reachable set that the automated tuning keeps
-    ([wetzlinger2023fully], Alg. 2); ``options``: other CORA ``options`` fields (default
-    :data:`CORA_DEFAULT`); ``session``: the transport (default MATLAB, or the one set by
-    :func:`tube_session`). The tube's sets are the interval hulls of CORA's time-interval
-    output sets."""
+    ``error``: the largest Hausdorff distance between CORA's outer approximation of the
+    OUTPUT set and the exact one that the automated tuning keeps ([wetzlinger2023fully],
+    Alg. 2; CORA scales it to the state space by :math:`1/\\|C\\|_2`); ``options``: other
+    CORA ``options`` fields (default :data:`CORA_DEFAULT`); ``session``: the transport
+    (default MATLAB, or the one set by :func:`tube_session`). The tube's sets are the
+    interval hulls of CORA's time-interval output sets."""
     opts = {**CORA_DEFAULT, **(options or {})}
     if opts.get("linAlg") == "adaptive":
         if not float(error) > 0:

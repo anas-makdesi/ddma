@@ -209,3 +209,28 @@ def test_real_juliareach_scalar():
     lo, hi = tube.at_instants([0.0, 0.5, 1.0])
     assert np.all(lo <= 0 + 1e-9) and np.all(hi >= 1 - 1e-9)
     assert np.all(lo > -0.05) and np.all(hi < 1.05)
+
+
+def test_overlapping_intervals_and_malformed_answers():
+    # overlapping intervals whose end times are not ordered (e.g. several CORA branches)
+    tube = OutputTube([0, 0.1, 0.2], [0.5, 0.15, 1.0], [[0], [-1], [2]], [[1], [0], [3]])
+    assert tube.covers(1.0)
+    lo, hi = tube.at_instants([0.12, 0.3, 0.9])
+    assert lo.ravel().tolist() == [-1, 0, 2] and hi.ravel().tolist() == [1, 3, 3]
+    for bad in (
+        {"ok": True, "t0": [], "t1": [], "lo": [], "hi": []},
+        {"ok": True, "t0": [0], "t1": [1], "lo": [0, 1], "hi": [1]},
+        {"ok": True, "t0": [0], "lo": [0], "hi": [1]},
+    ):
+        with pytest.raises(TubeError):
+            parse_answer(bad, 1, 1.0, "T")
+
+
+def test_cora_error_is_in_output_space():
+    """CORA divides ``error`` by ||C||_2 itself, so ddma passes an output-space bound."""
+    from ddma.benchmarks import get
+    from ddma.comparison._core import MethodView
+    from ddma.comparison._verification_tools import cora_error
+
+    assert cora_error(MethodView(get("iss_iss01"))) == pytest.approx(0.01 * 7e-4)
+    assert cora_error(MethodView(get("building_bdu01"))) == pytest.approx(0.01 * 4e-3)

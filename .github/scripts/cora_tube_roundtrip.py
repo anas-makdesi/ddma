@@ -46,6 +46,8 @@ class Recorder:
 
 
 def main(mode: str, folder: str) -> int:
+    if mode not in ("prepare", "check"):
+        raise SystemExit("usage: cora_tube_roundtrip.py prepare|check DIR")
     d = Path(folder)
     d.mkdir(parents=True, exist_ok=True)
     rec = Recorder(d, mode)

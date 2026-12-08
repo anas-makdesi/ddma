@@ -24,10 +24,10 @@ The tubes give outer bounds only (no attained values), so a violated instance st
 undecided; falsification (CORA's ``verify``, inner approximations)
 is not wired in yet.
 
-Settings: CORA's error bound is 1 % of the smallest finite bound of the safe output set,
-divided by :math:`\\|C\\|_2` (the tuning bounds the Hausdorff distance in the state space;
-the output error is at most that times :math:`\\|C\\|_2`, [wetzlinger2023fully], Prop. 5).
-JuliaReach's step is the one of its documented ARCH example for the model (building
+Settings: CORA's error bound (output space; CORA divides it by :math:`\\|C\\|_2` itself,
+after [wetzlinger2023fully], Prop. 5) is 1 % of the smallest finite bound of the safe
+output set in absolute value, or of the half-width of an output's safe interval when that is
+smaller. JuliaReach's step is the one of its documented ARCH example for the model (building
 :math:`\\delta = 0.004`, space station :math:`6 \\cdot 10^{-4}` with a sparse matrix
 exponential; ReachabilityAnalysis.jl examples "Building" and "International Space Station"),
 else a tenth of the sampling period. Budget options ``cora_error``, ``cora_options``,
@@ -89,14 +89,18 @@ def _available(tool):
     return cora_available() if tool == "cora" else juliareach_available()
 
 
-def cora_error(view, C) -> float:
-    """CORA's error bound for an entry (see the module): 1 % of the smallest finite bound
-    of the safe output set over :math:`\\|C\\|_2`."""
+def cora_error(view) -> float:
+    """CORA's error bound for an entry, in the output space (see the module): 1 % of the
+    smallest of the finite safe bounds in absolute value and the half-widths of the bounded
+    safe intervals (1 % of 1 when there is none)."""
     safe = view.spec.sets["safe_output"]
-    b = np.abs(np.concatenate([safe.lo, safe.hi]))
-    b = b[np.isfinite(b) & (b > 0)]
-    scale = float(b.min()) if b.size else 1.0
-    return CORA_ERROR_FRACTION * scale / max(float(np.linalg.norm(C, 2)), 1e-300)
+    lo, hi = np.asarray(safe.lo, float), np.asarray(safe.hi, float)
+    b = np.abs(np.concatenate([lo, hi]))
+    half = (hi - lo) / 2
+    cand = np.concatenate([b, half])
+    cand = cand[np.isfinite(cand) & (cand > 0)]
+    scale = float(cand.min()) if cand.size else 1.0
+    return CORA_ERROR_FRACTION * scale
 
 
 def tube_problem(view, ctx, tool):
@@ -110,11 +114,12 @@ def tube_problem(view, ctx, tool):
     D = None if s.D is None else np.asarray(s.D, float)
     tau = float(view.time.period)
     N = horizon_steps(view)
-    T = N * tau
+    # the whole horizon (the dense-time verdict needs it), at least up to the last instant
+    T = max(N * tau, float(view.spec.horizon))
     opts = ctx.budget.options if ctx is not None else {}
     if tool == "cora":
         settings = {
-            "error": float(opts.get("cora_error", cora_error(view, C))),
+            "error": float(opts.get("cora_error", cora_error(view))),
             "options": dict(opts.get("cora_options", {})),
         }
     else:
@@ -175,7 +180,7 @@ def _run(view, ctx, tool):
         ReachSetInclusion(horizon=N),
         assumptions=(tube_assumption(name, tube.info.get("options", {})),),
         sources=sources,
-        note=f"{name}'s tube over [0, {N * tau:g}] for every input signal in U; bounds at "
+        note=f"{name}'s tube over [0, {tube.t1.max():g}] for every input signal in U; bounds at "
         "each sampling instant = hull of the tube's sets whose time interval contains it, "
         "so they contain the sampled system's range [elementary: a zero-order-hold input "
         "is one of the signals]; no attained values (outer bounds only)",
@@ -185,7 +190,7 @@ def _run(view, ctx, tool):
     )
     opts = tube.info.get("options", {})
     setting = (
-        f"error {opts.get('error', float('nan')):.3g} (state space), linAlg "
+        f"error {opts.get('error', float('nan')):.3g} (output space), linAlg "
         f"{opts.get('linAlg', '?')}"
         if tool == "cora"
         else f"delta {opts.get('delta', float('nan')):g}, sparse {opts.get('sparse')}"
@@ -239,8 +244,8 @@ def _complexity(what):
     ],
     parameters={
         "tool": "CORA linearSys reach, linAlg adaptive",
-        "error": f"{CORA_ERROR_FRACTION:g} x smallest finite safe output bound / ||C||_2 "
-        "(option cora_error)",
+        "error": f"{CORA_ERROR_FRACTION:g} x smallest finite safe output bound or half-width, "
+        "output space (option cora_error)",
     },
     description="CORA (Althoff) as a grid-free verifier: one reach tube of the "
     "continuous-time linear system over the horizon (automated tuning, time-varying inputs), "
