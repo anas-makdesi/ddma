@@ -5,8 +5,8 @@ bounds as the TAC paper does (Sec. IV). The methods here are the same run with a
 estimator from :mod:`ddma.bound_estimators`, on the same i.i.d. data set (``ctx.data()``),
 grid, input points and grid data, so that only the estimator differs:
 
-- ``...estimated.jacobian_box.reach``: smallest Jacobian box consistent with every pair of a
-  disjoint matching, for the entry's known disturbance bound (set membership);
+- ``...estimated.jacobian_box.reach``: Jacobian box of least summed width consistent with
+  every pair of a disjoint matching, for the entry's known disturbance bound (set membership);
 - ``...estimated.max_slope.reach``: largest observed slope per output (Lipschitz constant),
   the entry's known disturbance bound as noise margin;
 - ``...estimated.evt.reach``: extreme-value (reverse Weibull) Lipschitz estimate on near
@@ -131,7 +131,8 @@ def _near_radius(view, ctx, Z):
     du = []
     for j in range(inputs.shape[1]):
         v = np.unique(inputs[:, j])
-        du.append(np.min(np.diff(v)) if len(v) > 1 else np.ptp(Z[:, Xp.ndim + j]) or 1.0)
+        # one input value on this axis: no step, so no input radius beyond the data's spread
+        du.append(np.min(np.diff(v)) if len(v) > 1 else (np.ptp(Z[:, Xp.ndim + j]) or 1.0))
     return np.concatenate(
         [
             float(opts.get("near_radius_x", 1.0)) * widths,
@@ -221,6 +222,8 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
         Xp, FinitePointPartition(inputs), enabled, first, last, CellConeModel(), relation
     )
     abst.box_lo, abst.box_hi = lo, hi
+    # pairs whose cones do not overlap: the cell's own data refute the estimated bounds
+    abst.n_refuted = int(np.any(lo > hi, axis=-1).sum())
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
     return abst
@@ -256,7 +259,18 @@ def _run(name, cells, view, ctx):
             if eps is not None
             else f"no finite-sample statement ({est.guarantee})"
         ),
-        "w = "
+        (
+            "the scenario statement is about a fresh pair of independent samples, which is "
+            "almost never inside one cell: it says nothing about the cell-local model; "
+            if cells
+            else ""
+        )
+        + (
+            f"{abst.n_refuted} (cell, input) pairs whose own data refute the bounds (disabled); "
+            if cells
+            else ""
+        )
+        + "w = "
         + ", ".join(f"{v:.3g}" for v in est.w)
         + "; "
         + _radius_note(abst.radius, abst.enabled),
@@ -272,10 +286,10 @@ VARIANTS = {
     # registered name suffix: (estimator, cell model, sources, description, applies needs)
     "jacobian_box": (
         "jacobian_box", False,
-        [Citation("milanese2004set", "Thm. 1"), Citation("jin2022datadriven", "Eq. (17)"),
-         Citation(TAC, "Eq. (32)")],
-        "smallest Jacobian box consistent with a disjoint matching of the i.i.d. data, for "
-        "the entry's known disturbance bound (set membership)", ("noise",),
+        [Citation("milanese2004set", "Sec. 3, Thm. 1 and Eq. (14)"),
+         Citation("jin2022datadriven", "Eq. (17)"), Citation(TAC, "Eq. (32)")],
+        "Jacobian box of least summed width consistent with a disjoint matching of the "
+        "i.i.d. data, for the entry's known disturbance bound (set membership)", ("noise",),
     ),
     "max_slope": (
         "max_slope", False,
@@ -286,7 +300,9 @@ VARIANTS = {
     ),
     "evt": (
         "evt", False,
-        [Citation("wood1996estimation", "the reverse Weibull estimate (as cited by Kazemi et al. 2024, Sec. IV-C)"), Citation("kazemi2024datadriven", "Alg. 2")],
+        [Citation("wood1996estimation", "reverse Weibull estimate (as cited by Kazemi et al. "
+                  "2024, Sec. IV-C)"),
+         Citation("kazemi2024datadriven", "Alg. 2")],
         "Lipschitz constant per output by a reverse Weibull fit of batch maxima of slopes "
         "of near pairs, Jacobian box +-L", ("noise",),
     ),

@@ -12,9 +12,9 @@ $(\cdot)^- = \min(\cdot, 0)$.
 | family | estimate | used or cited by | what is claimed | in ddma |
 |---|---|---|---|---|
 | Linear program on pairs, Jacobian box and $w$ | LP (32) gives $[\underline J, \overline J]$, then $w$ = half the largest residual over pairs (33) | `makdesi2024datadriven` Sec. IV | fresh pair violates with prob. $\le 1-\beta^{1/N}$ w.p. $\ge 1-\beta$ (Prop. 9; $N$ independent pairs, see R-0008) | {func}`~ddma.estimate_derivative_bounds` |
-| Same, mixed-integer, known noise | MILP (17) over pairs with noise margins $2\varepsilon$ | `jin2022datadriven` Eq. (17) | "close to the true bounds" with high probability, by a PAC result for linear separators (stated informally) | {func}`~ddma.bound_estimators.estimate_jacobian_box` (LP form, TAC objective) |
-| Set membership validation | smallest derivative bound $\gamma^*$ for which the data are not falsified, given a noise bound | `milanese2004set` Thm. 1 | necessary and sufficient for consistency; $\hat\gamma$ is then *chosen* $\ge \gamma^*$ (e.g. from a fitted model) | same function (a box instead of a norm bound) |
-| Largest observed slope | $\hat L_i = \max_{a \ne b} (\lvert r_{a,i}-r_{b,i}\rvert - 2\varepsilon) / \lVert z_a - z_b\rVert$ | `jin2020datadriven` Eq. (12); `calliess2020lazily` Eq. (1) ($\lambda = 2\varepsilon$); `alanwar2023datadriven` Rem. 9 (no noise term) | PAC "close to the true constant" (Jin 2020, Prop. 3); none (Alanwar: "a good approximation") | {func}`~ddma.bound_estimators.max_slope_lipschitz` |
+| Same, mixed-integer, known noise | MILP (17) over pairs with noise margins $2\varepsilon$ | `jin2022datadriven` Eq. (17) | "close to the true bounds" with high probability, by a PAC result for linear separators (stated informally) | {func}`~ddma.bound_estimators.estimate_jacobian_box` (LP form, TAC objective, least summed width) |
+| Set membership validation | smallest derivative bound $\gamma^*$ for which the data are not falsified, given a noise bound | `milanese2004set` Sec. 3, Thm. 1, Eq. (14) (gradient 2-norm) | necessary and sufficient for consistency; $\hat\gamma$ is then *chosen* $\ge \gamma^*$ (e.g. from a fitted model) | same function (a box instead of a norm bound) |
+| Largest observed slope | $\hat L_i = \max_{a \ne b} (\lvert r_{a,i}-r_{b,i}\rvert - 2\varepsilon) / \lVert z_a - z_b\rVert$ | `jin2020datadriven` Eq. (12); `calliess2020lazily` Eq. (1) ($\lambda = 2\varepsilon$); `alanwar2023datadriven` Rem. 9 (no noise term) | PAC "close to the true constant" (Jin 2020, Prop. 3); none (Alanwar: "a good approximation") | {func}`~ddma.bound_estimators.max_slope_lipschitz` (infinity norm; the sources use the 2-norm, a p-norm or a metric to a power) |
 | Extreme value theory | reverse Weibull fit to batch maxima of slopes of nearby pairs; location = estimate | `wood1996estimation`; `weng2018evaluating`; `kazemi2024datadriven` Alg. 2; cited by `ajeleye2023datadriven` (case study) | asymptotic only | {func}`~ddma.bound_estimators.evt_lipschitz`, {func}`~ddma.scenario_growth.estimate_flow_lipschitz` |
 | Kernel density support | top of the support of a kernel density estimate of pairwise slopes | `chakrabarty2021safe` Alg. 1 | lower-bound type finite-sample result; overestimation only observed | not implemented |
 | Assumed known | Lipschitz constants or other bounds given a priori | `ajeleye2023datadriven` (Rem. 2), `alanwar2023datadriven` (Assumption 2) | the method's guarantee is conditional on them | the harness `Knowledge` records |
@@ -35,13 +35,16 @@ points: no finite data set can give it. Two kinds of statement are available:
 - **Scenario statement** for a *fresh pair* of independent samples (Campi and Garatti
   2008, Thm. 2.4). It needs independent pairs: a disjoint matching of i.i.d. points
   ({func}`~ddma.bound_estimators.matching_pairs`), never all pairs of one data set (see the
-  confidence finding of the TAC estimate, R-0008). With $d$ decision variables per output
-  and $N$ pairs, the violation level is the $\varepsilon$ of
-  {func}`~ddma.bound_estimators.scenario_violation`: $d = 1$ for a largest slope or the
-  TAC $w$ step, $d = 2n$ for the Jacobian box (which also needs a unique solution of the
-  linear program, assumed by Campi and Garatti and not enforced by ddma).
-- **None**: extreme value fits (asymptotic), and any estimate from pairs chosen by
-  distance (they share points).
+  confidence finding of the TAC estimate, R-0008), and nothing else fitted on the same
+  points. With one decision variable (the TAC $w$ step, the largest slope over a matching)
+  the violation level is $1 - \beta^{1/N}$. The Jacobian box gets **no** statement: its
+  cost weights come from the same pairs, and Campi and Garatti need a fixed objective and
+  a unique solution or a tie-break rule (a minimum-norm rule would do; not implemented).
+  {func}`~ddma.bound_estimators.scenario_violation` gives the bound for $d$ variables.
+- **None**: the Jacobian box, the largest slope about a least-squares fit, extreme value
+  fits (asymptotic), and any estimate from pairs chosen by distance (they share points).
+  The cell-local variant inherits the TAC number in its notes, but that number is about a
+  fresh pair of independent samples, which almost never lies in one cell.
 
 The PAC arguments of Jin et al. (2020, Prop. 3; 2022, Sec. IV-C) apply a result for
 *independent* samples; with all pairs of one data set the pairs are not independent, the
@@ -79,7 +82,7 @@ points; true disturbance effect (0.003, 0, 0); cells 0.12 x 0.12 x 0.19.
 | model-based reference (`ddma.symbolic.flow_bound`) | | | 90.9 % | yes | 0 |
 | true Jacobian bounds | (0.003, 0, 0) | 0.10, 0.10, 0.10 | 23.4 % | no | 0 |
 | TAC estimate | estimated | 0.23, 0.17, 0.20 | 1.7 % | no | 0 |
-| Jacobian box, true noise bound | (0.003, 0, 0) | 0.06, 0.07, 0.09 | 95.0 % | yes | **19 %: refuted** |
+| Jacobian box (least summed width), true noise bound | (0.003, 0, 0) | 0.06, 0.07, 0.09 | 95.0 % | yes | **19 %: refuted** |
 | largest slope (Lipschitz) | (0.003, 0, 0) | 0.23, 0.22, 0.14 | 1.6 % | no | 0 |
 | extreme value (Lipschitz) | (0.003, 0, 0) | 0.24, 0.23, 0.18 | 1.6 % | no | 0 |
 | TAC estimate, cell-local model | (0.111, 0.063, 0.053) | 0.30, 0.21, 0.21 | 1.6 % | no | 0 |
@@ -105,7 +108,7 @@ strongly on the radius; the maze run is still to do.
   independent samples, but apply it to maxima or constraints over all pairs of one data
   set, which share points; the confidence they state does not follow (suspected,
   literature errata 47-48). ddma's scenario statements use a disjoint matching instead.
-- The smallest Jacobian box consistent with the data (with the *true* noise bound) is
-  narrower than the true Jacobian box: long pairs only see averages of the Jacobian along
+- The Jacobian box of least summed width consistent with the data (*true* noise bound) is
+  narrower (in summed width) than the true Jacobian box: long pairs only see averages of the Jacobian along
   the segment. On the course its abstraction claims more than the model-based reference
   and is refuted by the harness (literature errata 48).

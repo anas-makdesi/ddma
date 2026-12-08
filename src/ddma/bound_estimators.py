@@ -25,23 +25,21 @@ function                        idea and source
 ==============================  =========================================================
 
 Each returns a :class:`BoundEstimate`: Jacobian bounds ``J_lo``, ``J_hi`` (m, n), a
-disturbance bound ``w`` (m,), and what can be said about its confidence. Only two
-statements are proven here, both for a *fresh pair* of independent samples, as in TAC
-Prop. 9, and never for all points (which no finite data set can give):
+disturbance bound ``w`` (m,), and what can be said about its confidence. One statement is
+proven here, for a *fresh pair* of independent samples, as in TAC Prop. 9, and never for
+all points (which no finite data set can give): a bound fixed as the largest value of a
+scalar over N independent pairs (a disjoint matching of i.i.d. points, nothing else fitted
+on them) is exceeded by a fresh pair with probability at most eps, except on data of
+probability at most (1 - eps)^N (scenario approach with one decision variable; Campi and
+Garatti 2008, Thm. 2.4 with d = 1). :func:`max_slope_lipschitz` without ``center`` has it.
 
-- a bound fixed as the largest value of a scalar over N independent pairs (a disjoint
-  matching of i.i.d. points) is exceeded by a fresh pair with probability at most eps,
-  except on data of probability at most (1 - eps)^N (scenario approach with one decision
-  variable; Campi and Garatti 2008, Thm. 2.4 with d = 1);
-- the Jacobian box of :func:`estimate_jacobian_box` on such a matching is a scenario
-  program with d = 2n decision variables per output, so the same holds with the binomial
-  tail of Campi and Garatti 2008, Thm. 2.4 (:func:`scenario_violation`), provided the
-  program has a unique solution (their standing assumption; the linear program can have
-  several, see the docstring).
-
-The extreme-value estimate has no finite-sample statement (Wood and Zhang give none); the
-local disturbance bound neither (its pairs are chosen by distance, so they are not
-independent scenarios).
+No statement for the others: the Jacobian box (its cost weights come from the same pairs,
+while Campi and Garatti need a fixed objective, a unique solution or a tie-break rule, and
+a feasible set with nonempty interior); the largest slope about a least-squares fit (the
+fit uses the matched points); the extreme-value estimate (asymptotic; Wood and Zhang give
+no finite-sample statement); the local disturbance bound (its pairs are chosen by distance,
+so they are not independent scenarios). :func:`scenario_violation` gives the binomial tail
+for d decision variables, for when such a statement is proven.
 """
 
 from __future__ import annotations
@@ -95,6 +93,9 @@ class BoundEstimate:
         if self.guarantee != "scenario" or not self.n_scenarios:
             return None
         return scenario_violation(self.n_scenarios, self.n_decision or 1, beta)
+
+
+_CHUNK = 1_000_000  # pairs evaluated at once
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -197,7 +198,7 @@ def estimate_jacobian_box(
     pairs: str | tuple = "matching",
     rng: Optional[np.random.Generator] = None,
 ) -> BoundEstimate:
-    """Smallest Jacobian box consistent with the data for a known noise bound.
+    """A Jacobian box of least summed width consistent with matched pairs, known noise bound.
 
     Data r_k in f(z_k) + [-noise, noise]. For every pair (a, b) of ``pairs``, any f whose
     Jacobian lies in [J_lo, J_hi] satisfies (mean value theorem, componentwise)
@@ -207,18 +208,19 @@ def estimate_jacobian_box(
     and the same with a and b exchanged, where (.)^+ = max(., 0), (.)^- = min(., 0). These
     are the constraints of the TAC paper's program (32) with w fixed to the known noise
     bound instead of a decision variable, which is the set-membership idea of Milanese and
-    Novara (2004, Thm. 1: the smallest derivative bound for which the data are not
-    falsified) applied to a Jacobian box, as Jin, Khajenejad and Yong (2022, Eq. (17))
-    do. Per output, a linear program minimises the summed width of the pair envelopes,
-    sum over pairs of (J_hi - J_lo) |z_a - z_b|, the TAC objective (32) for both
+    Novara (2004, Sec. 3, Thm. 1 and Eq. (14): the smallest bound on the gradient norm for
+    which the data are not falsified) applied to a Jacobian box, as Jin, Khajenejad and
+    Yong (2022, Eq. (17)) do. Per output, a linear program minimises the summed width of
+    the pair envelopes, sum over pairs of (J_hi - J_lo) |z_a - z_b|, the TAC objective (32) for both
     orientations.
 
-    ``pairs``: "matching" (default; a random disjoint matching, floor(K/2) independent
-    pairs, so the result carries the scenario statement with d = 2n decision variables per
-    output, :func:`scenario_violation`) or an index pair (a, b) (no statement). The linear
-    program may have several solutions; Campi and Garatti assume a unique one (or a
-    tie-break rule), which ddma does not enforce (HiGHS returns a vertex): the statement is
-    therefore given up to that assumption. The program is infeasible only when two data
+    ``pairs``: "matching" (default; a random disjoint matching, floor(K/2) pairs) or an
+    index pair (a, b). Only these pairs are checked, and "least" means least summed width,
+    not least under inclusion. No scenario statement: the cost weights |z_a - z_b| come
+    from the same pairs, and Campi and Garatti (2008) need a fixed objective and a unique
+    solution (or a tie-break rule), which this linear program does not have (HiGHS returns
+    a vertex). A statement would need weights fixed in advance or from separate data and a
+    minimum-norm tie-break (not implemented). The program is infeasible only when two matched
     points with the same z have outputs more than twice the noise bound apart (wide enough
     bounds fit every other pair): ValueError, as data that falsify the noise bound.
 
@@ -234,10 +236,8 @@ def estimate_jacobian_box(
         if pairs != "matching":
             raise ValueError("pairs must be 'matching' or an index pair (a, b)")
         a, b = matching_pairs(K, rng)
-        guarantee, N = "scenario", len(a)
     else:
         a, b = (np.asarray(p, np.intp) for p in pairs)
-        guarantee, N = "none", None
     dz = Z[a] - Z[b]
     P, Nn = np.maximum(dz, 0), np.minimum(dz, 0)
     dY = R[a] - R[b]
@@ -266,9 +266,9 @@ def estimate_jacobian_box(
         J_hi[i] = res.x[n:]
         J_lo[i] = np.minimum(res.x[:n], J_hi[i])
     return BoundEstimate(
-        J_lo, J_hi, w0, "jacobian_box", guarantee, N, 2 * n if N else None,
-        "Milanese and Novara 2004, Thm. 1; Jin, Khajenejad and Yong 2022, Eq. (17); "
-        "objective: TAC 2024, Eq. (32)",
+        J_lo, J_hi, w0, "jacobian_box", "none", None, None,
+        "Milanese and Novara 2004, Sec. 3, Thm. 1 and Eq. (14); "
+        "Jin, Khajenejad and Yong 2022, Eq. (17); objective: TAC 2024, Eq. (32)",
         {"pairs": (a, b)},
     )  # fmt: skip
 
@@ -315,10 +315,13 @@ def max_slope_lipschitz(
     ``w`` is the noise bound.
 
     ``pairs="matching"`` (default): a random disjoint matching, so L_i is the largest of
-    N i.i.d. scalars and carries the scenario statement with d = 1 for the slope
-    inequality of a fresh pair (Campi and Garatti 2008, Thm. 2.4; the bound then holds for
-    the fresh pair's slope, not for the box). ``"all"``: every pair (no statement; O(K^2)
-    memory, only for small K) or an index pair (a, b).
+    N i.i.d. scalars (N = matched pairs with z_a != z_b) and carries the scenario statement
+    with d = 1 for the slope inequality of a fresh pair (Campi and Garatti 2008, Thm. 2.4;
+    the bound then holds for the fresh pair's slope, not for the box). Not with
+    ``center``: the fit uses the matched points, so the slopes are not independent.
+    Norms: ddma uses the infinity norm; the sources use the 2-norm (Alanwar), a p-norm
+    with an input-noise margin (Jin) or a metric to a power (Calliess). ``"all"``: every
+    pair (no statement; O(K^2) memory, only for small K) or an index pair (a, b).
     """
     Z, R = _data(Z, R)
     K, n = Z.shape
@@ -342,6 +345,10 @@ def max_slope_lipschitz(
     s = _slopes(Z, R, a, b, w0, M if center else None)
     L = np.maximum(s.max(axis=0), 0.0) if len(s) else np.zeros(m)
     J_lo, J_hi = lipschitz_jacobian_box(L, M)
+    if center or not len(s):
+        guarantee, N = "none", None
+    elif N is not None:
+        N = len(s)  # pairs with z_a == z_b carry no slope
     return BoundEstimate(
         J_lo, J_hi, w0, "max_slope", guarantee, N, 1 if N else None,
         "Jin, Khajenejad and Yong 2020, Eq. (12); Calliess et al. 2020, Eq. (1); "
@@ -350,11 +357,12 @@ def max_slope_lipschitz(
     )  # fmt: skip
 
 
-def lipschitz_jacobian_box(L, M=None):
+def lipschitz_jacobian_box(L, M=None, n: Optional[int] = None):
     """Jacobian box M +- L_i (every entry of row i) from inf-norm Lipschitz constants L of
-    f - M z [elementary: the gradient's 1-norm is at most L_i]. Returns (J_lo, J_hi)."""
+    f - M z [elementary: the gradient's 1-norm is at most L_i]. Without ``M``, give the
+    number ``n`` of columns (default 1). Returns (J_lo, J_hi), each (m, n)."""
     L = np.asarray(L, float).ravel()
-    M = np.zeros((L.size, 1)) if M is None else np.asarray(M, float)
+    M = np.zeros((L.size, 1 if n is None else int(n))) if M is None else np.asarray(M, float)
     return M - L[:, None], M + L[:, None]
 
 
@@ -367,6 +375,7 @@ def evt_lipschitz(
     m_batches: int = 50,
     center: Optional[str] = None,
     max_spread: float = 10.0,
+    max_pairs: Optional[int] = 1_000_000,
     rng: Optional[np.random.Generator] = None,
 ) -> BoundEstimate:
     """Lipschitz constant per output by extreme value theory (Wood and Zhang 1996).
@@ -385,7 +394,8 @@ def evt_lipschitz(
     plain fit often runs off to a huge location). The fit starts above the largest
     maximum; a location further than ``max_spread`` times the spread of the maxima above
     the largest one counts as a failed fit (``info["fit_ok"]``) and the largest observed
-    slope is used instead.
+    slope is used instead. ``max_pairs`` caps the near pairs kept (a random subset), so that
+    memory stays bounded; only ``m_batches * n_batch`` slopes are drawn from them.
 
     No finite-sample statement: the fit is asymptotic (guarantee "asymptotic"). The
     Jacobian box is as in :func:`max_slope_lipschitz`.
@@ -397,13 +407,13 @@ def evt_lipschitz(
     m = R.shape[1]
     w0 = _noise(noise, m)
     rng = np.random.default_rng() if rng is None else rng
-    a, b = near_pairs(Z, radius)
-    if len(a) == 0:
-        raise ValueError("no pair of data points within the radius; increase it")
+    a, b = near_pairs(Z, radius, max_pairs, rng)
     if center not in (None, "least_squares"):
         raise ValueError("center must be None or 'least_squares'")
     M = _least_squares(Z, R) if center else np.zeros((m, n))
     s = _slopes(Z, R, a, b, w0, M if center else None)
+    if len(s) == 0:
+        raise ValueError("no pair of distinct data points within the radius; increase it")
     L = np.zeros(m)
     locs, fit_ok = [], []
     for i in range(m):
@@ -416,7 +426,10 @@ def evt_lipschitz(
         else:
             # start at a location above the largest maximum; the plain maximum-likelihood
             # fit often runs off to a huge location (a Gumbel-like limit)
-            _, loc, _ = weibull_max.fit(maxima, 1.0, loc=top + spread, scale=2 * spread)
+            try:
+                _, loc, _ = weibull_max.fit(maxima, 1.0, loc=top + spread, scale=2 * spread)
+            except Exception:  # the fit's optimiser can fail on degenerate maxima
+                loc = np.inf
             ok = bool(np.isfinite(loc) and loc <= top + max_spread * spread)
         locs.append(float(loc))
         fit_ok.append(ok)
@@ -436,7 +449,7 @@ def local_disturbance(
     J_lo,
     J_hi,
     radius,
-    max_pairs: Optional[int] = 2_000_000,
+    max_pairs: Optional[int] = None,
     rng: Optional[np.random.Generator] = None,
 ) -> BoundEstimate:
     """Disturbance bound from nearby pairs only (**new, unproven**).
@@ -448,7 +461,9 @@ def local_disturbance(
     meant for a model that compares a point only with data near it (within ``radius``),
     such as the cell-local bounded-derivative bounds of the comparison harness; a model
     that propagates bounds across the whole domain needs the bounds to hold for far pairs
-    too. No statement: the pairs are chosen by distance and share points.
+    too. No statement: the pairs are chosen by distance and share points. Every near pair
+    is used unless ``max_pairs`` asks for a random subset (which can only lower w;
+    ``info["subsampled"]`` says so).
     """
     Z, R = _data(Z, R)
     J_lo, J_hi = np.atleast_2d(J_lo).astype(float), np.atleast_2d(J_hi).astype(float)
@@ -456,12 +471,15 @@ def local_disturbance(
     if len(a) == 0:
         raise ValueError("no pair of data points within the radius; increase it")
     w = np.zeros(R.shape[1])
-    for s in ((a, b), (b, a)):
-        dz = Z[s[0]] - Z[s[1]]
-        slack = R[s[0]] - R[s[1]] - np.maximum(dz, 0) @ J_hi.T - np.minimum(dz, 0) @ J_lo.T
-        w = np.maximum(w, 0.5 * slack.max(axis=0))
+    for k0 in range(0, len(a), _CHUNK):
+        ca, cb = a[k0 : k0 + _CHUNK], b[k0 : k0 + _CHUNK]
+        for s0, s1 in ((ca, cb), (cb, ca)):
+            dz = Z[s0] - Z[s1]
+            slack = R[s0] - R[s1] - np.maximum(dz, 0) @ J_hi.T - np.minimum(dz, 0) @ J_lo.T
+            w = np.maximum(w, 0.5 * slack.max(axis=0))
     return BoundEstimate(
         J_lo, J_hi, w, "local_w", "none", None, None,
         "new, unproven (step 2 of TAC 2024, Eq. (33), on near pairs)",
-        {"n_pairs": len(a), "radius": np.broadcast_to(radius, (Z.shape[1],)).copy()},
+        {"n_pairs": len(a), "subsampled": max_pairs is not None and len(a) >= max_pairs,
+         "radius": np.broadcast_to(radius, (Z.shape[1],)).copy()},
     )  # fmt: skip

@@ -46,8 +46,8 @@ def test_jacobian_box_of_exact_linear_data_is_the_matrix():
     A, Z, R = _linear()
     est = be.estimate_jacobian_box(Z, R, 0.0, rng=np.random.default_rng(1))
     assert np.allclose(est.J_lo, A, atol=1e-6) and np.allclose(est.J_hi, A, atol=1e-6)
-    assert est.guarantee == "scenario" and est.n_scenarios == 200 and est.n_decision == 6
-    assert 0 < est.violation(1e-3) < 1
+    # no scenario statement: the cost weights come from the same pairs (math review)
+    assert est.guarantee == "none" and est.violation(1e-3) is None
 
 
 def test_jacobian_box_with_noise_contains_a_box_consistent_with_every_pair():
@@ -86,6 +86,27 @@ def test_max_slope_about_a_linear_fit_recovers_linear_data():
     est = be.max_slope_lipschitz(Z, R, center="least_squares", pairs="all")
     assert np.all(est.info["L"] < 1e-8)
     assert np.allclose(est.J_lo, A, atol=1e-6) and np.allclose(est.J_hi, A, atol=1e-6)
+    assert est.guarantee == "none"  # the fit uses the matched points
+
+
+def test_lipschitz_box_has_n_columns():
+    lo, hi = be.lipschitz_jacobian_box([1.0, 2.0], n=3)
+    assert lo.shape == hi.shape == (2, 3) and np.all(hi[1] == 2.0)
+
+
+def test_max_slope_counts_only_pairs_with_distinct_points():
+    Z = np.array([[0.0], [0.0], [1.0], [2.0]])
+    R = np.array([0.0, 0.0, 1.0, 3.0])
+    est = be.max_slope_lipschitz(Z, R, pairs=(np.array([0, 2]), np.array([1, 3])))
+    assert est.info["L"][0] == pytest.approx(2.0)
+    m = be.max_slope_lipschitz(Z, R, rng=np.random.default_rng(0))
+    assert m.n_scenarios <= 2
+
+
+def test_evt_refuses_radius_with_only_equal_points():
+    Z = np.array([[0.0], [0.0], [5.0]])
+    with pytest.raises(ValueError, match="distinct"):
+        be.evt_lipschitz(Z, np.array([0.0, 1.0, 2.0]), 0.1)
 
 
 def test_noise_margin_lowers_the_slope():
