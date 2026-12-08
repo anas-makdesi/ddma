@@ -67,6 +67,13 @@ GROUPS = [
         "`abstraction`, so `safety` and `reach_avoid` take it.",
         "build_jacobian_bound_abstraction jacobian_box",
     ),
+    (
+        "Reduced-order models (balanced truncation, Tran et al. 2017)",
+        "Balanced truncation of a stable linear system, peak output error bounds (exact sums "
+        "in discrete time; Tran et al. Thm. 3 and corrected Thm. 1 in continuous time) and "
+        "the approximate bisimulation they give (`as_abstraction`, R-0030).",
+        "balanced_truncation hankel_singular_values peak_error_bound tran2017_bound box_image",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Specifications (roadmap MS.1)",
