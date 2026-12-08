@@ -210,7 +210,18 @@ def test_tran_bound_continuous_time():
     b = peak_error_bound(bt)  # auto: tran2017 in continuous time, X0 = {0}
     assert b.method == "tran2017"
     j = np.arange(4, 8)
-    assert np.allclose(b.input_part, 2 * np.sum((2 * j - 1) * bt.hsv[3:]))
+    assert np.allclose(b.input_part, 2 * np.sum((4 * j - 3) * bt.hsv[3:]))  # Lam-Anderson
+    assert not any(a.name == "l1_impulse_bound" for a in b.assumptions)
+    bt_tran = peak_error_bound(bt, constant="tran2017")
+    assert np.allclose(bt_tran.input_part, 2 * np.sum((2 * j - 1) * bt.hsv[3:]))
+    assert any(a.name == "l1_impulse_bound" and not a.certified for a in bt_tran.assumptions)
+    with pytest.raises(ValueError, match="constant"):
+        tran2017_bound(bt, constant="other")
+    # the L1 bound holds: sampled impulse-response error integral below it
+    Ab, Bb, Cb = bt.error_system()
+    ts = np.linspace(0, 40, 8001)
+    g = np.array([abs((Cb @ la.expm(Ab * t) @ Bb).item()) for t in ts])
+    assert float(np.sum((g[1:] + g[:-1]) / 2 * np.diff(ts))) <= b.input_part[0]
     assert np.allclose(b.initial_part, 0.0)
     X0 = Box(np.full(7, -0.1), np.full(7, 0.1))
     b1 = tran2017_bound(bt, X0)
@@ -313,9 +324,11 @@ def test_as_abstraction_enforces_r0030_hypotheses():
     )  # fmt: skip
     with pytest.raises(ValueError, match="R\\^n"):
         balanced_truncation(bounded, 4).as_abstraction(X0, U)
-    ct = balanced_truncation(_ct_system(), 3).as_abstraction()
+    ct = balanced_truncation(_ct_system(), 3).as_abstraction(constant="tran2017")
     l1 = [a for a in ct.all_assumptions() if a.name == "l1_impulse_bound"]
     assert l1 and not l1[0].certified
+    lam = balanced_truncation(_ct_system(), 3).as_abstraction()
+    assert not [a for a in lam.all_assumptions() if a.name == "l1_impulse_bound"]
 
 
 def test_code_review_refusals_and_defaults():

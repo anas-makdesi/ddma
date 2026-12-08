@@ -18,7 +18,9 @@ relations, as on the Concepts page.)
   ([tran2017order], Sec. 3.1, Def. 3, Prop. 1), continuous time. Their error bound is
   :math:`\\varepsilon_i = e_{1,i} + e_{2,i}` with :math:`e_1` from Thm. 1 (initial states) and
   :math:`e_2` from Thm. 3 (inputs, :math:`2 \\sum_{j > k} (2j - 1) \\sigma_j \\|u\\|_\\infty`,
-  quoted there from Obinata and Anderson; ddma did not read that source).
+  quoted there from Obinata and Anderson; ddma did not read that source and uses by default
+  the larger published constant :math:`4j - 3` of Lam and Anderson 1992 [lam1992l1],
+  Cor. 3.1).
   :func:`tran2017_bound` implements it, with Thm. 1 **corrected**: the printed statement
   lacks a square root that its proof and Table 4 have (literature errata).
 - Which relation the bound gives: a peak (all-time) bound with shared inputs makes the
@@ -68,6 +70,7 @@ __all__ = [
 ]
 
 TRAN = "tran2017order"
+LAM = "lam1992l1"
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -488,7 +491,7 @@ def _decay(A):
 
 def peak_error_bound(
     bt: BalancedTruncation, X0=None, U=None, *, method: str = "auto", rtol: float = 1e-9,
-    max_steps: int = 1_000_000,
+    max_steps: int = 1_000_000, constant: str = "lam1992",
 ) -> PeakErrorBound:  # fmt: skip
     """A bound :math:`\\varepsilon` with :math:`|y_i(t) - y_{r,i}(t)| \\le \\varepsilon_i` for every
     time, every input with values in the box ``U`` (shared by both systems) and every initial
@@ -519,15 +522,17 @@ def peak_error_bound(
       :math:`K` grows until the rest is below ``rtol`` times the bound (it is always added,
       so ``rtol`` only affects tightness).
     - ``"tran2017"`` (continuous time; the default there): [tran2017order]
-      :math:`\\varepsilon_i = e_{1,i} + e_2` with Thm. 3, :math:`e_2 = 2 \\sum_{j > k} (2j - 1)
-      \\sigma_j \\|u\\|_\\infty`, and Thm. 1 corrected (square root, see :func:`tran2017_bound`).
+      :math:`\\varepsilon_i = e_{1,i} + e_2` with Thm. 3, :math:`e_2 = 2 \\sum_{j > k} (4j - 3)
+      \\sigma_j \\|u\\|_\\infty` by default (the :math:`L_1` constant of [lam1992l1];
+      ``constant="tran2017"`` gives Tran's printed :math:`2j - 1`), and Thm. 1 corrected
+      (square root, see :func:`tran2017_bound`).
       Here :math:`\\|u\\|_\\infty` is the largest Euclidean norm of a point of ``U``
       (conservative: Tran et al. do not say which vector norm).
     """
     if method == "auto":
         method = "tran2017" if bt.continuous else "exact_sum"
     if method == "tran2017":
-        return tran2017_bound(bt, X0, U)
+        return tran2017_bound(bt, X0, U, constant=constant)
     if method != "exact_sum":
         raise ValueError("method must be 'auto', 'exact_sum' or 'tran2017'")
     if bt.continuous:
@@ -635,13 +640,26 @@ def error_range(bt: BalancedTruncation, X0=None, U=None, *, steps: int):
     return linear_output_range(Ab, Bb, Cb, X0, U, int(steps), T=M)
 
 
-def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
+def tran2017_bound(
+    bt: BalancedTruncation, X0=None, U=None, *, constant: str = "lam1992"
+) -> PeakErrorBound:
     """The a priori bound of [tran2017order] for a continuous-time balanced truncation:
     :math:`\\varepsilon_i = e_{1,i} + e_2` with
 
-    - Thm. 3: :math:`e_2 = 2 \\sum_{j = k+1}^{n} (2j - 1) \\sigma_j \\, \\|u\\|_\\infty`
-      (the source quotes the impulse-response bound from Obinata and Anderson, not read by
-      ddma), with :math:`\\|u\\|_\\infty` the largest Euclidean norm of a point of ``U``;
+    - Thm. 3: :math:`e_2 = \\|g - g_r\\|_1 \\, \\|u\\|_\\infty`, with
+      :math:`\\|u\\|_\\infty` the largest Euclidean norm of a point of ``U`` and an
+      impulse-response (:math:`L_1`) bound chosen by ``constant``:
+
+      - ``"lam1992"`` (default): :math:`\\|g - g_r\\|_1 \\le 2 \\sum_{j=k+1}^{n} (4j - 3)
+        \\sigma_j` [lam1992l1], Cor. 3.1 and Rem. 3.2 (Hankel singular values counted with
+        multiplicity); the :math:`L_1` norm is of the largest singular value of the impulse
+        response, so it bounds the Euclidean norm of the output error for inputs bounded in the
+        Euclidean norm. Zero Hankel singular values (a non-minimal realization) add nothing:
+        the truncation equals that of a minimal realization [elementary].
+      - ``"tran2017"``: :math:`2 \\sum_{j=k+1}^{n} (2j - 1) \\sigma_j`, as printed in Thm. 3
+        and used for Table 4; Tran et al. quote it from Obinata and Anderson (not read by ddma,
+        and smaller than [lam1992l1]), recorded as the uncertified assumption
+        ``l1_impulse_bound``;
     - Thm. 1, **corrected**: :math:`e_{1,i} = \\|\\bar C_i\\| \\sup_{x_0 \\in X_0}
       \\|\\bar x_0\\|`, :math:`\\bar x_0 = (H x_0, S H x_0)`, :math:`\\bar C = (C H^{-1}, -C_r)`.
       The printed statement has :math:`\\lambda_{max}(\\bar C_i^\\top \\bar C_i) =
@@ -662,7 +680,13 @@ def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
     s = bt.hsv
     j = np.arange(k + 1, n + 1)
     unorm = float(np.linalg.norm(np.maximum(np.abs(U.lo), np.abs(U.hi))))
-    e2 = 2.0 * float(np.sum((2 * j - 1) * s[k:])) * unorm
+    if constant == "lam1992":
+        weights = 4 * j - 3
+    elif constant == "tran2017":
+        weights = 2 * j - 1
+    else:
+        raise ValueError("constant must be 'lam1992' or 'tran2017'")
+    e2 = 2.0 * float(np.sum(weights * s[k:])) * unorm
     p = bt.concrete.C.shape[0]
     if np.all(X0.lo == 0) and np.all(X0.hi == 0):
         e1 = np.zeros(p)
@@ -670,8 +694,24 @@ def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
         e1 = _tran_thm1(bt, X0)
     note = (
         "Tran et al. 2017 Thm. 3 (input part) and Thm. 1 with the square root its proof "
-        "gives (the printed statement lacks it; literature errata)"
+        "gives (the printed statement lacks it; literature errata); L1 constant: "
+        + ("Lam and Anderson 1992, Cor. 3.1" if constant == "lam1992" else "Tran Thm. 3")
     )
+    sources = (Citation(TRAN, "Thm. 1 (corrected: square root), Thm. 3, eq. (4)"),)
+    assumptions = ()
+    if constant == "lam1992":
+        sources += (Citation(LAM, "Cor. 3.1, Rem. 3.2"),)
+    else:
+        assumptions = (
+            Assumption(
+                "l1_impulse_bound",
+                "the impulse-response bound ||g - g_r||_1 <= 2 sum_{j>k} (2j - 1) sigma_j "
+                "behind Thm. 3, quoted by Tran et al. from Obinata and Anderson; not read by "
+                "ddma (Lam and Anderson 1992 prove only the larger 2 sum (4j - 3) sigma_j)",
+                certified=False,
+                source=Citation(TRAN, "Thm. 3 and its proof"),
+            ),
+        )
     return PeakErrorBound(
         epsilon=e1 + e2,
         initial_part=e1,
@@ -680,18 +720,9 @@ def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
         X0=X0,
         U=U,
         truncation=bt,
-        sources=(Citation(TRAN, "Thm. 1 (corrected: square root), Thm. 3, eq. (4)"),),
+        sources=sources,
         note=note,
-        assumptions=(
-            Assumption(
-                "l1_impulse_bound",
-                "the impulse-response bound ||g - g_r||_1 <= 2 sum_{j>k} (2j - 1) sigma_j "
-                "behind Thm. 3, quoted by Tran et al. from Obinata and Anderson; its source "
-                "(constant, MIMO matrix norm) was not read by ddma",
-                certified=False,
-                source=Citation(TRAN, "Thm. 3 and its proof"),
-            ),
-        ),
+        assumptions=assumptions,
     )
 
 

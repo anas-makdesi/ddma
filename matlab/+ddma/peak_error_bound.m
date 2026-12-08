@@ -1,7 +1,7 @@
 function b = peak_error_bound(bt, varargin)
 %PEAK_ERROR_BOUND A bound on |y_i(t) - y_r,i(t)| for every time, input and initial state.
 %   b = ddma.peak_error_bound(bt, 'X0', X0, 'U', U, 'method', 'auto', 'rtol', 1e-9,
-%   'max_steps', 1e6) for bt = ddma.balanced_truncation(T, k): epsilon (one entry per
+%   'max_steps', 1e6, 'constant', 'lam1992') for bt = ddma.balanced_truncation(T, k): epsilon (one entry per
 %   output, row) with |y_i(t) - y_r,i(t)| <= epsilon_i for every time, every input with
 %   values in the box U (shared by both systems) and every x(0) in the box X0 with
 %   x_r(0) = W' x(0). X0 defaults to T's initial set (a bounded box), or {0} when T declares
@@ -17,17 +17,19 @@ function b = peak_error_bound(bt, varargin)
 %     (Ab' P Ab <= rho^2 P) bounds the rest [elementary]; K grows until the rest is below
 %     rtol times the bound (it is always added, so rtol only affects tightness).
 %   - 'tran2017' (continuous time; the default there): ddma.tran2017_bound, Tran et al.
-%     2017 Thm. 3 and Thm. 1 corrected with the square root its proof gives.
+%     2017 Thm. 3 and Thm. 1 corrected with the square root its proof gives; 'constant'
+%     picks the L1 constant ('lam1992', 4j - 3, default; 'tran2017', Tran's 2j - 1).
 %   b: struct with type 'peak_error_bound', epsilon, initial_part, input_part (epsilon =
 %   initial_part + input_part), method, X0, U, steps, tail, sources, results, note,
 %   assumptions, truncation (order and W of bt). Python ddma.reduction.peak_error_bound; docs/methods/tran2017order.md.
-d = struct('X0', [], 'U', [], 'method', 'auto', 'rtol', 1e-9, 'max_steps', 1e6);
+d = struct('X0', [], 'U', [], 'method', 'auto', 'rtol', 1e-9, 'max_steps', 1e6, ...
+    'constant', 'lam1992');
 o = ddma.internal.name_values(d, varargin);
 method = o.method;
 if strcmp(method, 'auto')
     if bt.continuous, method = 'tran2017'; else, method = 'exact_sum'; end
 end
-if strcmp(method, 'tran2017'), b = ddma.tran2017_bound(bt, o.X0, o.U); return, end
+if strcmp(method, 'tran2017'), b = ddma.tran2017_bound(bt, o.X0, o.U, o.constant); return, end
 if ~strcmp(method, 'exact_sum')
     error('ddma:peak_error_bound', 'method must be ''auto'', ''exact_sum'' or ''tran2017''');
 end
