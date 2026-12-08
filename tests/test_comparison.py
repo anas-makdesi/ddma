@@ -1000,6 +1000,19 @@ def test_estimated_bounds_make_the_returned_object_conditional(quick):
         assert g.kind == "conditional" and g.confidence is None
         assert "growth_inequality" in g.assumptions
         assert "R-0008" in g.results and "R-0015" not in g.results
+    # the reach variants attach the records before the controller takes the guarantee
+    reach = [
+        r
+        for r in quick.ok()
+        if r.method.startswith("ddma.symbolic.bounded_derivatives.estimated.")
+        and r.method.endswith(".reach")
+    ]
+    assert reach
+    for r in reach:
+        assert r.guarantee.kind == "conditional" and r.guarantee.confidence is None, r.method
+        assert "growth_inequality" in r.guarantee.assumptions, r.method
+        if ".cells." in r.method:  # no fresh-pair statement is carried to the cell model
+            assert "R-0008" not in r.guarantee.results, r.method
     emb = [r for r in quick.ok() if r.method == "ddma.embedding_envelope"]
     assert all(r.guarantee.relation is None for r in emb)  # no abstraction is built
 

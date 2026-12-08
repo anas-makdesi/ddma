@@ -33,7 +33,7 @@ def _failure_rate(K, beta, n_w_pairs, trials, seed):
 
 def test_confidence_holds_and_is_tight_with_the_matching_only():
     # Matching only: the scenario program is fully supported, so the bound of Campi and
-    # Garatti (2008, Thm. 2.4) is attained: the failure rate is beta, not below it.
+    # Garatti (2008, Thm. 1) is attained: the failure rate is beta, not below it.
     rate, N = _failure_rate(K=200, beta=0.1, n_w_pairs=0, trials=1000, seed=1)
     assert N == 90
     assert 0.07 <= rate <= 0.13

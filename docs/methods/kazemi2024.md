@@ -80,7 +80,7 @@ ddma solves it as $n_x$ linear programs with $n_x + 1$ variables each **[element
 optimum is the same as for the joint program.
 
 **Main results** (paper Thm. 1, Thm. 3, Cor. 1). Thm. 1 combines three results of
-`mohajerinesfahani2015performance`: Thm. 2.2 there (from `campi2008exact`, Thm. 2.4: with
+`mohajerinesfahani2015performance`: Thm. 2.2 there (from `campi2008exact`, Thm. 1: with
 $N \ge N(\zeta, \beta)$ samples the scenario solution violates the constraint with probability
 at most $\zeta$, with confidence $1 - \beta$), Lemma 3.2 (a point that violates with
 probability at most $\zeta$ violates by at most $h(\zeta)$ everywhere, $h$ a uniform level-set
@@ -89,7 +89,7 @@ is $L_d$-Lipschitz uniformly in $\theta \in T$ and $P(B_\rho(d)) \ge \pi(\rho)$ 
 $B_\rho$ the open ball, $\pi$ strictly increasing). Standing hypotheses there: $T$ compact and
 convex; $g$ measurable, convex in $\theta$, bounded in $d$; every scenario program feasible
 with a unique optimiser (`mohajerinesfahani2015performance`, Assumption 2.1;
-`campi2008exact`, Thm. 2.4, where a tie-break rule may select the optimiser). In Sec. IV,
+`campi2008exact`, Thm. 1 and Sec. 2.1, item 5, where a minimum-norm tie-break rule may select the optimiser). In Sec. IV,
 $T$ is the box $[0, \bar\theta]$ (compact, convex) and $g$ is continuous in $d$ on the compact
 $D$. The source paper does not tighten constraints by a margin; applied to
 $g + \gamma$ with $\gamma = h(\zeta)$ (the level-set bound is unchanged by a constant shift), the
