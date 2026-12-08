@@ -1,0 +1,343 @@
+"""The estimated bounded-derivative method with other bound estimators (reach-avoid task).
+
+``ddma.symbolic.bounded_derivatives.estimated.reach`` estimates the Jacobian and disturbance
+bounds as the TAC paper does (Sec. IV). The methods here are the same run with another
+estimator from :mod:`ddma.bound_estimators`, on the same i.i.d. data set (``ctx.data()``),
+grid, input points and grid data, so that only the estimator differs:
+
+- ``...estimated.jacobian_box.reach``: smallest Jacobian box consistent with every pair of a
+  disjoint matching, for the entry's known disturbance bound (set membership);
+- ``...estimated.max_slope.reach``: largest observed slope per output (Lipschitz constant),
+  the entry's known disturbance bound as noise margin;
+- ``...estimated.evt.reach``: extreme-value (reverse Weibull) Lipschitz estimate on near
+  pairs;
+- ``...estimated.cells.reach``: the TAC estimate, with a model that compares each cell only
+  with the grid data inside it (no growth across the grid) (**new, unproven**);
+- ``...estimated.local_w.cells.reach``: as the previous one, with w taken from near pairs
+  only (**new, unproven**).
+
+The first three use the entry's disturbance bound as prior knowledge (as their sources
+assume a known noise bound); the TAC estimate and its local variants do not.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..core import Assumption, Citation, Guarantee, ModelContainment
+from ._builtin import CellSet, _summary
+from ._core import Outcome, register
+from ._knowledge import knowledge
+from ._reach_growth import (
+    BD_COMPLEXITY,
+    FRR_SOURCE,
+    REACH_SOURCE,
+    SUBCELLS,
+    TAC,
+    THESIS,
+    GridReachController,
+    ModelGridAbstraction,
+    _bd_run,
+    _check_pairs,
+    _metrics,
+    _needs_reach,
+    _radius_note,
+    _samples_rng,
+    _setup,
+    _solve,
+)
+
+PREFIX = "ddma.symbolic.bounded_derivatives.estimated"
+BETA = 1e-3
+
+
+def _records(est, m, beta):
+    """Assumption records of a :class:`ddma.bound_estimators.BoundEstimate`."""
+    eps = est.violation(beta)
+    params = {
+        "J_lo": est.J_lo.tolist(),
+        "J_hi": est.J_hi.tolist(),
+        "w": est.w.tolist(),
+        "estimator": est.method,
+    }
+    if eps is None:
+        conf, viol = 0.0, 1.0
+        statement = (
+            "the estimated Jacobian and disturbance bounds hold (no probabilistic statement "
+            f"for the {est.method} estimate)"
+        )
+    else:
+        conf, viol = max(0.0, 1.0 - m * beta), min(1.0, m * eps)
+        params.update(n_scenarios=est.n_scenarios, n_decision=est.n_decision, beta=beta)
+        statement = (
+            "a fresh pair of independent samples satisfies the pair inequality the estimate "
+            "was fitted to (scenario statement, Campi and Garatti 2008, Thm. 2.4)"
+        )
+    return (
+        Assumption(
+            "growth_inequality",
+            statement,
+            origin="estimated",
+            parameters=params,
+            certified=False,
+            confidence=conf,
+            violation=viol,
+            source=Citation("campi2008exact", "Thm. 2.4") if eps is not None else None,
+        ),
+    )
+
+
+def _estimate(name, view, ctx):
+    from .. import bound_estimators as be
+    from .. import estimate_derivative_bounds
+
+    Xd, Ud, Xn = ctx.data()
+    Z = np.hstack([Xd, Ud])
+    opts = ctx.budget.options
+    rng = ctx.rng("estimate-bounds")
+    noise = knowledge(view).w_hi
+    if name in ("tac", "local_w"):
+        J_lo, J_hi, w, info = estimate_derivative_bounds(
+            Z, Xn, int(opts.get("n_lp_pairs", 5_000)), int(opts.get("n_w_pairs", 100_000)),
+            rng=rng, w_weight=float(opts.get("w_weight", 50.0)), full_output=True,
+        )  # fmt: skip
+        est = be.BoundEstimate(
+            J_lo, J_hi, w, "tac", "scenario", info["n_scenarios"], 1, "TAC 2024, Sec. IV"
+        )
+        if name == "local_w":
+            est = be.local_disturbance(Z, Xn, J_lo, J_hi, _near_radius(view, ctx, Z), rng=rng)
+        return est, len(Xd)
+    if noise is None:
+        raise ValueError("needs a known disturbance bound")
+    noise = np.maximum(np.asarray(noise, float), -np.asarray(knowledge(view).w_lo, float))
+    if name == "jacobian_box":
+        return be.estimate_jacobian_box(Z, Xn, noise, rng=rng), len(Xd)
+    if name == "max_slope":
+        return be.max_slope_lipschitz(Z, Xn, noise, rng=rng), len(Xd)
+    if name == "evt":
+        return be.evt_lipschitz(Z, Xn, _near_radius(view, ctx, Z), noise, rng=rng), len(Xd)
+    raise ValueError(name)
+
+
+def _near_radius(view, ctx, Z):
+    """Per-coordinate radius of the near pairs: the grid's cell widths in x (option
+    ``near_radius_x``, a factor, default 1) and a quarter of the spacing of the input
+    points in u (option ``near_radius_u``, a factor of the spacing, default 0.25). The
+    cell model compares points under the same input, so pairs with small input steps are
+    the relevant ones; the data rarely hold pairs with equal inputs."""
+    _X, Xp, inputs = _setup(view, ctx)
+    opts = ctx.budget.options
+    widths = np.array([e[1] - e[0] for e in Xp.edges])
+    du = []
+    for j in range(inputs.shape[1]):
+        v = np.unique(inputs[:, j])
+        du.append(np.min(np.diff(v)) if len(v) > 1 else np.ptp(Z[:, Xp.ndim + j]) or 1.0)
+    return np.concatenate(
+        [
+            float(opts.get("near_radius_x", 1.0)) * widths,
+            float(opts.get("near_radius_u", 0.25)) * np.asarray(du),
+        ]
+    )
+
+
+class CellConeModel:
+    """Successor bounds of each (cell, input point) from the grid data inside the cell only:
+    upper_i = min over the cell's data k of r_k,i + 2 w_i + max over the cell of the cone
+    J_hi_i (x - x_k)^+ + J_lo_i (x - x_k)^- (thesis Ch. 3, eqs. 3.10-3.11, restricted to the
+    cell; the input is the same point, so only the x columns enter; 2 w_i because both
+    the data point and the successor carry a disturbance in [-w_i, w_i], as theta = w_hi -
+    w_lo of the growth model). Only pairs within one
+    cell are used, so the bounds need the estimate to hold for near pairs only [elementary;
+    the restriction is new]."""
+
+    assumption_records = ()
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Containment of every successor in the cell's box, if the estimated bounds hold for
+        pairs within one cell."""
+        return Guarantee(
+            ModelContainment(),
+            assumptions=tuple(self.assumption_records),
+            sources=(Citation(THESIS, "Ch. 3, eqs. (3.10)-(3.11)"),),
+            note="cones of the data inside each cell only [elementary, restriction new]",
+        )
+
+
+def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
+    """:class:`ModelGridAbstraction` from :class:`CellConeModel` bounds (see there).
+
+    ``samples``: :func:`ddma.growth_bound.growth_bound_samples` tuples (cell q, points,
+    centre, input p, successors, centre successor)."""
+    from ..core import FinitePointPartition
+    from ..core.relations import CellInputs, CellMembership, Relation
+
+    n = Xp.ndim
+    Jl, Jh = np.asarray(J_lo, float)[:, :n], np.asarray(J_hi, float)[:, :n]
+    w = np.asarray(w, float)
+    n_q, n_p = Xp.n_cells, len(inputs)
+    lo = np.full((n_q, n_p, n), -np.inf)
+    hi = np.full((n_q, n_p, n), np.inf)
+    n_data = 0
+    for q, pts, _c, p, succ, _cs in samples:
+        cl, ch = Xp.cell_boxes([q])
+        d_lo, d_hi = cl[0] - pts, ch[0] - pts  # (k, n): offsets to the cell's faces
+        # max/min over the cell of J (x - x_k), per output: sum over coordinates of the
+        # largest/smallest of J_lo, J_hi times the two face offsets
+        cand = np.stack(
+            [
+                Jl[None] * d_lo[:, None],
+                Jh[None] * d_lo[:, None],
+                Jl[None] * d_hi[:, None],
+                Jh[None] * d_hi[:, None],
+            ],
+            axis=0,
+        )  # fmt: skip  (4, k, m, n)
+        up = (succ + 2 * w + cand.max(axis=0).sum(axis=-1)).min(axis=0)
+        dn = (succ - 2 * w + cand.min(axis=0).sum(axis=-1)).max(axis=0)
+        lo[q, p], hi[q, p] = dn, up
+        n_data += len(pts)
+    lo_g = np.array([e[0] for e in Xp.edges])
+    widths = np.array([e[1] - e[0] for e in Xp.edges])
+    shape = np.asarray(Xp.shape)
+    enabled = np.all(np.isfinite(lo) & np.isfinite(hi) & (lo <= hi), axis=-1)
+    enabled &= np.all(lo >= X.lo, axis=-1) & np.all(hi <= X.hi, axis=-1)
+    tol = 1e-9 * widths
+    with np.errstate(invalid="ignore"):
+        f = np.ceil((lo - lo_g - tol) / widths - 1)
+        g = np.floor((hi - lo_g + tol) / widths)
+    f = np.where(np.isfinite(f), f, 0).astype(np.int64)
+    g = np.where(np.isfinite(g), g, 0).astype(np.int64)
+    first = np.clip(f, 0, shape - 1).astype(np.int32)
+    last = np.clip(g, 0, shape - 1).astype(np.int32)
+    relation = Relation(
+        "feedback_refinement",
+        "concrete",
+        None,
+        witness=CellMembership(Xp),
+        interface=CellInputs(FinitePointPartition(inputs)),
+    )
+    abst = ModelGridAbstraction(
+        Xp, FinitePointPartition(inputs), enabled, first, last, CellConeModel(), relation
+    )
+    abst.box_lo, abst.box_hi = lo, hi
+    abst.radius = (hi - lo) / 2
+    abst.n_data = n_data
+    return abst
+
+
+def _run(name, cells, view, ctx):
+    from ..core._views import default_model_assumptions
+    from ..growth_bound import growth_bound_samples
+
+    est, n_iid = _estimate(name, view, ctx)
+    beta = float(ctx.budget.options.get("beta", BETA))
+    records = _records(est, view.n_x, beta)
+    if cells:
+        X, Xp, inputs = _setup(view, ctx)
+        _check_pairs(Xp, inputs, ctx, "bounded_derivatives")
+        k = int(ctx.budget.options.get("subcells", SUBCELLS))
+        samples = growth_bound_samples(view.simulate, Xp, inputs, k, _samples_rng(ctx))
+        abst = cell_cone_abstraction(X, Xp, inputs, samples, est.J_lo, est.J_hi, est.w)
+        abst.model.assumption_records = records
+        ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+        n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
+    else:
+        abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w)
+        given = default_model_assumptions(abst.model)
+        keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
+        abst.model.assumption_records = records + keep
+    eps = est.violation(beta)
+    notes = (
+        f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions ({est.source}); "
+        + (
+            f"scenario statement with N = {est.n_scenarios} pairs, d = {est.n_decision}: "
+            f"violation <= {eps:.3g} per output at confidence 1 - {beta:g}"
+            if eps is not None
+            else f"no finite-sample statement ({est.guarantee})"
+        ),
+        "w = "
+        + ", ".join(f"{v:.3g}" for v in est.w)
+        + "; "
+        + _radius_note(abst.radius, abst.enabled),
+        "worst-case claim conditional on the estimated bounds",
+    )
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim + n_iid),
+        "winning cells", notes,
+    )  # fmt: skip
+
+
+VARIANTS = {
+    # registered name suffix: (estimator, cell model, sources, description, applies needs)
+    "jacobian_box": (
+        "jacobian_box", False,
+        [Citation("milanese2004set", "Thm. 1"), Citation("jin2022datadriven", "Eq. (17)"),
+         Citation(TAC, "Eq. (32)")],
+        "smallest Jacobian box consistent with a disjoint matching of the i.i.d. data, for "
+        "the entry's known disturbance bound (set membership)", ("noise",),
+    ),
+    "max_slope": (
+        "max_slope", False,
+        [Citation("jin2020datadriven", "Eq. (12)"), Citation("calliess2020lazily", "Eq. (1)"),
+         Citation("alanwar2023datadriven", "Rem. 9")],
+        "Lipschitz constant per output = largest observed slope (noise margin removed), "
+        "Jacobian box +-L", ("noise",),
+    ),
+    "evt": (
+        "evt", False,
+        [Citation("wood1996estimation", "the reverse Weibull estimate (as cited by Kazemi et al. 2024, Sec. IV-C)"), Citation("kazemi2024datadriven", "Alg. 2")],
+        "Lipschitz constant per output by a reverse Weibull fit of batch maxima of slopes "
+        "of near pairs, Jacobian box +-L", ("noise",),
+    ),
+    "cells": (
+        "tac", True, [Citation(TAC, "Sec. IV, Prop. 9")],
+        "TAC estimate; model from the grid data inside each cell only (new, unproven)", (),
+    ),
+    "local_w.cells": (
+        "local_w", True, [Citation(TAC, "Sec. IV, Eq. (33)")],
+        "TAC Jacobian bounds, w from near pairs only; model from the grid data inside each "
+        "cell only (new, unproven)", (),
+    ),
+}  # fmt: skip
+
+
+def _applies(needs):
+    base = _needs_reach()
+
+    def applies(view):
+        why = base(view)
+        if why is None and "noise" in needs and knowledge(view).w_hi is None:
+            return "needs a known disturbance bound (prior knowledge of these estimators)"
+        return why
+
+    return applies
+
+
+def _register(suffix, spec):
+    est, cells, sources, desc, needs = spec
+
+    @register(
+        f"{PREFIX}.{suffix}.reach",
+        task="reach_avoid",
+        applies=_applies(needs),
+        sources=[*sources, Citation(THESIS, "Ch. 3, approach 4"), FRR_SOURCE, REACH_SOURCE],
+        parameters={
+            "bounds": desc,
+            "data": "bounds from the entry's i.i.d. data (budget n_data); model from the "
+            "Ajeleye run's grid data, as ddma.symbolic.bounded_derivatives.reach",
+            "options": "beta (1e-3); near_radius_x (1 cell width), near_radius_u (0.25 of the "
+            "input spacing)",
+        },
+        description=f"as {PREFIX}.reach, bounds: {desc}",
+        access="simulator",
+        complexity=BD_COMPLEXITY,
+    )
+    def _method(view, ctx):
+        return _run(est, cells, view, ctx)
+
+    return _method
+
+
+for _suffix, _spec in VARIANTS.items():
+    _register(_suffix, _spec)
