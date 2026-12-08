@@ -32,7 +32,7 @@ x \\in [\\underline x, \\overline x]\\}`, :math:`T_{emb} \\preceq_{AS} T_c` with
 inclusion; controlled invariant sets of the embedding give controlled invariant sets of the
 concrete system (Prop. 2). The source proves this without disturbances and in discrete time;
 with a disturbance set, and for the continuous-time embedding sampled with period
-:math:`\\tau`, ddma marks the relation new, unproven (R-0034).
+:math:`\\tau`, the relation is ddma's own result R-0034 (new, reviewed).
 
 Inclusion functions (:class:`InclusionFunction`):
 
@@ -1049,7 +1049,7 @@ class EmbeddingSystem:
             note=(
                 "IFAC 2026 Prop. 1 is stated in discrete time without disturbance; with a "
                 "disturbance set or for the sampled continuous-time embedding the relation is "
-                "new, unproven (R-0034)"
+                "new, reviewed (R-0034)"
                 if new
                 else "IFAC 2026 Def. 1, Def. 3, Prop. 1: inclusion property gives the relation"
             ),
