@@ -42,6 +42,7 @@ Command line: ``python -m ddma.comparison --help``.
 from . import (  # noqa: F401
     _bound_estimators,
     _builtin,
+    _embedding,
     _jacobian_image,
     _mixed_monotone,
     _reach_growth,

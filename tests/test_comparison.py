@@ -130,6 +130,9 @@ OK_RUNS = {
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,
+    # model track (immrax embedding systems): the five bounded safety entries
+    "ddma.embedding.natural": 5,
+    "ddma.embedding.jacobian": 5,
     "ddma.monotone_envelope": 1,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
