@@ -863,6 +863,19 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
             )
 
 
+def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
+    """Approximate simulation through a simulation function (Girard and Pappas 2009,
+    Def. 1-2): the shared conditions, the abstract system on the left, a distance as output
+    match."""
+    _generic_check(concrete, abstract, relation)
+    if relation.left != "abstract":
+        raise RelationError(
+            "simulation_function: the abstract system is simulated (left = 'abstract')"
+        )
+    if not isinstance(relation.output_match, Distance):
+        raise RelationError("simulation_function compares outputs by a distance")
+
+
 def _not_implemented(key: str, when: str):
     def check(concrete, abstract, relation):
         raise NotImplementedError(
@@ -920,6 +933,7 @@ _CHECKS = {
         "stochastic_simulation", "lifting and measurable interface; roadmap M4"
     ),
     "behaviour_inclusion": _not_implemented("behaviour_inclusion", "behaviours; roadmap M5"),
+    "simulation_function": _check_simulation_function,
 }
 _COMPOSE = {"alternating_simulation": _compose_alternating}
 

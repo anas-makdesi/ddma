@@ -18,6 +18,7 @@ grid-free-verification
 tran2017order
 reduced-control
 girard2007constrained
+girard2009hierarchical
 ajeleye2023
 kazemi2024
 bound-estimators

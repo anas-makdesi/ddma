@@ -189,6 +189,9 @@ OK_RUNS = {
     "ddma.reduced_control.measured_plan": 3,
     "ddma.reduced_control.bt.k2.measured": 3,
     "ddma.reduced_control.bt.k3.measured": 3,
+    # Girard-Pappas 2009 invariant-subspace abstraction with the measuring interface
+    "ddma.hierarchical_control.invariant.k2.measured": 3,
+    "ddma.hierarchical_control.invariant.k3.measured": 3,
 }
 
 

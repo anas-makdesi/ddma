@@ -38,6 +38,13 @@ Methods (model track):
   error and of the feedback part of the input and cell-input pairs restricted so that the input
   stays in ``U`` (R-0038). ``K``: discrete-time LQR gain, output weight
   ``options["lqr_weight"]`` (default 10).
+- ``ddma.hierarchical_control.invariant.k<r>.measured`` (r = 2, 3): as
+  ``bt.k<r>.measured``, but the reduced model is the abstraction of [girard2009hierarchical]
+  Sec. 4.3 and Thm. 4: an :math:`A`-invariant subspace of dimension r (the most dominant
+  modes) that complements :math:`\\ker C`, so the abstract model is the exact restriction of
+  the plant and the matching condition holds with :math:`Q = 0`
+  (:func:`ddma.hierarchical_control.invariant_reduction`); same interface and exact ranges
+  (R-0038).
 - ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
   Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
   :math:`K (x_k - \\hat x_k)` on the measured deviation from the nominal run; output and input
@@ -573,3 +580,94 @@ def _register_measured(order: int):
 
 for _r in (2, 3):
     _register_measured(_r)
+
+
+def _register_invariant(order: int):
+    @register(
+        f"ddma.hierarchical_control.invariant.k{order}.measured",
+        task=TASK,
+        applies=_single_input,
+        sources=(
+            Citation("girard2009hierarchical", "Sec. 4.3, Thm. 4 (abstraction map), Thm. 2"),
+            Citation("makdesi2023thesis", "Sec. 3.1.2"),
+            GP09_ITF,
+        ),
+        parameters={
+            "order": order,
+            "abstraction map": "A-invariant subspace of the most dominant modes (Q = 0)",
+            "cells per axis": f"options['cells_k{order}']",
+            "inputs": f"{N_INPUTS} evenly spaced abstract inputs in the part of U left after "
+            "the feedback margin",
+            "controller": "abstract model as memory, plant state measured at every step "
+            "through the interface (R-0038)",
+            "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
+        },
+        description=f"Girard-Pappas 2009 abstraction: an A-invariant subspace of dimension "
+        f"{order} complementing ker C (the abstract model is the exact restriction of the "
+        "plant to it); plant measured at every step through the interface; specification "
+        "shrunk by the exact per-step error range (R-0038); finite-horizon synthesis on a grid "
+        "of the abstract model (bounded-derivative box images)",
+        access="model",
+        complexity=Complexity(
+            (
+                ComplexityStep("abstraction map", "O(n_x^3)", None, "derived: eigendecomposition"),
+                ComplexityStep(
+                    "ranges", "O(N (p + m + r) (n_x + r)^2)", None, "derived: N products"
+                ),
+                ComplexityStep(
+                    "synthesis",
+                    "O(N K^r P 2^r)",
+                    None,
+                    "derived: K cells per axis, P input points, one summed-area query per pair",
+                ),
+            )
+        ),
+    )
+    def run(view, ctx):
+        from ..hierarchical_control import invariant_reduction
+        from ..reduced_control import control_through_reduction_measured
+
+        s = view.system
+        N = horizon_steps(view)
+        k = int(ctx.budget.options.get(f"cells_k{order}", 40 if order == 2 else 16))
+        U = view.sets["U"]
+        W = view.sets["W"]
+        model = invariant_reduction(s, order, 0.5 * (U.lo + U.hi), 0.5 * (W.lo + W.hi))
+        res = control_through_reduction_measured(
+            s,
+            view.sets["X0"],
+            U,
+            W,
+            view.spec.sets["safe_output"],
+            N,
+            order=order,
+            cells=(k,) * order,
+            inputs=N_INPUTS,
+            lqr_weight=float(ctx.budget.options.get("lqr_weight", 10.0)),
+            model=model,
+        )
+        elo, ehi = res.error
+        glo, ghi = res.info["feedback_range"]
+        width = float(np.max(np.maximum(-elo, ehi)))
+        margin = float(np.max(np.maximum(-glo[:N], ghi[:N]))) if N else 0.0
+        return Outcome(
+            _summary(res.guarantee),
+            result=res,
+            metrics={
+                "representation_size": res.abstraction.n_states,
+                "largest_error": width,
+                "input_margin": margin,
+                "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
+            },
+            representation="cells of the abstract model's grid, plus a feedback gain",
+            notes=(
+                f"largest per-step output error {width:.3g}, input margin for the feedback "
+                f"{margin:.3g}",
+            ),
+        )
+
+    return run
+
+
+for _r in (2, 3):
+    _register_invariant(_r)

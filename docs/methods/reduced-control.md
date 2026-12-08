@@ -111,6 +111,13 @@ constraint tightened by 1e-9 and accept a plan only if it meets the untightened 
 exactly. The 6-step results do not change; on 24 steps the old code missed about a quarter of the
 certifiable test points.
 
+**Other reduced models.** {func}`~ddma.reduced_control.control_through_reduction_measured`
+accepts any {class}`~ddma.reduced_control.ReducedModel` (argument `model`). The
+$A$-invariant abstraction of Girard and Pappas 2009, Sec. 4.3
+({func}`ddma.hierarchical_control.invariant_reduction`) is registered as
+`ddma.hierarchical_control.invariant.k<r>.measured`; results on the
+[method page](girard2009hierarchical.md).
+
 ## Full-state comparison
 
 {func}`~ddma.reduced_control.full_state_horizon` runs the same synthesis on a grid of the full
