@@ -1,8 +1,11 @@
 Sec. 5 robot y''' = u: Thm. 4 with P^T = [I 0 0]: F = [[0.0, 0.0], [0.0, 0.0]], Q = [[0.0, 0.0], [0.0, 0.0]], H = I: True, image of G = R^2 (paper w' = v)
   general chain (roots -1, -2, -3), lambda = -1: F = lambda I: True, Q = 0: True
-Paper's interface (17), K = [52.0 52.3 13.3], R = 26 fixed: checked M with gamma <= 2.128 from rate 0.750 (gain 2.061); smallest gain 1.477 at rate 1.200
-  same K, Prop. 1 R (lyapunov): gain 0.754 at rate 1.430, R = 34.12; nu for gamma = 0.5: 0.664 (paper 0.235)
-  same K, Prop. 1 R (sdp): gain 0.726 at rate 1.430, R = 35.25; nu for gamma = 0.5: 0.689 (paper 0.235)
-Fig. 2-3 (ddma's polyline, nu = 0.235): max ||y - w|| = 0.119 <= gamma(nu) = 0.484 (paper: bound 0.5, 'quite tight')
-  steady ||y - w|| on a straight leg under (17): |26.0 - 52.3| nu / 52.0 = 0.119 (Fig. 3 of the paper: about 0.3-0.47 on its legs)
-Prop. 2: ||u||_inf <= 418.67; largest input in the run 8.09
+Paper's interface (17) as printed, K = [52.0 52.3 13.3], R = 26 fixed: checked M with gamma <= 2.128 from rate 0.500 (gain 2.011); smallest gain 0.731 at rate 1.450
+  (17) with 52.0 and 13.3 swapped, R = 26 fixed: smallest gain 2.030 at rate 0.500 (<= 2.128: True; 1/lambda bound: 2.000)
+  printed K, Prop. 1 R (lyapunov): gain 0.754 at rate 1.430, R = 34.12; nu for gamma = 0.5: 0.664 (paper 0.235; for the printed K only)
+  printed K, Prop. 1 R (sdp): gain 0.726 at rate 1.430, R = 35.25; nu for gamma = 0.5: 0.689 (paper 0.235; for the printed K only)
+Fig. 2-3 (printed gains, ddma's polyline, nu = 0.235): poles -6.38+0.00i, -5.41+0.00i, -1.51+0.00i; steady ||y - w|| on a leg 0.119; max ||y - w|| = 0.119 <= gamma(nu) = 0.174 (sdp M, R = 26)
+  Prop. 2: ||u||_inf <= 103.31; largest input in the run 8.09
+Fig. 2-3 (swapped gains, ddma's polyline, nu = 0.235): poles -50.98+0.00i, -0.51-0.02i, -0.51+0.02i; steady ||y - w|| on a leg 0.465; max ||y - w|| = 0.465 <= gamma(nu) = 0.491 (sdp M, R = 26)
+  Prop. 2: ||u||_inf <= 6497.47; largest input in the run 6.40
+  Fig. 3 of the paper: legs at about 0.41-0.465, dips 0.31-0.33

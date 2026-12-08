@@ -42,7 +42,7 @@ Design of :math:`K, M, \\lambda` (the source's Lemma 1 and LMIs (6)-(7); "the mi
 "lyapunov"`` takes an LQR gain (or the given ``K``) and one Lyapunov equation
 (:func:`ddma.certificates.quadratic_decay_certificate`) at several rates and keeps the smallest
 :math:`\\gamma`; ``method="sdp"`` solves (6)-(7) in :math:`\\bar M = M^{-1}`, :math:`\\bar K =
-K \\bar M` together with :math:`R` and the Schur form of
+K \\bar M` together with :math:`R` (fixed when given) and the Schur form of
 :math:`\\|\\sqrt M (BR - PG)\\|^2 \\le t` (``[[t I, (BR - PG)^T], [BR - PG, \\bar M]] >= 0``),
 minimising :math:`t` at each rate (with ``K`` given, :math:`\\bar K = K \\bar M` is linear in
 :math:`\\bar M`); optionally :math:`\\|K\\sqrt{M^{-1}}\\| \\le` ``input_gain`` (Prop. 2's factor;
@@ -78,16 +78,7 @@ from .certificates import (
 )
 from .core.abstractions import Abstraction, Method
 from .core.guarantees import Assumption, Citation, ErrorBound, Guarantee, RelationHolds
-from .core.relations import (
-    Distance,
-    Precision,
-    Relation,
-    RelationError,
-    RelationKind,
-    _generic_check,
-    register_relation_kind,
-    relation_kinds,
-)
+from .core.relations import Distance, Precision, Relation
 from .core.sets import Box
 from .core.statespace import LinearSystem
 from .core.timedomain import is_continuous_time
@@ -110,47 +101,6 @@ __all__ = [
 GP09 = "girard2009hierarchical"
 #: relative tolerance of the linear matrix equations (8)-(9) and of Lemmas 2-3
 EQ_TOL = 1e-9
-
-# ----------------------------------------------------------------------------- relation kind
-
-
-def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
-    """Side conditions of an approximate simulation through a simulation function
-    (`girard2009hierarchical` Def. 1-2): the shared ones, an interface, a metric output match,
-    the abstract system on the left."""
-    _generic_check(concrete, abstract, relation)
-    if relation.left != "abstract":
-        raise RelationError(
-            "simulation_function: the abstract system is simulated (left = 'abstract')"
-        )
-    if not isinstance(relation.output_match, Distance):
-        raise RelationError("simulation_function compares outputs by a distance")
-
-
-if "simulation_function" not in relation_kinds():
-    register_relation_kind(
-        RelationKind(
-            key="simulation_function",
-            symbol="\\hat\\Sigma \\preceq_{V} \\Sigma",
-            usual_left="abstract",
-            transfers={"abstract": frozenset({"control"}), "concrete": frozenset()},
-            start="initial_states",
-            output_condition=True,
-            needs_interface=True,
-            sources=(Citation(GP09, "Def. 1, Def. 2, Thm. 1"),),
-            check=_check_simulation_function,
-            transfer_conditions=(
-                "the abstract system on the left: every abstract run whose input satisfies "
-                "||u_hat||_inf <= nu, joined with the concrete system through the interface, "
-                "keeps the outputs within max(V(x_hat(0), x(0)), gamma(nu)) at all times "
-                "(girard2009hierarchical Thm. 1). A specification met by the abstract output "
-                "with robustness margin epsilon (the precision) is met by the concrete output; "
-                "the abstract controller must keep ||u_hat||_inf <= nu"
-            ),
-            results=("R-0041",),
-        )
-    )
-
 
 # ----------------------------------------------------------------------------- records
 
@@ -533,13 +483,48 @@ def _lqr_ct(A, B, C, weight=10.0):
     return -(B.T @ X)
 
 
-def _design_sdp(A, B, C, P, G, rate, K=None, input_gain=None, margin=1e-7):
+def _solve(prob, var):
+    import cvxpy as cp
+
+    for s in [s for s in ("CLARABEL", "SCS") if s in cp.installed_solvers()]:
+        try:
+            prob.solve(solver=s)
+        except Exception:  # solver failure: try the next one
+            continue
+        if prob.status in ("optimal", "optimal_inaccurate") and var.value is not None:
+            return 0.5 * (var.value + var.value.T)
+    return None
+
+
+def _design_sdp_primal(Acl, C, Y, rate, K, input_gain, margin):
+    """K and R given: minimise t with Y^T M Y <= t I, (4), (5) in M (linear)."""
+    import cvxpy as cp
+
+    n = Acl.shape[0]
+    M = cp.Variable((n, n), symmetric=True)
+    t = cp.Variable()
+    q = Y.shape[1]
+    cons = [
+        M - C.T @ C >> margin * np.eye(n),
+        Acl.T @ M + M @ Acl + 2 * rate * M << -margin * np.eye(n),
+        Y.T @ M @ Y << t * np.eye(q),
+    ]
+    if input_gain is not None:  # K M^{-1} K^T <= g^2 I  <=>  [[g^2 I, K], [K^T, M]] >= 0
+        m = K.shape[0]
+        cons.append(cp.bmat([[float(input_gain) ** 2 * np.eye(m), K], [K.T, M]]) >> 0)
+    Mv = _solve(cp.Problem(cp.Minimize(t), cons), M)
+    return None if Mv is None else (Mv, K)
+
+
+def _design_sdp(A, B, C, P, G, rate, K=None, input_gain=None, margin=1e-7, R=None):
     import cvxpy as cp
 
     n, m = B.shape
     q = G.shape[1]
+    if K is not None and R is not None:  # both fixed: the problem is linear in M itself
+        return _design_sdp_primal(A + B @ K, C, B @ R - P @ G, rate, K, input_gain, margin)
     Mb = cp.Variable((n, n), symmetric=True)
-    R = cp.Variable((m, q))
+    R = cp.Variable((m, q)) if R is None else R  # a given R stays fixed
     t = cp.Variable()
     Kb = cp.Variable((m, n)) if K is None else K @ Mb
     k = C.shape[0]
@@ -765,7 +750,7 @@ def simulation_function(
                 continue
             f = build(Kc, cert.M, lam, "lyapunov")
         else:
-            out = _design_sdp(A, B, C, P, G, lam, K=K, input_gain=input_gain)
+            out = _design_sdp(A, B, C, P, G, lam, K=K, input_gain=input_gain, R=R_given)
             if out is None:
                 continue
             f = build(out[1], out[0], lam, "sdp")

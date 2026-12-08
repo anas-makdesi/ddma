@@ -46,8 +46,11 @@ the relation kind `simulation_function` (abstract system on the left, interface
 {class}`~ddma.hierarchical_control.LinearInterface`, Euclidean output distance, witness the
 level set $\{V \le \varepsilon\}$), which transfers **control**: an abstract controller that
 keeps $\|\hat u\| \le \nu$ and meets a specification with margin
-$\varepsilon = \max(V_0, \gamma(\nu))$ gives a concrete controller that meets it. The kind is
-registered by the module ({func}`ddma.core.register_relation_kind`; the registry is open).
+$\varepsilon = \max(V_0, \gamma(\nu))$ gives a concrete controller that meets it. The interface reads the
+full concrete state, the refined controller runs the abstract system (and its controller) as
+memory, and the initial pair must satisfy $V(\hat x(0), x(0)) \le v_0$; the kind's
+`transfer_conditions` say so. It is a built-in kind (`relation_kinds.json`, shared with
+MATLAB).
 
 ## Linear systems (Thm. 2, Prop. 1-2)
 
@@ -67,8 +70,9 @@ LQR gain (or a given $K$) and one Lyapunov equation at each of several rates, sm
 $\gamma$ kept. `method="sdp"` (CVXPY): the source's LMIs (6)-(7) in $\bar M = M^{-1}$,
 $\bar K = K\bar M$, together with $R$ and a Schur-complement bound on
 $\|\sqrt M(BR - PG)\|^2$, minimised at each rate; optionally a bound on Prop. 2's factor
-$\|K\sqrt{M^{-1}}\|$ (without it the optimum drives $K$ to very high gains, since
-$\gamma \ge \|CPG\|/\lambda$ and only $\lambda$ is limited). Every result is re-checked by
+$\|K\sqrt{M^{-1}}\|$ (without it the optimum drives $K$ to very high gains: by (4),
+$\gamma \ge \|C(BR - PG)\|/\lambda$, which is $\|CPG\|/\lambda$ when $CB = 0$, so only
+$\lambda$ limits it). Every result is re-checked by
 eigenvalues after Prop. 1 sets $R$: the design never enters the guarantee (R-0041).
 
 ## Choosing the abstraction (Sec. 4, Thm. 4)
@@ -126,19 +130,27 @@ harness: no continuous-time control task exists yet.
   $F = \lambda I$ (checked with roots $-1, -2, -3$).
 - **The paper's interface (17)** ($K = -[52.0\ 52.3\ 13.3]$, $R = 26.0$, $\gamma(\nu) =
   2.128\nu$; $M$ and $\lambda$ not printed): ddma finds a checked $M$ for this $K$ and $R$ with
-  $\gamma \le 2.128$ (gain 2.061 at rate 0.75), so the printed numbers agree with Thm. 2.
-- **Same $K$, Prop. 1 $R$:** gain 0.754 (Lyapunov) and 0.726 (SDP) instead of 2.128, so
-  $\gamma(\nu) = 0.5$ allows $\nu = 0.69$ instead of 0.235.
-- **Fig. 2-3:** the corridor is not printed; ddma drives the abstract robot along its own
-  polyline at $\nu = 0.235$. The largest $\|y - w\|$ is 0.119, below the bound. On every
-  straight leg (17) settles at $\|y - w\| = |26.0 - 52.3|\,\nu / 52.0 = 0.119$ whatever the
-  corridor, but the paper's Fig. 3 shows 0.3-0.47 on its legs: the figure cannot come from
-  (17) with $\nu = 0.235$ (literature erratum 70, minor; the theorem and the bound are not
-  affected).
+  $\gamma \le 2.128$ (gain 2.011 at rate 0.5), so the printed numbers agree with Thm. 2.
+- **Fig. 2-3 and a misprint in (17).** The corridor is not printed; ddma drives the abstract
+  robot along its own polyline at $\nu = 0.235$. On every straight leg (17) as printed settles
+  at $\|y - w\| = |26.0 - 52.3|\,\nu / 52.0 = 0.119$, whatever the corridor, while Fig. 3
+  shows legs at 0.41-0.465 and the text calls the bound 0.5 "quite tight". With the gains on
+  $y - w$ and $y''$ **swapped** (52.0 and 13.3; found by the independent math review) the legs
+  settle at $|26.0 - 52.3|\,\nu / 13.3 = 0.465$, the closed-loop poles $-0.51 \pm 0.02i$ give
+  the slow recovery seen in Fig. 3, and an SDP with $R = 26$ gives $\gamma(\nu) = 0.491$:
+  "quite tight" indeed. So (17) is most likely misprinted (literature erratum 70, minor;
+  Thm. 1-2 and the bound are not affected).
+- **Prop. 1 with the printed $K$:** gain 0.754 (Lyapunov) and 0.726 (SDP) instead of 2.128.
+  This holds for the printed $K$ only: with the swapped $K$, $\gamma \ge 1/\lambda > 1.96$
+  for every $M$ ($CB = 0$, $\lambda$ below the spectral margin 0.51), so Prop. 1 cannot
+  improve on the paper's design.
+- **Source typos** (no effect on ddma): Thm. 1 "$v: I \to \mathbb R^+$" (should be
+  $\mathbb R^q$); proof of Thm. 4 "$\Pi B(u - BQ\Pi x)$" (should be $u - Q\Pi x$) and
+  "$I_m - P\Pi$" (should be $I_n$).
 
 ## Known issues
 
-- Fig. 3 is inconsistent with the printed interface (17) and $\nu = 0.235$ (see above;
+- (17) is most likely misprinted: the gains 52.0 and 13.3 are transposed (see above;
   literature erratum 70, minor).
 
 ## Complexity

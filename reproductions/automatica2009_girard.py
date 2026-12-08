@@ -10,19 +10,21 @@ Automatica 45(2), 566-571, 2009, Sec. 5, recomputed with ``ddma.hierarchical_con
 2. **The paper's interface (17)**: u = 26.0 v - 13.3 y'' - 52.3 y' - 52.0 (y - w) with
    gamma(nu) = 2.128 nu. The paper prints K and R but not M and lambda. ddma searches M for
    the printed K and R = 26 (fixed): a checked M with gamma <= 2.128 exists (rate and gain
-   printed), so the paper's numbers are consistent with Thm. 2. Prop. 1's R for that M is
-   printed too.
-3. **Tighter gains with the same K**: ddma's SDP over (M, R) at each rate (Prop. 1 R) and the
-   Lyapunov variant. The paper notes the design of gamma is not optimised (Remark 1).
-4. **Fig. 2-3 (illustration)**: the corridor geometry is not printed; ddma drives the abstract
-   robot at speed nu = 0.235 (gamma(nu) = 0.5 with the paper's gain) along a polyline of its
-   own (five legs, four turns) and runs the concrete robot through the paper's interface.
-   The largest ||y - w|| along the run stays below 0.5 (Thm. 1). On a straight leg at speed
-   nu, (17) settles at y - w = (26.0 - 52.3) v / 52.0, so ||y - w|| = 0.119 on every leg,
-   whatever the corridor; the paper's Fig. 3 shows about 0.3-0.47 on its legs, which (17)
-   with nu = 0.235 cannot produce (literature erratum, minor: the figure was presumably made
-   with another interface or speed; the theorem and the bound are unaffected).
-5. **Prop. 2**: the bound on ||u||_inf for that run, and the largest input seen.
+   printed), so the printed numbers agree with Thm. 2.
+3. **Prop. 1 R with the same K** (SDP and Lyapunov variants): a much smaller gain, for the
+   printed K only (see item 4).
+4. **Fig. 2-3**: the corridor geometry is not printed; ddma drives the abstract robot at
+   speed nu = 0.235 along a polyline of its own and runs the concrete robot through the
+   interface. On a straight leg at speed nu, (17) as printed settles at
+   ||y - w|| = |26.0 - 52.3| nu / 52.0 = 0.119 whatever the corridor, but Fig. 3 shows legs at
+   0.41-0.465 and the text calls the bound 0.5 "quite tight". With the gains on (y - w) and
+   y'' swapped (52.0 and 13.3; independent math review of ddma PR for this method) the steady
+   error is |26.0 - 52.3| nu / 13.3 = 0.465, the closed loop has the slow poles
+   -0.51 +- 0.02i that match the slow recovery of Fig. 3, and a checked M with
+   gamma <= 2.128 exists near lambda = 0.47 (2.128 = 1/0.47). So (17) is most likely misprinted
+   (52.0 and 13.3 transposed; literature erratum, minor). With the swapped K, gamma >= 1/lambda
+   > 1.96 for every M (CB = 0, M >= C^T C), so Prop. 1 cannot improve on the paper's design.
+5. **Prop. 2**: the bound on ||u||_inf for the run, and the largest input seen.
 
 Run: ``python reproductions/automatica2009_girard.py [--plot FILE]`` (needs CVXPY for items 2-3:
 ``pip install ddma[sdp]``; without it only items 1, 4-5 with the Lyapunov variant run).
@@ -38,7 +40,9 @@ from ddma.certificates import sdp_available
 from ddma.core import Box, ContinuousTime, LinearSystem
 from ddma.hierarchical_control import abstract_system, simulate, simulation_function
 
-PAPER_K = np.array([[-52.0, -52.3, -13.3]])  # (17): gains on y - w, y', y''
+PAPER_K = np.array([[-52.0, -52.3, -13.3]])  # (17) as printed: gains on y - w, y', y''
+#: (17) with the gains on y - w and y'' swapped: the reading that reproduces Fig. 3
+SWAPPED_K = np.array([[-13.3, -52.3, -52.0]])
 PAPER_R = 26.0
 PAPER_GAIN = 2.128
 NU = 0.235
@@ -84,11 +88,13 @@ def general_chain():
     return lam, am
 
 
-def paper_interface():
-    """A checked M for the paper's K and R = 26: the smallest gain over rates (SDP)."""
+def paper_interface(K1=PAPER_K, rates=None):
+    """A checked M for the gain row ``K1`` (per axis) and R = 26 fixed: gains over rates
+    (SDP)."""
     s, P, am = robot()
-    K = np.kron(PAPER_K, np.eye(2))
-    rates = np.linspace(0.3, 1.45, 24)
+    K = np.kron(K1, np.eye(2))
+    if rates is None:
+        rates = np.linspace(0.3, 1.45, 24)
     d = simulation_function(
         s, am.system, P, am.Q, K=K, R=PAPER_R * np.eye(2), method="sdp", rates=rates
     )
@@ -150,9 +156,15 @@ def main(argv):
         d, ok = paper_interface()
         lam0, g0 = ok[0] if ok else (float("nan"), float("nan"))
         print(
-            "Paper's interface (17), K = [52.0 52.3 13.3], R = 26 fixed: checked M with "
-            f"gamma <= {PAPER_GAIN} from rate {lam0:.3f} (gain {g0:.3f}); "
+            "Paper's interface (17) as printed, K = [52.0 52.3 13.3], R = 26 fixed: checked M "
+            f"with gamma <= {PAPER_GAIN} from rate {lam0:.3f} (gain {g0:.3f}); "
             f"smallest gain {d.function.gain:.3f} at rate {d.function.rate:.3f}"
+        )
+        ds, oks = paper_interface(SWAPPED_K, rates=np.linspace(0.3, 0.5, 21))
+        print(
+            "  (17) with 52.0 and 13.3 swapped, R = 26 fixed: smallest gain "
+            f"{ds.function.gain:.3f} at rate {ds.function.rate:.3f} "
+            f"(<= {PAPER_GAIN}: {bool(oks)}; 1/lambda bound: {1 / ds.function.rate:.3f})"
         )
     else:
         print("Paper's interface (17): skipped (needs CVXPY)")
@@ -160,36 +172,33 @@ def main(argv):
     for k, dd in t.items():
         f = dd.function
         print(
-            f"  same K, Prop. 1 R ({k}): gain {f.gain:.3f} at rate {f.rate:.3f}, "
+            f"  printed K, Prop. 1 R ({k}): gain {f.gain:.3f} at rate {f.rate:.3f}, "
             f"R = {f.interface.R[0, 0]:.2f}; nu for gamma = 0.5: {0.5 / f.gain:.3f} "
-            f"(paper {NU})"
+            f"(paper {NU}; for the printed K only)"
         )
-    # the run with the paper's interface (given M from the SDP if available, else Lyapunov)
-    if sdp_available():
-        lam_p = ok[0][0]
+    how = "sdp" if sdp_available() else "lyapunov"
+    for name, K1 in (("printed", PAPER_K), ("swapped", SWAPPED_K)):
+        Kf = np.kron(K1, np.eye(2))
+        poles = np.sort_complex(np.linalg.eigvals(s.A[::2, ::2] + s.B[::2, :1] @ K1))
         dp = simulation_function(
-            s, am.system, P, am.Q, K=np.kron(PAPER_K, np.eye(2)), R=PAPER_R * np.eye(2),
-            method="sdp", rate=lam_p,
+            s, am.system, P, am.Q, K=Kf, R=PAPER_R * np.eye(2), method=how,
+            rates=np.linspace(0.1, 0.95, 18) * -poles.real.max(),
         )  # fmt: skip
-    else:
-        dp = t["lyapunov"]
-    r = run_path(dp)
-    err = np.linalg.norm(r["y"] - r["y_hat"], axis=1)
-    bound = dp.function.output_bound(NU)
-    print(
-        f"Fig. 2-3 (ddma's polyline, nu = {NU}): max ||y - w|| = {err.max():.3f} "
-        f"<= gamma(nu) = {bound:.3f} (paper: bound 0.5, 'quite tight')"
-    )
-    steady = abs(PAPER_R - 52.3) * NU / 52.0
-    print(
-        f"  steady ||y - w|| on a straight leg under (17): |26.0 - 52.3| nu / 52.0 = "
-        f"{steady:.3f} (Fig. 3 of the paper: about 0.3-0.47 on its legs)"
-    )
-    ub = dp.function.input_bound(NU)
-    print(
-        f"Prop. 2: ||u||_inf <= {ub:.2f}; largest input in the run "
-        f"{np.linalg.norm(r['u'], axis=1).max():.2f}"
-    )
+        r = run_path(dp)
+        err = np.linalg.norm(r["y"] - r["y_hat"], axis=1)
+        bound = dp.function.output_bound(NU)
+        legs = abs(PAPER_R - 52.3) * NU / -K1[0, 0]
+        print(
+            f"Fig. 2-3 ({name} gains, ddma's polyline, nu = {NU}): poles "
+            + ", ".join(f"{z.real:.2f}{z.imag:+.2f}i" for z in poles)
+            + f"; steady ||y - w|| on a leg {legs:.3f}; max ||y - w|| = {err.max():.3f} "
+            f"<= gamma(nu) = {bound:.3f} ({how} M, R = 26)"
+        )
+        print(
+            f"  Prop. 2: ||u||_inf <= {dp.function.input_bound(NU):.2f}; largest input in the "
+            f"run {np.linalg.norm(r['u'], axis=1).max():.2f}"
+        )
+    print("  Fig. 3 of the paper: legs at about 0.41-0.465, dips 0.31-0.33")
     if plot:
         import matplotlib.pyplot as plt
 
@@ -199,7 +208,7 @@ def main(argv):
         ax[0].set_aspect("equal")
         ax[0].legend()
         ax[1].plot(r["t"], err)
-        ax[1].axhline(bound, color="k", lw=0.8)
+        ax[1].axhline(bound, color="k", lw=0.8)  # last run: swapped gains
         for tt in r["turn_times"]:
             ax[1].axvline(tt, color="grey", lw=0.5)
         ax[1].set_xlabel("t")

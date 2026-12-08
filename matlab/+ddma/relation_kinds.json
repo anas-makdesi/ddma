@@ -198,6 +198,32 @@
       "transfer_conditions": "",
       "results": [],
       "stochastic": false
+    },
+    {
+      "key": "simulation_function",
+      "symbol": "\\hat\\Sigma \\preceq_{V} \\Sigma",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control"
+        ],
+        "concrete": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "girard2009hierarchical",
+          "location": "Def. 1, Def. 2, Thm. 1"
+        }
+      ],
+      "transfer_conditions": "abstract system on the left. A run of the abstract system with ||u_hat||_inf <= nu, from an initial pair with V(x_hat(0), x(0)) <= v0, joined to the concrete system through the interface, keeps the outputs within epsilon = max(v0, gamma(nu)) at all times (girard2009hierarchical Thm. 1). So an abstract controller that keeps ||u_hat||_inf <= nu and meets a specification with robustness margin epsilon refines to a concrete controller that meets it. The concrete controller is dynamic (it runs the abstract system and its controller as memory) and its interface reads the full concrete state x; the initial pair must satisfy V <= v0.",
+      "results": [
+        "R-0041"
+      ],
+      "stochastic": false
     }
   ]
 }

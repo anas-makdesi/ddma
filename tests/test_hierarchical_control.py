@@ -196,6 +196,9 @@ def test_as_abstraction_records(repro):
 def test_sdp_design_and_paper_interface(repro):
     d, ok = repro.paper_interface()
     assert ok and min(g for _, g in ok) <= repro.PAPER_GAIN  # (17) is consistent with Thm. 2
+    ds, oks = repro.paper_interface(repro.SWAPPED_K, rates=np.linspace(0.45, 0.5, 6))
+    assert oks  # so is the swapped reading that reproduces Fig. 3
+    assert ds.function.gain >= 1 / ds.function.rate - 1e-6  # gamma >= 1/lambda (CB = 0)
     t = repro.tighter()
     assert t["sdp"].function.gain <= t["lyapunov"].function.gain + 1e-6
     assert t["sdp"].function.gain < 0.8  # far below the paper's 2.128 with the same K
@@ -207,7 +210,8 @@ def test_sdp_design_and_paper_interface(repro):
 def test_reproduction_numbers(repro, capsys):
     repro.main([])
     out = capsys.readouterr().out
-    assert "max ||y - w|| = 0.119" in out and "= 0.119 (Fig. 3" in out
+    assert "steady ||y - w|| on a leg 0.119; max ||y - w|| = 0.119" in out  # printed (17)
+    assert "steady ||y - w|| on a leg 0.465; max ||y - w|| = 0.465" in out  # swapped gains
 
 
 def test_invariant_reduction_on_building():
