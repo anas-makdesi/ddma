@@ -288,6 +288,7 @@ def test_grid_abstraction_and_safety_controller():
     ctrl = safety_controller(ab, X.lo, X.hi)
     assert 0 < ctrl.winning_fraction() <= 1
     assert ctrl.guarantee.status == "published"
+    assert ab.as_abstraction().method.name == "ddma.embedding.grid"
 
 
 def test_linear_feedback_corrected_cites_r0035(repro):

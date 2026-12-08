@@ -779,6 +779,78 @@ def _check_simulation_like(concrete, abstract, relation: Relation) -> None:
     _generic_check(concrete, abstract, relation)
 
 
+def _one_input(answer):
+    """The single concrete input of an interface answer (a point, a one-point
+    :class:`~ddma.core.FiniteSet` or a degenerate :class:`~ddma.core.Box`), or None when the
+    answer is a set of several inputs."""
+    pts = getattr(answer, "points", None)
+    if pts is not None:
+        return np.asarray(pts, float)[0] if len(pts) == 1 else None
+    lo, hi = getattr(answer, "lo", None), getattr(answer, "hi", None)
+    if lo is not None and hi is not None:
+        return np.asarray(lo, float) if np.array_equal(lo, hi) else None
+    return np.atleast_1d(np.asarray(answer, float))
+
+
+def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
+    """Feedback refinement ([reissig2017feedback], Def. V.2): the side conditions that do not
+    depend on the dynamics.
+
+    - The concrete system is on the left (:math:`S_1 \\preccurlyeq_Q S_2`, concrete first).
+    - :math:`U_2 \\subseteq U_1`: every abstract input is one concrete input of the concrete
+      input set. With an interface, each abstract input (an element of the abstract input
+      space) is answered by a single input (a point, a one-point set or a degenerate box)
+      that lies in ``concrete.input_space``; without one, the abstract inputs themselves lie
+      in it. An answer that is a set of several inputs (an input cell) is not a feedback
+      refinement: that relation is an alternating simulation.
+    - :math:`Q` is strict: for a :class:`CellMembership` witness, the partition covers the
+      concrete state space (a box-bounded set inside the partition's closed box). Other
+      witnesses are not checked here.
+
+    Conditions (i) and (ii) of Def. V.2 involve the transition functions; they are what the
+    relation's guarantee asserts, not checked here."""
+    _generic_check(concrete, abstract, relation)
+    if relation.left != "concrete":
+        raise RelationError("a feedback refinement relation has the concrete system on the left")
+    U1 = getattr(concrete, "input_space", None)
+    U2 = getattr(abstract, "input_space", None)
+    if U1 is None or not hasattr(U1, "contains"):
+        raise RelationError("feedback refinement needs a concrete input set with 'contains'")
+    elements = getattr(U2, "elements", None)
+    if elements is None:
+        raise RelationError("feedback refinement needs an enumerable abstract input set")
+    for u_a in elements():
+        u_c = u_a
+        if relation.interface is not None:
+            u_c = _one_input(relation.interface.concrete_inputs(None, None, u_a))
+            if u_c is None:
+                raise RelationError(
+                    f"abstract input {u_a!r} is answered by several concrete inputs: U_a must "
+                    "be a subset of U_c for a feedback refinement (Reissig et al. 2017, "
+                    "Def. V.2); with input cells use an alternating simulation"
+                )
+        if not bool(np.all(U1.contains(u_c))):
+            raise RelationError(
+                f"abstract input {u_a!r} is not in the concrete input set (U_a must be a subset "
+                "of U_c, Reissig et al. 2017, Def. V.2)"
+            )
+    w = relation.witness
+    if isinstance(w, CellMembership):
+        X1 = concrete.state_space
+        lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
+        p_lo, p_hi = getattr(w.partition, "lo", None), getattr(w.partition, "hi", None)
+        if lo is None or hi is None or p_lo is None or p_hi is None:
+            raise RelationError(
+                "cannot check that the cell relation is strict: the concrete state space and "
+                "the partition must be box-bounded (lo, hi)"
+            )
+        if np.any(np.asarray(lo) < np.asarray(p_lo)) or np.any(np.asarray(hi) > np.asarray(p_hi)):
+            raise RelationError(
+                "the cell relation is not strict: the partition does not cover the concrete "
+                "state space (restrict the concrete system to the partitioned box)"
+            )
+
+
 def _not_implemented(key: str, when: str):
     def check(concrete, abstract, relation):
         raise NotImplementedError(
@@ -827,7 +899,7 @@ def _compose_alternating(inner, outer):
 _CHECKS = {
     "simulation": _check_simulation_like,
     "alternating_simulation": _check_simulation_like,
-    "feedback_refinement": _not_implemented("feedback_refinement", "U_a in U_c, strict R"),
+    "feedback_refinement": _check_feedback_refinement,
     "upper_alternating_simulation": _not_implemented(
         "upper_alternating_simulation", "input order, compact input sets; roadmap M5"
     ),

@@ -327,6 +327,53 @@ class GridAbstraction:
             return GridFiniteSystem(abstraction=self)
         return GridFiniteSystem(abstraction=self, time=self.time)
 
+    #: name of the method in the :class:`ddma.core.Method` of :meth:`as_abstraction`
+    method_name = "ddma.symbolic"
+    #: the concrete system record given to the builder (``system=``), else None
+    concrete = None
+
+    def method_parameters(self) -> dict:
+        """Plain parameters of the method for :meth:`as_abstraction` (grid, inputs)."""
+        return {
+            "cells": [int(k) for k in self.X.shape],
+            "n_inputs": int(self.n_inputs),
+            "how": self.how,
+        }
+
+    def as_abstraction(self, system=None):
+        """The record view: a :class:`ddma.core.Abstraction` from the sampled system to this
+        grid abstraction, with the feedback refinement relation :attr:`relation`
+        ([reissig2017feedback], Def. V.2) and :attr:`guarantee`. Nothing is recomputed.
+
+        ``system``: the concrete (sampled, discrete-time) system record; default the one
+        given to the builder, else an :class:`ddma.core.UnknownSystem` on the partition's box
+        with the input points as its finite input set and the abstraction's time domain.
+        Its state space must lie in the partition's box (the relation is strict) and its
+        input set must contain the input points (:math:`U_a \\subseteq U_c`); a
+        continuous-time record raises ValueError (pass its sampled system, e.g.
+        ``system.sample(tau)``, whose solutions the growth bound or box image is about).
+        """
+        from .core import Box, DiscreteTime, Method, UnknownSystem
+        from .core.abstractions import Abstraction
+        from .core.timedomain import is_continuous_time
+
+        concrete = self.concrete if system is None else system
+        if concrete is None:
+            concrete = UnknownSystem(
+                Box(self.X.lo, self.X.hi),
+                self.U.set,
+                time=self.time if self.time is not None else DiscreteTime(),
+                name="T_sys sampled",
+            )
+        elif is_continuous_time(concrete.time):
+            raise ValueError(
+                "the grid abstraction is related to the sampled system: pass a discrete-time "
+                "record (for example system.sample(tau))"
+            )
+        g = self.guarantee
+        method = Method(self.method_name, tuple(g.sources), self.method_parameters())
+        return Abstraction(concrete, self.finite_system(), self.relation, (g,), method)
+
     def cells_inside(self, box_lo, box_hi) -> np.ndarray:
         """Flat mask of the state cells contained in the box ``[box_lo, box_hi]``."""
         lo, hi = self.X.cell_boxes(np.arange(self.n_states))
@@ -439,6 +486,8 @@ def build_abstraction(
     centred: bool = False,
     assumption: Assumption | None = None,
     how: str = "",
+    system=None,
+    method_name: str | None = None,
 ) -> GridAbstraction:
     """The abstraction of [reissig2017feedback], Def. VIII.3, on a uniform grid.
 
@@ -455,6 +504,12 @@ def build_abstraction(
     - ``assumption``: what the growth bound rests on (default: ``growth_bound.assumption()``
       if it has one, else an uncertified "growth_bound" assumption); ``how``: a phrase for
       the guarantee note.
+    - ``system``: the concrete system record (a discrete-time :class:`ddma.core.System`,
+      the sampled system), kept as the concrete side of
+      :meth:`GridAbstraction.as_abstraction`. ``step`` may also be such a record with a
+      ``step(x, u, w)`` method (for example a :class:`ddma.core.DiscreteTimeSystem` or the
+      sampled record of a :class:`ddma.core.ContinuousTimeSystem`); then it is the system.
+    - ``method_name``: the method's name in the record (default ``"ddma.symbolic"``).
 
     The successor box of a cell is its centre's successor plus or minus
     ``growth_bound(half widths, u)``; its successor cells are the closed cells it meets.
@@ -468,6 +523,11 @@ def build_abstraction(
     from . import FinitePointPartition
     from .core.relations import CellInputs, CellMembership, Relation
 
+    if not callable(step) and hasattr(step, "state_space"):  # a system record
+        _check_system(step)
+        system = step if system is None else system
+        step = step.step
+    _check_system(system)
     n = int(np.asarray(X.lo).size)
     Xp = grid_partition(X, cells, centred)
     lo_g = np.array([e[0] for e in Xp.edges])
@@ -521,7 +581,35 @@ def build_abstraction(
         witness=CellMembership(Xp),
         interface=CellInputs(Up),
     )
-    return GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
+    out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
+    return _with_record(out, system, method_name)
+
+
+def _check_system(system) -> None:
+    """A concrete system given to a grid builder must be a discrete-time record (the
+    sampled system): the abstraction is related to it, not to a continuous-time one."""
+    if system is None:
+        return
+    from .core.timedomain import is_continuous_time
+
+    if not hasattr(system, "state_space") or not hasattr(system, "input_space"):
+        raise TypeError("system must be a ddma.core system record (state_space, input_space)")
+    if is_continuous_time(getattr(system, "time", None)):
+        raise ValueError(
+            "pass the sampled (discrete-time) system, e.g. system.sample(tau): the grid "
+            "abstraction is related to it"
+        )
+
+
+def _with_record(abst, system, method_name):
+    """Attach the concrete system record and the method name to a grid abstraction."""
+    if system is not None:
+        abst.concrete = system
+        if abst.time is None:
+            abst.time = system.time
+    if method_name:
+        abst.method_name = method_name
+    return abst
 
 
 def _index_boxes_edges(blo, bhi, edges, X_lo, X_hi):
@@ -553,6 +641,8 @@ def build_box_abstraction(
     sources=None,
     note: str | None = None,
     cells_may_leave_X: bool = False,
+    system=None,
+    method_name: str | None = None,
 ) -> GridAbstraction:
     """Grid abstraction from any over-approximation of the one-step reachable set of a cell
     by a box, or by a union of boxes.
@@ -582,6 +672,9 @@ def build_box_abstraction(
       assumption); ``how``: a phrase for the guarantee note; ``sources``: citations of the
       construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
       default guarantee note.
+    - ``system``: the concrete (discrete-time) system record, kept as the concrete side of
+      :meth:`GridAbstraction.as_abstraction`; ``method_name``: the method's name in the
+      record (default ``"ddma.symbolic"``).
 
     The successor cells of a pair are the closed cells that meet the box (the union of the
     cells meeting each box); a pair is enabled only when every box lies in ``X`` up to a
@@ -595,6 +688,7 @@ def build_box_abstraction(
     from . import FinitePointPartition, RectangularPartition
     from .core.relations import CellInputs, CellMembership, Relation
 
+    _check_system(system)
     n = int(np.asarray(X.lo).size)
     X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     if cells_may_leave_X and assume_invariant:
@@ -702,7 +796,7 @@ def build_box_abstraction(
                 "refinement (Def. V.2, Prop. VII.1 of reissig2017feedback) [elementary]"
             )
         )
-    return GridAbstraction(
+    out = GridAbstraction(
         Xp,
         Up,
         enabled,
@@ -718,3 +812,4 @@ def build_box_abstraction(
         parts_first=parts_first,
         parts_last=parts_last,
     )
+    return _with_record(out, system, method_name)

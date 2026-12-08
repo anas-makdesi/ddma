@@ -275,6 +275,20 @@ class GrowthBoundAbstraction(GridAbstraction):
         if self.time is None:  # one abstract step per sampling period
             self.time = DiscreteTime(period=self.tau)
 
+    method_name = "ddma.growth_bound"
+
+    def method_parameters(self) -> dict:
+        """Plain parameters of the method for :meth:`as_abstraction`."""
+        return {
+            "cells": [int(k) for k in self.X.shape],
+            "n_inputs": int(self.n_inputs),
+            "tau": float(self.tau),
+            "w_bar": self.w_bar.tolist(),
+            "bias": self.bias,
+            "n_samples": int(self.n_samples),
+            "centre_samples": bool(self.centre_samples),
+        }
+
     @cached_property
     def relation(self):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
@@ -384,6 +398,7 @@ def build_growth_bound_abstraction(
     theta_max: float = 1e6,
     domain=None,
     workers: int = 1,
+    system=None,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -398,8 +413,13 @@ def build_growth_bound_abstraction(
     this box and in the box of the grid (default: the box of the grid). Pass the state set
     when the grid sticks out of it (cell centres on its bounds). ``workers > 1`` solves the
     scenario programs in that many processes (same result; the data are drawn in this
-    process, in the order of :func:`growth_bound_samples`).
+    process, in the order of :func:`growth_bound_samples`). ``system``: the concrete
+    (sampled, discrete-time) system record, the concrete side of
+    :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
     """
+    from .symbolic import _check_system, _with_record
+
+    _check_system(system)
     if bias not in BIASES:
         raise ValueError(f"bias must be one of {BIASES}")
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
@@ -478,7 +498,7 @@ def build_growth_bound_abstraction(
             if jobs:
                 pending.append((pool.submit(_fit_many, (jobs, *fit_args)), keys))
             drain(len(pending))
-    return GrowthBoundAbstraction(
+    out = GrowthBoundAbstraction(
         X=X,
         U=U,
         tau=float(tau),
@@ -494,6 +514,7 @@ def build_growth_bound_abstraction(
         n_samples=k**n,
         centre_samples=rng is None,
     )
+    return _with_record(out, system, None)
 
 
 class GrowthBoundController(Controller):
