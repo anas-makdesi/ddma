@@ -76,8 +76,9 @@ __all__ = [
 
 THESIS = "makdesi2023thesis"
 CONE_SOURCE = Citation(
-    THESIS, "Def. 8, Prop. 7 (growth cones of a bounded-derivative map; with the sign "
-    "convention of the proof, eqs. (3.3)-(3.5) as printed hold for symmetric bounds only)"
+    THESIS,
+    "Def. 8, Prop. 7 (growth cones of a bounded-derivative map; with the sign "
+    "convention of the proof, eqs. (3.3)-(3.5) as printed hold for symmetric bounds only)",
 )
 VERTEX_SOURCE = Citation(
     THESIS, "Sec. 3.1.2, Prop. 10, eqs. (3.10)-(3.11); with the vertices, (3.26)-(3.27)"
@@ -332,9 +333,8 @@ def build_jacobian_bound_abstraction(
     ([reissig2017feedback] Def. V.2, as in Thm. VIII.4 [elementary]). Returns a
     :class:`ddma.symbolic.GridAbstraction` (accepted by :func:`ddma.safety`,
     :func:`ddma.reach_avoid` and :func:`safety_controller`)."""
-    from .symbolic import build_box_abstraction
-
     from . import RectangularPartition
+    from .symbolic import build_box_abstraction
 
     srcs = (CONE_SOURCE, VERTEX_SOURCE if image.final == "vertices" else LP_SOURCE, FRR_DEF)
     domain = "X times the inputs used"
