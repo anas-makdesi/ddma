@@ -22,6 +22,12 @@ function a = as_abstraction(A, varargin)
 %   match 'distance'), R-0030 (new, reviewed); other options go to ddma.peak_error_bound.
 %   See ddma.internal.bt_abstraction; Python BalancedTruncation.as_abstraction().
 %
+%   a = ddma.as_abstraction(E, concrete) for an embedding system E = ddma.embedding_system(F,
+%   ...): T_emb <=_AS T_c with output inclusion, witness box_membership and interface
+%   input_box (Makdesi et al., IFAC 2026, Def. 1, Prop. 1; with a disturbance set or in
+%   continuous time R-0034, new, reviewed). See ddma.internal.embedding_record; Python
+%   EmbeddingSystem.as_abstraction(concrete).
+%
 %   a = ddma.as_abstraction(G) or ddma.as_abstraction(G, sys) for a grid abstraction G of
 %   ddma.build_symbolic_abstraction (Reissig et al. 2017), ddma.build_growth_bound_abstraction
 %   (Ajeleye et al. 2023), ddma.build_mixed_monotone_abstraction (Coogan and Arcak 2015) or
@@ -30,6 +36,10 @@ function a = as_abstraction(A, varargin)
 %   to G's finite system, with the feedback refinement relation of Reissig et al. 2017,
 %   Def. V.2, and G.guarantee. sys's state space must be G.domain. See
 %   ddma.internal.grid_record; Python GridAbstraction.as_abstraction(system).
+if isstruct(A) && isfield(A, 'class') && strcmp(A.class, 'EmbeddingSystem')
+    a = ddma.internal.embedding_record(A, varargin{:});
+    return
+end
 if isstruct(A) && isfield(A, 'type') && strcmp(A.type, 'balanced_truncation')
     a = ddma.internal.bt_abstraction(A, varargin{:});
     return

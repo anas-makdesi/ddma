@@ -274,7 +274,6 @@ Logged in `/mnt/project-files/literature-errata.md` (project folder).
 
 ## Gaps and next steps
 
-- MATLAB parity (no MATLAB embedding yet).
 - Verified (outward-rounded) interval arithmetic and verified integration of the
   continuous-time embedding.
 - A search for invariant boxes of the continuous embedding (e.g. Abate and Coogan 2020) and

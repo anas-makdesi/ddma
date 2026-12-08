@@ -1,6 +1,7 @@
 function check_relation(concrete, abstract, r)
 %CHECK_RELATION Side conditions of the relation's kind (internal; Python RelationKind.check).
-%   Shared conditions for every kind (Python _generic_check), then the kind's own:
+%   Shared conditions for every kind (Python _generic_check; output match 'inclusion' needs
+%   the abstract output space ddma.box_subsets of the concrete one), then the kind's own:
 %   (alternating) simulation needs nothing more; feedback refinement (Reissig et al. 2017,
 %   Def. V.2) checks the side conditions that do not depend on the dynamics (see
 %   check_feedback_refinement below). Other kinds are refused: they cannot be checked yet.
@@ -21,11 +22,20 @@ end
 if r.precision.delta ~= 0 && ~k.stochastic
     error('ddma:relation', 'delta ~= 0 is only meaningful for a stochastic relation');
 end
-if ~isempty(r.output_match) && strcmp(r.output_match.name, 'equal') && ...
+if ~isempty(r.output_match) && any(strcmp(r.output_match.name, {'equal', 'inclusion'})) && ...
         any(r.precision.epsilon(:) ~= 0)
-    error('ddma:relation', 'output match ''equal'' needs epsilon = 0');
+    error('ddma:relation', 'output match ''%s'' needs epsilon = 0', r.output_match.name);
 end
-if k.output_condition && ~ddma.internal.same_set(concrete.output_space, abstract.output_space)
+if ~isempty(r.output_match) && strcmp(r.output_match.name, 'inclusion')
+    % outputs of the two sides live in different sets: points and boxes of points
+    if strcmp(r.left, 'abstract'), a = abstract; c = concrete; else, a = concrete; c = abstract; end
+    ys = a.output_space;
+    if ~(isstruct(ys) && isfield(ys, 'type') && strcmp(ys.type, 'box_subsets') && ...
+            ddma.internal.same_set(ys.base, c.output_space))
+        error('ddma:relation', ['output match ''inclusion'' needs the abstract output ' ...
+              'space to be the boxes (ddma.box_subsets) of the concrete output space']);
+    end
+elseif k.output_condition && ~ddma.internal.same_set(concrete.output_space, abstract.output_space)
     error('ddma:relation', '%s compares outputs in one common output set', r.kind);
 end
 if strcmp(r.kind, 'feedback_refinement')

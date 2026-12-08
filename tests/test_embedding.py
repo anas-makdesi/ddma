@@ -389,3 +389,42 @@ def test_jacobian_bound_inclusion_carries_its_disturbance():
                                   disturbance=Box([-0.2], [0.2]))  # fmt: skip
     with pytest.raises(ValueError, match="disturbance box must contain"):
         emb.as_abstraction(conc_big)
+
+
+def _assert_same_tree(new, saved, path="ref"):
+    if isinstance(new, dict):
+        assert isinstance(saved, dict) and new.keys() == saved.keys(), path
+        for k in new:
+            _assert_same_tree(new[k], saved[k], f"{path}.{k}")
+    elif isinstance(new, (bool, str)) or new is None:
+        assert new == saved, path
+    elif (
+        isinstance(new, list)
+        and new
+        and isinstance(new[0], list)
+        and len({len(r) for r in new}) > 1
+    ):
+        assert isinstance(saved, list) and len(new) == len(saved), path  # ragged (edges)
+        for i, (a, b) in enumerate(zip(new, saved)):
+            _assert_same_tree(a, b, f"{path}[{i}]")
+    else:
+        np.testing.assert_allclose(
+            np.asarray(new, float), np.asarray(saved, float), rtol=1e-12, atol=1e-15, err_msg=path
+        )
+
+
+def test_matlab_reference_is_current():
+    """matlab/tests/reference_embedding.json matches what the Python code computes now
+    (run_embedding_tests.m compares MATLAB with it)."""
+    import json
+    from importlib import util
+
+    ref = ROOT / "matlab" / "tests"
+    spec = util.spec_from_file_location(
+        "make_reference_embedding", ref / "make_reference_embedding.py"
+    )
+    mod = util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    new = json.loads(json.dumps(mod.reference()))
+    saved = json.loads((ref / "reference_embedding.json").read_text())
+    _assert_same_tree(new, saved)

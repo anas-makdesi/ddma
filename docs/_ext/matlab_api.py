@@ -68,6 +68,19 @@ GROUPS = [
         "build_jacobian_bound_abstraction jacobian_box",
     ),
     (
+        "Embedding systems (Harapanahalli, Jafarpour and Coogan 2024)",
+        "Interval arithmetic (natural inclusion functions), the inclusion functions of the "
+        "source (natural, Jacobian-based, mixed Jacobian-based, closed-loop linear feedback "
+        "with the corrected default, R-0035), from a decomposition function and from the "
+        "thesis Ch. 3 box image; the embedding system in discrete and continuous time, its "
+        "relation to the concrete system (`as_abstraction`, output inclusion, R-0034) and "
+        "the grid route.",
+        "Interval inclusion_function natural_inclusion jacobian_inclusion "
+        "mixed_jacobian_inclusion mixed_jacobian_matrices linear_feedback_inclusion "
+        "decomposition_inclusion jacobian_bound_inclusion embedding_system "
+        "build_embedding_abstraction interval_pairs box_subsets",
+    ),
+    (
         "Reduced-order models (balanced truncation, Tran et al. 2017)",
         "Balanced truncation of a stable linear system, peak output error bounds (exact sums "
         "in discrete time; Tran et al. Thm. 3 and corrected Thm. 1 in continuous time) and "
@@ -128,7 +141,7 @@ GROUPS = [
 def parse(path: Path):
     """(signature line, help text) of a MATLAB function file."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    sig = next(ln for ln in lines if ln.startswith("function"))
+    sig = next(ln for ln in lines if ln.startswith(("function", "classdef")))
     start = lines.index(sig) + 1
     help_lines = []
     for ln in lines[start:]:
