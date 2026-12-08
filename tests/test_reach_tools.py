@@ -149,11 +149,12 @@ def test_cora_oracle_protocol():
     ylo, yhi = o.box_image(lo, lo + 0.1, np.full((6, 1), 0.5))
     assert [c[4] for c in s.calls] == [4, 2]
     assert s.calls[0][1] == "@(x,u) [(((-x(1))+u(1))+u(2))]"
-    assert s.calls[0][3] == 2 and s.calls[0][5] == {"alg": "lin-adaptive"}
+    assert s.calls[0][3] == 2 and s.calls[0][5]["alg"] == "lin"
+    assert s.calls[0][5]["timeStep"] == 0.025
     assert np.all(ylo <= yhi)
     a = o.assumption()
     assert not a.certified and "Lipschitz continuous" in a.statement
-    assert a.parameters["options"] == {"alg": "lin-adaptive"}
+    assert a.parameters["options"]["tensorOrder"] == 2
 
 
 def test_cora_dummy_input():

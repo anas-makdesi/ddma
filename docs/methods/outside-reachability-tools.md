@@ -19,7 +19,13 @@ CORA and JuliaReach compute sets that contain the reachable set of a continuous-
 from a set of initial states. ddma uses them as **successor oracles** (the protocol of
 {mod}`ddma.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
 cell $[\underline x, \overline x]$ and an input point $u$ held over one period $\tau$, the
-tool's set at the time point $\tau$ is replaced by its box hull. The oracle then gives a grid
+tool's set at the time point $\tau$ is replaced by its box hull. CORA's default in ddma is
+conservative linearization (`alg = "lin"`) with time step $\tau/10$, 4 Taylor terms,
+zonotope order 50 and tensor order 2. The adaptive `lin-adaptive` stopped with an error in
+CORA v2026.1.0 on ddma's linear test system and on the bicycle (after CORA's warning "Check
+computation for order of abstraction error"; probably components whose linearization error
+is zero, such as $\dot x_3$ of the bicycle, which does not depend on the state), so ddma uses
+it only where the ARCH scripts do. The oracle then gives a grid
 abstraction like every other box-image method.
 
 ## System class

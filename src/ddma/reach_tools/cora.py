@@ -4,12 +4,17 @@
 continuous-time systems (``nonlinearSys``, algorithm ``"lin"``) is conservative
 linearization: the system is linearised around the current set, the linearization error is
 enclosed by a Lagrange remainder and added as an extra uncertain input
-([althoff2008reachability]); ``"lin-adaptive"`` (ddma's default) tunes time step, Taylor
-order and zonotope order itself ([wetzlinger2021adaptive]). Inputs are time-varying uncertain
-inputs in CORA; the source of the method assumes input signals that are Lipschitz continuous
-in time with values in the input set ([althoff2008reachability], Sec. II), so ddma states the
-disturbance coverage that way (constant disturbances, as in ddma's sampled systems, are
-included).
+([althoff2008reachability]); ddma's default is that algorithm with fixed settings (time step
+tau/10, 4 Taylor terms, zonotope order 50, tensor order 2). ``"lin-adaptive"`` tunes time
+step, Taylor order and zonotope order itself ([wetzlinger2021adaptive]), but in ddma's CI
+CORA v2026.1.0 stopped with an error on the linear test system and on the bicycle (after the
+warning "Check computation for order of abstraction error"; probably components whose
+linearization error is zero), so it is not the default.
+
+Inputs are time-varying uncertain inputs in CORA; the source of the method assumes input
+signals that are Lipschitz continuous in time with values in the input set
+([althoff2008reachability], Sec. II), so ddma states the disturbance coverage that way
+(constant disturbances, as in ddma's sampled systems, are included).
 
 ddma talks to MATLAB through the MATLAB Engine for Python (``pip install matlabengine`` of
 the version matching the MATLAB release; one MATLAB session for all oracles) or, when the
@@ -42,7 +47,10 @@ SOURCES = (
     Citation("wetzlinger2021adaptive", "adaptive tuning (CORA algs lin-/poly-adaptive)"),
     Citation("geretti2023archcomp", "Sec. 3.4 (LALO20), Table 4"),
 )
-DEFAULT_OPTIONS = {"alg": "lin-adaptive"}
+#: CORA options of ddma's default (conservative linearization with fixed settings); the time
+#: step defaults to tau / 10 when an algorithm with a fixed step is chosen
+DEFAULT_OPTIONS = {"alg": "lin", "tensorOrder": 2, "taylorTerms": 4, "zonotopeOrder": 50}
+FIXED_STEP_ALGS = ("lin", "poly")
 
 
 class CORAError(RuntimeError):
@@ -213,8 +221,9 @@ class CORAOracle(ToolOracle):
     - ``tau``: the period over which the input is held;
     - ``W``: disturbance box (Box or ``(lo, hi)``; default none); CORA treats it as a
       time-varying uncertain input (Lipschitz-continuous signals with values in ``W``);
-    - ``options``: CORA ``options`` struct fields (default ``{"alg": "lin-adaptive"}``;
-      add ``"R0_type": "polyZonotope"`` for the polynomial algorithms);
+    - ``options``: CORA ``options`` struct fields (default :data:`DEFAULT_OPTIONS` with
+      ``timeStep = tau / 10``; add ``"R0_type": "polyZonotope"`` for the polynomial
+      algorithms);
     - ``batch``: rows per MATLAB call;
     - ``session``: an object with ``box_images(...)`` (tests; default the MATLAB engine).
     """
@@ -233,6 +242,8 @@ class CORAOracle(ToolOracle):
     def __init__(self, field, tau, W=None, *, options=None, batch=200, session=None):
         super().__init__(field, tau, W)
         self.options = dict(options or DEFAULT_OPTIONS)
+        if self.options.get("alg") in FIXED_STEP_ALGS:
+            self.options.setdefault("timeStep", self.tau / 10)
         self.batch = int(batch)
         self._session_obj = session
         self._sysname = f"ddma_{field.key}"

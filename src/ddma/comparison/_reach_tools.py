@@ -142,7 +142,11 @@ _PARAMETERS = {
         Citation("wetzlinger2021adaptive", "adaptive tuning (CORA algs lin-/poly-adaptive)"),
         *_COMMON_SOURCES,
     ],
-    parameters={**_PARAMETERS, "tool": "CORA nonlinearSys reach, alg lin-adaptive"},
+    parameters={
+        **_PARAMETERS,
+        "tool": "CORA nonlinearSys reach, alg lin, time step tau/10, 4 Taylor terms, "
+        "zonotope order 50, tensor order 2",
+    },
     description="CORA (Althoff) as a successor oracle on the model track: box of the "
     "reachable set at the sampling time per (cell, input point), grid abstraction on the "
     "reference's grid, reach-avoid fixed point",

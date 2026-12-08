@@ -249,4 +249,15 @@ option `max_pairs`, `None` for no limit).
   (Ch. 7), safety verification and falsification (Ch. 8), robustness to parameter
   uncertainty (Ch. 9).
 - Verified integration (interval Taylor models) to remove the integration assumption.
-- MATLAB parity.
+
+## MATLAB
+
+`ddma.monotone_reachability`, `ddma.mixed_monotone_reachability` (discrete and continuous
+time, global or per-box bounds, optional check box X), `ddma.sampled_data_mixed_monotone`,
+`ddma.growth_bound_reachability`, `ddma.sensitivity_bounds_interval`,
+`ddma.sensitivity_bounds_sampled`, `ddma.decomposition_points`, `ddma.orthant_signs`,
+`ddma.jacobian_bounds`, `ddma.ode_flow` (ode45), `ddma.select_reachability_method` and
+`ddma.build_oracle_abstraction`. Parity test `matlab/tests/run_interval_reachability_tests.m`
+against `reference_interval_reachability.json`: discrete-time boxes, interval sensitivity
+bounds and transitions agree to 1e-12; continuous-time boxes to 1e-7 (two Dormand-Prince
+codes). The comparison-harness methods and the reproductions stay Python only.

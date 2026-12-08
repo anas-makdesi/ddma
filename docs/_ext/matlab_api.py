@@ -68,6 +68,17 @@ GROUPS = [
         "build_jacobian_bound_abstraction jacobian_box",
     ),
     (
+        "Interval reachability as successor oracles (TIRA; Meyer, Devonport and Arcak)",
+        "Boxes containing the one-step (one-period) reachable set: monotone systems, mixed "
+        "monotonicity from Jacobian bounds (discrete time, continuous time through the "
+        "embedding system), sampled-data mixed monotonicity, growth bounds; and the grid "
+        "abstraction of any oracle (feedback refinement).",
+        "monotone_reachability mixed_monotone_reachability sampled_data_mixed_monotone "
+        "growth_bound_reachability build_oracle_abstraction jacobian_bounds "
+        "decomposition_points orthant_signs ode_flow sensitivity_bounds_interval "
+        "sensitivity_bounds_sampled select_reachability_method",
+    ),
+    (
         "Reduced-order models (balanced truncation, Tran et al. 2017)",
         "Balanced truncation of a stable linear system, peak output error bounds (exact sums "
         "in discrete time; Tran et al. Thm. 3 and corrected Thm. 1 in continuous time) and "
