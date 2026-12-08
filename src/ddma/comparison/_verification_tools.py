@@ -51,9 +51,11 @@ from ._verification import horizon_steps
 #: fraction of the smallest finite safe bound used as CORA's output error
 CORA_ERROR_FRACTION = 0.01
 #: CORA error bound (output space) per catalogue entry where the default rule is too costly:
-#: on the 270-state space station, 1 % of the safe bound (7e-6) exhausted the GitHub runner
-#: (stopped after 8 minutes), so a looser bound is used there
-CORA_SETTINGS = {"ARCH-ISS": {"error": 5e-5}}
+#: on the 270-state space station, 7e-6 (1 % of the safe bound) and 5e-5 both exhausted the
+#: GitHub runner (stopped after 8 and 11 minutes); 1.6e-3 finished in 43 s. 2e-3 is used, so
+#: CORA's tube there cannot prove ISS01 (margin about 1e-5); CORA's own verification
+#: algorithm (``verify``) is the tool's route for that instance (not wired in yet)
+CORA_SETTINGS = {"ARCH-ISS": {"error": 2e-3}}
 #: JuliaReach step and options per catalogue entry (the tool's documented ARCH examples)
 JULIAREACH_SETTINGS = {
     "ARCH-BLD": {"delta": 0.004, "options": {}},
