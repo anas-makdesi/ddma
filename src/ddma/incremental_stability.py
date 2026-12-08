@@ -15,9 +15,9 @@ Notation (ddma notation table; source symbols in brackets)
   :math:`S_\\tau(\\Sigma)` of `tabuada2009verification` Def. 11.4).
 - :math:`V(x, x') = \\|x - x'\\|_P = \\sqrt{(x - x')^\\top P (x - x')}`: a quadratic
   incremental Lyapunov function, with :math:`\\underline\\alpha\\, r \\le V \\le
-  \\overline\\alpha\\, r` for :math:`r = \\|x - x'\\|`, :math:`\\underline\\alpha =
+  \\overline\\alpha\\, r` for :math:`r = \\|x - x'\\Vert`, :math:`\\underline\\alpha =
   \\sqrt{\\lambda_{\\min}(P)}`, :math:`\\overline\\alpha = \\sqrt{\\lambda_{\\max}(P)}`, and
-  :math:`|V(x, x') - V(x, x'')| \\le \\gamma \\|x' - x''\\|` with
+  :math:`|V(x, x') - V(x, x'')| \\le \\gamma \\|x' - x''\\Vert` with
   :math:`\\gamma = \\overline\\alpha`.
 - :math:`[\\mathbb R^n]_\\eta = \\{x : x_i = k_i\\, 2\\eta / \\sqrt n,\\ k_i \\in \\mathbb Z\\}`:
   the lattice whose balls of radius :math:`\\eta` cover :math:`\\mathbb R^n`
@@ -33,7 +33,7 @@ The result (theory register R-0042)
 `tabuada2009verification` Thm. 11.26 (the nonlinear form of Thm. 11.12 and 11.14; first
 published as `pola2008approximately` Thm. 4.1 and 5.1): if :math:`V` decays along pairs of
 trajectories, :math:`V(F(x, u), F(x', u')) \\le e^{-\\lambda\\tau} V(x, x') +
-\\frac{\\sigma}{\\lambda}\\|u - u'\\|`, and
+\\frac{\\sigma}{\\lambda}\\|u - u'\\Vert`, and
 
 .. math:: \\eta \\le \\min\\Big\\{\\gamma^{-1}\\big(\\underline\\alpha\\varepsilon
    (1 - e^{-\\lambda\\tau}) - \\tfrac{\\sigma}{\\lambda}\\omega\\big),\\
@@ -59,9 +59,9 @@ What ddma computes, and what is its own [elementary] step
   :math:`F(x, u) - F(x', u') = \\bar J_x (x - x') + \\bar J_u (u - u')`
   (:math:`\\bar J` the averages of the Jacobian on the segment, inside the interval matrix
   when the segment lies where the bounds hold) this gives, in discrete time,
-  :math:`\\|F(x, u) - F(x', u')\\|_P \\le c\\|x - x'\\|_P + s\\|u - u'\\|` with
+  :math:`\\|F(x, u) - F(x', u')\\|_P \\le c\\|x - x'\\|_P + s\\|u - u'\\Vert` with
   :math:`c = \\max_v \\|P^{1/2} J_v P^{-1/2}\\|_2`, :math:`s = \\max_v \\|P^{1/2} J_{u,v}\\|_2`,
-  and in continuous time :math:`\\frac{d}{dt} V \\le -\\lambda V + \\sigma\\|u - u'\\|` with
+  and in continuous time :math:`\\frac{d}{dt} V \\le -\\lambda V + \\sigma\\|u - u'\\Vert` with
   :math:`-\\lambda` the largest eigenvalue of :math:`\\frac12 P^{-1/2}(J_v^\\top P + P J_v)
   P^{-1/2}` over the vertices [elementary; theory register R-0042, "What ddma adds"].
 - Discrete time with an additive disturbance :math:`w \\in [\\underline w, \\overline w]`
@@ -211,7 +211,7 @@ class IncrementalCertificate:
 
     @property
     def gamma(self) -> float:
-        """:math:`\\gamma`: :math:`|V(x, x') - V(x, x'')| \\le \\gamma\\|x' - x''\\|`
+        """:math:`\\gamma`: :math:`|V(x, x') - V(x, x'')| \\le \\gamma\\|x' - x''\\Vert`
         (triangle inequality in the :math:`P`-norm)."""
         return self.alpha_hi
 
