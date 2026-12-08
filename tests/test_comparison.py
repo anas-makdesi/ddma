@@ -147,6 +147,8 @@ OK_RUNS = {
     # outside-tools.yml runs them on a small grid (tests/test_reach_tools.py)
     "ddma.reach_tools.cora.reach": 0,
     "ddma.reach_tools.juliareach.reach": 0,
+    "ddma.reach_tools.cora.zonotope.reach": 0,
+    "ddma.reach_tools.juliareach.zonotope.reach": 0,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
     "ddma.symbolic.growth_bound": 1,

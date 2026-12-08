@@ -28,7 +28,18 @@ class ToolOracle:
     augmented rows (input and disturbance stacked). A row the tool could not finish
     (``ok`` False) gets the box of all of R^n, so the pair is disabled in a grid abstraction
     (sound: nothing is claimed for it); ``failures`` counts such rows.
+
+    :meth:`set_image` (the :class:`ddma.oracles.SetOracle` protocol) also returns the
+    tool's own sets: while it runs, ``_want_sets`` is True and ``_compute`` returns a fourth
+    item, per row a list of :class:`ddma.core.Zonotope` (the tool's set at tau, order-reduced
+    by the tool to at most ``set_order`` generators per dimension; one per branch when the
+    tool splits the set). The box stays the tool's box of its unreduced set.
     """
+
+    #: generators per state dimension the tool keeps in a returned zonotope (its own order
+    #: reduction, an over-approximation)
+    set_order = 10
+    _want_sets = False
 
     name = "tool"
     tool = "tool"
@@ -50,6 +61,16 @@ class ToolOracle:
         """``(ylo, yhi)``: a box containing :math:`x(\\tau)` for every :math:`x(0)` in the
         rows ``[lo, hi]`` (k, n), the inputs ``u`` (k, m) held over ``[0, tau]``, and the
         disturbances of :attr:`assumption`, as computed by the tool."""
+        return self._image(lo, hi, u, False)[:2]
+
+    def set_image(self, lo, hi, u):
+        """``(ylo, yhi, sets)``: the boxes of :meth:`box_image` and, per row, the tool's
+        zonotopes at tau (a list of :class:`ddma.core.Zonotope`; empty for a row the tool
+        could not finish). Every successor lies in the box and in one of the zonotopes, as
+        computed by the tool (the same trusted result as the box)."""
+        return self._image(lo, hi, u, True)
+
+    def _image(self, lo, hi, u, want_sets):
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
         k, n = lo.shape
@@ -59,12 +80,24 @@ class ToolOracle:
         u = np.asarray(u, float).reshape(k, m) if m else np.zeros((k, 0))
         uw_lo = np.hstack([u, np.broadcast_to(self.w_lo, (k, self.field.n_w))])
         uw_hi = np.hstack([u, np.broadcast_to(self.w_hi, (k, self.field.n_w))])
-        ylo, yhi, ok = self._compute(lo, hi, uw_lo, uw_hi)
+        self._want_sets = bool(want_sets)
+        try:
+            out = self._compute(lo, hi, uw_lo, uw_hi)
+        finally:
+            self._want_sets = False
+        ylo, yhi, ok = out[:3]
         ylo, yhi, ok = np.array(ylo, float), np.array(yhi, float), np.asarray(ok, bool)
         ylo[~ok], yhi[~ok] = -np.inf, np.inf
         self.calls += k
         self.failures += int((~ok).sum())
-        return ylo, yhi
+        if not want_sets:
+            return ylo, yhi, None
+        if len(out) < 4 or out[3] is None:
+            raise RuntimeError(f"{self.tool} returned no sets")
+        sets = [list(z) if good else [] for z, good in zip(out[3], ok)]
+        if len(sets) != k:
+            raise RuntimeError(f"{self.tool} returned sets for {len(sets)} of {k} rows")
+        return ylo, yhi, sets
 
     def assumption(self) -> Assumption:
         """What the boxes rest on: the tool's over-approximation for the disturbances it
@@ -73,7 +106,8 @@ class ToolOracle:
         return Assumption(
             "outside_tool_reachability",
             statement=(
-                f"{self.tool}: {self._method_statement}; the returned box contains x(tau) of "
+                f"{self.tool}: {self._method_statement}; the returned box (and, when asked "
+                "for, the returned zonotopes: one of them) contains x(tau) of "
                 f"x' = f(x, u, w) for every x(0) in the cell, u held constant and "
                 f"{self._disturbance_statement} (result of the tool, trusted: ddma does not "
                 "check it; floating point as the tool rounds it)"
@@ -88,6 +122,26 @@ class ToolOracle:
     def parameters(self) -> dict:
         """The tool settings recorded in the assumption."""
         return {}
+
+    @staticmethod
+    def _zonotopes(rows, n):
+        """Per row, the list of :class:`ddma.core.Zonotope` from the bridges' plain form
+        (a list of ``{"c": [...], "G": [...]}``; ``G`` as n rows, or flat column-major)."""
+        from ..core import Zonotope
+
+        out = []
+        for row in rows:
+            zs = []
+            for d in row or ():
+                c = np.asarray(d["c"], float).reshape(-1)[:n]
+                G = np.asarray(d.get("G", []), float)
+                if G.size == 0:
+                    G = np.zeros((n, 0))
+                elif G.ndim == 1:
+                    G = G.reshape(-1, n).T  # flat, column-major (generator after generator)
+                zs.append(Zonotope(c, G[:n]))
+            out.append(zs)
+        return out
 
     def _compute(self, lo, hi, uw_lo, uw_hi):  # pragma: no cover - abstract
         raise NotImplementedError

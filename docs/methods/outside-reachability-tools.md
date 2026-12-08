@@ -68,6 +68,31 @@ JuliaReach, any warning logged during the integration rejects the pair: TaylorMo
 warns, and still keeps the step, when it cannot validate a step (its validation follows
 `bunger2020taylor`). For CORA, the box is the hull over every branch of a split reachable set
 that reaches $\tau$.
+### Keeping the tool's zonotope
+
+Both tools compute a set that is not a box: CORA's reachable set at $\tau$ is a zonotope
+$Z = \{c + G a : a \in [-1, 1]^p\}$ (`althoff2021set`, Def. 3), and JuliaReach's Taylor
+model has a zonotope enclosure. Its box hull covers cells the set never reaches (for a
+vehicle that turns, the set is a thin slanted shape). With `set_image` (instead of
+`box_image`) the oracles also return these zonotopes, order-reduced by the tool itself
+(`set_order` generators per dimension, default 10: CORA's `reduce(Z, 'girard', order)`,
+LazySets' `reduce_order` for JuliaReach; one zonotope per branch when CORA splits the set);
+the box stays the tool's box of its unreduced set. `build_oracle_abstraction(...,
+use_sets=True)` then keeps a cell of the box's index box only if it also meets one of the
+zonotopes. Both the box and the zonotopes contain every successor (as computed by the tool),
+so every successor lies in a kept cell and the relation is still a feedback refinement
+[elementary]. The test "does $Z$ meet the closed cell $[l, h]$" is
+{meth}`ddma.core.Zonotope.meets_boxes`: the cell is dropped only if some direction $d$
+separates them, $|d^\top(b - c)| > \sum_i |d^\top g_i| + \sum_j |d_j| r_j$ with $b$, $r$
+the cell's centre and half widths (a separating hyperplane proves the sets disjoint, for any
+choice of directions [elementary]). The directions are the axes and the normals of the
+hyperplanes spanned by every $n - 1$ of the generators and the axes (the candidate facet
+normals of $Z$ plus the cell, both zonotopes); with all of them the test agreed with linear
+programming on every case in ddma's tests (1 to 4 dimensions, up to 6 generators); only its
+soundness is relied on. The abstraction stores the exact successor rows (`succ_ptr`,
+`succ_idx` of {class}`~ddma.symbolic.GridAbstraction`; the index boxes stay as a superset),
+and {func}`ddma.safety`, {func}`ddma.reach_avoid` and {func}`ddma.safety_horizon` use them.
+
 {func}`~ddma.reach_tools.abstraction_from_system` takes the core continuous-time record and
 returns the {class}`~ddma.symbolic.GridAbstraction` related to `system.discretize(tau)`;
 its `as_abstraction()` is the core {class}`~ddma.core.Abstraction` record (relation
@@ -130,6 +155,19 @@ the methods are reported as not applicable; the workflow runs the JuliaReach met
 5 x 5 x 4 grid of the small course (the CORA method needs a licensed MATLAB called from
 Python, which CI does not have; CI checks CORA's boxes through the file protocol). Larger runs belong to the comparison phase (long runs on Anas's Mac).
 
+`ddma.reach_tools.cora.zonotope.reach` and `ddma.reach_tools.juliareach.zonotope.reach`
+are the same runs with the zonotopes kept (above); their metric `box_transitions` is the
+transition count of the box alone. They too are not applicable in the quick preset.
+
+### How much the box costs
+
+`.github/scripts/zonotope_vs_box.py` (workflow `outside-tools-zonotopes.yml`, small settings
+only) measures it with the real tools: the whole abstraction of the small course on a coarse
+grid (both ways, then reach-avoid), and random (cell, input) pairs of the head-to-head grids
+of the course and the maze (successor cells per pair with the box and with the zonotope, and
+a check that sampled exact successors lie in the kept cells). Results: see below
+(filled in from the CI run).
+
 ## Known issues
 
 - JuliaReach's ARCH-COMP packages (2020-2024) use $\dot x_7 = 1.8 x_6 - 1.6 x_2 x_7$; the
@@ -145,7 +183,8 @@ Python, which CI does not have; CI checks CORA's boxes through the file protocol
 ## Not implemented yet
 
 - CORA's and JuliaReach's linear-system methods (zonotope propagation, support functions),
-  discrete-time systems, hybrid systems; other set representations than the box hull (the
-  oracle protocol allows unions of boxes).
+  discrete-time systems, hybrid systems; sets other than zonotopes from the tools
+  (polynomial zonotopes and Taylor models are enclosed by zonotopes); the time-interval
+  sets for safety between sampling times.
 - Expressions for the other continuous-time entries (only the bicycle so far).
 - MATLAB parity: a MATLAB-side `ddma` oracle that calls CORA directly.

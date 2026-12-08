@@ -53,6 +53,36 @@ DEFAULT_OPTIONS = {"alg": "lin", "tensorOrder": 2, "taylorTerms": 4, "zonotopeOr
 FIXED_STEP_ALGS = ("lin", "poly")
 
 
+#: option key (read and removed by the MATLAB bridge) asking for the zonotopes at tau,
+#: reduced to this many generators per dimension
+SET_ORDER_KEY = "ddma_set_order"
+
+
+def _json_sets(raw, k):
+    """Per row, the list of ``{"c": ..., "G": ...}`` of the bridge's answer (a JSON string
+    from the engine, or the decoded list from the file protocol). MATLAB's jsonencode turns
+    a one-element array into a scalar and an n x p matrix into a list of rows; both are
+    normalised here (G as n rows)."""
+    if isinstance(raw, str):
+        raw = json.loads(raw) if raw else []
+    rows = list(raw) if isinstance(raw, list) else [raw]
+    if len(rows) != k:
+        raise CORAError(f"CORA returned sets for {len(rows)} of {k} rows")
+    out = []
+    for row in rows:
+        if isinstance(row, dict):
+            row = [row]
+        zs = []
+        for d in row or ():
+            c = np.atleast_1d(np.asarray(d["c"], float)).reshape(-1)
+            G = np.asarray(d.get("G", []), float)
+            n = c.size
+            G = np.zeros((n, 0)) if G.size == 0 else G.reshape(n, -1)
+            zs.append({"c": c.tolist(), "G": G.tolist()})
+        out.append(zs)
+    return out
+
+
 class CORAError(RuntimeError):
     """MATLAB or CORA failed."""
 
@@ -154,16 +184,19 @@ class _EngineSession:
         def mat(a):
             return matlab.double(np.asarray(a, float).tolist())
 
-        ylo, yhi, ok, msg = eng.ddma_cora_box_images(
+        sets = SET_ORDER_KEY in options
+        res = eng.ddma_cora_box_images(
             name, fun, float(n), float(m), mat(lo), mat(hi), mat(ulo), mat(uhi),
-            float(tau), _doubles(options), nargout=4,
+            float(tau), _doubles(options), nargout=5 if sets else 4,
         )  # fmt: skip
-        return (
+        ylo, yhi, ok, msg = res[:4]
+        out = (
             np.asarray(ylo, float).reshape(-1, n),
             np.asarray(yhi, float).reshape(-1, n),
             np.asarray(ok, bool).reshape(-1),
             str(msg),
         )
+        return out + (_json_sets(res[4], len(lo)),) if sets else out
 
     def version(self) -> str:
         """CORA's version string (``CORAVERSION``), or ``"?"``."""
@@ -191,13 +224,17 @@ class _BatchSession:
 
     @staticmethod
     def parse(out: dict, k: int, n: int):
-        """``(ylo, yhi, ok, msg)`` from the JSON answer of ``ddma_cora_cli``."""
-        return (
+        """``(ylo, yhi, ok, msg)`` from the JSON answer of ``ddma_cora_cli``, plus the sets
+        (per row a list of ``{"c", "G"}``) when the answer has them."""
+        res = (
             np.asarray(out["lo"], float).reshape(k, n),
             np.asarray(out["hi"], float).reshape(k, n),
             np.asarray(out["ok"], float).reshape(k) > 0.5,
             str(out.get("msg", "")),
         )
+        if "sets" in out:
+            res = res + (_json_sets(out["sets"], k),)
+        return res
 
     def box_images(self, name, fun, n, m, lo, hi, ulo, uhi, tau, options):
         req = self.request(name, fun, n, m, lo, hi, ulo, uhi, tau, options)
@@ -225,6 +262,8 @@ class CORAOracle(ToolOracle):
       ``timeStep = tau / 10``; add ``"R0_type": "polyZonotope"`` for the polynomial
       algorithms);
     - ``batch``: rows per MATLAB call;
+    - ``set_order``: generators per dimension of the zonotopes :meth:`set_image` returns
+      (CORA's ``reduce(Z, 'girard', set_order)`` of the set at tau);
     - ``session``: an object with ``box_images(...)`` (tests; default the MATLAB engine).
     """
 
@@ -236,11 +275,13 @@ class CORAOracle(ToolOracle):
     )
     _method_statement = (
         "reach of nonlinearSys (conservative linearization or polynomialization with "
-        "Lagrange remainder), interval hull of the time-point set at tau"
+        "Lagrange remainder), interval hull of the time-point set at tau (and that set, "
+        "order-reduced by CORA, for set_image)"
     )
 
-    def __init__(self, field, tau, W=None, *, options=None, batch=200, session=None):
+    def __init__(self, field, tau, W=None, *, options=None, batch=200, session=None, set_order=10):
         super().__init__(field, tau, W)
+        self.set_order = int(set_order)
         self.options = dict(options or DEFAULT_OPTIONS)
         if self.options.get("alg") in FIXED_STEP_ALGS:
             self.options.setdefault("timeStep", self.tau / 10)
@@ -263,18 +304,27 @@ class CORAOracle(ToolOracle):
             uw_lo = uw_hi = np.zeros((lo.shape[0], 1))
         m = uw_lo.shape[1]
         fun = self.field.matlab_handle()
-        outs = []
+        options = dict(self.options)
+        if self._want_sets:
+            options[SET_ORDER_KEY] = self.set_order
+        outs, sets = [], []
         for a in range(0, len(lo), self.batch):
             b = slice(a, a + self.batch)
-            ylo, yhi, ok, msg = s.box_images(
+            res = s.box_images(
                 self._sysname, fun, n, m, lo[b], hi[b], uw_lo[b], uw_hi[b], self.tau,
-                self.options,
+                options,
             )  # fmt: skip
+            ylo, yhi, ok, msg = res[:4]
             if msg:
                 self.last_error = msg
             outs.append((ylo, yhi, ok))
-        return (
+            if self._want_sets:
+                if len(res) < 5:
+                    raise CORAError("the CORA session returned no sets")
+                sets.extend(self._zonotopes(res[4], n))
+        boxes = (
             np.vstack([o[0] for o in outs]),
             np.vstack([o[1] for o in outs]),
             np.concatenate([o[2] for o in outs]),
         )
+        return boxes + (sets,) if self._want_sets else boxes

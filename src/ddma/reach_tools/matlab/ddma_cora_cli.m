@@ -13,12 +13,17 @@ opts = req.options;
 if isempty(opts)
     opts = struct();
 end
-[ylo, yhi, ok, msg] = ddma_cora_box_images(req.name, req.fun, n, m, lo, hi, ulo, uhi, ...
-    double(req.tau), opts);
+want_sets = isfield(opts, 'ddma_set_order');
+[ylo, yhi, ok, msg, sets_json] = ddma_cora_box_images(req.name, req.fun, n, m, lo, hi, ...
+    ulo, uhi, double(req.tau), opts);
 yloT = ylo'; yhiT = yhi';
 out = struct('lo', {yloT(:)'}, 'hi', {yhiT(:)'}, 'ok', {double(ok(:)')}, 'msg', msg, ...
     'version', CORAVERSION);
+txt = jsonencode(out);
+if want_sets  % splice the sets in as JSON (a struct field would lose the nesting)
+    txt = [txt(1:end-1), ',"sets":', sets_json, '}'];
+end
 fid = fopen(outfile, 'w');
-fprintf(fid, '%s', jsonencode(out));
+fprintf(fid, '%s', txt);
 fclose(fid);
 end

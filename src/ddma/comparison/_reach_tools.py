@@ -9,6 +9,12 @@ oracles turned into grid abstractions (catalogue #17).
   fixed point. Both tools get the vector field itself (as expressions, checked against the
   entry's Python vector field), so the runs compare the reachability methods on one grid.
 
+- ``ddma.reach_tools.cora.zonotope.reach`` and ``ddma.reach_tools.juliareach.zonotope.reach``:
+  the same, but a successor cell is kept only if it also meets the tool's zonotope at the
+  sampling time (CORA's time-point zonotope; the zonotope enclosure of JuliaReach's Taylor
+  model), not just its box (:func:`ddma.oracles.build_oracle_abstraction` with
+  ``use_sets=True``); metric ``box_transitions`` gives the count with boxes only.
+
 The tools are optional: without MATLAB + CORA or Julia + ReachabilityAnalysis.jl the runs
 are reported as not applicable. Each (cell, input) pair is one reachability problem for the
 tool (tenths of a second), so the default pair limit is small (option ``max_pairs``).
@@ -46,7 +52,7 @@ def _applies(view):
     return None
 
 
-def _run(view, ctx, tool):
+def _run(view, ctx, tool, sets=False):
     from ..oracles import build_oracle_abstraction
     from ..reach_tools import cora_available, juliareach_available, oracle_from_system
     from ..synthesis import reach_avoid
@@ -77,7 +83,9 @@ def _run(view, ctx, tool):
     oracle = oracle_from_system(
         _entry_system(view), tool, float(view.time.period), check_box=X, **kw
     )
-    abst = build_oracle_abstraction(oracle, X, inputs, Xp, cells_may_leave_X=bool(centred))
+    abst = build_oracle_abstraction(
+        oracle, X, inputs, Xp, cells_may_leave_X=bool(centred), use_sets=sets
+    )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target, avoid))
@@ -89,6 +97,8 @@ def _run(view, ctx, tool):
         "n_transitions": abst.n_transitions(),
         "tool_failures": int(oracle.failures),
     }
+    if sets:
+        metrics["box_transitions"] = int(abst.box_transitions)
     dist = (
         "disturbance as a time-varying uncertain input (Lipschitz-continuous signals in W)"
         if tool == "cora"
@@ -100,6 +110,12 @@ def _run(view, ctx, tool):
         "the tool (disabled)",
         "tool result trusted, not checked by ddma; floating point as the tool rounds it",
     )
+    if sets:
+        notes += (
+            f"successor cells meet the tool's box and its zonotope (order {oracle.set_order}): "
+            f"{abst.n_transitions():,} transitions instead of {abst.box_transitions:,} with "
+            "the box alone",
+        )
     return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
 
 
@@ -181,3 +197,63 @@ def _cora_reach(view, ctx):
 )
 def _juliareach_reach(view, ctx):
     return _run(view, ctx, "juliareach")
+
+
+_ZONOTOPE_PARAMETERS = {
+    **_PARAMETERS,
+    "set_order": "generators per dimension of the tool's zonotope (default 10; the tool's "
+    "own order reduction)",
+}
+_ZONOTOPE_SOURCES = [Citation("althoff2021set", "Def. 3 (zonotope)")]
+
+
+@register(
+    "ddma.reach_tools.cora.zonotope.reach",
+    task="reach_avoid",
+    applies=_applies,
+    sources=[
+        Citation("althoff2015introduction", "the CORA toolbox (toolbox paper)"),
+        Citation("althoff2008reachability", "Secs. II-V, Prop. 1 (conservative linearization)"),
+        *_ZONOTOPE_SOURCES,
+        *_COMMON_SOURCES,
+    ],
+    parameters={
+        **_ZONOTOPE_PARAMETERS,
+        "tool": "CORA nonlinearSys reach, alg lin, time step tau/10, 4 Taylor terms, "
+        "zonotope order 50, tensor order 2; set at tau reduced with reduce(Z, 'girard', 10)",
+    },
+    description="CORA as a successor oracle that keeps its zonotope: a successor cell must "
+    "meet the time-point zonotope at the sampling time, not only its box; same grid and "
+    "fixed point as ddma.reach_tools.cora.reach",
+    access="model",
+    complexity=COMPLEXITY,
+    version="1",
+)
+def _cora_zonotope_reach(view, ctx):
+    return _run(view, ctx, "cora", sets=True)
+
+
+@register(
+    "ddma.reach_tools.juliareach.zonotope.reach",
+    task="reach_avoid",
+    applies=_applies,
+    sources=[
+        Citation("bogomolov2019juliareach", "the JuliaReach toolbox (toolbox paper)"),
+        Citation("benet2019taylormodels", "validated solutions of ODEs with Taylor models"),
+        *_ZONOTOPE_SOURCES,
+        *_COMMON_SOURCES,
+    ],
+    parameters={
+        **_ZONOTOPE_PARAMETERS,
+        "tool": "JuliaReach TMJets, defaults of ReachabilityAnalysis.jl 0.33; zonotope "
+        "enclosure of the Taylor model at tau, reduced with LazySets reduce_order(Z, 10)",
+    },
+    description="JuliaReach as a successor oracle that keeps a zonotope: a successor cell "
+    "must meet the zonotope enclosure of the Taylor model at the sampling time, not only its "
+    "box; same grid and fixed point as ddma.reach_tools.juliareach.reach",
+    access="model",
+    complexity=COMPLEXITY,
+    version="1",
+)
+def _juliareach_zonotope_reach(view, ctx):
+    return _run(view, ctx, "juliareach", sets=True)

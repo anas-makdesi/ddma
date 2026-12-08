@@ -185,6 +185,9 @@ class JuliaReachOracle(ToolOracle):
     - ``constant_disturbance``: the caller states that the disturbance is constant over
       each period, which is what the boxes cover (see the module docstring);
     - ``batch``: rows per request to Julia;
+    - ``set_order``: order of the zonotopes :meth:`set_image` returns (the zonotope
+      enclosure of the Taylor model at tau, projected on the states, reduced with
+      LazySets' ``reduce_order``);
     - ``session``: an object with ``ask(request) -> answer`` (tests; default the shared
       Julia process).
     """
@@ -193,7 +196,8 @@ class JuliaReachOracle(ToolOracle):
     sources = SOURCES
     _method_statement = (
         "TMJets (validated Taylor-model integration, ReachabilityAnalysis.jl), box of the "
-        "Taylor model at the time point tau"
+        "Taylor model at the time point tau (and its zonotope enclosure, order-reduced by "
+        "LazySets, for set_image)"
     )
 
     def __init__(
@@ -207,8 +211,10 @@ class JuliaReachOracle(ToolOracle):
         batch=500,
         session=None,
         taylorize=True,
+        set_order=10,
     ):
         super().__init__(field, tau, W)
+        self.set_order = int(set_order)
         self.options = {**DEFAULT_OPTIONS, **(options or {})}
         self.batch = int(batch)
         self.taylorize = bool(taylorize)
@@ -252,22 +258,28 @@ class JuliaReachOracle(ToolOracle):
             self._defined_in = sess
         zlo, zhi = np.hstack([lo, uw_lo]), np.hstack([hi, uw_hi])
         n = lo.shape[1]
-        outs_lo, outs_hi, outs_ok = [], [], []
+        outs_lo, outs_hi, outs_ok, sets = [], [], [], []
         for s in range(0, len(zlo), self.batch):
-            a = sess.ask(
-                {
-                    "cmd": "boxes",
-                    "name": self._fname,
-                    "n": n,
-                    "tau": self.tau,
-                    "lo": zlo[s : s + self.batch].tolist(),
-                    "hi": zhi[s : s + self.batch].tolist(),
-                    "options": self.options,
-                }
-            )
+            req = {
+                "cmd": "boxes",
+                "name": self._fname,
+                "n": n,
+                "tau": self.tau,
+                "lo": zlo[s : s + self.batch].tolist(),
+                "hi": zhi[s : s + self.batch].tolist(),
+                "options": self.options,
+            }
+            if self._want_sets:
+                req["set_order"] = self.set_order
+            a = sess.ask(req)
+            if self._want_sets:
+                if "sets" not in a:
+                    raise JuliaReachError("the Julia process returned no sets")
+                sets.extend(self._zonotopes(a["sets"], n))
             outs_lo.append(np.asarray(a["lo"], float).reshape(-1, n))
             outs_hi.append(np.asarray(a["hi"], float).reshape(-1, n))
             outs_ok.append(np.asarray(a["ok"], bool))
             if a.get("errors"):
                 self.last_errors = list(a["errors"])
-        return np.vstack(outs_lo), np.vstack(outs_hi), np.concatenate(outs_ok)
+        boxes = np.vstack(outs_lo), np.vstack(outs_hi), np.concatenate(outs_ok)
+        return boxes + (sets,) if self._want_sets else boxes

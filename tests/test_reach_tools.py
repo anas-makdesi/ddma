@@ -334,6 +334,31 @@ def test_bicycle_boxes_contain_flow(tool):
 
 @tools
 @pytest.mark.parametrize("tool", ["cora", "juliareach"])
+def test_bicycle_zonotopes_contain_flow(tool):
+    _need(tool)
+    from ddma.benchmarks import get, vehicle_maze
+
+    sys_ = get("vehicle_reach_course").system
+    kw = {} if tool == "cora" else {"constant_disturbance": True}
+    o = oracle_from_system(sys_, tool, 0.3, set_order=5, **kw)
+    lo = np.array([[1.0, 1.0, 0.0], [2.0, 0.5, -1.0]])
+    hi = lo + np.array([0.3, 0.3, 0.2])
+    u = np.array([[0.9, 0.45], [-0.45, -0.9]])
+    ylo, yhi, sets = o.set_image(lo, hi, u)
+    assert o.failures == 0
+    rng = np.random.default_rng(2)
+    for k in range(2):
+        assert sets[k] and all(Z.n_generators <= 15 for Z in sets[k])
+        x = lo[k] + (hi[k] - lo[k]) * rng.random((500, 3))
+        y = vehicle_maze.flow(x, u[k], 0.3)
+        inside = np.zeros(len(y), bool)
+        for Z in sets[k]:
+            inside |= Z.contains(y)
+        assert inside.all()
+
+
+@tools
+@pytest.mark.parametrize("tool", ["cora", "juliareach"])
 def test_harness_real_tool(tool):
     _need(tool)
     from ddma.comparison import Budget, run_method

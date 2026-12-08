@@ -1,0 +1,252 @@
+"""Zonotopes, the second instance of the core set protocol (roadmap M3.1, first part).
+
+A zonotope is :math:`Z = \\{c + G a : a \\in [-1, 1]^p\\}` with centre :math:`c \\in
+\\mathbb{R}^n` and generator matrix :math:`G \\in \\mathbb{R}^{n \\times p}`
+([althoff2021set], Def. 3). Reachability tools such as
+CORA and JuliaReach return zonotopes; ddma keeps them instead of their box hull where a kernel
+can use them, here to decide which grid cells a set meets (:class:`MeetsBoxes`).
+
+Only what the grid abstractions need is implemented: the box hull, a test whether the
+zonotope meets closed boxes, membership of points, sampling and the plain-data form. Further
+operations (linear maps, Minkowski sums, order reduction) come when a method needs them; CORA
+and LazySets serve as references for them, not as dependencies.
+"""
+
+from __future__ import annotations
+
+import itertools
+from typing import Protocol, runtime_checkable
+
+import numpy as np
+
+from .capability import register_capability
+from .sets import Box
+
+__all__ = ["MeetsBoxes", "Zonotope", "separating_directions"]
+
+#: most separating directions a zonotope keeps (beyond it, a seeded random subset of the
+#: candidate normals plus the coordinate axes; the test stays sound, only less tight)
+MAX_DIRECTIONS = 4096
+
+
+@register_capability
+@runtime_checkable
+class MeetsBoxes(Protocol):
+    """Capability: whether the set meets each of a batch of closed boxes.
+
+    The answer may err only towards True: False promises that the set and the box are
+    disjoint, True promises nothing. Grid abstractions use it to drop cells that the
+    (over-approximating) successor set cannot reach.
+    """
+
+    def meets_boxes(self, lo, hi):
+        """One boolean per row of ``lo``, ``hi`` (k, n): False only if the set misses the
+        closed box ``[lo[i], hi[i]]``."""
+        ...
+
+
+def _normals(V: np.ndarray) -> np.ndarray:
+    """Normals of the hyperplanes spanned by each (n-1)-subset of the columns of ``V``
+    (n, q), one row per subset (the generalized cross product: component k is
+    :math:`(-1)^k` times the minor without row k); rows of zero length are dropped."""
+    n, q = V.shape
+    if n == 1:
+        return np.ones((1, 1))
+    combos = np.array(list(itertools.combinations(range(q), n - 1)), dtype=np.intp)
+    if combos.size == 0:
+        return np.zeros((0, n))
+    M = V[:, combos]  # (n, c, n-1)
+    M = np.moveaxis(M, 1, 0)  # (c, n, n-1)
+    D = np.empty((M.shape[0], n))
+    for k in range(n):
+        minor = np.delete(M, k, axis=1)  # (c, n-1, n-1)
+        D[:, k] = (-1) ** k * np.linalg.det(minor)
+    norm = np.linalg.norm(D, axis=1)
+    keep = norm > 1e-12 * max(1.0, float(norm.max(initial=0.0)))
+    return D[keep] / norm[keep, None]
+
+
+def separating_directions(G, max_directions: int = MAX_DIRECTIONS, seed: int = 0) -> np.ndarray:
+    """Unit directions (rows) in which :meth:`Zonotope.meets_boxes` looks for a separating
+    hyperplane: the coordinate axes and the normals of the hyperplanes spanned by every
+    n-1 vectors among the generators and the axes. When there are more than
+    ``max_directions`` such normals, a random subset (``seed``) of them is kept, plus the
+    axes.
+
+    These are the candidate facet normals of the Minkowski sum of the zonotope and an
+    axis-aligned box (both zonotopes); with all of them the test is expected to be exact
+    (tested against linear programming in ddma's tests), but ddma relies only on its
+    soundness, which holds for any set of directions [elementary]."""
+    G = np.asarray(G, float)
+    n = G.shape[0]
+    axes = np.eye(n)
+    V = np.hstack([G, axes])
+    q = V.shape[1]
+    count = _n_choose(q, n - 1) if n > 1 else 1
+    if count <= max_directions:
+        D = _normals(V)
+    else:
+        rng = np.random.default_rng(seed)
+        picks = {tuple(sorted(rng.choice(q, n - 1, replace=False))) for _ in range(max_directions)}
+        D = np.vstack([_normals(V[:, list(c)]) for c in sorted(picks)] or [np.zeros((0, n))])
+    D = np.vstack([axes, D])
+    # one direction per line (d and -d test the same hyperplanes)
+    s = np.sign(D[np.arange(len(D)), np.argmax(np.abs(D) > 1e-12, axis=1)])
+    D = D * s[:, None]
+    _, idx = np.unique(np.round(D, 12), axis=0, return_index=True)
+    return D[np.sort(idx)]
+
+
+def _n_choose(q: int, k: int) -> int:
+    from math import comb
+
+    return comb(q, k)
+
+
+class Zonotope:
+    """The zonotope :math:`\\{c + G a : a \\in [-1, 1]^p\\}` ([althoff2021set],
+    Def. 3).
+
+    - ``center``: :math:`c` (n,);
+    - ``generators``: :math:`G` (n, p); ``p = 0`` (an empty matrix) is the point ``c``.
+
+    Capabilities: :class:`~ddma.core.Euclidean`, :class:`~ddma.core.BoxBounded`,
+    :class:`~ddma.core.Sampleable`, :class:`MeetsBoxes`.
+    """
+
+    def __init__(self, center, generators=None):
+        c = np.atleast_1d(np.asarray(center, float)).reshape(-1)
+        n = c.size
+        G = np.zeros((n, 0)) if generators is None else np.asarray(generators, float)
+        if G.ndim == 1 and n == 1:
+            G = G.reshape(1, -1)
+        if G.ndim != 2 or G.shape[0] != n:
+            raise ValueError(f"generators must be a matrix with {n} rows, got shape {G.shape}")
+        if not (np.all(np.isfinite(c)) and np.all(np.isfinite(G))):
+            raise ValueError("a zonotope needs a finite centre and finite generators")
+        self.center = c.copy()
+        self.generators = G.copy()
+        self.center.setflags(write=False)
+        self.generators.setflags(write=False)
+        self._dirs = None
+
+    @property
+    def dim(self) -> int:
+        """Dimension n."""
+        return int(self.center.size)
+
+    @property
+    def n_generators(self) -> int:
+        """Number p of generators."""
+        return int(self.generators.shape[1])
+
+    @property
+    def order(self) -> float:
+        """p / n, the order of the zonotope."""
+        return self.n_generators / self.dim
+
+    def radius(self) -> np.ndarray:
+        """Half widths of the box hull: :math:`\\sum_i |g_i|` componentwise."""
+        return np.abs(self.generators).sum(axis=1)
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the zonotope, :math:`c \\pm \\sum_i |g_i|`
+        from the definition ([althoff2021set], Def. 3) [elementary]."""
+        r = self.radius()
+        return Box(self.center - r, self.center + r)
+
+    def support(self, D) -> np.ndarray:
+        """Support function :math:`h_Z(d) = d^\\top c + \\sum_i |d^\\top g_i|` for each row
+        of ``D`` [elementary]."""
+        D = np.atleast_2d(np.asarray(D, float))
+        return D @ self.center + np.abs(D @ self.generators).sum(axis=1)
+
+    def directions(self) -> np.ndarray:
+        """The separating directions of :meth:`meets_boxes` (cached;
+        :func:`separating_directions`)."""
+        if self._dirs is None:
+            self._dirs = separating_directions(self.generators)
+        return self._dirs
+
+    def meets_boxes(self, lo, hi) -> np.ndarray:
+        """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): False when a
+        direction :math:`d` of :meth:`directions` separates the zonotope and the box, i.e.
+        :math:`|d^\\top (b - c)| > \\sum_i |d^\\top g_i| + \\sum_j |d_j| r_j` with
+        :math:`b`, :math:`r` the box's centre and half widths (a relative 1e-9 slack
+        covers rounding). Sound for any directions: a separating hyperplane proves the
+        sets disjoint [elementary]. Boxes with an infinite bound answer True."""
+        lo = np.atleast_2d(np.asarray(lo, float))
+        hi = np.atleast_2d(np.asarray(hi, float))
+        if lo.shape != hi.shape or lo.shape[1] != self.dim:
+            raise ValueError(f"boxes must be rows of {self.dim} bounds")
+        finite = np.all(np.isfinite(lo) & np.isfinite(hi), axis=1)
+        out = np.ones(lo.shape[0], bool)
+        if not finite.any():
+            return out
+        lo_f, hi_f = lo[finite], hi[finite]
+        b, r = 0.5 * (lo_f + hi_f), 0.5 * (hi_f - lo_f)
+        D = self.directions()
+        hz = np.abs(D @ self.generators).sum(axis=1)  # (d,)
+        gap = np.abs((b - self.center) @ D.T)  # (k, d)
+        hb = r @ np.abs(D).T  # (k, d)
+        scale = 1.0 + np.abs(b @ D.T) + np.abs(D @ self.center) + hz + hb
+        out[finite] = np.all(gap <= hz + hb + 1e-9 * scale, axis=1)
+        return out
+
+    def contains(self, x):
+        """Membership of points (one boolean per row; a single point gives one boolean):
+        :meth:`meets_boxes` with the point as a box, so it errs only towards True (exact
+        when every facet normal is among :meth:`directions`, which ddma's tests check
+        against linear programming for small zonotopes)."""
+        a = np.asarray(x, float)
+        if self.dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
+        single = a.ndim <= 1
+        a = np.atleast_2d(a)
+        if a.ndim != 2 or a.shape[1] != self.dim:
+            raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
+        out = self.meets_boxes(a, a)
+        return bool(out[0]) if single else out
+
+    def sample(self, rng, n: int):
+        """``n`` points :math:`c + G a` with :math:`a` uniform in :math:`[-1, 1]^p` (points
+        of the set, not uniform on it), shape (n, dim)."""
+        a = rng.uniform(-1.0, 1.0, size=(int(n), self.n_generators))
+        return self.center + a @ self.generators.T
+
+    def __eq__(self, other) -> bool:
+        return (
+            isinstance(other, Zonotope)
+            and np.array_equal(self.center, other.center)
+            and np.array_equal(self.generators, other.generators)
+        )
+
+    __hash__ = None
+
+    def __reduce__(self):
+        return (type(self), (np.array(self.center), np.array(self.generators)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity: CORA's ``zonotope(c, G)``)."""
+        return {
+            "type": "zonotope",
+            "center": self.center.tolist(),
+            "generators": self.generators.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, d) -> Zonotope:
+        """Inverse of :meth:`to_dict` (also reads ``{"c": ..., "G": ...}`` as the tool
+        bridges write it; ``G`` may be given as rows of generators, ``G_rows``)."""
+        c = d.get("center", d.get("c"))
+        G = d.get("generators", d.get("G"))
+        c = np.atleast_1d(np.asarray(c, float)).reshape(-1)
+        if G is None or (hasattr(G, "__len__") and len(G) == 0):
+            G = np.zeros((c.size, 0))
+        G = np.asarray(G, float)
+        if G.ndim == 1:
+            G = G.reshape(c.size, -1)
+        return cls(c, G)
+
+    def __repr__(self) -> str:
+        return f"Zonotope(dim={self.dim}, n_generators={self.n_generators})"

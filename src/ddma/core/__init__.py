@@ -112,6 +112,7 @@ from .timedomain import (
     is_discrete_time,
     is_static_map,
 )
+from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
     "AbstractController",
@@ -196,6 +197,8 @@ __all__ = [
     "TransitionData",
     "Uncertainty",
     "UnionSet",
+    "MeetsBoxes",
+    "Zonotope",
     "UnknownSystem",
     "ValueBounds",
     "VectorField",
