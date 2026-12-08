@@ -48,7 +48,9 @@ support function of the set in the directions $\pm e_i$ of the output space.
   constant offset; CORA moves the centre
   of `params.U` into that offset (as in its own ARCH scripts for the F instances).
   ddma sets `error` to 1 % of the smallest of the finite bounds of $Y_{\text{safe}}$ in
-  absolute value and the half-widths of its bounded intervals (option `cora_error`).
+  absolute value and the half-widths of its bounded intervals (option `cora_error`), except
+  on the 270-state space station: there $7 \cdot 10^{-6}$ and $5 \cdot 10^{-5}$ exhausted the
+  GitHub runner (stopped after 8 and 11 minutes), so ddma uses $2 \cdot 10^{-3}$.
 - **JuliaReach** ({func}`~ddma.reach_tools.juliareach_linear_tube`): `LGG09`, the
   support-function algorithm of [leguernic2010reachability], with template directions
   $\pm C_i$ (the rows of $C$) and the tool's default discretisation for dense time
@@ -96,7 +98,43 @@ time.
 
 ## Results
 
-Filled from the GitHub Actions run of the PR that added the methods (see below).
+GitHub Actions, workflow `outside-tools.yml` on PR 89 (2026-12-08; CORA v2026.1.0 in MATLAB
+R2024b, ReachabilityAnalysis.jl 0.33), all four ARCH entries, horizon 20 s, checked at the
+2,001 instants of the 0.01 s sampling. "Peak" is the largest bound of the checked output over
+the whole tube (all times); the exact sampled peaks are $4.412 \cdot 10^{-3}$ (building $y_1$)
+and $5.98 \cdot 10^{-4}$ (space station $|y_3|$). Looseness: summed widths at the instants
+over the exact sampled widths. Tool time: the tool's own run, without MATLAB or Julia start.
+
+| entry (limit, expected) | tool | sets | peak (all times) | verdict | looseness | tool time |
+|---|---|---|---|---|---|---|
+| building BDS01 ($5.1 \cdot 10^{-3}$, safe) | CORA | 19,923 | $4.457 \cdot 10^{-3}$ | safe (all times) | 1.006 | 58 s |
+| | JuliaReach | 5,000 | $4.860 \cdot 10^{-3}$ | safe (all times) | 1.359 | 3.4 s |
+| building BDU01 ($4 \cdot 10^{-3}$, violated) | CORA | 24,150 | $4.457 \cdot 10^{-3}$ | undecided | 1.006 | 76 s |
+| | JuliaReach | 5,000 | $4.860 \cdot 10^{-3}$ | undecided | 1.359 | 3.6 s |
+| space station ISS01 ($7 \cdot 10^{-4}$, safe) | CORA | 1,230 | $9.32 \cdot 10^{-4}$ | undecided | 1.344 | 29 s |
+| | JuliaReach | 33,334 | $6.906 \cdot 10^{-4}$ | safe (all times) | 1.102 | 5.9 s |
+| space station ISU01 ($5 \cdot 10^{-4}$, violated) | CORA | 1,230 | $9.32 \cdot 10^{-4}$ | undecided | 1.344 | 29 s |
+| | JuliaReach | 33,334 | $6.906 \cdot 10^{-4}$ | undecided | 1.102 | 5.9 s |
+
+No run misses the exact sampled range (JuliaReach's space-station bounds touch it within
+$2 \cdot 10^{-19}$ relative, rounding, below the harness tolerance $10^{-9}$).
+
+- **JuliaReach reproduces its documented BLDF01 result**: peak $0.0048602388967852\ldots$ in
+  dense time, the value printed in the ReachabilityAnalysis.jl example "Building"
+  ($0.004860238896785211$; same algorithm, step and direction), checked to $10^{-6}$.
+- **Both safe instances are proved for all times and every input signal** by JuliaReach;
+  CORA proves BDS01 with the tightest tube (0.6 % above the exact sampled range at the
+  instants, although it covers every time and every input signal).
+- **CORA's tube on the space station** is limited by the CI runner: the accuracy that ISS01
+  needs (its margin is about $10^{-5}$) was not reachable there (see the settings above), so
+  ISS01 stays undecided for CORA's tube. CORA's own ARCH route for this instance is its
+  verification algorithm (`verify`, support functions in the specification directions,
+  [wetzlinger2023fully]), not a full tube; wiring it in is listed below.
+- **Against ddma's own methods** (table on the [balanced truncation](tran2017order.md) page):
+  the exact sampled range decides all four instances at the instants in about 0.02 s
+  (building) and 0.09 s (space station), but only at the instants and for held inputs; the
+  tools' tubes answer the source's continuous-time question, at the cost above. Balanced
+  truncation with the horizon error range decides ISS01 from order 20 at the instants.
 
 ## Complexity
 
@@ -109,5 +147,6 @@ station is a single run.
 
 - Disturbances and nonlinear systems are not passed to the tools yet (the nonlinear ARCH
   entries, e.g. Laub-Loomis, need an `output_safety` entry with a simulation-based check).
-- No falsification, so no tool decides a violated instance (see above).
+- No falsification, so no tool decides a violated instance (see above); CORA's `verify`
+  (verdict plus falsifying run) would also decide ISS01 at low cost.
 - No MATLAB parity: the MATLAB side could call CORA directly.
