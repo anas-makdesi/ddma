@@ -6,10 +6,12 @@ Given a partition (R_q) of the input box, the map
 
 composed with the quantizer z -> q (cell containing z) is a simulating map of the
 data, and it is the smallest interval-valued map on this partition with that property
-(TAC paper, simulating maps on fixed partitions). It is computed with the
-paper's sweep: each data point is written into one cell, then a running min (upper
-bound) or max (lower bound) is propagated along every axis. Cost:
-O(|K| sum_i log K_i + |Q| n m) time, O(|Q| m) memory.
+(TAC 2024, Sec. II-C, eq. (11), Thm. 2; thesis Sec. 2.2.1). It is computed with the
+paper's efficient algorithm (TAC 2024, Sec. II-C.2, eqs. (13)-(16), Props. 5-6 and Fig. 7;
+thesis Sec. 2.2.1, eqs. (2.16)-(2.19), Props. 5-6 and Fig. 2.9): each data point is
+written only at the corner of the cell(s) it bounds, then a running min (upper bound) or
+max (lower bound) is propagated along every axis, which is the recursion of Prop. 5 over
+the adjacent cells. Cost: O(|K| sum_i log K_i + |Q| n m) time, O(|Q| m) memory.
 """
 
 from __future__ import annotations

@@ -77,12 +77,14 @@ def _map_complexity(final):
     steps = [
         ComplexityStep(
             "build",
-            "O(|Q| r^n (c_f + n m)): r^n evaluations of f per cell (r = points_per_axis, "
-            "default 3; c_f the cost of one evaluation)",
+            "O(prod_j ((r - 1) K_j + 1) c_f + |Q| r^n n m): f once per distinct grid "
+            "point (r = points_per_axis, default 3; c_f the cost of one evaluation), the "
+            "cones of r^n points per cell",
             None,
             "derived: the cone of each of the r^n evaluation points of a cell, bounded at "
             "the vertices (eqs. (3.10)-(3.11)); points shared between cells are evaluated "
-            "again (a shared grid would need about (r - 1)^n prod_j K_j evaluations)",
+            "once and spread, as the grid algorithm of thesis Sec. 2.2.1, Props. 5-6 does "
+            "with data",
         )
     ]
     if final == "lp":
@@ -125,7 +127,7 @@ def _register_map(final):
         "ddma.bounded_derivatives." + ("growth" if final == "vertices" else "lin_growth"),
         access="model",
         complexity=_map_complexity(final),
-        version="1",
+        version="2",
     )
     def run(view, ctx):
         k = knowledge(view)
@@ -139,12 +141,18 @@ def _register_map(final):
         image = _image(k, f, n_out, final, f"the entry's knowledge ({k.origin})", ctx)
         D = view.sets["Z"]
         P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
+        n0 = image.n_evaluations
         res = _CellImage(image, P, n_out)
-        n_eval = P.n_cells * image.points_per_axis**P.ndim
-        metrics = {"n_samples": n_eval, "representation_size": P.n_cells}
+        n_ev = image.n_evaluations - n0
+        metrics = {
+            "n_samples": n_ev,
+            "points_per_cell": image.points_per_axis**P.ndim,
+            "representation_size": P.n_cells,
+        }
         notes = (
-            f"the true map evaluated at {image.points_per_axis}^{P.ndim} points of every cell "
-            "(n_samples counts these evaluations), w = 0",
+            f"the true map at {image.points_per_axis}^{P.ndim} points of every cell "
+            "(points_per_cell); points shared by neighbouring cells are evaluated once, "
+            "n_samples counts these evaluations, w = 0",
         )
         return Outcome(_summary(res.guarantee), res, metrics, "cells", notes)
 
@@ -173,7 +181,8 @@ SAFETY_COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "O(|Q| |P| r^n_x (c_f + n_x^2)): r^n_x evaluations of f per (cell, input point) "
+            "O(|P| (prod_j ((r - 1) K_j + 1) c_f + |Q| r^n_x n_x^2)): f once per distinct "
+            "grid point and input point, the cones of r^n_x points per (cell, input point) "
             "(r = points_per_axis, default 3)",
             None,
             "derived: the point bound (3.10)-(3.11) per cell and input point; gridded "
@@ -212,7 +221,7 @@ SAFETY_COMPLEXITY = Complexity(
     "Jacobian bounds (any sign), grid abstraction, maximal safety controller",
     access="model",
     complexity=SAFETY_COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _jacobian_safety(view, ctx):
     from ..jacobian_image import build_jacobian_bound_abstraction, safety_controller
@@ -232,12 +241,15 @@ def _jacobian_safety(view, ctx):
     k_u = int(ctx.budget.options.get("input_cells", cells))
     axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
     inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    n0 = image.n_evaluations
     abst = build_jacobian_bound_abstraction(image, X, inputs, [cells] * n)
+    n_ev = image.n_evaluations - n0
     S = view.spec.sets["safe"]
     ctrl = safety_controller(abst, S.lo, S.hi)
     res = CellSet(ctrl)
     metrics = {
-        "n_samples": abst.n_states * abst.n_inputs * image.points_per_axis**n,
+        "n_samples": n_ev,
+        "points_per_cell": image.points_per_axis**n,
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,
         "n_abstract_inputs": abst.n_inputs,
@@ -245,8 +257,9 @@ def _jacobian_safety(view, ctx):
     }
     notes = (
         f"state Jacobian bounds from the entry's knowledge; {abst.n_inputs} input points; "
-        f"n_samples counts the evaluations of the true map ({image.points_per_axis}^{n} per "
-        "cell and input)",
+        f"the true map at {image.points_per_axis}^{n} points per cell and input "
+        "(points_per_cell); points shared by neighbouring cells are evaluated once, "
+        "n_samples counts these evaluations",
     )
     return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
 
@@ -255,8 +268,9 @@ REACH_COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "O(|Q| |P| r^n_x (c_f + n_x^2)): r^n_x evaluations of the sampled map per "
-            "(cell, input point) (r = points_per_axis, default 3)",
+            "O(|P| (prod_j ((r - 1) K_j + 1) c_f + |Q| r^n_x n_x^2)): f once per distinct "
+            "grid point and input point, the cones of r^n_x points per (cell, input point) "
+            "(r = points_per_axis, default 3)",
             None,
             "derived: the point bound (3.10)-(3.11) per cell and input point, on the grid of "
             "ddma.symbolic.flow_bound",
@@ -311,7 +325,7 @@ def _reach_applies(view):
     "parent of ddma.symbolic.bounded_derivatives.reach",
     access="model",
     complexity=REACH_COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _jacobian_reach(view, ctx):
     from ..jacobian_image import build_jacobian_bound_abstraction
@@ -330,16 +344,19 @@ def _jacobian_reach(view, ctx):
     image = _image(k, f, n, "vertices", f"the entry's knowledge ({k.origin})", ctx)
     X = view.sets["X"]
     Xp, inputs, _ = reach_grid(view, ctx)
+    n0 = image.n_evaluations
     abst = build_jacobian_bound_abstraction(image, X, inputs, Xp, cells_may_leave_X=True)
+    n_ev = image.n_evaluations - n0
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
-    n_sim = abst.n_states * abst.n_inputs * image.points_per_axis**n
     notes = (
-        f"{image.points_per_axis**n} evaluations of the true sampled map per (cell, input); "
+        f"the true sampled map at {image.points_per_axis**n} points per (cell, input), points "
+        "shared by neighbouring cells evaluated once (n_samples counts the evaluations); "
         "Jacobian bounds: "
         f"{k.origin}",
         f"{100 * float(np.mean(abst.enabled)):.1f} % of (cell, input) pairs enabled",
     )
+    metrics = {**_metrics(abst, ctrl, n_ev), "points_per_cell": image.points_per_axis**n}
     return Outcome(
-        _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells",
         notes,
     )  # fmt: skip

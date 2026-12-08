@@ -23,7 +23,8 @@ y_k in f_i(z_k) + [w_lo, w_hi]. Thesis, Chapter 3 (Section 3.4 numbers the appro
   theta = w_hi - w_lo. The tightest bounds at the grid vertices (eqs. 3.20-3.21) are
   computed exactly: each point is written to the 2^n vertices of its cell, then a
   running min/max along every axis spreads it over the grid. This is the fixed point
-  of Prop. 11, reached in one pass per axis because phi is a sum of one-dimensional
+  of Prop. 11 (thesis Sec. 3.1.2, eqs. (3.22)-(3.23), Algorithm 1), reached in one pass
+  per axis because phi is a sum of one-dimensional
   terms, each linear on either side of 0 (cost O(|K| 2^n + |V| n), cf. Prop. 12).
   Cell bounds then follow from the vertex values: "box" = eqs. 3.26-3.27,
   "lp" = eqs. 3.24-3.25 (the slopes are those of the cone from each vertex, which are
