@@ -152,6 +152,26 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autoclass:: ddma.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
+Other bound estimators (``ddma.bound_estimators``)
+--------------------------------------------------
+
+Estimators of Jacobian, Lipschitz and disturbance bounds from data used or cited by other
+data-driven methods; see :doc:`../methods/bound-estimators`.
+
+.. automodule:: ddma.bound_estimators
+   :no-members:
+
+.. autoclass:: ddma.bound_estimators.BoundEstimate
+   :members: violation
+.. autofunction:: ddma.bound_estimators.estimate_jacobian_box
+.. autofunction:: ddma.bound_estimators.max_slope_lipschitz
+.. autofunction:: ddma.bound_estimators.evt_lipschitz
+.. autofunction:: ddma.bound_estimators.local_disturbance
+.. autofunction:: ddma.bound_estimators.lipschitz_jacobian_box
+.. autofunction:: ddma.bound_estimators.scenario_violation
+.. autofunction:: ddma.bound_estimators.matching_pairs
+.. autofunction:: ddma.bound_estimators.near_pairs
+
 .. currentmodule:: ddma
 
 Synthesis and closed loop
