@@ -79,7 +79,7 @@ def robot():
 
 
 def general_chain():
-    """y''' + 11 y'' + 6... with roots -1, -2, -3 and the real root lambda = -1."""
+    """y''' + 6 y'' + 11 y' + 6 y = u (roots -1, -2, -3) and the real root lambda = -1."""
     lam = -1.0
     coeffs = np.poly([-1.0, -2.0, -3.0])  # s^3 + 6 s^2 + 11 s + 6
     s = chain(coeffs[::-1][:3], 2)  # alpha_0, alpha_1, alpha_2

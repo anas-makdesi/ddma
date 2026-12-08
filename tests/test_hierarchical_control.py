@@ -257,3 +257,19 @@ def test_controlled_invariant_interface_with_Q():
     r = simulate(d, x0, xh0, u_hat, 3.0, n_eval=601)
     err = np.linalg.norm(r["y"] - r["y_hat"], axis=1)
     assert err.max() <= d.function.output_bound(1.0, v0) * (1 + 1e-6) + 1e-9
+
+
+def test_argument_checks(repro):
+    s, P, am = repro.robot()
+    K = np.kron(repro.PAPER_K, np.eye(2))
+    with pytest.raises(ValueError, match="positive"):
+        simulation_function(s, am.system, P, am.Q, K=K, rate=-0.5)
+    with pytest.raises(ValueError, match="shape"):
+        simulation_function(s, am.system, P, am.Q, K=K.T)
+    with pytest.raises(ValueError, match="input_gain"):
+        simulation_function(s, am.system, P, am.Q, K=K, input_gain=1.0)
+    d = simulation_function(s, am.system, P, am.Q, K=K)
+    with pytest.raises(ValueError, match="t_end"):
+        simulate(d, np.zeros(6), np.zeros(2), lambda t, xh: np.zeros(2), 0.0)
+    A = np.diag([-1.0, -2.0, -3.0])
+    assert invariant_abstraction_map(A, [[1.0, 1.0, 1.0]], 2).shape == (3, 2)  # no B

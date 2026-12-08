@@ -310,14 +310,15 @@ def abstract_system(system, P, *, compress: bool = True) -> AbstractionMap:
     return AbstractionMap(P, Pi, D, E, F, Q, H, G_full, G, T, abstract, res)
 
 
-def invariant_abstraction_map(A, C, order: int, B=None, select: str = "dominant", time=None):
+def invariant_abstraction_map(A, C, order: int, B=None, select: str | None = None, time=None):
     """A real basis ``P`` (n, ``order``) of an :math:`A`-invariant subspace with
     :math:`\\operatorname{im} P + \\ker C = \\mathbb R^n` (end of `girard2009hierarchical`
     Sec. 4.3: "it is sufficient to choose P as a matrix spanning an arbitrary A-invariant
     subspace of dimension greater than or equal to k"; then :math:`Q = 0`).
 
     Modes (eigenvalues; a complex pair counts twice and is kept or dropped together) are
-    ranked by ``select``: ``"slowest"`` (largest real part in continuous time, largest modulus
+    ranked by ``select`` (default ``"dominant"`` when ``B`` is given, else ``"slowest"``):
+    ``"slowest"`` (largest real part in continuous time, largest modulus
     in discrete time) or ``"dominant"`` (largest :math:`\\|C v_i\\| \\|w_i^\\top B\\|` divided by
     the distance to the stability boundary, :math:`v_i, w_i` right and left eigenvectors; needs
     ``B``), and taken in that order; a mode is skipped if it would overshoot ``order`` (a
@@ -336,6 +337,8 @@ def invariant_abstraction_map(A, C, order: int, B=None, select: str = "dominant"
     if np.linalg.cond(V) > 1e10:
         raise ValueError("A is not (numerically) diagonalisable: give P directly")
     disc = time == "discrete"
+    if select is None:
+        select = "slowest" if B is None else "dominant"
     if select == "slowest":
         score = np.abs(lam) if disc else lam.real
     elif select == "dominant":
@@ -690,16 +693,27 @@ def simulation_function(
     F, G, H = abstract.A, abstract.B, abstract.C
     n, m = B.shape
     r = F.shape[0]
-    P = np.atleast_2d(np.asarray(P, float)).reshape(n, r)
-    Q = np.zeros((m, r)) if Q is None else np.atleast_2d(np.asarray(Q, float)).reshape(m, r)
+
+    def _mat(X, shape, name):
+        X = np.atleast_2d(np.asarray(X, float))
+        if X.shape != shape:
+            raise ValueError(f"{name} must have shape {shape}, not {X.shape}")
+        return X
+
+    P = _mat(P, (n, r), "P")
+    Q = np.zeros((m, r)) if Q is None else _mat(Q, (m, r), "Q")
     res = matching_residuals(A, B, C, F, G, H, P, Q)
     if max(res.values()) > 1e-7:
         raise ValueError(f"(8)-(9) do not hold: relative residuals {res}")
-    R_given = None if R is None else np.atleast_2d(np.asarray(R, float)).reshape(m, G.shape[1])
+    R_given = None if R is None else _mat(R, (m, G.shape[1]), "R")
     if K is not None:
-        K = np.atleast_2d(np.asarray(K, float)).reshape(m, n)
+        K = _mat(K, (m, n), "K")
+    if input_gain is not None and method != "sdp" and M is None:
+        raise ValueError("input_gain is enforced only by method='sdp'")
 
     def build(Kc, Mc, lam, how):
+        if not lam > 0:
+            raise ValueError("the decay rate lambda must be positive (Thm. 2)")
         ok, margins = check_quadratic_decay(Mc, A + B @ Kc, C, lam, "continuous")
         if not ok:
             return None
@@ -712,6 +726,8 @@ def simulation_function(
         if K is None or rate is None:
             raise ValueError("a given M needs K and rate too")
         f = build(K, np.asarray(M, float), float(rate), "given")
+        if f is not None and input_gain is not None and f.input_factor > input_gain:
+            raise CertificateError("the given (K, M) exceeds input_gain")
         if f is None:
             raise CertificateError("the given (K, M, rate) fails (4)-(5)")
         return HierarchicalDesign(concrete, abstract, f, res, "given", ((float(rate), f.gain),))
@@ -736,6 +752,8 @@ def simulation_function(
         raise ValueError("method must be 'lyapunov' or 'sdp'")
     if rate is not None:
         rates = [float(rate)]
+    if rates is not None and any(not float(x) > 0 for x in rates):
+        raise ValueError("every rate must be positive (Thm. 2: lambda > 0)")
     elif rates is None:
         if marg is None:
             raise ValueError("method='sdp' with a free K needs rate or rates")
@@ -772,6 +790,8 @@ def simulate(design: HierarchicalDesign, x0, x_hat0, u_hat, t_end: float, *, n_e
     ``t``, ``x``, ``x_hat``, ``u`` (concrete inputs), ``u_hat``, ``y``, ``y_hat``, ``V``."""
     from scipy.integrate import solve_ivp
 
+    if not float(t_end) > 0:
+        raise ValueError("t_end must be positive")
     c, a, f = design.concrete, design.abstract, design.function
     A, B, C, F, G, H = c.A, c.B, c.C, a.A, a.B, a.C
     n = A.shape[0]
