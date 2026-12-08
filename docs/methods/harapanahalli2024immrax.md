@@ -169,12 +169,12 @@ the script output). Separately, App. B says its hypothesis holds inside the embe
 but the embedding evaluates $[f_\pi]$ on faces of the box, which need not contain
 $\mathring x$; the counterexample does not use this second gap.
 
-**Corrected variant** (default; *new, unproven*, **R-0035**). Take $[\mathsf M]$ over
+**Corrected variant** (default; *new, reviewed* (2026-12-08), **R-0035**). Take $[\mathsf M]$ over
 $[\hat x] \times (K([\hat x] - \mathring x) + \mathring u) \times [\hat w]$, where $[\hat x]$,
 $[\hat w]$ are the smallest boxes that contain the argument boxes and the nominal point. Every
 $(x, \pi(x), w)$ with $x \in [x]$, $w \in [w]$ then lies in that box together with the centre,
 so Prop. 7(i) applies, on any argument box and on any face. On the counterexample it has zero
-excess. {class}`ddma.embedding.LinearFeedbackInclusion` has `variant="corrected"` (default) and
+excess. The proof (reviewed 2026-12-08) needs differentiability and the Jacobian enclosure on the enlarged box, which the code does not check, and covers a fixed nominal point (not a time-varying nominal trajectory inside the continuous-time embedding). A one-line counterexample to (6): $f = u w$, $K = 1$, nominal point 0, boxes $[-1, 1]$; (6) gives $\{0\}$ while $x w$ ranges over $[-1, 1]$. {class}`ddma.embedding.LinearFeedbackInclusion` has `variant="corrected"` (default) and
 `variant="published"` (the source's construction, kept to reproduce its numbers; its
 assumption is marked uncertified).
 
@@ -246,7 +246,7 @@ Jacobian bounds.
 Logged in `/mnt/project-files/literature-errata.md` (project folder).
 
 1. **Eq. (6) / App. B is not an inclusion function (MAJOR).** See above; counterexample with
-   excess $0.104$; ddma runs the corrected variant by default (R-0035, new, unproven).
+   excess $0.104$; ddma runs the corrected variant by default (R-0035, new, reviewed).
 2. **The pendulum certificate holds neither for the pendulum nor for its Euler
    discretisation (MAJOR).** The source says it uses Euler steps of the embedding with
    $\Delta t = 0.05$, but these bound neither system. The
@@ -280,6 +280,6 @@ Logged in `/mnt/project-files/literature-errata.md` (project folder).
 - A search for invariant boxes of the continuous embedding (e.g. Abate and Coogan 2020) and
   forward-invariance tests (`jafarpour2024interaction`, Sec. V).
 - Neural-network controllers (the source's vehicle example, via CROWN bounds).
-- Proof of R-0035 (R-0034 is proved and reviewed).
+- R-0034 and R-0035 are proved and reviewed (ddma's private theory notes). Not covered: the hypotheses of R-0035 (differentiability, Jacobian enclosure) are not checked on the enlarged box, and a time-varying nominal trajectory inside the continuous-time embedding (as in the pendulum) is outside R-0035.
 - The sampling falsifier ({func}`ddma.core.check_relation`) plays only finite abstract
   systems; the relation is tested by Monte Carlo containment instead.

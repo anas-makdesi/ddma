@@ -29,7 +29,7 @@ Toolbox for Interval Analysis and Mixed Monotone Reachability in JAX"
    inclusion function in general (App. B applies Prop. 7(i) at u = pi(x) outside the
    degenerate input box, and the embedding evaluates it on box faces that need not contain
    x_nom), with a counterexample printed below; and Euler steps of the embedding do not
-   bound the flow. ddma's corrected closed-loop inclusion (new, unproven, R-0035) is
+   bound the flow. ddma's corrected closed-loop inclusion (new, reviewed, R-0035) is
    evaluated on the same solution, and true closed-loop trajectories (RK4, 40 substeps per
    step, disturbances held constant per step) are checked against both tubes.
 

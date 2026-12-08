@@ -456,7 +456,7 @@ class LinearFeedbackInclusion:
 
     ``variant``:
 
-    - ``"corrected"`` (default; new, unproven, R-0035): the matrices are taken over the box
+    - ``"corrected"`` (default; new, reviewed, R-0035): the matrices are taken over the box
       :math:`[\\hat x] \\times (K([\\hat x] - x_{nom}) + u_{ff}) \\times [\\hat w]`, where
       :math:`[\\hat x]`, :math:`[\\hat w]` are the smallest boxes containing the argument
       boxes and the nominal point. Then every :math:`(x, \\pi(x), w)` with :math:`x`,
@@ -539,7 +539,7 @@ class LinearFeedbackInclusion:
         return InclusionFunction(
             fn, n_x, 0, n_w, name=f"linear_feedback_{self.variant}", source=FEEDBACK_SOURCE,
             certified=corrected, results=("R-0035",) if corrected else (),
-            origin="corrected closed-loop inclusion (new, unproven, R-0035)" if corrected
+            origin="corrected closed-loop inclusion (new, reviewed, R-0035)" if corrected
             else "source's eq. (6) as published (not an inclusion function in general)",
         )  # fmt: skip
 
