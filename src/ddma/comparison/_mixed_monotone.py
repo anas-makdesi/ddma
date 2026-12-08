@@ -68,7 +68,8 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "2 L |Q| |P| evaluations of d (here n_x evaluations of F each) + |Q| |P| n_x",
+            "O(L |Q| |P| n_x) evaluations of F: 2 L |Q| |P| evaluations of d, n_x evaluations "
+            "of F each, + O(|Q| |P| n_x) indexing",
             Citation(COOGAN, "Sec. 4.4"),
             "2 L evaluations of the decomposition function per (cell, mode), L disturbance "
             "boxes (here L = 1); gridded successors (Algorithm 3) in O(sum_i N_i); ddma's "

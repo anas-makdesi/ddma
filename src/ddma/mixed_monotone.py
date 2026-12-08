@@ -351,8 +351,13 @@ def is_stuttering(
     trajectory stays in the cell for ever under inputs from ``inputs``
     ([coogan2015efficient], Sec. 4.3, Algorithm 4).
 
-    Iterates :math:`S_{k+1} = \\operatorname{box}(\\bigcup_{u, l} [y^{u,l}_1, y^{u,l}_2] \\cap
-    S_0)` from :math:`S_0 = [lo, hi]`, where :math:`[y_1, y_2]` is the box image of
+    Iterates
+
+    .. math::
+
+        S_{k+1} = \\operatorname{box}\\Big(\\bigcup_{u, l} [y^{u,l}_1, y^{u,l}_2] \\cap S_0\\Big)
+
+    from :math:`S_0 = [lo, hi]`, where :math:`[y_1, y_2]` is the box image of
     :math:`S_k` (Thm. 1) under input u and disturbance box l. If after some iteration no
     image meets the cell, the pair is stuttering (True); after ``n_max`` iterations the
     answer is False (not shown). One box covers the images of every input, so the answer
