@@ -48,7 +48,7 @@ $y_k \in S = [s^-, s^+]$ for $k = 0, \dots, N$, for **every** disturbance sequen
    bounded-derivative cones with the reduced model's exact Jacobian (equal to the exact box hull
    $\hat A \gamma + \hat B u + \hat c \pm |\hat A| \rho$); backward recursion
    $\mathcal W_N = \{q : \hat C[c_q] + C x_s \subseteq \hat S_N\}$,
-   $\mathcal W_k = \{q : \text{output of } c_q \subseteq \hat S_k,\ \exists p,\ \text{all successor cells in } \mathcal W_{k+1}\}$
+   $\mathcal W_k = \{q : \text{output of } c_q \subseteq \hat S_k,\ \exists p \text{ enabled (image inside the grid box)},\ \text{all successor cells in } \mathcal W_{k+1}\}$
    (R-0036, Theorem 2; an instance of `reissig2017feedback` Thm. VI.3 with a step counter).
 4. **Refine.** The controller reads $x_0$ once, sets its memory $\hat x_0 = W_r^\top (x_0 - x_s)$,
    and at each step applies an allowed input point of the cell of $\hat x_k$ and updates
@@ -59,12 +59,14 @@ a cell of $\mathcal W_0$ is certified: under the controller, $y_k \in S$ for $k 
 disturbance sequence in $W$. Proof in one line: the reduced run stays in $\hat S_k$ and the error
 stays in $[e^-(k), e^+(k)]$, because the inputs are the same and the error range holds for every
 input sequence. The guarantee is marked new (R-0036 is ddma's, elementary); it rests on the
-exact range plus a relative rounding margin of $10^{-9}$.
+exact range plus a relative rounding margin of $10^{-9}$ (which also covers the unrounded cell
+output intervals and the floating-point memory).
 
-**Relation.** The pairs (plant state, reduced state) of joint runs form an approximate
-alternating simulation with the reduced model as controller memory (R-0030, Corollary 4 with a
-step counter; here with an asymmetric, step-dependent error box). It is not a feedback
-refinement relation: the controller cannot be written as a function of the plant state.
+**Relation.** The pairs (plant state, reduced state) of joint runs behave like the approximate
+alternating simulation of R-0030 (Corollary 4 with a step counter), with the reduced model as
+controller memory. R-0030 is stated for a metric bound; here the error bound is an asymmetric,
+step-dependent box, so it is an analogue, and R-0036 proves the transfer directly. The
+controller is not a function of the plant state (it never reads it after $x_0$).
 
 ## Full-state comparison
 

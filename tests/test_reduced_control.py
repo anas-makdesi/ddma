@@ -164,3 +164,26 @@ def test_harness_quick(bas):
     assert by["ddma.reduced_control.open_loop_exact"].metrics["certified_fraction"] == 1.0
     assert by["ddma.reduced_control.bt.k2"].metrics["certified_fraction"] > 0.3
     assert by["ddma.jacobian_image.full_state.horizon"].metrics["certified_fraction"] == 0.0
+
+
+def test_api_checks(bas):
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    safe = bas.spec.sets["safe_output"]
+    pts = np.linspace(15, 22, 8)[:, None]
+    res = control_through_reduction(
+        s, (X0.lo, X0.hi), (U.lo, U.hi), (W.lo, W.hi), safe, 6, order=2, cells=(20, 20),
+        inputs=pts,
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="give the box W"):
+        control_through_reduction(s, X0, U, None, safe, 6, order=2, cells=(20, 20), inputs=pts)
+    ctrl = res.controller
+    x0 = X0.lo + 0.5 * (X0.hi - X0.lo)
+    mem = ctrl.start(x0)
+    if mem is not None:
+        with pytest.raises(ValueError, match="pick"):
+            ctrl.choose(x0, mem, pick="rand")
+        u, p = ctrl.choose(x0, mem)
+        nxt = ctrl.update(mem, p)
+        assert np.allclose(nxt[0], res.model.step(mem[0], u)) and nxt[1] == 1
+        with pytest.raises(IndexError):
+            ctrl.update(mem, 8)

@@ -146,12 +146,10 @@ def _test_points(b, budget):
 
 
 def closed_loop(system, controller, x0, W: Box, steps: int, rng):
-    """One closed-loop run of the plant from ``x0`` under ``controller`` with a random vertex
-    of ``W`` at every step. Returns the outputs (steps + 1, p), or None when the controller
-    gives no input before the horizon."""
-    mem = controller.start(x0)
-    if mem is None:
-        return None
+    """One closed-loop run of the plant from ``x0`` (a certified initial state) under
+    ``controller`` with a random vertex of ``W`` at every step. Returns the outputs
+    (steps + 1, p), or None when the controller gives no input before the horizon."""
+    mem = controller.start(x0)  # None is also the memory of a static controller
     x = np.asarray(x0, float).copy()
     ys = [system.C @ x]
     for _ in range(steps):
@@ -293,7 +291,7 @@ class _OpenLoop:
             sol = r.x.reshape(self.N, self.m) if r.status == 0 else None
             if sol is not None:  # keep only plans that satisfy the constraints after rounding
                 sol = np.clip(sol, self.U.lo, self.U.hi)
-                if np.any(Aub @ sol.ravel() > bub + 1e-12 * (1 + np.abs(bub))):
+                if np.any(Aub @ sol.ravel() > bub):  # no tolerance: reject borderline plans
                     sol = None
         self._cache[key] = sol
         return sol
@@ -369,7 +367,10 @@ def _register_reduced(order: int):
         sources=(
             Citation("tran2017order", "Sec. 3.1"),
             Citation("makdesi2023thesis", "Sec. 3.1.2"),
-            Citation("girard2009hierarchical", "Sec. 2, Thm. 1 (scheme)"),
+            Citation(
+                "girard2009hierarchical",
+                "Sec. 2 (related scheme; R-0036 is its no-measurement case)",
+            ),
         ),
         parameters={
             "order": order,

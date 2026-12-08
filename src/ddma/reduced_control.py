@@ -30,10 +30,11 @@ For comparison :func:`full_state_horizon` runs the same finite-horizon synthesis
 the **full** plant (same box images, disturbance included) with a controller that measures
 the plant state at every step (feedback refinement, [reissig2017feedback] Thm. VI.3).
 
-Rounding: the error range is widened by a relative margin ``ROUND`` (1e-9 of its size plus
-1e-12) to cover floating-point error in the sums (R-0036, Remark 6); the box images are those
-of :class:`~ddma.jacobian_image.JacobianBoundImage` (not outward rounded; the grid builder
-accepts a relative 2e-12 overshoot of the grid box).
+Rounding: the error range is widened by a relative margin ``ROUND`` (1e-9 of the magnitudes of
+its terms, plus 1e-12) to cover floating-point error in the sums (R-0036, Remark 6). The box
+images get the relative 1e-12 margin of the grid builder; the cell output intervals and the
+controller's floating-point memory are not rounded separately: their rounding errors (about
+1e-14 relative) are covered by the error range's pad (about 2e-8 on the building entries).
 """
 
 from __future__ import annotations
@@ -72,7 +73,8 @@ __all__ = [
 #: relative rounding margin of the error range (R-0036, Remark 6)
 ROUND = 1e-9
 
-GP09 = Citation("girard2009hierarchical", "Sec. 2, Thm. 1 (scheme with an interface)")
+#: related scheme (with an interface that measures the plant); R-0036 is the no-measurement case
+GP09 = Citation("girard2009hierarchical", "Sec. 2 (related scheme, with a measuring interface)")
 REISSIG = Citation("reissig2017feedback", "Def. V.2, Thm. VI.3")
 SPEC = "output_safety_control"
 
@@ -423,16 +425,21 @@ class ReducedModelController:
         if pick == "random":
             rng = np.random.default_rng() if rng is None else rng
             p = int(ps[rng.integers(ps.size)])
-        else:
+        elif pick == "center":
             p = int(ps[0])
+        else:
+            raise ValueError("pick must be 'center' or 'random'")
         return self.inputs[p].copy(), p
 
-    def update(self, memory, u, x_c_next=None):
-        """Next memory: the reduced model's successor under the applied input ``u`` (an input
-        point index or the input itself) and the next step. The plant is not read."""
+    def update(self, memory, u_a, x_c_next=None):
+        """Next memory: the reduced model's successor under the applied input point ``u_a``
+        (its index, the second value of :meth:`choose`, as ``u_a`` of
+        :meth:`ddma.core.RefinedController.update`) and the next step. The plant is not read."""
         xr, k = memory
-        uu = self.inputs[u] if np.ndim(u) == 0 and isinstance(u, (int, np.integer)) else u
-        return (self.model.step(xr, np.atleast_1d(uu)), k + 1)
+        p = int(u_a)
+        if not 0 <= p < len(self.inputs):
+            raise IndexError(f"u_a must index an input point (0..{len(self.inputs) - 1})")
+        return (self.model.step(xr, self.inputs[p]), k + 1)
 
 
 @dataclass(eq=False)
@@ -479,8 +486,10 @@ class StateFeedbackHorizonController:
         if pick == "random":
             rng = np.random.default_rng() if rng is None else rng
             p = int(ps[rng.integers(ps.size)])
-        else:
+        elif pick == "center":
             p = int(ps[0])
+        else:
+            raise ValueError("pick must be 'center' or 'random'")
         return self.inputs[p].copy(), p
 
     def update(self, memory, u=None, x_c_next=None):
@@ -549,8 +558,12 @@ def control_through_reduction(
         raise ValueError("the input points must lie in U")
     if u_ref is None:
         u_ref = 0.5 * (U.lo + U.hi)
-    if w_ref is None and plant.E.shape[1]:
-        w_ref = 0.5 * (W.lo + W.hi)
+    if plant.E.shape[1]:
+        if W is None:
+            raise ValueError("the plant has a disturbance: give the box W")
+        W = _box(W, plant.E.shape[1], "W")
+        if w_ref is None:
+            w_ref = 0.5 * (W.lo + W.hi)
     model = balanced_reduction(plant, order, u_ref, w_ref)
     elo, ehi = error_range(model, X0, U, W, steps=steps)
     s = model.system
@@ -571,13 +584,13 @@ def control_through_reduction(
     )
     g = Guarantee(
         SpecificationSatisfied(SPEC),
-        sources=(GP09, REISSIG),
+        sources=(REISSIG,),
         results=("R-0036",),
         depends_on=(err, abst.guarantee),
         note="reduced model as controller memory (plant read once, never measured again), "
         "specification shrunk by the per-step error range, finite-horizon safety on a grid of "
         "the reduced model (R-0036, Theorems 1-2; elementary: the no-measurement, discrete-time "
-        "case of the Girard-Pappas 2009 scheme)",
+        "case of the Girard-Pappas 2009 scheme, which measures the plant through an interface)",
     )
     ctrl = ReducedModelController(model, hc, inputs, g)
     return ReducedControlResult(
