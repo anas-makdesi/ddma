@@ -54,7 +54,9 @@ end
 if ~any(strcmp(o.method, {'euler', 'rk4'}))
     error('ddma:embedding_system', 'method must be ''euler'' or ''rk4''');
 end
-if o.substeps < 1, error('ddma:embedding_system', 'substeps must be >= 1'); end
+if ~isscalar(o.substeps) || o.substeps < 1 || o.substeps ~= round(o.substeps)
+    error('ddma:embedding_system', 'substeps must be an integer >= 1');
+end
 nx = F.n_x; nu = F.n_u; nw = F.n_w;
 if nw && isempty(o.W)
     error('ddma:embedding_system', 'W is required when the inclusion function has disturbances');

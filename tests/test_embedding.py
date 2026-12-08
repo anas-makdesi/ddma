@@ -428,3 +428,16 @@ def test_matlab_reference_is_current():
     new = json.loads(json.dumps(mod.reference()))
     saved = json.loads((ref / "reference_embedding.json").read_text())
     _assert_same_tree(new, saved)
+
+
+def test_grid_route_checks_X_and_keeps_the_period():
+    """Code review of the MATLAB port (PR 86): the grid's box must lie in the embedding's X,
+    and the grid abstraction records the embedding's period."""
+    f, X, U, W, _ = _toy()
+    emb = EmbeddingSystem(natural_inclusion(f, 2, 1, 1), W=W, X=X, U=U)
+    with pytest.raises(ValueError, match="embedding's X"):
+        build_embedding_abstraction(emb, Box([-2.0, -2.0], [2.0, 2.0]), [[0.0]], [4, 4])
+    ct = EmbeddingSystem(natural_inclusion(f, 2, 1, 1), time="continuous", tau=0.3, W=W, X=X,
+                         U=U)  # fmt: skip
+    ab = build_embedding_abstraction(ct, X, [[0.0]], [4, 4])
+    assert ab.time.period == 0.3

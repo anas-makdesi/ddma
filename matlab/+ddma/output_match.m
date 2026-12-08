@@ -8,9 +8,10 @@ function m = output_match(name, norm_name)
 %   scalar (Tabuada 2009, Def. 9.2, 9.5); Python ddma.core.Distance.
 %   ddma.output_match('inclusion'): the concrete output (a point) lies in the abstract output
 %   (a box), H_c(x_c) in H_a(x_a) (Makdesi et al., IFAC 2026, Def. 1, condition (2)); needs
-%   epsilon = 0 and an abstract output space ddma.box_subsets of the concrete one. matches
-%   takes (y_concrete, y_abstract) with y_abstract a ddma.box or a {lo, hi} pair; Python
-%   ddma.core.OutputInclusion.
+%   epsilon = 0 and an abstract output space ddma.box_subsets of the concrete one. Its
+%   matches takes (y_concrete, y_abstract), the concrete point first whatever the relation's
+%   left side, with y_abstract a ddma.box or a {lo, hi} pair (as Python
+%   ddma.core.OutputInclusion.matches).
 %   Handle matches(yl, yr[, precision]).
 switch name
     case 'equal'

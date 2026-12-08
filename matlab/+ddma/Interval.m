@@ -13,7 +13,7 @@ classdef Interval
     %   Supported: + - .* ./ .^ (integer and real exponents), unary minus, * (matrix
     %   product, or scaling by a scalar), / by a scalar, indexing X(i, j) and end,
     %   [ , ] and [ ; ] concatenation, cat, reshape, permute, repmat, squeeze, ' and .',
-    %   size, sin, cos, tan, atan, tanh, exp, log, sqrt, abs, min(a, b), max(a, b) (two
+    %   size (numel and isscalar see one object: use size), sin, cos, tan, atan, tanh, exp, log, sqrt, abs, min(a, b), max(a, b) (two
     %   arguments, element-wise), sum(X, dim), width, mid, contains. Anything else (for
     %   example comparisons, if X, or assigning into a part of X) raises an error, so an
     %   unsupported operation never returns a wrong bound silently. Build results by
@@ -41,7 +41,9 @@ classdef Interval
             if ~isequal(size(lo), size(hi))
                 if isscalar(lo), lo = lo + zeros(size(hi));
                 elseif isscalar(hi), hi = hi + zeros(size(lo));
-                else, lo = lo + 0 * hi; hi = hi + 0 * lo;   % implicit expansion
+                else   % implicit expansion (zeros, not 0 * hi: 0 * Inf is NaN)
+                    z = zeros(size(zeros(size(lo)) + zeros(size(hi))));
+                    lo = lo + z; hi = hi + z;
                 end
             end
             if any(isnan(lo(:))) || any(isnan(hi(:)))
@@ -178,7 +180,8 @@ classdef Interval
         end
 
         function r = sum(a, dim)
-            %SUM Sum along dim (default 1, as MATLAB): sums of the lower and upper bounds.
+            %SUM Sum along dim (default: the first non-singleton dimension, as MATLAB's sum):
+            %   sums of the lower and upper bounds.
             if nargin < 2
                 r = ddma.Interval(sum(a.lo), sum(a.hi));
             else

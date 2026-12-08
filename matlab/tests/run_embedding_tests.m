@@ -272,6 +272,14 @@ stiff = ddma.embedding_system(ddma.natural_inclusion(@(x, u, w) -50 * x, 1), 'ti
     'continuous', 'tau', 0.1, 'X', {-1, 1}, 'method', 'euler', 'substeps', 1);
 [l, h] = stiff.successor(-0.5, 0.5);
 nfail = nfail + check(l > h, 'an integration that inverts the box disables the row');
+nfail = nfail + check(raises(@() ddma.build_embedding_abstraction(e, {[-2 0 2], [-2 0 2]}, 0)) ...
+    && raises(@() ddma.embedding_system(incl.natural, 'time', 'continuous', 'tau', 0.3, ...
+    'W', W, 'substeps', 2.5)), 'grid outside X and non-integer substeps are refused');
+Ac = ddma.build_embedding_abstraction(ddma.embedding_system(incl.natural, 'time', ...
+    'continuous', 'tau', 0.3, 'W', W, 'X', X, 'U', U), {linspace(-1, 1, 5), linspace(-1, 1, 5)}, 0);
+Ii = ddma.Interval([0 0], [1; Inf]);
+nfail = nfail + check(Ac.time.period == 0.3 && isequal(size(Ii), [2 2]) && Ii.hi(2, 1) == Inf, ...
+    'grid keeps the period tau; mixed-size bounds with Inf expand');
 if nfail > 0
     error('run_embedding_tests: %d check(s) failed', nfail);
 end

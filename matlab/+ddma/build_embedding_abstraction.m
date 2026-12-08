@@ -8,7 +8,8 @@ function A = build_embedding_abstraction(E, Xedges, inputs, varargin)
 %   a pair whose box leaves X is disabled. "x lies in the cell" is then a feedback
 %   refinement relation from the concrete system to A (Reissig et al. 2017, Def. V.2, as for
 %   ddma.build_mixed_monotone_abstraction [elementary]): the route from the continuous
-%   embedding to a finite abstraction. A has the fields that ddma.safety and
+%   embedding to a finite abstraction. The grid's box must lie in E.X (where F is
+%   assumed); A.time has the period E.tau when E has one. A has the fields that ddma.safety and
 %   ddma.reach_avoid read (see ddma.build_mixed_monotone_abstraction), guarantee, and time,
 %   domain, method_name ('ddma.embedding.grid'), method_parameters for the record view
 %   ddma.as_abstraction(A, sys). Python ddma.embedding.build_embedding_abstraction (cells
@@ -16,8 +17,13 @@ function A = build_embedding_abstraction(E, Xedges, inputs, varargin)
 o = ddma.internal.name_values(struct('assume_invariant', false), varargin);
 if isempty(inputs), inputs = zeros(1, max(E.n_u, 1)); end
 Xlo = cellfun(@(e) e(1), Xedges(:))'; Xhi = cellfun(@(e) e(end), Xedges(:))';
+if ~isempty(E.X) && (any(Xlo < E.X.lo) || any(Xhi > E.X.hi))
+    % the inclusion function is assumed on the embedding's X only
+    error('ddma:build_embedding_abstraction', 'the grid''s box must lie in the embedding''s X');
+end
 A = ddma.internal.box_abstraction(E.box_image, Xedges, inputs, 1, Xlo, Xhi, ...
     o.assume_invariant, 'ddma:build_embedding_abstraction');
+if ~isempty(E.tau), A.time = ddma.discrete_time(E.tau); end   % one box image = one step
 a = E.inclusion.assumption('X x U x W');
 if E.continuous   % the integration assumption joins the inclusion assumption
     a.statement = [a.statement, '; ', E.assumptions{2}.statement];

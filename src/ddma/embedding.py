@@ -1094,9 +1094,14 @@ def build_embedding_abstraction(
     from the continuous embedding to a finite abstraction. Returns a
     :class:`ddma.symbolic.GridAbstraction`.
     ``system``: the concrete (discrete-time) system record, the concrete side of
-    :meth:`ddma.symbolic.GridAbstraction.as_abstraction`."""
+    :meth:`ddma.symbolic.GridAbstraction.as_abstraction`. The box ``X`` must lie in the
+    embedding's ``X`` (where its inclusion function is assumed); the result's time domain
+    has the embedding's period ``tau`` when it has one."""
     from .symbolic import build_box_abstraction
 
+    if embedding.X is not None:  # the inclusion function is assumed on the embedding's X only
+        if np.any(np.asarray(X.lo) < embedding.X.lo) or np.any(np.asarray(X.hi) > embedding.X.hi):
+            raise ValueError("the grid's box must lie in the embedding's X")
     if inputs is None:  # one placeholder input point (ignored by an embedding with n_u = 0)
         inputs = np.zeros((1, max(embedding.n_u, 1)))
     dyn = embedding.box_dynamics()
@@ -1112,7 +1117,7 @@ def build_embedding_abstraction(
             source=a.source,
             results=a.results,
         )
-    return build_box_abstraction(
+    ab = build_box_abstraction(
         dyn.box_image,
         X,
         inputs,
@@ -1133,6 +1138,9 @@ def build_embedding_abstraction(
         system=system,
         method_name="ddma.embedding.grid",
     )  # fmt: skip
+    if embedding.tau is not None:  # one box image is one step of length tau
+        ab.time = DiscreteTime(embedding.tau)
+    return ab
 
 
 def safety_controller(abstraction, safe_lo, safe_hi):
