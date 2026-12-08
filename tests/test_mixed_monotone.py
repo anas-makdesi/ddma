@@ -222,6 +222,7 @@ def test_traffic_reproduction(repro):
     assert a_inv.n_states == repro.TRAFFIC_REPORTED["cells"] and a_inv.n_inputs == 4
     assert a_inv.parts_first.shape[2] == 3
     assert not a_dis.enabled.any()  # X is not invariant: a full link-5 queue overflows
+    assert not a_inv.assumption.certified
     rng = np.random.default_rng(0)
     for _ in range(300):  # soundness of the parts on samples (successors inside X)
         q, p = rng.integers(3600), rng.integers(4)
@@ -255,3 +256,11 @@ def test_matlab_reference_is_current():
         np.testing.assert_allclose(
             np.asarray(new[key], float), np.asarray(saved[key], float), rtol=1e-12, atol=0
         )
+
+
+def test_centred_grids_are_refused():
+    """The cells of a centred grid stick out of X, where d need not be a decomposition
+    function (math review 2026-12-08, findings 1-2)."""
+    D = sign_stable_decomposition(lambda x, u, w: 0.5 * x, np.eye(1))
+    with pytest.raises(TypeError):
+        build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [3], centred=True)

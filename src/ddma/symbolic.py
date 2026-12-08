@@ -505,7 +505,6 @@ def build_box_abstraction(
     inputs,
     cells,
     *,
-    centred: bool = False,
     assume_invariant: bool = False,
     assumption: Assumption | None = None,
     how: str = "",
@@ -521,9 +520,10 @@ def build_box_abstraction(
       lies in the box (in one of the boxes). For example
       :meth:`ddma.mixed_monotone.DecompositionFunction.box_image` (Coogan and Arcak 2015,
       Thm. 1).
-    - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``
-      (``centred`` as in :func:`build_abstraction`), or a
-      :class:`ddma.RectangularPartition` with any edges whose box is ``X``.
+    - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``, or a
+      :class:`ddma.RectangularPartition` with any edges whose box is exactly ``X``. (No
+      centred grid as in :func:`build_abstraction`: its cells stick out of ``X``, where
+      ``box_image`` and ``assume_invariant`` need not hold.)
     - ``inputs``: the input points (p, m).
     - ``assume_invariant``: the caller knows that every successor of a state of ``X`` lies
       in ``X`` (F maps X into X, as [coogan2015efficient] assumes in Sec. 3.1). Then no
@@ -557,7 +557,7 @@ def build_box_abstraction(
             raise ValueError("the partition's box must be X")
         uniform = False
     else:
-        Xp = grid_partition(X, cells, centred)
+        Xp = grid_partition(X, cells)
         uniform = True
     lo_g = np.array([e[0] for e in Xp.edges])
     Up = FinitePointPartition(np.asarray(inputs, float))

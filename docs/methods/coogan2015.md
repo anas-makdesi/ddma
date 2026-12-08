@@ -8,7 +8,8 @@ builder {func}`ddma.symbolic.build_box_abstraction`; comparison method
 `reproductions/hscc2015_coogan.py`.
 
 This is a model-based *parent* of Anas Makdesi's monotone methods in ddma: for a monotone
-system the decomposition function below is the system itself (Corollary 1), which is the
+system the decomposition function below is the system itself (the sentence after Def. 3;
+Corollary 1 gives the resulting corner bound), which is the
 two-corner bound used by {class}`~ddma.PartitionedSimulatingMap` (TAC 2024) and
 {func}`~ddma.monotone_envelope`, there learned from data instead of evaluated from a model.
 The source covers *sign-stable* systems (Prop. 1) and user-given decomposition functions;
@@ -38,7 +39,7 @@ $d(x, w, \hat x, \hat w)$ with
 - C3: $d$ nonincreasing in $(\hat x, \hat w)$.
 
 The system is *mixed monotone* if it has one. A monotone system has
-$d(x, w, \hat x, \hat w) = f(x, u, w)$.
+$d(x, w, \hat x, \hat w) = f(x, u, w)$ (the sentence after Def. 3).
 
 **Prop. 1 (sign-stable systems).** If $X$, $W$ are boxes, $f$ is continuously
 differentiable and every partial derivative $\partial f_i/\partial x_j$ and
@@ -52,8 +53,13 @@ z^i_j = \begin{cases} x_j & \partial f_i/\partial x_j \ge 0 \\ \hat x_j &
 v^i_j = \begin{cases} w_j & \partial f_i/\partial w_j \ge 0 \\ \hat w_j &
 \partial f_i/\partial w_j \le 0\end{cases}$$
 
-(an identically zero entry may take either). The source remarks after Example 3 that a
-continuous, piecewise differentiable $f$ suffices (used in its traffic example).
+(an identically zero entry may take either). The signs must hold for every input point and,
+with several disturbance boxes, on $X \times W_l$ for each box $l$. The source remarks after
+Example 3 that a continuous, piecewise differentiable $f$ suffices (used in its traffic
+example); as stated this needs a further hypothesis, such as finitely many $C^1$ pieces or
+local Lipschitz continuity (a continuous function whose derivative has one sign almost
+everywhere need not be monotone; inherited overstatement, see Known issues). The traffic
+model, a minimum of smooth maps, satisfies it.
 {func}`ddma.mixed_monotone.sign_stable_decomposition` builds this $d$ from $f$ and the sign
 pattern; {func}`ddma.mixed_monotone.signs_from_jacobian_bounds` reads the pattern off
 Jacobian bounds $[\underline A, \overline A]$ and refuses entries that can take both
@@ -88,10 +94,14 @@ sequence that is a path of $T$. Algorithm 1 builds $\delta$ with $2L$ evaluation
 per cell and input; on a gridded partition the met cells come per coordinate
 (Algorithm 3).
 
-**Relation.** With each state related to the cell that contains it, (33) is the feedback
-refinement condition of `reissig2017feedback`, Def. V.2 (the inputs are shared, every input
-is enabled at every state, and the successors of related states are related only to
-successor cells) [elementary], so ddma records a feedback refinement relation from the
+**Relation.** With each state of $X$ related to the cell that contains it, (33) gives
+condition (ii) of the feedback refinement relation of `reissig2017feedback`, Def. V.2 (the
+successors of related states are related only to successor cells); condition (i) holds
+because the concrete system accepts every input point at every state and the abstraction
+enables an input only where (33) was checked. The relation is defined on $X$ only, so the
+successors of enabled pairs must stay in $X$: ddma disables the pairs whose image leaves
+$X$ (Prop. VII.1 of the same source), or the caller states that $X$ is invariant
+(`assume_invariant`) [elementary]. ddma records a feedback refinement relation from the
 concrete system to $T$, as for the growth-bound abstraction of
 [Reissig et al. 2017](reissig2017.md). Controllers of $T$ composed with the quantizer
 $x \mapsto q(x)$ solve the concrete problem (Reissig et al. 2017, Thm. VI.3);
@@ -100,7 +110,8 @@ $x \mapsto q(x)$ solve the concrete problem (Reissig et al. 2017, Thm. VI.3);
 
 **ddma's construction** ({func}`ddma.mixed_monotone.build_mixed_monotone_abstraction`,
 which calls {func}`ddma.symbolic.build_box_abstraction`): a uniform grid on $X$ or any
-{class}`~ddma.RectangularPartition` of $X$, closed cells (a cell that only touches the box
+{class}`~ddma.RectangularPartition` of exactly $X$ (no centred grid: cells sticking out of
+$X$ would be evaluated where $d$ need not be a decomposition function), closed cells (a cell that only touches the box
 counts, as in (34)). The source assumes $f$ maps $X$ into $X$ (Sec. 3.1). ddma offers two
 settings:
 
@@ -118,10 +129,9 @@ the hull of the parts, a superset, which keeps controllers correct but can be co
 **Stuttering self-loops** (Sec. 4.3, Algorithm 4). A pair $(q, M')$ is stuttering when no
 trajectory stays in $I_q$ for ever under inputs from $M'$. Algorithm 4 iterates the box
 image of $S_0 = I_q$, intersected with $I_q$; if after some iteration no image meets $I_q$,
-the pair is stuttering. {func}`ddma.mixed_monotone.is_stuttering` keeps **one** box for all
-inputs of $M'$ (the union of the images of every input), so its answer also holds when the
-inputs switch; the source keeps one box per mode, and the sentence around eq. (36) can be
-read either way (see Known issues). {func}`ddma.mixed_monotone.stuttering_cells` marks the
+the pair is stuttering. By eq. (36) each new box contains the images under **every** mode
+of $M'$ intersected with $I_q$, so the answer also holds when the inputs switch;
+{func}`ddma.mixed_monotone.is_stuttering` keeps one such box. {func}`ddma.mixed_monotone.stuttering_cells` marks the
 cells whose self-loop can be removed (for properties without "next", Sec. 4.3).
 
 ## Guarantee type
@@ -167,8 +177,8 @@ after (39); checked on $2 \cdot 10^5$ samples).
 
 The source does not print its grid; ddma's has faces at the thresholds of (40):
 $x_1$: $[0, 10]$, 7 cells to 150, 4 cells to 265; $x_2$: 11 uniform cells; $x_3$:
-$[0, 40]$, 17 cells to 450. That this grid also gives exactly 14 stuttering self-loops
-suggests it is close to the source's.
+$[0, 40]$, 17 cells to 450. It also gives 14 stuttering self-loops; this is weak evidence
+about the source's grid (uniform grids with 2,376 cells give 10 to 24, independent review).
 
 **Finding (MAJOR for the case study, not for the method): formula (40) is false for the
 model.** The equilibrium $x_e = (82.745, 69.423, 90.669)$ has Jacobian eigenvalues of moduli
@@ -180,9 +190,13 @@ $1.7 \cdot 10^{-51}$ after 100 steps) with $x_1$ rising monotonically from 2.5 t
 never near 150. So $(x_1 \le 10) \wedge (x_3 \ge 40)$ holds at time 0 and $x_1 \ge 150$
 never does: (40) fails, and no sound abstraction can verify it. In double precision the
 reproduction script finds the same state (bisection after 40 steps) and checks
-$\max x_1 < 150$. This is a numerical argument, not interval-verified; the set of such
-states has measure zero (almost every trajectory does satisfy (40), which may be what the
-source observed). Why the source's check succeeded is not known (the grid, the labelling of
+$\max x_1 < 150$. The independent review recomputed the state in 80-digit arithmetic
+(the same $x_2$ for 60, 100 and 150 steps). This is a numerical argument, not
+interval-verified. The counterexamples lie on a two-dimensional manifold (measure zero):
+the review found that $2 \cdot 10^5$ random states converge to a 2-cycle with $x_1$
+alternating between 7.08 and 238.68, and that all $2 \cdot 10^5$ samples from
+$\{x_1 \le 10, x_3 \ge 40\}$ reach $x_1 \ge 150$ within 87 steps; a check from sampled
+or particular initial states may be what the source observed (not stated). Why the source's check succeeded is not known (the grid, the labelling of
 cells by the atomic propositions and the translation to SPIN are not printed). Logged in
 the project's literature errata.
 
@@ -197,7 +211,7 @@ grid is not printed), builds it in about 0.3 s (different hardware; 691,269 tran
 full queue on link 5 with its signal red grows to $40 + 8 = 48 > 40$), so the source's
 setting ($F$ maps $X$ into $X$) does not hold; with ddma's default every pair is then
 disabled. The transitions above use `assume_invariant=True`, i.e. the source's setting, for
-the count only. The Rabin-game synthesis (46-state automaton) is not reproduced: ddma has
+the count only (the reproduction marks that assumption uncertified). The Rabin-game synthesis (46-state automaton) is not reproduced: ddma has
 no Rabin games yet (milestone MS).
 
 ## Known issues
@@ -210,9 +224,8 @@ no Rabin games yet (milestone MS).
 - **Disturbance on links 1 and 3** (Sec. 5.2): link 3 is an internal link (from the right
   to the left signal); arrivals on the entry links 1 and 4 would be the natural reading.
   ddma follows the text (possible typo, minor).
-- **Algorithm 4 with several modes:** one box per mode tracks only constant-mode
-  trajectories; the caption of Algorithm 4 / eq. (36) can be read as covering all modes.
-  ddma uses one box for all modes, sound for switching (minor, presentation).
+- **Piecewise differentiable $f$** (remark after Example 3): needs a further hypothesis
+  (finitely many $C^1$ pieces or local Lipschitz continuity) for Prop. 1 (minor).
 - **Typos:** in the proof of Thm. 1, eqs. (20)-(21) write $\le_X$ for the disturbance
   order $\le_D$; line 16 of Algorithm 4 ranges $l$ over $\{0, \dots, L\}$ instead of
   $\{1, \dots, L\}$.

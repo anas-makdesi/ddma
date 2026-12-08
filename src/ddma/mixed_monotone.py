@@ -241,8 +241,11 @@ def sign_stable_decomposition(
       X x W for every input (eq. (7)); ``w_signs`` (n, n_w): the same for
       :math:`\\partial F_i / \\partial w_j` (eq. (8)). 0 marks a partial derivative that is
       identically zero (either argument may be used). Every entry must keep its sign on the
-      whole of X x W (with X, W boxes, F continuously differentiable or, as the source
-      remarks after Example 3, continuous and piecewise differentiable).
+      whole of X x W (on X x W_l for each disturbance box) and for every input point, with
+      F continuously differentiable. The source remarks after Example 3 that a continuous,
+      piecewise differentiable F suffices; that needs a further hypothesis such as finitely
+      many C^1 pieces or local Lipschitz continuity (a continuous function with derivative
+      of one sign almost everywhere need not be monotone).
     - ``W``, ``origin``, ``certified``: as in :class:`DecompositionFunction`.
 
     Output i evaluates :math:`F_i` at :math:`(z^i, w^i)` with :math:`z^i_j = x_j` where the
@@ -283,13 +286,13 @@ def build_mixed_monotone_abstraction(
     inputs,
     cells,
     *,
-    centred: bool = False,
     assume_invariant: bool = False,
 ):
     """The interval finite state abstraction of [coogan2015efficient], Thm. 2, on a
-    uniform grid of ``cells`` per axis of the box ``X`` (``centred`` as in
-    :func:`ddma.symbolic.grid_partition`; or a :class:`ddma.RectangularPartition` of X
-    with any edges, an interval partition in the sense of Def. 5), for the input points
+    uniform grid of ``cells`` per axis of the box ``X`` (or a
+    :class:`ddma.RectangularPartition` of exactly X with any edges, an interval partition in
+    the sense of Def. 5; the cells must not stick out of X, where ``d`` need not be a
+    decomposition function), for the input points
     ``inputs`` (p, m) (the modes of the switched system (3); ``None`` for an autonomous
     system (2): one input point 0 of dimension 1, which ``d`` must ignore).
     ``assume_invariant``: F maps X into X (the setting of the source, Sec. 3.1), see
@@ -313,7 +316,6 @@ def build_mixed_monotone_abstraction(
         X,
         inputs,
         cells,
-        centred=centred,
         assume_invariant=assume_invariant,
         assumption=decomposition.assumption(),
         how=(

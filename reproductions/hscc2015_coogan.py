@@ -47,6 +47,7 @@ Run:  python reproductions/hscc2015_coogan.py
 
 from __future__ import annotations
 
+import dataclasses
 import time
 
 import numpy as np
@@ -289,7 +290,8 @@ def traffic_jacobian_check(n=20_000, seed=0):
 
 def traffic_abstractions():
     """((abstraction, seconds) with pairs leaving X disabled, (abstraction, seconds) with
-    the source's setting that X is invariant)."""
+    the source's setting that X is invariant). X is not invariant here, so the second
+    abstraction's assumption is marked uncertified (its guarantee is conditional)."""
     D = sign_stable_decomposition(traffic_F, traffic_signs(), np.eye(8), W=traffic_disturbance())
     X = Box(np.zeros(8), X_CRIT)
     out = []
@@ -298,6 +300,8 @@ def traffic_abstractions():
         a = build_mixed_monotone_abstraction(
             D, X, TRAFFIC_MODES, TRAFFIC_CELLS, assume_invariant=inv
         )
+        if inv:  # the setting is known to be false for this model: count only
+            a.assumption = dataclasses.replace(a.assumption, certified=False)
         out.append((a, time.perf_counter() - t))
     return out
 

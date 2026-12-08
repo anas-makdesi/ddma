@@ -119,12 +119,10 @@ def _mixed_monotone_safety(view, ctx):
     signs, origin = state_signs(view)
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
-    W = sysm.disturbance.support if getattr(sysm, "disturbance", None) is not None else None
-    w_c = np.zeros(n_w) if W is None else (np.asarray(W.lo, float) + np.asarray(W.hi, float)) / 2
 
-    def F(x, u, w):  # the entry's step at the centre of W, plus w in state units
-        wc = np.broadcast_to(w_c, (x.shape[0], n_w))
-        return np.asarray(sysm.step(x, u, wc), float) + w
+    def F(x, u, w):  # the entry's step without disturbance, plus w in state units
+        # (the knowledge's [w_lo, w_hi] bounds step(x, u, w) - step(x, u, 0) for w in W)
+        return np.asarray(sysm.step(x, u, np.zeros((x.shape[0], n_w))), float) + w
 
     D = sign_stable_decomposition(
         F,
