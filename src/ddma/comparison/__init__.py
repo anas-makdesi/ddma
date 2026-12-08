@@ -39,7 +39,14 @@ Command line: ``python -m ddma.comparison --help``.
 """
 
 # registers the built-in tasks and methods
-from . import _builtin, _mixed_monotone, _reach_growth, _reach_methods, _tasks  # noqa: F401
+from . import (  # noqa: F401
+    _builtin,
+    _jacobian_image,
+    _mixed_monotone,
+    _reach_growth,
+    _reach_methods,
+    _tasks,
+)
 from ._core import (
     ACCESS,
     COMPLEXITY_SYMBOLS,

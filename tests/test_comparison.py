@@ -120,6 +120,13 @@ OK_RUNS = {
     "ddma.symbolic.monotone": 3,
     # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
     "ddma.mixed_monotone.sign_stable": 3,
+    # model track (thesis Ch. 3 with the map known): the two maps; the five bounded safety
+    # entries with Jacobian bounds (not vehicle_ct_saoud: unbounded safe set); the three
+    # vehicle reach entries (vacuous on the quick grids, as flow_bound)
+    "ddma.jacobian_image.points": 2,
+    "ddma.jacobian_image.lp": 2,
+    "ddma.jacobian_image.safety": 5,
+    "ddma.jacobian_image.reach": 3,
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,

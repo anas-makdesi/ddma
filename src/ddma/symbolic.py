@@ -510,6 +510,7 @@ def build_box_abstraction(
     how: str = "",
     sources=None,
     note: str | None = None,
+    cells_may_leave_X: bool = False,
 ) -> GridAbstraction:
     """Grid abstraction from any over-approximation of the one-step reachable set of a cell
     by a box, or by a union of boxes.
@@ -522,14 +523,19 @@ def build_box_abstraction(
       Thm. 1).
     - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``, or a
       :class:`ddma.RectangularPartition` with any edges whose box is exactly ``X``. (No
-      centred grid as in :func:`build_abstraction`: its cells stick out of ``X``, where
-      ``box_image`` and ``assume_invariant`` need not hold.)
+      centred grid as in :func:`build_abstraction` by default: its cells stick out of ``X``,
+      where ``box_image`` and ``assume_invariant`` need not hold; pass such a partition
+      with ``cells_may_leave_X=True`` when ``box_image`` holds on all its cells.)
     - ``inputs``: the input points (p, m).
     - ``assume_invariant``: the caller knows that every successor of a state of ``X`` lies
       in ``X`` (F maps X into X, as [coogan2015efficient] assumes in Sec. 3.1). Then no
       pair is disabled and the successors are the cells of ``X`` that meet the box (the
       part outside ``X`` holds no successor); the assumption becomes part of the guarantee.
       Default False: a pair whose box leaves ``X`` is disabled.
+    - ``cells_may_leave_X``: allow a :class:`ddma.RectangularPartition` whose box contains
+      ``X`` (for example a centred grid), for a ``box_image`` that is valid on every cell of
+      it, also outside ``X`` (for example from Jacobian bounds that hold everywhere). Pairs
+      whose box leaves ``X`` stay disabled; not with ``assume_invariant``.
     - ``assumption``: what ``box_image`` rests on (default: an uncertified "box_image"
       assumption); ``how``: a phrase for the guarantee note; ``sources``: citations of the
       construction (default: [reissig2017feedback] Thm. VIII.4); ``note``: replaces the
@@ -549,7 +555,15 @@ def build_box_abstraction(
 
     n = int(np.asarray(X.lo).size)
     X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    if isinstance(cells, RectangularPartition):
+    if cells_may_leave_X and assume_invariant:
+        raise ValueError("cells_may_leave_X and assume_invariant exclude each other")
+    if isinstance(cells, RectangularPartition) and cells_may_leave_X:
+        Xp = cells
+        tol = 1e-12 * (1 + max(np.abs(X_lo).max(), np.abs(X_hi).max()))
+        if Xp.ndim != n or np.any(Xp.lo > X_lo + tol) or np.any(Xp.hi < X_hi - tol):
+            raise ValueError("the partition's box must contain X")
+        uniform = False
+    elif isinstance(cells, RectangularPartition):
         Xp = cells
         if Xp.ndim != n or not (
             np.allclose(Xp.lo, X_lo, rtol=0, atol=1e-12 * (1 + np.abs(X_lo)).max())

@@ -46,6 +46,8 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 | `mixed_monotone.sign_stable_decomposition(F, x_signs, w_signs, W=)` (Coogan and Arcak 2015, Prop. 1) | `ddma.sign_stable_decomposition(F, x_signs, w_signs)` (a handle; W goes to the next two) | same function |
 | `mixed_monotone.DecompositionFunction(d, n_w, W).box_image(lo, hi, u)` (Thm. 1) | `ddma.mixed_monotone_box(d, xlo, xhi, W, u)` (k x n x L; Python (k, n) or (L, k, n)) | ≤ 1e-12 |
 | `mixed_monotone.build_mixed_monotone_abstraction(D, X, inputs, cells or RectangularPartition, assume_invariant=)` (Thm. 2); Python only: `symbolic.build_box_abstraction`, `stuttering_cells`, `is_stuttering`, `safety_controller` | `ddma.build_mixed_monotone_abstraction(d, Xedges, inputs, W, 'assume_invariant', false)`; fields of `ddma.abstraction` plus `parts_first`, `parts_last` (nQ x nP x n x L), `n_transitions`, `guarantee` | exact transitions (`reference_mixed_monotone.json`) |
+| `jacobian_image.JacobianBoundImage(f, A_lo, A_hi, B_lo, B_hi, w_lo, w_hi, points_per_axis=).box_image(lo, hi, u, u_hi=)` (thesis Sec. 3.1.2 with exact values); Python only: `final="lp"` (eqs. (3.24)-(3.25)), `guarantee` | `ddma.jacobian_box(f, A_lo, A_hi, xlo, xhi, u, 'B_lo', .., 'B_hi', .., 'u_hi', .., 'w_lo', .., 'w_hi', .., 'points_per_axis', 3)` | ≤ 1e-12 |
+| `jacobian_image.build_jacobian_bound_abstraction(image, X, inputs, cells or RectangularPartition, cells_may_leave_X=)`; Python only: `assume_invariant`, `safety_controller` | `ddma.build_jacobian_bound_abstraction(f, A_lo, A_hi, Xedges, inputs, 'w_lo', .., 'w_hi', .., 'points_per_axis', 3, 'X', {lo, hi})` (the grid may stick out of X when 'X' is given) | exact transitions (`reference_jacobian_image.json`) |
 
 ## Reinforcement learning
 

@@ -60,6 +60,13 @@ GROUPS = [
         "`reach_avoid` take it.",
         "build_mixed_monotone_abstraction mixed_monotone_box sign_stable_decomposition",
     ),
+    (
+        "Bounded-derivative abstraction of a known system (thesis Ch. 3)",
+        "Box images from Jacobian bounds of any sign and exact values of the map (growth "
+        "cones, eqs. (3.10)-(3.11)) and the grid abstraction; the result has the fields of "
+        "`abstraction`, so `safety` and `reach_avoid` take it.",
+        "build_jacobian_bound_abstraction jacobian_box",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Specifications (roadmap MS.1)",

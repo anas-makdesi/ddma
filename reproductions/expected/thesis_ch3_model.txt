@@ -1,0 +1,10 @@
+Thesis Sec. 3.4 example with the map known (51 x 51 cells)
+  model, vertices  mu = 2.267   sound: True
+  model, lp        mu = 1.933   sound: True
+  model, 3 points  mu = 1.933   sound: True
+  data, growth     mu at 10^3, 10^4, 10^5 points = 3.095, 2.643, 2.444   (10^7 reference run: 2.305)   above the model value: True
+  data, lin_growth mu at 10^3, 10^4, 10^5 points = 2.797, 2.299, 2.093   (10^7 reference run: 1.966)   above the model value: True
+  model mu vs number of cells (Fig. 3.9 counts):
+    vertices 16.305 7.907 5.386 4.247 3.566 3.130 2.817 2.588 2.408 2.292
+    lp       12.324 6.038 4.242 3.391 2.895 2.570 2.341 2.170 2.038 1.952
+    3 points 12.324 6.038 4.242 3.391 2.895 2.570 2.341 2.170 2.038 1.952

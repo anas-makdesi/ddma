@@ -88,6 +88,21 @@ finite state abstractions); see :doc:`../methods/coogan2015`.
 .. autofunction:: ddma.mixed_monotone.is_stuttering
 .. autofunction:: ddma.mixed_monotone.stuttering_cells
 
+Bounded-derivative abstraction of a known map (``ddma.jacobian_image``)
+-----------------------------------------------------------------------
+
+The bounded-derivative over-approximation of the thesis (Ch. 3, Sec. 3.1.2) with the map
+known: box images from Jacobian bounds of any sign, grid abstractions; see
+:doc:`../methods/makdesi2023bounded`.
+
+.. automodule:: ddma.jacobian_image
+   :no-members:
+
+.. autoclass:: ddma.jacobian_image.JacobianBoundImage
+   :members: box_image, guarantee, assumption
+.. autofunction:: ddma.jacobian_image.build_jacobian_bound_abstraction
+.. autofunction:: ddma.jacobian_image.safety_controller
+
 Data-driven growth bounds (``ddma.growth_bound``)
 -------------------------------------------------
 
