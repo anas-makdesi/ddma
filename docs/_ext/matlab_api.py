@@ -98,6 +98,15 @@ GROUPS = [
         "the approximate bisimulation they give (`as_abstraction`, R-0030).",
         "balanced_truncation hankel_singular_values peak_error_bound tran2017_bound box_image",
     ),
+    (
+        "Control through a reduced model (R-0036)",
+        "Balanced truncation around a steady state, the exact per-step range of the output "
+        "error with an unmeasured disturbance (R-0036, Prop. 4), a grid of the reduced model, "
+        "finite-horizon safety with step-indexed safe sets, and the controller that reads the "
+        "plant once and then runs the reduced model as memory; the full-state comparison.",
+        "steady_state balanced_reduction reduced_error_range state_range output_masks "
+        "build_reduced_abstraction safety_horizon control_through_reduction full_state_horizon",
+    ),
     ("Synthesis and closed loop", "", "safety reach_avoid controller_input simulate"),
     (
         "Specifications (roadmap MS.1)",
