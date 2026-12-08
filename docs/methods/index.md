@@ -16,6 +16,7 @@ meyer2021interval
 outside-reachability-tools
 tran2017order
 reduced-control
+girard2007constrained
 ajeleye2023
 kazemi2024
 bound-estimators

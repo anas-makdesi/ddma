@@ -54,6 +54,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0023](R-0023.md) | the minimal simulating map of monotone data | TAC 2024, Thm. 1 | {class}`ddma.MinimalSimulatingMap` |
 | [R-0024](R-0024.md) | the minimal simulating map on a rectangular partition, $\sigma \circ \phi$ | TAC 2024, Thm. 2 | {class}`ddma.PartitionedSimulatingMap`, MATLAB `ddma.fit` |
 | [R-0039](R-0039.md) | confidence of the largest-slope Lipschitz estimate (fresh pair) | Campi and Garatti 2008, Thm. 1 ($d = 1$) | {func}`ddma.bound_estimators.max_slope_lipschitz` |
+| [R-0040](R-0040.md) | truncated quadratic bisimulation functions of stable constrained linear systems, the precision game and the projection algorithm | Girard and Pappas 2007 (Automatica), Thm. 4.6, 2.8, 2.9, 5.3, Alg. 5.4 | {func}`ddma.approximate_bisimulation.approximate_bisimulation`, {func}`ddma.approximate_bisimulation.projection_bisimulation` |
 
 ## New results (statements kept private until published)
 
@@ -105,4 +106,5 @@ R-0019
 R-0023
 R-0024
 R-0039
+R-0040
 ```

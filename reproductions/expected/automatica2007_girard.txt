@@ -1,0 +1,11 @@
+Example 3.4 (Automatica): given V checked (alpha = 0, rate 0)
+  game sides: sup_x1 inf_x2 V = 0.7071 (paper 1/sqrt(2) = 0.7071), sup_x2 inf_x1 V = 0.5000 (paper 1/2)
+  precision by Thm. 2.9 = 0.7071 (paper states 1/2: erratum)
+Example 4.7 (Automatica): alpha with the printed M at lambda = 1: 1.0000 (paper 1); ddma search: 1.0050
+Example 8.1 (TAC): paper 1 (non-quadratic V); ddma truncated quadratic: lyapunov 1.0226, sdp 1.0345
+  reach set of T1 inside [-2.023, 6.023] (paper [-2, 6])
+Sec. 6.2 heat rod (alpha = 0.01 inferred): k = 10: 1.279 (paper 1.27), k = 20: 0.322 (paper 0.32)
+Sec. 6.1 dimension 5: best subspace (Lyapunov) 17.859, sdp_trace 11.465, sdp_precision 8.598 (paper 2.016 (SDP) / 4.636 (Lyapunov); paper's H not printed)
+  modes kept: -0.1+1i, -0.1-1i, -0.1+0.316i, -0.1-0.316i, -0.1+0i
+Sec. 6.1 dimension 7: best subspace (Lyapunov) 0.413, sdp_trace 0.624, sdp_precision 0.088 (paper 0.359 (SDP) / 4.072 (Lyapunov); paper's H not printed)
+  modes kept: -0.6+1i, -0.6-1i, -0.3+0i, -0.1+1i, -0.1-1i, -0.1+0.316i, -0.1-0.316i
