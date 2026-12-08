@@ -40,6 +40,7 @@ Command line: ``python -m ddma.comparison --help``.
 
 # registers the built-in tasks and methods
 from . import (  # noqa: F401
+    _approx_bisim,
     _bound_estimators,
     _builtin,
     _embedding,
