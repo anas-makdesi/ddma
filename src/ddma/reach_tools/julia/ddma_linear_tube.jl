@@ -35,16 +35,23 @@ function tube(req)
     K = length(fp)
     t0, t1 = zeros(K), zeros(K)
     lo, hi = zeros(K, p), zeros(K, p)
+    # LGG09 keeps one matrix of support function values (directions x steps) and every
+    # reach set refers to it; column k belongs to set k (checked against rho(d, R) for the
+    # first and the last set below)
+    M = Matrix(RA.support_function_matrix(first(fp)))
+    size(M) == (2p, K) || error("support function matrix of size $(size(M)), expected ($(2p), $K)")
     for (k, R) in enumerate(fp)
         t0[k], t1[k] = RA.tstart(R), RA.tend(R)
-        sf = try
-            vec(collect(RA.support_function_matrix(R)))
-        catch
-            [ρ(d, R) for d in dirs]
+        hi[k, :] = M[1:p, k]
+        lo[k, :] = -M[(p + 1):(2p), k]
+    end
+    for k in unique([1, K])
+        R = fp[k]
+        for (i, d) in enumerate(dirs)
+            r = ρ(d, R)
+            isapprox(r, M[i, k]; rtol=1e-9, atol=1e-12) ||
+                error("set $k: rho(d$i, R) = $r but the matrix holds $(M[i, k])")
         end
-        length(sf) == 2p || error("expected $(2p) support function values, got $(length(sf))")
-        hi[k, :] = sf[1:p]
-        lo[k, :] = -sf[(p + 1):(2p)]
     end
     return Dict("ok" => true, "msg" => "", "t0" => t0, "t1" => t1,
                 "lo" => vec(permutedims(lo)), "hi" => vec(permutedims(hi)), "time" => t)
