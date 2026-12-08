@@ -33,7 +33,7 @@ bounds hold at every point (which no finite data set can give):
 - TAC estimate (:func:`ddma.estimate_derivative_bounds`): scenario statement, TAC 2024,
   Prop. 9 (R-0008);
 - :func:`max_slope_lipschitz` over a matching or all pairs, no centre: scenario statement
-  with one decision variable (Campi and Garatti 2008, Thm. 1; R-0038);
+  with one decision variable (Campi and Garatti 2008, Thm. 1; R-0039);
 - :func:`estimate_jacobian_box`: none (heuristic);
 - :func:`max_slope_lipschitz` centred, or over given pairs: none (heuristic);
 - :func:`evt_lipschitz`: asymptotic only, no finite-sample confidence;
@@ -435,7 +435,7 @@ def max_slope_lipschitz(
 
     ``pairs="matching"`` (default): a random disjoint matching, so L_i is the largest of
     N i.i.d. scalars (N = matched pairs with z_a != z_b) and carries the scenario statement
-    with d = 1 (Campi and Garatti 2008, Thm. 1; theory register R-0038): with probability
+    with d = 1 (Campi and Garatti 2008, Thm. 1; theory register R-0039): with probability
     at least 1 - beta over the data, a fresh pair with z != z' satisfies
     |r_i - r'_i| <= 2 noise_i + L_i |z - z'|_inf with probability at least
     beta^(1/N), and then also the growth inequality of the box (the 1-norm of
@@ -489,7 +489,7 @@ def max_slope_lipschitz(
         {"L": L, "M": M, "center": center, "pairs": (a, b)},
         inequality="lipschitz",
         citation=("campi2008exact", "Thm. 1") if scen else None,
-        results=("R-0038",) if scen else (),
+        results=("R-0039",) if scen else (),
     )  # fmt: skip
 
 

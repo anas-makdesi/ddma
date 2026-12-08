@@ -74,7 +74,7 @@ def test_max_slope_is_a_lower_bound_on_noise_free_data():
     R = 2.0 * np.abs(Z[:, 0]) + 0.5 * np.sin(3 * Z[:, 1])  # inf-norm Lipschitz <= 3.5
     est = be.max_slope_lipschitz(Z, R, pairs="all")
     assert 1.5 < est.info["L"][0] <= 3.5
-    assert est.guarantee == "scenario" and est.n_scenarios == 250  # R-0038 via a matching
+    assert est.guarantee == "scenario" and est.n_scenarios == 250  # R-0039 via a matching
     m = be.max_slope_lipschitz(Z, R, rng=rng)
     assert m.guarantee == "scenario" and m.n_decision == 1
     assert m.info["L"][0] <= est.info["L"][0]  # a matching sees fewer pairs
@@ -227,13 +227,13 @@ def test_max_slope_on_a_matching_has_a_published_guarantee():
     est = be.max_slope_lipschitz(Z, R, 0.01, rng=np.random.default_rng(0))
     g = est.as_guarantee(1e-3)
     assert isinstance(g.claim, PairInequality) and g.claim.inequality == "lipschitz"
-    assert g.status == "published" and g.results == ("R-0038",)
+    assert g.status == "published" and g.results == ("R-0039",)
     assert g.sources[0].key == "campi2008exact"
     assert g.confidence == pytest.approx(1 - 2e-3)
     assert g.claim.violation == pytest.approx(2 * (1 - 1e-3 ** (1 / est.n_scenarios)))
     assert g.overall_confidence() == pytest.approx(1 - 2e-3)  # i.i.d. data: a given assumption
     a = est.as_assumption(1e-3)
-    assert not a.certified and a.origin == "estimated" and a.results == ("R-0038",)
+    assert not a.certified and a.origin == "estimated" and a.results == ("R-0039",)
     assert a.violation == pytest.approx(g.claim.violation)
 
 
@@ -274,7 +274,7 @@ def test_holdout_gives_any_estimate_the_tac_statement():
 @pytest.mark.parametrize("which", ["max_slope", "holdout"])
 def test_stated_violation_holds_with_the_stated_confidence(which):
     """Monte Carlo over data sets: the violation of a fresh pair exceeds the stated level at
-    most a beta share of the time (R-0038, R-0008), on a curved map where it is not 0."""
+    most a beta share of the time (R-0039, R-0008), on a curved map where it is not 0."""
     beta, trials, fails = 0.2, 150, 0
     rng = np.random.default_rng(7)
     for _ in range(trials):
@@ -314,7 +314,7 @@ def test_all_pairs_keep_the_statement_of_a_matching():
     match = be.max_slope_lipschitz(Z, R, 0.01, rng=np.random.default_rng(0))
     assert full.guarantee == "scenario" and full.n_scenarios == 50
     assert np.all(full.info["L"] >= match.info["L"])
-    assert full.as_guarantee().results == ("R-0038",)
+    assert full.as_guarantee().results == ("R-0039",)
     g = match.as_guarantee()
     assert g.claim.parameters["condition"] == "z != z'"
     given = be.max_slope_lipschitz(Z, R, 0.01, pairs=(np.arange(5), np.arange(5, 10)))

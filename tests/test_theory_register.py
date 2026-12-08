@@ -157,7 +157,7 @@ def test_every_guarantee_label_matches_the_register(guarantees):
     assert {"R-0010", "R-0011", "R-0013", "R-0017"} <= seen
     # reach-avoid on ddma's cells rests on published results only
     assert "R-0014" not in seen
-    assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024", "R-0038"} <= seen
+    assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024", "R-0039"} <= seen
 
 
 def test_labels_reach_dicts_and_summaries(guarantees):

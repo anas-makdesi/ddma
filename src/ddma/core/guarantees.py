@@ -320,7 +320,7 @@ class PairInequality:
     ``"lipschitz"`` (:math:`|r_i - r'_i| \\le 2 w_i + L_i |z - z'|_\\infty`).
     ``parameters``: the bounds (Jacobian bounds, w, L) and any condition on the fresh pair
     (``"condition"``, e.g. ``"z != z'"``). Examples: TAC 2024, Prop. 9
-    (theory register R-0008); the largest-slope estimate (R-0038)."""
+    (theory register R-0008); the largest-slope estimate (R-0039)."""
 
     inequality: str = "growth"
     violation: float = 1.0
