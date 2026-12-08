@@ -234,7 +234,7 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
    Euclidean norm of the largest input. The underlying $L_1$ bound was not read at its source.
 7. **ISS verdict** (MAJOR for the case study): Sec. 6 calls the full-order ISS safe for
    $|y_3| \le 5 \cdot 10^{-4}$ with Table 3's sets. With inputs varying in time an explicit
-   piecewise-constant input reaches $y_3 = 5.28 \cdot 10^{-4}$ at 19.9 s (harness entry
+   piecewise-constant input (steps of 0.01 s) reaches $y_3 = 5.98 \cdot 10^{-4}$ at 19.2 s, about 20 % over the bound, and the bound is broken from 13.7 s on (harness entry
    `iss_isu01`, test `test_iss_isu01_witness`); the ARCH-COMP 2018 report
    [althoff2018archcomp] lists this instance as unsafe (ISU01) and as safe only for constant
    inputs. The paper does not say its inputs are constant.
@@ -257,7 +257,7 @@ Task `output_verification` on the ARCH-COMP 2018 instances (`building_bds01`, `b
 `iss_iss01`, `iss_isu01`; [althoff2018archcomp], models of [tran2016largescale]), sampled exactly
 at 0.01 s, horizon 20 s (2,000 steps). Each method returns outer output bounds per step and values
 known to be attained; the harness decides safe / unsafe / undecided and checks the result against
-the exact range it computes itself ([leguernic2010reachability], Props. 1, 2, 4).
+the exact range it computes itself ([leguernic2010reachability], Props. 1-2, elementary step).
 
 - `ddma.reachability.exact_linear_range`: the exact range of the full model (reference).
 - `ddma.reduction.balanced_truncation.k<r>` ($r = 10, 20, 30, 40$): exact range of the reduced
@@ -279,6 +279,6 @@ summed widths over the exact widths; "-" = undecided):
 No run is refuted. Two lessons. (1) On the ISS the all-time peak bound is useless at this step:
 the slowest mode has $|\lambda| = 0.99997$, the exact part stops at 20,000 steps and the
 Lyapunov tail dominates. A bound on the horizon only is what verification over $[0, 20]$ s needs.
-(2) For linear verification a certified error bound costs as much as the exact full-order range
+(2) For linear verification a certified error bound costs at least as much as the exact full-order range
 (the error system has $n_x + r$ states), so reduction does not save time here; its value is in
 control, where full-order grid abstractions are out of reach.

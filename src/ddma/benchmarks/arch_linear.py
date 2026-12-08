@@ -224,7 +224,8 @@ def benchmark_iss_isu01() -> Benchmark:
         notes=(
             "[tran2017order] (Sec. 6) calls the full-order ISS safe for |y3| <= 5e-4 with the "
             "same time-varying input box; the report expects this instance to be violated, "
-            "and ddma finds a violation at 19.9 s (literature-errata).",
+            "and ddma finds violations from 13.7 s on, worst 5.98e-4 at 19.2 s "
+            "(literature-errata).",
         ),
     )
 

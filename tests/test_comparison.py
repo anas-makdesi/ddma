@@ -153,6 +153,13 @@ OK_RUNS = {
     "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 1,
+    # model-reduction track, output verification on the four ARCH-COMP instances
+    "ddma.reachability.exact_linear_range": 4,
+    **{
+        f"ddma.reduction.balanced_truncation.k{k}{s}": 4
+        for k in (10, 20, 30, 40)
+        for s in ("", ".horizon")
+    },
 }
 
 

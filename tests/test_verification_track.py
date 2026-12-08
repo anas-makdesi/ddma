@@ -152,11 +152,18 @@ def test_arch_exact_verdicts_and_crosscheck():
 
 
 def test_iss_isu01_witness():
-    """An explicit run of the sampled ISS leaves |y3| <= 5e-4 at 19.9 s (the instance that
-    [tran2017order] calls safe): the corner inputs of the support function."""
+    """The sampled ISS leaves |y3| <= 5e-4 (the instance that [tran2017order] calls safe):
+    from 13.7 s on, worst 5.98e-4 at 19.2 s; an explicit run with the corner inputs of the
+    support function reaches the exact range's maximum."""
     b = cmp.sampled_entry(benchmarks.get("iss_isu01"))
     s, X0, U = b.system, b.sets["X0"], b.sets["U"]
-    t = 1990
+    lo, hi = exact_range(b)
+    over = np.flatnonzero(np.maximum(hi[:, 2], -lo[:, 2]) > 5e-4)
+    assert over[0] * 0.01 == pytest.approx(13.71, abs=0.01)
+    t = int(np.argmax(hi[:, 2]))
+    assert t * 0.01 == pytest.approx(19.23, abs=0.01) and hi[t, 2] == pytest.approx(
+        5.979e-4, rel=1e-3
+    )
     rows = [s.C[2:3]]
     for _ in range(t):
         rows.append(rows[-1] @ s.A)
@@ -166,7 +173,7 @@ def test_iss_isu01_witness():
     for j in range(t):
         g = (rows[t - 1 - j] @ s.B)[0]
         x = s.A @ x + s.B @ (cu + np.sign(g) * ru)
-    assert (s.C @ x)[2] > 5.2e-4
+    assert (s.C @ x)[2] == pytest.approx(hi[t, 2], rel=1e-9)
 
 
 def _run(bid, names, budget=None):

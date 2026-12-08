@@ -18,13 +18,15 @@ rows: with centres :math:`c_x, c_u` and radii :math:`r_x, r_u`,
     \\max y_{t,i} = (C A^t c_x)_i + |C A^t|_i r_x + \\sum_{s < t} \\big( (C A^s B c_u)_i
     + |C A^s B|_i r_u \\big) + (D c_u)_i + |D|_i r_u ,
 
-attained by the corner :math:`x_0 = c_x + \\operatorname{sign}((C A^t)_i) r_x` and the input
-corners chosen the same way per step. This is the support function of the discrete-time
-reachable set :math:`\\Omega_t = A^t X_0 \\oplus \bigoplus_{s<t} A^s B U` in the direction of
-the output row, [leguernic2010reachability], Prop. 4, eq. (9), with the linear-image and
-Minkowski-sum rules of Prop. 2 and the support function of a box of Prop. 1 (there for a
-box centred at 0; a centre adds a linear term). So the range is exact (attained) at every
-step and output, separately.
+attained by the corner :math:`x_0 = c_x + \\operatorname{sign}((C A^t T)_i) r_x` (:math:`T = I`
+without an image) and the input corners chosen the same way per step. This is the support
+function of the discrete-time reachable set
+:math:`\\Omega_t = A^t X_0 \\oplus \\bigoplus_{s<t} A^s B U` in the direction of the output row,
+by the linear-image and Minkowski-sum rules of [leguernic2010reachability], Prop. 2, and the
+support function of a box of Prop. 1 (there for a box centred at 0; a centre adds a linear
+term); the sum has the form of their eq. (9), which they state for a time-discretised
+continuous system [elementary step on the cited rules]. So the range is exact (attained) at
+every step and output, separately.
 
 :class:`OutputRange` holds such a range together with values known to be attained, the two
 capabilities the ``output_verification`` task of :mod:`ddma.comparison` reads.

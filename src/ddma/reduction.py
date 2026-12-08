@@ -617,7 +617,7 @@ def error_range(bt: BalancedTruncation, X0=None, U=None, steps: int = 0):
     The error is the output of the error system :math:`(\\bar A, \\bar B, \\bar C)`
     (:meth:`BalancedTruncation.error_system`) from :math:`z_0 = (x_0; W^\\top x_0)`, so its
     range is :func:`ddma.reachability.linear_output_range` of that system with the initial
-    set :math:`(I; W^\\top) X_0` ([leguernic2010reachability], Props. 1, 2 and 4). Returns
+    set :math:`(I; W^\\top) X_0` ([leguernic2010reachability], Props. 1-2). Returns
     ``(lo, hi)``, each ``(steps + 1, p)``, both attained. Unlike
     :func:`peak_error_bound` it holds only up to ``steps`` (no tail), and is per step, so it
     is tighter on a finite horizon; it costs ``steps`` products with the

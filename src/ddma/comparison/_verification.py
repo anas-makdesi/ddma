@@ -22,9 +22,13 @@ it is. Built-in methods:
 - ``ddma.reduction.balanced_truncation.k<r>`` (model track, r = 10, 20, 30, 40): reduce by
   balanced truncation [tran2017order] (square-root form), compute the reduced model's exact
   range over the image of ``X0``, and widen it by ddma's exact-sum peak error bound
-  (R-0030; growing the reduced output set by the error bound as in [tran2017order],
-  Lemmas 2-3). The attained values are the reduced extremes moved towards the inside by
-  the bound [elementary: the same input and initial state drive both systems].
+  (R-0030; for a box specification this is the dual of [tran2017order], Lemma 2, which
+  shrinks the safe set by the bound). The attained values are the reduced extremes moved
+  towards the inside by the bound [elementary: the same input and initial state drive both
+  systems];
+- ``ddma.reduction.balanced_truncation.k<r>.horizon``: the same with the exact per-step range
+  of the error up to the horizon (:func:`ddma.reduction.error_range`) in place of the peak
+  bound [elementary; not in the source].
 
 This gives the "bound versus order" comparison of the model-reduction track (design doc of
 2026-12-08). Entries: :mod:`ddma.benchmarks.arch_linear`.
@@ -195,7 +199,10 @@ def evaluate_output_verification(benchmark, outcome: Outcome, ctx) -> dict:
         raise ValueError(f"the result covers {lo.shape[0] - 1} steps, the horizon is {N}")
     proved_safe, proved_unsafe = verdict(res, safe)
     elo, ehi = exact_range(benchmark)
-    scale = np.maximum(np.max(np.abs(np.vstack([elo, ehi])), axis=0), np.finfo(float).tiny)
+    # relative to the largest exact value of each output; an output that is identically 0
+    # is measured in absolute terms (floor 1), so rounding cannot blow up
+    scale = np.max(np.abs(np.vstack([elo, ehi])), axis=0)
+    scale = np.where(scale > 0, scale, 1.0)
     miss = np.maximum(lo - elo, ehi - hi)
     att = res.attained_bounds()
     if att is not None:
@@ -274,7 +281,7 @@ _RANGE_STEP = ComplexityStep(
 @register(
     "ddma.reachability.exact_linear_range",
     task="output_verification",
-    sources=(Citation(LGG, "Props. 1, 2 and 4 (eq. (9))"),),
+    sources=(Citation(LGG, "Props. 1-2 (form of eq. (9))"),),
     description="exact output range of the full-order linear system (support functions of "
     "the discrete-time reachable sets): the reference of the model-reduction track",
     access="model",
@@ -286,10 +293,10 @@ def _exact(view, ctx):
     lo, hi = linear_output_range(s.A, s.B, s.C, view.sets["X0"], view.sets["U"], N, D=s.D)
     g = Guarantee(
         ReachSetInclusion(horizon=N),
-        sources=(Citation(LGG, "Props. 1, 2 and 4 (eq. (9))"),),
+        sources=(Citation(LGG, "Props. 1-2 (form of eq. (9))"),),
         note="exact output range: support function of the discrete-time reachable set in "
-        "the direction of each output row (Le Guernic and Girard 2010, Prop. 4 with the box "
-        "of Prop. 1, inputs one box per step); attained at every step and output",
+        "the direction of each output row (Le Guernic and Girard 2010, Props. 1-2; the sum "
+        "has the form of their eq. (9)) [elementary step]; attained at every step and output",
     )
     res = OutputRange(lo, hi, lo, hi, guarantee=g)
     return Outcome(
@@ -346,7 +353,7 @@ def _register_bt(order: int, bound_kind: str):
         f"ddma.reduction.balanced_truncation.k{order}{suffix}",
         task="output_verification",
         applies=_bt_applies(order),
-        sources=(Citation(TRAN, "Sec. 3.1; Lemmas 2-3"),),
+        sources=(Citation(TRAN, "Sec. 3.1; Lemma 2"),),
         parameters={
             "order": order,
             "bound": "exact_sum peak (ddma)" if bound_kind == "peak" else "error_range (ddma)",
@@ -398,7 +405,7 @@ def _register_bt(order: int, bound_kind: str):
                         metric="y_i(t) - y_r,i(t) in [lo_i(t), hi_i(t)] for t <= horizon",
                         value=float(np.max(np.maximum(-elo, ehi))),
                     ),
-                    sources=(Citation(LGG, "Props. 1, 2 and 4 (eq. (9))"),),
+                    sources=(Citation(LGG, "Props. 1-2 (form of eq. (9))"),),
                     note="exact range of the error system's output (support functions of the "
                     "discrete-time reachable sets)",
                 ),
@@ -407,13 +414,23 @@ def _register_bt(order: int, bound_kind: str):
             info = {"epsilon": peak}
             note = "largest error on the horizon = " + ", ".join(f"{v:.3g}" for v in peak)
             extra = {}
+        grow = (
+            (Citation(TRAN, "Lemma 2 (dual form: output set grown by the error bound)"),)
+            if bound_kind == "peak"
+            else ()
+        )
         g = Guarantee(
             ReachSetInclusion(horizon=N),
-            sources=(Citation(TRAN, "Lemmas 2-3 (output set grown by the error bound)"),),
+            sources=grow,
             depends_on=deps,
             note="exact range of the reduced model over W^T X0 and U, plus the error bound; "
             "attained values: the reduced extremes plus the error bound on the other side "
-            "[elementary: one input and initial state drive both systems]",
+            "[elementary: one input and initial state drive both systems]"
+            + (
+                ""
+                if bound_kind == "peak"
+                else "; the per-step error range is not in Tran et al. 2017 [elementary]"
+            ),
         )
         res = OutputRange(
             rlo + elo,

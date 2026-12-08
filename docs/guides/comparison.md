@@ -51,7 +51,7 @@ sequence in $U$ (the inputs are not chosen)? A method returns a
 values some run is known to reach. The harness calls the instance *proved safe* when the outer
 bounds stay in the safe box, *proved unsafe* when an attained value leaves it, and undecided
 otherwise (vacuous). For linear entries it computes the exact range itself (support functions,
-Le Guernic and Girard 2010, Props. 1, 2, 4; not shown to methods): `wrong_verdict` and
+Le Guernic and Girard 2010, Props. 1-2; not shown to methods): `wrong_verdict` and
 `bound_violation` (exact range outside the outer bounds, or attained values beyond it) refute
 a run, and `looseness` (summed widths over the exact ones) measures tightness. Entries: the
 ARCH-COMP 2018 building and ISS instances (`building_bds01`, `building_bdu01`, `iss_iss01`,
