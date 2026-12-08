@@ -127,7 +127,7 @@ def _register_map(final):
         "ddma.bounded_derivatives." + ("growth" if final == "vertices" else "lin_growth"),
         access="model",
         complexity=_map_complexity(final),
-        version="1",
+        version="2",
     )
     def run(view, ctx):
         k = knowledge(view)
@@ -144,12 +144,15 @@ def _register_map(final):
         n0 = image.n_evaluations
         res = _CellImage(image, P, n_out)
         n_ev = image.n_evaluations - n0
-        n_eval = P.n_cells * image.points_per_axis**P.ndim
-        metrics = {"n_samples": n_eval, "representation_size": P.n_cells}
+        metrics = {
+            "n_samples": n_ev,
+            "points_per_cell": image.points_per_axis**P.ndim,
+            "representation_size": P.n_cells,
+        }
         notes = (
             f"the true map at {image.points_per_axis}^{P.ndim} points of every cell "
-            f"(n_samples counts these points per cell; points shared by neighbouring cells "
-            f"are evaluated once, {n_ev} evaluations in all), w = 0",
+            "(points_per_cell); points shared by neighbouring cells are evaluated once, "
+            "n_samples counts these evaluations, w = 0",
         )
         return Outcome(_summary(res.guarantee), res, metrics, "cells", notes)
 
@@ -218,7 +221,7 @@ SAFETY_COMPLEXITY = Complexity(
     "Jacobian bounds (any sign), grid abstraction, maximal safety controller",
     access="model",
     complexity=SAFETY_COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _jacobian_safety(view, ctx):
     from ..jacobian_image import build_jacobian_bound_abstraction, safety_controller
@@ -245,7 +248,8 @@ def _jacobian_safety(view, ctx):
     ctrl = safety_controller(abst, S.lo, S.hi)
     res = CellSet(ctrl)
     metrics = {
-        "n_samples": abst.n_states * abst.n_inputs * image.points_per_axis**n,
+        "n_samples": n_ev,
+        "points_per_cell": image.points_per_axis**n,
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,
         "n_abstract_inputs": abst.n_inputs,
@@ -253,9 +257,9 @@ def _jacobian_safety(view, ctx):
     }
     notes = (
         f"state Jacobian bounds from the entry's knowledge; {abst.n_inputs} input points; "
-        f"n_samples counts the points used ({image.points_per_axis}^{n} per cell and input); "
-        f"points shared by neighbouring cells are evaluated once ({n_ev} "
-        "evaluations of the true map in all)",
+        f"the true map at {image.points_per_axis}^{n} points per cell and input "
+        "(points_per_cell); points shared by neighbouring cells are evaluated once, "
+        "n_samples counts these evaluations",
     )
     return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
 
@@ -321,7 +325,7 @@ def _reach_applies(view):
     "parent of ddma.symbolic.bounded_derivatives.reach",
     access="model",
     complexity=REACH_COMPLEXITY,
-    version="1",
+    version="2",
 )
 def _jacobian_reach(view, ctx):
     from ..jacobian_image import build_jacobian_bound_abstraction
@@ -344,15 +348,15 @@ def _jacobian_reach(view, ctx):
     abst = build_jacobian_bound_abstraction(image, X, inputs, Xp, cells_may_leave_X=True)
     n_ev = image.n_evaluations - n0
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
-    n_sim = abst.n_states * abst.n_inputs * image.points_per_axis**n
     notes = (
         f"the true sampled map at {image.points_per_axis**n} points per (cell, input), points "
-        f"shared by neighbouring cells evaluated once ({n_ev} evaluations); "
+        "shared by neighbouring cells evaluated once (n_samples counts the evaluations); "
         "Jacobian bounds: "
         f"{k.origin}",
         f"{100 * float(np.mean(abst.enabled)):.1f} % of (cell, input) pairs enabled",
     )
+    metrics = {**_metrics(abst, ctrl, n_ev), "points_per_cell": image.points_per_axis**n}
     return Outcome(
-        _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells",
         notes,
     )  # fmt: skip
