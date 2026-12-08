@@ -97,13 +97,14 @@ def _needs_flow_and_boxes(view):
 
 
 def build_flow_bound_abstraction(
-    step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False
+    step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False, system=None
 ):
     """:func:`ddma.symbolic.build_abstraction` with the growth bound of the harness's
     knowledge: ``growth_bound(r, u)`` (componentwise, per input; e.g. Thm. VIII.5 of
     [reissig2017feedback]) if given, else the scalar
     :func:`ddma.symbolic.flow_bound_growth` of ``flow``. The cell centres' successors use
-    the disturbance ``w_center``. The result has ``componentwise`` and ``flow`` set."""
+    the disturbance ``w_center``. The result has ``componentwise`` and ``flow`` set.
+    ``system``: the concrete (sampled) system record, kept for ``as_abstraction``."""
     from ..core import Assumption
     from ..symbolic import build_abstraction, flow_bound_growth
 
@@ -146,6 +147,8 @@ def build_flow_bound_abstraction(
         centred=centred,
         assumption=assumption,
         how=how,
+        system=system,
+        method_name="ddma.symbolic.flow_bound" if growth_bound is None else "ddma.symbolic",
     )
     if growth_bound is not None:  # record the radii the componentwise bound gave
         params = dict(abst.assumption.parameters)

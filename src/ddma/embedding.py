@@ -1081,7 +1081,7 @@ def _same_box(a, b) -> bool:
 
 
 def build_embedding_abstraction(
-    embedding: EmbeddingSystem, X, inputs, cells, *, assume_invariant: bool = False
+    embedding: EmbeddingSystem, X, inputs, cells, *, assume_invariant: bool = False, system=None
 ):
     """Grid abstraction from one step of an embedding system: for each cell of a uniform
     grid of ``cells`` per axis of the box ``X`` (or a :class:`ddma.RectangularPartition` of
@@ -1092,7 +1092,9 @@ def build_embedding_abstraction(
     concrete system to the result ([reissig2017feedback] Def. V.2, as for
     :func:`ddma.mixed_monotone.build_mixed_monotone_abstraction` [elementary]): the route
     from the continuous embedding to a finite abstraction. Returns a
-    :class:`ddma.symbolic.GridAbstraction`."""
+    :class:`ddma.symbolic.GridAbstraction`.
+    ``system``: the concrete (discrete-time) system record, the concrete side of
+    :meth:`ddma.symbolic.GridAbstraction.as_abstraction`."""
     from .symbolic import build_box_abstraction
 
     if inputs is None:  # one placeholder input point (ignored by an embedding with n_u = 0)
@@ -1128,6 +1130,8 @@ def build_embedding_abstraction(
             "points [elementary]; pairs whose image leaves X are disabled (Def. V.2, Prop. "
             "VII.1 of reissig2017feedback) [elementary]"
         ),
+        system=system,
+        method_name="ddma.embedding.grid",
     )  # fmt: skip
 
 

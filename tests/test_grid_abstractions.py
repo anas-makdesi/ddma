@@ -92,3 +92,146 @@ def test_every_grid_method_returns_a_grid_abstraction():
     assert a.reach.shape == (400, 2, 2) and a.assumption is None and s.how == ""
     # the sampling period is kept by the data-driven classes
     assert a.finite_system().time.period == 0.2 and s.finite_system().time.period == TAU
+
+
+# ------------------------------------------------------------------ the record view
+
+
+def test_every_grid_abstraction_has_a_record_view():
+    from ddma import core
+
+    for g in _grids():
+        rec = g.as_abstraction()
+        assert isinstance(rec, core.Abstraction)
+        assert rec.relation is g.relation and rec.relation.kind == "feedback_refinement"
+        assert rec.guarantee is not None and rec.guarantee.claim.relation is rec.relation
+        assert has(rec.abstract, FiniteDynamics)
+        assert rec.method.name == g.method_name
+        d = rec.to_dict()  # plain data (MATLAB parity of the record)
+        assert d["relation"]["kind"] == "feedback_refinement"
+        assert d["concrete"]["input_space"]["type"] == "finite_set"
+    names = {type(g).__name__: g.as_abstraction().method.name for g in _grids()}
+    assert names == {
+        "GrowthBoundAbstraction": "ddma.growth_bound",
+        "ScenarioGrowthAbstraction": "ddma.scenario_growth",
+        "GridAbstraction": "ddma.symbolic",
+    }
+
+
+def _system(lo=(0, 0), hi=(1, 1), u_lo=(-1, -1), u_hi=(1, 1)):
+    from ddma import core
+
+    return core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x @ P.T + u,
+        state_space=Box(lo, hi),
+        input_space=Box(u_lo, u_hi),
+        n_w=2,
+        name="toy",
+    )
+
+
+def test_builders_accept_a_core_system_and_keep_the_numbers():
+    from ddma import core
+
+    sys = _system()
+    inputs = np.array([[0.0, 0.0], [0.05, 0.0]])
+    gb = LipschitzGrowthBound(np.zeros((2, 2)), TAU)
+    by_fn = build_abstraction(lambda x, u, w: x @ P.T + u, Box([0, 0], [1, 1]), inputs, [4, 4], gb)
+    by_sys = build_abstraction(sys, Box([0, 0], [1, 1]), inputs, [4, 4], gb)
+    for name in ("enabled", "first", "last", "radius", "centre_successors"):
+        assert np.array_equal(getattr(by_fn, name), getattr(by_sys, name))
+    assert by_sys.concrete is sys and by_fn.concrete is None
+    rec = by_sys.as_abstraction()
+    assert rec.concrete is sys
+    # an explicit system overrides the default record
+    assert by_fn.as_abstraction(sys).concrete is sys
+    with pytest.raises(ValueError, match="enabled"):  # state space too large: not strict
+        by_fn.as_abstraction(_system(hi=(2, 1)))
+    # a smaller state space would break condition (i) of Def. V.2 (math review, MAJOR-1)
+    with pytest.raises(ValueError, match="enabled"):
+        by_fn.as_abstraction(_system(hi=(0.3, 0.3)))
+    with pytest.raises(core.RelationError, match="not in the concrete input set"):
+        by_fn.as_abstraction(_system(u_lo=(0.01, -1)))
+    ct = core.ContinuousTimeSystem(
+        vector_field=lambda x, u, w: -x, state_space=Box([0, 0], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=2,
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="sampled"):
+        by_fn.as_abstraction(ct)
+    with pytest.raises(ValueError, match="sampled"):
+        build_abstraction(ct, Box([0, 0], [1, 1]), inputs, [4, 4], gb)
+
+
+def test_feedback_refinement_side_conditions():
+    from ddma import RectangularPartition as RP
+    from ddma import core
+
+    sys = _system()
+    T = _grids()[2].finite_system()
+    cells = core.CellMembership(RP.uniform([0, 0], [1, 1], [4, 4]))
+    g = core.Guarantee  # noqa: N806
+
+    def build(r):
+        return core.Abstraction(sys, T, r, (g(core.RelationHolds(r)),), core.Method("t"))
+
+    # input cells (boxes of inputs) are not a subset of U_c: an alternating simulation
+    in_cells = core.CellInputs(RP.uniform([-1], [1], [2]))
+    T1 = core.GridFiniteSystem(abstraction=_grids()[2], input_space=core.IndexSet(2))
+    r = core.Relation("feedback_refinement", "concrete", witness=cells, interface=in_cells)
+    with pytest.raises(core.RelationError, match="several concrete inputs"):
+        core.Abstraction(sys, T1, r, (g(core.RelationHolds(r)),), core.Method("t"))
+    r = core.Relation(
+        "feedback_refinement", "abstract", witness=cells,
+        interface=core.CellInputs(core.FinitePointPartition([[0.0, 0.0], [0.05, 0.0]])),
+    )  # fmt: skip
+    with pytest.raises(core.RelationError, match="on the left"):
+        build(r)
+    r = core.Relation("feedback_refinement", "concrete", core.Equal(), witness=cells)
+    with pytest.raises(core.RelationError, match="no output condition"):
+        build(r)
+
+
+def test_strictness_is_checked_in_the_core():
+    from ddma import core
+
+    sys = _system(hi=(2, 1))
+    a = _grids()[2]
+    r = a.relation
+    with pytest.raises(core.RelationError, match="not strict"):
+        core.Abstraction(sys, a.finite_system(), r, (a.guarantee,), core.Method("t"))
+
+
+def test_record_edge_cases():
+    """Code review of the record view: other disturbance dimensions, periods, domains."""
+    from ddma import core
+
+    gb = LipschitzGrowthBound(np.zeros((2, 2)), TAU)
+    inputs = np.array([[0.0, 0.0]])
+    sys1 = core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x @ P.T + u, state_space=Box([0, 0], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=1,
+    )  # fmt: skip
+    a = build_abstraction(sys1, Box([0, 0], [1, 1]), inputs, [4, 4], gb)
+    assert a.as_abstraction().concrete is sys1
+    # a system sampled at another period than the data-driven abstraction is refused
+    other = core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x, state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=2, time=core.DiscreteTime(period=0.05),
+    )  # fmt: skip
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [2, 2])
+    with pytest.raises(ValueError, match="period"):
+        build_scenario_abstraction(
+            _sim3, X, inputs, [0.01, 0.01], TAU, FlowLipschitz(1.0), 0.1, 0.1,
+            rng=np.random.default_rng(0), n_samples=5, system=other,
+        )  # fmt: skip
+    # a domain that misses the grid: every pair disabled, no crash
+    s = build_scenario_abstraction(
+        _sim3, X, inputs, [0.01, 0.01], TAU, FlowLipschitz(1.0), 0.1, 0.1,
+        rng=np.random.default_rng(0), n_samples=5, domain=([2, 0], [3, 1]),
+    )  # fmt: skip
+    assert not s.enabled.any() and s.domain is None
+    with pytest.raises(core.RelationError, match="interface"):  # indices need an interface
+        r = core.Relation("feedback_refinement", "concrete", witness=core.CellMembership(X))
+        core.Abstraction(
+            other, s.finite_system(), r, (core.Guarantee(core.RelationHolds(r)),), core.Method("t")
+        )
