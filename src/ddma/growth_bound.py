@@ -275,23 +275,11 @@ class GrowthBoundAbstraction(GridAbstraction):
         if self.time is None:  # one abstract step per sampling period
             self.time = DiscreteTime(period=self.tau)
 
-    @property
-    def radius(self) -> np.ndarray:
-        """The reach-box radii per pair (n_q, p, n): ``reach`` (the shared grid-abstraction
-        name, :class:`ddma.symbolic.GridAbstraction`)."""
-        return self.reach
-
-    @property
-    def centre_successors(self) -> np.ndarray:
-        """The observed successors of the cell centres per pair (n_q, p, n):
-        ``center_succ``."""
-        return self.center_succ
-
     @cached_property
     def relation(self):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
-        input point u_p); one object per abstraction."""
+        input point u_p); one object per abstraction (do not reassign ``X`` or ``U``)."""
         from .core.relations import CellInputs, CellMembership, Relation
 
         # a feedback refinement relation has no output condition (Reissig et al. 2017,

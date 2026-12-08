@@ -261,8 +261,12 @@ class GridAbstraction:
     This is the one grid-abstraction class of ddma: the data-driven grid abstractions
     :class:`ddma.growth_bound.GrowthBoundAbstraction` (Ajeleye et al. 2023) and
     :class:`ddma.scenario_growth.ScenarioGrowthAbstraction` (Kazemi et al. 2024) are
-    subclasses that add their fitted data and their own :attr:`guarantee`. For those,
-    ``radius`` and ``centre_successors`` are per pair, (n_q, p, n).
+    subclasses that add their fitted data and their own :attr:`guarantee`; they keep their
+    per-pair radii and centre successors (n_q, p, n) under their own names (``reach``,
+    ``center_succ`` / ``nominal_succ``), so ``radius`` and ``centre_successors`` stay
+    ``None`` there and keep the shape (p, n) and (n_q, p, n) wherever they are set. ``time``
+    is the sampling period when the builder knows it (the data-driven subclasses), else
+    ``None`` (the default time domain of :class:`ddma.core.GridFiniteSystem`).
     """
 
     lazy = False
@@ -272,6 +276,10 @@ class GridAbstraction:
     parts_first = None
     parts_last = None
     time = None
+    assumption = None
+    how = ""
+    _sources = None
+    _note = None
 
     def __init__(
         self,

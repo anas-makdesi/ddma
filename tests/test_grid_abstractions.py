@@ -87,9 +87,8 @@ def test_every_grid_method_returns_a_grid_abstraction():
         # the relation is one object, so a guarantee and an abstraction record can share it
         assert g.relation is g.relation
         assert g.guarantee.claim.relation is g.relation
-    # the shared names of the per-pair data
-    assert a.radius is a.reach and a.centre_successors is a.center_succ
-    assert s.radius is s.reach and s.centre_successors is s.nominal_succ
-    assert a.radius.shape == (400, 2, 2) and r.radius.shape == (2, 2)
+    # per-pair radii stay under the subclasses' own names; the shared (p, n) radius is unset
+    assert a.radius is None and s.radius is None and r.radius.shape == (2, 2)
+    assert a.reach.shape == (400, 2, 2) and a.assumption is None and s.how == ""
     # the sampling period is kept by the data-driven classes
     assert a.finite_system().time.period == 0.2 and s.finite_system().time.period == TAU

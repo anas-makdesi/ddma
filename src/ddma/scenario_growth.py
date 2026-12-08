@@ -511,18 +511,6 @@ class ScenarioGrowthAbstraction(GridAbstraction):
             self.time = DiscreteTime(period=self.tau)
 
     @property
-    def radius(self) -> np.ndarray:
-        """The reach-box radii per pair (n_q, p, n): ``reach`` (the shared grid-abstraction
-        name, :class:`ddma.symbolic.GridAbstraction`)."""
-        return self.reach
-
-    @property
-    def centre_successors(self) -> np.ndarray:
-        """The nominal successors of the cell centres per pair (n_q, p, n):
-        ``nominal_succ``."""
-        return self.nominal_succ
-
-    @property
     def guarantee(self) -> Guarantee:
         """Feedback refinement from the sampled system to this abstraction, confidence 1 - beta.
 
