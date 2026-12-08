@@ -243,7 +243,7 @@ def test_abstraction_invariants():
         r = core.Relation("alternating_simulation", "abstract", core.Equal())
         core.Abstraction(c, a, r, (_guar(r),), m)
     with pytest.raises(NotImplementedError):  # unchecked kinds are refused
-        r = core.Relation("feedback_refinement", "concrete")
+        r = core.Relation("upper_simulation", "concrete", core.Equal())
         core.Abstraction(c, a, r, (_guar(r),), m)
 
 

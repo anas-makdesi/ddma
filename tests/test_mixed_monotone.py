@@ -129,6 +129,8 @@ def test_abstraction_is_sound_and_synthesis_runs():
     keys = {c.key for c in g.sources}
     assert "coogan2015efficient" in keys and "reissig2017feedback" in keys
     assert g.claim.relation.kind == "feedback_refinement"
+    rec = abst.as_abstraction()  # the core record: sampled system -> grid abstraction
+    assert rec.method.name == "ddma.mixed_monotone" and rec.relation is abst.relation
 
 
 def test_union_of_disturbance_boxes():

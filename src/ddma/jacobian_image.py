@@ -447,6 +447,7 @@ def build_jacobian_bound_abstraction(
     *,
     assume_invariant: bool = False,
     cells_may_leave_X: bool = False,
+    system=None,
 ):
     """Grid abstraction of :math:`x^+ \\in f(x, u) + W` from Jacobian bounds: for each cell
     of a uniform grid of ``cells`` per axis of the box ``X`` (or a
@@ -459,7 +460,9 @@ def build_jacobian_bound_abstraction(
     cell" is a feedback refinement relation from the concrete system to the result
     ([reissig2017feedback] Def. V.2, as in Thm. VIII.4 [elementary]). Returns a
     :class:`ddma.symbolic.GridAbstraction` (accepted by :func:`ddma.safety`,
-    :func:`ddma.reach_avoid` and :func:`safety_controller`)."""
+    :func:`ddma.reach_avoid` and :func:`safety_controller`).
+    ``system``: the concrete (discrete-time) system record, the concrete side of
+    :meth:`ddma.symbolic.GridAbstraction.as_abstraction`."""
     from . import RectangularPartition
     from .symbolic import build_box_abstraction
 
@@ -495,6 +498,8 @@ def build_jacobian_bound_abstraction(
                 "reissig2017feedback) [elementary]"
             )
         ),
+        system=system,
+        method_name="ddma.jacobian_image",
     )
 
 

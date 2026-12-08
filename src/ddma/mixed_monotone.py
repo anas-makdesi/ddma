@@ -287,6 +287,7 @@ def build_mixed_monotone_abstraction(
     cells,
     *,
     assume_invariant: bool = False,
+    system=None,
 ):
     """The interval finite state abstraction of [coogan2015efficient], Thm. 2, on a
     uniform grid of ``cells`` per axis of the box ``X`` (or a
@@ -306,6 +307,8 @@ def build_mixed_monotone_abstraction(
     [elementary]). Returns a :class:`ddma.symbolic.GridAbstraction`; with several
     disturbance boxes its ``first``/``last`` are the hull of the parts (used by synthesis)
     and ``successor_cells`` gives the exact union of eq. (34).
+    ``system``: the concrete (discrete-time) system record, the concrete side of
+    :meth:`ddma.symbolic.GridAbstraction.as_abstraction`.
     """
     from .symbolic import build_box_abstraction
 
@@ -337,6 +340,8 @@ def build_mixed_monotone_abstraction(
                 "reissig2017feedback) [elementary]"
             )
         ),
+        system=system,
+        method_name="ddma.mixed_monotone",
     )
 
 
