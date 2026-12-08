@@ -25,6 +25,8 @@ this share (:func:`ddma.bound_estimators.validate_on_holdout`; TAC 2024, Prop. 9
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
 from ..core import Citation, Guarantee, ModelContainment
@@ -70,6 +72,11 @@ def _estimate(name, view, ctx):
     rng = ctx.rng("estimate-bounds")
     noise = knowledge(view).w_hi
     if name in ("tac", "local_w"):
+        if float(opts.get("holdout", 0.0)):
+            raise ValueError(
+                "option holdout is for jacobian_box, max_slope and evt (the TAC estimate "
+                "already splits its data)"
+            )
         J_lo, J_hi, w, info = estimate_derivative_bounds(
             Z, Xn, int(opts.get("n_lp_pairs", 5_000)), int(opts.get("n_w_pairs", 100_000)),
             rng=rng, w_weight=float(opts.get("w_weight", 50.0)), full_output=True,
@@ -85,6 +92,8 @@ def _estimate(name, view, ctx):
         raise ValueError("needs a known disturbance bound")
     noise = np.maximum(np.asarray(noise, float), -np.asarray(knowledge(view).w_lo, float))
     holdout = float(opts.get("holdout", 0.0))
+    if not 0.0 <= holdout < 1.0:
+        raise ValueError("option holdout must lie in [0, 1)")
     Z1, R1 = Z, Xn
     if holdout > 0:
         i1, i2 = be.split_data(len(Z), 1.0 - holdout, rng)
@@ -94,11 +103,12 @@ def _estimate(name, view, ctx):
     elif name == "max_slope":
         est = be.max_slope_lipschitz(Z1, R1, noise, rng=rng)
     elif name == "evt":
-        est = be.evt_lipschitz(Z1, R1, _near_radius(view, ctx, Z), noise, rng=rng)
+        est = be.evt_lipschitz(Z1, R1, _near_radius(view, ctx, Z1), noise, rng=rng)
     else:
         raise ValueError(name)
     if holdout > 0:
         est = be.validate_on_holdout(est, Z[i2], Xn[i2], rng)
+        est.info["n_estimate"], est.info["n_holdout"] = len(i1), len(i2)
     return est, len(Xd)
 
 
@@ -217,6 +227,11 @@ def _run(name, cells, view, ctx):
 
     est, n_iid = _estimate(name, view, ctx)
     beta = float(ctx.budget.options.get("beta", BETA))
+    if cells:
+        # the fresh-pair statement says nothing about the cell-local model (a fresh pair is
+        # almost never inside one cell): no confidence is carried over to it
+        est = dataclasses.replace(est, guarantee="none", n_scenarios=None, n_decision=None,
+                                  citation=None, results=())  # fmt: skip
     records = _records(est, view.n_x, beta)
     if cells:
         X, Xp, inputs = _setup(view, ctx)
@@ -231,7 +246,13 @@ def _run(name, cells, view, ctx):
         abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w, records)
     eps = est.violation(beta)
     notes = (
-        f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions ({est.source}); "
+        f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions"
+        + (
+            f" ({est.info['n_estimate']} for the estimate, {est.info['n_holdout']} held out)"
+            if "n_holdout" in est.info
+            else ""
+        )
+        + f" ({est.source}); "
         + (
             f"scenario statement with N = {est.n_scenarios} pairs, d = {est.n_decision}: "
             f"violation <= {eps:.3g} per output at confidence 1 - {beta:g}"
@@ -239,8 +260,9 @@ def _run(name, cells, view, ctx):
             else f"no finite-sample statement ({est.guarantee})"
         ),
         (
-            "the scenario statement is about a fresh pair of independent samples, which is "
-            "almost never inside one cell: it says nothing about the cell-local model; "
+            "a fresh-pair statement (TAC Prop. 9 for the TAC estimate) is about two independent "
+            "samples, almost never inside one cell: it says nothing about the cell-local "
+            "model, so none is carried over; "
             if cells
             else ""
         )

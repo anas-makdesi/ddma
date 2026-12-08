@@ -30,22 +30,17 @@ disturbance bound ``w`` (m,), and what can be said about its confidence
 only ever about a *fresh pair* of independent samples, as in TAC Prop. 9, never that the
 bounds hold at every point (which no finite data set can give):
 
-==================================  ==================================================
-estimate                            confidence
-==================================  ==================================================
-TAC estimate                        scenario statement, TAC 2024, Prop. 9 (R-0008)
-(:func:`ddma.estimate_derivative_bounds`)
-:func:`max_slope_lipschitz`         scenario statement with one decision variable
-(disjoint matching, no centring)    (Campi and Garatti 2008, Thm. 1; R-0038)
-:func:`estimate_jacobian_box`       none (heuristic)
-:func:`max_slope_lipschitz`         none (heuristic)
-(centred, or other pairs)
-:func:`evt_lipschitz`               asymptotic only, no finite-sample confidence
-:func:`local_disturbance`           none (heuristic; new, unproven)
-any of them, then                   scenario statement, TAC 2024, Prop. 9 (R-0008):
-:func:`validate_on_holdout`         the disturbance bound is re-estimated on separate
-                                    data, with the Jacobian bounds kept fixed
-==================================  ==================================================
+- TAC estimate (:func:`ddma.estimate_derivative_bounds`): scenario statement, TAC 2024,
+  Prop. 9 (R-0008);
+- :func:`max_slope_lipschitz` over a matching or all pairs, no centre: scenario statement
+  with one decision variable (Campi and Garatti 2008, Thm. 1; R-0038);
+- :func:`estimate_jacobian_box`: none (heuristic);
+- :func:`max_slope_lipschitz` centred, or over given pairs: none (heuristic);
+- :func:`evt_lipschitz`: asymptotic only, no finite-sample confidence;
+- :func:`local_disturbance`: none (heuristic; new, unproven);
+- any of them followed by :func:`validate_on_holdout`: scenario statement, TAC 2024,
+  Prop. 9 (R-0008); the disturbance bound is re-estimated on separate data, with the
+  Jacobian bounds kept fixed.
 
 Why the others have none: the Jacobian box (its cost weights come from the same pairs,
 while Campi and Garatti need a fixed objective and a unique solution or a tie-break rule);
@@ -169,7 +164,8 @@ class BoundEstimate:
         what = ("the growth inequality (31) of the estimated Jacobian and disturbance bounds"
                 if self.inequality == "growth" else
                 "the Lipschitz inequality of the estimate, hence the growth inequality (31) "
-                "of its Jacobian box and disturbance bound")  # fmt: skip
+                "of its Jacobian box and disturbance bound, if z != z' (a fresh pair with "
+                "z = z' is not covered; probability 0 for a continuous law of z)")  # fmt: skip
         return Assumption(
             "growth_inequality",
             f"a fresh pair of independent samples satisfies {what}",
@@ -185,7 +181,10 @@ class BoundEstimate:
         satisfies ``inequality`` for all m outputs with probability at least 1 - m eps,
         with confidence 1 - m beta over the data (union bound). It rests on one given
         assumption, independent identically distributed data points. None when the
-        estimate has no finite-sample statement (``guarantee`` "none" or "asymptotic")."""
+        estimate has no finite-sample statement (``guarantee`` "none" or "asymptotic").
+        The i.i.d. assumption is given (ddma does not check it). For ``"lipschitz"`` the
+        statement is about a fresh pair with z != z' (``parameters["condition"]``); it holds
+        given the realised N."""
         from .core import Assumption, Guarantee, PairInequality
 
         eps = self.violation(beta)
@@ -194,6 +193,10 @@ class BoundEstimate:
         m = self.w.size
         params = self._parameters()
         params.update(n_scenarios=int(self.n_scenarios), n_decision=int(self.n_decision or 1))
+        if self.inequality == "lipschitz":
+            params["condition"] = "z != z'"
+        # given (stated by the user, not checked), like every sampling statement in ddma
+        # (R-0008): a certified given assumption, so the confidence is a number
         iid = Assumption(
             "iid_data",
             "the data points are independent and identically distributed, and a fresh pair "
@@ -263,8 +266,10 @@ def scenario_violation(n_scenarios: int, n_decision: int, beta: float) -> float:
     """Smallest eps with sum_{i<d} C(N, i) eps^i (1 - eps)^(N - i) <= beta.
 
     Campi and Garatti 2008, Thm. 1: for a convex scenario program with d decision
-    variables, N i.i.d. scenarios and a unique solution, the probability over the data that
-    the solution's violation exceeds eps is at most that sum. For d = 1 the sum is
+    variables, N i.i.d. scenarios, a feasible set with nonempty interior and a unique
+    solution (Assumption 1; a minimum-norm tie-break also works, Sec. 2.1, item 5), the
+    probability over the data that the solution's violation exceeds eps is at most that
+    sum. For d = 1 the sum is
     (1 - eps)^N and eps = 1 - beta^(1/N) (TAC Prop. 9). Found by bisection."""
     N, d, beta = int(n_scenarios), int(n_decision), float(beta)
     if N < 1 or d < 1:
@@ -433,13 +438,16 @@ def max_slope_lipschitz(
     with d = 1 (Campi and Garatti 2008, Thm. 1; theory register R-0038): with probability
     at least 1 - beta over the data, a fresh pair with z != z' satisfies
     |r_i - r'_i| <= 2 noise_i + L_i |z - z'|_inf with probability at least
-    1 - beta^(1/N), and then also the growth inequality of the box (the 1-norm of
+    beta^(1/N), and then also the growth inequality of the box (the 1-norm of
     z - z' is at least its infinity norm) [elementary]. This is about a fresh pair, not
     every point. Not with ``center``: the fit uses the matched points, so the slopes are
     not independent (:func:`validate_on_holdout` gives such an estimate a statement).
     Norms: ddma uses the infinity norm; the sources use the 2-norm (Alanwar), a p-norm
     with an input-noise margin (Jin) or a metric to a power (Calliess). ``"all"``: every
-    pair (no statement; O(K^2) memory, only for small K) or an index pair (a, b).
+    pair (O(K^2) memory, only for small K). Every pair includes a random disjoint matching
+    drawn here, whose largest slope can only be smaller, so the same statement holds with
+    N of that matching (the argument of the extra pairs on the R-0008 page)
+    [elementary]. An index pair (a, b): no statement.
     """
     Z, R = _data(Z, R)
     K, n = Z.shape
@@ -450,8 +458,12 @@ def max_slope_lipschitz(
             a, b = matching_pairs(K, rng)
             guarantee, N = "scenario", len(a)
         elif pairs == "all":
+            # every pair includes a random disjoint matching, whose largest slope can only be
+            # smaller: the statement of the matching holds with its N [elementary]
+            ma, mb = matching_pairs(K, rng)
+            n_match = int((np.abs(Z[ma] - Z[mb]).max(axis=1) > 0).sum())
             a, b = np.triu_indices(K, 1)
-            guarantee, N = "none", None
+            guarantee, N = "scenario", n_match
         else:
             raise ValueError("pairs must be 'matching', 'all' or an index pair (a, b)")
     else:
@@ -465,8 +477,10 @@ def max_slope_lipschitz(
     J_lo, J_hi = lipschitz_jacobian_box(L, M)
     if center or not len(s):
         guarantee, N = "none", None
-    elif N is not None:
+    elif N is not None and pairs == "matching":
         N = len(s)  # pairs with z_a == z_b carry no slope
+    if guarantee == "scenario" and not N:
+        guarantee, N = "none", None
     scen = guarantee == "scenario"
     return BoundEstimate(
         J_lo, J_hi, w0, "max_slope", guarantee, N, 1 if N else None,

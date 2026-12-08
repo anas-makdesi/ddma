@@ -57,9 +57,9 @@ conditional; confidence 0 and the reason when there is no statement).
 | estimate | statement | source |
 |---|---|---|
 | TAC estimate ({func}`ddma.estimate_derivative_bounds`) | fresh pair, growth inequality (31) | TAC 2024, Prop. 9 ([R-0008](../theory/R-0008.md)) |
-| largest slope over a matching, no centring | fresh pair with $z \ne z'$, Lipschitz inequality, hence (31) for the box $\pm L$ | Campi and Garatti 2008, Thm. 1, $d = 1$ ([R-0038](../theory/R-0038.md)) |
+| largest slope over a matching (or over all pairs, via a matching inside them), no centring | fresh pair with $z \ne z'$, Lipschitz inequality, hence (31) for the box $\pm L$ | Campi and Garatti 2008, Thm. 1, $d = 1$ ([R-0038](../theory/R-0038.md)) |
 | Jacobian box (set membership) | none (heuristic) | |
-| largest slope about a fit, over all pairs or given pairs | none (heuristic) | |
+| largest slope about a fit, or over given pairs | none (heuristic) | |
 | extreme value (reverse Weibull) | asymptotic only, no finite-sample confidence | Wood and Zhang 1996 |
 | local disturbance bound (near pairs) | none (heuristic; new, unproven) | |
 | any of these, then {func}`~ddma.bound_estimators.validate_on_holdout` | fresh pair, growth inequality (31) | TAC 2024, Prop. 9 ([R-0008](../theory/R-0008.md)) |

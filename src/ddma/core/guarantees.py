@@ -317,7 +317,8 @@ class PairInequality:
     data set gives that). ``inequality``: ``"growth"`` (TAC 2024, Eq. (31): componentwise
     :math:`r_i - r'_i \\le \\bar a_i [z - z']^+ + \\underline a_i [z - z']^- + 2 w_i`) or
     ``"lipschitz"`` (:math:`|r_i - r'_i| \\le 2 w_i + L_i |z - z'|_\\infty`).
-    ``parameters``: the bounds (Jacobian bounds, w, L). Examples: TAC 2024, Prop. 9
+    ``parameters``: the bounds (Jacobian bounds, w, L) and any condition on the fresh pair
+    (``"condition"``, e.g. ``"z != z'"``). Examples: TAC 2024, Prop. 9
     (theory register R-0008); the largest-slope estimate (R-0038)."""
 
     inequality: str = "growth"
