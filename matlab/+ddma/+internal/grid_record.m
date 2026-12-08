@@ -7,7 +7,8 @@ function a = grid_record(A, sys)
 %   2017, Def. V.2; concrete on the left, abstract input p answered by the input point u_p,
 %   no output condition) and g = A.guarantee. Nothing is recomputed.
 %   sys: the concrete discrete-time system record (the sampled system for a sampled ODE);
-%   default ([]) a ddma.system_record on the enabling box A.domain with the input points as
+%   default ([]) a ddma.system_record on the enabling box A.domain (the grid's box when it
+%   misses the grid) with the input points as
 %   its finite input set and the abstraction's time domain. Its state space must be that
 %   box (else error): pairs are enabled when their successor box lies in it, so a smaller
 %   state space breaks condition (i) of Def. V.2 and a larger one makes R not strict. A
@@ -16,8 +17,8 @@ function a = grid_record(A, sys)
 %   refinement [elementary]: see the Python docstring of GridAbstraction.as_abstraction.
 if nargin < 2, sys = []; end
 dom = A.domain;
-if isempty(dom)
-    error('ddma:as_abstraction', 'the enabling box misses the grid: no record');
+if isempty(dom)   % the enabling box misses the grid (every pair disabled): the grid's box
+    dom = ddma.box(cellfun(@(e) e(1), A.Xedges(:))', cellfun(@(e) e(end), A.Xedges(:))');
 end
 if isempty(sys)
     sys = ddma.system_record('state_space', dom, 'input_space', ddma.finite_set(A.Upoints), ...
@@ -35,7 +36,8 @@ else
     if isfield(sys, 'time') && isstruct(sys.time) && isfield(sys.time, 'period')
         theirs = sys.time.period;
     end
-    if ~isempty(mine) && ~isempty(theirs) && double(mine) ~= double(theirs)
+    if ~isempty(mine) && ~isempty(theirs) && ...
+        abs(double(mine) - double(theirs)) > 1e-12 * max(1, abs(double(mine)))
         error('ddma:as_abstraction', ['the system''s sampling period %g is not the ' ...
               'abstraction''s period %g'], theirs, mine);
     end

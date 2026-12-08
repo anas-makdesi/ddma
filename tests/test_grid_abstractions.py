@@ -246,6 +246,7 @@ def test_matlab_grid_record_reference_is_current():
     from pathlib import Path
 
     ref = Path(__file__).resolve().parents[1] / "matlab" / "tests"
+    saved_path = sys.path[:]
     sys.path.insert(0, str(ref))
     try:
         spec = util.spec_from_file_location(
@@ -255,6 +256,6 @@ def test_matlab_grid_record_reference_is_current():
         spec.loader.exec_module(mod)
         new = json.loads(json.dumps(mod.reference()))
     finally:
-        sys.path.remove(str(ref))
+        sys.path[:] = saved_path
     saved = json.loads((ref / "reference_grid_records.json").read_text())
     assert new == saved
