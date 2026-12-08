@@ -7,7 +7,8 @@ function A = box_abstraction(boxfn, Xedges, inputs, L, Xlo, Xhi, assume_invarian
 %   state box [Xlo, Xhi]); inputs: the input points; a pair is enabled when every box lies
 %   in [Xlo, Xhi] up to a relative 2e-12 (or always, with assume_invariant: then the part
 %   of a box outside X holds no successor). Returns the fields that ddma.safety and
-%   ddma.reach_avoid read, plus parts_first, parts_last and n_transitions; no guarantee.
+%   ddma.reach_avoid read, plus parts_first, parts_last, n_transitions, time and domain (the
+%   enabling box [Xlo, Xhi] within the grid's box); no guarantee.
 if isempty(inputs), inputs = 0; end
 U = ddma.point_partition(inputs);
 n = numel(Xedges);
@@ -54,6 +55,10 @@ A = struct('Xedges', {Xedges}, 'Uedges', {{}}, 'Upoints', U.points, 'shapeX', sh
            'shapeU', nP, 'first', first, 'last', last, 'enabled', enabled, 'lazy', false);
 A.parts_first = pf; A.parts_last = pl;
 A.n_transitions = count_union(A, shX);
+A.time = ddma.discrete_time();
+% the enabling box, within the grid's box (Python _box): [] when it misses the grid
+dlo = max(lo_g, cellfun(@(e) e(1), Xedges(:))'); dhi = min(hi_g, cellfun(@(e) e(end), Xedges(:))');
+if all(dlo <= dhi), A.domain = ddma.box(dlo, dhi); else, A.domain = []; end
 end
 
 function N = count_union(A, shX)

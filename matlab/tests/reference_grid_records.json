@@ -1,0 +1,498 @@
+{
+ "symbolic": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "state_space": {
+    "type": "box",
+    "lo": [
+     -2.0,
+     -2.0
+    ],
+    "hi": [
+     2.0,
+     2.0
+    ]
+   },
+   "input_space": {
+    "type": "finite_set",
+    "points": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.3,
+      0.0
+     ],
+     [
+      0.0,
+      -0.3
+     ]
+    ]
+   },
+   "period": null
+  },
+  "abstract": {
+   "class": "GridFiniteSystem",
+   "name": "T_symb",
+   "state_space": {
+    "type": "index_set",
+    "n": 120
+   },
+   "input_space": {
+    "type": "index_set",
+    "n": 3
+   },
+   "period": null
+  },
+  "relation": {
+   "kind": "feedback_refinement",
+   "left": "concrete",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false
+  },
+  "guarantee": {
+   "claim": {
+    "kind": "relation_holds",
+    "relation": "feedback_refinement",
+    "left": "concrete"
+   },
+   "status": "published",
+   "confidence": 1.0,
+   "sources": [
+    {
+     "key": "reissig2017feedback",
+     "location": "Defs. VIII.2, VIII.3, Thm. VIII.4"
+    },
+    {
+     "key": "reissig2017feedback",
+     "location": "Thm. VIII.5 (growth bound from a Lipschitz matrix)"
+    }
+   ],
+   "results": [],
+   "assumptions": [
+    {
+     "name": "lipschitz_matrix",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    }
+   ],
+   "depends_on": [],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "method": {
+   "name": "ddma.symbolic",
+   "cells": [
+    12,
+    10
+   ],
+   "n_inputs": 3
+  },
+  "n_transitions": 1390
+ },
+ "growth_bound_corrected": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "state_space": {
+    "type": "box",
+    "lo": [
+     -1.0,
+     -1.0
+    ],
+    "hi": [
+     1.0,
+     1.0
+    ]
+   },
+   "input_space": {
+    "type": "finite_set",
+    "points": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.05,
+      -0.05
+     ]
+    ]
+   },
+   "period": 0.2
+  },
+  "abstract": {
+   "class": "GridFiniteSystem",
+   "name": "T_symb",
+   "state_space": {
+    "type": "index_set",
+    "n": 256
+   },
+   "input_space": {
+    "type": "index_set",
+    "n": 2
+   },
+   "period": 0.2
+  },
+  "relation": {
+   "kind": "feedback_refinement",
+   "left": "concrete",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false
+  },
+  "guarantee": {
+   "claim": {
+    "kind": "relation_holds",
+    "relation": "feedback_refinement",
+    "left": "concrete"
+   },
+   "status": "new_unproven",
+   "confidence": 1.0,
+   "sources": [],
+   "results": [
+    "R-0027"
+   ],
+   "assumptions": [
+    {
+     "name": "flow_lipschitz",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    },
+    {
+     "name": "disturbance_bounds",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    }
+   ],
+   "depends_on": [],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "method": {
+   "name": "ddma.growth_bound",
+   "cells": [
+    16,
+    16
+   ],
+   "n_inputs": 2
+  },
+  "n_transitions": 12213
+ },
+ "growth_bound_paper": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "state_space": {
+    "type": "box",
+    "lo": [
+     -1.0,
+     -1.0
+    ],
+    "hi": [
+     1.0,
+     1.0
+    ]
+   },
+   "input_space": {
+    "type": "finite_set",
+    "points": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.05,
+      -0.05
+     ]
+    ]
+   },
+   "period": 0.2
+  },
+  "abstract": {
+   "class": "GridFiniteSystem",
+   "name": "T_symb",
+   "state_space": {
+    "type": "index_set",
+    "n": 256
+   },
+   "input_space": {
+    "type": "index_set",
+    "n": 2
+   },
+   "period": 0.2
+  },
+  "relation": {
+   "kind": "feedback_refinement",
+   "left": "concrete",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false
+  },
+  "guarantee": {
+   "claim": {
+    "kind": "relation_holds",
+    "relation": "feedback_refinement",
+    "left": "concrete"
+   },
+   "status": "published",
+   "confidence": 1.0,
+   "sources": [
+    {
+     "key": "ajeleye2023datadriven",
+     "location": "Sec. III, Thm. 2, Eqs. (6), (13), (14)"
+    },
+    {
+     "key": "reissig2017feedback",
+     "location": "Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)"
+    }
+   ],
+   "results": [],
+   "assumptions": [
+    {
+     "name": "flow_lipschitz",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    },
+    {
+     "name": "disturbance_bounds",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    }
+   ],
+   "depends_on": [],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "method": {
+   "name": "ddma.growth_bound",
+   "cells": [
+    16,
+    16
+   ],
+   "n_inputs": 2
+  },
+  "n_transitions": 2520
+ },
+ "mixed_monotone": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "state_space": {
+    "type": "box",
+    "lo": [
+     0.0,
+     0.0
+    ],
+    "hi": [
+     2.0,
+     2.0
+    ]
+   },
+   "input_space": {
+    "type": "finite_set",
+    "points": [
+     [
+      -0.2
+     ],
+     [
+      0.0
+     ],
+     [
+      0.2
+     ]
+    ]
+   },
+   "period": null
+  },
+  "abstract": {
+   "class": "GridFiniteSystem",
+   "name": "T_symb",
+   "state_space": {
+    "type": "index_set",
+    "n": 30
+   },
+   "input_space": {
+    "type": "index_set",
+    "n": 3
+   },
+   "period": null
+  },
+  "relation": {
+   "kind": "feedback_refinement",
+   "left": "concrete",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false
+  },
+  "guarantee": {
+   "claim": {
+    "kind": "relation_holds",
+    "relation": "feedback_refinement",
+    "left": "concrete"
+   },
+   "status": "published",
+   "confidence": 1.0,
+   "sources": [
+    {
+     "key": "coogan2015efficient",
+     "location": "Thm. 1, eq. (27) (box image from two evaluations)"
+    },
+    {
+     "key": "coogan2015efficient",
+     "location": "Thm. 2, eqs. (33)-(34); Algorithms 1 and 3"
+    },
+    {
+     "key": "reissig2017feedback",
+     "location": "Def. V.2 (feedback refinement relation)"
+    },
+    {
+     "key": "coogan2015efficient",
+     "location": "Prop. 1, eqs. (9)-(11) (sign-stable Jacobians)"
+    }
+   ],
+   "results": [],
+   "assumptions": [
+    {
+     "name": "decomposition_function",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    }
+   ],
+   "depends_on": [],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "method": {
+   "name": "ddma.mixed_monotone",
+   "cells": [
+    6,
+    5
+   ],
+   "n_inputs": 3
+  },
+  "n_transitions": 322
+ },
+ "jacobian_image": {
+  "concrete": {
+   "class": "UnknownSystem",
+   "name": "T_sys",
+   "state_space": {
+    "type": "box",
+    "lo": [
+     -1.0,
+     -1.0
+    ],
+    "hi": [
+     1.0,
+     1.0
+    ]
+   },
+   "input_space": {
+    "type": "finite_set",
+    "points": [
+     [
+      -1.0
+     ],
+     [
+      0.0
+     ],
+     [
+      1.0
+     ]
+    ]
+   },
+   "period": null
+  },
+  "abstract": {
+   "class": "GridFiniteSystem",
+   "name": "T_symb",
+   "state_space": {
+    "type": "index_set",
+    "n": 20
+   },
+   "input_space": {
+    "type": "index_set",
+    "n": 3
+   },
+   "period": null
+  },
+  "relation": {
+   "kind": "feedback_refinement",
+   "left": "concrete",
+   "witness": "cell_membership",
+   "interface": "cell_inputs",
+   "two_sided": false
+  },
+  "guarantee": {
+   "claim": {
+    "kind": "relation_holds",
+    "relation": "feedback_refinement",
+    "left": "concrete"
+   },
+   "status": "published",
+   "confidence": 1.0,
+   "sources": [
+    {
+     "key": "makdesi2023thesis",
+     "location": "Def. 8, Prop. 7 (growth cones of a bounded-derivative map; with the sign convention of the proof, eqs. (3.3)-(3.5) as printed hold for symmetric bounds only)"
+    },
+    {
+     "key": "makdesi2023thesis",
+     "location": "Sec. 3.1.2, Prop. 10, eqs. (3.10)-(3.11); with the vertices, (3.26)-(3.27)"
+    },
+    {
+     "key": "reissig2017feedback",
+     "location": "Def. V.2 (feedback refinement relation)"
+    },
+    {
+     "key": "makdesi2023thesis",
+     "location": "Def. 8, Prop. 7 (growth cones of a bounded-derivative map; with the sign convention of the proof, eqs. (3.3)-(3.5) as printed hold for symmetric bounds only)"
+    }
+   ],
+   "results": [],
+   "assumptions": [
+    {
+     "name": "jacobian_bounds",
+     "origin": "given",
+     "certified": true,
+     "confidence": 1.0,
+     "violation": 0.0,
+     "results": []
+    }
+   ],
+   "depends_on": [],
+   "conditional": false,
+   "overall_confidence": 1.0
+  },
+  "method": {
+   "name": "ddma.jacobian_image",
+   "cells": [
+    5,
+    4
+   ],
+   "n_inputs": 3
+  },
+  "n_transitions": 155
+ }
+}

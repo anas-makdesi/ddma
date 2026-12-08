@@ -21,8 +21,22 @@ function a = as_abstraction(A, varargin)
 %   approximate bisimulation with shared inputs and componentwise precision epsilon (output
 %   match 'distance'), R-0030 (new, reviewed); other options go to ddma.peak_error_bound.
 %   See ddma.internal.bt_abstraction; Python BalancedTruncation.as_abstraction().
+%
+%   a = ddma.as_abstraction(G) or ddma.as_abstraction(G, sys) for a grid abstraction G of
+%   ddma.build_symbolic_abstraction (Reissig et al. 2017), ddma.build_growth_bound_abstraction
+%   (Ajeleye et al. 2023), ddma.build_mixed_monotone_abstraction (Coogan and Arcak 2015) or
+%   ddma.build_jacobian_bound_abstraction (thesis Ch. 3): the record from the concrete
+%   discrete-time system sys (default: an unknown system on G.domain with the input points)
+%   to G's finite system, with the feedback refinement relation of Reissig et al. 2017,
+%   Def. V.2, and G.guarantee. sys's state space must be G.domain. See
+%   ddma.internal.grid_record; Python GridAbstraction.as_abstraction(system).
 if isstruct(A) && isfield(A, 'type') && strcmp(A.type, 'balanced_truncation')
     a = ddma.internal.bt_abstraction(A, varargin{:});
+    return
+end
+if isstruct(A) && isfield(A, 'guarantee') && isfield(A, 'method_name')
+    % grid abstraction of a growth bound, box image or data-driven growth bound
+    a = ddma.internal.grid_record(A, varargin{:});
     return
 end
 S = varargin{1};
