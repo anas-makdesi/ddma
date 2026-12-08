@@ -31,6 +31,22 @@ Methods (model track):
   and the reduced model as controller memory (R-0036; :mod:`ddma.reduced_control`).
 - ``ddma.jacobian_image.full_state.horizon``: the same synthesis on a grid of the full plant,
   with the state measured at every step (feedback refinement, [reissig2017feedback]).
+- ``ddma.reduced_control.bt.k<r>.measured`` (r = 2, 3): as ``bt.k<r>``, but the plant state is
+  measured at every step through the interface :math:`u = \\hat u + K (x - V \\hat x - x_s)`
+  ([girard2009hierarchical], Thm. 2, in discrete time), with exact per-step ranges of the output
+  error and of the feedback part of the input and cell-input pairs restricted so that the input
+  stays in ``U`` (R-0038). ``K``: discrete-time LQR gain, output weight
+  ``options["lqr_weight"]`` (default 10).
+- ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
+  Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
+  :math:`K (x_k - \\hat x_k)` on the measured deviation from the nominal run; output and input
+  constraints tightened by the exact ranges of the deviation's effect. With ``K = 0`` it is
+  ``open_loop_exact``.
+
+Both LP references solve with every constraint tightened by 1e-9 and accept a plan only if it
+meets the untightened constraints exactly (before 2026-12-08 the open-loop reference rejected
+plans that the solver returned 1e-15 outside a constraint, which made it miss certifiable
+states on longer horizons).
 """
 
 from __future__ import annotations
@@ -67,6 +83,7 @@ PRESETS["quick"].update(
                 "cells_k3": 16,
                 "cells_full": (3, 3, 2, 2, 2, 2, 2),
                 "n_sim": 50,
+                "lqr_weight": 10.0,
             },
         )  # fmt: skip
         for bid in _BAS
@@ -81,6 +98,7 @@ PRESETS["full"].update(
                 "cells_k3": 60,
                 "cells_full": (6, 4, 4, 4, 4, 4, 4),
                 "n_sim": 200,
+                "lqr_weight": 10.0,
             },
         )  # fmt: skip
         for bid in _BAS
@@ -238,88 +256,6 @@ def _single_input(view):
     return None if view.n_u == 1 else "the input grid of this registration is for one input"
 
 
-class _OpenLoop:
-    """Exact certification for controllers without measurements (see the module): LP per
-    initial state."""
-
-    measures_plant = False
-
-    def __init__(self, system, U, W, safe, steps, guarantee=None):
-        self.guarantee = guarantee
-        A, B, C, E, c = system.A, system.B, system.C, system.E, system.c
-        N = int(steps)
-        p, m = C.shape[0], B.shape[1]
-        wc, wr = 0.5 * (W.lo + W.hi), 0.5 * (W.hi - W.lo)
-        self.N, self.m, self.p, self.U, self.safe = N, m, p, U, safe
-        pows = [np.eye(A.shape[0])]
-        for _ in range(N):
-            pows.append(A @ pows[-1])
-        # y_k = C A^k x0 + sum_j C A^{k-1-j} (B u_j + c + E wc) +- sum_j |C A^{k-1-j} E| wr
-        self.CAk = np.array([C @ pows[k] for k in range(N + 1)])  # (N+1, p, n)
-        self.Gu = np.zeros((N + 1, p, N * m))
-        self.const = np.zeros((N + 1, p))
-        self.rad = np.zeros((N + 1, p))
-        for k in range(N + 1):
-            for j in range(k):
-                P = C @ pows[k - 1 - j]
-                self.Gu[k, :, j * m : (j + 1) * m] = P @ B
-                self.const[k] += P @ (c + E @ wc)
-                self.rad[k] += np.abs(P @ E) @ wr
-        self._cache = {}
-
-    def _solve(self, x0):
-        from scipy.optimize import linprog
-
-        key = tuple(np.round(np.asarray(x0, float), 15))
-        if key in self._cache:
-            return self._cache[key]
-        base = self.CAk @ np.asarray(x0, float) + self.const  # (N+1, p)
-        G = self.Gu.reshape(-1, self.N * self.m)
-        hi = (self.safe.hi[None, :] - self.rad - base).ravel()
-        lo = (self.safe.lo[None, :] + self.rad - base).ravel()
-        rows, rhs = [], []
-        fin_hi, fin_lo = np.isfinite(hi), np.isfinite(lo)
-        rows += [G[fin_hi], -G[fin_lo]]
-        rhs += [hi[fin_hi], -lo[fin_lo]]
-        Aub, bub = np.vstack(rows), np.concatenate(rhs)
-        if self.N == 0:
-            sol = np.zeros(0) if np.all(bub >= 0) else None
-        else:
-            bounds = list(zip(np.tile(self.U.lo, self.N), np.tile(self.U.hi, self.N)))
-            r = linprog(np.zeros(self.N * self.m), A_ub=Aub, b_ub=bub, bounds=bounds,
-                        method="highs")  # fmt: skip
-            sol = r.x.reshape(self.N, self.m) if r.status == 0 else None
-            if sol is not None:  # keep only plans that satisfy the constraints after rounding
-                sol = np.clip(sol, self.U.lo, self.U.hi)
-                if np.any(Aub @ sol.ravel() > bub):  # no tolerance: reject borderline plans
-                    sol = None
-        self._cache[key] = sol
-        return sol
-
-    def certified(self, x0):
-        """One boolean per row of ``x0``: the LP is feasible."""
-        return np.array([self._solve(x) is not None for x in np.atleast_2d(x0)])
-
-    def controller_object(self):
-        """The open-loop controller (memory: the plan and the step)."""
-        return self
-
-    def start(self, x0):
-        """Memory ``(plan, 0)``, or None when the LP is infeasible."""
-        plan = self._solve(x0)
-        return None if plan is None else (plan, 0)
-
-    def choose(self, x_c=None, memory=None, pick="center", rng=None):
-        """The planned input of the current step."""
-        if memory is None or memory[1] >= self.N:
-            return None, None
-        return memory[0][memory[1]], memory[1]
-
-    def update(self, memory, u=None, x_c_next=None):
-        """Next step."""
-        return (memory[0], memory[1] + 1)
-
-
 @register(
     "ddma.reduced_control.open_loop_exact",
     task=TASK,
@@ -350,7 +286,10 @@ def _open_loop(view, ctx):
         "exact worst-case disturbance effect (outputs affine in inputs and disturbances) "
         "[elementary]; without measurements every controller is such a plan",
     )
-    res = _OpenLoop(s, view.sets["U"], view.sets["W"], view.spec.sets["safe_output"], N, g)
+    from ..reduced_control import MeasuredPlan
+
+    K0 = np.zeros((s.B.shape[1], s.A.shape[0]))
+    res = MeasuredPlan(s, view.sets["U"], view.sets["W"], view.spec.sets["safe_output"], N, K0, g)
     return Outcome(
         _summary(g),
         result=res,
@@ -478,3 +417,146 @@ def _full_state(view, ctx):
         metrics={"representation_size": res.abstraction.n_states},
         representation="cells of the full plant's grid",
     )
+
+
+# ------------------------------------------------------------- measured methods (R-0038)
+
+GP09_ITF = Citation(
+    "girard2009hierarchical", "Thm. 2 (interface; R-0038 is its discrete-time form)"
+)
+
+
+@register(
+    "ddma.reduced_control.measured_plan",
+    task=TASK,
+    applies=None,
+    sources=(GP09_ITF, Citation(LGG, "Props. 1-2 (support functions: worst-case effect)")),
+    parameters={
+        "inputs": "continuous values in U",
+        "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
+    },
+    description="measured reference without reduction: input plan from one LP per initial "
+    "state plus feedback on the measured deviation from the nominal run, constraints tightened "
+    "by the exact ranges of the deviation (R-0038, Prop. 4 (b))",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certify one state",
+                "linear programs: one per initial state (N m variables, 2 N p constraints)",
+                None,
+                "derived: one linear program per initial state",
+            ),
+        )
+    ),
+)
+def _measured_plan(view, ctx):
+    from ..reduced_control import MeasuredPlan, lqr_gain
+
+    s = view.system
+    N = horizon_steps(view)
+    K = lqr_gain(s, float(ctx.budget.options.get("lqr_weight", 10.0)))
+    g = Guarantee(
+        SpecificationSatisfied(TASK),
+        sources=(GP09_ITF,),
+        results=("R-0038",),
+        note="nominal input plan from an LP, feedback K (x - x_nominal) on the measured state; "
+        "output and input constraints tightened by the exact ranges of C e and K e, "
+        "e+ = (A + BK) e + E (w - w_centre) (R-0038, Proposition 4 (b))",
+    )
+    res = MeasuredPlan(s, view.sets["U"], view.sets["W"], view.spec.sets["safe_output"], N, K, g)
+    return Outcome(
+        _summary(g),
+        result=res,
+        metrics={
+            "representation_size": N * s.B.shape[1],
+            "largest_error": float(res.ry.max()),
+            "input_margin": float(res.ru.max()),
+        },
+        representation="input values per initial state, plus a feedback gain",
+    )
+
+
+def _register_measured(order: int):
+    @register(
+        f"ddma.reduced_control.bt.k{order}.measured",
+        task=TASK,
+        applies=_single_input,
+        sources=(
+            Citation("tran2017order", "Sec. 3.1"),
+            Citation("makdesi2023thesis", "Sec. 3.1.2"),
+            GP09_ITF,
+        ),
+        parameters={
+            "order": order,
+            "cells per axis": f"options['cells_k{order}']",
+            "inputs": f"{N_INPUTS} evenly spaced abstract inputs in the part of U left after "
+            "the feedback margin",
+            "controller": "reduced model as memory, plant state measured at every step "
+            "through the interface (R-0038)",
+            "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
+        },
+        description=f"balanced truncation to {order} states; plant measured at every step "
+        "through the interface u = u_hat + K (x - V x_hat - x_s); specification shrunk by the "
+        "exact per-step error range, pairs restricted by the exact range of K e; "
+        "finite-horizon synthesis on a grid of the reduced model (bounded-derivative box images)",
+        access="model",
+        complexity=Complexity(
+            (
+                ComplexityStep("reduction", "O(n_x^3)", None, "derived: Lyapunov equations, SVD"),
+                ComplexityStep(
+                    "ranges", "O(N (p + m + r) (n_x + r)^2)", None, "derived: N products"
+                ),
+                ComplexityStep(
+                    "synthesis",
+                    "O(N K^r P 2^r)",
+                    None,
+                    "derived: K cells per axis, P input points, one summed-area query per pair",
+                ),
+            )
+        ),
+    )
+    def run(view, ctx):
+        from ..reduced_control import control_through_reduction_measured
+
+        s = view.system
+        N = horizon_steps(view)
+        k = int(ctx.budget.options.get(f"cells_k{order}", 40 if order == 2 else 16))
+        U = view.sets["U"]
+        res = control_through_reduction_measured(
+            s,
+            view.sets["X0"],
+            U,
+            view.sets["W"],
+            view.spec.sets["safe_output"],
+            N,
+            order=order,
+            cells=(k,) * order,
+            inputs=N_INPUTS,
+            lqr_weight=float(ctx.budget.options.get("lqr_weight", 10.0)),
+        )
+        elo, ehi = res.error
+        glo, ghi = res.info["feedback_range"]
+        width = float(np.max(np.maximum(-elo, ehi)))
+        margin = float(np.max(np.maximum(-glo[:N], ghi[:N]))) if N else 0.0
+        return Outcome(
+            _summary(res.guarantee),
+            result=res,
+            metrics={
+                "representation_size": res.abstraction.n_states,
+                "largest_error": width,
+                "input_margin": margin,
+                "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
+            },
+            representation="cells of the reduced model's grid, plus a feedback gain",
+            notes=(
+                f"largest per-step output error {width:.3g}, input margin for the feedback "
+                f"{margin:.3g}",
+            ),
+        )
+
+    return run
+
+
+for _r in (2, 3):
+    _register_measured(_r)

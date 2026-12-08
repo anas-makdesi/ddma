@@ -153,7 +153,10 @@ def test_harness_quick(bas):
     assert names == [
         "ddma.jacobian_image.full_state.horizon",
         "ddma.reduced_control.bt.k2",
+        "ddma.reduced_control.bt.k2.measured",
         "ddma.reduced_control.bt.k3",
+        "ddma.reduced_control.bt.k3.measured",
+        "ddma.reduced_control.measured_plan",
         "ddma.reduced_control.open_loop_exact",
     ]
     r = cmp.compare(benchmarks=["bas7_control"], methods=names, raise_errors=True)
