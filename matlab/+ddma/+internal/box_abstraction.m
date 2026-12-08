@@ -1,0 +1,82 @@
+function A = box_abstraction(boxfn, Xedges, inputs, L, Xlo, Xhi, assume_invariant, errid)
+%BOX_ABSTRACTION Grid abstraction from any box image of the cells (internal).
+%   The generic part of ddma.build_mixed_monotone_abstraction and
+%   ddma.build_jacobian_bound_abstraction (Python: ddma.symbolic.build_box_abstraction).
+%   boxfn(clo, chi, u) -> [ylo, yhi] (nQ x n x L): boxes that contain every successor of
+%   every state of the cells [clo, chi] under u; Xedges: the grid (its box contains the
+%   state box [Xlo, Xhi]); inputs: the input points; a pair is enabled when every box lies
+%   in [Xlo, Xhi] up to a relative 2e-12 (or always, with assume_invariant: then the part
+%   of a box outside X holds no successor). Returns the fields that ddma.safety and
+%   ddma.reach_avoid read, plus parts_first, parts_last and n_transitions; no guarantee.
+if isempty(inputs), inputs = 0; end
+U = ddma.point_partition(inputs);
+n = numel(Xedges);
+shX = ddma.grid_shape(Xedges);
+nQ = prod(shX); nP = U.n_cells;
+lo_g = Xlo(:)'; hi_g = Xhi(:)';
+subs = ddma.all_subs(shX);
+clo = zeros(nQ, n); chi = clo;
+for j = 1:n
+    e = Xedges{j}(:)';
+    clo(:, j) = e(subs(:, j) + 1)'; chi(:, j) = e(subs(:, j) + 2)';
+end
+first = zeros(nQ, nP, n, 'int32'); last = first;
+pf = zeros(nQ, nP, n, L, 'int32'); pl = pf;
+enabled = false(nQ, nP);
+for p = 1:nP
+    [ylo, yhi] = boxfn(clo, chi, repmat(U.points(p, :), nQ, 1));
+    ok = true(nQ, 1);
+    for l = 1:L
+        a = ylo(:, :, l); b = yhi(:, :, l);
+        if assume_invariant
+            a = max(a, lo_g); b = min(b, hi_g);
+            if any(a(:) > b(:))
+                error(errid, ['a box image misses X ' ...
+                      'although assume_invariant is true: F does not map X into X']);
+            end
+        else
+            ok = ok & all(a >= lo_g - 2e-12 * (1 + abs(lo_g)), 2) & ...
+                 all(b <= hi_g + 2e-12 * (1 + abs(hi_g)), 2);
+        end
+        for j = 1:n
+            e = Xedges{j}(:)';
+            tol = 1e-9 * min(diff(e));
+            f = sum(bsxfun(@lt, e(2:end), a(:, j) - tol), 2);
+            g = sum(bsxfun(@le, e(1:end-1), b(:, j) + tol), 2) - 1;
+            pf(:, p, j, l) = int32(min(max(f, 0), shX(j) - 1));
+            pl(:, p, j, l) = int32(min(max(g, 0), shX(j) - 1));
+        end
+    end
+    enabled(:, p) = ok;
+end
+first = min(pf, [], 4); last = max(pl, [], 4);
+A = struct('Xedges', {Xedges}, 'Uedges', {{}}, 'Upoints', U.points, 'shapeX', shX, ...
+           'shapeU', nP, 'first', first, 'last', last, 'enabled', enabled, 'lazy', false);
+A.parts_first = pf; A.parts_last = pl;
+A.n_transitions = count_union(A, shX);
+end
+
+function N = count_union(A, shX)
+% exact number of successor cells of the enabled pairs (union of the parts)
+N = 0;
+[nQ, nP] = size(A.enabled);
+L = size(A.parts_first, 4);
+mult = [1 cumprod(shX(1:end-1))];
+for q = 1:nQ
+    for p = 1:nP
+        if ~A.enabled(q, p), continue; end
+        if L == 1
+            N = N + prod(double(squeeze(A.last(q, p, :)) - squeeze(A.first(q, p, :)) + 1));
+            continue;
+        end
+        cells = [];
+        for l = 1:L
+            f = double(squeeze(A.parts_first(q, p, :, l)))';
+            g = double(squeeze(A.parts_last(q, p, :, l)))';
+            sub = ddma.all_subs(g - f + 1) + f;
+            cells = [cells; sub * mult']; %#ok<AGROW>
+        end
+        N = N + numel(unique(cells));
+    end
+end
+end

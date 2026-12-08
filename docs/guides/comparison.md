@@ -317,10 +317,14 @@ sorted(cmp.criteria())  # the ranked criteria
 
 Only the semantic criteria, with the dominance matrix (row against column: `>`
 dominates, `<` is dominated, `=` equal on every shared criterion, `∥` incomparable, `?` no
-shared criterion; `~` the verdict rests on soft criteria), for one entry:
+shared criterion; `~` the verdict rests on soft criteria), for one entry and the methods
+that learn from data (the model-track methods, which evaluate the true map, form a group
+of their own; `res.dominances()` gives every group):
 
 ```{code-cell} ipython3
-d = res.dominance("model", "scalar_map_thesis", kinds=["semantic"])
+d = res.dominance(
+    "model", "scalar_map_thesis", kinds=["semantic"], include=lambda r: r.access == "data"
+)
 Markdown(d.score_table() + "\n" + d.to_markdown())
 ```
 
