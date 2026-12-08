@@ -16,7 +16,7 @@ trajectories with (x, w) drawn i.i.d. uniformly on X_q x W, plus the nominal tra
 phi(x_q, u, 0). The constraints are tightened by a margin gamma, so that the scenario
 solution satisfies the robust program (paper Eq. (11)) with confidence 1 - beta (paper
 Thm. 1 and Thm. 3, built on Mohajerin Esfahani et al. 2015, Lemma 3.2, Prop. 3.8, and Campi
-and Garatti 2008, Thm. 2.4). The abstraction has a transition from q to every cell met by
+and Garatti 2008, Thm. 1). The abstraction has a transition from q to every cell met by
 the box phi(x_q, u, 0) (+) [-lambda, lambda], lambda = Theta r + vartheta (paper Alg. 1), and
 with confidence 1 - beta overall (paper Cor. 1, union bound over the pairs) the cells are
 related to the sampled system by a feedback refinement relation (Reissig et al. 2017).
@@ -91,7 +91,7 @@ SOURCE = Citation("kazemi2024datadriven", "Sec. IV, Thm. 3, Cor. 1, Alg. 1, Eqs.
 SCENARIO_SOURCE = Citation(
     "mohajerinesfahani2015performance", "Thm. 2.2, Lemma 3.2, Prop. 3.8 (paper Thm. 1)"
 )
-CG_SOURCE = Citation("campi2008exact", "Thm. 2.4")
+CG_SOURCE = Citation("campi2008exact", "Thm. 1")
 FRR_SOURCE = Citation("reissig2017feedback", "Def. V.2 (checked directly for the box construction)")
 
 
@@ -129,7 +129,7 @@ class FlowLipschitz:
 
 
 def binomial_tail(n_samples: int, zeta: float, q: int) -> float:
-    """sum_{i=0}^{q-1} C(N, i) zeta^i (1 - zeta)^(N - i) (Campi and Garatti 2008, Thm. 2.4).
+    """sum_{i=0}^{q-1} C(N, i) zeta^i (1 - zeta)^(N - i) (Campi and Garatti 2008, Thm. 1).
 
     The probability, over N i.i.d. samples, that the solution of a convex scenario program
     with q decision variables violates the constraint with probability more than zeta.
@@ -157,7 +157,7 @@ def binomial_tail(n_samples: int, zeta: float, q: int) -> float:
 def scenario_sample_size(zeta: float, beta: float, q: int) -> int:
     """N(zeta, beta) of paper Eq. (6): the least N with :func:`binomial_tail` <= beta.
 
-    From Campi and Garatti 2008, Thm. 2.4, as recalled in Mohajerin Esfahani et al. 2015,
+    From Campi and Garatti 2008, Thm. 1, as recalled in Mohajerin Esfahani et al. 2015,
     Eq. (3); q is the number of decision variables of the scenario program.
     """
     if not 0.0 < beta < 1.0:
@@ -186,7 +186,7 @@ def pair_failure_bound(
     """Bound on the probability that the growth bound of one (cell, input) pair fails.
 
     ``n``: state dimension. ``kind="paper"``: :func:`binomial_tail` with q = n^2 + n
-    decision variables (Campi and Garatti 2008, Thm. 2.4; paper Thm. 1). ``kind="corrected"``
+    decision variables (Campi and Garatti 2008, Thm. 1; paper Thm. 1). ``kind="corrected"``
     (R-0028, new, reviewed): the smaller of the joint count (q = n when the row-sum cap s is
     0, else n^2 + n) and the row-by-row count, n times :func:`binomial_tail` with one
     variable per row when s = 0 (that is n (1 - zeta)^N) and n + 1 variables per row

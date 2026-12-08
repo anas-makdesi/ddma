@@ -800,7 +800,7 @@ with one decision variable and the fixed constraint $w \ge 0$ (ddma's addition).
 
 **Prop. 9 (verified at the source).** The split and the matching are drawn without looking at
 the data values. Given $D'$, the $\delta_k$ are then independent with the
-law of a fresh pair, so Campi and Garatti 2008, Thm. 2.4 (`campi2008exact`) with $d = 1$
+law of a fresh pair, so Campi and Garatti 2008, Thm. 1 (`campi2008exact`) with $d = 1$
 gives $\Pr^N[V_i(w_M) > \zeta] \le (1 - \zeta)^N$ (the source writes $\varepsilon$ for the
 violation level $\zeta$). With
 $\zeta = 1 - \beta^{1/N}$: with probability at least $1 - \beta$ over the data and

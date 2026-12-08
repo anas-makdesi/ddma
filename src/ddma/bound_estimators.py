@@ -25,21 +25,36 @@ function                        idea and source
 ==============================  =========================================================
 
 Each returns a :class:`BoundEstimate`: Jacobian bounds ``J_lo``, ``J_hi`` (m, n), a
-disturbance bound ``w`` (m,), and what can be said about its confidence. One statement is
-proven here, for a *fresh pair* of independent samples, as in TAC Prop. 9, and never for
-all points (which no finite data set can give): a bound fixed as the largest value of a
-scalar over N independent pairs (a disjoint matching of i.i.d. points, nothing else fitted
-on them) is exceeded by a fresh pair with probability at most eps, except on data of
-probability at most (1 - eps)^N (scenario approach with one decision variable; Campi and
-Garatti 2008, Thm. 2.4 with d = 1). :func:`max_slope_lipschitz` without ``center`` has it.
+disturbance bound ``w`` (m,), and what can be said about its confidence
+(:meth:`BoundEstimate.as_guarantee`, :meth:`BoundEstimate.as_assumption`). A statement is
+only ever about a *fresh pair* of independent samples, as in TAC Prop. 9, never that the
+bounds hold at every point (which no finite data set can give):
 
-No statement for the others: the Jacobian box (its cost weights come from the same pairs,
-while Campi and Garatti need a fixed objective, a unique solution or a tie-break rule, and
-a feasible set with nonempty interior); the largest slope about a least-squares fit (the
-fit uses the matched points); the extreme-value estimate (asymptotic; Wood and Zhang give
-no finite-sample statement); the local disturbance bound (its pairs are chosen by distance,
-so they are not independent scenarios). :func:`scenario_violation` gives the binomial tail
-for d decision variables, for when such a statement is proven.
+==================================  ==================================================
+estimate                            confidence
+==================================  ==================================================
+TAC estimate                        scenario statement, TAC 2024, Prop. 9 (R-0008)
+(:func:`ddma.estimate_derivative_bounds`)
+:func:`max_slope_lipschitz`         scenario statement with one decision variable
+(disjoint matching, no centring)    (Campi and Garatti 2008, Thm. 1; R-0038)
+:func:`estimate_jacobian_box`       none (heuristic)
+:func:`max_slope_lipschitz`         none (heuristic)
+(centred, or other pairs)
+:func:`evt_lipschitz`               asymptotic only, no finite-sample confidence
+:func:`local_disturbance`           none (heuristic; new, unproven)
+any of them, then                   scenario statement, TAC 2024, Prop. 9 (R-0008):
+:func:`validate_on_holdout`         the disturbance bound is re-estimated on separate
+                                    data, with the Jacobian bounds kept fixed
+==================================  ==================================================
+
+Why the others have none: the Jacobian box (its cost weights come from the same pairs,
+while Campi and Garatti need a fixed objective and a unique solution or a tie-break rule);
+the largest slope about a least-squares fit (the fit uses the matched points); the
+extreme-value estimate (asymptotic; Wood and Zhang give no finite-sample statement); the
+local disturbance bound (its pairs are chosen by distance, so they are not independent
+scenarios). :func:`validate_on_holdout` gives every one of them the statement of TAC
+Prop. 9 at the price of splitting the data (:func:`split_data`).
+:func:`scenario_violation` gives the binomial tail for d decision variables.
 """
 
 from __future__ import annotations
@@ -52,6 +67,8 @@ import numpy as np
 
 __all__ = [
     "BoundEstimate",
+    "split_data",
+    "validate_on_holdout",
     "estimate_jacobian_box",
     "evt_lipschitz",
     "lipschitz_jacobian_box",
@@ -68,12 +85,18 @@ class BoundEstimate:
     """Jacobian bounds and a disturbance bound estimated from data, with their confidence.
 
     ``J_lo``, ``J_hi`` (m, n): bounds on df_i/dz_j; ``w`` (m,): the disturbance interval is
-    [-w, w]. ``method``: the estimator's name. ``n_scenarios``: number N of independent
-    pairs behind a scenario statement (None: no statement). ``n_decision``: decision
-    variables d of that statement per output. ``guarantee``: "scenario" (a fresh pair
-    satisfies the bounds with probability >= 1 - eps except on data of probability at most
-    beta, :func:`scenario_violation`), "asymptotic" or "none". ``info``: details (pairs,
-    Lipschitz constants, fit parameters). ``source``: citation text.
+    [-w, w]. ``method``: the estimator's name. ``guarantee``: ``"scenario"`` (a fresh pair
+    of independent samples satisfies ``inequality`` with probability at least 1 - eps per
+    output, except on data of probability at most beta, :func:`scenario_violation`),
+    ``"asymptotic"`` (a limit statement only, no finite-sample confidence) or ``"none"``
+    (heuristic). ``n_scenarios``: number N of independent pairs behind a scenario
+    statement (None: no statement). ``n_decision``: decision variables d of that statement
+    per output. ``inequality``: the pair inequality of the statement, ``"growth"`` (TAC
+    2024, Eq. (31)) or ``"lipschitz"`` (|r_i - r'_i| <= 2 w_i + L_i |z - z'|_inf, which
+    implies the growth inequality of the box :func:`lipschitz_jacobian_box` [elementary]).
+    ``source``: citation text. ``citation``: (bib key, location) of the statement.
+    ``results``: theory-register IDs of the statement. ``info``: details (pairs, Lipschitz
+    constants, fit parameters).
     """
 
     J_lo: np.ndarray
@@ -85,6 +108,17 @@ class BoundEstimate:
     n_decision: Optional[int] = None
     source: str = ""
     info: dict = field(default_factory=dict)
+    inequality: str = "growth"
+    citation: Optional[tuple] = None
+    results: tuple = ()
+
+    def __post_init__(self):
+        if self.guarantee not in ("scenario", "asymptotic", "none"):
+            raise ValueError("guarantee must be 'scenario', 'asymptotic' or 'none'")
+        if self.inequality not in ("growth", "lipschitz"):
+            raise ValueError("inequality must be 'growth' or 'lipschitz'")
+        if self.guarantee == "scenario" and not self.n_scenarios:
+            raise ValueError("a scenario statement needs n_scenarios")
 
     def violation(self, beta: float) -> Optional[float]:
         """Violation level eps of one output at confidence 1 - beta (None if no statement).
@@ -93,6 +127,86 @@ class BoundEstimate:
         if self.guarantee != "scenario" or not self.n_scenarios:
             return None
         return scenario_violation(self.n_scenarios, self.n_decision or 1, beta)
+
+    def _parameters(self) -> dict:
+        p = {"J_lo": self.J_lo.tolist(), "J_hi": self.J_hi.tolist(), "w": self.w.tolist(),
+             "estimator": self.method}  # fmt: skip
+        if "L" in self.info:
+            p["L"] = np.asarray(self.info["L"], float).tolist()
+        return p
+
+    def _citation(self):
+        from .core import Citation
+
+        return None if self.citation is None else Citation(*self.citation)
+
+    def as_assumption(self, beta: float = 1e-3):
+        """The estimate as an assumption record (:class:`ddma.core.Assumption`).
+
+        For a downstream guarantee (a model, an abstraction) that takes these bounds as
+        given. It is never certified (a fresh-pair statement does not say the bounds hold
+        everywhere), so a worst-case result built on it is conditional. With a scenario
+        statement, ``confidence`` is 1 - m beta and ``violation`` m eps (union bound over
+        the m outputs; as :func:`ddma.core.estimated_bounds_assumptions`); without one,
+        ``confidence`` 0 and ``violation`` 1, and the statement says why."""
+        from .core import Assumption
+
+        m = self.w.size
+        params = self._parameters()
+        eps = self.violation(beta)
+        if eps is None:
+            why = ("asymptotic only, no finite-sample confidence" if self.guarantee ==
+                   "asymptotic" else "no confidence (heuristic)")  # fmt: skip
+            return Assumption(
+                "growth_inequality",
+                f"the {self.method} estimate of the Jacobian and disturbance bounds holds "
+                f"({why})",
+                origin="estimated", parameters=params, certified=False, confidence=0.0,
+                violation=1.0, source=self._citation(), results=self.results,
+            )  # fmt: skip
+        params.update(n_scenarios=int(self.n_scenarios), n_decision=int(self.n_decision or 1),
+                      beta=float(beta))  # fmt: skip
+        what = ("the growth inequality (31) of the estimated Jacobian and disturbance bounds"
+                if self.inequality == "growth" else
+                "the Lipschitz inequality of the estimate, hence the growth inequality (31) "
+                "of its Jacobian box and disturbance bound")  # fmt: skip
+        return Assumption(
+            "growth_inequality",
+            f"a fresh pair of independent samples satisfies {what}",
+            origin="estimated", parameters=params, certified=False,
+            confidence=max(0.0, 1.0 - m * float(beta)), violation=min(1.0, m * eps),
+            source=self._citation(), results=self.results,
+        )  # fmt: skip
+
+    def as_guarantee(self, beta: float = 1e-3):
+        """What the estimate itself is worth, as a :class:`ddma.core.Guarantee` (or None).
+
+        Claim :class:`ddma.core.PairInequality`: a fresh pair of independent samples
+        satisfies ``inequality`` for all m outputs with probability at least 1 - m eps,
+        with confidence 1 - m beta over the data (union bound). It rests on one given
+        assumption, independent identically distributed data points. None when the
+        estimate has no finite-sample statement (``guarantee`` "none" or "asymptotic")."""
+        from .core import Assumption, Guarantee, PairInequality
+
+        eps = self.violation(beta)
+        if eps is None:
+            return None
+        m = self.w.size
+        params = self._parameters()
+        params.update(n_scenarios=int(self.n_scenarios), n_decision=int(self.n_decision or 1))
+        iid = Assumption(
+            "iid_data",
+            "the data points are independent and identically distributed, and a fresh pair "
+            "is two more independent points from the same law",
+        )
+        cit = self._citation()
+        return Guarantee(
+            PairInequality(self.inequality, min(1.0, m * eps), params),
+            assumptions=(iid,),
+            confidence=max(0.0, 1.0 - m * float(beta)),
+            sources=() if cit is None else (cit,),
+            results=self.results,
+        )
 
 
 _CHUNK = 1_000_000  # pairs evaluated at once
@@ -148,7 +262,7 @@ def near_pairs(Z, radius, max_pairs: Optional[int] = None, rng=None):
 def scenario_violation(n_scenarios: int, n_decision: int, beta: float) -> float:
     """Smallest eps with sum_{i<d} C(N, i) eps^i (1 - eps)^(N - i) <= beta.
 
-    Campi and Garatti 2008, Thm. 2.4: for a convex scenario program with d decision
+    Campi and Garatti 2008, Thm. 1: for a convex scenario program with d decision
     variables, N i.i.d. scenarios and a unique solution, the probability over the data that
     the solution's violation exceeds eps is at most that sum. For d = 1 the sum is
     (1 - eps)^N and eps = 1 - beta^(1/N) (TAC Prop. 9). Found by bisection."""
@@ -316,9 +430,13 @@ def max_slope_lipschitz(
 
     ``pairs="matching"`` (default): a random disjoint matching, so L_i is the largest of
     N i.i.d. scalars (N = matched pairs with z_a != z_b) and carries the scenario statement
-    with d = 1 for the slope inequality of a fresh pair (Campi and Garatti 2008, Thm. 2.4;
-    the bound then holds for the fresh pair's slope, not for the box). Not with
-    ``center``: the fit uses the matched points, so the slopes are not independent.
+    with d = 1 (Campi and Garatti 2008, Thm. 1; theory register R-0038): with probability
+    at least 1 - beta over the data, a fresh pair with z != z' satisfies
+    |r_i - r'_i| <= 2 noise_i + L_i |z - z'|_inf with probability at least
+    1 - beta^(1/N), and then also the growth inequality of the box (the 1-norm of
+    z - z' is at least its infinity norm) [elementary]. This is about a fresh pair, not
+    every point. Not with ``center``: the fit uses the matched points, so the slopes are
+    not independent (:func:`validate_on_holdout` gives such an estimate a statement).
     Norms: ddma uses the infinity norm; the sources use the 2-norm (Alanwar), a p-norm
     with an input-noise margin (Jin) or a metric to a power (Calliess). ``"all"``: every
     pair (no statement; O(K^2) memory, only for small K) or an index pair (a, b).
@@ -349,11 +467,15 @@ def max_slope_lipschitz(
         guarantee, N = "none", None
     elif N is not None:
         N = len(s)  # pairs with z_a == z_b carry no slope
+    scen = guarantee == "scenario"
     return BoundEstimate(
         J_lo, J_hi, w0, "max_slope", guarantee, N, 1 if N else None,
         "Jin, Khajenejad and Yong 2020, Eq. (12); Calliess et al. 2020, Eq. (1); "
         "Alanwar et al. 2023, Rem. 9",
         {"L": L, "M": M, "center": center, "pairs": (a, b)},
+        inequality="lipschitz",
+        citation=("campi2008exact", "Thm. 1") if scen else None,
+        results=("R-0038",) if scen else (),
     )  # fmt: skip
 
 
@@ -482,4 +604,67 @@ def local_disturbance(
         "new, unproven (step 2 of TAC 2024, Eq. (33), on near pairs)",
         {"n_pairs": len(a), "subsampled": max_pairs is not None and len(a) >= max_pairs,
          "radius": np.broadcast_to(radius, (Z.shape[1],)).copy()},
+    )  # fmt: skip
+
+
+def split_data(K: int, fraction: float = 0.5, rng: Optional[np.random.Generator] = None):
+    """A random split of K data points into two disjoint index sets (first, second).
+
+    ``fraction``: share of the points in the first set (the estimate); the second goes
+    to :func:`validate_on_holdout`. For i.i.d. points the two sets are independent."""
+    if not 0 < fraction < 1:
+        raise ValueError("fraction must lie in (0, 1)")
+    rng = np.random.default_rng() if rng is None else rng
+    perm = rng.permutation(int(K))
+    k = int(round(fraction * int(K)))
+    if k < 1 or int(K) - k < 2:
+        raise ValueError("too few points for this split")
+    return np.sort(perm[:k]), np.sort(perm[k:])
+
+
+def validate_on_holdout(
+    estimate: BoundEstimate, Z, R, rng: Optional[np.random.Generator] = None
+) -> BoundEstimate:
+    """Re-estimate the disturbance bound of any estimate on separate data (TAC Prop. 9).
+
+    Step 2 of the TAC paper (Eq. (33)) with the estimate's Jacobian bounds kept fixed:
+    w_i is the larger of the estimate's w_i and half the largest residual
+    r_a,i - r_b,i - J_hi_i (z_a - z_b)^+ - J_lo_i (z_a - z_b)^- over a random disjoint
+    matching of the data (Z, R), both orientations. ``Z``, ``R`` must be independent of
+    the data the estimate was computed from (for instance the second set of
+    :func:`split_data`; an assumption ddma cannot check), and i.i.d.
+
+    The result carries the statement of TAC 2024, Prop. 9 (theory register R-0008): with
+    probability at least 1 - beta over (Z, R), a fresh pair of independent samples
+    satisfies the growth inequality (31) of the result with probability at least
+    beta^(1/N), N = floor(K/2) the matched pairs. Prop. 9 is stated for Jacobian bounds
+    from its linear program (32); its proof only uses that they are fixed before the
+    second data set is drawn, so any estimate computed on other data will do
+    [elementary]. Keeping the estimate's w_i when it is larger can only lower the
+    violation level, as for the extra pairs on the R-0008 page [elementary].
+    """
+    Z, R = _data(Z, R)
+    J_lo = np.atleast_2d(np.asarray(estimate.J_lo, float))
+    J_hi = np.atleast_2d(np.asarray(estimate.J_hi, float))
+    if J_lo.shape != (R.shape[1], Z.shape[1]) or J_hi.shape != J_lo.shape:
+        raise ValueError(
+            f"Jacobian bounds have shape {J_lo.shape}, data need {(R.shape[1], Z.shape[1])}"
+        )
+    a, b = matching_pairs(len(Z), rng)
+    w_data = np.full(R.shape[1], -np.inf)
+    for s0, s1 in ((a, b), (b, a)):
+        dz = Z[s0] - Z[s1]
+        slack = R[s0] - R[s1] - np.maximum(dz, 0) @ J_hi.T - np.minimum(dz, 0) @ J_lo.T
+        w_data = np.maximum(w_data, 0.5 * slack.max(axis=0))
+    w = np.maximum(np.broadcast_to(np.asarray(estimate.w, float), w_data.shape), w_data)
+    w = np.maximum(w, 0.0)
+    info = dict(estimate.info)
+    info.update(w_estimate=np.asarray(estimate.w, float).copy(), w_holdout=w_data,
+                holdout_pairs=(a, b), estimate_guarantee=estimate.guarantee)  # fmt: skip
+    return BoundEstimate(
+        J_lo, J_hi, w, f"{estimate.method}+holdout", "scenario", len(a), 1,
+        f"{estimate.source}; disturbance bound re-estimated on held-out data, "
+        "TAC 2024, Eq. (33) and Prop. 9",
+        info, inequality="growth", citation=("makdesi2024datadriven", "Prop. 9"),
+        results=("R-0008",),
     )  # fmt: skip

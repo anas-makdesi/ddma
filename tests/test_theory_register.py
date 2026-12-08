@@ -126,6 +126,13 @@ def _all_guarantees():
     est = core.estimated_bounds_assumptions(100, 0.05, 2, np.zeros((2, 3)), np.ones((2, 3)), 0)
     S.assumption_records = est
     out.append(SymbolicAbstraction(Px, Pu, S).as_abstraction().guarantee)
+    from ddma import bound_estimators as be
+
+    slope = be.max_slope_lipschitz(Z, Xn, 0.0, rng=rng)
+    out.append(slope.as_guarantee())
+    out.append(be.validate_on_holdout(slope, Z, Xn, rng).as_guarantee())
+    S.assumption_records = (slope.as_assumption(),)
+    out.append(SymbolicAbstraction(Px, Pu, S).as_abstraction().guarantee)
     return out
 
 
@@ -150,7 +157,7 @@ def test_every_guarantee_label_matches_the_register(guarantees):
     assert {"R-0010", "R-0011", "R-0013", "R-0017"} <= seen
     # reach-avoid on ddma's cells rests on published results only
     assert "R-0014" not in seen
-    assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024"} <= seen
+    assert {"R-0018", "R-0019", "R-0022", "R-0023", "R-0024", "R-0038"} <= seen
 
 
 def test_labels_reach_dicts_and_summaries(guarantees):

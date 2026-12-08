@@ -49,6 +49,7 @@ __all__ = [
     "ReachSetInclusion",
     "ValueBounds",
     "ErrorBound",
+    "PairInequality",
     "Guarantee",
     "STATUSES",
     "RESULT_ID",
@@ -298,6 +299,35 @@ class ErrorBound:
     metric: str = ""
     value: Any = None
     kind: str = field(default="error_bound", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class PairInequality:
+    """Bounds estimated from data hold for a *fresh* pair of samples, with a probability.
+
+    A pair :math:`(z, r), (z', r')` of independent samples drawn from the law of the data
+    satisfies ``inequality`` with probability at least :math:`1 - \\zeta`, where
+    :math:`\\zeta` is ``violation`` (all outputs together); the confidence
+    :math:`1 - \\beta` over the draw of the data is :attr:`Guarantee.confidence`. It is a
+    statement about a random pair, never that the bounds hold at every point (no finite
+    data set gives that). ``inequality``: ``"growth"`` (TAC 2024, Eq. (31): componentwise
+    :math:`r_i - r'_i \\le \\bar a_i [z - z']^+ + \\underline a_i [z - z']^- + 2 w_i`) or
+    ``"lipschitz"`` (:math:`|r_i - r'_i| \\le 2 w_i + L_i |z - z'|_\\infty`).
+    ``parameters``: the bounds (Jacobian bounds, w, L). Examples: TAC 2024, Prop. 9
+    (theory register R-0008); the largest-slope estimate (R-0038)."""
+
+    inequality: str = "growth"
+    violation: float = 1.0
+    parameters: Mapping = field(default_factory=dict)
+    kind: str = field(default="pair_inequality", init=False)
+
+    def __post_init__(self):
+        if not 0.0 <= self.violation <= 1.0:
+            raise ValueError("violation must lie in [0, 1]")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

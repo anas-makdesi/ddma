@@ -33,7 +33,7 @@ None of these gives the statement an abstraction needs, that the bounds hold for
 points: no finite data set can give it. Two kinds of statement are available:
 
 - **Scenario statement** for a *fresh pair* of independent samples (Campi and Garatti
-  2008, Thm. 2.4). It needs independent pairs: a disjoint matching of i.i.d. points
+  2008, Thm. 1). It needs independent pairs: a disjoint matching of i.i.d. points
   ({func}`~ddma.bound_estimators.matching_pairs`), never all pairs of one data set (see the
   confidence finding of the TAC estimate, R-0008), and nothing else fitted on the same
   points. With one decision variable (the TAC $w$ step, the largest slope over a matching)
@@ -45,6 +45,36 @@ points: no finite data set can give it. Two kinds of statement are available:
   fits (asymptotic), and any estimate from pairs chosen by distance (they share points).
   The cell-local variant inherits the TAC number in its notes, but that number is about a
   fresh pair of independent samples, which almost never lies in one cell.
+
+Every estimate says which statement it has: {meth}`~ddma.bound_estimators.BoundEstimate.as_guarantee`
+returns a guarantee with claim {class}`ddma.core.PairInequality` ("a fresh pair satisfies the
+inequality with probability at least $1 - m\zeta$, with confidence $1 - m\beta$", $m$ outputs,
+union bound), or nothing when there is no finite-sample statement;
+{meth}`~ddma.bound_estimators.BoundEstimate.as_assumption` gives the assumption record that a
+model built on the bounds rests on (never certified, so a worst-case result on it is
+conditional; confidence 0 and the reason when there is no statement).
+
+| estimate | statement | source |
+|---|---|---|
+| TAC estimate ({func}`ddma.estimate_derivative_bounds`) | fresh pair, growth inequality (31) | TAC 2024, Prop. 9 ([R-0008](../theory/R-0008.md)) |
+| largest slope over a matching, no centring | fresh pair with $z \ne z'$, Lipschitz inequality, hence (31) for the box $\pm L$ | Campi and Garatti 2008, Thm. 1, $d = 1$ ([R-0038](../theory/R-0038.md)) |
+| Jacobian box (set membership) | none (heuristic) | |
+| largest slope about a fit, over all pairs or given pairs | none (heuristic) | |
+| extreme value (reverse Weibull) | asymptotic only, no finite-sample confidence | Wood and Zhang 1996 |
+| local disturbance bound (near pairs) | none (heuristic; new, unproven) | |
+| any of these, then {func}`~ddma.bound_estimators.validate_on_holdout` | fresh pair, growth inequality (31) | TAC 2024, Prop. 9 ([R-0008](../theory/R-0008.md)) |
+
+{func}`~ddma.bound_estimators.validate_on_holdout` is the second step of the TAC estimate with
+the Jacobian bounds of any other estimate kept fixed: $w$ is re-estimated (and only ever
+raised) on a disjoint matching of data that the estimate did not see
+({func}`~ddma.bound_estimators.split_data`). Prop. 9's proof only needs the Jacobian bounds to
+be fixed before that data is drawn, so the statement holds for any estimate
+**[elementary]**. In the harness the option `holdout` (a share of the data) does this for
+the Jacobian box, the largest slope and the extreme-value estimate. The local disturbance
+bound has no such fix: re-estimating $w$ on far pairs gives back the global $w$ it was meant
+to avoid. A statement for it would need pairs matched inside fixed regions; with 20,000
+points on the course a region of one cell and a quarter input step holds about one such
+pair, so the numbers would be empty (not pursued).
 
 The PAC arguments of Jin et al. (2020, Prop. 3; 2022, Sec. IV-C) apply a result for
 *independent* samples; with all pairs of one data set the pairs are not independent, the
