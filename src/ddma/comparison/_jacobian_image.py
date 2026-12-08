@@ -77,12 +77,14 @@ def _map_complexity(final):
     steps = [
         ComplexityStep(
             "build",
-            "O(|Q| r^n (c_f + n m)): r^n evaluations of f per cell (r = points_per_axis, "
-            "default 3; c_f the cost of one evaluation)",
+            "O(prod_j ((r - 1) K_j + 1) c_f + |Q| r^n n m): f once per distinct grid "
+            "point (r = points_per_axis, default 3; c_f the cost of one evaluation), the "
+            "cones of r^n points per cell",
             None,
             "derived: the cone of each of the r^n evaluation points of a cell, bounded at "
             "the vertices (eqs. (3.10)-(3.11)); points shared between cells are evaluated "
-            "again (a shared grid would need about (r - 1)^n prod_j K_j evaluations)",
+            "once and spread, as the grid algorithm of thesis Sec. 2.2.1, Props. 5-6 does "
+            "with data",
         )
     ]
     if final == "lp":
@@ -143,8 +145,9 @@ def _register_map(final):
         n_eval = P.n_cells * image.points_per_axis**P.ndim
         metrics = {"n_samples": n_eval, "representation_size": P.n_cells}
         notes = (
-            f"the true map evaluated at {image.points_per_axis}^{P.ndim} points of every cell "
-            "(n_samples counts these evaluations), w = 0",
+            f"the true map at {image.points_per_axis}^{P.ndim} points of every cell "
+            f"(n_samples counts these points per cell; points shared by neighbouring cells "
+            f"are evaluated once, {image.n_evaluations} evaluations in all), w = 0",
         )
         return Outcome(_summary(res.guarantee), res, metrics, "cells", notes)
 
@@ -173,7 +176,8 @@ SAFETY_COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "O(|Q| |P| r^n_x (c_f + n_x^2)): r^n_x evaluations of f per (cell, input point) "
+            "O(|P| (prod_j ((r - 1) K_j + 1) c_f + |Q| r^n_x n_x^2)): f once per distinct "
+            "grid point and input point, the cones of r^n_x points per (cell, input point) "
             "(r = points_per_axis, default 3)",
             None,
             "derived: the point bound (3.10)-(3.11) per cell and input point; gridded "
@@ -245,8 +249,9 @@ def _jacobian_safety(view, ctx):
     }
     notes = (
         f"state Jacobian bounds from the entry's knowledge; {abst.n_inputs} input points; "
-        f"n_samples counts the evaluations of the true map ({image.points_per_axis}^{n} per "
-        "cell and input)",
+        f"n_samples counts the points used ({image.points_per_axis}^{n} per cell and input); "
+        f"points shared by neighbouring cells are evaluated once ({image.n_evaluations} "
+        "evaluations of the true map in all)",
     )
     return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
 
@@ -255,8 +260,9 @@ REACH_COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "O(|Q| |P| r^n_x (c_f + n_x^2)): r^n_x evaluations of the sampled map per "
-            "(cell, input point) (r = points_per_axis, default 3)",
+            "O(|P| (prod_j ((r - 1) K_j + 1) c_f + |Q| r^n_x n_x^2)): f once per distinct "
+            "grid point and input point, the cones of r^n_x points per (cell, input point) "
+            "(r = points_per_axis, default 3)",
             None,
             "derived: the point bound (3.10)-(3.11) per cell and input point, on the grid of "
             "ddma.symbolic.flow_bound",
@@ -334,7 +340,8 @@ def _jacobian_reach(view, ctx):
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
     n_sim = abst.n_states * abst.n_inputs * image.points_per_axis**n
     notes = (
-        f"{image.points_per_axis**n} evaluations of the true sampled map per (cell, input); "
+        f"the true sampled map at {image.points_per_axis**n} points per (cell, input), points "
+        f"shared by neighbouring cells evaluated once ({image.n_evaluations} evaluations); "
         "Jacobian bounds: "
         f"{k.origin}",
         f"{100 * float(np.mean(abst.enabled)):.1f} % of (cell, input) pairs enabled",

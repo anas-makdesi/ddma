@@ -310,3 +310,72 @@ def test_point_boxes():
     y = pend(x, np.array([[0.5]]))
     np.testing.assert_allclose(ylo, y - 0.01, atol=1e-10)
     np.testing.assert_allclose(yhi, y + 0.02, atol=1e-10)
+
+
+class _Unshared(JacobianBoundImage):
+    """Reference: f evaluated at every point of every box, shared points again each time
+    (the behaviour before the shared evaluation)."""
+
+    def _eval_shared(self, cand, choice, u_fixed):
+        T, d = choice.shape
+        out = []
+        for c in range(T):
+            z = np.stack([cand[j][:, choice[c, j]] for j in range(d)], axis=1)
+            out.append(self._eval(z, u_fixed))
+        return np.stack(out)
+
+
+@pytest.mark.parametrize("final", ["vertices", "lp"])
+@pytest.mark.parametrize("r", [1, 2, 3, 4])
+def test_shared_points_give_the_same_bounds(final, r):
+    """Points shared by neighbouring cells are evaluated once and the values spread to every
+    cell (as thesis Sec. 2.2.1, Props. 5-6, does with data); every cell sees the same values
+    as without sharing, so the bounds are equal bit for bit, for input points, input boxes,
+    a non-uniform grid and degenerate boxes. With the point bound, also equal to each box
+    evaluated on its own."""
+    rng = np.random.default_rng(11)
+    P = RectangularPartition(
+        [np.linspace(-3, 3, 9), np.r_[-2.0, np.sort(rng.uniform(-2, 2, 5)), 2.0]]
+    )
+    lo, hi = P.cell_bounds(P.all_indices())
+    lo, hi = np.vstack([lo, lo[:3]]), np.vstack([hi, lo[:3]])  # and three point boxes
+    k = lo.shape[0]
+    u = np.full((k, 1), 0.3)
+    u_lo, u_hi = np.full((k, 1), -0.5), np.full((k, 1), 0.5)
+    for args in ((u,), (u_lo, u_hi), (rng.uniform(-1, 1, (k, 1)),)):
+        kw = dict(final=final, points_per_axis=r)
+        im = JacobianBoundImage(pend, PA_LO, PA_HI, PB, PB, [-0.01, 0.0], [0.01, 0.02], **kw)
+        ref = _Unshared(pend, PA_LO, PA_HI, PB, PB, [-0.01, 0.0], [0.01, 0.02], **kw)
+        ylo, yhi = im.box_image(lo, hi, *args)
+        rlo, rhi = ref.box_image(lo, hi, *args)
+        assert np.array_equal(ylo, rlo) and np.array_equal(yhi, rhi)
+        if final == "vertices":
+            alone = [im.box_image(lo[i : i + 1], hi[i : i + 1], *(a[i : i + 1] for a in args))
+                     for i in range(k)]  # fmt: skip
+            assert np.array_equal(ylo, np.vstack([a[0] for a in alone]))
+            assert np.array_equal(yhi, np.vstack([a[1] for a in alone]))
+
+
+@pytest.mark.parametrize("r", [1, 2, 3])
+def test_each_grid_point_is_evaluated_once(r):
+    """On a grid of K1 x K2 cells with r points per axis, f is called on the
+    ((r - 1) K_j + 1) points per axis of the shared grid (r >= 2; K_j for r = 1), not on
+    r^2 points per cell; the LP final step with r = 1 adds the cell vertices."""
+    calls = []
+
+    def f(x, u):
+        calls.append(x.shape[0])
+        return pend(x, u)
+
+    edges = [np.array([-3.0, -1.0, 0.5, 2.0, 3.0]), np.linspace(-2, 2, 4)]  # 4 x 3 cells
+    P = RectangularPartition(edges)
+    lo, hi = P.cell_bounds(P.all_indices())
+    im = JacobianBoundImage(f, PA_LO, PA_HI, points_per_axis=r)
+    im.box_image(lo, hi, [[0.2]])
+    per_axis = [4 if r == 1 else (r - 1) * 4 + 1, 3 if r == 1 else (r - 1) * 3 + 1]
+    assert sum(calls) == im.n_evaluations == per_axis[0] * per_axis[1]
+    if r == 1:
+        calls.clear()
+        im = JacobianBoundImage(f, PA_LO, PA_HI, points_per_axis=1, final="lp")
+        im.box_image(lo, hi, [[0.2]])
+        assert sum(calls) == 4 * 3 + 5 * 4  # centres, then the grid vertices
