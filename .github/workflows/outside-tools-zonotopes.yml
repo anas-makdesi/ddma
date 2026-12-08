@@ -1,0 +1,75 @@
+# How much the box costs (plan step 1 of the outside-tools plan): grid transitions of the
+# vehicle course and maze from the tools' boxes vs from their zonotopes, with the real tools
+# and small settings only (.github/scripts/zonotope_vs_box.py). Same tool setup as
+# outside-tools.yml; the summary goes to the job summary and an artifact.
+name: Outside tools, zonotope vs box
+# On demand only: CORA takes about 2 h 10 min, JuliaReach about 1 h with the defaults.
+on:
+  workflow_dispatch:
+
+env:
+  CORA_TAG: v2026.1.0
+  JULIA_VERSION: "1.11"
+  CELLS: "15,15,11"
+  PAIRS: "400"
+
+jobs:
+  juliareach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      DDMA_JULIA_PROJECT: ${{ github.workspace }}/.julia-env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ env.JULIA_VERSION }}
+      - uses: julia-actions/cache@v2
+      - run: pip install -e ".[dev]"
+      - name: ReachabilityAnalysis.jl into a Julia environment
+        run: python -c "from ddma.reach_tools import setup_juliareach; setup_juliareach()"
+      - name: zonotope vs box
+        run: python .github/scripts/zonotope_vs_box.py run zono-jl --tool juliareach --cells "$CELLS" --pairs "$PAIRS"
+      - if: always()
+        run: cat zono-jl/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zonotope-vs-box-juliareach
+          path: zono-jl/summary.*
+
+  cora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      DDMA_CORA: ${{ github.workspace }}/../CORA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2024b
+          products: MATLAB Symbolic_Math_Toolbox Optimization_Toolbox Statistics_and_Machine_Learning_Toolbox
+      - name: CORA
+        run: git clone --depth 1 --branch "$CORA_TAG" https://github.com/TUMcps/CORA.git "$DDMA_CORA"
+      - run: pip install -e ".[dev]"
+      - name: write the requests
+        run: python .github/scripts/zonotope_vs_box.py prepare zono-cora --tool cora --cells "$CELLS" --pairs "$PAIRS"
+      - name: CORA answers them
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); disp(CORAVERSION); d = dir('zono-cora/*.in.json'); t0 = tic; for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); ddma_cora_cli(f, strrep(f, '.in.json', '.out.json')); end; fprintf('CORA time %.1f s for %d requests\n', toc(t0), numel(d));
+      - name: check the answers
+        run: python .github/scripts/zonotope_vs_box.py check zono-cora --tool cora --cells "$CELLS" --pairs "$PAIRS"
+      - if: always()
+        run: cat zono-cora/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zonotope-vs-box-cora
+          path: zono-cora/summary.*

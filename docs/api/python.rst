@@ -149,6 +149,8 @@ the grid abstraction built from any oracle; see :doc:`../methods/meyer2021interv
 .. autoclass:: ddma.oracles.SuccessorOracle
 .. autofunction:: ddma.oracles.oracle_guarantee
 .. autofunction:: ddma.oracles.build_oracle_abstraction
+.. autoclass:: ddma.oracles.SetOracle
+.. autofunction:: ddma.oracles.refine_with_sets
 
 .. automodule:: ddma.interval_reachability
    :no-members:
@@ -374,6 +376,9 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.BoxBounded
 .. autoclass:: ddma.core.Sampleable
 .. autoclass:: ddma.core.Enumerable
+.. autoclass:: ddma.core.MeetsBoxes
+.. autoclass:: ddma.core.Zonotope
+   :members:
 .. autoclass:: ddma.core.Box
    :members: dim, contains, sample, box_hull
 .. autoclass:: ddma.core.IndexSet

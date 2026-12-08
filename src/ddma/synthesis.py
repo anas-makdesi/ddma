@@ -44,6 +44,30 @@ def _bad_in_boxes(sat, first, last) -> np.ndarray:
     return count
 
 
+def _exact(abs_) -> bool:
+    """True when the abstraction stores exact successor rows (``succ_ptr``/``succ_idx``,
+    e.g. cells met by a tool's zonotope), which are used instead of the index boxes."""
+    return getattr(abs_, "succ_ptr", None) is not None
+
+
+def _exact_all_in(abs_, W: np.ndarray) -> np.ndarray:
+    """good[q, p]: p enabled at q and every stored successor cell lies in W."""
+    out = np.concatenate([[0], np.cumsum(~W[abs_.succ_idx], dtype=np.int64)])
+    ptr = np.asarray(abs_.succ_ptr, np.int64)
+    n_bad = (out[ptr[1:]] - out[ptr[:-1]]).reshape(abs_.enabled.shape)
+    return abs_.enabled & (n_bad == 0)
+
+
+def _exact_row_all_in(abs_, q: int, W: np.ndarray) -> np.ndarray:
+    """Row ``q`` of :func:`_exact_all_in`."""
+    npi = abs_.n_inputs
+    ptr = abs_.succ_ptr[q * npi : (q + 1) * npi + 1]
+    bad = ~W[abs_.succ_idx[ptr[0] : ptr[-1]]]
+    out = np.concatenate([[0], np.cumsum(bad, dtype=np.int64)])
+    rel = np.asarray(ptr, np.int64) - int(ptr[0])
+    return np.asarray(abs_.enabled[q], bool) & ((out[rel[1:]] - out[rel[:-1]]) == 0)
+
+
 _CHUNK = 2_000_000  # state-input pairs per vectorized block (bounds temporary memory)
 
 
@@ -60,7 +84,10 @@ def _core_args(abs_: SymbolicAbstraction):
 
 
 def _box_all_in(abs_: SymbolicAbstraction, W: np.ndarray, backend: str = "auto") -> np.ndarray:
-    """good[q, p]: p enabled at q and every successor cell lies in W (row-chunked)."""
+    """good[q, p]: p enabled at q and every successor cell lies in W (row-chunked; the
+    exact successor rows when the abstraction stores them)."""
+    if _exact(abs_):
+        return _exact_all_in(abs_, np.asarray(W, bool).ravel())
     if _use_cpp(backend):
         W8 = np.ascontiguousarray(W, dtype=bool).view(np.uint8)
         return _core.box_all_in(*_core_args(abs_), W8).view(bool)
@@ -226,6 +253,8 @@ def safety(
             fixed = None
     if getattr(abs_, "lazy", False):
         return _safety_lazy(abs_, safe, max_iter, fixed)
+    if _exact(abs_):
+        return _safety_exact(abs_, safe, max_iter, fixed)
     if _use_cpp(backend):
         f8 = None if fixed is None else np.ascontiguousarray(fixed).view(np.uint8)
         W, allowed, _ = _core.safety(*_core_args(abs_), safe.view(np.uint8), f8)
@@ -273,6 +302,23 @@ def safety(
     else:
         raise RuntimeError("safety fixed point did not converge")
     allowed = _box_all_in(abs_, W, "numpy") & W[:, None]
+    return Controller(abs_, allowed, W)
+
+
+def _safety_exact(abs_, safe, max_iter, fixed=None):
+    """Greatest fixed point on stored successor rows (textbook iteration; NumPy)."""
+    W = safe.copy()
+    for _ in range(max_iter):
+        keep = _exact_all_in(abs_, W).any(axis=1)
+        if fixed is not None:
+            keep |= fixed
+        new = W & keep
+        if np.array_equal(new, W):
+            break
+        W = new
+    else:
+        raise RuntimeError("safety fixed point did not converge")
+    allowed = _exact_all_in(abs_, W) & W[:, None]
     return Controller(abs_, allowed, W)
 
 
@@ -354,6 +400,8 @@ class HorizonController:
             return np.zeros(a.n_inputs, dtype=bool)
         if k == self.horizon:
             return np.asarray(a.enabled[q], dtype=bool).copy()
+        if _exact(a):
+            return _exact_row_all_in(a, q, self.domains[k + 1])
         cache = self.__dict__.setdefault("_sat", {})
         if k not in cache:
             cache[k] = _summed_area(a, self.domains[k + 1])
@@ -416,6 +464,8 @@ def reach_avoid(
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:
         raise ValueError("target and avoid must have one entry per state cell")
+    if _exact(abs_):
+        return _reach_avoid_exact(abs_, target, avoid, max_iter)
     if _use_cpp(backend):
         R, value, allowed, _ = _core.reach_avoid(
             *_core_args(abs_), target.view(np.uint8), avoid.view(np.uint8)
@@ -441,6 +491,26 @@ def reach_avoid(
         value[new] = k
         R[new] = True
         undecided = undecided[~R[undecided]]
+    else:
+        raise RuntimeError("reach-avoid fixed point did not converge")
+    return Controller(abs_, allowed, R, value)
+
+
+def _reach_avoid_exact(abs_, target, avoid, max_iter):
+    """Least fixed point of :func:`reach_avoid` on stored successor rows (NumPy)."""
+    R = target & ~avoid
+    value = np.where(R, 0.0, np.inf)
+    allowed = np.zeros(abs_.enabled.shape, dtype=bool)
+    undecided = ~R & ~avoid & abs_.enabled.any(axis=1)
+    for k in range(1, max_iter + 1):
+        good = _exact_all_in(abs_, R) & undecided[:, None]
+        won = good.any(axis=1)
+        if not won.any():
+            break
+        allowed[won] = good[won]
+        value[won] = k
+        R = R | won
+        undecided &= ~won
     else:
         raise RuntimeError("reach-avoid fixed point did not converge")
     return Controller(abs_, allowed, R, value)

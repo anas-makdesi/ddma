@@ -258,6 +258,14 @@ class GridAbstraction:
     (n_q, p, L, n) the index box of each part; :meth:`successor_cells` and
     :meth:`n_transitions` use the exact union.
 
+    When a successor set finer than a box is known (for example a zonotope from CORA or
+    JuliaReach, :func:`ddma.oracles.build_oracle_abstraction` with ``use_sets=True``),
+    ``succ_ptr`` (n_q * p + 1) and ``succ_idx`` hold the exact successor cells of every pair
+    in compressed rows (pair ``(q, p)`` is row ``q * n_p + p``; a disabled pair has an empty
+    row); ``first``/``last`` still hold their index box (a superset, so code that reads only
+    the boxes stays sound [elementary]). :meth:`successor_cells`, :meth:`n_transitions`,
+    :func:`ddma.safety` and :func:`ddma.reach_avoid` then use the exact rows.
+
     This is the one grid-abstraction class of ddma: the data-driven grid abstractions
     :class:`ddma.growth_bound.GrowthBoundAbstraction` (Ajeleye et al. 2023) and
     :class:`ddma.scenario_growth.ScenarioGrowthAbstraction` (Kazemi et al. 2024) are
@@ -275,6 +283,8 @@ class GridAbstraction:
     centre_successors = None
     parts_first = None
     parts_last = None
+    succ_ptr = None
+    succ_idx = None
     time = None
     #: the box on which pairs are enabled (an enabled reach box lies in it), a
     #: :class:`ddma.core.Box`; None: the partition's box
@@ -411,8 +421,16 @@ class GridAbstraction:
         """Number of abstract inputs."""
         return self.U.n_cells
 
+    @property
+    def has_exact_successors(self) -> bool:
+        """True when the exact successor cells are stored (``succ_ptr``, ``succ_idx``)."""
+        return self.succ_ptr is not None
+
     def n_transitions(self) -> int:
-        """Transitions of the enabled pairs (the exact union of the parts, if any)."""
+        """Transitions of the enabled pairs (the exact successor rows, else the exact union
+        of the parts, if any)."""
+        if self.succ_ptr is not None:
+            return int(self.succ_ptr[-1])
         if self.parts_first is None:
             k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
             return int(k[self.enabled].sum())
@@ -420,9 +438,13 @@ class GridAbstraction:
 
     def successor_cells(self, q: int, p: int) -> np.ndarray:
         """Flat indices (C order) of the successor cells of the pair ``(q, p)``, sorted;
-        empty for a disabled pair. With parts, the union of the parts' index boxes."""
+        empty for a disabled pair. The exact rows when stored; with parts, the union of the
+        parts' index boxes."""
         if not self.enabled[q, p]:
             return np.zeros(0, np.intp)
+        if self.succ_ptr is not None:
+            i = int(q) * self.n_inputs + int(p)
+            return np.asarray(self.succ_idx[self.succ_ptr[i] : self.succ_ptr[i + 1]], np.intp)
         if self.parts_first is None:
             boxes = [(self.first[q, p], self.last[q, p])]
         else:

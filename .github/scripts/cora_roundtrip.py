@@ -8,8 +8,8 @@ inside matlab-actions/run-command (not for matlab-batch called from Python).
 The same CORAOracle calls run in both steps; a recording session writes each request in
 ``prepare`` and a replaying session reads the answer in ``check``, so the requests are
 exactly the ones ddma sends and the answers go through ddma's parser. Checks: the linear
-case contains the exact box, the bicycle boxes contain sampled flows, and the ARCH-COMP23
-Laub-Loomis widths (reproductions/archcomp2023_laub_loomis.py) are within a factor 2 of
+case contains the exact box, the bicycle boxes and zonotopes contain sampled flows, and the
+ARCH-COMP23 Laub-Loomis widths (reproductions/archcomp2023_laub_loomis.py) are within a factor 2 of
 Table 4.
 """
 
@@ -39,7 +39,10 @@ class Recorder:
         if self.mode == "prepare":
             Path(f"{stem}.in.json").write_text(json.dumps(req))
             k = len(lo)
-            return np.zeros((k, n)), np.zeros((k, n)), np.ones(k, bool), ""
+            out = (np.zeros((k, n)), np.zeros((k, n)), np.ones(k, bool), "")
+            if "ddma_set_order" in options:  # dummy sets (the answers come in check)
+                out += ([[{"c": [0.0] * n, "G": []}] for _ in range(k)],)
+            return out
         if json.loads(Path(f"{stem}.in.json").read_text()) != json.loads(json.dumps(req)):
             raise SystemExit(f"request {stem} changed between prepare and check")
         out = json.loads(Path(f"{stem}.out.json").read_text())
@@ -83,6 +86,25 @@ def main(mode: str, folder: str) -> int:
             ok = ok and np.all(y >= ylo[k] - 1e-9) and np.all(y <= yhi[k] + 1e-9)
         ok = ok and bool(np.all(yhi - ylo < 1.0))
         print("bicycle widths:", (yhi - ylo).round(4).tolist(), ok)
+        bad += not ok
+
+    # 2b. the same cells with the zonotopes (set_image): sampled flows lie in a zonotope
+    o = oracle_from_system(
+        get("vehicle_reach_course").system, "cora", 0.3, session=rec, set_order=5
+    )
+    zlo, zhi, sets = o.set_image(lo, hi, u)
+    if mode == "check":
+        rng = np.random.default_rng(2)
+        ok = o.failures == 0
+        for k in range(2):
+            ok = ok and bool(sets[k]) and all(Z.n_generators <= 15 for Z in sets[k])
+            x = lo[k] + (hi[k] - lo[k]) * rng.random((500, 3))
+            y = vehicle_maze.flow(x, u[k], 0.3)
+            inside = np.zeros(len(y), bool)
+            for Z in sets[k]:
+                inside |= Z.contains(y)
+            ok = ok and bool(inside.all())
+        print("bicycle zonotopes:", [[Z.n_generators for Z in s] for s in sets], ok)
         bad += not ok
 
     # 3. ARCH-COMP23 Laub-Loomis

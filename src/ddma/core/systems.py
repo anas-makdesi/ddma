@@ -248,6 +248,8 @@ class GridFiniteSystem(_SignatureMixin):
         ok, first, last = self._pairs(q, [p])
         if not bool(np.asarray(ok)[0]):
             return np.array([], dtype=np.intp)
+        if getattr(self.abstraction, "succ_ptr", None) is not None:  # exact rows stored
+            return self.abstraction.successor_cells(int(q), int(p))
         X = self.abstraction.X
         f = np.asarray(first)[0].astype(np.intp)
         g = np.asarray(last)[0].astype(np.intp)
