@@ -185,9 +185,8 @@ def test_unsound_tube_is_refuted():
     with tube_session("juliareach", Shrunk()):
         r = run_method("ddma.reach_tools.juliareach.tube", "building_bds01")
     assert r.status == "ok" and r.metrics["bound_violation"] > 0
-    # the guarantee is conditional on the tool (uncertified), so the harness reports the
-    # violation in the soundness metrics without the "refuted" mark of deterministic claims
-    assert r.guarantee.conditional and r.refuted is None
+    # the tools' methods are sound (certified assumption), so a miss refutes the run
+    assert not r.guarantee.conditional and r.refuted
 
 
 # ------------------------------------------------------------------ the real tools

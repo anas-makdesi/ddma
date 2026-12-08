@@ -44,9 +44,9 @@ support function of the set in the directions $\pm e_i$ of the output space.
   a bound (Defs. 6-7, Sec. III); for outputs the state bound $\varepsilon_x$ gives at most
   $\varepsilon_x \|C\|_2$ (Prop. 5). CORA reads its option `error` as the bound in the
   **output** space and divides it by $\|C\|_2$ itself (CORA v2026.1.0,
-  `priv_reach_adaptive`). The source derives the algorithm for a constant input term and
-  calls the time-varying case a straightforward extension; CORA's implementation takes
-  `params.U` as a time-varying input set (as in its own ARCH scripts for the F instances).
+  `priv_reach_adaptive`). The source treats the uncertain input as time-varying around a
+  constant offset; CORA moves the centre
+  of `params.U` into that offset (as in its own ARCH scripts for the F instances).
   ddma sets `error` to 1 % of the smallest of the finite bounds of $Y_{\text{safe}}$ in
   absolute value and the half-widths of its bounded intervals (option `cora_error`).
 - **JuliaReach** ({func}`~ddma.reach_tools.juliareach_linear_tube`): `LGG09`, the
@@ -56,9 +56,17 @@ support function of the set in the directions $\pm e_i$ of the output space.
   and $6 \cdot 10^{-4}$ with a sparse matrix exponential for the space station, else
   $\tau/10$ (option `juliareach_delta`).
 
-Neither result is checked by ddma: both rest on the uncertified assumption
-`outside_tool_reachability` (the tool's sets contain the reachable outputs), so the
-guarantee is conditional on the tool.
+Both methods are **sound** over-approximations by their published results: CORA's by
+[wetzlinger2023fully], Secs. III-IV (the outer approximation contains the exact reachable
+set, Def. 7; error terms of Sec. IV-A; Alg. 2), JuliaReach's by [leguernic2010reachability],
+Thm. 1 (the sets $\Omega_i$ contain the reachable set on $[i\delta, (i+1)\delta]$ for every
+input signal in $U$) and Prop. 4 / Alg. 1 (their support functions). The assumption
+`outside_tool_reachability` is therefore certified, with the remaining trust stated: the
+matrices given to the tool are the model's, the tool's implementation and floating-point
+rounding, and its output, which ddma uses as returned. One step has no published statement
+that ddma found: that ReachabilityAnalysis.jl's default discretisation (`Forward`) builds
+exactly the $\Omega_i$ of Thm. 1 (the tool documents it as its dense-time model). A result
+that misses the exact sampled range therefore *refutes* the run.
 
 ## From a tube to the comparison's question
 
@@ -72,8 +80,7 @@ $10^{-9}$, which only adds sets], so the harness's soundness check against the e
 applies unchanged. Two extra metrics read the whole tube:
 
 - `proved_safe_dense_time` is 1 when every set of the tube lies in $Y_{\text{safe}}$: a
-  proof of the source's continuous-time instance, stronger than the task's verdict (trusting
-  the tool);
+  proof of the source's continuous-time instance, stronger than the task's verdict;
 - `dense_time_margin` is the smallest distance from the tube's overall bounds to a finite
   bound of $Y_{\text{safe}}$ (negative when the tube leaves it).
 
@@ -104,5 +111,3 @@ station is a single run.
   entries, e.g. Laub-Loomis, need an `output_safety` entry with a simulation-based check).
 - No falsification, so no tool decides a violated instance (see above).
 - No MATLAB parity: the MATLAB side could call CORA directly.
-- A tool result that misses the exact range shows in `bound_violation`, but the run is not
-  marked *refuted*, because the harness marks only unconditional guarantees.

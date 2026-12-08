@@ -18,7 +18,7 @@ interval] and the harness's soundness check against the exact sampled range appl
 unchanged. ``looseness`` then also counts what the stronger question costs (the tube
 between instants and the larger input class). The extra metric ``proved_safe_dense_time``
 is 1 when the whole tube lies in the safe set, a proof of the source's continuous-time
-instance (trusting the tool); ``dense_time_margin`` is the smallest distance from the
+instance; ``dense_time_margin`` is the smallest distance from the
 tube's overall bounds to a finite bound of the safe set (negative when the tube leaves it).
 The tubes give outer bounds only (no attained values), so a violated instance stays
 undecided; falsification (CORA's ``verify``, inner approximations)
@@ -210,7 +210,8 @@ def _run(view, ctx, tool):
             f"time {tube.info.get('time_s', float('nan')):.3g} s",
             "the tube covers every time and every input signal in U (the source's "
             "question); whole tube in the safe set: " + ("yes" if dense_safe else "no"),
-            "tool result trusted, not checked by ddma; floating point as the tool rounds it",
+            "sound by the method's published result; the tool's output is used as returned "
+            "(implementation and rounding trusted)",
         ),
     )
 

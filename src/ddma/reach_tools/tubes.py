@@ -28,13 +28,15 @@ output directions: support functions), as an :class:`OutputTube`.
   discretisation for dense time (``Forward``); the values are the support functions of the
   flowpipe's sets in those directions.
 
-The tools' results are trusted, not checked by ddma (assumption
-``outside_tool_reachability``, never certified). :meth:`OutputTube.at_instants` turns a tube
-into bounds at sampling instants (the hull of every set whose time interval contains the
-instant), so a tube answers the comparison's ``output_verification`` task; as the tube
-covers every time and every input signal in :math:`U`, those bounds contain the sampled
-system's range [elementary: a zero-order-hold input is one of the signals, and every instant
-lies in some interval], and a tube inside the safe set proves the continuous-time instance.
+Both methods are sound over-approximations by their published results (see
+:func:`tube_assumption`); ddma uses the tools' output as returned (assumption
+``outside_tool_reachability``, certified, with the remaining trust stated).
+:meth:`OutputTube.at_instants` turns a tube into bounds at sampling instants (the hull of
+every set whose time interval contains the instant), so a tube answers the comparison's
+``output_verification`` task; as the tube covers every time and every input signal in
+:math:`U`, those bounds contain the sampled system's range [elementary: a zero-order-hold
+input is one of the signals, and every instant lies in some interval], and a tube inside the
+safe set proves the continuous-time instance.
 
 Transport: CORA through MATLAB (the Engine for Python, else ``matlab -batch``, as
 :class:`~ddma.reach_tools.CORAOracle`; on GitHub Actions through ddma's file protocol,
@@ -400,9 +402,34 @@ def juliareach_linear_tube(
     return _with_feedthrough(tube, D, U)
 
 
+#: the published soundness result of each tool's method, and the steps ddma found no
+#: published statement for
+SOUNDNESS = {
+    "CORA": (
+        "[wetzlinger2023fully], Secs. III-IV: the outer approximation contains the exact "
+        "reachable set (Def. 7), with the error terms of Sec. IV-A and the tuning of Alg. 2; "
+        "the uncertain input varies in time around a constant offset, and CORA moves the "
+        "centre of U into that offset",
+        (),
+    ),
+    "JuliaReach": (
+        "[leguernic2010reachability], Thm. 1 (the sets Omega_i of Eqs. (2), (5) contain the "
+        "reachable set on [i delta, (i+1) delta] for every input signal in U) and Prop. 4 / "
+        "Alg. 1 (their support functions)",
+        (
+            "that ReachabilityAnalysis.jl's default discretisation (Forward) builds exactly the "
+            "Omega_i of Thm. 1 (the tool documents it as its dense-time model)",
+        ),
+    ),
+}
+
+
 def tube_assumption(tool: str, options: dict) -> Assumption:
-    """The uncertified assumption a tube rests on: the tool's sets contain every output of
-    the continuous-time system for every input signal with values in ``U``."""
+    """What a tube rests on: the tool's sound over-approximation (the published soundness
+    result of its method, :data:`SOUNDNESS`), with the trust that remains stated: the
+    matrices given to the tool are the model's, the tool's implementation and its
+    floating-point rounding, and its output, which ddma uses as returned. Certified (a sound
+    method, as ddma's own model-based methods), as for the successor oracles."""
     what = (
         "linearSys reach, automated tuning (linAlg adaptive), interval hulls of the "
         "time-interval output sets"
@@ -410,15 +437,22 @@ def tube_assumption(tool: str, options: dict) -> Assumption:
         else "LGG09 support functions in the output directions, dense time (default "
         "discretisation Forward)"
     )
+    sound, gaps = SOUNDNESS[tool]
+    unsourced = (
+        "; no published soundness statement found by ddma for: " + "; ".join(gaps) if gaps else ""
+    )
     return Assumption(
         "outside_tool_reachability",
         statement=(
             f"{tool}: {what}; on each of its time intervals the tube contains y(t) of "
             "x' = A x + B u, y = C x for every x(0) in X0 and every input signal with values "
-            "in U (time-varying inputs, as in the ARCH-COMP linear 'F' instances; result of "
-            "the tool, trusted: ddma does not check it; floating point as the tool rounds it)"
+            "in U (time-varying inputs, as in the ARCH-COMP linear 'F' instances). Sound by "
+            f"the method's published result: {sound}{unsourced}. Trusted: the matrices given "
+            "to the tool are the model's (sent by ddma from the entry), the tool's "
+            "implementation and its floating-point rounding, and its output, which ddma uses "
+            "as returned (no recomputation)"
         ),
         parameters={"tool": tool, **dict(options)},
-        certified=False,
+        certified=True,
         source=(CORA_TUBE_SOURCES if tool == "CORA" else JULIAREACH_TUBE_SOURCES)[1],
     )
