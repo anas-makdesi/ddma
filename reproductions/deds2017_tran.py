@@ -211,8 +211,10 @@ def part1_2():
             j = np.arange(k + 1, sysm.n_x + 1)
             e2 = 2 * np.sum((2 * j - 1) * bt.hsv[k:])  # with ||u||_inf = 1, as in Table 4
             lam = 2 * np.sum((4 * j - 3) * bt.hsv[k:])  # Lam and Anderson 1992, Cor. 3.1
-            line = f"  {name:8s} k={k:2d}  e2 = {e2:.3g} (reported {rep:.2g}; "
-            line += f"with Lam-Anderson's 4j - 3: {lam:.3g})"
+            # two digits, as reported: the PDE values sum Hankel singular values near rounding
+            # level, whose third digit differs between LAPACK builds
+            line = f"  {name:8s} k={k:2d}  e2 = {e2:.2g} (reported {rep:.2g}; "
+            line += f"with Lam-Anderson's 4j - 3: {lam:.2g})"
             try:
                 e1 = tran2017_bound(bt, X0, U).initial_part
                 sq = e1 * e1 / float(np.linalg.norm(_xbar_sup(bt, X0)))
