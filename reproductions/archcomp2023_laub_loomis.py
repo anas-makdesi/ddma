@@ -100,9 +100,14 @@ def width_x4(oracle, W: float):
 
 
 def check(tool: str, W: float, width: float) -> str:
+    """Ratio to Table 4 and its verdict: within [0.5, 2] for CORA (same measure: time-point
+    set); at most 2 for JuliaReach (Table 4 measures a time interval, ddma a time point, so a
+    smaller width is expected)."""
     ref = TABLE4[tool][W]
     r = width / ref
-    return f"ratio {r:.2f} " + ("ok" if RATIO[0] <= r <= RATIO[1] else "OUTSIDE [0.5, 2]")
+    lo = 0.0 if tool == "JuliaReach" else RATIO[0]
+    span = f"[{lo:g}, {RATIO[1]:g}]"
+    return f"ratio {r:.2f} " + ("ok" if lo <= r <= RATIO[1] else f"OUTSIDE {span}")
 
 
 def main(argv=None) -> int:
@@ -137,8 +142,9 @@ def main(argv=None) -> int:
         else:
             for W in a.cases:
                 for label, c7 in (("package", 1.6), ("spec", 1.5)):
+                    # warm-up on its own oracle (compiles; Table 4 times exclude compilation)
+                    width_x4(JuliaReachOracle(laub_loomis(c7), T, options=juliareach_options(W)), W)
                     o = JuliaReachOracle(laub_loomis(c7), T, options=juliareach_options(W))
-                    width_x4(o, W)  # compile once (Table 4 times exclude compilation)
                     w, dt, *_ = width_x4(o, W)
                     if o.failures:
                         print(f"JuliaReach W={W:g} {label}: FAILED ({o.last_errors})")

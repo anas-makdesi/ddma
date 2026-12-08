@@ -124,6 +124,17 @@ def cora_available() -> bool:
     return _backend() is not None
 
 
+def _doubles(options) -> dict:
+    """Options for the engine with numbers as doubles (the engine would pass Python ints as
+    MATLAB int64; the JSON path gives doubles)."""
+    out = {}
+    for k, v in dict(options).items():
+        if isinstance(v, (int, np.integer)) and not isinstance(v, bool):
+            v = float(v)
+        out[k] = v
+    return out
+
+
 class _EngineSession:
     """Calls ``ddma_cora_box_images`` in the shared MATLAB session."""
 
@@ -137,7 +148,7 @@ class _EngineSession:
 
         ylo, yhi, ok, msg = eng.ddma_cora_box_images(
             name, fun, float(n), float(m), mat(lo), mat(hi), mat(ulo), mat(uhi),
-            float(tau), dict(options), nargout=4,
+            float(tau), _doubles(options), nargout=4,
         )  # fmt: skip
         return (
             np.asarray(ylo, float).reshape(-1, n),

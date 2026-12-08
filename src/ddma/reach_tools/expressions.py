@@ -171,10 +171,16 @@ class VectorFieldExpression:
         """:math:`f(x, u, w)` for rows ``x`` (K, n_x), ``u`` (K, n_u), ``w`` (K, n_w)."""
         x = np.atleast_2d(np.asarray(x, float))
         K = x.shape[0]
-        u = np.zeros((K, 0)) if u is None else np.broadcast_to(np.asarray(u, float), (K, self.n_u))
-        w = np.zeros((K, 0)) if w is None else np.broadcast_to(np.asarray(w, float), (K, self.n_w))
-        if self.n_w and w.shape[1] == 0:
-            w = np.zeros((K, self.n_w))
+        u = (
+            np.zeros((K, self.n_u))
+            if u is None
+            else np.broadcast_to(np.asarray(u, float), (K, self.n_u))
+        )
+        w = (
+            np.zeros((K, self.n_w))
+            if w is None
+            else np.broadcast_to(np.asarray(w, float), (K, self.n_w))
+        )
         cols = [np.broadcast_to(_eval(t, x, u, w), (K,)) for t in self._trees]
         return np.stack(cols, axis=1).astype(float)
 

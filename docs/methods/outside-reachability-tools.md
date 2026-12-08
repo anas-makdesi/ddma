@@ -111,8 +111,9 @@ Results of the first CI run (JuliaReach, W = 0.01; ReachabilityAnalysis.jl 0.33,
 entries (the vector field of `ddma.benchmarks.vehicle_maze` is known as expressions), on the
 grid and input points of `ddma.symbolic.flow_bound` and the continuous-time TIRA methods,
 then the reach-avoid fixed point. The quick preset's grids exceed the pair limit, so in CI
-the methods are reported as not applicable; the workflow runs them on a 5 x 5 x 4 grid of the
-small course. Larger runs belong to the comparison phase (long runs on Anas's Mac).
+the methods are reported as not applicable; the workflow runs the JuliaReach method on a
+5 x 5 x 4 grid of the small course (the CORA method needs a licensed MATLAB called from
+Python, which CI does not have; CI checks CORA's boxes through the file protocol). Larger runs belong to the comparison phase (long runs on Anas's Mac).
 
 ## Known issues
 

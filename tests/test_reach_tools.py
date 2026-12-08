@@ -361,3 +361,29 @@ def test_archcomp2023_laub_loomis_reproduction(tool):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.main(["--tool", tool, "--cases", "0.01"]) == 0
+
+
+def test_juliareach_defines_again_after_restart(monkeypatch):
+    from ddma.reach_tools import juliareach as jl_mod
+
+    sessions = [FakeJulia(), FakeJulia()]
+    current = [sessions[0]]
+    monkeypatch.setattr(jl_mod, "_session", lambda: current[0])
+    o = JuliaReachOracle(LIN, 0.5)
+    o.box_image([[0.0]], [[1.0]], [[0.0]])
+    current[0] = sessions[1]  # the Julia process was restarted
+    o.box_image([[0.0]], [[1.0]], [[0.0]])
+    assert [r["cmd"] for r in sessions[1].requests] == ["define", "boxes"]
+
+
+def test_expression_without_inputs_given():
+    f = VectorFieldExpression(("-x1 + u1 + w1",), n_u=1, n_w=1)
+    np.testing.assert_allclose(f(np.ones((3, 1))), -np.ones((3, 1)))
+
+
+def test_cora_engine_options_are_doubles():
+    from ddma.reach_tools.cora import _doubles
+
+    d = _doubles({"alg": "lin", "taylorTerms": 4, "timeStep": 0.01, "flag": True})
+    assert d == {"alg": "lin", "taylorTerms": 4.0, "timeStep": 0.01, "flag": True}
+    assert isinstance(d["taylorTerms"], float) and d["flag"] is True

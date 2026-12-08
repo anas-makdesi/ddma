@@ -98,11 +98,15 @@ def juliareach_available() -> bool:
 def setup_juliareach(project: str | None = None) -> None:
     """Add ReachabilityAnalysis.jl and JSON.jl to the Julia environment ``project`` (default
     ``DDMA_JULIA_PROJECT`` or Julia's default environment), with the versions ddma was
-    tested with (ReachabilityAnalysis 0.33, as in ddma's ``julia/Project.toml``)."""
+    tested with (ReachabilityAnalysis 0.33, as in ddma's ``julia/Project.toml``). A given
+    ``project`` is also set as ``DDMA_JULIA_PROJECT`` for this Python process, so the
+    oracles use it."""
     exe = _julia()
     if exe is None:
         raise JuliaReachError("no Julia executable found (install Julia or set DDMA_JULIA)")
-    args = [f"--project={project}"] if project else _project_args()
+    if project:
+        os.environ["DDMA_JULIA_PROJECT"] = str(project)
+    args = _project_args()
     code = (
         'using Pkg; Pkg.add([PackageSpec(name="JSON"), '
         'PackageSpec(name="ReachabilityAnalysis", version="0.33")]); Pkg.precompile()'
@@ -209,8 +213,9 @@ class JuliaReachOracle(ToolOracle):
         self.batch = int(batch)
         self.taylorize = bool(taylorize)
         self._session_obj = session
-        self._fname = f"ddma_f_{field.key}"
-        self._defined = False
+        self._fname = f"ddma_f_{field.key}" + ("" if self.taylorize else "_plain")
+        self._defined_in = None  # the session the field was defined in
+        self.last_errors: list = []
         self.name = f"JuliaReach TMJets (tau = {self.tau:g})"
         self.constant_disturbance = bool(constant_disturbance)
         if not self.constant_disturbance:
@@ -224,9 +229,8 @@ class JuliaReachOracle(ToolOracle):
                 "to be the disturbance model)"
             )
 
-    def _ask(self, request):
-        s = self._session_obj if self._session_obj is not None else _session()
-        return s.ask(request)
+    def _current(self):
+        return self._session_obj if self._session_obj is not None else _session()
 
     def parameters(self) -> dict:
         """TMJets settings."""
@@ -234,8 +238,9 @@ class JuliaReachOracle(ToolOracle):
 
     def _compute(self, lo, hi, uw_lo, uw_hi):
         N = lo.shape[1] + uw_lo.shape[1]
-        if not self._defined:
-            self._ask(
+        sess = self._current()
+        if self._defined_in is not sess:  # first call, or a new Julia process after a restart
+            sess.ask(
                 {
                     "cmd": "define",
                     "name": self._fname,
@@ -244,12 +249,12 @@ class JuliaReachOracle(ToolOracle):
                     "taylorize": self.taylorize,
                 }
             )
-            self._defined = True
+            self._defined_in = sess
         zlo, zhi = np.hstack([lo, uw_lo]), np.hstack([hi, uw_hi])
         n = lo.shape[1]
         outs_lo, outs_hi, outs_ok = [], [], []
         for s in range(0, len(zlo), self.batch):
-            a = self._ask(
+            a = sess.ask(
                 {
                     "cmd": "boxes",
                     "name": self._fname,
@@ -263,5 +268,6 @@ class JuliaReachOracle(ToolOracle):
             outs_lo.append(np.asarray(a["lo"], float).reshape(-1, n))
             outs_hi.append(np.asarray(a["hi"], float).reshape(-1, n))
             outs_ok.append(np.asarray(a["ok"], bool))
-            self.last_errors = list(a.get("errors", []))
+            if a.get("errors"):
+                self.last_errors = list(a["errors"])
         return np.vstack(outs_lo), np.vstack(outs_hi), np.concatenate(outs_ok)

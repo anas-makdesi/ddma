@@ -72,6 +72,8 @@ def oracle_from_system(system, tool: str, tau: float, *, field=None, check_box=N
         U = system.input_space
         kwd = {}
         if field.n_w:
+            if W is None:
+                raise ValueError("the system has a disturbance input but no disturbance box")
             kwd = {"w_lo": W.lo, "w_hi": W.hi}
         err = field.check(
             system.vector_field, check_box.lo, check_box.hi, u_lo=U.lo, u_hi=U.hi, **kwd
