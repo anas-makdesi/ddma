@@ -29,6 +29,7 @@ __all__ = [
     "OutputMatch",
     "Equal",
     "OutputInclusion",
+    "Distance",
     "Witness",
     "FunctionalWitness",
     "Identity",
@@ -190,6 +191,44 @@ class OutputInclusion:
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
         return {"type": "output_match", "name": self.name}
+
+
+@dataclass(frozen=True)
+class Distance:
+    """The outputs are within the precision of each other: :math:`|y_{c,i} - y_{a,i}| \\le
+    \\varepsilon_i` for every output when :math:`\\varepsilon` is a vector (the per-output
+    error bound of Tran et al. 2017, Def. 3; equivalently the metric
+    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 [elementary]), and
+    :math:`\\|y_c - y_a\\| \\le \\varepsilon` in the norm ``norm`` (``"inf"`` or ``"2"``)
+    when it is a scalar: condition 2 of an approximate (bi)simulation relation,
+    :math:`d(H_a(x_a), H_b(x_b)) \\le \\varepsilon` (Tabuada 2009, Def. 9.2, 9.5, with the
+    metric of ``norm``). Allows :math:`\\varepsilon > 0`; with :math:`\\varepsilon = 0` it is
+    :class:`Equal`."""
+
+    norm: str = "inf"
+    name: str = field(default="distance", init=False)
+
+    def __post_init__(self):
+        if self.norm not in ("inf", "2"):
+            raise ValueError("norm must be 'inf' or '2'")
+
+    def matches(self, y_left, y_right, precision: Precision | None = None) -> bool:
+        """True when the two outputs are within ``precision.epsilon`` (componentwise for a
+        vector epsilon, in the norm ``norm`` for a scalar)."""
+        d = np.asarray(y_left, dtype=float).reshape(-1) - np.asarray(y_right, dtype=float).reshape(
+            -1
+        )
+        eps = np.asarray(0.0 if precision is None else precision.epsilon, dtype=float)
+        if eps.ndim:
+            if eps.shape != d.shape:
+                raise ValueError(f"epsilon has shape {eps.shape}, the outputs {d.shape}")
+            return bool(np.all(np.abs(d) <= eps))
+        size = np.max(np.abs(d), initial=0.0) if self.norm == "inf" else np.linalg.norm(d)
+        return bool(size <= float(eps))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "output_match", "name": self.name, "norm": self.norm}
 
 
 # ----------------------------------------------------------------------------- witnesses

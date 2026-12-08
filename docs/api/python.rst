@@ -172,6 +172,23 @@ data-driven methods; see :doc:`../methods/bound-estimators`.
 .. autofunction:: ddma.bound_estimators.matching_pairs
 .. autofunction:: ddma.bound_estimators.near_pairs
 
+Reduced-order models (``ddma.reduction``)
+-----------------------------------------
+
+Balanced truncation with a peak error bound, related by an approximate bisimulation (Tran
+et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
+
+.. automodule:: ddma.reduction
+   :no-members:
+
+.. autofunction:: ddma.reduction.balanced_truncation
+.. autoclass:: ddma.reduction.BalancedTruncation
+   :members: pairing, error_system, peak_error_bound, as_abstraction, continuous
+.. autofunction:: ddma.reduction.peak_error_bound
+.. autofunction:: ddma.reduction.tran2017_bound
+.. autoclass:: ddma.reduction.PeakErrorBound
+.. autofunction:: ddma.reduction.hankel_singular_values
+
 .. currentmodule:: ddma
 
 Synthesis and closed loop
