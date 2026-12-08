@@ -289,3 +289,30 @@ def test_reproduction_simulation_e2_is_exceeded(repro):
     worst, inputs = repro.worst_error_ct(bt, U, 0.05, 100.0)
     assert worst[0] > 1.5 * 2.5e-4
     assert repro.replay(bt, inputs[0], 0.05)[0] == pytest.approx(worst[0], rel=1e-6)
+
+
+def test_as_abstraction_enforces_r0030_hypotheses():
+    """Inputs restricted to U, initial sets X0 and W^T X0, unbounded state space."""
+    from ddma.reduction import BoxImage
+
+    sysm = _dt_system(6)
+    bt = balanced_truncation(sysm, 4)
+    X0 = Box(np.full(8, -0.1), np.full(8, 0.1))
+    U = Box(np.full(2, -0.5), np.full(2, 0.5))
+    ab = bt.as_abstraction(X0, U)
+    assert ab.concrete.input_space is U and ab.abstract.input_space is U
+    assert ab.concrete.initial is X0
+    init = ab.abstract.initial
+    assert isinstance(init, BoxImage) and init.dim == 4
+    x0 = np.full(8, 0.05)
+    assert init.contains(bt.pairing(x0))
+    assert not init.contains(bt.pairing(x0) + 10 * init.box_hull().hi)
+    bounded = LinearSystem(
+        A=sysm.A, B=sysm.B, C=sysm.C, state_space=Box(-np.ones(8), np.ones(8)),
+        input_space=sysm.input_space,
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="R\\^n"):
+        balanced_truncation(bounded, 4).as_abstraction(X0, U)
+    ct = balanced_truncation(_ct_system(), 3).as_abstraction()
+    l1 = [a for a in ct.all_assumptions() if a.name == "l1_impulse_bound"]
+    assert l1 and not l1[0].certified

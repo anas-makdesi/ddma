@@ -195,13 +195,15 @@ class OutputInclusion:
 
 @dataclass(frozen=True)
 class Distance:
-    """The outputs are within the precision of each other: :math:`|y_c - y_a| \\le
-    \\varepsilon` componentwise when :math:`\\varepsilon` is a vector (as in Saoud et al.
-    2026, Def. 3), and :math:`\\|y_c - y_a\\| \\le \\varepsilon` in the norm ``norm``
-    (``"inf"`` or ``"2"``) when it is a scalar: condition 2 of an approximate (bi)simulation
-    relation, :math:`d(H_a(x_a), H_b(x_b)) \\le \\varepsilon` (Tabuada 2009, Def. 9.2, 9.5,
-    with the metric of ``norm``). Allows :math:`\\varepsilon > 0`; with
-    :math:`\\varepsilon = 0` it is :class:`Equal`."""
+    """The outputs are within the precision of each other: :math:`|y_{c,i} - y_{a,i}| \\le
+    \\varepsilon_i` for every output when :math:`\\varepsilon` is a vector (the per-output
+    error bound of Tran et al. 2017, Def. 3; equivalently the metric
+    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 [elementary]), and
+    :math:`\\|y_c - y_a\\| \\le \\varepsilon` in the norm ``norm`` (``"inf"`` or ``"2"``)
+    when it is a scalar: condition 2 of an approximate (bi)simulation relation,
+    :math:`d(H_a(x_a), H_b(x_b)) \\le \\varepsilon` (Tabuada 2009, Def. 9.2, 9.5, with the
+    metric of ``norm``). Allows :math:`\\varepsilon > 0`; with :math:`\\varepsilon = 0` it is
+    :class:`Equal`."""
 
     norm: str = "inf"
     name: str = field(default="distance", init=False)

@@ -21,19 +21,19 @@ Table 4, recomputed with ``ddma.reduction``.
 
 3. **The simulation-based e2 (Table 4 "mixed bound", after Han and Krogh 2004) is not an
    upper bound.** For the input box U of Table 3 and x(0) = 0, the output error at a time T
-   is maximised over inputs held constant on steps of length h by u = c +/- r following the
+   (T = 20 s, the paper's verification horizon t_f) is maximised over inputs held constant
+   on steps of length h by u = c +/- r following the
    sign of the sampled error impulse response (exact for that input class). The script
-   prints that worst error next to the reported e2: it is larger on every benchmark (up to
-   about 14 times on the ISS), except one output of the ISS at k = 25, and for the ISS it
-   is also larger than the bound delta = 1e-3 (0.44, 0.28, 0.30) used in the paper's ISS
-   safety verification. One input
-   is replayed by simulating the full and the reduced system separately. (literature
-   errata)
+   prints that worst error next to the reported e2: it is larger for the building, the FOM
+   and the ISS at k = 10 (up to about 8 times; at k = 25 on the first ISS output only), and
+   for the ISS it is also larger than the bound (the paper's delta = 1e-3 times
+   0.44, 0.28, 0.30) used in its ISS safety verification. One input is replayed by
+   simulating the full and the reduced system separately. (literature errata)
 
 4. **ddma's sound alternative**, in discrete time: the building model sampled at 0.1 s
    (exact zero-order hold), reduced to k = 6, 15, 25, with X0 and U of Table 3 and
    ``peak_error_bound(method="exact_sum")``; compared with the worst error reached by the
-   explicit worst-case input (the bound is within 12 % of it). These numbers hold at the
+   explicit worst-case input (the bound is at most 14 % above it). These numbers hold at the
    sampling times for inputs held constant between them, a different setting from Table 4.
 
 Run:  python reproductions/deds2017_tran.py [--quick]   (about 1 min; --quick skips the FOM
@@ -228,8 +228,9 @@ def _xbar_sup(bt, X0):
     return np.abs(M @ cx) + np.abs(M) @ rx
 
 
-#: step and horizon of the worst-case search per benchmark (inputs held on steps of h)
-SEARCH = {"building": (0.01, 200.0), "iss": (0.01, 200.0), "fom": (2e-4, 20.0)}
+#: step and horizon of the worst-case search per benchmark (inputs held on steps of h); the
+#: horizon is the paper's t_f = 20 s (Sec. 6), the time over which it verifies safety
+SEARCH = {"building": (0.01, 20.0), "iss": (0.01, 20.0), "fom": (2e-4, 20.0)}
 
 
 def part3(quick=False):

@@ -17,15 +17,15 @@ Table 4, theoretical bound (Theorems 1 and 3)
   fom      sigma_n / sigma_1 = below 1e-12
 
 Table 4, simulation-based e2 vs the error reached by a worst-case input (x0 = 0)
-  building k=25  worst error (7.5e-05) vs reported e2 (6.2e-05): (1.2) times
-  building k=15  worst error (0.00056) vs reported e2 (0.00044): (1.3) times
-  building k= 6  worst error (0.00049) vs reported e2 (0.00025): (2) times
-  iss      k=25  worst error (0.0001, 0.00092, 6.2e-05) vs reported e2 (2.1e-05, 0.001, 4.6e-05): (4.8, 0.92, 1.3) times
-  iss      k=10  worst error (0.00034, 0.00055, 0.00056) vs reported e2 (2.4e-05, 5.6e-05, 9e-05): (14, 9.8, 6.2) times
+  building k=25  worst error (7.4e-05) vs reported e2 (6.2e-05): (1.2) times
+  building k=15  worst error (0.00054) vs reported e2 (0.00044): (1.2) times
+  building k= 6  worst error (0.00048) vs reported e2 (0.00025): (1.9) times
+  iss      k=25  worst error (4.5e-05, 0.00027, 1.9e-05) vs reported e2 (2.1e-05, 0.001, 4.6e-05): (2.2, 0.27, 0.42) times
+  iss      k=10  worst error (0.00017, 0.00044, 0.0004) vs reported e2 (2.4e-05, 5.6e-05, 9e-05): (7.1, 7.8, 4.4) times
   fom      k=20  worst error (1.9e-06) vs reported e2 (2.7e-07): (6.9) times
   fom      k=15  worst error (0.0012) vs reported e2 (0.00021): (5.5) times
   fom      k=10  worst error (0.37) vs reported e2 (0.1): (3.7) times
-  ISS k=10, output 2, input replayed on the two systems: |y - y_r| = 0.000546 at T (closed form 0.000546)
+  ISS k=10, output 2, input replayed on the two systems: |y - y_r| = 0.000437 at T (closed form 0.000437)
   ISS case study bound delta = (0.00044, 0.00028, 0.0003): exceeded on outputs [2, 3]
 
 ddma exact-sum bound, building sampled at <t> (exact ZOH), X0 and U of Table 3

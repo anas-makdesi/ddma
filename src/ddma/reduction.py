@@ -43,7 +43,7 @@ computed in double precision): every guarantee lists this as an uncertified assu
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -63,6 +63,7 @@ __all__ = [
     "peak_error_bound",
     "tran2017_bound",
     "hankel_singular_values",
+    "BoxImage",
 ]
 
 TRAN = "tran2017order"
@@ -122,6 +123,50 @@ def hankel_singular_values(system) -> np.ndarray:
     return la.svd(_factor(Q).T @ _factor(P), compute_uv=False)
 
 
+@dataclass(frozen=True, eq=False)
+class BoxImage:
+    """The image :math:`\\{G x : x \\in X_0\\}` of a box under a matrix :math:`G`
+    (:math:`k \\times n`): the abstract initial set :math:`W^\\top X_0` of a reduced model.
+    Capabilities: ``dim``, ``contains`` (a linear feasibility problem), ``box_hull``,
+    ``sample``."""
+
+    G: np.ndarray
+    box: Box
+
+    @property
+    def dim(self) -> int:
+        """The dimension k."""
+        return int(self.G.shape[0])
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the image (interval arithmetic, exact for one matrix)."""
+        c, r = (self.box.lo + self.box.hi) / 2, (self.box.hi - self.box.lo) / 2
+        mid, rad = self.G @ c, np.abs(self.G) @ r
+        return Box(mid - rad, mid + rad)
+
+    def contains(self, x, tol: float = 1e-9):
+        """Whether ``x`` (or each row) is :math:`G x_0` for some :math:`x_0` in the box."""
+        from scipy.optimize import linprog
+
+        X = np.atleast_2d(np.asarray(x, dtype=float))
+        out = []
+        for row in X:
+            res = linprog(
+                np.zeros(self.G.shape[1]), A_eq=self.G, b_eq=row,
+                bounds=list(zip(self.box.lo, self.box.hi)), method="highs",
+            )  # fmt: skip
+            out.append(bool(res.status == 0 and np.allclose(self.G @ res.x, row, atol=tol)))
+        return out[0] if np.ndim(x) == 1 else np.array(out)
+
+    def sample(self, rng, n: int):
+        """``n`` images of uniform points of the box."""
+        return self.box.sample(rng, n) @ self.G.T
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "box_image", "G": self.G.tolist(), "box": self.box.to_dict()}
+
+
 # ----------------------------------------------------------------------------- reduction
 
 
@@ -150,6 +195,7 @@ class PeakErrorBound:
     sources: tuple = ()
     results: tuple = ()
     note: str = ""
+    assumptions: tuple = ()
 
     def to_dict(self) -> dict:
         """Plain-data form."""
@@ -227,6 +273,17 @@ class BalancedTruncation:
         """
         if bound is None:
             bound = self.peak_error_bound(X0, U, **options)
+        ss = self.concrete.state_space
+        if hasattr(ss, "lo") and (np.any(np.isfinite(ss.lo)) or np.any(np.isfinite(ss.hi))):
+            raise ValueError(
+                "the concrete state space must be all of R^n: R-0030 needs every input enabled "
+                "in every state, which a bounded state space does not give"
+            )
+        # the two systems as the relation sees them: inputs in U, X0 and its image W^T X0
+        concrete = replace(self.concrete, input_space=bound.U, initial=bound.X0)
+        reduced = replace(
+            self.reduced, input_space=bound.U, initial=BoxImage(self.W.T.copy(), bound.X0)
+        )
         relation = Relation(
             "simulation",
             left="concrete",
@@ -264,7 +321,7 @@ class BalancedTruncation:
                 "time": "continuous" if self.continuous else "discrete",
             },
         )
-        return Abstraction(self.concrete, self.reduced, relation, (g_rel, g_err), method)
+        return Abstraction(concrete, reduced, relation, (g_rel, g_err), method)
 
 
 def _assumptions(bt: BalancedTruncation, bound: PeakErrorBound) -> tuple:
@@ -293,6 +350,7 @@ def _assumptions(bt: BalancedTruncation, bound: PeakErrorBound) -> tuple:
             certified=False,
         ),
     ]
+    out.extend(bound.assumptions)
     if bt.continuous:
         out.append(
             Assumption(
@@ -569,6 +627,16 @@ def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:
         U=U,
         sources=(Citation(TRAN, "Thm. 1 (corrected: square root), Thm. 3, eq. (4)"),),
         note=note,
+        assumptions=(
+            Assumption(
+                "l1_impulse_bound",
+                "the impulse-response bound ||g - g_r||_1 <= 2 sum_{j>k} (2j - 1) sigma_j "
+                "behind Thm. 3, quoted by Tran et al. from Obinata and Anderson; its source "
+                "(constant, MIMO matrix norm) was not read by ddma",
+                certified=False,
+                source=Citation(TRAN, "Thm. 3 and its proof"),
+            ),
+        ),
     )
 
 

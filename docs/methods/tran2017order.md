@@ -43,9 +43,12 @@ the singular value decomposition $L_o^\top L_c = U \Sigma Z^\top$,
 $$W = L_o U_k \Sigma_k^{-1/2}, \quad V = L_c Z_k \Sigma_k^{-1/2}, \quad
 A_r = W^\top A V,\ B_r = W^\top B,\ C_r = C V,\ x_r(0) = W^\top x(0).$$
 
-$W^\top$ and $V$ are the first $k$ rows of a balancing transformation and the first $k$ columns
-of its inverse ($W^\top V = I$), so this is eq. (2) up to the signs of the states, and it needs
-no full-rank Gramians **[elementary]**. In continuous time the reduced Gramians are both
+$W^\top V = I$, and when the Gramians are nonsingular $W^\top$ and $V$ are the first $k$ rows of
+a balancing transformation and the first $k$ columns of its inverse, so this is eq. (2) up to
+the signs of the states (when $\sigma_1, \dots, \sigma_k$ are distinct; otherwise up to an
+orthogonal change of the states of each repeated value) **[elementary]**. The formulas need no
+full-rank Gramians, but with singular Gramians there is no full balancing transformation to
+compare with. In continuous time the reduced Gramians are both
 $\Sigma_k$ (leading blocks of the balanced Lyapunov equations) [elementary; tested]. In discrete
 time ddma uses the discrete Lyapunov equations $A W_c A^\top - W_c + B B^\top = 0$, and so on;
 no a priori property of discrete-time balanced truncation is used: stability of the reduced
@@ -74,7 +77,14 @@ an $\varepsilon$-approximate simulation from $T_c$ to $T_a$ with the same input 
 its inverse an $\varepsilon$-approximate simulation back (so the systems are approximately
 bisimilar; abstract initial set $W^\top X_0$, onto by definition), and an $\varepsilon$-approximate
 alternating simulation from $T_a$ to $T_c$ (the concrete input chosen equal to the abstract
-one). The relation is not computable as a set: the record has `witness=None`. In ddma:
+one). R-0030 is stated with a metric; the componentwise bound is the metric
+$\max_i |y_i - y'_i| / \varepsilon_i$ with precision 1 (the precision function of R-0030 allows
+it) [elementary]. Its hypotheses are enforced on the records the abstraction holds: the concrete
+state space must be all of $\mathbb R^n$ (every input enabled everywhere), both systems get the
+input set $U$, and the initial sets $X_0$ and $W^\top X_0$ ({class}`~ddma.reduction.BoxImage`).
+The relation is not computable as a set: the record has `witness=None`. With a feedthrough
+$D \ne 0$ the output depends on the input, so the outputs compared are $y = Cx + Du$ and
+$y_r = C_r x_r + D u$ under the shared input. In ddma:
 `Relation("simulation", left="concrete", output_match=Distance(), precision=Precision(eps),
 interface=SameInput(), two_sided=True)`, with guarantees citing [tran2017order] and R-0030
 (status `new_unproven` in code until R-0030 is published).
@@ -110,7 +120,11 @@ $\varepsilon_i = e_{1,i} + e_2$ (eq. (4)):
   \|u\|_\infty$, the impulse-response ($L_1$) bound of balanced truncation quoted from Obinata
   and Anderson (not read by ddma). The source does not say which vector norm $\|u\|_\infty$
   uses; ddma takes the largest Euclidean norm of a point of $U$ (at least the largest entry,
-  so conservative). Table 4 used 1 for all benchmarks.
+  so conservative if the bound is read with the largest entry; if it is meant for another
+  vector norm this choice may not be). Table 4 used 1 for all benchmarks. The constant, the
+  index form and the matrix norm of the underlying $L_1$ bound (Lam and Anderson 1992; Obinata
+  and Anderson) were not checked at their source: the guarantee lists this as the uncertified
+  assumption `l1_impulse_bound`.
 - **Thm. 1, corrected** (initial-state part): $|e_{1,i}(t)| \le \|\bar C_i\| \sup_{x_0 \in X_0}
   \|\bar x_0\|$ with $\bar x_0 = (H x_0, S H x_0)$ and $\bar C = (C H^{-1}, -C_r)$. The printed
   statement has $\lambda_{max}(\bar C_i^\top \bar C_i) = \|\bar C_i\|^2$ in place of
@@ -142,8 +156,8 @@ constant input}} + \sum_j r_{u,j} \sum_{s \ge 0} |\phi_i(s) \bar B_j|,$$
 and $\varepsilon_i$ is the supremum over $t$ of the first term plus the second. For each fixed $t$
 the first term plus the partial sum $\sum_{s<t}$ is *attained* (choose the corner of $X_0$ and
 the inputs $c_u \pm r_u$ by the signs), so the bound is tight up to the gap between the
-supremum of a sum and a sum of suprema; the reproduction finds it within 12 % of the worst error
-actually reached. The sums run exactly up to a step $K$. For the rest, $P_1$, $P_2$ solve
+supremum of a sum and a sum of suprema; in the reproduction the worst error actually reached is
+88 % to 99.7 % of the bound (the bound is at most 14 % above it). The sums run exactly up to a step $K$. For the rest, $P_1$, $P_2$ solve
 $A^\top P_1 A - P_1 = -I$, $A_r^\top P_2 A_r - P_2 = -I$, $P = \operatorname{diag}(P_1, P_2)$,
 and $\rho$ is the largest generalized eigenvalue of $(\bar A^\top P \bar A, P)$, so
 $\|\bar A z\|_P \le \rho \|z\|_P$ with $\rho < 1$. With the dual norm
@@ -179,11 +193,11 @@ sampled building model.
 |---|---|---|---|
 | Thm. 3, building $k = 25, 15, 6$ | 0.0072, 0.084, 0.21 | 0.00719, 0.0841, 0.211 | reproduced |
 | Thm. 3, ISS $k = 25, 10$ | 0.47, 1.7 | 0.472, 1.66 | reproduced |
-| Thm. 3, PDE $k = 10, 6$ | 2.7e-11, 5.5e-6 | 2.72e-11, 5.49e-6 | reproduced ($k = 20, 30$: $\sigma_k$ at rounding level, refused) |
+| Thm. 3, PDE $k = 10, 6$ | 2.7e-11, 5.5e-6 | 2.72e-11, 5.49e-6 | reproduced for $k = 6$; for $k = 10$ the value is at rounding level (another computation of the same singular values gives 2.2e-11); $k = 20, 30$: $\sigma_k$ numerically zero, refused |
 | Thm. 3, FOM $k = 20, 15, 10$ | 1.1e-5, 0.0065, 2.2 | 1.1e-5, 0.0065, 2.2 | reproduced |
 | Thm. 1, building $k = 25, 15, 6$ | 0.083, 0.078, 0.073 | 0.083, 0.078, 0.073 with the square root; 0.015, 0.013, 0.012 as printed | reproduced with the correction |
-| Thm. 1, ISS, PDE, FOM | | Gramians numerically singular ($\sigma_n/\sigma_1 < 10^{-16}$) | not applicable |
-| simulation $e_2$ ("mixed bound") | e.g. ISS $k = 10$: 2.4e-5, 5.6e-5, 9e-5 | worst error reached: 3.4e-4, 5.5e-4, 5.6e-4 | **not an upper bound** (see Known issues) |
+| Thm. 1, ISS, PDE, FOM | | Gramians numerically singular (smallest computed $\sigma_i$ zero) | not applicable |
+| simulation $e_2$ ("mixed bound") | e.g. ISS $k = 10$: 2.4e-5, 5.6e-5, 9e-5 | worst error reached by $t = 20$ s: 1.7e-4, 4.4e-4, 4.0e-4 | **not an upper bound** (see Known issues) |
 
 The motor-control and helicopter models of Table 4 are not in the benchmark collection and are
 not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched system (Sec. 5).
@@ -192,19 +206,24 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
 
 1. **Thm. 1 statement lacks a square root** (minor; unsound as printed when
    $\|\bar C_i\| < 1$). The proof and Table 4 use the root. ddma implements the corrected form.
-2. **Thm. 1 needs nonsingular Gramians** (minor): for ISS, PDE and FOM the smallest Hankel
-   singular value is below $10^{-16}$ of the largest, so the full balancing $H$ does not exist
-   numerically; Table 4's values there cannot be recomputed.
+2. **Thm. 1 needs nonsingular Gramians** (minor; a hypothesis the benchmarks violate
+   numerically, not an error of the proof): for ISS, PDE and FOM the smallest Hankel singular
+   values are zero in double precision, so the full balancing $H$ does not exist numerically;
+   Table 4's values there cannot be recomputed.
 3. **The simulation-based $e_2$ is not an upper bound (MAJOR).** For $x(0) = 0$ and the input box
    of Table 3, inputs held constant on short steps, switching between the two ends of $U$ by
-   the sign of the sampled error impulse response, reach output errors larger than the reported
-   $e_2$ on every benchmark (building 1.2-2 times; ISS $k = 10$ 6-14 times; FOM 3.7-6.9
-   times); one input was replayed on the two systems separately. For the ISS the error at
-   $x(0) = 0$ exceeds even the bound $\varepsilon = 10^{-3}(0.44, 0.28, 0.30)$ used in the
-   ISS safety verification (outputs 2 and 3), so that verification is not established by the
-   paper's argument. The source's bloating by $(1 + \gamma)$ for numerical error cannot cover
-   factors of this size. Likely cause: the impulse response integrated over too short a horizon
-   or too coarse a grid (not checked).
+   the sign of the sampled error impulse response, reach by $t = 20$ s (the paper's
+   verification horizon) output errors larger than the reported $e_2$: building 1.2-1.9
+   times, ISS $k = 10$ 4.4-7.8 times, FOM 3.7-6.9 times; ISS $k = 25$ only on output 1 (2.2
+   times). One input was replayed on the two systems separately. $e_2$ bounds the zero-state
+   error, so $x(0) = 0$ is the right test. For the ISS the error at $x(0) = 0$ also exceeds the
+   bound $\varepsilon = 10^{-3}(0.44, 0.28, 0.30)$ used in the ISS safety verification on
+   outputs 2 and 3 (from about $t = 15$ s), so that verification is not established by the
+   paper's argument. Covering these factors with the source's bloating $(1 + \gamma)$ would
+   need $\gamma \ge 13$ on the ISS. This assumes the reduced model of eq. (2) (truncation); if
+   the computation used another reduction (for example MATLAB `balred` with DC matching, which
+   is a hypothesis, not stated in the paper), the reported values belong to a different
+   reduced model than the one the paper describes. The cause was not found.
 4. **Prop. 1 states no relation** (minor): fixed by R-0030 (and the relation is on jointly
    reachable pairs with shared inputs).
 5. **Thm. 2** writes $\bar A^\top P + P A$ for $\bar A^\top P + P \bar A$ (typo); Lemma 5 asks a
