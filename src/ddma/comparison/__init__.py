@@ -52,6 +52,7 @@ from . import (  # noqa: F401
     _reduced_control,
     _tasks,
     _verification,
+    _verification_tools,
 )
 from ._core import (
     ACCESS,

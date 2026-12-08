@@ -1,0 +1,279 @@
+"""CORA and JuliaReach as grid-free verifiers on the output-verification track.
+
+Methods (model track, task ``output_verification``):
+
+- ``ddma.reach_tools.cora.tube``: CORA's reach tube of the entry's continuous-time linear
+  system over the whole horizon (``linearSys`` reach, automated tuning,
+  [wetzlinger2023fully], Alg. 2), :func:`ddma.reach_tools.tubes.cora_linear_tube`;
+- ``ddma.reach_tools.juliareach.tube``: JuliaReach's tube (``LGG09`` support functions in the
+  output directions, [leguernic2010reachability]),
+  :func:`ddma.reach_tools.tubes.juliareach_linear_tube`.
+
+The tools answer the source's question, which is harder than the harness's: every input
+signal with values in ``U`` (time-varying) and every time, not only inputs held over a
+sampling period and the sampling instants. The bounds at each instant are the hull of the
+tube's sets whose time interval contains it, so they contain the sampled system's range
+[elementary: a zero-order-hold input is one of the signals and every instant lies in some
+interval] and the harness's soundness check against the exact sampled range applies
+unchanged. ``looseness`` then also counts what the stronger question costs (the tube
+between instants and the larger input class). The extra metric ``proved_safe_dense_time``
+is 1 when the whole tube lies in the safe set, a proof of the source's continuous-time
+instance (trusting the tool); ``dense_time_margin`` is the smallest distance from the
+tube's overall bounds to a finite bound of the safe set (negative when the tube leaves it).
+The tubes give outer bounds only (no attained values), so a violated instance stays
+undecided; falsification (CORA's ``verify``, inner approximations)
+is not wired in yet.
+
+Settings: CORA's error bound is 1 % of the smallest finite bound of the safe output set,
+divided by :math:`\\|C\\|_2` (the tuning bounds the Hausdorff distance in the state space;
+the output error is at most that times :math:`\\|C\\|_2`, [wetzlinger2023fully], Prop. 5).
+JuliaReach's step is the one of its documented ARCH example for the model (building
+:math:`\\delta = 0.004`, space station :math:`6 \\cdot 10^{-4}` with a sparse matrix
+exponential; ReachabilityAnalysis.jl examples "Building" and "International Space Station"),
+else a tenth of the sampling period. Budget options ``cora_error``, ``cora_options``,
+``juliareach_delta``, ``juliareach_options`` override them.
+
+The tools are optional: without MATLAB + CORA or Julia + ReachabilityAnalysis.jl the runs
+are reported as not applicable. They run in GitHub Actions (``outside-tools.yml``).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..core import Citation, Guarantee, LinearSystem, ReachSetInclusion
+from ..core.timedomain import is_continuous_time
+from ..reachability import OutputRange
+from ._builtin import _summary
+from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
+from ._verification import horizon_steps
+
+#: fraction of the smallest finite safe bound used as CORA's output error
+CORA_ERROR_FRACTION = 0.01
+#: JuliaReach step and options per catalogue entry (the tool's documented ARCH examples)
+JULIAREACH_SETTINGS = {
+    "ARCH-BLD": {"delta": 0.004, "options": {}},
+    "ARCH-ISS": {"delta": 6e-4, "options": {"sparse": True, "cache": False}},
+}
+
+
+def _entry(view):
+    from ..benchmarks import get
+
+    try:
+        return get(view.id)
+    except Exception:
+        return None
+
+
+def _applies(view):
+    e = _entry(view)
+    if e is None:
+        return "needs a registered benchmark entry (the tools get its continuous-time system)"
+    s = e.system
+    if not (isinstance(s, LinearSystem) and is_continuous_time(s.time)):
+        return "needs a continuous-time linear system (the tools' linear algorithms)"
+    if getattr(s, "disturbance", None) is not None:
+        return "disturbances are not passed to the tools yet"
+    if getattr(view.time, "period", None) is None:
+        return "needs the sampling period the harness checks at"
+    return None
+
+
+def _available(tool):
+    from ..reach_tools import cora_available, juliareach_available
+    from ..reach_tools.tubes import session_override
+
+    if session_override(tool) is not None:
+        return True
+    return cora_available() if tool == "cora" else juliareach_available()
+
+
+def cora_error(view, C) -> float:
+    """CORA's error bound for an entry (see the module): 1 % of the smallest finite bound
+    of the safe output set over :math:`\\|C\\|_2`."""
+    safe = view.spec.sets["safe_output"]
+    b = np.abs(np.concatenate([safe.lo, safe.hi]))
+    b = b[np.isfinite(b) & (b > 0)]
+    scale = float(b.min()) if b.size else 1.0
+    return CORA_ERROR_FRACTION * scale / max(float(np.linalg.norm(C, 2)), 1e-300)
+
+
+def tube_problem(view, ctx, tool):
+    """``(A, B, C, D, X0, U, T, N, tau, settings)`` of the tube a method asks the tool for:
+    the entry's continuous-time matrices, the view's ``X0`` and ``U``, the horizon
+    :math:`T = N \\tau` of the checked instants and the tool settings. Shared with the
+    GitHub Actions roundtrip so that it sends the same requests."""
+    e = _entry(view)
+    s = e.system
+    A, B, C = (np.asarray(M, float) for M in (s.A, s.B, s.C))
+    D = None if s.D is None else np.asarray(s.D, float)
+    tau = float(view.time.period)
+    N = horizon_steps(view)
+    T = N * tau
+    opts = ctx.budget.options if ctx is not None else {}
+    if tool == "cora":
+        settings = {
+            "error": float(opts.get("cora_error", cora_error(view, C))),
+            "options": dict(opts.get("cora_options", {})),
+        }
+    else:
+        default = JULIAREACH_SETTINGS.get(e.catalogue_id, {"delta": tau / 10, "options": {}})
+        settings = {
+            "delta": float(opts.get("juliareach_delta", default["delta"])),
+            "options": {**default["options"], **dict(opts.get("juliareach_options", {}))},
+        }
+    return A, B, C, D, view.sets["X0"], view.sets["U"], T, N, tau, settings
+
+
+def compute_tube(view, ctx, tool, session=None):
+    """The tool's :class:`~ddma.reach_tools.tubes.OutputTube` for the entry, and ``N``,
+    ``tau``."""
+    from ..reach_tools.tubes import cora_linear_tube, juliareach_linear_tube
+
+    A, B, C, D, X0, U, T, N, tau, st = tube_problem(view, ctx, tool)
+    if tool == "cora":
+        tube = cora_linear_tube(
+            A, B, C, X0, U, T, error=st["error"], D=D, options=st["options"], session=session
+        )
+    else:
+        tube = juliareach_linear_tube(
+            A, B, C, X0, U, T, delta=st["delta"], D=D, options=st["options"], session=session
+        )
+    return tube, N, tau
+
+
+def _run(view, ctx, tool):
+    from ..reach_tools.tubes import (
+        CORA_TUBE_SOURCES,
+        JULIAREACH_TUBE_SOURCES,
+        TubeError,
+        tube_assumption,
+    )
+
+    if not _available(tool):
+        raise NotApplicable(
+            "needs MATLAB with CORA (MATLAB Engine for Python or matlab -batch)"
+            if tool == "cora"
+            else "needs Julia with ReachabilityAnalysis.jl (ddma.reach_tools.setup_juliareach)"
+        )
+    try:
+        tube, N, tau = compute_tube(view, ctx, tool)
+    except TubeError as err:
+        raise NotApplicable(f"the tool gave no tube: {err}") from err
+    times = tau * np.arange(N + 1)
+    lo, hi = tube.at_instants(times)
+    safe = view.spec.sets["safe_output"]
+    olo, ohi = tube.overall()
+    dense_safe = bool(np.all(olo >= safe.lo) and np.all(ohi <= safe.hi))
+    gaps = np.concatenate([olo - safe.lo, safe.hi - ohi])
+    gaps = gaps[np.isfinite(gaps)]
+    margin = float(gaps.min()) if gaps.size else float("inf")
+    name = tube.tool
+    sources = CORA_TUBE_SOURCES if tool == "cora" else JULIAREACH_TUBE_SOURCES
+    g = Guarantee(
+        ReachSetInclusion(horizon=N),
+        assumptions=(tube_assumption(name, tube.info.get("options", {})),),
+        sources=sources,
+        note=f"{name}'s tube over [0, {N * tau:g}] for every input signal in U; bounds at "
+        "each sampling instant = hull of the tube's sets whose time interval contains it, "
+        "so they contain the sampled system's range [elementary: a zero-order-hold input "
+        "is one of the signals]; no attained values (outer bounds only)",
+    )
+    res = OutputRange(
+        lo, hi, guarantee=g, info={"tube": tube, "proved_safe_dense_time": dense_safe}
+    )
+    opts = tube.info.get("options", {})
+    setting = (
+        f"error {opts.get('error', float('nan')):.3g} (state space), linAlg "
+        f"{opts.get('linAlg', '?')}"
+        if tool == "cora"
+        else f"delta {opts.get('delta', float('nan')):g}, sparse {opts.get('sparse')}"
+    )
+    return Outcome(
+        _summary(g),
+        result=res,
+        metrics={
+            "representation_size": tube.n_sets,
+            "proved_safe_dense_time": float(dense_safe),
+            "dense_time_margin": margin,
+            "tool_time_s": tube.info.get("time_s", float("nan")),
+        },
+        representation="sets in the tool's tube",
+        notes=(
+            f"{name} {tube.info.get('version', '?')}: {tube.n_sets} sets; {setting}; tool "
+            f"time {tube.info.get('time_s', float('nan')):.3g} s",
+            "the tube covers every time and every input signal in U (the source's "
+            "question); whole tube in the safe set: " + ("yes" if dense_safe else "no"),
+            "tool result trusted, not checked by ddma; floating point as the tool rounds it",
+        ),
+    )
+
+
+def _complexity(what):
+    return Complexity(
+        (
+            ComplexityStep(
+                "tube",
+                what,
+                None,
+                "the tool's own cost; one run over the whole horizon, no grid",
+            ),
+            ComplexityStep(
+                "instants",
+                "O((K + N) p)",
+                None,
+                "derived: one pass over the K sets per instant range (N instants, p outputs)",
+            ),
+        )
+    )
+
+
+@register(
+    "ddma.reach_tools.cora.tube",
+    task="output_verification",
+    applies=_applies,
+    sources=[
+        Citation("althoff2015introduction", "the CORA toolbox (toolbox paper)"),
+        Citation("wetzlinger2023fully", "Alg. 2, Sec. IV-B (automated tuning); Prop. 5"),
+    ],
+    parameters={
+        "tool": "CORA linearSys reach, linAlg adaptive",
+        "error": f"{CORA_ERROR_FRACTION:g} x smallest finite safe output bound / ||C||_2 "
+        "(option cora_error)",
+    },
+    description="CORA (Althoff) as a grid-free verifier: one reach tube of the "
+    "continuous-time linear system over the horizon (automated tuning, time-varying inputs), "
+    "bounds at the sampling instants from the tube",
+    access="model",
+    complexity=_complexity(
+        "O(K n_x^2 (n_x + order n_x)) for K adaptive steps of zonotopes of the given order"
+    ),
+    version="1",
+)
+def _cora_tube(view, ctx):
+    return _run(view, ctx, "cora")
+
+
+@register(
+    "ddma.reach_tools.juliareach.tube",
+    task="output_verification",
+    applies=_applies,
+    sources=[
+        Citation("bogomolov2019juliareach", "the JuliaReach toolbox (toolbox paper)"),
+        Citation("leguernic2010reachability", "support-function algorithm (LGG09)"),
+    ],
+    parameters={
+        "tool": "JuliaReach LGG09, template directions +-C_i, default discretisation Forward",
+        "delta": "documented ARCH step per model (building 0.004, space station 6e-4), else "
+        "tau / 10 (option juliareach_delta)",
+    },
+    description="JuliaReach (LGG09 support functions) as a grid-free verifier: one reach "
+    "tube of the continuous-time linear system over the horizon in the output directions "
+    "(time-varying inputs), bounds at the sampling instants from the tube",
+    access="model",
+    complexity=_complexity("O((T / delta) 2 p n_x^2) support-function evaluations"),
+    version="1",
+)
+def _juliareach_tube(view, ctx):
+    return _run(view, ctx, "juliareach")
