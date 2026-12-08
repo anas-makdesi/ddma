@@ -55,6 +55,8 @@ def test_registry():
         "acc3d_adhs",
         "acc3d_tac",
         "acc_force_ifac",
+        "bas7_control",
+        "bas7_control_2std",
         "building_bds01",
         "building_bdu01",
         "dcdc_boost",
@@ -78,6 +80,8 @@ def test_registry():
         "vehicle_reach_kazemi",
     ]
     assert benchmarks.ids(tag="linear") == [
+        "bas7_control",
+        "bas7_control_2std",
         "building_bds01",
         "building_bdu01",
         "dcdc_boost",
