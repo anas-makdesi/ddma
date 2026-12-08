@@ -163,6 +163,10 @@ def _ct_applies(view):
         return "needs a componentwise growth bound with its Lipschitz matrix L(u) (Thm. VIII.5)"
     if _vector_field(view) is None:
         return "needs the entry's continuous-time vector field"
+    if _local_bounds_maker(view) is None:
+        # the continuous-time method needs the bounds on the whole embedding box, which can
+        # leave X; L(u) is known to bound the Jacobian everywhere only for the bicycle
+        return "needs Jacobian bounds valid on all of R^n (only the bicycle entries so far)"
     return None
 
 

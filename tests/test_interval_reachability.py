@@ -63,11 +63,16 @@ def test_points_unbounded_both_sides_raises_unless_diagonal():
 
 
 def test_book_eq_4_3_counterexample_is_handled():
-    """F(x) = -x: the book's rule (x_j when L_ij >= 0, and App. A gives L = 0 here) would
-    give the empty interval [-lo, -hi]; the TIRA rule gives [-hi, -lo]."""
-    o = MixedMonotoneReachability(lambda x, u, w: -x, JacobianBounds(-np.eye(2), -np.eye(2)))
-    lo, hi = o.box_image([[0.0, 1.0]], [[1.0, 3.0]])
-    assert np.allclose(lo, [[-1, -3]]) and np.allclose(hi, [[0, -1]])
+    """F(x) = -1.5 x on [0, 1] with bounds [-2, -1]: App. A gives L = 0, the book's rule
+    (x_j when L_ij >= 0) then gives g(x, x_hat) = -1.5 x and the inverted interval
+    [0, -1.5]; the TIRA rule gives [-1.5, 0]."""
+    o = MixedMonotoneReachability(
+        lambda x, u, w: -1.5 * x, JacobianBounds(np.array([[-2.0]]), np.array([[-1.0]]))
+    )
+    lo, hi = o.box_image([[0.0]], [[1.0]])
+    assert np.allclose(lo, [[-1.5]], atol=1e-9) and np.allclose(hi, [[0.0]], atol=1e-9)
+    alpha, hat = decomposition_points(np.array([[-2.0]]), np.array([[-1.0]]))
+    assert hat[0, 0] and alpha[0, 0] == 0  # the book's rule would take x, not x_hat
 
 
 def test_dt_mixed_monotone_equals_coogan_on_sign_stable():
@@ -360,3 +365,45 @@ def test_harness_local_ct_method_wins_part_of_the_course():
     assert r.metrics["reach_violation_rate"] == 0.0
     assert r.metrics["reach_violation_rate_vertices"] == 0.0
     assert r.refuted is None and r.vacuous is None
+
+
+def test_callable_bounds_are_uncertified_unless_marked():
+    J = JacobianBounds(np.array([[0.5]]), np.array([[0.5]]), certified=False)
+
+    def bounds(lo, hi, u):
+        return J
+
+    o = MixedMonotoneReachability(lambda x, u, w: 0.5 * x, bounds, n_w=0)
+    assert not o.assumption().certified
+    bounds.certified = True  # claims certified but returns uncertified bounds
+    with pytest.raises(ValueError, match="certified"):
+        o.box_image([[0.0]], [[1.0]])
+
+
+def test_continuous_time_oracles_always_carry_the_integration_assumption():
+    def flow(x, u, w):
+        return 0.9 * np.asarray(x)
+
+    o = MonotoneReachability(flow, [0], continuous=True, tau=1.0)
+    assert not o.assumption().certified
+    flow.exact = True
+    assert MonotoneReachability(flow, [0], continuous=True, tau=1.0).assumption().certified
+
+
+def test_sampled_sensitivity_infers_n_w_and_skips_corners_in_high_dimension():
+    def flow(x, u, w):
+        return np.asarray(x) + np.asarray(w)
+
+    S = sensitivity_bounds_sampled(flow, [0.0], [1.0], None, ([0.0], [1.0]), n_samples=5)
+    assert S.n_w == 1
+    n = 20
+    S = sensitivity_bounds_sampled(
+        flow, np.zeros(n), np.ones(n), None, (np.zeros(n), np.ones(n)), n_samples=3
+    )
+    assert S.n == n and S.n_w == n
+
+
+def test_interval_sensitivity_large_norm_does_not_overflow():
+    A = 10.0 * np.eye(2)
+    S = sensitivity_bounds_interval(JacobianBounds(A, A), 15.0)
+    assert S.n == 2  # the Taylor-order search ran without an OverflowError

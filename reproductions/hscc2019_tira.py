@@ -13,7 +13,8 @@ T = 30, c = 40, v = 0.5, xbar = 320, w = 1/6, beta = 3/4, inflow p1 in [4/3, 2],
 1. **n = 3, Fig. 2.** Initial box [150, 200] x [180, 300] x [100, 220]. The source shows the
    four boxes (contraction/growth bound, continuous-time mixed monotonicity, sampled-data
    mixed monotonicity with interval-arithmetic and with sampled sensitivity bounds) and
-   1000 sampled successors in a figure; it prints no numbers, so this script prints the
+   1000 sampled successors in a figure without coordinates (Table 1 gives only the run
+   times: C/GB 0.13 s, MM 0.050 s, SDMM (IA) 0.28 s, SDMM (S/F) 7.0 s), so this script prints the
    boxes and checks that each contains 1000 sampled successors (constant inflow; the
    sampled-data method covers only constant inputs).
 2. **n = 99, Table 1.** Initial box [100, 200]^99. The source reports run times only
@@ -25,10 +26,12 @@ T = 30, c = 40, v = 0.5, xbar = 320, w = 1/6, beta = 3/4, inflow p1 in [4/3, 2],
 The source omits the Jacobian bounds it gave TIRA ("omitted in this paper due to space
 limitation"). This script derives global bounds of the (Clarke) generalised Jacobian of the
 min functions: dk/dx1 in [0, v], dk/dx2, dk/dx3 in [-2w, 0], dl/dx_i in [0, v],
-dl/dx_j in [-w/beta, 0] (inferred, not from the source). f is not differentiable; the
-mixed-monotone and growth-bound arguments need only these bounds on the generalised
-Jacobian (a Lipschitz f), which the source also relies on ("it does not need the dynamics
-to be continuously differentiable", Sec. 5).
+dl/dx_j in [-w/beta, 0] (inferred, not from the source). f is not differentiable.
+Mixed monotonicity needs only these bounds on the generalised Jacobian (f is Lipschitz);
+the growth bound (Reissig et al. Thm. VIII.5, stated for C^1 f) and the sensitivity bounds
+(sensitivities do not exist everywhere) need a smoothing or limit argument that neither the
+source nor this script writes down [inferred]. The source applies them anyway ("it does not
+need the dynamics to be continuously differentiable", Sec. 5).
 
 Run:  python reproductions/hscc2019_tira.py [--full] [--plot]
 """

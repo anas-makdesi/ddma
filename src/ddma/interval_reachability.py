@@ -43,8 +43,8 @@ eqs. (4.3), (4.4), (4.6), (5.4) (":math:`x_j` if :math:`L_{x,ij} \\ge 0`, :math:
 otherwise"), fails for an entry whose range is nonpositive and needs no shift: App. A gives
 :math:`L_{x,ij} = 0` there, so the rule picks :math:`x_j` although :math:`J_{ij} \\le 0`, and
 the decomposition function is then increasing in :math:`\\hat x_j` (for
-:math:`F(x) = -x`, Prop. 4.2 returns the empty interval
-:math:`[-\\underline x, -\\overline x]`). ddma uses the rule of [meyer2019tira], eqs. (6) and
+:math:`F(x) = -1.5 x` on :math:`[0, 1]` with bounds :math:`[-2, -1]`, Prop. 4.2 returns the
+inverted interval :math:`[0, -1.5]`). ddma uses the rule of [meyer2019tira], eqs. (6) and
 (8): :math:`x_j` with :math:`\\alpha_{ij} = \\max(0, -\\underline J_{ij})` when the centre of
 :math:`[\\underline J_{ij}, \\overline J_{ij}]` is nonnegative, else :math:`\\hat x_j` with
 :math:`\\alpha_{ij} = \\max(0, \\overline J_{ij})`; that is the published rule, and it gives
@@ -98,13 +98,16 @@ SD_MM = Citation(BOOK, "Assumption 5.1, eqs. (5.1)-(5.3), Prop. 5.1")
 SD_MM_TIRA = Citation(TIRA, "Assumption 8, eq. (8), Prop. 9")
 SENS_IA = Citation(BOOK, "Assumption 5.2, Prop. 5.2 (with Prop. 2.2)")
 SENS_SAMPLED = Citation(BOOK, "Sec. 5.3, eq. (5.6) (sampling; not an over-approximation)")
-GROWTH = Citation(BOOK, "Sec. 6.1, eq. (6.2), Sec. 6.3")
+GROWTH = Citation(BOOK, "Sec. 6.1, Prop. 6.1; Assumption 6.3, Prop. 6.3, eq. (6.5)")
 GROWTH_TIRA = Citation(TIRA, "Assumption 3, eq. (4), Prop. 4")
 HUB = Citation(TIRA, "Sec. 4, Algorithm 1 (hub function)")
 
 #: relative outward margin on every returned box (floating-point rounding; the bounds are
 #: not outward-rounded)
 MARGIN = 1e-12
+
+#: most box dimensions for which :func:`sensitivity_bounds_sampled` adds all corners
+MAX_CORNER_DIM = 12
 
 
 def _widen(lo, hi):
@@ -322,6 +325,15 @@ def ode_flow(
     return flow
 
 
+def _flow_integration(flow, integration=None):
+    """The integration settings of a flow for the assumption: None when the flow says it is
+    exact (attribute ``exact = True``), else the given or the flow's settings, else a note
+    that the caller's flow is a numerical solution of unknown accuracy."""
+    if getattr(flow, "exact", False):
+        return None
+    return integration or getattr(flow, "integration", None) or {"solver": "caller's flow"}
+
+
 def _integration_assumption(integration: dict, tau: float) -> Assumption:
     return Assumption(
         name="integration",
@@ -435,7 +447,9 @@ class MonotoneReachability(_Oracle):
     - ``eps`` (n,), ``delta`` (n_w,): the orthants (Assumption 3.1 / 3.2; see
       :func:`orthant_signs`); ``W``: the disturbance box.
     - ``continuous``, ``tau``, ``integration``: continuous time, its period, and the solver
-      settings (default: ``successor.integration`` when it has one).
+      settings (default: ``successor.integration`` when it has one; a successor with the
+      attribute ``exact = True`` is an exact flow, any other carries an uncertified
+      integration assumption).
     - ``origin``, ``certified``: where the sign structure comes from and whether it is known
       to hold on the domain (Assumption 3.2 needs it on an invariant state space and over
       the whole period).
@@ -462,8 +476,8 @@ class MonotoneReachability(_Oracle):
         self.n, self.n_w = self.eps.size, self.delta.size
         self.w_lo, self.w_hi = _box(W, self.n_w)
         self.continuous = bool(continuous)
-        self.tau = tau
-        self.integration = integration or getattr(successor, "integration", None)
+        self.tau = tau if tau is not None else getattr(successor, "tau", None)
+        self.integration = _flow_integration(successor, integration) if continuous else None
         self.origin = origin
         self.certified = bool(certified)
         self.name = "monotone (" + ("continuous" if continuous else "discrete") + " time)"
@@ -521,6 +535,11 @@ def _bounds_rows(bounds, lo, hi, u) -> JacobianBounds:
     b = bounds(lo, hi, u) if callable(bounds) else bounds
     if not isinstance(b, JacobianBounds):
         raise TypeError("Jacobian bounds must be a JacobianBounds (or a callable returning one)")
+    if callable(bounds) and getattr(bounds, "certified", False) and not b.certified:
+        raise ValueError(
+            "the callable's bounds are marked certified but it returned uncertified "
+            "JacobianBounds; set the callable's attribute certified = False"
+        )
     return b.batched(lo.shape[0])
 
 
@@ -530,8 +549,13 @@ class MixedMonotoneReachability(_Oracle):
     - ``f(x, u, w) -> (k, n)``: the one-step map :math:`F` (discrete time) or the vector
       field (continuous time), for rows.
     - ``bounds``: a :class:`JacobianBounds` that holds on the whole domain, or a callable
-      ``bounds(lo, hi, u) -> JacobianBounds`` with one set per row (local bounds, valid for
-      every state the reachable set can visit from the box, as in the book's Sec. 10.2).
+      ``bounds(lo, hi, u) -> JacobianBounds`` with one set per row (local bounds). Discrete
+      time: the bounds must hold on the box and W. Continuous time: they must hold on the
+      whole box :math:`[x(t), \\hat x(t)]` of the embedding system for :math:`t \\in [0,
+      \\tau]` (the proof of book Prop. 4.1 applies Prop. 3.2 to the embedding, whose box
+      is larger than the reachable set and can leave an invariant X; see the method page),
+      as in the book's Sec. 10.2, where the range of :math:`x_3` over the period covers it.
+      The callable may carry ``origin`` and ``certified`` (default False) attributes.
     - ``W``: the disturbance box (book's :math:`[\\underline p, \\overline p]`).
     - ``continuous``, ``tau``: continuous time and its period. Discrete time is book Prop.
       4.2 ([meyer2019tira] Prop. 11): the box
@@ -541,8 +565,8 @@ class MixedMonotoneReachability(_Oracle):
       :math:`(\\dot x, \\dot{\\hat x}) = (g(x, \\underline w, \\hat x, \\overline w),
       g(\\hat x, \\overline w, x, \\underline w))` from :math:`(\\underline x, \\overline x)`
       (every disturbance signal in W is covered).
-    - ``X``: continuous time, the box on which ``bounds`` holds (the invariant state space of
-      Assumption 4.1); a row whose embedding box leaves ``X`` at a check time is answered
+    - ``X``: continuous time, the box on which ``bounds`` holds; a row whose embedding box
+      leaves ``X`` at a check time is answered
       with a box around ``X`` (so a grid builder disables the pair). ``n_checks``: check
       times per period. None: no check (the bounds hold everywhere the solutions go).
     - ``rtol``, ``atol``, ``solver``: integration settings (:func:`scipy.integrate.solve_ivp`).
@@ -678,12 +702,13 @@ class MixedMonotoneReachability(_Oracle):
         certified = True if b is None else b.certified
         origin = "" if b is None else b.origin
         if b is None:
-            certified = getattr(self.bounds, "certified", True)
+            certified = getattr(self.bounds, "certified", False)
             origin = getattr(self.bounds, "origin", "")
         where = (
-            "for all states of an invariant state space X containing the solutions (checked "
-            "at the integration's check times when X is given), over [0, tau], every w in W "
-            "(diagonal of dF/dx unconstrained)"
+            "for all states of the box [x(t), x_hat(t)] of the embedding system for t in "
+            "[0, tau] (stronger than the sources' invariant X: the embedding box can leave "
+            "X; checked against X at the integration's check times when X is given), every "
+            "w in W (diagonal of dF/dx unconstrained)"
             if self.continuous
             else "on the box and every w in W"
         )
@@ -732,7 +757,7 @@ class SampledDataMixedMonotone(_Oracle):
         self.n_w = int(n_w)
         self.w_lo, self.w_hi = _box(W, self.n_w)
         self.tau = tau if tau is not None else getattr(flow, "tau", None)
-        self.integration = getattr(flow, "integration", None)
+        self.integration = _flow_integration(flow)
         self.name = "sampled-data mixed monotonicity"
         self.sources = (SD_MM, SD_MM_TIRA, POINTS, SHIFT)
         self._dt = MixedMonotoneReachability(flow, sensitivity, W, n_w=self.n_w)
@@ -745,7 +770,7 @@ class SampledDataMixedMonotone(_Oracle):
     def assumption(self) -> Assumption:
         """The sensitivity bounds (Assumption 5.1), constant inputs, and the integration."""
         s = None if callable(self.sensitivity) else self.sensitivity
-        certified = getattr(self.sensitivity, "certified", True) if s is None else s.certified
+        certified = getattr(self.sensitivity, "certified", False) if s is None else s.certified
         origin = getattr(self.sensitivity, "origin", "") if s is None else s.origin
         sens = Assumption(
             name="sensitivity_bounds",
@@ -775,7 +800,10 @@ def _interval_power_series(A_lo, A_hi, tau: float, order: int | None):
     r_min = max(0, math.floor(nt - 2) + 1)  # smallest integer r > ||A|| tau - 2
 
     def rem(r):
-        return nt ** (r + 1) / math.factorial(r + 1) * (r + 2) / (r + 2 - nt) if nt > 0 else 0.0
+        if nt <= 0:
+            return 0.0
+        # log space: nt^(r+1) / (r+1)! overflows floats for large nt or r
+        return math.exp((r + 1) * math.log(nt) - math.lgamma(r + 2)) * (r + 2) / (r + 2 - nt)
 
     if order is None:  # ddma's default: the smallest valid r whose remainder is below 1e-12
         r = r_min
@@ -842,7 +870,7 @@ def sensitivity_bounds_sampled(
     u=None,
     W=None,
     *,
-    n_w: int = 0,
+    n_w: int | None = None,
     n_samples: int = 100,
     step: float = 1e-6,
     rng=None,
@@ -853,18 +881,27 @@ def sensitivity_bounds_sampled(
     ``[lo, hi] x W`` plus its corners, for one input point ``u``. **Not an
     over-approximation** of the set of sensitivities (the book says so, Sec. 5.3), so the
     bounds are marked uncertified and estimated; the book's optional falsification step is
-    not implemented."""
+    not implemented. ``n_w``: default the length of ``W`` (0 without ``W``). The corners
+    are added only up to ``MAX_CORNER_DIM`` = 12 dimensions of the box (2^12 corners)."""
     rng = np.random.default_rng(rng)
     lo = np.asarray(lo, float).ravel()
     hi = np.asarray(hi, float).ravel()
     n = lo.size
+    if n_w is None:
+        n_w = 0 if W is None else np.size(W.lo if hasattr(W, "lo") else W[0])
     w_lo, w_hi = _box(W, n_w)
     zlo, zhi = np.concatenate([lo, w_lo]), np.concatenate([hi, w_hi])
     m = n + n_w
-    corners = (
-        np.array(np.meshgrid(*[[a, b] for a, b in zip(zlo, zhi)], indexing="ij")).reshape(m, -1).T
-    )
-    pts = np.vstack([corners, zlo + (zhi - zlo) * rng.random((n_samples, m))])
+    random = zlo + (zhi - zlo) * rng.random((n_samples, m))
+    if m <= MAX_CORNER_DIM:
+        corners = (
+            np.array(np.meshgrid(*[[a, b] for a, b in zip(zlo, zhi)], indexing="ij"))
+            .reshape(m, -1)
+            .T
+        )
+        pts = np.vstack([corners, random])
+    else:
+        pts = random
     p = pts.shape[0]
     h = step * (1 + np.abs(pts))
     E = np.eye(m)
@@ -913,7 +950,7 @@ class GrowthBoundReachability(_Oracle):
         self.n_w = int(n_w)
         self.w_lo, self.w_hi = _box(W, self.n_w)
         self.tau = tau if tau is not None else getattr(flow, "tau", None)
-        self.integration = getattr(flow, "integration", None)
+        self.integration = _flow_integration(flow)
         self.name = "growth bound"
         self.sources = (GROWTH, GROWTH_TIRA, Citation("reissig2017feedback", "Thm. VIII.5"))
 

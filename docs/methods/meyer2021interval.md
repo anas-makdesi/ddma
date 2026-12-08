@@ -30,14 +30,16 @@ Discrete time, $x^+ = F(x, u, w)$, or continuous time, $\dot x = f(x, u, w)$ ove
 period $\tau$ with the input $u$ held constant. $x \in X \subseteq \mathbb R^{n_x}$, the
 disturbance $w$ in a box $W = [\underline w, \overline w]$ (the sources write $p$ for it and
 call it an input; ddma keeps $u$ for the control input, a point per call, and $w$ for the
-disturbance, as on the Concepts page). In continuous time $w$ may be any (measurable)
+disturbance, as on the Concepts page). In continuous time $w$ may be any (piecewise continuous, as in the sources)
 signal $[0, \tau] \to W$, except for the sampled-data method (constant $w$ only, book
 Sec. 5.1).
 
 **Jacobian bounds** (book Assumptions 4.1, 4.2; TIRA Assumptions 5, 10): for every
 $i, j$ the entry $\partial f_i / \partial x_j$ (and $\partial f_i/\partial w_k$) has a lower
-or an upper bound on $X \times W$ (over $[0, \tau]$ in continuous time; the diagonal
-$\partial f_i/\partial x_i$ is unconstrained there). ddma takes them as boxes
+or an upper bound on $X \times W$ for an invariant $X$ (over $[0, \tau]$ in continuous
+time; the diagonal $\partial f_i/\partial x_i$ is unconstrained there). In continuous time
+this is too weak (see Known issues): ddma requires the bounds on the box of the embedding
+system during the period. ddma takes them as boxes
 $[\underline J, \overline J]$ ({class}`~ddma.interval_reachability.JacobianBounds`, entries may
 be $\pm\infty$ on one side), global or per box (a callable `bounds(lo, hi, u)`, the book's
 "local" bounds of Sec. 10.2).
@@ -72,7 +74,8 @@ be $\pm\infty$ on one side), global or per box (a callable `bounds(lo, hi, u)`, 
   from sampled finite differences (book Sec. 5.3;
   {func}`~ddma.interval_reachability.sensitivity_bounds_sampled`, *no guarantee*, recorded as
   an uncertified assumption). Constant disturbance only.
-- **Growth bound** (book Secs. 6.1, 6.3; TIRA Prop. 4):
+- **Growth bound** (book Sec. 6.1, Prop. 6.1; Sec. 6.3, Assumption 6.3, Prop. 6.3,
+  eq. (6.5); TIRA Prop. 4):
   {class}`~ddma.interval_reachability.GrowthBoundReachability`, the centre's successor plus or
   minus a growth bound, here the componentwise bound of `reissig2017feedback` Thm. VIII.5
   ({class}`ddma.symbolic.LipschitzGrowthBound`). Matrix-measure (contraction) bounds of book
@@ -115,8 +118,14 @@ method ({func}`scipy.integrate.solve_ivp`, relative tolerance $10^{-9}$) and doe
 the error. Sampled sensitivity bounds make the guarantee uncertified too. Every box is
 widened by a relative $10^{-12}$ against rounding (not interval arithmetic).
 
-In continuous time the Jacobian bounds must hold wherever the solutions go during the
-period. With bounds on a box $X$, ddma checks the embedding's solution against $X$ at 21
+In continuous time ddma requires the Jacobian bounds on the whole box
+$[x(t), \hat x(t)]$ of the embedding system for $t \in [0, \tau]$, not only on an invariant
+$X$ as the sources state (Known issues). Global bounds (valid on all of $\mathbb R^{n_x}$)
+satisfy this, and then the sources' proof applies with $X = \mathbb R^{n_x}$. Local bounds
+on the embedding box are the book's own practice (Sec. 10.2); that they suffice is
+[elementary, new, unproven] (the comparison argument behind Prop. 3.2 only uses the
+signs along the two compared solutions, which stay in the box; proof requested). With
+bounds on a box $X$, ddma checks the embedding's solution against $X$ at 21
 times per period and treats a pair that leaves $X$ as leaving (box around $X$, so the
 grid builder disables it); this check between the sample times is not rigorous (part of the
 integration assumption). Local bounds per cell must cover the whole tube, as in the book's
@@ -124,7 +133,7 @@ vessel example (range of $x_3$ over the period).
 
 ## Complexity
 
-Book Ch. 10 and Sec. 4.1: discrete-time mixed monotonicity costs two evaluations of the
+Book Ch. 10 and Secs. 4.1-4.2: discrete-time mixed monotonicity costs two evaluations of the
 decomposition function per (cell, input), each $n_x$ evaluations of $F$ in ddma's
 implementation; continuous time costs one solution of a $2n_x$-dimensional ODE per (cell,
 input) (each right-hand side $2 n_x$ evaluations of $f$). ddma integrates all pairs of a grid
@@ -138,14 +147,16 @@ with $n_x$.
 
 **TIRA Sec. 5, traffic network** (`reproductions/hscc2019_tira.py`, numbers pinned in
 `reproductions/expected/hscc2019_tira.txt`). The source shows the four boxes for $n = 3$
-only in Fig. 2 and reports times only for $n = 99$ (Table 1), and omits the Jacobian bounds
-it gave TIRA. ddma derives global bounds of the generalised Jacobian of the min functions
-(inferred), computes the four boxes and checks that each contains 1000 sampled successors
+only in Fig. 2 (no coordinates), reports run times for $n = 3$ and $n = 99$ (Table 1), and
+omits the Jacobian bounds it gave TIRA. ddma derives global bounds of the generalised
+Jacobian of the min functions (inferred; $f$ is not differentiable, and using these bounds
+for the growth bound and the sensitivities rests on a smoothing argument that neither the
+source nor ddma writes down), computes the four boxes and checks that each contains 1000 sampled successors
 (yes for all four). Continuous-time mixed monotonicity and sampled-data mixed monotonicity
 with sampled sensitivities give the same box, about 3.4 times smaller in volume than the
 growth bound's. Interval-analysis sensitivities give the largest box. For $n = 99$ the
-sampled-data method with interval sensitivities is again by far the slowest (about 50 s here
-with `--full`, 338 s reported; other hardware).
+sampled-data method with interval sensitivities is by far the slowest (about 50 s here with
+`--full`, 338 s reported; other hardware).
 
 **Book Sec. 10.2, marine vessel** (`reproductions/book2021_meyer_vessel.py`, figure in
 `reproductions/results/book2021_meyer_vessel.png`). 27,000 cells, 125 inputs, $\tau = 3$ s,
@@ -173,7 +184,8 @@ rounds of the fixed point. The two-point gap is within what these unstated choic
   0.56 (`ddma.jacobian_image.safety`, the bounded-derivative image with 27 points per cell);
   on `lotka_volterra_2d` 0.49 against 0.50 for both. Two evaluations per cell are cheaper
   than the 27 points but looser when the Jacobian bounds straddle zero.
-- `ddma.interval_reachability.ct_mixed_monotone.reach` (reach-avoid on the vehicle entries,
+- `ddma.interval_reachability.ct_mixed_monotone.reach` (reach-avoid on the bicycle entries,
+  where $\pm L(u)$ bounds the Jacobian on all of $\mathbb R^3$,
   the same Lipschitz matrix $L(u)$ as the reference `ddma.symbolic.flow_bound`, read as
   Jacobian bounds $\pm L_{ij}(u)$): looser than the growth bound with the same knowledge,
   because the shifts $\alpha_{ij} = L_{ij}$ add to the spread of $f$ itself. Full preset,
@@ -181,19 +193,37 @@ rounds of the fixed point. The two-point gap is within what these unstated choic
   0.74 for `flow_bound`, both win $x_0$, no violation; about 4 min against 8 s.
 - `ddma.interval_reachability.ct_mixed_monotone.local.reach` (local bounds per cell from the
   bicycle model, as the book's vessel): on the course (full preset) 0.915 against 0.909 for
-  `flow_bound` and 0.23 for `ddma.jacobian_image.reach`, no violation. MAZE_LOCAL
+  `flow_bound` and 0.23 for `ddma.jacobian_image.reach`, no violation; full maze of `vehicle_reach_kazemi`: 0.745 against 0.743 for `flow_bound`,
+  $x_0$ won, no violation (about 4 min). With the same grid and inputs, mixed monotonicity
+  with local bounds and the growth bound certify about the same set.
 
 The quick preset skips the maze entries (more than 200,000 (cell, input) pairs; budget
 option `max_pairs`, `None` for no limit).
 
 ## Known issues
 
+- **Book Assumption 4.1 / Prop. 4.1 and TIRA Assumption 5 / Prop. 6: the continuous-time
+  hypothesis is too weak (MAJOR for the statement; found by ddma's independent math
+  review, 2026-12-08).** Both ask for the Jacobian bounds only on an invariant state space
+  $X$. The proof applies the monotone result (Prop. 3.2) to the embedding system, whose box
+  $[x(t), \hat x(t)]$ is larger than the reachable set and can leave $X$; outside $X$ the
+  decomposition function need not be monotone. Counterexample (numerical):
+  $\dot x_1 = -2x_1 + 0.9 \sin 5x_2$, $\dot x_2 = -2x_2 + c(x_1)$ with $c(x) = x$ for
+  $x \ge -1.05$ and $c(x) = -x - 2.1$ below; $X = [-1, 1]^2$ is invariant and
+  $\partial f_1/\partial x_2 \in [-4.5, 4.5]$, $\partial f_2/\partial x_1 = 1$ hold on a
+  neighbourhood of $X$; for the whole of $X$ and $\tau = 0.2$ the method returns
+  $x_2 \ge -0.765$ while successors reach $-0.791$ ($\tau = 1$: $\ge 0.079$ against
+  $-0.31$). Not affected: global bounds (valid on $\mathbb R^{n_x}$), and the book's
+  vessel and ddma's bicycle bounds, which cover the embedding box. ddma states the stronger
+  hypothesis in its assumption and checks the embedding box against $X$ when $X$ is given.
 - **Book eqs. (4.3), (4.4), (4.6), (5.4): evaluation points by the sign of the shift
   (minor).** The book picks $\xi^i_j = x_j$ when $L_{x,ij} \ge 0$. Its App. A sets the shift
   $L_{x,ij} = 0$ for an entry whose range is already nonpositive, so the rule picks $x_j$
   although $\partial f_i/\partial x_j \le 0$, and $g_i$ is then increasing in $\hat x_j$, not
-  a decomposition function. Example: $F(x) = -x$, $x \in [\underline x, \overline x]$;
-  Prop. 4.2 returns $[-\underline x, -\overline x]$, an empty interval. TIRA's eqs. (6), (8)
+  a decomposition function. Example: $F(x) = -1.5x$ on $[0, 1]$ with bounds $[-2, -1]$
+  (App. A: no shift); Prop. 4.2 returns $[0, -1.5]$, an inverted interval. (With exact bounds
+  $[-1, -1]$ App. A also allows a shift that repairs it, so the example needs a strict
+  range.) TIRA's eqs. (6), (8)
   choose the point by the sign of the shifted range and are correct; ddma uses them. The
   book's text around Assumption 4.1 ("$J + L$ either $\ge 0$ or $\le 0$") states the right
   condition, so this is a slip in the formula for $\xi$, not in the method.
