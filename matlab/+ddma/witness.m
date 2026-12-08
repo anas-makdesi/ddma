@@ -3,10 +3,13 @@ function w = witness(name, varargin)
 %   ddma.witness('identity')                    R = {(x, x)} (thesis Prop. 15)
 %   ddma.witness('cell_membership', edges)      R = {(x, q) : x in X_q} (thesis Thm. 3)
 %   ddma.witness('composed', inner, outer)      composition of two functional witnesses
+%   ddma.witness('box_membership', n)           R = {(x, [lo, hi]) : lo <= x <= hi}, the
+%       concrete state and the embedding states whose box contains it (Makdesi et al.,
+%       IFAC 2026, Sec. 4.2); abstract_state(x) is the degenerate box [x, x]
 %   Fields: type, name, shape and the partition's box lo, hi (for cell membership), and handles abstract_state (for cell
 %   membership the MATLAB flat cell index: 1-based, column-major, as in ddma.abstraction)
 %   and contains(x_c, x_a) (true if the pair is in R; false outside the partitioned box).
-%   Python ddma.core.Identity, CellMembership, ComposedWitness.
+%   Python ddma.core.Identity, CellMembership, ComposedWitness, BoxMembership.
 w = struct('type', 'witness', 'name', name);
 switch name
     case 'identity'
@@ -26,6 +29,11 @@ switch name
         w.abstract_state = @(x) fo(fi(x));
         ci = w.inner.contains; co = w.outer.contains;
         w.contains = @(xc, xa) ci(xc, fi(xc)) && co(fi(xc), xa);
+    case 'box_membership'
+        n = varargin{1};
+        w.n = n;
+        w.abstract_state = @(x) [x, x];
+        w.contains = @(xc, xa) in_box(n, xc, xa);
     otherwise
         error('ddma:witness', 'unknown witness ''%s''', name);
 end
@@ -36,4 +44,13 @@ tf = true;
 for j = 1:numel(edges)
     tf = tf && x(j) >= edges{j}(1) && x(j) <= edges{j}(end);
 end
+end
+
+function tf = in_box(n, xc, xa)
+x = double(xc(:)'); z = double(xa(:)');
+if numel(x) ~= n || numel(z) ~= 2 * n
+    error('ddma:witness', 'expected a state of size %d and a box of size %d', n, 2 * n);
+end
+lo = z(1:n); hi = z(n + 1:end);
+tf = all(lo <= hi) && all(lo <= x) && all(x <= hi);
 end
