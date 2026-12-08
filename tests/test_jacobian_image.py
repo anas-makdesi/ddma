@@ -163,6 +163,8 @@ def test_abstraction_and_safety():
     ctrl = safety_controller(ab, X.lo, X.hi)
     assert ctrl.domain.sum() == safety(ab, np.ones(ab.n_states, bool)).domain.sum()
     assert ctrl.guarantee is not None
+    rec = ab.as_abstraction()  # the core record: sampled system -> grid abstraction
+    assert rec.method.name == "ddma.jacobian_image" and rec.relation is ab.relation
 
 
 def test_errors():

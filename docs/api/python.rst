@@ -567,7 +567,7 @@ Capabilities of a result (optional protocols):
 .. autoclass:: ddma.comparison.ValueSet
 .. autoclass:: ddma.comparison.ControllerProvider
 
-.. autoclass:: ddma.comparison.Citation
+``ddma.comparison.Citation`` is :class:`ddma.core.Citation`.
 
 .. autoclass:: ddma.comparison.Budget
 

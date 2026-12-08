@@ -26,22 +26,10 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+# the core record (roadmap M1.1), which replaced the harness's provisional Citation class
+from ..core.guarantees import Citation
+
 # ----------------------------------------------------------------------------- records
-
-
-@dataclass(frozen=True)
-class Citation:
-    """Where a method or claim is proven: a key of ``docs/references.bib`` and the place.
-
-    Provisional: the core ``Citation`` record of roadmap item M1.1 replaces it, with the same
-    two fields.
-    """
-
-    key: str
-    location: str = ""
-
-    def __str__(self) -> str:
-        return f"{self.key}, {self.location}" if self.location else self.key
 
 
 @dataclass(frozen=True)

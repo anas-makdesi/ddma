@@ -43,6 +43,7 @@ offered:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Callable
 
 import numpy as np
@@ -57,6 +58,7 @@ from .core.guarantees import (
 from .core.partitions import FinitePointPartition
 from .core.timedomain import DiscreteTime
 from .partition import RectangularPartition
+from .symbolic import GridAbstraction
 from .synthesis import Controller, safety
 
 __all__ = [
@@ -236,8 +238,9 @@ def growth_bound(theta, s, w_bar, tau: float) -> np.ndarray:
 
 
 @dataclass(eq=False)
-class GrowthBoundAbstraction:
-    """A finite abstraction built from data-driven growth bounds (paper Alg. 1).
+class GrowthBoundAbstraction(GridAbstraction):
+    """A finite abstraction built from data-driven growth bounds (paper Alg. 1): a
+    :class:`ddma.symbolic.GridAbstraction` with the fitted data and its own guarantee.
 
     Attributes match what :class:`ddma.core.GridFiniteSystem` reads: ``X`` (state
     partition), ``U`` (input points), and per (cell, input) pair ``enabled``, ``first``,
@@ -272,37 +275,25 @@ class GrowthBoundAbstraction:
         if self.time is None:  # one abstract step per sampling period
             self.time = DiscreteTime(period=self.tau)
 
-    @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
+    method_name = "ddma.growth_bound"
 
-    @property
-    def n_inputs(self) -> int:
-        """Number of abstract inputs."""
-        return self.U.n_cells
+    def method_parameters(self) -> dict:
+        """Plain parameters of the method for :meth:`as_abstraction`."""
+        return {
+            "cells": [int(k) for k in self.X.shape],
+            "n_inputs": int(self.n_inputs),
+            "tau": float(self.tau),
+            "w_bar": self.w_bar.tolist(),
+            "bias": self.bias,
+            "n_samples": int(self.n_samples),
+            "centre_samples": bool(self.centre_samples),
+        }
 
-    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
-        """Flat mask of the state cells contained in the box [box_lo, box_hi]."""
-        lo, hi = self.X.cell_boxes(np.arange(self.n_states))
-        return np.all((lo >= np.asarray(box_lo, float)) & (hi <= np.asarray(box_hi, float)), axis=1)
-
-    def n_transitions(self) -> int:
-        """Total number of transitions of the enabled pairs."""
-        k = np.prod(self.last - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
-
-    def finite_system(self):
-        """The abstraction as a :class:`ddma.core.GridFiniteSystem`."""
-        from .core.systems import GridFiniteSystem
-
-        return GridFiniteSystem(abstraction=self, time=self.time)
-
-    @property
+    @cached_property
     def relation(self):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
-        input point u_p)."""
+        input point u_p); one object per abstraction (do not reassign ``X`` or ``U``)."""
         from .core.relations import CellInputs, CellMembership, Relation
 
         # a feedback refinement relation has no output condition (Reissig et al. 2017,
@@ -407,6 +398,7 @@ def build_growth_bound_abstraction(
     theta_max: float = 1e6,
     domain=None,
     workers: int = 1,
+    system=None,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -421,8 +413,13 @@ def build_growth_bound_abstraction(
     this box and in the box of the grid (default: the box of the grid). Pass the state set
     when the grid sticks out of it (cell centres on its bounds). ``workers > 1`` solves the
     scenario programs in that many processes (same result; the data are drawn in this
-    process, in the order of :func:`growth_bound_samples`).
+    process, in the order of :func:`growth_bound_samples`). ``system``: the concrete
+    (sampled, discrete-time) system record, the concrete side of
+    :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
     """
+    from .symbolic import _box, _check_system, _with_record
+
+    _check_system(system)
     if bias not in BIASES:
         raise ValueError(f"bias must be one of {BIASES}")
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
@@ -501,7 +498,7 @@ def build_growth_bound_abstraction(
             if jobs:
                 pending.append((pool.submit(_fit_many, (jobs, *fit_args)), keys))
             drain(len(pending))
-    return GrowthBoundAbstraction(
+    out = GrowthBoundAbstraction(
         X=X,
         U=U,
         tau=float(tau),
@@ -517,6 +514,8 @@ def build_growth_bound_abstraction(
         n_samples=k**n,
         centre_samples=rng is None,
     )
+    out.domain = _box(d_lo, d_hi)
+    return _with_record(out, system, None)
 
 
 class GrowthBoundController(Controller):
