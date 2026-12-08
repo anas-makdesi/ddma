@@ -103,6 +103,28 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.jacobian_image.build_jacobian_bound_abstraction
 .. autofunction:: ddma.jacobian_image.safety_controller
 
+Outside reachability tools (``ddma.reach_tools``)
+-------------------------------------------------
+
+CORA (MATLAB) and JuliaReach (Julia) as successor oracles; see
+:doc:`../methods/outside-reachability-tools`.
+
+.. automodule:: ddma.reach_tools
+   :no-members:
+
+.. autoclass:: ddma.reach_tools.VectorFieldExpression
+   :members: n_x, key, julia_function, matlab_handle, check
+.. autoclass:: ddma.reach_tools.CORAOracle
+   :members: box_image, assumption, parameters
+.. autoclass:: ddma.reach_tools.JuliaReachOracle
+   :members: box_image, assumption, parameters
+.. autofunction:: ddma.reach_tools.oracle_from_system
+.. autofunction:: ddma.reach_tools.abstraction_from_system
+.. autofunction:: ddma.reach_tools.known_expression
+.. autofunction:: ddma.reach_tools.cora_available
+.. autofunction:: ddma.reach_tools.juliareach_available
+.. autofunction:: ddma.reach_tools.setup_juliareach
+
 Interval reachability and successor oracles (``ddma.interval_reachability``, ``ddma.oracles``)
 ------------------------------------------------------------------------------------------------
 
