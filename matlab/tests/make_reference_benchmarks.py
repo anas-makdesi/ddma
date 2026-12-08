@@ -53,8 +53,10 @@ def value(s, X, U, W):
 
 def main():
     rng = np.random.default_rng(0)
-    out = {"ids": np.array(benchmarks.ids(), dtype=object)}
-    for b in benchmarks.all_benchmarks():
+    # entries tagged "python_only" have no MATLAB twin yet (large linear models from data files)
+    entries = [b for b in benchmarks.all_benchmarks() if "python_only" not in b.tags]
+    out = {"ids": np.array([b.id for b in entries], dtype=object)}
+    for b in entries:
         s = b.system
         n = 50
         if s.n_x:

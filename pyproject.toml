@@ -59,6 +59,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ddma.core" = ["relation_kinds.json"]
+"ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

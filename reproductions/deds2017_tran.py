@@ -50,6 +50,7 @@ import os
 import numpy as np
 import scipy.linalg as la
 
+import ddma.benchmarks
 from ddma.core import Box, ContinuousTime, LinearSystem
 from ddma.reduction import (
     balanced_truncation,
@@ -59,7 +60,7 @@ from ddma.reduction import (
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data", "slicot")
+DATA = os.path.join(os.path.dirname(ddma.benchmarks.__file__), "data")  # SLICOT models (BSD-3)
 
 #: Table 4, "theoretical bound" e2 and e1 and "mixed bound" (simulation) e2, per k
 TABLE4 = {

@@ -43,8 +43,9 @@ def _sample_region(b):
     """The state set, or the data domain X_data where the state set is unbounded (the
     source's X is R^n, as in vehicle_patrol_reissig)."""
     X = b.sets["X"]
-    if isinstance(X, Box) and not np.all(np.isfinite([X.lo, X.hi])) and "X_data" in b.sets:
-        return b.sets["X_data"]
+    if isinstance(X, Box) and not np.all(np.isfinite([X.lo, X.hi])):
+        # the data domain, else the initial set (verification entries have no data)
+        return b.sets.get("X_data", b.sets["X0"])
     return X
 
 
@@ -54,7 +55,11 @@ def test_registry():
         "acc3d_adhs",
         "acc3d_tac",
         "acc_force_ifac",
+        "building_bds01",
+        "building_bdu01",
         "dcdc_boost",
+        "iss_iss01",
+        "iss_isu01",
         "lorenz_tac",
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
@@ -72,7 +77,14 @@ def test_registry():
         "vehicle_reach_course",
         "vehicle_reach_kazemi",
     ]
-    assert benchmarks.ids(tag="linear") == ["dcdc_boost", "thermal_two_zone"]
+    assert benchmarks.ids(tag="linear") == [
+        "building_bds01",
+        "building_bdu01",
+        "dcdc_boost",
+        "iss_iss01",
+        "iss_isu01",
+        "thermal_two_zone",
+    ]
     with pytest.raises(KeyError, match="unknown benchmark"):
         benchmarks.get("nope")
 
@@ -91,8 +103,9 @@ def test_entry_is_consistent(bid):
     else:
         assert b.sets["X"].dim == s.n_x and b.sets["U"].dim == s.n_u
     assert (b.noise.process.dim if b.noise.process else 0) == s.n_w
-    for box in b.spec.sets.values():
-        assert box.dim == s.n_x
+    for name, box in b.spec.sets.items():
+        # an output specification lives in the output space
+        assert box.dim == (np.asarray(s.C).shape[0] if name == "safe_output" else s.n_x)
     assert b.status == "verified" or b.notes, "a partial entry says what is missing"
     if core.is_continuous_time(s):
         with pytest.raises(NotImplementedError):

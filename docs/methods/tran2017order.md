@@ -240,6 +240,12 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
    is the one under the $L_1$ bound of [lam1992l1]). The constant $2j - 1$ is credited to
    Obinata and Anderson and was not verified; the published bound of Lam and Anderson has
    $4j - 3$ (ddma's default). Status: unverified, not shown false.
+7. **ISS verdict** (MAJOR for the case study): Sec. 6 calls the full-order ISS safe for
+   $|y_3| \le 5 \cdot 10^{-4}$ with Table 3's sets. With inputs varying in time an explicit
+   piecewise-constant input (steps of 0.01 s) reaches $y_3 = 5.98 \cdot 10^{-4}$ at 19.2 s, about 20 % over the bound, and the bound is broken from 13.7 s on (harness entry
+   `iss_isu01`, test `test_iss_isu01_witness`); the ARCH-COMP 2018 report
+   [althoff2018archcomp] lists this instance as unsafe (ISU01) and as safe only for constant
+   inputs. The paper does not say its inputs are constant.
 
 ## Gaps and next steps
 
@@ -248,7 +254,39 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
   or use Tran's a priori bound.
 - The energy ($H_\infty$) bound and its relation (summed simulation function).
 - Disturbance inputs not shared with the reduced model; affine terms.
-- Comparison harness: its tasks (safety and reach-avoid controllers, one-step models) need a
-  synthesis step on a continuous reduced model that ddma does not have yet, and its entries are
-  low-dimensional; a model-reduction track (output-error bound vs order on the benchmarks
-  above, all bound methods side by side) is the natural place, still to build.
+- Comparison harness, verification: registered on the `output_verification` task (below).
+  Control through the reduced model (reduce, abstract the small model with a grid method,
+  control the true plant with the reduced model as memory) is the next step of the
+  model-reduction track.
+
+## In the comparison harness
+
+Task `output_verification` on the ARCH-COMP 2018 instances (`building_bds01`, `building_bdu01`,
+`iss_iss01`, `iss_isu01`; [althoff2018archcomp], models of [tran2016largescale]), sampled exactly
+at 0.01 s, horizon 20 s (2,000 steps). Each method returns outer output bounds per step and values
+known to be attained; the harness decides safe / unsafe / undecided and checks the result against
+the exact range it computes itself ([leguernic2010reachability], Props. 1-2, elementary step).
+
+- `ddma.reachability.exact_linear_range`: the exact range of the full model (reference).
+- `ddma.reduction.balanced_truncation.k<r>` ($r = 10, 20, 30, 40$): exact range of the reduced
+  model over $W^\top X_0$, widened by the exact-sum peak bound (all times, R-0030).
+- `ddma.reduction.balanced_truncation.k<r>.horizon`: the same plus the exact per-step range of the
+  output error up to the horizon (`error_range`), no tail.
+
+Attained values: the reduced extreme plus the error bound on the other side (the run that attains
+the reduced extreme drives the full system too) [elementary]. Quick preset results (looseness =
+summed widths over the exact widths; "-" = undecided):
+
+| entry (expected) | peak k=10 | k=20 | k=30 | k=40 | horizon k=10 | k=20 | k=30 | k=40 |
+|---|---|---|---|---|---|---|---|---|
+| building BDS01 (safe) | - 8.45 | - 6.56 | safe 2.69 | safe 1.16 | safe 1.22 | safe 1.07 | safe 1.01 | safe 1.00 |
+| building BDU01 (unsafe) | - | - | - | unsafe | - | - | unsafe | unsafe |
+| ISS ISS01 (safe) | - 531 | - 539 | - 577 | - 578 | - 1.27 | safe 1.13 | safe 1.02 | safe 1.01 |
+| ISS ISU01 (unsafe) | - | - | - | - | - | unsafe | unsafe | unsafe |
+
+No run is refuted. Two lessons. (1) On the ISS the all-time peak bound is useless at this step:
+the slowest mode has $|\lambda| = 0.99997$, the exact part stops at 20,000 steps and the
+Lyapunov tail dominates. A bound on the horizon only is what verification over $[0, 20]$ s needs.
+(2) For linear verification a certified error bound costs at least as much as the exact full-order range
+(the error system has $n_x + r$ states), so reduction does not save time here; its value is in
+control, where full-order grid abstractions are out of reach.
