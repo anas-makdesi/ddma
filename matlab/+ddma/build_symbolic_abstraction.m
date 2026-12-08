@@ -16,7 +16,9 @@ function A = build_symbolic_abstraction(step, Xedges, inputs, growth, w_center, 
 %   ddma.safety and ddma.reach_avoid read (Xedges, Uedges = {}, Upoints, shapeX, shapeU,
 %   first, last (0-based, nQ x nP x n, int32), enabled, lazy = false; cells in column-major
 %   order), plus radius (nP x n), center_succ (nQ x nP x n), n_transitions and guarantee
-%   (feedback refinement from the sampled system to A, Thm. VIII.4). Same as the Python
+%   (feedback refinement from the sampled system to A, Thm. VIII.4), and time, domain (the
+%   enabling box), method_name, method_parameters for the record view
+%   ddma.as_abstraction(A, sys). Same as the Python
 %   ddma.symbolic.build_abstraction (cells there are numbered in C order).
 if isstruct(inputs) && isfield(inputs, 'type') && strcmp(inputs.type, 'finite_point_partition')
     U = inputs;
@@ -69,13 +71,18 @@ end
 A = struct('Xedges', {Xedges}, 'Uedges', {{}}, 'Upoints', U.points, 'shapeX', shX, ...
            'shapeU', nP, 'first', first, 'last', last, 'enabled', enabled, 'lazy', false);
 A.radius = radius; A.center_succ = succ;
+A.time = ddma.discrete_time();
+A.domain = ddma.box(lo_g, hi_g);
+A.method_name = 'ddma.symbolic';
+A.method_parameters = struct('cells', shX, 'n_inputs', nP, 'how', ...
+    'growth bound given by the caller');
 cnt = prod(double(last - first + 1), 3);
 A.n_transitions = sum(cnt(enabled));
 src = {ddma.citation('reissig2017feedback', 'Defs. VIII.2, VIII.3, Thm. VIII.4')};
 if isfield(assumption, 'source') && ~isempty(assumption.source)
     src{end + 1} = assumption.source;
 end
-A.guarantee = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'feedback_refinement'), ...
+A.guarantee = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'feedback_refinement', 'left', 'concrete'), ...
     'assumptions', {assumption}, 'sources', src, 'note', ...
     ['Each state is related to the one cell that locates it (a sub-relation of x in the ' ...
      'closed cell, still a feedback refinement [elementary]); states outside the grid map ' ...

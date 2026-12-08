@@ -235,3 +235,27 @@ def test_record_edge_cases():
         core.Abstraction(
             other, s.finite_system(), r, (core.Guarantee(core.RelationHolds(r)),), core.Method("t")
         )
+
+
+def test_matlab_grid_record_reference_is_current():
+    """matlab/tests/reference_grid_records.json matches the record view Python gives now
+    (run_grid_record_tests.m compares MATLAB's ddma.as_abstraction with it)."""
+    import json
+    import sys
+    from importlib import util
+    from pathlib import Path
+
+    ref = Path(__file__).resolve().parents[1] / "matlab" / "tests"
+    saved_path = sys.path[:]
+    sys.path.insert(0, str(ref))
+    try:
+        spec = util.spec_from_file_location(
+            "make_reference_grid_records", ref / "make_reference_grid_records.py"
+        )
+        mod = util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        new = json.loads(json.dumps(mod.reference()))
+    finally:
+        sys.path[:] = saved_path
+    saved = json.loads((ref / "reference_grid_records.json").read_text())
+    assert new == saved
