@@ -1,0 +1,18 @@
+Meyer, Devonport and Arcak 2021, Sec. 10.2: marine vessel reach-avoid
+
+cells 27,000 (30 per axis), inputs 125 (5 per axis, ends of U included), tau = <t>
+
+local Jacobian bounds:
+  reachability calls 3,750 (book: 3,750 with the same symmetry)
+  transitions 36,309,856; target cells 1,350, obstacle cells 2,520
+  winning cells 21,301 = 78.9 % (reported 77 %), iterations 54 (reported 53)
+  time: abstraction <t>, synthesis <t>
+
+global Jacobian bounds:
+  reachability calls 3,750 (book: 3,750 with the same symmetry)
+  transitions 51,135,014; target cells 1,350, obstacle cells 2,520
+  winning cells 19,670 = 72.9 % (reported 71 %), iterations 82 (reported 81)
+  time: abstraction <t>, synthesis <t>
+
+Fig. 10.3: x0 = (0, 0, 0) in the winning set: True
+  closed loop (one random disturbance per period): target reached after 25 periods: True; no sampled state in an obstacle: True

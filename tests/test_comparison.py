@@ -133,6 +133,14 @@ OK_RUNS = {
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 5,
     "ddma.embedding.jacobian": 5,
+    # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
+    # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
+    # the small course only, global and local Jacobian bounds (the maze grids exceed the
+    # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
+    # the local one on a finer grid)
+    "ddma.interval_reachability.dt_mixed_monotone": 5,
+    "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
+    "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     "ddma.monotone_envelope": 1,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
