@@ -48,11 +48,12 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0005](R-0005.md) | the safety fixed point and its controller | Tabuada 2009, Thm. 6.6; thesis Alg. 2 | {func}`ddma.safety` |
 | [R-0006](R-0006.md) | the reachability fixed point and its controller | Tabuada 2009, Thm. 6.10; thesis Alg. 3 | {func}`ddma.reach_avoid` |
 | [R-0007](R-0007.md) | controllers transfer through a feedback refinement relation | Reissig et al. 2017, Thm. V.4, VI.3 | not used yet (see R-0012) |
-| [R-0008](R-0008.md) | confidence of estimated derivative bounds | TAC 2024, Prop. 9 | {func}`ddma.estimate_derivative_bounds` |
+| [R-0008](R-0008.md) | confidence of estimated derivative bounds | TAC 2024, Prop. 9 | {func}`ddma.estimate_derivative_bounds`, {func}`ddma.bound_estimators.validate_on_holdout` |
 | [R-0009](R-0009.md) | controller refinement through an $\varepsilon$-ASUAS, and its composition | Saoud et al. 2026, Thm. 1, Prop. 1 | relation kind `upper_alternating_simulation` in `ddma/core/relation_kinds.json` |
 | [R-0019](R-0019.md) | sign patterns other than $+1$ by a change of variables | thesis Sec. 2.4 (linear $f$); TAC 2024, Sec. V-B | monotone models with `signs` ({class}`~ddma.MinimalSimulatingMap`, {class}`~ddma.PartitionedSimulatingMap`) |
 | [R-0023](R-0023.md) | the minimal simulating map of monotone data | TAC 2024, Thm. 1 | {class}`ddma.MinimalSimulatingMap` |
 | [R-0024](R-0024.md) | the minimal simulating map on a rectangular partition, $\sigma \circ \phi$ | TAC 2024, Thm. 2 | {class}`ddma.PartitionedSimulatingMap`, MATLAB `ddma.fit` |
+| [R-0039](R-0039.md) | confidence of the largest-slope Lipschitz estimate (fresh pair) | Campi and Garatti 2008, Thm. 1 ($d = 1$) | {func}`ddma.bound_estimators.max_slope_lipschitz` |
 
 ## New results (statements kept private until published)
 
@@ -103,4 +104,5 @@ R-0009
 R-0019
 R-0023
 R-0024
+R-0039
 ```

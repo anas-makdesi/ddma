@@ -74,7 +74,7 @@ def test_max_slope_is_a_lower_bound_on_noise_free_data():
     R = 2.0 * np.abs(Z[:, 0]) + 0.5 * np.sin(3 * Z[:, 1])  # inf-norm Lipschitz <= 3.5
     est = be.max_slope_lipschitz(Z, R, pairs="all")
     assert 1.5 < est.info["L"][0] <= 3.5
-    assert est.guarantee == "none"
+    assert est.guarantee == "scenario" and est.n_scenarios == 250  # R-0039 via a matching
     m = be.max_slope_lipschitz(Z, R, rng=rng)
     assert m.guarantee == "scenario" and m.n_decision == 1
     assert m.info["L"][0] <= est.info["L"][0]  # a matching sees fewer pairs
@@ -197,3 +197,125 @@ def test_cell_cone_boxes_contain_the_successors_for_true_bounds():
             checked += 1
     assert checked == 15 * len(inputs)
     assert np.all(np.isfinite(abst.box_lo)) and np.all(abst.box_lo <= abst.box_hi)
+
+
+# ----------------------------------------------------------------------------- guarantees
+def _sine(K, rng):
+    """f(z) = sin(3 z) on [-1, 1]: true Lipschitz constant 3, curvature defeats a narrow box."""
+    Z = rng.uniform(-1, 1, (K, 1))
+    return Z, np.sin(3 * Z)
+
+
+def _fresh_violation(est, rng, n=20_000):
+    """Monte Carlo violation level of a fresh pair for the estimate's own inequality."""
+    Z, R = _sine(2 * n, rng)
+    za, zb, ra, rb = Z[:n], Z[n:], R[:n], R[n:]
+    dz = za - zb
+    if est.inequality == "lipschitz":
+        L = np.asarray(est.info["L"])
+        bad = np.abs(ra - rb) > 2 * est.w + L * np.abs(dz).max(axis=1, keepdims=True)
+    else:
+        up = np.maximum(dz, 0) @ est.J_hi.T + np.minimum(dz, 0) @ est.J_lo.T + 2 * est.w
+        bad = ra - rb > up + 1e-12
+    return bad.any(axis=1).mean()
+
+
+def test_max_slope_on_a_matching_has_a_published_guarantee():
+    from ddma.core import PairInequality
+
+    _, Z, R = _linear(K=301, noise=0.01, seed=5)
+    est = be.max_slope_lipschitz(Z, R, 0.01, rng=np.random.default_rng(0))
+    g = est.as_guarantee(1e-3)
+    assert isinstance(g.claim, PairInequality) and g.claim.inequality == "lipschitz"
+    assert g.status == "published" and g.results == ("R-0039",)
+    assert g.sources[0].key == "campi2008exact"
+    assert g.confidence == pytest.approx(1 - 2e-3)
+    assert g.claim.violation == pytest.approx(2 * (1 - 1e-3 ** (1 / est.n_scenarios)))
+    assert g.overall_confidence() == pytest.approx(1 - 2e-3)  # i.i.d. data: a given assumption
+    a = est.as_assumption(1e-3)
+    assert not a.certified and a.origin == "estimated" and a.results == ("R-0039",)
+    assert a.violation == pytest.approx(g.claim.violation)
+
+
+@pytest.mark.parametrize("which", ["jacobian_box", "centred", "evt", "local_w"])
+def test_estimates_without_a_finite_sample_statement_say_so(which):
+    _, Z, R = _linear(K=200, noise=0.01, seed=6)
+    rng = np.random.default_rng(0)
+    est = {
+        "jacobian_box": lambda: be.estimate_jacobian_box(Z, R, 0.01, rng=rng),
+        "centred": lambda: be.max_slope_lipschitz(Z, R, 0.01, center="least_squares", rng=rng),
+        "evt": lambda: be.evt_lipschitz(Z, R, 0.5, 0.01, n_batch=20, m_batches=20, rng=rng),
+        "local_w": lambda: be.local_disturbance(Z, R, -np.ones((2, 3)), np.ones((2, 3)), 0.3),
+    }[which]()
+    assert est.as_guarantee() is None
+    a = est.as_assumption()
+    assert a.confidence == 0.0 and a.violation == 1.0 and not a.certified
+    why = "asymptotic" if which == "evt" else "heuristic"
+    assert why in a.statement
+
+
+def test_holdout_gives_any_estimate_the_tac_statement():
+    rng = np.random.default_rng(1)
+    Z, R = _sine(400, rng)
+    i1, i2 = be.split_data(len(Z), 0.5, rng)
+    assert not set(i1) & set(i2) and len(i1) + len(i2) == 400
+    est = be.estimate_jacobian_box(Z[i1], R[i1], 0.0, rng=rng)
+    val = be.validate_on_holdout(est, Z[i2], R[i2], rng)
+    assert val.guarantee == "scenario" and val.n_scenarios == 100 and val.n_decision == 1
+    assert np.all(val.w >= est.w) and np.array_equal(val.J_lo, est.J_lo)
+    g = val.as_guarantee(1e-3)
+    assert g.status == "published" and g.results == ("R-0008",)
+    assert g.sources[0].key == "makdesi2024datadriven" and g.claim.inequality == "growth"
+    assert val.method == "jacobian_box+holdout"
+    with pytest.raises(ValueError, match="shape"):
+        be.validate_on_holdout(est, np.hstack([Z[i2], Z[i2]]), R[i2])
+
+
+@pytest.mark.parametrize("which", ["max_slope", "holdout"])
+def test_stated_violation_holds_with_the_stated_confidence(which):
+    """Monte Carlo over data sets: the violation of a fresh pair exceeds the stated level at
+    most a beta share of the time (R-0039, R-0008), on a curved map where it is not 0."""
+    beta, trials, fails = 0.2, 150, 0
+    rng = np.random.default_rng(7)
+    for _ in range(trials):
+        Z, R = _sine(40, rng)
+        if which == "max_slope":
+            est = be.max_slope_lipschitz(Z, R, 0.0, rng=rng)
+        else:
+            i1, i2 = be.split_data(40, 0.5, rng)
+            est = be.validate_on_holdout(
+                be.estimate_jacobian_box(Z[i1], R[i1], 0.0, rng=rng), Z[i2], R[i2], rng
+            )
+        eps = est.violation(beta)
+        fails += _fresh_violation(est, rng, 4000) > eps
+    # binomial(150, 0.2): mean 30, sd 4.9; the bound is tight only for fully supported
+    # problems, so the observed rate may be lower but must not be clearly higher
+    assert fails <= trials * beta + 3 * np.sqrt(trials * beta * (1 - beta))
+
+
+def test_pair_inequality_claim_to_dict():
+    from ddma.core import PairInequality
+
+    c = PairInequality("growth", 0.25, {"w": [0.1]})
+    assert c.to_dict() == {
+        "type": "claim", "kind": "pair_inequality", "inequality": "growth", "violation": 0.25,
+        "parameters": {"w": [0.1]},
+    }  # fmt: skip
+    with pytest.raises(ValueError):
+        PairInequality("growth", 1.5)
+    with pytest.raises(ValueError):
+        be.BoundEstimate(np.zeros((1, 1)), np.zeros((1, 1)), np.zeros(1), "x", "scenario")
+
+
+def test_all_pairs_keep_the_statement_of_a_matching():
+    _, Z, R = _linear(K=101, noise=0.01, seed=8)
+    rng = np.random.default_rng(0)
+    full = be.max_slope_lipschitz(Z, R, 0.01, pairs="all", rng=rng)
+    match = be.max_slope_lipschitz(Z, R, 0.01, rng=np.random.default_rng(0))
+    assert full.guarantee == "scenario" and full.n_scenarios == 50
+    assert np.all(full.info["L"] >= match.info["L"])
+    assert full.as_guarantee().results == ("R-0039",)
+    g = match.as_guarantee()
+    assert g.claim.parameters["condition"] == "z != z'"
+    given = be.max_slope_lipschitz(Z, R, 0.01, pairs=(np.arange(5), np.arange(5, 10)))
+    assert given.as_guarantee() is None

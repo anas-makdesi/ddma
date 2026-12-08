@@ -496,10 +496,14 @@ BD_COMPLEXITY = Complexity(
 )
 
 
-def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi):
+def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
+    """Bounded-derivative reach run. ``records``: assumption records of estimated bounds;
+    they replace the given Jacobian and disturbance bounds in the model's guarantee *before*
+    the controller takes it (else a run on estimated bounds would read as deterministic)."""
     # the entry's sparsity (which coordinates each output depends on) is used by both
     # variants: it is structural knowledge, and without it the joint grid of the full maze
     # does not fit in memory
+    from ..core._views import default_model_assumptions
     from ..growth_bound import growth_bound_samples
 
     X, Xp, inputs = _setup(view, ctx)
@@ -511,6 +515,10 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi):
         X, view.sets["U"], Xp, inputs, samples, J_lo, J_hi, w_lo, w_hi,
         local=opts.get("bd_local", "slab"), features=knowledge(view).features,
     )  # fmt: skip
+    if records is not None:
+        given = default_model_assumptions(abst.model)
+        keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
+        abst.model.assumption_records = tuple(records) + keep
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
     n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     return abst, ctrl, n_sim
@@ -573,11 +581,11 @@ def _bd_reach(view, ctx):
     "from data (TAC 2024, Sec. IV)",
     access="simulator",
     complexity=BD_COMPLEXITY,
+    version="2",  # 2: guarantee is conditional on the estimated bounds (was deterministic)
 )
 def _bd_est_reach(view, ctx):
     from .. import estimate_derivative_bounds
     from ..core import estimated_bounds_assumptions
-    from ..core._views import default_model_assumptions
 
     Xd, Ud, Xn = ctx.data()
     opts = ctx.budget.options
@@ -586,13 +594,10 @@ def _bd_est_reach(view, ctx):
         int(opts.get("n_w_pairs", 100_000)), rng=ctx.rng("estimate-bounds"),
         w_weight=float(opts.get("w_weight", 50.0)), full_output=True,
     )  # fmt: skip
-    abst, ctrl, n_sim = _bd_run(view, ctx, J_lo, J_hi, -w, w)
     records = estimated_bounds_assumptions(
         info["n_scenarios"], float(opts.get("beta", 1e-3)), view.n_x, J_lo, J_hi, w
     )
-    given = default_model_assumptions(abst.model)
-    keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
-    abst.model.assumption_records = records + keep
+    abst, ctrl, n_sim = _bd_run(view, ctx, J_lo, J_hi, -w, w, records)
     notes = (
         f"bounds estimated from {len(Xd)} i.i.d. transitions (Prop. 9 with N = "
         f"{info['n_scenarios']} independent pairs); the model is then learned from the "

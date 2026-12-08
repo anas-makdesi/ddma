@@ -17,14 +17,19 @@ grid, input points and grid data, so that only the estimator differs:
   only (**new, unproven**).
 
 The first three use the entry's disturbance bound as prior knowledge (as their sources
-assume a known noise bound); the TAC estimate and its local variants do not.
+assume a known noise bound); the TAC estimate and its local variants do not. Option
+``holdout`` (a fraction in (0, 1), default 0: off) gives the first three a confidence: they
+are computed on the other part of the data and the disturbance bound is re-estimated on
+this share (:func:`ddma.bound_estimators.validate_on_holdout`; TAC 2024, Prop. 9, R-0008).
 """
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
-from ..core import Assumption, Citation, Guarantee, ModelContainment
+from ..core import Citation, Guarantee, ModelContainment
 from ._builtin import CellSet, _summary
 from ._core import Outcome, register
 from ._knowledge import knowledge
@@ -52,39 +57,9 @@ BETA = 1e-3
 
 
 def _records(est, m, beta):
-    """Assumption records of a :class:`ddma.bound_estimators.BoundEstimate`."""
-    eps = est.violation(beta)
-    params = {
-        "J_lo": est.J_lo.tolist(),
-        "J_hi": est.J_hi.tolist(),
-        "w": est.w.tolist(),
-        "estimator": est.method,
-    }
-    if eps is None:
-        conf, viol = 0.0, 1.0
-        statement = (
-            "the estimated Jacobian and disturbance bounds hold (no probabilistic statement "
-            f"for the {est.method} estimate)"
-        )
-    else:
-        conf, viol = max(0.0, 1.0 - m * beta), min(1.0, m * eps)
-        params.update(n_scenarios=est.n_scenarios, n_decision=est.n_decision, beta=beta)
-        statement = (
-            "a fresh pair of independent samples satisfies the pair inequality the estimate "
-            "was fitted to (scenario statement, Campi and Garatti 2008, Thm. 2.4)"
-        )
-    return (
-        Assumption(
-            "growth_inequality",
-            statement,
-            origin="estimated",
-            parameters=params,
-            certified=False,
-            confidence=conf,
-            violation=viol,
-            source=Citation("campi2008exact", "Thm. 2.4") if eps is not None else None,
-        ),
-    )
+    """Assumption records of a :class:`ddma.bound_estimators.BoundEstimate`
+    (:meth:`~ddma.bound_estimators.BoundEstimate.as_assumption`)."""
+    return (est.as_assumption(beta),)
 
 
 def _estimate(name, view, ctx):
@@ -97,26 +72,44 @@ def _estimate(name, view, ctx):
     rng = ctx.rng("estimate-bounds")
     noise = knowledge(view).w_hi
     if name in ("tac", "local_w"):
+        if float(opts.get("holdout", 0.0)):
+            raise ValueError(
+                "option holdout is for jacobian_box, max_slope and evt (the TAC estimate "
+                "already splits its data)"
+            )
         J_lo, J_hi, w, info = estimate_derivative_bounds(
             Z, Xn, int(opts.get("n_lp_pairs", 5_000)), int(opts.get("n_w_pairs", 100_000)),
             rng=rng, w_weight=float(opts.get("w_weight", 50.0)), full_output=True,
         )  # fmt: skip
         est = be.BoundEstimate(
-            J_lo, J_hi, w, "tac", "scenario", info["n_scenarios"], 1, "TAC 2024, Sec. IV"
-        )
+            J_lo, J_hi, w, "tac", "scenario", info["n_scenarios"], 1, "TAC 2024, Sec. IV",
+            citation=("makdesi2024datadriven", "Prop. 9"), results=("R-0008",),
+        )  # fmt: skip
         if name == "local_w":
             est = be.local_disturbance(Z, Xn, J_lo, J_hi, _near_radius(view, ctx, Z), rng=rng)
         return est, len(Xd)
     if noise is None:
         raise ValueError("needs a known disturbance bound")
     noise = np.maximum(np.asarray(noise, float), -np.asarray(knowledge(view).w_lo, float))
+    holdout = float(opts.get("holdout", 0.0))
+    if not 0.0 <= holdout < 1.0:
+        raise ValueError("option holdout must lie in [0, 1)")
+    Z1, R1 = Z, Xn
+    if holdout > 0:
+        i1, i2 = be.split_data(len(Z), 1.0 - holdout, rng)
+        Z1, R1 = Z[i1], Xn[i1]
     if name == "jacobian_box":
-        return be.estimate_jacobian_box(Z, Xn, noise, rng=rng), len(Xd)
-    if name == "max_slope":
-        return be.max_slope_lipschitz(Z, Xn, noise, rng=rng), len(Xd)
-    if name == "evt":
-        return be.evt_lipschitz(Z, Xn, _near_radius(view, ctx, Z), noise, rng=rng), len(Xd)
-    raise ValueError(name)
+        est = be.estimate_jacobian_box(Z1, R1, noise, rng=rng)
+    elif name == "max_slope":
+        est = be.max_slope_lipschitz(Z1, R1, noise, rng=rng)
+    elif name == "evt":
+        est = be.evt_lipschitz(Z1, R1, _near_radius(view, ctx, Z1), noise, rng=rng)
+    else:
+        raise ValueError(name)
+    if holdout > 0:
+        est = be.validate_on_holdout(est, Z[i2], Xn[i2], rng)
+        est.info["n_estimate"], est.info["n_holdout"] = len(i1), len(i2)
+    return est, len(Xd)
 
 
 def _near_radius(view, ctx, Z):
@@ -230,11 +223,15 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
 
 
 def _run(name, cells, view, ctx):
-    from ..core._views import default_model_assumptions
     from ..growth_bound import growth_bound_samples
 
     est, n_iid = _estimate(name, view, ctx)
     beta = float(ctx.budget.options.get("beta", BETA))
+    if cells:
+        # the fresh-pair statement says nothing about the cell-local model (a fresh pair is
+        # almost never inside one cell): no confidence is carried over to it
+        est = dataclasses.replace(est, guarantee="none", n_scenarios=None, n_decision=None,
+                                  citation=None, results=())  # fmt: skip
     records = _records(est, view.n_x, beta)
     if cells:
         X, Xp, inputs = _setup(view, ctx)
@@ -246,13 +243,16 @@ def _run(name, cells, view, ctx):
         ctrl = GridReachController(_solve(view, abst), abst.guarantee)
         n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     else:
-        abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w)
-        given = default_model_assumptions(abst.model)
-        keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
-        abst.model.assumption_records = records + keep
+        abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w, records)
     eps = est.violation(beta)
     notes = (
-        f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions ({est.source}); "
+        f"bounds: {est.method} estimate from {n_iid} i.i.d. transitions"
+        + (
+            f" ({est.info['n_estimate']} for the estimate, {est.info['n_holdout']} held out)"
+            if "n_holdout" in est.info
+            else ""
+        )
+        + f" ({est.source}); "
         + (
             f"scenario statement with N = {est.n_scenarios} pairs, d = {est.n_decision}: "
             f"violation <= {eps:.3g} per output at confidence 1 - {beta:g}"
@@ -260,8 +260,9 @@ def _run(name, cells, view, ctx):
             else f"no finite-sample statement ({est.guarantee})"
         ),
         (
-            "the scenario statement is about a fresh pair of independent samples, which is "
-            "almost never inside one cell: it says nothing about the cell-local model; "
+            "a fresh-pair statement (TAC Prop. 9 for the TAC estimate) is about two independent "
+            "samples, almost never inside one cell: it says nothing about the cell-local "
+            "model, so none is carried over; "
             if cells
             else ""
         )
@@ -343,11 +344,13 @@ def _register(suffix, spec):
             "data": "bounds from the entry's i.i.d. data (budget n_data); model from the "
             "Ajeleye run's grid data, as ddma.symbolic.bounded_derivatives.reach",
             "options": "beta (1e-3); near_radius_x (1 cell width), near_radius_u (0.25 of the "
-            "input spacing)",
+            "input spacing); holdout (0: off; a share of the data on which the disturbance "
+            "bound is re-estimated, TAC Prop. 9; jacobian_box, max_slope and evt only)",
         },
         description=f"as {PREFIX}.reach, bounds: {desc}",
         access="simulator",
         complexity=BD_COMPLEXITY,
+        version="2",  # 2: guarantee records from BoundEstimate.as_assumption (2026-12-08)
     )
     def _method(view, ctx):
         return _run(est, cells, view, ctx)
