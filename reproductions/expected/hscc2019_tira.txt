@@ -1,0 +1,15 @@
+Meyer, Devonport and Arcak, HSCC 2019 (TIRA), Sec. 5: traffic network
+
+1. n = 3, initial box [150, 200] x [180, 300] x [100, 220], t in [0, 30] s (Fig. 2)
+  1000 sampled successors: lo [ 152.68,  160.09,   68.14]  hi [ 238.82,  266.17,  197.64]
+  C/GB       lo [ 111.85,  130.55,   50.55]  hi [ 276.40,  300.32,  220.32]  volume  4.742e+06  contains samples: yes  time <t>
+  CTMM       lo [ 150.00,  158.50,   67.62]  hi [ 247.55,  266.23,  198.50]  volume  1.375e+06  contains samples: yes  time <t>
+  SDMM (IA)  lo [  90.75,  127.18,   36.30]  hi [ 306.80,  297.55,  229.82]  volume  7.123e+06  contains samples: yes  time <t>
+  SDMM (S)   lo [ 150.00,  158.50,   67.62]  hi [ 247.55,  266.23,  198.50]  volume  1.375e+06  contains samples: yes  time <t>
+  (the source shows these boxes only in a figure; sampled sensitivity bounds are not a bound, book Sec. 5.3)
+
+2. n = 99, initial box [100, 200]^99 (Table 1: times only; first three links shown)
+  C/GB       lo [  53.06,   35.19,   35.19]  hi [ 266.94,  227.12,  227.12]  mean width   181.58  time <t>
+  CTMM       lo [ 100.00,   80.00,   80.00]  hi [ 220.00,  192.58,  192.58]  mean width   103.24  time <t>
+  SDMM (IA): run with --full (about a minute; reported <t>)
+  reported times (1.7 GHz laptop): C/GB <t>, MM <t>, SDMM (IA) <t>
