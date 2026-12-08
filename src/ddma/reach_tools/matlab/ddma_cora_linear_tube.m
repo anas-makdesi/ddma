@@ -30,9 +30,11 @@ try
     if isempty(opts)
         opts = struct();
     end
+    fprintf('ddma_cora_linear_tube: n = %d, T = %g, %s\n', n, params.tFinal, jsonencode(opts));
     timer = tic;
     R = reach(sys, params, opts);
     out.time = toc(timer);
+    fprintf('ddma_cora_linear_tube: reach took %.1f s\n', out.time);
     t0 = []; t1 = []; lo = zeros(0, p); hi = zeros(0, p);
     for b = 1:numel(R)
         S = R(b).timeInterval.set;

@@ -50,6 +50,10 @@ from ._verification import horizon_steps
 
 #: fraction of the smallest finite safe bound used as CORA's output error
 CORA_ERROR_FRACTION = 0.01
+#: CORA error bound (output space) per catalogue entry where the default rule is too costly:
+#: on the 270-state space station, 1 % of the safe bound (7e-6) exhausted the GitHub runner
+#: (stopped after 8 minutes), so a looser bound is used there
+CORA_SETTINGS = {"ARCH-ISS": {"error": 5e-5}}
 #: JuliaReach step and options per catalogue entry (the tool's documented ARCH examples)
 JULIAREACH_SETTINGS = {
     "ARCH-BLD": {"delta": 0.004, "options": {}},
@@ -118,8 +122,9 @@ def tube_problem(view, ctx, tool):
     T = max(N * tau, float(view.spec.horizon))
     opts = ctx.budget.options if ctx is not None else {}
     if tool == "cora":
+        default = CORA_SETTINGS.get(e.catalogue_id, {}).get("error", cora_error(view))
         settings = {
-            "error": float(opts.get("cora_error", cora_error(view))),
+            "error": float(opts.get("cora_error", default)),
             "options": dict(opts.get("cora_options", {})),
         }
     else:

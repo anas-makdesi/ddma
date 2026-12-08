@@ -24,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 
+from ddma.comparison._verification import RTOL
+
 ENTRIES = ("building_bds01", "building_bdu01", "iss_iss01", "iss_isu01")
 SAFE = {"building_bds01": True, "building_bdu01": False, "iss_iss01": True, "iss_isu01": False}
 #: ReachabilityAnalysis.jl example "Building", BLDF01 dense time: rho(x25, sol)
@@ -71,7 +73,7 @@ def check(tool: str, runs: dict) -> list:
             bad.append(f"{e}: {r.status} ({r.message})")
             continue
         m = r.metrics
-        if m["bound_violation"] > 0:
+        if m["bound_violation"] > RTOL:  # the harness's tolerance for rounding
             bad.append(f"{e}: misses the exact sampled range ({m['bound_violation']:.3g})")
         if SAFE[e] and not (m["proved_safe"] and m["proved_safe_dense_time"]):
             bad.append(f"{e}: expected safe, not proved")
