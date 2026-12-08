@@ -35,7 +35,6 @@ class ToolOracle:
     sources: tuple = ()
     _method_statement = ""
     _disturbance_statement = "every measurable disturbance signal with values in W"
-    _disturbance_certified = True
 
     def __init__(self, field, tau, W=None):
         self.field = field
@@ -68,9 +67,9 @@ class ToolOracle:
         return ylo, yhi
 
     def assumption(self) -> Assumption:
-        """What the boxes rest on: the tool's over-approximation (trusted, not checked by
-        ddma) for the disturbances it covers."""
-        certified = self._disturbance_certified or not np.any(self.w_hi > self.w_lo)
+        """What the boxes rest on: the tool's over-approximation for the disturbances it
+        covers. Always uncertified (ddma does not check the tool's sets), so guarantees built
+        on the oracle are conditional on the tool."""
         return Assumption(
             "outside_tool_reachability",
             statement=(
@@ -80,7 +79,9 @@ class ToolOracle:
                 "check it; floating point as the tool rounds it)"
             ),
             parameters={"tool": self.tool, "tau": self.tau, **self.parameters()},
-            certified=bool(certified),
+            # the tool's result is not checked by ddma, so the assumption is never
+            # certified: a guarantee from an outside tool is conditional on the tool
+            certified=False,
             source=self.sources[0] if self.sources else None,
         )
 

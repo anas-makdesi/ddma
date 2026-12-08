@@ -52,7 +52,13 @@ def _parse(text: str):
         if isinstance(e, ast.Constant) and isinstance(e.value, (int, float)):
             if isinstance(e.value, bool):
                 raise ValueError(f"booleans are not allowed in {text!r}")
-            return ("num", float(e.value))
+            try:
+                v = float(e.value)
+            except OverflowError:
+                v = float("inf")
+            if not np.isfinite(v):
+                raise ValueError(f"number out of range in {text!r}")
+            return ("num", v)
         if isinstance(e, ast.Name):
             if e.id == "pi":
                 return ("pi",)
@@ -95,7 +101,14 @@ def _print(tree, name) -> str:
     if t == "neg":
         return f"(-{_print(tree[1], name)})"
     if t == "bin":
-        return f"({_print(tree[2], name)} {tree[1]} {_print(tree[3], name)})"
+        b = tree[3]
+        if b[0] == "neg" and b[1][0] == "num":
+            b = ("num", -b[1][1])
+        if tree[1] == "^" and b[0] == "num" and b[1] == int(b[1]) and abs(b[1]) < 2**31:
+            # integer exponent printed as an integer (x^2, not x^2.0: Taylor models and
+            # negative bases need the integer power); negative ones in parentheses
+            return f"({_print(tree[2], name)} ^ ({int(b[1])}))"
+        return f"({_print(tree[2], name)} {tree[1]} {_print(b, name)})"
     return f"{tree[1]}({_print(tree[2], name)})"
 
 

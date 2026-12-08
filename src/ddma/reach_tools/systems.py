@@ -96,6 +96,8 @@ def abstraction_from_system(
     oracle is in ``.oracle``."""
     from ..oracles import build_oracle_abstraction
 
+    if tool.lower() == "juliareach":  # discretize holds w constant over each period
+        kw.setdefault("constant_disturbance", True)
     oracle = oracle_from_system(system, tool, tau, field=field, check_box=X, **kw)
     abst = build_oracle_abstraction(
         oracle,

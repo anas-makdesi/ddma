@@ -16,9 +16,10 @@ ARCH-COMP scripts: CORA ``lin-adaptive`` for W = 0.01, 0.05 and ``poly-adaptive`
 polynomial zonotope for W = 0.1 (CORA's ``benchmark_nonlinear_reach_ARCH23_laubLoomis.m``,
 which measures the time-point set at t = 20); JuliaReach TMJets with orderT 7, orderQ 1,
 abstol 1e-11 (adaptive) for W = 0.01 and 1e-12 (not adaptive) for W = 0.05, 0.1 (JuliaReach's
-ARCH2023_NLN_RE package, ``models/LaubLoomis``, which measures the box of the last reach set,
-a short time INTERVAL ending at t = 20, so its widths can be a little larger than ddma's
-time-point boxes).
+ARCH2023_NLN_RE package, ``models/LaubLoomis``, which measures the x4 extent of the zonotope
+of the last reach set, a short time INTERVAL ending at t = 20, so its widths are never
+smaller than ddma's time-point boxes: for JuliaReach the factor-2 test is in effect
+one-sided).
 
 Known issue (literature-errata): JuliaReach's ARCH2023 package writes x7' = 1.8 x6 -
 1.6 x2 x7, not 1.5 as the report and CORA's model; the script runs JuliaReach on both

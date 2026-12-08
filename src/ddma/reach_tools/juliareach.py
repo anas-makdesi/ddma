@@ -6,11 +6,13 @@ method JuliaReach runs in the ARCH-COMP nonlinear category, [geretti2023archcomp
 starts one Julia process per oracle (``julia ddma_server.jl``, shipped with ddma) and sends
 it the cells in batches, so Julia compiles the vector field once.
 
-Inputs and disturbances enter as extra states with derivative zero (the way JuliaReach
-handles uncertain parameters), so the disturbance is CONSTANT over each period: the boxes
-cover every constant :math:`w \\in W` on ``[0, tau]``, not every measurable signal. With a
-nondegenerate ``W`` the oracle's assumption is therefore uncertified unless the caller states
-that the disturbance is piecewise constant (``constant_disturbance=True``).
+Inputs and disturbances enter as extra states with derivative zero (constant parameters as
+states [elementary]), so the disturbance is CONSTANT over each period: the boxes cover every
+constant :math:`w \\in W` on ``[0, tau]``, not every time-varying signal. The assumption
+says so; ``constant_disturbance=True`` records that the caller's model holds the
+disturbance constant per period (as ddma's sampled systems do). A row whose integration
+logs any warning (a Taylor-model step that could not be validated is only a warning in
+TaylorModels.jl, which uses the validation of [bunger2020taylor]) is rejected.
 
 Set up once: install Julia (1.10 or later) and run :func:`setup_juliareach` (adds
 ReachabilityAnalysis.jl and JSON.jl to a Julia environment; ``DDMA_JULIA_PROJECT`` names it,
@@ -38,6 +40,7 @@ __all__ = ["JuliaReachOracle", "juliareach_available", "setup_juliareach", "Juli
 SOURCES = (
     Citation("bogomolov2019juliareach", "the JuliaReach toolbox (toolbox paper)"),
     Citation("benet2019taylormodels", "validated solutions of ODEs with Taylor models"),
+    Citation("bunger2020taylor", "validation of a Taylor-model step (epsilon inflation)"),
     Citation("geretti2023archcomp", "Sec. 3.4 (LALO20), Table 4"),
 )
 #: TMJets defaults of ReachabilityAnalysis.jl 0.33 (src/Algorithms/TMJets/common.jl)
@@ -215,7 +218,6 @@ class JuliaReachOracle(ToolOracle):
                 "every disturbance w in W held CONSTANT over [0, tau] (TMJets has no "
                 "time-varying disturbances; a time-varying disturbance is not covered)"
             )
-            self._disturbance_certified = False
         else:
             self._disturbance_statement = (
                 "every disturbance w in W held constant over [0, tau] (stated by the caller "

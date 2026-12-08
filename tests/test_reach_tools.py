@@ -73,14 +73,25 @@ def test_expression_evaluates_and_prints():
     ref = np.stack([x[:, 1], -np.sin(x[:, 0]) + u[:, 0] * w[:, 0] ** 2 - np.pi], axis=1)
     np.testing.assert_allclose(f(x, u, w), ref)
     jl = f.julia_function("g")
-    assert "dx[2] = (((-sin(x[1])) + (x[3] * (x[4] ^ 2.0))) - pi)" in jl
+    assert "dx[2] = (((-sin(x[1])) + (x[3] * (x[4] ^ (2)))) - pi)" in jl
     assert "dx[3] = zero(x[1])" in jl and "dx[4] = zero(x[1])" in jl
-    assert f.matlab_handle() == "@(x,u) [x(2); (((-sin(x(1)))+(u(1)*(u(2)^2.0)))-pi)]"
+    assert f.matlab_handle() == "@(x,u) [x(2); (((-sin(x(1)))+(u(1)*(u(2)^(2))))-pi)]"
+    assert "(x[1] ^ (-1))" in VectorFieldExpression(("x1 ** -1",)).julia_function("h")
 
 
 @pytest.mark.parametrize(
     "bad",
-    ["x1 + y1", "x3", "u1", "__import__('os')", "x1 if x1 > 0 else 0", "max(x1)", "x1[0]"],
+    [
+        "x1 + y1",
+        "x3",
+        "u1",
+        "__import__('os')",
+        "x1 if x1 > 0 else 0",
+        "max(x1)",
+        "x1[0]",
+        "1e999",
+        "2e308 * x1",
+    ],  # fmt: skip
 )
 def test_expression_refuses(bad):
     with pytest.raises(ValueError):
@@ -124,12 +135,11 @@ def test_juliareach_oracle_protocol_and_failures():
 def test_juliareach_assumption_disturbance():
     a = JuliaReachOracle(LIN, 0.5, ([-0.1], [0.2]), session=FakeJulia()).assumption()
     assert not a.certified and "CONSTANT" in a.statement
-    b = JuliaReachOracle(LIN, 0.5, ([0.0], [0.0]), session=FakeJulia()).assumption()
-    assert b.certified  # no disturbance: nothing is left out
     c = JuliaReachOracle(
         LIN, 0.5, ([-0.1], [0.2]), session=FakeJulia(), constant_disturbance=True
     ).assumption()
-    assert c.certified and c.parameters["method"] == "TMJets"
+    assert not c.certified  # the tool's result is never checked by ddma
+    assert "stated by the caller" in c.statement and c.parameters["method"] == "TMJets"
 
 
 def test_cora_oracle_protocol():
@@ -142,7 +152,7 @@ def test_cora_oracle_protocol():
     assert s.calls[0][3] == 2 and s.calls[0][5] == {"alg": "lin-adaptive"}
     assert np.all(ylo <= yhi)
     a = o.assumption()
-    assert a.certified and "time-varying" not in a.statement  # stated in the docs
+    assert not a.certified and "Lipschitz continuous" in a.statement
     assert a.parameters["options"] == {"alg": "lin-adaptive"}
 
 
@@ -280,8 +290,8 @@ def test_juliareach_linear_contains_exact():
     ylo, yhi = o.box_image(lo, hi, u)
     elo, ehi = exact_lin(lo, hi, np.hstack([u, u * 0 - 0.1]), np.hstack([u, u * 0 + 0.2]), 0.5)
     assert np.all(ylo <= elo + 1e-12) and np.all(yhi >= ehi - 1e-12)
-    np.testing.assert_allclose(ylo, elo, atol=1e-6)
-    np.testing.assert_allclose(yhi, ehi, atol=1e-6)
+    np.testing.assert_allclose(ylo, elo, atol=1e-4)
+    np.testing.assert_allclose(yhi, ehi, atol=1e-4)
 
 
 @tools

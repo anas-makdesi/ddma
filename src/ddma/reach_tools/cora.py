@@ -38,7 +38,7 @@ __all__ = ["CORAOracle", "cora_available", "CORAError"]
 
 SOURCES = (
     Citation("althoff2015introduction", "the CORA toolbox (toolbox paper)"),
-    Citation("althoff2008reachability", "Secs. II-IV, Prop. 1 (conservative linearization)"),
+    Citation("althoff2008reachability", "Secs. II-V, Prop. 1 (conservative linearization)"),
     Citation("wetzlinger2021adaptive", "adaptive tuning (CORA algs lin-/poly-adaptive)"),
     Citation("geretti2023archcomp", "Sec. 3.4 (LALO20), Table 4"),
 )
@@ -157,16 +157,31 @@ class _EngineSession:
 class _BatchSession:
     """Runs ``ddma_cora_cli`` with ``matlab -batch`` (one MATLAB start per call)."""
 
-    def box_images(self, name, fun, n, m, lo, hi, ulo, uhi, tau, options):
-        k = len(lo)
-        req = {
-            "name": name, "fun": fun, "n": n, "m": m, "k": k, "tau": float(tau),
+    @staticmethod
+    def request(name, fun, n, m, lo, hi, ulo, uhi, tau, options) -> dict:
+        """The JSON request ``ddma_cora_cli`` reads (row-major flattened arrays)."""
+        return {
+            "name": name, "fun": fun, "n": int(n), "m": int(m), "k": len(lo),
+            "tau": float(tau),
             "lo": np.asarray(lo, float).ravel().tolist(),
             "hi": np.asarray(hi, float).ravel().tolist(),
             "ulo": np.asarray(ulo, float).ravel().tolist(),
             "uhi": np.asarray(uhi, float).ravel().tolist(),
             "options": dict(options), "cora": os.environ.get("DDMA_CORA", ""),
         }  # fmt: skip
+
+    @staticmethod
+    def parse(out: dict, k: int, n: int):
+        """``(ylo, yhi, ok, msg)`` from the JSON answer of ``ddma_cora_cli``."""
+        return (
+            np.asarray(out["lo"], float).reshape(k, n),
+            np.asarray(out["hi"], float).reshape(k, n),
+            np.asarray(out["ok"], float).reshape(k) > 0.5,
+            str(out.get("msg", "")),
+        )
+
+    def box_images(self, name, fun, n, m, lo, hi, ulo, uhi, tau, options):
+        req = self.request(name, fun, n, m, lo, hi, ulo, uhi, tau, options)
         with tempfile.TemporaryDirectory() as d:
             fin, fout = os.path.join(d, "in.json"), os.path.join(d, "out.json")
             with open(fin, "w") as fh:
@@ -177,12 +192,7 @@ class _BatchSession:
             with open(fout) as fh:
                 out = json.load(fh)
         self.cora_version = str(out.get("version", "?"))
-        return (
-            np.asarray(out["lo"], float).reshape(k, n),
-            np.asarray(out["hi"], float).reshape(k, n),
-            np.asarray(out["ok"], float).reshape(k) > 0.5,
-            str(out.get("msg", "")),
-        )
+        return self.parse(out, len(lo), n)
 
 
 class CORAOracle(ToolOracle):

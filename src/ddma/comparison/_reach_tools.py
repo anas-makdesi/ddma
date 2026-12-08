@@ -138,7 +138,7 @@ _PARAMETERS = {
     applies=_applies,
     sources=[
         Citation("althoff2015introduction", "the CORA toolbox (toolbox paper)"),
-        Citation("althoff2008reachability", "Secs. II-IV, Prop. 1 (conservative linearization)"),
+        Citation("althoff2008reachability", "Secs. II-V, Prop. 1 (conservative linearization)"),
         Citation("wetzlinger2021adaptive", "adaptive tuning (CORA algs lin-/poly-adaptive)"),
         *_COMMON_SOURCES,
     ],

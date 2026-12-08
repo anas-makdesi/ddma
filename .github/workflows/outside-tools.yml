@@ -1,8 +1,11 @@
 # Outside reachability tools (ddma.reach_tools): the tests marked "tools", the harness runs
 # of the tool methods and the ARCH-COMP23 Laub-Loomis reproduction, with the real tools.
 #   juliareach  Julia + ReachabilityAnalysis.jl (TMJets)
-#   cora        MATLAB (+ Symbolic Math, Optimization, Statistics toolboxes) + CORA, called
-#               with matlab-batch (the MATLAB Engine for Python needs a full licence)
+#   cora        MATLAB (+ Symbolic Math, Optimization, Statistics toolboxes) + CORA. MATLAB is
+#               licensed only inside run-command on Actions, so ddma's requests are written
+#               by Python, answered by ddma_cora_cli in run-command, and checked by Python
+#               (.github/scripts/cora_roundtrip.py); the engine / matlab -batch call itself
+#               runs only on machines with a MATLAB licence
 # Runs on pull requests that touch the tools' code, and on demand (Actions tab).
 name: Outside tools
 on:
@@ -48,7 +51,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      DDMA_MATLAB: matlab-batch
       DDMA_CORA: ${{ github.workspace }}/../CORA
     steps:
       - uses: actions/checkout@v4
@@ -62,12 +64,13 @@ jobs:
       - name: CORA
         run: git clone --depth 1 --branch "$CORA_TAG" https://github.com/TUMcps/CORA.git "$DDMA_CORA"
       - run: pip install -e ".[dev]"
-      - name: MATLAB and CORA found
-        run: |
-          which matlab-batch || true
-          matlab-batch "disp(version); addpath(genpath(getenv('DDMA_CORA'))); disp(exist('nonlinearSys', 'class'))"
-          python -c "from ddma.reach_tools import cora; print(cora._matlab_command()); r = cora._batch(\"exit(double(~exist('nonlinearSys', 'class')))\"); print(r.returncode, r.stdout[-2000:], r.stderr[-2000:]); assert cora.cora_available()"
-      - name: tests with the real tool
-        run: python -m pytest -q -m tools tests/test_reach_tools.py -rs -s -k "cora or not juliareach"
-      - name: ARCH-COMP23 Laub-Loomis (all cases)
-        run: python reproductions/archcomp2023_laub_loomis.py --tool cora
+      # MATLAB is licensed only inside run-command here, so the requests ddma sends are
+      # written by Python, answered by ddma_cora_cli in run-command, and checked by Python
+      - name: write the requests (linear, bicycle, ARCH-COMP23 Laub-Loomis)
+        run: python .github/scripts/cora_roundtrip.py prepare cora-io
+      - name: CORA answers them
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); disp(CORAVERSION); d = dir('cora-io/*.in.json'); for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); ddma_cora_cli(f, strrep(f, '.in.json', '.out.json')); end
+      - name: check the answers
+        run: python .github/scripts/cora_roundtrip.py check cora-io

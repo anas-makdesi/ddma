@@ -16,6 +16,22 @@ const RA = ReachabilityAnalysis
 
 const FIELDS = Dict{String,Tuple{Any,Int,Bool}}()
 
+# Collects the warnings logged while one problem is solved. TaylorModels.jl logs a warning
+# and still commits the step when it cannot validate it ("It cannot prove existence and
+# unicity of the solution", "Minimum absolute tolerance reached"), and a step limit is also
+# only a warning, so ANY warning makes ddma reject the row (no claim for that cell).
+import Base.CoreLogging as CL
+struct WarnCatcher <: CL.AbstractLogger
+    msgs::Vector{String}
+end
+CL.min_enabled_level(::WarnCatcher) = CL.Warn
+CL.shouldlog(::WarnCatcher, args...) = true
+CL.catch_exceptions(::WarnCatcher) = false
+function CL.handle_message(l::WarnCatcher, level, msg, _module, group, id, file, line; kw...)
+    level >= CL.Warn && push!(l.msgs, string(msg))
+    return nothing
+end
+
 function define(req)
     name = String(req["name"])
     if !haskey(FIELDS, name)
@@ -39,7 +55,11 @@ end
 
 function one_box(sys, lo, hi, n, tau, alg)
     X0 = Hyperrectangle(; low=lo, high=hi)
-    sol = Base.invokelatest(solve, IVP(sys, X0); T=tau, alg=alg)
+    catcher = WarnCatcher(String[])
+    sol = CL.with_logger(catcher) do
+        Base.invokelatest(solve, IVP(sys, X0); T=tau, alg=alg)
+    end
+    isempty(catcher.msgs) || error("TMJets warned (step not validated?): " * first(catcher.msgs))
     R = sol[end]
     te = RA.tend(R)
     abs(te - tau) <= 1e-9 * max(1.0, tau) || error("the flowpipe ends at $te, not at $tau")

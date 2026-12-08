@@ -40,13 +40,22 @@ for k = 1:K
         params.R0 = R0;
         params.U = zonotope(interval(ulo(k,:)', uhi(k,:)'));
         R = reach(sys, params, opts);
-        t_end = R(end).timePoint.time{end};
-        if abs(t_end - tau) > 1e-9 * max(1, tau)
-            error('ddma:cora', 'the reachable set ends at %g, not at %g', t_end, tau);
+        % CORA may split the set (finite maxError): hull of the time-point sets at tau of
+        % every branch that reaches tau; branches ending earlier have children
+        lo_k = inf(1, n); hi_k = -inf(1, n); found = false;
+        for b = 1:numel(R)
+            t_end = R(b).timePoint.time{end};
+            if abs(t_end - tau) <= 1e-9 * max(1, tau)
+                I = interval(R(b).timePoint.set{end});
+                lo_k = min(lo_k, infimum(I)'); hi_k = max(hi_k, supremum(I)');
+                found = true;
+            end
         end
-        I = interval(R(end).timePoint.set{end});
-        ylo(k,:) = infimum(I)';
-        yhi(k,:) = supremum(I)';
+        if ~found
+            error('ddma:cora', 'no branch of the reachable set reaches %g', tau);
+        end
+        ylo(k,:) = lo_k;
+        yhi(k,:) = hi_k;
         if any(~isfinite(ylo(k,:))) || any(~isfinite(yhi(k,:)))
             error('ddma:cora', 'non-finite box');
         end
