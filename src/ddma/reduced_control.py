@@ -905,9 +905,8 @@ def control_through_reduction_measured(
 
     ``inputs``: the abstract input points (p, m), all in ``U``, or (one plant input only) a
     number of points, placed evenly in the part of ``U`` that the feedback leaves,
-    :math:`[U^- - \\min_k g^-(k),\\ U^+ - \\max_k g^+(k)]`, so that every point is enabled
-    (the ranges are computed for abstract inputs in all of ``U``, so they hold for these
-    points)."""
+    :math:`[\\max(U^-, U^- - \\min_k g^-(k)),\\ \\min(U^+, U^+ - \\max_k g^+(k))]` (inside
+    ``U``, for which the ranges are computed), so that no point is disabled by the margin alone."""
     from .synthesis import safety_horizon
 
     _check_plant(plant)
@@ -939,8 +938,9 @@ def control_through_reduction_measured(
     glo, ghi = rg["feedback"]
     N = int(steps)
     if n_points is not None:  # evenly spaced in the part of U left after the feedback margin
-        lo_u = U.lo[0] - (glo[:N, 0].min() if N else 0.0)
-        hi_u = U.hi[0] - (ghi[:N, 0].max() if N else 0.0)
+        # clamped to U: the ranges were computed for abstract inputs in U
+        lo_u = max(U.lo[0], U.lo[0] - (glo[:N, 0].min() if N else 0.0))
+        hi_u = min(U.hi[0], U.hi[0] - (ghi[:N, 0].max() if N else 0.0))
         if lo_u > hi_u:
             raise ValueError("the feedback margin leaves no room in U: use a smaller gain")
         inputs = np.linspace(lo_u, hi_u, n_points)[:, None]

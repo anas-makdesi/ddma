@@ -11,8 +11,9 @@ the reduced-model controller does). The task measures:
 - ``certified_fraction``: share of ``n_test`` uniform test points of ``X0`` that the result
   certifies;
 - ``violation_rate``: share of closed-loop runs from certified test points (at most
-  ``options["n_sim"]``, default 200) whose output leaves the safe box at some step, with a
-  random vertex of ``W`` at every step and a random allowed input (0 for a sound result);
+  ``options["n_sim"]``, default 200) whose output leaves the safe box at some step or whose
+  applied input leaves ``U`` (no tolerance), with a random vertex of ``W`` at every step and a
+  random allowed input (0 for a sound result);
 - ``undefined_rate``: share of those runs in which the controller had no input before the
   horizon (0 for a sound result).
 
@@ -163,21 +164,26 @@ def _test_points(b, budget):
     return rng.uniform(X0.lo, X0.hi, (int(budget.n_test), X0.lo.size))
 
 
-def closed_loop(system, controller, x0, W: Box, steps: int, rng):
+def closed_loop(system, controller, x0, W: Box, steps: int, rng, return_inputs: bool = False):
     """One closed-loop run of the plant from ``x0`` (a certified initial state) under
     ``controller`` with a random vertex of ``W`` at every step. Returns the outputs
-    (steps + 1, p), or None when the controller gives no input before the horizon."""
+    (steps + 1, p), or None when the controller gives no input before the horizon; with
+    ``return_inputs`` the pair ``(outputs, inputs)`` (inputs (steps, m)), or None."""
     mem = controller.start(x0)  # None is also the memory of a static controller
     x = np.asarray(x0, float).copy()
-    ys = [system.C @ x]
+    ys, us = [system.C @ x], []
     for _ in range(steps):
         u, p = controller.choose(x, mem, pick="random", rng=rng)
         if u is None:
             return None
         w = np.where(rng.random(W.lo.size) < 0.5, W.lo, W.hi)
-        x = system.A @ x + system.B @ np.atleast_1d(u) + system.E @ w + system.c
+        u = np.atleast_1d(np.asarray(u, float))
+        us.append(u)
+        x = system.A @ x + system.B @ u + system.E @ w + system.c
         mem = controller.update(mem, p, x)
         ys.append(system.C @ x)
+    if return_inputs:
+        return np.array(ys), np.array(us).reshape(steps, -1)
     return np.array(ys)
 
 
@@ -193,12 +199,19 @@ def evaluate_output_safety_control(benchmark, outcome: Outcome, ctx) -> dict:
     rng = np.random.default_rng([int(budget.seed), 7032])
     idx = np.flatnonzero(cert)[:n_sim]
     ctrl = res.controller_object()
+    U = benchmark.sets["U"]
     bad = undefined = 0
     for i in idx:
-        ys = closed_loop(benchmark.system, ctrl, pts[i], benchmark.sets["W"], N, rng)
-        if ys is None:
+        run = closed_loop(
+            benchmark.system, ctrl, pts[i], benchmark.sets["W"], N, rng, return_inputs=True
+        )
+        if run is None:
             undefined += 1
-        elif np.any(ys < safe.lo) or np.any(ys > safe.hi):
+            continue
+        ys, us = run
+        out_bad = np.any(ys < safe.lo) or np.any(ys > safe.hi)
+        in_bad = us.size and (np.any(us < U.lo) or np.any(us > U.hi))  # no tolerance
+        if out_bad or in_bad:
             bad += 1
     k = max(1, idx.size)
     return {
