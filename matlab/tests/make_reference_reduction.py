@@ -163,7 +163,11 @@ def reference() -> dict:
     }
     for k in (25, 15, 6):
         btb = balanced_truncation(sysb, k)
-        bld[f"k{k}"] = {"hsv": btb.hsv.tolist(), "bound": _bound(tran2017_bound(btb, X0b, Ub))}
+        bld[f"k{k}"] = {
+            "hsv": btb.hsv.tolist(),
+            "bound": _bound(tran2017_bound(btb, X0b, Ub)),
+            "bound_tran": _bound(tran2017_bound(btb, X0b, Ub, constant="tran2017")),
+        }
     out["building"] = bld
     # the building sampled at 0.1 s (exact ZOH), exact-sum bound (reproduction part 4)
     Ad, Bd = repro.zoh(Ab, Bb, 0.1)

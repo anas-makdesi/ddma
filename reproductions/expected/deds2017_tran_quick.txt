@@ -1,19 +1,19 @@
 Table 4, theoretical bound (Theorems 1 and 3)
-  building k=25  e2 = 0.00719 (reported 0.0072); e1 = (0.083) (reported (0.083); as printed, without the root: (0.015))
-  building k=15  e2 = 0.0841 (reported 0.084); e1 = (0.078) (reported (0.078); as printed, without the root: (0.013))
-  building k= 6  e2 = 0.211 (reported 0.21); e1 = (0.073) (reported (0.073); as printed, without the root: (0.012))
+  building k=25  e2 = 0.0072 (reported 0.0072; with Lam-Anderson's 4j - 3: 0.014); e1 = (0.083) (reported (0.083); as printed, without the root: (0.015))
+  building k=15  e2 = 0.084 (reported 0.084; with Lam-Anderson's 4j - 3: 0.17); e1 = (0.078) (reported (0.078); as printed, without the root: (0.013))
+  building k= 6  e2 = 0.21 (reported 0.21; with Lam-Anderson's 4j - 3: 0.41); e1 = (0.073) (reported (0.073); as printed, without the root: (0.012))
   building sigma_n / sigma_1 = 2.6e-06
-  iss      k=25  e2 = 0.472 (reported 0.47); e1: Gramians numerically singular, Theorem 1 not applicable
-  iss      k=10  e2 = 1.66 (reported 1.7); e1: Gramians numerically singular, Theorem 1 not applicable
+  iss      k=25  e2 = 0.47 (reported 0.47; with Lam-Anderson's 4j - 3: 0.94); e1: Gramians numerically singular, Theorem 1 not applicable
+  iss      k=10  e2 = 1.7 (reported 1.7; with Lam-Anderson's 4j - 3: 3.3); e1: Gramians numerically singular, Theorem 1 not applicable
   iss      sigma_n / sigma_1 = below 1e-12
   pde      k=30  refused: sigma_30 is numerically zero: choose a smaller order (reported e2 5e-12)
   pde      k=20  refused: sigma_20 is numerically zero: choose a smaller order (reported e2 5.4e-12)
-  pde      k=10  e2 = 2.72e-11 (reported 2.7e-11); e1: Gramians numerically singular, Theorem 1 not applicable
-  pde      k= 6  e2 = 5.49e-06 (reported 5.5e-06); e1: Gramians numerically singular, Theorem 1 not applicable
+  pde      k=10  e2 = 2.7e-11 (reported 2.7e-11; with Lam-Anderson's 4j - 3: 5.3e-11); e1: Gramians numerically singular, Theorem 1 not applicable
+  pde      k= 6  e2 = 5.5e-06 (reported 5.5e-06; with Lam-Anderson's 4j - 3: 1.1e-05); e1: Gramians numerically singular, Theorem 1 not applicable
   pde      sigma_n / sigma_1 = below 1e-12
-  fom      k=20  e2 = 1.1e-05 (reported 1.1e-05); e1: Gramians numerically singular, Theorem 1 not applicable
-  fom      k=15  e2 = 0.0065 (reported 0.0065); e1: Gramians numerically singular, Theorem 1 not applicable
-  fom      k=10  e2 = 2.2 (reported 2.2); e1: Gramians numerically singular, Theorem 1 not applicable
+  fom      k=20  e2 = 1.1e-05 (reported 1.1e-05; with Lam-Anderson's 4j - 3: 2.2e-05); e1: Gramians numerically singular, Theorem 1 not applicable
+  fom      k=15  e2 = 0.0065 (reported 0.0065; with Lam-Anderson's 4j - 3: 0.013); e1: Gramians numerically singular, Theorem 1 not applicable
+  fom      k=10  e2 = 2.2 (reported 2.2; with Lam-Anderson's 4j - 3: 4.3); e1: Gramians numerically singular, Theorem 1 not applicable
   fom      sigma_n / sigma_1 = below 1e-12
 
 Table 4, simulation-based e2 vs the error reached by a worst-case input (x0 = 0)
