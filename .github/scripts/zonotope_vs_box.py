@@ -93,7 +93,7 @@ def reach(abst, entry):
     return {
         "winning_cells": int(ctrl.domain.sum()),
         "winning_fraction": float(ctrl.domain.mean()),
-        "start_won": bool(ctrl.domain[start].all()),
+        "start_won": bool(start.any() and ctrl.domain[start].all()),
     }
 
 
@@ -135,7 +135,10 @@ def pairs(tool, session, entry_id, cells, axis, n_pairs, seed=0):
     ylo, yhi, sets = o.set_image(lo, hi, u)
     seconds = time.time() - t
     X_lo, X_hi = np.asarray(X.lo), np.asarray(X.hi)
-    ok, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
+    _, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
+    # enabled as in build_box_abstraction (with its 2e-12 rounding slack)
+    slack_lo, slack_hi = 2e-12 * (1 + np.abs(X_lo)), 2e-12 * (1 + np.abs(X_hi))
+    ok = np.all(ylo >= X_lo - slack_lo, axis=1) & np.all(yhi <= X_hi + slack_hi, axis=1)
     ok &= np.all(np.isfinite(ylo), axis=1)
     W = entry.system.disturbance.support
     n_box, n_zon, misses = [], [], 0

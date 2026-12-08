@@ -88,7 +88,7 @@ the cell's centre and half widths (a separating hyperplane proves the sets disjo
 choice of directions [elementary]). The directions are the axes and the normals of the
 hyperplanes spanned by every $n - 1$ of the generators and the axes (the candidate facet
 normals of $Z$ plus the cell, both zonotopes); with all of them the test agreed with linear
-programming on every case in ddma's tests (1 to 4 dimensions, up to 6 generators); only its
+programming on every case in ddma's tests (1 to 4 dimensions, up to 5 generators); only its
 soundness is relied on. The abstraction stores the exact successor rows (`succ_ptr`,
 `succ_idx` of {class}`~ddma.symbolic.GridAbstraction`; the index boxes stay as a superset),
 and {func}`ddma.safety`, {func}`ddma.reach_avoid` and {func}`ddma.safety_horizon` use them.
@@ -100,15 +100,34 @@ its `as_abstraction()` is the core {class}`~ddma.core.Abstraction` record (relat
 
 ## Guarantee type
 
-Deterministic (model containment of each box, then the feedback refinement relation),
-**conditional on the tool**: ddma does not check the tools' sets. The assumption
-`outside_tool_reachability` records the tool, its settings and the disturbance class covered.
-Both tools are meant to be sound over-approximations: CORA encloses the linearization error
-by a Lagrange remainder (`althoff2008reachability`, Sec. IV-A and Prop. 1 in Sec. V); TMJets
-integrates with Taylor models and interval remainders (`benet2019taylormodels`). Floating
-point is whatever the tool does (ddma does not check whether a tool rounds outward). The
-assumption is therefore never *certified* (in the sense of {class}`ddma.core.Assumption`):
-guarantees from these oracles are conditional on the tool.
+Deterministic: model containment of each box (and of each zonotope), then the feedback
+refinement relation. Both tools run methods that are sound over-approximations by their
+published results, and ddma counts them as such (the assumption `outside_tool_reachability`
+is *certified* in the sense of {class}`ddma.core.Assumption`, as for ddma's own model-based
+methods):
+
+- **CORA** (conservative linearization): the Lagrange remainder encloses every linearization
+  error, so the computed set over-approximates the reachable set for Lipschitz-continuous
+  inputs in $U$ (`althoff2008reachability`, Sec. II for the input class, Sec. IV-A and
+  Prop. 1 in Sec. V; $f$ twice continuously differentiable). Order reduction of a zonotope
+  over-approximates (`althoff2021set`, Sec. 3.1, after eq. (14)).
+- **JuliaReach** (TMJets): validated integration with Taylor models
+  (`benet2019taylormodels`), each step's remainder validated by epsilon inflation
+  (`bunger2020taylor`); ddma rejects every pair in which the tool logged a warning (a step it
+  could not validate). Covered are constant disturbances only, so the assumption is
+  certified only when the model's disturbance is constant over each period
+  (`constant_disturbance=True`, as for ddma's sampled systems) or $W$ is a single point.
+
+What is trusted, and stated in the assumption: the expression given to the tool is the
+model's vector field (ddma checks it against the Python vector field at random points); the
+tool's implementation and its floating-point rounding (ddma's own methods are not
+outward-rounded either); and the tool's output, which ddma uses as returned without
+recomputing it. Where ddma found no published soundness statement, the assumption names
+the step: for CORA, its present implementation of the fixed-step algorithm `lin` (the
+source is the 2008 method; the toolbox paper `althoff2015introduction` describes CORA);
+for JuliaReach, a theorem that TMJets' flowpipe encloses the solution
+(`benet2019taylormodels` is an extended abstract that states rigour without a theorem, and
+the validation theorem of `bunger2020taylor` has not been read by ddma).
 
 ## Complexity
 
@@ -165,8 +184,8 @@ transition count of the box alone. They too are not applicable in the quick pres
 only) measures it with the real tools: the whole abstraction of the small course on a coarse
 grid (both ways, then reach-avoid), and random (cell, input) pairs of the head-to-head grids
 of the course and the maze (successor cells per pair with the box and with the zonotope, and
-a check that sampled exact successors lie in the kept cells). Results: see below
-(filled in from the CI run).
+a check that sampled exact successors lie in the kept cells). Results: pending (the
+first CI run of the workflow).
 
 ## Known issues
 

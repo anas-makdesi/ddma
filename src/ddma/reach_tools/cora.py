@@ -46,6 +46,7 @@ SOURCES = (
     Citation("althoff2008reachability", "Secs. II-V, Prop. 1 (conservative linearization)"),
     Citation("wetzlinger2021adaptive", "adaptive tuning (CORA algs lin-/poly-adaptive)"),
     Citation("geretti2023archcomp", "Sec. 3.4 (LALO20), Table 4"),
+    Citation("althoff2021set", "Def. 3, Sec. 3.1 (zonotopes, order reduction)"),
 )
 #: CORA options of ddma's default (conservative linearization with fixed settings); the time
 #: step defaults to tau / 10 when an algorithm with a fixed step is chosen
@@ -273,15 +274,29 @@ class CORAOracle(ToolOracle):
         "every disturbance signal with values in W that is Lipschitz continuous in time "
         "(the input class of [althoff2008reachability], Sec. II; constant signals included)"
     )
+    _soundness_statement = (
+        "conservative linearization encloses every linearization error by a Lagrange "
+        "remainder, so the computed set over-approximates the reachable set of the nonlinear "
+        "system for Lipschitz-continuous inputs in U [althoff2008reachability, Sec. IV-A and "
+        "Prop. 1 in Sec. V; f twice continuously differentiable]; order reduction of a "
+        "zonotope is an over-approximating step [althoff2021set, Sec. 3.1, after eq. (14)]; "
+        "the interval hull of a set contains it [elementary]"
+    )
+    _unsourced = (
+        "CORA's present implementation of alg 'lin' (fixed time step; ddma relies on the "
+        "toolbox paper althoff2015introduction and on CORA's own tests for it)",
+    )
     _method_statement = (
         "reach of nonlinearSys (conservative linearization or polynomialization with "
         "Lagrange remainder), interval hull of the time-point set at tau (and that set, "
-        "order-reduced by CORA, for set_image)"
+        "enclosed by a zonotope and order-reduced by CORA, for set_image)"
     )
 
     def __init__(self, field, tau, W=None, *, options=None, batch=200, session=None, set_order=10):
         super().__init__(field, tau, W)
         self.set_order = int(set_order)
+        if self.set_order < 1:
+            raise ValueError("set_order must be at least 1")
         self.options = dict(options or DEFAULT_OPTIONS)
         if self.options.get("alg") in FIXED_STEP_ALGS:
             self.options.setdefault("timeStep", self.tau / 10)

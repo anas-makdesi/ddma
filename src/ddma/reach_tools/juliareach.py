@@ -42,6 +42,7 @@ SOURCES = (
     Citation("benet2019taylormodels", "validated solutions of ODEs with Taylor models"),
     Citation("bunger2020taylor", "validation of a Taylor-model step (epsilon inflation)"),
     Citation("geretti2023archcomp", "Sec. 3.4 (LALO20), Table 4"),
+    Citation("althoff2021set", "Sec. 3.1 (order reduction)"),
 )
 #: TMJets defaults of ReachabilityAnalysis.jl 0.33 (src/Algorithms/TMJets/common.jl)
 DEFAULT_OPTIONS = {"orderT": 8, "orderQ": 2, "abstol": 1e-10, "maxsteps": 2000, "adaptive": True}
@@ -215,6 +216,8 @@ class JuliaReachOracle(ToolOracle):
     ):
         super().__init__(field, tau, W)
         self.set_order = int(set_order)
+        if self.set_order < 1:
+            raise ValueError("set_order must be at least 1")
         self.options = {**DEFAULT_OPTIONS, **(options or {})}
         self.batch = int(batch)
         self.taylorize = bool(taylorize)
@@ -234,6 +237,25 @@ class JuliaReachOracle(ToolOracle):
                 "every disturbance w in W held constant over [0, tau] (stated by the caller "
                 "to be the disturbance model)"
             )
+
+    _soundness_statement = (
+        "TMJets integrates with Taylor models, which rigorously bound the solution "
+        "[benet2019taylormodels]; each step's remainder is validated by epsilon inflation "
+        "[bunger2020taylor], and ddma rejects any row in which the tool logged a warning "
+        "(a step it could not validate); the Taylor model evaluated at the time point tau "
+        "and its zonotope enclosure contain its range [elementary]; order reduction is an "
+        "over-approximating step [althoff2021set, Sec. 3.1, after eq. (14)]"
+    )
+    _unsourced = (
+        "a theorem that TMJets' flowpipe encloses the solution (benet2019taylormodels is an "
+        "extended abstract stating rigour without a theorem; the validation theorem of "
+        "bunger2020taylor was not read by ddma)",
+    )
+
+    def _covers_model(self) -> bool:
+        """Constant disturbances only: covered when the caller says the model's disturbance
+        is constant over each period, or when W is a single point."""
+        return self.constant_disturbance or bool(np.all(self.w_hi == self.w_lo))
 
     def _current(self):
         return self._session_obj if self._session_obj is not None else _session()

@@ -67,7 +67,7 @@ class ToolOracle:
         """``(ylo, yhi, sets)``: the boxes of :meth:`box_image` and, per row, the tool's
         zonotopes at tau (a list of :class:`ddma.core.Zonotope`; empty for a row the tool
         could not finish). Every successor lies in the box and in one of the zonotopes, as
-        computed by the tool (the same trusted result as the box)."""
+        computed by the tool (the same result as the box)."""
         return self._image(lo, hi, u, True)
 
     def _image(self, lo, hi, u, want_sets):
@@ -99,23 +99,49 @@ class ToolOracle:
             raise RuntimeError(f"{self.tool} returned sets for {len(sets)} of {k} rows")
         return ylo, yhi, sets
 
+    #: the published soundness result of the method the tool runs, as a sentence with its
+    #: citation keys (set by each tool)
+    _soundness_statement = ""
+    #: soundness steps for which ddma found no published statement (named, not hidden)
+    _unsourced = ()
+
+    def _covers_model(self) -> bool:
+        """True when the disturbances the tool covers include those of the concrete model
+        (subclasses narrow this, e.g. JuliaReach covers only constant disturbances)."""
+        return True
+
     def assumption(self) -> Assumption:
-        """What the boxes rest on: the tool's over-approximation for the disturbances it
-        covers. Always uncertified (ddma does not check the tool's sets), so guarantees built
-        on the oracle are conditional on the tool."""
+        """What the boxes rest on: the tool's sound over-approximation (the published
+        soundness result of its method, :attr:`_soundness_statement`) for the disturbances it
+        covers, with the trust that remains stated: the vector field given to the tool is the
+        model (ddma checks the expression against the Python vector field), the tool's own
+        floating-point handling, and the tool's output, which ddma uses as returned without
+        recomputing it. Certified (a sound method, as ddma's own model-based methods) when the
+        covered disturbances include the model's (:meth:`_covers_model`)."""
+        unsourced = (
+            "; no published soundness statement found by ddma for: " + "; ".join(self._unsourced)
+            if self._unsourced
+            else ""
+        )
         return Assumption(
             "outside_tool_reachability",
             statement=(
                 f"{self.tool}: {self._method_statement}; the returned box (and, when asked "
                 "for, the returned zonotopes: one of them) contains x(tau) of "
                 f"x' = f(x, u, w) for every x(0) in the cell, u held constant and "
-                f"{self._disturbance_statement} (result of the tool, trusted: ddma does not "
-                "check it; floating point as the tool rounds it)"
+                f"{self._disturbance_statement}. Sound by the method's published result: "
+                f"{self._soundness_statement}{unsourced}. Trusted: the expression given to the "
+                "tool is the model's vector field (checked by ddma at random points), the "
+                "tool's implementation and its floating-point rounding, and its output, which "
+                "ddma uses as returned (no recomputation)"
             ),
-            parameters={"tool": self.tool, "tau": self.tau, **self.parameters()},
-            # the tool's result is not checked by ddma, so the assumption is never
-            # certified: a guarantee from an outside tool is conditional on the tool
-            certified=False,
+            parameters={
+                "tool": self.tool,
+                "tau": self.tau,
+                "set_order": int(self.set_order),
+                **self.parameters(),
+            },
+            certified=self._covers_model(),
             source=self.sources[0] if self.sources else None,
         )
 

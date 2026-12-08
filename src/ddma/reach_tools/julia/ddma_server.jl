@@ -72,13 +72,19 @@ function one_box(sys, lo, hi, n, tau, alg, set_order=0)
     B = RA.set(overapproximate(R, Hyperrectangle; Δt=RA.TimeInterval(te, te)))
     zs = Any[]
     if set_order > 0
-        Zf = RA.set(overapproximate(R, Zonotope; Δt=RA.TimeInterval(te, te)))
-        N = LazySets.dim(Zf)
-        P = hcat(Matrix{Float64}(I, n, n), zeros(n, N - n))
-        Z = reduce_order(linear_map(P, Zf), set_order)
-        G = genmat(Z)
-        push!(zs, Dict("c" => collect(LazySets.center(Z)),
-                       "G" => [collect(G[i, :]) for i in 1:n]))
+        # a failure here keeps the box (an empty list means: box only), it is only logged
+        try
+            Zf = RA.set(overapproximate(R, Zonotope; Δt=RA.TimeInterval(te, te)))
+            N = LazySets.dim(Zf)
+            P = hcat(Matrix{Float64}(I, n, n), zeros(n, N - n))
+            Z = reduce_order(linear_map(P, Zf), set_order)
+            G = genmat(Z)
+            push!(zs, Dict("c" => collect(LazySets.center(Z)),
+                           "G" => [collect(G[i, :]) for i in 1:n]))
+        catch err
+            @warn "zonotope enclosure failed; the box is kept" exception = err
+            empty!(zs)
+        end
     end
     return collect(low(B))[1:n], collect(high(B))[1:n], zs
 end

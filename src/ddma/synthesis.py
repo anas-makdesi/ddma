@@ -400,11 +400,11 @@ class HorizonController:
             return np.zeros(a.n_inputs, dtype=bool)
         if k == self.horizon:
             return np.asarray(a.enabled[q], dtype=bool).copy()
+        if _exact(a):
+            return _exact_row_all_in(a, q, self.domains[k + 1])
         cache = self.__dict__.setdefault("_sat", {})
         if k not in cache:
             cache[k] = _summed_area(a, self.domains[k + 1])
-        if _exact(a):
-            return _exact_row_all_in(a, q, self.domains[k + 1])
         return a.enabled[q] & (_bad_in_boxes(cache[k], a.first[q], a.last[q]) == 0)
 
     def allowed_inputs(self, q: int, k: int) -> np.ndarray:

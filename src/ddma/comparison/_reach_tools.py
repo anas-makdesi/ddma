@@ -80,6 +80,8 @@ def _run(view, ctx, tool, sets=False):
         )
     X = view.sets["X"]
     kw = {} if tool == "cora" else {"constant_disturbance": True}
+    if sets:
+        kw["set_order"] = int(ctx.budget.options.get("set_order", 10))
     oracle = oracle_from_system(
         _entry_system(view), tool, float(view.time.period), check_box=X, **kw
     )
@@ -108,7 +110,8 @@ def _run(view, ctx, tool, sets=False):
     notes = (
         f"{oracle.name}; {dist}; {oracle.failures} of {oracle.calls} pairs not finished by "
         "the tool (disabled)",
-        "tool result trusted, not checked by ddma; floating point as the tool rounds it",
+        "sound by the method's published result (see the assumption); the tool's "
+        "implementation, rounding and output are trusted, not recomputed by ddma",
     )
     if sets:
         notes += (
@@ -220,7 +223,8 @@ _ZONOTOPE_SOURCES = [Citation("althoff2021set", "Def. 3 (zonotope)")]
     parameters={
         **_ZONOTOPE_PARAMETERS,
         "tool": "CORA nonlinearSys reach, alg lin, time step tau/10, 4 Taylor terms, "
-        "zonotope order 50, tensor order 2; set at tau reduced with reduce(Z, 'girard', 10)",
+        "zonotope order 50, tensor order 2; set at tau reduced with reduce(Z, 'girard', "
+        "set_order)",
     },
     description="CORA as a successor oracle that keeps its zonotope: a successor cell must "
     "meet the time-point zonotope at the sampling time, not only its box; same grid and "
@@ -246,7 +250,8 @@ def _cora_zonotope_reach(view, ctx):
     parameters={
         **_ZONOTOPE_PARAMETERS,
         "tool": "JuliaReach TMJets, defaults of ReachabilityAnalysis.jl 0.33; zonotope "
-        "enclosure of the Taylor model at tau, reduced with LazySets reduce_order(Z, 10)",
+        "enclosure of the Taylor model at tau, reduced with LazySets reduce_order(Z, "
+        "set_order)",
     },
     description="JuliaReach as a successor oracle that keeps a zonotope: a successor cell "
     "must meet the zonotope enclosure of the Taylor model at the sampling time, not only its "

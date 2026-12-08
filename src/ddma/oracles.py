@@ -166,11 +166,15 @@ def refine_with_sets(abst, sets_per_input) -> None:
     ``sets_per_input[p][q]`` (:meth:`ddma.core.MeetsBoxes.meets_boxes`; an empty list keeps
     the whole index box). Every successor lies in the box and in one of the sets, so it
     lies in a kept cell, and the relation of ``abst`` stays a feedback refinement
-    [elementary]. Sets ``succ_ptr``/``succ_idx`` and the attribute ``box_transitions`` (the
-    count before refinement)."""
+    [elementary]. Sets ``succ_ptr``/``succ_idx``, ``box_transitions`` (the count before
+    refinement) and ``set_fallbacks`` (pairs whose sets met no cell of the box: the box is
+    kept; nonzero only for inconsistent sets)."""
     Xp = abst.X
     n_q, n_p = abst.enabled.shape
+    if len(sets_per_input) != n_p or any(s is not None and len(s) != n_q for s in sets_per_input):
+        raise ValueError(f"need one list of sets per input ({n_p}) and per cell ({n_q})")
     box_count = abst.n_transitions()
+    fallbacks = 0
     ptr = np.zeros(n_q * n_p + 1, np.int64)
     rows = []
     for q in range(n_q):
@@ -185,8 +189,10 @@ def refine_with_sets(abst, sets_per_input) -> None:
                 keep = np.zeros(cells.size, bool)
                 for S in sets:
                     keep |= np.asarray(S.meets_boxes(lo, hi), bool)
-                if keep.any():  # an empty answer cannot happen for sound sets inside X;
-                    cells = cells[keep]  # keep the box then (sound either way)
+                if keep.any():
+                    cells = cells[keep]
+                else:  # cannot happen for sound sets inside X: keep the box, count it
+                    fallbacks += 1
             rows.append(cells)
     for i, r in enumerate(rows):
         ptr[i + 1] = ptr[i] + r.size
@@ -194,3 +200,4 @@ def refine_with_sets(abst, sets_per_input) -> None:
     abst.succ_idx = idx.astype(np.int32 if Xp.n_cells < 2**31 else np.int64)
     abst.succ_ptr = ptr
     abst.box_transitions = box_count
+    abst.set_fallbacks = fallbacks

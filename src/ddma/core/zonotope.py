@@ -173,8 +173,9 @@ class Zonotope:
         direction :math:`d` of :meth:`directions` separates the zonotope and the box, i.e.
         :math:`|d^\\top (b - c)| > \\sum_i |d^\\top g_i| + \\sum_j |d_j| r_j` with
         :math:`b`, :math:`r` the box's centre and half widths (a relative 1e-9 slack
-        covers rounding). Sound for any directions: a separating hyperplane proves the
-        sets disjoint [elementary]. Boxes with an infinite bound answer True."""
+        covers rounding; it only ever keeps more boxes). Sound for any directions: a
+        separating hyperplane proves the sets disjoint [elementary]. Boxes with an infinite
+        bound answer True."""
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
         if lo.shape != hi.shape or lo.shape[1] != self.dim:
@@ -189,15 +190,16 @@ class Zonotope:
         hz = np.abs(D @ self.generators).sum(axis=1)  # (d,)
         gap = np.abs((b - self.center) @ D.T)  # (k, d)
         hb = r @ np.abs(D).T  # (k, d)
-        scale = 1.0 + np.abs(b @ D.T) + np.abs(D @ self.center) + hz + hb
-        out[finite] = np.all(gap <= hz + hb + 1e-9 * scale, axis=1)
+        scale = np.abs(b @ D.T) + np.abs(D @ self.center) + hz + hb
+        out[finite] = np.all(gap <= hz + hb + 1e-9 * scale + 1e-300, axis=1)
         return out
 
     def contains(self, x):
         """Membership of points (one boolean per row; a single point gives one boolean):
-        :meth:`meets_boxes` with the point as a box, so it errs only towards True (exact
-        when every facet normal is among :meth:`directions`, which ddma's tests check
-        against linear programming for small zonotopes)."""
+        :meth:`meets_boxes` with the point as a box, so it errs only towards True (by the
+        rounding slack, and when a facet normal is missing from :meth:`directions`). ddma has
+        no source for exactness with all candidate normals; its tests find it exact against
+        linear programming on small zonotopes (1 to 4 dimensions, up to 5 generators)."""
         a = np.asarray(x, float)
         if self.dim == 1 and a.ndim == 1 and a.size != 1:
             a = a.reshape(-1, 1)
@@ -237,7 +239,8 @@ class Zonotope:
     @classmethod
     def from_dict(cls, d) -> Zonotope:
         """Inverse of :meth:`to_dict` (also reads ``{"c": ..., "G": ...}`` as the tool
-        bridges write it; ``G`` may be given as rows of generators, ``G_rows``)."""
+        bridges write it). ``G`` is a matrix with one row per dimension; a flat list is read
+        generator after generator (column-major), as :class:`ddma.reach_tools` reads it."""
         c = d.get("center", d.get("c"))
         G = d.get("generators", d.get("G"))
         c = np.atleast_1d(np.asarray(c, float)).reshape(-1)
@@ -245,7 +248,7 @@ class Zonotope:
             G = np.zeros((c.size, 0))
         G = np.asarray(G, float)
         if G.ndim == 1:
-            G = G.reshape(c.size, -1)
+            G = G.reshape(-1, c.size).T
         return cls(c, G)
 
     def __repr__(self) -> str:

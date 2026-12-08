@@ -9,6 +9,9 @@ on:
       - "src/ddma/reach_tools/**"
       - "src/ddma/oracles.py"
       - "src/ddma/core/zonotope.py"
+      - "src/ddma/core/systems.py"
+      - "src/ddma/symbolic.py"
+      - "src/ddma/synthesis.py"
       - ".github/scripts/zonotope_vs_box.py"
       - ".github/workflows/outside-tools-zonotopes.yml"
   workflow_dispatch:

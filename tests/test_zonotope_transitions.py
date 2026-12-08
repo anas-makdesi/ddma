@@ -58,6 +58,10 @@ def test_zonotope_basics():
     pts = Z.sample(np.random.default_rng(0), 200)
     assert Z.contains(pts).all()
     assert Zonotope.from_dict(json.loads(json.dumps(Z.to_dict()))) == Z
+    flat = Zonotope.from_dict({"c": [0, 0], "G": [1, 2, 3, 4]})  # generator after generator
+    np.testing.assert_array_equal(flat.generators, [[1, 3], [2, 4]])
+    tiny = Zonotope([0.0, 0.0], [[1e-7, 0.0], [0.0, 1e-7]])  # small scales still separate
+    assert not tiny.meets_boxes([[3e-7, 0.0]], [[4e-7, 1e-7]])[0]
     assert Zonotope([2.0]).contains(2.0) and not Zonotope([2.0]).contains(2.1)
     assert Z.meets_boxes([[-np.inf, 5.0]], [[np.inf, 6.0]])[0]  # infinite box: no claim
     np.testing.assert_allclose(Z.support([[1.0, 0.0]]), [3.0])
@@ -131,7 +135,7 @@ def test_set_oracle_protocol_and_exact_rows():
     assert isinstance(o, SetOracle)
     assert zon.has_exact_successors and not box.has_exact_successors
     np.testing.assert_array_equal(zon.enabled, box.enabled)
-    assert zon.box_transitions == box.n_transitions()
+    assert zon.box_transitions == box.n_transitions() and zon.set_fallbacks == 0
     assert zon.n_transitions() < 0.9 * box.n_transitions()  # a rotated box is not a box
     for q, p in zip(*np.nonzero(zon.enabled)):
         assert set(zon.successor_cells(q, p)) <= set(box.successor_cells(q, p))
@@ -235,6 +239,19 @@ def test_refine_keeps_box_for_empty_set_lists():
     k = box.n_states
     refine_with_sets(box, [[[] for _ in range(k)] for _ in range(len(INPUTS))])
     assert box.n_transitions() == box.box_transitions
+
+
+def test_refine_checks_the_shape_of_the_sets():
+    _, box, _ = pair_abstractions()
+    with pytest.raises(ValueError):
+        refine_with_sets(box, [[[]]] * len(INPUTS))
+
+
+def test_set_order_must_be_positive():
+    from ddma.reach_tools import CORAOracle
+
+    with pytest.raises(ValueError):
+        CORAOracle(_lin_field(), 0.5, session=FakeCORASets(), set_order=0)
 
 
 def test_use_sets_needs_a_set_oracle():

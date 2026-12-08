@@ -52,7 +52,7 @@ for k = 1:K
         R = reach(sys, params, opts);
         % CORA may split the set (finite maxError): hull of the time-point sets at tau of
         % every branch that reaches tau; branches ending earlier have children
-        lo_k = inf(1, n); hi_k = -inf(1, n); found = false; zk = {};
+        lo_k = inf(1, n); hi_k = -inf(1, n); found = false; zk = {}; zfail = false;
         for b = 1:numel(R)
             t_end = R(b).timePoint.time{end};
             if abs(t_end - tau) <= 1e-9 * max(1, tau)
@@ -60,9 +60,13 @@ for k = 1:K
                 I = interval(S);
                 lo_k = min(lo_k, infimum(I)'); hi_k = max(hi_k, supremum(I)');
                 found = true;
-                if set_order > 0
-                    Z = reduce(zonotope(S), 'girard', set_order);
-                    zk{end+1} = struct('c', center(Z), 'G', generators(Z)); %#ok<AGROW>
+                if set_order > 0 && ~zfail
+                    try  % a failure keeps the box (no sets: box only for this row)
+                        Z = reduce(zonotope(S), 'girard', set_order);
+                        zk{end+1} = struct('c', center(Z), 'G', generators(Z)); %#ok<AGROW>
+                    catch
+                        zfail = true; zk = {};
+                    end
                 end
             end
         end

@@ -138,8 +138,11 @@ def test_juliareach_assumption_disturbance():
     c = JuliaReachOracle(
         LIN, 0.5, ([-0.1], [0.2]), session=FakeJulia(), constant_disturbance=True
     ).assumption()
-    assert not c.certified  # the tool's result is never checked by ddma
+    assert c.certified  # sound method, constant disturbances as in the model
     assert "stated by the caller" in c.statement and c.parameters["method"] == "TMJets"
+    assert "bunger2020taylor" in c.statement and "no published soundness" in c.statement
+    point = JuliaReachOracle(LIN, 0.5, ([0.1], [0.1]), session=FakeJulia()).assumption()
+    assert point.certified  # a single disturbance value is constant
 
 
 def test_cora_oracle_protocol():
@@ -153,8 +156,9 @@ def test_cora_oracle_protocol():
     assert s.calls[0][5]["timeStep"] == 0.025
     assert np.all(ylo <= yhi)
     a = o.assumption()
-    assert not a.certified and "Lipschitz continuous" in a.statement
-    assert a.parameters["options"]["tensorOrder"] == 2
+    assert a.certified and "Lipschitz continuous" in a.statement
+    assert "althoff2008reachability" in a.statement and "Trusted" in a.statement
+    assert a.parameters["options"]["tensorOrder"] == 2 and a.parameters["set_order"] == 10
 
 
 def test_cora_dummy_input():
