@@ -118,15 +118,19 @@ $y - y_r$ ([tran2017order] Sec. 3.2, the augmented system).
 
 $\varepsilon_i = e_{1,i} + e_2$ (eq. (4)):
 
-- **Thm. 3** (input part): $|e_{2,i}(t)| \le 2 \sum_{j=k+1}^{n} (2j - 1) \sigma_j \,
-  \|u\|_\infty$, the impulse-response ($L_1$) bound of balanced truncation quoted from Obinata
-  and Anderson (not read by ddma). The source does not say which vector norm $\|u\|_\infty$
-  uses; ddma takes the largest Euclidean norm of a point of $U$ (at least the largest entry,
-  so conservative if the bound is read with the largest entry; if it is meant for another
-  vector norm this choice may not be). Table 4 used 1 for all benchmarks. The constant, the
-  index form and the matrix norm of the underlying $L_1$ bound (Lam and Anderson 1992; Obinata
-  and Anderson) were not checked at their source: the guarantee lists this as the uncertified
-  assumption `l1_impulse_bound`.
+- **Thm. 3** (input part): $|e_{2,i}(t)| \le \|g - g_r\|_1 \, \|u\|_\infty$ with the
+  impulse-response ($L_1$) error $\|g - g_r\|_1 = \int_0^\infty \bar\sigma(g(t) - g_r(t))\,dt$.
+  Tran et al. print $\|g - g_r\|_1 \le 2 \sum_{j=k+1}^{n} (2j - 1) \sigma_j$, quoted from
+  Obinata and Anderson (a book ddma has not read). The published bound of Lam and Anderson
+  [lam1992l1] (Cor. 3.1; Rem. 3.2 for Hankel singular values with multiplicity, counted
+  repeatedly) is $2 \sum_{j=k+1}^{n} (4j - 3) \sigma_j$, about twice as large; **ddma uses
+  it by default**, and Tran's constant only on request (`constant="tran2017"`, recorded as the
+  uncertified assumption `l1_impulse_bound`) and to reproduce Table 4. Since the $L_1$ norm is
+  of the largest singular value of the impulse response, the bound holds for the Euclidean
+  norm of the output error when $\|u\|_\infty = \sup_t \|u(t)\|_2$; ddma takes the largest
+  Euclidean norm of a point of $U$ (Table 4 used 1 for all benchmarks). Zero Hankel singular
+  values (a non-minimal realization, excluded by Lam and Anderson's $\sigma_n > 0$) add
+  nothing, since the truncation equals that of a minimal realization [elementary].
 - **Thm. 1, corrected** (initial-state part): $|e_{1,i}(t)| \le \|\bar C_i\| \sup_{x_0 \in X_0}
   \|\bar x_0\|$ with $\bar x_0 = (H x_0, S H x_0)$ and $\bar C = (C H^{-1}, -C_r)$. The printed
   statement has $\lambda_{max}(\bar C_i^\top \bar C_i) = \|\bar C_i\|^2$ in place of
@@ -230,8 +234,10 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
    reachable pairs with shared inputs).
 5. **Thm. 2** writes $\bar A^\top P + P A$ for $\bar A^\top P + P \bar A$ (typo); Lemma 5 asks a
    strict inequality the proof of Thm. 1 does not show (non-strict suffices) (minor).
-6. **Thm. 3, MIMO:** the vector norm in $\|u\|_\infty$ is not stated (minor); ddma uses the
-   Euclidean norm of the largest input. The underlying $L_1$ bound was not read at its source.
+6. **Thm. 3:** the vector norm in $\|u\|_\infty$ is not stated (minor; the Euclidean norm
+   is the one under the $L_1$ bound of [lam1992l1]). The constant $2j - 1$ is credited to
+   Obinata and Anderson and was not verified; the published bound of Lam and Anderson has
+   $4j - 3$ (ddma's default). Status: unverified, not shown false.
 
 ## Gaps and next steps
 

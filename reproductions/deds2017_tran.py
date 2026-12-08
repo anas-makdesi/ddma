@@ -8,8 +8,11 @@ Table 4, recomputed with ``ddma.reduction``.
    depends only on the Hankel singular values, so it is recomputed for the building (n = 48),
    the international space station (ISS, n = 270), the PDE (n = 84) and the FOM (n = 1006)
    models of Chahlaoui and Van Dooren (2002). The motor control and helicopter models are
-   not in that collection and are not reproduced. ddma's own bound uses the largest
-   Euclidean norm of an input instead (conservative), which differs for the ISS.
+   not in that collection and are not reproduced. Tran et al. quote the constant 2j - 1
+   from Obinata and Anderson (not read by ddma); the published bound of Lam and Anderson
+   (1992, Cor. 3.1) has 4j - 3, which ddma uses by default and prints next to it. ddma's
+   own bound uses the largest Euclidean norm of an input (the norm of Lam and Anderson's
+   L1 bound), which differs from the largest entry for the ISS.
 
 2. **Theorem 1 (initial-state part e1), Table 4 "theoretical bound".** The printed statement
    e1_i <= lambda_max(Cbar_i^T Cbar_i) sup ||xbar_0|| lacks a square root: its proof bounds
@@ -207,7 +210,9 @@ def part1_2():
                 continue
             j = np.arange(k + 1, sysm.n_x + 1)
             e2 = 2 * np.sum((2 * j - 1) * bt.hsv[k:])  # with ||u||_inf = 1, as in Table 4
-            line = f"  {name:8s} k={k:2d}  e2 = {e2:.3g} (reported {rep:.2g})"
+            lam = 2 * np.sum((4 * j - 3) * bt.hsv[k:])  # Lam and Anderson 1992, Cor. 3.1
+            line = f"  {name:8s} k={k:2d}  e2 = {e2:.3g} (reported {rep:.2g}; "
+            line += f"with Lam-Anderson's 4j - 3: {lam:.3g})"
             try:
                 e1 = tran2017_bound(bt, X0, U).initial_part
                 sq = e1 * e1 / float(np.linalg.norm(_xbar_sup(bt, X0)))
