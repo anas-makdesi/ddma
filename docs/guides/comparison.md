@@ -30,6 +30,7 @@ for every method, from the result's capabilities only:
 | `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
 | `reach_avoid` | `contains(x)`, `safe_input(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target` |
 | `output_verification` | `output_bounds()`, optionally `attained_bounds()` | `decided`, `proved_safe`, `proved_unsafe`, `looseness`, `bound_violation`, `wrong_verdict` |
+| `output_safety_control` | `certified(x0)`, `controller_object()` (start, choose, update; may keep memory) | `certified_fraction`, `violation_rate`, `undefined_rate` |
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a

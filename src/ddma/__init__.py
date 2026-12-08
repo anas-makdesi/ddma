@@ -32,7 +32,7 @@ from .monitor import AssumptionMonitor, DataCheck, Violation, check_data
 from .msm import MinimalSimulatingMap
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, compiled_backend_available
-from .synthesis import Controller, reach_avoid, safety, simulate
+from .synthesis import Controller, HorizonController, reach_avoid, safety, safety_horizon, simulate
 from .threads import get_num_threads, openmp_available, set_num_threads
 
 __version__ = "0.12.3"
@@ -51,6 +51,7 @@ __all__ = [
     "estimate_derivative_bounds",
     "scenario_confidence",
     "Controller",
+    "HorizonController",
     "MinimalSimulatingMap",
     "PartitionedSimulatingMap",
     "compiled_backend_available",
@@ -64,6 +65,7 @@ __all__ = [
     "affine_bounds",
     "reach_avoid",
     "safety",
+    "safety_horizon",
     "simulate",
     "TransitionData",
     "transitions_to_data",

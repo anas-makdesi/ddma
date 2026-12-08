@@ -48,6 +48,7 @@ from . import (  # noqa: F401
     _mixed_monotone,
     _reach_growth,
     _reach_methods,
+    _reduced_control,
     _tasks,
     _verification,
 )
