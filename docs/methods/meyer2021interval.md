@@ -103,12 +103,14 @@ from states to their cells is a **feedback refinement relation** from the concre
 box leaves $X$ are disabled (Reissig et al. Prop. VII.1; the book's "Out" state), unless the
 caller states that $X$ is invariant. Controllers of the abstraction composed with the
 quantizer solve the concrete problem (Reissig et al. Thm. VI.3); the harness uses
-{func}`ddma.synthesis.reach_avoid` and {func}`ddma.safety`. No new results are needed
-(theory register: none).
+{func}`ddma.synthesis.reach_avoid` and {func}`ddma.safety`. The only new result used is
+R-0037 (continuous time with local Jacobian bounds, see Guarantee type); everything else is
+published.
 
 ## Guarantee type
 
-Deterministic, conditional: claim {class}`~ddma.core.ModelContainment` for the oracle (the
+Deterministic, conditional (labelled new, unproven in code when R-0037 is cited, as for
+every unpublished result): claim {class}`~ddma.core.ModelContainment` for the oracle (the
 box contains the successors), {class}`~ddma.core.RelationHolds` (feedback refinement) for the
 abstraction, {class}`~ddma.core.SpecificationSatisfied` for a controller. The assumptions
 are the Jacobian bounds (or the orthant signs, or the growth bound) with their origin, and
@@ -123,8 +125,12 @@ $[x(t), \hat x(t)]$ of the embedding system for $t \in [0, \tau]$, not only on a
 $X$ as the sources state (Known issues). Global bounds (valid on all of $\mathbb R^{n_x}$)
 satisfy this, and then the sources' proof applies with $X = \mathbb R^{n_x}$. Local bounds
 on the embedding box are the book's own practice (Sec. 10.2); that they suffice is
-[elementary, new, unproven] (the comparison argument behind Prop. 3.2 only uses the
-signs along the two compared solutions, which stay in the box; proof requested). With
+theory-register result R-0037 (new, reviewed, 2026-12-08; private proof): with $f$
+locally Lipschitz in $x$ and the bounds on the hull of the embedding's box for $t \in [0,
+\tau]$, the box stays ordered and contains every trajectory. Sufficient: global bounds,
+bounds on a region checked against both embedding curves (the `X` check), or bounds that
+depend only on coordinates whose range over the period is known beforehand (the vessel's
+and the bicycle's $x_3$). The guarantee cites R-0037 for local bounds or a given `X`. With
 bounds on a box $X$, ddma checks the embedding's solution against $X$ at 21
 times per period and treats a pair that leaves $X$ as leaving (box around $X$, so the
 grid builder disables it); this check between the sample times is not rigorous (part of the

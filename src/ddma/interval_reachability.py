@@ -712,6 +712,7 @@ class MixedMonotoneReachability(_Oracle):
             if self.continuous
             else "on the box and every w in W"
         )
+        local = callable(self.bounds)
         bounds = Assumption(
             name="jacobian_bounds",
             statement=f"dF/dx and dF/dw lie in the given bounds {where}"
@@ -722,6 +723,9 @@ class MixedMonotoneReachability(_Oracle):
             else {"J_x": [b.x_lo.tolist(), b.x_hi.tolist()], "n_w": self.n_w},
             certified=bool(certified),
             source=self.sources[0],
+            # global bounds: the sources' proof with X = R^n; local bounds or bounds on X
+            # checked against the embedding box: R-0037 (new, reviewed)
+            results=("R-0037",) if self.continuous and (local or self.X is not None) else (),
         )
         parts = [bounds]
         if self.continuous:

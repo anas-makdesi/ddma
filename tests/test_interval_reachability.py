@@ -407,3 +407,16 @@ def test_interval_sensitivity_large_norm_does_not_overflow():
     A = 10.0 * np.eye(2)
     S = sensitivity_bounds_interval(JacobianBounds(A, A), 15.0)
     assert S.n == 2  # the Taylor-order search ran without an OverflowError
+
+
+def test_local_ct_bounds_cite_r0037_and_global_ones_do_not():
+    J = JacobianBounds(np.array([[-1.0]]), np.array([[-1.0]]))
+    glob = MixedMonotoneReachability(lambda x, u, w: -x, J, continuous=True, tau=0.1)
+    assert "R-0037" not in glob.assumption().results
+
+    def local(lo, hi, u):
+        return J
+
+    local.certified = True
+    loc = MixedMonotoneReachability(lambda x, u, w: -x, local, n_w=0, continuous=True, tau=0.1)
+    assert "R-0037" in loc.assumption().results
