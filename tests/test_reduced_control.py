@@ -190,3 +190,38 @@ def test_api_checks(bas):
         assert np.allclose(nxt[0], res.model.step(mem[0], u)) and nxt[1] == 1
         with pytest.raises(IndexError):
             ctrl.update(mem, 8)
+
+
+def _assert_same_tree(new, saved, path="ref"):
+    if isinstance(new, dict):
+        assert isinstance(saved, dict) and new.keys() == saved.keys(), path
+        for k in new:
+            _assert_same_tree(new[k], saved[k], f"{path}.{k}")
+    elif isinstance(new, (bool, str)) or new is None:
+        assert new == saved, path
+    elif isinstance(new, list) and any(isinstance(v, (dict, type(None))) for v in new):
+        assert isinstance(saved, list) and len(new) == len(saved), path
+        for i, (a, b) in enumerate(zip(new, saved)):
+            _assert_same_tree(a, b, f"{path}[{i}]")
+    else:
+        np.testing.assert_allclose(
+            np.asarray(new, float), np.asarray(saved, float), rtol=1e-10, atol=1e-13, err_msg=path
+        )
+
+
+def test_matlab_reference_is_current():
+    """matlab/tests/reference_reduced_control.json matches what the Python code computes now
+    (run_reduced_control_tests.m compares MATLAB with it)."""
+    import json
+    from importlib import util
+    from pathlib import Path
+
+    ref = Path(__file__).resolve().parent.parent / "matlab" / "tests"
+    spec = util.spec_from_file_location(
+        "make_reference_reduced_control", ref / "make_reference_reduced_control.py"
+    )
+    mod = util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    new = json.loads(json.dumps(mod.reference()))
+    saved = json.loads((ref / "reference_reduced_control.json").read_text())
+    _assert_same_tree(new, saved)

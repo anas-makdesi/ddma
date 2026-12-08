@@ -201,4 +201,4 @@ step and one cell lookup per step.
   for example the two-sided reduced models (R-0033, private) or other methods of the catalogue.
 - **Continuous time** between samples: the source model is discrete (Euler, 15 minutes), so
   nothing is lost here; other entries would need it.
-- **MATLAB parity** for the new task, entries and module: not done.
+- **MATLAB parity**: the module is ported (`ddma.balanced_reduction`, `ddma.reduced_error_range`, `ddma.control_through_reduction`, `ddma.full_state_horizon`, `ddma.safety_horizon`, ...; `matlab/tests/run_reduced_control_tests.m`); the comparison task and the `bas7_control` entries stay Python only (MATLAB has no harness).
