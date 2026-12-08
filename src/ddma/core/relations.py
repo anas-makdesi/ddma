@@ -22,20 +22,23 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .guarantees import Citation, _results
-from .sets import same_set
+from .sets import BoxSubsets, same_set
 
 __all__ = [
     "Precision",
     "OutputMatch",
     "Equal",
+    "OutputInclusion",
     "Witness",
     "FunctionalWitness",
     "Identity",
     "CellMembership",
+    "BoxMembership",
     "ComposedWitness",
     "Interface",
     "SameInput",
     "CellInputs",
+    "InputBox",
     "ComposedInterface",
     "Relation",
     "RelationKind",
@@ -154,6 +157,35 @@ class Equal:
     def matches(self, y_left, y_right, precision: Precision | None = None) -> bool:
         """Exact equality of the two outputs."""
         return bool(np.array_equal(np.asarray(y_left), np.asarray(y_right)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "output_match", "name": self.name}
+
+
+@dataclass(frozen=True)
+class OutputInclusion:
+    """The concrete output lies in the abstract output, a set: :math:`H_c(x_c) \\subseteq
+    H_a(x_a)` ([makdesi2026embeddings], Def. 1, condition (2), with :math:`T_1` the
+    abstraction and set-valued output maps; there :math:`H(x) = \\{x\\}` and
+    :math:`H'` the box of an embedding state). Needs :math:`\\varepsilon = 0`.
+
+    The abstract output space must be :class:`~ddma.core.BoxSubsets` of the concrete
+    output space (the relation check enforces it). A specification is then read on the
+    abstract side with set outputs: a set output satisfies an atomic proposition when every
+    point of it does ([makdesi2026embeddings], Prop. 2 for controlled invariance).
+    :meth:`matches` takes the concrete output (a point) and the abstract one (a
+    :class:`~ddma.core.Box` or a ``(lo, hi)`` pair), as :func:`ddma.core.check_relation`
+    passes them.
+    """
+
+    name: str = field(default="inclusion", init=False)
+
+    def matches(self, y_concrete, y_abstract, precision: Precision | None = None) -> bool:
+        """True when the concrete output point lies in the abstract output box."""
+        lo, hi = (y_abstract.lo, y_abstract.hi) if hasattr(y_abstract, "lo") else y_abstract
+        y = np.asarray(y_concrete, dtype=float).reshape(-1)
+        return bool(np.all(np.asarray(lo) <= y) and np.all(y <= np.asarray(hi)))
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -279,6 +311,40 @@ class CellMembership:
         return {"type": "witness", "name": self.name, "shape": _partition_shape(self.partition)}
 
 
+@dataclass(frozen=True)
+class BoxMembership:
+    """:math:`R = \\{(x, (\\underline x, \\overline x)) : x \\in [\\underline x,
+    \\overline x]\\}`: a concrete state and the embedding states whose box contains it
+    ([makdesi2026embeddings], Sec. 4.2, relation :math:`R`, written with ordered pairs
+    :math:`\\underline x \\le \\overline x` instead of the source's
+    :math:`[\\min(x_1, x_2), \\max(x_1, x_2)]`).
+
+    Not a function, but :meth:`abstract_state` returns one related state, the degenerate box
+    :math:`(x, x)`, so :func:`ddma.core.check_relation` can play from there.
+    """
+
+    n: int
+    name: str = field(default="box_membership", init=False)
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when ``x_c`` lies in the box ``x_a = concatenate([lo, hi])``."""
+        x = np.asarray(x_c, dtype=float).reshape(-1)
+        z = np.asarray(x_a, dtype=float).reshape(-1)
+        if x.size != self.n or z.size != 2 * self.n:
+            raise ValueError(f"expected a state of size {self.n} and a box of size {2 * self.n}")
+        lo, hi = z[: self.n], z[self.n :]
+        return bool(np.all(lo <= hi) and np.all(lo <= x) and np.all(x <= hi))
+
+    def abstract_state(self, x_c):
+        """The degenerate box :math:`(x, x)` (one related state per row)."""
+        x = np.asarray(x_c, dtype=float)
+        return np.concatenate([x, x], axis=-1)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "witness", "name": self.name, "n": self.n}
+
+
 @dataclass(frozen=True, eq=False)
 class ComposedWitness:
     """:math:`R_2 \\circ R_1 = \\{(x_c, x_a) : \\exists x_m, (x_c, x_m) \\in R_1, (x_m, x_a)
@@ -374,6 +440,30 @@ class CellInputs:
         """Plain-data form (MATLAB parity); the partition by its shape (``[n_cells]`` for a
         partition with no grid shape)."""
         return {"type": "interface", "name": self.name, "shape": _partition_shape(self.partition)}
+
+
+@dataclass(frozen=True)
+class InputBox:
+    """An abstract input is a box of inputs :math:`(\\underline u, \\overline u)` and any
+    :math:`u` in it answers ([makdesi2026embeddings], eq. (7): the refinement input map
+    :math:`\\rho(u_1, u_2) \\in [\\min(u_1, u_2), \\max(u_1, u_2)]`).
+    :meth:`concrete_inputs` returns that box as a :class:`~ddma.core.Box`."""
+
+    m: int
+    name: str = field(default="input_box", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The box :math:`[\\underline u, \\overline u]` of ``u_a = concatenate([lo, hi])``."""
+        from .sets import Box
+
+        v = np.asarray(u_a, dtype=float).reshape(-1)
+        if v.size != 2 * self.m:
+            raise ValueError(f"an abstract input has {2 * self.m} entries (lower, upper)")
+        return Box(v[: self.m], v[self.m :])
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "interface", "name": self.name, "m": self.m}
 
 
 @dataclass(frozen=True, eq=False)
@@ -625,9 +715,18 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         raise RelationError(
             f"delta != 0 is only meaningful for a stochastic relation; {k.key!r} is not one"
         )
-    if isinstance(relation.output_match, Equal) and not relation.precision.exact:
-        raise RelationError("output match 'equal' needs epsilon = 0")
-    if k.output_condition and relation.output_match is not None:
+    if isinstance(relation.output_match, (Equal, OutputInclusion)) and not relation.precision.exact:
+        raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
+    if isinstance(relation.output_match, OutputInclusion):
+        # outputs of the two sides live in different sets: points and boxes of points
+        a, c = (abstract, concrete) if relation.left == "abstract" else (concrete, abstract)
+        ys = a.output_space
+        if not (isinstance(ys, BoxSubsets) and same_set(ys.base, c.output_space)):
+            raise RelationError(
+                "output match 'inclusion' needs the abstract output space to be the boxes "
+                "(BoxSubsets) of the concrete output space"
+            )
+    elif k.output_condition and relation.output_match is not None:
         if not same_set(concrete.output_space, abstract.output_space):
             raise RelationError(
                 f"{k.key} with output match {relation.output_match.name!r} compares outputs "

@@ -1,0 +1,32 @@
+Harapanahalli, Jafarpour and Coogan, ADHS 2024 (immrax)
+
+Example 8, Table 1 (input [-0.1, 0.1]^2, centre 0, permutation (1, 2))
+  natural         reported [0.00, 0.04] x [-0.22, 0.22]
+                  code's f [0.00, 0.04] x [-0.22, 0.22]   printed f [0.00, 0.04] x [-0.22, 0.22]
+  jacobian        reported [-0.08, 0.08] x [-0.24, 0.24]
+                  code's f [-0.08, 0.08] x [-0.24, 0.24]   printed f [-0.08, 0.08] x [-0.24, 0.24]
+  mixed_jacobian  reported [-0.06, 0.06] x [-0.24, 0.24]
+                  code's f [-0.06, 0.06] x [-0.24, 0.24]   printed f [-0.06, 0.06] x [-0.22, 0.22]
+
+Pendulum, Sec. 4.2 (u_ff, K from the source's notebook, Euler dt = 0.05)
+  reported: constraints satisfied to a tolerance of -1.40e-04
+  published construction (6): smallest constraint value -1.3962e-04
+  corrected construction (R-0035): smallest constraint value -1.5064e-03
+  discrete-time embedding of the Euler map, corrected (R-0035): smallest constraint value -5.3644e-02
+  final box (t = 3.25), published: [3.0543, 3.1672], [-0.0903, 0.0103]
+  final box (t = 3.25), corrected: [3.0528, 3.1678], [-0.0918, 0.0118]
+  target box: [3.0543, 3.2289], [-0.1000, 0.1000]
+  Euler-discretized pendulum: 73 of 200 closed-loop runs leave the published tube, largest excess 3.85e-03
+  Euler-discretized pendulum: 64 of 200 closed-loop runs leave the corrected tube, largest excess 3.80e-03
+  Euler-discretized pendulum: 0 of 200 closed-loop runs leave the discrete-time corrected tube, largest excess 0.00e+00
+  pendulum (4), RK4: 200 of 200 closed-loop runs leave the published tube, largest excess 4.79e+00
+  pendulum (4), RK4: 200 of 200 closed-loop runs leave the corrected tube, largest excess 4.79e+00
+  pendulum (4) with w = 0 at t = 3.25: theta = 0.829, omega = -4.878 (Euler nominal: theta = 3.111)
+  counterexample to (6) being an inclusion function:
+    x_nom = (-2.623168, -2.383605), u_ff = -0.903706, K = [0.04053638, -0.74380821]
+    box [-2.629979, -2.587625] x [-2.653268, -2.121466], w in [-0.02, 0.02]
+    (6) gives omega' in [-14.5250, -0.8243]; at x = (-2.629979, -2.121466), w = 0.02: true omega' outside by 0.1039
+    corrected construction on the same box: largest excess 0.0e+00
+
+Vehicle with a neural-network controller, Sec. 4.1, Table 2, Fig. 2: not reproduced
+  (network weights not distributed; Table 2 reports runtimes on the authors' hardware)

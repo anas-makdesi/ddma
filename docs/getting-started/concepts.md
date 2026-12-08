@@ -186,6 +186,7 @@ own symbol is given in the last column.
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |
 | $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
 | $d(x, w, \hat x, \hat w)$ | decomposition function of a mixed-monotone system: $d(x, w, x, w) = f(x, u, w)$, nondecreasing in $(x, w)$, nonincreasing in $(\hat x, \hat w)$ (per input $u$) | Coogan and Arcak 2015, Defs. 2-3 ($f(x, d, y, e)$) | {class}`~ddma.mixed_monotone.DecompositionFunction` |
+| $[f]$, $[\underline x, \overline x]$ | inclusion function ($f(z) \in [f]([\underline z, \overline z])$ for every $z$ in the box); a box as a pair of corners, the state of an embedding system | Harapanahalli et al. 2024, Def. 1; IFAC 2026 embeddings, eqs. (3)-(4) | {class}`~ddma.embedding.InclusionFunction`, {class}`~ddma.embedding.EmbeddingSystem`, {class}`~ddma.core.IntervalPairs` |
 | $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
@@ -223,6 +224,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_S T_a$, $T_c \cong_S T_a$ | simulation, bisimulation | Tabuada 2009, Def. 4.7, 4.8, 4.12; thesis, Def. 10 |
 | $T_a \preceq_{AS} T_c$, $T_a \cong_{AS} T_c$ | alternating simulation, alternating bisimulation | Alur et al. 1998; Tabuada 2009, Def. 4.19, 4.20, 4.24; thesis, Def. 11 |
 | $T_c \preccurlyeq_R T_a$ | feedback refinement relation (the source names the relation $Q$; ddma keeps $Q$ for the set of cells) | Reissig et al. 2017, Def. V.2 |
+| $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar) |

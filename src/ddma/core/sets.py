@@ -26,6 +26,8 @@ __all__ = [
     "FiniteSet",
     "IndexSet",
     "UnionSet",
+    "IntervalPairs",
+    "BoxSubsets",
     "same_set",
 ]
 
@@ -417,6 +419,110 @@ class UnionSet:
 
     def __repr__(self) -> str:
         return f"UnionSet({list(self.members)!r})"
+
+
+class IntervalPairs:
+    """:math:`\\mathcal T^{2n} = \\{(\\underline x, \\overline x) \\in \\mathbb R^{2n} :
+    \\underline x \\le \\overline x\\}`, optionally with both halves in a set ``within``:
+    the boxes :math:`[\\underline x, \\overline x]` written as points of
+    :math:`\\mathbb R^{2n}` (state space of an embedding system,
+    [harapanahalli2024immrax], Notation, the "upper triangle" :math:`\\mathcal T^{2n}_{\\ge 0}`).
+
+    A point is ``concatenate([lo, hi])``. With ``within`` (a :class:`Box`), the point is in
+    the set when :math:`[\\underline x, \\overline x] \\subseteq` ``within``.
+    Capability: :class:`Euclidean` (``dim`` = 2n).
+    """
+
+    def __init__(self, n: int, within: Any = None):
+        self.n = int(n)
+        if self.n < 0:
+            raise ValueError("n must be >= 0")
+        if within is not None and getattr(within, "dim", self.n) != self.n:
+            raise ValueError("'within' must have dimension n")
+        self.within = within
+
+    @property
+    def dim(self) -> int:
+        """Dimension 2n of the points."""
+        return 2 * self.n
+
+    def split(self, z):
+        """``(lo, hi)``: the two halves of the rows of ``z`` (shape (k, 2n) or (2n,))."""
+        z = np.asarray(z, dtype=float)
+        return z[..., : self.n], z[..., self.n :]
+
+    def contains(self, z):
+        """Boolean per row: :math:`\\underline x \\le \\overline x` (and the box inside
+        ``within``)."""
+        a = np.asarray(z, dtype=float)
+        single = a.ndim <= 1
+        a = np.atleast_2d(a)
+        if a.shape[1] != self.dim:
+            raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(z)}")
+        lo, hi = self.split(a)
+        out = np.all(lo <= hi, axis=1)
+        if self.within is not None:
+            w = self.within
+            out &= np.all(lo >= w.lo, axis=1) & np.all(hi <= w.hi, axis=1)
+        return bool(out[0]) if single else out
+
+    def __eq__(self, other) -> bool:
+        return (
+            isinstance(other, IntervalPairs)
+            and other.n == self.n
+            and same_set(self.within, other.within)
+        )
+
+    __hash__ = None
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "interval_pairs",
+            "n": self.n,
+            "within": None if self.within is None else self.within.to_dict(),
+        }
+
+    def __repr__(self) -> str:
+        return f"IntervalPairs(n={self.n}, within={self.within!r})"
+
+
+class BoxSubsets:
+    """The boxes contained in a set ``base``: an output space whose elements are sets.
+
+    The output space of a system whose outputs are boxes of another system's outputs, as the
+    interval embedding system of [makdesi2026embeddings], Sec. 4.1 (there :math:`Y' = 2^X`,
+    restricted here to boxes). :meth:`contains` takes a :class:`Box` (or a ``(lo, hi)``
+    pair) and checks that it lies in ``base`` (``base`` None: any box).
+    """
+
+    def __init__(self, base: Any = None):
+        self.base = base
+
+    def contains(self, box) -> bool:
+        """True when the box lies in ``base``."""
+        lo, hi = (box.lo, box.hi) if hasattr(box, "lo") else box
+        lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+        if np.any(lo > hi):
+            return False
+        if self.base is None:
+            return True
+        if hasattr(self.base, "lo"):
+            return bool(np.all(lo >= self.base.lo) and np.all(hi <= self.base.hi))
+        raise TypeError("BoxSubsets.contains needs a base with box bounds (lo, hi)")
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, BoxSubsets) and same_set(self.base, other.base)
+
+    __hash__ = None
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        b = self.base
+        return {"type": "box_subsets", "base": None if b is None else b.to_dict()}
+
+    def __repr__(self) -> str:
+        return f"BoxSubsets({self.base!r})"
 
 
 def same_set(a, b) -> bool:
