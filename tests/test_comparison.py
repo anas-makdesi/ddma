@@ -142,6 +142,11 @@ OK_RUNS = {
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     "ddma.monotone_envelope": 1,
+    # outside tools (CORA, JuliaReach): one tool problem per (cell, input) pair, so every quick
+    # grid exceeds their pair limit (and CI has no MATLAB or Julia); the workflow
+    # outside-tools.yml runs them on a small grid (tests/test_reach_tools.py)
+    "ddma.reach_tools.cora.reach": 0,
+    "ddma.reach_tools.juliareach.reach": 0,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
     "ddma.symbolic.growth_bound": 1,

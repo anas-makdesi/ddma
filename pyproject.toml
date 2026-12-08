@@ -60,12 +60,16 @@ where = ["src"]
 [tool.setuptools.package-data]
 "ddma.core" = ["relation_kinds.json"]
 "ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT"]
+"ddma.reach_tools" = ["julia/*.jl", "julia/Project.toml", "matlab/*.m"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # heavy runs are opt-in: pytest -m slow
 addopts = "-m 'not slow'"
-markers = ["slow: long runs (minutes), skipped unless selected with -m slow"]
+markers = [
+  "slow: long runs (minutes), skipped unless selected with -m slow",
+  "tools: needs an outside tool (MATLAB + CORA, Julia + ReachabilityAnalysis.jl); skipped when missing",
+]
 
 [tool.ruff]
 line-length = 100
