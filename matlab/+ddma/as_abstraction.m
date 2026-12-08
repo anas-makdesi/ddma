@@ -1,4 +1,4 @@
-function a = as_abstraction(A, S, sys)
+function a = as_abstraction(A, varargin)
 %AS_ABSTRACTION The record view of a symbolic abstraction (roadmap M1.1).
 %   a = ddma.as_abstraction(A, S) for A = ddma.abstraction(Xedges, Uedges, S, ...) gives the
 %   chain T_symb <=_AS T_data <=_AS T_sys of thesis Thm. 3, composed from its two steps
@@ -15,6 +15,18 @@ function a = as_abstraction(A, S, sys)
 %   M1.3) the concrete systems have the finite set as inputs, the cell step is one-sided and
 %   new, unproven (R-0011), and the interface answers the point. Python
 %   SymbolicAbstraction.as_abstraction().
+%
+%   a = ddma.as_abstraction(bt, 'X0', X0, 'U', U, ...) or ddma.as_abstraction(bt, 'bound', b)
+%   for bt = ddma.balanced_truncation(T, k): the abstraction from T to the reduced model, an
+%   approximate bisimulation with shared inputs and componentwise precision epsilon (output
+%   match 'distance'), R-0030 (new, reviewed); other options go to ddma.peak_error_bound.
+%   See ddma.internal.bt_abstraction; Python BalancedTruncation.as_abstraction().
+if isstruct(A) && isfield(A, 'type') && strcmp(A.type, 'balanced_truncation')
+    a = ddma.internal.bt_abstraction(A, varargin{:});
+    return
+end
+S = varargin{1};
+if numel(varargin) >= 2, sys = varargin{2}; else, sys = []; end
 THESIS = 'makdesi2023thesis';
 Xe = A.Xedges; Ue = A.Uedges;
 nx = numel(Xe); nu = ddma.internal.input_dim(A);
@@ -45,7 +57,7 @@ if isfield(S, 'w_lo')
 elseif isfield(S, 'state_space') && isfield(S, 'disturbance')
     W = S.disturbance;  % a system record as the model (e.g. ddma.linear_system): its own W
 end
-if nargin < 3 || isempty(sys)
+if isempty(sys)
     sys = ddma.system_record('state_space', ddma.box(lo, hi), 'input_space', Uset, ...
         'disturbance', W, 'name', 'T_sys');
 end

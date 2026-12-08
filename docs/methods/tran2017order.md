@@ -7,7 +7,9 @@ version was not compared with the preprint. Benchmark data: `chahlaoui2002collec
 **Code:** {mod}`ddma.reduction` ({func}`~ddma.reduction.balanced_truncation`,
 {func}`~ddma.reduction.peak_error_bound`, {func}`~ddma.reduction.tran2017_bound`,
 {meth}`~ddma.reduction.BalancedTruncation.as_abstraction`); output match
-{class}`ddma.core.Distance`; reproduction `reproductions/deds2017_tran.py`; tests
+{class}`ddma.core.Distance`; MATLAB `ddma.balanced_truncation`, `ddma.hankel_singular_values`,
+`ddma.peak_error_bound`, `ddma.tran2017_bound`, `ddma.as_abstraction(bt, ...)`, `ddma.box_image`
+(parity test `matlab/tests/run_reduction_tests.m`); reproduction `reproductions/deds2017_tran.py`; tests
 `tests/test_reduction.py`.
 
 This is the first *continuous* abstract system in ddma that is not a set-valued model: a
@@ -245,7 +247,7 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
   bound between samples); for now: discretise exactly and use `exact_sum` at the sampling times,
   or use Tran's a priori bound.
 - The energy ($H_\infty$) bound and its relation (summed simulation function).
-- Disturbance inputs not shared with the reduced model; affine terms; MATLAB version.
+- Disturbance inputs not shared with the reduced model; affine terms.
 - Comparison harness: its tasks (safety and reach-avoid controllers, one-step models) need a
   synthesis step on a continuous reduced model that ddma does not have yet, and its entries are
   low-dimensional; a model-reduction track (output-error bound vs order on the benchmarks
