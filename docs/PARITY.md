@@ -43,6 +43,9 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 | `symbolic.lipschitz_matrix(A_lo, A_hi)` | `ddma.lipschitz_matrix(A_lo, A_hi)` | exact |
 | `symbolic.LipschitzGrowthBound(L, tau, w_bar)(r, u)` (Reissig et al. 2017, Thm. VIII.5) | `ddma.lipschitz_growth_bound(L, tau, w_bar, r, u)` | ≤ 1e-12 relative (different matrix exponentials) |
 | `symbolic.build_abstraction(step, X, inputs, cells, growth_bound, w_center=)` | `ddma.build_symbolic_abstraction(step, Xedges, inputs, growth, w_center, assumption)` | exact transitions |
+| `mixed_monotone.sign_stable_decomposition(F, x_signs, w_signs, W=)` (Coogan and Arcak 2015, Prop. 1) | `ddma.sign_stable_decomposition(F, x_signs, w_signs)` (a handle; W goes to the next two) | same function |
+| `mixed_monotone.DecompositionFunction(d, n_w, W).box_image(lo, hi, u)` (Thm. 1) | `ddma.mixed_monotone_box(d, xlo, xhi, W, u)` (k x n x L; Python (k, n) or (L, k, n)) | ≤ 1e-12 |
+| `mixed_monotone.build_mixed_monotone_abstraction(D, X, inputs, cells or RectangularPartition, assume_invariant=)` (Thm. 2); Python only: `symbolic.build_box_abstraction`, `stuttering_cells`, `is_stuttering`, `safety_controller` | `ddma.build_mixed_monotone_abstraction(d, Xedges, inputs, W, 'assume_invariant', false)`; fields of `ddma.abstraction` plus `parts_first`, `parts_last` (nQ x nP x n x L), `n_transitions`, `guarantee` | exact transitions (`reference_mixed_monotone.json`) |
 
 ## Reinforcement learning
 
