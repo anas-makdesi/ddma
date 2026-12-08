@@ -26,6 +26,12 @@ pf = zeros(nQ, nP, n, L, 'int32'); pl = pf;
 enabled = false(nQ, nP);
 for p = 1:nP
     [ylo, yhi] = boxfn(clo, chi, repmat(U.points(p, :), nQ, 1));
+    if size(ylo, 1) ~= nQ || size(ylo, 2) ~= n || ~isequal(size(ylo), size(yhi))
+        error(errid, 'the box image must return two nQ x n (x L) arrays');
+    end
+    if any(isnan(ylo(:))) || any(isnan(yhi(:))) || any(ylo(:) > yhi(:))
+        error(errid, 'the box image returned an empty or undefined box');
+    end
     ok = true(nQ, 1);
     for l = 1:L
         a = ylo(:, :, l); b = yhi(:, :, l);

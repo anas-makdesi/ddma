@@ -420,3 +420,31 @@ def test_local_ct_bounds_cite_r0037_and_global_ones_do_not():
     local.certified = True
     loc = MixedMonotoneReachability(lambda x, u, w: -x, local, n_w=0, continuous=True, tau=0.1)
     assert "R-0037" in loc.assumption().results
+
+
+def test_matlab_reference_is_current():
+    """matlab/tests/reference_interval_reachability.json matches what Python computes now
+    (run_interval_reachability_tests.m compares MATLAB with it); numbers to 1e-9."""
+    import json
+    from importlib import util
+    from pathlib import Path
+
+    ref = Path(__file__).resolve().parents[1] / "matlab" / "tests"
+    spec = util.spec_from_file_location(
+        "make_reference_interval_reachability", ref / "make_reference_interval_reachability.py"
+    )
+    mod = util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    new = json.loads(json.dumps(mod.reference()))
+    saved = json.loads((ref / "reference_interval_reachability.json").read_text())
+
+    def same(a, b):
+        if isinstance(a, dict):
+            return isinstance(b, dict) and a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+        if isinstance(a, list):
+            return isinstance(b, list) and len(a) == len(b) and all(map(same, a, b))
+        if isinstance(a, float) or isinstance(b, float):
+            return abs(a - b) <= 1e-9 * (1 + abs(b))
+        return a == b
+
+    assert same(new, saved)
