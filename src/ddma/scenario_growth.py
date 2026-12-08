@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Callable
 
 import numpy as np
@@ -65,6 +66,7 @@ from .core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 from .core.partitions import FinitePointPartition
 from .core.timedomain import DiscreteTime
 from .partition import RectangularPartition
+from .symbolic import GridAbstraction
 
 __all__ = [
     "KINDS",
@@ -465,8 +467,9 @@ def estimate_flow_lipschitz(
 
 
 @dataclass(eq=False)
-class ScenarioGrowthAbstraction:
-    """A finite abstraction from scenario growth bounds (paper Alg. 1), with a confidence.
+class ScenarioGrowthAbstraction(GridAbstraction):
+    """A finite abstraction from scenario growth bounds (paper Alg. 1), with a confidence: a
+    :class:`ddma.symbolic.GridAbstraction` with the fitted data and its own guarantee.
 
     Attributes match what :class:`ddma.core.GridFiniteSystem` reads: ``X``, ``U`` and per
     (cell, input) pair ``enabled``, ``first``, ``last`` (index box of successor cells). A pair
@@ -508,25 +511,16 @@ class ScenarioGrowthAbstraction:
             self.time = DiscreteTime(period=self.tau)
 
     @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
+    def radius(self) -> np.ndarray:
+        """The reach-box radii per pair (n_q, p, n): ``reach`` (the shared grid-abstraction
+        name, :class:`ddma.symbolic.GridAbstraction`)."""
+        return self.reach
 
     @property
-    def n_inputs(self) -> int:
-        """Number of abstract inputs."""
-        return self.U.n_cells
-
-    def n_transitions(self) -> int:
-        """Total number of transitions of the enabled pairs."""
-        k = np.prod(self.last - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
-
-    def finite_system(self):
-        """The abstraction as a :class:`ddma.core.GridFiniteSystem`."""
-        from .core.systems import GridFiniteSystem
-
-        return GridFiniteSystem(abstraction=self, time=self.time)
+    def centre_successors(self) -> np.ndarray:
+        """The nominal successors of the cell centres per pair (n_q, p, n):
+        ``nominal_succ``."""
+        return self.nominal_succ
 
     @property
     def guarantee(self) -> Guarantee:
@@ -600,11 +594,12 @@ class ScenarioGrowthAbstraction:
             results=("R-0028",),
         )
 
-    @property
+    @cached_property
     def relation(self):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
-        input point u_p; no output condition, Reissig et al. 2017, Def. V.2)."""
+        input point u_p; no output condition, Reissig et al. 2017, Def. V.2); one object per
+        abstraction."""
         from .core.relations import CellInputs, CellMembership, Relation
 
         return Relation(

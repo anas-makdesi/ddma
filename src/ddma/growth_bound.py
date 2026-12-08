@@ -43,6 +43,7 @@ offered:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Callable
 
 import numpy as np
@@ -57,6 +58,7 @@ from .core.guarantees import (
 from .core.partitions import FinitePointPartition
 from .core.timedomain import DiscreteTime
 from .partition import RectangularPartition
+from .symbolic import GridAbstraction
 from .synthesis import Controller, safety
 
 __all__ = [
@@ -236,8 +238,9 @@ def growth_bound(theta, s, w_bar, tau: float) -> np.ndarray:
 
 
 @dataclass(eq=False)
-class GrowthBoundAbstraction:
-    """A finite abstraction built from data-driven growth bounds (paper Alg. 1).
+class GrowthBoundAbstraction(GridAbstraction):
+    """A finite abstraction built from data-driven growth bounds (paper Alg. 1): a
+    :class:`ddma.symbolic.GridAbstraction` with the fitted data and its own guarantee.
 
     Attributes match what :class:`ddma.core.GridFiniteSystem` reads: ``X`` (state
     partition), ``U`` (input points), and per (cell, input) pair ``enabled``, ``first``,
@@ -273,36 +276,22 @@ class GrowthBoundAbstraction:
             self.time = DiscreteTime(period=self.tau)
 
     @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
+    def radius(self) -> np.ndarray:
+        """The reach-box radii per pair (n_q, p, n): ``reach`` (the shared grid-abstraction
+        name, :class:`ddma.symbolic.GridAbstraction`)."""
+        return self.reach
 
     @property
-    def n_inputs(self) -> int:
-        """Number of abstract inputs."""
-        return self.U.n_cells
+    def centre_successors(self) -> np.ndarray:
+        """The observed successors of the cell centres per pair (n_q, p, n):
+        ``center_succ``."""
+        return self.center_succ
 
-    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
-        """Flat mask of the state cells contained in the box [box_lo, box_hi]."""
-        lo, hi = self.X.cell_boxes(np.arange(self.n_states))
-        return np.all((lo >= np.asarray(box_lo, float)) & (hi <= np.asarray(box_hi, float)), axis=1)
-
-    def n_transitions(self) -> int:
-        """Total number of transitions of the enabled pairs."""
-        k = np.prod(self.last - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
-
-    def finite_system(self):
-        """The abstraction as a :class:`ddma.core.GridFiniteSystem`."""
-        from .core.systems import GridFiniteSystem
-
-        return GridFiniteSystem(abstraction=self, time=self.time)
-
-    @property
+    @cached_property
     def relation(self):
         """The feedback refinement relation R = {(x, q) : x in X_q} from the sampled system
         to the abstraction (concrete system on the left; abstract input p answered by the
-        input point u_p)."""
+        input point u_p); one object per abstraction."""
         from .core.relations import CellInputs, CellMembership, Relation
 
         # a feedback refinement relation has no output condition (Reissig et al. 2017,
