@@ -4,7 +4,8 @@ function S = box_image(G, B)
 %   (ddma.balanced_truncation). Fields type 'box_image', G, box, dim (k); handles
 %   box_hull() (the smallest box containing the image: interval arithmetic, exact for one
 %   matrix), contains(x, tol) (one logical per row: a linear feasibility problem,
-%   |G x0 - x| <= tol with x0 in B; tol default 1e-9) and sample(n) (images of uniform
+%   |G x0 - x| <= tol + 1e-5 |x| with x0 in B, as Python's allclose; tol default 1e-9;
+%   needs an LP solver: Octave's glpk or MATLAB's linprog, Optimization Toolbox) and sample(n) (images of uniform
 %   points of B). Python ddma.reduction.BoxImage.
 if ~(isstruct(B) && strcmp(B.type, 'box')), error('ddma:box_image', 'B must be a ddma.box'); end
 if size(G, 2) ~= B.dim, error('ddma:box_image', 'G must have %d columns', B.dim); end
@@ -29,8 +30,10 @@ tf = false(size(x, 1), 1);
 c = zeros(size(G, 2), 1);
 for i = 1:size(x, 1)
     y = x(i, :)';
-    [x0, ok] = ddma.internal.lp_solve(c, [G; -G], [y + tol; -y + tol], B.lo', B.hi');
-    tf(i) = ok && all(abs(G * x0 - y) <= tol * (1 + 1e-6)) && all(x0' >= B.lo - tol) && ...
+    slack = tol + 1e-12 * abs(y);  % near-equality, as Python's A_eq
+    [x0, ok] = ddma.internal.lp_solve(c, [G; -G], [y + slack; -y + slack], B.lo', B.hi');
+    % as Python's np.allclose(G x0, y, atol=tol): absolute tol plus 1e-5 relative
+    tf(i) = ok && all(abs(G * x0 - y) <= tol + 1e-5 * abs(y)) && all(x0' >= B.lo - tol) && ...
         all(x0' <= B.hi + tol);
 end
 end

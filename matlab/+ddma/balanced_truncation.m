@@ -14,7 +14,7 @@ function bt = balanced_truncation(T, order)
 %   bt is a struct: type 'balanced_truncation', concrete (T), reduced (a
 %   ddma.linear_system with state space R^k, T's input space, output space and time),
 %   order, hsv (all Hankel singular values, column), W, V, continuous, and handles
-%   pairing(x0) (x_r(0) = W' x(0), rows of x0 allowed) and peak_error_bound(...)
+%   pairing(x0) (x_r(0) = W' x(0); a row or rows give rows, a column gives a column) and peak_error_bound(...)
 %   (ddma.peak_error_bound(bt, ...)). ddma.as_abstraction(bt, ...) gives the abstraction
 %   (approximate bisimulation, R-0030). Python ddma.reduction.balanced_truncation.
 ddma.internal.bt_check_plain(T);
@@ -54,7 +54,15 @@ end
 bt = struct('type', 'balanced_truncation', 'concrete', T, 'reduced', reduced, ...
     'order', k, 'hsv', s, 'W', W, 'V', V, 'continuous', ct);
 bt.full = struct('P', P, 'Q', Q, 'Lc', Lc, 'Lo', Lo, 'Uo', Uo, 's', s, 'Zo', Zo);
-bt.pairing = @(x0) x0 * W;
+bt.pairing = @(x0) pair(x0, W);
 b0 = bt;
 bt.peak_error_bound = @(varargin) ddma.peak_error_bound(b0, varargin{:});
+end
+
+function xr = pair(x0, W)
+if iscolumn(x0) && size(x0, 1) == size(W, 1) && size(W, 1) > 1
+    xr = W' * x0;
+else
+    xr = x0 * W;
+end
 end

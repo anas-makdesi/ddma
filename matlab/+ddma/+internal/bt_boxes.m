@@ -7,7 +7,12 @@ function [X0, U] = bt_boxes(bt, X0, U)
 T = bt.concrete;
 n = T.n_x; m = T.n_u;
 init = T.initial;
-if isempty(init) || ddma.internal.same_set(init, T.state_space)
+% MATLAB records always hold an initial set (default: the state space), so 'none declared'
+% is read as 'initial set = an unbounded state space' (Python: init is state_space); an
+% initial set equal to a bounded state space is the user's box and is used
+ss = T.state_space;
+unbounded_ss = isstruct(ss) && isfield(ss, 'lo') && ~all(isfinite([ss.lo, ss.hi]));
+if isempty(init) || (unbounded_ss && ddma.internal.same_set(init, ss))
     init = ddma.box(zeros(1, n), zeros(1, n));
 elseif isempty(X0) && ~(isstruct(init) && strcmp(init.type, 'box'))
     error('ddma:peak_error_bound', 'the system''s initial set is not a box: give the box X0');
