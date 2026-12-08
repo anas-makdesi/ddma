@@ -3,7 +3,7 @@ function w = witness(name, varargin)
 %   ddma.witness('identity')                    R = {(x, x)} (thesis Prop. 15)
 %   ddma.witness('cell_membership', edges)      R = {(x, q) : x in X_q} (thesis Thm. 3)
 %   ddma.witness('composed', inner, outer)      composition of two functional witnesses
-%   Fields: type, name, shape (for cell membership), and handles abstract_state (for cell
+%   Fields: type, name, shape and the partition's box lo, hi (for cell membership), and handles abstract_state (for cell
 %   membership the MATLAB flat cell index: 1-based, column-major, as in ddma.abstraction)
 %   and contains(x_c, x_a) (true if the pair is in R; false outside the partitioned box).
 %   Python ddma.core.Identity, CellMembership, ComposedWitness.
@@ -15,6 +15,7 @@ switch name
     case 'cell_membership'
         edges = varargin{1};
         w.shape = ddma.grid_shape(edges);
+        w.lo = cellfun(@(e) e(1), edges(:))'; w.hi = cellfun(@(e) e(end), edges(:))';
         sh = w.shape;
         w.abstract_state = @(x) ddma.flat_index(sh, ddma.locate(edges, x));
         f = w.abstract_state;

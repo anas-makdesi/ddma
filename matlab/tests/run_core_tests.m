@@ -84,11 +84,18 @@ nfail = nfail + check(raises(@() ddma.relation('nope', 'abstract')), 'unknown ki
 nfail = nfail + check(raises(@() ddma.relation('simulation', 'left')), 'bad side raises');
 nfail = nfail + check(raises(@() ddma.guarantee(ddma.claim('x'), 'status', 'published')), ...
     'published without a source raises');
+fr = ddma.relation('upper_simulation', 'abstract', 'output_match', ddma.output_match('equal'));
+gf = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'upper_simulation', ...
+    'left', 'abstract'), 'sources', {ddma.citation('reissig2017feedback')});
+nfail = nfail + check(raises_msg(@() ddma.abstraction_record(a.concrete, a.abstract, fr, ...
+    {gf}, ddma.method_record('m')), 'not implemented'), ...
+    'kind without implemented side conditions is refused');
 fr = ddma.relation('feedback_refinement', 'concrete');
 gf = ddma.guarantee(ddma.claim('relation_holds', 'relation', 'feedback_refinement', ...
     'left', 'concrete'), 'sources', {ddma.citation('reissig2017feedback')});
-nfail = nfail + check(raises(@() ddma.abstraction_record(a.concrete, a.abstract, fr, {gf}, ...
-    ddma.method_record('m'))), 'kind without implemented side conditions is refused');
+nfail = nfail + check(raises_msg(@() ddma.abstraction_record(a.concrete, a.abstract, fr, ...
+    {gf}, ddma.method_record('m')), 'give an interface'), ...
+    'feedback refinement with index inputs and no interface is refused');
 % M1 review fixes (C5, C8, C9, C10): input checks as in Python
 st = a.steps;
 ch = ddma.compose(st{1}, st{2});
@@ -203,6 +210,16 @@ try
     f();
 catch err
     tf = strncmp(err.identifier, id, numel(id));
+end
+end
+
+function tf = raises_msg(f, part)
+%RAISES_MSG True if f() raises a ddma error whose message contains part.
+tf = false;
+try
+    f();
+catch err
+    tf = strncmp(err.identifier, 'ddma:', 5) && ~isempty(strfind(err.message, part));
 end
 end
 
