@@ -118,20 +118,22 @@ def system(n_std: float = 1.0) -> LinearSystem:
     )
 
 
-def _entry(n_std: float, eid: str, decided: str) -> Benchmark:
+def _entry(n_std: float, eid: str, decided: str, steps: int = 6) -> Benchmark:
     s = system(n_std)
+    hours = steps * PERIOD / 3600.0
     return Benchmark(
         id=eid,
         catalogue_id="ARCH-BAS7",
-        title="Building automation system, 7 states, zone 1 within 20 +- 0.5 C for 6 steps, "
+        title=f"Building automation system, 7 states, zone 1 within 20 +- 0.5 C for {steps} steps, "
         f"disturbance mean +- {n_std:g} std",
         system=s,
         sets={"X0": s.initial, "U": s.input_space, "W": disturbance_box(n_std)},
         spec=Specification(
             OUTPUT_SAFETY_CONTROL,
             {"safe_output": Box([19.5], [20.5])},
-            description="|T_z1 - 20| <= 0.5 at steps 0..6 (1.5 h), every disturbance in the box",
-            horizon=HORIZON,
+            description=f"|T_z1 - 20| <= 0.5 at steps 0..{steps} ({hours:g} h), every "
+            "disturbance in the box",
+            horizon=steps * PERIOD,
         ),
         tags={"linear", "control", "stable", "disturbance", "python_only"},
         source=Source(
@@ -147,6 +149,7 @@ def _entry(n_std: float, eid: str, decided: str) -> Benchmark:
             "with std 100 and 5",
             "disturbance_box": f"mean +- {n_std:g} std ({decided})",
             "n_std": n_std,
+            "steps": steps,
             "measured": "the initial state; afterwards up to the method",
             "X0_source": "abate2025archcomp, Sec. 5.3.2 (region of interest of CS2)",
         },
@@ -174,7 +177,17 @@ def benchmark_bas7_control_2std() -> Benchmark:
     return _entry(2.0, "bas7_control_2std", "harder variant, Anas, 2026-12-08")
 
 
+def benchmark_bas7_control_12h_3std() -> Benchmark:
+    """Longer and harder variant (not in the source; chosen in ddma to separate controllers that
+    measure the plant from controllers that do not): 48 steps (12 h) against every disturbance
+    in mean :math:`\\pm` 3 standard deviations. No input plan fixed at the start keeps the
+    output safe here from the test points of ``X0``; feedback on the measured state does
+    (comparison of 2026-12-08, thread "Design measured controllers via reduced models")."""
+    return _entry(3.0, "bas7_control_12h_3std", "variant chosen in ddma, 2026-12-08", steps=48)
+
+
 ENTRIES = {
     "bas7_control": benchmark_bas7_control,
     "bas7_control_2std": benchmark_bas7_control_2std,
+    "bas7_control_12h_3std": benchmark_bas7_control_12h_3std,
 }

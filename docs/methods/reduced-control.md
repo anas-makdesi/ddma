@@ -68,6 +68,49 @@ controller memory. R-0030 is stated for a metric bound; here the error bound is 
 step-dependent box, so it is an analogue, and R-0036 proves the transfer directly. The
 controller is not a function of the plant state (it never reads it after $x_0$).
 
+## Measured version: the plant state fed back through an interface (R-0038)
+
+{func}`~ddma.reduced_control.control_through_reduction_measured` keeps the reduced model as
+controller memory but **measures the plant state at every step** and applies
+
+$$ u_k = \hat u_k + K\,(x_k - V \hat x_k - x_s), $$
+
+the interface of `girard2009hierarchical` (Thm. 2: $u = Rv + Qz + K(x - Pz)$, here $R = I$,
+$Q = 0$, $P = V$ the truncation's lifting basis, offset $x_s$ the reference steady state), in
+discrete time, with unmeasured disturbances and **without** the source's matching condition
+$PF = AP + BQ$ (which balanced truncation does not satisfy). The abstract input $\hat u_k$ comes
+from the grid controller of the reduced model, as before; the feedback $K e_k$ on the measured
+deviation $e_k = x_k - V\hat x_k - x_s$ rejects the disturbance.
+
+**Ranges.** Along a joint run the pair $(\hat x_k, e_k)$ is a linear system driven by the
+abstract inputs and the disturbances,
+$e_{k+1} = (A + BK) e_k + (AV - V\hat A)\hat x_k + (B - V\hat B)\hat u_k + E w_k + \text{const}$,
+so the output error $y_k - \hat y_k = C e_k$ and the feedback part $K e_k$ of the input are
+affine in $(x_0, \hat u_0, \dots, w_0, \dots)$ and their exact per-step ranges follow as in R-0036
+({func}`~ddma.reduced_control.interface_ranges`; R-0038, Prop. 3, new, reviewed, elementary).
+The gain $K$ shrinks the disturbance's share of the error (it enters through $A + BK$ instead of
+$A$) but its effort must fit next to the abstract input: the abstract input points are placed in
+$[U^- - \min_k g^-(k),\ U^+ - \max_k g^+(k)]$ and every cell-input pair is checked with
+{func}`~ddma.reduced_control.restrict_to_input_margin` (R-0038, condition (E)), so the plant input
+stays in $U$. $K$: discrete-time LQR gain ({func}`~ddma.reduced_control.lqr_gain`, output weight
+10 by default). With $K = 0$ the method is R-0036 exactly (R-0038, Prop. 4 (a); tested).
+
+**Measured reference.** {class}`~ddma.reduced_control.MeasuredPlan` (harness method
+`ddma.reduced_control.measured_plan`): no reduction, one LP per initial state for a nominal
+input plan, applied as $u_k = \hat u_k + K(x_k - \hat x_k)$ around the nominal run, with output
+and input constraints tightened by the exact ranges of $C e_k$ and $K e_k$,
+$e_{k+1} = (A + BK)e_k + E(w_k - \bar w)$ (R-0038, Prop. 4 (b)). This is the idea of
+constraint tightening in tube-based robust MPC, known also with reduced-order models (for
+example Kögel and Findeisen, IFAC-PapersOnLine 48(8), 2015). With $K = 0$ it is
+`open_loop_exact`; it is not the best any measuring controller can do (a fixed linear feedback
+plus a plan).
+
+**Fix in the open-loop reference (2026-12-08).** `open_loop_exact` rejected a plan when the LP
+solver returned it about 1e-15 outside a constraint. Both LP references now solve with every
+constraint tightened by 1e-9 and accept a plan only if it meets the untightened constraints
+exactly. The 6-step results do not change; on 24 steps the old code missed about a quarter of the
+certifiable test points.
+
 ## Full-state comparison
 
 {func}`~ddma.reduced_control.full_state_horizon` runs the same synthesis on a grid of the full
@@ -113,6 +156,30 @@ zone cell is 0.34 °C wide against a 1 °C band, and a finer grid in 7 dimension
 `abate2025archcomp` Sec. 5.3.2). The reduced route certifies 92 % of the exact best with a grid
 of 216,000 cells in 3 dimensions.
 
+**Measuring the plant** (same preset; `bas7_control_12h_3std` is a variant chosen in ddma, 48
+steps = 12 h, disturbance mean $\pm$ 3 std, to separate controllers that measure from those
+that do not; LQR output weight 10):
+
+| method | ±1 std, 6 steps | ±2 std, 6 steps | ±3 std, 48 steps |
+|---|---|---|---|
+| `open_loop_exact` (reference, no measurements) | 100 % | 99.95 % | 0 % |
+| `measured_plan` (reference, measured, fixed gain) | 100 % | 99.95 % | 99.95 % |
+| `bt.k3` (no measurement) | 91.6 % | 90.1 % | 0 % |
+| `bt.k3.measured` | 90.1 % | 85.9 % | 0 % |
+| `bt.k2` (no measurement) | 77.1 % | 77.1 % | 0 % |
+| `bt.k2.measured` | 77.1 % | 77.1 % | 73.5 % |
+| `jacobian_image.full_state.horizon` (measured, full grid) | 0 % | 0 % | 0 % |
+
+No closed-loop run violated the specification or the input box. Largest output error on the
+long entry: 0.71 °C (order 2) and 0.68 °C (order 3) without measurement, more than the half
+band of 0.5 °C, against 0.34 °C with measurement; the feedback takes up to 0.98 °C of the 7 °C
+input range. On the 6-step entries the building is slow and well damped, the disturbance's
+share of the error is small (0.03 to 0.06 °C) and the open-loop plan already certifies almost
+everything, so measuring cannot help and the input margin it costs makes order 3 slightly
+worse. On the long entry measuring is what makes control possible at all; order 3 still
+certifies nothing there because its grid (60³ cells over a reachable box 48 steps wide) is too
+coarse, while order 2 (200² cells) is fine enough.
+
 ## Complexity
 
 Reduction $O(n_x^3)$ (Lyapunov equations, SVD); error range $N$ products with $A$,
@@ -122,10 +189,12 @@ step and one cell lookup per step.
 
 ## Gaps and next steps
 
-- **Measurements.** The controller does not use the plant after $x_0$, so all of the
-  disturbance counts against the band. An interface that measures the plant (Girard and Pappas
-  2009; SySCoRe's interface for model-order reduction, `vanhuijgevoort2023syscore`) can reject
-  it; it needs a simulation function, a different relation. Natural next method.
+- **Measurements.** Done for the full state (R-0038, above). Open: measuring only outputs
+  (an observer adds its own error), choosing $K$ for the task instead of by LQR, a
+  step-dependent input margin, $Q \ne 0$ designs, and comparison with SySCoRe's interface for
+  model-order reduction (`vanhuijgevoort2023syscore`, stochastic relation). A better measured
+  reference (affine disturbance feedback, robust dynamic programming) would show how far the
+  fixed-gain plan is from the best measuring controller.
 - **Initial-state error.** At order 2 the error is largest at $k = 0$ (the truncated part of
   $x_0$). Pairing by a least-squares fit of the output instead of $W_r^\top$ is not done.
 - **Other reductions.** Any reduced model with an exact error range works (R-0036, Remark 3),

@@ -17,6 +17,7 @@ outside-reachability-tools
 grid-free-verification
 tran2017order
 reduced-control
+girard2007constrained
 ajeleye2023
 kazemi2024
 bound-estimators

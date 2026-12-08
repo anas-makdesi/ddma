@@ -54,6 +54,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0023](R-0023.md) | the minimal simulating map of monotone data | TAC 2024, Thm. 1 | {class}`ddma.MinimalSimulatingMap` |
 | [R-0024](R-0024.md) | the minimal simulating map on a rectangular partition, $\sigma \circ \phi$ | TAC 2024, Thm. 2 | {class}`ddma.PartitionedSimulatingMap`, MATLAB `ddma.fit` |
 | [R-0039](R-0039.md) | confidence of the largest-slope Lipschitz estimate (fresh pair) | Campi and Garatti 2008, Thm. 1 ($d = 1$) | {func}`ddma.bound_estimators.max_slope_lipschitz` |
+| [R-0040](R-0040.md) | truncated quadratic bisimulation functions of stable constrained linear systems, the precision game and the projection algorithm | Girard and Pappas 2007 (Automatica), Thm. 4.6, 2.8, 2.9, 5.3, Alg. 5.4 | {func}`ddma.approximate_bisimulation.approximate_bisimulation`, {func}`ddma.approximate_bisimulation.projection_bisimulation` |
 
 ## New results (statements kept private until published)
 
@@ -77,6 +78,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0035 | the corrected closed-loop inclusion function of $f(x, K(x - \mathring x) + \mathring u, w)$ (mixed Jacobian matrices over the hull of the box and the nominal point, input interval opened to $K([x] - \mathring x) + \mathring u$); correction of Harapanahalli et al. 2024, eq. (6) | new, reviewed (2026-12-08); hypotheses must hold on the enlarged box; a time-varying nominal trajectory in continuous time is not covered | {class}`ddma.embedding.LinearFeedbackInclusion` (`variant="corrected"`) |
 | R-0036 | control through a reduced model: the reduced model runs inside the controller (plant read once, never measured again), the output specification is shrunk by the exact per-step error range including unmeasured disturbances, finite-horizon safety on a grid of the reduced model (elementary: the no-measurement, discrete-time case of Girard and Pappas 2009) | new, reviewed (2026-12-08) | {func}`ddma.reduced_control.control_through_reduction`, {func}`ddma.reduced_control.error_range` |
 | R-0037 | continuous-time mixed-monotone reachability with Jacobian bounds that hold only on the hull of the embedding's box during the period ($f$ continuous and locally Lipschitz in $x$): the box stays ordered and contains every trajectory under any measurable disturbance in $W$ (correction of Meyer et al. 2021, Prop. 4.1, and TIRA, Prop. 6, which ask for the bounds only on an invariant $X$) | new, reviewed (2026-12-08); numerical integration error not covered | {class}`ddma.interval_reachability.MixedMonotoneReachability` (`continuous=True` with local bounds or `X`); comparison method `ddma.interval_reachability.ct_mixed_monotone.local.reach` |
+| R-0038 | control through a reduced model with a measuring interface: the reduced model runs inside the controller, the plant state is measured every step and fed back through $u = \hat u + K(x - P\hat x - p_0)$ (discrete-time form of the interface of Girard and Pappas 2009, without their matching condition), exact per-step ranges of the output error and of the feedback part of the input with unmeasured disturbances, input constraints kept; generalises R-0036 ($K = 0$); measured reference without reduction | new, reviewed (2026-12-08); elementary | {func}`ddma.reduced_control.control_through_reduction_measured`, {func}`ddma.reduced_control.interface_ranges`, {class}`ddma.reduced_control.MeasuredPlan` |
 
 ## Retired IDs
 
@@ -105,4 +107,5 @@ R-0019
 R-0023
 R-0024
 R-0039
+R-0040
 ```

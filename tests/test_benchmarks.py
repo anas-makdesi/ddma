@@ -56,6 +56,7 @@ def test_registry():
         "acc3d_tac",
         "acc_force_ifac",
         "bas7_control",
+        "bas7_control_12h_3std",
         "bas7_control_2std",
         "building_bds01",
         "building_bdu01",
@@ -81,6 +82,7 @@ def test_registry():
     ]
     assert benchmarks.ids(tag="linear") == [
         "bas7_control",
+        "bas7_control_12h_3std",
         "bas7_control_2std",
         "building_bds01",
         "building_bdu01",
