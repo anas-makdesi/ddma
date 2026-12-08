@@ -256,6 +256,48 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autoclass:: ddma.reduction.PeakErrorBound
 .. autofunction:: ddma.reduction.hankel_singular_values
 
+Approximate bisimulation by bisimulation functions (``ddma.approximate_bisimulation``)
+--------------------------------------------------------------------------------------
+
+Truncated quadratic bisimulation functions of constrained linear systems, the precision game
+and projections (Girard and Pappas 2007; R-0040); see :doc:`../methods/girard2007constrained`.
+
+.. automodule:: ddma.approximate_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.approximate_bisimulation.approximate_bisimulation
+.. autofunction:: ddma.approximate_bisimulation.bisimulation_function
+.. autofunction:: ddma.approximate_bisimulation.initial_precision
+.. autofunction:: ddma.approximate_bisimulation.projection
+.. autofunction:: ddma.approximate_bisimulation.projection_bisimulation
+.. autofunction:: ddma.approximate_bisimulation.spectral_projection
+.. autofunction:: ddma.approximate_bisimulation.max_quadratic_on_box
+.. autoclass:: ddma.approximate_bisimulation.ApproximateBisimulation
+   :members: delta, time, as_abstraction
+.. autoclass:: ddma.approximate_bisimulation.BisimulationFunction
+   :members: M, value
+.. autoclass:: ddma.approximate_bisimulation.Projection
+   :members: order
+.. autoclass:: ddma.approximate_bisimulation.LevelSetWitness
+   :members: contains
+
+Certificates (``ddma.certificates``)
+------------------------------------
+
+Quadratic certificates from linear matrix inequalities (Lyapunov equation or SDP), always
+checked independently.
+
+.. automodule:: ddma.certificates
+   :no-members:
+
+.. autofunction:: ddma.certificates.quadratic_decay_certificate
+.. autofunction:: ddma.certificates.check_quadratic_decay
+.. autofunction:: ddma.certificates.sdp_available
+.. autofunction:: ddma.certificates.positive_part
+.. autoclass:: ddma.certificates.QuadraticCertificate
+   :members: norm, factor
+.. autoexception:: ddma.certificates.CertificateError
+
 Control through a reduced model (``ddma.reduced_control``)
 ----------------------------------------------------------
 
