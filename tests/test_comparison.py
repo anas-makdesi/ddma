@@ -175,11 +175,14 @@ OK_RUNS = {
     },
     # approximate bisimulation by projection (Girard and Pappas 2007), same four entries
     **{f"ddma.approximate_bisimulation.k{k}": 4 for k in (10, 20, 30, 40)},
-    # model-reduction track, control through a reduced model (two building entries)
-    "ddma.reduced_control.open_loop_exact": 2,
-    "ddma.reduced_control.bt.k2": 2,
-    "ddma.reduced_control.bt.k3": 2,
-    "ddma.jacobian_image.full_state.horizon": 2,
+    # model-reduction track, control through a reduced model (three building entries)
+    "ddma.reduced_control.open_loop_exact": 3,
+    "ddma.reduced_control.bt.k2": 3,
+    "ddma.reduced_control.bt.k3": 3,
+    "ddma.jacobian_image.full_state.horizon": 3,
+    "ddma.reduced_control.measured_plan": 3,
+    "ddma.reduced_control.bt.k2.measured": 3,
+    "ddma.reduced_control.bt.k3.measured": 3,
 }
 
 

@@ -26,6 +26,14 @@ no-measurement case of the hierarchical scheme of [girard2009hierarchical]):
    every plant run from a certified initial state keeps the output in the safe box up to the
    horizon, for every disturbance sequence in :math:`W`.
 
+**Measured version** (theory register R-0038): :func:`control_through_reduction_measured` keeps
+the reduced model as memory but measures the plant state every step and applies the interface
+:math:`u = \\hat u + K (x - V \\hat x - x_s)` of [girard2009hierarchical] (Thm. 2, here in
+discrete time, with unmeasured disturbances and no matching condition), with exact per-step
+ranges of the output error and of the feedback part of the input
+(:func:`interface_ranges`) so that the input stays in ``U``; :class:`MeasuredPlan` is the
+measured reference without reduction.
+
 For comparison :func:`full_state_horizon` runs the same finite-horizon synthesis on a grid of
 the **full** plant (same box images, disturbance included) with a controller that measures
 the plant state at every step (feedback refinement, [reissig2017feedback] Thm. VI.3).
@@ -68,6 +76,14 @@ __all__ = [
     "output_masks",
     "control_through_reduction",
     "full_state_horizon",
+    "Interface",
+    "lqr_gain",
+    "balanced_interface",
+    "interface_ranges",
+    "restrict_to_input_margin",
+    "MeasuredReducedModelController",
+    "control_through_reduction_measured",
+    "MeasuredPlan",
 ]
 
 #: relative rounding margin of the error range (R-0036, Remark 6)
@@ -652,3 +668,453 @@ def full_state_horizon(
     ctrl = StateFeedbackHorizonController(hc, inputs, g)
     zero = np.zeros((int(steps) + 1, plant.C.shape[0]))
     return ReducedControlResult(ctrl, abst, Xg, None, (zero, zero), g, info={"cells": cells})
+
+
+# ----------------------------------------------------------------- measuring interface (R-0038)
+
+#: the measuring interface of [girard2009hierarchical], Thm. 2 (continuous time, no disturbance)
+GP09_INTERFACE = Citation("girard2009hierarchical", "Thm. 2 (interface u = R v + Q z + K(x - P z))")
+
+
+def lqr_gain(plant, weight: float = 10.0, input_weight: float = 1.0) -> np.ndarray:
+    """Discrete-time LQR gain :math:`K` (``u = K x``) of the plant for the cost
+    :math:`\\sum_k` ``weight`` :math:`\\|C x_k\\|^2 +` ``input_weight`` :math:`\\|u_k\\|^2`
+    (plus :math:`10^{-6} \\|x_k\\|^2` so that the Riccati equation has a stabilising solution).
+    A design choice for the interface of R-0038; any gain gives a valid (exact) range."""
+    import scipy.linalg as la
+
+    _check_plant(plant)
+    A, B, C = plant.A, plant.B, plant.C
+    n, m = B.shape
+    Qx = float(weight) * C.T @ C + 1e-6 * np.eye(n)
+    Ru = float(input_weight) * np.eye(m)
+    X = la.solve_discrete_are(A, B, Qx, Ru)
+    return -np.linalg.solve(B.T @ X @ B + Ru, B.T @ X @ A)
+
+
+@dataclass(frozen=True, eq=False)
+class Interface:
+    """The measuring interface of R-0038 (form of [girard2009hierarchical], Thm. 2):
+    :math:`u = R \\hat u + Q \\hat x + K (x - P \\hat x - p_0)`.
+
+    ``K`` (m, n), ``Q`` (m, r), ``R`` (m, m_a), ``P`` (n, r), ``p0`` (n,). No matching condition
+    is assumed: the mismatch enters the exact ranges of :func:`interface_ranges`."""
+
+    K: np.ndarray
+    Q: np.ndarray
+    R: np.ndarray
+    P: np.ndarray
+    p0: np.ndarray
+
+    def error(self, x, x_hat) -> np.ndarray:
+        """:math:`e = x - P \\hat x - p_0`."""
+        return np.asarray(x, float) - self.P @ np.asarray(x_hat, float) - self.p0
+
+    def input(self, u_hat, x_hat, x) -> np.ndarray:
+        """The plant input :math:`R \\hat u + Q \\hat x + K e`."""
+        return (
+            self.R @ np.atleast_1d(np.asarray(u_hat, float))
+            + self.Q @ np.asarray(x_hat, float)
+            + self.K @ self.error(x, x_hat)
+        )
+
+
+def balanced_interface(model: ReducedModel, K, Q=None) -> Interface:
+    """The interface of R-0038 for a :func:`balanced_reduction` model: :math:`P = V` (the
+    truncation's lifting basis), :math:`p_0 = x_s` (the reference steady state), :math:`R = I`,
+    :math:`Q` = 0 unless given."""
+    plant = model.plant
+    n, m = plant.B.shape
+    r = model.order
+    K = np.asarray(K, float).reshape(m, n)
+    Q = np.zeros((m, r)) if Q is None else np.asarray(Q, float).reshape(m, r)
+    return Interface(K, Q, np.eye(m), model.truncation.V.copy(), model.reference["x_s"].copy())
+
+
+def _affine_range(A, B, c, M, m, X0: Box, U: Box, E, W, L, ell, steps: int):
+    """Exact range of :math:`L z_k + \\ell`, :math:`k \\le` ``steps``, for
+    :math:`z^+ = A z + B u + E w + c`, :math:`z_0 = M x_0 + m` over :math:`x_0 \\in X_0` and
+    input and disturbance sequences in the boxes ``U``, ``W`` (R-0038, Proposition 3; the form
+    of R-0036, Proposition 4), widened by the rounding margin :data:`ROUND`."""
+    x0c, x0r = 0.5 * (X0.lo + X0.hi), 0.5 * (X0.hi - X0.lo)
+    uc, ur = 0.5 * (U.lo + U.hi), 0.5 * (U.hi - U.lo)
+    has_w = E is not None and E.shape[1] > 0
+    if has_w:
+        wc, wr = 0.5 * (W.lo + W.hi), 0.5 * (W.hi - W.lo)
+    N = int(steps)
+    p = L.shape[0]
+    lo, hi = np.zeros((N + 1, p)), np.zeros((N + 1, p))
+    sc, sr, smag = np.zeros(p), np.zeros(p), np.zeros(p)
+    LP, LP_prev = L.copy(), None  # L A^k, L A^{k-1}
+    abs_pad = 1e-12 if np.any(L) else 0.0  # a zero map (K = 0) has the exact range {0}
+    for k in range(N + 1):
+        if k > 0:
+            Gu, Gc = LP_prev @ B, LP_prev @ c
+            sc += Gu @ uc + Gc
+            sr += np.abs(Gu) @ ur
+            smag += np.abs(Gu) @ np.abs(uc) + np.abs(Gc)
+            if has_w:
+                Gw = LP_prev @ E
+                sc += Gw @ wc
+                sr += np.abs(Gw) @ wr
+                smag += np.abs(Gw) @ np.abs(wc)
+        G0 = LP @ M
+        centre = G0 @ x0c + LP @ m + sc + ell
+        rad = np.abs(G0) @ x0r + sr
+        mag = np.abs(G0) @ np.abs(x0c) + np.abs(LP @ m) + smag + np.abs(ell)
+        pad = ROUND * (mag + rad) + abs_pad
+        lo[k], hi[k] = centre - rad - pad, centre + rad + pad
+        LP_prev, LP = LP, LP @ A
+    return lo, hi
+
+
+def interface_ranges(model: ReducedModel, interface: Interface, X0, U_hat, W=None, *, steps: int):
+    """Exact per-step ranges along the joint runs of R-0038 (plant under the measuring
+    interface, reduced model driven by abstract inputs in ``U_hat``, disturbances in ``W``,
+    :math:`x_0 \\in X_0` paired by ``model.pair``), Proposition 3:
+
+    - ``"error"``: :math:`y_k - \\hat y_k`, (steps + 1, p) each (hypothesis (EB_N));
+    - ``"feedback"``: :math:`K e_k`, (steps + 1, m) each (hypothesis (IB_N); only rows
+      :math:`k < N` are used);
+    - ``"reduced"``: the reduced state :math:`\\hat x_k`, (steps + 1, r) each (to place the grid).
+
+    Each value is ``(lo, hi)``, widened by :data:`ROUND`. With ``K = 0``, ``Q = 0``, ``R = I``
+    and ``U_hat = U`` the error range equals :func:`error_range` (R-0038, Proposition 4 (a))."""
+    plant, red = model.plant, model.system
+    _check_plant(plant)
+    n, m_u = plant.B.shape
+    r = model.order
+    X0 = _box(X0, n, "X0")
+    m_a = interface.R.shape[1]
+    U_hat = _box(U_hat, m_a, "U_hat")
+    n_w = plant.E.shape[1]
+    if n_w:
+        if W is None:
+            raise ValueError("the plant has a disturbance: give the box W")
+        W = _box(W, n_w, "W")
+    A, B, C, E, c = plant.A, plant.B, plant.C, plant.E, plant.c
+    Ah, Bh, Ch, ch = red.A, red.B, red.C, red.c
+    K, Q, R, P, p0 = interface.K, interface.Q, interface.R, interface.P, interface.p0
+    Az = np.block([[Ah, np.zeros((r, n))], [A @ P + B @ Q - P @ Ah, A + B @ K]])
+    Bz = np.vstack([Bh, B @ R - P @ Bh])
+    Ez = np.vstack([np.zeros((r, n_w)), E])
+    cz = np.concatenate([ch, A @ p0 + c - P @ ch - p0])
+    Mz = np.vstack([model.M, np.eye(n) - P @ model.M])
+    mz = np.concatenate([model.m, -P @ model.m - p0])
+    Ly = np.hstack([C @ P - Ch, C])
+    ly = C @ p0 - model.y_offset
+    LK = np.hstack([np.zeros((m_u, r)), K])
+    Lr = np.hstack([np.eye(r), np.zeros((r, n))])
+    args = (Az, Bz, cz, Mz, mz, X0, U_hat, Ez, W)
+    return {
+        "error": _affine_range(*args, Ly, ly, steps),
+        "feedback": _affine_range(*args, LK, np.zeros(m_u), steps),
+        "reduced": _affine_range(*args, Lr, np.zeros(r), steps),
+    }
+
+
+def restrict_to_input_margin(abstraction, interface: Interface, inputs, U: Box, g_lo, g_hi):
+    """Disable the cell-input pairs that violate condition (E) of R-0038, Theorem 2: keep
+    :math:`(q, p)` only if :math:`R \\hat u_p + Q [c_q] + [\\bar g^-, \\bar g^+] \\subseteq U`, with
+    :math:`\\bar g^\\pm` the extremes of ``g_lo``, ``g_hi`` over the steps given. In place;
+    returns the boolean (n_q, n_p) mask that was applied."""
+    X = abstraction.X
+    lo, hi = X.cell_boxes(np.arange(X.n_cells))
+    ctr, rad = 0.5 * (lo + hi), 0.5 * (hi - lo)
+    Q = interface.Q
+    qc, qr = ctr @ Q.T, rad @ np.abs(Q).T  # (n_q, m)
+    Ru = np.atleast_2d(np.asarray(inputs, float)) @ interface.R.T  # (n_p, m)
+    gl = np.min(np.asarray(g_lo, float), axis=0) if np.size(g_lo) else 0.0
+    gh = np.max(np.asarray(g_hi, float), axis=0) if np.size(g_hi) else 0.0
+    ulo = Ru[None, :, :] + (qc - qr)[:, None, :] + gl
+    uhi = Ru[None, :, :] + (qc + qr)[:, None, :] + gh
+    ok = np.all((ulo >= U.lo) & (uhi <= U.hi), axis=2)
+    abstraction.enabled &= ok
+    return ok
+
+
+@dataclass(eq=False)
+class MeasuredReducedModelController:
+    """The refined controller of R-0038, Theorem 1: the reduced model runs as memory (driven by
+    the abstract inputs), the plant state is measured at every step and the applied input is
+    the interface's :math:`R \\hat u + Q \\hat x + K (x - P \\hat x - p_0)`. Memory
+    ``(x_hat, k)``; same methods as :class:`ReducedModelController`, but :meth:`choose` needs the
+    measured plant state."""
+
+    model: ReducedModel
+    interface: Interface
+    controller: Any
+    inputs: np.ndarray
+    guarantee: Guarantee
+    measures_plant: bool = field(default=True, init=False)
+
+    @property
+    def horizon(self) -> int:
+        """Horizon N in steps."""
+        return self.controller.horizon
+
+    def certified(self, x0) -> np.ndarray:
+        """One boolean per row of ``x0`` (R-0038, Corollary 3)."""
+        return ReducedModelController.certified(self, x0)
+
+    def start(self, x0):
+        """First memory ``(x_hat_0, 0)``, or None when ``x0`` is not certified."""
+        return ReducedModelController.start(self, x0)
+
+    def choose(self, x_c, memory=None, pick: str = "center", rng=None):
+        """``(u, p)``: the plant input from the interface at the measured state ``x_c`` and the
+        index of the abstract input point; ``(None, None)`` outside the domain."""
+        u_hat, p = ReducedModelController.choose(self, None, memory, pick=pick, rng=rng)
+        if u_hat is None:
+            return None, None
+        return self.interface.input(u_hat, memory[0], np.asarray(x_c, float)), p
+
+    def update(self, memory, u_a, x_c_next=None):
+        """Next memory: the reduced model's successor under the abstract input point of index
+        ``u_a``."""
+        return ReducedModelController.update(self, memory, u_a, x_c_next)
+
+
+def control_through_reduction_measured(
+    plant,
+    X0,
+    U,
+    W,
+    safe_output,
+    steps: int,
+    *,
+    order: int,
+    cells,
+    inputs,
+    K=None,
+    lqr_weight: float = 10.0,
+    Q=None,
+    u_ref=None,
+    w_ref=None,
+    grid_margin: float = 0.05,
+) -> ReducedControlResult:
+    """Finite-horizon output safety through a reduced model with a measuring interface
+    (R-0038): reduce by :func:`balanced_reduction`, build the interface
+    (:func:`balanced_interface`; gain ``K`` or :func:`lqr_gain` with ``lqr_weight``), compute
+    the exact per-step ranges of the output error and of the feedback part of the input
+    (:func:`interface_ranges`, abstract inputs in ``U``), grid the reduced model on the box hull
+    of its reachable states, disable the pairs whose input could leave ``U``
+    (:func:`restrict_to_input_margin`), shrink the safe output box step by step, run
+    :func:`ddma.safety_horizon` and return a :class:`MeasuredReducedModelController`. With
+    ``K = 0`` the result is that of :func:`control_through_reduction` (R-0038, Prop. 4 (a)).
+
+    ``inputs``: the abstract input points (p, m), all in ``U``, or (one plant input only) a
+    number of points, placed evenly in the part of ``U`` that the feedback leaves,
+    :math:`[\\max(U^-, U^- - \\min_k g^-(k)),\\ \\min(U^+, U^+ - \\max_k g^+(k))]` (inside
+    ``U``, for which the ranges are computed), so that no point is disabled by the margin alone."""
+    from .synthesis import safety_horizon
+
+    _check_plant(plant)
+    n, mu = plant.B.shape
+    U = _box(U, mu, "U")
+    n_points = None
+    if np.ndim(inputs) == 0:
+        if mu != 1:
+            raise ValueError("a number of input points needs a plant with one input")
+        n_points = int(inputs)
+    else:
+        inputs = np.atleast_2d(np.asarray(inputs, float))
+        if inputs.shape[1] != mu or not np.all(U.contains(inputs)):
+            raise ValueError("the input points must lie in U")
+    if u_ref is None:
+        u_ref = 0.5 * (U.lo + U.hi)
+    if plant.E.shape[1]:
+        if W is None:
+            raise ValueError("the plant has a disturbance: give the box W")
+        W = _box(W, plant.E.shape[1], "W")
+        if w_ref is None:
+            w_ref = 0.5 * (W.lo + W.hi)
+    model = balanced_reduction(plant, order, u_ref, w_ref)
+    if K is None:
+        K = lqr_gain(plant, lqr_weight)
+    itf = balanced_interface(model, K, Q)
+    rg = interface_ranges(model, itf, X0, U, W, steps=steps)
+    elo, ehi = rg["error"]
+    glo, ghi = rg["feedback"]
+    N = int(steps)
+    if n_points is not None:  # evenly spaced in the part of U left after the feedback margin
+        # clamped to U: the ranges were computed for abstract inputs in U
+        lo_u = max(U.lo[0], U.lo[0] - (glo[:N, 0].min() if N else 0.0))
+        hi_u = min(U.hi[0], U.hi[0] - (ghi[:N, 0].max() if N else 0.0))
+        if lo_u > hi_u:
+            raise ValueError("the feedback margin leaves no room in U: use a smaller gain")
+        inputs = np.linspace(lo_u, hi_u, n_points)[:, None]
+    s = model.system  # grid placement as in control_through_reduction (not a soundness step)
+    rlo, rhi = state_range(s.A, s.B, s.c, X0, U, steps=steps, M=model.M, m=model.m)
+    Xr = _grid_box(rlo, rhi, grid_margin)
+    abst = build_reduced_abstraction(model, Xr, cells, inputs)
+    restrict_to_input_margin(abst, itf, inputs, U, glo[:N], ghi[:N])
+    masks = output_masks(abst, s.C, model.y_offset, safe_output, elo, ehi)
+    hc = safety_horizon(abst, masks)
+    err = Guarantee(
+        ErrorBound(
+            metric="y_k - y_hat_k in [lo(k), hi(k)] and K e_k in [g_lo(k), g_hi(k)] for k <= "
+            "horizon, plant under the measuring interface, every disturbance in W",
+            value=float(np.max(np.maximum(-elo, ehi))),
+        ),
+        sources=(Citation("leguernic2010reachability", "Props. 1-2 (form of eq. (9))"),),
+        results=("R-0038",),
+        note="exact per-step ranges of the output error and of the interface's feedback part "
+        "(R-0038, Proposition 3), widened by a rounding margin",
+    )
+    g = Guarantee(
+        SpecificationSatisfied(SPEC),
+        sources=(REISSIG, GP09_INTERFACE),
+        results=("R-0038",),
+        depends_on=(err, abst.guarantee),
+        note="reduced model as controller memory, plant state measured at every step through the "
+        "interface u = u_hat + Q x_hat + K (x - P x_hat - p0); specification shrunk by the "
+        "per-step error range, cell-input pairs restricted so that the plant input stays in U, "
+        "finite-horizon safety on a grid of the reduced model (R-0038, Theorems 1-2; "
+        "elementary: discrete-time form of the Girard-Pappas 2009 interface with exact ranges)",
+    )
+    ctrl = MeasuredReducedModelController(model, itf, hc, inputs, g)
+    return ReducedControlResult(
+        ctrl,
+        abst,
+        Xr,
+        model,
+        (elo, ehi),
+        g,
+        info={
+            "order": order,
+            "hsv": model.truncation.hsv,
+            "cells": cells,
+            "K": itf.K,
+            "feedback_range": (glo, ghi),
+        },
+    )
+
+
+@dataclass(eq=False)
+class MeasuredPlan:
+    """Measured reference of R-0038, Proposition 4 (b), for a linear plant: per initial state, a
+    linear program for a nominal input plan whose nominal outputs meet the safe box shrunk by the
+    exact range of :math:`C e_k` and whose inputs leave room for the feedback
+    :math:`K e_k`, with :math:`e^+ = (A + BK) e + E (w - \\bar w)`, :math:`e_0 = 0`. The plant
+    input is :math:`u_k = \\hat u_k + K (x_k - \\hat x_k)`, :math:`\\hat x` the nominal state.
+    With ``K = 0`` it is the open-loop reference (no measurement).
+
+    The program is solved with every constraint tightened by ``margin`` and the plan is accepted
+    only if it satisfies the untightened constraints exactly (no tolerance), so floating-point
+    error in the solver cannot certify a state that is not certified."""
+
+    system: Any
+    U: Box
+    W: Box
+    safe: Box
+    steps: int
+    K: np.ndarray
+    guarantee: Any = None
+    margin: float = 1e-9
+
+    def __post_init__(self):
+        s = self.system
+        A, B, C, E, c = s.A, s.B, s.C, s.E, s.c
+        n, m = B.shape
+        p = C.shape[0]
+        N = int(self.steps)
+        self.K = np.asarray(self.K, float).reshape(m, n)
+        self.measures_plant = bool(np.any(self.K))
+        wc, wr = 0.5 * (self.W.lo + self.W.hi), 0.5 * (self.W.hi - self.W.lo)
+        self._chat = c + E @ wc
+        Acl = A + B @ self.K
+        # exact ranges of C e_k and K e_k (centre 0): sums of |L Acl^j E| wr
+        self.ry, self.ru = np.zeros((N + 1, p)), np.zeros((N + 1, m))
+        PC, PK = C @ np.eye(n), self.K @ np.eye(n)
+        for k in range(1, N + 1):
+            self.ry[k] = self.ry[k - 1] + np.abs(PC @ E) @ wr
+            self.ru[k] = self.ru[k - 1] + np.abs(PK @ E) @ wr
+            PC, PK = PC @ Acl, PK @ Acl
+        pad = ROUND * (self.ry + 1.0) + 1e-12
+        self.ry += pad
+        if self.measures_plant:
+            self.ru += ROUND * self.ru + 1e-12
+        pows = [np.eye(n)]
+        for _ in range(N):
+            pows.append(A @ pows[-1])
+        self.CAk = np.array([C @ pows[k] for k in range(N + 1)])
+        self.Gu = np.zeros((N + 1, p, N * m))
+        self.const = np.zeros((N + 1, p))
+        for k in range(N + 1):
+            for j in range(k):
+                Pj = C @ pows[k - 1 - j]
+                self.Gu[k, :, j * m : (j + 1) * m] = Pj @ B
+                self.const[k] += Pj @ self._chat
+        self.N, self.m = N, m
+        self._cache = {}
+
+    def _solve(self, x0):
+        from scipy.optimize import linprog
+
+        key = tuple(np.round(np.asarray(x0, float), 15))
+        if key in self._cache:
+            return self._cache[key]
+        N, m = self.N, self.m
+        base = self.CAk @ np.asarray(x0, float) + self.const
+        G = self.Gu.reshape(-1, N * m)
+        hi = (self.safe.hi[None, :] - self.ry - base).ravel()
+        lo = (self.safe.lo[None, :] + self.ry - base).ravel()
+        fh, fl = np.isfinite(hi), np.isfinite(lo)
+        Aub = np.vstack([G[fh], -G[fl]])
+        bub = np.concatenate([hi[fh], -lo[fl]])
+        ulo = (self.U.lo[None, :] - self._ru_lo()).ravel()
+        uhi = (self.U.hi[None, :] - self._ru_hi()).ravel()
+        if N == 0:
+            sol = np.zeros((0, m)) if np.all(bub >= 0) else None
+        elif np.any(ulo > uhi):
+            sol = None
+        else:
+            span = np.maximum(uhi - ulo, 0.0)
+            bounds = list(zip(ulo + np.minimum(self.margin, 0.5 * span),
+                              uhi - np.minimum(self.margin, 0.5 * span)))  # fmt: skip
+            r = linprog(np.zeros(N * m), A_ub=Aub, b_ub=bub - self.margin, bounds=bounds,
+                        method="highs")  # fmt: skip
+            sol = None
+            if r.status == 0:
+                v = np.clip(r.x, ulo, uhi)
+                if not np.any(Aub @ v > bub):
+                    sol = v.reshape(N, m)
+        self._cache[key] = sol
+        return sol
+
+    def _ru_lo(self):
+        return -self.ru[: self.N]  # lower end of K e_k is -ru (centre 0)
+
+    def _ru_hi(self):
+        return self.ru[: self.N]
+
+    def certified(self, x0) -> np.ndarray:
+        """One boolean per row of ``x0``: the linear program has an accepted plan."""
+        return np.array([self._solve(x) is not None for x in np.atleast_2d(x0)])
+
+    def controller_object(self):
+        """The controller itself (memory: plan, step, nominal state)."""
+        return self
+
+    def start(self, x0):
+        """Memory ``(plan, 0, x0)`` or None."""
+        plan = self._solve(x0)
+        return None if plan is None else (plan, 0, np.asarray(x0, float).copy())
+
+    def choose(self, x_c=None, memory=None, pick="center", rng=None):
+        """``(u, k)``: planned input plus the feedback on the measured deviation from the
+        nominal state."""
+        if memory is None or memory[1] >= self.N:
+            return None, None
+        plan, k, xn = memory
+        u = plan[k].copy()
+        if self.measures_plant:
+            u = u + self.K @ (np.asarray(x_c, float) - xn)
+        return u, k
+
+    def update(self, memory, u=None, x_c_next=None):
+        """Next step and nominal state."""
+        plan, k, xn = memory
+        s = self.system
+        return (plan, k + 1, s.A @ xn + s.B @ plan[k] + self._chat)
