@@ -107,9 +107,18 @@ the extent of $x_4$ of the zonotope of the last reach set, a short time *interva
 one-sided. That Table 4's JuliaReach numbers used the package's coefficient 1.6 (Known issues)
 is an inference: the report does not say.
 
-Results of the first CI run (JuliaReach, W = 0.01; ReachabilityAnalysis.jl 0.33, Julia
-1.11): width 0.0029 with the package's model (Table 4: 0.0042) and 0.0025 with the report's,
-0.5 s per call after compilation. The other cases and CORA: see the workflow's log.
+Results in CI (outside-tools workflow, 2026-12-08; CORA v2026.1.0 on MATLAB R2024b,
+ReachabilityAnalysis.jl 0.33 on Julia 1.11). Width of $x_4$ at $t = 20$:
+
+| W | Table 4 CORA | ddma CORA | Table 4 JuliaReach | ddma JuliaReach (package model, 1.6) | ddma JuliaReach (report model, 1.5) |
+|---|---|---|---|---|---|
+| 0.01 | 0.004 | 0.00402 | 0.0042 | 0.00290 | 0.00252 |
+| 0.05 | 0.047 | 0.0425 | 0.017 | 0.0145 | 0.0126 |
+| 0.1 | 0.060 | 0.0600 | 0.033 | 0.0290 | 0.0252 |
+
+CORA matches Table 4 within 10 %. JuliaReach's time-point boxes are 12 % to 40 % narrower
+than Table 4's interval measure, as expected from the one-sided comparison above. One
+JuliaReach call takes about 1 s after compilation.
 
 ## Comparison (harness)
 
