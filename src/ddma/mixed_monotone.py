@@ -191,7 +191,7 @@ class DecompositionFunction:
             "nonincreasing in (x_hat, w_hat) for the componentwise order, on X x W, for "
             "every input point (Def. 2, C1-C3)"
             + (f"; d from: {self.origin}" if self.origin else ""),
-            origin="given" if self.certified else "estimated",
+            origin="given",
             parameters={"n_w": self.n_w, "n_disturbance_boxes": self.n_boxes},
             certified=self.certified,
             source=self.source,

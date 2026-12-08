@@ -47,7 +47,8 @@ for p = 1:nP
                       'although assume_invariant is true: F does not map X into X']);
             end
         else
-            ok = ok & all(a >= lo_g, 2) & all(b <= hi_g, 2);
+            ok = ok & all(a >= lo_g - 2e-12 * (1 + abs(lo_g)), 2) & ...
+                 all(b <= hi_g + 2e-12 * (1 + abs(hi_g)), 2);
         end
         for j = 1:n
             e = Xedges{j}(:)';
@@ -73,8 +74,7 @@ if o.assume_invariant
     stmt = [stmt '; and every successor of a state of X lies in X (F maps X into X, given by ' ...
             'the caller)'];
 end
-if o.certified, origin = 'given'; else, origin = 'estimated'; end
-asm = ddma.assumption('decomposition_function', 'statement', stmt, 'origin', origin, ...
+asm = ddma.assumption('decomposition_function', 'statement', stmt, 'origin', 'given', ...
     'certified', o.certified, 'source', ...
     ddma.citation('coogan2015efficient', 'Defs. 2-3 (decomposition function)'));
 src = {ddma.citation('coogan2015efficient', 'Thm. 1, eq. (27) (box image from two evaluations)'), ...

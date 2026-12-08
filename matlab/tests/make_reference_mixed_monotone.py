@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ddma import RectangularPartition
+from ddma import RectangularPartition, safety
 from ddma.core import Box
 from ddma.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
 
@@ -65,6 +65,7 @@ def reference() -> dict:
     out["parts_first"] = np.moveaxis(to_matlab_order(ab.parts_first, shape), 2, 3).tolist()
     out["parts_last"] = np.moveaxis(to_matlab_order(ab.parts_last, shape), 2, 3).tolist()
     out["n_transitions"] = ab.n_transitions()
+    out["safety_domain_size"] = int(safety(ab, np.ones(ab.n_states, bool)).domain.sum())
     return out
 
 

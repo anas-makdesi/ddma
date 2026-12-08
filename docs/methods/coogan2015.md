@@ -115,8 +115,9 @@ $X$ would be evaluated where $d$ need not be a decomposition function), closed c
 counts, as in (34)). The source assumes $f$ maps $X$ into $X$ (Sec. 3.1). ddma offers two
 settings:
 
-- default: a pair whose box leaves $X$ is disabled (removing inputs keeps a feedback
-  refinement, Reissig et al. 2017, Def. V.2 and Prop. VII.1) [elementary];
+- default: a pair whose box leaves $X$ (by more than a relative $2 \cdot 10^{-12}$, the
+  rounding margin) is disabled (removing inputs keeps a feedback refinement, Reissig et
+  al. 2017, Def. V.2 and Prop. VII.1) [elementary];
 - `assume_invariant=True`: the source's setting; the caller states that $f(X, u, W)
   \subseteq X$, the part of a box outside $X$ holds no successor, and the statement is
   recorded in the guarantee's assumption.
@@ -139,7 +140,8 @@ cells whose self-loop can be removed (for properties without "next", Sec. 4.3).
 Deterministic (confidence 1): claim {class}`~ddma.core.RelationHolds` (feedback refinement
 from the concrete system to the abstraction), conditional on the assumption
 `decomposition_function` ($d$ satisfies C1-C3 on $X \times W$; for Prop. 1, the sign pattern
-holds on $X \times W$), plus `X_invariant` with `assume_invariant=True`. A safety controller
+holds on $X \times W$); with `assume_invariant=True` the same assumption also states that
+$X$ is invariant (parameter `X_invariant`). A safety controller
 adds {class}`~ddma.core.SpecificationSatisfied` ("safety") on top. No new results are used
 (theory register: none).
 

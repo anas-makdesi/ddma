@@ -146,7 +146,7 @@ def test_union_of_disturbance_boxes():
     assert cells.size == 9 + 9 - 1  # the two parts share cell (2, 2)
     np.testing.assert_array_equal(a.first[q, 0], [0, 0])
     np.testing.assert_array_equal(a.last[q, 0], [4, 4])
-    assert not a.enabled[0, 0]  # image [0, 1]^2 widened against rounding pokes out of X
+    assert a.enabled[0, 0]  # image [0, 1]^2 touches X's faces: kept (rounding margin)
     assert a.parts_first.shape == (64, 1, 2, 2)
     assert not a.enabled[63, 0]  # [7, 8]^2 + 2 leaves X
     on = np.flatnonzero(a.enabled[:, 0])
@@ -264,3 +264,13 @@ def test_centred_grids_are_refused():
     D = sign_stable_decomposition(lambda x, u, w: 0.5 * x, np.eye(1))
     with pytest.raises(TypeError):
         build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [3], centred=True)
+
+
+def test_images_touching_the_faces_of_x_stay_enabled():
+    """code review 2026-12-08: x+ = x on [0, 1] keeps every pair and X is invariant."""
+    D = sign_stable_decomposition(lambda x, u, w: x, np.eye(1))
+    from ddma.mixed_monotone import safety_controller
+
+    a = build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [4])
+    assert a.enabled.all()
+    assert safety_controller(a, [0.0], [1.0]).domain.all()

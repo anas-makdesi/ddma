@@ -162,7 +162,7 @@ def check_formula_40(abst, stuttering):
 
 
 def insect_counterexample(n_bisect=60, n_steps=40):
-    """(x0, max x1 along the trajectory, distance to the equilibrium after n_steps): the
+    """(x0, x_e, max x1 along the trajectory, distance to x_e after n_steps): the
     point with x1, x3 = COUNTEREXAMPLE on the stable manifold of the equilibrium, by
     bisection in x2 on the sign of x1 - x_e1 after n_steps steps."""
     xe = np.array([82.0, 69.0, 90.0])

@@ -536,8 +536,9 @@ def build_box_abstraction(
       default guarantee note.
 
     The successor cells of a pair are the closed cells that meet the box (the union of the
-    cells meeting each box); a pair is enabled only when every box lies in ``X`` (unless
-    ``assume_invariant``). Then "x lies in the cell" is a feedback refinement relation from
+    cells meeting each box); a pair is enabled only when every box lies in ``X`` up to a
+    relative 2e-12 (the rounding margin of a box image; unless ``assume_invariant``).
+    Then "x lies in the cell" is a feedback refinement relation from
     the concrete system to the abstraction (Def. V.2 of [reissig2017feedback]: the
     successors of every related state are related only to successor cells) [elementary, as
     in Thm. VIII.4]. With L > 1 the pair's ``first``/``last`` hold the hull of the parts
@@ -593,6 +594,11 @@ def build_box_abstraction(
             ok, f, g = _index_boxes_edges(ylo, yhi, Xp.edges, X_lo, X_hi)
         if assume_invariant:
             ok = np.ones_like(ok)
+        else:  # a box that only reaches X's faces through the rounding margin of the
+            # caller's box image (e.g. a relative 1e-12) stays enabled
+            slack_lo = 2e-12 * (1 + np.abs(X_lo))
+            slack_hi = 2e-12 * (1 + np.abs(X_hi))
+            ok = np.all(ylo >= X_lo - slack_lo, axis=-1) & np.all(yhi <= X_hi + slack_hi, axis=-1)
         L = ylo.shape[0]
         if L > 1 and parts_first is None:
             parts_first = np.zeros((n_q, n_p, L, n), np.int32)
