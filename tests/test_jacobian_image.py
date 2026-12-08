@@ -318,11 +318,12 @@ class _Unshared(JacobianBoundImage):
 
     def _eval_shared(self, cand, choice, u_fixed):
         T, d = choice.shape
+        k = cand[0].shape[0]
         out = []
         for c in range(T):
             z = np.stack([cand[j][:, choice[c, j]] for j in range(d)], axis=1)
             out.append(self._eval(z, u_fixed))
-        return np.stack(out)
+        return np.vstack(out), np.arange(T * k).reshape(T, k)
 
 
 @pytest.mark.parametrize("final", ["vertices", "lp"])
@@ -349,6 +350,9 @@ def test_shared_points_give_the_same_bounds(final, r):
         ylo, yhi = im.box_image(lo, hi, *args)
         rlo, rhi = ref.box_image(lo, hi, *args)
         assert np.array_equal(ylo, rlo) and np.array_equal(yhi, rhi)
+        im.CHUNK_POINTS = 7 * r**2  # boxes in chunks of 7: same bounds
+        clo, chi = im.box_image(lo, hi, *args)
+        assert np.array_equal(ylo, clo) and np.array_equal(yhi, chi)
         if final == "vertices":
             alone = [im.box_image(lo[i : i + 1], hi[i : i + 1], *(a[i : i + 1] for a in args))
                      for i in range(k)]  # fmt: skip
@@ -379,3 +383,12 @@ def test_each_grid_point_is_evaluated_once(r):
         im = JacobianBoundImage(f, PA_LO, PA_HI, points_per_axis=1, final="lp")
         im.box_image(lo, hi, [[0.2]])
         assert sum(calls) == 4 * 3 + 5 * 4  # centres, then the grid vertices
+
+
+def test_no_boxes():
+    """An empty list of boxes gives empty images and calls f on nothing."""
+    im = JacobianBoundImage(pend, PA_LO, PA_HI, PB, PB)
+    ylo, yhi = im.box_image(np.zeros((0, 2)), np.zeros((0, 2)), np.zeros((0, 1)))
+    assert ylo.shape == yhi.shape == (0, 2) and im.n_evaluations == 0
+    ylo, yhi = im.box_image(np.zeros((0, 2)), np.zeros((0, 2)), np.zeros((0, 1)), np.zeros((0, 1)))
+    assert ylo.shape == (0, 2)

@@ -70,6 +70,24 @@ nfail = nfail + check(raises(@() ddma.jacobian_box(f, Ahi, Alo, [0 0], [1 1], 0)
     'A_lo > A_hi is refused');
 nfail = nfail + check(raises(@() ddma.jacobian_box(f, Alo, Ahi, [0 0], [1 1], 0, ...
     'u_hi', 1)), 'an input box without B bounds is refused');
+% ---------------------------------------------------------------- shared points
+% a 4 x 3 grid with 3 points per axis: f once per distinct point, (2*4+1) * (2*3+1) = 63
+% (not 9 per cell, 108), with the same boxes as each cell on its own
+global JB_ROWS
+JB_ROWS = 0;
+[h1, h2] = ndgrid([-1 0.5 2 3], [-1 0.5 2]);  % cell upper edges (exact sums below)
+[w1, w2] = ndgrid([2 1.5 1.5 1], [1 1.5 1.5]);
+ghi = [h1(:) h2(:)]; glo = ghi - [w1(:) w2(:)];
+[ylo, yhi] = ddma.jacobian_box(@counted, Alo, Ahi, glo, ghi, 0.2);
+nfail = nfail + check(JB_ROWS == 63, 'each shared grid point evaluated once');
+same = true;
+for i = 1:12
+    [a, b] = ddma.jacobian_box(f, Alo, Ahi, glo(i, :), ghi(i, :), 0.2);
+    same = same && isequal(a, ylo(i, :)) && isequal(b, yhi(i, :));
+end
+nfail = nfail + check(same, 'shared points: same boxes as each cell alone');
+[a, b] = ddma.jacobian_box(f, Alo, Ahi, zeros(0, 2), zeros(0, 2), zeros(0, 1));
+nfail = nfail + check(isequal(size(a), [0 2]) && isequal(size(b), [0 2]), 'no boxes');
 if nfail, error('%d Jacobian-image test(s) failed', nfail); end
 fprintf('Jacobian-image tests passed\n');
 end
@@ -87,4 +105,10 @@ try
 catch err
     tf = strncmp(err.identifier, id, numel(id));
 end
+end
+
+function y = counted(x, u)
+global JB_ROWS
+JB_ROWS = JB_ROWS + size(x, 1);
+y = [x(:, 1) + 0.1 * x(:, 2), x(:, 2) - 0.5 * sin(x(:, 1)) + 0.1 * u(:, 1)];
 end

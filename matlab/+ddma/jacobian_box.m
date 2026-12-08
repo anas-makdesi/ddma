@@ -49,16 +49,17 @@ end
 % neighbouring boxes share points (vertices, and face points for r >= 3): evaluate f once
 % per distinct point, then spread the values to every box that uses it (the evaluation-side
 % form of the thesis' grid algorithm, Sec. 2.2.1, Props. 5-6; Sec. 3.1.2, Props. 11-12)
+% (points compared bit for bit, as in Python: -0 and +0 stay apart)
 if ufix
     U = repmat(u, T, 1);
-    [~, first, back] = unique([P U], 'rows');
+    [~, first, back] = unique(bits([P U]), 'rows');
     F = f(P(first, :), U(first, :));
 else
-    [~, first, back] = unique(P, 'rows');
+    [~, first, back] = unique(bits(P), 'rows');
     F = f(P(first, 1:n), P(first, n+1:end));
 end
 if ~isequal(size(F), [numel(first) n])
-    error('ddma:jacobian_box', 'f must return a k x n array');
+    error('ddma:jacobian_box', 'f must return one row of n values per input row');
 end
 F = F(back, :);
 up = inf(k, n); dn = -inf(k, n);
@@ -87,4 +88,9 @@ for j = 1:nf
     frac(free(nf - j + 1)) = t1(mod(idx, r) + 1);
     idx = floor(idx / r);
 end
+end
+
+function B = bits(A)
+% the doubles of A as int64 bit patterns (same size)
+B = reshape(typecast(A(:), 'int64'), size(A));
 end

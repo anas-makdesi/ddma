@@ -50,8 +50,8 @@ faces). As in Anas's grid algorithm for data ([makdesi2023thesis] Sec. 2.2.1, Pr
 eqs. (2.16)-(2.19); TAC 2024 Sec. II-C, Props. 5-6: each data point updates the corners of
 its own cell, then one sweep spreads the values), the distinct points are found first, f is
 evaluated once at each and the values are spread to every box that uses them: on a grid
-with :math:`K_j` cells per axis, :math:`\prod_j ((r-1) K_j + 1)` evaluations instead of
-:math:`r^d \prod_j K_j`. Every box sees the same values as when evaluated on its own, so
+with :math:`K_j` cells per axis, :math:`\\prod_j ((r-1) K_j + 1)` evaluations instead of
+:math:`r^d \\prod_j K_j`. Every box sees the same values as when evaluated on its own, so
 the bounds do not change (``f`` must act row by row, as a map does).
 
 Relations to other methods (docs/methods/makdesi2023bounded.md):
@@ -193,7 +193,8 @@ class JacobianBoundImage:
             raise ValueError("points_per_axis must be at least 1")
         self.origin = origin
         self.certified = bool(certified)
-        #: evaluations of ``f`` so far (each distinct point of a :meth:`box_image` call once)
+        #: evaluations of ``f`` by this object so far, over all :meth:`box_image` calls
+        #: (cumulative; each distinct point of a call once)
         self.n_evaluations = 0
 
     def box_image(self, lo, hi, u, u_hi=None):
@@ -221,10 +222,33 @@ class JacobianBoundImage:
             z_lo, z_hi = np.hstack([lo, u]), np.hstack([hi, u_hi])
             J_lo = np.hstack([self.A_lo, self.B_lo])
             J_hi = np.hstack([self.A_hi, self.B_hi])
-        ylo, yhi = self._cone_bounds(z_lo, z_hi, J_lo, J_hi, u if u_hi is None else None)
+        u_fixed = u if u_hi is None else None
+        # only coordinates with a non-zero width anywhere need several sample positions
+        free = np.flatnonzero(np.any(z_hi - z_lo > 0, axis=0))
+        # boxes in chunks, so that the r^d points of the boxes of one chunk stay small in
+        # memory (points shared across two chunks are evaluated in both; same values)
+        step = max(1, self.CHUNK_POINTS // self.points_per_axis**free.size)
+        parts = []
+        for s in range(0, k, step):
+            uf = None if u_fixed is None else u_fixed[s : s + step]
+            parts.append(
+                self._cone_bounds(z_lo[s : s + step], z_hi[s : s + step], J_lo, J_hi, uf, free)
+            )
+        if not parts:
+            ylo = yhi = np.empty((0, self.n_x))
+        else:
+            ylo = np.vstack([p[0] for p in parts])
+            yhi = np.vstack([p[1] for p in parts])
+            verts = parts[0][3]
+            if self.final == "lp" and verts:  # one call for all boxes, as without chunks
+                vals = [np.vstack([p[2][c] for p in parts]) for c in range(len(verts))]
+                yhi, ylo = self._lp(z_lo, z_hi, J_lo, J_hi, vals, verts, yhi, ylo)
         ylo = ylo + self.w_lo
         yhi = yhi + self.w_hi
         return ylo - _MARGIN * (1 + np.abs(ylo)), yhi + _MARGIN * (1 + np.abs(yhi))
+
+    #: evaluation points (boxes times points per box) handled at once by :meth:`box_image`
+    CHUNK_POINTS = 2_000_000
 
     def _eval(self, z, u_fixed):
         n = self.n_x
@@ -250,9 +274,12 @@ class JacobianBoundImage:
         every box that uses them. This is the evaluation-side form of the thesis' grid
         algorithm (Sec. 2.2.1, Props. 5-6; Sec. 3.1.2, Props. 11-12): work once per grid
         point, then distribute. Every box sees the same values as when it is evaluated on
-        its own, so the bounds do not change. Returns (T, k, n_x)."""
+        its own, so the bounds do not change. Returns the values at the distinct points
+        (M, n_x) and, for every point of every box, the row of its value (T, k)."""
         T, d = choice.shape
-        k = cand[0].shape[0] if d else (0 if u_fixed is None else u_fixed.shape[0])
+        k = cand[0].shape[0]
+        if k == 0:
+            return np.empty((0, self.n_x)), np.zeros((T, 0), np.intp)
         axes = [(cand[j], choice[:, j]) for j in range(d)]
         same_u = u_fixed is None or k == 0 or np.all(_bits(u_fixed) == _bits(u_fixed[:1]))
         if not same_u:  # the input point is part of the evaluated point
@@ -290,13 +317,13 @@ class JacobianBoundImage:
             uu = u_fixed[box]
         vals = self._eval(z, uu)
         self.n_evaluations += rep.size
-        return vals[inverse].reshape(T, k, self.n_x)
+        return vals, inverse.reshape(T, k)
 
-    def _cone_bounds(self, z_lo, z_hi, J_lo, J_hi, u_fixed):
+    def _cone_bounds(self, z_lo, z_hi, J_lo, J_hi, u_fixed, free):
+        """Point bounds (3.10)-(3.11) of the boxes, and the vertex values for the LP final
+        step; ``free``: the coordinates with several sample positions."""
         k, d = z_lo.shape
         width = z_hi - z_lo
-        # only coordinates with a non-zero width anywhere need several sample positions
-        free = np.flatnonzero(np.any(width > 0, axis=0))
         r = self.points_per_axis
         t1 = np.linspace(0.0, 1.0, r) if r > 1 else np.array([0.5])
         if free.size:
@@ -330,7 +357,7 @@ class JacobianBoundImage:
                 for c, at_hi in enumerate(lp_vertices):
                     choice[len(fracs) + c, j] = len(ts) + int(at_hi[j])
             cand.append(np.stack(cols, axis=1))
-        values = self._eval_shared(cand, choice, u_fixed)  # exact values f(p)
+        fvals, row = self._eval_shared(cand, choice, u_fixed)  # exact values f(p)
         pos_hi = np.maximum(J_hi, 0.0)  # rise of the upper cone towards the upper end
         neg_lo = np.maximum(-J_lo, 0.0)  # rise of the upper cone towards the lower end
         upper = np.full((k, self.n_x), np.inf)
@@ -338,7 +365,7 @@ class JacobianBoundImage:
         vals, verts = [], []
         for c, (t, frac) in enumerate(zip(grid, fracs)):
             p = z_lo + frac * width  # a data point of the box (exact value f(p))
-            fp = values[c]
+            fp = fvals[row[c]]
             above, below = z_hi - p, p - z_lo  # room above and below p, per coordinate
             # eqs. (3.10)-(3.11): the cone of p is largest (smallest) at a vertex of the box;
             # per coordinate the vertex lies above or below p, whichever rises (falls) more
@@ -349,12 +376,13 @@ class JacobianBoundImage:
             if np.all((t == 0.0) | (t == 1.0)):
                 vals.append(fp)
                 verts.append(frac == 1.0)
-        if self.final == "lp" and free.size:
-            if lp_vertices:
-                vals = list(values[len(fracs) :])
-                verts = lp_vertices
-            upper, lower = self._lp(z_lo, z_hi, J_lo, J_hi, vals, verts, upper, lower)
-        return lower, upper
+        if self.final != "lp" or not free.size:
+            return lower, upper, [], []
+        if lp_vertices:
+            vals = [fvals[row[c]] for c in range(len(fracs), row.shape[0])]
+            verts = lp_vertices
+        # the vertex values and positions for the LP final step (run by box_image)
+        return lower, upper, vals, verts
 
     def _lp(self, z_lo, z_hi, J_lo, J_hi, vals, verts, upper, lower):
         from ._box_lp import max_min_affine
