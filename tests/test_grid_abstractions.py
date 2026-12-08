@@ -199,3 +199,39 @@ def test_strictness_is_checked_in_the_core():
     r = a.relation
     with pytest.raises(core.RelationError, match="not strict"):
         core.Abstraction(sys, a.finite_system(), r, (a.guarantee,), core.Method("t"))
+
+
+def test_record_edge_cases():
+    """Code review of the record view: other disturbance dimensions, periods, domains."""
+    from ddma import core
+
+    gb = LipschitzGrowthBound(np.zeros((2, 2)), TAU)
+    inputs = np.array([[0.0, 0.0]])
+    sys1 = core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x @ P.T + u, state_space=Box([0, 0], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=1,
+    )  # fmt: skip
+    a = build_abstraction(sys1, Box([0, 0], [1, 1]), inputs, [4, 4], gb)
+    assert a.as_abstraction().concrete is sys1
+    # a system sampled at another period than the data-driven abstraction is refused
+    other = core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x, state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=2, time=core.DiscreteTime(period=0.05),
+    )  # fmt: skip
+    X = RectangularPartition.uniform([-1, -1], [1, 1], [2, 2])
+    with pytest.raises(ValueError, match="period"):
+        build_scenario_abstraction(
+            _sim3, X, inputs, [0.01, 0.01], TAU, FlowLipschitz(1.0), 0.1, 0.1,
+            rng=np.random.default_rng(0), n_samples=5, system=other,
+        )  # fmt: skip
+    # a domain that misses the grid: every pair disabled, no crash
+    s = build_scenario_abstraction(
+        _sim3, X, inputs, [0.01, 0.01], TAU, FlowLipschitz(1.0), 0.1, 0.1,
+        rng=np.random.default_rng(0), n_samples=5, domain=([2, 0], [3, 1]),
+    )  # fmt: skip
+    assert not s.enabled.any() and s.domain is None
+    with pytest.raises(core.RelationError, match="interface"):  # indices need an interface
+        r = core.Relation("feedback_refinement", "concrete", witness=core.CellMembership(X))
+        core.Abstraction(
+            other, s.finite_system(), r, (core.Guarantee(core.RelationHolds(r)),), core.Method("t")
+        )

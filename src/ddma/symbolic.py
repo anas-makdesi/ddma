@@ -355,7 +355,7 @@ class GridAbstraction:
         must be the box :attr:`domain` on which pairs are enabled (else ValueError) and its
         input set must contain the input points (:math:`U_a \\subseteq U_c`); a
         continuous-time record raises ValueError (pass its sampled system, e.g.
-        ``system.sample(tau)``, whose solutions the growth bound or box image is about).
+        ``system.discretize(tau)``, whose solutions the growth bound or box image is about).
 
         The concrete side is the system restricted to that box (successors outside it
         dropped) and to the input points, not Reissig's sampled system on
@@ -382,7 +382,7 @@ class GridAbstraction:
         elif is_continuous_time(concrete.time):
             raise ValueError(
                 "the grid abstraction is related to the sampled system: pass a discrete-time "
-                "record (for example system.sample(tau))"
+                "record (for example system.discretize(tau))"
             )
         X1 = concrete.state_space
         lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
@@ -551,6 +551,8 @@ def build_abstraction(
         step = step.step
     _check_system(system)
     n = int(np.asarray(X.lo).size)
+    if w_center is None and system is not None and getattr(system, "n_w", None) is not None:
+        w_center = np.zeros(int(system.n_w))  # the record's disturbance dimension
     Xp = grid_partition(X, cells, centred)
     lo_g = np.array([e[0] for e in Xp.edges])
     Up = FinitePointPartition(np.asarray(inputs, float))
@@ -604,15 +606,18 @@ def build_abstraction(
         interface=CellInputs(Up),
     )
     out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
-    out.domain = _box(X_lo, X_hi)
+    # the enabling box X, within the partition (equal up to rounding of the grid edges)
+    out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
     return _with_record(out, system, method_name)
 
 
 def _box(lo, hi):
-    """A :class:`ddma.core.Box` (the enabling domain of a grid abstraction)."""
+    """A :class:`ddma.core.Box` (the enabling domain of a grid abstraction), or None when
+    ``lo > hi`` somewhere (no pair can be enabled)."""
     from .core import Box
 
-    return Box(np.asarray(lo, float), np.asarray(hi, float))
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    return Box(lo, hi) if np.all(lo <= hi) else None
 
 
 def _check_system(system) -> None:
@@ -626,7 +631,7 @@ def _check_system(system) -> None:
         raise TypeError("system must be a ddma.core system record (state_space, input_space)")
     if is_continuous_time(getattr(system, "time", None)):
         raise ValueError(
-            "pass the sampled (discrete-time) system, e.g. system.sample(tau): the grid "
+            "pass the sampled (discrete-time) system, e.g. system.discretize(tau): the grid "
             "abstraction is related to it"
         )
 
@@ -634,6 +639,12 @@ def _check_system(system) -> None:
 def _with_record(abst, system, method_name):
     """Attach the concrete system record and the method name to a grid abstraction."""
     if system is not None:
+        mine = getattr(abst.time, "period", None)
+        theirs = getattr(system.time, "period", None)
+        if mine is not None and theirs is not None and float(mine) != float(theirs):
+            raise ValueError(
+                f"the system's sampling period {theirs} is not the abstraction's period {mine}"
+            )
         abst.concrete = system
         if abst.time is None:
             abst.time = system.time
@@ -842,5 +853,6 @@ def build_box_abstraction(
         parts_first=parts_first,
         parts_last=parts_last,
     )
-    out.domain = _box(X_lo, X_hi)
+    # the enabling box X, within the partition (equal up to rounding of the grid edges)
+    out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
     return _with_record(out, system, method_name)

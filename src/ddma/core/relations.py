@@ -22,7 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .guarantees import Citation, _results
-from .sets import BoxSubsets, same_set
+from .sets import BoxSubsets, IndexSet, same_set
 
 __all__ = [
     "Precision",
@@ -823,6 +823,10 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     elements = getattr(U2, "elements", None)
     if elements is None:
         raise RelationError("feedback refinement needs an enumerable abstract input set")
+    if relation.interface is None and isinstance(U2, IndexSet):
+        raise RelationError(
+            "the abstract inputs are indices: give an interface that maps them to inputs"
+        )
     for u_a in elements():
         u_c = u_a
         if relation.interface is not None:
@@ -833,7 +837,11 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
                     "be a subset of U_c for a feedback refinement (Reissig et al. 2017, "
                     "Def. V.2)"
                 )
-        if not bool(np.all(U1.contains(u_c))):
+        try:
+            inside = bool(np.all(U1.contains(u_c)))
+        except ValueError as e:  # e.g. an input of another dimension
+            raise RelationError(f"abstract input {u_a!r}: {e}") from e
+        if not inside:
             raise RelationError(
                 f"abstract input {u_a!r} is not in the concrete input set (U_a must be a subset "
                 "of U_c, Reissig et al. 2017, Def. V.2)"
