@@ -144,3 +144,37 @@ def test_reproduction_pendulum_constants(repro):
     assert pc["beta_const"] == pytest.approx(6.17, abs=5e-3)
     assert pc["rate_paper_formula"] == pytest.approx(2.08, abs=5e-3)  # erratum 71
     assert repro.pendulum_counterexample() > 6.17 * np.exp(-2.08 * 2)
+
+
+def test_certified_set_invariant_review_counterexample():
+    """Independent review (PR 92): x+ = 0.5 x + 0.09 + w, |w| <= 0.025, eps = 0.25,
+    eta = 0.1, safe [-0.25, 0.25]: the successor of x = 0.0999 must be certified."""
+    c = incremental_certificate([[0.5]], [[0.5]], time="discrete", P=np.eye(1))
+    m = build_symbolic_model(
+        lambda X, u: 0.5 * np.atleast_2d(X) + 0.09, c, np.zeros((1, 1)), Box([-1], [1]),
+        eps=0.25, eta=0.1, disturbance=Box([-0.025], [0.025]),
+    )  # fmt: skip
+    ctrl = safety_controller(m, Box([-0.25], [0.25]))
+    xs = np.linspace(-0.25, 0.25, 2001)[:, None]
+    xs = xs[ctrl.contains(xs)]
+    assert np.any(np.isclose(xs[:, 0], 0.0999, atol=1e-3))
+    for w in (-0.025, 0.0, 0.025):
+        nxt = 0.5 * xs + 0.09 + w
+        assert np.all(ctrl.contains(nxt)) and not np.isnan(ctrl.safe_input(nxt)).any()
+
+
+def test_narrow_axis_and_region():
+    """Large cover radius on a narrow lattice axis (review: slice crash), and the eps-balls
+    must stay in the certificate's region."""
+    Ad = np.diag([0.5, 0.5])
+    c = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2), region=Box([-1, -1], [1, 1]))
+    m = build_symbolic_model(
+        lambda X, u: np.atleast_2d(X) @ Ad.T, c, np.zeros((1, 1)), Box([-2, -0.05], [2, 0.05]),
+        eta=0.05, eps=0.3,
+    )  # fmt: skip
+    ctrl = safety_controller(m, Box([-2, -2], [2, 2]))
+    assert ctrl.n_winning > 0
+    assert np.all(np.abs(m.points[ctrl.winning]) + m.eps <= 1 + 1e-12)
+    with pytest.raises(ValueError, match="input Jacobian"):
+        build_symbolic_model(lambda X, u: X, c, np.zeros((1, 1)), Box([0, 0], [1, 1]),
+                             eps=0.5, omega=0.1)  # fmt: skip

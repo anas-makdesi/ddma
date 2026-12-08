@@ -73,11 +73,12 @@ controllers from the symbolic model to the concrete system.
 
 `published` only in the source's setting: continuous time, Jacobian bounds on all of
 $\mathbb R^n$ with one vertex (an affine system, Thm. 11.12/11.14 literally), no disturbance,
-flow error certified (e.g. the exact matrix exponential). Otherwise `new_unproven` with the
+flow error certified (e.g. the exact matrix exponential), for the relation. Otherwise `new_unproven` with the
 [elementary] steps of R-0042 (vertex certificate, discrete-time analogue, disturbance term,
 bounds on a box). In continuous time with bounds on a box only, that the related
 trajectories stay in the box over each period is an **uncertified** assumption, and so is the
-numerical flow error $\rho$ unless certified.
+numerical flow error $\rho$ unless certified. The safety controller is always `new_unproven`
+(static refinement, ddma's step; the book refines by feedback composition, Sec. 11.3).
 
 ## Complexity
 
@@ -93,7 +94,7 @@ conditioned metric make the model large.
 bounds, at most 4 states, where the bounds admit a contracting quadratic metric. Today only
 `thermal_two_zone` qualifies (`bas7_control` is contracting but 7-dimensional; Lorenz,
 Lotka-Volterra, the ACC and the scalar maps are not contracting). There (quick budget, 80
-lattice points per axis, 25 inputs) it certifies 84.7 % of the safe set with no violations and
+lattice points per axis, 25 inputs) it certifies 87.2 % of the safe set (metric chosen among the SDP candidates by coverage of a design grid) with no violations and
 a disturbance margin of 3, against 100 % (margin 1.25) for `ddma.jacobian_image.safety` and
 99.5 % (margin 1.5) for `ddma.symbolic.bounded_derivatives`. The certified set is shrunk by
 $\varepsilon \ge d / (\underline\alpha(1 - c))$: the disturbance term caps how close to the
@@ -103,8 +104,8 @@ step.
 ## Known issues (literature errata 71, 72)
 
 - `pola2008approximately` Sec. 6 (pendulum): $\beta(r, s) = 6.17 e^{-2.08 s} r$ uses
-  $\alpha_1$ where the comparison lemma needs $\alpha_2$ ($2.08 = a / (4\alpha_1)$; the valid
-  rate is $a / (4\alpha_2) = 0.055$). The linearisation at the origin has the eigenvalue
+  $\alpha_1$ where the comparison lemma needs $\alpha_2$ ($2.08 = a / (4\alpha_1)$; with (6.2) as quoted the rate that follows is
+  $a / (4\alpha_2) = 0.055$; in any case no valid rate exceeds 0.347). The linearisation at the origin has the eigenvalue
   $-0.35$, so no metric gives 2.08; a simulation gives $\|e(2)\| / \|e(0)\| = 0.56 > 0.096$.
   With a valid $\beta$ the stated parameters ($\varepsilon = 0.25$, $\tau = 2$, $\eta = 0.4$)
   do not satisfy (6.3); ddma's certificate on $X$ allows $\eta = 0.054$ for $\varepsilon = 0.25$.

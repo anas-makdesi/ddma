@@ -85,8 +85,9 @@ What ddma computes, and what is its own [elementary] step
 
 Status: ``published`` only in the source's setting (continuous time, bounds on all of
 :math:`\\mathbb R^n`, one vertex, i.e. an affine system: Thm. 11.12 / 11.14 literally, no
-disturbance); everything else rests on the [elementary] steps above and is
-``new_unproven``.
+disturbance, input Jacobian a single matrix); everything else rests on the [elementary]
+steps above and is ``new_unproven``. The safety controller is always ``new_unproven``: its
+static refinement is ddma's step (the source refines by feedback composition, Sec. 11.3).
 """
 
 from __future__ import annotations
@@ -179,6 +180,9 @@ class IncrementalCertificate:
     - ``region``: the box where the Jacobian bounds hold (``None``: all of
       :math:`\\mathbb R^n`);
     - ``n_vertices``: number of vertices of the state Jacobian bounds checked;
+    - ``n_input_vertices``: number of vertices of the input Jacobian bounds (0: none given,
+      the input gain is then unknown and only the alternating simulation with shared inputs
+      is available);
     - ``method``: ``"sdp"`` or ``"given"``; ``info``: solver details.
 
     ``rate`` and ``input_gain`` are recomputed from ``P`` by eigenvalues and singular values
@@ -193,6 +197,7 @@ class IncrementalCertificate:
     n_vertices: int
     method: str
     info: dict = field(default_factory=dict)
+    n_input_vertices: int = 0
 
     @property
     def alpha_lo(self) -> float:
@@ -312,6 +317,7 @@ def incremental_certificate(
     n_rates: int = 8,
     solver: str | None = None,
     max_vertices: int = MAX_VERTICES,
+    objective: Callable | None = None,
 ) -> IncrementalCertificate:
     """A quadratic incremental Lyapunov function from Jacobian bounds (see the module).
 
@@ -325,9 +331,11 @@ def incremental_certificate(
     ddma[sdp]``): bisection for the best rate over :math:`P \\succeq I`, then for ``n_rates``
     rates between it and 1 (discrete) or 0 (continuous) the :math:`P` of smallest condition
     number; kept: the one with the largest quantisation per precision,
-    :math:`\\underline\\alpha(1 - f) / \\overline\\alpha^2` (:math:`f` = :meth:`step_factor`
+    :math:`(1 - f)\\underline\\alpha / \\overline\\alpha` (:math:`f` = :meth:`step_factor`
     at ``tau``; continuous time without ``tau``: :math:`\\lambda\\underline\\alpha /
-    \\overline\\alpha^2`). Rate and gain are recomputed from the kept :math:`P` by
+    \\overline\\alpha`), or the largest ``objective(certificate)`` when given (e.g. minus
+    :meth:`IncrementalCertificate.min_epsilon` for a given quantisation and disturbance).
+    Rate and gain are recomputed from the kept :math:`P` by
     eigenvalues. ``ValueError`` when no :math:`P` is found (not incrementally stable in any
     quadratic metric over these bounds)."""
     if time not in ("discrete", "continuous"):
@@ -396,8 +404,18 @@ def incremental_certificate(
             elif tau is not None:
                 f = np.exp(-rate * tau)
             else:
-                return rate * np.sqrt(w[0]) / w[-1]
-            return (1 - f) * np.sqrt(w[0]) / w[-1]
+                return rate * np.sqrt(w[0] / w[-1])
+            return (1 - f) * np.sqrt(w[0] / w[-1])
+
+        if objective is not None:
+
+            def score(Pc):  # noqa: F811 - the caller's objective on a checked candidate
+                return objective(
+                    IncrementalCertificate(
+                        Pc, time, float(_rates(Pc, Vx, time)), float(_gain(Pc, Vu)), region,
+                        len(Vx), "sdp", {}, 0 if Vu is None else len(Vu),
+                    )
+                )  # fmt: skip
 
         P = max(cands, key=score)
         method, info = "sdp", {"solver": solver, "best_rate": float(best), "n_tried": len(cands)}
@@ -406,7 +424,10 @@ def incremental_certificate(
         raise ValueError(f"P does not certify contraction: factor {rate:.6g} >= 1")
     if time == "continuous" and not rate > 0:
         raise ValueError(f"P does not certify contraction: rate {rate:.6g} <= 0")
-    return IncrementalCertificate(P, time, rate, float(_gain(P, Vu)), region, len(Vx), method, info)
+    return IncrementalCertificate(
+        P, time, rate, float(_gain(P, Vu)), region, len(Vx), method, info,
+        0 if Vu is None else len(Vu),
+    )  # fmt: skip
 
 
 def _lattice_h(eta_l, n):
@@ -468,6 +489,7 @@ class SymbolicModel:
             c.time == "continuous"
             and c.region is None
             and c.n_vertices == 1
+            and c.n_input_vertices <= 1
             and self.disturbance == 0
             and self.flow_error_certified
         )
@@ -476,14 +498,21 @@ class SymbolicModel:
         """:math:`R_\\varepsilon` as a core :class:`~ddma.core.Relation`: an
         :math:`\\varepsilon`-approximate alternating simulation, symbolic model on the left,
         Euclidean output (state) distance; two-sided (a bisimulation) only when there is no
-        disturbance and ``omega`` is set (constant inputs on an :math:`\\omega`-lattice)."""
+        disturbance, ``omega`` is set (constant inputs on an :math:`\\omega`-lattice of the
+        input set, which the caller must ensure), the input gain is known and no transition
+        leaves the domain."""
         return Relation(
             "alternating_simulation",
             left="abstract",
             output_match=Distance(norm="2"),
             precision=Precision(float(self.eps)),
             witness=None,
-            two_sided=bool(self.omega > 0 and self.disturbance == 0),
+            two_sided=bool(
+                self.omega > 0
+                and self.disturbance == 0
+                and self.certificate.n_input_vertices > 0
+                and np.all(self.successor >= 0)
+            ),
         )
 
     @property
@@ -517,6 +546,22 @@ class SymbolicModel:
                 certified=False,
             ),  # fmt: skip
         ]
+        if c.region is not None and c.time == "discrete":
+            assumptions.append(
+                Assumption(
+                    "region",
+                    "the relation is claimed only for pairs (q, x) whose ball B_eps(q) lies in "
+                    "the region of the Jacobian bounds (the safety synthesis enforces it)",
+                )
+            )
+        if self.omega > 0:
+            assumptions.append(
+                Assumption(
+                    "input_lattice",
+                    f"the symbolic inputs cover the input set within omega = {self.omega:g}",
+                    certified=False,
+                )
+            )
         if c.time == "continuous":
             assumptions.append(
                 Assumption(
@@ -597,6 +642,8 @@ def build_symbolic_model(
         raise ValueError("the certificate and the domain have different dimensions")
     if c.time == "discrete" and tau is not None:
         tau = None
+    if omega > 0 and c.n_input_vertices == 0:
+        raise ValueError("omega > 0 needs a certificate built with input Jacobian bounds")
     d, w_c = 0.0, None
     if disturbance is not None:
         if c.time != "discrete":
@@ -649,56 +696,129 @@ class SafetyController:
     system (:func:`safety_controller`).
 
     ``winning`` (N,): symbolic winning states; ``allowed`` (N, k): inputs that keep a
-    winning state winning. :meth:`contains` is a subset of the certified set
-    :math:`\\{x : \\exists q \\text{ winning}, V(x, q) \\le \\underline\\alpha\\varepsilon\\}`,
-    decided through the nearest lattice point (see ``_dilate``); :meth:`safe_input` gives
-    the input of the witness :math:`q`."""
+    winning state winning. :meth:`contains` is the related set
+    :math:`\\{x : \\exists q \\text{ winning}, V(x, q) \\le \\underline\\alpha\\varepsilon\\}`
+    (exact search over the lattice points near :math:`x`, after a fast precomputed cover);
+    :meth:`safe_input` gives an allowed input of the witness :math:`q`. The set is
+    invariant under the refined controller for every disturbance in the model's box."""
 
     model: SymbolicModel
     safe: Box
     winning: np.ndarray
     allowed: np.ndarray
     iterations: int
+    max_offsets: int = 2_000_000
 
     def __post_init__(self):
+        m, c = self.model, self.model.certificate
         self._first = np.where(self.allowed.any(1), self.allowed.argmax(1), -1)
+        if np.any(self.winning & (self._first < 0)):  # pragma: no cover - fixed point
+            raise RuntimeError("a winning state without an allowed input")
+        # offsets o (from the nearest lattice point k of x) that can hold a witness:
+        # ||x - (k + o) h||_P <= alpha_lo eps and ||x - k h|| <= eta_l give
+        # ||o h||_P <= alpha_lo eps + alpha_hi eta_l, so |o_i h| <= that times sqrt((P^-1)_ii)
+        eta_l = m.eta - m.flow_error
+        R = c.alpha_lo * m.eps + c.alpha_hi * eta_l
+        Pinv = np.linalg.inv(c.P)
+        half = np.floor(R * np.sqrt(np.diag(Pinv)) / m.spacing).astype(int)
+        half = np.minimum(half, np.array(m.shape))
+        if np.prod(2 * half + 1) > self.max_offsets:
+            raise ValueError(
+                f"{int(np.prod(2 * half + 1))} candidate offsets per point (max "
+                f"{self.max_offsets}): eps is too large for the lattice spacing"
+            )
+        grids = np.meshgrid(*[np.arange(-k, k + 1) for k in half], indexing="ij")
+        offs = np.stack([g.ravel() for g in grids], axis=1)
+        offs = offs[c.norm(offs * m.spacing) <= R * (1 + 1e-12)]
+        order = np.argsort(c.norm(offs * m.spacing), kind="stable")
+        self._offsets = offs[order]
         self._cover = self._dilate()
+        self._maybe = self._near()
+
+    def _near(self) -> np.ndarray:
+        """For each lattice point k, whether some winning q lies within the candidate radius
+        (a necessary condition for a witness of any x whose nearest point is k)."""
+        m = self.model
+        W = self.winning.reshape(m.shape)
+        out = np.zeros(m.shape, bool)
+        for o in self._offsets:
+            if np.any(np.abs(o) >= np.array(m.shape)):
+                continue
+            src = tuple(slice(max(0, -oi), s - max(0, oi)) for oi, s in zip(o, m.shape))
+            dst = tuple(slice(max(0, oi), s - max(0, -oi)) for oi, s in zip(o, m.shape))
+            out[dst] |= W[src]
+        return out.reshape(-1)
 
     def _dilate(self) -> np.ndarray:
         """For each lattice point k, a winning q with
-        :math:`\\|k - q\\|_P \\le \\underline\\alpha\\varepsilon - \\overline\\alpha
-        (\\eta - \\rho)` (``-1``: none). Every x whose nearest lattice point is k is then
-        within :math:`\\underline\\alpha\\varepsilon` of q in the :math:`P`-norm (the
-        nearest point is within :math:`\\eta - \\rho` in the Euclidean norm), so
-        :meth:`contains` is a sound subset of the certified set; with a non-positive radius
-        nothing is covered."""
+        :math:`\\|k - q\\|_P \\le \\underline\\alpha\\varepsilon - \\overline\\alpha(\\eta - \\rho)`
+        (``-1``: none): every x whose nearest lattice point is k is then related to q (a fast
+        sufficient test; :meth:`contains` searches exactly where it fails)."""
         m, c = self.model, self.model.certificate
         rad = c.alpha_lo * m.eps - c.alpha_hi * (m.eta - m.flow_error)
         cover = np.full(m.n_states, -1, np.int64)
         if rad <= 0 or not self.winning.any():
             return cover
-        n = len(m.shape)
-        r = int(np.floor(rad / (c.alpha_lo * m.spacing)))
-        offs = np.array(list(itertools.product(range(-r, r + 1), repeat=n)), np.int64)
-        offs = offs[c.norm(offs * m.spacing) <= rad]
-        offs = offs[np.argsort(c.norm(offs * m.spacing), kind="stable")][::-1]
+        offs = self._offsets[c.norm(self._offsets * m.spacing) <= rad][::-1]
         W = self.winning.reshape(m.shape)
         C = cover.reshape(m.shape)
         flat = np.arange(m.n_states).reshape(m.shape)
         for o in offs:  # farthest first, so the nearest witness is written last
+            if np.any(np.abs(o) >= np.array(m.shape)):
+                continue
             src = tuple(slice(max(0, -oi), s - max(0, oi)) for oi, s in zip(o, m.shape))
             dst = tuple(slice(max(0, oi), s - max(0, -oi)) for oi, s in zip(o, m.shape))
-            # cover[k] = q for k = q + o, q winning
-            w = W[src]
+            w = W[src]  # cover[k] = q for k = q + o, q winning
             C[dst][w] = flat[src][w]
         return C.reshape(-1)
 
     def _witness(self, x):
+        m, c = self.model, self.model.certificate
         x = np.atleast_2d(np.asarray(x, float))
-        q = self.model.index_of(x)
+        k0 = np.rint(x / m.spacing).astype(np.int64)
+        q0 = m.index_of(x)
         out = np.full(len(x), -1, np.int64)
-        ok = q >= 0
-        out[ok] = self._cover[q[ok]]
+        ok = q0 >= 0
+        out[ok] = self._cover[q0[ok]]
+        # exact search only where a witness may exist (points outside the lattice's domain
+        # can still be related to a point near its edge)
+        # a witness q has ||x - q|| <= eps and B_eps(q) in the safe box, so x is in it
+        maybe = np.all((x >= self.safe.lo) & (x <= self.safe.hi), axis=1)
+        maybe[ok] &= self._maybe[q0[ok]]
+        todo = np.flatnonzero((out < 0) & maybe)
+        lim = c.alpha_lo * m.eps
+        shape = np.array(m.shape)
+        if len(todo) <= 64:  # few points: vectorise over the candidate lattice points
+            for i in todo:
+                k = k0[i] + self._offsets - m.origin_index
+                k = k[np.all((k >= 0) & (k < shape), axis=1)]
+                if not len(k):
+                    continue
+                q = np.ravel_multi_index(tuple(k.T), m.shape)
+                q = q[self.winning[q]]
+                if not len(q):
+                    continue
+                v = np.atleast_1d(c.norm(x[i] - m.points[q]))
+                j = int(np.argmin(v))
+                if v[j] <= lim:
+                    out[i] = q[j]
+            return out
+        for o in self._offsets:  # many points: vectorise over them, nearest offsets first
+            if not len(todo):
+                break
+            k = k0[todo] + o - m.origin_index
+            inside = np.all((k >= 0) & (k < shape), axis=1)
+            if not inside.any():
+                continue
+            ii, kk = todo[inside], k[inside]
+            q = np.ravel_multi_index(tuple(kk.T), m.shape)
+            win = self.winning[q]
+            ii, q = ii[win], q[win]
+            if not len(ii):
+                continue
+            close = np.atleast_1d(c.norm(x[ii] - m.points[q])) <= lim
+            out[ii[close]] = q[close]
+            todo = todo[out[todo] < 0]
         return out
 
     def contains(self, x) -> np.ndarray:
@@ -706,7 +826,7 @@ class SafetyController:
         return self._witness(x) >= 0
 
     def safe_input(self, x) -> np.ndarray:
-        """The input of the nearest related winning symbolic state (NaN where none)."""
+        """An allowed input of a related winning symbolic state (NaN where none)."""
         x = np.atleast_2d(np.asarray(x, float))
         q = self._witness(x)
         out = np.full((len(x), self.model.inputs.shape[1]), np.nan)
@@ -725,34 +845,41 @@ class SafetyController:
     @property
     def guarantee(self) -> Guarantee:
         """:class:`SpecificationSatisfied` (safety of ``safe``) from :meth:`contains`, with
-        :meth:`safe_input`, depending on the relation's guarantee."""
+        :meth:`safe_input`, depending on the relation's guarantee. Always ``new_unproven``:
+        the static refinement is ddma's [elementary] step (the source refines by feedback
+        composition, `tabuada2009verification` Sec. 11.3)."""
         g = self.model.guarantee
         return Guarantee(
             SpecificationSatisfied("safety"),
-            sources=(Citation(TABUADA, "Thm. 11.12, 11.26, Sec. 11.3"),),
+            sources=(Citation(TABUADA, "Thm. 11.12, 11.26, Sec. 11.3, Thm. 6.6"),),
             depends_on=(g,),
             results=("R-0042",),
-            status=None if self.model.is_published() else "new_unproven",
-            note="static refinement through R_eps: a related winning lattice point q gives "
-            "its input; the successor of x is related to the (winning) successor of q, and "
-            "||x - q|| <= eps keeps x in the safe box [elementary]",
+            status="new_unproven",
+            note="static refinement through R_eps: any related winning lattice point q gives "
+            "an allowed input; the successor of x is related to the (winning) successor of q "
+            "for every disturbance, and ||x - q|| <= eps keeps x in the safe box [elementary]",
         )
 
 
-def safety_controller(model: SymbolicModel, safe: Box, max_iter: int | None = None):
+def safety_controller(model: SymbolicModel, safe: Box) -> SafetyController:
     """The maximal safety controller of ``model`` for the lattice points whose
-    :math:`\\varepsilon`-ball lies in the box ``safe`` (greatest fixed point, Tabuada 2009
+    :math:`\\varepsilon`-ball lies in the box ``safe`` and, when the certificate's Jacobian
+    bounds hold only on a region, in that region (greatest fixed point, Tabuada 2009
     Thm. 6.6 on the finite model), as a :class:`SafetyController`."""
     pts, e = model.points, model.eps
     W = np.all((pts - e >= np.asarray(safe.lo, float)) & (pts + e <= np.asarray(safe.hi, float)), 1)
+    reg = model.certificate.region
+    if reg is not None:
+        W &= np.all(
+            (pts - e >= np.asarray(reg.lo, float)) & (pts + e <= np.asarray(reg.hi, float)), 1
+        )
     S = model.successor
     it = 0
     while True:
         it += 1
         ok = (S >= 0) & np.where(S >= 0, W[np.maximum(S, 0)], False)
         Wn = W & ok.any(1)
-        if np.array_equal(Wn, W) or (max_iter and it >= max_iter):
-            W = Wn
+        if np.array_equal(Wn, W):
             break
         W = Wn
     ok = (S >= 0) & np.where(S >= 0, W[np.maximum(S, 0)], False) & W[:, None]

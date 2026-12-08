@@ -29,19 +29,22 @@ _CERTS: dict = {}
 MAX_N_X = 4
 
 
-def _certificate(view):
+def _certificate(view, objective=None, tag=None):
+    """The entry's certificate (cached per entry and ``tag``); ``objective`` picks among the
+    SDP's candidate metrics (see :func:`ddma.incremental_stability.incremental_certificate`)."""
     from ..incremental_stability import incremental_certificate
 
     k = knowledge(view)
-    key = (view.id, k.J_lo.tobytes(), k.J_hi.tobytes())
+    key = (view.id, k.J_lo.tobytes(), k.J_hi.tobytes(), tag)
     if key not in _CERTS:
         n = k.J_lo.shape[0]
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 _CERTS[key] = incremental_certificate(
-                    k.J_lo[:, :n], k.J_hi[:, :n], time="discrete", region=view.sets["X"]
-                )
+                    k.J_lo[:, :n], k.J_hi[:, :n], time="discrete", region=view.sets["X"],
+                    objective=objective,
+                )  # fmt: skip
         except (ValueError, ImportError) as e:
             _CERTS[key] = str(e)
     return _CERTS[key]
@@ -75,7 +78,9 @@ def _applies(b):
         Citation("tabuada2009verification", "Def. 11.11, Thm. 11.12, 11.26, Thm. 6.6"),
     ],
     parameters={
-        "metric": "V = ||x - x'||_P, P by SDP over the vertices of the state Jacobian bounds",
+        "metric": "V = ||x - x'||_P, P by SDP over the vertices of the state Jacobian bounds; "
+        "of the SDP's candidate metrics, the one whose controller covers most of a 41^n "
+        "design grid of the safe set (no evaluation data)",
         "lattice": "options['lattice_points'] (default 4 x budget cells) points per axis of X "
         "(spacing = widest side / points): one evaluation per lattice point and input, so "
         "about as many evaluations as the 3^n points per cell of ddma.jacobian_image.safety",
@@ -112,7 +117,6 @@ def _incremental_safety(view, ctx):
     from ..incremental_stability import build_symbolic_model, safety_controller
 
     k = knowledge(view)
-    c = _certificate(view)
     n, m = view.n_x, view.n_u
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
@@ -129,7 +133,21 @@ def _incremental_safety(view, ctx):
     inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
     h = float(np.max(np.asarray(X.hi) - np.asarray(X.lo))) / cells
     eta = h * np.sqrt(n) / 2
-    model = build_symbolic_model(step, c, inputs, X, eta=eta, disturbance=Box(k.w_lo, k.w_hi))
+    W = Box(k.w_lo, k.w_hi)
+    # design points (a regular grid of the safe box; no evaluation data): the candidate
+    # metric whose controller covers most of them is kept
+    axes = [np.linspace(S.lo[j], S.hi[j], 41) for j in range(n)]
+    design = np.array(np.meshgrid(*axes, indexing="ij")).reshape(n, -1).T
+
+    def coverage(cert):
+        try:
+            mdl = build_symbolic_model(step, cert, inputs, X, eta=eta, disturbance=W)
+            return float(np.mean(safety_controller(mdl, S).contains(design)))
+        except ValueError:
+            return -1.0
+
+    c = _certificate(view, coverage, (cells, k_u))
+    model = build_symbolic_model(step, c, inputs, X, eta=eta, disturbance=W)
     ctrl = safety_controller(model, S)
     metrics = {
         "n_samples": model.n_states * model.n_inputs,

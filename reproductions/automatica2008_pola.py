@@ -17,9 +17,10 @@ systems", Automatica 44(10), 2508-2516, 2008 (arXiv:0706.0246), and its textbook
    [k/m, 2]] (x-y) gives alpha_1 = 0.49, alpha_2 = 18.51, a = 4.04, b = 8 (recomputed), and
    the paper states beta(r, s) = 6.17 e^{-2.08 s} r. The decay rate 2.08 = a / (4 alpha_1)
    uses alpha_1 where the comparison lemma needs alpha_2 (V' <= -a/2 ||e||^2 <=
-   -a/(2 alpha_2) V): the rate that follows is a / (4 alpha_2) = 0.055. No metric can give
-   2.08: near the origin the difference of two trajectories follows the linearisation, whose
-   slow eigenvalue is -0.35; ddma's simulation shows ||e(2)|| / ||e(0)|| = 0.56 > 6.17
+   -a/(2 alpha_2) V): with (6.2) as quoted (constant read through a text reader) the rate
+   that follows is a / (4 alpha_2) = 0.055. In any case no metric can give 2.08: near the
+   origin the difference of two trajectories follows the linearisation, whose slow
+   eigenvalue is -0.35; ddma's simulation shows ||e(2)|| / ||e(0)|| = 0.56 > 6.17
    e^{-4.16} = 0.096 (literature erratum, MAJOR for the example: (6.3) with the stated
    parameters eps = 0.25, tau = 2, eta = 0.4, mu = 1.5e-4 does not hold with a valid beta).
    ddma's certificate for X (SDP over the vertices of the Jacobian bounds, cos x1 in
