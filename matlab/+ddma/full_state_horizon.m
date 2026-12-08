@@ -18,6 +18,7 @@ if size(inputs, 2) ~= mu || any(any(bsxfun(@lt, inputs, ul) | bsxfun(@gt, inputs
 end
 E = T.E;
 if size(E, 2)
+    if isempty(W), error('ddma:reduced_control', 'the plant has a disturbance: give the box W'); end
     [wl, wh] = ddma.internal.rc_box(W, size(E, 2), 'W');
     wc = 0.5 * (wl + wh)'; wr = 0.5 * (wh - wl)';
     c = T.c(:) + E * wc;

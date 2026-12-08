@@ -16,8 +16,10 @@ function res = control_through_reduction(T, X0, U, W, safe_output, steps, vararg
 %     tf = ctrl.certified(x0)    one logical per row of x0 (paired state in a winning cell
 %                                at step 0, R-0036 Corollary 3);
 %     m = ctrl.start(x0)         memory struct (xr, k), or [] when x0 is not certified;
-%     [u, p] = ctrl.choose(x, m, pick)   x ignored; pick 'center' (first allowed point) or
-%                                'random'; [] after the horizon or outside the domain;
+%     [u, p] = ctrl.choose(x, m, pick, rs)   x ignored; pick 'center' (first allowed point)
+%                                or 'random' (drawn with the RandStream rs, default the
+%                                global generator; Python's rng); [] after the horizon or
+%                                outside the domain;
 %     m = ctrl.update(m, p, x)   the reduced model's successor under input point p (1-based)
 %                                and the next step; the plant is not read.
 %   Python ddma.reduced_control.control_through_reduction.

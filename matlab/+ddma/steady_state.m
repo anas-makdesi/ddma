@@ -10,5 +10,9 @@ if size(T.E, 2)
     if nargin < 3 || isempty(w), w = zeros(size(T.E, 2), 1); end
     rhs = rhs + T.E * double(w(:));
 end
-xs = ((eye(n) - T.A) \ rhs)';
+IA = eye(n) - T.A;
+if rcond(IA) < eps   % Python's np.linalg.solve raises for a singular matrix
+    error('ddma:reduced_control', 'I - A is singular: the plant has no unique steady state');
+end
+xs = (IA \ rhs)';
 end
