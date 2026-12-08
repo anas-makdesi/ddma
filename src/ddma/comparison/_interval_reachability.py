@@ -177,8 +177,8 @@ CT_COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "|Q| |P| integrations of the 2 n_x embedding system (each right-hand side: 2 n_x "
-            "evaluations of f), + O(|Q| |P| n_x) indexing",
+            "O(|Q| |P|) integrations of the 2 n_x embedding system (each right-hand side: "
+            "2 n_x evaluations of f), + O(|Q| |P| n_x) indexing",
             Citation(BOOK, "Sec. 4.1, discussion of Prop. 4.1"),
             "one successor of the 2 n_x-dimensional system per (cell, input point)",
         ),
