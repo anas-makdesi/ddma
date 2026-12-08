@@ -184,8 +184,23 @@ transition count of the box alone. They too are not applicable in the quick pres
 only) measures it with the real tools: the whole abstraction of the small course on a coarse
 grid (both ways, then reach-avoid), and random (cell, input) pairs of the head-to-head grids
 of the course and the maze (successor cells per pair with the box and with the zonotope, and
-a check that sampled exact successors lie in the kept cells). Results: pending (the
-first CI run of the workflow).
+a check that sampled exact successors lie in the kept cells). Results of the first run
+(2026-12-08, CORA v2026.1.0 on MATLAB R2024b, ReachabilityAnalysis.jl 0.33; set order 10):
+
+| | CORA, box | CORA, zonotope | JuliaReach, box | JuliaReach, zonotope |
+|---|---|---|---|---|
+| course 15 x 15 x 11, 9 inputs: transitions | 240,813 | 216,685 (-10 %) | 243,093 | 218,809 (-10 %) |
+| course: winning cells (start won) | 70 (no) | 70 (no) | 70 (no) | 70 (no) |
+| course grid 25 x 25 x 21, 400 pairs: mean successor cells | 15.15 | 13.95 (-8 %) | 15.07 | 13.90 (-8 %) |
+| maze grid 76 x 76 x 41, 400 pairs: mean successor cells | 13.08 | 12.37 (-5 %) | 13.04 | 12.32 (-6 %) |
+
+On these grids the box costs little: the median pair keeps all its cells (cells are small
+against the period's motion, so the slanted set still meets most cells of its box), and the
+winning set of the coarse course does not change. No sampled exact successor fell outside
+the kept cells (0 of 291 x 64 and 366 x 64 samples per tool). Cost: about 0.35 s per pair for
+CORA (through `matlab -batch`-style files in CI) and 0.16 s for JuliaReach, so the full
+head-to-head grids (330,000 and 4.2 million pairs) are long runs for the comparison phase.
+The workflow runs on demand only (Actions tab).
 
 ## Known issues
 

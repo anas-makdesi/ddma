@@ -3,17 +3,8 @@
 # and small settings only (.github/scripts/zonotope_vs_box.py). Same tool setup as
 # outside-tools.yml; the summary goes to the job summary and an artifact.
 name: Outside tools, zonotope vs box
+# On demand only: CORA takes about 2 h 10 min, JuliaReach about 1 h with the defaults.
 on:
-  pull_request:
-    paths:
-      - "src/ddma/reach_tools/**"
-      - "src/ddma/oracles.py"
-      - "src/ddma/core/zonotope.py"
-      - "src/ddma/core/systems.py"
-      - "src/ddma/symbolic.py"
-      - "src/ddma/synthesis.py"
-      - ".github/scripts/zonotope_vs_box.py"
-      - ".github/workflows/outside-tools-zonotopes.yml"
   workflow_dispatch:
 
 env:
