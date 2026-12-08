@@ -10,6 +10,9 @@ f = fieldnames(a);
 for k = 1:numel(f)
     v = a.(f{k});
     if isa(v, 'function_handle'), continue, end
-    if ~isfield(b, f{k}) || ~isequal(v, b.(f{k})), tf = false; return, end
+    if ~isfield(b, f{k}), tf = false; return, end
+    if isstruct(v) && isfield(v, 'type')   % a nested set record (e.g. box_subsets.base)
+        if ~ddma.internal.same_set(v, b.(f{k})), tf = false; return, end
+    elseif ~isequal(v, b.(f{k})), tf = false; return, end
 end
 end
