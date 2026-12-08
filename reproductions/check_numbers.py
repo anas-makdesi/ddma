@@ -56,12 +56,15 @@ CHECKS = {
     "adhs2024_immrax": (["reproductions/adhs2024_immrax.py"], "quick"),
     "thesis_ch3_model": (["reproductions/thesis_ch3_model.py"], "quick"),
     "deds2017_tran_quick": (["reproductions/deds2017_tran.py", "--quick"], "quick"),
+    "hscc2019_tira": (["reproductions/hscc2019_tira.py"], "quick"),
+    "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),
     "tac_overapproximation": (["reproductions/tac_overapproximation.py"], "full"),
     "thesis_ch3": (["reproductions/thesis_ch3.py"], "full"),
     "tac_lorenz_w50": (["reproductions/tac_lorenz.py"], "full"),
     "tac_lorenz_w1": (["reproductions/tac_lorenz.py", "--w-weight", "1"], "full"),
     "deds2017_tran": (["reproductions/deds2017_tran.py"], "full"),
+    "hscc2019_tira_full": (["reproductions/hscc2019_tira.py", "--full"], "full"),
 }
 MATLAB = [
     "scalar_map",

@@ -103,6 +103,38 @@ known: box images from Jacobian bounds of any sign, grid abstractions; see
 .. autofunction:: ddma.jacobian_image.build_jacobian_bound_abstraction
 .. autofunction:: ddma.jacobian_image.safety_controller
 
+Interval reachability and successor oracles (``ddma.interval_reachability``, ``ddma.oracles``)
+------------------------------------------------------------------------------------------------
+
+Methods of Meyer, Devonport and Arcak (TIRA, HSCC 2019; book 2021) as successor oracles, and
+the grid abstraction built from any oracle; see :doc:`../methods/meyer2021interval`.
+
+.. automodule:: ddma.oracles
+   :no-members:
+
+.. autoclass:: ddma.oracles.SuccessorOracle
+.. autofunction:: ddma.oracles.oracle_guarantee
+.. autofunction:: ddma.oracles.build_oracle_abstraction
+
+.. automodule:: ddma.interval_reachability
+   :no-members:
+
+.. autoclass:: ddma.interval_reachability.JacobianBounds
+.. autofunction:: ddma.interval_reachability.decomposition_points
+.. autoclass:: ddma.interval_reachability.MonotoneReachability
+   :members: box_image, assumption, guarantee
+.. autofunction:: ddma.interval_reachability.orthant_signs
+.. autoclass:: ddma.interval_reachability.MixedMonotoneReachability
+   :members: box_image, decomposition, assumption, guarantee
+.. autoclass:: ddma.interval_reachability.SampledDataMixedMonotone
+   :members: box_image, assumption, guarantee
+.. autofunction:: ddma.interval_reachability.sensitivity_bounds_interval
+.. autofunction:: ddma.interval_reachability.sensitivity_bounds_sampled
+.. autoclass:: ddma.interval_reachability.GrowthBoundReachability
+   :members: box_image, assumption, guarantee
+.. autofunction:: ddma.interval_reachability.ode_flow
+.. autofunction:: ddma.interval_reachability.select_method
+
 Data-driven growth bounds (``ddma.growth_bound``)
 -------------------------------------------------
 
