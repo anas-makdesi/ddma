@@ -417,7 +417,7 @@ def build_growth_bound_abstraction(
     (sampled, discrete-time) system record, the concrete side of
     :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
     """
-    from .symbolic import _check_system, _with_record
+    from .symbolic import _box, _check_system, _with_record
 
     _check_system(system)
     if bias not in BIASES:
@@ -514,6 +514,7 @@ def build_growth_bound_abstraction(
         n_samples=k**n,
         centre_samples=rng is None,
     )
+    out.domain = _box(d_lo, d_hi)
     return _with_record(out, system, None)
 
 

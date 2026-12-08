@@ -801,14 +801,18 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
       input set. With an interface, each abstract input (an element of the abstract input
       space) is answered by a single input (a point, a one-point set or a degenerate box)
       that lies in ``concrete.input_space``; without one, the abstract inputs themselves lie
-      in it. An answer that is a set of several inputs (an input cell) is not a feedback
-      refinement: that relation is an alternating simulation.
+      in it. An answer that is a set of several inputs (an input cell) is refused: Def. V.2
+      needs :math:`u_1 = u_2` (Sec. V, discussion after Def. V.2).
     - :math:`Q` is strict: for a :class:`CellMembership` witness, the partition covers the
       concrete state space (a box-bounded set inside the partition's closed box). Other
       witnesses are not checked here.
 
     Conditions (i) and (ii) of Def. V.2 involve the transition functions; they are what the
-    relation's guarantee asserts, not checked here."""
+    relation's guarantee asserts, not checked here. Def. V.2 is stated for simple systems
+    (all states initial, output the state); the relation has no output condition, so the
+    output maps of the records are not read. That the concrete system's successors stay in
+    its state space wherever an abstract input is enabled (condition (i)) is the builder's
+    business: see :meth:`ddma.symbolic.GridAbstraction.as_abstraction`."""
     _generic_check(concrete, abstract, relation)
     if relation.left != "concrete":
         raise RelationError("a feedback refinement relation has the concrete system on the left")
@@ -827,7 +831,7 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
                 raise RelationError(
                     f"abstract input {u_a!r} is answered by several concrete inputs: U_a must "
                     "be a subset of U_c for a feedback refinement (Reissig et al. 2017, "
-                    "Def. V.2); with input cells use an alternating simulation"
+                    "Def. V.2)"
                 )
         if not bool(np.all(U1.contains(u_c))):
             raise RelationError(

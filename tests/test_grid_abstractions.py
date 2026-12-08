@@ -145,8 +145,11 @@ def test_builders_accept_a_core_system_and_keep_the_numbers():
     assert rec.concrete is sys
     # an explicit system overrides the default record
     assert by_fn.as_abstraction(sys).concrete is sys
-    with pytest.raises(core.RelationError, match="not strict"):  # state space too large
+    with pytest.raises(ValueError, match="enabled"):  # state space too large: not strict
         by_fn.as_abstraction(_system(hi=(2, 1)))
+    # a smaller state space would break condition (i) of Def. V.2 (math review, MAJOR-1)
+    with pytest.raises(ValueError, match="enabled"):
+        by_fn.as_abstraction(_system(hi=(0.3, 0.3)))
     with pytest.raises(core.RelationError, match="not in the concrete input set"):
         by_fn.as_abstraction(_system(u_lo=(0.01, -1)))
     ct = core.ContinuousTimeSystem(
@@ -186,3 +189,13 @@ def test_feedback_refinement_side_conditions():
     r = core.Relation("feedback_refinement", "concrete", core.Equal(), witness=cells)
     with pytest.raises(core.RelationError, match="no output condition"):
         build(r)
+
+
+def test_strictness_is_checked_in_the_core():
+    from ddma import core
+
+    sys = _system(hi=(2, 1))
+    a = _grids()[2]
+    r = a.relation
+    with pytest.raises(core.RelationError, match="not strict"):
+        core.Abstraction(sys, a.finite_system(), r, (a.guarantee,), core.Method("t"))

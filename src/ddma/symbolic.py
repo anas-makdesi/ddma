@@ -276,6 +276,9 @@ class GridAbstraction:
     parts_first = None
     parts_last = None
     time = None
+    #: the box on which pairs are enabled (an enabled reach box lies in it), a
+    #: :class:`ddma.core.Box`; None: the partition's box
+    domain = None
     assumption = None
     how = ""
     _sources = None
@@ -341,34 +344,53 @@ class GridAbstraction:
         }
 
     def as_abstraction(self, system=None):
-        """The record view: a :class:`ddma.core.Abstraction` from the sampled system to this
-        grid abstraction, with the feedback refinement relation :attr:`relation`
-        ([reissig2017feedback], Def. V.2) and :attr:`guarantee`. Nothing is recomputed.
+        """The record view: a :class:`ddma.core.Abstraction` from the concrete discrete-time
+        system (the sampled system for a sampled ODE) to this grid abstraction, with the
+        feedback refinement relation :attr:`relation` ([reissig2017feedback], Def. V.2) and
+        :attr:`guarantee`. Nothing is recomputed.
 
-        ``system``: the concrete (sampled, discrete-time) system record; default the one
-        given to the builder, else an :class:`ddma.core.UnknownSystem` on the partition's box
-        with the input points as its finite input set and the abstraction's time domain.
-        Its state space must lie in the partition's box (the relation is strict) and its
+        ``system``: the concrete discrete-time system record; default the one given to the
+        builder, else an :class:`ddma.core.UnknownSystem` on :attr:`domain` with the input
+        points as its finite input set and the abstraction's time domain. Its state space
+        must be the box :attr:`domain` on which pairs are enabled (else ValueError) and its
         input set must contain the input points (:math:`U_a \\subseteq U_c`); a
         continuous-time record raises ValueError (pass its sampled system, e.g.
         ``system.sample(tau)``, whose solutions the growth bound or box image is about).
+
+        The concrete side is the system restricted to that box (successors outside it
+        dropped) and to the input points, not Reissig's sampled system on
+        :math:`\\mathbb{R}^n` with overflow cells (Def. VIII.1, VIII.3): the relation still
+        is a feedback refinement [elementary]: restricting successors only shrinks
+        :math:`Q(F_1)` in condition (ii), and an enabled pair's reach box lies in the box,
+        so the related states keep the input in condition (i); disabling pairs is allowed
+        (Sec. VII, remark after Prop. VII.1). An enabled reach box may exceed the box by the
+        rounding slack of :func:`build_box_abstraction` (a relative 2e-12).
         """
         from .core import Box, DiscreteTime, Method, UnknownSystem
         from .core.abstractions import Abstraction
         from .core.timedomain import is_continuous_time
 
+        box = self.domain if self.domain is not None else Box(self.X.lo, self.X.hi)
         concrete = self.concrete if system is None else system
         if concrete is None:
             concrete = UnknownSystem(
-                Box(self.X.lo, self.X.hi),
+                box,
                 self.U.set,
                 time=self.time if self.time is not None else DiscreteTime(),
-                name="T_sys sampled",
+                name="T_sys",
             )
         elif is_continuous_time(concrete.time):
             raise ValueError(
                 "the grid abstraction is related to the sampled system: pass a discrete-time "
                 "record (for example system.sample(tau))"
+            )
+        X1 = concrete.state_space
+        lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
+        if lo is None or not (np.array_equal(lo, box.lo) and np.array_equal(hi, box.hi)):
+            raise ValueError(
+                "the concrete state space must be the box on which pairs are enabled "
+                f"([{box.lo.tolist()}, {box.hi.tolist()}]): pairs are enabled when their reach "
+                "box lies in it, so a smaller state space breaks condition (i) of Def. V.2"
             )
         g = self.guarantee
         method = Method(self.method_name, tuple(g.sources), self.method_parameters())
@@ -582,7 +604,15 @@ def build_abstraction(
         interface=CellInputs(Up),
     )
     out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
+    out.domain = _box(X_lo, X_hi)
     return _with_record(out, system, method_name)
+
+
+def _box(lo, hi):
+    """A :class:`ddma.core.Box` (the enabling domain of a grid abstraction)."""
+    from .core import Box
+
+    return Box(np.asarray(lo, float), np.asarray(hi, float))
 
 
 def _check_system(system) -> None:
@@ -812,4 +842,5 @@ def build_box_abstraction(
         parts_first=parts_first,
         parts_last=parts_last,
     )
+    out.domain = _box(X_lo, X_hi)
     return _with_record(out, system, method_name)

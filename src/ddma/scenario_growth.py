@@ -655,7 +655,7 @@ def build_scenario_abstraction(
     (sampled, discrete-time) system record, the concrete side of
     :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
     """
-    from .symbolic import _check_system, _with_record
+    from .symbolic import _box, _check_system, _with_record
 
     _check_system(system)
     if kind not in KINDS:
@@ -737,4 +737,5 @@ def build_scenario_abstraction(
         first=first,
         last=last,
     )
+    out.domain = _box(d_lo, d_hi)
     return _with_record(out, system, None)
