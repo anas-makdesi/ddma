@@ -171,7 +171,11 @@ class Interval:
     def _cmp(self, other):
         raise TypeError("comparisons of intervals are not defined (no single answer)")
 
-    __lt__ = __le__ = __gt__ = __ge__ = _cmp
+    __lt__ = __le__ = __gt__ = __ge__ = __eq__ = __ne__ = _cmp
+    __hash__ = None
+
+    def __bool__(self):
+        raise TypeError("the truth value of an interval is not defined (no single answer)")
 
     # ------------------------------------------------------------------ NumPy hooks
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):

@@ -142,7 +142,9 @@ class InclusionFunction:
     - ``name``, ``source`` (the citation of the construction), ``origin`` (where ``f`` and
       any bounds come from), ``certified`` (False when an ingredient, such as Jacobian
       bounds, is assumed but not known to hold), ``results`` (theory-register IDs the
-      construction rests on; a new one makes every guarantee built on it new, unproven).
+      construction rests on; a new one makes every guarantee built on it new, unproven),
+      ``additive_disturbance`` (``(w_lo, w_hi)`` when the image already contains an additive
+      disturbance box, so that ``n_w`` is 0).
 
     Call it as ``F(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi)``; omitted input or disturbance
     boxes are empty (``n_u`` or ``n_w`` 0) or, for ``u_hi`` / ``w_hi``, equal to the lower
@@ -163,9 +165,12 @@ class InclusionFunction:
         certified: bool = True,
         n_evaluations: Callable | None = None,
         results: tuple = (),
+        additive_disturbance=None,
     ):
         self.fn = fn
         self.results = tuple(results)
+        #: ``(w_lo, w_hi)`` of an additive disturbance box already inside the image (n_w = 0)
+        self.additive_disturbance = additive_disturbance
         self.n_x, self.n_u, self.n_w = int(n_x), int(n_u), int(n_w)
         self.n_out = self.n_x if n_out is None else int(n_out)
         self.name = name
@@ -605,6 +610,7 @@ def jacobian_bound_inclusion(image, n_u: int = 0) -> InclusionFunction:
         fn, n_x, n_u, 0, name="jacobian_bounds", source=Citation(
             "makdesi2023thesis", "Sec. 3.1.2, Prop. 7, Prop. 10"), origin=image.origin,
         certified=image.certified, n_evaluations=lambda: image.n_evaluations,
+        additive_disturbance=(image.w_lo, image.w_hi),
     )  # fmt: skip
 
 
@@ -639,8 +645,9 @@ class _EmbeddingBoxDynamics:
         """``(ylo, yhi)`` for cells and input points, the signature of
         :func:`ddma.symbolic.build_box_abstraction` (no check against ``X``: the builder
         disables pairs whose box leaves it). In continuous time a row whose integration left
-        ``X`` at an intermediate node or stage is returned as the unbounded box, so the
-        builder disables it too (the inclusion function is assumed on ``X`` only)."""
+        ``X`` at an intermediate node or stage (or whose integration inverted a box) is
+        returned as a box sticking out of ``X`` on every side, so the builder disables it
+        too (the inclusion function is assumed on ``X`` only)."""
         emb = self.emb
         if not emb.continuous:
             return emb.successor(lo, hi, u, u, check_X=False)
@@ -649,7 +656,11 @@ class _EmbeddingBoxDynamics:
         u_lo, u_hi = emb._inputs(lo.shape[0], u, u)
         ylo, yhi, ok = emb._flow(lo, hi, u_lo, u_hi)
         ylo, yhi = _widen(ylo, yhi)
-        ylo[~ok], yhi[~ok] = -np.inf, np.inf
+        if emb.X is not None:  # a finite box around X with a margin: the builder disables it
+            pad = 1.0 + (emb.X.hi - emb.X.lo)
+            ylo[~ok], yhi[~ok] = emb.X.lo - pad, emb.X.hi + pad
+        else:
+            ylo[~ok], yhi[~ok] = -np.inf, np.inf
         return ylo, yhi
 
     @property
@@ -829,11 +840,10 @@ class EmbeddingSystem:
 
         def F(a, b):
             nonlocal ok
-            if np.any(a > b):
-                raise ValueError(
-                    "an integration stage left the boxes (lower > upper): use more substeps "
-                    "or method='euler'"
-                )
+            # a stage whose box inverted (lower > upper) is an integration failure: the row
+            # is not enabled (use more substeps); evaluate it on the sorted box meanwhile
+            ok = ok & np.all(a <= b, axis=1)
+            a, b = np.minimum(a, b), np.maximum(a, b)
             ok = ok & self._inside(a, b)  # every stage box must stay in X too
             if self.X is not None:  # evaluate the field only on boxes inside X
                 a = np.clip(a, self.X.lo, self.X.hi)
@@ -850,13 +860,20 @@ class EmbeddingSystem:
                 k4 = F(lo + h * k3[0], hi + h * k3[1])
                 lo = lo + h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0])
                 hi = hi + h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+            inverted = np.any(lo > hi, axis=1)
+            ok &= ~inverted
+            lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
             ok &= self._inside(lo, hi)
         return lo, hi, ok
 
     def _inside(self, lo, hi):
+        """Rows whose box lies in X, up to the rounding slack 2 * MARGIN (relative) that
+        :func:`ddma.symbolic.build_box_abstraction` also allows."""
         if self.X is None:
             return np.ones(lo.shape[0], dtype=bool)
-        return np.all(lo >= self.X.lo, axis=1) & np.all(hi <= self.X.hi, axis=1)
+        s_lo = 2 * MARGIN * (1 + np.abs(self.X.lo))
+        s_hi = 2 * MARGIN * (1 + np.abs(self.X.hi))
+        return np.all(lo >= self.X.lo - s_lo, axis=1) & np.all(hi <= self.X.hi + s_hi, axis=1)
 
     def successor(self, x_lo, x_hi, u_lo=None, u_hi=None, check_X: bool = True):
         """``(lo, hi)`` (k, n_x): the next box of each row (one step, or the flow over
@@ -939,7 +956,9 @@ class EmbeddingSystem:
         return tuple(out)
 
     def _new(self) -> bool:
-        return bool(self.n_w) or self.continuous
+        d = self.inclusion.additive_disturbance
+        disturbed = d is not None and np.any(np.asarray(d[1]) > np.asarray(d[0]))
+        return bool(self.n_w) or disturbed or self.continuous
 
     def containment_guarantee(self) -> Guarantee:
         """The containment of one step: every successor of every state of a box under every
@@ -963,7 +982,14 @@ class EmbeddingSystem:
         disturbance set, whose input box leaves the concrete inputs, or whose period differs
         from the concrete system's (discrete time with a period)."""
         sup = _support_box(getattr(concrete, "disturbance", None))
-        if sup is not None and np.size(sup.lo):
+        built_in = self.inclusion.additive_disturbance
+        if sup is not None and np.size(sup.lo) and built_in is not None and not self.n_w:
+            # the image adds the box [w_lo, w_hi] to f(x, u): the concrete system must be
+            # x+ = f(x, u) + w with w in a subset of it
+            w_lo, w_hi = (np.asarray(b, float) for b in built_in)
+            if sup.lo.shape != w_lo.shape or np.any(w_lo > sup.lo) or np.any(w_hi < sup.hi):
+                raise ValueError("the image's disturbance box must contain the concrete one")
+        elif sup is not None and np.size(sup.lo):
             if self.W is None or np.any(self.W.lo > sup.lo) or np.any(self.W.hi < sup.hi):
                 raise ValueError("the embedding's W must contain the concrete disturbance set")
         elif self.n_w and (np.any(self.W.lo > 0) or np.any(self.W.hi < 0)):
@@ -1068,8 +1094,8 @@ def build_embedding_abstraction(
     :class:`ddma.symbolic.GridAbstraction`."""
     from .symbolic import build_box_abstraction
 
-    if inputs is None:
-        inputs = np.zeros((1, 0))
+    if inputs is None:  # one placeholder input point (ignored by an embedding with n_u = 0)
+        inputs = np.zeros((1, max(embedding.n_u, 1)))
     dyn = embedding.box_dynamics()
     g = embedding.containment_guarantee()
     a = embedding.inclusion.assumption("X x U x W")

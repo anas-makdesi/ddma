@@ -323,7 +323,7 @@ def test_continuous_grid_route_disables_rows_leaving_X_midway():
     emb = EmbeddingSystem(natural_inclusion(f, 2), time="continuous", tau=np.pi, X=X,
                           substeps=40)  # fmt: skip
     lo, hi = emb.box_dynamics().box_image([[0.85, -0.05]], [[0.95, 0.05]], np.zeros((1, 0)))
-    assert np.all(np.isinf(lo)) and np.all(np.isinf(hi))
+    assert np.all(lo < X.lo) and np.all(hi > X.hi)
     end = EmbeddingSystem(natural_inclusion(f, 2), time="continuous", tau=np.pi, substeps=40)
     lo, hi = end.successor([[0.85, -0.05]], [[0.95, 0.05]])
     assert np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))  # without X: a finite box
@@ -340,3 +340,51 @@ def test_interval_review_fixes():
     assert t.lo == -np.inf and t.hi == np.inf
     with pytest.raises(ValueError):
         Interval(np.nan, 1.0)
+
+
+def test_code_review_fixes():
+    # a box mapped exactly onto X stays enabled (X checked with the builder's slack)
+    def clip(x, u, w):
+        return np.minimum(np.maximum(x, 0.0), 1.0)
+
+    emb = EmbeddingSystem(natural_inclusion(clip, 1), X=([0.0], [1.0]))
+    lo, hi = emb.successor([[0.0]], [[1.0]])
+    assert np.all(lo <= hi)
+    # no inputs: build_embedding_abstraction(..., None, ...)
+    half = EmbeddingSystem(natural_inclusion(lambda x, u, w: 0.5 * x, 1), X=([-1.0], [1.0]))
+    ab = build_embedding_abstraction(half, Box([-1.0], [1.0]), None, [4])
+    assert ab is not None
+    # an integration that inverts boxes disables the row instead of raising or passing
+    stiff = EmbeddingSystem(natural_inclusion(lambda x, u, w: -50 * x, 1), time="continuous",
+                            tau=0.1, X=([-1.0], [1.0]), method="euler", substeps=1)  # fmt: skip
+    lo, hi = stiff.successor([[-0.5]], [[0.5]])
+    assert np.all(lo > hi)  # not enabled (empty), not a silently inverted box
+    lo, hi = stiff.box_dynamics().box_image([[-0.5]], [[0.5]], np.zeros((1, 0)))
+    assert np.all(lo < -1.0) and np.all(hi > 1.0)
+    build_embedding_abstraction(stiff, Box([-1.0], [1.0]), None, [4])  # no exception
+    # equality and truth value of intervals are refused
+    with pytest.raises(TypeError):
+        _ = Interval(-1.0, 1.0) == 0
+    with pytest.raises(TypeError):
+        bool(Interval(0.0, 1.0))
+
+
+def test_jacobian_bound_inclusion_carries_its_disturbance():
+    from ddma.jacobian_image import JacobianBoundImage
+
+    def f(x, u):
+        return 0.5 * x
+
+    X = Box([-1.0], [1.0])
+    img = JacobianBoundImage(f, [[0.5]], [[0.5]], w_lo=[-0.1], w_hi=[0.1])
+    emb = EmbeddingSystem(jacobian_bound_inclusion(img), X=X)
+    conc = DiscreteTimeSystem(dynamics=lambda x, u, w: 0.5 * x + w, state_space=X,
+                              input_space=Box(np.zeros(0), np.zeros(0)),
+                              disturbance=Box([-0.1], [0.1]))  # fmt: skip
+    g = emb.as_abstraction(conc).guarantees[0]
+    assert "R-0034" in g.results
+    conc_big = DiscreteTimeSystem(dynamics=lambda x, u, w: 0.5 * x + w, state_space=X,
+                                  input_space=Box(np.zeros(0), np.zeros(0)),
+                                  disturbance=Box([-0.2], [0.2]))  # fmt: skip
+    with pytest.raises(ValueError, match="disturbance box must contain"):
+        emb.as_abstraction(conc_big)
