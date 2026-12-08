@@ -18,7 +18,7 @@ import numpy as np
 from .abstraction import SymbolicAbstraction
 from .partitioned import _core
 
-__all__ = ["Controller", "reach_avoid", "safety", "simulate"]
+__all__ = ["Controller", "HorizonController", "reach_avoid", "safety", "safety_horizon", "simulate"]
 
 
 def _summed_area(abs_: SymbolicAbstraction, W: np.ndarray) -> np.ndarray:
@@ -323,6 +323,76 @@ def _safety_lazy(abs_, safe, max_iter, fixed=None):
     else:
         raise RuntimeError("safety fixed point did not converge")
     return Controller(abs_, None, W)
+
+
+@dataclass
+class HorizonController:
+    """Finite-horizon safety controller made by :func:`safety_horizon`: at step ``k`` the
+    input points allowed in state cell ``q`` are those enabled at ``q`` whose successor cells
+    all lie in ``domains[k + 1]``.
+
+    ``domains`` (N + 1, n_q): the cells from which the step-indexed safe sets can be kept
+    from step ``k`` to the horizon ``N``. At ``k = N`` nothing remains to be enforced, so
+    every enabled input is allowed. The allowed inputs are computed on demand (one summed-area
+    table per step), so memory is O(N |Q|).
+    """
+
+    abstraction: SymbolicAbstraction
+    domains: np.ndarray
+
+    @property
+    def horizon(self) -> int:
+        """The horizon N in steps."""
+        return self.domains.shape[0] - 1
+
+    def allowed_row(self, q: int, k: int) -> np.ndarray:
+        """Boolean row over the input points allowed in cell ``q`` at step ``k`` (all False
+        outside ``domains[k]``)."""
+        a = self.abstraction
+        q, k = int(q), int(k)
+        if not 0 <= k <= self.horizon or not self.domains[k, q]:
+            return np.zeros(a.n_inputs, dtype=bool)
+        if k == self.horizon:
+            return np.asarray(a.enabled[q], dtype=bool).copy()
+        cache = self.__dict__.setdefault("_sat", {})
+        if k not in cache:
+            cache[k] = _summed_area(a, self.domains[k + 1])
+        return a.enabled[q] & (_bad_in_boxes(cache[k], a.first[q], a.last[q]) == 0)
+
+    def allowed_inputs(self, q: int, k: int) -> np.ndarray:
+        """Flat indices of the input points allowed in cell ``q`` at step ``k``."""
+        return np.flatnonzero(self.allowed_row(q, k))
+
+    def winning_fraction(self, k: int = 0) -> float:
+        """Fraction of the state cells in ``domains[k]``."""
+        return float(np.mean(self.domains[k]))
+
+
+def safety_horizon(
+    abs_: SymbolicAbstraction, safe: np.ndarray, backend: str = "auto"
+) -> HorizonController:
+    """Finite-horizon safety with step-indexed safe sets: ``safe`` (N + 1, n_q) boolean,
+    row ``k`` the cells allowed at step ``k``. Backward recursion
+    :math:`\\mathcal W_N = S_N`, :math:`\\mathcal W_k = S_k \\cap \\{q : \\exists p` enabled with
+    every successor cell in :math:`\\mathcal W_{k+1}\\}`; from a cell of
+    :math:`\\mathcal W_0` the controller keeps every run of the abstraction in
+    :math:`S_k` at each step :math:`k \\le N`, and so every run of a system related by a
+    feedback refinement relation (the standard backward recursion for a bounded-horizon
+    safety game; instance of [reissig2017feedback] Thm. VI.3 with the step counter as
+    controller state; direct induction in R-0036, Theorem 2 [elementary]).
+    """
+    safe = np.asarray(safe, dtype=bool)
+    if safe.ndim != 2 or safe.shape[1] != abs_.n_states:
+        raise ValueError(f"safe must have shape (N + 1, {abs_.n_states}), got {safe.shape}")
+    D = np.zeros_like(safe)
+    N = safe.shape[0] - 1
+    D[N] = safe[N]
+    for k in range(N - 1, -1, -1):
+        if not D[k + 1].any():
+            break
+        good = _box_all_in(abs_, D[k + 1], backend)
+        D[k] = safe[k] & good.any(axis=1)
+    return HorizonController(abs_, D)
 
 
 def reach_avoid(

@@ -1,0 +1,166 @@
+"""Control through a reduced model (ddma.reduced_control, R-0036), finite-horizon safety
+(ddma.safety_horizon) and the output-safety control task of the comparison harness."""
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy")
+
+from ddma import benchmarks, safety_horizon  # noqa: E402
+from ddma.core import Box, DiscreteTime, LinearSystem  # noqa: E402
+from ddma.reduced_control import (  # noqa: E402
+    balanced_reduction,
+    control_through_reduction,
+    error_range,
+    full_state_horizon,
+    state_range,
+)
+
+
+@pytest.fixture(scope="module")
+def bas():
+    return benchmarks.get("bas7_control")
+
+
+def _vertex_runs(model, X0, U, W, steps, n, rng):
+    """Errors y_k - y_hat_k of n joint runs with random vertex inputs, disturbances and x0."""
+    plant = model.plant
+    out = np.zeros((n, steps + 1, plant.C.shape[0]))
+    for i in range(n):
+        x = np.where(rng.random(X0.lo.size) < 0.5, X0.lo, X0.hi)
+        xr = model.pair(x)
+        for k in range(steps + 1):
+            out[i, k] = plant.C @ x - model.output(xr)
+            u = np.where(rng.random(U.lo.size) < 0.5, U.lo, U.hi)
+            w = np.where(rng.random(W.lo.size) < 0.5, W.lo, W.hi)
+            x = plant.A @ x + plant.B @ u + plant.E @ w + plant.c
+            xr = model.step(xr, u)
+    return out
+
+
+def test_error_range_contains_runs_and_is_tight(bas):
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    model = balanced_reduction(s, 2, [18.5], 0.5 * (W.lo + W.hi))
+    lo, hi = error_range(model, X0, U, W, steps=6)
+    runs = _vertex_runs(model, X0, U, W, 6, 300, np.random.default_rng(0))
+    assert np.all(runs >= lo - 1e-12) and np.all(runs <= hi + 1e-12)
+    # attained: the extreme vertex choice reaches the bound (R-0036, Proposition 4)
+    assert np.all(lo <= hi)
+    assert np.max(np.abs(runs.min(axis=0) - lo)) < 0.5 * np.max(hi - lo)
+
+
+def test_error_range_matches_reduction_without_disturbance():
+    from ddma.reduction import balanced_truncation
+    from ddma.reduction import error_range as bt_range
+
+    rng = np.random.default_rng(1)
+    n = 6
+    A = np.diag(rng.uniform(0.2, 0.9, n)) + 0.05 * rng.standard_normal((n, n))
+    B, C = rng.standard_normal((n, 1)), rng.standard_normal((1, n))
+    sys_ = LinearSystem(
+        A=A, B=B, C=C, state_space=Box(np.full(n, -np.inf), np.full(n, np.inf)),
+        input_space=Box([-1.0], [1.0]), time=DiscreteTime(1.0),
+    )  # fmt: skip
+    X0, U = Box(np.full(n, -0.1), np.full(n, 0.2)), Box([-1.0], [1.0])
+    model = balanced_reduction(sys_, 2, [0.0])
+    lo, hi = error_range(model, X0, U, steps=10)
+    blo, bhi = bt_range(balanced_truncation(sys_, 2), X0, U, steps=10)
+    assert np.allclose(lo, blo, atol=1e-8) and np.allclose(hi, bhi, atol=1e-8)
+
+
+def test_state_range_is_exact_for_identity_output():
+    A = np.array([[0.5, 0.1], [0.0, 0.8]])
+    B = np.array([[1.0], [0.5]])
+    lo, hi = state_range(A, B, None, Box([0, 0], [1, 1]), Box([-1], [1]), steps=3)
+    # brute force over vertices
+    import itertools
+
+    vals = []
+    for x0 in itertools.product((0, 1), repeat=2):
+        for us in itertools.product((-1, 1), repeat=3):
+            x = np.array(x0, float)
+            traj = [x]
+            for u in us:
+                x = A @ x + B[:, 0] * u
+                traj.append(x)
+            vals.append(traj)
+    vals = np.array(vals)
+    assert np.allclose(vals.min(axis=0), lo) and np.allclose(vals.max(axis=0), hi)
+
+
+def test_safety_horizon_backward_recursion():
+    """1-D integrator x+ = x + u on [0, 10) with 10 cells, u in {-1, 0, 1}; safe set
+    shrinking in time: [0, 10) at k = 0, then [2, 8) and [4, 6) at k = 2."""
+    from ddma.symbolic import build_box_abstraction
+
+    def image(lo, hi, u):
+        return lo + u, hi + u
+
+    abst = build_box_abstraction(image, Box([0.0], [10.0]), np.array([[-1.0], [0.0], [1.0]]), (10,))
+    centres = np.arange(10) + 0.5
+    safe = np.array(
+        [np.ones(10, bool), (centres > 2) & (centres < 8), (centres > 4) & (centres < 6)]
+    )
+    hc = safety_horizon(abst, safe)
+    # cells meeting the box image include touching neighbours (closed cells), so a cell
+    # survives one step only if all neighbours within one cell are good
+    assert hc.domains[2].tolist() == safe[2].tolist()
+    assert hc.horizon == 2
+    for q in np.flatnonzero(hc.domains[0]):
+        for p in hc.allowed_inputs(q, 0):
+            nxt = abst.successor_cells(q, p)
+            assert np.all(hc.domains[1][nxt])
+    assert hc.allowed_inputs(0, 5).size == 0
+
+
+def test_reduced_controller_is_sound_on_the_plant(bas):
+    from ddma.comparison._reduced_control import closed_loop
+
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    safe = bas.spec.sets["safe_output"]
+    res = control_through_reduction(
+        s, X0, U, W, safe, 6, order=2, cells=(40, 40), inputs=np.linspace(15, 22, 8)[:, None]
+    )
+    assert res.guarantee.status == "new_unproven"  # cites R-0036 (new, reviewed)
+    rng = np.random.default_rng(3)
+    pts = rng.uniform(X0.lo, X0.hi, (300, 7))
+    cert = res.certified(pts)
+    assert 0.2 < cert.mean() < 1.0
+    ctrl = res.controller
+    assert not ctrl.measures_plant
+    for x0 in pts[cert][:40]:
+        ys = closed_loop(s, ctrl, x0, W, 6, rng)
+        assert ys is not None and np.all(ys >= safe.lo) and np.all(ys <= safe.hi)
+    assert ctrl.start(pts[~cert][0]) is None
+
+
+def test_full_state_route_runs(bas):
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    res = full_state_horizon(
+        s, X0, U, W, bas.spec.sets["safe_output"], 6, cells=(3, 3, 2, 2, 2, 2, 2),
+        inputs=np.linspace(15, 22, 8)[:, None],
+    )  # fmt: skip
+    assert res.controller.measures_plant
+    assert res.abstraction.n_states == 3 * 3 * 2**5
+    # far too coarse for a 1 degree band: certifies nothing
+    assert not res.certified(X0.lo + 0.5 * (X0.hi - X0.lo)).any()
+
+
+def test_harness_quick(bas):
+    from ddma import comparison as cmp
+
+    names = [m.name for m in cmp.methods("output_safety_control")]
+    assert names == [
+        "ddma.jacobian_image.full_state.horizon",
+        "ddma.reduced_control.bt.k2",
+        "ddma.reduced_control.bt.k3",
+        "ddma.reduced_control.open_loop_exact",
+    ]
+    r = cmp.compare(benchmarks=["bas7_control"], methods=names, raise_errors=True)
+    by = {x.method: x for x in r.runs}
+    assert all(x.status == "ok" for x in r.runs)
+    for x in r.runs:
+        assert x.metrics["violation_rate"] == 0.0 and x.metrics["undefined_rate"] == 0.0
+    assert by["ddma.reduced_control.open_loop_exact"].metrics["certified_fraction"] == 1.0
+    assert by["ddma.reduced_control.bt.k2"].metrics["certified_fraction"] > 0.3
+    assert by["ddma.jacobian_image.full_state.horizon"].metrics["certified_fraction"] == 0.0
