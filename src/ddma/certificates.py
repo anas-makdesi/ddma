@@ -275,7 +275,14 @@ def quadratic_decay_certificate(
     if method == "lyapunov":
         M, info = _lyapunov(A, C, rate, time), {}
     elif method == "sdp":
-        if not sdp_available():
+        if solver is not None:
+            try:
+                import cvxpy as cp
+            except ImportError as exc:
+                raise ImportError("method='sdp' needs CVXPY: pip install ddma[sdp]") from exc
+            if solver.upper() not in cp.installed_solvers():
+                raise ImportError(f"SDP solver {solver!r} is not installed for CVXPY")
+        elif not sdp_available():
             raise ImportError(
                 "method='sdp' needs CVXPY with Clarabel or SCS: pip install ddma[sdp]"
             )

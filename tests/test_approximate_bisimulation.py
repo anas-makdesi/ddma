@@ -183,3 +183,11 @@ def test_paper_setting_only_is_published():
     ab = approximate_bisimulation(s1, s2, matching="same_input")
     assert not ab.is_projection()
     assert ab.as_abstraction().guarantee.status == "new_unproven"
+
+
+def test_rates_array_and_pairing_with_x2():
+    s = _random_dt(seed=3, n=4)
+    proj, ab = projection_bisimulation(s, 2, basis="modal", rates=np.linspace(0.9, 0.99, 3))
+    assert np.isfinite(ab.delta)
+    with pytest.raises(ValueError):
+        approximate_bisimulation(s, proj.reduced, pairing=proj.H, X2=Box([-1, -1], [1, 1]))

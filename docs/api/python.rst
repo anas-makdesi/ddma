@@ -255,7 +255,7 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autofunction:: ddma.reduction.hankel_singular_values
 
 Approximate bisimulation by bisimulation functions (``ddma.approximate_bisimulation``)
-------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------
 
 Truncated quadratic bisimulation functions of constrained linear systems, the precision game
 and projections (Girard and Pappas 2007; R-0040); see :doc:`../methods/girard2007constrained`.

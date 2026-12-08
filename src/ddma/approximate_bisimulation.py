@@ -21,7 +21,7 @@ time of the matched transitions (Thm. 2.5; with a shared input, at all times), s
 conversely.
 
 Method (continuous time; `girard2007constrained` Thm. 4.6, Thm. 2.9, Thm. 5.3, Alg. 5.4)
--------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------
 
 Joint state :math:`z = (x_1, x_2)`, :math:`A = \\operatorname{diag}(A_1, A_2)`,
 :math:`C = [C_1, -C_2]`. The **truncated quadratic** function
@@ -567,7 +567,7 @@ class ApproximateBisimulation:
             RelationHolds(relation),
             assumptions=assumptions,
             sources=sources,
-            results=("R-0040",) if continuous else (),
+            results=("R-0040",),
             status=status,
             note=note,
         )
@@ -583,7 +583,11 @@ class ApproximateBisimulation:
         )
         method = Method(
             "ddma.approximate_bisimulation",
-            sources=(Citation(GP07, "Alg. 5.4" if same else "Thm. 4.6, Thm. 2.9"),),
+            sources=(
+                Citation(
+                    GP07, "Alg. 5.4" if same and self.is_projection() else "Thm. 4.6, Thm. 2.9"
+                ),
+            ),
             parameters={
                 "rate": bf.certificate.rate,
                 "method": self.method,
@@ -673,6 +677,9 @@ def approximate_bisimulation(
     X1 = _box(sys1.initial if X1 is None else X1, "X1")
     if pairing is None:
         X2 = _box(sys2.initial if X2 is None else X2, "X2")
+    elif X2 is not None:
+        raise ValueError("give X2 or pairing, not both: with a pairing H the initial set of "
+                         "sys2 is H X1")  # fmt: skip
     A, C, P1, P2 = _joint(sys1, sys2)
     time = _time(sys1)
     m = _stability_margin(A, time)
@@ -681,7 +688,12 @@ def approximate_bisimulation(
             "both systems must be asymptotically stable (girard2007constrained Sec. 4.1-4.2; "
             "the unstable case of Sec. 4.3 is not implemented)"
         )
-    candidates = [rate] if rate is not None else (rates or _rates(A, time))
+    if rate is not None:
+        candidates = [rate]
+    else:
+        candidates = list(np.atleast_1d(_rates(A, time) if rates is None else rates))
+        if not candidates:
+            raise ValueError("rates is empty")
     best, tried = None, []
     for r in candidates:
         obj = objective
@@ -803,6 +815,8 @@ def _modal_H(A, B, C, order, time):
     A complex pair is kept whole."""
     A = np.asarray(A, float)
     w, V = np.linalg.eig(A)
+    if np.linalg.cond(V) > 1e10:
+        raise ValueError("A is not (numerically) diagonalisable: no spectral projection")
     Vinv = np.linalg.inv(V)
     d = np.abs(w.real) if time == "continuous" else 1.0 - np.abs(w)
     score = np.linalg.norm(np.asarray(C) @ V, axis=0) * np.linalg.norm(Vinv @ np.asarray(B), axis=1)
