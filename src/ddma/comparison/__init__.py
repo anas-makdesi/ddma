@@ -48,6 +48,7 @@ from . import (  # noqa: F401
     _reach_growth,
     _reach_methods,
     _tasks,
+    _verification,
 )
 from ._core import (
     ACCESS,

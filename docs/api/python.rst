@@ -172,6 +172,16 @@ data-driven methods; see :doc:`../methods/bound-estimators`.
 .. autofunction:: ddma.bound_estimators.matching_pairs
 .. autofunction:: ddma.bound_estimators.near_pairs
 
+Output ranges of linear systems (``ddma.reachability``)
+--------------------------------------------------------
+
+.. automodule:: ddma.reachability
+   :no-members:
+
+.. autofunction:: ddma.reachability.linear_output_range
+.. autoclass:: ddma.reachability.OutputRange
+   :members:
+
 Reduced-order models (``ddma.reduction``)
 -----------------------------------------
 
@@ -185,6 +195,7 @@ et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 .. autoclass:: ddma.reduction.BalancedTruncation
    :members: pairing, error_system, peak_error_bound, as_abstraction, continuous
 .. autofunction:: ddma.reduction.peak_error_bound
+.. autofunction:: ddma.reduction.error_range
 .. autofunction:: ddma.reduction.tran2017_bound
 .. autoclass:: ddma.reduction.PeakErrorBound
 .. autofunction:: ddma.reduction.hankel_singular_values

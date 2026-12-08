@@ -61,6 +61,7 @@ __all__ = [
     "PeakErrorBound",
     "balanced_truncation",
     "peak_error_bound",
+    "error_range",
     "tran2017_bound",
     "hankel_singular_values",
     "BoxImage",
@@ -605,6 +606,33 @@ def peak_error_bound(
         note=note,
         truncation=bt,
     )
+
+
+def error_range(bt: BalancedTruncation, X0=None, U=None, steps: int = 0):
+    """Exact range of the output error :math:`y(t) - y_r(t)` at each step
+    :math:`t = 0, \\dots,` ``steps`` of a discrete-time truncation, over every initial state
+    :math:`x(0) \\in X_0` (with :math:`x_r(0) = W^\\top x(0)`) and every input sequence with
+    values in ``U`` shared by both systems.
+
+    The error is the output of the error system :math:`(\\bar A, \\bar B, \\bar C)`
+    (:meth:`BalancedTruncation.error_system`) from :math:`z_0 = (x_0; W^\\top x_0)`, so its
+    range is :func:`ddma.reachability.linear_output_range` of that system with the initial
+    set :math:`(I; W^\\top) X_0` ([leguernic2010reachability], Props. 1, 2 and 4). Returns
+    ``(lo, hi)``, each ``(steps + 1, p)``, both attained. Unlike
+    :func:`peak_error_bound` it holds only up to ``steps`` (no tail), and is per step, so it
+    is tighter on a finite horizon; it costs ``steps`` products with the
+    :math:`(n + k)`-state error system. ``X0`` and ``U`` default as in
+    :func:`peak_error_bound`.
+    """
+    from .reachability import linear_output_range
+
+    if bt.continuous:
+        raise ValueError("error_range is for discrete time; discretise the system first")
+    X0, U = _boxes(bt, X0, U)
+    Ab, Bb, Cb = bt.error_system()
+    n = bt.concrete.A.shape[0]
+    M = np.vstack([np.eye(n), bt.W.T])
+    return linear_output_range(Ab, Bb, Cb, X0, U, int(steps), T=M)
 
 
 def tran2017_bound(bt: BalancedTruncation, X0=None, U=None) -> PeakErrorBound:

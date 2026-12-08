@@ -29,6 +29,7 @@ for every method, from the result's capabilities only:
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
 | `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
 | `reach_avoid` | `contains(x)`, `safe_input(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target` |
+| `output_verification` | `output_bounds()`, optionally `attained_bounds()` | `decided`, `proved_safe`, `proved_unsafe`, `looseness`, `bound_violation`, `wrong_verdict` |
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
@@ -41,6 +42,23 @@ method or task sees it (input and disturbance held constant over a period; class
 Runge-Kutta steps unless the entry registers its own sampler with `register_sampler`), so
 the one-step checks test the sampled system, not the behaviour between samples. A result without the task's capabilities is reported without the task's metrics,
 with a note.
+
+**Output verification (model-reduction track).** Entries with an output-safety
+specification (`spec.kind == "output_safety"`, a box `safe_output` in the output space and a
+`horizon`): does the output stay safe for every initial state in $X_0$ and every input
+sequence in $U$ (the inputs are not chosen)? A method returns a
+`ddma.reachability.OutputRange`: outer bounds on the outputs at each step and, optionally,
+values some run is known to reach. The harness calls the instance *proved safe* when the outer
+bounds stay in the safe box, *proved unsafe* when an attained value leaves it, and undecided
+otherwise (vacuous). For linear entries it computes the exact range itself (support functions,
+Le Guernic and Girard 2010, Props. 1, 2, 4; not shown to methods): `wrong_verdict` and
+`bound_violation` (exact range outside the outer bounds, or attained values beyond it) refute
+a run, and `looseness` (summed widths over the exact ones) measures tightness. Entries: the
+ARCH-COMP 2018 building and ISS instances (`building_bds01`, `building_bdu01`, `iss_iss01`,
+`iss_isu01`), sampled exactly at 0.01 s (sampling instants only, inputs held over a period:
+weaker than the source's continuous-time instance). Methods: the exact full-order range
+(reference) and balanced truncation at orders 10-40 with two error bounds; results on the
+method page {doc}`../methods/tran2017order`.
 
 **Reach-avoid.** `winning_fraction` is the share of the free states ($X$ minus the avoid
 set) in the result's set; `initial_states_won` the share of the source's initial states in
