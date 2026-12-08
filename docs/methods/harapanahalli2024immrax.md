@@ -126,9 +126,12 @@ give $f(x, u, w) \in [f](\cdot)$, the next abstract state (Def. 3, inclusion pro
 
 The source states Prop. 1 in discrete time without disturbance. With a disturbance set
 (the alternating simulation then quantifies over $w$ on the concrete side), or for the
-continuous-time embedding sampled at $\tau$ with inputs held constant, ddma marks the relation
-*new, unproven* (**R-0034**). It is the same one-step argument with Jafarpour et al.'s Prop. 5
-in place of Def. 3; a proof note is planned.
+continuous-time embedding sampled at $\tau$ with inputs held constant, the relation is
+ddma's own result **R-0034** (new, reviewed 2026-12-08; proof in ddma's private theory notes).
+In continuous time it assumes $f$ locally Lipschitz: Jafarpour et al.'s Prop. 5 states no
+well-posedness hypothesis, and without one the containment can fail (for
+$f(x) = \sqrt{|x|}$ the embedding solution $(0, 0)$ misses the trajectory $x(t) = t^2/4$;
+literature errata 56).
 
 **Invariant boxes** [elementary, from Def. 3 of `makdesi2026embeddings`]: if
 $[f]([\underline x, \overline x], [\underline u, \overline u], W) \subseteq [\underline x,
@@ -182,7 +185,7 @@ Deterministic (confidence 1). The claims:
 - {class}`~ddma.core.ModelContainment` for one step of the embedding
   ({meth}`ddma.embedding.EmbeddingSystem.containment_guarantee`);
 - {class}`~ddma.core.RelationHolds` for the alternating simulation of `as_abstraction`
-  (published in discrete time without disturbance, otherwise new, unproven R-0034);
+  (published in discrete time without disturbance, otherwise new, reviewed R-0034);
 - for the grid route, a feedback refinement relation and a safety controller
   ({class}`~ddma.core.SpecificationSatisfied`).
 
@@ -277,6 +280,6 @@ Logged in `/mnt/project-files/literature-errata.md` (project folder).
 - A search for invariant boxes of the continuous embedding (e.g. Abate and Coogan 2020) and
   forward-invariance tests (`jafarpour2024interaction`, Sec. V).
 - Neural-network controllers (the source's vehicle example, via CROWN bounds).
-- Proofs of R-0034 and R-0035.
+- Proof of R-0035 (R-0034 is proved and reviewed).
 - The sampling falsifier ({func}`ddma.core.check_relation`) plays only finite abstract
   systems; the relation is tested by Monte Carlo containment instead.

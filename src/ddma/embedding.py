@@ -947,7 +947,8 @@ class EmbeddingSystem:
                     statement=f"the {self.method} integration of the embedding ODE with "
                     f"{self.substeps} steps per tau = {self.tau} gives its exact flow (or an "
                     "outer bound of it); not interval-verified, and intermediate times "
-                    "between integration nodes are not checked against X",
+                    "between integration nodes are not checked against X; f is assumed locally "
+                    "Lipschitz (unique solutions; needed for the containment, R-0034)",
                     origin="given",
                     parameters={"method": self.method, "substeps": self.substeps},
                     certified=False,
@@ -1014,7 +1015,7 @@ class EmbeddingSystem:
         :class:`ddma.core.BoxMembership` and the interface :class:`ddma.core.InputBox`
         ([makdesi2026embeddings], Def. 1, Prop. 1). With a disturbance set or in continuous
         time (sampled at ``tau`` with inputs held constant) the relation is new, unproven
-        (R-0034)."""
+        (R-0034, reviewed; in continuous time it assumes f locally Lipschitz)."""
         out_map = getattr(concrete, "output_map", identity_output)
         if out_map is not identity_output:
             raise ValueError(
