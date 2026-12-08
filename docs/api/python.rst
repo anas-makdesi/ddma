@@ -293,6 +293,31 @@ and projections (Girard and Pappas 2007; R-0040); see :doc:`../methods/girard200
 .. autoclass:: ddma.approximate_bisimulation.LevelSetWitness
    :members: contains
 
+Hierarchical control through approximate simulation (``ddma.hierarchical_control``)
+------------------------------------------------------------------------------------
+
+Simulation functions, linear interfaces and abstraction maps for continuous-time linear
+systems (Girard and Pappas 2009; R-0041); see :doc:`../methods/girard2009hierarchical`.
+
+.. automodule:: ddma.hierarchical_control
+   :no-members:
+
+.. autofunction:: ddma.hierarchical_control.abstract_system
+.. autofunction:: ddma.hierarchical_control.abstraction_map_conditions
+.. autofunction:: ddma.hierarchical_control.invariant_abstraction_map
+.. autofunction:: ddma.hierarchical_control.matching_residuals
+.. autofunction:: ddma.hierarchical_control.simulation_function
+.. autofunction:: ddma.hierarchical_control.simulate
+.. autofunction:: ddma.hierarchical_control.invariant_reduction
+.. autoclass:: ddma.hierarchical_control.HierarchicalDesign
+   :members: as_abstraction
+.. autoclass:: ddma.hierarchical_control.SimulationFunction
+   :members: M, rate, value, gamma, output_bound, input_bound
+.. autoclass:: ddma.hierarchical_control.AbstractionMap
+   :members: invariant, relate, abstract_input
+.. autoclass:: ddma.hierarchical_control.LinearInterface
+   :members: concrete_inputs
+
 Certificates (``ddma.certificates``)
 ------------------------------------
 

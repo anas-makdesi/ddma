@@ -719,16 +719,27 @@ class Interface:
         )
 
 
+def _lifting(model: ReducedModel) -> np.ndarray:
+    """The lifting basis :math:`P` of a reduced model: ``reference["P"]`` when the model
+    gives one (e.g. :func:`ddma.hierarchical_control.invariant_reduction`), else the
+    truncation's :math:`V`."""
+    ref = model.reference or {}
+    if "P" in ref:
+        return np.asarray(ref["P"], float).copy()
+    return model.truncation.V.copy()
+
+
 def balanced_interface(model: ReducedModel, K, Q=None) -> Interface:
-    """The interface of R-0038 for a :func:`balanced_reduction` model: :math:`P = V` (the
-    truncation's lifting basis), :math:`p_0 = x_s` (the reference steady state), :math:`R = I`,
-    :math:`Q` = 0 unless given."""
+    """The interface of R-0038 for a reduced model in deviation coordinates: :math:`P` the
+    lifting basis (:math:`V` of a :func:`balanced_reduction` model, ``reference["P"]`` of
+    another one), :math:`p_0 = x_s` (the reference steady state), :math:`R = I`, :math:`Q` = 0
+    unless given."""
     plant = model.plant
     n, m = plant.B.shape
     r = model.order
     K = np.asarray(K, float).reshape(m, n)
     Q = np.zeros((m, r)) if Q is None else np.asarray(Q, float).reshape(m, r)
-    return Interface(K, Q, np.eye(m), model.truncation.V.copy(), model.reference["x_s"].copy())
+    return Interface(K, Q, np.eye(m), _lifting(model), model.reference["x_s"].copy())
 
 
 def _affine_range(A, B, c, M, m, X0: Box, U: Box, E, W, L, ell, steps: int):
@@ -892,9 +903,12 @@ def control_through_reduction_measured(
     u_ref=None,
     w_ref=None,
     grid_margin: float = 0.05,
+    model: ReducedModel | None = None,
 ) -> ReducedControlResult:
     """Finite-horizon output safety through a reduced model with a measuring interface
-    (R-0038): reduce by :func:`balanced_reduction`, build the interface
+    (R-0038): reduce by :func:`balanced_reduction` (or take ``model``, a
+    :class:`ReducedModel` of ``plant`` of that ``order``, e.g. the invariant-subspace
+    abstraction of :func:`ddma.hierarchical_control.invariant_reduction`), build the interface
     (:func:`balanced_interface`; gain ``K`` or :func:`lqr_gain` with ``lqr_weight``), compute
     the exact per-step ranges of the output error and of the feedback part of the input
     (:func:`interface_ranges`, abstract inputs in ``U``), grid the reduced model on the box hull
@@ -929,7 +943,10 @@ def control_through_reduction_measured(
         W = _box(W, plant.E.shape[1], "W")
         if w_ref is None:
             w_ref = 0.5 * (W.lo + W.hi)
-    model = balanced_reduction(plant, order, u_ref, w_ref)
+    if model is None:
+        model = balanced_reduction(plant, order, u_ref, w_ref)
+    elif model.plant is not plant or model.order != int(order):
+        raise ValueError("model must be a ReducedModel of this plant with this order")
     if K is None:
         K = lqr_gain(plant, lqr_weight)
     itf = balanced_interface(model, K, Q)
@@ -983,7 +1000,8 @@ def control_through_reduction_measured(
         g,
         info={
             "order": order,
-            "hsv": model.truncation.hsv,
+            "hsv": None if model.truncation is None else model.truncation.hsv,
+            "reduction": model.method,
             "cells": cells,
             "K": itf.K,
             "feedback_range": (glo, ghi),

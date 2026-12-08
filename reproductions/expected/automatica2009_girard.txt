@@ -1,0 +1,8 @@
+Sec. 5 robot y''' = u: Thm. 4 with P^T = [I 0 0]: F = [[0.0, 0.0], [0.0, 0.0]], Q = [[0.0, 0.0], [0.0, 0.0]], H = I: True, image of G = R^2 (paper w' = v)
+  general chain (roots -1, -2, -3), lambda = -1: F = lambda I: True, Q = 0: True
+Paper's interface (17), K = [52.0 52.3 13.3], R = 26 fixed: checked M with gamma <= 2.128 from rate 0.750 (gain 2.061); smallest gain 1.477 at rate 1.200
+  same K, Prop. 1 R (lyapunov): gain 0.754 at rate 1.430, R = 34.12; nu for gamma = 0.5: 0.664 (paper 0.235)
+  same K, Prop. 1 R (sdp): gain 0.726 at rate 1.430, R = 35.25; nu for gamma = 0.5: 0.689 (paper 0.235)
+Fig. 2-3 (ddma's polyline, nu = 0.235): max ||y - w|| = 0.119 <= gamma(nu) = 0.484 (paper: bound 0.5, 'quite tight')
+  steady ||y - w|| on a straight leg under (17): |26.0 - 52.3| nu / 52.0 = 0.119 (Fig. 3 of the paper: about 0.3-0.47 on its legs)
+Prop. 2: ||u||_inf <= 418.67; largest input in the run 8.09
