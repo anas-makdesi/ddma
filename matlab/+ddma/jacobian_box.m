@@ -9,7 +9,8 @@ function [ylo, yhi] = jacobian_box(f, A_lo, A_hi, xlo, xhi, u, varargin)
 %   non-degenerate axis of each box, ends included (2: the vertices; 3: also the edge
 %   midpoints and the centre); the growth cone of each point is bounded at the box's
 %   vertices and the best point kept (thesis eqs. (3.10)-(3.11), Prop. 10 with these exact
-%   values as the data). Widened by a relative 1e-12 against rounding. Same as the Python
+%   values as the data). Points shared by neighbouring boxes are evaluated once. Widened
+%   by a relative 1e-12 against rounding. Same as the Python
 %   ddma.jacobian_image.JacobianBoundImage.box_image with final "vertices" (the "lp" final
 %   step is Python only).
 o = ddma.internal.name_values(struct('B_lo', [], 'B_hi', [], 'u_hi', [], 'w_lo', 0, ...
@@ -40,19 +41,31 @@ free = find(any(width > 0, 1));
 if r > 1, t1 = linspace(0, 1, r); else, t1 = 0.5; end
 nf = numel(free);
 pos = max(Jhi, 0); neg = max(-Jlo, 0);
+T = r^nf;
+P = zeros(T * k, d);  % all evaluation points, box by box within each point index
+for c = 0:(T - 1)
+    P(c*k + (1:k), :) = zlo + bsxfun(@times, point_frac(c, free, nf, r, t1, d), width);
+end
+% neighbouring boxes share points (vertices, and face points for r >= 3): evaluate f once
+% per distinct point, then spread the values to every box that uses it (the evaluation-side
+% form of the thesis' grid algorithm, Sec. 2.2.1, Props. 5-6; Sec. 3.1.2, Props. 11-12)
+% (points compared bit for bit, as in Python: -0 and +0 stay apart)
+if ufix
+    U = repmat(u, T, 1);
+    [~, first, back] = unique(bits([P U]), 'rows');
+    F = f(P(first, :), U(first, :));
+else
+    [~, first, back] = unique(bits(P), 'rows');
+    F = f(P(first, 1:n), P(first, n+1:end));
+end
+if ~isequal(size(F), [numel(first) n])
+    error('ddma:jacobian_box', 'f must return one row of n values per input row');
+end
+F = F(back, :);
 up = inf(k, n); dn = -inf(k, n);
-for c = 0:(r^nf - 1)
-    frac = zeros(1, d);
-    idx = c;
-    for j = 1:nf
-        frac(free(nf - j + 1)) = t1(mod(idx, r) + 1);
-        idx = floor(idx / r);
-    end
-    p = zlo + bsxfun(@times, frac, width);
-    if ufix, fp = f(p, u); else, fp = f(p(:, 1:n), p(:, n+1:end)); end
-    if ~isequal(size(fp), [k n])
-        error('ddma:jacobian_box', 'f must return a k x n array');
-    end
+for c = 0:(T - 1)
+    p = P(c*k + (1:k), :);
+    fp = F(c*k + (1:k), :);
     above = zhi - p; below = p - zlo;
     rise = zeros(k, n); fall = rise;
     for i = 1:n
@@ -65,4 +78,19 @@ wl = o.w_lo(:)'; wh = o.w_hi(:)';
 ylo = bsxfun(@plus, dn, wl); yhi = bsxfun(@plus, up, wh);
 ylo = ylo - 1e-12 * (1 + abs(ylo));
 yhi = yhi + 1e-12 * (1 + abs(yhi));
+end
+
+function frac = point_frac(c, free, nf, r, t1, d)
+% position of point c in the box, as fractions of the widths (last free axis fastest)
+frac = zeros(1, d);
+idx = c;
+for j = 1:nf
+    frac(free(nf - j + 1)) = t1(mod(idx, r) + 1);
+    idx = floor(idx / r);
+end
+end
+
+function B = bits(A)
+% the doubles of A as int64 bit patterns (same size)
+B = reshape(typecast(A(:), 'int64'), size(A));
 end

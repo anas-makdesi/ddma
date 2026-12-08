@@ -131,11 +131,20 @@ its image), {class}`~ddma.core.RelationHolds` (feedback refinement) for the abst
 
 ## Complexity
 
-Not stated in the source for this use (derived, new): $r^d$ evaluations of $f$ per box
+Not stated in the source for this use (derived, new): $r^d$ evaluation points per box
 ($d$ non-degenerate coordinates) plus $O(r^d\, n_x d)$ arithmetic; for a grid abstraction
-$|Q|\,|P|$ boxes. Points shared by neighbouring cells are evaluated again (a shared grid
-would need about $(r-1)^{n_x} \prod_j K_j$ evaluations per input). `final="lp"` adds
-$2 n_x$ linear programs ($d + 1$ variables, $2^d$ constraints) per box.
+$|Q|\,|P|$ boxes. Neighbouring cells share points (the vertices, and for $r \ge 3$ the
+points on shared faces). As in Anas's grid algorithm for data (thesis Sec. 2.2.1,
+Props. 5-6, eqs. (2.16)-(2.19); TAC 2024 Sec. II-C, Props. 5-6, eqs. (13)-(16): each data
+point updates only the corners of its own cell, then one sweep spreads the values), ddma
+collects the distinct points first, evaluates $f$ once at each and spreads the values to
+every cell that uses them. On a grid with $K_j$ cells on axis $j$ this is
+$\prod_j ((r-1)K_j + 1)$ evaluations per input point ($\prod_j K_j$ for $r = 1$) instead
+of $r^{n_x} \prod_j K_j$, about $(r/(r-1))^{n_x}$ fewer ($2^{n_x}$ for $r = 2$, $1.5^{n_x}$
+for $r = 3$). The bounds are exactly those of evaluating every box on its own (each box
+sees the same values; tested bit for bit). The gain is in time when $f$ is costly (a
+simulator, an ODE solver); for a cheap closed-form $f$ the cone arithmetic dominates.
+`final="lp"` adds $2 n_x$ linear programs ($d + 1$ variables, $2^d$ constraints) per box.
 
 ## Reproduction
 
@@ -207,6 +216,5 @@ All four are logged in the project's errata of Anas's papers.
   would close most of the gap to the growth-bound reference on the vehicle (research idea,
   not done).
 - MATLAB has the point bound only (no `final="lp"`).
-- A shared evaluation grid would cut the evaluations by about $2^{n_x}$ for $r = 3$.
 - Measurement errors, other relations (approximate (bi)simulation) and continuous-time
   systems directly (here only their sampled maps) are not covered.
