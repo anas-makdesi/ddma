@@ -17,6 +17,7 @@ on:
   workflow_dispatch:
 
 env:
+  DDMA_REQUIRE_TOOLS: "1"  # a missing tool fails the tests instead of skipping them
   CORA_TAG: v2026.1.0
   JULIA_VERSION: "1.11"
 
@@ -61,6 +62,11 @@ jobs:
       - name: CORA
         run: git clone --depth 1 --branch "$CORA_TAG" https://github.com/TUMcps/CORA.git "$DDMA_CORA"
       - run: pip install -e ".[dev]"
+      - name: MATLAB and CORA found
+        run: |
+          which matlab-batch || true
+          matlab-batch "disp(version); addpath(genpath(getenv('DDMA_CORA'))); disp(exist('nonlinearSys', 'class'))"
+          python -c "from ddma.reach_tools import cora; print(cora._matlab_command()); r = cora._batch(\"exit(double(~exist('nonlinearSys', 'class')))\"); print(r.returncode, r.stdout[-2000:], r.stderr[-2000:]); assert cora.cora_available()"
       - name: tests with the real tool
         run: python -m pytest -q -m tools tests/test_reach_tools.py -rs -s -k "cora or not juliareach"
       - name: ARCH-COMP23 Laub-Loomis (all cases)

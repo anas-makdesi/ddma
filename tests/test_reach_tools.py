@@ -7,6 +7,8 @@ Most tests use stand-in sessions (the protocol and the bookkeeping); the tests m
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pytest
 
@@ -257,11 +259,20 @@ def test_harness_with_standin_julia(monkeypatch):
 # ------------------------------------------------------------------ the real tools
 
 tools = pytest.mark.tools
+REQUIRE = os.environ.get("DDMA_REQUIRE_TOOLS") == "1"
+
+
+def _need(tool):
+    ok = cora_available() if tool == "cora" else juliareach_available()
+    if not ok:
+        if REQUIRE:
+            pytest.fail(f"{tool} required (DDMA_REQUIRE_TOOLS=1) but not available")
+        pytest.skip(f"{tool} missing")
 
 
 @tools
-@pytest.mark.skipif(not juliareach_available(), reason="Julia + ReachabilityAnalysis.jl missing")
 def test_juliareach_linear_contains_exact():
+    _need("juliareach")
     o = JuliaReachOracle(LIN, 0.5, ([-0.1], [0.2]), constant_disturbance=True)
     lo = np.array([[0.0], [1.0]])
     hi = lo + 0.5
@@ -274,8 +285,8 @@ def test_juliareach_linear_contains_exact():
 
 
 @tools
-@pytest.mark.skipif(not cora_available(), reason="MATLAB + CORA missing")
 def test_cora_linear_contains_exact():
+    _need("cora")
     o = CORAOracle(LIN, 0.5, ([0.0], [0.0]))
     lo = np.array([[0.0], [1.0]])
     hi = lo + 0.5
@@ -291,8 +302,7 @@ def test_cora_linear_contains_exact():
 @tools
 @pytest.mark.parametrize("tool", ["cora", "juliareach"])
 def test_bicycle_boxes_contain_flow(tool):
-    if not (cora_available() if tool == "cora" else juliareach_available()):
-        pytest.skip(f"{tool} missing")
+    _need(tool)
     from ddma.benchmarks import get, vehicle_maze
 
     sys_ = get("vehicle_reach_course").system
@@ -314,8 +324,7 @@ def test_bicycle_boxes_contain_flow(tool):
 @tools
 @pytest.mark.parametrize("tool", ["cora", "juliareach"])
 def test_harness_real_tool(tool):
-    if not (cora_available() if tool == "cora" else juliareach_available()):
-        pytest.skip(f"{tool} missing")
+    _need(tool)
     from ddma.comparison import Budget, run_method
 
     opts = {
@@ -333,8 +342,7 @@ def test_harness_real_tool(tool):
 def test_archcomp2023_laub_loomis_reproduction(tool):
     """reproductions/archcomp2023_laub_loomis.py, smallest case: the x4 width at t = 20 is
     within a factor 2 of ARCH-COMP23 NLN Table 4."""
-    if not (cora_available() if tool == "cora" else juliareach_available()):
-        pytest.skip(f"{tool} missing")
+    _need(tool)
     import importlib.util
     from pathlib import Path
 

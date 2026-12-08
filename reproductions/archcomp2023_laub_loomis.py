@@ -35,6 +35,7 @@ Needs the tools (see ddma.reach_tools); the workflow outside-tools.yml runs it.
 from __future__ import annotations
 
 import argparse
+import os
 import time
 
 import numpy as np
@@ -53,6 +54,8 @@ TABLE4 = {  # width of x4 in the final enclosure ([geretti2023archcomp], Table 4
     "CORA": {0.01: 0.004, 0.05: 0.047, 0.1: 0.060},
     "JuliaReach": {0.01: 0.0042, 0.05: 0.017, 0.1: 0.033},
 }
+#: with DDMA_REQUIRE_TOOLS=1 a missing tool is a failure (the workflow sets it)
+REQUIRE = os.environ.get("DDMA_REQUIRE_TOOLS") == "1"
 #: accepted ratio ddma / Table 4 (tool versions changed since 2023)
 RATIO = (0.5, 2.0)
 
@@ -111,6 +114,7 @@ def main(argv=None) -> int:
     if a.tool in ("cora", "both"):
         if not cora_available():
             print("CORA: not available (MATLAB + CORA needed); skipped")
+            bad += REQUIRE
         else:
             for W in a.cases:
                 o = CORAOracle(laub_loomis(1.5), T, options=cora_options(W))
@@ -128,6 +132,7 @@ def main(argv=None) -> int:
     if a.tool in ("juliareach", "both"):
         if not juliareach_available():
             print("JuliaReach: not available (Julia + ReachabilityAnalysis.jl needed); skipped")
+            bad += REQUIRE
         else:
             for W in a.cases:
                 for label, c7 in (("package", 1.6), ("spec", 1.5)):

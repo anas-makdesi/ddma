@@ -43,8 +43,9 @@ function one_box(sys, lo, hi, n, tau, alg)
     R = sol[end]
     te = RA.tend(R)
     abs(te - tau) <= 1e-9 * max(1.0, tau) || error("the flowpipe ends at $te, not at $tau")
-    B = overapproximate(R, Hyperrectangle; Δt=RA.TimeInterval(te, te))
-    return low(B)[1:n], high(B)[1:n]
+    # a ReachSet holding the Hyperrectangle of the Taylor model at the time point te
+    B = RA.set(overapproximate(R, Hyperrectangle; Δt=RA.TimeInterval(te, te)))
+    return collect(low(B))[1:n], collect(high(B))[1:n]
 end
 
 function boxes(req)
