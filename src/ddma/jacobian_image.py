@@ -226,7 +226,11 @@ class JacobianBoundImage:
         free = np.flatnonzero(np.any(width > 0, axis=0))
         r = self.points_per_axis
         t1 = np.linspace(0.0, 1.0, r) if r > 1 else np.array([0.5])
-        grid = np.array(np.meshgrid(*([t1] * free.size), indexing="ij")).reshape(free.size, -1).T
+        if free.size:
+            grid = np.array(np.meshgrid(*([t1] * free.size), indexing="ij"))
+            grid = grid.reshape(free.size, -1).T
+        else:  # every box is a point: one evaluation
+            grid = np.zeros((1, 0))
         pos_hi = np.maximum(J_hi, 0.0)  # rise of the upper cone towards the upper end
         neg_lo = np.maximum(-J_lo, 0.0)  # rise of the upper cone towards the lower end
         upper = np.full((k, self.n_x), np.inf)

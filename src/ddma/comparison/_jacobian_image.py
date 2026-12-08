@@ -2,7 +2,8 @@
 comparison harness.
 
 The model-based parent of Anas Makdesi's data-driven bounded-derivative methods: the true
-map evaluated at the vertices of every cell, then the growth cones of the thesis (Sec.
+map evaluated at r^n points of every cell (budget option ``points_per_axis``, default 3 per
+axis: vertices, edge midpoints and centre), then the growth cones of the thesis (Sec.
 3.1.2) with the entry's Jacobian bounds (:mod:`ddma.jacobian_image`).
 
 - ``ddma.jacobian_image.points`` / ``ddma.jacobian_image.lp`` (``model`` task, static
@@ -271,11 +272,18 @@ REACH_COMPLEXITY = Complexity(
 
 
 def _reach_applies(view):
-    from ._reach_growth import _needs_reach
+    from ..core import Box
+    from ._reach_growth import _avoid_boxes
 
-    why = _needs_reach("jacobian")(view)
-    if why:
-        return why
+    # as _reach_growth._needs_reach("jacobian"), without its SciPy gate (no LP here)
+    if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
+        return "needs a reach-avoid specification with a target"
+    if _avoid_boxes(view.spec.sets.get("avoid")) is None:
+        return "needs an avoid set made of boxes"
+    if not isinstance(view.spec.sets["target"], Box):
+        return "needs a box target"
+    if knowledge(view).J_lo is None:
+        return "needs Jacobian bounds (none known for this entry)"
     if knowledge(view).w_lo is None:
         return "needs additive disturbance bounds (in state units)"
     return None

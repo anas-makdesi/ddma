@@ -523,8 +523,9 @@ def build_box_abstraction(
       Thm. 1).
     - ``X``: the state box; ``cells``: cells per axis of a uniform grid on ``X``, or a
       :class:`ddma.RectangularPartition` with any edges whose box is exactly ``X``. (No
-      centred grid as in :func:`build_abstraction`: its cells stick out of ``X``, where
-      ``box_image`` and ``assume_invariant`` need not hold.)
+      centred grid as in :func:`build_abstraction` by default: its cells stick out of ``X``,
+      where ``box_image`` and ``assume_invariant`` need not hold; pass such a partition
+      with ``cells_may_leave_X=True`` when ``box_image`` holds on all its cells.)
     - ``inputs``: the input points (p, m).
     - ``assume_invariant``: the caller knows that every successor of a state of ``X`` lies
       in ``X`` (F maps X into X, as [coogan2015efficient] assumes in Sec. 3.1). Then no

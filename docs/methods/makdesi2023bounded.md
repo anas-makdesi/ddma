@@ -199,7 +199,7 @@ Quick preset (`python -m ddma.comparison`; model track):
 - **TAC 2024 Sec. III-C** (minor): $f^+$ is printed with $-B^+u$ (must be $+B^+u$), and
   $g^\pm$ map into $\overline{\mathbb R}^{n_u}$ where $\overline{\mathbb R}^{n_x}$ is meant.
 
-Both are logged in the project's errata of Anas's papers.
+All four are logged in the project's errata of Anas's papers.
 
 ## Gaps and next steps
 

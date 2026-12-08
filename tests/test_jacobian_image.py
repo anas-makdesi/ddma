@@ -300,3 +300,13 @@ def test_matlab_reference_is_current():
         np.testing.assert_allclose(
             np.asarray(new[key], float), np.asarray(saved[key], float), rtol=1e-12, atol=0
         )
+
+
+def test_point_boxes():
+    """A box of zero width on every axis: one evaluation, the value plus W."""
+    im = JacobianBoundImage(pend, PA_LO, PA_HI, w_lo=-0.01, w_hi=0.02)
+    x = np.array([[0.3, -0.2]])
+    ylo, yhi = im.box_image(x, x, [[0.5]])
+    y = pend(x, np.array([[0.5]]))
+    np.testing.assert_allclose(ylo, y - 0.01, atol=1e-10)
+    np.testing.assert_allclose(yhi, y + 0.02, atol=1e-10)
