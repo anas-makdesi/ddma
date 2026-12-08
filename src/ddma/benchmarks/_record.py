@@ -290,8 +290,8 @@ class Specification:
                 f"got {self.kind!r}"
             )
         object.__setattr__(self, "sets", _frozen(self.sets))
-        if self.horizon is not None and not float(self.horizon) > 0:
-            raise ValueError("horizon must be positive (or None)")
+        if self.horizon is not None and not 0 < float(self.horizon) < float("inf"):
+            raise ValueError("horizon must be positive and finite (or None)")
 
     def temporal(self):
         """This specification as a :class:`ddma.core.TemporalSpecification` over the named

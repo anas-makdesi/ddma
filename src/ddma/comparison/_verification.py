@@ -76,11 +76,12 @@ for _eid in _ARCH:
 
 def horizon_steps(entry) -> int:
     """The horizon of an ``output_safety`` entry (or a method's view of it) in steps: the
-    specification's ``horizon`` divided by the sampling period (rounded), or taken as steps
-    when the system has no period."""
+    specification's ``horizon`` divided by the sampling period, rounded down (with a 1e-9
+    tolerance) so that no checked instant lies after the horizon, or taken as steps when
+    the system has no period."""
     h = float(entry.spec.horizon)
     period = getattr(entry.time if hasattr(entry, "time") else entry.system.time, "period", None)
-    return int(round(h / period)) if period else int(round(h))
+    return int(np.floor(h / period + 1e-9)) if period else int(np.floor(h + 1e-9))
 
 
 # ----------------------------------------------------------------------------- the task
@@ -159,8 +160,11 @@ def _verification_applies(b):
         S = b.sets.get(key)
         if not (isinstance(S, Box) and np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi))):
             return f"needs a bounded box {key}"
-    if not isinstance(b.spec.sets.get("safe_output"), Box):
+    safe = b.spec.sets.get("safe_output")
+    if not isinstance(safe, Box):
         return "needs a box safe_output"
+    if safe.dim != np.asarray(b.system.C).shape[0]:
+        return "safe_output must have one interval per output"
     if b.spec.horizon is None:
         return "needs a specification with a horizon"
     return None
@@ -398,7 +402,7 @@ def _register_bt(order: int, bound_kind: str):
             )
             extra = {"error_bound_steps": bound.steps}
         else:
-            elo, ehi = error_range(bt, X0, U, N)
+            elo, ehi = error_range(bt, X0, U, steps=N)
             deps = (
                 Guarantee(
                     ErrorBound(

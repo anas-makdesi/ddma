@@ -608,7 +608,7 @@ def peak_error_bound(
     )
 
 
-def error_range(bt: BalancedTruncation, X0=None, U=None, steps: int = 0):
+def error_range(bt: BalancedTruncation, X0=None, U=None, *, steps: int):
     """Exact range of the output error :math:`y(t) - y_r(t)` at each step
     :math:`t = 0, \\dots,` ``steps`` of a discrete-time truncation, over every initial state
     :math:`x(0) \\in X_0` (with :math:`x_r(0) = W^\\top x(0)`) and every input sequence with

@@ -87,7 +87,7 @@ def test_error_range_contains_every_error_and_is_attained():
     s = LinearSystem(A=A, B=B, C=C, state_space=Box([-np.inf] * 4, [np.inf] * 4),
                      input_space=U, time=DiscreteTime())  # fmt: skip
     bt = balanced_truncation(s, 2)
-    elo, ehi = error_range(bt, X0, U, 3)
+    elo, ehi = error_range(bt, X0, U, steps=3)
     Ab, Bb, Cb = bt.error_system()
     errs = []
     for x0 in itertools.product(*zip(X0.lo, X0.hi)):
@@ -123,8 +123,9 @@ def test_zoh_matches_integration():
 
 def test_specification_horizon():
     assert Specification("safety", {}).horizon is None
-    with pytest.raises(ValueError, match="horizon"):
-        Specification("safety", {}, horizon=0.0)
+    for bad in (0.0, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="horizon"):
+            Specification("safety", {}, horizon=bad)
 
 
 @pytest.mark.parametrize("bid", ARCH)
@@ -135,6 +136,9 @@ def test_arch_entries(bid):
     sb = cmp.sampled_entry(b)
     assert isinstance(sb.system, LinearSystem) and sb.system.time.period == 0.01
     assert horizon_steps(sb) == 2000
+    # a period that does not divide the horizon: no instant after 20 s is checked
+    sb3 = cmp.sampled_entry(b, cmp.Budget(options={"tau": 0.03}))
+    assert horizon_steps(sb3) == 666
 
 
 def test_arch_exact_verdicts_and_crosscheck():
