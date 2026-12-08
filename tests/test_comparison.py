@@ -147,6 +147,10 @@ OK_RUNS = {
     # outside-tools.yml runs them on a small grid (tests/test_reach_tools.py)
     "ddma.reach_tools.cora.reach": 0,
     "ddma.reach_tools.juliareach.reach": 0,
+    # grid-free tubes on the verification entries: the tools are missing in the main CI;
+    # outside-tools.yml runs them (reproductions/archcomp_linear_tubes.py)
+    "ddma.reach_tools.cora.tube": 0,
+    "ddma.reach_tools.juliareach.tube": 0,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
     "ddma.symbolic.growth_bound": 1,
