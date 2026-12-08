@@ -257,9 +257,29 @@ class GridAbstraction:
     hull contains every successor [elementary]) and ``parts_first``/``parts_last``
     (n_q, p, L, n) the index box of each part; :meth:`successor_cells` and
     :meth:`n_transitions` use the exact union.
+
+    This is the one grid-abstraction class of ddma: the data-driven grid abstractions
+    :class:`ddma.growth_bound.GrowthBoundAbstraction` (Ajeleye et al. 2023) and
+    :class:`ddma.scenario_growth.ScenarioGrowthAbstraction` (Kazemi et al. 2024) are
+    subclasses that add their fitted data and their own :attr:`guarantee`; they keep their
+    per-pair radii and centre successors (n_q, p, n) under their own names (``reach``,
+    ``center_succ`` / ``nominal_succ``), so ``radius`` and ``centre_successors`` stay
+    ``None`` there and keep the shape (p, n) and (n_q, p, n) wherever they are set. ``time``
+    is the sampling period when the builder knows it (the data-driven subclasses), else
+    ``None`` (the default time domain of :class:`ddma.core.GridFiniteSystem`).
     """
 
     lazy = False
+    # defaults that subclasses (dataclasses with their own fields) may leave unset
+    radius = None
+    centre_successors = None
+    parts_first = None
+    parts_last = None
+    time = None
+    assumption = None
+    how = ""
+    _sources = None
+    _note = None
 
     def __init__(
         self,
@@ -289,6 +309,28 @@ class GridAbstraction:
         self._sources = sources
         self._note = note
         self.parts_first, self.parts_last = parts_first, parts_last
+
+    @property
+    def relation(self):
+        """The feedback refinement relation :math:`R = \\{(x, q) : x \\in X_q\\}` from the
+        sampled system to the abstraction (concrete system on the left; abstract input
+        ``p`` answered by the input point :math:`u_p`; no output condition,
+        [reissig2017feedback] Def. V.2)."""
+        return self._relation
+
+    def finite_system(self):
+        """The abstraction as a :class:`ddma.core.GridFiniteSystem` (one abstract step per
+        sampling period when ``time`` is set)."""
+        from .core.systems import GridFiniteSystem
+
+        if self.time is None:
+            return GridFiniteSystem(abstraction=self)
+        return GridFiniteSystem(abstraction=self, time=self.time)
+
+    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
+        """Flat mask of the state cells contained in the box ``[box_lo, box_hi]``."""
+        lo, hi = self.X.cell_boxes(np.arange(self.n_states))
+        return np.all((lo >= np.asarray(box_lo, float)) & (hi <= np.asarray(box_hi, float)), axis=1)
 
     @property
     def n_states(self) -> int:
@@ -348,7 +390,7 @@ class GridAbstraction:
                 "error the growth bound absorbs)"
             )
         return Guarantee(
-            RelationHolds(self._relation),
+            RelationHolds(self.relation),
             (self.assumption,),
             sources=sources,
             note=f"{self.how}. {note}",
