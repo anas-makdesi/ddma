@@ -26,7 +26,9 @@ function A = build_growth_bound_abstraction(simulate, Xedges, inputs, w_bar, tau
 %   plus theta (nQ x nP x n x n), reach, center_succ (nQ x nP x n), tau, w_bar, lipschitz,
 %   bias, n_samples (= k^n, excluding the centre trajectory), n_transitions, time
 %   (ddma.discrete_time(tau)), guarantee (feedback refinement from the sampled system to
-%   A) and finite_system (struct with handles enabled(q), successors(q, p), 1-based).
+%   A), finite_system (struct with handles enabled(q), successors(q, p), 1-based), and
+%   domain (the enabling box), method_name, method_parameters for the record view
+%   ddma.as_abstraction(A, sys).
 %   Same as the Python ddma.growth_bound.build_growth_bound_abstraction (cells there are
 %   numbered in C order).
 o = ddma.internal.name_values(struct('bias', 'corrected', 'random', false, ...
@@ -97,6 +99,10 @@ A.n_samples = k ^ n;
 cnt = prod(double(last - first + 1), 3);
 A.n_transitions = sum(cnt(enabled));
 A.time = ddma.discrete_time(double(tau));
+A.domain = ddma.box(lo_all, hi_all);
+A.method_name = 'ddma.growth_bound';
+A.method_parameters = struct('cells', shX, 'n_inputs', nP, 'tau', A.tau, 'w_bar', w_bar, ...
+    'bias', o.bias, 'n_samples', A.n_samples, 'centre_samples', A.centre_samples);
 A.guarantee = growth_guarantee(A);
 A.finite_system = struct('type', 'grid_finite_system', 'time', A.time, ...
     'enabled', @(q) find(enabled(q, :)), ...
@@ -110,7 +116,7 @@ function g = growth_guarantee(A)
 % (proof reviewed, not published), so its status is 'new_unproven'.
 lam = ddma.assumption('disturbance_bounds', 'statement', 'w(t) in [-w_bar, w_bar] for all t', ...
                       'parameters', struct('w_bar', A.w_bar));
-claim = ddma.claim('relation_holds', 'relation', 'feedback_refinement');
+claim = ddma.claim('relation_holds', 'relation', 'feedback_refinement', 'left', 'concrete');
 as = {A.lipschitz.assumption, lam};
 if strcmp(A.bias, 'paper')
     note = ['Thm. 2 of the source rests on Lemma 1 (||Theta|| <= L_x), which the ' ...
