@@ -15,7 +15,8 @@ The sources compute a box that contains the reachable set of a box of initial st
 **successor oracle**: a map $(\underline x, \overline x, u) \mapsto [\underline y,
 \overline y]$ with a stated assumption, from which {func}`ddma.oracles.build_oracle_abstraction`
 builds a grid abstraction (the book's Ch. 10, eq. (10.2)). The same protocol is meant for
-outside reachability tools (CORA, JuliaReach: catalogue #17, not implemented yet).
+outside reachability tools (CORA, JuliaReach: catalogue #17,
+[outside reachability tools](outside-reachability-tools.md)).
 
 Relation to Anas Makdesi's methods: the discrete-time mixed-monotone method with Jacobian
 bounds is the model-based parent of the bounded-derivative models (TAC 2024, thesis Ch. 3):

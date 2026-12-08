@@ -1,0 +1,122 @@
+# Outside reachability tools as successor oracles (CORA, JuliaReach)
+
+**Sources:** `althoff2015introduction` (CORA toolbox), `althoff2008reachability` (conservative
+linearization, CDC 2008; read through a text reader: Secs. II-IV, Prop. 1),
+`wetzlinger2021adaptive` (adaptive tuning, CORA's `lin-adaptive` / `poly-adaptive`; not
+re-read), `bogomolov2019juliareach` (JuliaReach toolbox), `benet2019taylormodels`
+(TaylorModels.jl, validated solutions of ODEs with Taylor models), `geretti2023archcomp`
+(ARCH-COMP23 nonlinear report, Sec. 3.4 and Table 4, read through a text reader) and the
+tools' own code (CORA v2026.1.0, ReachabilityAnalysis.jl 0.33, JuliaReach's ARCH2023
+package `juliareach2023archre`). The two toolbox papers were not re-read for ddma; they are
+cited for the toolboxes, not for statements. **Code:** {mod}`ddma.reach_tools`; comparison
+methods `ddma.reach_tools.cora.reach` and `ddma.reach_tools.juliareach.reach` (model track,
+reach-avoid); reproduction `reproductions/archcomp2023_laub_loomis.py`; workflow
+`.github/workflows/outside-tools.yml` (the only place the real tools run in CI).
+
+CORA and JuliaReach compute sets that contain the reachable set of a continuous-time system
+from a set of initial states. ddma uses them as **successor oracles** (the protocol of
+{mod}`ddma.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
+cell $[\underline x, \overline x]$ and an input point $u$ held over one period $\tau$, the
+tool's set at the time point $\tau$ is replaced by its box hull. The oracle then gives a grid
+abstraction like every other box-image method.
+
+## System class
+
+Continuous time, $\dot x = f(x, u, w)$, $x \in \mathbb R^{n_x}$, the input $u$ a point held
+constant over $[0, \tau]$, the disturbance $w$ in a box $W$. $f$ is given as expressions
+({class}`~ddma.reach_tools.VectorFieldExpression`: $+, -, \times, /$, powers, $\sin, \cos,
+\tan, \exp, \log, \sqrt{\cdot}, \arctan, \tanh, \sinh, \cosh$), because the tools need it in
+their own language; ddma checks the expressions against the system's Python vector field at
+random points before a run ({func}`~ddma.reach_tools.oracle_from_system`). The tools need $f$
+smooth enough for their method (CORA's linearization: twice differentiable for the Lagrange
+remainder of `tensorOrder = 2`; TMJets: analytic functions of the listed kinds).
+
+Which disturbance signals a box covers depends on the tool:
+
+- **CORA**: $w$ enters as CORA's time-varying uncertain input. The method's source assumes
+  input signals that are Lipschitz continuous in time with values in the input set
+  (`althoff2008reachability`, Sec. II); constant signals are included.
+- **JuliaReach (TMJets)**: TMJets has no time-varying inputs for nonlinear systems. ddma
+  appends $u$ and $w$ to the state with derivative zero (the usual JuliaReach treatment of
+  uncertain parameters), so the box covers every **constant** $w \in W$ on $[0, \tau]$ only.
+  With a nondegenerate $W$ the oracle's assumption is therefore *uncertified*, unless the
+  caller states that the disturbance is constant over each period
+  (`constant_disturbance=True`). ddma's sampled systems
+  ({meth}`~ddma.core.ContinuousTimeSystem.discretize`, the harness's sampled entries) hold
+  $w$ constant, so in the harness the statement is true.
+
+## Abstraction and relation
+
+As for every oracle ({func}`ddma.oracles.build_oracle_abstraction`): on a grid of closed
+cells $q$ and input points $p$, the successors of $(q, p)$ are the cells that meet the
+oracle's box; a pair whose box leaves $X$ is disabled. If the box contains $x(\tau)$ for all
+$x(0) \in q$ and the covered disturbances, "$x$ lies in $q$" is a feedback refinement
+relation from the time-$\tau$ sampled system to the abstraction (`reissig2017feedback`,
+Def. V.2; for any box over-approximation the argument of Thm. VIII.4 holds [elementary];
+`meyer2021interval`, Sec. 10.1, eq. (10.2)). A pair the tool cannot finish (an error, a step
+limit, a flowpipe that does not reach $\tau$) gets the box $\mathbb R^{n_x}$, so it is
+disabled and nothing is claimed for it; the run counts such pairs (`tool_failures`).
+{func}`~ddma.reach_tools.abstraction_from_system` takes the core continuous-time record and
+returns the {class}`~ddma.symbolic.GridAbstraction` related to `system.discretize(tau)`;
+its `as_abstraction()` is the core {class}`~ddma.core.Abstraction` record (relation
+`feedback_refinement`).
+
+## Guarantee type
+
+Deterministic (model containment of each box, then the feedback refinement relation),
+**conditional on the tool**: ddma does not check the tools' sets. The assumption
+`outside_tool_reachability` records the tool, its settings and the disturbance class covered.
+Both tools are meant to be sound over-approximations: CORA encloses the linearization error
+by a Lagrange remainder (`althoff2008reachability`, Prop. 1 and Sec. IV-A); TMJets
+integrates with Taylor models and interval remainders (`benet2019taylormodels`). Floating
+point is whatever the tool does (ddma does not check whether a tool rounds outward). The
+assumption is certified
+for CORA and for JuliaReach without disturbance or with `constant_disturbance=True`.
+
+## Complexity
+
+One reachability problem of the tool per (cell, input point): $O(|Q|\,|P|)$ tool calls,
+each with the tool's own cost (time steps, Taylor and zonotope orders, $n_x + n_u + n_w$
+variables for TMJets), plus a one-off start (Julia compiles the vector field; CORA derives
+it symbolically). The harness therefore limits the pairs (`max_pairs`, default 2,000).
+With `matlab -batch` (no MATLAB Engine) MATLAB starts once per input point.
+
+## Reproduction of the reported results
+
+`reproductions/archcomp2023_laub_loomis.py`: the Laub-Loomis benchmark LALO20 of the
+ARCH-COMP23 nonlinear category (`geretti2023archcomp`, Sec. 3.4): 7 states, initial box of
+half-width $W \in \{0.01, 0.05, 0.1\}$, horizon 20. Table 4 reports the width of $x_4$ in the
+final enclosure: CORA 0.004, 0.047, 0.060; JuliaReach 0.0042, 0.017, 0.033. ddma calls each
+oracle once (the initial box, $\tau = 20$) with the tools' settings of the report and of their
+own ARCH23 scripts and compares within a factor 2 (tool versions changed since 2023).
+JuliaReach's script measures the box of the last reach set (a short time interval ending at
+20), ddma the time point 20.
+
+Results: run by the workflow `outside-tools.yml` (see the PR that added this page for the
+numbers of the first run).
+
+## Comparison (harness)
+
+`ddma.reach_tools.cora.reach` and `ddma.reach_tools.juliareach.reach` run on the bicycle
+entries (the vector field of `ddma.benchmarks.vehicle_maze` is known as expressions), on the
+grid and input points of `ddma.symbolic.flow_bound` and the continuous-time TIRA methods,
+then the reach-avoid fixed point. The quick preset's grids exceed the pair limit, so in CI
+the methods are reported as not applicable; the workflow runs them on a 5 x 5 x 4 grid of the
+small course. Larger runs belong to the comparison phase (long runs on Anas's Mac).
+
+## Known issues
+
+- JuliaReach's ARCH-COMP packages (2020-2024) use $\dot x_7 = 1.8 x_6 - 1.6 x_2 x_7$; the
+  benchmark (report Sec. 3.4.1) and CORA have $1.5\,x_2 x_7$. The reproduction runs both
+  (literature errata 68).
+- TMJets covers constant disturbances only (above).
+- The source of CORA's nonlinear method assumes Lipschitz-continuous input signals; a
+  measurable disturbance signal is not covered by the cited statement.
+
+## Not implemented yet
+
+- CORA's and JuliaReach's linear-system methods (zonotope propagation, support functions),
+  discrete-time systems, hybrid systems; other set representations than the box hull (the
+  oracle protocol allows unions of boxes).
+- Expressions for the other continuous-time entries (only the bicycle so far).
+- MATLAB parity: a MATLAB-side `ddma` oracle that calls CORA directly.
