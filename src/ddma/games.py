@@ -299,7 +299,10 @@ def solve_emerson_lei(arena: Arena, acc: Acceptance, backend: str = "auto") -> G
     for i in acc.sets():
         used |= 1 << i
     tree = zielonka_tree(acc, used)
-    if backend != "numpy" and _core is not None:
+    small = max(arena.n_vertices, arena.n_edges) < 2**31 - 1  # the kernel's 32-bit ids
+    if backend == "cpp" and not small:
+        raise ValueError("the compiled solver takes fewer than 2^31 - 1 vertices and edges")
+    if backend != "numpy" and _core is not None and small:
         return _solve_cpp(arena, used, tree)
     n = arena.n_vertices
     vmask = np.ones(n, bool)
@@ -348,9 +351,24 @@ def _flatten_tree(tree: ZielonkaNode):
     return colours, winner, child_ptr, child_idx
 
 
+def _compact_bits(x, bits):
+    """Move bit ``bits[j]`` of ``x`` (uint64 array) to bit j; other bits are dropped."""
+    out = np.zeros_like(x)
+    for j, b in enumerate(bits):
+        out |= ((x >> np.uint64(b)) & np.uint64(1)) << np.uint64(j)
+    return out
+
+
 def _solve_cpp(arena: Arena, used: int, tree: ZielonkaNode) -> GameSolution:
+    colours, winner, child_ptr, child_idx = _flatten_tree(tree)
+    edge_colours = arena.colours
+    if used >> 32:  # the kernel stores 32 colour bits: renumber the used sets 0, 1, ...
+        bits = [i for i in range(64) if used >> i & 1]
+        edge_colours = _compact_bits(arena.colours, bits)
+        colours = _compact_bits(colours, bits)
+        used = (1 << len(bits)) - 1
     win, s0, s1 = _core.solve_emerson_lei(
-        arena.owner, arena.src, arena.dst, arena.colours, used, *_flatten_tree(tree)
+        arena.owner, arena.src, arena.dst, edge_colours, used, colours, winner, child_ptr, child_idx
     )
     win0 = win == 0
     win1 = win == 1

@@ -91,7 +91,7 @@ def el_rows(family, name, arena, acc, ref_win0=None, note=lambda sol: ""):
     when the kernel is not installed)."""
     from ddma import games
 
-    sol_np, t_np = timed(solve_emerson_lei, arena, acc, backend="numpy")
+    sol_np, t_np = timed(solve_emerson_lei, arena, acc, backend="numpy", repeat=3)
     agrees = ref_win0 is None or np.array_equal(sol_np.win0[: ref_win0.size], ref_win0)
     row(family, name, "ddma.el numpy", t_np, arena.n_vertices, arena.n_edges, agrees, note(sol_np))
     if games._core is None:

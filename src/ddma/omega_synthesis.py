@@ -153,6 +153,10 @@ def product_game(
     propositions than the automaton uses). ``input_labels``: mapping name -> bool array
     (n_inputs,), the input propositions. ``backend``: "auto", "cpp" or "numpy" (how successor
     boxes are listed; the game is the same)."""
+    if backend not in ("auto", "cpp", "numpy"):
+        raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
+    if backend == "cpp" and _core is None:
+        raise RuntimeError("compiled kernel ddma._core is not installed")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     _check_automaton(automaton, labels, input_labels)
     n_q, n_p = abst.enabled.shape

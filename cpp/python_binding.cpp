@@ -173,12 +173,15 @@ static py::tuple box_cells(py::array first, py::array last, arru8 en, shape_t sh
   py::array src_l = parts ? parts_last.cast<py::array>() : last;
   return dispatch(src_f, src_l, [&](auto& fa, auto& la) {
     using T = typename std::remove_reference_t<decltype(fa)>::value_type;
+    if (en.ndim() != 2) throw std::invalid_argument("enabled must be (nq, np)");
     const std::ptrdiff_t nq = en.shape(0), np_ = en.shape(1);
     const std::ptrdiff_t nd = std::ptrdiff_t(shape.size());
-    const std::ptrdiff_t L = parts ? (fa.ndim() == 4 ? fa.shape(2) : -1) : 1;
-    if (en.ndim() != 2 || L < 0 || fa.ndim() != (parts ? 4 : 3) || fa.size() != la.size() ||
-        fa.size() != nq * np_ * L * nd)
-      throw std::invalid_argument("boxes must be (nq, np, n) or parts (nq, np, L, n)");
+    const int k = parts ? 4 : 3;
+    bool ok = fa.ndim() == k && la.ndim() == k;
+    for (int j = 0; ok && j < k; ++j) ok = fa.shape(j) == la.shape(j);
+    ok = ok && fa.shape(0) == nq && fa.shape(1) == np_ && fa.shape(k - 1) == nd;
+    if (!ok) throw std::invalid_argument("boxes must be (nq, np, n) or parts (nq, np, L, n)");
+    const std::ptrdiff_t L = parts ? fa.shape(2) : 1;
     std::vector<std::int64_t> stride(nd, 1);
     for (std::ptrdiff_t j = nd - 2; j >= 0; --j) stride[j] = stride[j + 1] * shape[j + 1];
     const T* F = fa.data();
@@ -627,6 +630,11 @@ static py::tuple solve_emerson_lei_cpp(arr8 owner, arri64 src, arri64 dst, arru6
   const std::int64_t nn = node_colours.size();
   if (nn < 1 || node_winner.size() != nn || child_ptr.size() != nn + 1)
     throw std::invalid_argument("tree arrays have inconsistent sizes");
+  const std::int64_t* cp = child_ptr.data();
+  if (cp[0] != 0 || cp[nn] != child_idx.size())
+    throw std::invalid_argument("child_ptr must run from 0 to the number of children");
+  for (std::int64_t k = 0; k < nn; ++k)
+    if (cp[k + 1] < cp[k]) throw std::invalid_argument("child_ptr must not decrease");
   for (std::int64_t k = 0; k < child_idx.size(); ++k)
     if (child_idx.data()[k] < 0 || child_idx.data()[k] >= nn)
       throw std::invalid_argument("tree child index out of range");

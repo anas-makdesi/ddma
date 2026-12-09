@@ -159,3 +159,45 @@ def test_successor_listing_paths_agree():
         rng.shuffle(idx[ptr[r] : ptr[r + 1]])
     stored.succ_ptr, stored.succ_idx = ptr, idx
     check(stored, om._successors(Rows(stored)))
+
+
+def test_high_colour_numbers():
+    """Conditions on sets numbered 32 and above (the kernel renumbers the used sets)."""
+    rng = np.random.default_rng(11)
+    acc = Acceptance("or", (Acceptance("Inf", set=40), Acceptance("Fin", set=63)))
+    for _ in range(50):
+        n = 40
+        m = 150
+        col = rng.choice(
+            np.array([0, 1 << 40, 1 << 63, (1 << 40) | (1 << 63), 1 << 5], np.uint64), m
+        )
+        arena = Arena(rng.integers(0, 2, n), rng.integers(0, n, m), rng.integers(0, n, m), col)
+        _same(
+            solve_emerson_lei(arena, acc, backend="numpy"),
+            solve_emerson_lei(arena, acc, backend="cpp"),
+        )
+
+
+def test_product_backend_argument():
+    from ddma.omega_synthesis import product_game
+
+    with pytest.raises(ValueError):
+        product_game(None, None, None, backend="cpu")
+
+
+def test_kernel_refuses_bad_tree():
+    from ddma import _core
+
+    z = np.zeros(1, np.int64)
+    with pytest.raises(ValueError):
+        _core.solve_emerson_lei(
+            np.zeros(1, np.int8),
+            z,
+            z,
+            np.zeros(1, np.uint64),
+            1,
+            np.array([1], np.uint64),
+            np.array([0], np.int8),
+            np.array([0, 5]),
+            np.zeros(1, np.int64),
+        )

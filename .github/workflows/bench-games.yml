@@ -12,6 +12,7 @@ on:
     paths:
       - "src/ddma/games.py"
       - "cpp/ddma_games.hpp"
+      - "cpp/ddma_parallel.hpp"
       - "cpp/python_binding.cpp"
       - "src/ddma/omega_synthesis.py"
       - "src/ddma/game_tools/**"
@@ -22,6 +23,7 @@ on:
     paths:
       - "src/ddma/games.py"
       - "cpp/ddma_games.hpp"
+      - "cpp/ddma_parallel.hpp"
       - "cpp/python_binding.cpp"
       - "src/ddma/omega_synthesis.py"
       - "src/ddma/game_tools/**"
