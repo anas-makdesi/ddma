@@ -367,14 +367,18 @@ def _solve_cpp(arena: Arena, used: int, tree: ZielonkaNode) -> GameSolution:
         edge_colours = _compact_bits(arena.colours, bits)
         colours = _compact_bits(colours, bits)
         used = (1 << len(bits)) - 1
-    win, s0, s1 = _core.solve_emerson_lei(
+    win, s0, s1, _build = _core.solve_emerson_lei(
         arena.owner, arena.src, arena.dst, edge_colours, used, colours, winner, child_ptr, child_idx
     )
     win0 = win == 0
     win1 = win == 1
     s0 = np.where(win0 & (arena.owner == 0), s0, -1) if _positional_for(tree, 0) else None
     s1 = np.where(win1 & (arena.owner == 1), s1, -1) if _positional_for(tree, 1) else None
+    _LAST_CPP_BUILD_SECONDS[0] = _build
     return GameSolution(win0, win1, s0, s1, tree)
+
+
+_LAST_CPP_BUILD_SECONDS = [0.0]  # benchmarks: arena-row building time of the last C++ solve
 
 
 def _uses_negation(acc: Acceptance) -> bool:

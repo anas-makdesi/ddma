@@ -11,6 +11,7 @@
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <type_traits>
 
 namespace py = pybind11;
@@ -640,14 +641,17 @@ static py::tuple solve_emerson_lei_cpp(arr8 owner, arri64 src, arri64 dst, arru6
       throw std::invalid_argument("tree child index out of range");
   py::array_t<std::int8_t> win(n);
   py::array_t<std::int64_t> s0(n), s1(n);
+  double build_seconds = 0;
   {
     py::gil_scoped_release release;
+    const auto t0 = std::chrono::steady_clock::now();
     ddma::GameArena A(n, m, owner.data(), src.data(), dst.data(), colours.data(), used);
+    build_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     ddma::ZTree T{node_colours.data(), node_winner.data(), child_ptr.data(), child_idx.data()};
     ddma::EmersonLeiSolver S(A, T);
     S.solve(win.mutable_data(), s0.mutable_data(), s1.mutable_data());
   }
-  return py::make_tuple(win, s0, s1);
+  return py::make_tuple(win, s0, s1, build_seconds);
 }
 
 PYBIND11_MODULE(_core, mod) {
@@ -665,7 +669,7 @@ PYBIND11_MODULE(_core, mod) {
           py::arg("parts_first") = py::none(), py::arg("parts_last") = py::none());
   mod.def("solve_emerson_lei", &solve_emerson_lei_cpp,
           "Emerson-Lei game, McNaughton-Zielonka over the Zielonka tree: (winner, strategy0, "
-          "strategy1)");
+          "strategy1, seconds spent building the arena rows)");
   mod.def("fit_sigma", &fit_sigma, "Fixed-partition simulating map (lower, upper)",
           py::arg("Z"), py::arg("Y"), py::arg("edges"), py::arg("theta"), py::arg("signs"),
           py::arg("single") = false);

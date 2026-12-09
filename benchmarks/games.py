@@ -98,7 +98,18 @@ def el_rows(family, name, arena, acc, ref_win0=None, note=lambda sol: ""):
         return sol_np
     sol, t = timed(solve_emerson_lei, arena, acc, backend="cpp", repeat=3)
     agrees = same_solution(sol, sol_np)
-    row(family, name, "ddma.el cpp", t, arena.n_vertices, arena.n_edges, agrees, note(sol))
+    build = games._LAST_CPP_BUILD_SECONDS[0]
+    extra = f"(arena rows {build:.3f} s, solving {t - build:.3f} s)"
+    row(
+        family,
+        name,
+        "ddma.el cpp",
+        t,
+        arena.n_vertices,
+        arena.n_edges,
+        agrees,
+        f"{note(sol)} {extra}",
+    )
     return sol
 
 
