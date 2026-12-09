@@ -40,8 +40,12 @@ trajectories, :math:`V(F(x, u), F(x', u')) \\le e^{-\\lambda\\tau} V(x, x') +
    \\overline\\alpha^{-1}\\underline\\alpha\\varepsilon\\Big\\}
    \\qquad \\text{(11.32; (11.30) with } \\omega = 0)
 
-then :math:`R_\\varepsilon = \\{(x_{\\tau\\eta}, x_\\tau) : V(x_\\tau, x_{\\tau\\eta}) \\le
-\\underline\\alpha\\varepsilon\\}` is an :math:`\\varepsilon`-approximate alternating
+then the relation
+
+.. math:: R_\\varepsilon = \\{(x_{\\tau\\eta}, x_\\tau) : V(x_\\tau, x_{\\tau\\eta}) \\le
+   \\underline\\alpha\\varepsilon\\}
+
+is an :math:`\\varepsilon`-approximate alternating
 simulation relation from the symbolic model to :math:`S_\\tau(\\Sigma)` (same input on both
 sides), surjective, and an :math:`\\varepsilon`-approximate bisimulation relation when the
 symbolic inputs are an :math:`\\omega`-lattice of constant inputs. The printed (11.30) has
