@@ -137,6 +137,36 @@ Grid-free reach tubes of linear systems (the tools as verifiers); see
    :members: n_sets, covers, at_instants, overall, plus_box
 .. autofunction:: ddma.reach_tools.tubes.tube_session
 
+Outside abstraction tools (``ddma.abstraction_tools``)
+------------------------------------------------------
+
+SCOTS v0.2 through its own files: abstractions and controllers in and out of ddma, SCOTS as
+an outside game solver; see :doc:`../methods/scots`.
+
+.. automodule:: ddma.abstraction_tools.scots
+   :no-members:
+
+.. autoclass:: ddma.abstraction_tools.scots.UniformGrid
+   :members: scots, from_partition, shape, size, partition, points, to_ddma, to_scots
+.. autoclass:: ddma.abstraction_tools.scots.TransitionFunction
+   :members: n_transitions, check, triples, from_triples
+.. autoclass:: ddma.abstraction_tools.scots.WinningDomain
+   :members: mask, allowed
+.. autofunction:: ddma.abstraction_tools.scots.import_abstraction
+.. autofunction:: ddma.abstraction_tools.scots.export_abstraction
+.. autofunction:: ddma.abstraction_tools.scots.solve_with_scots
+.. autofunction:: ddma.abstraction_tools.scots.run_vehicle
+.. autofunction:: ddma.abstraction_tools.scots.build_drivers
+.. autofunction:: ddma.abstraction_tools.scots.driver_path
+.. autofunction:: ddma.abstraction_tools.scots.read_scs
+.. autofunction:: ddma.abstraction_tools.scots.write_scs
+.. autofunction:: ddma.abstraction_tools.scots.read_transition_function
+.. autofunction:: ddma.abstraction_tools.scots.write_transition_function
+.. autofunction:: ddma.abstraction_tools.scots.read_uniform_grid
+.. autofunction:: ddma.abstraction_tools.scots.write_uniform_grid
+.. autofunction:: ddma.abstraction_tools.scots.read_winning_domain
+.. autofunction:: ddma.abstraction_tools.scots.read_controller
+
 Interval reachability and successor oracles (``ddma.interval_reachability``, ``ddma.oracles``)
 ------------------------------------------------------------------------------------------------
 
