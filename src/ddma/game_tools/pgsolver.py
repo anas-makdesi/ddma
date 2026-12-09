@@ -93,8 +93,6 @@ def parity_priorities(acc: Acceptance, colours: int | None = None):
     k = len(chain) - 1
     # depth 0 gets priority b; parity of b matches the root's winner (even <=> player 0)
     b = k + 1 if (k + 1) % 2 == chain[0].winner else k + 2
-    if (b % 2 == 0) != (chain[0].winner == 0):
-        b += 1
     sets = [c.colours for c in chain]
 
     def prio(mask: int) -> int:
@@ -157,10 +155,16 @@ def random_parity_game(n: int, n_prio: int, deg: tuple[int, int] = (2, 5), seed:
     """A random max-parity game in the style of PGSolver's ``randomgame``
     (`friedmann2009pgsolver`): ``n`` vertices, priorities uniform in ``0..n_prio-1``,
     owners uniform, out-degree uniform in ``deg`` (inclusive), successors uniform (repeats
-    removed). Returns ``(ParityGame, Arena, Acceptance)``: the arena puts the colour of the
-    source's priority on every out-edge, with the HOA condition "parity max even"."""
+    removed; ``deg[0] >= 1``, so every vertex has a successor). ``n_prio`` at most 20 (the
+    limit of :func:`ddma.games.zielonka_tree`). Returns ``(ParityGame, Arena, Acceptance)``:
+    the arena puts the colour of the source's priority on every out-edge, with the HOA
+    condition "parity max even"."""
     from ..core.automata import _parity_condition
 
+    if deg[0] < 1 or deg[1] < deg[0]:
+        raise ValueError("deg must satisfy 1 <= deg[0] <= deg[1]")
+    if not 1 <= n_prio <= 20:
+        raise ValueError("n_prio must be between 1 and 20")
     rng = np.random.default_rng(seed)
     owner = rng.integers(0, 2, n).astype(np.int8)
     priority = rng.integers(0, n_prio, n).astype(np.int64)
@@ -262,5 +266,7 @@ def solve_with_oink(
         if res.returncode != 0:
             raise RuntimeError(f"oink failed ({res.returncode}): {res.stderr or res.stdout}")
         win = read_solution(sol, game.n_vertices)
+    if (win[: game.n_orig] < 0).any():
+        raise RuntimeError("Oink's solution leaves vertices of the game undecided")
     m = re.search(r"total solving time:\s*([0-9.eE+-]+)", res.stdout)
     return OinkResult(win[: game.n_orig] == 0, float(m.group(1)) if m else None, wall, res.stdout)

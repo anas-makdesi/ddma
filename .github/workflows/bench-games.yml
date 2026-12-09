@@ -66,7 +66,9 @@ jobs:
       - name: tests with the real Oink
         run: python -m pytest -q -m tools tests/test_game_tools.py -rs
       - name: benchmark
+        shell: bash  # pipefail: a solver disagreement fails the step
         run: |
+          set -o pipefail
           python benchmarks/games.py --json bench-games.json | tee bench.txt
           { echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

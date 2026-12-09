@@ -89,7 +89,14 @@ def run_oink(family, name, pg, ref_win0, workers, timeout):
                 res = pgsolver.solve_with_oink(pg, solver, workers=w, timeout=timeout)
             except Exception as e:  # timeout or failure: report, keep going
                 row(
-                    family, name, label, None, pg.n_vertices, pg.n_edges, True, f"failed: {e!s:.60}"
+                    family,
+                    name,
+                    label,
+                    None,
+                    pg.n_vertices,
+                    pg.n_edges,
+                    False,
+                    f"failed: {e!s:.60}",
                 )
                 continue
             row(
@@ -135,7 +142,11 @@ def family_traffic(args):
     row("traffic", name, "build.abstraction", t_abs, abst.n_states, 0)
     row("traffic", name, "build.product", t_prod, a.n_vertices, a.n_edges)
     sol, t = timed(solve_emerson_lei, a, aut.acceptance)
-    cells = int(sol.win0[: game.n_cells * game.n_aut].reshape(game.n_cells, game.n_aut)[:, 0].sum())
+    cells = int(
+        sol.win0[: game.n_cells * game.n_aut]
+        .reshape(game.n_cells, game.n_aut)[:, int(aut.initial[0][0])]
+        .sum()
+    )
     row("traffic", name, "ddma.el", t, a.n_vertices, a.n_edges, True, f"winning cells {cells}")
     if pgsolver.oink_binary() is not None:
         pg = pgsolver.to_parity_game(a, aut.acceptance)
@@ -164,7 +175,7 @@ def reach_arena(abst, target, avoid):
     src = np.concatenate([q, np.repeat(pair, cnt), t_ids])
     dst = np.concatenate([pair, succ, t_ids])
     col = np.zeros(src.size, np.uint64)
-    col[-t_ids.size :] = 1
+    col[src.size - t_ids.size :] = 1
     owner = np.concatenate([np.zeros(nq, np.int8), np.ones(q.size, np.int8)])
     return Arena(owner, src, dst, col), Acceptance("Inf", set=0)
 
