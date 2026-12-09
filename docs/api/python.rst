@@ -340,6 +340,23 @@ function of the network (Zamani and Arcak 2018; R-0046); see
 .. autoclass:: ddma.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
+Multi-layered abstraction-based controller synthesis (``ddma.multilayer``)
+--------------------------------------------------------------------------
+
+Dyadic layers of growth-bound abstractions with sampling times :math:`2^{l-1}\underline\tau`,
+eager and lazy safety and reach-avoid synthesis (Hsu, Majumdar, Mallik and Schmuck 2018;
+R-0047); see :doc:`../methods/hsu2018multilayered`.
+
+.. automodule:: ddma.multilayer
+   :no-members:
+
+.. autoclass:: ddma.multilayer.MultiLayerAbstraction
+   :members: compute, compute_all, cpre, cooperative_pre, down, up, duration, guarantee
+.. autofunction:: ddma.multilayer.multilayer_safety
+.. autofunction:: ddma.multilayer.multilayer_reach_avoid
+.. autoclass:: ddma.multilayer.MultiLayerController
+   :members: hold, verify, cell_entry, winning_fraction, layer_shares, guarantee
+
 Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
 ---------------------------------------------------------------------------------
 

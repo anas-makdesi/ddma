@@ -51,6 +51,7 @@ from . import (  # noqa: F401
     _jacobian_image,
     _linear_symbolic,
     _mixed_monotone,
+    _multilayer,
     _reach_growth,
     _reach_methods,
     _reach_tools,

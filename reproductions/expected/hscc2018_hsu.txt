@@ -1,0 +1,15 @@
+DC-DC boost converter, safety of [1.15, 1.55] x [5.45, 5.85]
+  eta_1 = 0.0005, tau_1 = 0.0625; 800 x 800 finest cells, 2 modes
+  algorithm   L   domain  layer shares (finest first)   pairs computed (finest first)                iter  verified  time
+  EagerSafe   1   596875  100.0                        [1280000]                                     225  True      <t>
+  EagerSafe   3   597673  0.1 0.2 99.7                 [1280000, 320000, 80000]                      219  True      <t>
+  LazySafe    1   596875  100.0                        [1280000]                                     225  True      <t>
+  LazySafe    3   597673  0.1 0.2 99.7                 [85688, 22168, 80000]                         219  True      <t>
+  LazySafe    6   597803  0.1 0.2 0.8 3.6 34.9 60.5    [85344, 22032, 6112, 2192, 2176, 1250]        218  True      <t>
+
+Unicycle, reach-avoid (L = 3, m = 2)
+  finest layer: 554496 cells, 153 inputs, 864 target cells, 115776 cells meeting obstacles
+  LazyReach_2: domain 437665 finest cells; layer shares 4.1 %, 16.8 %, 79.1 %
+    pairs computed [13806720, 6057576, 1035504] of [67124160, 8357472, 1035504] safe pairs (finest layer 20.6 %); calls 89; verified True; time <t> (abstraction <t>)
+    layer choice 'coarsest' (the source's quantizer) passes the cycle check: False; 'rank' (ddma default): True
+    start (0.6, 0.6, 0) won: True

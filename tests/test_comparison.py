@@ -174,6 +174,9 @@ OK_RUNS = {
     # the two maze entries and the small course; the quick preset's coarse grids win no
     # state (vacuous runs), tests/test_comparison_reach.py runs it on a small test entry
     "ddma.symbolic.flow_bound": 3,
+    # multi-layered (Hsu et al. 2018), same three entries; the quick grids have odd cell
+    # counts, so one layer (tests/test_multilayer.py runs three layers)
+    "ddma.multilayer.lazy_reach": 3,
     # the data-driven reach methods run on the small course only in the quick preset (the
     # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
     "ddma.symbolic.growth_bound.reach": 0,
