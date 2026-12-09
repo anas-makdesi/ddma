@@ -22,7 +22,7 @@ only touches the reach box counts, eq. (24) of [reissig2017feedback]; SCOTS coun
 on the lower side), for comparison.
 
 Needs the compiled drivers (``DDMA_SCOTS_BIN``); the workflow ``outside-tools-scots.yml``
-runs it. Run:  python reproductions/hscc2016_rungger.py [--eta 0.5] [--skip-own]
+runs it. Run:  python reproductions/hscc2016_rungger.py [--eta 0.25 0.25 0.5] [--skip-own]
 """
 
 import argparse
@@ -43,14 +43,22 @@ PAPER_TIMES = {False: (100, 413), True: (53, 210)}  # t_abs, t_syn in s (i7 3.5 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--eta", type=float, default=0.2, help="state grid spacing (source: 0.2)")
+    ap.add_argument(
+        "--eta",
+        type=float,
+        nargs="+",
+        default=[0.2],
+        help="state grid spacing, one value or three (source: 0.2)",
+    )
     ap.add_argument("--skip-own", action="store_true", help="skip ddma's own abstraction")
     ap.add_argument("--out", default=None, help="folder for SCOTS's files (default: temp)")
     args = ap.parse_args()
+    eta = tuple(args.eta * 3 if len(args.eta) == 1 else args.eta)
+    source_grid = eta == (0.2, 0.2, 0.2)
     from test_scots import obstacle_mask, target_mask, vehicle_abstraction
 
     print("Rungger and Zamani, HSCC 2016, Sec. 4.1, Table 1 (vehicle), with SCOTS v0.2")
-    print(f"state grid eta = {args.eta} (source 0.2), tau = 0.3, 5 RK4 steps")
+    print(f"state grid eta = {eta} (source 0.2), tau = 0.3, 5 RK4 steps")
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(args.out) if args.out else Path(tmp)
@@ -73,7 +81,7 @@ def main():
                 "name": name,
                 "grid": "x".join(map(str, sg.shape)),
                 "transitions": info["transitions"],
-                "paper": PAPER[overflow] if args.eta == 0.2 else None,
+                "paper": PAPER[overflow] if source_grid else None,
                 "winning": int(theirs.sum()),
                 "same_domain": same,
                 "t_abs": info["t_abs"],
@@ -120,7 +128,7 @@ def main():
             f"  {r['name']:36s} abstraction {r['t_abs']:.1f} (source {PAPER_TIMES[ov][0]}), "
             f"synthesis {r['t_syn']:.1f} (source {PAPER_TIMES[ov][1]})"
         )
-    if not all(r["same_domain"] for r in rows):
+    if not all(r["same_domain"] for r in rows) or not all(r["winning"] for r in rows):
         raise SystemExit("ddma's winning domain differs from SCOTS's")
 
 

@@ -22,6 +22,13 @@
 #include <string>
 #include <vector>
 
+// SCOTS's headers rely on these being included first (newer compilers no longer pull them
+// in through <vector> or <iostream>)
+#include <cstdint>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
 #include "scots.hh"
 
 using state_type = std::array<double, 3>;

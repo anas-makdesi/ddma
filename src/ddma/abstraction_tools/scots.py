@@ -95,8 +95,8 @@ class ScsBlock:
     """One object of a ``.scs`` file: the lines from one ``#TYPE:`` to the next.
 
     ``type``: the type name (``UNIFORMGRID``, ``TRANSITIONFUNCTION``, ``WINNINGDOMAIN``,
-    ``STATICCONTROLLER``, ...); ``label``: the last ``#SCOTS:`` text line before the type
-    line other than the version (``STATE_SPACE`` / ``INPUT_SPACE`` in a controller file);
+    ``STATICCONTROLLER``, ...); ``label``: a ``#SCOTS:`` text line directly before the type
+    line (``STATE_SPACE`` / ``INPUT_SPACE`` in a controller file);
     ``texts``: the ``#SCOTS:`` lines inside the block; ``members``: ``#MEMBER:`` values as
     strings; ``vectors`` and ``arrays``: ``#VECTOR:`` and ``#ARRAY:`` payloads (SCOTS reads
     the two with different calls) as integer arrays when all entries are integers, else
@@ -148,10 +148,15 @@ def parse_scs(text: str) -> list[ScsBlock]:
         kind, rest = m.group(1), m.group(2).strip()
         pos = m.end()
         if kind == "SCOTS":
-            if blocks and not rest.startswith("v"):
-                blocks[-1].texts.append(rest)
-            if not rest.startswith("v"):
+            if rest.startswith("v"):  # the version line
+                continue
+            # a text line followed (after the version line, if any) by #TYPE labels that
+            # block (STATE_SPACE / INPUT_SPACE); any other text belongs to the current block
+            after = text[pos + 1 : pos + 1 + 64]
+            if after.startswith("#TYPE:") or re.match(r"#SCOTS:v[^\n]*\n#TYPE:", after):
                 label = rest
+            elif blocks:
+                blocks[-1].texts.append(rest)
         elif kind == "TYPE":
             blocks.append(ScsBlock(type=rest, label=label))
             label = ""
@@ -245,7 +250,7 @@ def _one(blocks, type_, path) -> ScsBlock:
 
 
 # ---------------------------------------------------------------------------- uniform grid
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, eq=False)
 class UniformGrid:
     """A SCOTS uniform grid: grid points ``lower_left + k * eta``, ``k = 0..n-1`` per axis,
     each the centre of the cell ``x + [-eta/2, eta/2]``.
@@ -264,6 +269,15 @@ class UniformGrid:
             raise ValueError("eta, lower_left and upper_right must have the same length")
         if np.any(self.eta <= 0) or np.any(self.upper_right < self.lower_left):
             raise ValueError("a grid needs positive eta and lower_left <= upper_right")
+
+    def _key(self):
+        return (tuple(self.eta), tuple(self.lower_left), tuple(self.upper_right))
+
+    def __eq__(self, other):
+        return isinstance(other, UniformGrid) and self._key() == other._key()
+
+    def __hash__(self):
+        return hash(self._key())
 
     @classmethod
     def scots(cls, lb, ub, eta) -> UniformGrid:
@@ -506,7 +520,11 @@ def _wd_from_block(b: ScsBlock, path) -> WinningDomain:
 
 
 def read_winning_domain(path) -> WinningDomain:
-    """Read the winning domain of a SCOTS ``WINNINGDOMAIN`` or ``STATICCONTROLLER`` file."""
+    """Read the winning domain of a SCOTS ``WINNINGDOMAIN`` or ``STATICCONTROLLER`` file.
+
+    The number of inputs comes from the controller's input grid, else from the matrix of an
+    invariance domain; for a reachability domain without a grid it is only a lower bound
+    (largest input used + 1): set ``n_inputs`` on the result when it is known."""
     blocks = read_scs(path)
     wd = _wd_from_block(_one(blocks, "WINNINGDOMAIN", path), path)
     grids = [b for b in blocks if b.type == "UNIFORMGRID" and b.label == "INPUT_SPACE"]
@@ -692,6 +710,8 @@ def export_abstraction(abst, input_grid: UniformGrid | None = None):
         counts = np.diff(abst.succ_ptr)
         pair = np.repeat(np.arange(N * M), counts)
         cell = np.asarray(abst.succ_idx, np.int64)
+        keep = np.asarray(abst.enabled).ravel()[pair]  # pairs disabled after the rows were set
+        pair, cell = pair[keep], cell[keep]
     elif abst.parts_first is not None:
         pr, ce = [], []
         for q, p in zip(*np.nonzero(abst.enabled)):
@@ -707,6 +727,13 @@ def export_abstraction(abst, input_grid: UniformGrid | None = None):
     q = state_grid.to_scots(cell)
     tf = TransitionFunction.from_triples(i, j, q, N, M)
     return tf, state_grid, input_grid
+
+
+def _same_points(a, b) -> bool:
+    """Equal point arrays up to a relative 1e-9 (the tolerance of :func:`_infer_grid`)."""
+    return a.shape == b.shape and bool(
+        np.allclose(a, b, rtol=0, atol=1e-9 * (1 + np.abs(a).max(initial=0.0)))
+    )
 
 
 def _infer_grid(points: np.ndarray) -> UniformGrid | None:
@@ -815,6 +842,8 @@ def solve_with_scots(
     Needs the driver ``ddma_scots_solve`` (:func:`build_drivers`)."""
     if (target is None) == (safe is None):
         raise ValueError("give either target (reachability) or safe (invariance)")
+    if safe is not None and avoid is not None:
+        raise ValueError("avoid is for reachability games; for safety pass safe & ~avoid")
     exe = _require("ddma_scots_solve")
     tf, state_grid, _ = export_abstraction(abst)
     N, M = tf.n_states, tf.n_inputs

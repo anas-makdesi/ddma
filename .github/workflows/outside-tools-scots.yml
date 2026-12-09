@@ -42,6 +42,6 @@ jobs:
       - name: tests with the real tool
         run: python -m pytest -q -m tools tests/test_scots.py -rs -s
       - name: HSCC 2016 Table 1 (vehicle), coarse grid
-        run: python reproductions/hscc2016_rungger.py --eta 0.5
+        run: python reproductions/hscc2016_rungger.py --eta 0.25 0.25 0.5
       - name: HSCC 2016 Table 1 (vehicle), the source's grid
         run: python reproductions/hscc2016_rungger.py

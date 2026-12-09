@@ -71,7 +71,9 @@ def target_mask(grid: scots.UniformGrid) -> np.ndarray:
     )
 
 
-COARSE = scots.UniformGrid.scots((0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), (0.5, 0.5, 0.5))
+# eta 0.25 in the plane: the target [9, 9.5] x [0, 0.5] holds whole cells (centres 9.25, 0.25)
+COARSE_ETA = (0.25, 0.25, 0.5)
+COARSE = scots.UniformGrid.scots((0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), COARSE_ETA)
 INPUTS = scots.UniformGrid.scots((-1, -1), (1, 1), (0.3, 0.3))
 
 
@@ -137,6 +139,24 @@ def test_parse_controller_file(tmp_path):
     # SCOTS id 1 is grid point (1, 0) (first coordinate fastest) = ddma (C order) index 3
     assert sg.to_ddma([1]).tolist() == [3]
     assert scots.read_winning_domain(p).n_inputs == 2
+
+
+def test_coarse_grid_has_target_cells():
+    assert target_mask(COARSE).sum() == 1 * 1 * COARSE.shape[2]
+
+
+def test_grid_equality_and_text_labels(tmp_path):
+    assert COARSE == scots.UniformGrid.scots(
+        (0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), COARSE_ETA
+    )
+    assert COARSE != INPUTS
+    blocks = scots.parse_scs(CONTROLLER_TEXT)
+    assert [b.label for b in blocks] == ["", "STATE_SPACE", "INPUT_SPACE", ""]
+    assert blocks[1].texts == []  # INPUT_SPACE labels the next block only
+    scots.write_scs(tmp_path / "c", blocks)
+    assert (tmp_path / "c.scs").read_text().count("#SCOTS:INPUT_SPACE") == 1
+    sg, ig, wd = scots.read_controller(tmp_path / "c")
+    assert sg.shape == (3, 3) and wd.states.tolist() == [0, 4, 8]
 
 
 def test_scots_grid_rounding():
@@ -248,6 +268,22 @@ def test_export_import_round_trip(tmp_path):
     assert back.as_abstraction() is not None
 
 
+def test_export_respects_disabled_pairs_and_tolerance():
+    g, u, abst = _vehicle_small()
+    tf0, _, _ = scots.export_abstraction(abst)
+    back = scots.import_abstraction(tf0, *scots.export_abstraction(abst)[1:])
+    q = int(np.flatnonzero(back.enabled.any(axis=1))[0])
+    lost = sum(back.successor_cells(q, p).size for p in range(back.n_inputs))
+    back.enabled[q, :] = False
+    tf1, _, _ = scots.export_abstraction(back)
+    assert tf1.no_post.reshape(abst.n_states, -1)[g.to_scots([q])[0]].sum() == 0
+    assert lost > 0 and tf1.n_transitions == tf0.n_transitions - lost
+    # input points a little off the exact grid are still exported with the inferred grid
+    abst.U = type(abst.U)(abst.U.points + 1e-11)
+    tf2, _, ig = scots.export_abstraction(abst)
+    assert ig is not None and tf2.n_transitions == tf0.n_transitions
+
+
 def test_drivers_missing_raise(monkeypatch, tmp_path):
     monkeypatch.setenv("DDMA_SCOTS_BIN", str(tmp_path))
     assert scots.driver_path("ddma_scots_solve") is None
@@ -256,6 +292,10 @@ def test_drivers_missing_raise(monkeypatch, tmp_path):
         scots.solve_with_scots(abst, safe=np.ones(abst.n_states, bool))
     with pytest.raises(ValueError):
         scots.driver_path("nope")
+    with pytest.raises(ValueError, match="avoid"):
+        scots.solve_with_scots(
+            abst, safe=np.ones(abst.n_states, bool), avoid=np.ones(abst.n_states, bool)
+        )
     with pytest.raises(FileNotFoundError):
         scots.build_drivers(tmp_path, tmp_path / "bin")
 
@@ -286,9 +326,11 @@ def test_scots_solvers_agree_with_ddma():
     abst, _ = vehicle_abstraction(COARSE, INPUTS)
     obst = obstacle_mask(COARSE)
     target = target_mask(COARSE)
+    assert target.sum() > 0
     sol = scots.solve_with_scots(abst, target=target, avoid=obst)
     ref = ddma.reach_avoid(abst, target, obst)
     np.testing.assert_array_equal(sol.winning, ref.domain)
+    assert ref.domain.sum() > target.sum()  # a nontrivial winning set
     # SCOTS's single input per state is one of ddma's allowed inputs
     rows = np.flatnonzero(sol.allowed.any(axis=1))
     assert rows.size and np.all(ref.allowed[rows][sol.allowed[rows]])
@@ -304,7 +346,8 @@ def test_scots_vehicle_imported(tmp_path):
     """SCOTS's own vehicle abstraction (coarse grid) imported into ddma: ddma's solver
     reproduces SCOTS's winning domain, and the transition counts are those SCOTS printed."""
     _need("ddma_scots_vehicle")
-    info = scots.run_vehicle(tmp_path, s_eta=(0.5, 0.5, 0.5))
+    info = scots.run_vehicle(tmp_path, s_eta=COARSE_ETA)
+    assert info["winning"] > 0
     tf = scots.read_transition_function(tmp_path / "tf")
     assert tf.n_transitions == info["transitions"]
     sg, ig, wd = scots.read_controller(tmp_path / "controller")
