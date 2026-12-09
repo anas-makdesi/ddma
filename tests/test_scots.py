@@ -152,6 +152,8 @@ def test_grid_equality_and_text_labels(tmp_path):
         (0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), COARSE_ETA
     )
     assert COARSE != INPUTS
+    nudged = scots.UniformGrid(COARSE.eta, COARSE.lower_left + 1e-15, COARSE.upper_right)
+    assert nudged == COARSE and hash(nudged) == hash(COARSE)
     blocks = scots.parse_scs(CONTROLLER_TEXT)
     assert [b.label for b in blocks] == ["", "STATE_SPACE", "INPUT_SPACE", ""]
     assert blocks[1].texts == []  # INPUT_SPACE labels the next block only

@@ -271,14 +271,19 @@ class UniformGrid:
         if np.any(self.eta <= 0) or np.any(self.upper_right < self.lower_left):
             raise ValueError("a grid needs positive eta and lower_left <= upper_right")
 
-    def _key(self):
-        return (tuple(self.eta), tuple(self.lower_left), tuple(self.upper_right))
-
     def __eq__(self, other):
-        return isinstance(other, UniformGrid) and self._key() == other._key()
+        """Same grid points: same shape, and eta and the first point equal up to 1e-9 of
+        eta (SCOTS writes values that differ from a fresh computation by a few ulp)."""
+        if not isinstance(other, UniformGrid) or self.shape != other.shape:
+            return False
+        tol = 1e-9 * self.eta
+        return bool(
+            np.all(np.abs(self.eta - other.eta) <= tol)
+            and np.all(np.abs(self.lower_left - other.lower_left) <= tol)
+        )
 
     def __hash__(self):
-        return hash(self._key())
+        return hash(self.shape)
 
     @classmethod
     def scots(cls, lb, ub, eta) -> UniformGrid:
