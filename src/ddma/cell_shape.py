@@ -9,13 +9,13 @@ a uniform grid with cell widths :math:`\\eta = (\\eta_1, \\dots, \\eta_n)`, the 
 
 with :math:`A = I + e^{L(u)\\tau}` and :math:`p = 2(Az + v(u))` for a growth bound
 :math:`\\beta(r, u) = e^{L(u)\\tau} r + v(u)` and measurement errors :math:`[-z, z]`
-(Thm. 2, eq. (10)). It is the exact expected count when the successor centre is uniformly
-distributed over a cell (Thm. 2 and its lemma). Among grids with a fixed cell volume
+(Thm. IV.1, eq. (10)). It is the exact expected count when the successor centre is uniformly
+distributed over a cell (Thm. IV.1 and Lemma IV.2). Among grids with a fixed cell volume
 :math:`e^\\gamma`, the source picks the widths that minimise the sum of :math:`E` over all
 growth bounds (eqs. (23)-(24)); in the variables :math:`x = \\log\\eta` the problem is
-convex on the plane :math:`\\sum_i x_i = \\gamma` (Thm. 3), and it has a unique solution
-when some :math:`L^{(i)}` or the bordered matrix of eq. (25) is irreducible (Thm. 5;
-for a single :math:`E`, the irreducibility condition of Thm. 4 is necessary and
+convex on the plane :math:`\\sum_i x_i = \\gamma` (Thm. V.1), and it has a unique solution
+when some :math:`L^{(i)}` or the bordered matrix of eq. (25) is irreducible (Thm. V.4;
+for a single :math:`E`, the irreducibility condition of Thm. V.2 is necessary and
 sufficient).
 
 This module computes the coefficients, the prediction, the irreducibility conditions and the
@@ -57,14 +57,16 @@ __all__ = [
 ]
 
 WEBER = "weber2017optimized"
-PREDICTION_SOURCE = Citation(WEBER, "eq. (2), Thm. 2 and its lemma (arXiv:1711.01637)")
-CONVEX_SOURCE = Citation(WEBER, "Thm. 3 (convexity of g(x) = E(exp x) on the volume plane)")
-UNIQUE_SOURCE = Citation(WEBER, "Thm. 4 (unique minimiser of (12) iff A or (A p; 1 1) irreducible)")
-HEURISTIC_SOURCE = Citation(WEBER, "eqs. (23)-(24), Thm. 5 (sum over growth bounds)")
+PREDICTION_SOURCE = Citation(WEBER, "eq. (2), Thm. IV.1 and Lemma IV.2 (arXiv:1711.01637)")
+CONVEX_SOURCE = Citation(WEBER, "Thm. V.1 (convexity of g(x) = E(exp x) on the volume plane)")
+UNIQUE_SOURCE = Citation(
+    WEBER, "Thm. V.2 (unique minimiser of (12) iff A or (A p; 1 1) irreducible)"
+)
+HEURISTIC_SOURCE = Citation(WEBER, "eqs. (23)-(24), Thm. V.4 (sum over growth bounds)")
 
 
 def size_coefficients(Phi, v, z=None) -> tuple[np.ndarray, np.ndarray]:
-    """``(A, p)`` of [weber2017optimized], Thm. 2, eq. (10): :math:`A = I + \\Phi` and
+    """``(A, p)`` of [weber2017optimized], Thm. IV.1, eq. (10): :math:`A = I + \\Phi` and
     :math:`p = 2(Az + v)` for a growth bound :math:`\\beta(r) = \\Phi r + v` with
     :math:`\\Phi = e^{L\\tau}` (n, n), :math:`v \\ge 0` (n,), and measurement errors
     :math:`[-z, z]` (default 0; ddma's grid abstractions model none)."""
@@ -103,7 +105,7 @@ def growth_bound_coefficients(growth_bound, inputs, z=None) -> list[tuple[np.nda
 def predicted_successors(eta, A, p) -> np.ndarray:
     """:math:`E(\\eta)` of [weber2017optimized], eq. (2): the expected number of successor
     cells of one pair on the grid with widths ``eta`` ((n,) or (k, n); positive) when the
-    successor centre is uniform over a cell (Thm. 2)."""
+    successor centre is uniform over a cell (Thm. IV.1)."""
     eta = np.asarray(eta, float)
     if np.any(eta <= 0):
         raise ValueError("cell widths must be positive")
@@ -117,7 +119,9 @@ def predicted_transitions(eta, coefficients, n_cells=1.0, weights=None) -> np.nd
     transitions when every cell shares the growth bounds of ``coefficients`` (one ``(A, p)``
     per input point, as in :func:`ddma.symbolic.build_abstraction`). ``weights``: how many
     (cell, input) pairs each growth bound stands for per cell (default 1 each)."""
-    w = np.ones(len(coefficients)) if weights is None else np.asarray(weights, float)
+    w = np.ones(len(coefficients)) if weights is None else np.asarray(weights, float).ravel()
+    if w.size != len(coefficients):
+        raise ValueError("weights need one entry per (A, p)")
     total = sum(wi * predicted_successors(eta, A, p) for wi, (A, p) in zip(w, coefficients))
     return n_cells * total
 
@@ -149,7 +153,7 @@ def is_irreducible(M) -> bool:
 
 def bordered_matrix(A, p) -> np.ndarray:
     """:math:`\\begin{pmatrix} A & p \\\\ \\mathbf 1^\\top & 1 \\end{pmatrix}`
-    ([weber2017optimized], Thms. 3-4)."""
+    ([weber2017optimized], Thms. V.1-V.2)."""
     A, p = np.asarray(A, float), np.asarray(p, float).ravel()
     n = A.shape[0]
     return np.block([[A, p[:, None]], [np.ones((1, n)), np.ones((1, 1))]])
@@ -157,20 +161,20 @@ def bordered_matrix(A, p) -> np.ndarray:
 
 def has_unique_optimum(A, p) -> bool:
     """Whether minimising :math:`E_{A,p}` at fixed cell volume has exactly one minimiser
-    ([weber2017optimized], Thm. 4: iff ``A`` or :func:`bordered_matrix` is irreducible;
+    ([weber2017optimized], Thm. V.2: iff ``A`` or :func:`bordered_matrix` is irreducible;
     needs a positive diagonal of ``A``, which holds for :math:`A = I + e^{L\\tau}`)."""
     A = np.asarray(A, float)
     if np.any(np.diag(A) <= 0):
-        raise ValueError("Thm. 4 needs a positive diagonal of A")
+        raise ValueError("Thm. V.2 needs a positive diagonal of A")
     return is_irreducible(A) or is_irreducible(bordered_matrix(A, p))
 
 
 def unique_optimum_from_growth(L, v, z=None) -> bool:
-    """The sufficient condition of [weber2017optimized], Thm. 5, for one growth bound:
+    """The sufficient condition of [weber2017optimized], Thm. V.4, for one growth bound:
     ``L`` (essentially nonnegative) or
     :math:`\\begin{pmatrix} L & z + Lz + v \\\\ \\mathbf 1^\\top & 1 \\end{pmatrix}` (eq. (25))
     is irreducible. When it holds for one input point, the sum :math:`\\widetilde E` over all
-    of them has a unique minimiser at every cell volume (Thm. 5)."""
+    of them has a unique minimiser at every cell volume (Thm. V.4)."""
     L = np.asarray(L, float)
     n = L.shape[0]
     off = L[~np.eye(n, dtype=bool)]
@@ -188,15 +192,19 @@ class CellShape:
     - ``widths``: the optimal cell widths :math:`\\eta` (n,), product = ``volume``.
     - ``predicted``: :math:`\\widetilde E(\\eta)` (predicted successors per cell, summed
       over the growth bounds).
-    - ``unique``: whether Thm. 4 (one bound) or Thm. 5 (several) guarantees a unique
-      minimiser; ``None`` if the growth matrices were not given (Thm. 5 is stated in L).
+    - ``unique``: whether some summand meets the hypothesis of Thm. V.1 (``A`` or the
+      bordered matrix irreducible), so that the objective is strictly convex on the volume
+      plane and coercive there (as in the proof of Thm. V.4): then the minimiser is unique,
+      with or without width bounds (a strictly convex function has at most one minimiser
+      on a convex set [elementary]). For one bound this is Thm. V.2's iff; ``False`` means
+      the theorems do not decide it (for several bounds) or there is none (for one).
     - ``converged``, ``iterations``: solver status.
     - ``active``: per axis, -1 / +1 where a lower / upper width bound is active, else 0.
     """
 
     widths: np.ndarray
     predicted: float
-    unique: bool | None
+    unique: bool
     converged: bool
     iterations: int
     active: np.ndarray
@@ -212,7 +220,7 @@ def _log_objective(x, coefs, w):
     ex = np.exp(x)
     logs, grads = [], []
     for (A, p), wk in zip(coefs, w):
-        R = p + A @ ex  # R_i(x) of the proof of Thm. 3
+        R = p + A @ ex  # R_i(x) of the proof of Thm. V.1
         if np.any(R <= 0):
             return np.inf, None
         logs.append(np.log(wk) + np.sum(np.log(R)) - np.sum(x))
@@ -258,9 +266,8 @@ def optimal_cell_widths(
 
     - ``coefficients``: one ``(A, p)`` per growth bound (:func:`growth_bound_coefficients`).
     - ``weights``: pairs per cell each growth bound stands for (default 1).
-    - ``growth_matrices``: optional list of ``(L, v, z)`` to check Thm. 5's uniqueness
-      condition (:func:`unique_optimum_from_growth`); with a single ``(A, p)`` and no
-      ``growth_matrices``, Thm. 4 is checked on ``A``, ``p``.
+    - ``growth_matrices``: optional list of ``(L, v, z)``; Thm. V.4's condition
+      (:func:`unique_optimum_from_growth`) is then checked too (``unique`` of the result).
 
     Solved in :math:`x = \\log\\eta` on the plane :math:`\\sum x_i = \\log(\\text{volume})`
     by projected gradient with Armijo backtracking on :math:`\\log\\widetilde E` (convex:
@@ -275,6 +282,8 @@ def optimal_cell_widths(
     for A, p in coefs:
         if A.shape != (n, n) or p.size != n or np.any(A < 0) or np.any(p < 0):
             raise ValueError("every A must be (n, n), every p (n,), both nonnegative")
+        if np.any(np.diag(A) <= 0):
+            raise ValueError("every A needs a positive diagonal (A = I + exp(L tau) has one)")
     w = np.ones(len(coefs)) if weights is None else np.asarray(weights, float).ravel()
     if w.size != len(coefs) or np.any(w <= 0):
         raise ValueError("weights must be positive, one per (A, p)")
@@ -295,13 +304,19 @@ def optimal_cell_widths(
     converged = False
     it = 0
     for it in range(1, max_iter + 1):  # noqa: B007 (it is reported)
+        stuck = False
         while True:
             xn = _project(x - step * g, gamma, lo_f, hi_f)
             fn, gn = _log_objective(xn, coefs, w)
             d = xn - x
-            if fn <= f + 1e-4 * g @ d or step < 1e-14:
+            if fn <= f + 1e-4 * g @ d:
+                break
+            if step < 1e-14:  # no sufficient decrease: keep x, report no convergence
+                stuck = True
                 break
             step /= 2
+        if stuck:
+            break
         moved = float(np.max(np.abs(d)))
         x, f, g_old, g = xn, fn, g, gn
         if moved < tol:
@@ -312,12 +327,12 @@ def optimal_cell_widths(
         sy = float(s @ yv)
         step = float(s @ s) / sy if sy > 1e-300 else min(1.0, step * 2)
         step = min(max(step, 1e-10), 1e6)
+    # Thm. V.4's proof applies Thm. V.1 to one summand (A^(i), p^(i)); checking Thm. V.1's
+    # hypothesis on each (A, p) directly is at least as general [elementary], and the L-form
+    # condition (25) of Thm. V.4 is checked when the growth matrices are given
+    unique = any(has_unique_optimum(A, p) for A, p in coefs)
     if growth_matrices is not None:
-        unique = any(unique_optimum_from_growth(L, v, z) for L, v, z in growth_matrices)
-    elif len(coefs) == 1:
-        unique = has_unique_optimum(*coefs[0])
-    else:
-        unique = None
+        unique = unique or any(unique_optimum_from_growth(L, v, z) for L, v, z in growth_matrices)
     active = np.where(x <= lo_f + 1e-9, -1, np.where(x >= hi_f - 1e-9, 1, 0))
     eta = np.exp(x)
     return CellShape(
@@ -333,10 +348,11 @@ def optimal_cell_widths(
 def cells_for_widths(X_lo, X_hi, widths, coefficients=None, weights=None) -> np.ndarray:
     """Whole cell counts per axis for target widths on the box ``[X_lo, X_hi]`` (new, ddma's
     rule; the source picks whole counts without saying how): try every floor/ceil choice of
-    ``(X_hi - X_lo) / widths`` (2^n choices, each count at least 1), keep those whose number
-    of cells is nearest to the target number ``prod((X_hi - X_lo) / widths)`` in log scale,
-    within 1 %, and among them the one with the fewest predicted transitions
-    (:func:`predicted_transitions` with ``coefficients``; without them the nearest)."""
+    ``(X_hi - X_lo) / widths`` (2^n choices, each count at least 1) and keep the one whose
+    number of cells is nearest to the target number ``prod((X_hi - X_lo) / widths)`` in log
+    scale; ties (equal counts) go to the fewest predicted transitions
+    (:func:`predicted_transitions` with ``coefficients``). The cell count is not traded
+    for predicted transitions: fewer cells always predict fewer transitions."""
     lo, hi = np.asarray(X_lo, float), np.asarray(X_hi, float)
     eta = np.asarray(widths, float)
     span = hi - lo
@@ -347,7 +363,7 @@ def cells_for_widths(X_lo, X_hi, widths, coefficients=None, weights=None) -> np.
     opts = [sorted({max(1, int(np.floor(ki))), max(1, int(np.ceil(ki)))}) for ki in k]
     cands = np.array(list(itertools.product(*opts)), int)
     dev = np.abs(np.log(cands.astype(float)).sum(axis=1) - target)
-    keep = dev <= dev.min() + np.log(1.01)
+    keep = dev <= dev.min() + 1e-12
     cands, dev = cands[keep], dev[keep]
     if coefficients is None:
         return cands[int(np.argmin(dev))]
@@ -362,7 +378,7 @@ def unclipped_successor_counts(abstraction) -> np.ndarray:
     """Successor cells of every (cell, input) pair of a
     :class:`ddma.symbolic.GridAbstraction` from :func:`ddma.symbolic.build_abstraction`,
     counted on the infinite grid (the source's count with the overflow cells ignored,
-    :math:`\\bar X_2 = X_2` in Thm. 2): closed cells meeting the successor box
+    :math:`\\bar X_2 = X_2` in Thm. IV.1): closed cells meeting the successor box
     :math:`\\varphi(\\tau, c, u) + [-r', r']`. Shape (n_q, p)."""
     if abstraction.radius is None or abstraction.centre_successors is None:
         raise ValueError("needs radius and centre_successors (build_abstraction)")

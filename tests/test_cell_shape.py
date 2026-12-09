@@ -32,7 +32,7 @@ def test_size_coefficients_eq_10():
 
 
 def test_expected_count_thm2_monte_carlo():
-    """Thm. 2: E(eta) is the mean number of lattice points eta Z^n in c + [-R, R],
+    """Thm. IV.1: E(eta) is the mean number of lattice points eta Z^n in c + [-R, R],
     R = (p + A eta) / 2, for c uniform on a cell."""
     rng = np.random.default_rng(0)
     A = np.eye(3) + rng.random((3, 3))
@@ -114,7 +114,7 @@ def test_optimal_widths_match_brute_force_and_are_scale_free():
     best, _ = _brute_force(coefs, 0.5, 3)
     assert res.predicted <= best * (1 + 1e-9)
     assert res.predicted == pytest.approx(best, rel=1e-3)
-    assert res.unique is None  # no growth matrices given, several (A, p)
+    assert res.unique is True  # A irreducible for every summand
     # with bounds: feasible, product kept, widths inside the bounds
     b = optimal_cell_widths(coefs, 0.5, lower=0.7, upper=1.2)
     assert np.prod(b.widths) == pytest.approx(0.5)
@@ -122,6 +122,26 @@ def test_optimal_widths_match_brute_force_and_are_scale_free():
     assert b.predicted >= res.predicted - 1e-9
     with pytest.raises(ValueError):
         optimal_cell_widths(coefs, 0.5, upper=0.6)  # 0.6^3 < 0.5
+
+
+def test_uniqueness_from_a_p_when_the_l_condition_fails():
+    """Thm. V.4's L-form condition (25) can fail with z > 0 while Thm. V.1 holds for the
+    summand (A, p); the result checks both."""
+    L = np.diag([-200.0, -200.0])
+    z = np.array([0.01, 0.01])
+    assert not unique_optimum_from_growth(L, [0, 0], z)
+    gb = LipschitzGrowthBound(L, 0.1)
+    coefs = growth_bound_coefficients(gb, [[0.0]], z=z)
+    res = optimal_cell_widths(coefs, 1.0, growth_matrices=[(L, np.zeros(2), z)])
+    assert res.unique is True
+
+
+def test_input_checks():
+    A = np.eye(2)
+    with pytest.raises(ValueError):
+        predicted_transitions([1.0, 1.0], [(A, np.zeros(2))] * 3, weights=[1.0])
+    with pytest.raises(ValueError):
+        optimal_cell_widths([(np.zeros((2, 2)), np.zeros(2))], 1.0)
 
 
 def test_single_bound_reports_thm4():

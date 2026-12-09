@@ -3,12 +3,12 @@ abstractions" (arXiv:1711.01637, the accepted version, read as its LaTeX source)
 
 The source predicts the number of transitions of a growth-bound grid abstraction by
 E(eta) = prod_i (p_i + (A eta)_i) / eta_i (eq. (2); A = I + exp(L tau), p = 2(A z + v),
-Thm. 2) and picks the cell aspect ratio that minimises it at a fixed cell volume (eqs. (23),
-(24); unique by Thms. 4-5). Its only example (Sec. VI) is the double pendulum on a cart of
+Thm. IV.1) and picks the cell aspect ratio that minimises it at a fixed cell volume (eqs. (23),
+(24); unique by Thms. V.2, V.4). Its only example (Sec. VI) is the double pendulum on a cart of
 Graichen, Treuer, Zeitz (2007) on 194e6 cells (206 GB, 2.5 h). This script
 
-A. checks Thm. 2 and its lemma by Monte Carlo (the claim is an exact expected value);
-B. checks Thms. 3-4 numerically: convexity on the volume plane, the lower bound (15), and
+A. checks Thm. IV.1 and Lemma IV.2 by Monte Carlo (the claim is an exact expected value);
+B. checks Thms. V.1-V.2 numerically: convexity on the volume plane, the lower bound (15), and
    "unique minimiser iff A or (A p; 1 1) irreducible" on an irreducible and a reducible case;
 C. recomputes the derived numbers of Sec. VI from the printed ones (cell count, the 46 / 51 /
    35 % reductions, prediction errors, the grid eta');
@@ -51,10 +51,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tac2017_reissig_aircraft as ac  # noqa: E402
 
 
-# ------------------------------------------------------------------ A. Thm. 2 and lemma
+# ------------------------------------------------------------------ A. Thm. IV.1 and lemma
 def monte_carlo_count(A, p, eta, n_samples, rng):
     """Mean number of grid points eta Z^n in c + [-R, R], R = (p + A eta) / 2, for c
-    uniform on a cell (Thm. 2: the number of cells met by the successor box)."""
+    uniform on a cell (Thm. IV.1: the number of cells met by the successor box)."""
     R = (p + A @ eta) / 2
     c = rng.random((n_samples, eta.size)) * eta
     k = np.floor((c + R) / eta) - np.ceil((c - R) / eta) + 1
@@ -62,7 +62,7 @@ def monte_carlo_count(A, p, eta, n_samples, rng):
 
 
 def part_a(rng):
-    print("A. Thm. 2 and its lemma: Monte Carlo mean count vs E(eta) (400k samples each)")
+    print("A. Thm. IV.1 and Lemma IV.2: Monte Carlo mean count vs E(eta) (400k samples each)")
     for n in (1, 2, 4):
         A = np.eye(n) + rng.random((n, n)) * 2
         p = rng.random(n)
@@ -75,18 +75,18 @@ def part_a(rng):
         )
 
 
-# ------------------------------------------------------------------ B. Thms. 3-4
+# ------------------------------------------------------------------ B. Thms. V.1-V.2
 def g(x, A, p):
     return float(predicted_successors(np.exp(x), A, p))
 
 
 def part_b(rng):
-    print("\nB. Thms. 3-4")
+    print("\nB. Thms. V.1-V.2")
     n, gamma = 3, np.log(0.3)
     A = np.eye(n) + np.array([[0.0, 0.5, 0.0], [0.0, 0.0, 0.7], [0.2, 0.0, 0.0]])
     p = np.array([0.1, 0.0, 0.05])
     worst = np.inf
-    for _ in range(2000):  # second differences along the plane (Thm. 3 (i))
+    for _ in range(2000):  # second differences along the plane (Thm. V.1 (i))
         x = rng.normal(size=n)
         x += (gamma - x.sum()) / n
         h = rng.normal(size=n)
@@ -112,7 +112,7 @@ def part_b(rng):
         u = has_unique_optimum(Am, pm)
         sols = [optimal_cell_widths([(Am, pm)], 0.3, lower=1e-6, upper=ub) for ub in (10.0, 1e3)]
         print(
-            f"   {name}: Thm. 4 says unique = {u} (A irreducible: {is_irreducible(Am)}, "
+            f"   {name}: Thm. V.2 says unique = {u} (A irreducible: {is_irreducible(Am)}, "
             f"bordered: {is_irreducible(bordered_matrix(Am, pm))}); minimiser with widths "
             f"<= 10: {np.round(sols[0].widths, 6).tolist()} (E = {sols[0].predicted:.6f}), "
             f"<= 1000: {np.round(sols[1].widths, 6).tolist()} (E = {sols[1].predicted:.6f})"
@@ -143,8 +143,8 @@ def part_c():
 
 # ------------------------------------------------------------------ D. aircraft
 def aircraft_actual(cells, chunk=2_000_000):
-    """Transitions of the aircraft abstraction on ``cells`` per axis, counted as in Thm. 2
-    (all cells, the grid taken infinite: no overflow cells), Thm. 1's test with the
+    """Transitions of the aircraft abstraction on ``cells`` per axis, counted as in Thm. IV.1
+    (all cells, the grid taken infinite: no overflow cells), Thm. III.5's test with the
     measurement error z: the successor box c + [-r', r'], r' = beta(eta/2 + z, u), meets
     the inflated cell c' + [-eta/2 - z, eta/2 + z] (closed)."""
     cells = np.asarray(cells)
@@ -182,7 +182,7 @@ def part_d(n_axis):
     shape = optimal_cell_widths(coefs, float(np.prod(span / naive)), growth_matrices=growth)
     opt = cells_for_widths(ac.LO, ac.HI, shape.widths, coefs)
     print(
-        f"   unique optimum (Thm. 5): {shape.unique}; optimal widths "
+        f"   unique optimum (Thm. V.4): {shape.unique}; optimal widths "
         f"{np.array2string(shape.widths, precision=5)}; whole counts {opt.tolist()}"
     )
     res = {}
@@ -194,9 +194,11 @@ def part_d(n_axis):
             f"   {name:>9} {str(cells.tolist()):<16} {int(np.prod(cells)):>10,} cells: predicted "
             f"{pred:.4g}, actual {act:.4g} transitions, error {100 * (pred - act) / act:+.2f} %"
         )
+    per_cell = 1 - (res["optimised"] / np.prod(opt)) / (res["naive"] / np.prod(naive))
     print(
-        "   reduction of transitions at equal cell volume: "
-        f"{100 * (1 - res['optimised'] / res['naive']):.1f} %"
+        f"   reduction of transitions: {100 * (1 - res['optimised'] / res['naive']):.1f} % "
+        f"(per cell {100 * per_cell:.1f} %; whole counts change the cell number by "
+        f"{100 * (np.prod(opt) / np.prod(naive) - 1):+.2f} %)"
     )
 
 
@@ -238,7 +240,7 @@ def part_e():
         f"({100 * (tot_p - tot_a) / tot_a:+.1f} %)"
     )
     print(
-        f"   Thm. 4 for w = 0: unique minimiser for no input "
+        f"   Thm. V.2 for w = 0: unique minimiser for no input "
         f"({sum(has_unique_optimum(A, p) for A, p in coefs)} of {len(coefs)}); the heading "
         "axis has no growth"
     )

@@ -7,7 +7,7 @@ chosen to minimise the predicted number of transitions ([weber2017optimized], eq
 :math:`\\beta(r, u) = \\Phi(u) r + v(u)`, such as Thm. VIII.5 of [reissig2017feedback]).
 Every width stays within a factor (``options['shape_ratio_bound']``, default 2) of the shared
 grid's width (the source's example bounds every width by 0.17, about 1.75 times its naive
-velocity width; without bounds the minimiser need not exist, Thm. 4: for the vehicle the
+velocity width; without bounds the minimiser need not exist, Thm. V.2: for the vehicle the
 heading axis has no growth and its optimal width tends to 0). The widths are rounded to
 whole cell counts by :func:`ddma.cell_shape.cells_for_widths` (ddma's rule).
 """
@@ -33,7 +33,7 @@ from ._reach_methods import (
     reach_grid,
 )
 
-SHAPE_SOURCE = Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. 2-5")
+SHAPE_SOURCE = Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. IV.1-V.4")
 
 
 def _applies(view):
@@ -50,7 +50,8 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "cell shape",
-            "O(|P| n_x^3) per solver iteration (one E per input point), plus 2^n_x roundings",
+            "O(|P| n_x^2) per solver iteration (one E per input point), the matrix exponentials "
+            "once, plus 2^n_x roundings",
             None,
             "derived for ddma.cell_shape (projected gradient in log widths)",
         ),
@@ -102,7 +103,7 @@ def _cell_shape_reach(view, ctx):
         raise ValueError("shape_ratio_bound must be at least 1")
     coefs = growth_bound_coefficients(G, inputs)
     growth = None
-    if callable(getattr(G, "matrix", None)):  # Thm. 5's condition is stated in L(u)
+    if callable(getattr(G, "matrix", None)):  # Thm. V.4's condition is stated in L(u)
         growth = [(G.matrix(u), G.matrices(u)[1], None) for u in inputs]
     shape = optimal_cell_widths(
         coefs, float(np.prod(w0)), lower=w0 / k, upper=w0 * k, growth_matrices=growth
@@ -133,6 +134,6 @@ def _cell_shape_reach(view, ctx):
         f"cells {cells.tolist()} instead of {np.asarray(cells0).tolist()}; widths "
         + ", ".join(f"{v:.3g}" for v in eta)
         + f"; predicted transitions {pred:.3g} (shared grid {pred0:.3g}); unique optimum by "
-        f"Thm. 5: {shape.unique}; active width bounds {shape.active.tolist()}",
+        f"Thm. V.4: {shape.unique}; active width bounds {shape.active.tolist()}",
     )
     return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
