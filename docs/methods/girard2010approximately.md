@@ -85,7 +85,7 @@ step map from the sampled entry (exact for affine maps, checked on random points
 common metric by SDP, and uses $\varepsilon$ = one fifth of the narrowest side of the safe
 set. Today only `dcdc_boost` qualifies (sampled with period 0.5): contraction factor 0.9929,
 $\varepsilon = 0.02$, about $10^6$ lattice points; it certifies **33.9 %** of the safe set
-$[1.3, 1.7] \times [5.7, 5.8]$ with no violations. Since the follow-up PR the entry has
+$[1.3, 1.7] \times [5.7, 5.8]$ with no violations. The entry has
 Jacobian bounds derived from its affine modes, and the model-track box methods use the two
 modes as their inputs: on the quick grid (20 x 20 cells) they win no cell (weak contraction,
 factor 0.993 per period); `ddma.jacobian_image.safety` (Anas Makdesi's bounded-derivative

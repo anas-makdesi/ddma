@@ -213,7 +213,8 @@ SAFETY_COMPLEXITY = Complexity(
         "points_per_axis": "options, default 3",
         "cells": "budget cells per state axis, uniform grid on X",
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
-        "ends included (as ddma.mixed_monotone.sign_stable)",
+        "ends included (as ddma.mixed_monotone.sign_stable); a finite input set uses its own "
+        "points",
     },
     description="bounded-derivative abstraction of the KNOWN system (thesis Ch. 3, model "
     "track; ddma.jacobian_image): box images from the growth cones of exact values at r^n "

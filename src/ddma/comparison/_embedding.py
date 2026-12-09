@@ -157,7 +157,7 @@ _SOURCES = [
 _PARAMS = {
     "cells": "budget cells per state axis, uniform grid on X",
     "inputs": "options['input_cells'] (default: budget cells) points per input axis, ends "
-    "included (as ddma.mixed_monotone.sign_stable)",
+    "included (as ddma.mixed_monotone.sign_stable); a finite input set uses its own points",
 }
 
 

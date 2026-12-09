@@ -85,7 +85,8 @@ def _applies(b):
         "(spacing = widest side / points): one evaluation per lattice point and input, so "
         "about as many evaluations as the 3^n points per cell of ddma.jacobian_image.safety",
         "precision": "smallest eps allowed by the quantisation and the disturbance",
-        "inputs": "options['input_cells'] (default 5) points per input axis, ends included",
+        "inputs": "options['input_cells'] (default 5) points per input axis, ends included; "
+        "a finite input set uses its own points",
         "time": "discrete-time analogue with disturbance term [elementary, R-0042]",
     },
     description="lattice symbolic model of an incrementally stable system "

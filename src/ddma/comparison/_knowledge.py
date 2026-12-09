@@ -390,13 +390,12 @@ def _dcdc_boost(b):
     secant per unit of u for the finite input set {1, 2} (the modes are exactly 1 apart),
     not a derivative: the vector field is defined only at u = 1, 2, so methods must use the
     modes as point inputs."""
-    from ._core import sampled_entry
-
-    s = sampled_entry(b)
+    if getattr(b.system.time, "period", None) is None or "sampled" not in b.tags:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    s = b
     sysm = s.system
-    if not hasattr(sysm, "step"):
-        return Knowledge(origin="dcdc_boost without a sampling period: no knowledge")
-    if not np.array_equal(np.asarray(s.sets["U"].points, float), [[1.0], [2.0]]):
+    pts = np.sort(np.asarray(s.sets["U"].points, float), axis=0)
+    if not np.array_equal(pts, [[1.0], [2.0]]):
         return Knowledge(origin="dcdc_boost with other modes than {1, 2}: no knowledge")
     X = s.sets["X"]
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
@@ -414,6 +413,10 @@ def _dcdc_boost(b):
     sec_hi = np.maximum(D, 0) @ hi + np.minimum(D, 0) @ lo + dc
     J_lo = np.hstack([np.minimum(*mats), sec_lo[:, None]])
     J_hi = np.hstack([np.maximum(*mats), sec_hi[:, None]])
+    # widen each end outward by 1e-9 of its own size against rounding in the finite
+    # differences (exact for affine maps in exact arithmetic); an end that is exactly 0 is a
+    # structural zero (identical evaluations) and stays 0, which keeps sign patterns
+    J_lo, J_hi = J_lo - 1e-9 * np.abs(J_lo), J_hi + 1e-9 * np.abs(J_hi)
     return Knowledge(
         J_lo=J_lo,
         J_hi=J_hi,
@@ -421,7 +424,8 @@ def _dcdc_boost(b):
         w_hi=np.zeros(n),
         origin="derived (not printed in girard2010approximately): the sampled step map of "
         "each affine mode read from n + 1 evaluations (exact for an affine map up to "
-        "rounding); state Jacobian = box hull of the two mode matrices; input column = box "
+        "rounding, widened by 1e-9 relative); state Jacobian = box hull of the two mode "
+        "matrices; input column = box "
         "hull over X of F(x, 2) - F(x, 1) (secant between the two modes); no disturbance",
     )
 
