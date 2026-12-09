@@ -95,7 +95,7 @@ Results (GitHub Actions run of 2026-12-09, SCOTS v0.2 copy at commit 549eda0):
 | v0.2 `compute_gb` with obstacles as avoid (no pairs out of obstacles) | 35,772,302 | - | - | 48,158 |
 
 - **Table 1 is not reproduced** (listed under "Not yet reproduced" in
-  {doc}`the reproduction page </REPRODUCTION>`): SCOTS v0.2 with the v0.2 example's settings
+  {doc}`the reproduction page </guides/reproduction>`): SCOTS v0.2 with the v0.2 example's settings
   gives 35 % more transitions than the paper's v0.1 run. The paper prints neither the input
   grid nor the growth bound, obstacles or integrator, so the v0.1 example's settings
   probably differ; the v0.1 example code was not read. Run times are not comparable
