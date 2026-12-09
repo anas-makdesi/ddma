@@ -33,6 +33,18 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **L4DC**, exact abstraction from 300 transitions | abstraction 923 s + invariant 341 s (Fig. 5) | 90,601 states × 301 inputs: abstraction 0.47 s + invariant 0.55 s; invariant = 63.5 % of the safe set; **0 violations** | ✅ reproduced |
 | **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 covering most of X | with the model and seed the code ran (Euler, dt = 0.1, seed 42): exactly 279 pairs; over 20 other seeds 66–270 (median 183), union covers 61–94 % of X, 0 one-step violations on the true dynamics in 10⁶ samples; 0.01 s per run | ✅ reproduced exactly (printed model differs, note 7) |
 
+## Not yet reproduced
+
+Results of any paper ddma implements (not only the papers above) that are **not** regenerated yet, with the reason and what would unblock them. Every method thread that leaves a reported result unreproduced adds a row here, and removes it when the result is reproduced. Details are on each method page.
+
+| Paper | Result not reproduced | Why | What would unblock it | Method page |
+|---|---|---|---|---|
+| Weber, Rungger, Reissig 2017 (TAC) | Sec. VI, double pendulum on a cart: 55.7e9 vs 30.3e9 transitions, 46 % / 51 % / 35 % fewer transitions / time / memory | model parameters are in Graichen, Treuer, Zeitz 2007 (Automatica), not available here; the full run needs 206 GB | the Graichen et al. paper (then a scaled-down grid); a substitute on the aircraft of Reissig et al. 2017 supports the claims | [weber2017optimized](methods/weber2017optimized.md) |
+| Coogan, Arcak 2015 (HSCC) | Rabin-game synthesis on the traffic network (46-state automaton) | ddma has no Rabin games yet | synthesis milestone MS | [coogan2015](methods/coogan2015.md) |
+| Harapanahalli et al. 2024 (immrax) | Sec. 4.1, vehicle with a neural-network controller (Table 2, Fig. 2) | network weights not distributed | the authors' weights | [harapanahalli2024immrax](methods/harapanahalli2024immrax.md) |
+| Kazemi et al. 2024 (NAHS) | Tables I-III (runtimes, winning domains), Figs. 1-10, the refinement of Sec. V, Table IV | SCOTS closed loops and settings not fully stated | the authors' code or settings | [kazemi2024](methods/kazemi2024.md) |
+| Tran et al. 2017 | Table 4 motor-control and helicopter models, SpaceEx runs (Table 5), switched system (Sec. 5) | models not in the benchmark collection; SpaceEx not wired in | the model files; a SpaceEx adapter | [tran2017order](methods/tran2017order.md) |
+
 ## Notes
 
 **1. Input range for L4DC.** The paper does not state the input bounds. The script uses u ∈ [−0.4 g, 0.4 g], as in the companion experiment script.
