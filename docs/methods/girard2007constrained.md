@@ -192,7 +192,35 @@ else the sound bound of R-0040.
   sibling.
 - **MATLAB parity**: not done (needs an SDP solver in MATLAB or the Lyapunov variant only).
 
-## Not yet reproduced
+## Reproduced with our own data
 
-Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
-[reproduction report](../guides/reproduction.md): Automatica Sec. 6.1 (precisions and Fig. 1; the ASILIS projections are not printed) and TAC Sec. 8.2 (the 100-dimensional system and its 6- and 10-dimensional approximations, Fig. 1; the system was chosen at random and is not printed).
+`reproductions/girard2007_own_data.py` (tests `tests/test_girard2007_own_data.py`) reruns the two
+safety examples whose data are not printed, with data generated here, and checks the papers'
+qualitative claims (details and numbers in the "Reproduced with our own data" table of the
+[reproduction report](../guides/reproduction.md)):
+
+- **Automatica Sec. 6.1** (ddma's projections, 16 generated unsafe disks): all claims hold. The
+  SDP precision is about half (dimension 5) and a fifth (dimension 7) of the Lyapunov one;
+  dimension 7 is a hundred times tighter than dimension 5; at every disk centre some radii are
+  proved safe by dimension 7 and not by dimension 5, and smaller radii by both
+  ("robustness simplifies verification").
+- **TAC Sec. 8.2** (100-dimensional systems generated in a normal and a non-normal random
+  family, seeds 0-4, with the stable part of the initial centre scaled by 1, 0.1 or 0): the
+  precision bounds the output error on all 30 systems. The paper's Fig. 1 (the 10-dimensional
+  approximation proves safety for an unsafe disk smaller than the reach set, the 6-dimensional
+  one cannot) appears only when the initial set lies close to the unstable subspace and the
+  stable part is normal (4 of 5 systems at scale 0.1, 5 of 5 at scale 0). With the stable
+  part of the initial centre of size 1 the deciding disks are 1.5-10.5 times wider than the
+  reach set, and for the non-normal family the 10-dimensional precision is often no tighter
+  than the 6-dimensional one. With paired initial states the error at time 0 comes from all
+  stable modes, so four more modes help only if the initial set has little weight on the
+  others. The precision here is the Lyapunov-equation function of the stable complement (the
+  unstable parts are identical, hence exactly bisimilar, `girard2007constrained` Sec. 4.3),
+  computed in the script with the output map $C_2 = C P$ ($P$ the spectral projector; (5.1)
+  takes $C H^+$, which is the same for a normal system) and paired initial states
+  $x_2(0) = H x_1(0)$, an upper bound of the paper's game (TAC Thm. 7.9), since ddma's
+  `approximate_bisimulation` refuses unstable systems.
+
+The reach sets in that script are numerical (support functions on a time grid, trapezoid
+rule), not certified enclosures; the precisions are sound bounds up to floating-point
+rounding (not certified, as everywhere in ddma's linear algebra).

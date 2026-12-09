@@ -82,6 +82,8 @@ CHECKS = {
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "tac2017_weber": (["reproductions/tac2017_weber.py"], "quick"),
+    "girard2007_own_data_quick": (["reproductions/girard2007_own_data.py", "--quick"], "quick"),
+    "girard2007_own_data": (["reproductions/girard2007_own_data.py"], "full"),
 }
 MATLAB = [
     "scalar_map",

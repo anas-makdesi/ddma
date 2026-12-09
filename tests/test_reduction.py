@@ -357,3 +357,28 @@ def test_code_review_refusals_and_defaults():
     bt = balanced_truncation(started, 3)
     b = bt.peak_error_bound()
     assert b.X0 is X0 and np.all(b.initial_part > 0)
+
+
+def test_helicopter_table4_reproduced(repro):
+    """Tran et al. Table 4, helicopter (matrices from ReachabilityModels.jl, outputs inferred
+    as (x_2, x_3)): Thm. 3 e2 and Thm. 1 e1 match the printed values to two digits (k = 20:
+    e2 0.0018 vs 0.0017), and the Thm. 3 bound is above the worst error reached."""
+    sysm = repro._system("helicopter")
+    X0, U = repro._boxes("helicopter", sysm.n_x)
+    tab = repro.TABLE4["helicopter"]
+    for k in (20, 16, 10):
+        bt = balanced_truncation(sysm, k)
+        j = np.arange(k + 1, sysm.n_x + 1)
+        e2 = 2 * np.sum((2 * j - 1) * bt.hsv[k:])
+        assert e2 == pytest.approx(tab["e2_thm3"][k], rel=0.1)
+        worst, _ = repro.worst_error_ct(bt, U, 0.05, 20.0)
+        assert np.all(worst <= e2)
+        assert np.all(worst > np.asarray(tab["e2_sim"][k]))  # the simulation e2 is no bound
+        # sigma_28 / sigma_1 is about 5e-9: on some LAPACK builds the factored Gramians come
+        # out singular and Thm. 1 is refused (as for ISS, PDE and FOM); e1 is checked where
+        # it is computed
+        try:
+            e1 = tran2017_bound(bt, X0, U).initial_part
+        except ValueError:
+            continue
+        assert np.allclose(e1, tab["e1_thm1"][k], atol=0.01)
