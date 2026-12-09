@@ -44,6 +44,7 @@ from . import (  # noqa: F401
     _bound_estimators,
     _builtin,
     _embedding,
+    _forward_complete,
     _incremental,
     _interval_reachability,
     _jacobian_image,
