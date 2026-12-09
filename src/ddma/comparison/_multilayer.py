@@ -12,6 +12,8 @@ cells, so the specification holds at every sampling instant of the entry.
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
 from ..core import Citation
@@ -107,7 +109,7 @@ COMPLEXITY = Complexity(
     version="1",
 )
 def _ml_reach(view, ctx):
-    from ..core import Box
+    from ..core import Assumption, Box
     from ..core.multiresolution import PartitionHierarchy
     from ..multilayer import MultiLayerAbstraction, multilayer_reach_avoid
     from ..symbolic import flow_bound_growth
@@ -120,7 +122,30 @@ def _ml_reach(view, ctx):
     m = int(opts.get("ml_m", 2))
     h = PartitionHierarchy.dyadic(grid.lo, grid.hi, (grid.hi - grid.lo) / cells, L)
     G = knowledge(view).growth_bound
-    beta = G if G is not None else flow_bound_growth(F.L_x, F.L_w, F.w_bar)
+    if G is None:
+        beta = flow_bound_growth(F.L_x, F.L_w, F.w_bar)
+        assumption = Assumption(
+            name="flow_bounds",
+            statement="|xi(x, u, w) - xi(x', u, w_c)|_inf <= L_x |x - x'|_inf + "
+            "L_w |w_bar|_inf for the sampled flow xi and the centre w_c of W",
+            parameters={"L_x": F.L_x, "L_w": F.L_w},
+            certified=bool(F.certified),
+        )
+    else:  # as build_flow_bound_abstraction: estimated knowledge makes it conditional
+        beta = G
+        make = getattr(G, "assumption", None)
+        assumption = (
+            make()
+            if callable(make)
+            else Assumption(
+                name="growth_bound",
+                statement="the entry's componentwise growth bound beta(r, u) bounds "
+                "|xi(x, u, w) - xi(c, u, w_c)| for |x - c| <= r and w in W (Def. VIII.2)",
+                certified=bool(F.certified) if F is not None else False,
+            )
+        )
+        if F is not None and not F.certified:
+            assumption = dataclasses.replace(assumption, certified=False)
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_c = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
     P0 = h.layers[0]
@@ -131,7 +156,14 @@ def _ml_reach(view, ctx):
     if float(P0.n_cells) * len(inputs) > 2e8:
         raise NotApplicable("too many (cell, input) pairs for the layer arrays")
     A = MultiLayerAbstraction(
-        h, view.system.step, inputs, beta, w_center=w_c, domain=dom, avoid=avoid
+        h,
+        view.system.step,
+        inputs,
+        beta,
+        w_center=w_c,
+        domain=dom,
+        avoid=avoid,
+        assumption=assumption,
     )
     ctrl = multilayer_reach_avoid(A, target, ~avoid, m=m, lazy=True)
     res = MultiLayerSet(ctrl)

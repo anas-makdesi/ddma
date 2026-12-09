@@ -90,13 +90,17 @@ class MultiLayerAbstraction:
       has cells :math:`2^k` times wider than layer 0 on every axis).
     - ``step(x, u, w)``: the base sampled system's unperturbed successor
       :math:`\\varphi(\\underline\\tau, x, u)` for batches (k, n), (k, m), (k, n_w), called
-      with ``w = w_center`` (default zeros).
+      with ``w = w_center`` (default: ``n_w`` zeros, ``n_w`` defaulting to the state
+      dimension).
     - ``inputs``: the input points (p, m).
     - ``growth_bound(r, u) -> (n,)``: a growth bound of the base sampled system
       ([reissig2017feedback], Def. VIII.2), increasing in ``r``, valid on ``domain``
       (e.g. :class:`ddma.symbolic.LipschitzGrowthBound`).
-    - ``domain``: the enabling box (default: the hierarchy's box); a pair is enabled only
-      when all of its :math:`2^k` successor boxes lie in it.
+    - ``domain``: the enabling box, inside the hierarchy's box (default: that box); a
+      pair is enabled only when all of its :math:`2^k` successor boxes lie in it. As in
+      :func:`ddma.symbolic.build_abstraction`, the starting cell itself is not checked: the
+      growth bound must hold on the cells too (they may overhang ``domain``, e.g. a centred
+      grid).
     - ``avoid``: optional layer-0 cell mask; then a pair of layer ``k > 0`` is also
       disabled when one of its intermediate boxes (after :math:`1, \\dots, 2^k - 1` base
       steps) meets an avoid cell (ddma extension: the specification holds at every base
@@ -118,6 +122,7 @@ class MultiLayerAbstraction:
         growth_bound: Callable,
         *,
         w_center=None,
+        n_w: int | None = None,
         domain=None,
         avoid=None,
         assumption: Assumption | None = None,
@@ -132,7 +137,9 @@ class MultiLayerAbstraction:
         self.growth_bound = growth_bound
         P0 = self.layers[0]
         self.n = P0.ndim
-        self.w_center = np.zeros(self.n) if w_center is None else np.asarray(w_center, float)
+        if w_center is None:
+            w_center = np.zeros(self.n if n_w is None else int(n_w))
+        self.w_center = np.asarray(w_center, float)
         lo = np.asarray(P0.lo if domain is None else domain.lo, float)
         hi = np.asarray(P0.hi if domain is None else domain.hi, float)
         if np.any(lo < np.asarray(P0.lo) - 1e-12) or np.any(hi > np.asarray(P0.hi) + 1e-12):

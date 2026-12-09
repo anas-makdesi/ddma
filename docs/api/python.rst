@@ -341,7 +341,7 @@ function of the network (Zamani and Arcak 2018; R-0046); see
    :members: value, level, output_bound, as_abstraction
 
 Multi-layered abstraction-based controller synthesis (``ddma.multilayer``)
--------------------------------------------------------------------------
+--------------------------------------------------------------------------
 
 Dyadic layers of growth-bound abstractions with sampling times :math:`2^{l-1}\underline\tau`,
 eager and lazy safety and reach-avoid synthesis (Hsu, Majumdar, Mallik and Schmuck 2018;
