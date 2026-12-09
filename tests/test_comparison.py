@@ -1233,6 +1233,12 @@ def test_workers_give_the_same_runs():
     def timeless(r):
         return {k: v for k, v in r.metrics.items() if not k.endswith("time_s")}
 
+    def close(x, y):
+        # BLAS may use fewer threads in a worker, so sums can round differently
+        if isinstance(x, float) and isinstance(y, float):
+            return x == pytest.approx(y, rel=1e-6, nan_ok=True)
+        return repr(x) == repr(y)
+
     for a, b, c in zip(one.runs, two.runs, seen):
         assert (a.method, a.benchmark, a.status, a.message) == (
             b.method,
@@ -1240,7 +1246,9 @@ def test_workers_give_the_same_runs():
             b.status,
             b.message,
         )
-        assert repr(timeless(a)) == repr(timeless(b)) and a.guarantee == b.guarantee
+        ta, tb = timeless(a), timeless(b)
+        assert ta.keys() == tb.keys() and all(close(ta[k], tb[k]) for k in ta)
+        assert a.guarantee == b.guarantee
         assert c is b
     with pytest.raises(ValueError, match="by ID"):
         cmp.compare([benchmarks.get("scalar_map_thesis")], names, workers=2)

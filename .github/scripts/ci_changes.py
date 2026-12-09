@@ -57,9 +57,10 @@ def decide(files: list[str]) -> dict[str, str]:
 
 
 def changed_files(base: str, head: str) -> list[str]:
-    """Files changed between the merge base of ``base`` and ``head``, and ``head``."""
+    """Files changed between the merge base of ``base`` and ``head``, and ``head`` (a moved
+    file counts with its old and its new path)."""
     out = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...{head}"],
+        ["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"],
         check=True,
         capture_output=True,
         text=True,

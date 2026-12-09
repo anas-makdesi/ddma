@@ -6,7 +6,7 @@
 pip install -e ".[dev]"    # builds the C++ kernel; needs a C++17 compiler
 ruff check .               # lint (configuration in pyproject.toml)
 ruff format .              # format; CI fails on unformatted code (ruff format --check .)
-pytest -q -n auto           # whole Python test suite, in parallel (pytest-xdist)
+OPENBLAS_NUM_THREADS=1 pytest -q -n auto --dist loadgroup   # whole test suite, in parallel
 ```
 
 The ruff version is pinned in `pyproject.toml` so that everyone formats the same way.

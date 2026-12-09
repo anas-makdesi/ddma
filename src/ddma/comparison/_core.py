@@ -1442,6 +1442,14 @@ _THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS
 def _compare_one_entry(job) -> tuple[Run, ...]:
     """One entry of :func:`_compare_in_processes`, run in a worker process."""
     entry_id, names, budget, raise_errors, seeds, store, refresh = job
+    try:
+        for name in names:
+            get_method(name)
+    except KeyError as e:
+        raise ValueError(
+            "compare(workers=...) needs methods that are registered when ddma.comparison is "
+            f"imported; a fresh worker process does not know one: {e}"
+        ) from None
     res = compare(
         [entry_id],
         names,
