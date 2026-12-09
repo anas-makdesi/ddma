@@ -545,6 +545,41 @@ def test_acc_force_ifac_published_setup_is_not_robust():
     assert np.any(np.any(random > T + 1e-9, axis=1))
 
 
+def test_ifac2026_acc_reproduction(repro):
+    """IFAC 2026 controlled-invariance paper, Sec. 6.1 (Fig. 1): with the author's seed and
+    the placeholder W = +-0.01, the published 2,334,263 intersections and 61 skyline points
+    (with their inputs) are regenerated exactly; hard braking takes every certified pair out
+    of its lower set; the sound formulation (leader effect as additive w_z) certifies
+    nothing."""
+    m = repro("ifac2026_acc_invariant")
+    X, U, A, Xn = m.published_data()
+    w = np.full(3, m.W_PUBLISHED)
+    env = m.envelope(X, U, Xn, -w, w)
+    assert env.n_corners == 61 and len(env.pairs_T) == 183
+    T, u = m.lexsorted(env.corners, m.corner_inputs(env))
+    Tp, up = m.load_published()
+    np.testing.assert_allclose(T, Tp, rtol=0, atol=1e-8)  # the original rounds T to 1e-8
+    np.testing.assert_allclose(u, up, rtol=0, atol=1e-6)
+    assert m.count_valid_intersections(X, Xn, -w, w) == 2334263
+    assert m.leaving(env, m.F_MIN) == len(env.pairs_T)
+    wlo, whi = m.sound_leader_bounds()
+    assert m.envelope(X, U, Xn, wlo, whi).n_corners == 0
+    # the leader's effect on z lies in [wlo, whi] in all branches of (16)
+    rng = np.random.default_rng(3)
+    x = np.c_[rng.uniform(-30, 0, 400), rng.uniform(-50, -10, 400), rng.uniform(0, 30, 400)]
+    x[:50, 0], x[50:100, 0] = 0.0, -30.0  # leader at rest, at v_max
+    uu, a = rng.uniform(m.F_MIN, m.F_MAX, 400), rng.uniform(m.F_MIN, m.F_MAX, 400)
+    dz = m.published_step(x, uu, a)[:, 0] - m.published_step(x, uu, 0.0)[:, 0]
+    assert np.all(dz >= wlo[0] - 1e-12) and np.all(dz <= whi[0] + 1e-12)
+    # the script's step agrees with the benchmark entry where no velocity is clipped
+    b = benchmarks.get("acc_force_ifac")
+    mine = m.published_step(X, U[:, 0], A)
+    entry = _f(b)(X, U, A[:, None])
+    free = (mine[:, 0] < 0) & (mine[:, 0] > -m.V_MAX) & (mine[:, 2] > 0) & (X[:, 2] > 1e-6)
+    assert free.sum() > 900
+    np.testing.assert_allclose(mine[free], entry[free], rtol=0, atol=1e-12)
+
+
 def test_vehicle_entries():
     b2, b3 = benchmarks.get("vehicle_ct_saoud"), benchmarks.get("vehicle3d_ct_saoud")
     M, F0, F2 = 1370.0, 51.0709, 0.4161
