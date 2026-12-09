@@ -264,3 +264,8 @@ bias of coordinates the disturbance does not enter (not in the source; not imple
 
 Grid optimisation (16); the vehicle of the case study as a benchmark entry and a
 reach-avoid task in the harness; Fig. 2.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): Table I (inconsistent with Eqs. (13)-(14) as printed, finding 3); Fig. 2 (closed loop in the maze) and Fig. 4 (time, samples and transitions against the sub-cell size), which need the grid optimisation (16) and the vehicle maze task.

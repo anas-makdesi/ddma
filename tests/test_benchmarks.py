@@ -620,6 +620,45 @@ def test_lotka_volterra_reproduction(repro):
     assert m.envelope(*m.data(0, dt=1.0), dt=1.0).n_boxes == 0
 
 
+def test_chain_reproduction(repro):
+    """Embeddings paper, Sec. 7.2: the open chain the code ran, seed 42, 1000 points,
+    certifies exactly the two boxes of Fig. 2, and both hold on the true dynamics."""
+    m = repro("ifac_embeddings_chain")
+    rng = np.random.default_rng(3)
+    X, U = m.OPEN.sets["X"].sample(rng, 4000), m.OPEN.sets["U"].sample(rng, 4000)
+    # the script's open chain is the benchmark entry's model
+    z = np.zeros((len(X), 1))
+    f = 0.5 * X + 0.1 * np.sin(np.hstack([z, X[:, :-1]])) + 0.1 * np.cos(np.hstack([X[:, 1:], z]))
+    np.testing.assert_allclose(m.OPEN.system.step(X, U), f + U, atol=1e-14)
+    # printed bounds contain the exact derivative ranges on X, which are attained
+    for ring in (False, True):
+        lo_p, hi_p = m.jacobian_bounds(ring)
+        lo_e, hi_e = m.jacobian_bounds(ring, exact=True)
+        assert np.all(lo_p <= lo_e) and np.all(hi_e <= hi_p)
+    lo_e, hi_e = m.jacobian_bounds(False, exact=True)
+    g = np.linspace(-2, 2, 4001)
+    for d, k in ((0.1 * np.cos(g), (1, 0)), (-0.1 * np.sin(g), (0, 1))):
+        np.testing.assert_allclose([d.min(), d.max()], [lo_e[k], hi_e[k]], atol=1e-6)
+    # the interval image is exact: samples stay inside and reach its faces
+    lo = np.array([np.linspace(-1.9, 0.2, 10)])
+    hi = lo + np.linspace(0.3, 1.7, 10)
+    ulo, uhi = -0.05 * np.ones((1, 10)), 0.08 * np.ones((1, 10))
+    for ring, sys_ in ((False, m.OPEN.system), (True, m.RING.system)):
+        ilo, ihi = m.exact_image(lo, hi, ulo, uhi, ring)
+        P = rng.uniform(lo, hi, (200_000, 10))
+        Q = sys_.step(P, rng.uniform(ulo, uhi, (200_000, 10)))
+        assert np.all(Q >= ilo - 1e-12) and np.all(Q <= ihi + 1e-12)
+        assert np.abs(Q.min(0) - ilo).max() < 0.03 and np.abs(Q.max(0) - ihi).max() < 0.03
+    # the published run: two boxes, corners as read off Fig. 2, with a positive exact margin
+    env = m.envelope(*m.published_data())
+    assert env.n_boxes == 2
+    assert m.match_figure(env) <= m.FIG2_TOL
+    assert m.exact_margin(env) > 0.05
+    assert m.violations(env, np.random.default_rng(0), n=5000) == 0
+    assert np.all(env.ulo >= m.U_LO) and np.all(env.uhi <= m.U_HI)
+    assert m.same_boxes(env, m.envelope(*m.published_data(system=m.RING.system), ring=True))
+
+
 def test_sample_data_refuses_measurement_noise():
     import dataclasses
 
