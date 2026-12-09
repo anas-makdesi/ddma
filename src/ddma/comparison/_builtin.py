@@ -586,6 +586,19 @@ class _Scalar:
 # ----------------------------------------------------------------------------- invariant sets
 
 
+def inputs_one_by_one(safe_input, x):
+    """``(u, has)`` from ``safe_input`` called on each row of ``x`` (``None`` or NaN: no
+    input); the fallback of the batched ``safe_inputs`` capability."""
+    x = np.atleast_2d(np.asarray(x, float))
+    rows = [safe_input(r) for r in x]
+    has = np.array([r is not None for r in rows], bool)
+    m = next((np.asarray(r, float).size for r in rows if r is not None), 0)
+    u = np.full((len(x), m), np.nan)
+    for i in np.flatnonzero(has):
+        u[i] = np.asarray(rows[i], float).reshape(-1)
+    return u, has
+
+
 class CellSet:
     """The winning set of a symbolic controller as a set with ``contains``/``safe_input``."""
 
@@ -605,6 +618,14 @@ class CellSet:
     def safe_input(self, x):
         """The controller's input at ``x`` (centre of the first allowed input cell)."""
         return self.controller(np.asarray(x, float))
+
+    def safe_inputs(self, x):
+        """``(u, has)``: :meth:`safe_input` at all rows of ``x`` at once (the comparison's
+        batched check; one state at a time when the controller has no ``inputs_at``)."""
+        batch = getattr(self.controller, "inputs_at", None)
+        if batch is not None:
+            return batch(x)
+        return inputs_one_by_one(self.safe_input, x)
 
     @property
     def guarantee(self):
@@ -672,6 +693,24 @@ class LowerClosure:
         """The certified input of a witness y above ``x`` in the order, or ``None``."""
         found, y = self._witness(np.asarray(x, float).reshape(1, -1))
         return self.inner.safe_input(y[0]) if found[0] else None
+
+    def safe_inputs(self, x):
+        """``(u, has)``: :meth:`safe_input` at all rows of ``x`` at once (the comparison's
+        batched check): the witnesses of all rows, then the inner set's inputs there."""
+        found, y = self._witness(x)
+        idx = np.flatnonzero(found)
+        if idx.size == 0:
+            return np.full((len(y), 0), np.nan), found
+        if hasattr(self.inner, "safe_inputs"):
+            v, h = self.inner.safe_inputs(y[idx])
+        else:
+            v, h = inputs_one_by_one(self.inner.safe_input, y[idx])
+        v = np.asarray(v, float).reshape(len(idx), -1)
+        u = np.full((len(y), v.shape[1]), np.nan)
+        has = np.zeros(len(y), bool)
+        u[idx], has[idx] = v, np.asarray(h, bool)
+        u[~has] = np.nan
+        return u, has
 
     @property
     def guarantee(self):

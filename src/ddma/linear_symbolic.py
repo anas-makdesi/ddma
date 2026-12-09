@@ -615,6 +615,18 @@ class LinearSafetyController:
             raise ValueError("several input pieces per period: use input_sequence")
         return self.input_sequence(x)[:, 0, :]
 
+    def safe_inputs(self, x):
+        """``(u, has)`` for all rows of ``x`` at once: :meth:`safe_input` and whether a
+        row has a related winning state (the comparison's batched check)."""
+        if self.model.pieces != 1:
+            raise ValueError("several input pieces per period: use input_sequence")
+        mdl = self.model
+        q = self._witness(x)
+        has = q >= 0
+        u = np.full((len(q), mdl.inputs.shape[-1]), np.nan)
+        u[has] = mdl.inputs[self._first[q[has]]][:, 0, :]
+        return u, has
+
     def __call__(self, x):
         return self.safe_input(x)
 

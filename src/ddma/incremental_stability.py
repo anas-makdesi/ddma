@@ -838,6 +838,16 @@ class SafetyController:
         out[ok] = self.model.inputs[self._first[q[ok]]]
         return out
 
+    def safe_inputs(self, x):
+        """``(u, has)`` for all rows of ``x`` at once: :meth:`safe_input` and whether a
+        row has a related winning state (the comparison's batched check)."""
+        x = np.atleast_2d(np.asarray(x, float))
+        q = self._witness(x)
+        has = q >= 0
+        u = np.full((len(x), self.model.inputs.shape[1]), np.nan)
+        u[has] = self.model.inputs[self._first[q[has]]]
+        return u, has
+
     def __call__(self, x):
         return self.safe_input(x)
 

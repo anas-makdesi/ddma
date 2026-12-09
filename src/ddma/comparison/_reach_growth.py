@@ -86,6 +86,11 @@ class GridReachController:
     def __call__(self, x):
         return self.ctrl(x)
 
+    def inputs_at(self, x):
+        """The wrapped controller's inputs at all rows of ``x``
+        (:meth:`ddma.Controller.inputs_at`)."""
+        return self.ctrl.inputs_at(x)
+
     @property
     def guarantee(self) -> Guarantee:
         """From every state of the domain the refined closed loop reaches the target cells

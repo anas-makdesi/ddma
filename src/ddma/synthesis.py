@@ -100,6 +100,12 @@ def _box_all_in(abs_: SymbolicAbstraction, W: np.ndarray, backend: str = "auto")
     return good
 
 
+def _first_true(row) -> int:
+    """Index of the first True of a boolean row, -1 if none."""
+    nz = np.flatnonzero(row)
+    return int(nz[0]) if nz.size else -1
+
+
 @dataclass
 class Controller:
     """Symbolic controller: allowed[q, p] says input cell p may be used in state cell q.
@@ -178,6 +184,30 @@ class Controller:
         if pick == "min_norm":
             return centers[np.argmin(np.linalg.norm(centers, axis=1))]
         return centers[0]
+
+    def inputs_at(self, x) -> tuple[np.ndarray, np.ndarray]:
+        """The inputs of :meth:`__call__` (``pick="center"``) at all rows of ``x`` at once:
+        ``(u, has)``, ``u`` (len(x), m) the centre of the first allowed input cell and
+        ``has`` whether the row lies in the domain with an allowed cell (``u`` is NaN
+        where not). Row ``i`` equals ``self(x[i])`` where ``has[i]``."""
+        X = self.abstraction.X
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        p = np.full(len(x), -1, np.intp)
+        inside = np.flatnonzero(np.asarray(X.contains(x), bool))
+        if inside.size:
+            q = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+            if self.allowed is not None:
+                rows = self.allowed[q]
+                p[inside] = np.where(rows.any(axis=1), rows.argmax(axis=1), -1)
+            else:  # lazy: one allowed_row per distinct cell
+                cells, back = np.unique(q, return_inverse=True)
+                first = np.array([_first_true(self.allowed_row(int(c))) for c in cells])
+                p[inside] = first[back.reshape(-1)]
+        has = p >= 0
+        lo, hi = self.abstraction.U.cell_boxes(np.maximum(p, 0))
+        u = 0.5 * (lo + hi)
+        u[~has] = np.nan
+        return u, has
 
     def filter(self, x, u_desired):
         """Safety filter: the admissible input closest to ``u_desired`` (Euclidean).
