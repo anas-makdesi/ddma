@@ -194,6 +194,8 @@ OK_RUNS = {
     # Girard-Pappas 2009 invariant-subspace abstraction with the measuring interface
     "ddma.hierarchical_control.invariant.k2.measured": 3,
     "ddma.hierarchical_control.invariant.k3.measured": 3,
+    # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
+    "ddma.compositional.aggregation.reach": 1,
 }
 
 

@@ -31,7 +31,7 @@ import numpy as np
 
 from ..core import Citation, Guarantee, ModelContainment
 from ._builtin import CellSet, _summary
-from ._core import Outcome, register
+from ._core import NotApplicable, Outcome, register
 from ._knowledge import knowledge
 from ._reach_growth import (
     BD_COMPLEXITY,
@@ -86,7 +86,9 @@ def _estimate(name, view, ctx):
             citation=("makdesi2024datadriven", "Prop. 9"), results=("R-0008",),
         )  # fmt: skip
         if name == "local_w":
-            est = be.local_disturbance(Z, Xn, J_lo, J_hi, _near_radius(view, ctx, Z), rng=rng)
+            est = _near(
+                be.local_disturbance, Z, Xn, J_lo, J_hi, _near_radius(view, ctx, Z), rng=rng
+            )
         return est, len(Xd)
     if noise is None:
         raise ValueError("needs a known disturbance bound")
@@ -103,13 +105,25 @@ def _estimate(name, view, ctx):
     elif name == "max_slope":
         est = be.max_slope_lipschitz(Z1, R1, noise, rng=rng)
     elif name == "evt":
-        est = be.evt_lipschitz(Z1, R1, _near_radius(view, ctx, Z1), noise, rng=rng)
+        est = _near(be.evt_lipschitz, Z1, R1, _near_radius(view, ctx, Z1), noise, rng=rng)
     else:
         raise ValueError(name)
     if holdout > 0:
         est = be.validate_on_holdout(est, Z[i2], Xn[i2], rng)
         est.info["n_estimate"], est.info["n_holdout"] = len(i1), len(i2)
     return est, len(Xd)
+
+
+def _near(estimator, *args, **kwargs):
+    """Run an estimator that needs near pairs of data points; too sparse data for the
+    budget (no pair within the radius, e.g. a high-dimensional entry) makes the run not
+    applicable rather than an error."""
+    try:
+        return estimator(*args, **kwargs)
+    except ValueError as exc:
+        if "within the radius" in str(exc):
+            raise NotApplicable(f"{exc} (data too sparse for this budget)") from exc
+        raise
 
 
 def _near_radius(view, ctx, Z):
