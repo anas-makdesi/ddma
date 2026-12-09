@@ -44,8 +44,10 @@ Precision: the output bound below; witness: a level set of $V$.
 Quadratic storage function $V_i = (x_i - P_i\hat x_i)^\top\widehat M_i(x_i - P_i\hat x_i)$.
 The conditions (Assumption 1 and (5.8), with $E = 0$) are listed on [R-0046](../theory/R-0046.md),
 item 4. {func}`~ddma.compositional.abstract_subsystem` solves the geometric conditions
-(Lemmas 5.10-5.13: $\hat A, Q$ from $AP = P\hat A - BQ$, $\hat C_1 = C_1P$, $\hat C_2$ from
-$H\hat C_2 = C_2P$, $\hat D$ from $P\hat D = Z\hat W$; $\hat B$ free, default $I$) and
+($\hat A, Q$ from $AP = P\hat A - BQ$, Lemma 5.10; $\hat C_1 = C_1P$ from (5.8b); $\hat C_2$
+from $H\hat C_2 = C_2P$, which is sufficient for Lemma 5.11 but stronger than it; $\hat D$
+from $P\hat D = Z\hat W$, Lemma 5.13; Lemma 5.12 is not needed with $E = 0$; $\hat B$ free,
+default $I$; (5.15) needs $B$ with full column rank) and
 {func}`~ddma.compositional.storage_function` checks everything and returns the constants
 $a_i$ ($\alpha_i(r) = a_ir^2$), $c_i$ ($\eta_i(s) = c_is$) and $r_i$ ($\rho_i(s) = r_is^2$),
 with $\tilde R_i$ from (5.15). The search for $\widehat M, K, Z, X$ (Table 1 step 1, an LMI
@@ -105,12 +107,13 @@ system").
    as the paper states; from a mismatched start the decaying bound holds along the run.
 4. Fig. 3: the paper's SCOTS controller and period are not printed. ddma solves the games
    $T_1 \to T_2$ and $T_2 \to T_1$ on a grid of the abstraction (abstract inputs
-   $\{-14, 0, 14\}^3$) and alternates them: two laps, no obstacle hit by the output, output
+   $\{-14, 0, 14\}^3$) and alternates them: two laps, no obstacle hit by the output at the sampling instants (a finer
+   re-simulation by the math review found none between them either; not certified), output
    error at rounding level.
 
 ## Known issues
 
-From literature-errata 82-84: Thm. 4.2 states $\mu_i \ge 0$ but needs $\mu_i > 0$ (ddma
+From literature-errata 83-85: Thm. 4.2 states $\mu_i \ge 0$ but needs $\mu_i > 0$ (ddma
 requires it); Section 6 prints $\eta(r) = -2\lambda r$ for $2\lambda r$; the proof of
 Thm. 4.2 swaps the arguments in $\|h_{1i}(\hat x_i) - \hat h_{1i}(x_i)\|$, and the text calls
 the closed-loop figure "Figure 6" while it is Figure 3. None affects the method.

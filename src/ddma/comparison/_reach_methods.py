@@ -185,6 +185,12 @@ def reach_grid(view, ctx):
     else:
         k = int(opts.get("input_cells", 7))
         axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
+    centred = opts.get("grid", "aligned") == "centred"
+    if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
+        raise ValueError(
+            f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
+            f"{cells.tolist()}"
+        )
     n_inputs = float(np.prod([len(a) for a in axes]))
     if n_inputs > 1e6 or float(np.prod(cells.astype(float))) > 5e6:
         raise NotApplicable(
@@ -192,12 +198,6 @@ def reach_grid(view, ctx):
             f"({float(np.prod(cells.astype(float))):.3g} cells, {n_inputs:.3g} input points)"
         )
     inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
-    centred = opts.get("grid", "aligned") == "centred"
-    if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
-        raise ValueError(
-            f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
-            f"{cells.tolist()}"
-        )
     return reach_partition(X, cells, centred), inputs, (cells, centred)
 
 

@@ -206,3 +206,42 @@ def test_reproduction_items_1_to_3(repro, capsys):
     assert "M_hat from (4.2) = [[-6.0, 3.0, 3.0]" in out
     assert out.count("(4.1) holds (relative eigenvalue <= 1e-12: True)") == 3
     assert "below 1e-9: True" in out and "along the run: True" in out
+
+
+def test_controller_checks_the_deviation_only_at_the_start():
+    """With beta > 1 a later deviation may give beta ||e_k|| > delta: the controller still
+    acts wherever the abstract state is winning (review finding)."""
+    from ddma.comparison._compositional import AggregationReach
+
+    class _Win:
+        def __call__(self, z):
+            return np.zeros(1)
+
+    P = np.array([[1.0], [1.0]])
+    Pi = np.linalg.pinv(P)
+    a = AggregationReach.__new__(AggregationReach)
+    a.P, a.Pi, a.K, a.R = P, Pi, -np.eye(2), np.ones((2, 1))
+    a.beta, a.delta, a.ctrl = 1.5, 0.1, _Win()
+
+    class _Cells:
+        def contains(self, z):
+            return np.ones(len(z), bool)
+
+    a.cells = _Cells()
+    x = np.array([1.04, 0.96])  # ||e|| = 0.0566, beta ||e|| = 0.085 <= delta
+    assert a.contains(x)[0]
+    x1 = np.array([1.05, 0.95])  # ||e|| = 0.0707 <= beta ||e_0||, beta ||e|| = 0.106 > delta
+    assert not a.contains(x1)[0]
+    assert a.safe_input(x1) is not None
+
+
+def test_abstract_coupling_rejects_a_small_non_solution():
+    """A non-equitable coupling scaled down is still rejected (residual against the
+    right-hand side, review finding)."""
+    import ddma.compositional as co
+
+    pairs = _section6()
+    M = -cn.laplacian()
+    M[0, 4] += 1.0
+    with pytest.raises(ValueError):
+        co.abstract_coupling(pairs, 1e-9 * M)

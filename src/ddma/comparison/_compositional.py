@@ -71,6 +71,10 @@ def _applies(view):
         return "needs an avoid set made of boxes"
     if not isinstance(view.spec.sets["target"], Box):
         return "needs a box target"
+    if not isinstance(view.sets["X"], Box):
+        return "needs a box state set"
+    if sum(k.network["groups"]) != view.n_x:
+        return "the declared groups do not cover the state"
     if getattr(view.time, "period", None) is None:
         return "needs the sampled entry (a sampling period)"
     return None
@@ -180,11 +184,14 @@ class AggregationReach:
         return ok
 
     def safe_input(self, x):
-        """:math:`K(x - P\\Pi x) + \\tilde R\\,\\hat u(\\Pi x)`, or None outside the set."""
+        """:math:`K(x - P\\Pi x) + \\tilde R\\,\\hat u(\\Pi x)`, or None where
+        :math:`\\Pi x` is not winning. The deviation is checked only at the start
+        (:meth:`contains`): later deviations obey :math:`\\|e_k\\| \\le \\beta\\|e_0\\|`
+        but :math:`\\beta\\|e_k\\|` may exceed :math:`\\delta` when :math:`\\beta > 1`."""
         x = np.asarray(x, float).ravel()
-        if not self.contains(x)[0]:
-            return None
         z = self.Pi @ x
+        if not self.cells.contains(z[None, :])[0]:
+            return None
         v = self.ctrl(z)
         if v is None:
             return None
@@ -199,7 +206,7 @@ class AggregationReach:
         return Guarantee(
             SpecificationSatisfied("reach_avoid"),
             sources=(REACH_SOURCE, REFINE_SOURCE, Citation(ZA18, "Sec. 6, Thm. 4.2")),
-            depends_on=(self._abst, self._rel),
+            depends_on=(self._abst,),
             note=(
                 "sampled-data argument of ddma.comparison._compositional [elementary]: the "
                 "abstract state Pi x follows the sampled abstract network exactly and the "

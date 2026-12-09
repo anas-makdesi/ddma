@@ -300,12 +300,6 @@ def _reach_applies(view):
         return "needs Jacobian bounds (none known for this entry)"
     if knowledge(view).w_lo is None:
         return "needs additive disturbance bounds (in state units)"
-    from ._core import default_budget
-
-    bud = default_budget(view.id)
-    cells = bud.options.get("cells_per_axis", [bud.cells] * view.n_x)
-    if float(np.prod(np.asarray(cells, float))) > 5e6:
-        return "state grid too large for a symbolic abstraction"
     return None
 
 

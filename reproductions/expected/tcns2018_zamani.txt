@@ -1,5 +1,5 @@
 Sec. 6 storage functions (lambda = 1): Assumption 1 and (5.8) hold for all 3 subsystems (relative residuals below 1e-12: True; (5.5) largest relative eigenvalue <= 1e-12: True)
-  R_i from (5.15) = [1.0, 1.0, 1.0] (paper: 1); eta(s) = <t> (paper prints -2 lambda r); rho_ext coefficient 0 (paper: 0); alpha_i(r) = 1 r^2 (paper: r^2 / lambda_max(C_1i^T C_1i) = r^2)
+  R_i from (5.15) = [1.0, 1.0, 1.0] (paper: 1); eta(s) = 2*s (paper prints -2 lambda r); rho_ext coefficient 0 (paper: 0); alpha_i(r) = 1 r^2 (paper: r^2 / lambda_max(C_1i^T C_1i) = r^2)
 Composition (Thm. 4.2): M_hat from (4.2) = [[-6.0, 3.0, 3.0], [3.0, -6.0, 3.0], [3.0, 3.0, -6.0]] (paper (6.3): equitable partition); (4.1) with mu = 1: largest relative eigenvalue <= 1e-12: True
   complete graph, n =   9 (3 groups): (4.1) holds (relative eigenvalue <= 1e-12: True); small-gain quantity of Remark 6.1 (n-1)/(n-1+lambda) = 0.8889
   complete graph, n =  90 (30 groups): (4.1) holds (relative eigenvalue <= 1e-12: True); small-gain quantity of Remark 6.1 (n-1)/(n-1+lambda) = 0.9889

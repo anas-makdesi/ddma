@@ -6,7 +6,7 @@ recomputed with ``ddma.compositional``.
    paper's choice Mhat_i = I, K_i = -lambda I, kappa_i = 2 lambda, Z_i = W_i = I, L_1i = 0,
    X^11 = X^22 = 0, X^12 = X^21 = I, P_i = 1, H_i = 1, W_hat_i = 1 passes Assumption 1 and
    (5.8) (Thm. 5.5), with R_i = 1 from (5.15), so rho_ext = 0, eta(s) = 2 lambda s (the
-   paper prints eta(r) = -2 lambda r: sign misprint, literature-errata 80) and
+   paper prints eta(r) = -2 lambda r: sign misprint, literature-errata 84) and
    alpha_i(r) = r^2 / lambda_max(C_1i^T C_1i) = r^2.
 2. **Composition (Thm. 4.2, (6.3)).** The abstract coupling from (4.2) for the complete graph
    on 9 nodes in groups of three is M_hat = [[-6, 3, 3], [3, -6, 3], [3, 3, -6]] (an equitable
@@ -82,7 +82,7 @@ def item1():
     )
     print(
         f"  R_i from (5.15) = {np.round(f.interface.R.ravel(), 12).tolist()} (paper: 1); "
-        f"eta(s) = {f.rate:g} s (paper prints -2 lambda r); rho_ext coefficient "
+        f"eta(s) = {f.rate:g}*s (paper prints -2 lambda r); rho_ext coefficient "
         f"{f.input_coeff:g} (paper: 0); alpha_i(r) = {f.alpha_coeff:g} r^2 (paper: "
         "r^2 / lambda_max(C_1i^T C_1i) = r^2)"
     )

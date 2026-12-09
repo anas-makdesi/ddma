@@ -41,7 +41,9 @@ satisfy
 then :math:`V = \\sum_i \\mu_i V_i` is a simulation function (Def. 3.2) from the network of
 abstractions coupled by :math:`\\widehat{\\mathcal M}` to the concrete network. The source
 states :math:`\\mu_i \\ge 0`; its proof needs :math:`\\mu_i > 0` (with a zero weight the
-:math:`\\mathcal K_\\infty` functions of the proof are infinite or zero; literature-errata 79),
+:math:`\\bar\\alpha` of the proof is infinite and the statement fails: two uncoupled
+subsystems with :math:`\\mu = (1, 0)` satisfy (4.1), (4.2), but :math:`V = V_1` does not
+bound the second output; literature-errata 83),
 so ddma requires :math:`\\mu_i > 0`.
 
 **Quadratic storage functions of linear subsystems** (Thm. 5.5 with :math:`E = 0`,
@@ -246,7 +248,7 @@ def interconnect(subsystems, coupling, *, name: str = "") -> LinearSystem:
 
 def _lstsq_exact(lhs, rhs, what):
     sol, *_ = np.linalg.lstsq(lhs, rhs, rcond=None)
-    if _rel(lhs @ sol - rhs, rhs, lhs) > 1e-8 and np.linalg.norm(rhs) > 0:
+    if _rel(lhs @ sol - rhs, rhs) > 1e-8 and np.linalg.norm(rhs) > 0:
         raise ValueError(what)
     return sol
 
@@ -428,6 +430,8 @@ def storage_function(
             f"the linear part of (5.5) fails: largest eigenvalue {lmax:.3g} (scale {scale:.3g})"
         )
     if R is None:
+        if np.linalg.matrix_rank(B) < B.shape[1]:
+            raise CertificateError("(5.15) needs B with full column rank; give R explicitly")
         R = np.linalg.solve(B.T @ Mh @ B, B.T @ Mh @ P @ a.B)  # (5.15)
     R = _m(R, m, a.m, "R")
     gap = float(np.linalg.norm(_sqrtm_psd(Mh) @ (B @ R - P @ a.B), 2))
