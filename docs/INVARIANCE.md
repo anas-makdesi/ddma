@@ -42,7 +42,7 @@ Disturbances are given in state units: the change they can cause in `x+` in one 
   1,000 transitions (0.2 s).
 - MATLAB: `matlab/examples/envelope_room_cooling.m`, `matlab/examples/envelope_nonlinear.m`.
 
-**Not yet reproduced:** the synthesis paper's Sec. 6.1 (cruise control, Fig. 1); see the "Not yet reproduced" table of the reproduction report.
+**Reproduced:** the synthesis paper's Sec. 6.1 (cruise control, Fig. 1) is regenerated exactly by `reproductions/ifac2026_acc_invariant.py`, which also shows that the published region is not certified for the stated leader-force range (reproduction report, note 9).
 
 ## Python / MATLAB
 
