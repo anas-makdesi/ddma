@@ -326,9 +326,10 @@ def _ajeleye_reach(view, ctx):
             ),
             ComplexityStep(
                 "abstraction and synthesis",
-                "as ddma.symbolic.growth_bound.reach on the chosen grid",
+                "|Q'| |P| (N + 1) simulations + |Q'| |P| n_x linear programs (n_x variables, "
+                "N (N + 1) / 2 constraints each), then O(|Q'| |P| T) for T fixed-point rounds",
                 None,
-                "derived",
+                "derived, as ddma.symbolic.growth_bound.reach; Q' = cells of the chosen grid",
             ),
         )
     ),
