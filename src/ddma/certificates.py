@@ -46,6 +46,9 @@ it with the same "solve, then check independently" rule.
 
 from __future__ import annotations
 
+import hashlib
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -136,6 +139,12 @@ class QuadraticCertificate:
         }
 
 
+def _sym_norm2(S) -> float:
+    """Spectral norm of a symmetric matrix (largest absolute eigenvalue)."""
+    w = np.linalg.eigvalsh(_sym(S))
+    return float(max(abs(w[0]), abs(w[-1])))
+
+
 def _decay_matrix(M, A, rate, time) -> np.ndarray:
     if time == "continuous":
         return _sym(A.T @ M + M @ A + 2.0 * rate * M)
@@ -155,38 +164,142 @@ def check_quadratic_decay(M, A, C, rate: float, time: str, tol: float = TOL) -> 
     m1 = float(np.linalg.eigvalsh(M - CtC)[0])
     D = _decay_matrix(M, A, rate, time)
     m2 = float(-np.linalg.eigvalsh(D)[-1])
+    # 2-norms of the symmetric terms from their eigenvalues (cheaper than an SVD)
+    nM = _sym_norm2(M)
     if time == "continuous":
-        scale = max(2 * np.linalg.norm(A.T @ M, 2), 2 * abs(rate) * np.linalg.norm(M, 2))
+        scale = max(2 * np.linalg.norm(A.T @ M, 2), 2 * abs(rate) * nM)
     else:
-        scale = max(np.linalg.norm(A.T @ M @ A, 2), rate**2 * np.linalg.norm(M, 2))
-    scale = max(scale, np.linalg.norm(M, 2), np.linalg.norm(CtC, 2), 1e-300)
+        scale = max(_sym_norm2(A.T @ M @ A), rate**2 * nM)
+    scale = max(scale, nM, np.linalg.norm(C, 2) ** 2, 1e-300)
     ok = m1 >= -tol * scale and m2 >= -tol * scale
     return bool(ok), (m1, m2)
 
 
+# ----------------------------------------------------------------------------- shared work
+#
+# Choosing a rate (approximate bisimulation tries 12) or certifying one output at a time
+# solves many Lyapunov equations with the same matrix A. Its eigenvalues and real Schur form
+# are computed once and kept in a small cache keyed by the bytes of A (checked for equality
+# on every hit), so the work of one rate is a triangular solve. Results are the same up to
+# rounding; every certificate is still checked independently (check_quadratic_decay).
+
+_SPECTRAL_CACHE: OrderedDict = OrderedDict()
+_SPECTRAL_LOCK = threading.Lock()
+_SPECTRAL_SIZE = 8
+
+
+def _spectral_entry(A) -> dict:
+    """The cache entry of ``A`` (created empty when missing)."""
+    A = np.ascontiguousarray(A, dtype=float)
+    key = (A.shape, hashlib.blake2b(A.tobytes(), digest_size=16).digest())
+    with _SPECTRAL_LOCK:
+        entry = _SPECTRAL_CACHE.get(key)
+        if entry is not None and np.array_equal(entry["A"], A):
+            _SPECTRAL_CACHE.move_to_end(key)
+            return entry
+        entry = {"A": A.copy()}
+        _SPECTRAL_CACHE[key] = entry
+        while len(_SPECTRAL_CACHE) > _SPECTRAL_SIZE:
+            _SPECTRAL_CACHE.popitem(last=False)
+        return entry
+
+
+def _eigvals(A) -> np.ndarray:
+    """Eigenvalues of ``A`` (cached)."""
+    entry = _spectral_entry(A)
+    if "eig" not in entry:
+        entry["eig"] = np.linalg.eigvals(entry["A"])
+    return entry["eig"]
+
+
+def _schur(A) -> tuple:
+    """Real Schur form ``(T, U)``, :math:`A = U T U^\\top` (cached)."""
+    import scipy.linalg as la
+
+    entry = _spectral_entry(A)
+    if "schur" not in entry:
+        entry["schur"] = la.schur(entry["A"], output="real")
+    return entry["schur"]
+
+
 def _stability_margin(A, time) -> float:
-    ev = np.linalg.eigvals(A)
+    ev = _eigvals(A)
     if time == "continuous":
         return float(-np.max(ev.real))  # > 0 iff Hurwitz
     return float(np.max(np.abs(ev)))  # < 1 iff Schur
+
+
+def _positive_part_lowrank(G, S) -> np.ndarray:
+    """:math:`(G S G^\\top)_+` for a tall ``G`` (n x q, q < n) and a symmetric ``S``
+    (q x q): with :math:`G = Q R` (thin QR) and :math:`R S R^\\top = Z \\Lambda Z^\\top`,
+    it is :math:`Q Z \\Lambda_+ Z^\\top Q^\\top` (same as :func:`positive_part` up to
+    rounding, without an n x n eigendecomposition)."""
+    Q, R = np.linalg.qr(G)
+    w, Z = np.linalg.eigh(_sym(R @ S @ R.T))
+    QZ = Q @ Z
+    return _sym((QZ * np.maximum(w, 0.0)) @ QZ.T)
+
+
+def _lyapunov_rhs(A, C, rate, time) -> np.ndarray:
+    """:math:`Q_+` of :func:`_lyapunov` (positive part of the decay matrix of :math:`C^\\top C`)."""
+    n, p = A.shape[0], C.shape[0]
+    if time == "continuous":
+        As = A + rate * np.eye(n)
+        if 2 * p < n:
+            Ip, Z = np.eye(p), np.zeros((p, p))
+            return _positive_part_lowrank(
+                np.hstack([As.T @ C.T, C.T]), np.block([[Z, Ip], [Ip, Z]])
+            )
+        CtC = C.T @ C
+        return positive_part(As.T @ CtC + CtC @ As)
+    if 2 * p < n:
+        S = np.diag(np.r_[np.ones(p), np.full(p, -(rate**2))])
+        return _positive_part_lowrank(np.hstack([A.T @ C.T, C.T]), S)
+    CtC = C.T @ C
+    return positive_part(A.T @ CtC @ A - rate**2 * CtC)
+
+
+def _quasi_upper_mask(T) -> np.ndarray:
+    """Entries that are structurally zero in the quasi-upper-triangular ``T``."""
+    n = T.shape[0]
+    mask = np.tril(np.ones((n, n), dtype=bool), -1)
+    sub = np.flatnonzero(np.diag(T, -1) != 0)
+    mask[sub + 1, sub] = False
+    return mask
 
 
 def _lyapunov(A, C, rate, time) -> np.ndarray:
     import scipy.linalg as la
 
     CtC = C.T @ C
+    # continuous: M = C^T C + N, (A + rate I)^T N + N (A + rate I) = -Q_+,
+    #   Q_+ the positive part of (A + rate I)^T C^T C + C^T C (A + rate I);
+    # discrete: M = C^T C + N, A^T N A - rate^2 N <= -(A^T C^T C A - rate^2 C^T C);
+    #   divided by rate^2: Ar^T N Ar - N = -Q_+ / rate^2, Ar = A / rate, Q_+ the positive part.
+    # Both are solved in the shared real Schur basis of A (A = U T U^T, N = U Y U^T); the
+    # discrete one through the bilinear map G = (T/rate - I)(T/rate + I)^{-1}, as SciPy does:
+    # G^T Y + Y G = -2 (T/rate + I)^{-T} U^T (Q_+ / rate^2) U (T/rate + I)^{-1}.
+    Qp = _lyapunov_rhs(A, C, rate, time)
+    T, U = _schur(A)
+    n = A.shape[0]
+    F = U.T @ Qp @ U
     if time == "continuous":
-        As = A + rate * np.eye(A.shape[0])
-        # M = C^T C + N, (A + rate I)^T N + N (A + rate I) = -Q_+,
-        # Q_+ the positive part of (A + rate I)^T C^T C + C^T C (A + rate I)
-        Qp = positive_part(As.T @ CtC + CtC @ As)
-        N = la.solve_continuous_lyapunov(As.T, -Qp)
+        G, H = T + rate * np.eye(n), F
     else:
-        Ar = A / rate
-        # M = C^T C + N, A^T N A - rate^2 N <= -(A^T C^T C A - rate^2 C^T C);
-        # divided by rate^2: Ar^T N Ar - N = -Q_+ / rate^2, Q_+ the positive part
-        Qp = positive_part(A.T @ CtC @ A - rate**2 * CtC)
-        N = la.solve_discrete_lyapunov(Ar.T, Qp / rate**2)
+        Tr = T / rate
+        D = np.linalg.inv(Tr + np.eye(n))
+        G = (Tr - np.eye(n)) @ D
+        G[_quasi_upper_mask(T)] = 0.0
+        H = 2.0 * D.T @ (F / rate**2) @ D
+    Y, scale, info = la.lapack.dtrsyl(G, G, -H, trana="T", tranb="N")
+    if info != 0 or not np.all(np.isfinite(Y)):  # ill-conditioned: SciPy's own solvers
+        if time == "continuous":
+            As = A + rate * np.eye(n)
+            N = la.solve_continuous_lyapunov(As.T, -Qp)
+        else:
+            N = la.solve_discrete_lyapunov((A / rate).T, Qp / rate**2)
+    else:
+        N = U @ (Y / scale) @ U.T
     N = _sym(N)
     return _sym(CtC + N)
 

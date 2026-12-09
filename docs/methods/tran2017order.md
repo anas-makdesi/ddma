@@ -193,7 +193,9 @@ continuous time the sampled reading of the relation.
 Gramians and the SVD: $O(n^3)$. Tran's bound: $O(n^3)$ more for the full balancing when
 $X_0 \ne \{0\}$. Exact sum: $K$ steps of $O(n_y (n^2 + k^2 + k n))$ (rows propagated through the
 two diagonal blocks), $K$ about $\log(\text{rtol}) / \log \rho$; e.g. 1,100-1,200 steps for the
-sampled building model.
+sampled building model. The steps are evaluated in blocks (up to 512 at once; rows still
+propagated one step at a time), so the Python overhead per step is gone; the stopping step and
+the bound are those of a step-by-step loop (checked by the tests).
 
 ## Reproduction (`reproductions/deds2017_tran.py`)
 
