@@ -16,7 +16,10 @@ Three pieces, all on the partition protocol :class:`ddma.core.Partition`:
 
 Cells are half-open boxes as in :class:`ddma.RectangularPartition`: per axis
 :math:`[a_i, b_i)`, closed where :math:`b_i` is the upper bound of the partitioned box, so
-every point of the box lies in exactly one cell. A partition whose cells are exactly such
+every point of the box lies in exactly one cell. (The source's cells are closed and it
+assigns boundary states by an unspecified deterministic rule; half-open cells are ddma's
+choice of that rule. Its overflow cells outside the region of interest are not modelled:
+the partitions cover the region only.) A partition whose cells are exactly such
 boxes says so with ``cells_are_boxes = True`` (an optional member of the protocol); the
 relations between partitions are exact only for those.
 
@@ -189,8 +192,9 @@ class AdaptiveBoxPartition:
         """A new partition in which each cell ``q`` is cut along every axis in ``axes``.
 
         ``q``: one flat index, an index array or a boolean mask. ``axes``: the axes to cut
-        (default all, which halves a cell into :math:`2^n` cells as one dyadic refinement
-        step of [hsu2018lazy]). ``at``: the cut positions, one per axis of ``axes``
+        (default all, which halves a cell into :math:`2^n` cells, as one layer of
+        [hsu2018lazy] halves the cells of the next coarser layer). ``at``: the cut
+        positions, one per axis of ``axes``
         (for one cell) or an array (len(q), len(axes)); default the midpoints. A position
         must lie strictly inside the cell (ValueError otherwise). The new cells of a cut
         cell keep its place in the numbering, in depth-first order.
@@ -322,8 +326,12 @@ def cell_overlaps(A, B) -> tuple[np.ndarray, np.ndarray]:
 
     Returns compressed rows ``(ptr, idx)``: the cells of ``B`` that meet cell ``q`` of ``A``
     are ``idx[ptr[q]:ptr[q + 1]]`` (sorted). Both partitions must have cells that are exactly
-    half-open boxes (``cells_are_boxes``); the answer is then exact: cells that only touch
-    do not meet. With partitions as the quantizers :math:`\\hat Q` of two layers this is the
+    half-open boxes (``cells_are_boxes``); the answer is then exact: two cells meet when
+    they share a point. For two partitions of the same box this means sharing an interior
+    point (cells that only touch do not meet); a cell closed at the upper bound of its own
+    box also meets the cells of the other partition that start there.
+
+    With partitions as the quantizers :math:`\\hat Q` of two layers this is the
     relation :math:`\\hat R` of [hsu2018lazy] (eq. (6)): cell
     :math:`\\hat x` of ``B`` is related to cell :math:`\\hat x'` of ``A`` iff some state of
     :math:`\\hat x'` lies in :math:`\\hat x`.
@@ -337,6 +345,8 @@ def cell_overlaps(A, B) -> tuple[np.ndarray, np.ndarray]:
     # the cell [lo, hi) meets the cells of B that meet the closed box [lo, hi^-]; where the
     # cell is closed (hi on the upper bound of A), the box [lo, hi]
     b = np.where(hi >= top, hi, np.nextafter(hi, -np.inf))
+    if isinstance(B, RectangularPartition):
+        return _overlaps_with_grid(lo, b, B)
     ptr = np.zeros(A.n_cells + 1, dtype=np.intp)
     rows = []
     for q in range(A.n_cells):
@@ -350,6 +360,28 @@ def cell_overlaps(A, B) -> tuple[np.ndarray, np.ndarray]:
         ptr[q + 1] = ptr[q] + r.size
     idx = np.concatenate(rows) if rows else np.array([], dtype=np.intp)
     return ptr, idx
+
+
+def _overlaps_with_grid(lo, b, G) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`cell_overlaps` for a grid ``G`` on the right, vectorized over the boxes
+    [lo, b] (the cells of the left partition, upper corners already lowered)."""
+    a = np.maximum(lo, G.lo)
+    c = np.minimum(b, G.hi)
+    empty = np.any(a > c, axis=1)
+    a[empty], c[empty] = G.lo, G.lo
+    first, last = G.box_to_cells(a, c)
+    span = np.where(empty[:, None], 0, last - first + 1)
+    counts = np.prod(span, axis=1)
+    ptr = np.zeros(lo.shape[0] + 1, dtype=np.intp)
+    np.cumsum(counts, out=ptr[1:])
+    row = np.repeat(np.arange(lo.shape[0]), counts)
+    off = np.arange(ptr[-1]) - ptr[row]  # position inside the row's index box (C order)
+    sub = np.empty((row.size, G.ndim), dtype=np.intp)
+    for i in range(G.ndim - 1, -1, -1):
+        sub[:, i] = first[row, i] + off % span[row, i]
+        off //= span[row, i]
+    idx = np.ravel_multi_index(tuple(sub.T), G.shape) if row.size else sub[:, 0]
+    return ptr, idx.astype(np.intp)
 
 
 def refinement_map(fine, coarse) -> np.ndarray:
@@ -395,7 +427,10 @@ class PartitionHierarchy:
     (:meth:`dyadic`); then each layer refines the next (``nested`` is True) and
     :meth:`parent` / :meth:`children` give the cells one layer up or down. Other layers
     (any partitions of the box, nested or not) are allowed; :meth:`under` and :meth:`over`
-    are defined from :math:`\\hat R` alone.
+    are defined from :math:`\\hat R` alone. The source treats only its dyadic layers: on
+    layers that are not nested, the map to a finer layer (``k < kp``) is
+    :math:`\\hat R_{ll'}(\\Upsilon)`, which covers the set but is not an
+    under-approximation of it.
     """
 
     def __init__(self, layers):

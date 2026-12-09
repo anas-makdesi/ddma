@@ -265,3 +265,34 @@ def test_hierarchy_validation():
     H = PartitionHierarchy([RectangularPartition.uniform([0], [1], 4)])
     with pytest.raises(ValueError):
         H.under(0, 1, [0])
+
+
+def test_cell_overlaps_with_partitions_of_different_boxes():
+    """Cells of A outside B's box get empty rows; the grid fast path agrees with the loop."""
+    A = AdaptiveBoxPartition(RectangularPartition.uniform([0, 0], [2, 1], [4, 2])).split(5)
+    B = RectangularPartition.uniform([0.3, 0], [1, 1.5], [3, 5])
+    for X, Y in [(A, B), (B, A), (A.root, B)]:
+        ptr, idx = cell_overlaps(X, Y)
+        M = np.zeros((X.n_cells, Y.n_cells), bool)
+        for q in range(X.n_cells):
+            M[q, idx[ptr[q] : ptr[q + 1]]] = True
+        assert np.array_equal(M, _meet_brute(X, Y))
+    assert np.any(np.diff(cell_overlaps(A, B)[0]) == 0)
+    # a cell of A starting at x = 1 meets the cells of B closed at B's top x = 1
+    ptr, idx = cell_overlaps(A, B)
+    q = A.index_of([[1.2, 0.1]])[0]
+    assert B.index_of([[1.0, 0.1]])[0] in idx[ptr[q] : ptr[q + 1]]
+
+
+def _meet_brute(A, B):
+    """Per axis: the intervals [a, b) (closed at the partition's top) share a point."""
+    a_lo, a_hi = A.cell_boxes(np.arange(A.n_cells))
+    b_lo, b_hi = B.cell_boxes(np.arange(B.n_cells))
+    a_cl = (a_hi >= np.asarray(A.hi))[:, None, :]
+    b_cl = (b_hi >= np.asarray(B.hi))[None, :, :]
+    lo = np.maximum(a_lo[:, None, :], b_lo[None, :, :])
+    hi = np.minimum(a_hi[:, None, :], b_hi[None, :, :])
+    # the common upper end belongs to both only if each interval that ends there is closed
+    end_in_a = (a_hi[:, None, :] > hi) | a_cl
+    end_in_b = (b_hi[None, :, :] > hi) | b_cl
+    return np.all((lo < hi) | ((lo == hi) & end_in_a & end_in_b), axis=-1)
