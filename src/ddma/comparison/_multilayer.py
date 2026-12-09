@@ -76,7 +76,7 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "at most sum_k |Q_k| |P| 2^k simulations; lazily only the explored cells",
+            "O(sum_k |Q_k| |P| 2^k) simulations at most; lazily only the explored cells",
             None,
             "derived: layer k has |Q_0| / 2^(k n) cells and 2^k base steps per transition",
         ),
