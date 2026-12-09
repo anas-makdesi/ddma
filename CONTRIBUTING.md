@@ -6,10 +6,12 @@
 pip install -e ".[dev]"    # builds the C++ kernel; needs a C++17 compiler
 ruff check .               # lint (configuration in pyproject.toml)
 ruff format .              # format; CI fails on unformatted code (ruff format --check .)
-OPENBLAS_NUM_THREADS=1 pytest -q -n auto --dist loadgroup   # whole test suite, in parallel
+pytest -q                  # whole Python test suite (CI: in parallel, see below)
 ```
 
 The ruff version is pinned in `pyproject.toml` so that everyone formats the same way.
+To run the tests in parallel as CI does (about 4 minutes on 4 cores):
+`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_WAIT_POLICY=PASSIVE pytest -q -n auto --dist loadscope`.
 
 CI (`.github/workflows/ci.yml`) runs these once per pull request (a newer push cancels the
 older run), on `main` and nightly, together with the examples, the documentation build, the
