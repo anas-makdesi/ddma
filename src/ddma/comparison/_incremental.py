@@ -21,7 +21,7 @@ import warnings
 import numpy as np
 
 from ..core import Box, Citation
-from ._builtin import _needs, _summary
+from ._builtin import _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
 
@@ -117,7 +117,7 @@ def _incremental_safety(view, ctx):
     from ..incremental_stability import build_symbolic_model, safety_controller
 
     k = knowledge(view)
-    n, m = view.n_x, view.n_u
+    n = view.n_x
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
     X, U = view.sets["X"], view.sets["U"]
@@ -129,8 +129,7 @@ def _incremental_safety(view, ctx):
 
     cells = int(ctx.budget.options.get("lattice_points", 4 * int(ctx.budget.cells)))
     k_u = int(ctx.budget.options.get("input_cells", 5))
-    axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    inputs = input_points(U, k_u)
     h = float(np.max(np.asarray(X.hi) - np.asarray(X.lo))) / cells
     eta = h * np.sqrt(n) / 2
     W = Box(k.w_lo, k.w_hi)

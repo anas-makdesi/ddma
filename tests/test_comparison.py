@@ -104,6 +104,15 @@ KNOWN_EMPTY = {
     # infinity norm): no winning cell with the leader in [5, 15] m/s
     ("ddma.symbolic.growth_bound", "vehicle_ct_saoud"),
     ("ddma.symbolic.growth_bound.paper_bias", "vehicle_ct_saoud"),
+    # the switched boost converter (two modes as the finite input set): its modes contract
+    # very weakly (factor 0.993 per period) and the quick grid of 20 x 20 cells of a
+    # 0.4 x 0.1 safe set wins no cell (ddma.jacobian_image.safety wins 32 % at 200 cells per
+    # axis; the switched lattice method 34 % with about 1e6 points)
+    ("ddma.embedding_envelope", "dcdc_boost"),
+    ("ddma.embedding.jacobian", "dcdc_boost"),
+    ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
+    ("ddma.jacobian_image.safety", "dcdc_boost"),
+    ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -119,13 +128,13 @@ OK_RUNS = {
     "ddma.partitioned_simulating_map": 1,
     "ddma.symbolic.monotone": 3,
     # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
-    "ddma.mixed_monotone.sign_stable": 3,
+    "ddma.mixed_monotone.sign_stable": 4,
     # model track (thesis Ch. 3 with the map known): the two maps; the five bounded safety
     # entries with Jacobian bounds (not vehicle_ct_saoud: unbounded safe set); the three
     # vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
-    "ddma.jacobian_image.safety": 5,
+    "ddma.jacobian_image.safety": 6,
     "ddma.incremental_stability.safety": 1,
     "ddma.linear_symbolic.safety": 1,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
@@ -133,16 +142,16 @@ OK_RUNS = {
     "ddma.jacobian_image.reach": 3,
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
-    "ddma.embedding_envelope": 7,
+    "ddma.embedding_envelope": 8,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 5,
-    "ddma.embedding.jacobian": 5,
+    "ddma.embedding.jacobian": 6,
     # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
     # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
     # the small course only, global and local Jacobian bounds (the maze grids exceed the
     # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
     # the local one on a finer grid)
-    "ddma.interval_reachability.dt_mixed_monotone": 5,
+    "ddma.interval_reachability.dt_mixed_monotone": 6,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     "ddma.monotone_envelope": 1,

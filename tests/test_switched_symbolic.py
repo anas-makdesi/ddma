@@ -205,3 +205,27 @@ def test_reproduction_numbers(repro):
         repro.I_EX2, eps=0.34, eta=1 / (100 * np.sqrt(2)), tau=0.5, dwell=4,
     )  # fmt: skip
     assert mE.n_states == 7696008  # printed in Sec. 5.2
+
+
+def test_boost_knowledge_bounds_hold():
+    from ddma import benchmarks
+    from ddma.comparison._builtin import input_points
+    from ddma.comparison._core import sampled_entry
+    from ddma.comparison._knowledge import knowledge
+
+    b = sampled_entry(benchmarks.get("dcdc_boost"))
+    k = knowledge(b)
+    s = b.system
+    X = b.sets["X"]
+    rng = np.random.default_rng(3)
+    P = rng.uniform(X.lo, X.hi, (200, 2))
+    F = {u: s.step(P, np.full((200, 1), u), np.zeros((200, 0))) for u in (1.0, 2.0)}
+    sec = F[2.0] - F[1.0]
+    assert np.all(sec >= k.J_lo[:, 2] - 1e-12) and np.all(sec <= k.J_hi[:, 2] + 1e-12)
+    for u in (1.0, 2.0):  # finite differences of each affine mode lie in the state bounds
+        h = 1e-3
+        for j in range(2):
+            d = (s.step(P + h * np.eye(2)[j], np.full((200, 1), u), np.zeros((200, 0))) - F[u]) / h
+            assert np.all(d >= k.J_lo[:, j] - 1e-8) and np.all(d <= k.J_hi[:, j] + 1e-8)
+    assert np.array_equal(input_points(b.sets["U"], 5), [[1.0], [2.0]])
+    assert input_points(X, 3).shape == (9, 2)

@@ -280,6 +280,8 @@ def _needs(*what):
                 "needs a bounded X and safe set, or a lower-closed safety specification of a "
                 "monotone system with a bounded data domain sets['X_data'] to grid"
             )
+        if "grid" in what and not hasattr(b.sets.get("U"), "lo"):
+            return "needs a box input set to grid (the entry's inputs are a finite set)"
         if "grid" in what:
             n_x = b.n_x
             size = float(ctx_cells(b)) ** n_x
@@ -295,6 +297,17 @@ def _needs(*what):
         return None
 
     return applies
+
+
+def input_points(U, k: int) -> np.ndarray:
+    """The abstract inputs of a model-track method: the points of a finite input set (e.g.
+    the modes of a switched system), else ``k`` points per axis of the input box, ends
+    included."""
+    if not hasattr(U, "lo") and hasattr(U, "points"):
+        return np.asarray(U.points, float)
+    m = len(U.lo)
+    axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(m)]
+    return np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
 
 
 def ctx_cells(b) -> int:
