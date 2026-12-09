@@ -32,7 +32,7 @@ Each experiment has a script in `reproductions/`. The results are saved as JSON 
 | **Thesis 3.4**, Fig. 3.5: bounds contain F | visual | all five approaches contain F at 200,000 random queries (10⁷ points) | ✅ |
 | **L4DC**, exact abstraction from 300 transitions | abstraction 923 s + invariant 341 s (Fig. 5) | 90,601 states × 301 inputs: abstraction 0.47 s + invariant 0.55 s; invariant = 63.5 % of the safe set; **0 violations** | ✅ reproduced |
 | **IFAC 2026 (embeddings)**, Sec. 7.1, Lotka-Volterra, 200 points | 279 invariant pairs, 2.5 s; invariant set of Fig. 1 covering most of X | with the model and seed the code ran (Euler, dt = 0.1, seed 42): exactly 279 pairs; over 20 other seeds 66–270 (median 183), union covers 61–94 % of X, 0 one-step violations on the true dynamics in 10⁶ samples; 0.01 s per run | ✅ reproduced exactly (printed model differs, note 7) |
-| **IFAC 2026 (embeddings)**, Sec. 7.2, 10-dimensional nonlinear chain, 1000 points | invariant set in under 60 s; Fig. 2 draws the lower and upper corners of the certified boxes (two boxes) | with the model and seed the code ran (open chain, seed 42): exactly the two boxes of Fig. 2 (corners within 0.007 of the values read off the figure); 0.2 s; both boxes hold on the true dynamics with margin 0.085; over 20 other seeds 0–4 boxes (median 1) | ✅ reproduced exactly (printed model differs, note 8) |
+| **IFAC 2026 (embeddings)**, Sec. 7.2, 10-dimensional nonlinear chain, 1000 points | invariant set in under 60 s; Fig. 2 draws the lower and upper corners of the certified boxes (two of each, read off the figure) | with the model and seed the code ran (open chain, seed 42): exactly the two boxes of Fig. 2 (corners within 0.007 of the values read off the figure); 0.2 s; both boxes hold on the true dynamics with margin 0.085; over 20 other seeds 0–4 boxes (median 1) | ✅ reproduced exactly (printed model differs, note 8) |
 
 ## Notes
 
@@ -76,11 +76,11 @@ Command: `python reproductions/tac_lorenz.py --full`.
 
 **8. Embeddings paper, nonlinear chain (Sec. 7.2): model description.** `reproductions/ifac_embeddings_chain.py`, figure `reproductions/results/ifac_embeddings_chain_fig2.png`. The paper prints a ring (indices modulo N = 10) and gives no input set. The author's script (`examples/compute_invariance_new_examples.py`, class `HighDimNonlinearChainSystem`, read 2026-12-09) runs an open chain with x₀ = x₁₁ = 0 (benchmark entry `nonlinear_chain_10d_open`), inputs uniform on [−0.1, 0.1]¹⁰, the printed derivative bounds without wrap-around entries, and 1000 samples from NumPy's legacy generator seeded with 42, one state then one input per sample.
 
-- The published run: this setup certifies exactly two boxes, and their corners agree with the four lines of Fig. 2 to within 0.007 (the figure was read to about ±0.03). The paper reports only "less than 60 s"; ddma takes 0.2 s.
+- The published run: this setup certifies exactly two boxes, and their corners agree with the four lines of Fig. 2 to within 0.007 (the figure was read to about ±0.03; the paper states no number of boxes, and which lower line belongs to which upper line cannot be read from the figure, so the pairing into boxes is assumed). The paper reports only "less than 60 s"; ddma takes 0.2 s.
 - Both boxes hold on the true dynamics: the interval image of the chain is exact (each f_i is a sum of functions of distinct variables), and each box contains its image with margin at least 0.085; no violation in 50,000 random one-step checks.
 - The result depends strongly on the sample: over 20 other seeds the open chain gives 0 to 4 boxes (median 1; 6 seeds give none). With 3000 points (seed 42) it gives 12.
-- The printed derivative bounds are valid; only the lower bound of ∂fᵢ/∂xᵢ₋₁ is loose (exact range [0.1 cos 2, 0.1] = [−0.042, 0.1]; ∂fᵢ/∂xᵢ₊₁ = −0.1 sin xᵢ₊₁ attains ±0.1 on [−2, 2]). The exact ranges give a few more boxes on some seeds (0 to 5).
-- The printed ring with wrap-around bounds gives the same two boxes on the published data (its successors differ only through x₁ and x₁₀), and 0 to 4 on the other seeds; its boxes also hold exactly.
+- The printed derivative bounds are valid; only the lower bound of ∂fᵢ/∂xᵢ₋₁ is loose (exact range [0.1 cos 2, 0.1] = [−0.042, 0.1]; ∂fᵢ/∂xᵢ₊₁ = −0.1 sin xᵢ₊₁ attains ±0.1 on [−2, 2]). With the exact ranges one seed gains a box (0 to 4 boxes over the 20 seeds; 2 on the published data).
+- The printed ring with wrap-around bounds gives the same two boxes on the published data (checked in the script and the test; its successors differ only through x₁ and x₁₀), and 0 to 4 on the other seeds; its boxes also hold exactly.
 
 ## Figures
 

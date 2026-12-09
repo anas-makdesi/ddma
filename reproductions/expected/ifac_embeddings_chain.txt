@@ -9,6 +9,6 @@ Published run (open chain, seed 42, legacy generator, x then u per sample): inva
 Open chain, 1000 points, 20 other seeds: invariant pairs min 0, median 1, max 4; per seed [2, 0, 2, 1, 0, 0, 0, 1, 1, 1, 4, 2, 1, 4, 1, 0, 1, 1, 0, 1]
   one-step violations 0 of 700,000; smallest exact margin 0.036
 Exact derivative ranges on X (df_i/dx_(i-1) in [0.1 cos 2, 0.1] = [-0.042, 0.1], the rest as printed): published data 2 pairs; 20 seeds [2, 0, 2, 1, 0, 0, 0, 1, 1, 1, 4, 2, 1, 4, 1, 0, 1, 1, 1, 1]
-Printed ring (wrap-around bounds): published data 2 pairs; 20 seeds [2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 4, 0, 0, 2, 1, 0, 0, 1, 0, 1]; smallest exact margin 0.085
+Printed ring (wrap-around bounds): published data 2 pairs (same boxes as the open chain: True); 20 seeds [2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 4, 0, 0, 2, 1, 0, 0, 1, 0, 1]; smallest exact margin 0.085
 More data, open chain, seed 42: 3000 points give 12 pairs
 Verdict: reproduced exactly (the two boxes of Fig. 2, well under <t>) with the model and seed the code ran; every certified box holds on the true dynamics

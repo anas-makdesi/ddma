@@ -635,6 +635,7 @@ def test_chain_reproduction(repro):
         lo_p, hi_p = m.jacobian_bounds(ring)
         lo_e, hi_e = m.jacobian_bounds(ring, exact=True)
         assert np.all(lo_p <= lo_e) and np.all(hi_e <= hi_p)
+    lo_e, hi_e = m.jacobian_bounds(False, exact=True)
     g = np.linspace(-2, 2, 4001)
     for d, k in ((0.1 * np.cos(g), (1, 0)), (-0.1 * np.sin(g), (0, 1))):
         np.testing.assert_allclose([d.min(), d.max()], [lo_e[k], hi_e[k]], atol=1e-6)
@@ -655,6 +656,7 @@ def test_chain_reproduction(repro):
     assert m.exact_margin(env) > 0.05
     assert m.violations(env, np.random.default_rng(0), n=5000) == 0
     assert np.all(env.ulo >= m.U_LO) and np.all(env.uhi <= m.U_HI)
+    assert m.same_boxes(env, m.envelope(*m.published_data(system=m.RING.system), ring=True))
 
 
 def test_sample_data_refuses_measurement_noise():

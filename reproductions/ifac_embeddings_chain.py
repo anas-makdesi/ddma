@@ -154,6 +154,14 @@ def match_figure(env):
     return float(max(np.abs(env.lo[order] - FIG2_LO).max(), np.abs(env.hi[order] - FIG2_HI).max()))
 
 
+def same_boxes(a, b):
+    """Whether two envelopes certify the same boxes (state and input corners), in any order."""
+    if a.n_boxes != b.n_boxes:
+        return False
+    key = lambda e: np.sort(np.hstack([e.lo, e.hi, e.ulo, e.uhi]), axis=0)  # noqa: E731
+    return bool(np.array_equal(key(a), key(b)))
+
+
 def plot_fig2(env, path):
     """Fig. 2: lower (blue) and upper (red) corner of every certified box over the index i,
     with the envelope shaded; the corners read off the published figure as markers."""
@@ -221,7 +229,8 @@ def main():
     ring_counts = [e.n_boxes for e in ring_envs]
     ring_margin = min(exact_margin(e, ring=True) for e in [ring_pub, *ring_envs])
     print(
-        f"Printed ring (wrap-around bounds): published data {ring_pub.n_boxes} pairs; "
+        f"Printed ring (wrap-around bounds): published data {ring_pub.n_boxes} pairs "
+        f"(same boxes as the open chain: {same_boxes(pub, ring_pub)}); "
         f"20 seeds {ring_counts}; smallest exact margin {ring_margin:.3f}"
     )
     big = envelope(*published_data(n=3000)).n_boxes
