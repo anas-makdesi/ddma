@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 
+@pytest.hookimpl(tryfirst=True)  # before pytest-xdist reads the groups
 def pytest_collection_modifyitems(config, items):
     """Group the tests that share a module- or session-scoped fixture (pytest-xdist only)."""
     if not config.pluginmanager.hasplugin("xdist"):
