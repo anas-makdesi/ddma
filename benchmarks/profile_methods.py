@@ -291,7 +291,9 @@ def profile_one(method: str, benchmark: str, preset: str, interval: float, top: 
         "benchmark": benchmark,
         "preset": preset,
         "status": run.status,
-        "message": (run.message or "").splitlines()[0][:200] if run.status != "ok" else "",
+        "message": ((run.message or "").splitlines() or [""])[0][:200]
+        if run.status != "ok"
+        else "",
         "wall_s": wall,
         "method_runtime_s": (run.metrics or {}).get("runtime_s"),
         "stages_s": {k: s.stages.get(k, 0.0) * scale for k in STAGES},
