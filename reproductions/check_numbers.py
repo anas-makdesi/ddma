@@ -74,6 +74,7 @@ CHECKS = {
     "tcns2018_zamani": (["reproductions/tcns2018_zamani.py"], "quick"),
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
+    "tac2017_weber": (["reproductions/tac2017_weber.py"], "quick"),
 }
 MATLAB = [
     "scalar_map",
