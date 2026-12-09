@@ -163,7 +163,8 @@ jobs:
   ci-ok:
     # one check that always reports: green when every job above passed or was skipped
     # because the pull request cannot affect it, red otherwise
-    if: always()
+    # not in a run cancelled by a newer push (that run's result no longer matters)
+    if: ${{ !cancelled() }}
     needs: [changes, python, numbers, docs, python-no-openmp, other-os, matlab-octave]
     runs-on: ubuntu-latest
     steps:
