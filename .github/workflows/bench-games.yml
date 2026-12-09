@@ -29,7 +29,7 @@ on:
 env:
   DDMA_REQUIRE_TOOLS: "1"
   OINK_REPO: https://github.com/trolando/oink.git
-  OINK_COMMIT: ""  # empty: default branch (the hash is logged)
+  OINK_COMMIT: 98f6eac0567f21d156a6b787971f162e71c818ad  # master of 2026-11-25
   SCOTS_REPO: https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git
   SCOTS_COMMIT: 549eda01d22586e76688744d553dc2d883a331fb
 
@@ -38,7 +38,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      DDMA_OINK_BIN: ${{ github.workspace }}/../oink/build/oink
       DDMA_SCOTS_BIN: ${{ github.workspace }}/../scots-bin
     steps:
       - uses: actions/checkout@v4
@@ -54,8 +53,10 @@ jobs:
           if [ -n "$OINK_COMMIT" ]; then git -C ../oink checkout -q "$OINK_COMMIT" && git -C ../oink submodule update --init --recursive; fi
           git -C ../oink log -1 --format='Oink %H (%ad)'
           cmake -S ../oink -B ../oink/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build ../oink/build --target oink -j 4
-          "$DDMA_OINK_BIN" --solvers
+          cmake --build ../oink/build -j 4
+          BIN=$(find "$(cd ../oink/build && pwd)" -type f -name oink -perm -u+x | head -1)
+          echo "DDMA_OINK_BIN=$BIN" >> "$GITHUB_ENV"
+          "$BIN" --solvers
       - name: SCOTS v0.2 (pinned copy)
         run: |
           git clone "$SCOTS_REPO" ../scots && git -C ../scots checkout -q "$SCOTS_COMMIT"
