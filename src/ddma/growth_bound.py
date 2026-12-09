@@ -38,11 +38,17 @@ offered:
   growth bound on the cell and the abstraction is related to the sampled system by a
   feedback refinement relation. Its proof was checked by an independent review and is not
   published, so guarantees stay ``new_unproven`` in code.
+
+Grid optimisation (paper Sec. III-D, Eq. (16), after Weber, Rungger and Reissig 2017):
+:func:`optimal_grid` picks the cell widths of a given cell volume that minimise the
+expected number of transitions predicted from fitted matrices, :func:`optimise_grid` fits
+them on an initial grid first (the paper's procedure). The grid does not touch soundness:
+the guarantee of the abstraction built on the chosen grid is the same as on any grid.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, Callable
 
@@ -73,6 +79,10 @@ __all__ = [
     "build_growth_bound_abstraction",
     "GrowthBoundController",
     "safety_controller",
+    "grid_coefficients",
+    "optimal_grid",
+    "GridChoice",
+    "optimise_grid",
 ]
 
 BIASES = ("corrected", "paper")
@@ -82,6 +92,8 @@ FRR_SOURCE = Citation(
 )
 REFINE_SOURCE = Citation("reissig2017feedback", "Thm. VI.3 (refined controller C o Q)")
 SAFETY_SOURCE = Citation("tabuada2009verification", "Thm. 6.6 (maximal fixed point)")
+GRID_SOURCE = Citation("ajeleye2023datadriven", "Sec. III-D, Eq. (16), Thm. 3")
+GRID_WEBER_SOURCE = Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. V.1, V.4")
 
 
 @dataclass(frozen=True)
@@ -157,6 +169,19 @@ def bias_term(L_x: float, L_w: float, d, w_bar, kind: str = "paper") -> np.ndarr
     else:
         raise ValueError(f"kind must be one of {BIASES}")
     return np.full(w_bar.size, val)
+
+
+def _bias_setup(widths, k: int, sampled: bool, bias: str, lipschitz, w_bar):
+    """``(varrho, d_corr)`` of the scenario program for cells of side ``widths`` with
+    ``k`` sub-cells per axis; ``sampled``: arbitrary points of the sub-cells (else
+    centres)."""
+    w_sub = np.asarray(widths, float) / k
+    # bound on |x - x_l|_inf for x in a sub-cell and x_l its data point
+    d = float(np.max(w_sub if sampled else w_sub / 2.0))
+    # paper Eq. (14) uses the sub-cell size eta_hat itself, whatever the sample points
+    d_bias = float(np.max(w_sub)) if bias == "paper" else d
+    varrho = bias_term(lipschitz.L_x, lipschitz.L_w, d_bias, w_bar, bias)
+    return varrho, (d if bias == "corrected" else 0.0)
 
 
 def _pairs(n_pts: int):
@@ -407,7 +432,7 @@ def build_growth_bound_abstraction(
     uniform state partition (the grid of eta_x). ``inputs``: the abstract inputs, (p, m).
     ``k``: sub-cells per axis, so N = k^n samples per cell and input. ``rng``: draw each
     sample uniformly in its sub-cell (else sub-cell centres). Grid optimisation (paper
-    Eq. (16)) is not part of this function.
+    Eq. (16)) is done before, by :func:`optimise_grid`.
 
     ``domain`` (optional ``(lo, hi)``): a pair is enabled only when its reach box lies in
     this box and in the box of the grid (default: the box of the grid). Pass the state set
@@ -429,13 +454,7 @@ def build_growth_bound_abstraction(
     if not all(X._uniform):
         raise ValueError("X must be a uniform partition")
     r = widths / 2.0
-    w_sub = widths / k
-    # bound on |x - x_l|_inf for x in a sub-cell and x_l its data point
-    d = float(np.max(w_sub if rng is not None else w_sub / 2.0))
-    # paper Eq. (14) uses the sub-cell size eta_hat itself, whatever the sample points
-    d_bias = float(np.max(w_sub)) if bias == "paper" else d
-    varrho = bias_term(lipschitz.L_x, lipschitz.L_w, d_bias, w_bar, bias)
-    d_corr = d if bias == "corrected" else 0.0
+    varrho, d_corr = _bias_setup(widths, k, rng is not None, bias, lipschitz, w_bar)
 
     shape = X.shape
     n_cells, n_u = int(np.prod(shape)), U.n_cells
@@ -556,3 +575,181 @@ def safety_controller(abstraction: GrowthBoundAbstraction, safe_lo, safe_hi):
     feedback refinement relation of the abstraction)."""
     ctrl = safety(abstraction, abstraction.cells_inside(safe_lo, safe_hi))
     return GrowthBoundController(ctrl.abstraction, ctrl.allowed, ctrl.domain)
+
+
+# ----------------------------------------------------------------------------- grid optimisation
+
+
+def grid_coefficients(theta, w_bar, tau: float) -> list[tuple[np.ndarray, np.ndarray]]:
+    """``(A, p)`` of the expected successor count of paper Eq. (16), one per fitted matrix.
+
+    ``theta``: fitted matrices :math:`\\vartheta_1^j` ((n, n) or (..., n, n), e.g. the
+    ``theta`` of a :class:`GrowthBoundAbstraction`). The paper's summand is
+
+    .. math:: E_j(e^\\alpha) = \\prod_{i=1}^n \\Big[2\\vartheta_1^j \\bar w \\tau
+       + \\sum_{l=1}^n (I_n + \\vartheta_1^j)_{i,l} e^{\\alpha_l}\\Big]_i e^{-\\alpha_i},
+
+    which is the count :math:`E` of [weber2017optimized], eq. (2), with
+    :math:`A = I + \\vartheta_1^j` and :math:`p = 2 \\vartheta_1^j \\bar w \\tau`
+    (read with the index :math:`i` on the bracket, which the printed formula leaves off the
+    first term). It is the predicted count for the reach box
+    :math:`c \\oplus [-\\chi(r), \\chi(r)]`, :math:`\\chi(r) = \\vartheta_1 (r + \\bar w
+    \\tau)`, of a cell with *side* :math:`\\eta = e^\\alpha` and :math:`r = \\eta / 2`, so
+    Eq. (16) agrees with ddma's reading of :math:`\\eta_x` as the cell side (under the
+    half-width reading it would have :math:`p = \\vartheta_1 \\bar w \\tau`, derived
+    here). The same coefficients serve both biases: the reach box has this form for each.
+    """
+    th = np.asarray(theta, float)
+    if th.ndim < 2 or th.shape[-1] != th.shape[-2]:
+        raise ValueError(f"theta must be (..., n, n), got shape {th.shape}")
+    n = th.shape[-1]
+    th = th.reshape(-1, n, n)
+    if np.any(th < 0):
+        raise ValueError("the fitted matrices must be non-negative")
+    lam = np.broadcast_to(np.asarray(w_bar, float), (n,))
+    return [(np.eye(n) + t, 2.0 * t @ lam * float(tau)) for t in th]
+
+
+def optimal_grid(theta, w_bar, tau: float, volume: float, *, lower=None, upper=None, weights=None):
+    """Cell widths of cell volume ``volume`` minimising the expected number of transitions
+    of paper Eq. (16), :math:`\\sum_j E_j(\\eta)` subject to :math:`\\prod_i \\eta_i =`
+    ``volume`` (in the paper's variables :math:`\\alpha = \\log \\eta`,
+    :math:`\\sum_l \\alpha_l = \\varsigma`), with optional width bounds.
+
+    Coefficients from :func:`grid_coefficients`; solved by
+    :func:`ddma.cell_shape.optimal_cell_widths` (the optimisation of [weber2017optimized],
+    eq. (23); the solver is ddma's). Returns its :class:`ddma.cell_shape.CellShape`;
+    ``unique`` is True when some :math:`I + \\vartheta_1^j` (equivalently
+    :math:`\\vartheta_1^j`, only the off-diagonal pattern counts) or its bordered matrix is
+    irreducible: paper Thm. 3 (unique optimiser when some :math:`\\vartheta_1^j` is
+    irreducible; its proof is omitted there and refers to [weber2017optimized], Thm. V.4,
+    whose argument, Thm. V.1 applied to one summand, covers it).
+    """
+    from .cell_shape import optimal_cell_widths
+
+    return optimal_cell_widths(
+        grid_coefficients(theta, w_bar, tau), volume, lower=lower, upper=upper, weights=weights
+    )
+
+
+@dataclass
+class GridChoice:
+    """Result of :func:`optimise_grid`.
+
+    - ``shape``: the :class:`ddma.cell_shape.CellShape` (``widths`` = :math:`\\eta_x^*`).
+    - ``cells``: whole cell counts per axis on the box (``None`` without a box).
+    - ``theta``: the matrices fitted on the initial grid, (m, n, n), and ``pairs`` their
+      ``(cell, input)`` indices (m, 2).
+    - ``initial_widths``: the cell widths of the initial grid.
+    - ``scale``: number of pairs each fitted pair stands for (1 when every pair was fitted).
+    - ``coefficients``: the ``(A, p)`` of :func:`grid_coefficients` for ``theta``.
+    """
+
+    shape: Any
+    cells: np.ndarray | None
+    theta: np.ndarray
+    pairs: np.ndarray
+    initial_widths: np.ndarray
+    scale: float
+    coefficients: list = field(default_factory=list, repr=False)
+
+    @property
+    def widths(self) -> np.ndarray:
+        """The optimised cell widths."""
+        return self.shape.widths
+
+    def predicted(self, eta=None) -> float:
+        """Expected number of transitions, paper Eq. (16): the sum of :math:`E_j(\\eta)` over
+        all pairs of a grid with the initial grid's number of cells (estimated by the scaled
+        sum over the fitted pairs when only some were fitted); ``eta`` defaults to the
+        optimised widths. Disabled pairs are counted too (as in the paper)."""
+        from .cell_shape import predicted_transitions
+
+        eta = self.widths if eta is None else np.asarray(eta, float)
+        return float(predicted_transitions(eta, self.coefficients, self.scale))
+
+    @property
+    def sources(self):
+        """Citations of the method."""
+        return (GRID_SOURCE, GRID_WEBER_SOURCE)
+
+
+def optimise_grid(
+    simulate: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    X0: RectangularPartition,
+    inputs,
+    w_bar,
+    tau: float,
+    lipschitz: LipschitzBounds,
+    k: int,
+    bias: str = "corrected",
+    rng: np.random.Generator | None = None,
+    pairs: int | None = None,
+    pair_rng: np.random.Generator | None = None,
+    volume: float | None = None,
+    lower=None,
+    upper=None,
+    box=None,
+    theta_max: float = 1e6,
+) -> GridChoice:
+    """The grid optimisation of paper Sec. III-D: fit :math:`\\vartheta_1^j` by program (13)
+    for the (cell, input) pairs of an initial uniform grid ``X0``, then solve Eq. (16) for
+    the widths of the same cell volume (or ``volume``) with :func:`optimal_grid`.
+
+    ``simulate``, ``inputs``, ``w_bar``, ``tau``, ``lipschitz``, ``k``, ``bias``, ``rng``
+    and ``theta_max`` as in :func:`build_growth_bound_abstraction` (the same data per pair).
+    ``pairs``: fit only this many pairs, drawn uniformly without replacement with
+    ``pair_rng`` (**ddma's addition, new**: the paper fits every pair; the sum of Eq. (16)
+    is then estimated by the scaled sum over the drawn pairs, which leaves the minimiser of
+    the sample sum; useful because each pair costs one program with :math:`N(N+1)/2`
+    constraints per row). ``lower``, ``upper``: width bounds. ``box`` (optional
+    ``(lo, hi)``): also round the widths to whole cell counts on that box
+    (:func:`ddma.cell_shape.cells_for_widths`, ddma's rule).
+
+    The matrices are fitted on the initial grid and held fixed while the widths change, as
+    in the paper; on the new grid the program (13) is solved again (its data and bias depend
+    on the cell size), so the predicted count is a heuristic, not a guarantee. The grid
+    does not touch soundness.
+    """
+    from .cell_shape import cells_for_widths
+
+    if bias not in BIASES:
+        raise ValueError(f"bias must be one of {BIASES}")
+    if not all(X0._uniform):
+        raise ValueError("X0 must be a uniform partition")
+    U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
+    w_bar = np.atleast_1d(np.asarray(w_bar, float))
+    widths = np.array([e[1] - e[0] for e in X0.edges])
+    varrho, d_corr = _bias_setup(widths, k, rng is not None, bias, lipschitz, w_bar)
+    total = X0.n_cells * U.n_cells
+    if pairs is None or int(pairs) >= total:
+        chosen = np.arange(total)
+    else:
+        if int(pairs) < 1:
+            raise ValueError("pairs must be at least 1")
+        gen = pair_rng if pair_rng is not None else np.random.default_rng()
+        chosen = np.sort(gen.choice(total, int(pairs), replace=False))
+    qs, ps = np.divmod(chosen, U.n_cells)
+    thetas = []
+    for q, p in zip(qs, ps):
+        cl, ch = X0.cell_boxes([int(q)])
+        pts = subcell_points(cl[0], ch[0], k, rng)
+        succ = np.asarray(simulate(pts, U.points[p]), float)
+        thetas.append(fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max))
+    theta = np.array(thetas)
+    vol = float(np.prod(widths)) if volume is None else float(volume)
+    shape = optimal_grid(theta, w_bar, tau, vol, lower=lower, upper=upper)
+    coefs = grid_coefficients(theta, w_bar, tau)
+    cells = None
+    if box is not None:
+        cells = cells_for_widths(box[0], box[1], shape.widths, coefs)
+    out = GridChoice(
+        shape=shape,
+        cells=cells,
+        theta=theta,
+        pairs=np.stack([qs, ps], 1),
+        initial_widths=widths,
+        scale=total / len(chosen),
+        coefficients=coefs,
+    )
+    return out

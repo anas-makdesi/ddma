@@ -185,6 +185,8 @@ OK_RUNS = {
     # the data-driven reach methods run on the small course only in the quick preset (the
     # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
     "ddma.symbolic.growth_bound.reach": 0,
+    # with the grid optimisation of Ajeleye et al. (Eq. (16)): same pair limit
+    "ddma.symbolic.growth_bound.reach.optimised_grid": 0,
     "ddma.symbolic.scenario_growth.reach": 1,
     "ddma.symbolic.bounded_derivatives.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.reach": 1,

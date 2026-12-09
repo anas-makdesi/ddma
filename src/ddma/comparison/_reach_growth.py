@@ -39,6 +39,7 @@ from ._reach_methods import (
     _cells_inside,
     _cells_meeting,
     reach_grid,
+    reach_partition,
 )
 
 AJELEYE = "ajeleye2023datadriven"
@@ -279,6 +280,98 @@ def _ajeleye_reach(view, ctx):
     notes = (
         f"{abst.n_samples} simulator queries per (cell, input) plus the cell centre; "
         + _radius_note(abst.reach, abst.enabled),
+        f"Lipschitz bounds of the flow: {F.origin}",
+    )
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
+        notes,
+    )  # fmt: skip
+
+
+# ----------------------------------------------------------------------------- Ajeleye, grid
+
+
+@register(
+    "ddma.symbolic.growth_bound.reach.optimised_grid",
+    task="reach_avoid",
+    applies=_needs_reach("flow"),
+    sources=[
+        Citation(AJELEYE, "Sec. III-D, Eq. (16), Thm. 3, Alg. 1"),
+        Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. V.1, V.4"),
+        FRR_SOURCE,
+        REACH_SOURCE,
+    ],
+    parameters={
+        "bias": "corrected",
+        "subcells": f"options, default {SUBCELLS} per axis (as ddma.symbolic.growth_bound.reach)",
+        "grid": "the shared grid's cell volume, aspect ratio from Eq. (16) with the matrices "
+        "fitted on the shared grid; each width within options['shape_ratio_bound'] "
+        "(default 2) of the shared width; whole counts by ddma.cell_shape.cells_for_widths",
+        "shape_pairs": "options, default 64: (cell, input) pairs of the shared grid fitted for "
+        "Eq. (16) (ddma's estimate of the sum over all pairs; None: all pairs, as the source)",
+        "inputs, workers, max_pairs": "as ddma.symbolic.growth_bound.reach",
+    },
+    description="data-driven growth bounds (Ajeleye et al. 2023, ddma's corrected bias) on a "
+    "grid with the shared grid's cell volume and the aspect ratio of the paper's grid "
+    "optimisation (16), reach-avoid fixed point",
+    access="simulator",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "grid optimisation",
+                "m (N + 1) simulations + m n_x linear programs (n_x variables, N (N + 1) / 2 "
+                "constraints) for m fitted pairs, then O(m n_x^2) per solver iteration",
+                None,
+                "derived (the source states no cost); m = shape_pairs",
+            ),
+            ComplexityStep(
+                "abstraction and synthesis",
+                "as ddma.symbolic.growth_bound.reach on the chosen grid",
+                None,
+                "derived",
+            ),
+        )
+    ),
+)
+def _ajeleye_grid_reach(view, ctx):
+    from ..growth_bound import build_growth_bound_abstraction, optimise_grid
+
+    F = knowledge(view).flow
+    X = view.sets["X"]
+    Xp, inputs, (cells0, centred) = reach_grid(view, ctx)
+    opts = ctx.budget.options
+    _check_pairs(Xp, inputs, ctx, "ajeleye")
+    k = int(opts.get("subcells", SUBCELLS))
+    f = float(opts.get("shape_ratio_bound", 2.0))
+    if not f >= 1:
+        raise ValueError("shape_ratio_bound must be at least 1")
+    m = opts.get("shape_pairs", 64)
+    w0 = np.array([e[1] - e[0] for e in Xp.edges])
+    rng = _samples_rng(ctx)
+    choice = optimise_grid(
+        view.simulate, Xp, inputs, F.w_bar, F.tau, _lipschitz(view), k, rng=rng,
+        pairs=None if m is None else int(m), pair_rng=ctx.rng("growth-bound-grid-pairs"),
+        lower=w0 / f, upper=w0 * f, box=(X.lo, X.hi),
+    )  # fmt: skip
+    cells = np.maximum(choice.cells + (1 if centred else 0), 2 if centred else 1)
+    if float(np.prod(cells.astype(float))) > 5e6:
+        raise NotApplicable("the reshaped grid has too many cells")
+    Xg = reach_partition(X, cells, centred)
+    _check_pairs(Xg, inputs, ctx, "ajeleye")
+    abst = build_growth_bound_abstraction(
+        view.simulate, Xg, inputs, F.w_bar, F.tau, _lipschitz(view), k,
+        rng=rng, domain=(X.lo, X.hi), workers=_workers(ctx),
+    )  # fmt: skip
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    n_fit = len(choice.theta) * abst.n_samples
+    n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1) + n_fit
+    notes = (
+        f"cells {cells.tolist()} instead of {np.asarray(cells0).tolist()}; widths "
+        + ", ".join(f"{v:.3g}" for v in choice.widths)
+        + f"; Eq. (16) from {len(choice.theta)} fitted pairs; predicted transitions "
+        f"{choice.predicted():.3g} (shared grid {choice.predicted(w0):.3g}); unique optimum "
+        f"(Thm. 3): {choice.shape.unique}; active width bounds {choice.shape.active.tolist()}",
+        _radius_note(abst.reach, abst.enabled),
         f"Lipschitz bounds of the flow: {F.origin}",
     )
     return Outcome(

@@ -193,6 +193,11 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autofunction:: ddma.growth_bound.safety_controller
 .. autoclass:: ddma.growth_bound.GrowthBoundController
    :members: guarantee
+.. autofunction:: ddma.growth_bound.grid_coefficients
+.. autofunction:: ddma.growth_bound.optimal_grid
+.. autofunction:: ddma.growth_bound.optimise_grid
+.. autoclass:: ddma.growth_bound.GridChoice
+   :members: widths, predicted, sources
 
 Scenario growth bounds (``ddma.scenario_growth``)
 -------------------------------------------------
