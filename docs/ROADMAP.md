@@ -19,7 +19,7 @@ sets *in progress* with its link when it opens and *done* in the same pull reque
 merges. Pull requests that only reword the plan (such as
 [#14](https://github.com/anas-makdesi/ddma/pull/14) for M1) do not change a status.
 
-### Milestones and waves
+## Milestones and waves
 
 Since 7 December 2026 the methods of other authors are taken in seven **waves** from a
 catalogue of abstraction methods (numbers such as #13 below are catalogue numbers). A wave
@@ -34,7 +34,7 @@ methods in M3, stochastic methods in M4); the table [Waves](#waves) maps one to 
 and [Pull requests by item](#pull-requests-by-item) lists every merged pull request from
 #40 on with its item.
 
-### Where we are (10 December 2026)
+## Where we are (10 December 2026)
 
 | Milestone | State | Waves in it |
 |---|---|---|
