@@ -26,7 +26,7 @@ ddma's setting (as :class:`ddma.SymbolicAbstraction` with ``projection``): state
 leave the grid through a lower side (in the order) are projected onto it, so the
 abstraction is one of :math:`p \\circ f` with :math:`p` raising each coordinate to the
 grid's lower bound. For a state the dynamics never push below the grid this is f itself;
-otherwise the step to f is the lower closure of R-0025 (new, reviewed;
+otherwise the step to f is the lower closure of R-0025 (new, unproven;
 :class:`ddma.comparison.LowerClosure`). Leaving through an upper side disables the pair.
 The order is an orthant order :math:`x \\preceq y \\iff \\sigma_i x_i \\le \\sigma_i y_i`.
 Each cell contains its upper face in the order (the source's cells are closed intervals and its
@@ -229,9 +229,8 @@ class MonotoneSafetyResult:
             "the guarantee is for p o f, p raising each coordinate to the grid's lower bound "
             "in the order (p o f = f on states whose successors stay in the grid); for f "
             "itself when the dynamics leave the grid through a lower side, use the lower "
-            "closure of the domain (new, reviewed, R-0025)",
+            "closure of the domain (new, unproven, R-0025)",
             parameters={"lo": sol.projection[0].tolist(), "hi": sol.projection[1].tolist()},
-            results=("R-0025",),
         )
         return Guarantee(
             SpecificationSatisfied("safety"),
@@ -297,7 +296,7 @@ class LazyMonotoneSafety:
         # input order: leq[i, j] iff tau * u_i <= tau * u_j componentwise
         tu = self.inputs * model.input_signs
         self._leq = np.all(tu[:, None, :] <= tu[None, :, :], axis=2)
-        strictly_below = self._leq & ~np.eye(len(tu), dtype=bool)
+        strictly_below = self._leq & ~self._leq.T  # equal points are not strictly below
         self.u_min = np.flatnonzero(~strictly_below.any(axis=0))  # minimal inputs
         self.order = np.argsort(tu.sum(axis=1), kind="stable")  # a linear extension
 
@@ -373,6 +372,24 @@ class LazyMonotoneSafety:
             has_above[tuple(sl_to)] |= A[tuple(sl_from)]
         return (A & ~has_above).ravel()
 
+    def is_lower_closed(self, mask: np.ndarray) -> bool:
+        """Whether a flat mask is lower closed in the order (on a product grid: every cell
+        of the set has its previous cell along every axis in the set, where that exists)."""
+        A = np.asarray(mask, bool).reshape(self.shape)
+        for i in range(self.n):
+            a, b = [slice(None)] * self.n, [slice(None)] * self.n
+            if self.sigma[i] > 0:
+                a[i], b[i] = slice(1, None), slice(0, -1)
+            else:
+                a[i], b[i] = slice(0, -1), slice(1, None)
+            if np.any(A[tuple(a)] & ~A[tuple(b)]):
+                return False
+        return True
+
+    def _check_lower_closed(self, mask, name):
+        if not self.is_lower_closed(mask):
+            raise ValueError(f"{name} must be lower closed in the order (Thm. 2 needs it)")
+
     # ------------------------------------------------------------------ algorithms
     def _controllable(self, cells, V, Z2):
         """Per cell: some input of V (tried in turn, stopping at the first) keeps every
@@ -412,6 +429,7 @@ class LazyMonotoneSafety:
         with the inputs U_min only for an input-monotone system, Thm. 4). Returns
         ``(domain, rounds)``."""
         Z = self.safe_cells() if safe is None else np.asarray(safe, bool).ravel()
+        self._check_lower_closed(Z, "safe")
         V = self.u_min if self.input_monotone else np.arange(len(self.inputs))
         for k in range(1, max_iter + 1):
             Zn = self.pre(Z, V, Z)
@@ -425,13 +443,14 @@ class LazyMonotoneSafety:
         K with ``K[i, q]`` iff input i is allowed at cell q. Input-monotone: Algorithm 3
         (an input is tested only on the cells where every smaller input is allowed, Lemma
         3); otherwise one Pre per input (Thm. 3)."""
+        self._check_lower_closed(dom, "dom")
         P = len(self.inputs)
         K = np.zeros((P, dom.size), dtype=bool)
         if not self.input_monotone:
             for i in range(P):
                 K[i] = self.pre(dom, [i], dom)
             return K
-        below = self._leq & ~np.eye(P, dtype=bool)
+        below = self._leq & ~self._leq.T
         for i in self.order:
             S = dom.copy()
             for j in np.flatnonzero(below[:, i]):
@@ -443,7 +462,7 @@ class LazyMonotoneSafety:
         """Per cell, the input indices of the compact controller (Sec. 5.2.3): the maximal
         allowed inputs in the input order (input-monotone), else all allowed inputs."""
         out = []
-        below = self._leq & ~np.eye(len(self.inputs), dtype=bool)
+        below = self._leq & ~self._leq.T
         for q in range(K.shape[1]):
             a = np.flatnonzero(K[:, q])
             if self.input_monotone and a.size > 1:

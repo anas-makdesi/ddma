@@ -22,6 +22,18 @@ from ._knowledge import knowledge
 IVANOVA = "ivanova2022lazy"
 
 
+class _Closure(LowerClosure):
+    """:class:`LowerClosure` whose cells own their upper face (this method's cell rule): a
+    state that the controller certifies directly is its own witness."""
+
+    def _witness(self, x):
+        x = np.atleast_2d(np.asarray(x, float))
+        own = np.asarray(self.inner.contains(x), bool)
+        found, y = super()._witness(x)
+        y[own] = x[own]
+        return own | found, y
+
+
 def _applies(b):
     why = _needs("safety", "lower_closed", "grid")(b)
     if why:
@@ -35,11 +47,13 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "synthesis",
-            "at most O(|Q| |P| n_x) evaluations of f and O(T |Q| n_x) mask operations for T "
-            "rounds; typically far fewer evaluations (basis cells only)",
-            Citation(IVANOVA, "Sec. 4.2, Remark 1, Sec. 5"),
-            "one evaluation of f per evaluated (cell, input) pair (upper corner, Sec. 7.3); "
-            "each pair at most once (cached); Thm. 4 limits the domain to the minimal inputs",
+            "at most |Q| |P| evaluations of f (each pair once, cached); per Pre call O(R |Q| n_x) "
+            "mask operations for R basis rounds; T Pre calls for the domain and |P| for "
+            "Alg. 3; typically far fewer evaluations (basis cells only)",
+            None,
+            "derived for ddma.lazy_monotone (the source gives no bounds); one evaluation of f "
+            "per evaluated (cell, input) pair (upper corner, Sec. 7.3); Thm. 4 limits the "
+            "domain to the minimal inputs",
         ),
     )
 )
@@ -98,11 +112,11 @@ def _lazy_monotone_safety(view, ctx):
     out = res
     if G is not view.sets.get("X"):
         q = np.flatnonzero(res.domain)
-        out = LowerClosure(res, X.cell_boxes(q), sx, monotone_origin=k.origin)
+        out = _Closure(res, X.cell_boxes(q), sx, monotone_origin=k.origin)
         notes.append(
             "gridded on the data domain; successors leaving it through its lower sides are "
             "projected onto it and the certified set is the lower closure of the winning "
-            "cells (new, reviewed, R-0025)"
+            "cells (new, unproven, R-0025)"
         )
     metrics = {
         "n_samples": 0,

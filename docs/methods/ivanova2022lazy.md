@@ -2,8 +2,8 @@
 
 **Source:** `ivanova2022lazy` (Ivanova, Saoud and Girard, "Lazy controller synthesis for
 monotone transition systems and directed safety specifications", Automatica 135 (2022)
-109993; the accepted manuscript was read in full on 2026-12-09): Defs. 1-7, Lemmas 1-3,
-Thms. 1-5, Props. 1-8, Algs. 1-3, Sec. 8. The sparse abstractions extend
+109993; the accepted manuscript was read in full on 2026-12-09): Defs. 1-7, Lemmas 1-4,
+Cors. 1-4, Thms. 1-5, Props. 1-8, Algs. 1-3, Sec. 8. The sparse abstractions extend
 `kim2017symbolic`. The feedback refinement step is
 [Reissig et al. 2017](reissig2017.md), Def. V.2 and Thm. VI.3. **Code:**
 {mod}`ddma.lazy_monotone` ({class}`~ddma.lazy_monotone.MonotoneCornerModel`,
@@ -69,7 +69,7 @@ most once (cache), only when one of the algorithms asks for it.
 
 ## Abstraction (Sec. 7)
 
-For $x^+ = f(x, u, d)$ monotone in $x$, $u$ and $d$ (Def. 7), on a grid $X_d$ of
+For $x^+ = f(x, u, d)$ monotone in $x$, $u$ and $d$ (Def. 7, Sec. 7.1), on a grid $X_d$ of
 interval cells $q = [x^q_1, x^q_2]$ whose order satisfies Assumptions 1 and 2 (any product
 grid does), the box abstraction (Sec. 7.2.2) has $q' \in \Delta_d(q, u)$ iff
 $[f(x^q_1, u, d_1), f(x^q_2, u, d_2)]$ meets $q'$; it is related to the system by a
@@ -90,7 +90,7 @@ ddma's choices where the source leaves the details open:
   side (in the order) is disabled. Successors below the grid are projected onto it, so the
   abstraction is one of $p \circ f$, $p$ raising each coordinate to the grid's lower bound
   in the order, as {class}`ddma.SymbolicAbstraction` with `projection`; for $f$ itself the
-  certified set is the lower closure of the domain (new, reviewed, R-0025; the comparison
+  certified set is the lower closure of the domain (new, unproven, R-0025; the comparison
   harness does this with `LowerClosure`). When the dynamics never leave the grid through a
   lower side, $p \circ f = f$ on the grid.
 - **One disturbance interval** ($M = 1$ in Sec. 7.2.2), given by its two ends in the order
@@ -101,8 +101,9 @@ ddma's choices where the source leaves the details open:
 
 ## Main results
 
-- (Thm. 2, Remark 1.) Lazy $\mathrm{Pre}$ on the basis is exact for LSM systems and
-  lower-closed sets.
+- (Thm. 2, Remark 1.) Condition (2) on the basis characterises $\mathrm{Pre}$ for LSM
+  systems and lower-closed sets; the correctness of Alg. 1 is argued in the text of
+  Sec. 4.2 (no separate theorem).
 - (Props. 2-3, Thms. 3-5.) Alg. 2 with Alg. 1, and Alg. 3, return the domain and the
   maximal safety controller (completeness w.r.t. the classical algorithm).
 - (Props. 6-8, Cors. 2-4.) Box abstractions of monotone systems on grids satisfying
@@ -132,7 +133,8 @@ when a transition is a numerical integration or a reachability call.
 ## Reproduction (`reproductions/automatica2022_ivanova.py`)
 
 Sec. 8.2.1: adaptive cruise control (the ddma entry `acc_force_ifac`, same equations and
-Table 1 parameters, Euler with $\tau = 0.8$ s), lower-closed safety $v \le 30$ m/s,
+Table 1 parameters, $\tau = 0.8$ s; ddma samples with an Euler step, the source does not
+say how it samples), lower-closed safety $v \le 30$ m/s,
 $d \ge 10$ m, leader force $a \in [F_{min}, F_{max}]$ as disturbance, grid
 $z \in [-30, 0]$, $h \in [-100, -10]$, $v \in [-\delta v, 30]$ (ddma's choice, see Known
 issues). Lazy and classical controllers are identical in every row.
@@ -174,8 +176,9 @@ the price of knowing only Jacobian bounds, the gap to `symbolic.monotone` the pr
 
 Logged in `literature-errata.md` (entries 91-95):
 
-- Misprints: Alg. 1 line 5 ("$\in Z_2$" for "$\subseteq Z_2$"), the lower-sparse transition
-  written $\Delta^{US}_d$, Prop. 7 naming it $T^{US}_d$, two "Remark 1" (minor).
+- Misprints: Alg. 1 line 5 and the proof of Thm. 3 ("$\in$" for "$\subseteq$"), the
+  lower-sparse transition written $\Delta^{US}_d$, Prop. 7 and Cor. 3 naming it $T^{US}_d$,
+  and smaller slips in the proofs of Props. 6-7, two "Remark 1" (minor).
 - The proof of Thm. 4 cites Prop. 2 (iii), which does not exist; it is Prop. 3 (iii) (minor).
 - The proof of Prop. 6 says the upper corner's image lies in $q_1'$; only the box meets
   $q_1'$. The conclusion still follows with a point of $q_1'$ in the box (minor).

@@ -160,7 +160,8 @@ def test_validation_and_guarantee():
     )
     g = r.guarantee
     assert g.claim.kind == "specification_satisfied"
-    assert "R-0025" in g.assumptions[0].results
+    assert g.status == "published"  # (the projection step is stated as an assumption)
+    assert "R-0025" in g.assumptions[0].statement
     assert g.depends_on[0].assumptions[0].name == "monotone"
     d = lazy_monotone_safety(
         model,
@@ -194,3 +195,23 @@ def test_cruise_control_example():
     r = lazy_monotone_safety(model, X, U, [-np.inf] * 3, [np.inf, -10.0, 30.0])
     assert int(r.domain.sum()) == 1730
     assert r.stats["pairs_evaluated"] == 2719
+
+
+def test_repeated_input_points():
+    """Equal input points are not strictly below each other (review finding)."""
+    U = np.array([[-1.0], [-1.0], [0.0], [1.0]])
+    r = _solver(inputs=U).solve()
+    Z, allowed, _ = _solver(inputs=U).classical()
+    assert r.domain.any() and np.array_equal(r.domain, Z) and np.array_equal(r.allowed, allowed)
+
+
+def test_masks_must_be_lower_closed():
+    s = _solver(n=6)
+    bad = np.zeros(s.X.n_cells, bool)
+    bad[0] = True  # the lowest cell in x1 but the highest in x2 (sigma_2 = -1)
+    if not s.is_lower_closed(bad):
+        with pytest.raises(ValueError, match="lower closed"):
+            s.domain(bad)
+        with pytest.raises(ValueError, match="lower closed"):
+            s.maximal_controller(bad)
+    assert s.is_lower_closed(s.safe_cells())
