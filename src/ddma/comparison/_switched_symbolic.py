@@ -1,0 +1,158 @@
+"""Symbolic models of incrementally stable switched systems (Girard, Pola and Tabuada 2010,
+Thm. 4.1) in the safety task (model track).
+
+``ddma.switched_symbolic.safety``: for a switched entry whose modes are affine (tags
+``switched`` and ``linear``, the modes as a finite input set), the step map of each mode of
+the sampled entry (affine, read from n + 1 evaluations and checked on random points), a
+common quadratic metric by SDP in which every mode contracts, the lattice of X for the
+precision ``eps`` = (narrowest side of the safe set) / ``options['eps_fraction']``
+(default 5) with the largest quantisation (4.1) allows, and the maximal safety controller
+refined through the relation. The sampled entry is a discrete-time system, so the guarantee
+rests on ddma's discrete-time analogue (R-0044 page) and is ``new_unproven``.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+
+from ..core import Citation
+from ..core.sets import FiniteSet
+from ._builtin import _needs, _summary
+from ._core import Complexity, ComplexityStep, Outcome, register
+
+MAX_N_X = 4
+MAX_POINTS = 2_000_000
+
+
+def _step(sysm, X, u):
+    n_w = int(getattr(sysm, "n_w", 0) or 0)
+    U = np.tile(np.asarray(u, float), (len(X), 1))
+    return np.asarray(sysm.step(X, U, np.zeros((len(X), n_w))), float)
+
+
+def _affine_modes(b):
+    """Per mode (row of the finite input set): the matrix and offset of the step map, read
+    from n + 1 evaluations and checked on 8 random points of X; a string when it fails."""
+    X, sysm = b.sets["X"], b.system
+    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    c, w = (lo + hi) / 2, (hi - lo) / 2
+    n = len(c)
+    rng = np.random.default_rng(0)
+    test = rng.uniform(lo, hi, (8, n))
+    out = []
+    for u in b.sets["U"].points:
+        base = np.vstack([c, c + np.diag(w)])
+        Y = _step(sysm, base, u)
+        Phi = ((Y[1:] - Y[0]) / w[:, None]).T
+        off = Y[0] - Phi @ c
+        res = np.abs(_step(sysm, test, u) - (test @ Phi.T + off)).max()
+        if res > 1e-9 * (1 + np.abs(Y).max()):
+            out = f"mode {u.tolist()} is not affine on X (residual {res:.3g})"
+            break
+        out.append((Phi, off))
+    return out
+
+
+def _applies(b):
+    if not {"switched", "linear"} <= set(b.tags):
+        return "needs a switched system with affine modes (tags 'switched' and 'linear')"
+    why = _needs("safety", "bounded")(b)
+    if why:
+        return why
+    if "X" not in b.sets:
+        return "needs a bounded state set X (the lattice domain)"
+    U = b.sets.get("U")
+    if not isinstance(U, FiniteSet):
+        return "needs the modes as a finite input set"
+    if int(getattr(b.system, "n_w", 0) or 0):
+        return "needs a system without disturbance input (the source has none)"
+    if len(b.sets["X"].lo) > MAX_N_X:
+        return f"lattice too large above {MAX_N_X} state dimensions"
+    from ..certificates import sdp_available
+
+    if not sdp_available():
+        return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
+    m = _affine_modes(b)
+    return m if isinstance(m, str) else None
+
+
+@register(
+    "ddma.switched_symbolic.safety",
+    task="invariant_set",
+    applies=_applies,
+    sources=[Citation("girard2010approximately", "Thm. 4.1, Sec. 4, 5.1")],
+    parameters={
+        "metric": "common V = ||x - x'||_P by SDP over the modes' step matrices (best common "
+        "contraction factor, then the candidate of largest (1 - c) alpha_lo / alpha_hi)",
+        "precision": "eps = narrowest side of the safe set / options['eps_fraction'] "
+        "(default 5), doubled until the lattice has at most 2e6 points",
+        "lattice": "the largest eta of (4.1) for eps, lattice of X, nearest-point transitions",
+        "time": "the sampled entry (discrete-time analogue, R-0044)",
+    },
+    description="lattice symbolic model of an incrementally stable switched system "
+    "(Girard-Pola-Tabuada 2010, Thm. 4.1, discrete-time analogue): common quadratic metric, "
+    "nearest-point transitions, maximal safety controller refined through R",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certificate",
+                "O(30 + 8) SDPs with m LMIs of size 2 n_x (m modes)",
+                None,
+                "derived: bisection on the common contraction factor, then 8 candidates",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| m c_f): one step per lattice point and mode",
+                None,
+                "derived: nearest lattice point by rounding",
+            ),
+            ComplexityStep(
+                "synthesis", "O(|L| m T)", None, "derived: greatest fixed point, T rounds"
+            ),
+        )
+    ),
+)
+def _switched_safety(view, ctx):
+    from ..switched_symbolic import (
+        build_switched_model,
+        switched_certificate,
+        switched_safety_controller,
+    )
+
+    modes = _affine_modes(view)
+    X, S = view.sets["X"], view.spec.sets["safe"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        c = switched_certificate([Phi for Phi, _ in modes], time="discrete")
+    sysm = view.system
+    flows = [(lambda P, u=u: _step(sysm, np.atleast_2d(P), u)) for u in view.sets["U"].points]
+    frac = float(ctx.budget.options.get("eps_fraction", 5))
+    eps = float(np.min(np.asarray(S.hi) - np.asarray(S.lo))) / frac
+    while True:
+        try:
+            model = build_switched_model(flows, c, X, eps=eps, max_points=MAX_POINTS)
+            break
+        except ValueError as e:
+            if "lattice points" not in str(e):
+                raise
+            eps *= 2
+    ctrl = switched_safety_controller(model, S)
+    metrics = {
+        "n_samples": model.n_points * model.n_modes,
+        "representation_size": ctrl.n_winning,
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": model.n_modes,
+        "n_transitions": int(np.sum(model.successor >= 0)),
+        "precision_eps": model.eps,
+        "contraction_factor": c.rate,
+    }
+    notes = (
+        f"common metric P with contraction factor {c.rate:.5g} (condition number "
+        f"{(c.alpha_hi / c.alpha_lo) ** 2:.3g}); eps = {model.eps:.4g}, eta = {model.eta:.3g} "
+        f"({model.n_points} lattice points): the certified set is the union of the "
+        "P-ellipsoids of radius alpha_lo eps around winning lattice points",
+    )
+    return Outcome(_summary(ctrl.guarantee), ctrl, metrics, "winning lattice points", notes)

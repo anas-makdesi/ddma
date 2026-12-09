@@ -19,7 +19,7 @@ computations, the entry uses the rescaled state :math:`(i_l, 5 v_c)`, in which t
 off-diagonal entries of :math:`A_2` become :math:`a_{12}/5` and :math:`5 a_{21}`. The
 specification is safety in :math:`[1.3, 1.7] \\times [5.7, 5.8]` (rescaled coordinates).
 SCOTS [rungger2016scots] and Dionysos [calbert2024dionysos] use the same model with the safe
-set :math:`[1.15, 1.55] \\times [5.45, 5.85]`. No reproduction script yet.
+set :math:`[1.15, 1.55] \\times [5.45, 5.85]`. Reproduction: ``reproductions/tac2010_girard.py``.
 """
 
 import numpy as np

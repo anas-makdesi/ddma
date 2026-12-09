@@ -54,6 +54,7 @@ from . import (  # noqa: F401
     _reach_methods,
     _reach_tools,
     _reduced_control,
+    _switched_symbolic,
     _tasks,
     _verification,
     _verification_tools,
