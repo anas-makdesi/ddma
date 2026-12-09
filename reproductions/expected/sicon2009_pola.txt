@@ -3,6 +3,7 @@ R_A of (6.1): x1 in [0.0145, 0.0344], x2 in [0.0668, 0.1558]; (6.3): x1 in [0.02
 R_B of (6.1): x1 in [-0.0004, 0.0004], x2 in [-0.0901, 0.0901]; (6.3): x1 in [-0.0002, 0.0002], x2 in [-0.0862, 0.0862]
 Table 1 from (5.3) with the printed labels: 84 of 108 entries agree
   U* from the printed Table 1: q1: {a1}; q2: {a1}; q3: {a1}; q4: {a1, a2}; q5: {a1, a2}; q6: {a1, a2}; q7: {a2, a3}; q8: {a2, a3}; q9: {a2, a3}
+  x2 row of e^(A(5-t)) G: min 0.192 > 0
 (6.2) from x = 0, v = -0.02: largest x2(5) over all inputs = 0.0657 < 0.1: no controller solves the problem
 ddma, paper parameters (eta_x 0.3, eta_u = eta_w 0.15, eps 0.5): 9 states, 2 control and 3 disturbance labels, relation status published; x2(5) >= 0.1 certified at 0 states
 ddma, eta_x 0.01, eta_u = eta_w 0.002 (eps 0.0081), x2(5) >= 0.05: 3721 of 3721 states, 1.000 of X certified; simulated min x2(5) = 0.0790

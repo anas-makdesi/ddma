@@ -72,12 +72,15 @@ the sampled system, with the disturbance labels folded into the nondeterminism
   Perron vector of :math:`|M|`, for which every absolute row sum of :math:`S^{-1}|M|S`
   equals the spectral radius :math:`\\rho(|M|)` (direct computation);
 - discrete time: the same proof with :math:`e^{A\\tau}` replaced by :math:`A`;
+- a constant term :math:`c`: its one-period contribution is added to every successor
+  (superposition);
 - the safety controller is refined statically through the relation (ddma's step; the
   source shows strategy preservation through Alur et al. 1998).
 
 Status: the relation is ``published`` in continuous time with :math:`s = 1` (the source's
-setting, plus the sub-model steps above, which the R-0043 page writes out); with a scale,
-in discrete time, and for every safety controller, ``new_unproven``. The matrix
+setting, no constant term, plus the sub-model steps above, which the R-0043 page writes
+out); with a scale, a constant term, in discrete time, and for every safety controller,
+``new_unproven``. The matrix
 exponential and the rounding of the checks are not certified.
 """
 
@@ -132,15 +135,21 @@ def contraction_factor(M, scale=None) -> float:
 def perron_scale(M) -> np.ndarray:
     """A positive scale :math:`s` with :math:`|M| s = \\rho(|M|) s` (the Perron vector of the
     absolute matrix, normalised to max 1); every absolute row sum of :math:`S^{-1}|M|S` is
-    then :math:`\\rho(|M|)`. A reducible :math:`|M|` may have a Perron vector with zero
-    entries: those are raised to a small positive value and :func:`contraction_factor`
-    gives the factor that holds."""
+    then :math:`\\rho(|M|)`. A reducible :math:`|M|` (diagonal, triangular) may have a
+    Perron vector with (near) zero entries, which would stretch the lattice: when an entry
+    is below ``1e-3`` or the plain scale :math:`s = 1` contracts at least as well, the plain
+    scale is returned. :func:`contraction_factor` always gives the factor that holds."""
     Ma = np.abs(np.asarray(M, float))
+    ones = np.ones(len(Ma))
     vals, vecs = np.linalg.eig(Ma)
     i = int(np.argmax(vals.real))
     v = np.abs(vecs[:, i].real)
+    if not np.all(np.isfinite(v)) or np.max(v) == 0:
+        return ones
     v = v / np.max(v)
-    return np.maximum(v, 1e-6)
+    if np.min(v) < 1e-3 or contraction_factor(Ma, ones) <= contraction_factor(Ma, v):
+        return ones
+    return v
 
 
 def disturbance_box(A, E, W: Box, tau: float | None, steps: int = 400):
@@ -236,7 +245,9 @@ class LinearSymbolicModel:
     integer index boxes of the successor candidates (lattice points within
     :math:`\\eta_x / 2` of :math:`M q + a + b`): one box per disturbance label
     (L = l), or one box for all of them (L = 1) when :math:`\\eta_w \\le \\eta_x`;
-    ``enabled`` (N, k): every candidate of every disturbance label lies in the domain."""
+    ``drift`` (n,): the contribution of the constant term :math:`c` over one period (z),
+    added to every successor; ``enabled`` (N, k): every candidate of every disturbance
+    label lies in the domain."""
 
     points: np.ndarray
     index_lo: np.ndarray
@@ -258,6 +269,7 @@ class LinearSymbolicModel:
     contraction: float
     hurwitz: bool
     pieces: int = 1
+    drift: np.ndarray | None = None
     notes: tuple = field(default_factory=tuple)
 
     @property
@@ -302,7 +314,10 @@ class LinearSymbolicModel:
 
     def is_published(self) -> bool:
         """Whether the relation's guarantee rests on the source (see the module's Status)."""
-        return bool(self.tau is not None and np.all(self.scale == 1.0) and self.hurwitz)
+        no_drift = self.drift is None or not np.any(self.drift)
+        return bool(
+            self.tau is not None and np.all(self.scale == 1.0) and self.hurwitz and no_drift
+        )
 
     def relation(self) -> Relation:
         """:math:`R = \\{(q, x) : \\|S^{-1}x - q\\|_\\infty \\le \\varepsilon\\}` as a core
@@ -353,6 +368,14 @@ class LinearSymbolicModel:
                     certified=self.hurwitz,
                 )
             )
+        if self.drift is not None and np.any(self.drift):
+            assumptions.append(
+                Assumption(
+                    "affine_term",
+                    "the constant term c is added to every successor by superposition "
+                    "[elementary, R-0043]",
+                )
+            )
         if not np.all(self.scale == 1.0):
             assumptions.append(
                 Assumption(
@@ -368,7 +391,10 @@ class LinearSymbolicModel:
             "the R-0043 page)"
         )
         if not published:
-            note += "; rests on ddma's [elementary] steps (discrete time / scale, R-0043 page)"
+            note += (
+                "; rests on ddma's [elementary] steps (discrete time / scale / constant "
+                "term, R-0043 page)"
+            )
         return Guarantee(
             RelationHolds(self.relation()),
             assumptions=tuple(assumptions),
@@ -455,7 +481,7 @@ def build_linear_symbolic_model(
     # labels in z coordinates
     Gz = [G / s[:, None] for G in Gs]
     controls, inputs = _control_labels(Gz, U, eta_u, max_labels)
-    controls = controls + drift / s  # the constant term rides with the control label
+    drift_z = drift / s  # the constant term c: added to every successor (superposition)
     bc, br = disturbance_box(A, E, W, tau)
     bc, br = bc / s, br / s
     k_lo, k_hi = _lattice_box(bc - br - eta_w / 2, bc + br + eta_w / 2, eta_w)
@@ -484,10 +510,10 @@ def build_linear_symbolic_model(
         # the disturbance labels are a full grid with step <= eta_x: per axis the
         # candidate intervals of consecutive labels overlap, so the union over all labels
         # is one box of lattice points [elementary]
-        ab_lo = (controls + disturbances.min(0))[:, None, :]  # (k, 1, n)
-        ab_hi = (controls + disturbances.max(0))[:, None, :]
+        ab_lo = (controls + drift_z + disturbances.min(0))[:, None, :]  # (k, 1, n)
+        ab_hi = (controls + drift_z + disturbances.max(0))[:, None, :]
     else:
-        ab_lo = ab_hi = controls[:, None, :] + disturbances[None, :, :]  # (k, l, n)
+        ab_lo = ab_hi = (controls + drift_z)[:, None, :] + disturbances[None, :, :]  # (k, l, n)
     s_lo = np.ceil((base[:, None, None, :] + ab_lo[None] - eta_x / 2) / eta_x - 1e-9)
     s_hi = np.floor((base[:, None, None, :] + ab_hi[None] + eta_x / 2) / eta_x + 1e-9)
     s_lo, s_hi = s_lo.astype(np.int64), s_hi.astype(np.int64)
@@ -496,7 +522,7 @@ def build_linear_symbolic_model(
     return LinearSymbolicModel(
         points, i_lo, shape, controls, inputs, disturbances, s_lo.astype(np.int32),
         s_hi.astype(np.int32), enabled, s, Mz, float(eps), float(eta_x), float(eta_u),
-        float(eta_w), tau, domain, cf, hurwitz, int(pieces),
+        float(eta_w), tau, domain, cf, hurwitz, int(pieces), drift_z,
     )  # fmt: skip
 
 

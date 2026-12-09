@@ -23,6 +23,7 @@ from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
 
 MAX_N_X = 4
+MAX_STATES = 200_000  # lattice points the run builds at most (the points per axis are capped)
 
 
 def _support(sysm):
@@ -67,8 +68,8 @@ def _applies(b):
         "norm": "infinity norm weighted by the Perron vector s of |A| (contraction factor = "
         "spectral radius of |A|) [elementary]",
         "lattice": "state spacing eta_x with about (options['lattice_points'], default "
-        "4 x budget cells)^n lattice points in X (z = x / s coordinates); control and "
-        "disturbance label spacings eta_x / 2",
+        "4 x budget cells, capped at 200000^(1/n))^n lattice points in X (z = x / s "
+        "coordinates); control and disturbance label spacings eta_x / 2",
         "precision": "smallest eps with c eps + (eta_x + eta_u + eta_w) / 2 < eps ((5.5))",
         "labels": "control labels: lattice points within eta_u / 2 of B U (one LP each, "
         "with the input reaching the nearest point); disturbance labels: lattice points "
@@ -117,6 +118,7 @@ def _linear_symbolic_safety(view, ctx):
     W = _support(sysm) or Box(np.zeros(E.shape[1]), np.zeros(E.shape[1]))
     s = perron_scale(sysm.A)
     pts = float(ctx.budget.options.get("lattice_points", 4 * int(ctx.budget.cells)))
+    pts = min(pts, MAX_STATES ** (1 / n))
     widths = (np.asarray(X.hi, float) - np.asarray(X.lo, float)) / s
     eta_x = float(np.prod(widths) ** (1 / n) / pts)
     model = build_linear_symbolic_model(
@@ -129,7 +131,11 @@ def _linear_symbolic_safety(view, ctx):
         "representation_size": ctrl.n_winning,
         "n_abstract_states": model.n_states,
         "n_abstract_inputs": model.n_controls,
-        "n_transitions": int(model.enabled.sum()),
+        # successor lattice points summed over the enabled (state, control label) pairs (an
+        # upper bound when the disturbance labels keep separate boxes)
+        "n_transitions": int(
+            np.sum(np.prod(model.succ_hi - model.succ_lo + 1, axis=-1).sum(-1)[model.enabled])
+        ),
         "precision_eps": model.eps,
         "contraction_factor": model.contraction,
     }

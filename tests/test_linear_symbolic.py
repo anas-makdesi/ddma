@@ -155,3 +155,25 @@ def test_errors():
     ctrl = linear_safety_controller(m, X_M)
     with pytest.raises(ValueError, match="input_sequence"):
         ctrl.safe_input(np.array([[0.3, 0.3]]))
+
+
+def test_perron_scale_falls_back_for_reducible_matrices():
+    assert np.allclose(perron_scale(np.diag([0.8, 0.5])), 1.0)
+    assert np.allclose(perron_scale(np.array([[0.5, 0.3], [0.0, 0.4]])), 1.0)
+
+
+def test_constant_term_is_not_published():
+    kw = dict(eta_x=0.3, eta_u=0.15, eps=0.5, tau=5.0)
+    m0 = build_linear_symbolic_model(A_M, B_M, G_M, U_M, V_M, X_M, **kw)
+    m1 = build_linear_symbolic_model(A_M, B_M, G_M, U_M, V_M, X_M, c=[0.1, 0.0], **kw)
+    assert m0.is_published() and not m1.is_published()
+    assert m1.guarantee.status == "new_unproven"
+    # the control labels stay on their lattice; the drift moves the successors
+    assert np.allclose(m1.controls / 0.15, np.rint(m1.controls / 0.15))
+    assert np.any(m1.drift) and not np.any(m0.drift)
+
+
+def test_harness_caps_the_lattice():
+    from ddma.comparison._linear_symbolic import MAX_STATES
+
+    assert MAX_STATES ** (1 / 4) < 80

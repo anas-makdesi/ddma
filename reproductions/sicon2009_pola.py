@@ -118,9 +118,11 @@ def item_3():
 def item_4():
     KA, h = kernel(B)
     KB_, _ = kernel(G)
-    best = support(KA, h, 0.3, 0.7, np.array([0.0, 1.0])) - support(
-        KB_, h, -0.02, 0.02, np.array([0.0, 1.0])
-    )
+    # v = -0.02 throughout; the x2 row of e^{A(5 - t)} G keeps one sign (positive), so this
+    # constant disturbance is also the worst one against every input
+    g = KB_[:, 1]
+    best = support(KA, h, 0.3, 0.7, np.array([0.0, 1.0])) + float(np.sum(-0.02 * g) * h)
+    print(f"  x2 row of e^(A(5-t)) G: min {g.min():.3f} > 0")
     print(f"(6.2) from x = 0, v = -0.02: largest x2(5) over all inputs = {best:.4f} < 0.1: "
           "no controller solves the problem")  # fmt: skip
 
