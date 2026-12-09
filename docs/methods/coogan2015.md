@@ -221,8 +221,9 @@ the count only (the reproduction marks that assumption uncertified).
 stay below 40; whenever link 1 or 4 exceeds 40 it eventually drops below 30") is written as
 `GF ns1 & GF ns2 & FG q23 & G(h1 -> F l1) & G(h4 -> F l4)`, with propositions on the inputs
 (`ns1`: left signal actuates links 5, 6) and on the states (closed boxes: "exceeds 40" read as
-$x \ge 40$, "less than 30/40" as $x \le 30$/$x \le 40$; a reading of ddma at the
-thresholds). ddma's deterministic automaton has 16 states and one Rabin pair (the source's,
+$x \ge 40$, which only adds obligations, "less than 30/40" as $x \le 30$/$x \le 40$,
+which is weaker than the source on the hyperplanes $x = 30$, $x = 40$: the guarantee covers
+this reading). ddma's deterministic automaton has 16 states and one Rabin pair (the source's,
 from another translator, has 46); Spot checks in CI that it accepts exactly the formula's
 words.
 
@@ -239,7 +240,7 @@ $[0, x^{crit}]$ and pairs leaving it are disabled.
 | cells | 3,600 (grid not printed) | 3,600: 5 x 6 x 12 x 10 on links 1-4, one cell per link 5-8 |
 | automaton | deterministic Rabin, 46 states | deterministic, 16 states, $\mathrm{Fin}(0) \wedge \mathrm{Inf}(1)$ |
 | controller exists | yes | yes: winning from 3,480 of 3,600 cells (96.7 %); losing: $x_1 \ge 40$ with $x_2 \ge 50$ |
-| Fig. 6: a closed-loop run with maximal arrivals satisfies the specification | yes | yes, from $x_0 = (45, 45, 45, 45, 0, 0, 0, 0)$ for 4 arrival patterns (each box held, boxes in turn) and 100 random runs, 300 steps each |
+| Fig. 6: a closed-loop run with maximal arrivals satisfies the specification | yes | guaranteed from every winning cell (transfer argument on the Games page); as a check, runs of 300 steps from $x_0 = (45, 45, 45, 45, 0, 0, 0, 0)$ for 4 arrival patterns (each box held, boxes in turn) and 100 random runs stay in the winning region and show the Rabin pair on steps 150-300 |
 | time | 43.8 s (abstraction) | about 0.3 s abstraction, 12 s game (different hardware) |
 
 **Finding: the result depends strongly on the grid.** Of eight 3,600-cell grids with faces at the
@@ -260,8 +261,8 @@ analogue.
   successors outside $X$ is not stated. Stronger: no controller keeps link 5 in $[0, 40]$
   (it gains at least 3 vehicles per step under one disturbance box), so a sound synthesis on
   $X$ finds no controller; ddma extends the entry links to $[0, \infty]$, where the
-  specification is enforceable (above). The source's guarantee holds only in that reading
-  (moderate).
+  specification is enforceable (above). A controller for the source's claim exists only on
+  the extended domain, not on $X$ (moderate).
 - **Sec. 5.2, grid not printed**, and the synthesis result depends on it (above): seven of
   eight 3,600-cell grids give no controller (minor, reproducibility).
 - **Disturbance on links 1 and 3** (Sec. 5.2): link 3 is an internal link (from the right

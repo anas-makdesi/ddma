@@ -18,9 +18,9 @@ from ddma.core import read_hoa  # noqa: E402
 from ddma.omega_synthesis import synthesize_omega  # noqa: E402
 
 
-def run(*args: str) -> str:
+def run(*args: str, ok=(0,)) -> str:
     out = subprocess.run(args, capture_output=True, text=True)
-    if out.returncode not in (0, 1):
+    if out.returncode not in ok:
         raise RuntimeError(f"{args[0]} failed: {out.stderr}")
     return out.stdout
 
@@ -29,7 +29,8 @@ def main() -> int:
     print(run("ltl2tgba", "--version").splitlines()[0])
     hoa = m.HOA_PATH
     # 1. language equivalence with the formula (autfilt prints the automaton iff it matches)
-    eq = run("autfilt", f"--equivalent-to={m.FORMULA}", str(hoa))
+    # autfilt exits 1 when no automaton passes the filter
+    eq = run("autfilt", f"--equivalent-to={m.FORMULA}", str(hoa), ok=(0, 1))
     if not eq.strip():
         print(f"FAIL: {hoa.name} is not equivalent to {m.FORMULA}")
         return 1

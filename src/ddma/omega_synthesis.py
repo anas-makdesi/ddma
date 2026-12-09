@@ -13,7 +13,7 @@ same word the Baier-Katoen product reads (`baier2008principles`, Def. 4.16 and N
 
 **Product game** (:func:`product_game`; the standard product of a game graph with a
 deterministic automaton, `gradel2002automata`, Ch. 1-2; for abstractions:
-`reissig2017feedback`, Sec. VI and IX-A, `belta2017formal`, Ch. 5). Three layers of
+`belta2017formal`, Ch. 5, Def. 5.6). Three layers of
 vertices:
 
 1. controller vertex :math:`(q, s)` (cell :math:`q`, automaton state :math:`s`, which has read
@@ -34,16 +34,17 @@ which is then the condition on the automaton run of the word. The game is solved
 
 **Transfer to the concrete system.** When the abstraction is related to the concrete system
 by a feedback refinement relation (``x`` related to the cells containing it, e.g. every
-:class:`ddma.symbolic.GridAbstraction`), the controller that reads the cell of the current
-state (quantizer) and keeps the automaton state as memory solves the concrete problem from
-every state whose cell is winning with the initial automaton state: Reissig et al. 2017,
-Thm. VI.3 (any specification on infinite traces; the controller must be a controller of the
-abstraction defined on its winning domain), with the automaton memory as part of the
-controller (Thm. VI.3 allows dynamic controllers, Def. IV.2). The labels are conservative,
-so the concrete valuation is always one the environment could pick (Specifications page,
-labelling lemma); input propositions are exact. This is the argument of
-:class:`OmegaController`; it covers infinite runs only (a concrete trajectory never stops
-here: every enabled pair keeps the state in the abstraction's domain).
+:class:`ddma.symbolic.GridAbstraction`), the controller that reads a cell of the current
+state (quantizer), applies the strategy's input and updates the automaton state with the
+letter of the *concrete* pair solves the concrete problem from every state whose cell is
+winning with the initial automaton state. Proof (elementary, written out on the Games docs
+page): every concrete run under this controller is a play of the product that follows the
+winning strategy, because the concrete letter is a valuation the environment may pick
+(conservative labels, Specifications page; input propositions exact) and the next state's
+cell is a successor cell (`reissig2017feedback`, Def. V.2 (ii)); such a play stays in the
+winning region and is won, so the automaton accepts the trace. Infinite runs only: every
+enabled pair keeps the state in the abstraction's domain, so a concrete trajectory never
+stops. This is :class:`OmegaController`.
 """
 
 from __future__ import annotations
@@ -126,6 +127,8 @@ def product_game(
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     _check_automaton(automaton, labels, input_labels)
     n_q, n_p = abst.enabled.shape
+    if labels is not None and labels.n_cells != n_q:
+        raise ValueError(f"labels have {labels.n_cells} cells, the abstraction {n_q}")
     n_s = automaton.n_states
     for k, v in input_labels.items():
         if v.size != n_p:
@@ -220,6 +223,14 @@ def product_game(
         src.append(off_move + (rep_q * n_s + s) * n_p + rep_p)
         dst.append(succ * n_s + s)
         col.append(np.zeros(succ.size, np.uint64))
+    # an enabled pair without successor cells models nothing: the controller loses there
+    empty = pair[lens == 0]
+    if empty.size:
+        eq, ep = np.divmod(empty, n_p)
+        for s in range(n_s):
+            src.append(off_move + (eq * n_s + s) * n_p + ep)
+            dst.append(np.full(empty.size, blocked))
+            col.append(np.zeros(empty.size, np.uint64))
     arena = Arena(
         owner,
         np.concatenate(src) if src else np.zeros(0, np.int64),

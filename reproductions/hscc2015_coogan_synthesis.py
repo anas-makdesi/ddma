@@ -32,7 +32,9 @@ step", which satisfies it. It prints no winning set, no grid and no initial stat
   obligation of link 1 / link 4 (set by h, cleared by l), and a counter cycles through the
   four "infinitely often" targets ns1, ns2, "link 1 not pending", "link 4 not pending"
   (the usual degeneralization); colour 1 marks the counter's wrap, colour 0 a letter
-  without q23. It is stored as
+  without q23. (State 13, link 1 pending, link 4 not, counter at 3, is unreachable: the
+  counter arrives at 3 with link 1 not pending and stays at 3 only while link 4 is
+  pending; harmless.) It is stored as
   ``src/ddma/benchmarks/data/automata/coogan2015_traffic.hoa``; the CI job
   ``spot-crosscheck`` checks with Spot's ``autfilt --equivalent-to`` that it accepts
   exactly the words of the formula. (The source's 46-state automaton came from another
@@ -59,9 +61,11 @@ step", which satisfies it. It prints no winning set, no grid and no initial stat
   (`dziembowski1997memory`), i.e. a controller with the automaton state as memory.
 - *Fig. 6.* A closed-loop run of the concrete model under the controller with the maximal
   arrivals, the disturbance box changing every step in turn (7 on links 1 and 3, then 8 on
-  links 5 and 6, then 8 on links 7 and 8), and with each box held for ever; each run is
-  checked against the automaton (accepting colour seen, rejecting colour not seen in the
-  second half of the run).
+  links 5 and 6, then 8 on links 7 and 8), and with each box held for ever. A finite run
+  cannot show an infinite-horizon property; each run of 300 steps is checked for the Rabin
+  pair on steps 150-300 (accepting colour seen, rejecting colour not seen) and for staying in
+  the winning region (which, by the transfer argument on the Games page, is what guarantees
+  the specification).
 
 Run:  python reproductions/hscc2015_coogan_synthesis.py
 """
@@ -326,7 +330,8 @@ def closed_loop(abst, ctrl, x0, boxes, steps=200):
 
 
 def accepted_tail(cols) -> bool:
-    """Rabin pair on the second half of the run: colour 1 seen, colour 0 not seen."""
+    """Rabin pair on the second half of a finite run: colour 1 seen, colour 0 not seen
+    (a sanity check of the closed loop, not a proof of the infinite-horizon property)."""
     tail = cols[len(cols) // 2 :]
     return any(1 in c for c in tail) and not any(0 in c for c in tail)
 
@@ -454,13 +459,13 @@ def main(argv=None):
     for name, boxes in RUNS.items():
         xs, ms, cols = closed_loop(abst, ctrl, FIG6_X0, boxes, 300)
         print(
-            f"    {name:32s} accepted {accepted_tail(cols)}; "
+            f"    {name:32s} Rabin pair on steps 150-300: {accepted_tail(cols)}; "
             f"max links 1-4 {np.round(xs[:, :4].max(0), 1).tolist()}; "
             f"last {np.round(xs[-1, :4], 1).tolist()}"
         )
     ok, n, top = random_runs(abst, ctrl)
     print(
-        f"    random states and arrivals: {ok} of {n} runs accepted; "
+        f"    random states and arrivals: Rabin pair on steps 150-300 in {ok} of {n} runs; "
         f"max links 1-4 {np.round(top, 1).tolist()}"
     )
     if args.grids:

@@ -8,9 +8,10 @@ automaton, and the controller it gives). Specifications, automata and cell label
 [Concepts](../getting-started/concepts.md) page; full references are in `docs/references.bib`.
 
 First user: the traffic case study of Coogan and Arcak 2015, Sec. 5.2 (a Rabin condition,
-[method page](../methods/coogan2015.md)). The same solver covers Büchi, co-Büchi, parity and
-Streett conditions, so it is also the solver for the Büchi patrolling problem of Reissig et
-al. 2017, Sec. IX-A (roadmap MS.6, not reproduced yet).
+[method page](../methods/coogan2015.md)). The same solver covers Büchi, generalized Büchi,
+co-Büchi, parity and Streett conditions, so it can also solve the patrolling problem of
+Reissig et al. 2017, Sec. IX-A (safety plus visiting two targets infinitely often, which the
+source solves by a fixed point; roadmap MS.6, not reproduced yet).
 
 ## Games with coloured edges
 
@@ -25,8 +26,9 @@ $\mathrm{Fin}(i)$ (its negation): the acceptance conditions of the HOA format
 $\mathrm{Fin}(i) \wedge \mathrm{Inf}(j)$, Rabin a disjunction of pairs, Streett a conjunction
 of $\mathrm{Fin}(i) \vee \mathrm{Inf}(j)$, parity a nested combination. Every Emerson-Lei
 condition is a Muller condition (a family of winning sets of colours), so the results on
-Muller games below apply (`zielonka1998`, `dziembowski1997memory`, both with colours on
-vertices). Colours on edges are the vertex-coloured game on the arena where every edge is
+Muller games below apply (`zielonka1998`, `dziembowski1997memory`, both with one colour per
+vertex; `hausmann2023emersonlei`, Def. 1, uses the same Zielonka tree with a set of colours
+per vertex). Colours on edges are the vertex-coloured game on the arena where every edge is
 subdivided by a new vertex carrying the edge's colours [elementary]; ddma never builds that
 arena, the attractors below treat an edge as that vertex.
 
@@ -62,16 +64,19 @@ won by player $s$ (opponent $o$):
    the game, add it to $o$'s region, and start the round again;
 3. when no child gives $o$ a vertex, $s$ wins all remaining vertices.
 
-**Strategies.** Player $o$'s strategy is positional: on each removed $\mathrm{Attr}_o(W)$ the
-attractor strategy into $W$, on $W$ the subgame's strategy. Player $s$'s is positional when the
+**Strategies.** Player $o$'s strategy is built from the attractor strategy into $W$ on each
+removed $\mathrm{Attr}_o(W)$ and the subgame's strategy on $W$; it is positional when the
+subgames' strategies are (a play that leaves a removed region does so only into a region
+removed earlier, so it settles in one of them). Player $s$'s is positional when the
 node has exactly one child $D$: on $T$ the attractor strategy to a colour outside $D$, elsewhere
 the subgame's strategy (a play that sees a colour outside $D$ infinitely often has an
 $\mathrm{Inf}$ contained in $C$ but not in $D$, won by $s$; otherwise it stays in the subgame
-from some point on). With several children player $s$ needs memory. ddma returns a positional
-strategy for a player when every node won by that player has at most one child; this is
-exactly when that player never needs memory: `dziembowski1997memory`, Thms. 6 and 14 (the memory
-needed is the number of leaves of the subtree that keeps one child at each node of the
-opponent and all children at the player's own nodes). Rabin conditions, hence Büchi, co-Büchi
+from some point on). By induction over the tree, the strategies the recursion builds for a
+player are positional when every node won by that player has at most one child, and ddma
+returns them exactly then [elementary, from the two compositions above]. With one colour per
+vertex this is also the case where that player never needs memory: `dziembowski1997memory`,
+Thms. 6 and 14 (the memory needed is the largest number of leaves of a subtree that keeps one
+child at each node of the opponent and all children at the player's own nodes). Rabin conditions, hence Büchi, co-Büchi
 and parity, need no memory for player 0 (`dziembowski1997memory`, remark after Thm. 6, citing
 earlier work). Generalized Büchi needs memory: ddma then reports the winning regions without
 a strategy, and the automaton should carry the memory instead (a deterministic parity or
@@ -104,10 +109,12 @@ fixed by $p$, and the automaton takes its edge for the letter, which carries the
 acceptance sets as colours (no edge: the play is blocked and the controller loses). At the
 move vertex $(q, s', p)$ the environment picks $q' \in \delta(q, p)$, and the play is at
 $(q', s')$. This is the standard product of a game with a deterministic automaton
-(`gradel2002automata`, Ch. 1-2; for abstractions `belta2017formal`, Ch. 5 and
-`reissig2017feedback`, Sec. IX-A), with the environment resolving what conservative labels do
+(`gradel2002automata`, Ch. 1-2; for abstractions `belta2017formal`, Ch. 5, Def. 5.6), with the environment resolving what conservative labels do
 not decide. A play is won by player 0 iff the automaton's run on the letters taken is
-accepting [elementary].
+accepting [elementary]. The winning region does not depend on which deterministic automaton
+for the specification is used: a play is won iff the word it produces lies in the
+automaton's language [elementary]; the Spot cross-check in CI compares ddma's automaton with
+Spot's parity automaton on the traffic example.
 
 ## The controller and why it works
 
@@ -117,20 +124,36 @@ strategy $(q, s) \mapsto p$ on them. On the concrete system it runs with the aut
 as memory: read the cell $q$ of $x_t$ (any cell containing it, a quantizer), apply $u_p$, update
 $s$ with the letter of $(x_t, p)$.
 
-Argument (each step cited; the composition is elementary): (i) the abstraction is related to the
-concrete system by a feedback refinement relation (for the grid abstractions of ddma, $x$ is
-related to the cells containing it; for the traffic example, Coogan and Arcak 2015, Thm. 2 with
-`reissig2017feedback`, Def. V.2, as on the [method page](../methods/coogan2015.md)); (ii) the
-controller of the product, restricted to its winning region, is a controller of the abstraction
-with memory that enforces the abstract specification from every winning cell (it wins the
-game, and every concrete letter is a valuation the environment could pick: conservative labels,
-labelling lemma on the [Specifications](specifications.md) page; input propositions exact);
-(iii) composed with the quantizer it enforces the specification on the concrete system from
-every state whose cell is winning with the initial automaton state (`reissig2017feedback`,
-Thm. VI.3, which allows dynamic controllers, Def. IV.2, and asks the controller to solve the
-problem from all abstract states it is defined on). The specification is a set of infinite
-traces here: every enabled pair keeps the state in the abstraction's domain, so a concrete
-trajectory never stops.
+**Claim.** Let the abstraction be related to the concrete system by a feedback refinement
+relation $R$ in which $x$ is related to the cells containing it (`reissig2017feedback`,
+Def. V.2: (i) every input enabled at a related cell is accepted by the concrete system at
+$x$; (ii) every concrete successor of $x$ under $u_p$ is related only to cells in
+$\delta(q, p)$). Then from every $x_0$ with a cell $q_0$ such that $(q_0, s_0)$ is winning,
+every closed-loop trace satisfies the specification. (Elementary, ddma's; the argument is
+direct because the memory update reads the concrete state, so the controller is not one
+that sees the plant only through its cell as in `reissig2017feedback`, Thm. VI.3.)
+
+*Proof.* Let $x_t$ be the run, $q_t$ the cells read, $s_t$ the memory and $p_t$ the inputs.
+By induction, $(q_t, s_t)$ is a winning controller vertex and the prefix is a play of the
+product that follows the winning strategy. At step $t$: $p_t$ is the strategy's (enabled)
+input, which the concrete system accepts by (i). The concrete letter $\sigma_t$ is a
+valuation the environment may pick at $(q_t, s_t, p_t)$: a state proposition whose literal
+holds on $q_t$ has that value at every point of the cell (labelling lemma on the
+[Specifications](specifications.md) page), the others are free, and the input propositions
+are fixed by $p_t$. So the automaton edge for $\sigma_t$ is a product edge to
+$(q_t, s_{t+1}, p_t)$ (it exists: the strategy never enters a blocked vertex from a winning
+one). By (ii) the cell $q_{t+1}$ read at $x_{t+1}$ lies in $\delta(q_t, p_t)$, so
+$(q_t, s_{t+1}, p_t) \to (q_{t+1}, s_{t+1})$ is a product edge. A play that follows a
+winning strategy from a winning vertex stays in the winning region (every vertex it meets is
+won by the same strategy, and the condition is prefix independent), so $(q_{t+1}, s_{t+1})$
+is winning. The infinite play is won, so the automaton's run on $\sigma_0 \sigma_1 \ldots$
+is accepting, i.e. the trace satisfies the specification. Every enabled pair keeps the state
+in the abstraction's domain, so the run never stops. $\square$
+
+Boundary reading: propositions are closed sets (ddma's sets and cells are closed). A source
+that writes a strict inequality ("less than 30") is read as the closed set ($x \le 30$); the
+guarantee then covers that weaker reading, and a run that sits exactly on the boundary may
+satisfy ddma's specification but not the source's.
 
 This argument is not yet a ddma guarantee record: which relation kinds carry which
 specification classes, with guarantee records, is roadmap MS.3.

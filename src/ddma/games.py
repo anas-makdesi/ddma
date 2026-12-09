@@ -22,9 +22,11 @@ predecessor counters in time linear in the number of edges (`gradel2002automata`
 
 **Strategies.** The strategy the recursion builds for a player is positional where every
 node of the tree won by that player has at most one child (for player 0:
-`dziembowski1997memory`: the memory player 0 needs is the number of leaves of the subtree
-that keeps one child at every node won by player 1 and all children at nodes won by player
-0; one leaf means no memory). Rabin conditions, hence parity, Büchi and co-Büchi
+`dziembowski1997memory`, Thms. 6 and 14, for one colour per vertex: the memory player 0
+needs is the largest number of leaves of a subtree that keeps one child at every node won
+by player 1 and all children at nodes won by player 0; one leaf means no memory; for sets
+of colours on edges the positional case follows from the composition argument on the Games
+docs page [elementary]). Rabin conditions, hence parity, Büchi and co-Büchi
 conditions, have this shape (`dziembowski1997memory`, remark after Thm. 6). For other
 conditions (for example generalized Büchi) :func:`solve_emerson_lei` still returns both
 winning regions but no strategy for player 0 (``strategy is None``); put the memory into the
@@ -61,8 +63,9 @@ class Arena:
     """A finite game arena with coloured edges.
 
     ``owner`` (n_v,) int8: 0 or 1 per vertex. ``src``, ``dst`` (n_e,) int: the edges.
-    ``colours`` (n_e,) unsigned int: bit i set when the edge carries colour i (up to 63
-    colours). Parallel edges are allowed (they may carry different colours)."""
+    ``colours`` (n_e,) unsigned int: bit i set when the edge carries colour i (colours
+    0-63 can be stored; :func:`solve_emerson_lei` handles conditions on up to 20 of them).
+    Parallel edges are allowed (they may carry different colours)."""
 
     owner: np.ndarray
     src: np.ndarray
@@ -146,6 +149,8 @@ def attractor(arena: Arena, player: int, vmask, emask, target_v, target_e=None):
     choice = np.full(n, -1, np.int64)
     # number of subgame out-edges not yet known to lead to the target, per vertex
     remaining = np.bincount(arena.src[emask], minlength=n).astype(np.int64)
+    # an opponent vertex without subgame edges is attracted only if it is a target
+    has_edges = remaining > 0
     in_ptr, in_ids = arena.in_edges()
     # edges that count as reaching the target by themselves
     frontier_edges = np.zeros(0, np.int64)
@@ -181,7 +186,7 @@ def attractor(arena: Arena, player: int, vmask, emask, target_v, target_e=None):
         os_ = s[~own]
         if os_.size:
             remaining -= np.bincount(os_, minlength=n)
-            newly |= (remaining <= 0) & vmask & ~attr & (arena.owner != player)
+            newly |= (remaining <= 0) & has_edges & vmask & ~attr & (arena.owner != player)
         newly &= ~attr
         if not newly.any():
             break
@@ -211,7 +216,7 @@ def zielonka_tree(acc: Acceptance, colours: int | None = None) -> ZielonkaNode:
     """The Zielonka tree of the Emerson-Lei condition ``acc`` over the colour set
     ``colours`` (bit mask; default: the sets ``acc`` uses). Children of a node with colour
     set C: the maximal subsets of C whose winner differs from C's (`dziembowski1997memory`,
-    Def. 2). Enumerates subsets, so meant for conditions with up to about 16 colours."""
+    Def. 2). Enumerates subsets: up to 20 colours."""
     if colours is None:
         colours = 0
         for i in acc.sets():
