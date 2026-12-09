@@ -1,0 +1,925 @@
+"""SCOTS v0.2 as an outside abstraction tool: its files in and out of ddma.
+
+SCOTS ([rungger2016scots]) computes the grid abstraction of a sampled system from a growth
+bound (Sec. 2.1, Alg. 1: per cell centre ``c`` and input ``u`` the box
+``phi(tau, c, u) +- (beta(eta/2 + z, u) + z)``; its successors are the cells the box meets,
+and a pair whose box leaves the grid gets no successors) and solves reachability and
+invariance games on it (Sec. 2.3). The abstraction is related to the sampled system by a
+feedback refinement relation ([rungger2016scots] Sec. 2.1, citing [reissig2017feedback]
+Thm. VIII.4), given that ``beta`` is a growth bound and ``phi`` the exact solution.
+
+ddma talks to SCOTS through SCOTS's own text files (``.scs``, written and read by SCOTS's
+``write_to_file`` / ``read_from_file``), never by linking it:
+
+- :func:`read_scs` / :func:`write_scs` parse and write the file format; typed readers and
+  writers for the three records ddma needs: :class:`UniformGrid`, :class:`TransitionFunction`
+  (sparse, predecessor lists per (target, input)) and :class:`WinningDomain` (a static
+  controller's domain and inputs).
+- :func:`import_abstraction` turns a SCOTS transition function into a
+  :class:`ddma.symbolic.GridAbstraction` with exact successor rows, so every ddma solver
+  and comparison runs on SCOTS's abstraction; :func:`export_abstraction` does the reverse
+  for any ddma grid abstraction.
+- :func:`solve_with_scots` runs SCOTS's game solvers on any ddma grid abstraction through
+  the small driver ``ddma_scots_solve`` (C++ source shipped with ddma, compiled against the
+  SCOTS headers by :func:`build_drivers`); :func:`run_vehicle` runs SCOTS's abstraction of
+  the vehicle of [reissig2017feedback] Sec. IX-A (driver ``ddma_scots_vehicle``).
+
+Index conventions. SCOTS numbers grid points with the *first* coordinate fastest
+(``id = sum_k i_k NN_k``, ``NN_0 = 1``), ddma numbers cells in C order (last coordinate
+fastest). Every reader and writer here converts, so arrays handed to the user are always in
+ddma order; :meth:`UniformGrid.to_ddma` and :meth:`UniformGrid.to_scots` convert by hand.
+A SCOTS grid point is the *centre* of a cell of width ``eta``; ``LOWER_LEFT`` and
+``UPPER_RIGHT`` are the first and last centres, not the corners of the grid box.
+
+What SCOTS's files do not say: a reachability winning domain written by SCOTS leaves out
+the target cells themselves (their entry is the "losing" marker; the solver starts from them
+with value 0); :class:`WinningDomain` keeps the file as written and :func:`solve_with_scots`
+adds the target back. SCOTS's integrator for the centre successors is the user's (the
+examples use a fixed-step Runge-Kutta scheme) and its error is not bounded, so an imported
+abstraction is conditional (assumption ``outside_tool_abstraction``, not certified).
+
+Licence: SCOTS v0.1 is BSD-3-Clause (Hybrid Control Systems Group, TU Munich,
+``gitlab.lrz.de/hcs/SCOTS``). The v0.2 repository of the authors is no longer public; the
+copy ddma's CI builds (``github.com/mahendrasinghtomar/SCOTSv0.2_Copy``) carries no licence
+file. ddma ships none of SCOTS's code: CI downloads it, compiles ddma's drivers against it
+and exchanges files.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from ..core import Assumption, Citation
+
+__all__ = [
+    "ScsBlock",
+    "TransitionFunction",
+    "UniformGrid",
+    "WinningDomain",
+    "build_drivers",
+    "driver_path",
+    "export_abstraction",
+    "import_abstraction",
+    "read_controller",
+    "read_scs",
+    "read_transition_function",
+    "read_uniform_grid",
+    "read_winning_domain",
+    "run_vehicle",
+    "solve_with_scots",
+    "write_scs",
+    "write_transition_function",
+    "write_uniform_grid",
+]
+
+SCOTS = "rungger2016scots"
+SCOTS_SOURCE = Citation(SCOTS, "Sec. 2.1, Alg. 1 (abstraction); Sec. 2.3 (games)")
+FRR_SOURCE = Citation("reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4")
+VERSION = "v0.2"
+#: the C++ drivers shipped with ddma (compiled against SCOTS by :func:`build_drivers`)
+DRIVERS = ("ddma_scots_solve", "ddma_scots_vehicle")
+_CPP_DIR = Path(__file__).with_name("scots_cpp")
+
+
+# ---------------------------------------------------------------------------- file format
+@dataclasses.dataclass
+class ScsBlock:
+    """One object of a ``.scs`` file: the lines from one ``#TYPE:`` to the next.
+
+    ``type``: the type name (``UNIFORMGRID``, ``TRANSITIONFUNCTION``, ``WINNINGDOMAIN``,
+    ``STATICCONTROLLER``, ...); ``label``: the last ``#SCOTS:`` text line before the type
+    line other than the version (``STATE_SPACE`` / ``INPUT_SPACE`` in a controller file);
+    ``texts``: the ``#SCOTS:`` lines inside the block; ``members``: ``#MEMBER:`` values as
+    strings; ``vectors`` and ``arrays``: ``#VECTOR:`` and ``#ARRAY:`` payloads (SCOTS reads
+    the two with different calls) as integer arrays when all entries are integers, else
+    float arrays;
+    ``matrices``: ``#MATRIX:`` payloads as ``(shape, rows)`` with ``rows`` a list of integer
+    arrays (one per line, as written)."""
+
+    type: str
+    label: str = ""
+    texts: list = dataclasses.field(default_factory=list)
+    members: dict = dataclasses.field(default_factory=dict)
+    vectors: dict = dataclasses.field(default_factory=dict)
+    arrays: dict = dataclasses.field(default_factory=dict)
+    matrices: dict = dataclasses.field(default_factory=dict)
+
+
+_HEADER = re.compile(r"^#(SCOTS|TYPE|MEMBER|VECTOR|ARRAY|MATRIX|BEGIN):(.*)$", re.M)
+
+
+def _numbers(payload: str) -> np.ndarray:
+    """The numbers of a vector payload: integers as int64 when they all are, else floats."""
+    s = payload.strip()
+    if not s:
+        return np.zeros(0, np.int64)
+    if re.search(r"[.eEn]", s):  # a decimal point, exponent, inf or nan
+        return np.array(s.split(), dtype=float)
+    return np.array(s.split(), dtype=np.int64)
+
+
+def read_scs(path) -> list[ScsBlock]:
+    """Parse a SCOTS ``.scs`` text file (the ``FileWriter`` format of SCOTS v0.2) into its
+    blocks, in file order. ``path`` may omit the ``.scs`` extension."""
+    p = Path(path)
+    if not p.exists() and p.suffix != ".scs":
+        p = p.with_name(p.name + ".scs")
+    return parse_scs(p.read_text())
+
+
+def parse_scs(text: str) -> list[ScsBlock]:
+    """Parse the text of a ``.scs`` file (see :func:`read_scs`)."""
+    blocks: list[ScsBlock] = []
+    label = ""
+    pos = 0
+    pending = None  # (kind, name) of a header waiting for its payload
+    while True:
+        m = _HEADER.search(text, pos)
+        if m is None:
+            break
+        kind, rest = m.group(1), m.group(2).strip()
+        pos = m.end()
+        if kind == "SCOTS":
+            if blocks and not rest.startswith("v"):
+                blocks[-1].texts.append(rest)
+            if not rest.startswith("v"):
+                label = rest
+        elif kind == "TYPE":
+            blocks.append(ScsBlock(type=rest, label=label))
+            label = ""
+        elif kind == "MEMBER":
+            nl = text.find("\n", pos + 1)
+            value = text[pos + 1 : nl if nl >= 0 else len(text)].strip()
+            _current(blocks, kind).members[rest] = value
+            pos = nl if nl >= 0 else len(text)
+        elif kind in ("VECTOR", "ARRAY", "MATRIX"):
+            pending = (kind, rest)
+        elif kind == "BEGIN":
+            if pending is None:
+                raise ValueError("SCOTS file: #BEGIN without a #VECTOR/#ARRAY/#MATRIX header")
+            end = text.find("\n#END", pos)
+            if end < 0:
+                raise ValueError(f"SCOTS file: no #END for {pending[1]}")
+            payload = text[pos:end]
+            kind0, name = pending
+            block = _current(blocks, kind0)
+            if kind0 == "MATRIX":
+                shape = tuple(int(v) for v in rest.split())
+                rows = [np.array(line.split(), np.int64) for line in payload.split("\n")]
+                block.matrices[name] = (shape, [r for r in rows if r.size])
+            else:
+                values = _numbers(payload)
+                if values.size != int(rest):
+                    raise ValueError(
+                        f"SCOTS file: {name} announces {rest} entries, holds {values.size}"
+                    )
+                (block.vectors if kind0 == "VECTOR" else block.arrays)[name] = values
+            pending = None
+            pos = end + 5
+    return blocks
+
+
+def _current(blocks, kind) -> ScsBlock:
+    if not blocks:
+        raise ValueError(f"SCOTS file: #{kind} before any #TYPE line")
+    return blocks[-1]
+
+
+def _fmt(v) -> str:
+    if isinstance(v, (float, np.floating)):
+        return repr(float(v))  # shortest string that reads back to the same double
+    return str(int(v)) if isinstance(v, (int, np.integer, bool, np.bool_)) else str(v)
+
+
+def write_scs(path, blocks, *, append: bool = False) -> Path:
+    """Write blocks in SCOTS's ``FileWriter`` format (``#SCOTS:v0.2``, ``#TYPE:``,
+    ``#MEMBER:``, ``#VECTOR:``, ``#ARRAY:``, ``#BEGIN:`` / ``#END``), so SCOTS's
+    ``read_from_file`` reads it. ``.scs`` is appended to ``path``
+    when missing. Matrices are written as ``#MATRIX:`` with their rows as given."""
+    p = Path(path)
+    if p.suffix != ".scs":
+        p = p.with_name(p.name + ".scs")
+    out = []
+    for b in blocks:
+        if b.label:
+            out.append(f"#SCOTS:{b.label}")
+        out.append(f"#SCOTS:{VERSION}")
+        out.append(f"#TYPE:{b.type}")
+        for t in b.texts:
+            out.append(f"#SCOTS:{t}")
+        for k, v in b.members.items():
+            out += [f"#MEMBER:{k}", _fmt(v)]
+        for tag, k, v in [("VECTOR", *kv) for kv in b.vectors.items()] + [
+            ("ARRAY", *kv) for kv in b.arrays.items()
+        ]:
+            v = np.asarray(v)
+            out += [f"#{tag}:{k}", f"#BEGIN:{v.size}"]
+            if v.size:
+                if v.dtype.kind == "f":
+                    out.append("\n".join(repr(float(x)) for x in v))
+                else:
+                    out.append("\n".join(map(str, v.astype(np.int64).tolist())))
+            out.append("#END")
+        for k, (shape, rows) in b.matrices.items():
+            out += [f"#MATRIX:{k}", "#BEGIN:" + " ".join(map(str, shape))]
+            out += [" ".join(map(str, np.asarray(r).tolist())) + " " for r in rows]
+            out.append("#END")
+    with open(p, "a" if append else "w") as fh:
+        fh.write("\n".join(out) + "\n")
+    return p
+
+
+def _one(blocks, type_, path) -> ScsBlock:
+    found = [b for b in blocks if b.type == type_]
+    if len(found) != 1:
+        raise ValueError(f"{path}: expected one {type_} block, found {len(found)}")
+    return found[0]
+
+
+# ---------------------------------------------------------------------------- uniform grid
+@dataclasses.dataclass(frozen=True)
+class UniformGrid:
+    """A SCOTS uniform grid: grid points ``lower_left + k * eta``, ``k = 0..n-1`` per axis,
+    each the centre of the cell ``x + [-eta/2, eta/2]``.
+
+    ``eta``, ``lower_left``, ``upper_right``: arrays of the grid's dimension (first and last
+    centres, as SCOTS writes them)."""
+
+    eta: np.ndarray
+    lower_left: np.ndarray
+    upper_right: np.ndarray
+
+    def __post_init__(self):
+        for f in ("eta", "lower_left", "upper_right"):
+            object.__setattr__(self, f, np.atleast_1d(np.asarray(getattr(self, f), float)))
+        if not (self.eta.shape == self.lower_left.shape == self.upper_right.shape):
+            raise ValueError("eta, lower_left and upper_right must have the same length")
+        if np.any(self.eta <= 0) or np.any(self.upper_right < self.lower_left):
+            raise ValueError("a grid needs positive eta and lower_left <= upper_right")
+
+    @classmethod
+    def scots(cls, lb, ub, eta) -> UniformGrid:
+        """The grid SCOTS's constructor ``UniformGrid(dim, lb, ub, eta)`` builds: grid points
+        are the integer multiples of ``eta`` in ``[lb, ub]`` (with SCOTS's rounding
+        heuristic, a relative 1e-10 of ``eta``)."""
+        lb, ub, eta = (np.atleast_1d(np.asarray(a, float)) for a in (lb, ub, eta))
+        if np.any(eta <= 0) or np.any(lb > ub):
+            raise ValueError("SCOTS grid: eta must be positive and lb <= ub")
+        delta = eta / 1e10
+        sl, su = np.sign(lb), np.sign(ub)
+        no_l = np.floor(np.abs(lb) / eta + sl * (0.5 - delta) + 0.5)  # std::llround
+        no_u = np.floor(np.abs(ub) / eta - su * (0.5 - delta) + 0.5)
+        first = sl * no_l * eta
+        n = su * no_u - sl * no_l + 1
+        return cls(eta, first, first + (n - 1) * eta)
+
+    @classmethod
+    def from_partition(cls, X) -> UniformGrid:
+        """The grid of the cell centres of a uniform :class:`ddma.RectangularPartition`."""
+        lo, hi, shape = np.asarray(X.lo, float), np.asarray(X.hi, float), np.asarray(X.shape)
+        if not all(getattr(X, "_uniform", [True])):
+            raise ValueError("SCOTS needs a uniform grid")
+        eta = (hi - lo) / shape
+        return cls(eta, lo + eta / 2, hi - eta / 2)
+
+    @property
+    def dim(self) -> int:
+        """Dimension of the grid."""
+        return int(self.eta.size)
+
+    @property
+    def shape(self) -> tuple:
+        """Grid points per axis."""
+        return tuple(int(k) for k in np.rint((self.upper_right - self.lower_left) / self.eta) + 1)
+
+    @property
+    def size(self) -> int:
+        """Total number of grid points."""
+        return int(np.prod(self.shape))
+
+    def partition(self):
+        """The cells as a uniform :class:`ddma.RectangularPartition` (flat indices in C
+        order, the cell of grid point ``x`` is ``x + [-eta/2, eta/2]``)."""
+        from ..partition import RectangularPartition
+
+        h = self.eta / 2
+        return RectangularPartition.uniform(self.lower_left - h, self.upper_right + h, self.shape)
+
+    def points(self) -> np.ndarray:
+        """The grid points (size, dim) in ddma (C) order."""
+        axes = [self.lower_left[k] + self.eta[k] * np.arange(n) for k, n in enumerate(self.shape)]
+        mesh = np.meshgrid(*axes, indexing="ij")
+        return np.stack([m.ravel() for m in mesh], axis=1)
+
+    def to_ddma(self, ids) -> np.ndarray:
+        """SCOTS ids (first coordinate fastest) to ddma flat indices (C order)."""
+        ids = np.asarray(ids, np.int64)
+        return np.ravel_multi_index(np.unravel_index(ids, self.shape, order="F"), self.shape)
+
+    def to_scots(self, idx) -> np.ndarray:
+        """ddma flat indices (C order) to SCOTS ids."""
+        idx = np.asarray(idx, np.int64)
+        return np.ravel_multi_index(np.unravel_index(idx, self.shape), self.shape, order="F")
+
+    def block(self, label: str = "") -> ScsBlock:
+        """The grid as a ``UNIFORMGRID`` block."""
+        return ScsBlock(
+            "UNIFORMGRID",
+            label=label,
+            members={"DIM": self.dim},
+            vectors={
+                "ETA": self.eta,
+                "LOWER_LEFT": self.lower_left,
+                "UPPER_RIGHT": self.upper_right,
+            },
+        )
+
+    @classmethod
+    def from_block(cls, b: ScsBlock) -> UniformGrid:
+        """Read a ``UNIFORMGRID`` block."""
+        g = cls(b.vectors["ETA"], b.vectors["LOWER_LEFT"], b.vectors["UPPER_RIGHT"])
+        if int(b.members.get("DIM", g.dim)) != g.dim:
+            raise ValueError("SCOTS grid: DIM does not match the vectors")
+        return g
+
+
+def read_uniform_grid(path) -> UniformGrid:
+    """Read a SCOTS ``UNIFORMGRID`` file (``write_to_file(grid, name)``)."""
+    return UniformGrid.from_block(_one(read_scs(path), "UNIFORMGRID", path))
+
+
+def write_uniform_grid(grid: UniformGrid, path) -> Path:
+    """Write a grid as SCOTS writes it (SCOTS's ``read_from_file`` reads it back)."""
+    return write_scs(path, [grid.block()])
+
+
+# ---------------------------------------------------------------------- transition function
+@dataclasses.dataclass
+class TransitionFunction:
+    """A SCOTS transition function, as stored in its files (all indices SCOTS ids).
+
+    For target ``q`` and input ``j`` (row ``r = q * n_inputs + j``) the predecessors are
+    ``pre[pre_ptr[r] : pre_ptr[r] + no_pre[r]]``; ``no_post[i * n_inputs + j]`` is the
+    number of successors of ``(i, j)``, 0 for a pair without successors (out of the grid, or
+    an avoided cell): SCOTS's solvers never use such a pair."""
+
+    n_states: int
+    n_inputs: int
+    no_pre: np.ndarray
+    no_post: np.ndarray
+    pre_ptr: np.ndarray
+    pre: np.ndarray
+
+    @property
+    def n_transitions(self) -> int:
+        """Number of transitions (``NO_TRANS``)."""
+        return int(self.pre.size)
+
+    def check(self) -> None:
+        """Raise ValueError if the arrays do not describe one transition function."""
+        N, M = self.n_states, self.n_inputs
+        for name in ("no_pre", "no_post", "pre_ptr"):
+            if getattr(self, name).size != N * M:
+                raise ValueError(f"SCOTS transition function: {name} must have N*M entries")
+        if int(self.no_pre.sum()) != self.pre.size or int(self.no_post.sum()) != self.pre.size:
+            raise ValueError("SCOTS transition function: counts do not add up to NO_TRANS")
+        if self.pre.size and (self.pre.min() < 0 or self.pre.max() >= N):
+            raise ValueError("SCOTS transition function: predecessor out of range")
+        rows = self.no_pre > 0
+        if np.any(self.pre_ptr[rows] + self.no_pre[rows] > self.pre.size):
+            raise ValueError("SCOTS transition function: PRE_PTR out of range")
+
+    def triples(self):
+        """``(i, j, q)`` arrays of all transitions (SCOTS ids), in file order."""
+        M = self.n_inputs
+        rows = np.flatnonzero(self.no_pre)
+        counts = self.no_pre[rows].astype(np.int64)
+        starts = self.pre_ptr[rows].astype(np.int64)
+        r = np.repeat(rows, counts)
+        offs = np.arange(int(counts.sum()), dtype=np.int64) - np.repeat(
+            np.cumsum(counts) - counts, counts
+        )
+        i = self.pre[np.repeat(starts, counts) + offs]
+        return i.astype(np.int64), (r % M).astype(np.int64), (r // M).astype(np.int64)
+
+    @classmethod
+    def from_triples(cls, i, j, q, n_states: int, n_inputs: int) -> TransitionFunction:
+        """Build from transitions ``(i, j, q)`` (SCOTS ids; duplicates are removed)."""
+        i, j, q = (np.asarray(a, np.int64).ravel() for a in (i, j, q))
+        M = int(n_inputs)
+        key = np.unique((q * M + j) * int(n_states) + i)  # sorted by row, then predecessor
+        i = key % n_states
+        r = key // n_states
+        no_pre = np.bincount(r, minlength=n_states * M).astype(np.int64)
+        pre_ptr = np.concatenate(([0], np.cumsum(no_pre)[:-1])).astype(np.int64)
+        no_post = np.bincount(i * M + r % M, minlength=n_states * M).astype(np.int64)
+        return cls(int(n_states), M, no_pre, no_post, pre_ptr, i)
+
+    def block(self) -> ScsBlock:
+        """The ``TRANSITIONFUNCTION`` block."""
+        return ScsBlock(
+            "TRANSITIONFUNCTION",
+            members={
+                "NO_STATES": self.n_states,
+                "NO_INPUTS": self.n_inputs,
+                "NO_TRANS": self.n_transitions,
+            },
+            arrays={
+                "NO_PRE": self.no_pre.astype(np.int64),
+                "NO_POST": self.no_post.astype(np.int64),
+                "PRE_PTR": self.pre_ptr.astype(np.int64),
+                "PRE": self.pre.astype(np.int64),
+            },
+        )
+
+
+def read_transition_function(path) -> TransitionFunction:
+    """Read a SCOTS ``TRANSITIONFUNCTION`` file (``write_to_file(tf, name)``)."""
+    b = _one(read_scs(path), "TRANSITIONFUNCTION", path)
+    tf = TransitionFunction(
+        int(b.members["NO_STATES"]),
+        int(b.members["NO_INPUTS"]),
+        *(np.asarray(b.arrays[k], np.int64) for k in ("NO_PRE", "NO_POST", "PRE_PTR", "PRE")),
+    )
+    if int(b.members["NO_TRANS"]) != tf.n_transitions:
+        raise ValueError(f"{path}: NO_TRANS does not match PRE")
+    tf.check()
+    return tf
+
+
+def write_transition_function(tf: TransitionFunction, path) -> Path:
+    """Write a transition function as SCOTS writes it."""
+    tf.check()
+    return write_scs(path, [tf.block()])
+
+
+# --------------------------------------------------------------------------- winning domain
+@dataclasses.dataclass
+class WinningDomain:
+    """A SCOTS winning domain as written (SCOTS ids).
+
+    ``states``: the winning states listed in the file; ``inputs``: per listed state the
+    array of its valid inputs (all valid inputs for an invariance game, the one input of the
+    memoryless reachability strategy otherwise). A reachability domain written by SCOTS does
+    not list the target cells (see the module docstring)."""
+
+    n_states: int
+    n_inputs: int
+    states: np.ndarray
+    inputs: list
+
+    def mask(self, grid: UniformGrid | None = None) -> np.ndarray:
+        """Boolean mask of the listed states, in ddma order when ``grid`` is given."""
+        m = np.zeros(self.n_states, bool)
+        m[self.states if grid is None else grid.to_ddma(self.states)] = True
+        return m
+
+    def allowed(self, state_grid=None, input_order=None) -> np.ndarray:
+        """``(n_states, n_inputs)`` boolean matrix of the listed state-input pairs; rows in
+        ddma order when ``state_grid`` is given, columns mapped by ``input_order`` (SCOTS
+        input id to ddma input index) when given."""
+        A = np.zeros((self.n_states, self.n_inputs), bool)
+        rows = self.states if state_grid is None else state_grid.to_ddma(self.states)
+        for r, js in zip(rows, self.inputs):
+            A[r, js if input_order is None else np.asarray(input_order)[js]] = True
+        return A
+
+
+def _wd_from_block(b: ScsBlock, path) -> WinningDomain:
+    (shape, rows) = b.matrices.get("DATA", (None, None))
+    if shape is None:
+        raise ValueError(f"{path}: WINNINGDOMAIN without DATA")
+    N, cols = shape
+    states = np.array([int(r[0]) for r in rows], np.int64)
+    inputs = [np.asarray(r[1:], np.int64) for r in rows]
+    # with cols == 1 each row is "i j"; else "i j_0 ... j_n" (valid inputs); the input count
+    # comes from the controller's input grid when known (cols is M only in the second form)
+    return WinningDomain(int(N), int(cols) if cols > 1 else 0, states, inputs)
+
+
+def read_winning_domain(path) -> WinningDomain:
+    """Read the winning domain of a SCOTS ``WINNINGDOMAIN`` or ``STATICCONTROLLER`` file."""
+    blocks = read_scs(path)
+    wd = _wd_from_block(_one(blocks, "WINNINGDOMAIN", path), path)
+    grids = [b for b in blocks if b.type == "UNIFORMGRID" and b.label == "INPUT_SPACE"]
+    if grids:
+        wd.n_inputs = UniformGrid.from_block(grids[0]).size
+    if wd.n_inputs == 0:
+        wd.n_inputs = int(max((int(js.max()) for js in wd.inputs if js.size), default=-1)) + 1
+    return wd
+
+
+def read_controller(path):
+    """Read a SCOTS ``STATICCONTROLLER`` file: ``(state_grid, input_grid, winning_domain)``."""
+    blocks = read_scs(path)
+    grids = {b.label: UniformGrid.from_block(b) for b in blocks if b.type == "UNIFORMGRID"}
+    if "STATE_SPACE" not in grids or "INPUT_SPACE" not in grids:
+        raise ValueError(f"{path}: a static controller needs STATE_SPACE and INPUT_SPACE grids")
+    wd = _wd_from_block(_one(blocks, "WINNINGDOMAIN", path), path)
+    wd.n_inputs = grids["INPUT_SPACE"].size
+    return grids["STATE_SPACE"], grids["INPUT_SPACE"], wd
+
+
+# ----------------------------------------------------------------- ddma import and export
+def _input_order(input_grid: UniformGrid | None, n_inputs: int):
+    """``(points, order)``: ddma input points (C order of the input grid) and the map from
+    SCOTS input id to ddma input index (identity without a grid)."""
+    if input_grid is None:
+        return None, np.arange(n_inputs)
+    if input_grid.size != n_inputs:
+        raise ValueError("the input grid does not match the transition function's inputs")
+    return input_grid.points(), input_grid.to_ddma(np.arange(n_inputs))
+
+
+def outside_tool_assumption(note: str = "") -> Assumption:
+    """The assumption an imported SCOTS abstraction rests on (not certified: SCOTS's
+    centre successors come from the user's integrator, whose error is not bounded, and the
+    growth bound is the user's)."""
+    return Assumption(
+        name="outside_tool_abstraction",
+        statement=(
+            "every successor of every state of cell q under input u lies in the cells SCOTS "
+            "lists for (q, u): SCOTS's centre successor phi(tau, c, u) is exact (or its error "
+            "is covered by the radius) and the radius function given to SCOTS is a growth "
+            "bound (Def. VIII.2) on the cells" + (f"; {note}" if note else "")
+        ),
+        certified=False,
+        source=SCOTS_SOURCE,
+    )
+
+
+def import_abstraction(
+    tf: TransitionFunction,
+    state_grid: UniformGrid,
+    input_grid: UniformGrid | None = None,
+    *,
+    assumption=None,
+    how: str = "abstraction computed by SCOTS",
+):
+    """A SCOTS transition function as a :class:`ddma.symbolic.GridAbstraction`.
+
+    States: the cells of ``state_grid`` (ddma order). Inputs: the points of ``input_grid``
+    in ddma (C) order; without a grid, abstract inputs keep SCOTS's numbering and the input
+    points are the indices ``0..M-1`` (enough for every solver, not for refining a
+    controller). A pair is enabled when SCOTS gave it successors; its exact successor cells
+    are stored (``succ_ptr``/``succ_idx``) together with their index box. The relation is
+    the feedback refinement "x lies in the cell" of [reissig2017feedback] (Thm. VIII.4, as
+    [rungger2016scots] Sec. 2.1 states for SCOTS's construction), resting on
+    ``outside_tool_assumption`` (conditional) unless another assumption is given."""
+    from ..core import Box
+    from ..core.partitions import FinitePointPartition
+    from ..core.relations import CellInputs, CellMembership, Relation
+    from ..symbolic import GridAbstraction
+
+    tf.check()
+    N, M = tf.n_states, tf.n_inputs
+    if state_grid.size != N:
+        raise ValueError(
+            f"the state grid has {state_grid.size} points, the transition function {N} states"
+        )
+    points, uorder = _input_order(input_grid, M)
+    Xp = state_grid.partition()
+    Up = FinitePointPartition(points if points is not None else np.arange(M, dtype=float)[:, None])
+    i, j, q = tf.triples()
+    src = state_grid.to_ddma(i) * M + uorder[j]
+    dst = state_grid.to_ddma(q)
+    order = np.lexsort((dst, src))
+    src, dst = src[order], dst[order]
+    counts = np.bincount(src, minlength=N * M)
+    succ_ptr = np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
+    succ_idx = dst.astype(np.int32 if N < 2**31 else np.int64)
+    enabled = counts.reshape(N, M) > 0
+    # SCOTS's own count per pair must agree with the predecessor lists
+    no_post = np.zeros(N * M, np.int64)
+    no_post[(state_grid.to_ddma(np.arange(N))[:, None] * M + uorder[None, :]).ravel()] = (
+        tf.no_post.reshape(N, M).ravel()
+    )
+    if not np.array_equal(no_post, counts):
+        raise ValueError("SCOTS transition function: NO_POST disagrees with the PRE lists")
+    n = state_grid.dim
+    first = np.zeros((N, M, n), np.int32)
+    last = np.zeros((N, M, n), np.int32)
+    if dst.size:
+        multi = np.stack(np.unravel_index(dst, state_grid.shape), axis=1)
+        rows = np.flatnonzero(counts)
+        starts = succ_ptr[rows]
+        first.reshape(N * M, n)[rows] = np.minimum.reduceat(multi, starts, axis=0)
+        last.reshape(N * M, n)[rows] = np.maximum.reduceat(multi, starts, axis=0)
+    relation = Relation(
+        "feedback_refinement",
+        "concrete",
+        None,
+        witness=CellMembership(Xp),
+        interface=CellInputs(Up),
+    )
+    out = GridAbstraction(
+        Xp,
+        Up,
+        enabled,
+        first,
+        last,
+        None,
+        None,
+        relation,
+        assumption if assumption is not None else outside_tool_assumption(),
+        how,
+        sources=(SCOTS_SOURCE, FRR_SOURCE),
+        note=(
+            "A pair SCOTS gave no successors is disabled, which keeps a feedback refinement "
+            "(Def. V.2, Prop. VII.1) [elementary]; the overflow cells stay implicit"
+        ),
+    )
+    out.succ_ptr, out.succ_idx = succ_ptr, succ_idx
+    out.domain = Box(Xp.lo, Xp.hi)
+    out.method_name = "ddma.abstraction_tools.scots"
+    return out
+
+
+def _rows_from_boxes(abst):
+    """``(pair, cell)`` arrays (ddma flat indices, pair = q * n_p + p) of every transition
+    of a grid abstraction described by index boxes (vectorised by box shape)."""
+    enabled = np.asarray(abst.enabled)
+    pairs = np.flatnonzero(enabled.ravel())
+    f = abst.first.reshape(-1, abst.first.shape[-1])[pairs].astype(np.int64)
+    la = abst.last.reshape(-1, abst.last.shape[-1])[pairs].astype(np.int64)
+    sizes = la - f + 1
+    shape = np.asarray(abst.X.shape)
+    out_p, out_c = [], []
+    uniq, inv = np.unique(sizes, axis=0, return_inverse=True)
+    for k, sz in enumerate(uniq):
+        sel = np.flatnonzero(inv.ravel() == k)
+        offs = np.stack(np.unravel_index(np.arange(int(np.prod(sz))), sz), axis=1)  # (c, n)
+        cells = f[sel][:, None, :] + offs[None, :, :]
+        out_c.append(np.ravel_multi_index(tuple(np.moveaxis(cells, -1, 0)), shape).ravel())
+        out_p.append(np.repeat(pairs[sel], offs.shape[0]))
+    if not out_p:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    return np.concatenate(out_p), np.concatenate(out_c)
+
+
+def export_abstraction(abst, input_grid: UniformGrid | None = None):
+    """A ddma grid abstraction (uniform state grid) as SCOTS records:
+    ``(transition_function, state_grid, input_grid)``.
+
+    Successors are the exact rows when stored, else the union of the parts, else the index
+    boxes. Abstract inputs: when ``input_grid`` is given (or the input points are exactly
+    the points of a uniform grid, which is then inferred) they are renumbered to SCOTS's
+    order; otherwise they keep ddma's numbering and ``input_grid`` is None (SCOTS's solvers
+    only need the numbers)."""
+    state_grid = UniformGrid.from_partition(abst.X)
+    N, M = abst.n_states, abst.n_inputs
+    if input_grid is None:
+        input_grid = _infer_grid(np.asarray(abst.U.points, float))
+    if input_grid is not None:
+        pts = input_grid.points()
+        upts = np.asarray(abst.U.points, float).reshape(M, -1)
+        if pts.shape != upts.shape or not np.allclose(
+            pts, upts, rtol=0, atol=1e-12 * (1 + np.abs(pts).max())
+        ):
+            raise ValueError("the input points are not the points of input_grid in C order")
+        to_scots_u = input_grid.to_scots(np.arange(M))
+    else:
+        to_scots_u = np.arange(M)
+    if abst.succ_ptr is not None:
+        counts = np.diff(abst.succ_ptr)
+        pair = np.repeat(np.arange(N * M), counts)
+        cell = np.asarray(abst.succ_idx, np.int64)
+    elif abst.parts_first is not None:
+        pr, ce = [], []
+        for q, p in zip(*np.nonzero(abst.enabled)):
+            c = abst.successor_cells(q, p)
+            pr.append(np.full(c.size, q * M + p))
+            ce.append(c)
+        pair = np.concatenate(pr) if pr else np.zeros(0, np.int64)
+        cell = np.concatenate(ce) if ce else np.zeros(0, np.int64)
+    else:
+        pair, cell = _rows_from_boxes(abst)
+    i = state_grid.to_scots(pair // M)
+    j = to_scots_u[pair % M]
+    q = state_grid.to_scots(cell)
+    tf = TransitionFunction.from_triples(i, j, q, N, M)
+    return tf, state_grid, input_grid
+
+
+def _infer_grid(points: np.ndarray) -> UniformGrid | None:
+    """The uniform grid whose points (C order) are exactly ``points``, else None."""
+    if points.ndim != 2:
+        return None
+    axes = [np.unique(points[:, k]) for k in range(points.shape[1])]
+    if int(np.prod([a.size for a in axes])) != points.shape[0]:
+        return None
+    eta = []
+    for a in axes:
+        if a.size == 1:
+            eta.append(1.0)
+            continue
+        d = np.diff(a)
+        if not np.allclose(d, d[0], rtol=1e-9, atol=0):
+            return None
+        eta.append(d[0])
+    g = UniformGrid(np.array(eta), [a[0] for a in axes], [a[-1] for a in axes])
+    return (
+        g
+        if np.allclose(g.points(), points, rtol=0, atol=1e-9 * (1 + np.abs(points).max()))
+        else None
+    )
+
+
+# ----------------------------------------------------------------------- running SCOTS
+def driver_path(name: str) -> Path | None:
+    """Path of a compiled driver (``ddma_scots_solve``, ``ddma_scots_vehicle``): in the
+    folder ``$DDMA_SCOTS_BIN`` if set, else on the PATH; None when not found."""
+    if name not in DRIVERS:
+        raise ValueError(f"unknown driver {name!r}; drivers: {DRIVERS}")
+    folder = os.environ.get("DDMA_SCOTS_BIN")
+    if folder:
+        p = Path(folder) / name
+        return p if p.is_file() and os.access(p, os.X_OK) else None
+    found = shutil.which(name)
+    return Path(found) if found else None
+
+
+def _require(name: str) -> Path:
+    p = driver_path(name)
+    if p is None:
+        raise RuntimeError(
+            f"SCOTS driver {name} not found: compile it with "
+            "ddma.abstraction_tools.scots.build_drivers(scots_src, out_dir) and set "
+            "DDMA_SCOTS_BIN=out_dir"
+        )
+    return p
+
+
+def build_drivers(
+    scots_src, out_dir, *, compiler: str = "g++", flags=("-O3", "-std=c++14"), names=DRIVERS
+) -> dict:
+    """Compile ddma's drivers against SCOTS v0.2: ``scots_src`` is the SCOTS checkout
+    (with ``src/scots.hh``), ``out_dir`` the folder for the binaries (use it as
+    ``DDMA_SCOTS_BIN``). Returns ``{name: path}``. Needs a C++14 compiler; SCOTS's sparse
+    (non-BDD) part is header only."""
+    src = Path(scots_src) / "src"
+    if not (src / "scots.hh").is_file():
+        raise FileNotFoundError(
+            f"{src / 'scots.hh'} not found: is {scots_src} a SCOTS v0.2 checkout?"
+        )
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    built = {}
+    for name in names:
+        cmd = [
+            compiler,
+            *flags,
+            "-I",
+            str(src),
+            str(_CPP_DIR / f"{name}.cc"),
+            "-o",
+            str(out / name),
+        ]
+        subprocess.run(cmd, check=True)
+        built[name] = out / name
+    return built
+
+
+@dataclasses.dataclass
+class ScotsSolution:
+    """Result of :func:`solve_with_scots` (ddma order).
+
+    ``winning``: the winning cells (for a reachability game the target cells outside the
+    avoid set are included, unlike SCOTS's file); ``allowed`` (n_q, n_p): the inputs SCOTS's
+    strategy allows (all valid inputs for safety, the one input SCOTS picked for reach;
+    none on target cells); ``domain``: SCOTS's winning domain as written; ``log``: the
+    driver's output."""
+
+    winning: np.ndarray
+    allowed: np.ndarray
+    domain: WinningDomain
+    log: str
+
+
+def solve_with_scots(
+    abst, *, target=None, avoid=None, safe=None, workdir=None, timeout: float | None = None
+) -> ScotsSolution:
+    """Solve a reachability game (``target``, optional ``avoid``) or an invariance game
+    (``safe``) on a ddma grid abstraction with SCOTS's solvers ([rungger2016scots] Sec. 2.3:
+    ``solve_reachability_game``, ``solve_invariance_game`` of SCOTS v0.2), through files:
+    the abstraction is written with :func:`export_abstraction`, the sets as index vectors,
+    and SCOTS's winning domain read back. Masks are flat over the state cells (ddma order).
+    Needs the driver ``ddma_scots_solve`` (:func:`build_drivers`)."""
+    if (target is None) == (safe is None):
+        raise ValueError("give either target (reachability) or safe (invariance)")
+    exe = _require("ddma_scots_solve")
+    tf, state_grid, _ = export_abstraction(abst)
+    N, M = tf.n_states, tf.n_inputs
+    to_scots_u = _export_input_map(abst)  # the input numbering export_abstraction used
+
+    def ids(mask):
+        m = np.asarray(mask, bool).ravel()
+        if m.size != N:
+            raise ValueError("masks need one entry per state cell")
+        return np.sort(state_grid.to_scots(np.flatnonzero(m)))
+
+    with tempfile.TemporaryDirectory(dir=workdir) as d:
+        d = Path(d)
+        write_transition_function(tf, d / "tf")
+        vec = {}
+        if target is not None:
+            game = "reach"
+            vec["TARGET"] = ids(target)
+            vec["AVOID"] = ids(np.zeros(N, bool) if avoid is None else avoid)
+        else:
+            game = "safety"
+            vec["SAFE"] = ids(safe)
+        write_scs(d / "spec", [ScsBlock("DDMASPEC", members={"GAME": game}, vectors=vec)])
+        res = subprocess.run(
+            [str(exe), str(d / "tf"), str(d / "spec"), str(d / "win")],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"ddma_scots_solve failed ({res.returncode}): {res.stderr or res.stdout}"
+            )
+        wd = read_winning_domain(d / "win")
+    wd.n_inputs = M
+    winning = wd.mask(state_grid)
+    inv = np.empty(M, np.int64)
+    inv[to_scots_u] = np.arange(M)  # SCOTS input id -> ddma input index
+    allowed = wd.allowed(state_grid, inv)
+    if target is not None:
+        t = np.asarray(target, bool).ravel()
+        a = np.zeros(N, bool) if avoid is None else np.asarray(avoid, bool).ravel()
+        winning = winning | (t & ~a)
+    return ScotsSolution(winning, allowed, wd, res.stdout)
+
+
+def _export_input_map(abst) -> np.ndarray:
+    """ddma input index -> SCOTS input id used by :func:`export_abstraction` (with an
+    inferred input grid, else the identity)."""
+    M = abst.n_inputs
+    g = _infer_grid(np.asarray(abst.U.points, float))
+    return g.to_scots(np.arange(M)) if g is not None else np.arange(M)
+
+
+def run_vehicle(
+    out_dir,
+    *,
+    tau: float = 0.3,
+    s_lb=(0.0, 0.0, -np.pi - 0.4),
+    s_ub=(10.0, 10.0, np.pi + 0.4),
+    s_eta=(0.2, 0.2, 0.2),
+    i_lb=(-1.0, -1.0),
+    i_ub=(1.0, 1.0),
+    i_eta=(0.3, 0.3),
+    obstacles_as_overflow: bool = True,
+    rk4_steps: int = 5,
+    timeout: float | None = None,
+) -> dict:
+    """SCOTS's abstraction and reach-avoid controller of the vehicle of
+    [reissig2017feedback] Sec. IX-A on SCOTS's grid (the path-planning example of
+    [rungger2016scots] Sec. 4.1; defaults are its settings: tau = 0.3 as h * nint =
+    0.06 * 5, grid eta = 0.2 on [0, 10]^2 x [-pi - 0.4, pi + 0.4], inputs eta = 0.3 on
+    [-1, 1]^2, the 15 obstacles and target of the SCOTS example code), through the driver
+    ``ddma_scots_vehicle``.
+
+    ``obstacles_as_overflow``: True ("SCOTS #2" of Table 1) passes the obstacle cells to the
+    abstraction as avoided cells (no transitions out of them); False ("SCOTS #1") builds the
+    abstraction on all cells and avoids the obstacles in the game only. ``rk4_steps``:
+    Runge-Kutta steps over one period for the centre successors.
+
+    Writes ``state_grid.scs``, ``input_grid.scs``, ``tf.scs``, ``controller.scs`` and
+    ``obstacles.scs`` / ``target.scs`` (index vectors, SCOTS ids) to ``out_dir`` and returns
+    ``{"transitions", "winning", "t_abs", "t_syn", "log", "dir"}``."""
+    exe = _require("ddma_scots_vehicle")
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    args = [
+        str(exe),
+        str(out),
+        repr(float(tau)),
+        "1" if obstacles_as_overflow else "0",
+        str(int(rk4_steps)),
+    ]
+    for v in (s_lb, s_ub, s_eta, i_lb, i_ub, i_eta):
+        args += [repr(float(x)) for x in v]
+    res = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"ddma_scots_vehicle failed ({res.returncode}): {res.stderr or res.stdout}"
+        )
+    info = {"log": res.stdout, "dir": out}
+    for line in res.stdout.splitlines():
+        key, _, val = line.partition(":")
+        if key.strip() in ("transitions", "winning"):
+            info[key.strip()] = int(val)
+        elif key.strip() in ("t_abs", "t_syn"):
+            info[key.strip()] = float(val)
+    return info

@@ -1,0 +1,99 @@
+# SCOTS as an outside abstraction tool
+
+**Sources:** `rungger2016scots` (SCOTS tool paper, HSCC 2016; read: Secs. 2.1-2.3, 4.1 and
+Table 1), `rungger2017scotsv02` (SCOTS v0.2 source code: `Abstraction.hh`, `GameSolver.hh`,
+`FileHandler.hh`, `InputOutput.hh`, `UniformGrid.hh`), `reissig2017feedback` (feedback
+refinement relations, Thm. VIII.4; the vehicle of Sec. IX-A). **Code:**
+{mod}`ddma.abstraction_tools.scots`; drivers `ddma_scots_solve` and `ddma_scots_vehicle`
+(C++ sources in `src/ddma/abstraction_tools/scots_cpp/`, compiled against SCOTS by
+`build_drivers`); reproduction `reproductions/hscc2016_rungger.py`; workflow
+`.github/workflows/outside-tools-scots.yml` (the only place SCOTS runs in CI).
+
+SCOTS computes grid abstractions of sampled nonlinear systems from a growth bound and solves
+reachability and invariance games on them. ddma uses it in the "abstraction import" shape of
+the synthesis design: SCOTS runs as its own program, files are the interface, and ddma
+neither links nor ships SCOTS's code. Three uses:
+
+1. **Import.** A SCOTS transition function becomes a ddma grid abstraction
+   (`import_abstraction`), with SCOTS's exact successor cells stored, so every ddma solver,
+   refinement and comparison runs on SCOTS's abstraction.
+2. **SCOTS as a solver.** Any ddma grid abstraction on a uniform grid is written in SCOTS's
+   format (`export_abstraction`) and solved by SCOTS's own reachability or invariance game
+   (`solve_with_scots`). Papers that "used SCOTS for the synthesis" (Ajeleye et al. 2023,
+   Kazemi et al. 2024) can be reproduced with the same solver.
+3. **SCOTS's own abstraction.** `run_vehicle` runs SCOTS's growth-bound abstraction and
+   reach-avoid synthesis of the vehicle (the example of the tool paper), for a cross-check
+   of ddma's own abstraction of the same system.
+
+## What SCOTS computes
+
+The concrete system is the sampled system with period $\tau$ of
+$\dot x \in f(x, u) + W$ with inputs held over the period. Cells are
+$c + [-\eta/2, \eta/2]$ around the points $c$ of a uniform grid. For each cell centre $c$
+and input $u$, SCOTS (`rungger2016scots`, Sec. 2.1, Alg. 1; `Abstraction::compute_gb` of
+`rungger2017scotsv02`) computes the radius $r' = \beta(\eta/2 + z, u)$ with the user's growth
+bound $\beta$, the centre successor $c' = \varphi(\tau, c, u)$ with the user's integrator,
+and takes as successors all cells that meet the box $c' + [-(r' + z), r' + z]$; if the box
+leaves the grid, the pair gets no successors (it is not used by the solvers). $z$ is the
+measurement-error bound (default $\eta/10^{10}$ in v0.2). The relation "$x$ lies in the
+cell" is then a feedback refinement relation from the sampled system to the abstraction
+(`rungger2016scots`, Sec. 2.1, citing `reissig2017feedback` Thm. VIII.4), provided $\beta$
+is a growth bound (`reissig2017feedback` Def. VIII.2) and $\varphi$ is the exact solution.
+
+The games (`rungger2016scots` Sec. 2.3; `GameSolver.hh`): `solve_reachability_game` is the
+least fixed point of "some input has all its successors in the current set", with a
+memoryless strategy (one input per state, the one that first reaches the set);
+`solve_invariance_game` is the greatest fixed point, with all valid inputs per state. Both
+compute the same sets as ddma's `reach_avoid` and `safety` on the same abstraction.
+
+## Conventions that differ from ddma
+
+| | SCOTS v0.2 | ddma |
+| --- | --- | --- |
+| Index of a grid point | first coordinate fastest | C order (last fastest); the adapter converts |
+| Grid points | integer multiples of $\eta$ in $[lb, ub]$ (`UniformGrid` constructor) | any uniform grid; `UniformGrid.scots` reproduces SCOTS's rule |
+| Cell that only touches the reach box | counted on the lower side only (`lb = floor((left - ll + eta/2)/eta)`, `ub` likewise) | counted on both sides (closed cells, `reissig2017feedback` eq. (24)) |
+| Pair enabled | reach box strictly inside the grid box | reach box inside the state box $X$ |
+| Reachability winning domain in the file | target cells left out (their entry is the "losing" marker) | target cells included; `solve_with_scots` adds them back |
+
+## Guarantee
+
+An imported abstraction rests on the assumption `outside_tool_abstraction`, **not
+certified**: SCOTS's centre successors come from the user's integrator (the examples use a
+fixed-step Runge-Kutta scheme whose error is not bounded) and the growth bound is the user's;
+the tool paper does not discuss integration error (checked, Secs. 2-3). This differs from
+CORA and JuliaReach, whose sets come from methods with published soundness results (see
+[outside reachability tools](outside-reachability-tools.md)). The relation is the feedback
+refinement of `reissig2017feedback` Thm. VIII.4; disabling the pairs SCOTS gave no
+successors keeps it a feedback refinement (Def. V.2, Prop. VII.1) [elementary].
+
+## Reproduction: tool paper, Table 1 (vehicle)
+
+`reproductions/hscc2016_rungger.py` runs the vehicle of `rungger2016scots` Sec. 4.1 with
+SCOTS v0.2 (the paper used v0.1 with BDDs): $\tau = 0.3$ (5 Runge-Kutta steps of 0.06),
+$\eta = 0.2$ on $[0, 10]^2 \times [-\pi - 0.4, \pi + 0.4]$ (51 x 51 x 35 grid points by
+v0.2's rule), inputs $\eta = 0.3$ on $[-1, 1]^2$ (49 points), the 15 obstacles and the
+target of the SCOTS example code.
+
+RESULTS_PLACEHOLDER
+
+## Licence and source
+
+SCOTS v0.1 is BSD-3-Clause (Hybrid Control Systems Group, TU Munich; `license.txt` of
+`gitlab.lrz.de/hcs/SCOTS`, read 2026-12-09). The authors' v0.2 repository
+(`gitlab.lrz.de/matthias/SCOTSv0.2`) is no longer public (sign-in page, API "404 Project Not
+Found", 2026-12-09); CI builds a public copy pinned to one commit, which carries no licence
+file. The copy has a few comments by its owner in `Abstraction.hh` (marked "mst"); the
+algorithm read there is the one of `rungger2016scots` Alg. 1. ddma ships none of SCOTS's
+code: its drivers are ddma's own (MIT), written from the papers' equations, and include
+SCOTS's headers only when compiled.
+
+## Gaps
+
+- SCOTS v0.1 (BDD version, CUDD) is not wired in; v0.2 sparse covers the same algorithm.
+- Only the vehicle has a SCOTS driver for SCOTS's own abstraction; other systems need a
+  driver each (their vector field and growth bound in C++). Solving and importing work for
+  any system.
+- Measurement errors ($z > 0$) and SCOTS's BDD file format are not read.
+- The comparison harness has no SCOTS method: SCOTS's abstraction of a harness entry needs a
+  compiled driver per entry, and as a solver SCOTS gives the same sets as ddma's.

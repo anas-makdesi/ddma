@@ -1,0 +1,47 @@
+# SCOTS v0.2 (ddma.abstraction_tools.scots): ddma's drivers are compiled against the SCOTS
+# headers, then the tests marked "tools" in tests/test_scots.py and the reproduction of the
+# SCOTS tool paper's vehicle example (reproductions/hscc2016_rungger.py) run with them.
+# The authors' v0.2 repository (gitlab.lrz.de/matthias/SCOTSv0.2) is no longer public; the
+# job builds a public copy pinned to one commit (SCOTS_COMMIT) and logs the hash of its
+# headers. ddma ships no SCOTS code.
+# Runs on pull requests that touch the adapter, and on demand (Actions tab).
+name: Outside tools (SCOTS)
+on:
+  pull_request:
+    paths:
+      - "src/ddma/abstraction_tools/**"
+      - "tests/test_scots.py"
+      - "reproductions/hscc2016_rungger.py"
+      - ".github/workflows/outside-tools-scots.yml"
+  workflow_dispatch:
+
+env:
+  DDMA_REQUIRE_TOOLS: "1"  # a missing driver fails the tests instead of skipping them
+  SCOTS_REPO: https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git
+  SCOTS_COMMIT: 549eda01d22586e76688744d553dc2d883a331fb
+
+jobs:
+  scots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DDMA_SCOTS_BIN: ${{ github.workspace }}/../scots-bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SCOTS v0.2 (pinned copy)
+        run: |
+          git clone "$SCOTS_REPO" ../scots && git -C ../scots checkout -q "$SCOTS_COMMIT"
+          git -C ../scots log -1 --format='SCOTS copy %H (%ad)'
+          (cd ../scots/src && sha256sum *.hh)
+      - run: pip install -e ".[dev]"
+      - name: compile ddma's drivers against SCOTS
+        run: python -c "from ddma.abstraction_tools.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
+      - name: tests with the real tool
+        run: python -m pytest -q -m tools tests/test_scots.py -rs -s
+      - name: HSCC 2016 Table 1 (vehicle), coarse grid
+        run: python reproductions/hscc2016_rungger.py --eta 0.5
+      - name: HSCC 2016 Table 1 (vehicle), the source's grid
+        run: python reproductions/hscc2016_rungger.py
