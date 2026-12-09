@@ -61,7 +61,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ddma.core" = ["relation_kinds.json"]
-"ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT"]
+"ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT", "data/LICENSE-ReachabilityModels"]
 "ddma.reach_tools" = ["julia/*.jl", "julia/Project.toml", "matlab/*.m"]
 
 [tool.pytest.ini_options]

@@ -11,6 +11,10 @@ Table 4, theoretical bound (Theorems 1 and 3)
   pde      k=10  e2 = 2.7e-11 (reported 2.7e-11; with Lam-Anderson's 4j - 3: 5.3e-11); e1: Gramians numerically singular, Theorem 1 not applicable
   pde      k= 6  e2 = 5.5e-06 (reported 5.5e-06; with Lam-Anderson's 4j - 3: 1.1e-05); e1: Gramians numerically singular, Theorem 1 not applicable
   pde      sigma_n / sigma_1 = below 1e-12
+  helicopter k=20  e2 = 0.0018 (reported 0.0017; with Lam-Anderson's 4j - 3: 0.0036); e1 = (0.28, 0.95) (reported (0.28, 0.95); as printed, without the root: (0.4, 4.7))
+  helicopter k=16  e2 = 0.029 (reported 0.029; with Lam-Anderson's 4j - 3: 0.057); e1 = (0.27, 0.94) (reported (0.28, 0.95); as printed, without the root: (0.4, 4.7))
+  helicopter k=10  e2 = 1 (reported 1; with Lam-Anderson's 4j - 3: 2); e1 = (0.27, 0.93) (reported (0.27, 0.93); as printed, without the root: (0.39, 4.6))
+  helicopter sigma_n / sigma_1 = 4.8e-09
   fom      k=20  e2 = 1.1e-05 (reported 1.1e-05; with Lam-Anderson's 4j - 3: 2.2e-05); e1: Gramians numerically singular, Theorem 1 not applicable
   fom      k=15  e2 = 0.0065 (reported 0.0065; with Lam-Anderson's 4j - 3: 0.013); e1: Gramians numerically singular, Theorem 1 not applicable
   fom      k=10  e2 = 2.2 (reported 2.2; with Lam-Anderson's 4j - 3: 4.3); e1: Gramians numerically singular, Theorem 1 not applicable
@@ -20,6 +24,9 @@ Table 4, simulation-based e2 vs the error reached by a worst-case input (x0 = 0)
   building k=25  worst error (7.4e-05) vs reported e2 (6.2e-05): (1.2) times
   building k=15  worst error (0.00054) vs reported e2 (0.00044): (1.2) times
   building k= 6  worst error (0.00048) vs reported e2 (0.00025): (1.9) times
+  helicopter k=20  worst error (0.00012, 0.00016) vs reported e2 (5.7e-05, 3.2e-05): (2.2, 5) times
+  helicopter k=16  worst error (0.0024, 0.0027) vs reported e2 (0.0007, 0.00087): (3.4, 3.1) times
+  helicopter k=10  worst error (0.056, 0.12) vs reported e2 (0.021, 0.031): (2.7, 3.7) times
   iss      k=25  worst error (4.5e-05, 0.00027, 1.9e-05) vs reported e2 (2.1e-05, 0.001, 4.6e-05): (2.2, 0.27, 0.42) times
   iss      k=10  worst error (0.00017, 0.00044, 0.0004) vs reported e2 (2.4e-05, 5.6e-05, 9e-05): (7.1, 7.8, 4.4) times
   fom      k=20  worst error (1.9e-06) vs reported e2 (2.7e-07): (6.9) times

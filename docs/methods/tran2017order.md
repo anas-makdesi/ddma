@@ -205,10 +205,21 @@ sampled building model.
 | Thm. 3, FOM $k = 20, 15, 10$ | 1.1e-5, 0.0065, 2.2 | 1.1e-5, 0.0065, 2.2 | reproduced |
 | Thm. 1, building $k = 25, 15, 6$ | 0.083, 0.078, 0.073 | 0.083, 0.078, 0.073 with the square root; 0.015, 0.013, 0.012 as printed | reproduced with the correction |
 | Thm. 1, ISS, PDE, FOM | | Gramians numerically singular (smallest computed $\sigma_i$ zero) | not applicable |
+| Thm. 3, helicopter $k = 20, 16, 10$ | 0.0017, 0.029, 1 | 0.0018, 0.029, 1.0 | reproduced (outputs inferred, below) |
+| Thm. 1, helicopter $k = 20, 16, 10$ | (0.28, 0.95), (0.28, 0.95), (0.27, 0.93) | (0.28, 0.95), (0.27, 0.94), (0.27, 0.93) | reproduced (outputs inferred) |
 | simulation $e_2$ ("mixed bound") | e.g. ISS $k = 10$: 2.4e-5, 5.6e-5, 9e-5 | worst error reached by $t = 20$ s: 1.7e-4, 4.4e-4, 4.0e-4 | **not an upper bound** (see Known issues) |
 
-The motor-control and helicopter models of Table 4 are not in the benchmark collection and are
-not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched system (Sec. 5).
+**Helicopter (reproduced with our own data).** The 28-dimensional helicopter is the SpaceEx
+example of Frehse et al. (2011), `frehse2011spaceex`; its matrices $A$, $B$ are taken from ReachabilityModels.jl (MIT
+licence; `ddma/benchmarks/data/helicopter.npz`). The paper does not print the output map. Among
+all pairs of state coordinates only $y = (x_2, x_3)$ gives Table 4's $e_2$ and $e_1$ (inferred; $x_2$
+and $x_3$ are also the coordinates that vary in Table 3's initial box), and with it both columns
+match to two digits. The worst-case input exceeds the simulation-based $e_2$ by 2.2-5 times
+(known issue 3); the Thm. 3 bound holds.
+
+The motor-control system of Table 4 is not reproduced: the paper prints no description or
+matrices, and its model files (verivital.com/hyst/pass-orderreduction) could not be reached.
+Nor are the SpaceEx reachability runs (Table 5) or the switched system (Sec. 5).
 
 ## Known issues in the source (literature errata)
 
@@ -222,7 +233,7 @@ not reproduced; nor are the SpaceEx reachability runs (Table 5) or the switched 
    of Table 3, inputs held constant on short steps, switching between the two ends of $U$ by
    the sign of the sampled error impulse response, reach by $t = 20$ s (the paper's
    verification horizon) output errors larger than the reported $e_2$: building 1.2-1.9
-   times, ISS $k = 10$ 4.4-7.8 times, FOM 3.7-6.9 times; ISS $k = 25$ only on output 1 (2.2
+   times, ISS $k = 10$ 4.4-7.8 times, FOM 3.7-6.9 times, helicopter 2.2-5 times (outputs inferred); ISS $k = 25$ only on output 1 (2.2
    times). One input was replayed on the two systems separately. $e_2$ bounds the zero-state
    error, so $x(0) = 0$ is the right test. For the ISS the error at $x(0) = 0$ also exceeds the
    bound $\varepsilon = 10^{-3}(0.44, 0.28, 0.30)$ used in the ISS safety verification on

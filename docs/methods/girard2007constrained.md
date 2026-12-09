@@ -192,7 +192,29 @@ else the sound bound of R-0040.
   sibling.
 - **MATLAB parity**: not done (needs an SDP solver in MATLAB or the Lyapunov variant only).
 
-## Not yet reproduced
+## Reproduced with our own data
 
-Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
-[reproduction report](../guides/reproduction.md): Automatica Sec. 6.1 (precisions and Fig. 1; the ASILIS projections are not printed) and TAC Sec. 8.2 (the 100-dimensional system and its 6- and 10-dimensional approximations, Fig. 1; the system was chosen at random and is not printed).
+`reproductions/girard2007_own_data.py` (tests `tests/test_girard2007_own_data.py`) reruns the two
+safety examples whose data are not printed, with data generated here, and checks the papers'
+qualitative claims (details and numbers in the "Reproduced with our own data" table of the
+[reproduction report](../guides/reproduction.md)):
+
+- **Automatica Sec. 6.1** (ddma's projections, 16 generated unsafe disks): all claims hold. The
+  SDP precision is about half (dimension 5) and a fifth (dimension 7) of the Lyapunov one;
+  dimension 7 is a hundred times tighter than dimension 5; at every disk centre some radii are
+  proved safe by dimension 7 and not by dimension 5, and smaller radii by both
+  ("robustness simplifies verification").
+- **TAC Sec. 8.2** (100-dimensional systems generated in two random families, seeds 0-4): the
+  precision always bounds the simulated errors, but the 10-dimensional approximation is only
+  2-56 % tighter than the 6-dimensional one (once 16 % looser), and it decides safety where the
+  6-dimensional one cannot only for unsafe disks 1.5-9.6 times wider than the reach set. The
+  paper's Fig. 1 (an unsafe disk smaller than the reach set) therefore needs a structure of the
+  random system or of the initial set that the paper does not print: with paired initial states
+  the error at time 0 already comes from all stable modes, so a few more modes help little
+  unless the initial set lies close to the slow modes. The precision here is the
+  Lyapunov-equation function of the stable complement (the unstable parts are identical, hence
+  exactly bisimilar, `girard2007constrained` Sec. 4.3), computed in the script, since ddma's
+  `approximate_bisimulation` refuses unstable systems.
+
+The reach sets in that script are numerical (support functions on a time grid, trapezoid
+rule), not certified enclosures; the precisions are certified.
