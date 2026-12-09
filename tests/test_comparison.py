@@ -177,6 +177,9 @@ OK_RUNS = {
     # multi-layered (Hsu et al. 2018), same three entries; the quick grids have odd cell
     # counts, so one layer (tests/test_multilayer.py runs three layers)
     "ddma.multilayer.lazy_reach": 3,
+    # optimized cell shapes (Weber et al. 2017): flow_bound with the optimised aspect ratio,
+    # same three entries (componentwise growth bound affine in r)
+    "ddma.cell_shape.flow_bound": 3,
     # the data-driven reach methods run on the small course only in the quick preset (the
     # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
     "ddma.symbolic.growth_bound.reach": 0,

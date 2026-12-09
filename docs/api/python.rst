@@ -340,6 +340,29 @@ function of the network (Zamani and Arcak 2018; R-0046); see
 .. autoclass:: ddma.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
+Optimized cell shapes (``ddma.cell_shape``)
+-------------------------------------------
+
+Predicted number of transitions of a growth-bound grid abstraction and the cell aspect ratio
+that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
+:doc:`../methods/weber2017optimized`.
+
+.. automodule:: ddma.cell_shape
+   :no-members:
+
+.. autofunction:: ddma.cell_shape.size_coefficients
+.. autofunction:: ddma.cell_shape.growth_bound_coefficients
+.. autofunction:: ddma.cell_shape.predicted_successors
+.. autofunction:: ddma.cell_shape.predicted_transitions
+.. autofunction:: ddma.cell_shape.optimal_cell_widths
+.. autoclass:: ddma.cell_shape.CellShape
+.. autofunction:: ddma.cell_shape.cells_for_widths
+.. autofunction:: ddma.cell_shape.is_irreducible
+.. autofunction:: ddma.cell_shape.bordered_matrix
+.. autofunction:: ddma.cell_shape.has_unique_optimum
+.. autofunction:: ddma.cell_shape.unique_optimum_from_growth
+.. autofunction:: ddma.cell_shape.unclipped_successor_counts
+
 Multi-layered abstraction-based controller synthesis (``ddma.multilayer``)
 --------------------------------------------------------------------------
 

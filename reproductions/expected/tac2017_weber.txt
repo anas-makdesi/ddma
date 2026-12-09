@@ -1,0 +1,34 @@
+Weber, Rungger, Reissig 2017: optimized state space grids for abstractions
+
+A. Thm. IV.1 and Lemma IV.2: Monte Carlo mean count vs E(eta) (400k samples each)
+   n = 1: Monte Carlo 3.4110, E(eta) 3.4106, rel. diff +0.01 %
+   n = 2: Monte Carlo 17.3814, E(eta) 17.3777, rel. diff +0.02 %
+   n = 4: Monte Carlo 755.4207, E(eta) 755.3495, rel. diff +0.01 %
+
+B. Thms. V.1-V.2
+   min over 2000 random (x, h) of g''(x)h^2 / g(x): 0.175 (> 0: strictly convex)
+   min of g(x) / bound (15) over 2000 random x: 2.78e+04 (>= 1 as claimed)
+   irreducible A: Thm. V.2 says unique = True (A irreducible: True, bordered: True); minimiser with widths <= 10: [0.947103, 0.714816, 0.443129] (E = 3.275399), <= 1000: [0.947103, 0.714816, 0.443129] (E = 3.275399)
+   both reducible: Thm. V.2 says unique = False (A irreducible: False, bordered: False); minimiser with widths <= 10: [0.03, 10.0] (E = 1.031500), <= 1000: [0.0003, 1000.0] (E = 1.000300)
+
+C. Derived numbers of Sec. VI (from the printed ones)
+   naive grid: 1.939e+08 cells (printed: about 194e6)
+   optimised grid [114, 378, 67, 67]: 1.934e+08 cells, cell volume +0.23 % vs the naive one (printed: same volume); widths [0.01466, 0.01662, 0.17015, 0.17015] (bound 0.17: exceeded by 1.5e-04)
+   transitions: 55.7 -> 30.3: reduction 45.6 % (printed 46 %)
+   cpu time (min): 150 -> 73: reduction 51.3 % (printed 51 %)
+   RAM (GB): 206 -> 134: reduction 35.0 % (printed 35 %)
+   prediction error S2: -1.97 % (printed: < 2 %)
+   prediction error S2': -0.99 % (printed: < 2 %)
+
+D. Substitute for Sec. VI: aircraft of Reissig et al. 2017, Sec. IX-B, 20 inputs, w and z as there
+   unique optimum (Thm. V.4): True; optimal widths [0.2036  0.00259 0.64459]; whole counts [123, 20, 87]
+       naive [60, 60, 60]        216,000 cells: predicted 8.775e+07, actual 8.908e+07 transitions, error -1.48 %
+   optimised [123, 20, 87]       214,020 cells: predicted 6.787e+07, actual 6.726e+07 transitions, error +0.91 %
+   reduction of transitions: 24.5 % (per cell 23.8 %; whole counts change the cell number by -0.92 %)
+
+E. Where the prediction fails: vehicle of Reissig et al. 2017, Sec. IX-A (w = 0)
+   u1 = 0 (cell maps onto itself)   mean successors  27.00, predicted  8.00
+   u1 != 0, u2 = 0                  mean successors  15.00, predicted  8.93
+   u1 != 0, u2 != 0                 mean successors   9.00, predicted  9.02
+   40^3 grid, all inputs: predicted 2.779e+07, actual 3.859e+07 (-28.0 %)
+   Thm. V.2 for w = 0: unique minimiser for no input (0 of 49); the heading axis has no growth

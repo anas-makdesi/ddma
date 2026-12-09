@@ -79,8 +79,10 @@ is related to $T_\tau$ by $R$ with confidence 1 (no probability involved).
 **Grid optimisation** (paper Eq. (16), Thm. 3, from `weber2017optimized`): for a fixed
 cell volume, choose $\eta_x = e^{\alpha}$ minimising the expected number of transitions
 $\sum_j E_j(e^\alpha)$; convex in $\alpha$, unique optimum when some $\Theta^j$ is
-irreducible (proof omitted in the paper; it refers to Weber et al., Thm. V.4). *Not yet
-implemented in ddma.*
+irreducible (proof omitted in the paper; it refers to Weber et al., Thm. V.4). The
+optimisation for growth bounds of the form $\Phi r + v$ is in {mod}`ddma.cell_shape`
+([Weber et al. 2017](weber2017optimized.md)); not yet wired into the data-driven
+builder.
 
 ## Guarantee type
 
