@@ -382,6 +382,29 @@ bisimilar to stable linear systems (Pola and Tabuada 2009 Thm. 5.2; R-0043); see
 .. autoclass:: ddma.linear_symbolic.LinearSafetyController
    :members: contains, input_sequence, safe_input, n_winning, guarantee
 
+Symbolic models of incrementally stable switched systems (``ddma.switched_symbolic``)
+---------------------------------------------------------------------------------------
+
+Lattice symbolic models approximately bisimilar to incrementally stable switched systems,
+with a common incremental Lyapunov function or one per mode with a dwell time (Girard, Pola
+and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approximately`.
+
+.. automodule:: ddma.switched_symbolic
+   :no-members:
+
+.. autofunction:: ddma.switched_symbolic.switched_certificate
+.. autofunction:: ddma.switched_symbolic.affine_flow
+.. autofunction:: ddma.switched_symbolic.build_switched_model
+.. autofunction:: ddma.switched_symbolic.switched_safety_controller
+.. autoclass:: ddma.switched_symbolic.SwitchedCertificate
+   :members: n_modes, common, rate, alpha_lo, alpha_hi, gamma, mu, norm, step_factor, min_dwell, max_eta, min_epsilon, levels, incremental
+.. autoclass:: ddma.switched_symbolic.SwitchedSymbolicModel
+   :members: n_states, n_points, n_modes, records_mode, index_of, levels, relation, guarantee, is_published
+.. autoclass:: ddma.switched_symbolic.CommonSafetyController
+   :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
+.. autoclass:: ddma.switched_symbolic.DwellSafetyController
+   :members: contains, witness, next_mode, n_winning, guarantee
+
 Certificates (``ddma.certificates``)
 ------------------------------------
 

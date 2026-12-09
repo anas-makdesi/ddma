@@ -128,7 +128,11 @@ OK_RUNS = {
     "ddma.jacobian_image.safety": 5,
     "ddma.incremental_stability.safety": 1,
     "ddma.linear_symbolic.safety": 1,
+    # model track: switched entries with affine modes (dcdc_boost, sampled)
+    "ddma.switched_symbolic.safety": 1,
     "ddma.jacobian_image.reach": 3,
+    # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
+    "ddma.forward_complete.reach": 3,
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
     "ddma.embedding_envelope": 7,

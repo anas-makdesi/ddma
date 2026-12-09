@@ -69,6 +69,8 @@ CHECKS = {
     "automatica2009_girard": (["reproductions/automatica2009_girard.py"], "full"),
     "automatica2008_pola": (["reproductions/automatica2008_pola.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
+    "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
+    "tac2012_zamani": (["reproductions/tac2012_zamani.py"], "quick"),
     "tcns2018_zamani": (["reproductions/tcns2018_zamani.py"], "quick"),
 }
 MATLAB = [

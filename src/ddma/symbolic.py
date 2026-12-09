@@ -402,9 +402,14 @@ class GridAbstraction:
                 f"([{box.lo.tolist()}, {box.hi.tolist()}]): pairs are enabled when their reach "
                 "box lies in it, so a smaller state space breaks condition (i) of Def. V.2"
             )
-        g = self.guarantee
+        relation, g = self._record_relation()
         method = Method(self.method_name, tuple(g.sources), self.method_parameters())
-        return Abstraction(concrete, self.finite_system(), self.relation, (g,), method)
+        return Abstraction(concrete, self.finite_system(), relation, (g,), method)
+
+    def _record_relation(self):
+        """``(relation, guarantee)`` of :meth:`as_abstraction` (subclasses whose
+        :attr:`relation` is not the cell relation return their cell relation here)."""
+        return self.relation, self.guarantee
 
     def cells_inside(self, box_lo, box_hi) -> np.ndarray:
         """Flat mask of the state cells contained in the box ``[box_lo, box_hi]``."""

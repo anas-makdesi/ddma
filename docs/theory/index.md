@@ -58,6 +58,8 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0041](R-0041.md) | simulation functions and linear interfaces for hierarchical control of linear systems; abstraction maps and $\Pi$-related abstract systems | Girard and Pappas 2009 (Automatica), Thm. 1, 2, 4, Prop. 1, 2, Lemmas 2-3 | {func}`ddma.hierarchical_control.simulation_function`, {func}`ddma.hierarchical_control.abstract_system`, relation kind `simulation_function` |
 | [R-0042](R-0042.md) | approximately bisimilar symbolic models of incrementally stable control systems (lattice, nearest-point transitions, precision-quantisation condition) | Tabuada 2009, Thm. 10.8, 11.12, 11.14, 11.26; Pola, Girard and Tabuada 2008 (Automatica), Thm. 4.1, 5.1 | {func}`ddma.incremental_stability.build_symbolic_model`, {func}`ddma.incremental_stability.safety_controller` |
 | [R-0043](R-0043.md) | alternating approximate bisimulation of stable linear systems with control and disturbance labels (reachable-set labels, lattice, precision-quantisation condition (5.5)) | Pola and Tabuada 2009 (SICON), Def. 3.5, 5.1, Thm. 5.2 | {func}`ddma.linear_symbolic.build_linear_symbolic_model`, {func}`ddma.linear_symbolic.linear_safety_controller`, {func}`ddma.linear_symbolic.one_step_controller` |
+| [R-0044](R-0044.md) | approximately bisimilar symbolic models of incrementally stable switched systems (common Lyapunov function; multiple Lyapunov functions with dwell time; lattice, conditions (4.1), (4.3)) | Girard, Pola and Tabuada 2010 (TAC), Thm. 2.7, 2.8, 4.1, 4.2 | {func}`ddma.switched_symbolic.build_switched_model`, {func}`ddma.switched_symbolic.switched_safety_controller` |
+| [R-0045](R-0045.md) | symbolic models of incrementally forward complete control systems, no stability needed (lattice, transitions to every point within $\beta(\theta, \tau) + \gamma(\mu, \tau) + \eta$, finite model on a box) | Zamani, Pola, Mazo and Tabuada 2012 (TAC), Def. 2.2, Thm. 4.1, Remarks 4.2-4.3, Sec. 4; Vidyasagar 1993, Sec. 2.4 | {func}`ddma.forward_complete.build_symbolic_model`, comparison method `ddma.forward_complete.reach` |
 | [R-0046](R-0046.md) | compositional abstraction of networks: storage functions of subsystem pairs composed by a dissipativity condition into a network simulation function; quadratic storage functions of linear subsystems; explicit constants | Zamani and Arcak 2018 (TCNS), Def. 3.1, 3.2, Thm. 3.3, 4.2, 5.5, (5.15) | {func}`ddma.compositional.storage_function`, {func}`ddma.compositional.compose`, {class}`ddma.compositional.NetworkSimulationFunction` |
 
 ## New results (statements kept private until published)
@@ -115,5 +117,7 @@ R-0040
 R-0041
 R-0042
 R-0043
+R-0044
+R-0045
 R-0046
 ```
