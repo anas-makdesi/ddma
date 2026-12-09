@@ -68,8 +68,9 @@ STORE_FORMAT = 1
 LEVELS = ("scores", "set", "full")
 
 #: Budget options that change how a run is executed but not its result; they are left out
-#: of the key (open: :func:`register_execution_option`).
-EXECUTION_OPTIONS: set[str] = {"workers", "timing_repeats"}
+#: of the key (open: :func:`register_execution_option`). ``blas_threads`` can change the
+#: last digits of linear-algebra sums, as another machine would.
+EXECUTION_OPTIONS: set[str] = {"workers", "timing_repeats", "blas_threads"}
 
 
 def register_execution_option(name: str) -> None:

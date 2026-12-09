@@ -54,6 +54,13 @@ def main(argv=None):
         help="run each method N times on the same data and report the mean run time",
     )
     p.add_argument(
+        "--blas-threads",
+        type=int,
+        default=None,
+        help="threads of NumPy's linear algebra in each run (default 1; 0: the library's "
+        "own setting, usually all cores)",
+    )
+    p.add_argument(
         "--store",
         metavar="DIR",
         help="load runs already stored in DIR instead of computing them; save new runs there",
@@ -93,9 +100,16 @@ def main(argv=None):
 
     seeds = None if a.seeds is None else range(a.seeds)
     budgets = None
+    extra_options = {}
     if a.timing_repeats is not None:
         if a.timing_repeats < 1:
             p.error("--timing-repeats needs at least 1")
+        extra_options["timing_repeats"] = a.timing_repeats
+    if a.blas_threads is not None:
+        if a.blas_threads < 0:
+            p.error("--blas-threads needs 0 or more")
+        extra_options["blas_threads"] = a.blas_threads or None
+    if extra_options:
         from dataclasses import replace
 
         from .. import benchmarks as _bm
@@ -104,7 +118,7 @@ def main(argv=None):
         budgets = {}
         for bid in a.benchmarks or _bm.ids():
             b = _core.default_budget(bid, a.preset)
-            budgets[bid] = replace(b, options={**b.options, "timing_repeats": a.timing_repeats})
+            budgets[bid] = replace(b, options={**b.options, **extra_options})
     store = None
     if a.store:
         from ._store import ResultStore

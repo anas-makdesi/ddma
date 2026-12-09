@@ -34,7 +34,7 @@ from .msm import MinimalSimulatingMap
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, compiled_backend_available
 from .synthesis import Controller, HorizonController, reach_avoid, safety, safety_horizon, simulate
-from .threads import get_num_threads, openmp_available, set_num_threads
+from .threads import blas_threads, get_num_threads, openmp_available, set_num_threads
 
 __version__ = "0.12.3"
 
@@ -56,6 +56,7 @@ __all__ = [
     "MinimalSimulatingMap",
     "PartitionedSimulatingMap",
     "compiled_backend_available",
+    "blas_threads",
     "get_num_threads",
     "openmp_available",
     "set_num_threads",

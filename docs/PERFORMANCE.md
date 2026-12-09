@@ -46,6 +46,56 @@ pip install .        # finds libomp by itself; another folder: LIBOMP_PREFIX=/pa
 
 Without `libomp` the build still works, on one thread, and prints a note.
 
+## Linear-algebra (BLAS) threads
+
+NumPy and SciPy do their matrix work in a BLAS library (OpenBLAS, MKL or Apple
+Accelerate), which by default uses all cores. For ddma's small matrices this is slower, not
+faster, and much slower when several processes run at once, because their threads fight
+for the cores. Unlike ddma's kernels, BLAS can round differently with another number of
+threads, in the last digits only (relative 2e-8 seen).
+
+ddma therefore uses **one BLAS thread** where it runs many small problems:
+
+- **Comparison runs** (`compare`, `run_method`, `python -m ddma.comparison`, and the
+  profiler, which calls `run_method`): each method runs with one BLAS thread. The budget
+  option `blas_threads` changes this (`None`: the library's own setting), and so does
+  `python -m ddma.comparison --blas-threads N` (0: the library's setting). It is an
+  execution option, so it is not part of a stored run's key.
+- **Worker processes** (`build_growth_bound_abstraction(workers=...)`, used by the
+  growth-bound comparison methods with `workers`): every worker gets one thread for BLAS
+  and for ddma's kernels. Set `DDMA_WORKER_THREADS=N` to give each worker `N` threads.
+
+In your own code:
+
+```python
+from ddma.threads import blas_threads, get_blas_threads, worker_threads
+
+with blas_threads(1):     # NumPy/SciPy linear algebra on one thread in this block
+    ...
+with worker_threads(1):   # processes started here get one thread in every pool
+    ...
+get_blas_threads()        # e.g. {'openblas:libscipy_openblas64_....so': 4}
+```
+
+**Long batches** (one process after another, e.g. overnight runs on a laptop) are covered
+by the comparison default. Scripts that do their own linear algebra outside `run_method`
+should start Python with one thread, which also covers Apple Accelerate (it cannot be
+changed once loaded):
+
+```
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python script.py
+```
+
+**Measured effect** (4-core cloud VM, OpenBLAS 0.3.34, quick preset, profiler
+`benchmarks/profile_methods.py`): approximate bisimulation on the ISS entries 10.7-11.8 s
+-> 4.8-6.9 s (about 2x; re-timed 12.4-12.8 s -> 5.9-6.2 s), balanced truncation
+6.3-6.6 s -> 5.4-5.6 s; CPU time of the whole profile 15.9 -> 9.4 min. Runs that do not
+use BLAS much (HiGHS linear programs, the linear-symbolic checking) did not change beyond
+noise. Growth-bound abstraction with 4 workers (small course, 12 x 12 x 10 cells): 54.2 ->
+51.4 s, bit-identical. All 2,088 runs of `python -m ddma.comparison --preset quick` kept
+their status; the largest change of a result was relative 1.7e-8 (balanced truncation
+k10 looseness on ISS: 531.36299354 -> 531.36298460).
+
 ## How the kernels work (in short)
 
 Each kernel has two phases.
