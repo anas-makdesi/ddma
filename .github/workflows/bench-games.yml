@@ -4,9 +4,18 @@
 # code of either tool; both run out of process. Also runs the tests marked "tools" in
 # tests/test_game_tools.py with the real Oink. Results: the job log, the job summary and
 # the artifact "bench-games" (JSON).
-# Runs on pull requests that touch the solvers or the adapter, and on demand.
+# Runs on pushes to branches and pull requests that touch the solvers or the adapter, and on demand.
 name: Benchmark (game solvers)
 on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/ddma/games.py"
+      - "src/ddma/omega_synthesis.py"
+      - "src/ddma/game_tools/**"
+      - "benchmarks/games.py"
+      - "tests/test_game_tools.py"
+      - ".github/workflows/bench-games.yml"
   pull_request:
     paths:
       - "src/ddma/games.py"
