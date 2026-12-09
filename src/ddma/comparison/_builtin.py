@@ -1032,11 +1032,22 @@ def _mono_env(b, ctx):
     )
 
 
+def _envelope_applies(b):
+    why = _needs("safety", "jacobian", "bounded")(b)
+    if why:
+        return why
+    if not hasattr(b.sets.get("U"), "lo"):
+        # boxes between data points of different inputs get an input interval, and the
+        # envelope's controller may answer with a point between them (not an input)
+        return "needs a box input set (the envelope interpolates between data inputs)"
+    return None
+
+
 @register(
     "ddma.embedding_envelope",
     complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",
-    applies=_needs("safety", "jacobian", "bounded"),
+    applies=_envelope_applies,
     sources=[Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2")],
     description="gridless safe envelope from monotone embeddings (union of invariant boxes)",
 )

@@ -108,7 +108,6 @@ KNOWN_EMPTY = {
     # very weakly (factor 0.993 per period) and the quick grid of 20 x 20 cells of a
     # 0.4 x 0.1 safe set wins no cell (ddma.jacobian_image.safety wins 32 % at 200 cells per
     # axis; the switched lattice method 34 % with about 1e6 points)
-    ("ddma.embedding_envelope", "dcdc_boost"),
     ("ddma.embedding.jacobian", "dcdc_boost"),
     ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
     ("ddma.jacobian_image.safety", "dcdc_boost"),
@@ -142,7 +141,7 @@ OK_RUNS = {
     "ddma.jacobian_image.reach": 3,
     "ddma.symbolic.bounded_derivatives": 6,
     "ddma.symbolic.bounded_derivatives.estimated": 6,
-    "ddma.embedding_envelope": 8,
+    "ddma.embedding_envelope": 7,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 5,
     "ddma.embedding.jacobian": 6,

@@ -386,14 +386,18 @@ def _dcdc_boost(b):
     """Switched boost converter: affine modes, so the sampled step map of each mode is
     x+ = Phi_p x + c_p. The state Jacobian is Phi_1 or Phi_2 (box hull of the two); the
     input is the mode, and F(x, 2) - F(x, 1) = (Phi_2 - Phi_1) x + c_2 - c_1, whose box hull
-    over X bounds the change between the two allowed modes (a secant bound for the finite
-    input set, not a derivative: the vector field is defined only at u = 1, 2)."""
+    over X bounds the change between the two allowed modes. NOTE: this input column is a
+    secant per unit of u for the finite input set {1, 2} (the modes are exactly 1 apart),
+    not a derivative: the vector field is defined only at u = 1, 2, so methods must use the
+    modes as point inputs."""
     from ._core import sampled_entry
 
     s = sampled_entry(b)
     sysm = s.system
     if not hasattr(sysm, "step"):
         return Knowledge(origin="dcdc_boost without a sampling period: no knowledge")
+    if not np.array_equal(np.asarray(s.sets["U"].points, float), [[1.0], [2.0]]):
+        return Knowledge(origin="dcdc_boost with other modes than {1, 2}: no knowledge")
     X = s.sets["X"]
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     c, w = (lo + hi) / 2, (hi - lo) / 2
