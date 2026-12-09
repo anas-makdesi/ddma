@@ -112,6 +112,16 @@ def test_split_validation_and_numbering():
         P.split(0, axes=[1])
     with pytest.raises(ValueError):
         P.split(5)
+    # the caller's order is kept; repeated, negative and mask inputs
+    P3 = P2.split([2, 0], at=[[0.9], [0.05]])
+    assert np.allclose(P3.cell_boxes(np.arange(5))[0].ravel(), [0.0, 0.05, 0.1, 0.25, 0.9])
+    assert np.array_equal(P2.depth([2, 0]), [1, 2])
+    assert np.array_equal(P2.depth(np.array([False, False, True])), [1])
+    with pytest.raises(ValueError):
+        P2.split([1, 1])
+    with pytest.raises(ValueError):
+        P2.depth(-1)
+    assert np.array_equal(P2.cell_boxes(np.array([True, False, False]))[0], [[0.0]])
     assert P.same_as(AdaptiveBoxPartition.from_box([0.0], [1.0]).split(0, at=[0.25]))
     assert not P.same_as(P2)
     d = P2.to_dict()
@@ -201,6 +211,11 @@ def test_dyadic_hierarchy():
     with pytest.raises(ValueError):
         H.parent(2, 0)
     with pytest.raises(ValueError):
+        H.parent(0, -1)
+    ptr, idx = H.relation(0, 1)
+    with pytest.raises(ValueError):
+        idx[:] = 0  # the cache is read-only
+    with pytest.raises(ValueError):
         H.children(0, 0)
     with pytest.raises(ValueError):
         PartitionHierarchy.dyadic([0, 0], [3, 2], 0.5, 3)  # 3 is not a multiple of 2
@@ -260,6 +275,13 @@ def test_hierarchy_validation():
             [
                 RectangularPartition.uniform([0, 0], [1, 1], 2),
                 RectangularPartition.uniform([0, 0], [2, 1], 1),
+            ]
+        )
+    with pytest.raises(ValueError, match="finest first"):
+        PartitionHierarchy(
+            [
+                RectangularPartition.uniform([0, 0], [1, 1], 2),
+                RectangularPartition.uniform([0, 0], [1, 1], 4),
             ]
         )
     H = PartitionHierarchy([RectangularPartition.uniform([0], [1], 4)])

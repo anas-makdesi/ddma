@@ -60,6 +60,23 @@ def _as_cells(cells, n_cells: int) -> np.ndarray:
     return c
 
 
+def _cell_list(q, n_cells: int, unique: bool = False) -> np.ndarray:
+    """Flat indices in the caller's order from an index, an index array or a boolean mask;
+    out-of-range indices (negative ones too) raise ValueError, and so do repeated ones when
+    ``unique``."""
+    c = np.asarray(q)
+    if c.dtype == bool:
+        if c.shape != (n_cells,):
+            raise ValueError(f"a cell mask must have length {n_cells}")
+        return np.flatnonzero(c)
+    c = c.astype(np.intp).reshape(-1)
+    if np.any((c < 0) | (c >= n_cells)):
+        raise ValueError(f"cell index out of range 0..{n_cells - 1}")
+    if unique and np.unique(c).size != c.size:
+        raise ValueError("a cell is listed twice")
+    return c
+
+
 def _meets(lo, hi, a, b, top) -> np.ndarray:
     """Per row: whether the half-open box [lo, hi) (closed where hi == top) meets the closed
     box [a, b]."""
@@ -156,7 +173,7 @@ class AdaptiveBoxPartition:
 
     def depth(self, q) -> np.ndarray:
         """Number of cuts between the root cell and each cell ``q``."""
-        q = _as_cells(q, self.n_cells) if np.ndim(q) else np.array([int(q)])
+        q = _cell_list(q, self.n_cells)
         parent = np.full(self._lo.shape[0], -1, dtype=np.intp)
         inner = self._axis >= 0
         parent[self._left[inner]] = np.flatnonzero(inner)
@@ -199,7 +216,7 @@ class AdaptiveBoxPartition:
         must lie strictly inside the cell (ValueError otherwise). The new cells of a cut
         cell keep its place in the numbering, in depth-first order.
         """
-        q = _as_cells(q if np.ndim(q) else [int(q)], self.n_cells)
+        q = _cell_list(q, self.n_cells, unique=True)
         axes = np.arange(self.ndim) if axes is None else np.atleast_1d(np.asarray(axes, int))
         if axes.size == 0 or np.any((axes < 0) | (axes >= self.ndim)):
             raise ValueError(f"axes must be in 0..{self.ndim - 1}")
@@ -275,10 +292,7 @@ class AdaptiveBoxPartition:
     def cell_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
         """Lower and upper corners (k, n) of the cells ``q`` (flat). Capability
         :class:`ddma.core.BoxCells`; the boxes are the cells' closures."""
-        q = np.asarray(q, dtype=np.intp).reshape(-1)
-        if np.any((q < 0) | (q >= self.n_cells)):
-            raise ValueError("cell index out of range")
-        v = self._leaf[q]
+        v = self._leaf[_cell_list(q, self.n_cells)]
         return self._lo[v].copy(), self._hi[v].copy()
 
     def cells_meeting(self, S) -> np.ndarray:
@@ -443,6 +457,8 @@ class PartitionHierarchy:
                 np.array_equal(P.lo, self.layers[0].lo) and np.array_equal(P.hi, self.layers[0].hi)
             ):
                 raise ValueError(f"layers[{k}] does not cover the box of layers[0]")
+            if k and P.n_cells > self.layers[k - 1].n_cells:
+                raise ValueError("layers must run finest first (cell counts may not increase)")
         self._rel: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
         self._parent: list[np.ndarray] | None = None
         try:
@@ -504,7 +520,10 @@ class PartitionHierarchy:
         the cells of layer ``k`` that meet it (cached)."""
         key = (self._check(k), self._check(kp))
         if key not in self._rel:
-            self._rel[key] = cell_overlaps(self.layers[kp], self.layers[k])
+            ptr, idx = cell_overlaps(self.layers[kp], self.layers[k])
+            ptr.setflags(write=False)
+            idx.setflags(write=False)
+            self._rel[key] = (ptr, idx)
         return self._rel[key]
 
     def related(self, k: int, kp: int, cells) -> np.ndarray:
@@ -549,7 +568,7 @@ class PartitionHierarchy:
         k = self._check(k)
         if k == self.n_layers - 1:
             raise ValueError("the coarsest layer has no parent layer")
-        return self._parent[k][np.asarray(q, dtype=np.intp)]
+        return self._parent[k][_cell_list(q, self.layers[k].n_cells)]
 
     def children(self, k: int, q) -> np.ndarray:
         """The cells of layer ``k - 1`` inside the cells ``q`` of layer ``k`` (sorted; nested
