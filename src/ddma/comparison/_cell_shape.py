@@ -57,9 +57,9 @@ COMPLEXITY = Complexity(
         ),
         ComplexityStep(
             "abstraction and synthesis",
-            "as ddma.symbolic.flow_bound on the chosen grid",
+            "O(|P| n_x^3 + |Q| |P| n_x) plus |Q| |P| simulations, then O(|Q| |P| T)",
             None,
-            "derived",
+            "derived: as ddma.symbolic.flow_bound on the chosen grid (T fixed-point rounds)",
         ),
     )
 )
