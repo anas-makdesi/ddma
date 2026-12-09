@@ -74,3 +74,89 @@ def test_sdp_certificate_no_larger_trace_than_lyapunov():
     sdp = quadratic_decay_certificate(A, C, rate, method="sdp")
     assert sdp.info["status"].startswith("optimal")
     assert np.trace(sdp.M) <= np.trace(lyap.M) * (1 + 1e-6)
+
+
+# ----------------------------------------------------------------------------- shared work
+
+
+def _reference_lyapunov(A, C, rate, time):
+    """The Lyapunov certificate as SciPy's own solvers give it (the pre-cache code path)."""
+    import scipy.linalg as la
+
+    CtC = C.T @ C
+    if time == "continuous":
+        As = A + rate * np.eye(A.shape[0])
+        N = la.solve_continuous_lyapunov(As.T, -positive_part(As.T @ CtC + CtC @ As))
+    else:
+        Qp = positive_part(A.T @ CtC @ A - rate**2 * CtC)
+        N = la.solve_discrete_lyapunov((A / rate).T, Qp / rate**2)
+    return CtC + (N + N.T) / 2
+
+
+@pytest.mark.parametrize("time", ["continuous", "discrete"])
+@pytest.mark.parametrize("n,p", [(12, 1), (12, 3), (5, 2), (4, 3)])
+def test_schur_lyapunov_matches_scipy(time, n, p):
+    from ddma.certificates import _lyapunov, _stability_margin
+
+    rng = np.random.default_rng(n + p)
+    A = rng.normal(size=(n, n))  # complex eigenvalues: 2 x 2 blocks in the Schur form
+    if time == "continuous":
+        A = A - (np.max(np.linalg.eigvals(A).real) + 0.5) * np.eye(n)
+    else:
+        A = 0.9 * A / np.max(np.abs(np.linalg.eigvals(A)))
+    C = rng.normal(size=(p, n))
+    m = _stability_margin(A, time)
+    rates = (
+        m * np.array([0.1, 0.5, 0.95])
+        if time == "continuous"
+        else m + (1 - m) * np.array([0.05, 0.5, 0.95])
+    )
+    for r in rates:  # the second and later rates reuse the cached Schur form
+        M = _lyapunov(A, C, r, time)
+        ref = _reference_lyapunov(A, C, r, time)
+        assert np.allclose(M, ref, rtol=1e-8, atol=1e-10 * np.abs(ref).max())
+        assert check_quadratic_decay(M, A, C, r, time)[0]
+
+
+def test_lowrank_positive_part_matches_eigen_split():
+    from ddma.certificates import _positive_part_lowrank
+
+    rng = np.random.default_rng(3)
+    G = rng.normal(size=(9, 4))
+    S = np.diag([1.0, 2.0, -0.5, -3.0])
+    assert np.allclose(_positive_part_lowrank(G, S), positive_part(G @ S @ G.T), atol=1e-12)
+
+
+def test_spectral_cache_is_keyed_by_the_matrix():
+    from ddma import certificates as cert
+
+    A, _ = _stable_ct(4, 6)
+    e1 = cert._spectral_entry(A)
+    assert cert._spectral_entry(A.copy()) is e1  # equal content: same entry
+    B = A.copy()
+    B[0, 0] += 1e-12
+    assert cert._spectral_entry(B) is not e1  # any change: a new entry
+    T, U = cert._schur(A)
+    assert np.allclose(U @ T @ U.T, A)
+    assert np.allclose(np.sort_complex(cert._eigvals(A)), np.sort_complex(np.linalg.eigvals(A)))
+    for k in range(cert._SPECTRAL_SIZE + 2):  # bounded size, oldest dropped first
+        cert._spectral_entry(A + k + 1.0)
+    assert len(cert._SPECTRAL_CACHE) == cert._SPECTRAL_SIZE
+    assert cert._spectral_entry(A) is not e1
+
+
+def test_schur_lyapunov_near_minus_rate_and_read_only_cache():
+    from ddma import certificates as cert
+
+    rng = np.random.default_rng(11)
+    Q, _ = np.linalg.qr(rng.normal(size=(12, 12)))
+    A = Q @ np.diag(np.r_[-0.95, np.linspace(-0.5, 0.6, 11)]) @ Q.T  # eigenvalue near -rate
+    C = rng.normal(size=(1, 12))
+    for r in (0.95 + 1e-6, 0.95 + 1e-3):  # ill-conditioned bilinear map, then a mild one
+        M = cert._lyapunov(A, C, r, "discrete")
+        ref = _reference_lyapunov(A, C, r, "discrete")
+        assert np.allclose(M, ref, rtol=1e-6, atol=1e-8 * np.abs(ref).max())
+        assert check_quadratic_decay(M, A, C, r, "discrete")[0]
+    T, U = cert._schur(A)
+    with pytest.raises(ValueError):
+        T[0, 0] = 1.0  # shared cached arrays are read-only

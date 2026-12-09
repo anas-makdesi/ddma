@@ -577,22 +577,51 @@ def peak_error_bound(
     sup_init = np.zeros(p)
     S = np.zeros((p, Bb.shape[1]))
     steps = 0
+    WT, B1, B2 = bt.W.T, c.B, r.B
+    tiny = np.finfo(float).tiny
+    # block length: up to 512 steps, and at most ~2e6 numbers per (steps x outputs x states
+    # or inputs)
+    # array, so systems with many outputs and states keep the memory of a few steps
+    max_block = int(max(1, min(512, 2_000_000 // max(1, p * max(n + k, Bb.shape[1])))))
+    block = min(16, max_block)
+    # The steps t = steps, ..., steps + nb - 1 are handled together: phi(t) is propagated
+    # step by step (as before), and the sums, maxima and the stopping test of every step of
+    # the block are evaluated at once; the first step that passes the test ends the loop,
+    # with exactly the values a step-by-step loop would have had there (up to rounding).
     while True:
-        phiM = phi1 + phi2 @ bt.W.T  # phi M with M = (I; W^T): p x n
-        val = np.abs(phi1 @ zc[:n] + phi2 @ zc[n:] + d) + np.abs(phiM) @ rx
-        sup_init = np.maximum(sup_init, val)
-        S += np.abs(phi1 @ c.B + phi2 @ r.B)
-        phi1, phi2 = phi1 @ A, phi2 @ Ar
-        steps += 1
-        q = dual(np.hstack([phi1, phi2]))  # ||phi_i(steps)||_*
+        nb = max(1, min(block, max_steps - steps))
+        P1 = np.empty((nb + 1, p, n))
+        P2 = np.empty((nb + 1, p, k))
+        P1[0], P2[0] = phi1, phi2
+        for j in range(nb):
+            P1[j + 1] = P1[j] @ A
+            P2[j + 1] = P2[j] @ Ar
+        c1, c2 = P1[:nb], P2[:nb]  # phi(t)
+        phiM = c1 + c2 @ WT  # phi M with M = (I; W^T)
+        val = np.abs(c1 @ zc[:n] + c2 @ zc[n:] + d) + np.abs(phiM) @ rx  # (nb, p)
+        sups = np.maximum.accumulate(np.concatenate([sup_init[None], val]), axis=0)[1:]
+        inc = np.abs(c1 @ B1 + c2 @ B2)  # (nb, p, m)
+        Ss = np.cumsum(np.concatenate([S[None], inc]), axis=0)[1:]
+        nxt = np.concatenate([P1[1:], P2[1:]], axis=2).reshape(nb * p, n + k)
+        q = dual(nxt).reshape(nb, p)  # ||phi_i(t + 1)||_*
         tail_init = np.abs(d) + q * R_init
-        tail_sum = np.outer(q, nB) / (1.0 - rho)
-        init_part = np.maximum(sup_init, tail_init)
-        input_part = (S + tail_sum) @ ru
-        eps = init_part + input_part
-        slack = (init_part - sup_init) + tail_sum @ ru
-        if np.all(slack <= rtol * np.maximum(eps, np.finfo(float).tiny)) or steps >= max_steps:
+        tail_sum = q[:, :, None] * nB / (1.0 - rho)
+        init_part = np.maximum(sups, tail_init)
+        input_part = (Ss + tail_sum) @ ru
+        eps_all = init_part + input_part
+        slack_all = (init_part - sups) + tail_sum @ ru
+        done = np.all(slack_all <= rtol * np.maximum(eps_all, tiny), axis=1)
+        done[-1] |= steps + nb >= max_steps
+        if done.any():
+            j = int(np.argmax(done))
+            steps += j + 1
+            eps, init_part, input_part = eps_all[j], init_part[j], input_part[j]
+            slack = slack_all[j]
             break
+        steps += nb
+        sup_init, S = sups[-1], Ss[-1]
+        phi1, phi2 = P1[nb], P2[nb]
+        block = min(2 * block, max_block)
     note = (
         "ddma's exact-sum peak bound (exact impulse-response sums up to step K, Lyapunov "
         "tail; elementary, see docs/methods/tran2017order.md)"

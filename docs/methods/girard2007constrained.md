@@ -163,7 +163,9 @@ bounded-derivative methods do not apply to this task (grid methods in 48 to 270 
 ## Complexity
 
 Joint dimension $n = n_1 + n_2$. Lyapunov variant: one $n \times n$ Lyapunov (Stein) equation
-per rate, $O(n^3)$; SDP: an $n \times n$ matrix variable, interior-point cost about
+per rate, $O(n^3)$ (one real Schur form of the joint $A$ is computed once and shared by all
+rates and outputs, so each further rate costs a quasi-triangular Sylvester solve and a few
+matrix products; the right-hand side's positive part comes from a thin QR of rank $2p$); SDP: an $n \times n$ matrix variable, interior-point cost about
 $O(n^6)$ per iteration (the 111-dimensional heat pair takes minutes, the 10-dimensional
 examples seconds). Input term: $2^{m}$ input vertices times a bounded least-squares problem.
 Initial game: $2^k$ vertices of the non-degenerate initial coordinates, exact up to $2^{14}$,
