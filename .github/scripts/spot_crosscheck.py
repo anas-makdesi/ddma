@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -29,14 +30,18 @@ def main() -> int:
     print(run("ltl2tgba", "--version").splitlines()[0])
     hoa = m.HOA_PATH
     # 1. language equivalence with the formula (autfilt prints the automaton iff it matches)
+    # --equivalent-to reads an automaton file: translate the formula first;
     # autfilt exits 1 when no automaton passes the filter
-    eq = run("autfilt", f"--equivalent-to={m.FORMULA}", str(hoa), ok=(0, 1))
+    with tempfile.TemporaryDirectory() as tmp:
+        ref = Path(tmp) / "formula.hoa"
+        ref.write_text(run("ltl2tgba", "-H", "-f", m.FORMULA))
+        eq = run("autfilt", f"--equivalent-to={ref}", str(hoa), ok=(0, 1))
     if not eq.strip():
         print(f"FAIL: {hoa.name} is not equivalent to {m.FORMULA}")
         return 1
     print(f"ok: {hoa.name} accepts exactly the words of {m.FORMULA}")
     # 2. Spot's deterministic parity automaton gives the same winning cells
-    dpa_text = run("ltl2tgba", "-D", "-P", "-f", m.FORMULA)
+    dpa_text = run("ltl2tgba", "-H", "-D", "-P", "-f", m.FORMULA)
     dpa = read_hoa(dpa_text)
     print(f"Spot DPA: {dpa.n_states} states, acceptance {dpa.acceptance}")
     abst = m.abstraction()
