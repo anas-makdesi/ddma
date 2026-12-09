@@ -47,8 +47,7 @@ def _model(view, ctx):
     first_c = np.asarray(Xp.lo, float) + widths / 2
     last_c = np.asarray(Xp.hi, float) - widths / 2
     W = view.system.disturbance.support if view.system.disturbance is not None else None
-    n_w = getattr(view.system, "n_w", None) or view.n_x
-    w_c = np.zeros(n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
+    w_c = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
 
     def step(X, u):
         U = np.broadcast_to(u, (len(X), len(u)))
@@ -58,11 +57,17 @@ def _model(view, ctx):
         d = np.max([np.asarray(G(np.zeros(view.n_x), u), float) for u in inputs], axis=0)
 
         def beta(r, t, u):
-            return np.maximum(np.asarray(G(np.asarray(r, float), u), float) - d, 0.0)
+            r = np.broadcast_to(np.asarray(r, float), (view.n_x,))
+            return np.maximum(np.asarray(G(r, u), float) - d, 0.0)
+
+        make = getattr(G, "assumption", None)
+        certified = bool(F.certified) and (bool(make().certified) if callable(make) else False)
 
         how = "componentwise growth bound of the entry (Remark 4.3)"
     else:
-        d = np.full(view.n_x, F.L_w * float(np.max(np.abs(F.w_bar))))
+        w_inf = float(np.max(np.abs(F.w_bar))) if np.size(F.w_bar) else 0.0
+        d = np.full(view.n_x, F.L_w * w_inf)
+        certified = bool(F.certified)
 
         def beta(r, t, u):
             return np.full(view.n_x, F.L_x * float(np.max(r)))
@@ -78,7 +83,7 @@ def _model(view, ctx):
         lattice_origin=first_c,
         disturbance_radius=d,
         flow_certified=True,
-        beta_certified=bool(F.certified),
+        beta_certified=certified,
     )
     return model, how, d
 

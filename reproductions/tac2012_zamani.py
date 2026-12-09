@@ -157,8 +157,10 @@ def item_5():
 
     G = LipschitzGrowthBound(lipschitz, TAU, np.zeros(3))
     # same resolution and inputs: cells of width 0.2 centred at the lattice points in x1, x2,
-    # 31 cells tiling [-pi, pi] in x3 (width 0.203; a lattice-aligned x3 axis puts the
-    # orientation successors on cell faces, see the method page)
+    # 31 cells tiling [-pi, pi] in x3 (width 0.203). With x3 cells of width exactly 0.2
+    # centred at the lattice (X3 = [-3.1, 3.1]) the start does not win (2964 cells): the x3
+    # growth box then has the width of one cell and its ends tend to fall on cell faces,
+    # so most pairs get two x3 successor cells (closed cells)
     X = Box([-0.1, -0.1, -np.pi], [10.1, 10.1, np.pi])
     abst = build_abstraction(lambda X, u, w: vm.flow(X, u, TAU), X, INPUTS, [51, 51, 31], G)
     lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))

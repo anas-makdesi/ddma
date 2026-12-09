@@ -181,8 +181,10 @@ class ForwardCompleteModel(GridAbstraction):
     Extra fields: ``points`` (N, n) lattice points; ``inputs`` (p, m) input points;
     ``spacing`` (n,); ``eta``, ``eps``,
     ``theta``, ``tau``, ``mu``; ``post_radius`` (p, n): :math:`\\beta(\\theta, \\tau) +
-    \\gamma(\\mu, \\tau)` (+ :math:`d`) per input point; ``radius`` (p, n): the full radius of
-    (4.1) (``post_radius + eta``); ``flags``: which [elementary] steps were used."""
+    \\gamma(\\mu, \\tau)` (+ :math:`d`) per input point; ``radius`` (p, n): unlike the growth
+    radius of :class:`~ddma.symbolic.GridAbstraction`, the full radius of (4.1)
+    (``post_radius + eta``), the distance from the centre successor to the farthest
+    successor lattice point; ``flags``: which [elementary] steps were used."""
 
     method_name = "ddma.forward_complete"
 
@@ -407,7 +409,7 @@ def build_symbolic_model(
     per_axis = not (scalar or (np.ptp(eta_v) == 0 and np.ptp(eps_v) == 0 and np.ptp(theta_v) == 0))
     flags = {
         "per-axis quantisation": bool(per_axis),
-        "translated lattice": lattice_origin is not None,
+        "translated lattice": False,
         "disturbance term": False,
         "uncertified flow": not flow_certified,
         "uncertified beta": not beta_certified,
@@ -415,6 +417,8 @@ def build_symbolic_model(
     spacing = eta_v
     base = np.zeros(n) if lattice_origin is None else np.broadcast_to(
         np.asarray(lattice_origin, float), (n,))  # fmt: skip
+    off = base / spacing
+    flags["translated lattice"] = bool(np.any(np.abs(off - np.rint(off)) > 1e-9))
     k0 = np.ceil((lo - base) / spacing - 1e-12)
     k1 = np.floor((hi - base) / spacing + 1e-12)
     origin = base + k0 * spacing
