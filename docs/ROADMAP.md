@@ -31,8 +31,8 @@ data-driven methods. Waves set the **order of work**; milestones say **what the 
 can do** when they are done. Every wave method therefore has an item in the milestone whose
 machinery it uses (most finite abstractions in M2, relations without cells in M5, polytope
 methods in M3, stochastic methods in M4); the table [Waves](#waves) maps one to the other,
-and [Pull requests by item](#pull-requests-by-item) lists every merged pull request from
-#40 on with its item.
+and [Pull requests by item](#pull-requests-by-item) lists every merged pull request
+from #40 on with its item.
 
 ## Where we are (10 December 2026)
 
