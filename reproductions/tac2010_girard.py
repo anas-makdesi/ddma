@@ -11,7 +11,7 @@ recomputed with ``ddma.switched_symbolic``.
    I = I' enlarged by eps), and a lazy closed-loop trajectory of the exact flow (Fig. 4
    right).
 3. Sec. 5.2, two modes with dwell time (tau = 0.5, tau_d = 2): the printed constants
-   (kappa = 0.25, mu = 2, gamma(s) = 2 s), the dwell condition tau_d > log(mu) / kappa,
+   (kappa = 0.25, mu = sqrt 2, gamma(s) = sqrt(2) s), the dwell condition tau_d > log(mu) / kappa,
    the rule "eta <= eps / 48" of (4.3), the model for eta = 1/(100 sqrt 2), eps = 0.34
    (7696008 states), the maximal controller for I' = [-6, 6] x [-4, 4] avoiding
    U' = [-1.5, 1.5] x [-1, 1], and a lazy closed-loop trajectory with dwell time.
@@ -146,14 +146,10 @@ def item_3():
     print(
         f"5.2 printed M_1, M_2 with V_p = ||x - y||_(M_p): kappa_p = {c.rates[0]:.4f}, "
         f"{c.rates[1]:.4f} (printed 0.25); alpha_hi = gamma = {c.alpha_hi:.4f}, mu = "
-        f"{c.mu:.4f} (printed 2 s, 2 s, mu = 2)"
+        f"{c.mu:.4f} (printed: sqrt 2, sqrt 2, mu = sqrt 2)"
     )
     k = c.rate
-    print(
-        f"  dwell condition: log(mu)/kappa = {np.log(c.mu) / k:.4f} < tau_d = 2 holds; with "
-        f"the printed mu = 2: log(2)/kappa = {np.log(2) / k:.4f} > 2 fails (and (4.3) is "
-        f"negative: 1/mu - e^(-kappa tau_d) = {0.5 - np.exp(-k * 2):.4f})"
-    )
+    print(f"  dwell condition: log(mu)/kappa = {np.log(c.mu) / k:.4f} < tau_d = 2 holds")
     print(f"  (4.3) with N = 4: eta <= eps / {1 / c.max_eta(1.0, TAU, 4):.2f} (printed eps / 48)")
     eta, eps = 1 / (100 * np.sqrt(2)), 0.34
     m = build_switched_model(
@@ -168,7 +164,8 @@ def item_3():
     ctrl = switched_safety_controller(m, enlarge(I_EX2, eps), [shrunk])
     W = ctrl.winning[:, :, m.dwell - 1]
     print(
-        f"  controller (I' and U' on the lattice points; concrete: I' + eps, U' - eps): "
+        f"  controller (q in I', q at distance > eps from U' - eps; concrete: I' + eps, "
+        f"outside U' - eps): "
         f"{ctrl.n_winning} winning states; switching enabled (i = 3): mode 1 {int(W[:, 0].sum())}, "
         f"mode 2 {int(W[:, 1].sum())} points"
     )

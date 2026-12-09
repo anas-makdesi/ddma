@@ -149,6 +149,11 @@ def test_dwell_controller_closed_loop_respects_dwell_and_safety():
     m = build_switched_model(flE, cE, S, eta=0.01, tau=0.5, dwell=4)
     ctrl = switched_safety_controller(m, S, [U])
     assert ctrl.n_winning > 0
+    with pytest.raises(ValueError, match="counter"):
+        ctrl.contains(np.zeros(2), 1, 4)
+    with pytest.raises(ValueError, match="mode"):
+        ctrl.next_mode(np.zeros(2), 0, 0)
+    assert cE.max_eta(0.0, 0.5, 2) == -np.inf
     rng = np.random.default_rng(2)
     starts = np.flatnonzero(ctrl.winning[:, 0, 0])
     for q in rng.choice(starts, 5, replace=False):

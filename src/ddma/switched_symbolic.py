@@ -73,7 +73,9 @@ What ddma computes, and what is its own [elementary] step
   winning symbolic state gives the mode) [elementary, as in R-0042].
 
 Status: ``published`` in the source's setting (continuous time, every mode affine with its
-Jacobian a single matrix, bounds on all of :math:`\\mathbb R^n`, certified flow); otherwise
+Jacobian a single matrix, bounds on all of :math:`\\mathbb R^n`, a flow error the caller
+declares certified), together with the two [elementary] model steps above (nearest point,
+bounded domain), which hold for every model; otherwise
 ``new_unproven``. Safety controllers are always ``new_unproven`` (static refinement).
 """
 
@@ -237,6 +239,8 @@ class SwitchedCertificate:
         :math:`f` = :meth:`step_factor` for :math:`e^{-\\kappa\\tau}` and :math:`f^N` for
         :math:`e^{-\\kappa\\tau_d}`; ``-inf`` when the dwell time is too short."""
         r = self._ratio(tau, dwell)
+        if r <= 0:
+            return -np.inf
         a, A = self.alpha_lo, self.alpha_hi
         return float(min(r * a * eps / self.gamma, a * eps / A))
 
@@ -479,7 +483,7 @@ class SwitchedSymbolicModel:
     def guarantee(self) -> Guarantee:
         """The guarantee of :meth:`relation` (R-0044)."""
         c = self.switched
-        thm = "Thm. 4.1" if not self.records_mode or c.mu <= 1 else "Thm. 4.2"
+        thm = "Thm. 4.2" if self.records_mode else "Thm. 4.1"
         assumptions = [
             Assumption(
                 "mode_jacobians",
@@ -630,6 +634,13 @@ def _safe_points(model, safe: Box, avoid: Sequence[Box] = ()):
     return ok
 
 
+def _check_mode(model, mode, i=None):
+    if not (1 <= int(mode) <= model.n_modes):
+        raise ValueError(f"mode must be in 1..{model.n_modes}, got {mode}")
+    if i is not None and not (0 <= int(i) < model.dwell):
+        raise ValueError(f"the counter i must be in 0..{model.dwell - 1}, got {i}")
+
+
 class _Witness:
     """Exact nearest winning lattice point in the metric :math:`V_p` (a k-d tree on
     :math:`P_p^{1/2} q` over the winning points; :math:`V_p(x, q) = \\|P_p^{1/2}(x - q)\\|`)."""
@@ -708,6 +719,7 @@ class CommonSafetyController:
         """The mode for the next period from ``x`` when ``mode`` is in use: kept when allowed
         (the source's lazy strategy, Sec. 5.1), else the first allowed; 0 when ``x`` is not
         related to a winning point."""
+        _check_mode(self.model, mode)
         q = int(self.witness(np.asarray(x, float)[None])[0])
         if q < 0:
             return 0
@@ -762,6 +774,7 @@ class DwellSafetyController:
         """A winning lattice index :math:`q` with :math:`V_p(x, q) \\le \\delta_i` for each
         row of ``x`` in the concrete state ``(x, mode, i)`` (``mode`` in ``1..m``); ``-1``
         if none."""
+        _check_mode(self.model, mode, i)
         p, i = int(mode) - 1, int(i)
         X = np.atleast_2d(np.asarray(x, float))
         if (p, i) not in self._search:

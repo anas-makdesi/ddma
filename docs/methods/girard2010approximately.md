@@ -88,25 +88,22 @@ $\varepsilon = 0.02$, about $10^6$ lattice points; it certifies **33.9 %** of th
 $[1.3, 1.7] \times [5.7, 5.8]$ with no violations. No other method in ddma applies to this
 entry yet (the box methods need Jacobian knowledge, which the entry has no record of).
 
-## Known issues (literature errata 77-79)
+## Known issues (literature errata 77-78)
 
-The theorems are not affected; the examples' printed constants are partly inconsistent
-(`reproductions/tac2010_girard.py`):
+The theorems and the examples' results are not affected (`reproductions/tac2010_girard.py`):
 
-- Both examples print $V(x, y) = (x - y)^\top M (x - y)$ but use the constants (linear
-  $\underline\alpha$, $\overline\alpha$, $\gamma$ and the decay rate) of
-  $\sqrt{(x - y)^\top M (x - y)}$.
-- Sec. 5.2 prints $\overline\alpha(s) = \gamma(s) = 2s$ and $\mu = 2$. With $\mu = 2$ the dwell
-  time $\tau_d = 2$ violates $\tau_d > \log\mu / \kappa = 2.77$ and (4.3) is negative. For the
-  square-root functions the values are $\sqrt 2 s$, $\sqrt 2 s$, $\mu = \sqrt 2$: the dwell
-  bound is $1.39 < 2$ and (4.3) gives $\eta \le \varepsilon/47.08$; the printed
-  $\eta \le \varepsilon/48$ and the chosen $\eta = 1/(100\sqrt 2)$, $\varepsilon = 0.34$ satisfy
-  it, so the example's computation stands.
 - Sec. 5.1: $\lambda_{\min}(M) = 0.99996$, so $\underline\alpha(s) = 0.99998 s$, not $s$, and
-  (4.1) gives $\eta \le \varepsilon/145.17$, slightly below the printed $\varepsilon/145$. The two
-  pairs used ($\eta = 1/(40\sqrt 2)$, $\varepsilon = 2.6$; $\eta = 1/(4000\sqrt 2)$,
-  $\varepsilon = 0.026$) satisfy (4.1). The decay rates of the printed $M$ are 0.014215 and
-  0.014001 (printed 0.014).
+  (4.1) gives $\eta \le \varepsilon/145.17$ (the printed constants alone give 145.18), slightly
+  below the printed rule $\varepsilon/145$. The two pairs used ($\eta = 1/(40\sqrt 2)$,
+  $\varepsilon = 2.6$; $\eta = 1/(4000\sqrt 2)$, $\varepsilon = 0.026$) satisfy (4.1). The decay
+  rates of the printed $M$ are 0.014215 and 0.014001 (printed 0.014).
+- Misprints: the proof of Thm. 4.2 (third case) cites (2.8) where it uses (2.5); Sec. 4 (end)
+  writes $[\mathbb R^n]_\mu$ for $[\mathbb R^n]_\eta$.
+
+Sec. 5.2 checks out: $\mu = \sqrt 2$, dwell bound $1.39 < 2$, and (4.3) gives
+$\eta \le \varepsilon/47.08$, which the printed $\varepsilon/48$ respects. (An earlier reading
+through a text extraction that drops square roots suggested misprints there; the PDF prints
+the square roots.)
 
 ## Reproduction
 
@@ -118,8 +115,9 @@ The theorems are not affected; the examples' printed constants are partly incons
   closed loop of the exact flow stays in $I' + \varepsilon$ for 400 periods (Fig. 4 right).
   With the $\varepsilon$-ball inside $I'$ itself nothing wins at these precisions.
 - Sec. 5.2: $\kappa_p = 0.25$, $\mu = \sqrt 2$, $N = 4$; the model has 962001 lattice points and
-  **7696008** symbolic states (printed 7696008); the controller for $I'$ avoiding $U'$ wins
-  4385754 states; a lazy closed loop with switching keeps the dwell time (shortest run 4
+  **7696008** symbolic states (printed 7696008); the controller for $I'$ wins 4385754 states
+  when lattice points must lie farther than $\varepsilon$ from $U' - \varepsilon$ (ddma's rule,
+  safe for $U' - \varepsilon$; the source's rule $q \notin U'$ gives 4337594, independent review); a lazy closed loop with switching keeps the dwell time (shortest run 4
   periods) and stays in $I' + \varepsilon$ outside $U' - \varepsilon$ for 200 periods.
 
 The figures' controller maps are not compared cell by cell (only shown as pictures).

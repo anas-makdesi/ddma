@@ -24,7 +24,6 @@ from ._core import Complexity, ComplexityStep, Outcome, register
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000
-_MODES: dict = {}
 
 
 def _step(sysm, X, u):
@@ -36,9 +35,6 @@ def _step(sysm, X, u):
 def _affine_modes(b):
     """Per mode (row of the finite input set): the matrix and offset of the step map, read
     from n + 1 evaluations and checked on 8 random points of X; a string when it fails."""
-    key = id(b.system)
-    if key in _MODES:
-        return _MODES[key]
     X, sysm = b.sets["X"], b.system
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     c, w = (lo + hi) / 2, (hi - lo) / 2
@@ -56,7 +52,6 @@ def _affine_modes(b):
             out = f"mode {u.tolist()} is not affine on X (residual {res:.3g})"
             break
         out.append((Phi, off))
-    _MODES[key] = out
     return out
 
 
@@ -66,6 +61,8 @@ def _applies(b):
     why = _needs("safety", "bounded")(b)
     if why:
         return why
+    if "X" not in b.sets:
+        return "needs a bounded state set X (the lattice domain)"
     U = b.sets.get("U")
     if not isinstance(U, FiniteSet):
         return "needs the modes as a finite input set"
