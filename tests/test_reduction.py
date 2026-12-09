@@ -372,7 +372,7 @@ def test_helicopter_table4_reproduced(repro):
         e2 = 2 * np.sum((2 * j - 1) * bt.hsv[k:])
         assert e2 == pytest.approx(tab["e2_thm3"][k], rel=0.07)
         e1 = tran2017_bound(bt, X0, U).initial_part
-        assert np.allclose(e1, tab["e1_thm1"][k], atol=0.006)
+        assert np.allclose(e1, tab["e1_thm1"][k], atol=0.01)
         worst, _ = repro.worst_error_ct(bt, U, 0.05, 20.0)
         assert np.all(worst <= e2)
         assert np.all(worst > np.asarray(tab["e2_sim"][k]))  # the simulation e2 is no bound

@@ -10,15 +10,41 @@ Girard and Pappas 2007, safety examples rerun with data generated here
   C4 simulated max output error: dim 5 7.722 <= 17.859, dim 7 0.032 <= 0.413 (Lyapunov precisions)
 
 2. TAC Sec. 8.2 (systems generated: 100 states, 6 unstable, 2 outputs; seeds 0-4)
-  kind      seed  dims    precision (6 / 10)   sim. max error (6 / 10)  reach width  dim-10 band, radius / width
-  normal       0  6/10     5.965 /   5.681      1.551 /   1.528        2.217    2.7-3.2
-  normal       1  6/10     2.416 /   2.802      0.762 /   0.874        1.240    none
-  normal       2  6/10     3.970 /   3.865      1.527 /   1.570        2.554    1.5-2.2
-  normal       3  6/10     5.142 /   3.886      1.380 /   1.367        2.679    1.9-2.9
-  normal       4  6/10     3.532 /   3.455      0.835 /   0.820        1.573    2.1-2.7
-  gaussian     0  6/11     3.981 /   1.997      0.574 /   0.604        1.405    2.7-4.4
-  gaussian     1  6/11     9.747 /   9.390      3.724 /   3.717        4.279    2.3-2.9
-  gaussian     2  6/11     8.702 /   5.188      0.918 /   0.999        1.358    6.1-9.6
-  gaussian     3  6/10     3.268 /   2.590      0.659 /   0.737        1.216    2.6-3.5
-  gaussian     4  6/10     7.334 /   3.261      1.853 /   1.663        2.120    3.4-5.9
-  (band: unsafe radii certified by the 10-dimensional approximation and not by the 6-dimensional one, in units of the width of the reach set over the horizon; the paper's Fig. 1 has an unsafe disk smaller than the reach set)
+  scale  kind      seed  dims   precision (6 / 10)  sim. max error (6 / 10)  width   band (radius / width)
+    1.0  normal       0  6/10    5.936 /   5.703     1.551 /   1.528      2.217   2.66-3.19
+    1.0  normal       1  6/10    2.418 /   2.797     0.762 /   0.874      1.240   none
+    1.0  normal       2  6/10    3.952 /   3.884     1.527 /   1.570      2.554   1.52-2.19
+    1.0  normal       3  6/10    5.127 /   3.900     1.380 /   1.367      2.679   1.90-2.88
+    1.0  normal       4  6/10    3.540 /   3.463     0.835 /   0.820      1.573   2.12-2.67
+    1.0  gaussian     0  6/11    3.934 /   4.052     0.574 /   0.619      1.405   none
+    1.0  gaussian     1  6/11    9.755 /   9.226     3.724 /   3.602      4.279   2.26-2.93
+    1.0  gaussian     2  6/11    8.307 /   2.633     0.918 /   0.582      1.358   5.76-10.54
+    1.0  gaussian     3  6/10    3.265 /   2.909     0.659 /   0.664      1.216   2.59-3.08
+    1.0  gaussian     4  6/10    7.326 /   3.676     1.853 /   1.769      2.120   3.44-5.79
+    0.1  normal       0  6/10    0.878 /   0.819     0.174 /   0.167      1.271   0.68-0.76
+    0.1  normal       1  6/10    0.530 /   0.552     0.109 /   0.119      1.106   none
+    0.1  normal       2  6/10    0.652 /   0.628     0.188 /   0.194      1.580   0.41-0.60
+    0.1  normal       3  6/10    0.759 /   0.611     0.168 /   0.157      1.509   0.50-0.71
+    0.1  normal       4  6/10    0.661 /   0.642     0.115 /   0.114      1.557   0.42-0.54
+    0.1  gaussian     0  6/11    0.766 /   0.939     0.072 /   0.097      1.289   none
+    0.1  gaussian     1  6/11    1.355 /   1.359     0.403 /   0.399      2.034   none
+    0.1  gaussian     2  6/11    1.502 /   0.772     0.110 /   0.081      0.826   1.82-2.81
+    0.1  gaussian     3  6/10    0.635 /   0.752     0.091 /   0.101      1.114   none
+    0.1  gaussian     4  6/10    1.223 /   0.954     0.219 /   0.211      0.890   1.27-1.69
+    0.0  normal       0  6/10    0.380 /   0.318     0.064 /   0.053      1.251   0.30-0.45
+    0.0  normal       1  6/10    0.292 /   0.270     0.052 /   0.052      1.114   0.26-0.34
+    0.0  normal       2  6/10    0.301 /   0.280     0.053 /   0.045      1.599   0.19-0.28
+    0.0  normal       3  6/10    0.310 /   0.254     0.035 /   0.027      1.512   0.21-0.27
+    0.0  normal       4  6/10    0.353 /   0.340     0.047 /   0.047      1.605   0.22-0.29
+    0.0  gaussian     0  6/11    0.446 /   0.647     0.047 /   0.068      1.321   none
+    0.0  gaussian     1  6/11    0.528 /   0.586     0.045 /   0.046      2.010   none
+    0.0  gaussian     2  6/11    0.865 /   0.654     0.031 /   0.044      0.788   1.11-1.45
+    0.0  gaussian     3  6/10    0.384 /   0.549     0.047 /   0.064      1.102   none
+    0.0  gaussian     4  6/10    0.653 /   0.787     0.039 /   0.064      1.086   none
+  (scale: size of the stable part of the initial centre; band: unsafe radii proved safe by the 10-dimensional approximation and not by the 6-dimensional one, in units of the width of the reach set over the horizon; Fig. 1 has an unsafe disk smaller than the reach set)
+  scale 1.0, normal: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 0 of 5
+  scale 1.0, gaussian: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 0 of 5
+  scale 0.1, normal: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 4 of 5
+  scale 0.1, gaussian: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 0 of 5
+  scale 0.0, normal: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 5 of 5
+  scale 0.0, gaussian: bound holds on all: yes; Fig. 1 situation (band with radius below the width) on 0 of 5

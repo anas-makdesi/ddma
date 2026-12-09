@@ -72,16 +72,38 @@ def test_automatica_claims_hold_with_own_projections(mod):
 
 
 @pytest.mark.parametrize("kind", ["normal", "gaussian"])
-def test_tac_bound_holds_but_band_needs_large_disks(mod, kind):
-    """C4 holds on generated 100-dimensional systems; the radii where only the 10-dimensional
-    approximation certifies safety are larger than the reach set (finding of this script)."""
-    t = mod.tac_8_2(0, kind, steps=200)
+def test_tac_precision_bounds_exact_error(mod, kind):
+    """The precision bounds the exact output error of the paired runs from the vertices of a
+    random sub-box of the initial box (exact matrix exponentials), also for the non-normal
+    family where a complex pair makes the reduced order 11."""
+    from scipy.linalg import expm
+
+    A, C, X0 = mod.random_system(0, kind)
+    rng = np.random.default_rng(1)
     for k in (6, 10):
-        assert t["res"][k]["error"] <= t["res"][k]["delta"]
-    b = t["bands"]
-    ok = b[:, 1] > np.maximum(b[:, 0], 0)
-    assert ok.any()
-    assert np.min(np.maximum(b[ok, 0], 0)) > t["reach_width"]
+        delta, H, A2, C2 = mod.tac_precision(A, C, X0, k)
+        E, E2 = expm(A * 0.05), expm(A2 * 0.05)
+        for _ in range(4):
+            x = np.where(rng.random(100) < 0.5, X0.lo, X0.hi)
+            z = H @ x
+            for _t in range(300):
+                assert np.linalg.norm(C @ x - C2 @ z) <= delta
+                x, z = E @ x, E2 @ z
+
+
+def test_tac_fig1_needs_initial_set_near_unstable_part(mod):
+    """Finding of this script (normal family, seed 0): with the stable part of the initial
+    centre of size 1, the 10-dimensional approximation decides only for unsafe disks wider
+    than the reach set; with an initial set on the unstable subspace (scale 0) it decides for
+    disks smaller than the reach set, as in the paper's Fig. 1."""
+    for scale, fig1 in ((1.0, False), (0.0, True)):
+        t = mod.tac_8_2(0, "normal", steps=200, stable_scale=scale)
+        for k in (6, 10):
+            assert t["res"][k]["error"] <= t["res"][k]["delta"]
+        b = t["bands"]
+        ok = b[:, 1] > np.maximum(b[:, 0], 0)
+        assert ok.any()
+        assert (np.min(np.maximum(b[ok, 0], 0)) < t["reach_width"]) == fig1
 
 
 @pytest.mark.slow

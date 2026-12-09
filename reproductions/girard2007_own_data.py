@@ -8,8 +8,9 @@ data generated here ("reproduced with our own data", docs/REPRODUCTION.md).
    ``automatica2007_girard.py``) and a family of unsafe disks.
 2. **TAC Sec. 8.2** ([girard2007approximation]). A 100-dimensional system with a
    6-dimensional unstable subspace and a stable part "chosen at random", observed through
-   two outputs; nothing else is printed. Generated here (seeded): the whole system, the
-   initial box, the time horizon and a family of unsafe disks. The approximations follow
+   two outputs; nothing else is printed. Generated here (seeded): the whole system (a normal
+   and a non-normal random family), the initial box (its centre's stable part scaled by 1,
+   0.1 or 0), the time horizon and a family of unsafe disks. The approximations follow
    the paper: projection on the unstable subspace (dimension 6) and on the eigenvectors of
    the 10 eigenvalues with the largest real part.
 
@@ -28,9 +29,10 @@ Claims of the papers checked (exact numbers are not expected to match):
 
 C3 is measured, not assumed: for each of 16 disk centres around the reach set, the script
 computes the largest unsafe radius each approximation certifies, r_k = dist(Reach_k, c) -
-delta_k (a lower bound: support functions in 720 directions), and the smallest radius at
-which the smaller approximation can no longer certify, from reachable points of its exact
-reach set. The paper's situation holds for the radii between the two.
+delta_k (a numerical lower bound: support functions in 720 directions on the time
+grid), and the smallest radius at which the smaller approximation can no longer certify,
+from (numerically) reachable points of its reach set. The paper's situation holds for the
+radii between the two.
 
 Reach sets are computed numerically (support functions of e^{At} on a time grid, trapezoid
 rule for the input integral): they are an accurate numerical check, not a certified
@@ -43,7 +45,9 @@ Run:  python reproductions/girard2007_own_data.py [--quick]   (--quick skips the
 
 from __future__ import annotations
 
+import itertools
 import sys
+from pathlib import Path
 
 import numpy as np
 from scipy.linalg import expm, solve_continuous_lyapunov
@@ -102,7 +106,8 @@ def output_support(A, B, C, c0, G0, cu, ru, T, steps, n_dir=N_DIRECTIONS):
 
 def distance_bounds(L, h, Y, c):
     """``(lower, upper)`` bounds of the distance from ``c`` to the reach set over the time
-    grid: lower = min_t max_l (l.c - h(t, l)) (exact h, sampled l, so a lower bound),
+    grid: lower = min_t max_l (l.c - h(t, l)) (sampled l, so a lower bound if h were exact;
+    h uses the trapezoid rule and only grid times are taken, so it is numerical),
     upper = distance to the nearest reachable point in ``Y``."""
     lower = float(np.min(np.max(L @ c - h, axis=1)))
     upper = float(np.min(np.linalg.norm(Y - c, axis=2)))
@@ -157,7 +162,9 @@ def max_output_error(sys1, sys2_A, sys2_B, sys2_C, H, X0: Box, U: Box, T, rng, r
 
 def automatica_6_1(sdp: bool = True, T: float = 40.0, steps: int = 2000):
     """Item 1: precisions (C1, C2), unsafe-disk bands (C3) and simulated errors (C4)."""
-    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
     import automatica2007_girard as a07
 
     s = a07.ten_dim()
@@ -166,8 +173,6 @@ def automatica_6_1(sdp: bool = True, T: float = 40.0, steps: int = 2000):
     out = {}
     for k in (5, 7):
         best = None
-        import itertools
-
         for r in range(1, len(blocks) + 1):
             for comb in itertools.combinations(blocks, r):
                 if sum(map(len, comb)) != k:
@@ -209,7 +214,9 @@ def automatica_6_1(sdp: bool = True, T: float = 40.0, steps: int = 2000):
 # ----------------------------------------------------------------------------- TAC 8.2
 
 
-def random_system(seed: int = 0, kind: str = "normal", n: int = 100, n_unstable: int = 6):
+def random_system(
+    seed: int = 0, kind: str = "normal", n: int = 100, n_unstable: int = 6, stable_scale=1.0
+):
     """A seeded 100-dimensional system in the spirit of TAC Sec. 8.2 (data generated here;
     the paper says only that the stable part "was chosen at random").
 
@@ -222,8 +229,9 @@ def random_system(seed: int = 0, kind: str = "normal", n: int = 100, n_unstable:
       (non-normal: outputs can grow transiently before they decay).
 
     Mixed by a random orthogonal matrix. Output: a 2 x 100 Gaussian matrix / sqrt(100).
-    Initial box: centre with unstable coordinates 1 and Gaussian stable coordinates (before
-    mixing), half-width 0.02 in every original coordinate. Returns ``(A, C, X0)``."""
+    Initial box: centre with unstable coordinates 1 and Gaussian stable coordinates times
+    ``stable_scale`` (before mixing), half-width 0.02 in every original coordinate.
+    Returns ``(A, C, X0)``."""
     rng = np.random.default_rng(seed)
     D = np.zeros((n, n))
     for i in range(n_unstable // 2):
@@ -243,7 +251,7 @@ def random_system(seed: int = 0, kind: str = "normal", n: int = 100, n_unstable:
     Q, _ = np.linalg.qr(rng.standard_normal((n, n)))
     A = Q @ D @ Q.T
     C = rng.standard_normal((2, n)) / np.sqrt(n)
-    centre = Q @ np.r_[np.ones(n_unstable), rng.standard_normal(ns)]
+    centre = Q @ np.r_[np.ones(n_unstable), stable_scale * rng.standard_normal(ns)]
     X0 = Box(centre - 0.02, centre + 0.02)
     return A, C, X0
 
@@ -251,35 +259,67 @@ def random_system(seed: int = 0, kind: str = "normal", n: int = 100, n_unstable:
 EPS_GRID = tuple(10.0 ** np.arange(-6, 1.5, 0.5))
 
 
+def _closed(w, idx):
+    """``idx`` completed by the conjugates of its complex eigenvalues (sorted indices)."""
+    out = set(int(i) for i in idx)
+    for i in list(out):
+        if abs(w[i].imag) > 1e-12 * max(1.0, abs(w[i])):
+            out.add(int(np.argmin(np.abs(w - np.conj(w[i])) + (np.arange(len(w)) == i))))
+    return sorted(out)
+
+
+def _right_basis(w, V, idx):
+    """A real basis of the right invariant subspace of the eigenvalues ``idx`` (closed under
+    conjugation): real and imaginary parts of the eigenvectors."""
+    cols, done = [], set()
+    for i in idx:
+        if i in done:
+            continue
+        if abs(w[i].imag) > 1e-12 * max(1.0, abs(w[i])):
+            cols += [V[:, i].real, V[:, i].imag]
+            done.update({i, int(np.argmin(np.abs(w - np.conj(w[i])) + (np.arange(len(w)) == i)))})
+        else:
+            cols.append(V[:, i].real)
+            done.add(i)
+    return np.array(cols).T
+
+
 def tac_precision(A, C, X0: Box, order: int, eps_grid=EPS_GRID):
     """Precision of the projection of x' = A x, y = C x on its ``order`` eigenvalues with the
-    largest real part (paired initial states x2(0) = H x1(0)).
+    largest real part (a complex pair is kept whole, so the order may be one more), with
+    paired initial states x2(0) = H x1(0).
 
-    The projection P is spectral, so the error x - (projected state) = (I - P) x stays in the
-    complementary invariant subspace and evolves by the stable part only (the unstable parts
-    of the two systems are identical, hence exactly bisimilar; [girard2007constrained] Sec.
-    4.3). On that subspace, with coordinates z (x = W z, z' = A_c z), the quadratic function
-    V(z) = sqrt(z' M z) with A_c' X + X A_c = -((CW)'(CW) + eps I), M = s X, s = lambda_max
-    of X^{-1/2} (CW)'(CW) X^{-1/2}, is non-increasing and bounds ||C W z|| (the
-    Lyapunov-equation variant, [girard2007approximation] Sec. 8.2; every eps > 0 gives a
-    valid function, the smallest precision over ``eps_grid`` is kept). The precision is the
-    sup of V over the initial box (``max_quadratic_on_box``: a sound upper bound in 100
-    dimensions). Returns ``(delta, H, A2, C2)`` with the reduced system z2' = A2 z2,
-    y2 = C2 z2, x2 = H x."""
-    w = np.linalg.eigvals(A)
-    keep = np.argsort(-w.real)[:order]
-    H = spectral_projection(A, keep)
-    Hp = np.linalg.pinv(H)
-    A2, C2 = H @ A @ Hp, C @ Hp
-    Pproj = Hp @ H
-    rest = [i for i in range(len(w)) if i not in set(keep)]
-    Wc = np.linalg.pinv(spectral_projection(A, rest))  # basis of the complement
-    Ac = np.linalg.pinv(Wc) @ A @ Wc
-    CW = C @ Wc
-    Lz = np.linalg.pinv(Wc) @ (np.eye(A.shape[0]) - Pproj)  # z(0) = Lz x(0)
+    Let K be the kept modes, Vk and Vr real bases of the right invariant subspaces of K and of
+    the other modes, and H (rows spanning the left eigenvectors of K) the spectral projection,
+    so that H Vr = 0. The reduced system is x2' = A2 x2, A2 = H A H^+ (exact: H A = A2 H),
+    with the output map C2 = C Vk (H Vk)^{-1}, so that C2 H x = C P x for the spectral
+    projector P = Vk (H Vk)^{-1} H. (The paper's (5.1) takes C2 = C H^+; the two coincide
+    when the invariant subspaces are orthogonal, e.g. for a normal A.) The output error is
+    then y1 - y2 = C (I - P) x = C Vr b, where x = Vk a + Vr b and b' = A_r b (A Vr = Vr A_r):
+    it evolves by the stable modes only (the unstable parts of the two systems are identical,
+    hence exactly bisimilar; [girard2007constrained] Sec. 4.3). With CW = C Vr, the function
+    V(b) = sqrt(b' M b), A_r' X + X A_r = -((CW)'(CW) + eps I), M = s X, s = lambda_max of
+    X^{-1/2} (CW)'(CW) X^{-1/2}, is non-increasing and bounds ||C Vr b|| (Lyapunov-equation
+    variant, [girard2007approximation] Sec. 8.2; every eps > 0 gives a valid function, the
+    smallest precision over ``eps_grid`` is kept). The precision is the sup of V over the
+    initial box (``max_quadratic_on_box``: a sound upper bound in 100 dimensions). Pairing
+    x2(0) = H x1(0) gives an upper bound of the paper's game (Thm. 7.9 takes the infimum over
+    the initial set of the approximation). Floating-point rounding is not certified. Returns
+    ``(delta, H, A2, C2)``."""
+    w, V = np.linalg.eig(A)
+    K = _closed(w, np.argsort(-w.real)[:order])
+    R = [i for i in range(len(w)) if i not in set(K)]
+    H = spectral_projection(A, K)
+    Vk, Vr = _right_basis(w, V, K), _right_basis(w, V, R)
+    A2 = H @ A @ np.linalg.pinv(H)
+    C2 = C @ Vk @ np.linalg.inv(H @ Vk)
+    T = np.c_[Vk, Vr]
+    Lz = np.linalg.inv(T)[Vk.shape[1] :]  # b(0) = Lz x(0)
+    Ar = Lz @ A @ Vr
+    CW = C @ Vr
     best = np.inf
     for eps in eps_grid:
-        X = solve_continuous_lyapunov(Ac.T, -(CW.T @ CW + eps * np.eye(Ac.shape[0])))
+        X = solve_continuous_lyapunov(Ar.T, -(CW.T @ CW + eps * np.eye(Ar.shape[0])))
         X = (X + X.T) / 2
         lx, vx = np.linalg.eigh(X)
         if lx[0] <= 0:
@@ -291,9 +331,11 @@ def tac_precision(A, C, X0: Box, order: int, eps_grid=EPS_GRID):
     return float(np.sqrt(best)), H, A2, C2
 
 
-def tac_8_2(seed: int = 0, kind: str = "normal", T: float = 10.0, steps: int = 1000):
+def tac_8_2(
+    seed: int = 0, kind: str = "normal", T: float = 10.0, steps: int = 1000, stable_scale=1.0
+):
     """Item 2: precisions (C2), unsafe-disk bands (C3) and simulated errors (C4)."""
-    A, C, X0 = random_system(seed, kind)
+    A, C, X0 = random_system(seed, kind, stable_scale=stable_scale)
     n = A.shape[0]
     c0, r0 = (X0.lo + X0.hi) / 2, (X0.hi - X0.lo) / 2
     B0 = np.zeros((n, 1))
@@ -376,51 +418,64 @@ def main(quick: bool = False):
     )
     print("\n2. TAC Sec. 8.2 (systems generated: 100 states, 6 unstable, 2 outputs; seeds 0-4)")
     print(
-        "  kind      seed  dims    precision (6 / 10)   sim. max error (6 / 10)  reach width"
-        "  dim-10 band, radius / width"
+        "  scale  kind      seed  dims   precision (6 / 10)  sim. max error (6 / 10)  width"
+        "   band (radius / width)"
     )
-    for row in tac_sweep(quick=quick):
-        band = f"{row['band_lo']:.1f}-{row['band_hi']:.1f}" if row["band"] else "none"
+    rows = tac_sweep(quick=quick)
+    for row in rows:
+        band = f"{row['band_lo']:.2f}-{row['band_hi']:.2f}" if row["band"] else "none"
         print(
-            f"  {row['kind']:9s} {row['seed']:4d}  6/{row['order10']:<2d}  {row['delta6']:8.3f} /"
-            f" {row['delta10']:7.3f}   {row['err6']:8.3f} / {row['err10']:7.3f}"
-            f"      {row['width']:7.3f}    {band}"
+            f"  {row['scale']:5.1f}  {row['kind']:9s} {row['seed']:4d}  6/{row['order10']:<2d}"
+            f"  {row['delta6']:7.3f} / {row['delta10']:7.3f}   {row['err6']:7.3f} /"
+            f" {row['err10']:7.3f}     {row['width']:6.3f}   {band}"
         )
     print(
-        "  (band: unsafe radii certified by the 10-dimensional approximation and not by the "
-        "6-dimensional one, in units of the width of the reach set over the horizon; "
-        "the paper's Fig. 1 has an unsafe "
-        "disk smaller than the reach set)"
+        "  (scale: size of the stable part of the initial centre; band: unsafe radii proved "
+        "safe by the 10-dimensional approximation and not by the 6-dimensional one, in units "
+        "of the width of the reach set over the horizon; Fig. 1 has an unsafe disk smaller "
+        "than the reach set)"
     )
-
-
-def tac_sweep(seeds=range(5), kinds=("normal", "gaussian"), quick: bool = False):
-    """Item 2 over several generated systems: one summary row per (kind, seed)."""
-    rows = []
-    for kind in kinds:
-        for seed in seeds:
-            t = tac_8_2(seed, kind, steps=300 if quick else 1000)
-            b = t["bands"]
-            ok = b[:, 1] > np.maximum(b[:, 0], 0)
-            width = t["reach_width"]
-            r6, r10 = t["res"][6], t["res"][10]
-            rows.append(
-                {
-                    "kind": kind,
-                    "seed": seed,
-                    "order10": r10["order"],
-                    "delta6": r6["delta"],
-                    "delta10": r10["delta"],
-                    "err6": r6["error"],
-                    "err10": r10["error"],
-                    "width": width,
-                    "band": bool(ok.any()),
-                    "band_lo": float(np.min(np.maximum(b[ok, 0], 0)) / width)
-                    if ok.any()
-                    else np.nan,
-                    "band_hi": float(np.max(b[ok, 1]) / width) if ok.any() else np.nan,
-                }
+    for scale in sorted({r["scale"] for r in rows}, reverse=True):
+        for kind in ("normal", "gaussian"):
+            sel = [r for r in rows if r["scale"] == scale and r["kind"] == kind]
+            fig1 = sum(r["band"] and r["band_lo"] < 1.0 for r in sel)
+            ok = all(r["err6"] <= r["delta6"] and r["err10"] <= r["delta10"] for r in sel)
+            print(
+                f"  scale {scale:.1f}, {kind}: bound holds on all: {'yes' if ok else 'NO'}; "
+                f"Fig. 1 situation (band with radius below the width) on {fig1} of {len(sel)}"
             )
+
+
+def tac_sweep(
+    seeds=range(5), kinds=("normal", "gaussian"), scales=(1.0, 0.1, 0.0), quick: bool = False
+):
+    """Item 2 over generated systems: one summary row per (scale of the stable part of the
+    initial centre, kind, seed)."""
+    rows = []
+    for scale, kind, seed in itertools.product(scales, kinds, seeds):
+        t = tac_8_2(seed, kind, steps=300 if quick else 1000, stable_scale=scale)
+        b = t["bands"]
+        ok = b[:, 1] > np.maximum(b[:, 0], 0)
+        width = t["reach_width"]
+        r6, r10 = t["res"][6], t["res"][10]
+        lo = float(np.min(np.maximum(b[ok, 0], 0)) / width) if ok.any() else np.nan
+        hi = float(np.max(b[ok, 1]) / width) if ok.any() else np.nan
+        rows.append(
+            {
+                "scale": scale,
+                "kind": kind,
+                "seed": seed,
+                "order10": r10["order"],
+                "delta6": r6["delta"],
+                "delta10": r10["delta"],
+                "err6": r6["error"],
+                "err10": r10["error"],
+                "width": width,
+                "band": bool(ok.any()),
+                "band_lo": lo,
+                "band_hi": hi,
+            }
+        )
     return rows
 
 
