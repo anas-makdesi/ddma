@@ -147,7 +147,7 @@ problem solvable is specific to its example.
 
 ## Known issues in the source
 
-See also `literature-errata.md` (project files).
+See also `literature-errata.md` (project files), entries 96-99.
 
 - **Prediction needs spread successor centres** (scope, not an error). Thm. IV.1 assumes the
   successor centre uniform over a cell. On the vehicle (Reissig et al., Sec. IX-A, $w = 0$,
