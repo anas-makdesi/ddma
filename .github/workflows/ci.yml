@@ -1,25 +1,57 @@
 name: CI
+# Runs once per pull request (not again for the push of the same branch), on main, nightly
+# and by hand. A newer push to a pull request cancels its older run. The job "changes"
+# skips what a pull request cannot affect (.github/scripts/ci_changes.py); the job "ci-ok"
+# always reports and fails if any job failed, so it can serve as the one required check.
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 1 * * *"  # nightly (UTC): all reproductions, as a manual run
   workflow_dispatch:  # manual run; also runs the macOS job below
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+      docs: ${{ steps.decide.outputs.docs }}
+      pythons: ${{ steps.decide.outputs.pythons }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_changes.py
+
   python:
+    needs: changes
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ${{ fromJSON(needs.changes.outputs.pythons) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - name: compiled kernel was built
         run: python -c "import ddma, sys; sys.exit(0 if ddma.compiled_backend_available() else 1)"
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest -q
+      - run: pytest -q -n auto --dist loadgroup
       - run: MPLBACKEND=Agg python examples/scalar_map.py && MPLBACKEND=Agg python examples/adaptive_cruise_control.py && python examples/lazy_synthesis.py 30
       - name: assumption monitor (example)
         run: python examples/assumption_monitor.py 50000 --no-plot
@@ -28,29 +60,37 @@ jobs:
 
   numbers:
     # the examples and paper reproductions must still print the same numbers
-    # (reproductions/expected/); the slow reproductions run on manual runs only
+    # (reproductions/expected/); the slow reproductions run nightly and on manual runs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - name: examples and quick reproductions
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
         run: python reproductions/check_numbers.py
       - name: examples and all reproductions
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: python reproductions/check_numbers.py --full
 
   docs:
     # API reference + tutorials; the notebooks are executed, so a stale tutorial fails CI
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e ".[docs]"
       - name: build the site (warnings are errors)
         env:
@@ -65,12 +105,16 @@ jobs:
 
   python-no-openmp:
     # the kernel must also build and give the same results without OpenMP (e.g. Apple clang)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: DDMA_NO_OPENMP=1 pip install -e ".[dev]"
       - run: python -c "import ddma.threads as t, sys; sys.exit(0 if not t.openmp_available() and t.get_num_threads() == 1 else 1)"
       - run: pytest -q tests/test_threads.py tests/test_partitioned.py tests/test_growth_cpp.py tests/test_bd_methods.py
@@ -112,3 +156,21 @@ jobs:
         run: python3 reproductions/check_numbers.py --matlab
       - name: MATLAB snippets of the documentation tutorials
         run: python3 docs/check_matlab_snippets.py
+
+  ci-ok:
+    # one check that always reports: green when every job above passed or was skipped
+    # because the pull request cannot affect it, red otherwise
+    if: always()
+    needs: [changes, python, numbers, docs, python-no-openmp, other-os, matlab-octave]
+    runs-on: ubuntu-latest
+    steps:
+      - name: every job passed or was skipped on purpose
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | python3 -c '
+          import json, sys
+          bad = {k: v["result"] for k, v in json.load(sys.stdin).items()
+                 if v["result"] not in ("success", "skipped")}
+          print(bad or "all jobs passed or were skipped")
+          sys.exit(1 if bad else 0)'

@@ -53,7 +53,7 @@ docs = [
 ]
 dev = [
   "pytest>=7", "ruff==0.17.*", "matplotlib>=3.5", "scipy>=1.9", "gymnasium>=0.29", "control>=0.10",
-  "cvxpy>=1.4",
+  "cvxpy>=1.4", "pytest-xdist>=3",
 ]
 
 [tool.setuptools.packages.find]

@@ -4,9 +4,12 @@
 # The authors' v0.2 repository (gitlab.lrz.de/matthias/SCOTSv0.2) is no longer public; the
 # job builds a public copy pinned to one commit (SCOTS_COMMIT) and logs the hash of its
 # headers. ddma ships no SCOTS code.
-# Runs on pull requests that touch the adapter, and on demand (Actions tab).
+# Runs on pull requests that touch the adapter, nightly, and on demand (Actions tab). The
+# tests and the reproduction run as two parallel jobs.
 name: Outside tools (SCOTS)
 on:
+  schedule:
+    - cron: "41 1 * * *"  # nightly (UTC)
   pull_request:
     paths:
       - "src/ddma/abstraction_tools/**"
@@ -20,8 +23,17 @@ env:
   SCOTS_REPO: https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git
   SCOTS_COMMIT: 549eda01d22586e76688744d553dc2d883a331fb
 
+concurrency:
+  group: scots-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scots:
+    name: scots (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, hscc2016]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -31,6 +43,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: SCOTS v0.2 (pinned copy)
         run: |
           git clone "$SCOTS_REPO" ../scots && git -C ../scots checkout -q "$SCOTS_COMMIT"
@@ -40,6 +54,8 @@ jobs:
       - name: compile ddma's drivers against SCOTS
         run: python -c "from ddma.abstraction_tools.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
       - name: tests with the real tool
+        if: matrix.part == 'tests'
         run: python -m pytest -q -m tools tests/test_scots.py -rs -s
       - name: HSCC 2016 Table 1 (vehicle), the source's grid
+        if: matrix.part == 'hscc2016'
         run: python reproductions/hscc2016_rungger.py
