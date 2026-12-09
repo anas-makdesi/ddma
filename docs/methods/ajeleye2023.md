@@ -76,13 +76,46 @@ justification from (7) for components with smaller $\hat\eta_i$ or $\bar w_i$.
 **Main claim** (paper Thm. 2): any feasible $\Theta$ gives a growth bound, so the abstraction
 is related to $T_\tau$ by $R$ with confidence 1 (no probability involved).
 
-**Grid optimisation** (paper Eq. (16), Thm. 3, from `weber2017optimized`): for a fixed
-cell volume, choose $\eta_x = e^{\alpha}$ minimising the expected number of transitions
-$\sum_j E_j(e^\alpha)$; convex in $\alpha$, unique optimum when some $\Theta^j$ is
-irreducible (proof omitted in the paper; it refers to Weber et al., Thm. V.4). The
-optimisation for growth bounds of the form $\Phi r + v$ is in {mod}`ddma.cell_shape`
-([Weber et al. 2017](weber2017optimized.md)); not yet wired into the data-driven
-builder.
+**Grid optimisation** (paper Sec. III-D, Eq. (16), Thm. 3, after `weber2017optimized`):
+choose an initial grid $\eta_x$, fit $\Theta^j$ by (13) for every (cell, input) pair
+$j = 1, \dots, J$ of it, then pick the cell sides $\eta = e^\alpha$ of the same cell volume
+that minimise the expected number of transitions
+
+$$\min_\alpha \sum_{j=1}^J E_j(e^\alpha) \quad\text{s.t.}\quad \sum_{l} \alpha_l = \varsigma
+= \ln(\eta_{x,1} \cdots \eta_{x,n}), \qquad
+E_j(\eta) = \prod_{i=1}^n \frac{\big[2\Theta^j \bar w \tau + (I + \Theta^j)\eta\big]_i}{\eta_i}.$$
+
+$E_j$ is the count $E$ of Weber et al., eq. (2), with $A = I + \Theta^j$ and
+$p = 2\Theta^j \bar w\tau$: the mean number of cells of side $\eta$ met by the reach box
+$c \oplus [-\chi(\eta/2), \chi(\eta/2)]$ when $c$ is uniform over a cell. So Eq. (16) fits
+ddma's reading of $\eta_x$ as the cell **side** (with half-widths it would have
+$p = \Theta^j\bar w\tau$; derived here). The problem is convex in $\alpha$; paper Thm. 3
+states a unique optimiser when some $\Theta^j$ is irreducible, with the proof omitted and a
+pointer to Weber et al., Thm. V.4. That pointer covers it: $I + \Theta^j$ has a positive
+diagonal and is irreducible exactly when $\Theta^j$ is (only off-diagonal entries count), so
+Weber et al., Thm. V.1 applies to that summand, and the proof of their Thm. V.4 goes through
+unchanged (derived here, since the paper omits the proof). More holds (new, elementary, from
+the same theorem): Thm. V.1 also accepts an irreducible bordered matrix
+$\begin{pmatrix} A & p \\ \mathbf 1^\top & 1 \end{pmatrix}$, which is irreducible as soon as
+$p > 0$; the pairs $l = \bar l$ of (13) force $p = 2\Theta^j \bar w\tau \ge 2\varrho > 0$,
+so (16) has a unique optimiser for every output of (13), irreducible or not. ddma reports
+this flag (`unique`); the reproduction also counts the pairs that meet Thm. 3's own
+condition. The grid does not touch soundness: on any grid the abstraction has the guarantee
+above.
+
+In ddma: {func}`~ddma.growth_bound.grid_coefficients` (the $(A, p)$ of each $E_j$),
+{func}`~ddma.growth_bound.optimal_grid` (solves (16) with the solver of
+{func}`ddma.cell_shape.optimal_cell_widths`, optional width bounds; reports whether Thm. 3's
+condition holds) and {func}`~ddma.growth_bound.optimise_grid` (the paper's procedure: fit on
+the initial grid, optimise, optionally round to whole cell counts with
+{func}`ddma.cell_shape.cells_for_widths`). **ddma's addition (new):** `pairs=m` fits only
+$m$ randomly drawn pairs and minimises the scaled sum over them, because each pair costs
+$n$ linear programs with $N(N+1)/2$ constraints (about 10 s per pair at $N = 1331$ here, so
+the case study's $11 \times 11 \times 7042 \approx 8.5 \cdot 10^5$ initial cells times 49
+inputs, about $4.2 \cdot 10^7$ pairs, are out of reach). The matrices are
+fitted once, on the initial grid, and held fixed while the widths move, as in the paper;
+program (13) on the new grid has other data and another bias, so the predicted count is a
+heuristic for cost only.
 
 ## Guarantee type
 
@@ -151,6 +184,43 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    states either (more than the $8.6 \cdot 10^5$ or $1.1 \cdot 10^5$ cells of $X$). Its row
    for Kazemi et al. ($1.7 \cdot 10^{10}$) is of the order the bound predicts.
 
+4. **The optimised grid of Sec. IV is not reproduced, and with program (13) as printed it
+   is decided by the linear-programming solver.** From the initial grid
+   $\eta_x = [0.9, 0.9, 0.001]$ the paper reports $\eta_x^* \approx [0.0669, 0.0669, 0.1899]$
+   (`reproductions/lcss2023_ajeleye.py`, part 5, 49 inputs, the paper's bias, matrices
+   fitted on randomly drawn pairs). Because $\bar w_1 = \bar w_2$, the pairs $l = \bar l$
+   of (13) bind only $\Theta_{i1} + \Theta_{i2}$, and the solver (HiGHS) puts the whole
+   bias weight (about 30 per row at $N = 1331$, 31 to 42 at $N = 125$) into one of the two
+   columns, the same column for every
+   pair of a run; which column depends on the data. With $N = 1331$ it chose column 2 in
+   all 20 pairs and (16) gives $\eta^* = [0.278, 0.0055, 0.529]$; with $N = 125$ it chose
+   column 1 and (16) gives $[0.0045, 0.306, 0.595]$; averaging columns 1 and 2 gives
+   $[0.021, 0.021, 1.77]$. The corrected bias behaves the same way. None is near the
+   printed grid: the paper has square position cells ($\eta_1 / \eta_2 = 1$), the fitted
+   matrices give $\eta_1 / \eta_2 \approx 50$ or $1/68$, and only an artificial average of
+   the two columns gives square ones (with $\eta_3 / \eta_1$ of 52 to 84 against the
+   paper's 2.84). So the
+   matrices behind the paper's (16) were not those of (13) as printed, consistent with
+   finding 3. The printed $\eta_x^*$ also has a cell volume 4.9 % larger than the initial
+   grid's, while (16) keeps the volume; neither rounding of the printed digits nor whole
+   cell counts explains it.
+5. **Fig. 4 is not consistent with (13)-(14) either.** On the grid
+   $\eta_x = [0.3, 0.3, 0.3]$ the relation $N = (0.3 / \|\hat\eta_x\|)^3$ of the figure
+   holds (8 samples at $\hat\eta = 0.15$, about $10^5$ at 0.006). But program (13) gives
+   mean reach radii of 5.2 to 7.3 in every coordinate for $\hat\eta$ from 0.06 to 0.15
+   (part 6, 20 random pairs each), so the reach box never fits in $X$ and every pair is
+   disabled (no transition), while the figure shows about $2.7 \cdot 10^7$ to
+   $7.7 \cdot 10^7$ transitions in that range. This holds for every pair, not only the drawn
+   ones: with $r_j = 0.15 \ge 4 \bar w_j \tau$, the radius
+   $\chi_i = \sum_j \Theta_{ij}(r_j + \bar w_j\tau) \ge 5(\Theta\bar w\tau)_i \ge
+   5\varrho_i \ge 20 L_w \|\bar w\|_\infty = 3.63$, more than the half-extent 3.52 of $X$
+   in $x_3$, at any sub-cell size and for both biases. Counting the boxes on an unbounded
+   grid gives $5.6 \cdot 10^{10}$ to $1.5 \cdot 10^{11}$. The figure's times (700 to 1,400 s for the whole abstraction with
+   up to $10^5$ samples per pair) are also out of reach for (13), which has $N(N+1)/2$
+   constraints per row and pair (about $5 \cdot 10^9$ at $N = 10^5$). Only the trends can
+   be compared: fewer samples as the sub-cells grow holds by construction ($N = k^3$), and
+   more transitions as they grow is seen only in the unbounded count.
+
 ## ddma's corrected variant (new, reviewed: R-0027)
 
 `bias="corrected"` (the default) avoids Lemma 1. Let $d$ bound $|x - x_l|$ for $x$ in the
@@ -207,6 +277,17 @@ Problems found in the source; each is also logged in the project's literature er
 - The abstraction is a variant of Reissig et al.'s construction (local growth bound,
   disturbed centre successor); the source cites Reissig et al.'s theorem without the
   adaptation (see "Abstraction and relation").
+- The optimised grid of Sec. IV and Fig. 4 are not reproduced with (13)-(14) as printed
+  (findings 4 and 5); the optimised grid depends on which minimiser of (13) the solver
+  returns, and its printed cell volume differs from the initial grid's by 4.9 %.
+- Minor: Eq. (16) and Alg. 1 as printed fit neither reading of $\eta_x$ together: under
+  the side reading (which (16) fits) Alg. 1's $\chi(\eta_x)$ would give $A = I + 2\Theta$,
+  and under the half-width reading (which Alg. 1 fits) (16) would need
+  $p = \Theta\bar w\tau$. Eq. (16) is Weber et al.'s eq. (2) carried over.
+- Minor: in Eq. (16) the first term of the bracket, $2\vartheta_1^j\bar\lambda\tau$, is a
+  vector without the index $i$ that the product needs (read as its $i$-th entry). Thm. 3's
+  proof is omitted; Weber et al., Thm. V.1 and the proof of Thm. V.4 cover it (see
+  "Grid optimisation").
 - Program (13) need not have a unique minimiser. The constraints of the pairs $l = \bar l$
   bound only a weighted sum of each row of $\vartheta_1$ from below (weights $\bar w \tau$, a
   plain row sum when the disturbance bounds are equal), and when they are the active ones
@@ -246,7 +327,20 @@ the safety operator, Tabuada 2009, Thm. 6.6, refined through the cells by Reissi
 associated with the concrete one [elementary]). Continuous-time entries are compared through
 their sampled system (comparison guide).
 
-No shipped entry runs it yet. The method needs a disturbance ($\bar w \tau > 0$, else
+For the `reach_avoid` task, `ddma.symbolic.growth_bound.reach` (corrected bias, shared
+grid of the reach methods) and `ddma.symbolic.growth_bound.reach.optimised_grid`: the same
+method on a grid with the shared grid's cell volume and the aspect ratio of (16), each width
+within a factor `shape_ratio_bound` (default 2) of the shared width, with the matrices
+fitted on `shape_pairs` (default 64) random pairs of the shared grid (ddma's estimate of the
+sum over all pairs) and the same rounding as `ddma.cell_shape.flow_bound`. On
+`vehicle_reach_course` (shared grid 12 x 12 x 10 with centres on the bounds, 25 inputs,
+2026-12-09) it chose 23 x 7 x 9 cells and predicted fewer transitions, but as on the shared
+grid no (cell, input) pair is enabled (mean reach radius 15 to 20 per coordinate, against 32
+to 34 on the shared grid; $X$ is 3 x 3 x 4), so both runs win only target cells (2.9 % and 0.7 % of the cells, start not won). The
+entry's disturbance acts on $x_1$ only, and the infinity-norm constants put it into every
+coordinate's bias (see below), so the grid shape cannot help there.
+
+No shipped entry runs the `invariant_set` method yet. The method needs a disturbance ($\bar w \tau > 0$, else
 the pairs $l = \bar l$ are infeasible) and room: those pairs force
 $\Theta\bar w\tau \ge \varrho$, so the reach radius is at least $\varrho$ in every
 coordinate, with $\varrho \ge 4 L_w \|\bar w\|_\infty$ for the corrected bias and the
@@ -260,12 +354,15 @@ entry is not yet compared by any method, since its safe set is unbounded in $h$.
 whole disturbance into every coordinate's bias; componentwise constants would shrink the
 bias of coordinates the disturbance does not enter (not in the source; not implemented).
 
-## Not yet in ddma
-
-Grid optimisation (16); the vehicle of the case study as a benchmark entry and a
-reach-avoid task in the harness; Fig. 2.
-
 ## Not yet reproduced
 
-Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
-[reproduction report](../guides/reproduction.md): Table I (inconsistent with Eqs. (13)-(14) as printed, finding 3); Fig. 2 (closed loop in the maze) and Fig. 4 (time, samples and transitions against the sub-cell size), which need the grid optimisation (16) and the vehicle maze task.
+Table I (finding 3), the optimised grid of Sec. IV (finding 4), Fig. 4 apart from its
+sample counts (finding 5), and Fig. 2. The case study is the entry `vehicle_reach_ajeleye`
+(maze of the SCOTS vehicle example), but with (13)-(14) the reach boxes on the paper's
+optimised grid are wide: on one sampled cell (part 2 of the script, $N = 512$) the reach
+radius is 1.75, 1.73, 1.69 with the paper's bias and 1.63, 1.61, 1.58 with the corrected
+one, about three times the width of the target $[9, 9.51] \times [0, 0.51]$, and the full maze
+run with the corrected bias (2026-12-08, ddma's own grids) won no state outside the target.
+All four are in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md), with the reason and what would unblock
+them.

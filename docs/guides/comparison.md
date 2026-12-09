@@ -87,6 +87,10 @@ in the method (a design of ddma for a fair head-to-head, no source):
 
 - `ddma.symbolic.growth_bound.reach`: Ajeleye et al. 2023 (corrected bias), $3^{n_x}$
   uniform sub-cell points per (cell, input), simulator track;
+- `ddma.symbolic.growth_bound.reach.optimised_grid`: the same on a grid with the shared
+  grid's cell volume and the aspect ratio of the paper's grid optimisation, Eq. (16)
+  (matrices fitted on `shape_pairs` random pairs of the shared grid; widths within a factor
+  `shape_ratio_bound` of the shared ones), so its grid differs from the reference's;
 - `ddma.symbolic.scenario_growth.reach`: Kazemi et al. 2024 (corrected variant, constant
   bound), $N$ i.i.d. samples of $(x, w)$ per pair with the disturbance set by the method
   (`simulate(x, u, w)`), confidence $1 - \beta$ over the whole abstraction;

@@ -83,6 +83,7 @@ LABELS: dict[str, str] = {
     "ddma.symbolic.bounded_derivatives.estimated.reach": "Bounded derivatives, estimated",
     "ddma.symbolic.scenario_growth.reach": "Kazemi et al. (corrected)",
     "ddma.symbolic.growth_bound.reach": "Ajeleye et al. (corrected)",
+    "ddma.symbolic.growth_bound.reach.optimised_grid": "Ajeleye et al. (corrected, grid (16))",
     "ddma.symbolic.bounded_derivatives": "Bounded derivatives, known",
     "ddma.symbolic.bounded_derivatives.estimated": "Bounded derivatives, estimated",
     "ddma.symbolic.growth_bound": "Ajeleye et al. (corrected)",
