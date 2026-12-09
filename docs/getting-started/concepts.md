@@ -200,6 +200,9 @@ own symbol is given in the last column.
 | $p \in P$, $U_p$ | input cell | thesis | |
 | $q(x)$ | cell containing $x$ (quantizer) | | {meth}`RectangularPartition.locate <ddma.RectangularPartition.locate>` |
 | $\eta_x$, $\eta_u$ | cell sizes (state, input) | Pola and Tabuada 2009 ($\eta$, $\mu$) | |
+| $\eta_l = 2^{l-1}\underline{\eta}$ | cell size of layer $l = 1, \dots, L$ (layer 1 finest) | Hsu et al. 2018 (lazy), Sec. 2.3 | {meth}`PartitionHierarchy.dyadic <ddma.core.PartitionHierarchy.dyadic>` (layer index $k = l - 1$) |
+| $\hat R_{ll'}$ | cells of layer $l$ that meet a cell of layer $l'$ | Hsu et al. 2018 (lazy), eq. (6) | {func}`~ddma.core.cell_overlaps`, {meth}`PartitionHierarchy.related <ddma.core.PartitionHierarchy.related>` |
+| $\Gamma^{\downarrow}_{ll'}$, $\Gamma^{\uparrow}_{ll'}$ | a set of cells of layer $l'$ under- / over-approximated in layer $l$ | Hsu et al. 2018 (lazy), eqs. (13), (18) | {meth}`PartitionHierarchy.under <ddma.core.PartitionHierarchy.under>`, {meth}`~ddma.core.PartitionHierarchy.over` |
 | $T = (X, X_0, U, \Delta, Y, H)$ | transition system | Tabuada 2009; thesis | {class}`~ddma.SymbolicAbstraction` (finite case) |
 | $\Delta(x, u) \subseteq X$ | transition map (set of successors) | thesis | {meth}`SymbolicAbstraction.successors <ddma.SymbolicAbstraction.successors>` (finite case) |
 | $\operatorname{enab}(x) = \{u : \Delta(x, u) \ne \emptyset\}$ | enabled inputs | thesis | disabled pair = box leaves the grid |

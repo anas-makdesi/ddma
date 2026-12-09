@@ -534,6 +534,17 @@ Partitions (roadmap M1.3):
 .. autoclass:: ddma.core.FinitePointPartition
    :members: points, n_cells, ndim, covers, index_of, cell, cells_meeting, cell_boxes
 
+Partitions at several resolutions (roadmap M3.2):
+
+.. automodule:: ddma.core.multiresolution
+   :no-members:
+.. autoclass:: ddma.core.AdaptiveBoxPartition
+   :members: from_box, split, n_cells, ndim, depth, root_of, covers, index_of, cell, cell_boxes, cells_meeting, same_as, to_dict
+.. autofunction:: ddma.core.cell_overlaps
+.. autofunction:: ddma.core.refinement_map
+.. autoclass:: ddma.core.PartitionHierarchy
+   :members: dyadic, n_layers, nested, relation, related, under, over, parent, children
+
 Systems:
 
 .. autoclass:: ddma.core.System

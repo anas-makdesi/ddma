@@ -20,6 +20,7 @@ from .bounded_derivatives import (
     scenario_confidence,
 )
 from .core.data import TransitionData
+from .core.multiresolution import AdaptiveBoxPartition, PartitionHierarchy
 from .core.partitions import FinitePointPartition
 from .growth import GrowthMap
 from .invariance import (
@@ -59,6 +60,8 @@ __all__ = [
     "openmp_available",
     "set_num_threads",
     "FinitePointPartition",
+    "AdaptiveBoxPartition",
+    "PartitionHierarchy",
     "RectangularPartition",
     "SymbolicAbstraction",
     "AffineBounds",

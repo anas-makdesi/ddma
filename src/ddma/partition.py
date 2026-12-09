@@ -21,7 +21,13 @@ __all__ = ["RectangularPartition"]
 
 
 class RectangularPartition:
-    """Product partition of the box [lo, hi] into rectangular cells."""
+    """Product partition of the box [lo, hi] into rectangular cells.
+
+    ``cells_are_boxes`` is True: each cell is exactly a half-open box (optional member of
+    :class:`ddma.core.Partition`, used by :func:`ddma.core.cell_overlaps`).
+    """
+
+    cells_are_boxes = True
 
     def __init__(self, edges: Sequence[Iterable[float]]):
         self.edges = [np.asarray(e, dtype=float).copy() for e in edges]
