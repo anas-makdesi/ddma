@@ -47,6 +47,7 @@ from . import (  # noqa: F401
     _incremental,
     _interval_reachability,
     _jacobian_image,
+    _linear_symbolic,
     _mixed_monotone,
     _reach_growth,
     _reach_methods,
