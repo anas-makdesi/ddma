@@ -19,6 +19,35 @@ sets *in progress* with its link when it opens and *done* in the same pull reque
 merges. Pull requests that only reword the plan (such as
 [#14](https://github.com/anas-makdesi/ddma/pull/14) for M1) do not change a status.
 
+### Milestones and waves
+
+Since 7 December 2026 the methods of other authors are taken in seven **waves** from a
+catalogue of abstraction methods (numbers such as #13 below are catalogue numbers). A wave
+groups methods that need the same new machinery: (1) model-based parents of the data-driven
+methods ddma already had, (2) cheap continuous abstractions and successor oracles,
+(3) simulation functions and approximate bisimulation, (4) scaling methods, (5) linear,
+piecewise-affine and descriptor systems, (6) stochastic methods, (7) the remaining
+data-driven methods. Waves set the **order of work**; milestones say **what the core
+can do** when they are done. Every wave method therefore has an item in the milestone whose
+machinery it uses (most finite abstractions in M2, relations without cells in M5, polytope
+methods in M3, stochastic methods in M4); the table [Waves](#waves) maps one to the other,
+and [Pull requests by item](#pull-requests-by-item) lists every merged pull request from
+#40 on with its item.
+
+### Where we are (10 December 2026)
+
+| Milestone | State | Waves in it |
+|---|---|---|
+| M0 Foundations | done; follow-ups mostly done | — |
+| M1 Core records and contracts | done (MATLAB help-text names left) | — |
+| M2 External methods, deterministic | 15 of 22 items done (M2.1, M2.3, M2.6 to M2.17, M2.22); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5), wave 7 | waves 1 to 4, 7 |
+| MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
+| M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) and the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)); next: polytopes (M3.1b), then wave 5 | wave 4 (partition core), wave 5 |
+| M4 Stochastic systems | not started | wave 6 |
+| M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
+| M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
+| Long-term targets | not started; kept open by every design choice | — |
+
 ## Principles
 
 - **Build concrete, test, then generalize.** A concept enters the core only together with
@@ -55,6 +84,57 @@ Every item below is done only when its pull request has:
      added to the comparison page;
    - a record of the **guarantee** the method gives and the **relation** it establishes,
      once those records exist (`M1.1`).
+
+## Waves
+
+The order in which methods are taken. Status and pull requests are in each milestone's table.
+Waves 1 to 4 are done except the rest of the partition core; wave 5 starts with polytopes
+(M3.1b) and wave 6 with Markov systems and interval MDPs (M4.2, M4.3). Methods found later
+join the wave whose machinery they need.
+
+| Wave | # | Method | Item | Status |
+|---|---|---|---|---|
+| 1 Parents | 13 | Reissig, Weber, Rungger 2017, growth bounds | M2.6 | done |
+| 1 Parents | 15 | Coogan, Arcak 2015, mixed-monotone | M2.7 | done |
+| 1 Parents | 16 | Bounded derivatives, model track (thesis Ch. 3) | M2.8 | done |
+| 2 Cheap continuous | 7 | Embedding systems (immrax) | M5.7 | done |
+| 2 Cheap continuous | 3 | Balanced truncation with error bound | M5.8 | done |
+| 2 Cheap continuous | 18 | Interval reachability successors (TIRA) | M2.9 | done |
+| 2 Cheap continuous | 17 | Set-based reachability successors (CORA, JuliaReach) | M2.10 | done |
+| 3 Approximate bisimulation | 1 | Girard, Pappas 2007 | M5.6 | done |
+| 3 Approximate bisimulation | 2 | Girard, Pappas 2009, hierarchical control | M5.1 | done |
+| 3 Approximate bisimulation | 19 | Pola, Girard, Tabuada 2008 | M2.11 | done |
+| 3 Approximate bisimulation | 20 | Pola, Tabuada 2009 | M2.12 | done |
+| 3 Approximate bisimulation | 21 | Girard, Pola, Tabuada 2010, switched | M2.13 | done |
+| 3 Approximate bisimulation | 22 | Zamani, Pola, Mazo, Tabuada 2012 | M2.14 | done |
+| 3 Approximate bisimulation | 6 | Zamani, Arcak 2018, compositional | M5.9 | done |
+| 4 Scaling | — | Partition core (adaptive cells, layers) | M3.2 | in progress |
+| 4 Scaling | 26 | Hsu et al. 2018, multi-layered | M2.15 | done |
+| 4 Scaling | 14 | Weber, Rungger, Reissig 2017, cell shapes | M2.16 | done |
+| 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
+| 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | planned |
+| 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | planned |
+| 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | planned |
+| 5 Linear, PWA, DAE | 23 | Tabuada, Pappas 2006 | M3.4 | planned |
+| 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | planned |
+| 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | planned |
+| 5 Linear, PWA, DAE | 12 | Alanwar et al. 2023 (compared with wave 5) | M3.3 | planned |
+| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | planned |
+| 6 Stochastic | 29 | Soudjani, Abate 2013 | M4.6 | planned |
+| 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | planned |
+| 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | planned |
+| 6 Stochastic | 33 | Badings et al. 2023 | M4.9 | planned |
+| 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | planned |
+| 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | planned |
+| 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
+| 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | planned |
+| 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | planned |
+| 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | planned |
+| 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | planned |
+| before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
+| before waves | 36 | Kazemi et al. 2024 | M2.3 | done |
+| not yet placed | 37, 38 | Hashimoto et al. 2022; Skovbekk et al. 2025 | M2.5, M4.4 | planned |
+| not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
 
@@ -179,27 +259,47 @@ instances. No computed result changes; every existing call keeps working.
 | M1.5 | **System classes.** Discrete-time and continuous-time state-space systems (with sampling), linear systems, and conversion from python-control (transfer functions through a realization), on the system signature of M1.1: outputs and an output map, an initial set, a time-domain object, and the disturbance and the measurement noise each as a set, a distribution or both. Dynamics are capabilities (point evaluation, set-valued successors, finite transitions), and sets need no box hull. A known system can produce data and can be abstracted from its model. The `Benchmark` record of M0.3 switches to these classes; its `System` and `Box` are provisional until then. | Two instances of a system: one known from a model, one known only from data, abstracted by the same code. | done: system classes [#28](https://github.com/anas-makdesi/ddma/pull/28) (done-when test passes); benchmark records on the core classes [#29](https://github.com/anas-makdesi/ddma/pull/29) |
 | M1.6 | **Names in code.** The keywords for derivative bounds, the disturbance and the data target follow the M0.2 notation, with the old names kept as deprecated aliases for at least one minor release. | No test or example changes its output; deprecation warnings are tested. | done for Python [#30](https://github.com/anas-makdesi/ddma/pull/30); MATLAB struct fields done [#37](https://github.com/anas-makdesi/ddma/pull/37); MATLAB help-text argument names are a follow-up (below) |
 
-## M2: First external methods (deterministic)
+## M2: External methods (deterministic and data-driven finite abstractions)
 
-Goal: the first methods of other authors, each reproduced from its paper and compared with
-ddma's own. Order, chosen so that each method brings at most one new kind of machinery:
+Goal: methods of other authors, each reproduced from its paper and compared with
+ddma's own. M2.1 to M2.5 were the first order, chosen so that each method brings at most one
+new kind of machinery; M2.6 onwards are the finite-abstraction methods of waves 1 to 4 and 7,
+in wave order. MATLAB parity of each method is tracked on the [parity](PARITY.md) page.
 
 | Item | Pull request | Why here | Status |
 |---|---|---|---|
-| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | Python part done [#50](https://github.com/anas-makdesi/ddma/pull/50); registered in the harness (simulator track, sampled continuous-time entries) in the follow-up PR; open: MATLAB, grid optimisation (16), a shipped benchmark it runs on (follow-ups below) |
-| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done with M2.1's registration (`access="simulator"`, `view.simulate(x, u)`); a core-level query interface (budget of queries, MATLAB) open |
-| M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | planned |
+| M2.1 | **Ajeleye, Lavaei, Zamani (L-CSS 2023)**: growth bounds from samples with Lipschitz bounds, deterministic guarantee. | Closest relative of `GrowthMap`; uses M1.2 and M1.3, and its experiments sample per cell, so the sampling interface (M2.2) lands before or with it. The cleanest first test of the method template, the reproduction rule and the comparison harness. | done: Python [#50](https://github.com/anas-makdesi/ddma/pull/50), harness registration [#55](https://github.com/anas-makdesi/ddma/pull/55), MATLAB [#53](https://github.com/anas-makdesi/ddma/pull/53), corrected bias R-0027 [#58](https://github.com/anas-makdesi/ddma/pull/58), exact constraints [#62](https://github.com/anas-makdesi/ddma/pull/62), maze benchmark and reach-avoid task [#56](https://github.com/anas-makdesi/ddma/pull/56), [#61](https://github.com/anas-makdesi/ddma/pull/61), grid optimisation (16) [#107](https://github.com/anas-makdesi/ddma/pull/107); Table I and Figs. 2 and 4 are in REPRODUCTION.md, "Not yet reproduced" |
+| M2.2 | **Sampling interface.** Methods that choose their own samples (per cell and input) take a system instead of a fixed data set. | Needed by M2.3 and already used by M2.1's experiments. | harness part done [#55](https://github.com/anas-makdesi/ddma/pull/55) (`access="simulator"`, `view.simulate(x, u)`); a core-level query interface (budget of queries, MATLAB) open |
+| M2.3 | **Kazemi, Majumdar, Salamati, Soudjani, Wooding (NAHS 2024)**: scenario growth bounds with confidence $1-\beta$. | The first guarantee with a confidence level and an estimated quantity, which M1.1 must represent. Needs a linear-programming solver in both languages (decision in the thread). | Python done [#54](https://github.com/anas-makdesi/ddma/pull/54); corrected variant with a reviewed proof (R-0028) [#57](https://github.com/anas-makdesi/ddma/pull/57), [#59](https://github.com/anas-makdesi/ddma/pull/59); MATLAB open; Tables I to IV in REPRODUCTION.md, "Not yet reproduced" |
 | M2.4 | **Gaussian-process regression** in ddma (posterior mean and a deterministic error bound), with MATLAB parity, without a heavy dependency. | Shared by M2.5 and M4.4. | planned |
 | M2.5 | **Hashimoto, Saoud, Kishida, Ushio, Dimarogonas (Automatica 2022)**: Gaussian-process symbolic abstraction with deterministic bounds. | Fits ddma's data model with a known part $g$; adds a learned model class that is not on a grid. | planned |
+| M2.6 | **Reissig, Weber, Rungger (TAC 2017)**: growth-bound abstraction on a grid, feedback refinement. Wave 1, #13. | Model-based parent of M2.1 and M2.3, so the price of data can be measured. | done [#67](https://github.com/anas-makdesi/ddma/pull/67); SCOTS cross-check [#106](https://github.com/anas-makdesi/ddma/pull/106); patrol problem waits for MS.6 |
+| M2.7 | **Coogan, Arcak (HSCC 2015)**: mixed-monotone abstraction, two evaluations per cell. Wave 1, #15. | Model-based parent of ddma's monotone data models. | done [#68](https://github.com/anas-makdesi/ddma/pull/68); traffic controller of Sec. 5.2 reproduced [#109](https://github.com/anas-makdesi/ddma/pull/109) |
+| M2.8 | **Bounded-derivative abstraction of a known system** (Makdesi thesis 2023, Ch. 3; TAC 2024): the model track as a method of its own. Wave 1, #16. | Model-based parent of ddma's data models. | done [#69](https://github.com/anas-makdesi/ddma/pull/69), [#70](https://github.com/anas-makdesi/ddma/pull/70); Jacobian bounds for `dcdc_boost` and finite inputs [#95](https://github.com/anas-makdesi/ddma/pull/95) |
+| M2.9 | **Successors from interval reachability** (Harapanahalli, Jafarpour, Coogan 2024; Meyer, Devonport, Arcak 2021; TIRA). Wave 2, #18. | Successor oracles reuse the grid kernel with another reachability tool. | done [#78](https://github.com/anas-makdesi/ddma/pull/78); MATLAB [#85](https://github.com/anas-makdesi/ddma/pull/85) |
+| M2.10 | **Successors from set-based reachability** (CORA, JuliaReach). Wave 2, #17. | As M2.9, with outside tools and zonotopes. | done [#83](https://github.com/anas-makdesi/ddma/pull/83); zonotope transitions [#88](https://github.com/anas-makdesi/ddma/pull/88); grid-free verifiers [#89](https://github.com/anas-makdesi/ddma/pull/89) |
+| M2.11 | **Pola, Girard, Tabuada (Automatica 2008)**: symbolic models of incrementally stable systems. Wave 3, #19. | First finite abstraction with an approximate bisimulation. | done [#92](https://github.com/anas-makdesi/ddma/pull/92) |
+| M2.12 | **Pola, Tabuada (SICON 2009)**: alternating approximate bisimulation with disturbances. Wave 3, #20. | Adds disturbances to M2.11. | done [#93](https://github.com/anas-makdesi/ddma/pull/93) |
+| M2.13 | **Girard, Pola, Tabuada (TAC 2010)**: switched systems. Wave 3, #21. | First switched systems (M6). | done [#94](https://github.com/anas-makdesi/ddma/pull/94) |
+| M2.14 | **Zamani, Pola, Mazo, Tabuada (TAC 2012)**: symbolic models without stability assumptions. Wave 3, #22. | Drops the stability assumption of M2.11. | done [#96](https://github.com/anas-makdesi/ddma/pull/96) |
+| M2.15 | **Hsu, Majumdar, Mallik, Schmuck (2018)**: multi-layered and lazy synthesis. Wave 4, #26. | Needs the partition core of M3.2. | done [#99](https://github.com/anas-makdesi/ddma/pull/99) |
+| M2.16 | **Weber, Rungger, Reissig (TAC 2017)**: optimized cell shapes. Wave 4, #14. | Changes the grid, not the relation. | done [#100](https://github.com/anas-makdesi/ddma/pull/100) |
+| M2.17 | **Ivanova, Saoud, Girard (2022)**: lazy synthesis for monotone systems. Wave 4, #27. | On-demand successors for monotone systems. | done [#101](https://github.com/anas-makdesi/ddma/pull/101) |
+| M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | planned |
+| M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | planned |
+| M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven child of M2.6; relation to be confirmed from the full text. | planned |
+| M2.21 | **Banse et al. (L4DC 2023)**: memory-dependent abstractions from output trajectories. Wave 7, #42. | Data-driven, no model-based parent; relation to be confirmed. | planned |
+| M2.22 | **Other estimators of Jacobian, Lipschitz and disturbance bounds** from data, each with its stated confidence. Not a wave item. | Inputs of M2.1, M2.3 and the data models; measures where the price of data comes from. | done [#71](https://github.com/anas-makdesi/ddma/pull/71), [#82](https://github.com/anas-makdesi/ddma/pull/82) |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
 
 Follow-ups of M2.1's harness registration:
 
-- **A shipped benchmark for the growth-bound method.** Its own case study (the vehicle of
+- **A shipped benchmark for the growth-bound method.** Done: the vehicle maze entries
+  [#56](https://github.com/anas-makdesi/ddma/pull/56) and the reach-avoid task [#61](https://github.com/anas-makdesi/ddma/pull/61). Its own case study (the vehicle of
   Reissig et al. 2017, Sec. IX-A, with the target and obstacles of Ajeleye et al. 2023,
-  Fig. 2) needs a benchmark entry (obstacle coordinates are only drawn in both papers) and
+  Fig. 2) needed a benchmark entry (obstacle coordinates are only drawn in both papers) and
   a reach-avoid task in the harness. The vehicle-following entry `vehicle_ct_saoud` has flow
   bounds, but its safe set is unbounded in the distance; how to bound it is a modelling
   question for the maintainer (with $h \le 70$ as a hard bound even a fine model-based
@@ -230,11 +330,11 @@ parallel with the remaining M2 methods.
 | Item | Pull request | Done when | Status |
 |---|---|---|---|
 | MS.1 | **Specification records.** Propositions as named sets, LTL formulas, automaton records (finite, Büchi, parity) with a reader for the HOA automaton format in both languages, the conservative cell labelling and the partly-inside region, and a docs math page with the specification classes and their sources. | Safety and reach-avoid written as specifications give exactly today's results on every test and reproduction; the labelling argument is on the math page. | done [#65](https://github.com/anas-makdesi/ddma/pull/65) |
-| MS.2 | **Product and finite-automaton games.** Safety and co-safe games on the product of an abstraction and an automaton, in the C++ core (the box kernel run once per automaton state); controllers that remember the automaton state; guarantees with their sources. Needs MS.1. | Belta et al. 2017, Example 5.11 reproduced as a test; MATLAB gives the same winning sets. | planned |
+| MS.2 | **Product and finite-automaton games.** Safety and co-safe games on the product of an abstraction and an automaton, in the C++ core (the box kernel run once per automaton state); controllers that remember the automaton state; guarantees with their sources. Needs MS.1. | Belta et al. 2017, Example 5.11 reproduced as a test; MATLAB gives the same winning sets. | in progress: product synthesis with any deterministic automaton, in Python [#109](https://github.com/anas-makdesi/ddma/pull/109); solver speed-ups [#110](https://github.com/anas-makdesi/ddma/pull/110); left: C++ core, MATLAB, the Example 5.11 test |
 | MS.3 | **Transfer by relation kind.** Each relation kind states, per side, which specification classes its controllers transfer; synthesis refuses or reports "not applicable" with the reason; controllers with memory refine through ddma's cells and through feedback refinement relations. Needs MS.2; ddma's own cells beyond reach-avoid rest on R-0029 (new, unproven until its proof is written and reviewed). | Each refusal tested; a co-safe controller on a growth-bound abstraction refines and passes a closed-loop check. | planned |
-| MS.4 | **Spot adapter and stored automata.** Formulas to deterministic automata through Spot as an optional outside program; benchmark automata stored as HOA files with their formula and Spot version. Needs MS.1. | The unicycle task's automaton is generated, stored and read in both languages; ddma runs without Spot installed. | planned |
+| MS.4 | **Spot adapter and stored automata.** Formulas to deterministic automata through Spot as an optional outside program; benchmark automata stored as HOA files with their formula and Spot version. Needs MS.1. | The unicycle task's automaton is generated, stored and read in both languages; ddma runs without Spot installed. | in progress: stored HOA automata and a Spot cross-check in CI [#109](https://github.com/anas-makdesi/ddma/pull/109); left: the adapter that calls Spot, MATLAB |
 | MS.5 | **Synthesis task in the comparison.** Winning share on the common region, specification enforced, closed-loop check as the soundness gate, synthesis time as a soft criterion; builds on the reach-avoid task. Needs MS.3 and MS.4; changes outputs, so a sample table goes to the maintainer first. | ddma's abstraction and a growth-bound abstraction compared on at least two specification benchmarks; the table is generated in CI. | planned |
-| MS.6 | **Büchi, then parity games** for full LTL, cross-checked against Spot in tests. Needs MS.2 (and MS.4 for the cross-check). | Reissig et al. 2017, Sec. IX-A (patrolling the maze, entry `vehicle_patrol_reissig`) reproduced within a stated tolerance. | planned |
+| MS.6 | **Büchi, then parity games** for full LTL, cross-checked against Spot in tests. Needs MS.2 (and MS.4 for the cross-check). | Reissig et al. 2017, Sec. IX-A (patrolling the maze, entry `vehicle_patrol_reissig`) reproduced within a stated tolerance. | in progress: Büchi, Rabin, Streett and parity games by one Emerson-Lei solver [#109](https://github.com/anas-makdesi/ddma/pull/109), checked against Oink [#110](https://github.com/anas-makdesi/ddma/pull/110); left: the patrol reproduction (next) |
 
 Later, outside MS: M4.3 extends the product to interval MDPs. Adapters for abstraction
 toolboxes (SCOTS, IMPaCT, or CORA as a one-step successor computation) arrive one at a
@@ -244,9 +344,13 @@ time, when a reproduction needs them.
 
 | Item | Pull request | Done when | Status |
 |---|---|---|---|
-| M3.1 | **Set protocol** with two instances, boxes and zonotopes, on the core set protocol of M1.1 (`contains` only, with optional capabilities); a box hull is one such capability, used by the existing kernels where a set has it, not a requirement on every set. | Box results unchanged; zonotope operations tested against exact cases. | planned |
-| M3.2 | **Second partition**: a non-uniform or adaptive partition on the partition protocol of M1.3 (`ddma.core.Partition`); the cell-membership witness, `FiniteSystem` and `SymbolicAbstraction` then use the protocol instead of `RectangularPartition`. | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | in progress: core part [#97](https://github.com/anas-makdesi/ddma/pull/97) (`AdaptiveBoxPartition`, `PartitionHierarchy` for the layers of Hsu et al.); left: grid abstractions over any box-cell partition, the CCTA reproduction |
+| M3.1 | **Set protocol** with two instances, boxes and zonotopes, on the core set protocol of M1.1 (`contains` only, with optional capabilities); a box hull is one such capability, used by the existing kernels where a set has it, not a requirement on every set. | Box results unchanged; zonotope operations tested against exact cases. | in progress: `Zonotope` in the core with a box-meeting test [#88](https://github.com/anas-makdesi/ddma/pull/88) (tested against linear programs); left: MATLAB |
+| M3.2 | **Second partition**: a non-uniform or adaptive partition on the partition protocol of M1.3 (`ddma.core.Partition`); the cell-membership witness, `FiniteSystem` and `SymbolicAbstraction` then use the protocol instead of `RectangularPartition`. | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | in progress: core part [#97](https://github.com/anas-makdesi/ddma/pull/97) (`AdaptiveBoxPartition`, `PartitionHierarchy` for the layers of Hsu et al.); left: grid abstractions over any box-cell partition, the CCTA reproduction. Wave 4 (M2.15 to M2.17) builds on it |
+| M3.1b | **Polytopes** as a third set instance (intersection, affine image, both representations), on the set protocol of M3.1; needed by wave 5. | Polytope operations tested against exact cases; box and zonotope results unchanged. | planned |
 | M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. | planned |
+| M3.4 | **Tabuada, Pappas (TAC 2006)**: finite bisimulation quotients of controllable linear systems. Wave 5, #23. | Paper results reproduced; compared with M2.11 on linear benchmarks. | planned |
+| M3.5 | **Kloetzer, Belta (TAC 2008)**: polytopic partitions and control to facets for affine systems. Wave 5, #24. | Paper results reproduced; relation stated from the full text. | planned |
+| M3.6 | **Yordanov et al. (TAC 2012)**: piecewise-affine systems with iterative refinement. Wave 5, #25. | Paper results reproduced; relation stated from the full text. | planned |
 
 ## M4: Stochastic systems and interval MDPs
 
@@ -256,17 +360,29 @@ time, when a reproduction needs them.
 | M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. | planned |
 | M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | planned |
 | M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. | planned |
-| M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
+| M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. Wave 6, #9. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
+| M4.6 | **Soudjani, Abate (SIADS 2013)**: Markov-chain abstraction by gridding with an explicit error. Wave 6, #29; AMYTISS as cross-check. | Paper results reproduced; error bound checked against the source. | planned |
+| M4.7 | **Lahijanian, Andersson, Belta (TAC 2015)**: interval MDP abstraction. Wave 6, #30; IMPaCT or IntervalMDP.jl as cross-check. | Paper results reproduced on M4.3. | planned |
+| M4.8 | **Dutreix, Coogan (TAC 2021)**: interval Markov chains for mixed-monotone systems. Wave 6, #31. | Paper results reproduced; compared with M2.7. | planned |
+| M4.9 | **Badings et al. (2023)**: scenario interval MDPs for unknown noise. Wave 6, #33. | Paper results reproduced with the stated confidence. | planned |
+| M4.10 | **Julius, Pappas (TAC 2009)**: stochastic simulation functions. Wave 6, #8. | Error bound of the source reproduced on its example. | planned |
+| M4.11 | **Zamani et al. (2014)**: approximate bisimulation of stochastic systems in moments. Wave 6, #32. | Paper results reproduced. | planned |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
 | Item | Pull request | Done when | Status |
 |---|---|---|---|
-| M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. | Error bound of the source reproduced on its example. | planned |
-| M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. | planned |
-| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | planned |
+| M5.1 | **Simulation functions**: one linear system abstracting another, with an interface (Girard and Pappas 2009). The second instance of a relation, with no cells anywhere. Wave 3, #2. | Error bound of the source reproduced on its example. | done [#91](https://github.com/anas-makdesi/ddma/pull/91) |
+| M5.2 | **Hierarchical control with monotone embeddings** (Makdesi, Zamani, Jafarpour, manuscript) on top of M5.1. | Manuscript results reproduced. | planned (M5.1 and M5.7, which it builds on, are done) |
+| M5.3 | **Complete abstractions** (Saoud et al. 2026): a pair of upper and lower abstractions that can also prove that no controller exists. Catalogue #28. | Paper results reproduced; the pair is one `Abstraction` with a completeness guarantee. | planned |
 | M5.4 | **Composition of relations**: chains such as true system, data model, finite abstraction, with the guarantee of the chain computed from its links, each rule cited. | The existing pipeline reports its chain; one chain mixes an approximate and an exact link. | planned |
 | M5.5 | **Layout.** External methods live in `ddma.methods` (one module per paper), and the remaining core classes at the top level (models, `SymbolicAbstraction`, `Controller`) move into `ddma.core` (which exists since M1.1), with deprecated aliases for every moved name. | No user-visible break within one minor release. | planned |
+| M5.6 | **Girard, Pappas (Automatica 2007)**: approximate bisimulation of constrained linear systems, with the certificate machinery (semidefinite programs) shared by wave 3. Wave 3, #1. | Paper examples reproduced. | done [#90](https://github.com/anas-makdesi/ddma/pull/90); own-data reproduction [#108](https://github.com/anas-makdesi/ddma/pull/108) |
+| M5.7 | **Embedding systems from inclusion functions** (Harapanahalli, Jafarpour, Coogan 2024, immrax), and on the data side the monotone embeddings of Makdesi, Zamani, Jafarpour (#11). Wave 2, #7. | immrax examples reproduced; data side compared. | done [#72](https://github.com/anas-makdesi/ddma/pull/72); MATLAB [#86](https://github.com/anas-makdesi/ddma/pull/86); embeddings paper chain [#105](https://github.com/anas-makdesi/ddma/pull/105); #11 in part |
+| M5.8 | **Balanced truncation as an abstraction** with an a-priori peak error bound (Antoulas 2005; Tran et al. 2017), and control through the reduced model. Wave 2, #3. | Source bounds reproduced; reduced model compared on the model-reduction track. | done [#73](https://github.com/anas-makdesi/ddma/pull/73), [#75](https://github.com/anas-makdesi/ddma/pull/75); MATLAB [#74](https://github.com/anas-makdesi/ddma/pull/74), [#87](https://github.com/anas-makdesi/ddma/pull/87); model-reduction track [#76](https://github.com/anas-makdesi/ddma/pull/76), [#79](https://github.com/anas-makdesi/ddma/pull/79), [#84](https://github.com/anas-makdesi/ddma/pull/84) |
+| M5.9 | **Zamani, Arcak (TCNS 2018)**: compositional abstraction of networks with storage functions. Wave 3, #6 (also M6, compositional). | Paper example reproduced. | done [#98](https://github.com/anas-makdesi/ddma/pull/98) |
+| M5.10 | **van der Schaft (2004)**: exact bisimulation of continuous linear systems. Wave 5, #4. | Quotient computed for the source's examples. | planned |
+| M5.11 | **Megawati, van der Schaft (2018)**: bisimulation of linear differential-algebraic systems. Wave 5, #5. | Quotient computed for the source's examples. | planned |
 
 ## M6: Breadth
 
@@ -275,7 +391,8 @@ piecewise-affine systems, time-delay systems (augmented state), stochastic diffe
 equations (sampled into Markov systems), neural-network models abstracted to interval MDPs,
 behavioural (Willems) data models of linear systems, and compositional abstraction of
 interconnected systems (small-gain and dissipativity conditions, assume-guarantee
-contracts).
+contracts). Already in through wave 3: switched systems (M2.13, [#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional
+networks with dissipativity conditions (M5.9, [#98](https://github.com/anas-makdesi/ddma/pull/98)).
 
 ## Long-term targets
 
@@ -305,6 +422,53 @@ Work that runs next to the milestones, in its own small pull requests:
   safety filter and of the safe MPC.
 - **Specifications.** Moved into milestone MS (above).
 - **Performance.** Streaming fit with constant memory for any number of samples; adaptive
-  partitions that refine where the specification is decided (with M3.2).
+  partitions that refine where the specification is decided (with M3.2). A profiler for
+  every comparison method is in [#112](https://github.com/anas-makdesi/ddma/pull/112).
+- **Outside tools.** Tools that a reproduction needs are added one per pull request and run
+  outside the process (files) where their licence asks for it: CORA, JuliaReach (M2.10), SCOTS
+  [#106](https://github.com/anas-makdesi/ddma/pull/106), Spot in CI and Oink [#109](https://github.com/anas-makdesi/ddma/pull/109), [#110](https://github.com/anas-makdesi/ddma/pull/110). Still needed include PRISM or Storm,
+  IntervalMDP.jl and IMPaCT (wave 6).
 - **Distribution.** Wheels for macOS 14 on Apple silicon, for musl-based Linux and for
   free-threaded Python.
+
+## Pull requests by item
+
+Every merged pull request from #40 on, with the item it belongs to. Earlier pull requests are
+linked in the M0 and M1 tables.
+
+| Pull requests | Item |
+|---|---|
+| [#40](https://github.com/anas-makdesi/ddma/pull/40), [#42](https://github.com/anas-makdesi/ddma/pull/42), [#43](https://github.com/anas-makdesi/ddma/pull/43), [#44](https://github.com/anas-makdesi/ddma/pull/44), [#45](https://github.com/anas-makdesi/ddma/pull/45), [#46](https://github.com/anas-makdesi/ddma/pull/46), [#47](https://github.com/anas-makdesi/ddma/pull/47), [#49](https://github.com/anas-makdesi/ddma/pull/49), [#52](https://github.com/anas-makdesi/ddma/pull/52) | M0.6 follow-ups from the M1 review (harness soundness, criteria, tracks, complexity) |
+| [#41](https://github.com/anas-makdesi/ddma/pull/41) | M1 review follow-up: core extensibility |
+| [#48](https://github.com/anas-makdesi/ddma/pull/48) | M1 review follow-up: theory labels |
+| [#50](https://github.com/anas-makdesi/ddma/pull/50), [#53](https://github.com/anas-makdesi/ddma/pull/53), [#55](https://github.com/anas-makdesi/ddma/pull/55), [#58](https://github.com/anas-makdesi/ddma/pull/58), [#62](https://github.com/anas-makdesi/ddma/pull/62), [#107](https://github.com/anas-makdesi/ddma/pull/107) | M2.1 (and M2.2, harness part, in #55) |
+| [#54](https://github.com/anas-makdesi/ddma/pull/54), [#57](https://github.com/anas-makdesi/ddma/pull/57), [#59](https://github.com/anas-makdesi/ddma/pull/59) | M2.3 |
+| [#56](https://github.com/anas-makdesi/ddma/pull/56), [#60](https://github.com/anas-makdesi/ddma/pull/60), [#61](https://github.com/anas-makdesi/ddma/pull/61), [#64](https://github.com/anas-makdesi/ddma/pull/64), [#66](https://github.com/anas-makdesi/ddma/pull/66) | M0.6: benchmarks, tasks, head-to-head and result store (M2.1 follow-up for #56, #61) |
+| [#63](https://github.com/anas-makdesi/ddma/pull/63) | MS (plan) |
+| [#65](https://github.com/anas-makdesi/ddma/pull/65) | MS.1 |
+| [#67](https://github.com/anas-makdesi/ddma/pull/67) | M2.6 |
+| [#68](https://github.com/anas-makdesi/ddma/pull/68) | M2.7 |
+| [#69](https://github.com/anas-makdesi/ddma/pull/69), [#70](https://github.com/anas-makdesi/ddma/pull/70), [#95](https://github.com/anas-makdesi/ddma/pull/95) | M2.8 |
+| [#71](https://github.com/anas-makdesi/ddma/pull/71), [#82](https://github.com/anas-makdesi/ddma/pull/82) | M2.22 |
+| [#72](https://github.com/anas-makdesi/ddma/pull/72), [#86](https://github.com/anas-makdesi/ddma/pull/86), [#105](https://github.com/anas-makdesi/ddma/pull/105) | M5.7 |
+| [#73](https://github.com/anas-makdesi/ddma/pull/73), [#74](https://github.com/anas-makdesi/ddma/pull/74), [#75](https://github.com/anas-makdesi/ddma/pull/75), [#76](https://github.com/anas-makdesi/ddma/pull/76), [#79](https://github.com/anas-makdesi/ddma/pull/79), [#84](https://github.com/anas-makdesi/ddma/pull/84), [#87](https://github.com/anas-makdesi/ddma/pull/87) | M5.8 |
+| [#77](https://github.com/anas-makdesi/ddma/pull/77), [#80](https://github.com/anas-makdesi/ddma/pull/80), [#81](https://github.com/anas-makdesi/ddma/pull/81) | M1 follow-ups: grid methods give the core `Abstraction` record (MATLAB in #81) |
+| [#78](https://github.com/anas-makdesi/ddma/pull/78), [#85](https://github.com/anas-makdesi/ddma/pull/85) | M2.9 |
+| [#83](https://github.com/anas-makdesi/ddma/pull/83), [#88](https://github.com/anas-makdesi/ddma/pull/88), [#89](https://github.com/anas-makdesi/ddma/pull/89) | M2.10 (and M3.1 for the `Zonotope` of #88) |
+| [#90](https://github.com/anas-makdesi/ddma/pull/90), [#108](https://github.com/anas-makdesi/ddma/pull/108) | M5.6 (#108 also own-data reproductions for M5.8 and M2.9) |
+| [#91](https://github.com/anas-makdesi/ddma/pull/91) | M5.1 |
+| [#92](https://github.com/anas-makdesi/ddma/pull/92) | M2.11 |
+| [#93](https://github.com/anas-makdesi/ddma/pull/93) | M2.12 |
+| [#94](https://github.com/anas-makdesi/ddma/pull/94) | M2.13 |
+| [#96](https://github.com/anas-makdesi/ddma/pull/96) | M2.14 |
+| [#97](https://github.com/anas-makdesi/ddma/pull/97) | M3.2 |
+| [#98](https://github.com/anas-makdesi/ddma/pull/98) | M5.9 |
+| [#99](https://github.com/anas-makdesi/ddma/pull/99) | M2.15 |
+| [#100](https://github.com/anas-makdesi/ddma/pull/100) | M2.16 |
+| [#101](https://github.com/anas-makdesi/ddma/pull/101) | M2.17 |
+| [#103](https://github.com/anas-makdesi/ddma/pull/103) | Reproduction rule: audit of results not yet reproduced |
+| [#104](https://github.com/anas-makdesi/ddma/pull/104) | Reproduction of ddma's own papers (IFAC 2026 cruise control) |
+| [#106](https://github.com/anas-makdesi/ddma/pull/106) | Outside tools: SCOTS (cross-check of M2.6) |
+| [#109](https://github.com/anas-makdesi/ddma/pull/109) | MS.2, MS.4, MS.6 (and M2.7, the traffic controller) |
+| [#110](https://github.com/anas-makdesi/ddma/pull/110) | MS.2, MS.6: solver speed and the Oink cross-check |
+| [#112](https://github.com/anas-makdesi/ddma/pull/112) | Ongoing: performance (profiling) |
