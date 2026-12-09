@@ -150,3 +150,8 @@ station is a single run.
 - No falsification, so no tool decides a violated instance (see above); CORA's `verify`
   (verdict plus falsifying run) would also decide ISS01 at low cost.
 - No MATLAB parity: the MATLAB side could call CORA directly.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): the results of `wetzlinger2023fully` on the ARCH linear instances (CORA's `verify` is not wired in).

@@ -20,7 +20,7 @@ Parameters: :math:`m = 1370` kg,
 Specification: safety of the lower-closed set :math:`v_f \\le 30`, :math:`h \\le -10`.
 Reproduction: ``reproductions/ifac2026_acc_invariant.py`` regenerates the published run
 (Fig. 1) exactly from the author's script (it does not clip the stepped velocities; this
-entry does, see the notes) and shows what is certified (docs/REPRODUCTION.md, note 8).
+entry does, see the notes) and shows what is certified (docs/REPRODUCTION.md, note 9).
 
 Known issue with the published result (found by the author, 2026-12-06): Sections 6 and 6.1
 take the leader's force as the disturbance, writing :math:`[W_l, W_u] = [F_{min}, F_{max}]`
