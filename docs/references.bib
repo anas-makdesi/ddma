@@ -1392,3 +1392,130 @@
   year    = {2023},
   doi     = {10.1109/TAC.2023.3292008}
 }
+
+@inproceedings{friedmann2009pgsolver,
+  title     = {Solving Parity Games in Practice},
+  author    = {Friedmann, Oliver and Lange, Martin},
+  booktitle = {Automated Technology for Verification and Analysis (ATVA 2009)},
+  editor    = {Liu, Zhiming and Ravn, Anders P.},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {5799},
+  pages     = {182--196},
+  publisher = {Springer},
+  year      = {2009},
+  doi       = {10.1007/978-3-642-04761-9_15},
+  note      = {PGSolver; its text format for parity games is the input of Oink. Record checked on researchr 2026-12-09}
+}
+
+@inproceedings{vandijk2018oink,
+  title     = {Oink: An Implementation and Evaluation of Modern Parity Game Solvers},
+  author    = {van Dijk, Tom},
+  booktitle = {Tools and Algorithms for the Construction and Analysis of Systems (TACAS 2018), Part I},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10805},
+  pages     = {291--308},
+  publisher = {Springer},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-89960-2_16},
+  note      = {arXiv:1801.03859; software https://github.com/trolando/oink (Apache-2.0). Record and abstract checked 2026-12-09}
+}
+
+@inproceedings{vandijk2018tangle,
+  title     = {Attracting Tangles to Solve Parity Games},
+  author    = {van Dijk, Tom},
+  booktitle = {Computer Aided Verification (CAV 2018), Part II},
+  editor    = {Chockler, Hana and Weissenbacher, Georg},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10982},
+  pages     = {198--215},
+  publisher = {Springer},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-96142-2_14},
+  note      = {arXiv:1804.01023; tangle learning, reported fastest on large random games. Record checked 2026-12-09}
+}
+
+@inproceedings{vandijk2024knor,
+  title     = {Knor: Reactive Synthesis Using {Oink}},
+  author    = {van Dijk, Tom and van Abbema, Feije and Tomov, Naum},
+  booktitle = {Tools and Algorithms for the Construction and Analysis of Systems (TACAS 2024)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {14570},
+  pages     = {103--122},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-57246-3_7},
+  note      = {Read in the authors' copy https://www.tvandijk.nl/pdf/2024knor.pdf on 2026-12-09}
+}
+
+@inproceedings{fearnley2017parallel,
+  title     = {Efficient Parallel Strategy Improvement for Parity Games},
+  author    = {Fearnley, John},
+  booktitle = {Computer Aided Verification (CAV 2017)},
+  editor    = {Majumdar, Rupak and Kun{\v{c}}ak, Viktor},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {137--154},
+  publisher = {Springer},
+  year      = {2017},
+  doi       = {10.1007/978-3-319-63390-9_8},
+  note      = {arXiv:1705.02313; GPU strategy improvement about 10x over the best CPU version, multi-core CPU no gain. Read 2026-12-09}
+}
+
+@inproceedings{hoffmann2013gpu,
+  title     = {Solving Parity Games on the {GPU}},
+  author    = {Hoffmann, Philipp and Luttenberger, Michael},
+  booktitle = {Automated Technology for Verification and Analysis (ATVA 2013)},
+  editor    = {Van Hung, Dang and Ogawa, Mizuhito},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {8172},
+  pages     = {455--459},
+  publisher = {Springer},
+  year      = {2013},
+  note      = {Record checked on researchr 2026-12-09; the paper itself not read}
+}
+
+@misc{sanchez2018bdd,
+  title        = {A Comparison of {BDD}-Based Parity Game Solvers},
+  author       = {Sanchez, Lisette and Wesselink, Wieger and Willemse, Tim A. C.},
+  year         = {2018},
+  howpublished = {arXiv:1809.03097},
+  note         = {Symbolic (BDD) Zielonka, priority promotion, fixpoint iteration; explicit solvers faster on random games, symbolic ones solve large structured games explicit ones cannot hold in memory. Read 2026-12-09}
+}
+
+@inproceedings{khaled2019sparsity,
+  title     = {Synthesis of Symbolic Controllers: A Parallelized and Sparsity-Aware Approach},
+  author    = {Khaled, Mahmoud and Kim, Eric S. and Arcak, Murat and Zamani, Majid},
+  booktitle = {Tools and Algorithms for the Construction and Analysis of Systems (TACAS 2019), Part II},
+  editor    = {Vojnar, Tom{\'a}{\v{s}} and Zhang, Lijun},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {11428},
+  pages     = {265--281},
+  publisher = {Springer},
+  year      = {2019},
+  doi       = {10.1007/978-3-030-17465-1_15},
+  note      = {Parallel abstraction and fixed points in pFaces; record checked 2026-12-09}
+}
+
+@inproceedings{macoveiciuc2020memory,
+  title     = {Guaranteed Memory Reduction in Synthesis of Correct-by-Design Invariance Controllers},
+  author    = {Macoveiciuc, Eugeniu and Reissig, Gunther},
+  booktitle = {IFAC-PapersOnLine (21st IFAC World Congress)},
+  volume    = {53},
+  number    = {2},
+  pages     = {5561--5566},
+  year      = {2020},
+  doi       = {10.1016/j.ifacol.2020.12.1567},
+  note      = {On-the-fly invariance synthesis; Table 1 (pendulum): 20 MB / 4 s vs SCOTS sparse 460 MB / 5 s. Read in the UniBw repository copy 2026-12-09}
+}
+
+@inproceedings{meyer2018strix,
+  title     = {Strix: Explicit Reactive Synthesis Strikes Back!},
+  author    = {Meyer, Philipp J. and Sickert, Salomon and Luttenberger, Michael},
+  booktitle = {Computer Aided Verification (CAV 2018), Part I},
+  editor    = {Chockler, Hana and Weissenbacher, Georg},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10981},
+  publisher = {Springer},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-96145-3_31},
+  note      = {On-the-fly parity game construction solved in parallel by strategy iteration. Record checked 2026-12-09}
+}
