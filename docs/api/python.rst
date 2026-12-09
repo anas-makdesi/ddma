@@ -380,6 +380,24 @@ R-0047); see :doc:`../methods/hsu2018multilayered`.
 .. autoclass:: ddma.multilayer.MultiLayerController
    :members: hold, verify, cell_entry, winning_fraction, layer_shares, guarantee
 
+Lazy safety synthesis for monotone systems (``ddma.lazy_monotone``)
+-------------------------------------------------------------------
+
+Lazy predecessors on the basis of lower-closed sets, domain with the minimal inputs and
+maximal controller input by input, for a monotone system and a lower-closed safe set
+(Ivanova, Saoud and Girard 2022); see :doc:`../methods/ivanova2022lazy`.
+
+.. automodule:: ddma.lazy_monotone
+   :no-members:
+
+.. autoclass:: ddma.lazy_monotone.MonotoneCornerModel
+   :members: upper_image, successor_box, assumption, guarantee
+.. autoclass:: ddma.lazy_monotone.LazyMonotoneSafety
+   :members: safe_cells, successor_cell, cell_of, maximal, pre, domain, maximal_controller, compact, classical, solve
+.. autoclass:: ddma.lazy_monotone.MonotoneSafetyResult
+   :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee
+.. autofunction:: ddma.lazy_monotone.lazy_monotone_safety
+
 Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
 ---------------------------------------------------------------------------------
 

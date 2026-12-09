@@ -1,0 +1,15 @@
+Sec. 8.2.1, lower-closed specification (v <= 30, d >= 10), Tables 2-5
+ nx  nu  domain    pairs lazy / all    share  all/lazy  (source T_cl^s/T_lm)  lookup / compact  ratio  (source M_cl/M_lm)  same as classical
+ 15  10   51.3 %      2719 /    33750   8.06 %    12.41   ( 15.52)               14718 /    1730   8.51  ( 18.93)           True
+ 31  10   58.8 %     18740 /   297910   6.29 %    15.90   ( 23.19)              157904 /   17512   9.02  ( 20.32)           True
+ 63  10   66.0 %    127056 /  2500470   5.08 %    19.68   ( 30.85)             1501802 /  164937   9.11  ( 21.22)           True
+ 31  20   58.8 %     21753 /   595820   3.65 %    27.39   ( 41.08)              315865 /   17512  18.04  ( 26.64)           True
+ 31  40   58.8 %     27788 /  1191640   2.33 %    42.88   ( 66.67)              631979 /   17512  36.09  ( 39.29)           True
+  share: transitions the lazy algorithms evaluate; compact: one maximal input per
+  state of the domain (the input order is total, Prop. 3 (iii)). The source's
+  ratios are MATLAB run times and sizes in KB (all states stored), not counts.
+Cell rule and grid (15 cells per axis, 10 inputs): domain share
+  cells closed at the upper face (ddma's rule here)   grid v from -dv:  51.3 %
+  cells closed at the upper face (ddma's rule here)   grid v from 0  :   0.0 %
+  cells closed at the lower face (ddma's usual rule)  grid v from -dv:   0.0 %
+  cells closed at the lower face (ddma's usual rule)  grid v from 0  :   0.0 %
