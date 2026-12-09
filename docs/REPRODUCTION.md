@@ -39,11 +39,11 @@ Results of any paper ddma implements (not only the papers above) that are **not*
 
 | Paper | Result not reproduced | Why | What would unblock it | Method page |
 |---|---|---|---|---|
-| Weber, Rungger, Reissig 2017 (TAC) | Sec. VI, double pendulum on a cart: 55.7e9 vs 30.3e9 transitions, 46 % / 51 % / 35 % fewer transitions / time / memory | model parameters are in Graichen, Treuer, Zeitz 2007 (Automatica), not available here; the full run needs 206 GB | the Graichen et al. paper (then a scaled-down grid); a substitute on the aircraft of Reissig et al. 2017 supports the claims | [weber2017optimized](methods/weber2017optimized.md) |
-| Coogan, Arcak 2015 (HSCC) | Rabin-game synthesis on the traffic network (46-state automaton) | ddma has no Rabin games yet | synthesis milestone MS | [coogan2015](methods/coogan2015.md) |
-| Harapanahalli et al. 2024 (immrax) | Sec. 4.1, vehicle with a neural-network controller (Table 2, Fig. 2) | network weights not distributed | the authors' weights | [harapanahalli2024immrax](methods/harapanahalli2024immrax.md) |
-| Kazemi et al. 2024 (NAHS) | Tables I-III (runtimes, winning domains), Figs. 1-10, the refinement of Sec. V, Table IV | SCOTS closed loops and settings not fully stated | the authors' code or settings | [kazemi2024](methods/kazemi2024.md) |
-| Tran et al. 2017 | Table 4 motor-control and helicopter models, SpaceEx runs (Table 5), switched system (Sec. 5) | models not in the benchmark collection; SpaceEx not wired in | the model files; a SpaceEx adapter | [tran2017order](methods/tran2017order.md) |
+| Weber, Rungger, Reissig 2017 (TAC) | Sec. VI, double pendulum on a cart: 55.7e9 vs 30.3e9 transitions, 46 % / 51 % / 35 % fewer transitions / time / memory | model parameters are in Graichen, Treuer, Zeitz 2007 (Automatica), not available here; the full run needs 206 GB | the Graichen et al. paper (then a scaled-down grid); a substitute on the aircraft of Reissig et al. 2017 supports the claims | {doc}`weber2017optimized </methods/weber2017optimized>` |
+| Coogan, Arcak 2015 (HSCC) | Rabin-game synthesis on the traffic network (46-state automaton) | ddma has no Rabin games yet | synthesis milestone MS | {doc}`coogan2015 </methods/coogan2015>` |
+| Harapanahalli et al. 2024 (immrax) | Sec. 4.1, vehicle with a neural-network controller (Table 2, Fig. 2) | network weights not distributed | the authors' weights | {doc}`harapanahalli2024immrax </methods/harapanahalli2024immrax>` |
+| Kazemi et al. 2024 (NAHS) | Tables I-III (runtimes, winning domains), Figs. 1-10, the refinement of Sec. V, Table IV | SCOTS closed loops and settings not fully stated | the authors' code or settings | {doc}`kazemi2024 </methods/kazemi2024>` |
+| Tran et al. 2017 | Table 4 motor-control and helicopter models, SpaceEx runs (Table 5), switched system (Sec. 5) | models not in the benchmark collection; SpaceEx not wired in | the model files; a SpaceEx adapter | {doc}`tran2017order </methods/tran2017order>` |
 
 ## Notes
 
