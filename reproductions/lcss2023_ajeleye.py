@@ -12,20 +12,31 @@ Reproduced here:
 3. Table I: a lower bound on the transitions per (cell, input) that Eq. (14) forces, against
    the average implied by Table I.
 4. Inequality (3) checked on one cell for the paper's bias and the corrected one.
+5. Grid optimisation, Eq. (16) (ddma.growth_bound.optimal_grid): the optimised grid of
+   Sec. IV (eta_x* ~ [0.0669; 0.0669; 0.1899] from the initial eta_x = [0.9; 0.9; 0.001],
+   eta_u = 0.3), with the matrices of program (13) fitted on randomly drawn (cell, input)
+   pairs of the initial grid (the paper fits all of them; about 4.2e7 pairs here).
+   Default: N = 125 samples per pair, 24 pairs; --full: N = 1331 as in the paper, 20 pairs.
+6. Fig. 4: N = (eta_x / eta_hat)^3 against the sub-cell size, and the transitions that
+   program (13) implies on the grid eta_x = [0.3; 0.3; 0.3] (estimated from drawn pairs).
 
 Table I itself (SCOTS, about 10^8 transitions and 40-100 min) and Fig. 2 are not re-run.
 
-Run:  python reproductions/lcss2023_ajeleye.py
+Run:  python reproductions/lcss2023_ajeleye.py [--full]
 """
+
+import sys
 
 import numpy as np
 from common import save
 
+from ddma.cell_shape import is_irreducible
 from ddma.growth_bound import (
     LipschitzBounds,
     bias_term,
     fit_growth_matrix,
     growth_bound,
+    optimal_grid,
     subcell_points,
 )
 
@@ -35,6 +46,10 @@ LIP = LipschitzBounds(1.1697, 1.21)
 X_LO = np.array([0.0, 0.0, -np.pi - 0.3798])
 X_HI = np.array([10.0, 10.0, np.pi + 0.3798])
 ETA_STAR = np.array([0.0669, 0.0669, 0.1899])  # optimised grid reported in Sec. IV
+ETA_0 = np.array([0.9, 0.9, 0.001])  # initial grid of Sec. IV
+INPUTS = np.array(np.meshgrid(*[np.arange(-1.0, 1.0001, 0.3)] * 2, indexing="ij")).reshape(2, -1).T
+# Fig. 4, read off the published plot (approximate): sub-cell size -> transitions
+FIG4_READ = {0.15: 7.7e7, 0.1: 4.5e7, 0.075: 3.3e7, 0.06: 2.7e7}
 # Fig. 3, read off the published plot (approximate)
 FIG3_READ = {300: 1.08, 1000: 0.97, 10000: 0.82, 40000: 0.79}
 
@@ -128,8 +143,104 @@ def main():
             f"Table I implies about {implied:.1f} ({cells} cells x {n_u} inputs, 1.6e8)"
         )
     out["table1"] = table1
+
+    full = "--full" in sys.argv
+    out["eq16"] = eq16(np.random.default_rng(1), k=11 if full else 5, n_pairs=20 if full else 24)
+    out["fig4"] = fig4(np.random.default_rng(2))
     save("lcss2023_ajeleye", out)
     print("saved", "reproductions/results/lcss2023_ajeleye.json")
+
+
+def fit_pairs(rng, eta, k, n_pairs, kind):
+    """Matrices of program (13) on ``n_pairs`` random (cell, input) pairs of the grid of
+    side ``eta`` on X (sub-cell centres, random constant disturbances); returns the cell
+    centres, the observed centre successors, the matrices and the reach radii."""
+    d = eta / k  # sub-cell side
+    varrho = bias_term(LIP.L_x, LIP.L_w, d.max() if kind == "paper" else d.max() / 2, LAM, kind)
+    counts = np.floor((X_HI - X_LO) / eta).astype(int)
+    out = []
+    for _ in range(n_pairs):
+        lo = X_LO + rng.integers(0, counts) * eta
+        u = INPUTS[rng.integers(len(INPUTS))]
+        pts = subcell_points(lo, lo + eta, k)
+        Xp = flow(pts, u, rng.uniform(-LAM, LAM, pts.shape))
+        th = fit_growth_matrix(pts, Xp, LAM, TAU, varrho, 0.0 if kind == "paper" else d.max() / 2)
+        c = flow((lo + eta / 2)[None], u, rng.uniform(-LAM, LAM, (1, 3)))[0]
+        out.append((c, th, growth_bound(th, eta / 2, LAM, TAU)))
+    return out
+
+
+def eq16(rng, k, n_pairs):
+    """Section 5: the optimised grid of Eq. (16) on the case study."""
+    print(f"Eq. (16): initial grid eta_x = {ETA_0.tolist()}, {len(INPUTS)} inputs, N = {k**3}, "
+          f"matrices of (13) on {n_pairs} random (cell, input) pairs")  # fmt: skip
+    vol = float(np.prod(ETA_0))
+    printed = float(np.prod(ETA_STAR))
+    print(f"  printed eta_x* = {ETA_STAR.tolist()}: cell volume {printed:.4g} against the "
+          f"initial {vol:.4g} ({100 * (printed / vol - 1):+.1f} %), eta_3 / eta_1 = "
+          f"{ETA_STAR[2] / ETA_STAR[0]:.2f}")  # fmt: skip
+    res = {"printed_volume_ratio": printed / vol}
+    swap = [1, 0, 2]
+    for kind in ("paper", "corrected"):
+        fits = fit_pairs(rng, ETA_0, k, n_pairs, kind)
+        th = np.array([t for _, t, _ in fits])
+        s = optimal_grid(th, LAM, TAU, vol)
+        # which of the two equal-disturbance columns carries the bias (program (13) does not
+        # tell them apart when w_bar_1 = w_bar_2; the solver picks one)
+        col2 = int(np.sum(th[:, :, 1].sum(1) > th[:, :, 0].sum(1)))
+        # the same matrices with columns (and rows) 1 and 2 averaged with their swap
+        sym = 0.5 * (th + th[:, swap][:, :, swap])
+        s_sym = optimal_grid(sym, LAM, TAU, vol)
+        res[kind] = {
+            "eta_star": s.widths.tolist(),
+            "unique": bool(s.unique),
+            "theorem3_pairs": int(sum(is_irreducible(t) for t in th)),
+            "bias_in_column_2": col2,
+            "eta_star_symmetrised": s_sym.widths.tolist(),
+        }
+        print(f"  bias {kind:9s} eta_x* = {np.round(s.widths, 4).tolist()} (unique: {s.unique}; "
+              f"Theta irreducible, Thm. 3, in {res[kind]['theorem3_pairs']} pairs); bias column 2 "
+              f"in {col2} of {n_pairs} pairs; columns 1, 2 "
+              f"averaged: eta_x* = {np.round(s_sym.widths, 4).tolist()}")  # fmt: skip
+    return res
+
+
+def fig4(rng, n_pairs=20):
+    """Section 6: Fig. 4, transitions against the sub-cell size on the grid 0.3^3."""
+    eta = np.full(3, 0.3)
+    # the cells fit_pairs draws from (whole cells inside X)
+    n_cells = float(np.prod(np.floor((X_HI - X_LO) / eta)))
+    n_pairs_all = n_cells * len(INPUTS)
+    print(f"Fig. 4: eta_x = {eta.tolist()}, {n_cells:.0f} cells x {len(INPUTS)} inputs, "
+          f"bias paper, {n_pairs} random pairs per sub-cell size")  # fmt: skip
+    res = {}
+    for k in (2, 3, 4, 5):
+        eta_hat = 0.3 / k
+        fits = fit_pairs(rng, eta, k, n_pairs, "paper")
+        trans, enabled, radius = [], [], []
+        for c, _, rr in fits:
+            ok = bool(np.all(c - rr >= X_LO) and np.all(c + rr <= X_HI))
+            first = np.floor((c - rr - X_LO) / eta)
+            last = np.floor((c + rr - X_LO) / eta)
+            enabled.append(ok)
+            trans.append(float(np.prod(last - first + 1)) if ok else 0.0)
+            radius.append(rr)
+        est = float(np.mean(trans)) * n_pairs_all
+        unclipped = float(np.mean([np.prod(2 * r / eta + 1) for r in radius])) * n_pairs_all
+        res[k] = {
+            "eta_hat": eta_hat,
+            "N": k**3,
+            "mean_radius": np.mean(radius, 0).tolist(),
+            "enabled": float(np.mean(enabled)),
+            "transitions": est,
+            "transitions_unclipped": unclipped,
+        }
+        read = FIG4_READ.get(round(eta_hat, 3))
+        print(f"  eta_hat = {eta_hat:.3f}  N = {k**3:4d}  mean reach radius "
+              f"{np.round(np.mean(radius, 0), 2).tolist()}  enabled {100 * np.mean(enabled):.0f} %"
+              f"  transitions ~ {est:.2g} (boxes on an unbounded grid: {unclipped:.2g}; figure "
+              f"about {read:.0e})")  # fmt: skip
+    return res
 
 
 if __name__ == "__main__":

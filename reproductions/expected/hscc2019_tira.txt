@@ -13,3 +13,7 @@ Meyer, Devonport and Arcak, HSCC 2019 (TIRA), Sec. 5: traffic network
   CTMM       lo [ 100.00,   80.00,   80.00]  hi [ 220.00,  192.58,  192.58]  mean width   103.24  time <t>
   SDMM (IA): run with --full (about a minute; reported <t>)
   reported times (1.7 GHz laptop): C/GB <t>, MM <t>, SDMM (IA) <t>
+
+3. Scalability claim of Sec. 5 with the Jacobian bounds derived here (times in s)
+  n =  21: C/GB <t>, CTMM <t>, interval matrix exponential <t>, SDMM box image <t>
+  n =  40: C/GB <t>, CTMM <t>, interval matrix exponential <t>, SDMM box image <t>

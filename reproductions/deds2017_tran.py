@@ -7,9 +7,17 @@ Table 4, recomputed with ``ddma.reduction``.
    sigma_j ||u||_inf with ||u||_inf = 1 (the inputs of Table 3 have largest entry 1). It
    depends only on the Hankel singular values, so it is recomputed for the building (n = 48),
    the international space station (ISS, n = 270), the PDE (n = 84) and the FOM (n = 1006)
-   models of Chahlaoui and Van Dooren (2002). The motor control and helicopter models are
-   not in that collection and are not reproduced. Tran et al. quote the constant 2j - 1
-   from Obinata and Anderson (not read by ddma); the published bound of Lam and Anderson
+   models of Chahlaoui and Van Dooren (2002), and for the 28-dimensional helicopter of the
+   SpaceEx examples (Frehse et al. 2011; matrices from ReachabilityModels.jl, MIT licence;
+   the outputs y = (x_2, x_3) are inferred, see ``HELI_OUTPUTS``). The motor control
+   system is not reproduced: the paper prints no description or matrices and its model
+   files (verivital.com/hyst/pass-orderreduction) were not reachable. The helicopter's
+   sigma_28 / sigma_1 is about 5e-9, so its Thm. 3 tail sum (k = 20: 0.0017 or 0.0018) and
+   whether Thm. 1 is refused as numerically singular depend on the LAPACK build; these
+   lines are printed only with ``--helicopter`` and checked in tests/test_reduction.py
+   with tolerances (its worst-case lines in item 3 are stable and always printed).
+   Tran et al. quote the constant 2j - 1 from Obinata and Anderson (not read by ddma); the
+   published bound of Lam and Anderson
    (1992, Cor. 3.1) has 4j - 3, which ddma uses by default and prints next to it. ddma's
    own bound uses the largest Euclidean norm of an input (the norm of Lam and Anderson's
    L1 bound), which differs from the largest entry for the ISS.
@@ -79,12 +87,22 @@ TABLE4 = {
         "e1_thm1": {30: [1.0], 20: [1.0], 10: [0.92], 6: [0.89]},
         "e2_sim": {30: [5.6e-14], 20: [3.5e-14], 10: [9.8e-13], 6: [3.5e-07]},
     },
+    "helicopter": {
+        "e2_thm3": {20: 0.0017, 16: 0.029, 10: 1.0},
+        "e1_thm1": {20: [0.28, 0.95], 16: [0.28, 0.95], 10: [0.27, 0.93]},
+        "e2_sim": {20: [5.7e-05, 3.2e-05], 16: [0.0007, 0.00087], 10: [0.021, 0.031]},
+    },
     "fom": {
         "e2_thm3": {20: 1.1e-05, 15: 0.0065, 10: 2.2},
         "e1_thm1": {20: [1.3], 15: [1.3], 10: [1.3]},
         "e2_sim": {20: [2.7e-07], 15: [0.00021], 10: [0.1]},
     },
 }
+#: helicopter outputs y = (x_2, x_3) (1-based), inferred: the paper does not print C. Among
+#: all pairs of state coordinates, only this pair gives Table 4's Thm. 3 e2 (0.0018, 0.029,
+#: 1.0 against 0.0017, 0.029, 1) and its Thm. 1 e1 (0.28/0.95, 0.28/0.94, 0.27/0.93 against
+#: 0.28/0.95, 0.28/0.95, 0.27/0.93); x_2 and x_3 are also the coordinates that vary in X0.
+HELI_OUTPUTS = (2, 3)
 #: the bound used in the ISS case study (Sec. 6), k = 10: theoretical e1 + simulation e2
 ISS_CASE_DELTA = 1e-3 * np.array([0.44, 0.28, 0.30])
 
@@ -98,6 +116,10 @@ def _load(name):
         b = np.concatenate([np.full(6, 10.0), np.ones(1000)])
         return A, b[:, None], b[None, :]
     d = np.load(os.path.join(DATA, f"{name}.npz"))
+    if name == "helicopter":  # ReachabilityModels.jl (MIT); outputs inferred, see HELI_OUTPUTS
+        C = np.zeros((2, d["A"].shape[0]))
+        C[[0, 1], [HELI_OUTPUTS[0] - 1, HELI_OUTPUTS[1] - 1]] = 1.0
+        return d["A"], d["B"], C
     return d["A"], d["B"], d["C"]
 
 
@@ -111,6 +133,10 @@ def _boxes(name, n):
     elif name == "iss":
         lo[:], hi[:] = -1e-4, 1e-4
         U = Box(np.array([0.0, 0.8, 0.9]), np.array([0.1, 1.0, 1.0]))
+    elif name == "helicopter":
+        lo[[0, 3, 4, 5, 6]] = hi[[0, 3, 4, 5, 6]] = 0.1
+        lo[1], hi[1], lo[2], hi[2] = 0.098, 0.11, 0.098, 0.102
+        U = Box(-np.ones(6), np.ones(6))
     elif name == "pde":
         lo[63:80], hi[63:80] = 1e-3, 1.5e-3
         lo[80:84], hi[80:84] = -2e-3, -1.5e-3
@@ -197,9 +223,10 @@ def replay(bt, inputs, h):
     return np.abs(c.C @ x - r.C @ xr)
 
 
-def part1_2():
+def part1_2(names=("building", "iss", "pde", "fom")):
     print("Table 4, theoretical bound (Theorems 1 and 3)")
-    for name, tab in TABLE4.items():
+    for name in names:
+        tab = TABLE4[name]
         sysm = _system(name)
         X0, U = _boxes(name, sysm.n_x)
         hsv = hankel_singular_values(sysm)
@@ -239,7 +266,12 @@ def _xbar_sup(bt, X0):
 
 #: step and horizon of the worst-case search per benchmark (inputs held on steps of h); the
 #: horizon is the paper's t_f = 20 s (Sec. 6), the time over which it verifies safety
-SEARCH = {"building": (0.01, 20.0), "iss": (0.01, 20.0), "fom": (2e-4, 20.0)}
+SEARCH = {
+    "building": (0.01, 20.0),
+    "helicopter": (0.01, 20.0),
+    "iss": (0.01, 20.0),
+    "fom": (2e-4, 20.0),
+}
 
 
 def part3(quick=False):
@@ -326,8 +358,16 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--quick", action="store_true", help="skip the FOM worst-case search")
+    ap.add_argument(
+        "--helicopter",
+        action="store_true",
+        help="also print the helicopter's Thm. 1 and Thm. 3 values (LAPACK-dependent)",
+    )
     args = ap.parse_args()
     part1_2()
+    if args.helicopter:
+        print("\nHelicopter (outputs inferred, HELI_OUTPUTS); values depend on the LAPACK build:")
+        part1_2(("helicopter",))
     part3(args.quick)
     part4()
 

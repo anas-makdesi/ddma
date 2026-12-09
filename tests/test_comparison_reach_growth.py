@@ -200,6 +200,21 @@ def test_reach_methods_run_on_the_shared_grid(name):
     assert r.guarantee.relation == "feedback_refinement"
 
 
+def test_optimised_grid_keeps_cell_volume_and_bounds():
+    opts = {**TINY.options, "cells_per_axis": [6, 6, 5], "grid": "aligned", "shape_pairs": 8}
+    budget = Budget(n_data=500, cells=6, n_test=500, options=opts)
+    r = run_method(
+        "ddma.symbolic.growth_bound.reach.optimised_grid", "vehicle_reach_course", budget,
+        raise_errors=True,
+    )  # fmt: skip
+    assert r.status == "ok", r.message
+    assert r.guarantee.relation == "feedback_refinement"
+    assert r.metrics.get("reach_violation_rate", 0.0) == 0.0
+    n = r.metrics["n_abstract_states"]
+    assert 0.5 * 180 <= n <= 2 * 180  # about the shared grid's number of cells
+    assert "Eq. (16) from 8 fitted pairs" in r.message
+
+
 def test_pair_limit_makes_a_run_not_applicable():
     small = Budget(n_data=500, cells=5, n_test=500, options={**TINY.options, "max_pairs": 10})
     r = run_method("ddma.symbolic.growth_bound.reach", "vehicle_reach_course", small)

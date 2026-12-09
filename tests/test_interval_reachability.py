@@ -448,3 +448,11 @@ def test_matlab_reference_is_current():
         return a == b
 
     assert same(new, saved)
+
+
+def test_traffic_sdmm_cost_dominated_by_matrix_exponential(tira):
+    """TIRA Sec. 5 claim, with the Jacobian bounds derived here: most of the time of the
+    sampled-data method with interval arithmetic is the interval matrix exponential (about
+    90 % at n = 30 here; asserted with a wide margin, since times vary between machines)."""
+    c = tira.sdmm_cost_split(30)
+    assert c["SDMM exp"] > 0.5 * (c["SDMM exp"] + c["SDMM image"])

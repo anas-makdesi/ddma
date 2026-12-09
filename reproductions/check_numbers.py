@@ -55,6 +55,11 @@ CHECKS = {
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "hscc2015_coogan": (["reproductions/hscc2015_coogan.py"], "quick"),
+    "hscc2015_coogan_synthesis": (["reproductions/hscc2015_coogan_synthesis.py"], "quick"),
+    "hscc2015_coogan_synthesis_grids": (
+        ["reproductions/hscc2015_coogan_synthesis.py", "--grids"],
+        "full",
+    ),
     "adhs2024_immrax": (["reproductions/adhs2024_immrax.py"], "quick"),
     "thesis_ch3_model": (["reproductions/thesis_ch3_model.py"], "quick"),
     "deds2017_tran_quick": (["reproductions/deds2017_tran.py", "--quick"], "quick"),
@@ -77,6 +82,8 @@ CHECKS = {
     "hscc2018_hsu": (["reproductions/hscc2018_hsu.py"], "full"),
     "automatica2022_ivanova": (["reproductions/automatica2022_ivanova.py"], "quick"),
     "tac2017_weber": (["reproductions/tac2017_weber.py"], "quick"),
+    "girard2007_own_data_quick": (["reproductions/girard2007_own_data.py", "--quick"], "quick"),
+    "girard2007_own_data": (["reproductions/girard2007_own_data.py"], "full"),
 }
 MATLAB = [
     "scalar_map",

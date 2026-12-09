@@ -23,6 +23,13 @@ T = 30, c = 40, v = 0.5, xbar = 320, w = 1/6, beta = 3/4, inflow p1 in [4/3, 2],
    check_numbers; the script prints the boxes of the first three links. The sampled-data
    method with interval sensitivity runs with ``--full`` (about a minute).
 
+3. **Scalability claim of Sec. 5** (reproduced with our own data: the Jacobian bounds below
+   are derived here). At n = 21 and 40 (60 with ``--full``) the script times the three
+   methods and splits SDMM (IA) into the interval matrix exponential and the box image
+   (``sdmm_cost_split``); the source's claim that the exponential dominates holds (about
+   90 % of that method's time here; checked in tests/test_interval_reachability.py, since
+   times are hardware-specific and masked in the pinned output).
+
 The source omits the Jacobian bounds it gave TIRA ("omitted in this paper due to space
 limitation"). This script derives global bounds of the (Clarke) generalised Jacobian of the
 min functions: dk/dx1 in [0, v], dk/dx2, dk/dx3 in [-2w, 0], dl/dx_i in [0, v],
@@ -142,6 +149,27 @@ def methods(n, xl, xh, *, sdmm_ia=True, sampled=False):
     return out, flow, W
 
 
+def sdmm_cost_split(n: int) -> dict:
+    """Run times (s) of the scalability claim of Sec. 5 at dimension ``n`` (initial box
+    [100, 200]^n): C/GB, CTMM, and SDMM (IA) split into the interval matrix exponential
+    (``sensitivity_bounds_interval``) and the box image itself (Prop. 9). The source: SDMM
+    (IA) "appears to have a much worse scalability than the other two", but "most of its
+    computation time corresponds to the interval arithmetic evaluating the Taylor series of
+    a n x n interval matrix exponential (332 seconds) while the reachable set
+    over-approximation itself (as in Proposition 9) only takes 5.4 seconds" (n = 99)."""
+    xl, xh = np.full((1, n), 100.0), np.full((1, n), 200.0)
+    res, flow, W = methods(n, xl, xh, sdmm_ia=False)
+    _, J = traffic(n)
+    t = time.perf_counter()
+    S = sensitivity_bounds_interval(J, TAU)
+    t_exp = time.perf_counter() - t
+    t = time.perf_counter()
+    SampledDataMixedMonotone(flow, S, W).box_image(xl, xh)
+    t_img = time.perf_counter() - t
+    return {"C/GB": res["C/GB"][2], "CTMM": res["CTMM"][2], "SDMM exp": t_exp,
+            "SDMM image": t_img}  # fmt: skip
+
+
 def fmt(v):
     return "[" + ", ".join(f"{a:7.2f}" for a in v) + "]"
 
@@ -177,6 +205,13 @@ def main():
     if not full:
         print("  SDMM (IA): run with --full (about a minute; reported 338 s)")
     print("  reported times (1.7 GHz laptop): C/GB 0.37 s, MM 4.4 s, SDMM (IA) 338 s")
+    print("\n3. Scalability claim of Sec. 5 with the Jacobian bounds derived here (times in s)")
+    for m in (21, 40) + ((60,) if full else ()):
+        c = sdmm_cost_split(m)
+        print(
+            f"  n = {m:3d}: C/GB {c['C/GB']:.3f} s, CTMM {c['CTMM']:.3f} s, interval matrix "
+            f"exponential {c['SDMM exp']:.3f} s, SDMM box image {c['SDMM image']:.3f} s"
+        )
     if "--plot" in sys.argv:
         import matplotlib.pyplot as plt
 

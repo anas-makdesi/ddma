@@ -8,4 +8,13 @@ One cell, u = [1.0, 0.9], N = 512 samples, sub-cell half-width 0.0119
   bias corrected  ||Theta||_inf =   22.93 (L_x = 1.1697)   violations of (3) on 20000 pairs: 0.000   reach radius = [1.634, 1.608, 1.577]
 Table I, eta_x as side: Eq. (14) forces reach radius >= [0.754, 0.754, 0.153], so >= 1058 transitions per (cell, input); Table I implies about 3.8 (855000 cells x 49 inputs, 1.6e8)
 Table I, eta_x as half-width: Eq. (14) forces reach radius >= [0.783, 0.783, 0.234], so >= 288 transitions per (cell, input); Table I implies about 30.6 (106875 cells x 49 inputs, 1.6e8)
+Eq. (16): initial grid eta_x = [0.9, 0.9, 0.001], 49 inputs, N = 125, matrices of (13) on 24 random (cell, input) pairs
+  printed eta_x* = [0.0669, 0.0669, 0.1899]: cell volume 0.0008499 against the initial 0.00081 (+4.9 %), eta_3 / eta_1 = 2.84
+  bias paper     eta_x* = [0.0045, 0.3057, 0.5952] (unique: True; Theta irreducible, Thm. 3, in 6 pairs); bias column 2 in 0 of 24 pairs; columns 1, 2 averaged: eta_x* = [0.0214, 0.0214, 1.7651]
+  bias corrected eta_x* = [0.0058, 0.2959, 0.4725] (unique: True; Theta irreducible, Thm. 3, in 6 pairs); bias column 2 in 0 of 24 pairs; columns 1, 2 averaged: eta_x* = [0.025, 0.025, 1.2916]
+Fig. 4: eta_x = [0.3, 0.3, 0.3], 25047 cells x 49 inputs, bias paper, 20 random pairs per sub-cell size
+  eta_hat = 0.150  N =    8  mean reach radius [7.19, 7.18, 7.28]  enabled 0 %  transitions ~ 0 (boxes on an unbounded grid: 1.5e+11; figure about 8e+07)
+  eta_hat = 0.100  N =   27  mean reach radius [6.06, 6.05, 6.11]  enabled 0 %  transitions ~ 0 (boxes on an unbounded grid: 8.8e+10; figure about 4e+07)
+  eta_hat = 0.075  N =   64  mean reach radius [5.51, 5.51, 5.53]  enabled 0 %  transitions ~ 0 (boxes on an unbounded grid: 6.6e+10; figure about 3e+07)
+  eta_hat = 0.060  N =  125  mean reach radius [5.2, 5.2, 5.18]  enabled 0 %  transitions ~ 0 (boxes on an unbounded grid: 5.6e+10; figure about 3e+07)
 saved reproductions<path>
