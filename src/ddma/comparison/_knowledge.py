@@ -9,7 +9,8 @@ equations of an entry (rather than printed in the source) say so.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 
@@ -58,6 +59,11 @@ class Knowledge:
       the successor of c with w the centre of W, componentwise (Reissig et al. 2017, Def.
       VIII.2 with W = [-w_bar, w_bar] after shifting f by the centre of W [elementary]);
       ``None``: none known.
+    - ``network``: the entry as a network of subsystems (the form of
+      :mod:`ddma.compositional`): a mapping with ``subsystems`` (per subsystem the
+      continuous-time matrices ``A, B, C1, C2, D``), ``coupling`` (the coupling matrix of the
+      internal signals), ``groups`` (state dimension of each subsystem, in state order) and
+      optional ``abstract_input_bound``; ``None``: no network structure declared.
     """
 
     signs: np.ndarray | None = None
@@ -70,6 +76,7 @@ class Knowledge:
     excluded: str = ""
     flow: FlowBounds | None = None
     growth_bound: Callable | None = None
+    network: Any = None
 
 
 def _scalar_map_tac(b):
@@ -382,6 +389,24 @@ def _linear(b):
     )
 
 
+def _network(b):
+    """The exact knowledge of a linear entry (:func:`_linear`, when sampled) plus its
+    declared network structure (``setup["network"]``)."""
+    from ..core import LinearSystem, is_discrete_time
+
+    base = (
+        _linear(b)
+        if isinstance(b.system, LinearSystem) and is_discrete_time(b.system)
+        else Knowledge()
+    )
+    return replace(
+        base,
+        network=b.setup["network"],
+        origin=(base.origin + "; " if base.origin else "")
+        + "network structure: setup of the entry (the source's decomposition into subsystems)",
+    )
+
+
 def _dcdc_boost(b):
     """Switched boost converter: affine modes, so the sampled step map of each mode is
     x+ = Phi_p x + c_p. The state Jacobian is Phi_1 or Phi_2 (box hull of the two); the
@@ -445,6 +470,7 @@ _KNOWN = {
     "vehicle_reach_kazemi": _vehicle_maze,
     "vehicle_reach_course": _vehicle_maze,
     "dcdc_boost": _dcdc_boost,
+    "consensus_network_zamani": _network,
 }
 
 
@@ -491,6 +517,10 @@ def _register_samplers():
         "vehicle_reach_course",
     ):
         register_sampler(bid, vehicle_maze_exact)
+
+    from ..benchmarks.arch_linear import sample_exact
+
+    register_sampler("consensus_network_zamani", sample_exact)
 
 
 _register_samplers()

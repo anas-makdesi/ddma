@@ -23,6 +23,7 @@ pola2008approximately
 pola2009symbolic
 girard2010approximately
 zamani2012symbolic
+zamani2018compositional
 ajeleye2023
 kazemi2024
 bound-estimators

@@ -43,6 +43,7 @@ from . import (  # noqa: F401
     _approx_bisim,
     _bound_estimators,
     _builtin,
+    _compositional,
     _embedding,
     _forward_complete,
     _incremental,

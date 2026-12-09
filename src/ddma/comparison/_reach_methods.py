@@ -25,7 +25,7 @@ from ..core import (
 )
 from . import _tasks  # noqa: F401  (the reach_avoid task must exist first)
 from ._builtin import CellSet, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
+from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
 
 REISSIG = "reissig2017feedback"
@@ -185,13 +185,19 @@ def reach_grid(view, ctx):
     else:
         k = int(opts.get("input_cells", 7))
         axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
     centred = opts.get("grid", "aligned") == "centred"
     if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
         raise ValueError(
             f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
             f"{cells.tolist()}"
         )
+    n_inputs = float(np.prod([len(a) for a in axes]))
+    if n_inputs > 1e6 or float(np.prod(cells.astype(float))) > 5e6:
+        raise NotApplicable(
+            "state grid or input points too many for a symbolic abstraction "
+            f"({float(np.prod(cells.astype(float))):.3g} cells, {n_inputs:.3g} input points)"
+        )
+    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
     return reach_partition(X, cells, centred), inputs, (cells, centred)
 
 

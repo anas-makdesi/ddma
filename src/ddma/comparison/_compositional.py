@@ -1,0 +1,342 @@
+"""Compositional aggregation of a network (Zamani and Arcak 2018) on the ``reach_avoid`` task.
+
+``ddma.compositional.aggregation.reach`` (model track) applies to entries whose knowledge
+declares a network (:class:`~ddma.comparison.Knowledge` ``network``) of subsystems of the
+class of `zamani2018compositional` Section 6 (:math:`\\dot x_i = w_i + u_i`, internal output
+:math:`x_i`): each group of states is aggregated into one abstract state with the storage
+function of Section 6 (:math:`P_i = \\mathbf 1`, :math:`\\widehat M_i = I`,
+:math:`K_i = -\\lambda I`, :math:`\\hat\\kappa_i = 2\\lambda`, :math:`X_i = [[0, I], [I, 0]]`;
+checked by :func:`ddma.compositional.storage_function`), the abstract coupling solves (4.2)
+and (4.1) is checked (:func:`ddma.compositional.compose`, Thm. 4.2). The reach-avoid game is
+then solved on a grid abstraction of the abstract network (dimension = number of groups;
+Reissig et al. 2017 growth bound, Thm. VIII.5, from the abstract system matrix) and refined
+through the interface.
+
+The source's relation is in continuous time with the interface applied continuously; the
+harness runs the sampled entry (exact zero-order hold, period :math:`\\tau`, input held
+constant). The run therefore uses ddma's exact sampled-data argument [elementary]: with
+:math:`\\Pi = (P^\\top P)^{-1}P^\\top` and the sampled matrices :math:`A_d, B_d` of the
+concrete and :math:`\\hat A_d, \\hat B_d` of the abstract network, if
+:math:`A_d P = P\\hat A_d`, :math:`B_d\\tilde R = P\\hat B_d` and
+:math:`\\Pi(A_d + B_d K)(I - P\\Pi) = 0` (checked numerically), then the static controller
+:math:`u = K(x - P\\Pi x) + \\tilde R\\,\\hat u(\\Pi x)` gives
+:math:`\\Pi x_{k+1} = \\hat A_d \\Pi x_k + \\hat B_d \\hat u_k` exactly (the abstract state
+:math:`\\Pi x` runs the sampled abstract network) and
+:math:`e_{k+1} = G e_k` for :math:`e = x - P\\Pi x`, :math:`G = (I - P\\Pi)(A_d + B_d K)`, so
+:math:`\\|e_k\\|_\\infty \\le \\beta \\|e_0\\|_2` with :math:`\\beta = \\sup_k \\|G^k\\|_2`
+(computed as :math:`\\max_{j < k_0}\\|G^j\\|_2` for the first :math:`k_0` with
+:math:`\\|G^{k_0}\\|_2 \\le 1`). A state :math:`x` is certified when :math:`\\beta\\|e_0\\|_2
+\\le \\delta` (budget option ``deviation``, default 0.1) and :math:`\\Pi x` is in the winning
+set of the abstract game for the specification tightened by :math:`\\delta` (each state is
+its group's abstract state plus a deviation of at most :math:`\\delta`; aggregation maps
+only: one 1 per row of :math:`P`) and with abstract inputs whose lifted value keeps
+:math:`u` in :math:`U` for every such deviation. A design of ddma (new, no source); the
+continuous-time guarantee of the source is the error bound of
+:class:`ddma.compositional.NetworkSimulationFunction`.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..core import Box, Citation, Guarantee, SpecificationSatisfied
+from ._builtin import CellSet, _summary
+from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
+from ._knowledge import knowledge
+from ._reach_methods import (
+    FRR_SOURCE,
+    REACH_SOURCE,
+    REFINE_SOURCE,
+    _avoid_boxes,
+    _cells_inside,
+    _cells_meeting,
+)
+
+ZA18 = "zamani2018compositional"
+#: relative tolerance of the sampled-data identities
+SAMPLED_TOL = 1e-9
+
+
+def _applies(view):
+    try:
+        import scipy  # noqa: F401
+    except ImportError:
+        return "needs SciPy"
+    k = knowledge(view)
+    if k is None or k.network is None:
+        return "needs a declared network structure (knowledge 'network')"
+    if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
+        return "needs a reach-avoid specification with a target"
+    if _avoid_boxes(view.spec.sets.get("avoid")) is None:
+        return "needs an avoid set made of boxes"
+    if not isinstance(view.spec.sets["target"], Box):
+        return "needs a box target"
+    if not isinstance(view.sets["X"], Box):
+        return "needs a box state set"
+    if sum(k.network["groups"]) != view.n_x:
+        return "the declared groups do not cover the state"
+    if getattr(view.time, "period", None) is None:
+        return "needs the sampled entry (a sampling period)"
+    return None
+
+
+def _zoh(A, B, tau):
+    from ..benchmarks.arch_linear import zoh
+
+    return zoh(np.asarray(A, float), np.asarray(B, float), tau)
+
+
+def _aggregate(net_data, lam):
+    """Storage functions of Section 6 and their composition (Thm. 4.2)."""
+    from ..certificates import CertificateError
+    from ..compositional import LinearSubsystem, abstract_subsystem, compose, storage_function
+
+    pairs = []
+    for d in net_data["subsystems"]:
+        s = LinearSubsystem(d["A"], d["B"], d["C1"], d["C2"], d["D"])
+        k = s.n
+        one = np.ones((k, 1))
+        try:
+            a, Q = abstract_subsystem(s, one, H=one, Z=np.eye(k), W_hat=one, B_hat=np.eye(1))
+            f = storage_function(
+                s,
+                a,
+                one,
+                Mhat=np.eye(k),
+                K=-lam * np.eye(k),
+                kappa=2 * lam,
+                Z=np.eye(k),
+                W=np.eye(k),
+                W_hat=one,
+                H=one,
+                X11=np.zeros((k, k)),
+                X12=np.eye(k),
+                X22=np.zeros((k, k)),
+                Q=Q,
+            )
+        except (ValueError, CertificateError) as exc:
+            raise NotApplicable(f"the Section 6 aggregation does not apply: {exc}") from exc
+        pairs.append(f)
+    try:
+        return compose(pairs, np.asarray(net_data["coupling"], float), search="none")
+    except (ValueError, CertificateError) as exc:
+        raise NotApplicable(f"composition (Thm. 4.2) fails: {exc}") from exc
+
+
+def _sup_power_norm(G, max_power=100_000):
+    """:math:`\\sup_k \\|G^k\\|_2` as :math:`\\max_{j < k_0} \\|G^j\\|_2` for the first
+    :math:`k_0` with :math:`\\|G^{k_0}\\|_2 \\le 1` (then :math:`\\|G^{qk_0 + j}\\| \\le
+    \\|G^j\\|` [elementary]); None if no such power is found."""
+    n = G.shape[0]
+    Pk = np.eye(n)
+    best = 1.0
+    for _ in range(1, max_power + 1):
+        Pk = G @ Pk
+        nk = float(np.linalg.norm(Pk, 2))
+        if nk <= 1.0:
+            return best * (1 + 1e-9)
+        best = max(best, nk)
+    return None
+
+
+def _group_boxes(box, groups, delta, grow=False):
+    """The box of abstract states :math:`z` with :math:`P z + e` in ``box`` for every
+    :math:`\\|e\\|_\\infty \\le \\delta` (``grow=False``; lower bounds raised by delta) or the
+    box outside of which :math:`Pz + e` misses ``box`` (``grow=True``)."""
+    lo = np.asarray(box.lo, float)
+    hi = np.asarray(box.hi, float)
+    zl, zh, i = [], [], 0
+    for k in groups:
+        a, b = float(np.max(lo[i : i + k])), float(np.min(hi[i : i + k]))
+        if grow:
+            zl.append(a - delta)
+            zh.append(b + delta)
+        else:
+            zl.append(a + delta)
+            zh.append(b - delta)
+        i += k
+    return np.array(zl), np.array(zh)
+
+
+class AggregationReach:
+    """Certified set and static controller of :func:`_run` (see the module)."""
+
+    def __init__(self, ctrl, P, Pi, K, R, beta, delta, abst_guarantee, relation_guarantee):
+        self.ctrl = ctrl
+        self.cells = CellSet(ctrl)
+        self.P, self.Pi, self.K, self.R = P, Pi, K, R
+        self.beta, self.delta = float(beta), float(delta)
+        self._abst = abst_guarantee
+        self._rel = relation_guarantee
+
+    def deviation(self, x):
+        """:math:`\\beta \\|x - P\\Pi x\\|_2` per row: the bound on every later deviation."""
+        x = np.atleast_2d(np.asarray(x, float))
+        e = x - (x @ self.Pi.T) @ self.P.T
+        return self.beta * np.linalg.norm(e, axis=1)
+
+    def contains(self, x):
+        """Rows certified: small enough deviation and :math:`\\Pi x` winning."""
+        x = np.atleast_2d(np.asarray(x, float))
+        ok = self.deviation(x) <= self.delta
+        if ok.any():
+            ok[ok] = self.cells.contains(x[ok] @ self.Pi.T)
+        return ok
+
+    def safe_input(self, x):
+        """:math:`K(x - P\\Pi x) + \\tilde R\\,\\hat u(\\Pi x)`, or None where
+        :math:`\\Pi x` is not winning. The deviation is checked only at the start
+        (:meth:`contains`): later deviations obey :math:`\\|e_k\\| \\le \\beta\\|e_0\\|`
+        but :math:`\\beta\\|e_k\\|` may exceed :math:`\\delta` when :math:`\\beta > 1`."""
+        x = np.asarray(x, float).ravel()
+        z = self.Pi @ x
+        if not self.cells.contains(z[None, :])[0]:
+            return None
+        v = self.ctrl(z)
+        if v is None:
+            return None
+        return self.K @ (x - self.P @ z) + self.R @ np.atleast_1d(v)
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Reach-avoid from every certified state: the abstract game on the grid
+        (Tabuada 2009, Thm. 6.10; Reissig et al. 2017, Thm. VI.3) for the abstract state
+        :math:`\\Pi x`, which runs the sampled abstract network exactly, and the deviation
+        bound (module docstring) [elementary]."""
+        return Guarantee(
+            SpecificationSatisfied("reach_avoid"),
+            sources=(REACH_SOURCE, REFINE_SOURCE, Citation(ZA18, "Sec. 6, Thm. 4.2")),
+            depends_on=(self._abst,),
+            note=(
+                "sampled-data argument of ddma.comparison._compositional [elementary]: the "
+                "abstract state Pi x follows the sampled abstract network exactly and the "
+                f"deviation stays below delta = {self.delta:g}; specification tightened by "
+                "delta; checked only at sampling instants"
+            ),
+        )
+
+
+@register(
+    "ddma.compositional.aggregation.reach",
+    task="reach_avoid",
+    applies=_applies,
+    sources=(
+        Citation(ZA18, "Sec. 6, Thm. 4.2, Thm. 5.5"),
+        FRR_SOURCE,
+        REACH_SOURCE,
+        REFINE_SOURCE,
+    ),
+    parameters={
+        "lambda": "options['interface_gain'] (default 1): K_i = -lambda I, kappa_i = 2 lambda",
+        "deviation": "options['deviation'] (default 0.1): bound on |x - P Pi x|_inf",
+        "cells": "options['cells_abstract'] (default 49: cells of width 0.2 on the tightened "
+        "state set of the entry, aligned with its tightened target and obstacles) per "
+        "abstract axis",
+        "inputs": "options['input_cells_abstract'] (default 3) points per abstract input axis "
+        "in [-b, b], b the network's abstract_input_bound (else the smallest bound of U)",
+    },
+    description="Zamani-Arcak 2018 compositional aggregation: each group of states is "
+    "aggregated into one abstract state (storage functions of Sec. 6, composition by the "
+    "dissipativity condition (4.1)-(4.2)); reach-avoid on a grid of the low-dimensional "
+    "abstract network, refined through the interface (exact sampled-data argument of ddma)",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "composition",
+                "O(N (n_i)^3 + q^3)",
+                None,
+                "derived: N subsystem checks, one "
+                "eigenvalue problem of (4.1) of size q (internal outputs)",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(K^N P N)",
+                None,
+                "derived: K cells per abstract axis, P input points, one successor each",
+            ),
+            ComplexityStep("synthesis", "O(K^N P)", None, "derived: reach-avoid fixed point"),
+        )
+    ),
+)
+def _run(view, ctx):
+    from ..symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
+    from ..synthesis import reach_avoid
+
+    opts = ctx.budget.options
+    lam = float(opts.get("interface_gain", 1.0))
+    delta = float(opts.get("deviation", 0.1))
+    cells = int(opts.get("cells_abstract", 49))
+    n_in = int(opts.get("input_cells_abstract", 3))
+    k = knowledge(view)
+    net_data = k.network
+    groups = [int(g) for g in net_data["groups"]]
+    net = _aggregate(net_data, lam)
+    P, R, K = net.interface.P, net.interface.R, net.interface.K
+    if np.any(net.interface.Q):
+        raise NotApplicable("the sampled argument needs Q = 0")
+    if not np.all(np.sum(P != 0, axis=1) == 1) or not np.allclose(P[P != 0], 1.0):
+        raise NotApplicable("the tightening needs an aggregation map (one 1 per row of P)")
+    tau = float(view.time.period)
+    Ad, Bd = np.asarray(view.system.A, float), np.asarray(view.system.B, float)
+    Ah, Bh = _zoh(net.abstract.A, net.abstract.B, tau)
+    Pi = np.linalg.solve(P.T @ P, P.T)
+    n = Ad.shape[0]
+    Iproj = np.eye(n) - P @ Pi
+    checks = {
+        "A_d P = P A_hat_d": np.linalg.norm(Ad @ P - P @ Ah) / max(np.linalg.norm(Ad @ P), 1e-300),
+        "B_d R = P B_hat_d": np.linalg.norm(Bd @ R - P @ Bh) / max(np.linalg.norm(P @ Bh), 1e-300),
+        "Pi (A_d + B_d K)(I - P Pi) = 0": np.linalg.norm(Pi @ (Ad + Bd @ K) @ Iproj)
+        / max(np.linalg.norm(Ad + Bd @ K), 1e-300),
+    }
+    bad = {c: v for c, v in checks.items() if v > SAMPLED_TOL}
+    if bad:
+        raise NotApplicable(f"the sampled-data identities fail: {bad}")
+    beta = _sup_power_norm(Iproj @ (Ad + Bd @ K))
+    if beta is None:
+        raise NotApplicable("the deviation dynamics are not contracting in any power")
+    X, U = view.sets["X"], view.sets["U"]
+    zl, zh = _group_boxes(X, groups, delta)
+    if np.any(zl >= zh) or not np.all(np.isfinite(zl)) or not np.all(np.isfinite(zh)):
+        raise NotApplicable("the tightened state set is empty or unbounded")
+    Xz = Box(zl, zh)
+    tl, th = _group_boxes(view.spec.sets["target"], groups, delta)
+    Tz = Box(tl, th)
+    Oz = [Box(*_group_boxes(o, groups, delta, grow=True))
+          for o in _avoid_boxes(view.spec.sets.get("avoid"))]  # fmt: skip
+    b = net_data.get("abstract_input_bound")
+    b = float(np.min(np.minimum(-U.lo, U.hi))) if b is None else float(b)
+    axes = [np.linspace(-b, b, n_in)] * len(groups)
+    pts = np.array(np.meshgrid(*axes, indexing="ij")).reshape(len(groups), -1).T
+    margin = np.abs(K).sum(axis=1) * delta  # |K e|_inf per coordinate for |e|_inf <= delta
+    lifted = pts @ R.T
+    keep = np.all((lifted >= U.lo + margin) & (lifted <= U.hi - margin), axis=1)
+    if not keep.any():
+        raise NotApplicable("no abstract input point keeps the concrete input in U")
+    pts = pts[keep]
+
+    def step(z, v, w):
+        return z @ Ah.T + v @ Bh.T
+
+    L = lipschitz_matrix(net.abstract.A, net.abstract.A)
+    beta_g = LipschitzGrowthBound(L, tau, origin="abstract network matrix (exact)")
+    abst = build_abstraction(step, Xz, pts, [cells] * len(groups), beta_g)
+    avoid = _cells_meeting(abst, Oz)
+    target = _cells_inside(abst, Tz) & ~avoid
+    ctrl = reach_avoid(abst, target, avoid)
+    rel = net.as_abstraction(nu=float(np.max(np.linalg.norm(pts, axis=1))), v0=0.0)
+    res = AggregationReach(ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0])
+    metrics = {
+        "representation_size": int(ctrl.domain.sum()),
+        "n_abstract_states": abst.n_states,
+        "n_abstract_inputs": abst.n_inputs,
+        "n_transitions": abst.n_transitions(),
+        "abstract_dimension": len(groups),
+        "deviation_gain": beta,
+    }
+    notes = (
+        f"abstract network of dimension {len(groups)} (coupling from (4.2)), (4.1) margin "
+        f"{net.margin:.1e}; deviation gain beta = {beta:.4g}, delta = {delta:g}; "
+        f"{int(keep.sum())} of {keep.size} abstract input points kept",
+    )
+    return Outcome(_summary(res.guarantee), res, metrics, "winning abstract cells", notes)

@@ -318,6 +318,28 @@ systems (Girard and Pappas 2009; R-0041); see :doc:`../methods/girard2009hierarc
 .. autoclass:: ddma.hierarchical_control.LinearInterface
    :members: concrete_inputs
 
+Compositional abstraction of networks (``ddma.compositional``)
+---------------------------------------------------------------
+
+Storage functions of subsystem pairs composed by a dissipativity condition into a simulation
+function of the network (Zamani and Arcak 2018; R-0046); see
+:doc:`../methods/zamani2018compositional`.
+
+.. automodule:: ddma.compositional
+   :no-members:
+
+.. autoclass:: ddma.compositional.LinearSubsystem
+.. autofunction:: ddma.compositional.interconnect
+.. autofunction:: ddma.compositional.abstract_subsystem
+.. autofunction:: ddma.compositional.storage_function
+.. autofunction:: ddma.compositional.abstract_coupling
+.. autofunction:: ddma.compositional.compose
+.. autofunction:: ddma.compositional.simulate
+.. autoclass:: ddma.compositional.StorageFunction
+   :members: P, value
+.. autoclass:: ddma.compositional.NetworkSimulationFunction
+   :members: value, level, output_bound, as_abstraction
+
 Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
 ---------------------------------------------------------------------------------
 
