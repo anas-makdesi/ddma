@@ -169,9 +169,10 @@ def benchmark() -> Benchmark:
             "is continuous at the bounds and nondecreasing in (z, h, v_f) and u (without it, "
             "a follower slightly above 0 would go backwards and the step would not be "
             "monotone). This follows the text, which modifies (15) 'to prevent backward "
-            "motion' and saturates (16) at 0 and v_max; only the original script would show "
-            "whether it clipped the same way, and the published result is flagged anyway "
-            "(first note).",
+            "motion' and saturates (16) at 0 and v_max. The author's script does not clip "
+            "the stepped velocities (read 2026-12-09; reproductions/ifac2026_acc_invariant.py "
+            "mirrors it), so its step is not monotone near rest; the published result is "
+            "flagged anyway (first note).",
             "The paper states no state set beyond the data domain; X is set to the data domain.",
             "The reported times and the input range (about 0 to -3500 N) are approximate "
             "values from the text. w acts in reverse order: z is nonincreasing in w.",

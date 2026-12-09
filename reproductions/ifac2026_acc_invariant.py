@@ -36,7 +36,16 @@ shows it in two ways:
   observed leader speed to grow by at least tau (F_max - F_min) / m = 3.92 m/s in one step,
   while it can grow by at most tau (F_max - f0) / m = 1.54 m/s. C_z is empty for any data, so
   the sound method certifies nothing (new elementary argument made in ddma, from (5), (10),
-  (16); not from a published source).
+  (16); not from a published source). This holds for any nominal map, and it is a limit of
+  the additive-disturbance method, not a proof that no robust controlled invariant set
+  exists.
+
+Monotonicity. The script's Euler step is not monotone at rest: with the 1e-6 threshold and
+no clipping of the stepped velocities, a follower at v_f = 1e-5 braking hard ends at a
+negative speed while one at v_f = 0 stays at 0, and a leader just above rest moves z past 0.
+The data of the published run are therefore not from a monotone map near v = 0 either (the
+benchmark entry ``acc_force_ifac`` clips the stepped velocities, which restores
+monotonicity).
 
 Run:  python reproductions/ifac2026_acc_invariant.py
 """
@@ -133,6 +142,8 @@ def count_valid_intersections(X, Xn, w_lo, w_hi, tol=1e-9, decimals=8):
     ``monotone_envelope`` drops dominated partial corners early and never lists all of T;
     this enumeration exists only to regenerate the reported count (n = 3 only)."""
     E = Xn + (np.asarray(w_hi, float) - np.asarray(w_lo, float))  # eq. (5)
+    if X.shape[1] != 3:
+        raise ValueError("count_valid_intersections handles three state coordinates only")
     c1, c2, c3 = (np.flatnonzero(E[:, j] <= X[:, j] + tol) for j in range(3))  # eq. (10)
     parts = []
     for a in c1:
@@ -165,7 +176,9 @@ def corner_inputs(env):
 
 def load_published():
     """The published skyline (61 corners T* = (z, h, v_f) and u_max), sorted."""
-    P = np.loadtxt(PUBLISHED, delimiter=",", comments="#", skiprows=5)
+    rows = [r for r in PUBLISHED.read_text().splitlines() if r and not r.startswith("#")]
+    assert rows[0] == "z,h,v_f,u_max", rows[0]
+    P = np.array([[float(v) for v in r.split(",")] for r in rows[1:]])
     return P[:, :3], P[:, 3]
 
 
@@ -177,9 +190,16 @@ def lexsorted(T, *cols):
 
 def leaving(env, a):
     """Number of certified (corner, input) pairs whose successor under leader force(s)
-    ``a`` leaves the corner's own lower set (Prop. 3 says none should)."""
+    ``a`` leaves the corner's own lower set (Prop. 3, eq. (12), says none should)."""
     nxt = published_step(env.pairs_T, env.pairs_U[:, 0], a)
     return int(np.sum(np.any(nxt > env.pairs_T + 1e-9, axis=1)))
+
+
+def leaving_region(env, a):
+    """Number of certified (corner, input) pairs whose successor under leader force(s)
+    ``a`` leaves the whole region S = lower closure of T* (Thm. 1 says none should)."""
+    nxt = published_step(env.pairs_T, env.pairs_U[:, 0], a)
+    return int(np.sum(~env.contains(nxt)))
 
 
 def sound_leader_bounds():
@@ -232,14 +252,15 @@ def main():
     Tp, up = load_published()
     same_T = T.shape == Tp.shape and np.abs(T - Tp).max() < 1e-8
     du = float(np.abs(u - up).max()) if same_T else np.inf
+    same_u = du < 1e-6
     print(
         f"Published run (seed 42, legacy generator; W = ±{W_PUBLISHED} per coordinate): "
         f"|T| = {n_valid:,} ({t_cnt.dt:.1f} s), |T*| = {env.n_corners} ({t_env.dt:.1f} s), "
         f"{len(env.pairs_T)} (corner, input) pairs"
     )
     print(
-        f"  same corners as the author's result file: {same_T}; largest difference of "
-        f"u_max: {du:.1e} N"
+        f"  same corners as the author's result file: {same_T}; same u_max (within 1e-6 N): "
+        f"{same_u}"
     )
     print(
         f"  u_max ranges from {u.min():.0f} N to {u.max():.0f} N "
@@ -249,10 +270,15 @@ def main():
     rng = np.random.default_rng(0)
     n_rand = leaving(env, rng.uniform(F_MIN, F_MAX, len(env.pairs_T)))
     moving = int(np.sum((env.pairs_T[:, 0] < 0) | (env.pairs_T[:, 2] > 0)))
+    s_brake, s_zero = leaving_region(env, F_MIN), leaving_region(env, 0.0)
     print(
         f"Robustness to the leader (Prop. 3 says 0 leave): hard braking a = F_min: "
         f"{n_brake} of {len(env.pairs_T)} pairs leave their lower set; one random leader "
         f"force each: {n_rand} leave; pairs with a moving car at the corner: {moving}"
+    )
+    print(
+        f"  leaving the whole region S (Thm. 1 says 0): {s_brake} with a = F_min, {s_zero} "
+        f"with a = 0 (no leader force)"
     )
     wlo, whi = sound_leader_bounds()
     sound = envelope(X, U, Xn, wlo, whi)
@@ -281,6 +307,8 @@ def main():
             "u_max_range_N": [float(u.min()), float(u.max())],
             "pairs_leaving_hard_braking": n_brake,
             "pairs_leaving_random_leader": n_rand,
+            "pairs_leaving_region_hard_braking": s_brake,
+            "pairs_leaving_region_zero_force": s_zero,
             "sound_variant_skyline_points": sound.n_corners,
             "skyline": np.hstack([T, u[:, None]]),
         },

@@ -562,6 +562,7 @@ def test_ifac2026_acc_reproduction(repro):
     np.testing.assert_allclose(u, up, rtol=0, atol=1e-6)
     assert m.count_valid_intersections(X, Xn, -w, w) == 2334263
     assert m.leaving(env, m.F_MIN) == len(env.pairs_T)
+    assert m.leaving_region(env, m.F_MIN) == 119 and m.leaving_region(env, 0.0) == 56
     wlo, whi = m.sound_leader_bounds()
     assert m.envelope(X, U, Xn, wlo, whi).n_corners == 0
     # the leader's effect on z lies in [wlo, whi] in all branches of (16)

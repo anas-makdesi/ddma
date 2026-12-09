@@ -1,7 +1,8 @@
 Paper (Sec. 6.1): |T| = 2,334,263 valid intersections, |T*| = 61 skyline points, u_max from about 0 to -3500 N; <t> + <t>
 Published run (seed 42, legacy generator; W = ±0.01 per coordinate): |T| = 2,334,263 (<t>), |T*| = 61 (<t>), 183 (corner, input) pairs
-  same corners as the author's result file: True; largest difference of u_max: 5.0e-11 N
+  same corners as the author's result file: True; same u_max (within 1e-6 N): True
   u_max ranges from -3936 N to 53 N (2 corners allow a positive force)
 Robustness to the leader (Prop. 3 says 0 leave): hard braking a = F_min: 183 of 183 pairs leave their lower set; one random leader force each: 106 leave; pairs with a moving car at the corner: 183
+  leaving the whole region S (Thm. 1 says 0): 119 with a = F_min, 56 with a = 0 (no leader force)
 Sound variant (leader effect as additive w_z in [-1.570, 2.354] m/s): |C_z| = 0, |T*| = 0 (needs a leader speed gain >= 3.92 m/s per step; the largest possible is 1.54 m/s)
 Verdict: Fig. 1 regenerated exactly (2,334,263 intersections, 61 points, same inputs) with the author's seed and the placeholder W; it is not certified for the stated leader-force range, and the sound formulation certifies nothing

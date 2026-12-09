@@ -20,6 +20,8 @@
   ],
   "pairs_leaving_hard_braking": 183,
   "pairs_leaving_random_leader": 106,
+  "pairs_leaving_region_hard_braking": 119,
+  "pairs_leaving_region_zero_force": 56,
   "sound_variant_skyline_points": 0,
   "skyline": [
     [
