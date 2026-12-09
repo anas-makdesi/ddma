@@ -22,7 +22,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Citation
-from ._builtin import CellSet, _grid, _needs, _summary
+from ._builtin import CellSet, _grid, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
 
@@ -213,7 +213,8 @@ SAFETY_COMPLEXITY = Complexity(
         "points_per_axis": "options, default 3",
         "cells": "budget cells per state axis, uniform grid on X",
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
-        "ends included (as ddma.mixed_monotone.sign_stable)",
+        "ends included (as ddma.mixed_monotone.sign_stable); a finite input set uses its own "
+        "points",
     },
     description="bounded-derivative abstraction of the KNOWN system (thesis Ch. 3, model "
     "track; ddma.jacobian_image): box images from the growth cones of exact values at r^n "
@@ -227,7 +228,7 @@ def _jacobian_safety(view, ctx):
     from ..jacobian_image import build_jacobian_bound_abstraction, safety_controller
 
     k = knowledge(view)
-    n, m = view.n_x, view.n_u
+    n = view.n_x
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
 
@@ -239,8 +240,7 @@ def _jacobian_safety(view, ctx):
     X, U = view.sets["X"], view.sets["U"]
     cells = int(ctx.budget.cells)
     k_u = int(ctx.budget.options.get("input_cells", cells))
-    axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    inputs = input_points(U, k_u)
     n0 = image.n_evaluations
     abst = build_jacobian_bound_abstraction(image, X, inputs, [cells] * n)
     n_ev = image.n_evaluations - n0

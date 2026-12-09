@@ -280,6 +280,9 @@ def _needs(*what):
                 "needs a bounded X and safe set, or a lower-closed safety specification of a "
                 "monotone system with a bounded data domain sets['X_data'] to grid"
             )
+        U_set = b.sets.get("U")
+        if "grid" in what and U_set is not None and not hasattr(U_set, "lo"):
+            return "needs a box input set to grid (the entry's inputs are a finite set)"
         if "grid" in what:
             n_x = b.n_x
             size = float(ctx_cells(b)) ** n_x
@@ -295,6 +298,17 @@ def _needs(*what):
         return None
 
     return applies
+
+
+def input_points(U, k: int) -> np.ndarray:
+    """The abstract inputs of a model-track method: the points of a finite input set (e.g.
+    the modes of a switched system), else ``k`` points per axis of the input box, ends
+    included."""
+    if not hasattr(U, "lo") and hasattr(U, "points"):
+        return np.asarray(U.points, float)
+    m = len(U.lo)
+    axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(m)]
+    return np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
 
 
 def ctx_cells(b) -> int:
@@ -1018,11 +1032,22 @@ def _mono_env(b, ctx):
     )
 
 
+def _envelope_applies(b):
+    why = _needs("safety", "jacobian", "bounded")(b)
+    if why:
+        return why
+    if not hasattr(b.sets.get("U"), "lo"):
+        # boxes between data points of different inputs get an input interval, and the
+        # envelope's controller may answer with a point between them (not an input)
+        return "needs a box input set (the envelope interpolates between data inputs)"
+    return None
+
+
 @register(
     "ddma.embedding_envelope",
     complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",
-    applies=_needs("safety", "jacobian", "bounded"),
+    applies=_envelope_applies,
     sources=[Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2")],
     description="gridless safe envelope from monotone embeddings (union of invariant boxes)",
 )
