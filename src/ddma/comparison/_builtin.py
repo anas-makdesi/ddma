@@ -280,7 +280,8 @@ def _needs(*what):
                 "needs a bounded X and safe set, or a lower-closed safety specification of a "
                 "monotone system with a bounded data domain sets['X_data'] to grid"
             )
-        if "grid" in what and not hasattr(b.sets.get("U"), "lo"):
+        U_set = b.sets.get("U")
+        if "grid" in what and U_set is not None and not hasattr(U_set, "lo"):
             return "needs a box input set to grid (the entry's inputs are a finite set)"
         if "grid" in what:
             n_x = b.n_x
