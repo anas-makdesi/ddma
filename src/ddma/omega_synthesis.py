@@ -1,0 +1,309 @@
+"""Controller synthesis for omega-regular specifications on finite abstractions.
+
+The specification is a **deterministic** automaton (:class:`ddma.core.Automaton`, any
+Emerson-Lei acceptance: Büchi, co-Büchi, Rabin, Streett, parity, ...), whose propositions
+name sets of states (labelled on cells conservatively, :func:`ddma.core.label_cells`) or sets
+of inputs (exact, the input set is finite). The trace of a closed loop is the sequence of
+pairs :math:`(x_t, u_t)`; its word has letters
+:math:`\\sigma_t = \\{a : x_t \\in A\\} \\cup \\{b : u_t \\in B\\}`. Without input
+propositions this is the word :math:`L(x_0) L(x_1) \\dots` of the Specifications page, the
+same word the Baier-Katoen product reads (`baier2008principles`, Def. 4.16 and Notation
+10.128); the automaton here reads letter :math:`\\sigma_t` on the step from :math:`t` to
+:math:`t+1`, because it needs the input :math:`u_t`.
+
+**Product game** (:func:`product_game`; the standard product of a game graph with a
+deterministic automaton, `gradel2002automata`, Ch. 1-2; for abstractions:
+`reissig2017feedback`, Sec. VI and IX-A, `belta2017formal`, Ch. 5). Three layers of
+vertices:
+
+1. controller vertex :math:`(q, s)` (cell :math:`q`, automaton state :math:`s`, which has read
+   the letters before time :math:`t`): the controller picks an input :math:`p` enabled at
+   :math:`q`;
+2. labelling vertex :math:`(q, s, p)` (environment): the environment picks the valuation of
+   the state propositions among those the cell's conservative labels allow (a cell lying
+   only partly in a set allows both values, so the environment resolves what the abstraction
+   does not know), the input propositions are fixed by :math:`p`; the automaton takes its
+   edge for the letter, which carries the edge's acceptance sets as colours. With no edge for
+   the letter, the play goes to a vertex where the controller is blocked (it loses);
+3. move vertex :math:`(q, s', p)` (environment): the environment picks a successor cell
+   :math:`q'` of :math:`(q, p)`, and the play is at :math:`(q', s')`.
+
+Player 0 wins a play iff the colours seen infinitely often satisfy the acceptance condition,
+which is then the condition on the automaton run of the word. The game is solved by
+:func:`ddma.games.solve_emerson_lei`.
+
+**Transfer to the concrete system.** When the abstraction is related to the concrete system
+by a feedback refinement relation (``x`` related to the cells containing it, e.g. every
+:class:`ddma.symbolic.GridAbstraction`), the controller that reads the cell of the current
+state (quantizer) and keeps the automaton state as memory solves the concrete problem from
+every state whose cell is winning with the initial automaton state: Reissig et al. 2017,
+Thm. VI.3 (any specification on infinite traces; the controller must be a controller of the
+abstraction defined on its winning domain), with the automaton memory as part of the
+controller (Thm. VI.3 allows dynamic controllers, Def. IV.2). The labels are conservative,
+so the concrete valuation is always one the environment could pick (Specifications page,
+labelling lemma); input propositions are exact. This is the argument of
+:class:`OmegaController`; it covers infinite runs only (a concrete trajectory never stops
+here: every enabled pair keeps the state in the abstraction's domain).
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import numpy as np
+
+from .core.automata import Automaton
+from .core.labels import CellLabels
+from .games import Arena, GameSolution, solve_emerson_lei
+
+__all__ = ["OmegaController", "ProductGame", "product_game", "synthesize_omega"]
+
+
+@dataclass
+class ProductGame:
+    """A product game (see the module docstring). ``arena``: the game arena; ``n_cells``,
+    ``n_aut``, ``n_inputs``: the factor sizes. Vertex numbering: controller vertex
+    ``(q, s)`` is ``q * n_aut + s``; labelling vertex ``(q, s, p)`` is
+    ``off_label + (q * n_aut + s) * n_inputs + p``; move vertex ``(q, s', p)`` is
+    ``off_move + (q * n_aut + s') * n_inputs + p``; the last vertex is the blocked vertex."""
+
+    arena: Arena
+    n_cells: int
+    n_aut: int
+    n_inputs: int
+    off_label: int
+    off_move: int
+    blocked: int
+
+    def controller_vertex(self, q, s):
+        """Index of the controller vertex ``(q, s)``."""
+        return np.asarray(q) * self.n_aut + np.asarray(s)
+
+
+def _successors(abst):
+    """(ptr, idx): successor cells of pair (q, p) in idx[ptr[q*P+p]:ptr[q*P+p+1]]."""
+    n_q, n_p = abst.enabled.shape
+    rows = []
+    lens = np.zeros(n_q * n_p, np.int64)
+    for q, p in zip(*np.nonzero(abst.enabled)):
+        s = abst.successor_cells(int(q), int(p))
+        rows.append(s)
+        lens[q * n_p + p] = s.size
+    ptr = np.concatenate([[0], np.cumsum(lens)])
+    idx = np.concatenate(rows) if rows else np.zeros(0, np.intp)
+    return ptr, idx
+
+
+def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Mapping):
+    if not aut.is_deterministic():
+        raise ValueError(
+            "the automaton must be deterministic (a nondeterministic automaton is not sound for "
+            "games; translate to a deterministic parity or Rabin automaton, e.g. with Spot)"
+        )
+    if len(aut.initial) != 1:
+        raise ValueError("the automaton needs exactly one initial state")
+    state_names = set(labels.names) if labels is not None else set()
+    both = state_names & set(input_labels)
+    if both:
+        raise ValueError(f"propositions labelled both on states and inputs: {sorted(both)}")
+    missing = set(aut.aps) - state_names - set(input_labels)
+    if missing:
+        raise ValueError(f"no labels for the propositions {sorted(missing)}")
+
+
+def product_game(
+    abst, automaton: Automaton, labels: CellLabels | None, input_labels=None
+) -> ProductGame:
+    """Product of a finite abstraction and a deterministic automaton (module docstring).
+
+    ``abst``: an abstraction with ``enabled`` (n_cells, n_inputs) and ``successor_cells(q,
+    p)`` (e.g. :class:`ddma.symbolic.GridAbstraction`). ``labels``: conservative cell labels
+    for the automaton's state propositions (:func:`ddma.core.label_cells`; may hold more
+    propositions than the automaton uses). ``input_labels``: mapping name -> bool array
+    (n_inputs,), the input propositions."""
+    input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
+    _check_automaton(automaton, labels, input_labels)
+    n_q, n_p = abst.enabled.shape
+    n_s = automaton.n_states
+    for k, v in input_labels.items():
+        if v.size != n_p:
+            raise ValueError(f"input proposition {k!r} needs one value per input ({n_p})")
+    st_props = [a for a in automaton.aps if a not in input_labels]
+    in_props = [a for a in automaton.aps if a in input_labels]
+    # knowledge per cell: 1 true, 0 false, -1 unknown
+    if st_props:
+        cols = [labels.names.index(a) for a in st_props]
+        know = np.where(labels.inside[:, cols], 1, np.where(labels.outside[:, cols], 0, -1)).astype(
+            np.int8
+        )
+    else:
+        know = np.zeros((n_q, 0), np.int8)
+    cls_cell, cell_class = np.unique(know, axis=0, return_inverse=True)
+    cell_class = np.asarray(cell_class).reshape(-1)
+    inp = (
+        np.stack([input_labels[a] for a in in_props], axis=1)
+        if in_props
+        else np.zeros((n_p, 0), bool)
+    )
+    cls_inp, inp_class = np.unique(inp, axis=0, return_inverse=True)
+    inp_class = np.asarray(inp_class).reshape(-1)
+
+    n_ctrl = n_q * n_s
+    off_label = n_ctrl
+    off_move = off_label + n_ctrl * n_p
+    blocked = off_move + n_ctrl * n_p
+    n_v = blocked + 1
+    owner = np.ones(n_v, np.int8)
+    owner[:n_ctrl] = 0
+    owner[blocked] = 0  # blocked controller: no out-edge, loses
+
+    src, dst, col = [], [], []
+    # layer 1: controller picks an enabled input
+    qq, pp = np.nonzero(abst.enabled)
+    for s in range(n_s):
+        c = qq * n_s + s
+        src.append(c)
+        dst.append(off_label + c * n_p + pp)
+        col.append(np.zeros(c.size, np.uint64))
+    # layer 2: environment resolves unknown labels; automaton edge
+    moves = {}  # (cell class, input class, s) -> list of (s', colours) ; s' = -1 blocked
+    step_cache: dict = {}
+    for ci, kv in enumerate(cls_cell):
+        unknown = [j for j, v in enumerate(kv) if v < 0]
+        base = {st_props[j] for j, v in enumerate(kv) if v == 1}
+        for ii, iv in enumerate(cls_inp):
+            ibase = {in_props[j] for j, v in enumerate(iv) if v}
+            for s in range(n_s):
+                out = set()
+                for bits in itertools.product((False, True), repeat=len(unknown)):
+                    val = base | ibase | {st_props[unknown[j]] for j, b in enumerate(bits) if b}
+                    key = (s, frozenset(val))
+                    if key not in step_cache:
+                        step_cache[key] = automaton.step(s, val)
+                    es = step_cache[key]
+                    if not es:
+                        out.add((-1, 0))
+                    for e in es:
+                        out.add((e.dst[0], sum(1 << a for a in e.acc)))
+                moves[ci, ii, s] = sorted(out)
+    lab_q, lab_p = qq, pp  # labelling vertices exist for enabled pairs only
+    for s in range(n_s):
+        keys_c = cell_class[lab_q]
+        keys_i = inp_class[lab_p]
+        # group by (cell class, input class)
+        combo = keys_c * len(cls_inp) + keys_i
+        for k in np.unique(combo):
+            sel = combo == k
+            ci, ii = divmod(int(k), len(cls_inp))
+            v_lab = off_label + (lab_q[sel] * n_s + s) * n_p + lab_p[sel]
+            for s2, cbits in moves[ci, ii, s]:
+                src.append(v_lab)
+                if s2 < 0:
+                    dst.append(np.full(v_lab.size, blocked))
+                else:
+                    dst.append(off_move + (lab_q[sel] * n_s + s2) * n_p + lab_p[sel])
+                col.append(np.full(v_lab.size, cbits, np.uint64))
+    # layer 3: environment picks a successor cell
+    ptr, idx = _successors(abst)
+    pair = qq * n_p + pp
+    lens = ptr[pair + 1] - ptr[pair]
+    rep_q = np.repeat(qq, lens)
+    rep_p = np.repeat(pp, lens)
+    succ = (
+        np.concatenate([idx[ptr[r] : ptr[r + 1]] for r in pair])
+        if pair.size
+        else np.zeros(0, np.int64)
+    )
+    for s in range(n_s):
+        src.append(off_move + (rep_q * n_s + s) * n_p + rep_p)
+        dst.append(succ * n_s + s)
+        col.append(np.zeros(succ.size, np.uint64))
+    arena = Arena(
+        owner,
+        np.concatenate(src) if src else np.zeros(0, np.int64),
+        np.concatenate(dst) if dst else np.zeros(0, np.int64),
+        np.concatenate(col) if col else np.zeros(0, np.uint64),
+    )
+    return ProductGame(arena, n_q, n_s, n_p, off_label, off_move, blocked)
+
+
+@dataclass
+class OmegaController:
+    """Controller with automaton memory from :func:`synthesize_omega`.
+
+    ``winning`` (n_cells, n_aut): controller vertices won by the controller. ``input``
+    (n_cells, n_aut): the abstract input of the positional strategy (-1 outside ``winning``).
+    ``automaton``, ``input_labels``, ``state_sets``: what the memory update reads.
+    ``solution``: the game solution (both regions, the Zielonka tree)."""
+
+    winning: np.ndarray
+    input: np.ndarray
+    automaton: Automaton
+    input_labels: dict
+    state_sets: dict
+    solution: GameSolution
+
+    @property
+    def initial_state(self) -> int:
+        """The automaton's initial state (the controller's initial memory)."""
+        return int(self.automaton.initial[0][0])
+
+    def winning_cells(self) -> np.ndarray:
+        """Cells from which the controller wins with the initial memory."""
+        return self.winning[:, self.initial_state].copy()
+
+    def valuation(self, x, p: int) -> frozenset:
+        """The letter of the concrete pair (state ``x``, abstract input ``p``): the state
+        propositions whose set contains ``x`` and the input propositions true at ``p``."""
+        x = np.asarray(x, float)
+        out = {a for a, A in self.state_sets.items() if bool(np.all(A.contains(x)))}
+        out |= {a for a, v in self.input_labels.items() if v[p]}
+        return frozenset(a for a in out if a in self.automaton.aps)
+
+    def next_memory(self, s: int, x, p: int) -> int:
+        """Automaton state after reading the letter of ``(x, p)`` from state ``s``."""
+        es = self.automaton.step(s, self.valuation(x, p))
+        if not es:
+            raise RuntimeError("the automaton has no edge for this letter (specification violated)")
+        return int(es[0].dst[0])
+
+
+def synthesize_omega(
+    abst, automaton: Automaton, propositions: Mapping, input_labels=None
+) -> OmegaController:
+    """Solve the product game of ``abst`` and the deterministic ``automaton``.
+
+    ``propositions``: name -> set of states (anything :func:`ddma.core.label_cells`
+    accepts, e.g. :class:`ddma.core.Box`); ``input_labels``: name -> bool array over the
+    abstract inputs. Returns an :class:`OmegaController`; its ``input`` is a positional
+    strategy of the product (cell, automaton state) -> input, which exists when the
+    acceptance condition allows positional strategies for the controller (e.g. Rabin,
+    parity, Büchi; :mod:`ddma.games`), else ``ValueError``."""
+    from .core.labels import label_cells
+
+    input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
+    names = [a for a in automaton.aps if a not in input_labels]
+    labels = label_cells(abst.X, dict(propositions), names=names) if names else None
+    game = product_game(abst, automaton, labels, input_labels)
+    sol = solve_emerson_lei(game.arena, automaton.acceptance)
+    if sol.strategy is None:
+        raise ValueError(
+            "the acceptance condition needs memory beyond the automaton for the controller; "
+            "use a deterministic parity or Rabin automaton"
+        )
+    n_ctrl = game.n_cells * game.n_aut
+    win = sol.win0[:n_ctrl].reshape(game.n_cells, game.n_aut)
+    e = sol.strategy[:n_ctrl]
+    inp = np.full(n_ctrl, -1, np.int64)
+    ok = e >= 0
+    inp[ok] = (game.arena.dst[e[ok]] - game.off_label) % game.n_inputs
+    return OmegaController(
+        win,
+        inp.reshape(game.n_cells, game.n_aut),
+        automaton,
+        input_labels,
+        {a: propositions[a] for a in names},
+        sol,
+    )

@@ -53,6 +53,11 @@ CHECKS = {
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "hscc2015_coogan": (["reproductions/hscc2015_coogan.py"], "quick"),
+    "hscc2015_coogan_synthesis": (["reproductions/hscc2015_coogan_synthesis.py"], "quick"),
+    "hscc2015_coogan_synthesis_grids": (
+        ["reproductions/hscc2015_coogan_synthesis.py", "--grids"],
+        "full",
+    ),
     "adhs2024_immrax": (["reproductions/adhs2024_immrax.py"], "quick"),
     "thesis_ch3_model": (["reproductions/thesis_ch3_model.py"], "quick"),
     "deds2017_tran_quick": (["reproductions/deds2017_tran.py", "--quick"], "quick"),

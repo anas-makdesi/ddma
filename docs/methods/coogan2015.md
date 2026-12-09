@@ -213,8 +213,43 @@ grid is not printed), builds it in about 0.3 s (different hardware; 691,269 tran
 full queue on link 5 with its signal red grows to $40 + 8 = 48 > 40$), so the source's
 setting ($F$ maps $X$ into $X$) does not hold; with ddma's default every pair is then
 disabled. The transitions above use `assume_invariant=True`, i.e. the source's setting, for
-the count only (the reproduction marks that assumption uncertified). The Rabin-game synthesis (46-state automaton) is not reproduced: ddma has
-no Rabin games yet (milestone MS).
+the count only (the reproduction marks that assumption uncertified).
+
+**Sec. 5.2, controller synthesis** (`reproductions/hscc2015_coogan_synthesis.py`, tests in
+`tests/test_games.py`; solver on the [Games](../guides/games.md) page). The specification
+("infinitely often the cross streets 5, 6 are actuated, and 7, 8; eventually links 2 and 3
+stay below 40; whenever link 1 or 4 exceeds 40 it eventually drops below 30") is written as
+`GF ns1 & GF ns2 & FG q23 & G(h1 -> F l1) & G(h4 -> F l4)`, with propositions on the inputs
+(`ns1`: left signal actuates links 5, 6) and on the states (closed boxes: "exceeds 40" read as
+$x \ge 40$, "less than 30/40" as $x \le 30$/$x \le 40$; a reading of ddma at the
+thresholds). ddma's deterministic automaton has 16 states and one Rabin pair (the source's,
+from another translator, has 46); Spot checks in CI that it accepts exactly the formula's
+words.
+
+The domain has to change first: under the disturbance box "8 vehicles on links 5 and 6", link 5
+gains 8 vehicles per step and loses at most $c_5 = 5$, so **no controller keeps the state in
+the source's $X = [0, x^{crit}]$** and the game on $X$ has an empty winning set. The entry
+links 5-8 never use their capacity in the model (nothing flows into them), so ddma gives them
+the domain $[0, \infty]$, in the coordinates $z = 1 - e^{-x/c}$ (an increasing change of
+coordinates; the sign pattern of Prop. 3 carries over [elementary]); links 1-4 keep
+$[0, x^{crit}]$ and pairs leaving it are disabled.
+
+| quantity | reported | ddma |
+|---|---|---|
+| cells | 3,600 (grid not printed) | 3,600: 5 x 6 x 12 x 10 on links 1-4, one cell per link 5-8 |
+| automaton | deterministic Rabin, 46 states | deterministic, 16 states, $\mathrm{Fin}(0) \wedge \mathrm{Inf}(1)$ |
+| controller exists | yes | yes: winning from 3,480 of 3,600 cells (96.7 %); losing: $x_1 \ge 40$ with $x_2 \ge 50$ |
+| Fig. 6: a closed-loop run with maximal arrivals satisfies the specification | yes | yes, from $x_0 = (45, 45, 45, 45, 0, 0, 0, 0)$ for 4 arrival patterns (each box held, boxes in turn) and 100 random runs, 300 steps each |
+| time | 43.8 s (abstraction) | about 0.3 s abstraction, 12 s game (different hardware) |
+
+**Finding: the result depends strongly on the grid.** Of eight 3,600-cell grids with faces at the
+thresholds 30 and 40, only 5 x 6 x 12 x 10 gives a controller; the other seven (including
+10 x 6 x 6 x 10 used for the abstraction count above) give an empty winning set. On
+10 x 12 x 12 x 10 (14,400 cells, width 5) the controller wins from 14,160 cells (98.3 %).
+In this table a controller appears only when links 3 and 4 have width 5 and link 2 width at
+most 10 (why exactly is not analysed; coarse cells cannot show that a queue drains back below a
+threshold after a red phase). Run with `--grids` for the table and `--figure` for the Fig. 6
+analogue.
 
 ## Known issues
 
@@ -222,7 +257,13 @@ no Rabin games yet (milestone MS).
   method (Thms. 1-2, Algorithms 1-4) is not affected.
 - **Sec. 5.2, $X$ not invariant** under (48) with the stated disturbances, so the
   abstraction on $X$ assumes something the model does not satisfy; how the source treated
-  successors outside $X$ is not stated (minor).
+  successors outside $X$ is not stated. Stronger: no controller keeps link 5 in $[0, 40]$
+  (it gains at least 3 vehicles per step under one disturbance box), so a sound synthesis on
+  $X$ finds no controller; ddma extends the entry links to $[0, \infty]$, where the
+  specification is enforceable (above). The source's guarantee holds only in that reading
+  (moderate).
+- **Sec. 5.2, grid not printed**, and the synthesis result depends on it (above): seven of
+  eight 3,600-cell grids give no controller (minor, reproducibility).
 - **Disturbance on links 1 and 3** (Sec. 5.2): link 3 is an internal link (from the right
   to the left signal); arrivals on the entry links 1 and 4 would be the natural reading.
   ddma follows the text (possible typo, minor).
@@ -247,4 +288,3 @@ printed numbers exactly, which checks Thm. 1 directly.
 - The universal successor search (Algorithm 2) for interval partitions that are not grids,
   and orthant orders other than the componentwise one (flip coordinates for now).
 - Continuous-time mixed-monotone systems (embedding systems).
-- The Sec. 5.2 controller (Rabin games, milestone MS).
