@@ -7,25 +7,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: fetch SCOTS
-        run: |
-          set -x
-          git clone --depth 1 https://gitlab.lrz.de/matthias/SCOTSv0.2.git scots-lrz || true
-          git clone --depth 1 https://gitlab.lrz.de/hcs/SCOTS.git scots-hcs || true
-          git clone https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git scots-mirror || true
-          git clone https://github.com/mkhaled87/scots-ready.git scots-ready || true
-          for d in scots-*; do echo "=== $d"; (cd $d && git log -3 --format='%H %ad %an %s' && ls -la && find . -maxdepth 2 -iname '*licen*' -o -maxdepth 2 -iname 'copying*' -o -maxdepth 2 -iname 'readme*'); done
-      - name: licence and readme text
-        run: |
-          for d in scots-*; do for f in $(find $d -maxdepth 2 -iname '*licen*' -o -maxdepth 2 -iname 'copying*' -o -maxdepth 2 -iname 'readme*'); do echo "##### $f"; cat "$f"; done; done
-          grep -rn -i -m3 "licen\|copyright\|BSD\|GPL" scots-*/src scots-*/bdd 2>/dev/null | head -40
+        run: git clone https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git scots
       - name: sources
         run: |
-          d=scots-lrz; [ -d $d/src ] || d=scots-mirror
-          ls -R $d/src $d/examples | head -100
-          for f in FileHandler.hh InputOutput.hh TransitionFunction.hh UniformGrid.hh StaticController.hh GameSolver.hh AbstractionGB.hh WinningDomain.hh; do echo "##### $f"; cat $d/src/$f; done
-          echo "##### vehicle"; cat $d/examples/vehicle/vehicle.cc; cat $d/examples/vehicle/Makefile
+          cd scots; ls -la src examples/vehicle examples/aircraft utils manual
+          git log --format='%H %ad %an %s' | head -20
+          for f in src/scots.hh src/Abstraction.hh src/WinningDomain.hh src/RungeKutta4.hh; do echo "##### $f"; cat $f; done
+          echo "##### vehicle"; cat examples/vehicle/vehicle.cc examples/vehicle/Makefile examples/vehicle/readme
+          echo "##### aircraft"; cat examples/aircraft/aircraft.cc examples/aircraft/Makefile
       - name: build vehicle and show outputs
         run: |
-          d=scots-lrz; [ -d $d/src ] || d=scots-mirror
-          cd $d/examples/vehicle && cat Makefile && make || g++ -O3 -std=c++11 -I../../src vehicle.cc -o vehicle
-          timeout 1200 ./vehicle | tail -30; ls -la; for f in *.scs; do echo "##### $f"; head -c 3000 $f; echo; done
+          cd scots/examples/vehicle && make && (time timeout 2400 ./vehicle) 2>&1 | tail -40; ls -la; for f in *.scs; do echo "##### $f"; head -c 2500 $f; echo; done
