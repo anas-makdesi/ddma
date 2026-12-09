@@ -638,6 +638,29 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 .. autoclass:: ddma.core.TemporalSpecification
    :members:
 
+Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
+
+.. automodule:: ddma.games
+   :no-members:
+
+.. autoclass:: ddma.games.Arena
+   :members:
+.. autofunction:: ddma.games.attractor
+.. autofunction:: ddma.games.zielonka_tree
+.. autoclass:: ddma.games.ZielonkaNode
+.. autofunction:: ddma.games.solve_emerson_lei
+.. autoclass:: ddma.games.GameSolution
+
+.. automodule:: ddma.omega_synthesis
+   :no-members:
+
+.. autofunction:: ddma.omega_synthesis.product_game
+.. autoclass:: ddma.omega_synthesis.ProductGame
+   :members:
+.. autofunction:: ddma.omega_synthesis.synthesize_omega
+.. autoclass:: ddma.omega_synthesis.OmegaController
+   :members:
+
 Partitions (roadmap M1.3):
 
 .. automodule:: ddma.core.partitions

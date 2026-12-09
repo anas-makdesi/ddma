@@ -2,3 +2,4 @@ include cpp/*.hpp cpp/*.cpp
 include src/ddma/core/relation_kinds.json
 include src/ddma/reach_tools/julia/*.jl src/ddma/reach_tools/julia/Project.toml
 include src/ddma/reach_tools/matlab/*.m
+include src/ddma/benchmarks/data/automata/*.hoa
