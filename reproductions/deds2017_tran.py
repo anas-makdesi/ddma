@@ -11,7 +11,11 @@ Table 4, recomputed with ``ddma.reduction``.
    SpaceEx examples (Frehse et al. 2011; matrices from ReachabilityModels.jl, MIT licence;
    the outputs y = (x_2, x_3) are inferred, see ``HELI_OUTPUTS``). The motor control
    system is not reproduced: the paper prints no description or matrices and its model
-   files (verivital.com/hyst/pass-orderreduction) were not reachable.
+   files (verivital.com/hyst/pass-orderreduction) were not reachable. The helicopter's
+   sigma_28 / sigma_1 is about 5e-9, so its Thm. 3 tail sum (k = 20: 0.0017 or 0.0018) and
+   whether Thm. 1 is refused as numerically singular depend on the LAPACK build; these
+   lines are printed only with ``--helicopter`` and checked in tests/test_reduction.py
+   with tolerances (its worst-case lines in item 3 are stable and always printed).
    Tran et al. quote the constant 2j - 1 from Obinata and Anderson (not read by ddma); the
    published bound of Lam and Anderson
    (1992, Cor. 3.1) has 4j - 3, which ddma uses by default and prints next to it. ddma's
@@ -219,9 +223,10 @@ def replay(bt, inputs, h):
     return np.abs(c.C @ x - r.C @ xr)
 
 
-def part1_2():
+def part1_2(names=("building", "iss", "pde", "fom")):
     print("Table 4, theoretical bound (Theorems 1 and 3)")
-    for name, tab in TABLE4.items():
+    for name in names:
+        tab = TABLE4[name]
         sysm = _system(name)
         X0, U = _boxes(name, sysm.n_x)
         hsv = hankel_singular_values(sysm)
@@ -353,8 +358,16 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--quick", action="store_true", help="skip the FOM worst-case search")
+    ap.add_argument(
+        "--helicopter",
+        action="store_true",
+        help="also print the helicopter's Thm. 1 and Thm. 3 values (LAPACK-dependent)",
+    )
     args = ap.parse_args()
     part1_2()
+    if args.helicopter:
+        print("\nHelicopter (outputs inferred, HELI_OUTPUTS); values depend on the LAPACK build:")
+        part1_2(("helicopter",))
     part3(args.quick)
     part4()
 

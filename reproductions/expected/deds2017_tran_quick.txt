@@ -11,10 +11,6 @@ Table 4, theoretical bound (Theorems 1 and 3)
   pde      k=10  e2 = 2.7e-11 (reported 2.7e-11; with Lam-Anderson's 4j - 3: 5.3e-11); e1: Gramians numerically singular, Theorem 1 not applicable
   pde      k= 6  e2 = 5.5e-06 (reported 5.5e-06; with Lam-Anderson's 4j - 3: 1.1e-05); e1: Gramians numerically singular, Theorem 1 not applicable
   pde      sigma_n / sigma_1 = below 1e-12
-  helicopter k=20  e2 = 0.0018 (reported 0.0017; with Lam-Anderson's 4j - 3: 0.0036); e1 = (0.28, 0.95) (reported (0.28, 0.95); as printed, without the root: (0.4, 4.7))
-  helicopter k=16  e2 = 0.029 (reported 0.029; with Lam-Anderson's 4j - 3: 0.057); e1 = (0.27, 0.94) (reported (0.28, 0.95); as printed, without the root: (0.4, 4.7))
-  helicopter k=10  e2 = 1 (reported 1; with Lam-Anderson's 4j - 3: 2); e1 = (0.27, 0.93) (reported (0.27, 0.93); as printed, without the root: (0.39, 4.6))
-  helicopter sigma_n / sigma_1 = 4.8e-09
   fom      k=20  e2 = 1.1e-05 (reported 1.1e-05; with Lam-Anderson's 4j - 3: 2.2e-05); e1: Gramians numerically singular, Theorem 1 not applicable
   fom      k=15  e2 = 0.0065 (reported 0.0065; with Lam-Anderson's 4j - 3: 0.013); e1: Gramians numerically singular, Theorem 1 not applicable
   fom      k=10  e2 = 2.2 (reported 2.2; with Lam-Anderson's 4j - 3: 4.3); e1: Gramians numerically singular, Theorem 1 not applicable
