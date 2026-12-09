@@ -63,9 +63,9 @@ What ddma computes, and what is its own [elementary] step
   :func:`linear_beta` and :func:`linear_gamma`: the source's (2.2) for :math:`\\dot x = Ax + Bu`.
 - Optional per-axis :math:`\\eta_i \\le \\varepsilon_i \\le \\theta_i` and a translated
   lattice (the shared grid of the comparison harness, whose cells need not be cubes): the
-  source's proof in the weighted infinity norm :math:`\\max_i |x_i| / \\varepsilon_i`, i.e.
-  Thm. 4.1 after the linear change of coordinates :math:`z_i = x_i / \\varepsilon_i`, with
-  ``beta`` bounding the successors of the box :math:`|x - q| \\le \\theta` componentwise
+  source's proof run per axis (relation :math:`|x_i - q_i| \\le \\varepsilon_i`, i.e. the
+  weighted infinity norm :math:`\\max_i |x_i| / \\varepsilon_i`), with ``beta`` bounding the
+  successors of the box :math:`|x - q| \\le \\theta` componentwise
   (Remark 4.3) [elementary].
 - Optional ``disturbance_radius`` :math:`d`: the concrete system has an additive disturbance
   and the model steps with its centre; :math:`d` bounds the effect on the successor, added to
@@ -315,10 +315,16 @@ def _out(v, per_axis):
 
 
 def _input_cover_ok(inputs, U, mu) -> bool:
-    """Whether every point of the box ``U`` is within ``mu`` (infinity norm) of an input
-    point: per axis the gaps between sorted values (and to the ends) are at most 2 mu, and
-    the input points form a full product grid [elementary]."""
+    """Whether the input points lie in the box ``U`` and every point of ``U`` is within
+    ``mu`` (infinity norm) of one: the points form a full product grid and per axis the gaps
+    between sorted values (and to the ends) are at most 2 mu [elementary]. This is what the
+    proof of Thm. 4.1 uses from :math:`\\mu \\le \\hat\\mu` and :math:`[\\mathsf U]_\\mu`."""
     inputs = np.atleast_2d(inputs)
+    tol = 1e-12
+    if np.any(inputs < np.asarray(U.lo, float) - tol) or np.any(
+        inputs > np.asarray(U.hi, float) + tol
+    ):
+        return False
     axes = [np.unique(inputs[:, j]) for j in range(inputs.shape[1])]
     if np.prod([len(a) for a in axes]) != len({tuple(r) for r in inputs}):
         return False
@@ -367,9 +373,10 @@ def build_symbolic_model(
       [elementary]; ``beta`` is then called with the vector :math:`\\theta` and must bound
       the successors of the box :math:`|x - q| \\le \\theta` componentwise.
     - ``gamma(r, t)`` with ``mu``: the input term of (4.1) when the concrete inputs range over
-      the box ``input_set`` (then every point of it must be within ``mu`` of an input point,
-      checked; Thm. 4.1's :math:`\\mu \\le \\hat\\mu` makes :math:`[\\mathsf U]_\\mu` such a
-      cover). Without ``gamma`` the concrete inputs are the input points (Remark 4.2).
+      the box ``input_set`` (then the input points must lie in it and every point of it must
+      be within ``mu`` of one, checked: what the proof of Thm. 4.1 uses; Thm. 4.1's
+      :math:`\\mu \\le \\hat\\mu` makes :math:`[\\mathsf U]_\\mu` such a cover).
+      Without ``gamma`` the concrete inputs are the input points (Remark 4.2).
     - ``lattice_origin``: lattice points ``lattice_origin + k * eta`` instead of
       :math:`[D]_\\eta` (a translated lattice) [elementary].
     - ``disturbance_radius``: scalar or (n,) bound :math:`d` on the effect of an additive

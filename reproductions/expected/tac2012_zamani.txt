@@ -1,6 +1,6 @@
 1. c = max |v0|/cos(alpha): over U 1.26743, over [U]_0.3 1.18195 (printed 1.267)
-   largest sampled ratio at tau = 0.3: over U 1.3571, over [U]_0.3 1.2697; beta(1, 0.3) = 1.3801
-2. paper's closed form vs ddma's vehicle flow: max difference below 1e-12: True
+   exact largest ratio at tau = 0.3: over U 1.37678, over [U]_0.3 1.31759; beta(1, 0.3) = 1.3801
+2. paper's closed form vs ddma's vehicle flow: x and theta agree within 1e-12: True; printed y: max difference 0.635; y with the sign of its bracket flipped agrees within 1e-12: True
 3-4. S_qD with eta = theta = eps = 0.2: lattice 51x51x31 = 80631 states, 49 inputs, 320042225 transitions, 75.4 % of pairs enabled; radius of (4.1) 0.4760; relation status published
    W holds 279 lattice points (3 x 3 positions); reach W (no obstacles): 279 winning states, 0 outside W, start winning: False; stay in W: 0 winning states
 5. same resolution and inputs, feedback refinement (Reissig et al. 2017, growth bound of Thm. VIII.5), reach W avoiding the SCOTS obstacles: 45349 winning cells, start winning: True

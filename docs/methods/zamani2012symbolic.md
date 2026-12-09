@@ -80,17 +80,21 @@ rounding is not certified (a relative margin of $10^{-9}$ widens the radii).
 ## Complexity
 
 One flow evaluation and one index box per (lattice point, input); the reach-avoid fixed point
-counts boxes. The fans are wide: at least $2(\theta + \eta) / \eta \ge 4$ lattice positions
-per axis, against about $2$-$3$ cells for a feedback refinement abstraction on the same grid.
+counts boxes. Each fan spans $2(\beta(\theta, \tau) + \eta)$ per axis, so at least 2 lattice
+positions, and at least 4 when $\beta(\theta, \tau) \ge \theta$ (any system that is not
+contracting in the infinity norm, such as the vehicle), against about 2-3 cells for a
+feedback refinement abstraction on the same grid.
 
 ## Comparison (harness)
 
 `ddma.forward_complete.reach` runs on the reach-avoid entries with flow bounds and box
 avoid sets (the vehicle entries), on the task's shared grid (lattice = cell centres,
 $\eta_i = \varepsilon_i = \theta_i$ = cell widths), with the entry's componentwise growth
-bound as $\beta$ (Remark 4.3) and the disturbance as an extra radius. Its successors contain
-those of the reference `ddma.symbolic.flow_bound` (feedback refinement, growth box of the
-half-width), so it never wins more (test). On the small course `vehicle_reach_course`
+bound as $\beta$ (Remark 4.3) and the disturbance as an extra radius. With a growth bound
+that grows with the radius (as the vehicle's, Thm. VIII.5), its successors contain those of
+the reference `ddma.symbolic.flow_bound` (feedback refinement, growth box of the half-width)
+and it enables fewer pairs, so it never wins more (the test checks that the winning sets are
+nested). On the small course `vehicle_reach_course`
 (centred grid, course inputs): at $25 \times 25 \times 21$ cells it wins only the 189 target
 cells against 10,296 for the reference; at $49 \times 49 \times 41$, 13,030 against 82,432
 (16 %). That is the price of the approximate relation: the cell of a lattice point is
@@ -107,15 +111,21 @@ Read from the LaTeX source, so no square root or symbol is lost.
   3 positions per axis. No state outside $W$ can be forced into $W$, and no state can stay in
   $W$: `reproductions/tac2012_zamani.py` finds 279 winning states (the lattice points of $W$
   themselves), none outside, and 0 for "stay in $W$", even without obstacles. At
-  $\eta = 0.1$ (642,663 states) the start still does not win. The paper computed its model
+  $\eta = 0.1$ (642,663 states) the start still does not win ($W$ lies on the lower edge of
+$D$, so successors below it disable the pair). The paper computed its model
   with Pessoa and does not say which transition rule Pessoa used; Fig. 1 cannot come from
   $S_{\mathsf qD}(\Sigma)$ of (4.1). A feedback refinement abstraction of the same resolution
   wins the start (45,349 cells, SCOTS obstacles).
 - The constant 1.267 of $\beta$ rounds $\max_{\mathsf U} 1/\cos\alpha = \sqrt{1 + (0.5\tan
   1)^2} = 1.26743$ **down**; for small $t$ and $|\delta| = 1$ the printed $\beta$ is not an upper
-  bound. Harmless for the example: at $t = \tau = 0.3$ the sampled worst ratio is 1.357 <
-  1.380, and the inputs $[\mathsf U]_{0.3}$ have $|\delta| \le 0.9$ (constant 1.182) (minor).
-- Def. 3.4 (iii) writes $(x'_b, x'_a) \in R$ for $(x'_a, x'_b) \in R$ (minor misprint).
+  bound (for $t$ below about 0.058). Harmless for the example: at $t = \tau = 0.3$ the exact
+  largest ratio is 1.37678 < 1.3801 over $\mathsf U$ and 1.31759 over the inputs
+  $[\mathsf U]_{0.3}$ (minor).
+- The printed closed-form solution has the wrong sign in $y(t)$: its derivative is
+  $-v_0 \sin(\alpha + \theta)/\cos\alpha$, where (5.1) has $+$ (minor misprint; $x(t)$ and
+  $\theta(t)$ are right).
+- Def. 3.4 (iii) writes $(x'_b, x'_a) \in R$ for $(x'_a, x'_b) \in R$, and the alternating half
+  of the proof of Thm. 4.1 cites Definition 3.3 for 3.4 (minor misprints).
 - The example prints no obstacle coordinates, no $\mu$ (the inputs are the points of
   $[\mathsf U]_{0.3}$) and no model size or run time.
 
@@ -124,8 +134,9 @@ The theorem is not affected.
 ## Reproduction
 
 `reproductions/tac2012_zamani.py` (quick tier, a few seconds): the constant of $\beta$ (over
-$\mathsf U$ and $[\mathsf U]_{0.3}$) and a sampled check at $\tau$; the paper's closed-form
-solution against ddma's vehicle flow (agree within $10^{-12}$); $S_{\mathsf qD}$ with the paper's
+$\mathsf U$ and $[\mathsf U]_{0.3}$) and the exact largest ratio at $\tau$; the paper's closed-form
+solution against ddma's vehicle flow ($x$, $\theta$ and $y$ with the sign flipped agree within
+$10^{-12}$); $S_{\mathsf qD}$ with the paper's
 parameters ($51 \times 51 \times 31 = 80{,}631$ states, 49 inputs, 320,042,225 transitions,
 75.4 % of pairs enabled); the reach and stay problems; the feedback refinement abstraction of
 the same resolution; `--full` adds $\eta = 0.1$.

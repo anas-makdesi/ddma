@@ -10,9 +10,10 @@ W = [9, 9.5] x [0, 0.5] (reach and stay), obstacles drawn but not printed, start
 
 1. The constant 1.267 of beta: for equal inputs |d/dt (x - x')| <= |v0| / cos(alpha)
    |theta - theta'| and theta - theta' is constant, so beta(r, t) = (1 + c t) r with
-   c = max |v0| / cos(alpha) [elementary]; c over U and over [U]_0.3, and the largest
-   ratio ||x(tau) - x'(tau)|| / ||x(0) - x'(0)|| over random pairs.
-2. The paper's closed-form solution against ddma's vehicle flow.
+   c = max |v0| / cos(alpha) [elementary]; c over U and over [U]_0.3, and the exact largest
+   ratio ||x(tau) - x'(tau)|| / ||x(0) - x'(0)|| from the closed form.
+2. The paper's closed-form solution against ddma's vehicle flow (the printed y(t) has the
+   wrong sign).
 3. S_qD with the paper's parameters: lattice size, inputs, transitions; the radius of (4.1).
 4. The specification on S_qD: reach W (no obstacles, so the most favourable case), and stay
    in W; the start (0.4, 0.4, 0).
@@ -50,8 +51,9 @@ def beta_paper(r, t, u=None):
     return (1.0 + 1.267 * t) * float(np.max(r))
 
 
-def closed_form(x, u, t):
-    """The paper's solution of (5.1) for constant inputs (Sec. 5)."""
+def closed_form(x, u, t, printed_y=True):
+    """The paper's solution of (5.1) for constant inputs (Sec. 5); ``printed_y=False`` flips
+    the sign of the y bracket (the printed one has the wrong sign, literature errata)."""
     x = np.atleast_2d(x)
     v0, de = u
     al = np.arctan(A_ * np.tan(de) / B_)
@@ -60,7 +62,8 @@ def closed_form(x, u, t):
         k = B_ / (np.cos(al) * np.tan(de))
         w = v0 / B_ * np.tan(de) * t
         x1 = k * (np.sin(al + w + th0) - np.sin(al + th0)) + x[:, 0]
-        x2 = k * (-np.cos(al + w + th0) + np.cos(al + th0)) + x[:, 1]
+        y_br = np.cos(al + w + th0) - np.cos(al + th0)
+        x2 = (k if printed_y else -k) * y_br + x[:, 1]
         return np.stack([x1, x2, th0 + w], axis=1)
     return np.stack([v0 * np.cos(th0) * t + x[:, 0], v0 * np.sin(th0) * t + x[:, 1], th0], 1)
 
@@ -75,31 +78,39 @@ def item_1():
 
     print(f"1. c = max |v0|/cos(alpha): over U {c(1.0):.5f}, over [U]_0.3 {c(0.9):.5f} "
           "(printed 1.267)")  # fmt: skip
-    rng = np.random.default_rng(0)
-    worst = {}
-    for name, ins in (("U", None), ("[U]_0.3", INPUTS)):
-        r_max = 0.0
-        for _ in range(20):
-            u = rng.uniform(-1, 1, 2) if ins is None else ins[rng.integers(len(ins))]
-            if ins is None:
-                u[1] = np.sign(u[1]) * 1.0  # largest steering
-            x = rng.uniform([0, 0, -np.pi], [10, 10, np.pi], (2000, 3))
-            dx = rng.uniform(-1, 1, (2000, 3)) * 1e-3
-            a = vm.flow(x, np.broadcast_to(u, (2000, 2)), TAU)
-            b = vm.flow(x + dx, np.broadcast_to(u, (2000, 2)), TAU)
-            ratio = np.max(np.abs(a - b), axis=1) / np.max(np.abs(dx), axis=1)
-            r_max = max(r_max, float(ratio.max()))
-        worst[name] = r_max
-    print(f"   largest sampled ratio at tau = 0.3: over U {worst['U']:.4f}, over [U]_0.3 "
-          f"{worst['[U]_0.3']:.4f}; beta(1, 0.3) = {beta_paper(1.0, TAU):.4f}")  # fmt: skip
+
+    # exact supremum at tau of ||x(tau) - x'(tau)|| / ||x(0) - x'(0)|| for equal constant
+    # inputs, from the closed form: the position error grows by
+    # |v0| / cos(alpha) * 2 sin(|w| tau / 2) / |w| |theta - theta'| (w = v0 tan(delta) / b),
+    # |v0| tau |theta - theta'| for w = 0 [elementary]
+    def gain(v0, de):
+        w = abs(v0 * np.tan(de) / B_)
+        if w < 1e-12:
+            return abs(v0) * TAU
+        al = np.arctan(A_ * np.tan(de) / B_)
+        return abs(v0) / np.cos(al) * 2 * np.sin(w * TAU / 2) / w
+
+    fine = np.linspace(-1, 1, 401)
+    sup_u = 1 + max(gain(a, b) for a in fine for b in fine)
+    sup_q = 1 + max(gain(a, b) for a, b in INPUTS)
+    print(f"   exact largest ratio at tau = 0.3: over U {sup_u:.5f}, over [U]_0.3 {sup_q:.5f}; "
+          f"beta(1, 0.3) = {beta_paper(1.0, TAU):.4f}")  # fmt: skip
 
 
 def item_2():
     rng = np.random.default_rng(1)
     x = rng.uniform([0, 0, -np.pi], [10, 10, np.pi], (500, 3))
-    err = max(float(np.max(np.abs(closed_form(x, u, TAU) - step(x, u)))) for u in INPUTS)
+
+    def err(printed_y, cols):
+        return max(
+            float(np.max(np.abs(closed_form(x, u, TAU, printed_y) - step(x, u))[:, cols]))
+            for u in INPUTS
+        )
+
     print(
-        f"2. paper's closed form vs ddma's vehicle flow: max difference below 1e-12: {err < 1e-12}"
+        "2. paper's closed form vs ddma's vehicle flow: x and theta agree within 1e-12: "
+        f"{err(True, [0, 2]) < 1e-12}; printed y: max difference {err(True, [1]):.3f}; "
+        f"y with the sign of its bracket flipped agrees within 1e-12: {err(False, [1]) < 1e-12}"
     )
 
 

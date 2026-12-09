@@ -99,6 +99,20 @@ def test_parameters_are_checked():
         )  # fmt: skip
 
 
+def test_input_points_must_lie_in_the_input_set():
+    D = Box([0.0], [1.0])
+    with pytest.raises(ValueError, match="cover"):
+        build_symbolic_model(
+            lambda X, u: X, D, [[-0.1], [0.1], [0.3]], lipschitz_beta(0), eta=0.1, tau=1,
+            gamma=lambda r, t: r, mu=0.2, input_set=Box([0.0], [0.4]),
+        )  # fmt: skip
+    m = build_symbolic_model(
+        lambda X, u: X, D, [[0.1], [0.3]], lipschitz_beta(0), eta=0.1, tau=1,
+        gamma=lambda r, t: r, mu=0.1, input_set=Box([0.0], [0.4]),
+    )  # fmt: skip
+    assert np.allclose(m.post_radius, 0.2)  # beta(theta) + gamma(mu)
+
+
 def test_status_published_only_in_the_source_setting():
     m = small_model(flow_certified=True, beta_certified=True)
     assert m.is_published() and m.guarantee.status in (None, "published")
@@ -121,7 +135,7 @@ def test_linear_beta_gamma_bound_simulations():
         x, y = rng.uniform(-1, 1, 2), rng.uniform(-1, 1, 2)
         u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
 
-        def f(t, z):
+        def f(t, z, u=u, v=v):
             return np.concatenate([A @ z[:2] + B[:, 0] * u, A @ z[2:] + B[:, 0] * v])
 
         z = solve_ivp(f, (0, 1.0), np.concatenate([x, y]), rtol=1e-10, atol=1e-12).y[:, -1]
@@ -148,8 +162,8 @@ def test_paper_example_target_unreachable():
 
 
 def test_harness_inside_the_reference():
-    # same grid, inputs, target and avoid cells: the successors of the reference (feedback
-    # refinement) are among this model's and it enables fewer pairs, so it wins less
+    # same grid, inputs, target and avoid cells; with the vehicle's growth bound (monotone in
+    # the radius) the reference's successors are among this model's, so the winning sets nest
     PTS = list(vm.COURSE_INPUTS)
     B = Budget(
         n_data=1000, cells=5, n_test=1000,
