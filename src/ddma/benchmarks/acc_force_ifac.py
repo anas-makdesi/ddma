@@ -18,7 +18,9 @@ Parameters: :math:`m = 1370` kg,
 :math:`f_0 = 51.0709` N, :math:`f_1 = 0.3494` N s/m, :math:`f_2 = 0.4161` N s²/m²,
 :math:`u, w \\in [-0.3 m g, 0.2 m g]`, :math:`g = 9.81` m/s², :math:`v_{max} = 30` m/s.
 Specification: safety of the lower-closed set :math:`v_f \\le 30`, :math:`h \\le -10`.
-No reproduction script yet.
+Reproduction: ``reproductions/ifac2026_acc_invariant.py`` regenerates the published run
+(Fig. 1) exactly from the author's script (it does not clip the stepped velocities; this
+entry does, see the notes) and shows what is certified (docs/REPRODUCTION.md, note 9).
 
 Known issue with the published result (found by the author, 2026-12-06): Sections 6 and 6.1
 take the leader's force as the disturbance, writing :math:`[W_l, W_u] = [F_{min}, F_{max}]`
@@ -167,9 +169,10 @@ def benchmark() -> Benchmark:
             "is continuous at the bounds and nondecreasing in (z, h, v_f) and u (without it, "
             "a follower slightly above 0 would go backwards and the step would not be "
             "monotone). This follows the text, which modifies (15) 'to prevent backward "
-            "motion' and saturates (16) at 0 and v_max; only the original script would show "
-            "whether it clipped the same way, and the published result is flagged anyway "
-            "(first note).",
+            "motion' and saturates (16) at 0 and v_max. The author's script does not clip "
+            "the stepped velocities (read 2026-12-09; reproductions/ifac2026_acc_invariant.py "
+            "mirrors it), so its step is not monotone near rest; the published result is "
+            "flagged anyway (first note).",
             "The paper states no state set beyond the data domain; X is set to the data domain.",
             "The reported times and the input range (about 0 to -3500 N) are approximate "
             "values from the text. w acts in reverse order: z is nonincreasing in w.",
