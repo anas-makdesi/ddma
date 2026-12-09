@@ -1,0 +1,13 @@
+5.1 printed M: kappa_p = 0.014215, 0.014001 (printed 0.014); alpha_lo = 0.99998 (printed 1), alpha_hi = gamma = 1.0127 (printed 1.0127); (4.1): eta <= eps / 145.17 (printed eps / 145)
+  eta = 0.0176777, eps = 2.6: max_eta(eps) = 0.0179104
+  eta = 0.000176777, eps = 0.026: max_eta(eps) = 0.000179104
+  ddma SDP common metric: kappa = 0.01421, eta <= eps / 145.72
+5.1 eta = 1/(40 sqrt 2), eps = 2.6: 85 states, 105 of 170 transitions stay in I'; relation published; controller keeping q in I': 26 winning (mode 1 only 4, mode 2 only 15, both 7); with the eps-ball inside I': 0
+5.1 eta = 1/(4000 sqrt 2), eps = 0.026: 642001 states, 748880 of 1284002 transitions stay in I'; relation published; controller keeping q in I': 260940 winning (mode 1 only 33425, mode 2 only 144863, both 82652); with the eps-ball inside I': 0
+  lazy closed loop, 400 periods of the exact flow: related throughout True, inside I = I' + eps True, 124 switches, i_l in [1.3009, 1.6452]
+5.2 printed M_1, M_2 with V_p = ||x - y||_(M_p): kappa_p = 0.2500, 0.2500 (printed 0.25); alpha_hi = gamma = 1.4142, mu = 1.4142 (printed <t>, <t>, mu = 2)
+  dwell condition: log(mu)/kappa = 1.3863 < tau_d = 2 holds; with the printed mu = 2: log(2)/kappa = 2.7726 > 2 fails (and (4.3) is negative: 1/mu - e^(-kappa tau_d) = -0.1065)
+  (4.3) with N = 4: eta <= eps / 47.08 (printed eps / 48)
+  eta = 1/(100 sqrt 2), eps = 0.34, N = 4: 962001 lattice points, 7696008 symbolic states (printed 7696008); delta_i = [0.34, 0.31, 0.2836, 0.2603, 0.2397]; relation published
+  controller (I' and U' on the lattice points; concrete: I' + eps, U' - eps): 4385754 winning states; switching enabled (i = 3): mode 1 556539, mode 2 779785 points
+  lazy closed loop from x0 = [2.96, 1.97], 200 periods: related throughout True, inside I True, enters U False, 34 switches, shortest run between switches 4 periods (dwell N = 4)
