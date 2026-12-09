@@ -1,0 +1,167 @@
+"""Symbolic models of incrementally stable systems (Pola, Girard and Tabuada 2008; Tabuada
+2009 Thm. 11.26) in the safety task (model track).
+
+``ddma.incremental_stability.safety``: a quadratic incremental Lyapunov function from the
+entry's Jacobian bounds (the same knowledge as Anas Makdesi's bounded-derivative methods,
+``ddma.jacobian_image.safety`` and ``ddma.symbolic.bounded_derivatives``), the lattice of X
+with 4 points per axis per budget cell (about the evaluation count of the grid methods), the
+smallest precision the quantisation allows (with the entry's additive disturbance), and the
+maximal safety controller refined through the relation. Discrete-time analogue with a
+disturbance term and bounds on X only: ddma's [elementary] steps (R-0042 page), so the
+guarantee is ``new_unproven``.
+
+Applies only where the entry's state Jacobian bounds admit a quadratic metric in which the
+step map contracts (incremental stability); elsewhere the source's assumption fails.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+
+from ..core import Box, Citation
+from ._builtin import _needs, _summary
+from ._core import Complexity, ComplexityStep, Outcome, register
+from ._knowledge import knowledge
+
+_CERTS: dict = {}
+MAX_N_X = 4
+
+
+def _certificate(view, objective=None, tag=None):
+    """The entry's certificate (cached per entry and ``tag``); ``objective`` picks among the
+    SDP's candidate metrics (see :func:`ddma.incremental_stability.incremental_certificate`)."""
+    from ..incremental_stability import incremental_certificate
+
+    k = knowledge(view)
+    key = (view.id, k.J_lo.tobytes(), k.J_hi.tobytes(), tag)
+    if key not in _CERTS:
+        n = k.J_lo.shape[0]
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                _CERTS[key] = incremental_certificate(
+                    k.J_lo[:, :n], k.J_hi[:, :n], time="discrete", region=view.sets["X"],
+                    objective=objective,
+                )  # fmt: skip
+        except (ValueError, ImportError) as e:
+            _CERTS[key] = str(e)
+    return _CERTS[key]
+
+
+def _applies(b):
+    why = _needs("safety", "bounded", "jacobian")(b)
+    if why:
+        return why
+    k = knowledge(b)
+    if k.w_lo is None:
+        return "needs additive disturbance bounds (in state units)"
+    if k.J_lo.shape[0] > MAX_N_X:
+        return f"lattice too large above {MAX_N_X} state dimensions"
+    from ..certificates import sdp_available
+
+    if not sdp_available():
+        return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
+    c = _certificate(b)
+    if isinstance(c, str):
+        return f"not incrementally stable over the Jacobian bounds: {c}"
+    return None
+
+
+@register(
+    "ddma.incremental_stability.safety",
+    task="invariant_set",
+    applies=_applies,
+    sources=[
+        Citation("pola2008approximately", "Thm. 4.1, (4.4)"),
+        Citation("tabuada2009verification", "Def. 11.11, Thm. 11.12, 11.26, Thm. 6.6"),
+    ],
+    parameters={
+        "metric": "V = ||x - x'||_P, P by SDP over the vertices of the state Jacobian bounds; "
+        "of the SDP's candidate metrics, the one whose controller covers most of a 41^n "
+        "design grid of the safe set (no evaluation data)",
+        "lattice": "options['lattice_points'] (default 4 x budget cells) points per axis of X "
+        "(spacing = widest side / points): one evaluation per lattice point and input, so "
+        "about as many evaluations as the 3^n points per cell of ddma.jacobian_image.safety",
+        "precision": "smallest eps allowed by the quantisation and the disturbance",
+        "inputs": "options['input_cells'] (default 5) points per input axis, ends included",
+        "time": "discrete-time analogue with disturbance term [elementary, R-0042]",
+    },
+    description="lattice symbolic model of an incrementally stable system "
+    "(Pola-Girard-Tabuada 2008; Tabuada 2009 Thm. 11.26, discrete-time analogue): quadratic "
+    "incremental Lyapunov function from the entry's Jacobian bounds, nearest-point "
+    "transitions, maximal safety controller refined through R_eps",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certificate",
+                "O(30 + 8) SDPs with 2^k LMIs of size 2 n_x (k uncertain Jacobian entries)",
+                None,
+                "derived: bisection on the contraction factor, then 8 condition-number SDPs",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| |P| c_f): one step per lattice point and input",
+                None,
+                "derived: nearest lattice point by rounding",
+            ),
+            ComplexityStep(
+                "synthesis", "O(|L| |P| T)", None, "derived: greatest fixed point, T rounds"
+            ),
+        )
+    ),
+)
+def _incremental_safety(view, ctx):
+    from ..incremental_stability import build_symbolic_model, safety_controller
+
+    k = knowledge(view)
+    n, m = view.n_x, view.n_u
+    sysm = view.system
+    n_w = int(getattr(sysm, "n_w", 0) or 0)
+    X, U = view.sets["X"], view.sets["U"]
+    S = view.spec.sets["safe"]
+
+    def step(P, u):
+        Us = np.tile(np.asarray(u, float), (len(P), 1))
+        return np.asarray(sysm.step(P, Us, np.zeros((len(P), n_w))), float)
+
+    cells = int(ctx.budget.options.get("lattice_points", 4 * int(ctx.budget.cells)))
+    k_u = int(ctx.budget.options.get("input_cells", 5))
+    axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
+    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    h = float(np.max(np.asarray(X.hi) - np.asarray(X.lo))) / cells
+    eta = h * np.sqrt(n) / 2
+    W = Box(k.w_lo, k.w_hi)
+    # design points (a regular grid of the safe box; no evaluation data): the candidate
+    # metric whose controller covers most of them is kept
+    axes = [np.linspace(S.lo[j], S.hi[j], 41) for j in range(n)]
+    design = np.array(np.meshgrid(*axes, indexing="ij")).reshape(n, -1).T
+
+    def coverage(cert):
+        try:
+            mdl = build_symbolic_model(step, cert, inputs, X, eta=eta, disturbance=W)
+            return float(np.mean(safety_controller(mdl, S).contains(design)))
+        except ValueError:
+            return -1.0
+
+    c = _certificate(view, coverage, (cells, k_u))
+    model = build_symbolic_model(step, c, inputs, X, eta=eta, disturbance=W)
+    ctrl = safety_controller(model, S)
+    metrics = {
+        "n_samples": model.n_states * model.n_inputs,
+        "representation_size": ctrl.n_winning,
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": model.n_inputs,
+        "n_transitions": int(np.sum(model.successor >= 0)),
+        "precision_eps": model.eps,
+        "contraction_factor": c.rate,
+    }
+    notes = (
+        f"contraction factor {c.rate:.4g} in the metric P (condition number "
+        f"{(c.alpha_hi / c.alpha_lo) ** 2:.3g}); eps = {model.eps:.4g} with disturbance term "
+        f"d = {model.disturbance:.3g}: the certified set is the union of the P-ellipsoids of "
+        "radius alpha_lo eps around winning lattice points",
+    )
+    return Outcome(_summary(ctrl.guarantee), ctrl, metrics, "winning lattice points", notes)

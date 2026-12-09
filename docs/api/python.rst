@@ -318,6 +318,27 @@ systems (Girard and Pappas 2009; R-0041); see :doc:`../methods/girard2009hierarc
 .. autoclass:: ddma.hierarchical_control.LinearInterface
    :members: concrete_inputs
 
+Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
+---------------------------------------------------------------------------------
+
+Lattice symbolic models approximately (bi)similar to incrementally stable nonlinear systems,
+with quadratic incremental Lyapunov functions from Jacobian bounds (Pola, Girard and Tabuada
+2008; Tabuada 2009 Thm. 11.26; R-0042); see :doc:`../methods/pola2008approximately`.
+
+.. automodule:: ddma.incremental_stability
+   :no-members:
+
+.. autofunction:: ddma.incremental_stability.incremental_certificate
+.. autofunction:: ddma.incremental_stability.interval_vertices
+.. autofunction:: ddma.incremental_stability.build_symbolic_model
+.. autofunction:: ddma.incremental_stability.safety_controller
+.. autoclass:: ddma.incremental_stability.IncrementalCertificate
+   :members: alpha_lo, alpha_hi, gamma, norm, step_factor, input_term, max_eta, min_epsilon
+.. autoclass:: ddma.incremental_stability.SymbolicModel
+   :members: n_states, n_inputs, index_of, relation, guarantee, is_published
+.. autoclass:: ddma.incremental_stability.SafetyController
+   :members: contains, safe_input, n_winning, guarantee
+
 Certificates (``ddma.certificates``)
 ------------------------------------
 
