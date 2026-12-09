@@ -24,6 +24,7 @@ pola2009symbolic
 girard2010approximately
 zamani2012symbolic
 zamani2018compositional
+hsu2018multilayered
 ajeleye2023
 kazemi2024
 bound-estimators

@@ -839,6 +839,11 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
     there = np.asarray(target.contains(x), bool) & ~bad0
     steps[there] = 0
     active = ~there & ~bad0
+    # sample-and-hold results (e.g. multi-layered controllers) give an input and the number
+    # of base steps to hold it: ``res.hold_input(x) -> (u, n)``
+    hold = getattr(res, "hold_input", None)
+    held = np.zeros((k, s.n_u))
+    left = np.zeros(k, int)
     for t in range(1, horizon + 1):
         idx = np.flatnonzero(active)
         if idx.size == 0:
@@ -846,11 +851,19 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
         us = np.zeros((idx.size, s.n_u))
         ok = np.ones(idx.size, bool)
         for j, i in enumerate(idx):
-            u = res.safe_input(x[i])
+            if hold is not None and left[i] > 0:
+                us[j] = held[i]
+                left[i] -= 1
+                continue
+            if hold is not None:
+                u, n_hold = hold(x[i])
+            else:
+                u, n_hold = res.safe_input(x[i]), 1
             if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
                 ok[j] = False
             else:
                 us[j] = np.asarray(u, float).reshape(-1)
+                held[i], left[i] = us[j], int(n_hold) - 1
         failed[idx[~ok]] = True
         active[idx[~ok]] = False
         idx, us = idx[ok], us[ok]
@@ -880,7 +893,9 @@ def evaluate_reach_avoid(
 
     Uses ``outcome.result.contains(x)`` (rows: the states from which the result claims the
     target is reached) and ``outcome.result.safe_input(x)`` (one state, returns an input or
-    ``None``). ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
+    ``None``); a result with ``hold_input(x) -> (u, n)`` (a sample-and-hold controller,
+    e.g. :class:`ddma.multilayer.MultiLayerController`) has its input held for ``n`` steps
+    instead. ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
     the avoid set; ``initial_states_won`` is the fraction of the source's initial states in
     the set (only when the source states an initial set: ``setup["X0_source"]``, finite
     ``sets["X0"]``). The closed-loop check then starts from up to ``n_check`` states of the
