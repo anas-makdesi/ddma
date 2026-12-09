@@ -11,6 +11,8 @@ on:
     branches-ignore: [main]
     paths:
       - "src/ddma/games.py"
+      - "cpp/ddma_games.hpp"
+      - "cpp/python_binding.cpp"
       - "src/ddma/omega_synthesis.py"
       - "src/ddma/game_tools/**"
       - "benchmarks/games.py"
@@ -19,6 +21,8 @@ on:
   pull_request:
     paths:
       - "src/ddma/games.py"
+      - "cpp/ddma_games.hpp"
+      - "cpp/python_binding.cpp"
       - "src/ddma/omega_synthesis.py"
       - "src/ddma/game_tools/**"
       - "benchmarks/games.py"
