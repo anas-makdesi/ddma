@@ -117,6 +117,9 @@ def test_optimise_grid_reduces_transitions_and_keeps_guarantee():
     assert a1.guarantee.status == a0.guarantee.status
     assert a1.guarantee.results == a0.guarantee.results
     assert g.sources[0].key == "ajeleye2023datadriven"
+    # pair count of another grid scales the prediction; Thm. 3 counts irreducible matrices
+    assert g.predicted(n_pairs=128) == pytest.approx(2 * g.predicted())
+    assert 0 <= g.theorem3() <= len(g.theta)
 
 
 def test_optimise_grid_rejects_bad_arguments():

@@ -183,3 +183,8 @@ maintainer's computer.
   cells.
 - A growth bound for discrete-time entries from Jacobian bounds of the map (would let this
   parent run on every entry where Anas's bounded-derivative methods run).
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): Sec. IX-A, the patrol problem (solvable with $L(u)$, not with $\sup_u L$; Fig. 6), which needs Büchi/GR(1) games and periodic coordinates (MS.6); Sec. IX-B, the aircraft's reach-avoid controller and the closed loop of Fig. 7 (synthesis on the full abstraction of about $9.5 \cdot 10^9$ transitions not attempted; a run on the maintainer's computer or a coarser grid would unblock it).

@@ -621,8 +621,11 @@ def optimal_grid(theta, w_bar, tau: float, volume: float, *, lower=None, upper=N
     eq. (23); the solver is ddma's). Returns its :class:`ddma.cell_shape.CellShape`;
     ``unique`` is True when some :math:`I + \\vartheta_1^j` (equivalently
     :math:`\\vartheta_1^j`, only the off-diagonal pattern counts) or its bordered matrix is
-    irreducible: paper Thm. 3 (unique optimiser when some :math:`\\vartheta_1^j` is
-    irreducible; its proof is omitted there and refers to [weber2017optimized], Thm. V.4,
+    irreducible (Weber et al., Thm. V.1; the bordered matrix is irreducible whenever
+    :math:`p > 0`, which program (13) forces for a positive bias, so the flag is then always
+    True: new, elementary): this contains paper Thm. 3 (unique optimiser when some
+    :math:`\\vartheta_1^j` is irreducible; its proof is omitted there and refers to
+    [weber2017optimized], Thm. V.4,
     whose argument, Thm. V.1 applied to one summand, covers it).
     """
     from .cell_shape import optimal_cell_widths
@@ -658,15 +661,25 @@ class GridChoice:
         """The optimised cell widths."""
         return self.shape.widths
 
-    def predicted(self, eta=None) -> float:
+    def predicted(self, eta=None, n_pairs=None) -> float:
         """Expected number of transitions, paper Eq. (16): the sum of :math:`E_j(\\eta)` over
-        all pairs of a grid with the initial grid's number of cells (estimated by the scaled
-        sum over the fitted pairs when only some were fitted); ``eta`` defaults to the
-        optimised widths. Disabled pairs are counted too (as in the paper)."""
+        ``n_pairs`` (cell, input) pairs (default: those of the initial grid), estimated by the
+        scaled sum over the fitted pairs; ``eta`` defaults to the optimised widths. Pass the
+        new grid's pair count when its number of cells differs (another volume, rounding).
+        Disabled pairs are counted too (as in the paper)."""
         from .cell_shape import predicted_transitions
 
         eta = self.widths if eta is None else np.asarray(eta, float)
-        return float(predicted_transitions(eta, self.coefficients, self.scale))
+        scale = self.scale if n_pairs is None else float(n_pairs) / len(self.theta)
+        return float(predicted_transitions(eta, self.coefficients, scale))
+
+    def theorem3(self) -> int:
+        """Number of fitted matrices that are irreducible, the condition of paper Thm. 3
+        (``shape.unique`` also accepts Weber et al.'s bordered matrix, which is irreducible
+        whenever every :math:`p_i > 0`, as program (13) forces for a positive bias)."""
+        from .cell_shape import is_irreducible
+
+        return int(sum(is_irreducible(t) for t in self.theta))
 
     @property
     def sources(self):

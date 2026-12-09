@@ -319,7 +319,7 @@ def _ajeleye_reach(view, ctx):
         (
             ComplexityStep(
                 "grid optimisation",
-                "m (N + 1) simulations + m n_x linear programs (n_x variables, N (N + 1) / 2 "
+                "m N simulations + m n_x linear programs (n_x variables, N (N + 1) / 2 "
                 "constraints) for m fitted pairs, then O(m n_x^2) per solver iteration",
                 None,
                 "derived (the source states no cost); m = shape_pairs",
@@ -365,12 +365,15 @@ def _ajeleye_grid_reach(view, ctx):
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
     n_fit = len(choice.theta) * abst.n_samples
     n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1) + n_fit
+    eta_g = np.array([e[1] - e[0] for e in Xg.edges])
+    pred_g = choice.predicted(eta_g, n_pairs=Xg.n_cells * len(inputs))
     notes = (
         f"cells {cells.tolist()} instead of {np.asarray(cells0).tolist()}; widths "
-        + ", ".join(f"{v:.3g}" for v in choice.widths)
+        + ", ".join(f"{v:.3g}" for v in eta_g)
         + f"; Eq. (16) from {len(choice.theta)} fitted pairs; predicted transitions "
-        f"{choice.predicted():.3g} (shared grid {choice.predicted(w0):.3g}); unique optimum "
-        f"(Thm. 3): {choice.shape.unique}; active width bounds {choice.shape.active.tolist()}",
+        f"{pred_g:.3g} (shared grid {choice.predicted(w0):.3g}); unique optimum "
+        f"(Weber et al. Thm. V.1): {choice.shape.unique}; active width bounds "
+        f"{choice.shape.active.tolist()}",
         _radius_note(abst.reach, abst.enabled),
         f"Lipschitz bounds of the flow: {F.origin}",
     )

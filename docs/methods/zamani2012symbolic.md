@@ -148,3 +148,8 @@ the same resolution; `--full` adds $\eta = 0.1$.
   feedback refinement; a different construction, needs its own proof check).
 - The approximate-simulation half (concrete to symbolic) on $D$, for verification.
 - $\gamma$ for nonlinear systems with input mismatch; MATLAB parity.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): Sec. 5, the reach-and-stay controller of Fig. 1: $S_{\mathsf qD}$ of (4.1) with the printed parameters wins no state outside the target, and the paper's Pessoa transition rule is not stated.

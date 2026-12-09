@@ -15,7 +15,7 @@ Reproduced here:
 5. Grid optimisation, Eq. (16) (ddma.growth_bound.optimal_grid): the optimised grid of
    Sec. IV (eta_x* ~ [0.0669; 0.0669; 0.1899] from the initial eta_x = [0.9; 0.9; 0.001],
    eta_u = 0.3), with the matrices of program (13) fitted on randomly drawn (cell, input)
-   pairs of the initial grid (the paper fits all of them; about 10^6 pairs here).
+   pairs of the initial grid (the paper fits all of them; about 4.2e7 pairs here).
    Default: N = 125 samples per pair, 24 pairs; --full: N = 1331 as in the paper, 20 pairs.
 6. Fig. 4: N = (eta_x / eta_hat)^3 against the sub-cell size, and the transitions that
    program (13) implies on the grid eta_x = [0.3; 0.3; 0.3] (estimated from drawn pairs).
@@ -30,6 +30,7 @@ import sys
 import numpy as np
 from common import save
 
+from ddma.cell_shape import is_irreducible
 from ddma.growth_bound import (
     LipschitzBounds,
     bias_term,
@@ -48,7 +49,7 @@ ETA_STAR = np.array([0.0669, 0.0669, 0.1899])  # optimised grid reported in Sec.
 ETA_0 = np.array([0.9, 0.9, 0.001])  # initial grid of Sec. IV
 INPUTS = np.array(np.meshgrid(*[np.arange(-1.0, 1.0001, 0.3)] * 2, indexing="ij")).reshape(2, -1).T
 # Fig. 4, read off the published plot (approximate): sub-cell size -> transitions
-FIG4_READ = {0.15: 7e7, 0.1: 4e7, 0.075: 2.5e7, 0.06: 2e7}
+FIG4_READ = {0.15: 7.7e7, 0.1: 4.5e7, 0.075: 3.3e7, 0.06: 2.7e7}
 # Fig. 3, read off the published plot (approximate)
 FIG3_READ = {300: 1.08, 1000: 0.97, 10000: 0.82, 40000: 0.79}
 
@@ -193,11 +194,13 @@ def eq16(rng, k, n_pairs):
         res[kind] = {
             "eta_star": s.widths.tolist(),
             "unique": bool(s.unique),
+            "theorem3_pairs": int(sum(is_irreducible(t) for t in th)),
             "bias_in_column_2": col2,
             "eta_star_symmetrised": s_sym.widths.tolist(),
         }
-        print(f"  bias {kind:9s} eta_x* = {np.round(s.widths, 4).tolist()} (unique by Thm. 3: "
-              f"{s.unique}); bias column 2 in {col2} of {n_pairs} pairs; columns 1, 2 "
+        print(f"  bias {kind:9s} eta_x* = {np.round(s.widths, 4).tolist()} (unique: {s.unique}; "
+              f"Theta irreducible, Thm. 3, in {res[kind]['theorem3_pairs']} pairs); bias column 2 "
+              f"in {col2} of {n_pairs} pairs; columns 1, 2 "
               f"averaged: eta_x* = {np.round(s_sym.widths, 4).tolist()}")  # fmt: skip
     return res
 
@@ -205,7 +208,8 @@ def eq16(rng, k, n_pairs):
 def fig4(rng, n_pairs=20):
     """Section 6: Fig. 4, transitions against the sub-cell size on the grid 0.3^3."""
     eta = np.full(3, 0.3)
-    n_cells = float(np.prod(np.ceil((X_HI - X_LO) / eta)))
+    # the cells fit_pairs draws from (whole cells inside X)
+    n_cells = float(np.prod(np.floor((X_HI - X_LO) / eta)))
     n_pairs_all = n_cells * len(INPUTS)
     print(f"Fig. 4: eta_x = {eta.tolist()}, {n_cells:.0f} cells x {len(INPUTS)} inputs, "
           f"bias paper, {n_pairs} random pairs per sub-cell size")  # fmt: skip
@@ -234,7 +238,7 @@ def fig4(rng, n_pairs=20):
         read = FIG4_READ.get(round(eta_hat, 3))
         print(f"  eta_hat = {eta_hat:.3f}  N = {k**3:4d}  mean reach radius "
               f"{np.round(np.mean(radius, 0), 2).tolist()}  enabled {100 * np.mean(enabled):.0f} %"
-              f"  transitions ~ {est:.2g} (boxes leaving X counted: {unclipped:.2g}; figure "
+              f"  transitions ~ {est:.2g} (boxes on an unbounded grid: {unclipped:.2g}; figure "
               f"about {read:.0e})")  # fmt: skip
     return res
 
