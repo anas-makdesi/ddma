@@ -143,3 +143,20 @@ def test_spectral_cache_is_keyed_by_the_matrix():
         cert._spectral_entry(A + k + 1.0)
     assert len(cert._SPECTRAL_CACHE) == cert._SPECTRAL_SIZE
     assert cert._spectral_entry(A) is not e1
+
+
+def test_schur_lyapunov_near_minus_rate_and_read_only_cache():
+    from ddma import certificates as cert
+
+    rng = np.random.default_rng(11)
+    Q, _ = np.linalg.qr(rng.normal(size=(12, 12)))
+    A = Q @ np.diag(np.r_[-0.95, np.linspace(-0.5, 0.6, 11)]) @ Q.T  # eigenvalue near -rate
+    C = rng.normal(size=(1, 12))
+    for r in (0.95 + 1e-6, 0.95 + 1e-3):  # ill-conditioned bilinear map, then a mild one
+        M = cert._lyapunov(A, C, r, "discrete")
+        ref = _reference_lyapunov(A, C, r, "discrete")
+        assert np.allclose(M, ref, rtol=1e-6, atol=1e-8 * np.abs(ref).max())
+        assert check_quadratic_decay(M, A, C, r, "discrete")[0]
+    T, U = cert._schur(A)
+    with pytest.raises(ValueError):
+        T[0, 0] = 1.0  # shared cached arrays are read-only

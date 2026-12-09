@@ -579,7 +579,10 @@ def peak_error_bound(
     steps = 0
     WT, B1, B2 = bt.W.T, c.B, r.B
     tiny = np.finfo(float).tiny
-    block = 16
+    # block length: up to 512 steps, and at most ~2e6 numbers per (steps x outputs x states)
+    # array, so systems with many outputs and states keep the memory of a few steps
+    max_block = int(max(1, min(512, 2_000_000 // max(1, p * (n + k)))))
+    block = min(16, max_block)
     # The steps t = steps, ..., steps + nb - 1 are handled together: phi(t) is propagated
     # step by step (as before), and the sums, maxima and the stopping test of every step of
     # the block are evaluated at once; the first step that passes the test ends the loop,
@@ -617,7 +620,7 @@ def peak_error_bound(
         steps += nb
         sup_init, S = sups[-1], Ss[-1]
         phi1, phi2 = P1[nb], P2[nb]
-        block = min(2 * block, 512)
+        block = min(2 * block, max_block)
     note = (
         "ddma's exact-sum peak bound (exact impulse-response sums up to step K, Lyapunov "
         "tail; elementary, see docs/methods/tran2017order.md)"

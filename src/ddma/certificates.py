@@ -188,6 +188,11 @@ _SPECTRAL_LOCK = threading.Lock()
 _SPECTRAL_SIZE = 8
 
 
+def _frozen(X) -> np.ndarray:
+    X.setflags(write=False)  # cached arrays are shared: no caller may change them
+    return X
+
+
 def _spectral_entry(A) -> dict:
     """The cache entry of ``A`` (created empty when missing)."""
     A = np.ascontiguousarray(A, dtype=float)
@@ -197,7 +202,7 @@ def _spectral_entry(A) -> dict:
         if entry is not None and np.array_equal(entry["A"], A):
             _SPECTRAL_CACHE.move_to_end(key)
             return entry
-        entry = {"A": A.copy()}
+        entry = {"A": _frozen(A.copy())}
         _SPECTRAL_CACHE[key] = entry
         while len(_SPECTRAL_CACHE) > _SPECTRAL_SIZE:
             _SPECTRAL_CACHE.popitem(last=False)
@@ -208,7 +213,7 @@ def _eigvals(A) -> np.ndarray:
     """Eigenvalues of ``A`` (cached)."""
     entry = _spectral_entry(A)
     if "eig" not in entry:
-        entry["eig"] = np.linalg.eigvals(entry["A"])
+        entry["eig"] = _frozen(np.linalg.eigvals(entry["A"]))
     return entry["eig"]
 
 
@@ -218,12 +223,14 @@ def _schur(A) -> tuple:
 
     entry = _spectral_entry(A)
     if "schur" not in entry:
-        entry["schur"] = la.schur(entry["A"], output="real")
+        entry["schur"] = tuple(_frozen(X) for X in la.schur(entry["A"], output="real"))
     return entry["schur"]
 
 
-def _stability_margin(A, time) -> float:
-    ev = _eigvals(A)
+def _stability_margin(A, time, cache: bool = False) -> float:
+    """Stability margin (continuous: -max Re eig; discrete: spectral radius); ``cache=True``
+    for a matrix that will be used again (eigenvalues kept in the shared cache)."""
+    ev = _eigvals(A) if cache else np.linalg.eigvals(A)
     if time == "continuous":
         return float(-np.max(ev.real))  # > 0 iff Hurwitz
     return float(np.max(np.abs(ev)))  # < 1 iff Schur
@@ -283,16 +290,28 @@ def _lyapunov(A, C, rate, time) -> np.ndarray:
     T, U = _schur(A)
     n = A.shape[0]
     F = U.T @ Qp @ U
+    Y, scale, info = None, 1.0, 1
     if time == "continuous":
         G, H = T + rate * np.eye(n), F
-    else:
+    elif n >= 10:  # below 10 states SciPy solves directly (Kronecker form): kept
         Tr = T / rate
-        D = np.linalg.inv(Tr + np.eye(n))
-        G = (Tr - np.eye(n)) @ D
-        G[_quasi_upper_mask(T)] = 0.0
-        H = 2.0 * D.T @ (F / rate**2) @ D
-    Y, scale, info = la.lapack.dtrsyl(G, G, -H, trana="T", tranb="N")
-    if info != 0 or not np.all(np.isfinite(Y)):  # ill-conditioned: SciPy's own solvers
+        Tp = Tr + np.eye(n)
+        try:
+            D = np.linalg.inv(Tp)
+        except np.linalg.LinAlgError:
+            D = None
+        # an eigenvalue of A near -rate makes the bilinear map ill-conditioned: SciPy instead
+        if D is not None and np.linalg.norm(D, 1) * np.linalg.norm(Tp, 1) < 1e8:
+            G = (Tr - np.eye(n)) @ D
+            G[_quasi_upper_mask(T)] = 0.0
+            H = 2.0 * D.T @ (F / rate**2) @ D
+        else:
+            G = None
+    else:
+        G = None
+    if G is not None:
+        Y, scale, info = la.lapack.dtrsyl(G, G, -H, trana="T", tranb="N")
+    if info != 0 or not np.all(np.isfinite(Y)):  # ill-conditioned or small: SciPy's solvers
         if time == "continuous":
             As = A + rate * np.eye(n)
             N = la.solve_continuous_lyapunov(As.T, -Qp)
@@ -371,7 +390,7 @@ def quadratic_decay_certificate(
     if A.ndim != 2 or A.shape[0] != A.shape[1] or C.shape[1] != A.shape[0]:
         raise ValueError("A must be square and C must have as many columns as A")
     rate = float(rate)
-    margin_ = _stability_margin(A, time)
+    margin_ = _stability_margin(A, time, cache=method == "lyapunov")
     if time == "continuous":
         if not 0 < rate < margin_:
             raise CertificateError(
