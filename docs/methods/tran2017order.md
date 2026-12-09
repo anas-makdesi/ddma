@@ -214,7 +214,8 @@ example of Frehse et al. (2011), `frehse2011spaceex`; its matrices $A$, $B$ are 
 licence; `ddma/benchmarks/data/helicopter.npz`). The paper does not print the output map. Among
 all pairs of state coordinates only $y = (x_2, x_3)$ gives Table 4's $e_2$ and $e_1$ (inferred; $x_2$
 and $x_3$ are also the coordinates that vary in Table 3's initial box), and with it both columns
-match to two digits. The worst-case input exceeds the simulation-based $e_2$ by 2.2-5 times
+match to two digits ($\sigma_{28}/\sigma_1 \approx 5\cdot10^{-9}$, close to ddma's singularity test for Thm. 1, so
+some LAPACK builds refuse $e_1$ here). The worst-case input exceeds the simulation-based $e_2$ by 2.2-5 times
 (known issue 3); the Thm. 3 bound holds.
 
 The motor-control system of Table 4 is not reproduced: the paper prints no description or
