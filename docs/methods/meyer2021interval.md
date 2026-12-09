@@ -265,4 +265,9 @@ codes). The comparison-harness methods and the reproductions stay Python only.
 ## Not yet reproduced
 
 Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
-[reproduction report](../guides/reproduction.md): TIRA Fig. 2 boxes and Table 1 times are checked only by containment and volume ratio (coordinates and Jacobian bounds not printed); the book's examples outside Sec. 10.2, whose methods (Secs. 6.2, 6.4, Chs. 7-9) are not in ddma.
+[reproduction report](../guides/reproduction.md): the book's examples outside Sec. 10.2, whose
+methods (Secs. 6.2, 6.4, Chs. 7-9) are not in ddma. TIRA Sec. 5 is reproduced with our own
+data (the Jacobian bounds derived here): every box contains the sampled successors, and the
+scalability statement of Table 1 holds (the interval matrix exponential takes over 80 % of the
+sampled-data method's time at n = 21 and 40; `sdmm_cost_split`); Fig. 2's box coordinates are
+not printed.
