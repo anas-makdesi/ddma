@@ -222,3 +222,8 @@ The workflow runs on demand only (Actions tab).
   sets for safety between sampling times.
 - Expressions for the other continuous-time entries (only the bicycle so far).
 - MATLAB parity: a MATLAB-side `ddma` oracle that calls CORA directly.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): the other benchmarks and the tools' times in Table 4 of the ARCH-COMP23 report (only the LALO20 widths are checked).

@@ -161,3 +161,8 @@ Logged in `literature-errata.md` (entries 86-90):
   passes.
 - The appendix (proof of Thm. 4) writes $\in$ for $\notin$ in one step, and Lemma 2 uses an
   undefined $B$ (minor misprints).
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): the experiments of the HSCC 2018 multi-layered paper itself (not read; the examples reproduced here are those of arXiv:1804.02722).

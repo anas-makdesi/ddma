@@ -42,6 +42,8 @@ Disturbances are given in state units: the change they can cause in `x+` in one 
   1,000 transitions (0.2 s).
 - MATLAB: `matlab/examples/envelope_room_cooling.m`, `matlab/examples/envelope_nonlinear.m`.
 
+**Not yet reproduced:** the synthesis paper's Sec. 6.1 (cruise control, Fig. 1) and the embeddings paper's Sec. 7.2 (10-dimensional chain, Fig. 2); see the "Not yet reproduced" table of the reproduction report.
+
 ## Python / MATLAB
 
 | Python (`ddma.invariance`) | MATLAB |

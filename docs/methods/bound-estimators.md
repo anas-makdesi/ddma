@@ -142,3 +142,8 @@ strongly on the radius; the maze run is still to do.
   narrower (in summed width) than the true Jacobian box: long pairs only see averages of the Jacobian along
   the segment. On the course its abstraction claims more than the model-based reference
   and is refuted by the harness (literature errata 48).
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): the estimates reported in the sources' own examples (Jin et al. 2020, 2022; Wood and Zhang 1996; Weng et al. 2018; Calliess et al. 2020; Milanese and Novara 2004); no script regenerates them yet.

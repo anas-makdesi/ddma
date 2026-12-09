@@ -191,3 +191,8 @@ else the sound bound of R-0040.
   certificates and gives the measured reduced-model controller (R-0038) a certificate-based
   sibling.
 - **MATLAB parity**: not done (needs an SDP solver in MATLAB or the Lyapunov variant only).
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): Automatica Sec. 6.1 (precisions and Fig. 1; the ASILIS projections are not printed) and TAC Sec. 8.2 (the 100-dimensional system and its 6- and 10-dimensional approximations, Fig. 1; the system was chosen at random and is not printed).

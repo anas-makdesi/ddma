@@ -135,3 +135,8 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 - A continuous-time harness entry with the exact flow (published status); MATLAB parity.
 - Benchmarks: SCOTS and Dionysos use the boost converter with the safe set
   $[1.15, 1.55] \times [5.45, 5.85]$ (`dcdc_boost` notes).
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): the controller maps of the Sec. 5 figures, cell by cell (model sizes and winning counts are reproduced).
