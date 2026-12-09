@@ -75,6 +75,8 @@ def target_mask(grid: scots.UniformGrid) -> np.ndarray:
 COARSE_ETA = (0.25, 0.25, 0.5)
 COARSE = scots.UniformGrid.scots((0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), COARSE_ETA)
 INPUTS = scots.UniformGrid.scots((-1, -1), (1, 1), (0.3, 0.3))
+# the tool paper's grid (51 x 51 x 35); coarser grids close the corridors of the maze
+SOURCE = scots.UniformGrid.scots((0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), (0.2, 0.2, 0.2))
 
 
 # ------------------------------------------------------------------- file format
@@ -323,9 +325,9 @@ def test_scots_solvers_agree_with_ddma():
     """SCOTS's reachability and invariance solvers on ddma's vehicle abstraction give the
     same winning sets as ddma's solvers (both compute the same fixed points)."""
     _need("ddma_scots_solve")
-    abst, _ = vehicle_abstraction(COARSE, INPUTS)
-    obst = obstacle_mask(COARSE)
-    target = target_mask(COARSE)
+    abst, _ = vehicle_abstraction(SOURCE, INPUTS)
+    obst = obstacle_mask(SOURCE)
+    target = target_mask(SOURCE)
     assert target.sum() > 0
     sol = scots.solve_with_scots(abst, target=target, avoid=obst)
     ref = ddma.reach_avoid(abst, target, obst)
@@ -343,15 +345,15 @@ def test_scots_solvers_agree_with_ddma():
 
 @tools
 def test_scots_vehicle_imported(tmp_path):
-    """SCOTS's own vehicle abstraction (coarse grid) imported into ddma: ddma's solver
+    """SCOTS's own vehicle abstraction (the tool paper's grid) imported into ddma: ddma's solver
     reproduces SCOTS's winning domain, and the transition counts are those SCOTS printed."""
     _need("ddma_scots_vehicle")
-    info = scots.run_vehicle(tmp_path, s_eta=COARSE_ETA)
+    info = scots.run_vehicle(tmp_path, obstacles_as_overflow=True)
     assert info["winning"] > 0
     tf = scots.read_transition_function(tmp_path / "tf")
     assert tf.n_transitions == info["transitions"]
     sg, ig, wd = scots.read_controller(tmp_path / "controller")
-    assert sg.shape == COARSE.shape and ig.shape == INPUTS.shape
+    assert sg == SOURCE and ig.shape == INPUTS.shape
     assert scots.read_uniform_grid(tmp_path / "state_grid").shape == sg.shape
     abst = scots.import_abstraction(tf, sg, ig)
     obst = obstacle_mask(sg)

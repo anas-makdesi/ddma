@@ -1,7 +1,6 @@
 # SCOTS as an outside abstraction tool
 
-**Sources:** `rungger2016scots` (SCOTS tool paper, HSCC 2016; read: Secs. 2.1-2.3, 4.1 and
-Table 1), `rungger2017scotsv02` (SCOTS v0.2 source code: `Abstraction.hh`, `GameSolver.hh`,
+**Sources:** `rungger2016scots` (SCOTS tool paper, HSCC 2016; read: Secs. 2-4 and Table 1), `rungger2017scotsv02` (SCOTS v0.2 source code: `Abstraction.hh`, `GameSolver.hh`,
 `FileHandler.hh`, `InputOutput.hh`, `UniformGrid.hh`), `reissig2017feedback` (feedback
 refinement relations, Thm. VIII.4; the vehicle of Sec. IX-A). **Code:**
 {mod}`ddma.abstraction_tools.scots`; drivers `ddma_scots_solve` and `ddma_scots_vehicle`
@@ -34,15 +33,19 @@ and input $u$, SCOTS (`rungger2016scots`, Sec. 2.1, Alg. 1; `Abstraction::comput
 `rungger2017scotsv02`) computes the radius $r' = \beta(\eta/2 + z, u)$ with the user's growth
 bound $\beta$, the centre successor $c' = \varphi(\tau, c, u)$ with the user's integrator,
 and takes as successors all cells that meet the box $c' + [-(r' + z), r' + z]$; if the box
-leaves the grid, the pair gets no successors (it is not used by the solvers). $z$ is the
-measurement-error bound (default $\eta/10^{10}$ in v0.2). The relation "$x$ lies in the
-cell" is then a feedback refinement relation from the sampled system to the abstraction
-(`rungger2016scots`, Sec. 2.1, citing `reissig2017feedback` Thm. VIII.4), provided $\beta$
-is a growth bound (`reissig2017feedback` Def. VIII.2) and $\varphi$ is the exact solution.
+is not strictly inside the grid box, the pair gets no successors (it is not used by the
+solvers). $z$ is the measurement-error bound (0 by default in the paper's v0.1; $\eta/10^{10}$
+by default in v0.2, a guard against rounding). The relation "$x$ lies in the cell" is then a
+feedback refinement relation from the sampled system to the abstraction
+(`rungger2016scots`, Sec. 2.1, by "a similar line of reasoning as" `reissig2017feedback`
+Thm. VIII.4), provided $\beta$ is a growth bound (`reissig2017feedback` Def. VIII.2) on the
+cells enlarged by $z$ for the inputs used, solutions exist on $[0, \tau]$, and $\varphi$ is
+the exact solution.
 
 The games (`rungger2016scots` Sec. 2.3; `GameSolver.hh`): `solve_reachability_game` is the
 least fixed point of "some input has all its successors in the current set", with a
-memoryless strategy (one input per state, the one that first reaches the set);
+memoryless strategy (one input per state: an input with the smallest worst-case number of
+steps to the target found so far);
 `solve_invariance_game` is the greatest fixed point, with all valid inputs per state. Both
 compute the same sets as ddma's `reach_avoid` and `safety` on the same abstraction.
 
@@ -52,8 +55,8 @@ compute the same sets as ddma's `reach_avoid` and `safety` on the same abstracti
 | --- | --- | --- |
 | Index of a grid point | first coordinate fastest | C order (last fastest); the adapter converts |
 | Grid points | integer multiples of $\eta$ in $[lb, ub]$ (`UniformGrid` constructor) | any uniform grid; `UniformGrid.scots` reproduces SCOTS's rule |
-| Cell that only touches the reach box | counted on the lower side only (`lb = floor((left - ll + eta/2)/eta)`, `ub` likewise) | counted on both sides (closed cells, `reissig2017feedback` eq. (24)) |
-| Pair enabled | reach box strictly inside the grid box | reach box inside the state box $X$ |
+| Cell that only touches the reach box | with $z = 0$: omitted at the box's lower end, counted at its upper end (`lb = trunc((left - ll + eta/2)/eta)`, `ub` likewise); with v0.2's default $z > 0$ the box is slightly enlarged, so every cell meeting the closed box counts | counted on both ends (closed cells, `reissig2017feedback` eq. (24)) |
+| Pair enabled | reach box strictly inside the grid box | reach box inside the box given to `build_abstraction` (for a centred grid, the box of the cell centres, half a cell inside the grid box) |
 | Reachability winning domain in the file | target cells left out (their entry is the "losing" marker) | target cells included; `solve_with_scots` adds them back |
 
 ## Guarantee
@@ -61,7 +64,9 @@ compute the same sets as ddma's `reach_avoid` and `safety` on the same abstracti
 An imported abstraction rests on the assumption `outside_tool_abstraction`, **not
 certified**: SCOTS's centre successors come from the user's integrator (the examples use a
 fixed-step Runge-Kutta scheme whose error is not bounded) and the growth bound is the user's;
-the tool paper does not discuss integration error (checked, Secs. 2-3). This differs from
+the tool paper says only "In our case studies, we use a Runge-Kutta scheme" (Sec. 3.2) and
+does not discuss integration error (checked, Secs. 2-4), while Thm. VIII.4 of
+`reissig2017feedback` needs the exact solution. This differs from
 CORA and JuliaReach, whose sets come from methods with published soundness results (see
 [outside reachability tools](outside-reachability-tools.md)). The relation is the feedback
 refinement of `reissig2017feedback` Thm. VIII.4; disabling the pairs SCOTS gave no
@@ -70,10 +75,16 @@ successors keeps it a feedback refinement (Def. V.2, Prop. VII.1) [elementary].
 ## Reproduction: tool paper, Table 1 (vehicle)
 
 `reproductions/hscc2016_rungger.py` runs the vehicle of `rungger2016scots` Sec. 4.1 with
-SCOTS v0.2 (the paper used v0.1 with BDDs): $\tau = 0.3$ (5 Runge-Kutta steps of 0.06),
-$\eta = 0.2$ on $[0, 10]^2 \times [-\pi - 0.4, \pi + 0.4]$ (51 x 51 x 35 grid points by
-v0.2's rule), inputs $\eta = 0.3$ on $[-1, 1]^2$ (49 points), the 15 obstacles and the
-target of the SCOTS example code.
+SCOTS v0.2 (the paper used v0.1 with BDDs). From the paper: $\tau = 0.3$ (5 steps of 0.06,
+classical Runge-Kutta assumed: the paper does not state the order) and $\eta = 0.2$ on
+$[0, 10]^2 \times [-\pi - 0.4, \pi + 0.4]$ (51 x 51 x 35 grid points by v0.2's rule). Not in
+the paper, taken from the SCOTS v0.2 example code: the growth bound (that of
+`reissig2017feedback` Sec. IX-A), inputs $\eta = 0.3$ on $[-1, 1]^2$ (49 points), the 15
+obstacles and the target; the v0.1 example the paper ran may differ in these. "SCOTS #2"
+(obstacles as overflow symbols) empties every pair that starts in an obstacle cell or whose
+box meets one (Alg. 1); the script derives it from SCOTS's abstraction on all cells, since
+v0.2's `compute_gb` with obstacles removes only the transitions out of obstacle cells (that
+count is printed too).
 
 RESULTS_PLACEHOLDER
 
@@ -94,6 +105,8 @@ SCOTS's headers only when compiled.
 - Only the vehicle has a SCOTS driver for SCOTS's own abstraction; other systems need a
   driver each (their vector field and growth bound in C++). Solving and importing work for
   any system.
-- Measurement errors ($z > 0$) and SCOTS's BDD file format are not read.
+- A user-set measurement error $z$ is not stored in SCOTS's files, so the importer cannot
+  know it (the relation is then "x lies in the cell", not Reissig's Sec. VI-B relation with
+  measurement errors); SCOTS's BDD file format is not read.
 - The comparison harness has no SCOTS method: SCOTS's abstraction of a harness entry needs a
   compiled driver per entry, and as a solver SCOTS gives the same sets as ddma's.

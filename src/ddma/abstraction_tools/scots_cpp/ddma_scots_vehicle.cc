@@ -9,7 +9,8 @@
 // in the target when the whole cell does).
 //
 // usage: ddma_scots_vehicle OUT TAU OVERFLOW RK4 SLB(3) SUB(3) SETA(3) ILB(2) IUB(2) IETA(2)
-//   OVERFLOW 1: obstacle cells get no transitions (passed to compute_gb, "SCOTS #2");
+//   OVERFLOW 1: obstacle cells passed to compute_gb as avoided cells (no transitions out of
+//              them; the transitions into them stay);
 //            0: abstraction on all cells, obstacles avoided in the game only ("SCOTS #1")
 //   RK4      fixed Runge-Kutta steps per period for the centre successors
 // writes OUT/{state_grid,input_grid,tf,controller,obstacles,target}.scs and prints

@@ -3,10 +3,11 @@
 SCOTS ([rungger2016scots]) computes the grid abstraction of a sampled system from a growth
 bound (Sec. 2.1, Alg. 1: per cell centre ``c`` and input ``u`` the box
 ``phi(tau, c, u) +- (beta(eta/2 + z, u) + z)``; its successors are the cells the box meets,
-and a pair whose box leaves the grid gets no successors) and solves reachability and
-invariance games on it (Sec. 2.3). The abstraction is related to the sampled system by a
-feedback refinement relation ([rungger2016scots] Sec. 2.1, citing [reissig2017feedback]
-Thm. VIII.4), given that ``beta`` is a growth bound and ``phi`` the exact solution.
+and a pair whose box is not strictly inside the grid box gets no successors) and solves
+reachability and invariance games on it (Sec. 2.3). The abstraction is related to the
+sampled system by a feedback refinement relation ([rungger2016scots] Sec. 2.1, by "a similar
+line of reasoning as" [reissig2017feedback] Thm. VIII.4), given that ``beta`` is a growth
+bound on the cells enlarged by ``z`` and ``phi`` the exact solution.
 
 ddma talks to SCOTS through SCOTS's own text files (``.scs``, written and read by SCOTS's
 ``write_to_file`` / ``read_from_file``), never by linking it:
@@ -283,14 +284,19 @@ class UniformGrid:
     def scots(cls, lb, ub, eta) -> UniformGrid:
         """The grid SCOTS's constructor ``UniformGrid(dim, lb, ub, eta)`` builds: grid points
         are the integer multiples of ``eta`` in ``[lb, ub]`` (with SCOTS's rounding
-        heuristic, a relative 1e-10 of ``eta``)."""
+        heuristic: ``eta * 1e-10`` grid steps of slack)."""
         lb, ub, eta = (np.atleast_1d(np.asarray(a, float)) for a in (lb, ub, eta))
         if np.any(eta <= 0) or np.any(lb > ub):
             raise ValueError("SCOTS grid: eta must be positive and lb <= ub")
         delta = eta / 1e10
+
+        def llround(a):  # round half away from zero (std::llround) for a > -0.5
+            f = np.floor(a)
+            return f + (a - f >= 0.5)
+
         sl, su = np.sign(lb), np.sign(ub)
-        no_l = np.floor(np.abs(lb) / eta + sl * (0.5 - delta) + 0.5)  # std::llround
-        no_u = np.floor(np.abs(ub) / eta - su * (0.5 - delta) + 0.5)
+        no_l = llround(np.abs(lb) / eta + sl * (0.5 - delta))
+        no_u = llround(np.abs(ub) / eta - su * (0.5 - delta))
         first = sl * no_l * eta
         n = su * no_u - sl * no_l + 1
         return cls(eta, first, first + (n - 1) * eta)
@@ -912,17 +918,22 @@ def run_vehicle(
     rk4_steps: int = 5,
     timeout: float | None = None,
 ) -> dict:
-    """SCOTS's abstraction and reach-avoid controller of the vehicle of
-    [reissig2017feedback] Sec. IX-A on SCOTS's grid (the path-planning example of
-    [rungger2016scots] Sec. 4.1; defaults are its settings: tau = 0.3 as h * nint =
-    0.06 * 5, grid eta = 0.2 on [0, 10]^2 x [-pi - 0.4, pi + 0.4], inputs eta = 0.3 on
-    [-1, 1]^2, the 15 obstacles and target of the SCOTS example code), through the driver
-    ``ddma_scots_vehicle``.
+    """SCOTS's abstraction and reach-avoid controller of the vehicle (vector field and growth
+    bound of [reissig2017feedback] Sec. IX-A), the path-planning example of
+    [rungger2016scots] Sec. 4.1, through the driver ``ddma_scots_vehicle``. Defaults: from
+    the tool paper tau = 0.3 (h * nint = 0.06 * 5 steps) and the state grid eta = 0.2 on
+    [0, 10]^2 x [-pi - 0.4, pi + 0.4]; from the SCOTS v0.2 example code
+    ([rungger2017scotsv02]) the inputs eta = 0.3 on [-1, 1]^2, the 15 obstacles and the
+    target (the paper prints none of these; the v0.2 example itself uses 10 Runge-Kutta
+    steps and theta in [-3.5, 3.5], which gives the same grid). ``rk4_steps``: classical
+    Runge-Kutta steps over one period (the paper does not state the order).
 
-    ``obstacles_as_overflow``: True ("SCOTS #2" of Table 1) passes the obstacle cells to the
-    abstraction as avoided cells (no transitions out of them); False ("SCOTS #1") builds the
-    abstraction on all cells and avoids the obstacles in the game only. ``rk4_steps``:
-    Runge-Kutta steps over one period for the centre successors.
+    ``obstacles_as_overflow``: True passes the obstacle cells to SCOTS v0.2's
+    ``compute_gb`` as avoided cells, which removes the transitions *out of* them; False builds
+    the abstraction on all cells ("SCOTS #1" of Table 1). The paper's "SCOTS #2" adds the
+    obstacles to the overflow symbols, which also empties every pair whose box meets an
+    obstacle (Alg. 1); ``reproductions/hscc2016_rungger.py`` derives that variant from the
+    imported abstraction.
 
     Writes ``state_grid.scs``, ``input_grid.scs``, ``tf.scs``, ``controller.scs`` and
     ``obstacles.scs`` / ``target.scs`` (index vectors, SCOTS ids) to ``out_dir`` and returns
