@@ -382,6 +382,54 @@ def _linear(b):
     )
 
 
+def _dcdc_boost(b):
+    """Switched boost converter: affine modes, so the sampled step map of each mode is
+    x+ = Phi_p x + c_p. The state Jacobian is Phi_1 or Phi_2 (box hull of the two); the
+    input is the mode, and F(x, 2) - F(x, 1) = (Phi_2 - Phi_1) x + c_2 - c_1, whose box hull
+    over X bounds the change between the two allowed modes. NOTE: this input column is a
+    secant per unit of u for the finite input set {1, 2} (the modes are exactly 1 apart),
+    not a derivative: the vector field is defined only at u = 1, 2, so methods must use the
+    modes as point inputs."""
+    if getattr(b.system.time, "period", None) is None or "sampled" not in b.tags:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    s = b
+    sysm = s.system
+    pts = np.sort(np.asarray(s.sets["U"].points, float), axis=0)
+    if not np.array_equal(pts, [[1.0], [2.0]]):
+        return Knowledge(origin="dcdc_boost with other modes than {1, 2}: no knowledge")
+    X = s.sets["X"]
+    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    c, w = (lo + hi) / 2, (hi - lo) / 2
+    n = len(c)
+    base = np.vstack([c, c + np.diag(w)])
+    mats, offs = [], []
+    for u in (1.0, 2.0):
+        Y = np.asarray(sysm.step(base, np.full((n + 1, 1), u), np.zeros((n + 1, 0))), float)
+        Phi = ((Y[1:] - Y[0]) / w[:, None]).T
+        mats.append(Phi)
+        offs.append(Y[0] - Phi @ c)
+    D, dc = mats[1] - mats[0], offs[1] - offs[0]
+    sec_lo = np.maximum(D, 0) @ lo + np.minimum(D, 0) @ hi + dc
+    sec_hi = np.maximum(D, 0) @ hi + np.minimum(D, 0) @ lo + dc
+    J_lo = np.hstack([np.minimum(*mats), sec_lo[:, None]])
+    J_hi = np.hstack([np.maximum(*mats), sec_hi[:, None]])
+    # widen each end outward by 1e-9 of its own size against rounding in the finite
+    # differences (exact for affine maps in exact arithmetic); an end that is exactly 0 is a
+    # structural zero (identical evaluations) and stays 0, which keeps sign patterns
+    J_lo, J_hi = J_lo - 1e-9 * np.abs(J_lo), J_hi + 1e-9 * np.abs(J_hi)
+    return Knowledge(
+        J_lo=J_lo,
+        J_hi=J_hi,
+        w_lo=np.zeros(n),
+        w_hi=np.zeros(n),
+        origin="derived (not printed in girard2010approximately): the sampled step map of "
+        "each affine mode read from n + 1 evaluations (exact for an affine map up to "
+        "rounding, widened by 1e-9 relative); state Jacobian = box hull of the two mode "
+        "matrices; input column = box "
+        "hull over X of F(x, 2) - F(x, 1) (secant between the two modes); no disturbance",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -396,6 +444,7 @@ _KNOWN = {
     "vehicle_reach_ajeleye": _vehicle_maze,
     "vehicle_reach_kazemi": _vehicle_maze,
     "vehicle_reach_course": _vehicle_maze,
+    "dcdc_boost": _dcdc_boost,
 }
 
 
