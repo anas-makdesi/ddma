@@ -47,9 +47,9 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "synthesis",
-            "at most |Q| |P| evaluations of f (each pair once, cached); per Pre call O(R |Q| n_x) "
-            "mask operations for R basis rounds; T Pre calls for the domain and |P| for "
-            "Alg. 3; typically far fewer evaluations (basis cells only)",
+            "O(|Q| |P|) evaluations of f (each pair at most once, cached) plus O(R |Q| n_x) "
+            "mask operations per Pre call for R basis rounds; T Pre calls for the domain and "
+            "|P| for Alg. 3; typically far fewer evaluations (basis cells only)",
             None,
             "derived for ddma.lazy_monotone (the source gives no bounds); one evaluation of f "
             "per evaluated (cell, input) pair (upper corner, Sec. 7.3); Thm. 4 limits the "
