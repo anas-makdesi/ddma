@@ -183,3 +183,32 @@ def test_certified_inputs_fallback_and_input_set():
     np.testing.assert_array_equal(v[ok2], [[0.4], [0.8]])
     v, ok3 = cmp.certified_inputs(Batched(), xs[:1], Box([0], [1]), 1)  # no row has one
     assert v.shape == (1, 1) and not ok3.any()
+
+
+def test_wrapper_without_batched_controller_falls_back():
+    from ddma.comparison._builtin import CellSet
+    from ddma.comparison._reach_methods import FlowBoundController
+
+    b = bm.get("lotka_volterra_2d_euler")
+    ctx = Context(b, cmp.default_budget(b.id, "quick"))
+    _, out = _run_method(cmp.get_method("ddma.symbolic.bounded_derivatives"), ctx, True)
+    ctrl = out.result.controller
+
+    class Plain:  # a controller with __call__ only
+        abstraction, domain, allowed, value = ctrl.abstraction, ctrl.domain, None, None
+
+        def __call__(self, x):
+            return ctrl(x)
+
+    xs = _points(ctx.benchmark, np.random.default_rng(5), n=500)
+    U, n_u = ctx.benchmark.sets["U"], ctx.benchmark.system.n_u
+    assert _same_as_one_by_one(CellSet(FlowBoundController(Plain())), xs, U, n_u) > 0
+
+
+def test_fallback_takes_the_width_of_the_answers():
+    class Mode:
+        def safe_input(self, x):
+            return np.array([1.0])
+
+    u, ok = cmp.certified_inputs(Mode(), np.zeros((3, 2)), Box([0], [2]), 2)
+    assert u.shape == (3, 1) and ok.all()

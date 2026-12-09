@@ -476,7 +476,8 @@ MARGIN_LADDER = (1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0)
 def certified_inputs(res, xs, U, n_u):
     """Certified inputs of the result ``res`` at the rows of ``xs``: ``(us, ok)``.
 
-    ``us`` (len(xs), n_u) holds the inputs, ``ok`` marks the rows that have one in ``U``
+    ``us`` (len(xs), n_u) holds the inputs (the width of the result's inputs if it gives
+    another one), ``ok`` marks the rows that have one in ``U``
     (rows not marked hold no meaningful value). A result with the batched capability
     :class:`BatchController` (``safe_inputs(xs) -> (us, has)``) answers all rows in one
     call; any other result is asked one state at a time with ``safe_input(x)``, where
@@ -491,17 +492,20 @@ def certified_inputs(res, xs, U, n_u):
         ok = np.array(has, bool).reshape(k)
         if not ok.any():
             return np.full((k, n_u), np.nan), ok
-        us = np.asarray(us, float).reshape(k, n_u)
+        us = np.asarray(us, float).reshape(k, -1)
         ok[ok] = np.asarray(U.contains(us[ok]), bool).reshape(-1)
         return us, ok
-    us, ok = np.full((k, n_u), np.nan), np.zeros(k, bool)
+    rows, ok = [None] * k, np.zeros(k, bool)
     for i, x in enumerate(xs):
         u = res.safe_input(x)
         if u is not None:
             u = np.asarray(u, float).reshape(-1)
             if U.contains(u):
-                ok[i] = True
-                us[i] = u
+                ok[i], rows[i] = True, u
+    m = next((len(r) for r in rows if r is not None), n_u)
+    us = np.full((k, m), np.nan)
+    for i in np.flatnonzero(ok):
+        us[i] = rows[i]
     return us, ok
 
 
