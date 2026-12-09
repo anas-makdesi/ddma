@@ -579,9 +579,10 @@ def peak_error_bound(
     steps = 0
     WT, B1, B2 = bt.W.T, c.B, r.B
     tiny = np.finfo(float).tiny
-    # block length: up to 512 steps, and at most ~2e6 numbers per (steps x outputs x states)
+    # block length: up to 512 steps, and at most ~2e6 numbers per (steps x outputs x states
+    # or inputs)
     # array, so systems with many outputs and states keep the memory of a few steps
-    max_block = int(max(1, min(512, 2_000_000 // max(1, p * (n + k)))))
+    max_block = int(max(1, min(512, 2_000_000 // max(1, p * max(n + k, Bb.shape[1])))))
     block = min(16, max_block)
     # The steps t = steps, ..., steps + nb - 1 are handled together: phi(t) is propagated
     # step by step (as before), and the sums, maxima and the stopping test of every step of
