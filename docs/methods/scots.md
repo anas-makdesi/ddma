@@ -86,7 +86,30 @@ box meets one (Alg. 1); the script derives it from SCOTS's abstraction on all ce
 v0.2's `compute_gb` with obstacles removes only the transitions out of obstacle cells (that
 count is printed too).
 
-RESULTS_PLACEHOLDER
+Results (GitHub Actions run of 2026-12-09, SCOTS v0.2 copy at commit 549eda0):
+
+| Run | Transitions (SCOTS v0.2) | Source (Table 1) | Difference | Winning cells |
+| --- | ---: | ---: | ---: | ---: |
+| SCOTS #1 (obstacles in the synthesis) | 50,509,237 | 37,316,812 | +35.4 % | 48,158 |
+| SCOTS #2 (obstacles as overflow symbols) | 23,881,121 | 18,991,758 | +25.7 % | 48,158 |
+| v0.2 `compute_gb` with obstacles as avoid (no pairs out of obstacles) | 35,772,302 | - | - | 48,158 |
+
+- **Table 1 is not reproduced** (listed under "Not yet reproduced" in
+  {doc}`the reproduction page </REPRODUCTION>`): SCOTS v0.2 with the v0.2 example's settings
+  gives 35 % more transitions than the paper's v0.1 run. The paper prints neither the input
+  grid nor the growth bound, obstacles or integrator, so the v0.1 example's settings
+  probably differ; the v0.1 example code was not read. Run times are not comparable
+  (2.6 s abstraction and 0.4 s synthesis here against 100 s and 413 s with BDDs).
+- **ddma and SCOTS agree exactly.** ddma's own abstraction of the same system on the same
+  cells (exact flow instead of Runge-Kutta, closed cells, pairs enabled when the reach box
+  lies in the grid box) has exactly 50,509,237 transitions, and 35,772,302 with no pairs out
+  of obstacle cells, the same counts as SCOTS, and the same winning set (48,158 cells).
+  ddma's reach-avoid solver on SCOTS's imported abstraction gives SCOTS's winning domain in
+  all three runs, and SCOTS's solver on ddma's abstraction gives ddma's winning sets
+  (`tests/test_scots.py`, tools tests).
+- Reissig et al. report 37,266,181 transitions for the same vehicle with a periodic angle
+  (their Sec. IX-A; ddma's `reproductions/tac2017_reissig.py`), within 0.14 % of the
+  paper's SCOTS #1 count; whether the v0.1 run used a similar grid is not stated.
 
 ## Licence and source
 

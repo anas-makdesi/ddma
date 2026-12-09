@@ -24,8 +24,8 @@ avoid" (its winning domain is the same game).
 Then, for each run, it imports SCOTS's transition function into ddma and checks that ddma's
 reach-avoid solver gives SCOTS's winning domain, and it counts the transitions of ddma's own
 abstraction on the same cells (exact flow instead of Runge-Kutta; closed cells, eq. (24) of
-[reissig2017feedback]; pairs enabled when the reach box lies in the box of the cell
-centres, half a cell inside SCOTS's grid box), for comparison.
+[reissig2017feedback]; pairs enabled when the reach box lies in the grid box), for
+comparison.
 
 Needs the compiled drivers (``DDMA_SCOTS_BIN``); the workflow ``outside-tools-scots.yml``
 runs it. Run:  python reproductions/hscc2016_rungger.py [--eta 0.25 0.25 0.5] [--skip-own]
@@ -151,7 +151,7 @@ def main():
         n1 = rows[0]["transitions"]
         print(
             "ddma's own abstraction on all cells (exact flow, closed cells, pairs enabled when "
-            f"the reach box lies in the box of the cell centres): {own_n:,} transitions "
+            f"the reach box lies in the grid box): {own_n:,} transitions "
             f"({(own_n / n1 - 1) * 100:+.2f} % vs SCOTS #1), winning {own_win}"
         )
     print("run times (s, not comparable; source on an i7 3.5 GHz, BDD version):")

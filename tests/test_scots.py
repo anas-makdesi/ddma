@@ -32,17 +32,17 @@ def vehicle_growth(r, u):
 
 
 def vehicle_abstraction(grid: scots.UniformGrid, inputs: scots.UniformGrid):
-    """ddma's abstraction of the vehicle (exact flow) on the cells of a SCOTS grid."""
+    """ddma's abstraction of the vehicle (exact flow, closed cells) on the cells of a SCOTS
+    grid; a pair is enabled when its reach box lies in the grid box (SCOTS: strictly
+    inside)."""
     Xp = grid.partition()
-    X = Box(grid.lower_left, grid.upper_right)  # centres; centred grid adds half a cell
-    cells = np.array(grid.shape)
+    X = Box(Xp.lo, Xp.hi)
     return build_abstraction(
         lambda x, u, w: flow(x, u, TAU),
         X,
         inputs.points(),
-        cells,
+        np.array(grid.shape),
         vehicle_growth,
-        centred=True,
     ), Xp
 
 
@@ -366,9 +366,11 @@ def test_scots_vehicle_imported(tmp_path):
     scots_win = wd.mask(sg) | (target & ~obst)
     assert info["winning"] == wd.states.size
     np.testing.assert_array_equal(c.domain, scots_win)
-    # ddma's own abstraction (exact flow, closed cells) on the same grid
+    # ddma's own abstraction (exact flow, closed cells) on the same grid, with no pairs out of
+    # obstacle cells as in this SCOTS run: the same transitions up to the integrator
     own, _ = vehicle_abstraction(sg, ig)
-    print(
-        f"SCOTS transitions {tf.n_transitions}, ddma (closed cells, exact flow) "
-        f"{own.n_transitions()}"
-    )
+    own.enabled[obst] = False
+    n_own = own.n_transitions()
+    print(f"SCOTS transitions {tf.n_transitions}, ddma (closed cells, exact flow) {n_own}")
+    assert abs(n_own / tf.n_transitions - 1) < 1e-3
+    np.testing.assert_array_equal(ddma.reach_avoid(own, target, obst).domain, c.domain)
