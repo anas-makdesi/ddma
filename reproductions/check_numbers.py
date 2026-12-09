@@ -49,6 +49,7 @@ CHECKS = {
     "adhs_acc": (["reproductions/adhs_acc.py"], "quick"),
     "adhs_script_params": (["reproductions/adhs_script_params.py"], "quick"),
     "ifac_embeddings_lv": (["reproductions/ifac_embeddings_lv.py"], "quick"),
+    "ifac2026_acc_invariant": (["reproductions/ifac2026_acc_invariant.py"], "quick"),
     "ifac_embeddings_chain": (["reproductions/ifac_embeddings_chain.py"], "quick"),
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
