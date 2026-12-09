@@ -339,6 +339,27 @@ with quadratic incremental Lyapunov functions from Jacobian bounds (Pola, Girard
 .. autoclass:: ddma.incremental_stability.SafetyController
    :members: contains, safe_input, n_winning, guarantee
 
+Symbolic models of stable linear systems with disturbances (``ddma.linear_symbolic``)
+--------------------------------------------------------------------------------------
+
+Lattice symbolic models with control and disturbance labels, alternatingly approximately
+bisimilar to stable linear systems (Pola and Tabuada 2009 Thm. 5.2; R-0043); see
+:doc:`../methods/pola2009symbolic`.
+
+.. automodule:: ddma.linear_symbolic
+   :no-members:
+
+.. autofunction:: ddma.linear_symbolic.build_linear_symbolic_model
+.. autofunction:: ddma.linear_symbolic.linear_safety_controller
+.. autofunction:: ddma.linear_symbolic.one_step_controller
+.. autofunction:: ddma.linear_symbolic.disturbance_box
+.. autofunction:: ddma.linear_symbolic.contraction_factor
+.. autofunction:: ddma.linear_symbolic.perron_scale
+.. autoclass:: ddma.linear_symbolic.LinearSymbolicModel
+   :members: n_states, n_controls, n_disturbances, to_z, flat, successors, relation, guarantee, is_published
+.. autoclass:: ddma.linear_symbolic.LinearSafetyController
+   :members: contains, input_sequence, safe_input, n_winning, guarantee
+
 Certificates (``ddma.certificates``)
 ------------------------------------
 
