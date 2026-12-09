@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Citation
-from ._builtin import CellSet, _needs, _summary
+from ._builtin import CellSet, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
 
@@ -116,7 +116,7 @@ def _mixed_monotone_safety(view, ctx):
     )
 
     k = knowledge(view)
-    n, m = view.n_x, view.n_u
+    n = view.n_x
     signs, origin = state_signs(view)
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
@@ -136,8 +136,7 @@ def _mixed_monotone_safety(view, ctx):
     X, U = view.sets["X"], view.sets["U"]
     cells = int(ctx.budget.cells)
     k_u = int(ctx.budget.options.get("input_cells", cells))
-    axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
-    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    inputs = input_points(U, k_u)
     abst = build_mixed_monotone_abstraction(D, X, inputs, [cells] * n)
     S = view.spec.sets["safe"]
     ctrl = safety_controller(abst, S.lo, S.hi)

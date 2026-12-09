@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core import Citation
-from ._builtin import CellSet, _needs, _summary
+from ._builtin import CellSet, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
 
@@ -59,6 +59,8 @@ def _natural_ok(b):
     if f is None:
         return "the entry's step is not available as a function"
     X, U = b.sets["X"], b.sets["U"]
+    if not hasattr(U, "lo"):
+        return "needs a box input set (the natural inclusion evaluates the step on it)"
     try:
         out = f(Interval(X.lo[None], X.hi[None]), Interval(U.lo[None], U.hi[None]))
     except (TypeError, ValueError) as e:
@@ -118,11 +120,8 @@ def _complexity(evals: str):
 
 
 def _inputs(view, ctx):
-    U = view.sets["U"]
-    m = view.n_u
     k_u = int(ctx.budget.options.get("input_cells", int(ctx.budget.cells)))
-    axes = [np.linspace(U.lo[j], U.hi[j], k_u) for j in range(m)]
-    return np.array(np.meshgrid(*axes, indexing="ij")).reshape(m, -1).T
+    return input_points(view.sets["U"], k_u)
 
 
 def _run(view, ctx, inclusion, what: str):
@@ -158,7 +157,7 @@ _SOURCES = [
 _PARAMS = {
     "cells": "budget cells per state axis, uniform grid on X",
     "inputs": "options['input_cells'] (default: budget cells) points per input axis, ends "
-    "included (as ddma.mixed_monotone.sign_stable)",
+    "included (as ddma.mixed_monotone.sign_stable); a finite input set uses its own points",
 }
 
 
