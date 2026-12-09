@@ -39,7 +39,8 @@ and ``nonlinear_chain_10d_open``, the model the script ran: an open chain with
 :math:`x_0 = x_{N+1} = 0` (so :math:`x_N` gets the constant :math:`0.1 \\cos 0 = 0.1`).
 
 All ask for a controlled invariant set in the state set. Reproduction script: A8 (Euler
-entry) in ``reproductions/ifac_embeddings_lv.py``; none for A9 yet.
+entry) in ``reproductions/ifac_embeddings_lv.py``; A9 (open entry) in
+``reproductions/ifac_embeddings_chain.py``.
 """
 
 import numpy as np

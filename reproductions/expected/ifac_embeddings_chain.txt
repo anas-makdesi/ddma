@@ -1,0 +1,14 @@
+Paper (Sec. 7.2): invariant set in less than <t>; Fig. 2 shows two boxes
+Published run (open chain, seed 42, legacy generator, x then u per sample): invariant pairs 2, <t>
+  box 1 lower [-0.72 -0.85 -1.55 -1.80 -1.08 -1.25 -0.98 -1.12 -1.45 -1.24]
+        upper [0.88 0.80 1.52 1.32 1.04 1.59 0.88 0.67 0.99 1.44]
+  box 2 lower [-1.10 -1.15 -1.09 -1.25 -1.73 -1.70 -1.90 -0.84 -0.54 -0.65]
+        upper [1.11 1.08 1.17 1.90 1.98 1.99 1.75 1.34 0.76 1.37]
+  largest corner difference to Fig. 2 (read off to +-0.03): 0.007
+  exact image check: smallest margin 0.085; one-step violations 0 of 50,000
+Open chain, 1000 points, 20 other seeds: invariant pairs min 0, median 1, max 4; per seed [2, 0, 2, 1, 0, 0, 0, 1, 1, 1, 4, 2, 1, 4, 1, 0, 1, 1, 0, 1]
+  one-step violations 0 of 700,000; smallest exact margin 0.036
+Exact derivative ranges on X (df_i/dx_(i-1) in [0.1 cos 2, 0.1] = [-0.042, 0.1], the rest as printed): published data 2 pairs; 20 seeds [2, 0, 2, 1, 0, 0, 0, 1, 1, 1, 4, 2, 1, 4, 1, 0, 1, 1, 1, 1]
+Printed ring (wrap-around bounds): published data 2 pairs; 20 seeds [2, 0, 1, 0, 0, 0, 0, 1, 0, 0, 4, 0, 0, 2, 1, 0, 0, 1, 0, 1]; smallest exact margin 0.085
+More data, open chain, seed 42: 3000 points give 12 pairs
+Verdict: reproduced exactly (the two boxes of Fig. 2, well under <t>) with the model and seed the code ran; every certified box holds on the true dynamics
