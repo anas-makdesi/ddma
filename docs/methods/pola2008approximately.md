@@ -129,3 +129,8 @@ flow), Ex. 11.15 ($\eta < 0.0165$, book "0.017"), the paper's pendulum constants
 - Non-quadratic or state-dependent metrics (contraction metrics, SOS); a cheaper certificate
   for many uncertain Jacobian entries (the vertex count limits the 10-state chain).
 - A full core `Abstraction` record for the lattice model; MATLAB parity.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): Sec. 6, the pendulum's 25-state symbolic model (Fig. 1) and the controller for $P_1P_1P_2P_1P_1$ (Fig. 2): the stated parameters do not satisfy (6.3) with a valid $\beta$ (erratum above), so only the constants are regenerated. Unblock: build the model and controller with the printed parameters, marked uncertified, and with parameters that satisfy (6.3).

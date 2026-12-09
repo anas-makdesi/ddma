@@ -261,3 +261,8 @@ time, global or per-box bounds, optional check box X), `ddma.sampled_data_mixed_
 against `reference_interval_reachability.json`: discrete-time boxes, interval sensitivity
 bounds and transitions agree to 1e-12; continuous-time boxes to 1e-7 (two Dormand-Prince
 codes). The comparison-harness methods and the reproductions stay Python only.
+
+## Not yet reproduced
+
+Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
+[reproduction report](../guides/reproduction.md): TIRA Fig. 2 boxes and Table 1 times are checked only by containment and volume ratio (coordinates and Jacobian bounds not printed); the book's examples outside Sec. 10.2, whose methods (Secs. 6.2, 6.4, Chs. 7-9) are not in ddma.
