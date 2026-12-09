@@ -55,6 +55,12 @@ from .guarantees import (
 from .labels import BoxTests, CellLabels, box_tests, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import SetValuedMap
+from .multiresolution import (
+    AdaptiveBoxPartition,
+    PartitionHierarchy,
+    cell_overlaps,
+    refinement_map,
+)
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
@@ -163,6 +169,10 @@ __all__ = [
     "FalsificationReport",
     "FiniteSet",
     "FinitePointPartition",
+    "AdaptiveBoxPartition",
+    "PartitionHierarchy",
+    "cell_overlaps",
+    "refinement_map",
     "FiniteDynamics",
     "GridFiniteSystem",
     "FunctionalWitness",
