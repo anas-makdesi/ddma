@@ -41,7 +41,5 @@ jobs:
         run: python -c "from ddma.abstraction_tools.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
       - name: tests with the real tool
         run: python -m pytest -q -m tools tests/test_scots.py -rs -s
-      - name: HSCC 2016 Table 1 (vehicle), coarser angle grid (smoke run)
-        run: python reproductions/hscc2016_rungger.py --eta 0.2 0.2 0.4 --skip-own
       - name: HSCC 2016 Table 1 (vehicle), the source's grid
         run: python reproductions/hscc2016_rungger.py
