@@ -63,6 +63,7 @@ where = ["src"]
 "ddma.core" = ["relation_kinds.json"]
 "ddma.benchmarks" = ["data/*.npz", "data/LICENSE-SLICOT"]
 "ddma.reach_tools" = ["julia/*.jl", "julia/Project.toml", "matlab/*.m"]
+"ddma.abstraction_tools" = ["scots_cpp/*.cc"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -70,7 +71,7 @@ testpaths = ["tests"]
 addopts = "-m 'not slow'"
 markers = [
   "slow: long runs (minutes), skipped unless selected with -m slow",
-  "tools: needs an outside tool (MATLAB + CORA, Julia + ReachabilityAnalysis.jl); skipped when missing",
+  "tools: needs an outside tool (MATLAB + CORA, Julia + ReachabilityAnalysis.jl, SCOTS drivers); skipped when missing",
 ]
 
 [tool.ruff]
