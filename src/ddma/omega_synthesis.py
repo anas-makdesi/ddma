@@ -59,6 +59,11 @@ from .core.automata import Automaton
 from .core.labels import CellLabels
 from .games import Arena, GameSolution, solve_emerson_lei
 
+try:  # optional compiled kernel
+    from . import _core
+except ImportError:  # pragma: no cover
+    _core = None
+
 __all__ = ["OmegaController", "ProductGame", "product_game", "synthesize_omega"]
 
 
@@ -83,9 +88,32 @@ class ProductGame:
         return np.asarray(q) * self.n_aut + np.asarray(s)
 
 
-def _successors(abst):
-    """(ptr, idx): successor cells of pair (q, p) in idx[ptr[q*P+p]:ptr[q*P+p+1]]."""
+def _successors(abst, backend: str = "auto"):
+    """(ptr, idx): successor cells of pair (q, p) in idx[ptr[q*P+p]:ptr[q*P+p+1]] (empty
+    rows for disabled pairs), each row as ``abst.successor_cells(q, p)`` gives it. Grid
+    abstractions are read directly (stored rows, or boxes enumerated by the compiled kernel
+    (with parts: their union) unless ``backend="numpy"``); other abstractions row by row."""
+    from .symbolic import GridAbstraction
+
     n_q, n_p = abst.enabled.shape
+    en = np.asarray(abst.enabled, bool).reshape(-1)
+    if isinstance(abst, GridAbstraction) and abst.succ_ptr is not None:
+        sp = np.asarray(abst.succ_ptr, np.int64)
+        lens = np.where(en, sp[1:] - sp[:-1], 0)
+        ptr = np.concatenate([[0], np.cumsum(lens)])
+        rows = np.flatnonzero(lens)
+        offs = np.repeat(sp[rows] - ptr[rows], lens[rows])
+        idx = np.asarray(abst.succ_idx, np.int64)[np.arange(int(ptr[-1])) + offs]
+        return ptr, idx
+    if isinstance(abst, GridAbstraction) and backend != "numpy" and _core is not None:
+        return _core.box_cells(
+            abst.first,
+            abst.last,
+            np.asarray(abst.enabled, bool).view(np.uint8),
+            list(abst.X.shape),
+            abst.parts_first,
+            abst.parts_last,
+        )
     rows = []
     lens = np.zeros(n_q * n_p, np.int64)
     for q, p in zip(*np.nonzero(abst.enabled)):
@@ -93,7 +121,7 @@ def _successors(abst):
         rows.append(s)
         lens[q * n_p + p] = s.size
     ptr = np.concatenate([[0], np.cumsum(lens)])
-    idx = np.concatenate(rows) if rows else np.zeros(0, np.intp)
+    idx = np.concatenate(rows).astype(np.int64) if rows else np.zeros(0, np.int64)
     return ptr, idx
 
 
@@ -115,7 +143,7 @@ def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Ma
 
 
 def product_game(
-    abst, automaton: Automaton, labels: CellLabels | None, input_labels=None
+    abst, automaton: Automaton, labels: CellLabels | None, input_labels=None, backend="auto"
 ) -> ProductGame:
     """Product of a finite abstraction and a deterministic automaton (module docstring).
 
@@ -123,7 +151,12 @@ def product_game(
     p)`` (e.g. :class:`ddma.symbolic.GridAbstraction`). ``labels``: conservative cell labels
     for the automaton's state propositions (:func:`ddma.core.label_cells`; may hold more
     propositions than the automaton uses). ``input_labels``: mapping name -> bool array
-    (n_inputs,), the input propositions."""
+    (n_inputs,), the input propositions. ``backend``: "auto", "cpp" or "numpy" (how successor
+    boxes are listed; the game is the same)."""
+    if backend not in ("auto", "cpp", "numpy"):
+        raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
+    if backend == "cpp" and _core is None:
+        raise RuntimeError("compiled kernel ddma._core is not installed")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     _check_automaton(automaton, labels, input_labels)
     n_q, n_p = abst.enabled.shape
@@ -209,16 +242,13 @@ def product_game(
                     dst.append(off_move + (lab_q[sel] * n_s + s2) * n_p + lab_p[sel])
                 col.append(np.full(v_lab.size, cbits, np.uint64))
     # layer 3: environment picks a successor cell
-    ptr, idx = _successors(abst)
+    ptr, idx = _successors(abst, backend)
     pair = qq * n_p + pp
     lens = ptr[pair + 1] - ptr[pair]
     rep_q = np.repeat(qq, lens)
     rep_p = np.repeat(pp, lens)
-    succ = (
-        np.concatenate([idx[ptr[r] : ptr[r + 1]] for r in pair])
-        if pair.size
-        else np.zeros(0, np.int64)
-    )
+    # rows of disabled pairs are empty, so the rows of the enabled pairs, in order, are idx
+    succ = np.asarray(idx, np.int64)
     for s in range(n_s):
         src.append(off_move + (rep_q * n_s + s) * n_p + rep_p)
         dst.append(succ * n_s + s)
@@ -282,7 +312,7 @@ class OmegaController:
 
 
 def synthesize_omega(
-    abst, automaton: Automaton, propositions: Mapping, input_labels=None
+    abst, automaton: Automaton, propositions: Mapping, input_labels=None, backend: str = "auto"
 ) -> OmegaController:
     """Solve the product game of ``abst`` and the deterministic ``automaton``.
 
@@ -291,14 +321,15 @@ def synthesize_omega(
     abstract inputs. Returns an :class:`OmegaController`; its ``input`` is a positional
     strategy of the product (cell, automaton state) -> input, which exists when the
     acceptance condition allows positional strategies for the controller (e.g. Rabin,
-    parity, Büchi; :mod:`ddma.games`), else ``ValueError``."""
+    parity, Büchi; :mod:`ddma.games`), else ``ValueError``. ``backend``: "auto" (compiled
+    kernel if installed), "cpp" or "numpy"; the result is the same."""
     from .core.labels import label_cells
 
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     names = [a for a in automaton.aps if a not in input_labels]
     labels = label_cells(abst.X, dict(propositions), names=names) if names else None
-    game = product_game(abst, automaton, labels, input_labels)
-    sol = solve_emerson_lei(game.arena, automaton.acceptance)
+    game = product_game(abst, automaton, labels, input_labels, backend=backend)
+    sol = solve_emerson_lei(game.arena, automaton.acceptance, backend=backend)
     if sol.strategy is None:
         raise ValueError(
             "the acceptance condition needs memory beyond the automaton for the controller; "
