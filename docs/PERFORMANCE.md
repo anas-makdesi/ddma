@@ -71,13 +71,13 @@ In your own code:
 from concurrent.futures import ProcessPoolExecutor
 from ddma.threads import blas_threads, get_blas_threads, init_worker_threads, worker_threads
 
-with blas_threads(1):     # NumPy/SciPy linear algebra on one thread in this block
+with blas_threads(1):  # NumPy/SciPy linear algebra on one thread in this block
     ...
 # each worker limits its own pools to one thread when it starts
 pool = ProcessPoolExecutor(4, initializer=init_worker_threads, initargs=(1,))
-with worker_threads(1):   # or: processes started here read one thread from the environment
+with worker_threads(1):  # or: processes started here read one thread from the environment
     ...
-get_blas_threads()        # e.g. {'openblas:libscipy_openblas64_....so': 4}
+get_blas_threads()  # e.g. {'openblas:libscipy_openblas64_....so': 4}
 ```
 
 **Long batches** (one process after another, e.g. overnight runs on a laptop) are covered
