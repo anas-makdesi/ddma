@@ -375,7 +375,7 @@ def bisimulation_function(
             raise ValueError("matching='same_input' needs the same input box on both sides")
     A, C, P1, P2 = _joint(sys1, sys2)
     if certificate is None:
-        m = _stability_margin(A, time)
+        m = _stability_margin(A, time, cache=True)
         if time == "continuous" and m <= 0:
             raise CertificateError(
                 "both systems must be asymptotically stable (girard2007constrained Sec. 4.1-4.2; "
@@ -615,7 +615,7 @@ def _common_output_space(s1, s2):
 
 
 def _rates(A, time):
-    m = _stability_margin(A, time)
+    m = _stability_margin(A, time, cache=True)
     fr = np.r_[np.linspace(0.05, 0.95, 10), 0.98, 0.995]
     return list(m * fr) if time == "continuous" else list(m + (1 - m) * fr)
 
@@ -682,7 +682,7 @@ def approximate_bisimulation(
                          "sys2 is H X1")  # fmt: skip
     A, C, P1, P2 = _joint(sys1, sys2)
     time = _time(sys1)
-    m = _stability_margin(A, time)
+    m = _stability_margin(A, time, cache=True)
     if (time == "continuous" and m <= 0) or (time == "discrete" and m >= 1):
         raise CertificateError(
             "both systems must be asymptotically stable (girard2007constrained Sec. 4.1-4.2; "

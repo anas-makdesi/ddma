@@ -182,6 +182,66 @@ def test_exact_sum_bound_is_sound_and_tight(seed):
             x, xr = c.A @ x + c.B @ u, r.A @ xr + r.B @ u
 
 
+def _exact_sum_stepwise(bt, X0, U, rtol=1e-9, max_steps=1_000_000):
+    """The exact-sum loop one step at a time (the form before steps were batched)."""
+    from ddma.reduction import _decay
+
+    c, r = bt.concrete, bt.reduced
+    A, Ar = c.A, r.A
+    n, k = A.shape[0], Ar.shape[0]
+    Ab, Bb, Cb = bt.error_system()
+    cx, rx = (X0.lo + X0.hi) / 2, (X0.hi - X0.lo) / 2
+    cu, ru = (U.lo + U.hi) / 2, (U.hi - U.lo) / 2
+    zin = np.concatenate([la.solve(np.eye(n) - A, c.B @ cu), la.solve(np.eye(k) - Ar, r.B @ cu)])
+    d = Cb @ zin
+    zc = np.concatenate([cx, bt.W.T @ cx]) - zin
+    L1, rho1 = _decay(A)
+    L2, rho2 = _decay(Ar)
+    rho = max(rho1, rho2)
+
+    def pnorm(z):
+        return np.hypot(np.linalg.norm(L1.T @ z[:n], axis=0), np.linalg.norm(L2.T @ z[n:], axis=0))
+
+    def dual(phi):
+        a = la.solve_triangular(L1, phi[:, :n].T, lower=True)
+        b = la.solve_triangular(L2, phi[:, n:].T, lower=True)
+        return np.hypot(np.linalg.norm(a, axis=0), np.linalg.norm(b, axis=0))
+
+    idx = np.flatnonzero(rx > 0)
+    Mcols = np.vstack([np.eye(n)[:, idx], bt.W.T[:, idx]])
+    R_init = float(pnorm(zc[:, None])[0]) + float(np.sum(rx[idx] * pnorm(Mcols)))
+    nB = pnorm(Bb)
+    phi1, phi2 = c.C.copy(), -r.C.copy()
+    sup_init, S, steps = np.zeros(Cb.shape[0]), np.zeros((Cb.shape[0], Bb.shape[1])), 0
+    while True:
+        val = np.abs(phi1 @ zc[:n] + phi2 @ zc[n:] + d) + np.abs(phi1 + phi2 @ bt.W.T) @ rx
+        sup_init = np.maximum(sup_init, val)
+        S += np.abs(phi1 @ c.B + phi2 @ r.B)
+        phi1, phi2 = phi1 @ A, phi2 @ Ar
+        steps += 1
+        q = dual(np.hstack([phi1, phi2]))
+        tail_sum = np.outer(q, nB) / (1.0 - rho)
+        init_part = np.maximum(sup_init, np.abs(d) + q * R_init)
+        eps = init_part + (S + tail_sum) @ ru
+        slack = (init_part - sup_init) + tail_sum @ ru
+        if np.all(slack <= rtol * np.maximum(eps, np.finfo(float).tiny)) or steps >= max_steps:
+            return eps, steps
+
+
+@pytest.mark.parametrize("max_steps", [1, 7, 16, 17, 100, 1_000_000])
+def test_exact_sum_blocks_match_the_stepwise_loop(max_steps):
+    sysm = _dt_system(5, radius=0.97)
+    bt = balanced_truncation(sysm, 3)
+    X0 = Box(np.full(8, -0.1), np.full(8, 0.2))
+    U = Box(np.array([-1.0, 0.0]), np.array([1.0, 0.5]))
+    b = peak_error_bound(bt, X0, U, max_steps=max_steps)
+    eps, steps = _exact_sum_stepwise(bt, X0, U, max_steps=max_steps)
+    assert b.steps == steps
+    assert np.allclose(b.epsilon, eps, rtol=1e-12, atol=0)
+    if max_steps == 1_000_000:
+        assert steps > 100  # the stopping step is found inside a later, larger block
+
+
 def test_exact_sum_defaults_and_degenerate_boxes():
     sysm = _dt_system(3)
     bt = balanced_truncation(sysm, 5)
