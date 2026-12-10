@@ -160,9 +160,15 @@ specification classes, with guarantee records, is roadmap MS.3.
 
 ## Limits and next steps
 
-- Python (NumPy) only; the C++ kernel and MATLAB parity are open (roadmap MS.2, MS.6).
+- The solver and the successor listing of the product run in the C++ core when it is
+  installed (`backend="auto"`, the default; `backend="numpy"` keeps the NumPy reference).
+  Both give the same winning regions and the same strategy edges: the C++ code makes every
+  choice in the order of the NumPy code (tested on random games, parity games and the traffic
+  product). Traffic product (518,401 vertices, 8.7 million edges): built in about 0.5 s,
+  solved in about 0.3 s (NumPy: 2.4 s and 1.5-2 s). Timings against Oink and SCOTS:
+  `benchmarks/games.py`. MATLAB parity is open (roadmap MS.2, MS.6).
 - The product is built explicitly: (cells x automaton states x inputs) vertices, transitions x
-  automaton states edges. 3,600 cells x 16 states: about 12 s.
+  automaton states edges.
 - Strategies with memory beyond the automaton (generalized Büchi on a Büchi automaton) are not
   returned; translate to a parity or Rabin automaton first.
 - Finite runs (co-safe specifications with the good-prefix convention) are not treated here;

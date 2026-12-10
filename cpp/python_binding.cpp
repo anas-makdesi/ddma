@@ -5,11 +5,13 @@
 
 #include "ddma_abstraction.hpp"
 #include "ddma_core.hpp"
+#include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <type_traits>
 
 namespace py = pybind11;
@@ -132,6 +134,80 @@ static py::tuple reach_avoid(py::array first, py::array last, arru8 en, shape_t 
                                 value.mutable_data(), allowed.mutable_data());
   });
   return py::make_tuple(R, value, allowed, rounds);
+}
+
+
+// Successor cells of every pair (q, p) of a box abstraction, sorted: (ptr, idx) with the
+// cells of pair q*np+p in idx[ptr[q*np+p]:ptr[q*np+p+1]] (empty for disabled pairs). With
+// parts (nq, np, L, n) the row is the union of the L part boxes (as
+// GridAbstraction.successor_cells), else the box [first, last].
+template <class T>
+static void box_enum(const T* f, const T* l, std::ptrdiff_t nd, const std::vector<std::int64_t>& stride,
+                     const shape_t& shape, std::vector<std::int64_t>& out) {
+  std::int64_t total = 1, base = 0;
+  for (std::ptrdiff_t j = 0; j < nd; ++j) {
+    if (l[j] < f[j]) return;  // empty box
+    if (std::int64_t(f[j]) < 0 || std::int64_t(l[j]) >= shape[j])
+      throw std::invalid_argument("successor box outside the grid");
+    total *= std::int64_t(l[j]) - f[j] + 1;
+    base += std::int64_t(f[j]) * stride[j];
+  }
+  std::vector<std::int64_t> cur(f, f + nd);
+  for (std::int64_t c = 0; c < total; ++c) {
+    out.push_back(base);
+    for (std::ptrdiff_t j = nd - 1; j >= 0; --j) {  // odometer, last axis fastest (C order)
+      if (cur[j] < l[j]) {
+        ++cur[j];
+        base += stride[j];
+        break;
+      }
+      base -= (cur[j] - f[j]) * stride[j];
+      cur[j] = f[j];
+    }
+  }
+}
+
+static py::tuple box_cells(py::array first, py::array last, arru8 en, shape_t shape,
+                           py::object parts_first, py::object parts_last) {
+  const bool parts = !parts_first.is_none();
+  py::array src_f = parts ? parts_first.cast<py::array>() : first;
+  py::array src_l = parts ? parts_last.cast<py::array>() : last;
+  return dispatch(src_f, src_l, [&](auto& fa, auto& la) {
+    using T = typename std::remove_reference_t<decltype(fa)>::value_type;
+    if (en.ndim() != 2) throw std::invalid_argument("enabled must be (nq, np)");
+    const std::ptrdiff_t nq = en.shape(0), np_ = en.shape(1);
+    const std::ptrdiff_t nd = std::ptrdiff_t(shape.size());
+    const int k = parts ? 4 : 3;
+    bool ok = fa.ndim() == k && la.ndim() == k;
+    for (int j = 0; ok && j < k; ++j) ok = fa.shape(j) == la.shape(j);
+    ok = ok && fa.shape(0) == nq && fa.shape(1) == np_ && fa.shape(k - 1) == nd;
+    if (!ok) throw std::invalid_argument("boxes must be (nq, np, n) or parts (nq, np, L, n)");
+    const std::ptrdiff_t L = parts ? fa.shape(2) : 1;
+    std::vector<std::int64_t> stride(nd, 1);
+    for (std::ptrdiff_t j = nd - 2; j >= 0; --j) stride[j] = stride[j + 1] * shape[j + 1];
+    const T* F = fa.data();
+    const T* Lst = la.data();
+    const std::uint8_t* E = en.data();
+    std::vector<std::int64_t> ptr(nq * np_ + 1, 0), idx, row;
+    {
+      py::gil_scoped_release release;
+      for (std::ptrdiff_t r = 0; r < nq * np_; ++r) {
+        if (E[r]) {
+          row.clear();
+          for (std::ptrdiff_t k = 0; k < L; ++k)
+            box_enum<T>(F + (r * L + k) * nd, Lst + (r * L + k) * nd, nd, stride, shape, row);
+          if (L > 1) {
+            std::sort(row.begin(), row.end());
+            row.erase(std::unique(row.begin(), row.end()), row.end());
+          }
+          idx.insert(idx.end(), row.begin(), row.end());
+        }
+        ptr[r + 1] = std::int64_t(idx.size());
+      }
+    }
+    return py::make_tuple(py::array_t<std::int64_t>(ptr.size(), ptr.data()),
+                          py::array_t<std::int64_t>(idx.size(), idx.data()));
+  });
 }
 
 // ---------------------------------------------------------------- growth cones
@@ -540,6 +616,44 @@ static py::tuple monitor_grid(arr Z, arr Y) {
                         vec_i(G.next), vec_i(G.cell));
 }
 
+
+// ---------------------------------------------------------------- games
+using arri64 = py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>;
+using arru64 = py::array_t<std::uint64_t, py::array::c_style | py::array::forcecast>;
+
+// Emerson-Lei game (port of games.solve_emerson_lei): (winner int8, strategy0, strategy1).
+static py::tuple solve_emerson_lei_cpp(arr8 owner, arri64 src, arri64 dst, arru64 colours,
+                                       std::uint64_t used, arru64 node_colours, arr8 node_winner,
+                                       arri64 child_ptr, arri64 child_idx) {
+  const std::int64_t n = owner.size(), m = src.size();
+  if (dst.size() != m || colours.size() != m)
+    throw std::invalid_argument("src, dst and colours need one entry per edge");
+  const std::int64_t nn = node_colours.size();
+  if (nn < 1 || node_winner.size() != nn || child_ptr.size() != nn + 1)
+    throw std::invalid_argument("tree arrays have inconsistent sizes");
+  const std::int64_t* cp = child_ptr.data();
+  if (cp[0] != 0 || cp[nn] != child_idx.size())
+    throw std::invalid_argument("child_ptr must run from 0 to the number of children");
+  for (std::int64_t k = 0; k < nn; ++k)
+    if (cp[k + 1] < cp[k]) throw std::invalid_argument("child_ptr must not decrease");
+  for (std::int64_t k = 0; k < child_idx.size(); ++k)
+    if (child_idx.data()[k] < 0 || child_idx.data()[k] >= nn)
+      throw std::invalid_argument("tree child index out of range");
+  py::array_t<std::int8_t> win(n);
+  py::array_t<std::int64_t> s0(n), s1(n);
+  double build_seconds = 0;
+  {
+    py::gil_scoped_release release;
+    const auto t0 = std::chrono::steady_clock::now();
+    ddma::GameArena A(n, m, owner.data(), src.data(), dst.data(), colours.data(), used);
+    build_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    ddma::ZTree T{node_colours.data(), node_winner.data(), child_ptr.data(), child_idx.data()};
+    ddma::EmersonLeiSolver S(A, T);
+    S.solve(win.mutable_data(), s0.mutable_data(), s1.mutable_data());
+  }
+  return py::make_tuple(win, s0, s1, build_seconds);
+}
+
 PYBIND11_MODULE(_core, mod) {
   mod.def("monitor_list", &monitor_list, "Monitor level 2: one point against a list");
   mod.def("monitor_full", &monitor_full, "Monitor level 3: points [first, last) against all earlier ones");
@@ -550,6 +664,12 @@ PYBIND11_MODULE(_core, mod) {
   mod.def("abstraction_pairs", &abstraction_pairs,
           "Transitions of the pairs (Q[k], P[k]): (enabled, first, last)");
   mod.doc() = "Compiled kernels for ddma";
+  mod.def("box_cells", &box_cells, "Successor cells of all pairs of a box abstraction (ptr, idx)",
+          py::arg("first"), py::arg("last"), py::arg("enabled"), py::arg("shape"),
+          py::arg("parts_first") = py::none(), py::arg("parts_last") = py::none());
+  mod.def("solve_emerson_lei", &solve_emerson_lei_cpp,
+          "Emerson-Lei game, McNaughton-Zielonka over the Zielonka tree: (winner, strategy0, "
+          "strategy1, seconds spent building the arena rows)");
   mod.def("fit_sigma", &fit_sigma, "Fixed-partition simulating map (lower, upper)",
           py::arg("Z"), py::arg("Y"), py::arg("edges"), py::arg("theta"), py::arg("signs"),
           py::arg("single") = false);

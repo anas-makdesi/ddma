@@ -45,6 +45,11 @@ import numpy as np
 
 from .core.automata import Acceptance
 
+try:  # optional compiled kernel
+    from . import _core
+except ImportError:  # pragma: no cover
+    _core = None
+
 __all__ = [
     "Arena",
     "GameSolution",
@@ -274,18 +279,31 @@ class GameSolution:
     tree: ZielonkaNode
 
 
-def solve_emerson_lei(arena: Arena, acc: Acceptance) -> GameSolution:
+def solve_emerson_lei(arena: Arena, acc: Acceptance, backend: str = "auto") -> GameSolution:
     """Winning regions of the game on ``arena`` where player 0 wins a play iff the set of
     colours its edges carry infinitely often satisfies ``acc`` (Emerson-Lei condition;
     negated sets ``Inf(!i)`` are refused). Recursive algorithm of McNaughton and Zielonka
     over the Zielonka tree (`zielonka1998`; see the module docstring), with positional
-    strategies as described there."""
+    strategies as described there.
+
+    ``backend``: "auto" (compiled kernel ``ddma._core`` if installed, else NumPy), "cpp" or
+    "numpy". Both return the same regions and the same strategy edges (the C++ code makes
+    every choice in the order of the NumPy reference)."""
+    if backend not in ("auto", "cpp", "numpy"):
+        raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
+    if backend == "cpp" and _core is None:
+        raise RuntimeError("compiled kernel ddma._core is not installed")
     if _uses_negation(acc):
         raise ValueError("acceptance conditions on complemented sets are not supported")
     used = 0
     for i in acc.sets():
         used |= 1 << i
     tree = zielonka_tree(acc, used)
+    small = max(arena.n_vertices, arena.n_edges) < 2**31 - 1  # the kernel's 32-bit ids
+    if backend == "cpp" and not small:
+        raise ValueError("the compiled solver takes fewer than 2^31 - 1 vertices and edges")
+    if backend != "numpy" and _core is not None and small:
+        return _solve_cpp(arena, used, tree)
     n = arena.n_vertices
     vmask = np.ones(n, bool)
     emask = np.ones(arena.n_edges, bool)
@@ -309,6 +327,58 @@ def solve_emerson_lei(arena: Arena, acc: Acceptance) -> GameSolution:
     s0 = np.where(win[0] & (arena.owner == 0), strat[0], -1) if _positional_for(tree, 0) else None
     s1 = np.where(win[1] & (arena.owner == 1), strat[1], -1) if _positional_for(tree, 1) else None
     return GameSolution(win[0], win[1], s0, s1, tree)
+
+
+def _flatten_tree(tree: ZielonkaNode):
+    """Arrays (colours, winner, child_ptr, child_idx) of the tree, root first; shared
+    subtrees (the tree is built with a cache) get one index."""
+    index: dict[int, int] = {}
+    nodes: list[ZielonkaNode] = []
+    stack = [tree]
+    while stack:
+        nd = stack.pop()
+        if id(nd) in index:
+            continue
+        index[id(nd)] = len(nodes)
+        nodes.append(nd)
+        stack.extend(reversed(nd.children))
+    colours = np.array([nd.colours for nd in nodes], np.uint64)
+    winner = np.array([nd.winner for nd in nodes], np.int8)
+    child_idx = np.array([index[id(c)] for nd in nodes for c in nd.children], np.int64)
+    child_ptr = np.concatenate([[0], np.cumsum([len(nd.children) for nd in nodes])]).astype(
+        np.int64
+    )
+    return colours, winner, child_ptr, child_idx
+
+
+def _compact_bits(x, bits):
+    """Move bit ``bits[j]`` of ``x`` (uint64 array) to bit j; other bits are dropped."""
+    out = np.zeros_like(x)
+    for j, b in enumerate(bits):
+        out |= ((x >> np.uint64(b)) & np.uint64(1)) << np.uint64(j)
+    return out
+
+
+def _solve_cpp(arena: Arena, used: int, tree: ZielonkaNode) -> GameSolution:
+    colours, winner, child_ptr, child_idx = _flatten_tree(tree)
+    edge_colours = arena.colours
+    if used >> 32:  # the kernel stores 32 colour bits: renumber the used sets 0, 1, ...
+        bits = [i for i in range(64) if used >> i & 1]
+        edge_colours = _compact_bits(arena.colours, bits)
+        colours = _compact_bits(colours, bits)
+        used = (1 << len(bits)) - 1
+    win, s0, s1, _build = _core.solve_emerson_lei(
+        arena.owner, arena.src, arena.dst, edge_colours, used, colours, winner, child_ptr, child_idx
+    )
+    win0 = win == 0
+    win1 = win == 1
+    s0 = np.where(win0 & (arena.owner == 0), s0, -1) if _positional_for(tree, 0) else None
+    s1 = np.where(win1 & (arena.owner == 1), s1, -1) if _positional_for(tree, 1) else None
+    _LAST_CPP_BUILD_SECONDS[0] = _build
+    return GameSolution(win0, win1, s0, s1, tree)
+
+
+_LAST_CPP_BUILD_SECONDS = [0.0]  # benchmarks: arena-row building time of the last C++ solve
 
 
 def _uses_negation(acc: Acceptance) -> bool:

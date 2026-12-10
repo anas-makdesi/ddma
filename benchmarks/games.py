@@ -14,7 +14,9 @@ checked to be equal before a time is reported):
 ``vehicle`` the vehicle reach-avoid game of the SCOTS tool paper (Rungger and Zamani 2016,
             Sec. 4.1) on ddma's own abstraction (exact flow, closed cells; ``--eta``).
 
-Solvers: ``ddma.el`` = :func:`ddma.games.solve_emerson_lei` (Python/NumPy, any acceptance);
+Solvers: ``ddma.el numpy`` / ``ddma.el cpp`` = :func:`ddma.games.solve_emerson_lei` (any
+acceptance) with the NumPy reference and the compiled kernel (both must give the same regions
+and the same strategy edges, else the row says DIFFERENT);
 ``ddma.reach`` = :func:`ddma.reach_avoid` (compiled kernel; reach-avoid only, ``box`` rows
 or ``exact`` rows); ``scots`` = SCOTS v0.2's ``solve_reachability_game`` (driver
 ``ddma_scots_solve``, needs ``DDMA_SCOTS_BIN``; its own solve time, file reading excluded);
@@ -76,6 +78,41 @@ def timed(f, *a, repeat=1, **k):
     return out, best
 
 
+def same_solution(a, b) -> bool:
+    """Same winning regions and the same strategy edges (both players)."""
+    ok = np.array_equal(a.win0, b.win0) and np.array_equal(a.win1, b.win1)
+    for x, y in ((a.strategy, b.strategy), (a.strategy1, b.strategy1)):
+        ok = ok and (x is None) == (y is None) and (x is None or np.array_equal(x, y))
+    return bool(ok)
+
+
+def el_rows(family, name, arena, acc, ref_win0=None, note=lambda sol: ""):
+    """Rows ``ddma.el numpy`` and ``ddma.el cpp``; returns the C++ solution (or NumPy's
+    when the kernel is not installed)."""
+    from ddma import games
+
+    sol_np, t_np = timed(solve_emerson_lei, arena, acc, backend="numpy", repeat=3)
+    agrees = ref_win0 is None or np.array_equal(sol_np.win0[: ref_win0.size], ref_win0)
+    row(family, name, "ddma.el numpy", t_np, arena.n_vertices, arena.n_edges, agrees, note(sol_np))
+    if games._core is None:
+        return sol_np
+    sol, t = timed(solve_emerson_lei, arena, acc, backend="cpp", repeat=3)
+    agrees = same_solution(sol, sol_np)
+    build = games._LAST_CPP_BUILD_SECONDS[0]
+    extra = f"(arena rows {build:.3f} s, solving {t - build:.3f} s)"
+    row(
+        family,
+        name,
+        "ddma.el cpp",
+        t,
+        arena.n_vertices,
+        arena.n_edges,
+        agrees,
+        f"{note(sol)} {extra}",
+    )
+    return sol
+
+
 def run_oink(family, name, pg, ref_win0, workers, timeout):
     if pgsolver.oink_binary() is None:
         return
@@ -119,8 +156,7 @@ def family_random(args):
         for d in args.prios:
             pg, arena, acc = pgsolver.random_parity_game(n, d, seed=args.seed)
             name = f"n={n:,} d={d}"
-            sol, t = timed(solve_emerson_lei, arena, acc)
-            row("random", name, "ddma.el", t, arena.n_vertices, arena.n_edges)
+            sol = el_rows("random", name, arena, acc)
             run_oink("random", name, pg, sol.win0, args.workers, args.timeout)
 
 
@@ -141,13 +177,12 @@ def family_traffic(args):
     name = f"{abst.n_states} cells x {game.n_aut} aut"
     row("traffic", name, "build.abstraction", t_abs, abst.n_states, 0)
     row("traffic", name, "build.product", t_prod, a.n_vertices, a.n_edges)
-    sol, t = timed(solve_emerson_lei, a, aut.acceptance)
-    cells = int(
-        sol.win0[: game.n_cells * game.n_aut]
-        .reshape(game.n_cells, game.n_aut)[:, int(aut.initial[0][0])]
-        .sum()
-    )
-    row("traffic", name, "ddma.el", t, a.n_vertices, a.n_edges, True, f"winning cells {cells}")
+
+    def cells(sol):
+        w = sol.win0[: game.n_cells * game.n_aut].reshape(game.n_cells, game.n_aut)
+        return f"winning cells {int(w[:, int(aut.initial[0][0])].sum())}"
+
+    sol = el_rows("traffic", name, a, aut.acceptance, note=cells)
     if pgsolver.oink_binary() is not None:
         pg = pgsolver.to_parity_game(a, aut.acceptance)
         run_oink("traffic", name, pg, sol.win0, args.workers, args.timeout)
@@ -227,16 +262,7 @@ def family_vehicle(args):
     if args.skip_generic:
         return
     arena, acc = reach_arena(ex, target, obst)
-    sol, t = timed(solve_emerson_lei, arena, acc)
-    row(
-        "vehicle",
-        name,
-        "ddma.el",
-        t,
-        arena.n_vertices,
-        arena.n_edges,
-        np.array_equal(sol.win0[: own.n_states], win),
-    )
+    sol = el_rows("vehicle", name, arena, acc, ref_win0=win)
     if pgsolver.oink_binary() is not None:
         pg = pgsolver.to_parity_game(arena, acc)
         run_oink("vehicle", name, pg, sol.win0, args.workers, args.timeout)
