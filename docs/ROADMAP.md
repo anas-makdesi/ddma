@@ -61,7 +61,7 @@ from #40 on with its item.
   [#34](https://github.com/anas-makdesi/ddma/pull/34) changed the confidence of estimated
   derivative bounds (and the numbers that depend on it), because the old one did not hold.
 - **Python and MATLAB together.** Every feature ships in both languages with the same
-  results, checked in CI ([parity](PARITY.md)). Shared numerical work goes into the C++
+  results, checked in CI ([parity](guides/parity.md)). Shared numerical work goes into the C++
   core.
 
 ## What every pull request brings
@@ -264,7 +264,7 @@ instances. No computed result changes; every existing call keeps working.
 Goal: methods of other authors, each reproduced from its paper and compared with
 ddma's own. M2.1 to M2.5 were the first order, chosen so that each method brings at most one
 new kind of machinery; M2.6 onwards are the finite-abstraction methods of waves 1 to 4 and 7,
-in wave order. MATLAB parity of each method is tracked on the [parity](PARITY.md) page.
+in wave order. MATLAB parity of each method is tracked on the [parity](guides/parity.md) page.
 
 | Item | Pull request | Why here | Status |
 |---|---|---|---|
