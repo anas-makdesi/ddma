@@ -78,6 +78,11 @@ import numpy as np
 
 from .core import Assumption, Citation, Guarantee, ModelContainment
 
+try:  # the compiled kernel is optional
+    from . import _core
+except ImportError:  # pragma: no cover - depends on the build
+    _core = None
+
 __all__ = [
     "JacobianBoundImage",
     "build_jacobian_bound_abstraction",
@@ -108,6 +113,16 @@ CONE_NOTE = (
 FRR_DEF = Citation("reissig2017feedback", "Def. V.2 (feedback refinement relation)")
 
 FINALS = ("vertices", "lp")
+BACKENDS = ("auto", "cpp", "numpy")
+
+
+def _use_kernel(backend: str) -> bool:
+    """Whether the point bounds run in the compiled kernel (``backend`` "auto" or "cpp")."""
+    has = _core is not None and hasattr(_core, "cone_bounds")
+    if backend == "cpp" and not has:
+        raise RuntimeError("compiled kernel ddma._core (with cone_bounds) is not installed")
+    return backend != "numpy" and has
+
 
 # relative outward margin on the box image (rounding in the evaluations of f), as in
 # ddma.mixed_monotone
@@ -149,6 +164,9 @@ class JacobianBoundImage:
       (eqs. (3.24)-(3.25) on the vertex cones, capped by the point bound; needs SciPy).
     - ``origin``: where the bounds come from (for the assumption record); ``certified``:
       whether they are known to hold (the guarantee is conditional otherwise).
+    - ``backend``: where the point bounds are computed: ``"auto"`` (the compiled kernel
+      ``ddma._core`` on all cores if built, else NumPy), ``"cpp"`` or ``"numpy"``. Both do
+      the same operations in the same order, so the bounds are identical.
 
     The bounds must hold on every box passed to :meth:`box_image` (for an abstraction: on
     X times the input points or boxes).
@@ -168,6 +186,7 @@ class JacobianBoundImage:
         points_per_axis: int = 3,
         origin: str = "",
         certified: bool = True,
+        backend: str = "auto",
     ):
         A_lo = np.array(A_lo, float, ndmin=2)
         n = A_lo.shape[0]
@@ -193,6 +212,9 @@ class JacobianBoundImage:
             raise ValueError("points_per_axis must be at least 1")
         self.origin = origin
         self.certified = bool(certified)
+        if backend not in BACKENDS:
+            raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
+        self.backend = backend
         #: evaluations of ``f`` by this object so far, over all :meth:`box_image` calls
         #: (cumulative; each distinct point of a call once)
         self.n_evaluations = 0
@@ -360,21 +382,35 @@ class JacobianBoundImage:
         fvals, row = self._eval_shared(cand, choice, u_fixed)  # exact values f(p)
         pos_hi = np.maximum(J_hi, 0.0)  # rise of the upper cone towards the upper end
         neg_lo = np.maximum(-J_lo, 0.0)  # rise of the upper cone towards the lower end
-        upper = np.full((k, self.n_x), np.inf)
-        lower = np.full((k, self.n_x), -np.inf)
+        if _use_kernel(self.backend) and k:
+            # the same arithmetic in C++ (cpp/ddma_cones.hpp), on all cores; identical bounds
+            lower, upper = _core.cone_bounds(
+                z_lo,
+                z_hi,
+                np.array(fracs, float).reshape(len(fracs), d),
+                fvals,
+                np.ascontiguousarray(row[: len(fracs)], dtype=np.int64),
+                np.ascontiguousarray(pos_hi),
+                np.ascontiguousarray(neg_lo),
+            )
+        else:
+            upper = np.full((k, self.n_x), np.inf)
+            lower = np.full((k, self.n_x), -np.inf)
+            for c, frac in enumerate(fracs):
+                p = z_lo + frac * width  # a data point of the box (exact value f(p))
+                fp = fvals[row[c]]
+                above, below = z_hi - p, p - z_lo  # room above and below p, per coordinate
+                # eqs. (3.10)-(3.11): the cone of p is largest (smallest) at a vertex of the
+                # box; per coordinate the vertex lies above or below p, whichever rises
+                # (falls) more
+                rise = np.maximum(above[:, None, :] * pos_hi, below[:, None, :] * neg_lo).sum(-1)
+                fall = np.maximum(above[:, None, :] * neg_lo, below[:, None, :] * pos_hi).sum(-1)
+                upper = np.minimum(upper, fp + rise)
+                lower = np.maximum(lower, fp - fall)
         vals, verts = [], []
         for c, (t, frac) in enumerate(zip(grid, fracs)):
-            p = z_lo + frac * width  # a data point of the box (exact value f(p))
-            fp = fvals[row[c]]
-            above, below = z_hi - p, p - z_lo  # room above and below p, per coordinate
-            # eqs. (3.10)-(3.11): the cone of p is largest (smallest) at a vertex of the box;
-            # per coordinate the vertex lies above or below p, whichever rises (falls) more
-            rise = np.maximum(above[:, None, :] * pos_hi, below[:, None, :] * neg_lo).sum(-1)
-            fall = np.maximum(above[:, None, :] * neg_lo, below[:, None, :] * pos_hi).sum(-1)
-            upper = np.minimum(upper, fp + rise)
-            lower = np.maximum(lower, fp - fall)
             if np.all((t == 0.0) | (t == 1.0)):
-                vals.append(fp)
+                vals.append(fvals[row[c]])
                 verts.append(frac == 1.0)
         if self.final != "lp" or not free.size:
             return lower, upper, [], []

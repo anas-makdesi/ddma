@@ -4,6 +4,7 @@
 #include <pybind11/stl.h>
 
 #include "ddma_abstraction.hpp"
+#include "ddma_cones.hpp"
 #include "ddma_core.hpp"
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
@@ -46,6 +47,35 @@ static py::tuple fit_sigma(arr Z, arr Y, std::vector<arr> edges, arr theta, arr8
                            bool single) {
   return single ? fit_sigma_t<float>(Z, Y, edges, theta, signs)
                 : fit_sigma_t<double>(Z, Y, edges, theta, signs);
+}
+
+// ---------------------------------------------------------------- growth cones
+using arri64 = py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>;
+
+// Point bounds of the Jacobian image (ddma.jacobian_image): z_lo, z_hi (k, d), fracs
+// (T, d), fvals (M, m), row (T, k), pos_hi, neg_lo (m, d). Returns (lower, upper) (k, m).
+static py::tuple cone_bounds(arr z_lo, arr z_hi, arr fracs, arr fvals, arri64 row, arr pos_hi,
+                             arr neg_lo) {
+  if (z_lo.ndim() != 2 || z_hi.ndim() != 2 || fracs.ndim() != 2 || fvals.ndim() != 2 ||
+      row.ndim() != 2 || pos_hi.ndim() != 2 || neg_lo.ndim() != 2)
+    throw std::invalid_argument("all arrays must be two-dimensional");
+  const auto k = z_lo.shape(0), d = z_lo.shape(1), T = fracs.shape(0), M = fvals.shape(0),
+             m = fvals.shape(1);
+  if (z_hi.shape(0) != k || z_hi.shape(1) != d || fracs.shape(1) != d || row.shape(0) != T ||
+      row.shape(1) != k || pos_hi.shape(0) != m || pos_hi.shape(1) != d ||
+      neg_lo.shape(0) != m || neg_lo.shape(1) != d)
+    throw std::invalid_argument("array shapes do not match");
+  const std::int64_t* r = row.data();
+  for (std::ptrdiff_t q = 0; q < T * k; ++q)
+    if (r[q] < 0 || r[q] >= M) throw std::invalid_argument("row index out of range");
+  py::array_t<double> lower({k, m}), upper({k, m});
+  {
+    py::gil_scoped_release release;
+    ddma::cone_bounds(z_lo.data(), z_hi.data(), k, int(d), fracs.data(), T, fvals.data(),
+                      int(m), r, pos_hi.data(), neg_lo.data(), lower.mutable_data(),
+                      upper.mutable_data());
+  }
+  return py::make_tuple(lower, upper);
 }
 
 // ---------------------------------------------------------------- small LPs
@@ -692,6 +722,10 @@ PYBIND11_MODULE(_core, mod) {
   mod.def("fit_sigma", &fit_sigma, "Fixed-partition simulating map (lower, upper)",
           py::arg("Z"), py::arg("Y"), py::arg("edges"), py::arg("theta"), py::arg("signs"),
           py::arg("single") = false);
+  mod.def("cone_bounds", &cone_bounds,
+          "Point bounds of the growth cones of exact values (lower, upper)", py::arg("z_lo"),
+          py::arg("z_hi"), py::arg("fracs"), py::arg("fvals"), py::arg("row"), py::arg("pos_hi"),
+          py::arg("neg_lo"));
   mod.def("small_lp_rows", &small_lp_rows,
           "Covering LPs min 1.theta s.t. A theta >= B[:, r], 0 <= theta <= T: (theta, status)",
           py::arg("A"), py::arg("B"), py::arg("theta_max"), py::arg("bland") = false);
