@@ -374,7 +374,10 @@ class Budget:
     - ``cells``: cells per axis for methods that work on a grid (ignored by the others).
     - ``n_test``: Monte Carlo sample size of the estimated metrics.
     - ``seed``: seed of the data and of the test points.
-    - ``options``: further per-benchmark settings (open).
+    - ``options``: further per-benchmark settings (open). Execution options, left out of
+      the stored run key: ``workers``, ``timing_repeats``, and ``blas_threads`` (threads of
+      NumPy's and SciPy's linear algebra during the run, default 1; ``None`` leaves the
+      library's own setting, usually all cores; see :func:`ddma.threads.blas_threads`).
     """
 
     n_data: int = 10_000
@@ -1185,13 +1188,20 @@ def run_method(
 
 def _loaded(run: Run, budget: Budget) -> Run:
     """A stored run, with a note when its run time was measured with other execution
-    options than asked for now (``workers``, ``timing_repeats``: not part of the key)."""
+    options than asked for now (``workers``, ``timing_repeats``, ``blas_threads``: not part
+    of the key)."""
     from ._store import EXECUTION_OPTIONS
 
     then = dict(run.budget.options) if run.budget is not None else {}
     now = dict(budget.options)
+    # options whose absence means a value other than None (runs stored before blas_threads
+    # existed ran on the library's threads but read as the default here)
+    defaults = {"blas_threads": 1}
     diff = sorted(
-        k for k in EXECUTION_OPTIONS if k in then or k in now if then.get(k) != now.get(k)
+        k
+        for k in EXECUTION_OPTIONS
+        if k in then or k in now
+        if then.get(k, defaults.get(k)) != now.get(k, defaults.get(k))
     )
     if not diff:
         return run
@@ -1217,7 +1227,21 @@ def _not_applicable(method: Method, context: Context) -> str | None:
 
 
 def _run_method(method: Method, context: Context, raise_errors: bool):
-    """(Run, Outcome or None) of one method on the context's entry."""
+    """(Run, Outcome or None) of one method on the context's entry.
+
+    Runs with ``Budget.options["blas_threads"]`` BLAS threads (default 1): faster for the
+    small matrices of the benchmarks, the same on every machine whatever its core count,
+    and it does not fight other processes (the thread count can change the last digits of
+    BLAS sums).
+    """
+    from ..threads import blas_threads
+
+    with blas_threads(context.budget.options.get("blas_threads", 1)):
+        return _run_method_body(method, context, raise_errors)
+
+
+def _run_method_body(method: Method, context: Context, raise_errors: bool):
+    """:func:`_run_method` without the BLAS thread limit."""
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
     base = {
@@ -1424,33 +1448,26 @@ def _compare_in_processes(
     jobs = [(b.id, names, budget_of(b), raise_errors, seeds, store, refresh) for b in entries]
     runs: list[Run] = []
     ctx = multiprocessing.get_context("spawn")
-    # the cores are shared among the workers: each worker's thread pools (OpenMP, BLAS) get
-    # their share, read from the environment when the worker starts; more threads than
-    # cores slow everything down a lot (busy-waiting threads)
-    share = str(max(1, (os.cpu_count() or 1) // workers))
-    saved = {k: os.environ.get(k) for k in _THREAD_VARIABLES}
-    try:
-        for k in _THREAD_VARIABLES:
-            os.environ[k] = share
-        with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-            futures = [pool.submit(_compare_one_entry, job) for job in jobs]
-            for fut in futures:
-                part = fut.result()
-                runs.extend(part)
-                if progress is not None:
-                    for r in part:
-                        progress(r)
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+    # the cores are shared among the workers: each worker limits its thread pools (OpenMP,
+    # BLAS) to its share when it starts; more threads than cores slow everything down a lot
+    # (busy-waiting threads). Each run then uses Budget.options["blas_threads"] (default 1).
+    from ..threads import init_worker_threads
+
+    share = max(1, (os.cpu_count() or 1) // workers)
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        mp_context=ctx,
+        initializer=init_worker_threads,
+        initargs=(share,),
+    ) as pool:
+        futures = [pool.submit(_compare_one_entry, job) for job in jobs]
+        for fut in futures:
+            part = fut.result()
+            runs.extend(part)
+            if progress is not None:
+                for r in part:
+                    progress(r)
     return Results(tuple(runs))
-
-
-#: environment variables that set the size of the thread pools of a worker process
-_THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
 
 def _compare_one_entry(job) -> tuple[Run, ...]:

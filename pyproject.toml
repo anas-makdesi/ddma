@@ -32,7 +32,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Mathematics",
   "Intended Audience :: Science/Research",
 ]
-dependencies = ["numpy>=1.22"]
+dependencies = ["numpy>=1.22", "threadpoolctl>=3.1"]
 
 [project.urls]
 Documentation = "https://anas-makdesi.github.io/ddma/"
