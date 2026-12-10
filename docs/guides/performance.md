@@ -232,6 +232,9 @@ Hot spots found:
   one BLAS thread: checking 99.8 s to 23.6 s, this run 56 s to 6 s, metrics identical);
 - `ddma.symbolic.growth_bound` (Ajeleye et al. 2023): 14 of 20 s are spent inside HiGHS on
   8,000 linear programs with 2 unknowns each (start-up cost per program);
+  since PR 119 they go to ddma's own small simplex (`ddma._small_lp`, C++): the run takes
+  6.4 s instead of 19.9 s, the programs about 0.9 s instead of 15 s; the rest is the
+  entry's Python simulator;
 - `ddma.approximate_bisimulation.k*` and `ddma.reduction.balanced_truncation.k*` repeat the
   same eigenvalue and Lyapunov computations for each of 12 decay rates and each order;
 - `ddma.jacobian_image.*`: the cone bounds (NumPy temporaries per state-input pair) take

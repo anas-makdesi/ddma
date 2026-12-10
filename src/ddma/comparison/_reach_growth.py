@@ -255,6 +255,7 @@ def _samples_rng(ctx):
     description="data-driven growth bounds (Ajeleye et al. 2023, ddma's corrected bias) on "
     "the reference's grid, reach-avoid fixed point",
     access="simulator",
+    version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
     complexity=Complexity(
         (
             ComplexityStep(
@@ -325,6 +326,7 @@ def _ajeleye_reach(view, ctx):
     "grid with the shared grid's cell volume and the aspect ratio of the paper's grid "
     "optimisation (16), reach-avoid fixed point",
     access="simulator",
+    version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
     complexity=Complexity(
         (
             ComplexityStep(

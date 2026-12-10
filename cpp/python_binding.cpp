@@ -8,6 +8,7 @@
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
+#include "ddma_small_lp.hpp"
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
@@ -45,6 +46,24 @@ static py::tuple fit_sigma(arr Z, arr Y, std::vector<arr> edges, arr theta, arr8
                            bool single) {
   return single ? fit_sigma_t<float>(Z, Y, edges, theta, signs)
                 : fit_sigma_t<double>(Z, Y, edges, theta, signs);
+}
+
+// ---------------------------------------------------------------- small LPs
+// A (P, n) >= 0, B (P, R): the covering programs min 1.theta, A theta >= B[:, r],
+// 0 <= theta <= T. Returns (theta (R, n), status (R,)).
+static py::tuple small_lp_rows(arr A, arr B, double T, bool bland) {
+  if (A.ndim() != 2 || B.ndim() != 2 || A.shape(0) != B.shape(0))
+    throw std::invalid_argument("A must be (P, n) and B (P, R)");
+  const auto P = A.shape(0), n = A.shape(1), R = B.shape(1);
+  if (n < 1) throw std::invalid_argument("A needs at least one column");
+  py::array_t<double> theta({R, n});
+  py::array_t<std::int64_t> status(R);
+  {
+    py::gil_scoped_release release;
+    ddma::small_lp_rows(A.data(), B.data(), P, int(n), R, T, bland, theta.mutable_data(),
+                        status.mutable_data());
+  }
+  return py::make_tuple(theta, status);
 }
 
 // ---------------------------------------------------------------- synthesis
@@ -673,6 +692,9 @@ PYBIND11_MODULE(_core, mod) {
   mod.def("fit_sigma", &fit_sigma, "Fixed-partition simulating map (lower, upper)",
           py::arg("Z"), py::arg("Y"), py::arg("edges"), py::arg("theta"), py::arg("signs"),
           py::arg("single") = false);
+  mod.def("small_lp_rows", &small_lp_rows,
+          "Covering LPs min 1.theta s.t. A theta >= B[:, r], 0 <= theta <= T: (theta, status)",
+          py::arg("A"), py::arg("B"), py::arg("theta_max"), py::arg("bland") = false);
   mod.def("box_all_in", &box_all_in, "good[q, p]: p enabled at q, all successors in W");
   mod.def("safety", &safety, "Maximal controlled invariant (W, allowed, rounds)",
           py::arg("first"), py::arg("last"), py::arg("enabled"), py::arg("shape"),
