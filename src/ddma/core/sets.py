@@ -21,6 +21,7 @@ __all__ = [
     "BoxBounded",
     "Sampleable",
     "Enumerable",
+    "SupportFunction",
     "Box",
     "EmptySet",
     "FiniteSet",
@@ -84,12 +85,29 @@ class Enumerable(Protocol):
         ...
 
 
+@register_capability
+@runtime_checkable
+class SupportFunction(Protocol):
+    """Capability: the support function :math:`h_S(d) = \\sup_{s \\in S} d^\\top s`.
+
+    Polytope operations that subtract or compare sets (Pontryagin difference, inclusion)
+    ask a set only for this (roadmap M3.1b). :class:`Box`, :class:`~ddma.core.Zonotope`
+    and :class:`~ddma.core.Polytope` offer it.
+    """
+
+    def support(self, D):
+        """:math:`h_S(d)` for each row ``d`` of ``D`` (``+inf`` where unbounded, ``-inf``
+        for the empty set)."""
+        ...
+
+
 class Box:
     """The closed box :math:`[lo, hi] \\subseteq \\mathbb{R}^n`.
 
-    Capabilities: :class:`Euclidean`, :class:`BoxBounded`, :class:`Sampleable`. It has the
-    members of the former provisional ``ddma.benchmarks.Box`` (``lo``, ``hi``, ``dim``,
-    ``contains``, ``sample``) plus :meth:`box_hull`; since roadmap M1.5
+    Capabilities: :class:`Euclidean`, :class:`BoxBounded`, :class:`Sampleable`,
+    :class:`SupportFunction`. It has the members of the former provisional
+    ``ddma.benchmarks.Box`` (``lo``, ``hi``, ``dim``, ``contains``, ``sample``) plus
+    :meth:`box_hull`; since roadmap M1.5
     ``ddma.benchmarks.Box`` is an alias of it.
     """
 
@@ -139,6 +157,23 @@ class Box:
     def box_hull(self) -> Box:
         """The box itself."""
         return self
+
+    def support(self, D) -> np.ndarray:
+        """Support function :math:`h(d) = \\sum_j \\max(d_j \\underline{x}_j, d_j
+        \\overline{x}_j)` for each row of ``D`` (capability :class:`SupportFunction`)
+        [elementary: the maximum of a linear function over a box is taken coordinate by
+        coordinate]. Infinite bounds give ``+inf`` where the direction points to them."""
+        D = np.atleast_2d(np.asarray(D, dtype=float))
+        if D.shape[1] != self.dim:
+            raise ValueError(f"directions must have {self.dim} coordinates")
+        with np.errstate(invalid="ignore"):
+            lo = np.where(D == 0, 0.0, D * self.lo)
+            hi = np.where(D == 0, 0.0, D * self.hi)
+        with np.errstate(invalid="ignore"):
+            out = np.maximum(lo, hi).sum(axis=1)
+        if np.any(np.isnan(out)):
+            raise ValueError("support undefined: the box has infinite bounds of both signs")
+        return out
 
     def __eq__(self, other) -> bool:
         return (
