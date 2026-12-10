@@ -6,15 +6,21 @@
 pip install -e ".[dev]"    # builds the C++ kernel; needs a C++17 compiler
 ruff check .               # lint (configuration in pyproject.toml)
 ruff format .              # format; CI fails on unformatted code (ruff format --check .)
-pytest -q                  # whole Python test suite, under a minute
+pytest -q                  # whole Python test suite (CI: in parallel, see below)
 ```
 
 The ruff version is pinned in `pyproject.toml` so that everyone formats the same way.
+To run the tests in parallel as CI does (about 4 minutes on 4 cores):
+`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_WAIT_POLICY=PASSIVE pytest -q -n auto --dist loadscope`.
 
-CI (`.github/workflows/ci.yml`) runs these on every push and pull request, together with the
-examples, the documentation build, the MATLAB tests under Octave and the reported numbers
-(`python reproductions/check_numbers.py`). [How it's tested](docs/guides/testing.md) says what
-the tests cover.
+CI (`.github/workflows/ci.yml`) runs these once per pull request (a newer push cancels the
+older run), on `main` and nightly, together with the examples, the documentation build, the
+MATLAB tests under Octave and the reported numbers (`python reproductions/check_numbers.py`;
+all reproductions nightly). A pull request that changes only documentation text tests on one
+Python version; one that the site cannot see (tests, reproductions) skips the documentation
+build (`.github/scripts/ci_changes.py`). The job `ci-ok` passes only when every other job
+passed or was skipped on purpose. The outside-tool workflows run when their code changes and
+nightly. [How it's tested](docs/guides/testing.md) says what the tests cover.
 
 ## Rules
 

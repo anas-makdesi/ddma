@@ -15,8 +15,9 @@ from ddma.core import is_discrete_time
 
 @pytest.fixture(scope="module")
 def quick():
-    """The quick comparison of all built-in methods on all entries (CI size)."""
-    return cmp.compare()
+    """The quick comparison of all built-in methods on all entries (CI size), the entries
+    in parallel processes (one per core)."""
+    return cmp.compare(workers=0)
 
 
 def test_builtin_methods_registered():
@@ -1220,3 +1221,38 @@ def test_trivially_invariant_entries(entry):
     assert np.all(S.contains(nxt))
     run = cmp.run_method("ddma.embedding_envelope", b, cmp.Budget(n_data=200, n_test=500))
     assert run.status == "ok" and "invariant under the constant input" in run.message
+
+
+def test_workers_give_the_same_runs():
+    # compare(workers=...) runs each entry in its own process: same runs, same order
+    ids = ["scalar_map_thesis", "acc2d_l4dc"]
+    names = ["ddma.growth_map", "ddma.minimal_simulating_map"]
+    seen = []
+    one = cmp.compare(ids, names)
+    two = cmp.compare(ids, names, workers=2, progress=seen.append)
+    assert len(one.runs) == len(two.runs) == len(seen) == 4
+
+    def timeless(r):
+        return {k: v for k, v in r.metrics.items() if not k.endswith("time_s")}
+
+    def close(x, y):
+        # BLAS may use fewer threads in a worker, so sums can round differently
+        if isinstance(x, float) and isinstance(y, float):
+            return x == pytest.approx(y, rel=1e-6, nan_ok=True)
+        return repr(x) == repr(y)
+
+    for a, b, c in zip(one.runs, two.runs, seen):
+        assert (a.method, a.benchmark, a.status, a.message) == (
+            b.method,
+            b.benchmark,
+            b.status,
+            b.message,
+        )
+        ta, tb = timeless(a), timeless(b)
+        assert ta.keys() == tb.keys() and all(close(ta[k], tb[k]) for k in ta)
+        assert a.guarantee == b.guarantee
+        assert c is b
+    with pytest.raises(ValueError, match="by ID"):
+        cmp.compare([benchmarks.get("scalar_map_thesis")], names, workers=2)
+    with pytest.raises(ValueError, match="workers must be"):
+        cmp.compare(ids, names, workers=-1)
