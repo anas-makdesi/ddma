@@ -146,6 +146,13 @@ sees the same values; tested bit for bit). The gain is in time when $f$ is costl
 simulator, an ODE solver); for a cheap closed-form $f$ the cone arithmetic dominates.
 `final="lp"` adds $2 n_x$ linear programs ($d + 1$ variables, $2^d$ constraints) per box.
 
+The cone arithmetic ($r^d$ points times $n_x d$ terms per box) runs in ddma's C++ kernel
+(`cpp/ddma_cones.hpp`) on all cores when it is built (`JacobianBoundImage(...,
+backend="auto" | "cpp" | "numpy")`); it does the NumPy code's operations in the same order,
+so the boxes are bit-identical for any number of threads (tested). Full Lorenz entry
+(`ddma.jacobian_image.safety`, 4-core machine): 67 s to 17 s; what is left is collecting
+the shared points (7 s) and evaluating $f$.
+
 ## Reproduction
 
 The thesis reports only data-driven results. `reproductions/thesis_ch3_model.py` (numbers
