@@ -239,7 +239,7 @@ Hot spots found:
   same eigenvalue and Lyapunov computations for each of 12 decay rates and each order;
 - `ddma.jacobian_image.*`: the cone bounds (NumPy temporaries per state-input pair) take
   90 % of the run (67 s for Lorenz at the full preset);
-  since PR 121 they run in C++ on all cores with identical boxes (Lorenz full 67 s to 17 s,
+  since PR 122 they run in C++ on all cores with identical boxes (Lorenz full 67 s to 17 s,
   vehicle quick 6.1 s to 1.6 s); the next cost there is collecting the shared evaluation
   points (`_eval_shared`, 7 of 17 s on Lorenz);
 - `ddma.symbolic.scenario_growth.reach` (Kazemi et al. 2024): per-cell sampling and
