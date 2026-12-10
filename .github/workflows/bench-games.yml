@@ -8,21 +8,6 @@
 # the pull request cancels the older run).
 name: Benchmark (game solvers)
 on:
-<<<<<<< HEAD
-  push:
-    branches-ignore: [main]
-    paths:
-      - "src/ddma/games.py"
-      - "cpp/ddma_games.hpp"
-      - "cpp/ddma_parallel.hpp"
-      - "cpp/python_binding.cpp"
-      - "src/ddma/omega_synthesis.py"
-      - "src/ddma/game_tools/**"
-      - "benchmarks/games.py"
-      - "tests/test_game_tools.py"
-      - ".github/workflows/bench-games.yml"
-=======
->>>>>>> origin/main
   pull_request:
     paths:
       - "src/ddma/games.py"
