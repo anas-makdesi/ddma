@@ -83,6 +83,5 @@ def test_backend_option():
 
 def test_cpp_backend_needs_the_kernel(monkeypatch):
     monkeypatch.setattr(jacobian_image, "_core", None)
-    img = JacobianBoundImage(lambda x, u: x, [[1.0]], [[1.0]], backend="cpp")
     with pytest.raises(RuntimeError):
-        img.box_image([[0.0]], [[1.0]], [[0.0]])
+        JacobianBoundImage(lambda x, u: x, [[1.0]], [[1.0]], backend="cpp")

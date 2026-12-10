@@ -215,6 +215,7 @@ class JacobianBoundImage:
         if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {BACKENDS}, got {backend!r}")
         self.backend = backend
+        _use_kernel(backend)  # "cpp" without the compiled kernel fails here
         #: evaluations of ``f`` by this object so far, over all :meth:`box_image` calls
         #: (cumulative; each distinct point of a call once)
         self.n_evaluations = 0

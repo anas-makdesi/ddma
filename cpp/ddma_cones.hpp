@@ -12,7 +12,8 @@
 // Same IEEE operations in the same order as the NumPy code (built with -ffp-contract=off):
 // the sums over j are those of numpy.sum over a contiguous last axis (left to right below
 // 8 terms, NumPy's 8-way pairwise blocks from 8 terms on), and minimum / maximum propagate
-// NaN as numpy.minimum / numpy.maximum do. So both give bit-identical bounds. Boxes are
+// NaN as numpy.minimum / numpy.maximum do. So both give identical bounds (bit for bit up to
+// the sign of a zero, which NumPy's own vector loops do not fix either). Boxes are
 // independent: threads split them and write disjoint rows, so the result does not depend
 // on the number of threads.
 #pragma once
@@ -31,7 +32,7 @@ namespace ddma {
 // n splits in halves at a multiple of 8, as NumPy does).
 inline double numpy_sum(const double* a, std::ptrdiff_t n) {
   if (n < 8) {
-    double r = -0.0;
+    double r = 0.0;  // as np.add.reduce: a sum of signed zeros is +0.0
     for (std::ptrdiff_t i = 0; i < n; ++i) r = r + a[i];
     return r;
   }
@@ -43,7 +44,7 @@ inline double numpy_sum(const double* a, std::ptrdiff_t n) {
       for (int j = 0; j < 8; ++j) r[j] = r[j] + a[i + j];
     double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
     for (; i < n; ++i) res = res + a[i];
-    return res;
+    return 0.0 + res;
   }
   std::ptrdiff_t n2 = n / 2;
   n2 -= n2 % 8;
@@ -53,12 +54,12 @@ inline double numpy_sum(const double* a, std::ptrdiff_t n) {
 inline double np_min(double a, double b) {
   if (std::isnan(a)) return a;
   if (std::isnan(b)) return b;
-  return a <= b ? a : b;
+  return a < b ? a : b;  // ties: the second operand, as NumPy's loops
 }
 inline double np_max(double a, double b) {
   if (std::isnan(a)) return a;
   if (std::isnan(b)) return b;
-  return a >= b ? a : b;
+  return a > b ? a : b;
 }
 
 // z_lo, z_hi (k x d), fracs (T x d), fvals (M x m), row (T x k), pos_hi, neg_lo (m x d);
