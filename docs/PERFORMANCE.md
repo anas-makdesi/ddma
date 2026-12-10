@@ -62,17 +62,20 @@ ddma therefore uses **one BLAS thread** where it runs many small problems:
   `python -m ddma.comparison --blas-threads N` (0: the library's setting). It is an
   execution option, so it is not part of a stored run's key.
 - **Worker processes** (`build_growth_bound_abstraction(workers=...)`, used by the
-  growth-bound comparison methods with `workers`): every worker gets one thread for BLAS
-  and for ddma's kernels. Set `DDMA_WORKER_THREADS=N` to give each worker `N` threads.
+  growth-bound comparison methods with `workers`): every worker limits BLAS
+  and ddma's kernels to one thread when it starts (`init_worker_threads`). Set `DDMA_WORKER_THREADS=N` to give each worker `N` threads.
 
 In your own code:
 
 ```python
-from ddma.threads import blas_threads, get_blas_threads, worker_threads
+from concurrent.futures import ProcessPoolExecutor
+from ddma.threads import blas_threads, get_blas_threads, init_worker_threads, worker_threads
 
 with blas_threads(1):     # NumPy/SciPy linear algebra on one thread in this block
     ...
-with worker_threads(1):   # processes started here get one thread in every pool
+# each worker limits its own pools to one thread when it starts
+pool = ProcessPoolExecutor(4, initializer=init_worker_threads, initargs=(1,))
+with worker_threads(1):   # or: processes started here read one thread from the environment
     ...
 get_blas_threads()        # e.g. {'openblas:libscipy_openblas64_....so': 4}
 ```
@@ -91,8 +94,9 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREAD
 -> 4.8-6.9 s (about 2x; re-timed 12.4-12.8 s -> 5.9-6.2 s), balanced truncation
 6.3-6.6 s -> 5.4-5.6 s; CPU time of the whole profile 15.9 -> 9.4 min. Runs that do not
 use BLAS much (HiGHS linear programs, the linear-symbolic checking) did not change beyond
-noise. Growth-bound abstraction with 4 workers (small course, 12 x 12 x 10 cells): 54.2 ->
-51.4 s, bit-identical. All 2,088 runs of `python -m ddma.comparison --preset quick` kept
+noise. Growth-bound abstraction with 4 workers (small course, 12 x 12 x 10 cells; its time is
+in HiGHS, not BLAS): no change beyond noise (two pairs: 54.2 -> 51.4 s, 60.8 -> 63.0 s),
+bit-identical. All 2,088 runs of `python -m ddma.comparison --preset quick` kept
 their status; the largest change of a result was relative 1.7e-8 (balanced truncation
 k10 looseness on ISS: 531.36299354 -> 531.36298460).
 

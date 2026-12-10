@@ -1167,8 +1167,14 @@ def _loaded(run: Run, budget: Budget) -> Run:
 
     then = dict(run.budget.options) if run.budget is not None else {}
     now = dict(budget.options)
+    # options whose absence means a value other than None (runs stored before blas_threads
+    # existed ran on the library's threads but read as the default here)
+    defaults = {"blas_threads": 1}
     diff = sorted(
-        k for k in EXECUTION_OPTIONS if k in then or k in now if then.get(k) != now.get(k)
+        k
+        for k in EXECUTION_OPTIONS
+        if k in then or k in now
+        if then.get(k, defaults.get(k)) != now.get(k, defaults.get(k))
     )
     if not diff:
         return run

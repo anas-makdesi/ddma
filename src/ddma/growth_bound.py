@@ -493,16 +493,15 @@ def build_growth_bound_abstraction(
         import concurrent.futures as cf
         import multiprocessing as mp
 
-        from .threads import worker_threads
+        from .threads import init_worker_threads
 
         chunk = 64  # pairs per task
         # "spawn": a forked child of a multi-threaded process can deadlock; one thread per
         # worker (BLAS, OpenMP): the workers already use the cores, more threads only fight
         ctx = mp.get_context("spawn")
-        with (
-            worker_threads(1),
-            cf.ProcessPoolExecutor(int(workers), mp_context=ctx) as pool,
-        ):
+        with cf.ProcessPoolExecutor(
+            int(workers), mp_context=ctx, initializer=init_worker_threads, initargs=(1,)
+        ) as pool:
             pending = []
 
             def drain(block):

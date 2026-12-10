@@ -89,3 +89,32 @@ def test_command_line_blas_threads(capsys):
     assert "Scores on" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main([*argv, "--blas-threads", "-1"])
+
+
+def _pool_threads(_):
+    from ddma.threads import get_blas_threads, get_num_threads
+
+    return set(get_blas_threads().values()), get_num_threads(), os.environ["OMP_NUM_THREADS"]
+
+
+@needs_blas
+def test_init_worker_threads_limits_the_workers_only(monkeypatch):
+    import concurrent.futures as cf
+    import multiprocessing as mp
+
+    from ddma.threads import init_worker_threads
+
+    monkeypatch.delenv("DDMA_WORKER_THREADS", raising=False)
+    before = dict(os.environ)
+    with cf.ProcessPoolExecutor(
+        1, mp_context=mp.get_context("spawn"), initializer=init_worker_threads, initargs=(1,)
+    ) as pool:
+        blas, omp, env = pool.submit(_pool_threads, 0).result()
+    assert blas == {1} and omp == 1 and env == "1"
+    assert dict(os.environ) == before
+
+
+def test_bad_worker_thread_variable_is_named(monkeypatch):
+    monkeypatch.setenv("DDMA_WORKER_THREADS", "auto")
+    with pytest.raises(ValueError, match="DDMA_WORKER_THREADS"), worker_threads(1):
+        pass

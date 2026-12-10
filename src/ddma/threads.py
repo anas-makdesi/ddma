@@ -22,8 +22,9 @@ threads. By default it uses all cores, which makes the small matrices of ddma sl
 faster, and much slower when several processes run at once (measured: a balanced
 truncation run took 11 s with all 4 cores and 4.6 s with one BLAS thread). Unlike ddma's
 kernels, BLAS can round differently with another number of threads (last digits only).
-:func:`blas_threads` limits it inside a ``with`` block; :func:`worker_threads` gives
-processes started inside a ``with`` block one thread each. ddma's comparison runs every
+:func:`blas_threads` limits it inside a ``with`` block; :func:`init_worker_threads`
+(initializer of a process pool) and :func:`worker_threads` (environment for processes
+started inside a ``with`` block) give worker processes one thread each. ddma's comparison runs every
 method with one BLAS thread, and its worker processes use one thread for everything.
 
 >>> from ddma.threads import blas_threads
@@ -46,6 +47,7 @@ __all__ = [
     "blas_threads",
     "get_blas_threads",
     "worker_threads",
+    "init_worker_threads",
     "THREAD_VARIABLES",
 ]
 
@@ -101,7 +103,8 @@ def blas_threads(n: int | None = 1) -> Iterator[None]:
     (OpenBLAS, MKL, BLIS, FlexiBLAS); Apple Accelerate cannot be changed at run time (set
     ``VECLIB_MAXIMUM_THREADS`` before Python starts). ddma's own kernels are not affected
     (see :func:`set_num_threads`). Blocks can be nested; the previous limits come back at
-    the end of each block.
+    the end of each block. Not thread-safe: the limits are global to the process, so use
+    it from one Python thread at a time (the same holds for :func:`worker_threads`).
     """
     if n is None:
         yield
@@ -127,24 +130,62 @@ def get_blas_threads() -> dict[str, int]:
     }
 
 
+def _worker_count(n):
+    """``n``, or the value of ``DDMA_WORKER_THREADS`` when that is set (checked)."""
+    override = os.environ.get("DDMA_WORKER_THREADS")
+    if override:
+        try:
+            return _check_count(override)
+        except ValueError:
+            raise ValueError(
+                f"DDMA_WORKER_THREADS must be a whole number >= 1, not {override!r}"
+            ) from None
+    return None if n is None else _check_count(n)
+
+
+#: limits set by :func:`init_worker_threads`, kept alive for the life of the worker
+_worker_limits = []
+
+
+def init_worker_threads(n: int | None = 1) -> None:
+    """Initializer of a worker process: ``n`` threads in all its pools from now on.
+
+    Pass it as ``initializer`` (with ``initargs=(n,)``) of a ``ProcessPoolExecutor`` or
+    ``multiprocessing.Pool``: it limits every BLAS and OpenMP pool that ``threadpoolctl``
+    can control in the worker (so also ddma's kernels) and sets :data:`THREAD_VARIABLES`
+    for the worker's own children, without touching the parent process. ``None``: no
+    change. ``DDMA_WORKER_THREADS``, if set, replaces ``n``. With ``w`` workers on ``c``
+    cores, pools of all cores would run ``w c`` threads at once and slow everything down.
+    """
+    n = _worker_count(n)
+    if n is None:
+        return
+    from threadpoolctl import threadpool_limits
+
+    for k in THREAD_VARIABLES:
+        os.environ[k] = str(n)
+    set_num_threads(n)
+    _worker_limits.append(threadpool_limits(limits=n))
+
+
 @contextlib.contextmanager
 def worker_threads(n: int | None = 1) -> Iterator[None]:
     """Give each process started inside the ``with`` block ``n`` threads in all its pools.
 
     Sets :data:`THREAD_VARIABLES` (OpenMP, so also ddma's kernels, and every BLAS) to ``n``
-    while the block runs and restores them after; this process's own pools do not change.
+    while the block runs and restores them after. Libraries that this process loads inside
+    the block also read them, so prefer :func:`init_worker_threads` as the initializer of a
+    process pool when the block runs other code.
     Use it around a pool of worker processes: with ``w`` workers on ``c`` cores, pools of
     all cores would run ``w c`` threads at once and slow everything down. ``None``: leave
     the variables as they are. The environment variable ``DDMA_WORKER_THREADS``, if set,
     replaces ``n`` (e.g. to give large problems more threads per worker).
     """
-    override = os.environ.get("DDMA_WORKER_THREADS")
-    if override:
-        n = int(override)
+    n = _worker_count(n)
     if n is None:
         yield
         return
-    value = str(_check_count(n))
+    value = str(n)
     saved = {k: os.environ.get(k) for k in THREAD_VARIABLES}
     try:
         for k in THREAD_VARIABLES:
