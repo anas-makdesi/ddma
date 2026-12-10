@@ -1,0 +1,282 @@
+"""Polytopes in the core (roadmap M3.1b): exact cases, identities of the operations, and
+comparisons with linear programs and brute-force point tests.
+
+Identities used (each elementary or from belta2017formal, App. A): the support function of a
+Minkowski sum is the sum of the support functions; the support function of a zonotope is
+d'c + sum |d'g_i|; a point is in the pre-image iff its image is in the set; the vertices of a
+hull are among the points; (X - W) + W lies in X.
+"""
+
+from __future__ import annotations
+
+import pickle
+
+import numpy as np
+import pytest
+
+from ddma.core import (
+    Box,
+    BoxBounded,
+    Euclidean,
+    MeetsBoxes,
+    Polytope,
+    Sampleable,
+    SupportFunction,
+    Zonotope,
+    as_polytope,
+    capabilities,
+    has,
+)
+
+scipy = pytest.importorskip("scipy")
+
+
+def random_polytope(rng, n, m=8):
+    """Hull of m random points (full-dimensional with probability 1)."""
+    return Polytope.from_vertices(rng.normal(size=(m, n)))
+
+
+def same_set(P, Q):
+    return P.contains_set(Q) and Q.contains_set(P)
+
+
+# ------------------------------------------------------------------ representations
+
+
+def test_triangle_both_representations():
+    P = Polytope.from_vertices([[0, 0], [1, 0], [0, 1], [0.2, 0.2]])
+    assert P.vertices().shape == (3, 2)  # interior point dropped
+    assert P.contains([0.25, 0.25]) and not P.contains([0.6, 0.6])
+    Q = Polytope(P.H, P.k)  # H-representation only: vertices recomputed
+    V = Q.vertices()
+    assert sorted(map(tuple, np.round(V, 12) + 0.0)) == [(0, 0), (0, 1), (1, 0)]
+    assert Q.volume() == pytest.approx(0.5)
+    c, r = Q.chebyshev_ball()
+    assert r == pytest.approx(1 / (2 + np.sqrt(2)))
+    assert np.allclose(c, r)
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 4])
+def test_round_trip_v_to_h_to_v(n):
+    rng = np.random.default_rng(n)
+    P = random_polytope(rng, n)
+    Q = Polytope(P.H, P.k)
+    assert same_set(P, Q)
+    Vp = np.unique(np.round(P.vertices(), 8), axis=0)
+    Vq = np.unique(np.round(Q.vertices(), 8), axis=0)
+    assert np.allclose(Vp, Vq)
+    assert Q.volume() == pytest.approx(
+        scipy.spatial.ConvexHull(P.vertices()).volume if n > 1 else np.ptp(P.vertices())
+    )
+
+
+def test_lower_dimensional_sets():
+    seg = Polytope.from_vertices([[0, 0, 0], [1, 1, 1], [0.5, 0.5, 0.5]])
+    assert seg.H_eq.shape == (2, 3)
+    assert seg.contains([0.3, 0.3, 0.3]) and not seg.contains([0.3, 0.3, 0.4])
+    assert seg.vertices().shape == (2, 3)
+    assert seg.volume() == 0.0
+    assert seg.chebyshev_ball()[1] == 0.0
+    # implicit equality: x3 <= 0 and -x3 <= 0 given as inequalities
+    sq = Polytope(np.vstack([np.eye(3), -np.eye(3)]), [1, 1, 0, 0, 0, 0])
+    V = np.unique(np.round(sq.vertices(), 12) + 0.0, axis=0)
+    assert V.tolist() == [[0, 0, 0], [0, 1, 0], [1, 0, 0], [1, 1, 0]]
+    point = Polytope.from_vertices([[1.0, 2.0]])
+    assert point.contains([1, 2]) and not point.contains([1, 2.1])
+    assert point.vertices().tolist() == [[1.0, 2.0]]
+
+
+def test_unbounded_polyhedron():
+    half = Polytope([[1.0, 0.0]], [1.0])
+    assert not half.is_empty() and not half.is_bounded()
+    b = half.box_hull()
+    assert b.hi[0] == 1 and np.isinf(b.lo[0]) and np.all(np.isinf([b.lo[1], b.hi[1]]))
+    assert np.isinf(half.support([[0, 1]])[0])
+    with pytest.raises(ValueError, match="bounded"):
+        half.vertices()
+    with pytest.raises(ValueError, match="bounded"):
+        half.minkowski_sum(Box([0, 0], [1, 1]))
+    rot = half.affine_image([[0, -1], [1, 0]])  # invertible: exact on unbounded sets
+    assert rot.contains([0, 0.9]) and not rot.contains([0, 1.1])
+    assert Sampleable not in capabilities(half) and BoxBounded in capabilities(half)
+    assert Polytope.full(2).contains([1e9, -1e9])
+    assert Polytope.from_box(Box([0, -np.inf], [1, np.inf])).n_rows == 2
+
+
+def test_empty_set():
+    E = Polytope.from_box(Box([0, 0], [1, 1])).intersection(Box([2, 2], [3, 3]))
+    assert E.is_empty() and Polytope.empty(3).is_empty()
+    assert np.all(E.support(np.eye(2)) == -np.inf)
+    assert E.vertices().shape == (0, 2)
+    assert not E.meets_boxes([[0, 0]], [[5, 5]])[0]
+    assert Polytope.from_box(Box([0, 0], [1, 1])).contains_set(E)
+    with pytest.raises(ValueError):
+        E.box_hull()
+    assert BoxBounded not in capabilities(E) and Euclidean in capabilities(E)
+
+
+def test_minimal_and_facets():
+    sq = Polytope.from_box(Box([0, 0], [1, 1]))
+    red = Polytope(np.vstack([sq.H, [[1, 1]], sq.H]), np.concatenate([sq.k, [5], sq.k]))
+    m = red.minimal()
+    assert m.n_rows == 4 and same_set(m, sq)
+    F = sq.facets()
+    assert len(F) == 4 and all(V.shape == (2, 2) for _, _, V in F)
+    for h, k, V in F:
+        assert np.allclose(V @ h, k)
+
+
+# ------------------------------------------------------------------ conversions
+
+
+@pytest.mark.parametrize("n,p", [(1, 2), (2, 3), (3, 4)])
+def test_zonotope_and_box_conversion_exact(n, p):
+    rng = np.random.default_rng(10 * n + p)
+    Z = Zonotope(rng.normal(size=n), rng.normal(size=(n, p)))
+    P = as_polytope(Z)
+    D = rng.normal(size=(20, n))
+    assert np.allclose(P.support(D), Z.support(D))
+    B = Box(-rng.random(n), rng.random(n))
+    assert np.allclose(as_polytope(B).support(D), B.support(D))
+    assert np.allclose(B.support(D), [max(d @ v for v in P_box_vertices(B)) for d in D])
+
+
+def P_box_vertices(B):
+    import itertools
+
+    return [np.array(v) for v in itertools.product(*zip(B.lo, B.hi))]
+
+
+def test_as_polytope_refuses_inexact():
+    from ddma.core import FiniteSet
+
+    with pytest.raises(TypeError):
+        as_polytope(FiniteSet([[0.0, 0.0], [1.0, 1.0]]))
+
+
+# ------------------------------------------------------------------ operations
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_affine_image_and_preimage(n):
+    rng = np.random.default_rng(n)
+    P = random_polytope(rng, n)
+    A, b = rng.normal(size=(n, n)), rng.normal(size=n)
+    img = P.affine_image(A, b)  # invertible: H-rep route
+    img_v = Polytope.from_vertices(P.vertices() @ A.T + b)  # (A.4) route
+    assert same_set(img, img_v)
+    pts = P.sample(rng, 200)
+    assert np.all(img.contains(pts @ A.T + b))
+    pre = img.affine_preimage(A, b)
+    assert same_set(pre, P)
+    # pre-image of a non-square map: x in pre iff A x + b in P
+    A2 = rng.normal(size=(n, n + 1))
+    pre2 = P.affine_preimage(A2, b)
+    X = rng.normal(size=(500, n + 1))
+    assert np.array_equal(pre2.contains(X, tol=0), P.contains(X @ A2.T + b, tol=0))
+    # singular map to R^1, and a projection
+    line = P.affine_image(np.ones((1, n)))
+    V = P.vertices()
+    assert np.allclose(line.box_hull().lo, V.sum(1).min()) and np.allclose(
+        line.box_hull().hi, V.sum(1).max()
+    )
+    proj = P.projection([0])
+    assert np.allclose(
+        [proj.box_hull().lo[0], proj.box_hull().hi[0]], [V[:, 0].min(), V[:, 0].max()]
+    )
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_minkowski_sum_support_is_additive(n):
+    rng = np.random.default_rng(20 + n)
+    P, Q = random_polytope(rng, n, 6), random_polytope(rng, n, 5)
+    S = P.minkowski_sum(Q)
+    D = rng.normal(size=(30, n))
+    assert np.allclose(S.support(D), P.support(D) + Q.support(D))
+    Z = Zonotope(np.zeros(n), rng.normal(size=(n, 2)))
+    assert np.allclose(P.minkowski_sum(Z).support(D), P.support(D) + Z.support(D))
+    # belta2017formal Def. A.8: X (-) Y = X + (-Y)
+    M = P.minkowski_sum(Q.reflect())
+    assert np.allclose(M.support(D), P.support(D) + Q.support(-D))
+    assert same_set(P.minkowski_sum(np.ones(n)), P.translate(np.ones(n)))
+
+
+def test_pontryagin_difference():
+    X = Polytope.from_box(Box([0, 0], [2, 2]))
+    W = Box([-0.5, -0.5], [0.5, 0.5])
+    D = X.pontryagin_difference(W)
+    assert same_set(D, Polytope.from_box(Box([0.5, 0.5], [1.5, 1.5])))
+    rng = np.random.default_rng(3)
+    P = random_polytope(rng, 3, 10)
+    Wz = Zonotope(np.zeros(3), 0.05 * rng.normal(size=(3, 2)))
+    R = P.pontryagin_difference(Wz)
+    assert not R.is_empty()
+    assert P.contains_set(R.minkowski_sum(Wz))
+    # too large a disturbance leaves nothing
+    assert X.pontryagin_difference(Box([-2, -2], [2, 2])).is_empty()
+    # equality rows: a segment minus a disturbance across it is empty, along it is shorter
+    seg = Polytope.from_vertices([[0, 0], [2, 0]])
+    assert seg.pontryagin_difference(Box([0, -0.1], [0, 0.1])).is_empty()
+    short = seg.pontryagin_difference(Box([-0.5, 0], [0.5, 0]))
+    assert same_set(short, Polytope.from_vertices([[0.5, 0], [1.5, 0]]))
+
+
+def test_contains_set():
+    P = Polytope.from_vertices([[0, 0], [1, 0], [0, 1]])
+    assert P.contains_set(Box([0.1, 0.1], [0.2, 0.2]))
+    assert not P.contains_set(Box([0.1, 0.1], [0.6, 0.6]))
+    assert P.contains_set(Zonotope([0.2, 0.2], [[0.1], [0.1]]))
+    assert not P.contains_set(Polytope.full(2))
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_difference_pieces(n):
+    rng = np.random.default_rng(40 + n)
+    P, Q = random_polytope(rng, n, 9), random_polytope(rng, n, 7).translate(0.3 * np.ones(n))
+    pieces = P.difference(Q)
+    X = P.box_hull().sample(rng, 4000)
+    inside = P.contains(X, tol=0) & ~Q.contains(X, tol=0)
+    covered = np.zeros(len(X), bool)
+    for R in pieces:
+        assert P.contains_set(R)
+        covered |= R.contains(X, tol=1e-9)
+        # a piece meets Q only on its boundary: their intersection has no interior
+        meet = R.intersection(Q)
+        assert meet.is_empty() or meet.chebyshev_ball()[1] < 1e-7
+    assert np.all(covered[inside])
+    assert P.difference(P.minkowski_sum(Box(-np.ones(n), np.ones(n)))) == []
+    sq = Polytope.from_box(Box([0, 0], [2, 2]))
+    hole = sq.difference(Box([0.5, 0.5], [1.0, 1.0]))
+    assert sum(R.volume() for R in hole) == pytest.approx(4 - 0.25)
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_meets_boxes_matches_linear_programming(n):
+    rng = np.random.default_rng(60 + n)
+    P = random_polytope(rng, n, 2 + 3 * n)
+    lo = rng.normal(size=(150, n)) * 1.5
+    hi = lo + rng.random((150, n)) * 0.7
+    got = P.meets_boxes(lo, hi)
+    want = [not P.intersection(Box(a, b)).is_empty() for a, b in zip(lo, hi)]
+    assert got.tolist() == want
+    assert has(P, MeetsBoxes) and has(P, SupportFunction)
+    assert P.meets_boxes([[-np.inf] * n], [[np.inf] * n])[0]
+
+
+def test_records():
+    P = Polytope.from_vertices([[0, 0], [1, 0], [0, 1]]).intersection(Polytope([[1, 1]], [0.8]))
+    Q = Polytope.from_dict(P.to_dict())
+    assert Q == P and same_set(P, Q)
+    R = pickle.loads(pickle.dumps(P))
+    assert R == P and not R.H.flags.writeable
+    with pytest.raises(ValueError):
+        Polytope([[1.0, 0.0]], [np.inf])
+    with pytest.raises(ValueError):
+        Polytope(np.ones((2, 2)), [1.0])
+    assert repr(P).startswith("Polytope(dim=2")
+
+
+def test_box_support_function():
+    B = Box([0, -1], [1, np.inf])
+    assert B.support([[1, 1], [-1, -1], [1, 0], [0, 0]]).tolist() == [np.inf, 1.0, 1.0, 0.0]
+    assert has(B, SupportFunction) and has(Zonotope([0.0], [[1.0]]), SupportFunction)

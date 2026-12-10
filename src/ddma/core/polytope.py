@@ -1,0 +1,772 @@
+"""Polytopes, the third instance of the core set protocol (roadmap M3.1b).
+
+A (convex) polyhedron in H-representation is
+
+.. math:: \\{x \\in \\mathbb{R}^n : \\mathsf{H} x \\le \\mathsf{k},\\;
+          \\mathsf{H}_{=} x = \\mathsf{k}_{=}\\},
+
+the intersection of finitely many closed half-spaces and hyperplanes; a bounded one is a
+polytope, and is also the convex hull of its vertices :math:`V(X)` (V-representation)
+([belta2017formal], App. A.1, Def. A.5 and eqs. (A.1)-(A.3); the source writes
+:math:`H, K` and asks for full dimension, ddma allows lower-dimensional sets through the
+equality rows and unbounded ones through missing rows). The sans-serif
+:math:`\\mathsf{H}, \\mathsf{k}` keep apart the output map :math:`H` and the number of data
+points :math:`K` of the notation table.
+
+What wave 5 needs (checked against the sources, see the docs page *Polytopes in the core*):
+piecewise-affine abstractions (Yordanov et al. 2012, as in [belta2017formal], Ch. 7-9) use
+affine images and pre-images, Minkowski sums, intersections, emptiness and inclusion tests,
+set differences (as unions of polytopes) and the Chebyshev ball; control to facets
+(Kloetzer and Belta 2008) uses vertices and facets; Tabuada and Pappas 2006 use semi-linear
+sets, which can be unbounded. All of these are here. Open (strict) inequalities, rays of
+unbounded sets, Fourier-Motzkin projection of unbounded sets, and constrained or matrix
+zonotopes (Alanwar et al. 2023) are not; they fit on this class or next to it later.
+
+Numerics: floating point, linear programs by SciPy's HiGHS and vertex/facet enumeration by
+Qhull (SciPy, the optional ``lp`` extra). Every method says which way its rounding can err;
+the tests check exact cases and compare with linear programs.
+"""
+
+from __future__ import annotations
+
+import itertools
+
+import numpy as np
+
+from .sets import Box, Euclidean, Sampleable, SupportFunction
+from .zonotope import MeetsBoxes
+
+__all__ = ["Polytope", "as_polytope"]
+
+#: relative tolerance of the geometric tests (scaled by the size of the data)
+TOL = 1e-9
+#: most generators a zonotope may have to be turned into a polytope (2**p vertex candidates)
+MAX_ZONOTOPE_GENERATORS = 16
+
+
+def _scipy():
+    try:
+        import scipy.optimize
+        import scipy.spatial
+    except ImportError as err:  # pragma: no cover - scipy is in the dev extras
+        raise ImportError(
+            "polytope operations need SciPy (linear programs, Qhull): pip install ddma[lp]"
+        ) from err
+    return scipy
+
+
+def _lp(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None):
+    """Minimize ``c @ x``; returns (status, x, value). Status 0 optimal, 2 infeasible,
+    3 unbounded (SciPy's codes)."""
+    sp = _scipy()
+    n = len(c)
+    kw = {}
+    if A_ub is not None and len(A_ub):
+        kw["A_ub"], kw["b_ub"] = A_ub, b_ub
+    if A_eq is not None and len(A_eq):
+        kw["A_eq"], kw["b_eq"] = A_eq, b_eq
+    res = sp.optimize.linprog(c, bounds=[(None, None)] * n, method="highs", **kw)
+    if res.status == 0:
+        return 0, res.x, float(res.fun)
+    if res.status in (2, 3):
+        return res.status, None, None
+    # HiGHS sometimes reports "infeasible or unbounded" as status 4 with a message; decide
+    # feasibility with a zero objective
+    if np.any(c):
+        st, x, _ = _lp(np.zeros(n), A_ub, b_ub, A_eq, b_eq)
+        return (3, None, None) if st == 0 else (2, None, None)
+    raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
+
+
+def _nullspace(E, n, tol=1e-10):
+    """Orthonormal basis (n, d) of the null space of ``E`` (rows)."""
+    if E.shape[0] == 0:
+        return np.eye(n)
+    _, s, Vt = np.linalg.svd(E)
+    rank = int(np.sum(s > tol * max(1.0, s.max(initial=0.0))))
+    return Vt[rank:].T.copy()
+
+
+def _hull_rep(V):
+    """H-representation (H, k, H_eq, k_eq) and the vertices of the convex hull of the rows
+    of ``V`` (m, n), m >= 1. Lower-dimensional hulls get equality rows for their affine
+    hull; the hull inside it comes from Qhull (or an interval in one dimension)."""
+    V = np.asarray(V, float)
+    m, n = V.shape
+    c = V.mean(axis=0)
+    W = V - c
+    scale = max(1.0, float(np.abs(V).max(initial=0.0)))
+    _, s, Vt = np.linalg.svd(W, full_matrices=True) if m > 0 else (None, np.zeros(0), np.eye(n))
+    r = int(np.sum(s > 1e-10 * scale * max(1.0, np.sqrt(m))))
+    U = Vt[:r].T  # (n, r) directions of the affine hull
+    N = Vt[r:].T  # (n, n - r) normals of the affine hull
+    H_eq, k_eq = N.T.copy(), N.T @ c
+    T = W @ U  # (m, r) coordinates in the affine hull
+    if r == 0:
+        return np.zeros((0, n)), np.zeros(0), H_eq, k_eq, c[None, :]
+    if r == 1:
+        t = T[:, 0]
+        u = U[:, 0]
+        H = np.vstack([u, -u])
+        k = np.array([u @ c + t.max(), -(u @ c + t.min())])
+        verts = V[[int(np.argmin(t)), int(np.argmax(t))]]
+        return H, k, H_eq, k_eq, verts
+    sp = _scipy()
+    hull = sp.spatial.ConvexHull(T)
+    a, d = hull.equations[:, :-1], hull.equations[:, -1]  # a t + d <= 0 inside
+    H = a @ U.T
+    H[np.abs(H) < 1e-15] = 0.0  # round-off of the change of coordinates
+    k = -d + H @ c
+    Hk = np.round(np.hstack([H, k[:, None]]) / scale, 10)
+    _, keep = np.unique(Hk, axis=0, return_index=True)
+    keep = np.sort(keep)
+    return H[keep], k[keep], H_eq, k_eq, V[np.sort(hull.vertices)]
+
+
+class Polytope:
+    """A convex polyhedron :math:`\\{x : \\mathsf{H} x \\le \\mathsf{k}, \\mathsf{H}_{=} x =
+    \\mathsf{k}_{=}\\}` in :math:`\\mathbb{R}^n` ([belta2017formal], App. A.1).
+
+    - ``H`` (m, n), ``k`` (m,): inequality rows; ``m = 0`` is allowed (pass ``H`` with shape
+      (0, n), or use :meth:`full`);
+    - ``H_eq`` (p, n), ``k_eq`` (p,): optional equality rows, for lower-dimensional sets.
+
+    The set may be unbounded (a polyhedron); methods that need a bounded set (vertices,
+    Minkowski sums, images under singular maps, sampling, volume) raise ``ValueError`` then.
+    Build from vertices with :meth:`from_vertices` (V-representation), or exactly from a
+    :class:`~ddma.core.Box` or a :class:`~ddma.core.Zonotope`. The vertices are computed on
+    first use and cached; the rows given are kept as they are (:meth:`minimal` removes
+    redundant ones).
+
+    Capabilities: :class:`~ddma.core.Euclidean`, :class:`~ddma.core.SupportFunction`,
+    :class:`~ddma.core.MeetsBoxes`; :class:`~ddma.core.BoxBounded` when non-empty;
+    :class:`~ddma.core.Sampleable` when non-empty and bounded.
+
+    >>> P = Polytope.from_vertices([[0, 0], [1, 0], [0, 1]])
+    >>> bool(P.contains([0.25, 0.25])), bool(P.contains([1, 1]))
+    (True, False)
+    >>> P.box_hull()
+    Box(lo=[0.0, 0.0], hi=[1.0, 1.0])
+    """
+
+    def __init__(self, H, k, H_eq=None, k_eq=None):
+        H = np.asarray(H, float)
+        k = np.atleast_1d(np.asarray(k, float)).reshape(-1)
+        if H.ndim == 1:
+            H = H.reshape(1, -1) if k.size == 1 else H.reshape(-1, 1)
+        if H.ndim != 2 or H.shape[0] != k.size:
+            raise ValueError(f"H must be (m, n) with m = len(k) = {k.size}, got {H.shape}")
+        n = H.shape[1]
+        if H_eq is None:
+            H_eq, k_eq = np.zeros((0, n)), np.zeros(0)
+        H_eq = np.asarray(H_eq, float)
+        k_eq = np.atleast_1d(np.asarray(k_eq, float)).reshape(-1)
+        if H_eq.ndim == 1:
+            H_eq = H_eq.reshape(1, -1) if k_eq.size == 1 else H_eq.reshape(-1, n)
+        if H_eq.ndim != 2 or H_eq.shape != (k_eq.size, n):
+            raise ValueError(f"H_eq must be (p, {n}) with p = len(k_eq), got {H_eq.shape}")
+        if n == 0:
+            raise ValueError("a polytope needs dimension n >= 1")
+        for a in (H, k, H_eq, k_eq):
+            if not np.all(np.isfinite(a)):
+                raise ValueError("polytope data must be finite (drop a row for no bound)")
+        self.H, self.k, self.H_eq, self.k_eq = H.copy(), k.copy(), H_eq.copy(), k_eq.copy()
+        for a in (self.H, self.k, self.H_eq, self.k_eq):
+            a.setflags(write=False)
+        self._vertices = None
+        self._empty = None
+        self._bounded = None
+
+    # ------------------------------------------------------------------ constructors
+    @classmethod
+    def from_vertices(cls, V) -> Polytope:
+        """The convex hull of the rows of ``V`` (m, n), m >= 1 ([belta2017formal], Def. A.3
+        and eq. (A.1)). Facets come from Qhull; a hull of lower dimension gets equality rows
+        for its affine hull. The vertices (the points not in the hull of the others) are
+        cached."""
+        V = np.atleast_2d(np.asarray(V, float))
+        if V.shape[0] == 0 or V.shape[1] == 0:
+            raise ValueError("from_vertices needs at least one point of dimension >= 1")
+        if not np.all(np.isfinite(V)):
+            raise ValueError("vertices must be finite")
+        H, k, H_eq, k_eq, verts = _hull_rep(V)
+        P = cls(H, k, H_eq, k_eq)
+        P._vertices = verts.copy()
+        P._empty, P._bounded = False, True
+        return P
+
+    @classmethod
+    def from_box(cls, box) -> Polytope:
+        """The box ``[lo, hi]`` as rows :math:`\\pm e_j^\\top x \\le \\dots`; infinite
+        bounds give no row (exact)."""
+        lo, hi = np.asarray(box.lo, float), np.asarray(box.hi, float)
+        n = lo.size
+        eye = np.eye(n)
+        up, dn = np.isfinite(hi), np.isfinite(lo)
+        H = np.vstack([eye[up], -eye[dn]])
+        k = np.concatenate([hi[up], -lo[dn]])
+        return cls(H.reshape(-1, n), k)
+
+    @classmethod
+    def from_zonotope(cls, Z) -> Polytope:
+        """The zonotope :math:`\\{c + G a : a \\in [-1, 1]^p\\}` as the hull of the
+        :math:`2^p` points :math:`c + G s`, :math:`s \\in \\{-1, 1\\}^p`: the image of the
+        cube under an affine map is the hull of the images of its vertices
+        ([belta2017formal], eq. (A.4)). Exact; ``p`` is limited to
+        ``MAX_ZONOTOPE_GENERATORS`` (reduce the order first)."""
+        c, G = np.asarray(Z.center, float), np.asarray(Z.generators, float)
+        p = G.shape[1]
+        if p > MAX_ZONOTOPE_GENERATORS:
+            raise ValueError(
+                f"zonotope has {p} generators; at most {MAX_ZONOTOPE_GENERATORS} are converted"
+            )
+        if p == 0:
+            return cls.from_vertices(c[None, :])
+        S = np.array(list(itertools.product((-1.0, 1.0), repeat=p)))
+        return cls.from_vertices(c + S @ G.T)
+
+    @classmethod
+    def full(cls, n: int) -> Polytope:
+        """The whole space :math:`\\mathbb{R}^n` (no rows)."""
+        return cls(np.zeros((0, int(n))), np.zeros(0))
+
+    @classmethod
+    def empty(cls, n: int) -> Polytope:
+        """The empty set of :math:`\\mathbb{R}^n` (the row :math:`0 \\le -1`)."""
+        P = cls(np.zeros((1, int(n))), [-1.0])
+        P._empty = True
+        return P
+
+    # ------------------------------------------------------------------ basic members
+    @property
+    def dim(self) -> int:
+        """Dimension n of the ambient space."""
+        return int(self.H.shape[1])
+
+    @property
+    def n_rows(self) -> int:
+        """Number of inequality rows."""
+        return int(self.H.shape[0])
+
+    def _scale(self) -> float:
+        return max(
+            1.0, float(np.abs(self.k).max(initial=0.0)), float(np.abs(self.k_eq).max(initial=0.0))
+        )
+
+    def _lp_rows(self):
+        return self.H, self.k, self.H_eq, self.k_eq
+
+    def capabilities(self):
+        """The capabilities this set offers (see :func:`ddma.core.has`)."""
+        from .sets import BoxBounded
+
+        caps = [Euclidean, SupportFunction, MeetsBoxes]
+        if not self.is_empty():
+            caps.append(BoxBounded)
+            if self.is_bounded():
+                caps.append(Sampleable)
+        return tuple(caps)
+
+    def contains(self, x, tol: float = TOL):
+        """Membership of points (one boolean per row; a single point gives one boolean).
+
+        A row counts as satisfied up to ``tol`` times the size of the data, so rounding errs
+        towards True (pass ``tol=0`` for the plain test, or a negative ``tol`` to err
+        towards False)."""
+        a = np.asarray(x, float)
+        if self.dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
+        single = a.ndim <= 1
+        a = np.atleast_2d(a)
+        if a.ndim != 2 or a.shape[1] != self.dim:
+            raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
+        eps = tol * max(self._scale(), float(np.abs(a).max(initial=0.0)))
+        ok = np.all(a @ self.H.T <= self.k + eps, axis=1)
+        if self.H_eq.shape[0]:
+            ok &= np.all(np.abs(a @ self.H_eq.T - self.k_eq) <= abs(eps), axis=1)
+        return bool(ok[0]) if single else ok
+
+    def is_empty(self) -> bool:
+        """Whether the set has no point (one linear program; cached)."""
+        if self._empty is None:
+            st, _, _ = _lp(np.zeros(self.dim), *self._lp_rows())
+            self._empty = st == 2
+        return self._empty
+
+    def support(self, D) -> np.ndarray:
+        """Support function :math:`h(d) = \\sup_{x} d^\\top x` for each row of ``D``
+        (capability :class:`~ddma.core.SupportFunction`): one linear program per direction;
+        ``+inf`` where unbounded, ``-inf`` for every direction of the empty set."""
+        D = np.atleast_2d(np.asarray(D, float))
+        if D.shape[1] != self.dim:
+            raise ValueError(f"directions must have {self.dim} coordinates")
+        if self.is_empty():
+            return np.full(D.shape[0], -np.inf)
+        if self._vertices is not None:
+            return (D @ self._vertices.T).max(axis=1)
+        out = np.empty(D.shape[0])
+        for i, d in enumerate(D):
+            st, _, val = _lp(-d, *self._lp_rows())
+            out[i] = np.inf if st == 3 else -val
+        return out
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the set (2n linear programs, or the vertices when
+        known); infinite where the set is unbounded. Raises ``ValueError`` for the empty
+        set."""
+        if self.is_empty():
+            raise ValueError("the empty set has no box hull")
+        eye = np.eye(self.dim)
+        return Box(-self.support(-eye) + 0.0, self.support(eye) + 0.0)
+
+    def is_bounded(self) -> bool:
+        """Whether the set is bounded (the empty set is). Cached."""
+        if self._bounded is None:
+            if self.is_empty():
+                self._bounded = True
+            else:
+                b = self.box_hull()
+                self._bounded = bool(np.all(np.isfinite(b.lo)) and np.all(np.isfinite(b.hi)))
+        return self._bounded
+
+    def _need_bounded(self, what: str):
+        if not self.is_bounded():
+            raise ValueError(f"{what} needs a bounded polytope (this polyhedron is unbounded)")
+
+    # ------------------------------------------------------------------ representations
+    def _affine_hull(self):
+        """(x0, N, Hr, kr): the set is ``{x0 + N z : Hr z <= kr}`` with the reduced set
+        full-dimensional in z (implicit equalities found by linear programs). None when
+        empty."""
+        if self.is_empty():
+            return None
+        n = self.dim
+        H, k = self.H, self.k
+        E, f = self.H_eq, self.k_eq
+        tol = 1e-9 * self._scale()
+        implicit = np.zeros(H.shape[0], bool)
+        while True:
+            Eall = np.vstack([E, H[implicit]])
+            fall = np.concatenate([f, k[implicit]])
+            x0 = np.linalg.lstsq(Eall, fall, rcond=None)[0] if Eall.shape[0] else np.zeros(n)
+            N = _nullspace(Eall, n)
+            rest = ~implicit
+            Hr, kr = H[rest] @ N, k[rest] - H[rest] @ x0
+            live = np.linalg.norm(Hr, axis=1) > 1e-12 * max(1.0, float(np.abs(Hr).max(initial=0.0)))
+            Hr, kr = Hr[live], kr[live]  # rows constant on the affine hull hold there
+            if N.shape[1] == 0:
+                return x0, N, Hr, kr
+            # Chebyshev ball of the reduced set
+            norms = np.linalg.norm(Hr, axis=1)
+            c = np.zeros(N.shape[1] + 1)
+            c[-1] = -1.0
+            A = np.hstack([Hr, norms[:, None]])
+            st, sol, _ = _lp(c, A, kr) if A.shape[0] else (3, None, None)
+            if st == 3 or (st == 0 and sol[-1] > tol):
+                return x0, N, Hr, kr
+            # radius zero: some inequality rows hold with equality on the whole set
+            idx = np.flatnonzero(rest)
+            found = False
+            for i in idx:
+                st, sol, val = _lp(H[i], H[~implicit], k[~implicit], E, f)
+                if st == 0 and k[i] - val <= tol:  # max slack k_i - min h_i x is ~0
+                    implicit[i] = True
+                    found = True
+            if not found:  # pragma: no cover - numerical corner: treat as full-dimensional
+                return x0, N, Hr, kr
+
+    def vertices(self) -> np.ndarray:
+        """The vertices :math:`V(X)` (one per row), so that the set is their convex hull
+        ([belta2017formal], eq. (A.1)); an empty array (0, n) for the empty set. Computed
+        once with Qhull's half-space intersection inside the affine hull and cached. Raises
+        ``ValueError`` for an unbounded set."""
+        if self._vertices is not None:
+            return self._vertices
+        if self.is_empty():
+            self._vertices = np.zeros((0, self.dim))
+            return self._vertices
+        self._need_bounded("vertices()")
+        x0, N, Hr, kr = self._affine_hull()
+        d = N.shape[1]
+        if d == 0:
+            Z = np.zeros((1, 0))
+        elif d == 1:
+            lo, hi = -np.inf, np.inf
+            for h, kk in zip(Hr[:, 0], kr):
+                if h > 0:
+                    hi = min(hi, kk / h)
+                elif h < 0:
+                    lo = max(lo, kk / h)
+            Z = np.array([[lo], [hi]]) if hi > lo else np.array([[lo]])
+        else:
+            sp = _scipy()
+            norms = np.linalg.norm(Hr, axis=1)
+            c = np.zeros(d + 1)
+            c[-1] = -1.0
+            _, sol, _ = _lp(c, np.hstack([Hr, norms[:, None]]), kr)
+            hs = sp.spatial.HalfspaceIntersection(np.hstack([Hr, -kr[:, None]]), sol[:-1])
+            Z = hs.intersections
+        X = x0 + Z @ N.T
+        # keep extreme points only (Qhull repeats degenerate vertices)
+        X = _hull_rep(X)[4] if X.shape[0] > 1 else X
+        self._vertices = X.copy()
+        self._vertices.setflags(write=False)
+        return self._vertices
+
+    def minimal(self) -> Polytope:
+        """The same set with redundant inequality rows removed (one linear program per row:
+        a row is dropped when the other rows already keep :math:`h_i^\\top x \\le k_i`, up to
+        the tolerance) and independent equality rows; rows are scaled to unit length."""
+        if self.is_empty():
+            return Polytope.empty(self.dim)
+        n = self.dim
+        E, f = self.H_eq, self.k_eq
+        if E.shape[0]:
+            # keep the first linearly independent equality rows (the set is non-empty, so
+            # the dropped ones are implied by the kept ones)
+            rows, basis = [], np.zeros((0, n))
+            for i in range(E.shape[0]):
+                cand = np.vstack([basis, E[i]])
+                if np.linalg.matrix_rank(cand, tol=1e-10) > basis.shape[0]:
+                    basis = cand
+                    rows.append(i)
+            E, f = E[rows], f[rows]
+            nE = np.linalg.norm(E, axis=1)
+            E, f = E / nE[:, None], f / nE
+        H, k = self.H, self.k
+        nrm = np.linalg.norm(H, axis=1)
+        zero = nrm <= 1e-14
+        H, k = H[~zero] / nrm[~zero, None], k[~zero] / nrm[~zero]
+        tol = 1e-9 * self._scale()
+        keep = np.ones(H.shape[0], bool)
+        for i in range(H.shape[0]):
+            keep[i] = False
+            st, _, val = _lp(-H[i], H[keep], k[keep], E, f)
+            if st == 3 or (st == 0 and -val > k[i] + tol):
+                keep[i] = True
+        P = Polytope(H[keep], k[keep], E, f)
+        P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
+        return P
+
+    def facets(self) -> list[tuple[np.ndarray, float, np.ndarray]]:
+        """The facets of a bounded, full-dimensional polytope: ``(h, k, V)`` per facet
+        :math:`X \\cap \\{h^\\top x = k\\}` with unit normal ``h`` and the vertices ``V`` on
+        it ([belta2017formal], App. A.1)."""
+        P = self.minimal()
+        if P.H_eq.shape[0] or self.chebyshev_ball()[1] <= 0:
+            raise ValueError("facets() needs a full-dimensional polytope")
+        V = self.vertices()
+        tol = 1e-9 * max(self._scale(), float(np.abs(V).max(initial=0.0)))
+        return [(h, float(kk), V[np.abs(V @ h - kk) <= tol]) for h, kk in zip(P.H, P.k)]
+
+    def chebyshev_ball(self) -> tuple[np.ndarray, float]:
+        """Centre and radius of the largest Euclidean ball inside the set
+        ([belta2017formal], Def. A.9), by the linear program: maximize :math:`r` subject to
+        :math:`h_i^\\top x_c + r \\lVert h_i \\rVert_2 \\le k_i` and the equality rows
+        [elementary: a ball of radius r about x_c lies in :math:`h^\\top x \\le k` exactly
+        when that inequality holds]. A lower-dimensional set has radius 0 (a point of it as
+        centre); an unbounded radius is ``inf``. Raises ``ValueError`` for the empty set."""
+        if self.is_empty():
+            raise ValueError("the empty set has no Chebyshev ball")
+        n = self.dim
+        norms = np.linalg.norm(self.H, axis=1)
+        A = np.hstack([self.H, norms[:, None]])
+        A = np.vstack([A, np.append(np.zeros(n), -1.0)])  # r >= 0
+        b = np.append(self.k, 0.0)
+        Aeq = np.hstack([self.H_eq, np.zeros((self.H_eq.shape[0], 1))])
+        c = np.zeros(n + 1)
+        c[-1] = -1.0
+        st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
+        if st == 3:
+            st0, x, _ = _lp(np.zeros(n), *self._lp_rows())
+            return x, float("inf")
+        r = float(sol[-1]) if self.H_eq.shape[0] == 0 else 0.0
+        return sol[:-1], max(r, 0.0) + 0.0
+
+    def volume(self) -> float:
+        """n-dimensional volume of a bounded set (0 for a lower-dimensional one), from
+        Qhull."""
+        self._need_bounded("volume()")
+        if self.is_empty():
+            return 0.0
+        V = self.vertices()
+        if V.shape[0] <= self.dim:
+            return 0.0
+        _, _, H_eq, _, _ = _hull_rep(V)
+        if H_eq.shape[0]:
+            return 0.0
+        if self.dim == 1:
+            return float(V.max() - V.min())
+        return float(_scipy().spatial.ConvexHull(V).volume)
+
+    def sample(self, rng, n: int):
+        """``n`` random convex combinations of the vertices (Dirichlet weights): points of
+        the set, not uniform on it (as :meth:`ddma.core.Zonotope.sample`). Needs a
+        non-empty bounded set."""
+        if self.is_empty():
+            raise ValueError("cannot sample the empty set")
+        self._need_bounded("sample()")
+        V = self.vertices()
+        w = rng.dirichlet(np.ones(V.shape[0]), size=int(n))
+        return w @ V
+
+    # ------------------------------------------------------------------ operations
+    def intersection(self, other) -> Polytope:
+        """:math:`X \\cap Y` (rows stacked; exact). ``other``: a polytope, box or zonotope
+        (:func:`as_polytope`)."""
+        Q = as_polytope(other, self.dim)
+        return Polytope(
+            np.vstack([self.H, Q.H]),
+            np.concatenate([self.k, Q.k]),
+            np.vstack([self.H_eq, Q.H_eq]),
+            np.concatenate([self.k_eq, Q.k_eq]),
+        )
+
+    def affine_preimage(self, A, b=None) -> Polytope:
+        """:math:`\\{x : A x + b \\in X\\}` for ``A`` (n, m), ``b`` (n,): rows
+        :math:`h_i^\\top A x \\le k_i - h_i^\\top b` ([belta2017formal], eqs. (A.6)-(A.7);
+        exact, also for unbounded sets and any ``A``)."""
+        A = np.atleast_2d(np.asarray(A, float))
+        if A.shape[0] != self.dim:
+            raise ValueError(f"A must have {self.dim} rows")
+        b = np.zeros(self.dim) if b is None else np.asarray(b, float).reshape(-1)
+        return Polytope(self.H @ A, self.k - self.H @ b, self.H_eq @ A, self.k_eq - self.H_eq @ b)
+
+    def affine_image(self, A, b=None) -> Polytope:
+        """:math:`\\{A x + b : x \\in X\\}` for ``A`` (m, n), ``b`` (m,).
+
+        Square invertible ``A``: the rows become :math:`h_i^\\top A^{-1} y \\le k_i +
+        h_i^\\top A^{-1} b` (exact for any polyhedron [elementary: the pre-image under the
+        inverse map]). Otherwise the set must be bounded and the image is the hull of the
+        images of the vertices ([belta2017formal], eq. (A.4))."""
+        A = np.atleast_2d(np.asarray(A, float))
+        if A.shape[1] != self.dim:
+            raise ValueError(f"A must have {self.dim} columns")
+        m = A.shape[0]
+        b = np.zeros(m) if b is None else np.asarray(b, float).reshape(-1)
+        if self.is_empty():
+            return Polytope.empty(m)
+        if m == self.dim and np.linalg.cond(A) < 1e10:
+            Ainv = np.linalg.inv(A)
+            return Polytope(
+                self.H @ Ainv,
+                self.k + self.H @ Ainv @ b,
+                self.H_eq @ Ainv,
+                self.k_eq + self.H_eq @ Ainv @ b,
+            )
+        self._need_bounded("affine_image() with a singular or non-square map")
+        return Polytope.from_vertices(self.vertices() @ A.T + b)
+
+    def translate(self, v) -> Polytope:
+        """:math:`X + v` (exact)."""
+        v = np.asarray(v, float).reshape(-1)
+        return Polytope(self.H, self.k + self.H @ v, self.H_eq, self.k_eq + self.H_eq @ v)
+
+    def reflect(self) -> Polytope:
+        """:math:`-X = \\{-x : x \\in X\\}` (exact). The "Minkowski difference" of
+        [belta2017formal], Def. A.8, is ``X.minkowski_sum(Y.reflect())``; the Pontryagin
+        difference is :meth:`pontryagin_difference`."""
+        return Polytope(-self.H, self.k, -self.H_eq, self.k_eq)
+
+    def minkowski_sum(self, other) -> Polytope:
+        """:math:`X \\oplus Y = \\{x + y\\}` ([belta2017formal], Def. A.7) of two bounded
+        sets: the hull of all sums of vertices [elementary: the sum of two convex hulls is
+        the hull of the pairwise sums]. ``other``: a polytope, box, zonotope or a point
+        (vector, then a translation)."""
+        if not hasattr(other, "dim") and np.ndim(other) <= 1:
+            return self.translate(other)
+        Q = as_polytope(other, self.dim)
+        if self.is_empty() or Q.is_empty():
+            return Polytope.empty(self.dim)
+        self._need_bounded("minkowski_sum()")
+        Q._need_bounded("minkowski_sum()")
+        V, W = self.vertices(), Q.vertices()
+        S = (V[:, None, :] + W[None, :, :]).reshape(-1, self.dim)
+        return Polytope.from_vertices(S)
+
+    def pontryagin_difference(self, W) -> Polytope:
+        """:math:`X \\ominus W = \\{x : x + w \\in X \\text{ for all } w \\in W\\}` for a
+        bounded non-empty ``W`` that has a support function (box, zonotope, polytope): rows
+        :math:`h_i^\\top x \\le k_i - h_W(h_i)`; an equality row survives only if
+        :math:`h^\\top w` is constant on :math:`W`, else the result is empty [elementary:
+        :math:`h^\\top (x + w) \\le k` for all :math:`w \\in W` iff :math:`h^\\top x + h_W(h)
+        \\le k`]. Exact up to the support values."""
+        if not hasattr(W, "support"):
+            raise TypeError("pontryagin_difference needs a set with a support function")
+        if getattr(W, "dim", self.dim) != self.dim:
+            raise ValueError("dimensions differ")
+        if self.H.shape[0]:
+            hk = np.asarray(W.support(self.H), float)
+            if np.any(np.isinf(hk)):
+                if np.any(hk == -np.inf):
+                    raise ValueError("W is empty: X - W is the whole space")
+                raise ValueError("W must be bounded")
+        else:
+            hk = np.zeros(0)
+        k_eq = self.k_eq
+        if self.H_eq.shape[0]:
+            up = np.asarray(W.support(self.H_eq), float)
+            dn = -np.asarray(W.support(-self.H_eq), float)
+            tol = 1e-9 * max(self._scale(), float(np.abs(up).max()), float(np.abs(dn).max()))
+            if np.any(up - dn > tol):
+                return Polytope.empty(self.dim)
+            k_eq = self.k_eq - 0.5 * (up + dn)
+        return Polytope(self.H, self.k - hk, self.H_eq, k_eq)
+
+    def contains_set(self, other, tol: float = TOL) -> bool:
+        """Whether ``other`` (any set with a support function) is a subset: every row
+        satisfies :math:`h_{Y}(h_i) \\le k_i` and every equality row holds on all of
+        ``other`` [elementary]. Rounding errs towards True by at most ``tol`` times the size
+        of the data (a negative ``tol`` errs towards False). The empty set is a subset of
+        everything."""
+        if not hasattr(other, "support"):
+            raise TypeError("contains_set needs a set with a support function")
+        if getattr(other, "is_empty", None) is not None and callable(other.is_empty):
+            if other.is_empty():
+                return True
+        eps = tol * self._scale()
+        if self.H.shape[0]:
+            h = np.asarray(other.support(self.H), float)
+            if np.all(h == -np.inf):
+                return True
+            if np.any(h > self.k + eps):
+                return False
+        if self.H_eq.shape[0]:
+            up = np.asarray(other.support(self.H_eq), float)
+            dn = -np.asarray(other.support(-self.H_eq), float)
+            if np.any(up > self.k_eq + abs(eps)) or np.any(dn < self.k_eq - abs(eps)):
+                return False
+        return True
+
+    def meets_boxes(self, lo, hi, tol: float = TOL) -> np.ndarray:
+        """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): False only when the
+        set and the box are disjoint (capability :class:`~ddma.core.MeetsBoxes`). A box is
+        first dropped when one row of the polytope separates it, then a linear program
+        decides the rest, so the answer is exact up to ``tol`` and errs towards True. Boxes
+        with an infinite bound answer True unless a row separates them."""
+        lo = np.atleast_2d(np.asarray(lo, float))
+        hi = np.atleast_2d(np.asarray(hi, float))
+        if lo.shape != hi.shape or lo.shape[1] != self.dim:
+            raise ValueError(f"boxes must be rows of {self.dim} bounds")
+        if self.is_empty():
+            return np.zeros(lo.shape[0], bool)
+        eps = tol * max(
+            self._scale(), float(np.abs(np.where(np.isfinite(lo), lo, 0)).max(initial=0.0))
+        )
+        out = np.ones(lo.shape[0], bool)
+        if self.H.shape[0]:
+            # min over the box of h_i x, coordinate by coordinate
+            with np.errstate(invalid="ignore"):
+                a = np.where(self.H[None] == 0, 0.0, self.H[None] * lo[:, None, :])
+                b = np.where(self.H[None] == 0, 0.0, self.H[None] * hi[:, None, :])
+            mins = np.minimum(a, b).sum(axis=2)  # (k, m)
+            out &= ~np.any(mins > self.k + eps, axis=1)
+        n = self.dim
+        eye = np.eye(n)
+        for i in np.flatnonzero(out):
+            fin_hi, fin_lo = np.isfinite(hi[i]), np.isfinite(lo[i])
+            A = np.vstack([self.H, eye[fin_hi], -eye[fin_lo]])
+            b = np.concatenate([self.k + eps, hi[i][fin_hi] + eps, -lo[i][fin_lo] + eps])
+            st, _, _ = _lp(np.zeros(n), A, b, self.H_eq, self.k_eq)
+            out[i] = st != 2
+        return out
+
+    def projection(self, dims) -> Polytope:
+        """The projection onto the coordinates ``dims`` of a bounded set (the linear image
+        under the selection matrix, :meth:`affine_image`). Unbounded sets would need
+        Fourier-Motzkin elimination (not implemented)."""
+        dims = list(np.atleast_1d(dims).astype(int))
+        return self.affine_image(np.eye(self.dim)[dims])
+
+    def difference(self, other) -> list[Polytope]:
+        """:math:`X \\setminus Y` as a list of closed polytopes ([belta2017formal], Def. A.6:
+        the difference is not convex in general). With the rows :math:`h_j^\\top x \\le k_j`
+        of ``other`` (equalities as two rows), piece :math:`j` is :math:`X \\cap \\{h_j^\\top x
+        \\ge k_j\\} \\cap \\{h_i^\\top x \\le k_i, i < j\\}`; pieces on which :math:`h_j^\\top x
+        - k_j` never exceeds 0 are dropped. Then [elementary, new statement]: the pieces cover
+        :math:`X \\setminus Y`, each lies in its closure, and two pieces meet only on a
+        hyperplane of ``other``. An empty list means :math:`X \\subseteq Y` up to the
+        closure."""
+        Q = as_polytope(other, self.dim)
+        if self.is_empty():
+            return []
+        if Q.is_empty():
+            return [self]
+        Hq = np.vstack([Q.H, Q.H_eq, -Q.H_eq])
+        kq = np.concatenate([Q.k, Q.k_eq, -Q.k_eq])
+        pieces = []
+        for j in range(Hq.shape[0]):
+            P = Polytope(
+                np.vstack([self.H, -Hq[j : j + 1], Hq[:j]]),
+                np.concatenate([self.k, [-kq[j]], kq[:j]]),
+                self.H_eq,
+                self.k_eq,
+            )
+            if P.is_empty():
+                continue
+            st, _, val = _lp(-Hq[j], *P._lp_rows())
+            if st == 3 or (st == 0 and -val - kq[j] > 0):
+                pieces.append(P)
+        return pieces
+
+    # ------------------------------------------------------------------ records
+    def __eq__(self, other) -> bool:
+        """Equal representations (same rows in the same order); use :meth:`contains_set`
+        both ways to compare the sets themselves."""
+        return (
+            isinstance(other, Polytope)
+            and np.array_equal(self.H, other.H)
+            and np.array_equal(self.k, other.k)
+            and np.array_equal(self.H_eq, other.H_eq)
+            and np.array_equal(self.k_eq, other.k_eq)
+        )
+
+    __hash__ = None
+
+    def __reduce__(self):
+        return (
+            type(self),
+            (np.array(self.H), np.array(self.k), np.array(self.H_eq), np.array(self.k_eq)),
+        )
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity: MPT's ``Polyhedron('A', H, 'b', k, 'Ae', H_eq,
+        'be', k_eq)``)."""
+        return {
+            "type": "polytope",
+            "H": self.H.tolist(),
+            "k": self.k.tolist(),
+            "H_eq": self.H_eq.tolist(),
+            "k_eq": self.k_eq.tolist(),
+            "n": self.dim,
+        }
+
+    @classmethod
+    def from_dict(cls, d) -> Polytope:
+        """Inverse of :meth:`to_dict`."""
+        n = int(d["n"])
+        H = np.asarray(d["H"], float).reshape(-1, n)
+        H_eq = np.asarray(d.get("H_eq", []), float).reshape(-1, n)
+        return cls(H, d["k"], H_eq, d.get("k_eq", []))
+
+    def __repr__(self) -> str:
+        return f"Polytope(dim={self.dim}, rows={self.n_rows}, equalities={self.H_eq.shape[0]})"
+
+
+def as_polytope(S, dim: int | None = None) -> Polytope:
+    """``S`` as a :class:`Polytope` when that is exact: a polytope itself, a
+    :class:`~ddma.core.Box` or a :class:`~ddma.core.Zonotope` (other sets raise
+    ``TypeError``; a finite set of points is not its convex hull)."""
+    from .zonotope import Zonotope
+
+    if isinstance(S, Polytope):
+        P = S
+    elif isinstance(S, Box):
+        P = Polytope.from_box(S)
+    elif isinstance(S, Zonotope):
+        P = Polytope.from_zonotope(S)
+    else:
+        raise TypeError(f"cannot convert {type(S).__name__} to a polytope exactly")
+    if dim is not None and P.dim != dim:
+        raise ValueError(f"dimensions differ ({P.dim} and {dim})")
+    return P
