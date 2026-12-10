@@ -31,9 +31,7 @@ concurrency:
 
 jobs:
   bench:
-    # pinned: ubuntu-latest moved to Ubuntu 26.04, where apt found neither boost nor cmake
-    # (Dec 2026)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       DDMA_SCOTS_BIN: ${{ github.workspace }}/../scots-bin
