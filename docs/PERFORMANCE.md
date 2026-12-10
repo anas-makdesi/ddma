@@ -96,7 +96,9 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREAD
 use BLAS much (HiGHS linear programs, the linear-symbolic checking) did not change beyond
 noise. Growth-bound abstraction with 4 workers (small course, 12 x 12 x 10 cells; its time is
 in HiGHS, not BLAS): no change beyond noise (two pairs: 54.2 -> 51.4 s, 60.8 -> 63.0 s),
-bit-identical. All 2,088 runs of `python -m ddma.comparison --preset quick` kept
+bit-identical. These timings were taken before the reuse of Schur forms (PR 113); on top
+of it, method run time on ISS (order 10, two runs each): approximate bisimulation
+2.2-2.4 s -> 2.1 s, balanced truncation 2.0-2.7 s -> 1.3-1.5 s. All 2,088 runs of `python -m ddma.comparison --preset quick` kept
 their status; the largest change of a result was relative 1.7e-8 (balanced truncation
 k10 looseness on ISS: 531.36299354 -> 531.36298460).
 
