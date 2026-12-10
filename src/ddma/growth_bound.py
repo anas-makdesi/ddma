@@ -216,12 +216,14 @@ def fit_growth_matrix(
     without the paper's Lemma 1. Row i of Theta appears only in row i of the constraints, so the
     program is solved as n linear programs with n variables each.
 
-    ``solver``: ``"simplex"`` (default) is ddma's exact simplex for such small programs
-    (:mod:`ddma._small_lp`, compiled kernel or NumPy with identical results; no SciPy
+    ``solver``: ``"simplex"`` (default) is ddma's simplex method for such small programs
+    (``ddma._small_lp``, compiled kernel or NumPy with identical results; no SciPy
     needed), ``"highs"`` the general solver HiGHS through SciPy (``ddma[lp]``), as before
-    ddma 2026-12. Both find an optimal point; they may differ by the solver tolerance or,
-    when the optimum is not unique, pick different optimal points. A program the simplex
-    does not finish within its step limit is passed to HiGHS.
+    ddma 2026-12. Both aim at an optimal point; in tests their optimal values agree to
+    rounding, and where the optimum is not unique they can pick different optimal points.
+    A row the simplex does not finish within its step limit, or reports infeasible while
+    the exact test (A theta_max 1 >= b) says otherwise, is passed to HiGHS (needs SciPy).
+    ``theta_max=None``: no upper bound.
 
     A solver meets the constraints only up to its tolerance, while the guarantee (theory
     register R-0027) needs them to hold. So each row is repaired after solving: negative
@@ -247,25 +249,33 @@ def fit_growth_matrix(
     theta = np.zeros((n, n))
     a_sum = A.sum(axis=1)  # A (delta 1) = delta a_sum
     eps = np.finfo(float).eps
-    from ._small_lp import INFEASIBLE, OPTIMAL, solve_rows
+    from ._small_lp import FEASIBLE, INFEASIBLE, OPTIMAL, solve_rows
 
+    t_max = np.inf if theta_max is None else float(theta_max)
     if solver == "simplex":
-        rows, status = solve_rows(A, B, theta_max)
+        rows, status = solve_rows(A, B, t_max)
     else:  # no status: every row goes to HiGHS
         rows, status = np.zeros((n, n)), np.full(n, -1)
     for r in range(n):
-        if status[r] == OPTIMAL:
+        if status[r] in (OPTIMAL, FEASIBLE):
             row = np.maximum(rows[r], 0.0)
-        elif status[r] == INFEASIBLE:
-            raise ValueError(f"scenario program infeasible for row {r}")
-        else:  # HiGHS: asked for, or the simplex hit its step limit
-            from scipy.optimize import linprog
-
+        else:
+            if status[r] == INFEASIBLE and np.any(A @ np.full(n, t_max) < B[:, r]):
+                # exact test: A >= 0, so the program is feasible iff theta = theta_max 1 is
+                raise ValueError(f"scenario program infeasible for row {r}")
+            # HiGHS: asked for, or the simplex stopped or doubted infeasibility
+            try:
+                from scipy.optimize import linprog
+            except ImportError as exc:
+                raise RuntimeError(
+                    f"the small simplex did not solve row {r} (status {int(status[r])}); "
+                    "install SciPy (pip install ddma[lp]) for the HiGHS fallback"
+                ) from exc
             res = linprog(
                 np.ones(n),
                 A_ub=-A,
                 b_ub=-B[:, r],
-                bounds=[(0.0, theta_max)] * n,
+                bounds=[(0.0, None if np.isinf(t_max) else t_max)] * n,
                 method="highs",
             )
             if res.status != 0:

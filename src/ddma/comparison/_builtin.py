@@ -960,7 +960,7 @@ for _name, _bias, _desc in (
         },
         description=_desc,
         access="simulator",
-        version="2",  # 2: ddma's exact simplex instead of HiGHS (may pick another optimum)
+        version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
     )(_growth_bound_run(_bias))
 
 

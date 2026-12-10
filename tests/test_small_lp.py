@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ddma import _small_lp
-from ddma._small_lp import INFEASIBLE, OPTIMAL, solve_rows, solve_rows_numpy
+from ddma._small_lp import FEASIBLE, INFEASIBLE, OPTIMAL, solve_rows, solve_rows_numpy
 from ddma.growth_bound import fit_growth_matrix
 
 HAS_CORE = _small_lp._core is not None and hasattr(_small_lp._core, "small_lp_rows")
@@ -30,34 +30,56 @@ def test_backends_bit_identical():
     rng = np.random.default_rng(1)
     for t in range(300):
         A, B, T = _instance(rng, degenerate=t % 3 == 0)
-        t1, s1 = solve_rows_numpy(A, B, T)
-        t2, s2 = solve_rows(A, B, T, backend="cpp")
-        assert np.array_equal(s1, s2)
-        assert np.array_equal(t1.view(np.int64), t2.view(np.int64))
+        for bland in (False, True):
+            t1, s1 = solve_rows_numpy(A, B, T, bland=bland)
+            t2, s2 = solve_rows(A, B, T, backend="cpp", bland=bland)
+            assert np.array_equal(s1, s2)
+            assert np.array_equal(t1.view(np.int64), t2.view(np.int64))
 
 
-def test_optimal_value_and_status_match_highs():
+@pytest.mark.parametrize("bland", [False, True])
+def test_optimal_value_and_status_match_highs(bland):
+    """Optimal values and feasibility agree with HiGHS, with the default rule and with
+    Bland's rule from the start."""
     linprog = pytest.importorskip("scipy.optimize").linprog
     rng = np.random.default_rng(2)
     n_opt = n_inf = 0
-    for t in range(200):
+    for t in range(150):
         A, B, T = _instance(rng, degenerate=t % 3 == 0)
-        theta, status = solve_rows(A, B, T)
+        theta, status = solve_rows(A, B, T, bland=bland)
         n = A.shape[1]
         for r in range(B.shape[1]):
             res = linprog(np.ones(n), A_ub=-A, b_ub=-B[:, r], bounds=[(0.0, T)] * n,
                           method="highs")  # fmt: skip
-            assert (res.status == 0) == (status[r] == OPTIMAL)
-            if status[r] != OPTIMAL:
+            assert (res.status == 0) == (status[r] in (OPTIMAL, FEASIBLE))
+            if res.status != 0:
                 assert status[r] == INFEASIBLE
                 n_inf += 1
                 continue
+            assert status[r] == OPTIMAL  # the final basis is dual feasible here
             n_opt += 1
             assert abs(theta[r].sum() - res.fun) <= 1e-9 * max(1.0, abs(res.fun))
             assert np.all(theta[r] >= -1e-12) and np.all(theta[r] <= T * (1 + 1e-12))
             viol = B[:, r] - A @ theta[r]
             assert viol.max() <= 1e-10 * max(1.0, B[:, r].max())
-    assert n_opt > 100 and n_inf > 10  # both cases were exercised
+    assert n_opt > 80 and n_inf > 10  # both cases were exercised
+
+
+def test_degenerate_programs_reach_the_optimum():
+    """Integer data with many tied constraints (b = A theta* for a vertex theta*): both
+    rules end at the optimum, which is at most 1 . theta*."""
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        n = int(rng.integers(2, 5))
+        A = rng.integers(0, 3, size=(40, n)).astype(float)
+        A[A.sum(1) == 0, 0] = 1.0
+        ts = rng.integers(0, 3, size=n).astype(float)
+        B = np.repeat((A @ ts)[:, None], 2, axis=1)
+        for bland in (False, True):
+            theta, status = solve_rows(A, B, bland=bland)
+            assert np.all(status == OPTIMAL)
+            assert np.all(theta.sum(1) <= ts.sum() + 1e-9)
+            assert np.all(A @ theta.T >= B - 1e-9)
 
 
 def test_small_cases():
@@ -84,6 +106,20 @@ def test_input_checks():
         solve_rows(np.ones((2, 1)), np.ones((3, 1)))
     with pytest.raises(ValueError):
         solve_rows(np.ones((2, 1)), np.ones((2, 1)), backend="gurobi")
+    # no upper bound
+    theta, status = solve_rows(np.array([[1.0]]), np.array([[3.0]]), theta_max=np.inf)
+    assert status[0] == OPTIMAL and theta[0, 0] == 3.0
+
+
+def test_cpp_backend_needs_the_kernel(monkeypatch):
+    class Stale:  # an old build without the kernel
+        pass
+
+    monkeypatch.setattr(_small_lp, "_core", Stale())
+    with pytest.raises(RuntimeError):
+        solve_rows(np.ones((2, 1)), np.ones((2, 1)), backend="cpp")
+    theta, status = solve_rows(np.ones((2, 1)), np.ones((2, 1)))  # NumPy instead
+    assert status[0] == OPTIMAL
 
 
 def test_fit_growth_matrix_solvers_agree():
@@ -111,7 +147,10 @@ def test_fit_growth_matrix_solvers_agree():
         fit_growth_matrix(X, Xp, w_bar, tau, rho, solver="cplex")
 
 
-def test_fit_falls_back_to_highs_at_the_step_limit(monkeypatch):
+@pytest.mark.parametrize("code", [_small_lp.ITERATION_LIMIT, _small_lp.INFEASIBLE])
+def test_fit_falls_back_to_highs(monkeypatch, code):
+    """Rows the simplex does not finish, or reports infeasible although theta_max 1 is
+    feasible, go to HiGHS."""
     pytest.importorskip("scipy")
     rng = np.random.default_rng(6)
     X = rng.uniform(size=(9, 2))
@@ -119,11 +158,21 @@ def test_fit_falls_back_to_highs_at_the_step_limit(monkeypatch):
     args = (X, Xp, np.full(2, 0.1), 0.2, np.full(2, 0.01))
     ref = fit_growth_matrix(*args, solver="highs")
 
-    def stuck(A, B, theta_max=1e6, backend="auto"):
-        return np.zeros((B.shape[1], A.shape[1])), np.full(B.shape[1], _small_lp.ITERATION_LIMIT)
+    def stuck(A, B, theta_max=1e6, backend="auto", *, bland=False):
+        return np.zeros((B.shape[1], A.shape[1])), np.full(B.shape[1], code)
 
     monkeypatch.setattr(_small_lp, "solve_rows", stuck)
     np.testing.assert_array_equal(fit_growth_matrix(*args), ref)
+
+
+def test_fit_without_upper_bound():
+    rng = np.random.default_rng(7)
+    X = rng.uniform(size=(9, 2))
+    Xp = 3.0 * X
+    args = (X, Xp, np.full(2, 0.1), 0.2, np.full(2, 0.01))
+    np.testing.assert_array_equal(
+        fit_growth_matrix(*args, theta_max=None), fit_growth_matrix(*args)
+    )
 
 
 def test_fit_reports_infeasible_rows():

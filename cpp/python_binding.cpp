@@ -51,7 +51,7 @@ static py::tuple fit_sigma(arr Z, arr Y, std::vector<arr> edges, arr theta, arr8
 // ---------------------------------------------------------------- small LPs
 // A (P, n) >= 0, B (P, R): the covering programs min 1.theta, A theta >= B[:, r],
 // 0 <= theta <= T. Returns (theta (R, n), status (R,)).
-static py::tuple small_lp_rows(arr A, arr B, double T) {
+static py::tuple small_lp_rows(arr A, arr B, double T, bool bland) {
   if (A.ndim() != 2 || B.ndim() != 2 || A.shape(0) != B.shape(0))
     throw std::invalid_argument("A must be (P, n) and B (P, R)");
   const auto P = A.shape(0), n = A.shape(1), R = B.shape(1);
@@ -60,7 +60,7 @@ static py::tuple small_lp_rows(arr A, arr B, double T) {
   py::array_t<std::int64_t> status(R);
   {
     py::gil_scoped_release release;
-    ddma::small_lp_rows(A.data(), B.data(), P, int(n), R, T, theta.mutable_data(),
+    ddma::small_lp_rows(A.data(), B.data(), P, int(n), R, T, bland, theta.mutable_data(),
                         status.mutable_data());
   }
   return py::make_tuple(theta, status);
@@ -694,7 +694,7 @@ PYBIND11_MODULE(_core, mod) {
           py::arg("single") = false);
   mod.def("small_lp_rows", &small_lp_rows,
           "Covering LPs min 1.theta s.t. A theta >= B[:, r], 0 <= theta <= T: (theta, status)",
-          py::arg("A"), py::arg("B"), py::arg("theta_max"));
+          py::arg("A"), py::arg("B"), py::arg("theta_max"), py::arg("bland") = false);
   mod.def("box_all_in", &box_all_in, "good[q, p]: p enabled at q, all successors in W");
   mod.def("safety", &safety, "Maximal controlled invariant (W, allowed, rounds)",
           py::arg("first"), py::arg("last"), py::arg("enabled"), py::arg("shape"),

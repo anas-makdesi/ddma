@@ -1,4 +1,4 @@
-// ddma_small_lp.hpp -- exact simplex for small covering linear programs.
+// ddma_small_lp.hpp -- a simplex method for small covering linear programs.
 //
 // For A (P x n, entries >= 0, C order) and each column b of B (P x R, C order):
 //
@@ -26,12 +26,13 @@ namespace ddma {
 namespace small_lp {
 constexpr double TOL = 1e-12;
 constexpr double PIVOT_TOL = 1e-11;
-constexpr int OPTIMAL = 0, ITERATION_LIMIT = 1, INFEASIBLE = 2;
+constexpr int OPTIMAL = 0, ITERATION_LIMIT = 1, INFEASIBLE = 2, FEASIBLE = 3;
 }  // namespace small_lp
 
 // One program: b has stride bs (column of B). theta (n) out. Returns the status.
 inline int small_lp_one(const double* A, const double* a_sum, const double* b,
-                        std::ptrdiff_t bs, std::ptrdiff_t P, int n, double T, double* theta) {
+                        std::ptrdiff_t bs, std::ptrdiff_t P, int n, double T, bool bland,
+                        double* theta) {
   using namespace small_lp;
   for (int k = 0; k < n; ++k) theta[k] = 0.0;
   for (std::ptrdiff_t j = 0; j < P; ++j)
@@ -43,9 +44,8 @@ inline int small_lp_one(const double* A, const double* a_sum, const double* b,
     Binv[std::size_t(i) * n + i] = 1.0;
     basis[i] = P + n + i;
   }
-  bool bland = false;
   int stalled = 0;
-  const std::ptrdiff_t max_iter = 50 * (P + 2 * std::ptrdiff_t(n)) + 100;
+  const std::ptrdiff_t max_iter = 100 * std::ptrdiff_t(n + 1) * (n + 1) + 1000;
   const double inf = std::numeric_limits<double>::infinity();
   for (std::ptrdiff_t it = 0; it < max_iter; ++it) {
     for (int k = 0; k < n; ++k) {
@@ -90,9 +90,14 @@ inline int small_lp_one(const double* A, const double* a_sum, const double* b,
         }
       }
     }
-    if (enter < 0) {
+    if (enter < 0) {  // primal feasible; optimal if the basis is still dual feasible
+      double xmax = 0.0;
+      for (int i = 0; i < n; ++i) xmax = std::max(xmax, std::fabs(x[i]));
+      bool ok = true;
+      for (int i = 0; i < n; ++i)
+        if (!(x[i] >= -PIVOT_TOL * xmax)) ok = false;
       for (int k = 0; k < n; ++k) theta[k] = pi[k];
-      return OPTIMAL;
+      return ok ? OPTIMAL : FEASIBLE;
     }
     double c_enter;
     if (enter < P) {
@@ -137,7 +142,9 @@ inline int small_lp_one(const double* A, const double* a_sum, const double* b,
       for (int k = 0; k < n; ++k) theta[k] = 0.0;
       return INFEASIBLE;
     }
-    stalled = ratio == 0.0 ? stalled + 1 : 0;
+    double xmax = 0.0;
+    for (int i = 0; i < n; ++i) xmax = std::max(xmax, std::fabs(x[i]));
+    stalled = ratio <= PIVOT_TOL * xmax ? stalled + 1 : 0;
     if (stalled > 2 * n + 10) bland = true;
     const double piv = d[leave];
     const double xl = std::max(x[leave], 0.0) / piv;
@@ -160,7 +167,8 @@ inline int small_lp_one(const double* A, const double* a_sum, const double* b,
 
 // All R programs: theta (R x n, C order), status (R).
 inline void small_lp_rows(const double* A, const double* B, std::ptrdiff_t P, int n,
-                          std::ptrdiff_t R, double T, double* theta, std::int64_t* status) {
+                          std::ptrdiff_t R, double T, bool bland, double* theta,
+                          std::int64_t* status) {
   std::vector<double> a_sum(P);
   for (std::ptrdiff_t j = 0; j < P; ++j) {
     const double* a = A + j * n;
@@ -169,7 +177,7 @@ inline void small_lp_rows(const double* A, const double* B, std::ptrdiff_t P, in
     a_sum[j] = acc;
   }
   for (std::ptrdiff_t r = 0; r < R; ++r)
-    status[r] = small_lp_one(A, a_sum.data(), B + r, R, P, n, T, theta + r * n);
+    status[r] = small_lp_one(A, a_sum.data(), B + r, R, P, n, T, bland, theta + r * n);
 }
 
 }  // namespace ddma

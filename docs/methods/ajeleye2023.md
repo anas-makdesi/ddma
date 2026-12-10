@@ -135,14 +135,15 @@ $n_x \times N^2/2$; the transitions of a pair are at least
 $\prod_i \lceil 2\chi_i(r)/\eta_i \rceil$ and at most $\prod_i (\lceil 2\chi_i(r)/\eta_i \rceil + 1)$;
 their expected number is what the grid optimisation minimises. In the case study $N = 1331 = 11^3$.
 
-**Solver.** Each row program has only $n_x$ unknowns, so ddma solves it with its own exact
-simplex method (`ddma._small_lp`, C++ kernel or NumPy with identical results; the
+**Solver.** Each row program has only $n_x$ unknowns, so ddma solves it with its own
+simplex method for such small programs (`ddma._small_lp`, C++ kernel or NumPy with identical results; the
 primal simplex on the dual program, whose basis is $n_x \times n_x$; textbook method,
 `bertsimas1997introduction`, Secs. 3.2-3.4, 4.3), not with a general solver: each step costs
 $O(N^2 n_x / 2)$, and a general solver's start-up dominated the run before (HiGHS: 1.8 ms
 per program, 14 of 20 s on `vehicle_ct_saoud`). `fit_growth_matrix(..., solver="highs")`
-keeps the old route. Both find an optimal value; where the optimum is not unique they can
-return different matrices (Known issues), and the repair step after the solver makes every
+keeps the old route; a row the simplex does not finish goes to HiGHS. In tests both reach
+the same optimal value to rounding (relative 8e-15 on 3,673 random programs); where the
+optimum is not unique they can return different matrices (Known issues), and the repair step after the solver makes every
 constraint hold as evaluated, whichever solver is used.
 
 ## Findings when checking the source
@@ -206,8 +207,8 @@ $\tau = 0.25$, $\bar w = [0.15, 0.15, 0.015]$, $L_x = 1.1697$, $L_w = 1.21$).
    all 20 pairs and (16) gives $\eta^* = [0.278, 0.0055, 0.529]$; with $N = 125$ it chose
    column 1 and (16) gives $[0.0045, 0.306, 0.595]$; averaging columns 1 and 2 gives
    $[0.021, 0.021, 1.77]$. The corrected bias behaves the same way. (These numbers are from
-   HiGHS. Since ddma's own exact simplex replaced it as the default solver (2026-12-10,
-   below), the paper-bias run at $N = 125$ gives the same $\eta^*$, while the corrected
+   HiGHS. Since ddma's own simplex method replaced it as the default solver (2026-12-10,
+   above, under Complexity), the paper-bias run at $N = 125$ gives the same $\eta^*$, while the corrected
    run splits differently: column 2 in 4 of 24 pairs, $\eta^* = [0.0156, 0.0452, 1.15]$,
    against $[0.0058, 0.296, 0.473]$ with HiGHS. The grid of (16) depends on the solver,
    as said under Known issues.) None is near the
