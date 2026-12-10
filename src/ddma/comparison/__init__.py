@@ -54,6 +54,7 @@ from . import (  # noqa: F401
     _linear_symbolic,
     _mixed_monotone,
     _multilayer,
+    _pwa_control,
     _reach_growth,
     _reach_methods,
     _reach_tools,
