@@ -42,7 +42,7 @@ from #40 on with its item.
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
 | M2 External methods, deterministic | 15 of 22 items done (M2.1, M2.3, M2.6 to M2.17, M2.22); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5), wave 7 | waves 1 to 4, 7 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
-| M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) and the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)); next: polytopes (M3.1b), then wave 5 | wave 4 (partition core), wave 5 |
+| M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | not started | wave 6 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
@@ -112,7 +112,7 @@ join the wave whose machinery they need.
 | 4 Scaling | 26 | Hsu et al. 2018, multi-layered | M2.15 | done |
 | 4 Scaling | 14 | Weber, Rungger, Reissig 2017, cell shapes | M2.16 | done |
 | 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
-| 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | planned |
+| 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | done |
 | 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | planned |
 | 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | planned |
 | 5 Linear, PWA, DAE | 23 | Tabuada, Pappas 2006 | M3.4 | planned |
@@ -346,7 +346,7 @@ time, when a reproduction needs them.
 |---|---|---|---|
 | M3.1 | **Set protocol** with two instances, boxes and zonotopes, on the core set protocol of M1.1 (`contains` only, with optional capabilities); a box hull is one such capability, used by the existing kernels where a set has it, not a requirement on every set. | Box results unchanged; zonotope operations tested against exact cases. | in progress: `Zonotope` in the core with a box-meeting test [#88](https://github.com/anas-makdesi/ddma/pull/88) (tested against linear programs); left: MATLAB |
 | M3.2 | **Second partition**: a non-uniform or adaptive partition on the partition protocol of M1.3 (`ddma.core.Partition`); the cell-membership witness, `FiniteSystem` and `SymbolicAbstraction` then use the protocol instead of `RectangularPartition`. | The partition-optimization results (Makdesi and Zamani, CCTA 2026) reproduced through it. | in progress: core part [#97](https://github.com/anas-makdesi/ddma/pull/97) (`AdaptiveBoxPartition`, `PartitionHierarchy` for the layers of Hsu et al.); left: grid abstractions over any box-cell partition, the CCTA reproduction. Wave 4 (M2.15 to M2.17) builds on it |
-| M3.1b | **Polytopes** as a third set instance (intersection, affine image, both representations), on the set protocol of M3.1; needed by wave 5. | Polytope operations tested against exact cases; box and zonotope results unchanged. | planned |
+| M3.1b | **Polytopes** as a third set instance (intersection, affine image, both representations), on the set protocol of M3.1; needed by wave 5. | Polytope operations tested against exact cases; box and zonotope results unchanged. | done [#120](https://github.com/anas-makdesi/ddma/pull/120) (H- and V-representations, lower-dimensional and unbounded sets, the operations of [the sets guide](guides/sets.md)); left: strict inequalities, MATLAB |
 | M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. | planned |
 | M3.4 | **Tabuada, Pappas (TAC 2006)**: finite bisimulation quotients of controllable linear systems. Wave 5, #23. | Paper results reproduced; compared with M2.11 on linear benchmarks. | planned |
 | M3.5 | **Kloetzer, Belta (TAC 2008)**: polytopic partitions and control to facets for affine systems. Wave 5, #24. | Paper results reproduced; relation stated from the full text. | planned |
@@ -462,6 +462,7 @@ linked in the M0 and M1 tables.
 | [#94](https://github.com/anas-makdesi/ddma/pull/94) | M2.13 |
 | [#96](https://github.com/anas-makdesi/ddma/pull/96) | M2.14 |
 | [#97](https://github.com/anas-makdesi/ddma/pull/97) | M3.2 |
+| [#120](https://github.com/anas-makdesi/ddma/pull/120) | M3.1b |
 | [#98](https://github.com/anas-makdesi/ddma/pull/98) | M5.9 |
 | [#99](https://github.com/anas-makdesi/ddma/pull/99) | M2.15 |
 | [#100](https://github.com/anas-makdesi/ddma/pull/100) | M2.16 |
