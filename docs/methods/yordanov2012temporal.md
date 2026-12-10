@@ -47,7 +47,7 @@ The control transition system $T_c$ has the regions as states. With $P_l = A_l X
 
 - **Inputs that stay in $X$** (Prop. 9.1): $\Sigma^l = \{u \in U : B_l u \in X \ominus
   P_l\}$, computed as a Pontryagin difference, a pre-image under $B_l$ and an intersection
-  (the book's vertex form (9.10) is the same set).
+  (the book's vertex form (9.6) is the same set).
 - **Inputs that may lead into $X_{l'}$** (Prop. 9.2): $U^{X_l \to X_{l'}} = \{u : B_l u \in
   X_{l'} \oplus (-P_l)\}$ (the hull (9.13) of vertex differences is this Minkowski sum).
 - **Inputs that lead exactly into the set of regions $C$** (Prop. 9.3, (9.16)):
@@ -78,9 +78,12 @@ $v_u$ of the input set. ddma uses only that "if" direction, by the separating-hy
 (maximise $t$ subject to $a^\top z \ge t$ on all those points, $\lVert a \rVert_\infty \le
 1$), with a margin $t > \delta_0$ so that the closed set used is stuttering too (R-0048
 step 3, which also bounds how long a trajectory can stay). When the whole region is not
-stuttering, Prop. 9.6 gives stuttering subsets $\hat U_l^C = \{u \in U_l^C : a^\top(B_l u
-+ (A_l - I)v_x + c_l) > 0\ \forall v_x\}$ for a direction $a$. The book suggests sampling
-directions uniformly; ddma tries `n_directions` (default 32) evenly spaced directions in
+stuttering, Prop. 9.6 proposes the subsets $\hat U_l^C = \{u \in U_l^C : a^\top(B_l u
++ (A_l - I)v_x + c_l) > 0\ \forall v_x\}$ for a direction $a$; as stated, with a strict
+inequality and no margin, such a set need not be stuttering (Known issues, item 9). ddma
+uses Prop. 9.6 with its margin, $\ge \delta$ instead of $> 0$ (R-0048 step 3). The book
+gives no rule for choosing $a$ (Ch. 8, Prop. 8.3, samples parameters by "uniform sampling";
+nothing similar is said in Ch. 9); ddma tries `n_directions` (default 32) evenly spaced directions in
 the plane (seeded random unit vectors in higher dimension) plus the LP direction at the
 region's centre input, and keeps the subset with the largest Chebyshev radius when it
 exceeds $\varepsilon$.
@@ -90,8 +93,8 @@ exceeds $\varepsilon$.
 The specification is a deterministic automaton ({class}`ddma.core.Automaton`, any
 Emerson-Lei acceptance with positional strategies: Büchi, co-Büchi, Rabin, parity) reading
 the word of regions; propositions are sets of regions. The book translates the LTL formula
-to a Rabin automaton and solves a Rabin game on the product with $T_c$ (Alg. 13 with the
-modified attractors of Defs. 9.3-9.4 for stuttering inputs). ddma:
+to a Rabin automaton and solves a Rabin game on the product with $T_c$ (Algs. 10-11, with
+the modified attractors of Defs. 9.3-9.4 for stuttering inputs). ddma:
 
 - builds the product game (controller picks an abstract input, environment a successor in
   its $C$; the automaton reads the region; a missing automaton edge loses for the
@@ -121,8 +124,9 @@ under input perturbations below $\varepsilon$. Status:
   Props. 9.1-9.3 and (9.4), on ddma's closed-set computation (R-0048 step 1, elementary);
 - **new, unproven (R-0048)** when stuttering inputs are used (ddma's margin and game
   encoding, steps 3-4) or $W \ne \{0\}$ (step 2). The steps are elementary and written out
-  on the register page, and were checked by ddma's math review, but they have no published
-  proof.
+  on the register page; an independent math review of this pull request found no gap in
+  steps 2-4 (its findings on step 1 and on this page are fixed), but they have no
+  published proof.
 
 Assumptions carried by the guarantee: no state on a region boundary (the book's assumption);
 linear programs and hulls in floating point, not certified (sets are not outward-rounded).
@@ -178,19 +182,20 @@ entries yet (the book's tanks and toggle switch are candidates, handoff).
 
 ## Known issues in the source
 
-Logged in `literature-errata.md` (entries for this page):
+Logged in `literature-errata.md` (entries 107-116):
 
 1. **Example 9.2, winning set with stuttering (suspected error).** The book reports a
    strategy from every region except 49. In region 49 (the top corner, both tanks between
    0.6 and 0.7) the only input that keeps the whole region in $X$ is $u = 0$:
    $\Sigma^{49} = \{0\}$ (any inflow pushes the corner $(0.7, 0.7)$ out), so no input region
-   has Chebyshev radius above $\varepsilon$ and Alg. 17 line 13 removes the region, and from regions 45-48 every input may lead
-   into 49 (example: from $(0.599, 0.699)$ in region 48 with $u = 0$ the successor is
-   $(0.616, 0.656)$, in region 49), so they are removed too. The book's result is
-   inconsistent with its own line 13 unless the example data differ from the printed ones.
+   has Chebyshev radius above $\varepsilon$ and Alg. 17 line 13 removes the region. Every
+   input of region 48 may lead into 49 (example: from $(0.599, 0.699)$ with $u = 0$ the
+   successor is $(0.616, 0.656)$, in region 49), so 48 goes too, and then 47, 46 and 45
+   recursively through the regions already removed. The book's result is inconsistent
+   with its own line 13 unless the example data differ from the printed ones.
    Not checked against the TAC paper or the authors' tool (conPAS2).
-2. **Example 9.2 without stuttering.** The book reports regions 29-48; ddma finds the larger
-   set 10-14, 16-44. ddma's set is checked by simulation (68 runs, 0 violations), so the
+2. **Example 9.2 without stuttering.** The book reports regions 29-48; ddma finds a
+   different set, 10-14, 16-44 (more regions, but without 45-48, see item 1). ddma's set is checked by simulation (68 runs, 0 violations), so the
    difference is not unsoundness in ddma, but its cause is not found (possibly a different
    $\varepsilon$ handling, or the book's Remark 9.1 reduction across kinds).
 3. **Toggle switch thresholds not printed** (Examples 9.3-9.4). ddma infers them (script
@@ -202,15 +207,27 @@ Logged in `literature-errata.md` (entries for this page):
    region's boundary (minor; ddma uses only the "if" direction).
 6. **(9.15)-(9.16)** do not intersect with $\Sigma^l$, so read literally $U_l^C$ contains
    inputs that leave $X$; Alg. 17 implies the intersection (minor; ddma intersects).
-7. **Proof of Prop. 9.2:** the index sums over $\lambda$ and $\mu$ are swapped (typo, minor).
-8. The direction sampling of Prop. 9.6 ("uniform sampling of rotation groups") is not
-   specified further; ddma's choice is stated above.
+7. **Proof of Prop. 9.2:** the upper limits of the sums over $\lambda$ and $\mu$ are
+   swapped (typo, minor).
+8. **Prop. 9.6 gives no rule for the direction $a$**; ddma's choice is stated above
+   (minor).
+9. **Prop. 9.6 is false as stated (MAJOR for the statement, not for ddma).** With the strict
+   inequality and no margin, $\hat U_l^C$ need not be stuttering: for $X_l = (0, 1)$,
+   $x^+ = x + u$, $a = 1$, $\hat U_l^C = \{u > 0\}$ and the inputs $u(i) = 0.1 \cdot
+   2^{-i}$ keep the state in $X_l$ forever. The proof's step "$0 \notin$ hull of the
+   vertex combinations" fails because the closure's vertices lie on $a^\top z = 0$. With a
+   uniform margin $\delta > 0$ (ddma, R-0048 step 3), or with inputs restricted to a
+   compact subset as the $\varepsilon$-robust centres are, it holds.
+10. **Def. 9.2** reads "$k > 1$" where $k \ge 1$ is meant, and Prop. 9.6 writes
+    "$- c_l$" for "$- a^\top c_l$" (typos, minor).
 
 ## Deviations from the source
 
 - Closed regions and input sets instead of open ones (R-0048 step 1).
 - All $U_l^C$ by splitting $\Sigma^l$ instead of enumerating subsets $C$ (same sets).
-- Stuttering only through the margin test (Prop. 9.5 "if") and the game encoding instead of
-  modified attractors (R-0048 steps 3-4).
+- Stuttering only through the margin test (Prop. 9.5 "if", Prop. 9.6 with a margin) and the
+  game encoding instead of modified attractors (R-0048 steps 3-4).
+- Every non-empty target region splits $\Sigma^l$, also one reached only through a thin
+  set of inputs; only pieces without interior are dropped.
 - Optional additive disturbance (R-0048 step 2).
 - Hand-written deterministic automata instead of an LTL translator.

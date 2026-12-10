@@ -45,6 +45,9 @@ def _applies(b):
         return f"polygon clipping path only (at most {MAX_N_X} states and {MAX_N_U} inputs)"
     if sysm.E is not None and np.any(sysm.E) and _support(sysm) is None:
         return "needs the disturbance as a box"
+    X = b.sets.get("X")
+    if not isinstance(X, Box) or not np.all(np.isfinite(X.lo)) or not np.all(np.isfinite(X.hi)):
+        return "needs a bounded state box X (the domain of the regions)"
     U = b.sets.get("U")
     if not isinstance(U, Box) or not np.all(np.isfinite(U.lo)) or not np.all(np.isfinite(U.hi)):
         return "needs a bounded input box U"

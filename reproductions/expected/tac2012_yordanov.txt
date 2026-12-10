@@ -13,8 +13,8 @@ Example 9.2, two tanks, eps = 5e-6, G(phi1 -> F phi2)  [abstraction <t>]
   winning regions without stuttering: 10-14, 16-44
     book: 29-48
   closed loop: 68 runs of 400 steps (inputs perturbed within eps), 0 violations
-  region 49 is blocking (no input keeps it in X), and from 45-48 every input may
-  lead towards it (removed by Alg. 17 line 13): see literature errata
+  region 49 is blocking (only u = 0 keeps it in X), every input of 48 may lead
+  into it, and 47, 46, 45 follow recursively (Alg. 17 line 13): see literature errata
 
 Toggle switch (Examples 9.3, 9.4), eps = 0.05  [abstraction <t>]
   input regions: 887 non-empty, 612 with radius > eps, 257 kept (40 deterministic, 113 stuttering; 227 stuttering subsets added); regions kept 36

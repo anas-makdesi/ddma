@@ -202,16 +202,18 @@ def example_9_2(rng, fig=None):
         print(f"    book: {book}")
 
         def ok(L):
-            pend = np.flatnonzero(np.isin(L, range(1, 8)))
-            if pend.size == 0:
-                return True
-            return bool(np.any(L[pend[-1] :] >= 29)) or pend[-1] > len(L) - 100
+            # G(phi1 -> F phi2) on a finite run: the first phi1 visit after the last phi2
+            # visit must be recent (the last 100 steps), else phi2 was not reached in time
+            hit = np.flatnonzero(L >= 29)
+            start = hit[-1] + 1 if hit.size else 0
+            pend = np.flatnonzero(np.isin(L[start:], range(1, 8)))
+            return pend.size == 0 or start + pend[0] > len(L) - 100
 
         print(check_runs(C, labels, ok, rng))
         if st and fig is not None:
             fig["tank"] = (S, labels, C, C.simulate([0.05, 0.05], 300, rng)[0])
-    print("  region 49 is blocking (no input keeps it in X), and from 45-48 every input may")
-    print("  lead towards it (removed by Alg. 17 line 13): see literature errata")
+    print("  region 49 is blocking (only u = 0 keeps it in X), every input of 48 may lead")
+    print("  into it, and 47, 46, 45 follow recursively (Alg. 17 line 13): see literature errata")
 
 
 def example_9_3_9_4(rng, fig=None):

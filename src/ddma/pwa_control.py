@@ -25,10 +25,12 @@ regions. At region :math:`l`, the inputs that keep the whole region in :math:`X`
 :math:`U^{X_l \\to X_{l'}} = \\{u : B_l u \\in X_{l'} \\oplus (-(A_l X_l + c_l \\oplus
 W))\\}` (Prop. 9.2, the hull of the vertex differences (9.13) is this Minkowski sum), and
 the inputs that lead exactly into the set of regions :math:`C` are
-:math:`U_l^C = \\bigcap_{l' \\in C} U^{X_l \\to X_{l'}} \\setminus \\bigcup_{l' \\notin C}
-U^{X_l \\to X_{l'}}` (Prop. 9.3, (9.16)), a finite union of polytopes. ddma computes all
+:math:`U_l^C = \\Sigma^l \\cap \\bigcap_{l' \\in C} U^{X_l \\to X_{l'}} \\setminus
+\\bigcup_{l' \\notin C} U^{X_l \\to X_{l'}}` (Prop. 9.3, (9.16); the book's formula omits
+:math:`\\Sigma^l`, which Alg. 17 implies), a finite union of polytopes. ddma computes all
 non-empty :math:`U_l^C` at once by splitting :math:`\\Sigma^l` along each
-:math:`U^{X_l \\to X_{l'}}` in turn (pieces with no interior are dropped), instead of
+non-empty :math:`U^{X_l \\to X_{l'}} \\cap \\Sigma^l` in turn, however thin (pieces with no
+interior are dropped), instead of
 enumerating the subsets :math:`C` of Alg. 17 line 5; both give the same non-empty sets.
 An input region enters the abstraction when the largest Chebyshev ball of one of its pieces
 has radius :math:`r > \\varepsilon` (Alg. 17 line 7; Def. A.9); its abstract input is that
@@ -42,15 +44,17 @@ set contains that of another input of the same kind (stuttering or not) is dropp
 when no input sequence from it keeps the state in :math:`X_l` forever; it is recognised
 when :math:`0 \\notin \\operatorname{hull}\\{(A_l - I)v_x + B_l v_u + c_l [+ v_w]\\}`
 (Prop. 9.5, "if" direction; ddma solves the separating-hyperplane LP: maximize :math:`t`
-with :math:`a^\\top z \\ge t` on all those points, :math:`\\|a\\|_\\infty \\le 1`, stuttering
-when :math:`t > 0`). Otherwise a stuttering subset
+with :math:`a^\\top z \\ge t` on all those points, :math:`\\|a\\|_\\infty \\le 1`; the
+margin :math:`\\min_z a^\\top z` is recomputed for the LP's :math:`a`, stuttering when it
+exceeds :math:`10^{-9}` times the region's scale). Otherwise a stuttering subset
 :math:`\\hat U_l^C = \\{u \\in U_l^C : a^\\top(B_l u + (A_l - I)v + c_l [+ v_w]) > 0\\
-\\forall v\\}` (Prop. 9.6) is tried for several directions :math:`a` ("uniform sampling" of
-directions, as the TAC paper suggests; ddma uses evenly spaced directions in the plane and
+\\forall v\\}` (Prop. 9.6) is tried for several directions :math:`a` (the book gives no rule
+for choosing them; ddma uses evenly spaced directions in the plane and
 seeded random unit vectors otherwise, plus the LP direction at the region's centre input),
 and the one with the largest Chebyshev radius enters as an extra stuttering input when its
 radius exceeds :math:`\\varepsilon`. ddma asks :math:`a^\\top z \\ge \\delta` with a small
-:math:`\\delta > 0` so that the closed set used is stuttering too [elementary].
+:math:`\\delta > 0`: Prop. 9.6 with a strict inequality and no margin is false (the
+method page's Known issues), with the margin it holds [elementary, R-0048 step 3].
 
 **Synthesis** (:func:`synthesize`, Sec. 9.2 and 5.1). A deterministic automaton
 (:class:`ddma.core.Automaton`, any Emerson-Lei acceptance; e.g. a Rabin automaton of the LTL
@@ -111,7 +115,8 @@ class PWASystem:
     - ``U``: the input polytope (bounded, dimension m);
     - ``W``: the disturbance polytope (dimension n) or ``None`` (no disturbance);
     - ``domain``: the polytope :math:`X`; default: the hull of all region vertices, checked
-      to have the regions' total volume (so the union is convex).
+      to have the regions' total volume (so the union is convex). That check assumes, and
+      nothing checks, that the regions' interiors are disjoint (a precondition).
     """
 
     def __init__(self, regions, A, B, c=None, U=None, W=None, domain=None, names=None):
@@ -136,6 +141,8 @@ class PWASystem:
 
         self.A = per_region(A, (n, n), "A")
         Bm = np.asarray(B, float)
+        if Bm.ndim == 1:  # one input: a column
+            Bm = Bm.reshape(n, 1)
         m = Bm.shape[-1]
         self.B = per_region(Bm, (n, m), "B")
         self.c = per_region(np.zeros(n) if c is None else c, (n,), "c")
@@ -446,6 +453,7 @@ def _split_low(sig: Polytope, targets: dict, rmin: float):
     pieces = [(_verts(sig), frozenset())]
     for lp, S in targets.items():
         rows = list(zip(S.H, S.k))
+        rows += list(zip(S.H_eq, S.k_eq)) + list(zip(-S.H_eq, -S.k_eq))  # equalities
         nxt = []
         for V, C in pieces:
             inter = V
@@ -491,7 +499,8 @@ def _stutter_margin(sysm: PWASystem, l: int, vu: np.ndarray):
     )
     if res.status != 0:
         return -np.inf, np.zeros(n)
-    return float(res.x[-1]), res.x[:n]
+    a = res.x[:n]
+    return float((Z @ a).min()), a  # the margin re-checked on all points, not the LP's t
 
 
 def _directions(n: int, count: int, seed: int) -> np.ndarray:
@@ -517,18 +526,25 @@ def _stutter_subset(sysm: PWASystem, l: int, pieces: list, a: np.ndarray, delta:
     if sysm.W is not None:
         low += float((sysm.W.vertices() @ a).min())
     h = -(a @ sysm.B[l])
-    if np.allclose(h, 0):
+    if not np.any(h):
         return ([], None, 0.0) if low < delta else (pieces, None, None)
     half = Polytope(h[None, :], [low - delta])
     best = (None, 0.0)
     cut = []
     for P in pieces:
-        if P.dim <= 2 and _r_upper(_clip(_verts(P), h, low - delta)) <= best[1]:
-            continue  # cannot beat the best piece (upper bound of its inradius)
-        Q = P.intersection(half)
+        if P.dim <= 2:
+            V = _clip(_verts(P), h, low - delta)
+            if _r_upper(V) <= 0:
+                continue  # no interior left
+            Q = _to_polytope(V)
+            if _r_upper(V) <= best[1]:  # cannot beat the best piece: keep it, skip the LP
+                cut.append(Q)
+                continue
+        else:
+            Q = P.intersection(half)
         cc, r = _radius(Q)
         if r > 0:
-            cut.append(Q.minimal())
+            cut.append(Q if P.dim <= 2 else Q.minimal())
             if r > best[1]:
                 best = (cc, r)
     return cut, best[0], best[1]
@@ -574,8 +590,13 @@ def control_abstraction(
             if np.any(bh.lo > reach.hi + rmin) or np.any(bh.hi < reach.lo - rmin):
                 continue
             T = sysm.regions[lp].minkowski_sum(Pm).affine_preimage(sysm.B[l]).intersection(sig)
-            if _radius(T)[1] > rmin:
-                targets[lp] = T.minimal()
+            # every non-empty target splits (also a thin one: the pieces outside it are
+            # closed sets beyond its rows, so their robust inputs avoid it; R-0048 step 1)
+            if not T.is_empty():
+                try:
+                    targets[lp] = T.minimal()
+                except (TypeError, ValueError):  # numerical trouble: keep the raw rows
+                    targets[lp] = T
         groups: dict = {}
         for piece, C in _split(sig, targets, rmin):
             if not C:
@@ -727,7 +748,8 @@ class PWAController:
         """Prop. 9.4: the closed loop satisfies the automaton's specification from every
         state of a winning region; ``new_unproven`` with stuttering (ddma's game encoding)
         or a disturbance [elementary, R-0048]."""
-        new = self.stuttering or self.abstraction.system.W is not None
+        used = self.stuttering and any(q.stuttering for q in self.abstraction.inputs)
+        new = used or self.abstraction.system.W is not None
         return Guarantee(
             SpecificationSatisfied("automaton"),
             sources=(
@@ -740,7 +762,7 @@ class PWAController:
             note="LTL control of a PWA system through its control transition system"
             + (
                 "; stuttering through the Fin(change) game encoding [elementary, R-0048]"
-                if self.stuttering
+                if used
                 else ""
             ),
         )
