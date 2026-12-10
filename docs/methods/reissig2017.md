@@ -132,9 +132,91 @@ $e^{L\tau} = I + L\tau$).
 The gaps are not explained. Many successor boxes have faces exactly on the grid (inputs
 with $u_1 = 0$ or $u_2 = 0$), so whether touching cells count moves the totals by up to
 35 %; neither convention, nor a fourth-order Runge-Kutta solution instead of the exact
-one, matches both numbers. The source's conclusion (the patrol problem is solvable with
-$L(u)$, unsolvable with $\sup_u L$) is not yet checked: it needs periodic coordinates and a
-Büchi game in ddma (roadmap MS.6).
+one, matches both numbers. (These counts include the pairs whose box leaves the grid, with
+their overflow cells; the builder below disables those pairs, which gives other totals.)
+
+**Sec. IX-A, the patrol problem** (`reproductions/tac2017_reissig_patrol.py`, slow test
+`test_reissig_patrol_reproduction`; quick check `tac2017_reissig_patrol` in
+`check_numbers.py`). Specification (28): from $(0.4, 0.4, 0)$, never meet an obstacle and
+visit $A_{1,r1} = [0, 0.5]^2 \times \mathbb R$ and
+$A_{1,r2} = [9, 9.5] \times [0, 0.5] \times \mathbb R$ infinitely often. ddma builds the
+abstraction with {func}`ddma.symbolic.build_abstraction` and `periodic=(2,)` (Thm. VIII.7,
+below), on the source's 51 x 51 x 35 cells covering $[-0.1, 10.1]^2 \times [-\pi, \pi]$
+with the 49 inputs, and solves the game with {func}`ddma.generalized_buchi`, the source's
+fixed point $\nu Z.\bigcap_{i} \mu Y.\,(\mathrm{pre}(Y) \cup (A_{2,ri} \cap
+\mathrm{pre}(Z)))$ inside the safe cells (Sec. IX-A, after `bloem2012synthesis`, Sec. 3.2,
+Eq. (3)). $A_{2,a}$ = cells meeting an obstacle (closed cells; no transitions out of them),
+$A_{2,ri}$ = cells inside $A_{1,ri}$, $A_{2,0}$ = the one cell containing $(0.4, 0.4, 0)$.
+Times on the 4-core cloud container (NumPy, one process):
+
+| growth bound | source | ddma transitions | winning cells (of 65,345 safe) | start won | build / solve |
+|---|---|---|---|---|---|
+| $e^{L(u)\tau} r$ | 37,266,181, solvable (2.25 s / 0.54 s) | 37,080,782 (-0.5 %) | 65,114 | **yes** | 7 s / 11 s |
+| $e^{(\sup_u L)\tau} r$ | 43,288,873, unsolvable | 39,642,556 (-8.4 %) | **0** | **no** | 7 s / 10 s |
+
+**Reproduced:** the source's conclusion holds exactly: with $L(u)$ the problem is
+solvable (and from almost every safe cell), with $\sup_u L$ no cell is winning. A closed
+loop of the concrete sampled vehicle (exact solution, static quantizer with the angle
+taken modulo $2\pi$, first allowed input) from $(0.4, 0.4, 0)$ runs 600 steps without a
+sampled state in an obstacle and enters $A_{1,r1}$ twice and $A_{1,r2}$ once (Fig. 6
+shows one patrol round; ddma's figure: `--figure`). Here pairs whose box leaves
+$[-0.1, 10.1]^2$ are disabled instead of getting the source's overflow cells, which does
+not change the winning set: a cell with an overflow successor is never winning, because an
+overflow cell has every cell, obstacles included, as successor [elementary]. That
+convention is also why the transition counts differ from the recount above (+4.3 % /
+-3.7 % with overflow pairs, -0.5 % / -8.4 % without); the source's count lies between the
+two conventions for $L(u)$, so which pairs it counted is still not known.
+
+**Comparison with Anas's bounded-derivative abstraction** (`--compare`; thesis Sec. 3.1.2,
+{mod}`ddma.jacobian_image`: exact values of the sampled map at 3 points per axis of each
+cell, cones from Jacobian bounds of the map). The Jacobian bounds are those of the
+comparison harness (`vehicle_jacobian_bounds`: $|\partial x_i^+/\partial x_3| \le \tau c$,
+$c = |u_1| \sqrt{1 + \tan^2(u_2)/4}$), taken over all of $U = [-0.9, 0.9]^2$ or per input
+point:
+
+| abstraction | transitions | winning cells | start won | build |
+|---|---|---|---|---|
+| bounded derivatives, bounds over $U$ | 39,642,556 | 0 | no | 56 s |
+| bounded derivatives, bounds per input point | 37,837,832 | 65,114 | **yes** | 56 s |
+
+With bounds over $U$ the abstraction is the $\sup_u L$ one exactly (same rows), with bounds
+per input point it is the $L(u)$ one exactly on every pair both enable; the 757,050 extra
+transitions are the 49,000 pairs with $u_1 = 0$ (the vehicle stands still) in the 7,000
+boundary cells, which the growth-bound builder disables because it widens the radius by a
+relative $10^{-9}$ (box just outside the grid) while the box builder keeps them (these
+pairs touch the overflow cells in the source's convention, so they lose either way). On this
+vehicle the input dependence the source stresses is what Anas's method needs too: the
+per-input Jacobian bounds of the research ideas list solve the problem, global ones do not
+[observation on one example].
+
+**Periodic coordinates (Thm. VIII.7).** `periodic=(j, ...)` in
+{func}`ddma.symbolic.build_abstraction` and {func}`ddma.symbolic.build_box_abstraction`: the
+grid's extent on axis $j$ is the period $p_j$ and $f(x + p_j e_j, u) = f(x, u)$ is the
+caller's claim. A cell $\Omega$ stands for $\pi(\Omega) = \Omega + \mathbb Z p_j e_j$, a
+cell is a successor of a pair when one of its shifts meets the pair's box (condition (b) of
+Thm. VIII.7 with the box of Thm. VIII.4), and no pair is disabled along a periodic axis. The
+successor rows are stored exactly (`succ_ptr`/`succ_idx`, sorted; the index box is the whole
+axis when the cells wrap), so {func}`ddma.safety`, {func}`ddma.reach_avoid` and
+{func}`ddma.generalized_buchi` work unchanged; {meth}`~ddma.symbolic.GridAbstraction.cell_of`
+locates a concrete state after reducing it modulo the period (the quantizer of the
+refined controller). A test compares the rows with a brute-force search over shifts.
+
+**The game.** {func}`ddma.generalized_buchi` computes the inner least fixed points inside
+the current $Z$ (reach-avoid with avoid set $\neg Z$) instead of inside the safe set $S$.
+Same result [elementary]: every iterate contains the winning region $W$ (from a cell of $W$
+the winning strategy keeps the play in $W \subseteq Z$ and forces a visit of
+$A_{2,ri} \cap W \subseteq A_{2,ri} \cap \mathrm{pre}(Z)$, so the cell is in the
+attractor), and at the fixed point every inner set equals $Z$, so the controller below wins
+from every cell of $Z$. The controller keeps one memory value $i$ (the next target,
+`bloem2012synthesis`, Sec. 4.1): at a cell of $A_{2,ri} \cap \mathrm{pre}(Z)$ it applies an
+input whose successors stay in $Z$ and moves to target $i + 1$; elsewhere it applies the
+reach-avoid input towards that set (successors closer to it, inside $Z$). Every play stays in
+$Z \subseteq S$ and visits each target infinitely often. Refined with the quantizer it
+solves (28) on the sampled vehicle by Thm. VI.3 (the source's argument: $\Sigma_2$ is an
+abstract specification associated with $\Sigma_1$). Cross-checks in the tests: the same
+winning cells as the product game with a deterministic Büchi automaton
+({func}`ddma.omega_synthesis.synthesize_omega`) on a periodic 20 x 20 x 20 vehicle grid,
+and as box abstractions solved without stored rows.
 
 **Sec. IX-B, aircraft landing** (`reproductions/tac2017_reissig_aircraft.py`, tests
 `test_aircraft_reproduction_small_grid` and the slow `test_aircraft_reproduction_full`).
@@ -175,8 +257,8 @@ maintainer's computer.
 
 ## Not implemented yet
 
-- Periodic coordinates (Thm. VIII.7): the vehicle reproduction counts them in its own
-  script; the builder and the synthesis would need wrapped index boxes.
+- Periodic coordinates on non-uniform grids, in the compiled kernels (the periodic
+  abstraction stores exact rows, solved in NumPy) and in MATLAB.
 - Measurement errors (Sec. VI-B, Cor. VI.5) in the builder (the aircraft script counts with
   them).
 - Finer covers of a cell (the remark after Thm. VIII.4) and explicit unbounded overflow
@@ -187,4 +269,4 @@ maintainer's computer.
 ## Not yet reproduced
 
 Listed with the reason and what would unblock it in the "Not yet reproduced" table of the
-[reproduction report](../guides/reproduction.md): Sec. IX-A, the patrol problem (solvable with $L(u)$, not with $\sup_u L$; Fig. 6), which needs Büchi/GR(1) games and periodic coordinates (MS.6); Sec. IX-B, the aircraft's reach-avoid controller and the closed loop of Fig. 7 (synthesis on the full abstraction of about $9.5 \cdot 10^9$ transitions not attempted; a run on the maintainer's computer or a coarser grid would unblock it).
+[reproduction report](../guides/reproduction.md): Sec. IX-B, the aircraft's reach-avoid controller and the closed loop of Fig. 7 (synthesis on the full abstraction of about $9.5 \cdot 10^9$ transitions not attempted; a run on the maintainer's computer or a coarser grid would unblock it).

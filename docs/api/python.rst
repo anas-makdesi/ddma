@@ -555,6 +555,11 @@ Synthesis and closed loop
 
 .. autofunction:: reach_avoid
 
+.. autofunction:: generalized_buchi
+
+.. autoclass:: GeneralizedBuchiController
+   :members:
+
 .. autoclass:: Controller
    :special-members: __call__
 
