@@ -712,6 +712,15 @@ class CommonSafetyController:
         out[ok, 0] = np.argmax(self.allowed[q[ok]], axis=1) + 1
         return out
 
+    def safe_inputs(self, x):
+        """``(u, has)`` for all rows of ``x`` at once: :meth:`safe_input` and whether a
+        row has a related winning point (the comparison's batched check)."""
+        q = self.witness(x)
+        u = np.full((len(q), 1), np.nan)
+        has = q >= 0
+        u[has, 0] = np.argmax(self.allowed[q[has]], axis=1) + 1
+        return u, has
+
     def __call__(self, x):
         return self.safe_input(x)
 

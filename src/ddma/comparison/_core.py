@@ -684,6 +684,20 @@ class StaticController(Protocol):
 
 
 @runtime_checkable
+class BatchController(Protocol):
+    """Optional fast path of :class:`StaticController`: ``safe_inputs(x)`` gives the
+    certified inputs at all rows of ``x`` in one call, as ``(u, has)`` with ``u`` of shape
+    (len(x), n_u) and ``has`` a boolean per row (``False`` where :meth:`safe_input` would
+    give ``None`` or no input). Row ``i`` must equal ``safe_input(x[i])`` exactly where
+    ``has[i]``; the comparison then checks all states at once
+    (:func:`ddma.comparison.certified_inputs`)."""
+
+    def safe_inputs(self, x):
+        """``(u, has)`` for the rows of x."""
+        ...
+
+
+@runtime_checkable
 class ControllerProvider(Protocol):
     """Controller capability, general form (reserved; no task uses it yet):
     ``controller()`` returns a controller object that may carry its own state (e.g. the
