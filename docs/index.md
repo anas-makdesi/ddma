@@ -94,6 +94,7 @@ guides/games
 guides/monitor
 guides/performance
 guides/reproduction
+guides/sets
 guides/specifications
 guides/testing
 ```
