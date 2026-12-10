@@ -55,6 +55,7 @@ CHECKS = {
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
+    "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
     "tac2017_reissig_patrol_compare": (
         ["reproductions/tac2017_reissig_patrol.py", "--compare"],
         "full",

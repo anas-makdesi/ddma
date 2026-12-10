@@ -137,6 +137,7 @@ OK_RUNS = {
     "ddma.jacobian_image.safety": 6,
     "ddma.incremental_stability.safety": 1,
     "ddma.linear_symbolic.safety": 1,
+    "ddma.pwa_control.safety": 1,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,
     "ddma.jacobian_image.reach": 3,

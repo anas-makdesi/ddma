@@ -433,6 +433,27 @@ maximal controller input by input, for a monotone system and a lower-closed safe
    :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee
 .. autofunction:: ddma.lazy_monotone.lazy_monotone_safety
 
+Piecewise-affine control abstractions (``ddma.pwa_control``)
+------------------------------------------------------------
+
+Control transition systems of piecewise-affine systems with polytope regions, robust and
+stuttering inputs, and LTL control through a deterministic automaton (Yordanov et al. 2012,
+as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 9; R-0048); see
+:doc:`../methods/yordanov2012temporal`.
+
+.. automodule:: ddma.pwa_control
+   :no-members:
+
+.. autoclass:: ddma.pwa_control.PWASystem
+   :members: from_grid, n_regions, n_x, n_u, region_of, step, post_set
+.. autoclass:: ddma.pwa_control.ControlInput
+.. autoclass:: ddma.pwa_control.PWAControlAbstraction
+   :members: inputs_at, guarantee
+.. autofunction:: ddma.pwa_control.control_abstraction
+.. autoclass:: ddma.pwa_control.PWAController
+   :members: letter, start, input, simulate, guarantee
+.. autofunction:: ddma.pwa_control.synthesize
+
 Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
 ---------------------------------------------------------------------------------
 

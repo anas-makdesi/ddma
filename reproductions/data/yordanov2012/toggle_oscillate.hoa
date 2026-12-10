@@ -1,0 +1,16 @@
+HOA: v1
+name: "G(F phi1 & F phi2 & !(phi3 | phi4)), belta2017formal Example 9.4"
+States: 2
+Start: 0
+AP: 4 "phi1" "phi2" "phi3" "phi4"
+acc-name: Buchi
+Acceptance: 1 Inf(0)
+properties: trans-labels explicit-labels trans-acc deterministic
+--BODY--
+State: 0 "waiting for phi1"
+[0 & !2 & !3] 1
+[!0 & !2 & !3] 0
+State: 1 "waiting for phi2"
+[1 & !2 & !3] 0 {0}
+[!1 & !2 & !3] 1
+--END--

@@ -1,0 +1,34 @@
+Example 6.1 (1-D PWA, x(0) = 5): word 1 1 1 2 3 1 2 3 2 3 2
+  book: 1 1 1 2 3 1 2 3 2 3 2
+Example 6.2 (2-D PWA, x(0) = [7.7, 2.5]): word 3 1 1 1 2 Out x(5) = [0.5489, 1.2808]
+  book: 3 1 1 1 2 Out, x(5) = [0.5489, 1.2808]; which side of the cut lines is mode
+  1-4 is in Fig. 6.2a only: this assignment is the only one giving the book's word
+
+Example 9.2, two tanks, eps = 5e-6, G(phi1 -> F phi2)  [abstraction <t>]
+  input regions: 228 non-empty, 201 with radius > eps, 135 kept (0 deterministic, 59 stuttering; 11 stuttering subsets added); regions kept 44
+  one-step check: 6750 sampled (state, perturbed input) pairs, 0 outside C
+  winning regions with stuttering: 1-44
+    book: 1-48 (all except 49)
+  closed loop: 88 runs of 400 steps (inputs perturbed within eps), 0 violations
+  winning regions without stuttering: 10-14, 16-44
+    book: 29-48
+  closed loop: 68 runs of 400 steps (inputs perturbed within eps), 0 violations
+  region 49 is blocking (no input keeps it in X), and from 45-48 every input may
+  lead towards it (removed by Alg. 17 line 13): see literature errata
+
+Toggle switch (Examples 9.3, 9.4), eps = 0.05  [abstraction <t>]
+  input regions: 887 non-empty, 612 with radius > eps, 257 kept (40 deterministic, 113 stuttering; 227 stuttering subsets added); regions kept 36
+  book: 949 non-empty, 684 with radius > eps, 222 kept (42 deterministic, 109 stuttering)
+  one-step check: 12850 sampled (state, perturbed input) pairs, 0 outside C
+Example 9.3: F G phi1 & G !phi2 (phi1 = region 10, phi2 = regions 17-20)
+  regions without a strategy, with stuttering: 17-20
+    book: 13-20
+  closed loop: 64 runs of 600 steps (inputs perturbed within eps), 0 violations
+  regions without a strategy, without stuttering: 1-9, 11-36
+    book: all except 10
+Example 9.4: G(F phi1 & F phi2 & !(phi3 | phi4))
+  regions without a strategy, with stuttering: 1-4, 33-36
+    book: 1-4, 33-36
+  closed loop: 56 runs of 1000 steps (inputs perturbed within eps), 0 violations
+  regions without a strategy, without stuttering: 1-36
+    book: all

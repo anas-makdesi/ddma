@@ -1,0 +1,13 @@
+HOA: v1
+name: "F G phi1 & G !phi2, belta2017formal Example 9.3"
+States: 1
+Start: 0
+AP: 2 "phi1" "phi2"
+acc-name: co-Buchi
+Acceptance: 1 Fin(0)
+properties: trans-labels explicit-labels trans-acc deterministic
+--BODY--
+State: 0
+[0 & !1] 0
+[!0 & !1] 0 {0}
+--END--
