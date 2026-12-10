@@ -21,8 +21,8 @@ certified controlled invariant sets for safety specifications (volume fraction o
 set, one-step invariance check). Both only use capabilities of the result (``bounds``;
 ``contains`` and ``safe_input``), so a method with other sets, no partition or no relation
 fits; these capabilities are optional protocols (``BoxBounds``, ``Membership``,
-``StaticController``, with ``ValueSet`` and ``ControllerProvider`` reserved for general
-models and stateful controllers).
+``StaticController`` with its batched fast path ``BatchController``, with ``ValueSet``
+and ``ControllerProvider`` reserved for general models and stateful controllers).
 
 Ranking: every metric with a criterion family and an order is a *criterion*
 (``criteria()``; the families, ``families()``, and the criteria are open registries:
@@ -70,6 +70,7 @@ from ._core import (
     EVALUATION_PURPOSES,
     POINTWISE,
     PRESETS,
+    BatchController,
     BoxBounds,
     Budget,
     Citation,
@@ -146,6 +147,7 @@ from ._store import (
     register_execution_option,
     run_key,
 )
+from ._tasks import certified_inputs
 
 __all__ = [
     "Codec",
@@ -187,6 +189,8 @@ __all__ = [
     "MethodContext",
     "MethodView",
     "NotApplicable",
+    "BatchController",
+    "certified_inputs",
     "BoxBounds",
     "Budget",
     "ControllerProvider",

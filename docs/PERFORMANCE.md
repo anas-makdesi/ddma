@@ -170,6 +170,8 @@ Hot spots found:
 
 - the comparison asks most results for a safe input one state at a time (20,000 states
   per run): `ddma.linear_symbolic.safety` takes 2 s, its checking 83 s;
+  since PR 116 results with `safe_inputs` are checked for all states at once (quick preset,
+  one BLAS thread: checking 99.8 s to 23.6 s, this run 56 s to 6 s, metrics identical);
 - `ddma.symbolic.growth_bound` (Ajeleye et al. 2023): 14 of 20 s are spent inside HiGHS on
   8,000 linear programs with 2 unknowns each (start-up cost per program);
 - `ddma.approximate_bisimulation.k*` and `ddma.reduction.balanced_truncation.k*` repeat the
