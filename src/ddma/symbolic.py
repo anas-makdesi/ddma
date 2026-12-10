@@ -33,8 +33,8 @@ a union of boxes (a disturbance set made of several boxes) is allowed.
 
 Periodic coordinates (Thm. VIII.7, e.g. an angle) are an option of :func:`build_abstraction`
 (``periodic``). Not yet covered (see docs/methods/reissig2017.md): measurement errors
-(Sec. VI-B), finer covers of a cell (remark after Thm. VIII.4), periodic axes in
-:func:`build_box_abstraction`.
+(Sec. VI-B), finer covers of a cell (remark after Thm. VIII.4), periodic axes on
+non-uniform grids.
 """
 
 from __future__ import annotations
@@ -563,6 +563,27 @@ def _periodic_axes(periodic, n) -> np.ndarray:
     return mask
 
 
+def _cell_witness(Xp, per):
+    """The relation witness "x lies in the cell" (modulo the period on periodic axes)."""
+    from .core.relations import CellMembership, PeriodicCellMembership
+
+    if per.any():
+        return PeriodicCellMembership(Xp, tuple(int(j) for j in np.flatnonzero(per)))
+    return CellMembership(Xp)
+
+
+def _check_period(Xp, X_lo, X_hi, per):
+    """On a periodic axis the grid must cover exactly the box X (its extent is the
+    period); a centred grid or a larger partition would change the period."""
+    for j in np.flatnonzero(per):
+        tol = 1e-12 * (1 + abs(X_lo[j]) + abs(X_hi[j]))
+        if abs(Xp.lo[j] - X_lo[j]) > tol or abs(Xp.hi[j] - X_hi[j]) > tol:
+            raise ValueError(
+                f"periodic axis {j}: the grid must cover exactly X on that axis (its extent "
+                "is the period); do not centre it or pass a larger partition"
+            )
+
+
 def _wrapped_index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi, per):
     """:func:`_index_boxes` with periodic axes ``per`` (mask (n,)): on a periodic axis the
     grid covers one period and a box is taken modulo the period ([reissig2017feedback],
@@ -572,12 +593,19 @@ def _wrapped_index_boxes(blo, bhi, lo_g, widths, shape, X_lo, X_hi, per):
     length on a periodic axis) and the number of met cells (at most the axis length);
     ``first``/``last`` the index box (the whole axis when the met cells wrap around)."""
     enabled = np.all(np.where(per, True, (blo >= X_lo) & (bhi <= X_hi)), axis=-1)
-    tol = 1e-9 * widths
-    f = np.ceil((blo - lo_g - tol) / widths - 1).astype(np.int64)
-    g = np.floor((bhi - lo_g + tol) / widths).astype(np.int64)
     shape = np.asarray(shape, np.int64)
+    tol = 1e-9 * widths
+    # a box that is not finite or spans a whole period meets every cell of a periodic axis
+    full = ~np.isfinite(blo) | ~np.isfinite(bhi) | (bhi - blo >= shape * widths)
+    blo_s = np.where(full, lo_g, blo)
+    bhi_s = np.where(full, lo_g, bhi)
+    big = 4.0 * shape * widths  # keep the casts below in range on the other axes too
+    blo_s = np.clip(blo_s, lo_g - big, lo_g + big)
+    bhi_s = np.clip(bhi_s, lo_g - big, lo_g + big)
+    f = np.ceil((blo_s - lo_g - tol) / widths - 1).astype(np.int64)
+    g = np.floor((bhi_s - lo_g + tol) / widths).astype(np.int64)
     fc, gc = np.clip(f, 0, shape - 1), np.clip(g, 0, shape - 1)
-    count_p = np.minimum(g - f + 1, shape)
+    count_p = np.where(full, shape, np.minimum(g - f + 1, shape))
     start_p = np.where(count_p >= shape, 0, np.mod(f, shape))
     start = np.where(per, start_p, fc)
     count = np.where(per, count_p, np.maximum(gc - fc + 1, 0))
@@ -680,7 +708,9 @@ def build_abstraction(
       ``dim``); ``cells``: cells per axis; ``centred``: see :func:`grid_partition` (one
       bool, or one per axis).
     - ``periodic``: indices of axes in which the dynamics are periodic (for example an
-      angle); the grid's extent on such an axis is the period. A cell then stands for its
+      angle): the caller claims :math:`f(x + p_j e_j, u) = f(x, u)` with :math:`p_j` the
+      grid's extent on that axis, which must equal ``X`` there (no centring on that axis).
+      A cell then stands for its
       shifted copies, a cell is a successor when one of its copies meets the box, no pair
       is disabled along such an axis, and the exact successor rows are stored
       (``succ_ptr``/``succ_idx``) ([reissig2017feedback], Thm. VIII.7). Locate concrete
@@ -708,7 +738,7 @@ def build_abstraction(
     growth bound absorbs: the guarantee does not account for integration error.
     """
     from . import FinitePointPartition
-    from .core.relations import CellInputs, CellMembership, Relation
+    from .core.relations import CellInputs, Relation
 
     if not callable(step) and hasattr(step, "state_space"):  # a system record
         _check_system(step)
@@ -720,6 +750,7 @@ def build_abstraction(
         w_center = np.zeros(int(system.n_w))  # the record's disturbance dimension
     Xp = grid_partition(X, cells, centred)
     per = _periodic_axes(periodic, n)
+    _check_period(Xp, np.asarray(X.lo, float), np.asarray(X.hi, float), per)
     lo_g = np.array([e[0] for e in Xp.edges])
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
@@ -776,7 +807,7 @@ def build_abstraction(
         "feedback_refinement",
         "concrete",
         None,
-        witness=CellMembership(Xp),
+        witness=_cell_witness(Xp, per),
         interface=CellInputs(Up),
     )
     out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
@@ -910,7 +941,7 @@ def build_box_abstraction(
     (see :class:`GridAbstraction`).
     """
     from . import FinitePointPartition, RectangularPartition
-    from .core.relations import CellInputs, CellMembership, Relation
+    from .core.relations import CellInputs, Relation
 
     _check_system(system)
     n = int(np.asarray(X.lo).size)
@@ -945,6 +976,7 @@ def build_box_abstraction(
     last = np.zeros((n_q, n_p, n), np.int32)
     parts_first = parts_last = None
     per = _periodic_axes(periodic, n)
+    _check_period(Xp, X_lo, X_hi, per)
     if per.any():
         if assume_invariant:
             raise ValueError("periodic axes and assume_invariant exclude each other")
@@ -1026,7 +1058,7 @@ def build_box_abstraction(
         "feedback_refinement",
         "concrete",
         None,
-        witness=CellMembership(Xp),
+        witness=_cell_witness(Xp, per),
         interface=CellInputs(Up),
     )
     if note is None:
@@ -1061,10 +1093,11 @@ def build_box_abstraction(
     out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
     if per.any():
         _attach_rows(out, start, count, per)
-        out._note = _periodic_note(out).replace(
+        out._note = (note + "; " if note else "") + _periodic_note(out).replace(
             "The growth bound must hold for the sampled system the centre successors come "
             "from (exact solutions, or an integration error the growth bound absorbs)",
-            "box_image must contain every successor of every state of the cell",
+            "box_image must contain every successor of every state of the cell, and the "
+            "map must commute with the period: F(x + p, u) is F(x, u) + p",
         )
         out._sources = tuple(out._sources or (FRR_SOURCE,)) + (PERIODIC_SOURCE,)
     return _with_record(out, system, method_name)

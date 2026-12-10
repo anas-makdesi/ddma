@@ -109,6 +109,20 @@ def _box_all_in(abs_: SymbolicAbstraction, W: np.ndarray, backend: str = "auto")
     return good
 
 
+def _cells_of(abs_, x) -> np.ndarray:
+    """Flat cell index of each row of ``x`` (-1 outside the grid), with periodic
+    coordinates reduced modulo their period when the abstraction has periodic axes."""
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    if getattr(abs_, "periodic", ()) and hasattr(abs_, "cell_of"):
+        return np.asarray(abs_.cell_of(x), np.int64)
+    X = abs_.X
+    q = np.full(len(x), -1, np.int64)
+    inside = np.flatnonzero(np.asarray(X.contains(x), bool))
+    if inside.size:
+        q[inside] = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+    return q
+
+
 def _first_true(row) -> int:
     """Index of the first True of a boolean row, -1 if none."""
     nz = np.flatnonzero(row)
@@ -164,12 +178,12 @@ class Controller:
         return self.domain.reshape(self.abstraction.X.shape)
 
     def input_cells(self, x) -> np.ndarray:
-        """Allowed input-cell indices at the concrete state x (empty outside the domain)."""
-        X = self.abstraction.X
-        x = np.atleast_2d(x)
-        if not X.contains(x)[0]:
+        """Allowed input-cell indices at the concrete state x (empty outside the domain).
+        Periodic coordinates (:attr:`ddma.symbolic.GridAbstraction.periodic`) are reduced
+        modulo their period first."""
+        q = int(_cells_of(self.abstraction, x)[0])
+        if q < 0:
             return np.array([], dtype=np.intp)
-        q = np.ravel_multi_index(tuple(X.locate(x)[0]), X.shape)
         return np.flatnonzero(self.allowed_row(q))
 
     def __call__(self, x, pick: str = "center", rng: Optional[np.random.Generator] = None):
@@ -199,12 +213,12 @@ class Controller:
         ``(u, has)``, ``u`` (len(x), m) the centre of the first allowed input cell and
         ``has`` whether the row lies in the domain with an allowed cell (``u`` is NaN
         where not). Row ``i`` equals ``self(x[i])`` where ``has[i]``."""
-        X = self.abstraction.X
         x = np.atleast_2d(np.asarray(x, dtype=float))
         p = np.full(len(x), -1, np.intp)
-        inside = np.flatnonzero(np.asarray(X.contains(x), bool))
+        q_all = _cells_of(self.abstraction, x)
+        inside = np.flatnonzero(q_all >= 0)
         if inside.size:
-            q = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+            q = q_all[inside]
             if self.allowed is not None:
                 rows = self.allowed[q]
                 p[inside] = np.where(rows.any(axis=1), rows.argmax(axis=1), -1)
@@ -626,9 +640,11 @@ class GeneralizedBuchiController:
 
     def step(self, q: int, mode: int):
         """``(inputs, next_mode)``: the allowed input indices at cell ``q`` in ``mode``
-        (empty outside the domain) and the memory value for the next step."""
+        (empty outside the domain, and for ``q < 0``, a state outside the grid as
+        :meth:`ddma.symbolic.GridAbstraction.cell_of` reports it) and the memory value for
+        the next step."""
         q, mode = int(q), int(mode)
-        if not self.domain[q]:
+        if q < 0 or not self.domain[q]:
             return np.zeros(0, np.intp), mode
         if self.goal[mode, q]:
             return np.flatnonzero(self.stay[q]), (mode + 1) % self.n_goals
@@ -654,9 +670,9 @@ def generalized_buchi(
     (\\mathrm{pre}(Y) \\cup (A_i \\cap \\mathrm{pre}(Z)))`, with
     :math:`\\mathrm{pre}(Y)` the cells with an enabled input whose successors all lie in
     :math:`Y` (enabled pairs have successors). This is the formula of
-    [reissig2017feedback], Sec. IX-A, the GR(1) fixed point of `bloem2012synthesis`,
-    Sec. 3.2, Eq. (3), with the single environment assumption "true" (its innermost greatest
-    fixed point then adds nothing [elementary]). Here each inner least fixed point is
+    [reissig2017feedback], Sec. IX-A, which the source obtains from the GR(1) fixed point
+    of `bloem2012synthesis`, Sec. 3.2, Eq. (3) (there in vector form, with Bloem's
+    predecessor operator). Here each inner least fixed point is
     :func:`reach_avoid` with target :math:`S \\cap A_i \\cap Z \\cap \\mathrm{pre}(Z)`
     and avoid set :math:`\\neg Z` (inner sets kept inside the current :math:`Z`, which
     gives the same greatest fixed point [elementary; argument on the reissig2017 method
@@ -733,13 +749,12 @@ def simulate(
     Returns (states (T+1, n), inputs (T, nu)).
     """
     rng = np.random.default_rng() if rng is None else rng
-    X = controller.abstraction.X
     xs, us = [np.asarray(x0, dtype=float)], []
     for _ in range(n_steps):
         x = xs[-1]
-        if stop_in is not None and X.contains(x[None])[0]:
-            q = np.ravel_multi_index(tuple(X.locate(x[None])[0]), X.shape)
-            if stop_in[q]:
+        if stop_in is not None:
+            q = int(_cells_of(controller.abstraction, x)[0])
+            if q >= 0 and stop_in[q]:
                 break
         if nominal is not None:
             u = controller.filter(x, nominal(x))

@@ -98,6 +98,54 @@ def test_periodic_growth_bound_builder_and_wrap():
     assert a.cell_of(np.array([[2.0, 0.0]])).tolist() == [-1]
 
 
+def test_periodic_unbounded_box_meets_the_whole_axis():
+    X = Box([0.0, -np.pi], [3.0, np.pi])
+
+    def img(lo, hi, u):
+        ylo, yhi = lo.copy(), hi.copy()
+        ylo[:, 1], yhi[:, 1] = -np.inf if u[0, 0] == 0 else lo[:, 1], np.inf
+        if u[0, 0] == 2:  # finite but longer than a period
+            ylo[:, 1], yhi[:, 1] = lo[:, 1], lo[:, 1] + 3 * P
+        return ylo, yhi
+
+    a = build_box_abstraction(img, X, np.array([[0.0], [1.0], [2.0]]), [2, 6], periodic=(1,))
+    for q in range(a.n_states):
+        for p in range(3):
+            assert a.enabled[q, p]
+            angles = set(np.unravel_index(a.successor_cells(q, p), a.X.shape)[1].tolist())
+            assert angles == set(range(6))
+
+
+def test_periodic_relation_controller_and_note():
+    """The relation witness and the safety controller reduce angles modulo the period;
+    a caller's guarantee note is kept."""
+    from ddma.core.relations import PeriodicCellMembership
+
+    X = Box([0.0, -np.pi], [3.0, np.pi])
+
+    def turn(lo, hi, u):  # keep x1, turn by 2.5 u
+        d = np.array([0.0, 2.5]) * u[:, :1]
+        return lo + d, hi + d
+
+    a = build_box_abstraction(
+        turn, X, np.array([[0.0], [1.0]]), [6, 7], periodic=(1,), note="my note"
+    )
+    w = a.relation.witness
+    assert isinstance(w, PeriodicCellMembership) and w.axes == (1,)
+    x = np.array([1.2, 0.3 + 2 * P])
+    q = int(a.cell_of(x[None])[0])
+    assert w.abstract_state(x) == q and w.contains(x, q)
+    assert w.to_dict()["periodic_axes"] == [1]
+    assert a.guarantee.note.count("my note") == 1 and "periodic" in a.guarantee.note
+    c = safety(a, np.ones(a.n_states, bool))
+    assert c.domain.any()
+    lo, hi = a.X.cell_boxes(np.flatnonzero(c.domain)[:1])
+    x = (lo[0] + hi[0]) / 2 + np.array([0.0, -3 * P])  # a winning cell, three turns away
+    np.testing.assert_array_equal(c.input_cells(x), c.input_cells(a.wrap(x[None])[0]))
+    u, has = c.inputs_at(np.array([x, a.wrap(x[None])[0]]))
+    assert has.all() and np.array_equal(u[0], u[1])
+
+
 def test_periodic_refuses_bad_settings():
     X = Box([0.0, -np.pi], [3.0, np.pi])
     with pytest.raises(ValueError, match="not an axis"):
@@ -106,6 +154,22 @@ def test_periodic_refuses_bad_settings():
         build_box_abstraction(
             _shift_image, X, np.zeros((1, 1)), [3, 4], periodic=(1,), assume_invariant=True
         )
+    beta = LipschitzGrowthBound(np.zeros((2, 2)), 1.0)
+    with pytest.raises(ValueError, match="cover exactly X"):
+        build_abstraction(
+            lambda x, u, w: x, X, np.zeros((1, 1)), [3, 4], beta, centred=True, periodic=(1,)
+        )
+    # centring only the other axis is fine
+    a = build_abstraction(
+        lambda x, u, w: x,
+        X,
+        np.zeros((1, 1)),
+        [3, 4],
+        beta,
+        centred=[True, False],
+        periodic=(1,),
+    )
+    assert a.periodic == (1,)
 
 
 def test_grid_partition_centred_per_axis():
@@ -171,6 +235,7 @@ def test_generalized_buchi_on_a_ring():
     assert c1.domain.tolist() == [True, True, False, False, True, True, True, True]
     # the memory switches targets: run the strategy and check both are visited
     c = generalized_buchi(a, t)
+    assert c.step(-1, 0)[0].size == 0  # a state outside the grid gets no input
     q, mode, seen = 0, 0, set()
     for _ in range(40):
         ins, mode = c.step(q, mode)

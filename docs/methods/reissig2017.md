@@ -137,15 +137,23 @@ their overflow cells; the builder below disables those pairs, which gives other 
 
 **Sec. IX-A, the patrol problem** (`reproductions/tac2017_reissig_patrol.py`, slow test
 `test_reissig_patrol_reproduction`; quick check `tac2017_reissig_patrol` in
-`check_numbers.py`). Specification (28): from $(0.4, 0.4, 0)$, never meet an obstacle and
-visit $A_{1,r1} = [0, 0.5]^2 \times \mathbb R$ and
+`check_numbers.py`). Specification (28): from $(0.4, 0.4, 0)$, no sampled state in an obstacle (the obstacles
+are those of the SCOTS vehicle example, which match Fig. 6 by eye; the source does not
+print them), and the sampled states visit $A_{1,r1} = [0, 0.5]^2 \times \mathbb R$ and
 $A_{1,r2} = [9, 9.5] \times [0, 0.5] \times \mathbb R$ infinitely often. ddma builds the
 abstraction with {func}`ddma.symbolic.build_abstraction` and `periodic=(2,)` (Thm. VIII.7,
 below), on the source's 51 x 51 x 35 cells covering $[-0.1, 10.1]^2 \times [-\pi, \pi]$
 with the 49 inputs, and solves the game with {func}`ddma.generalized_buchi`, the source's
 fixed point $\nu Z.\bigcap_{i} \mu Y.\,(\mathrm{pre}(Y) \cup (A_{2,ri} \cap
-\mathrm{pre}(Z)))$ inside the safe cells (Sec. IX-A, after `bloem2012synthesis`, Sec. 3.2,
-Eq. (3)). $A_{2,a}$ = cells meeting an obstacle (closed cells; no transitions out of them),
+\mathrm{pre}(Z)))$ inside the safe cells (Sec. IX-A; the source obtains it from the GR(1)
+fixed point of `bloem2012synthesis`, Sec. 3.2, Eq. (3), which is stated in vector form
+$Z_1, \dots, Z_n$ with Bloem's own predecessor operator; that the scalar form is the
+special case is the source's statement, not checked further here). The growth bound uses
+$L_{13} = L_{23} = |u_1|\sqrt{\tan^2(u_2)/4 + 1}$; the printed formula reads
+$|u_1 \tan^2(u_2)/4 + 1|$, which is not zero at $u_1 = 0$ and is not a bound on
+$|\partial f_1/\partial x_3| = |u_1 \sin(\alpha + x_3)|/\cos\alpha \le |u_1|/\cos\alpha =
+|u_1|\sqrt{1 + \tan^2(u_2)/4}$; ddma reads it as this square root (a typesetting loss,
+our reading [elementary]). $A_{2,a}$ = cells meeting an obstacle (closed cells; no transitions out of them),
 $A_{2,ri}$ = cells inside $A_{1,ri}$, $A_{2,0}$ = the one cell containing $(0.4, 0.4, 0)$.
 Times on the 4-core cloud container (NumPy, one process):
 
@@ -154,15 +162,19 @@ Times on the 4-core cloud container (NumPy, one process):
 | $e^{L(u)\tau} r$ | 37,266,181, solvable (2.25 s / 0.54 s) | 37,080,782 (-0.5 %) | 65,114 | **yes** | 7 s / 11 s |
 | $e^{(\sup_u L)\tau} r$ | 43,288,873, unsolvable | 39,642,556 (-8.4 %) | **0** | **no** | 7 s / 10 s |
 
-**Reproduced:** the source's conclusion holds exactly: with $L(u)$ the problem is
-solvable (and from almost every safe cell), with $\sup_u L$ no cell is winning. A closed
+**Reproduced:** the source's conclusion holds (with the SCOTS obstacles): with $L(u)$
+the problem is solvable (and from almost every safe cell), with $\sup_u L$ no cell is winning. A closed
 loop of the concrete sampled vehicle (exact solution, static quantizer with the angle
 taken modulo $2\pi$, first allowed input) from $(0.4, 0.4, 0)$ runs 600 steps without a
 sampled state in an obstacle and enters $A_{1,r1}$ twice and $A_{1,r2}$ once (Fig. 6
 shows one patrol round; ddma's figure: `--figure`). Here pairs whose box leaves
 $[-0.1, 10.1]^2$ are disabled instead of getting the source's overflow cells, which does
-not change the winning set: a cell with an overflow successor is never winning, because an
-overflow cell has every cell, obstacles included, as successor [elementary]. That
+not change the winning set: the source's overflow cells have no transitions
+(Def. VIII.3 (iv)), so they lie in no $\mathrm{pre}(\cdot)$, no target and no fixed point
+iterate, and a pair with an overflow successor never helps a cell into $\mathrm{pre}(Y)$;
+dropping such pairs leaves every iterate unchanged [elementary]. (The growth-bound builder
+widens radii by a relative $10^{-9}$, so a box whose face lies on $x_j = \pm 10.1$, which
+meets the closed overflow cell in the source, is disabled too.) That
 convention is also why the transition counts differ from the recount above (+4.3 % /
 -3.7 % with overflow pairs, -0.5 % / -8.4 % without); the source's count lies between the
 two conventions for $L(u)$, so which pairs it counted is still not known.
@@ -179,12 +191,14 @@ point:
 | bounded derivatives, bounds over $U$ | 39,642,556 | 0 | no | 56 s |
 | bounded derivatives, bounds per input point | 37,837,832 | 65,114 | **yes** | 56 s |
 
-With bounds over $U$ the abstraction is the $\sup_u L$ one exactly (same rows), with bounds
-per input point it is the $L(u)$ one exactly on every pair both enable; the 757,050 extra
-transitions are the 49,000 pairs with $u_1 = 0$ (the vehicle stands still) in the 7,000
-boundary cells, which the growth-bound builder disables because it widens the radius by a
-relative $10^{-9}$ (box just outside the grid) while the box builder keeps them (these
-pairs touch the overflow cells in the source's convention, so they lose either way). On this
+Checked row by row (a one-off script, not in CI): with bounds over $U$ the abstraction
+has exactly the rows and enabled pairs of the $\sup_u L$ one; with bounds per input point
+it has exactly the rows of the $L(u)$ one on every pair both enable, plus 49,000 pairs that
+only the box builder enables: $u_1 = 0$ (the vehicle stands still) in the 7,000 cells on
+the grid's planar boundary, whose box equals the cell. The growth-bound builder widens radii
+by a relative $10^{-9}$ and so disables them; in the source's convention their box touches
+a closed overflow cell, so they never help (see above). They add 757,050 transitions out of
+safe cells and change no winning cell. On this
 vehicle the input dependence the source stresses is what Anas's method needs too: the
 per-input Jacobian bounds of the research ideas list solve the problem, global ones do not
 [observation on one example].
@@ -194,7 +208,14 @@ per-input Jacobian bounds of the research ideas list solve the problem, global o
 grid's extent on axis $j$ is the period $p_j$ and $f(x + p_j e_j, u) = f(x, u)$ is the
 caller's claim. A cell $\Omega$ stands for $\pi(\Omega) = \Omega + \mathbb Z p_j e_j$, a
 cell is a successor of a pair when one of its shifts meets the pair's box (condition (b) of
-Thm. VIII.7 with the box of Thm. VIII.4), and no pair is disabled along a periodic axis. The
+Thm. VIII.7 with the box of Thm. VIII.4), and no pair is disabled along a periodic axis. A
+box that is not finite or spans a whole period meets every cell of the axis. The grid must
+cover exactly $X$ on a periodic axis (no centring there), else ValueError. For
+{func}`~ddma.symbolic.build_box_abstraction` the caller also claims that the box images
+commute with the period ($F(x + p_j e_j, u) = F(x, u) + p_j e_j$, the discrete-time form of
+the hypothesis). The relation's witness is
+{class}`ddma.core.relations.PeriodicCellMembership`, and the controllers of
+{func}`ddma.safety` and {func}`ddma.reach_avoid` locate states modulo the period too. The
 successor rows are stored exactly (`succ_ptr`/`succ_idx`, sorted; the index box is the whole
 axis when the cells wrap), so {func}`ddma.safety`, {func}`ddma.reach_avoid` and
 {func}`ddma.generalized_buchi` work unchanged; {meth}`~ddma.symbolic.GridAbstraction.cell_of`
@@ -207,7 +228,7 @@ Same result [elementary]: every iterate contains the winning region $W$ (from a 
 the winning strategy keeps the play in $W \subseteq Z$ and forces a visit of
 $A_{2,ri} \cap W \subseteq A_{2,ri} \cap \mathrm{pre}(Z)$, so the cell is in the
 attractor), and at the fixed point every inner set equals $Z$, so the controller below wins
-from every cell of $Z$. The controller keeps one memory value $i$ (the next target,
+from every cell of $Z$. The controller keeps one memory value $i$ (the next target, as the counter of
 `bloem2012synthesis`, Sec. 4.1): at a cell of $A_{2,ri} \cap \mathrm{pre}(Z)$ it applies an
 input whose successors stay in $Z$ and moves to target $i + 1$; elsewhere it applies the
 reach-avoid input towards that set (successors closer to it, inside $Z$). Every play stays in

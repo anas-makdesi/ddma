@@ -21,9 +21,9 @@ abstract control problem".
   (``vehicle_maze.flow``) and :class:`ddma.symbolic.LipschitzGrowthBound` with the source's
   L(u) (or sup_u L(u)). Closed cells: a cell that touches the reach box is a successor. A
   pair whose box leaves [-0.1, 10.1]^2 is disabled instead of getting the source's
-  unbounded overflow cells as successors: a cell with an overflow successor is never
-  winning (an overflow cell has every cell as successor under every input, obstacles
-  included), so the winning set is the same [elementary].
+  unbounded overflow cells as successors: the overflow cells have no transitions
+  (Def. VIII.3 (iv)), so a pair with an overflow successor never helps a cell into any
+  fixed point iterate, and the winning set is the same [elementary].
 - *Specification*: A2,a = cells meeting an obstacle (closed: touching counts), no
   transitions out of them; A2,ri = cells inside A_ri; A2,0 = cells meeting (0.4, 0.4, 0) (one
   cell, (0.4, 0.4) and 0 are centres).
@@ -157,6 +157,8 @@ def closed_loop(abst, ctrl, steps: int = STEPS):
     xs = [x]
     for _ in range(steps):
         q = int(abst.cell_of(x)[0])
+        if q < 0:
+            raise RuntimeError(f"closed loop left the grid at {x}")
         allowed, mode = ctrl.step(q, mode)
         if allowed.size == 0:
             raise RuntimeError(f"closed loop left the winning set at {x}")
