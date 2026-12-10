@@ -233,6 +233,9 @@ def benchmark_patrol() -> Benchmark:
             "reproductions/tac2017_reissig.py recounts both transition counts with the source's "
             "convention (closed cells, touching cells meet; Def. VIII.3 eq. (24), Fig. 6): "
             "38879942 (+4.3 %) and 41670917 (-3.7 %). The gaps are not explained.",
+            "reproductions/tac2017_reissig_patrol.py solves the patrol game (periodic angle, "
+            "generalized Büchi fixed point): solvable with L(u) (65114 of 65345 safe cells "
+            "winning, start won), unsolvable with sup_u L(u) (no winning cell), as reported.",
         ),
     )
 

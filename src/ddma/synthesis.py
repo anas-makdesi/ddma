@@ -18,7 +18,16 @@ import numpy as np
 from .abstraction import SymbolicAbstraction
 from .partitioned import _core
 
-__all__ = ["Controller", "HorizonController", "reach_avoid", "safety", "safety_horizon", "simulate"]
+__all__ = [
+    "Controller",
+    "GeneralizedBuchiController",
+    "HorizonController",
+    "generalized_buchi",
+    "reach_avoid",
+    "safety",
+    "safety_horizon",
+    "simulate",
+]
 
 
 def _summed_area(abs_: SymbolicAbstraction, W: np.ndarray) -> np.ndarray:
@@ -100,6 +109,20 @@ def _box_all_in(abs_: SymbolicAbstraction, W: np.ndarray, backend: str = "auto")
     return good
 
 
+def _cells_of(abs_, x) -> np.ndarray:
+    """Flat cell index of each row of ``x`` (-1 outside the grid), with periodic
+    coordinates reduced modulo their period when the abstraction has periodic axes."""
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    if getattr(abs_, "periodic", ()) and hasattr(abs_, "cell_of"):
+        return np.asarray(abs_.cell_of(x), np.int64)
+    X = abs_.X
+    q = np.full(len(x), -1, np.int64)
+    inside = np.flatnonzero(np.asarray(X.contains(x), bool))
+    if inside.size:
+        q[inside] = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+    return q
+
+
 def _first_true(row) -> int:
     """Index of the first True of a boolean row, -1 if none."""
     nz = np.flatnonzero(row)
@@ -155,12 +178,12 @@ class Controller:
         return self.domain.reshape(self.abstraction.X.shape)
 
     def input_cells(self, x) -> np.ndarray:
-        """Allowed input-cell indices at the concrete state x (empty outside the domain)."""
-        X = self.abstraction.X
-        x = np.atleast_2d(x)
-        if not X.contains(x)[0]:
+        """Allowed input-cell indices at the concrete state x (empty outside the domain).
+        Periodic coordinates (:attr:`ddma.symbolic.GridAbstraction.periodic`) are reduced
+        modulo their period first."""
+        q = int(_cells_of(self.abstraction, x)[0])
+        if q < 0:
             return np.array([], dtype=np.intp)
-        q = np.ravel_multi_index(tuple(X.locate(x)[0]), X.shape)
         return np.flatnonzero(self.allowed_row(q))
 
     def __call__(self, x, pick: str = "center", rng: Optional[np.random.Generator] = None):
@@ -190,12 +213,12 @@ class Controller:
         ``(u, has)``, ``u`` (len(x), m) the centre of the first allowed input cell and
         ``has`` whether the row lies in the domain with an allowed cell (``u`` is NaN
         where not). Row ``i`` equals ``self(x[i])`` where ``has[i]``."""
-        X = self.abstraction.X
         x = np.atleast_2d(np.asarray(x, dtype=float))
         p = np.full(len(x), -1, np.intp)
-        inside = np.flatnonzero(np.asarray(X.contains(x), bool))
+        q_all = _cells_of(self.abstraction, x)
+        inside = np.flatnonzero(q_all >= 0)
         if inside.size:
-            q = np.ravel_multi_index(tuple(X.locate(x[inside]).T), X.shape)
+            q = q_all[inside]
             if self.allowed is not None:
                 rows = self.allowed[q]
                 p[inside] = np.where(rows.any(axis=1), rows.argmax(axis=1), -1)
@@ -526,7 +549,7 @@ def reach_avoid(
     return Controller(abs_, allowed, R, value)
 
 
-def _reach_avoid_exact(abs_, target, avoid, max_iter):
+def _reach_avoid_exact(abs_, target, avoid, max_iter, rev=None):
     """Least fixed point of :func:`reach_avoid` on stored successor rows (NumPy).
 
     Linear-time worklist form (`gradel2002automata`, Ch. 2, attractor with counters): every
@@ -544,15 +567,7 @@ def _reach_avoid_exact(abs_, target, avoid, max_iter):
     en = np.asarray(abs_.enabled, bool).ravel()
     ptr = np.asarray(abs_.succ_ptr, np.int64)
     succ = np.asarray(abs_.succ_idx, np.int64)
-    rows = np.repeat(np.arange(en.size), np.diff(ptr))  # pair id of every stored successor
-    # pairs listing each cell (CSR over cells), enabled pairs only
-    keep = en[rows]
-    by_cell = np.argsort(succ[keep], kind="stable")
-    pair_of = rows[keep][by_cell]
-    cptr = np.zeros(abs_.n_states + 1, np.int64)
-    np.add.at(cptr, succ[keep] + 1, 1)
-    cptr = np.cumsum(cptr)
-    del rows, keep, by_cell
+    cptr, pair_of = _reverse_rows(abs_) if rev is None else rev
     # successors outside R per pair (with multiplicity), -1 for disabled pairs
     count = np.bincount(
         np.repeat(np.arange(en.size), np.diff(ptr)), weights=~R[succ], minlength=en.size
@@ -581,6 +596,127 @@ def _reach_avoid_exact(abs_, target, avoid, max_iter):
     else:
         raise RuntimeError("reach-avoid fixed point did not converge")
     return Controller(abs_, allowed, R, value)
+
+
+def _reverse_rows(abs_):
+    """``(cptr, pair_of)``: the enabled pairs listing each cell (CSR over cells) of an
+    abstraction with stored successor rows."""
+    en = np.asarray(abs_.enabled, bool).ravel()
+    ptr = np.asarray(abs_.succ_ptr, np.int64)
+    succ = np.asarray(abs_.succ_idx, np.int64)
+    rows = np.repeat(np.arange(en.size), np.diff(ptr))  # pair id of every stored successor
+    keep = en[rows]
+    by_cell = np.argsort(succ[keep], kind="stable")
+    pair_of = rows[keep][by_cell]
+    cptr = np.zeros(abs_.n_states + 1, np.int64)
+    np.add.at(cptr, succ[keep] + 1, 1)
+    return np.cumsum(cptr), pair_of
+
+
+@dataclass
+class GeneralizedBuchiController:
+    """Controller made by :func:`generalized_buchi`, with one memory value: the index ``i``
+    of the target set it is driving to.
+
+    ``domain``: the winning cells (the same for every memory value). ``reach[i]``: the
+    reach controller towards ``goal[i]`` (``goal[i]``: cells of ``targets[i]`` with an
+    input whose successors all stay in ``domain``). ``stay`` (n_q, p): the inputs whose
+    successors all lie in ``domain``. Use :meth:`step`: in mode ``i`` at a cell of
+    ``goal[i]`` it allows the ``stay`` inputs and moves to mode ``i + 1`` (mod k); elsewhere
+    it allows ``reach[i]``'s inputs (successors closer to ``goal[i]``) and keeps the mode.
+    """
+
+    abstraction: SymbolicAbstraction
+    domain: np.ndarray
+    goal: np.ndarray
+    reach: list
+    stay: np.ndarray
+    iterations: int = 0
+
+    @property
+    def n_goals(self) -> int:
+        """Number of target sets k."""
+        return len(self.reach)
+
+    def step(self, q: int, mode: int):
+        """``(inputs, next_mode)``: the allowed input indices at cell ``q`` in ``mode``
+        (empty outside the domain, and for ``q < 0``, a state outside the grid as
+        :meth:`ddma.symbolic.GridAbstraction.cell_of` reports it) and the memory value for
+        the next step."""
+        q, mode = int(q), int(mode)
+        if q < 0 or not self.domain[q]:
+            return np.zeros(0, np.intp), mode
+        if self.goal[mode, q]:
+            return np.flatnonzero(self.stay[q]), (mode + 1) % self.n_goals
+        return np.flatnonzero(self.reach[mode].allowed[q]), mode
+
+    def winning_fraction(self) -> float:
+        """Fraction of the state cells in the domain."""
+        return float(np.mean(self.domain))
+
+
+def generalized_buchi(
+    abs_: SymbolicAbstraction,
+    targets,
+    safe: Optional[np.ndarray] = None,
+    max_iter: int = 100_000,
+    backend: str = "auto",
+) -> GeneralizedBuchiController:
+    """Cells from which the controller can stay in ``safe`` for ever and visit every set
+    of ``targets`` (k flat boolean masks over the cells) infinitely often: the game
+    "G safe and GF target_1 and ... and GF target_k" on the abstraction.
+
+    Nested fixed point :math:`\\nu Z.\\, \\bigcap_i \\mu Y.\\, S \\cap
+    (\\mathrm{pre}(Y) \\cup (A_i \\cap \\mathrm{pre}(Z)))`, with
+    :math:`\\mathrm{pre}(Y)` the cells with an enabled input whose successors all lie in
+    :math:`Y` (enabled pairs have successors). This is the formula of
+    [reissig2017feedback], Sec. IX-A, which the source obtains from the GR(1) fixed point
+    of `bloem2012synthesis`, Sec. 3.2, Eq. (3) (there in vector form, with Bloem's
+    predecessor operator). Here each inner least fixed point is
+    :func:`reach_avoid` with target :math:`S \\cap A_i \\cap Z \\cap \\mathrm{pre}(Z)`
+    and avoid set :math:`\\neg Z` (inner sets kept inside the current :math:`Z`, which
+    gives the same greatest fixed point [elementary; argument on the reissig2017 method
+    page]); the outer iteration starts from :math:`Z = S` and stops when :math:`Z` no
+    longer shrinks. The controller has one memory value, which target is next
+    (`bloem2012synthesis`, Sec. 4.1), :class:`GeneralizedBuchiController`. With a feedback
+    refinement relation from the
+    concrete system, the controller applied to the cell of the concrete state (a
+    quantizer) solves the concrete problem from every state whose cells are winning, by
+    [reissig2017feedback] Thm. VI.3 when ``targets`` and ``safe`` are the cells inside the
+    target sets and the cells inside the safe set.
+    """
+    targets = np.asarray(targets, bool)
+    if targets.ndim == 1:
+        targets = targets[None]
+    if targets.ndim != 2 or targets.shape[1] != abs_.n_states or targets.shape[0] == 0:
+        raise ValueError("targets must be k >= 1 flat masks with one entry per state cell")
+    safe = np.ones(abs_.n_states, bool) if safe is None else np.asarray(safe, dtype=bool).ravel()
+    if safe.size != abs_.n_states:
+        raise ValueError("safe must have one entry per state cell")
+    rev = _reverse_rows(abs_) if _exact(abs_) else None
+
+    def reach(t, avoid):
+        if rev is not None:
+            return _reach_avoid_exact(abs_, t, avoid, max_iter, rev)
+        return reach_avoid(abs_, t, avoid, max_iter, backend)
+
+    Z = safe.copy()
+    rounds = 0
+    while rounds < max_iter:
+        rounds += 1
+        stay = _box_all_in(abs_, Z, backend).any(axis=1) & Z
+        goal = targets & stay[None]
+        ctrls = [reach(goal[i], ~Z) for i in range(len(targets))]
+        new = Z.copy()
+        for c in ctrls:
+            new &= c.domain
+        if np.array_equal(new, Z):
+            break
+        Z = new
+    else:
+        raise RuntimeError("generalized Büchi fixed point did not converge")
+    stay_in = _box_all_in(abs_, Z, backend) & Z[:, None]
+    return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds)
 
 
 def _gather_csr(ptr, ids, rows):
@@ -613,13 +749,12 @@ def simulate(
     Returns (states (T+1, n), inputs (T, nu)).
     """
     rng = np.random.default_rng() if rng is None else rng
-    X = controller.abstraction.X
     xs, us = [np.asarray(x0, dtype=float)], []
     for _ in range(n_steps):
         x = xs[-1]
-        if stop_in is not None and X.contains(x[None])[0]:
-            q = np.ravel_multi_index(tuple(X.locate(x[None])[0]), X.shape)
-            if stop_in[q]:
+        if stop_in is not None:
+            q = int(_cells_of(controller.abstraction, x)[0])
+            if q >= 0 and stop_in[q]:
                 break
         if nominal is not None:
             u = controller.filter(x, nominal(x))

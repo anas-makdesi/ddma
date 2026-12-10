@@ -54,6 +54,11 @@ CHECKS = {
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
+    "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
+    "tac2017_reissig_patrol_compare": (
+        ["reproductions/tac2017_reissig_patrol.py", "--compare"],
+        "full",
+    ),
     "hscc2015_coogan": (["reproductions/hscc2015_coogan.py"], "quick"),
     "hscc2015_coogan_synthesis": (["reproductions/hscc2015_coogan_synthesis.py"], "quick"),
     "hscc2015_coogan_synthesis_grids": (

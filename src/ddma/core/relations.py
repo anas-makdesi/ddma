@@ -350,6 +350,40 @@ class CellMembership:
         return {"type": "witness", "name": self.name, "shape": _partition_shape(self.partition)}
 
 
+@dataclass(frozen=True, eq=False)
+class PeriodicCellMembership(CellMembership):
+    """:math:`R = \\{(x, q) : x \\in \\pi(X_q)\\}` for a grid with periodic axes
+    ([reissig2017feedback], Thm. VIII.7): the coordinates on ``axes`` are reduced modulo the
+    grid's extent on that axis before the cell is looked up, so a state is related to the
+    cell that contains one of its shifted copies."""
+
+    axes: tuple = ()
+    name: str = field(default="periodic_cell_membership", init=False)
+
+    def _wrap(self, x):
+        x = np.array(x, dtype=float, copy=True)
+        X = np.atleast_2d(x)
+        lo, hi = np.asarray(self.partition.lo, float), np.asarray(self.partition.hi, float)
+        for j in self.axes:
+            X[:, j] = lo[j] + np.mod(X[:, j] - lo[j], hi[j] - lo[j])
+        return X.reshape(x.shape)
+
+    def abstract_state(self, x_c):
+        """As :meth:`CellMembership.abstract_state`, after reducing the periodic
+        coordinates."""
+        return super().abstract_state(self._wrap(x_c))
+
+    def contains(self, x_c, x_a) -> bool:
+        """As :meth:`CellMembership.contains`, after reducing the periodic coordinates."""
+        return super().contains(self._wrap(x_c), x_a)
+
+    def to_dict(self) -> dict:
+        """Plain-data form: the grid shape and the periodic axes."""
+        d = super().to_dict()
+        d["periodic_axes"] = [int(j) for j in self.axes]
+        return d
+
+
 @dataclass(frozen=True)
 class BoxMembership:
     """:math:`R = \\{(x, (\\underline x, \\overline x)) : x \\in [\\underline x,
