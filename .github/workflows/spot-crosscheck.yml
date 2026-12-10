@@ -4,9 +4,12 @@
 #   2. ltl2tgba -D -P: Spot's own deterministic parity automaton for the formula gives the same
 #      winning cells in ddma's product game as the stored automaton (the game value does not
 #      depend on the automaton).
-# Runs on pull requests that touch the solver, the product or the stored automata, and on demand.
+# Runs on pull requests that touch the solver, the product or the stored automata, nightly,
+# and on demand.
 name: Spot cross-check
 on:
+  schedule:
+    - cron: "53 1 * * *"  # nightly (UTC)
   pull_request:
     paths:
       - "src/ddma/games.py"
@@ -20,6 +23,10 @@ on:
       - ".github/scripts/spot_crosscheck.py"
       - ".github/workflows/spot-crosscheck.yml"
   workflow_dispatch:
+
+concurrency:
+  group: spot-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   spot:

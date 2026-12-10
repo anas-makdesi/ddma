@@ -4,9 +4,11 @@
 # code of either tool; both run out of process. Also runs the tests marked "tools" in
 # tests/test_game_tools.py with the real Oink. Results: the job log, the job summary and
 # the artifact "bench-games" (JSON).
-# Runs on pushes to branches and pull requests that touch the solvers or the adapter, and on demand.
+# Runs on pull requests that touch the solvers or the adapter, and on demand (a newer push to
+# the pull request cancels the older run).
 name: Benchmark (game solvers)
 on:
+<<<<<<< HEAD
   push:
     branches-ignore: [main]
     paths:
@@ -19,6 +21,8 @@ on:
       - "benchmarks/games.py"
       - "tests/test_game_tools.py"
       - ".github/workflows/bench-games.yml"
+=======
+>>>>>>> origin/main
   pull_request:
     paths:
       - "src/ddma/games.py"
@@ -38,6 +42,10 @@ env:
   OINK_COMMIT: 98f6eac0567f21d156a6b787971f162e71c818ad  # master of 2026-11-25
   SCOTS_REPO: https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git
   SCOTS_COMMIT: 549eda01d22586e76688744d553dc2d883a331fb
+
+concurrency:
+  group: bench-games-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bench:

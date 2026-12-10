@@ -225,7 +225,8 @@ from IPython.display import Markdown
 
 from ddma import comparison as cmp
 
-res = cmp.compare(preset="quick")  # every method, every entry, CI size
+# every method, every entry, CI size; the entries in parallel processes (one per core)
+res = cmp.compare(preset="quick", workers=0)
 Markdown(res.coverage())
 ```
 

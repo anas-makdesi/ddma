@@ -6,9 +6,11 @@
 #               by Python, answered by ddma_cora_cli in run-command, and checked by Python
 #               (.github/scripts/cora_roundtrip.py); the engine / matlab -batch call itself
 #               runs only on machines with a MATLAB licence
-# Runs on pull requests that touch the tools' code, and on demand (Actions tab).
+# Runs on pull requests that touch the tools' code, nightly, and on demand (Actions tab).
 name: Outside tools
 on:
+  schedule:
+    - cron: "11 1 * * *"  # nightly (UTC)
   pull_request:
     paths:
       - "src/ddma/reach_tools/**"
@@ -28,6 +30,10 @@ env:
   CORA_TAG: v2026.1.0
   JULIA_VERSION: "1.11"
 
+concurrency:
+  group: tools-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   juliareach:
     runs-on: ubuntu-latest
@@ -39,6 +45,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ env.JULIA_VERSION }}
@@ -67,6 +75,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: matlab-actions/setup-matlab@v3
         with:
           release: R2024b
