@@ -122,11 +122,13 @@ under input perturbations below $\varepsilon$. Status:
 
 - **published** without stuttering inputs and without a disturbance: Prop. 9.4 with
   Props. 9.1-9.3 and (9.4), on ddma's closed-set computation (R-0048 step 1, elementary);
-- **new, unproven (R-0048)** when stuttering inputs are used (ddma's margin and game
-  encoding, steps 3-4) or $W \ne \{0\}$ (step 2). The steps are elementary and written out
-  on the register page; an independent math review of this pull request found no gap in
-  steps 2-4 (its findings on step 1 and on this page are fixed), but they have no
-  published proof.
+- **new, reviewed (R-0049)** when stuttering inputs are used (ddma's margin and game
+  encoding, R-0048 steps 3-4): a full proof with input perturbations and disturbances was
+  written and independently reviewed on 2026-12-10 (private note R-0049). The code label
+  stays `new_unproven` until the result is published, as for every new result;
+- **new, unproven (R-0048)** when $W \ne \{0\}$ without stuttering inputs (step 2,
+  elementary and written out on the register page, reviewed with the method's pull request,
+  but without a published proof).
 
 Assumptions carried by the guarantee: no state on a region boundary (the book's assumption);
 linear programs and hulls in floating point, not certified (sets are not outward-rounded).
@@ -217,7 +219,12 @@ Logged in `literature-errata.md` (entries 107-116):
    2^{-i}$ keep the state in $X_l$ forever. The proof's step "$0 \notin$ hull of the
    vertex combinations" fails because the closure's vertices lie on $a^\top z = 0$. With a
    uniform margin $\delta > 0$ (ddma, R-0048 step 3), or with inputs restricted to a
-   compact subset as the $\varepsilon$-robust centres are, it holds.
+   compact subset as the $\varepsilon$-robust centres are, it holds (proved in R-0049, new,
+   reviewed: so the inputs the book's algorithm applies are still stuttering). A complete
+   example in the book's own terms: regions $(0,1)$, $(1,2)$, $x^+ = x + u$,
+   $U = [-1, 1]$ give $U_1^{\{1,2\}} = (0, 1)$, which for $a = 1$ is its own subset of
+   Prop. 9.6 ("stuttering") while the hull of Prop. 9.5 is $[0, 1] \ni 0$ ("not
+   stuttering").
 10. **Def. 9.2** reads "$k > 1$" where $k \ge 1$ is meant, and Prop. 9.6 writes
     "$- c_l$" for "$- a^\top c_l$" (typos, minor).
 

@@ -128,8 +128,9 @@ def test_stuttering_line(tmp_path):
         _, R, _ = with_st.simulate([x0], 60, rng)
         assert np.all(R[-10:] >= 2) and np.all(R >= 0)
     g = with_st.guarantee
-    assert g.status == "new_unproven"
+    assert g.status == "new_unproven" and g.results == ("R-0048", "R-0049")
     assert without.guarantee.status == "published"
+    assert without.guarantee.results == ("R-0048",)
 
 
 def test_blocking_and_remark(tmp_path):

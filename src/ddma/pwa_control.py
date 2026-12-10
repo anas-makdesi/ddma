@@ -54,14 +54,14 @@ seeded random unit vectors otherwise, plus the LP direction at the region's cent
 and the one with the largest Chebyshev radius enters as an extra stuttering input when its
 radius exceeds :math:`\\varepsilon`. ddma asks :math:`a^\\top z \\ge \\delta` with a small
 :math:`\\delta > 0`: Prop. 9.6 with a strict inequality and no margin is false (the
-method page's Known issues), with the margin it holds [elementary, R-0048 step 3].
+method page's Known issues), with the margin it holds (new, reviewed (R-0049)).
 
 **Synthesis** (:func:`synthesize`, Sec. 9.2 and 5.1). A deterministic automaton
 (:class:`ddma.core.Automaton`, any Emerson-Lei acceptance; e.g. a Rabin automaton of the LTL
 formula) reads the word of regions :math:`l_0 l_1 \\dots`; propositions are sets of regions.
 The game: the controller picks an abstract input at the current region, the environment a
-successor region in its :math:`C`. Stuttering enters through ddma's encoding [elementary,
-R-0048] instead of the book's modified attractors (Defs. 9.3-9.4): a controller vertex
+successor region in its :math:`C`. Stuttering enters through ddma's encoding (new, reviewed
+(R-0049)) instead of the book's modified attractors (Defs. 9.3-9.4): a controller vertex
 remembers the stuttering input that has just looped at the region, every move except
 repeating that input on that loop carries an extra colour ``change``, and the winning
 condition is the automaton's condition *or* ``Fin(change)``. A play with finitely many
@@ -746,8 +746,8 @@ class PWAController:
     @property
     def guarantee(self) -> Guarantee:
         """Prop. 9.4: the closed loop satisfies the automaton's specification from every
-        state of a winning region; ``new_unproven`` with stuttering (ddma's game encoding)
-        or a disturbance [elementary, R-0048]."""
+        state of a winning region; ``new_unproven`` with stuttering (ddma's margin and
+        game encoding: new, reviewed (R-0049)) or a disturbance [elementary, R-0048]."""
         used = self.stuttering and any(q.stuttering for q in self.abstraction.inputs)
         new = used or self.abstraction.system.W is not None
         return Guarantee(
@@ -757,11 +757,11 @@ class PWAController:
                 Citation(PAPER, "Sec. V-VI"),
             ),  # fmt: skip
             depends_on=(self.abstraction.guarantee,),
-            results=("R-0048",),
+            results=("R-0048", "R-0049") if used else ("R-0048",),
             status="new_unproven" if new else None,
             note="LTL control of a PWA system through its control transition system"
             + (
-                "; stuttering through the Fin(change) game encoding [elementary, R-0048]"
+                "; stuttering through the Fin(change) game encoding, new, reviewed (R-0049)"
                 if used
                 else ""
             ),
