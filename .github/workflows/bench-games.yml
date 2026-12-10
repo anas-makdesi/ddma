@@ -1,0 +1,80 @@
+# Game-solver benchmark (benchmarks/games.py): ddma's solvers against Oink's parity game
+# solvers (github.com/trolando/oink, Apache-2.0, built from source) and SCOTS v0.2's
+# reachability solver (pinned public copy, as in outside-tools-scots.yml). ddma ships no
+# code of either tool; both run out of process. Also runs the tests marked "tools" in
+# tests/test_game_tools.py with the real Oink. Results: the job log, the job summary and
+# the artifact "bench-games" (JSON).
+# Runs on pushes to branches and pull requests that touch the solvers or the adapter, and on demand.
+name: Benchmark (game solvers)
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/ddma/games.py"
+      - "src/ddma/omega_synthesis.py"
+      - "src/ddma/game_tools/**"
+      - "benchmarks/games.py"
+      - "tests/test_game_tools.py"
+      - ".github/workflows/bench-games.yml"
+  pull_request:
+    paths:
+      - "src/ddma/games.py"
+      - "src/ddma/omega_synthesis.py"
+      - "src/ddma/game_tools/**"
+      - "benchmarks/games.py"
+      - "tests/test_game_tools.py"
+      - ".github/workflows/bench-games.yml"
+  workflow_dispatch:
+
+env:
+  DDMA_REQUIRE_TOOLS: "1"
+  OINK_REPO: https://github.com/trolando/oink.git
+  OINK_COMMIT: 98f6eac0567f21d156a6b787971f162e71c818ad  # master of 2026-11-25
+  SCOTS_REPO: https://github.com/mahendrasinghtomar/SCOTSv0.2_Copy.git
+  SCOTS_COMMIT: 549eda01d22586e76688744d553dc2d883a331fb
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DDMA_SCOTS_BIN: ${{ github.workspace }}/../scots-bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: machine
+        run: lscpu | head -20 && free -g
+      - name: Oink (from source)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libboost-all-dev cmake
+          git clone --recursive "$OINK_REPO" ../oink
+          if [ -n "$OINK_COMMIT" ]; then git -C ../oink checkout -q "$OINK_COMMIT" && git -C ../oink submodule update --init --recursive; fi
+          git -C ../oink log -1 --format='Oink %H (%ad)'
+          cmake -S ../oink -B ../oink/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build ../oink/build -j 4
+          BIN=$(find "$(cd ../oink/build && pwd)" -type f -name oink -perm -u+x | head -1)
+          echo "DDMA_OINK_BIN=$BIN" >> "$GITHUB_ENV"
+          "$BIN" --solvers
+      - name: SCOTS v0.2 (pinned copy)
+        run: |
+          git clone "$SCOTS_REPO" ../scots && git -C ../scots checkout -q "$SCOTS_COMMIT"
+      - run: pip install -e ".[dev]"
+      - name: compile ddma's SCOTS drivers
+        run: python -c "from ddma.abstraction_tools.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
+      - name: tests with the real Oink
+        run: python -m pytest -q -m tools tests/test_game_tools.py -rs
+      - name: benchmark
+        shell: bash  # pipefail: a solver disagreement fails the step
+        run: |
+          set -o pipefail
+          python benchmarks/games.py --json bench-games.json | tee bench.txt
+          { echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-games
+          path: |
+            bench-games.json
+            bench.txt

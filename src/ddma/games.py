@@ -163,10 +163,12 @@ def attractor(arena: Arena, player: int, vmask, emask, target_v, target_e=None):
         if first:
             first = False
             new_e = np.concatenate([frontier_edges, _gather(in_ptr, in_ids, frontier)])
+            if frontier_edges.size:
+                # a target edge can also enter a target vertex: list it once
+                new_e = np.unique(new_e)
         else:
+            # in-edges of distinct frontier vertices are disjoint: no repeats
             new_e = _gather(in_ptr, in_ids, frontier)
-        if new_e.size:
-            new_e = np.unique(new_e)
         new_e = new_e[emask[new_e] & ~counted[new_e]]
         counted[new_e] = True
         s = arena.src[new_e]

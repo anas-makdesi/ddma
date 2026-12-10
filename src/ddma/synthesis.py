@@ -497,23 +497,71 @@ def reach_avoid(
 
 
 def _reach_avoid_exact(abs_, target, avoid, max_iter):
-    """Least fixed point of :func:`reach_avoid` on stored successor rows (NumPy)."""
+    """Least fixed point of :func:`reach_avoid` on stored successor rows (NumPy).
+
+    Linear-time worklist form (`gradel2002automata`, Ch. 2, attractor with counters): every
+    enabled pair keeps the number of its stored successors outside the reach set; when cells
+    enter the set in round k, only the pairs listing them are updated, and a pair whose
+    count drops to zero wins its cell in round k + 1. The rounds, values and allowed inputs
+    are those of the round-by-round iteration (a pair is good in round k + 1 iff all its
+    successors are in the set after round k); the cost is one pass over the transitions
+    instead of one pass per round."""
     R = target & ~avoid
     value = np.where(R, 0.0, np.inf)
     allowed = np.zeros(abs_.enabled.shape, dtype=bool)
     undecided = ~R & ~avoid & abs_.enabled.any(axis=1)
+    n_p = abs_.n_inputs
+    en = np.asarray(abs_.enabled, bool).ravel()
+    ptr = np.asarray(abs_.succ_ptr, np.int64)
+    succ = np.asarray(abs_.succ_idx, np.int64)
+    rows = np.repeat(np.arange(en.size), np.diff(ptr))  # pair id of every stored successor
+    # pairs listing each cell (CSR over cells), enabled pairs only
+    keep = en[rows]
+    by_cell = np.argsort(succ[keep], kind="stable")
+    pair_of = rows[keep][by_cell]
+    cptr = np.zeros(abs_.n_states + 1, np.int64)
+    np.add.at(cptr, succ[keep] + 1, 1)
+    cptr = np.cumsum(cptr)
+    del rows, keep, by_cell
+    # successors outside R per pair (with multiplicity), -1 for disabled pairs
+    count = np.bincount(
+        np.repeat(np.arange(en.size), np.diff(ptr)), weights=~R[succ], minlength=en.size
+    ).astype(np.int64)
+    count[~en] = -1
+    owner = np.arange(en.size) // n_p
+    cand = np.flatnonzero(count == 0)  # pairs good in round 1
     for k in range(1, max_iter + 1):
-        good = _exact_all_in(abs_, R) & undecided[:, None]
-        won = good.any(axis=1)
-        if not won.any():
+        cand = cand[undecided[owner[cand]]]
+        if cand.size == 0:
             break
-        allowed[won] = good[won]
-        value[won] = k
-        R = R | won
-        undecided &= ~won
+        won = np.zeros(abs_.n_states, bool)
+        won[owner[cand]] = True
+        allowed.reshape(-1)[cand] = True
+        new = np.flatnonzero(won)
+        value[new] = k
+        R[new] = True
+        undecided[new] = False
+        # pairs that list a newly won cell lose one outside successor per listing
+        hit = _gather_csr(cptr, pair_of, new)
+        if hit.size == 0:
+            cand = hit
+            continue
+        np.subtract.at(count, hit, 1)
+        cand = np.unique(hit[count[hit] == 0])
     else:
         raise RuntimeError("reach-avoid fixed point did not converge")
     return Controller(abs_, allowed, R, value)
+
+
+def _gather_csr(ptr, ids, rows):
+    """Concatenated entries ``ids[ptr[r]:ptr[r+1]]`` of the given rows."""
+    starts, ends = ptr[rows], ptr[rows + 1]
+    lens = ends - starts
+    total = int(lens.sum())
+    if total == 0:
+        return np.zeros(0, np.int64)
+    offs = np.repeat(starts - np.concatenate([[0], np.cumsum(lens)[:-1]]), lens)
+    return ids[np.arange(total) + offs]
 
 
 def simulate(

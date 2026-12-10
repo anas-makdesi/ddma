@@ -50,6 +50,8 @@ def _register(order: int):
         f"ddma.approximate_bisimulation.k{order}",
         task="output_verification",
         applies=_applies(order),
+        # 2: Lyapunov equations in a shared Schur basis (rounding-level changes, 2026-12-10)
+        version="2",
         sources=(Citation(GP07, "Thm. 4.6, Thm. 5.3, Alg. 5.4"),),
         parameters={
             "order": order,

@@ -8,6 +8,7 @@
 //   SPEC  a file of type DDMASPEC: member GAME ("reach" or "safety") and the vectors
 //         TARGET and AVOID (reach) or SAFE (safety) of SCOTS state ids
 //   OUT   the winning domain, written by scots::write_to_file(WinningDomain, ...)
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -60,6 +61,7 @@ int main(int argc, char** argv) {
       reader.close();
     }
     scots::WinningDomain win;
+    auto t_start = std::chrono::steady_clock::now();
     if (game == "reach") {
       std::vector<bool> T = to_mask(target, N), A = to_mask(avoid, N);
       auto in_target = [&T](const abs_type& i) { return static_cast<bool>(T[i]); };
@@ -73,13 +75,15 @@ int main(int argc, char** argv) {
       std::cerr << "GAME must be reach or safety, got '" << game << "'\n";
       return 1;
     }
+    double t_solve =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
     if (!scots::write_to_file(win, argv[3])) {
       std::cerr << "cannot write " << argv[3] << ".scs\n";
       return 1;
     }
     std::cout << "states: " << N << "\ninputs: " << tf.m_no_inputs
               << "\ntransitions: " << tf.get_no_transitions()
-              << "\nwinning: " << win.get_size() << "\n";
+              << "\nwinning: " << win.get_size() << "\nsolve_seconds: " << t_solve << "\n";
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
     return 1;

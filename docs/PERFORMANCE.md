@@ -133,3 +133,63 @@ For the abstraction:
 python benchmarks/abstraction.py              # C++ on all threads, and NumPy
 python benchmarks/abstraction.py --threads 1
 ```
+
+## Where the time goes in the comparison methods
+
+`benchmarks/profile_methods.py` runs every registered comparison method on every benchmark
+entry it applies to (each run in a fresh process) and splits the time into stages by
+sampling the Python stack every 2 ms: drawing and simulating data, estimation from data,
+building transitions, synthesis, certificates (Lyapunov and simulation functions, model
+reduction), the method's other code, and the comparison's own checking of the result.
+It also records the peak extra memory (resident set size) of each run and the functions
+with the most time.
+
+```
+python benchmarks/profile_methods.py --json prof.json --markdown prof.md   # quick preset
+python benchmarks/profile_methods.py --preset full --benchmarks lorenz_tac --timeout 150
+python benchmarks/profile_methods.py --methods ddma.symbolic.monotone --in-process
+```
+
+It only measures; no result is changed or stored. Compiled kernels release the GIL, so
+their time is charged to the Python function that called them.
+
+Quick preset, 4-core cloud VM, 9 Dec 2026 (179 runs that apply, 418 s in total; outside
+tools such as CORA and JuliaReach do not run there):
+
+| Stage | Seconds | Share |
+|---|---:|---:|
+| certificates and model reduction | 162 | 39 % |
+| checking by the comparison (not the method's cost) | 137 | 33 % |
+| estimation from data | 60 | 14 % |
+| building transitions | 29 | 7 % |
+| data and simulation | 20 | 5 % |
+| other method code | 7 | 2 % |
+| synthesis | 4 | 1 % |
+
+Hot spots found:
+
+- the comparison asks most results for a safe input one state at a time (20,000 states
+  per run): `ddma.linear_symbolic.safety` takes 2 s, its checking 83 s;
+- `ddma.symbolic.growth_bound` (Ajeleye et al. 2023): 14 of 20 s are spent inside HiGHS on
+  8,000 linear programs with 2 unknowns each (start-up cost per program);
+- `ddma.approximate_bisimulation.k*` and `ddma.reduction.balanced_truncation.k*` repeat the
+  same eigenvalue and Lyapunov computations for each of 12 decay rates and each order;
+- `ddma.jacobian_image.*`: the cone bounds (NumPy temporaries per state-input pair) take
+  90 % of the run (67 s for Lorenz at the full preset);
+- `ddma.symbolic.scenario_growth.reach` (Kazemi et al. 2024): per-cell sampling and
+  simulation take 5 of 8 s;
+- at the full preset the bounded-derivative methods on Lorenz need 3.6 GB.
+
+**BLAS threads.** NumPy and SciPy use all cores for matrix operations by default. For the
+medium-sized matrices of the model-reduction methods this is slower than one core
+(ISS entry, approximate bisimulation of order 10: 11 s with 4 threads, 4.6 s with
+`OPENBLAS_NUM_THREADS=1`), and much slower when another process runs at the same time
+(69 s next to one single-threaded job on 4 cores). When running several processes
+(`workers`, `pytest -n`, overnight batches) set `OMP_NUM_THREADS=1` and
+`OPENBLAS_NUM_THREADS=1` per process. The BLAS thread count can change results in the last
+digits (ISS entry, balanced truncation of order 10: looseness 531.36299354 with one thread,
+531.36298460 with four), so pinned numbers must be compared with the same setting.
+
+The ranked plan of speed-ups built on these numbers is kept on the project map
+(performance line); each speed-up that changes computed numbers, even in the last digits,
+is flagged before it lands.
