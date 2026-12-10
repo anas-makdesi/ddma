@@ -33,7 +33,16 @@ from .monitor import AssumptionMonitor, DataCheck, Violation, check_data
 from .msm import MinimalSimulatingMap
 from .partition import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, compiled_backend_available
-from .synthesis import Controller, HorizonController, reach_avoid, safety, safety_horizon, simulate
+from .synthesis import (
+    Controller,
+    GeneralizedBuchiController,
+    HorizonController,
+    generalized_buchi,
+    reach_avoid,
+    safety,
+    safety_horizon,
+    simulate,
+)
 from .threads import blas_threads, get_num_threads, openmp_available, set_num_threads
 
 __version__ = "0.12.3"
@@ -68,6 +77,8 @@ __all__ = [
     "AffineBounds",
     "affine_bounds",
     "reach_avoid",
+    "generalized_buchi",
+    "GeneralizedBuchiController",
     "safety",
     "safety_horizon",
     "simulate",

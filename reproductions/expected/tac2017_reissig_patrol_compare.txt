@@ -1,0 +1,15 @@
+Reissig et al. 2017, Sec. IX-A: patrol problem (28) on the maze
+49 inputs, 51 x 51 x 35 cells, angle periodic
+reported: L(u) 37,266,181 transitions, solvable; sup L 43,288,873 transitions, unsolvable
+
+  abstraction                          transitions   winning / free cells start won rounds
+  growth bound L(u) (source)            37,080,782    65,114 / 65,345       yes      2
+    (build <t>, solve <t>)
+  growth bound sup_u L(u) (source)      39,642,556         0 / 65,345        no      2
+    (build <t>, solve <t>)
+  bounded derivatives, J over U         39,642,556         0 / 65,345        no      2
+    (build <t>, solve <t>)
+  bounded derivatives, J per input      37,837,832    65,114 / 65,345       yes      2
+    (build <t>, solve <t>)
+
+closed loop from [0.4, 0.4, 0.0], 600 steps (L(u)): 0 sampled states in an obstacle; entries into A_r1, A_r2: 2, 1
