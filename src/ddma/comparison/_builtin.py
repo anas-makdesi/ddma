@@ -845,10 +845,6 @@ def _sym_bdm(b, ctx):
 
 
 def _needs_flow(b):
-    try:
-        import scipy  # noqa: F401
-    except ImportError:
-        return "needs SciPy (pip install ddma[lp])"
     k = knowledge(b)
     if k.flow is None:
         return "needs Lipschitz bounds of the sampled flow (none known for this entry)"
@@ -964,6 +960,7 @@ for _name, _bias, _desc in (
         },
         description=_desc,
         access="simulator",
+        version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
     )(_growth_bound_run(_bias))
 
 

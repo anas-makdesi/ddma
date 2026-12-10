@@ -69,6 +69,7 @@ from .synthesis import Controller, safety
 
 __all__ = [
     "BIASES",
+    "FIT_SOLVERS",
     "LipschitzBounds",
     "subcell_points",
     "bias_term",
@@ -86,6 +87,8 @@ __all__ = [
 ]
 
 BIASES = ("corrected", "paper")
+#: solvers of the scenario program in :func:`fit_growth_matrix`
+FIT_SOLVERS = ("simplex", "highs")
 SOURCE = Citation("ajeleye2023datadriven", "Sec. III, Thm. 2, Eqs. (6), (13), (14)")
 FRR_SOURCE = Citation(
     "reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4 (Thm. 1 of the source)"
@@ -191,7 +194,14 @@ def _pairs(n_pts: int):
 
 
 def fit_growth_matrix(
-    X, Xp, w_bar, tau: float, varrho, d: float = 0.0, theta_max: float = 1e6
+    X,
+    Xp,
+    w_bar,
+    tau: float,
+    varrho,
+    d: float = 0.0,
+    theta_max: float = 1e6,
+    solver: str = "simplex",
 ) -> np.ndarray:
     """Solve the scenario program (13) of the paper for one cell and input.
 
@@ -204,7 +214,16 @@ def fit_growth_matrix(
     |x - x_l| between a cell point and the data point of its sub-cell) replaces |x_l - x_l'|
     by a lower bound on |x1 - x2| over the two sub-cells, which is what the proof needs
     without the paper's Lemma 1. Row i of Theta appears only in row i of the constraints, so the
-    program is solved as n linear programs with n variables each (HiGHS via SciPy).
+    program is solved as n linear programs with n variables each.
+
+    ``solver``: ``"simplex"`` (default) is ddma's simplex method for such small programs
+    (``ddma._small_lp``, compiled kernel or NumPy with identical results; no SciPy
+    needed), ``"highs"`` the general solver HiGHS through SciPy (``ddma[lp]``), as before
+    ddma 2026-12. Both aim at an optimal point; in tests their optimal values agree to
+    rounding, and where the optimum is not unique they can pick different optimal points.
+    A row the simplex does not finish within its step limit, or reports infeasible while
+    the exact test (A theta_max 1 >= b) says otherwise, is passed to HiGHS (needs SciPy).
+    ``theta_max=None``: no upper bound.
 
     A solver meets the constraints only up to its tolerance, while the guarantee (theory
     register R-0027) needs them to hold. So each row is repaired after solving: negative
@@ -218,8 +237,8 @@ def fit_growth_matrix(
     Raises ``ValueError`` if some row is infeasible (e.g. w_bar tau = 0 with varrho > 0:
     the pairs l = l' then ask Theta 0 >= varrho).
     """
-    from scipy.optimize import linprog
-
+    if solver not in FIT_SOLVERS:
+        raise ValueError(f"solver must be one of {FIT_SOLVERS}")
     X, Xp = np.asarray(X, float), np.asarray(Xp, float)
     n = X.shape[1]
     w_bar = np.broadcast_to(np.asarray(w_bar, float), (n,))
@@ -230,17 +249,38 @@ def fit_growth_matrix(
     theta = np.zeros((n, n))
     a_sum = A.sum(axis=1)  # A (delta 1) = delta a_sum
     eps = np.finfo(float).eps
+    from ._small_lp import FEASIBLE, INFEASIBLE, OPTIMAL, solve_rows
+
+    t_max = np.inf if theta_max is None else float(theta_max)
+    if solver == "simplex":
+        rows, status = solve_rows(A, B, t_max)
+    else:  # no status: every row goes to HiGHS
+        rows, status = np.zeros((n, n)), np.full(n, -1)
     for r in range(n):
-        res = linprog(
-            np.ones(n),
-            A_ub=-A,
-            b_ub=-B[:, r],
-            bounds=[(0.0, theta_max)] * n,
-            method="highs",
-        )
-        if res.status != 0:
-            raise ValueError(f"scenario program infeasible for row {r}: {res.message}")
-        row = np.maximum(res.x, 0.0)
+        if status[r] in (OPTIMAL, FEASIBLE):
+            row = np.maximum(rows[r], 0.0)
+        else:
+            if status[r] == INFEASIBLE and np.any(A @ np.full(n, t_max) < B[:, r]):
+                # exact test: A >= 0, so the program is feasible iff theta = theta_max 1 is
+                raise ValueError(f"scenario program infeasible for row {r}")
+            # HiGHS: asked for, or the simplex stopped or doubted infeasibility
+            try:
+                from scipy.optimize import linprog
+            except ImportError as exc:
+                raise RuntimeError(
+                    f"the small simplex did not solve row {r} (status {int(status[r])}); "
+                    "install SciPy (pip install ddma[lp]) for the HiGHS fallback"
+                ) from exc
+            res = linprog(
+                np.ones(n),
+                A_ub=-A,
+                b_ub=-B[:, r],
+                bounds=[(0.0, None if np.isinf(t_max) else t_max)] * n,
+                method="highs",
+            )
+            if res.status != 0:
+                raise ValueError(f"scenario program infeasible for row {r}: {res.message}")
+            row = np.maximum(res.x, 0.0)
         for _ in range(100):  # repair: make the constraints hold as evaluated
             viol = B[:, r] - A @ row
             v = float(viol.max())
@@ -404,9 +444,10 @@ def growth_bound_samples(simulate, X: RectangularPartition, inputs, k: int, rng=
 
 def _fit_many(args):
     """Worker of :func:`build_growth_bound_abstraction`: fits a list of pairs."""
-    jobs, w_bar, tau, varrho, d_corr, theta_max = args
+    jobs, w_bar, tau, varrho, d_corr, theta_max, solver = args
     return [
-        fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max) for pts, succ in jobs
+        fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max, solver)
+        for pts, succ in jobs
     ]
 
 
@@ -424,6 +465,7 @@ def build_growth_bound_abstraction(
     domain=None,
     workers: int = 1,
     system=None,
+    solver: str = "simplex",
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -441,6 +483,7 @@ def build_growth_bound_abstraction(
     process, in the order of :func:`growth_bound_samples`). ``system``: the concrete
     (sampled, discrete-time) system record, the concrete side of
     :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
+    ``solver``: of the scenario programs, see :func:`fit_growth_matrix`.
     """
     from .symbolic import _box, _check_system, _with_record
 
@@ -472,7 +515,9 @@ def build_growth_bound_abstraction(
         # a reach box must also lie in the grid, else its cells are not known
         d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
         d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
-    fit_args = (w_bar, tau, varrho, d_corr, theta_max)
+    if solver not in FIT_SOLVERS:
+        raise ValueError(f"solver must be one of {FIT_SOLVERS}")
+    fit_args = (w_bar, tau, varrho, d_corr, theta_max, solver)
 
     def finish(q, p, th, c):
         rr = growth_bound(th, r, w_bar, tau)
@@ -709,13 +754,15 @@ def optimise_grid(
     upper=None,
     box=None,
     theta_max: float = 1e6,
+    solver: str = "simplex",
 ) -> GridChoice:
     """The grid optimisation of paper Sec. III-D: fit :math:`\\vartheta_1^j` by program (13)
     for the (cell, input) pairs of an initial uniform grid ``X0``, then solve Eq. (16) for
     the widths of the same cell volume (or ``volume``) with :func:`optimal_grid`.
 
     ``simulate``, ``inputs``, ``w_bar``, ``tau``, ``lipschitz``, ``k``, ``bias``, ``rng``
-    and ``theta_max`` as in :func:`build_growth_bound_abstraction` (the same data per pair).
+    ``theta_max`` and ``solver`` as in :func:`build_growth_bound_abstraction` (the same data
+    per pair).
     ``pairs``: fit only this many pairs, drawn uniformly without replacement with
     ``pair_rng`` (**ddma's addition, new**: the paper fits every pair; the sum of Eq. (16)
     is then estimated by the scaled sum over the drawn pairs, which leaves the minimiser of
@@ -753,7 +800,7 @@ def optimise_grid(
         cl, ch = X0.cell_boxes([int(q)])
         pts = subcell_points(cl[0], ch[0], k, rng)
         succ = np.asarray(simulate(pts, U.points[p]), float)
-        thetas.append(fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max))
+        thetas.append(fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max, solver))
     theta = np.array(thetas)
     vol = float(np.prod(widths)) if volume is None else float(volume)
     shape = optimal_grid(theta, w_bar, tau, vol, lower=lower, upper=upper)
