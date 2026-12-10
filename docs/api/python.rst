@@ -587,10 +587,14 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.Sampleable
 .. autoclass:: ddma.core.Enumerable
 .. autoclass:: ddma.core.MeetsBoxes
+.. autoclass:: ddma.core.SupportFunction
 .. autoclass:: ddma.core.Zonotope
    :members:
+.. autoclass:: ddma.core.Polytope
+   :members:
+.. autofunction:: ddma.core.as_polytope
 .. autoclass:: ddma.core.Box
-   :members: dim, contains, sample, box_hull
+   :members: dim, contains, sample, box_hull, support
 .. autoclass:: ddma.core.IndexSet
    :members: contains, elements, sample
 .. autoclass:: ddma.core.FiniteSet

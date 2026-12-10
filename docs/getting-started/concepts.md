@@ -192,6 +192,17 @@ own symbol is given in the last column.
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
 | $\zeta$ | violation level of an estimated assumption: the probability mass on which it may still fail (a fresh sample violates it with probability at most $\zeta$) | Campi and Garatti 2008 (there $\varepsilon$, which ddma keeps for precision; $\eta$ is the cell size) | `violation` of {class}`~ddma.core.Assumption` |
 
+### Sets
+
+| symbol | meaning | source | code today |
+|---|---|---|---|
+| $[\underline{x}, \overline{x}]$ | box | | {class}`~ddma.core.Box` (`lo`, `hi`) |
+| $\{c + G a : a \in [-1, 1]^p\}$ | zonotope with centre $c$ and generator matrix $G$ | Althoff et al. 2021, Def. 3 | {class}`~ddma.core.Zonotope` (`center`, `generators`) |
+| $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$ | polyhedron in H-representation (sans-serif: not the output map $H$ or the data count $K$) | Belta et al. 2017, App. A.1 ($H$, $K$) | {class}`~ddma.core.Polytope` (`H`, `k`, `H_eq`, `k_eq`) |
+| $V(X)$, $\operatorname{hull}(\cdot)$ | vertices of a polytope, convex hull | Belta et al. 2017, Defs. A.3, A.5 | {meth}`Polytope.vertices <ddma.core.Polytope.vertices>`, {meth}`~ddma.core.Polytope.from_vertices` |
+| $h_S(d) = \sup_{s \in S} d^\top s$ | support function | | `support` (capability {class}`~ddma.core.SupportFunction`) |
+| $X \oplus Y$, $X \ominus W$ | Minkowski sum; Pontryagin difference $\{x : x + W \subseteq X\}$ | Minkowski sum: Belta et al. 2017, Def. A.7. Pontryagin difference: no definition there; its Def. A.8 calls $X \oplus (-Y)$ the "Minkowski difference" and likely writes it with the same symbol, which ddma does not |  {meth}`~ddma.core.Polytope.minkowski_sum`, {meth}`~ddma.core.Polytope.pontryagin_difference` |
+
 ### Partitions and abstractions
 
 | symbol | meaning | source | code today |

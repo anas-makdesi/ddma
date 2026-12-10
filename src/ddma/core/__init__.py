@@ -62,6 +62,7 @@ from .multiresolution import (
     refinement_map,
 )
 from .partitions import BoxCells, FinitePointPartition, Partition
+from .polytope import Polytope, as_polytope
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
     BoxMembership,
@@ -103,6 +104,7 @@ from .sets import (
     IntervalPairs,
     Sampleable,
     SetLike,
+    SupportFunction,
     UnionSet,
 )
 from .specifications import TemporalSpecification
@@ -203,6 +205,7 @@ __all__ = [
     "SetValuedMap",
     "SetDynamics",
     "SetLike",
+    "SupportFunction",
     "SpecificationSatisfied",
     "StaticMap",
     "System",
@@ -210,6 +213,8 @@ __all__ = [
     "Uncertainty",
     "UnionSet",
     "MeetsBoxes",
+    "Polytope",
+    "as_polytope",
     "Zonotope",
     "UnknownSystem",
     "ValueBounds",
