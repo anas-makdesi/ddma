@@ -70,18 +70,21 @@ usual construction; ddma has not found it stated with these three properties in 
 so it is marked new and elementary.
 
 **Numerics and soundness.** Floating point throughout: linear programs by SciPy's HiGHS and
-Qhull through SciPy (the optional extra `ddma[lp]`). Tests with a tolerance (`contains`,
-`contains_set`, `meets_boxes`) err towards True by at most a relative $10^{-9}$, which is the
-safe side when the test decides whether a successor set *may* reach a cell, and the unsafe
-side when it decides that a set is *inside* another; `contains_set` takes a negative `tol`
-for the second use. Exact rational arithmetic (as in cdd) is not used; a method whose
+Qhull through SciPy (the optional extra `ddma[lp]`). `contains` allows a relative $10^{-9}$ per row
+and `meets_boxes` errs only towards True (by that and by the linear program's feasibility
+tolerance, about $10^{-7}$ in HiGHS): the safe side when the test decides whether a
+successor set *may* reach a cell. `contains_set` compares support values from linear
+programs, whose error (about $10^{-7}$) can go either way; for a decision that a set is
+*inside* another, pass a negative `tol` (a margin), and keep in mind that an inclusion in a
+set with equality rows then only holds exactly. `difference` drops pieces thinner than the
+tolerance. Exact rational arithmetic (as in cdd) is not used; a method whose
 guarantee needs it should say so on its page.
 
 ## What wave 5 needs, checked
 
 | method (catalogue #, milestone) | needs | where in the source | in ddma |
 |---|---|---|---|
-| Yordanov et al. 2012, PWA systems (#25, M3.6; read in `belta2017formal`, Ch. 7-9, which presents it) | $\mathrm{Post}(X_l) = A_l X_l \oplus P_l$, intersection and emptiness, $\mathrm{Post} \not\subseteq X$, $\mathrm{Pre}$ through $A^{-1}(X \ominus P)$ in the source's sense, refinement by set difference, Chebyshev ball, admissible inputs from the vertices of $X_l$ | eqs. (7.3)-(7.5), Sec. 8 (8.12), Prop. 9.1 eq. (9.6), eq. (9.9) | all |
+| Yordanov et al. 2012, PWA systems (#25, M3.6; read in `belta2017formal`, Ch. 7-9, which presents it) | $\mathrm{Post}(X_l) = A_l X_l \oplus P_l$, intersection and emptiness, $\mathrm{Post} \not\subseteq X$, $\mathrm{Pre}$ through $A^{-1}$ applied to the source's "Minkowski difference" $X \oplus (-P)$, refinement of states by set difference, the test $0 \in \mathrm{Post} \oplus (-X_{l'})$, Chebyshev ball, admissible inputs from the vertices of $X_l$ | eqs. (7.3)-(7.5), Sec. 7.1 (Algs. 5-6), Ch. 8 eq. (8.12), Prop. 9.1 eq. (9.6), eq. (9.9) | all; Prop. 9.1 uses strict inequalities ($Hx < K$), so ddma's closed rows give a superset of the admissible inputs there |
 | Kloetzer and Belta 2008, control to facets (#24, M3.5) | partition of a polytope by linear predicates (open half-spaces) into full-dimensional cells, V- and H-representations, vertices, facets and their normals, cells that share a facet, linear programs at the vertices; triangulation only as an alternative | Secs. II-A, IV-A, IV-B, VI, VII (read in the TAC text) | all but a shared-facet helper and triangulation, which the method thread adds when it needs them |
 | Tabuada and Pappas 2006, linear systems (#23, M3.4) | semi-linear sets: unions, intersections, complements of half-spaces, so unbounded sets and strict inequalities | Def. 2.11, Sec. V | closed polyhedra, unbounded allowed; unions through {class}`~ddma.core.UnionSet`; **strict inequalities not yet** |
 | van der Schaft 2004, Megawati and van der Schaft 2018 (#4, #5) | linear subspaces (bisimulation relations of linear systems and DAEs), not polytopes | | not here (linear algebra) |

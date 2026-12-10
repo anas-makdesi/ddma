@@ -280,3 +280,50 @@ def test_box_support_function():
     B = Box([0, -1], [1, np.inf])
     assert B.support([[1, 1], [-1, -1], [1, 0], [0, 0]]).tolist() == [np.inf, 1.0, 1.0, 0.0]
     assert has(B, SupportFunction) and has(Zonotope([0.0], [[1.0]]), SupportFunction)
+
+
+# ------------------------------------------------------------------ review findings (PR 120)
+
+
+@pytest.mark.parametrize(
+    "H,k,ends",
+    [
+        ([[1, 0, 0], [-1, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], [0, 0, 0, 1, 1], [-1, 1]),
+        ([[1, 0, 0], [0, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]], [0, 0, 0, 1, 0], [0, 1]),
+    ],
+)
+def test_hidden_equalities_found_in_stages(H, k, ends):
+    P = Polytope(H, k)
+    V = P.vertices()
+    assert np.allclose(np.sort(V[:, 2]), ends) and np.allclose(V[:, :2], 0)
+    assert P.volume() == 0.0
+
+
+def test_difference_of_a_set_with_itself_is_empty():
+    X = Polytope.from_vertices(np.random.default_rng(0).normal(size=(12, 3)))
+    assert X.difference(X) == []
+    assert X.difference(X.minkowski_sum(Box(-0.1 * np.ones(3), 0.1 * np.ones(3)))) == []
+
+
+def test_contains_tolerance_is_per_row():
+    assert not Polytope.empty(2).contains([1e10, 0])
+    assert not Polytope([[1, 0], [-1, 0]], [0, -1]).contains([0.5, 1e9])
+    S = Polytope.from_vertices([[0, 0], [1, 0]])
+    assert S.contains([0.5, 1e-12]) and not S.contains([0.5, 1e-12], tol=-1e-9)
+    assert S.contains([0.5, 0.0], tol=-1e-9)
+    Y = Polytope.from_vertices([[0, 1e-12], [0.5, 1e-12]])
+    assert S.contains_set(Y) and not S.contains_set(Y, tol=-1e-9)
+
+
+def test_chebyshev_ball_of_flat_and_strip_sets():
+    assert Polytope(np.zeros((0, 2)), [], [[1, 0]], [0]).chebyshev_ball()[1] == 0.0
+    strip = Polytope.from_vertices([[0, 0], [1, 0]]).affine_preimage(np.diag([1.0, 0.0]))
+    assert strip.chebyshev_ball()[1] == pytest.approx(0.5)
+
+
+def test_pontryagin_difference_errors_and_read_only_cache():
+    S = Polytope.from_vertices([[0, 0], [1, 0]])
+    with pytest.raises(ValueError, match="bounded"):
+        S.pontryagin_difference(Box([0, -np.inf], [0, np.inf]))
+    assert not S.vertices().flags.writeable
+    assert not Polytope.empty(2).vertices().flags.writeable

@@ -201,7 +201,7 @@ own symbol is given in the last column.
 | $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$ | polyhedron in H-representation (sans-serif: not the output map $H$ or the data count $K$) | Belta et al. 2017, App. A.1 ($H$, $K$) | {class}`~ddma.core.Polytope` (`H`, `k`, `H_eq`, `k_eq`) |
 | $V(X)$, $\operatorname{hull}(\cdot)$ | vertices of a polytope, convex hull | Belta et al. 2017, Defs. A.3, A.5 | {meth}`Polytope.vertices <ddma.core.Polytope.vertices>`, {meth}`~ddma.core.Polytope.from_vertices` |
 | $h_S(d) = \sup_{s \in S} d^\top s$ | support function | | `support` (capability {class}`~ddma.core.SupportFunction`) |
-| $X \oplus Y$, $X \ominus W$ | Minkowski sum; Pontryagin difference $\{x : x + W \subseteq X\}$ | Belta et al. 2017, Def. A.7 (its Def. A.8 "Minkowski difference" is $X \oplus (-Y)$) | {meth}`~ddma.core.Polytope.minkowski_sum`, {meth}`~ddma.core.Polytope.pontryagin_difference` |
+| $X \oplus Y$, $X \ominus W$ | Minkowski sum; Pontryagin difference $\{x : x + W \subseteq X\}$ | Minkowski sum: Belta et al. 2017, Def. A.7. Pontryagin difference: no definition there; its Def. A.8 calls $X \oplus (-Y)$ the "Minkowski difference" and likely writes it with the same symbol, which ddma does not |  {meth}`~ddma.core.Polytope.minkowski_sum`, {meth}`~ddma.core.Polytope.pontryagin_difference` |
 
 ### Partitions and abstractions
 

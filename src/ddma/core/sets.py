@@ -169,7 +169,11 @@ class Box:
         with np.errstate(invalid="ignore"):
             lo = np.where(D == 0, 0.0, D * self.lo)
             hi = np.where(D == 0, 0.0, D * self.hi)
-        return np.maximum(lo, hi).sum(axis=1)
+        with np.errstate(invalid="ignore"):
+            out = np.maximum(lo, hi).sum(axis=1)
+        if np.any(np.isnan(out)):
+            raise ValueError("support undefined: the box has infinite bounds of both signs")
+        return out
 
     def __eq__(self, other) -> bool:
         return (

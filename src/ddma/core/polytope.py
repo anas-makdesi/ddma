@@ -70,10 +70,12 @@ def _lp(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None):
         return 0, res.x, float(res.fun)
     if res.status in (2, 3):
         return res.status, None, None
-    # HiGHS sometimes reports "infeasible or unbounded" as status 4 with a message; decide
-    # feasibility with a zero objective
-    if np.any(c):
-        st, x, _ = _lp(np.zeros(n), A_ub, b_ub, A_eq, b_eq)
+    # HiGHS may answer "unbounded or infeasible" (status 4 with that message); only then
+    # decide feasibility with a zero objective. Iteration limits and numerical trouble raise:
+    # reading them as "unbounded" would make bounded sets look unbounded.
+    msg = str(getattr(res, "message", "")).lower()
+    if res.status == 4 and "unbounded or infeasible" in msg and np.any(c):
+        st, _, _ = _lp(np.zeros(n), A_ub, b_ub, A_eq, b_eq)
         return (3, None, None) if st == 0 else (2, None, None)
     raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
 
@@ -192,6 +194,7 @@ class Polytope:
         H, k, H_eq, k_eq, verts = _hull_rep(V)
         P = cls(H, k, H_eq, k_eq)
         P._vertices = verts.copy()
+        P._vertices.setflags(write=False)
         P._empty, P._bounded = False, True
         return P
 
@@ -270,9 +273,11 @@ class Polytope:
     def contains(self, x, tol: float = TOL):
         """Membership of points (one boolean per row; a single point gives one boolean).
 
-        A row counts as satisfied up to ``tol`` times the size of the data, so rounding errs
-        towards True (pass ``tol=0`` for the plain test, or a negative ``tol`` to err
-        towards False)."""
+        Row :math:`i` counts as satisfied when :math:`h_i^\\top x \\le k_i + \\epsilon_i`
+        with :math:`\\epsilon_i = \\mathrm{tol} \\cdot \\max(1, |k_i|, |h_i|^\\top |x|)`, so
+        rounding errs towards True. ``tol=0`` gives the plain test; a negative ``tol`` errs
+        towards False: inequality rows must then hold with a margin, and an equality row
+        only holds when its residual is exactly 0."""
         a = np.asarray(x, float)
         if self.dim == 1 and a.ndim == 1 and a.size != 1:
             a = a.reshape(-1, 1)
@@ -280,10 +285,17 @@ class Polytope:
         a = np.atleast_2d(a)
         if a.ndim != 2 or a.shape[1] != self.dim:
             raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
-        eps = tol * max(self._scale(), float(np.abs(a).max(initial=0.0)))
+        if self._empty:
+            ok = np.zeros(a.shape[0], bool)
+            return bool(ok[0]) if single else ok
+        absa = np.abs(a)
+        eps = tol * np.maximum(np.maximum(1.0, np.abs(self.k)), absa @ np.abs(self.H).T)
         ok = np.all(a @ self.H.T <= self.k + eps, axis=1)
         if self.H_eq.shape[0]:
-            ok &= np.all(np.abs(a @ self.H_eq.T - self.k_eq) <= abs(eps), axis=1)
+            eps_eq = tol * np.maximum(
+                np.maximum(1.0, np.abs(self.k_eq)), absa @ np.abs(self.H_eq).T
+            )
+            ok &= np.all(np.abs(a @ self.H_eq.T - self.k_eq) <= np.maximum(eps_eq, 0.0), axis=1)
         return bool(ok[0]) if single else ok
 
     def is_empty(self) -> bool:
@@ -364,16 +376,19 @@ class Polytope:
             st, sol, _ = _lp(c, A, kr) if A.shape[0] else (3, None, None)
             if st == 3 or (st == 0 and sol[-1] > tol):
                 return x0, N, Hr, kr
-            # radius zero: some inequality rows hold with equality on the whole set
-            idx = np.flatnonzero(rest)
-            found = False
-            for i in idx:
-                st, sol, val = _lp(H[i], H[~implicit], k[~implicit], E, f)
-                if st == 0 and k[i] - val <= tol:  # max slack k_i - min h_i x is ~0
-                    implicit[i] = True
-                    found = True
-            if not found:  # pragma: no cover - numerical corner: treat as full-dimensional
-                return x0, N, Hr, kr
+            # radius zero: some inequality rows hold with equality on the whole set. One
+            # pass over the remaining rows with the constraints of this pass fixed (the set
+            # itself: remaining rows as inequalities, known equalities as equalities)
+            found = np.zeros_like(implicit)
+            for i in np.flatnonzero(rest):
+                st, _, val = _lp(H[i], H[rest], k[rest], Eall, fall)
+                if st == 0 and k[i] - val <= tol:  # min of h_i x over the set is k_i
+                    found[i] = True
+            if not found.any():  # pragma: no cover - numerical corner
+                raise RuntimeError(
+                    "could not find the affine hull of this polytope (numerically degenerate)"
+                )
+            implicit |= found
 
     def vertices(self) -> np.ndarray:
         """The vertices :math:`V(X)` (one per row), so that the set is their convex hull
@@ -384,6 +399,7 @@ class Polytope:
             return self._vertices
         if self.is_empty():
             self._vertices = np.zeros((0, self.dim))
+            self._vertices.setflags(write=False)
             return self._vertices
         self._need_bounded("vertices()")
         x0, N, Hr, kr = self._affine_hull()
@@ -464,8 +480,9 @@ class Polytope:
         ([belta2017formal], Def. A.9), by the linear program: maximize :math:`r` subject to
         :math:`h_i^\\top x_c + r \\lVert h_i \\rVert_2 \\le k_i` and the equality rows
         [elementary: a ball of radius r about x_c lies in :math:`h^\\top x \\le k` exactly
-        when that inequality holds]. A lower-dimensional set has radius 0 (a point of it as
-        centre); an unbounded radius is ``inf``. Raises ``ValueError`` for the empty set."""
+        when that inequality holds]. A set with equality rows of rank >= 1 has radius 0 (a
+        point of it as centre); an unbounded radius is ``inf``. Raises ``ValueError`` for the
+        empty set."""
         if self.is_empty():
             raise ValueError("the empty set has no Chebyshev ball")
         n = self.dim
@@ -476,12 +493,15 @@ class Polytope:
         Aeq = np.hstack([self.H_eq, np.zeros((self.H_eq.shape[0], 1))])
         c = np.zeros(n + 1)
         c[-1] = -1.0
+        flat = self.H_eq.shape[0] > 0 and np.linalg.matrix_rank(self.H_eq, tol=1e-12) > 0
+        if flat:
+            _, x, _ = _lp(np.zeros(n), *self._lp_rows())
+            return x, 0.0
         st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
         if st == 3:
-            st0, x, _ = _lp(np.zeros(n), *self._lp_rows())
+            _, x, _ = _lp(np.zeros(n), *self._lp_rows())
             return x, float("inf")
-        r = float(sol[-1]) if self.H_eq.shape[0] == 0 else 0.0
-        return sol[:-1], max(r, 0.0) + 0.0
+        return sol[:-1], max(float(sol[-1]), 0.0) + 0.0
 
     def volume(self) -> float:
         """n-dimensional volume of a bounded set (0 for a lower-dimensional one), from
@@ -535,10 +555,13 @@ class Polytope:
     def affine_image(self, A, b=None) -> Polytope:
         """:math:`\\{A x + b : x \\in X\\}` for ``A`` (m, n), ``b`` (m,).
 
-        Square invertible ``A``: the rows become :math:`h_i^\\top A^{-1} y \\le k_i +
-        h_i^\\top A^{-1} b` (exact for any polyhedron [elementary: the pre-image under the
+        Square ``A`` with condition number below 1e10: the rows become
+        :math:`h_i^\\top A^{-1} y \\le k_i + h_i^\\top A^{-1} b` (exact for any polyhedron
+        [elementary: the pre-image under the
         inverse map]). Otherwise the set must be bounded and the image is the hull of the
-        images of the vertices ([belta2017formal], eq. (A.4))."""
+        images of the vertices ([belta2017formal], eq. (A.4), stated there for
+        full-dimensional sets; for lower-dimensional ones it holds by the same argument
+        [elementary: an affine map sends convex combinations to convex combinations])."""
         A = np.atleast_2d(np.asarray(A, float))
         if A.shape[1] != self.dim:
             raise ValueError(f"A must have {self.dim} columns")
@@ -607,6 +630,10 @@ class Polytope:
         if self.H_eq.shape[0]:
             up = np.asarray(W.support(self.H_eq), float)
             dn = -np.asarray(W.support(-self.H_eq), float)
+            if np.any(np.isinf(up)) or np.any(np.isinf(dn)):
+                if np.any(up == -np.inf):
+                    raise ValueError("W is empty: X - W is the whole space")
+                raise ValueError("W must be bounded")
             tol = 1e-9 * max(self._scale(), float(np.abs(up).max()), float(np.abs(dn).max()))
             if np.any(up - dn > tol):
                 return Polytope.empty(self.dim)
@@ -616,9 +643,12 @@ class Polytope:
     def contains_set(self, other, tol: float = TOL) -> bool:
         """Whether ``other`` (any set with a support function) is a subset: every row
         satisfies :math:`h_{Y}(h_i) \\le k_i` and every equality row holds on all of
-        ``other`` [elementary]. Rounding errs towards True by at most ``tol`` times the size
-        of the data (a negative ``tol`` errs towards False). The empty set is a subset of
-        everything."""
+        ``other`` [elementary]. Each comparison allows ``tol`` times the size of the data, so
+        rounding errs towards True; the support values come from linear programs (for a
+        polytope ``other``) whose own error, about HiGHS's feasibility tolerance (1e-7),
+        can go either way. A negative ``tol`` asks for a margin: then a set with equality
+        rows contains nothing but sets on which those rows hold exactly (in practice: no
+        inclusion is certified). The empty set is a subset of everything."""
         if not hasattr(other, "support"):
             raise TypeError("contains_set needs a set with a support function")
         if getattr(other, "is_empty", None) is not None and callable(other.is_empty):
@@ -634,7 +664,8 @@ class Polytope:
         if self.H_eq.shape[0]:
             up = np.asarray(other.support(self.H_eq), float)
             dn = -np.asarray(other.support(-self.H_eq), float)
-            if np.any(up > self.k_eq + abs(eps)) or np.any(dn < self.k_eq - abs(eps)):
+            e = max(eps, 0.0)  # a negative tol asks equality rows to hold exactly
+            if np.any(up > self.k_eq + e) or np.any(dn < self.k_eq - e):
                 return False
         return True
 
@@ -642,7 +673,9 @@ class Polytope:
         """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): False only when the
         set and the box are disjoint (capability :class:`~ddma.core.MeetsBoxes`). A box is
         first dropped when one row of the polytope separates it, then a linear program
-        decides the rest, so the answer is exact up to ``tol`` and errs towards True. Boxes
+        decides the rest. Both steps err only towards True (by ``tol`` and by the linear
+        program's feasibility tolerance, about 1e-7 in HiGHS), the safe side for a test of
+        which cells a successor set may reach. Boxes
         with an infinite bound answer True unless a row separates them."""
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
@@ -678,15 +711,17 @@ class Polytope:
         dims = list(np.atleast_1d(dims).astype(int))
         return self.affine_image(np.eye(self.dim)[dims])
 
-    def difference(self, other) -> list[Polytope]:
+    def difference(self, other, tol: float = TOL) -> list[Polytope]:
         """:math:`X \\setminus Y` as a list of closed polytopes ([belta2017formal], Def. A.6:
         the difference is not convex in general). With the rows :math:`h_j^\\top x \\le k_j`
         of ``other`` (equalities as two rows), piece :math:`j` is :math:`X \\cap \\{h_j^\\top x
         \\ge k_j\\} \\cap \\{h_i^\\top x \\le k_i, i < j\\}`; pieces on which :math:`h_j^\\top x
         - k_j` never exceeds 0 are dropped. Then [elementary, new statement]: the pieces cover
         :math:`X \\setminus Y`, each lies in its closure, and two pieces meet only on a
-        hyperplane of ``other``. An empty list means :math:`X \\subseteq Y` up to the
-        closure."""
+        hyperplane of ``other``; an empty list means :math:`X \\subseteq Y`. Numerically, a
+        piece is dropped when :math:`h_j^\\top x - k_j` stays below ``tol`` times
+        :math:`\\max(1, |k_j|, \\lVert h_j \\rVert)` (linear-program round-off would otherwise
+        keep flat pieces on shared faces), so the cover holds up to slivers of that width."""
         Q = as_polytope(other, self.dim)
         if self.is_empty():
             return []
@@ -705,7 +740,8 @@ class Polytope:
             if P.is_empty():
                 continue
             st, _, val = _lp(-Hq[j], *P._lp_rows())
-            if st == 3 or (st == 0 and -val - kq[j] > 0):
+            thr = tol * max(1.0, abs(kq[j]), float(np.linalg.norm(Hq[j])))
+            if st == 3 or (st == 0 and -val - kq[j] > thr):
                 pieces.append(P)
         return pieces
 
