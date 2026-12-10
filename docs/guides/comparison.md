@@ -225,7 +225,8 @@ from IPython.display import Markdown
 
 from ddma import comparison as cmp
 
-res = cmp.compare(preset="quick")  # every method, every entry, CI size
+# every method, every entry, CI size; the entries in parallel processes (one per core)
+res = cmp.compare(preset="quick", workers=0)
 Markdown(res.coverage())
 ```
 
@@ -362,6 +363,12 @@ Markdown(res.dominance_counts())
 The result object is read only through optional capabilities, each a protocol:
 `BoxBounds` (`bounds(z)`, the box form of a model), `Membership` (`contains(x)`) and
 `StaticController` (`safe_input(x)`, the fast path for static full-state controllers).
+A controller that can answer many states at once also gives `BatchController`
+(`safe_inputs(x) -> (u, has)`: the inputs at all rows of `x` and whether each row has one);
+the comparison then checks all test states in one call
+({func}`ddma.comparison.certified_inputs`) instead of one state at a time. Row `i` must
+equal `safe_input(x[i])` where `has[i]`, so the metrics do not change; without it the
+comparison asks `safe_input` state by state.
 `ValueSet` (`value_set(z)`, a set-valued model of any shape) and `ControllerProvider`
 (`controller()`, a controller that may carry its own state or use outputs) are reserved for
 methods that do not fit the box and static forms. A guarantee with a relation states its

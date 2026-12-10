@@ -252,6 +252,23 @@ class GridWinningSet:
         p = ps[0]
         return 0.5 * (self.arrays["input_lo"][p] + self.arrays["input_hi"][p])
 
+    def safe_inputs(self, x):
+        """``(u, has)``: :meth:`safe_input` at all rows of ``x`` at once (the comparison's
+        batched check); ``u`` is NaN where ``has`` is False."""
+        q = self._cells(x)
+        has = q >= 0
+        has[has] = self.domain[q[has]]
+        p = np.full(len(q), -1, np.intp)
+        if has.any():
+            rows = np.asarray(self.arrays["allowed_domain"], bool)[self._row[q[has]]]
+            p[has] = np.where(rows.any(axis=1), rows.argmax(axis=1), -1)
+        has = p >= 0
+        lo = np.asarray(self.arrays["input_lo"], float)
+        hi = np.asarray(self.arrays["input_hi"], float)
+        u = 0.5 * (lo[np.maximum(p, 0)] + hi[np.maximum(p, 0)])
+        u[~has] = np.nan
+        return u, has
+
     def domain_grid(self) -> np.ndarray:
         """The winning cells as a boolean array over the grid shape."""
         return self.domain.reshape(self.shape)

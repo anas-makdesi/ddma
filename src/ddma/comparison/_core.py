@@ -16,7 +16,9 @@ confidence :math:`1 - \\beta` over the draw of the data (not the violation level
 
 from __future__ import annotations
 
+import copyreg
 import math
+import os
 import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
@@ -28,6 +30,17 @@ import numpy as np
 
 # the core record (roadmap M1.1), which replaced the harness's provisional Citation class
 from ..core.guarantees import Citation
+
+
+# The records keep their mappings read-only (MappingProxyType), which pickle cannot copy by
+# default; runs are sent between processes by compare(workers=...), so pickle them as a new
+# read-only view of a plain copy.
+def _read_only(d: dict) -> MappingProxyType:
+    """A read-only view of ``d`` (rebuilds a pickled ``MappingProxyType``)."""
+    return MappingProxyType(d)
+
+
+copyreg.pickle(MappingProxyType, lambda m: (_read_only, (dict(m),)))
 
 # ----------------------------------------------------------------------------- records
 
@@ -687,6 +700,20 @@ class StaticController(Protocol):
 
 
 @runtime_checkable
+class BatchController(Protocol):
+    """Optional fast path of :class:`StaticController`: ``safe_inputs(x)`` gives the
+    certified inputs at all rows of ``x`` in one call, as ``(u, has)`` with ``u`` of shape
+    (len(x), n_u) and ``has`` a boolean per row (``False`` where :meth:`safe_input` would
+    give ``None`` or no input). Row ``i`` must equal ``safe_input(x[i])`` exactly where
+    ``has[i]``; the comparison then checks all states at once
+    (:func:`ddma.comparison.certified_inputs`)."""
+
+    def safe_inputs(self, x):
+        """``(u, has)`` for the rows of x."""
+        ...
+
+
+@runtime_checkable
 class ControllerProvider(Protocol):
     """Controller capability, general form (reserved; no task uses it yet):
     ``controller()`` returns a controller object that may carry its own state (e.g. the
@@ -1309,6 +1336,7 @@ def compare(
     seeds: Sequence[int] | None = None,
     store=None,
     refresh: bool | Sequence[str] = False,
+    workers: int | None = None,
 ) -> Results:
     """Run every method on every benchmark entry (all against all).
 
@@ -1327,6 +1355,19 @@ def compare(
     are loaded, not recomputed (their messages say so), and new ``ok`` runs are saved.
     ``refresh``: ``True`` recomputes (and saves again) every run, a list of method names
     only those.
+
+    ``workers``: run the entries in this many separate processes (``0``: one per CPU core;
+    ``None`` or ``1``: one after the other in this process). Each entry is still run by one
+    process, with all its methods on its one data draw, and the runs come back in the usual
+    order (``progress`` is called once an entry is done). The cores are shared among the
+    workers, so the linear-algebra library (BLAS) of each worker uses fewer threads; its
+    sums can then round differently in the last digits (relative 1e-8 seen on the 270-state
+    ISS entries; the same happens between machines with different core counts). ddma's own
+    kernels give the same bits for any number of threads. The measured times change too.
+    The processes are started fresh (``spawn``), so with workers the benchmarks must be
+    given by ID (or left out), the methods must be found by name after
+    ``import ddma.comparison`` (the built-ins, or methods registered when ddma is imported),
+    and a script that calls this needs the usual ``if __name__ == "__main__":`` guard.
     """
     from .. import benchmarks as _bm
     from ._store import as_store
@@ -1345,12 +1386,28 @@ def compare(
         unknown = refresh - {m.name for m in ms}
         if unknown:
             raise ValueError(f"refresh names methods that are not compared: {sorted(unknown)}")
+
+    def budget_of(b):
+        if isinstance(budgets, Budget):
+            return budgets
+        return (budgets or {}).get(b.id) or default_budget(b.id, preset)
+
+    if workers is not None and workers != 1:
+        return _compare_in_processes(
+            benchmarks,
+            entries,
+            ms,
+            budget_of,
+            workers,
+            raise_errors,
+            progress,
+            seeds,
+            store,
+            refresh,
+        )
     runs = []
     for b in entries:
-        if isinstance(budgets, Budget):
-            budget = budgets
-        else:
-            budget = (budgets or {}).get(b.id) or default_budget(b.id, preset)
+        budget = budget_of(b)
         for seed in [budget.seed] if seeds is None else seeds:
             ctx = Context(b, replace(budget, seed=seed))
             for m in ms:
@@ -1362,6 +1419,78 @@ def compare(
                 if progress is not None:
                     progress(r)
     return Results(tuple(runs))
+
+
+def _compare_in_processes(
+    benchmarks, entries, ms, budget_of, workers, raise_errors, progress, seeds, store, refresh
+) -> Results:
+    """:func:`compare` with one task per entry, in ``workers`` fresh processes."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    workers = int(workers)
+    if workers < 0:
+        raise ValueError(f"workers must be 0 (one per core), 1 or more, not {workers}")
+    if benchmarks is not None and not all(isinstance(b, str) for b in benchmarks):
+        raise ValueError("compare(workers=...) needs the benchmarks by ID")
+    names = [m.name for m in ms]
+    for m in ms:
+        if get_method(m.name) is not m:
+            raise ValueError(
+                f"compare(workers=...) needs registered methods; {m.name!r} is not the "
+                "registered method of that name"
+            )
+    if not isinstance(refresh, bool):
+        refresh = sorted(refresh)
+    if workers == 0:
+        workers = os.cpu_count() or 1
+    workers = max(1, min(workers, len(entries)))
+    jobs = [(b.id, names, budget_of(b), raise_errors, seeds, store, refresh) for b in entries]
+    runs: list[Run] = []
+    ctx = multiprocessing.get_context("spawn")
+    # the cores are shared among the workers: each worker limits its thread pools (OpenMP,
+    # BLAS) to its share when it starts; more threads than cores slow everything down a lot
+    # (busy-waiting threads). Each run then uses Budget.options["blas_threads"] (default 1).
+    from ..threads import init_worker_threads
+
+    share = max(1, (os.cpu_count() or 1) // workers)
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        mp_context=ctx,
+        initializer=init_worker_threads,
+        initargs=(share,),
+    ) as pool:
+        futures = [pool.submit(_compare_one_entry, job) for job in jobs]
+        for fut in futures:
+            part = fut.result()
+            runs.extend(part)
+            if progress is not None:
+                for r in part:
+                    progress(r)
+    return Results(tuple(runs))
+
+
+def _compare_one_entry(job) -> tuple[Run, ...]:
+    """One entry of :func:`_compare_in_processes`, run in a worker process."""
+    entry_id, names, budget, raise_errors, seeds, store, refresh = job
+    try:
+        for name in names:
+            get_method(name)
+    except KeyError as e:
+        raise ValueError(
+            "compare(workers=...) needs methods that are registered when ddma.comparison is "
+            f"imported; a fresh worker process does not know one: {e}"
+        ) from None
+    res = compare(
+        [entry_id],
+        names,
+        budget,
+        raise_errors=raise_errors,
+        seeds=seeds,
+        store=store,
+        refresh=refresh,
+    )
+    return res.runs
 
 
 #: input points per axis of the vehicle maze entries: the 0.3 grid of the sources

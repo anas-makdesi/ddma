@@ -429,18 +429,11 @@ def _one_step(benchmark, res, S, cand, rng, V):
     """
     U = benchmark.sets["U"]
     s = benchmark.system
-    bad = 0
-    xs, us = [], []
-    for x in cand:
-        u = res.safe_input(x)
-        if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
-            bad += 1
-            continue
-        xs.append(x)
-        us.append(np.asarray(u, float).reshape(-1))
+    us, ok = certified_inputs(res, cand, U, s.n_u)
+    bad = int(np.sum(~ok))
+    xs, us = np.asarray(cand, float)[ok], us[ok]
     bad_v = bad
-    if xs:
-        xs, us = np.array(xs), np.array(us)
+    if len(xs):
         w = benchmark.noise.sample(rng, len(xs))
         nxt = s.step(xs, us, w)
         ok = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
@@ -480,18 +473,39 @@ def boundary_points(contains, inner, outer, rng, n, steps=N_BISECT):
 MARGIN_LADDER = (1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0)
 
 
-def _inputs(res, U, xs):
-    """Certified inputs at the rows of ``xs`` and a mask of the rows that have a valid one."""
-    us, ok = [], np.zeros(len(xs), bool)
+def certified_inputs(res, xs, U, n_u):
+    """Certified inputs of the result ``res`` at the rows of ``xs``: ``(us, ok)``.
+
+    ``us`` (len(xs), n_u) holds the inputs (the width of the result's inputs if it gives
+    another one), ``ok`` marks the rows that have one in ``U``
+    (rows not marked hold no meaningful value). A result with the batched capability
+    :class:`BatchController` (``safe_inputs(xs) -> (us, has)``) answers all rows in one
+    call; any other result is asked one state at a time with ``safe_input(x)``, where
+    ``None`` or an input outside ``U`` means no certified input. Both give the same rows
+    and inputs when ``safe_inputs`` agrees with ``safe_input`` row by row.
+    """
+    xs = np.asarray(xs, float)
+    k = len(xs)
+    batch = getattr(res, "safe_inputs", None)
+    if batch is not None and k:
+        us, has = batch(xs)
+        ok = np.array(has, bool).reshape(k)
+        if not ok.any():
+            return np.full((k, n_u), np.nan), ok
+        us = np.asarray(us, float).reshape(k, -1)
+        ok[ok] = np.asarray(U.contains(us[ok]), bool).reshape(-1)
+        return us, ok
+    rows, ok = [None] * k, np.zeros(k, bool)
     for i, x in enumerate(xs):
         u = res.safe_input(x)
         if u is not None:
             u = np.asarray(u, float).reshape(-1)
             if U.contains(u):
-                ok[i] = True
-                us.append(u)
-                continue
-        us.append(None)
+                ok[i], rows[i] = True, u
+    m = next((len(r) for r in rows if r is not None), n_u)
+    us = np.full((k, m), np.nan)
+    for i in np.flatnonzero(ok):
+        us[i] = rows[i]
     return us, ok
 
 
@@ -573,12 +587,10 @@ def margin_search(
     width = np.asarray(R.hi, float) - np.asarray(R.lo, float)
 
     def score(xs):
-        us, ok = _inputs(res, U, xs)
+        us, ok = certified_inputs(res, xs, U, benchmark.system.n_u)
         m = np.zeros(len(xs))
         if ok.any():
-            m[ok] = _margins(
-                benchmark, res, S, xs[ok], np.array([u for u in us if u is not None]), V
-            )
+            m[ok] = _margins(benchmark, res, S, xs[ok], us[ok], V)
         return m
 
     xs = np.asarray(start, float)
@@ -848,22 +860,22 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
         idx = np.flatnonzero(active)
         if idx.size == 0:
             break
-        us = np.zeros((idx.size, s.n_u))
-        ok = np.ones(idx.size, bool)
-        for j, i in enumerate(idx):
-            if hold is not None and left[i] > 0:
-                us[j] = held[i]
-                left[i] -= 1
-                continue
-            if hold is not None:
+        if hold is None:
+            us, ok = certified_inputs(res, x[idx], U, s.n_u)
+        else:
+            us = np.zeros((idx.size, s.n_u))
+            ok = np.ones(idx.size, bool)
+            for j, i in enumerate(idx):
+                if left[i] > 0:
+                    us[j] = held[i]
+                    left[i] -= 1
+                    continue
                 u, n_hold = hold(x[i])
-            else:
-                u, n_hold = res.safe_input(x[i]), 1
-            if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
-                ok[j] = False
-            else:
-                us[j] = np.asarray(u, float).reshape(-1)
-                held[i], left[i] = us[j], int(n_hold) - 1
+                if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
+                    ok[j] = False
+                else:
+                    us[j] = np.asarray(u, float).reshape(-1)
+                    held[i], left[i] = us[j], int(n_hold) - 1
         failed[idx[~ok]] = True
         active[idx[~ok]] = False
         idx, us = idx[ok], us[ok]
