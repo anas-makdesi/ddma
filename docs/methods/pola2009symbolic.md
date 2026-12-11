@@ -127,6 +127,12 @@ models above.
 
 ## Open
 
+- Other goals on the lattice model. The model offers the shared finite contract
+  (`LinearSymbolicModel.finite_transitions()`: successors are the union over disturbance
+  labels), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
+  `ddma.omega_synthesis.synthesize_omega` already run on it at the symbolic level. A refined
+  concrete controller with a guarantee exists only for safety and the one-step problem; the
+  transfer of other goals is still to be written and sourced.
 - The nonlinear construction (Thm. 4.7, $\delta$-GAS with disturbances): labels need
   reachable-set approximations of nonlinear systems; a constructive route would combine
   #19's certificate with growth bounds or reach tools.

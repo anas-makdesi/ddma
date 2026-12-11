@@ -229,3 +229,48 @@ def test_boost_knowledge_bounds_hold():
             assert np.all(d >= k.J_lo[:, j] - 1e-8) and np.all(d <= k.J_hi[:, j] + 1e-8)
     assert np.array_equal(input_points(b.sets["U"], 5), [[1.0], [2.0]])
     assert input_points(X, 3).shape == (9, 2)
+
+
+def _reference_dwell_safety(model, ok):
+    """The fixed point of the Thm. 4.2 setting written out on (q, p, i)."""
+    S = model.successor
+    valid, Sc = S >= 0, np.maximum(S, 0)
+    m, N = model.n_modes, model.dwell
+    W = np.repeat(np.repeat(ok[:, None, None], m, 1), N, 2)
+    it = 0
+    while True:
+        it += 1
+        Wn = np.zeros_like(W)
+        for p in range(m):
+            nxt, base = Sc[:, p], ok & valid[:, p]
+            if N > 1:
+                Wn[:, p, : N - 1] = base[:, None] & W[nxt, p, 1:]
+            switch = np.zeros(len(ok), bool)
+            for r in range(m):
+                if r != p:
+                    switch |= W[nxt, r, 0]
+            Wn[:, p, N - 1] = base & (W[nxt, p, N - 1] | switch)
+        Wn &= W
+        if np.array_equal(Wn, W):
+            return W, it
+        W = Wn
+
+
+def test_model_is_a_finite_contract_and_supports_reach():
+    from ddma import reach_avoid
+    from ddma.core import as_finite
+    from ddma.switched_symbolic import _safe_points
+
+    flE = [affine_flow(A, b, 0.5) for A, b in zip(E_A, E_B)]
+    cE = switched_certificate(E_A, P=E_M)
+    S, U = Box([-6.0, -4.0], [6.0, 4.0]), Box([-1.0, -0.6], [1.0, 0.6])
+    m = build_switched_model(flE, cE, S, eta=0.05, tau=0.5, dwell=3)
+    ctrl = switched_safety_controller(m, S, [U])
+    W, it = _reference_dwell_safety(m, _safe_points(m, S, [U]))
+    assert np.array_equal(ctrl.winning, W) and ctrl.iterations == it
+    T = as_finite(m)
+    assert T.n_states == m.n_states and T.n_inputs == m.n_modes
+    near = np.linalg.norm(m.points, axis=1) < 1.5
+    target = np.repeat(near, m.n_modes * m.dwell)
+    r = reach_avoid(m, target)
+    assert r.domain[target].all() and r.domain.sum() > target.sum()

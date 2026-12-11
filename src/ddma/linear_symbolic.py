@@ -91,6 +91,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .core import Box, Citation, Guarantee
+from .core.finite import FiniteTransitions, IndexBoxTransitions
 from .core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from .core.relations import Distance, Precision, Relation
 
@@ -300,6 +301,29 @@ class LinearSymbolicModel:
         if ok.any():
             out[ok] = np.ravel_multi_index(tuple(k[ok].T), self.shape)
         return out
+
+    def finite_transitions(self, successor_sets: str = "union") -> IndexBoxTransitions:
+        """The model as the shared finite contract (:class:`ddma.core.FiniteTransitions`):
+        states are the lattice points, inputs the control labels, and the successors of a
+        pair the union over disturbance labels of the candidate boxes (index boxes of the
+        domain's lattice). A pair is enabled when ``enabled`` holds and every candidate lies
+        in the domain. Every synthesis function of ddma accepts the model through it.
+        ``successor_sets`` is accepted for the contract's interface and has no effect (the
+        successors are always the union, as in the paper)."""
+        T = self.__dict__.get("_finite")
+        if T is None:
+            shape = np.array(self.shape)
+            lo = self.succ_lo - self.index_lo  # (N, k, L, n)
+            hi = self.succ_hi - self.index_lo
+            en = self.enabled & np.all((lo >= 0) & (hi < shape), axis=(-1, -2))
+            lo = np.where(en[..., None, None], lo, 0)
+            hi = np.where(en[..., None, None], hi, 0)
+            if lo.shape[2] == 1:
+                T = IndexBoxTransitions(self.shape, en, lo[:, :, 0], hi[:, :, 0])
+            else:
+                T = IndexBoxTransitions(self.shape, en, lo.min(2), hi.max(2), lo, hi)
+            self.__dict__["_finite"] = T
+        return T
 
     def successors(self, q: int, a: int) -> np.ndarray:
         """Flat indices of the symbolic successors of state ``q`` under control label ``a``
@@ -526,31 +550,6 @@ def build_linear_symbolic_model(
     )  # fmt: skip
 
 
-def _all_in(model: LinearSymbolicModel, W: np.ndarray) -> np.ndarray:
-    """(N, k): every successor candidate of (q, a), over all disturbance labels, is in the
-    domain and in the boolean state set ``W`` (flat, length N): a box count by an
-    n-dimensional prefix sum."""
-    n = model.points.shape[1]
-    shape = np.array(model.shape)
-    lo = model.succ_lo - model.index_lo  # (N, k, L, n)
-    hi = model.succ_hi - model.index_lo
-    ok = np.all((lo >= 0) & (hi < shape), axis=-1)
-    S = W.reshape(model.shape).astype(np.int64)
-    for ax in range(n):
-        S = np.cumsum(S, axis=ax)
-    S = np.pad(S, [(1, 0)] * n)  # S[i] = number of winning points with index < i
-    lo_c = np.clip(lo, 0, shape - 1)
-    hi_c = np.clip(hi, 0, shape - 1) + 1
-    count = np.zeros(ok.shape, np.int64)
-    for corner in range(2**n):
-        bits = [(corner >> i) & 1 for i in range(n)]
-        ix = tuple(np.where(bits[i], hi_c[..., i], lo_c[..., i]) for i in range(n))
-        count += (-1) ** (n - sum(bits)) * S[ix]
-    vol = np.prod(np.maximum(hi_c - lo_c, 0), axis=-1)
-    ok &= count == vol
-    return ok.all(axis=2)
-
-
 @dataclass(eq=False)
 class LinearSafetyController:
     """A controller of a :class:`LinearSymbolicModel` refined statically through the
@@ -664,17 +663,9 @@ def linear_safety_controller(model: LinearSymbolicModel, safe: Box) -> LinearSaf
     """The maximal safety controller of ``model`` for the lattice points whose relation ball
     lies in ``safe`` (greatest fixed point, `tabuada2009verification` Thm. 6.6 on the finite
     model), refined statically."""
-    W = _balls_in(model, safe)
-    it = 0
-    while True:
-        it += 1
-        ok = _all_in(model, W) & model.enabled
-        Wn = W & ok.any(1)
-        if np.array_equal(Wn, W):
-            break
-        W = Wn
-    allowed = _all_in(model, W) & model.enabled & W[:, None]
-    return LinearSafetyController(model, W, allowed, "safety", safe, it)
+    # the round-by-round fixed point (counts its rounds), not the faster pointer scan
+    res = FiniteTransitions.safety(model.finite_transitions(), _balls_in(model, safe))
+    return LinearSafetyController(model, res.winning, res.allowed, "safety", safe, res.iterations)
 
 
 def one_step_controller(model: LinearSymbolicModel, target: Box) -> LinearSafetyController:
@@ -682,5 +673,5 @@ def one_step_controller(model: LinearSymbolicModel, target: Box) -> LinearSafety
     disturbance-rejection problem of `pola2009symbolic` Sec. 6): at each lattice point the
     control labels all of whose successors have their relation ball in ``target``."""
     T = _balls_in(model, target)
-    allowed = _all_in(model, T) & model.enabled
+    allowed = model.finite_transitions().all_in(T)
     return LinearSafetyController(model, allowed.any(1), allowed, "one_step", target)

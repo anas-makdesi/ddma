@@ -123,6 +123,12 @@ flow), Ex. 11.15 ($\eta < 0.0165$, book "0.017"), the paper's pendulum constants
 
 ## Open
 
+- Other goals on the lattice model. The model offers the shared finite contract
+  (`SymbolicModel.finite_transitions()`), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
+  `ddma.omega_synthesis.synthesize_omega` already run on it at the symbolic level. A refined
+  concrete controller with a guarantee exists only for safety; for the other goals the
+  transfer through the relation (and the labelling of lattice points through the
+  $\varepsilon$-balls) is still to be written and sourced.
 - Continuous-time entries in the harness (pendulum as a benchmark), $\delta$-ISS with
   disturbances in continuous time (Pola-Tabuada 2009, catalogue #20), switched systems (#21),
   without stability (Zamani et al. 2012, #22, close to the growth-bound methods).

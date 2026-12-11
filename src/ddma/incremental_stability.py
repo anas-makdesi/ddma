@@ -104,6 +104,7 @@ from typing import Callable
 import numpy as np
 
 from .core import Box, Citation, Guarantee
+from .core.finite import DeterministicTransitions
 from .core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from .core.relations import Distance, Precision, Relation
 
@@ -464,6 +465,15 @@ class SymbolicModel:
     flow_error: float = 0.0
     w_center: np.ndarray | None = None
     flow_error_certified: bool = False
+
+    def finite_transitions(self, successor_sets: str = "union") -> DeterministicTransitions:
+        """The model as the shared finite contract (:class:`ddma.core.FiniteTransitions`):
+        states are the lattice points, inputs the input points, one successor per pair
+        (``-1``: leaves the domain, disabled). Every synthesis function of ddma
+        (:func:`ddma.safety`, :func:`ddma.reach_avoid`, :func:`ddma.generalized_buchi`,
+        :func:`ddma.omega_synthesis.product_game`) accepts the model through it.
+        ``successor_sets`` is accepted for the contract's interface and has no effect."""
+        return DeterministicTransitions(self.successor)
 
     @property
     def n_states(self) -> int:
@@ -890,14 +900,5 @@ def safety_controller(model: SymbolicModel, safe: Box) -> SafetyController:
         W &= np.all(
             (pts - e >= np.asarray(reg.lo, float)) & (pts + e <= np.asarray(reg.hi, float)), 1
         )
-    S = model.successor
-    it = 0
-    while True:
-        it += 1
-        ok = (S >= 0) & np.where(S >= 0, W[np.maximum(S, 0)], False)
-        Wn = W & ok.any(1)
-        if np.array_equal(Wn, W):
-            break
-        W = Wn
-    ok = (S >= 0) & np.where(S >= 0, W[np.maximum(S, 0)], False) & W[:, None]
-    return SafetyController(model, safe, W, ok, it)
+    res = model.finite_transitions().safety(W)
+    return SafetyController(model, safe, res.winning, res.allowed, res.iterations)
