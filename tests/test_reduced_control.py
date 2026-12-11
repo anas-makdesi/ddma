@@ -227,3 +227,79 @@ def test_matlab_reference_is_current():
     new = json.loads(json.dumps(mod.reference()))
     saved = json.loads((ref / "reference_reduced_control.json").read_text())
     _assert_same_tree(new, saved)
+
+
+def _joint_run_check(res, W, n, rng, interface=None):
+    """Sample joint runs (vertex inputs in U, vertex disturbances) of the plant and the
+    reduced model and check the reduction step's output condition at every step: the
+    deviation lies in the per-step error range (AtStep(Deviation()) with the PerStep
+    precision), and the abstract initial state is in the abstract initial set."""
+    step1, step2 = res.as_abstraction()
+    conc, abst, rel = step1.concrete, step1.abstract, step1.relation
+    model, U, X0 = res.model, res.info["U"], res.info["X0"]
+    N = conc.horizon
+    for _ in range(n):
+        x0 = rng.uniform(X0.lo, X0.hi)
+        z, zh = (0, x0), (0, model.pair(x0))
+        assert conc.initial.contains(z) and abst.initial.contains(zh)
+        for k in range(N + 1):
+            assert rel.output_match.matches(conc.output(z), abst.output(zh), rel.precision)
+            if k == N:
+                break
+            u_hat = np.where(rng.random(U.lo.size) < 0.5, U.lo, U.hi)
+            u = rel.interface.concrete_inputs(z, zh, u_hat)
+            w = np.where(rng.random(W.lo.size) < 0.5, W.lo, W.hi)
+            z, zh = conc.step(z, u, w), abst.step(zh, u_hat)
+        with pytest.raises(ValueError):
+            conc.step(z, u, w)  # no transition at the horizon
+    return step1, step2
+
+
+def test_reduction_record_family(bas):
+    from ddma.core import AtStep, Deviation, PerStep, SameInput, summarize_record
+
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    safe = bas.spec.sets["safe_output"]
+    res = control_through_reduction(
+        s, X0, U, W, safe, 6, order=2, cells=(20, 20), inputs=np.linspace(15, 22, 8)[:, None]
+    )
+    step1, step2 = _joint_run_check(res, W, 100, np.random.default_rng(5))
+    r = step1.relation
+    assert isinstance(r.output_match, AtStep) and isinstance(r.output_match.inner, Deviation)
+    assert isinstance(r.precision.epsilon, PerStep) and r.precision.epsilon.horizon == 6
+    assert isinstance(r.interface, SameInput) and r.left == "abstract"
+    assert step1.guarantee.status == "new_unproven" and "R-0036" in step1.guarantee.results
+    assert step2.relation.kind == "feedback_refinement"
+    summ = summarize_record((step1, step2))
+    assert summ.relations == ("alternating_simulation", "feedback_refinement")
+    elo, ehi = res.error
+    assert np.array_equal(r.precision.epsilon.at(3).lo, elo[3])  # exactly what was computed
+    assert step1.concrete.base.disturbance.support is res.info["W"]
+    xh = np.array([0.3, -0.2])  # the two steps share the reduced model's output
+    assert np.allclose(step1.abstract.base.output_map(xh), step2.concrete.output_map(xh))
+    # a smaller disturbance box than the plant's: the record's plant uses that box
+    c = 0.5 * (W.lo + W.hi)
+    Ws = Box(c - 0.25 * (W.hi - W.lo), c + 0.25 * (W.hi - W.lo))
+    res2 = control_through_reduction(
+        s, X0, U, Ws, safe, 6, order=2, cells=(20, 20), inputs=np.linspace(15, 22, 8)[:, None]
+    )
+    st, _ = _joint_run_check(res2, Ws, 50, np.random.default_rng(7))
+    assert np.array_equal(st.concrete.base.disturbance.support.hi, Ws.hi)
+
+
+def test_measured_reduction_record(bas):
+    from ddma.reduced_control import MeasuringInterface, control_through_reduction_measured
+
+    s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
+    safe = bas.spec.sets["safe_output"]
+    res = control_through_reduction_measured(
+        s, X0, U, W, safe, 6, order=2, cells=(20, 20), inputs=8
+    )
+    step1, _ = _joint_run_check(res, W, 100, np.random.default_rng(6))
+    assert isinstance(step1.relation.interface, MeasuringInterface)
+    assert "R-0038" in step1.guarantee.results
+    assert np.all(np.isinf(step1.concrete.input_space.lo))  # U kept by the controller
+    with pytest.raises(ValueError):
+        full_state_horizon(
+            s, X0, U, W, safe, 2, cells=(2,) * 7, inputs=np.linspace(15, 22, 2)[:, None]
+        ).as_abstraction()

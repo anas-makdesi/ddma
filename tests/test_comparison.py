@@ -237,19 +237,7 @@ def test_ok_runs_per_method(quick):
 #: Methods not yet on the record contract (core change 2): they state "pending" as the
 #: reason for having no record. The list may only shrink; a method that now gives its
 #: record must leave it (the test below fails otherwise).
-PENDING_RECORDS = frozenset(
-    {
-        # control through a reduced model, hierarchical control: the reduction step needs a
-        # step-indexed precision (error range e^-(k), e^+(k) up to the horizon; R-0036,
-        # R-0038), which the core does not have yet (general distance, requirement 13)
-        "ddma.reduced_control.bt.k2",
-        "ddma.reduced_control.bt.k3",
-        "ddma.reduced_control.bt.k2.measured",
-        "ddma.reduced_control.bt.k3.measured",
-        "ddma.hierarchical_control.invariant.k2.measured",
-        "ddma.hierarchical_control.invariant.k3.measured",
-    }
-)
+PENDING_RECORDS: frozenset = frozenset()  # every method gives its record now
 
 #: Methods with no ok run in the quick comparison; their records are checked where they run
 #: (tests/test_comparison_reach_growth.py, tests/test_reach_tools.py,
