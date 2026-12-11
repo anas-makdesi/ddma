@@ -168,3 +168,33 @@ def test_nonconvex_union_rejected():
 def test_hoa_files_load():
     for f in ("tank_always_refill.hoa", "toggle_persist_avoid.hoa", "toggle_oscillate.hoa"):
         assert read_hoa(DATA / f).is_deterministic()
+
+
+def test_record_alternating_simulation_by_sampling():
+    """The record: T_c on the left of an alternating simulation with region outputs and the
+    eps-ball interface; every input in the ball sends a state of the region into a successor
+    region of the abstract input (the play of Def. 4.19 with any answer from the ball)."""
+    from ddma.core import DiscreteTimeSystem, Uncertainty, summarize_record
+
+    S = PWASystem.from_grid([np.arange(5.0)], np.eye(1), np.eye(1), None, Box([-0.6], [0.6]),
+                            W=Box([-0.05], [0.05]))  # fmt: skip
+    T = control_abstraction(S, 0.01, stuttering=False)
+    sysm = DiscreteTimeSystem(
+        lambda x, u, w: S.step(x, u, w), Box([0.0], [4.0]), Box([-0.6], [0.6]),
+        disturbance=Uncertainty(Box([-0.05], [0.05])),
+    )  # fmt: skip
+    rec = T.as_abstraction(sysm)
+    assert summarize_record(rec).describe() == "abstraction record (alternating_simulation)"
+    assert rec.guarantees[0].status == "new_unproven"  # additive disturbance (R-0048)
+    F = rec.abstract.finite_transitions()
+    rng = np.random.default_rng(3)
+    itf = rec.relation.interface
+    for reg, j in zip(*np.nonzero(F.enabled_mask)):
+        ball = itf.concrete_inputs(None, reg, j)
+        x = S.regions[reg].sample(rng, 50)
+        u = ball.center + rng.uniform(-1, 1, (50, 1)) * ball.radius
+        assert np.all(ball.contains(u))
+        y = rec.concrete.step(x, u, rng.uniform(-0.05, 0.05, (50, 1)))
+        out = rec.concrete.output_map(y)
+        assert set(np.atleast_1d(out).tolist()) <= set(F.successors(reg, j).tolist())
+        assert rec.relation.witness.contains(x[0], reg)

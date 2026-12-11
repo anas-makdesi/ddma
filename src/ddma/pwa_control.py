@@ -90,6 +90,9 @@ from .games import Arena, GameSolution, solve_emerson_lei
 
 __all__ = [
     "ControlInput",
+    "EuclideanBall",
+    "InputBall",
+    "RegionMembership",
     "PWAControlAbstraction",
     "PWAController",
     "PWASystem",
@@ -304,6 +307,145 @@ class PWAControlAbstraction:
             note="control transition system of a PWA system"
             + ("" if self.system.W is None else "; additive disturbance [elementary, R-0048]"),
         )
+
+    def as_abstraction(self, system):
+        """The record: a :class:`ddma.core.Abstraction` from ``system`` (the concrete system
+        on the domain :math:`X`, the PWA system itself or a record of it, e.g. the linear
+        system of a one-mode PWA system) to :math:`T_c` as a finite transition system
+        (states: regions; inputs: the abstract inputs, input ``j`` enabled only at its
+        region, with successors :math:`C`), related by an alternating simulation with
+        :math:`T_c` on the left: region membership :math:`x \\in X_l` (functional:
+        :meth:`PWASystem.region_of`), outputs the region index on both sides, and the
+        interface "any input within ``eps`` (Euclidean) of the centre of input ``j``"
+        (:class:`InputBall`). That every such input sends every state of :math:`X_l` into
+        the regions of :math:`C` and stays in :math:`X` is (9.4) with Props. 9.1-9.3
+        (`belta2017formal`); reading it as an alternating simulation
+        (`tabuada2009verification`, Def. 4.19) is elementary. Nothing is recomputed."""
+        from .core import Abstraction, IndexSet, Method
+        from .core.finite import ExplicitTransitions
+        from .core.guarantees import RelationHolds
+        from .core.relations import Equal, Relation
+        from .core.systems import FiniteTransitionSystem, with_output
+
+        sysm = self.system
+        L, J = sysm.n_regions, len(self.inputs)
+        enabled = np.zeros((L, J), bool)
+        rows = [[] for _ in range(L * J)]
+        for j, q in enumerate(self.inputs):
+            if self.states[q.region] and q.successors:
+                enabled[q.region, j] = True
+                rows[q.region * J + j] = sorted(int(v) for v in q.successors)
+        lens = np.array([len(r) for r in rows], np.int64)
+        ptr = np.concatenate([[0], np.cumsum(lens)])
+        idx = np.array([v for r in rows for v in r], np.int64)
+        Q = IndexSet(L)
+        abstract = FiniteTransitionSystem(
+            ExplicitTransitions(enabled, ptr, idx), output_space=Q,
+            output_map=_identity_index, time=system.time, name="T_c",
+        )  # fmt: skip
+        concrete = with_output(system, Q, RegionMembership(sysm).abstract_state)
+        rel = Relation(
+            "alternating_simulation",
+            "abstract",
+            Equal(),
+            witness=RegionMembership(sysm),
+            interface=InputBall(np.array([q.center for q in self.inputs]), self.eps),
+        )
+        g = Guarantee(
+            RelationHolds(rel),
+            assumptions=_assumptions(sysm, self.eps),
+            sources=(
+                Citation(BOOK, "Props. 9.1-9.3, eqs. (9.4), (9.16), Alg. 17"),
+                Citation(PAPER, "Sec. IV"),
+                Citation("tabuada2009verification", "Def. 4.19"),
+            ),
+            results=("R-0048",),
+            status=None if sysm.W is None else "new_unproven",
+            note="(9.4) read as an alternating simulation with region outputs [elementary]"
+            + ("" if sysm.W is None else "; additive disturbance [elementary, R-0048]"),
+        )
+        method = Method(
+            "ddma.pwa_control",
+            (Citation(BOOK, "Alg. 17"), Citation(PAPER, "Sec. IV")),
+            {"eps": float(self.eps), "n_regions": int(L), "n_inputs": int(J)},
+        )
+        return Abstraction(concrete, abstract, rel, (g,), method)
+
+
+def _identity_index(q):
+    """Output of a region state of :math:`T_c`: its index."""
+    return q
+
+
+@dataclass(frozen=True, eq=False)
+class RegionMembership:
+    """:math:`R = \\{(x, l) : l = \\mathrm{region\\_of}(x)\\}`: a state and the region
+    :meth:`PWASystem.region_of` gives it (the first region whose closure contains it, so a
+    point on a shared boundary is related to one region only)."""
+
+    system: PWASystem
+    name: str = field(default="region_membership", init=False)
+
+    def abstract_state(self, x_c):
+        """The region of each row of ``x_c`` (an int for one point); ValueError outside
+        the domain."""
+        x = np.asarray(x_c, float)
+        l = self.system.region_of(np.atleast_2d(x))
+        if np.any(l < 0):
+            raise ValueError("some points lie outside the regions")
+        return int(l[0]) if x.ndim <= 1 else l
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when ``x_c`` lies in the domain and its region is ``x_a``."""
+        l = self.system.region_of(np.atleast_2d(np.asarray(x_c, float)))
+        return bool(np.all(l >= 0) and np.all(l == np.asarray(x_a)))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "witness", "name": self.name, "n_regions": self.system.n_regions}
+
+
+@dataclass(frozen=True, eq=False)
+class EuclideanBall:
+    """The closed ball of radius ``radius`` around ``center`` (Euclidean norm)."""
+
+    center: np.ndarray
+    radius: float
+
+    @property
+    def dim(self) -> int:
+        """Dimension."""
+        return int(np.size(self.center))
+
+    def contains(self, u) -> np.ndarray:
+        """Whether each row of ``u`` lies in the ball."""
+        u = np.atleast_2d(np.asarray(u, float))
+        return np.linalg.norm(u - np.asarray(self.center, float), axis=1) <= self.radius
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "ball", "center": np.asarray(self.center).tolist(),
+                "radius": float(self.radius)}  # fmt: skip
+
+
+@dataclass(frozen=True, eq=False)
+class InputBall:
+    """Abstract input ``j`` of :math:`T_c` is answered by any concrete input within ``eps``
+    (Euclidean) of its centre ``centers[j]`` (`belta2017formal`, (9.4)): the answer is the
+    :class:`EuclideanBall`."""
+
+    centers: np.ndarray
+    eps: float
+    name: str = field(default="input_ball", init=False)
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The ball of input ``u_a``."""
+        return EuclideanBall(np.asarray(self.centers[int(u_a)], float), float(self.eps))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "interface", "name": self.name, "n_inputs": int(len(self.centers)),
+                "eps": float(self.eps)}  # fmt: skip
 
 
 def _assumptions(sysm: PWASystem, eps: float) -> tuple:

@@ -18,7 +18,6 @@ from ..core import Citation
 from ._builtin import LowerClosure, _needs, _summary, grid_domain, input_points, lower_closed_order
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
-from ._records import pending
 
 IVANOVA = "ivanova2022lazy"
 
@@ -126,5 +125,8 @@ def _lazy_monotone_safety(view, ctx):
         "n_abstract_inputs": len(inputs),
         "n_transitions": int(res.stats["pairs_evaluated"]),
     }
-    rec = pending("the lazy safety algorithm builds no abstract system record yet")
+
+    def rec():  # the box abstraction behind the upper-sparse one (Prop. 8), on p o F
+        return solver.as_abstraction(solver.concrete_system(view.sets["U"]))
+
     return Outcome(_summary(out.guarantee), out, metrics, "winning cells", tuple(notes), record=rec)

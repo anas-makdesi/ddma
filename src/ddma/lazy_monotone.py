@@ -53,6 +53,7 @@ __all__ = [
     "MonotoneCornerModel",
     "LazyMonotoneSafety",
     "MonotoneSafetyResult",
+    "UpperFaceCells",
     "lazy_monotone_safety",
 ]
 
@@ -246,6 +247,39 @@ class MonotoneSafetyResult:
             "the box abstraction for a lower-closed safe set (Prop. 8)",
         )
 
+    def as_abstraction(self, system=None):
+        """The record: the solver's box abstraction (:meth:`LazyMonotoneSafety.as_abstraction`).
+        The controller was synthesised on the upper-sparse abstraction, whose maximal safety
+        controller is that of the box abstraction for a lower-closed safe set
+        ([ivanova2022lazy], Prop. 8)."""
+        return self.solver.as_abstraction(system)
+
+
+class UpperFaceCells:
+    """The grid cells of :class:`LazyMonotoneSafety` as a partition, with that method's cell
+    rule (each cell owns its upper face in the order; :meth:`LazyMonotoneSafety.cell_of`):
+    ``lo``, ``hi``, ``shape``, ``n_cells``, ``index_of`` and ``covers``, as
+    :class:`ddma.core.CellMembership` reads them."""
+
+    def __init__(self, solver: "LazyMonotoneSafety"):
+        self.solver = solver
+        self.lo = np.asarray(solver.X.lo, float)
+        self.hi = np.asarray(solver.X.hi, float)
+        self.shape = tuple(int(v) for v in solver.shape)
+        self.n_cells = int(solver.X.n_cells)
+        self.ndim = solver.n
+
+    def covers(self, x) -> np.ndarray:
+        """Whether each row lies in the grid's closed box."""
+        return self.solver.cell_of(x) >= 0
+
+    def index_of(self, x) -> np.ndarray:
+        """Flat cell index of each row (ValueError outside the grid box)."""
+        q = self.solver.cell_of(x)
+        if np.any(q < 0):
+            raise ValueError("some points lie outside the grid")
+        return q
+
 
 class LazyMonotoneSafety:
     """Lazy maximal safety controller for a monotone system and a lower-closed safe set
@@ -354,6 +388,123 @@ class LazyMonotoneSafety:
         if inside.any():
             out[inside] = self._flat_cells(x[inside])
         return out
+
+    def pair_boxes(self, Q, P):
+        """Transitions of the box abstraction ([ivanova2022lazy], Sec. 7.2.2) for the pairs
+        ``(Q[k], P[k])``: ``(enabled, first, last)``, the index box of the cells (with this
+        method's cell rule) met by the box between the projected images of the cell's lower
+        and upper corners (in the order) under the input point and the two disturbance ends
+        (:meth:`MonotoneCornerModel.successor_box`, then :math:`p`). A pair is enabled iff
+        its upper-sparse transition (:meth:`successor_cell`) is: the upper image is finite
+        and in the grid box after projection (the projected lower image then lies below it
+        and in the box). Evaluated on demand; not cached and not counted in
+        :attr:`n_evaluated` (the record reads it after the run)."""
+        Q = np.asarray(Q, dtype=np.intp).ravel()
+        P = np.asarray(P, dtype=np.intp).ravel()
+        m = self.model
+        s = m.state_signs
+        x_lo, x_hi = self._lo[Q], self._hi[Q]
+        u = self.inputs[P]
+        k = Q.size
+
+        def f(x, w):
+            return np.asarray(m.f(x, u, np.broadcast_to(w, (k, w.size))), float).reshape(k, self.n)
+
+        a = f(np.where(s > 0, x_lo, x_hi), m.w_lower)  # lowest successor in the order
+        b = f(np.where(s > 0, x_hi, x_lo), m.w_upper)  # largest successor in the order
+        p_lo, p_hi = self.projection
+        a, b = np.clip(a, p_lo, p_hi), np.clip(b, p_lo, p_hi)
+        ok = np.all(np.isfinite(a) & np.isfinite(b), axis=1)
+        ok &= np.all((b >= self.X.lo) & (b <= self.X.hi), axis=1)
+        lo, hi = np.minimum(a, b), np.maximum(a, b)
+        first = np.zeros((k, self.n), np.intp)
+        last = np.zeros((k, self.n), np.intp)
+        if ok.any():
+            for i, e in enumerate(self.X.edges):
+                side = "left" if self.sigma[i] > 0 else "right"
+                first[ok, i] = np.clip(np.searchsorted(e, lo[ok, i], side) - 1, 0, e.size - 2)
+                last[ok, i] = np.clip(np.searchsorted(e, hi[ok, i], side) - 1, 0, e.size - 2)
+        return ok, first, last
+
+    def concrete_system(self, U=None):
+        """The system the box abstraction is related to: :math:`p \\circ f`, a
+        :class:`ddma.core.DiscreteTimeSystem` on the grid box with
+        :math:`x^+ = p(f(x, u, w))` (``model.f``), the disturbance box between the two
+        ends ``w_lower``, ``w_upper`` (none when the model has none) and the input set
+        ``U`` (default: the box hull of the input points)."""
+        from .core import Box, DiscreteTimeSystem, Uncertainty
+
+        m = self.model
+        p_lo, p_hi = self.projection
+        n_w = m.w_lower.size
+
+        def step(x, u, w):
+            y = np.asarray(m.f(x, u, w if n_w else np.zeros((x.shape[0], 0))), float)
+            return np.clip(y.reshape(x.shape[0], self.n), p_lo, p_hi)
+
+        W = None
+        if n_w:
+            W = Uncertainty(Box(np.minimum(m.w_lower, m.w_upper), np.maximum(m.w_lower, m.w_upper)))
+        if U is None:
+            U = Box(self.inputs.min(axis=0), self.inputs.max(axis=0))
+        return DiscreteTimeSystem(
+            step, Box(self.X.lo, self.X.hi), U, disturbance=W, n_w=n_w, name="p o f"
+        )
+
+    def as_abstraction(self, system=None):
+        """The record: a :class:`ddma.core.Abstraction` from :math:`p \\circ f`
+        (:meth:`concrete_system`, or ``system``, which must have the grid box as state
+        space) to the box abstraction (:meth:`pair_boxes`, as a lazily evaluated
+        :class:`ddma.core.FiniteTransitionSystem`), with the feedback refinement relation
+        "x in the cell" (this method's cell rule, :class:`UpperFaceCells`) and the input
+        points ([ivanova2022lazy], Sec. 7.2.2; [reissig2017feedback], Def. V.2). The
+        upper-sparse abstraction the algorithms use has the same maximal safety controller
+        for a lower-closed safe set (Prop. 8). With :math:`p` monotone, :math:`p \\circ f` is
+        monotone and the projected corner images bound its successors [elementary]."""
+        from .core import Abstraction, Method
+        from .core.finite import LazyIndexBoxTransitions
+        from .core.guarantees import RelationHolds
+        from .core.relations import CellMembership, InputPoints, Relation
+        from .core.systems import FiniteTransitionSystem
+
+        concrete = self.concrete_system() if system is None else system
+        X1 = concrete.state_space
+        if not (np.array_equal(getattr(X1, "lo", None), self.X.lo)
+                and np.array_equal(getattr(X1, "hi", None), self.X.hi)):  # fmt: skip
+            raise ValueError("the concrete state space must be the grid box")
+        abstract = FiniteTransitionSystem(
+            LazyIndexBoxTransitions(self, self.shape, len(self.inputs)),
+            time=concrete.time,
+            name="T_box",
+        )
+        rel = Relation(
+            "feedback_refinement",
+            "concrete",
+            None,
+            witness=CellMembership(UpperFaceCells(self)),
+            interface=InputPoints(self.inputs),
+        )
+        sol = MonotoneSafetyResult(self, np.zeros(self.X.n_cells, bool), None, None)
+        proj = sol.guarantee.assumptions
+        g = Guarantee(
+            RelationHolds(rel),
+            assumptions=(self.model.assumption(),) + tuple(proj),
+            sources=(
+                Citation(SOURCE, "Sec. 7.2.2, Prop. 6"),
+                Citation("reissig2017feedback", "Def. V.2"),
+            ),
+            note="box abstraction of a monotone system (corner images), cells closed at "
+            "their upper face in the order; projection p across the grid's lower sides "
+            "(p o f monotone) [elementary]; the upper-sparse abstraction used for synthesis "
+            "has the same maximal safety controller for lower-closed safe sets (Prop. 8); "
+            "floating point, not outward-rounded",
+        )
+        method = Method(
+            "ddma.lazy_monotone",
+            (Citation(SOURCE, "Sec. 7.2.2, Props. 6, 8"),),
+            {"cells": [int(v) for v in self.shape], "n_inputs": int(len(self.inputs))},
+        )
+        return Abstraction(concrete, abstract, rel, (g,), method)
 
     # ------------------------------------------------------------------ order helpers
     def maximal(self, mask: np.ndarray) -> np.ndarray:
