@@ -622,6 +622,9 @@ Sets, time and uncertainty:
    :members: dim, contains, index, elements, sample, box_hull
 .. autoclass:: ddma.core.EmptySet
    :members: dim, is_empty, contains
+.. autoclass:: ddma.core.ProductSet
+   :members:
+.. autofunction:: ddma.core.product
 .. autoclass:: ddma.core.TransitionData
    :members: arrays, regression, from_regression, select, concatenate, to_dict, from_dict
 .. autofunction:: ddma.core.as_transition_arrays
@@ -766,6 +769,22 @@ State-space systems (roadmap M1.5):
 .. autoclass:: ddma.core.LinearSystem
    :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, discretize, capabilities, as_discrete_time_system, as_continuous_time_system, from_control
 .. autofunction:: ddma.core.rk4_step
+
+Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
+
+.. automodule:: ddma.core.modes
+   :no-members:
+.. autoclass:: ddma.core.Modes
+   :members: index, name, to_dict
+.. autoclass:: ddma.core.SwitchedSystem
+   :members: step, rhs, discretize, mode_system, capabilities, to_dict
+.. automodule:: ddma.core.interconnection
+   :no-members:
+.. autofunction:: ddma.core.interconnect
+.. autoclass:: ddma.core.Network
+   :members: part, component_inputs, to_dict
+.. autoclass:: ddma.core.LinearCoupling
+   :members: bind, to_dict
 
 Static set-valued maps (roadmap M1.5):
 

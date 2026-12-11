@@ -175,6 +175,10 @@ own symbol is given in the last column.
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `discretize(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
 | $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
+| $m \in \mathcal{M}$ | mode of a switched or hybrid system, mode set (ddma does not use the source's $p \in P$: $p$ is an input cell) | Girard, Pola and Tabuada 2010, Def. 2.1 ($p \in P$) | {class}`~ddma.core.Modes`, {class}`~ddma.core.SwitchedSystem` |
+| $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
+| $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
+| $u = \alpha(y, v)$, $w = \beta(y, d)$ | couplings of a network: component inputs from component outputs $y$ and the external input $v$ / disturbance $d$ | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M y_2$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` |
 
 ### Models learned from data
 
