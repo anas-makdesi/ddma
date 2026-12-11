@@ -116,7 +116,7 @@ GPT10 with the printed metric $M$ and the largest $\eta$ of (4.1):
   (4.3) and none leaves $O_s$ (mean 13.6 steps, mean bound 16.0).
 
 Not reproduced: the safety iteration counts, the exact state counts of the $E_\varepsilon$
-sets, and the maps of Figs. 1-3 ([reproduction report](../REPRODUCTION.md), "Not yet
+sets, and the maps of Figs. 1-3 ([reproduction report](../guides/reproduction.md), "Not yet
 reproduced").
 
 ## Comparison (harness)
