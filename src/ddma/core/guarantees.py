@@ -243,11 +243,15 @@ class ChainTransfer:
     ``transfers`` from the abstract system of the outer step to the concrete system of the
     inner step (for example ``("control",)``: an abstract controller refines to a concrete
     one), under ``conditions``, by the chain rule ``rule``
-    (:func:`ddma.core.chain_rules`)."""
+    (:func:`ddma.core.chain_rules`). ``tightening`` is the sum of the steps' scalar
+    precisions, by which the specification must be tightened (0.0 for exact steps; None when a
+    precision is not a scalar, then read the steps; a simulation function's
+    :math:`\\max(v_0, \\gamma(\\nu))` is its precision)."""
 
     rule: str
     transfers: tuple
     conditions: str = ""
+    tightening: float | None = None
     kind: str = field(default="chain_transfer", init=False)
 
     def to_dict(self) -> dict:

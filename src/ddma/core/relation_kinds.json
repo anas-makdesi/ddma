@@ -320,7 +320,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, the middle inputs satisfy ||v|| <= nu, the middle system is forward complete for these inputs and is integrated exactly inside the controller, and the abstract controller never blocks. The concrete controller picks a middle initial state z(0) with V(z(0), x(0)) <= v0 from which the refined finite controller works. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C).",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, the middle inputs satisfy ||v|| <= nu, the middle system is forward complete for these inputs and is integrated exactly inside the controller, and the abstract controller never blocks. The concrete controller picks a middle initial state z(0) with V(z(0), x(0)) <= v0 from which the refined finite controller works. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked.",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -338,7 +338,9 @@
       "results": [
         "R-0054"
       ],
-      "requires": []
+      "requires": [
+        "continuous_time_middle"
+      ]
     },
     {
       "key": "simulation_function_then_alternating_simulation",
@@ -353,7 +355,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions, both in the norm of the simulation function (triangle inequality) (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C).",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions, both in the norm of the simulation function (triangle inequality) (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked.",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -371,7 +373,10 @@
       "results": [
         "R-0054"
       ],
-      "requires": []
+      "requires": [
+        "continuous_time_middle",
+        "one_output_metric"
+      ]
     },
     {
       "key": "simulation_then_feedback_refinement",
@@ -434,7 +439,8 @@
       ],
       "requires": [
         "inner_two_sided",
-        "deterministic_concrete"
+        "deterministic_concrete",
+        "one_output_metric"
       ]
     }
   ],

@@ -185,6 +185,17 @@ class Abstraction:
         return "\n".join(lines)
 
 
+def _tightening(*relations) -> float | None:
+    """Sum of scalar precisions (None if one is not a scalar)."""
+    total = 0.0
+    for r in relations:
+        e = r.precision.epsilon
+        if not isinstance(e, (int, float)):
+            return None
+        total += float(e)
+    return total
+
+
 class ChainError(RelationError):
     """Two steps that :func:`compose` refuses to chain: no cited rule says what transfers
     from the abstract system of the outer step to the concrete system of the inner step."""
@@ -252,9 +263,20 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
             note="composition of the relations of the two steps",
             results=relation.kind_record.compose_results,
         )
-        return Abstraction(inner.concrete, outer.abstract, relation, (g,), method, (inner, outer))
+        try:
+            return Abstraction(
+                inner.concrete, outer.abstract, relation, (g,), method, (inner, outer)
+            )
+        except RelationError as e:
+            return refuse(f"the composed {relation.kind} relation fails its check: {e}")
     cr = chain_rule(r1, r2)
     if cr is None:
+        if r1.kind == r2.kind == "alternating_simulation" and r1.left == r2.left == "concrete":
+            return refuse(
+                "ddma's composition rule for alternating simulations covers the abstraction on "
+                "the left only (lower abstractions compose by Tabuada 2009, Prop. 4.23 with the "
+                "roles swapped, not implemented)"
+            )
         if r1.kind == r2.kind and r1.left == r2.left and r1.kind_record.compose is not None:
             return refuse(
                 f"the composition rule of {r1.kind!r} does not apply (it needs the same side "
@@ -267,7 +289,7 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
     if unmet:
         return refuse(f"chain rule {cr.key!r} does not apply: " + "; ".join(unmet))
     g = Guarantee(
-        ChainTransfer(cr.key, tuple(sorted(cr.transfers)), cr.conditions),
+        ChainTransfer(cr.key, tuple(sorted(cr.transfers)), cr.conditions, _tightening(r1, r2)),
         sources=cr.sources,
         depends_on=deps,
         note=f"chain rule {cr.key}: the two relations do not compose into one relation",

@@ -1236,15 +1236,17 @@ def _compose_simulation(inner, outer):
 
 
 def _compose_frr_interfaces(inner, outer):
-    """``(ok, interface)`` for two feedback refinement relations: no interface means the
+    """``(ok, interface)`` for two feedback refinement relations. No interface means the
     abstract inputs are inputs of the concrete system itself (Reissig et al. 2017, Def. V.2,
-    :math:`U_2 \\subseteq U_1`), so it is a unit; two interfaces that map an abstract input to
-    one input regardless of the states compose by :class:`ComposedInterface`."""
-    if inner is None:
+    :math:`U_2 \\subseteq U_1`), so it is a unit, and so is :class:`SameInput`. Two other
+    interfaces answer with sets (for example :class:`InputPoints` gives a one-point set), which
+    the inner interface cannot read as a middle input, so no composition is offered
+    (``ok`` False) and the chain is refused."""
+    if inner is None or isinstance(inner, SameInput):
         return True, outer
-    if outer is None:
+    if outer is None or isinstance(outer, SameInput):
         return True, inner
-    return True, compose_interfaces(inner, outer) or ComposedInterface(inner, outer)
+    return False, None
 
 
 def _compose_feedback_refinement(inner, outer):
@@ -1262,7 +1264,9 @@ def _compose_feedback_refinement(inner, outer):
         return None
     if not (r1.precision.exact and r2.precision.exact):
         return None
-    _, interface = _compose_frr_interfaces(r1.interface, r2.interface)
+    ok, interface = _compose_frr_interfaces(r1.interface, r2.interface)
+    if not ok:
+        return None
     return Relation(
         kind="feedback_refinement",
         left="concrete",
@@ -1452,8 +1456,39 @@ def _deterministic_concrete(inner, outer) -> bool:
     return has(c, PointDynamics) or has(c, VectorField)
 
 
+def _one_output_metric(inner, outer) -> bool:
+    """One common output set, and the output matches of the two steps compare outputs in one
+    distance with the triangle inequality (or equal outputs), so precisions add. A step with
+    no output condition (feedback refinement) adds nothing."""
+    if not _same_outputs(inner, outer):
+        return False
+    ms = [r.output_match for r in (inner.relation, outer.relation) if r.output_match is not None]
+    dist = [m for m in ms if not isinstance(m, Equal)]
+    if any(not isinstance(m, Distance) or not m.metric.triangle for m in dist):
+        return False
+    return all(m == dist[0] for m in dist)
+
+
+def _continuous_middle(inner, outer) -> bool:
+    """The middle system (abstract system of the inner step) is a continuous-time record."""
+    from .timedomain import is_continuous_time
+
+    return bool(is_continuous_time(getattr(inner.abstract, "time", None)))
+
+
 #: named side conditions of chain rules: ``name -> (test(inner, outer), reason if it fails)``
 CHAIN_REQUIREMENTS: dict[str, tuple] = {
+    "one_output_metric": (
+        _one_output_metric,
+        "the three systems need one output set and the two steps one output distance with the "
+        "triangle inequality (precisions add)",
+    ),
+    "continuous_time_middle": (
+        _continuous_middle,
+        "the middle system must be the continuous-time system of the simulation function (the "
+        "outer step is stated for its sampled transitions on the same record until sampling is "
+        "a recorded link)",
+    ),
     "inner_two_sided": (
         lambda inner, outer: bool(inner.relation.two_sided),
         "the inner relation must be two-sided (a bisimulation)",

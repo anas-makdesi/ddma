@@ -111,6 +111,7 @@ from .polytope import Polytope, as_polytope
 from .products import ProductSet, product
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
+    CHAIN_REQUIREMENTS,
     AtStep,
     BoxMembership,
     CellInputs,
@@ -334,6 +335,7 @@ __all__ = [
     "ChainTransfer",
     "ChainError",
     "ChainRule",
+    "CHAIN_REQUIREMENTS",
     "chain_rule",
     "chain_rules",
     "register_chain_rule",

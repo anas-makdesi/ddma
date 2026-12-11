@@ -18,8 +18,9 @@ X = core.Box([0.0], [1.0])
 U = core.Box([0.0], [1.0])
 
 
-def _sys(name, inputs=U, output_space=None):
-    return core.UnknownSystem(X, inputs, output_space=output_space, name=name)
+def _sys(name, inputs=U, output_space=None, time=None):
+    kw = {} if time is None else {"time": time}
+    return core.UnknownSystem(X, inputs, output_space=output_space, name=name, **kw)
 
 
 def _step(concrete, abstract, relation, name):
@@ -108,6 +109,8 @@ def test_same_kind_with_failing_side_condition_is_refused():
 def test_mixed_chains_with_a_rule_record_a_chained_guarantee(inner, outer, rule):
     c = _sys("c")
     m = _sys("m", inputs=core.IndexSet(2)) if inner == "frr" else _sys("m")
+    if inner == "sf":  # the simulation function's abstract system is continuous-time
+        m = _sys("m", time=core.ContinuousTime())
     a = _sys("a", inputs=core.IndexSet(2))
     rel1 = {"frr": _frr(_points()), "alt": _alt(), "sf": _sf()}[inner]
     if inner == "frr":  # the middle inputs are indices already
@@ -124,6 +127,9 @@ def test_mixed_chains_with_a_rule_record_a_chained_guarantee(inner, outer, rule)
     assert set(g.depends_on) == set(ch.steps[0].guarantees + ch.steps[1].guarantees)
     if inner == "sf":
         assert "sampling instants" in g.claim.conditions
+        assert g.claim.tightening == pytest.approx(0.5)  # the simulation function's precision
+    else:
+        assert g.claim.tightening == 0.0
     assert g.to_dict()["claim"]["kind"] == "chain_transfer"
 
 
@@ -220,3 +226,32 @@ def test_chain_registry_is_open_but_needs_citations():
         assert core.chain_rule(_sim(), _sim()) is tmp
     finally:
         relations._CHAINS.pop((("simulation", "concrete"), ("simulation", "concrete")))
+
+
+def test_review_fixes_frr_interfaces_metrics_time_and_messages():
+    c = _sys("c")
+    m = _sys("m", inputs=core.IndexSet(2))
+    a = _sys("a", inputs=core.IndexSet(2))
+    st1 = _step(c, m, _frr(_points()), "grid")
+    st2 = _step(m, a, _frr(core.InputPoints([[1.0], [0.0]])), "relabel")
+    with pytest.raises(core.ChainError, match="feedback_refinement"):
+        core.compose(st1, st2)  # two set-valued interfaces: no composition offered
+    assert core.compose(st1, st2, strict=False).relation is None
+    # a simulation function then an alternating simulation in another norm: refused
+    mc = _sys("m", time=core.ContinuousTime())
+    other = replace(_alt(0.3), output_match=core.Distance(norm=1))
+    with pytest.raises(core.ChainError, match="one output distance"):
+        core.compose(_step(_sys("c"), mc, _sf(), "reduction"), _step(mc, _sys("a"), other, "g"))
+    ch = core.compose(
+        _step(_sys("c"), mc, _sf(), "reduction"), _step(mc, _sys("a"), _alt(0.3), "g")
+    )
+    assert ch.guarantee.claim.tightening == pytest.approx(0.8)
+    # the middle of a simulation-function chain must be continuous-time
+    with pytest.raises(core.ChainError, match="continuous-time"):
+        core.compose(_step(_sys("c"), _sys("m"), _sf(), "reduction"),
+                     _step(_sys("m"), _sys("a"), _alt(), "g"))  # fmt: skip
+    # lower abstractions: the message names the real reason
+    lower = replace(_alt(), left="concrete")
+    with pytest.raises(core.ChainError, match="abstraction on the left only"):
+        core.compose(_step(_sys("a"), _sys("b"), lower, "one"),
+                     _step(_sys("b"), _sys("c"), lower, "two"))  # fmt: skip
