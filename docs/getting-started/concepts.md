@@ -178,7 +178,7 @@ own symbol is given in the last column.
 | $m \in \mathcal{M}$ | mode of a switched or hybrid system, mode set (ddma does not use the source's $p \in P$: $p$ is an input cell) | Girard, Pola and Tabuada 2010, Def. 2.1 ($p \in P$) | {class}`~ddma.core.Modes`, {class}`~ddma.core.SwitchedSystem` |
 | $X_1 \times \dots \times X_N$ | product set (a vector of concatenated coordinates when all factors are Euclidean, else a tuple) | Tabuada 2009, Def. 1.6 | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` |
 | $S_a \times_I S_b$, $S_a \times S_b$ | composition with interconnection relation $I$; product (trivial $I$) | Tabuada 2009, Def. 1.6 | {func}`~ddma.core.interconnect` |
-| $u = \alpha(y, v)$, $w = \beta(y, d)$ | couplings of a network: component inputs from component outputs $y$ and the external input $v$ / disturbance $d$ | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M y_2$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` |
+| $u = \alpha(y, u_e)$, $w = \beta(y, w_e)$ | couplings of a network: component inputs from component outputs $y$ and the external input $u_e$ / disturbance $w_e$ ($v$ is kept for measurement noise) | Zamani and Arcak 2018, Def. 4.1 (linear: $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$, internal outputs $h_{2i}$) | {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` |
 
 ### Models learned from data
 

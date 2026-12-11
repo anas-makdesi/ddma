@@ -2,40 +2,51 @@
 
 Sources. Tabuada 2009, Def. 1.6 composes two systems :math:`S_a, S_b` through an
 interconnection relation :math:`I \\subseteq X_a \\times X_b \\times U_a \\times U_b`: the
-state set is (a subset of) :math:`X_a \\times X_b`, the input set :math:`U_a \\times U_b`,
-and a transition of the composition is a pair of transitions whose states and inputs lie in
-:math:`I`. The trivial relation gives the product :math:`S_a \\times S_b`, whose behaviours
-are all pairs of behaviours (Eq. (1.20)). Reissig, Weber and Rungger 2017, Def. III.2 and
-III.3 compose systems by wiring outputs to inputs (serial composition and closed loop) and
-require one system of a closed loop to be Moore (its output does not depend on its input) so
-that the loop has no delay-free cycle. Zamani and Arcak 2018, Def. 4.1 interconnect
-subsystems with a static coupling of internal outputs to internal inputs, :math:`w = M
-y_2`.
+state set is :math:`\\pi_X(I) \\subseteq X_a \\times X_b`, the input set :math:`U_a \\times
+U_b`, the output map :math:`(H_a, H_b)`, and a transition of the composition is a pair of
+transitions whose states and inputs lie in :math:`I`. The trivial relation gives the product
+:math:`S_a \\times S_b`, whose behaviours are all pairs of behaviours (Eq. (1.20)), and the
+relation may use states for synchronisation (p. 20). Reissig, Weber and Rungger 2017,
+Def. III.2 and III.3 compose systems by wiring outputs to inputs (serial composition and
+closed loop); a closed loop needs one system to be Moore (its output does not depend on its
+input), which "ensures that the closed loop does not contain a delay free cycle", and a
+non-blocking condition (Z). Zamani and Arcak 2018, Def. 4.1 interconnect subsystems by a
+static coupling of the internal outputs to the internal inputs, :math:`[w_1; \\dots; w_N] =
+M [h_{21}(x_1); \\dots; h_{2N}(x_N)]`.
 
 ddma's :class:`Network` is the wiring form. Components are systems with point dynamics
 (:math:`x_i^+ = f_i(x_i, u_i, w_i)`) or vector fields; every ddma system is Moore (its output
 map is :math:`H_i(x_i)`). Two static maps (couplings) give each component's inputs from the
-component outputs :math:`y = (H_1(x_1), \\dots, H_N(x_N))` and the external inputs:
+component outputs :math:`y = (H_1(x_1), \\dots, H_N(x_N))` and the external signals:
 
 .. math::
 
-   u = (u_1, \\dots, u_N) = \\alpha(y, v), \\qquad w = (w_1, \\dots, w_N) = \\beta(y, d),
+   u = (u_1, \\dots, u_N) = \\alpha(y, u_e), \\qquad w = (w_1, \\dots, w_N) = \\beta(y, w_e),
 
-with :math:`v \\in V` the external control input and :math:`d \\in D` the external
-disturbance. The composed system has state :math:`x = (x_1, \\dots, x_N)` in the product of
-the component state sets, and :math:`x_i^+ = f_i(x_i, \\alpha_i(y, v), \\beta_i(y, d))`. This
-is Tabuada's composition for the interconnection relation "each :math:`u_i` and :math:`w_i`
-equals the value of the coupling" [elementary], with the components' disturbances taken as
-part of their inputs (Tabuada 2009, Sec. 6.1, :math:`U = C \\times D`). With the default
-couplings (:math:`u = v`, :math:`w = d`) it is the product :math:`S_1 \\times \\dots \\times
-S_N` of Tabuada's trivial relation. A coupling that reads states instead of outputs
-(``reads="state"``) is the state synchronization Tabuada's :math:`I` allows.
+with :math:`u_e \\in U_e` the external control input and :math:`w_e \\in W_e` the external
+disturbance (in code ``v`` and ``d``). The composed system has state :math:`x = (x_1,
+\\dots, x_N)` in the product of the component state sets, and :math:`x_i^+ = f_i(x_i,
+\\alpha_i(y, u_e), \\beta_i(y, w_e))`. Relation to Tabuada's composition [elementary]:
+counting each component's disturbance among its inputs (the concurrent paradigm
+:math:`U = C \\times D` that Tabuada 2009, Sec. 6.1 describes), the network has the same
+state transitions as the composition (pairwise, repeated) with :math:`I = \\{(x, u, w) :
+\\exists u_e, w_e,\\ u = \\alpha(y, u_e),\\ w = \\beta(y, w_e)\\}`, but its transitions
+are labelled by :math:`(u_e, w_e)` instead of :math:`(u, w)`; the two are the same system
+when :math:`\\alpha(y, \\cdot)` and :math:`\\beta(y, \\cdot)` are one-to-one. With the
+default couplings (:math:`u = u_e`, :math:`w = w_e`) and the default output (the stacked
+component outputs) it is Tabuada's product :math:`S_1 \\times \\dots \\times S_N`, with
+disturbances as labels. ``reads="state"`` lets couplings read states. ddma does not check
+that a coupling value lies in the component's input set (Tabuada's transitions require it).
 
 What the composed record does **not** claim: that relations between the components and
 their abstractions carry over to the network. That needs a result per relation kind (for
-coupled components: small-gain or dissipativity conditions, Zamani and Arcak 2018,
-Thm. 4.2; assume-guarantee contracts, Saoud, Girard and Fribourg 2021). ``contracts`` is
-a reserved slot for such per-component contracts; ddma stores it and checks nothing yet.
+coupled components: dissipativity-type conditions, Zamani and Arcak 2018, Thm. 4.2;
+assume-guarantee contracts, Saoud, Girard and Fribourg 2021). ``contracts`` is a reserved
+slot for such per-component contracts; ddma stores it and checks nothing yet.
+
+Uncertainty: the external disturbance keeps the components' laws when every component with
+a disturbance has one (sampled independently, a modelling choice of ddma), else only the
+support. Components with measurement noise are refused: model the noise with a coupling.
 """
 
 from __future__ import annotations
@@ -75,7 +86,9 @@ class LinearCoupling:
 
     ``F_y`` maps the stacked component outputs (or states, with ``reads="state"`` on the
     network) and ``F_v`` the external signal; either may be None (zero). Zamani and Arcak
-    2018, Def. 4.1 is ``LinearCoupling(F_y=M)`` on the internal inputs.
+    2018, Def. 4.1 is ``LinearCoupling(F_y=M)`` as the disturbance coupling, with each
+    component's output map :math:`H_i = h_{2i}` (their internal output) and their internal
+    input carried on ddma's :math:`w` channel.
     """
 
     F_y: Any = None
@@ -198,6 +211,46 @@ def _inputs(net: Network, X, v, d):
     )
 
 
+class _ProductLaw:
+    """Independent laws of the components' disturbances, sampled side by side."""
+
+    def __init__(self, laws, dims):
+        self.laws, self.dims = laws, dims
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` stacked draws, one law after the other."""
+        n = int(n)
+        return np.hstack(
+            [
+                np.asarray(law.sample(rng, n), dtype=float).reshape(n, k)
+                for law, k in zip(self.laws, self.dims)
+            ]
+        )
+
+
+class _StackedOutput:
+    """The output map :math:`(H_1(x_1), \\dots, H_N(x_N))` of a network."""
+
+    __name__ = "stacked_component_outputs"
+
+    def __init__(self, comps):
+        self.comps = comps
+        dims = [int(c.n_x) for c in comps]
+        ends = np.cumsum([0] + dims)
+        self.slices = [slice(int(a), int(b)) for a, b in zip(ends[:-1], ends[1:])]
+
+    def __call__(self, x):
+        a = np.asarray(x, dtype=float)
+        single = a.ndim <= 1
+        A = np.atleast_2d(a)
+        ys = [
+            np.asarray(c.output(A[:, s]), dtype=float).reshape(A.shape[0], -1)
+            for c, s in zip(self.comps, self.slices)
+        ]
+        out = np.hstack(ys)
+        return out[0] if single else out
+
+
 def interconnect(
     components,
     *,
@@ -221,18 +274,20 @@ def interconnect(
         ``rhs``, with Euclidean state sets. Mixing time domains is refused (a sampled link
         between them is a later core change).
     names : distinct component names (default ``"0"``, ``"1"``, ...).
-    input_coupling, disturbance_coupling : :math:`\\alpha(y, v)` and :math:`\\beta(y, d)`:
-        a :class:`LinearCoupling`, or any callable on rows returning the stacked
-        :math:`u` (resp. :math:`w`). Default: :math:`u = v` with :math:`V = U_1 \\times
-        \\dots \\times U_N`, and :math:`w = d` with :math:`D = W_1 \\times \\dots \\times
-        W_N` (the plain product).
-    input_space, disturbance : the external :math:`V` and :math:`D` (a set or an
+    input_coupling, disturbance_coupling : :math:`\\alpha(y, u_e)` and
+        :math:`\\beta(y, w_e)`: a :class:`LinearCoupling`, or any callable on rows ``(y, v)``
+        (resp. ``(y, d)``) returning the stacked :math:`u` (resp. :math:`w`). Default:
+        :math:`u = u_e` with :math:`U_e = U_1 \\times \\dots \\times U_N`, and :math:`w = w_e`
+        with :math:`W_e = W_1 \\times \\dots \\times W_N` (the plain product).
+    input_space, disturbance : the external :math:`U_e` and :math:`W_e` (a set or an
         :class:`~ddma.core.Uncertainty`). Required with a non-default coupling; for a
         :class:`LinearCoupling` they fix ``n_v`` and ``n_d``.
     reads : ``"output"`` (couplings see :math:`y_i = H_i(x_i)`, default) or ``"state"``.
     output_space, output_map, initial, name : the composed system's signature (default:
-        output = the network state, initial set = the product of the components'
-        initial sets when all are given as sets, else the state set).
+        output = the stacked component outputs :math:`(H_1(x_1), \\dots, H_N(x_N))` as in
+        Tabuada 2009, Def. 1.6, with output set the product of the component output sets;
+        initial set = the product of the components' initial sets when all are given as
+        sets, else the state set).
     contracts : reserved (per-component assume-guarantee contracts); stored, not checked.
     """
     comps = tuple(components)
@@ -260,15 +315,12 @@ def interconnect(
     if not X.flat:
         raise TypeError("every component needs a Euclidean state set")
 
-    # sizes of the signals the couplings read
-    if reads == "state":
-        n_y = sum(n_x)
-    else:
-        dims = []
-        for c in comps:
-            y0 = np.asarray(c.output(np.zeros((1, int(c.n_x)))), dtype=float)
-            dims.append(int(y0.reshape(1, -1).shape[1]))
-        n_y = sum(dims)
+    # sizes of the component outputs, and of the signals the couplings read
+    y_dims = []
+    for c in comps:
+        y0 = np.asarray(c.output(np.zeros((1, int(c.n_x)))), dtype=float)
+        y_dims.append(int(y0.reshape(1, -1).shape[1]))
+    n_y = sum(n_x) if reads == "state" else sum(y_dims)
 
     def external(given, coupling, comp_sets, n_each, what):
         if coupling is None:
@@ -290,6 +342,12 @@ def interconnect(
             raise TypeError(f"the coupling for {what} must be callable")
         return coupling, given, n
 
+    for c, nm in zip(comps, names):
+        if getattr(c, "measurement_noise", None) is not None:
+            raise ValueError(
+                f"component {nm!r} has measurement noise: model it with a coupling that adds "
+                "an external disturbance to its output"
+            )
     w_sets = [None if c.disturbance is None else c.disturbance.support for c in comps]
     alpha, V, n_v = external(
         input_space, input_coupling, [c.input_space for c in comps], n_u, "input_space"
@@ -298,7 +356,19 @@ def interconnect(
     if V is None:
         V = Box(np.zeros(0), np.zeros(0))
     if D is not None and not isinstance(D, Uncertainty):
-        D = Uncertainty(support=D)
+        laws = [c.disturbance.distribution for c, k in zip(comps, n_w) if k]
+        law = None
+        if disturbance_coupling is None and laws and all(x is not None for x in laws):
+            law = _ProductLaw(tuple(laws), tuple(k for k in n_w if k))
+        D = Uncertainty(support=D, distribution=law)
+    if output_map is None:
+        output_map = _StackedOutput(comps)
+        if output_space is None:
+            outs = [
+                o if getattr(o, "contains", None) else _whole(k)
+                for o, k in zip((c.output_space for c in comps), y_dims)
+            ]
+            output_space = ProductSet(outs, names)
     sizes = {"n_u": tuple(n_u), "n_w": tuple(n_w), "n_v": n_v, "n_d": n_d, "n_y": n_y}
 
     if initial is None:

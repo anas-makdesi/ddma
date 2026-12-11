@@ -11,10 +11,10 @@ method changes.
 
 | object | class | source | what it is |
 |---|---|---|---|
-| $X_1 \times \dots \times X_N$ | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` | Tabuada 2009 (`tabuada2009verification`), Def. 1.6 ($X_a \times X_b$, $U_a \times U_b$) and Sec. 6.1 ($U = C \times D$) | a set; offers each capability all its factors offer |
+| $X_1 \times \dots \times X_N$ | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` | Tabuada 2009 (`tabuada2009verification`), Def. 1.6 ($X_a \times X_b$, $U_a \times U_b$) and Sec. 6.1 ($U = C \times D$, as a paradigm) | a set; offers each capability all its factors offer |
 | $m \in \mathcal{M}$ | {class}`~ddma.core.Modes` | Girard, Pola and Tabuada 2010 (`girard2010approximately`), Def. 2.1 (there $p \in P$) | a finite, numbered, optionally named mode set (an `IndexSet`) |
-| $x^+ = f_m(x, u_c, w_c)$ | {class}`~ddma.core.SwitchedSystem` | `girard2010approximately`, Def. 2.1 and the sampled system $T_\tau(\Sigma)$ of Sec. 4 (the mode is the label of a transition) | one system per mode; the mode is chosen by the controller ($U = \mathcal{M} \times U_c$) or by the environment ($W = \mathcal{M} \times W_c$) |
-| network of systems | {func}`~ddma.core.interconnect`, {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` | `tabuada2009verification`, Def. 1.6; Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.2, III.3; Zamani and Arcak 2018 (`zamani2018compositional`), Def. 4.1 | components wired by static couplings; `Network.system` is an ordinary `DiscreteTimeSystem` or `ContinuousTimeSystem` on the product of the component state sets |
+| $x^+ = f_m(x, u_c, w_c)$ | {class}`~ddma.core.SwitchedSystem` | `girard2010approximately`, Def. 2.1 and the sampled system $T_{\tau_s}(\Sigma)$ of Sec. 4 (the mode is the label of a transition) | one system per mode; the mode is chosen by the controller ($U = \mathcal{M} \times U_c$) or by the environment ($W = \mathcal{M} \times W_c$) |
+| network of systems | {func}`~ddma.core.interconnect`, {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` | `tabuada2009verification`, Def. 1.6; Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.2, III.3 (wiring, Moore condition); Zamani and Arcak 2018 (`zamani2018compositional`), Def. 4.1 | components wired by static couplings; `Network.system` is an ordinary `DiscreteTimeSystem` or `ContinuousTimeSystem` on the product of the component state sets |
 
 ### Product sets
 
@@ -35,55 +35,76 @@ structure, so a network of networks can still name its parts.
 ### Modes and switched systems
 
 Girard, Pola and Tabuada 2010 sample a switched system $\Sigma = (\mathbb{R}^n, P,
-\mathcal{P}, F)$ with the mode held over one period; their $T_\tau(\Sigma)$ has the modes
-as transition labels (Sec. 4). ddma therefore treats a mode chosen by the controller as part
-of the control input, $U = \mathcal{M} \times U_c$ (just $\mathcal{M}$ when there is no
-other input, as in the source). A mode the controller cannot choose is part of the
-disturbance, $W = \mathcal{M} \times W_c$ [elementary: Tabuada 2009, Sec. 6.1 models
-inputs as $U = C \times D$, control and adversarial parts]. `SwitchedSystem.discretize`
-samples each mode with its own `discretize` (numerical, as for single systems).
+\mathcal{P}, F)$ with period $\tau_s$, switching only at the sampling instants and the mode
+held over one period; their $T_{\tau_s}(\Sigma)$ has the modes as transition labels
+($L_1 = P$, Sec. 4). ddma therefore treats a mode chosen by the controller as part of the
+control input, $U = \mathcal{M} \times U_c$ (just $\mathcal{M}$ when there is no other
+input, as in the source). A mode the controller cannot choose is part of the disturbance,
+$W = \mathcal{M} \times W_c$. This is a modelling choice of ddma, following the concurrent
+paradigm $U = C \times D$ (control part, adversarial part) that Tabuada 2009, Sec. 6.1
+describes; the book itself then models disturbances implicitly by nondeterminism. In this
+model the controller picks its input without knowing the mode of that step; if it does
+observe the mode, the model is conservative. `SwitchedSystem.discretize` samples each mode
+with its own `discretize` (numerical, as for single systems).
 
-ddma writes a mode as $m \in \mathcal{M}$ because $p \in P$ already names input cells in
-the notation table.
+ddma writes a mode as $m \in \mathcal{M}$, numbered from 0, because $p \in P$ already names
+input cells in the notation table.
 
 ### Networks
 
 Components have point dynamics $x_i^+ = f_i(x_i, u_i, w_i)$ (or vector fields), and every
 ddma system is Moore: its output is $y_i = H_i(x_i)$. Two static couplings give the inputs
-from the outputs and the external signals:
+from the outputs and the external signals, the control input $u_e \in U_e$ and the
+disturbance $w_e \in W_e$ (in code `v` and `d`):
 
 $$
-u = (u_1, \dots, u_N) = \alpha(y, v), \qquad w = (w_1, \dots, w_N) = \beta(y, d).
+u = (u_1, \dots, u_N) = \alpha(y, u_e), \qquad w = (w_1, \dots, w_N) = \beta(y, w_e).
 $$
 
-The composed system has state $x = (x_1, \dots, x_N)$ and
-$x_i^+ = f_i(x_i, \alpha_i(y, v), \beta_i(y, d))$. It is Tabuada's composition
-$S_1 \times_I \dots$ for the interconnection relation "each input equals its coupling value"
-[elementary], with a component's disturbance counted among its inputs (Sec. 6.1). The
-default couplings ($u = v$, $w = d$) give Tabuada's product $S_1 \times S_2$ (trivial
-relation; behaviours are all pairs of behaviours, his Eq. (1.20)). Because every component
-is Moore, no wiring has a delay-free loop, which is the condition Reissig et al. 2017
-impose in Def. III.3 by requiring one system of a closed loop to be Moore. `reads="state"`
-lets couplings read states, the state synchronisation that Tabuada's relation $I$ allows.
-`Network.system` is an ordinary system record, so every method that takes a system runs
-on a network unchanged.
+The composed system has state $x = (x_1, \dots, x_N)$,
+$x_i^+ = f_i(x_i, \alpha_i(y, u_e), \beta_i(y, w_e))$ and, by default, the output
+$(H_1(x_1), \dots, H_N(x_N))$.
+
+How it relates to Tabuada's composition (Def. 1.6, two systems, repeated for more)
+[elementary]: counting each component's disturbance among its inputs, the network has the
+same state transitions as the composition with
+$I = \{(x, u, w) : \exists u_e, w_e,\ u = \alpha(y, u_e),\ w = \beta(y, w_e)\}$, but its
+transitions are labelled by $(u_e, w_e)$ instead of $(u, w)$. The two are the same system
+when $\alpha(y, \cdot)$ and $\beta(y, \cdot)$ are one-to-one. With the default couplings
+($u = u_e$, $w = w_e$) and the default output it is Tabuada's product
+$S_1 \times \dots \times S_N$ (trivial relation; behaviours are all pairs of behaviours, his
+Eq. (1.20)), with disturbances as labels. `reads="state"` lets couplings read states, the
+state synchronisation that Tabuada's relation allows (p. 20). ddma does not check that a
+coupling value lies in the component's input set, which Tabuada's transitions require.
+
+Because every component is Moore, no wiring has a delay-free loop: Reissig et al. 2017,
+Def. III.3 require one system of a closed loop to be Moore for this reason, and add a
+non-blocking condition (Z) that ddma's point systems meet because their successors are
+never empty. `Network.system` is an ordinary system record, so every method that takes a
+system runs on a network unchanged.
+
+Uncertainty: the external disturbance keeps the components' laws when every component with
+a disturbance has one (sampled independently, a modelling choice of ddma); a component with
+measurement noise is refused, so the noise is not lost silently: model it with a coupling.
 
 The test `test_network_agrees_with_zamani_arcak_interconnection` checks that the core
-network with $w = M y_2$ is the system that `ddma.compositional.interconnect` builds from
-Zamani and Arcak 2018, Def. 4.1.
+network with $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$ (component outputs $H_i = h_{2i}$,
+their internal input carried on ddma's $w$) is the system that
+`ddma.compositional.interconnect` builds from Zamani and Arcak 2018, Def. 4.1.
 
 ## What the records do not claim
 
 A network record says how the composed system moves. It does **not** say that relations
-between components and their abstractions carry over to the network. Tabuada 2009 remarks
-that simulation relations commute with composition when the interconnection relation is
-transformed suitably (Sec. 4.4, citing Milner 1989), without proving it in the book. For
-coupled components the known results need extra conditions: small-gain or dissipativity
-inequalities (`zamani2018compositional`, Thm. 4.2) or assume-guarantee contracts (Saoud,
-Girard and Fribourg 2021, `saoud2021contract`). Such results will come one relation kind at
-a time, each with its source, as a rule that combines component records into a network
-record. Until then, a method that abstracts a network component by component keeps its own
-guarantee.
+between components and their abstractions carry over to the network. Tabuada 2009 states,
+without proof or citation, that simulation relations commute with composition when the
+interconnection relation is transformed suitably (Sec. 4.4; Ch. 8 and 11 touch on this),
+and proves one composition result, Prop. 6.3 ($S_a \times_I S_b \preceq_S S_b$ when the
+outputs agree on $\pi_X(I)$). For coupled components the known results need extra
+conditions, for example dissipativity-type inequalities (`zamani2018compositional`,
+Thm. 4.2) or assume-guarantee contracts (Saoud, Girard and Fribourg 2021,
+`saoud2021contract`). Such results will come one relation kind at a time, each with its
+source, as a rule that combines component records into a network record. Until then, a
+method that abstracts a network component by component keeps its own guarantee.
 
 ## Where the rest goes (room left, not built)
 
@@ -92,10 +113,10 @@ guarantee.
 | hybrid automata: mode in the state, guards, resets, invariants | a record whose state set is $\mathcal{M} \times X$ (a tuple-layout `ProductSet`); per-edge guard sets and reset maps; per-mode flows as systems. A finite abstraction numbers (mode, cell) pairs, which the finite contract already accepts | `tabuada2009verification`, Def. 7.3; Henzinger 1996 (`henzinger1996theory`) |
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
-| modes fixed by the state (piecewise-affine systems) | the mode is a function of $x$ (regions); today `ddma.pwa_control.PWASystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.2 |
+| modes fixed by the state (piecewise-affine systems) | the mode is a function of $x$ (regions); today `ddma.pwa_control.PWASystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
 | assume-guarantee contracts between components (requirement 10) | `Network.contracts`, reserved: stored, never checked yet | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
-| controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (`beta`/`alpha` read $y$ and $d$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
+| controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |
 | relations between products (product of feedback refinement relations, product precision under a chosen product metric) | a combination rule per relation kind, with source or proof | to be found; the product metric is part of the space (requirement 13) |

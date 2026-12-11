@@ -319,3 +319,55 @@ def test_network_record_and_reserved_contracts():
     assert d["system"]["class"] == "DiscreteTimeSystem"
     assert isinstance(net.system.initial, ProductSet)
     assert isinstance(Uncertainty(support=net.system.state_space).support, ProductSet)
+
+
+def test_network_output_is_the_stacked_component_outputs():
+    """Default output (H_1(x_1), ..., H_N(x_N)), as in Tabuada 2009, Def. 1.6."""
+    a = LinearSystem(
+        A=np.eye(2),
+        B=np.zeros((2, 1)),
+        C=[[1.0, 1.0]],
+        state_space=Box([-1, -1], [1, 1]),
+        input_space=Box([-1], [1]),
+    )
+    net = interconnect([a, _dt(0.5)])
+    x = np.array([[0.2, 0.3, -0.4], [0.0, 1.0, 0.5]])
+    np.testing.assert_allclose(net.system.output(x), [[0.5, -0.4], [1.0, 0.5]])
+    np.testing.assert_allclose(net.system.output(x[0]), [0.5, -0.4])
+    assert net.system.output_space.dim == 2
+
+
+class _Law:
+    def __init__(self, c):
+        self.c = c
+
+    def sample(self, rng, n):
+        return np.full((n, 1), self.c)
+
+
+def test_network_keeps_disturbance_laws_and_refuses_measurement_noise():
+    s0 = DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x + w,
+        state_space=Box([-1], [1]),
+        input_space=Box([], []),
+        disturbance=Uncertainty(support=Box([-1], [1]), distribution=_Law(0.25)),
+    )
+    s1 = DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x + w,
+        state_space=Box([-1], [1]),
+        input_space=Box([], []),
+        disturbance=Uncertainty(support=Box([-1], [1]), distribution=_Law(-0.5)),
+    )
+    net = interconnect([s0, s1])
+    np.testing.assert_allclose(
+        net.system.disturbance.distribution.sample(np.random.default_rng(0), 2),
+        [[0.25, -0.5], [0.25, -0.5]],
+    )
+    noisy = DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x,
+        state_space=Box([-1], [1]),
+        input_space=Box([-1], [1]),
+        measurement_noise=Box([-0.1], [0.1]),
+    )
+    with pytest.raises(ValueError):
+        interconnect([noisy, _dt(0.5)])

@@ -3,10 +3,11 @@
 A switched system has a finite set of modes :math:`\\mathcal M` and one dynamics per mode
 (Girard, Pola and Tabuada 2010, Def. 2.1: :math:`\\Sigma = (\\mathbb R^n, P, \\mathcal P,
 F)` with modes :math:`P = \\{1, \\dots, m\\}`; ddma writes a mode :math:`m \\in \\mathcal M`,
-because :math:`p \\in P` names input cells in ddma's notation). Sampled with period
-:math:`\\tau`, the mode held over a period is the label of the transition (their Sec. 4,
-:math:`x \\xrightarrow{p} x'` iff :math:`\\mathbf x(\\tau, x, p) = x'`), so a mode is an
-input of the transition system.
+because :math:`p \\in P` names input cells in ddma's notation, and numbers modes from 0).
+Sampled with period :math:`\\tau_s`, switching only at the sampling instants (their
+assumption), the mode held over a period is the label of the transition (their Sec. 4,
+labels :math:`L_1 = P`, :math:`x \\xrightarrow{p} x'` iff :math:`\\mathbf x(\\tau_s, x, p) =
+x'`), so a mode is an input of the transition system.
 
 :class:`SwitchedSystem` records who chooses the mode:
 
@@ -14,13 +15,17 @@ input of the transition system.
   \\times U_c` (Girard, Pola and Tabuada 2010, Sec. 4, with a control input :math:`u_c`
   added; with no :math:`u_c`, :math:`U = \\mathcal M` as in the source);
 - ``chosen_by="environment"``: the mode is part of the disturbance, :math:`W = \\mathcal M
-  \\times W_c`, so a guarantee must hold for every switching [elementary: a mode the
-  controller cannot choose is a disturbance in the sense of Tabuada 2009, Sec. 6.1, where
-  the input set is :math:`U = C \\times D` and only :math:`C` is the controller's].
+  \\times W_c`, so a guarantee must hold for every switching. This is a modelling choice of
+  ddma that follows the concurrent paradigm :math:`U = C \\times D` described in Tabuada
+  2009, Sec. 6.1 (control part :math:`C`, adversarial part :math:`D`; the book itself
+  then models disturbances implicitly by nondeterminism). The controller picks its input
+  without knowing the mode of that step; if it does observe the mode, this model is
+  conservative. Only the support of the controller-side disturbance is kept (no law is
+  assumed for the mode).
 
 Modes that are part of the state (a hybrid automaton with guards, resets and invariants,
 Tabuada 2009, Def. 7.3; Henzinger 1996) and modes fixed by the state (piecewise-affine
-systems, Belta, Yordanov and Aydin Gol 2017, Def. 6.2) are other records on the same
+systems, Belta, Yordanov and Aydin Gol 2017, Def. 6.1) are other records on the same
 :class:`Modes` set; the design page says where they go. They are not built here.
 """
 
@@ -262,8 +267,9 @@ class SwitchedSystem(_SignatureMixin):
 
     def discretize(self, tau: float, **kwargs) -> SwitchedSystem:
         """The switched system sampled with period ``tau``: each mode's
-        ``discretize(tau, **kwargs)``, the mode held over the period (Girard, Pola and
-        Tabuada 2010, Sec. 4). The guarantee of the numerical integration is that of each
+        ``discretize(tau, **kwargs)``, the mode held over the period and switching only at
+        the sampling instants (Girard, Pola and Tabuada 2010, Sec. 4, period
+        :math:`\\tau_s`). The guarantee of the numerical integration is that of each
         mode's ``discretize``."""
         if self._discrete:
             raise TypeError("the system is already in discrete time")

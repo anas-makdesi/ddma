@@ -2,7 +2,8 @@
 interconnection", design page *Modes, products and interconnection*).
 
 Products appear wherever systems are combined: the state set :math:`X_a \\times X_b` and the
-input set :math:`U_a \\times U_b` of a composition (Tabuada 2009, Def. 1.6; Reissig et al.
+input set :math:`U_a \\times U_b` of a composition (Tabuada 2009, Def. 1.6; the state and
+internal-variable sets :math:`X_1 \\times X_2`, :math:`V_1 \\times V_2` of Reissig et al.
 2017, Def. III.2, III.3), the input set :math:`U = C \\times D` of a system with control and
 disturbance inputs (Tabuada 2009, Sec. 6.1), and the input set "mode and control input" of a
 switched system whose modes are labels (Girard, Pola and Tabuada 2010, Def. 2.1 and the
