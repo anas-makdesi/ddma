@@ -92,6 +92,7 @@ guides/comparison
 guides/composition
 guides/data
 guides/envelopes
+guides/frames
 guides/games
 guides/monitor
 guides/performance

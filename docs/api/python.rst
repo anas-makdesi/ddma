@@ -887,6 +887,22 @@ Distances and precision values (core change "general distance"):
 .. autoclass:: ddma.core.PerStep
    :members: at, horizon, exact
 
+Coordinate frames and order cones (core change "frames and order cones"):
+
+.. automodule:: ddma.core.frames
+.. autoclass:: ddma.core.Frame
+   :members: identity, linear, signs, from_maps, forward, inverse, jacobian, inverse_enclosure, compose, transfers, results, box_image, jacobian_bounds, pullback, precision_factor, transform_data, is_affine, bijective, has_inverse
+.. autoclass:: ddma.core.FrameCell
+   :members: contains, as_polytope, support, box_hull, sample
+.. autoclass:: ddma.core.FramePartition
+   :members: n_cells, covers, index_of, cell, frame_boxes, hull_boxes, cells_meeting, nonempty, cell_tests
+.. autofunction:: ddma.core.cell_set_tests
+.. autofunction:: ddma.core.induced_norm
+.. automodule:: ddma.core.cones
+.. autoclass:: ddma.core.OrderCone
+   :members: standard, orthant, simplicial, from_generators, polyhedral, general, is_lattice, contains, leq, inf, sup, interval, frame
+.. autofunction:: ddma.core.maps_cone
+
 Systems with a step counter:
 
 .. automodule:: ddma.core.stepcount
