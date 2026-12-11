@@ -177,3 +177,56 @@ def test_harness_caps_the_lattice():
     from ddma.comparison._linear_symbolic import MAX_STATES
 
     assert MAX_STATES ** (1 / 4) < 80
+
+
+def _all_in_reference(model, W):
+    """The source's check written out: every candidate of every disturbance label is in
+    the domain and in W (enumerated, no box counting)."""
+    N, k = model.enabled.shape
+    out = np.zeros((N, k), bool)
+    for q in range(N):
+        for a in range(k):
+            s = model.successors(q, a)
+            out[q, a] = model.enabled[q, a] and s.size > 0 and np.all(s >= 0) and W[s].all()
+    return out
+
+
+@pytest.mark.parametrize("eta_w", [None, 0.1, 0.3])
+def test_model_is_a_finite_contract_and_supports_reach(eta_w):
+    from ddma import reach_avoid
+    from ddma.core import as_finite
+    from ddma.linear_symbolic import _balls_in
+
+    kw = {} if eta_w is None else {"eta_w": eta_w}
+    m = build_linear_symbolic_model(
+        A_T, B_T, E_T, BOX1, W_T, BOX1, eta_x=0.2, eta_u=0.1, scale="perron", **kw
+    )
+    T = as_finite(m)
+    rng = np.random.default_rng(0)
+    for _ in range(3):
+        W = rng.random(m.n_states) < 0.9
+        assert np.array_equal(T.all_in(W), _all_in_reference(m, W))
+    ctrl = linear_safety_controller(m, BOX1)
+    W = _balls_in(m, BOX1)
+    it = 0
+    while True:
+        it += 1
+        Wn = W & _all_in_reference(m, W).any(1)
+        if np.array_equal(Wn, W):
+            break
+        W = Wn
+    assert np.array_equal(ctrl.winning, W) and ctrl.iterations == it
+    target = np.linalg.norm(m.points * m.scale, axis=1) < 0.4
+    r = reach_avoid(m, target)
+    assert r.domain[target].all()
+
+
+def test_model_and_its_contract_give_the_same_synthesis():
+    from ddma import safety
+
+    m = build_linear_symbolic_model(
+        A_T, B_T, E_T, BOX1, W_T, BOX1, eta_x=0.2, eta_u=0.1, scale="perron", eta_w=0.3
+    )
+    assert m.succ_lo.shape[2] > 1
+    safe = np.ones(m.n_states, bool)
+    assert np.array_equal(safety(m, safe).domain, safety(m.finite_transitions(), safe).domain)

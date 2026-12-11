@@ -178,3 +178,36 @@ def test_narrow_axis_and_region():
     with pytest.raises(ValueError, match="input Jacobian"):
         build_symbolic_model(lambda X, u: X, c, np.zeros((1, 1)), Box([0, 0], [1, 1]),
                              eps=0.5, omega=0.1)  # fmt: skip
+
+
+def test_model_is_a_finite_contract_and_supports_reach():
+    """The lattice model offers the shared finite contract: the safety controller is its
+    fixed point (same sets and round count as the source's loop), and reach-avoid and
+    Büchi goals run on it too."""
+    from ddma import generalized_buchi, reach_avoid
+    from ddma.core import FiniteTransitions, as_finite
+
+    c = incremental_certificate(JLO, JHI, B, B, time="discrete", region=Box([-2, -2], [2, 2]))
+    m = build_symbolic_model(F, c, np.linspace(-1, 1, 5)[:, None], Box([-2, -2], [2, 2]), eta=0.05)
+    T = as_finite(m)
+    assert isinstance(T, FiniteTransitions) and T.n_states == m.n_states
+    safe = Box([-1.5, -1.5], [1.5, 1.5])
+    ctrl = safety_controller(m, safe)
+    # reference: the greatest fixed point written out on the successor array
+    pts, e, S = m.points, m.eps, m.successor
+    W = np.all((pts - e >= safe.lo) & (pts + e <= safe.hi), 1)
+    W &= np.all((pts - e >= -2) & (pts + e <= 2), 1)
+    it = 0
+    while True:
+        it += 1
+        ok = (S >= 0) & np.where(S >= 0, W[np.maximum(S, 0)], False)
+        if np.array_equal(W & ok.any(1), W):
+            break
+        W = W & ok.any(1)
+    assert np.array_equal(ctrl.winning, W) and ctrl.iterations == it
+    assert np.array_equal(ctrl.allowed, ok & W[:, None])
+    target = np.linalg.norm(pts, axis=1) < 0.3
+    r = reach_avoid(m, target)
+    assert r.domain[target].all() and r.domain.sum() > target.sum()
+    g = generalized_buchi(m, target, safe=W)
+    assert g.domain.any() and np.all(g.domain <= W)

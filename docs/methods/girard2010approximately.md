@@ -128,6 +128,13 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 
 ## Open
 
+- Other goals on the switched model. The model offers the shared finite contract
+  (`SwitchedSymbolicModel.finite_transitions()`: lattice points, or states $(q, p, i)$ with the
+  next mode as input), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
+  `ddma.omega_synthesis.product_game` (with lattice-point labels the caller gives) already
+  run on it at the symbolic level. A refined
+  concrete controller with a guarantee exists only for safety; the transfer of other goals
+  is still to be written and sourced.
 - Nonlinear modes in the harness (needs per-mode Jacobian knowledge); state-dependent or SOS
   metrics.
 - The source's conclusion: the dwell time as part of the specification instead of the model

@@ -261,3 +261,22 @@ def test_successor_sets_is_honoured_for_contract_objects():
     assert as_finite(T, "union") is T
     H = as_finite(T, "hull")
     assert H.parts_first is None and np.array_equal(H.first, T.first)
+
+
+def test_controller_without_geometry_is_symbolic_only():
+    D = DeterministicTransitions([[1], [0]])
+    c = safety(D, np.array([True, True]))
+    assert c.allowed_inputs(0).tolist() == [0]
+    for call in (lambda: c(np.zeros(1)), lambda: c.guarantee, lambda: c.domain_grid()):
+        with pytest.raises(TypeError, match="symbolic level"):
+            call()
+
+
+def test_kept_parts_are_not_read_as_hull():
+    rng = np.random.default_rng(9)
+    T = random_boxes(rng, (5, 5), 2, parts=2)
+    K = IndexBoxTransitions(T.shape, T.enabled_arr, T.first, T.last, T.parts_first,
+                            T.parts_last, keep_parts=True)  # fmt: skip
+    assert as_finite(K, "hull") is K
+    safe = rng.random(25) < 0.9
+    assert np.array_equal(safety(K, safe).domain, K.safety(safe).winning)

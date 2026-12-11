@@ -88,6 +88,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from .core import Box, Citation, Guarantee
+from .core.finite import DeterministicTransitions
 from .core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
 from .core.relations import Distance, Precision, Relation
 from .incremental_stability import (
@@ -435,6 +436,35 @@ class SwitchedSymbolicModel:
         if self.records_mode:
             return self.n_points * self.n_modes * self.dwell
         return self.n_points
+
+    def finite_transitions(self, successor_sets: str = "union"):
+        """The model as the shared finite contract (:class:`ddma.core.FiniteTransitions`).
+
+        With a common function and no dwell counter (Thm. 4.1 setting) the states are the
+        lattice points, the inputs the modes, one successor per pair (``-1``: leaves the
+        domain). Otherwise (Thm. 4.2 setting) the state is :math:`(q, p, i)`, numbered
+        ``(q * m + p) * N + i`` (``m`` modes, dwell ``N``), and the input is the mode of the
+        next period: while :math:`i < N - 1` only :math:`p` is enabled and leads to
+        :math:`(F_p(q), p, i + 1)`; at :math:`i = N - 1` mode :math:`p` leads to
+        :math:`(F_p(q), p, N - 1)` and a mode :math:`r \\ne p` to :math:`(F_p(q), r, 0)`.
+        Every synthesis function of ddma (:func:`ddma.safety`, :func:`ddma.reach_avoid`,
+        :func:`ddma.generalized_buchi`, :func:`ddma.omega_synthesis.product_game` with labels
+        the caller gives) accepts the model through it, at the symbolic level.
+        ``successor_sets`` is accepted for the contract's interface and has no effect."""
+        S = self.successor
+        if not self.records_mode:
+            return DeterministicTransitions(S)
+        n_pts, m, N = len(self.points), self.n_modes, self.dwell
+        succ = np.full((n_pts, m, N, m), -1, np.int64)
+        for p in range(m):
+            nxt = S[:, p]
+            valid = nxt >= 0
+            for i in range(N - 1):
+                succ[valid, p, i, p] = (nxt[valid] * m + p) * N + i + 1
+            for r in range(m):
+                tgt = (nxt * m + p) * N + N - 1 if r == p else (nxt * m + r) * N
+                succ[valid, p, N - 1, r] = tgt[valid]
+        return DeterministicTransitions(succ.reshape(n_pts * m * N, m))
 
     @property
     def records_mode(self) -> bool:
@@ -828,46 +858,15 @@ def switched_safety_controller(model: SwitchedSymbolicModel, safe: Box, avoid: S
     :class:`CommonSafetyController` (common function, no counters) or a
     :class:`DwellSafetyController`."""
     ok = _safe_points(model, safe, avoid)
-    S = model.successor
-    valid = S >= 0
-    Sc = np.maximum(S, 0)
     m, N = model.n_modes, model.dwell
+    T = model.finite_transitions()
     if not model.records_mode:
-        W = ok.copy()
-        it = 0
-        while True:
-            it += 1
-            Wn = W & (valid & W[Sc]).any(1)
-            if np.array_equal(Wn, W):
-                break
-            W = Wn
-        allowed = valid & W[Sc] & W[:, None]
-        return CommonSafetyController(model, safe, tuple(avoid), W, allowed, it)
-    W = np.repeat(np.repeat(ok[:, None, None], m, 1), N, 2)
-    it = 0
-    while True:
-        it += 1
-        Wn = np.zeros_like(W)
-        for p in range(m):
-            nxt = Sc[:, p]
-            base = ok & valid[:, p]
-            if N > 1:
-                Wn[:, p, : N - 1] = base[:, None] & W[nxt, p, 1:]
-            stay = W[nxt, p, N - 1]
-            switch = np.zeros(len(ok), bool)
-            for r in range(m):
-                if r != p:
-                    switch |= W[nxt, r, 0]
-            Wn[:, p, N - 1] = base & (stay | switch)
-        Wn &= W
-        if np.array_equal(Wn, W):
-            break
-        W = Wn
-    allowed = np.zeros((len(ok), m, m), bool)
-    for p in range(m):
-        nxt = Sc[:, p]
-        for r in range(m):
-            allowed[:, p, r] = (
-                valid[:, p] & W[:, p, N - 1] & (W[nxt, p, N - 1] if r == p else W[nxt, r, 0])
-            )
+        res = T.safety(ok)
+        return CommonSafetyController(
+            model, safe, tuple(avoid), res.winning, res.allowed, res.iterations
+        )
+    res = T.safety(np.repeat(ok, m * N))
+    W = res.winning.reshape(len(ok), m, N)
+    allowed = res.allowed.reshape(len(ok), m, N, m)[:, :, N - 1, :]
+    it = res.iterations
     return DwellSafetyController(model, safe, tuple(avoid), W, allowed, it)
