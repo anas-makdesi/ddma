@@ -211,7 +211,13 @@ def compose(inner: Abstraction, outer: Abstraction) -> Abstraction:
         return Abstraction(inner.concrete, outer.abstract, None, deps, method, (inner, outer))
     sources = tuple(relation.kind_record.compose_sources)
     if not relation.precision.exact and relation.kind == "alternating_simulation":
-        sources += (Citation("tabuada2009verification", "Prop. 11.10 (precisions add)"),)
+        sources += (
+            Citation(
+                "tabuada2009verification",
+                "Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions "
+                "add for approximate (bi)simulation)",
+            ),
+        )
     g = Guarantee(
         RelationHolds(relation),
         sources=sources,

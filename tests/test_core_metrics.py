@@ -92,9 +92,15 @@ def test_discrete_product_and_function_metrics():
     mixed = ProductMetric((DiscreteMetric(), NormMetric(2)))
     assert mixed.distance(("on", [0.0, 0.0]), ("on", [3.0, 4.0])) == 5.0
     assert mixed.distance(("on", [0.0, 0.0]), ("off", [0.0, 0.0])) == 1.0
-    flat = ProductMetric((NormMetric("inf"), NormMetric(1)), "sum", slices=((0, 1), (1, 3)))
+    flat = ProductMetric((NormMetric("inf"), NormMetric(1)), "sum", slices=((0, 1), (1, 3)), dim=3)
     assert flat.distance([0, 0, 0], [1, 1, 1]) == 3.0
-    assert flat.norm_induced and not mixed.norm_induced
+    assert flat.norm_induced and flat.separating and not mixed.norm_induced
+    part = ProductMetric((NormMetric(2),), slices=((0, 2),), dim=3)  # leaves coordinate 2 out
+    assert part.distance([0, 0, 0], [0, 0, 5]) == 0.0
+    assert not part.separating and not part.norm_induced
+    nodim = ProductMetric((NormMetric(2),), slices=((0, 2),))
+    assert not nodim.separating and not nodim.norm_induced
+    assert np.array_equal(DiscreteMetric().distance([[0, 1], [2, 3]], [[0, 1], [2, 4]]), [0, 1])
     with pytest.raises(ValueError):
         ProductMetric((NormMetric(),), "min")
     f = FunctionMetric(lambda a, b: abs(a - b) ** 0.5, "sqrt", triangle=True)
@@ -112,6 +118,7 @@ def test_short_forms_and_plain_data():
         QuadraticNorm(np.eye(2)),
         PullbackMetric(NormMetric(), [[1.0, 1.0]]),
         ProductMetric((DiscreteMetric(), NormMetric()), "sum"),
+        ProductMetric((NormMetric(), NormMetric(1)), slices=((0, 1), (1, 2)), dim=2),
         DiscreteMetric(),
     ):
         d = m.to_dict()
@@ -246,7 +253,9 @@ def test_composition_adds_precisions_in_one_metric():
     assert _composed_precision(a, _rel(Distance("inf"), 0.1)) is None
     assert _composed_precision(_rel(Distance("2"), [0.1, 0.1]), b) is None
     one_way = Distance(metric=FunctionMetric(lambda x, y: 0.0, symmetric=False))
-    assert _composed_precision(_rel(one_way, 0.1), _rel(one_way, 0.1)) is None
+    assert _composed_precision(_rel(one_way, 0.1), _rel(one_way, 0.1)) is not None  # triangle
+    no_tri = Distance(metric=FunctionMetric(lambda x, y: 0.0, triangle=False))
+    assert _composed_precision(_rel(no_tri, 0.1), _rel(no_tri, 0.1)) is None
     m, p = _composed_precision(_rel(core.Equal(), 0.0), _rel(core.Equal(), 0.0))
     assert isinstance(m, core.Equal) and p.exact
 

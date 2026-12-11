@@ -7,7 +7,8 @@ if ~iscell(values) || isempty(values)
     error('ddma:precision', 'a per-step precision needs a non-empty cell array of values');
 end
 isr = cellfun(@(v) isstruct(v) && strcmp(v.type, 'error_range'), values);
-if any(isr) && ~all(isr)
+nv = cellfun(@(v) ~isstruct(v) && ~isscalar(v), values);
+if (any(isr) && ~all(isr)) || (any(nv) && ~all(nv | isr))
     error('ddma:precision', 'all steps must have the same kind of value');
 end
 for k = 1:numel(values)

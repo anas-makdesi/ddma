@@ -112,7 +112,7 @@ class Precision:
     """Precision :math:`(\\varepsilon, \\delta)` of a relation.
 
     ``epsilon`` is a scalar (with a distance, :class:`Distance`), a vector used componentwise
-    (Saoud et al. 2026, Def. 3; Tran et al. 2017, Def. 3), an :class:`~ddma.core.ErrorRange`
+    (Tran et al. 2017, Def. 3), an :class:`~ddma.core.ErrorRange`
     (the deviation of the outputs lies in a box, possibly one-sided; :class:`Deviation`), or a
     :class:`~ddma.core.PerStep` sequence of such values for systems with a step counter
     (:class:`AtStep`); ``delta`` is the probability error of a stochastic relation (Haesaert et
@@ -237,10 +237,12 @@ class Distance:
     :math:`p \\ge 1` for the :math:`p`-norm metric. Give one of them.
 
     With a scalar :math:`\\varepsilon` the outputs must satisfy :math:`\\rho \\le
-    \\varepsilon`. With a vector :math:`\\varepsilon` (only for the default norm metrics)
-    the bound is per output, :math:`|y_{c,i} - y_{a,i}| \\le \\varepsilon_i` (the
-    per-output error bound of Tran et al. 2017, Def. 3; equivalently the weighted max norm
-    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 [elementary]). Allows
+    \\varepsilon`. With a vector :math:`\\varepsilon` (only with a plain p-norm metric, whose
+    p is then not used) the bound is per output,
+    :math:`|y_{c,i} - y_{a,i}| \\le \\varepsilon_i` (the per-output error bound of Tran et
+    al. 2017, Def. 3; equivalently the weighted max norm
+    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 when every :math:`\\varepsilon_i > 0`
+    [elementary]). Allows
     :math:`\\varepsilon > 0`; with :math:`\\varepsilon = 0` and a separating distance it is
     :class:`Equal`."""
 
@@ -333,9 +335,11 @@ class AtStep:
     precision; a step-independent one applies at every step).
 
     This states a relation that holds only up to a horizon with a precision that changes from
-    step to step (R-0036, hypothesis (EB_N); R-0038): the relation pairs states with the same
-    step count, and the counter stops at the horizon, so no condition is asked beyond it
-    (ddma's reading, new, design 2026-12-11)."""
+    step to step: the relation pairs states with the same step count, and the counter stops at
+    the horizon, so no condition is asked beyond it. Under R-0036's hypothesis (EB_N) the
+    joint-run relation with the same-input interface is such an alternating simulation
+    (ddma's reading, [elementary]; see :mod:`ddma.core.stepcount` for what it does and does
+    not carry of R-0036, Theorem 1)."""
 
     inner: Any
     name: str = field(default="at_step", init=False)
@@ -1131,9 +1135,11 @@ def _composed_precision(r1: Relation, r2: Relation):
     """``(output_match, precision)`` of the composition of two relations, or None.
 
     Exact relations with :class:`Equal` stay exact (Tabuada 2009, Prop. 4.23). Two
-    :class:`Distance` relations with one metric (symmetric, with the triangle inequality) and
-    scalar precisions compose with the sum of the precisions (Tabuada 2009, Prop. 11.10:
-    :math:`{}_c\\varepsilon_a + {}_a\\varepsilon_b`). Anything else (vector, error-range or
+    :class:`Distance` relations with one distance that satisfies the triangle inequality and
+    scalar precisions compose with the sum of the precisions: conditions 1 and 3 as in the proof
+    of Prop. 4.23, condition 2 by the triangle inequality, both distances read concrete first,
+    :math:`\\rho(y_c, y_a) \\le \\rho(y_c, y_m) + \\rho(y_m, y_a)` [elementary]; Tabuada 2009,
+    Sec. 9.1 states the same for approximate (bi)simulation. Anything else (vector, error-range or
     per-step precisions, different distances) has no registered rule here."""
     m1, m2 = r1.output_match, r2.output_match
     p1, p2 = r1.precision, r2.precision
@@ -1143,7 +1149,7 @@ def _composed_precision(r1: Relation, r2: Relation):
         return Equal(), Precision()
     if not (isinstance(m1, Distance) and isinstance(m2, Distance)) or m1 != m2:
         return None
-    if not (m1.metric.symmetric and m1.metric.triangle):
+    if not m1.metric.triangle:
         return None
     e1, e2 = p1.epsilon, p2.epsilon
     if not (isinstance(e1, float) and isinstance(e2, float)):
@@ -1154,7 +1160,8 @@ def _composed_precision(r1: Relation, r2: Relation):
 def _compose_alternating(inner, outer):
     """Tabuada 2009, Prop. 4.23 (used in thesis Thm. 3): :math:`T_a \\preceq_{AS} T_m` and
     :math:`T_m \\preceq_{AS} T_c` give :math:`T_a \\preceq_{AS} T_c`, with one common output
-    set; for approximate relations in one distance the precisions add (Prop. 11.10).
+    set; for approximate relations in one distance the precisions add (see
+    :func:`_composed_precision`).
     ``inner`` relates (concrete, middle), ``outer`` (middle, abstract); both with the
     abstraction on the left. Returns None when a side condition fails."""
     r1, r2 = inner.relation, outer.relation

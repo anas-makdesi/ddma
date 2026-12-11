@@ -23,7 +23,7 @@ nfail = nfail + check(raises(@() ddma.deviation_range(0.5, 0.4)) && ...
     raises(@() ddma.deviation_range(Inf, Inf)), 'deviation range');
 ps = ddma.per_step({0, 0.1, 0.3});
 nfail = nfail + check(ps.horizon == 2 && raises(@() ddma.per_step({0.1, r})) && ...
-    raises(@() ddma.per_step({})), 'per step');
+    raises(@() ddma.per_step({})) && raises(@() ddma.per_step({0.1, [0.1 0.2]})), 'per step');
 P = ddma.precision(ddma.deviation_range(-0.1, 0.3));
 P0 = ddma.precision(ddma.deviation_range(0, 0)); Ps0 = ddma.precision(ddma.per_step({[0 0], [0 0]}));
 Ps = ddma.precision(ps);
@@ -63,8 +63,8 @@ c = ddma.compose(a1, a2);
 locs = cellfun(@(x) x.location, c.guarantees{1}.sources, 'UniformOutput', false);
 c2 = ddma.compose(a1, mk(ddma.output_match('distance'), 0.25));
 nfail = nfail + check(abs(c.relation.precision.epsilon - 0.35) < 1e-15 && ...
-    any(strcmp(locs, 'Prop. 11.10 (precisions add)')) && isempty(c2.relation), ...
-    'approximate composition adds precisions in one metric (Tabuada 2009, Prop. 11.10)');
+    any(strcmp(locs, 'Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions add for approximate (bi)simulation)')) && isempty(c2.relation), ...
+    'approximate composition adds precisions in one metric');
 if nfail > 0, error('run_metric_tests: %d failure(s)', nfail); end
 fprintf('run_metric_tests: all passed\n');
 end

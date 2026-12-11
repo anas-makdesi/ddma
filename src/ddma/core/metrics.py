@@ -8,9 +8,10 @@ knew two distances, the infinity norm and the Euclidean norm. Here any distance 
 
 - :class:`NormMetric` :math:`\\|y - y'\\|_p` for any :math:`p \\in [1, \\infty]`;
 - :class:`WeightedNorm` :math:`\\|\\mathrm{diag}(w)(y - y')\\|_p` (per-output scales);
-- :class:`QuadraticNorm` :math:`\\sqrt{(y - y')^\\top M (y - y')}` (the quadratic form of
-  the bisimulation functions of `girard2007constrained`, Sec. 4.1, eq. (4.1) of the project
-  copy, and of the incremental Lyapunov functions of :mod:`ddma.incremental_stability`);
+- :class:`QuadraticNorm` :math:`\\sqrt{(y - y')^\\top M (y - y')}` (as the incremental
+  Lyapunov functions of :mod:`ddma.incremental_stability`; quadratic bisimulation functions,
+  `girard2007constrained`, Sec. 4.1, eq. (4.1), are forms of the stacked pair, of which this
+  is the case :math:`\\begin{bmatrix} M & -M \\\\ -M & M \\end{bmatrix}`);
 - :class:`PullbackMetric` :math:`\\rho(G(y), G(y'))`: a distance read through a map
   :math:`G` (an output map applied to both outputs, or a change of coordinates; R-0050,
   Prop. 5 uses exactly this form);
@@ -24,13 +25,16 @@ knew two distances, the infinity norm and the Euclidean norm. Here any distance 
 inequality. The definitions of approximate (alternating) (bi)simulation use only the
 inequality :math:`\\rho \\le \\varepsilon` of condition 2, so they read unchanged for any
 non-negative function; the results built on them may need more (composition adds precisions
-through the triangle inequality, Tabuada 2009, Sec. 9.1 and Prop. 11.10; approximate feedback
-composition needs a norm-induced metric, Tabuada 2009, Sec. 11.3) **[elementary]**. The core
+through the triangle inequality, cf. Tabuada 2009, Sec. 9.1; approximate feedback
+composition assumes a norm-induced metric, Tabuada 2009, Sec. 11.3) **[elementary]**. ddma
+reads condition 2 concrete first, :math:`\\rho(H_c(x_c), H_a(x_a))`, while Tabuada 2009,
+Def. 9.6 writes the abstraction first; for a distance that is not symmetric the order is
+ddma's convention, and a bisimulation (Def. 9.5, 9.8) uses both orders. The core
 therefore keeps the flags with the distance and lets each rule ask for what it needs
 (:attr:`Metric.is_metric`, :attr:`Metric.norm_induced`).
 
 **Values of a precision.** Besides a scalar (with a distance) and a vector (one bound per
-output, Saoud et al. 2026, Def. 3; Tran et al. 2017, Def. 3), a precision can be
+output, Tran et al. 2017, Def. 3), a precision can be
 
 - an :class:`ErrorRange` :math:`[e^-, e^+]`: the deviation :math:`H_c(x_c) - H_a(x_a)` lies
   in a box that need not be centred at 0 and may be one-sided (an infinite bound). It covers
@@ -171,9 +175,9 @@ class NormMetric(_Flags):
 class WeightedNorm(_Flags):
     """:math:`\\rho(y, y') = \\|\\mathrm{diag}(w)(y - y')\\|_p` with weights :math:`w_i > 0`.
 
-    With :math:`p = \\infty` and :math:`w_i = 1/\\varepsilon_i`, :math:`\\rho \\le 1` is the
-    per-output bound :math:`|y_i - y'_i| \\le \\varepsilon_i` of a vector precision
-    **[elementary]**."""
+    With :math:`p = \\infty` and :math:`w_i = 1/\\varepsilon_i` (every
+    :math:`\\varepsilon_i > 0`), :math:`\\rho \\le 1` is the per-output bound
+    :math:`|y_i - y'_i| \\le \\varepsilon_i` of a vector precision **[elementary]**."""
 
     weights: Any
     p: Any = float("inf")
@@ -222,9 +226,9 @@ class WeightedNorm(_Flags):
 @dataclass(frozen=True, eq=False)
 class QuadraticNorm(_Flags):
     """:math:`\\rho(y, y') = \\|y - y'\\|_M = \\sqrt{(y - y')^\\top M (y - y')}` for a symmetric
-    positive semidefinite :math:`M` (`girard2007constrained`, Sec. 4.1, eq. (4.1) of the
-    project copy: the bisimulation function :math:`\\sqrt{x^\\top M x}`; the incremental
-    Lyapunov function :math:`\\|x - x'\\|_P` of :mod:`ddma.incremental_stability`). A
+    positive semidefinite :math:`M` (the incremental Lyapunov function :math:`\\|x - x'\\|_P`
+    of :mod:`ddma.incremental_stability`; `girard2007constrained`, Sec. 4.1, eq. (4.1) uses
+    :math:`\\sqrt{x^\\top M x}` on the stacked pair, of which this is a special case). A
     metric when :math:`M` is positive definite; a pseudometric (``separating`` False) when it
     is only semidefinite."""
 
@@ -351,8 +355,11 @@ class DiscreteMetric(_Flags):
     norm_induced: bool = field(default=False, init=False)
 
     def distance(self, a, b):
-        """0 for equal outputs, 1 otherwise (outputs compared as arrays)."""
-        return 0.0 if np.array_equal(np.asarray(a), np.asarray(b)) else 1.0
+        """0 for equal outputs, 1 otherwise; for 2-D arrays, one value per row."""
+        A, B = np.asarray(a), np.asarray(b)
+        if A.ndim == 2 and B.ndim == 2 and A.shape == B.shape and A.dtype != object:
+            return np.any(A != B, axis=1).astype(float)
+        return 0.0 if np.array_equal(A, B) else 1.0
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -363,12 +370,15 @@ class DiscreteMetric(_Flags):
 class ProductMetric(_Flags):
     """A distance on outputs with several parts :math:`y = (y_1, \\dots, y_m)`:
     :math:`\\max_i \\rho_i(y_i, y'_i)` (``combine="max"``) or :math:`\\sum_i \\rho_i(y_i,
-    y'_i)` (``"sum"``). Parts are the entries of a tuple, or for a flat vector the slices
-    ``slices`` (one per part). Both combinations of metrics are metrics **[elementary]**."""
+    y'_i)` (``"sum"``). Parts are the entries of a tuple, or for a flat vector of size ``dim``
+    the slices ``slices`` (one per part). Both combinations of metrics are metrics
+    **[elementary]** when the parts are and, for slices, the slices cover every coordinate;
+    slices that leave a coordinate out (or no ``dim`` given) give a pseudometric."""
 
     parts: tuple
     combine: str = "max"
     slices: tuple | None = None
+    dim: int | None = None
     name: str = field(default="product", init=False)
     symmetric: bool = field(default=True, init=False)
     separating: bool = field(default=True, init=False)
@@ -391,10 +401,19 @@ class ProductMetric(_Flags):
             object.__setattr__(self, "slices", sl)
         for f in ("symmetric", "separating", "triangle"):
             object.__setattr__(self, f, all(getattr(m, f) for m in parts))
+        covers = True
+        if self.slices is not None:
+            n = None if self.dim is None else int(self.dim)
+            used = set()
+            for sl in self.slices:
+                used.update(range(*sl.indices(n if n is not None else max(sl.stop, 0))))
+            covers = n is not None and used == set(range(n))
+            if not covers:
+                object.__setattr__(self, "separating", False)
         object.__setattr__(
             self,
             "norm_induced",
-            bool(self.slices is not None and all(m.norm_induced for m in parts)),
+            bool(self.slices is not None and covers and all(m.norm_induced for m in parts)),
         )
 
     def _split(self, y):
@@ -424,6 +443,7 @@ class ProductMetric(_Flags):
             "slices": None
             if self.slices is None
             else [[int(s.start), int(s.stop)] for s in self.slices],
+            "dim": self.dim,
             **self._flags(),
         }
 
@@ -491,7 +511,10 @@ def metric_from_dict(d: dict) -> Metric:
         return PullbackMetric(metric_from_dict(d["base"]), d["map"])
     if name == "product":
         return ProductMetric(
-            tuple(metric_from_dict(p) for p in d["parts"]), d["combine"], d.get("slices")
+            tuple(metric_from_dict(p) for p in d["parts"]),
+            d["combine"],
+            d.get("slices"),
+            d.get("dim"),
         )
     raise ValueError(f"cannot rebuild distance {name!r} from plain data")
 

@@ -644,10 +644,12 @@ its symbolic model (Pola and Tabuada 2009, Thm. 4.7, Eq. 4.12).
 $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$, so ddma lets $\rho$ be any distance object and
 records with it whether it is symmetric, separates points and satisfies the triangle
 inequality: the definitions read unchanged for a pseudometric (a quadratic norm with a singular
-$M$, a metric read through a non-injective map), while composition (precisions add, Tabuada
-2009, Sec. 9.1 and Prop. 11.10) needs a symmetric distance with the triangle inequality, and
-approximate feedback composition a norm-induced one (Tabuada 2009, Sec. 11.3)
-**[elementary]**. A precision is read with its distance and the output maps it compares;
+$M$, a metric read through a non-injective map), while composition (precisions add: the proof
+of Tabuada 2009, Prop. 4.23 with the triangle inequality, cf. Sec. 9.1) uses the triangle
+inequality, and approximate feedback composition assumes a norm-induced metric (Tabuada 2009,
+Sec. 11.3) **[elementary]**. ddma reads condition 2 concrete first, $\rho(H_c(x_c), H_a(x_a))$;
+Def. 9.6 writes the abstraction first, which matters only for a distance that is not
+symmetric. A precision is read with its distance and the output maps it compares;
 comparing $G \circ H_c$ and $G \circ H_a$ in $\rho$ is comparing $H_c$ and $H_a$ in the
 pulled-back distance $\rho(G y, G y')$ **[elementary]**, which is how a change of coordinates
 acts on a precision (R-0050, Prop. 5; new, reviewed). Two more forms of condition 2:
@@ -661,17 +663,24 @@ acts on a precision (R-0050, Prop. 5; new, reviewed). Two more forms of conditio
   $(k, H(x))$ and no transition from $k = N$; a relation pairs states with equal $k$ and
   condition 2 uses the value at step $k$ (output match `AtStep`). Because Def. 4.19 and 9.6
   quantify over enabled inputs, nothing is asked beyond the horizon. The construction is ddma's
-  (new, 2026-12-11); R-0036 and R-0038 prove the relations the reduced-model controllers use.
+  (new, 2026-12-11). Under R-0036's hypothesis (EB$_N$) the joint-run relation with the same
+  input on both sides is such an alternating simulation **[elementary]**; the generic transfer
+  then gives a controller that may measure the plant, from related initial pairs. The stronger
+  guarantees of R-0036, Theorem 1 (no measurement, every $x_0$ with $\pi(x_0) \in D_0$) and
+  R-0038's input constraint are not carried by the relation and stay with those results.
 
 *What transfers.* For $\varepsilon > 0$ every output of the controlled concrete system is within
 $\varepsilon$ of the output of a related state of the controlled abstraction (Def. 9.6,
-condition 2, along the feedback composition of Tabuada 2009, Prop. 11.10 and the discussion
-after it), so an abstract controller solves the concrete problem only for the specification
-tightened by $\varepsilon$: for safety with safe outputs $S$, the abstract outputs must lie in
-$\{y : \rho(y', y) \le \varepsilon \Rightarrow y' \in S\}$; with an error range, in
-$\{y : y + [e^-, e^+] \subseteq S\}$, which for a box $S = [s^-, s^+]$ is
-$[s^- - e^-, s^+ - e^+]$ (R-0036, Theorem 1); with a step-indexed precision, step by step
-**[elementary]**. For verification through an approximate simulation (concrete on the left)
+condition 2, on the related pairs the feedback composition of Tabuada 2009, Sec. 11.3 visits;
+**[elementary]**, no norm needed; the book's own statement after Prop. 11.10 is a precision
+$\tfrac12\varepsilon$ for the averaged output of the composition), from concrete initial states
+related to winning abstract initial states. So an abstract controller solves the concrete
+problem only for the specification tightened by $\varepsilon$: for safety with safe outputs
+$S$, the abstract outputs must lie in $\{y : \rho(y', y) \le \varepsilon \Rightarrow y' \in
+S\}$; with an error range, in $\{y : y + [e^-, e^+] \subseteq S\}$, which for a box
+$S = [s^-, s^+]$ and finite bounds is $[s^- - e^-, s^+ - e^+]$ (R-0036, Theorem 1; an infinite
+$e^-_i$ leaves coordinate $i$ unconstrained below when $s^-_i = -\infty$ and empty otherwise);
+with a step-indexed precision, step by step **[elementary]**. For verification through an approximate simulation (concrete on the left)
 the reachable outputs of the concrete system lie in the $\varepsilon$-inflation of those of the
 abstraction (Tabuada 2009, Prop. 9.4). The registry entries of `alternating_simulation` and
 `simulation` state these conditions.

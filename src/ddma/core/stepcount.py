@@ -13,11 +13,23 @@ systems carry the step in their state:
 with :math:`H^N(k, x) = (k, H(x))`. A state with :math:`k = N` has no successor (the run is
 truncated at the horizon), so an alternating simulation between two such systems asks
 nothing beyond step :math:`N` (Tabuada 2009, Def. 4.19 and 9.6 quantify over enabled
-inputs). A relation pairs states with equal step counts, and a step-indexed precision
-(:class:`~ddma.core.PerStep`) is read at the common step by the output match
-:class:`~ddma.core.AtStep`. This time augmentation is ddma's construction for these records
-(new, design 2026-12-11); the same device is the step counter used as controller state in
-R-0036, remark after Theorem 2.
+inputs; a state with no enabled input imposes nothing, Sec. 1.1). A relation pairs states with
+equal step counts, and a step-indexed precision (:class:`~ddma.core.PerStep`) is read at the
+common step by the output match :class:`~ddma.core.AtStep`. This time augmentation is ddma's
+construction for these records (new, design 2026-12-11); the same device is the step counter
+used as controller state in R-0036, remark after Theorem 2.
+
+**What the relation carries of R-0036 [elementary].** Under (EB_N), with the reduced model's
+initial states :math:`\\pi(X_0)`, the joint-run relation :math:`R_k = \\{((k, \\hat x), (k, x))\\}`
+(a joint run of length :math:`k` ends at :math:`(x, \\hat x)`) with the same-input interface is
+an alternating simulation of the plant's :math:`T^N` by the model's, output match
+``AtStep(Deviation())`` and precision ``PerStep`` of :math:`[e^-(k), e^+(k)]`: condition 2 is
+(EB_N), condition 3 extends the joint run with :math:`u_c = u_a`. The generic transfer of an
+alternating simulation gives a controller that may measure the plant and starts from related
+initial pairs; the stronger guarantees of R-0036, Theorem 1 (no measurement after step 0, every
+:math:`x_0` with :math:`\\pi(x_0) \\in D_0`) rest on the same-input interface and on the graph
+of :math:`\\pi` at step 0, and R-0038's input constraint (the applied input stays in
+:math:`U`) is not encoded by the relation: those stay with R-0036 and R-0038.
 """
 
 from __future__ import annotations

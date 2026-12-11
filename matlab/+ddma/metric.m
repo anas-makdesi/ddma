@@ -3,7 +3,8 @@ function m = metric(name, varargin)
 %   ddma.metric('norm', p): ||y - y'||_p, p >= 1 or 'inf' (default 'inf'); NormMetric.
 %   ddma.metric('weighted_norm', w, p): ||diag(w) (y - y')||_p, w > 0; WeightedNorm.
 %   ddma.metric('quadratic_norm', M): sqrt((y - y')' M (y - y')), M symmetric positive
-%   semidefinite (girard2007constrained, Sec. 4.1, eq. (4.1)); QuadraticNorm.
+%   semidefinite (a quadratic form as in girard2007constrained, Sec. 4.1, eq. (4.1), there of
+%   the stacked pair); QuadraticNorm.
 %   ddma.metric('pullback', base, G): base(G y, G y') for a matrix G; PullbackMetric.
 %   ddma.metric('discrete'): 0 for equal outputs, 1 otherwise; DiscreteMetric.
 %   Fields: type 'metric', name, the parameters, the flags symmetric, separating, triangle,

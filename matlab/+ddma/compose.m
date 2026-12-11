@@ -35,7 +35,7 @@ end
 k = ddma.relation_kind(r.kind);
 srcs = k.compose.sources;
 if ~r.precision.exact && strcmp(r.kind, 'alternating_simulation')
-    srcs = [srcs(:)', {ddma.citation('tabuada2009verification', 'Prop. 11.10 (precisions add)')}];
+    srcs = [srcs(:)', {ddma.citation('tabuada2009verification', 'Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions add for approximate (bi)simulation)')}];
 end
 g = ddma.guarantee(ddma.claim('relation_holds', 'relation', r.kind, 'left', r.left), ...
     'sources', srcs, 'depends_on', deps, ...
@@ -70,8 +70,9 @@ end
 
 function [om, op] = composed_precision(r1, r2)
 % Exact relations with 'equal' stay exact (Tabuada 2009, Prop. 4.23); two 'distance'
-% relations in one metric (symmetric, triangle inequality) with scalar precisions compose
-% with the sum of the precisions (Tabuada 2009, Prop. 11.10). Python _composed_precision.
+% relations in one distance with the triangle inequality and scalar precisions compose with
+% the sum of the precisions (Prop. 4.23 for conditions 1 and 3, the triangle inequality for
+% condition 2 [elementary]; cf. Sec. 9.1). Python _composed_precision.
 om = []; op = [];
 p1 = r1.precision; p2 = r2.precision;
 if p1.delta ~= 0 || p2.delta ~= 0, return, end
@@ -81,7 +82,7 @@ if strcmp(n1, 'equal') && strcmp(n2, 'equal') && p1.exact && p2.exact
 end
 if ~(strcmp(n1, 'distance') && strcmp(n2, 'distance')), return, end
 d1 = rmfield(r1.output_match.metric, 'distance'); d2 = rmfield(r2.output_match.metric, 'distance');
-if ~isequal(d1, d2) || ~(d1.symmetric && d1.triangle), return, end
+if ~isequal(d1, d2) || ~d1.triangle, return, end
 e1 = p1.epsilon; e2 = p2.epsilon;
 if isstruct(e1) || isstruct(e2) || ~isscalar(e1) || ~isscalar(e2), return, end
 om = ddma.output_match('distance', r1.output_match.metric); op = ddma.precision(e1 + e2);
