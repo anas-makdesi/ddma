@@ -232,3 +232,32 @@ def test_product_game_rows_from_any_contract():
 def test_as_finite_rejects_other_objects():
     with pytest.raises(TypeError):
         as_finite(object())
+
+
+def test_controllers_on_one_contract_object_do_not_share_work():
+    """Review finding: cached tables belong to the controller, not to the shared object."""
+    from ddma import safety_horizon
+
+    en = np.ones((5, 2), bool)
+    en[4, 0] = False
+    f = np.stack([np.minimum(np.arange(5) + 1, 4), np.arange(5)], axis=1)[..., None]
+    T = IndexBoxTransitions((5,), en, f, f)
+    h1 = safety_horizon(T, np.ones((2, 5), bool))
+    assert list(h1.allowed_row(1, 0)) == [True, True]
+    s2 = np.ones((2, 5), bool)
+    s2[1, 2] = False
+    h2 = safety_horizon(T, s2)
+    assert list(h2.allowed_row(1, 0)) == [False, True]
+    assert list(h1.allowed_row(1, 0)) == [True, True]
+    # the last step allows every enabled input, also on a bare contract object
+    D = DeterministicTransitions([[1, -1], [0, 1]])
+    h = safety_horizon(D, np.ones((3, 2), bool))
+    assert list(h.allowed_row(0, 2)) == [True, False]
+
+
+def test_successor_sets_is_honoured_for_contract_objects():
+    rng = np.random.default_rng(8)
+    T = random_boxes(rng, (5, 5), 2, parts=2)
+    assert as_finite(T, "union") is T
+    H = as_finite(T, "hull")
+    assert H.parts_first is None and np.array_equal(H.first, T.first)

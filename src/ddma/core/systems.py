@@ -228,12 +228,16 @@ class GridFiniteSystem(_SignatureMixin):
             object.__setattr__(self, "input_space", IndexSet(a.U.n_cells))
         super().__post_init__()
 
-    def finite_transitions(self):
-        """The shared finite contract of the abstraction (:func:`ddma.core.as_finite`; a
-        union of successor boxes read as its hull, as the synthesis functions read it)."""
+    def finite_transitions(self, successor_sets: str = "hull"):
+        """The shared finite contract of the abstraction (:func:`ddma.core.as_finite`; by
+        default a union of successor boxes is read as its hull, as the synthesis functions
+        read it). Built once per reading and kept."""
         from .finite import as_finite
 
-        return as_finite(self.abstraction, successor_sets="hull")
+        cache = self.__dict__.setdefault("_finite", {})
+        if successor_sets not in cache:
+            cache[successor_sets] = as_finite(self.abstraction, successor_sets=successor_sets)
+        return cache[successor_sets]
 
     def enabled(self, q) -> np.ndarray:
         """:math:`enab(q)`: the enabled input cells at state cell ``q``."""

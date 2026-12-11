@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Optional
 
 import numpy as np
 
@@ -200,8 +200,9 @@ class FiniteTransitions:
         n_bad = (out[ptr[1:]] - out[ptr[:-1]]).reshape(self.n_states, self.n_inputs)
         return np.asarray(self.enabled_mask, bool) & (n_bad == 0)
 
-    def all_in_row(self, q: int, W, key: Any = None) -> np.ndarray:
-        """Row ``q`` of :meth:`all_in` (``key``: lets a subclass cache work per ``W``)."""
+    def all_in_row(self, q: int, W, cache: Optional[dict] = None) -> np.ndarray:
+        """Row ``q`` of :meth:`all_in`. ``cache``: a dict owned by the caller, used for one
+        fixed ``W`` only, in which a subclass may keep work between calls."""
         return self.all_in(W)[int(q)]
 
     def _cached_rows(self):
@@ -335,13 +336,17 @@ class ExplicitTransitions(FiniteTransitions):
         self._enabled = np.asarray(enabled, bool)
         if self._enabled.ndim != 2:
             raise ValueError("enabled must be (n_states, n_inputs)")
-        self._ptr = np.asarray(ptr, np.int64)
-        self._idx = np.asarray(idx, np.int64)
+        self._ptr = np.asarray(ptr)
+        self._idx = np.asarray(idx)  # no copy: stored rows may be large
         if self._ptr.size != self._enabled.size + 1:
             raise ValueError("ptr must have n_states * n_inputs + 1 entries")
-        if self._idx.size and (self._idx.min() < 0 or self._idx.max() >= self._enabled.shape[0]):
-            raise ValueError("successor indices must lie in 0..n_states-1")
+        if self._idx.size and not np.issubdtype(self._idx.dtype, np.integer):
+            raise ValueError("successor indices must be integers")
         if check:
+            if self._idx.size and (
+                self._idx.min() < 0 or self._idx.max() >= self._enabled.shape[0]
+            ):
+                raise ValueError("successor indices must lie in 0..n_states-1")
             lens = np.diff(self._ptr).reshape(self._enabled.shape)
             bad = self._enabled & (lens == 0)
             if bad.any():
@@ -369,7 +374,7 @@ class ExplicitTransitions(FiniteTransitions):
         if not self._enabled[q, p]:
             return np.zeros(0, np.intp)
         i = q * self.n_inputs + p
-        return np.asarray(self._idx[self._ptr[i] : self._ptr[i + 1]], np.intp)
+        return np.asarray(self._idx[int(self._ptr[i]) : int(self._ptr[i + 1])], np.intp)
 
     def rows(self, backend: str = "auto"):
         """The stored rows, with the rows of disabled pairs emptied."""
@@ -397,7 +402,7 @@ class ExplicitTransitions(FiniteTransitions):
         n_bad = (out[self._ptr[1:]] - out[self._ptr[:-1]]).reshape(self._enabled.shape)
         return self._enabled & (n_bad == 0)
 
-    def all_in_row(self, q: int, W, key: Any = None) -> np.ndarray:
+    def all_in_row(self, q: int, W, cache: Optional[dict] = None) -> np.ndarray:
         """Row ``q`` of :meth:`all_in`, reading only that state's rows."""
         W = np.asarray(W, bool).ravel()
         npi = self.n_inputs
@@ -542,14 +547,14 @@ class IndexBoxTransitions(FiniteTransitions):
             good[r] = self.enabled_arr[r] & (_bad_in_boxes(sat, self.first[r], self.last[r]) == 0)
         return good
 
-    def all_in_row(self, q: int, W, key: Any = None) -> np.ndarray:
-        """Row ``q`` of :meth:`all_in`; the summed-area table is cached under ``key``."""
-        cache = self.__dict__.setdefault("_sat", {})
-        sat = cache.get(key) if key is not None else None
+    def all_in_row(self, q: int, W, cache: Optional[dict] = None) -> np.ndarray:
+        """Row ``q`` of :meth:`all_in`; the summed-area table of ``W`` is kept in
+        ``cache``."""
+        sat = None if cache is None else cache.get("sat")
         if sat is None:
             sat = _summed_area(self.shape, np.asarray(W, bool).ravel())
-            if key is not None:
-                cache[key] = sat
+            if cache is not None:
+                cache["sat"] = sat
         if self.parts_first is not None:
             bad = _bad_in_boxes(sat, self.parts_first[q], self.parts_last[q])
             return self.enabled_arr[q] & np.all(bad == 0, axis=-1)
@@ -696,15 +701,14 @@ class LazyIndexBoxTransitions(FiniteTransitions):
             return np.zeros(0, np.intp)
         return np.sort(_box_cells(self.shape, np.asarray(f)[0], np.asarray(la)[0]))
 
-    def all_in_row(self, q: int, W, key: Any = None) -> np.ndarray:
+    def all_in_row(self, q: int, W, cache: Optional[dict] = None) -> np.ndarray:
         """Row ``q`` of :meth:`all_in`, evaluating the pairs of ``q``; the summed-area
-        table is cached under ``key``."""
-        cache = self.__dict__.setdefault("_sat", {})
-        sat = cache.get(key) if key is not None else None
+        table of ``W`` is kept in ``cache``."""
+        sat = None if cache is None else cache.get("sat")
         if sat is None:
             sat = _summed_area(self.shape, np.asarray(W, bool).ravel())
-            if key is not None:
-                cache[key] = sat
+            if cache is not None:
+                cache["sat"] = sat
         P = np.arange(self.n_inputs)
         ok, first, last = self.source.pair_boxes(np.full(P.size, int(q)), P)
         return ok & (_bad_in_boxes(sat, first, last) == 0)
@@ -789,14 +793,22 @@ def as_finite(obj, successor_sets: str = "union") -> FiniteTransitions:
     the abstraction states) and ``"hull"`` as the hull box ``first..last`` (a superset,
     sound [elementary]). Safety, reach-avoid and the transition-system view use the hull
     and the product game the union, as before this contract existed; which one ddma should
-    use everywhere is an open decision (it changes computed results)."""
+    use everywhere is an open decision (it changes computed results). An
+    :class:`IndexBoxTransitions` with parts is read the same way."""
     if successor_sets not in ("union", "hull"):
         raise ValueError("successor_sets must be 'union' or 'hull'")
+    if isinstance(obj, IndexBoxTransitions) and successor_sets == "hull":
+        if obj.parts_first is not None:
+            return IndexBoxTransitions(obj.shape, obj.enabled_arr, obj.first, obj.last)
+        return obj
     if isinstance(obj, FiniteTransitions):
         return obj
     f = getattr(obj, "finite_transitions", None)
     if callable(f):
-        return f()
+        try:
+            return f(successor_sets=successor_sets)
+        except TypeError:
+            return f()
     if getattr(obj, "lazy", False) and hasattr(obj, "pair_boxes"):
         return LazyIndexBoxTransitions(obj, obj.X.shape, obj.n_inputs)
     if getattr(obj, "succ_ptr", None) is not None:

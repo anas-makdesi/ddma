@@ -86,7 +86,8 @@ class Controller:
         T = getattr(self, "_T", None)
         if T is None:
             T = self._T = _finite(self.abstraction)
-        return T.all_in_row(q, self.domain, key="domain")
+            self._row_cache = {}
+        return T.all_in_row(q, self.domain, cache=self._row_cache)
 
     def allowed_inputs(self, q: int) -> np.ndarray:
         """Flat indices of the allowed input cells at state cell ``q`` (empty outside the
@@ -268,12 +269,15 @@ class HorizonController:
         q, k = int(q), int(k)
         if not 0 <= k <= self.horizon or not self.domains[k, q]:
             return np.zeros(a.n_inputs, dtype=bool)
-        if k == self.horizon:
-            return np.asarray(a.enabled[q], dtype=bool).copy()
         T = self.__dict__.get("_T")
         if T is None:
             T = self.__dict__["_T"] = _finite(a)
-        return T.all_in_row(q, self.domains[k + 1], key=k)
+        if k == self.horizon:
+            row = np.zeros(T.n_inputs, dtype=bool)
+            row[T.enabled(q)] = True
+            return row
+        cache = self.__dict__.setdefault("_row_cache", {}).setdefault(k, {})
+        return T.all_in_row(q, self.domains[k + 1], cache=cache)
 
     def allowed_inputs(self, q: int, k: int) -> np.ndarray:
         """Flat indices of the input points allowed in cell ``q`` at step ``k``."""
