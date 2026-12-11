@@ -35,10 +35,10 @@ import numpy as np
 
 from ddma.benchmarks import get, vehicle_maze
 from ddma.core.oracles import build_oracle_abstraction
-from ddma.tools.reach import oracle_from_system
-from ddma.tools.reach.cora import _BatchSession
 from ddma.methods.symbolic import _index_boxes_edges, grid_partition
 from ddma.synthesis.controllers import reach_avoid
+from ddma.tools.reach import oracle_from_system
+from ddma.tools.reach.cora import _BatchSession
 
 COURSE_INPUTS = (-0.9, -0.45, 0.0, 0.45, 0.9)
 MAZE_INPUTS = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)
