@@ -85,7 +85,6 @@ def _model(view, ctx):
         disturbance_radius=d,
         flow_certified=True,
         beta_certified=certified,
-        system=view.system,
     )
     return model, how, d
 

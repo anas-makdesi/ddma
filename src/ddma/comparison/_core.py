@@ -1292,9 +1292,15 @@ def _run_method_body(method: Method, context: Context, raise_errors: bool):
         if out.record is not None:
             from ..core.builders import summarize_record
 
-            if callable(out.record):
-                out.record = out.record()
-            record = summarize_record(out.record)
+            try:  # a record that fails to build must not lose the computed run
+                if callable(out.record):
+                    out.record = out.record()
+                record = summarize_record(out.record)
+            except Exception as exc:
+                if raise_errors:
+                    raise
+                out.record = None
+                notes.append(f"record not built: {type(exc).__name__}: {exc}")
         values = dict(out.metrics)
         values["runtime_s"] = dt
         missing = tuple(c.__name__ for c in task.capabilities if not isinstance(out.result, c))

@@ -41,6 +41,13 @@ def test_bare_function_is_wrapped_and_a_record_is_kept():
     assert as_system(s) is s and as_system(s, state_space=Box([-1.0], [1.0])) is s
     with pytest.raises(ValueError, match="differs"):
         as_system(s, state_space=Box([-2.0], [2.0]))
+    with pytest.raises(ValueError, match="disturbance differs"):
+        as_system(s, disturbance=Box([-1.0], [1.0]))
+    assert as_system(s, disturbance=Uncertainty(Box([-0.01], [0.01])), n_w=1) is s
+    with pytest.raises(ValueError, match="n_w"):
+        as_system(s, n_w=2)
+    with pytest.raises(ValueError, match="time"):
+        as_system(s, time=DiscreteTime(0.5))
     with pytest.raises(ValueError, match="needs state_space"):
         as_system(_f, state_space=X)
     with pytest.raises(ValueError, match="discrete-time"):
@@ -135,6 +142,13 @@ def test_restrict_keeps_the_dynamics_on_a_smaller_state_set():
     assert r.dynamics is s.dynamics and r.time == s.time and r.state_space is X
     assert r.initial is X and r.output_space is X
     assert restrict(s, Box([-5.0], [5.0])) is s
+    with pytest.raises(ValueError, match="not inside"):
+        restrict(s, Box([-6.0], [0.0]))
+    assert restrict(s, Box([-6.0], [0.0]), allow_larger=True).state_space.lo[0] == -6.0
+    s0 = DiscreteTimeSystem(_f, Box([-5.0], [5.0]), U, n_w=1, initial=Box([-0.5], [0.5]))
+    assert restrict(s0, X).initial is s0.initial  # a start set inside the new set is kept
+    s1 = DiscreteTimeSystem(_f, Box([-5.0], [5.0]), U, n_w=1, initial=Box([-3.0], [0.5]))
+    assert restrict(s1, X).initial is X
     with pytest.raises(TypeError):
         restrict(type("S", (), {"state_space": Box([0.0], [1.0])})(), X)
     # an unknown system restricts the same way

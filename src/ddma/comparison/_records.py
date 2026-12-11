@@ -11,14 +11,20 @@ __all__ = ["grid_record", "pending"]
 
 def concrete_of(view, box=None):
     """The concrete system of a run's record: the entry's (sampled) system on the model
-    track, restricted to ``box`` when given; ``None`` on the data and simulator tracks
+    track, on the state set ``box`` when given; ``None`` on the data and simulator tracks
     (the builder's default, an unknown system on its own sets, is then the concrete
-    side: those methods do not see the system)."""
+    side: those methods do not see the system).
+
+    ``box`` may reach past the entry's state set: grids with cells centred on the ends of
+    each axis (``grid="centred"``, as Reissig et al. 2017, Sec. IX-A) enable pairs on the
+    union of their cells. The record's concrete side is then the entry's dynamics on that
+    larger box (:func:`ddma.core.restrict` with ``allow_larger=True``), which is what the
+    method's relation is about; the entries' sampled dynamics are defined there."""
     if getattr(view, "access", "data") != "model":
         return None
     system = view.system
     if box is not None:
-        system = restrict(system, Box(box.lo, box.hi))
+        system = restrict(system, Box(box.lo, box.hi), allow_larger=True)
     return system
 
 

@@ -930,7 +930,7 @@ def _register_shrunk_w_symbolic(name, scale):
                 scale * k.w_lo, scale * k.w_hi, features=k.features, method="growth",
             )  # fmt: skip
 
-        res, m, _ = _builtin._symbolic(b, ctx, model)
+        res, m, _, _ = _builtin._symbolic(b, ctx, model)
         return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, m, "cells")
 
 

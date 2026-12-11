@@ -226,9 +226,10 @@ def as_system(
     ``model`` is a system record (used as given) or a bare step function ``f(x, u, w)`` on
     rows (wrapped into a :class:`~ddma.core.DiscreteTimeSystem` on ``state_space`` and
     ``input_space``, with ``disturbance``, ``n_w``, ``time`` (default discrete time) and
-    ``name``). For a record, every set that is given must be the record's own
-    (:func:`~ddma.core.same_set`), so a builder cannot silently use other sets than the
-    system's. ``scope``: checked with :meth:`Scope.require` before returning.
+    ``name``). For a record, every argument that is given must agree with the record (the
+    same sets by :func:`~ddma.core.same_set`, the disturbance by its support, the same
+    ``n_w``, time domain and name), else ValueError, so a builder cannot silently use other
+    data than the system's. ``scope``: checked with :meth:`Scope.require` before returning.
 
     Continuous-time wrapping is not offered: pass a
     :class:`~ddma.core.ContinuousTimeSystem` record (its vector field and its time domain
@@ -236,15 +237,23 @@ def as_system(
     """
     if is_system(model):
         system = model
+        own_w = getattr(system, "disturbance", None)
         for label, given, own in (
             ("state_space", state_space, getattr(system, "state_space", None)),
             ("input_space", input_space, getattr(system, "input_space", None)),
+            ("disturbance", _support(disturbance), _support(own_w)),
         ):
             if given is not None and not (given is own or same_set(given, own)):
                 raise ValueError(
                     f"{label} differs from the system record's {label}: pass the record "
                     "alone, or a record with these sets"
                 )
+        if n_w is not None and int(n_w) != int(getattr(system, "n_w", n_w) or 0):
+            raise ValueError("n_w differs from the system record's n_w")
+        if time is not None and time != getattr(system, "time", None):
+            raise ValueError("time differs from the system record's time domain")
+        if name and name != getattr(system, "name", name):
+            raise ValueError("name differs from the system record's name")
     elif callable(model):
         if state_space is None or input_space is None:
             raise ValueError("a bare step function needs state_space and input_space")
@@ -270,6 +279,11 @@ def as_system(
     if scope is not None:
         scope.require(system)
     return system
+
+
+def _support(w):
+    """The support set of a disturbance (an Uncertainty or a set), or None."""
+    return None if w is None else getattr(w, "support", w)
 
 
 def _is_family(rec) -> bool:
@@ -340,24 +354,41 @@ def summarize_record(record) -> RecordSummary:
     )
 
 
-def restrict(system, state_space):
-    """``system`` with its state space replaced by ``state_space`` (a subset): the system
-    whose runs are those of ``system`` that stay in the set, as a grid abstraction's
-    concrete side (successors outside the set dropped). Its start set becomes the set
-    (unless the system's start set is that set's own object), and an identity output keeps
-    the new state space as output space. Returns ``system`` itself when the sets are the
-    same. Works on the dataclass system records of :mod:`ddma.core`; raises TypeError for
-    others."""
+def restrict(system, state_space, *, allow_larger: bool = False):
+    """``system`` with its state space replaced by ``state_space``, a subset of it: the
+    system whose runs are those of ``system`` that stay in the set, as a grid abstraction's
+    concrete side (successors outside the set dropped).
+
+    The start set is kept when it is box-bounded and lies in the new set, else it becomes
+    the new set; an identity output keeps the new state space as output space. Returns
+    ``system`` itself when the sets are the same. Raises ValueError when ``state_space`` is
+    not inside the system's state space (checked on box bounds: both sets need ``lo`` and
+    ``hi``), and TypeError for records that are not dataclasses."""
     import dataclasses
+
+    import numpy as np
 
     own = getattr(system, "state_space", None)
     if own is state_space or same_set(own, state_space):
         return system
     if not dataclasses.is_dataclass(system):
         raise TypeError(f"cannot restrict a {type(system).__name__}")
+
+    def bounds(S):
+        lo, hi = getattr(S, "lo", None), getattr(S, "hi", None)
+        return None if lo is None or hi is None else (np.asarray(lo), np.asarray(hi))
+
+    b_new, b_own = bounds(state_space), bounds(own)
+    if b_new is None or b_own is None:
+        raise ValueError("restrict checks the subset on box bounds: both sets need lo and hi")
+    if not allow_larger and (np.any(b_new[0] < b_own[0]) or np.any(b_new[1] > b_own[1])):
+        raise ValueError("the new state set is not inside the system's state space")
     from .systems import identity_output
 
-    changes = {"state_space": state_space, "initial": None}
+    init = getattr(system, "initial", None)
+    b_init = None if init is None or init is own else bounds(init)
+    keep = b_init is not None and np.all(b_init[0] >= b_new[0]) and np.all(b_init[1] <= b_new[1])
+    changes = {"state_space": state_space, "initial": init if keep else None}
     if getattr(system, "output_map", None) is identity_output:
         changes["output_space"] = None
     return dataclasses.replace(system, **changes)

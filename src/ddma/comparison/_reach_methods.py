@@ -274,9 +274,9 @@ def _flow_bound_reach(view, ctx):
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
     G = knowledge(view).growth_bound
-    abst = build_flow_bound_abstraction(
-        view.system, X, inputs, F, cells, w_center, G, centred, system=view.system
-    )
+    # the step function, not the record: the abstraction is stored (pickled) with the run,
+    # and the record's concrete side is given when the record is built (grid_record)
+    abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target, avoid))

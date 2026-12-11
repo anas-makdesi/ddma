@@ -117,9 +117,7 @@ def _cell_shape_reach(view, ctx):
         raise NotApplicable("the reshaped grid has too many cells")
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
-    abst = build_flow_bound_abstraction(
-        view.system, X, inputs, F, cells, w_center, G, centred, system=view.system
-    )
+    abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target_cells = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target_cells, avoid))

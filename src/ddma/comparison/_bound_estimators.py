@@ -234,6 +234,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
     abst.state_set = X
+    abst.method_name = "ddma.comparison.cell_cone_grid"
     return abst
 
 
