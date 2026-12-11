@@ -74,8 +74,9 @@ def _applies(b):
     "ddma.incremental_stability.safety",
     task="invariant_set",
     applies=_applies,
+    version="2",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
     sources=[
-        Citation("pola2008approximately", "Thm. 4.1, (4.4)"),
+        Citation("pola2008approximately", "Thm. 4.1, (4.3), (4.4)"),
         Citation("tabuada2009verification", "Def. 11.11, Thm. 11.12, 11.26, Thm. 6.6"),
     ],
     parameters={
@@ -85,6 +86,8 @@ def _applies(b):
         "lattice": "options['lattice_points'] (default 4 x budget cells) points per axis of X "
         "(spacing = widest side / points): one evaluation per lattice point and input, so "
         "about as many evaluations as the 3^n points per cell of ddma.jacobian_image.safety",
+        "distance": "maximum norm on states and inputs (the paper's); precision eps and "
+        "quantisation eta in it, lattice spacing 2 eta",
         "precision": "smallest eps allowed by the quantisation and the disturbance",
         "inputs": "options['input_cells'] (default 5) points per input axis, ends included; "
         "a finite input set uses its own points",
@@ -133,7 +136,7 @@ def _incremental_safety(view, ctx):
     k_u = int(ctx.budget.options.get("input_cells", 5))
     inputs = input_points(U, k_u)
     h = float(np.max(np.asarray(X.hi) - np.asarray(X.lo))) / cells
-    eta = h * np.sqrt(n) / 2
+    eta = h / 2  # maximum norm: lattice spacing 2 eta (Pola, Girard, Tabuada 2008, (4.3))
     W = Box(k.w_lo, k.w_hi)
     # design points (a regular grid of the safe box; no evaluation data): the candidate
     # metric whose controller covers most of them is kept
@@ -161,7 +164,7 @@ def _incremental_safety(view, ctx):
     }
     notes = (
         f"contraction factor {c.rate:.4g} in the metric P (condition number "
-        f"{(c.alpha_hi / c.alpha_lo) ** 2:.3g}); eps = {model.eps:.4g} with disturbance term "
+        f"{np.linalg.cond(c.P):.3g}); eps = {model.eps:.4g} (maximum norm) with disturbance term "
         f"d = {model.disturbance:.3g}: the certified set is the union of the P-ellipsoids of "
         "radius alpha_lo eps around winning lattice points",
     )

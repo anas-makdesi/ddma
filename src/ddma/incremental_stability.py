@@ -15,13 +15,20 @@ Notation (ddma notation table; source symbols in brackets)
   :math:`S_\\tau(\\Sigma)` of `tabuada2009verification` Def. 11.4).
 - :math:`V(x, x') = \\|x - x'\\|_P = \\sqrt{(x - x')^\\top P (x - x')}`: a quadratic
   incremental Lyapunov function, with :math:`\\underline\\alpha\\, r \\le V \\le
-  \\overline\\alpha\\, r` for :math:`r = \\|x - x'\\Vert`, :math:`\\underline\\alpha =
-  \\sqrt{\\lambda_{\\min}(P)}`, :math:`\\overline\\alpha = \\sqrt{\\lambda_{\\max}(P)}`, and
+  \\overline\\alpha\\, r` for :math:`r = \\|x - x'\\Vert` (Euclidean:
+  :math:`\\underline\\alpha = \\sqrt{\\lambda_{\\min}(P)}`, :math:`\\overline\\alpha =
+  \\sqrt{\\lambda_{\\max}(P)}`; maximum norm: see :func:`_alphas`), and
   :math:`|V(x, x') - V(x, x'')| \\le \\gamma \\|x' - x''\\Vert` with
   :math:`\\gamma = \\overline\\alpha`.
-- :math:`[\\mathbb R^n]_\\eta = \\{x : x_i = k_i\\, 2\\eta / \\sqrt n,\\ k_i \\in \\mathbb Z\\}`:
-  the lattice whose balls of radius :math:`\\eta` cover :math:`\\mathbb R^n`
-  (`tabuada2009verification` Sec. 10.1); its point nearest to any :math:`x` is within
+- :math:`\\|\\cdot\\|`: the distance on states and inputs, the maximum norm by default as in
+  `pola2008approximately` (``distance="inf"``), or the Euclidean norm of
+  `tabuada2009verification` Ch. 10-11 (``distance="2"``); :math:`\\underline\\alpha,
+  \\overline\\alpha, \\gamma` and the input gain are computed for it (for the maximum norm by
+  :func:`_alphas`, ddma's elementary bounds).
+- :math:`[\\mathbb R^n]_\\eta = \\{x : x_i = k_i h,\\ k_i \\in \\mathbb Z\\}` with
+  :math:`h = 2\\eta` (maximum norm, `pola2008approximately` (4.3)) or :math:`h = 2\\eta / \\sqrt n`
+  (Euclidean, `tabuada2009verification` Sec. 10.1): the lattice whose balls of radius
+  :math:`\\eta` cover :math:`\\mathbb R^n`; its point nearest to any :math:`x` is within
   :math:`\\eta`.
 - :math:`\\varepsilon`: precision; :math:`\\eta`: state quantisation; :math:`\\omega`: input
   quantisation; :math:`\\lambda`: decay rate (continuous time), :math:`c` contraction factor
@@ -64,7 +71,9 @@ What ddma computes, and what is its own [elementary] step
   (:math:`\\bar J` the averages of the Jacobian on the segment, inside the interval matrix
   when the segment lies where the bounds hold) this gives, in discrete time,
   :math:`\\|F(x, u) - F(x', u')\\|_P \\le c\\|x - x'\\|_P + s\\|u - u'\\Vert` with
-  :math:`c = \\max_v \\|P^{1/2} J_v P^{-1/2}\\|_2`, :math:`s = \\max_v \\|P^{1/2} J_{u,v}\\|_2`,
+  :math:`c = \\max_v \\|P^{1/2} J_v P^{-1/2}\\|_2`, :math:`s = \\max_v \\|P^{1/2} J_{u,v}\\|_2`
+  (Euclidean input distance; for the maximum norm the largest
+  :math:`\\|P^{1/2} J_{u,v} e\\|_2` over the unit cube's vertices :math:`e`),
   and in continuous time :math:`\\frac{d}{dt} V \\le -\\lambda V + \\sigma\\|u - u'\\Vert` with
   :math:`-\\lambda` the largest eigenvalue of :math:`\\frac12 P^{-1/2}(J_v^\\top P + P J_v)
   P^{-1/2}` over the vertices [elementary; theory register R-0042, "What ddma adds"].
@@ -89,9 +98,11 @@ What ddma computes, and what is its own [elementary] step
 
 Status: ``published`` only in the source's setting (continuous time, bounds on all of
 :math:`\\mathbb R^n`, one vertex, i.e. an affine system: Thm. 11.12 / 11.14 literally, no
-disturbance, input Jacobian a single matrix); everything else rests on the [elementary]
-steps above and is ``new_unproven``. The safety controller is always ``new_unproven``: its
-static refinement is ddma's step (the source refines by feedback composition, Sec. 11.3).
+disturbance, input Jacobian a single matrix, Euclidean norm ``distance="2"``); the maximum
+norm uses ddma's constants (:func:`_alphas`) and is ``new_unproven``; everything else rests
+on the [elementary] steps above and is ``new_unproven``. The safety controller is always
+``new_unproven``: its static refinement is ddma's step (the source refines by feedback
+composition, Sec. 11.3).
 """
 
 from __future__ import annotations
@@ -166,11 +177,55 @@ def _rates(P, Vx, time):
     return -max(np.linalg.eigvalsh(_sym(Li @ (J.T @ P + P @ J) @ Li) / 2)[-1] for J in Vx)
 
 
-def _gain(P, Vu):
+DISTANCES = ("inf", "2")
+MAX_CUBE_DIM = 16
+
+
+def _cube_vertices(n):
+    return np.array(list(itertools.product((-1.0, 1.0), repeat=n)))
+
+
+def _check_distance(distance):
+    if distance not in DISTANCES:
+        raise ValueError(f"distance must be one of {DISTANCES}, not {distance!r}")
+
+
+def _alphas(P, distance):
+    """:math:`(\\underline\\alpha, \\overline\\alpha)` with
+    :math:`\\underline\\alpha\\|e\\| \\le \\|e\\|_P \\le \\overline\\alpha\\|e\\|` in the state
+    distance. Euclidean: :math:`\\sqrt{\\lambda_{\\min}(P)}` and
+    :math:`\\sqrt{\\lambda_{\\max}(P)}`. Maximum norm: :math:`\\min_i (P^{-1})_{ii}^{-1/2}`
+    (the least :math:`\\|e\\|_P` on the hyperplane :math:`e_i = 1`, at most the least on the
+    face :math:`e_i = 1, |e_j| \\le 1` of the unit cube) and the largest :math:`\\|v\\|_P`
+    over the cube's vertices (a convex function's maximum on the cube; above 16 dimensions
+    the bound :math:`\\sqrt{n\\lambda_{\\max}(P)}`) [elementary]."""
+    w = np.linalg.eigvalsh(_sym(P))
+    if distance == "2":
+        return float(np.sqrt(w[0])), float(np.sqrt(w[-1]))
+    n = P.shape[0]
+    lo = float(np.min(1.0 / np.sqrt(np.diag(np.linalg.inv(_sym(P))))))
+    if n <= MAX_CUBE_DIM:
+        V = _cube_vertices(n)
+        hi = float(np.sqrt(np.max(np.einsum("ij,jk,ik->i", V, P, V))))
+    else:
+        hi = float(np.sqrt(n * w[-1]))
+    return lo, hi
+
+
+def _gain(P, Vu, distance="2"):
+    """Input gain :math:`s = \\max_v \\max_{\\|e\\| \\le 1} \\|P^{1/2} J_{u,v} e\\|_2`, the input
+    distance :math:`\\|e\\|` Euclidean (spectral norm) or the maximum norm (largest over the
+    cube's vertices; above 16 inputs :math:`\\sqrt m` times the spectral norm) [elementary]."""
     if Vu is None or Vu.shape[2] == 0:
         return 0.0
     L, _, _ = _sqrtm(P)
-    return max(np.linalg.norm(L @ J, 2) for J in Vu)
+    if distance == "2":
+        return max(np.linalg.norm(L @ J, 2) for J in Vu)
+    m = Vu.shape[2]
+    if m > MAX_CUBE_DIM:
+        return float(np.sqrt(m)) * max(np.linalg.norm(L @ J, 2) for J in Vu)
+    E = _cube_vertices(m)
+    return max(float(np.max(np.linalg.norm(E @ (L @ J).T, axis=1))) for J in Vu)
 
 
 @dataclass(frozen=True, eq=False)
@@ -188,7 +243,11 @@ class IncrementalCertificate:
     - ``n_input_vertices``: number of vertices of the input Jacobian bounds (0: none given,
       the input gain is then unknown and only the alternating simulation with shared inputs
       is available);
-    - ``method``: ``"sdp"`` or ``"given"``; ``info``: solver details.
+    - ``method``: ``"sdp"`` or ``"given"``; ``info``: solver details;
+    - ``distance``: the distance on states and inputs in which the precision, the
+      quantisations and :math:`\\underline\\alpha, \\overline\\alpha, \\gamma, s` are read:
+      ``"inf"`` (maximum norm, as in `pola2008approximately`; default) or ``"2"``
+      (Euclidean, as in `tabuada2009verification` Ch. 10-11).
 
     ``rate`` and ``input_gain`` are recomputed from ``P`` by eigenvalues and singular values
     at every vertex, whatever produced ``P``.
@@ -203,21 +262,29 @@ class IncrementalCertificate:
     method: str
     info: dict = field(default_factory=dict)
     n_input_vertices: int = 0
+    distance: str = "inf"
+
+    def __post_init__(self):
+        _check_distance(self.distance)
 
     @property
     def alpha_lo(self) -> float:
-        """:math:`\\underline\\alpha = \\sqrt{\\lambda_{\\min}(P)}`."""
-        return float(np.sqrt(np.linalg.eigvalsh(self.P)[0]))
+        """:math:`\\underline\\alpha`, the largest with :math:`\\underline\\alpha\\|e\\| \\le
+        \\|e\\|_P` in the state distance: :math:`\\sqrt{\\lambda_{\\min}(P)}` (Euclidean),
+        :math:`\\min_i (P^{-1})_{ii}^{-1/2}` (maximum norm, a lower bound) [elementary]."""
+        return _alphas(self.P, self.distance)[0]
 
     @property
     def alpha_hi(self) -> float:
-        """:math:`\\overline\\alpha = \\sqrt{\\lambda_{\\max}(P)}`; also :math:`\\gamma`."""
-        return float(np.sqrt(np.linalg.eigvalsh(self.P)[-1]))
+        """:math:`\\overline\\alpha`, with :math:`\\|e\\|_P \\le \\overline\\alpha\\|e\\|`:
+        :math:`\\sqrt{\\lambda_{\\max}(P)}` (Euclidean), the largest :math:`\\|v\\|_P` over
+        the unit cube's vertices (maximum norm) [elementary]; also :math:`\\gamma`."""
+        return _alphas(self.P, self.distance)[1]
 
     @property
     def gamma(self) -> float:
         """:math:`\\gamma`: :math:`|V(x, x') - V(x, x'')| \\le \\gamma\\|x' - x''\\Vert`
-        (triangle inequality in the :math:`P`-norm)."""
+        (triangle inequality in the :math:`P`-norm, then :math:`\\overline\\alpha`)."""
         return self.alpha_hi
 
     def norm(self, e) -> np.ndarray:
@@ -280,6 +347,7 @@ class IncrementalCertificate:
             else [self.region.lo.tolist(), self.region.hi.tolist()],
             "n_vertices": int(self.n_vertices),
             "method": self.method,
+            "distance": self.distance,
         }
 
 
@@ -323,8 +391,14 @@ def incremental_certificate(
     solver: str | None = None,
     max_vertices: int = MAX_VERTICES,
     objective: Callable | None = None,
+    distance: str = "inf",
 ) -> IncrementalCertificate:
     """A quadratic incremental Lyapunov function from Jacobian bounds (see the module).
+
+    ``distance``: ``"inf"`` (maximum norm on states and inputs, as in
+    `pola2008approximately`; default) or ``"2"`` (Euclidean, as in
+    `tabuada2009verification` Ch. 10-11); it sets :math:`\\underline\\alpha`,
+    :math:`\\overline\\alpha`, :math:`\\gamma` and :math:`s` and the choice of :math:`P` below.
 
     ``Jx_lo``, ``Jx_hi`` (n, n): bounds on :math:`\\partial F / \\partial x` (discrete time:
     of the step map; continuous time: of the vector field) on ``region`` (``None``: on all of
@@ -345,6 +419,7 @@ def incremental_certificate(
     quadratic metric over these bounds)."""
     if time not in ("discrete", "continuous"):
         raise ValueError("time must be 'discrete' or 'continuous'")
+    _check_distance(distance)
     Vx = interval_vertices(Jx_lo, Jx_hi, max_vertices)
     n = Vx.shape[1]
     if Vx.shape[2] != n:
@@ -403,22 +478,22 @@ def incremental_certificate(
 
         def score(Pc):
             rate = _rates(Pc, Vx, time)
-            w = np.linalg.eigvalsh(Pc)
+            a, A = _alphas(Pc, distance)
             if time == "discrete":
                 f = rate
             elif tau is not None:
                 f = np.exp(-rate * tau)
             else:
-                return rate * np.sqrt(w[0] / w[-1])
-            return (1 - f) * np.sqrt(w[0] / w[-1])
+                return rate * a / A
+            return (1 - f) * a / A
 
         if objective is not None:
 
             def score(Pc):  # noqa: F811 - the caller's objective on a checked candidate
                 return objective(
                     IncrementalCertificate(
-                        Pc, time, float(_rates(Pc, Vx, time)), float(_gain(Pc, Vu)), region,
-                        len(Vx), "sdp", {}, 0 if Vu is None else len(Vu),
+                        Pc, time, float(_rates(Pc, Vx, time)), float(_gain(Pc, Vu, distance)),
+                        region, len(Vx), "sdp", {}, 0 if Vu is None else len(Vu), distance,
                     )
                 )  # fmt: skip
 
@@ -430,13 +505,20 @@ def incremental_certificate(
     if time == "continuous" and not rate > 0:
         raise ValueError(f"P does not certify contraction: rate {rate:.6g} <= 0")
     return IncrementalCertificate(
-        P, time, rate, float(_gain(P, Vu)), region, len(Vx), method, info,
-        0 if Vu is None else len(Vu),
+        P, time, rate, float(_gain(P, Vu, distance)), region, len(Vx), method, info,
+        0 if Vu is None else len(Vu), distance,
     )  # fmt: skip
 
 
-def _lattice_h(eta_l, n):
-    return 2.0 * eta_l / np.sqrt(n)
+def _in_norm(c) -> str:
+    return " (maximum norm)" if c.distance == "inf" else " (Euclidean norm)"
+
+
+def _lattice_h(eta_l, n, distance="2"):
+    """Spacing of the cubic lattice whose nearest point is within :math:`\\eta` of any
+    point: :math:`2\\eta / \\sqrt n` (Euclidean, `tabuada2009verification` Sec. 10.1),
+    :math:`2\\eta` (maximum norm, `pola2008approximately` (4.3))."""
+    return 2.0 * eta_l if distance == "inf" else 2.0 * eta_l / np.sqrt(n)
 
 
 @dataclass(eq=False)
@@ -508,6 +590,7 @@ class SymbolicModel:
             and c.n_input_vertices <= 1
             and self.disturbance == 0
             and self.flow_error_certified
+            and c.distance == "2"
         )
 
     def as_abstraction(self, system):
@@ -529,14 +612,15 @@ class SymbolicModel:
     def relation(self) -> Relation:
         """:math:`R_\\varepsilon` as a core :class:`~ddma.core.Relation`: an
         :math:`\\varepsilon`-approximate alternating simulation, symbolic model on the left,
-        Euclidean output (state) distance; two-sided (a bisimulation) only when there is no
+        output (state) distance the certificate's (maximum norm by default, Euclidean with
+        ``distance="2"``); two-sided (a bisimulation) only when there is no
         disturbance, ``omega`` is set (constant inputs on an :math:`\\omega`-lattice of the
         input set, which the caller must ensure), the input gain is known and no transition
         leaves the domain."""
         return Relation(
             "alternating_simulation",
             left="abstract",
-            output_match=Distance(norm="2"),
+            output_match=Distance(norm=self.certificate.distance),
             precision=Precision(float(self.eps)),
             witness=None,
             two_sided=bool(
@@ -590,7 +674,8 @@ class SymbolicModel:
             assumptions.append(
                 Assumption(
                     "input_lattice",
-                    f"the symbolic inputs cover the input set within omega = {self.omega:g}",
+                    f"the symbolic inputs cover the input set within omega = {self.omega:g}"
+                    + _in_norm(c),
                     certified=False,
                 )
             )
@@ -598,8 +683,8 @@ class SymbolicModel:
             assumptions.append(
                 Assumption(
                     "flow_error",
-                    f"the numerical flow is within rho = {self.flow_error:.3g} of the true "
-                    "flow at tau",
+                    f"the numerical flow is within rho = {self.flow_error:.3g}{_in_norm(c)} of "
+                    "the true flow at tau",
                     certified=self.flow_error_certified,
                 )
             )
@@ -697,7 +782,7 @@ def build_symbolic_model(
     eta_l = eta - flow_error
     if eta_l <= 0:
         raise ValueError("flow_error must be below eta")
-    h = _lattice_h(eta_l, n)
+    h = _lattice_h(eta_l, n, c.distance)
     k_lo = np.ceil(np.asarray(dom.lo, float) / h - 1e-12).astype(np.int64)
     k_hi = np.floor(np.asarray(dom.hi, float) / h + 1e-12).astype(np.int64)
     shape = tuple(int(v) for v in np.maximum(k_hi - k_lo + 1, 0))

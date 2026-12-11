@@ -270,7 +270,7 @@ class SwitchedCertificate:
             raise ValueError("only a common Lyapunov function is an incremental certificate")
         return IncrementalCertificate(
             self.P[0], self.time, self.rate, 0.0, self.region, int(sum(self.n_vertices)),
-            self.method, dict(self.info),
+            self.method, dict(self.info), distance="2",
         )  # fmt: skip
 
     def to_dict(self) -> dict:
@@ -371,7 +371,9 @@ def switched_certificate(
                 from .incremental_stability import incremental_certificate
 
                 Ps = [
-                    incremental_certificate(V.min(0), V.max(0), time=time, tau=tau, solver=solver).P
+                    incremental_certificate(
+                        V.min(0), V.max(0), time=time, tau=tau, solver=solver, distance="2"
+                    ).P
                     for V in Vs
                 ]
                 info = {"solver": solver}

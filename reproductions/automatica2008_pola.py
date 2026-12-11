@@ -52,7 +52,7 @@ GL, KM = G / L, K / M
 def example_10_9():
     """Book Example 10.9: certificate with P = I and the bound (10.7)."""
     A = np.array([[-7.0, 1.0], [8.0, -10.0]])
-    cert = incremental_certificate(A, A, time="continuous", P=np.eye(2))
+    cert = incremental_certificate(A, A, time="continuous", P=np.eye(2), distance="2")
     book_eta = 0.5 * (1 - np.exp(-3.5 * 0.05))  # (10.7) with the book's lambda = 7/2
     eta = np.sqrt(2) / 20
     E = expm(A * 0.05)
@@ -75,7 +75,7 @@ def example_11_15():
     book = alpha * 0.1 * (1 - np.exp(-lam * 0.25)) / gamma
     Acl = np.array([[-1.0, 1.0], [-1.0, -1.0]])
     P = np.array([[1.0, 1 / 16], [1 / 16, 1.0]])
-    cert = incremental_certificate(Acl, Acl, time="continuous", P=P)
+    cert = incremental_certificate(Acl, Acl, time="continuous", P=P, distance="2")
     return book, cert, cert.max_eta(0.1, tau=0.25)
 
 

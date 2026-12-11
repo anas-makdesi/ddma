@@ -29,8 +29,13 @@ on the finite system and refine it to the concrete one.
 The system forgets differences of initial states: $\delta$-GAS / $\delta$-ISS
 (`tabuada2009verification` Def. 11.22-11.24, after Angeli 2002). ddma uses a quadratic
 incremental Lyapunov function $V(x, x') = \|x - x'\|_P$ with
-$\underline\alpha = \sqrt{\lambda_{\min}(P)}$, $\overline\alpha = \gamma = \sqrt{\lambda_{\max}(P)}$,
-certified from **Jacobian bounds** $J_x \in [\underline J_x, \overline J_x]$,
+$\underline\alpha\|e\| \le \|e\|_P \le \overline\alpha\|e\|$, $\gamma = \overline\alpha$.
+The distance $\|\cdot\|$ on states and inputs is the **maximum norm** by default, as in
+`pola2008approximately` (option `distance="inf"`): $\underline\alpha = \min_i (P^{-1})_{ii}^{-1/2}$,
+$\overline\alpha$ the largest $\|v\|_P$ over the vertices of the unit cube, input gain the largest
+$\|P^{1/2}J_{u,v}e\|_2$ over the cube's vertices $e$ [elementary, R-0042]. The book's Euclidean
+form (`distance="2"`, `tabuada2009verification` Ch. 10-11) has
+$\underline\alpha = \sqrt{\lambda_{\min}(P)}$, $\overline\alpha = \sqrt{\lambda_{\max}(P)}$. Certified from **Jacobian bounds** $J_x \in [\underline J_x, \overline J_x]$,
 $J_u \in [\underline J_u, \overline J_u]$: the same knowledge as Anas Makdesi's
 bounded-derivative methods (thesis Ch. 3), used differently. The bounded-derivative methods
 bound the image of every cell; here the bounds must certify a **contraction** in one metric.
@@ -46,7 +51,8 @@ gain are recomputed by eigenvalues at every vertex.
 
 ## Abstraction and relation
 
-Lattice $[\mathbb R^n]_\eta$ (spacing $2\eta/\sqrt n$; every point within $\eta$ of it) inside
+Lattice $[\mathbb R^n]_\eta$ (spacing $2\eta$ in the maximum norm, `pola2008approximately` (4.3);
+$2\eta/\sqrt n$ in the Euclidean norm; every point within $\eta$ of it) inside
 a box domain; a lattice point $q$ with input $u$ moves to the lattice point nearest to
 $F(q, u)$ (plus the disturbance centre), or leaves the domain (`pola2008approximately`
 (4.4); a sub-system of `tabuada2009verification` Def. 11.11/11.13). The relation is
@@ -55,7 +61,7 @@ $\varepsilon$-approximate alternating simulation from the symbolic model to the 
 system (same input on both sides), and an approximate bisimulation when the inputs are an
 $\omega$-lattice and there is no disturbance. In ddma: relation kind
 `alternating_simulation`, abstract on the left, output match
-{class}`~ddma.core.Distance` with `norm="2"`, precision $\varepsilon$. What transfers:
+{class}`~ddma.core.Distance` with `norm="inf"` (or `"2"`), precision $\varepsilon$. What transfers:
 controllers from the symbolic model to the concrete system.
 
 ## Main results (R-0042)
@@ -73,7 +79,7 @@ controllers from the symbolic model to the concrete system.
 
 `published` only in the source's setting: continuous time, Jacobian bounds on all of
 $\mathbb R^n$ with one vertex (an affine system, Thm. 11.12/11.14 literally), no disturbance,
-flow error certified (e.g. the exact matrix exponential), for the relation. Otherwise `new_unproven` with the
+flow error certified (e.g. the exact matrix exponential), Euclidean norm, for the relation (the maximum-norm constants are ddma's elementary step). Otherwise `new_unproven` with the
 [elementary] steps of R-0042 (vertex certificate, discrete-time analogue, disturbance term,
 bounds on a box). In continuous time with bounds on a box only, that the related
 trajectories stay in the box over each period is an **uncertified** assumption, and so is the
@@ -84,7 +90,8 @@ numerical flow error $\rho$ unless certified. The safety controller is always `n
 
 Certificate: about 38 SDPs with $2^k$ LMIs of size $2n$ ($k$ uncertain Jacobian entries;
 ddma caps $2^k$ at 4096). Model: one step per lattice point and input. Synthesis: greatest
-fixed point over the finite model. The lattice grows like $(\text{width}\sqrt n / 2\eta)^n$
+fixed point over the finite model. The lattice grows like $(\text{width} / 2\eta)^n$ (maximum
+norm; $(\text{width}\sqrt n / 2\eta)^n$ Euclidean)
 and $\eta$ shrinks like $(1 - c)\varepsilon / \kappa(P)$: slow contraction or a badly
 conditioned metric make the model large.
 
@@ -94,7 +101,7 @@ conditioned metric make the model large.
 bounds, at most 4 states, where the bounds admit a contracting quadratic metric. Today only
 `thermal_two_zone` qualifies (`bas7_control` is contracting but 7-dimensional; Lorenz,
 Lotka-Volterra, the ACC and the scalar maps are not contracting). There (quick budget, 80
-lattice points per axis, 25 inputs) it certifies 87.2 % of the safe set (metric chosen among the SDP candidates by coverage of a design grid) with no violations and
+lattice points per axis, 25 inputs, maximum norm) it certifies 87.2 % of the safe set (metric chosen among the SDP candidates by coverage of a design grid) with no violations and
 a disturbance margin of 3, against 100 % (margin 1.25) for `ddma.jacobian_image.safety` and
 99.5 % (margin 1.5) for `ddma.symbolic.bounded_derivatives`. The certified set is shrunk by
 $\varepsilon \ge d / (\underline\alpha(1 - c))$: the disturbance term caps how close to the
