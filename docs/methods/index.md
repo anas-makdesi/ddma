@@ -23,6 +23,7 @@ girard2009hierarchical
 pola2008approximately
 pola2009symbolic
 girard2010approximately
+girard2012controller
 zamani2012symbolic
 zamani2018compositional
 hsu2018multilayered
