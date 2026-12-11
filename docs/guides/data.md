@@ -131,7 +131,7 @@ core change on frames and cones). Data whose states are measured through noise a
 | measurement noise: controllers that see only noisy outputs | not a data question: the system's `measurement_noise` and output map (core change 3 page, and requirement 1); the data record only says what was measured |
 | data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` (elementary steps only) |
 | distance as a general metric (later core change) | nothing in the data contract measures a distance; estimators that do (Lipschitz constants, nearby pairs) keep their own norm until the metric object exists |
-| sampled continuous-time systems as a recorded link (later change) | `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps; what a guarantee says between sampling instants belongs to that change |
+| sampled continuous-time systems as a recorded link (core change 5) | built: the time domain's {class}`~ddma.core.SampledFrom` link and the time scope of guarantees ([time guide](time.md)); `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps |
 | per-cell and designed sampling (Kazemi et al.; simulator queries) | schemes `per_cell`, `designed`; the simulator-track methods draw their own points and do not record them yet |
 
 Not built: noisy-output sampling in `sample_transitions` (still raises, roadmap M4.1),

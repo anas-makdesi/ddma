@@ -48,11 +48,11 @@ def _register_samplers():
         "vehicle_reach_kazemi",
         "vehicle_reach_course",
     ):
-        register_sampler(bid, vehicle_maze_exact)
+        register_sampler(bid, vehicle_maze_exact, scheme="exact")
 
     from ..benchmarks.arch_linear import sample_exact
 
-    register_sampler("consensus_network_zamani", sample_exact)
+    register_sampler("consensus_network_zamani", sample_exact, scheme="exact")
 
 
 _register_samplers()

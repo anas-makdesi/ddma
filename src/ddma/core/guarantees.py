@@ -410,6 +410,11 @@ class Guarantee:
     - ``results``: the theory-register IDs (``docs/theory/index.md``) the claim rests on,
       e.g. ``("R-0002",)``; a new result there is cited as "new, unproven (R-00xx)" and its
       proof is not public.
+    - ``time_scope``: where in time the claim holds (a :class:`~ddma.core.TimeScope`), e.g.
+      "at sampling instants, period :math:`\\tau`" for a result on a sampled
+      continuous-time system; None: not stated on the guarantee (an
+      :class:`~ddma.core.Abstraction` then reports the scope of its concrete system,
+      :attr:`~ddma.core.Abstraction.time_scope`). Sampling link, core change 5.
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -423,6 +428,7 @@ class Guarantee:
     depends_on: tuple = ()
     note: str = ""
     results: tuple = ()
+    time_scope: Any = None
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -491,12 +497,15 @@ class Guarantee:
             "results": list(self.results),
             "conditional": self.conditional(),
             "overall_confidence": oc,
+            **({} if self.time_scope is None else {"time_scope": self.time_scope.to_dict()}),
         }
 
     def describe(self) -> str:
-        """One line: claim, confidence or 'conditional', status, sources, register IDs."""
+        """One line: claim, confidence or 'conditional', status, sources, register IDs, and
+        the time scope when one is set."""
         oc = self.overall_confidence()
         conf = "conditional" if oc is None else f"confidence {oc:g}"
         src = "; ".join(str(s) for s in self.sources) or "no source"
         ids = f"; {', '.join(self.results)}" if self.results else ""
-        return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids})"
+        when = "" if self.time_scope is None else f" {self.time_scope.describe()}"
+        return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids}){when}"

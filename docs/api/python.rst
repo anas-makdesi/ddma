@@ -685,6 +685,15 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autofunction:: ddma.core.is_discrete_time
 .. autofunction:: ddma.core.is_continuous_time
 .. autofunction:: ddma.core.is_static_map
+.. autoclass:: ddma.core.SampledFrom
+   :members:
+.. autoclass:: ddma.core.TimeScope
+   :members:
+.. autofunction:: ddma.core.time_scope
+.. autofunction:: ddma.core.register_link_scheme
+.. autofunction:: ddma.core.register_time_scope
+.. autofunction:: ddma.core.link_schemes
+.. autofunction:: ddma.core.time_scopes
 
 Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
