@@ -11,8 +11,8 @@ lattice points, regions of a PWA system, or states with modes and counters. Cell
 coordinate frames, order cones and labels live in the partition and labelling layers, which
 map state numbers to sets; nothing here assumes boxes, axis alignment or an orthant order.
 
-**Convention** (`tabuada2009verification`, Sec. 1.1, the set :math:`U(x)` below Def. 1.1; Concepts page): an input is enabled at
-:math:`q` iff :math:`\\Delta(q, p) \\ne \\emptyset`, so
+**Convention** (`tabuada2009verification`, Sec. 1.1, the set :math:`U(x)` below Def. 1.1;
+Concepts page): an input is enabled at :math:`q` iff :math:`\\Delta(q, p) \\ne \\emptyset`, so
 :math:`\\operatorname{enab}(q) = \\{p : \\Delta(q, p) \\ne \\emptyset\\}`. Every
 implementation keeps it: an enabled pair has at least one successor and a disabled pair has
 none.
@@ -95,7 +95,8 @@ class SafetyResult:
 @dataclass(frozen=True)
 class ReachResult:
     """Result of a reach-avoid fixed point: ``winning`` (|Q|,), ``value`` (|Q|,) the
-    worst-case number of steps to the target under the controller of ``allowed`` (inf outside ``winning``), ``allowed`` (|Q|, |P|) the inputs whose
+    worst-case number of steps to the target under the controller of ``allowed`` (inf
+    outside ``winning``), ``allowed`` (|Q|, |P|) the inputs whose
     successors all have a smaller value, ``iterations`` the rounds (``None`` if not
     counted)."""
 
