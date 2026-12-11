@@ -1047,6 +1047,36 @@ Needs ``matplotlib``.
 .. automodule:: ddma.plotting
    :members:
 
+Method catalogue (``ddma.catalogue``)
+-------------------------------------
+
+.. automodule:: ddma.catalogue
+   :no-members:
+
+.. autofunction:: ddma.catalogue.register
+.. autofunction:: ddma.catalogue.methods
+.. autofunction:: ddma.catalogue.get_method
+.. autofunction:: ddma.catalogue.unregister
+
+.. autoclass:: ddma.catalogue.MethodEntry
+
+.. autoclass:: ddma.catalogue.Outcome
+
+.. autoclass:: ddma.catalogue.GuaranteeSummary
+   :members: kind, status, describe, from_guarantee
+
+.. autoclass:: ddma.catalogue.Complexity
+.. autoclass:: ddma.catalogue.ComplexityStep
+
+Capabilities of a result (optional protocols):
+
+.. autoclass:: ddma.catalogue.BoxBounds
+.. autoclass:: ddma.catalogue.Membership
+.. autoclass:: ddma.catalogue.StaticController
+.. autoclass:: ddma.catalogue.BatchController
+.. autoclass:: ddma.catalogue.ValueSet
+.. autoclass:: ddma.catalogue.ControllerProvider
+
 Comparison harness (``ddma.comparison``)
 ----------------------------------------
 
@@ -1059,18 +1089,10 @@ Comparison harness (``ddma.comparison``)
 
 .. autofunction:: ddma.comparison.register
 
-.. autoclass:: ddma.comparison.Outcome
-
-.. autoclass:: ddma.comparison.GuaranteeSummary
-   :members: kind, status, describe, from_guarantee
-
-Capabilities of a result (optional protocols):
-
-.. autoclass:: ddma.comparison.BoxBounds
-.. autoclass:: ddma.comparison.Membership
-.. autoclass:: ddma.comparison.StaticController
-.. autoclass:: ddma.comparison.ValueSet
-.. autoclass:: ddma.comparison.ControllerProvider
+``Outcome``, ``GuaranteeSummary``, ``Complexity``, ``MethodEntry`` and the capability
+protocols of a result are the catalogue's (:mod:`ddma.catalogue`, below), re-exported here.
+:func:`ddma.comparison.register` is :func:`ddma.catalogue.register` that also refuses a task
+the harness does not know.
 
 ``ddma.comparison.Citation`` is :class:`ddma.core.Citation`.
 
@@ -1084,8 +1106,6 @@ Capabilities of a result (optional protocols):
 
 .. autoclass:: ddma.comparison.Run
    :members: as_dict
-
-.. autoclass:: ddma.comparison.Method
 
 Stored results:
 

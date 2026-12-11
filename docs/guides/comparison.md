@@ -16,8 +16,11 @@ mystnb:
 `ddma.comparison` runs every registered method against every other one on the entries of
 the {doc}`benchmark suite <benchmarks>` (roadmap item M0.6). Methods are compared within a
 *task*, on the same benchmark, with the same data draw and the same metrics. Any method can
-be registered, ddma's own or another group's, with one call. The tables on this page are
-computed when the documentation is built, so they always show the current code.
+be registered, ddma's own or another group's, with one call. The methods themselves are
+described in the method catalogue, `ddma.catalogue` (each entry: name, task, sources, track,
+complexity, data needs, version and its standard recipe); the harness reads the catalogue
+and does not own it. The tables on this page are computed when the documentation is built,
+so they always show the current code.
 
 ## What is compared
 
