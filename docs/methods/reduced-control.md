@@ -187,6 +187,28 @@ worse. On the long entry measuring is what makes control possible at all; order 
 certifies nothing there because its grid (60³ cells over a reachable box 48 steps wide) is too
 coarse, while order 2 (200² cells) is fine enough.
 
+## Record (relation and guarantee)
+
+`ReducedControlResult.as_abstraction()` gives the run's record as a family of two
+abstractions, read left to right:
+
+1. **Reduction step.** Both the plant and the reduced model get a step counter $k$ and stop
+   at the horizon $N$ (`ddma.core.with_step_counter`). The step-counted reduced model is on the
+   left of an alternating simulation of the step-counted plant; the outputs are compared at
+   equal steps by their deviation $y(k) - \hat y(k)$, which lies in the error range
+   $[e^-(k), e^+(k)]$ of step $k$ (output match `AtStep(Deviation())`, precision
+   `PerStep(ErrorRange(...))`). Initial states: the plant's $X_0$ and the reduced model's
+   image $\hat x_0 = M x_0 + m$ of it (the pairing of R-0036). Interface: the same input on both sides
+   (`SameInput`); for the measured version the measuring interface
+   $u = R\hat u + Q\hat x + K(x - P\hat x - p_0)$ (R-0038, `MeasuringInterface`).
+   This is ddma's reading of R-0036 / R-0038 **[elementary]**: under the hypothesis that the
+   per-step error ranges hold for every run, the pairs visited by a joint run form the
+   relation. Status new, unproven (R-0036, R-0038). What the relation alone does **not** carry:
+   Thm. 1's guarantee without measurement (the controller never sees the plant state) and
+   R-0038's input constraint; these stay in the error guarantee the record depends on.
+2. **Grid step.** The feedback refinement of the reduced model's grid abstraction, as for the
+   grid methods (Reissig et al. 2017).
+
 ## Complexity
 
 Reduction $O(n_x^3)$ (Lyapunov equations, SVD); error range $N$ products with $A$,

@@ -47,6 +47,7 @@ controller's floating-point memory are not rounded separately: their rounding er
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -541,6 +542,150 @@ class ReducedControlResult:
         """The controller (the harness's controller-provider capability)."""
         return self.controller
 
+    def as_abstraction(self):
+        """The record view of a reduction route (:func:`control_through_reduction`,
+        :func:`control_through_reduction_measured`): a family of two
+        :class:`ddma.core.Abstraction` records.
+
+        1. **Reduction step** (:func:`reduction_record`): the plant and the reduced model, both
+           with a step counter up to the horizon, related by an alternating simulation (reduced
+           model on the left) whose output condition is the per-step error range
+           :math:`y_k - \\hat y_k \\in [e^-(k), e^+(k)]` (``AtStep(Deviation())`` with a
+           ``PerStep`` precision).
+        2. **Grid step**: the grid of the reduced model, a feedback refinement of the reduced
+           model on the grid's box ([reissig2017feedback], Def. V.2;
+           :meth:`ddma.symbolic.GridAbstraction.as_abstraction`).
+
+        The controller's own guarantee (:attr:`guarantee`: no measurement after step 0 for
+        R-0036, the input constraint for R-0038) rests on R-0036 / R-0038, Theorem 1, and is
+        not implied by the two relations alone (see :mod:`ddma.core.stepcount`). Not available
+        for the full-state route (no reduced model; it has its own grid record)."""
+        from .core import restrict
+
+        if self.model is None:
+            raise ValueError("the full-state route has no reduction step")
+        step1 = reduction_record(self)
+        s = self.model.system
+        reduced = restrict(s, Box(self.grid_box.lo, self.grid_box.hi), allow_larger=True)
+        return (step1, self.abstraction.as_abstraction(reduced))
+
+
+class MeasuringInterface:
+    """The measuring interface of R-0038 as a core interface: abstract input :math:`\\hat u`
+    at the pair :math:`(x, \\hat x)` is answered by the plant input
+    :math:`R \\hat u + Q \\hat x + K (x - P \\hat x - p_0)` (:class:`Interface`; the form of
+    [girard2009hierarchical], Thm. 2, in discrete time). States arrive with their step
+    counter, ``(k, x)``."""
+
+    name = "measuring_interface"
+
+    def __init__(self, interface: Interface):
+        self.interface = interface
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The one plant input for ``u_a`` at the related pair (states with or without step
+        counter)."""
+        x = x_c[1] if isinstance(x_c, tuple) else x_c
+        xh = x_a[1] if isinstance(x_a, tuple) else x_a
+        return self.interface.input(u_a, xh, x)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        i = self.interface
+        return {
+            "type": "interface",
+            "name": self.name,
+            "K": i.K.tolist(),
+            "Q": i.Q.tolist(),
+            "R": i.R.tolist(),
+            "P": i.P.tolist(),
+            "p0": i.p0.tolist(),
+        }
+
+
+def reduction_record(result):
+    """The reduction step of :meth:`ReducedControlResult.as_abstraction` (R-0036, R-0038).
+
+    Concrete side: the plant with initial states ``X0`` and a step counter up to the horizon
+    :math:`N` (:func:`ddma.core.with_step_counter`); with the measuring interface its input set
+    is :math:`\\mathbb R^m`, because the interface's input is kept in ``U`` by the abstract
+    controller (R-0038, admissibility of the cell-input pairs), not by the relation. Abstract
+    side: the reduced model with initial states :math:`\\pi(X_0) = M X_0 + m` (a zonotope),
+    output :math:`\\hat C \\hat x + \\hat d`, inputs ``U``, the same step counter. Both
+    outputs live in :math:`\\mathbb R^p`.
+
+    Relation: :math:`R_k = \\{((k, x), (k, \\hat x))\\}` such that a joint run of length
+    :math:`k` (plant under the interface, any disturbance in ``W``) ends at
+    :math:`(x, \\hat x)`; no computable witness. It is an alternating simulation with the
+    reduced model on the left, output condition ``AtStep(Deviation())`` and precision the
+    per-step error range :math:`[e^-(k), e^+(k)]` of R-0036, Prop. 4 (R-0038, Prop. 3 with the
+    interface): condition 1 by the pairing, condition 2 by (EB_N), condition 3 by extending the
+    joint run with the interface's input, nothing at :math:`k = N` (no enabled input)
+    [elementary, ddma's reading; checked independently 2026-12-11]."""
+    from .core import (
+        AtStep,
+        Deviation,
+        ErrorRange,
+        Method,
+        PerStep,
+        Precision,
+        Relation,
+        RelationHolds,
+        SameInput,
+        Zonotope,
+        with_output,
+        with_step_counter,
+    )
+    from .core.abstractions import Abstraction
+
+    model, info = result.model, result.info
+    X0 = _box(info["X0"], model.plant.A.shape[0], "X0")
+    U = info["U"]
+    N = int(info["steps"])
+    itf = info.get("interface")
+    plant = model.plant
+    p = plant.C.shape[0]
+    Y = Box(np.full(p, -np.inf), np.full(p, np.inf))
+    conc = dataclasses.replace(with_output(plant, Y, plant.output_map), initial=X0)
+    if itf is not None:
+        m_in = plant.B.shape[1]
+        conc = dataclasses.replace(
+            conc, input_space=Box(np.full(m_in, -np.inf), np.full(m_in, np.inf))
+        )
+    c0 = 0.5 * (X0.lo + X0.hi)
+    r0 = 0.5 * (X0.hi - X0.lo)
+    pi0 = Zonotope(model.M @ c0 + model.m, model.M * r0)
+    red = dataclasses.replace(
+        with_output(model.system, Y, model.output), initial=pi0, input_space=U
+    )
+    elo, ehi = result.error
+    prec = Precision(PerStep(tuple(ErrorRange(elo[k], ehi[k]) for k in range(N + 1))))
+    rel = Relation(
+        "alternating_simulation",
+        left="abstract",
+        output_match=AtStep(Deviation()),
+        precision=prec,
+        witness=None,
+        interface=SameInput() if itf is None else MeasuringInterface(itf),
+    )
+    rid = "R-0036" if itf is None else "R-0038"
+    g = Guarantee(
+        RelationHolds(rel),
+        sources=(Citation("tabuada2009verification", "Def. 9.6 (output condition: error range)"),),
+        results=(rid,),
+        depends_on=(info["error_guarantee"],),
+        note=f"joint-run relation up to the horizon, per-step error range ({rid}, "
+        + ("Proposition 4" if itf is None else "Proposition 3")
+        + ") [elementary]; the controller's no-measurement / input-constraint guarantee is "
+        f"{rid}, Theorem 1, not this relation alone",
+    )
+    method = Method(
+        "ddma.reduced_control.reduction",
+        parameters={"order": int(model.order), "horizon": N, "reduction": model.method,
+                    "interface": "same input" if itf is None else "measuring (R-0038)"},
+    )  # fmt: skip
+    return Abstraction(with_step_counter(conc, N), with_step_counter(red, N), rel, (g,), method)
+
 
 def control_through_reduction(
     plant,
@@ -616,7 +761,15 @@ def control_through_reduction(
         model,
         (elo, ehi),
         g,
-        info={"order": order, "hsv": model.truncation.hsv, "cells": cells},
+        info={
+            "order": order,
+            "hsv": model.truncation.hsv,
+            "cells": cells,
+            "X0": X0,
+            "U": U,
+            "steps": int(steps),
+            "error_guarantee": err,
+        },
     )
 
 
@@ -1005,6 +1158,11 @@ def control_through_reduction_measured(
             "cells": cells,
             "K": itf.K,
             "feedback_range": (glo, ghi),
+            "interface": itf,
+            "X0": X0,
+            "U": U,
+            "steps": N,
+            "error_guarantee": err,
         },
     )
 

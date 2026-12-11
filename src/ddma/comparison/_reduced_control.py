@@ -393,7 +393,7 @@ def _register_reduced(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the reduced model's grid",
-            record=_REDUCED_PENDING,
+            record=res.as_abstraction,
             notes=(f"largest per-step output error {width:.3g} (disturbance included)",),
         )
 
@@ -458,21 +458,6 @@ _PLAN_RECORD = NoRecord(
     "no_abstract_system",
     "an input plan computed on the full system by linear programs, with no second system",
 )
-#: Records of the reduction methods until the core can state their first step: the plant
-#: and the reduced model are related only along joint runs up to the horizon, with an output
-#: error range [e^-(k), e^+(k)] that depends on the step and is one-sided (R-0036, R-0038,
-#: Theorem 1). The core's precision is one value, or one symmetric vector, for all steps, so
-#: the step needs a step-indexed precision (the general distance and precision of the
-#: requirement list, item 13); the grid step alone would hide what the guarantee rests on.
-_REDUCED_PENDING = NoRecord(
-    "pending",
-    "the reduction step relates plant and reduced model only up to the horizon, with an "
-    "output error range that changes from step to step (R-0036, R-0038); the core has no "
-    "step-indexed precision yet (general distance and precision, requirement 13); the "
-    "record also needs the step counter in the state, truncation at the horizon and, for "
-    "R-0038, abstract inputs restricted by the input constraint",
-)
-
 GP09_ITF = Citation(
     "girard2009hierarchical", "Thm. 2 (interface; R-0038 is its discrete-time form)"
 )
@@ -602,7 +587,7 @@ def _register_measured(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the reduced model's grid, plus a feedback gain",
-            record=_REDUCED_PENDING,
+            record=res.as_abstraction,
             notes=(
                 f"largest per-step output error {width:.3g}, input margin for the feedback "
                 f"{margin:.3g}",
@@ -694,7 +679,7 @@ def _register_invariant(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the abstract model's grid, plus a feedback gain",
-            record=_REDUCED_PENDING,
+            record=res.as_abstraction,
             notes=(
                 f"largest per-step output error {width:.3g}, input margin for the feedback "
                 f"{margin:.3g}",
