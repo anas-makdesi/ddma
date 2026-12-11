@@ -99,3 +99,31 @@ def test_recipes_live_next_to_their_methods():
     assert all(m.endswith("_recipe") for m in catalogue.BUILTIN_RECIPES)
     modules = {e.run.__module__ for e in catalogue.methods()}
     assert modules == set(catalogue.BUILTIN_RECIPES)
+
+
+_IMPORT_FIRST = """
+import importlib, sys
+module, n = sys.argv[1], int(sys.argv[2])
+importlib.import_module(module)  # first, before the catalogue is read
+from ddma import catalogue
+assert len(catalogue.methods()) == n, len(catalogue.methods())
+"""
+
+
+def test_each_recipe_module_imports_on_its_own():
+    # a recipe may be imported first (e.g. when a stored run is unpickled): no import cycle,
+    # and the catalogue still loads every entry once
+    import subprocess
+    import sys
+
+    from ddma import catalogue
+
+    n = len(catalogue.methods())
+    for module in catalogue.BUILTIN_RECIPES + (
+        "ddma.methods.grid_reach",
+        "ddma.catalogue._helpers",
+    ):
+        out = subprocess.run(
+            [sys.executable, "-c", _IMPORT_FIRST, module, str(n)], capture_output=True, text=True
+        )
+        assert out.returncode == 0, (module, out.stderr[-800:])

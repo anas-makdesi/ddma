@@ -125,7 +125,11 @@ def register(
         raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
 
     def deco(run):
-        _load_builtin()  # built-ins first, so an entry given later can replace one
+        # built-ins first, so an entry given later can replace one; a built-in recipe module
+        # registering its own entries does not load the others (it may be imported on its
+        # own, e.g. by unpickling, before the catalogue is read)
+        if getattr(run, "__module__", None) not in BUILTIN_RECIPES:
+            _load_builtin()
         if name in _METHODS and not replace_existing:
             raise ValueError(f"method {name!r} is already registered")
         _METHODS[name] = MethodEntry(
