@@ -379,8 +379,9 @@ state stands for (a cell of any shape or size, a cell in another coordinate fram
 point, a state with a mode and a counter) is kept by the partition and labelling layers, not
 here, so nothing in it assumes boxes or an order. Safety, reach-avoid, generalized Büchi,
 finite-horizon safety and the product game with an automaton all use its operator
-$\{(q, p) : p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$ (the
-controllable predecessor of Tabuada 2009, Thm. 6.6 and 6.10). An explicit table, a
+$\{(q, p) : p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$ (the operator
+inside $F_W$ and $G_W$ of Tabuada 2009, Sec. 6.2 and 6.3, often called the controllable
+predecessor); that all of them are built on it is ddma's design. An explicit table, a
 deterministic successor array, index boxes of a grid (a fast path) and on-demand
 transitions are forms of the same contract ({func}`ddma.core.as_finite` finds the form of an
 abstraction).

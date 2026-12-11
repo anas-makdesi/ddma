@@ -2,15 +2,16 @@
 
 A finite abstraction is, for synthesis, nothing but numbered states :math:`Q = \\{0, \\dots,
 |Q| - 1\\}`, numbered inputs :math:`P = \\{0, \\dots, |P| - 1\\}` and the transition map
-:math:`\\Delta(q, p) \\subseteq Q` (a finite transition system, `tabuada2009verification`,
-Def. 1.1; Concepts page, Transition system). :class:`FiniteTransitions` is that contract.
+:math:`\\Delta(q, p) \\subseteq Q` (a finite transition system: `tabuada2009verification`,
+Def. 1.1 restricted to finite state and input sets, without initial states, outputs and
+output map; Concepts page, Transition system). :class:`FiniteTransitions` is that contract.
 It knows nothing about what a state *is*: cells of any shape and size (boxes of a uniform or
 non-uniform grid, refined trees, polytopes, images of boxes in another coordinate frame),
 lattice points, regions of a PWA system, or states with modes and counters. Cell geometry,
 coordinate frames, order cones and labels live in the partition and labelling layers, which
 map state numbers to sets; nothing here assumes boxes, axis alignment or an orthant order.
 
-**Convention** (`tabuada2009verification`, Sec. 1.1; Concepts page): an input is enabled at
+**Convention** (`tabuada2009verification`, Sec. 1.1, the set :math:`U(x)` below Def. 1.1; Concepts page): an input is enabled at
 :math:`q` iff :math:`\\Delta(q, p) \\ne \\emptyset`, so
 :math:`\\operatorname{enab}(q) = \\{p : \\Delta(q, p) \\ne \\emptyset\\}`. Every
 implementation keeps it: an enabled pair has at least one successor and a disabled pair has
@@ -18,9 +19,10 @@ none.
 
 **Operators.** All fixed points are built on one pair-level operator,
 :meth:`FiniteTransitions.all_in`: ``good[q, p]`` iff :math:`p \\in \\operatorname{enab}(q)`
-and :math:`\\Delta(q, p) \\subseteq W`. Its projection is the controllable predecessor of
-the safety operator :math:`F_W` and the reachability operator :math:`G_W`
-(`tabuada2009verification`, Def. 6.4 with Thm. 6.6, and Thm. 6.10, both with
+and :math:`\\Delta(q, p) \\subseteq W`. Its projection is the operator inside the safety
+operator :math:`F_W` and the reachability operator :math:`G_W` (often called the
+controllable predecessor; `tabuada2009verification`, Sec. 6.2, text after Def. 6.4, and
+Sec. 6.3, text after Def. 6.9, both with
 ":math:`\\emptyset \\ne \\mathrm{Post}_u(x) \\subseteq Z`"). :meth:`FiniteTransitions.safety`
 and :meth:`FiniteTransitions.reach_avoid` give the default (textbook) fixed points;
 subclasses may compute the same sets faster (index boxes with summed-area tables, the
@@ -92,8 +94,8 @@ class SafetyResult:
 
 @dataclass(frozen=True)
 class ReachResult:
-    """Result of a reach-avoid fixed point: ``winning`` (|Q|,), ``value`` (|Q|,) the number
-    of steps to the target (inf outside ``winning``), ``allowed`` (|Q|, |P|) the inputs whose
+    """Result of a reach-avoid fixed point: ``winning`` (|Q|,), ``value`` (|Q|,) the
+    worst-case number of steps to the target under the controller of ``allowed`` (inf outside ``winning``), ``allowed`` (|Q|, |P|) the inputs whose
     successors all have a smaller value, ``iterations`` the rounds (``None`` if not
     counted)."""
 
@@ -250,11 +252,13 @@ class FiniteTransitions:
         max_iter: int = 100_000,
         backend: str = "auto",
     ) -> SafetyResult:
-        """Maximal controlled invariant subset of ``safe``: the greatest fixed point
-        :math:`Z = \\lim_i F_W^i(W)` of :math:`F_W(Z) = \\{q \\in Z \\cap W : \\exists p
-        \\in \\operatorname{enab}(q),\\ \\Delta(q, p) \\subseteq Z\\}`
-        (`tabuada2009verification`, Thm. 6.6), started from :math:`W` = ``safe``. ``fixed``:
-        states known to lie in the result, kept without testing (they do not change it).
+        """Maximal controlled invariant subset of ``safe``: the maximal fixed point of
+        :math:`F_W(Z) = \\{q \\in Z \\cap W : \\exists p \\in \\operatorname{enab}(q),\\
+        \\Delta(q, p) \\subseteq Z\\}` with :math:`W` = ``safe`` (`tabuada2009verification`,
+        Thm. 6.6, which iterates from the whole state set; ddma iterates from :math:`W`,
+        which gives the same limit because :math:`F_W(Q) \\subseteq W` [elementary]).
+        ``fixed``: states the caller knows to lie in the result, kept without testing (ddma's
+        shortcut; the result is unchanged only if the caller is right).
         ``iterations`` counts applications of :math:`F_W`, the last one being the one that
         changes nothing."""
         W = _mask(safe, self.n_states, "safe").copy()
@@ -277,10 +281,16 @@ class FiniteTransitions:
         self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"
     ) -> ReachResult:
         """States from which ``target`` is reached while ``avoid`` is never entered: the
-        least fixed point of :math:`G` (`tabuada2009verification`, Thm. 6.10) with the
-        avoid states removed, value = round in which a state is won.
+        least fixed point of :math:`G(Z) = (T \\setminus A) \\cup \\{q \\notin A : \\exists p
+        \\in \\operatorname{enab}(q),\\ \\Delta(q, p) \\subseteq Z\\}` (target :math:`T`,
+        avoid :math:`A`), ddma's reach-avoid variant [elementary] of :math:`G_W` of
+        `tabuada2009verification`, Thm. 6.10, which has no avoid set. ``value[q] = k`` iff
+        :math:`q \\in G^{k+1}(\\emptyset) \\setminus G^k(\\emptyset)` (targets have value 0); the
+        allowed inputs are those whose successors all have a smaller value, as in the
+        source's controller (6.2), so ``value`` is the worst-case number of steps under it.
 
-        Linear-time worklist form (`gradel2002automata`, Ch. 2, attractor with counters):
+        Linear-time worklist form (cf. `gradel2002automata`, Ch. 2, attractor with counters,
+        adapted to state-input pairs):
         every enabled pair keeps the number of its successors outside the reach set; when
         states enter the set in round k, only the pairs listing them are updated, and a pair
         whose count drops to zero wins its state in round k + 1. Rounds, values and allowed
@@ -416,7 +426,8 @@ class ExplicitTransitions(FiniteTransitions):
 class DeterministicTransitions(ExplicitTransitions):
     """A deterministic finite system: ``successor`` (|Q|, |P|) integer, the unique successor
     of each pair, ``-1`` for a disabled pair (for example the lattice models of
-    `pola2008approximately`)."""
+    :mod:`ddma.incremental_stability`, which keep one nearest lattice point per pair, in the
+    style of `pola2008approximately`)."""
 
     def __init__(self, successor):
         S = np.asarray(successor, np.int64)
