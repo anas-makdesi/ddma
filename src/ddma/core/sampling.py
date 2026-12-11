@@ -1,0 +1,563 @@
+"""How a data set was drawn (core change 9, the data and sampling contract).
+
+Every data-driven statement in ddma rests on two things: the transitions themselves
+(:class:`~ddma.core.TransitionData`) and how they were drawn. This module records the
+second part, :class:`Sampling`, and what a method needs of it, :class:`DataNeeds`:
+
+- a worst-case model built from given bounds holds for *any* data set of true
+  transitions, however the points were chosen: TAC 2024, Def. 3, Thm. 1 and Prop. 8 assume
+  only that every data point comes from the map, and Makdesi, Girard and Fribourg, ADHS
+  2024, Sec. 2, say of their method that it "does not require the use of independent
+  samples" (recorded runs with :math:`x_k^+ = x_{k+1}`); ddma reads this for every
+  worst-case model from given bounds;
+- an estimate with a confidence level :math:`1 - \\beta` needs independent, identically
+  distributed samples: TAC 2024, Prop. 9 assumes the quadruples
+  :math:`(z_k, y_k, z'_k, y'_k)` are i.i.d. (from i.i.d. points, pairs formed from
+  disjoint rows), from Campi and Garatti 2008, Thm. 1, and its violation level is about a
+  fresh sample from the same law;
+- the scenario growth bounds of Kazemi et al. 2024 (Alg. 1) draw, for each pair of a state
+  cell and an input point, N i.i.d. points uniformly on the cell times :math:`W` (the input
+  fixed); the confidence is split over the pairs, so no independence across pairs is
+  assumed;
+- conformal statements need only exchangeable data (Shafer and Vovk 2008, Sec. 3 and
+  App. A), which i.i.d. data are.
+
+The kinds of sampling form an open registry (:func:`register_sampling_scheme`), like the
+relation kinds, so that later statements (Bayesian, conformal, mixing trajectories) add a
+scheme instead of changing the record. The record design is new (no source).
+
+Room left on purpose (requirements accepted by Anas on 2026-12-11, memory
+``core-requirements-gaps``):
+
+- trajectory data and incremental updates (item 12): scheme ``"trajectory"`` with run and
+  step indices on the data, update batches (:meth:`TransitionData.extend`);
+- unknown constants vs disturbances (item 8): :class:`UnknownConstants` is a parameter
+  :math:`\\lambda \\in \\Lambda` fixed over the whole data set, unlike the disturbance
+  :math:`w`, which is drawn again at every transition;
+- measurement noise :math:`v` on the data: ``measured`` names the fields read through the
+  noise (outputs today; noisy states later), ``measurement_noise`` its support and law;
+- coordinate changes: :meth:`Sampling.transformed` records the image law
+  :math:`\\mu \\circ (\\Phi \\times \\Psi)^{-1}` and only needs the forward maps
+  [elementary];
+- sampled continuous-time systems: ``period`` is the sampling period :math:`\\tau`;
+- distances: nothing here measures a distance, so a later metric object plugs in freely.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Callable
+
+import numpy as np
+
+__all__ = [
+    "SamplingScheme",
+    "register_sampling_scheme",
+    "sampling_schemes",
+    "SetLaw",
+    "ProductLaw",
+    "ImageLaw",
+    "UnknownConstants",
+    "Sampling",
+    "DataNeeds",
+    "ANY_TRUE_TRANSITIONS",
+    "INDEPENDENT_DRAWS",
+    "require",
+]
+
+
+# --------------------------------------------------------------------------- schemes
+@dataclass(frozen=True)
+class SamplingScheme:
+    """One way of drawing data.
+
+    - ``name``: key of the registry (e.g. ``"iid"``).
+    - ``independent``: True when the data points are independent draws of one law
+      :math:`\\mu` (what a scenario or PAC statement needs).
+    - ``exchangeable``: True when the joint law is invariant under permutations of the
+      points (what a conformal statement needs; true for i.i.d. data).
+    - ``random``: False when the points were chosen, not drawn.
+    - ``description``, ``source``: what it means and where it is used.
+    """
+
+    name: str
+    independent: bool
+    exchangeable: bool
+    random: bool
+    description: str
+    source: str = ""
+
+
+_SCHEMES: dict[str, SamplingScheme] = {}
+
+
+def register_sampling_scheme(
+    name: str,
+    *,
+    independent: bool,
+    exchangeable: bool | None = None,
+    random: bool = True,
+    description: str,
+    source: str = "",
+) -> SamplingScheme:
+    """Add a kind of sampling to the open registry (``exchangeable`` defaults to
+    ``independent``: i.i.d. points are exchangeable). Re-registering a name replaces it."""
+    if not name or not isinstance(name, str):
+        raise ValueError("a sampling scheme needs a non-empty name")
+    scheme = SamplingScheme(
+        name,
+        bool(independent),
+        bool(independent if exchangeable is None else exchangeable),
+        bool(random),
+        description,
+        source,
+    )
+    if scheme.independent and not scheme.exchangeable:
+        raise ValueError("independent identically distributed points are exchangeable")
+    _SCHEMES[name] = scheme
+    return scheme
+
+
+def sampling_schemes() -> Mapping[str, SamplingScheme]:
+    """The registered kinds of sampling (read-only view)."""
+    return MappingProxyType(_SCHEMES)
+
+
+register_sampling_scheme(
+    "unknown",
+    independent=False,
+    exchangeable=False,
+    random=False,
+    description="nothing is known about how the points were chosen; only worst-case "
+    "statements that hold for any true transitions apply",
+)
+register_sampling_scheme(
+    "iid",
+    independent=True,
+    description="independent points, all drawn from one law mu (of z = (x, u), with w "
+    "drawn independently at each point)",
+    source="makdesi2024datadriven, Prop. 9; campi2008exact, Thm. 1",
+)
+register_sampling_scheme(
+    "per_cell",
+    independent=False,
+    exchangeable=False,
+    description="points drawn separately for each cell (and input point), i.i.d. within a "
+    "cell, each cell with its own law; the data set as a whole is not one i.i.d. draw",
+    source="kazemi2024datadriven, Alg. 1",
+)
+register_sampling_scheme(
+    "trajectory",
+    independent=False,
+    exchangeable=False,
+    description="consecutive transitions of runs of the system: the successor of a step "
+    "is the state of the next step of the same run (x_k^+ = x_{k+1}); not independent",
+    source="makdesi2024online, Sec. 2",
+)
+register_sampling_scheme(
+    "exchangeable",
+    independent=False,
+    exchangeable=True,
+    description="the joint law of the points does not change when they are permuted "
+    "(weaker than i.i.d.; enough for conformal statements). No method of ddma uses it yet",
+    source="shafer2008tutorial, Sec. 3 and App. A",
+)
+register_sampling_scheme(
+    "designed",
+    independent=False,
+    exchangeable=False,
+    random=False,
+    description="points chosen by the experimenter (a grid, a simulator queried at points "
+    "of the method's choice); only the disturbance may be random",
+)
+
+
+# --------------------------------------------------------------------------- laws
+def _describe(obj) -> Any:
+    """Plain description of a set, law or uncertainty (its ``to_dict`` or class name)."""
+    if obj is None:
+        return None
+    to_dict = getattr(obj, "to_dict", None)
+    if callable(to_dict):
+        try:
+            return to_dict()
+        except Exception:  # a description must never fail
+            pass
+    return {"type": type(obj).__name__}
+
+
+@dataclass(frozen=True, eq=False)
+class SetLaw:
+    """The law of the points a set draws with its own ``sample`` method (uniform for a
+    :class:`~ddma.core.Box` and among the points of a finite set). ``set`` must be
+    ``Sampleable``."""
+
+    set: Any
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` points of the set, shape (n, dim)."""
+        return np.asarray(self.set.sample(rng, int(n)), dtype=float).reshape(int(n), -1)
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "set_law", "set": _describe(self.set)}
+
+
+@dataclass(frozen=True, eq=False)
+class ProductLaw:
+    """Independent parts drawn one after the other and concatenated (e.g. :math:`x` and
+    :math:`u` drawn independently): the product law of its ``parts``."""
+
+    parts: tuple
+
+    def __post_init__(self):
+        object.__setattr__(self, "parts", tuple(self.parts))
+        if not self.parts:
+            raise ValueError("a product law needs at least one part")
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` points, each the concatenation of one draw of every part (in order)."""
+        n = int(n)
+        return np.hstack(
+            [np.asarray(p.sample(rng, n), dtype=float).reshape(n, -1) for p in self.parts]
+        )
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "product_law", "parts": [_describe(p) for p in self.parts]}
+
+
+@dataclass(frozen=True, eq=False)
+class ImageLaw:
+    """The image law :math:`\\mu \\circ \\Phi^{-1}` of ``base`` under the map ``forward``
+    (a vectorized function on rows; for data, :math:`\\Phi \\times \\Psi` on
+    :math:`z = (x, u)`): draw from ``base``, then apply ``forward``. Only the forward map
+    is needed. A uniform law stays uniform under an affine bijection
+    (constant Jacobian determinant); under a nonlinear map it is in general not uniform."""
+
+    base: Any
+    forward: Callable
+    name: str = ""
+
+    def sample(self, rng, n: int) -> np.ndarray:
+        """``n`` points of the image law."""
+        n = int(n)
+        return np.asarray(self.forward(self.base.sample(rng, n)), dtype=float).reshape(n, -1)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (the map by its name only)."""
+        return {"type": "image_law", "base": _describe(self.base), "map": self.name}
+
+
+# --------------------------------------------------------------------------- constants
+@dataclass(frozen=True, eq=False)
+class UnknownConstants:
+    """Unknown constants :math:`\\lambda \\in \\Lambda` that took one value for the whole
+    data set (a mass, a friction coefficient), unlike a disturbance :math:`w`, which takes a
+    new value at every transition. Treating :math:`\\lambda` as a disturbance with support
+    :math:`\\Lambda` is sound for worst-case models from given bounds (but may be
+    conservative); a bound estimated from data covers only the value :math:`\\lambda` took
+    in the data [elementary, ddma]. A Bayesian or set-membership method can learn it.
+
+    ``support`` is the set :math:`\\Lambda`, ``prior`` an optional law on it (for Bayesian
+    statements), ``names`` labels of its coordinates. No method of ddma uses it yet.
+    """
+
+    support: Any = None
+    prior: Any = None
+    names: tuple = ()
+    note: str = ""
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {
+            "type": "unknown_constants",
+            "support": _describe(self.support),
+            "prior": _describe(self.prior),
+            "names": list(self.names),
+            "note": self.note,
+        }
+
+
+# --------------------------------------------------------------------------- record
+#: fields of a :class:`~ddma.core.TransitionData` that a measurement may concern
+DATA_FIELDS = ("states", "inputs", "successors", "outputs", "successor_outputs")
+
+
+@dataclass(frozen=True, eq=False)
+class Sampling:
+    """How a data set was drawn.
+
+    - ``scheme``: a registered kind (:func:`sampling_schemes`): ``"unknown"`` (default),
+      ``"iid"``, ``"per_cell"``, ``"trajectory"``, ``"exchangeable"``, ``"designed"``, ...
+    - ``laws``: the laws the points were drawn from, by role: ``"z"`` the law :math:`\\mu`
+      of :math:`z_i = (x_i, u_i)` of i.i.d. data, ``"x0"`` and ``"u"`` the laws of the
+      initial states and of the inputs of trajectories, ... (any object with
+      ``sample(rng, n)``; :class:`SetLaw`, :class:`ProductLaw`, :class:`ImageLaw`).
+    - ``disturbance``: how :math:`w` was drawn for the data (an
+      :class:`~ddma.core.Uncertainty`: support, and law when known).
+    - ``measured``: the data fields read through the measurement noise :math:`v`
+      (default: the measured outputs; the states are exact).
+    - ``measurement_noise``: the :class:`~ddma.core.Uncertainty` of :math:`v`.
+    - ``constants``: :class:`UnknownConstants`, fixed over the data set.
+    - ``period``: the sampling period :math:`\\tau` when the data are samples of a
+      continuous-time system.
+    - ``frame``: the coordinate changes applied to the data since they were drawn, in
+      order (names; empty: the system's own coordinates).
+    - ``source``, ``note``: where the data come from, free text.
+
+    The record describes the draw; it does not check it (ddma cannot test independence
+    from a finite sample).
+    """
+
+    scheme: str = "unknown"
+    laws: Mapping = field(default_factory=dict)
+    disturbance: Any = None
+    measured: tuple = ("outputs", "successor_outputs")
+    measurement_noise: Any = None
+    constants: UnknownConstants | None = None
+    period: float | None = None
+    frame: tuple = ()
+    source: str = ""
+    note: str = ""
+
+    def __post_init__(self):
+        if self.scheme not in _SCHEMES:
+            raise ValueError(
+                f"unknown sampling scheme {self.scheme!r}; registered: {sorted(_SCHEMES)} "
+                "(add one with register_sampling_scheme)"
+            )
+        object.__setattr__(self, "laws", MappingProxyType(dict(self.laws)))
+        object.__setattr__(self, "measured", tuple(self.measured))
+        object.__setattr__(self, "frame", tuple(self.frame))
+        bad = set(self.measured) - set(DATA_FIELDS)
+        if bad:
+            raise ValueError(f"measured must name data fields {DATA_FIELDS}, got {sorted(bad)}")
+        if self.period is not None:
+            p = float(self.period)
+            if not (np.isfinite(p) and p > 0):
+                raise ValueError("the sampling period must be a positive number")
+            object.__setattr__(self, "period", p)
+
+    # ------------------------------------------------------------------ properties
+    @property
+    def kind(self) -> SamplingScheme:
+        """The registered :class:`SamplingScheme` of this record."""
+        return _SCHEMES[self.scheme]
+
+    @property
+    def independent(self) -> bool:
+        """True for i.i.d. data (independent draws of one law)."""
+        return self.kind.independent
+
+    @property
+    def exchangeable(self) -> bool:
+        """True when the joint law is invariant under permutations of the points."""
+        return self.kind.exchangeable
+
+    @property
+    def law(self):
+        """The law :math:`\\mu` of :math:`z_i` (``laws["z"]``), or None."""
+        return self.laws.get("z")
+
+    @property
+    def exact_states(self) -> bool:
+        """True when the states and successors are exact (not read through :math:`v`)."""
+        return not ({"states", "successors"} & set(self.measured))
+
+    def __reduce__(self):
+        kw = {f: getattr(self, f) for f in self.__dataclass_fields__}
+        kw["laws"] = dict(self.laws)  # a mapping proxy does not pickle
+        return (_rebuild_sampling, (kw,))
+
+    def replace(self, **changes) -> Sampling:
+        """A copy with some fields changed."""
+        kw = {f: getattr(self, f) for f in self.__dataclass_fields__}
+        kw.update(changes)
+        return Sampling(**kw)
+
+    # ------------------------------------------------------------------ frames
+    def transformed(self, state_map: Callable, input_map: Callable | None, name: str,
+                    n_x: int) -> Sampling:  # fmt: skip
+        """The record of the data in new coordinates :math:`\\xi = \\Phi(x)`,
+        :math:`\\upsilon = \\Psi(u)` (``input_map`` None: :math:`\\Psi` the identity).
+
+        :math:`\\Phi` and :math:`\\Psi` are bijections, measurable with measurable inverses.
+        The law of :math:`z` becomes the image law :math:`\\mu \\circ (\\Phi \\times
+        \\Psi)^{-1}`: an event of the new data is an event of the old ones, so a statement
+        about a fresh sample carries over [elementary]; every step that turns probability
+        into geometry, e.g. a uniform density on a cell, must be redone in the new frame. The
+        laws of initial states (``"x0"``) and inputs (``"u"``) are mapped the same way;
+        other laws are dropped (a note says so). Refused when the states are measured with
+        noise (:math:`\\Phi(x + v)` is not :math:`\\Phi(x)` plus a known noise).
+        """
+        if not self.exact_states:
+            raise ValueError(
+                "the states are measured with noise; ddma does not transport the noise "
+                "through a coordinate change"
+            )
+        phi_z = _SplitMap(state_map, input_map, int(n_x))
+        laws, dropped = {}, []
+        for role, law in self.laws.items():
+            if role == "z":
+                laws[role] = ImageLaw(law, phi_z, name)
+            elif role == "x0":
+                laws[role] = ImageLaw(law, state_map, name)
+            elif role == "u":
+                laws[role] = law if input_map is None else ImageLaw(law, input_map, name)
+            else:
+                dropped.append(role)
+        note = self.note
+        if dropped:
+            extra = f"laws {sorted(dropped)} not carried into frame {name!r}"
+            note = f"{note}; {extra}" if note else extra
+        return self.replace(laws=laws, frame=(*self.frame, name), note=note)
+
+    # ------------------------------------------------------------------ records
+    def to_dict(self) -> dict:
+        """Plain-data form (laws and sets by their description)."""
+        return {
+            "type": "sampling",
+            "scheme": self.scheme,
+            "laws": {k: _describe(v) for k, v in self.laws.items()},
+            "disturbance": _describe(self.disturbance),
+            "measured": list(self.measured),
+            "measurement_noise": _describe(self.measurement_noise),
+            "constants": _describe(self.constants),
+            "period": self.period,
+            "frame": list(self.frame),
+            "source": self.source,
+            "note": self.note,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping) -> Sampling:
+        """Inverse of :meth:`to_dict` for the plain fields; laws, the disturbance, the
+        noise and the constants are descriptions only, so they are not restored (the
+        note says so when any was present)."""
+        lost = [k for k in ("laws", "disturbance", "measurement_noise", "constants") if d.get(k)]
+        note = d.get("note", "")
+        if lost:
+            extra = f"restored from a plain record without {', '.join(lost)}"
+            note = f"{note}; {extra}" if note else extra
+        return cls(
+            scheme=d.get("scheme", "unknown"),
+            measured=tuple(d.get("measured", ("outputs", "successor_outputs"))),
+            period=d.get("period"),
+            frame=tuple(d.get("frame", ())),
+            source=d.get("source", ""),
+            note=note,
+        )
+
+    def __repr__(self) -> str:
+        bits = [self.scheme]
+        if self.laws:
+            bits.append(f"laws={sorted(self.laws)}")
+        if self.period is not None:
+            bits.append(f"period={self.period:g}")
+        if self.frame:
+            bits.append(f"frame={list(self.frame)}")
+        if self.constants is not None:
+            bits.append("unknown constants")
+        return f"Sampling({', '.join(bits)})"
+
+
+def _rebuild_sampling(kw):
+    return Sampling(**kw)
+
+
+@dataclass(frozen=True)
+class _SplitMap:
+    """:math:`(x, u) \\mapsto (\\Phi(x), \\Psi(u))` on rows of :math:`z = (x, u)` (picklable
+    when the maps are)."""
+
+    state_map: Callable
+    input_map: Callable | None
+    n_x: int
+
+    def __call__(self, Z):
+        Z = np.atleast_2d(np.asarray(Z, dtype=float))
+        k = Z.shape[0]
+        X, U = Z[:, : self.n_x], Z[:, self.n_x :]
+        if self.n_x and k:
+            X = np.asarray(self.state_map(X), dtype=float).reshape(k, -1)
+        if self.input_map is not None and k:
+            U = np.asarray(self.input_map(U), dtype=float).reshape(k, -1)
+        return np.hstack([X, U])
+
+
+# --------------------------------------------------------------------------- needs
+@dataclass(frozen=True)
+class DataNeeds:
+    """What a method needs of its data, checked by :meth:`check` and :func:`require`.
+
+    - ``schemes``: the sampling schemes it accepts (None: any, as a worst-case model from
+      given bounds); a scheme is accepted when it is listed, or when ``independent`` /
+      ``exchangeable`` is asked for and the data's scheme has it.
+    - ``independent``: needs i.i.d. points (scenario and PAC statements).
+    - ``exchangeable``: needs exchangeable points (conformal statements).
+    - ``exact_states``: needs exact states and successors (every method of ddma today).
+    - ``states``: needs states at all (False for a method that learns from outputs only).
+    - ``why``: the source of the need, shown in the refusal.
+    """
+
+    schemes: tuple | None = None
+    independent: bool = False
+    exchangeable: bool = False
+    exact_states: bool = True
+    states: bool = True
+    why: str = ""
+
+    def check_sampling(self, sampling: Sampling | None) -> list[str]:
+        """Reasons the sampling record does not meet the needs (empty: it does)."""
+        s = Sampling() if sampling is None else sampling
+        out = []
+        listed = self.schemes is not None and s.scheme in self.schemes
+        if listed:
+            pass
+        elif self.independent and not s.independent:
+            out.append(f"needs independent identically distributed points, got {s.scheme!r}")
+        elif self.exchangeable and not s.exchangeable:
+            out.append(f"needs exchangeable points, got {s.scheme!r}")
+        elif (self.schemes is not None and not self.independent and not self.exchangeable
+              and s.scheme not in self.schemes):  # fmt: skip
+            out.append(f"needs data sampled as {list(self.schemes)}, got {s.scheme!r}")
+        if self.exact_states and not s.exact_states:
+            out.append("needs exact states, but the states are measured with noise")
+        return out
+
+    def check(self, data) -> list[str]:
+        """Reasons the data (a :class:`~ddma.core.TransitionData`) do not meet the needs."""
+        out = []
+        if self.states and not data.has_states:
+            out.append("needs states, but these are output-only data (measured outputs, no states)")
+        out.extend(self.check_sampling(data.sampling))
+        return out
+
+
+#: needs of a worst-case model built from given bounds: any true transitions, exact states
+#: (makdesi2024datadriven, Def. 3, Thm. 1, Prop. 8 assume only data from the map;
+#: makdesi2024online, Sec. 2; ddma reads this for every worst-case model from given bounds)
+ANY_TRUE_TRANSITIONS = DataNeeds(
+    why="a worst-case model from given bounds holds for any true transitions "
+    "(makdesi2024datadriven, Thm. 1; makdesi2024online, Sec. 2)"
+)
+
+#: needs of a scenario statement (confidence over the draw of the data): i.i.d. points
+#: (makdesi2024datadriven, Prop. 9; campi2008exact, Thm. 1)
+INDEPENDENT_DRAWS = DataNeeds(
+    independent=True,
+    why="a confidence level over the draw of the data needs i.i.d. samples "
+    "(makdesi2024datadriven, Prop. 9; campi2008exact, Thm. 1)",
+)
+
+
+def require(data, needs: DataNeeds) -> None:
+    """Raise ValueError, with the reasons and their source, when ``data`` do not meet
+    ``needs``."""
+    reasons = needs.check(data)
+    if reasons:
+        why = f" ({needs.why})" if needs.why else ""
+        raise ValueError("; ".join(reasons) + why)

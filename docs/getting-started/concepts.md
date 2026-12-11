@@ -167,9 +167,11 @@ own symbol is given in the last column.
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
 | $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.abstraction` |
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
-| $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | |
+| $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
-| $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext` |
+| $\mathcal{D} = \{(x_i, u_i, x_i^+)\}_{i=1}^K$ | data set of transitions | TAC 2024 ($\mathcal{D}$, pairs $(z, y)$) | `X`, `U`, `Xnext`; {class}`~ddma.core.TransitionData` |
+| $z_i \sim \mu$ i.i.d.; runs with $x_k^+ = x_{k+1}$ | how the data were drawn: independent points of one law $\mu$ (Prop. 9 uses i.i.d. pairs of such points), or trajectories (any true transitions serve a worst-case model) | TAC 2024, Prop. 9; ADHS 2024 (`makdesi2024online`), Sec. 2 | {class}`~ddma.core.Sampling` (`"iid"`, `"trajectory"`, ...), {class}`~ddma.core.DataNeeds`; {doc}`../guides/data` |
+| $\lambda \in \Lambda$ | unknown constants: one value for the whole data set, unlike $w$ ($\theta$ is taken by the disturbance width of Step 1) | | {class}`~ddma.core.UnknownConstants` (a slot, unused) |
 | $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `R` (K, n_r) (before M1.6: `Y`) |
 | $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `discretize(tau)` approximates the constant-signal labels of $T_\tau$ numerically |

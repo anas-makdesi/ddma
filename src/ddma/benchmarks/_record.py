@@ -427,10 +427,29 @@ class Benchmark:
     def sample_transitions(self, rng: np.random.Generator, n: int):
         """:meth:`sample_data` as a :class:`ddma.core.TransitionData` (roadmap M1.4): the same
         draw, the same arrays (``data.arrays()`` equals ``sample_data`` for the same ``rng``
-        state)."""
-        from ..core.data import TransitionData
+        state), with the record of how they were drawn (:class:`ddma.core.Sampling`,
+        scheme ``"iid"``; its source names the entry, its note the source's data law)."""
+        return self._draw(rng, n).with_sampling(self.data_sampling())
 
-        return TransitionData(*self.sample_data(rng, n))
+    def data_sampling(self):
+        """How :meth:`sample_data` draws, as a :class:`ddma.core.Sampling`, without drawing:
+        i.i.d. points (scheme ``"iid"``), the product law of the data sets (``X_data`` or
+        ``X``, ``U_data`` or ``U``; ``Z`` for a static map) and the disturbance's law, the
+        entry as source and the source's data law in the note. Raises NotImplementedError
+        where :meth:`sample_data` does."""
+        from ..core.maps import _pairs_record
+        from ..core.statespace import _iid_record
+
+        s = self._data_system()
+        if _is_static_map(s):
+            rec = _pairs_record(s, self.sets["Z"])
+        else:
+            rec = _iid_record(
+                s, self.sets.get("X_data", self.sets["X"]), self.sets.get("U_data", self.sets["U"])
+            )
+        law = self.setup.get("data_law")
+        note = f"source's data law of w: {law}" if law else ""
+        return rec.replace(source=f"benchmark {self.id}", note=note)
 
     def sample_data(self, rng: np.random.Generator, n: int):
         """Draw ``n`` transitions: uniform on the data domains and on W, as the source did where
@@ -444,6 +463,22 @@ class Benchmark:
         :meth:`ddma.core.DiscreteTimeSystem.sample_transitions` (with ``X_data``, ``U_data``
         when given) and :meth:`ddma.core.SetValuedMap.sample_pairs`.
         """
+        return self._draw(rng, n).arrays()
+
+    def _draw(self, rng: np.random.Generator, n: int):
+        """The draw of :meth:`sample_data` as a :class:`ddma.core.TransitionData`."""
+        s = self._data_system()
+        if _is_static_map(s):
+            return s.sample_pairs(rng, n, domain=self.sets["Z"])
+        return s.sample_transitions(
+            rng,
+            n,
+            states=self.sets.get("X_data", self.sets["X"]),
+            inputs=self.sets.get("U_data", self.sets["U"]),
+        )
+
+    def _data_system(self):
+        """The system that draws the data; raises NotImplementedError when it draws none."""
         s = self.system
         if getattr(s, "measurement_noise", None) is not None:
             raise NotImplementedError(
@@ -455,18 +490,9 @@ class Benchmark:
                 "sample_data needs a sampled-data model; continuous-time entries give the "
                 'vector field only (sampling period of the source in setup["tau"])'
             )
-        if _is_static_map(s):
-            data = s.sample_pairs(rng, n, domain=self.sets["Z"])
-        elif not hasattr(s, "sample_transitions"):
+        if not _is_static_map(s) and not hasattr(s, "sample_transitions"):
             raise NotImplementedError(
                 f"{type(s).__name__} does not produce data (no sample_transitions); the entry "
                 "needs a system with point dynamics or its own data"
             )
-        else:
-            data = s.sample_transitions(
-                rng,
-                n,
-                states=self.sets.get("X_data", self.sets["X"]),
-                inputs=self.sets.get("U_data", self.sets["U"]),
-            )
-        return data.arrays()
+        return s

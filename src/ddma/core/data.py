@@ -17,6 +17,11 @@ measurement noise :math:`v`; :math:`H` and :math:`v` are described by the system
 A record may hold measured outputs only (no states): no method of ddma learns from such data
 yet (roadmap M4), so :meth:`arrays` and :meth:`regression` refuse it instead of handing out
 outputs as states.
+How the transitions were drawn is the :class:`~ddma.core.Sampling` record (core change 9,
+:mod:`ddma.core.sampling`): i.i.d. points, runs of the system, points per cell, chosen points,
+or unknown. Trajectory data carry a run and a step index per row, incremental updates a batch
+index (:meth:`TransitionData.extend`), sampled continuous-time data optional time stamps, and
+:meth:`TransitionData.transform` moves the data to new coordinates with the forward map only.
 The record design is new (no source); the regression data :math:`(z_i, r_i)` are the data
 :math:`D'` of TAC 2024, Sec. III, and thesis Sec. 4.4 (written there :math:`(x_k, u_k, y_k)`).
 """
@@ -30,6 +35,15 @@ import numpy as np
 from .._deprecation import renamed_keywords
 
 __all__ = ["TransitionData", "as_transition_arrays"]
+
+_INDEX_FIELDS = ("run", "step", "batch")
+
+
+def _plain_sampling() -> dict:
+    """The plain form of ``Sampling()``: data with this record store no sampling key."""
+    from .sampling import Sampling
+
+    return Sampling().to_dict()
 
 
 def _matrix(a, name: str) -> Optional[np.ndarray]:
@@ -50,6 +64,35 @@ def _matrix(a, name: str) -> Optional[np.ndarray]:
     return m
 
 
+def _index(a, name: str, n: int) -> Optional[np.ndarray]:
+    """A read-only (N,) integer copy of ``a``, or None."""
+    if a is None:
+        return None
+    v = np.asarray(a)
+    if v.ndim == 0:
+        v = np.full(n, v)
+    if v.shape != (n,):
+        raise ValueError(f"{name} must have one entry per transition ({n}), got shape {v.shape}")
+    if v.size and not np.all(np.equal(np.mod(v, 1), 0)):
+        raise ValueError(f"{name} must hold integers")
+    v = v.astype(np.int64)
+    v.setflags(write=False)
+    return v
+
+
+def _times(a, n: int) -> Optional[np.ndarray]:
+    if a is None:
+        return None
+    t = np.asarray(a, dtype=float).reshape(-1)
+    if t.shape != (n,):
+        raise ValueError(f"times must have one entry per transition ({n}), got {t.shape}")
+    if not np.all(np.isfinite(t)):
+        raise ValueError("times must be finite")
+    t = t.copy()
+    t.setflags(write=False)
+    return t
+
+
 class TransitionData:
     """Transitions :math:`(x_i, u_i, x_i^+)` with optional measured outputs (roadmap M1.4).
 
@@ -62,16 +105,28 @@ class TransitionData:
         width.
     outputs : optional (N, n_y) array of measured outputs of the states.
     successor_outputs : optional (N, n_y) array of measured outputs of the successors.
+    sampling : optional :class:`~ddma.core.Sampling`, how the transitions were drawn
+        (default: ``Sampling()``, scheme ``"unknown"``, which only worst-case statements
+        accept).
+    run, step : optional (N,) integers: the run (trajectory) and the time step of each row.
+        Given together. Two rows of one run with steps k and k + 1 must satisfy
+        :math:`x_k^+ = x_{k+1}` exactly (ADHS 2024, Sec. 2), which is checked.
+    batch : optional (N,) integers: the update batch each row arrived in
+        (:meth:`extend`, :meth:`since`).
+    times : optional (N,) time stamps :math:`t_i` of the states (sampled continuous-time
+        data; the successor is at :math:`t_i + \\tau`, ``sampling.period``).
 
     A 1-D array is read as N scalars (one column), unlike the plain-array functions, which
     read a 1-D array as one row. ``n_x`` may be 0 (a static map: ``inputs`` holds its
     argument and ``successors`` its values, of any width, as in
     :meth:`ddma.benchmarks.Benchmark.sample_data`). Output-only data (no states) needs both
     ``outputs`` and ``successor_outputs``. The arrays are read-only copies. Two records are
-    equal when all their arrays are equal.
+    equal when all their arrays (index arrays included) are equal; the sampling record
+    describes the draw and is not compared.
     """
 
-    __slots__ = ("states", "inputs", "successors", "outputs", "successor_outputs")
+    __slots__ = ("states", "inputs", "successors", "outputs", "successor_outputs",
+                 "sampling", "run", "step", "batch", "times")  # fmt: skip
 
     def __init__(
         self,
@@ -81,7 +136,14 @@ class TransitionData:
         *,
         outputs=None,
         successor_outputs=None,
+        sampling=None,
+        run=None,
+        step=None,
+        batch=None,
+        times=None,
     ):
+        from .sampling import Sampling
+
         if inputs is None:
             raise ValueError("inputs are required (an (N, 0) array when there are none)")
         u = _matrix(inputs, "inputs")
@@ -116,15 +178,54 @@ class TransitionData:
             ("successor_outputs", yn),
         ):
             object.__setattr__(self, name, a)
+        if sampling is None:
+            sampling = Sampling()
+        elif not isinstance(sampling, Sampling):
+            raise TypeError("sampling must be a ddma.core.Sampling")
+        if (run is None) != (step is None):
+            raise ValueError("give run and step together (trajectory data), or neither")
+        r, k = _index(run, "run", n), _index(step, "step", n)
+        object.__setattr__(self, "sampling", sampling)
+        object.__setattr__(self, "run", r)
+        object.__setattr__(self, "step", k)
+        object.__setattr__(self, "batch", _index(batch, "batch", n))
+        object.__setattr__(self, "times", _times(times, n))
+        if r is not None:
+            self._check_runs()
+
+    def _check_runs(self):
+        """Rows (r, k) and (r, k + 1) must chain: successor of the first = state of the
+        second; no (run, step) pair twice."""
+        order = np.lexsort((self.step, self.run))
+        r, k = self.run[order], self.step[order]
+        same = r[1:] == r[:-1]
+        if np.any(same & (k[1:] == k[:-1])):
+            raise ValueError("a (run, step) pair appears twice")
+        if self.states is None:
+            return
+        nxt = same & (k[1:] == k[:-1] + 1)
+        if np.any(nxt):
+            a, b = order[:-1][nxt], order[1:][nxt]
+            if not np.array_equal(self.successors[a], self.states[b]):
+                raise ValueError(
+                    "trajectory rows do not chain: the successor of step k of a run must "
+                    "equal the state of step k + 1 (x_k^+ = x_{k+1})"
+                )
 
     def __setattr__(self, name, value):
         raise AttributeError("TransitionData is immutable")
 
+    def _kwargs(self) -> dict:
+        """Every field, as keywords of the constructor."""
+        return {f: getattr(self, f) for f in self.__slots__}
+
+    def _with(self, **changes) -> TransitionData:
+        kw = self._kwargs()
+        kw.update(changes)
+        return TransitionData(**kw)
+
     def __reduce__(self):
-        return (
-            _rebuild,
-            (self.states, self.inputs, self.successors, self.outputs, self.successor_outputs),
-        )
+        return (_rebuild, (self._kwargs(),))
 
     # ------------------------------------------------------------------ sizes
     def __len__(self) -> int:
@@ -215,7 +316,15 @@ class TransitionData:
 
     # ------------------------------------------------------------------ combining
     def select(self, idx) -> TransitionData:
-        """The transitions with indices (or boolean mask) ``idx``, in that order."""
+        """The transitions with indices (or boolean mask) ``idx``, in that order.
+
+        The sampling record is kept: a subset of i.i.d. data whose indices and size are
+        fixed independently of the data (the first n rows, a random subset) is i.i.d.
+        [elementary, ddma]; a subset chosen from the values (e.g. the successors) is not an
+        i.i.d. sample of :math:`\\mu`, and the caller must then give a new record
+        (``select(idx).with_sampling(...)``). Run, step, batch and time indices follow
+        the rows.
+        """
         idx = np.asarray(idx)
         if idx.dtype == bool:
             if idx.shape != (len(self),):
@@ -230,38 +339,190 @@ class TransitionData:
         def pick(a):
             return None if a is None else a[idx]
 
-        return TransitionData(
-            pick(self.states),
-            pick(self.inputs),
-            pick(self.successors),
-            outputs=pick(self.outputs),
-            successor_outputs=pick(self.successor_outputs),
-        )
+        kw = {f: pick(getattr(self, f)) for f in self.__slots__ if f != "sampling"}
+        return TransitionData(**kw, sampling=self.sampling)
+
+    def with_sampling(self, sampling) -> TransitionData:
+        """The same transitions with another :class:`~ddma.core.Sampling` record."""
+        return self._with(sampling=sampling)
 
     @classmethod
-    def concatenate(cls, *parts: TransitionData) -> TransitionData:
-        """All transitions of ``parts`` in order. Every part must hold the same fields."""
+    def concatenate(cls, *parts: TransitionData, sampling=None) -> TransitionData:
+        """All transitions of ``parts`` in order. Every part must hold the same fields.
+
+        ``sampling`` is the record of the whole; by default it is ``"unknown"``, because
+        ddma cannot tell whether the parts are independent draws of one law (the same
+        part given twice is not). Runs are renumbered part by part (the runs of a later
+        part come after those of the earlier ones); rows of a part without run indices
+        become runs of one step each when another part has runs. Batch and time indices
+        are kept as they are and must be stored in all parts or none.
+        """
+        from .sampling import Sampling
+
         if not parts:
             raise ValueError("give at least one TransitionData")
-        fields = ("states", "inputs", "successors", "outputs", "successor_outputs")
+        if any(p.run is not None for p in parts):
+            fixed, offset = [], 0
+            for p in parts:
+                if p.run is None:  # every row a run of one step (a true transition)
+                    run, step = np.arange(len(p)), np.zeros(len(p), dtype=np.int64)
+                else:
+                    _, run = np.unique(p.run, return_inverse=True)
+                    step = p.step
+                fixed.append(p._with(run=run + offset, step=step))
+                offset += int(run.max()) + 1 if len(p) else 0
+            parts = tuple(fixed)
+        fields = [f for f in cls.__slots__ if f != "sampling"]
         out = {}
         for f in fields:
             arrays = [getattr(p, f) for p in parts]
             if any(a is None for a in arrays) and not all(a is None for a in arrays):
                 raise ValueError(f"{f} is stored in some parts but not in others")
-            out[f] = None if arrays[0] is None else np.vstack(arrays)
+            if arrays[0] is None:
+                out[f] = None
+            elif arrays[0].ndim == 1:
+                out[f] = np.concatenate(arrays)
+            else:
+                out[f] = np.vstack(arrays)
+        if sampling is None:
+            sampling = Sampling(note="concatenated parts")
+        return cls(**out, sampling=sampling)
+
+    # ------------------------------------------------------------------ trajectories
+    @classmethod
+    def from_trajectories(cls, trajectories, *, sampling=None, times=None) -> TransitionData:
+        """Transitions of runs of a system: ``trajectories`` is a sequence of pairs
+        ``(states, inputs)``, ``states`` (T + 1, n_x) and ``inputs`` (T, n_u) for each run.
+
+        Row ``(r, k)`` is the transition :math:`(x_k, u_k, x_{k+1})` of run ``r``, so the
+        data satisfy :math:`x_k^+ = x_{k+1}` (ADHS 2024, Sec. 2). ``sampling`` defaults to
+        the scheme ``"trajectory"``. ``times``: optional sequence of (T + 1,) time stamps
+        per run (the last stamp, of the final state, is not stored).
+        """
+        from .sampling import Sampling
+
+        X, U, Xn, R, K, Tm = [], [], [], [], [], []
+        for r, (xs, us) in enumerate(trajectories):
+            xs = np.asarray(xs, dtype=float)
+            xs = xs.reshape(-1, 1) if xs.ndim == 1 else xs
+            T = xs.shape[0] - 1
+            if T < 0:
+                raise ValueError(f"run {r} has no state")
+            us = np.asarray(us, dtype=float)
+            us = us.reshape(T, us.size // T if T else (us.shape[-1] if us.ndim == 2 else 0))
+            X.append(xs[:-1])
+            Xn.append(xs[1:])
+            U.append(us)
+            R.append(np.full(T, r))
+            K.append(np.arange(T))
+            if times is not None:
+                t = np.asarray(times[r], dtype=float).reshape(-1)
+                if t.shape != (T + 1,):
+                    raise ValueError(f"run {r} needs {T + 1} time stamps")
+                Tm.append(t[:-1])
+        if not X:
+            raise ValueError("give at least one trajectory")
+        if sampling is None:
+            sampling = Sampling("trajectory")
         return cls(
-            out["states"],
-            out["inputs"],
-            out["successors"],
-            outputs=out["outputs"],
-            successor_outputs=out["successor_outputs"],
+            np.vstack(X),
+            np.vstack(U),
+            np.vstack(Xn),
+            sampling=sampling,
+            run=np.concatenate(R),
+            step=np.concatenate(K),
+            times=None if times is None else np.concatenate(Tm),
         )
+
+    @property
+    def is_trajectory_data(self) -> bool:
+        """Whether rows carry run and step indices."""
+        return self.run is not None
+
+    def runs(self):
+        """The runs as ``{r: TransitionData}``, each sorted by step (trajectory data only)."""
+        if self.run is None:
+            raise ValueError("these transitions carry no run indices")
+        out = {}
+        for r in np.unique(self.run):
+            rows = np.flatnonzero(self.run == r)
+            out[int(r)] = self.select(rows[np.argsort(self.step[rows], kind="stable")])
+        return out
+
+    # ------------------------------------------------------------------ updates
+    def extend(self, more: TransitionData, sampling=None) -> TransitionData:
+        """These transitions followed by ``more``, a new update batch (incremental data).
+
+        Rows of ``self`` without batch indices become batch 0; the rows of ``more`` get the
+        next batch number. Trajectory runs of ``more`` are renumbered after those of
+        ``self``. ``sampling`` is the record of the whole. By default (a rule of ddma) two
+        trajectory data sets give trajectory data (every row is still a step of a true
+        run; laws are dropped), and anything else gives ``"unknown"``: ddma cannot tell
+        whether two parts are independent draws of one law (``d.extend(d)`` is not), so
+        whoever knows passes ``sampling=``.
+        """
+        from .sampling import Sampling
+
+        if not isinstance(more, TransitionData):
+            raise TypeError("extend takes a TransitionData")
+        b0 = self.batch if self.batch is not None else np.zeros(len(self), dtype=np.int64)
+        start = int(b0.max()) + 1 if len(self) else 0
+        b1 = more.batch - (more.batch.min() if len(more) else 0) + start \
+            if more.batch is not None else np.full(len(more), start)  # fmt: skip
+        a, b = self._with(batch=b0), more._with(batch=b1)
+        if sampling is None:
+            if self.sampling.scheme == more.sampling.scheme == "trajectory":
+                sampling = Sampling("trajectory", note="extended trajectory data")
+            else:
+                sampling = Sampling(note="extended with a batch; draw not known to be i.i.d.")
+        return TransitionData.concatenate(a, b, sampling=sampling)
+
+    def since(self, batch: int) -> TransitionData:
+        """The rows of update batches ``>= batch`` (what a model that saw the earlier
+        batches still has to learn; e.g. ``BoundedDerivativeModel.update``)."""
+        if self.batch is None:
+            raise ValueError("these transitions carry no batch indices")
+        return self.select(self.batch >= int(batch))
+
+    # ------------------------------------------------------------------ frames
+    def transform(self, state_map: Callable, input_map: Optional[Callable] = None, *,
+                  name: str = "Phi") -> TransitionData:  # fmt: skip
+        """The data in new coordinates: :math:`(\\Phi(x_i), \\Psi(u_i), \\Phi(x_i^+))`.
+
+        ``state_map`` :math:`\\Phi` and ``input_map`` :math:`\\Psi` (None: the identity)
+        are vectorized on rows, and must be bijections (measurable with measurable inverses
+        for the image law). Only forward evaluations at the data points are needed; the
+        transformed data are transitions of the system written in the new coordinates
+        [elementary]. Measured outputs are
+        kept as they are (a change of state coordinates does not change what was measured).
+        The sampling record gets the image law and the frame name
+        (:meth:`ddma.core.Sampling.transformed`). The assumptions of a method (monotone,
+        Jacobian bounds, ...) are statements in one frame and must hold, or be re-derived,
+        in the new one; relations and guarantees under a coordinate change are new work
+        (theory register R-0050, new).
+        """
+        if self.states is None:
+            raise ValueError("output-only data have no states to transform")
+        n = len(self)
+        n_x = self.n_x
+
+        if n_x and n:  # one evaluation of Phi, so that rows of a run still chain exactly
+            both = np.asarray(state_map(np.vstack([self.states, self.successors])), float)
+            both = both.reshape(2 * n, -1)
+            X, Xn = both[:n], both[n:]
+        else:
+            X, Xn = self.states, self.successors
+        U = self.inputs if input_map is None or n == 0 else np.asarray(
+            input_map(self.inputs), dtype=float).reshape(n, -1)  # fmt: skip
+        sampling = self.sampling.transformed(state_map, input_map, name, n_x)
+        return self._with(states=X, inputs=U, successors=Xn, sampling=sampling)
 
     # ------------------------------------------------------------------ records
     def to_dict(self) -> dict:
         """Plain fields (lists of rows, None for absent fields), as the MATLAB struct of
-        ``ddma.transition_data`` holds them (absent fields there are empty)."""
+        ``ddma.transition_data`` holds them (absent fields there are empty). Run, step,
+        batch and time indices and the sampling record are added only when present (the
+        MATLAB struct does not hold them yet)."""
 
         def rows(a):
             return None if a is None else a.tolist()
@@ -277,11 +538,18 @@ class TransitionData:
             "successors": rows(self.successors),
             "outputs": rows(self.outputs),
             "successor_outputs": rows(self.successor_outputs),
-        }
+            **{f: getattr(self, f).tolist() for f in (*_INDEX_FIELDS, "times")
+               if getattr(self, f) is not None},
+            **({} if self.sampling.to_dict() == _plain_sampling()
+               else {"sampling": self.sampling.to_dict()}),
+        }  # fmt: skip
 
     @classmethod
     def from_dict(cls, d: dict) -> TransitionData:
-        """Inverse of :meth:`to_dict`."""
+        """Inverse of :meth:`to_dict` (the sampling record through
+        :meth:`ddma.core.Sampling.from_dict`, which keeps the plain fields only)."""
+        from .sampling import Sampling
+
         n_u = int(d.get("n_u", 0))
         n = int(d["n"])
 
@@ -300,12 +568,16 @@ class TransitionData:
             arr("successors", d.get("n_x")),
             outputs=arr("outputs", d.get("n_y")),
             successor_outputs=arr("successor_outputs", d.get("n_y")),
+            sampling=None if d.get("sampling") is None else Sampling.from_dict(d["sampling"]),
+            **{f: d.get(f) for f in (*_INDEX_FIELDS, "times")},
         )
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, TransitionData):
             return NotImplemented
         for f in self.__slots__:
+            if f == "sampling":
+                continue
             a, b = getattr(self, f), getattr(other, f)
             if (a is None) != (b is None):
                 return False
@@ -318,24 +590,35 @@ class TransitionData:
     def __repr__(self) -> str:
         kind = "exact states" if self.has_states else "outputs only"
         y = f", n_y={self.n_y}" if self.has_outputs else ""
-        return f"TransitionData(N={len(self)}, n_x={self.n_x}, n_u={self.n_u}{y}, {kind})"
+        more = "" if self.sampling.scheme == "unknown" else f", {self.sampling.scheme}"
+        if self.run is not None:
+            more += f", {len(np.unique(self.run))} runs"
+        if self.batch is not None:
+            more += f", {len(np.unique(self.batch))} batches"
+        return (f"TransitionData(N={len(self)}, n_x={self.n_x}, n_u={self.n_u}{y}, "
+                f"{kind}{more})")  # fmt: skip
 
 
-def _rebuild(states, inputs, successors, outputs, successor_outputs):
-    return TransitionData(
-        states, inputs, successors, outputs=outputs, successor_outputs=successor_outputs
-    )
+def _rebuild(kwargs):
+    return TransitionData(**kwargs)
 
 
-def as_transition_arrays(X, U=None, Xnext=None):
+def as_transition_arrays(X, U=None, Xnext=None, needs=None):
     """``(X, U, Xnext)`` from a :class:`TransitionData` or from the three arrays themselves.
 
     The entry point of functions that take transitions: pass either a record as ``X`` (and
-    nothing for ``U``, ``Xnext``) or three arrays, which are returned unchanged.
+    nothing for ``U``, ``Xnext``) or three arrays, which are returned unchanged. With a
+    record, ``needs`` (a :class:`~ddma.core.DataNeeds`; default
+    :data:`~ddma.core.sampling.ANY_TRUE_TRANSITIONS`, exact states drawn in any way) is
+    checked first (:func:`ddma.core.require`). Plain arrays carry no sampling record, so
+    nothing is checked for them.
     """
     if isinstance(X, TransitionData):
         if U is not None or Xnext is not None:
             raise ValueError("pass a TransitionData alone, without U and Xnext")
+        from .sampling import ANY_TRUE_TRANSITIONS, require
+
+        require(X, ANY_TRUE_TRANSITIONS if needs is None else needs)
         return X.arrays()
     if U is None or Xnext is None:
         raise ValueError("pass X, U and Xnext, or a TransitionData")

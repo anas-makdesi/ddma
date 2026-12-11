@@ -90,6 +90,7 @@ guides/parity
 guides/benchmarks
 guides/comparison
 guides/composition
+guides/data
 guides/envelopes
 guides/games
 guides/monitor
