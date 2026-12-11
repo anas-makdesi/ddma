@@ -4,16 +4,21 @@ Every data-driven statement in ddma rests on two things: the transitions themsel
 (:class:`~ddma.core.TransitionData`) and how they were drawn. This module records the
 second part, :class:`Sampling`, and what a method needs of it, :class:`DataNeeds`:
 
-- a worst-case model built from given bounds (a simulating map, TAC 2024, Thm. 1 and
-  Prop. 3) holds for *any* data set of true transitions, however the points were chosen:
-  independent draws, a recorded run of the real system with :math:`x_k^+ = x_{k+1}`, or
-  points chosen by hand (Makdesi, Girard and Fribourg, ADHS 2024, Sec. 2:
-  "our approach does not require the use of independent samples");
+- a worst-case model built from given bounds holds for *any* data set of true
+  transitions, however the points were chosen: TAC 2024, Def. 3, Thm. 1 and Prop. 8 assume
+  only that every data point comes from the map, and Makdesi, Girard and Fribourg, ADHS
+  2024, Sec. 2, say of their method that it "does not require the use of independent
+  samples" (recorded runs with :math:`x_k^+ = x_{k+1}`); ddma reads this for every
+  worst-case model from given bounds;
 - an estimate with a confidence level :math:`1 - \\beta` needs independent, identically
-  distributed points (TAC 2024, Prop. 9, from Campi and Garatti 2008, Thm. 1), and a
-  statement about a fresh sample is about the law :math:`\\mu` the points were drawn from;
-- the scenario growth bounds of Kazemi et al. 2024 (Alg. 1) draw i.i.d. points separately
-  in each cell, with a uniform law on the cell times :math:`W`;
+  distributed samples: TAC 2024, Prop. 9 assumes the quadruples
+  :math:`(z_k, y_k, z'_k, y'_k)` are i.i.d. (from i.i.d. points, pairs formed from
+  disjoint rows), from Campi and Garatti 2008, Thm. 1, and its violation level is about a
+  fresh sample from the same law;
+- the scenario growth bounds of Kazemi et al. 2024 (Alg. 1) draw, for each pair of a state
+  cell and an input point, N i.i.d. points uniformly on the cell times :math:`W` (the input
+  fixed); the confidence is split over the pairs, so no independence across pairs is
+  assumed;
 - conformal statements need only exchangeable data (Shafer and Vovk 2008, Sec. 3 and
   App. A), which i.i.d. data are.
 
@@ -32,8 +37,8 @@ Room left on purpose (requirements accepted by Anas on 2026-12-11, memory
 - measurement noise :math:`v` on the data: ``measured`` names the fields read through the
   noise (outputs today; noisy states later), ``measurement_noise`` its support and law;
 - coordinate changes: :meth:`Sampling.transformed` records the image law
-  :math:`\\mu \\circ \\Phi^{-1}` and only needs the forward map (theory register R-0050,
-  Sec. 7, new);
+  :math:`\\mu \\circ (\\Phi \\times \\Psi)^{-1}` and only needs the forward maps (theory
+  register R-0050, Sec. 7, an elementary step in a new register entry);
 - sampled continuous-time systems: ``period`` is the sampling period :math:`\\tau`;
 - distances: nothing here measures a distance, so a later metric object plugs in freely.
 """
@@ -139,8 +144,8 @@ register_sampling_scheme(
     "per_cell",
     independent=False,
     exchangeable=False,
-    description="independent points drawn separately in each cell, each cell with its own "
-    "law (the points of one cell are i.i.d.; the data set as a whole is not one i.i.d. draw)",
+    description="points drawn separately for each cell (and input point), i.i.d. within a "
+    "cell, each cell with its own law; the data set as a whole is not one i.i.d. draw",
     source="kazemi2024datadriven, Alg. 1",
 )
 register_sampling_scheme(
@@ -227,9 +232,10 @@ class ProductLaw:
 @dataclass(frozen=True, eq=False)
 class ImageLaw:
     """The image law :math:`\\mu \\circ \\Phi^{-1}` of ``base`` under the map ``forward``
-    (a vectorized function on rows): draw from ``base``, then apply ``forward``. Only the
-    forward map is needed (R-0050, Sec. 7). A uniform law stays uniform under an affine
-    bijection only."""
+    (a vectorized function on rows; for data, :math:`\\Phi \\times \\Psi` on
+    :math:`z = (x, u)`): draw from ``base``, then apply ``forward``. Only the forward map
+    is needed (R-0050, Sec. 7). A uniform law stays uniform under an affine bijection
+    (constant Jacobian determinant); under a nonlinear map it is in general not uniform."""
 
     base: Any
     forward: Callable
@@ -250,8 +256,10 @@ class ImageLaw:
 class UnknownConstants:
     """Unknown constants :math:`\\lambda \\in \\Lambda` that took one value for the whole
     data set (a mass, a friction coefficient), unlike a disturbance :math:`w`, which takes a
-    new value at every transition. A method that treats :math:`\\lambda` as a disturbance is
-    sound but may be conservative; a Bayesian or set-membership method can learn it.
+    new value at every transition. Treating :math:`\\lambda` as a disturbance with support
+    :math:`\\Lambda` is sound for worst-case models from given bounds (but may be
+    conservative); a bound estimated from data covers only the value :math:`\\lambda` took
+    in the data [elementary, ddma]. A Bayesian or set-membership method can learn it.
 
     ``support`` is the set :math:`\\Lambda`, ``prior`` an optional law on it (for Bayesian
     statements), ``names`` labels of its coordinates. No method of ddma uses it yet.
@@ -371,9 +379,12 @@ class Sampling:
         """The record of the data in new coordinates :math:`\\xi = \\Phi(x)`,
         :math:`\\upsilon = \\Psi(u)` (``input_map`` None: :math:`\\Psi` the identity).
 
+        :math:`\\Phi` and :math:`\\Psi` are bijections, measurable with measurable inverses
+        (R-0050, Def. 1 and Sec. 7; for a map that is not injective the data are
+        transitions of the image system only under fibre consistency, R-0050 Sec. 3.2).
         The law of :math:`z` becomes the image law :math:`\\mu \\circ (\\Phi \\times
         \\Psi)^{-1}` (R-0050, Sec. 7, item 3: a statement about events of a fresh sample
-        holds verbatim for the image law, **new**; every step that turns probability into
+        holds verbatim for the image law, elementary; every step that turns probability into
         geometry, e.g. a uniform density on a cell, must be redone in the new frame). The
         laws of initial states (``"x0"``) and inputs (``"u"``) are mapped the same way;
         other laws are dropped (a note says so). Refused when the states are measured with
@@ -506,17 +517,18 @@ class DataNeeds:
 
 
 #: needs of a worst-case model built from given bounds: any true transitions, exact states
-#: (makdesi2024online, Sec. 2; makdesi2024datadriven, Thm. 1 and Prop. 3)
+#: (makdesi2024datadriven, Def. 3, Thm. 1, Prop. 8 assume only data from the map;
+#: makdesi2024online, Sec. 2; ddma reads this for every worst-case model from given bounds)
 ANY_TRUE_TRANSITIONS = DataNeeds(
     why="a worst-case model from given bounds holds for any true transitions "
-    "(makdesi2024online, Sec. 2)"
+    "(makdesi2024datadriven, Thm. 1; makdesi2024online, Sec. 2)"
 )
 
 #: needs of a scenario statement (confidence over the draw of the data): i.i.d. points
 #: (makdesi2024datadriven, Prop. 9; campi2008exact, Thm. 1)
 INDEPENDENT_DRAWS = DataNeeds(
     independent=True,
-    why="a confidence level over the draw of the data needs i.i.d. points "
+    why="a confidence level over the draw of the data needs i.i.d. samples "
     "(makdesi2024datadriven, Prop. 9; campi2008exact, Thm. 1)",
 )
 

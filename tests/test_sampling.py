@@ -263,10 +263,10 @@ def test_extend_since_and_sampling_rule():
     ab = a.extend(b)
     assert len(ab) == 15 and ab.batch.tolist() == [0] * 10 + [1] * 5
     assert len(ab.since(1)) == 5 and np.array_equal(ab.since(1).states, b.states)
-    # draws of one system record different law objects: ddma cannot tell they are one law
+    # ddma cannot tell that two parts are independent draws of one law: unknown by default
     assert ab.sampling.scheme == "unknown"
-    same = a.extend(b.with_sampling(a.sampling))
-    assert same.sampling is a.sampling
+    assert a.extend(a).sampling.scheme == "unknown"  # repeated rows are not i.i.d.
+    assert a.extend(b, sampling=a.sampling).sampling is a.sampling
     abc = ab.extend(b)
     assert abc.batch.max() == 2
     with pytest.raises(ValueError, match="batch"):
@@ -275,8 +275,10 @@ def test_extend_since_and_sampling_rule():
         a.extend((1, 2, 3))
     t1 = sys_.sample_trajectories(rng, 2, 3)
     t2 = sys_.sample_trajectories(rng, 2, 3)
-    t12 = t1.extend(t2, sampling=Sampling("trajectory"))
+    t12 = t1.extend(t2)
     assert sorted(t12.runs()) == [0, 1, 2, 3] and t12.sampling.scheme == "trajectory"
+    with pytest.raises(ValueError, match="run"):
+        t1.extend(a)  # trajectory rows and plain rows do not mix (no run index)
 
 
 def test_concatenate_defaults_to_unknown_sampling():

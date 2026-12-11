@@ -12,19 +12,23 @@ The same transitions can support very different statements depending on how they
 collected:
 
 - A **worst-case model built from given bounds** (a simulating map, `makdesi2024datadriven`,
-  Def. 3, Thm. 1; the bounded-derivative models, Sec. III-C) holds for *any* set of true
-  transitions. Anas's ADHS 2024 paper says it in words (`makdesi2024online`, Sec. 2): the
-  data may be independent samples, "however, our approach does not require the use of
+  Def. 3, Thm. 1; the bounded-derivative models, Sec. III-C, Prop. 8) holds for *any* set
+  of true transitions: these results assume only that every data point comes from the map.
+  Anas's ADHS 2024 paper says it in words for its method (`makdesi2024online`, Sec. 2),
+  and ddma reads it for every worst-case model from given bounds: the data may be
+  independent samples, "however, our approach does not require the use of
   independent samples. Instead, we can collect the data by recording the evolution of the
   true system over a given period. In that case, we would have $x'_k = x_{k+1}$."
 - An **estimate with a confidence level** $1 - \beta$ (the Jacobian and disturbance bounds of
   `makdesi2024datadriven`, Prop. 9, and the other scenario statements of ddma) rests on the
   scenario theorem of Campi and Garatti (`campi2008exact`, Thm. 1), which assumes
-  independent, identically distributed (i.i.d.) points. Its violation level is about a
-  fresh sample from the **same law** $\mu$ the data came from.
-- The **scenario growth bounds** of Kazemi et al. (`kazemi2024datadriven`, Alg. 1) draw
-  i.i.d. points separately in every cell, uniformly on the cell times $W$; the points of one
-  cell are i.i.d., the whole data set is not one i.i.d. draw.
+  independent, identically distributed (i.i.d.) samples. In Prop. 9 the samples are the
+  quadruples $(z_k, y_k, z'_k, y'_k)$, pairs formed from disjoint rows of i.i.d. points
+  $z_i \sim \mu$; its violation level is about a fresh sample from the **same law**.
+- The **scenario growth bounds** of Kazemi et al. (`kazemi2024datadriven`, Alg. 1) draw, for
+  each pair of a state cell and an input point, $N$ i.i.d. points uniformly on the cell
+  times $W$ with the input fixed; the confidence is split over the pairs (union bound), so
+  no independence across pairs is assumed. The whole data set is not one i.i.d. draw.
 - **Conformal** statements need less than i.i.d.: exchangeable data, whose joint law does not
   change when the points are permuted (`shafer2008tutorial`, Sec. 3 and App. A). No ddma
   method uses this yet; the record has room for it.
@@ -39,7 +43,7 @@ without complaint.
 |---|---|---|
 | how the data were drawn | {class}`~ddma.core.Sampling` | the scheme, the laws, how $w$ was drawn, which fields are measured through the noise $v$, unknown constants, the sampling period $\tau$, the coordinate frames applied, the source |
 | kinds of sampling | {func}`~ddma.core.register_sampling_scheme`, {func}`~ddma.core.sampling_schemes` | an open registry, like the relation kinds: `unknown`, `iid`, `per_cell`, `trajectory`, `exchangeable`, `designed`; each says whether its points are independent, exchangeable, random |
-| laws | {class}`~ddma.core.SetLaw`, {class}`~ddma.core.ProductLaw`, {class}`~ddma.core.ImageLaw` | the law of the points a set draws, independent parts, the image law $\mu \circ \Phi^{-1}$ |
+| laws | {class}`~ddma.core.SetLaw`, {class}`~ddma.core.ProductLaw`, {class}`~ddma.core.ImageLaw` | the law of the points a set draws, independent parts, the image law under a map ($\mu \circ (\Phi \times \Psi)^{-1}$ for data) |
 | unknown constants | {class}`~ddma.core.UnknownConstants` | $\lambda \in \Lambda$, one value for the whole data set (a slot; no method uses it yet) |
 | what a method needs | {class}`~ddma.core.DataNeeds`, {data}`~ddma.core.ANY_TRUE_TRANSITIONS`, {data}`~ddma.core.INDEPENDENT_DRAWS`, {func}`~ddma.core.require` | the schemes it accepts, or "independent" / "exchangeable"; exact states; states at all |
 | the data | {class}`~ddma.core.TransitionData` (extended) | `sampling`; `run` and `step` per row (trajectories, chaining checked); `batch` per row (update batches); `times` (time stamps) |
@@ -48,7 +52,7 @@ without complaint.
 
 | need | accepted | source |
 |---|---|---|
-| {data}`~ddma.core.ANY_TRUE_TRANSITIONS` (worst-case models from given bounds) | every scheme, exact states | `makdesi2024online`, Sec. 2; `makdesi2024datadriven`, Thm. 1 |
+| {data}`~ddma.core.ANY_TRUE_TRANSITIONS` (worst-case models from given bounds) | every scheme, exact states | `makdesi2024datadriven`, Def. 3, Thm. 1, Prop. 8; `makdesi2024online`, Sec. 2 |
 | {data}`~ddma.core.INDEPENDENT_DRAWS` (a confidence level over the draw) | `iid` only | `makdesi2024datadriven`, Prop. 9; `campi2008exact`, Thm. 1 |
 | exchangeable (`DataNeeds(exchangeable=True)`, for conformal statements later) | `iid`, `exchangeable` | `shafer2008tutorial`, Sec. 3 |
 
@@ -88,23 +92,29 @@ the rows $(x_k, u_k, x_{k+1})$ of runs, and the constructor checks that two rows
 with consecutive steps chain exactly (`makdesi2024online`, Sec. 2). {meth}`extend
 <ddma.core.TransitionData.extend>` appends an update batch (numbered rows, runs renumbered),
 and {meth}`since <ddma.core.TransitionData.since>` gives the rows a model has not seen yet:
-for the simulating maps the map of the union of two data sets is the intersection of their
-maps (`makdesi2024datadriven`, Prop. 3), which is what `BoundedDerivativeModel.update` does
-with one batch at a time. When two parts are combined, ddma keeps the sampling record only
-if both were drawn with the very same law objects (two draws of one generator are
-independent draws of one law); otherwise the combined record is `unknown` (a rule of ddma,
-conservative: `concatenate(d, d)` is not an i.i.d. sample).
+for the minimal simulating map the map of the union of two data sets is the intersection of
+their maps (`makdesi2024datadriven`, Prop. 3), the paper states the same for the
+partitioned map (Sec. II-C, after Thm. 2), and it carries over to the bounded-derivative
+maps of Prop. 8 because their transform acts on each point separately (elementary; the
+docstring of `BoundedDerivativeModel.update`, which learns one batch at a time). When two
+parts are combined, ddma cannot tell whether they are independent draws of one law
+(`d.extend(d)` is not), so the combined record is `unknown` unless the caller passes one;
+two trajectory data sets stay trajectory data (every row is still a step of a true run). A
+rule of ddma, conservative.
 
 ### Coordinate changes
 
 {meth}`TransitionData.transform <ddma.core.TransitionData.transform>` gives
-$(\Phi(x_i), \Psi(u_i), \Phi(x_i^+))$: transitions of the transformed system, from forward
-evaluations at the data points only (theory register R-0050, Prop. 6, new). The sampling
-record gets the frame's name and the image law $\mu \circ (\Phi \times \Psi)^{-1}$: a
+$(\Phi(x_i), \Psi(u_i), \Phi(x_i^+))$ for bijections $\Phi$, $\Psi$: transitions of the
+transformed system, from forward evaluations at the data points only (theory register
+R-0050, Def. 1 and Prop. 6, elementary; R-0050 is a new register entry). For a map that
+is not injective the data are transitions of the image system only under fibre consistency
+(R-0050, Sec. 3.2). The sampling record gets the frame's name and the image law
+$\mu \circ (\Phi \times \Psi)^{-1}$ (bijections measurable with measurable inverses): a
 statement about events of a fresh sample holds verbatim for the image law (R-0050, Sec. 7,
-item 3, new), but every step that turns probability into geometry (a uniform density on a
-cell, a covering radius) must be redone in the new frame, and a uniform law stays uniform
-only under an affine bijection. The assumptions of a method are statements in one frame
+item 3, elementary), but every step that turns probability into geometry (a uniform density
+on a cell, a covering radius) must be redone in the new frame; a uniform law stays uniform
+under an affine bijection and in general not under a nonlinear map. The assumptions of a method are statements in one frame
 (R-0050, Sec. 7, item 1). Data whose states are measured through noise are refused (the
 noise is not transported).
 

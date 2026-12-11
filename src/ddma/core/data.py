@@ -311,9 +311,10 @@ class TransitionData:
     def select(self, idx) -> TransitionData:
         """The transitions with indices (or boolean mask) ``idx``, in that order.
 
-        The sampling record is kept: a subset chosen without looking at the data (the
-        first n rows, a random subset) of i.i.d. data is i.i.d.; a subset chosen from the
-        values (e.g. the successors) is not, and the caller must then give a new record
+        The sampling record is kept: a subset of i.i.d. data whose indices and size are
+        fixed independently of the data (the first n rows, a random subset) is i.i.d.
+        [elementary, ddma]; a subset chosen from the values (e.g. the successors) is not an
+        i.i.d. sample of :math:`\\mu`, and the caller must then give a new record
         (``select(idx).with_sampling(...)``). Run, step, batch and time indices follow
         the rows.
         """
@@ -432,10 +433,11 @@ class TransitionData:
 
         Rows of ``self`` without batch indices become batch 0; the rows of ``more`` get the
         next batch number. Trajectory runs of ``more`` are renumbered after those of
-        ``self``. ``sampling`` is the record of the whole; by default the record is kept
-        when both parts have the same scheme and the very same laws and disturbance
-        objects (two draws of one generator: independent draws of one law), else it
-        becomes ``"unknown"`` (a rule of ddma, new).
+        ``self``. ``sampling`` is the record of the whole. By default (a rule of ddma) two
+        trajectory data sets give trajectory data (every row is still a step of a true
+        run; laws are dropped), and anything else gives ``"unknown"``: ddma cannot tell
+        whether two parts are independent draws of one law (``d.extend(d)`` is not), so
+        whoever knows passes ``sampling=``.
         """
         from .sampling import Sampling
 
@@ -449,17 +451,10 @@ class TransitionData:
         if self.run is not None and more.run is not None and len(self):
             b = b._with(run=more.run + int(self.run.max()) + 1)
         if sampling is None:
-            s, t = self.sampling, more.sampling
-            same = (
-                s.scheme == t.scheme
-                and s.scheme != "unknown"
-                and set(s.laws) == set(t.laws)
-                and all(s.laws[k] is t.laws[k] for k in s.laws)
-                and s.disturbance is t.disturbance
-                and s.measured == t.measured
-                and s.frame == t.frame
-            )
-            sampling = s if same else Sampling(note="extended with a batch of another draw")
+            if self.sampling.scheme == more.sampling.scheme == "trajectory":
+                sampling = Sampling("trajectory", note="extended trajectory data")
+            else:
+                sampling = Sampling(note="extended with a batch; draw not known to be i.i.d.")
         return TransitionData.concatenate(a, b, sampling=sampling)
 
     def since(self, batch: int) -> TransitionData:
@@ -475,13 +470,15 @@ class TransitionData:
         """The data in new coordinates: :math:`(\\Phi(x_i), \\Psi(u_i), \\Phi(x_i^+))`.
 
         ``state_map`` :math:`\\Phi` and ``input_map`` :math:`\\Psi` (None: the identity)
-        are vectorized on rows. Only forward evaluations at the data points are needed;
-        the transformed data are transitions of the transformed system (theory register
-        R-0050, Prop. 6, **new**). Measured outputs are kept as they are (a change of state
-        coordinates does not change what was measured). The sampling record gets the image
-        law and the frame name (:meth:`ddma.core.Sampling.transformed`). The assumptions
-        of a method (monotone, Jacobian bounds, ...) are statements in one frame and must
-        hold, or be re-derived, in the new one (R-0050, Sec. 7).
+        are vectorized on rows, and must be bijections (measurable with measurable inverses
+        for the image law; R-0050, Def. 1). Only forward evaluations at the data points are
+        needed; the transformed data are transitions of the transformed system (theory
+        register R-0050, Prop. 6, elementary; a new register entry). Measured outputs are
+        kept as they are (a change of state coordinates does not change what was measured).
+        The sampling record gets the image law and the frame name
+        (:meth:`ddma.core.Sampling.transformed`). The assumptions of a method (monotone,
+        Jacobian bounds, ...) are statements in one frame and must hold, or be re-derived,
+        in the new one (R-0050, Sec. 7).
         """
         if self.states is None:
             raise ValueError("output-only data have no states to transform")
