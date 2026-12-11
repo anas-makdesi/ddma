@@ -22,17 +22,18 @@ tool (tenths of a second), so the default pair limit is small (option ``max_pair
 
 from __future__ import annotations
 
-from ..core import Citation
-from ._builtin import CellSet, _summary
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._records import grid_record
+from ...catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ...catalogue._helpers import CellSet, _summary
+from ...catalogue._records import grid_record
+from ...comparison._core import register
+from ...core import Citation
 
 #: default most (cell, input) pairs (option ``max_pairs``; ``None``: no limit)
 MAX_PAIRS = 2_000
 
 
 def _entry_system(view):
-    from ..benchmarks import get
+    from ...benchmarks import get
 
     try:
         return get(view.id).system
@@ -41,8 +42,8 @@ def _entry_system(view):
 
 
 def _applies(view):
-    from ..tools.reach import known_expression
-    from ._interval_reachability import _ct_applies
+    from ...methods.interval_reachability_recipe import _ct_applies
+    from . import known_expression
 
     why = _ct_applies(view)
     if why:
@@ -54,16 +55,11 @@ def _applies(view):
 
 
 def _run(view, ctx, tool, sets=False):
-    from ..core.oracles import build_oracle_abstraction
-    from ..synthesis.controllers import reach_avoid
-    from ..tools.reach import cora_available, juliareach_available, oracle_from_system
-    from ._reach_methods import (
-        FlowBoundController,
-        _avoid_boxes,
-        _cells_inside,
-        _cells_meeting,
-        reach_grid,
-    )
+    from ...catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
+    from ...core.oracles import build_oracle_abstraction
+    from ...methods.grid_reach import FlowBoundController
+    from ...synthesis.controllers import reach_avoid
+    from . import cora_available, juliareach_available, oracle_from_system
 
     Xp, inputs, (_, centred) = reach_grid(view, ctx)
     limit = ctx.budget.options.get("max_pairs", MAX_PAIRS)

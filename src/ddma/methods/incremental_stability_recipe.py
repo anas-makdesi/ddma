@@ -20,11 +20,12 @@ import warnings
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _needs, _summary, input_points
+from ..catalogue._knowledge import knowledge
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
 from ..core import Box, Citation
-from ._builtin import _needs, _summary, input_points
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
-from ._records import concrete_of
 
 _CERTS: dict = {}
 MAX_N_X = 4
@@ -34,7 +35,7 @@ def _certificate(view, objective=None, tag=None):
     """The entry's certificate (cached per entry and ``tag``); ``objective`` picks among the
     SDP's candidate metrics (see
     :func:`ddma.methods.incremental_stability.incremental_certificate`)."""
-    from ..methods.incremental_stability import incremental_certificate
+    from .incremental_stability import incremental_certificate
 
     k = knowledge(view)
     key = (view.id, k.J_lo.tobytes(), k.J_hi.tobytes(), tag)
@@ -120,7 +121,7 @@ def _applies(b):
     ),
 )
 def _incremental_safety(view, ctx):
-    from ..methods.incremental_stability import build_symbolic_model, safety_controller
+    from .incremental_stability import build_symbolic_model, safety_controller
 
     k = knowledge(view)
     n = view.n_x

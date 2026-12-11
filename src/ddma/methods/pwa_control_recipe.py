@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _needs, _summary
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
 from ..core import Box, Citation
 from ..core.statespace import LinearSystem
-from ._builtin import _needs, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._records import concrete_of
 
 MAX_CELLS = 6  # regions per axis (the input arrangement per region grows fast)
 MAX_N_X = 2
@@ -143,7 +144,7 @@ def _pwa_safety(view, ctx):
     from ..core.automata import Acceptance, Automaton, Edge
     from ..core.ltl import Formula
     from ..core.polytope import Polytope
-    from ..methods.pwa_control import PWASystem, control_abstraction, synthesize
+    from .pwa_control import PWASystem, control_abstraction, synthesize
 
     sysm = view.system
     n = sysm.A.shape[0]

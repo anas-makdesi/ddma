@@ -43,6 +43,7 @@ from ..catalogue._entry import (  # noqa: F401 (re-exported by ddma.comparison)
     GuaranteeSummary,
     Membership,
     MethodEntry,
+    NotApplicable,
     Outcome,
     StaticController,
     ValueSet,
@@ -319,7 +320,7 @@ class MethodView:
                  "n_x", "n_u", "knowledge", "access", "system", "simulate")  # fmt: skip
 
     def __init__(self, benchmark, access: str = "data", rng: np.random.Generator | None = None):
-        from ._knowledge import knowledge
+        from ..catalogue._knowledge import knowledge
 
         sys_ = benchmark.system
         for name in ("id", "catalogue_id", "title", "source", "tags", "spec"):
@@ -763,13 +764,6 @@ def criteria() -> dict[str, Metric]:
 
 
 # ----------------------------------------------------------------------------- runner
-
-
-class NotApplicable(Exception):
-    """Raised by a method's ``run`` when it does not apply with this budget (e.g. a grid too
-    large for a slow method in the quick preset); the run is reported as not applicable with
-    the exception's message. Applicability that depends only on the entry belongs in the
-    method's ``applies``."""
 
 
 def run_method(

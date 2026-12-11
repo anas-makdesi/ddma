@@ -6,7 +6,7 @@ import pickle
 import pkgutil
 
 import ddma
-from ddma._moved import MOVED, new_module, old_paths
+from ddma._moved import MOVED, MOVED_NAMES, MOVED_RECIPES, new_location, new_module, old_paths
 
 #: the only top-level modules and packages (private ones start with "_")
 TOP_LEVEL = {
@@ -34,7 +34,8 @@ def test_every_moved_module_exists_at_its_new_place():
         importlib.import_module(new)
         assert new_module(old) == new
         assert old_paths(new) == old
-        assert old.count(".") == 1  # only top-level modules moved
+        if old not in MOVED_RECIPES:
+            assert old.count(".") == 1  # part 2 moved only top-level modules
 
 
 def test_stored_pickles_with_old_paths_load():
@@ -64,3 +65,65 @@ def test_stored_pickles_with_new_paths_load():
     for cls in (Controller, Arena, CORAOracle):
         assert _load_pickle(io.BytesIO(pickle.dumps(cls))) is cls
     assert new_module("ddma.reach_tools.cora") == "ddma.tools.reach.cora"
+
+
+def test_every_moved_name_exists_at_its_new_place():
+    # part 3: names of the split modules of the comparison harness
+    for old, new in MOVED_NAMES.items():
+        old_mod, _, name = old.rpartition(".")
+        new_mod, _, new_name = new.rpartition(".")
+        assert hasattr(importlib.import_module(new_mod), new_name), new
+        assert new_location(old_mod, name) == (new_mod, new_name)
+        assert old_paths(new) == old
+
+
+def test_stored_pickles_of_split_modules_load():
+    from ddma.catalogue._helpers import CellSet
+    from ddma.comparison._store import _load_pickle, _stable_repr
+    from ddma.methods.grid_reach import ModelGridAbstraction
+
+    for cls, old in (
+        (CellSet, b"ddma.comparison._builtin"),
+        (ModelGridAbstraction, b"ddma.comparison._reach_growth"),
+    ):
+        data = pickle.dumps(cls, protocol=0)
+        data = data.replace(cls.__module__.encode(), old)
+        assert _load_pickle(io.BytesIO(data)) is cls
+        assert old.decode() + "." + cls.__name__ in _stable_repr(cls)
+
+
+def test_recipes_live_next_to_their_methods():
+    from ddma import catalogue
+
+    assert all(m.startswith(("ddma.methods.", "ddma.tools.")) for m in catalogue.BUILTIN_RECIPES)
+    assert all(m.endswith("_recipe") for m in catalogue.BUILTIN_RECIPES)
+    modules = {e.run.__module__ for e in catalogue.methods()}
+    assert modules == set(catalogue.BUILTIN_RECIPES)
+
+
+_IMPORT_FIRST = """
+import importlib, sys
+module, n = sys.argv[1], int(sys.argv[2])
+importlib.import_module(module)  # first, before the catalogue is read
+from ddma import catalogue
+assert len(catalogue.methods()) == n, len(catalogue.methods())
+"""
+
+
+def test_each_recipe_module_imports_on_its_own():
+    # a recipe may be imported first (e.g. when a stored run is unpickled): no import cycle,
+    # and the catalogue still loads every entry once
+    import subprocess
+    import sys
+
+    from ddma import catalogue
+
+    n = len(catalogue.methods())
+    for module in catalogue.BUILTIN_RECIPES + (
+        "ddma.methods.grid_reach",
+        "ddma.catalogue._helpers",
+    ):
+        out = subprocess.run(
+            [sys.executable, "-c", _IMPORT_FIRST, module, str(n)], capture_output=True, text=True
+        )
+        assert out.returncode == 0, (module, out.stderr[-800:])

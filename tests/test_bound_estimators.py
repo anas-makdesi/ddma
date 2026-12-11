@@ -164,9 +164,9 @@ def test_cell_cone_boxes_contain_the_successors_for_true_bounds():
     # the cell-local model of the comparison harness, with the entry's true bounds
     from ddma import benchmarks
     from ddma.benchmarks import vehicle_maze as vm
+    from ddma.catalogue._reach import reach_partition
     from ddma.comparison import knowledge, sampled_entry
-    from ddma.comparison._bound_estimators import cell_cone_abstraction
-    from ddma.comparison._reach_methods import reach_partition
+    from ddma.methods.bound_estimators_recipe import cell_cone_abstraction
     from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"))

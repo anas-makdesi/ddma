@@ -15,11 +15,9 @@ on:
     paths:
       - "src/ddma/tools/reach/**"
       - "src/ddma/core/oracles.py"
-      - "src/ddma/comparison/_reach_tools.py"
       - "tests/test_reach_tools.py"
       - "reproductions/archcomp2023_laub_loomis.py"
       - ".github/workflows/outside-tools.yml"
-      - "src/ddma/comparison/_verification_tools.py"
       - "tests/test_verification_tools.py"
       - "reproductions/archcomp_linear_tubes.py"
       - ".github/scripts/cora_tube_roundtrip.py"

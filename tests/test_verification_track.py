@@ -15,11 +15,7 @@ from ddma.methods.reachability import OutputRange, linear_output_range
 
 pytest.importorskip("scipy")
 
-from ddma.comparison._verification import (  # noqa: E402
-    evaluate_output_verification,
-    exact_range,
-    horizon_steps,
-)
+from ddma.comparison._verification import evaluate_output_verification, exact_range, horizon_steps
 from ddma.methods.reduction import balanced_truncation, error_range  # noqa: E402
 
 ARCH = ["building_bds01", "building_bdu01", "iss_iss01", "iss_isu01"]

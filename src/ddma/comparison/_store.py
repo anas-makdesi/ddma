@@ -61,7 +61,7 @@ from typing import Any
 
 import numpy as np
 
-from .._moved import new_module, old_paths
+from .._moved import new_location, old_paths
 
 #: Format of a store entry; raised when the layout changes incompatibly.
 STORE_FORMAT = 1
@@ -315,7 +315,7 @@ def _encode_lower_closure(result, level):
 
 
 def _decode_lower_closure(arrays, meta):
-    from ._builtin import LowerClosure
+    from ..catalogue._helpers import LowerClosure
 
     inner = GridWinningSet(
         {k[len("inner_") :]: v for k, v in arrays.items() if k.startswith("inner_")},
@@ -358,7 +358,7 @@ class _Unpickler(pickle.Unpickler):
     """Reads pickles written before modules moved (core change 7) with the new paths."""
 
     def find_class(self, module, name):
-        return super().find_class(new_module(module), name)
+        return super().find_class(*new_location(module, name))
 
 
 def _load_pickle(f):
@@ -406,7 +406,7 @@ def knowledge_fingerprint(benchmark) -> str:
     (:func:`~ddma.comparison.knowledge`: signs, Jacobian, disturbance and flow bounds).
     Functions in it (a growth bound) enter by name only: when one changes, raise the
     methods' versions or recompute with ``refresh``."""
-    from ._knowledge import knowledge
+    from ..catalogue._knowledge import knowledge
 
     try:
         k = knowledge(benchmark)

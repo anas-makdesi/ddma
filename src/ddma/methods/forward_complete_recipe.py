@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import CellSet, _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import _metrics, _needs_flow_and_boxes, _solve, reach_grid
+from ..catalogue._records import grid_record
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import CellSet, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
-from ._reach_growth import GridReachController, _metrics, _solve
-from ._reach_methods import REACH_SOURCE, REFINE_SOURCE, _needs_flow_and_boxes, reach_grid
-from ._records import grid_record
+from .grid_reach import REACH_SOURCE, REFINE_SOURCE, GridReachController
 
 ZPMT = "zamani2012symbolic"
 
@@ -38,7 +39,7 @@ ZPMT = "zamani2012symbolic"
 def _model(view, ctx):
     """The symbolic model of a run (shared grid of the task)."""
     from ..core import Box
-    from ..methods.forward_complete import build_symbolic_model
+    from .forward_complete import build_symbolic_model
 
     Xp, inputs, _ = reach_grid(view, ctx)
     k = knowledge(view)

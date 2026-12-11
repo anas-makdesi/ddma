@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _needs, _summary
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
 from ..core import Box, Citation
 from ..core.statespace import LinearSystem
-from ._builtin import _needs, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._records import concrete_of
 
 MAX_N_X = 4
 MAX_STATES = 200_000  # lattice points the run builds at most (the points per axis are capped)
@@ -49,7 +50,7 @@ def _applies(b):
         import scipy  # noqa: F401
     except ImportError:
         return "needs SciPy (pip install ddma[lp])"
-    from ..methods.linear_symbolic import contraction_factor, perron_scale
+    from .linear_symbolic import contraction_factor, perron_scale
 
     cf = contraction_factor(sysm.A, perron_scale(sysm.A))
     if cf >= 1:
@@ -105,11 +106,7 @@ def _applies(b):
     ),
 )
 def _linear_symbolic_safety(view, ctx):
-    from ..methods.linear_symbolic import (
-        build_linear_symbolic_model,
-        linear_safety_controller,
-        perron_scale,
-    )
+    from .linear_symbolic import build_linear_symbolic_model, linear_safety_controller, perron_scale
 
     sysm = view.system
     n = sysm.A.shape[0]

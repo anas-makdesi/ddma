@@ -23,11 +23,12 @@ from dataclasses import replace
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _summary
+from ..comparison._core import register
+from ..comparison._verification import horizon_steps
 from ..core import Citation, Guarantee, ReachSetInclusion
-from ..methods.reachability import OutputRange, linear_output_range
-from ._builtin import _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._verification import horizon_steps
+from .reachability import OutputRange, linear_output_range
 
 GP07 = "girard2007constrained"
 
@@ -80,7 +81,7 @@ def _register(order: int):
         ),
     )
     def run(view, ctx):
-        from ..methods.approximate_bisimulation import projection, projection_bisimulation
+        from .approximate_bisimulation import projection, projection_bisimulation
 
         s = view.system
         X0, U = view.sets["X0"], view.sets["U"]

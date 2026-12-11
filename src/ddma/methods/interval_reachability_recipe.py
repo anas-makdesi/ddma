@@ -22,18 +22,19 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ..catalogue._helpers import CellSet, _needs, _summary, input_points
+from ..catalogue._knowledge import knowledge
+from ..catalogue._records import grid_record
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import CellSet, _needs, _summary, input_points
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._knowledge import knowledge
-from ._records import grid_record
 
 BOOK = "meyer2021interval"
 TIRA = "meyer2019tira"
 
 
 def _cells(b):
-    from ._builtin import ctx_cells
+    from ..catalogue._helpers import ctx_cells
 
     return ctx_cells(b)
 
@@ -96,8 +97,8 @@ DT_COMPLEXITY = Complexity(
 )
 def _dt_mixed_monotone(view, ctx):
     from ..core.oracles import build_oracle_abstraction
-    from ..methods.interval_reachability import JacobianBounds, MixedMonotoneReachability
-    from ..methods.mixed_monotone import safety_controller
+    from .interval_reachability import JacobianBounds, MixedMonotoneReachability
+    from .mixed_monotone import safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -156,7 +157,7 @@ def _lipschitz(view):
 
 
 def _ct_applies(view):
-    from ._reach_methods import _needs_flow_and_boxes
+    from ..catalogue._reach import _needs_flow_and_boxes
 
     why = _needs_flow_and_boxes(view)
     if why:
@@ -203,8 +204,8 @@ def _vehicle_local_bounds(G, w_lo, w_hi, tau):
     over the period, [x3_lo + tau min(0, omega + w3_lo), x3_hi + tau max(0, omega + w3_hi)]
     with omega = u1 tan(u2) [elementary: x3' = omega + w3 does not depend on the state; the
     same local bounds as the marine vessel of the book's Sec. 10.2]."""
-    from ..methods.interval_reachability import JacobianBounds
     from ..numerics.interval import Interval
+    from .interval_reachability import JacobianBounds
 
     def bounds(lo, hi, u):
         k = lo.shape[0]
@@ -251,16 +252,11 @@ def _ct_local_applies(view):
 
 
 def _run_ct(view, ctx, local: bool):
+    from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
     from ..core.oracles import build_oracle_abstraction
-    from ..methods.interval_reachability import JacobianBounds, MixedMonotoneReachability
     from ..synthesis.controllers import reach_avoid
-    from ._reach_methods import (
-        FlowBoundController,
-        _avoid_boxes,
-        _cells_inside,
-        _cells_meeting,
-        reach_grid,
-    )
+    from .grid_reach import FlowBoundController
+    from .interval_reachability import JacobianBounds, MixedMonotoneReachability
 
     Xp, inputs, (cells, centred) = reach_grid(view, ctx)
     limit = ctx.budget.options.get("max_pairs", MAX_PAIRS)

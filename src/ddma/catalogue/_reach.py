@@ -1,0 +1,205 @@
+"""Helpers shared by the recipes of the ``reach_avoid`` task (core change 7).
+
+The grid and input points of the reference ``ddma.symbolic.flow_bound`` (budget options
+``cells_per_axis``, ``grid``, ``input_axes``), the target and avoid cells of a grid
+abstraction, the reach-avoid solve and its metrics, and the applicability checks of the
+data-driven growth-bound methods, so that every reach-avoid method runs on the same grid and
+the runs differ only in the method (a design of ddma for a fair head-to-head, no source).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..core import (
+    Box,
+    UnionSet,
+)
+from . import NotApplicable
+from ._knowledge import knowledge
+
+#: options of the four methods (``Budget.options``), with their defaults
+SUBCELLS = 3  # sub-cells per axis of the Ajeleye and bounded-derivative data (k^n per pair)
+
+
+#: default most (cell, input) pairs per method (option ``max_pairs``; ``None``: no limit),
+#: so that the quick preset stays fast; the full preset lifts the limit
+MAX_PAIRS = {"ajeleye": 5_000, "kazemi": 50_000, "bounded_derivatives": 50_000}
+
+
+def _check_pairs(Xp, inputs, ctx, which):
+    limit = ctx.budget.options.get("max_pairs", MAX_PAIRS[which])
+    pairs = Xp.n_cells * len(inputs)
+    if limit is not None and pairs > int(limit):
+        raise NotApplicable(
+            f"{pairs:,} (cell, input) pairs exceed this budget's limit for the method "
+            f"({int(limit):,}; budget option max_pairs, None for no limit)"
+        )
+
+
+def _workers(ctx):
+    import os
+
+    w = ctx.budget.options.get("workers", 1)
+    return (os.cpu_count() or 1) if w == "auto" else int(w)
+
+
+def _setup(view, ctx):
+    """Grid, input points and state set of a run (the reference's options)."""
+    X = view.sets["X"]
+    Xp, inputs, _ = reach_grid(view, ctx)
+    return X, Xp, inputs
+
+
+def _solve(view, abst):
+    from ..synthesis.controllers import reach_avoid
+
+    avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
+    target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
+    return reach_avoid(abst, target, avoid)
+
+
+def _metrics(abst, ctrl, n_samples):
+    first = np.asarray(abst.first, np.int64)
+    last = np.asarray(abst.last, np.int64)
+    sizes = np.prod(last - first + 1, axis=-1)
+    return {
+        "n_samples": int(n_samples),
+        "representation_size": int(ctrl.domain.sum()),
+        "n_abstract_states": abst.n_states,
+        "n_abstract_inputs": abst.n_inputs,
+        "n_transitions": int(sizes[abst.enabled].sum()),
+    }
+
+
+def _radius_note(radius, enabled):
+    r = np.asarray(radius).reshape(-1, radius.shape[-1])
+    return (
+        f"{100 * float(np.mean(enabled)):.1f} % of (cell, input) pairs enabled; mean successor "
+        "radius " + ", ".join(f"{v:.3g}" for v in r.mean(axis=0))
+    )
+
+
+# ----------------------------------------------------------------------------- applicability
+
+
+def _needs_reach(*what):
+    def applies(view):
+        try:
+            import scipy  # noqa: F401
+        except ImportError:
+            return "needs SciPy (pip install ddma[lp])"
+        if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
+            return "needs a reach-avoid specification with a target"
+        if _avoid_boxes(view.spec.sets.get("avoid")) is None:
+            return "needs an avoid set made of boxes"
+        if not isinstance(view.spec.sets["target"], Box):
+            return "needs a box target"
+        k = knowledge(view)
+        if "flow" in what:
+            if k.flow is None:
+                return "needs Lipschitz bounds of the sampled flow (none known for this entry)"
+            period = getattr(view.time, "period", None)
+            if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
+                return "the flow bounds are for another sampling period"
+        if "jacobian" in what and k.J_lo is None:
+            return "needs Jacobian bounds (none known for this entry)"
+        return None
+
+    return applies
+
+
+# ----------------------------------------------------------------------------- Ajeleye
+
+
+def _lipschitz(view):
+    from ..methods.growth_bound import LipschitzBounds
+
+    F = knowledge(view).flow
+    return LipschitzBounds(F.L_x, F.L_w, origin="given" if F.certified else "estimated")
+
+
+def _samples_rng(ctx):
+    return ctx.rng("growth-bound-samples")
+
+
+def _avoid_boxes(avoid):
+    """The avoid set as a list of boxes (``None`` if it is not a box or union of boxes)."""
+    if avoid is None:
+        return []
+    if isinstance(avoid, Box):
+        return [avoid]
+    if isinstance(avoid, UnionSet) and all(isinstance(m, Box) for m in avoid.members):
+        return list(avoid.members)
+    return None
+
+
+def _needs_flow_and_boxes(view):
+    if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
+        return "needs a reach-avoid specification with a target"
+    F = knowledge(view).flow
+    if F is None:
+        return "needs flow bounds of the sampled system (none known for this entry)"
+    if _avoid_boxes(view.spec.sets.get("avoid")) is None:
+        return "needs an avoid set made of boxes"
+    if not isinstance(view.spec.sets["target"], Box):
+        return "needs a box target"
+    d = view.system.disturbance if hasattr(view, "system") else None
+    if d is not None and not isinstance(getattr(d, "support", None), Box):
+        return "needs a box disturbance set"
+    return None
+
+
+def reach_partition(X, cells, centred=False):
+    """:func:`ddma.methods.symbolic.grid_partition` (the uniform state grid of the reach-avoid
+    methods)."""
+    from ..methods.symbolic import grid_partition
+
+    return grid_partition(X, cells, centred)
+
+
+def reach_grid(view, ctx):
+    """``(partition, inputs, (cells, centred))`` of a reach-avoid run from the budget options
+    ``cells_per_axis`` (else budget cells), ``grid`` ("aligned" or "centred") and
+    ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7):
+    the same grid and input points for every method of the task."""
+    X, U = view.sets["X"], view.sets["U"]
+    opts = ctx.budget.options
+    cells = np.asarray(opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x), int)
+    if "input_axes" in opts:
+        axes = [np.asarray(a, float) for a in opts["input_axes"]]
+        if len(axes) != view.n_u:
+            raise ValueError(f"input_axes needs {view.n_u} axes, got {len(axes)}")
+        for j, a in enumerate(axes):
+            if np.any(a < U.lo[j]) or np.any(a > U.hi[j]):
+                raise ValueError(f"input_axes[{j}] leaves U")
+    else:
+        k = int(opts.get("input_cells", 7))
+        axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
+    centred = opts.get("grid", "aligned") == "centred"
+    if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
+        raise ValueError(
+            f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
+            f"{cells.tolist()}"
+        )
+    n_inputs = float(np.prod([len(a) for a in axes]))
+    if n_inputs > 1e6 or float(np.prod(cells.astype(float))) > 5e6:
+        raise NotApplicable(
+            "state grid or input points too many for a symbolic abstraction "
+            f"({float(np.prod(cells.astype(float))):.3g} cells, {n_inputs:.3g} input points)"
+        )
+    inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
+    return reach_partition(X, cells, centred), inputs, (cells, centred)
+
+
+def _cells_meeting(abst, boxes):
+    lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))
+    out = np.zeros(abst.n_states, bool)
+    for B in boxes:
+        out |= np.all((lo <= B.hi) & (hi >= B.lo), axis=1)
+    return out
+
+
+def _cells_inside(abst, B):
+    lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))
+    return np.all((lo >= B.lo) & (hi <= B.hi), axis=1)

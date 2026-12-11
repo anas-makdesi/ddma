@@ -100,7 +100,7 @@ def reissig_abstraction(sup_l: bool = False):
 def jacobian_abstraction(per_input: bool):
     """Abstraction from Anas's bounded-derivative box images (``ddma.methods.jacobian_image``) with
     Jacobian bounds of the sampled map over U = [-0.9, 0.9]^2 or per input point."""
-    from ddma.comparison._knowledge import vehicle_jacobian_bounds
+    from ddma.catalogue._knowledge import vehicle_jacobian_bounds
     from ddma.methods.jacobian_image import JacobianBoundImage
 
     images = {}

@@ -41,12 +41,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
-from ..core.timedomain import is_continuous_time
-from ..methods.reachability import OutputRange
-from ._builtin import _summary
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._verification import horizon_steps
+from ...catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ...catalogue._helpers import _summary
+from ...comparison._core import register
+from ...comparison._verification import horizon_steps
+from ...core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
+from ...core.timedomain import is_continuous_time
+from ...methods.reachability import OutputRange
 
 #: fraction of the smallest finite safe bound used as CORA's output error
 CORA_ERROR_FRACTION = 0.01
@@ -64,7 +65,7 @@ JULIAREACH_SETTINGS = {
 
 
 def _entry(view):
-    from ..benchmarks import get
+    from ...benchmarks import get
 
     try:
         return get(view.id)
@@ -87,8 +88,8 @@ def _applies(view):
 
 
 def _available(tool):
-    from ..tools.reach import cora_available, juliareach_available
-    from ..tools.reach.tubes import session_override
+    from . import cora_available, juliareach_available
+    from .tubes import session_override
 
     if session_override(tool) is not None:
         return True
@@ -141,7 +142,7 @@ def tube_problem(view, ctx, tool):
 def compute_tube(view, ctx, tool, session=None):
     """The tool's :class:`~ddma.tools.reach.tubes.OutputTube` for the entry, and ``N``,
     ``tau``."""
-    from ..tools.reach.tubes import cora_linear_tube, juliareach_linear_tube
+    from .tubes import cora_linear_tube, juliareach_linear_tube
 
     A, B, C, D, X0, U, T, N, tau, st = tube_problem(view, ctx, tool)
     if tool == "cora":
@@ -156,12 +157,7 @@ def compute_tube(view, ctx, tool, session=None):
 
 
 def _run(view, ctx, tool):
-    from ..tools.reach.tubes import (
-        CORA_TUBE_SOURCES,
-        JULIAREACH_TUBE_SOURCES,
-        TubeError,
-        tube_assumption,
-    )
+    from .tubes import CORA_TUBE_SOURCES, JULIAREACH_TUBE_SOURCES, TubeError, tube_assumption
 
     if not _available(tool):
         raise NotApplicable(

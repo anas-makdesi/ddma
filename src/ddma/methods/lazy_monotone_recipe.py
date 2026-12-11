@@ -14,10 +14,18 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import (
+    LowerClosure,
+    _needs,
+    _summary,
+    grid_domain,
+    input_points,
+    lower_closed_order,
+)
+from ..catalogue._knowledge import knowledge
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import LowerClosure, _needs, _summary, grid_domain, input_points, lower_closed_order
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
 
 IVANOVA = "ivanova2022lazy"
 
@@ -81,7 +89,7 @@ COMPLEXITY = Complexity(
 )
 def _lazy_monotone_safety(view, ctx):
     from .. import RectangularPartition
-    from ..methods.lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
+    from .lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
 
     k = knowledge(view)
     n = view.n_x

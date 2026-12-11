@@ -600,8 +600,8 @@ def _rect_partition(entry):
 def test_reach_avoid_as_specification_gives_todays_masks(bid):
     """Written as a specification, reach-avoid labels exactly the cells that the reach-avoid
     task gives ddma.reach_avoid today: target = cells inside the target and off the
-    obstacles, avoid = cells meeting an obstacle (ddma.comparison._reach_methods)."""
-    from ddma.comparison._reach_methods import _avoid_boxes, _cells_inside, _cells_meeting
+    obstacles, avoid = cells meeting an obstacle (ddma.catalogue._reach)."""
+    from ddma.catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting
 
     entry = B.get(bid)
     S = entry.spec.temporal()

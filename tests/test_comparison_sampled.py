@@ -10,8 +10,8 @@ from ddma import benchmarks
 from ddma import comparison as cmp
 from ddma.benchmarks import Benchmark, Box, Source, Specification
 from ddma.benchmarks.vehicle_saoud import discretize_2d
+from ddma.catalogue._knowledge import FlowBounds, Knowledge
 from ddma.comparison._core import MethodView, sampled_entry
-from ddma.comparison._knowledge import FlowBounds, Knowledge
 from ddma.core import ContinuousTimeSystem, is_discrete_time
 
 TAU = 0.5
@@ -213,7 +213,7 @@ def test_review_fixes(toy):
         cmp.register_sampler("vehicle_ct_saoud", lambda s, tau: s.discretize(tau))
         assert cmp.knowledge(sampled_entry(b)).flow is None
     finally:
-        from ddma.comparison import _knowledge
+        from ddma.comparison import _samplers
 
-        _knowledge._register_samplers()
+        _samplers._register_samplers()
     assert cmp.knowledge(sampled_entry(b)).flow is not None

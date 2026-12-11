@@ -13,8 +13,10 @@ The comparison harness (:mod:`ddma.comparison`) reads the catalogue; it does not
     for entry in catalogue.methods("invariant_set"):
         print(entry.name, entry.access, [c.key for c in entry.sources])
 
-Adding a method is one :func:`register` call next to the method's code. The design is
-ddma's own (no published source).
+Adding a method is one :func:`register` call next to the method's code: the built-in
+recipes are the modules ``ddma.methods.<module>_recipe`` (and ``ddma.tools.reach.*_recipe``
+for the outside reachability tools), listed in :data:`BUILTIN_RECIPES` and imported the first
+time the catalogue is read. The design is ddma's own (no published source).
 """
 
 from ._entry import (
@@ -29,6 +31,7 @@ from ._entry import (
     GuaranteeSummary,
     Membership,
     MethodEntry,
+    NotApplicable,
     Outcome,
     StaticController,
     ValueSet,
@@ -48,6 +51,7 @@ __all__ = [
     "GuaranteeSummary",
     "Membership",
     "MethodEntry",
+    "NotApplicable",
     "Outcome",
     "StaticController",
     "ValueSet",

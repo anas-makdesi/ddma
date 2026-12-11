@@ -31,7 +31,7 @@ ENTRIES = ("building_bds01", "building_bdu01", "iss_iss01", "iss_isu01")
 SAFE = {"building_bds01": True, "building_bdu01": False, "iss_iss01": True, "iss_isu01": False}
 #: (tool, entry) pairs that are expected NOT to be proved at ddma's settings: CORA's tube on
 #: the space station runs with a loose error (the tight one exhausts the CI runner), see
-#: ddma.comparison._verification_tools.CORA_SETTINGS
+#: ddma.tools.reach.tube_recipe.CORA_SETTINGS
 NOT_PROVED = {("cora", "iss_iss01")}
 #: ReachabilityAnalysis.jl example "Building", BLDF01 dense time: rho(x25, sol)
 JULIAREACH_BLDF01_MAX = 0.004860238896785211

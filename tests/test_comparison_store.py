@@ -113,7 +113,7 @@ def test_failing_lookup_does_not_stop_the_comparison(tmp_path, counting, monkeyp
 
 
 def test_knowledge_is_part_of_the_key(tmp_path, counting):
-    from ddma.comparison import _knowledge
+    from ddma.catalogue import _knowledge
 
     store = cmp.ResultStore(tmp_path)
     cmp.compare(["acc2d_l4dc"], ["test.counting"], store=store)
