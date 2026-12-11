@@ -353,7 +353,9 @@ class PWAControlAbstraction:
         )
         g = Guarantee(
             RelationHolds(rel),
-            assumptions=_assumptions(sysm, self.eps),
+            # the relation needs no boundary assumption: on a boundary the plant's mode is
+            # region_of's region, and robust inputs never reach a region outside C
+            assumptions=tuple(a for a in _assumptions(sysm, self.eps) if a.name != "boundaries"),
             sources=(
                 Citation(BOOK, "Props. 9.1-9.3, eqs. (9.4), (9.16), Alg. 17"),
                 Citation(PAPER, "Sec. IV"),
@@ -361,7 +363,8 @@ class PWAControlAbstraction:
             ),
             results=("R-0048",),
             status=None if sysm.W is None else "new_unproven",
-            note="(9.4) read as an alternating simulation with region outputs [elementary]"
+            note="(9.4) read as an alternating simulation with region outputs [elementary]; "
+            "on a region boundary the plant takes region_of's mode"
             + ("" if sysm.W is None else "; additive disturbance [elementary, R-0048]"),
         )
         method = Method(

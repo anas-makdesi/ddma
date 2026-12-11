@@ -102,10 +102,12 @@ network $z^+ = \hat A_d z + \hat B_d \hat u$ (output $Pz$, the kept input points
 a $\delta$-approximate alternating simulation of the entry's sampled network, with relation
 $z = \Pi x$ and $\varphi(x - Pz) \le \delta$ ($\varphi(e) = \sup_j \|G^j e\|_2$, which never
 grows along the closed loop) and the interface $u = K(x - Pz) + \tilde R \hat u$: the sampled
-projection step, new, unproven (R-0053); (2) the grid's feedback refinement of the sampled
+projection step, new (R-0053, reviewed); (2) the grid's feedback refinement of the sampled
 abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VIII.4). The two do
 not compose into one relation of a registered kind, so they stay a family. The source's
 continuous-time simulation function (Thm. 4.2) is not what the run uses and is not the record.
+The step needs the plant to be exactly $x^+ = A_d x + B_d u$ (no disturbance, no offset): the
+method is not applicable otherwise.
 
 ## Reproduction (`reproductions/tcns2018_zamani.py`)
 

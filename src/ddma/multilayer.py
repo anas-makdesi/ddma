@@ -364,7 +364,7 @@ class MultiLayerAbstraction:
         ``system``: the base discrete-time system (one step = :math:`\\underline\\tau`) on the
         enabling box ``domain``, whose input set contains the input points. Raises ValueError
         when its state space is not that box."""
-        from .core import Abstraction, Box, Method
+        from .core import Abstraction, Method
         from .core.finite import IndexBoxTransitions
         from .core.relations import InputPoints
         from .core.systems import FiniteTransitionSystem
@@ -378,7 +378,6 @@ class MultiLayerAbstraction:
                 "the base system's state space must be the enabling box "
                 f"[{self.domain_lo.tolist()}, {self.domain_hi.tolist()}]"
             )
-        Box(self.domain_lo, self.domain_hi)  # the box is a valid Box
         out = []
         for k in range(self.n_layers):
             d = self.duration(k)
@@ -481,6 +480,8 @@ def held_input_system(system, steps: int):
     dist = getattr(system, "disturbance", None)
     sup = getattr(dist, "support", dist)
     W = None
+    if n_w and sup is None:
+        raise ValueError("the held system needs the disturbance support of the base system")
     if sup is not None:
         if not (hasattr(sup, "lo") and hasattr(sup, "hi")):
             raise ValueError("the held system needs a box disturbance support")
@@ -495,6 +496,7 @@ def held_input_system(system, steps: int):
         system.input_space,
         disturbance=W,
         n_w=d * n_w,
+        initial=getattr(system, "initial", None),
         time=time,
         name=(getattr(system, "name", "") or "T_sys") + f"_held{d}",
     )

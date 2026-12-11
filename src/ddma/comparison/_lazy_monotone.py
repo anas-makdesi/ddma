@@ -127,6 +127,6 @@ def _lazy_monotone_safety(view, ctx):
     }
 
     def rec():  # the box abstraction behind the upper-sparse one (Prop. 8), on p o F
-        return solver.as_abstraction(solver.concrete_system(view.sets["U"]))
+        return solver.as_abstraction(solver.concrete_system(view.sets["U"], view.time))
 
     return Outcome(_summary(out.guarantee), out, metrics, "winning cells", tuple(notes), record=rec)

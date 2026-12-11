@@ -468,7 +468,9 @@ _REDUCED_PENDING = NoRecord(
     "pending",
     "the reduction step relates plant and reduced model only up to the horizon, with an "
     "output error range that changes from step to step (R-0036, R-0038); the core has no "
-    "step-indexed precision yet (general distance and precision, requirement 13)",
+    "step-indexed precision yet (general distance and precision, requirement 13); the "
+    "record also needs the step counter in the state, truncation at the horizon and, for "
+    "R-0038, abstract inputs restricted by the input constraint",
 )
 
 GP09_ITF = Citation(

@@ -414,7 +414,10 @@ class LazyMonotoneSafety:
         b = f(np.where(s > 0, x_hi, x_lo), m.w_upper)  # largest successor in the order
         p_lo, p_hi = self.projection
         a, b = np.clip(a, p_lo, p_hi), np.clip(b, p_lo, p_hi)
-        ok = np.all(np.isfinite(a) & np.isfinite(b), axis=1)
+        # as successor_cell: only the largest successor must be finite; an undefined lowest
+        # successor leaves the box open downward in the order (more successors, still sound)
+        a = np.where(np.isfinite(a), a, np.where(self.sigma > 0, -np.inf, np.inf))
+        ok = np.all(np.isfinite(b), axis=1)
         ok &= np.all((b >= self.X.lo) & (b <= self.X.hi), axis=1)
         lo, hi = np.minimum(a, b), np.maximum(a, b)
         first = np.zeros((k, self.n), np.intp)
@@ -426,13 +429,14 @@ class LazyMonotoneSafety:
                 last[ok, i] = np.clip(np.searchsorted(e, hi[ok, i], side) - 1, 0, e.size - 2)
         return ok, first, last
 
-    def concrete_system(self, U=None):
+    def concrete_system(self, U=None, time=None):
         """The system the box abstraction is related to: :math:`p \\circ f`, a
         :class:`ddma.core.DiscreteTimeSystem` on the grid box with
         :math:`x^+ = p(f(x, u, w))` (``model.f``), the disturbance box between the two
         ends ``w_lower``, ``w_upper`` (none when the model has none) and the input set
-        ``U`` (default: the box hull of the input points)."""
-        from .core import Box, DiscreteTimeSystem, Uncertainty
+        ``U`` (default: the box hull of the input points) and the time axis ``time``
+        (default: discrete time without a period)."""
+        from .core import Box, DiscreteTime, DiscreteTimeSystem, Uncertainty
 
         m = self.model
         p_lo, p_hi = self.projection
@@ -448,7 +452,13 @@ class LazyMonotoneSafety:
         if U is None:
             U = Box(self.inputs.min(axis=0), self.inputs.max(axis=0))
         return DiscreteTimeSystem(
-            step, Box(self.X.lo, self.X.hi), U, disturbance=W, n_w=n_w, name="p o f"
+            step,
+            Box(self.X.lo, self.X.hi),
+            U,
+            disturbance=W,
+            n_w=n_w,
+            time=DiscreteTime() if time is None else time,
+            name="p o f",
         )
 
     def as_abstraction(self, system=None):

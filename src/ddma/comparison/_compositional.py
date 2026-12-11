@@ -41,7 +41,7 @@ import dataclasses
 
 import numpy as np
 
-from ..core import Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
+from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
@@ -79,6 +79,23 @@ def _applies(view):
         return "the declared groups do not cover the state"
     if getattr(view.time, "period", None) is None:
         return "needs the sampled entry (a sampling period)"
+    return _exact_linear(view.system)
+
+
+def _exact_linear(system):
+    """Why the sampled projection step (R-0053) does not apply, or ``None``.
+
+    The step needs the entry to be exactly :math:`x^+ = A_d x + B_d u`: no disturbance
+    (:math:`E w`) and no offset (:math:`c`); otherwise neither :math:`z = \\Pi x` nor the
+    non-increase of the deviation measure holds."""
+    if getattr(system, "A", None) is None or getattr(system, "B", None) is None:
+        return "needs a linear entry (A, B)"
+    E = getattr(system, "E", None)
+    if E is not None and np.any(np.asarray(E, float) != 0) and (system.n_w or 0) > 0:
+        return "the sampled projection step needs a plant without disturbance (E = 0)"
+    c = getattr(system, "c", None)
+    if c is not None and np.any(np.asarray(c, float) != 0):
+        return "the sampled projection step needs a plant without offset (c = 0)"
     return None
 
 
@@ -284,6 +301,12 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
         RelationHolds(rel),
         sources=(Citation(ZA18, "Sec. 6, Thm. 4.2 (the aggregation P, K, R)"),),
         results=(PROJECTION_RESULT,),
+        assumptions=(
+            Assumption(
+                "exact_linear_model",
+                "the entry is exactly x+ = A_d x + B_d u (E w = 0, c = 0; checked)",
+            ),
+        ),
         note="sampled projection step of ddma (R-0053, new): under the interface, Pi x follows "
         "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
         "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
