@@ -24,12 +24,29 @@ import traceback
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 import numpy as np
 
-# the core record (roadmap M1.1), which replaced the harness's provisional Citation class
-from ..core.guarantees import Citation
+# the method catalogue's records (core change 7); the harness reads the catalogue
+from ..catalogue import _registry as _catalogue
+from ..catalogue._entry import (  # noqa: F401 (re-exported by ddma.comparison)
+    ACCESS,
+    COMPLEXITY_SYMBOLS,
+    BatchController,
+    BoxBounds,
+    Citation,
+    Complexity,
+    ComplexityStep,
+    ControllerProvider,
+    GuaranteeSummary,
+    Membership,
+    MethodEntry,
+    Outcome,
+    StaticController,
+    ValueSet,
+)
+from ..catalogue._registry import get_method, methods, unregister
 
 
 # The records keep their mappings read-only (MappingProxyType), which pickle cannot copy by
@@ -43,216 +60,6 @@ def _read_only(d: dict) -> MappingProxyType:
 copyreg.pickle(MappingProxyType, lambda m: (_read_only, (dict(m),)))
 
 # ----------------------------------------------------------------------------- records
-
-
-@dataclass(frozen=True)
-class ComplexityStep:
-    """The cost of one step of a method (building the model, one query, the abstraction,
-    the synthesis, ...), in O-notation.
-
-    - ``step``: what is counted (``"build"``, ``"query"``, ``"abstraction"``, ...).
-    - ``cost``: the bound as text, in the symbols of :data:`COMPLEXITY_SYMBOLS` (e.g.
-      ``"O(K log|Q| + |Q|)"``).
-    - ``source``: where it is stated; ``None`` when ddma derived it (new, unproven).
-    - ``note``: what the bound leaves out or assumes (e.g. a factor held fixed).
-    """
-
-    step: str
-    cost: str
-    source: Citation | None = None
-    note: str = ""
-
-    @property
-    def unproven(self) -> bool:
-        """True when the bound is ddma's own derivation (no published source)."""
-        return self.source is None
-
-    def describe(self) -> str:
-        """One line: ``step cost [source]`` or ``step cost [derived, new, unproven]``."""
-        where = str(self.source) if self.source is not None else "derived, new, unproven"
-        return f"{self.step} {self.cost} [{where}]"
-
-
-@dataclass(frozen=True)
-class Complexity:
-    """Computational complexity of a method: one :class:`ComplexityStep` per step.
-
-    A non-numeric criterion of the cost family: shown with the scores, never ranked
-    (bounds in O-notation of different methods are not comparable in general). Each step
-    cites the source that states it; a step ddma derived itself has no source and is
-    marked new and unproven (project rule 4).
-    """
-
-    steps: tuple[ComplexityStep, ...]
-
-    def __post_init__(self):
-        object.__setattr__(self, "steps", tuple(self.steps))
-        if not self.steps:
-            raise ValueError("Complexity needs at least one step")
-
-    @property
-    def unproven(self) -> bool:
-        """True when some step has no published source."""
-        return any(s.unproven for s in self.steps)
-
-    def describe(self) -> str:
-        """All steps with their sources, separated by ``"; "``."""
-        return "; ".join(s.describe() for s in self.steps)
-
-    def as_list(self) -> list[dict[str, Any]]:
-        """The steps as plain dictionaries (JSON-ready)."""
-        return [
-            {
-                "step": s.step,
-                "cost": s.cost,
-                "source": None if s.source is None else str(s.source),
-                "note": s.note,
-                "unproven": s.unproven,
-            }
-            for s in self.steps
-        ]
-
-    def short(self) -> str:
-        """All steps without sources; a derived step is marked ``†``."""
-        return "; ".join(f"{s.step} {s.cost}" + ("†" if s.unproven else "") for s in self.steps)
-
-
-#: Symbols of the complexity bounds (ddma notation, Concepts page): ``K`` data points,
-#: ``n`` dimension of the map's argument z (state and input), ``n_x`` state dimension,
-#: ``m`` outputs, ``|Q|`` cells
-#: of the state (or argument) partition, ``|P|`` input cells, ``K_j`` cells along axis j,
-#: ``|V|`` grid vertices, ``|Delta|`` transitions of an abstraction.
-COMPLEXITY_SYMBOLS = (
-    "K: data points; n: dimension of z = (x, u); n_x: state dimension; m: outputs; "
-    "|Q|: state (or argument) "
-    "cells; |P|: input cells; K_j: cells along axis j; |V|: grid vertices; C_max: largest "
-    "category of data points, M: candidate corners (monotone envelope); B: boxes kept "
-    "(embedding envelope); N_lp, N_w: sampled pairs of the two estimation steps"
-)
-
-
-@dataclass(frozen=True)
-class GuaranteeSummary:
-    """What a method's result is worth, in a form every method can fill.
-
-    A flat summary of the core ``Guarantee`` record of the interface spec (roadmap M1.1),
-    enough to compare guarantees in a table:
-
-    - ``claim``: what is asserted, e.g. ``"model_containment"`` (the model contains every
-      value the system can take), ``"specification_satisfied"`` (every safety result,
-      controlled invariance included), ``"relation_holds"``,
-      ``"reach_set_inclusion"``, ``"value_bounds"``, or ``"none"`` (no guarantee).
-    - ``relation``: the abstraction relation the result rests on, if any
-      (e.g. ``"alternating_simulation"``); ``None`` when the method states none.
-    - ``confidence``: :math:`1 - \\beta` over the draw of the data; ``1.0`` is
-      deterministic, ``None`` means no number can be given (e.g. an uncertified estimate
-      in the chain). It is not the violation level :math:`\\delta` of an
-      :math:`(\\varepsilon, \\delta)` stochastic relation, which belongs to the relation
-      (core ``Precision``, roadmap M1.1), not to the confidence.
-    - ``conditional``: ``True`` if the claim rests on an assumption that is not certified
-      (estimated without a formal bound).
-    - ``assumptions``: names of the assumptions, e.g. ``("monotone", "disturbance_bounds")``.
-    - ``sources``: where the claim and what it rests on are proven (for a summary of a
-      core guarantee, the union over its chain); empty means new and unproven.
-    - ``relation_left``: ``"abstract"`` or ``"concrete"``, the system written on the left of
-      the relation symbol (core ``Relation.left``). A bare kind cannot tell an upper from a
-      lower abstraction (Saoud et al. 2026, Thm. 2), so give it with every ``relation``.
-    - ``epsilon``, ``delta``: the relation's precision (core ``Precision``); 0 is exact.
-    - ``two_sided``: the inverse relation holds too (a bisimulation of the kind).
-    - ``unproven``: the claim rests on a step with no published proof even though sources
-      are given (e.g. an adaptation of a cited proof); :attr:`status` is then
-      ``"new_unproven"``.
-    - ``results``: theory-register IDs (``docs/theory/index.md``) the claim rests on, as
-      in :attr:`ddma.core.Guarantee.results`.
-
-    :meth:`from_guarantee` fills it from a core :class:`ddma.core.Guarantee`.
-    """
-
-    claim: str
-    relation: str | None = None
-    confidence: float | None = 1.0
-    conditional: bool = False
-    assumptions: tuple[str, ...] = ()
-    sources: tuple[Citation, ...] = ()
-    relation_left: str | None = None
-    epsilon: Any = 0.0
-    delta: float = 0.0
-    two_sided: bool = False
-    unproven: bool = False
-    results: tuple[str, ...] = ()
-
-    def __post_init__(self):
-        from ..core.guarantees import _results
-
-        object.__setattr__(self, "results", _results(self.results))
-        if self.relation_left not in (None, "abstract", "concrete"):
-            raise ValueError("relation_left must be None, 'abstract' or 'concrete'")
-        if self.relation is None and self.relation_left is not None:
-            raise ValueError("relation_left needs a relation")
-
-    @classmethod
-    def from_guarantee(cls, guarantee, relation=None) -> GuaranteeSummary:
-        """The summary of a core :class:`ddma.core.Guarantee`.
-
-        ``relation`` is the :class:`ddma.core.Relation` the result rests on, if any; by
-        default the relation of the first ``RelationHolds`` claim in the chain
-        (``guarantee.chain()``: the guarantee and those it depends on). ``assumptions``,
-        ``confidence``, ``sources``, ``results`` and ``unproven`` cover the whole chain:
-        ``sources`` and ``results`` are the unions (in chain order, each once) over the
-        guarantees of the chain and their assumptions, and ``unproven`` says that some
-        guarantee of the chain is new, unproven.
-        """
-        chain = guarantee.chain()
-        if relation is None:
-            for g in chain:
-                relation = getattr(g.claim, "relation", None)
-                if relation is not None:
-                    break
-        assumptions = guarantee.all_assumptions()
-        sources = [c for g in chain for c in g.sources]
-        sources += [a.source for a in assumptions if getattr(a, "source", None) is not None]
-        prec = None if relation is None else relation.precision
-        eps = 0.0 if prec is None else prec.epsilon
-        return cls(
-            claim=guarantee.claim.kind,
-            relation=None if relation is None else relation.kind,
-            confidence=guarantee.overall_confidence(),
-            conditional=guarantee.conditional(),
-            assumptions=tuple(a.name for a in assumptions),
-            sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
-            relation_left=None if relation is None else relation.left,
-            epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
-            delta=0.0 if prec is None else float(prec.delta),
-            two_sided=False if relation is None else bool(relation.two_sided),
-            unproven=any(g.status == "new_unproven" for g in chain),
-            results=tuple(dict.fromkeys(r for x in (*chain, *assumptions) for r in x.results)),
-        )
-
-    @property
-    def status(self) -> str:
-        """``"published"`` when a source is given and ``unproven`` is False,
-        ``"new_unproven"`` otherwise."""
-        return "published" if self.sources and not self.unproven else "new_unproven"
-
-    @property
-    def kind(self) -> str:
-        """``"deterministic"``, ``"probabilistic"``, ``"conditional"`` or ``"none"``."""
-        if self.claim == "none":
-            return "none"
-        if self.conditional or self.confidence is None:
-            return "conditional"
-        return "deterministic" if self.confidence == 1.0 else "probabilistic"
-
-    def describe(self) -> str:
-        """One line for tables: claim, kind, confidence, and whether it is unproven."""
-        if self.kind == "none":
-            return "none"
-        s = f"{self.claim} ({self.kind}"
-        if self.kind == "probabilistic":
-            s += f", 1-beta = {self.confidence:g}"
-        if self.status == "new_unproven":
-            s += ", new, unproven"
-        return s + ")"
 
 
 #: Kinds of criterion (the criteria decision doc, Principle "Label the criterion type"):
@@ -482,12 +289,6 @@ EVALUATION_PURPOSES = frozenset(
 #: :attr:`Run.pointwise`).
 POINTWISE = "pointwise"
 
-#: Information tracks of a method (:func:`register`): ``"data"`` sees the data, sets,
-#: specification and declared knowledge; ``"simulator"`` may also query the true system at
-#: states and inputs of its choice, with disturbances it neither chooses nor sees
-#: (:attr:`MethodView.simulate`); ``"model"`` sees the true system itself.
-ACCESS = ("data", "simulator", "model")
-
 
 class MethodView:
     """What a method sees of a benchmark entry: no test points, and no simulator unless the
@@ -689,148 +490,6 @@ class MethodContext:
         return self._ctx.rng(purpose)
 
 
-# ----------------------------------------------------------------------------- capabilities
-# The result object of an Outcome is evaluated through optional capabilities, each its own
-# Protocol (M0 review, finding M5). None is required; a task uses those it needs and a result
-# that has none of them is reported without the task's metrics. Box-valued and static forms
-# are fast paths, not the contract: the reserved general forms keep room for zonotope or GP
-# models, controllers that carry the abstract state, and output feedback.
-
-
-@runtime_checkable
-class BoxBounds(Protocol):
-    """Model capability, box form: ``bounds(z) -> (lo, hi)``, rows of ``z``, each (N, m)."""
-
-    def bounds(self, z):
-        """Lower and upper bounds (N, m) at the rows of z."""
-        ...
-
-
-@runtime_checkable
-class ValueSet(Protocol):
-    """Model capability, general form (reserved; no task uses it yet): ``value_set(z)`` is
-    a set (``ddma.core.SetLike``) containing every value at the point ``z``."""
-
-    def value_set(self, z):
-        """A set containing every value at z."""
-        ...
-
-
-@runtime_checkable
-class Membership(Protocol):
-    """Set capability: ``contains(x)``, one boolean per row of ``x``."""
-
-    def contains(self, x):
-        """One boolean per row of x."""
-        ...
-
-
-@runtime_checkable
-class StaticController(Protocol):
-    """Controller capability, static full-state fast path: ``safe_input(x)`` gives one
-    certified input at the state ``x`` (or None outside the set)."""
-
-    def safe_input(self, x):
-        """One certified input at x, or None."""
-        ...
-
-
-@runtime_checkable
-class BatchController(Protocol):
-    """Optional fast path of :class:`StaticController`: ``safe_inputs(x)`` gives the
-    certified inputs at all rows of ``x`` in one call, as ``(u, has)`` with ``u`` of shape
-    (len(x), n_u) and ``has`` a boolean per row (``False`` where :meth:`safe_input` would
-    give ``None`` or no input). Row ``i`` must equal ``safe_input(x[i])`` exactly where
-    ``has[i]``; the comparison then checks all states at once
-    (:func:`ddma.comparison.certified_inputs`)."""
-
-    def safe_inputs(self, x):
-        """``(u, has)`` for the rows of x."""
-        ...
-
-
-@runtime_checkable
-class ControllerProvider(Protocol):
-    """Controller capability, general form (reserved; no task uses it yet):
-    ``controller()`` returns a controller object that may carry its own state (e.g. the
-    abstract state, Reissig et al. 2017, Sec. IV) or act on measured outputs."""
-
-    def controller(self):
-        """A controller object."""
-        ...
-
-
-@dataclass
-class Outcome:
-    """What a method's run function returns.
-
-    - ``guarantee``: :class:`GuaranteeSummary` of the result.
-    - ``result``: the method's result object; the task evaluates it through its optional
-      capabilities (:class:`BoxBounds` for a model, :class:`Membership` and
-      :class:`StaticController` for an invariant set; :class:`ValueSet` and
-      :class:`ControllerProvider` are reserved general forms). ``None`` if the method gives
-      none.
-    - ``metrics``: what only the method knows: ``n_samples`` (data actually used),
-      ``representation_size`` (cells, corners, boxes, ...), abstraction sizes, partial
-      times, ...
-    - ``representation``: what one unit of ``representation_size`` is (``"cells"``, ...).
-    - ``notes``: free text shown with the run.
-    - ``record``: the method's full record (core change 2): a
-      :class:`ddma.core.Abstraction` (concrete system, abstract system, relation,
-      guarantees, method), a :class:`ddma.core.NoRecord` stating why there is none, or a
-      zero-argument callable returning one of them (called by the harness after the run
-      time is measured, so building the record does not count as run time). Every
-      registered method gives one (tests/test_method_records.py).
-    """
-
-    guarantee: GuaranteeSummary
-    result: Any = None
-    metrics: dict[str, Any] = field(default_factory=dict)
-    representation: str = ""
-    notes: tuple[str, ...] = ()
-    record: Any = None
-
-
-@dataclass(frozen=True)
-class Method:
-    """A registered method.
-
-    - ``name``: unique name, e.g. ``"ddma.partitioned_simulating_map"``.
-    - ``task``: what it computes (a key of :func:`tasks`).
-    - ``run``: ``run(view, context) -> Outcome`` (:class:`MethodView`,
-      :class:`MethodContext`).
-    - ``applies``: ``applies(view) -> str | None``: ``None`` if the method can run on
-      the entry, else the reason it cannot (shown in the results).
-    - ``sources``: where the method is published (empty: new, unpublished).
-    - ``parameters``: fixed settings of this registration (shown in the results).
-    - ``description``: one line.
-    - ``access``: its information track (:data:`ACCESS`): ``"data"`` (default),
-      ``"simulator"`` (may query the system at points of its choice, ``view.simulate``) or
-      ``"model"`` (sees the true system, :class:`MethodView`).
-    - ``complexity``: its :class:`Complexity` (``None``: not given yet).
-    - ``version``: version of the method's behaviour (default ``"1"``); part of the key
-      of stored runs (:class:`~ddma.comparison.ResultStore`), so raise it whenever a
-      change can change the method's results, else stored runs are reused.
-    - ``data_needs``: what the method needs of the shared data (a
-      :class:`ddma.core.DataNeeds`, e.g. :data:`ddma.core.INDEPENDENT_DRAWS` for a
-      confidence level over the draw); checked against :attr:`Context.sampling` before
-      the method runs, and the run is not applicable when they are not met. None: the
-      method states no need (it uses no shared data, or any true transitions will do).
-    """
-
-    name: str
-    task: str
-    run: Callable[[Any, Any], Outcome]
-    applies: Callable[[Any], str | None]
-    sources: tuple[Citation, ...] = ()
-    parameters: Mapping[str, Any] = field(default_factory=dict)
-    description: str = ""
-    access: str = "data"
-    complexity: Complexity | None = None
-    version: str = "1"
-    data_needs: Any = None
-
-
 @dataclass(frozen=True)
 class Task:
     """What is computed, and how its shared metrics are estimated.
@@ -884,10 +543,10 @@ class Run:
     without task metrics). ``pointwise`` holds per-test-point values of the task's
     evaluation (name -> array over the test points, NaN where undefined; see
     :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
-    ``complexity`` is the method's :class:`Complexity` when it ran; ``method_version``
-    its :attr:`Method.version`. ``record`` is the :class:`ddma.core.RecordSummary` of the
-    outcome's record (``None`` when the method gave none, or for a run loaded from a
-    store); it is not written to JSON.
+    ``complexity`` is the method's :class:`Complexity` when it ran; ``method_version`` its
+    :attr:`~ddma.catalogue.MethodEntry.version`. ``record`` is the
+    :class:`ddma.core.RecordSummary` of the outcome's record (``None`` when the method gave
+    none, or for a run loaded from a store); it is not written to JSON.
     """
 
     method: str
@@ -1001,7 +660,6 @@ def _plain(v):
 
 # ----------------------------------------------------------------------------- registries
 
-_METHODS: dict[str, Method] = {}
 _TASKS: dict[str, Task] = {}
 _METRICS: dict[str, Metric] = {}
 _FAMILIES: dict[str, Family] = {}
@@ -1049,96 +707,12 @@ def register_task(task: Task) -> Task:
     return task
 
 
-def register(
-    name: str,
-    task: str,
-    *,
-    applies: Callable[[Any], str | None] | None = None,
-    sources: Sequence[Citation] = (),
-    parameters: Mapping[str, Any] | None = None,
-    description: str = "",
-    replace_existing: bool = False,
-    access: str = "data",
-    complexity: Complexity | None = None,
-    version: str = "1",
-    data_needs: Any = None,
-):
-    """Decorator that registers ``run(view, context) -> Outcome`` as a method.
-
-    ``run`` and ``applies`` get a :class:`MethodView` of the entry (sets, specification,
-    declared knowledge; no simulator) and a :class:`MethodContext` (the shared data, the
-    budget without its seed), not the benchmark record. ``access="model"`` puts the method
-    on the model track: its view also has ``system``, the true system, and its runs are
-    marked (``Run.access``, ``(model)`` after the name in tables). ``access="simulator"``
-    puts it on the simulator track: its view has ``simulate(x, u)`` (successors at states
-    and inputs it chooses, with disturbances drawn by the harness), marked ``(simulator)``.
-    Data-driven methods
-    stay on the default ``"data"`` track; a benchmark or comparison may then use only one
-    track when that compares its methods better. ``complexity``: the method's
-    :class:`Complexity`, each step cited (or marked derived), shown with the scores.
-    ``version``: raise it whenever a change can change the method's results; stored runs
-    (:class:`~ddma.comparison.ResultStore`) of another version are not reused.
-    ``data_needs``: what the method needs of the shared data (:attr:`Method.data_needs`).
-
-    One call per method (roadmap M0.6: "adding a method is one registration call")::
-
-        @register("mylab.my_method", task="invariant_set",
-                  applies=lambda b: None if "monotone" in b.tags else "needs monotone",
-                  sources=[Citation("mykey2025", "Thm. 2")])
-        def _(view, ctx):
-            X, U, Xn = ctx.data()
-            ...
-            return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)
-
-    The task's own ``applies`` (:attr:`Task.applies`: e.g. a discrete-time system with a
-    safety specification and a box safe set for ``"invariant_set"``) is checked first, so
-    ``applies`` only states what the method needs beyond the task; it defaults to "applies
-    to every entry the task applies to". If ``applies`` raises, the run is reported as an
-    error. The decorated function is returned unchanged.
-    """
-
+def register(name: str, task: str, **kwargs):
+    """:func:`ddma.catalogue.register`, refusing a task the harness does not know
+    (:func:`tasks`) at once. Same arguments and decorator use."""
     if task not in _TASKS:
         raise ValueError(f"unknown task {task!r}; known: {sorted(_TASKS)}")
-    if access not in ACCESS:
-        raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
-
-    def deco(run):
-        if name in _METHODS and not replace_existing:
-            raise ValueError(f"method {name!r} is already registered")
-        _METHODS[name] = Method(
-            name=name,
-            task=task,
-            run=run,
-            applies=applies or (lambda b: None),
-            sources=tuple(sources),
-            parameters=MappingProxyType(dict(parameters or {})),
-            description=description or (run.__doc__ or "").strip().split("\n")[0],
-            access=access,
-            complexity=complexity,
-            version=str(version),
-            data_needs=data_needs,
-        )
-        return run
-
-    return deco
-
-
-def unregister(name: str) -> None:
-    """Remove a method (mainly for tests)."""
-    _METHODS.pop(name)
-
-
-def methods(task: str | None = None) -> list[Method]:
-    """Registered methods (of one task), sorted by name."""
-    return [_METHODS[k] for k in sorted(_METHODS) if task is None or _METHODS[k].task == task]
-
-
-def get_method(name: str) -> Method:
-    """The registered method ``name``."""
-    try:
-        return _METHODS[name]
-    except KeyError:
-        raise KeyError(f"unknown method {name!r}; known: {sorted(_METHODS)}") from None
+    return _catalogue.register(name, task, **kwargs)
 
 
 _all_methods = methods
@@ -1186,7 +760,7 @@ class NotApplicable(Exception):
 
 
 def run_method(
-    method: Method | str,
+    method: MethodEntry | str,
     benchmark,
     budget: Budget | None = None,
     *,
@@ -1266,7 +840,7 @@ def _loaded(run: Run, budget: Budget) -> Run:
     )
 
 
-def _not_applicable(method: Method, context: Context) -> str | None:
+def _not_applicable(method: MethodEntry, context: Context) -> str | None:
     """Why the method or its task does not apply to the context's entry (``None`` if it
     applies, or if the check itself fails: the run then reports the error)."""
     benchmark = context.benchmark
@@ -1286,7 +860,7 @@ def _not_applicable(method: Method, context: Context) -> str | None:
     return reason
 
 
-def _run_method(method: Method, context: Context, raise_errors: bool):
+def _run_method(method: MethodEntry, context: Context, raise_errors: bool):
     """(Run, Outcome or None) of one method on the context's entry.
 
     Runs with ``Budget.options["blas_threads"]`` BLAS threads (default 1): faster for the
@@ -1300,7 +874,7 @@ def _run_method(method: Method, context: Context, raise_errors: bool):
         return _run_method_body(method, context, raise_errors)
 
 
-def _run_method_body(method: Method, context: Context, raise_errors: bool):
+def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
     """:func:`_run_method` without the BLAS thread limit."""
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
@@ -1420,10 +994,11 @@ def compare(
     """Run every method on every benchmark entry (all against all).
 
     ``benchmarks``: entries or IDs (default: all of ``ddma.benchmarks``). ``methods``:
-    :class:`Method` objects or names (default: all registered). ``budgets``: one
-    :class:`Budget` for all entries or a mapping from ID to budget; entries not in the
-    mapping use the preset (``"quick"``, the CI size, or ``"full"``) from
-    :func:`default_budget`. All methods on one entry share one data draw.
+    :class:`~ddma.catalogue.MethodEntry` objects or names (default: every entry of the method
+    catalogue, :mod:`ddma.catalogue`). ``budgets``: one :class:`Budget` for all entries or a
+    mapping from ID to budget; entries not in the mapping use the preset (``"quick"``, the CI
+    size, or ``"full"``) from :func:`default_budget`. All methods on one entry share one data
+    draw.
 
     ``seeds``: run everything once per seed (the budget's ``seed`` replaced), so that the
     tables show the spread over data draws and test points: :meth:`Results.table` then
@@ -1458,6 +1033,9 @@ def compare(
             raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
     ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
+    unknown = sorted({m.task for m in ms} - set(_TASKS))
+    if unknown:
+        raise ValueError(f"methods with tasks the harness does not know: {unknown}")
     if isinstance(refresh, str):
         refresh = [refresh]
     if not isinstance(refresh, bool):
@@ -2035,7 +1613,7 @@ __all__ = [
     "Citation",
     "Context",
     "GuaranteeSummary",
-    "Method",
+    "MethodEntry",
     "Metric",
     "Outcome",
     "PRESETS",

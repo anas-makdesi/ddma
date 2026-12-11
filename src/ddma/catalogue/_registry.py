@@ -1,0 +1,129 @@
+"""The method catalogue's registry: one entry per method, filled by the recipes.
+
+Built-in entries are registered by the modules in :data:`BUILTIN_RECIPES` the first time
+the catalogue is read (:func:`methods`, :func:`get_method`), so importing ddma stays cheap.
+"""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
+from typing import Any
+
+from ._entry import ACCESS, Citation, Complexity, MethodEntry
+
+__all__ = ["BUILTIN_RECIPES", "register", "unregister", "methods", "get_method"]
+
+#: Modules whose import registers the built-in entries.
+BUILTIN_RECIPES: tuple[str, ...] = ("ddma.comparison",)
+
+_METHODS: dict[str, MethodEntry] = {}
+_loaded = False
+
+
+def _load_builtin() -> None:
+    """Import the built-in recipe modules once (they register their entries)."""
+    global _loaded
+    if _loaded:
+        return
+    _loaded = True  # set first: the recipe modules read the catalogue while loading
+    for name in BUILTIN_RECIPES:
+        importlib.import_module(name)
+
+
+def register(
+    name: str,
+    task: str,
+    *,
+    applies: Callable[[Any], str | None] | None = None,
+    sources: Sequence[Citation] = (),
+    parameters: Mapping[str, Any] | None = None,
+    description: str = "",
+    replace_existing: bool = False,
+    access: str = "data",
+    complexity: Complexity | None = None,
+    version: str = "1",
+    data_needs: Any = None,
+):
+    """Decorator that registers ``run(view, context) -> Outcome`` as a method.
+
+    ``run`` and ``applies`` get a :class:`~ddma.comparison.MethodView` of the problem
+    (sets, specification, declared knowledge; no simulator) and a
+    :class:`~ddma.comparison.MethodContext` (the shared data, the budget without its seed),
+    not the benchmark record. ``task`` names what the method computes; the catalogue keeps
+    the set of tasks open, and the comparison harness refuses a method whose task it does
+    not know (:func:`ddma.comparison.tasks`) when it is compared. ``access="model"`` puts the method
+    on the model track: its view also has ``system``, the true system, and its runs are
+    marked (``Run.access``, ``(model)`` after the name in tables). ``access="simulator"``
+    puts it on the simulator track: its view has ``simulate(x, u)`` (successors at states
+    and inputs it chooses, with disturbances drawn by the harness), marked ``(simulator)``.
+    Data-driven methods
+    stay on the default ``"data"`` track; a benchmark or comparison may then use only one
+    track when that compares its methods better. ``complexity``: the method's
+    :class:`Complexity`, each step cited (or marked derived), shown with the scores.
+    ``version``: raise it whenever a change can change the method's results; stored runs
+    (:class:`~ddma.comparison.ResultStore`) of another version are not reused.
+    ``data_needs``: what the method needs of the shared data (:attr:`MethodEntry.data_needs`).
+
+    One call per method (roadmap M0.6: "adding a method is one registration call")::
+
+        @register("mylab.my_method", task="invariant_set",
+                  applies=lambda b: None if "monotone" in b.tags else "needs monotone",
+                  sources=[Citation("mykey2025", "Thm. 2")])
+        def _(view, ctx):
+            X, U, Xn = ctx.data()
+            ...
+            return Outcome(GuaranteeSummary("specification_satisfied", ...), result=my_set)
+
+    The task's own ``applies`` (:attr:`ddma.comparison.Task.applies`: e.g. a discrete-time
+    system with a safety specification and a box safe set for ``"invariant_set"``) is checked
+    first, so ``applies`` only states what the method needs beyond the task; it defaults to
+    "applies to every entry the task applies to". If ``applies`` raises, the run is reported as
+    an error. The decorated function is returned unchanged.
+    """
+
+    if not isinstance(task, str) or not task:
+        raise ValueError(f"task must be a non-empty name, got {task!r}")
+    if access not in ACCESS:
+        raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
+
+    def deco(run):
+        if name in _METHODS and not replace_existing:
+            raise ValueError(f"method {name!r} is already registered")
+        _METHODS[name] = MethodEntry(
+            name=name,
+            task=task,
+            run=run,
+            applies=applies or (lambda b: None),
+            sources=tuple(sources),
+            parameters=MappingProxyType(dict(parameters or {})),
+            description=description or (run.__doc__ or "").strip().split("\n")[0],
+            access=access,
+            complexity=complexity,
+            version=str(version),
+            data_needs=data_needs,
+        )
+        return run
+
+    return deco
+
+
+def unregister(name: str) -> None:
+    """Remove a method (mainly for tests)."""
+    _METHODS.pop(name)
+
+
+def methods(task: str | None = None) -> list[MethodEntry]:
+    """Registered methods (of one task), sorted by name. Loads the built-in entries first."""
+    _load_builtin()
+    return [_METHODS[k] for k in sorted(_METHODS) if task is None or _METHODS[k].task == task]
+
+
+def get_method(name: str) -> MethodEntry:
+    """The registered method ``name``. Loads the built-in entries first."""
+    _load_builtin()
+    try:
+        return _METHODS[name]
+    except KeyError:
+        raise KeyError(f"unknown method {name!r}; known: {sorted(_METHODS)}") from None
