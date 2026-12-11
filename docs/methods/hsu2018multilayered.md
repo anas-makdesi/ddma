@@ -12,7 +12,9 @@ growth-bound abstraction of [Reissig et al. 2017](reissig2017.md). Theory regist
 {class}`~ddma.methods.multilayer.MultiLayerController`), on the layer hierarchy
 {class}`ddma.core.PartitionHierarchy`; comparison method `ddma.multilayer.lazy_reach`
 (task `reach_avoid`, model track); reproduction `reproductions/hscc2018_hsu.py`; tests
-`tests/test_multilayer.py`.
+`tests/test_multilayer.py` and `tests/test_lazy_vs_finite_contract.py` (with one layer the
+controllers equal the shared finite contract's fixed points, {mod}`ddma.core.finite`; with
+several layers the domain contains them, and LazyReach and EagerReach agree layer by layer).
 
 Catalogue entry #26 of the abstraction-methods plan, wave 4 (partitions and resolution).
 
@@ -80,7 +82,12 @@ algorithms; the composed growth bound, the intermediate checks and the rank sele
 elementary steps written out on R-0047. Floating-point rounding is not certified (radii
 widened by a relative $10^{-9}$). Lazy construction never makes a cell win without its
 transitions (uncomputed cells are never in $\mathrm{CPre}$), so laziness can only cost
-completeness, not soundness; the tests check that lazy and eager domains agree.
+completeness, not soundness; the tests check that lazy and eager domains agree (for
+reach-avoid also per layer: the domains, as the proof of Thm. 4 states, and the ranks and
+inputs, by ddma's deterministic input choice), that
+with one layer the domain, inputs and step counts are those of the shared contract's
+`safety` and `reach_avoid` on layer 0 (soundness plus completeness w.r.t. layer 1), and that
+with several layers the domain contains that fixed point (Thms. 1-4).
 
 ## Record
 

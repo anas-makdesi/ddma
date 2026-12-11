@@ -10,7 +10,10 @@ Cors. 1-4, Thms. 1-5, Props. 1-8, Algs. 1-3, Sec. 8. The sparse abstractions ext
 {class}`~ddma.methods.lazy_monotone.LazyMonotoneSafety`,
 {func}`~ddma.methods.lazy_monotone.lazy_monotone_safety`); comparison method
 `ddma.lazy_monotone.safety` (task `invariant_set`, model track); reproduction
-`reproductions/automatica2022_ivanova.py`; tests `tests/test_lazy_monotone.py`.
+`reproductions/automatica2022_ivanova.py`; tests `tests/test_lazy_monotone.py` and
+`tests/test_lazy_vs_finite_contract.py` (the lazy controller equals the shared finite
+contract's fixed point, {mod}`ddma.core.finite`, on the upper-sparse and on the box
+abstraction: Thms. 3-5, Prop. 8, Cor. 4).
 
 Catalogue entry #27 of the abstraction-methods plan, wave 4 (scaling). The other lazy
 method in ddma, [Hsu et al. 2018](hsu2018multilayered.md), saves work through coarse layers;
@@ -118,8 +121,9 @@ adds are elementary (the cell rule keeps cells intervals; an orthant order is a 
 order, so the source applies directly; the projection is R-0025 when the dynamics leave
 through a lower side). It rests on the model's monotonicity, stated as an assumption of
 {class}`~ddma.methods.lazy_monotone.MonotoneCornerModel`. Floating point is not outward-rounded.
-The tests check soundness on sampled points and that lazy and classical controllers are
-identical.
+The tests check soundness on sampled points and that the lazy controller (domain and
+every allowed pair) is identical to the classical one and to the shared contract's maximal
+safety controller on both the upper-sparse and the box abstraction.
 
 ## Record
 
