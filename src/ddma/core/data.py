@@ -39,6 +39,13 @@ __all__ = ["TransitionData", "as_transition_arrays"]
 _INDEX_FIELDS = ("run", "step", "batch")
 
 
+def _plain_sampling() -> dict:
+    """The plain form of ``Sampling()``: data with this record store no sampling key."""
+    from .sampling import Sampling
+
+    return Sampling().to_dict()
+
+
 def _matrix(a, name: str) -> Optional[np.ndarray]:
     """A read-only float copy of ``a`` as an (N, d) array; a 1-D array is N scalars."""
     if a is None:
@@ -345,12 +352,26 @@ class TransitionData:
 
         ``sampling`` is the record of the whole; by default it is ``"unknown"``, because
         ddma cannot tell whether the parts are independent draws of one law (the same
-        part given twice is not). Indices (run, step, batch, times) are kept as they are.
+        part given twice is not). Runs are renumbered part by part (the runs of a later
+        part come after those of the earlier ones); rows of a part without run indices
+        become runs of one step each when another part has runs. Batch and time indices
+        are kept as they are and must be stored in all parts or none.
         """
         from .sampling import Sampling
 
         if not parts:
             raise ValueError("give at least one TransitionData")
+        if any(p.run is not None for p in parts):
+            fixed, offset = [], 0
+            for p in parts:
+                if p.run is None:  # every row a run of one step (a true transition)
+                    run, step = np.arange(len(p)), np.zeros(len(p), dtype=np.int64)
+                else:
+                    _, run = np.unique(p.run, return_inverse=True)
+                    step = p.step
+                fixed.append(p._with(run=run + offset, step=step))
+                offset += int(run.max()) + 1 if len(p) else 0
+            parts = tuple(fixed)
         fields = [f for f in cls.__slots__ if f != "sampling"]
         out = {}
         for f in fields:
@@ -387,7 +408,8 @@ class TransitionData:
             T = xs.shape[0] - 1
             if T < 0:
                 raise ValueError(f"run {r} has no state")
-            us = np.asarray(us, dtype=float).reshape(T, -1)
+            us = np.asarray(us, dtype=float)
+            us = us.reshape(T, us.size // T if T else (us.shape[-1] if us.ndim == 2 else 0))
             X.append(xs[:-1])
             Xn.append(xs[1:])
             U.append(us)
@@ -448,8 +470,6 @@ class TransitionData:
         b1 = more.batch - (more.batch.min() if len(more) else 0) + start \
             if more.batch is not None else np.full(len(more), start)  # fmt: skip
         a, b = self._with(batch=b0), more._with(batch=b1)
-        if self.run is not None and more.run is not None and len(self):
-            b = b._with(run=more.run + int(self.run.max()) + 1)
         if sampling is None:
             if self.sampling.scheme == more.sampling.scheme == "trajectory":
                 sampling = Sampling("trajectory", note="extended trajectory data")
@@ -485,11 +505,13 @@ class TransitionData:
         n = len(self)
         n_x = self.n_x
 
-        def phi(a):
-            return np.asarray(state_map(a), dtype=float).reshape(n, -1)
-
-        X, Xn = (phi(self.states), phi(self.successors)) if n_x else (self.states, self.successors)
-        U = self.inputs if input_map is None else np.asarray(
+        if n_x and n:  # one evaluation of Phi, so that rows of a run still chain exactly
+            both = np.asarray(state_map(np.vstack([self.states, self.successors])), float)
+            both = both.reshape(2 * n, -1)
+            X, Xn = both[:n], both[n:]
+        else:
+            X, Xn = self.states, self.successors
+        U = self.inputs if input_map is None or n == 0 else np.asarray(
             input_map(self.inputs), dtype=float).reshape(n, -1)  # fmt: skip
         sampling = self.sampling.transformed(state_map, input_map, name, n_x)
         return self._with(states=X, inputs=U, successors=Xn, sampling=sampling)
@@ -517,7 +539,7 @@ class TransitionData:
             "successor_outputs": rows(self.successor_outputs),
             **{f: getattr(self, f).tolist() for f in (*_INDEX_FIELDS, "times")
                if getattr(self, f) is not None},
-            **({} if self.sampling.scheme == "unknown" and not self.sampling.note
+            **({} if self.sampling.to_dict() == _plain_sampling()
                else {"sampling": self.sampling.to_dict()}),
         }  # fmt: skip
 

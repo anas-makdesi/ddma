@@ -367,6 +367,11 @@ class Sampling:
         """True when the states and successors are exact (not read through :math:`v`)."""
         return not ({"states", "successors"} & set(self.measured))
 
+    def __reduce__(self):
+        kw = {f: getattr(self, f) for f in self.__dataclass_fields__}
+        kw["laws"] = dict(self.laws)  # a mapping proxy does not pickle
+        return (_rebuild_sampling, (kw,))
+
     def replace(self, **changes) -> Sampling:
         """A copy with some fields changed."""
         kw = {f: getattr(self, f) for f in self.__dataclass_fields__}
@@ -395,16 +400,7 @@ class Sampling:
                 "the states are measured with noise; ddma does not transport the noise "
                 "through a coordinate change"
             )
-        n_x = int(n_x)
-
-        def phi_z(Z):
-            Z = np.atleast_2d(np.asarray(Z, dtype=float))
-            X, U = Z[:, :n_x], Z[:, n_x:]
-            Xi = np.asarray(state_map(X), dtype=float).reshape(Z.shape[0], -1) if n_x else X
-            Up = U if input_map is None else np.asarray(input_map(U), dtype=float).reshape(
-                Z.shape[0], -1)  # fmt: skip
-            return np.hstack([Xi, Up])
-
+        phi_z = _SplitMap(state_map, input_map, int(n_x))
         laws, dropped = {}, []
         for role, law in self.laws.items():
             if role == "z":
@@ -470,6 +466,30 @@ class Sampling:
         return f"Sampling({', '.join(bits)})"
 
 
+def _rebuild_sampling(kw):
+    return Sampling(**kw)
+
+
+@dataclass(frozen=True)
+class _SplitMap:
+    """:math:`(x, u) \\mapsto (\\Phi(x), \\Psi(u))` on rows of :math:`z = (x, u)` (picklable
+    when the maps are)."""
+
+    state_map: Callable
+    input_map: Callable | None
+    n_x: int
+
+    def __call__(self, Z):
+        Z = np.atleast_2d(np.asarray(Z, dtype=float))
+        k = Z.shape[0]
+        X, U = Z[:, : self.n_x], Z[:, self.n_x :]
+        if self.n_x and k:
+            X = np.asarray(self.state_map(X), dtype=float).reshape(k, -1)
+        if self.input_map is not None and k:
+            U = np.asarray(self.input_map(U), dtype=float).reshape(k, -1)
+        return np.hstack([X, U])
+
+
 # --------------------------------------------------------------------------- needs
 @dataclass(frozen=True)
 class DataNeeds:
@@ -496,7 +516,10 @@ class DataNeeds:
         """Reasons the sampling record does not meet the needs (empty: it does)."""
         s = Sampling() if sampling is None else sampling
         out = []
-        if self.independent and not s.independent:
+        listed = self.schemes is not None and s.scheme in self.schemes
+        if listed:
+            pass
+        elif self.independent and not s.independent:
             out.append(f"needs independent identically distributed points, got {s.scheme!r}")
         elif self.exchangeable and not s.exchangeable:
             out.append(f"needs exchangeable points, got {s.scheme!r}")

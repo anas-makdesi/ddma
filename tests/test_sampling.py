@@ -277,8 +277,34 @@ def test_extend_since_and_sampling_rule():
     t2 = sys_.sample_trajectories(rng, 2, 3)
     t12 = t1.extend(t2)
     assert sorted(t12.runs()) == [0, 1, 2, 3] and t12.sampling.scheme == "trajectory"
-    with pytest.raises(ValueError, match="run"):
-        t1.extend(a)  # trajectory rows and plain rows do not mix (no run index)
+    mixed = t1.extend(a)  # plain rows become runs of one step each
+    assert len(mixed.runs()) == 2 + 10 and mixed.sampling.scheme == "unknown"
+
+
+def test_review_findings_pickle_round_trip_concatenate_and_empty():
+    import copy
+
+    sys_ = _system()
+    rng = np.random.default_rng(0)
+    plain = TransitionData(np.zeros((3, 2)), np.zeros((3, 1)), np.zeros((3, 2)))
+    for d in (plain, sys_.sample_transitions(rng, 4)):
+        assert pickle.loads(pickle.dumps(d)) == d and copy.deepcopy(d) == d
+    t = sys_.sample_transitions(rng, 4).transform(np.exp, name="exp")
+    assert pickle.loads(pickle.dumps(t)).sampling.frame == ("exp",)
+    # every non-default field of the record survives a plain round trip
+    noisy = plain.with_sampling(Sampling(measured=("states", "successors"), period=0.5))
+    back = TransitionData.from_dict(noisy.to_dict()).sampling
+    assert not back.exact_states and back.period == 0.5
+    # two trajectory sets numbered from 0 concatenate (runs renumbered)
+    t1, t2 = sys_.sample_trajectories(rng, 2, 3), sys_.sample_trajectories(rng, 2, 3)
+    assert sorted(TransitionData.concatenate(t1, t2).runs()) == [0, 1, 2, 3]
+    # a listed scheme is accepted even when independence is also asked for
+    assert DataNeeds(("per_cell",), independent=True).check_sampling(Sampling("per_cell")) == []
+    # empty pieces
+    empty = plain.select(np.array([], int))
+    assert len(empty.transform(lambda X: 2 * X, lambda U: U)) == 0
+    one = TransitionData.from_trajectories([(np.zeros((1, 2)), np.zeros((0, 1)))])
+    assert len(one) == 0 and one.n_u == 1
 
 
 def test_concatenate_defaults_to_unknown_sampling():
