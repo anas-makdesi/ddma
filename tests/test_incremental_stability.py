@@ -123,17 +123,19 @@ def test_published_only_in_the_source_setting(repro):
     assert m2.guarantee.status == "new_unproven"
 
 
-def test_nearest_point_transitions_within_eta():
+@pytest.mark.parametrize("distance, order", [("2", 2), ("inf", np.inf)])
+def test_nearest_point_transitions_within_eta(distance, order):
     Ad = np.array([[0.5, 0.1], [0.0, 0.5]])
-    c = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2))
+    c = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2), distance=distance)
 
     def step(X, u):
         return np.atleast_2d(X) @ Ad.T + 0.1
 
     m = build_symbolic_model(step, c, np.zeros((1, 1)), Box([-1, -1], [1, 1]), eps=0.4)
     ok = m.successor[:, 0] >= 0
-    dist = np.linalg.norm(m.points[m.successor[ok, 0]] - step(m.points[ok], 0), axis=1)
+    dist = np.linalg.norm(m.points[m.successor[ok, 0]] - step(m.points[ok], 0), order, axis=1)
     assert np.all(dist <= m.eta + 1e-12)
+    assert m.relation().output_match.norm == distance
 
 
 def test_reproduction_pendulum_constants(repro):
@@ -211,3 +213,62 @@ def test_model_is_a_finite_contract_and_supports_reach():
     assert r.domain[target].all() and r.domain.sum() > target.sum()
     g = generalized_buchi(m, target, safe=W)
     assert g.domain.any() and np.all(g.domain <= W)
+
+
+def test_maximum_norm_constants():
+    """alpha_lo, alpha_hi and the input gain in the maximum norm bound ||e||_P (and
+    ||P^1/2 J e||) on the unit cube's boundary, checked on random points [elementary]."""
+    from ddma.incremental_stability import _alphas, _gain
+
+    rng = np.random.default_rng(3)
+    for n in (1, 2, 3, 4):
+        Q = rng.normal(size=(n, n))
+        P = Q @ Q.T + 0.1 * np.eye(n)
+        e = rng.normal(size=(20000, n))
+        e /= np.abs(e).max(1, keepdims=True)
+        v = np.sqrt(np.einsum("ij,jk,ik->i", e, P, e))
+        lo, hi = _alphas(P, "inf")
+        assert lo <= v.min() + 1e-12 and v.max() <= hi + 1e-12
+        assert hi == pytest.approx(v.max(), rel=0.2)
+        J = rng.normal(size=(1, n, 2))
+        g = _gain(P, J, "inf")
+        L = np.linalg.cholesky(P).T  # ||L y||_2 = ||y||_P
+        u = rng.uniform(-1, 1, size=(5000, 2))
+        assert np.max(np.linalg.norm(u @ (L @ J[0]).T, axis=1)) <= g + 1e-12
+        assert g <= np.sqrt(2) * _gain(P, J, "2") + 1e-12
+
+
+def test_distance_option():
+    Ad = np.array([[0.5, 0.1], [0.0, 0.5]])
+    c2 = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2), distance="2")
+    ci = incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2))
+    assert ci.distance == "inf" and ci.to_dict()["distance"] == "inf"
+    assert c2.alpha_hi == pytest.approx(1.0) and ci.alpha_hi == pytest.approx(np.sqrt(2))
+    m = build_symbolic_model(lambda X, u: X @ Ad.T, ci, np.zeros((1, 1)), Box([-1, -1], [1, 1]),
+                             eta=0.1)  # fmt: skip
+    assert m.spacing == pytest.approx(0.2)
+    with pytest.raises(ValueError, match="distance"):
+        incremental_certificate(Ad, Ad, time="discrete", P=np.eye(2), distance="1")
+
+
+def test_maximum_norm_relation_along_runs():
+    """With a non-identity metric, related pairs stay within eps in the maximum norm along
+    runs of the refined safety controller (disturbance included); the Euclidean form of the
+    same certificate is published only for distance "2"."""
+    c = incremental_certificate(JLO, JHI, B, B, time="discrete", region=Box([-2, -2], [2, 2]))
+    assert c.distance == "inf"
+    m = build_symbolic_model(F, c, np.linspace(-1, 1, 5)[:, None], Box([-2, -2], [2, 2]), eta=0.05)
+    assert m.relation().output_match.norm == "inf" and not m.is_published()
+    safe = Box([-1.5, -1.5], [1.5, 1.5])
+    ctrl = safety_controller(m, safe)
+    rng = np.random.default_rng(11)
+    x = rng.uniform(-1.5, 1.5, size=(400, 2))
+    x = x[ctrl.contains(x)]
+    assert len(x)
+    for _ in range(10):
+        q = ctrl._witness(x)
+        assert np.all(q >= 0)
+        assert np.all(np.abs(x - m.points[q]).max(1) <= m.eps + 1e-12)
+        u = ctrl.safe_input(x)
+        x = np.array([F(xi[None], ui)[0] for xi, ui in zip(x, u)])
+        assert np.all((x >= safe.lo) & (x <= safe.hi))
