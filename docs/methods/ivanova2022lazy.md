@@ -121,6 +121,17 @@ through a lower side). It rests on the model's monotonicity, stated as an assump
 The tests check soundness on sampled points and that lazy and classical controllers are
 identical.
 
+## Record
+
+`MonotoneSafetyResult.as_abstraction()` (and `LazyMonotoneSafety.as_abstraction(system)`)
+relates $p \circ f$ on the grid box (`concrete_system`) to the box abstraction of Sec. 7.2.2 by
+the feedback refinement relation "x in the cell" (this method's cell rule) with the input
+points (`reissig2017feedback`, Def. V.2; Prop. 6). The box abstraction is evaluated on demand
+(`pair_boxes`: the projected images of the cell's two corners), never during the run; the
+algorithms work on the upper-sparse abstraction, whose maximal safety controller is the box
+abstraction's for a lower-closed safe set (Prop. 8; a test checks that both give the same
+domain). Status published, with the elementary steps listed under Guarantee.
+
 ## Complexity
 
 Classical: $|Q||P|$ transitions and $O(T|Q||P|)$ tests for $T$ rounds. Lazy: at most the

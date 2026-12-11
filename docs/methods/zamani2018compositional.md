@@ -95,6 +95,18 @@ no near pairs of data in nine dimensions; this is the point the source makes ("i
 have been possible to synthesize a controller using SCOTS for the original 9-dimensional
 system").
 
+### Record of the harness method
+
+`ddma.compositional.aggregation.reach` gives a family of two records: (1) the sampled abstract
+network (output $Pz$, the kept input points) related to the entry's sampled network by an
+approximate alternating simulation under the aggregation interface: a new step, R-0053 (new,
+reviewed; statement and proof are not public yet); (2) the grid's feedback refinement of the sampled
+abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VIII.4). The two do
+not compose into one relation of a registered kind, so they stay a family. The source's
+continuous-time simulation function (Thm. 4.2) is not what the run uses and is not the record.
+The step needs the plant to be exactly $x^+ = A_d x + B_d u$ (no disturbance, no offset): the
+method is not applicable otherwise.
+
 ## Reproduction (`reproductions/tcns2018_zamani.py`)
 
 1. The storage functions of Section 6 pass Assumption 1 and (5.8); $\tilde R_i = \mathbf 1$

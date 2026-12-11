@@ -46,6 +46,7 @@ from .symbolic import FRR_SOURCE, _index_boxes
 __all__ = [
     "MultiLayerAbstraction",
     "MultiLayerController",
+    "held_input_system",
     "multilayer_reach_avoid",
     "multilayer_safety",
 ]
@@ -348,6 +349,80 @@ class MultiLayerAbstraction:
         axes = tuple(range(1, 2 * self.n, 2))
         return (m.all(axis=axes) if under else m.any(axis=axes)).ravel()
 
+    def as_abstraction(self, system):
+        """The record of the layers: a family (tuple) of one :class:`ddma.core.Abstraction`
+        per layer ``k``, finest first, from the system with its input held for :math:`2^k`
+        base steps (:func:`held_input_system`) to layer ``k`` as a finite transition system,
+        with the feedback refinement relation "x in the cell of layer k" and input points
+        ([reissig2017feedback], Def. V.2, Thm. VIII.4; [hsu2018lazy], Sec. 2.3). The layers
+        are not related to each other by one relation (different sampling times), so they
+        stay a family; the multi-layered controller uses them together ([hsu2018multilayered],
+        Cor. 1). Nothing is recomputed: a layer holds the transitions computed so far, and a
+        cell not yet computed has no enabled input (disabling pairs keeps a feedback
+        refinement, [reissig2017feedback] Sec. VII, remark after Prop. VII.1) [elementary].
+
+        ``system``: the base discrete-time system (one step = :math:`\\underline\\tau`) on the
+        enabling box ``domain``, whose input set contains the input points. Raises ValueError
+        when its state space is not that box."""
+        from .core import Abstraction, Method
+        from .core.finite import IndexBoxTransitions
+        from .core.relations import InputPoints
+        from .core.systems import FiniteTransitionSystem
+
+        X1 = system.state_space
+        lo, hi = getattr(X1, "lo", None), getattr(X1, "hi", None)
+        if lo is None or not (
+            np.array_equal(lo, self.domain_lo) and np.array_equal(hi, self.domain_hi)
+        ):
+            raise ValueError(
+                "the base system's state space must be the enabling box "
+                f"[{self.domain_lo.tolist()}, {self.domain_hi.tolist()}]"
+            )
+        out = []
+        for k in range(self.n_layers):
+            d = self.duration(k)
+            concrete = system if d == 1 else held_input_system(system, d)
+            enabled = self.enabled[k] & self.computed[k][:, None]
+            model = IndexBoxTransitions(self.shapes[k], enabled, self.first[k], self.last[k])
+            abstract = FiniteTransitionSystem(model, time=concrete.time, name=f"T_layer{k}")
+            rel = Relation(
+                "feedback_refinement",
+                "concrete",
+                None,
+                witness=CellMembership(self.layers[k]),
+                interface=InputPoints(self.inputs),
+            )
+            g = Guarantee(
+                RelationHolds(rel),
+                (self.assumption,),
+                sources=(FRR_SOURCE, LAYERS_SOURCE),
+                results=("R-0047",) if k else (),
+                note=(
+                    f"layer {k}: the base system with its input held for {d} steps; "
+                    + (
+                        f"the base growth bound applied {d} times bounds the {d}-step "
+                        "system (every intermediate box in the domain) (R-0047, step 1); "
+                        if k
+                        else ""
+                    )
+                    + "cells not yet computed have no enabled input; pairs leaving the "
+                    "domain disabled (Def. V.2, Prop. VII.1) [elementary]"
+                    + (
+                        "; with the avoid mask, pairs whose intermediate boxes meet an avoid "
+                        "cell are disabled too (only removes inputs)"
+                        if self.avoid is not None and k
+                        else ""
+                    )
+                ),
+            )
+            method = Method(
+                "ddma.multilayer",
+                (FRR_SOURCE, LAYERS_SOURCE),
+                {"layer": k, "duration": d, "cells": [int(v) for v in self.shapes[k]]},
+            )
+            out.append(Abstraction(concrete, abstract, rel, (g,), method))
+        return tuple(out)
+
     def guarantee(self) -> Guarantee:
         """Each layer is a feedback refinement of the system sampled with its period
         ([reissig2017feedback], Thm. VIII.4), given the growth bound."""
@@ -371,6 +446,65 @@ class MultiLayerAbstraction:
             "the domain disabled (Def. V.2, Prop. VII.1) [elementary]. The relation shown "
             "is layer 0's; layer k's is x in its cell",
         )
+
+
+def held_input_system(system, steps: int):
+    """The discrete-time ``system`` with its input held for ``steps`` steps: one step of the
+    result is ``steps`` steps of ``system`` under the same input, with one disturbance per
+    step (the result's disturbance is their concatenation, support the product of
+    ``steps`` copies of the support box; ``n_w = steps * system.n_w``), the same state and
+    input sets and, for a sampled system, the period multiplied by ``steps``. Successors
+    after the last step only are those of the result; the intermediate states are not
+    constrained (Reissig et al. 2017 sample the continuous-time system at
+    :math:`\\tau_l = 2^{l-1}\\underline\\tau` in the same way, Def. VIII.1)
+    [elementary]."""
+    import dataclasses
+
+    from .core import Box, DiscreteTime, DiscreteTimeSystem, Uncertainty
+
+    d = int(steps)
+    if d < 1:
+        raise ValueError("steps must be at least 1")
+    if d == 1:
+        return system
+    n_w = int(getattr(system, "n_w", 0) or 0)
+    base = system
+
+    def f(x, u, w):
+        x = np.asarray(x, float)
+        for j in range(d):
+            wj = w[:, j * n_w : (j + 1) * n_w] if n_w else np.zeros((x.shape[0], 0))
+            x = np.asarray(base.step(x, u, wj), float)
+        return x
+
+    dist = getattr(system, "disturbance", None)
+    sup = getattr(dist, "support", dist)
+    W = None
+    if n_w and sup is None:
+        raise ValueError("the held system needs the disturbance support of the base system")
+    if sup is not None:
+        if not (hasattr(sup, "lo") and hasattr(sup, "hi")):
+            raise ValueError("the held system needs a box disturbance support")
+        W = Uncertainty(Box(np.tile(np.asarray(sup.lo, float), d),
+                            np.tile(np.asarray(sup.hi, float), d)))  # fmt: skip
+    t = getattr(system, "time", None)
+    period = getattr(t, "period", None)
+    time = DiscreteTime(None if period is None else d * float(period))
+    out = DiscreteTimeSystem(
+        f,
+        system.state_space,
+        system.input_space,
+        disturbance=W,
+        n_w=d * n_w,
+        initial=getattr(system, "initial", None),
+        time=time,
+        name=(getattr(system, "name", "") or "T_sys") + f"_held{d}",
+    )
+    if getattr(system, "output_map", None) is not None:
+        out = dataclasses.replace(
+            out, output_space=system.output_space, output_map=system.output_map
+        )
+    return out
 
 
 class MultiLayerController:

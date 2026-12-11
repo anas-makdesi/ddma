@@ -155,8 +155,8 @@ class CellConeModel:
     cell; the input is the same point, so only the x columns enter; 2 w_i because both
     the data point and the successor carry a disturbance in [-w_i, w_i], as theta = w_hi -
     w_lo of the growth model). Only pairs within one
-    cell are used, so the bounds need the estimate to hold for near pairs only [elementary;
-    the restriction is new]."""
+    cell are used, so the bounds need the estimate to hold for near pairs only (the
+    restriction is new, unproven: R-0052)."""
 
     assumption_records = ()
 
@@ -168,7 +168,8 @@ class CellConeModel:
             ModelContainment(),
             assumptions=tuple(self.assumption_records),
             sources=(Citation(THESIS, "Ch. 3, eqs. (3.10)-(3.11)"),),
-            note="cones of the data inside each cell only [elementary, restriction new]",
+            results=("R-0052",),
+            note="cones of the data inside each cell only (new, unproven: R-0052)",
         )
 
 

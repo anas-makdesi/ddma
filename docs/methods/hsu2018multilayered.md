@@ -82,6 +82,18 @@ widened by a relative $10^{-9}$). Lazy construction never makes a cell win witho
 transitions (uncomputed cells are never in $\mathrm{CPre}$), so laziness can only cost
 completeness, not soundness; the tests check that lazy and eager domains agree.
 
+## Record
+
+`MultiLayerAbstraction.as_abstraction(system)` gives a family of records, one per layer, finest
+first: layer $k$ is related to the base system with its input held for $2^k$ steps
+(`ddma.multilayer.held_input_system`; one disturbance per base step) by the feedback refinement
+relation "x in the cell of layer k" with the input points (`reissig2017feedback`, Def. V.2,
+Thm. VIII.4; R-0047 step 1 for the composed growth bound). A lazily built layer holds the
+transitions computed so far; cells not computed have no enabled input, which keeps a feedback
+refinement (disabling pairs only removes inputs) [elementary]. The layers stay a family: they
+have different sampling times, and the multi-layered controller uses them together
+(`hsu2018multilayered`, Cor. 1).
+
 ## Complexity
 
 Layer $k$ has $|Q_0| / 2^{kn}$ cells and $2^k$ base steps per transition. Eager: all

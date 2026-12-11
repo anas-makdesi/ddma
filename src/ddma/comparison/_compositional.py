@@ -37,9 +37,11 @@ continuous-time guarantee of the source is the error bound of
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 
-from ..core import Box, Citation, Guarantee, SpecificationSatisfied
+from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
@@ -51,7 +53,6 @@ from ._reach_methods import (
     _cells_inside,
     _cells_meeting,
 )
-from ._records import pending
 
 ZA18 = "zamani2018compositional"
 #: relative tolerance of the sampled-data identities
@@ -78,6 +79,23 @@ def _applies(view):
         return "the declared groups do not cover the state"
     if getattr(view.time, "period", None) is None:
         return "needs the sampled entry (a sampling period)"
+    return _exact_linear(view.system)
+
+
+def _exact_linear(system):
+    """Why the sampled projection step (R-0053) does not apply, or ``None``.
+
+    The step needs the entry to be exactly :math:`x^+ = A_d x + B_d u`: no disturbance
+    (:math:`E w`) and no offset (:math:`c`); otherwise neither :math:`z = \\Pi x` nor the
+    non-increase of the deviation measure holds."""
+    if getattr(system, "A", None) is None or getattr(system, "B", None) is None:
+        return "needs a linear entry (A, B)"
+    E = getattr(system, "E", None)
+    if E is not None and np.any(np.asarray(E, float) != 0) and (system.n_w or 0) > 0:
+        return "the sampled projection step needs a plant without disturbance (E = 0)"
+    c = getattr(system, "c", None)
+    if c is not None and np.any(np.asarray(c, float) != 0):
+        return "the sampled projection step needs a plant without offset (c = 0)"
     return None
 
 
@@ -157,6 +175,153 @@ def _group_boxes(box, groups, delta, grow=False):
             zh.append(b - delta)
         i += k
     return np.array(zl), np.array(zh)
+
+
+#: theory-register ID of the sampled projection step (new; private note)
+PROJECTION_RESULT = "R-0053"
+
+
+def _contracting_power(G, max_power=100_000):
+    """The first :math:`k_0 \\ge 1` with :math:`\\|G^{k_0}\\|_2 \\le 1` (as
+    :func:`_sup_power_norm`), or None."""
+    Pk = np.eye(G.shape[0])
+    for k in range(1, max_power + 1):
+        Pk = G @ Pk
+        if float(np.linalg.norm(Pk, 2)) <= 1.0:
+            return k
+    return None
+
+
+class ProjectionWitness:
+    """The relation of the sampled projection step (R-0053):
+    :math:`R = \\{(x, z) : z = \\Pi x,\\ \\varphi(x - P z) \\le \\delta\\}` with
+    :math:`\\varphi(e) = \\max_{j < k_0} \\|G^j e\\|_2 = \\sup_{j \\ge 0} \\|G^j e\\|_2`
+    (:math:`k_0` the first power with :math:`\\|G^{k_0}\\|_2 \\le 1`), so
+    :math:`\\varphi(G e) \\le \\varphi(e)` and :math:`\\|e\\|_\\infty \\le \\varphi(e) \\le
+    \\beta \\|e\\|_2`. Functional: :meth:`abstract_state` is :math:`\\Pi x` (membership
+    also needs the deviation bound, :meth:`contains`)."""
+
+    name = "aggregation_projection"
+
+    def __init__(self, P, Pi, G, delta):
+        self.P, self.Pi = np.asarray(P, float), np.asarray(Pi, float)
+        self.G = np.asarray(G, float)
+        self.delta = float(delta)
+        self.k0 = _contracting_power(self.G)
+        if self.k0 is None:
+            raise ValueError("no power of G has norm at most 1")
+
+    def phi(self, e) -> np.ndarray:
+        """:math:`\\varphi(e)` per row of ``e``."""
+        e = np.atleast_2d(np.asarray(e, float))
+        out = np.linalg.norm(e, axis=1)
+        v = e
+        for _ in range(1, self.k0):
+            v = v @ self.G.T
+            out = np.maximum(out, np.linalg.norm(v, axis=1))
+        return out
+
+    def abstract_state(self, x_c):
+        """:math:`\\Pi x` (rows allowed)."""
+        return np.asarray(x_c, float) @ self.Pi.T
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when :math:`z = \\Pi x` (to 1e-9 relative) and
+        :math:`\\varphi(x - Pz) \\le \\delta`."""
+        x = np.atleast_2d(np.asarray(x_c, float))
+        z = np.atleast_2d(np.asarray(x_a, float))
+        same = np.allclose(z, x @ self.Pi.T, rtol=1e-9, atol=1e-12)
+        return bool(same and np.all(self.phi(x - z @ self.P.T) <= self.delta))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "witness", "name": self.name, "delta": self.delta, "k0": int(self.k0)}
+
+
+class AggregationInterface:
+    """:math:`u = K(x - P z) + \\tilde R \\hat u`: the interface of the sampled projection
+    step (R-0053; the form of Zamani and Arcak 2018, Sec. 6, with :math:`Q = 0`)."""
+
+    name = "aggregation_interface"
+
+    def __init__(self, P, K, R):
+        self.P, self.K, self.R = (np.asarray(a, float) for a in (P, K, R))
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The single input :math:`K(x_c - P x_a) + \\tilde R u_a`."""
+        x = np.asarray(x_c, float).reshape(-1)
+        z = np.asarray(x_a, float).reshape(-1)
+        return self.K @ (x - self.P @ z) + self.R @ np.atleast_1d(np.asarray(u_a, float))
+
+    def to_dict(self) -> dict:
+        """Plain-data form."""
+        return {"type": "interface", "name": self.name}
+
+
+def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
+    """The record of ``ddma.compositional.aggregation.reach``: a family of two abstractions.
+
+    1. The sampled projection step (R-0053, new): the sampled abstract network
+       :math:`z^+ = \\hat A_d z + \\hat B_d \\hat u` with output :math:`Pz`, abstract
+       inputs the kept points, on the left of an approximate alternating simulation of the
+       entry's sampled linear network (on :math:`\\mathbb R^n`: its dynamics are linear),
+       witness :class:`ProjectionWitness`, interface :class:`AggregationInterface`, outputs
+       within :math:`\\delta` in the infinity norm (Tabuada 2009, Def. 9.6 with the
+       abstraction on the left).
+    2. The grid: the sampled abstract network on the tightened box with the kept input
+       points, related to the grid abstraction by the feedback refinement "z in the cell"
+       (Reissig et al. 2017, Def. V.2, Thm. VIII.4).
+
+    The two do not compose into one relation of a registered kind (an approximate
+    alternating simulation followed by a feedback refinement), so they stay a family."""
+    from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
+    from ..core.relations import Distance, Precision, Relation
+
+    n, N = P.shape
+    Rn = Box(np.full(n, -np.inf), np.full(n, np.inf))
+    RN = Box(np.full(N, -np.inf), np.full(N, np.inf))
+    # the relation compares states: the record's output is the state (C = I)
+    concrete = dataclasses.replace(
+        restrict(view.system, Rn, allow_larger=True), C=np.eye(n), D=None, output_space=Rn
+    )
+    U_a = FiniteSet(np.asarray(pts, float))
+    network = LinearSystem(Ah, Bh, state_space=RN, input_space=U_a, C=P, output_space=Rn,
+                           time=view.time, name="abstract network (sampled)")  # fmt: skip
+    A_d, B_d = np.asarray(view.system.A, float), np.asarray(view.system.B, float)
+    G = (np.eye(n) - P @ Pi) @ (A_d + B_d @ K)
+    rel = Relation(
+        "alternating_simulation",
+        "abstract",
+        Distance("inf"),
+        precision=Precision(float(delta)),
+        witness=ProjectionWitness(P, Pi, G, delta),
+        interface=AggregationInterface(P, K, R),
+    )
+    g = Guarantee(
+        RelationHolds(rel),
+        sources=(Citation(ZA18, "Sec. 6, Thm. 4.2 (the aggregation P, K, R)"),),
+        results=(PROJECTION_RESULT,),
+        assumptions=(
+            Assumption(
+                "exact_linear_model",
+                "the entry is exactly x+ = A_d x + B_d u (E w = 0, c = 0; checked)",
+            ),
+        ),
+        note="sampled projection step of ddma (R-0053, new): under the interface, Pi x follows "
+        "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
+        "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
+        "input stays in U for every deviation of size delta; the sampled-data identities "
+        "are checked numerically (relative 1e-9)",
+    )
+    step1 = Abstraction(
+        concrete, network, rel, (g,),
+        Method("ddma.compositional.sampled_projection", (Citation(ZA18, "Sec. 6"),),
+               {"delta": float(delta), "abstract_dimension": int(N)}),
+    )  # fmt: skip
+    on_grid = LinearSystem(Ah, Bh, state_space=abst.domain, input_space=U_a, time=view.time,
+                           name="abstract network (sampled)")  # fmt: skip
+    step2 = abst.as_abstraction(on_grid)
+    return (step1, step2)
 
 
 class AggregationReach:
@@ -341,12 +506,13 @@ def _run(view, ctx):
         f"{int(keep.sum())} of {keep.size} abstract input points kept",
     )
     # the result rests on the sampled projection step (Pi x follows the sampled abstract
-    # network up to delta) and the grid on that network; the projection step has no record
-    # yet, so the method is pending (the simulation function rel is not what it uses)
-    rec = pending(
-        "the sampled projection step onto the abstract network has no record yet, and the "
-        "grid's concrete side is not yet the sampled abstract network"
-    )
+    # network, the deviation stays below delta; R-0053) and the grid on that network
+    # (feedback refinement): a family of two records (the simulation function rel of the
+    # source is not what the run uses)
+
+    def rec():
+        return aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta)
+
     return Outcome(
         _summary(res.guarantee), res, metrics, "winning abstract cells", notes, record=rec
     )
