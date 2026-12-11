@@ -213,21 +213,29 @@ def label_cells(partition, propositions: Mapping[str, Any], names=None) -> CellL
     ``propositions`` (name -> set).
 
     ``partition`` needs cell boxes (:class:`~ddma.core.BoxCells`, e.g. a
-    :class:`ddma.RectangularPartition`, whose boxes are the closed cells). ``names`` picks
+    :class:`ddma.RectangularPartition`, whose boxes are the closed cells), or a member
+    ``cell_tests(A)`` that returns the conservative ``(inside, meeting)`` masks itself (e.g. a
+    :class:`~ddma.core.FramePartition`, whose cells are not boxes). ``names`` picks
     and orders the propositions (default: all, in the mapping's order). Each set must allow
     :func:`box_tests`. See the module docstring for what the labels mean.
     """
-    if not hasattr(partition, "cell_boxes") or not hasattr(partition, "n_cells"):
-        raise TypeError("label_cells needs a partition with cell boxes (BoxCells)")
+    tests = getattr(partition, "cell_tests", None)
+    boxes = hasattr(partition, "cell_boxes") and hasattr(partition, "n_cells")
+    if tests is None and not boxes:
+        raise TypeError("label_cells needs a partition with cell boxes (BoxCells) or cell_tests")
     names = tuple(propositions) if names is None else tuple(names)
     missing = [n for n in names if n not in propositions]
     if missing:
         raise KeyError(f"no set for the propositions {missing}")
-    lo, hi = partition.cell_boxes(np.arange(partition.n_cells))
+    if tests is None:
+        lo, hi = partition.cell_boxes(np.arange(partition.n_cells))
     inside = np.zeros((partition.n_cells, len(names)), dtype=bool)
     outside = np.zeros_like(inside)
     for j, n in enumerate(names):
-        i, m = box_tests(propositions[n], lo, hi)
+        if tests is None:
+            i, m = box_tests(propositions[n], lo, hi)
+        else:
+            i, m = tests(propositions[n])
         inside[:, j] = i
         outside[:, j] = ~m
     return CellLabels(names, inside, outside)

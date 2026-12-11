@@ -37,6 +37,7 @@ from .builders import (
     summarize_record,
 )
 from .capability import capabilities, has, register_capability, registered_capabilities
+from .cones import CONE_KINDS, OrderCone, maps_cone
 from .data import TransitionData, as_transition_arrays
 from .dynamics import (
     BoxDynamics,
@@ -59,6 +60,15 @@ from .finite import (
     ReachResult,
     SafetyResult,
     as_finite,
+)
+from .frames import (
+    BIJECTIVE_KINDS,
+    FRAME_KINDS,
+    Frame,
+    FrameCell,
+    FramePartition,
+    cell_set_tests,
+    induced_norm,
 )
 from .guarantees import (
     Assumption,
@@ -191,6 +201,16 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "BIJECTIVE_KINDS",
+    "CONE_KINDS",
+    "FRAME_KINDS",
+    "Frame",
+    "FrameCell",
+    "FramePartition",
+    "OrderCone",
+    "cell_set_tests",
+    "induced_norm",
+    "maps_cone",
     "LinearCoupling",
     "Modes",
     "Network",

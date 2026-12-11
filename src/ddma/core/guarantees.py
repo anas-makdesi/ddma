@@ -145,6 +145,13 @@ class Assumption:
       estimate may still fail.
     - ``source``: where the assumption or its estimate is justified.
     - ``results``: theory-register IDs the estimate rests on (e.g. ``("R-0008",)``).
+    - ``frame``: the coordinate frame the statement is made in (a
+      :class:`~ddma.core.Frame`; None: the system's own coordinates).
+    - ``order``: the order cone a monotonicity statement refers to (a
+      :class:`~ddma.core.OrderCone`; None: the standard componentwise order for an
+      assumption that states a monotonicity, otherwise no order).
+      Requirement 4 of the cones study (10 Dec 2026): an assumption names its frame and
+      order, because a Jacobian bound or a monotonicity holds in one frame and for one cone.
     """
 
     name: str
@@ -156,6 +163,8 @@ class Assumption:
     violation: float = 0.0
     source: Citation | None = None
     results: tuple = ()
+    frame: Any = None
+    order: Any = None
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -179,6 +188,8 @@ class Assumption:
             "violation": float(self.violation),
             "source": None if self.source is None else self.source.to_dict(),
             "results": list(self.results),
+            **({} if self.frame is None else {"frame": self.frame.to_dict()}),
+            **({} if self.order is None else {"order": self.order.to_dict()}),
         }
 
 
