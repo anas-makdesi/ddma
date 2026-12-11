@@ -23,9 +23,10 @@ if r.precision.delta ~= 0 && ~k.stochastic
     error('ddma:relation', 'delta ~= 0 is only meaningful for a stochastic relation');
 end
 if ~isempty(r.output_match) && any(strcmp(r.output_match.name, {'equal', 'inclusion'})) && ...
-        any(r.precision.epsilon(:) ~= 0)
+        ~exact_value(r.precision.epsilon)
     error('ddma:relation', 'output match ''%s'' needs epsilon = 0', r.output_match.name);
 end
+check_precision(r);
 if ~isempty(r.output_match) && strcmp(r.output_match.name, 'inclusion')
     % outputs of the two sides live in different sets: points and boxes of points
     if strcmp(r.left, 'abstract'), a = abstract; c = concrete; else, a = concrete; c = abstract; end
@@ -40,6 +41,43 @@ elseif k.output_condition && ~ddma.internal.same_set(concrete.output_space, abst
 end
 if strcmp(r.kind, 'feedback_refinement')
     check_feedback_refinement(concrete, abstract, r);
+end
+end
+
+function tf = exact_value(e)
+if isstruct(e) && strcmp(e.type, 'per_step'), tf = all(cellfun(@exact_value, e.values));
+elseif isstruct(e), tf = all(e.lo == 0) && all(e.hi == 0);
+else, tf = all(e(:) == 0);
+end
+end
+
+function check_precision(r)
+% The precision value fits the output match (Python _check_precision): an error range only
+% with 'deviation', a per-step precision only with 'at_step' (Python only: systems with a
+% step counter, so 'at_step' relations are refused here), a vector epsilon only with a
+% per-output norm.
+m = r.output_match; e = r.precision.epsilon;
+if isempty(m), return, end
+isps = isstruct(e) && strcmp(e.type, 'per_step');
+if isps && ~strcmp(m.name, 'at_step')
+    error('ddma:relation', 'a per-step precision needs the output match at_step');
+end
+if strcmp(m.name, 'at_step')
+    error('ddma:relation', ['at_step compares outputs {k, y}: both systems need a step ' ...
+          'counter (Python ddma.core.with_step_counter; not in MATLAB yet)']);
+end
+isr = isstruct(e) && strcmp(e.type, 'error_range');
+if strcmp(m.name, 'deviation') && ~isr
+    error('ddma:relation', 'a deviation needs an error range');
+end
+if strcmp(m.name, 'distance')
+    if isr
+        error('ddma:relation', ['a distance takes a scalar or a vector epsilon, not an ' ...
+              'error range (deviation)']);
+    end
+    if ~isscalar(e) && ~strcmp(m.metric.name, 'norm')
+        error('ddma:relation', 'a vector epsilon is a per-output bound: it needs the default norm metric');
+    end
 end
 end
 

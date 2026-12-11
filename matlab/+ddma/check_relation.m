@@ -31,7 +31,7 @@ if ~played
     error('ddma:check_relation', 'no falsifier for ''%s'' with left=''%s'' yet', r.kind, r.left);
 end
 if isempty(r.witness), error('ddma:check_relation', 'the relation has no witness'); end
-if any(r.precision.epsilon(:) ~= 0)
+if ~ddma.internal.precision_exact(r.precision)
     error('ddma:check_relation', 'approximate relations are not played yet');
 end
 C = a.concrete; T = a.abstract;

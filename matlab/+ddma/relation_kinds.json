@@ -22,10 +22,10 @@
         },
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.7, Prop. 4.9"
+          "location": "Def. 4.7, Prop. 4.9; approximate: Def. 9.2, Prop. 9.4"
         }
       ],
-      "transfer_conditions": "",
+      "transfer_conditions": "Exact relations (epsilon = 0): none. Approximate relations (epsilon > 0, Tabuada 2009, Def. 9.2): Reach(T_c) lies in the epsilon-inflation of Reach(T_a) in the relation's distance (Prop. 9.4), so verification transfers only for the specification tightened by epsilon: a set of unsafe outputs B is avoided by the concrete system when the epsilon-inflation of the abstraction's reachable outputs misses B (Tabuada 2009, after Prop. 9.4).",
       "results": [],
       "stochastic": false
     },
@@ -63,10 +63,10 @@
         },
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.19, Prop. 4.23, Prop. 8.7 (with the roles swapped, its contrapositive gives the negative transfer)"
+          "location": "Def. 4.19, Prop. 4.23, Prop. 8.7 (with the roles swapped, its contrapositive gives the negative transfer); approximate: Def. 9.6, Sec. 11.3"
         }
       ],
-      "transfer_conditions": "",
+      "transfer_conditions": "Exact relations (epsilon = 0): none. Approximate relations (epsilon > 0, Tabuada 2009, Def. 9.6): every output of the controlled concrete system is within epsilon, in the relation's distance, of the output of a related state of the controlled abstraction (Def. 9.6, condition 2, on the related pairs visited by the feedback composition of Sec. 11.3 [elementary]; the book's own statement after Prop. 11.10 is precision epsilon/2 for the averaged output, under a norm-induced metric), from concrete initial states related to winning abstract initial states. So an abstract controller transfers only for the specification tightened by epsilon: for safety, abstract outputs whose whole epsilon-neighbourhood is safe [elementary]. With an error range [e-, e+] (output match 'deviation', concrete minus abstract), the tightened safe set is the set of abstract outputs y with y + [e-, e+] inside the safe set; for a safe box [s-, s+] and finite bounds it is [s- - e-, s+ - e+] (R-0036, Theorem 1). With a per-step precision (output match 'at_step', systems with a step counter), step k is tightened by the value at step k and nothing is claimed after the horizon [elementary]; the guarantees of R-0036 and R-0038 without measurement and with input constraints are not carried by the relation. The negative transfer (concrete on the left) is stated for exact relations only.",
       "results": [
         "R-0004"
       ],

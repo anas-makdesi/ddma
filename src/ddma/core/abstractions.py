@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .guarantees import Guarantee, RelationHolds, _plain
+from .guarantees import Citation, Guarantee, RelationHolds, _plain
 from .relations import Relation
 from .sets import same_set
 
@@ -209,9 +209,18 @@ def compose(inner: Abstraction, outer: Abstraction) -> Abstraction:
     )
     if relation is None:
         return Abstraction(inner.concrete, outer.abstract, None, deps, method, (inner, outer))
+    sources = tuple(relation.kind_record.compose_sources)
+    if not relation.precision.exact and relation.kind == "alternating_simulation":
+        sources += (
+            Citation(
+                "tabuada2009verification",
+                "Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions "
+                "add for approximate (bi)simulation)",
+            ),
+        )
     g = Guarantee(
         RelationHolds(relation),
-        sources=relation.kind_record.compose_sources,
+        sources=sources,
         depends_on=deps,
         note="composition of the relations of the two steps",
         results=relation.kind_record.compose_results,

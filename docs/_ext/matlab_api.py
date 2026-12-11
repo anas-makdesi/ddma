@@ -123,7 +123,7 @@ GROUPS = [
         "`relation_kinds.json`, the table Python reads too.",
         "box index_set finite_set union_set discrete_time continuous_time uncertainty "
         "system_record citation assumption claim guarantee overall_confidence is_conditional "
-        "precision output_match "
+        "precision output_match metric deviation_range per_step "
         "witness interface relation relation_kind register_relation_kind register_transfer "
         "method_record abstraction_record compose as_abstraction refine check_relation "
         "model_guarantee controller_guarantee envelope_guarantee estimated_bounds_assumptions "

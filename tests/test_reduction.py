@@ -96,8 +96,9 @@ def test_distance_componentwise_and_norms():
     assert m.matches([0.0, 0.0], [0.3, 0.4], Precision(0.4))  # inf-norm
     assert not Distance("2").matches([0.0, 0.0], [0.3, 0.4], Precision(0.4))
     assert Distance("2").matches([0.0, 0.0], [0.3, 0.4], Precision(0.5))
+    assert Distance("1").matches([0.0, 0.0], [0.3, 0.4], Precision(0.7))  # any p-norm now
     with pytest.raises(ValueError):
-        Distance("1")
+        Distance("0.5")  # not a norm
     with pytest.raises(ValueError):
         m.matches([1.0, 2.0], [1.0, 2.0], Precision([0.1, 0.1, 0.1]))
     assert m.to_dict()["name"] == "distance"

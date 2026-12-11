@@ -247,8 +247,10 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
-| $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar) |
-| $\rho$ | metric on outputs, $\rho(y, y')$ | Pola and Tabuada 2009 ($\mathbf{d}$) |
+| $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise; always read with its metric $\rho$ and the output maps it compares (`Distance(metric=...)`, `Precision`) | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar); R-0050, Prop. 5 (a precision is a metric, a value and an output map) |
+| $\rho$ | metric on outputs, $\rho(y, y')$; any distance object (`ddma.core.Metric`: $p$-norms, weighted and quadratic norms $\|y - y'\|_M$, a metric read through a map $\rho(G y, G y')$, discrete, products) | Pola and Tabuada 2009 ($\mathbf{d}$); Tabuada 2009, Def. 9.1 (metric system) |
+| $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
+| $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
 | $\mathcal{B}(T)$ | output behaviours of $T$ | |
@@ -636,6 +638,52 @@ label yields a transition, because Pola and Tabuada quantify over all labels whi
 quantifies over enabled inputs **[elementary]**. For a $\delta$-GAS system the source
 also gives the existence condition $\beta(\varepsilon, \tau) + \mu + \eta/2 < \varepsilon$ for
 its symbolic model (Pola and Tabuada 2009, Thm. 4.7, Eq. 4.12).
+
+**Any distance, error ranges and step-indexed precision** (core change "general distance",
+`ddma.core.metrics`). The definitions above use the metric only through condition 2,
+$\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$, so ddma lets $\rho$ be any distance object and
+records with it whether it is symmetric, separates points and satisfies the triangle
+inequality: the definitions read unchanged for a pseudometric (a quadratic norm with a singular
+$M$, a metric read through a non-injective map), while composition (precisions add: the proof
+of Tabuada 2009, Prop. 4.23 with the triangle inequality, cf. Sec. 9.1) uses the triangle
+inequality, and approximate feedback composition assumes a norm-induced metric (Tabuada 2009,
+Sec. 11.3) **[elementary]**. ddma reads condition 2 concrete first, $\rho(H_c(x_c), H_a(x_a))$;
+Def. 9.6 writes the abstraction first, which matters only for a distance that is not
+symmetric. A precision is read with its distance and the output maps it compares;
+comparing $G \circ H_c$ and $G \circ H_a$ in $\rho$ is comparing $H_c$ and $H_a$ in the
+pulled-back distance $\rho(G y, G y')$ **[elementary]**, which is how a change of coordinates
+acts on a precision (R-0050, Prop. 5; new, reviewed). Two more forms of condition 2:
+
+- *error range*: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ (output match `Deviation`); a symmetric
+  range $[-\varepsilon, \varepsilon]$ is the vector precision above, a one-sided range
+  $(-\infty, \varepsilon]$ the ordered condition of Saoud et al. 2026, Def. 3, and a range not
+  centred at 0 is what a reduced model gives (R-0036, hypothesis (EB$_N$)) **[elementary]**;
+- *step-indexed precision* up to a horizon $N$: both systems carry a step counter,
+  $T^N$ with states $(k, x)$, $k \le N$, initial states $\{0\} \times X_0$, outputs
+  $(k, H(x))$ and no transition from $k = N$; a relation pairs states with equal $k$ and
+  condition 2 uses the value at step $k$ (output match `AtStep`). Because Def. 4.19 and 9.6
+  quantify over enabled inputs, nothing is asked beyond the horizon. The construction is ddma's
+  (new, 2026-12-11). Under R-0036's hypothesis (EB$_N$) the joint-run relation with the same
+  input on both sides is such an alternating simulation **[elementary]**; the generic transfer
+  then gives a controller that may measure the plant, from related initial pairs. The stronger
+  guarantees of R-0036, Theorem 1 (no measurement, every $x_0$ with $\pi(x_0) \in D_0$) and
+  R-0038's input constraint are not carried by the relation and stay with those results.
+
+*What transfers.* For $\varepsilon > 0$ every output of the controlled concrete system is within
+$\varepsilon$ of the output of a related state of the controlled abstraction (Def. 9.6,
+condition 2, on the related pairs the feedback composition of Tabuada 2009, Sec. 11.3 visits;
+**[elementary]**, no norm needed; the book's own statement after Prop. 11.10 is a precision
+$\tfrac12\varepsilon$ for the averaged output of the composition), from concrete initial states
+related to winning abstract initial states. So an abstract controller solves the concrete
+problem only for the specification tightened by $\varepsilon$: for safety with safe outputs
+$S$, the abstract outputs must lie in $\{y : \rho(y', y) \le \varepsilon \Rightarrow y' \in
+S\}$; with an error range, in $\{y : y + [e^-, e^+] \subseteq S\}$, which for a box
+$S = [s^-, s^+]$ and finite bounds is $[s^- - e^-, s^+ - e^+]$ (R-0036, Theorem 1; an infinite
+$e^-_i$ leaves coordinate $i$ unconstrained below when $s^-_i = -\infty$ and empty otherwise);
+with a step-indexed precision, step by step **[elementary]**. For verification through an approximate simulation (concrete on the left)
+the reachable outputs of the concrete system lie in the $\varepsilon$-inflation of those of the
+abstraction (Tabuada 2009, Prop. 9.4). The registry entries of `alternating_simulation` and
+`simulation` state these conditions.
 
 ### Stochastic relations
 

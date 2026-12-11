@@ -79,6 +79,20 @@ from .interconnection import LinearCoupling, Network, interconnect
 from .labels import BoxTests, CellLabels, box_tests, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
+from .metrics import (
+    DiscreteMetric,
+    ErrorRange,
+    FunctionMetric,
+    Metric,
+    NormMetric,
+    PerStep,
+    ProductMetric,
+    PullbackMetric,
+    QuadraticNorm,
+    WeightedNorm,
+    metric,
+    metric_from_dict,
+)
 from .modes import Modes, SwitchedSystem
 from .multiresolution import (
     AdaptiveBoxPartition,
@@ -91,11 +105,13 @@ from .polytope import Polytope, as_polytope
 from .products import ProductSet, product
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
+    AtStep,
     BoxMembership,
     CellInputs,
     CellMembership,
     ComposedInterface,
     ComposedWitness,
+    Deviation,
     Distance,
     Equal,
     FunctionalWitness,
@@ -150,6 +166,7 @@ from .sets import (
 )
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
+from .stepcount import StepCounted, with_step_counter
 from .systems import (
     DataDrivenSystem,
     FiniteTransitionSystem,
@@ -216,6 +233,22 @@ __all__ = [
     "IntervalPairs",
     "OutputInclusion",
     "Distance",
+    "Deviation",
+    "AtStep",
+    "Metric",
+    "NormMetric",
+    "WeightedNorm",
+    "QuadraticNorm",
+    "PullbackMetric",
+    "DiscreteMetric",
+    "ProductMetric",
+    "FunctionMetric",
+    "metric",
+    "metric_from_dict",
+    "ErrorRange",
+    "PerStep",
+    "StepCounted",
+    "with_step_counter",
     "CellMembership",
     "PeriodicCellMembership",
     "Citation",
