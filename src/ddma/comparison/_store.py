@@ -887,8 +887,11 @@ class ResultStore:
         values.update(new)
         from dataclasses import replace
 
+        from ._core import _scoped
+
         return replace(
             old,
+            guarantee=_scoped(old.guarantee, context.benchmark),
             metrics=MappingProxyType(values),
             pointwise=MappingProxyType(pointwise or dict(old.pointwise)),
             message=old.message + "; task metrics re-evaluated from the stored result",

@@ -131,8 +131,8 @@ def test_discretize_records_the_link():
     d = _ct_system().discretize(0.25, substeps=4)
     link = d.time.sampled_from
     assert link.scheme == "numerical" and "4 steps" in link.method
-    assert link.disturbance == "constant"
-    assert time_scope(d).describe() == f"at sampling instants (tau = 0.25; {NUM}; {CONST})"
+    assert link.disturbance == "none"  # the system has no disturbance: no qualifier
+    assert time_scope(d).describe() == f"at sampling instants (tau = 0.25; {NUM})"
     assert time_scope(_ct_system()).kind == "all_times"
 
 
@@ -158,7 +158,7 @@ def test_abstraction_reports_the_scope_of_its_concrete_system():
     g = Guarantee(ReachSetInclusion(horizon=2), sources=(Citation("x"),))
     a = Abstraction(sampled, sampled, None, (g,), Method("test"))
     assert a.time_scope.kind == "sampling_instants"
-    assert f"holds: at sampling instants (tau = 0.5; {NUM}; {CONST})" in a.describe()
+    assert f"holds: at sampling instants (tau = 0.5; {NUM})" in a.describe()
     assert a.to_dict()["time_scope"]["period"] == 0.5
     # a discrete-time system by nature: reported, but the plain data stay as before
     plain = DiscreteTime(1.0)
@@ -242,3 +242,37 @@ def test_old_pickled_summaries_load_without_a_scope():
     old.__dict__.update(state)
     assert pickle.loads(pickle.dumps(old)).time_scope is None
     assert np.isclose(old.confidence, 1.0)
+
+
+def test_disturbance_qualifier_follows_the_entry():
+    with_w = harness.sampled_entry(benchmarks.get("vehicle_reach_course"))
+    assert with_w.system.time.sampled_from.disturbance == "constant"
+    assert CONST in time_scope(with_w.system).describe()
+    no_w = harness.sampled_entry(benchmarks.get("building_bds01"))
+    assert no_w.system.time.sampled_from.disturbance == "none"
+    assert time_scope(no_w.system).describe() == "at sampling instants (tau = 0.01)"
+
+
+def test_held_input_system_keeps_the_link():
+    from ddma.methods.multilayer import held_input_system
+
+    base = harness.sampled_entry(benchmarks.get("vehicle_reach_course")).system
+    held = held_input_system(base, 2)
+    assert held.time.period == pytest.approx(0.6)
+    assert held.time.sampled_from is base.time.sampled_from
+    assert time_scope(held).kind == "sampling_instants"
+
+
+def test_unlinkable_sampled_system_warns():
+    class Plain:
+        time = DiscreteTime(0.1)
+
+    with pytest.warns(UserWarning, match="no sampling link"):
+        out = harness._with_link(Plain(), 0.1, "exact", "test")
+    assert out.time.sampled_from is None
+    linked = DiscreteTime(0.1, SampledFrom("exact"))
+
+    class Own:
+        time = linked
+
+    assert harness._with_link(Own(), 0.1, "numerical", "test").time is linked

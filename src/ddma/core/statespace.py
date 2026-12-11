@@ -458,7 +458,11 @@ class ContinuousTimeSystem(_PointSystem):
                 time=DiscreteTime(
                     period=tau,
                     sampled_from=SampledFrom(
-                        "numerical", f"classical Runge-Kutta, {int(substeps)} steps per period"
+                        "numerical",
+                        f"classical Runge-Kutta, {int(substeps)} steps per period",
+                        disturbance="none"
+                        if self.disturbance is None and not self.n_w
+                        else "constant",
                     ),
                 ),
                 measurement_noise=self.measurement_noise,

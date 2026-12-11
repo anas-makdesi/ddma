@@ -473,6 +473,13 @@ def _scoped(guarantee, benchmark):
     return replace(guarantee, time_scope=time_scope(t).describe())
 
 
+def _held(system) -> str:
+    """``"none"`` for a system without disturbance, else ``"constant"`` (ddma's samplers
+    hold the disturbance over a period)."""
+    w = getattr(system, "disturbance", None)
+    return "none" if w is None and not getattr(system, "n_w", 0) else "constant"
+
+
 def _with_link(system, tau: float, scheme: str, how: str):
     """``system`` with its time domain linked to the continuous-time entry it samples
     (:class:`ddma.core.SampledFrom`; input and disturbance held over a period), unless the
@@ -482,9 +489,18 @@ def _with_link(system, tau: float, scheme: str, how: str):
     from ..core import DiscreteTime, SampledFrom
 
     t = getattr(system, "time", None)
-    if not isinstance(t, DiscreteTime) or t.sampled_from is not None or not is_dataclass(system):
+    if not isinstance(t, DiscreteTime) or t.sampled_from is not None:
+        return system  # the sampler recorded its own link, which takes precedence
+    if not is_dataclass(system):
+        import warnings
+
+        warnings.warn(
+            f"the sampled system {type(system).__name__} is not a dataclass: no sampling "
+            "link recorded, so its guarantees will not say 'at sampling instants'",
+            stacklevel=3,
+        )
         return system
-    link = SampledFrom(scheme, how)
+    link = SampledFrom(scheme, how, disturbance=_held(system))
     return replace(
         system, time=DiscreteTime(period=tau if t.period is None else t.period, sampled_from=link)
     )
@@ -856,7 +872,9 @@ def run_method(
                 raise
             stored = None
         if stored is not None:
-            return _loaded(stored.run(), budget=context.budget)
+            run = _loaded(stored.run(), budget=context.budget)
+            # runs stored before the sampling link get the entry's time scope too
+            return replace(run, guarantee=_scoped(run.guarantee, context.benchmark))
     run, outcome = _run_method(method, context, raise_errors)
     if run.status == "ok":
         try:

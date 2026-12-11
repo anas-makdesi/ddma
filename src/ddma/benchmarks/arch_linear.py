@@ -83,7 +83,9 @@ def sample_exact(system, tau: float):
         initial=system.initial,
         time=DiscreteTime(
             period=tau,
-            sampled_from=SampledFrom("exact", "zero-order hold, matrix exponential"),
+            sampled_from=SampledFrom(
+                "exact", "zero-order hold, matrix exponential", disturbance="none"
+            ),
         ),
         name=f"{system.name} (exact ZOH, {tau} s)",
     )

@@ -99,9 +99,9 @@ class SampledFrom:
     - ``method``: free text, e.g. ``"classical Runge-Kutta, 10 steps per period"``.
     - ``input_hold``: how the input acts within a period; ``"zero_order"`` (held constant,
       the only form in ddma so far).
-    - ``disturbance``: ``"constant"`` (held over the period, ddma's samplers) or
+    - ``disturbance``: ``"constant"`` (held over the period, ddma's samplers),
       ``"varying"`` (any measurable signal with values in :math:`W`, as in Reissig et al.
-      2017, eq. (22)).
+      2017, eq. (22)) or ``"none"`` (the system has no disturbance).
 
     Design new (sampling link, core change 5, 2026-12-11). It records facts only; what they
     mean for a guarantee is :func:`time_scope`.
@@ -117,8 +117,8 @@ class SampledFrom:
             raise ValueError(
                 f"unknown sampling scheme {self.scheme!r}; registered: {sorted(_SCHEMES)}"
             )
-        if self.disturbance not in ("constant", "varying"):
-            raise ValueError("disturbance must be 'constant' or 'varying'")
+        if self.disturbance not in ("constant", "varying", "none"):
+            raise ValueError("disturbance must be 'constant', 'varying' or 'none'")
 
     @property
     def at_instants(self) -> bool:

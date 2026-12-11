@@ -489,7 +489,10 @@ def held_input_system(system, steps: int):
                             np.tile(np.asarray(sup.hi, float), d)))  # fmt: skip
     t = getattr(system, "time", None)
     period = getattr(t, "period", None)
-    time = DiscreteTime(None if period is None else d * float(period))
+    time = DiscreteTime(
+        None if period is None else d * float(period),
+        sampled_from=getattr(t, "sampled_from", None),  # still a sample of the same flow
+    )
     out = DiscreteTimeSystem(
         f,
         system.state_space,
