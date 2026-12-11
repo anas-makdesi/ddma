@@ -13,11 +13,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .guarantees import Citation, Guarantee, RelationHolds, _plain
-from .relations import Relation
+from .guarantees import ChainTransfer, Citation, Guarantee, RelationHolds, _plain
+from .relations import Relation, RelationError, chain_rule, refused_chain_reason
 from .sets import same_set
 
-__all__ = ["Method", "Abstraction", "compose"]
+__all__ = ["Method", "Abstraction", "ChainError", "compose"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -214,44 +214,114 @@ class Abstraction:
         return "\n".join(lines)
 
 
-def compose(inner: Abstraction, outer: Abstraction) -> Abstraction:
+def _tightening(*relations) -> float | None:
+    """Sum of scalar precisions (None if one is not a scalar)."""
+    total = 0.0
+    for r in relations:
+        e = r.precision.epsilon
+        if not isinstance(e, (int, float)):
+            return None
+        total += float(e)
+    return total
+
+
+class ChainError(RelationError):
+    """Two steps that :func:`compose` refuses to chain: no cited rule says what transfers
+    from the abstract system of the outer step to the concrete system of the inner step."""
+
+
+def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> Abstraction:
     """The abstraction from ``inner.concrete`` to ``outer.abstract``.
 
     Requires ``inner.abstract`` to be ``outer.concrete`` (the same signature with the same
-    outputs). The relation comes from the composition rule registered for the kind when
-    both steps have the same kind and the rule's side conditions hold; otherwise it is None
-    (mixed kinds report no single relation: provisional decision 3 of the core spec). The
-    guarantee of the composed relation depends on the guarantees of both steps; ``steps``
-    keeps both.
+    outputs). Three outcomes (``docs/getting-started/chaining.md``):
+
+    - **One relation.** Both steps have the same kind and that kind's composition rule
+      applies (alternating simulation: Tabuada 2009, Prop. 4.23; simulation: Tabuada 2009,
+      Sec. 9.1; feedback refinement: Reissig et al. 2017, Prop. V.3(b); see R-0003, R-0055).
+      The record carries the composed relation and a guarantee that it holds.
+    - **A chained guarantee.** The relations do not compose into one, but a cited chain rule
+      (:func:`ddma.core.chain_rules`, e.g. a feedback refinement relation followed by an
+      alternating simulation) says what transfers from ``outer.abstract`` to
+      ``inner.concrete``. The record has no relation and one guarantee with a
+      :class:`~ddma.core.ChainTransfer` claim and the rule's conditions.
+    - **Refused.** Otherwise, or when a step states no relation, :class:`ChainError` is
+      raised with the reason. With ``strict=False`` the steps are kept in a record without a
+      relation and with only the guarantees of the two steps (nothing is claimed for the
+      chain).
+
+    The guarantee of the chain depends on the guarantees of both steps; ``steps`` keeps both.
     """
     if not _same_signature(inner.abstract, outer.concrete):
         raise ValueError("compose needs inner.abstract to be outer.concrete")
     deps = tuple(inner.guarantees) + tuple(outer.guarantees)
-    relation = None
     r1, r2 = inner.relation, outer.relation
-    if r1 is not None and r2 is not None and r1.kind == r2.kind:
-        rule = r1.kind_record.compose
-        relation = None if rule is None else rule(inner, outer)
     method = Method(
         "ddma.core.compose",
         parameters={"inner": inner.method.name, "outer": outer.method.name},
     )
-    if relation is None:
+
+    def refuse(reason: str) -> Abstraction:
+        if strict:
+            raise ChainError(
+                f"compose refuses to chain {inner.method.name!r} and {outer.method.name!r}: "
+                f"{reason} (pass strict=False to keep the steps without a claim for the chain)"
+            )
         return Abstraction(inner.concrete, outer.abstract, None, deps, method, (inner, outer))
-    sources = tuple(relation.kind_record.compose_sources)
-    if not relation.precision.exact and relation.kind == "alternating_simulation":
-        sources += (
-            Citation(
-                "tabuada2009verification",
-                "Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions "
-                "add for approximate (bi)simulation)",
-            ),
+
+    if r1 is None or r2 is None:
+        return refuse("a step states no relation, so nothing transfers along the chain")
+    relation = None
+    if r1.kind == r2.kind:
+        rule = r1.kind_record.compose
+        relation = None if rule is None else rule(inner, outer)
+    if relation is not None:
+        sources = tuple(relation.kind_record.compose_sources)
+        if not relation.precision.exact and relation.kind == "alternating_simulation":
+            sources += (
+                Citation(
+                    "tabuada2009verification",
+                    "Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 "
+                    "(precisions add for approximate (bi)simulation)",
+                ),
+            )
+        g = Guarantee(
+            RelationHolds(relation),
+            sources=sources,
+            depends_on=deps,
+            note="composition of the relations of the two steps",
+            results=relation.kind_record.compose_results,
         )
+        try:
+            return Abstraction(
+                inner.concrete, outer.abstract, relation, (g,), method, (inner, outer)
+            )
+        except RelationError as e:
+            return refuse(f"the composed {relation.kind} relation fails its check: {e}")
+    cr = chain_rule(r1, r2)
+    if cr is None:
+        if r1.kind == r2.kind == "alternating_simulation" and r1.left == r2.left == "concrete":
+            return refuse(
+                "ddma's composition rule for alternating simulations covers the abstraction on "
+                "the left only (lower abstractions compose by Tabuada 2009, Prop. 4.23 with the "
+                "roles swapped, not implemented)"
+            )
+        if r1.kind == r2.kind and r1.left == r2.left and r1.kind_record.compose is not None:
+            return refuse(
+                f"the composition rule of {r1.kind!r} does not apply (it needs the same side "
+                "on the left, one common output set, precisions that add and composable "
+                "interfaces and witnesses)"
+            )
+        return refuse(f"{r1.kind} ({r1.left} on the left) then {r2.kind} ({r2.left} on the "
+                      f"left): " + refused_chain_reason(r1, r2))  # fmt: skip
+    unmet = cr.unmet(inner, outer)
+    if unmet:
+        return refuse(f"chain rule {cr.key!r} does not apply: " + "; ".join(unmet))
     g = Guarantee(
-        RelationHolds(relation),
-        sources=sources,
+        ChainTransfer(cr.key, tuple(sorted(cr.transfers)), cr.conditions, _tightening(r1, r2)),
+        sources=cr.sources,
         depends_on=deps,
-        note="composition of the relations of the two steps",
-        results=relation.kind_record.compose_results,
+        note=f"chain rule {cr.key}: the two relations do not compose into one relation",
+        results=cr.results,
     )
-    return Abstraction(inner.concrete, outer.abstract, relation, (g,), method, (inner, outer))
+    return Abstraction(inner.concrete, outer.abstract, None, (g,), method, (inner, outer))

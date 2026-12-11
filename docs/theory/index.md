@@ -63,6 +63,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0046](R-0046.md) | compositional abstraction of networks: storage functions of subsystem pairs composed by a dissipativity condition into a network simulation function; quadratic storage functions of linear subsystems; explicit constants | Zamani and Arcak 2018 (TCNS), Def. 3.1, 3.2, Thm. 3.3, 4.2, 5.5, (5.15) | {func}`ddma.methods.compositional.storage_function`, {func}`ddma.methods.compositional.compose`, {class}`ddma.methods.compositional.NetworkSimulationFunction` |
 | [R-0047](R-0047.md) | multi-layered abstraction-based controller synthesis (dyadic layers with sampling times $2^{l-1}\underline\tau$, eager and lazy safety and reach-avoid, complete w.r.t. layer 1); composed growth bounds, intermediate checks, rank selection [elementary] | Hsu, Majumdar, Mallik and Schmuck 2018 (arXiv:1804.02722, HSCC 2018), Algs. 1-4, Thms. 1-4 | {mod}`ddma.methods.multilayer`, comparison method `ddma.multilayer.lazy_reach` |
 | [R-0048](R-0048.md) | temporal-logic control of piecewise-affine systems through a control transition system (input regions of Props. 9.1-9.3, robust Chebyshev inputs, stuttering inputs, Prop. 9.4); closed sets, additive disturbance, stuttering margin, game encoding of stuttering [elementary] | Yordanov, Tůmová, Černá, Barnat and Belta 2012 (TAC), as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 6 and 9 | {mod}`ddma.methods.pwa_control`, comparison method `ddma.pwa_control.safety` |
+| [R-0055](R-0055.md) | two relations of one kind compose: approximate (bi)simulations (precisions add), feedback refinement relations, stochastic simulations | Tabuada 2009, Sec. 9.1; Reissig et al. 2017, Prop. V.3(b); Haesaert et al. 2017, Thm. 5 | {func}`ddma.core.compose` |
 
 ## New results (statements kept private until published)
 
@@ -92,6 +93,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0051 | abstraction with respect to a general order cone (simplicial and polyhedral cones) | new, reviewed (2026-12-10) | `ddma.core.OrderCone` (lattice only for simplicial cones, frame of a cone), `maps_cone`; no method uses a cone order yet |
 | R-0052 | successor boxes from Jacobian cones of the data inside one cell only (thesis Ch. 3, eqs. (3.10)-(3.11) restricted to the cell, disturbance counted twice) | new, reviewed (2026-12-11) | comparison methods `ddma.symbolic.bounded_derivatives.estimated.cells.reach` and `ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach` (`CellConeModel`) |
 | R-0053 | sampled projection onto an aggregated network (discrete-time step used with the Zamani-Arcak 2018 aggregation) | new, reviewed (2026-12-11) | comparison method `ddma.compositional.aggregation.reach` |
+| R-0054 | controllers refine along a chain of two different relation kinds: a feedback refinement relation with an alternating simulation (either order; the middle specification must be about outputs), a simulation function followed by a finite abstraction of the sampled abstract system (at sampling instants only), and a bisimulation of a deterministic plant followed by either | new, reviewed (2026-12-11) | {func}`ddma.core.compose` (chain rules in `ddma/core/relation_kinds.json`, {class}`ddma.core.ChainTransfer`) |
 
 ## Retired IDs
 
@@ -129,4 +131,5 @@ R-0045
 R-0046
 R-0047
 R-0048
+R-0055
 ```

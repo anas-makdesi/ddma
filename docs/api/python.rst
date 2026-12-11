@@ -965,6 +965,27 @@ Abstractions:
 .. autoclass:: ddma.core.Method
 .. autofunction:: ddma.core.compose
 
+.. autoclass:: ddma.core.ChainError
+
+.. autoclass:: ddma.core.ChainTransfer
+
+.. autoclass:: ddma.core.ChainRule
+   :members: unmet
+
+.. autofunction:: ddma.core.chain_rule
+
+.. autofunction:: ddma.core.chain_rules
+
+.. autofunction:: ddma.core.register_chain_rule
+
+.. autofunction:: ddma.core.refused_chain_reason
+
+.. py:data:: ddma.core.CHAIN_REQUIREMENTS
+
+   Named side conditions of chain rules: ``name -> (test(inner, outer), reason)``
+   (``inner_two_sided``, ``deterministic_concrete``, ``one_output_metric``,
+   ``continuous_time_middle``); a rule lists the names it needs in ``requires``.
+
 Controller refinement and the relation falsifier (M1.1b):
 
 .. autofunction:: ddma.core.refine

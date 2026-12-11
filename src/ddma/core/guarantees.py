@@ -43,6 +43,7 @@ __all__ = [
     "Claim",
     "ModelContainment",
     "RelationHolds",
+    "ChainTransfer",
     "SpecificationSatisfied",
     "ControlledInvariance",
     "ClosedLoopSimulated",
@@ -74,6 +75,7 @@ NEW_RESULTS = frozenset(
         "R-0051",
         "R-0052",
         "R-0053",
+        "R-0054",
     }
 )  # fmt: skip
 
@@ -233,6 +235,28 @@ class RelationHolds:
         """Plain-data form; the relation is given by its kind and direction."""
         r = self.relation
         return {"type": "claim", "kind": self.kind, "relation": r.kind, "left": r.left}
+
+
+@dataclass(frozen=True, eq=False)
+class ChainTransfer:
+    """Along a chain of two steps whose relations do not compose into one relation, what
+    ``transfers`` from the abstract system of the outer step to the concrete system of the
+    inner step (for example ``("control",)``: an abstract controller refines to a concrete
+    one), under ``conditions``, by the chain rule ``rule``
+    (:func:`ddma.core.chain_rules`). ``tightening`` is the sum of the steps' scalar
+    precisions, by which the specification must be tightened (0.0 for exact steps; None when a
+    precision is not a scalar, then read the steps; a simulation function's
+    :math:`\\max(v_0, \\gamma(\\nu))` is its precision)."""
+
+    rule: str
+    transfers: tuple
+    conditions: str = ""
+    tightening: float | None = None
+    kind: str = field(default="chain_transfer", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
 
 
 @dataclass(frozen=True, eq=False)

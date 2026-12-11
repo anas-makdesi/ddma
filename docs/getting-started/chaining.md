@@ -1,0 +1,88 @@
+# Chaining relations
+
+Many pipelines go through a middle system: a plant $T_c$, a simpler model $T_m$ (a reduced
+model, a data-driven system, a sampled system) and a finite abstraction $T_a$. Each step has
+its own relation. This page says what the whole chain guarantees when the two relations are
+of the same kind and when they are of different kinds, with the source for each answer. The
+code follows this page: {func}`ddma.core.compose` builds the composed record when a rule
+below applies and **refuses** every other chain (it raises {class}`ddma.core.ChainError`
+with the reason).
+
+Notation as on the [Concepts](concepts.md) page: relations are (concrete, abstract) pairs;
+the *inner* step relates $T_c$ and $T_m$, the *outer* step $T_m$ and $T_a$; "left" is the
+system on the left of the relation's symbol.
+
+## Three possible answers
+
+1. **One relation.** The two relations compose into one relation of the same kind between
+   $T_c$ and $T_a$. Everything that kind transfers then transfers along the chain.
+2. **A chained guarantee.** The relations do not compose into one, but a controller of $T_a$
+   still refines, step by step, to a controller of $T_c$, under stated conditions. The
+   record has no relation, and one guarantee ({class}`ddma.core.ChainTransfer`) that says
+   what transfers and under which conditions.
+3. **No known rule.** No result we know of says what the chain transfers (this is an open
+   question, not a proof that nothing transfers). ddma refuses the chain.
+
+## Same kind
+
+| kind (left) | composes? | precision of the chain | source | in code |
+|---|---|---|---|---|
+| alternating simulation (abstract) | yes | $\varepsilon_1 + \varepsilon_2$ (one metric with the triangle inequality) | Tabuada 2009, Prop. 4.23 ([R-0003](../theory/R-0003.md)); the sum of the precisions is **[elementary]** (proof of Prop. 4.23 with the triangle inequality; cf. Prop. 11.10) | yes |
+| alternating simulation (concrete, lower abstraction) | yes | exact only | Tabuada 2009, Prop. 4.23 with the roles swapped | no (refused for now) |
+| simulation (concrete), also bisimulation | yes | $\varepsilon_1 + \varepsilon_2$ (one metric) | Tabuada 2009, Sec. 9.1, p. 148, stated without proof ([R-0055](../theory/R-0055.md)) | yes |
+| feedback refinement (concrete) | yes | exact | Reissig et al. 2017, Prop. V.3(b) ([R-0055](../theory/R-0055.md)) | yes |
+| upper alternating simulation, ASUAS (abstract) | yes, if $U_1 \subseteq U_2$ or $U_3 \subseteq U_2$ (ordered, compact input sets) | $\varepsilon_1 + \varepsilon_2$ | Saoud et al. 2026, Prop. 1 ([R-0009](../theory/R-0009.md)) | no (relations of this kind cannot be built yet) |
+| stochastic simulation (abstract) | yes | $(\varepsilon_a + \varepsilon_b, \delta_a + \delta_b)$ | Haesaert et al. 2017, Thm. 5, arXiv numbering ([R-0055](../theory/R-0055.md)) | no (stochastic relations cannot be built yet) |
+| behaviour inclusion (concrete) | yes | exact | inclusion of sets is transitive **[elementary]** | no (relations of this kind cannot be built yet) |
+| upper simulation (concrete) | yes **[elementary]** (ordering plus additive $\varepsilon$, as in the proof of Saoud et al. 2026, Prop. 1) | $\varepsilon_1 + \varepsilon_2$ | not stated in the source; Saoud et al. 2026 use Def. 4 only as a proof tool | no (relations of this kind cannot be built yet) |
+| simulation function (abstract) | **no known rule** in general | | see below | refused |
+
+Two simulation functions (Girard and Pappas 2009) do not chain by a known rule: the bound of
+the inner step needs the middle input to stay small ($\|v\|_\infty \le \nu$), but the middle
+input is the outer interface, a feedback of the states with no bound of its own. When the
+abstract states stay bounded and the interface is linear (their Thm. 2), the proof of their
+Thm. 1 gives a bound on the middle input, so this case likely chains with the sum of the two
+output bounds; that is a candidate result, not yet written or reviewed (open, recorded in
+R-0054). Continuous-time to continuous-time abstraction steps therefore chain with a finite
+step after them (third row below), but not yet with each other.
+
+## Different kinds
+
+| inner step (concrete to middle) | outer step (middle to abstract) | answer | conditions | source |
+|---|---|---|---|---|
+| feedback refinement | alternating simulation (abstract left) | controllers refine | the middle specification is about the middle outputs and is linked to the concrete specification through the feedback refinement relation (as in Reissig et al. 2017, Def. VI.2); tightened by the precision of the alternating simulation; the abstract controller never blocks | new, reviewed (R-0054, Theorem A), built from Reissig et al. 2017, Thm. V.4/VI.3 and Tabuada 2009, Prop. 8.7 (Prop. 11.10 for approximate relations) |
+| alternating simulation (abstract left) | feedback refinement | controllers refine | the specification of the abstraction, read on the middle system, must be a statement about the middle outputs only (the alternating simulation carries outputs, not states, to the plant); tightened by the precision; the abstract controller never blocks | new, reviewed (R-0054, Theorem B) |
+| simulation function (continuous time) | feedback refinement or alternating simulation, on the sampled middle system | controllers refine **at sampling instants only** | middle inputs bounded by $\nu$; a middle initial state with $V \le v_0$ from which the finite controller works; the abstract controller never blocks; the middle system is forward complete and integrated exactly inside the controller; the interface values must be admissible concrete inputs; outputs tightened by $\max(v_0, \gamma(\nu))$ (plus the precision of an approximate outer step, in the same norm); the controller runs the middle system as memory and holds the finite controller's input over each period | the glue is published with a continuous-time outer step (Fainekos et al. 2009, Thm. 16, 30; Girard and Pappas 2009, Thm. 1 and Sec. 1); with a sampled outer step new, reviewed (R-0054, Theorem C) |
+| simulation, **two-sided** (for example the approximate bisimulation of a reduced model with shared inputs), **deterministic concrete system** | feedback refinement or alternating simulation | controllers refine | for a deterministic concrete system the reverse simulation is an alternating simulation (Tabuada 2009, Sec. 4.3, p. 41), then the first two rows or Prop. 4.23 apply; the concrete controller runs a copy of the middle system | new, reviewed (R-0054, Theorem D) |
+| simulation, one-sided, or with a nondeterministic (disturbed) concrete system | feedback refinement or alternating simulation | no known rule | a simulation alone transfers verification; for control use a simulation function and interface (third row) or the reduced model as controller memory (R-0030, R-0036, R-0038) | open |
+| exact simulation | behaviour inclusion | behaviour inclusion **[elementary]** | Tabuada 2009, Prop. 4.9, then inclusion of sets | no (behaviour-inclusion relations cannot be built yet) |
+| feedback refinement or alternating simulation | simulation function | no known rule | the inner step relates sampled transitions with inputs held over a period, while the outer interface needs middle inputs that vary continuously | open (R-0054) |
+| any other step that transfers verification only (upper simulation, behaviour inclusion) | a step that transfers control only | no known rule | the two steps transfer different kinds of answers | open |
+| upper alternating simulation | any other kind | no known rule | Saoud et al. 2026 define controllers through the same relation (Sec. II-B), so a controller refined through another kind need not be one of theirs | open (R-0054) |
+| stochastic simulation | a deterministic kind | no known rule | would need $(0, 0)$-stochastic simulation of Dirac kernels to be simulation, an open question (R-0021) | open |
+| a lower abstraction (concrete on the left, negative answers) | a control step | no known rule | a "no controller exists" answer and a "this controller works" answer have no known combination | open |
+
+In a special case the first row collapses to one relation: when the feedback refinement
+relation is the graph of a quantizer whose outputs are taken as the middle outputs, it is
+also an alternating simulation (Concepts page, **[elementary]**) and Prop. 4.23 composes the
+two; the rows above are the general statements.
+
+A theorem of the "controllers refine" rows does not give one relation between $T_c$ and
+$T_a$, so {func}`ddma.core.refine` cannot refine through the chained record in one call yet;
+refine through each step in turn (a two-step refinement is planned).
+
+## Example
+
+A reduced model $\Sigma'$ of a plant $\Sigma$ with a simulation function and interface
+(Girard and Pappas 2009), then a grid abstraction of the reduced model sampled every
+$\tau$ seconds with a feedback refinement relation. The chain is the third row: a grid
+controller that keeps the reduced model's outputs at the sampling instants at distance
+more than $\max(v_0, \gamma(\nu))$ from the unsafe set refines to a plant controller that
+keeps the plant outputs safe at the sampling instants. Between samples the plant output stays
+within $\max(v_0, \gamma(\nu))$ of the reduced model's output, but the grid step says nothing
+about the reduced model between samples.
+
+If the reduced model was instead obtained by balanced truncation with an error bound
+(approximate bisimulation with shared inputs, a two-sided `simulation` step), the chain with
+the grid is accepted when the plant is deterministic (fourth row: the plant controller runs a
+copy of the reduced model), and refused when the plant has a disturbance.

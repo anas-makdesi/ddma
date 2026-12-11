@@ -744,6 +744,8 @@ lower and upper bounds on the satisfaction probability of the concrete system.
 
 ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,
 concrete), ddma's $R$ is the transpose of the source's relation.
+What a chain of two steps with these relations guarantees, for each pair of kinds, is on
+the page [Chaining relations](chaining.md).
 
 ### Which relation ddma's abstraction satisfies today
 

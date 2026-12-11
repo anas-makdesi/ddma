@@ -1,10 +1,15 @@
-function a = compose(inner, outer)
+function a = compose(inner, outer, varargin)
 %COMPOSE The abstraction from inner.concrete to outer.abstract (roadmap M1.1).
+%   ddma.compose(inner, outer, 'strict', false) keeps a chain that no rule covers as a
+%   record without relation (default true: such a chain is refused with an error, as in
+%   Python; docs/getting-started/chaining.md). MATLAB has the alternating-simulation rule
+%   only; Python also composes simulation and feedback refinement steps and records
+%   chained guarantees for mixed kinds.
 %   Needs inner.abstract to be outer.concrete (same class, name, state, input, initial and
 %   output sets, time domain, disturbance and measurement noise). The relation
 %   comes from the composition rule of the kind (alternating simulation: Tabuada 2009,
-%   Prop. 4.23, exact relations with one common output set) or is [] (mixed kinds report
-%   no single relation). Python ddma.core.compose.
+%   Prop. 4.23, one common output set); otherwise the chain is refused (or kept without
+%   relation with 'strict', false). Python ddma.core.compose.
 ia = inner.abstract; oc = outer.concrete;
 ss = @ddma.internal.same_set;
 if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space, oc.state_space) ...
@@ -16,6 +21,11 @@ if ~(strcmp(ia.class, oc.class) && strcmp(ia.name, oc.name) && ss(ia.state_space
         && same_uncertainty(field_or_empty(ia, 'measurement_noise'), ...
                             field_or_empty(oc, 'measurement_noise')))
     error('ddma:compose', 'compose needs inner.abstract to be outer.concrete');
+end
+strict = true;
+for k = 1:2:numel(varargin)
+    if strcmp(varargin{k}, 'strict'), strict = logical(varargin{k + 1});
+    else, error('ddma:compose', 'unknown option ''%s''', varargin{k}); end
 end
 deps = [inner.guarantees, outer.guarantees];
 r = [];
@@ -29,6 +39,13 @@ end
 m = ddma.method_record('ddma.core.compose', {}, ...
     struct('inner', inner.method.name, 'outer', outer.method.name));
 if isempty(r)
+    if strict
+        error('ddma:compose:unsupported', ['compose refuses to chain these steps: MATLAB ' ...
+            'implements only the alternating-simulation rule (Python also composes simulation ' ...
+            'and feedback refinement steps and records chained guarantees; ' ...
+            'docs/getting-started/chaining.md); ' ...
+            'pass ''strict'', false to keep the steps without a claim for the chain']);
+    end
     a = ddma.abstraction_record(inner.concrete, outer.abstract, [], deps, m, {inner, outer});
     return
 end

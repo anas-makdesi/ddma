@@ -247,7 +247,7 @@ def test_abstraction_invariants():
         core.Abstraction(c, a, r, (_guar(r),), m)
 
 
-def test_compose_mixed_kinds_reports_no_relation():
+def test_compose_mixed_kinds_is_refused_or_kept_without_relation():
     X = core.Box([0], [1])
     s1, s2, s3 = (core.UnknownSystem(X, X, name=n) for n in "abc")
     sim = core.Relation("simulation", "concrete", core.Equal(), witness=core.Identity())
@@ -255,7 +255,9 @@ def test_compose_mixed_kinds_reports_no_relation():
                         witness=core.Identity(), interface=core.SameInput())  # fmt: skip
     st1 = core.Abstraction(s1, s2, sim, (_guar(sim),), core.Method("one"))
     st2 = core.Abstraction(s2, s3, alt, (_guar(alt),), core.Method("two"))
-    ch = core.compose(st1, st2)
+    with pytest.raises(core.ChainError):  # verification then control: nothing transfers
+        core.compose(st1, st2)
+    ch = core.compose(st1, st2, strict=False)
     assert ch.relation is None and ch.steps == (st1, st2)
     assert ch.guarantees == st1.guarantees + st2.guarantees
     with pytest.raises(ValueError):
