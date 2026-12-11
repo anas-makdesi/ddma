@@ -274,3 +274,143 @@ def test_model_is_a_finite_contract_and_supports_reach():
     target = np.repeat(near, m.n_modes * m.dwell)
     r = reach_avoid(m, target)
     assert r.domain[target].all() and r.domain.sum() > target.sum()
+
+
+def _in(X, B):
+    return np.all((X >= B.lo) & (X <= B.hi), axis=-1)
+
+
+def test_safety_controllers_carry_the_model_status_girard2012():
+    fl = [affine_flow(A, B, 0.5) for A in (A1, A2)]
+    c = switched_certificate([A1, A2], P=M_BOOST)
+    S = Box([1.0, 5.4], [2.0, 6.1])
+    for certified, status in ((True, "published"), (False, "new_unproven")):
+        m = build_switched_model(fl, c, S, eps=0.05, tau=0.5, flow_error_certified=certified)
+        g = switched_safety_controller(m, S).guarantee
+        assert g.status == status
+        assert "girard2012controller" in {s.key for s in g.sources}
+    flE = [affine_flow(A, b, 0.5) for A, b in zip(E_A, E_B)]
+    cE = switched_certificate(E_A, P=E_M)
+    SE = Box([-6.0, -4.0], [6.0, 4.0])
+    mE = build_switched_model(flE, cE, SE, eps=1.0, tau=0.5, dwell=4, flow_error_certified=True)
+    gE = switched_safety_controller(mE, SE).guarantee
+    assert gE.status == "new_unproven" and "NEXT mode" in gE.note
+
+
+def test_reach_controller_common_closed_loop_girard2012():
+    from ddma.methods.switched_symbolic import switched_reach_controller
+
+    fl = [affine_flow(A, B, 0.5) for A in (A1, A2)]
+    c = switched_certificate([A1, A2], P=M_BOOST)
+    S, T = Box([0.65, 4.95], [1.65, 5.95]), Box([1.1, 5.4], [1.6, 5.9])
+    m = build_switched_model(fl, c, S, eps=0.1, tau=0.5, flow_error_certified=True)
+    ctrl = switched_reach_controller(m, S, T)
+    g = ctrl.guarantee
+    assert g.status == "published" and g.claim.specification == "reach_avoid"
+    assert "girard2012controller" in {s.key for s in g.sources}
+    assert ctrl.n_winning > 0 and np.all(np.isfinite(ctrl.value[ctrl.winning]))
+    # the contracted target: every lattice point of value 0 has its eps-ball in T
+    tgt = ctrl.winning & (ctrl.value == 0)
+    assert np.all(_in(m.points[tgt] - m.eps, T) & _in(m.points[tgt] + m.eps, T))
+    rng = np.random.default_rng(3)
+    X = rng.uniform(S.lo, S.hi, (2000, 2))
+    bound = ctrl.entry_bound(X)
+    assert np.array_equal(np.isfinite(bound), ctrl.contains(X))
+    X, bound = X[np.isfinite(bound)][:150], bound[np.isfinite(bound)][:150]
+    assert len(X) > 50
+    steps = np.full(len(X), -1)
+    steps[_in(X, T)] = 0
+    for k in range(1, int(bound.max()) + 1):
+        act = steps < 0
+        u = ctrl.reach_input(X[act])[:, 0]
+        assert np.all(np.isfinite(u))
+        X[act] = np.where((u == 2)[:, None], fl[1](X[act]), fl[0](X[act]))
+        assert np.all(_in(X, S))  # never leaves the safe set (Thm. 4.4)
+        steps[act & _in(X, T)] = k
+    assert np.all(steps >= 0) and np.all(steps <= bound)  # (4.3)
+    far = np.array([[3.0, 3.0]])
+    assert not ctrl.contains(far)[0] and np.isnan(ctrl.reach_input(far)[0, 0])
+
+
+def test_reach_controller_dwell_closed_loop_girard2012():
+    from ddma.methods.switched_symbolic import switched_reach_controller
+
+    flE = [affine_flow(A, b, 0.5) for A, b in zip(E_A, E_B)]
+    cE = switched_certificate(E_A, P=E_M)
+    S, T = Box([-6.0, -4.0], [6.0, 4.0]), Box([-2.0, -2.0], [2.0, 2.0])
+    m = build_switched_model(flE, cE, S, eps=1.0, tau=0.5, dwell=4, flow_error_certified=True)
+    ctrl = switched_reach_controller(m, S, T)
+    # ddma labels the (x, p, i) transitions by the next mode (GPT10: the current one)
+    assert ctrl.n_winning > 0 and ctrl.guarantee.status == "new_unproven"
+    rng = np.random.default_rng(4)
+    starts = np.flatnonzero(ctrl.winning[:, 0, 0] & (ctrl.value[:, 0, 0] > 3))
+    for q in rng.choice(starts, 5, replace=False):
+        x = m.points[q] + rng.uniform(-0.1, 0.1, 2)
+        mode, i, run = 1, 0, 0
+        b = ctrl.entry_bound(x[None], mode, i)[0]
+        assert np.isfinite(b)
+        n_steps = 0
+        while not _in(x, T) and n_steps <= b:
+            n_steps += 1
+            nxt = ctrl.next_mode(x, mode, i)
+            assert nxt in (1, 2)
+            if nxt != mode:
+                assert i == m.dwell - 1 and run >= m.dwell
+                run = 0
+            x = flE[nxt - 1](x[None])[0]
+            run += 1
+            i = 0 if nxt != mode else min(i + 1, m.dwell - 1)
+            mode = nxt
+            assert _in(x, S)
+        assert _in(x, T) and n_steps <= b
+
+
+def test_switched_reach_in_the_harness():
+    from ddma import comparison as cmp
+    from ddma.benchmarks import Benchmark, Source, Specification
+    from ddma.core import DiscreteTimeSystem, FiniteSet
+
+    Phi = [np.array([[0.7, 0.2], [-0.2, 0.7]]), np.array([[0.75, -0.1], [0.1, 0.75]])]
+    off = [np.array([0.3, 0.1]), np.array([-0.2, 0.25])]
+
+    def step(x, u, w):
+        two = (u[:, 0] == 2)[:, None]
+        return np.where(two, x @ Phi[1].T + off[1], x @ Phi[0].T + off[0])
+
+    X, U = Box([-2.0, -2.0], [2.0, 2.0]), FiniteSet([[1.0], [2.0]])
+    b = Benchmark(
+        id="test_switched_reach", catalogue_id="T", title="test",
+        system=DiscreteTimeSystem(step, X, U), sets={"X": X, "U": U},
+        spec=Specification("reach_avoid", {"target": Box([0.4, 0.6], [1.4, 1.6])}),
+        tags={"switched", "linear"},
+        source=Source("girard2012controller", "test entry, not from the source"),
+    )  # fmt: skip
+    if not sdp_available():
+        pytest.skip("needs CVXPY with an SDP solver")
+    r = cmp.run_method("ddma.switched_symbolic.reach", b, cmp.Budget(n_test=500))
+    assert r.status == "ok", r.message
+    assert r.metrics["winning_fraction"] > 0.1
+    assert r.metrics["reach_violation_rate"] == 0.0
+    assert r.refuted is None
+    # its record (checked here: no quick-comparison entry is a switched reach-avoid task)
+    assert r.record is not None and (r.record.full or r.record.reason)
+    if r.record.full:
+        assert r.record.relations and r.record.methods
+
+
+@pytest.fixture(scope="module")
+def repro2012():
+    sys.path.insert(0, str(ROOT / "reproductions"))
+    try:
+        yield importlib.import_module("automatica2012_girard")
+    finally:
+        sys.path.remove(str(ROOT / "reproductions"))
+
+
+def test_reproduction_girard2012_numbers(repro2012):
+    s = repro2012.safety_part(steps=50)
+    assert s["C"] == 169744  # printed 169744
+    assert s["status"] == "published" and s["loop_related"] and s["loop_inside"]
+    r = repro2012.reach_part(n_runs=20)
+    assert r["C_rounds"] == 93 and r["E_rounds"] == 65  # printed 94 and 66 iterations
+    assert r["reached"] == r["within_bound"] == r["runs"] == 20 and r["left_safe"] == 0
