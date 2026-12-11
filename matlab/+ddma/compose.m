@@ -33,8 +33,12 @@ if isempty(r)
     return
 end
 k = ddma.relation_kind(r.kind);
+srcs = k.compose.sources;
+if ~r.precision.exact && strcmp(r.kind, 'alternating_simulation')
+    srcs = [srcs(:)', {ddma.citation('tabuada2009verification', 'Prop. 11.10 (precisions add)')}];
+end
 g = ddma.guarantee(ddma.claim('relation_holds', 'relation', r.kind, 'left', r.left), ...
-    'sources', k.compose.sources, 'depends_on', deps, ...
+    'sources', srcs, 'depends_on', deps, ...
     'note', 'composition of the relations of the two steps', 'results', k.compose.results);
 a = ddma.abstraction_record(inner.concrete, outer.abstract, r, {g}, m, {inner, outer});
 end
@@ -43,13 +47,12 @@ function r = compose_alternating(inner, outer)
 r = [];
 r1 = inner.relation; r2 = outer.relation;
 if ~strcmp(r1.left, 'abstract') || ~strcmp(r2.left, 'abstract'), return, end
-exact = @(p) all(p.epsilon(:) == 0) && p.delta == 0;
-if ~exact(r1.precision) || ~exact(r2.precision), return, end
 Y = inner.concrete.output_space;
 ss = @ddma.internal.same_set;
 if ~(ss(Y, inner.abstract.output_space) && ss(Y, outer.concrete.output_space) && ...
         ss(Y, outer.abstract.output_space)), return, end
-if ~strcmp(r1.output_match.name, 'equal') || ~strcmp(r2.output_match.name, 'equal'), return, end
+[om, op] = composed_precision(r1, r2);
+if isempty(om), return, end
 % interfaces: same_input is a unit; other pairs have no composition yet
 if strcmp(r1.interface.name, 'same_input'), f = r2.interface;
 elseif strcmp(r2.interface.name, 'same_input'), f = r1.interface;
@@ -61,8 +64,27 @@ elseif strcmp(r1.witness.name, 'identity'), w = r2.witness;
 elseif strcmp(r2.witness.name, 'identity'), w = r1.witness;
 else, w = ddma.witness('composed', r1.witness, r2.witness);
 end
-r = ddma.relation(r1.kind, 'abstract', 'output_match', ddma.output_match('equal'), ...
-    'precision', ddma.precision(), 'witness', w, 'interface', f, 'two_sided', false);
+r = ddma.relation(r1.kind, 'abstract', 'output_match', om, ...
+    'precision', op, 'witness', w, 'interface', f, 'two_sided', false);
+end
+
+function [om, op] = composed_precision(r1, r2)
+% Exact relations with 'equal' stay exact (Tabuada 2009, Prop. 4.23); two 'distance'
+% relations in one metric (symmetric, triangle inequality) with scalar precisions compose
+% with the sum of the precisions (Tabuada 2009, Prop. 11.10). Python _composed_precision.
+om = []; op = [];
+p1 = r1.precision; p2 = r2.precision;
+if p1.delta ~= 0 || p2.delta ~= 0, return, end
+n1 = r1.output_match.name; n2 = r2.output_match.name;
+if strcmp(n1, 'equal') && strcmp(n2, 'equal') && p1.exact && p2.exact
+    om = ddma.output_match('equal'); op = ddma.precision(); return
+end
+if ~(strcmp(n1, 'distance') && strcmp(n2, 'distance')), return, end
+d1 = rmfield(r1.output_match.metric, 'distance'); d2 = rmfield(r2.output_match.metric, 'distance');
+if ~isequal(d1, d2) || ~(d1.symmetric && d1.triangle), return, end
+e1 = p1.epsilon; e2 = p2.epsilon;
+if isstruct(e1) || isstruct(e2) || ~isscalar(e1) || ~isscalar(e2), return, end
+om = ddma.output_match('distance', r1.output_match.metric); op = ddma.precision(e1 + e2);
 end
 
 function v = field_or_empty(s, f)

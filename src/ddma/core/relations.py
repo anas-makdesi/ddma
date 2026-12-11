@@ -22,7 +22,17 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .guarantees import Citation, _results
+from .metrics import (
+    ErrorRange,
+    NormMetric,
+    PerStep,
+    _value,
+    metric,
+    value_exact,
+    value_to_dict,
+)
 from .sets import BoxSubsets, IndexSet, same_set
+from .stepcount import StepCounted
 
 __all__ = [
     "Precision",
@@ -30,6 +40,8 @@ __all__ = [
     "Equal",
     "OutputInclusion",
     "Distance",
+    "Deviation",
+    "AtStep",
     "InputPoints",
     "Witness",
     "FunctionalWitness",
@@ -99,38 +111,56 @@ class RelationError(ValueError):
 class Precision:
     """Precision :math:`(\\varepsilon, \\delta)` of a relation.
 
-    ``epsilon`` is a scalar (with a metric) or a vector used componentwise (Saoud et al.
-    2026, Def. 3); ``delta`` is the probability error of a stochastic relation (Haesaert et
+    ``epsilon`` is a scalar (with a distance, :class:`Distance`), a vector used componentwise
+    (Saoud et al. 2026, Def. 3; Tran et al. 2017, Def. 3), an :class:`~ddma.core.ErrorRange`
+    (the deviation of the outputs lies in a box, possibly one-sided; :class:`Deviation`), or a
+    :class:`~ddma.core.PerStep` sequence of such values for systems with a step counter
+    (:class:`AtStep`); ``delta`` is the probability error of a stochastic relation (Haesaert et
     al. 2017, Def. 9). An exact relation has both zero. ``delta`` is not the confidence
     :math:`1 - \\beta` of a learned model (that belongs to a Guarantee).
+
+    A precision value is read with the distance and the output maps of its relation: the
+    distance is part of the output match (:class:`Distance`, any
+    :class:`~ddma.core.Metric`), the output maps belong to the systems, and a map applied to
+    both outputs before comparing is a :class:`~ddma.core.PullbackMetric` (R-0050, Prop. 5:
+    a precision is a metric, a value and an output map, never a bare number).
     """
 
     epsilon: Any = 0.0
     delta: float = 0.0
 
     def __post_init__(self):
-        eps = np.array(self.epsilon, dtype=float)  # a copy: the caller's array can change
-        if np.any(eps < 0) or not np.all(np.isfinite(eps)):
-            raise ValueError("epsilon must be finite and non-negative")
-        if eps.ndim == 0:
-            eps = float(eps)
-        else:
-            eps.setflags(write=False)
+        eps = self.epsilon
+        if not isinstance(eps, (ErrorRange, PerStep)):
+            eps = _value(eps)  # a copy: the caller's array can change
         object.__setattr__(self, "epsilon", eps)
         if not 0.0 <= float(self.delta) <= 1.0:
             raise ValueError("delta must lie in [0, 1]")
 
     @property
     def exact(self) -> bool:
-        """True when :math:`\\varepsilon = 0` and :math:`\\delta = 0`."""
-        return bool(np.all(np.asarray(self.epsilon) == 0) and self.delta == 0)
+        """True when :math:`\\varepsilon = 0` (at every step) and :math:`\\delta = 0`."""
+        e = self.epsilon
+        ok = e.exact if isinstance(e, PerStep) else value_exact(e)
+        return bool(ok and self.delta == 0)
+
+    @property
+    def per_step(self) -> bool:
+        """True for a step-indexed precision (:class:`~ddma.core.PerStep`)."""
+        return isinstance(self.epsilon, PerStep)
+
+    def at(self, k: int) -> Precision:
+        """The precision at step ``k``: itself when it does not depend on the step."""
+        if not self.per_step:
+            return self
+        return Precision(self.epsilon.at(k), self.delta)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
-        eps = np.asarray(self.epsilon, dtype=float)
+        e = self.epsilon
         return {
             "type": "precision",
-            "epsilon": float(eps) if eps.ndim == 0 else eps.tolist(),
+            "epsilon": e.to_dict() if isinstance(e, PerStep) else value_to_dict(e),
             "delta": float(self.delta),
         }
 
@@ -194,42 +224,140 @@ class OutputInclusion:
         return {"type": "output_match", "name": self.name}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Distance:
-    """The outputs are within the precision of each other: :math:`|y_{c,i} - y_{a,i}| \\le
-    \\varepsilon_i` for every output when :math:`\\varepsilon` is a vector (the per-output
-    error bound of Tran et al. 2017, Def. 3; equivalently the metric
-    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 [elementary]), and
-    :math:`\\|y_c - y_a\\| \\le \\varepsilon` in the norm ``norm`` (``"inf"`` or ``"2"``)
-    when it is a scalar: condition 2 of an approximate (bi)simulation relation,
-    :math:`d(H_a(x_a), H_b(x_b)) \\le \\varepsilon` (Tabuada 2009, Def. 9.2, 9.5, with the
-    metric of ``norm``). Allows :math:`\\varepsilon > 0`; with :math:`\\varepsilon = 0` it is
+    """The outputs are within the precision of each other in a distance :math:`\\rho`:
+    :math:`\\rho(H_c(x_c), H_a(x_a)) \\le \\varepsilon`, condition 2 of an approximate
+    (alternating) (bi)simulation relation (Tabuada 2009, Def. 9.1, 9.2, 9.5, 9.6: the output
+    set of a metric system carries a metric).
+
+    ``metric`` is any :class:`~ddma.core.Metric` (a norm, a weighted or quadratic norm, a
+    distance read through an output map, a discrete or product distance, a function);
+    ``norm`` is the short form ``"inf"`` (default), ``"2"``, ``"1"`` or a number
+    :math:`p \\ge 1` for the :math:`p`-norm metric. Give one of them.
+
+    With a scalar :math:`\\varepsilon` the outputs must satisfy :math:`\\rho \\le
+    \\varepsilon`. With a vector :math:`\\varepsilon` (only for the default norm metrics)
+    the bound is per output, :math:`|y_{c,i} - y_{a,i}| \\le \\varepsilon_i` (the
+    per-output error bound of Tran et al. 2017, Def. 3; equivalently the weighted max norm
+    :math:`\\max_i |y_i - y'_i| / \\varepsilon_i` within 1 [elementary]). Allows
+    :math:`\\varepsilon > 0`; with :math:`\\varepsilon = 0` and a separating distance it is
     :class:`Equal`."""
 
-    norm: str = "inf"
+    norm: Any = None
+    metric: Any = None
     name: str = field(default="distance", init=False)
 
     def __post_init__(self):
-        if self.norm not in ("inf", "2"):
-            raise ValueError("norm must be 'inf' or '2'")
+        if self.norm is not None and self.metric is not None:
+            raise ValueError("give a norm or a metric, not both")
+        m = self.metric if self.metric is not None else self.norm
+        m = metric("inf" if m is None else m)
+        object.__setattr__(self, "metric", m)
+        short = None
+        if isinstance(m, NormMetric) and m.p in (1.0, 2.0, float("inf")):
+            short = "inf" if m.p == float("inf") else str(int(m.p))
+        object.__setattr__(self, "norm", short)
 
     def matches(self, y_left, y_right, precision: Precision | None = None) -> bool:
-        """True when the two outputs are within ``precision.epsilon`` (componentwise for a
-        vector epsilon, in the norm ``norm`` for a scalar)."""
-        d = np.asarray(y_left, dtype=float).reshape(-1) - np.asarray(y_right, dtype=float).reshape(
-            -1
-        )
-        eps = np.asarray(0.0 if precision is None else precision.epsilon, dtype=float)
+        """True when the two outputs are within ``precision.epsilon`` (per output for a vector
+        epsilon, in the distance for a scalar)."""
+        eps = 0.0 if precision is None else precision.epsilon
+        if isinstance(eps, (ErrorRange, PerStep)):
+            raise ValueError(
+                "a distance takes a scalar or vector epsilon; use Deviation for an error "
+                "range and AtStep for a per-step precision"
+            )
+        eps = np.asarray(eps, dtype=float)
         if eps.ndim:
+            if not isinstance(self.metric, NormMetric):
+                raise ValueError("a vector epsilon is a per-output bound: use the default norm")
+            d = np.asarray(y_left, dtype=float).reshape(-1) - np.asarray(
+                y_right, dtype=float
+            ).reshape(-1)
             if eps.shape != d.shape:
                 raise ValueError(f"epsilon has shape {eps.shape}, the outputs {d.shape}")
             return bool(np.all(np.abs(d) <= eps))
-        size = np.max(np.abs(d), initial=0.0) if self.norm == "inf" else np.linalg.norm(d)
-        return bool(size <= float(eps))
+        return bool(float(self.metric.distance(y_left, y_right)) <= float(eps))
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Distance) and other.metric == self.metric
+
+    def __hash__(self) -> int:
+        return hash(("Distance", type(self.metric).__name__))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity): the distance, and its short ``norm`` when it is
+        the 1-, 2- or infinity-norm metric."""
+        d = {"type": "output_match", "name": self.name, "metric": self.metric.to_dict()}
+        if self.norm is not None:
+            d["norm"] = self.norm
+        return d
+
+
+@dataclass(frozen=True)
+class Deviation:
+    """The deviation of the outputs lies in an error range, :math:`H_c(x_c) - H_a(x_a) \\in
+    [e^-, e^+]` (``precision.epsilon`` an :class:`~ddma.core.ErrorRange`, concrete minus
+    abstract per output; Y a vector space).
+
+    It is the output condition of R-0036, hypothesis (EB_N), and R-0038 (new, reviewed), whose
+    error range is not centred at 0. A one-sided range :math:`(-\\infty, \\varepsilon]` is
+    the ordered condition :math:`H_c(x_c) \\le H_a(x_a) + \\varepsilon` of Saoud et al. 2026,
+    Def. 3; a symmetric range :math:`[-\\varepsilon, \\varepsilon]` is :class:`Distance`
+    with a vector precision [elementary]. :meth:`matches` takes the concrete output first, as
+    :func:`ddma.core.check_relation` passes it, whatever the relation's left side."""
+
+    name: str = field(default="deviation", init=False)
+
+    def matches(self, y_concrete, y_abstract, precision: Precision | None = None) -> bool:
+        """True when ``y_concrete - y_abstract`` lies in the error range."""
+        eps = None if precision is None else precision.epsilon
+        if not isinstance(eps, ErrorRange):
+            raise ValueError("a deviation needs an ErrorRange precision (at this step)")
+        d = np.asarray(y_concrete, dtype=float).reshape(-1) - np.asarray(
+            y_abstract, dtype=float
+        ).reshape(-1)
+        return eps.contains(d)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
-        return {"type": "output_match", "name": self.name, "norm": self.norm}
+        return {"type": "output_match", "name": self.name}
+
+
+@dataclass(frozen=True, eq=False)
+class AtStep:
+    """Output match of two systems with a step counter (:func:`ddma.core.with_step_counter`):
+    their outputs are pairs :math:`(k, y)`; the steps must be equal and ``inner`` must match
+    :math:`y_c, y_a` with the precision at step :math:`k` (a :class:`~ddma.core.PerStep`
+    precision; a step-independent one applies at every step).
+
+    This states a relation that holds only up to a horizon with a precision that changes from
+    step to step (R-0036, hypothesis (EB_N); R-0038): the relation pairs states with the same
+    step count, and the counter stops at the horizon, so no condition is asked beyond it
+    (ddma's reading, new, design 2026-12-11)."""
+
+    inner: Any
+    name: str = field(default="at_step", init=False)
+
+    def __post_init__(self):
+        if isinstance(self.inner, AtStep):
+            raise ValueError("AtStep inside AtStep: one step counter is enough")
+        if not callable(getattr(self.inner, "matches", None)):
+            raise TypeError("inner must be an output match")
+
+    def matches(self, y_concrete, y_abstract, precision: Precision | None = None) -> bool:
+        """True when both outputs carry the same step :math:`k` and ``inner`` matches the rest
+        at precision ``precision.at(k)``."""
+        (kc, yc), (ka, ya) = y_concrete, y_abstract
+        if int(kc) != int(ka):
+            return False
+        p = Precision() if precision is None else precision.at(int(kc))
+        return bool(self.inner.matches(yc, ya, p))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "output_match", "name": self.name, "inner": self.inner.to_dict()}
 
 
 # ----------------------------------------------------------------------------- witnesses
@@ -821,6 +949,7 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         )
     if isinstance(relation.output_match, (Equal, OutputInclusion)) and not relation.precision.exact:
         raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
+    _check_precision(concrete, abstract, relation)
     if isinstance(relation.output_match, OutputInclusion):
         # outputs of the two sides live in different sets: points and boxes of points
         a, c = (abstract, concrete) if relation.left == "abstract" else (concrete, abstract)
@@ -836,6 +965,53 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
                 f"{k.key} with output match {relation.output_match.name!r} compares outputs "
                 "in one common output set; the two systems have different output spaces"
             )
+
+
+def _value_fits(match, value) -> str:
+    """Why ``value`` (one step's precision value) does not fit the output match, or ``""``."""
+    if isinstance(match, Deviation):
+        return "" if isinstance(value, ErrorRange) else "a deviation needs an error range"
+    if isinstance(match, Distance):
+        if isinstance(value, ErrorRange):
+            return "a distance takes a scalar or a vector epsilon, not an error range (Deviation)"
+        if np.ndim(value) and not isinstance(match.metric, NormMetric):
+            return "a vector epsilon is a per-output bound: it needs the default norm metric"
+    return ""
+
+
+def _check_precision(concrete, abstract, relation: Relation) -> None:
+    """The precision value fits the output match: an error range only with :class:`Deviation`,
+    a per-step precision only with :class:`AtStep` on systems with a step counter and the same
+    horizon, a vector epsilon only with a per-output norm."""
+    m, eps = relation.output_match, relation.precision.epsilon
+    if m is None:
+        return
+    if isinstance(eps, PerStep) and not isinstance(m, AtStep):
+        raise RelationError("a per-step precision needs the output match AtStep")
+    if isinstance(m, AtStep):
+        for side in (concrete, abstract):
+            if not isinstance(side, StepCounted):
+                raise RelationError(
+                    "AtStep compares outputs (k, y): both systems need a step counter "
+                    "(ddma.core.with_step_counter)"
+                )
+        if concrete.horizon != abstract.horizon:
+            raise RelationError("the two systems have different horizons")
+        if isinstance(eps, PerStep) and eps.horizon != concrete.horizon:
+            raise RelationError(
+                f"the precision has values up to step {eps.horizon}, the systems stop at "
+                f"step {concrete.horizon}"
+            )
+        m = m.inner
+    values = eps.values if isinstance(eps, PerStep) else (eps,)
+    for v in values:
+        why = _value_fits(m, v)
+        if why:
+            raise RelationError(why)
+    if isinstance(m, Deviation) and not all(
+        isinstance(v, ErrorRange) for v in values
+    ):  # pragma: no cover - caught by _value_fits
+        raise RelationError("a deviation needs an error range")
 
 
 def _check_simulation_like(concrete, abstract, relation: Relation) -> None:
@@ -951,18 +1127,40 @@ def _not_implemented(key: str, when: str):
     return check
 
 
+def _composed_precision(r1: Relation, r2: Relation):
+    """``(output_match, precision)`` of the composition of two relations, or None.
+
+    Exact relations with :class:`Equal` stay exact (Tabuada 2009, Prop. 4.23). Two
+    :class:`Distance` relations with one metric (symmetric, with the triangle inequality) and
+    scalar precisions compose with the sum of the precisions (Tabuada 2009, Prop. 11.10:
+    :math:`{}_c\\varepsilon_a + {}_a\\varepsilon_b`). Anything else (vector, error-range or
+    per-step precisions, different distances) has no registered rule here."""
+    m1, m2 = r1.output_match, r2.output_match
+    p1, p2 = r1.precision, r2.precision
+    if p1.delta or p2.delta:
+        return None
+    if isinstance(m1, Equal) and isinstance(m2, Equal) and p1.exact and p2.exact:
+        return Equal(), Precision()
+    if not (isinstance(m1, Distance) and isinstance(m2, Distance)) or m1 != m2:
+        return None
+    if not (m1.metric.symmetric and m1.metric.triangle):
+        return None
+    e1, e2 = p1.epsilon, p2.epsilon
+    if not (isinstance(e1, float) and isinstance(e2, float)):
+        return None
+    return Distance(metric=m1.metric), Precision(e1 + e2)
+
+
 def _compose_alternating(inner, outer):
     """Tabuada 2009, Prop. 4.23 (used in thesis Thm. 3): :math:`T_a \\preceq_{AS} T_m` and
     :math:`T_m \\preceq_{AS} T_c` give :math:`T_a \\preceq_{AS} T_c`, with one common output
-    set. ``inner`` relates (concrete, middle), ``outer`` (middle, abstract); both with the
-    abstraction on the left. Only exact relations are composed here: no approximate
-    composition rule is registered yet. Returns None when a side condition fails."""
+    set; for approximate relations in one distance the precisions add (Prop. 11.10).
+    ``inner`` relates (concrete, middle), ``outer`` (middle, abstract); both with the
+    abstraction on the left. Returns None when a side condition fails."""
     r1, r2 = inner.relation, outer.relation
     if r1 is None or r2 is None or r1.kind != r2.kind:
         return None
     if r1.left != "abstract" or r2.left != "abstract":
-        return None
-    if not (r1.precision.exact and r2.precision.exact):
         return None
     if not (
         same_set(inner.concrete.output_space, inner.abstract.output_space)
@@ -970,7 +1168,8 @@ def _compose_alternating(inner, outer):
         and same_set(inner.concrete.output_space, outer.abstract.output_space)
     ):
         return None
-    if not isinstance(r1.output_match, Equal) or not isinstance(r2.output_match, Equal):
+    mp = _composed_precision(r1, r2)
+    if mp is None:
         return None
     interface = compose_interfaces(r1.interface, r2.interface)
     if interface is None:
@@ -978,8 +1177,8 @@ def _compose_alternating(inner, outer):
     return Relation(
         kind=r1.kind,
         left="abstract",
-        output_match=Equal(),
-        precision=Precision(),
+        output_match=mp[0],
+        precision=mp[1],
         witness=compose_witnesses(r1.witness, r2.witness),
         interface=interface,
         two_sided=False,

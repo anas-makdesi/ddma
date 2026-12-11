@@ -863,8 +863,36 @@ Relations:
 .. autoclass:: ddma.core.Relation
    :members: kind_record, transfers
 .. autoclass:: ddma.core.Precision
-   :members: exact
+   :members: exact, per_step, at
 .. autoclass:: ddma.core.Equal
+.. autoclass:: ddma.core.Distance
+.. autoclass:: ddma.core.Deviation
+.. autoclass:: ddma.core.AtStep
+
+Distances and precision values (core change "general distance"):
+
+.. automodule:: ddma.core.metrics
+.. autoclass:: ddma.core.Metric
+.. autoclass:: ddma.core.NormMetric
+.. autoclass:: ddma.core.WeightedNorm
+.. autoclass:: ddma.core.QuadraticNorm
+.. autoclass:: ddma.core.PullbackMetric
+.. autoclass:: ddma.core.DiscreteMetric
+.. autoclass:: ddma.core.ProductMetric
+.. autoclass:: ddma.core.FunctionMetric
+.. autofunction:: ddma.core.metric
+.. autofunction:: ddma.core.metric_from_dict
+.. autoclass:: ddma.core.ErrorRange
+   :members: contains, radius, exact
+.. autoclass:: ddma.core.PerStep
+   :members: at, horizon, exact
+
+Systems with a step counter:
+
+.. automodule:: ddma.core.stepcount
+.. autoclass:: ddma.core.StepCounted
+   :members: output, step
+.. autofunction:: ddma.core.with_step_counter
 .. autoclass:: ddma.core.Identity
 .. autoclass:: ddma.core.CellMembership
 .. autoclass:: ddma.core.ComposedWitness
