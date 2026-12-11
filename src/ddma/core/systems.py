@@ -228,33 +228,25 @@ class GridFiniteSystem(_SignatureMixin):
             object.__setattr__(self, "input_space", IndexSet(a.U.n_cells))
         super().__post_init__()
 
-    def _pairs(self, q, P):
-        a = self.abstraction
-        P = np.atleast_1d(np.asarray(P, dtype=np.intp))
-        Q = np.full(P.size, int(q), dtype=np.intp)
-        if getattr(a, "lazy", False) or a.enabled is None:
-            return a.pair_boxes(Q, P)
-        return a.enabled[Q, P], a.first[Q, P], a.last[Q, P]
+    def finite_transitions(self, successor_sets: str = "hull"):
+        """The shared finite contract of the abstraction (:func:`ddma.core.as_finite`; by
+        default a union of successor boxes is read as its hull, as the synthesis functions
+        read it). Built once per reading and kept."""
+        from .finite import as_finite
+
+        cache = self.__dict__.setdefault("_finite", {})
+        if successor_sets not in cache:
+            cache[successor_sets] = as_finite(self.abstraction, successor_sets=successor_sets)
+        return cache[successor_sets]
 
     def enabled(self, q) -> np.ndarray:
         """:math:`enab(q)`: the enabled input cells at state cell ``q``."""
-        P = np.arange(self.abstraction.U.n_cells)
-        ok, _, _ = self._pairs(q, P)
-        return P[np.asarray(ok, bool)]
+        return np.asarray(self.finite_transitions().enabled(q), np.intp)
 
     def successors(self, q, p) -> np.ndarray:
         """:math:`\\Delta(q, p)`: flat indices of the successor cells (empty if ``p`` is not
-        enabled at ``q``)."""
-        ok, first, last = self._pairs(q, [p])
-        if not bool(np.asarray(ok)[0]):
-            return np.array([], dtype=np.intp)
-        if getattr(self.abstraction, "succ_ptr", None) is not None:  # exact rows stored
-            return self.abstraction.successor_cells(int(q), int(p))
-        X = self.abstraction.X
-        f = np.asarray(first)[0].astype(np.intp)
-        g = np.asarray(last)[0].astype(np.intp)
-        grids = np.meshgrid(*[np.arange(a, b + 1) for a, b in zip(f, g)], indexing="ij")
-        return np.sort(np.ravel_multi_index(tuple(m.ravel() for m in grids), X.shape))
+        enabled)."""
+        return np.asarray(self.finite_transitions().successors(q, p), np.intp)
 
 
 def __getattr__(name):

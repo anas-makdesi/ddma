@@ -1,22 +1,23 @@
-"""Controller synthesis on symbolic abstractions (safety and reach-avoid).
+"""Controller synthesis on finite abstractions (safety, reach-avoid, generalized Büchi).
 
-Successor sets are boxes of cells, so "all successors lie in W" is checked in O(2^n)
-per transition with an n-dimensional summed-area table of the complement of W.
-
-The fixed points run in the compiled kernel (cpp/ddma_synthesis.hpp) when it is installed
-and in NumPy otherwise; both give the same sets as the textbook iterations.
+Every function reads the abstraction through the shared finite contract
+:class:`ddma.core.FiniteTransitions` (:func:`ddma.core.as_finite`), so it works for any
+finite system that offers it: grid abstractions with cells of any size and shape, stored
+transition tables, lattice models, systems from other tools. The fixed points are the
+contract's; for index-box successors (grids) they run on summed-area tables (O(2^n) per
+transition) or in the compiled kernel (cpp/ddma_synthesis.hpp) when it is installed, and all
+forms give the same sets as the textbook iterations.
 """
 
 from __future__ import annotations
 
-import itertools
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 import numpy as np
 
 from .abstraction import SymbolicAbstraction
-from .partitioned import _core
+from .core.finite import FiniteTransitions, as_finite
 
 __all__ = [
     "Controller",
@@ -30,83 +31,16 @@ __all__ = [
 ]
 
 
-def _summed_area(abs_: SymbolicAbstraction, W: np.ndarray) -> np.ndarray:
-    """n-D summed-area table of the complement of W (cells outside W count 1)."""
-    shape = abs_.X.shape
-    sat = np.zeros(tuple(s + 1 for s in shape), dtype=np.int64)
-    sat[tuple(slice(1, None) for _ in shape)] = ~W.reshape(shape)
-    for ax in range(len(shape)):
-        np.cumsum(sat, axis=ax, out=sat)
-    return sat
+def _finite(abs_) -> FiniteTransitions:
+    """The finite transition system synthesis reads from ``abs_`` (:func:`ddma.core.as_finite`;
+    a union of successor boxes is read as its hull, as before the shared contract)."""
+    return as_finite(abs_, successor_sets="hull")
 
 
-def _bad_in_boxes(sat, first, last) -> np.ndarray:
-    """Number of cells outside W in each box [first, last] (arrays (..., n))."""
-    n = first.shape[-1]
-    first = first.astype(np.intp)
-    last = last.astype(np.intp) + 1
-    count = np.zeros(first.shape[:-1], dtype=np.int64)
-    for corner in itertools.product((0, 1), repeat=n):
-        idx = tuple(np.where(c, last[..., j], first[..., j]) for j, c in enumerate(corner))
-        sign = -1 if (n - sum(corner)) % 2 else 1
-        count += sign * sat[idx]
-    return count
-
-
-def _exact(abs_) -> bool:
-    """True when the abstraction stores exact successor rows (``succ_ptr``/``succ_idx``,
-    e.g. cells met by a tool's zonotope), which are used instead of the index boxes."""
-    return getattr(abs_, "succ_ptr", None) is not None
-
-
-def _exact_all_in(abs_, W: np.ndarray) -> np.ndarray:
-    """good[q, p]: p enabled at q and every stored successor cell lies in W."""
-    out = np.concatenate([[0], np.cumsum(~W[abs_.succ_idx], dtype=np.int64)])
-    ptr = np.asarray(abs_.succ_ptr, np.int64)
-    n_bad = (out[ptr[1:]] - out[ptr[:-1]]).reshape(abs_.enabled.shape)
-    return abs_.enabled & (n_bad == 0)
-
-
-def _exact_row_all_in(abs_, q: int, W: np.ndarray) -> np.ndarray:
-    """Row ``q`` of :func:`_exact_all_in`."""
-    npi = abs_.n_inputs
-    ptr = abs_.succ_ptr[q * npi : (q + 1) * npi + 1]
-    bad = ~W[abs_.succ_idx[ptr[0] : ptr[-1]]]
-    out = np.concatenate([[0], np.cumsum(bad, dtype=np.int64)])
-    rel = np.asarray(ptr, np.int64) - int(ptr[0])
-    return np.asarray(abs_.enabled[q], bool) & ((out[rel[1:]] - out[rel[:-1]]) == 0)
-
-
-_CHUNK = 2_000_000  # state-input pairs per vectorized block (bounds temporary memory)
-
-
-def _use_cpp(backend: str) -> bool:
-    if backend not in ("auto", "cpp", "numpy"):
-        raise ValueError("backend must be 'auto', 'cpp' or 'numpy'")
-    if backend == "cpp" and _core is None:
-        raise RuntimeError("compiled kernel ddma._core is not installed")
-    return backend != "numpy" and _core is not None
-
-
-def _core_args(abs_: SymbolicAbstraction):
-    return (abs_.first, abs_.last, abs_.enabled.view(np.uint8), list(abs_.X.shape))
-
-
-def _box_all_in(abs_: SymbolicAbstraction, W: np.ndarray, backend: str = "auto") -> np.ndarray:
-    """good[q, p]: p enabled at q and every successor cell lies in W (row-chunked; the
-    exact successor rows when the abstraction stores them)."""
-    if _exact(abs_):
-        return _exact_all_in(abs_, np.asarray(W, bool).ravel())
-    if _use_cpp(backend):
-        W8 = np.ascontiguousarray(W, dtype=bool).view(np.uint8)
-        return _core.box_all_in(*_core_args(abs_), W8).view(bool)
-    sat = _summed_area(abs_, W)
-    good = np.zeros(abs_.enabled.shape, dtype=bool)
-    step = max(1, _CHUNK // max(1, abs_.n_inputs))
-    for s in range(0, abs_.n_states, step):
-        r = slice(s, s + step)
-        good[r] = abs_.enabled[r] & (_bad_in_boxes(sat, abs_.first[r], abs_.last[r]) == 0)
-    return good
+def _box_all_in(abs_, W: np.ndarray, backend: str = "auto") -> np.ndarray:
+    """good[q, p]: p enabled at q and every successor lies in W
+    (:meth:`ddma.core.FiniteTransitions.all_in`)."""
+    return _finite(abs_).all_in(np.asarray(W, bool).ravel(), backend)
 
 
 def _cells_of(abs_, x) -> np.ndarray:
@@ -149,11 +83,11 @@ class Controller:
             return self.allowed[q]
         if not self.domain[q]:
             return np.zeros(self.abstraction.n_inputs, dtype=bool)
-        if getattr(self, "_sat", None) is None:
-            self._sat = _summed_area(self.abstraction, self.domain)
-        P = np.arange(self.abstraction.n_inputs)
-        ok, first, last = self.abstraction.pair_boxes(np.full(P.size, q), P)
-        return ok & (_bad_in_boxes(self._sat, first, last) == 0)
+        T = getattr(self, "_T", None)
+        if T is None:
+            T = self._T = _finite(self.abstraction)
+            self._row_cache = {}
+        return T.all_in_row(q, self.domain, cache=self._row_cache)
 
     def allowed_inputs(self, q: int) -> np.ndarray:
         """Flat indices of the allowed input cells at state cell ``q`` (empty outside the
@@ -304,124 +238,8 @@ def safety(
                 raise ValueError("known_winning is not controlled invariant for this abstraction")
         if not fixed.any():
             fixed = None
-    if getattr(abs_, "lazy", False):
-        return _safety_lazy(abs_, safe, max_iter, fixed)
-    if _exact(abs_):
-        return _safety_exact(abs_, safe, max_iter, fixed)
-    if _use_cpp(backend):
-        f8 = None if fixed is None else np.ascontiguousarray(fixed).view(np.uint8)
-        W, allowed, _ = _core.safety(*_core_args(abs_), safe.view(np.uint8), f8)
-        return Controller(abs_, allowed.view(bool), W.view(bool))
-    W = safe.copy()
-    active = W if fixed is None else None
-    nq, npi = abs_.enabled.shape
-    ptr = np.zeros(nq, dtype=np.int64)  # first input of each state not yet ruled out
-    block = 16  # inputs scanned per state in one vectorized step
-    for _ in range(max_iter):
-        sat = _summed_area(abs_, W)
-        rows = np.flatnonzero(W if active is not None else (W & ~fixed))
-        # 1. check the current pointers
-        r = rows[ptr[rows] < npi]
-        ok = np.zeros(r.size, dtype=bool)
-        for s in range(0, r.size, _CHUNK):
-            rr = r[s : s + _CHUNK]
-            pp = ptr[rr]
-            ok[s : s + _CHUNK] = abs_.enabled[rr, pp] & (
-                _bad_in_boxes(sat, abs_.first[rr, pp], abs_.last[rr, pp]) == 0
-            )
-        todo = r[~ok]
-        ptr[todo] += 1
-        # 2. move the failed pointers forward, `block` inputs at a time
-        while todo.size:
-            nxt = []
-            for s in range(0, todo.size, max(1, _CHUNK // block)):
-                t = todo[s : s + max(1, _CHUNK // block)]
-                P = ptr[t][:, None] + np.arange(block)
-                valid = P < npi
-                Pc = np.minimum(P, npi - 1)
-                R = np.broadcast_to(t[:, None], P.shape)
-                good = valid & abs_.enabled[R, Pc]
-                good &= _bad_in_boxes(sat, abs_.first[R, Pc], abs_.last[R, Pc]) == 0
-                found = good.any(axis=1)
-                ptr[t[found]] = P[found, good[found].argmax(axis=1)]
-                lost = t[~found]
-                ptr[lost] = np.minimum(ptr[lost] + block, npi)
-                nxt.append(lost[ptr[lost] < npi])
-            todo = np.concatenate(nxt)
-        dead = rows[ptr[rows] >= npi]
-        if dead.size == 0:
-            break
-        W[dead] = False
-    else:
-        raise RuntimeError("safety fixed point did not converge")
-    allowed = _box_all_in(abs_, W, "numpy") & W[:, None]
-    return Controller(abs_, allowed, W)
-
-
-def _safety_exact(abs_, safe, max_iter, fixed=None):
-    """Greatest fixed point on stored successor rows (textbook iteration; NumPy)."""
-    W = safe.copy()
-    for _ in range(max_iter):
-        keep = _exact_all_in(abs_, W).any(axis=1)
-        if fixed is not None:
-            keep |= fixed
-        new = W & keep
-        if np.array_equal(new, W):
-            break
-        W = new
-    else:
-        raise RuntimeError("safety fixed point did not converge")
-    allowed = _exact_all_in(abs_, W) & W[:, None]
-    return Controller(abs_, allowed, W)
-
-
-def _safety_lazy(abs_, safe, max_iter, fixed=None):
-    """Pointer scan on a lazy abstraction: transitions evaluated on demand."""
-    nq, npi, n = abs_.n_states, abs_.n_inputs, abs_.X.ndim
-    W = safe.copy()
-    test = np.ones(nq, bool) if fixed is None else ~fixed  # cells that are examined
-    ptr = np.zeros(nq, dtype=np.int64)  # current candidate input of each state
-    wf = np.zeros((nq, n), dtype=np.intp)  # its successor box, when known
-    wl = np.zeros((nq, n), dtype=np.intp)
-    known = np.zeros(nq, dtype=bool)
-    for _ in range(max_iter):
-        sat = _summed_area(abs_, W)
-        rows = np.flatnonzero(W & known & test)
-        bad = _bad_in_boxes(sat, wf[rows], wl[rows]) != 0
-        failed = rows[bad]
-        ptr[failed] += 1
-        known[failed] = False
-        todo = np.flatnonzero(W & ~known & test & (ptr < npi))
-        block = 1
-        while todo.size:  # scan forward, evaluating 1, 2, 4, ... transitions per state
-            P = ptr[todo][:, None] + np.arange(block)
-            valid = P < npi
-            ok, f, la = abs_.pair_boxes(np.broadcast_to(todo[:, None], P.shape)[valid], P[valid])
-            f, la = f.astype(np.intp), la.astype(np.intp)
-            gv = ok.copy()
-            gv[ok] = _bad_in_boxes(sat, f[ok], la[ok]) == 0
-            g = np.zeros(P.shape, dtype=bool)
-            g[valid] = gv
-            found = g.any(axis=1)
-            j = g[found].argmax(axis=1)
-            hit = todo[found]
-            ptr[hit] += j
-            where = np.full(P.size, -1)  # (row, column) of P -> index in the evaluated pairs
-            where[np.flatnonzero(valid.ravel())] = np.arange(gv.size)
-            sel = where[np.flatnonzero(found) * block + j]
-            wf[hit], wl[hit] = f[sel], la[sel]
-            known[hit] = True
-            miss = todo[~found]
-            ptr[miss] = np.minimum(ptr[miss] + block, npi)
-            todo = miss[ptr[miss] < npi]
-            block = min(2 * block, 64)
-        dead = np.flatnonzero(W & test & (ptr >= npi))
-        if dead.size == 0:
-            break
-        W[dead] = False
-    else:
-        raise RuntimeError("safety fixed point did not converge")
-    return Controller(abs_, None, W)
+    res = _finite(abs_).safety(safe, fixed, max_iter, backend)
+    return Controller(abs_, res.allowed, res.winning)
 
 
 @dataclass
@@ -451,14 +269,15 @@ class HorizonController:
         q, k = int(q), int(k)
         if not 0 <= k <= self.horizon or not self.domains[k, q]:
             return np.zeros(a.n_inputs, dtype=bool)
+        T = self.__dict__.get("_T")
+        if T is None:
+            T = self.__dict__["_T"] = _finite(a)
         if k == self.horizon:
-            return np.asarray(a.enabled[q], dtype=bool).copy()
-        if _exact(a):
-            return _exact_row_all_in(a, q, self.domains[k + 1])
-        cache = self.__dict__.setdefault("_sat", {})
-        if k not in cache:
-            cache[k] = _summed_area(a, self.domains[k + 1])
-        return a.enabled[q] & (_bad_in_boxes(cache[k], a.first[q], a.last[q]) == 0)
+            row = np.zeros(T.n_inputs, dtype=bool)
+            row[T.enabled(q)] = True
+            return row
+        cache = self.__dict__.setdefault("_row_cache", {}).setdefault(k, {})
+        return T.all_in_row(q, self.domains[k + 1], cache=cache)
 
     def allowed_inputs(self, q: int, k: int) -> np.ndarray:
         """Flat indices of the input points allowed in cell ``q`` at step ``k``."""
@@ -485,13 +304,14 @@ def safety_horizon(
     safe = np.asarray(safe, dtype=bool)
     if safe.ndim != 2 or safe.shape[1] != abs_.n_states:
         raise ValueError(f"safe must have shape (N + 1, {abs_.n_states}), got {safe.shape}")
+    T = _finite(abs_)
     D = np.zeros_like(safe)
     N = safe.shape[0] - 1
     D[N] = safe[N]
     for k in range(N - 1, -1, -1):
         if not D[k + 1].any():
             break
-        good = _box_all_in(abs_, D[k + 1], backend)
+        good = T.all_in(D[k + 1], backend)
         D[k] = safe[k] & good.any(axis=1)
     return HorizonController(abs_, D)
 
@@ -517,100 +337,8 @@ def reach_avoid(
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:
         raise ValueError("target and avoid must have one entry per state cell")
-    if _exact(abs_):
-        return _reach_avoid_exact(abs_, target, avoid, max_iter)
-    if _use_cpp(backend):
-        R, value, allowed, _ = _core.reach_avoid(
-            *_core_args(abs_), target.view(np.uint8), avoid.view(np.uint8)
-        )
-        return Controller(abs_, allowed.view(bool), R.view(bool), value)
-    R = target & ~avoid
-    value = np.where(R, 0.0, np.inf)
-    allowed = np.zeros(abs_.enabled.shape, dtype=bool)
-    undecided = np.flatnonzero(~R & ~avoid & abs_.enabled.any(axis=1))
-    step = max(1, _CHUNK // max(1, abs_.n_inputs))
-    for k in range(1, max_iter + 1):
-        sat = _summed_area(abs_, R)
-        new = []
-        for s in range(0, undecided.size, step):
-            r = undecided[s : s + step]
-            good = abs_.enabled[r] & (_bad_in_boxes(sat, abs_.first[r], abs_.last[r]) == 0)
-            won = good.any(axis=1)
-            allowed[r[won]] = good[won]
-            new.append(r[won])
-        new = np.concatenate(new) if new else np.zeros(0, dtype=np.intp)
-        if new.size == 0:
-            break
-        value[new] = k
-        R[new] = True
-        undecided = undecided[~R[undecided]]
-    else:
-        raise RuntimeError("reach-avoid fixed point did not converge")
-    return Controller(abs_, allowed, R, value)
-
-
-def _reach_avoid_exact(abs_, target, avoid, max_iter, rev=None):
-    """Least fixed point of :func:`reach_avoid` on stored successor rows (NumPy).
-
-    Linear-time worklist form (`gradel2002automata`, Ch. 2, attractor with counters): every
-    enabled pair keeps the number of its stored successors outside the reach set; when cells
-    enter the set in round k, only the pairs listing them are updated, and a pair whose
-    count drops to zero wins its cell in round k + 1. The rounds, values and allowed inputs
-    are those of the round-by-round iteration (a pair is good in round k + 1 iff all its
-    successors are in the set after round k); the cost is one pass over the transitions
-    instead of one pass per round."""
-    R = target & ~avoid
-    value = np.where(R, 0.0, np.inf)
-    allowed = np.zeros(abs_.enabled.shape, dtype=bool)
-    undecided = ~R & ~avoid & abs_.enabled.any(axis=1)
-    n_p = abs_.n_inputs
-    en = np.asarray(abs_.enabled, bool).ravel()
-    ptr = np.asarray(abs_.succ_ptr, np.int64)
-    succ = np.asarray(abs_.succ_idx, np.int64)
-    cptr, pair_of = _reverse_rows(abs_) if rev is None else rev
-    # successors outside R per pair (with multiplicity), -1 for disabled pairs
-    count = np.bincount(
-        np.repeat(np.arange(en.size), np.diff(ptr)), weights=~R[succ], minlength=en.size
-    ).astype(np.int64)
-    count[~en] = -1
-    owner = np.arange(en.size) // n_p
-    cand = np.flatnonzero(count == 0)  # pairs good in round 1
-    for k in range(1, max_iter + 1):
-        cand = cand[undecided[owner[cand]]]
-        if cand.size == 0:
-            break
-        won = np.zeros(abs_.n_states, bool)
-        won[owner[cand]] = True
-        allowed.reshape(-1)[cand] = True
-        new = np.flatnonzero(won)
-        value[new] = k
-        R[new] = True
-        undecided[new] = False
-        # pairs that list a newly won cell lose one outside successor per listing
-        hit = _gather_csr(cptr, pair_of, new)
-        if hit.size == 0:
-            cand = hit
-            continue
-        np.subtract.at(count, hit, 1)
-        cand = np.unique(hit[count[hit] == 0])
-    else:
-        raise RuntimeError("reach-avoid fixed point did not converge")
-    return Controller(abs_, allowed, R, value)
-
-
-def _reverse_rows(abs_):
-    """``(cptr, pair_of)``: the enabled pairs listing each cell (CSR over cells) of an
-    abstraction with stored successor rows."""
-    en = np.asarray(abs_.enabled, bool).ravel()
-    ptr = np.asarray(abs_.succ_ptr, np.int64)
-    succ = np.asarray(abs_.succ_idx, np.int64)
-    rows = np.repeat(np.arange(en.size), np.diff(ptr))  # pair id of every stored successor
-    keep = en[rows]
-    by_cell = np.argsort(succ[keep], kind="stable")
-    pair_of = rows[keep][by_cell]
-    cptr = np.zeros(abs_.n_states + 1, np.int64)
-    np.add.at(cptr, succ[keep] + 1, 1)
-    return np.cumsum(cptr), pair_of
+    res = _finite(abs_).reach_avoid(target, avoid, max_iter, backend)
+    return Controller(abs_, res.allowed, res.winning, res.value)
 
 
 @dataclass
@@ -693,18 +421,17 @@ def generalized_buchi(
     safe = np.ones(abs_.n_states, bool) if safe is None else np.asarray(safe, dtype=bool).ravel()
     if safe.size != abs_.n_states:
         raise ValueError("safe must have one entry per state cell")
-    rev = _reverse_rows(abs_) if _exact(abs_) else None
+    T = _finite(abs_)
 
     def reach(t, avoid):
-        if rev is not None:
-            return _reach_avoid_exact(abs_, t, avoid, max_iter, rev)
-        return reach_avoid(abs_, t, avoid, max_iter, backend)
+        res = T.reach_avoid(t, avoid, max_iter, backend)
+        return Controller(abs_, res.allowed, res.winning, res.value)
 
     Z = safe.copy()
     rounds = 0
     while rounds < max_iter:
         rounds += 1
-        stay = _box_all_in(abs_, Z, backend).any(axis=1) & Z
+        stay = T.all_in(Z, backend).any(axis=1) & Z
         goal = targets & stay[None]
         ctrls = [reach(goal[i], ~Z) for i in range(len(targets))]
         new = Z.copy()
@@ -715,19 +442,8 @@ def generalized_buchi(
         Z = new
     else:
         raise RuntimeError("generalized Büchi fixed point did not converge")
-    stay_in = _box_all_in(abs_, Z, backend) & Z[:, None]
+    stay_in = T.all_in(Z, backend) & Z[:, None]
     return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds)
-
-
-def _gather_csr(ptr, ids, rows):
-    """Concatenated entries ``ids[ptr[r]:ptr[r+1]]`` of the given rows."""
-    starts, ends = ptr[rows], ptr[rows + 1]
-    lens = ends - starts
-    total = int(lens.sum())
-    if total == 0:
-        return np.zeros(0, np.int64)
-    offs = np.repeat(starts - np.concatenate([[0], np.cumsum(lens)[:-1]]), lens)
-    return ids[np.arange(total) + offs]
 
 
 def simulate(

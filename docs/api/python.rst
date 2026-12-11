@@ -720,8 +720,22 @@ Systems:
 .. autoclass:: ddma.core.DataDrivenSystem
    :members: successor_box, successors
 .. autoclass:: ddma.core.GridFiniteSystem
-   :members: enabled, successors, capabilities
+   :members: enabled, successors, capabilities, finite_transitions
 .. autofunction:: ddma.core.with_output
+
+Finite transition systems (the one contract all synthesis reads, core change 1):
+
+.. automodule:: ddma.core.finite
+   :no-members:
+.. autoclass:: ddma.core.FiniteTransitions
+   :members: n_states, n_inputs, enabled_mask, enabled, successors, rows, n_transitions, all_in, all_in_row, reverse_rows, validate, safety, reach_avoid, capabilities
+.. autoclass:: ddma.core.ExplicitTransitions
+.. autoclass:: ddma.core.DeterministicTransitions
+.. autoclass:: ddma.core.IndexBoxTransitions
+.. autoclass:: ddma.core.LazyIndexBoxTransitions
+.. autoclass:: ddma.core.SafetyResult
+.. autoclass:: ddma.core.ReachResult
+.. autofunction:: ddma.core.as_finite
 
 State-space systems (roadmap M1.5):
 
