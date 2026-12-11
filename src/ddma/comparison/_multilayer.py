@@ -28,6 +28,7 @@ from ._reach_methods import (
     _needs_flow_and_boxes,
     reach_grid,
 )
+from ._records import pending
 
 ML_SOURCE = Citation("hsu2018lazy", "Sec. 2.3, Algs. 2-4, Thm. 4 (LazyReach_m)")
 SOUND_SOURCE = Citation("hsu2018multilayered", "Cor. 1 (soundness of multi-layered ABCS)")
@@ -179,4 +180,7 @@ def _ml_reach(view, ctx):
         f"{A.pairs_computed} of {[P.n_cells * A.n_inputs for P in h.layers]}; verified on the "
         f"abstraction: {ctrl.verify()}",
     )
-    return Outcome(_summary(ctrl.guarantee), res, metrics, "winning cells", notes)
+    rec = pending(
+        "the multi-layered abstraction (one grid per layer) has no core system record yet"
+    )
+    return Outcome(_summary(ctrl.guarantee), res, metrics, "winning cells", notes, record=rec)

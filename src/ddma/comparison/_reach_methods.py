@@ -27,6 +27,7 @@ from . import _tasks  # noqa: F401  (the reach_avoid task must exist first)
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
+from ._records import grid_record
 
 REISSIG = "reissig2017feedback"
 TABUADA = "tabuada2009verification"
@@ -273,6 +274,8 @@ def _flow_bound_reach(view, ctx):
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
     G = knowledge(view).growth_bound
+    # the step function, not the record: the abstraction is stored (pickled) with the run,
+    # and the record's concrete side is given when the record is built (grid_record)
     abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
@@ -294,4 +297,7 @@ def _flow_bound_reach(view, ctx):
             f"{r:.3g}" for r in abst.radius.max(axis=0)
         )
     notes = (f"{how}; flow bounds: {F.origin}",)
-    return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip

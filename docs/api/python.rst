@@ -737,6 +737,24 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. autoclass:: ddma.core.ReachResult
 .. autofunction:: ddma.core.as_finite
 
+System in, record out (the contract of every method builder, core change 2):
+
+.. automodule:: ddma.core.builders
+   :no-members:
+.. autofunction:: ddma.core.as_system
+.. autoclass:: ddma.core.Scope
+   :members: check, require
+.. autoclass:: ddma.core.NoRecord
+   :members: describe
+.. autofunction:: ddma.core.record_of
+.. autoclass:: ddma.core.RecordSummary
+   :members: describe
+.. autofunction:: ddma.core.summarize_record
+.. autofunction:: ddma.core.register_no_record_kind
+.. autofunction:: ddma.core.no_record_kinds
+.. autofunction:: ddma.core.is_system
+.. autofunction:: ddma.core.restrict
+
 State-space systems (roadmap M1.5):
 
 .. automodule:: ddma.core.statespace

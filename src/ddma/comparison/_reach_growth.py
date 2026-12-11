@@ -142,6 +142,35 @@ class ModelGridAbstraction:
         k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
         return int(k[self.enabled].sum())
 
+    #: state set (a pair is enabled when its box lies in it), input set and time domain of
+    #: the concrete system; set by :func:`bounded_derivative_abstraction` and the run
+    state_set = None
+    input_set = None
+    time = None
+    method_name = "ddma.comparison.bounded_derivative_grid"
+
+    def as_abstraction(self, system=None):
+        """The record: a :class:`ddma.core.Abstraction` from the concrete (sampled) system
+        to this grid abstraction with :attr:`guarantee`'s feedback refinement, as
+        :meth:`ddma.symbolic.GridAbstraction.as_abstraction`. ``system``: the concrete
+        record (default an :class:`ddma.core.UnknownSystem` on :attr:`state_set` with
+        :attr:`input_set` and :attr:`time`). Nothing is recomputed."""
+        from ..core import Abstraction, Box, DiscreteTime, Method, UnknownSystem
+        from ..core.systems import GridFiniteSystem
+
+        if system is None:
+            X = self.state_set
+            system = UnknownSystem(
+                Box(X.lo, X.hi),
+                self.input_set if self.input_set is not None else self.U.set,
+                time=self.time if self.time is not None else DiscreteTime(),
+                name="T_sys",
+            )
+        g = self.guarantee
+        abstract = GridFiniteSystem(abstraction=self, time=system.time)
+        method = Method(self.method_name, tuple(g.sources), {"cells": list(self.X.shape)})
+        return Abstraction(system, abstract, self._relation, (g,), method)
+
     @property
     def guarantee(self) -> Guarantee:
         """Feedback refinement from the sampled system, if the model contains every
@@ -296,6 +325,7 @@ def _ajeleye_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
+        record=abst.as_abstraction,
     )  # fmt: skip
 
 
@@ -393,6 +423,7 @@ def _ajeleye_grid_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
+        record=abst.as_abstraction,
     )  # fmt: skip
 
 
@@ -457,6 +488,7 @@ def _kazemi_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
+        record=abst.as_abstraction,
     )  # fmt: skip
 
 
@@ -583,6 +615,7 @@ def bounded_derivative_abstraction(
     )
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
+    abst.state_set, abst.input_set = X, U
     return abst
 
 
@@ -628,6 +661,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
         given = default_model_assumptions(abst.model)
         keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
         abst.model.assumption_records = tuple(records) + keep
+    abst.time = view.time
     ctrl = GridReachController(_solve(view, abst), abst.guarantee)
     n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     return abst, ctrl, n_sim
@@ -665,6 +699,7 @@ def _bd_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
+        record=abst.as_abstraction,
     )  # fmt: skip
 
 
@@ -717,4 +752,5 @@ def _bd_est_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim + len(Xd)),
         "winning cells", notes,
+        record=abst.as_abstraction,
     )  # fmt: skip

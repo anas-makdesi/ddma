@@ -153,6 +153,7 @@ def test_harness_with_standin(tool):
     m = safe.metrics
     assert m["proved_safe"] == 1 and m["bound_violation"] == 0 and m["wrong_verdict"] == 0
     assert m["looseness"] >= 1 and m["proved_safe_dense_time"] == 1
+    assert safe.record.kind == "no_abstract_system"
     # outer bounds only: a violated instance is not decided
     assert unsafe.status == "ok" and unsafe.metrics["decided"] == 0
     req = s.requests[0]

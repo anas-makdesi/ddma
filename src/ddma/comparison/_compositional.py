@@ -51,6 +51,7 @@ from ._reach_methods import (
     _cells_inside,
     _cells_meeting,
 )
+from ._records import pending
 
 ZA18 = "zamani2018compositional"
 #: relative tolerance of the sampled-data identities
@@ -339,4 +340,13 @@ def _run(view, ctx):
         f"{net.margin:.1e}; deviation gain beta = {beta:.4g}, delta = {delta:g}; "
         f"{int(keep.sum())} of {keep.size} abstract input points kept",
     )
-    return Outcome(_summary(res.guarantee), res, metrics, "winning abstract cells", notes)
+    # the result rests on the sampled projection step (Pi x follows the sampled abstract
+    # network up to delta) and the grid on that network; the projection step has no record
+    # yet, so the method is pending (the simulation function rel is not what it uses)
+    rec = pending(
+        "the sampled projection step onto the abstract network has no record yet, and the "
+        "grid's concrete side is not yet the sampled abstract network"
+    )
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning abstract cells", notes, record=rec
+    )

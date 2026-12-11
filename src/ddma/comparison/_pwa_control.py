@@ -21,6 +21,7 @@ from ..core import Box, Citation
 from ..core.statespace import LinearSystem
 from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
+from ._records import pending
 
 MAX_CELLS = 6  # regions per axis (the input arrangement per region grows fast)
 MAX_N_X = 2
@@ -183,4 +184,5 @@ def _pwa_safety(view, ctx):
         f"{cells}^{n} regions, eps = {eps:.3g}; input regions: {T.stats['nonempty']} "
         f"non-empty, {T.stats['large']} above eps, {T.stats['kept']} kept",
     )
-    return Outcome(_summary(out.guarantee), out, metrics, "winning regions", notes)
+    rec = pending("the PWA control abstraction has no core system records yet")
+    return Outcome(_summary(out.guarantee), out, metrics, "winning regions", notes, record=rec)

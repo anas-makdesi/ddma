@@ -198,6 +198,7 @@ def test_reach_methods_run_on_the_shared_grid(name):
     assert r.metrics["n_abstract_inputs"] == 25
     assert r.metrics.get("reach_violation_rate", 0.0) == 0.0
     assert r.guarantee.relation == "feedback_refinement"
+    assert r.record.full and r.record.relations == ("feedback_refinement",)
 
 
 def test_optimised_grid_keeps_cell_volume_and_bounds():
@@ -213,6 +214,7 @@ def test_optimised_grid_keeps_cell_volume_and_bounds():
     n = r.metrics["n_abstract_states"]
     assert 0.5 * 180 <= n <= 2 * 180  # about the shared grid's number of cells
     assert "Eq. (16) from 8 fitted pairs" in r.message
+    assert r.record.full and r.record.relations == ("feedback_refinement",)
 
 
 def test_pair_limit_makes_a_run_not_applicable():

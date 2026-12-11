@@ -23,6 +23,7 @@ from ..core import Citation
 from ._builtin import CellSet, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
+from ._records import grid_record
 
 IMMRAX = "harapanahalli2024immrax"
 EMB = "makdesi2026embeddings"
@@ -146,7 +147,10 @@ def _run(view, ctx, inclusion, what: str):
     notes = (
         f"{what}; additive disturbance from the entry's knowledge; {abst.n_inputs} input points",
     )
-    return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip
 
 
 _SOURCES = [

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import is_discrete_time, is_static_map
+from ..core import NoRecord, is_discrete_time, is_static_map
 from ._core import (
     Citation,
     Complexity,
@@ -451,6 +451,13 @@ def _summary(guarantee) -> GuaranteeSummary:
 
 # ----------------------------------------------------------------------------- model task
 
+#: Record of the model-task methods until they move onto the record contract.
+_MODEL_PENDING = NoRecord(
+    "pending",
+    "a set-valued model of a static map; its record (the data system T_data with the "
+    "model's containment guarantee) is not built yet",
+)
+
 
 @register(
     "ddma.minimal_simulating_map",
@@ -472,7 +479,7 @@ def _msm(b, ctx):
     g = _summary(m.guarantee)
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
-    return Outcome(g, m, n, "data points", note)
+    return Outcome(g, m, n, "data points", note, record=_MODEL_PENDING)
 
 
 @register(
@@ -492,7 +499,8 @@ def _psm(b, ctx):
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     m = PartitionedSimulatingMap.from_data(Z, Y, P, k.w_lo, k.w_hi, signs=k.signs)
     g = _summary(m.guarantee)
-    return Outcome(g, m, {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
+    n = {"n_samples": len(Z), "representation_size": P.n_cells}
+    return Outcome(g, m, n, "cells", record=_MODEL_PENDING)
 
 
 class _MapBounds:
@@ -542,7 +550,7 @@ def _register_bdm(method, number, location):
         )  # fmt: skip
         g = _summary(model.guarantee)
         n = {"n_samples": len(Z), "representation_size": P.n_cells}
-        return Outcome(g, _MapBounds(model, n_out), n, "cells")
+        return Outcome(g, _MapBounds(model, n_out), n, "cells", record=_MODEL_PENDING)
 
 
 for _method, (_number, _loc) in _APPROACHES.items():
@@ -569,7 +577,8 @@ def _growth(b, ctx):
     P = _grid(D.lo, D.hi, ctx.budget.cells, ctx)
     m = GrowthMap.from_data(Z, Y[:, 0], P, k.J_lo[0], k.J_hi[0], k.w_lo[0], k.w_hi[0])
     g = _summary(m.guarantee)
-    return Outcome(g, _Scalar(m), {"n_samples": len(Z), "representation_size": P.n_cells}, "cells")
+    n = {"n_samples": len(Z), "representation_size": P.n_cells}
+    return Outcome(g, _Scalar(m), n, "cells", record=_MODEL_PENDING)
 
 
 class _Scalar:
@@ -787,7 +796,7 @@ def _symbolic(b, ctx, model_fn):
     safe = abst.cells_inside(S.lo, S.hi)
     ctrl = safety(abst, safe)
     res, note = _lower_closure(b, CellSet(ctrl))
-    return res, _abstraction_metrics(abst, ctrl, len(X)), note
+    return res, _abstraction_metrics(abst, ctrl, len(X)), note, abst.as_abstraction
 
 
 @register(
@@ -808,9 +817,9 @@ def _sym_monotone(b, ctx):
             np.hstack([X, U]), Xn, joint, k.w_lo, k.w_hi, signs=k.signs
         )
 
-    res, m, note = _symbolic(b, ctx, model)
+    res, m, note, record = _symbolic(b, ctx, model)
     g = _summary(res.guarantee)
-    return Outcome(g, res, m, "winning cells", note)
+    return Outcome(g, res, m, "winning cells", note, record=record)
 
 
 @register(
@@ -835,13 +844,13 @@ def _sym_bdm(b, ctx):
             k.w_lo, k.w_hi, features=k.features, method="growth",
         )  # fmt: skip
 
-    res, m, note = _symbolic(b, ctx, model)
+    res, m, note, record = _symbolic(b, ctx, model)
     g = _summary(res.guarantee)
     notes = note + (
         "a model with successor_bounds is not a simulating map S = sigma o phi: the relation "
         "is new, unproven (R-0010)",
     )
-    return Outcome(g, res, m, "winning cells", notes)
+    return Outcome(g, res, m, "winning cells", notes, record=record)
 
 
 def _needs_flow(b):
@@ -928,7 +937,10 @@ def _growth_bound_run(bias):
                 "certified set is the lower closure of the winning cells, by the order of "
                 "the specification (new, unproven, R-0025)",
             )
-        return Outcome(_summary(res.guarantee), res, metrics, "winning cells", lc_note + notes)
+        return Outcome(
+            _summary(res.guarantee), res, metrics, "winning cells", lc_note + notes,
+            record=abst.as_abstraction,
+        )  # fmt: skip
 
     return run
 
@@ -1024,7 +1036,7 @@ def _sym_bdm_est(b, ctx):
         mdl.assumption_records = records + keep
         return mdl
 
-    res, m, lc_note = _symbolic(b, ctx, model)
+    res, m, lc_note, record = _symbolic(b, ctx, model)
     g = _summary(res.guarantee)
     notes = lc_note + (
         "worst-case claim conditional on estimated bounds: Prop. 9 bounds the probability "
@@ -1033,7 +1045,7 @@ def _sym_bdm_est(b, ctx):
         "w steps on disjoint points, Prop. 9 with N = floor(K''/2) independent pairs), "
         "assuming i.i.d. samples",
     )
-    return Outcome(g, res, m, "winning cells", notes)
+    return Outcome(g, res, m, "winning cells", notes, record=record)
 
 
 @register(
@@ -1064,8 +1076,13 @@ def _mono_env(b, ctx):
         )
     g = _summary(env.guarantee)
     return Outcome(
-        g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes
-    )
+        g, env, {"n_samples": len(X), "representation_size": env.n_corners}, "corners", notes,
+        record=NoRecord(
+            "no_abstract_system",
+            "the envelope is a controlled invariant set computed from the data, with no "
+            "abstract system",
+        ),
+    )  # fmt: skip
 
 
 def _envelope_applies(b):
@@ -1107,4 +1124,9 @@ def _emb_env(b, ctx):
             "(new, unproven, R-0018)",
         )
     n = {"n_samples": len(X), "representation_size": env.n_boxes}
-    return Outcome(g, env, n, "boxes", notes)
+    rec = NoRecord(
+        "no_abstract_system",
+        "the envelope is a union of invariant boxes computed from the data, with no abstract "
+        "system",
+    )
+    return Outcome(g, env, n, "boxes", notes, record=rec)

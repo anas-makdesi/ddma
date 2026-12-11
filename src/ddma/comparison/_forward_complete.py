@@ -30,6 +30,7 @@ from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
 from ._reach_growth import GridReachController, _metrics, _solve
 from ._reach_methods import REACH_SOURCE, REFINE_SOURCE, _needs_flow_and_boxes, reach_grid
+from ._records import grid_record
 
 ZPMT = "zamani2012symbolic"
 
@@ -150,4 +151,7 @@ def _forward_complete_reach(view, ctx):
         + ", ".join(f"{v:.3g}" for v in r.max(axis=0))
         + f"; {100 * float(np.mean(model.enabled)):.1f} % of pairs enabled",
     )
-    return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes,
+        record=grid_record(model, view),
+    )  # fmt: skip

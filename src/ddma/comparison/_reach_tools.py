@@ -25,6 +25,7 @@ from __future__ import annotations
 from ..core import Citation
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
+from ._records import grid_record
 
 #: default most (cell, input) pairs (option ``max_pairs``; ``None``: no limit)
 MAX_PAIRS = 2_000
@@ -119,7 +120,10 @@ def _run(view, ctx, tool, sets=False):
             f"{abst.n_transitions():,} transitions instead of {abst.box_transitions:,} with "
             "the box alone",
         )
-    return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip
 
 
 COMPLEXITY = Complexity(

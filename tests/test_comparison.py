@@ -234,6 +234,97 @@ def test_ok_runs_per_method(quick):
         assert len([r for r in quick.ok() if r.method == name]) == n, name
 
 
+_APPROACHES_FOR_RECORDS = ("two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth")
+
+#: Methods not yet on the record contract (core change 2): they state "pending" as the
+#: reason for having no record. The list may only shrink; a method that now gives its
+#: record must leave it (the test below fails otherwise).
+PENDING_RECORDS = frozenset(
+    {
+        # set-valued models of static maps (model task)
+        "ddma.minimal_simulating_map",
+        "ddma.partitioned_simulating_map",
+        "ddma.growth_map",
+        *(f"ddma.bounded_derivatives.{m}" for m in _APPROACHES_FOR_RECORDS),
+        "ddma.jacobian_image.points",
+        "ddma.jacobian_image.lp",
+        # lattice models (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009, Girard-Pola-Tabuada 2010)
+        "ddma.incremental_stability.safety",
+        "ddma.linear_symbolic.safety",
+        "ddma.switched_symbolic.safety",
+        # own algorithms of the papers (Hsu 2018, Ivanova 2022, Yordanov 2012)
+        "ddma.multilayer.lazy_reach",
+        "ddma.lazy_monotone.safety",
+        "ddma.pwa_control.safety",
+        # Zamani-Arcak 2018: the sampled projection step has no record yet
+        "ddma.compositional.aggregation.reach",
+        # control through a reduced model, hierarchical control, full-plant grid
+        "ddma.reduced_control.bt.k2",
+        "ddma.reduced_control.bt.k3",
+        "ddma.reduced_control.bt.k2.measured",
+        "ddma.reduced_control.bt.k3.measured",
+        "ddma.hierarchical_control.invariant.k2.measured",
+        "ddma.hierarchical_control.invariant.k3.measured",
+        "ddma.jacobian_image.full_state.horizon",
+    }
+)
+
+#: Methods with no ok run in the quick comparison; their records are checked where they run
+#: (tests/test_comparison_reach_growth.py, tests/test_reach_tools.py,
+#: tests/test_verification_tools.py).
+RECORDS_CHECKED_ELSEWHERE = frozenset(
+    {
+        "ddma.symbolic.growth_bound.reach",
+        "ddma.symbolic.growth_bound.reach.optimised_grid",
+        *(
+            f"ddma.reach_tools.{t}.{k}"
+            for t in ("cora", "juliareach")
+            for k in ("reach", "zonotope.reach", "tube")
+        ),
+    }  # fmt: skip
+)
+
+
+def test_every_method_gives_its_record(quick):
+    """Registry-wide check of the system-in, record-out contract (core change 2): every ok
+    run of every registered method carries its record (an Abstraction, a family of them, or
+    a NoRecord with a reason), and only the methods listed as pending say "pending"."""
+    seen = set()
+    for r in quick.ok():
+        assert r.record is not None, f"{r.method} on {r.benchmark} gave no record"
+        seen.add(r.method)
+        if r.record.full:
+            assert r.record.relations and r.record.methods
+        elif r.record.kind == "pending":
+            assert r.method in PENDING_RECORDS, f"{r.method} is pending but not listed"
+        else:
+            assert r.record.reason
+    for name in PENDING_RECORDS:
+        kinds = {r.record.kind for r in quick.ok() if r.method == name}
+        assert kinds == {"pending"}, f"{name} gives its record now: remove it from the list"
+    registered = {m.name for m in cmp.methods() if m.name.startswith("ddma.")}
+    assert registered - seen == RECORDS_CHECKED_ELSEWHERE
+
+
+def test_records_of_model_methods_have_the_entry_as_concrete_system():
+    """On the model track the concrete side of a grid record is the entry's sampled system
+    restricted to the grid's box (the builder takes the system, not a bare function)."""
+    from ddma.comparison._core import Context, _run_method, default_budget
+
+    b = cmp.sampled_entry(benchmarks.get("vehicle_reach_course"))
+    run, out = _run_method(
+        cmp.get_method("ddma.symbolic.flow_bound"), Context(b, default_budget(b.id)), True
+    )
+    rec = out.record
+    assert rec.relation.kind == "feedback_refinement" and rec.method.name == "ddma.symbolic"
+    sys_ = b.system
+    assert rec.concrete.dynamics is sys_.dynamics and rec.concrete.time == sys_.time
+    X = b.sets["X"]
+    assert np.array_equal(rec.concrete.state_space.lo, X.lo)
+    assert np.array_equal(rec.concrete.state_space.hi, X.hi)
+    assert run.record.describe() == "abstraction record (feedback_refinement)"
+
+
 def test_invariant_sets_pass_the_one_step_check(quick):
     runs = quick.ok("invariant_set")
     assert runs
@@ -841,7 +932,7 @@ def _register_shrunk_w_symbolic(name, scale):
                 scale * k.w_lo, scale * k.w_hi, features=k.features, method="growth",
             )  # fmt: skip
 
-        res, m, _ = _builtin._symbolic(b, ctx, model)
+        res, m, _, _ = _builtin._symbolic(b, ctx, model)
         return cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, m, "cells")
 
 

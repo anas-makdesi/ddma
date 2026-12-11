@@ -26,6 +26,7 @@ from ..core import Citation
 from ._builtin import CellSet, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
+from ._records import grid_record
 
 BOOK = "meyer2021interval"
 TIRA = "meyer2019tira"
@@ -127,7 +128,10 @@ def _dt_mixed_monotone(view, ctx):
         "n_transitions": abst.n_transitions(),
     }
     notes = (f"Jacobian bounds of the entry's knowledge; {abst.n_inputs} input points",)
-    return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip
 
 
 # ------------------------------------------------------------------ continuous time, reach
@@ -314,7 +318,10 @@ def _run_ct(view, ctx, local: bool):
         "continuous-time mixed monotonicity (any disturbance signal in W); integration error "
         "not bounded (uncertified assumption, as in TIRA); Jacobian bounds: " + bounds.origin,
     )
-    return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip
 
 
 _CT_SOURCES = [
