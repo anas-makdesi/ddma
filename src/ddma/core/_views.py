@@ -622,8 +622,10 @@ def lattice_as_abstraction(
     """The record of a lattice model (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009,
     Girard-Pola-Tabuada 2010): an :class:`Abstraction` from ``system`` to the model as a
     :class:`~ddma.core.FiniteTransitionSystem` whose state ``q`` outputs its lattice point
-    (``points[q]``), with the model's own relation and guarantee
-    (``model.guarantee``, claim ``RelationHolds``). Nothing is recomputed.
+    (``points[q]``), with the model's relation and guarantee (``model.guarantee``, claim
+    ``RelationHolds``). The record holds a copy of both with the input interface added (the
+    model's own relation has none); assumptions, sources and status are the model's.
+    Nothing is recomputed.
 
     The relation is the model's (an approximate alternating simulation, symbolic model on
     the left, outputs compared by a distance) with the interface
@@ -672,16 +674,30 @@ def lattice_as_abstraction(
         )  # fmt: skip
     Y = concrete.output_space
     pts = np.atleast_2d(np.asarray(points, float))
-    if hasattr(Y, "contains") and not bool(np.all(Y.contains(pts))):
+    lo, hi = getattr(Y, "lo", None), getattr(Y, "hi", None)
+    if lo is not None and hi is not None:
+        # the lattice builders keep end points up to 1e-9 of a spacing outside the box
+        # (rounding of the index range); the same relative slack is allowed here
+        lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+        tol = 1e-8 * np.maximum(hi - lo, 1.0)
+        inside = np.all((pts >= lo - tol) & (pts <= hi + tol))
+    elif hasattr(Y, "contains"):
+        inside = np.all(Y.contains(pts))
+    else:
+        inside = True
+    if not bool(inside):
         raise ValueError("some lattice points lie outside the concrete output set")
     g = model.guarantee
-    ft = model.finite_transitions()
-    if len(np.atleast_2d(inputs)) != ft.n_inputs:
-        raise ValueError(f"give one concrete input per symbolic input ({ft.n_inputs})")
-    relation = dataclasses.replace(g.claim.relation, interface=InputPoints(inputs))
-    g = dataclasses.replace(g, claim=RelationHolds(relation))
+    inputs = np.asarray(inputs, float)
     abstract = FiniteTransitionSystem(
         model, output_space=Y, output_map=PointOutput(pts), time=system.time, name="T_symb"
     )
+    n_in = len(abstract.input_space)
+    if inputs.ndim == 1:
+        inputs = inputs.reshape(n_in, -1) if inputs.size == n_in else inputs[None, :]
+    if len(inputs) != n_in:
+        raise ValueError(f"give one concrete input per symbolic input ({n_in})")
+    relation = dataclasses.replace(g.claim.relation, interface=InputPoints(inputs))
+    g = dataclasses.replace(g, claim=RelationHolds(relation))
     method = Method(name, tuple(g.sources), dict(parameters or {}))
     return Abstraction(concrete, abstract, relation, (g,), method)

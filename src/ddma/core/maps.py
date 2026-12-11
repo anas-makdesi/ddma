@@ -249,9 +249,11 @@ class ModelMap:
 
     def bounds(self, z) -> tuple:
         """``(lo, hi)`` (k, n_r) of the model at the rows of ``z`` (the model's own
-        ``bounds``, reshaped to rows)."""
-        k = np.atleast_2d(np.asarray(z, float)).shape[0]
-        lo, hi = self.model.bounds(np.atleast_2d(np.asarray(z, float)))
+        ``bounds``, reshaped to rows; on a one-dimensional domain a 1-D ``z`` is k points)."""
+        z = np.asarray(z, float)
+        z = z.reshape(-1, 1) if (z.ndim == 1 and self.n_z == 1) else np.atleast_2d(z)
+        k = z.shape[0]
+        lo, hi = self.model.bounds(z)
         return np.asarray(lo, float).reshape(k, self.n_r), np.asarray(hi, float).reshape(
             k, self.n_r
         )

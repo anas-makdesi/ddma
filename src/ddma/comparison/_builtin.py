@@ -474,7 +474,7 @@ def _msm(b, ctx):
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
     rec = map_record(
-        b, m, m.guarantee, name="ddma.MinimalSimulatingMap",
+        b, m, m.guarantee, name="ddma.MinimalSimulatingMap", n_r=Y.shape[1],
         parameters={"n_samples": len(Z)}, w_lo=k.w_lo, w_hi=k.w_hi,
     )  # fmt: skip
     return Outcome(g, m, n, "data points", note, record=rec)
@@ -499,7 +499,7 @@ def _psm(b, ctx):
     g = _summary(m.guarantee)
     n = {"n_samples": len(Z), "representation_size": P.n_cells}
     rec = map_record(
-        b, m, m.guarantee, name="ddma.PartitionedSimulatingMap",
+        b, m, m.guarantee, name="ddma.PartitionedSimulatingMap", n_r=Y.shape[1],
         parameters={"cells": list(map(int, P.shape))}, w_lo=k.w_lo, w_hi=k.w_hi,
     )  # fmt: skip
     return Outcome(g, m, n, "cells", record=rec)
@@ -554,7 +554,7 @@ def _register_bdm(method, number, location):
         n = {"n_samples": len(Z), "representation_size": P.n_cells}
         res = _MapBounds(model, n_out)
         rec = map_record(
-            b, res, model.guarantee, name="ddma.BoundedDerivativeModel",
+            b, res, model.guarantee, name="ddma.BoundedDerivativeModel", n_r=n_out,
             parameters={"method": method, "cells": list(map(int, P.shape))},
             w_lo=k.w_lo, w_hi=k.w_hi,
         )  # fmt: skip
@@ -588,7 +588,7 @@ def _growth(b, ctx):
     n = {"n_samples": len(Z), "representation_size": P.n_cells}
     res = _Scalar(m)
     rec = map_record(
-        b, res, m.guarantee, name="ddma.GrowthMap",
+        b, res, m.guarantee, name="ddma.GrowthMap", n_r=1,
         parameters={"cells": list(map(int, P.shape))}, w_lo=k.w_lo, w_hi=k.w_hi,
     )  # fmt: skip
     return Outcome(g, res, n, "cells", record=rec)

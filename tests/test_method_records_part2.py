@@ -208,3 +208,32 @@ def test_data_track_grid_records_state_the_entry_input_set():
     run, out, rec = _record("ddma.symbolic.flow_bound", "vehicle_reach_course")
     U = benchmarks.get("vehicle_reach_course").sets["U"]
     assert rec.concrete.input_space is U or np.array_equal(rec.concrete.input_space.lo, U.lo)
+
+
+def test_review_fixes_tolerance_one_dimensional_points_and_scalar_modes():
+    from ddma.incremental_stability import build_symbolic_model, incremental_certificate
+
+    A = np.array([[0.5, 0.0], [0.0, 0.5]])
+    c = incremental_certificate(A, A, time="discrete", P=np.eye(2))
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+    m = build_symbolic_model(lambda P, u: P @ A.T, c, np.zeros((1, 1)), X, eps=0.4)
+    # a box that misses the end lattice points by rounding only still takes the record
+    tiny = 1e-12
+    Xs = Box([-1.0 + tiny, -1.0 + tiny], [1.0 - tiny, 1.0 - tiny])
+    sys_ = DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x @ A.T, state_space=Xs, input_space=Box([0.0], [0.0])
+    )
+    rec = m.as_abstraction(sys_)
+    assert rec.relation.interface.points.shape == (1, 1)
+    # scalar inputs given as a 1-D array: one per symbolic input
+    rec = lattice_as_abstraction(m, sys_, points=m.points, inputs=np.zeros(1), name="x")
+    assert rec.relation.interface.points.shape == (1, 1)
+
+    class _M:
+        def bounds(self, z):
+            assert z.shape[1] == 1
+            return z - 1, z + 1
+
+    S = ModelMap(Box([0.0], [1.0]), _M(), 1)
+    lo, hi = S.bounds(np.array([0.1, 0.5, 0.9]))
+    assert lo.shape == (3, 1)

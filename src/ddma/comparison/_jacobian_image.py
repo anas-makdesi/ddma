@@ -158,7 +158,7 @@ def _register_map(final):
         return Outcome(
             _summary(res.guarantee), res, metrics, "cells", notes,
             record=map_record(
-                view, res, res.guarantee, name="ddma.JacobianBoundImage",
+                view, res, res.guarantee, name="ddma.JacobianBoundImage", n_r=n_out,
                 parameters={
                     "final": final,
                     "points_per_axis": int(image.points_per_axis),

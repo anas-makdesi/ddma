@@ -88,7 +88,9 @@ def pending(reason: str) -> NoRecord:
     return NoRecord("pending", reason)
 
 
-def map_record(view, model, guarantee, *, name: str, parameters=None, w_lo=None, w_hi=None):
+def map_record(
+    view, model, guarantee, *, name: str, n_r: int, parameters=None, w_lo=None, w_hi=None
+):
     """A zero-argument callable giving the record of a set-valued model of a static map
     (model task): an :class:`ddma.core.Abstraction` from the map to
     :class:`ddma.core.ModelMap` ``(Z, model)`` with no relation and the model's
@@ -99,19 +101,16 @@ def map_record(view, model, guarantee, *, name: str, parameters=None, w_lo=None,
     :class:`ddma.core.UnknownMap` on the domain ``view.sets["Z"]`` with the disturbance box
     ``[w_lo, w_hi]`` the model assumes. ``model`` gives ``bounds(z)``; ``name`` and
     ``parameters`` go into the record's :class:`ddma.core.Method` (sources: the
-    guarantee's)."""
+    guarantee's); ``n_r``: the number of values of the map."""
     from ..core import Abstraction, Method, ModelMap, UnknownMap
 
     def make():
         Z = view.sets["Z"]
-        n_r = int(np.size(w_lo)) if w_lo is not None else 1
         concrete = concrete_of(view)
         if concrete is None:
             W = None if w_lo is None else Box(np.ravel(w_lo), np.ravel(w_hi))
             concrete = UnknownMap(Z, n_r, W, name="F")
-        else:
-            n_r = int(concrete.n_r)
-        abstract = ModelMap(Z, model, n_r, name="S")
+        abstract = ModelMap(Z, model, int(n_r), name="S")
         method = Method(name, tuple(guarantee.sources), dict(parameters or {}))
         return Abstraction(concrete, abstract, None, (guarantee,), method)
 
