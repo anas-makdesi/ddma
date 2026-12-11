@@ -69,14 +69,34 @@ What ddma computes, and what is its own [elementary] step
   [elementary].
 - :func:`switched_safety_controller`: the maximal safety controller of the symbolic model
   for the lattice points whose :math:`\\varepsilon`-ball lies in the safe box (and outside
-  the avoid boxes), refined to the concrete system through :math:`R` (static: any related
-  winning symbolic state gives the mode) [elementary, as in R-0042].
+  the avoid boxes), i.e. for the :math:`\\varepsilon`-contraction :math:`C_\\varepsilon(O_s)`
+  of the safe set, refined statically through :math:`R`: `girard2012controller` Thm. 3.6
+  (:math:`\\mathcal S_1(x) = \\mathcal S_2(R(x))`, for any two
+  :math:`\\varepsilon`-approximately bisimilar systems with shared labels, the setting of
+  `girard2010approximately` Def. 3.2). ddma applies the modes of one related winning point, a
+  non-empty part of :math:`\\mathcal S_1(x)`, which is again a safety controller (Lemma 3.2)
+  [elementary].
+- :func:`switched_reach_controller`: reach-avoid. The reach-avoid fixed point of the symbolic
+  model for :math:`(C_\\varepsilon(O_s), C_\\varepsilon(O_t))` gives each winning symbolic
+  state its worst-case number of steps :math:`J_2(q)` to the target under the controller of
+  the fixed point; the concrete controller takes the modes of a related symbolic state with
+  the smallest :math:`J_2` (`girard2012controller` Thm. 4.4, (4.2)), and from :math:`x` the
+  target is entered within :math:`\\min_{q \\in R(x)} J_2(q)` steps without leaving
+  :math:`O_s` ((4.3)).
 
 Status: ``published`` in the source's setting (continuous time, every mode affine with its
 Jacobian a single matrix, bounds on all of :math:`\\mathbb R^n`, a flow error the caller
 declares certified), together with the two [elementary] model steps above (nearest point,
 bounded domain), which hold for every model; otherwise
-``new_unproven``. Safety controllers are always ``new_unproven`` (static refinement).
+``new_unproven``. The common-function safety and reach-avoid controllers carry the model's
+status; the dwell-counter ones are ``new_unproven``, because ddma labels the transitions of
+the :math:`(x, p, i)` systems by the next mode where the source labels them by the current
+one (an [elementary] step not in the source)
+(`girard2012controller` Thm. 3.6 and 4.4 need nothing beyond the relation; the bounded
+domain only removes symbolic transitions, which those proofs never use [elementary]).
+Temporal-logic goals (Büchi, automata): the model offers them at the symbolic level
+(:meth:`SwitchedSymbolicModel.finite_transitions`), but no published theorem refines such a
+controller statically for these models, so ddma has no concrete controller for them.
 """
 
 from __future__ import annotations
@@ -109,9 +129,13 @@ __all__ = [
     "CommonSafetyController",
     "DwellSafetyController",
     "switched_safety_controller",
+    "CommonReachController",
+    "DwellReachController",
+    "switched_reach_controller",
 ]
 
 GPT10 = "girard2010approximately"
+GIR12 = "girard2012controller"
 TOL = 1e-12
 
 
@@ -795,18 +819,27 @@ class CommonSafetyController:
     @property
     def guarantee(self) -> Guarantee:
         """:class:`SpecificationSatisfied` (safety) from :meth:`contains` with any allowed
-        mode, depending on the relation; always ``new_unproven`` (static refinement, R-0044
-        page)."""
+        mode of a related winning point: `girard2012controller` Thm. 3.6 (static refinement
+        :math:`\\mathcal S_1(x) = \\mathcal S_2(R(x))` for the contracted safe set); carries
+        the model's status (R-0044 page)."""
         return Guarantee(
             SpecificationSatisfied("safety"),
-            sources=(Citation(GPT10, "Thm. 4.1, Sec. 5.1"),),
+            sources=(Citation(GIR12, "Thm. 3.6, Lemma 3.2"), Citation(GPT10, "Thm. 4.1")),
             depends_on=(self.model.guarantee,),
             results=("R-0044",),
-            status="new_unproven",
-            note="static refinement through R: a related winning lattice point q gives an "
-            "allowed mode; the successor of x is related to the (winning) successor of q, and "
-            "||x - q|| <= eps keeps x in the safe set [elementary]",
+            note="static refinement through R (Girard 2012 Thm. 3.6) for the safe set "
+            "contracted by eps; the modes of one related winning lattice point are a "
+            "non-empty part of S_1(x), again a safety controller by Lemma 3.2 [elementary]",
         )
+
+
+_NEXT_MODE_LABELS = (
+    "; NEW, UNPROVEN as a whole: girard2010approximately labels the transitions of the "
+    "(x, p, i) systems by the CURRENT mode and leaves the next mode nondeterministic, while "
+    "ddma labels them by the NEXT mode so the controller can choose it; the relabelled "
+    "systems are again related (same states, same relation, the next mode is part of the "
+    "successor) [elementary, not in the source]"
+)
 
 
 @dataclass(eq=False)
@@ -865,16 +898,20 @@ class DwellSafetyController:
 
     @property
     def guarantee(self) -> Guarantee:
-        """Safety from :meth:`contains` under :meth:`next_mode`; ``new_unproven`` (static
-        refinement, R-0044 page)."""
+        """Safety from :meth:`contains` under :meth:`next_mode`: `girard2012controller`
+        Thm. 3.6 on the states :math:`(x, p, i)` of `girard2010approximately` Thm. 4.2;
+        new and unproven as a whole, because ddma labels the transitions by the next mode
+        where the source labels them by the current one (R-0044 page)."""
         return Guarantee(
             SpecificationSatisfied("safety"),
-            sources=(Citation(GPT10, "Thm. 4.2, Sec. 5.2"),),
+            sources=(Citation(GIR12, "Thm. 3.6, Lemma 3.2"), Citation(GPT10, "Thm. 4.2")),
             depends_on=(self.model.guarantee,),
             results=("R-0044",),
+            note="static refinement through R on (x, p, i) (Girard 2012 Thm. 3.6) for the safe "
+            "set contracted by eps; the modes of one related winning (q, p, i) are a "
+            "non-empty part of S_1, again a safety controller by Lemma 3.2 [elementary]"
+            + _NEXT_MODE_LABELS,
             status="new_unproven",
-            note="static refinement through R on (x, p, i): a related winning (q, p, i) gives "
-            "the next mode; ||x - q|| <= eps keeps x safe [elementary]",
         )
 
 
@@ -897,3 +934,256 @@ def switched_safety_controller(model: SwitchedSymbolicModel, safe: Box, avoid: S
     allowed = res.allowed.reshape(len(ok), m, N, m)[:, :, N - 1, :]
     it = res.iterations
     return DwellSafetyController(model, safe, tuple(avoid), W, allowed, it)
+
+
+def _target_points(model, target: Box) -> np.ndarray:
+    """Lattice points whose :math:`\\varepsilon`-ball lies in the box ``target``
+    (:math:`C_\\varepsilon(O_t)`, Euclidean ball)."""
+    pts, e = model.points, model.eps
+    return np.all(
+        (pts - e >= np.asarray(target.lo, float)) & (pts + e <= np.asarray(target.hi, float)), 1
+    )
+
+
+class _Related:
+    """All winning lattice points within ``lim`` of each row in the metric :math:`V_p` (a
+    k-d tree ball query on :math:`P_p^{1/2} q`), and among them one with the smallest value."""
+
+    def __init__(self, model, p: int, win: np.ndarray, value: np.ndarray):
+        from scipy.spatial import cKDTree
+
+        w, V = np.linalg.eigh(model.switched.P[p])
+        self.L = (V * np.sqrt(w)) @ V.T
+        self.idx = np.flatnonzero(win)
+        self.val = np.asarray(value, float)[self.idx]
+        self.tree = cKDTree(model.points[self.idx] @ self.L) if len(self.idx) else None
+
+    _CHUNK = 4096
+
+    def __call__(self, X, lim: float):
+        """``(best, bound)``: the index of a related winning point with the smallest value
+        (``-1``: none) and that value (``inf``: none). Rows are queried in chunks so the
+        ball lists stay small."""
+        X = np.atleast_2d(np.asarray(X, float))
+        best = np.full(len(X), -1, np.int64)
+        bound = np.full(len(X), np.inf)
+        if self.tree is None or not len(X):
+            return best, bound
+        for a in range(0, len(X), self._CHUNK):
+            hits = self.tree.query_ball_point(X[a : a + self._CHUNK] @ self.L, lim * (1 + 1e-12))
+            for r, h in enumerate(hits, start=a):
+                if h:
+                    h = np.asarray(h, np.int64)
+                    j = h[np.argmin(self.val[h])]
+                    best[r], bound[r] = self.idx[j], self.val[j]
+        return best, bound
+
+    def near(self, X, lim: float) -> np.ndarray:
+        """Whether some winning point lies within ``lim`` of each row (one nearest-point
+        query per row, no ball lists)."""
+        X = np.atleast_2d(np.asarray(X, float))
+        if self.tree is None or not len(X):
+            return np.zeros(len(X), bool)
+        d, _ = self.tree.query(X @ self.L, k=1)
+        return d <= lim * (1 + 1e-12)
+
+
+def _reach_guarantee(model, thm: str, note: str, status=None) -> Guarantee:
+    return Guarantee(
+        SpecificationSatisfied("reach_avoid"),
+        sources=(Citation(GIR12, "Thm. 4.4, (4.2), (4.3)"), Citation(GPT10, thm)),
+        depends_on=(model.guarantee,),
+        results=("R-0044",),
+        note=note,
+        status=status,
+    )
+
+
+@dataclass(eq=False)
+class CommonReachController:
+    """Reach-avoid controller of a common-function model (Thm. 4.1 setting), refined as in
+    `girard2012controller` Thm. 4.4 (:func:`switched_reach_controller`).
+
+    ``winning`` (N,): lattice points that reach the contracted target inside the contracted
+    safe set; ``value`` (N,): their worst-case number of steps :math:`J_2(q)` under the
+    controller of the fixed point (``inf`` outside ``winning``); ``allowed`` (N, m): the modes
+    whose successor has a smaller value. :meth:`entry_bound` is :math:`\\tilde J(x) =
+    \\min_{q \\in R(x)} J_2(q)` ((4.3)); :meth:`reach_input` gives a mode allowed at a related
+    point with that value ((4.2))."""
+
+    model: SwitchedSymbolicModel
+    safe: Box
+    target: Box
+    avoid: tuple
+    winning: np.ndarray
+    value: np.ndarray
+    allowed: np.ndarray
+    iterations: int | None
+
+    def __post_init__(self):
+        self._lim = self.model.switched.alpha_lo * self.model.eps
+        self._search = _Related(self.model, 0, self.winning, self.value)
+
+    @property
+    def n_winning(self) -> int:
+        """Number of winning lattice points."""
+        return int(self.winning.sum())
+
+    def witness(self, x) -> np.ndarray:
+        """For each row of ``x``, a related winning lattice index with the smallest value
+        (``-1``: none)."""
+        return self._search(x, self._lim)[0]
+
+    def entry_bound(self, x) -> np.ndarray:
+        """:math:`\\tilde J(x)`: the concrete system under :meth:`reach_input` enters the
+        target within this many steps, staying in the safe set (``inf``: no guarantee)."""
+        return self._search(x, self._lim)[1]
+
+    def contains(self, x) -> np.ndarray:
+        """Whether each row of ``x`` is related to a winning lattice point."""
+        return self._search.near(x, self._lim)
+
+    def reach_input(self, x) -> np.ndarray:
+        """An allowed mode (``1..m``, as a column) of the related winning point with the
+        smallest value; NaN where none, or where that point is in the target (value 0: the
+        concrete state is then in the target)."""
+        q = self.witness(x)
+        out = np.full((len(q), 1), np.nan)
+        ok = q >= 0
+        ok[ok] = self.allowed[q[ok]].any(axis=1)
+        out[ok, 0] = np.argmax(self.allowed[q[ok]], axis=1) + 1
+        return out
+
+    def __call__(self, x):
+        return self.reach_input(x)
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """:class:`SpecificationSatisfied` (reach-avoid) from :meth:`contains`, within
+        :meth:`entry_bound` steps: `girard2012controller` Thm. 4.4; carries the model's
+        status (R-0044 page)."""
+        return _reach_guarantee(
+            self.model,
+            "Thm. 4.1",
+            "static refinement (4.2) of Girard 2012 Thm. 4.4 for the safe and target sets "
+            "contracted by eps; one allowed mode of the minimising related point is a "
+            "non-empty part of S_1(x), and the proof of (4.3) holds for each mode of S_1(x) "
+            "[elementary]",
+        )
+
+
+@dataclass(eq=False)
+class DwellReachController:
+    """Reach-avoid controller of a model with modes and dwell counters (Thm. 4.2 setting),
+    refined as in `girard2012controller` Thm. 4.4 on the states :math:`(x, p, i)`
+    (:func:`switched_reach_controller`).
+
+    ``winning``, ``value`` (N_points, m, N); ``allowed`` (N_points, m, N, m): the next modes
+    that lower the value (while :math:`i < N - 1` only the current mode is enabled)."""
+
+    model: SwitchedSymbolicModel
+    safe: Box
+    target: Box
+    avoid: tuple
+    winning: np.ndarray
+    value: np.ndarray
+    allowed: np.ndarray
+    iterations: int | None
+
+    def __post_init__(self):
+        self._delta = self.model.levels()
+        self._search: dict = {}
+
+    @property
+    def n_winning(self) -> int:
+        """Number of winning symbolic states :math:`(q, p, i)`."""
+        return int(self.winning.sum())
+
+    def _find(self, x, mode, i):
+        _check_mode(self.model, mode, i)
+        p, i = int(mode) - 1, int(i)
+        if (p, i) not in self._search:
+            self._search[(p, i)] = _Related(
+                self.model, p, self.winning[:, p, i], self.value[:, p, i]
+            )
+        return self._search[(p, i)](x, self._delta[i])
+
+    def witness(self, x, mode: int, i: int = 0) -> np.ndarray:
+        """For each row of ``x`` in the concrete state ``(x, mode, i)``, a winning lattice
+        index :math:`q` with :math:`V_p(x, q) \\le \\delta_i` and the smallest value
+        (``-1``: none)."""
+        return self._find(x, mode, i)[0]
+
+    def entry_bound(self, x, mode: int, i: int = 0) -> np.ndarray:
+        """:math:`\\tilde J` of each concrete state ``(x, mode, i)`` (``inf``: none)."""
+        return self._find(x, mode, i)[1]
+
+    def contains(self, x, mode: int, i: int = 0) -> np.ndarray:
+        """Whether each row of ``x`` (with mode and counter) is related to a winning state."""
+        _check_mode(self.model, mode, i)
+        self._find(np.empty((0, self.model.points.shape[1])), mode, i)
+        p, i = int(mode) - 1, int(i)
+        return self._search[(p, i)].near(x, self._delta[i])
+
+    def next_mode(self, x, mode: int, i: int) -> int:
+        """The mode for the next period from ``(x, mode, i)``: an allowed mode of the
+        minimising related state (the current one when allowed); ``0`` when none is related
+        or that state is in the target (value 0)."""
+        q = int(self.witness(np.asarray(x, float)[None], mode, i)[0])
+        if q < 0:
+            return 0
+        ok = self.allowed[q, int(mode) - 1, int(i)]
+        if not ok.any():
+            return 0
+        return int(mode) if ok[int(mode) - 1] else int(np.argmax(ok)) + 1
+
+    @property
+    def guarantee(self) -> Guarantee:
+        """Reach-avoid from :meth:`contains` under :meth:`next_mode`, within
+        :meth:`entry_bound` steps: `girard2012controller` Thm. 4.4 on the states
+        :math:`(x, p, i)`; new and unproven as a whole (next-mode labels, see
+        :meth:`DwellSafetyController.guarantee`; R-0044 page)."""
+        return _reach_guarantee(
+            self.model,
+            "Thm. 4.2",
+            "static refinement (4.2) of Girard 2012 Thm. 4.4 on (x, p, i) for the safe and "
+            "target sets contracted by eps; one allowed mode of the minimising related state "
+            "is a non-empty part of S_1 [elementary]" + _NEXT_MODE_LABELS,
+            status="new_unproven",
+        )
+
+
+def switched_reach_controller(
+    model: SwitchedSymbolicModel, safe: Box, target: Box, avoid: Sequence[Box] = ()
+):
+    """Reach-avoid controller: enter ``target`` while staying in ``safe`` (and in the
+    certificate's region) and outside every box of ``avoid``, refined as in
+    `girard2012controller` Thm. 4.4.
+
+    The symbolic specification is the :math:`\\varepsilon`-contraction of the concrete one
+    (Def. 3.4): safe lattice points are those whose :math:`\\varepsilon`-ball lies in ``safe``
+    and misses ``avoid`` (as :func:`switched_safety_controller`), target points those whose
+    ball also lies in ``target``. The least fixed point
+    (:meth:`ddma.core.FiniteTransitions.reach_avoid`) gives each winning symbolic state its
+    worst-case number of steps :math:`J_2` under the modes that lower it; the concrete
+    controller uses a related state with the smallest :math:`J_2`. Returns a
+    :class:`CommonReachController` (common function, no counters) or a
+    :class:`DwellReachController`."""
+    ok = _safe_points(model, safe, avoid)
+    tg = ok & _target_points(model, target)
+    m, N = model.n_modes, model.dwell
+    T = model.finite_transitions()
+    if not model.records_mode:
+        res = T.reach_avoid(tg, ~ok)
+        return CommonReachController(
+            model, safe, target, tuple(avoid), res.winning, res.value, res.allowed,
+            res.iterations,
+        )  # fmt: skip
+    rep = m * N
+    res = T.reach_avoid(np.repeat(tg, rep), ~np.repeat(ok, rep))
+    n = len(ok)
+    return DwellReachController(
+        model, safe, target, tuple(avoid),
+        res.winning.reshape(n, m, N), res.value.reshape(n, m, N),
+        res.allowed.reshape(n, m, N, m), res.iterations,
+    )  # fmt: skip

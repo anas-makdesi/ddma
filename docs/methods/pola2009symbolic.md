@@ -73,6 +73,9 @@ size does not enter (5.5): it only decides how many disturbance labels there are
 `published` for the relation in continuous time with $s = 1$ (the source's setting).
 Discrete time, a scale $s \ne 1$, and every controller: `new_unproven` (R-0043 page lists
 the steps). The matrix exponential, the LPs and the rounding of the checks are not certified.
+Static refinement of reach-avoid or temporal-logic controllers: no published theorem fits
+this relation (labels not matched; see [girard2012controller](girard2012controller.md),
+"Where it does not apply"), so only safety is refined.
 
 ## Complexity
 

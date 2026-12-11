@@ -8,8 +8,10 @@ arXiv:0807.5022), Def. 2.3, 2.6, 3.2, Thm. 2.7, 2.8, 4.1, 4.2, Sec. 5. Theory re
 {func}`~ddma.methods.switched_symbolic.affine_flow`,
 {func}`~ddma.methods.switched_symbolic.build_switched_model`,
 {func}`~ddma.methods.switched_symbolic.switched_safety_controller`); comparison method
-`ddma.switched_symbolic.safety` (task `invariant_set`, model track); reproduction
-`reproductions/tac2010_girard.py`; tests `tests/test_switched_symbolic.py`; benchmark
+`ddma.switched_symbolic.safety` (task `invariant_set`, model track) and
+`ddma.switched_symbolic.reach` (task `reach_avoid`); reproductions
+`reproductions/tac2010_girard.py`, `reproductions/automatica2012_girard.py`
+([Girard 2012](girard2012controller.md)); tests `tests/test_switched_symbolic.py`; benchmark
 `dcdc_boost`.
 
 Catalogue entry #21 of the [abstraction-methods plan](https://claude.ai/artifact/1pe6XfVMirekhkQQ3acG2s),
@@ -58,15 +60,22 @@ bisimulation) when no transition leaves the box.
   $\varepsilon$-approximately bisimilar.
 - Safety: the maximal safety controller on the lattice points whose $\varepsilon$-ball lies in
   the safe box (and misses the avoid boxes), refined statically, keeps the concrete system
-  safe from every related state [elementary]. With a dwell time, the controller tracks the
-  mode and the counter and keeps the current mode when allowed (the source's lazy strategy).
+  safe from every related state (`girard2012controller` Thm. 3.6, see
+  [its page](girard2012controller.md)). With a dwell time, the controller tracks the mode and
+  the counter and keeps the current mode when allowed (the source's lazy strategy).
+- Reach-avoid: the time-optimal controller of the model for the contracted specification,
+  refined through the related state with the fewest steps to the target, reaches the target
+  within that many steps without leaving the safe set (`girard2012controller` Thm. 4.4;
+  {func}`~ddma.methods.switched_symbolic.switched_reach_controller`).
 
 ## Guarantee
 
 `published` for the relation in the source's setting (continuous time, affine modes, bounds
 on all of $\mathbb R^n$, flow error declared certified, e.g. the exact affine flow of
-{func}`~ddma.methods.switched_symbolic.affine_flow`). Discrete time, interval Jacobian bounds, and
-every controller: `new_unproven` (R-0044 page lists the steps). The matrix exponential, the
+{func}`~ddma.methods.switched_symbolic.affine_flow`), and then also for the safety and
+reach-avoid controllers (`girard2012controller` Thm. 3.6, 4.4; until 2026-12-11 the
+controllers were all `new_unproven`). Discrete time and interval Jacobian bounds:
+`new_unproven` (R-0044 page lists the steps). The matrix exponential, the
 SDP and the rounding of the checks are not certified.
 
 ## Complexity
@@ -128,13 +137,11 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 
 ## Open
 
-- Other goals on the switched model. The model offers the shared finite contract
-  (`SwitchedSymbolicModel.finite_transitions()`: lattice points, or states $(q, p, i)$ with the
-  next mode as input), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
-  run on it at the symbolic level. A refined
-  concrete controller with a guarantee exists only for safety; the transfer of other goals
-  is still to be written and sourced.
+- Temporal-logic goals on the switched model. The model offers the shared finite contract
+  (`SwitchedSymbolicModel.finite_transitions()`), so `ddma.generalized_buchi` and
+  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) run on it
+  at the symbolic level, but no published static refinement of such controllers was found
+  (safety and reach-avoid are refined, `girard2012controller`).
 - Nonlinear modes in the harness (needs per-mode Jacobian knowledge); state-dependent or SOS
   metrics.
 - The source's conclusion: the dwell time as part of the specification instead of the model
