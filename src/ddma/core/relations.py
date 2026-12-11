@@ -50,6 +50,11 @@ __all__ = [
     "RelationKind",
     "RelationError",
     "Player",
+    "ChainRule",
+    "chain_rule",
+    "chain_rules",
+    "register_chain_rule",
+    "refused_chain_reason",
     "register_relation_kind",
     "register_transfer",
     "registered_transfers",
@@ -1192,6 +1197,82 @@ def _compose_alternating(inner, outer):
     )
 
 
+def _same_outputs(inner, outer) -> bool:
+    """One common output set for the three systems of a chain."""
+    Y = inner.concrete.output_space
+    return (
+        same_set(Y, inner.abstract.output_space)
+        and same_set(Y, outer.concrete.output_space)
+        and same_set(Y, outer.abstract.output_space)
+    )
+
+
+def _compose_simulation(inner, outer):
+    """Tabuada 2009, Sec. 9.1 (p. 148): an :math:`\\varepsilon_1`-approximate simulation
+    relation from :math:`T_c` to :math:`T_m` and an :math:`\\varepsilon_2`-approximate one from
+    :math:`T_m` to :math:`T_a` compose to an :math:`(\\varepsilon_1 + \\varepsilon_2)`-approximate
+    simulation relation from :math:`T_c` to :math:`T_a`, and two bisimulation relations to a
+    bisimulation relation; :math:`\\varepsilon = 0` is the exact case (R-0055). Both steps have
+    the concrete system on the left and one common output set; precisions as in
+    :func:`_composed_precision`. Returns None when a side condition fails."""
+    r1, r2 = inner.relation, outer.relation
+    if r1 is None or r2 is None or r1.kind != "simulation" or r2.kind != "simulation":
+        return None
+    if r1.left != "concrete" or r2.left != "concrete" or not _same_outputs(inner, outer):
+        return None
+    mp = _composed_precision(r1, r2)
+    if mp is None:
+        return None
+    return Relation(
+        kind="simulation",
+        left="concrete",
+        output_match=mp[0],
+        precision=mp[1],
+        witness=compose_witnesses(r1.witness, r2.witness),
+        interface=None,
+        two_sided=bool(r1.two_sided and r2.two_sided),
+    )
+
+
+def _compose_frr_interfaces(inner, outer):
+    """``(ok, interface)`` for two feedback refinement relations: no interface means the
+    abstract inputs are inputs of the concrete system itself (Reissig et al. 2017, Def. V.2,
+    :math:`U_2 \\subseteq U_1`), so it is a unit; two interfaces that map an abstract input to
+    one input regardless of the states compose by :class:`ComposedInterface`."""
+    if inner is None:
+        return True, outer
+    if outer is None:
+        return True, inner
+    return True, compose_interfaces(inner, outer) or ComposedInterface(inner, outer)
+
+
+def _compose_feedback_refinement(inner, outer):
+    """Reissig et al. 2017, Prop. V.3(b): :math:`S_1 \\preccurlyeq_Q S_2` and
+    :math:`S_2 \\preccurlyeq_R S_3` give :math:`S_1 \\preccurlyeq_{R \\circ Q} S_3` (R-0055).
+    Both steps have the concrete system on the left and exact precision. The composed
+    relation is checked again when the record is built (:math:`U_3 \\subseteq U_1` through the
+    composed interface). Returns None when a side condition fails."""
+    r1, r2 = inner.relation, outer.relation
+    if r1 is None or r2 is None:
+        return None
+    if r1.kind != "feedback_refinement" or r2.kind != "feedback_refinement":
+        return None
+    if r1.left != "concrete" or r2.left != "concrete":
+        return None
+    if not (r1.precision.exact and r2.precision.exact):
+        return None
+    _, interface = _compose_frr_interfaces(r1.interface, r2.interface)
+    return Relation(
+        kind="feedback_refinement",
+        left="concrete",
+        output_match=None,
+        precision=Precision(),
+        witness=compose_witnesses(r1.witness, r2.witness),
+        interface=interface,
+        two_sided=False,
+    )
+
+
 _CHECKS = {
     "simulation": _check_simulation_like,
     "alternating_simulation": _check_simulation_like,
@@ -1206,7 +1287,11 @@ _CHECKS = {
     "behaviour_inclusion": _not_implemented("behaviour_inclusion", "behaviours; roadmap M5"),
     "simulation_function": _check_simulation_function,
 }
-_COMPOSE = {"alternating_simulation": _compose_alternating}
+_COMPOSE = {
+    "alternating_simulation": _compose_alternating,
+    "simulation": _compose_simulation,
+    "feedback_refinement": _compose_feedback_refinement,
+}
 
 
 def _lazy(module: str, name: str) -> Callable:
@@ -1297,4 +1382,126 @@ def _load_builtin() -> None:
         )
 
 
+# ----------------------------------------------------------------------------- chains
+
+
+@dataclass(frozen=True, eq=False)
+class ChainRule:
+    """A cited rule for chaining two steps whose relations do not compose into one relation
+    (relations of different kinds; ``docs/getting-started/chaining.md``).
+
+    - ``key``: name of the rule;
+    - ``inner``, ``outer``: ``(kind, left)`` of the relation of the inner step (concrete to
+      middle) and of the outer step (middle to abstract);
+    - ``transfers``: what goes from the abstract system of the outer step to the concrete
+      system of the inner step (subset of the registered transfers);
+    - ``conditions``: the hypotheses under which it transfers (stated on the guarantee);
+    - ``sources``, ``results``: citations and theory-register IDs (a rule that cites a new
+      result makes the chain's guarantee ``new_unproven``).
+
+    A chain rule gives no relation: :func:`ddma.core.compose` records a guarantee with a
+    :class:`~ddma.core.ChainTransfer` claim instead.
+    """
+
+    key: str
+    inner: tuple
+    outer: tuple
+    transfers: frozenset
+    conditions: str
+    sources: tuple
+    results: tuple = ()
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "chain_rule",
+            "key": self.key,
+            "inner": {"kind": self.inner[0], "left": self.inner[1]},
+            "outer": {"kind": self.outer[0], "left": self.outer[1]},
+            "transfers": sorted(self.transfers),
+            "conditions": self.conditions,
+            "sources": [s.to_dict() for s in self.sources],
+            "results": list(self.results),
+        }
+
+
+_CHAINS: dict[tuple, ChainRule] = {}
+_REFUSED: list[tuple] = []
+
+
+def register_chain_rule(rule: ChainRule, replace: bool = False) -> ChainRule:
+    """Add a chain rule (open, like the kind registry). It needs a citation, registered kinds
+    and sides, and registered transfers; re-registering a pair raises unless ``replace``."""
+    pair = (tuple(rule.inner), tuple(rule.outer))
+    if pair in _CHAINS and not replace:
+        raise ValueError(f"a chain rule for {pair} is already registered")
+    if not rule.sources:
+        raise ValueError("a chain rule is registered only with a citation")
+    for kind, left in pair:
+        relation_kind(kind)  # raises for an unregistered kind
+        if left not in SIDES:
+            raise ValueError(f"left must be one of {SIDES}")
+    if not rule.transfers or set(rule.transfers) - set(_TRANSFERS):
+        raise ValueError(f"transfers must be drawn from {sorted(_TRANSFERS)}")
+    object.__setattr__(rule, "inner", pair[0])
+    object.__setattr__(rule, "outer", pair[1])
+    object.__setattr__(rule, "transfers", frozenset(rule.transfers))
+    object.__setattr__(rule, "results", _results(rule.results))
+    _CHAINS[pair] = rule
+    return rule
+
+
+def chain_rule(inner: Relation, outer: Relation) -> ChainRule | None:
+    """The chain rule for an inner relation (concrete to middle) followed by an outer one
+    (middle to abstract), or None."""
+    return _CHAINS.get(((inner.kind, inner.left), (outer.kind, outer.left)))
+
+
+def chain_rules() -> dict[tuple, ChainRule]:
+    """All chain rules by ``((inner kind, left), (outer kind, left))``."""
+    return dict(_CHAINS)
+
+
+def refused_chain_reason(inner: Relation, outer: Relation) -> str:
+    """Why an inner relation followed by an outer one has no chain rule: the reason recorded
+    in ``relation_kinds.json`` ("refused"), else one derived from what each step transfers."""
+    for i, o, reason in _REFUSED:
+        if _matches(i, inner) and _matches(o, outer):
+            return reason
+    t1, t2 = inner.transfers, outer.transfers
+    if not t1 or not t2:
+        return "one step transfers nothing in its direction (see the kind's 'transfers')"
+    if not (t1 & t2):
+        return (
+            f"the inner step transfers {sorted(t1)} and the outer step {sorted(t2)}: no common "
+            "kind of answer reaches the concrete system"
+        )
+    return "no cited rule chains these two relation kinds (see docs/getting-started/chaining.md)"
+
+
+def _matches(pattern: dict, relation: Relation) -> bool:
+    return relation.kind == pattern.get("kind", relation.kind) and relation.left == pattern.get(
+        "left", relation.left
+    )
+
+
+def _load_chains() -> None:
+    table = builtin_table()
+    for e in table.get("chains", ()):
+        register_chain_rule(
+            ChainRule(
+                key=e["key"],
+                inner=(e["inner"]["kind"], e["inner"]["left"]),
+                outer=(e["outer"]["kind"], e["outer"]["left"]),
+                transfers=frozenset(e["transfers"]),
+                conditions=e["conditions"],
+                sources=tuple(Citation(s["key"], s["location"]) for s in e["sources"]),
+                results=tuple(e.get("results", ())),
+            ),
+            replace=True,
+        )
+    _REFUSED[:] = [(e["inner"], e["outer"], e["reason"]) for e in table.get("refused", ())]
+
+
 _load_builtin()
+_load_chains()

@@ -61,7 +61,9 @@ nfail = nfail + check(strcmp(a.relation.output_match.metric.name, 'quadratic_nor
 a1 = mk(ddma.output_match('distance', '2'), 0.1); a2 = mk(ddma.output_match('distance', '2'), 0.25);
 c = ddma.compose(a1, a2);
 locs = cellfun(@(x) x.location, c.guarantees{1}.sources, 'UniformOutput', false);
-c2 = ddma.compose(a1, mk(ddma.output_match('distance'), 0.25));
+c2 = ddma.compose(a1, mk(ddma.output_match('distance'), 0.25), 'strict', false);
+nfail = nfail + check(raises(@() ddma.compose(a1, mk(ddma.output_match('distance'), 0.25))), ...
+    'compose refuses two distances in different metrics');
 nfail = nfail + check(abs(c.relation.precision.epsilon - 0.35) < 1e-15 && ...
     any(strcmp(locs, 'Prop. 4.23 with the triangle inequality [elementary]; cf. Sec. 9.1 (precisions add for approximate (bi)simulation)')) && isempty(c2.relation), ...
     'approximate composition adds precisions in one metric');

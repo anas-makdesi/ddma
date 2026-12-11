@@ -159,9 +159,9 @@ def test_compose_refuses_a_different_middle_system():
         UnknownSystem(X, Box([0], [1]), name="B", initial=Box([0], [0.5])),
     ):
         with pytest.raises(ValueError):
-            compose(a1, record(concrete=B2, abstract=C, method=m))
+            compose(a1, record(concrete=B2, abstract=C, method=m), strict=False)
     same = UnknownSystem(X, Box([0], [1]), name="B")
-    assert compose(a1, record(concrete=same, abstract=C, method=m)).concrete is A
+    assert compose(a1, record(concrete=same, abstract=C, method=m), strict=False).concrete is A
 
 
 # --------------------------------------------------------------------- C2: n_w_pairs refused

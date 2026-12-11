@@ -22,7 +22,7 @@ one place in this package.
 """
 
 from ._views import estimated_bounds_assumptions
-from .abstractions import Abstraction, Method, compose
+from .abstractions import Abstraction, ChainError, Method, compose
 from .automata import Acceptance, Automaton, Edge, read_hoa
 from .builders import (
     NoRecord,
@@ -72,6 +72,7 @@ from .frames import (
 )
 from .guarantees import (
     Assumption,
+    ChainTransfer,
     Citation,
     Claim,
     ClosedLoopSimulated,
@@ -114,6 +115,7 @@ from .relations import (
     BoxMembership,
     CellInputs,
     CellMembership,
+    ChainRule,
     ComposedInterface,
     ComposedWitness,
     Deviation,
@@ -134,6 +136,10 @@ from .relations import (
     RelationKind,
     SameInput,
     Witness,
+    chain_rule,
+    chain_rules,
+    refused_chain_reason,
+    register_chain_rule,
     register_relation_kind,
     register_transfer,
     registered_transfers,
@@ -325,6 +331,13 @@ __all__ = [
     "Relation",
     "RelationError",
     "RelationHolds",
+    "ChainTransfer",
+    "ChainError",
+    "ChainRule",
+    "chain_rule",
+    "chain_rules",
+    "register_chain_rule",
+    "refused_chain_reason",
     "RelationKind",
     "SameInput",
     "InputPoints",
