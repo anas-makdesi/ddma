@@ -8,7 +8,7 @@
   implemented here (L4DC 2021, ADHS 2021, TAC 2024) and supervisors of the PhD thesis.
 - **Majid Zamani** (University of Colorado Boulder; LMU Munich) and **Saber Jafarpour**
   (University of Colorado Boulder): co-authors of the safe-envelope methods
-  ({mod}`ddma.invariance`, IFAC World Congress 2026).
+  ({mod}`ddma.methods.invariance`, IFAC World Congress 2026).
 
 ## Citing
 

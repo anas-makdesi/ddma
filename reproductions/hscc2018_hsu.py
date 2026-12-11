@@ -1,5 +1,5 @@
 """Hsu, Majumdar, Mallik, Schmuck: multi-layered and lazy abstraction-based controller
-synthesis (HSCC 2018; lazy version arXiv:1804.02722, Sec. 4), with ``ddma.multilayer``.
+synthesis (HSCC 2018; lazy version arXiv:1804.02722, Sec. 4), with ``ddma.methods.multilayer``.
 
 Parameters from the paper and, where it gives none, from the authors' MASCOT examples
 (github.com/kylehkhsu/mascot, ``mascot_examples/safety/dcdc/LazySafe/dcdc.cc`` and
@@ -36,13 +36,13 @@ import time
 import numpy as np
 
 from ddma.core import PartitionHierarchy
-from ddma.multilayer import (
+from ddma.methods.multilayer import (
     MultiLayerAbstraction,
     MultiLayerController,
     multilayer_reach_avoid,
     multilayer_safety,
 )
-from ddma.symbolic import LipschitzGrowthBound
+from ddma.methods.symbolic import LipschitzGrowthBound
 
 # ---------------------------------------------------------------- DC-DC (Sec. 4.2)
 XC, XL, RL, R0, VS = 70.0, 3.0, 0.05, 1.0, 1.0

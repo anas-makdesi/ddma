@@ -104,12 +104,7 @@ from .metrics import (
     metric_from_dict,
 )
 from .modes import Modes, SwitchedSystem
-from .multiresolution import (
-    AdaptiveBoxPartition,
-    PartitionHierarchy,
-    cell_overlaps,
-    refinement_map,
-)
+from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_overlaps, refinement_map
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .products import ProductSet, product

@@ -6,12 +6,12 @@ import pytest
 
 from ddma import BoundedDerivativeModel, RectangularPartition, safety
 from ddma.core import Box
-from ddma.jacobian_image import (
+from ddma.methods.jacobian_image import (
     JacobianBoundImage,
     build_jacobian_bound_abstraction,
     safety_controller,
 )
-from ddma.mixed_monotone import sign_stable_decomposition, signs_from_jacobian_bounds
+from ddma.methods.mixed_monotone import sign_stable_decomposition, signs_from_jacobian_bounds
 
 pytest.importorskip("scipy")
 
@@ -260,7 +260,7 @@ def test_harness_matches_mixed_monotone_on_sign_stable_entries():
 def test_cells_may_leave_X():
     """A centred grid sticks out of X: accepted with cells_may_leave_X, pairs leaving X
     disabled; refused without it."""
-    from ddma.symbolic import build_box_abstraction, grid_partition
+    from ddma.methods.symbolic import build_box_abstraction, grid_partition
 
     X = Box([0.0, 0.0], [1.0, 1.0])
     P = grid_partition(X, [4, 4], centred=True)

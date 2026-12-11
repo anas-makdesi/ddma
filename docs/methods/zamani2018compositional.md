@@ -3,11 +3,11 @@
 **Source:** `zamani2018compositional` (IEEE TCNS 5(3), 1003-1015, 2018; read in arXiv
 1608.01590v2). Theory register [R-0046](../theory/R-0046.md) (published; ddma's explicit
 constants are written out there).
-**Code:** {mod}`ddma.compositional` ({class}`~ddma.compositional.LinearSubsystem`,
-{func}`~ddma.compositional.interconnect`, {func}`~ddma.compositional.abstract_subsystem`,
-{func}`~ddma.compositional.storage_function`, {func}`~ddma.compositional.abstract_coupling`,
-{func}`~ddma.compositional.compose`, {class}`~ddma.compositional.NetworkSimulationFunction`,
-{func}`~ddma.compositional.simulate`); comparison method
+**Code:** {mod}`ddma.methods.compositional` ({class}`~ddma.methods.compositional.LinearSubsystem`,
+{func}`~ddma.methods.compositional.interconnect`, {func}`~ddma.methods.compositional.abstract_subsystem`,
+{func}`~ddma.methods.compositional.storage_function`, {func}`~ddma.methods.compositional.abstract_coupling`,
+{func}`~ddma.methods.compositional.compose`, {class}`~ddma.methods.compositional.NetworkSimulationFunction`,
+{func}`~ddma.methods.compositional.simulate`); comparison method
 `ddma.compositional.aggregation.reach` (task `reach_avoid`, entry
 `consensus_network_zamani`); reproduction `reproductions/tcns2018_zamani.py`; tests
 `tests/test_compositional.py`.
@@ -43,19 +43,19 @@ Precision: the output bound below; witness: a level set of $V$.
 
 Quadratic storage function $V_i = (x_i - P_i\hat x_i)^\top\widehat M_i(x_i - P_i\hat x_i)$.
 The conditions (Assumption 1 and (5.8), with $E = 0$) are listed on [R-0046](../theory/R-0046.md),
-item 4. {func}`~ddma.compositional.abstract_subsystem` solves the geometric conditions
+item 4. {func}`~ddma.methods.compositional.abstract_subsystem` solves the geometric conditions
 ($\hat A, Q$ from $AP = P\hat A - BQ$, Lemma 5.10; $\hat C_1 = C_1P$ from (5.8b); $\hat C_2$
 from $H\hat C_2 = C_2P$, which is sufficient for Lemma 5.11 but stronger than it; $\hat D$
 from $P\hat D = Z\hat W$, Lemma 5.13; Lemma 5.12 is not needed with $E = 0$; $\hat B$ free,
 default $I$; (5.15) needs $B$ with full column rank) and
-{func}`~ddma.compositional.storage_function` checks everything and returns the constants
+{func}`~ddma.methods.compositional.storage_function` checks everything and returns the constants
 $a_i$ ($\alpha_i(r) = a_ir^2$), $c_i$ ($\eta_i(s) = c_is$) and $r_i$ ($\rho_i(s) = r_is^2$),
 with $\tilde R_i$ from (5.15). The search for $\widehat M, K, Z, X$ (Table 1 step 1, an LMI
 for fixed $\hat\kappa$) is left to the caller.
 
 ## Composition (Thm. 4.2)
 
-{func}`~ddma.compositional.compose` solves $WMH = \hat W\widehat{\mathcal M}$ (4.2) for the
+{func}`~ddma.methods.compositional.compose` solves $WMH = \hat W\widehat{\mathcal M}$ (4.2) for the
 abstract coupling, checks (4.1) by eigenvalues with $\mu = \mathbf 1$ or, failing that,
 weights $\mu \ge 1$ from an SDP, and returns the network simulation function with
 $c = \min_ic_i$, $\rho = \max_i\mu_ir_i$, and the output bound (ddma's explicit form,
@@ -72,7 +72,7 @@ condition does not deteriorate as the network grows, unlike the small-gain condi
 
 ## Guarantee
 
-{meth}`~ddma.compositional.NetworkSimulationFunction.as_abstraction` returns a published
+{meth}`~ddma.methods.compositional.NetworkSimulationFunction.as_abstraction` returns a published
 relation guarantee (R-0046) with assumptions: storage-function conditions (checked),
 (4.1)-(4.2) (checked), the abstract controller keeps $\|\hat u\| \le \nu$ (not certified),
 rounding (not certified); and an error-bound guarantee on the external outputs.

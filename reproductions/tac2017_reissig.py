@@ -7,7 +7,7 @@ angle taken modulo 2 pi (Thm. VIII.7), four unbounded cells {x_j >= 10.1}, {x_j 
 (j = 1, 2), the 49 inputs {0, +-0.3, +-0.6, +-0.9}^2, no transitions out of a cell that
 meets an obstacle, and the growth bound beta(r, u) = r + r3 L13(u) (tau, tau, 0) with
 L13 = |u1| sqrt(tan(u2)^2/4 + 1) (Thm. VIII.5; computed here with
-``ddma.symbolic.LipschitzGrowthBound``). It reports
+``ddma.methods.symbolic.LipschitzGrowthBound``). It reports
 
 - 37 266 181 transitions with this growth bound, and
 - 43 288 873 transitions with the bound sup_u L(u) in place of L(u) (then the control
@@ -32,7 +32,7 @@ import numpy as np
 
 from ddma.benchmarks import get
 from ddma.benchmarks.vehicle_maze import OBSTACLES_2D, flow
-from ddma.symbolic import LipschitzGrowthBound
+from ddma.methods.symbolic import LipschitzGrowthBound
 
 TAU = 0.3
 STEP12, R12 = 0.2, 0.1  # cell width and radius in x1, x2
@@ -56,7 +56,7 @@ def lipschitz_matrix(u):
 
 
 def growth_bound(sup_l=False):
-    """The growth bound of Thm. VIII.5 (``ddma.symbolic.LipschitzGrowthBound``, W = {0})
+    """The growth bound of Thm. VIII.5 (``ddma.methods.symbolic.LipschitzGrowthBound``, W = {0})
     with L(u), or with the constant matrix sup_u L(u) (entrywise over the 49 inputs)."""
     if sup_l:
         return LipschitzGrowthBound(lipschitz_matrix(INPUTS[np.argmax(lipschitz_13(INPUTS))]), TAU)

@@ -38,7 +38,7 @@ import contextlib
 import os
 from collections.abc import Iterator
 
-from .partitioned import _core
+from .methods.partitioned import _core
 
 __all__ = [
     "set_num_threads",

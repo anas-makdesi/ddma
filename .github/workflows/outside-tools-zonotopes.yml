@@ -30,7 +30,7 @@ jobs:
       - uses: julia-actions/cache@v2
       - run: pip install -e ".[dev]"
       - name: ReachabilityAnalysis.jl into a Julia environment
-        run: python -c "from ddma.reach_tools import setup_juliareach; setup_juliareach()"
+        run: python -c "from ddma.tools.reach import setup_juliareach; setup_juliareach()"
       - name: zonotope vs box
         run: python .github/scripts/zonotope_vs_box.py run zono-jl --tool juliareach --cells "$CELLS" --pairs "$PAIRS"
       - if: always()
@@ -63,7 +63,7 @@ jobs:
       - name: CORA answers them
         uses: matlab-actions/run-command@v3
         with:
-          command: addpath('src/ddma/reach_tools/matlab'); addpath(genpath(getenv('DDMA_CORA'))); disp(CORAVERSION); d = dir('zono-cora/*.in.json'); t0 = tic; for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); ddma_cora_cli(f, strrep(f, '.in.json', '.out.json')); end; fprintf('CORA time %.1f s for %d requests\n', toc(t0), numel(d));
+          command: addpath('src/ddma/tools/reach/matlab'); addpath(genpath(getenv('DDMA_CORA'))); disp(CORAVERSION); d = dir('zono-cora/*.in.json'); t0 = tic; for i = 1:numel(d), f = fullfile(d(i).folder, d(i).name); ddma_cora_cli(f, strrep(f, '.in.json', '.out.json')); end; fprintf('CORA time %.1f s for %d requests\n', toc(t0), numel(d));
       - name: check the answers
         run: python .github/scripts/zonotope_vs_box.py check zono-cora --tool cora --cells "$CELLS" --pairs "$PAIRS"
       - if: always()

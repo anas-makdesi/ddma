@@ -1,4 +1,4 @@
-"""Tests of ddma.game_tools.pgsolver (parity games, PGSolver format, Oink adapter)."""
+"""Tests of ddma.tools.games.pgsolver (parity games, PGSolver format, Oink adapter)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from ddma.core import Acceptance
-from ddma.game_tools import pgsolver
-from ddma.games import Arena, solve_emerson_lei
+from ddma.synthesis.games import Arena, solve_emerson_lei
+from ddma.tools.games import pgsolver
 
 
 def Inf(i):

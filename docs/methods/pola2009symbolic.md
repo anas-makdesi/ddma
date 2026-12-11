@@ -3,12 +3,12 @@
 **Sources:** `pola2009symbolic` (SIAM J. Control Optim. 48(2), 2009; read in full as
 arXiv:0707.4205), Def. 3.5, 5.1, Thm. 5.2, Sec. 6. Theory register
 [R-0043](../theory/R-0043.md) (published; ddma's [elementary] steps are written out there).
-**Code:** {mod}`ddma.linear_symbolic`
-({func}`~ddma.linear_symbolic.build_linear_symbolic_model`,
-{class}`~ddma.linear_symbolic.LinearSymbolicModel`,
-{func}`~ddma.linear_symbolic.linear_safety_controller`,
-{func}`~ddma.linear_symbolic.one_step_controller`,
-{func}`~ddma.linear_symbolic.disturbance_box`); comparison method
+**Code:** {mod}`ddma.methods.linear_symbolic`
+({func}`~ddma.methods.linear_symbolic.build_linear_symbolic_model`,
+{class}`~ddma.methods.linear_symbolic.LinearSymbolicModel`,
+{func}`~ddma.methods.linear_symbolic.linear_safety_controller`,
+{func}`~ddma.methods.linear_symbolic.one_step_controller`,
+{func}`~ddma.methods.linear_symbolic.disturbance_box`); comparison method
 `ddma.linear_symbolic.safety` (task `invariant_set`, model track); reproduction
 `reproductions/sicon2009_pola.py`; tests `tests/test_linear_symbolic.py`.
 
@@ -66,7 +66,7 @@ size does not enter (5.5): it only decides how many disturbance labels there are
 - Safety: the maximal safety controller on the lattice points whose relation ball lies in the
   safe set, refined statically, keeps the concrete system safe from every related state
   [elementary]. One-step targets (the source's Sec. 6 problem):
-  {func}`~ddma.linear_symbolic.one_step_controller`.
+  {func}`~ddma.methods.linear_symbolic.one_step_controller`.
 
 ## Guarantee
 
@@ -130,7 +130,7 @@ models above.
 - Other goals on the lattice model. The model offers the shared finite contract
   (`LinearSymbolicModel.finite_transitions()`: successors are the union over disturbance
   labels), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.omega_synthesis.product_game` (with lattice-point labels the caller gives) already
+  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
   run on it at the symbolic level. A refined
   concrete controller with a guarantee exists only for safety and the one-step problem; the
   transfer of other goals is still to be written and sourced.

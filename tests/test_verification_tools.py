@@ -1,4 +1,4 @@
-"""CORA and JuliaReach as grid-free verifiers (ddma.reach_tools.tubes, comparison methods
+"""CORA and JuliaReach as grid-free verifiers (ddma.tools.reach.tubes, comparison methods
 ``ddma.reach_tools.cora.tube`` / ``.juliareach.tube``).
 
 Stand-in sessions answer the JSON protocol with tubes built from ddma's exact sampled range
@@ -16,7 +16,8 @@ import pytest
 
 from ddma.benchmarks.arch_linear import zoh
 from ddma.core import Box
-from ddma.reach_tools.tubes import (
+from ddma.methods.reachability import linear_output_range
+from ddma.tools.reach.tubes import (
     OutputTube,
     TubeError,
     cora_linear_tube,
@@ -25,7 +26,6 @@ from ddma.reach_tools.tubes import (
     parse_answer,
     tube_session,
 )
-from ddma.reachability import linear_output_range
 
 
 class ExactStandIn:
@@ -131,8 +131,8 @@ def test_feedthrough_is_added():
 
 def test_harness_skips_without_tools(monkeypatch):
     from ddma.comparison import run_method
-    from ddma.reach_tools import cora as cora_mod
-    from ddma.reach_tools import juliareach as jl_mod
+    from ddma.tools.reach import cora as cora_mod
+    from ddma.tools.reach import juliareach as jl_mod
 
     monkeypatch.setattr(jl_mod, "_julia", lambda: None)
     monkeypatch.setattr(cora_mod, "_AVAILABLE", [None])
@@ -199,7 +199,7 @@ REQUIRE = os.environ.get("DDMA_REQUIRE_TOOLS") == "1"
 def test_real_juliareach_scalar():
     """x' = -x + u from [0, 1] with u(t) in [0, 1]: every output stays in [0, 1] and the
     tube at t = 1 holds the range [e^-1 * 0, 1] of the extreme runs."""
-    from ddma.reach_tools import juliareach_available
+    from ddma.tools.reach import juliareach_available
 
     if not juliareach_available():
         if REQUIRE:

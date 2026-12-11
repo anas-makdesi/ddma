@@ -4,7 +4,7 @@
 Secs. 3.1-3.1.2 (Def. 8, Props. 7, 10, 11, eqs. (3.3)-(3.5), (3.10)-(3.11),
 (3.24)-(3.27)), read at the source (the thesis PDF) on 2026-12-08; TAC 2024
 (`makdesi2024datadriven`), Sec. III-C, Prop. 8 for the two-matrix form. **Code:**
-{mod}`ddma.jacobian_image` (MATLAB `ddma.jacobian_box`,
+{mod}`ddma.methods.jacobian_image` (MATLAB `ddma.jacobian_box`,
 `ddma.build_jacobian_bound_abstraction`); comparison methods
 `ddma.jacobian_image.points`, `ddma.jacobian_image.lp` (model task),
 `ddma.jacobian_image.safety` (invariant-set task) and `ddma.jacobian_image.reach`
@@ -67,7 +67,7 @@ $\{(s, f(s)) : s \in S\}$ with noise set $D = \{0\}$ (Prop. 10 states it for any
 adding $W$ is a Minkowski sum [elementary]. The values hold up to floating-point rounding:
 ddma widens them outward by a relative $10^{-12}$, which covers rounding in the
 evaluations but is not interval arithmetic.
-{meth}`JacobianBoundImage.box_image <ddma.jacobian_image.JacobianBoundImage.box_image>`
+{meth}`JacobianBoundImage.box_image <ddma.methods.jacobian_image.JacobianBoundImage.box_image>`
 evaluates it.
 
 - `points_per_axis` chooses $S$: a uniform grid of $r$ points per non-degenerate axis, ends
@@ -79,7 +79,7 @@ evaluates it.
   $r$ is the same theorem for another data set.
 - `final="lp"` (eqs. (3.24)-(3.25)): the exact $\max_{z}\min_{v}$ of the $2^d$ vertex
   cones, which are affine on the box (the sign of $z_j - v_j$ is fixed there). One small
-  linear program per output, bound and box ({func}`ddma._box_lp.max_min_affine`, certified
+  linear program per output, bound and box ({func}`ddma.numerics._box_lp.max_min_affine`, certified
   through the dual), capped by the point bound. Never looser than the vertex bound.
 
 **Relation to other bounds** (each [elementary], checked in `tests/test_jacobian_image.py`):
@@ -107,8 +107,8 @@ evaluates it.
 
 ## Abstraction and relation
 
-{func}`ddma.jacobian_image.build_jacobian_bound_abstraction` calls
-{func}`ddma.symbolic.build_box_abstraction`: for each cell $q$ of a grid on $X$ and each
+{func}`ddma.methods.jacobian_image.build_jacobian_bound_abstraction` calls
+{func}`ddma.methods.symbolic.build_box_abstraction`: for each cell $q$ of a grid on $X$ and each
 input point $u$, the box above; the successors are the closed cells meeting it; a pair
 whose box leaves $X$ is disabled. With each state related to the cell that locates it,
 this is a feedback refinement relation from the concrete system to the abstraction
@@ -116,7 +116,7 @@ this is a feedback refinement relation from the concrete system to the abstracti
 [elementary], as for the other two parents. `cells_may_leave_X=True` accepts a grid whose
 box contains $X$ (a centred grid, as in the vehicle reach-avoid entries), when the Jacobian
 bounds hold on all its cells. Controllers of the abstraction refine through the quantizer
-(Reissig et al. 2017, Thm. VI.3); {func}`ddma.jacobian_image.safety_controller` computes
+(Reissig et al. 2017, Thm. VI.3); {func}`ddma.methods.jacobian_image.safety_controller` computes
 the maximal safety controller (Tabuada 2009, Thm. 6.6), {func}`ddma.reach_avoid` the
 reach-avoid one (Thm. 6.10).
 
@@ -124,7 +124,7 @@ reach-avoid one (Thm. 6.10).
 
 Deterministic (confidence 1), conditional on the assumption `jacobian_bounds` (the bounds
 and $W$ hold on the boxes used). Claims: {class}`~ddma.core.ModelContainment` for
-{class}`~ddma.jacobian_image.JacobianBoundImage` (every value of $f + W$ on a box lies in
+{class}`~ddma.methods.jacobian_image.JacobianBoundImage` (every value of $f + W$ on a box lies in
 its image), {class}`~ddma.core.RelationHolds` (feedback refinement) for the abstraction,
 {class}`~ddma.core.SpecificationSatisfied` for controllers. No new results are used
 (theory register: none); the statements marked [elementary] are one-line arguments.

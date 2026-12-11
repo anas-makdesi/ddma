@@ -16,13 +16,7 @@ import dataclasses
 
 import numpy as np
 
-from ..core import (
-    Box,
-    Citation,
-    Guarantee,
-    SpecificationSatisfied,
-    UnionSet,
-)
+from ..core import Box, Citation, Guarantee, SpecificationSatisfied, UnionSet
 from . import _tasks  # noqa: F401  (the reach_avoid task must exist first)
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
@@ -37,7 +31,7 @@ REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed 
 
 
 class FlowBoundController:
-    """Reach-avoid controller of a :class:`ddma.symbolic.GridAbstraction` (wraps a
+    """Reach-avoid controller of a :class:`ddma.methods.symbolic.GridAbstraction` (wraps a
     :class:`ddma.Controller`)."""
 
     def __init__(self, ctrl):
@@ -110,14 +104,14 @@ def _needs_flow_and_boxes(view):
 def build_flow_bound_abstraction(
     step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False, system=None
 ):
-    """:func:`ddma.symbolic.build_abstraction` with the growth bound of the harness's
+    """:func:`ddma.methods.symbolic.build_abstraction` with the growth bound of the harness's
     knowledge: ``growth_bound(r, u)`` (componentwise, per input; e.g. Thm. VIII.5 of
     [reissig2017feedback]) if given, else the scalar
-    :func:`ddma.symbolic.flow_bound_growth` of ``flow``. The cell centres' successors use
+    :func:`ddma.methods.symbolic.flow_bound_growth` of ``flow``. The cell centres' successors use
     the disturbance ``w_center``. The result has ``componentwise`` and ``flow`` set.
     ``system``: the concrete (sampled) system record, kept for ``as_abstraction``."""
     from ..core import Assumption
-    from ..symbolic import build_abstraction, flow_bound_growth
+    from ..methods.symbolic import build_abstraction, flow_bound_growth
 
     if growth_bound is None:
         beta = flow_bound_growth(flow.L_x, flow.L_w, flow.w_bar)
@@ -171,9 +165,9 @@ def build_flow_bound_abstraction(
 
 
 def reach_partition(X, cells, centred=False):
-    """:func:`ddma.symbolic.grid_partition` (the uniform state grid of the reach-avoid
+    """:func:`ddma.methods.symbolic.grid_partition` (the uniform state grid of the reach-avoid
     methods)."""
-    from ..symbolic import grid_partition
+    from ..methods.symbolic import grid_partition
 
     return grid_partition(X, cells, centred)
 
@@ -257,16 +251,16 @@ COMPLEXITY = Complexity(
         "grid": "options['grid']: 'aligned' (default, cells tile X) or 'centred' (cell "
         "centres on both ends of each axis, as Reissig et al. 2017, Sec. IX-A)",
     },
-    description="Reissig, Weber, Rungger 2017 on the model track (ddma.symbolic): grid "
+    description="Reissig, Weber, Rungger 2017 on the model track (ddma.methods.symbolic): grid "
     "abstraction from the true sampled system and a growth bound (Thm. VIII.5 or another "
     "componentwise one if known, else from flow bounds), reach-avoid fixed point",
     access="model",
     complexity=COMPLEXITY,
-    # 2: growth bound from ddma.symbolic (Thm. VIII.5 widened by 1e-9; PR 67)
+    # 2: growth bound from ddma.methods.symbolic (Thm. VIII.5 widened by 1e-9; PR 67)
     version="2",
 )
 def _flow_bound_reach(view, ctx):
-    from ..synthesis import reach_avoid
+    from ..synthesis.controllers import reach_avoid
 
     F = knowledge(view).flow
     X = view.sets["X"]

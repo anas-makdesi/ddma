@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from ddma import BoundedDerivativeModel, GrowthMap, RectangularPartition
-from ddma._bd_components import GrowthComponent
-from ddma.partitioned import compiled_backend_available
+from ddma.methods._bd_components import GrowthComponent
+from ddma.methods.partitioned import compiled_backend_available
 
 pytestmark = pytest.mark.skipif(
     not compiled_backend_available(), reason="compiled kernel not installed"

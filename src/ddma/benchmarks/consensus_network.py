@@ -14,7 +14,7 @@ with :math:`L` the Laplacian (6.1) of the complete graph on :math:`n = 9` nodes
 :math:`C_{13} = [0\\ 0\\ 1]`). The network is three subsystems
 :math:`\\Sigma_i = (0_3, I_3, C_{1i}, I_3, I_3)` (:math:`\\dot x_i = w_i + u_i`,
 :math:`y_{1i} = C_{1i}x_i`, :math:`y_{2i} = x_i`) coupled by :math:`M = -L`; ``setup``
-holds this decomposition for the compositional methods (:mod:`ddma.compositional`).
+holds this decomposition for the compositional methods (:mod:`ddma.methods.compositional`).
 
 The source synthesises a controller (SCOTS) for the three-dimensional abstraction with the
 LTL specification (6.4): stay in :math:`S = [0, 10]^3`, avoid :math:`O_1, \\dots, O_5`, visit

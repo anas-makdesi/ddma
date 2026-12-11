@@ -1,4 +1,5 @@
-"""Tests of ddma.reduction (balanced truncation with peak error bounds, Tran et al. 2017)."""
+"""Tests of ddma.methods.reduction (balanced truncation with peak error bounds, Tran et al.
+2017)."""
 
 import importlib
 import sys
@@ -16,7 +17,7 @@ from ddma.core import (
     LinearSystem,
     Precision,
 )
-from ddma.reduction import (
+from ddma.methods.reduction import (
     balanced_truncation,
     hankel_singular_values,
     peak_error_bound,
@@ -185,7 +186,7 @@ def test_exact_sum_bound_is_sound_and_tight(seed):
 
 def _exact_sum_stepwise(bt, X0, U, rtol=1e-9, max_steps=1_000_000):
     """The exact-sum loop one step at a time (the form before steps were batched)."""
-    from ddma.reduction import _decay
+    from ddma.methods.reduction import _decay
 
     c, r = bt.concrete, bt.reduced
     A, Ar = c.A, r.A
@@ -365,7 +366,7 @@ def test_reproduction_simulation_e2_is_exceeded(repro):
 
 def test_as_abstraction_enforces_r0030_hypotheses():
     """Inputs restricted to U, initial sets X0 and W^T X0, unbounded state space."""
-    from ddma.reduction import BoxImage
+    from ddma.methods.reduction import BoxImage
 
     sysm = _dt_system(6)
     bt = balanced_truncation(sysm, 4)

@@ -36,7 +36,7 @@ the box is wider in those four components (``setup["sigma_reading"]``).
 
 The initial set ``X0`` is the region of interest. The controller reads the initial state;
 whether it measures the state afterwards is up to the method (the reduced-model controllers
-of :mod:`ddma.reduced_control` do not).
+of :mod:`ddma.methods.reduced_control` do not).
 """
 
 from __future__ import annotations

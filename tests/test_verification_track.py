@@ -11,7 +11,7 @@ from ddma import comparison as cmp
 from ddma.benchmarks import Specification
 from ddma.benchmarks.arch_linear import zoh
 from ddma.core import Box, DiscreteTime, LinearSystem
-from ddma.reachability import OutputRange, linear_output_range
+from ddma.methods.reachability import OutputRange, linear_output_range
 
 pytest.importorskip("scipy")
 
@@ -20,7 +20,7 @@ from ddma.comparison._verification import (  # noqa: E402
     exact_range,
     horizon_steps,
 )
-from ddma.reduction import balanced_truncation, error_range  # noqa: E402
+from ddma.methods.reduction import balanced_truncation, error_range  # noqa: E402
 
 ARCH = ["building_bds01", "building_bdu01", "iss_iss01", "iss_isu01"]
 

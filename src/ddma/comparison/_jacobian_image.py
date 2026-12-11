@@ -4,7 +4,7 @@ comparison harness.
 The model-based parent of Anas Makdesi's data-driven bounded-derivative methods: the true
 map evaluated at r^n points of every cell (budget option ``points_per_axis``, default 3 per
 axis: vertices, edge midpoints and centre), then the growth cones of the thesis (Sec.
-3.1.2) with the entry's Jacobian bounds (:mod:`ddma.jacobian_image`).
+3.1.2) with the entry's Jacobian bounds (:mod:`ddma.methods.jacobian_image`).
 
 - ``ddma.jacobian_image.points`` / ``ddma.jacobian_image.lp`` (``model`` task, static
   maps): bounds of the map on every cell of the grid on Z from the cones of r^n points per
@@ -35,7 +35,7 @@ _FINAL_LOC = {
 
 
 def _image(k, f, n_out, final, origin, ctx, default_points=3):
-    from ..jacobian_image import JacobianBoundImage
+    from ..methods.jacobian_image import JacobianBoundImage
 
     n = n_out
     return JacobianBoundImage(
@@ -197,7 +197,7 @@ SAFETY_COMPLEXITY = Complexity(
             "(r = points_per_axis, default 3)",
             None,
             "derived: the point bound (3.10)-(3.11) per cell and input point; gridded "
-            "successors as in ddma.symbolic.build_box_abstraction, O(n_x) index arithmetic "
+            "successors as in ddma.methods.symbolic.build_box_abstraction, O(n_x) index arithmetic "
             "per box on a uniform grid",
         ),
         ComplexityStep(
@@ -228,7 +228,7 @@ SAFETY_COMPLEXITY = Complexity(
         "points",
     },
     description="bounded-derivative abstraction of the KNOWN system (thesis Ch. 3, model "
-    "track; ddma.jacobian_image): box images from the growth cones of exact values at r^n "
+    "track; ddma.methods.jacobian_image): box images from the growth cones of exact values at r^n "
     "points of every cell (options points_per_axis, default 3) with the entry's state "
     "Jacobian bounds (any sign), grid abstraction, maximal safety controller",
     access="model",
@@ -236,7 +236,7 @@ SAFETY_COMPLEXITY = Complexity(
     version="2",
 )
 def _jacobian_safety(view, ctx):
-    from ..jacobian_image import build_jacobian_bound_abstraction, safety_controller
+    from ..methods.jacobian_image import build_jacobian_bound_abstraction, safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -342,7 +342,7 @@ def _reach_applies(view):
     version="2",
 )
 def _jacobian_reach(view, ctx):
-    from ..jacobian_image import build_jacobian_bound_abstraction
+    from ..methods.jacobian_image import build_jacobian_bound_abstraction
     from ._reach_growth import GridReachController, _metrics, _solve
     from ._reach_methods import reach_grid
 

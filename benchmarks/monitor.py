@@ -32,8 +32,8 @@ import numpy as np
 import ddma
 from ddma import AssumptionMonitor, PartitionedSimulatingMap, RectangularPartition, check_data
 from ddma import _monitor_kernels as npk
+from ddma.methods.partitioned import _core
 from ddma.monitor import slopes_from_signs
-from ddma.partitioned import _core
 
 T, M, F0, F1, F2 = 0.5, 1370.0, 51.0, 1.2567, 0.4342
 W = 0.05

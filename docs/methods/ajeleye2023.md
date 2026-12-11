@@ -3,7 +3,7 @@
 **Source:** `ajeleye2023datadriven` (IEEE Control Systems Letters 7, 2023,
 pp. 3453-3458), read at the source on 2026-12-07. Built on growth-bound abstractions and
 feedback refinement relations `reissig2017feedback` and optimised grids
-`weber2017optimized`. **Code:** {mod}`ddma.growth_bound`; reproduction
+`weber2017optimized`. **Code:** {mod}`ddma.methods.growth_bound`; reproduction
 `reproductions/lcss2023_ajeleye.py` (roadmap M2.1).
 
 ## System class
@@ -103,12 +103,12 @@ this flag (`unique`); the reproduction also counts the pairs that meet Thm. 3's 
 condition. The grid does not touch soundness: on any grid the abstraction has the guarantee
 above.
 
-In ddma: {func}`~ddma.growth_bound.grid_coefficients` (the $(A, p)$ of each $E_j$),
-{func}`~ddma.growth_bound.optimal_grid` (solves (16) with the solver of
-{func}`ddma.cell_shape.optimal_cell_widths`, optional width bounds; reports whether Thm. 3's
-condition holds) and {func}`~ddma.growth_bound.optimise_grid` (the paper's procedure: fit on
+In ddma: {func}`~ddma.methods.growth_bound.grid_coefficients` (the $(A, p)$ of each $E_j$),
+{func}`~ddma.methods.growth_bound.optimal_grid` (solves (16) with the solver of
+{func}`ddma.methods.cell_shape.optimal_cell_widths`, optional width bounds; reports whether Thm. 3's
+condition holds) and {func}`~ddma.methods.growth_bound.optimise_grid` (the paper's procedure: fit on
 the initial grid, optimise, optionally round to whole cell counts with
-{func}`ddma.cell_shape.cells_for_widths`). **ddma's addition (new):** `pairs=m` fits only
+{func}`ddma.methods.cell_shape.cells_for_widths`). **ddma's addition (new):** `pairs=m` fits only
 $m$ randomly drawn pairs and minimises the scaled sum over them, because each pair costs
 $n$ linear programs with $N(N+1)/2$ constraints (about 10 s per pair at $N = 1331$ here, so
 the case study's $11 \times 11 \times 7042 \approx 8.5 \cdot 10^5$ initial cells times 49
@@ -136,7 +136,7 @@ $\prod_i \lceil 2\chi_i(r)/\eta_i \rceil$ and at most $\prod_i (\lceil 2\chi_i(r
 their expected number is what the grid optimisation minimises. In the case study $N = 1331 = 11^3$.
 
 **Solver.** Each row program has only $n_x$ unknowns, so ddma solves it with its own
-simplex method for such small programs (`ddma._small_lp`, C++ kernel or NumPy with identical results; the
+simplex method for such small programs (`ddma.numerics._small_lp`, C++ kernel or NumPy with identical results; the
 primal simplex on the dual program, whose basis is $n_x \times n_x$; textbook method,
 `bertsimas1997introduction`, Secs. 3.2-3.4, 4.3), not with a general solver: each step costs
 $O(N^2 n_x / 2)$, and a general solver's start-up dominated the run before (HiGHS: 1.8 ms
@@ -320,9 +320,9 @@ Problems found in the source; each is also logged in the project's literature er
 ## MATLAB
 
 The same method is in MATLAB (`ddma.lipschitz_bounds`, `ddma.subcell_points`,
-`ddma.bias_term`, `ddma.fit_growth_matrix`, `ddma.growth_bound`,
+`ddma.bias_term`, `ddma.fit_growth_matrix`, `ddma.methods.growth_bound`,
 `ddma.build_growth_bound_abstraction`, with both bias terms and the corrected one as the
-default). The abstraction struct has the fields of `ddma.abstraction`, so `ddma.safety` and
+default). The abstraction struct has the fields of `ddma.methods.data_abstraction`, so `ddma.safety` and
 `ddma.reach_avoid` take it. `matlab/tests/run_growth_bound_tests.m` checks the sub-cell
 points, bias terms, optimal values of the fitted matrices, reach boxes and transitions
 against Python on a deterministic simulator (the matrices themselves are compared through
@@ -337,7 +337,7 @@ chooses (`view.simulate`; the sub-cell points are random, so the paper-bias meth
 labelled *new, unproven* there too), with disturbances drawn by the harness, and needs the flow
 bounds $L_x$, $L_w$, $\bar w$ as prior knowledge of the entry. It builds the abstraction
 on a uniform grid with the centres of the input grid as abstract inputs, then the maximal
-safety controller ({func}`ddma.growth_bound.safety_controller`: the greatest fixed point of
+safety controller ({func}`ddma.methods.growth_bound.safety_controller`: the greatest fixed point of
 the safety operator, Tabuada 2009, Thm. 6.6, refined through the cells by Reissig et al.
 2017, Thm. VI.3; the abstract specification "stay in cells inside the safe set" is
 associated with the concrete one [elementary]). Continuous-time entries are compared through

@@ -2,7 +2,7 @@
 Automatica 43(8), 2007 (read as the preprint in Anas's Zotero; section numbers of the
 preprint), and the continuous examples of Girard and Pappas, "Approximation metrics for
 discrete and continuous systems", IEEE TAC 52(5), 2007 (preprint numbering), recomputed
-with ``ddma.approximate_bisimulation``.
+with ``ddma.methods.approximate_bisimulation``.
 
 1. **Example 3.4** (Automatica). The bisimulation function
    V = sqrt((z1 - x)^2 + (z2 - z3 - x)^2) is checked (rate 0: (4.5)-(4.7) of Thm. 4.2;
@@ -41,15 +41,15 @@ import sys
 
 import numpy as np
 
-from ddma.approximate_bisimulation import (
+from ddma.core import Box, ContinuousTime, LinearSystem
+from ddma.methods.approximate_bisimulation import (
     approximate_bisimulation,
     bisimulation_function,
     initial_precision,
     projection_bisimulation,
     spectral_projection,
 )
-from ddma.certificates import QuadraticCertificate, sdp_available
-from ddma.core import Box, ContinuousTime, LinearSystem
+from ddma.numerics.certificates import QuadraticCertificate, sdp_available
 
 
 def _free(n):
@@ -91,7 +91,7 @@ def example_3_4():
     bf = bisimulation_function(
         s1, s2, certificate=QuadraticCertificate(M, 0.0, "continuous", "given", (0.0, 0.0))
     )
-    from ddma.approximate_bisimulation import _box, _min_point_box, _mnorm, _vertices
+    from ddma.methods.approximate_bisimulation import _box, _min_point_box, _mnorm, _vertices
 
     L = bf.certificate.factor()
     X1, X2 = _box(s1.initial, "X1"), _box(s2.initial, "X2")

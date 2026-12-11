@@ -1,5 +1,5 @@
 """Girard and Pappas, "Hierarchical control system design using approximate simulation",
-Automatica 45(2), 566-571, 2009, Sec. 5, recomputed with ``ddma.hierarchical_control``.
+Automatica 45(2), 566-571, 2009, Sec. 5, recomputed with ``ddma.methods.hierarchical_control``.
 
 1. **Abstraction (Sec. 5).** For the planar robot y''' = u (k = 2, r = 3) the abstraction
    map P^T = [I 0 0] gives, by Thm. 4, F = 0, Q = 0, H = I and G = [Pi B, Pi A D] whose image
@@ -36,9 +36,9 @@ import sys
 
 import numpy as np
 
-from ddma.certificates import sdp_available
 from ddma.core import Box, ContinuousTime, LinearSystem
-from ddma.hierarchical_control import abstract_system, simulate, simulation_function
+from ddma.methods.hierarchical_control import abstract_system, simulate, simulation_function
+from ddma.numerics.certificates import sdp_available
 
 PAPER_K = np.array([[-52.0, -52.3, -13.3]])  # (17) as printed: gains on y - w, y', y''
 #: (17) with the gains on y - w and y'' swapped: the reading that reproduces Fig. 3

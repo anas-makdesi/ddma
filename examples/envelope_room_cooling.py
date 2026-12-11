@@ -21,7 +21,7 @@ import time
 import numpy as np
 
 from ddma import PartitionedSimulatingMap, RectangularPartition, SymbolicAbstraction, safety
-from ddma.invariance import monotone_envelope
+from ddma.methods.invariance import monotone_envelope
 
 T_LO, T_HI, T_MAX = 16.0, 32.0, 26.0
 T_OUT, T_SUPPLY, TS, W_HI = 34.0, 14.0, 0.25, 0.15

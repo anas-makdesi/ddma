@@ -350,7 +350,7 @@ time, when a reproduction needs them.
 | M3.3 | **Alanwar, Koch, Allgöwer, Johansson (TAC 2023)**: matrix-zonotope sets of consistent models and data-driven reachability, linear part first, then the Lipschitz and polynomial parts. | Paper results reproduced; one-step version compared with ddma's abstractions on the linear benchmarks. | planned |
 | M3.4 | **Tabuada, Pappas (TAC 2006)**: finite bisimulation quotients of controllable linear systems. Wave 5, #23. | Paper results reproduced; compared with M2.11 on linear benchmarks. | planned |
 | M3.5 | **Kloetzer, Belta (TAC 2008)**: polytopic partitions and control to facets for affine systems. Wave 5, #24. | Paper results reproduced; relation stated from the full text. | planned |
-| M3.6 | **Yordanov et al. (TAC 2012)**: temporal-logic control of piecewise-affine systems through a control transition system with robust and stuttering inputs (no state refinement: the book version, Ch. 9, keeps the regions fixed). Wave 5, #25. | Paper results reproduced; relation stated from the full text. | done [#123](https://github.com/anas-makdesi/ddma/pull/123) (`ddma.pwa_control`, R-0048; Ex. 9.2 and the toggle counts not reproduced, see docs/REPRODUCTION.md) |
+| M3.6 | **Yordanov et al. (TAC 2012)**: temporal-logic control of piecewise-affine systems through a control transition system with robust and stuttering inputs (no state refinement: the book version, Ch. 9, keeps the regions fixed). Wave 5, #25. | Paper results reproduced; relation stated from the full text. | done [#123](https://github.com/anas-makdesi/ddma/pull/123) (`ddma.methods.pwa_control`, R-0048; Ex. 9.2 and the toggle counts not reproduced, see docs/REPRODUCTION.md) |
 
 ## M4: Stochastic systems and interval MDPs
 

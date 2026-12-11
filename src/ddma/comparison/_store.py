@@ -61,6 +61,8 @@ from typing import Any
 
 import numpy as np
 
+from .._moved import new_module, old_paths
+
 #: Format of a store entry; raised when the layout changes incompatibly.
 STORE_FORMAT = 1
 
@@ -352,11 +354,24 @@ def _digest(obj) -> str:
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 
 
+class _Unpickler(pickle.Unpickler):
+    """Reads pickles written before modules moved (core change 7) with the new paths."""
+
+    def find_class(self, module, name):
+        return super().find_class(new_module(module), name)
+
+
+def _load_pickle(f):
+    """``pickle.load`` that maps moved module paths (:mod:`ddma._moved`)."""
+    return _Unpickler(f).load()
+
+
 def _stable_repr(obj) -> str:
     """repr without memory addresses (functions, objects without a repr), arrays in
     full."""
     with np.printoptions(threshold=sys.maxsize, precision=17):
-        return _ADDRESS.sub("", repr(obj))
+        # module paths as before the layout change (core change 7), so keys stay valid
+        return old_paths(_ADDRESS.sub("", repr(obj)))
 
 
 def _plain_options(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -582,7 +597,7 @@ class StoredRun:
         p = self.path / "run.pkl"
         if p.exists():
             with open(p, "rb") as f:
-                state = pickle.load(f)
+                state = _load_pickle(f)
         else:  # imported score file: rebuild what the JSON holds
             state = _state_from_json(self.info["run"])
         when = self.info.get("created", "")[:16].replace("T", " ")
@@ -606,7 +621,7 @@ class StoredRun:
         if not p.exists():
             return None
         with gzip.open(p, "rb") as f:
-            return pickle.load(f)
+            return _load_pickle(f)
 
     def portable(self, codec: str | None = None):
         """``(arrays, meta)`` of a portable form (the first one kept, or ``codec``), or

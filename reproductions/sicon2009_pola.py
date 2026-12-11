@@ -1,6 +1,6 @@
 """Pola and Tabuada, "Symbolic models for nonlinear control systems: alternating approximate
 bisimulations", SIAM J. Control Optim. 48(2), 719-733, 2009 (arXiv:0707.4205), Sec. 5-6,
-recomputed with ``ddma.linear_symbolic``.
+recomputed with ``ddma.methods.linear_symbolic``.
 
 The paper's example (Sec. 6) is a DC motor x' = A x + B u + G v with
 A = [[-R/L, -kb km/L], [1/J, -kf/J]], B = (km/L, 0)', G = (0, 1/J)', R = 2, L = 0.5,
@@ -30,7 +30,7 @@ import numpy as np
 from scipy.linalg import expm
 
 from ddma.core import Box
-from ddma.linear_symbolic import build_linear_symbolic_model, one_step_controller
+from ddma.methods.linear_symbolic import build_linear_symbolic_model, one_step_controller
 
 R_, L_, KB, KM, KF, J_ = 2.0, 0.5, 0.1, 0.1, 0.2, 0.4
 A = np.array([[-R_ / L_, -KB * KM / L_], [1 / J_, -KF / J_]])

@@ -1,5 +1,6 @@
 """Periodic grid abstractions (Reissig et al. 2017, Thm. VIII.7) and the generalized Büchi
-game (``ddma.synthesis.generalized_buchi``), including the patrol problem of Sec. IX-A."""
+game (``ddma.synthesis.controllers.generalized_buchi``), including the patrol problem of Sec.
+IX-A."""
 
 from __future__ import annotations
 
@@ -11,14 +12,14 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, read_hoa
-from ddma.omega_synthesis import synthesize_omega
-from ddma.symbolic import (
+from ddma.methods.symbolic import (
     LipschitzGrowthBound,
     build_abstraction,
     build_box_abstraction,
     grid_partition,
 )
-from ddma.synthesis import generalized_buchi, reach_avoid, safety
+from ddma.synthesis.controllers import generalized_buchi, reach_avoid, safety
+from ddma.synthesis.omega import synthesize_omega
 
 ROOT = Path(__file__).resolve().parents[1]
 P = 2 * np.pi
@@ -275,7 +276,7 @@ def _vehicle_small():
 
 def test_generalized_buchi_matches_the_product_game():
     """Same winning cells as the product with a deterministic Büchi automaton
-    (ddma.omega_synthesis), on a periodic vehicle abstraction; and as two nested calls of
+    (ddma.synthesis.omega), on a periodic vehicle abstraction; and as two nested calls of
     the public reach-avoid and safety solvers."""
     a = _vehicle_small()
     inf = np.inf

@@ -1,4 +1,4 @@
-"""Tests of ddma.compositional (Zamani and Arcak 2018) and its harness method."""
+"""Tests of ddma.methods.compositional (Zamani and Arcak 2018) and its harness method."""
 
 import importlib
 import sys
@@ -10,8 +10,7 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.benchmarks import consensus_network as cn  # noqa: E402
-from ddma.certificates import CertificateError  # noqa: E402
-from ddma.compositional import (  # noqa: E402
+from ddma.methods.compositional import (  # noqa: E402
     LinearSubsystem,
     abstract_coupling,
     abstract_subsystem,
@@ -20,6 +19,7 @@ from ddma.compositional import (  # noqa: E402
     simulate,
     storage_function,
 )
+from ddma.numerics.certificates import CertificateError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,7 +140,7 @@ def test_compose_requires_positive_mu_and_the_conditions():
 @pytest.mark.filterwarnings("ignore:Solution may be inaccurate")
 def test_compose_finds_weights_by_sdp():
     pytest.importorskip("cvxpy")
-    from ddma.certificates import sdp_available
+    from ddma.numerics.certificates import sdp_available
 
     if not sdp_available():
         pytest.skip("no SDP solver")
@@ -238,7 +238,7 @@ def test_controller_checks_the_deviation_only_at_the_start():
 def test_abstract_coupling_rejects_a_small_non_solution():
     """A non-equitable coupling scaled down is still rejected (residual against the
     right-hand side, review finding)."""
-    import ddma.compositional as co
+    import ddma.methods.compositional as co
 
     pairs = _section6()
     M = -cn.laplacian()

@@ -95,9 +95,9 @@ DT_COMPLEXITY = Complexity(
     version="1",
 )
 def _dt_mixed_monotone(view, ctx):
-    from ..interval_reachability import JacobianBounds, MixedMonotoneReachability
-    from ..mixed_monotone import safety_controller
-    from ..oracles import build_oracle_abstraction
+    from ..core.oracles import build_oracle_abstraction
+    from ..methods.interval_reachability import JacobianBounds, MixedMonotoneReachability
+    from ..methods.mixed_monotone import safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -203,8 +203,8 @@ def _vehicle_local_bounds(G, w_lo, w_hi, tau):
     over the period, [x3_lo + tau min(0, omega + w3_lo), x3_hi + tau max(0, omega + w3_hi)]
     with omega = u1 tan(u2) [elementary: x3' = omega + w3 does not depend on the state; the
     same local bounds as the marine vessel of the book's Sec. 10.2]."""
-    from ..interval import Interval
-    from ..interval_reachability import JacobianBounds
+    from ..methods.interval_reachability import JacobianBounds
+    from ..numerics.interval import Interval
 
     def bounds(lo, hi, u):
         k = lo.shape[0]
@@ -251,9 +251,9 @@ def _ct_local_applies(view):
 
 
 def _run_ct(view, ctx, local: bool):
-    from ..interval_reachability import JacobianBounds, MixedMonotoneReachability
-    from ..oracles import build_oracle_abstraction
-    from ..synthesis import reach_avoid
+    from ..core.oracles import build_oracle_abstraction
+    from ..methods.interval_reachability import JacobianBounds, MixedMonotoneReachability
+    from ..synthesis.controllers import reach_avoid
     from ._reach_methods import (
         FlowBoundController,
         _avoid_boxes,

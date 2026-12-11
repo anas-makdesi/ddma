@@ -38,7 +38,7 @@ ZPMT = "zamani2012symbolic"
 def _model(view, ctx):
     """The symbolic model of a run (shared grid of the task)."""
     from ..core import Box
-    from ..forward_complete import build_symbolic_model
+    from ..methods.forward_complete import build_symbolic_model
 
     Xp, inputs, _ = reach_grid(view, ctx)
     k = knowledge(view)

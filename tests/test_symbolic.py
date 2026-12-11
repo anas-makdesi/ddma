@@ -7,7 +7,7 @@ import pytest
 from ddma import reach_avoid
 from ddma.benchmarks import vehicle_maze as vm
 from ddma.core import Box, Relation
-from ddma.symbolic import (
+from ddma.methods.symbolic import (
     GridAbstraction,
     LipschitzGrowthBound,
     build_abstraction,

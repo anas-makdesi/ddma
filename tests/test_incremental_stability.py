@@ -1,4 +1,5 @@
-"""Tests of ddma.incremental_stability (Pola-Girard-Tabuada 2008; Tabuada 2009 Thm. 11.26)."""
+"""Tests of ddma.methods.incremental_stability (Pola-Girard-Tabuada 2008; Tabuada 2009 Thm.
+11.26)."""
 
 from __future__ import annotations
 
@@ -9,14 +10,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma.certificates import sdp_available
 from ddma.core import Box
-from ddma.incremental_stability import (
+from ddma.methods.incremental_stability import (
     build_symbolic_model,
     incremental_certificate,
     interval_vertices,
     safety_controller,
 )
+from ddma.numerics.certificates import sdp_available
 
 ROOT = Path(__file__).resolve().parent.parent
 needs_sdp = pytest.mark.skipif(not sdp_available(), reason="needs CVXPY with an SDP solver")
@@ -218,7 +219,7 @@ def test_model_is_a_finite_contract_and_supports_reach():
 def test_maximum_norm_constants():
     """alpha_lo, alpha_hi and the input gain in the maximum norm bound ||e||_P (and
     ||P^1/2 J e||) on the unit cube's boundary, checked on random points [elementary]."""
-    from ddma.incremental_stability import _alphas, _gain
+    from ddma.methods.incremental_stability import _alphas, _gain
 
     rng = np.random.default_rng(3)
     for n in (1, 2, 3, 4):

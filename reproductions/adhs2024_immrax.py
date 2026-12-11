@@ -1,6 +1,7 @@
 """Harapanahalli, Jafarpour and Coogan, ADHS 2024, "immrax: A Parallelizable and Differentiable
 Toolbox for Interval Analysis and Mixed Monotone Reachability in JAX"
-([harapanahalli2024immrax]), recomputed with ``ddma.interval`` and ``ddma.embedding``.
+([harapanahalli2024immrax]), recomputed with ``ddma.numerics.interval`` and
+``ddma.methods.embedding``.
 
 1. **Example 8, Table 1.** Natural, Jacobian-based and mixed Jacobian-based inclusion
    functions (Props. 4, 5, 7; centre 0, permutation (1, 2)) of
@@ -46,7 +47,7 @@ import sys
 
 import numpy as np
 
-from ddma.embedding import (
+from ddma.methods.embedding import (
     EmbeddingSystem,
     LinearFeedbackInclusion,
     jacobian_inclusion,

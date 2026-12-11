@@ -232,7 +232,7 @@ def test_every_wrapper_maps_to_a_real_parameter():
 
 
 def test_component_aliases():
-    from ddma._bd_components import GrowthComponent, SignMatrixComponent, sign_patterns
+    from ddma.methods._bd_components import GrowthComponent, SignMatrixComponent, sign_patterns
 
     P = RectangularPartition.uniform([0, 0], [1, 1], [3, 3])
     for cls in (GrowthComponent, SignMatrixComponent):

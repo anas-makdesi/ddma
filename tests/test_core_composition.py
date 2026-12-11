@@ -231,9 +231,9 @@ def test_feedback_wiring_feeds_outputs_to_inputs():
 
 def test_network_agrees_with_zamani_arcak_interconnection():
     """The core network with w = M y_2 is the system of Zamani and Arcak 2018, Def. 4.1, as
-    ddma.compositional builds it."""
-    from ddma.compositional import LinearSubsystem
-    from ddma.compositional import interconnect as za_interconnect
+    ddma.methods.compositional builds it."""
+    from ddma.methods.compositional import LinearSubsystem
+    from ddma.methods.compositional import interconnect as za_interconnect
 
     rng = np.random.default_rng(3)
     subs = []

@@ -1,4 +1,5 @@
-"""Other estimators of derivative, Lipschitz and disturbance bounds (ddma.bound_estimators)."""
+"""Other estimators of derivative, Lipschitz and disturbance bounds
+(ddma.methods.bound_estimators)."""
 
 from math import comb
 
@@ -7,7 +8,7 @@ import pytest
 
 pytest.importorskip("scipy")
 
-from ddma import bound_estimators as be  # noqa: E402
+from ddma.methods import bound_estimators as be  # noqa: E402
 
 
 def _linear(K=400, noise=0.0, seed=0):
@@ -166,7 +167,7 @@ def test_cell_cone_boxes_contain_the_successors_for_true_bounds():
     from ddma.comparison import knowledge, sampled_entry
     from ddma.comparison._bound_estimators import cell_cone_abstraction
     from ddma.comparison._reach_methods import reach_partition
-    from ddma.growth_bound import growth_bound_samples
+    from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"))
     k = knowledge(b)

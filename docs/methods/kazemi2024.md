@@ -6,7 +6,7 @@ not be opened from here, so equation and theorem numbers are those of the prepri
 the scenario results of `mohajerinesfahani2015performance` and `campi2008exact`, growth-bound
 abstractions and feedback refinement relations `reissig2017feedback`, and Lipschitz
 estimation by extreme value theory `wood1996estimation`, `weng2018evaluating`.
-**Code:** {mod}`ddma.scenario_growth`; reproduction `reproductions/nahs2024_kazemi.py`
+**Code:** {mod}`ddma.methods.scenario_growth`; reproduction `reproductions/nahs2024_kazemi.py`
 (roadmap M2.3). This page covers Sec. IV (fixed grid, Alg. 1 and Alg. 2); the abstraction
 refinement of Sec. V is not implemented yet.
 
@@ -29,7 +29,7 @@ each cell centre.
   Eq. (15)): $\|\phi(x, u, w) - \phi(x', u, w')\|_\infty \le L_\phi \|(x, w) - (x', w')\|_\infty$
   on each cell. The paper *estimates* $L_\phi$ by extreme value theory (Sec. IV-C, Alg. 2:
   maxima of slope samples, a reverse Weibull fit, its location parameter;
-  {func}`~ddma.scenario_growth.estimate_flow_lipschitz`). An estimate has no formal bound, so
+  {func}`~ddma.methods.scenario_growth.estimate_flow_lipschitz`). An estimate has no formal bound, so
   ddma records it as an {class}`~ddma.core.Assumption` with `certified=False`, and the
   guarantee is then conditional (no overall confidence number). This is the point of the
   comparison "estimate a few bounds versus a probabilistic guarantee end to end" that ddma

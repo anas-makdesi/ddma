@@ -1,4 +1,4 @@
-"""ddma.interval_reachability and ddma.oracles: interval reachability methods of TIRA
+"""ddma.interval_reachability and ddma.core.oracles: interval reachability methods of TIRA
 (Meyer, Devonport, Arcak 2019; book 2021) as successor oracles."""
 
 import importlib
@@ -11,7 +11,8 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box  # noqa: E402
-from ddma.interval_reachability import (  # noqa: E402
+from ddma.core.oracles import SuccessorOracle, build_oracle_abstraction  # noqa: E402
+from ddma.methods.interval_reachability import (  # noqa: E402
     GrowthBoundReachability,
     JacobianBounds,
     MixedMonotoneReachability,
@@ -24,9 +25,8 @@ from ddma.interval_reachability import (  # noqa: E402
     sensitivity_bounds_interval,
     sensitivity_bounds_sampled,
 )
-from ddma.mixed_monotone import sign_stable_decomposition  # noqa: E402
-from ddma.oracles import SuccessorOracle, build_oracle_abstraction  # noqa: E402
-from ddma.symbolic import (  # noqa: E402
+from ddma.methods.mixed_monotone import sign_stable_decomposition  # noqa: E402
+from ddma.methods.symbolic import (  # noqa: E402
     LipschitzGrowthBound,
     build_box_abstraction,
     lipschitz_matrix,

@@ -10,7 +10,7 @@ import pytest
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box
-from ddma.mixed_monotone import (
+from ddma.methods.mixed_monotone import (
     DecompositionFunction,
     build_mixed_monotone_abstraction,
     is_stuttering,
@@ -18,7 +18,7 @@ from ddma.mixed_monotone import (
     signs_from_jacobian_bounds,
     stuttering_cells,
 )
-from ddma.symbolic import build_box_abstraction
+from ddma.methods.symbolic import build_box_abstraction
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -271,7 +271,7 @@ def test_centred_grids_are_refused():
 def test_images_touching_the_faces_of_x_stay_enabled():
     """code review 2026-12-08: x+ = x on [0, 1] keeps every pair and X is invariant."""
     D = sign_stable_decomposition(lambda x, u, w: x, np.eye(1))
-    from ddma.mixed_monotone import safety_controller
+    from ddma.methods.mixed_monotone import safety_controller
 
     a = build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [4])
     assert a.enabled.all()

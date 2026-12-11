@@ -91,7 +91,7 @@ measurement noise is refused, so the noise is not lost silently: model it with a
 The test `test_network_agrees_with_zamani_arcak_interconnection` checks that the core
 network with $w = M [h_{21}(x_1); \dots; h_{2N}(x_N)]$ (component outputs $H_i = h_{2i}$,
 their internal input carried on ddma's $w$) is the system that
-`ddma.compositional.interconnect` builds from Zamani and Arcak 2018, Def. 4.1.
+`ddma.methods.compositional.interconnect` builds from Zamani and Arcak 2018, Def. 4.1.
 
 ## What the records do not claim
 
@@ -113,8 +113,8 @@ method that abstracts a network component by component keeps its own guarantee.
 |---|---|---|
 | hybrid automata: mode in the state, guards, resets, invariants | a record whose state set is $\mathcal{M} \times X$ (a tuple-layout `ProductSet`); per-edge guard sets and reset maps; per-mode flows as systems. A finite abstraction numbers (mode, cell) pairs, which the finite contract already accepts | `tabuada2009verification`, Def. 7.3; Henzinger 1996 (`henzinger1996theory`) |
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
-| dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
-| modes fixed by the state (piecewise-affine systems) | the mode is a function of $x$ (regions); today `ddma.pwa_control.PWASystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1 |
+| dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
+| modes fixed by the state (piecewise-affine systems) | the mode is a function of $x$ (regions); today `ddma.methods.pwa_control.PWASystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
 | assume-guarantee contracts between components (requirement 10) | `Network.contracts`, reserved: stored, never checked yet | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |

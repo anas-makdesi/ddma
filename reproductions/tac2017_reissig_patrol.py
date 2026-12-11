@@ -14,11 +14,11 @@ abstract control problem".
 
 **ddma's version.**
 
-- *Abstraction*: :func:`ddma.symbolic.build_abstraction` with ``periodic=(2,)`` (Thm. VIII.7:
-  a cell is a successor when one of its 2 pi shifts meets the reach box), cells of radius
+- *Abstraction*: :func:`ddma.methods.symbolic.build_abstraction` with ``periodic=(2,)`` (Thm.
+  VIII.7: a cell is a successor when one of its 2 pi shifts meets the reach box), cells of radius
   (0.1, 0.1, pi/35) with centres (2/10)[0; 50] x (2/10)[0; 50] x (2 pi/35)[-17; 17], the 49
   inputs, the exact solution of the vector field from the cell centre
-  (``vehicle_maze.flow``) and :class:`ddma.symbolic.LipschitzGrowthBound` with the source's
+  (``vehicle_maze.flow``) and :class:`ddma.methods.symbolic.LipschitzGrowthBound` with the source's
   L(u) (or sup_u L(u)). Closed cells: a cell that touches the reach box is a successor. A
   pair whose box leaves [-0.1, 10.1]^2 is disabled instead of getting the source's
   unbounded overflow cells as successors: the overflow cells have no transitions
@@ -27,7 +27,7 @@ abstract control problem".
 - *Specification*: A2,a = cells meeting an obstacle (closed: touching counts), no
   transitions out of them; A2,ri = cells inside A_ri; A2,0 = cells meeting (0.4, 0.4, 0) (one
   cell, (0.4, 0.4) and 0 are centres).
-- *Game*: :func:`ddma.synthesis.generalized_buchi`, the source's two nested fixed points
+- *Game*: :func:`ddma.synthesis.controllers.generalized_buchi`, the source's two nested fixed points
   (outer greatest, inner least by the reach-avoid kernel); the controller keeps one bit of
   memory (which target is next).
 - *Closed loop* (Fig. 6): the concrete sampled vehicle (exact solution) from (0.4, 0.4, 0)
@@ -36,7 +36,7 @@ abstract control problem".
   state meets an obstacle, both targets are visited repeatedly, the state stays winning.
 
 Comparison (``--compare``): the same game on abstractions from Anas's bounded-derivative
-box images (``ddma.jacobian_image``, thesis Sec. 3.1.2: exact values at 3 points per
+box images (``ddma.methods.jacobian_image``, thesis Sec. 3.1.2: exact values at 3 points per
 axis of each cell and cones from Jacobian bounds of the sampled map), with the Jacobian
 bounds over all of U (``vehicle_jacobian_bounds``, as in the comparison harness) and with
 bounds per input point (the same derivation with |u1|, |u2| of the input point).
@@ -55,8 +55,8 @@ import numpy as np
 from ddma.benchmarks import get
 from ddma.benchmarks.vehicle_maze import OBSTACLES_2D, flow
 from ddma.core import Box
-from ddma.symbolic import LipschitzGrowthBound, build_abstraction, build_box_abstraction
-from ddma.synthesis import generalized_buchi
+from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction, build_box_abstraction
+from ddma.synthesis.controllers import generalized_buchi
 
 TAU = 0.3
 GRID = Box([-0.1, -0.1, -np.pi], [10.1, 10.1, np.pi])  # the box of the source's compact cells
@@ -98,10 +98,10 @@ def reissig_abstraction(sup_l: bool = False):
 
 
 def jacobian_abstraction(per_input: bool):
-    """Abstraction from Anas's bounded-derivative box images (``ddma.jacobian_image``) with
+    """Abstraction from Anas's bounded-derivative box images (``ddma.methods.jacobian_image``) with
     Jacobian bounds of the sampled map over U = [-0.9, 0.9]^2 or per input point."""
     from ddma.comparison._knowledge import vehicle_jacobian_bounds
-    from ddma.jacobian_image import JacobianBoundImage
+    from ddma.methods.jacobian_image import JacobianBoundImage
 
     images = {}
     for u in map(tuple, INPUTS):

@@ -6,8 +6,8 @@ import pytest
 
 import ddma
 from ddma import AssumptionMonitor, PartitionedSimulatingMap, RectangularPartition, check_data
+from ddma.methods.partitioned import _core
 from ddma.monitor import _A, _P
-from ddma.partitioned import _core
 
 needs_cpp = pytest.mark.skipif(_core is None, reason="compiled kernel not installed")
 

@@ -1,7 +1,7 @@
 """Pola, Girard and Tabuada, "Approximately bisimilar symbolic models for nonlinear control
 systems", Automatica 44(10), 2508-2516, 2008 (arXiv:0706.0246), and its textbook form
 (Tabuada, "Verification and Control of Hybrid Systems", Springer 2009, Sec. 10.3, 11.4,
-11.6), recomputed with ``ddma.incremental_stability``.
+11.6), recomputed with ``ddma.methods.incremental_stability``.
 
 1. **Book Example 10.9** (linear, no input): x' = [[-7, 1], [8, -10]] x, V(x) = ||x||,
    lambda = 7/2, eps = 0.5, tau = 0.05: (10.7) gives eta <= min{0.08027, 1}. ddma certifies
@@ -41,9 +41,9 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.linalg import expm
 
-from ddma.certificates import sdp_available
 from ddma.core import Box
-from ddma.incremental_stability import build_symbolic_model, incremental_certificate
+from ddma.methods.incremental_stability import build_symbolic_model, incremental_certificate
+from ddma.numerics.certificates import sdp_available
 
 G, L, M, K = 9.8, 5.0, 0.5, 3.0
 GL, KM = G / L, K / M

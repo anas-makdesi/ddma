@@ -34,7 +34,7 @@ import numpy as np
 
 from ddma.core import Box, read_hoa
 from ddma.core.polytope import Polytope
-from ddma.pwa_control import PWASystem, control_abstraction, synthesize
+from ddma.methods.pwa_control import PWASystem, control_abstraction, synthesize
 
 DATA = Path(__file__).resolve().parent / "data" / "yordanov2012"
 

@@ -1,4 +1,4 @@
-"""CORA's grid-free tubes (ddma.reach_tools.tubes) through ddma's file protocol on GitHub
+"""CORA's grid-free tubes (ddma.tools.reach.tubes) through ddma's file protocol on GitHub
 Actions, where MATLAB is licensed only inside matlab-actions/run-command.
 
     python .github/scripts/cora_tube_roundtrip.py prepare DIR   # write the requests
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from ddma.core import Box
-from ddma.reach_tools.tubes import TubeError, cora_linear_tube, tube_session
+from ddma.tools.reach.tubes import TubeError, cora_linear_tube, tube_session
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -3,7 +3,7 @@
 Source: A. Makdesi, M. Zamani, "Data-driven synthesis of controlled invariant sets for
 monotone systems", 23rd IFAC World Congress, 2026 ([makdesi2026synthesis]), Sec. 6 and 6.1,
 Fig. 1. Method: Props. 1-3, Thm. 1 and Algorithms 1-2 (Secs. 4-5), which ddma implements as
-``ddma.invariance.monotone_envelope``.
+``ddma.methods.invariance.monotone_envelope``.
 
 Paper reports (Sec. 6.1): from N = 1000 transitions, |T| = 2,334,263 valid intersection
 vectors, a skyline of |T*| = 61 points (Fig. 1), maximal safe inputs "from approximately
@@ -55,7 +55,7 @@ from pathlib import Path
 import numpy as np
 from common import RESULTS, Timer, save
 
-from ddma.invariance import monotone_envelope
+from ddma.methods.invariance import monotone_envelope
 
 # Sec. 6, parameters from [ivanova2022lazy] (as in the author's script)
 M, F0, F1, F2, G = 1370.0, 51.0709, 0.3494, 0.4161, 9.81
@@ -129,7 +129,7 @@ def published_data(n=N_DATA, seed=42):
 
 
 def envelope(X, U, Xn, w_lo, w_hi):
-    """Thm. 1 / Prop. 3 of the paper via ``ddma.invariance.monotone_envelope``."""
+    """Thm. 1 / Prop. 3 of the paper via ``ddma.methods.invariance.monotone_envelope``."""
     return monotone_envelope(
         X, Xn, U, w_lo, w_hi, x_hi=SAFE_HI, u_lo=[F_MIN], u_hi=[F_MAX]
     )  # fmt: skip

@@ -1,4 +1,4 @@
-"""Control through a reduced model (ddma.reduced_control, R-0036), finite-horizon safety
+"""Control through a reduced model (ddma.methods.reduced_control, R-0036), finite-horizon safety
 (ddma.safety_horizon) and the output-safety control task of the comparison harness."""
 
 import numpy as np
@@ -8,7 +8,7 @@ pytest.importorskip("scipy")
 
 from ddma import benchmarks, safety_horizon  # noqa: E402
 from ddma.core import Box, DiscreteTime, LinearSystem  # noqa: E402
-from ddma.reduced_control import (  # noqa: E402
+from ddma.methods.reduced_control import (  # noqa: E402
     balanced_reduction,
     control_through_reduction,
     error_range,
@@ -50,8 +50,8 @@ def test_error_range_contains_runs_and_is_tight(bas):
 
 
 def test_error_range_matches_reduction_without_disturbance():
-    from ddma.reduction import balanced_truncation
-    from ddma.reduction import error_range as bt_range
+    from ddma.methods.reduction import balanced_truncation
+    from ddma.methods.reduction import error_range as bt_range
 
     rng = np.random.default_rng(1)
     n = 6
@@ -91,7 +91,7 @@ def test_state_range_is_exact_for_identity_output():
 def test_safety_horizon_backward_recursion():
     """1-D integrator x+ = x + u on [0, 10) with 10 cells, u in {-1, 0, 1}; safe set
     shrinking in time: [0, 10) at k = 0, then [2, 8) and [4, 6) at k = 2."""
-    from ddma.symbolic import build_box_abstraction
+    from ddma.methods.symbolic import build_box_abstraction
 
     def image(lo, hi, u):
         return lo + u, hi + u
@@ -288,7 +288,7 @@ def test_reduction_record_family(bas):
 
 
 def test_measured_reduction_record(bas):
-    from ddma.reduced_control import MeasuringInterface, control_through_reduction_measured
+    from ddma.methods.reduced_control import MeasuringInterface, control_through_reduction_measured
 
     s, X0, U, W = bas.system, bas.sets["X0"], bas.sets["U"], bas.sets["W"]
     safe = bas.spec.sets["safe_output"]

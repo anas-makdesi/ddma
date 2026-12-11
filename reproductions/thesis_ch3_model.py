@@ -10,7 +10,7 @@ data and of cells). Evaluating f exactly at the vertices of every cell is the li
 those experiments (dense, noise-free data at the vertices; see docs/methods/
 makdesi2023bounded.md), so this script reports
 
-- mu of ddma.jacobian_image (vertex values with final "vertices" = eqs. (3.26)-(3.27) and
+- mu of ddma.methods.jacobian_image (vertex values with final "vertices" = eqs. (3.26)-(3.27) and
   "lp" = eqs. (3.24)-(3.25); and "3 points": 3 evaluation points per axis, Prop. 10 with
   that data set) on the 51 x 51 partition and for the cell counts of Fig. 3.9;
 - mu of the data-driven approaches 4 ("growth") and 5 ("lin_growth") on the same partition
@@ -32,7 +32,7 @@ import numpy as np
 from common import RESULTS, cell_volumes, save, tac_partition
 
 from ddma import BoundedDerivativeModel
-from ddma.jacobian_image import JacobianBoundImage
+from ddma.methods.jacobian_image import JacobianBoundImage
 
 LO, HI, WB = -np.pi, np.pi, 0.1
 J_LO, J_HI = np.array([[-1.0, -0.5]]), np.array([[1.0, 0.5]])

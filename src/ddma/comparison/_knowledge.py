@@ -60,7 +60,7 @@ class Knowledge:
       VIII.2 with W = [-w_bar, w_bar] after shifting f by the centre of W [elementary]);
       ``None``: none known.
     - ``network``: the entry as a network of subsystems (the form of
-      :mod:`ddma.compositional`): a mapping with ``subsystems`` (per subsystem the
+      :mod:`ddma.methods.compositional`): a mapping with ``subsystems`` (per subsystem the
       continuous-time matrices ``A, B, C1, C2, D``), ``coupling`` (the coupling matrix of the
       internal signals), ``groups`` (state dimension of each subsystem, in state order) and
       optional ``abstract_input_bound``; ``None``: no network structure declared.
@@ -275,7 +275,7 @@ def _vehicle_maze(b):
         lu = abs(u[0]) * np.sqrt(np.tan(u[1]) ** 2 / 4 + 1)
         return np.array([[0.0, 0.0, lu], [0.0, 0.0, lu], [0.0, 0.0, 0.0]])
 
-    from ..symbolic import LipschitzGrowthBound
+    from ..methods.symbolic import LipschitzGrowthBound
 
     # Thm. VIII.5 of the source (W = [-w_bar, w_bar] after shifting f by the centre of W)
     growth_bound = LipschitzGrowthBound(

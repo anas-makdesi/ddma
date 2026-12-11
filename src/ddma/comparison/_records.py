@@ -41,7 +41,7 @@ def grid_record(abst, view):
 
     On the data and simulator tracks the concrete side is an
     :class:`ddma.core.UnknownSystem` on the grid's enabling box whose input set is the
-    entry's input set ``U`` for a :class:`ddma.symbolic.GridAbstraction` built without a
+    entry's input set ``U`` for a :class:`ddma.methods.symbolic.GridAbstraction` built without a
     system (when the entry has ``U``), so
     that every grid record of the harness states the true input set, with the abstract
     inputs a subset of it (:math:`U_a \\subseteq U_c`, Reissig et al. 2017, Def. V.2), as
@@ -62,9 +62,9 @@ def grid_record(abst, view):
 
 
 def _default_is_input_points(abst) -> bool:
-    """True for a :class:`ddma.symbolic.GridAbstraction` built without a system: its default
+    """True for a :class:`ddma.methods.symbolic.GridAbstraction` built without a system: its default
     concrete side takes the input points as input set."""
-    from ..symbolic import GridAbstraction
+    from ..methods.symbolic import GridAbstraction
 
     return isinstance(abst, GridAbstraction) and getattr(abst, "concrete", None) is None
 

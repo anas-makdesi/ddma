@@ -25,7 +25,7 @@ is too small for the theorem (see ``lipschitz_matrix``); the default uses a vali
 the SCOTS value is printed for comparison. Further assumptions the source does not state:
 one unbounded overflow cell per side and axis, the 10 angles include 0 and 8 deg, RK4 with
 5 steps for the centre successors as in SCOTS (its error is not bounded here). The growth
-bound is ``ddma.symbolic.LipschitzGrowthBound`` (matrix exponential).
+bound is ``ddma.methods.symbolic.LipschitzGrowthBound`` (matrix exponential).
 
 Counting conventions (the source does not state them; all are printed):
 
@@ -46,7 +46,7 @@ import sys
 
 import numpy as np
 
-from ddma.symbolic import LipschitzGrowthBound
+from ddma.methods.symbolic import LipschitzGrowthBound
 
 REPORTED = 9.38e9
 TAU = 0.25

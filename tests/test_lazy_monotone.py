@@ -1,4 +1,4 @@
-"""Lazy safety synthesis for monotone systems (ddma.lazy_monotone, Ivanova et al. 2022)."""
+"""Lazy safety synthesis for monotone systems (ddma.methods.lazy_monotone, Ivanova et al. 2022)."""
 
 import itertools
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from ddma import RectangularPartition
-from ddma.lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel, lazy_monotone_safety
+from ddma.methods.lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel, lazy_monotone_safety
 
 # x+ = A x + B u + w, monotone in the order sigma = (+1, -1) (sigma_i sigma_j A_ij >= 0,
 # sigma_i B_i >= 0), w in [-0.05, 0.05]^2

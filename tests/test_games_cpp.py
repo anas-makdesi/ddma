@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma import games
 from ddma.core import Acceptance
-from ddma.games import Arena, solve_emerson_lei
+from ddma.synthesis import games
+from ddma.synthesis.games import Arena, solve_emerson_lei
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -57,7 +57,7 @@ def test_cpp_equals_numpy_on_small_random_games(seed):
 
 
 def test_cpp_equals_numpy_on_larger_parity_games():
-    from ddma.game_tools import pgsolver
+    from ddma.tools.games import pgsolver
 
     for n, d, seed in ((2_000, 6, 0), (20_000, 8, 1), (5_000, 12, 2)):
         _, arena, acc = pgsolver.random_parity_game(n, d, seed=seed)
@@ -107,7 +107,7 @@ def test_traffic_product_and_solution_equal():
     import hscc2015_coogan_synthesis as C
 
     from ddma.core.labels import label_cells
-    from ddma.omega_synthesis import product_game
+    from ddma.synthesis.omega import product_game
 
     abst = C.abstraction()
     aut, props, il = C.traffic_automaton(), C.propositions(), C.input_labels()
@@ -130,7 +130,7 @@ def test_successor_listing_paths_agree():
     stored order) all agree with the row-by-row listing."""
     import copy
 
-    from ddma import omega_synthesis as om
+    from ddma.synthesis import omega as om
 
     sys.path.insert(0, str(ROOT / "reproductions"))
     import hscc2015_coogan_synthesis as C
@@ -179,7 +179,7 @@ def test_high_colour_numbers():
 
 
 def test_product_backend_argument():
-    from ddma.omega_synthesis import product_game
+    from ddma.synthesis.omega import product_game
 
     with pytest.raises(ValueError):
         product_game(None, None, None, backend="cpu")

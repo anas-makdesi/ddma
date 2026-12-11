@@ -889,7 +889,7 @@ def _needs_flow(b):
         return (
             "needs a disturbance bound w_bar > 0 in some coordinate: with w_bar tau = 0 the "
             "pairs l = l' of program (13) are infeasible (ajeleye2023datadriven, Eq. (13); "
-            "see ddma.growth_bound.fit_growth_matrix)"
+            "see ddma.methods.growth_bound.fit_growth_matrix)"
         )
     reason = _needs("grid")(b)
     if reason is not None:
@@ -911,7 +911,7 @@ GROWTH_BOUND_MAX_LPS = 50_000
 def _growth_bound_run(bias):
     def run(b, ctx):
         from .. import RectangularPartition
-        from ..growth_bound import (
+        from ..methods.growth_bound import (
             LipschitzBounds,
             build_growth_bound_abstraction,
             safety_controller,
@@ -1084,7 +1084,7 @@ def _sym_bdm_est(b, ctx):
     description="gridless safe envelope of a monotone system (union of lower sets)",
 )
 def _mono_env(b, ctx):
-    from ..invariance import monotone_envelope
+    from ..methods.invariance import monotone_envelope
 
     k = knowledge(b)
     n = b.n_x
@@ -1133,7 +1133,7 @@ def _envelope_applies(b):
     description="gridless safe envelope from monotone embeddings (union of invariant boxes)",
 )
 def _emb_env(b, ctx):
-    from ..invariance import embedding_envelope
+    from ..methods.invariance import embedding_envelope
 
     k = knowledge(b)
     n = b.n_x

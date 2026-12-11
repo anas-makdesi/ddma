@@ -10,7 +10,7 @@ eta = 0.2 on [0, 10]^2 x [-pi - 0.4, pi + 0.4]) and reports in Table 1
 
 with run times on the authors' machine (not comparable, printed for information). The paper
 used SCOTS v0.1 (BDDs); this script runs SCOTS v0.2 (sparse) through ddma's driver
-``ddma_scots_vehicle`` (``ddma.abstraction_tools.scots.run_vehicle``), so the grid follows
+``ddma_scots_vehicle`` (``ddma.tools.abstraction.scots.run_vehicle``), so the grid follows
 v0.2's rule (grid points are multiples of eta: 51 x 51 x 35 points). Not printed in the
 paper, taken from the SCOTS v0.2 example code: the vector field and growth bound (those of
 [reissig2017feedback] Sec. IX-A), inputs eta = 0.3 on [-1, 1]^2, the 15 obstacles and the
@@ -41,7 +41,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
 import ddma  # noqa: E402
-from ddma.abstraction_tools import scots  # noqa: E402
+from ddma.tools.abstraction import scots  # noqa: E402
 
 PAPER = {"#1": 37_316_812, "#2": 18_991_758}  # Table 1
 PAPER_TIMES = {"#1": (100, 413), "#2": (53, 210)}  # t_abs, t_syn in s (i7 3.5 GHz)

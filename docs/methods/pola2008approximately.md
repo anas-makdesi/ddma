@@ -5,12 +5,12 @@ through a text reader, paraphrase risk) and its textbook form `tabuada2009verifi
 Sec. 10.3, 11.4 and 11.6 (Def. 10.7, 11.11, 11.13, Thm. 10.8, 11.12, 11.14, 11.26; read in
 full from the PDF). Theory register [R-0042](../theory/R-0042.md) (published; ddma's
 [elementary] steps are written out there).
-**Code:** {mod}`ddma.incremental_stability`
-({func}`~ddma.incremental_stability.incremental_certificate`,
-{class}`~ddma.incremental_stability.IncrementalCertificate`,
-{func}`~ddma.incremental_stability.build_symbolic_model`,
-{class}`~ddma.incremental_stability.SymbolicModel`,
-{func}`~ddma.incremental_stability.safety_controller`); comparison method
+**Code:** {mod}`ddma.methods.incremental_stability`
+({func}`~ddma.methods.incremental_stability.incremental_certificate`,
+{class}`~ddma.methods.incremental_stability.IncrementalCertificate`,
+{func}`~ddma.methods.incremental_stability.build_symbolic_model`,
+{class}`~ddma.methods.incremental_stability.SymbolicModel`,
+{func}`~ddma.methods.incremental_stability.safety_controller`); comparison method
 `ddma.incremental_stability.safety` (task `invariant_set`, model track); reproduction
 `reproductions/automatica2008_pola.py`; tests `tests/test_incremental_stability.py`.
 
@@ -132,7 +132,7 @@ flow), Ex. 11.15 ($\eta < 0.0165$, book "0.017"), the paper's pendulum constants
 
 - Other goals on the lattice model. The model offers the shared finite contract
   (`SymbolicModel.finite_transitions()`), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.omega_synthesis.product_game` (with lattice-point labels the caller gives) already
+  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
   run on it at the symbolic level. A refined
   concrete controller with a guarantee exists only for safety; for the other goals the
   transfer through the relation (and the labelling of lattice points through the

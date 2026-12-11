@@ -12,7 +12,7 @@ Reproduced here:
 3. Table I: a lower bound on the transitions per (cell, input) that Eq. (14) forces, against
    the average implied by Table I.
 4. Inequality (3) checked on one cell for the paper's bias and the corrected one.
-5. Grid optimisation, Eq. (16) (ddma.growth_bound.optimal_grid): the optimised grid of
+5. Grid optimisation, Eq. (16) (ddma.methods.growth_bound.optimal_grid): the optimised grid of
    Sec. IV (eta_x* ~ [0.0669; 0.0669; 0.1899] from the initial eta_x = [0.9; 0.9; 0.001],
    eta_u = 0.3), with the matrices of program (13) fitted on randomly drawn (cell, input)
    pairs of the initial grid (the paper fits all of them; about 4.2e7 pairs here).
@@ -30,8 +30,8 @@ import sys
 import numpy as np
 from common import save
 
-from ddma.cell_shape import is_irreducible
-from ddma.growth_bound import (
+from ddma.methods.cell_shape import is_irreducible
+from ddma.methods.growth_bound import (
     LipschitzBounds,
     bias_term,
     fit_growth_matrix,

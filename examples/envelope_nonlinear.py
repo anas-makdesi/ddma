@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 
-from ddma.invariance import embedding_envelope
+from ddma.methods.invariance import embedding_envelope
 
 LO, HI, U_MAX, W = 0.6, 1.1, 0.02, 0.005
 

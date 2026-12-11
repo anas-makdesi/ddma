@@ -5,7 +5,7 @@ Jafarpour, IFAC 2026) in the comparison harness, through the route to a finite a
   function of the entry's known step (interval arithmetic, [harapanahalli2024immrax] Prop. 4)
   plus the entry's additive disturbance bounds, one step of the discrete-time embedding per
   cell and input point, the grid abstraction and the maximal safety controller. Needs a step
-  written with operations :mod:`ddma.interval` supports (checked by one evaluation).
+  written with operations :mod:`ddma.numerics.interval` supports (checked by one evaluation).
 - ``ddma.embedding.jacobian`` (model track, ``invariant_set`` task): the Jacobian-based
   inclusion function (Prop. 5) with the entry's constant Jacobian bounds, centred at the
   cell centre: one evaluation of the step per cell and input point (the bounded-derivative
@@ -31,7 +31,7 @@ EMB = "makdesi2026embeddings"
 
 def _raw_step(sysm):
     """The entry's step as a function of rows (x, u) without disturbance, written so that
-    :mod:`ddma.interval` can evaluate it, or None."""
+    :mod:`ddma.numerics.interval` can evaluate it, or None."""
     n_w = int(getattr(sysm, "n_w", 0) or 0)
     dyn = getattr(sysm, "dynamics", None)
     if dyn is not None:
@@ -54,7 +54,7 @@ def _raw_step(sysm):
 
 
 def _natural_ok(b):
-    from ..interval import Interval
+    from ..numerics.interval import Interval
 
     f = _raw_step(b.system)
     if f is None:
@@ -108,7 +108,7 @@ def _complexity(evals: str):
                 "O(|Q| |P| n_x) indexing",
                 None,
                 "derived: one inclusion-function evaluation per cell and input point; gridded "
-                "successors as in ddma.symbolic.build_box_abstraction",
+                "successors as in ddma.methods.symbolic.build_box_abstraction",
             ),
             ComplexityStep(
                 "synthesis",
@@ -126,7 +126,7 @@ def _inputs(view, ctx):
 
 
 def _run(view, ctx, inclusion, what: str):
-    from ..embedding import EmbeddingSystem, build_embedding_abstraction, safety_controller
+    from ..methods.embedding import EmbeddingSystem, build_embedding_abstraction, safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -172,14 +172,14 @@ _PARAMS = {
     sources=[Citation(IMMRAX, "Prop. 4 (natural inclusion function)")] + _SOURCES,
     parameters=_PARAMS,
     description="discrete-time embedding of the KNOWN system with its natural inclusion "
-    "function (interval arithmetic on the entry's step, ddma.embedding), one step per cell "
+    "function (interval arithmetic on the entry's step, ddma.methods.embedding), one step per cell "
     "and input point, grid abstraction, maximal safety controller",
     access="model",
     complexity=_complexity("c_I (one interval evaluation of the step, about 2-4 c_f)"),
     version="1",
 )
 def _embedding_natural(view, ctx):
-    from ..embedding import natural_inclusion
+    from ..methods.embedding import natural_inclusion
 
     n, m = view.n_x, view.n_u
     f = _raw_step(view.system)
@@ -205,7 +205,7 @@ def _embedding_natural(view, ctx):
     version="1",
 )
 def _embedding_jacobian(view, ctx):
-    from ..embedding import jacobian_inclusion
+    from ..methods.embedding import jacobian_inclusion
 
     k = knowledge(view)
     n, m = view.n_x, view.n_u

@@ -143,7 +143,7 @@ def _pwa_safety(view, ctx):
     from ..core.automata import Acceptance, Automaton, Edge
     from ..core.ltl import Formula
     from ..core.polytope import Polytope
-    from ..pwa_control import PWASystem, control_abstraction, synthesize
+    from ..methods.pwa_control import PWASystem, control_abstraction, synthesize
 
     sysm = view.system
     n = sysm.A.shape[0]

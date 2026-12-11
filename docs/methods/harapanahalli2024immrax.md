@@ -7,7 +7,7 @@ on 2026-12-08; `jafarpour2024interaction` (IEEE TAC 69(12), 2024; arXiv:2307.149
 and Prop. 5, for the continuous-time embedding and its containment property;
 `makdesi2026embeddings` (IFAC World Congress 2026), Def. 1, Def. 3, eqs. (3)-(4), Props. 1-2,
 for the discrete-time embedding and its relation to the concrete system. **Code:**
-{mod}`ddma.interval` (interval arithmetic), {mod}`ddma.embedding`; comparison methods
+{mod}`ddma.numerics.interval` (interval arithmetic), {mod}`ddma.methods.embedding`; comparison methods
 `ddma.embedding.natural` and `ddma.embedding.jacobian` (model track, invariant-set task);
 reproduction `reproductions/adhs2024_immrax.py`.
 
@@ -25,12 +25,12 @@ cell of a grid, below), not its definition.
   \underline x, \underline w)]$ (Thm. 1 there). This inclusion function is monotone and thin,
   In continuous time its embedding is the decomposition approach
   (`harapanahalli2024immrax`, Rem. 10); in discrete time the next box is Thm. 1's box.
-  {func}`ddma.embedding.decomposition_inclusion` builds it, and the test suite checks that the
-  embedding's next box equals {meth}`ddma.mixed_monotone.DecompositionFunction.box_image`.
+  {func}`ddma.methods.embedding.decomposition_inclusion` builds it, and the test suite checks that the
+  embedding's next box equals {meth}`ddma.methods.mixed_monotone.DecompositionFunction.box_image`.
 - **Anas Makdesi's thesis, Ch. 3** ([page](makdesi2023bounded.md)). The box image from a known
   map and Jacobian bounds of any sign (thesis Sec. 3.1.2, Props. 7, 10) is an inclusion
-  function; {func}`ddma.embedding.jacobian_bound_inclusion` wraps
-  {class}`ddma.jacobian_image.JacobianBoundImage`, so the thesis bound can drive an embedding
+  function; {func}`ddma.methods.embedding.jacobian_bound_inclusion` wraps
+  {class}`ddma.methods.jacobian_image.JacobianBoundImage`, so the thesis bound can drive an embedding
   system too.
 - **Monotone embeddings, IFAC 2026** (`makdesi2026embeddings`). This paper defines the
   discrete-time embedding system and proves that it is alternatingly simulated by the
@@ -55,22 +55,22 @@ $[f]$ from boxes of $z$ to boxes of $\mathbb R^{n_x}$ such that $f(z) \in
 implements:
 
 - *natural* (Prop. 4): evaluate $f$ in interval arithmetic
-  ({func}`ddma.embedding.natural_inclusion`, operations of {class}`ddma.interval.Interval`:
+  ({func}`ddma.methods.embedding.natural_inclusion`, operations of {class}`ddma.numerics.interval.Interval`:
   $+, -, \times, /$, powers, $\sin, \cos, \tan, \arctan, \tanh, \exp, \log, \sqrt{\cdot},
   |\cdot|$, min, max, matrix product);
 - *Jacobian-based* (Prop. 5): $[f](\underline z, \overline z) = [J]([\underline z,
   \overline z])([\underline z, \overline z] - \mathring z) + f(\mathring z)$ for a centre
   $\mathring z$ in the box and an inclusion function $[J]$ of the Jacobian (here: natural, or
-  constant bounds $[\underline J, \overline J]$) ({func}`ddma.embedding.jacobian_inclusion`);
+  constant bounds $[\underline J, \overline J]$) ({func}`ddma.methods.embedding.jacobian_inclusion`);
 - *mixed Jacobian-based* (Def. 6, Prop. 7): the same with the mixed Jacobian matrix
   $[\mathsf M]$, whose column $j$ (in the order of a permutation of the coordinates) is the
   Jacobian column evaluated on the box in which coordinates already visited are kept free and
   the others are fixed at the centre; tighter than the Jacobian-based form
-  ({func}`ddma.embedding.mixed_jacobian_inclusion`, {func}`ddma.embedding.mixed_jacobian_matrices`);
+  ({func}`ddma.methods.embedding.mixed_jacobian_inclusion`, {func}`ddma.methods.embedding.mixed_jacobian_matrices`);
 - *decomposition* and *Jacobian bounds* (above).
 
 No outward rounding is used: the floating-point bounds are widened by a relative $10^{-12}$
-({data}`ddma.embedding.MARGIN`), as in the other box methods of ddma. This margin is a
+({data}`ddma.methods.embedding.MARGIN`), as in the other box methods of ddma. This margin is a
 heuristic: cancellation in the evaluation of $f$ (e.g. $(x + 10^8) - 10^8$) can lose more
 than it covers, so the guarantees hold up to floating-point rounding, not rigorously.
 
@@ -94,7 +94,7 @@ x_{i:\underline x}], [\underline u, \overline u], W\big), \qquad
 [\underline u, \overline u], W\big).$$
 
 ddma integrates this system with RK4 (or Euler) and a fixed number of steps per $\tau$
-({class}`ddma.embedding.EmbeddingSystem`, `time="continuous"`). This integration is numerical,
+({class}`ddma.methods.embedding.EmbeddingSystem`, `time="continuous"`). This integration is numerical,
 not verified; the guarantee records it as an uncertified assumption.
 
 **Containment.** In discrete time it is Def. 1 itself. In continuous time,
@@ -103,7 +103,7 @@ $x(0) \in [\underline x(0), \overline x(0)]$, every trajectory of the system wit
 $[\underline u, \overline u]$ and disturbances in $W$ stays in $[\underline x(t), \overline
 x(t)]$ for all $t \ge 0$.
 
-**As a system record.** {class}`ddma.embedding.EmbeddingSystem` has state space
+**As a system record.** {class}`ddma.methods.embedding.EmbeddingSystem` has state space
 {class}`ddma.core.IntervalPairs` (points $(\underline x, \overline x)$ with $\underline x \le
 \overline x$, inside $X$), inputs the input boxes, outputs {class}`ddma.core.BoxSubsets` of $X$
 and output map $H'(\underline x, \overline x) = [\underline x, \overline x]$. An input box whose
@@ -122,7 +122,7 @@ refined by any $u \in [\underline u, \overline u]$ (ddma: {class}`ddma.core.Outp
 {class}`ddma.core.BoxMembership`, {class}`ddma.core.InputBox`). The proof: for related
 $(x, (\underline x, \overline x))$ and any abstract input box, any $u$ in the box and any $w$
 give $f(x, u, w) \in [f](\cdot)$, the next abstract state (Def. 3, inclusion property).
-{meth}`ddma.embedding.EmbeddingSystem.as_abstraction` returns this relation.
+{meth}`ddma.methods.embedding.EmbeddingSystem.as_abstraction` returns this relation.
 
 The source states Prop. 1 in discrete time without disturbance. With a disturbance set
 (the alternating simulation then quantifies over $w$ on the concrete side), or for the
@@ -139,13 +139,13 @@ $[f]([\underline x, \overline x], [\underline u, \overline u], W) \subseteq [\un
 $[\underline u, \overline u]$ (every successor lies in the image, hence in the box). The
 source's Prop. 2 is the general transfer of controlled invariant sets of the embedding.
 
-**Route to a finite abstraction** ({func}`ddma.embedding.build_embedding_abstraction`). One
+**Route to a finite abstraction** ({func}`ddma.methods.embedding.build_embedding_abstraction`). One
 step of the embedding on every cell of a grid of $X$ and every input point gives the successor
 box of the cell; the cells meeting it are the successors, and pairs whose box leaves $X$ are
 disabled. "x lies in the cell" is then a feedback refinement relation (`reissig2017feedback`,
 Def. V.2), exactly as for the [Coogan-Arcak](coogan2015.md) and
 [Ch. 3](makdesi2023bounded.md) grid abstractions [elementary]. The grid builder is shared
-({func}`ddma.symbolic.build_box_abstraction`); {func}`ddma.embedding.safety_controller` is the
+({func}`ddma.methods.symbolic.build_box_abstraction`); {func}`ddma.methods.embedding.safety_controller` is the
 maximal safety controller (Tabuada 2009, Thm. 6.6).
 
 ## Closed-loop inclusion function and its correction
@@ -174,7 +174,7 @@ $[\hat x] \times (K([\hat x] - \mathring x) + \mathring u) \times [\hat w]$, whe
 $[\hat w]$ are the smallest boxes that contain the argument boxes and the nominal point. Every
 $(x, \pi(x), w)$ with $x \in [x]$, $w \in [w]$ then lies in that box together with the centre,
 so Prop. 7(i) applies, on any argument box and on any face. On the counterexample it has zero
-excess. The proof (reviewed 2026-12-08) needs differentiability and the Jacobian enclosure on the enlarged box, which the code does not check, and covers a fixed nominal point (not a time-varying nominal trajectory inside the continuous-time embedding). A one-line counterexample to (6): $f = u w$, $K = 1$, nominal point 0, boxes $[-1, 1]$; (6) gives $\{0\}$ while $x w$ ranges over $[-1, 1]$. {class}`ddma.embedding.LinearFeedbackInclusion` has `variant="corrected"` (default) and
+excess. The proof (reviewed 2026-12-08) needs differentiability and the Jacobian enclosure on the enlarged box, which the code does not check, and covers a fixed nominal point (not a time-varying nominal trajectory inside the continuous-time embedding). A one-line counterexample to (6): $f = u w$, $K = 1$, nominal point 0, boxes $[-1, 1]$; (6) gives $\{0\}$ while $x w$ ranges over $[-1, 1]$. {class}`ddma.methods.embedding.LinearFeedbackInclusion` has `variant="corrected"` (default) and
 `variant="published"` (the source's construction, kept to reproduce its numbers; its
 assumption is marked uncertified).
 
@@ -183,7 +183,7 @@ assumption is marked uncertified).
 Deterministic (confidence 1). The claims:
 
 - {class}`~ddma.core.ModelContainment` for one step of the embedding
-  ({meth}`ddma.embedding.EmbeddingSystem.containment_guarantee`);
+  ({meth}`ddma.methods.embedding.EmbeddingSystem.containment_guarantee`);
 - {class}`~ddma.core.RelationHolds` for the alternating simulation of `as_abstraction`
   (published in discrete time without disturbance, otherwise new, reviewed R-0034);
 - for the grid route, a feedback refinement relation and a safety controller

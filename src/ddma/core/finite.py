@@ -427,7 +427,7 @@ class ExplicitTransitions(FiniteTransitions):
 class DeterministicTransitions(ExplicitTransitions):
     """A deterministic finite system: ``successor`` (|Q|, |P|) integer, the unique successor
     of each pair, ``-1`` for a disabled pair (for example the lattice models of
-    :mod:`ddma.incremental_stability`, which keep one nearest lattice point per pair, in the
+    :mod:`ddma.methods.incremental_stability`, which keep one nearest lattice point per pair, in the
     style of `pola2008approximately`)."""
 
     def __init__(self, successor):

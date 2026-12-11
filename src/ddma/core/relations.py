@@ -22,15 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 import numpy as np
 
 from .guarantees import Citation, _results
-from .metrics import (
-    ErrorRange,
-    NormMetric,
-    PerStep,
-    _value,
-    metric,
-    value_exact,
-    value_to_dict,
-)
+from .metrics import ErrorRange, NormMetric, PerStep, _value, metric, value_exact, value_to_dict
 from .sets import BoxSubsets, IndexSet, same_set
 from .stepcount import StepCounted
 
@@ -1065,7 +1057,7 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     (all states initial, output the state); the relation has no output condition, so the
     output maps of the records are not read. That the concrete system's successors stay in
     its state space wherever an abstract input is enabled (condition (i)) is the builder's
-    business: see :meth:`ddma.symbolic.GridAbstraction.as_abstraction`."""
+    business: see :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`."""
     _generic_check(concrete, abstract, relation)
     if relation.left != "concrete":
         raise RelationError("a feedback refinement relation has the concrete system on the left")

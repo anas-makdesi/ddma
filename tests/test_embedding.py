@@ -1,4 +1,4 @@
-"""ddma.interval and ddma.embedding: inclusion functions and embedding systems
+"""ddma.interval and ddma.methods.embedding: inclusion functions and embedding systems
 (Harapanahalli, Jafarpour and Coogan, ADHS 2024; Jafarpour et al., TAC 2024; Makdesi et al.,
 IFAC 2026)."""
 
@@ -18,7 +18,7 @@ from ddma.core import (
     IntervalPairs,
     OutputInclusion,
 )
-from ddma.embedding import (
+from ddma.methods.embedding import (
     EmbeddingSystem,
     LinearFeedbackInclusion,
     build_embedding_abstraction,
@@ -29,7 +29,7 @@ from ddma.embedding import (
     natural_inclusion,
     safety_controller,
 )
-from ddma.interval import Interval, as_interval, natural_bounds
+from ddma.numerics.interval import Interval, as_interval, natural_bounds
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -165,7 +165,7 @@ def test_euler_map_embedding_contains_the_euler_closed_loop(repro):
 
 
 def test_decomposition_inclusion_equals_coogan_arcak_box():
-    from ddma.mixed_monotone import sign_stable_decomposition
+    from ddma.methods.mixed_monotone import sign_stable_decomposition
 
     def F(x, u, w):
         return np.stack([0.9 * x[:, 0] - 0.1 * x[:, 1] + 0.1 * u[:, 0] + w[:, 0],
@@ -183,7 +183,7 @@ def test_decomposition_inclusion_equals_coogan_arcak_box():
 
 
 def test_jacobian_bound_inclusion_equals_thesis_box():
-    from ddma.jacobian_image import JacobianBoundImage
+    from ddma.methods.jacobian_image import JacobianBoundImage
 
     def f(x, u):
         return np.stack([0.9 * x[:, 0] + 0.1 * np.sin(x[:, 1]), 0.7 * x[:, 1] + 0.1 * u[:, 0]], 1)
@@ -371,7 +371,7 @@ def test_code_review_fixes():
 
 
 def test_jacobian_bound_inclusion_carries_its_disturbance():
-    from ddma.jacobian_image import JacobianBoundImage
+    from ddma.methods.jacobian_image import JacobianBoundImage
 
     def f(x, u):
         return 0.5 * x

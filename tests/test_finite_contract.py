@@ -16,7 +16,7 @@ from ddma.core import (
     as_finite,
     has,
 )
-from ddma.omega_synthesis import _successors
+from ddma.synthesis.omega import _successors
 
 BACKENDS = ["numpy"] + (["cpp"] if compiled_backend_available() else [])
 

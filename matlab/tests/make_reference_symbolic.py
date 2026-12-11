@@ -1,5 +1,5 @@
 """Write reference_symbolic.json: growth bound of Thm. VIII.5 and the grid abstraction of
-Reissig, Weber, Rungger 2017 (ddma.symbolic).
+Reissig, Weber, Rungger 2017 (ddma.methods.symbolic).
 
 Run from the repository root:  python matlab/tests/make_reference_symbolic.py
 run_symbolic_tests.m computes the same Lipschitz matrix, growth radii and abstraction with
@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from ddma.core import Box
-from ddma.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
+from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
 
 A = np.array([[-0.5, 0.4], [-0.4, -0.5]])
 TAU = 0.4
@@ -23,7 +23,7 @@ INPUTS = np.array([[0.0, 0.0], [0.3, 0.0], [0.0, -0.3]])
 
 def flow_matrices():
     """P = e^{A tau}, G = int_0^tau e^{A s} ds (Van Loan, numpy only)."""
-    from ddma.symbolic import _expm
+    from ddma.methods.symbolic import _expm
 
     M = np.zeros((4, 4))
     M[:2, :2], M[:2, 2:] = A, np.eye(2)

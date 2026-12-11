@@ -9,7 +9,7 @@ Every width stays within a factor (``options['shape_ratio_bound']``, default 2) 
 grid's width (the source's example bounds every width by 0.17, about 1.75 times its naive
 velocity width; without bounds the minimiser need not exist, Thm. V.2: for the vehicle the
 heading axis has no growth and its optimal width tends to 0). The widths are rounded to
-whole cell counts by :func:`ddma.cell_shape.cells_for_widths` (ddma's rule).
+whole cell counts by :func:`ddma.methods.cell_shape.cells_for_widths` (ddma's rule).
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ COMPLEXITY = Complexity(
             "O(|P| n_x^2) per solver iteration (one E per input point), the matrix exponentials "
             "once, plus 2^n_x roundings",
             None,
-            "derived for ddma.cell_shape (projected gradient in log widths)",
+            "derived for ddma.methods.cell_shape (projected gradient in log widths)",
         ),
         ComplexityStep(
             "abstraction and synthesis",
@@ -77,7 +77,7 @@ COMPLEXITY = Complexity(
         "shape_ratio_bound": "options['shape_ratio_bound'] (default 2): every width within "
         "this factor of the shared grid's width",
     },
-    description="Weber, Rungger, Reissig 2017 on the model track (ddma.cell_shape): the "
+    description="Weber, Rungger, Reissig 2017 on the model track (ddma.methods.cell_shape): the "
     "growth-bound abstraction of ddma.symbolic.flow_bound on a grid with the same cell "
     "volume whose aspect ratio minimises the predicted number of transitions",
     access="model",
@@ -85,13 +85,13 @@ COMPLEXITY = Complexity(
     version="1",
 )
 def _cell_shape_reach(view, ctx):
-    from ..cell_shape import (
+    from ..methods.cell_shape import (
         cells_for_widths,
         growth_bound_coefficients,
         optimal_cell_widths,
         predicted_transitions,
     )
-    from ..synthesis import reach_avoid
+    from ..synthesis.controllers import reach_avoid
 
     F = knowledge(view).flow
     G = knowledge(view).growth_bound

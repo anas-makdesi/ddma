@@ -1,4 +1,4 @@
-"""Outside reachability tools (CORA, JuliaReach) as successor oracles (ddma.reach_tools).
+"""Outside reachability tools (CORA, JuliaReach) as successor oracles (ddma.tools.reach).
 
 Most tests use stand-in sessions (the protocol and the bookkeeping); the tests marked
 ``tools`` run the real tools and are skipped when they are not installed (the workflow
@@ -12,7 +12,7 @@ import os
 import numpy as np
 import pytest
 
-from ddma.reach_tools import (
+from ddma.tools.reach import (
     CORAOracle,
     JuliaReachOracle,
     VectorFieldExpression,
@@ -239,8 +239,8 @@ def test_oracle_from_system_checks():
 
 def test_harness_skips_without_tools(monkeypatch):
     from ddma.comparison import Budget, run_method
-    from ddma.reach_tools import cora as cora_mod
-    from ddma.reach_tools import juliareach as jl_mod
+    from ddma.tools.reach import cora as cora_mod
+    from ddma.tools.reach import juliareach as jl_mod
 
     monkeypatch.setattr(jl_mod, "_julia", lambda: None)
     monkeypatch.setattr(cora_mod, "_AVAILABLE", [None])
@@ -254,9 +254,9 @@ def test_harness_skips_without_tools(monkeypatch):
 
 
 def test_harness_with_standin_julia(monkeypatch):
-    import ddma.reach_tools as rt
+    import ddma.tools.reach as rt
     from ddma.comparison import Budget, run_method
-    from ddma.reach_tools import juliareach as jl_mod
+    from ddma.tools.reach import juliareach as jl_mod
 
     monkeypatch.setattr(rt, "juliareach_available", lambda: True)
     monkeypatch.setattr(jl_mod, "_session", lambda: FakeBicycleJulia())
@@ -396,7 +396,7 @@ def test_archcomp2023_laub_loomis_reproduction(tool):
 
 
 def test_juliareach_defines_again_after_restart(monkeypatch):
-    from ddma.reach_tools import juliareach as jl_mod
+    from ddma.tools.reach import juliareach as jl_mod
 
     sessions = [FakeJulia(), FakeJulia()]
     current = [sessions[0]]
@@ -414,7 +414,7 @@ def test_expression_without_inputs_given():
 
 
 def test_cora_engine_options_are_doubles():
-    from ddma.reach_tools.cora import _doubles
+    from ddma.tools.reach.cora import _doubles
 
     d = _doubles({"alg": "lin", "taylorTerms": 4, "timeStep": 0.01, "flag": True})
     assert d == {"alg": "lin", "taylorTerms": 4.0, "timeStep": 0.01, "flag": True}

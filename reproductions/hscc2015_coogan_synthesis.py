@@ -1,5 +1,5 @@
 """Coogan and Arcak, HSCC 2015, Sec. 5.2: traffic signal control from a temporal-logic
-specification, recomputed with ``ddma.mixed_monotone`` and ``ddma.omega_synthesis``.
+specification, recomputed with ``ddma.methods.mixed_monotone`` and ``ddma.synthesis.omega``.
 
 **What the source reports.** On the traffic network of Fig. 5 (8 links, 2 signals, the model
 (41)-(50) and the parameters of Sec. 5.2), the source builds a finite abstraction on 3,600
@@ -56,8 +56,8 @@ step", which satisfies it. It prints no winning set, no grid and no initial stat
   others, including the 10 x 6 x 6 x 10 grid of ``hscc2015_coogan.py``, give none); the
   14,400-cell grid of width 5 wins from 98.3 % of the cells.
 - *Game.* Product of the abstraction and the automaton, solved by
-  :func:`ddma.games.solve_emerson_lei` (McNaughton-Zielonka recursion on the Zielonka tree;
-  `zielonka1998`); the Rabin condition gives a positional strategy on the product
+  :func:`ddma.synthesis.games.solve_emerson_lei` (McNaughton-Zielonka recursion on the Zielonka
+  tree; `zielonka1998`); the Rabin condition gives a positional strategy on the product
   (`dziembowski1997memory`), i.e. a controller with the automaton state as memory.
 - *Fig. 6.* A closed-loop run of the concrete model under the controller with the maximal
   arrivals, the disturbance box changing every step in turn (7 on links 1 and 3, then 8 on
@@ -80,8 +80,8 @@ import numpy as np
 
 import ddma.benchmarks
 from ddma.core import Box, read_hoa
-from ddma.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
-from ddma.omega_synthesis import synthesize_omega
+from ddma.methods.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
+from ddma.synthesis.omega import synthesize_omega
 
 HOA_PATH = (
     Path(ddma.benchmarks.__file__).resolve().parent / "data" / "automata" / "coogan2015_traffic.hoa"

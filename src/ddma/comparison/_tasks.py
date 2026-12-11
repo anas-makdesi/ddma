@@ -906,7 +906,7 @@ def evaluate_reach_avoid(
     Uses ``outcome.result.contains(x)`` (rows: the states from which the result claims the
     target is reached) and ``outcome.result.safe_input(x)`` (one state, returns an input or
     ``None``); a result with ``hold_input(x) -> (u, n)`` (a sample-and-hold controller,
-    e.g. :class:`ddma.multilayer.MultiLayerController`) has its input held for ``n`` steps
+    e.g. :class:`ddma.methods.multilayer.MultiLayerController`) has its input held for ``n`` steps
     instead. ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
     the avoid set; ``initial_states_won`` is the fraction of the source's initial states in
     the set (only when the source states an initial set: ``setup["X0_source"]``, finite

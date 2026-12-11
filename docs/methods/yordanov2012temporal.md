@@ -9,9 +9,9 @@ statement by statement in its book version `belta2017formal` (Belta, Yordanov an
 itself could not be read from here (its PDF is encrypted); its case studies are the book's
 Examples 9.2-9.4. Polytope operations: `belta2017formal`, App. A (ddma's
 {class}`ddma.core.Polytope`). Theory register: [R-0048](../theory/R-0048.md). **Code:**
-{mod}`ddma.pwa_control` ({class}`~ddma.pwa_control.PWASystem`,
-{func}`~ddma.pwa_control.control_abstraction`, {func}`~ddma.pwa_control.synthesize`,
-{class}`~ddma.pwa_control.PWAController`); comparison method `ddma.pwa_control.safety`
+{mod}`ddma.methods.pwa_control` ({class}`~ddma.methods.pwa_control.PWASystem`,
+{func}`~ddma.methods.pwa_control.control_abstraction`, {func}`~ddma.methods.pwa_control.synthesize`,
+{class}`~ddma.methods.pwa_control.PWAController`); comparison method `ddma.pwa_control.safety`
 (task `invariant_set`, model track); reproduction `reproductions/tac2012_yordanov.py`;
 tests `tests/test_pwa_control.py`.
 
@@ -36,7 +36,7 @@ $$x(k+1) = A_l x(k) + B_l u(k) + c_l \quad \text{for } x(k) \in X_l,\ u(k) \in U
 
 A trajectory that leaves $X$ enters the absorbing mode Out. The book takes the regions open
 and ignores trajectories that touch a boundary (Sec. 6.3); ddma stores their closures and
-keeps that assumption ({class}`~ddma.pwa_control.PWASystem` checks that the union is convex,
+keeps that assumption ({class}`~ddma.methods.pwa_control.PWASystem` checks that the union is convex,
 by volume). ddma adds an optional additive disturbance $w(k) \in W$ (a bounded polytope;
 [elementary], R-0048 step 2), which is $W = \{0\}$ in the book.
 
@@ -103,7 +103,7 @@ the modified attractors of Defs. 9.3-9.4 for stuttering inputs). ddma:
   vertex remembers the stuttering input that has just looped at its region; every edge
   except "repeat that input on that loop" carries an extra colour `change`; the winning
   condition is the automaton's condition or $\mathrm{Fin}(\mathtt{change})$;
-- solves it with {func}`ddma.games.solve_emerson_lei` (Zielonka-tree recursion).
+- solves it with {func}`ddma.synthesis.games.solve_emerson_lei` (Zielonka-tree recursion).
 
 The controller (Def. 9.1) reads the region of the state, keeps the automaton state and the
 one stuttering memory, and applies the centre of the chosen input region. Prop. 9.4: from

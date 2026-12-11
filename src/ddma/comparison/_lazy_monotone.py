@@ -51,9 +51,9 @@ COMPLEXITY = Complexity(
             "mask operations per Pre call for R basis rounds; T Pre calls for the domain and "
             "|P| for Alg. 3; typically far fewer evaluations (basis cells only)",
             None,
-            "derived for ddma.lazy_monotone (the source gives no bounds); one evaluation of f "
-            "per evaluated (cell, input) pair (upper corner, Sec. 7.3); Thm. 4 limits the "
-            "domain to the minimal inputs",
+            "derived for ddma.methods.lazy_monotone (the source gives no bounds); one "
+            "evaluation of f per evaluated (cell, input) pair (upper corner, Sec. 7.3); "
+            "Thm. 4 limits the domain to the minimal inputs",
         ),
     )
 )
@@ -72,7 +72,7 @@ COMPLEXITY = Complexity(
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
         "ends included",
     },
-    description="Ivanova, Saoud and Girard 2022 on the model track (ddma.lazy_monotone): "
+    description="Ivanova, Saoud and Girard 2022 on the model track (ddma.methods.lazy_monotone): "
     "corner-image box abstraction of the true system, lazy maximal safety controller for a "
     "lower-closed specification",
     access="model",
@@ -81,7 +81,7 @@ COMPLEXITY = Complexity(
 )
 def _lazy_monotone_safety(view, ctx):
     from .. import RectangularPartition
-    from ..lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
+    from ..methods.lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
 
     k = knowledge(view)
     n = view.n_x

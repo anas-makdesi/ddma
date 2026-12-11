@@ -4,12 +4,12 @@
 the LaTeX source of arXiv:1711.01637, the accepted version, on 2026-12-09; numbers below
 follow the arXiv text, which numbers results per section: Thm. III.5 (abstraction), Thm. IV.1
 and Lemma IV.2 (size), Thms. V.1, V.2, V.4 and Lemmas V.3, V.5 (optimisation), eqs. (1)-(26)). The grid abstraction itself is that of
-[Reissig et al. 2017](reissig2017.md). **Code:** {mod}`ddma.cell_shape`
-({func}`~ddma.cell_shape.predicted_successors`,
-{func}`~ddma.cell_shape.predicted_transitions`,
-{func}`~ddma.cell_shape.optimal_cell_widths`, {func}`~ddma.cell_shape.cells_for_widths`,
-{func}`~ddma.cell_shape.has_unique_optimum`,
-{func}`~ddma.cell_shape.unique_optimum_from_growth`); comparison method
+[Reissig et al. 2017](reissig2017.md). **Code:** {mod}`ddma.methods.cell_shape`
+({func}`~ddma.methods.cell_shape.predicted_successors`,
+{func}`~ddma.methods.cell_shape.predicted_transitions`,
+{func}`~ddma.methods.cell_shape.optimal_cell_widths`, {func}`~ddma.methods.cell_shape.cells_for_widths`,
+{func}`~ddma.methods.cell_shape.has_unique_optimum`,
+{func}`~ddma.methods.cell_shape.unique_optimum_from_growth`); comparison method
 `ddma.cell_shape.flow_bound` (task `reach_avoid`, model track); reproduction
 `reproductions/tac2017_weber.py`; tests `tests/test_cell_shape.py`.
 
@@ -71,23 +71,23 @@ $g(x) = E(e^x)$ is convex (Thm. V.1, citing the authors' conference paper for co
 
 ## In ddma
 
-- {func}`~ddma.cell_shape.growth_bound_coefficients` reads $(\Phi, v)$ from a growth bound
-  with a `matrices(u)` method ({class}`ddma.symbolic.LipschitzGrowthBound`), so the
+- {func}`~ddma.methods.cell_shape.growth_bound_coefficients` reads $(\Phi, v)$ from a growth bound
+  with a `matrices(u)` method ({class}`ddma.methods.symbolic.LipschitzGrowthBound`), so the
   coefficients are exactly those of the bound ddma's abstraction uses.
-- {func}`~ddma.cell_shape.optimal_cell_widths` minimises $\log\widetilde E(e^x)$ on
+- {func}`~ddma.methods.cell_shape.optimal_cell_widths` minimises $\log\widetilde E(e^x)$ on
   $V_\gamma$, optionally with width bounds (the source's example bounds every width by
   0.17), by projected gradient with Armijo steps. Each $E(e^x)$ is a product of sums of
   exponentials, so log-convex, and a sum of log-convex functions is log-convex
   [elementary], so this is a convex problem. The solver is ddma's; the source only says
   standard methods converge.
-- {func}`~ddma.cell_shape.cells_for_widths` turns optimal widths into whole cell counts on a
+- {func}`~ddma.methods.cell_shape.cells_for_widths` turns optimal widths into whole cell counts on a
   state box (**new, ddma's rule**; the source picks whole counts without saying how): among
   the $2^n$ floor/ceil choices, the one whose cell count is nearest the target in log scale,
   ties broken by fewer predicted transitions (cell number is never traded for predicted
   transitions, since fewer cells always predict fewer).
 - The choice of grid does not touch soundness: every grid gives a feedback refinement
   relation (Reissig et al., Thm. VIII.4), so the abstraction keeps the guarantee of
-  {func}`ddma.symbolic.build_abstraction`. ddma's grid abstractions model no measurement
+  {func}`ddma.methods.symbolic.build_abstraction`. ddma's grid abstractions model no measurement
   error; $z$ enters only the prediction.
 
 ## Guarantee

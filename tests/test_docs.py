@@ -8,14 +8,21 @@ import ddma
 import ddma.benchmarks
 import ddma.comparison
 import ddma.core
-import ddma.invariance
+import ddma.methods.invariance
 import ddma.plotting
 
-MODULES = [ddma, ddma.benchmarks, ddma.comparison, ddma.core, ddma.invariance, ddma.plotting]
+MODULES = [
+    ddma,
+    ddma.benchmarks,
+    ddma.comparison,
+    ddma.core,
+    ddma.methods.invariance,
+    ddma.plotting,
+]
 try:
-    import ddma.rl
+    import ddma.tools.rl
 
-    MODULES.append(ddma.rl)
+    MODULES.append(ddma.tools.rl)
 except ImportError:  # gymnasium not installed
     pass
 

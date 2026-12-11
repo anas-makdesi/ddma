@@ -8,9 +8,9 @@ functions, the `LGG09` algorithm of ReachabilityAnalysis.jl), `althoff2015introd
 `althoff2018archcomp` (the instances and their expected verdicts), the tools' code (CORA
 v2026.1.0: `linearSys/reach`, `priv_reach_adaptive`, `outputSet`; ReachabilityAnalysis.jl
 0.33) and the ReachabilityAnalysis.jl examples "Building" and "International Space Station"
-(settings and the printed BLDF01 value). **Code:** {mod}`ddma.reach_tools.tubes`
-({func}`~ddma.reach_tools.cora_linear_tube`, {func}`~ddma.reach_tools.juliareach_linear_tube`,
-{class}`~ddma.reach_tools.OutputTube`); comparison methods `ddma.reach_tools.cora.tube` and
+(settings and the printed BLDF01 value). **Code:** {mod}`ddma.tools.reach.tubes`
+({func}`~ddma.tools.reach.cora_linear_tube`, {func}`~ddma.tools.reach.juliareach_linear_tube`,
+{class}`~ddma.tools.reach.OutputTube`); comparison methods `ddma.reach_tools.cora.tube` and
 `ddma.reach_tools.juliareach.tube` (model track, task `output_verification`); reproduction
 `reproductions/archcomp_linear_tubes.py`; tests `tests/test_verification_tools.py`; the real
 tools run only in `.github/workflows/outside-tools.yml` (CORA through
@@ -37,7 +37,7 @@ $\hat Y_k \supseteq \{ y(t) : t \in [t_k, t_{k+1}] \}$ (every run, every input s
 time intervals cover $[0, T]$. ddma keeps for each set the interval of each output, i.e. the
 support function of the set in the directions $\pm e_i$ of the output space.
 
-- **CORA** ({func}`~ddma.reach_tools.cora_linear_tube`): `linearSys` `reach` with
+- **CORA** ({func}`~ddma.tools.reach.cora_linear_tube`): `linearSys` `reach` with
   `linAlg = "adaptive"`, the automated tuning of [wetzlinger2023fully] (Alg. 2, Sec.
   IV-B): time step, truncation order and zonotope order are chosen so that the Hausdorff
   distance between the computed outer approximation and the exact reachable set stays below
@@ -51,7 +51,7 @@ support function of the set in the directions $\pm e_i$ of the output space.
   absolute value and the half-widths of its bounded intervals (option `cora_error`), except
   on the 270-state space station: there $7 \cdot 10^{-6}$ and $5 \cdot 10^{-5}$ exhausted the
   GitHub runner (stopped after 8 and 11 minutes), so ddma uses $2 \cdot 10^{-3}$.
-- **JuliaReach** ({func}`~ddma.reach_tools.juliareach_linear_tube`): `LGG09`, the
+- **JuliaReach** ({func}`~ddma.tools.reach.juliareach_linear_tube`): `LGG09`, the
   support-function algorithm of [leguernic2010reachability], with template directions
   $\pm C_i$ (the rows of $C$) and the tool's default discretisation for dense time
   (`Forward`). Step $\delta$: the tool's documented ARCH settings, $0.004$ for the building
@@ -75,7 +75,7 @@ that misses the exact sampled range therefore *refutes* the run.
 The `output_verification` task checks the **sampled** system (inputs held over a period
 $\tau$, the instants $t_j = j\tau$, $j = 0, \dots, N$). ddma takes, at each instant, the hull
 of the tube's sets whose time interval contains $t_j$
-({meth}`~ddma.reach_tools.OutputTube.at_instants`). These bounds contain the sampled system's
+({meth}`~ddma.tools.reach.OutputTube.at_instants`). These bounds contain the sampled system's
 exact range [elementary: a zero-order-hold input is one of the time-varying signals, and
 $t_j$ lies in some interval; ddma matches instants to intervals with a relative tolerance of
 $10^{-9}$, which only adds sets], so the harness's soundness check against the exact range

@@ -71,7 +71,7 @@ def _applies(b):
         return "needs a system without disturbance input (the source has none)"
     if len(b.sets["X"].lo) > MAX_N_X:
         return f"lattice too large above {MAX_N_X} state dimensions"
-    from ..certificates import sdp_available
+    from ..numerics.certificates import sdp_available
 
     if not sdp_available():
         return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
@@ -117,7 +117,7 @@ def _applies(b):
     ),
 )
 def _switched_safety(view, ctx):
-    from ..switched_symbolic import (
+    from ..methods.switched_symbolic import (
         build_switched_model,
         switched_certificate,
         switched_safety_controller,

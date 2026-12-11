@@ -126,7 +126,7 @@ a learning agent inside such a filter.
 
 ## Without a grid: safe envelopes
 
-Grids grow exponentially with the dimension. {mod}`ddma.invariance` computes a controlled
+Grids grow exponentially with the dimension. {mod}`ddma.methods.invariance` computes a controlled
 invariant set **directly from the data points**, without a grid and without a model:
 corners of lower sets for monotone systems ({func}`~ddma.monotone_envelope`), boxes spanned by
 pairs of data points for systems with bounded Jacobians ({func}`~ddma.embedding_envelope`).
@@ -165,7 +165,7 @@ own symbol is given in the last column.
 | $x^+ \in f(x, u) + g(x, u) + W$ | ddma's current system class | thesis, Ch. 4 | |
 | $x^+ = f(x, u, w)$ | general discrete-time system (non-additive disturbance) | Saoud et al. 2026 (Eq. 1, with $d$) | {class}`~ddma.core.DiscreteTimeSystem` (`dynamics`, `step`) |
 | $f$, $g$ | unknown part, known part | thesis | `g`, `g_bounds` |
-| $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.abstraction` |
+| $[\underline{g}, \overline{g}]$ | interval image of $g$ over a cell pair | | `g_lo`, `g_hi` in {mod}`ddma.methods.data_abstraction` |
 | $y = H(x) \in Y$ | output and output map | Tabuada 2009 | |
 | $v \in \mathcal{V}$ | measurement noise on the data, *planned* | | `Sampling.measured`, `Sampling.measurement_noise` (fields read through $v$) |
 | $z = (x, u) \in Z \subseteq \mathbb{R}^{n_z}$ | regressor of the learned map | TAC 2024 | `Z` (K, n_z) |
@@ -191,8 +191,8 @@ own symbol is given in the last column.
 | $\sigma$, $\sigma_m$ | simulating map on a partition | TAC 2024 | {class}`~ddma.PartitionedSimulatingMap` |
 | $s_{ij} \in \{-1, 0, +1\}$ | monotonicity sign of $f_i$ in $z_j$ | | `signs` |
 | $\partial f / \partial x \in [\underline{A}, \overline{A}]$, $\partial f / \partial u \in [\underline{B}, \overline{B}]$ | Jacobian bounds (one name for all derivative bounds); for a linear $f$, $\underline{A} = \overline{A} = A$ | TAC 2024, Sec. III-C ($a_{ij}, b_{ij}$); IFAC 2026 embeddings | `A_lo`, `A_hi`, `B_lo`, `B_hi` in {class}`~ddma.BoundedDerivativeModel` and {func}`~ddma.embedding_envelope` |
-| $d(x, w, \hat x, \hat w)$ | decomposition function of a mixed-monotone system: $d(x, w, x, w) = f(x, u, w)$, nondecreasing in $(x, w)$, nonincreasing in $(\hat x, \hat w)$ (per input $u$) | Coogan and Arcak 2015, Defs. 2-3 ($f(x, d, y, e)$) | {class}`~ddma.mixed_monotone.DecompositionFunction` |
-| $[f]$, $[\underline x, \overline x]$ | inclusion function ($f(z) \in [f]([\underline z, \overline z])$ for every $z$ in the box); a box as a pair of corners, the state of an embedding system | Harapanahalli et al. 2024, Def. 1; IFAC 2026 embeddings, eqs. (3)-(4) | {class}`~ddma.embedding.InclusionFunction`, {class}`~ddma.embedding.EmbeddingSystem`, {class}`~ddma.core.IntervalPairs` |
+| $d(x, w, \hat x, \hat w)$ | decomposition function of a mixed-monotone system: $d(x, w, x, w) = f(x, u, w)$, nondecreasing in $(x, w)$, nonincreasing in $(\hat x, \hat w)$ (per input $u$) | Coogan and Arcak 2015, Defs. 2-3 ($f(x, d, y, e)$) | {class}`~ddma.methods.mixed_monotone.DecompositionFunction` |
+| $[f]$, $[\underline x, \overline x]$ | inclusion function ($f(z) \in [f]([\underline z, \overline z])$ for every $z$ in the box); a box as a pair of corners, the state of an embedding system | Harapanahalli et al. 2024, Def. 1; IFAC 2026 embeddings, eqs. (3)-(4) | {class}`~ddma.methods.embedding.InclusionFunction`, {class}`~ddma.methods.embedding.EmbeddingSystem`, {class}`~ddma.core.IntervalPairs` |
 | $\partial f / \partial z \in [\underline{J}, \overline{J}]$, $J = [A \; B]$, row $\underline{J}_i$ | Jacobian bounds in $z$ (all inputs together) | TAC 2024, Sec. IV ($\underline{a}_i$) | `J_lo`, `J_hi` in {class}`~ddma.GrowthMap` and {func}`~ddma.core.estimated_bounds_assumptions`; returned by {func}`~ddma.estimate_derivative_bounds` |
 | $L$ | Lipschitz constant, *planned* | | |
 | $1 - \beta$ | confidence that a learned model holds (sampling guarantee) | | `beta` of `scenario_confidence`, `estimated_bounds_assumptions` |
@@ -327,7 +327,7 @@ their own name. Dimensions are still written `n`, `m`, `p` in many docstrings
 | monotonicity pattern $s$ | `signs` ($+1$, $-1$, $0$ per output and input) | `signs` |
 | grid $Q$ | {class}`~ddma.RectangularPartition` | cell array of edge vectors (`ddma.uniform_partition`) |
 | model on the grid, $\sigma$ | {class}`~ddma.PartitionedSimulatingMap` | struct from `ddma.fit` |
-| abstraction $T_a$ | {class}`~ddma.SymbolicAbstraction` | struct from `ddma.abstraction` |
+| abstraction $T_a$ | {class}`~ddma.SymbolicAbstraction` | struct from `ddma.methods.data_abstraction` |
 | controller $\mathcal{C}$ | {class}`~ddma.Controller` (`domain`, `allowed`) | `[domain, allowed] = ddma.safety(...)` |
 
 (definitions)=
@@ -808,7 +808,7 @@ exactly the abstraction of the partitioned simulating map of the same data on th
 partition (tested in both languages; not bit for bit when that map is stored with
 `compact=True`, rounded outward); with sign patterns other than all $+1$ the corners are
 taken in the order of each output (the change of variables of
-[R-0019](../theory/R-0019.md), thesis Sec. 2.4; see `ddma._signs`). Grid maps keep their
+[R-0019](../theory/R-0019.md), thesis Sec. 2.4; see `ddma.numerics._signs`). Grid maps keep their
 compiled fast paths; contract models are evaluated in Python or MATLAB per cell pair.
 
 **Finite input sets (roadmap M1.3).** The inputs of an abstraction may be a finite set

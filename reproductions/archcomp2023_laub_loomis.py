@@ -1,6 +1,6 @@
 """ARCH-COMP23 nonlinear category, Laub-Loomis benchmark LALO20 ([geretti2023archcomp],
 Sec. 3.4, Table 4), recomputed through ddma's oracles of CORA and JuliaReach
-(``ddma.reach_tools``; catalogue #17).
+(``ddma.tools.reach``; catalogue #17).
 
 The model (Sec. 3.4.1, after Laub and Loomis 1998):
 x1' = 1.4 x3 - 0.9 x1,  x2' = 2.5 x5 - 1.5 x2,  x3' = 0.6 x7 - 0.8 x2 x3,
@@ -30,7 +30,7 @@ widths are compared with tolerance (same order of magnitude); times are printed,
 
 Run:  python reproductions/archcomp2023_laub_loomis.py [--tool cora|juliareach|both]
       [--cases 0.01 0.05 0.1]
-Needs the tools (see ddma.reach_tools); the workflow outside-tools.yml runs it.
+Needs the tools (see ddma.tools.reach); the workflow outside-tools.yml runs it.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ import time
 
 import numpy as np
 
-from ddma.reach_tools import (
+from ddma.tools.reach import (
     CORAOracle,
     JuliaReachOracle,
     VectorFieldExpression,

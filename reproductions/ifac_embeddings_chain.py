@@ -34,7 +34,7 @@ import numpy as np  # noqa: E402
 from common import RESULTS, Timer, save  # noqa: E402
 
 from ddma import benchmarks  # noqa: E402
-from ddma.invariance import embedding_envelope  # noqa: E402
+from ddma.methods.invariance import embedding_envelope  # noqa: E402
 
 N = 10
 N_DATA = 1000
