@@ -203,3 +203,41 @@ def test_domain_outside_the_box_is_refused():
     h = PartitionHierarchy.dyadic([0, 0], [2, 2], 0.25, 2)
     with pytest.raises(ValueError):
         MultiLayerAbstraction(h, step, inputs, gb, domain=Box([-1, 0], [2, 2]))
+
+
+def test_record_is_one_feedback_refinement_per_layer():
+    """The record: a family of feedback refinements, layer k from the system with its input
+    held for 2^k steps; sampled successors of the held system lie in the layer's successor
+    cells, and cells not computed (lazy) have no enabled input."""
+    from ddma.core import DiscreteTimeSystem, Uncertainty, summarize_record
+    from ddma.multilayer import held_input_system
+
+    A, target, avoid = _reach_problem(3)
+    multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=True)
+    step, inputs, _ = _integrator()
+    base = DiscreteTimeSystem(
+        step, Box([0, 0], [4, 4]), Box([-1, -1], [1, 1]),
+        disturbance=Uncertainty(Box([-0.05, -0.05], [0.05, 0.05])),
+    )  # fmt: skip
+    rec = A.as_abstraction(base)
+    s = summarize_record(rec)
+    assert s.full and s.relations == ("feedback_refinement",) * 3
+    assert [r.guarantees[0].status for r in rec] == ["published"] * 3
+    rng = np.random.default_rng(0)
+    for k, r in enumerate(rec):
+        d = 2**k
+        assert r.concrete.n_w == 2 * d
+        T = r.abstract.finite_transitions()
+        P = A.layers[k]
+        assert not T.enabled_mask[~A.computed[k]].any()
+        q_en, p_en = np.nonzero(T.enabled_mask)
+        for i in rng.choice(q_en.size, size=min(200, q_en.size), replace=False):
+            q, p = int(q_en[i]), int(p_en[i])
+            lo, hi = P.cell_boxes([q])
+            x = lo[0] + rng.random(2) * (hi[0] - lo[0])
+            w = rng.uniform(-0.05, 0.05, size=2 * d)
+            y = r.concrete.step(x, inputs[p], w)
+            assert int(P.index_of(y[None, :])[0]) in set(T.successors(q, p).tolist())
+    with pytest.raises(ValueError, match="enabling box"):
+        A.as_abstraction(dataclasses.replace(base, state_space=Box([0, 0], [3, 3])))
+    assert held_input_system(base, 1) is base

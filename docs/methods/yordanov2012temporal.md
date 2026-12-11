@@ -135,6 +135,17 @@ linear programs and hulls in floating point, not certified (sets are not outward
 The tests check the abstraction's successor sets by sampling states and perturbed inputs,
 and the reproduction checks every closed loop by simulation.
 
+## Record
+
+`PWAControlAbstraction.as_abstraction(system)` puts the control transition system $T_c$ on the
+left of an alternating simulation (`tabuada2009verification`, Def. 4.19) of the concrete system:
+region membership as the relation (`RegionMembership`, the region `region_of` gives a state),
+the region index as output on both sides, and the interface "any input within $\varepsilon$ of
+the centre of the abstract input" (`InputBall`). That every such input sends the whole region
+into the regions of its successor set and keeps it in $X$ is (9.4) with Props. 9.1-9.3; reading
+it as an alternating simulation is elementary. Status as the abstraction's guarantee (R-0048;
+new, unproven with a disturbance). The harness gives this record for `ddma.pwa_control.safety`.
+
 ## Complexity
 
 Per region: one Pontryagin difference and pre-image ($|$rows of $X| \cdot |V(P_l)|$

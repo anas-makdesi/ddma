@@ -215,3 +215,38 @@ def test_masks_must_be_lower_closed():
         with pytest.raises(ValueError, match="lower closed"):
             s.maximal_controller(bad)
     assert s.is_lower_closed(s.safe_cells())
+
+
+def test_record_is_the_box_abstraction_with_the_same_controller():
+    """The record: feedback refinement from p o f to the box abstraction (Sec. 7.2.2), whose
+    maximal safety controller is the one computed on the upper-sparse abstraction (Prop. 8);
+    sampled successors of p o f lie in the box abstraction's successor cells."""
+    from ddma.core import FiniteTransitions, summarize_record
+
+    s = _solver()
+    r = s.solve()
+    rec = r.as_abstraction()
+    assert summarize_record(rec).describe() == "abstraction record (feedback_refinement)"
+    assert rec.guarantees[0].status == "published"
+    T = rec.abstract.finite_transitions()
+    safe = s.safe_cells()
+    dom = FiniteTransitions.safety(T, safe).winning
+    assert np.array_equal(dom, r.domain)
+    # enabled pairs agree with the upper-sparse abstraction
+    allq = np.arange(s.X.n_cells)
+    for p in range(len(s.inputs)):
+        ok, _, _ = s.pair_boxes(allq, np.full(allq.size, p))
+        assert np.array_equal(ok, s.successor_cell(allq, p) >= 0)
+    rng = np.random.default_rng(1)
+    sysm = rec.concrete
+    for _ in range(300):
+        q = int(rng.integers(s.X.n_cells))
+        p = int(rng.integers(len(s.inputs)))
+        succ = T.successors(q, p)
+        if succ.size == 0:
+            continue
+        lo, hi = s._lo[q], s._hi[q]
+        x = lo + rng.random(2) * (hi - lo)
+        w = rng.uniform(-W, W, size=2)
+        y = sysm.step(x, s.inputs[p], w)
+        assert int(s.cell_of(y[None, :])[0]) in set(succ.tolist())

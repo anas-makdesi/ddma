@@ -90,6 +90,8 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0049 | stuttering inputs of a piecewise-affine control abstraction with a margin (correction of Belta, Yordanov and Aydin Gol 2017, Prop. 9.6, which is false as printed) and the closed-loop guarantee of the stuttering game with input perturbations and additive disturbances | new, reviewed (2026-12-10) | {func}`ddma.pwa_control.control_abstraction` (stuttering marks and subsets), {func}`ddma.pwa_control.synthesize`, {class}`ddma.pwa_control.PWAController` |
 | R-0050 | abstraction relations and guarantees under a change of coordinates: exact relations carry over along a bijection (cells are preimages of boxes), in one direction only along a lifting or a projection; precision belongs to a metric | new, reviewed (2026-12-10) | not claimed in code (basis for the planned core change "frames and order cones") |
 | R-0051 | abstraction with respect to a general order cone (simplicial and polyhedral cones) | new, reviewed (2026-12-10) | not claimed in code (basis for the planned core change "frames and order cones") |
+| R-0052 | successor boxes from Jacobian cones of the data inside one cell only (thesis Ch. 3, eqs. (3.10)-(3.11) restricted to the cell, disturbance counted twice) | new, reviewed (2026-12-11) | comparison methods `ddma.symbolic.bounded_derivatives.estimated.cells.reach` and `ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach` (`CellConeModel`) |
+| R-0053 | sampled projection onto an aggregated network (discrete-time step used with the Zamani-Arcak 2018 aggregation) | new, reviewed (2026-12-11) | comparison method `ddma.compositional.aggregation.reach` |
 
 ## Retired IDs
 

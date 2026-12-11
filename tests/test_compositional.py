@@ -245,3 +245,49 @@ def test_abstract_coupling_rejects_a_small_non_solution():
     M[0, 4] += 1.0
     with pytest.raises(ValueError):
         co.abstract_coupling(pairs, 1e-9 * M)
+
+
+def test_harness_record_is_the_projection_step_and_the_grid():
+    """The record: (1) the sampled abstract network alternatingly simulated by the entry
+    under the aggregation interface (R-0053): on related pairs, Pi x' is the abstract
+    successor, the deviation measure phi does not grow, the input stays in U and outputs are
+    within delta; (2) the grid's feedback refinement of the sampled abstract network."""
+    import ddma.comparison as cmp
+    from ddma import benchmarks
+    from ddma.comparison._core import Context, _run_method, default_budget
+    from ddma.core import summarize_record
+
+    b = cmp.sampled_entry(benchmarks.get("consensus_network_zamani"))
+    _, out = _run_method(
+        cmp.get_method("ddma.compositional.aggregation.reach"), Context(b, default_budget(b.id)),
+        True,
+    )  # fmt: skip
+    rec = out.record() if callable(out.record) else out.record
+    s = summarize_record(rec)
+    assert s.relations == ("alternating_simulation", "feedback_refinement")
+    step1, step2 = rec
+    assert step1.guarantees[0].status == "new_unproven"
+    assert step1.guarantees[0].results == ("R-0053",)
+    wit, itf = step1.relation.witness, step1.relation.interface
+    delta = float(step1.relation.precision.epsilon)
+    net, sysm = step1.abstract, step1.concrete
+    U = b.sets["U"]
+    pts = net.input_space.points
+    rng = np.random.default_rng(0)
+    n = sysm.n_x
+    for _ in range(200):
+        z = rng.uniform(-2, 2, net.n_x)
+        e = rng.standard_normal(n)
+        e -= wit.P @ (wit.Pi @ e)  # a deviation orthogonal to the aggregation
+        e *= rng.random() * delta / wit.phi(e)[0]
+        x = wit.P @ z + e
+        assert wit.contains(x, z)
+        uh = pts[rng.integers(len(pts))]
+        u = itf.concrete_inputs(x, z, uh)
+        assert np.all(U.contains(u[None, :]))
+        x1 = sysm.step(x, u)
+        z1 = net.step(z, uh)
+        assert wit.contains(x1, z1)
+        assert step1.relation.output_match.matches(x1, net.output(z1[None, :])[0],
+                                                   step1.relation.precision)  # fmt: skip
+    assert step2.concrete.state_space is not None
