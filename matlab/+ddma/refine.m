@@ -45,7 +45,7 @@ end
 if ~strcmp(r.kind, 'alternating_simulation')
     error('ddma:refine', 'no refinement rule for ''%s'' yet (not implemented)', r.kind);
 end
-if any(r.precision.epsilon(:) ~= 0)
+if ~ddma.internal.precision_exact(r.precision)
     error('ddma:refine', 'approximate refinement (Tabuada 2009, Sec. 11.3) is not implemented');
 end
 if isempty(r.output_match) || ~strcmp(r.output_match.name, 'equal')

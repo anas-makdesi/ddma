@@ -25,7 +25,7 @@ switch name
         pv = pval(p);
         m = struct('type', 'metric', 'name', name, 'weights', w, 'p', pdict(pv));
         m = flags(m, true, true, true, true);
-        m.distance = @(a, b) pnorm((rows(a) - rows(b)) .* w, pv);
+        m.distance = @(a, b) pnorm(sized(rows(a) - rows(b), numel(w)) .* w, pv);
     case 'quadratic_norm'
         M = double(varargin{1});
         if ~ismatrix(M) || size(M, 1) ~= size(M, 2) || any(~isfinite(M(:)))
@@ -40,7 +40,7 @@ switch name
         sep = min(lam) > tol;
         m = struct('type', 'metric', 'name', name, 'M', M);
         m = flags(m, true, sep, true, sep);
-        m.distance = @(a, b) quad(rows(a) - rows(b), M);
+        m.distance = @(a, b) quad(sized(rows(a) - rows(b), size(M, 1)), M);
     case 'pullback'
         base = varargin{1}; G = double(varargin{2});
         inj = rank(G) == size(G, 2);
@@ -50,7 +50,7 @@ switch name
         m.distance = @(a, b) base.distance(rows(a) * G', rows(b) * G');
     case 'discrete'
         m = flags(struct('type', 'metric', 'name', name), true, true, true, false);
-        m.distance = @(a, b) double(~isequal(a, b));
+        m.distance = @discrete;
     otherwise
         error('ddma:metric', 'unknown distance ''%s''', name);
 end
@@ -77,7 +77,23 @@ if isinf(p), d = 'inf'; else, d = p; end
 end
 
 function v = pnorm(d, p)
+if size(d, 2) == 0, v = zeros(size(d, 1), 1); return, end
 if isinf(p), v = max(abs(d), [], 2); else, v = sum(abs(d) .^ p, 2) .^ (1 / p); end
+end
+
+function d = sized(d, n)
+if size(d, 2) ~= n
+    error('ddma:metric', 'the distance is for outputs of size %d, got %d', n, size(d, 2));
+end
+end
+
+function v = discrete(a, b)
+if isnumeric(a) && isnumeric(b) && ismatrix(a) && isequal(size(a), size(b)) && size(a, 1) > 1 ...
+        && size(a, 2) > 1
+    v = double(any(a ~= b, 2));
+else
+    v = double(~isequal(a, b));
+end
 end
 
 function v = quad(d, M)

@@ -266,3 +266,21 @@ def test_registry_states_the_approximate_transfer():
     assert any("Def. 9.6" in c.location for c in AS.sources)
     S = core.relation_kind("simulation")
     assert "Prop. 9.4" in S.transfer_conditions
+
+
+def test_review_fixes():
+    import dataclasses
+
+    col_c, col_a = np.array([[0.0], [0.0]]), np.array([[0.03], [0.04]])
+    assert Distance("2").matches(col_c, col_a, Precision(0.05))  # column outputs flatten
+    assert dataclasses.replace(Distance(norm="2")) == Distance("2")
+    with pytest.raises(ValueError):
+        Distance(norm="2", metric=NormMetric())
+    with pytest.raises(ValueError):
+        PerStep((np.array([0.1, 0.2]), np.array([0.1])))
+    with pytest.raises(ValueError):
+        ProductMetric((NormMetric(), NormMetric()), slices=(slice(0, 2), slice(2, None)))
+    _, sN = _plant(1)
+    with pytest.raises(RelationError, match="every step"):
+        _generic_check(sN, sN, _rel(AtStep(core.Equal()), PerStep((0.0, 0.5))))
+    _generic_check(sN, sN, _rel(AtStep(core.Equal()), PerStep((0.0, 0.0))))

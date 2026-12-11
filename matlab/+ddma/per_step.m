@@ -21,5 +21,11 @@ for k = 1:numel(values)
         error('ddma:precision', 'epsilon must be finite and non-negative');
     end
 end
+sz = cellfun(@(v) size_of(v), values);
+if any(sz ~= sz(1)), error('ddma:precision', 'all steps must have one output size'); end
 p = struct('type', 'per_step', 'values', {values}, 'horizon', numel(values) - 1);
+end
+
+function n = size_of(v)
+if isstruct(v), n = numel(v.lo); else, n = numel(v); end
 end

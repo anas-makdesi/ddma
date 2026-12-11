@@ -252,7 +252,9 @@ class Distance:
 
     def __post_init__(self):
         if self.norm is not None and self.metric is not None:
-            raise ValueError("give a norm or a metric, not both")
+            if metric(self.norm) != metric(self.metric):
+                raise ValueError("give a norm or a metric, not both (they differ)")
+            object.__setattr__(self, "norm", None)
         m = self.metric if self.metric is not None else self.norm
         m = metric("inf" if m is None else m)
         object.__setattr__(self, "metric", m)
@@ -280,7 +282,11 @@ class Distance:
             if eps.shape != d.shape:
                 raise ValueError(f"epsilon has shape {eps.shape}, the outputs {d.shape}")
             return bool(np.all(np.abs(d) <= eps))
-        return bool(float(self.metric.distance(y_left, y_right)) <= float(eps))
+        if isinstance(y_left, tuple) or isinstance(y_right, tuple):  # outputs with parts
+            return bool(float(self.metric.distance(y_left, y_right)) <= float(eps))
+        a = np.asarray(y_left, dtype=float).reshape(-1)
+        b = np.asarray(y_right, dtype=float).reshape(-1)
+        return bool(float(self.metric.distance(a, b)) <= float(eps))
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Distance) and other.metric == self.metric
@@ -1007,6 +1013,8 @@ def _check_precision(concrete, abstract, relation: Relation) -> None:
                 f"step {concrete.horizon}"
             )
         m = m.inner
+        if isinstance(m, (Equal, OutputInclusion)) and not relation.precision.exact:
+            raise RelationError(f"output match {m.name!r} needs epsilon = 0 at every step")
     values = eps.values if isinstance(eps, PerStep) else (eps,)
     for v in values:
         why = _value_fits(m, v)

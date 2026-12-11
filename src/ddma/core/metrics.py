@@ -396,6 +396,13 @@ class ProductMetric(_Flags):
             sl = tuple(
                 s if isinstance(s, slice) else slice(int(s[0]), int(s[1])) for s in self.slices
             )
+            if any(
+                not isinstance(s.start, (int, np.integer))
+                or not isinstance(s.stop, (int, np.integer))
+                or s.step not in (None, 1)
+                for s in sl
+            ):
+                raise ValueError("each slice needs an integer start and stop (step 1)")
             if len(sl) != len(parts):
                 raise ValueError(f"{len(sl)} slices for {len(parts)} parts")
             object.__setattr__(self, "slices", sl)
@@ -406,7 +413,7 @@ class ProductMetric(_Flags):
             n = None if self.dim is None else int(self.dim)
             used = set()
             for sl in self.slices:
-                used.update(range(*sl.indices(n if n is not None else max(sl.stop, 0))))
+                used.update(range(int(sl.start), int(sl.stop)))
             covers = n is not None and used == set(range(n))
             if not covers:
                 object.__setattr__(self, "separating", False)
@@ -642,6 +649,9 @@ class PerStep:
         kinds = {type(v) for v in vals}
         if len(kinds) != 1:
             raise ValueError("all steps must have the same kind of value")
+        sizes = {v.size if isinstance(v, ErrorRange) else np.size(v) for v in vals}
+        if len(sizes) != 1:
+            raise ValueError("all steps must have one output size")
         object.__setattr__(self, "values", vals)
 
     @property
