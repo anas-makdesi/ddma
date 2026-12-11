@@ -46,7 +46,7 @@ from ...catalogue._helpers import _summary
 from ...comparison._core import register
 from ...comparison._verification import horizon_steps
 from ...core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
-from ...core.timedomain import is_continuous_time
+from ...core.timedomain import TimeScope, is_continuous_time
 from ...methods.reachability import OutputRange
 
 #: fraction of the smallest finite safe bound used as CORA's output error
@@ -181,6 +181,8 @@ def _run(view, ctx, tool):
     sources = CORA_TUBE_SOURCES if tool == "cora" else JULIAREACH_TUBE_SOURCES
     g = Guarantee(
         ReachSetInclusion(horizon=N),
+        # the tube covers every time of [0, t1] and every input signal in U (no hold)
+        time_scope=TimeScope("all_times", note="the tool's tube over the horizon"),
         assumptions=(tube_assumption(name, tube.info.get("options", {})),),
         sources=sources,
         note=f"{name}'s tube over [0, {tube.t1.max():g}] for every input signal in U; bounds at "

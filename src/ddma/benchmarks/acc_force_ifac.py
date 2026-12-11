@@ -50,8 +50,12 @@ moving cars exists. The entry keeps the leader force as the disturbance over
 import numpy as np
 
 from ..core.statespace import DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime
+from ..core.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
+
+#: the step is one explicit Euler step taken as the system (no claim about the
+#: continuous-time model, :class:`~ddma.core.SampledFrom`)
+EULER_STEP = SampledFrom("approximation", "one explicit Euler step")
 
 M, F0, F1, F2, G = 1370.0, 51.0709, 0.3494, 0.4161, 9.81
 F_MIN, F_MAX = -0.3 * M * G, 0.2 * M * G
@@ -105,7 +109,7 @@ def benchmark() -> Benchmark:
             X,
             U,
             disturbance=Box([F_MIN], [F_MAX]),
-            time=DiscreteTime(period=TAU),
+            time=DiscreteTime(period=TAU, sampled_from=EULER_STEP),
             state_names=("z", "h", "v_f"),
             input_names=("u",),
             disturbance_names=("w",),

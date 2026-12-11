@@ -26,8 +26,12 @@ The obstacle and region coordinates are drawn only in the figures. No reproducti
 import numpy as np
 
 from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime
+from ..core.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
+
+#: the step is one explicit Euler step taken as the system (no claim about the
+#: continuous-time model, :class:`~ddma.core.SampledFrom`)
+EULER_STEP = SampledFrom("approximation", "one explicit Euler step")
 
 L = 0.1
 DT = 0.2
@@ -117,7 +121,7 @@ def benchmark_online() -> Benchmark:
             X,
             U,
             disturbance=Box(-0.05 * np.ones(3), 0.05 * np.ones(3)),
-            time=DiscreteTime(period=DT),
+            time=DiscreteTime(period=DT, sampled_from=EULER_STEP),
             **_NAMES,
         ),
         sets={"X": X, "U": U, "X_data": X, "U_data": Box([0.0, -np.pi / 4], [1.0, np.pi / 4])},

@@ -32,7 +32,7 @@ import numpy as np
 
 from ..core.sets import Box
 from ..core.statespace import LinearSystem
-from ..core.timedomain import ContinuousTime, DiscreteTime
+from ..core.timedomain import ContinuousTime, DiscreteTime, SampledFrom
 from ._record import Benchmark, Source, Specification, register_spec_kind
 
 OUTPUT_SAFETY = register_spec_kind(
@@ -81,7 +81,12 @@ def sample_exact(system, tau: float):
         state_space=system.state_space,
         input_space=system.input_space,
         initial=system.initial,
-        time=DiscreteTime(period=tau),
+        time=DiscreteTime(
+            period=tau,
+            sampled_from=SampledFrom(
+                "exact", "zero-order hold, matrix exponential", disturbance="none"
+            ),
+        ),
         name=f"{system.name} (exact ZOH, {tau} s)",
     )
 

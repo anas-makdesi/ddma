@@ -91,6 +91,7 @@ guides/benchmarks
 guides/comparison
 guides/composition
 guides/data
+guides/time
 guides/envelopes
 guides/frames
 guides/games

@@ -153,6 +153,10 @@ class GuaranteeSummary:
       ``"new_unproven"``.
     - ``results``: theory-register IDs (``docs/theory/index.md``) the claim rests on, as
       in :attr:`ddma.core.Guarantee.results`.
+    - ``time_scope``: where in time the claim holds, in words (from
+      :meth:`ddma.core.TimeScope.describe`), e.g. ``"at sampling instants (tau = 0.3)"``
+      for a result on a sampled continuous-time system; ``None`` when not stated. The
+      comparison harness fills it for entries linked to a continuous-time system.
 
     :meth:`from_guarantee` fills it from a core :class:`ddma.core.Guarantee`.
     """
@@ -169,6 +173,7 @@ class GuaranteeSummary:
     two_sided: bool = False
     unproven: bool = False
     results: tuple[str, ...] = ()
+    time_scope: str | None = None
 
     def __post_init__(self):
         from ..core.guarantees import _results
@@ -215,6 +220,7 @@ class GuaranteeSummary:
             two_sided=False if relation is None else bool(relation.two_sided),
             unproven=any(g.status == "new_unproven" for g in chain),
             results=tuple(dict.fromkeys(r for x in (*chain, *assumptions) for r in x.results)),
+            time_scope=None if guarantee.time_scope is None else guarantee.time_scope.describe(),
         )
 
     @property
@@ -233,7 +239,8 @@ class GuaranteeSummary:
         return "deterministic" if self.confidence == 1.0 else "probabilistic"
 
     def describe(self) -> str:
-        """One line for tables: claim, kind, confidence, and whether it is unproven."""
+        """One line for tables: claim, kind, confidence, whether it is unproven, and the
+        time scope when stated."""
         if self.kind == "none":
             return "none"
         s = f"{self.claim} ({self.kind}"
@@ -241,7 +248,8 @@ class GuaranteeSummary:
             s += f", 1-beta = {self.confidence:g}"
         if self.status == "new_unproven":
             s += ", new, unproven"
-        return s + ")"
+        s += ")"
+        return s if self.time_scope is None else f"{s} {self.time_scope}"
 
 
 #: Information tracks of a method (:func:`register`): ``"data"`` sees the data, sets,

@@ -679,6 +679,7 @@ def _state_from_json(d) -> dict[str, Any]:
             two_sided=bool(g.get("two_sided", False)),
             unproven=bool(g.get("unproven", False)),
             results=tuple(g.get("results") or ()),
+            time_scope=g.get("time_scope"),
         )
     b = d.get("budget")
     missing = d.get("missing")
@@ -886,8 +887,11 @@ class ResultStore:
         values.update(new)
         from dataclasses import replace
 
+        from ._core import _scoped
+
         return replace(
             old,
+            guarantee=_scoped(old.guarantee, context.benchmark),
             metrics=MappingProxyType(values),
             pointwise=MappingProxyType(pointwise or dict(old.pointwise)),
             message=old.message + "; task metrics re-evaluated from the stored result",

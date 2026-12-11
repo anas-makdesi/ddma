@@ -66,7 +66,7 @@ RTOL = 1e-9
 
 
 for _eid in _ARCH:
-    register_sampler(_eid, sample_exact)
+    register_sampler(_eid, sample_exact, scheme="exact")
 
 
 def horizon_steps(entry) -> int:
