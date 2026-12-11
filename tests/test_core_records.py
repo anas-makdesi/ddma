@@ -471,6 +471,9 @@ def test_every_builtin_method_runs_somewhere():
     # tests/test_comparison_sampled.py runs them on a test entry
     expected_min["ddma.symbolic.growth_bound"] = 0
     expected_min["ddma.symbolic.growth_bound.paper_bias"] = 0
+    # no shipped entry is a switched system with a reach-avoid specification yet;
+    # tests/test_switched_symbolic.py runs it on a test entry
+    expected_min["ddma.switched_symbolic.reach"] = 0
     for name, n in applicable.items():
         assert n >= expected_min[name], f"{name} applies to no benchmark"
 
