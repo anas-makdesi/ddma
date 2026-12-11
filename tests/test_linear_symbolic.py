@@ -191,7 +191,7 @@ def _all_in_reference(model, W):
     return out
 
 
-@pytest.mark.parametrize("eta_w", [None, 0.1])
+@pytest.mark.parametrize("eta_w", [None, 0.1, 0.3])
 def test_model_is_a_finite_contract_and_supports_reach(eta_w):
     from ddma import reach_avoid
     from ddma.core import as_finite
@@ -219,3 +219,14 @@ def test_model_is_a_finite_contract_and_supports_reach(eta_w):
     target = np.linalg.norm(m.points * m.scale, axis=1) < 0.4
     r = reach_avoid(m, target)
     assert r.domain[target].all()
+
+
+def test_model_and_its_contract_give_the_same_synthesis():
+    from ddma import safety
+
+    m = build_linear_symbolic_model(
+        A_T, B_T, E_T, BOX1, W_T, BOX1, eta_x=0.2, eta_u=0.1, scale="perron", eta_w=0.3
+    )
+    assert m.succ_lo.shape[2] > 1
+    safe = np.ones(m.n_states, bool)
+    assert np.array_equal(safety(m, safe).domain, safety(m.finite_transitions(), safe).domain)

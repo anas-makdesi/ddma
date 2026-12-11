@@ -484,8 +484,13 @@ class IndexBoxTransitions(FiniteTransitions):
     coordinate frame. :meth:`all_in` counts states outside W in a box with an n-dimensional
     summed-area table (O(2^n) per box) or the compiled kernel."""
 
-    def __init__(self, shape, enabled, first, last, parts_first=None, parts_last=None):
+    def __init__(
+        self, shape, enabled, first, last, parts_first=None, parts_last=None, keep_parts=False
+    ):
         self.shape = tuple(int(s) for s in shape)
+        #: the union of the parts is the model's own transition set, never read as its hull
+        #: (``as_finite(..., "hull")`` keeps it); False for parts of grid abstractions
+        self.keep_parts = bool(keep_parts)
         self.enabled_arr = np.asarray(enabled, bool)
         self.first, self.last = first, last
         self.parts_first, self.parts_last = parts_first, parts_last
@@ -806,11 +811,12 @@ def as_finite(obj, successor_sets: str = "union") -> FiniteTransitions:
     sound [elementary]). Safety, reach-avoid and the transition-system view use the hull
     and the product game the union, as before this contract existed; which one ddma should
     use everywhere is an open decision (it changes computed results). An
-    :class:`IndexBoxTransitions` with parts is read the same way."""
+    :class:`IndexBoxTransitions` with parts is read the same way unless it was built with
+    ``keep_parts=True`` (a model whose transitions are the union by definition)."""
     if successor_sets not in ("union", "hull"):
         raise ValueError("successor_sets must be 'union' or 'hull'")
     if isinstance(obj, IndexBoxTransitions) and successor_sets == "hull":
-        if obj.parts_first is not None:
+        if obj.parts_first is not None and not obj.keep_parts:
             return IndexBoxTransitions(obj.shape, obj.enabled_arr, obj.first, obj.last)
         return obj
     if isinstance(obj, FiniteTransitions):

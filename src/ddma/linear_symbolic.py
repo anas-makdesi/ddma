@@ -307,23 +307,21 @@ class LinearSymbolicModel:
         states are the lattice points, inputs the control labels, and the successors of a
         pair the union over disturbance labels of the candidate boxes (index boxes of the
         domain's lattice). A pair is enabled when ``enabled`` holds and every candidate lies
-        in the domain. Every synthesis function of ddma accepts the model through it.
+        in the domain. Every synthesis function of ddma (:func:`ddma.safety`,
+        :func:`ddma.reach_avoid`, :func:`ddma.generalized_buchi`,
+        :func:`ddma.omega_synthesis.product_game` with labels the caller gives) accepts the
+        model through it, at the symbolic level.
         ``successor_sets`` is accepted for the contract's interface and has no effect (the
         successors are always the union, as in the paper)."""
-        T = self.__dict__.get("_finite")
-        if T is None:
-            shape = np.array(self.shape)
-            lo = self.succ_lo - self.index_lo  # (N, k, L, n)
-            hi = self.succ_hi - self.index_lo
-            en = self.enabled & np.all((lo >= 0) & (hi < shape), axis=(-1, -2))
-            lo = np.where(en[..., None, None], lo, 0)
-            hi = np.where(en[..., None, None], hi, 0)
-            if lo.shape[2] == 1:
-                T = IndexBoxTransitions(self.shape, en, lo[:, :, 0], hi[:, :, 0])
-            else:
-                T = IndexBoxTransitions(self.shape, en, lo.min(2), hi.max(2), lo, hi)
-            self.__dict__["_finite"] = T
-        return T
+        shape = np.array(self.shape)
+        lo = self.succ_lo - self.index_lo  # (N, k, L, n)
+        hi = self.succ_hi - self.index_lo
+        en = self.enabled & np.all((lo >= 0) & (hi < shape), axis=(-1, -2))
+        lo = np.where(en[..., None, None], lo, 0)
+        hi = np.where(en[..., None, None], hi, 0)
+        if lo.shape[2] == 1:
+            return IndexBoxTransitions(self.shape, en, lo[:, :, 0], hi[:, :, 0])
+        return IndexBoxTransitions(self.shape, en, lo.min(2), hi.max(2), lo, hi, keep_parts=True)
 
     def successors(self, q: int, a: int) -> np.ndarray:
         """Flat indices of the symbolic successors of state ``q`` under control label ``a``

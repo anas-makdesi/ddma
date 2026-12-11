@@ -447,7 +447,9 @@ class SwitchedSymbolicModel:
         next period: while :math:`i < N - 1` only :math:`p` is enabled and leads to
         :math:`(F_p(q), p, i + 1)`; at :math:`i = N - 1` mode :math:`p` leads to
         :math:`(F_p(q), p, N - 1)` and a mode :math:`r \\ne p` to :math:`(F_p(q), r, 0)`.
-        Every synthesis function of ddma accepts the model through it.
+        Every synthesis function of ddma (:func:`ddma.safety`, :func:`ddma.reach_avoid`,
+        :func:`ddma.generalized_buchi`, :func:`ddma.omega_synthesis.product_game` with labels
+        the caller gives) accepts the model through it, at the symbolic level.
         ``successor_sets`` is accepted for the contract's interface and has no effect."""
         S = self.successor
         if not self.records_mode:

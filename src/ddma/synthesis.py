@@ -89,6 +89,18 @@ class Controller:
             self._row_cache = {}
         return T.all_in_row(q, self.domain, cache=self._row_cache)
 
+    def _concrete(self, what: str):
+        """Raise a clear error when the abstraction has no state and input partitions
+        (``X``, ``U``): a finite system without geometry, such as a lattice model, gives
+        winning sets, values and allowed inputs only."""
+        a = self.abstraction
+        if not (hasattr(a, "X") and hasattr(a, "U")):
+            raise TypeError(
+                f"{what} needs an abstraction with state and input partitions (X, U); "
+                f"{type(a).__name__} is used at the symbolic level only (domain, value, "
+                "allowed_row, allowed_inputs)"
+            )
+
     def allowed_inputs(self, q: int) -> np.ndarray:
         """Flat indices of the allowed input cells at state cell ``q`` (empty outside the
         domain): the abstract-controller protocol of :func:`ddma.core.refine`."""
@@ -101,6 +113,7 @@ class Controller:
         :func:`reach_avoid`), depending on the guarantee of the abstraction's relation."""
         from .core._views import controller_guarantee
 
+        self._concrete("guarantee")
         return controller_guarantee(self)
 
     def winning_fraction(self) -> float:
@@ -109,12 +122,14 @@ class Controller:
 
     def domain_grid(self) -> np.ndarray:
         """Domain as a boolean array over the state grid shape."""
+        self._concrete("domain_grid")
         return self.domain.reshape(self.abstraction.X.shape)
 
     def input_cells(self, x) -> np.ndarray:
         """Allowed input-cell indices at the concrete state x (empty outside the domain).
         Periodic coordinates (:attr:`ddma.symbolic.GridAbstraction.periodic`) are reduced
         modulo their period first."""
+        self._concrete("input_cells")
         q = int(_cells_of(self.abstraction, x)[0])
         if q < 0:
             return np.array([], dtype=np.intp)
@@ -147,6 +162,7 @@ class Controller:
         ``(u, has)``, ``u`` (len(x), m) the centre of the first allowed input cell and
         ``has`` whether the row lies in the domain with an allowed cell (``u`` is NaN
         where not). Row ``i`` equals ``self(x[i])`` where ``has[i]``."""
+        self._concrete("inputs_at")
         x = np.atleast_2d(np.asarray(x, dtype=float))
         p = np.full(len(x), -1, np.intp)
         q_all = _cells_of(self.abstraction, x)

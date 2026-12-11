@@ -471,7 +471,9 @@ class SymbolicModel:
         states are the lattice points, inputs the input points, one successor per pair
         (``-1``: leaves the domain, disabled). Every synthesis function of ddma
         (:func:`ddma.safety`, :func:`ddma.reach_avoid`, :func:`ddma.generalized_buchi`,
-        :func:`ddma.omega_synthesis.product_game`) accepts the model through it.
+        :func:`ddma.omega_synthesis.product_game` with labels the caller gives) accepts the
+        model through it, at the symbolic level (the returned :class:`ddma.Controller` has no
+        concrete-state methods for a lattice model).
         ``successor_sets`` is accepted for the contract's interface and has no effect."""
         return DeterministicTransitions(self.successor)
 
