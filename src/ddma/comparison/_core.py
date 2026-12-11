@@ -17,6 +17,7 @@ confidence :math:`1 - \\beta` over the draw of the data (not the violation level
 from __future__ import annotations
 
 import copyreg
+import inspect
 import math
 import os
 import time
@@ -715,6 +716,18 @@ def register(name: str, task: str, **kwargs):
     return _catalogue.register(name, task, **kwargs)
 
 
+register.__signature__ = inspect.signature(_catalogue.register)
+
+
+def _check_task(method) -> None:
+    """Refuse a catalogue entry whose task the harness does not know."""
+    if method.task not in _TASKS:
+        raise ValueError(
+            f"method {method.name!r} has the task {method.task!r}, which the harness does "
+            f"not know; known: {sorted(_TASKS)}"
+        )
+
+
 _all_methods = methods
 
 
@@ -785,6 +798,7 @@ def run_method(
 
     if isinstance(method, str):
         method = get_method(method)
+    _check_task(method)
     if isinstance(benchmark, str):
         benchmark = _bm.get(benchmark)
     if context is None:
@@ -1032,10 +1046,12 @@ def compare(
         if not seeds:
             raise ValueError("seeds must name at least one seed")
     entries = [_bm.get(b) if isinstance(b, str) else b for b in (benchmarks or _bm.ids())]
-    ms = [get_method(m) if isinstance(m, str) else m for m in (methods or _all_methods())]
-    unknown = sorted({m.task for m in ms} - set(_TASKS))
-    if unknown:
-        raise ValueError(f"methods with tasks the harness does not know: {unknown}")
+    if methods:
+        ms = [get_method(m) if isinstance(m, str) else m for m in methods]
+        for m in ms:
+            _check_task(m)
+    else:  # the whole catalogue: entries of tasks the harness does not know are skipped
+        ms = [m for m in _all_methods() if m.task in _TASKS]
     if isinstance(refresh, str):
         refresh = [refresh]
     if not isinstance(refresh, bool):

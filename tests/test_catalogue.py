@@ -34,8 +34,13 @@ def test_register_into_catalogue_and_refuse_unknown_task_in_harness():
 
     try:
         assert catalogue.get_method(name).task == "no_such_task"
-        with pytest.raises(ValueError, match="tasks the harness does not know"):
+        with pytest.raises(ValueError, match="which the harness does not know"):
             cmp.compare(["scalar_map_thesis"], methods=[name])
+        with pytest.raises(ValueError, match="which the harness does not know"):
+            cmp.run_method(name, "scalar_map_thesis")
+        # the whole catalogue: the foreign entry is skipped, not fatal
+        res = cmp.compare(["scalar_map_thesis"])
+        assert name not in {r.method for r in res.runs} and res.runs
     finally:
         catalogue.unregister(name)
     with pytest.raises(ValueError, match="unknown task"):
@@ -47,3 +52,24 @@ def test_register_into_catalogue_and_refuse_unknown_task_in_harness():
 def test_unknown_method_lists_known_ones():
     with pytest.raises(KeyError, match="unknown method"):
         catalogue.get_method("no.such.method")
+
+
+def test_unregister_unknown_name():
+    with pytest.raises(KeyError, match="unknown method"):
+        catalogue.unregister("no.such.method")
+
+
+def test_harness_register_shows_catalogue_signature():
+    import inspect
+
+    assert "sources" in inspect.signature(cmp.register).parameters
+
+
+def test_failed_builtin_load_is_retried(monkeypatch):
+    from ddma.catalogue import _registry
+
+    monkeypatch.setattr(_registry, "_state", "unloaded")
+    monkeypatch.setattr(_registry, "BUILTIN_RECIPES", ("ddma.no_such_recipe_module",))
+    with pytest.raises(ModuleNotFoundError):
+        catalogue.methods()
+    assert _registry._state == "unloaded"

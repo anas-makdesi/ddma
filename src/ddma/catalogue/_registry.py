@@ -19,17 +19,23 @@ __all__ = ["BUILTIN_RECIPES", "register", "unregister", "methods", "get_method"]
 BUILTIN_RECIPES: tuple[str, ...] = ("ddma.comparison",)
 
 _METHODS: dict[str, MethodEntry] = {}
-_loaded = False
+_state = "unloaded"  # "unloaded", "loading" or "loaded"
 
 
 def _load_builtin() -> None:
-    """Import the built-in recipe modules once (they register their entries)."""
-    global _loaded
-    if _loaded:
+    """Import the built-in recipe modules once (they register their entries). A failed
+    import leaves the catalogue unloaded, so the next read raises the error again."""
+    global _state
+    if _state != "unloaded":
         return
-    _loaded = True  # set first: the recipe modules read the catalogue while loading
-    for name in BUILTIN_RECIPES:
-        importlib.import_module(name)
+    _state = "loading"  # the recipe modules call register while they load
+    try:
+        for name in BUILTIN_RECIPES:
+            importlib.import_module(name)
+    except BaseException:
+        _state = "unloaded"
+        raise
+    _state = "loaded"
 
 
 def register(
@@ -89,6 +95,7 @@ def register(
         raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
 
     def deco(run):
+        _load_builtin()  # built-ins first, so an entry given later can replace one
         if name in _METHODS and not replace_existing:
             raise ValueError(f"method {name!r} is already registered")
         _METHODS[name] = MethodEntry(
@@ -111,7 +118,10 @@ def register(
 
 def unregister(name: str) -> None:
     """Remove a method (mainly for tests)."""
-    _METHODS.pop(name)
+    _load_builtin()
+    if name not in _METHODS:
+        raise KeyError(f"unknown method {name!r}; known: {sorted(_METHODS)}")
+    del _METHODS[name]
 
 
 def methods(task: str | None = None) -> list[MethodEntry]:
