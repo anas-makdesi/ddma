@@ -74,9 +74,11 @@ from .guarantees import (
     SpecificationSatisfied,
     ValueBounds,
 )
+from .interconnection import LinearCoupling, Network, interconnect
 from .labels import BoxTests, CellLabels, box_tests, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
+from .modes import Modes, SwitchedSystem
 from .multiresolution import (
     AdaptiveBoxPartition,
     PartitionHierarchy,
@@ -85,6 +87,7 @@ from .multiresolution import (
 )
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
+from .products import ProductSet, product
 from .refinement import AbstractController, RefinedController, refinable_kinds, refine
 from .relations import (
     BoxMembership,
@@ -156,6 +159,13 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "LinearCoupling",
+    "Modes",
+    "Network",
+    "ProductSet",
+    "SwitchedSystem",
+    "interconnect",
+    "product",
     "NoRecord",
     "RecordSummary",
     "Scope",
