@@ -57,8 +57,7 @@ step", which satisfies it. It prints no winning set, no grid and no initial stat
   14,400-cell grid of width 5 wins from 98.3 % of the cells.
 - *Game.* Product of the abstraction and the automaton, solved by
   :func:`ddma.synthesis.games.solve_emerson_lei` (McNaughton-Zielonka recursion on the Zielonka
-  tree;
-  `zielonka1998`); the Rabin condition gives a positional strategy on the product
+  tree; `zielonka1998`); the Rabin condition gives a positional strategy on the product
   (`dziembowski1997memory`), i.e. a controller with the automaton state as memory.
 - *Fig. 6.* A closed-loop run of the concrete model under the controller with the maximal
   arrivals, the disturbance box changing every step in turn (7 on links 1 and 3, then 8 on

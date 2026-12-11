@@ -6,9 +6,8 @@ A *successor oracle* answers one question: given a box of states :math:`[\\under
 of the box under :math:`u` and every disturbance. Reachability tools are oracles of this
 kind: interval methods (TIRA, :mod:`ddma.methods.interval_reachability`; immrax embeddings,
 :mod:`ddma.methods.embedding`), mixed-monotone decompositions (:mod:`ddma.methods.mixed_monotone`),
-growth
-bounds (:mod:`ddma.methods.symbolic`), and set-based tools such as CORA or JuliaReach (zonotopes,
-Taylor models; their box hull is an oracle answer).
+growth bounds (:mod:`ddma.methods.symbolic`), and set-based tools such as CORA or JuliaReach
+(zonotopes, Taylor models; their box hull is an oracle answer).
 
 Any oracle gives a finite abstraction on a grid: a transition from cell :math:`q` under
 :math:`u` to every closed cell that meets the oracle's box, a pair disabled when the box

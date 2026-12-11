@@ -64,10 +64,19 @@ _NEW = re.compile(
 )
 
 
+#: old paths that were packages (their submodules moved with them); the others were modules
+_PACKAGES = ("ddma.abstraction_tools", "ddma.game_tools", "ddma.reach_tools")
+_BY_LENGTH = sorted(MOVED, key=len, reverse=True)
+
+
 def new_module(module: str) -> str:
-    """The current path of ``module`` (a module or a submodule of one that moved)."""
-    for old in sorted(MOVED, key=len, reverse=True):
-        if module == old or module.startswith(old + "."):
+    """The current path of ``module``: an old module path maps to its new one, a submodule of
+    an old package to the same submodule of the new package; anything else, including the
+    current paths, is returned unchanged."""
+    if module in MOVED:
+        return MOVED[module]
+    for old in _PACKAGES:
+        if module.startswith(old + "."):
             return MOVED[old] + module[len(old) :]
     return module
 

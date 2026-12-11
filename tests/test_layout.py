@@ -53,3 +53,14 @@ def test_run_keys_write_old_paths():
 
     assert "ddma.symbolic.LipschitzGrowthBound" in _stable_repr(LipschitzGrowthBound)
     assert "ddma.methods" not in _stable_repr(LipschitzGrowthBound)
+
+
+def test_stored_pickles_with_new_paths_load():
+    from ddma.comparison._store import _load_pickle
+    from ddma.synthesis.controllers import Controller
+    from ddma.synthesis.games import Arena
+    from ddma.tools.reach.cora import CORAOracle
+
+    for cls in (Controller, Arena, CORAOracle):
+        assert _load_pickle(io.BytesIO(pickle.dumps(cls))) is cls
+    assert new_module("ddma.reach_tools.cora") == "ddma.tools.reach.cora"

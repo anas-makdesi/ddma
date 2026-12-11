@@ -76,8 +76,7 @@ Scope and status
 - No feedthrough, no affine term, no separate disturbance input (put disturbances in
   :math:`B` and :math:`U`: all inputs are internal here).
 - Certificates come from :mod:`ddma.numerics.certificates` (Lyapunov equation or SDP) and are
-  checked
-  independently; floating-point rounding is not certified (an uncertified assumption on
+  checked independently; floating-point rounding is not certified (an uncertified assumption on
   every guarantee).
 - Continuous time: published (`girard2007constrained` Thm. 4.6, 2.8, 2.9, 5.3; theory
   register R-0040). The minimax bound on :math:`\\alpha` for two different input sets and the

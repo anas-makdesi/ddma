@@ -15,8 +15,7 @@ abstract control problem".
 **ddma's version.**
 
 - *Abstraction*: :func:`ddma.methods.symbolic.build_abstraction` with ``periodic=(2,)`` (Thm.
-  VIII.7:
-  a cell is a successor when one of its 2 pi shifts meets the reach box), cells of radius
+  VIII.7: a cell is a successor when one of its 2 pi shifts meets the reach box), cells of radius
   (0.1, 0.1, pi/35) with centres (2/10)[0; 50] x (2/10)[0; 50] x (2 pi/35)[-17; 17], the 49
   inputs, the exact solution of the vector field from the cell centre
   (``vehicle_maze.flow``) and :class:`ddma.methods.symbolic.LipschitzGrowthBound` with the source's

@@ -1080,8 +1080,8 @@ def control_through_reduction_measured(
     (R-0038): reduce by :func:`balanced_reduction` (or take ``model``, a
     :class:`ReducedModel` of ``plant`` of that ``order``, e.g. the invariant-subspace
     abstraction of :func:`ddma.methods.hierarchical_control.invariant_reduction`), build the
-    interface
-    (:func:`balanced_interface`; gain ``K`` or :func:`lqr_gain` with ``lqr_weight``), compute
+    interface (:func:`balanced_interface`; gain ``K`` or :func:`lqr_gain` with ``lqr_weight``),
+    compute
     the exact per-step ranges of the output error and of the feedback part of the input
     (:func:`interface_ranges`, abstract inputs in ``U``), grid the reduced model on the box hull
     of its reachable states, disable the pairs whose input could leave ``U``

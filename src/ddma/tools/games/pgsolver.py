@@ -1,8 +1,7 @@
 """Parity games in the PGSolver format, and the outside solver Oink.
 
 A ddma game (:class:`ddma.synthesis.games.Arena` with coloured edges and an Emerson-Lei condition)
-is a
-*parity* game when the Zielonka tree of its condition is a chain (every node has at most one
+is a *parity* game when the Zielonka tree of its condition is a chain (every node has at most one
 child): parity, Büchi, co-Büchi and one-pair Rabin or Streett conditions are of this kind
 (`zielonka1998`; `dziembowski1997memory`, Def. 2). :func:`parity_priorities` turns a colour
 set into a priority, :func:`to_parity_game` writes the game with priorities on vertices (an

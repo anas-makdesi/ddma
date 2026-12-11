@@ -41,9 +41,8 @@ Design of :math:`K, M, \\lambda` (the source's Lemma 1 and LMIs (6)-(7); "the mi
 :math:`\\gamma` over all design variables ... is out of the scope", Remark 1): ``method=
 "lyapunov"`` takes an LQR gain (or the given ``K``) and one Lyapunov equation
 (:func:`ddma.numerics.certificates.quadratic_decay_certificate`) at several rates and keeps the
-smallest
-:math:`\\gamma`; ``method="sdp"`` solves (6)-(7) in :math:`\\bar M = M^{-1}`, :math:`\\bar K =
-K \\bar M` together with :math:`R` (fixed when given) and the Schur form of
+smallest :math:`\\gamma`; ``method="sdp"`` solves (6)-(7) in :math:`\\bar M = M^{-1}`, :math:`\\bar
+K = K \\bar M` together with :math:`R` (fixed when given) and the Schur form of
 :math:`\\|\\sqrt M (BR - PG)\\|^2 \\le t` (``[[t I, (BR - PG)^T], [BR - PG, \\bar M]] >= 0``),
 minimising :math:`t` at each rate (with ``K`` given, :math:`\\bar K = K \\bar M` is linear in
 :math:`\\bar M`); optionally :math:`\\|K\\sqrt{M^{-1}}\\| \\le` ``input_gain`` (Prop. 2's factor;
