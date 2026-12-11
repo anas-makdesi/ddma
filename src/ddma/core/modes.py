@@ -1,0 +1,313 @@
+"""Modes and switched systems (core change "modes, products and interconnection").
+
+A switched system has a finite set of modes :math:`\\mathcal M` and one dynamics per mode
+(Girard, Pola and Tabuada 2010, Def. 2.1: :math:`\\Sigma = (\\mathbb R^n, P, \\mathcal P,
+F)` with modes :math:`P = \\{1, \\dots, m\\}`; ddma writes a mode :math:`m \\in \\mathcal M`,
+because :math:`p \\in P` names input cells in ddma's notation, and numbers modes from 0).
+Sampled with period :math:`\\tau_s`, switching only at the sampling instants (their
+assumption), the mode held over a period is the label of the transition (their Sec. 4,
+labels :math:`L_1 = P`, :math:`x \\xrightarrow{p} x'` iff :math:`\\mathbf x(\\tau_s, x, p) =
+x'`), so a mode is an input of the transition system.
+
+:class:`SwitchedSystem` records who chooses the mode:
+
+- ``chosen_by="control"``: the mode is part of the control input, :math:`U = \\mathcal M
+  \\times U_c` (Girard, Pola and Tabuada 2010, Sec. 4, with a control input :math:`u_c`
+  added; with no :math:`u_c`, :math:`U = \\mathcal M` as in the source);
+- ``chosen_by="environment"``: the mode is part of the disturbance, :math:`W = \\mathcal M
+  \\times W_c`, so a guarantee must hold for every switching. This is a modelling choice of
+  ddma that follows the concurrent paradigm :math:`U = C \\times D` described in Tabuada
+  2009, Sec. 6.1 (control part :math:`C`, adversarial part :math:`D`; the book itself
+  then models disturbances implicitly by nondeterminism). The controller picks its input
+  without knowing the mode of that step; if it does observe the mode, this model is
+  conservative. Only the support of the controller-side disturbance is kept (no law is
+  assumed for the mode).
+
+Modes that are part of the state (a hybrid automaton with guards, resets and invariants,
+Tabuada 2009, Def. 7.3; Henzinger 1996) and modes fixed by the state (piecewise-affine
+systems, Belta, Yordanov and Aydin Gol 2017, Def. 6.1) are other records on the same
+:class:`Modes` set; the design page says where they go. They are not built here.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from .capability import has
+from .dynamics import PointDynamics, VectorField
+from .products import ProductSet
+from .sets import IndexSet
+from .systems import _SignatureMixin
+from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
+
+__all__ = ["Modes", "SwitchedSystem"]
+
+
+class Modes(IndexSet):
+    """The finite mode set :math:`\\mathcal M`, numbered :math:`0, \\dots, |\\mathcal M| - 1`,
+    with optional names (``Modes(3)`` or ``Modes(["heat", "off"])``).
+
+    Elements are the mode numbers, so a mode set is an :class:`~ddma.core.IndexSet` (an
+    abstraction can number modes and cells alike); :meth:`index` turns names into numbers.
+    """
+
+    def __init__(self, modes):
+        if isinstance(modes, str):
+            modes = (modes,)
+        if isinstance(modes, (int, np.integer)):
+            names: tuple = ()
+            n = int(modes)
+        else:
+            names = tuple(str(m) for m in modes)
+            n = len(names)
+            if len(set(names)) != n:
+                raise ValueError("mode names must be distinct")
+        if n < 1:
+            raise ValueError("a system needs at least one mode")
+        super().__init__(n)
+        self.names = names
+
+    def index(self, mode) -> Any:
+        """The number of a mode given by name or number (or an array of them)."""
+        if isinstance(mode, str):
+            if not self.names and mode.isdigit() and int(mode) < self.n:
+                return int(mode)
+            if mode not in self.names:
+                raise KeyError(f"no mode named {mode!r}")
+            return self.names.index(mode)
+        a = np.asarray(mode)
+        if a.dtype.kind in "US":
+            return np.array([self.index(str(s)) for s in a.ravel()]).reshape(a.shape)
+        ok = self.contains(a)
+        if not np.all(ok):
+            raise ValueError(f"not a mode of this set: {mode!r}")
+        return int(a) if a.ndim == 0 else a.astype(np.intp)
+
+    def name(self, i: int) -> str:
+        """The name of mode ``i`` (its number as text when the modes have no names)."""
+        i = int(i)
+        if not 0 <= i < self.n:
+            raise IndexError(f"mode {i} out of range")
+        return self.names[i] if self.names else str(i)
+
+    def __eq__(self, other) -> bool:
+        if isinstance(other, Modes):
+            return other.n == self.n and other.names == self.names
+        # unnamed modes are the index set {0, ..., n-1}, in both argument orders
+        return isinstance(other, IndexSet) and not self.names and other.n == self.n
+
+    def __hash__(self) -> int:
+        return hash(("IndexSet", self.n)) if not self.names else hash(("Modes", self.n, self.names))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "modes", "n": self.n, "names": list(self.names)}
+
+    def __repr__(self) -> str:
+        return f"Modes({list(self.names)!r})" if self.names else f"Modes({self.n})"
+
+
+_CHOOSERS = ("control", "environment")
+
+
+def _same_dims(systems, attr: str) -> int:
+    vals = {int(getattr(s, attr)) for s in systems}
+    if len(vals) != 1:
+        raise ValueError(f"every mode must have the same {attr}, got {sorted(vals)}")
+    return vals.pop()
+
+
+@dataclass(frozen=True, eq=False)
+class SwitchedSystem(_SignatureMixin):
+    """:math:`x^+ = f_m(x, u_c, w_c)` (or :math:`\\dot x = f_m(x, u_c, w_c)`) with the mode
+    :math:`m \\in \\mathcal M` chosen by the controller or by the environment.
+
+    Parameters
+    ----------
+    modes : a :class:`Modes` set, or anything :class:`Modes` accepts (a count or names).
+    systems : one system per mode, all :class:`~ddma.core.DiscreteTimeSystem` (or other
+        records with ``step``) or all :class:`~ddma.core.ContinuousTimeSystem` (with
+        ``rhs``), with the same ``n_x``, ``n_u`` and ``n_w``. The state space, the control
+        input space :math:`U_c` and the disturbance :math:`W_c` are those of the first mode
+        unless given.
+    chosen_by : ``"control"`` (default) or ``"environment"`` (see the module docstring).
+
+    The signature: ``state_space`` X; ``input_space`` :math:`\\mathcal M \\times U_c` when
+    the controller chooses (just :math:`\\mathcal M` when :math:`n_u = 0`), else
+    :math:`U_c`; ``disturbance`` an :class:`~ddma.core.Uncertainty` on :math:`\\mathcal M
+    \\times W_c` when the environment chooses (on :math:`\\mathcal M` when :math:`n_w = 0`),
+    else that of :math:`W_c`. Products are :class:`~ddma.core.ProductSet` in tuple layout:
+    an input is a pair ``(m, u_c)``.
+
+    Not a drop-in point system: its input (or disturbance) is a pair, so kernels that pass
+    numeric rows of :math:`u` cannot use it, and :func:`~ddma.core.interconnect` refuses it.
+
+    Capability: :meth:`step` in discrete time, :meth:`rhs` in continuous time
+    (:meth:`discretize` gives the discrete-time switched system). :meth:`mode_system` gives
+    the system of one mode, which is what a method that abstracts each mode separately
+    reads.
+    """
+
+    modes: Any = None
+    systems: tuple = ()
+    chosen_by: str = "control"
+    state_space: Any = None
+    control_space: Any = None
+    mode_disturbance: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = ""
+    input_space: Any = field(default=None, init=False)
+    disturbance: Any = field(default=None, init=False)
+
+    def __post_init__(self):
+        modes = self.modes if isinstance(self.modes, Modes) else Modes(self.modes)
+        object.__setattr__(self, "modes", modes)
+        systems = tuple(self.systems)
+        if len(systems) != modes.n:
+            raise ValueError(f"{modes.n} modes but {len(systems)} systems")
+        object.__setattr__(self, "systems", systems)
+        if self.chosen_by not in _CHOOSERS:
+            raise ValueError(f"chosen_by must be one of {_CHOOSERS}")
+        dt = all(has(s, PointDynamics) and isinstance(s.time, DiscreteTime) for s in systems)
+        ct = all(has(s, VectorField) and isinstance(s.time, ContinuousTime) for s in systems)
+        if not (dt or ct):
+            raise TypeError(
+                "every mode must be a discrete-time system with step, or every mode a "
+                "continuous-time system with rhs"
+            )
+        object.__setattr__(self, "_discrete", dt)
+        n_x = _same_dims(systems, "n_x")
+        n_u = _same_dims(systems, "n_u")
+        n_w = _same_dims(systems, "n_w")
+        object.__setattr__(self, "n_x", n_x)
+        object.__setattr__(self, "n_u", n_u)
+        object.__setattr__(self, "n_w", n_w)
+        first = systems[0]
+        if self.state_space is None:
+            object.__setattr__(self, "state_space", first.state_space)
+        if self.control_space is None:
+            object.__setattr__(self, "control_space", first.input_space)
+        if self.mode_disturbance is None:
+            object.__setattr__(self, "mode_disturbance", first.disturbance)
+        if self.time is None:
+            object.__setattr__(self, "time", first.time)
+        if self.chosen_by == "control":
+            U = modes if n_u == 0 else ProductSet((modes, self.control_space), ("mode", "u"))
+            W = self.mode_disturbance
+        else:
+            U = self.control_space
+            sup = None if self.mode_disturbance is None else self.mode_disturbance.support
+            if n_w == 0:
+                W = Uncertainty(support=modes)
+            elif sup is None:
+                raise ValueError("the environment chooses the mode: give the disturbance set W_c")
+            else:
+                W = Uncertainty(support=ProductSet((modes, sup), ("mode", "w")))
+        object.__setattr__(self, "input_space", U)
+        object.__setattr__(self, "disturbance", W)
+        super().__post_init__()
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: point dynamics or a vector field."""
+        return (PointDynamics,) if self._discrete else (VectorField,)
+
+    def mode_system(self, m):
+        """The system of mode ``m`` (a number or a name)."""
+        return self.systems[self.modes.index(m)]
+
+    def _split(self, x, u, w):
+        """Rows of x, mode numbers, control inputs and disturbances; ``single`` when one
+        point was given."""
+        single = np.ndim(x) <= 1
+        X = np.atleast_2d(np.asarray(x, dtype=float))
+        k = X.shape[0]
+        if self.chosen_by == "control":
+            m, uc = (u, None) if self.n_u == 0 else u
+            wc = w
+        else:
+            if w is None:
+                raise ValueError("the environment chooses the mode: give w = (mode, w_c)")
+            m, wc = (w, None) if self.n_w == 0 else w
+            uc = u
+        M = np.broadcast_to(np.atleast_1d(self.modes.index(m)), (k,))
+        return X, M, uc, wc, single
+
+    def _apply(self, what: str, x, u, w):
+        X, M, uc, wc, single = self._split(x, u, w)
+        out = np.empty((X.shape[0], self.n_x))
+
+        k = X.shape[0]
+
+        def rows(a, idx, n):
+            if n == 0 or a is None:
+                return None
+            A = np.asarray(a, dtype=float)
+            if A.ndim <= 1:
+                # one value for all rows, or (n = 1) one value per row
+                A = A.reshape(k, 1) if (n == 1 and A.size == k and k > 1) else A.reshape(1, n)
+            if A.shape[0] == 1:
+                return np.repeat(A, len(idx), axis=0)
+            return A[idx]
+
+        for j in np.unique(M):
+            idx = np.flatnonzero(M == j)
+            sysj = self.systems[int(j)]
+            out[idx] = getattr(sysj, what)(X[idx], rows(uc, idx, self.n_u), rows(wc, idx, self.n_w))
+        return out[0] if single else out
+
+    def step(self, x, u, w=None) -> np.ndarray:
+        """:math:`x^+ = f_m(x, u_c, w_c)` for one point or rows. The controller's input is
+        ``u = (m, u_c)`` (just ``m`` when :math:`n_u = 0`) and ``w = w_c``; with the
+        environment choosing, ``u = u_c`` and ``w = (m, w_c)`` (just ``m`` when
+        :math:`n_w = 0`). ``m`` is a mode number or name, one for all rows or one per row."""
+        if not self._discrete:
+            raise TypeError("a continuous-time switched system has rhs, not step")
+        return self._apply("step", x, u, w)
+
+    def rhs(self, x, u, w=None) -> np.ndarray:
+        """:math:`f_m(x, u_c, w_c)` (continuous time), with ``u`` and ``w`` as in
+        :meth:`step`."""
+        if self._discrete:
+            raise TypeError("a discrete-time switched system has step, not rhs")
+        return self._apply("rhs", x, u, w)
+
+    def discretize(self, tau: float, **kwargs) -> SwitchedSystem:
+        """The switched system sampled with period ``tau``: each mode's
+        ``discretize(tau, **kwargs)``, the mode held over the period and switching only at
+        the sampling instants (Girard, Pola and Tabuada 2010, Sec. 4, period
+        :math:`\\tau_s`). The guarantee of the numerical integration is that of each
+        mode's ``discretize``."""
+        if self._discrete:
+            raise TypeError("the system is already in discrete time")
+        systems = tuple(s.discretize(tau, **kwargs) for s in self.systems)
+        return dataclasses.replace(
+            self,
+            systems=systems,
+            time=systems[0].time,
+            control_space=self.control_space,
+            mode_disturbance=self.mode_disturbance,
+        )
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        out = self._signature_dict()
+        out.update(
+            {
+                "modes": self.modes.to_dict(),
+                "chosen_by": self.chosen_by,
+                "systems": [s.to_dict() if hasattr(s, "to_dict") else None for s in self.systems],
+                "n_x": self.n_x,
+                "n_u": self.n_u,
+                "n_w": self.n_w,
+            }
+        )
+        return out
