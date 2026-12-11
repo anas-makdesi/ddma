@@ -43,7 +43,7 @@ from .capability import has
 from .dynamics import BoxDynamics, PointDynamics, SetDynamics, VectorField
 from .sets import Box, Sampleable
 from .systems import _SignatureMixin, identity_output
-from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
+from .timedomain import ContinuousTime, DiscreteTime, SampledFrom, Uncertainty
 
 __all__ = [
     "ContinuousTimeSystem",
@@ -428,6 +428,10 @@ class ContinuousTimeSystem(_PointSystem):
         disturbance that varies within the period can move the state further, so data from
         the sampled system do not cover every move of :math:`T_\\tau`, and a model learned
         from them needs a larger :math:`W` to be related to :math:`T_\\tau`.
+
+        The time domain records the link (:class:`~ddma.core.SampledFrom`, scheme
+        ``"numerical"``, disturbance held constant), so a guarantee about the result reads
+        "at sampling instants" (:func:`ddma.core.time_scope`).
         """
         tau = float(tau)
         if not tau > 0:
@@ -451,7 +455,12 @@ class ContinuousTimeSystem(_PointSystem):
                 n_w=self.n_w,
                 output_space=self.output_space,
                 initial=self.initial,
-                time=DiscreteTime(period=tau),
+                time=DiscreteTime(
+                    period=tau,
+                    sampled_from=SampledFrom(
+                        "numerical", f"classical Runge-Kutta, {int(substeps)} steps per period"
+                    ),
+                ),
                 measurement_noise=self.measurement_noise,
                 output_map=self.output_map,
                 name=self.name if name is None else name,

@@ -11,12 +11,21 @@ the benchmarks switched to the core classes in roadmap M1.5.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 
 __all__ = [
     "TimeDomain",
     "DiscreteTime",
+    "SampledFrom",
+    "LINK_SCHEMES",
+    "register_link_scheme",
+    "TimeScope",
+    "TIME_SCOPES",
+    "register_time_scope",
+    "time_scope",
     "ContinuousTime",
     "StaticMap",
     "Uncertainty",
@@ -41,19 +50,110 @@ class TimeDomain:
     __slots__ = ()
 
 
+_SCHEMES: dict[str, tuple[bool, str]] = {
+    "exact": (
+        True,
+        "the step is the flow of the continuous-time system over one period (closed form or "
+        "exact matrix exponential)",
+    ),
+    "numerical": (
+        True,
+        "the step integrates the continuous-time system over one period numerically; the "
+        "integration error is not bounded",
+    ),
+    "approximation": (
+        False,
+        "the step is a discretisation (e.g. one explicit Euler step) taken as the system "
+        "itself; nothing is claimed about the continuous-time system",
+    ),
+}
+
+#: registered sampling schemes: name -> (whether a guarantee on the discrete-time system
+#: speaks about the continuous-time system at the sampling instants, description); read-only
+#: view, extend with :func:`register_link_scheme`
+LINK_SCHEMES: Mapping[str, tuple[bool, str]] = MappingProxyType(_SCHEMES)
+
+
+def register_link_scheme(
+    name: str, at_instants: bool, description: str, *, replace_existing: bool = False
+) -> str:
+    """Add a sampling scheme (open registry, like the relation kinds): ``at_instants`` says
+    whether a guarantee on the sampled system holds for the continuous-time system at the
+    sampling instants. Returns ``name``."""
+    if name in _SCHEMES and not replace_existing:
+        raise ValueError(f"sampling scheme {name!r} is already registered")
+    _SCHEMES[name] = (bool(at_instants), str(description))
+    return name
+
+
+@dataclass(frozen=True)
+class SampledFrom:
+    """How a discrete-time system was made from a continuous-time one (the sampling link).
+
+    - ``scheme``: a key of :data:`LINK_SCHEMES`: ``"exact"`` (the step is the flow over
+      one period, the time-:math:`\\tau` sampled system of Reissig et al. 2017, Def. VIII.1),
+      ``"numerical"`` (an integrator approximates that flow, error not bounded) or
+      ``"approximation"`` (a discretisation such as one Euler step, taken as the system).
+    - ``method``: free text, e.g. ``"classical Runge-Kutta, 10 steps per period"``.
+    - ``input_hold``: how the input acts within a period; ``"zero_order"`` (held constant,
+      the only form in ddma so far).
+    - ``disturbance``: ``"constant"`` (held over the period, ddma's samplers) or
+      ``"varying"`` (any measurable signal with values in :math:`W`, as in Reissig et al.
+      2017, eq. (22)).
+
+    Design new (sampling link, core change 5, 2026-12-11). It records facts only; what they
+    mean for a guarantee is :func:`time_scope`.
+    """
+
+    scheme: str = "numerical"
+    method: str = ""
+    input_hold: str = "zero_order"
+    disturbance: str = "constant"
+
+    def __post_init__(self):
+        if self.scheme not in _SCHEMES:
+            raise ValueError(
+                f"unknown sampling scheme {self.scheme!r}; registered: {sorted(_SCHEMES)}"
+            )
+        if self.disturbance not in ("constant", "varying"):
+            raise ValueError("disturbance must be 'constant' or 'varying'")
+
+    @property
+    def at_instants(self) -> bool:
+        """True if a guarantee on the sampled system holds for the continuous-time system
+        at the sampling instants (exact or numerical sampling)."""
+        return _SCHEMES[self.scheme][0]
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "sampled_from",
+            "scheme": self.scheme,
+            "method": self.method,
+            "input_hold": self.input_hold,
+            "disturbance": self.disturbance,
+        }
+
+
 @dataclass(frozen=True)
 class DiscreteTime(TimeDomain):
     """Discrete time :math:`k = 0, 1, 2, \\dots`.
 
     ``period`` is the sampling period :math:`\\tau` when the system is the time-:math:`\\tau`
     sampled version of a continuous-time system (Pola and Tabuada 2009, Def. 3.2), else
-    ``None``.
+    ``None``. ``sampled_from`` (a :class:`SampledFrom`, optional) records how the system was
+    made from a continuous-time one; it does not take part in equality, the hash or the
+    ``repr`` (two steps with the same period still chain, and stored run keys, which hash
+    ``repr`` strings, stay the same), nor in ``to_dict`` (MATLAB parity).
     """
 
     period: float | None = None
+    sampled_from: SampledFrom | None = field(default=None, compare=False, repr=False)
 
     def to_dict(self) -> dict:
-        """Plain-data form (MATLAB parity)."""
+        """Plain-data form (MATLAB parity). ``sampled_from`` is left out (the MATLAB
+        records have no such field yet); records that need it export it through
+        :meth:`TimeScope.to_dict`."""
         return {"type": "discrete_time", "period": self.period}
 
 
@@ -122,6 +222,125 @@ def is_continuous_time(obj: Any) -> bool:
 def is_static_map(obj: Any) -> bool:
     """True for a static map with no time (same inputs as :func:`is_discrete_time`)."""
     return isinstance(_time_of(obj), StaticMap)
+
+
+_SCOPES: dict[str, str] = {
+    "all_times": "every time t >= 0 of the continuous-time system",
+    "sampling_instants": "the continuous-time system at the sampling instants t = k tau only; "
+    "nothing is claimed between them",
+    "steps": "every step k of the discrete-time system (no continuous-time claim)",
+    "none": "no time (a static map)",
+}
+
+#: registered time scopes: name -> what a guarantee with that scope covers; read-only view,
+#: extend with :func:`register_time_scope` (hybrid time, event-triggered sampling, ...)
+TIME_SCOPES: Mapping[str, str] = MappingProxyType(_SCOPES)
+
+
+def register_time_scope(name: str, description: str, *, replace_existing: bool = False) -> str:
+    """Add a time scope (open registry). Returns ``name``."""
+    if name in _SCOPES and not replace_existing:
+        raise ValueError(f"time scope {name!r} is already registered")
+    _SCOPES[name] = str(description)
+    return name
+
+
+@dataclass(frozen=True, eq=False)
+class TimeScope:
+    """Where in time a guarantee holds.
+
+    - ``kind``: a key of :data:`TIME_SCOPES`: ``"all_times"`` (continuous time),
+      ``"sampling_instants"`` (a sampled continuous-time system: the claim holds for the
+      continuous-time system at :math:`t = k\\tau` only), ``"steps"`` (discrete time by
+      nature, or a discretisation taken as the system), ``"none"`` (static map).
+    - ``period``: :math:`\\tau`, when known.
+    - ``sampled_from``: the :class:`SampledFrom` link, when there is one.
+    - ``between_samples``: a guarantee (``ddma.core.Guarantee``) that the claim also holds
+      between the sampling instants, from a published argument (a speed bound or a reach
+      tube over the period); ``None`` when no such argument was made.
+    - ``note``: free text.
+
+    Design new (sampling link, core change 5). That a guarantee on the sampled system holds
+    for the continuous-time system at the sampling instants is the definition of the
+    sampled system (Reissig et al. 2017, Def. VIII.1: a transition is the value of a
+    solution at :math:`\\tau`); that it says nothing between them is the inter-sample
+    question of Tabuada 2009, Sec. 10.2.
+    """
+
+    kind: str
+    period: float | None = None
+    sampled_from: SampledFrom | None = None
+    between_samples: Any = None
+    note: str = ""
+
+    def __post_init__(self):
+        if self.kind not in _SCOPES:
+            raise ValueError(f"unknown time scope {self.kind!r}; registered: {sorted(_SCOPES)}")
+
+    @property
+    def all_times(self) -> bool:
+        """True if the claim holds at every time of the continuous-time system (directly,
+        or between samples through ``between_samples``)."""
+        return self.kind == "all_times" or (
+            self.kind == "sampling_instants" and self.between_samples is not None
+        )
+
+    def describe(self) -> str:
+        """A few words, e.g. ``"at sampling instants (tau = 0.3)"``."""
+        tau = "" if self.period is None else f" (tau = {self.period:g})"
+        if self.kind == "sampling_instants":
+            if self.between_samples is not None:
+                return f"at sampling instants{tau} and between them"
+            return f"at sampling instants{tau}"
+        if self.kind == "all_times":
+            return "at all times"
+        if self.kind == "steps":
+            return "at every step" + (
+                ""
+                if self.sampled_from is None
+                else f" of the discretised model{tau}, not of the continuous-time system"
+            )
+        if self.kind == "none":
+            return "no time (static map)"
+        return f"{self.kind}{tau}"
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        b = self.between_samples
+        return {
+            "type": "time_scope",
+            "kind": self.kind,
+            "period": self.period,
+            "sampled_from": None if self.sampled_from is None else self.sampled_from.to_dict(),
+            "between_samples": None if b is None else b.to_dict(),
+            "note": self.note,
+        }
+
+
+def time_scope(obj: Any) -> TimeScope | None:
+    """The time scope of a guarantee about ``obj`` (a time domain, a string, a system, or a
+    benchmark entry), or None for an object without a time domain.
+
+    Continuous time: ``"all_times"``. Discrete time with a :class:`SampledFrom` link whose
+    scheme speaks at the instants (exact or numerical): ``"sampling_instants"``, period
+    :math:`\\tau`. Other discrete time (no link, or an approximation such as an Euler step):
+    ``"steps"``. A static map: ``"none"``. Any other time domain: None (unknown).
+    """
+    try:
+        t = _time_of(obj)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(t, ContinuousTime):
+        return TimeScope("all_times")
+    if isinstance(t, StaticMap):
+        return TimeScope("none")
+    if isinstance(t, DiscreteTime):
+        link = t.sampled_from
+        if link is not None and link.at_instants:
+            note = "integration error not bounded" if link.scheme == "numerical" else ""
+            return TimeScope("sampling_instants", t.period, link, note=note)
+        return TimeScope("steps", t.period, link)
+    return None
 
 
 @dataclass(frozen=True, eq=False)

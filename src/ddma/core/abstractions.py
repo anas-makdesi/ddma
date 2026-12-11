@@ -121,6 +121,18 @@ class Abstraction:
         """The first guarantee (the relation's, when there is a relation)."""
         return self.guarantees[0]
 
+    @property
+    def time_scope(self):
+        """Where in time the guarantees hold (a :class:`~ddma.core.TimeScope`): the scope
+        set on the first guarantee, else the one of the concrete system's time domain
+        (:func:`ddma.core.time_scope`: "at sampling instants" for a sampled continuous-time
+        system, "all times" for a continuous-time one, "at every step" for discrete time),
+        or None when neither tells. Sampling link, core change 5."""
+        from .timedomain import time_scope
+
+        g = self.guarantees[0].time_scope
+        return g if g is not None else time_scope(self.concrete)
+
     def conditional(self) -> bool:
         """True if any guarantee of the abstraction is conditional."""
         return any(g.conditional() for g in self.guarantees)
@@ -148,8 +160,21 @@ class Abstraction:
                     out.append(a)
         return tuple(out)
 
+    def _stated_time_scope(self):
+        """The time scope when it says more than the time domains do: set on the first
+        guarantee, or "at sampling instants" (a sampled continuous-time system); else None.
+        Keeps ``to_dict`` of other records as it was (MATLAB parity)."""
+        ts = self.time_scope
+        if ts is None:
+            return None
+        if self.guarantees[0].time_scope is not None or ts.kind == "sampling_instants":
+            return ts
+        return None
+
     def to_dict(self) -> dict:
-        """Plain-data form (MATLAB parity)."""
+        """Plain-data form (MATLAB parity); ``time_scope`` is added when stated (see
+        :attr:`time_scope`): on the first guarantee, or for a sampled continuous-time
+        system."""
         return {
             "type": "abstraction",
             "concrete": self.concrete.to_dict(),
@@ -160,6 +185,7 @@ class Abstraction:
             "steps": [s.to_dict() for s in self.steps],
             "conditional": self.conditional(),
             "overall_confidence": self.overall_confidence(),
+            **({"time_scope": ts.to_dict()} if (ts := self._stated_time_scope()) else {}),
         }
 
     def describe(self) -> str:
@@ -177,6 +203,9 @@ class Abstraction:
             )
         for g in self.guarantees:
             lines.append("guarantee: " + g.describe())
+        ts = self.time_scope
+        if ts is not None and self.guarantees[0].time_scope is None:
+            lines.append("holds: " + ts.describe())
         names = [
             f"{a.name} ({a.origin}{'' if a.certified else ', uncertified'})"
             for a in self.all_assumptions()

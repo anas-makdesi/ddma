@@ -679,6 +679,7 @@ def _state_from_json(d) -> dict[str, Any]:
             two_sided=bool(g.get("two_sided", False)),
             unproven=bool(g.get("unproven", False)),
             results=tuple(g.get("results") or ()),
+            time_scope=g.get("time_scope"),
         )
     b = d.get("budget")
     missing = d.get("missing")

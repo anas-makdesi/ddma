@@ -398,15 +398,27 @@ def _simulator(benchmark, rng):
 #: discrete-time system (:func:`register_sampler`); entries without one use
 #: ``system.discretize(tau)``.
 _SAMPLERS: dict[str, Callable[[Any, float], Any]] = {}
+#: the sampling scheme of each registered sampler (:data:`ddma.core.LINK_SCHEMES`)
+_SAMPLER_SCHEMES: dict[str, str] = {}
 
 
-def register_sampler(benchmark_id: str, make: Callable[[Any, float], Any]) -> None:
+def register_sampler(
+    benchmark_id: str, make: Callable[[Any, float], Any], scheme: str = "numerical"
+) -> None:
     """Set how the harness samples the continuous-time entry ``benchmark_id``:
     ``make(system, tau)`` returns a discrete-time system with period ``tau``. For entries
     whose vector field defeats the default (classical Runge-Kutta steps with input and
     disturbance held constant, :meth:`ddma.core.ContinuousTimeSystem.discretize`), e.g. a
-    right-hand side that jumps."""
+    right-hand side that jumps. ``scheme`` (a key of :data:`ddma.core.LINK_SCHEMES`)
+    says how the step relates to the flow: ``"exact"`` (closed form) or ``"numerical"``
+    (an integrator); it is recorded on the sampled system's time domain when the sampler
+    does not record one itself."""
+    from ..core import LINK_SCHEMES
+
+    if scheme not in LINK_SCHEMES:
+        raise ValueError(f"unknown sampling scheme {scheme!r}")
     _SAMPLERS[benchmark_id] = make
+    _SAMPLER_SCHEMES[benchmark_id] = scheme
 
 
 def sampled_entry(benchmark, budget: Budget | None = None):
@@ -439,10 +451,42 @@ def sampled_entry(benchmark, budget: Budget | None = None):
         system = make(benchmark.system, tau)
         how = getattr(make, "__doc__", "") or "the entry's sampler"
         how = how.strip().split("\n")[0]
+    system = _with_link(system, tau, _SAMPLER_SCHEMES.get(benchmark.id, "numerical"), how)
     setup = dict(benchmark.setup)
     setup["sampled"] = {"tau": tau, "sampler": how}
     return replace(
         benchmark, system=system, setup=setup, tags=frozenset(benchmark.tags) | {"sampled"}
+    )
+
+
+def _scoped(guarantee, benchmark):
+    """``guarantee`` with its time scope stated (:attr:`GuaranteeSummary.time_scope`) when
+    the entry's system is linked to a continuous-time system (a sampled entry, or a
+    discretisation such as an Euler step), unless the method stated one itself."""
+    from ..core import DiscreteTime, time_scope
+
+    if guarantee is None or guarantee.time_scope is not None or guarantee.claim == "none":
+        return guarantee
+    t = getattr(getattr(benchmark, "system", None), "time", None)
+    if not isinstance(t, DiscreteTime) or t.sampled_from is None:
+        return guarantee
+    return replace(guarantee, time_scope=time_scope(t).describe())
+
+
+def _with_link(system, tau: float, scheme: str, how: str):
+    """``system`` with its time domain linked to the continuous-time entry it samples
+    (:class:`ddma.core.SampledFrom`; input and disturbance held over a period), unless the
+    sampler recorded a link itself."""
+    from dataclasses import is_dataclass
+
+    from ..core import DiscreteTime, SampledFrom
+
+    t = getattr(system, "time", None)
+    if not isinstance(t, DiscreteTime) or t.sampled_from is not None or not is_dataclass(system):
+        return system
+    link = SampledFrom(scheme, how)
+    return replace(
+        system, time=DiscreteTime(period=tau if t.period is None else t.period, sampled_from=link)
     )
 
 
@@ -635,6 +679,7 @@ class Run:
                 "status": g.status,
                 "unproven": g.unproven,
                 "results": list(g.results),
+                **({} if g.time_scope is None else {"time_scope": g.time_scope}),
             },
             "budget": None
             if self.budget is None
@@ -972,11 +1017,12 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             ),
             None,
         )
+    guarantee = _scoped(out.guarantee, benchmark)
     return Run(
         **base,
         status="ok",
         metrics=MappingProxyType(values),
-        guarantee=out.guarantee,
+        guarantee=guarantee,
         representation=out.representation,
         message="; ".join((*out.notes, *notes)),
         budget=budget,

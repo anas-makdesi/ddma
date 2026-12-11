@@ -46,8 +46,12 @@ entry) in ``reproductions/ifac_embeddings_lv.py``; A9 (open entry) in
 import numpy as np
 
 from ..core.statespace import DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime
+from ..core.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
+
+#: the step is one explicit Euler step taken as the system (no claim about the
+#: continuous-time model, :class:`~ddma.core.SampledFrom`)
+EULER_STEP = SampledFrom("approximation", "one explicit Euler step")
 
 R1 = R2 = 1.0
 A11 = A22 = 1.2
@@ -151,7 +155,7 @@ def benchmark_lotka_volterra_euler() -> Benchmark:
             lotka_volterra_euler,
             X,
             U,
-            time=DiscreteTime(period=DT_LV),
+            time=DiscreteTime(period=DT_LV, sampled_from=EULER_STEP),
             state_names=("x1", "x2"),
             input_names=("u1", "u2"),
         ),

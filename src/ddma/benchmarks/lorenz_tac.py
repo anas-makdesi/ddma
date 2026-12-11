@@ -17,8 +17,12 @@ maximal controlled invariant set in :math:`X_s = X`. Reproduction: ``reproductio
 import numpy as np
 
 from ..core.statespace import DiscreteTimeSystem
-from ..core.timedomain import DiscreteTime
+from ..core.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
+
+#: the step is one explicit Euler step taken as the system (no claim about the
+#: continuous-time model, :class:`~ddma.core.SampledFrom`)
+EULER_STEP = SampledFrom("approximation", "one explicit Euler step")
 
 SIGMA, BETA, RHO, T0, W_BOUND = 10.0, 8.0 / 3.0, 28.0, 0.01, 0.5
 X_LO, X_HI = -10.0 * np.ones(3), 10.0 * np.ones(3)
@@ -68,7 +72,7 @@ def benchmark() -> Benchmark:
             X,
             U,
             disturbance=Box(-W_BOUND * np.ones(3), W_BOUND * np.ones(3)),
-            time=DiscreteTime(period=T0),
+            time=DiscreteTime(period=T0, sampled_from=EULER_STEP),
             state_names=("x", "y", "z"),
             input_names=("u",),
             disturbance_names=("w1", "w2", "w3"),

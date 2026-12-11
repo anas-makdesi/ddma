@@ -183,15 +183,22 @@ from .systems import (
     with_output,
 )
 from .timedomain import (
+    LINK_SCHEMES,
+    TIME_SCOPES,
     ContinuousTime,
     DiscreteTime,
+    SampledFrom,
     StaticMap,
     TimeDomain,
+    TimeScope,
     Uncertainty,
     as_time_domain,
     is_continuous_time,
     is_discrete_time,
     is_static_map,
+    register_link_scheme,
+    register_time_scope,
+    time_scope,
 )
 from .zonotope import MeetsBoxes, Zonotope
 
@@ -277,6 +284,13 @@ __all__ = [
     "Counterexample",
     "DataDrivenSystem",
     "DiscreteTime",
+    "LINK_SCHEMES",
+    "SampledFrom",
+    "TIME_SCOPES",
+    "TimeScope",
+    "register_link_scheme",
+    "register_time_scope",
+    "time_scope",
     "TimeDomain",
     "DiscreteTimeSystem",
     "EmptySet",
