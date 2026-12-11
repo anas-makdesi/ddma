@@ -371,6 +371,20 @@ The same tuple, with the same order of components, is the *system* of Tabuada 20
 (`tabuada2009verification`), which writes $U(x)$ for the enabled inputs and
 $\mathrm{Post}_u(x)$ for $\Delta(x, u)$; its output behaviours are Def. 1.4.
 
+**Finite transition systems in code.** Every finite abstraction in ddma is read by synthesis
+through one contract, {class}`ddma.core.FiniteTransitions`: states $Q = \{0, \dots, |Q|-1\}$,
+inputs $P = \{0, \dots, |P|-1\}$, $\operatorname{enab}(q)$ and $\Delta(q, p)$, with the
+convention above that a pair is enabled iff it has a successor. It is pure numbering: what a
+state stands for (a cell of any shape or size, a cell in another coordinate frame, a lattice
+point, a state with a mode and a counter) is kept by the partition and labelling layers, not
+here, so nothing in it assumes boxes or an order. Safety, reach-avoid, generalized Büchi,
+finite-horizon safety and the product game with an automaton all use its operator
+$\{(q, p) : p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$ (the
+controllable predecessor of Tabuada 2009, Thm. 6.6 and 6.10). An explicit table, a
+deterministic successor array, index boxes of a grid (a fast path) and on-demand
+transitions are forms of the same contract ({func}`ddma.core.as_finite` finds the form of an
+abstraction).
+
 **Discrete-time state-space system** (Saoud et al. 2026, Eq. 1–2). The system
 $x^+ = f(x, u, w)$, $w \in W$, is the transition system
 $T = (X, X_0, U, \Delta, X, \mathrm{id})$ with $\Delta(x, u) = \{f(x, u, w) : w \in W\}$

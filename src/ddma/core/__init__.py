@@ -37,6 +37,16 @@ from .dynamics import (
     box_successors,
 )
 from .falsify import Counterexample, FalsificationReport, check_relation
+from .finite import (
+    DeterministicTransitions,
+    ExplicitTransitions,
+    FiniteTransitions,
+    IndexBoxTransitions,
+    LazyIndexBoxTransitions,
+    ReachResult,
+    SafetyResult,
+    as_finite,
+)
 from .guarantees import (
     Assumption,
     Citation,
@@ -178,6 +188,14 @@ __all__ = [
     "cell_overlaps",
     "refinement_map",
     "FiniteDynamics",
+    "FiniteTransitions",
+    "DeterministicTransitions",
+    "ExplicitTransitions",
+    "IndexBoxTransitions",
+    "LazyIndexBoxTransitions",
+    "ReachResult",
+    "SafetyResult",
+    "as_finite",
     "GridFiniteSystem",
     "FunctionalWitness",
     "Guarantee",

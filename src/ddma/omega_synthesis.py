@@ -56,6 +56,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .core.automata import Automaton
+from .core.finite import as_finite
 from .core.labels import CellLabels
 from .games import Arena, GameSolution, solve_emerson_lei
 
@@ -90,39 +91,10 @@ class ProductGame:
 
 def _successors(abst, backend: str = "auto"):
     """(ptr, idx): successor cells of pair (q, p) in idx[ptr[q*P+p]:ptr[q*P+p+1]] (empty
-    rows for disabled pairs), each row as ``abst.successor_cells(q, p)`` gives it. Grid
-    abstractions are read directly (stored rows, or boxes enumerated by the compiled kernel
-    (with parts: their union) unless ``backend="numpy"``); other abstractions row by row."""
-    from .symbolic import GridAbstraction
-
-    n_q, n_p = abst.enabled.shape
-    en = np.asarray(abst.enabled, bool).reshape(-1)
-    if isinstance(abst, GridAbstraction) and abst.succ_ptr is not None:
-        sp = np.asarray(abst.succ_ptr, np.int64)
-        lens = np.where(en, sp[1:] - sp[:-1], 0)
-        ptr = np.concatenate([[0], np.cumsum(lens)])
-        rows = np.flatnonzero(lens)
-        offs = np.repeat(sp[rows] - ptr[rows], lens[rows])
-        idx = np.asarray(abst.succ_idx, np.int64)[np.arange(int(ptr[-1])) + offs]
-        return ptr, idx
-    if isinstance(abst, GridAbstraction) and backend != "numpy" and _core is not None:
-        return _core.box_cells(
-            abst.first,
-            abst.last,
-            np.asarray(abst.enabled, bool).view(np.uint8),
-            list(abst.X.shape),
-            abst.parts_first,
-            abst.parts_last,
-        )
-    rows = []
-    lens = np.zeros(n_q * n_p, np.int64)
-    for q, p in zip(*np.nonzero(abst.enabled)):
-        s = abst.successor_cells(int(q), int(p))
-        rows.append(s)
-        lens[q * n_p + p] = s.size
-    ptr = np.concatenate([[0], np.cumsum(lens)])
-    idx = np.concatenate(rows).astype(np.int64) if rows else np.zeros(0, np.int64)
-    return ptr, idx
+    rows for disabled pairs): the rows of the shared finite contract
+    (:meth:`ddma.core.FiniteTransitions.rows`; a union of successor boxes is read exactly;
+    index boxes are enumerated by the compiled kernel unless ``backend="numpy"``)."""
+    return as_finite(abst, successor_sets="union").rows(backend)
 
 
 def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Mapping):
@@ -147,8 +119,10 @@ def product_game(
 ) -> ProductGame:
     """Product of a finite abstraction and a deterministic automaton (module docstring).
 
-    ``abst``: an abstraction with ``enabled`` (n_cells, n_inputs) and ``successor_cells(q,
-    p)`` (e.g. :class:`ddma.symbolic.GridAbstraction`). ``labels``: conservative cell labels
+    ``abst``: any finite abstraction that offers the shared contract
+    (:func:`ddma.core.as_finite`: a :class:`ddma.core.FiniteTransitions`, a grid
+    abstraction, a lattice model, or an object with ``enabled`` (n_cells, n_inputs) and
+    ``successor_cells(q, p)``). ``labels``: conservative cell labels
     for the automaton's state propositions (:func:`ddma.core.label_cells`; may hold more
     propositions than the automaton uses). ``input_labels``: mapping name -> bool array
     (n_inputs,), the input propositions. ``backend``: "auto", "cpp" or "numpy" (how successor
@@ -159,7 +133,9 @@ def product_game(
         raise RuntimeError("compiled kernel ddma._core is not installed")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     _check_automaton(automaton, labels, input_labels)
-    n_q, n_p = abst.enabled.shape
+    T = as_finite(abst, successor_sets="union")
+    enabled = np.asarray(T.enabled_mask, bool)
+    n_q, n_p = enabled.shape
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the abstraction {n_q}")
     n_s = automaton.n_states
@@ -197,7 +173,7 @@ def product_game(
 
     src, dst, col = [], [], []
     # layer 1: controller picks an enabled input
-    qq, pp = np.nonzero(abst.enabled)
+    qq, pp = np.nonzero(enabled)
     for s in range(n_s):
         c = qq * n_s + s
         src.append(c)
@@ -242,7 +218,7 @@ def product_game(
                     dst.append(off_move + (lab_q[sel] * n_s + s2) * n_p + lab_p[sel])
                 col.append(np.full(v_lab.size, cbits, np.uint64))
     # layer 3: environment picks a successor cell
-    ptr, idx = _successors(abst, backend)
+    ptr, idx = T.rows(backend)
     pair = qq * n_p + pp
     lens = ptr[pair + 1] - ptr[pair]
     rep_q = np.repeat(qq, lens)
