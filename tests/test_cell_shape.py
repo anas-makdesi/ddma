@@ -1,11 +1,12 @@
-"""Optimized cell shapes (Weber, Rungger, Reissig 2017; ddma.cell_shape)."""
+"""Optimized cell shapes (Weber, Rungger, Reissig 2017; ddma.methods.cell_shape)."""
 
 import itertools
 
 import numpy as np
 import pytest
 
-from ddma.cell_shape import (
+from ddma.core import Box
+from ddma.methods.cell_shape import (
     bordered_matrix,
     cells_for_widths,
     growth_bound_coefficients,
@@ -18,8 +19,7 @@ from ddma.cell_shape import (
     unclipped_successor_counts,
     unique_optimum_from_growth,
 )
-from ddma.core import Box
-from ddma.symbolic import LipschitzGrowthBound, build_abstraction
+from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 
 
 def test_size_coefficients_eq_10():

@@ -35,7 +35,7 @@ SOUND_SOURCE = Citation("hsu2018multilayered", "Cor. 1 (soundness of multi-layer
 
 
 class MultiLayerSet:
-    """Winning set of a :class:`ddma.multilayer.MultiLayerController` with ``contains``,
+    """Winning set of a :class:`ddma.methods.multilayer.MultiLayerController` with ``contains``,
     ``safe_input`` and ``hold_input`` (input and number of steps to hold it)."""
 
     def __init__(self, ctrl):
@@ -85,7 +85,7 @@ COMPLEXITY = Complexity(
             "synthesis",
             "O(sum_k |Q_k| |P| T_k) box sums for T_k fixed-point rounds on layer k",
             None,
-            "derived for ddma.multilayer",
+            "derived for ddma.methods.multilayer",
         ),
     )
 )
@@ -102,7 +102,7 @@ COMPLEXITY = Complexity(
         "divisible by 2^(L-1)",
         "m": "options['ml_m'] (default 2), the steps per visit of a finer layer",
     },
-    description="Hsu, Majumdar, Mallik, Schmuck 2018 on the model track (ddma.multilayer): "
+    description="Hsu, Majumdar, Mallik, Schmuck 2018 on the model track (ddma.methods.multilayer): "
     "dyadic layers of growth-bound abstractions with sampling times 2^k tau, built lazily, "
     "multi-layered reach-avoid synthesis (LazyReach_m), sample-and-hold controller",
     access="model",
@@ -112,8 +112,8 @@ COMPLEXITY = Complexity(
 def _ml_reach(view, ctx):
     from ..core import Assumption, Box
     from ..core.multiresolution import PartitionHierarchy
-    from ..multilayer import MultiLayerAbstraction, multilayer_reach_avoid
-    from ..symbolic import flow_bound_growth
+    from ..methods.multilayer import MultiLayerAbstraction, multilayer_reach_avoid
+    from ..methods.symbolic import flow_bound_growth
 
     F = knowledge(view).flow
     X = view.sets["X"]

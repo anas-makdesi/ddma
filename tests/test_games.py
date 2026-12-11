@@ -1,4 +1,5 @@
-"""Tests of ddma.games (Emerson-Lei games) and ddma.omega_synthesis (product with automata)."""
+"""Tests of ddma.synthesis.games (Emerson-Lei games) and ddma.synthesis.omega (product with
+automata)."""
 
 from __future__ import annotations
 
@@ -11,8 +12,8 @@ import pytest
 
 from ddma import RectangularPartition
 from ddma.core import Acceptance, Box, read_hoa
-from ddma.games import Arena, attractor, solve_emerson_lei, zielonka_tree
-from ddma.omega_synthesis import product_game, synthesize_omega
+from ddma.synthesis.games import Arena, attractor, solve_emerson_lei, zielonka_tree
+from ddma.synthesis.omega import product_game, synthesize_omega
 
 ROOT = Path(__file__).resolve().parents[1]
 

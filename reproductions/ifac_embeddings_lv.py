@@ -32,7 +32,7 @@ Run:  python reproductions/ifac_embeddings_lv.py
 import numpy as np
 from common import Timer, save
 
-from ddma.invariance import embedding_envelope
+from ddma.methods.invariance import embedding_envelope
 
 DT = 0.1
 R, A_II, A_IJ = 1.0, 1.2, 0.2

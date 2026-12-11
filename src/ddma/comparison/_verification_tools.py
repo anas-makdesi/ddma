@@ -4,10 +4,10 @@ Methods (model track, task ``output_verification``):
 
 - ``ddma.reach_tools.cora.tube``: CORA's reach tube of the entry's continuous-time linear
   system over the whole horizon (``linearSys`` reach, automated tuning,
-  [wetzlinger2023fully], Alg. 2), :func:`ddma.reach_tools.tubes.cora_linear_tube`;
+  [wetzlinger2023fully], Alg. 2), :func:`ddma.tools.reach.tubes.cora_linear_tube`;
 - ``ddma.reach_tools.juliareach.tube``: JuliaReach's tube (``LGG09`` support functions in the
   output directions, [leguernic2010reachability]),
-  :func:`ddma.reach_tools.tubes.juliareach_linear_tube`.
+  :func:`ddma.tools.reach.tubes.juliareach_linear_tube`.
 
 The tools answer the source's question, which is harder than the harness's: every input
 signal with values in ``U`` (time-varying) and every time, not only inputs held over a
@@ -43,7 +43,7 @@ import numpy as np
 
 from ..core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
 from ..core.timedomain import is_continuous_time
-from ..reachability import OutputRange
+from ..methods.reachability import OutputRange
 from ._builtin import _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._verification import horizon_steps
@@ -87,8 +87,8 @@ def _applies(view):
 
 
 def _available(tool):
-    from ..reach_tools import cora_available, juliareach_available
-    from ..reach_tools.tubes import session_override
+    from ..tools.reach import cora_available, juliareach_available
+    from ..tools.reach.tubes import session_override
 
     if session_override(tool) is not None:
         return True
@@ -139,9 +139,9 @@ def tube_problem(view, ctx, tool):
 
 
 def compute_tube(view, ctx, tool, session=None):
-    """The tool's :class:`~ddma.reach_tools.tubes.OutputTube` for the entry, and ``N``,
+    """The tool's :class:`~ddma.tools.reach.tubes.OutputTube` for the entry, and ``N``,
     ``tau``."""
-    from ..reach_tools.tubes import cora_linear_tube, juliareach_linear_tube
+    from ..tools.reach.tubes import cora_linear_tube, juliareach_linear_tube
 
     A, B, C, D, X0, U, T, N, tau, st = tube_problem(view, ctx, tool)
     if tool == "cora":
@@ -156,7 +156,7 @@ def compute_tube(view, ctx, tool, session=None):
 
 
 def _run(view, ctx, tool):
-    from ..reach_tools.tubes import (
+    from ..tools.reach.tubes import (
         CORA_TUBE_SOURCES,
         JULIAREACH_TUBE_SOURCES,
         TubeError,
@@ -167,7 +167,7 @@ def _run(view, ctx, tool):
         raise NotApplicable(
             "needs MATLAB with CORA (MATLAB Engine for Python or matlab -batch)"
             if tool == "cora"
-            else "needs Julia with ReachabilityAnalysis.jl (ddma.reach_tools.setup_juliareach)"
+            else "needs Julia with ReachabilityAnalysis.jl (ddma.tools.reach.setup_juliareach)"
         )
     try:
         tube, N, tau = compute_tube(view, ctx, tool)

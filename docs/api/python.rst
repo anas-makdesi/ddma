@@ -47,519 +47,519 @@ Abstraction
 .. autoclass:: AffineBounds
    :special-members: __call__
 
-Model-based growth-bound abstractions (``ddma.symbolic``)
----------------------------------------------------------
+Model-based growth-bound abstractions (``ddma.methods.symbolic``)
+-----------------------------------------------------------------
 
 Method of Reissig, Weber and Rungger 2017 (feedback refinement relations, growth bound of
 Thm. VIII.5); see :doc:`../methods/reissig2017`.
 
-.. automodule:: ddma.symbolic
+.. automodule:: ddma.methods.symbolic
    :no-members:
 
-.. autofunction:: ddma.symbolic.lipschitz_matrix
-.. autoclass:: ddma.symbolic.LipschitzGrowthBound
+.. autofunction:: ddma.methods.symbolic.lipschitz_matrix
+.. autoclass:: ddma.methods.symbolic.LipschitzGrowthBound
    :members: matrix, matrices, assumption
    :special-members: __call__
-.. autofunction:: ddma.symbolic.flow_bound_growth
-.. autofunction:: ddma.symbolic.grid_partition
-.. autofunction:: ddma.symbolic.build_abstraction
-.. autofunction:: ddma.symbolic.build_box_abstraction
-.. autoclass:: ddma.symbolic.GridAbstraction
+.. autofunction:: ddma.methods.symbolic.flow_bound_growth
+.. autofunction:: ddma.methods.symbolic.grid_partition
+.. autofunction:: ddma.methods.symbolic.build_abstraction
+.. autofunction:: ddma.methods.symbolic.build_box_abstraction
+.. autoclass:: ddma.methods.symbolic.GridAbstraction
    :members: n_transitions, successor_cells, pair_boxes, guarantee, n_states, n_inputs
 
-Mixed-monotone abstractions (``ddma.mixed_monotone``)
-------------------------------------------------------
+Mixed-monotone abstractions (``ddma.methods.mixed_monotone``)
+-------------------------------------------------------------
 
 Method of Coogan and Arcak 2015 (decomposition functions, two-point box images, interval
 finite state abstractions); see :doc:`../methods/coogan2015`.
 
-.. automodule:: ddma.mixed_monotone
+.. automodule:: ddma.methods.mixed_monotone
    :no-members:
 
-.. autoclass:: ddma.mixed_monotone.DecompositionFunction
+.. autoclass:: ddma.methods.mixed_monotone.DecompositionFunction
    :members: box_image, assumption, n_boxes
    :special-members: __call__
-.. autofunction:: ddma.mixed_monotone.sign_stable_decomposition
-.. autofunction:: ddma.mixed_monotone.signs_from_jacobian_bounds
-.. autofunction:: ddma.mixed_monotone.build_mixed_monotone_abstraction
-.. autofunction:: ddma.mixed_monotone.safety_controller
-.. autoclass:: ddma.mixed_monotone.MixedMonotoneSafetyController
+.. autofunction:: ddma.methods.mixed_monotone.sign_stable_decomposition
+.. autofunction:: ddma.methods.mixed_monotone.signs_from_jacobian_bounds
+.. autofunction:: ddma.methods.mixed_monotone.build_mixed_monotone_abstraction
+.. autofunction:: ddma.methods.mixed_monotone.safety_controller
+.. autoclass:: ddma.methods.mixed_monotone.MixedMonotoneSafetyController
    :members: guarantee
-.. autofunction:: ddma.mixed_monotone.is_stuttering
-.. autofunction:: ddma.mixed_monotone.stuttering_cells
+.. autofunction:: ddma.methods.mixed_monotone.is_stuttering
+.. autofunction:: ddma.methods.mixed_monotone.stuttering_cells
 
-Bounded-derivative abstraction of a known map (``ddma.jacobian_image``)
------------------------------------------------------------------------
+Bounded-derivative abstraction of a known map (``ddma.methods.jacobian_image``)
+-------------------------------------------------------------------------------
 
 The bounded-derivative over-approximation of the thesis (Ch. 3, Sec. 3.1.2) with the map
 known: box images from Jacobian bounds of any sign, grid abstractions; see
 :doc:`../methods/makdesi2023bounded`.
 
-.. automodule:: ddma.jacobian_image
+.. automodule:: ddma.methods.jacobian_image
    :no-members:
 
-.. autoclass:: ddma.jacobian_image.JacobianBoundImage
+.. autoclass:: ddma.methods.jacobian_image.JacobianBoundImage
    :members: box_image, guarantee, assumption
-.. autofunction:: ddma.jacobian_image.build_jacobian_bound_abstraction
-.. autofunction:: ddma.jacobian_image.safety_controller
+.. autofunction:: ddma.methods.jacobian_image.build_jacobian_bound_abstraction
+.. autofunction:: ddma.methods.jacobian_image.safety_controller
 
-Outside reachability tools (``ddma.reach_tools``)
+Outside reachability tools (``ddma.tools.reach``)
 -------------------------------------------------
 
 CORA (MATLAB) and JuliaReach (Julia) as successor oracles; see
 :doc:`../methods/outside-reachability-tools`.
 
-.. automodule:: ddma.reach_tools
+.. automodule:: ddma.tools.reach
    :no-members:
 
-.. autoclass:: ddma.reach_tools.VectorFieldExpression
+.. autoclass:: ddma.tools.reach.VectorFieldExpression
    :members: n_x, key, julia_function, matlab_handle, check
-.. autoclass:: ddma.reach_tools.CORAOracle
+.. autoclass:: ddma.tools.reach.CORAOracle
    :members: box_image, assumption, parameters
-.. autoclass:: ddma.reach_tools.JuliaReachOracle
+.. autoclass:: ddma.tools.reach.JuliaReachOracle
    :members: box_image, assumption, parameters
-.. autofunction:: ddma.reach_tools.oracle_from_system
-.. autofunction:: ddma.reach_tools.abstraction_from_system
-.. autofunction:: ddma.reach_tools.known_expression
-.. autofunction:: ddma.reach_tools.cora_available
-.. autofunction:: ddma.reach_tools.juliareach_available
-.. autofunction:: ddma.reach_tools.setup_juliareach
+.. autofunction:: ddma.tools.reach.oracle_from_system
+.. autofunction:: ddma.tools.reach.abstraction_from_system
+.. autofunction:: ddma.tools.reach.known_expression
+.. autofunction:: ddma.tools.reach.cora_available
+.. autofunction:: ddma.tools.reach.juliareach_available
+.. autofunction:: ddma.tools.reach.setup_juliareach
 
 Grid-free reach tubes of linear systems (the tools as verifiers); see
 :doc:`../methods/grid-free-verification`.
 
-.. automodule:: ddma.reach_tools.tubes
+.. automodule:: ddma.tools.reach.tubes
    :no-members:
 
-.. autofunction:: ddma.reach_tools.cora_linear_tube
-.. autofunction:: ddma.reach_tools.juliareach_linear_tube
-.. autoclass:: ddma.reach_tools.OutputTube
+.. autofunction:: ddma.tools.reach.cora_linear_tube
+.. autofunction:: ddma.tools.reach.juliareach_linear_tube
+.. autoclass:: ddma.tools.reach.OutputTube
    :members: n_sets, covers, at_instants, overall, plus_box
-.. autofunction:: ddma.reach_tools.tubes.tube_session
+.. autofunction:: ddma.tools.reach.tubes.tube_session
 
-Outside abstraction tools (``ddma.abstraction_tools``)
+Outside abstraction tools (``ddma.tools.abstraction``)
 ------------------------------------------------------
 
 SCOTS v0.2 through its own files: abstractions and controllers in and out of ddma, SCOTS as
 an outside game solver; see :doc:`../methods/scots`.
 
-.. automodule:: ddma.abstraction_tools.scots
+.. automodule:: ddma.tools.abstraction.scots
    :no-members:
 
-.. autoclass:: ddma.abstraction_tools.scots.UniformGrid
+.. autoclass:: ddma.tools.abstraction.scots.UniformGrid
    :members: scots, from_partition, shape, size, partition, points, to_ddma, to_scots
-.. autoclass:: ddma.abstraction_tools.scots.TransitionFunction
+.. autoclass:: ddma.tools.abstraction.scots.TransitionFunction
    :members: n_transitions, check, triples, from_triples
-.. autoclass:: ddma.abstraction_tools.scots.WinningDomain
+.. autoclass:: ddma.tools.abstraction.scots.WinningDomain
    :members: mask, allowed
-.. autofunction:: ddma.abstraction_tools.scots.import_abstraction
-.. autofunction:: ddma.abstraction_tools.scots.export_abstraction
-.. autofunction:: ddma.abstraction_tools.scots.solve_with_scots
-.. autofunction:: ddma.abstraction_tools.scots.run_vehicle
-.. autofunction:: ddma.abstraction_tools.scots.build_drivers
-.. autofunction:: ddma.abstraction_tools.scots.driver_path
-.. autofunction:: ddma.abstraction_tools.scots.read_scs
-.. autofunction:: ddma.abstraction_tools.scots.write_scs
-.. autofunction:: ddma.abstraction_tools.scots.read_transition_function
-.. autofunction:: ddma.abstraction_tools.scots.write_transition_function
-.. autofunction:: ddma.abstraction_tools.scots.read_uniform_grid
-.. autofunction:: ddma.abstraction_tools.scots.write_uniform_grid
-.. autofunction:: ddma.abstraction_tools.scots.read_winning_domain
-.. autofunction:: ddma.abstraction_tools.scots.read_controller
+.. autofunction:: ddma.tools.abstraction.scots.import_abstraction
+.. autofunction:: ddma.tools.abstraction.scots.export_abstraction
+.. autofunction:: ddma.tools.abstraction.scots.solve_with_scots
+.. autofunction:: ddma.tools.abstraction.scots.run_vehicle
+.. autofunction:: ddma.tools.abstraction.scots.build_drivers
+.. autofunction:: ddma.tools.abstraction.scots.driver_path
+.. autofunction:: ddma.tools.abstraction.scots.read_scs
+.. autofunction:: ddma.tools.abstraction.scots.write_scs
+.. autofunction:: ddma.tools.abstraction.scots.read_transition_function
+.. autofunction:: ddma.tools.abstraction.scots.write_transition_function
+.. autofunction:: ddma.tools.abstraction.scots.read_uniform_grid
+.. autofunction:: ddma.tools.abstraction.scots.write_uniform_grid
+.. autofunction:: ddma.tools.abstraction.scots.read_winning_domain
+.. autofunction:: ddma.tools.abstraction.scots.read_controller
 
-Interval reachability and successor oracles (``ddma.interval_reachability``, ``ddma.oracles``)
-------------------------------------------------------------------------------------------------
+Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.oracles``)
+-----------------------------------------------------------------------------------------------------------
 
 Methods of Meyer, Devonport and Arcak (TIRA, HSCC 2019; book 2021) as successor oracles, and
 the grid abstraction built from any oracle; see :doc:`../methods/meyer2021interval`.
 
-.. automodule:: ddma.oracles
+.. automodule:: ddma.core.oracles
    :no-members:
 
-.. autoclass:: ddma.oracles.SuccessorOracle
-.. autofunction:: ddma.oracles.oracle_guarantee
-.. autofunction:: ddma.oracles.build_oracle_abstraction
-.. autoclass:: ddma.oracles.SetOracle
-.. autofunction:: ddma.oracles.refine_with_sets
+.. autoclass:: ddma.core.oracles.SuccessorOracle
+.. autofunction:: ddma.core.oracles.oracle_guarantee
+.. autofunction:: ddma.core.oracles.build_oracle_abstraction
+.. autoclass:: ddma.core.oracles.SetOracle
+.. autofunction:: ddma.core.oracles.refine_with_sets
 
-.. automodule:: ddma.interval_reachability
+.. automodule:: ddma.methods.interval_reachability
    :no-members:
 
-.. autoclass:: ddma.interval_reachability.JacobianBounds
-.. autofunction:: ddma.interval_reachability.decomposition_points
-.. autoclass:: ddma.interval_reachability.MonotoneReachability
+.. autoclass:: ddma.methods.interval_reachability.JacobianBounds
+.. autofunction:: ddma.methods.interval_reachability.decomposition_points
+.. autoclass:: ddma.methods.interval_reachability.MonotoneReachability
    :members: box_image, assumption, guarantee
-.. autofunction:: ddma.interval_reachability.orthant_signs
-.. autoclass:: ddma.interval_reachability.MixedMonotoneReachability
+.. autofunction:: ddma.methods.interval_reachability.orthant_signs
+.. autoclass:: ddma.methods.interval_reachability.MixedMonotoneReachability
    :members: box_image, decomposition, assumption, guarantee
-.. autoclass:: ddma.interval_reachability.SampledDataMixedMonotone
+.. autoclass:: ddma.methods.interval_reachability.SampledDataMixedMonotone
    :members: box_image, assumption, guarantee
-.. autofunction:: ddma.interval_reachability.sensitivity_bounds_interval
-.. autofunction:: ddma.interval_reachability.sensitivity_bounds_sampled
-.. autoclass:: ddma.interval_reachability.GrowthBoundReachability
+.. autofunction:: ddma.methods.interval_reachability.sensitivity_bounds_interval
+.. autofunction:: ddma.methods.interval_reachability.sensitivity_bounds_sampled
+.. autoclass:: ddma.methods.interval_reachability.GrowthBoundReachability
    :members: box_image, assumption, guarantee
-.. autofunction:: ddma.interval_reachability.ode_flow
-.. autofunction:: ddma.interval_reachability.select_method
+.. autofunction:: ddma.methods.interval_reachability.ode_flow
+.. autofunction:: ddma.methods.interval_reachability.select_method
 
-Data-driven growth bounds (``ddma.growth_bound``)
--------------------------------------------------
+Data-driven growth bounds (``ddma.methods.growth_bound``)
+---------------------------------------------------------
 
 Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 :doc:`../methods/ajeleye2023`.
 
-.. automodule:: ddma.growth_bound
+.. automodule:: ddma.methods.growth_bound
    :no-members:
 
-.. autoclass:: ddma.growth_bound.LipschitzBounds
+.. autoclass:: ddma.methods.growth_bound.LipschitzBounds
    :members: assumption
-.. autofunction:: ddma.growth_bound.subcell_points
-.. autofunction:: ddma.growth_bound.bias_term
-.. autofunction:: ddma.growth_bound.fit_growth_matrix
-.. autofunction:: ddma.growth_bound.growth_bound
-.. autofunction:: ddma.growth_bound.growth_bound_samples
-.. autofunction:: ddma.growth_bound.build_growth_bound_abstraction
-.. autoclass:: ddma.growth_bound.GrowthBoundAbstraction
+.. autofunction:: ddma.methods.growth_bound.subcell_points
+.. autofunction:: ddma.methods.growth_bound.bias_term
+.. autofunction:: ddma.methods.growth_bound.fit_growth_matrix
+.. autofunction:: ddma.methods.growth_bound.growth_bound
+.. autofunction:: ddma.methods.growth_bound.growth_bound_samples
+.. autofunction:: ddma.methods.growth_bound.build_growth_bound_abstraction
+.. autoclass:: ddma.methods.growth_bound.GrowthBoundAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs, cells_inside
-.. autofunction:: ddma.growth_bound.safety_controller
-.. autoclass:: ddma.growth_bound.GrowthBoundController
+.. autofunction:: ddma.methods.growth_bound.safety_controller
+.. autoclass:: ddma.methods.growth_bound.GrowthBoundController
    :members: guarantee
-.. autofunction:: ddma.growth_bound.grid_coefficients
-.. autofunction:: ddma.growth_bound.optimal_grid
-.. autofunction:: ddma.growth_bound.optimise_grid
-.. autoclass:: ddma.growth_bound.GridChoice
+.. autofunction:: ddma.methods.growth_bound.grid_coefficients
+.. autofunction:: ddma.methods.growth_bound.optimal_grid
+.. autofunction:: ddma.methods.growth_bound.optimise_grid
+.. autoclass:: ddma.methods.growth_bound.GridChoice
    :members: widths, predicted, sources
 
-Scenario growth bounds (``ddma.scenario_growth``)
--------------------------------------------------
+Scenario growth bounds (``ddma.methods.scenario_growth``)
+---------------------------------------------------------
 
 Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); see
 :doc:`../methods/kazemi2024`.
 
-.. automodule:: ddma.scenario_growth
+.. automodule:: ddma.methods.scenario_growth
    :no-members:
 
-.. autoclass:: ddma.scenario_growth.FlowLipschitz
+.. autoclass:: ddma.methods.scenario_growth.FlowLipschitz
    :members: assumption
-.. autofunction:: ddma.scenario_growth.binomial_tail
-.. autofunction:: ddma.scenario_growth.scenario_sample_size
-.. autofunction:: ddma.scenario_growth.scenario_violation_confidence
-.. autofunction:: ddma.scenario_growth.pair_failure_bound
-.. autofunction:: ddma.scenario_growth.pair_sample_size
-.. autofunction:: ddma.scenario_growth.sample_dimension
-.. autofunction:: ddma.scenario_growth.ball_radius_for_probability
-.. autofunction:: ddma.scenario_growth.scenario_margin
-.. autofunction:: ddma.scenario_growth.sample_cell
-.. autofunction:: ddma.scenario_growth.fit_scenario_growth
-.. autofunction:: ddma.scenario_growth.estimate_flow_lipschitz
-.. autofunction:: ddma.scenario_growth.build_scenario_abstraction
-.. autoclass:: ddma.scenario_growth.ScenarioGrowthAbstraction
+.. autofunction:: ddma.methods.scenario_growth.binomial_tail
+.. autofunction:: ddma.methods.scenario_growth.scenario_sample_size
+.. autofunction:: ddma.methods.scenario_growth.scenario_violation_confidence
+.. autofunction:: ddma.methods.scenario_growth.pair_failure_bound
+.. autofunction:: ddma.methods.scenario_growth.pair_sample_size
+.. autofunction:: ddma.methods.scenario_growth.sample_dimension
+.. autofunction:: ddma.methods.scenario_growth.ball_radius_for_probability
+.. autofunction:: ddma.methods.scenario_growth.scenario_margin
+.. autofunction:: ddma.methods.scenario_growth.sample_cell
+.. autofunction:: ddma.methods.scenario_growth.fit_scenario_growth
+.. autofunction:: ddma.methods.scenario_growth.estimate_flow_lipschitz
+.. autofunction:: ddma.methods.scenario_growth.build_scenario_abstraction
+.. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
-Other bound estimators (``ddma.bound_estimators``)
---------------------------------------------------
+Other bound estimators (``ddma.methods.bound_estimators``)
+----------------------------------------------------------
 
 Estimators of Jacobian, Lipschitz and disturbance bounds from data used or cited by other
 data-driven methods; see :doc:`../methods/bound-estimators`.
 
-.. automodule:: ddma.bound_estimators
+.. automodule:: ddma.methods.bound_estimators
    :no-members:
 
-.. autoclass:: ddma.bound_estimators.BoundEstimate
+.. autoclass:: ddma.methods.bound_estimators.BoundEstimate
    :members: violation
-.. autofunction:: ddma.bound_estimators.estimate_jacobian_box
-.. autofunction:: ddma.bound_estimators.max_slope_lipschitz
-.. autofunction:: ddma.bound_estimators.evt_lipschitz
-.. autofunction:: ddma.bound_estimators.local_disturbance
-.. autofunction:: ddma.bound_estimators.lipschitz_jacobian_box
-.. autofunction:: ddma.bound_estimators.scenario_violation
-.. autofunction:: ddma.bound_estimators.matching_pairs
-.. autofunction:: ddma.bound_estimators.near_pairs
+.. autofunction:: ddma.methods.bound_estimators.estimate_jacobian_box
+.. autofunction:: ddma.methods.bound_estimators.max_slope_lipschitz
+.. autofunction:: ddma.methods.bound_estimators.evt_lipschitz
+.. autofunction:: ddma.methods.bound_estimators.local_disturbance
+.. autofunction:: ddma.methods.bound_estimators.lipschitz_jacobian_box
+.. autofunction:: ddma.methods.bound_estimators.scenario_violation
+.. autofunction:: ddma.methods.bound_estimators.matching_pairs
+.. autofunction:: ddma.methods.bound_estimators.near_pairs
 
-Output ranges of linear systems (``ddma.reachability``)
---------------------------------------------------------
+Output ranges of linear systems (``ddma.methods.reachability``)
+---------------------------------------------------------------
 
-.. automodule:: ddma.reachability
+.. automodule:: ddma.methods.reachability
    :no-members:
 
-.. autofunction:: ddma.reachability.linear_output_range
-.. autoclass:: ddma.reachability.OutputRange
+.. autofunction:: ddma.methods.reachability.linear_output_range
+.. autoclass:: ddma.methods.reachability.OutputRange
    :members:
 
-Reduced-order models (``ddma.reduction``)
------------------------------------------
+Reduced-order models (``ddma.methods.reduction``)
+-------------------------------------------------
 
 Balanced truncation with a peak error bound, related by an approximate bisimulation (Tran
 et al. 2017; R-0030); see :doc:`../methods/tran2017order`.
 
-.. automodule:: ddma.reduction
+.. automodule:: ddma.methods.reduction
    :no-members:
 
-.. autofunction:: ddma.reduction.balanced_truncation
-.. autoclass:: ddma.reduction.BalancedTruncation
+.. autofunction:: ddma.methods.reduction.balanced_truncation
+.. autoclass:: ddma.methods.reduction.BalancedTruncation
    :members: pairing, error_system, peak_error_bound, as_abstraction, continuous
-.. autofunction:: ddma.reduction.peak_error_bound
-.. autofunction:: ddma.reduction.error_range
-.. autofunction:: ddma.reduction.tran2017_bound
-.. autoclass:: ddma.reduction.PeakErrorBound
-.. autofunction:: ddma.reduction.hankel_singular_values
+.. autofunction:: ddma.methods.reduction.peak_error_bound
+.. autofunction:: ddma.methods.reduction.error_range
+.. autofunction:: ddma.methods.reduction.tran2017_bound
+.. autoclass:: ddma.methods.reduction.PeakErrorBound
+.. autofunction:: ddma.methods.reduction.hankel_singular_values
 
-Approximate bisimulation by bisimulation functions (``ddma.approximate_bisimulation``)
---------------------------------------------------------------------------------------
+Approximate bisimulation by bisimulation functions (``ddma.methods.approximate_bisimulation``)
+----------------------------------------------------------------------------------------------
 
 Truncated quadratic bisimulation functions of constrained linear systems, the precision game
 and projections (Girard and Pappas 2007; R-0040); see :doc:`../methods/girard2007constrained`.
 
-.. automodule:: ddma.approximate_bisimulation
+.. automodule:: ddma.methods.approximate_bisimulation
    :no-members:
 
-.. autofunction:: ddma.approximate_bisimulation.approximate_bisimulation
-.. autofunction:: ddma.approximate_bisimulation.bisimulation_function
-.. autofunction:: ddma.approximate_bisimulation.initial_precision
-.. autofunction:: ddma.approximate_bisimulation.projection
-.. autofunction:: ddma.approximate_bisimulation.projection_bisimulation
-.. autofunction:: ddma.approximate_bisimulation.spectral_projection
-.. autofunction:: ddma.approximate_bisimulation.max_quadratic_on_box
-.. autoclass:: ddma.approximate_bisimulation.ApproximateBisimulation
+.. autofunction:: ddma.methods.approximate_bisimulation.approximate_bisimulation
+.. autofunction:: ddma.methods.approximate_bisimulation.bisimulation_function
+.. autofunction:: ddma.methods.approximate_bisimulation.initial_precision
+.. autofunction:: ddma.methods.approximate_bisimulation.projection
+.. autofunction:: ddma.methods.approximate_bisimulation.projection_bisimulation
+.. autofunction:: ddma.methods.approximate_bisimulation.spectral_projection
+.. autofunction:: ddma.methods.approximate_bisimulation.max_quadratic_on_box
+.. autoclass:: ddma.methods.approximate_bisimulation.ApproximateBisimulation
    :members: delta, time, as_abstraction
-.. autoclass:: ddma.approximate_bisimulation.BisimulationFunction
+.. autoclass:: ddma.methods.approximate_bisimulation.BisimulationFunction
    :members: M, value
-.. autoclass:: ddma.approximate_bisimulation.Projection
+.. autoclass:: ddma.methods.approximate_bisimulation.Projection
    :members: order
-.. autoclass:: ddma.approximate_bisimulation.LevelSetWitness
+.. autoclass:: ddma.methods.approximate_bisimulation.LevelSetWitness
    :members: contains
 
-Hierarchical control through approximate simulation (``ddma.hierarchical_control``)
-------------------------------------------------------------------------------------
+Hierarchical control through approximate simulation (``ddma.methods.hierarchical_control``)
+-------------------------------------------------------------------------------------------
 
 Simulation functions, linear interfaces and abstraction maps for continuous-time linear
 systems (Girard and Pappas 2009; R-0041); see :doc:`../methods/girard2009hierarchical`.
 
-.. automodule:: ddma.hierarchical_control
+.. automodule:: ddma.methods.hierarchical_control
    :no-members:
 
-.. autofunction:: ddma.hierarchical_control.abstract_system
-.. autofunction:: ddma.hierarchical_control.abstraction_map_conditions
-.. autofunction:: ddma.hierarchical_control.invariant_abstraction_map
-.. autofunction:: ddma.hierarchical_control.matching_residuals
-.. autofunction:: ddma.hierarchical_control.simulation_function
-.. autofunction:: ddma.hierarchical_control.simulate
-.. autofunction:: ddma.hierarchical_control.invariant_reduction
-.. autoclass:: ddma.hierarchical_control.HierarchicalDesign
+.. autofunction:: ddma.methods.hierarchical_control.abstract_system
+.. autofunction:: ddma.methods.hierarchical_control.abstraction_map_conditions
+.. autofunction:: ddma.methods.hierarchical_control.invariant_abstraction_map
+.. autofunction:: ddma.methods.hierarchical_control.matching_residuals
+.. autofunction:: ddma.methods.hierarchical_control.simulation_function
+.. autofunction:: ddma.methods.hierarchical_control.simulate
+.. autofunction:: ddma.methods.hierarchical_control.invariant_reduction
+.. autoclass:: ddma.methods.hierarchical_control.HierarchicalDesign
    :members: as_abstraction
-.. autoclass:: ddma.hierarchical_control.SimulationFunction
+.. autoclass:: ddma.methods.hierarchical_control.SimulationFunction
    :members: M, rate, value, gamma, output_bound, input_bound
-.. autoclass:: ddma.hierarchical_control.AbstractionMap
+.. autoclass:: ddma.methods.hierarchical_control.AbstractionMap
    :members: invariant, relate, abstract_input
-.. autoclass:: ddma.hierarchical_control.LinearInterface
+.. autoclass:: ddma.methods.hierarchical_control.LinearInterface
    :members: concrete_inputs
 
-Compositional abstraction of networks (``ddma.compositional``)
----------------------------------------------------------------
+Compositional abstraction of networks (``ddma.methods.compositional``)
+----------------------------------------------------------------------
 
 Storage functions of subsystem pairs composed by a dissipativity condition into a simulation
 function of the network (Zamani and Arcak 2018; R-0046); see
 :doc:`../methods/zamani2018compositional`.
 
-.. automodule:: ddma.compositional
+.. automodule:: ddma.methods.compositional
    :no-members:
 
-.. autoclass:: ddma.compositional.LinearSubsystem
-.. autofunction:: ddma.compositional.interconnect
-.. autofunction:: ddma.compositional.abstract_subsystem
-.. autofunction:: ddma.compositional.storage_function
-.. autofunction:: ddma.compositional.abstract_coupling
-.. autofunction:: ddma.compositional.compose
-.. autofunction:: ddma.compositional.simulate
-.. autoclass:: ddma.compositional.StorageFunction
+.. autoclass:: ddma.methods.compositional.LinearSubsystem
+.. autofunction:: ddma.methods.compositional.interconnect
+.. autofunction:: ddma.methods.compositional.abstract_subsystem
+.. autofunction:: ddma.methods.compositional.storage_function
+.. autofunction:: ddma.methods.compositional.abstract_coupling
+.. autofunction:: ddma.methods.compositional.compose
+.. autofunction:: ddma.methods.compositional.simulate
+.. autoclass:: ddma.methods.compositional.StorageFunction
    :members: P, value
-.. autoclass:: ddma.compositional.NetworkSimulationFunction
+.. autoclass:: ddma.methods.compositional.NetworkSimulationFunction
    :members: value, level, output_bound, as_abstraction
 
-Optimized cell shapes (``ddma.cell_shape``)
--------------------------------------------
+Optimized cell shapes (``ddma.methods.cell_shape``)
+---------------------------------------------------
 
 Predicted number of transitions of a growth-bound grid abstraction and the cell aspect ratio
 that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
 :doc:`../methods/weber2017optimized`.
 
-.. automodule:: ddma.cell_shape
+.. automodule:: ddma.methods.cell_shape
    :no-members:
 
-.. autofunction:: ddma.cell_shape.size_coefficients
-.. autofunction:: ddma.cell_shape.growth_bound_coefficients
-.. autofunction:: ddma.cell_shape.predicted_successors
-.. autofunction:: ddma.cell_shape.predicted_transitions
-.. autofunction:: ddma.cell_shape.optimal_cell_widths
-.. autoclass:: ddma.cell_shape.CellShape
-.. autofunction:: ddma.cell_shape.cells_for_widths
-.. autofunction:: ddma.cell_shape.is_irreducible
-.. autofunction:: ddma.cell_shape.bordered_matrix
-.. autofunction:: ddma.cell_shape.has_unique_optimum
-.. autofunction:: ddma.cell_shape.unique_optimum_from_growth
-.. autofunction:: ddma.cell_shape.unclipped_successor_counts
+.. autofunction:: ddma.methods.cell_shape.size_coefficients
+.. autofunction:: ddma.methods.cell_shape.growth_bound_coefficients
+.. autofunction:: ddma.methods.cell_shape.predicted_successors
+.. autofunction:: ddma.methods.cell_shape.predicted_transitions
+.. autofunction:: ddma.methods.cell_shape.optimal_cell_widths
+.. autoclass:: ddma.methods.cell_shape.CellShape
+.. autofunction:: ddma.methods.cell_shape.cells_for_widths
+.. autofunction:: ddma.methods.cell_shape.is_irreducible
+.. autofunction:: ddma.methods.cell_shape.bordered_matrix
+.. autofunction:: ddma.methods.cell_shape.has_unique_optimum
+.. autofunction:: ddma.methods.cell_shape.unique_optimum_from_growth
+.. autofunction:: ddma.methods.cell_shape.unclipped_successor_counts
 
-Multi-layered abstraction-based controller synthesis (``ddma.multilayer``)
---------------------------------------------------------------------------
+Multi-layered abstraction-based controller synthesis (``ddma.methods.multilayer``)
+----------------------------------------------------------------------------------
 
 Dyadic layers of growth-bound abstractions with sampling times :math:`2^{l-1}\underline\tau`,
 eager and lazy safety and reach-avoid synthesis (Hsu, Majumdar, Mallik and Schmuck 2018;
 R-0047); see :doc:`../methods/hsu2018multilayered`.
 
-.. automodule:: ddma.multilayer
+.. automodule:: ddma.methods.multilayer
    :no-members:
 
-.. autoclass:: ddma.multilayer.MultiLayerAbstraction
+.. autoclass:: ddma.methods.multilayer.MultiLayerAbstraction
    :members: compute, compute_all, cpre, cooperative_pre, down, up, duration, guarantee
-.. autofunction:: ddma.multilayer.multilayer_safety
-.. autofunction:: ddma.multilayer.multilayer_reach_avoid
-.. autoclass:: ddma.multilayer.MultiLayerController
+.. autofunction:: ddma.methods.multilayer.multilayer_safety
+.. autofunction:: ddma.methods.multilayer.multilayer_reach_avoid
+.. autoclass:: ddma.methods.multilayer.MultiLayerController
    :members: hold, verify, cell_entry, winning_fraction, layer_shares, guarantee
 
-Lazy safety synthesis for monotone systems (``ddma.lazy_monotone``)
--------------------------------------------------------------------
+Lazy safety synthesis for monotone systems (``ddma.methods.lazy_monotone``)
+---------------------------------------------------------------------------
 
 Lazy predecessors on the basis of lower-closed sets, domain with the minimal inputs and
 maximal controller input by input, for a monotone system and a lower-closed safe set
 (Ivanova, Saoud and Girard 2022); see :doc:`../methods/ivanova2022lazy`.
 
-.. automodule:: ddma.lazy_monotone
+.. automodule:: ddma.methods.lazy_monotone
    :no-members:
 
-.. autoclass:: ddma.lazy_monotone.MonotoneCornerModel
+.. autoclass:: ddma.methods.lazy_monotone.MonotoneCornerModel
    :members: upper_image, successor_box, assumption, guarantee
-.. autoclass:: ddma.lazy_monotone.LazyMonotoneSafety
+.. autoclass:: ddma.methods.lazy_monotone.LazyMonotoneSafety
    :members: safe_cells, successor_cell, cell_of, maximal, pre, domain, maximal_controller, compact, classical, solve
-.. autoclass:: ddma.lazy_monotone.MonotoneSafetyResult
+.. autoclass:: ddma.methods.lazy_monotone.MonotoneSafetyResult
    :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee
-.. autofunction:: ddma.lazy_monotone.lazy_monotone_safety
+.. autofunction:: ddma.methods.lazy_monotone.lazy_monotone_safety
 
-Piecewise-affine control abstractions (``ddma.pwa_control``)
-------------------------------------------------------------
+Piecewise-affine control abstractions (``ddma.methods.pwa_control``)
+--------------------------------------------------------------------
 
 Control transition systems of piecewise-affine systems with polytope regions, robust and
 stuttering inputs, and LTL control through a deterministic automaton (Yordanov et al. 2012,
 as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 9; R-0048); see
 :doc:`../methods/yordanov2012temporal`.
 
-.. automodule:: ddma.pwa_control
+.. automodule:: ddma.methods.pwa_control
    :no-members:
 
-.. autoclass:: ddma.pwa_control.PWASystem
+.. autoclass:: ddma.methods.pwa_control.PWASystem
    :members: from_grid, n_regions, n_x, n_u, region_of, step, post_set
-.. autoclass:: ddma.pwa_control.ControlInput
-.. autoclass:: ddma.pwa_control.PWAControlAbstraction
+.. autoclass:: ddma.methods.pwa_control.ControlInput
+.. autoclass:: ddma.methods.pwa_control.PWAControlAbstraction
    :members: inputs_at, guarantee
-.. autofunction:: ddma.pwa_control.control_abstraction
-.. autoclass:: ddma.pwa_control.PWAController
+.. autofunction:: ddma.methods.pwa_control.control_abstraction
+.. autoclass:: ddma.methods.pwa_control.PWAController
    :members: letter, start, input, simulate, guarantee
-.. autofunction:: ddma.pwa_control.synthesize
+.. autofunction:: ddma.methods.pwa_control.synthesize
 
-Symbolic models of incrementally stable systems (``ddma.incremental_stability``)
----------------------------------------------------------------------------------
+Symbolic models of incrementally stable systems (``ddma.methods.incremental_stability``)
+----------------------------------------------------------------------------------------
 
 Lattice symbolic models approximately (bi)similar to incrementally stable nonlinear systems,
 with quadratic incremental Lyapunov functions from Jacobian bounds (Pola, Girard and Tabuada
 2008; Tabuada 2009 Thm. 11.26; R-0042); see :doc:`../methods/pola2008approximately`.
 
-.. automodule:: ddma.incremental_stability
+.. automodule:: ddma.methods.incremental_stability
    :no-members:
 
-.. autofunction:: ddma.incremental_stability.incremental_certificate
-.. autofunction:: ddma.incremental_stability.interval_vertices
-.. autofunction:: ddma.incremental_stability.build_symbolic_model
-.. autofunction:: ddma.incremental_stability.safety_controller
-.. autoclass:: ddma.incremental_stability.IncrementalCertificate
+.. autofunction:: ddma.methods.incremental_stability.incremental_certificate
+.. autofunction:: ddma.methods.incremental_stability.interval_vertices
+.. autofunction:: ddma.methods.incremental_stability.build_symbolic_model
+.. autofunction:: ddma.methods.incremental_stability.safety_controller
+.. autoclass:: ddma.methods.incremental_stability.IncrementalCertificate
    :members: alpha_lo, alpha_hi, gamma, norm, step_factor, input_term, max_eta, min_epsilon
-.. autoclass:: ddma.incremental_stability.SymbolicModel
+.. autoclass:: ddma.methods.incremental_stability.SymbolicModel
    :members: n_states, n_inputs, index_of, relation, guarantee, is_published
-.. autoclass:: ddma.incremental_stability.SafetyController
+.. autoclass:: ddma.methods.incremental_stability.SafetyController
    :members: contains, safe_input, n_winning, guarantee
 
-Symbolic models of stable linear systems with disturbances (``ddma.linear_symbolic``)
---------------------------------------------------------------------------------------
+Symbolic models of stable linear systems with disturbances (``ddma.methods.linear_symbolic``)
+---------------------------------------------------------------------------------------------
 
 Lattice symbolic models with control and disturbance labels, alternatingly approximately
 bisimilar to stable linear systems (Pola and Tabuada 2009 Thm. 5.2; R-0043); see
 :doc:`../methods/pola2009symbolic`.
 
-.. automodule:: ddma.linear_symbolic
+.. automodule:: ddma.methods.linear_symbolic
    :no-members:
 
-.. autofunction:: ddma.linear_symbolic.build_linear_symbolic_model
-.. autofunction:: ddma.linear_symbolic.linear_safety_controller
-.. autofunction:: ddma.linear_symbolic.one_step_controller
-.. autofunction:: ddma.linear_symbolic.disturbance_box
-.. autofunction:: ddma.linear_symbolic.contraction_factor
-.. autofunction:: ddma.linear_symbolic.perron_scale
-.. autoclass:: ddma.linear_symbolic.LinearSymbolicModel
+.. autofunction:: ddma.methods.linear_symbolic.build_linear_symbolic_model
+.. autofunction:: ddma.methods.linear_symbolic.linear_safety_controller
+.. autofunction:: ddma.methods.linear_symbolic.one_step_controller
+.. autofunction:: ddma.methods.linear_symbolic.disturbance_box
+.. autofunction:: ddma.methods.linear_symbolic.contraction_factor
+.. autofunction:: ddma.methods.linear_symbolic.perron_scale
+.. autoclass:: ddma.methods.linear_symbolic.LinearSymbolicModel
    :members: n_states, n_controls, n_disturbances, to_z, flat, successors, relation, guarantee, is_published
-.. autoclass:: ddma.linear_symbolic.LinearSafetyController
+.. autoclass:: ddma.methods.linear_symbolic.LinearSafetyController
    :members: contains, input_sequence, safe_input, n_winning, guarantee
 
-Symbolic models of incrementally stable switched systems (``ddma.switched_symbolic``)
----------------------------------------------------------------------------------------
+Symbolic models of incrementally stable switched systems (``ddma.methods.switched_symbolic``)
+---------------------------------------------------------------------------------------------
 
 Lattice symbolic models approximately bisimilar to incrementally stable switched systems,
 with a common incremental Lyapunov function or one per mode with a dwell time (Girard, Pola
 and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approximately`.
 
-.. automodule:: ddma.switched_symbolic
+.. automodule:: ddma.methods.switched_symbolic
    :no-members:
 
-.. autofunction:: ddma.switched_symbolic.switched_certificate
-.. autofunction:: ddma.switched_symbolic.affine_flow
-.. autofunction:: ddma.switched_symbolic.build_switched_model
-.. autofunction:: ddma.switched_symbolic.switched_safety_controller
-.. autoclass:: ddma.switched_symbolic.SwitchedCertificate
+.. autofunction:: ddma.methods.switched_symbolic.switched_certificate
+.. autofunction:: ddma.methods.switched_symbolic.affine_flow
+.. autofunction:: ddma.methods.switched_symbolic.build_switched_model
+.. autofunction:: ddma.methods.switched_symbolic.switched_safety_controller
+.. autoclass:: ddma.methods.switched_symbolic.SwitchedCertificate
    :members: n_modes, common, rate, alpha_lo, alpha_hi, gamma, mu, norm, step_factor, min_dwell, max_eta, min_epsilon, levels, incremental
-.. autoclass:: ddma.switched_symbolic.SwitchedSymbolicModel
+.. autoclass:: ddma.methods.switched_symbolic.SwitchedSymbolicModel
    :members: n_states, n_points, n_modes, records_mode, index_of, levels, relation, guarantee, is_published
-.. autoclass:: ddma.switched_symbolic.CommonSafetyController
+.. autoclass:: ddma.methods.switched_symbolic.CommonSafetyController
    :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
-.. autoclass:: ddma.switched_symbolic.DwellSafetyController
+.. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
 
-Certificates (``ddma.certificates``)
-------------------------------------
+Certificates (``ddma.numerics.certificates``)
+---------------------------------------------
 
 Quadratic certificates from linear matrix inequalities (Lyapunov equation or SDP), always
 checked independently.
 
-.. automodule:: ddma.certificates
+.. automodule:: ddma.numerics.certificates
    :no-members:
 
-.. autofunction:: ddma.certificates.quadratic_decay_certificate
-.. autofunction:: ddma.certificates.check_quadratic_decay
-.. autofunction:: ddma.certificates.sdp_available
-.. autofunction:: ddma.certificates.positive_part
-.. autoclass:: ddma.certificates.QuadraticCertificate
+.. autofunction:: ddma.numerics.certificates.quadratic_decay_certificate
+.. autofunction:: ddma.numerics.certificates.check_quadratic_decay
+.. autofunction:: ddma.numerics.certificates.sdp_available
+.. autofunction:: ddma.numerics.certificates.positive_part
+.. autoclass:: ddma.numerics.certificates.QuadraticCertificate
    :members: norm, factor
-.. autoexception:: ddma.certificates.CertificateError
+.. autoexception:: ddma.numerics.certificates.CertificateError
 
-Control through a reduced model (``ddma.reduced_control``)
-----------------------------------------------------------
+Control through a reduced model (``ddma.methods.reduced_control``)
+------------------------------------------------------------------
 
 Reduced model as controller memory, specification shrunk by the per-step error range,
 finite-horizon synthesis on a grid (R-0036); see :doc:`../methods/reduced-control`.
 
-.. automodule:: ddma.reduced_control
+.. automodule:: ddma.methods.reduced_control
    :no-members:
 
-.. autofunction:: ddma.reduced_control.control_through_reduction
-.. autofunction:: ddma.reduced_control.full_state_horizon
-.. autofunction:: ddma.reduced_control.balanced_reduction
-.. autofunction:: ddma.reduced_control.error_range
-.. autofunction:: ddma.reduced_control.state_range
-.. autofunction:: ddma.reduced_control.steady_state
-.. autofunction:: ddma.reduced_control.build_reduced_abstraction
-.. autofunction:: ddma.reduced_control.output_masks
-.. autoclass:: ddma.reduced_control.ReducedModel
+.. autofunction:: ddma.methods.reduced_control.control_through_reduction
+.. autofunction:: ddma.methods.reduced_control.full_state_horizon
+.. autofunction:: ddma.methods.reduced_control.balanced_reduction
+.. autofunction:: ddma.methods.reduced_control.error_range
+.. autofunction:: ddma.methods.reduced_control.state_range
+.. autofunction:: ddma.methods.reduced_control.steady_state
+.. autofunction:: ddma.methods.reduced_control.build_reduced_abstraction
+.. autofunction:: ddma.methods.reduced_control.output_masks
+.. autoclass:: ddma.methods.reduced_control.ReducedModel
    :members:
-.. autoclass:: ddma.reduced_control.ReducedModelController
+.. autoclass:: ddma.methods.reduced_control.ReducedModelController
    :members:
-.. autoclass:: ddma.reduced_control.StateFeedbackHorizonController
+.. autoclass:: ddma.methods.reduced_control.StateFeedbackHorizonController
    :members:
-.. autoclass:: ddma.reduced_control.ReducedControlResult
+.. autoclass:: ddma.methods.reduced_control.ReducedControlResult
    :members:
 
 .. currentmodule:: ddma
@@ -697,25 +697,25 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
 Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 
-.. automodule:: ddma.games
+.. automodule:: ddma.synthesis.games
    :no-members:
 
-.. autoclass:: ddma.games.Arena
+.. autoclass:: ddma.synthesis.games.Arena
    :members:
-.. autofunction:: ddma.games.attractor
-.. autofunction:: ddma.games.zielonka_tree
-.. autoclass:: ddma.games.ZielonkaNode
-.. autofunction:: ddma.games.solve_emerson_lei
-.. autoclass:: ddma.games.GameSolution
+.. autofunction:: ddma.synthesis.games.attractor
+.. autofunction:: ddma.synthesis.games.zielonka_tree
+.. autoclass:: ddma.synthesis.games.ZielonkaNode
+.. autofunction:: ddma.synthesis.games.solve_emerson_lei
+.. autoclass:: ddma.synthesis.games.GameSolution
 
-.. automodule:: ddma.omega_synthesis
+.. automodule:: ddma.synthesis.omega
    :no-members:
 
-.. autofunction:: ddma.omega_synthesis.product_game
-.. autoclass:: ddma.omega_synthesis.ProductGame
+.. autofunction:: ddma.synthesis.omega.product_game
+.. autoclass:: ddma.synthesis.omega.ProductGame
    :members:
-.. autofunction:: ddma.omega_synthesis.synthesize_omega
-.. autoclass:: ddma.omega_synthesis.OmegaController
+.. autofunction:: ddma.synthesis.omega.synthesize_omega
+.. autoclass:: ddma.synthesis.omega.OmegaController
    :members:
 
 Partitions (roadmap M1.3):
@@ -976,10 +976,10 @@ Benchmark suite (``ddma.benchmarks``)
 
 .. autoclass:: ddma.benchmarks.Source
 
-Safe envelopes without a grid (``ddma.invariance``)
----------------------------------------------------
+Safe envelopes without a grid (``ddma.methods.invariance``)
+-----------------------------------------------------------
 
-.. automodule:: ddma.invariance
+.. automodule:: ddma.methods.invariance
    :no-members:
 
 .. currentmodule:: ddma
@@ -992,9 +992,9 @@ Safe envelopes without a grid (``ddma.invariance``)
 
 .. autoclass:: BoxEnvelope
 
-.. autofunction:: ddma.invariance.maximal_points
+.. autofunction:: ddma.methods.invariance.maximal_points
 
-.. autofunction:: ddma.invariance.max_min_cones
+.. autofunction:: ddma.methods.invariance.max_min_cones
 
 Assumption monitor
 ------------------
@@ -1014,19 +1014,19 @@ Assumption monitor
 
 .. autofunction:: ddma.monitor.slopes_from_signs
 
-Reinforcement learning (``ddma.rl``)
-------------------------------------
+Reinforcement learning (``ddma.tools.rl``)
+------------------------------------------
 
 Needs ``gymnasium`` (``pip install "ddma[rl]"``).
 
-.. automodule:: ddma.rl
+.. automodule:: ddma.tools.rl
    :no-members:
 
 .. currentmodule:: ddma
 
-.. autoclass:: ddma.rl.SafetyFilterWrapper
+.. autoclass:: ddma.tools.rl.SafetyFilterWrapper
 
-.. autoclass:: ddma.rl.CruiseControlEnv
+.. autoclass:: ddma.tools.rl.CruiseControlEnv
 
 Threads and backends
 --------------------

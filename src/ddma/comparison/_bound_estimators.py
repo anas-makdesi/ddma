@@ -2,7 +2,7 @@
 
 ``ddma.symbolic.bounded_derivatives.estimated.reach`` estimates the Jacobian and disturbance
 bounds as the TAC paper does (Sec. IV). The methods here are the same run with another
-estimator from :mod:`ddma.bound_estimators`, on the same i.i.d. data set (``ctx.data()``),
+estimator from :mod:`ddma.methods.bound_estimators`, on the same i.i.d. data set (``ctx.data()``),
 grid, input points and grid data, so that only the estimator differs:
 
 - ``...estimated.jacobian_box.reach``: Jacobian box of least summed width consistent with
@@ -20,7 +20,7 @@ The first three use the entry's disturbance bound as prior knowledge (as their s
 assume a known noise bound); the TAC estimate and its local variants do not. Option
 ``holdout`` (a fraction in (0, 1), default 0: off) gives the first three a confidence: they
 are computed on the other part of the data and the disturbance bound is re-estimated on
-this share (:func:`ddma.bound_estimators.validate_on_holdout`; TAC 2024, Prop. 9, R-0008).
+this share (:func:`ddma.methods.bound_estimators.validate_on_holdout`; TAC 2024, Prop. 9, R-0008).
 """
 
 from __future__ import annotations
@@ -57,14 +57,14 @@ BETA = 1e-3
 
 
 def _records(est, m, beta):
-    """Assumption records of a :class:`ddma.bound_estimators.BoundEstimate`
-    (:meth:`~ddma.bound_estimators.BoundEstimate.as_assumption`)."""
+    """Assumption records of a :class:`ddma.methods.bound_estimators.BoundEstimate`
+    (:meth:`~ddma.methods.bound_estimators.BoundEstimate.as_assumption`)."""
     return (est.as_assumption(beta),)
 
 
 def _estimate(name, view, ctx):
-    from .. import bound_estimators as be
     from .. import estimate_derivative_bounds
+    from ..methods import bound_estimators as be
 
     Xd, Ud, Xn = ctx.data()
     Z = np.hstack([Xd, Ud])
@@ -176,7 +176,7 @@ class CellConeModel:
 def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
     """:class:`ModelGridAbstraction` from :class:`CellConeModel` bounds (see there).
 
-    ``samples``: :func:`ddma.growth_bound.growth_bound_samples` tuples (cell q, points,
+    ``samples``: :func:`ddma.methods.growth_bound.growth_bound_samples` tuples (cell q, points,
     centre, input p, successors, centre successor)."""
     from ..core import FinitePointPartition
     from ..core.relations import CellInputs, CellMembership, Relation
@@ -245,7 +245,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
 
 
 def _run(name, cells, view, ctx):
-    from ..growth_bound import growth_bound_samples
+    from ..methods.growth_bound import growth_bound_samples
 
     est, n_iid = _estimate(name, view, ctx)
     beta = float(ctx.budget.options.get("beta", BETA))

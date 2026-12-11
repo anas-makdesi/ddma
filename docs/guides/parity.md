@@ -25,7 +25,7 @@ Since roadmap item M1.6 the Python keywords follow the notation table of the Con
 | `estimate_derivative_bounds(Z, R, n_lp_pairs, n_w_pairs, w_weight=, n_lp_points=, full_output=)` | `[a_lo, a_hi, w, info] = ddma.estimate_derivative_bounds(Z, Y, n_lp_pairs, n_w_pairs, w_weight, pairs, n_lp_points)` (`info.n_scenarios`, `info.lp_pairs`, `info.w_pairs`; `pairs.n_scenarios` marks the matching) | same LP optimum on the same pairs (split and draws differ: different random generators) |
 | `scenario_confidence(n_scenarios, beta)` | `ddma.scenario_confidence(n_scenarios, beta)` | exact |
 
-The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (`ddma.transitions_to_data`); the known part g goes to `ddma.abstraction` as `g_bounds`.
+The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (`ddma.transitions_to_data`); the known part g goes to `ddma.methods.data_abstraction` as `g_bounds`.
 
 ## Abstractions and synthesis
 
@@ -45,7 +45,7 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 | `symbolic.build_abstraction(step, X, inputs, cells, growth_bound, w_center=)` | `ddma.build_symbolic_abstraction(step, Xedges, inputs, growth, w_center, assumption)` | exact transitions |
 | `mixed_monotone.sign_stable_decomposition(F, x_signs, w_signs, W=)` (Coogan and Arcak 2015, Prop. 1) | `ddma.sign_stable_decomposition(F, x_signs, w_signs)` (a handle; W goes to the next two) | same function |
 | `mixed_monotone.DecompositionFunction(d, n_w, W).box_image(lo, hi, u)` (Thm. 1) | `ddma.mixed_monotone_box(d, xlo, xhi, W, u)` (k x n x L; Python (k, n) or (L, k, n)) | ≤ 1e-12 |
-| `mixed_monotone.build_mixed_monotone_abstraction(D, X, inputs, cells or RectangularPartition, assume_invariant=)` (Thm. 2); Python only: `symbolic.build_box_abstraction`, `stuttering_cells`, `is_stuttering`, `safety_controller` | `ddma.build_mixed_monotone_abstraction(d, Xedges, inputs, W, 'assume_invariant', false)`; fields of `ddma.abstraction` plus `parts_first`, `parts_last` (nQ x nP x n x L), `n_transitions`, `guarantee` | exact transitions (`reference_mixed_monotone.json`) |
+| `mixed_monotone.build_mixed_monotone_abstraction(D, X, inputs, cells or RectangularPartition, assume_invariant=)` (Thm. 2); Python only: `symbolic.build_box_abstraction`, `stuttering_cells`, `is_stuttering`, `safety_controller` | `ddma.build_mixed_monotone_abstraction(d, Xedges, inputs, W, 'assume_invariant', false)`; fields of `ddma.methods.data_abstraction` plus `parts_first`, `parts_last` (nQ x nP x n x L), `n_transitions`, `guarantee` | exact transitions (`reference_mixed_monotone.json`) |
 | `jacobian_image.JacobianBoundImage(f, A_lo, A_hi, B_lo, B_hi, w_lo, w_hi, points_per_axis=).box_image(lo, hi, u, u_hi=)` (thesis Sec. 3.1.2 with exact values); Python only: `final="lp"` (eqs. (3.24)-(3.25)), `guarantee` | `ddma.jacobian_box(f, A_lo, A_hi, xlo, xhi, u, 'B_lo', .., 'B_hi', .., 'u_hi', .., 'w_lo', .., 'w_hi', .., 'points_per_axis', 3)` | ≤ 1e-12 |
 | `jacobian_image.build_jacobian_bound_abstraction(image, X, inputs, cells or RectangularPartition, cells_may_leave_X=)`; Python only: `assume_invariant`, `safety_controller` | `ddma.build_jacobian_bound_abstraction(f, A_lo, A_hi, Xedges, inputs, 'w_lo', .., 'w_hi', .., 'points_per_axis', 3, 'X', {lo, hi})` (the grid may stick out of X when 'X' is given) | exact transitions (`reference_jacobian_image.json`) |
 | `reduced_control.steady_state(plant, u, w)`, `balanced_reduction(plant, order, u_ref, w_ref)` (`ReducedModel`: `pair`, `output`, `step`, `M`, `m`, `y_offset`) | `ddma.steady_state(T, u, w)`, `model = ddma.balanced_reduction(T, order, u_ref, w_ref)` (struct with the same fields and handles) | ≤ 1e-8 relative on everything that does not depend on the reduced basis (Hankel singular values, Markov parameters, pairing seen through the output); the reduced states' signs can differ (SVD) |
@@ -64,8 +64,8 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 
 | Python | MATLAB | Tested against Python |
 |---|---|---|
-| `ddma.rl.SafetyFilterWrapper(env, controller, state_fn=, penalty=, reset_in_domain=)` (Gymnasium) | `ddma.safe_step(step, A, allowed, state_fcn, penalty)`, `ddma.safe_reset(reset, A, allowed, state_fcn)` (step/reset functions in the form of the RL Toolbox's `rlFunctionEnv`) | same safe actions (300 random states) |
-| `ddma.rl.CruiseControlEnv` | `matlab/examples/cruise_control_env.m` | same dynamics and reward |
+| `ddma.tools.rl.SafetyFilterWrapper(env, controller, state_fn=, penalty=, reset_in_domain=)` (Gymnasium) | `ddma.safe_step(step, A, allowed, state_fcn, penalty)`, `ddma.safe_reset(reset, A, allowed, state_fcn)` (step/reset functions in the form of the RL Toolbox's `rlFunctionEnv`) | same safe actions (300 random states) |
+| `ddma.tools.rl.CruiseControlEnv` | `matlab/examples/cruise_control_env.m` | same dynamics and reward |
 
 ## Assumption monitor
 
@@ -97,7 +97,7 @@ Tests: `matlab/tests/run_monitor_tests.m` (reference written by `matlab/tests/ma
 | returned objects `MonotoneEnvelope`, `BoxEnvelope` | structs with the same fields | — |
 | `env.contains(x)` | `ddma.envelope_contains(E, x)` | same on 2,000 states |
 | `env.safe_input(x, u_desired)` | `ddma.envelope_input(E, x, u_desired)` | same inputs |
-| `ddma.invariance.maximal_points`, `max_min_cones` | `ddma.maximal_points`, `ddma.max_min_cones` | equal |
+| `ddma.methods.invariance.maximal_points`, `max_min_cones` | `ddma.maximal_points`, `ddma.max_min_cones` | equal |
 
 Tests: `matlab/tests/run_invariance_tests.m` (reference written by `matlab/tests/make_reference_invariance.py`).
 
@@ -133,7 +133,7 @@ MATLAB needs a few small functions that Python gets from NumPy or keeps internal
 | `numpy.ravel_multi_index` / `numpy.unravel_index` | `ddma.flat_index(shape, sub)` / `ddma.all_subs_of(shape, f)`, `ddma.all_subs(shape)` (MATLAB order, 1-based indices) |
 | `numpy.random.default_rng(n)` | `ddma.seed(n)` (MATLAB and Octave) |
 | internal: successor-box test of the synthesis | `ddma.box_all_in(A, W, backend)` |
-| internal: certified LP bound of the `lin_*` methods (`ddma._box_lp.max_min_affine`) | `ddma.max_min_affine(...)` |
+| internal: certified LP bound of the `lin_*` methods (`ddma.numerics._box_lp.max_min_affine`) | `ddma.max_min_affine(...)` |
 
 ## Examples
 
@@ -210,7 +210,7 @@ directions, witnesses, interfaces, sources, statuses, assumptions and confidence
 | `core.LinearSystem(A, B, X, U, E=..., c=..., C=..., D=..., disturbance=...)` (M1.5); `.successor_box`; `LinearSystem.from_control(sys, X, U)` | `ddma.linear_system(A, B, X, U, 'E', ..., 'c', ..., 'C', ..., 'D', ..., 'disturbance', ...)`; handle `successor_box`, so `ddma.abstraction(Xe, Ue, L)` works. No python-control conversion in MATLAB | record, step and successor box to 1e-12 |
 | `T.sample_transitions(rng, n, states=..., inputs=...)` (M1.5) | `ddma.sample_transitions(T, n, 'states', ..., 'inputs', ...)` | contents differ (each language's generator); both checked against the model |
 | `SymbolicAbstraction(X, FinitePointPartition(points), model, ...)` (M1.3) | `ddma.abstraction(Xe, ddma.point_partition(points), S, ...)` | counts on shared deterministic data (`test_matlab_parity_counts`) |
-| `growth_bound.LipschitzBounds`, `subcell_points`, `bias_term`, `fit_growth_matrix`, `growth_bound`, `build_growth_bound_abstraction(simulate, X, inputs, w_bar, tau, lipschitz, k, bias=..., rng=...)` (M2.1, Ajeleye et al. 2023; Python only: `domain=`, `workers=`, `growth_bound_samples`); `.finite_system()`, `.guarantee`, `.n_transitions()` | `ddma.lipschitz_bounds`, `ddma.subcell_points`, `ddma.bias_term`, `ddma.fit_growth_matrix`, `ddma.growth_bound`, `ddma.build_growth_bound_abstraction(simulate, Xedges, inputs, w_bar, tau, lipschitz, k, 'bias', ..., 'random', true)`; fields `finite_system` (handles `enabled`, `successors`, 1-based), `guarantee`, `n_transitions`; cells in column-major order, usable by `ddma.safety` | points, biases, reach boxes and transitions exactly or to 1e-7; fitted matrices by their optimal values (the minimiser of program (13) need not be unique, `reference_growth_bound.json`) |
+| `growth_bound.LipschitzBounds`, `subcell_points`, `bias_term`, `fit_growth_matrix`, `growth_bound`, `build_growth_bound_abstraction(simulate, X, inputs, w_bar, tau, lipschitz, k, bias=..., rng=...)` (M2.1, Ajeleye et al. 2023; Python only: `domain=`, `workers=`, `growth_bound_samples`); `.finite_system()`, `.guarantee`, `.n_transitions()` | `ddma.lipschitz_bounds`, `ddma.subcell_points`, `ddma.bias_term`, `ddma.fit_growth_matrix`, `ddma.methods.growth_bound`, `ddma.build_growth_bound_abstraction(simulate, Xedges, inputs, w_bar, tau, lipschitz, k, 'bias', ..., 'random', true)`; fields `finite_system` (handles `enabled`, `successors`, 1-based), `guarantee`, `n_transitions`; cells in column-major order, usable by `ddma.safety` | points, biases, reach boxes and transitions exactly or to 1e-7; fitted matrices by their optimal values (the minimiser of program (13) need not be unique, `reference_growth_bound.json`) |
 | `core.parse_ltl(text)`, `Formula.to_spot()`, `.to_dict()` (MS.1) | `ddma.ltl_parse(text)` (struct tree: `op`, `name`, `args`), `ddma.ltl_string(f)` | text and trees (`reference_specifications.json`) |
 | `Formula.nnf()`, `.atoms()`, `.literals()`, `.evaluate(valuation)`, `.nnf().holds(literals)` (MS.1) | `ddma.ltl_nnf(f)`, `ddma.ltl_atoms(f)`, `ddma.ltl_literals(g)`, `ddma.ltl_evaluate(f, valuation)`, `ddma.ltl_holds(f, literals)` | yes |
 | `core.read_hoa(text or path)`, `Automaton.to_hoa()`, `.step`, `.step_conservative`, `.is_deterministic()`, `.is_complete()`, `.is_alternating` (MS.1) | `ddma.hoa_read(text or file)`, `ddma.hoa_write(A, file)`, `ddma.automaton_step(A, s, letters, 'exact' / 'conservative')`, `ddma.automaton_properties(A)`. States are 1-based in MATLAB, 0-based in Python and in the file; acceptance sets keep the file's numbers in both | automata, written text and steps |

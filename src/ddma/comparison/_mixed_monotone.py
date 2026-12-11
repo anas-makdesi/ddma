@@ -26,7 +26,7 @@ COOGAN = "coogan2015efficient"
 def state_signs(b):
     """``(signs (n_x, n_x), origin)`` of the entry's state Jacobian, or ``(None, reason)``:
     from Jacobian bounds of one sign per entry, else from the known monotonicity signs."""
-    from ..mixed_monotone import signs_from_jacobian_bounds
+    from ..methods.mixed_monotone import signs_from_jacobian_bounds
 
     k = knowledge(b)
     n = b.n_x
@@ -101,7 +101,7 @@ COMPLEXITY = Complexity(
         "inputs": "options['input_cells'] (default: budget cells) points per input axis, "
         "ends included (the modes of the source's switched system)",
     },
-    description="Coogan and Arcak 2015 on the model track (ddma.mixed_monotone): "
+    description="Coogan and Arcak 2015 on the model track (ddma.methods.mixed_monotone): "
     "decomposition function of Prop. 1 from the true system and the entry's Jacobian sign "
     "pattern, grid abstraction from two-point box images (Thm. 1-2), maximal safety "
     "controller",
@@ -110,7 +110,7 @@ COMPLEXITY = Complexity(
     version="1",
 )
 def _mixed_monotone_safety(view, ctx):
-    from ..mixed_monotone import (
+    from ..methods.mixed_monotone import (
         build_mixed_monotone_abstraction,
         safety_controller,
         sign_stable_decomposition,

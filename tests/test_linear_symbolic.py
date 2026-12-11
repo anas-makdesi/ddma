@@ -1,4 +1,4 @@
-"""Tests of ddma.linear_symbolic (Pola and Tabuada 2009, Def. 5.1, Thm. 5.2)."""
+"""Tests of ddma.methods.linear_symbolic (Pola and Tabuada 2009, Def. 5.1, Thm. 5.2)."""
 
 import numpy as np
 import pytest
@@ -7,7 +7,7 @@ pytest.importorskip("scipy")
 from scipy.linalg import expm  # noqa: E402
 
 from ddma.core import Box  # noqa: E402
-from ddma.linear_symbolic import (  # noqa: E402
+from ddma.methods.linear_symbolic import (  # noqa: E402
     build_linear_symbolic_model,
     contraction_factor,
     disturbance_box,
@@ -195,7 +195,7 @@ def _all_in_reference(model, W):
 def test_model_is_a_finite_contract_and_supports_reach(eta_w):
     from ddma import reach_avoid
     from ddma.core import as_finite
-    from ddma.linear_symbolic import _balls_in
+    from ddma.methods.linear_symbolic import _balls_in
 
     kw = {} if eta_w is None else {"eta_w": eta_w}
     m = build_linear_symbolic_model(

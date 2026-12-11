@@ -1,5 +1,5 @@
 """Write reference_jacobian_image.json: box images and the abstraction of the model-based
-bounded-derivative method (ddma.jacobian_image; thesis Ch. 3, Sec. 3.1.2).
+bounded-derivative method (ddma.methods.jacobian_image; thesis Ch. 3, Sec. 3.1.2).
 
 Run from the repository root:  python matlab/tests/make_reference_jacobian_image.py
 run_jacobian_image_tests.m computes the same with ddma.jacobian_box and
@@ -14,7 +14,7 @@ import numpy as np
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box
-from ddma.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
+from ddma.methods.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction
 
 A_LO = [[1.0, 0.1], [-0.5, 1.0]]
 A_HI = [[1.0, 0.1], [0.5, 1.0]]

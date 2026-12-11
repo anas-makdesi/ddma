@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ddma.cell_shape import (
+from ddma.methods.cell_shape import (
     bordered_matrix,
     cells_for_widths,
     growth_bound_coefficients,
@@ -206,7 +206,7 @@ def part_d(n_axis):
 def part_e():
     from ddma.benchmarks.vehicle_maze import flow
     from ddma.core import Box
-    from ddma.symbolic import LipschitzGrowthBound, build_abstraction
+    from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 
     print("\nE. Where the prediction fails: vehicle of Reissig et al. 2017, Sec. IX-A (w = 0)")
     tau = 0.3

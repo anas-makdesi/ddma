@@ -1,6 +1,6 @@
 """A reinforcement-learning agent that never violates its constraints, even while learning.
 
-Adaptive cruise control (ddma.rl.CruiseControlEnv): drive close to 22 m/s behind a
+Adaptive cruise control (ddma.tools.rl.CruiseControlEnv): drive close to 22 m/s behind a
 leader whose speed switches between about 13 and 17 m/s, keeping the gap in [10, 50] m
 and the speed in [2, 28] m/s. A crash or a lost leader ends the episode with -50.
 
@@ -8,7 +8,7 @@ and the speed in [2, 28] m/s. A crash or a lost leader ends the episode with -50
    (examples/adaptive_cruise_control.py: monotone model, abstraction, maximal
    controlled invariant set), without the vehicle model.
 2. PPO (Stable-Baselines3) is trained on the environment, once as is and once inside
-   ddma.rl.SafetyFilterWrapper, for several seeds. Violations are counted during
+   ddma.tools.rl.SafetyFilterWrapper, for several seeds. Violations are counted during
    training and in evaluation.
 
 Run:  python examples/rl_safety_filter.py [--steps 100000] [--seeds 3]
@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adaptive_cruise_control import learn_and_synthesize  # noqa: E402
 
-from ddma.rl import CruiseControlEnv, SafetyFilterWrapper  # noqa: E402
+from ddma.tools.rl import CruiseControlEnv, SafetyFilterWrapper  # noqa: E402
 
 
 class Recorder(gym.Wrapper):

@@ -1,4 +1,4 @@
-"""SCOTS v0.2 as an outside abstraction tool (ddma.abstraction_tools.scots).
+"""SCOTS v0.2 as an outside abstraction tool (ddma.tools.abstraction.scots).
 
 Most tests check the file format, the index conversions and the import / export on ddma's
 own abstractions; the tests marked ``tools`` run the compiled drivers and are skipped when
@@ -13,10 +13,10 @@ import numpy as np
 import pytest
 
 import ddma
-from ddma.abstraction_tools import scots
 from ddma.benchmarks.vehicle_maze import OBSTACLES_2D, flow
 from ddma.core import Box
-from ddma.symbolic import build_abstraction
+from ddma.methods.symbolic import build_abstraction
+from ddma.tools.abstraction import scots
 
 TAU = 0.3
 

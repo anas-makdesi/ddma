@@ -1,6 +1,6 @@
 """Girard, Pola and Tabuada, "Approximately bisimilar symbolic models for incrementally stable
 switched systems", IEEE TAC 55(1), 116-126, 2010 (read as arXiv:0807.5022), Sec. 5,
-recomputed with ``ddma.switched_symbolic``.
+recomputed with ``ddma.methods.switched_symbolic``.
 
 1. Sec. 5.1, boost DC-DC converter (state (i_l, 5 v_c), tau = 0.5): the printed common
    metric M, its rates kappa_p and constants, and the rule "eta <= eps / 145" of (4.1);
@@ -25,7 +25,7 @@ import numpy as np
 
 from ddma.benchmarks.dcdc_boost import A1, A2, B
 from ddma.core import Box
-from ddma.switched_symbolic import (
+from ddma.methods.switched_symbolic import (
     affine_flow,
     build_switched_model,
     switched_certificate,

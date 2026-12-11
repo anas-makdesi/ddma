@@ -3,8 +3,8 @@
 **Sources:** `meyer2021interval` (the book *Interval Reachability Analysis*, SpringerBriefs
 2021), Chs. 3-6, Ch. 10 and App. A, and `meyer2019tira` (TIRA toolbox paper, HSCC 2019),
 Secs. 2-5 and App. A, both read at the source (published PDFs) on 2026-12-08; the
-sampled-data method goes back to `meyer2018sampled`. **Code:** {mod}`ddma.interval_reachability`
-(the reachability methods), {mod}`ddma.oracles` (the oracle protocol and the grid abstraction
+sampled-data method goes back to `meyer2018sampled`. **Code:** {mod}`ddma.methods.interval_reachability`
+(the reachability methods), {mod}`ddma.core.oracles` (the oracle protocol and the grid abstraction
 built from any oracle); comparison methods `ddma.interval_reachability.dt_mixed_monotone`
 (safety), `ddma.interval_reachability.ct_mixed_monotone.reach` and
 `ddma.interval_reachability.ct_mixed_monotone.local.reach` (reach-avoid), all model track;
@@ -13,7 +13,7 @@ reproductions `reproductions/hscc2019_tira.py` and `reproductions/book2021_meyer
 The sources compute a box that contains the reachable set of a box of initial states
 (Problems 1.1-1.2 of the book, Problems 1-2 of TIRA). ddma treats each method as a
 **successor oracle**: a map $(\underline x, \overline x, u) \mapsto [\underline y,
-\overline y]$ with a stated assumption, from which {func}`ddma.oracles.build_oracle_abstraction`
+\overline y]$ with a stated assumption, from which {func}`ddma.core.oracles.build_oracle_abstraction`
 builds a grid abstraction (the book's Ch. 10, eq. (10.2)). The same protocol is meant for
 outside reachability tools (CORA, JuliaReach: catalogue #17,
 [outside reachability tools](outside-reachability-tools.md)).
@@ -21,7 +21,7 @@ outside reachability tools (CORA, JuliaReach: catalogue #17,
 Relation to Anas Makdesi's methods: the discrete-time mixed-monotone method with Jacobian
 bounds is the model-based parent of the bounded-derivative models (TAC 2024, thesis Ch. 3):
 both turn bounds $[\underline J, \overline J]$ on the Jacobian into a box image of a cell;
-ddma's {mod}`ddma.jacobian_image` does it with $r^n$ points per cell, this method with two
+ddma's {mod}`ddma.methods.jacobian_image` does it with $r^n$ points per cell, this method with two
 evaluations of a decomposition function. For monotone systems both reduce to the two-corner
 bound (book Prop. 3.1).
 
@@ -41,21 +41,21 @@ or an upper bound on $X \times W$ for an invariant $X$ (over $[0, \tau]$ in cont
 time; the diagonal $\partial f_i/\partial x_i$ is unconstrained there). In continuous time
 this is too weak (see Known issues): ddma requires the bounds on the box of the embedding
 system during the period. ddma takes them as boxes
-$[\underline J, \overline J]$ ({class}`~ddma.interval_reachability.JacobianBounds`, entries may
+$[\underline J, \overline J]$ ({class}`~ddma.methods.interval_reachability.JacobianBounds`, entries may
 be $\pm\infty$ on one side), global or per box (a callable `bounds(lo, hi, u)`, the book's
 "local" bounds of Sec. 10.2).
 
 ## The methods
 
 - **Monotone systems** (book Props. 3.1, 3.2; TIRA App. A, Prop. 13):
-  {class}`~ddma.interval_reachability.MonotoneReachability`. If $F$ (or the flow) is monotone
+  {class}`~ddma.methods.interval_reachability.MonotoneReachability`. If $F$ (or the flow) is monotone
   with respect to orthant orders $\le_\varepsilon$ on $x$ and $\le_\delta$ on $w$, the box
   between the successors of the two opposite corners contains the reachable set, and it is
-  the tightest box (both corners are reached). {func}`~ddma.interval_reachability.orthant_signs`
+  the tightest box (both corners are reached). {func}`~ddma.methods.interval_reachability.orthant_signs`
   finds $\varepsilon, \delta$ from a sign pattern of the Jacobian (TIRA solves the same
   parity equations in GF(2)).
 - **Mixed monotonicity** (book Sec. 4, Props. 4.1, 4.2; TIRA Props. 6, 11):
-  {class}`~ddma.interval_reachability.MixedMonotoneReachability`. With the shift $\alpha_{ij}
+  {class}`~ddma.methods.interval_reachability.MixedMonotoneReachability`. With the shift $\alpha_{ij}
   \ge 0$ and the evaluation point $\xi^i_j \in \{x_j, \hat x_j\}$ chosen per entry (below),
   $$g_i(x, w, \hat x, \hat w) = f_i(\xi^i, \pi^i) + \textstyle\sum_j \alpha_{ij}(x_j - \hat x_j)
   + \sum_k \beta_{ik}(w_k - \hat w_k)$$
@@ -67,21 +67,21 @@ be $\pm\infty$ on one side), global or per box (a callable `bounds(lo, hi, u)`, 
   (book eq. (4.1) and Prop. 4.1, TIRA eq. (7) and Prop. 6). The continuous-time result covers
   every disturbance signal in $W$.
 - **Sampled-data mixed monotonicity** (book Prop. 5.1, TIRA Prop. 9, `meyer2018sampled`):
-  {class}`~ddma.interval_reachability.SampledDataMixedMonotone`, the discrete-time method on
+  {class}`~ddma.methods.interval_reachability.SampledDataMixedMonotone`, the discrete-time method on
   the flow $\Phi_\tau$ with bounds on its sensitivity matrices $\partial \Phi_\tau/\partial x$,
   $\partial\Phi_\tau/\partial w$. The bounds come from interval analysis of the variational
   equation (book Prop. 5.2 with Prop. 2.2: interval Taylor series of the matrix exponential
-  with remainder; {func}`~ddma.interval_reachability.sensitivity_bounds_interval`, sound) or
+  with remainder; {func}`~ddma.methods.interval_reachability.sensitivity_bounds_interval`, sound) or
   from sampled finite differences (book Sec. 5.3;
-  {func}`~ddma.interval_reachability.sensitivity_bounds_sampled`, *no guarantee*, recorded as
+  {func}`~ddma.methods.interval_reachability.sensitivity_bounds_sampled`, *no guarantee*, recorded as
   an uncertified assumption). Constant disturbance only.
 - **Growth bound** (book Sec. 6.1, Prop. 6.1; Sec. 6.3, Assumption 6.3, Prop. 6.3,
   eq. (6.5); TIRA Prop. 4):
-  {class}`~ddma.interval_reachability.GrowthBoundReachability`, the centre's successor plus or
+  {class}`~ddma.methods.interval_reachability.GrowthBoundReachability`, the centre's successor plus or
   minus a growth bound, here the componentwise bound of `reissig2017feedback` Thm. VIII.5
-  ({class}`ddma.symbolic.LipschitzGrowthBound`). Matrix-measure (contraction) bounds of book
+  ({class}`ddma.methods.symbolic.LipschitzGrowthBound`). Matrix-measure (contraction) bounds of book
   Secs. 6.2, 6.4 are not implemented.
-- {func}`~ddma.interval_reachability.select_method` mirrors TIRA's hub function
+- {func}`~ddma.methods.interval_reachability.select_method` mirrors TIRA's hub function
   (Algorithm 1), which picks a method from what the user supplies.
 
 **Evaluation points and shifts.** ddma follows TIRA eqs. (6) and (8): for the bounds
@@ -94,8 +94,8 @@ shifts of the book's App. A. The book's own rule for the point (eqs. (4.3), (4.4
 
 ## Abstraction and relation
 
-{func}`ddma.oracles.build_oracle_abstraction` asks the oracle for the box of every (cell,
-input point) of a grid on $X$ and calls {func}`ddma.symbolic.build_box_abstraction`: the
+{func}`ddma.core.oracles.build_oracle_abstraction` asks the oracle for the box of every (cell,
+input point) of a grid on $X$ and calls {func}`ddma.methods.symbolic.build_box_abstraction`: the
 successor cells of a pair are the cells the box meets (book eq. (10.2)). If the oracle's
 box contains every successor of the cell under that input and every disturbance, the map
 from states to their cells is a **feedback refinement relation** from the concrete
@@ -104,7 +104,7 @@ from states to their cells is a **feedback refinement relation** from the concre
 box leaves $X$ are disabled (Reissig et al. Prop. VII.1; the book's "Out" state), unless the
 caller states that $X$ is invariant. Controllers of the abstraction composed with the
 quantizer solve the concrete problem (Reissig et al. Thm. VI.3); the harness uses
-{func}`ddma.synthesis.reach_avoid` and {func}`ddma.safety`. The only new result used is
+{func}`ddma.synthesis.controllers.reach_avoid` and {func}`ddma.safety`. The only new result used is
 R-0037 (continuous time with local Jacobian bounds, see Guarantee type); everything else is
 published.
 

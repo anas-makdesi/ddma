@@ -1,4 +1,4 @@
-# SCOTS v0.2 (ddma.abstraction_tools.scots): ddma's drivers are compiled against the SCOTS
+# SCOTS v0.2 (ddma.tools.abstraction.scots): ddma's drivers are compiled against the SCOTS
 # headers, then the tests marked "tools" in tests/test_scots.py and the reproduction of the
 # SCOTS tool paper's vehicle example (reproductions/hscc2016_rungger.py) run with them.
 # The authors' v0.2 repository (gitlab.lrz.de/matthias/SCOTSv0.2) is no longer public; the
@@ -12,7 +12,7 @@ on:
     - cron: "41 1 * * *"  # nightly (UTC)
   pull_request:
     paths:
-      - "src/ddma/abstraction_tools/**"
+      - "src/ddma/tools/abstraction/**"
       - "tests/test_scots.py"
       - "reproductions/hscc2016_rungger.py"
       - ".github/workflows/outside-tools-scots.yml"
@@ -52,7 +52,7 @@ jobs:
           (cd ../scots/src && sha256sum *.hh)
       - run: pip install -e ".[dev]"
       - name: compile ddma's drivers against SCOTS
-        run: python -c "from ddma.abstraction_tools.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
+        run: python -c "from ddma.tools.abstraction.scots import build_drivers; print(build_drivers('../scots', '$DDMA_SCOTS_BIN'))"
       - name: tests with the real tool
         if: matrix.part == 'tests'
         run: python -m pytest -q -m tools tests/test_scots.py -rs -s

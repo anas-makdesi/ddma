@@ -1,4 +1,4 @@
-"""Tests of ddma.switched_symbolic (Girard, Pola and Tabuada 2010)."""
+"""Tests of ddma.methods.switched_symbolic (Girard, Pola and Tabuada 2010)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ import numpy as np
 import pytest
 
 from ddma.benchmarks.dcdc_boost import A1, A2, B
-from ddma.certificates import sdp_available
 from ddma.core import Box
-from ddma.switched_symbolic import (
+from ddma.methods.switched_symbolic import (
     affine_flow,
     build_switched_model,
     switched_certificate,
     switched_safety_controller,
 )
+from ddma.numerics.certificates import sdp_available
 
 ROOT = Path(__file__).resolve().parent.parent
 needs_sdp = pytest.mark.skipif(not sdp_available(), reason="needs CVXPY with an SDP solver")
@@ -259,7 +259,7 @@ def _reference_dwell_safety(model, ok):
 def test_model_is_a_finite_contract_and_supports_reach():
     from ddma import reach_avoid
     from ddma.core import as_finite
-    from ddma.switched_symbolic import _safe_points
+    from ddma.methods.switched_symbolic import _safe_points
 
     flE = [affine_flow(A, b, 0.5) for A, b in zip(E_A, E_B)]
     cE = switched_certificate(E_A, P=E_M)

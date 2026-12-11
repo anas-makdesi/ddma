@@ -1,11 +1,11 @@
-"""Tests of ddma.certificates (quadratic decay certificates from LMIs)."""
+"""Tests of ddma.numerics.certificates (quadratic decay certificates from LMIs)."""
 
 import numpy as np
 import pytest
 
 pytest.importorskip("scipy")
 
-from ddma.certificates import (  # noqa: E402
+from ddma.numerics.certificates import (  # noqa: E402
     CertificateError,
     check_quadratic_decay,
     positive_part,
@@ -96,7 +96,7 @@ def _reference_lyapunov(A, C, rate, time):
 @pytest.mark.parametrize("time", ["continuous", "discrete"])
 @pytest.mark.parametrize("n,p", [(12, 1), (12, 3), (5, 2), (4, 3)])
 def test_schur_lyapunov_matches_scipy(time, n, p):
-    from ddma.certificates import _lyapunov, _stability_margin
+    from ddma.numerics.certificates import _lyapunov, _stability_margin
 
     rng = np.random.default_rng(n + p)
     A = rng.normal(size=(n, n))  # complex eigenvalues: 2 x 2 blocks in the Schur form
@@ -119,7 +119,7 @@ def test_schur_lyapunov_matches_scipy(time, n, p):
 
 
 def test_lowrank_positive_part_matches_eigen_split():
-    from ddma.certificates import _positive_part_lowrank
+    from ddma.numerics.certificates import _positive_part_lowrank
 
     rng = np.random.default_rng(3)
     G = rng.normal(size=(9, 4))
@@ -128,7 +128,7 @@ def test_lowrank_positive_part_matches_eigen_split():
 
 
 def test_spectral_cache_is_keyed_by_the_matrix():
-    from ddma import certificates as cert
+    from ddma.numerics import certificates as cert
 
     A, _ = _stable_ct(4, 6)
     e1 = cert._spectral_entry(A)
@@ -146,7 +146,7 @@ def test_spectral_cache_is_keyed_by_the_matrix():
 
 
 def test_schur_lyapunov_near_minus_rate_and_read_only_cache():
-    from ddma import certificates as cert
+    from ddma.numerics import certificates as cert
 
     rng = np.random.default_rng(11)
     Q, _ = np.linalg.qr(rng.normal(size=(12, 12)))

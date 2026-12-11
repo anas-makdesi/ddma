@@ -1,7 +1,7 @@
 """Tran, Nguyen, Xiang and Johnson, "Order-reduction abstractions for safety verification of
 high-dimensional linear systems", Discrete Event Dyn. Syst. 27(2), 2017 (read as
 arXiv:1602.06417): balanced truncation of the SLICOT benchmarks with the error bounds of
-Table 4, recomputed with ``ddma.reduction``.
+Table 4, recomputed with ``ddma.methods.reduction``.
 
 1. **Theorem 3 (input part e2), Table 4 "theoretical bound".** e2 = 2 sum_{j>k} (2j - 1)
    sigma_j ||u||_inf with ||u||_inf = 1 (the inputs of Table 3 have largest entry 1). It
@@ -60,7 +60,7 @@ import scipy.linalg as la
 
 import ddma.benchmarks
 from ddma.core import Box, ContinuousTime, LinearSystem
-from ddma.reduction import (
+from ddma.methods.reduction import (
     balanced_truncation,
     hankel_singular_values,
     peak_error_bound,

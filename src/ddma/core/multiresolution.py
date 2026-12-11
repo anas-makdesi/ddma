@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..partition import RectangularPartition
+from .rectangular import RectangularPartition
 from .sets import Box
 
 __all__ = [

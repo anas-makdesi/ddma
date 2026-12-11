@@ -7,9 +7,9 @@ import pytest
 
 import ddma
 from ddma import BoundedDerivativeModel, RectangularPartition, SymbolicAbstraction
-from ddma._bd_components import GrowthComponent, SignMatrixComponent, sign_patterns
-from ddma._box_lp import max_min_affine
-from ddma.bounded_derivatives import METHODS
+from ddma.methods._bd_components import GrowthComponent, SignMatrixComponent, sign_patterns
+from ddma.methods.bounded_derivatives import METHODS
+from ddma.numerics._box_lp import max_min_affine
 
 TOL = 1e-9
 

@@ -2,13 +2,13 @@
 
 **Source:** `girard2009hierarchical` (Automatica 45(2), 566-571, 2009). Theory register
 [R-0041](../theory/R-0041.md) (published; ddma's design steps are written out there).
-**Code:** {mod}`ddma.hierarchical_control`
-({func}`~ddma.hierarchical_control.abstract_system`,
-{func}`~ddma.hierarchical_control.invariant_abstraction_map`,
-{func}`~ddma.hierarchical_control.simulation_function`,
-{class}`~ddma.hierarchical_control.HierarchicalDesign`,
-{func}`~ddma.hierarchical_control.simulate`,
-{func}`~ddma.hierarchical_control.invariant_reduction`); comparison methods
+**Code:** {mod}`ddma.methods.hierarchical_control`
+({func}`~ddma.methods.hierarchical_control.abstract_system`,
+{func}`~ddma.methods.hierarchical_control.invariant_abstraction_map`,
+{func}`~ddma.methods.hierarchical_control.simulation_function`,
+{class}`~ddma.methods.hierarchical_control.HierarchicalDesign`,
+{func}`~ddma.methods.hierarchical_control.simulate`,
+{func}`~ddma.methods.hierarchical_control.invariant_reduction`); comparison methods
 `ddma.hierarchical_control.invariant.k<r>.measured` (task `output_safety_control`);
 reproduction `reproductions/automatica2009_girard.py`; tests
 `tests/test_hierarchical_control.py`.
@@ -43,7 +43,7 @@ $$\|\hat y(t) - y(t)\| \le \max\{V(\hat x(0), x(0)),\ \gamma(\|\hat u\|_\infty)\
 "$\Sigma$ approximately simulates $\hat\Sigma$" (Def. 2): every abstract run, joined to the
 concrete system through the interface, is followed within that precision. ddma records it as
 the relation kind `simulation_function` (abstract system on the left, interface
-{class}`~ddma.hierarchical_control.LinearInterface`, Euclidean output distance, witness the
+{class}`~ddma.methods.hierarchical_control.LinearInterface`, Euclidean output distance, witness the
 level set $\{V \le \varepsilon\}$), which transfers **control**: an abstract controller that
 keeps $\|\hat u\| \le \nu$ and meets a specification with margin
 $\varepsilon = \max(V_0, \gamma(\nu))$ gives a concrete controller that meets it. The interface reads the
@@ -77,13 +77,13 @@ eigenvalues after Prop. 1 sets $R$: the design never enters the guarantee (R-004
 
 ## Choosing the abstraction (Sec. 4, Thm. 4)
 
-{func}`~ddma.hierarchical_control.abstract_system` builds $\hat\Sigma$ from an injective map
+{func}`~ddma.methods.hierarchical_control.abstract_system` builds $\hat\Sigma$ from an injective map
 $P$ with $\operatorname{im}(AP) \subseteq \operatorname{im} P + \operatorname{im} B$ (Lemma 2)
 and $\operatorname{im} P + \ker C = \mathbb R^n$ (Lemma 3): $D$ spanning a complement of
 $\operatorname{im} P$ inside $\ker C$, $[\Pi; E] = [P\ D]^{-1}$, $AP = PF - BQ$, $H = CP$,
 $G = [\Pi B,\ \Pi AD]$. Then $\hat\Sigma$ is also $\Pi$-related to $\Sigma$: every concrete
 output trajectory is an abstract one (Thm. 3), so nothing the concrete system can do is lost.
-{func}`~ddma.hierarchical_control.invariant_abstraction_map` takes $\operatorname{im} P$
+{func}`~ddma.methods.hierarchical_control.invariant_abstraction_map` takes $\operatorname{im} P$
 $A$-invariant (a span of modes, ranked "slowest" or "dominant"), which gives $Q = 0$ and
 Prop. 2 (end of Sec. 4.3).
 
@@ -104,7 +104,7 @@ interface with **exact** per-step error ranges and therefore needs no matching c
 no simulation function. What the 2009 paper adds there is the **choice of the abstract
 model**: `ddma.hierarchical_control.invariant.k<r>.measured` replaces balanced truncation by
 the $A$-invariant abstraction map of Sec. 4.3
-({func}`~ddma.hierarchical_control.invariant_reduction`; the abstract model is the exact
+({func}`~ddma.methods.hierarchical_control.invariant_reduction`; the abstract model is the exact
 restriction of the plant, $AP = PF$), with the same interface, ranges and grid synthesis
 (box images from Anas Makdesi's bounded-derivative cones). Quick preset, 500 test points:
 

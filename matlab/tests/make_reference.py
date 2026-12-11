@@ -113,7 +113,7 @@ out["abs"] = {
     "Y": Y,
 }
 # bounded-derivative models (thesis Ch. 3), one entry per (case, method, local)
-from ddma._bd_components import GrowthComponent, SignMatrixComponent  # noqa: E402
+from ddma.methods._bd_components import GrowthComponent, SignMatrixComponent  # noqa: E402
 
 bd = []
 for k in range(6):

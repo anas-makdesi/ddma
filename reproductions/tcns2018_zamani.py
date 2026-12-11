@@ -1,6 +1,6 @@
 """Zamani and Arcak, "Compositional abstraction for networks of control systems: a dissipativity
 approach", IEEE TCNS 5(3), 1003-1015, 2018 (read in arXiv 1608.01590v2), Section 6,
-recomputed with ``ddma.compositional``.
+recomputed with ``ddma.methods.compositional``.
 
 1. **Storage functions (Sec. 6).** For each subsystem Sigma_i = (0, I_3, C_1i, I_3, I_3) the
    paper's choice Mhat_i = I, K_i = -lambda I, kappa_i = 2 lambda, Z_i = W_i = I, L_1i = 0,
@@ -35,7 +35,7 @@ import sys
 import numpy as np
 
 from ddma.benchmarks import consensus_network as cn
-from ddma.compositional import (
+from ddma.methods.compositional import (
     LinearSubsystem,
     abstract_subsystem,
     compose,
@@ -135,8 +135,8 @@ def item3(net):
 def _games(net):
     from ddma.benchmarks.arch_linear import zoh
     from ddma.core import Box
-    from ddma.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
-    from ddma.synthesis import reach_avoid
+    from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
+    from ddma.synthesis.controllers import reach_avoid
 
     Ah, Bh = zoh(net.abstract.A, net.abstract.B, TAU)
     S = Box(*cn.S)

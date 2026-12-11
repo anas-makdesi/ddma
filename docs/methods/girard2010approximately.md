@@ -3,11 +3,11 @@
 **Sources:** `girard2010approximately` (IEEE TAC 55(1), 2010; read in full as
 arXiv:0807.5022), Def. 2.3, 2.6, 3.2, Thm. 2.7, 2.8, 4.1, 4.2, Sec. 5. Theory register
 [R-0044](../theory/R-0044.md) (published; ddma's [elementary] steps are written out there).
-**Code:** {mod}`ddma.switched_symbolic`
-({func}`~ddma.switched_symbolic.switched_certificate`,
-{func}`~ddma.switched_symbolic.affine_flow`,
-{func}`~ddma.switched_symbolic.build_switched_model`,
-{func}`~ddma.switched_symbolic.switched_safety_controller`); comparison method
+**Code:** {mod}`ddma.methods.switched_symbolic`
+({func}`~ddma.methods.switched_symbolic.switched_certificate`,
+{func}`~ddma.methods.switched_symbolic.affine_flow`,
+{func}`~ddma.methods.switched_symbolic.build_switched_model`,
+{func}`~ddma.methods.switched_symbolic.switched_safety_controller`); comparison method
 `ddma.switched_symbolic.safety` (task `invariant_set`, model track); reproduction
 `reproductions/tac2010_girard.py`; tests `tests/test_switched_symbolic.py`; benchmark
 `dcdc_boost`.
@@ -65,7 +65,7 @@ bisimulation) when no transition leaves the box.
 
 `published` for the relation in the source's setting (continuous time, affine modes, bounds
 on all of $\mathbb R^n$, flow error declared certified, e.g. the exact affine flow of
-{func}`~ddma.switched_symbolic.affine_flow`). Discrete time, interval Jacobian bounds, and
+{func}`~ddma.methods.switched_symbolic.affine_flow`). Discrete time, interval Jacobian bounds, and
 every controller: `new_unproven` (R-0044 page lists the steps). The matrix exponential, the
 SDP and the rounding of the checks are not certified.
 
@@ -131,7 +131,7 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 - Other goals on the switched model. The model offers the shared finite contract
   (`SwitchedSymbolicModel.finite_transitions()`: lattice points, or states $(q, p, i)$ with the
   next mode as input), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.omega_synthesis.product_game` (with lattice-point labels the caller gives) already
+  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
   run on it at the symbolic level. A refined
   concrete controller with a guarantee exists only for safety; the transfer of other goals
   is still to be written and sourced.

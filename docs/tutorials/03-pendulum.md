@@ -308,7 +308,7 @@ Next: {doc}`04-online-learning` refines these models while the system runs.
 ## In MATLAB
 
 `ddma.bd_fit` returns the same struct as `ddma.fit`, so it goes straight into
-`ddma.abstraction`. The derivative bounds are given as one matrix per bound over all of
+`ddma.methods.data_abstraction`. The derivative bounds are given as one matrix per bound over all of
 $(x, u)$, the data as $Z = [X\ U]$, $Y = X^+ - g(X, U)$, and $g$ goes to the abstraction as
 `g_bounds`. The complete script is `matlab/examples/pendulum_bounded_derivatives.m`.
 

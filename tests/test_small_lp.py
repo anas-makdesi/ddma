@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from ddma import _small_lp
-from ddma._small_lp import FEASIBLE, INFEASIBLE, OPTIMAL, solve_rows, solve_rows_numpy
-from ddma.growth_bound import fit_growth_matrix
+from ddma.methods.growth_bound import fit_growth_matrix
+from ddma.numerics import _small_lp
+from ddma.numerics._small_lp import FEASIBLE, INFEASIBLE, OPTIMAL, solve_rows, solve_rows_numpy
 
 HAS_CORE = _small_lp._core is not None and hasattr(_small_lp._core, "small_lp_rows")
 

@@ -1,4 +1,4 @@
-"""Control through a reduced model with a measuring interface (ddma.reduced_control, R-0038)
+"""Control through a reduced model with a measuring interface (ddma.methods.reduced_control, R-0038)
 and the measured reference (R-0038, Proposition 4 (b))."""
 
 import numpy as np
@@ -8,7 +8,7 @@ pytest.importorskip("scipy")
 
 from ddma import benchmarks  # noqa: E402
 from ddma.core import Box  # noqa: E402
-from ddma.reduced_control import (  # noqa: E402
+from ddma.methods.reduced_control import (  # noqa: E402
     Interface,
     MeasuredPlan,
     balanced_interface,
@@ -69,7 +69,7 @@ def test_ranges_attained_on_small_system():
     from itertools import product
 
     from ddma.core import DiscreteTime, LinearSystem
-    from ddma.reduced_control import ReducedModel
+    from ddma.methods.reduced_control import ReducedModel
 
     A = np.array([[0.8, 0.1], [0.0, 0.5]])
     B = np.array([[1.0], [0.5]])

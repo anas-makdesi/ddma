@@ -1,6 +1,6 @@
 """Zamani, Pola, Mazo and Tabuada, "Symbolic models for nonlinear control systems without
 stability assumptions", IEEE TAC 57(7), 1804-1809, 2012 (arXiv:1002.0822v4), Sec. 5,
-recomputed with ``ddma.forward_complete``.
+recomputed with ``ddma.methods.forward_complete``.
 
 The paper's example is the vehicle (5.1), a = 0.5, b = 1, inputs (v0, delta) in
 U = [-1, 1]^2 held constant over tau = 0.3, input curves with values in [U]_0.3, the bound
@@ -18,7 +18,7 @@ W = [9, 9.5] x [0, 0.5] (reach and stay), obstacles drawn but not printed, start
 4. The specification on S_qD: reach W (no obstacles, so the most favourable case), and stay
    in W; the start (0.4, 0.4, 0).
 5. A grid of the same resolution and the same inputs, Reissig et al. 2017 feedback refinement
-   abstraction (ddma.symbolic, growth bound of Thm. VIII.5 for the vehicle), reach W
+   abstraction (ddma.methods.symbolic, growth bound of Thm. VIII.5 for the vehicle), reach W
    avoiding the SCOTS obstacles of ddma's maze entries: the target is reachable at this
    resolution with that transition rule.
 6. (``--full``) S_qD with eta = theta = eps = 0.1.
@@ -35,7 +35,7 @@ import numpy as np
 from ddma import reach_avoid, safety
 from ddma.benchmarks import vehicle_maze as vm
 from ddma.core import Box
-from ddma.forward_complete import build_symbolic_model
+from ddma.methods.forward_complete import build_symbolic_model
 
 A_, B_ = 0.5, 1.0
 TAU = 0.3
@@ -149,7 +149,7 @@ def item_3_4(eta, label):
 
 
 def item_5():
-    from ddma.symbolic import LipschitzGrowthBound, build_abstraction
+    from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 
     def lipschitz(u):  # Reissig et al. 2017, Sec. IX-A: L13 = L23 = |u1| sqrt(tan(u2)^2/4 + 1)
         lu = abs(u[0]) * np.sqrt(np.tan(u[1]) ** 2 / 4 + 1)

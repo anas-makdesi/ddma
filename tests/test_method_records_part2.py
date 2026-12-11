@@ -171,7 +171,7 @@ def test_gpt10_record_answers_modes_with_the_entry_inputs():
 
 
 def test_lattice_record_refuses_what_it_cannot_relate():
-    from ddma.incremental_stability import build_symbolic_model, incremental_certificate
+    from ddma.methods.incremental_stability import build_symbolic_model, incremental_certificate
 
     A = np.array([[0.5, 0.0], [0.0, 0.5]])
     c = incremental_certificate(A, A, time="discrete", P=np.eye(2))
@@ -211,7 +211,7 @@ def test_data_track_grid_records_state_the_entry_input_set():
 
 
 def test_review_fixes_tolerance_one_dimensional_points_and_scalar_modes():
-    from ddma.incremental_stability import build_symbolic_model, incremental_certificate
+    from ddma.methods.incremental_stability import build_symbolic_model, incremental_certificate
 
     A = np.array([[0.5, 0.0], [0.0, 0.5]])
     c = incremental_certificate(A, A, time="discrete", P=np.eye(2))

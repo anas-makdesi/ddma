@@ -13,7 +13,7 @@ from ddma import (  # noqa: E402
     safety,
     transitions_to_data,
 )
-from ddma.rl import CruiseControlEnv, SafetyFilterWrapper  # noqa: E402
+from ddma.tools.rl import CruiseControlEnv, SafetyFilterWrapper  # noqa: E402
 
 
 @pytest.fixture(scope="module")

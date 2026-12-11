@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ddma.certificates import sdp_available
+from ddma.numerics.certificates import sdp_available
 
 ROOT = Path(__file__).resolve().parent.parent
 

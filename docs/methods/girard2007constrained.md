@@ -4,14 +4,14 @@
 numbering is used here) for the method; `girard2007approximation` (IEEE TAC 52(5), 2007) for
 approximate (bi)simulation of metric transition systems and its Example 8.1. Theory register
 [R-0040](../theory/R-0040.md) (published; ddma's [elementary] steps are written out there).
-**Code:** {mod}`ddma.approximate_bisimulation`
-({func}`~ddma.approximate_bisimulation.approximate_bisimulation`,
-{func}`~ddma.approximate_bisimulation.bisimulation_function`,
-{func}`~ddma.approximate_bisimulation.initial_precision`,
-{func}`~ddma.approximate_bisimulation.projection`,
-{func}`~ddma.approximate_bisimulation.projection_bisimulation`,
-{class}`~ddma.approximate_bisimulation.ApproximateBisimulation`); certificate machinery
-{mod}`ddma.certificates`; comparison methods `ddma.approximate_bisimulation.k<r>`
+**Code:** {mod}`ddma.methods.approximate_bisimulation`
+({func}`~ddma.methods.approximate_bisimulation.approximate_bisimulation`,
+{func}`~ddma.methods.approximate_bisimulation.bisimulation_function`,
+{func}`~ddma.methods.approximate_bisimulation.initial_precision`,
+{func}`~ddma.methods.approximate_bisimulation.projection`,
+{func}`~ddma.methods.approximate_bisimulation.projection_bisimulation`,
+{class}`~ddma.methods.approximate_bisimulation.ApproximateBisimulation`); certificate machinery
+{mod}`ddma.numerics.certificates`; comparison methods `ddma.approximate_bisimulation.k<r>`
 (task `output_verification`); reproduction `reproductions/automatica2007_girard.py`; tests
 `tests/test_approximate_bisimulation.py`, `tests/test_certificates.py`.
 
@@ -44,7 +44,7 @@ preprint Def. 4.22): related states have outputs within $\delta$, and every tran
 is matched by a transition of the other with the **same time label** to a related pair. In ddma:
 relation kind `simulation`, two-sided, output match {class}`~ddma.core.Distance` with
 `norm="2"`, witness the level set $\{V \le \delta\}$
-({class}`~ddma.approximate_bisimulation.LevelSetWitness`), no interface (inputs internal; with
+({class}`~ddma.methods.approximate_bisimulation.LevelSetWitness`), no interface (inputs internal; with
 `matching="same_input"` the interface {class}`~ddma.core.SameInput` records that both systems
 receive the same input, which the projection uses). What transfers: verification of
 properties robust to $\delta$, both ways.
@@ -77,7 +77,7 @@ are always approximately bisimilar.
 
 ## Algorithm in ddma
 
-1. **Certificate** ({func}`ddma.certificates.quadratic_decay_certificate`): choose $\lambda$
+1. **Certificate** ({func}`ddma.numerics.certificates.quadratic_decay_certificate`): choose $\lambda$
    below the stability margin $-\max\operatorname{Re}\operatorname{eig}A$. Either
    `method="lyapunov"`: $M = C^\top C + N$ with $(A + \lambda I)^\top N + N(A + \lambda I) = -Q_+$,
    $Q_+$ the positive part of $(A + \lambda I)^\top C^\top C + C^\top C(A + \lambda I)$ (proof of
@@ -92,7 +92,7 @@ are always approximately bisimilar.
    Sec. 5); ddma tries 12 rates over the admissible interval (denser near its end) and keeps
    the smallest $\delta$.
 3. **Input term, then the initial-state game** as above.
-4. **Projection basis** ({func}`~ddma.approximate_bisimulation.projection`): `"modal"` (the
+4. **Projection basis** ({func}`~ddma.methods.approximate_bisimulation.projection`): `"modal"` (the
    modes with the largest input-output weight $\|C v_i\|\,\|w_i^\top B\| / |\operatorname{Re}\lambda_i|$,
    ddma's reading of the Sec. 5 heuristic "the invariant subspace ... most likely to minimize
    (5.4) and (5.5)"), `"dominant"` (largest real part, `girard2007approximation` Sec. 8.2),
@@ -105,7 +105,7 @@ $\rho < 1$ and $\alpha$ divided by $1 - \rho$ instead of $\lambda$; the guarante
 
 ## Guarantee
 
-{meth}`~ddma.approximate_bisimulation.ApproximateBisimulation.as_abstraction` returns a
+{meth}`~ddma.methods.approximate_bisimulation.ApproximateBisimulation.as_abstraction` returns a
 {class}`ddma.core.Abstraction` with the relation guarantee, *published*
 (`girard2007constrained` Thm. 4.6, 2.8, 2.9, 5.3, R-0040) only in the paper's setting
 (continuous time, a projection, same input, paired initial states, rate above 0); every other

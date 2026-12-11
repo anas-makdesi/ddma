@@ -2,7 +2,7 @@
 
 **Source:** `reissig2017feedback` (IEEE Transactions on Automatic Control 62(4), 2017,
 pp. 1781-1796), Secs. V-VI and VIII-IX, read at the source (the published PDF) on
-2026-12-07. **Code:** {mod}`ddma.symbolic` (MATLAB `ddma.lipschitz_matrix`,
+2026-12-07. **Code:** {mod}`ddma.methods.symbolic` (MATLAB `ddma.lipschitz_matrix`,
 `ddma.lipschitz_growth_bound`, `ddma.build_symbolic_abstraction`); comparison method
 `ddma.symbolic.flow_bound` (model track); reproductions `reproductions/tac2017_reissig.py`
 (Sec. IX-A) and `reproductions/tac2017_reissig_aircraft.py` (Sec. IX-B).
@@ -46,7 +46,7 @@ cells, then $S_1 \preccurlyeq_Q S_2$ with $Q = \{(x, q) : x \in q\}$, a *feedbac
 refinement relation* (Def. V.2; ddma writes it $R$). A controller of $S_2$ composed with
 the quantizer $Q$ then solves the concrete problem (Thm. VI.3).
 
-ddma's construction ({func}`ddma.symbolic.build_abstraction`): uniform grid of closed cells
+ddma's construction ({func}`ddma.methods.symbolic.build_abstraction`): uniform grid of closed cells
 on a box $X$ (optionally with cell centres on both ends of each axis, the grid of
 Sec. IX-A); a pair is enabled only when its box (24) lies in $X$. Def. VIII.3 (iii) would
 make the met overflow cells successors instead; disabling the pair only removes inputs,
@@ -76,14 +76,14 @@ is a growth bound on $K, U'$ (Thm. VIII.5; proof via Lemma VIII.6, a componentwi
 comparison lemma). It bounds each coordinate separately and may depend on the input;
 Sec. IX-A shows that the input dependence matters (and remarks on the componentwise form).
 
-In ddma ({class}`ddma.symbolic.LipschitzGrowthBound`): $L$ is a matrix or a function of the
+In ddma ({class}`ddma.methods.symbolic.LipschitzGrowthBound`): $L$ is a matrix or a function of the
 input point; the off-diagonal entries must be nonnegative (then $e^{L\tau} \ge 0$,
 [44, Th. 7.7] of the source, and $\beta$ is increasing). Both terms come from one matrix
 exponential, $\exp\!\big(\begin{smallmatrix} L & \bar w \\ 0 & 0\end{smallmatrix}\tau\big)$
 (Van Loan's block formula [elementary]), computed in floating point by scaling and squaring
 and widened by a relative $10^{-9}$; this is not interval arithmetic, so the bound is
 sound up to rounding of that order (a stiff $L$, with large negative diagonal entries, can
-lose more accuracy than the margin covers). {func}`ddma.symbolic.lipschitz_matrix` builds $L$ from
+lose more accuracy than the margin covers). {func}`ddma.methods.symbolic.lipschitz_matrix` builds $L$ from
 Jacobian bounds $A_{lo} \le \partial f / \partial x \le A_{hi}$ on $K'$:
 $L_{ii} = (A_{hi})_{ii}$, $L_{ij} = \max(|(A_{lo})_{ij}|, |(A_{hi})_{ij}|)$, which
 satisfies the hypothesis directly. Choosing the enclosure $K'$ and bounding the
@@ -91,7 +91,7 @@ Jacobian on it is the user's part (the source suggests interval arithmetic); the
 guarantee records it as the assumption `lipschitz_matrix` (`certified=False` when $L$ is
 estimated, making the guarantee conditional).
 
-Other growth bounds plug into the same construction: {func}`ddma.symbolic.flow_bound_growth`
+Other growth bounds plug into the same construction: {func}`ddma.methods.symbolic.flow_bound_growth`
 gives the input-independent $\beta(r) = (L_x\|r\|_\infty + L_w\|\bar w\|_\infty)\mathbf 1$
 from flow Lipschitz constants (a growth bound when those bounds hold [elementary]; the
 assumption of the data-driven methods), and the remark after Thm. VIII.5 notes that any
@@ -120,7 +120,7 @@ a box equal to one cell meets three cells per axis).
 **Sec. IX-A, vehicle** (`reproductions/tac2017_reissig.py`, test
 `test_reissig_transition_counts`). Grid of the source (51 x 51 x 35 cells with the angle
 periodic, Thm. VIII.7; 49 inputs; no transitions out of cells meeting an obstacle). The
-growth bound is computed with {class}`~ddma.symbolic.LipschitzGrowthBound` with the
+growth bound is computed with {class}`~ddma.methods.symbolic.LipschitzGrowthBound` with the
 source's $L(u)$ ($L_{13} = L_{23} = |u_1|\sqrt{\tan^2(u_2)/4 + 1}$, all others 0, so
 $e^{L\tau} = I + L\tau$).
 
@@ -141,7 +141,7 @@ their overflow cells; the builder below disables those pairs, which gives other 
 are those of the SCOTS vehicle example, which match Fig. 6 by eye; the source does not
 print them), and the sampled states visit $A_{1,r1} = [0, 0.5]^2 \times \mathbb R$ and
 $A_{1,r2} = [9, 9.5] \times [0, 0.5] \times \mathbb R$ infinitely often. ddma builds the
-abstraction with {func}`ddma.symbolic.build_abstraction` and `periodic=(2,)` (Thm. VIII.7,
+abstraction with {func}`ddma.methods.symbolic.build_abstraction` and `periodic=(2,)` (Thm. VIII.7,
 below), on the source's 51 x 51 x 35 cells covering $[-0.1, 10.1]^2 \times [-\pi, \pi]$
 with the 49 inputs, and solves the game with {func}`ddma.generalized_buchi`, the source's
 fixed point $\nu Z.\bigcap_{i} \mu Y.\,(\mathrm{pre}(Y) \cup (A_{2,ri} \cap
@@ -180,7 +180,7 @@ convention is also why the transition counts differ from the recount above (+4.3
 two conventions for $L(u)$, so which pairs it counted is still not known.
 
 **Comparison with Anas's bounded-derivative abstraction** (`--compare`; thesis Sec. 3.1.2,
-{mod}`ddma.jacobian_image`: exact values of the sampled map at 3 points per axis of each
+{mod}`ddma.methods.jacobian_image`: exact values of the sampled map at 3 points per axis of each
 cell, cones from Jacobian bounds of the map). The Jacobian bounds are those of the
 comparison harness (`vehicle_jacobian_bounds`: $|\partial x_i^+/\partial x_3| \le \tau c$,
 $c = |u_1| \sqrt{1 + \tan^2(u_2)/4}$), taken over all of $U = [-0.9, 0.9]^2$ or per input
@@ -204,21 +204,21 @@ per-input Jacobian bounds of the research ideas list solve the problem, global o
 [observation on one example].
 
 **Periodic coordinates (Thm. VIII.7).** `periodic=(j, ...)` in
-{func}`ddma.symbolic.build_abstraction` and {func}`ddma.symbolic.build_box_abstraction`: the
+{func}`ddma.methods.symbolic.build_abstraction` and {func}`ddma.methods.symbolic.build_box_abstraction`: the
 grid's extent on axis $j$ is the period $p_j$ and $f(x + p_j e_j, u) = f(x, u)$ is the
 caller's claim. A cell $\Omega$ stands for $\pi(\Omega) = \Omega + \mathbb Z p_j e_j$, a
 cell is a successor of a pair when one of its shifts meets the pair's box (condition (b) of
 Thm. VIII.7 with the box of Thm. VIII.4), and no pair is disabled along a periodic axis. A
 box that is not finite or spans a whole period meets every cell of the axis. The grid must
 cover exactly $X$ on a periodic axis (no centring there), else ValueError. For
-{func}`~ddma.symbolic.build_box_abstraction` the caller also claims that the box images
+{func}`~ddma.methods.symbolic.build_box_abstraction` the caller also claims that the box images
 commute with the period ($F(x + p_j e_j, u) = F(x, u) + p_j e_j$, the discrete-time form of
 the hypothesis). The relation's witness is
 {class}`ddma.core.relations.PeriodicCellMembership`, and the controllers of
 {func}`ddma.safety` and {func}`ddma.reach_avoid` locate states modulo the period too. The
 successor rows are stored exactly (`succ_ptr`/`succ_idx`, sorted; the index box is the whole
 axis when the cells wrap), so {func}`ddma.safety`, {func}`ddma.reach_avoid` and
-{func}`ddma.generalized_buchi` work unchanged; {meth}`~ddma.symbolic.GridAbstraction.cell_of`
+{func}`ddma.generalized_buchi` work unchanged; {meth}`~ddma.methods.symbolic.GridAbstraction.cell_of`
 locates a concrete state after reducing it modulo the period (the quantizer of the
 refined controller). A test compares the rows with a brute-force search over shifts.
 
@@ -236,7 +236,7 @@ $Z \subseteq S$ and visits each target infinitely often. Refined with the quanti
 solves (28) on the sampled vehicle by Thm. VI.3 (the source's argument: $\Sigma_2$ is an
 abstract specification associated with $\Sigma_1$). Cross-checks in the tests: the same
 winning cells as the product game with a deterministic Büchi automaton
-({func}`ddma.omega_synthesis.synthesize_omega`) on a periodic 20 x 20 x 20 vehicle grid,
+({func}`ddma.synthesis.omega.synthesize_omega`) on a periodic 20 x 20 x 20 vehicle grid,
 and as box abstractions solved without stored rows.
 
 **Sec. IX-B, aircraft landing** (`reproductions/tac2017_reissig_aircraft.py`, tests

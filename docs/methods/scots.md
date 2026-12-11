@@ -3,8 +3,8 @@
 **Sources:** `rungger2016scots` (SCOTS tool paper, HSCC 2016; read: Secs. 2-4 and Table 1), `rungger2017scotsv02` (SCOTS v0.2 source code: `Abstraction.hh`, `GameSolver.hh`,
 `FileHandler.hh`, `InputOutput.hh`, `UniformGrid.hh`), `reissig2017feedback` (feedback
 refinement relations, Thm. VIII.4; the vehicle of Sec. IX-A). **Code:**
-{mod}`ddma.abstraction_tools.scots`; drivers `ddma_scots_solve` and `ddma_scots_vehicle`
-(C++ sources in `src/ddma/abstraction_tools/scots_cpp/`, compiled against SCOTS by
+{mod}`ddma.tools.abstraction.scots`; drivers `ddma_scots_solve` and `ddma_scots_vehicle`
+(C++ sources in `src/ddma/tools/abstraction/scots_cpp/`, compiled against SCOTS by
 `build_drivers`); reproduction `reproductions/hscc2016_rungger.py`; workflow
 `.github/workflows/outside-tools-scots.yml` (the only place SCOTS runs in CI).
 

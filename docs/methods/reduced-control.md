@@ -7,9 +7,9 @@ measurements**; balanced truncation as in [Tran et al. 2017](tran2017order.md)
 (`makdesi2023thesis`, Sec. 3.1.2; [method page](makdesi2023bounded.md)); feedback refinement and
 transfer of the controller (`reissig2017feedback`, Def. V.2, Thm. VI.3). The composition is
 theory register result R-0036 (new, reviewed 2026-12-08; elementary).
-**Code:** {mod}`ddma.reduced_control` ({func}`~ddma.reduced_control.control_through_reduction`,
-{func}`~ddma.reduced_control.error_range`, {class}`~ddma.reduced_control.ReducedModelController`,
-{func}`~ddma.reduced_control.full_state_horizon`), {func}`ddma.safety_horizon`; benchmark
+**Code:** {mod}`ddma.methods.reduced_control` ({func}`~ddma.methods.reduced_control.control_through_reduction`,
+{func}`~ddma.methods.reduced_control.error_range`, {class}`~ddma.methods.reduced_control.ReducedModelController`,
+{func}`~ddma.methods.reduced_control.full_state_horizon`), {func}`ddma.safety_horizon`; benchmark
 {mod}`ddma.benchmarks.building_control`; harness task `output_safety_control`; tests
 `tests/test_reduced_control.py`.
 
@@ -72,7 +72,7 @@ controller is not a function of the plant state (it never reads it after $x_0$).
 
 ## Measured version: the plant state fed back through an interface (R-0038)
 
-{func}`~ddma.reduced_control.control_through_reduction_measured` keeps the reduced model as
+{func}`~ddma.methods.reduced_control.control_through_reduction_measured` keeps the reduced model as
 controller memory but **measures the plant state at every step** and applies
 
 $$ u_k = \hat u_k + K\,(x_k - V \hat x_k - x_s), $$
@@ -89,15 +89,15 @@ abstract inputs and the disturbances,
 $e_{k+1} = (A + BK) e_k + (AV - V\hat A)\hat x_k + (B - V\hat B)\hat u_k + E w_k + \text{const}$,
 so the output error $y_k - \hat y_k = C e_k$ and the feedback part $K e_k$ of the input are
 affine in $(x_0, \hat u_0, \dots, w_0, \dots)$ and their exact per-step ranges follow as in R-0036
-({func}`~ddma.reduced_control.interface_ranges`; R-0038, Prop. 3, new, reviewed, elementary).
+({func}`~ddma.methods.reduced_control.interface_ranges`; R-0038, Prop. 3, new, reviewed, elementary).
 The gain $K$ shrinks the disturbance's share of the error (it enters through $A + BK$ instead of
 $A$) but its effort must fit next to the abstract input: the abstract input points are placed in
 $[U^- - \min_k g^-(k),\ U^+ - \max_k g^+(k)]$ and every cell-input pair is checked with
-{func}`~ddma.reduced_control.restrict_to_input_margin` (R-0038, condition (E)), so the plant input
-stays in $U$. $K$: discrete-time LQR gain ({func}`~ddma.reduced_control.lqr_gain`, output weight
+{func}`~ddma.methods.reduced_control.restrict_to_input_margin` (R-0038, condition (E)), so the plant input
+stays in $U$. $K$: discrete-time LQR gain ({func}`~ddma.methods.reduced_control.lqr_gain`, output weight
 10 by default). With $K = 0$ the method is R-0036 exactly (R-0038, Prop. 4 (a); tested).
 
-**Measured reference.** {class}`~ddma.reduced_control.MeasuredPlan` (harness method
+**Measured reference.** {class}`~ddma.methods.reduced_control.MeasuredPlan` (harness method
 `ddma.reduced_control.measured_plan`): no reduction, one LP per initial state for a nominal
 input plan, applied as $u_k = \hat u_k + K(x_k - \hat x_k)$ around the nominal run, with output
 and input constraints tightened by the exact ranges of $C e_k$ and $K e_k$,
@@ -113,16 +113,16 @@ constraint tightened by 1e-9 and accept a plan only if it meets the untightened 
 exactly. The 6-step results do not change; on 24 steps the old code missed about a quarter of the
 certifiable test points.
 
-**Other reduced models.** {func}`~ddma.reduced_control.control_through_reduction_measured`
-accepts any {class}`~ddma.reduced_control.ReducedModel` (argument `model`). The
+**Other reduced models.** {func}`~ddma.methods.reduced_control.control_through_reduction_measured`
+accepts any {class}`~ddma.methods.reduced_control.ReducedModel` (argument `model`). The
 $A$-invariant abstraction of Girard and Pappas 2009, Sec. 4.3
-({func}`ddma.hierarchical_control.invariant_reduction`) is registered as
+({func}`ddma.methods.hierarchical_control.invariant_reduction`) is registered as
 `ddma.hierarchical_control.invariant.k<r>.measured`; results on the
 [method page](girard2009hierarchical.md).
 
 ## Full-state comparison
 
-{func}`~ddma.reduced_control.full_state_horizon` runs the same synthesis on a grid of the full
+{func}`~ddma.methods.reduced_control.full_state_horizon` runs the same synthesis on a grid of the full
 plant with the disturbance box added to the box images and a controller that **measures** the
 plant state every step (feedback refinement, `reissig2017feedback` Thm. VI.3). It has more
 information but a grid in $n_x$ dimensions.

@@ -1,4 +1,4 @@
-"""Gridless safe envelopes (ddma.invariance): exactness of the building blocks and the
+"""Gridless safe envelopes (ddma.methods.invariance): exactness of the building blocks and the
 guarantee itself, checked in closed loop on the true systems."""
 
 import itertools
@@ -6,7 +6,7 @@ import itertools
 import numpy as np
 import pytest
 
-from ddma.invariance import (
+from ddma.methods.invariance import (
     embedding_envelope,
     max_min_cones,
     maximal_points,
@@ -203,7 +203,7 @@ def test_embedding_bound_is_sound_and_tight_for_one_pair():
     X = np.array([[0.7, 1.0], [0.95, 0.8]])
     U = np.array([[0.05, -0.02], [-0.03, 0.04]])
     Xn = competition(X, U)
-    from ddma.invariance import _cone_rates
+    from ddma.methods.invariance import _cone_rates
 
     W = np.hstack([X, U])
     au, bu, al, bl = _cone_rates(

@@ -6,10 +6,10 @@ eqs. (6)-(18), Thms. 1-4; `hsu2018multilayered` (HSCC 2018; the eager multi-laye
 algorithm and its soundness, Cor. 1; cited, not read). Example parameters the paper does
 not print come from the authors' tool MASCOT (`hsu2018mascot`). Each layer is a
 growth-bound abstraction of [Reissig et al. 2017](reissig2017.md). Theory register
-[R-0047](../theory/R-0047.md). **Code:** {mod}`ddma.multilayer`
-({class}`~ddma.multilayer.MultiLayerAbstraction`,
-{func}`~ddma.multilayer.multilayer_safety`, {func}`~ddma.multilayer.multilayer_reach_avoid`,
-{class}`~ddma.multilayer.MultiLayerController`), on the layer hierarchy
+[R-0047](../theory/R-0047.md). **Code:** {mod}`ddma.methods.multilayer`
+({class}`~ddma.methods.multilayer.MultiLayerAbstraction`,
+{func}`~ddma.methods.multilayer.multilayer_safety`, {func}`~ddma.methods.multilayer.multilayer_reach_avoid`,
+{class}`~ddma.methods.multilayer.MultiLayerController`), on the layer hierarchy
 {class}`ddma.core.PartitionHierarchy`; comparison method `ddma.multilayer.lazy_reach`
 (task `reach_avoid`, model track); reproduction `reproductions/hscc2018_hsu.py`; tests
 `tests/test_multilayer.py`.
@@ -62,7 +62,7 @@ layers only and says so in a footnote).
   and its input is held for $\tau_l$. The source picks the coarsest such layer (quantizer
   $\mathbf Q$, Sec. 2.3); ddma's reach-avoid default picks the cell won first (R-0047,
   step 3, which proves termination at the target); both are available, and
-  {meth}`~ddma.multilayer.MultiLayerController.verify` checks either on the abstraction.
+  {meth}`~ddma.methods.multilayer.MultiLayerController.verify` checks either on the abstraction.
 
 ## Main results
 
@@ -86,7 +86,7 @@ completeness, not soundness; the tests check that lazy and eager domains agree.
 
 `MultiLayerAbstraction.as_abstraction(system)` gives a family of records, one per layer, finest
 first: layer $k$ is related to the base system with its input held for $2^k$ steps
-(`ddma.multilayer.held_input_system`; one disturbance per base step) by the feedback refinement
+(`ddma.methods.multilayer.held_input_system`; one disturbance per base step) by the feedback refinement
 relation "x in the cell of layer k" with the input points (`reissig2017feedback`, Def. V.2,
 Thm. VIII.4; R-0047 step 1 for the composed growth bound). A lazily built layer holds the
 transitions computed so far; cells not computed have no enabled input, which keeps a feedback

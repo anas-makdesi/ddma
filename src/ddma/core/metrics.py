@@ -9,7 +9,7 @@ knew two distances, the infinity norm and the Euclidean norm. Here any distance 
 - :class:`NormMetric` :math:`\\|y - y'\\|_p` for any :math:`p \\in [1, \\infty]`;
 - :class:`WeightedNorm` :math:`\\|\\mathrm{diag}(w)(y - y')\\|_p` (per-output scales);
 - :class:`QuadraticNorm` :math:`\\sqrt{(y - y')^\\top M (y - y')}` (as the incremental
-  Lyapunov functions of :mod:`ddma.incremental_stability`; quadratic bisimulation functions,
+  Lyapunov functions of :mod:`ddma.methods.incremental_stability`; quadratic bisimulation functions,
   `girard2007constrained`, Sec. 4.1, eq. (4.1), are forms of the stacked pair, of which this
   is the case :math:`\\begin{bmatrix} M & -M \\\\ -M & M \\end{bmatrix}`);
 - :class:`PullbackMetric` :math:`\\rho(G(y), G(y'))`: a distance read through a map
@@ -227,7 +227,7 @@ class WeightedNorm(_Flags):
 class QuadraticNorm(_Flags):
     """:math:`\\rho(y, y') = \\|y - y'\\|_M = \\sqrt{(y - y')^\\top M (y - y')}` for a symmetric
     positive semidefinite :math:`M` (the incremental Lyapunov function :math:`\\|x - x'\\|_P`
-    of :mod:`ddma.incremental_stability`; `girard2007constrained`, Sec. 4.1, eq. (4.1) uses
+    of :mod:`ddma.methods.incremental_stability`; `girard2007constrained`, Sec. 4.1, eq. (4.1) uses
     :math:`\\sqrt{x^\\top M x}` on the stacked pair, of which this is a special case). A
     metric when :math:`M` is positive definite; a pseudometric (``separating`` False) when it
     is only semidefinite."""

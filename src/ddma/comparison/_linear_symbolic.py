@@ -49,7 +49,7 @@ def _applies(b):
         import scipy  # noqa: F401
     except ImportError:
         return "needs SciPy (pip install ddma[lp])"
-    from ..linear_symbolic import contraction_factor, perron_scale
+    from ..methods.linear_symbolic import contraction_factor, perron_scale
 
     cf = contraction_factor(sysm.A, perron_scale(sysm.A))
     if cf >= 1:
@@ -105,7 +105,7 @@ def _applies(b):
     ),
 )
 def _linear_symbolic_safety(view, ctx):
-    from ..linear_symbolic import (
+    from ..methods.linear_symbolic import (
         build_linear_symbolic_model,
         linear_safety_controller,
         perron_scale,

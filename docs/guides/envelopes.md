@@ -1,4 +1,4 @@
-# Gridless safe envelopes (`ddma.invariance`)
+# Gridless safe envelopes (`ddma.methods.invariance`)
 
 Controlled invariant sets computed directly from transitions, with no grid and no model
 identification. Both methods give deterministic guarantees: every state in the envelope can
@@ -46,7 +46,7 @@ Disturbances are given in state units: the change they can cause in `x+` in one 
 
 ## Python / MATLAB
 
-| Python (`ddma.invariance`) | MATLAB |
+| Python (`ddma.methods.invariance`) | MATLAB |
 |---|---|
 | `monotone_envelope(X, Xn, U, w_lo=, w_hi=, x_lo=, x_hi=, state_signs=, input_signs=, u_lo=, u_hi=)` | `ddma.monotone_envelope(X, Xn, U, opts)` (same option names in a struct) |
 | `embedding_envelope(X, Xn, U, A_lo, A_hi, B_lo, B_hi, w_lo=, w_hi=, x_lo=, x_hi=, pairs=)` | `ddma.embedding_envelope(X, Xn, U, jx_lo, jx_hi, ju_lo, ju_hi, opts)` (pairs 1-based) |

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from ddma import GrowthMap, PartitionedSimulatingMap, RectangularPartition
-from ddma.partitioned import _core
+from ddma.methods.partitioned import _core
 from ddma.threads import get_num_threads, openmp_available, set_num_threads
 
 pytestmark = pytest.mark.skipif(_core is None, reason="compiled kernel not installed")

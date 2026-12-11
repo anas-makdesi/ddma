@@ -1,4 +1,4 @@
-"""Multi-layered abstraction-based controller synthesis (ddma.multilayer)."""
+"""Multi-layered abstraction-based controller synthesis (ddma.methods.multilayer)."""
 
 import dataclasses
 
@@ -6,13 +6,13 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, PartitionHierarchy
-from ddma.multilayer import (
+from ddma.methods.multilayer import (
     MultiLayerAbstraction,
     MultiLayerController,
     multilayer_reach_avoid,
     multilayer_safety,
 )
-from ddma.symbolic import LipschitzGrowthBound
+from ddma.methods.symbolic import LipschitzGrowthBound
 
 TAU = 0.25
 
@@ -210,7 +210,7 @@ def test_record_is_one_feedback_refinement_per_layer():
     held for 2^k steps; sampled successors of the held system lie in the layer's successor
     cells, and cells not computed (lazy) have no enabled input."""
     from ddma.core import DiscreteTimeSystem, Uncertainty, summarize_record
-    from ddma.multilayer import held_input_system
+    from ddma.methods.multilayer import held_input_system
 
     A, target, avoid = _reach_problem(3)
     multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=True)

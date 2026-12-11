@@ -6,9 +6,9 @@ monotone transition systems and directed safety specifications", Automatica 135 
 Cors. 1-4, Thms. 1-5, Props. 1-8, Algs. 1-3, Sec. 8. The sparse abstractions extend
 `kim2017symbolic`. The feedback refinement step is
 [Reissig et al. 2017](reissig2017.md), Def. V.2 and Thm. VI.3. **Code:**
-{mod}`ddma.lazy_monotone` ({class}`~ddma.lazy_monotone.MonotoneCornerModel`,
-{class}`~ddma.lazy_monotone.LazyMonotoneSafety`,
-{func}`~ddma.lazy_monotone.lazy_monotone_safety`); comparison method
+{mod}`ddma.methods.lazy_monotone` ({class}`~ddma.methods.lazy_monotone.MonotoneCornerModel`,
+{class}`~ddma.methods.lazy_monotone.LazyMonotoneSafety`,
+{func}`~ddma.methods.lazy_monotone.lazy_monotone_safety`); comparison method
 `ddma.lazy_monotone.safety` (task `invariant_set`, model track); reproduction
 `reproductions/automatica2022_ivanova.py`; tests `tests/test_lazy_monotone.py`.
 
@@ -77,7 +77,7 @@ feedback refinement relation (`reissig2017feedback`) and is LISM (Prop. 6). For 
 lower-closed safe set only the largest successors matter: the upper-sparse abstraction
 $\Delta^{US}_d(q, u) = \max\Delta_d(q, u)$, the cell of $f(x^q_2, u, d_2)$ (Remark 2), has
 the same maximal safety controller (Prop. 8). ddma evaluates exactly that cell, so one
-evaluation of $f$ per (cell, input) pair. {class}`~ddma.lazy_monotone.MonotoneCornerModel`
+evaluation of $f$ per (cell, input) pair. {class}`~ddma.methods.lazy_monotone.MonotoneCornerModel`
 also gives the full box (the {class}`ddma.core.BoxDynamics` contract).
 
 ddma's choices where the source leaves the details open:
@@ -117,7 +117,7 @@ the feedback refinement relation "x lies in the cell" of the box abstraction
 adds are elementary (the cell rule keeps cells intervals; an orthant order is a partial
 order, so the source applies directly; the projection is R-0025 when the dynamics leave
 through a lower side). It rests on the model's monotonicity, stated as an assumption of
-{class}`~ddma.lazy_monotone.MonotoneCornerModel`. Floating point is not outward-rounded.
+{class}`~ddma.methods.lazy_monotone.MonotoneCornerModel`. Floating point is not outward-rounded.
 The tests check soundness on sampled points and that lazy and classical controllers are
 identical.
 

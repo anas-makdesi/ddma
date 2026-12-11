@@ -1,9 +1,9 @@
 # Mixed-monotone finite abstractions (Coogan and Arcak 2015)
 
 **Source:** `coogan2015efficient` (Proc. HSCC '15, ACM, 2015, pp. 58-67), Secs. 3-5, read
-at the source (the published PDF) on 2026-12-08. **Code:** {mod}`ddma.mixed_monotone`
+at the source (the published PDF) on 2026-12-08. **Code:** {mod}`ddma.methods.mixed_monotone`
 (MATLAB `ddma.mixed_monotone_box`, `ddma.build_mixed_monotone_abstraction`); the generic
-builder {func}`ddma.symbolic.build_box_abstraction`; comparison method
+builder {func}`ddma.methods.symbolic.build_box_abstraction`; comparison method
 `ddma.mixed_monotone.sign_stable` (model track); reproduction
 `reproductions/hscc2015_coogan.py`.
 
@@ -60,8 +60,8 @@ example); as stated this needs a further hypothesis, such as finitely many $C^1$
 local Lipschitz continuity (a continuous function whose derivative has one sign almost
 everywhere need not be monotone; inherited overstatement, see Known issues). The traffic
 model, a minimum of smooth maps, satisfies it.
-{func}`ddma.mixed_monotone.sign_stable_decomposition` builds this $d$ from $f$ and the sign
-pattern; {func}`ddma.mixed_monotone.signs_from_jacobian_bounds` reads the pattern off
+{func}`ddma.methods.mixed_monotone.sign_stable_decomposition` builds this $d$ from $f$ and the sign
+pattern; {func}`ddma.methods.mixed_monotone.signs_from_jacobian_bounds` reads the pattern off
 Jacobian bounds $[\underline A, \overline A]$ and refuses entries that can take both
 signs.
 
@@ -77,7 +77,7 @@ d(\overline x, \overline w, \underline x, \underline w) \,] \tag{27}$$
 (proof: C2 and C3 on the diagonal $x = \hat x$, $w = \hat w$). For the decomposition of
 Prop. 1 the box is the tightest box around the reachable set (Prop. 2: each bound is
 attained at some $z^i, v^i$ in the boxes). Computed by
-{meth}`ddma.mixed_monotone.DecompositionFunction.box_image`, widened by a relative
+{meth}`ddma.methods.mixed_monotone.DecompositionFunction.box_image`, widened by a relative
 $10^{-12}$ against rounding in the evaluations of $d$ (not interval arithmetic).
 
 **Thm. 2 (interval finite state abstraction).** For an interval partition $\{I_q\}$ of
@@ -105,11 +105,11 @@ $X$ (Prop. VII.1 of the same source), or the caller states that $X$ is invariant
 concrete system to $T$, as for the growth-bound abstraction of
 [Reissig et al. 2017](reissig2017.md). Controllers of $T$ composed with the quantizer
 $x \mapsto q(x)$ solve the concrete problem (Reissig et al. 2017, Thm. VI.3);
-{func}`ddma.mixed_monotone.safety_controller` computes the maximal safety controller
+{func}`ddma.methods.mixed_monotone.safety_controller` computes the maximal safety controller
 (Tabuada 2009, Thm. 6.6) with {func}`ddma.safety`.
 
-**ddma's construction** ({func}`ddma.mixed_monotone.build_mixed_monotone_abstraction`,
-which calls {func}`ddma.symbolic.build_box_abstraction`): a uniform grid on $X$ or any
+**ddma's construction** ({func}`ddma.methods.mixed_monotone.build_mixed_monotone_abstraction`,
+which calls {func}`ddma.methods.symbolic.build_box_abstraction`): a uniform grid on $X$ or any
 {class}`~ddma.RectangularPartition` of exactly $X$ (no centred grid: cells sticking out of
 $X$ would be evaluated where $d$ need not be a decomposition function), closed cells (a cell that only touches the box
 counts, as in (34)). The source assumes $f$ maps $X$ into $X$ (Sec. 3.1). ddma offers two
@@ -132,7 +132,7 @@ trajectory stays in $I_q$ for ever under inputs from $M'$. Algorithm 4 iterates 
 image of $S_0 = I_q$, intersected with $I_q$; if after some iteration no image meets $I_q$,
 the pair is stuttering. By eq. (36) each new box contains the images under **every** mode
 of $M'$ intersected with $I_q$, so the answer also holds when the inputs switch;
-{func}`ddma.mixed_monotone.is_stuttering` keeps one such box. {func}`ddma.mixed_monotone.stuttering_cells` marks the
+{func}`ddma.methods.mixed_monotone.is_stuttering` keeps one such box. {func}`ddma.methods.mixed_monotone.stuttering_cells` marks the
 cells whose self-loop can be removed (for properties without "next", Sec. 4.3).
 
 ## Guarantee type

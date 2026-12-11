@@ -1,5 +1,5 @@
 """Meyer, Devonport and Arcak, HSCC 2019, "TIRA: Toolbox for Interval Reachability Analysis"
-([meyer2019tira]), Sec. 5, recomputed with ``ddma.interval_reachability``.
+([meyer2019tira]), Sec. 5, recomputed with ``ddma.methods.interval_reachability``.
 
 The n-link traffic network of the source's Sec. 5 (a diverge junction, after Coogan and
 Arcak's benchmark): x is the vehicle density per link, x' = f(x) + p with
@@ -50,7 +50,7 @@ import time
 
 import numpy as np
 
-from ddma.interval_reachability import (
+from ddma.methods.interval_reachability import (
     GrowthBoundReachability,
     JacobianBounds,
     MixedMonotoneReachability,
@@ -59,7 +59,7 @@ from ddma.interval_reachability import (
     sensitivity_bounds_interval,
     sensitivity_bounds_sampled,
 )
-from ddma.symbolic import LipschitzGrowthBound, lipschitz_matrix
+from ddma.methods.symbolic import LipschitzGrowthBound, lipschitz_matrix
 
 T, C, V, XBAR, W_, BETA = 30.0, 40.0, 0.5, 320.0, 1 / 6, 0.75
 TAU = 30.0

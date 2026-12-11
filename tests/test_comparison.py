@@ -192,7 +192,7 @@ OK_RUNS = {
     "ddma.symbolic.scenario_growth.reach": 1,
     "ddma.symbolic.bounded_derivatives.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.reach": 1,
-    # other bound estimators (ddma.bound_estimators), same course run
+    # other bound estimators (ddma.methods.bound_estimators), same course run
     "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 1,
     "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 1,
@@ -413,7 +413,7 @@ def test_envelopes_certify_non_empty_sound_sets():
 
     @cmp.register(name, task="invariant_set", sources=[])
     def _(b, ctx):
-        from ddma.invariance import monotone_envelope
+        from ddma.methods.invariance import monotone_envelope
 
         X, U, Xn = ctx.data()
         S, Us = b.spec.sets["safe"], b.sets["U"]

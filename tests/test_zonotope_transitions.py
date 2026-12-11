@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from ddma.core import Box, MeetsBoxes, Zonotope, has
-from ddma.oracles import SetOracle, build_oracle_abstraction, refine_with_sets
-from ddma.synthesis import reach_avoid, safety, safety_horizon
+from ddma.core.oracles import SetOracle, build_oracle_abstraction, refine_with_sets
+from ddma.synthesis.controllers import reach_avoid, safety, safety_horizon
 
 scipy = pytest.importorskip("scipy")
 from scipy.optimize import linprog  # noqa: E402
@@ -248,7 +248,7 @@ def test_refine_checks_the_shape_of_the_sets():
 
 
 def test_set_order_must_be_positive():
-    from ddma.reach_tools import CORAOracle
+    from ddma.tools.reach import CORAOracle
 
     with pytest.raises(ValueError):
         CORAOracle(_lin_field(), 0.5, session=FakeCORASets(), set_order=0)
@@ -274,7 +274,7 @@ def test_use_sets_needs_a_set_oracle():
 
 
 def _lin_field():
-    from ddma.reach_tools import VectorFieldExpression
+    from ddma.tools.reach import VectorFieldExpression
 
     return VectorFieldExpression(("-x1 + u1", "-x2"), n_u=1)
 
@@ -298,13 +298,13 @@ class FakeCORASets:
         if "ddma_set_order" not in options:
             return out
         sets = json.dumps([[{"c": ci.tolist(), "G": np.diag(ri).tolist()}] for ci, ri in zip(c, r)])
-        from ddma.reach_tools.cora import _json_sets
+        from ddma.tools.reach.cora import _json_sets
 
         return out + (_json_sets(sets, len(lo)),)
 
 
 def test_cora_set_image():
-    from ddma.reach_tools import CORAOracle
+    from ddma.tools.reach import CORAOracle
 
     s = FakeCORASets()
     o = CORAOracle(_lin_field(), 0.5, session=s, set_order=4)
@@ -330,7 +330,7 @@ def test_cora_set_image():
     ],
 )
 def test_cora_json_sets_normalised(raw, G):
-    from ddma.reach_tools.cora import _json_sets
+    from ddma.tools.reach.cora import _json_sets
 
     out = _json_sets(raw, 1)
     np.testing.assert_allclose(np.asarray(out[0][0]["G"], float).reshape(np.shape(G)), G)
@@ -355,7 +355,7 @@ class FakeJuliaSets:
 
 
 def test_juliareach_set_image():
-    from ddma.reach_tools import JuliaReachOracle, VectorFieldExpression
+    from ddma.tools.reach import JuliaReachOracle, VectorFieldExpression
 
     s = FakeJuliaSets()
     o = JuliaReachOracle(VectorFieldExpression(("-x1", "-x2")), 1.0, session=s, set_order=3)

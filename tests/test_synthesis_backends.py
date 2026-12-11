@@ -11,7 +11,7 @@ from ddma import (
     reach_avoid,
     safety,
 )
-from ddma.synthesis import _box_all_in
+from ddma.synthesis.controllers import _box_all_in
 
 BACKENDS = ["numpy"] + (["cpp"] if compiled_backend_available() else [])
 

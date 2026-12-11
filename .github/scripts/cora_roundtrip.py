@@ -22,8 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ddma.reach_tools import CORAOracle, VectorFieldExpression, oracle_from_system
-from ddma.reach_tools.cora import _BatchSession
+from ddma.tools.reach import CORAOracle, VectorFieldExpression, oracle_from_system
+from ddma.tools.reach.cora import _BatchSession
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -52,13 +52,13 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import expm, solve_continuous_lyapunov
 
-from ddma.approximate_bisimulation import (
+from ddma.core import Box
+from ddma.methods.approximate_bisimulation import (
     max_quadratic_on_box,
     projection_bisimulation,
     spectral_projection,
 )
-from ddma.certificates import sdp_available
-from ddma.core import Box
+from ddma.numerics.certificates import sdp_available
 
 N_DIRECTIONS = 720
 N_CENTRES = 16

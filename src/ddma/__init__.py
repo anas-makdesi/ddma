@@ -11,29 +11,35 @@ PhD thesis, Universite Paris-Saclay, 2023, Chapter 3), and the finite abstractio
 controller synthesis built on them, safe envelopes (controlled invariant sets)
 computed from data without a grid (A. Makdesi, M. Zamani, S. Jafarpour, IFAC World
 Congress 2026), and an online monitor of the models' assumptions (:mod:`ddma.monitor`).
+
+Package layout: :mod:`ddma.core` (general records), :mod:`ddma.methods` (one module per
+method), :mod:`ddma.synthesis` (controllers, games, omega-regular specifications),
+:mod:`ddma.catalogue` (the method catalogue), :mod:`ddma.comparison` (the comparison
+harness), :mod:`ddma.benchmarks`, :mod:`ddma.numerics` (shared numerics), :mod:`ddma.tools`
+(outside tools). The names below are the most used ones, importable from ``ddma``.
 """
 
-from .abstraction import AffineBounds, SymbolicAbstraction, affine_bounds, transitions_to_data
-from .bounded_derivatives import (
+from .core.data import TransitionData
+from .core.multiresolution import AdaptiveBoxPartition, PartitionHierarchy
+from .core.partitions import FinitePointPartition
+from .core.rectangular import RectangularPartition
+from .methods.bounded_derivatives import (
     BoundedDerivativeModel,
     estimate_derivative_bounds,
     scenario_confidence,
 )
-from .core.data import TransitionData
-from .core.multiresolution import AdaptiveBoxPartition, PartitionHierarchy
-from .core.partitions import FinitePointPartition
-from .growth import GrowthMap
-from .invariance import (
-    BoxEnvelope,
-    MonotoneEnvelope,
-    embedding_envelope,
-    monotone_envelope,
+from .methods.data_abstraction import (
+    AffineBounds,
+    SymbolicAbstraction,
+    affine_bounds,
+    transitions_to_data,
 )
+from .methods.growth import GrowthMap
+from .methods.invariance import BoxEnvelope, MonotoneEnvelope, embedding_envelope, monotone_envelope
+from .methods.msm import MinimalSimulatingMap
+from .methods.partitioned import PartitionedSimulatingMap, compiled_backend_available
 from .monitor import AssumptionMonitor, DataCheck, Violation, check_data
-from .msm import MinimalSimulatingMap
-from .partition import RectangularPartition
-from .partitioned import PartitionedSimulatingMap, compiled_backend_available
-from .synthesis import (
+from .synthesis.controllers import (
     Controller,
     GeneralizedBuchiController,
     HorizonController,

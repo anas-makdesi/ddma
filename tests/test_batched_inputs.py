@@ -86,12 +86,12 @@ def test_wrapped_reach_controllers():
 
 
 def test_linear_and_incremental_controllers():
-    from ddma.incremental_stability import (
+    from ddma.methods.incremental_stability import (
         build_symbolic_model,
         incremental_certificate,
         safety_controller,
     )
-    from ddma.linear_symbolic import build_linear_symbolic_model, linear_safety_controller
+    from ddma.methods.linear_symbolic import build_linear_symbolic_model, linear_safety_controller
 
     # the thermal entry of test_linear_symbolic
     A = np.array([[0.85, -0.25], [0.05, 0.60]])

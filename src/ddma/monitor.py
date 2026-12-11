@@ -84,8 +84,8 @@ import numpy as np
 
 from . import _monitor_kernels as _np_kernels
 from ._deprecation import deprecated_attribute, renamed_keywords
-from ._signs import normalize_signs
-from .partitioned import _core
+from .methods.partitioned import _core
+from .numerics._signs import normalize_signs
 
 __all__ = ["AssumptionMonitor", "Violation", "DataCheck", "check_data", "slopes_from_signs"]
 
@@ -494,10 +494,10 @@ class AssumptionMonitor:
         and "lin_mono", [J_lo, J_hi] for the growth methods; zero outside ``features``.
         Monotone models can only widen the disturbance.
         """
-        from .bounded_derivatives import BoundedDerivativeModel
-        from .growth import GrowthMap
-        from .msm import MinimalSimulatingMap
-        from .partitioned import PartitionedSimulatingMap
+        from .methods.bounded_derivatives import BoundedDerivativeModel
+        from .methods.growth import GrowthMap
+        from .methods.msm import MinimalSimulatingMap
+        from .methods.partitioned import PartitionedSimulatingMap
 
         if isinstance(model, (MinimalSimulatingMap, PartitionedSimulatingMap)):
             if kwargs.get("widen", "disturbance") != "disturbance":

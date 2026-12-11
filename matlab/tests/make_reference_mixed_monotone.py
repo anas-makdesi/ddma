@@ -1,5 +1,5 @@
 """Write reference_mixed_monotone.json: box images and the abstraction of Coogan and Arcak
-2015 (ddma.mixed_monotone).
+2015 (ddma.methods.mixed_monotone).
 
 Run from the repository root:  python matlab/tests/make_reference_mixed_monotone.py
 run_mixed_monotone_tests.m computes the same with ddma.sign_stable_decomposition,
@@ -14,7 +14,7 @@ import numpy as np
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box
-from ddma.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
+from ddma.methods.mixed_monotone import build_mixed_monotone_abstraction, sign_stable_decomposition
 
 X_SIGNS = [[1, -1], [1, 1]]
 W_SIGNS = [[1, 0], [-1, -1]]

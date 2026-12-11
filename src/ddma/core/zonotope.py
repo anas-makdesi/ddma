@@ -240,7 +240,7 @@ class Zonotope:
     def from_dict(cls, d) -> Zonotope:
         """Inverse of :meth:`to_dict` (also reads ``{"c": ..., "G": ...}`` as the tool
         bridges write it). ``G`` is a matrix with one row per dimension; a flat list is read
-        generator after generator (column-major), as :class:`ddma.reach_tools` reads it."""
+        generator after generator (column-major), as :class:`ddma.tools.reach` reads it."""
         c = d.get("center", d.get("c"))
         G = d.get("generators", d.get("G"))
         c = np.atleast_1d(np.asarray(c, float)).reshape(-1)

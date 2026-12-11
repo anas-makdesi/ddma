@@ -3,7 +3,7 @@
 Task ``output_verification`` (specification kind ``"output_safety"``): decide whether the
 output of the system stays in the safe box ``spec.sets["safe_output"]`` at every step of the
 horizon, for every initial state in ``X0`` and every input sequence with values in ``U`` (the
-inputs are not chosen). A method returns an :class:`ddma.reachability.OutputRange`: outer
+inputs are not chosen). A method returns an :class:`ddma.methods.reachability.OutputRange`: outer
 bounds on the outputs per step and, optionally, values known to be attained. The task
 decides from them:
 
@@ -12,7 +12,7 @@ decides from them:
 - *undecided* otherwise.
 
 For a linear entry the harness computes the exact range itself
-(:func:`ddma.reachability.linear_output_range`, never shown to methods) and scores every
+(:func:`ddma.methods.reachability.linear_output_range`, never shown to methods) and scores every
 result against it: a wrong verdict or bounds that miss the exact range refute the run, and
 ``looseness`` (summed widths over the exact ones, >= 1 for sound bounds) measures how tight
 it is. Built-in methods:
@@ -27,7 +27,7 @@ it is. Built-in methods:
   towards the inside by the bound [elementary: the same input and initial state drive both
   systems];
 - ``ddma.reduction.balanced_truncation.k<r>.horizon``: the same with the exact per-step range
-  of the error up to the horizon (:func:`ddma.reduction.error_range`) in place of the peak
+  of the error up to the horizon (:func:`ddma.methods.reduction.error_range`) in place of the peak
   bound [elementary; not in the source].
 
 This gives the "bound versus order" comparison of the model-reduction track (design doc of
@@ -54,7 +54,7 @@ from ..core import (
     is_discrete_time,
 )
 from ..core import Method as CoreMethod
-from ..reachability import OutputRange, linear_output_range
+from ..methods.reachability import OutputRange, linear_output_range
 from ._builtin import _summary
 from ._core import (
     Complexity,
@@ -183,7 +183,7 @@ def exact_range(benchmark):
 
 
 def verdict(result, safe: Box):
-    """``(proved_safe, proved_unsafe)`` of an :class:`~ddma.reachability.OutputRange`
+    """``(proved_safe, proved_unsafe)`` of an :class:`~ddma.methods.reachability.OutputRange`
     against the safe box."""
     lo, hi = result.output_bounds()
     proved_safe = bool(np.all(lo >= safe.lo) and np.all(hi <= safe.hi))
@@ -354,7 +354,7 @@ _BT_COMPLEXITY = {
 def _register_bt(order: int, bound_kind: str):
     """Register balanced truncation to ``order`` with the error bound ``bound_kind``:
     ``"peak"`` (ddma's exact-sum peak bound, all times, R-0030) or ``"horizon"`` (the exact
-    per-step error range up to the horizon, :func:`ddma.reduction.error_range`)."""
+    per-step error range up to the horizon, :func:`ddma.methods.reduction.error_range`)."""
     suffix = "" if bound_kind == "peak" else ".horizon"
     if bound_kind == "peak":
         what = "widened by ddma's exact-sum peak error bound (all times; R-0030)"
@@ -389,7 +389,7 @@ def _register_bt(order: int, bound_kind: str):
         ),
     )  # fmt: skip
     def run(view, ctx):
-        from ..reduction import BoxImage, balanced_truncation, error_range, peak_error_bound
+        from ..methods.reduction import BoxImage, balanced_truncation, error_range, peak_error_bound
 
         s = view.system
         X0, U = view.sets["X0"], view.sets["U"]
@@ -429,7 +429,7 @@ def _register_bt(order: int, bound_kind: str):
             extra = {}
             # no relation over all times: the record holds the per-step error range only,
             # for the pairs (x0, W^T x0), x0 in X0, under the same input in U (as the
-            # peak branch's record, ddma.reduction.BalancedTruncation.as_abstraction)
+            # peak branch's record, ddma.methods.reduction.BalancedTruncation.as_abstraction)
             record = Abstraction(
                 replace(concrete, input_space=U),
                 replace(r, input_space=U, initial=BoxImage(bt.W.T.copy(), X0)),

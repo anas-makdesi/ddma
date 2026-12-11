@@ -1,5 +1,5 @@
 """Ivanova, Saoud, Girard: lazy controller synthesis for monotone transition systems and
-directed safety specifications (Automatica 135, 2022, 109993), with ``ddma.lazy_monotone``.
+directed safety specifications (Automatica 135, 2022, 109993), with ``ddma.methods.lazy_monotone``.
 
 Example of Sec. 8.2.1: adaptive cruise control, follower force u in [F_min, F_max] =
 [-0.3 m g, 0.2 m g], leader force a in the same range as the disturbance, leader speed in
@@ -31,7 +31,7 @@ import argparse
 
 import numpy as np
 
-import ddma.lazy_monotone as lm
+import ddma.methods.lazy_monotone as lm
 from ddma import RectangularPartition
 from ddma.benchmarks import acc_force_ifac as acc
 

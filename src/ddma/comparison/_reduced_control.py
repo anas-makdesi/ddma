@@ -29,7 +29,7 @@ Methods (model track):
 - ``ddma.reduced_control.bt.k<r>`` (r = 2, 3): reduce by balanced truncation, shrink the
   specification by the exact per-step error range, finite-horizon synthesis on a grid of the
   reduced model with box images from Anas Makdesi's bounded-derivative cones (exact Jacobian),
-  and the reduced model as controller memory (R-0036; :mod:`ddma.reduced_control`).
+  and the reduced model as controller memory (R-0036; :mod:`ddma.methods.reduced_control`).
 - ``ddma.jacobian_image.full_state.horizon``: the same synthesis on a grid of the full plant,
   with the state measured at every step (feedback refinement, [reissig2017feedback]).
 - ``ddma.reduced_control.bt.k<r>.measured`` (r = 2, 3): as ``bt.k<r>``, but the plant state is
@@ -43,7 +43,7 @@ Methods (model track):
   Sec. 4.3 and Thm. 4: an :math:`A`-invariant subspace of dimension r (the most dominant
   modes) that complements :math:`\\ker C`, so the abstract model is the exact restriction of
   the plant and the matching condition holds with :math:`Q = 0`
-  (:func:`ddma.hierarchical_control.invariant_reduction`); same interface and exact ranges
+  (:func:`ddma.methods.hierarchical_control.invariant_reduction`); same interface and exact ranges
   (R-0038).
 - ``ddma.reduced_control.measured_plan``: the measured reference without reduction (R-0038,
   Proposition 4 (b)): an input plan from one LP per initial state, plus the feedback
@@ -315,7 +315,7 @@ def _open_loop(view, ctx):
         "exact worst-case disturbance effect (outputs affine in inputs and disturbances) "
         "[elementary]; without measurements every controller is such a plan",
     )
-    from ..reduced_control import MeasuredPlan
+    from ..methods.reduced_control import MeasuredPlan
 
     K0 = np.zeros((s.B.shape[1], s.A.shape[0]))
     res = MeasuredPlan(s, view.sets["U"], view.sets["W"], view.spec.sets["safe_output"], N, K0, g)
@@ -365,7 +365,7 @@ def _register_reduced(order: int):
         ),
     )
     def run(view, ctx):
-        from ..reduced_control import control_through_reduction
+        from ..methods.reduced_control import control_through_reduction
 
         s = view.system
         N = horizon_steps(view)
@@ -432,7 +432,7 @@ for _r in (2, 3):
     ),
 )
 def _full_state(view, ctx):
-    from ..reduced_control import full_state_horizon
+    from ..methods.reduced_control import full_state_horizon
 
     s = view.system
     N = horizon_steps(view)
@@ -488,7 +488,7 @@ GP09_ITF = Citation(
     ),
 )
 def _measured_plan(view, ctx):
-    from ..reduced_control import MeasuredPlan, lqr_gain
+    from ..methods.reduced_control import MeasuredPlan, lqr_gain
 
     s = view.system
     N = horizon_steps(view)
@@ -555,7 +555,7 @@ def _register_measured(order: int):
         ),
     )
     def run(view, ctx):
-        from ..reduced_control import control_through_reduction_measured
+        from ..methods.reduced_control import control_through_reduction_measured
 
         s = view.system
         N = horizon_steps(view)
@@ -643,8 +643,8 @@ def _register_invariant(order: int):
         ),
     )
     def run(view, ctx):
-        from ..hierarchical_control import invariant_reduction
-        from ..reduced_control import control_through_reduction_measured
+        from ..methods.hierarchical_control import invariant_reduction
+        from ..methods.reduced_control import control_through_reduction_measured
 
         s = view.system
         N = horizon_steps(view)

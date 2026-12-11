@@ -8,7 +8,7 @@ re-read), `bogomolov2019juliareach` (JuliaReach toolbox), `benet2019taylormodels
 (ARCH-COMP23 nonlinear report, Sec. 3.4 and Table 4, read through a text reader) and the
 tools' own code (CORA v2026.1.0, ReachabilityAnalysis.jl 0.33, JuliaReach's ARCH2023
 package `juliareach2023archre`). The two toolbox papers were not re-read for ddma; they are
-cited for the toolboxes, not for statements. **Code:** {mod}`ddma.reach_tools`; comparison
+cited for the toolboxes, not for statements. **Code:** {mod}`ddma.tools.reach`; comparison
 methods `ddma.reach_tools.cora.reach` and `ddma.reach_tools.juliareach.reach` (model track,
 reach-avoid); reproduction `reproductions/archcomp2023_laub_loomis.py`; workflow
 `.github/workflows/outside-tools.yml` (the only place the real tools run in CI; CORA there
@@ -17,7 +17,7 @@ through ddma's file protocol inside MATLAB's licensed `run-command`, script
 
 CORA and JuliaReach compute sets that contain the reachable set of a continuous-time system
 from a set of initial states. ddma uses them as **successor oracles** (the protocol of
-{mod}`ddma.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
+{mod}`ddma.core.oracles`, introduced with [interval reachability](meyer2021interval.md)): for a
 cell $[\underline x, \overline x]$ and an input point $u$ held over one period $\tau$, the
 tool's set at the time point $\tau$ is replaced by its box hull. CORA's default in ddma is
 conservative linearization (`alg = "lin"`) with time step $\tau/10$, 4 Taylor terms,
@@ -32,10 +32,10 @@ abstraction like every other box-image method.
 
 Continuous time, $\dot x = f(x, u, w)$, $x \in \mathbb R^{n_x}$, the input $u$ a point held
 constant over $[0, \tau]$, the disturbance $w$ in a box $W$. $f$ is given as expressions
-({class}`~ddma.reach_tools.VectorFieldExpression`: $+, -, \times, /$, powers, $\sin, \cos,
+({class}`~ddma.tools.reach.VectorFieldExpression`: $+, -, \times, /$, powers, $\sin, \cos,
 \tan, \exp, \log, \sqrt{\cdot}, \arctan, \tanh, \sinh, \cosh$), because the tools need it in
 their own language; ddma checks the expressions against the system's Python vector field at
-random points before a run ({func}`~ddma.reach_tools.oracle_from_system`). The tools need $f$
+random points before a run ({func}`~ddma.tools.reach.oracle_from_system`). The tools need $f$
 smooth enough for their method (CORA's linearization: twice differentiable for the Lagrange
 remainder of `tensorOrder = 2`, three times when `lin-adaptive` switches to `tensorOrder = 3`;
 TMJets: analytic functions of the listed kinds).
@@ -51,11 +51,11 @@ Which disturbance signals a box covers depends on the tool:
   assumption says so. `constant_disturbance=True` records that the caller's model holds $w$
   constant over each period: ddma's sampled systems
   ({meth}`~ddma.core.ContinuousTimeSystem.discretize`, the harness's sampled entries) do,
-  so the harness and {func}`~ddma.reach_tools.abstraction_from_system` set it.
+  so the harness and {func}`~ddma.tools.reach.abstraction_from_system` set it.
 
 ## Abstraction and relation
 
-As for every oracle ({func}`ddma.oracles.build_oracle_abstraction`): on a grid of closed
+As for every oracle ({func}`ddma.core.oracles.build_oracle_abstraction`): on a grid of closed
 cells $q$ and input points $p$, the successors of $(q, p)$ are the cells that meet the
 oracle's box; a pair whose box leaves $X$ is disabled. If the box contains $x(\tau)$ for all
 $x(0) \in q$ and the covered disturbances, "$x$ lies in $q$" is a feedback refinement
@@ -90,11 +90,11 @@ hyperplanes spanned by every $n - 1$ of the generators and the axes (the candida
 normals of $Z$ plus the cell, both zonotopes); with all of them the test agreed with linear
 programming on every case in ddma's tests (1 to 4 dimensions, up to 5 generators); only its
 soundness is relied on. The abstraction stores the exact successor rows (`succ_ptr`,
-`succ_idx` of {class}`~ddma.symbolic.GridAbstraction`; the index boxes stay as a superset),
+`succ_idx` of {class}`~ddma.methods.symbolic.GridAbstraction`; the index boxes stay as a superset),
 and {func}`ddma.safety`, {func}`ddma.reach_avoid` and {func}`ddma.safety_horizon` use them.
 
-{func}`~ddma.reach_tools.abstraction_from_system` takes the core continuous-time record and
-returns the {class}`~ddma.symbolic.GridAbstraction` related to `system.discretize(tau)`;
+{func}`~ddma.tools.reach.abstraction_from_system` takes the core continuous-time record and
+returns the {class}`~ddma.methods.symbolic.GridAbstraction` related to `system.discretize(tau)`;
 its `as_abstraction()` is the core {class}`~ddma.core.Abstraction` record (relation
 `feedback_refinement`).
 

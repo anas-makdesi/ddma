@@ -1,4 +1,4 @@
-"""Tests of ddma.hierarchical_control (Girard and Pappas 2009) and its reproduction."""
+"""Tests of ddma.methods.hierarchical_control (Girard and Pappas 2009) and its reproduction."""
 
 import importlib
 import sys
@@ -9,9 +9,8 @@ import pytest
 
 pytest.importorskip("scipy")
 
-from ddma.certificates import CertificateError, sdp_available  # noqa: E402
 from ddma.core import Box, ContinuousTime, DiscreteTime, LinearSystem, relation_kind  # noqa: E402
-from ddma.hierarchical_control import (  # noqa: E402
+from ddma.methods.hierarchical_control import (  # noqa: E402
     LinearInterface,
     abstract_system,
     abstraction_map_conditions,
@@ -21,6 +20,7 @@ from ddma.hierarchical_control import (  # noqa: E402
     simulate,
     simulation_function,
 )
+from ddma.numerics.certificates import CertificateError, sdp_available  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -216,7 +216,7 @@ def test_reproduction_numbers(repro, capsys):
 
 def test_invariant_reduction_on_building():
     from ddma.benchmarks.building_control import ENTRIES
-    from ddma.reduced_control import control_through_reduction_measured
+    from ddma.methods.reduced_control import control_through_reduction_measured
 
     bas = ENTRIES["bas7_control"]()
     s, U, W = bas.system, bas.sets["U"], bas.sets["W"]

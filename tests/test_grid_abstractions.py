@@ -1,7 +1,7 @@
 """One grid-abstraction class for every grid method (core-usage audit, 2026-12-08).
 
 The data-driven grid abstractions of Ajeleye et al. 2023 and Kazemi et al. 2024 are
-subclasses of :class:`ddma.symbolic.GridAbstraction`, so code written for one grid
+subclasses of :class:`ddma.methods.symbolic.GridAbstraction`, so code written for one grid
 abstraction (cell masks, successor cells, the finite system, the relation) works for all.
 """
 
@@ -11,18 +11,18 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import Box, FiniteDynamics, has  # noqa: E402
-from ddma.growth_bound import (  # noqa: E402
+from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.methods.growth_bound import (  # noqa: E402
     GrowthBoundAbstraction,
     LipschitzBounds,
     build_growth_bound_abstraction,
 )
-from ddma.partition import RectangularPartition  # noqa: E402
-from ddma.scenario_growth import (  # noqa: E402
+from ddma.methods.scenario_growth import (  # noqa: E402
     FlowLipschitz,
     ScenarioGrowthAbstraction,
     build_scenario_abstraction,
 )
-from ddma.symbolic import (  # noqa: E402
+from ddma.methods.symbolic import (  # noqa: E402
     GridAbstraction,
     LipschitzGrowthBound,
     build_abstraction,

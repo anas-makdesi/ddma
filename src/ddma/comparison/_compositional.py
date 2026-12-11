@@ -6,8 +6,8 @@ class of `zamani2018compositional` Section 6 (:math:`\\dot x_i = w_i + u_i`, int
 :math:`x_i`): each group of states is aggregated into one abstract state with the storage
 function of Section 6 (:math:`P_i = \\mathbf 1`, :math:`\\widehat M_i = I`,
 :math:`K_i = -\\lambda I`, :math:`\\hat\\kappa_i = 2\\lambda`, :math:`X_i = [[0, I], [I, 0]]`;
-checked by :func:`ddma.compositional.storage_function`), the abstract coupling solves (4.2)
-and (4.1) is checked (:func:`ddma.compositional.compose`, Thm. 4.2). The reach-avoid game is
+checked by :func:`ddma.methods.compositional.storage_function`), the abstract coupling solves (4.2)
+and (4.1) is checked (:func:`ddma.methods.compositional.compose`, Thm. 4.2). The reach-avoid game is
 then solved on a grid abstraction of the abstract network (dimension = number of groups;
 Reissig et al. 2017 growth bound, Thm. VIII.5, from the abstract system matrix) and refined
 through the interface.
@@ -32,7 +32,7 @@ its group's abstract state plus a deviation of at most :math:`\\delta`; aggregat
 only: one 1 per row of :math:`P`) and with abstract inputs whose lifted value keeps
 :math:`u` in :math:`U` for every such deviation. A design of ddma (new, no source); the
 continuous-time guarantee of the source is the error bound of
-:class:`ddma.compositional.NetworkSimulationFunction`.
+:class:`ddma.methods.compositional.NetworkSimulationFunction`.
 """
 
 from __future__ import annotations
@@ -107,8 +107,13 @@ def _zoh(A, B, tau):
 
 def _aggregate(net_data, lam):
     """Storage functions of Section 6 and their composition (Thm. 4.2)."""
-    from ..certificates import CertificateError
-    from ..compositional import LinearSubsystem, abstract_subsystem, compose, storage_function
+    from ..methods.compositional import (
+        LinearSubsystem,
+        abstract_subsystem,
+        compose,
+        storage_function,
+    )
+    from ..numerics.certificates import CertificateError
 
     pairs = []
     for d in net_data["subsystems"]:
@@ -426,8 +431,8 @@ class AggregationReach:
     ),
 )
 def _run(view, ctx):
-    from ..symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
-    from ..synthesis import reach_avoid
+    from ..methods.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
+    from ..synthesis.controllers import reach_avoid
 
     opts = ctx.budget.options
     lam = float(opts.get("interface_gain", 1.0))

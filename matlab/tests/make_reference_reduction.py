@@ -1,5 +1,5 @@
 """Write reference_reduction.json: balanced truncation and its peak error bounds
-(ddma.reduction; Tran et al. 2017).
+(ddma.methods.reduction; Tran et al. 2017).
 
 Run from the repository root:  python matlab/tests/make_reference_reduction.py
 run_reduction_tests.m computes the same with ddma.balanced_truncation,
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ddma.core import Box, ContinuousTime, DiscreteTime, LinearSystem
-from ddma.reduction import balanced_truncation, peak_error_bound, tran2017_bound
+from ddma.methods.reduction import balanced_truncation, peak_error_bound, tran2017_bound
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "reproductions"))

@@ -1,4 +1,4 @@
-"""Tests of ddma.approximate_bisimulation (Girard and Pappas 2007) and its reproduction."""
+"""Tests of ddma.methods.approximate_bisimulation (Girard and Pappas 2007) and its reproduction."""
 
 import importlib
 import sys
@@ -9,7 +9,8 @@ import pytest
 
 pytest.importorskip("scipy")
 
-from ddma.approximate_bisimulation import (  # noqa: E402
+from ddma.core import Box, ContinuousTime, DiscreteTime, Distance, LinearSystem  # noqa: E402
+from ddma.methods.approximate_bisimulation import (  # noqa: E402
     LevelSetWitness,
     approximate_bisimulation,
     max_quadratic_on_box,
@@ -17,8 +18,7 @@ from ddma.approximate_bisimulation import (  # noqa: E402
     projection_bisimulation,
     spectral_projection,
 )
-from ddma.certificates import CertificateError  # noqa: E402
-from ddma.core import Box, ContinuousTime, DiscreteTime, Distance, LinearSystem  # noqa: E402
+from ddma.numerics.certificates import CertificateError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -157,8 +157,8 @@ def test_reproduction_heat_rod(repro):
 
 def test_given_certificate_with_inadmissible_rate_is_refused():
     """Math review MAJOR-1: a negative rate must not fall into the rate-0 branch."""
-    from ddma.approximate_bisimulation import bisimulation_function
-    from ddma.certificates import QuadraticCertificate
+    from ddma.methods.approximate_bisimulation import bisimulation_function
+    from ddma.numerics.certificates import QuadraticCertificate
 
     ct = ContinuousTime()
     s = _sys([[1.0]], [[0.0]], [[1.0]], Box([0], [0]), Box([0], [1]), ct)

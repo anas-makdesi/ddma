@@ -82,7 +82,7 @@ def test_bounded_derivatives_see_the_ajeleye_data():
     # same sub-cell points and same simulator draws (the "same data" of the head-to-head)
     from ddma.comparison._reach_growth import _samples_rng
     from ddma.comparison._reach_methods import reach_grid
-    from ddma.growth_bound import growth_bound_samples
+    from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"), TINY)
     ctx = Context(b, TINY)
@@ -113,7 +113,7 @@ def test_bounded_derivative_boxes_contain_the_successors():
     # every successor of a cell under an input point (any w in W) lies in the model's box
     from ddma.comparison._reach_growth import bounded_derivative_abstraction
     from ddma.comparison._reach_methods import reach_partition
-    from ddma.growth_bound import growth_bound_samples
+    from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"))
     k = cmp.knowledge(b)
@@ -144,8 +144,8 @@ def test_bounded_derivative_boxes_contain_the_successors():
 
 def test_domain_disables_pairs_outside_the_state_set():
     from ddma.comparison._reach_methods import reach_partition
-    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
-    from ddma.scenario_growth import FlowLipschitz, build_scenario_abstraction
+    from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+    from ddma.methods.scenario_growth import FlowLipschitz, build_scenario_abstraction
 
     X = benchmarks.get("vehicle_reach_course").sets["X"]
     Xp = reach_partition(X, [3, 3, 3], centred=True)
@@ -174,7 +174,7 @@ def test_domain_disables_pairs_outside_the_state_set():
 
 def test_parallel_fits_give_the_same_abstraction():
     from ddma.comparison._reach_methods import reach_partition
-    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+    from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
 
     X = benchmarks.get("vehicle_reach_course").sets["X"]
     Xp = reach_partition(X, [3, 3, 2], centred=True)
@@ -235,8 +235,8 @@ def test_quick_preset_skips_ajeleye_on_the_course():
 def test_domain_larger_than_the_grid_does_not_enable_pairs_leaving_it():
     # code review finding: a reach box outside the grid has no known cells
     from ddma import RectangularPartition
-    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
-    from ddma.scenario_growth import FlowLipschitz, build_scenario_abstraction
+    from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+    from ddma.methods.scenario_growth import FlowLipschitz, build_scenario_abstraction
 
     X = RectangularPartition.uniform([0.0], [1.0], [4])
     a = build_growth_bound_abstraction(

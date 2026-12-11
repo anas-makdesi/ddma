@@ -1,4 +1,5 @@
-"""Write reference_reduced_control.json: control through a reduced model (ddma.reduced_control,
+"""Write reference_reduced_control.json: control through a reduced model
+(ddma.methods.reduced_control,
 R-0036) on the 7-state building of the ARCH-COMP stochastic benchmark CS2BAS.
 
 Run from the repository root:  python matlab/tests/make_reference_reduced_control.py
@@ -18,7 +19,7 @@ import numpy as np
 
 from ddma.benchmarks.building_control import system
 from ddma.core import Box
-from ddma.reduced_control import (
+from ddma.methods.reduced_control import (
     balanced_reduction,
     build_reduced_abstraction,
     control_through_reduction,
@@ -28,7 +29,7 @@ from ddma.reduced_control import (
     state_range,
     steady_state,
 )
-from ddma.synthesis import safety_horizon
+from ddma.synthesis.controllers import safety_horizon
 
 STEPS = 6
 SAFE = Box([19.5], [20.5])

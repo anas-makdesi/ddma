@@ -24,7 +24,7 @@ from ddma.core import (
     restrict,
     summarize_record,
 )
-from ddma.symbolic import build_abstraction
+from ddma.methods.symbolic import build_abstraction
 
 
 def _f(x, u, w):

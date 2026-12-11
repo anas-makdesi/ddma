@@ -9,7 +9,7 @@ from ddma.benchmarks import vehicle_maze as vm
 from ddma.comparison import Budget, run_method
 from ddma.comparison._core import sampled_entry
 from ddma.core import Box
-from ddma.forward_complete import (
+from ddma.methods.forward_complete import (
     build_symbolic_model,
     linear_beta,
     linear_gamma,

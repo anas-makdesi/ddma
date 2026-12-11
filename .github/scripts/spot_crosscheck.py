@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "reproductions"))
 import hscc2015_coogan_synthesis as m  # noqa: E402
 
 from ddma.core import read_hoa  # noqa: E402
-from ddma.omega_synthesis import synthesize_omega  # noqa: E402
+from ddma.synthesis.omega import synthesize_omega  # noqa: E402
 
 
 def run(*args: str, ok=(0,)) -> str:

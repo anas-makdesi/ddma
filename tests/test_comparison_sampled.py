@@ -195,7 +195,7 @@ def test_growth_bound_not_applicable_without_flow_bounds():
 def test_review_fixes(toy):
     # the feedback refinement relation has no output condition (registry rule)
     from ddma import RectangularPartition
-    from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction
+    from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
 
     X = RectangularPartition.uniform([0.0], [1.0], np.array([2]))
     a = build_growth_bound_abstraction(

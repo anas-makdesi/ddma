@@ -1,10 +1,10 @@
-"""The compiled point bounds of ddma.jacobian_image give bit-identical boxes to NumPy."""
+"""The compiled point bounds of ddma.methods.jacobian_image give bit-identical boxes to NumPy."""
 
 import numpy as np
 import pytest
 
-from ddma import jacobian_image
-from ddma.jacobian_image import JacobianBoundImage
+from ddma.methods import jacobian_image
+from ddma.methods.jacobian_image import JacobianBoundImage
 
 HAS_KERNEL = jacobian_image._core is not None and hasattr(jacobian_image._core, "cone_bounds")
 needs_kernel = pytest.mark.skipif(not HAS_KERNEL, reason="compiled kernel not built")

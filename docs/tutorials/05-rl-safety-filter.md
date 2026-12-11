@@ -16,7 +16,7 @@ ddma controller turns into a *safety filter* (often called a *shield*) around an
 exactly it guarantees, and what it doesn't. You need no RL background: the agent here is a
 dozen lines of NumPy.
 
-**Main calls:** {class}`ddma.rl.SafetyFilterWrapper`, {class}`ddma.rl.CruiseControlEnv`,
+**Main calls:** {class}`ddma.tools.rl.SafetyFilterWrapper`, {class}`ddma.tools.rl.CruiseControlEnv`,
 {meth}`ddma.Controller.filter`.
 
 ## The problem: learning by trial and error
@@ -41,7 +41,7 @@ its actions are softened.
 
 ## The task
 
-{class}`~ddma.rl.CruiseControlEnv` is tutorial 2's problem as a
+{class}`~ddma.tools.rl.CruiseControlEnv` is tutorial 2's problem as a
 [Gymnasium](https://gymnasium.farama.org) environment. The reward per step is
 $1 - ((v - 22)/10)^2$: drive close to 22 m/s, which is faster than the leader can go, so the
 reward pushes the agent towards the leader. Leaving $h \in [10, 50]$, $v \in [2, 28]$ (a
@@ -56,7 +56,7 @@ import numpy as np
 
 from ddma import (PartitionedSimulatingMap, RectangularPartition, SymbolicAbstraction,
                   affine_bounds, safety, transitions_to_data)
-from ddma.rl import CruiseControlEnv, SafetyFilterWrapper
+from ddma.tools.rl import CruiseControlEnv, SafetyFilterWrapper
 
 Env = CruiseControlEnv
 env = Env()
@@ -113,7 +113,7 @@ print(f"certified safe region: {100 * ctrl.domain.sum() / safe.sum():.1f} % of t
 
 ## The wrapper
 
-{class}`~ddma.rl.SafetyFilterWrapper` is a standard Gymnasium wrapper, so any agent from any
+{class}`~ddma.tools.rl.SafetyFilterWrapper` is a standard Gymnasium wrapper, so any agent from any
 library can be trained on it. Three details matter:
 
 - **It needs the true state**, not the observation. By default it reads

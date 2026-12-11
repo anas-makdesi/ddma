@@ -126,7 +126,7 @@ def _all_guarantees():
     est = core.estimated_bounds_assumptions(100, 0.05, 2, np.zeros((2, 3)), np.ones((2, 3)), 0)
     S.assumption_records = est
     out.append(SymbolicAbstraction(Px, Pu, S).as_abstraction().guarantee)
-    from ddma import bound_estimators as be
+    from ddma.methods import bound_estimators as be
 
     slope = be.max_slope_lipschitz(Z, Xn, 0.0, rng=rng)
     out.append(slope.as_guarantee())

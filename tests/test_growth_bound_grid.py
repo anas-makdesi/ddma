@@ -5,8 +5,9 @@ import pytest
 
 pytest.importorskip("scipy")
 
-from ddma.cell_shape import predicted_successors  # noqa: E402
-from ddma.growth_bound import (  # noqa: E402
+from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.methods.cell_shape import predicted_successors  # noqa: E402
+from ddma.methods.growth_bound import (  # noqa: E402
     LipschitzBounds,
     build_growth_bound_abstraction,
     grid_coefficients,
@@ -14,7 +15,6 @@ from ddma.growth_bound import (  # noqa: E402
     optimal_grid,
     optimise_grid,
 )
-from ddma.partition import RectangularPartition  # noqa: E402
 
 LAM = np.array([0.02, 0.01])
 TAU = 0.2

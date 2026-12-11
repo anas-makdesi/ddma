@@ -4,9 +4,9 @@
 arXiv:1602.06417 (HTML version, including the appendix of proofs) on 2026-12-08: Defs. 1-7,
 Secs. 3.1-3.4, Thms. 1-3, Lemma 1, Prop. 1-2, Lemmas 2-4, Sec. 6, Tables 2-4. The journal
 version was not compared with the preprint. Benchmark data: `chahlaoui2002collection`.
-**Code:** {mod}`ddma.reduction` ({func}`~ddma.reduction.balanced_truncation`,
-{func}`~ddma.reduction.peak_error_bound`, {func}`~ddma.reduction.tran2017_bound`,
-{meth}`~ddma.reduction.BalancedTruncation.as_abstraction`); output match
+**Code:** {mod}`ddma.methods.reduction` ({func}`~ddma.methods.reduction.balanced_truncation`,
+{func}`~ddma.methods.reduction.peak_error_bound`, {func}`~ddma.methods.reduction.tran2017_bound`,
+{meth}`~ddma.methods.reduction.BalancedTruncation.as_abstraction`); output match
 {class}`ddma.core.Distance`; MATLAB `ddma.balanced_truncation`, `ddma.hankel_singular_values`,
 `ddma.peak_error_bound`, `ddma.tran2017_bound`, `ddma.as_abstraction(bt, ...)`, `ddma.box_image`
 (parity test `matlab/tests/run_reduction_tests.m`); reproduction `reproductions/deds2017_tran.py`; tests
@@ -83,7 +83,7 @@ one). R-0030 is stated with a metric; the componentwise bound is the metric
 $\max_i |y_i - y'_i| / \varepsilon_i$ with precision 1 (the precision function of R-0030 allows
 it) [elementary]. Its hypotheses are enforced on the records the abstraction holds: the concrete
 state space must be all of $\mathbb R^n$ (every input enabled everywhere), both systems get the
-input set $U$, and the initial sets $X_0$ and $W^\top X_0$ ({class}`~ddma.reduction.BoxImage`).
+input set $U$, and the initial sets $X_0$ and $W^\top X_0$ ({class}`~ddma.methods.reduction.BoxImage`).
 $X_0$ defaults to the system's declared initial box ($\{0\}$ when none is declared); a bound
 computed for another truncation, a user output map and measurement noise are refused.
 The relation is not computable as a set: the record has `witness=None`. With a feedthrough
@@ -181,7 +181,7 @@ lists the uncertified assumption `floating_point`.
 
 ## Guarantee
 
-{meth}`~ddma.reduction.BalancedTruncation.as_abstraction` returns an
+{meth}`~ddma.methods.reduction.BalancedTruncation.as_abstraction` returns an
 {class}`~ddma.core.Abstraction` with two guarantees: `RelationHolds` of the relation above
 (sources [tran2017order] Def. 3, 7, Prop. 1 plus the bound's sources; results R-0030) and
 `ErrorBound` with the vector $\varepsilon$. Assumptions: stability (checked), the initial pairing

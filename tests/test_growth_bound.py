@@ -6,7 +6,8 @@ import pytest
 pytest.importorskip("scipy")
 
 from ddma.core import FiniteDynamics, has  # noqa: E402
-from ddma.growth_bound import (  # noqa: E402
+from ddma.core.rectangular import RectangularPartition  # noqa: E402
+from ddma.methods.growth_bound import (  # noqa: E402
     LipschitzBounds,
     bias_term,
     build_growth_bound_abstraction,
@@ -14,7 +15,6 @@ from ddma.growth_bound import (  # noqa: E402
     growth_bound,
     subcell_points,
 )
-from ddma.partition import RectangularPartition  # noqa: E402
 
 A = np.array([[-0.5, 0.3], [0.1, -0.4]])
 TAU = 0.2

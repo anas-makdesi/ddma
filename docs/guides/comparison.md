@@ -51,7 +51,7 @@ with a note.
 specification (`spec.kind == "output_safety"`, a box `safe_output` in the output space and a
 `horizon`): does the output stay safe for every initial state in $X_0$ and every input
 sequence in $U$ (the inputs are not chosen)? A method returns a
-`ddma.reachability.OutputRange`: outer bounds on the outputs at each step and, optionally,
+`ddma.methods.reachability.OutputRange`: outer bounds on the outputs at each step and, optionally,
 values some run is known to reach. The harness calls the instance *proved safe* when the outer
 bounds stay in the safe box, *proved unsafe* when an attained value leaves it, and undecided
 otherwise (vacuous). For linear entries it computes the exact range itself (support functions,

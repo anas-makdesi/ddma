@@ -524,7 +524,7 @@ def test_acc_force_ifac_published_setup_is_not_robust():
     leaves its lower set in one step when the leader brakes hard (as the test above
     shows in general), and some leave under a random leader force too."""
     from ddma.benchmarks import acc_force_ifac as m
-    from ddma.invariance import monotone_envelope
+    from ddma.methods.invariance import monotone_envelope
 
     b = benchmarks.get("acc_force_ifac")
     run = b.setup["published_run"]

@@ -8,13 +8,13 @@ Families (each game is solved by every solver that can take it, and the winning 
 checked to be equal before a time is reported):
 
 ``random``  random max-parity games in the style of PGSolver's ``randomgame``
-            (:func:`ddma.game_tools.pgsolver.random_parity_game`; ``--sizes``, ``--prios``).
+            (:func:`ddma.tools.games.pgsolver.random_parity_game`; ``--sizes``, ``--prios``).
 ``traffic`` the product game of Coogan and Arcak 2015, Sec. 5.2 (one Rabin pair; the
             reproduction ``reproductions/hscc2015_coogan_synthesis.py``, grid 5x6x12x10).
 ``vehicle`` the vehicle reach-avoid game of the SCOTS tool paper (Rungger and Zamani 2016,
             Sec. 4.1) on ddma's own abstraction (exact flow, closed cells; ``--eta``).
 
-Solvers: ``ddma.el numpy`` / ``ddma.el cpp`` = :func:`ddma.games.solve_emerson_lei` (any
+Solvers: ``ddma.el numpy`` / ``ddma.el cpp`` = :func:`ddma.synthesis.games.solve_emerson_lei` (any
 acceptance) with the NumPy reference and the compiled kernel (both must give the same regions
 and the same strategy edges, else the row says DIFFERENT);
 ``ddma.reach`` = :func:`ddma.reach_avoid` (compiled kernel; reach-avoid only, ``box`` rows
@@ -39,8 +39,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from ddma.game_tools import pgsolver  # noqa: E402
-from ddma.games import Arena, solve_emerson_lei  # noqa: E402
+from ddma.synthesis.games import Arena, solve_emerson_lei  # noqa: E402
+from ddma.tools.games import pgsolver  # noqa: E402
 
 OINK_SOLVERS = ("zlk", "tl", "fpi", "npp", "pp")
 OINK_PARALLEL = ("fpi",)  # solvers that use -w (Oink's parallel fixpoint iteration)
@@ -89,7 +89,7 @@ def same_solution(a, b) -> bool:
 def el_rows(family, name, arena, acc, ref_win0=None, note=lambda sol: ""):
     """Rows ``ddma.el numpy`` and ``ddma.el cpp``; returns the C++ solution (or NumPy's
     when the kernel is not installed)."""
-    from ddma import games
+    from ddma.synthesis import games
 
     sol_np, t_np = timed(solve_emerson_lei, arena, acc, backend="numpy", repeat=3)
     agrees = ref_win0 is None or np.array_equal(sol_np.win0[: ref_win0.size], ref_win0)
@@ -165,7 +165,7 @@ def family_traffic(args):
     import hscc2015_coogan_synthesis as C
 
     from ddma.core.labels import label_cells
-    from ddma.omega_synthesis import product_game
+    from ddma.synthesis.omega import product_game
 
     abst, t_abs = timed(C.abstraction)
     aut, props, il = C.traffic_automaton(), C.propositions(), C.input_labels()
@@ -220,7 +220,7 @@ def family_vehicle(args):
     from test_scots import obstacle_mask, target_mask, vehicle_abstraction
 
     import ddma
-    from ddma.abstraction_tools import scots
+    from ddma.tools.abstraction import scots
 
     eta = args.eta
     sg = scots.UniformGrid.scots((0, 0, -np.pi - 0.4), (10, 10, np.pi + 0.4), (eta,) * 3)
@@ -269,7 +269,7 @@ def family_vehicle(args):
 
 
 def _has_scots() -> bool:
-    from ddma.abstraction_tools import scots
+    from ddma.tools.abstraction import scots
 
     return scots.driver_path("ddma_scots_solve") is not None
 

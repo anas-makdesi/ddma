@@ -3,9 +3,9 @@ verification task (model-reduction track).
 
 ``ddma.approximate_bisimulation.k<r>`` (model track, r = 10, 20, 30, 40): project the
 sampled entry on the invariant subspace of its ``r`` modes with the largest input-output
-weight (:func:`ddma.approximate_bisimulation.projection`, ``basis="modal"``), compute a
+weight (:func:`ddma.methods.approximate_bisimulation.projection`, ``basis="modal"``), compute a
 truncated quadratic bisimulation function with the same input and paired initial states
-(:func:`ddma.approximate_bisimulation.projection_bisimulation`, Lyapunov variant, the
+(:func:`ddma.methods.approximate_bisimulation.projection_bisimulation`, Lyapunov variant, the
 discrete-time analogue of `girard2007constrained` Alg. 5.4 [elementary]) for each output
 separately, and widen the exact output range of the projection by the precisions. With the
 same input and paired initial states every output's bound holds along the same joint run,
@@ -24,7 +24,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..core import Citation, Guarantee, ReachSetInclusion
-from ..reachability import OutputRange, linear_output_range
+from ..methods.reachability import OutputRange, linear_output_range
 from ._builtin import _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._verification import horizon_steps
@@ -80,7 +80,7 @@ def _register(order: int):
         ),
     )
     def run(view, ctx):
-        from ..approximate_bisimulation import projection, projection_bisimulation
+        from ..methods.approximate_bisimulation import projection, projection_bisimulation
 
         s = view.system
         X0, U = view.sets["X0"], view.sets["U"]

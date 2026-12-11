@@ -1,6 +1,6 @@
 """Coogan and Arcak, HSCC 2015, "Efficient finite abstraction of mixed monotone systems":
 Example 4 (Sec. 4.1), the insect population model (Sec. 5.1) and the traffic network
-abstraction (Sec. 5.2), recomputed with ``ddma.mixed_monotone``.
+abstraction (Sec. 5.2), recomputed with ``ddma.methods.mixed_monotone``.
 
 1. **Example 4.** The system (13) on x in [(0.6, 0.3), (1, 1)], d in [(0, 0), (0.3, 0.3)]: the
    source prints the box [(2, 0.36), (5.423, 4)] (eq. (29)) from two evaluations of the
@@ -54,7 +54,7 @@ import numpy as np
 
 from ddma import RectangularPartition
 from ddma.core import Box
-from ddma.mixed_monotone import (
+from ddma.methods.mixed_monotone import (
     DecompositionFunction,
     build_mixed_monotone_abstraction,
     sign_stable_decomposition,

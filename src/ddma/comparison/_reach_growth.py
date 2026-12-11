@@ -5,13 +5,14 @@ reach-avoid game on it, exactly as the model-based reference ``ddma.symbolic.flo
 of :mod:`._reach_methods` does from the true system:
 
 - ``ddma.symbolic.growth_bound.reach``: data-driven growth bounds of Ajeleye et al. 2023
-  (ddma's corrected bias, the default of :func:`ddma.growth_bound.build_growth_bound_abstraction`);
+  (ddma's corrected bias, the default of
+  :func:`ddma.methods.growth_bound.build_growth_bound_abstraction`);
 - ``ddma.symbolic.scenario_growth.reach``: scenario growth bounds of Kazemi et al. 2024
-  (ddma's corrected variant, :func:`ddma.scenario_growth.build_scenario_abstraction`);
+  (ddma's corrected variant, :func:`ddma.methods.scenario_growth.build_scenario_abstraction`);
 - ``ddma.symbolic.bounded_derivatives.reach``: the bounded-derivative model (TAC 2024,
   Sec. III-C; thesis Ch. 3, approach 4 "growth") with the entry's known Jacobian bounds,
   learned from **the same data** as the Ajeleye run (same sub-cell points, same simulator
-  draws, :func:`ddma.growth_bound.growth_bound_samples`);
+  draws, :func:`ddma.methods.growth_bound.growth_bound_samples`);
 - ``ddma.symbolic.bounded_derivatives.estimated.reach``: as the previous one, with the
   Jacobian and disturbance bounds estimated (TAC 2024, Sec. IV) from the entry's i.i.d.
   data set (``ctx.data()``), which is independent of the grid data the model is learned from.
@@ -164,7 +165,7 @@ class ModelGridAbstraction:
     def as_abstraction(self, system=None):
         """The record: a :class:`ddma.core.Abstraction` from the concrete (sampled) system
         to this grid abstraction with :attr:`guarantee`'s feedback refinement, as
-        :meth:`ddma.symbolic.GridAbstraction.as_abstraction`. ``system``: the concrete
+        :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`. ``system``: the concrete
         record (default an :class:`ddma.core.UnknownSystem` on :attr:`state_set` with
         :attr:`input_set` and :attr:`time`). Nothing is recomputed."""
         from ..core import Abstraction, Box, DiscreteTime, Method, UnknownSystem
@@ -208,7 +209,7 @@ def _setup(view, ctx):
 
 
 def _solve(view, abst):
-    from ..synthesis import reach_avoid
+    from ..synthesis.controllers import reach_avoid
 
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
@@ -269,7 +270,7 @@ def _needs_reach(*what):
 
 
 def _lipschitz(view):
-    from ..growth_bound import LipschitzBounds
+    from ..methods.growth_bound import LipschitzBounds
 
     F = knowledge(view).flow
     return LipschitzBounds(F.L_x, F.L_w, origin="given" if F.certified else "estimated")
@@ -315,7 +316,7 @@ def _samples_rng(ctx):
     ),
 )
 def _ajeleye_reach(view, ctx):
-    from ..growth_bound import build_growth_bound_abstraction
+    from ..methods.growth_bound import build_growth_bound_abstraction
 
     F = knowledge(view).flow
     X, Xp, inputs = _setup(view, ctx)
@@ -388,7 +389,7 @@ def _ajeleye_reach(view, ctx):
     ),
 )
 def _ajeleye_grid_reach(view, ctx):
-    from ..growth_bound import build_growth_bound_abstraction, optimise_grid
+    from ..methods.growth_bound import build_growth_bound_abstraction, optimise_grid
 
     F = knowledge(view).flow
     X = view.sets["X"]
@@ -476,7 +477,7 @@ def _ajeleye_grid_reach(view, ctx):
     ),
 )
 def _kazemi_reach(view, ctx):
-    from ..scenario_growth import FlowLipschitz, build_scenario_abstraction
+    from ..methods.scenario_growth import FlowLipschitz, build_scenario_abstraction
 
     F = knowledge(view).flow
     X, Xp, inputs = _setup(view, ctx)
@@ -548,7 +549,7 @@ def bounded_derivative_abstraction(
 ):  # fmt: skip
     """:class:`ModelGridAbstraction` from a bounded-derivative model ("growth", thesis
     approach 4) learned from ``samples`` (an iterable of
-    :func:`ddma.growth_bound.growth_bound_samples` tuples) on the joint grid of ``Xp`` and
+    :func:`ddma.methods.growth_bound.growth_bound_samples` tuples) on the joint grid of ``Xp`` and
     thin input cells of the input set ``U`` around the input points (a product grid).
     ``X`` is the state set: a pair is enabled when its successor box lies in it.
     ``features``: per output, the coordinates of z = (x, u) it depends on (see
@@ -657,7 +658,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
     # variants: it is structural knowledge, and without it the joint grid of the full maze
     # does not fit in memory
     from ..core._views import default_model_assumptions
-    from ..growth_bound import growth_bound_samples
+    from ..methods.growth_bound import growth_bound_samples
 
     X, Xp, inputs = _setup(view, ctx)
     opts = ctx.budget.options

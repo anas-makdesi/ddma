@@ -14,14 +14,14 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import expm
 
-from ddma.growth_bound import (
+from ddma.core.rectangular import RectangularPartition
+from ddma.methods.growth_bound import (
     LipschitzBounds,
     bias_term,
     build_growth_bound_abstraction,
     fit_growth_matrix,
     subcell_points,
 )
-from ddma.partition import RectangularPartition
 
 A = np.array([[-0.5, 0.3], [0.1, -0.4]])
 TAU = 0.2

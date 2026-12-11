@@ -5,11 +5,11 @@ the LaTeX source of arXiv:1002.0822v4, the journal version, 2026-12-09), Def. 2.
 (4.1), Thm. 4.1, Remarks 4.2-4.3, Sec. 4 (finite model $S_{\mathsf qD}$), Sec. 5. Gronwall
 bound for Lipschitz vector fields: `vidyasagar1993nonlinear` Sec. 2.4. Theory register
 [R-0045](../theory/R-0045.md) (published; ddma's [elementary] steps are written out there).
-**Code:** {mod}`ddma.forward_complete`
-({func}`~ddma.forward_complete.build_symbolic_model`,
-{class}`~ddma.forward_complete.ForwardCompleteModel`,
-{func}`~ddma.forward_complete.lipschitz_beta`, {func}`~ddma.forward_complete.linear_beta`,
-{func}`~ddma.forward_complete.linear_gamma`); comparison method
+**Code:** {mod}`ddma.methods.forward_complete`
+({func}`~ddma.methods.forward_complete.build_symbolic_model`,
+{class}`~ddma.methods.forward_complete.ForwardCompleteModel`,
+{func}`~ddma.methods.forward_complete.lipschitz_beta`, {func}`~ddma.methods.forward_complete.linear_beta`,
+{func}`~ddma.methods.forward_complete.linear_gamma`); comparison method
 `ddma.forward_complete.reach` (task `reach_avoid`, model track); reproduction
 `reproductions/tac2012_zamani.py`; tests `tests/test_forward_complete.py`.
 
@@ -54,7 +54,7 @@ over-approximation of the post of the $\varepsilon$-ball may replace the ball of
 
 In ddma: relation kind `alternating_simulation`, symbolic model on the left, output match
 {class}`~ddma.core.Distance` with `norm="inf"`, precision $\varepsilon$, one-sided. The model
-is a {class}`ddma.symbolic.GridAbstraction` (cells of width $\eta$ around the lattice
+is a {class}`ddma.methods.symbolic.GridAbstraction` (cells of width $\eta$ around the lattice
 points), so {func}`ddma.reach_avoid` and {func}`ddma.safety` solve games on it; for a static
 controller (input of the cell of $x$), "x in the cell" is a feedback refinement relation
 because $\eta/2 \le \theta$ [elementary, R-0045].

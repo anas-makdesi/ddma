@@ -1,8 +1,8 @@
 # Games and omega-regular synthesis
 
 Roadmap milestone MS (specifications and controller synthesis). This page states the
-mathematics behind {mod}`ddma.games` (two-player games with Emerson-Lei winning conditions)
-and {mod}`ddma.omega_synthesis` (the product of a finite abstraction with a deterministic
+mathematics behind {mod}`ddma.synthesis.games` (two-player games with Emerson-Lei winning conditions)
+and {mod}`ddma.synthesis.omega` (the product of a finite abstraction with a deterministic
 automaton, and the controller it gives). Specifications, automata and cell labels are on the
 [Specifications](specifications.md) page; notation follows the
 [Concepts](../getting-started/concepts.md) page; full references are in `docs/references.bib`.
@@ -39,7 +39,7 @@ removes these vertices, with everything the other player can force into them, be
 vertices from which player $p$ can force the play into $T$: the least set containing $T$ and
 every vertex of $p$ with an edge into it and every vertex of the opponent with all edges into
 it (`gradel2002automata`, Ch. 2). Its complement is a *trap* for $p$: player $p$ cannot
-leave it, the opponent may. {func}`ddma.games.attractor` computes it with one counter per
+leave it, the opponent may. {func}`ddma.synthesis.games.attractor` computes it with one counter per
 vertex, in time linear in the number of edges, and returns for each of $p$'s vertices an edge
 that moves closer to $T$ (the attractor strategy).
 
@@ -50,9 +50,9 @@ $C$ of all colours of the condition, labelled with its winner (who wins when
 $\mathrm{Inf} = C$). The children of a node with set $C$ are the *maximal* subsets of $C$ whose
 winner differs from the winner of $C$, each with its own subtree. By maximality, a set
 $S \subseteq C$ contained in no child has the winner of $C$ [elementary].
-{func}`ddma.games.zielonka_tree` builds it by enumerating subsets (up to 20 colours).
+{func}`ddma.synthesis.games.zielonka_tree` builds it by enumerating subsets (up to 20 colours).
 
-**Algorithm** ({func}`ddma.games.solve_emerson_lei`; the McNaughton-Zielonka recursion over
+**Algorithm** ({func}`ddma.synthesis.games.solve_emerson_lei`; the McNaughton-Zielonka recursion over
 the Zielonka tree, `zielonka1998`). To solve a game whose colours lie in the set $C$ of a node
 won by player $s$ (opponent $o$):
 
@@ -89,7 +89,7 @@ generalized Büchi conditions.
 
 ## Product with a deterministic automaton
 
-{func}`ddma.omega_synthesis.product_game`. The abstraction has cells $q$, abstract inputs $p$
+{func}`ddma.synthesis.omega.product_game`. The abstraction has cells $q$, abstract inputs $p$
 (enabled pairs $(q, p)$) and successor cells $\delta(q, p)$; the specification is a
 deterministic automaton over $2^{\mathsf{AP}}$ whose propositions name sets of states
 ($A_a \subseteq X$, labelled on cells conservatively, [Specifications](specifications.md)) or
@@ -118,8 +118,8 @@ Spot's parity automaton on the traffic example.
 
 ## The controller and why it works
 
-{func}`ddma.omega_synthesis.synthesize_omega` returns an
-{class}`~ddma.omega_synthesis.OmegaController`: the winning controller vertices and a positional
+{func}`ddma.synthesis.omega.synthesize_omega` returns an
+{class}`~ddma.synthesis.omega.OmegaController`: the winning controller vertices and a positional
 strategy $(q, s) \mapsto p$ on them. On the concrete system it runs with the automaton state
 as memory: read the cell $q$ of $x_t$ (any cell containing it, a quantizer), apply $u_p$, update
 $s$ with the letter of $(x_t, p)$.

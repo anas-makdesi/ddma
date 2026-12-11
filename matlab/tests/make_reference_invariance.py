@@ -9,7 +9,12 @@ from pathlib import Path
 import numpy as np
 from scipy.io import savemat
 
-from ddma.invariance import embedding_envelope, max_min_cones, maximal_points, monotone_envelope
+from ddma.methods.invariance import (
+    embedding_envelope,
+    max_min_cones,
+    maximal_points,
+    monotone_envelope,
+)
 
 
 def rooms(T, u):

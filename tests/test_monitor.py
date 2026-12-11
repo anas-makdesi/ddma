@@ -12,7 +12,7 @@ from ddma import (
     PartitionedSimulatingMap,
     RectangularPartition,
 )
-from ddma.bounded_derivatives import METHODS
+from ddma.methods.bounded_derivatives import METHODS
 
 
 def noisy(rng, f, K, n, d, lo=0.0, hi=1.0):

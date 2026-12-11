@@ -5,14 +5,14 @@ oracles turned into grid abstractions (catalogue #17).
   ``reach_avoid``): the tool's box of the reachable set at the sampling time of each (cell,
   input point) of the reference's grid (the grid and input points of
   ``ddma.symbolic.flow_bound`` and ``ddma.interval_reachability.ct_mixed_monotone.reach``),
-  the grid abstraction of :func:`ddma.oracles.build_oracle_abstraction` and the reach-avoid
+  the grid abstraction of :func:`ddma.core.oracles.build_oracle_abstraction` and the reach-avoid
   fixed point. Both tools get the vector field itself (as expressions, checked against the
   entry's Python vector field), so the runs compare the reachability methods on one grid.
 
 - ``ddma.reach_tools.cora.zonotope.reach`` and ``ddma.reach_tools.juliareach.zonotope.reach``:
   the same, but a successor cell is kept only if it also meets the tool's zonotope at the
   sampling time (CORA's time-point zonotope; the zonotope enclosure of JuliaReach's Taylor
-  model), not just its box (:func:`ddma.oracles.build_oracle_abstraction` with
+  model), not just its box (:func:`ddma.core.oracles.build_oracle_abstraction` with
   ``use_sets=True``); metric ``box_transitions`` gives the count with boxes only.
 
 The tools are optional: without MATLAB + CORA or Julia + ReachabilityAnalysis.jl the runs
@@ -41,7 +41,7 @@ def _entry_system(view):
 
 
 def _applies(view):
-    from ..reach_tools import known_expression
+    from ..tools.reach import known_expression
     from ._interval_reachability import _ct_applies
 
     why = _ct_applies(view)
@@ -54,9 +54,9 @@ def _applies(view):
 
 
 def _run(view, ctx, tool, sets=False):
-    from ..oracles import build_oracle_abstraction
-    from ..reach_tools import cora_available, juliareach_available, oracle_from_system
-    from ..synthesis import reach_avoid
+    from ..core.oracles import build_oracle_abstraction
+    from ..synthesis.controllers import reach_avoid
+    from ..tools.reach import cora_available, juliareach_available, oracle_from_system
     from ._reach_methods import (
         FlowBoundController,
         _avoid_boxes,
@@ -77,7 +77,7 @@ def _run(view, ctx, tool, sets=False):
         raise NotApplicable(
             "needs MATLAB with CORA (MATLAB Engine for Python)"
             if tool == "cora"
-            else "needs Julia with ReachabilityAnalysis.jl (ddma.reach_tools.setup_juliareach)"
+            else "needs Julia with ReachabilityAnalysis.jl (ddma.tools.reach.setup_juliareach)"
         )
     X = view.sets["X"]
     kw = {} if tool == "cora" else {"constant_disturbance": True}

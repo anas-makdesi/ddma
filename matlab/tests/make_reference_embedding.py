@@ -1,5 +1,5 @@
 """Write reference_embedding.json: interval arithmetic, inclusion functions, embedding systems
-and the embedding grid abstraction (ddma.interval, ddma.embedding).
+and the embedding grid abstraction (ddma.numerics.interval, ddma.methods.embedding).
 
 Run from the repository root:  python matlab/tests/make_reference_embedding.py
 run_embedding_tests.m computes the same with ddma.Interval, ddma.natural_inclusion,
@@ -18,7 +18,7 @@ import numpy as np
 
 from ddma import RectangularPartition, safety
 from ddma.core import Box
-from ddma.embedding import (
+from ddma.methods.embedding import (
     EmbeddingSystem,
     LinearFeedbackInclusion,
     build_embedding_abstraction,
@@ -28,9 +28,9 @@ from ddma.embedding import (
     mixed_jacobian_inclusion,
     natural_inclusion,
 )
-from ddma.interval import Interval
-from ddma.jacobian_image import JacobianBoundImage
-from ddma.mixed_monotone import sign_stable_decomposition
+from ddma.methods.jacobian_image import JacobianBoundImage
+from ddma.methods.mixed_monotone import sign_stable_decomposition
+from ddma.numerics.interval import Interval
 
 ROOT = Path(__file__).resolve().parents[2]
 

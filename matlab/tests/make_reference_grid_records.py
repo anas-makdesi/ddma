@@ -25,13 +25,20 @@ import make_reference_symbolic as sy_ref  # noqa: E402
 
 from ddma import RectangularPartition  # noqa: E402
 from ddma.core import Box  # noqa: E402
-from ddma.growth_bound import LipschitzBounds, build_growth_bound_abstraction  # noqa: E402
-from ddma.jacobian_image import JacobianBoundImage, build_jacobian_bound_abstraction  # noqa: E402
-from ddma.mixed_monotone import (  # noqa: E402
+from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction  # noqa: E402
+from ddma.methods.jacobian_image import (  # noqa: E402
+    JacobianBoundImage,
+    build_jacobian_bound_abstraction,
+)
+from ddma.methods.mixed_monotone import (  # noqa: E402
     build_mixed_monotone_abstraction,
     sign_stable_decomposition,
 )
-from ddma.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix  # noqa: E402
+from ddma.methods.symbolic import (  # noqa: E402
+    LipschitzGrowthBound,
+    build_abstraction,
+    lipschitz_matrix,
+)
 
 
 def space(s):
