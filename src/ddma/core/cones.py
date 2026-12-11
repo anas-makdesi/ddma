@@ -113,17 +113,14 @@ class OrderCone:
         V = np.array(V, dtype=float)
         if V.ndim != 2:
             raise ValueError("V must be a matrix with one generator per column")
+        V = V[:, np.any(V != 0, axis=0)]  # zero columns generate nothing
         n, k = V.shape
         if k == n and np.linalg.matrix_rank(V) == n:
             return cls.simplicial(np.linalg.inv(V))
         if np.linalg.matrix_rank(V) < n:
             raise ValueError("the generators must span the space (a solid cone)")
         # pointed: no non-zero a >= 0 with Va = 0 (LP: max sum a, Va = 0, 0 <= a <= 1);
-        # zero columns generate nothing and are dropped first
         from scipy.optimize import linprog
-
-        V = V[:, np.any(V != 0, axis=0)]
-        k = V.shape[1]
 
         res = linprog(-np.ones(k), A_eq=V, b_eq=np.zeros(n), bounds=[(0, 1)] * k, method="highs")
         if res.status != 0:

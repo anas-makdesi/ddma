@@ -431,3 +431,29 @@ def test_generators_with_a_zero_column_are_pointed():
         np.array([[1, -1, 1, -1, 0], [1, 1, -1, -1, 0], [1, 1, 1, 1, 0.0]])
     )
     assert K.contains([0, 0, 1])
+
+
+def test_review_fixes_pullback_pickle_hulls_data():
+    import pickle
+
+    from ddma.core import EmptySet, FunctionMetric
+
+    f = Frame.linear(np.eye(2), [1.0, 0.0])
+    m = f.pullback(FunctionMetric(lambda a, b: np.abs(np.linalg.norm(a) - np.linalg.norm(b))))
+    assert np.isclose(m.distance(np.array([0.0, 0.0]), np.array([-2.0, 0.0])), 0.0)
+    g = pickle.loads(pickle.dumps(Frame.linear(SHEAR, [1.0, 0.0], name="M")))
+    assert g == Frame.linear(SHEAR, [1.0, 0.0]) and g.name == "M"
+    assert pickle.loads(pickle.dumps(Assumption("monotone", frame=g))).frame == g
+    L = Frame.linear([[1, 0], [0, 1], [1, 1.0]])
+    assert isinstance(FrameCell(L, Box([0, 0, 5], [1, 1, 6])).box_hull(), EmptySet)
+    grid = RectangularPartition.uniform([-1] * 3, [1] * 3, [4] * 3)
+    P = FramePartition(L, grid)
+    lo, hi = P.hull_boxes(np.arange(P.n_cells))
+    assert np.array_equal(np.isnan(lo[:, 0]), ~P.nonempty())
+    d = TransitionData(np.zeros((2, 2)), np.zeros((2, 1)), np.zeros((2, 2)))
+    with pytest.raises(ValueError):
+        Frame.linear([[1.0, 0.0]]).transform_data(d)
+    blo, bhi = Frame.linear([[1, 0], [1, 1.0]]).box_image([-np.inf, 0], [np.inf, 1])
+    assert blo[0, 0] == -np.inf and bhi[0, 1] == np.inf and not np.isnan(blo).any()
+    K = OrderCone.from_generators([[1, 0, 0], [0, 1, 0.0]])
+    assert K == OrderCone.standard(2)

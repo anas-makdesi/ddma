@@ -41,7 +41,7 @@ import numpy as np
 
 from .metrics import Metric, NormMetric, PullbackMetric, QuadraticNorm, WeightedNorm
 from .polytope import Polytope
-from .sets import Box
+from .sets import Box, EmptySet
 
 __all__ = [
     "FRAME_KINDS",
@@ -395,9 +395,24 @@ class Frame:
         self._need_affine("box_image")
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
-        c = ((lo + hi) / 2) @ self.matrix.T + self.offset
-        r = ((hi - lo) / 2) @ np.abs(self.matrix).T
-        return c - r, c + r
+        M = self.matrix
+        if np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)):
+            c = ((lo + hi) / 2) @ M.T + self.offset
+            r = ((hi - lo) / 2) @ np.abs(M).T
+            return c - r, c + r
+        # infinite bounds: sum the extreme value of each term, a zero entry adds nothing
+        with np.errstate(invalid="ignore"):
+            t1 = M[None, :, :] * lo[:, None, :]
+            t2 = M[None, :, :] * hi[:, None, :]
+        zero = (M == 0)[None, :, :]
+        tmin = np.where(zero, 0.0, np.fmin(t1, t2))
+        tmax = np.where(zero, 0.0, np.fmax(t1, t2))
+        with np.errstate(invalid="ignore"):
+            out_lo = tmin.sum(axis=2) + self.offset
+            out_hi = tmax.sum(axis=2) + self.offset
+        if np.any(np.isnan(out_lo)) or np.any(np.isnan(out_hi)):
+            raise ValueError("box image undefined: bounds of both infinite signs in one row")
+        return out_lo, out_hi
 
     def jacobian_bounds(
         self, A_lo, A_hi, *, codomain: Frame | None = None, domain: Frame | None = None
@@ -436,8 +451,9 @@ class Frame:
         bijections or liftings. For a projection the pulled-back distance is only a
         pseudometric, and a precision is meaningful only for outputs that factor through
         :math:`\\Phi` (R-0050, Sec. 4 and 9). For an affine frame the offset cancels in
-        differences, so the matrix alone is pulled back."""
-        if self.is_affine:
+        differences of a norm metric, so then the matrix alone is pulled back; any other
+        metric reads the whole map."""
+        if self.is_affine and (getattr(metric, "norm_induced", False) or not self.offset.any()):
             return PullbackMetric(metric, self.matrix)
         return PullbackMetric(metric, self.forward, injective=self.kind != "projection")
 
@@ -470,8 +486,15 @@ class Frame:
     def transform_data(self, data, input_frame: Frame | None = None):
         """The transitions in the new coordinates,
         :math:`(\\Phi(x_i), \\Psi(u_i), \\Phi(x_i^+))` (requirement 7): only the forward
-        maps are evaluated; the sampling record names this frame
+        maps are evaluated, and both frames must be bijections (as
+        :meth:`ddma.core.TransitionData.transform` requires); the sampling record names this frame
         (:meth:`ddma.core.TransitionData.transform`)."""
+        for f in (self, input_frame):
+            if f is not None and not f.bijective:
+                raise ValueError(
+                    f"data move only through bijections ({f.name!r} is a {f.kind}): "
+                    "projected data are not transitions of a system without further assumptions"
+                )
         psi = None if input_frame is None else input_frame.forward
         return data.transform(self.forward, psi, name=self.name)
 
@@ -490,6 +513,12 @@ class Frame:
             out["offset"] = self.offset.tolist()
         return out
 
+    def __reduce__(self):
+        # affine frames rebuild from their matrix (their maps are local closures)
+        if self.is_affine:
+            return (_linear_frame, (np.array(self.matrix), np.array(self.offset), self.name))
+        return super().__reduce__()
+
     def __eq__(self, other) -> bool:
         if not isinstance(other, Frame):
             return NotImplemented
@@ -505,6 +534,10 @@ class Frame:
 
     def __repr__(self) -> str:
         return f"Frame({self.name!r}, kind={self.kind!r}, {self.n_in}->{self.n_out})"
+
+
+def _linear_frame(M, b, name):
+    return Frame.linear(M, b, name=name)
 
 
 def _norm_matrix(m: Metric, n: int) -> tuple[np.ndarray, float]:
@@ -609,13 +642,15 @@ class FrameCell:
 
     def box_hull(self) -> Box:
         """The smallest box containing the cell (affine bijection: exact; otherwise the
-        frame's inverse enclosure, or the polytope's hull for a lifting)."""
+        frame's inverse enclosure, or the polytope's hull for a lifting; an
+        :class:`~ddma.core.EmptySet` for a lifted cell with no point)."""
         f = self.frame
         enc = f.inverse_enclosure(self.box.lo, self.box.hi)
         if enc is not None:
             return Box(enc[0][0], enc[1][0])
         if f.is_affine:
-            return self.as_polytope().box_hull()
+            P = self.as_polytope()
+            return EmptySet(self.dim) if P.is_empty() else P.box_hull()
         raise NotImplementedError(f"frame {f.name!r} gives no enclosure of its cells")
 
     def sample(self, rng, n: int):
@@ -699,13 +734,16 @@ class FramePartition:
 
     def hull_boxes(self, q) -> tuple[np.ndarray, np.ndarray]:
         """Corners (k, n_in) of boxes of the original space containing the cells ``q``
-        (exact hulls for invertible affine frames)."""
+        (exact hulls for invertible affine frames; rows of NaN for cells with no point)."""
         lo, hi = self.frame_boxes(q)
         enc = self.frame.inverse_enclosure(lo, hi)
         if enc is not None:
             return enc
         out = [self.cell(int(i)).box_hull() for i in np.asarray(q).reshape(-1)]
-        return np.array([b.lo for b in out]), np.array([b.hi for b in out])
+        nan = np.full(self.ndim, np.nan)
+        lo = [nan if isinstance(b, EmptySet) else b.lo for b in out]
+        hi = [nan if isinstance(b, EmptySet) else b.hi for b in out]
+        return np.array(lo).reshape(-1, self.ndim), np.array(hi).reshape(-1, self.ndim)
 
     def cells_meeting(self, S) -> np.ndarray:
         """Flat indices of cells that may meet ``S`` (a superset; sound). For an affine
