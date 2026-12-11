@@ -85,6 +85,11 @@ bounds on a box). In continuous time with bounds on a box only, that the related
 trajectories stay in the box over each period is an **uncertified** assumption, and so is the
 numerical flow error $\rho$ unless certified. The safety controller is always `new_unproven`
 (static refinement, ddma's step; the book refines by feedback composition, Sec. 11.3).
+Girard 2012 Thm. 3.6 and 4.4 give static safety and reach-avoid refinements, but only for
+relations that match labels (the same input on both sides, its Def. 2.3); the relation here
+(PGT08 Def. 3.2, Tabuada 2009 Thm. 11.12-11.26) lets the real input differ from the model's,
+so they do not apply as stated (its Remark 2.4 claims an easy extension without proof). No
+reach-avoid or temporal-logic refinement is offered ([girard2012controller](girard2012controller.md)).
 
 ## Complexity
 

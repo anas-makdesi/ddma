@@ -140,6 +140,9 @@ OK_RUNS = {
     "ddma.pwa_control.safety": 1,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,
+    # reach-avoid on switched entries with affine modes: none shipped yet
+    # (tests/test_switched_symbolic.py runs it on a test entry)
+    "ddma.switched_symbolic.reach": 0,
     "ddma.jacobian_image.reach": 3,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 3,

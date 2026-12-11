@@ -510,6 +510,11 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
 .. autofunction:: ddma.methods.switched_symbolic.affine_flow
 .. autofunction:: ddma.methods.switched_symbolic.build_switched_model
 .. autofunction:: ddma.methods.switched_symbolic.switched_safety_controller
+.. autofunction:: ddma.methods.switched_symbolic.switched_reach_controller
+.. autoclass:: ddma.methods.switched_symbolic.CommonReachController
+   :members:
+.. autoclass:: ddma.methods.switched_symbolic.DwellReachController
+   :members:
 .. autoclass:: ddma.methods.switched_symbolic.SwitchedCertificate
    :members: n_modes, common, rate, alpha_lo, alpha_hi, gamma, mu, norm, step_factor, min_dwell, max_eta, min_epsilon, levels, incremental
 .. autoclass:: ddma.methods.switched_symbolic.SwitchedSymbolicModel

@@ -1,0 +1,6 @@
+Safety, tau = 1, eps = 0.05, eta = 0.000686458: lattice points in C_eps(O_s) 169744 (printed 169744), in E_eps(O_s) 379662 (printed 383161)
+  maximal safety fixed point: C_eps 7 rounds (printed 2), 144677 winning; E_eps 17 rounds (printed 4), 347701 winning; controller guarantee published
+  lazy closed loop, 300 periods of the exact flow: related throughout True, inside O_s True, 101 switches
+Reachability, tau = 0.5, eps = 0.1, eta = 0.00068886: lattice points in C_eps(O_s) 674862 (printed 674041), in E_eps(O_s) 1508696 (printed 1520289)
+  time-optimal fixed point: C_eps 93 rounds, largest value 92 (printed 94 iterations), 646905 winning; E_eps 65 rounds, largest value 64 (printed 66), 1465147 winning; controller guarantee published
+  closed loops of the exact flow under (4.2): 60 of 60 reach O_t, 60 within the bound (4.3), 0 leave O_s; mean 13.58 steps against a mean bound of 16.02

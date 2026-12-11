@@ -1,5 +1,5 @@
 """Symbolic models of incrementally stable switched systems (Girard, Pola and Tabuada 2010,
-Thm. 4.1) in the safety task (model track).
+Thm. 4.1) in the safety and reach-avoid tasks (model track).
 
 ``ddma.switched_symbolic.safety``: for a switched entry whose modes are affine (tags
 ``switched`` and ``linear``, the modes as a finite input set), the step map of each mode of
@@ -9,6 +9,10 @@ precision ``eps`` = (narrowest side of the safe set) / ``options['eps_fraction']
 (default 5) with the largest quantisation (4.1) allows, and the maximal safety controller
 refined through the relation. The sampled entry is a discrete-time system, so the guarantee
 rests on ddma's discrete-time analogue (R-0044 page) and is ``new_unproven``.
+
+``ddma.switched_symbolic.reach``: the same model in the reach-avoid task, with the
+reach-avoid controller of Girard 2012 Thm. 4.4 (safe set X minus the avoid boxes, both
+contracted by ``eps``; ``eps`` from the narrowest side of the target).
 """
 
 from __future__ import annotations
@@ -17,10 +21,11 @@ import warnings
 
 import numpy as np
 
-from ..core import Citation
+from ..core import Box, Citation
 from ..core.sets import FiniteSet
 from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
+from ._reach_methods import _avoid_boxes
 from ._records import concrete_of
 
 MAX_N_X = 4
@@ -62,6 +67,10 @@ def _applies(b):
     why = _needs("safety", "bounded")(b)
     if why:
         return why
+    return _applies_common(b)
+
+
+def _applies_common(b):
     if "X" not in b.sets:
         return "needs a bounded state set X (the lattice domain)"
     U = b.sets.get("U")
@@ -77,6 +86,29 @@ def _applies(b):
         return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
     m = _affine_modes(b)
     return m if isinstance(m, str) else None
+
+
+def _model(view, ctx, S):
+    """Common metric by SDP and the lattice model of X with ``eps`` = narrowest side of the
+    box ``S`` / ``eps_fraction``, doubled until the lattice fits."""
+    from ..methods.switched_symbolic import build_switched_model, switched_certificate
+
+    modes = _affine_modes(view)
+    X = view.sets["X"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        c = switched_certificate([Phi for Phi, _ in modes], time="discrete")
+    sysm = view.system
+    flows = [(lambda P, u=u: _step(sysm, np.atleast_2d(P), u)) for u in view.sets["U"].points]
+    frac = float(ctx.budget.options.get("eps_fraction", 5))
+    eps = float(np.min(np.asarray(S.hi) - np.asarray(S.lo))) / frac
+    while True:
+        try:
+            return c, build_switched_model(flows, c, X, eps=eps, max_points=MAX_POINTS)
+        except ValueError as e:
+            if "lattice points" not in str(e):
+                raise
+            eps *= 2
 
 
 @register(
@@ -117,29 +149,10 @@ def _applies(b):
     ),
 )
 def _switched_safety(view, ctx):
-    from ..methods.switched_symbolic import (
-        build_switched_model,
-        switched_certificate,
-        switched_safety_controller,
-    )
+    from ..methods.switched_symbolic import switched_safety_controller
 
-    modes = _affine_modes(view)
-    X, S = view.sets["X"], view.spec.sets["safe"]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        c = switched_certificate([Phi for Phi, _ in modes], time="discrete")
-    sysm = view.system
-    flows = [(lambda P, u=u: _step(sysm, np.atleast_2d(P), u)) for u in view.sets["U"].points]
-    frac = float(ctx.budget.options.get("eps_fraction", 5))
-    eps = float(np.min(np.asarray(S.hi) - np.asarray(S.lo))) / frac
-    while True:
-        try:
-            model = build_switched_model(flows, c, X, eps=eps, max_points=MAX_POINTS)
-            break
-        except ValueError as e:
-            if "lattice points" not in str(e):
-                raise
-            eps *= 2
+    S = view.spec.sets["safe"]
+    c, model = _model(view, ctx, S)
     ctrl = switched_safety_controller(model, S)
     metrics = {
         "n_samples": model.n_points * model.n_modes,
@@ -163,6 +176,134 @@ def _switched_safety(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee),
         ctrl,
+        metrics,
+        "winning lattice points",
+        notes,
+        record=rec,
+    )
+
+
+class _ModeInputs:
+    """A switched controller with the entry's input points in place of the mode numbers
+    (``safe_input`` / batched ``safe_inputs`` / ``contains`` / ``guarantee``)."""
+
+    def __init__(self, ctrl, points):
+        self.ctrl = ctrl
+        self.points = np.asarray(points, float)
+
+    def contains(self, x):
+        """Whether each row of ``x`` is related to a winning lattice point."""
+        return self.ctrl.contains(np.atleast_2d(np.asarray(x, float)))
+
+    def safe_inputs(self, x):
+        """``(u, has)`` for all rows of ``x``: the input point of the controller's mode."""
+        m = self.ctrl.reach_input(np.atleast_2d(np.asarray(x, float)))[:, 0]
+        has = np.isfinite(m)
+        u = np.full((len(m), self.points.shape[1]), np.nan)
+        u[has] = self.points[m[has].astype(int) - 1]
+        return u, has
+
+    def safe_input(self, x):
+        """The input point of the controller's mode at ``x`` (``None``: no mode)."""
+        u, has = self.safe_inputs(np.asarray(x, float)[None])
+        return u[0] if has[0] else None
+
+    @property
+    def guarantee(self):
+        """The controller's guarantee."""
+        return self.ctrl.guarantee
+
+
+def _applies_reach(b):
+    if not {"switched", "linear"} <= set(b.tags):
+        return "needs a switched system with affine modes (tags 'switched' and 'linear')"
+    if b.spec.kind != "reach_avoid" or "target" not in b.spec.sets:
+        return "needs a reach-avoid specification with a target"
+    if not isinstance(b.spec.sets["target"], Box):
+        return "needs a box target"
+    if _avoid_boxes(b.spec.sets.get("avoid")) is None:
+        return "needs an avoid set made of boxes"
+    return _applies_common(b)
+
+
+@register(
+    "ddma.switched_symbolic.reach",
+    task="reach_avoid",
+    applies=_applies_reach,
+    sources=[
+        Citation("girard2010approximately", "Thm. 4.1, Sec. 4"),
+        Citation("girard2012controller", "Thm. 4.4, (4.2), (4.3)"),
+    ],
+    parameters={
+        "metric": "common V = ||x - x'||_P by SDP over the modes' step matrices (as "
+        "ddma.switched_symbolic.safety)",
+        "precision": "eps = narrowest side of the target / options['eps_fraction'] (default "
+        "5), doubled until the lattice has at most 2e6 points",
+        "lattice": "the largest eta of (4.1) for eps, lattice of X, nearest-point transitions",
+        "specification": "safe set X minus the avoid boxes and the target, both contracted by "
+        "eps (Girard 2012 Def. 3.4)",
+        "time": "the sampled entry (discrete-time analogue, R-0044)",
+    },
+    description="lattice symbolic model of an incrementally stable switched system "
+    "(Girard-Pola-Tabuada 2010, Thm. 4.1, discrete-time analogue), reach-avoid fixed point "
+    "on the eps-contracted specification, static controller of Girard 2012 Thm. 4.4 (modes "
+    "of a related winning point with the fewest steps to the target)",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certificate",
+                "O(30 + 8) SDPs with m LMIs of size 2 n_x (m modes)",
+                None,
+                "derived: as ddma.switched_symbolic.safety",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| m c_f): one step per lattice point and mode",
+                None,
+                "derived: nearest lattice point by rounding",
+            ),
+            ComplexityStep(
+                "synthesis",
+                "O(|L| m) per worklist pass (attractor with counters)",
+                None,
+                "derived for ddma.reach_avoid",
+            ),
+        )
+    ),
+)
+def _switched_reach(view, ctx):
+    from ..methods.switched_symbolic import switched_reach_controller
+
+    T = view.spec.sets["target"]
+    c, model = _model(view, ctx, T)
+    ctrl = switched_reach_controller(
+        model, view.sets["X"], T, _avoid_boxes(view.spec.sets.get("avoid"))
+    )
+    metrics = {
+        "n_samples": model.n_points * model.n_modes,
+        "representation_size": ctrl.n_winning,
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": model.n_modes,
+        "n_transitions": int(np.sum(model.successor >= 0)),
+        "precision_eps": model.eps,
+        "contraction_factor": c.rate,
+    }
+    finite = ctrl.value[ctrl.winning]
+    notes = (
+        f"common metric P with contraction factor {c.rate:.5g}; eps = {model.eps:.4g}, eta = "
+        f"{model.eta:.3g} ({model.n_points} lattice points); "
+        f"{ctrl.n_winning} winning points, at most {int(finite.max()) if finite.size else 0} "
+        "steps to the target from them: the certified set is the union of the P-ellipsoids of "
+        "radius alpha_lo eps around winning lattice points",
+    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view), view.sets["U"].points)
+
+    return Outcome(
+        _summary(ctrl.guarantee),
+        _ModeInputs(ctrl, view.sets["U"].points),
         metrics,
         "winning lattice points",
         notes,
