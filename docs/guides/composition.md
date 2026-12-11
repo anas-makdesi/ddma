@@ -52,8 +52,9 @@ input cells in the notation table.
 
 ### Networks
 
-Components have point dynamics $x_i^+ = f_i(x_i, u_i, w_i)$ (or vector fields), and every
-ddma system is Moore: its output is $y_i = H_i(x_i)$. Two static couplings give the inputs
+Components have point dynamics $x_i^+ = f_i(x_i, u_i, w_i)$ (or vector fields) and numeric
+inputs, and must be Moore: the output is $y_i = H_i(x_i)$ (a `LinearSystem` with
+$D \neq 0$ and a `SwitchedSystem`, whose input is a pair, are refused). Two static couplings give the inputs
 from the outputs and the external signals, the control input $u_e \in U_e$ and the
 disturbance $w_e \in W_e$ (in code `v` and `d`):
 

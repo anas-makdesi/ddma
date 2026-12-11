@@ -83,14 +83,15 @@ class ProductSet:
             out.append(Enumerable)
         return tuple(out)
 
-    def _need(self, cap, what: str):
+    def _need(self, cap, what: str, error=TypeError):
         if not has(self, cap):
-            raise TypeError(f"{what}: not every factor of this product offers it")
+            raise error(f"{what}: not every factor of this product offers it")
 
     @property
     def dim(self) -> int:
         """Dimension: the sum of the factors' dimensions (Euclidean products only)."""
-        self._need(Euclidean, "dim")
+        # AttributeError, so getattr(space, "dim", None) reads "no dimension"
+        self._need(Euclidean, "dim", AttributeError)
         return self.slices[-1].stop
 
     def factor(self, key):
@@ -141,7 +142,13 @@ class ProductSet:
     # -- the set ------------------------------------------------------------------------
     def contains(self, z):
         """Membership: every part lies in its factor (a boolean, or one per row/entry)."""
-        parts = self.split(z)
+        if self.flat:
+            parts = self.split(z)
+        else:
+            try:
+                parts = self.split(z)
+            except (TypeError, ValueError):
+                return False
         out = None
         for f, p in zip(self.factors, parts):
             if self.flat:
@@ -160,7 +167,10 @@ class ProductSet:
         n = int(n)
         parts = [f.sample(rng, n) for f in self.factors]
         if self.flat:
-            return np.hstack([np.asarray(p, dtype=float).reshape(n, -1) for p in parts])
+            dims = [s.stop - s.start for s in self.slices]
+            return np.hstack(
+                [np.asarray(p, dtype=float).reshape(n, d) for p, d in zip(parts, dims)]
+            )
         return tuple(parts)
 
     def __len__(self) -> int:

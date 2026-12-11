@@ -57,7 +57,7 @@ def test_mixed_product_uses_tuples_and_offers_only_shared_capabilities():
     P = product(M, X)
     assert not P.flat
     assert not has(P, Euclidean) and not has(P, BoxBounded) and has(P, Sampleable)
-    with pytest.raises(TypeError):
+    with pytest.raises(AttributeError):
         _ = P.dim
     assert P.contains((1, [0.5])) is True
     assert P.contains((5, [0.5])) is False
@@ -66,8 +66,9 @@ def test_mixed_product_uses_tuples_and_offers_only_shared_capabilities():
     )
     m, x = P.sample(np.random.default_rng(1), 10)
     assert np.all(M.contains(m)) and np.all(X.contains(x))
+    assert P.contains((1, [0.5], 3)) is False
     with pytest.raises(ValueError):
-        P.contains((1, [0.5], 3))
+        P.split((1, [0.5], 3))
 
 
 def test_finite_products_enumerate_in_c_order():
@@ -371,3 +372,53 @@ def test_network_keeps_disturbance_laws_and_refuses_measurement_noise():
     )
     with pytest.raises(ValueError):
         interconnect([noisy, _dt(0.5)])
+
+
+def test_review_edge_cases():
+    """Cases found by the code review of PR 129."""
+    s0, s1 = _dt(0.5), _dt(-1.0)
+    S = SwitchedSystem(modes=2, systems=(s0, s1))
+    # one control row for several states, and a 1-D per-row control when n_u = 1
+    X = np.array([[0.1], [0.2], [0.3]])
+    np.testing.assert_allclose(S.step(X, (0, np.ones((1, 1)))), 0.5 * X + 1)
+    np.testing.assert_allclose(
+        S.step(X, (np.array([0, 1, 0]), np.array([1.0, 2.0, 3.0]))),
+        [[1.05], [1.8], [3.15]],
+    )
+    with pytest.raises(TypeError, match="non-Euclidean input"):
+        interconnect([S])
+    # n_w > 0 without a disturbance set
+    bare = DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x + w,
+        state_space=Box([-1], [1]),
+        input_space=Box([-1], [1]),
+        n_w=1,
+    )
+    assert interconnect([bare]).system.n_w == 1
+    # a non-Moore component is refused with a clear message
+    ft = LinearSystem(
+        A=np.eye(1),
+        B=np.eye(1),
+        C=np.eye(1),
+        D=np.eye(1),
+        state_space=Box([-1], [1]),
+        input_space=Box([-1], [1]),
+    )
+    with pytest.raises(ValueError, match="not Moore"):
+        interconnect([ft])
+    # no dim on a mixed product: the usual "no dimension" refusal
+    with pytest.raises(ValueError, match="no dimension"):
+        DiscreteTimeSystem(
+            dynamics=lambda x, u, w: x,
+            state_space=product(Modes(2), Box([0], [1])),
+            input_space=Box([-1], [1]),
+        )
+    # empty samples, non-elements, names
+    assert product(Box([0], [1]), Box([0, 0], [1, 1])).sample(
+        np.random.default_rng(0), 0
+    ).shape == (0, 3)
+    assert product(Modes(2), Box([0], [1])).contains(3) is False
+    assert Modes(3).index(Modes(3).name(1)) == 1
+    assert Modes("on") == Modes(["on"])
+    assert (IndexSet(3) == Modes(3)) and (Modes(3) == IndexSet(3))
+    assert hash(IndexSet(3)) == hash(Modes(3))

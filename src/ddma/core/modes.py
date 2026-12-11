@@ -57,6 +57,8 @@ class Modes(IndexSet):
     """
 
     def __init__(self, modes):
+        if isinstance(modes, str):
+            modes = (modes,)
         if isinstance(modes, (int, np.integer)):
             names: tuple = ()
             n = int(modes)
@@ -73,6 +75,8 @@ class Modes(IndexSet):
     def index(self, mode) -> Any:
         """The number of a mode given by name or number (or an array of them)."""
         if isinstance(mode, str):
+            if not self.names and mode.isdigit() and int(mode) < self.n:
+                return int(mode)
             if mode not in self.names:
                 raise KeyError(f"no mode named {mode!r}")
             return self.names.index(mode)
@@ -92,10 +96,13 @@ class Modes(IndexSet):
         return self.names[i] if self.names else str(i)
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Modes) and other.n == self.n and other.names == self.names
+        if isinstance(other, Modes):
+            return other.n == self.n and other.names == self.names
+        # unnamed modes are the index set {0, ..., n-1}, in both argument orders
+        return isinstance(other, IndexSet) and not self.names and other.n == self.n
 
     def __hash__(self) -> int:
-        return hash(("Modes", self.n, self.names))
+        return hash(("IndexSet", self.n)) if not self.names else hash(("Modes", self.n, self.names))
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -136,6 +143,9 @@ class SwitchedSystem(_SignatureMixin):
     \\times W_c` when the environment chooses (on :math:`\\mathcal M` when :math:`n_w = 0`),
     else that of :math:`W_c`. Products are :class:`~ddma.core.ProductSet` in tuple layout:
     an input is a pair ``(m, u_c)``.
+
+    Not a drop-in point system: its input (or disturbance) is a pair, so kernels that pass
+    numeric rows of :math:`u` cannot use it, and :func:`~ddma.core.interconnect` refuses it.
 
     Capability: :meth:`step` in discrete time, :meth:`rhs` in continuous time
     (:meth:`discretize` gives the discrete-time switched system). :meth:`mode_system` gives
@@ -235,12 +245,17 @@ class SwitchedSystem(_SignatureMixin):
         X, M, uc, wc, single = self._split(x, u, w)
         out = np.empty((X.shape[0], self.n_x))
 
+        k = X.shape[0]
+
         def rows(a, idx, n):
             if n == 0 or a is None:
                 return None
             A = np.asarray(a, dtype=float)
             if A.ndim <= 1:
-                return A.reshape(1, n)
+                # one value for all rows, or (n = 1) one value per row
+                A = A.reshape(k, 1) if (n == 1 and A.size == k and k > 1) else A.reshape(1, n)
+            if A.shape[0] == 1:
+                return np.repeat(A, len(idx), axis=0)
             return A[idx]
 
         for j in np.unique(M):

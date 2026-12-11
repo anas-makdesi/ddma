@@ -15,9 +15,10 @@ static coupling of the internal outputs to the internal inputs, :math:`[w_1; \\d
 M [h_{21}(x_1); \\dots; h_{2N}(x_N)]`.
 
 ddma's :class:`Network` is the wiring form. Components are systems with point dynamics
-(:math:`x_i^+ = f_i(x_i, u_i, w_i)`) or vector fields; every ddma system is Moore (its output
-map is :math:`H_i(x_i)`). Two static maps (couplings) give each component's inputs from the
-component outputs :math:`y = (H_1(x_1), \\dots, H_N(x_N))` and the external signals:
+(:math:`x_i^+ = f_i(x_i, u_i, w_i)`) or vector fields, and must be Moore (output map
+:math:`H_i(x_i)`; a :class:`~ddma.core.LinearSystem` with :math:`D \\neq 0` is refused).
+Two static maps (couplings) give each component's inputs from the component outputs
+:math:`y = (H_1(x_1), \\dots, H_N(x_N))` and the external signals:
 
 .. math::
 
@@ -316,9 +317,20 @@ def interconnect(
         raise TypeError("every component needs a Euclidean state set")
 
     # sizes of the component outputs, and of the signals the couplings read
+    for c, nm in zip(comps, names):
+        if _dim(c.input_space) is None:
+            raise TypeError(
+                f"component {nm!r} has a non-Euclidean input set (e.g. a switched system whose "
+                "input is (mode, u_c)): it cannot be wired by numeric couplings"
+            )
     y_dims = []
-    for c in comps:
-        y0 = np.asarray(c.output(np.zeros((1, int(c.n_x)))), dtype=float)
+    for c, nm in zip(comps, names):
+        try:
+            y0 = np.asarray(c.output(np.zeros((1, int(c.n_x)))), dtype=float)
+        except TypeError as err:
+            raise ValueError(
+                f"component {nm!r} is not Moore (its output needs the input): {err}"
+            ) from err
         y_dims.append(int(y0.reshape(1, -1).shape[1]))
     n_y = sum(n_x) if reads == "state" else sum(y_dims)
 
@@ -356,7 +368,11 @@ def interconnect(
     if V is None:
         V = Box(np.zeros(0), np.zeros(0))
     if D is not None and not isinstance(D, Uncertainty):
-        laws = [c.disturbance.distribution for c, k in zip(comps, n_w) if k]
+        laws = [
+            None if c.disturbance is None else c.disturbance.distribution
+            for c, k in zip(comps, n_w)
+            if k
+        ]
         law = None
         if disturbance_coupling is None and laws and all(x is not None for x in laws):
             law = _ProductLaw(tuple(laws), tuple(k for k in n_w if k))
