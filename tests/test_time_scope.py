@@ -12,8 +12,6 @@ from ddma.catalogue import GuaranteeSummary
 from ddma.comparison import _core as harness
 from ddma.comparison._store import _state_from_json
 from ddma.core import (
-    LINK_SCHEMES,
-    TIME_SCOPES,
     Abstraction,
     Box,
     Citation,
@@ -26,9 +24,11 @@ from ddma.core import (
     SampledFrom,
     StaticMap,
     TimeScope,
+    link_schemes,
     register_link_scheme,
     register_time_scope,
     time_scope,
+    time_scopes,
 )
 from ddma.core import timedomain as td
 
@@ -47,7 +47,7 @@ def _ct_system():
 
 
 def test_sampled_from_checks_its_fields():
-    assert set(LINK_SCHEMES) >= {"exact", "numerical", "approximation"}
+    assert set(link_schemes()) >= {"exact", "numerical", "approximation"}
     assert SampledFrom("exact").at_instants
     assert SampledFrom("numerical").at_instants
     assert not SampledFrom("approximation").at_instants
@@ -79,7 +79,7 @@ def test_registries_are_open():
             register_time_scope(name, "again")
     finally:
         td._SCOPES.pop(name)
-    assert "sampling_instants" in TIME_SCOPES
+    assert "sampling_instants" in time_scopes()
     with pytest.raises(ValueError):
         TimeScope("sometimes")
 

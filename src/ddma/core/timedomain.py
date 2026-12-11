@@ -20,10 +20,10 @@ __all__ = [
     "TimeDomain",
     "DiscreteTime",
     "SampledFrom",
-    "LINK_SCHEMES",
+    "link_schemes",
     "register_link_scheme",
     "TimeScope",
-    "TIME_SCOPES",
+    "time_scopes",
     "register_time_scope",
     "time_scope",
     "ContinuousTime",
@@ -68,10 +68,12 @@ _SCHEMES: dict[str, tuple[bool, str]] = {
     ),
 }
 
-#: registered sampling schemes: name -> (whether a guarantee on the discrete-time system
-#: speaks about the continuous-time system at the sampling instants, description); read-only
-#: view, extend with :func:`register_link_scheme`
-LINK_SCHEMES: Mapping[str, tuple[bool, str]] = MappingProxyType(_SCHEMES)
+
+def link_schemes() -> Mapping[str, tuple[bool, str]]:
+    """The registered sampling-link schemes (read-only view): name -> (whether a guarantee
+    on the discrete-time system speaks about the continuous-time system at the sampling
+    instants, description). Extend with :func:`register_link_scheme`."""
+    return MappingProxyType(_SCHEMES)
 
 
 def register_link_scheme(
@@ -90,7 +92,7 @@ def register_link_scheme(
 class SampledFrom:
     """How a discrete-time system was made from a continuous-time one (the sampling link).
 
-    - ``scheme``: a key of :data:`LINK_SCHEMES`: ``"exact"`` (the step is the flow over
+    - ``scheme``: a key of :func:`link_schemes`: ``"exact"`` (the step is the flow over
       one period, the time-:math:`\\tau` sampled system of Reissig et al. 2017, Def. VIII.1),
       ``"numerical"`` (an integrator approximates that flow, error not bounded) or
       ``"approximation"`` (a discretisation such as one Euler step, taken as the system).
@@ -234,9 +236,12 @@ _SCOPES: dict[str, str] = {
     "none": "no time (a static map)",
 }
 
-#: registered time scopes: name -> what a guarantee with that scope covers; read-only view,
-#: extend with :func:`register_time_scope` (hybrid time, event-triggered sampling, ...)
-TIME_SCOPES: Mapping[str, str] = MappingProxyType(_SCOPES)
+
+def time_scopes() -> Mapping[str, str]:
+    """The registered time scopes (read-only view): name -> what a guarantee with that
+    scope covers. Extend with :func:`register_time_scope` (hybrid time, event-triggered
+    sampling, ...)."""
+    return MappingProxyType(_SCOPES)
 
 
 def register_time_scope(name: str, description: str, *, replace_existing: bool = False) -> str:
@@ -251,7 +256,7 @@ def register_time_scope(name: str, description: str, *, replace_existing: bool =
 class TimeScope:
     """Where in time a guarantee holds.
 
-    - ``kind``: a key of :data:`TIME_SCOPES`: ``"all_times"`` (continuous time),
+    - ``kind``: a key of :func:`time_scopes`: ``"all_times"`` (continuous time),
       ``"sampling_instants"`` (a sampled continuous-time system: the claim holds for the
       continuous-time system at :math:`t = k\\tau` only), ``"steps"`` (discrete time by
       nature, or a discretisation taken as the system), ``"none"`` (static map).

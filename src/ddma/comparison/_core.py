@@ -398,7 +398,7 @@ def _simulator(benchmark, rng):
 #: discrete-time system (:func:`register_sampler`); entries without one use
 #: ``system.discretize(tau)``.
 _SAMPLERS: dict[str, Callable[[Any, float], Any]] = {}
-#: the sampling scheme of each registered sampler (:data:`ddma.core.LINK_SCHEMES`)
+#: the sampling scheme of each registered sampler (:func:`ddma.core.link_schemes`)
 _SAMPLER_SCHEMES: dict[str, str] = {}
 
 
@@ -409,13 +409,13 @@ def register_sampler(
     ``make(system, tau)`` returns a discrete-time system with period ``tau``. For entries
     whose vector field defeats the default (classical Runge-Kutta steps with input and
     disturbance held constant, :meth:`ddma.core.ContinuousTimeSystem.discretize`), e.g. a
-    right-hand side that jumps. ``scheme`` (a key of :data:`ddma.core.LINK_SCHEMES`)
+    right-hand side that jumps. ``scheme`` (a key of :func:`ddma.core.link_schemes`)
     says how the step relates to the flow: ``"exact"`` (closed form) or ``"numerical"``
     (an integrator); it is recorded on the sampled system's time domain when the sampler
     does not record one itself."""
-    from ..core import LINK_SCHEMES
+    from ..core import link_schemes
 
-    if scheme not in LINK_SCHEMES:
+    if scheme not in link_schemes():
         raise ValueError(f"unknown sampling scheme {scheme!r}")
     _SAMPLERS[benchmark_id] = make
     _SAMPLER_SCHEMES[benchmark_id] = scheme

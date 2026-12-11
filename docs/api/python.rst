@@ -687,10 +687,8 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autofunction:: ddma.core.time_scope
 .. autofunction:: ddma.core.register_link_scheme
 .. autofunction:: ddma.core.register_time_scope
-.. autodata:: ddma.core.LINK_SCHEMES
-   :no-value:
-.. autodata:: ddma.core.TIME_SCOPES
-   :no-value:
+.. autofunction:: ddma.core.link_schemes
+.. autofunction:: ddma.core.time_scopes
 
 Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
