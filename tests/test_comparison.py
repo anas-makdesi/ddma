@@ -256,6 +256,8 @@ PENDING_RECORDS = frozenset(
         "ddma.multilayer.lazy_reach",
         "ddma.lazy_monotone.safety",
         "ddma.pwa_control.safety",
+        # Zamani-Arcak 2018: the sampled projection step has no record yet
+        "ddma.compositional.aggregation.reach",
         # control through a reduced model, hierarchical control, full-plant grid
         "ddma.reduced_control.bt.k2",
         "ddma.reduced_control.bt.k3",

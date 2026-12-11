@@ -15,16 +15,20 @@ def concrete_of(view, box=None):
     (the builder's default, an unknown system on its own sets, is then the concrete
     side: those methods do not see the system).
 
-    ``box`` may reach past the entry's state set: grids with cells centred on the ends of
-    each axis (``grid="centred"``, as Reissig et al. 2017, Sec. IX-A) enable pairs on the
-    union of their cells. The record's concrete side is then the entry's dynamics on that
-    larger box (:func:`ddma.core.restrict` with ``allow_larger=True``), which is what the
-    method's relation is about; the entries' sampled dynamics are defined there."""
+    ``box`` may reach past the entry's state set (the forward-complete model on a centred
+    grid enables pairs on the union of its cells). The record's concrete side is then the
+    entry's dynamics extended to that box (:func:`ddma.core.restrict` with
+    ``allow_larger=True``): that is the system the method's relation is about, and it
+    holds only if the method's bounds (flow, growth or Jacobian bounds, stated on the
+    entry's sets) also hold on the larger box; the record does not check this."""
     if getattr(view, "access", "data") != "model":
         return None
     system = view.system
     if box is not None:
-        system = restrict(system, Box(box.lo, box.hi), allow_larger=True)
+        try:
+            system = restrict(system, Box(box.lo, box.hi))
+        except ValueError:
+            system = restrict(system, Box(box.lo, box.hi), allow_larger=True)
     return system
 
 

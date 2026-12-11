@@ -389,7 +389,7 @@ def _register_bt(order: int, bound_kind: str):
         ),
     )  # fmt: skip
     def run(view, ctx):
-        from ..reduction import balanced_truncation, error_range, peak_error_bound
+        from ..reduction import BoxImage, balanced_truncation, error_range, peak_error_bound
 
         s = view.system
         X0, U = view.sets["X0"], view.sets["U"]
@@ -427,9 +427,13 @@ def _register_bt(order: int, bound_kind: str):
             info = {"epsilon": peak}
             note = "largest error on the horizon = " + ", ".join(f"{v:.3g}" for v in peak)
             extra = {}
-            # no relation over all times: the record holds the per-step error range only
+            # no relation over all times: the record holds the per-step error range only,
+            # for the pairs (x0, W^T x0), x0 in X0, under the same input in U (as the
+            # peak branch's record, ddma.reduction.BalancedTruncation.as_abstraction)
             record = Abstraction(
-                concrete, bt.reduced, None, deps,
+                replace(concrete, input_space=U),
+                replace(r, input_space=U, initial=BoxImage(bt.W.T.copy(), X0)),
+                None, deps,
                 CoreMethod(f"ddma.reduction.balanced_truncation.k{order}.horizon",
                            tuple(deps[0].sources), {"order": order, "horizon": N}),
             )  # fmt: skip

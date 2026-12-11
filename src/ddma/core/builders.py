@@ -363,7 +363,13 @@ def restrict(system, state_space, *, allow_larger: bool = False):
     the new set; an identity output keeps the new state space as output space. Returns
     ``system`` itself when the sets are the same. Raises ValueError when ``state_space`` is
     not inside the system's state space (checked on box bounds: both sets need ``lo`` and
-    ``hi``), and TypeError for records that are not dataclasses."""
+    ``hi``), and TypeError for records that are not dataclasses.
+
+    ``allow_larger=True`` accepts a set that is not inside the state space: the result is
+    then an extension, not a restriction (the same dynamics on that set), which is the
+    caller's claim that the dynamics, and whatever bounds a method uses on them, hold
+    there. A start set that only partly meets the new set becomes the whole new set (a
+    feedback refinement ignores start sets; other uses should pass their own)."""
     import dataclasses
 
     import numpy as np
