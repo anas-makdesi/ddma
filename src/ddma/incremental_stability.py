@@ -212,7 +212,7 @@ def _alphas(P, distance):
     return lo, hi
 
 
-def _gain(P, Vu, distance="2"):
+def _gain(P, Vu, distance):
     """Input gain :math:`s = \\max_v \\max_{\\|e\\| \\le 1} \\|P^{1/2} J_{u,v} e\\|_2`, the input
     distance :math:`\\|e\\|` Euclidean (spectral norm) or the maximum norm (largest over the
     cube's vertices; above 16 inputs :math:`\\sqrt m` times the spectral norm) [elementary]."""
@@ -250,7 +250,8 @@ class IncrementalCertificate:
       (Euclidean, as in `tabuada2009verification` Ch. 10-11).
 
     ``rate`` and ``input_gain`` are recomputed from ``P`` by eigenvalues and singular values
-    at every vertex, whatever produced ``P``.
+    at every vertex (the maximum-norm input gain over the unit cube's vertices too), whatever
+    produced ``P``.
     """
 
     P: np.ndarray
@@ -269,9 +270,10 @@ class IncrementalCertificate:
 
     @property
     def alpha_lo(self) -> float:
-        """:math:`\\underline\\alpha`, the largest with :math:`\\underline\\alpha\\|e\\| \\le
-        \\|e\\|_P` in the state distance: :math:`\\sqrt{\\lambda_{\\min}(P)}` (Euclidean),
-        :math:`\\min_i (P^{-1})_{ii}^{-1/2}` (maximum norm, a lower bound) [elementary]."""
+        """:math:`\\underline\\alpha`, a constant with :math:`\\underline\\alpha\\|e\\| \\le
+        \\|e\\|_P` in the state distance (the largest one for the Euclidean norm):
+        :math:`\\sqrt{\\lambda_{\\min}(P)}` (Euclidean), :math:`\\min_i (P^{-1})_{ii}^{-1/2}`
+        (maximum norm, a valid but possibly conservative constant) [elementary]."""
         return _alphas(self.P, self.distance)[0]
 
     @property
@@ -514,7 +516,7 @@ def _in_norm(c) -> str:
     return " (maximum norm)" if c.distance == "inf" else " (Euclidean norm)"
 
 
-def _lattice_h(eta_l, n, distance="2"):
+def _lattice_h(eta_l, n, distance):
     """Spacing of the cubic lattice whose nearest point is within :math:`\\eta` of any
     point: :math:`2\\eta / \\sqrt n` (Euclidean, `tabuada2009verification` Sec. 10.1),
     :math:`2\\eta` (maximum norm, `pola2008approximately` (4.3))."""
@@ -648,7 +650,8 @@ class SymbolicModel:
                 "certificate",
                 f"V = ||x - x'||_P with {'contraction factor' if c.time == 'discrete' else 'rate'}"
                 f" {c.rate:.6g} and input gain {c.input_gain:.6g} at all {c.n_vertices} "
-                "vertices (eigenvalues / singular values)",
+                "vertices (eigenvalues / singular values"
+                + ("; input gain over the unit cube's vertices)" if c.distance == "inf" else ")"),
                 parameters={"method": c.method},
             ),
             Assumption(
