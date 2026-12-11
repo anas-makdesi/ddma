@@ -430,6 +430,30 @@ class Context:
             self._cache[size] = arrays
         return tuple(a[:n] for a in self._cache[size])
 
+    @property
+    def sampling(self):
+        """How :meth:`data` draws (a :class:`ddma.core.Sampling`), without drawing: i.i.d.
+        points with the entry's data law, or None when the entry produces no data (then
+        :meth:`data` raises the reason)."""
+        if not hasattr(self, "_sampling"):
+            try:
+                rec = self.benchmark.data_sampling()
+                rec = rec.replace(note="; ".join(filter(None, (
+                    rec.note, "one shared draw; a smaller n takes its first rows")))
+                )  # fmt: skip
+            except Exception:  # the entry draws no data; ctx.data() reports why
+                rec = None
+            self._sampling = rec
+        return self._sampling
+
+    def transitions(self, n: int | None = None):
+        """:meth:`data` as a :class:`ddma.core.TransitionData` with its :attr:`sampling`
+        record (the same arrays)."""
+        from ..core.data import TransitionData
+
+        X, U, Xn = self.data(n)
+        return TransitionData(X, U, Xn, sampling=self.sampling)
+
     def rng(self, purpose: str) -> np.random.Generator:
         """A generator seeded by ``budget.seed`` and ``purpose`` (same for every method)."""
         return np.random.default_rng([self.budget.seed, *map(ord, purpose)])
@@ -624,6 +648,8 @@ class MethodContext:
     without the seed, and random streams of its own.
 
     - :meth:`data`: as :meth:`Context.data` (the same draw for every method);
+      :meth:`transitions` and :attr:`sampling`: the same draw as a record, and how it was
+      drawn;
     - ``budget``: the run's :class:`Budget` with ``seed=None`` (the seed also fixes the
       test points);
     - :meth:`rng`: as :meth:`Context.rng`, but the purposes of the tasks' test points
@@ -644,6 +670,16 @@ class MethodContext:
     def data(self, n: int | None = None):
         """``(X, U, Xnext)``: see :meth:`Context.data`."""
         return self._ctx.data(n)
+
+    def transitions(self, n: int | None = None):
+        """The same data as a :class:`ddma.core.TransitionData` with the record of how they
+        were drawn (:meth:`Context.transitions`)."""
+        return self._ctx.transitions(n)
+
+    @property
+    def sampling(self):
+        """How the shared data are drawn (:attr:`Context.sampling`)."""
+        return self._ctx.sampling
 
     def rng(self, purpose: str) -> np.random.Generator:
         """A generator for ``purpose``, the same for every method; the purposes of the test
@@ -775,6 +811,11 @@ class Method:
     - ``version``: version of the method's behaviour (default ``"1"``); part of the key
       of stored runs (:class:`~ddma.comparison.ResultStore`), so raise it whenever a
       change can change the method's results, else stored runs are reused.
+    - ``data_needs``: what the method needs of the shared data (a
+      :class:`ddma.core.DataNeeds`, e.g. :data:`ddma.core.INDEPENDENT_DRAWS` for a
+      confidence level over the draw); checked against :attr:`Context.sampling` before
+      the method runs, and the run is not applicable when they are not met. None: the
+      method states no need (it uses no shared data, or any true transitions will do).
     """
 
     name: str
@@ -787,6 +828,7 @@ class Method:
     access: str = "data"
     complexity: Complexity | None = None
     version: str = "1"
+    data_needs: Any = None
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1061,7 @@ def register(
     access: str = "data",
     complexity: Complexity | None = None,
     version: str = "1",
+    data_needs: Any = None,
 ):
     """Decorator that registers ``run(view, context) -> Outcome`` as a method.
 
@@ -1035,6 +1078,7 @@ def register(
     :class:`Complexity`, each step cited (or marked derived), shown with the scores.
     ``version``: raise it whenever a change can change the method's results; stored runs
     (:class:`~ddma.comparison.ResultStore`) of another version are not reused.
+    ``data_needs``: what the method needs of the shared data (:attr:`Method.data_needs`).
 
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
@@ -1072,6 +1116,7 @@ def register(
             access=access,
             complexity=complexity,
             version=str(version),
+            data_needs=data_needs,
         )
         return run
 
@@ -1231,6 +1276,11 @@ def _not_applicable(method: Method, context: Context) -> str | None:
         if reason is None:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
+            if reason is None and method.data_needs is not None and context.sampling:
+                # entries without a data record fail in ctx.data() as before
+                unmet = method.data_needs.check_sampling(context.sampling)
+                if unmet:
+                    reason = f"data: {'; '.join(unmet)}"
     except Exception:
         return None
     return reason
@@ -1272,6 +1322,11 @@ def _run_method_body(method: Method, context: Context, raise_errors: bool):
         else:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
+            if reason is None and method.data_needs is not None and context.sampling:
+                # entries without a data record fail in ctx.data() as before
+                unmet = method.data_needs.check_sampling(context.sampling)
+                if unmet:
+                    reason = f"data: {'; '.join(unmet)}"
         if reason is not None:
             return Run(**base, status="not_applicable", message=reason, budget=budget), None
         t0 = time.perf_counter()

@@ -29,7 +29,7 @@ import dataclasses
 
 import numpy as np
 
-from ..core import Citation, Guarantee, ModelContainment
+from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
 from ._builtin import CellSet, _summary
 from ._core import NotApplicable, Outcome, register
 from ._knowledge import knowledge
@@ -358,6 +358,7 @@ def _register(suffix, spec):
 
     @register(
         f"{PREFIX}.{suffix}.reach",
+        data_needs=INDEPENDENT_DRAWS,
         task="reach_avoid",
         applies=_applies(needs),
         sources=[*sources, Citation(THESIS, "Ch. 3, approach 4"), FRR_SOURCE, REACH_SOURCE],

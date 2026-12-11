@@ -42,6 +42,19 @@ from .timedomain import StaticMap
 __all__ = ["SetValuedMap", "UnknownMap", "ModelMap"]
 
 
+def _pairs_record(m, domain):
+    """The :class:`~ddma.core.Sampling` of :meth:`SetValuedMap.sample_pairs`."""
+    from .sampling import Sampling, SetLaw
+    from .statespace import _data_disturbance
+
+    return Sampling(
+        "iid",
+        laws={"z": SetLaw(domain)},
+        disturbance=_data_disturbance(m),
+        source=f"{getattr(m, 'name', '') or type(m).__name__}.sample_pairs",
+    )
+
+
 @dataclass(frozen=True, eq=False)
 class SetValuedMap:
     """:math:`F(z) = \\{f(z, w) : w \\in W\\}` on a domain :math:`Z` (roadmap M1.5).
@@ -132,14 +145,17 @@ class SetValuedMap:
 
         :math:`z_i` is drawn from ``domain`` (default :math:`Z`), then :math:`w_i` from its
         law, or uniformly on its support when no law is given (as for
-        :meth:`ddma.core.DiscreteTimeSystem.sample_transitions`).
+        :meth:`ddma.core.DiscreteTimeSystem.sample_transitions`). The record's sampling is
+        ``"iid"`` with the law of the domain's own ``sample``.
         """
         from .data import TransitionData
 
         n = int(n)
-        Z = _sample_set(self.domain if domain is None else domain, rng, n, "the domain")
+        D = self.domain if domain is None else domain
+        Z = _sample_set(D, rng, n, "the domain")
         W = _sample_uncertainty(self.disturbance, rng, n, self.n_w)
-        return TransitionData(np.zeros((n, 0)), Z, self.evaluate(Z, W))
+        sampling = _pairs_record(self, D)
+        return TransitionData(np.zeros((n, 0)), Z, self.evaluate(Z, W), sampling=sampling)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

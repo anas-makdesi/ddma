@@ -27,7 +27,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
+from ..core import (
+    INDEPENDENT_DRAWS,
+    Box,
+    Citation,
+    Guarantee,
+    RelationHolds,
+    SpecificationSatisfied,
+)
 from ._builtin import CellSet, _summary
 from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
 from ._knowledge import knowledge
@@ -709,6 +716,7 @@ def _bd_reach(view, ctx):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated.reach",
+    data_needs=INDEPENDENT_DRAWS,
     task="reach_avoid",
     applies=_needs_reach(),
     sources=[

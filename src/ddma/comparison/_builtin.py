@@ -9,7 +9,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import NoRecord, is_discrete_time, is_static_map
+from ..core import (
+    ANY_TRUE_TRANSITIONS,
+    INDEPENDENT_DRAWS,
+    NoRecord,
+    is_discrete_time,
+    is_static_map,
+)
 from ._core import (
     Citation,
     Complexity,
@@ -455,6 +461,7 @@ def _summary(guarantee) -> GuaranteeSummary:
 
 @register(
     "ddma.minimal_simulating_map",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.minimal_simulating_map"],
     task="model",
     applies=_needs("map", "signs"),
@@ -482,6 +489,7 @@ def _msm(b, ctx):
 
 @register(
     "ddma.partitioned_simulating_map",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.partitioned_simulating_map"],
     task="model",
     applies=_needs("map", "signs"),
@@ -527,6 +535,7 @@ _APPROACHES = {
 def _register_bdm(method, number, location):
     @register(
         f"ddma.bounded_derivatives.{method}",
+        data_needs=ANY_TRUE_TRANSITIONS,
         complexity=COMPLEXITY[f"ddma.bounded_derivatives.{method}"],
         task="model",
         applies=_needs("map", "jacobian"),
@@ -567,6 +576,7 @@ for _method, (_number, _loc) in _APPROACHES.items():
 
 @register(
     "ddma.growth_map",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.growth_map"],
     task="model",
     applies=_needs("map", "jacobian"),
@@ -814,6 +824,7 @@ def _symbolic(b, ctx, model_fn):
 
 @register(
     "ddma.symbolic.monotone",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.monotone"],
     task="invariant_set",
     applies=_needs("safety", "signs", "grid"),
@@ -837,6 +848,7 @@ def _sym_monotone(b, ctx):
 
 @register(
     "ddma.symbolic.bounded_derivatives",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives"],
     task="invariant_set",
     applies=_needs("safety", "jacobian", "grid"),
@@ -999,6 +1011,7 @@ def _needs_scipy(b):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated",
+    data_needs=INDEPENDENT_DRAWS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives.estimated"],
     task="invariant_set",
     applies=_needs_scipy,
@@ -1063,6 +1076,7 @@ def _sym_bdm_est(b, ctx):
 
 @register(
     "ddma.monotone_envelope",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.monotone_envelope"],
     task="invariant_set",
     applies=_needs("safety", "signs", "lower_closed"),
@@ -1111,6 +1125,7 @@ def _envelope_applies(b):
 
 @register(
     "ddma.embedding_envelope",
+    data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",
     applies=_envelope_applies,

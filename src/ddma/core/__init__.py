@@ -8,7 +8,8 @@ to refute a claimed relation by sampling (M1.1b). The model contract (M1.2,
 :mod:`ddma.core.dynamics`) lets any set-valued model reach the symbolic abstraction, and the
 partition protocol (M1.3, :mod:`ddma.core.partitions`) lets it take a finite input set, and
 :class:`TransitionData` (M1.4, :mod:`ddma.core.data`) holds the transitions methods learn
-from. The state-space classes (M1.5, :mod:`ddma.core.statespace`) are systems known from a
+from, and :class:`Sampling` (core change 9, :mod:`ddma.core.sampling`) how they were drawn.
+The state-space classes (M1.5, :mod:`ddma.core.statespace`) are systems known from a
 model: they produce data and are abstracted by the same code. Today's grid pipeline is the
 first instance:
 :meth:`ddma.SymbolicAbstraction.as_abstraction` gives the chain :math:`T_{symb} \\preceq_{AS}
@@ -117,6 +118,20 @@ from .relations import (
     registered_transfers,
     relation_kind,
     relation_kinds,
+)
+from .sampling import (
+    ANY_TRUE_TRANSITIONS,
+    INDEPENDENT_DRAWS,
+    DataNeeds,
+    ImageLaw,
+    ProductLaw,
+    Sampling,
+    SamplingScheme,
+    SetLaw,
+    UnknownConstants,
+    register_sampling_scheme,
+    require,
+    sampling_schemes,
 )
 from .sets import (
     Box,
@@ -276,6 +291,18 @@ __all__ = [
     "StaticMap",
     "System",
     "TransitionData",
+    "Sampling",
+    "SamplingScheme",
+    "register_sampling_scheme",
+    "sampling_schemes",
+    "SetLaw",
+    "ProductLaw",
+    "ImageLaw",
+    "UnknownConstants",
+    "DataNeeds",
+    "ANY_TRUE_TRANSITIONS",
+    "INDEPENDENT_DRAWS",
+    "require",
     "Uncertainty",
     "UnionSet",
     "MeetsBoxes",

@@ -115,6 +115,33 @@ def _sample_uncertainty(unc, rng, n: int, n_w: int) -> np.ndarray:
     return _sample_set(unc.support, rng, n, "the disturbance").reshape(n, n_w)
 
 
+def _data_disturbance(system):
+    """How :func:`_sample_uncertainty` draws :math:`w` for data, as an Uncertainty."""
+    from .sampling import SetLaw
+    from .timedomain import Uncertainty
+
+    d = getattr(system, "disturbance", None)
+    if d is None or int(getattr(system, "n_w", 0) or 0) == 0:
+        return None
+    if d.distribution is not None:
+        return d
+    return Uncertainty(d.support, SetLaw(d.support))
+
+
+def _iid_record(system, states, inputs):
+    """The :class:`~ddma.core.Sampling` of :meth:`DiscreteTimeSystem.sample_transitions`:
+    i.i.d. points, :math:`x` and :math:`u` drawn independently from their sets."""
+    from .sampling import ProductLaw, Sampling, SetLaw
+
+    return Sampling(
+        "iid",
+        laws={"z": ProductLaw((SetLaw(states), SetLaw(inputs)))},
+        disturbance=_data_disturbance(system),
+        period=getattr(system.time, "period", None),
+        source=f"{system.name or type(system).__name__}.sample_transitions",
+    )
+
+
 def _n_w_of(disturbance, n_w):
     if n_w is not None:
         return int(n_w)
@@ -251,8 +278,10 @@ class DiscreteTimeSystem(_PointSystem):
         inputs from ``inputs`` (default the input space), in that order, then the
         disturbance from its law, or uniformly on its support when no law is given (a
         choice of ddma, as in the benchmark records; a worst-case guarantee does not depend
-        on it). Raises NotImplementedError when the system has measurement noise: noisy
-        outputs arrive with roadmap M4.1.
+        on it). The record's sampling (:class:`~ddma.core.Sampling`) is ``"iid"`` with
+        the product law of the two sets' own ``sample`` and the disturbance's law. Raises
+        NotImplementedError when the system has measurement noise: noisy outputs arrive
+        with roadmap M4.1.
         """
         from .data import TransitionData
 
@@ -261,10 +290,60 @@ class DiscreteTimeSystem(_PointSystem):
                 "sample_transitions does not yet measure noisy outputs (roadmap M4.1)"
             )
         n = int(n)
-        X = _sample_set(self.state_space if states is None else states, rng, n, "the states")
-        U = _sample_set(self.input_space if inputs is None else inputs, rng, n, "the inputs")
+        Xs = self.state_space if states is None else states
+        Us = self.input_space if inputs is None else inputs
+        X = _sample_set(Xs, rng, n, "the states")
+        U = _sample_set(Us, rng, n, "the inputs")
         W = _sample_uncertainty(self.disturbance, rng, n, self.n_w)
-        return TransitionData(X, U, self.step(X, U, W))
+        return TransitionData(X, U, self.step(X, U, W), sampling=_iid_record(self, Xs, Us))
+
+    def sample_trajectories(self, rng, runs: int, length: int, *, initial=None, inputs=None):
+        """``runs`` runs of ``length`` steps as trajectory data
+        (:meth:`ddma.core.TransitionData.from_trajectories`, scheme ``"trajectory"``).
+
+        Each run starts in a state drawn from ``initial`` (default the initial set
+        :math:`X_0`), takes inputs drawn independently at every step from ``inputs``
+        (default the input space) and a disturbance drawn as in
+        :meth:`sample_transitions`. Runs are not stopped when they leave the state space
+        (the data are true transitions wherever they go). Consecutive rows of a run are not
+        independent: estimates with a confidence level refuse such data
+        (:data:`ddma.core.INDEPENDENT_DRAWS`); worst-case models accept them (ADHS 2024,
+        Sec. 2). Raises NotImplementedError with measurement noise, as
+        :meth:`sample_transitions`.
+        """
+        from .data import TransitionData
+        from .sampling import Sampling, SetLaw
+
+        if self.measurement_noise is not None:
+            raise NotImplementedError(
+                "sample_trajectories does not yet measure noisy outputs (roadmap M4.1)"
+            )
+        runs, length = int(runs), int(length)
+        if runs < 1 or length < 1:
+            raise ValueError("give at least one run of at least one step")
+        X0 = self.initial if initial is None else initial
+        X0 = self.state_space if X0 is None else X0
+        Us = self.input_space if inputs is None else inputs
+        x = _sample_set(X0, rng, runs, "the initial states")
+        trajs = [np.empty((length + 1, self.n_x)) for _ in range(runs)]
+        us = [np.empty((length, self.n_u)) for _ in range(runs)]
+        for r in range(runs):
+            trajs[r][0] = x[r]
+        for k in range(length):
+            U = _sample_set(Us, rng, runs, "the inputs")
+            W = _sample_uncertainty(self.disturbance, rng, runs, self.n_w)
+            x = self.step(x, U, W)
+            for r in range(runs):
+                us[r][k] = U[r]
+                trajs[r][k + 1] = x[r]
+        sampling = Sampling(
+            "trajectory",
+            laws={"x0": SetLaw(X0), "u": SetLaw(Us)},
+            disturbance=_data_disturbance(self),
+            period=getattr(self.time, "period", None),
+            source=f"{self.name or type(self).__name__}.sample_trajectories",
+        )
+        return TransitionData.from_trajectories(zip(trajs, us), sampling=sampling)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

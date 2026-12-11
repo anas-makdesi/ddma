@@ -626,8 +626,32 @@ Sets, time and uncertainty:
    :members:
 .. autofunction:: ddma.core.product
 .. autoclass:: ddma.core.TransitionData
-   :members: arrays, regression, from_regression, select, concatenate, to_dict, from_dict
+   :members: arrays, regression, from_regression, select, with_sampling, concatenate,
+      from_trajectories, runs, extend, since, transform, to_dict, from_dict
 .. autofunction:: ddma.core.as_transition_arrays
+
+How the data were drawn (core change 9; see :doc:`../guides/data`):
+
+.. automodule:: ddma.core.sampling
+.. autoclass:: ddma.core.Sampling
+   :members:
+.. autoclass:: ddma.core.SamplingScheme
+.. autofunction:: ddma.core.register_sampling_scheme
+.. autofunction:: ddma.core.sampling_schemes
+.. autoclass:: ddma.core.SetLaw
+   :members:
+.. autoclass:: ddma.core.ProductLaw
+   :members:
+.. autoclass:: ddma.core.ImageLaw
+   :members:
+.. autoclass:: ddma.core.UnknownConstants
+.. autoclass:: ddma.core.DataNeeds
+   :members:
+.. autodata:: ddma.core.ANY_TRUE_TRANSITIONS
+   :no-value:
+.. autodata:: ddma.core.INDEPENDENT_DRAWS
+   :no-value:
+.. autofunction:: ddma.core.require
 .. autoclass:: ddma.core.DiscreteTime
 .. autoclass:: ddma.core.ContinuousTime
 .. autoclass:: ddma.core.StaticMap
