@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import CellSet, _grid, _needs, _summary, input_points
+from ..catalogue._knowledge import knowledge
+from ..catalogue._records import grid_record, map_record
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import CellSet, _grid, _needs, _summary, input_points
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
-from ._records import grid_record, map_record
 
 THESIS = "makdesi2023thesis"
 _FINAL_LOC = {
@@ -35,7 +36,7 @@ _FINAL_LOC = {
 
 
 def _image(k, f, n_out, final, origin, ctx, default_points=3):
-    from ..methods.jacobian_image import JacobianBoundImage
+    from .jacobian_image import JacobianBoundImage
 
     n = n_out
     return JacobianBoundImage(
@@ -181,7 +182,7 @@ def _safety_applies(b):
     k = knowledge(b)
     if k.w_lo is None:
         return "needs additive disturbance bounds (in state units)"
-    from ._builtin import ctx_cells
+    from ..catalogue._helpers import ctx_cells
 
     if float(ctx_cells(b)) ** b.n_x > 5e6:
         return "state grid too large for a symbolic abstraction"
@@ -236,7 +237,7 @@ SAFETY_COMPLEXITY = Complexity(
     version="2",
 )
 def _jacobian_safety(view, ctx):
-    from ..methods.jacobian_image import build_jacobian_bound_abstraction, safety_controller
+    from .jacobian_image import build_jacobian_bound_abstraction, safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -300,10 +301,10 @@ REACH_COMPLEXITY = Complexity(
 
 
 def _reach_applies(view):
+    from ..catalogue._reach import _avoid_boxes
     from ..core import Box
-    from ._reach_growth import _avoid_boxes
 
-    # as _reach_growth._needs_reach("jacobian"), without its SciPy gate (no LP here)
+    # as ddma.catalogue._reach._needs_reach("jacobian"), without its SciPy gate (no LP here)
     if view.spec.kind != "reach_avoid" or "target" not in view.spec.sets:
         return "needs a reach-avoid specification with a target"
     if _avoid_boxes(view.spec.sets.get("avoid")) is None:
@@ -342,9 +343,9 @@ def _reach_applies(view):
     version="2",
 )
 def _jacobian_reach(view, ctx):
-    from ..methods.jacobian_image import build_jacobian_bound_abstraction
-    from ._reach_growth import GridReachController, _metrics, _solve
-    from ._reach_methods import reach_grid
+    from ..catalogue._reach import _metrics, _solve, reach_grid
+    from .grid_reach import GridReachController
+    from .jacobian_image import build_jacobian_bound_abstraction
 
     k = knowledge(view)
     n = view.n_x

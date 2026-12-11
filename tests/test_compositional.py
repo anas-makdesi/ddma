@@ -211,7 +211,7 @@ def test_reproduction_items_1_to_3(repro, capsys):
 def test_controller_checks_the_deviation_only_at_the_start():
     """With beta > 1 a later deviation may give beta ||e_k|| > delta: the controller still
     acts wherever the abstract state is winning (review finding)."""
-    from ddma.comparison._compositional import AggregationReach
+    from ddma.methods.compositional_recipe import AggregationReach
 
     class _Win:
         def __call__(self, z):

@@ -16,19 +16,20 @@ import dataclasses
 
 import numpy as np
 
-from ..core import Citation
-from ._builtin import _summary
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._knowledge import knowledge
-from ._reach_methods import (
-    FRR_SOURCE,
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ..catalogue._helpers import _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import (
     _avoid_boxes,
     _cells_inside,
     _cells_meeting,
     _needs_flow_and_boxes,
     reach_grid,
 )
-from ._records import concrete_of
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
+from ..core import Citation
+from .grid_reach import FRR_SOURCE
 
 ML_SOURCE = Citation("hsu2018lazy", "Sec. 2.3, Algs. 2-4, Thm. 4 (LazyReach_m)")
 SOUND_SOURCE = Citation("hsu2018multilayered", "Cor. 1 (soundness of multi-layered ABCS)")
@@ -112,8 +113,8 @@ COMPLEXITY = Complexity(
 def _ml_reach(view, ctx):
     from ..core import Assumption, Box
     from ..core.multiresolution import PartitionHierarchy
-    from ..methods.multilayer import MultiLayerAbstraction, multilayer_reach_avoid
-    from ..methods.symbolic import flow_bound_growth
+    from .multilayer import MultiLayerAbstraction, multilayer_reach_avoid
+    from .symbolic import flow_bound_growth
 
     F = knowledge(view).flow
     X = view.sets["X"]

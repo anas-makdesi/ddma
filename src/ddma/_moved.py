@@ -1,8 +1,11 @@
 """Where the modules moved in the package layout of core change 7 (2026-12-11).
 
-Old module path -> new module path. Used by the result store: stored runs pickled before
-the move are read with the new paths (:func:`new_module`), and run keys write module paths
-as they were before the move (:func:`old_paths`), so keys of stored runs stay valid.
+Old module path -> new module path (:data:`MOVED`; part 3 moved the method recipes out of
+the comparison harness, :data:`MOVED_RECIPES`), and for modules that were split, old
+qualified name -> new qualified name (:data:`MOVED_NAMES`). Used by the result store: stored
+runs pickled before a move are read with the new paths (:func:`new_location`), and run keys
+write module paths as they were before the move (:func:`old_paths`), so keys of stored runs
+stay valid.
 """
 
 from __future__ import annotations
@@ -56,6 +59,175 @@ MOVED: dict[str, str] = {
     "ddma.synthesis": "ddma.synthesis.controllers",
 }
 
+#: part 3 (recipes next to their methods): old module -> new module, whole modules
+MOVED_RECIPES: dict[str, str] = {
+    "ddma.comparison._approx_bisim": "ddma.methods.approximate_bisimulation_recipe",
+    "ddma.comparison._bound_estimators": "ddma.methods.bound_estimators_recipe",
+    "ddma.comparison._cell_shape": "ddma.methods.cell_shape_recipe",
+    "ddma.comparison._compositional": "ddma.methods.compositional_recipe",
+    "ddma.comparison._embedding": "ddma.methods.embedding_recipe",
+    "ddma.comparison._forward_complete": "ddma.methods.forward_complete_recipe",
+    "ddma.comparison._incremental": "ddma.methods.incremental_stability_recipe",
+    "ddma.comparison._interval_reachability": "ddma.methods.interval_reachability_recipe",
+    "ddma.comparison._jacobian_image": "ddma.methods.jacobian_image_recipe",
+    "ddma.comparison._lazy_monotone": "ddma.methods.lazy_monotone_recipe",
+    "ddma.comparison._linear_symbolic": "ddma.methods.linear_symbolic_recipe",
+    "ddma.comparison._mixed_monotone": "ddma.methods.mixed_monotone_recipe",
+    "ddma.comparison._multilayer": "ddma.methods.multilayer_recipe",
+    "ddma.comparison._pwa_control": "ddma.methods.pwa_control_recipe",
+    "ddma.comparison._reach_tools": "ddma.tools.reach.oracle_recipe",
+    "ddma.comparison._records": "ddma.catalogue._records",
+    "ddma.comparison._switched_symbolic": "ddma.methods.switched_symbolic_recipe",
+    "ddma.comparison._verification_tools": "ddma.tools.reach.tube_recipe",
+}
+MOVED.update(MOVED_RECIPES)
+
+#: part 3, modules that were split: old module -> {new module: names moved there} (the
+#: classes and functions; constants are not pickled by reference)
+_SPLIT: dict[str, dict[str, tuple[str, ...]]] = {
+    "ddma.comparison._builtin": {
+        "ddma.catalogue._helpers": (
+            "CellSet",
+            "LowerClosure",
+            "_abstraction_metrics",
+            "_derived",
+            "_grid",
+            "_lower_closure",
+            "_n_x",
+            "_needs",
+            "_sign_components",
+            "_summary",
+            "_symbolic",
+            "_z_data",
+            "ctx_cells",
+            "grid_domain",
+            "input_points",
+            "inputs_one_by_one",
+            "lower_closed_order",
+            "projection_box",
+        ),
+        "ddma.methods.bounded_derivatives_recipe": (
+            "_MapBounds",
+            "_needs_scipy",
+            "_register_bdm",
+            "_sym_bdm",
+            "_sym_bdm_est",
+        ),
+        "ddma.methods.growth_bound_recipe": (
+            "_growth_bound_run",
+            "_needs_flow",
+        ),
+        "ddma.methods.growth_recipe": (
+            "_Scalar",
+            "_growth",
+        ),
+        "ddma.methods.invariance_recipe": (
+            "_emb_env",
+            "_envelope_applies",
+            "_mono_env",
+        ),
+        "ddma.methods.msm_recipe": ("_msm",),
+        "ddma.methods.partitioned_recipe": ("_psm",),
+        "ddma.methods.symbolic_recipe": ("_sym_monotone",),
+    },
+    "ddma.comparison._knowledge": {
+        "ddma.catalogue._knowledge": (
+            "FlowBounds",
+            "Knowledge",
+            "_acc2d_l4dc",
+            "_acc_force_ifac",
+            "_chain",
+            "_dcdc_boost",
+            "_linear",
+            "_lorenz_tac",
+            "_lotka_volterra_2d",
+            "_network",
+            "_scalar_map_tac",
+            "_scalar_map_thesis",
+            "_vehicle_ct_saoud",
+            "_vehicle_maze",
+            "flips",
+            "knowledge",
+            "register_knowledge",
+            "unregister_knowledge",
+            "vehicle_jacobian_bounds",
+        ),
+        "ddma.comparison._samplers": ("_register_samplers",),
+    },
+    "ddma.comparison._reach_growth": {
+        "ddma.catalogue._reach": (
+            "_check_pairs",
+            "_lipschitz",
+            "_metrics",
+            "_needs_reach",
+            "_radius_note",
+            "_samples_rng",
+            "_setup",
+            "_solve",
+            "_workers",
+        ),
+        "ddma.methods.bounded_derivatives_recipe": (
+            "_bd_est_reach",
+            "_bd_reach",
+            "_bd_run",
+        ),
+        "ddma.methods.grid_reach": (
+            "GridReachController",
+            "ModelGridAbstraction",
+            "_input_axes",
+            "bounded_derivative_abstraction",
+            "thin_input_partition",
+        ),
+        "ddma.methods.growth_bound_recipe": (
+            "_ajeleye_grid_reach",
+            "_ajeleye_reach",
+        ),
+        "ddma.methods.scenario_growth_recipe": ("_kazemi_reach",),
+    },
+    "ddma.comparison._reach_methods": {
+        "ddma.catalogue._reach": (
+            "_avoid_boxes",
+            "_cells_inside",
+            "_cells_meeting",
+            "_needs_flow_and_boxes",
+            "reach_grid",
+            "reach_partition",
+        ),
+        "ddma.methods.grid_reach": (
+            "FlowBoundController",
+            "build_flow_bound_abstraction",
+        ),
+        "ddma.methods.symbolic_recipe": ("_flow_bound_reach",),
+    },
+    "ddma.comparison._reduced_control": {
+        "ddma.methods.reduced_control_recipe": (
+            "_full_state",
+            "_inputs",
+            "_measured_plan",
+            "_open_loop",
+            "_register_invariant",
+            "_register_measured",
+            "_register_reduced",
+            "_single_input",
+        ),
+    },
+    "ddma.comparison._verification": {
+        "ddma.methods.reachability_recipe": ("_exact",),
+        "ddma.methods.reduction_recipe": (
+            "_bt_applies",
+            "_register_bt",
+        ),
+    },
+}
+
+#: old qualified name -> new qualified name, from :data:`_SPLIT`
+MOVED_NAMES: dict[str, str] = {
+    f"{old}.{name}": f"{new}.{name}"
+    for old, targets in _SPLIT.items()
+    for new, names in targets.items()
+    for name in names
+}
+
 _OLD_OF_NEW = {new: old for old, new in MOVED.items()}
 _NEW = re.compile(
     r"(?<![\w.])("
@@ -81,6 +253,27 @@ def new_module(module: str) -> str:
     return module
 
 
+def new_location(module: str, name: str) -> tuple[str, str]:
+    """Current ``(module, name)`` of the object pickled as ``module.name``: a name of a module
+    that was split (:data:`MOVED_NAMES`) maps to its new module, otherwise the module maps as
+    in :func:`new_module`."""
+    moved = MOVED_NAMES.get(f"{module}.{name}")
+    if moved is not None:
+        new, _, new_name = moved.rpartition(".")
+        return new, new_name
+    return new_module(module), name
+
+
+_OLD_NAME_OF_NEW = {new: old for old, new in MOVED_NAMES.items()}
+_NEW_NAME = re.compile(
+    r"(?<![\w.])("
+    + "|".join(re.escape(n) for n in sorted(_OLD_NAME_OF_NEW, key=len, reverse=True))
+    + r")(?![\w])"
+)
+
+
 def old_paths(text: str) -> str:
-    """``text`` with every moved module path written as before the move."""
+    """``text`` with every moved module path (and every moved name of a split module) written
+    as before the move."""
+    text = _NEW_NAME.sub(lambda m: _OLD_NAME_OF_NEW[m.group(1)], text)
     return _NEW.sub(lambda m: _OLD_OF_NEW[m.group(1)], text)

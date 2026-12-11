@@ -67,6 +67,26 @@ Thm. VIII.5); see :doc:`../methods/reissig2017`.
 .. autoclass:: ddma.methods.symbolic.GridAbstraction
    :members: n_transitions, successor_cells, pair_boxes, guarantee, n_states, n_inputs
 
+Grid abstractions for reach-avoid (``ddma.methods.grid_reach``)
+---------------------------------------------------------------
+
+The grid abstractions and refined reach-avoid controllers that several methods share on the
+``reach_avoid`` task: the flow-bound reference of Reissig, Weber and Rungger 2017 and a grid
+whose successor boxes come from a data-driven model (see :doc:`../methods/reissig2017`).
+
+.. automodule:: ddma.methods.grid_reach
+   :no-members:
+
+.. autofunction:: ddma.methods.grid_reach.build_flow_bound_abstraction
+.. autoclass:: ddma.methods.grid_reach.FlowBoundController
+   :members: guarantee, inputs_at
+.. autoclass:: ddma.methods.grid_reach.ModelGridAbstraction
+   :members: guarantee, as_abstraction, n_transitions
+.. autoclass:: ddma.methods.grid_reach.GridReachController
+   :members: guarantee, inputs_at
+.. autofunction:: ddma.methods.grid_reach.bounded_derivative_abstraction
+.. autofunction:: ddma.methods.grid_reach.thin_input_partition
+
 Mixed-monotone abstractions (``ddma.methods.mixed_monotone``)
 -------------------------------------------------------------
 

@@ -5,7 +5,7 @@ import pytest
 
 import ddma
 from ddma import comparison as cmp
-from ddma.comparison import _builtin as bi
+from ddma.catalogue import _helpers as bi
 
 
 def _shifted(c=-0.3):

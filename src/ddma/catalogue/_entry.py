@@ -27,6 +27,7 @@ __all__ = [
     "GuaranteeSummary",
     "Membership",
     "MethodEntry",
+    "NotApplicable",
     "Outcome",
     "StaticController",
     "ValueSet",
@@ -390,3 +391,10 @@ class MethodEntry:
     complexity: Complexity | None = None
     version: str = "1"
     data_needs: Any = None
+
+
+class NotApplicable(Exception):
+    """Raised by a method's ``run`` when it does not apply with this budget (e.g. a grid too
+    large for a slow method in the quick preset); the run is reported as not applicable with
+    the exception's message. Applicability that depends only on the entry belongs in the
+    method's ``applies``."""

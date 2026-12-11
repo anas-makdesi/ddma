@@ -6,11 +6,11 @@ import pytest
 
 from ddma import comparison as cmp
 from ddma.benchmarks import Benchmark, Box, Source, Specification
+from ddma.catalogue._knowledge import FlowBounds, Knowledge
 from ddma.comparison._core import _TASKS
-from ddma.comparison._knowledge import FlowBounds, Knowledge
-from ddma.comparison._reach_methods import build_flow_bound_abstraction
 from ddma.comparison._tasks import evaluate_reach_avoid
 from ddma.core import DiscreteTimeSystem, FiniteSet, UnionSet
+from ddma.methods.grid_reach import build_flow_bound_abstraction
 
 W_BAR = 0.1
 

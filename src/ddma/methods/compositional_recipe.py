@@ -41,18 +41,13 @@ import dataclasses
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ..catalogue._helpers import CellSet, _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting
+from ..comparison._core import register
 from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from ._builtin import CellSet, _summary
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._knowledge import knowledge
-from ._reach_methods import (
-    FRR_SOURCE,
-    REACH_SOURCE,
-    REFINE_SOURCE,
-    _avoid_boxes,
-    _cells_inside,
-    _cells_meeting,
-)
+from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE
 
 ZA18 = "zamani2018compositional"
 #: relative tolerance of the sampled-data identities
@@ -107,13 +102,8 @@ def _zoh(A, B, tau):
 
 def _aggregate(net_data, lam):
     """Storage functions of Section 6 and their composition (Thm. 4.2)."""
-    from ..methods.compositional import (
-        LinearSubsystem,
-        abstract_subsystem,
-        compose,
-        storage_function,
-    )
     from ..numerics.certificates import CertificateError
+    from .compositional import LinearSubsystem, abstract_subsystem, compose, storage_function
 
     pairs = []
     for d in net_data["subsystems"]:
@@ -379,7 +369,7 @@ class AggregationReach:
             sources=(REACH_SOURCE, REFINE_SOURCE, Citation(ZA18, "Sec. 6, Thm. 4.2")),
             depends_on=(self._abst,),
             note=(
-                "sampled-data argument of ddma.comparison._compositional [elementary]: the "
+                "sampled-data argument of ddma.methods.compositional_recipe [elementary]: the "
                 "abstract state Pi x follows the sampled abstract network exactly and the "
                 f"deviation stays below delta = {self.delta:g}; specification tightened by "
                 "delta; checked only at sampling instants"
@@ -431,8 +421,8 @@ class AggregationReach:
     ),
 )
 def _run(view, ctx):
-    from ..methods.symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
     from ..synthesis.controllers import reach_avoid
+    from .symbolic import LipschitzGrowthBound, build_abstraction, lipschitz_matrix
 
     opts = ctx.budget.options
     lam = float(opts.get("interface_gain", 1.0))

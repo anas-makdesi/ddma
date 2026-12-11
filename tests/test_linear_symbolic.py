@@ -174,7 +174,7 @@ def test_constant_term_is_not_published():
 
 
 def test_harness_caps_the_lattice():
-    from ddma.comparison._linear_symbolic import MAX_STATES
+    from ddma.methods.linear_symbolic_recipe import MAX_STATES
 
     assert MAX_STATES ** (1 / 4) < 80
 

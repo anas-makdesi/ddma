@@ -21,12 +21,13 @@ import warnings
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _needs, _summary
+from ..catalogue._reach import _avoid_boxes
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
 from ..core import Box, Citation, is_discrete_time
 from ..core.sets import FiniteSet
-from ._builtin import _needs, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._reach_methods import _avoid_boxes
-from ._records import concrete_of
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000
@@ -91,7 +92,7 @@ def _applies_common(b):
 def _model(view, ctx, S):
     """Common metric by SDP and the lattice model of X with ``eps`` = narrowest side of the
     box ``S`` / ``eps_fraction``, doubled until the lattice fits."""
-    from ..methods.switched_symbolic import build_switched_model, switched_certificate
+    from .switched_symbolic import build_switched_model, switched_certificate
 
     modes = _affine_modes(view)
     X = view.sets["X"]
@@ -149,7 +150,7 @@ def _model(view, ctx, S):
     ),
 )
 def _switched_safety(view, ctx):
-    from ..methods.switched_symbolic import switched_safety_controller
+    from .switched_symbolic import switched_safety_controller
 
     S = view.spec.sets["safe"]
     c, model = _model(view, ctx, S)
@@ -278,7 +279,7 @@ def _applies_reach(b):
     ),
 )
 def _switched_reach(view, ctx):
-    from ..methods.switched_symbolic import switched_reach_controller
+    from .switched_symbolic import switched_reach_controller
 
     T = view.spec.sets["target"]
     c, model = _model(view, ctx, T)

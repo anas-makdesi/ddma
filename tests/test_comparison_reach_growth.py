@@ -6,9 +6,9 @@ import pytest
 from ddma import benchmarks
 from ddma import comparison as cmp
 from ddma.benchmarks import vehicle_maze as vm
+from ddma.catalogue._knowledge import vehicle_jacobian_bounds
 from ddma.comparison import Budget, run_method
 from ddma.comparison._core import Context, MethodContext, MethodView, sampled_entry
-from ddma.comparison._knowledge import vehicle_jacobian_bounds
 
 pytest.importorskip("scipy")
 
@@ -80,8 +80,7 @@ def test_simulator_takes_a_chosen_disturbance():
 
 def test_bounded_derivatives_see_the_ajeleye_data():
     # same sub-cell points and same simulator draws (the "same data" of the head-to-head)
-    from ddma.comparison._reach_growth import _samples_rng
-    from ddma.comparison._reach_methods import reach_grid
+    from ddma.catalogue._reach import _samples_rng, reach_grid
     from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"), TINY)
@@ -97,8 +96,8 @@ def test_bounded_derivatives_see_the_ajeleye_data():
 
 
 def test_thin_input_cells_hold_the_points():
-    from ddma.comparison._reach_growth import thin_input_partition
     from ddma.core import Box
+    from ddma.methods.grid_reach import thin_input_partition
 
     U = Box([-1.0, -1.0], [1.0, 1.0])
     P, where = thin_input_partition(U, [[-1.0, 0.0, 0.9], [-0.5, 0.5]])
@@ -111,8 +110,8 @@ def test_thin_input_cells_hold_the_points():
 
 def test_bounded_derivative_boxes_contain_the_successors():
     # every successor of a cell under an input point (any w in W) lies in the model's box
-    from ddma.comparison._reach_growth import bounded_derivative_abstraction
-    from ddma.comparison._reach_methods import reach_partition
+    from ddma.catalogue._reach import reach_partition
+    from ddma.methods.grid_reach import bounded_derivative_abstraction
     from ddma.methods.growth_bound import growth_bound_samples
 
     b = sampled_entry(benchmarks.get("vehicle_reach_course"))
@@ -143,7 +142,7 @@ def test_bounded_derivative_boxes_contain_the_successors():
 
 
 def test_domain_disables_pairs_outside_the_state_set():
-    from ddma.comparison._reach_methods import reach_partition
+    from ddma.catalogue._reach import reach_partition
     from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
     from ddma.methods.scenario_growth import FlowLipschitz, build_scenario_abstraction
 
@@ -173,7 +172,7 @@ def test_domain_disables_pairs_outside_the_state_set():
 
 
 def test_parallel_fits_give_the_same_abstraction():
-    from ddma.comparison._reach_methods import reach_partition
+    from ddma.catalogue._reach import reach_partition
     from ddma.methods.growth_bound import LipschitzBounds, build_growth_bound_abstraction
 
     X = benchmarks.get("vehicle_reach_course").sets["X"]

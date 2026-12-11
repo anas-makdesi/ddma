@@ -90,7 +90,7 @@ needs the bounds only for near pairs. Two pieces, both new and unproven:
 
 - {func}`~ddma.methods.bound_estimators.local_disturbance`: $w$ from pairs at most one cell (and
   one input step) apart;
-- the harness model `CellConeModel` (`ddma.comparison._bound_estimators`): successor box of
+- the harness model `CellConeModel` (`ddma.methods.bound_estimators_recipe`): successor box of
   a cell = intersection of the cones $r_k \pm 2w + [\underline J, \overline J](x - x_k)$
   of the grid data $x_k$ inside the cell only (thesis eqs. (3.10)-(3.11) restricted to the
   cell, without the growth across the grid).

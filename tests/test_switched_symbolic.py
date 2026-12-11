@@ -209,9 +209,9 @@ def test_reproduction_numbers(repro):
 
 def test_boost_knowledge_bounds_hold():
     from ddma import benchmarks
-    from ddma.comparison._builtin import input_points
+    from ddma.catalogue._helpers import input_points
+    from ddma.catalogue._knowledge import knowledge
     from ddma.comparison._core import sampled_entry
-    from ddma.comparison._knowledge import knowledge
 
     b = sampled_entry(benchmarks.get("dcdc_boost"))
     k = knowledge(b)

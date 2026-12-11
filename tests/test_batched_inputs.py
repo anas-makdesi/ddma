@@ -6,7 +6,7 @@ import pytest
 
 from ddma import benchmarks as bm
 from ddma import comparison as cmp
-from ddma.comparison._builtin import inputs_one_by_one
+from ddma.catalogue._helpers import inputs_one_by_one
 from ddma.comparison._core import Context, _run_method
 from ddma.core import Box
 
@@ -71,9 +71,8 @@ def test_batched_inputs_equal_one_by_one(method, entry):
 
 
 def test_wrapped_reach_controllers():
-    from ddma.comparison._builtin import CellSet
-    from ddma.comparison._reach_growth import GridReachController
-    from ddma.comparison._reach_methods import FlowBoundController
+    from ddma.catalogue._helpers import CellSet
+    from ddma.methods.grid_reach import FlowBoundController, GridReachController
 
     b = bm.get("lotka_volterra_2d_euler")
     ctx = Context(b, cmp.default_budget(b.id, "quick"))
@@ -124,7 +123,7 @@ def test_linear_and_incremental_controllers():
 
 
 def test_lower_closure_and_stored_grid():
-    from ddma.comparison._builtin import CellSet, LowerClosure
+    from ddma.catalogue._helpers import CellSet, LowerClosure
 
     b = bm.get("acc2d_l4dc")
     ctx = Context(b, cmp.default_budget(b.id, "quick"))
@@ -186,8 +185,8 @@ def test_certified_inputs_fallback_and_input_set():
 
 
 def test_wrapper_without_batched_controller_falls_back():
-    from ddma.comparison._builtin import CellSet
-    from ddma.comparison._reach_methods import FlowBoundController
+    from ddma.catalogue._helpers import CellSet
+    from ddma.methods.grid_reach import FlowBoundController
 
     b = bm.get("lotka_volterra_2d_euler")
     ctx = Context(b, cmp.default_budget(b.id, "quick"))

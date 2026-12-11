@@ -19,11 +19,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import CellSet, _needs, _summary, input_points
+from ..catalogue._knowledge import knowledge
+from ..catalogue._records import grid_record
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import CellSet, _needs, _summary, input_points
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
-from ._records import grid_record
 
 IMMRAX = "harapanahalli2024immrax"
 EMB = "makdesi2026embeddings"
@@ -72,7 +73,7 @@ def _natural_ok(b):
 
 
 def _cells(b):
-    from ._builtin import ctx_cells
+    from ..catalogue._helpers import ctx_cells
 
     return ctx_cells(b)
 
@@ -126,7 +127,7 @@ def _inputs(view, ctx):
 
 
 def _run(view, ctx, inclusion, what: str):
-    from ..methods.embedding import EmbeddingSystem, build_embedding_abstraction, safety_controller
+    from .embedding import EmbeddingSystem, build_embedding_abstraction, safety_controller
 
     k = knowledge(view)
     n = view.n_x
@@ -179,7 +180,7 @@ _PARAMS = {
     version="1",
 )
 def _embedding_natural(view, ctx):
-    from ..methods.embedding import natural_inclusion
+    from .embedding import natural_inclusion
 
     n, m = view.n_x, view.n_u
     f = _raw_step(view.system)
@@ -205,7 +206,7 @@ def _embedding_natural(view, ctx):
     version="1",
 )
 def _embedding_jacobian(view, ctx):
-    from ..methods.embedding import jacobian_inclusion
+    from .embedding import jacobian_inclusion
 
     k = knowledge(view)
     n, m = view.n_x, view.n_u
