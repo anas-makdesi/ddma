@@ -614,14 +614,17 @@ def reduction_record(result):
     output :math:`\\hat C \\hat x + \\hat d`, inputs ``U``, the same step counter. Both
     outputs live in :math:`\\mathbb R^p`.
 
-    Relation: :math:`R_k = \\{((k, x), (k, \\hat x))\\}` such that a joint run of length
+    Relation (pairs written abstract first, as in `tabuada2009verification` Def. 9.6):
+    :math:`R_k = \\{((k, \\hat x), (k, x))\\}` such that a joint run of length
     :math:`k` (plant under the interface, any disturbance in ``W``) ends at
-    :math:`(x, \\hat x)`; no computable witness. It is an alternating simulation with the
-    reduced model on the left, output condition ``AtStep(Deviation())`` and precision the
+    :math:`(\\hat x, x)`; no computable witness. It is a relation from the reduced model to the
+    plant (the reduced model is alternatingly simulated by the plant), output condition
+    ``AtStep(Deviation())`` and precision the
     per-step error range :math:`[e^-(k), e^+(k)]` of R-0036, Prop. 4 (R-0038, Prop. 3 with the
     interface): condition 1 by the pairing, condition 2 by (EB_N), condition 3 by extending the
     joint run with the interface's input, nothing at :math:`k = N` (no enabled input)
-    [elementary, ddma's reading; checked independently 2026-12-11]."""
+    [elementary, ddma's reading]. The plant's disturbance set is the box ``W`` the error
+    range was computed for."""
     from .core import (
         AtStep,
         Deviation,
@@ -632,6 +635,7 @@ def reduction_record(result):
         Relation,
         RelationHolds,
         SameInput,
+        Uncertainty,
         Zonotope,
         with_output,
         with_step_counter,
@@ -647,6 +651,9 @@ def reduction_record(result):
     p = plant.C.shape[0]
     Y = Box(np.full(p, -np.inf), np.full(p, np.inf))
     conc = dataclasses.replace(with_output(plant, Y, plant.output_map), initial=X0)
+    W = info.get("W")
+    if W is not None:
+        conc = dataclasses.replace(conc, disturbance=Uncertainty(support=W))
     if itf is not None:
         m_in = plant.B.shape[1]
         conc = dataclasses.replace(
@@ -671,7 +678,12 @@ def reduction_record(result):
     rid = "R-0036" if itf is None else "R-0038"
     g = Guarantee(
         RelationHolds(rel),
-        sources=(Citation("tabuada2009verification", "Def. 9.6 (output condition: error range)"),),
+        sources=(
+            Citation(
+                "tabuada2009verification",
+                "Def. 9.6, metric condition replaced by a per-step one-sided error range (ddma)",
+            ),
+        ),
         results=(rid,),
         depends_on=(info["error_guarantee"],),
         note=f"joint-run relation up to the horizon, per-step error range ({rid}, "
@@ -767,6 +779,7 @@ def control_through_reduction(
             "cells": cells,
             "X0": X0,
             "U": U,
+            "W": W,
             "steps": int(steps),
             "error_guarantee": err,
         },
@@ -1161,6 +1174,7 @@ def control_through_reduction_measured(
             "interface": itf,
             "X0": X0,
             "U": U,
+            "W": W,
             "steps": N,
             "error_guarantee": err,
         },

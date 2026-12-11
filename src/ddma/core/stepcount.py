@@ -22,7 +22,8 @@ used as controller state in R-0036, remark after Theorem 2.
 **What the relation carries of R-0036 [elementary].** Under (EB_N), with the reduced model's
 initial states :math:`\\pi(X_0)`, the joint-run relation :math:`R_k = \\{((k, \\hat x), (k, x))\\}`
 (a joint run of length :math:`k` ends at :math:`(x, \\hat x)`) with the same-input interface is
-an alternating simulation of the plant's :math:`T^N` by the model's, output match
+a relation from the model's :math:`T^N` to the plant's (the model is alternatingly
+simulated by the plant), output match
 ``AtStep(Deviation())`` and precision ``PerStep`` of :math:`[e^-(k), e^+(k)]`: condition 2 is
 (EB_N), condition 3 extends the joint run with :math:`u_c = u_a`. The generic transfer of an
 alternating simulation gives a controller that may measure the plant and starts from related

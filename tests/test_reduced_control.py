@@ -274,6 +274,15 @@ def test_reduction_record_family(bas):
     assert summ.relations == ("alternating_simulation", "feedback_refinement")
     elo, ehi = res.error
     assert np.array_equal(r.precision.epsilon.at(3).lo, elo[3])  # exactly what was computed
+    assert step1.concrete.base.disturbance.support is res.info["W"]
+    # a smaller disturbance box than the plant's: the record's plant uses that box
+    c = 0.5 * (W.lo + W.hi)
+    Ws = Box(c - 0.25 * (W.hi - W.lo), c + 0.25 * (W.hi - W.lo))
+    res2 = control_through_reduction(
+        s, X0, U, Ws, safe, 6, order=2, cells=(20, 20), inputs=np.linspace(15, 22, 8)[:, None]
+    )
+    st, _ = _joint_run_check(res2, Ws, 50, np.random.default_rng(7))
+    assert np.array_equal(st.concrete.base.disturbance.support.hi, Ws.hi)
 
 
 def test_measured_reduction_record(bas):

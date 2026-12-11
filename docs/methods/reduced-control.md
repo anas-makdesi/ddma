@@ -65,7 +65,9 @@ output intervals and the floating-point memory).
 **Relation.** The pairs (plant state, reduced state) of joint runs behave like the approximate
 alternating simulation of R-0030 (Corollary 4 with a step counter), with the reduced model as
 controller memory. R-0030 is stated for a metric bound; here the error bound is an asymmetric,
-step-dependent box, so it is an analogue, and R-0036 proves the transfer directly. The
+step-dependent box, so it is an analogue, and R-0036 proves the transfer directly. The run's
+record states this relation with a step counter and a per-step error range (section "Record"
+below). The
 controller is not a function of the plant state (it never reads it after $x_0$).
 
 ## Measured version: the plant state fed back through an interface (R-0038)
@@ -193,8 +195,9 @@ coarse, while order 2 (200² cells) is fine enough.
 abstractions, read left to right:
 
 1. **Reduction step.** Both the plant and the reduced model get a step counter $k$ and stop
-   at the horizon $N$ (`ddma.core.with_step_counter`). The step-counted reduced model is on the
-   left of an alternating simulation of the step-counted plant; the outputs are compared at
+   at the horizon $N$ (`ddma.core.with_step_counter`). The step-counted reduced model is
+   alternatingly simulated by the step-counted plant (relation from the model to the plant,
+   plant disturbances in the box $W$ of the error range); the outputs are compared at
    equal steps by their deviation $y(k) - \hat y(k)$, which lies in the error range
    $[e^-(k), e^+(k)]$ of step $k$ (output match `AtStep(Deviation())`, precision
    `PerStep(ErrorRange(...))`). Initial states: the plant's $X_0$ and the reduced model's
@@ -205,7 +208,8 @@ abstractions, read left to right:
    per-step error ranges hold for every run, the pairs visited by a joint run form the
    relation. Status new, unproven (R-0036, R-0038). What the relation alone does **not** carry:
    Thm. 1's guarantee without measurement (the controller never sees the plant state) and
-   R-0038's input constraint; these stay in the error guarantee the record depends on.
+   R-0038's input constraint; these stay in the controller's own guarantee (the safety
+   guarantee of the result), not in the error-range guarantee the record depends on.
 2. **Grid step.** The feedback refinement of the reduced model's grid abstraction, as for the
    grid methods (Reissig et al. 2017).
 
