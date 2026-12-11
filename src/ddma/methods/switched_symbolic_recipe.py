@@ -17,11 +17,12 @@ import warnings
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import _needs, _summary
+from ..catalogue._records import concrete_of
+from ..comparison._core import register
 from ..core import Citation
 from ..core.sets import FiniteSet
-from ._builtin import _needs, _summary
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._records import concrete_of
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000
@@ -117,7 +118,7 @@ def _applies(b):
     ),
 )
 def _switched_safety(view, ctx):
-    from ..methods.switched_symbolic import (
+    from .switched_symbolic import (
         build_switched_model,
         switched_certificate,
         switched_safety_controller,

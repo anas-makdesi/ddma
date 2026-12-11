@@ -15,8 +15,38 @@ from ._entry import ACCESS, Citation, Complexity, MethodEntry
 
 __all__ = ["BUILTIN_RECIPES", "register", "unregister", "methods", "get_method"]
 
-#: Modules whose import registers the built-in entries.
-BUILTIN_RECIPES: tuple[str, ...] = ("ddma.comparison",)
+#: Modules whose import registers the built-in entries: each method's recipe, next to the
+#: method's code (``ddma.methods.<module>_recipe``; outside tools under ``ddma.tools``).
+BUILTIN_RECIPES: tuple[str, ...] = (
+    "ddma.methods.approximate_bisimulation_recipe",
+    "ddma.methods.bound_estimators_recipe",
+    "ddma.methods.bounded_derivatives_recipe",
+    "ddma.methods.cell_shape_recipe",
+    "ddma.methods.compositional_recipe",
+    "ddma.methods.embedding_recipe",
+    "ddma.methods.forward_complete_recipe",
+    "ddma.methods.growth_bound_recipe",
+    "ddma.methods.growth_recipe",
+    "ddma.methods.incremental_stability_recipe",
+    "ddma.methods.interval_reachability_recipe",
+    "ddma.methods.invariance_recipe",
+    "ddma.methods.jacobian_image_recipe",
+    "ddma.methods.lazy_monotone_recipe",
+    "ddma.methods.linear_symbolic_recipe",
+    "ddma.methods.mixed_monotone_recipe",
+    "ddma.methods.msm_recipe",
+    "ddma.methods.multilayer_recipe",
+    "ddma.methods.partitioned_recipe",
+    "ddma.methods.pwa_control_recipe",
+    "ddma.methods.reachability_recipe",
+    "ddma.methods.reduced_control_recipe",
+    "ddma.methods.reduction_recipe",
+    "ddma.methods.scenario_growth_recipe",
+    "ddma.methods.switched_symbolic_recipe",
+    "ddma.methods.symbolic_recipe",
+    "ddma.tools.reach.oracle_recipe",
+    "ddma.tools.reach.tube_recipe",
+)
 
 _METHODS: dict[str, MethodEntry] = {}
 _state = "unloaded"  # "unloaded", "loading" or "loaded"

@@ -38,32 +38,9 @@ it, and saves the new ones with their computed sets, so slow methods run once an
 Command line: ``python -m ddma.comparison --help``.
 """
 
-# registers the built-in tasks and methods
-from . import (  # noqa: F401
-    _approx_bisim,
-    _bound_estimators,
-    _builtin,
-    _cell_shape,
-    _compositional,
-    _embedding,
-    _forward_complete,
-    _incremental,
-    _interval_reachability,
-    _jacobian_image,
-    _lazy_monotone,
-    _linear_symbolic,
-    _mixed_monotone,
-    _multilayer,
-    _pwa_control,
-    _reach_growth,
-    _reach_methods,
-    _reach_tools,
-    _reduced_control,
-    _switched_symbolic,
-    _tasks,
-    _verification,
-    _verification_tools,
-)
+# registers the built-in tasks (the methods' recipes live next to the methods and are
+# loaded by the catalogue, ddma.catalogue.BUILTIN_RECIPES)
+from . import _samplers, _tasks, _verification, _reduced_control  # noqa: F401, I001
 from ._core import (
     ACCESS,
     COMPLEXITY_SYMBOLS,
@@ -87,7 +64,6 @@ from ._core import (
     MethodEntry,
     MethodView,
     Metric,
-    NotApplicable,
     Outcome,
     Results,
     Run,
@@ -114,6 +90,7 @@ from ._core import (
     tasks,
     unregister,
 )
+from ..catalogue import NotApplicable
 from ._criteria import (
     GROUPINGS,
     CommonRegionCriterion,
@@ -125,7 +102,7 @@ from ._criteria import (
     register_common_criterion,
     register_grouping,
 )
-from ._knowledge import (
+from ..catalogue._knowledge import (
     FlowBounds,
     Knowledge,
     flips,

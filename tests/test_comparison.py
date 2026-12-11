@@ -889,7 +889,7 @@ def test_boundary_points_lie_on_the_boundary():
 def _register_shrunk_w_symbolic(name, scale):
     """ddma.symbolic.bounded_derivatives with W scaled by ``scale`` (unsound below 1)."""
     from ddma import BoundedDerivativeModel
-    from ddma.comparison import _builtin
+    from ddma.catalogue import _helpers as _builtin
 
     @cmp.register(name, task="invariant_set", sources=[], replace_existing=True)
     def _(b, ctx):
@@ -1080,9 +1080,11 @@ def test_builtin_summaries_agree_with_the_core_guarantees(quick):
         out = m.run(cmp.MethodView(b, m.access), cmp.MethodContext(ctx))
         res = out.result
         # the core object: a controller (CellSet), a wrapped model, or the result itself
-        from ddma.comparison import _builtin as bi
+        from ddma.catalogue import _helpers as bi
+        from ddma.methods.bounded_derivatives_recipe import _MapBounds
+        from ddma.methods.growth_recipe import _Scalar
 
-        unwrap = {bi.CellSet: "controller", bi._MapBounds: "model", bi._Scalar: "m"}
+        unwrap = {bi.CellSet: "controller", _MapBounds: "model", _Scalar: "m"}
         obj = getattr(res, unwrap[type(res)]) if type(res) in unwrap else res
         core = obj.guarantee
         expected = cmp.GuaranteeSummary.from_guarantee(core)

@@ -230,7 +230,7 @@ def test_cora_error_is_in_output_space():
     """CORA divides ``error`` by ||C||_2 itself, so ddma passes an output-space bound."""
     from ddma.benchmarks import get
     from ddma.comparison._core import MethodView
-    from ddma.comparison._verification_tools import cora_error
+    from ddma.tools.reach.tube_recipe import cora_error
 
     assert cora_error(MethodView(get("iss_iss01"))) == pytest.approx(0.01 * 7e-4)
     assert cora_error(MethodView(get("building_bdu01"))) == pytest.approx(0.01 * 4e-3)

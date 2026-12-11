@@ -16,23 +16,26 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import Citation
-from ._builtin import CellSet, _summary
-from ._core import Complexity, ComplexityStep, NotApplicable, Outcome, register
-from ._knowledge import knowledge
-from ._reach_methods import (
-    FRR_SOURCE,
-    REACH_SOURCE,
-    REFINE_SOURCE,
-    FlowBoundController,
+from ..catalogue import Complexity, ComplexityStep, NotApplicable, Outcome
+from ..catalogue._helpers import CellSet, _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import (
     _avoid_boxes,
     _cells_inside,
     _cells_meeting,
     _needs_flow_and_boxes,
-    build_flow_bound_abstraction,
     reach_grid,
 )
-from ._records import grid_record
+from ..catalogue._records import grid_record
+from ..comparison._core import register
+from ..core import Citation
+from .grid_reach import (
+    FRR_SOURCE,
+    REACH_SOURCE,
+    REFINE_SOURCE,
+    FlowBoundController,
+    build_flow_bound_abstraction,
+)
 
 SHAPE_SOURCE = Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. IV.1-V.4")
 
@@ -85,13 +88,13 @@ COMPLEXITY = Complexity(
     version="1",
 )
 def _cell_shape_reach(view, ctx):
-    from ..methods.cell_shape import (
+    from ..synthesis.controllers import reach_avoid
+    from .cell_shape import (
         cells_for_widths,
         growth_bound_coefficients,
         optimal_cell_widths,
         predicted_transitions,
     )
-    from ..synthesis.controllers import reach_avoid
 
     F = knowledge(view).flow
     G = knowledge(view).growth_bound

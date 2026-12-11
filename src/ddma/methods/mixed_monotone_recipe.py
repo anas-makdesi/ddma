@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import CellSet, _needs, _summary, input_points
+from ..catalogue._knowledge import knowledge
+from ..catalogue._records import grid_record
+from ..comparison._core import register
 from ..core import Citation
-from ._builtin import CellSet, _needs, _summary, input_points
-from ._core import Complexity, ComplexityStep, Outcome, register
-from ._knowledge import knowledge
-from ._records import grid_record
 
 COOGAN = "coogan2015efficient"
 
@@ -26,7 +27,7 @@ COOGAN = "coogan2015efficient"
 def state_signs(b):
     """``(signs (n_x, n_x), origin)`` of the entry's state Jacobian, or ``(None, reason)``:
     from Jacobian bounds of one sign per entry, else from the known monotonicity signs."""
-    from ..methods.mixed_monotone import signs_from_jacobian_bounds
+    from .mixed_monotone import signs_from_jacobian_bounds
 
     k = knowledge(b)
     n = b.n_x
@@ -60,7 +61,7 @@ def _applies(b):
 
 
 def _cells(b):
-    from ._builtin import ctx_cells
+    from ..catalogue._helpers import ctx_cells
 
     return ctx_cells(b)
 
@@ -110,7 +111,7 @@ COMPLEXITY = Complexity(
     version="1",
 )
 def _mixed_monotone_safety(view, ctx):
-    from ..methods.mixed_monotone import (
+    from .mixed_monotone import (
         build_mixed_monotone_abstraction,
         safety_controller,
         sign_stable_decomposition,

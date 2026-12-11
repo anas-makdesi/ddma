@@ -29,20 +29,11 @@ import dataclasses
 
 import numpy as np
 
-from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
-from ._builtin import CellSet, _summary
-from ._core import NotApplicable, Outcome, register
-from ._knowledge import knowledge
-from ._reach_growth import (
-    BD_COMPLEXITY,
-    FRR_SOURCE,
-    REACH_SOURCE,
+from ..catalogue import NotApplicable, Outcome
+from ..catalogue._helpers import TAC, THESIS, CellSet, _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import (
     SUBCELLS,
-    TAC,
-    THESIS,
-    GridReachController,
-    ModelGridAbstraction,
-    _bd_run,
     _check_pairs,
     _metrics,
     _needs_reach,
@@ -51,6 +42,10 @@ from ._reach_growth import (
     _setup,
     _solve,
 )
+from ..comparison._core import register
+from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
+from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run
+from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController, ModelGridAbstraction
 
 PREFIX = "ddma.symbolic.bounded_derivatives.estimated"
 BETA = 1e-3
@@ -64,7 +59,7 @@ def _records(est, m, beta):
 
 def _estimate(name, view, ctx):
     from .. import estimate_derivative_bounds
-    from ..methods import bound_estimators as be
+    from . import bound_estimators as be
 
     Xd, Ud, Xn = ctx.data()
     Z = np.hstack([Xd, Ud])
@@ -245,7 +240,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
 
 
 def _run(name, cells, view, ctx):
-    from ..methods.growth_bound import growth_bound_samples
+    from .growth_bound import growth_bound_samples
 
     est, n_iid = _estimate(name, view, ctx)
     beta = float(ctx.budget.options.get("beta", BETA))

@@ -1,0 +1,78 @@
+"""Catalogue recipe of the scenario growth bounds of Kazemi et al. 2024
+(:mod:`ddma.methods.scenario_growth`) on the shared reach-avoid grid."""
+
+from __future__ import annotations
+
+from ..catalogue import Complexity, ComplexityStep, Outcome
+from ..catalogue._helpers import KAZEMI, CellSet, _summary
+from ..catalogue._knowledge import knowledge
+from ..catalogue._reach import _check_pairs, _metrics, _needs_reach, _radius_note, _setup, _solve
+from ..comparison._core import register
+from ..core import (
+    Citation,
+)
+from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
+
+# ----------------------------------------------------------------------------- Kazemi
+
+
+@register(
+    "ddma.symbolic.scenario_growth.reach",
+    task="reach_avoid",
+    applies=_needs_reach("flow"),
+    sources=[Citation(KAZEMI, "Sec. IV, Thm. 3, Cor. 1, Alg. 1"), FRR_SOURCE, REACH_SOURCE],
+    parameters={
+        "kind": "corrected (row-sum cap 0: a constant bound, new, reviewed (R-0028))",
+        "zeta": "options, default 0.01 (violation level, the source's epsilon)",
+        "beta": "options, default 0.01 (failure probability of the whole abstraction)",
+        "lipschitz": "L = L_x + L_w of the entry's flow bounds, in (x, w) jointly [elementary]",
+        "grid, inputs": "those of ddma.symbolic.flow_bound",
+    },
+    description="scenario growth bounds (Kazemi et al. 2024, ddma's corrected variant) on "
+    "the reference's grid, reach-avoid fixed point",
+    access="simulator",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "abstraction",
+                "O(|Q| |P| N n_x): |Q| |P| (N + 1) simulations, N = ceil(ln(n_x |Q| |P| / "
+                "beta) / -ln(1 - zeta)), and a maximum over the N samples per pair",
+                None,
+                "derived (the source states no cost); the corrected variant with cap 0 "
+                "takes a maximum instead of a linear program",
+            ),
+            ComplexityStep(
+                "synthesis",
+                "O(|Q| |P| T) for T rounds of the fixed point",
+                None,
+                "derived for ddma.reach_avoid",
+            ),
+        )
+    ),
+)
+def _kazemi_reach(view, ctx):
+    from .scenario_growth import FlowLipschitz, build_scenario_abstraction
+
+    F = knowledge(view).flow
+    X, Xp, inputs = _setup(view, ctx)
+    opts = ctx.budget.options
+    _check_pairs(Xp, inputs, ctx, "kazemi")
+    L = FlowLipschitz(F.L_x + F.L_w, origin="given", certified=bool(F.certified))
+    abst = build_scenario_abstraction(
+        view.simulate, Xp, inputs, F.w_bar, F.tau, L,
+        float(opts.get("zeta", 0.01)), float(opts.get("beta", 0.01)),
+        rng=ctx.rng("scenario-growth-samples"), domain=(X.lo, X.hi),
+    )  # fmt: skip
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    n_sim = abst.X.n_cells * abst.U.n_cells * (abst.n_samples + 1)
+    notes = (
+        f"N = {abst.n_samples} simulations per (cell, input) with the disturbance chosen by "
+        f"the method, plus the nominal one; margin gamma = {abst.gamma:.3g}; overall "
+        f"confidence 1 - beta, beta = {abst.beta:.3g}; " + _radius_note(abst.reach, abst.enabled),
+        f"Lipschitz constant of the flow in (x, w): L_x + L_w from {F.origin}",
+    )
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
+        notes,
+        record=abst.as_abstraction,
+    )  # fmt: skip
