@@ -21,7 +21,7 @@ from ..core import Box, Citation
 from ..core.statespace import LinearSystem
 from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
-from ._records import pending
+from ._records import concrete_of
 
 MAX_N_X = 4
 MAX_STATES = 200_000  # lattice points the run builds at most (the points per axis are capped)
@@ -147,9 +147,10 @@ def _linear_symbolic_safety(view, ctx):
         "union of the weighted infinity-norm balls of radius eps around winning lattice "
         "points",
     )
-    rec = pending(
-        "the Pola-Tabuada 2009 lattice model states its relation but has no system records yet"
-    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view))
+
     return Outcome(
         _summary(ctrl.guarantee),
         ctrl,

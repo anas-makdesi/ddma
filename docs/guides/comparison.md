@@ -439,7 +439,15 @@ after the run time is measured. The run keeps a summary in `Run.record`
 that every registered method gives one. On the model track the concrete side is the entry's
 sampled system (restricted to the grid's box for grid abstractions,
 {func}`ddma.core.restrict`); on the data and simulator tracks the method does not see the
-system, so it is an unknown system on the method's own sets. Builders take a system record
+system, so it is an unknown system on the method's own sets (a grid record states the
+entry's input set $U$, with the abstract input points in it). A model of a static map (model
+task) relates the map ({class}`ddma.core.UnknownMap` on the data track, the entry's map on
+the model track) to the model as a {class}`ddma.core.ModelMap`, with no relation and the
+model's containment guarantee; a lattice model (Pola, Girard and Tabuada 2008; Pola and
+Tabuada 2009; Girard, Pola and Tabuada 2010) is a {class}`ddma.core.FiniteTransitionSystem`
+whose states output their lattice points, related to the entry's system by the model's
+approximate alternating simulation, symbolic input $p$ answered by the input point $u_p$
+({class}`ddma.core.InputPoints`). Builders take a system record
 ({func}`ddma.core.as_system` wraps a bare step function), and a method states which systems
 it covers with a {class}`ddma.core.Scope` (time domain, disturbance, measurement noise,
 outputs, dynamics it needs; slots for coordinate frames and orders are reserved).

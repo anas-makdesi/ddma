@@ -21,7 +21,7 @@ from ..core import Citation
 from ..core.sets import FiniteSet
 from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
-from ._records import pending
+from ._records import concrete_of
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000
@@ -156,10 +156,10 @@ def _switched_safety(view, ctx):
         f"({model.n_points} lattice points): the certified set is the union of the "
         "P-ellipsoids of radius alpha_lo eps around winning lattice points",
     )
-    rec = pending(
-        "the Girard-Pola-Tabuada 2010 lattice model states its relation but has no "
-        "system records yet"
-    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view), view.sets["U"].points)
+
     return Outcome(
         _summary(ctrl.guarantee),
         ctrl,

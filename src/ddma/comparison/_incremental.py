@@ -24,7 +24,7 @@ from ..core import Box, Citation
 from ._builtin import _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
-from ._records import pending
+from ._records import concrete_of
 
 _CERTS: dict = {}
 MAX_N_X = 4
@@ -165,10 +165,10 @@ def _incremental_safety(view, ctx):
         f"d = {model.disturbance:.3g}: the certified set is the union of the P-ellipsoids of "
         "radius alpha_lo eps around winning lattice points",
     )
-    rec = pending(
-        "the Pola-Girard-Tabuada 2008 lattice model states its relation but has no "
-        "system records yet"
-    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view))
+
     return Outcome(
         _summary(ctrl.guarantee),
         ctrl,

@@ -614,3 +614,67 @@ def box_envelope_guarantee(env) -> Guarantee:
         assumptions=assumptions,
         sources=(Citation(EMBED, "Props. 1-3, Prop. 6, Sec. 6.2"),),
     )
+
+
+def lattice_as_abstraction(
+    model, system, *, points, inputs, name: str, parameters=None, scale=None
+) -> Abstraction:
+    """The record of a lattice model (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009,
+    Girard-Pola-Tabuada 2010): an :class:`Abstraction` from ``system`` to the model as a
+    :class:`~ddma.core.FiniteTransitionSystem` whose state ``q`` outputs its lattice point
+    (``points[q]``), with the model's own relation and guarantee
+    (``model.guarantee``, claim ``RelationHolds``). Nothing is recomputed.
+
+    The relation is the model's (an approximate alternating simulation, symbolic model on
+    the left, outputs compared by a distance) with the interface
+    :class:`~ddma.core.InputPoints` ``(inputs)``: symbolic input ``p`` is answered by the
+    concrete input ``inputs[p]``, which is how the models are built (the step map is
+    evaluated at ``inputs[p]``). ``scale``: the model's coordinates are :math:`z = S^{-1}x`
+    (Pola-Tabuada model in a weighted infinity norm); the concrete outputs are then
+    :math:`S^{-1}x` (:class:`~ddma.core.ScaledOutput`) on the scaled state box.
+
+    ``system``: the concrete discrete-time system (for a sampled continuous-time system,
+    its sampled record, as the relation is between the symbolic model and the sampled
+    system); its output must be the state. Raises ValueError otherwise, or when a lattice
+    point lies outside the concrete output set or ``inputs`` has the wrong number of rows.
+    """
+    import dataclasses
+
+    from .relations import InputPoints
+    from .systems import FiniteTransitionSystem, PointOutput, ScaledOutput, identity_output
+    from .timedomain import is_continuous_time
+
+    if system is None:
+        raise ValueError("a lattice model's record needs the concrete system record")
+    if is_continuous_time(system.time):
+        raise ValueError(
+            "the lattice model is related to the sampled system: pass a discrete-time record "
+            "(for example system.discretize(tau))"
+        )
+    if getattr(system, "output_map", identity_output) is not identity_output:
+        raise ValueError(
+            "the lattice relation compares states: the system's output must be the state"
+        )
+    concrete = system
+    if scale is not None and not np.all(np.asarray(scale, float) == 1.0):
+        X = system.state_space
+        s = np.asarray(scale, float).reshape(-1)
+        concrete = with_output(
+            system, Box(np.asarray(X.lo, float) / s, np.asarray(X.hi, float) / s),
+            ScaledOutput(s),
+        )  # fmt: skip
+    Y = concrete.output_space
+    pts = np.atleast_2d(np.asarray(points, float))
+    if hasattr(Y, "contains") and not bool(np.all(Y.contains(pts))):
+        raise ValueError("some lattice points lie outside the concrete output set")
+    g = model.guarantee
+    ft = model.finite_transitions()
+    if len(np.atleast_2d(inputs)) != ft.n_inputs:
+        raise ValueError(f"give one concrete input per symbolic input ({ft.n_inputs})")
+    relation = dataclasses.replace(g.claim.relation, interface=InputPoints(inputs))
+    g = dataclasses.replace(g, claim=RelationHolds(relation))
+    abstract = FiniteTransitionSystem(
+        model, output_space=Y, output_map=PointOutput(pts), time=system.time, name="T_symb"
+    )
+    method = Method(name, tuple(g.sources), dict(parameters or {}))
+    return Abstraction(concrete, abstract, relation, (g,), method)

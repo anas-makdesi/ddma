@@ -773,6 +773,10 @@ Static set-valued maps (roadmap M1.5):
    :no-members:
 .. autoclass:: ddma.core.SetValuedMap
    :members: evaluate, sample_pairs, to_dict
+.. autoclass:: ddma.core.UnknownMap
+   :members: to_dict
+.. autoclass:: ddma.core.ModelMap
+   :members: bounds, to_dict
 
 Model contract (roadmap M1.2):
 

@@ -341,6 +341,30 @@ class LinearSymbolicModel:
             self.tau is not None and np.all(self.scale == 1.0) and self.hurwitz and no_drift
         )
 
+    def as_abstraction(self, system):
+        """The record view: a :class:`ddma.core.Abstraction` from the concrete discrete-time
+        system ``system`` (the sampled system in continuous time) to this model as a
+        :class:`ddma.core.FiniteTransitionSystem` whose states output their lattice points
+        :math:`q` (in :math:`z = S^{-1}x`; the concrete outputs are :math:`S^{-1}x`), with
+        :meth:`relation` (control label ``a`` answered by its input ``inputs[a]``) and
+        :attr:`guarantee` (R-0043). Raises ValueError for a model with several input pieces
+        per period (the concrete input is then a sequence, not an input of ``system``).
+        Nothing is recomputed."""
+        from .core._views import lattice_as_abstraction
+
+        if self.pieces != 1:
+            raise ValueError(
+                "with several input pieces per period a control label is an input sequence, "
+                "not an input of the concrete system"
+            )
+        return lattice_as_abstraction(
+            self, system, points=self.points, inputs=self.inputs[:, 0, :],
+            name="ddma.linear_symbolic", scale=self.scale,
+            parameters={"eps": float(self.eps), "eta_x": float(self.eta_x),
+                        "n_points": int(self.n_states), "n_controls": int(self.n_controls),
+                        "n_disturbances": int(self.n_disturbances)},
+        )  # fmt: skip
+
     def relation(self) -> Relation:
         """:math:`R = \\{(q, x) : \\|S^{-1}x - q\\|_\\infty \\le \\varepsilon\\}` as a core
         :class:`~ddma.core.Relation`: an :math:`\\varepsilon`-approximate alternating

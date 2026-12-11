@@ -234,38 +234,24 @@ def test_ok_runs_per_method(quick):
         assert len([r for r in quick.ok() if r.method == name]) == n, name
 
 
-_APPROACHES_FOR_RECORDS = ("two_matrix", "all_matrix", "lin_mono", "growth", "lin_growth")
-
 #: Methods not yet on the record contract (core change 2): they state "pending" as the
 #: reason for having no record. The list may only shrink; a method that now gives its
 #: record must leave it (the test below fails otherwise).
 PENDING_RECORDS = frozenset(
     {
-        # set-valued models of static maps (model task)
-        "ddma.minimal_simulating_map",
-        "ddma.partitioned_simulating_map",
-        "ddma.growth_map",
-        *(f"ddma.bounded_derivatives.{m}" for m in _APPROACHES_FOR_RECORDS),
-        "ddma.jacobian_image.points",
-        "ddma.jacobian_image.lp",
-        # lattice models (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009, Girard-Pola-Tabuada 2010)
-        "ddma.incremental_stability.safety",
-        "ddma.linear_symbolic.safety",
-        "ddma.switched_symbolic.safety",
         # own algorithms of the papers (Hsu 2018, Ivanova 2022, Yordanov 2012)
         "ddma.multilayer.lazy_reach",
         "ddma.lazy_monotone.safety",
         "ddma.pwa_control.safety",
         # Zamani-Arcak 2018: the sampled projection step has no record yet
         "ddma.compositional.aggregation.reach",
-        # control through a reduced model, hierarchical control, full-plant grid
+        # control through a reduced model, hierarchical control
         "ddma.reduced_control.bt.k2",
         "ddma.reduced_control.bt.k3",
         "ddma.reduced_control.bt.k2.measured",
         "ddma.reduced_control.bt.k3.measured",
         "ddma.hierarchical_control.invariant.k2.measured",
         "ddma.hierarchical_control.invariant.k3.measured",
-        "ddma.jacobian_image.full_state.horizon",
     }
 )
 

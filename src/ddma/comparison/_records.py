@@ -4,9 +4,11 @@ their :class:`ddma.core.Abstraction` record, or a :class:`ddma.core.NoRecord` re
 
 from __future__ import annotations
 
+import numpy as np
+
 from ..core import Box, NoRecord, restrict
 
-__all__ = ["grid_record", "pending"]
+__all__ = ["grid_record", "map_record", "pending"]
 
 
 def concrete_of(view, box=None):
@@ -35,18 +37,82 @@ def concrete_of(view, box=None):
 def grid_record(abst, view):
     """A zero-argument callable giving ``abst.as_abstraction(system)`` with
     :func:`concrete_of` (the grid's enabling box as state set): built by the harness after
-    the run time is measured."""
+    the run time is measured.
+
+    On the data and simulator tracks the concrete side is an
+    :class:`ddma.core.UnknownSystem` on the grid's enabling box whose input set is the
+    entry's input set ``U`` for a :class:`ddma.symbolic.GridAbstraction` built without a
+    system (when the entry has ``U``), so
+    that every grid record of the harness states the true input set, with the abstract
+    inputs a subset of it (:math:`U_a \\subseteq U_c`, Reissig et al. 2017, Def. V.2), as
+    the model track does; without ``U`` the builder's own default (its input points)
+    stays."""
 
     def make():
         box = getattr(abst, "domain", None)
         if box is None:
             box = getattr(abst, "state_set", None)
-        return abst.as_abstraction(concrete_of(view, box))
+        system = concrete_of(view, box)
+        U = getattr(view, "sets", {}).get("U")
+        if system is None and U is not None and _default_is_input_points(abst):
+            system = _unknown_on(abst, box, U)
+        return abst.as_abstraction(system)
 
     return make
+
+
+def _default_is_input_points(abst) -> bool:
+    """True for a :class:`ddma.symbolic.GridAbstraction` built without a system: its default
+    concrete side takes the input points as input set."""
+    from ..symbolic import GridAbstraction
+
+    return isinstance(abst, GridAbstraction) and getattr(abst, "concrete", None) is None
+
+
+def _unknown_on(abst, box, U):
+    """:class:`ddma.core.UnknownSystem` ``T_sys`` on the grid's enabling box (its state
+    partition's box when it has none) with input set ``U`` and the grid's time domain."""
+    from ..core import DiscreteTime, UnknownSystem
+
+    if box is None:
+        box = Box(abst.X.lo, abst.X.hi)
+    t = getattr(abst, "time", None)
+    return UnknownSystem(
+        Box(box.lo, box.hi), U, time=DiscreteTime() if t is None else t, name="T_sys"
+    )
 
 
 def pending(reason: str) -> NoRecord:
     """A :class:`ddma.core.NoRecord` of kind ``"pending"``: the method is not yet on the
     record contract (the registry test lists these, and the list may only shrink)."""
     return NoRecord("pending", reason)
+
+
+def map_record(view, model, guarantee, *, name: str, parameters=None, w_lo=None, w_hi=None):
+    """A zero-argument callable giving the record of a set-valued model of a static map
+    (model task): an :class:`ddma.core.Abstraction` from the map to
+    :class:`ddma.core.ModelMap` ``(Z, model)`` with no relation and the model's
+    containment ``guarantee`` (claim :class:`ddma.core.ModelContainment`; TAC 2024,
+    Def. 3, 4; thesis Sec. 3.1).
+
+    The concrete side is the entry's map on the model track, else an
+    :class:`ddma.core.UnknownMap` on the domain ``view.sets["Z"]`` with the disturbance box
+    ``[w_lo, w_hi]`` the model assumes. ``model`` gives ``bounds(z)``; ``name`` and
+    ``parameters`` go into the record's :class:`ddma.core.Method` (sources: the
+    guarantee's)."""
+    from ..core import Abstraction, Method, ModelMap, UnknownMap
+
+    def make():
+        Z = view.sets["Z"]
+        n_r = int(np.size(w_lo)) if w_lo is not None else 1
+        concrete = concrete_of(view)
+        if concrete is None:
+            W = None if w_lo is None else Box(np.ravel(w_lo), np.ravel(w_hi))
+            concrete = UnknownMap(Z, n_r, W, name="F")
+        else:
+            n_r = int(concrete.n_r)
+        abstract = ModelMap(Z, model, n_r, name="S")
+        method = Method(name, tuple(guarantee.sources), dict(parameters or {}))
+        return Abstraction(concrete, abstract, None, (guarantee,), method)
+
+    return make

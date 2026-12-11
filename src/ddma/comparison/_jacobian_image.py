@@ -25,7 +25,7 @@ from ..core import Citation
 from ._builtin import CellSet, _grid, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
-from ._records import grid_record, pending
+from ._records import grid_record, map_record
 
 THESIS = "makdesi2023thesis"
 _FINAL_LOC = {
@@ -157,9 +157,13 @@ def _register_map(final):
         )
         return Outcome(
             _summary(res.guarantee), res, metrics, "cells", notes,
-            record=pending(
-                "a set-valued model of a static map; its record (the model as a system with "
-                "the containment guarantee) is not built yet"
+            record=map_record(
+                view, res, res.guarantee, name="ddma.JacobianBoundImage",
+                parameters={
+                    "final": final,
+                    "points_per_axis": int(image.points_per_axis),
+                    "cells": list(map(int, P.shape)),
+                },
             ),
         )  # fmt: skip
 

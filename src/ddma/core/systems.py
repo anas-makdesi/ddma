@@ -32,6 +32,9 @@ __all__ = [
     "UnknownSystem",
     "DataDrivenSystem",
     "GridFiniteSystem",
+    "FiniteTransitionSystem",
+    "PointOutput",
+    "ScaledOutput",
     "with_output",
     "identity_output",
 ]
@@ -247,6 +250,106 @@ class GridFiniteSystem(_SignatureMixin):
         """:math:`\\Delta(q, p)`: flat indices of the successor cells (empty if ``p`` is not
         enabled)."""
         return np.asarray(self.finite_transitions().successors(q, p), np.intp)
+
+
+@dataclass(frozen=True, eq=False)
+class PointOutput:
+    """The output map :math:`H(q) = y_q` of a finite system whose states stand for points
+    (lattice points, cell centres): ``points`` (N, n_y), row ``q`` is the output of state
+    ``q``. Used where a relation compares outputs by a distance (an approximate
+    (alternating) simulation, Tabuada 2009, Def. 9.2, 9.6), so the outputs must be points of
+    the concrete output set."""
+
+    points: Any
+    __name__ = "point_output"
+
+    def __post_init__(self):
+        object.__setattr__(self, "points", np.atleast_2d(np.asarray(self.points, float)))
+
+    def __call__(self, q):
+        """The output point(s) of state(s) ``q``."""
+        return self.points[np.asarray(q, dtype=np.intp)]
+
+
+@dataclass(frozen=True, eq=False)
+class ScaledOutput:
+    """The output map :math:`H(x) = S^{-1} x` with :math:`S = \\operatorname{diag}(s)`:
+    the state in scaled coordinates (a weighted infinity norm
+    :math:`\\max_i |x_i - x'_i| / s_i` is the infinity norm of these outputs
+    [elementary])."""
+
+    scale: Any
+    __name__ = "scaled_state"
+
+    def __post_init__(self):
+        object.__setattr__(self, "scale", np.asarray(self.scale, float).reshape(-1))
+
+    def __call__(self, x):
+        """:math:`S^{-1} x` (rows)."""
+        return np.asarray(x, float) / self.scale
+
+
+@dataclass(frozen=True, eq=False)
+class FiniteTransitionSystem(_SignatureMixin):
+    """A finite transition system on numbered states and inputs given by any object of the
+    shared finite contract (:func:`ddma.core.as_finite`): ``model`` is that object (a
+    :class:`~ddma.core.FiniteTransitions`, or a model with ``finite_transitions()``, such
+    as a lattice model). States :math:`Q = \\{0, \\dots, |Q| - 1\\}` and inputs
+    :math:`P = \\{0, \\dots, |P| - 1\\}` (:class:`~ddma.core.IndexSet`, read from the
+    contract when not given); the output map and output set are given by the caller, for
+    example :class:`PointOutput` with the concrete output set when the relation compares
+    outputs by a distance. Tabuada 2009, Def. 1.1 with finite state and input sets;
+    the record is the general counterpart of :class:`GridFiniteSystem`, which keeps the
+    grid's cell indices as outputs. Dynamics capability
+    :class:`~ddma.core.FiniteDynamics`."""
+
+    model: Any = None
+    state_space: Any = None
+    input_space: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = field(default_factory=DiscreteTime)
+    disturbance: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = "T_symb"
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: finite dynamics."""
+        return (FiniteDynamics,)
+
+    def __post_init__(self):
+        if self.state_space is None or self.input_space is None:
+            ft = self.finite_transitions()
+            if self.state_space is None:
+                object.__setattr__(self, "state_space", IndexSet(ft.n_states))
+            if self.input_space is None:
+                object.__setattr__(self, "input_space", IndexSet(ft.n_inputs))
+        super().__post_init__()
+
+    def finite_transitions(self, successor_sets: str = "union"):
+        """The shared finite contract of ``model`` (:func:`ddma.core.as_finite`), built once
+        per reading and kept."""
+        from .finite import as_finite
+
+        cache = self.__dict__.setdefault("_finite", {})
+        if successor_sets not in cache:
+            cache[successor_sets] = as_finite(self.model, successor_sets=successor_sets)
+        return cache[successor_sets]
+
+    def enabled(self, q) -> np.ndarray:
+        """:math:`enab(q)`: the enabled inputs at state ``q``."""
+        return np.asarray(self.finite_transitions().enabled(q), np.intp)
+
+    def successors(self, q, p) -> np.ndarray:
+        """:math:`\\Delta(q, p)` (empty if ``p`` is not enabled)."""
+        return np.asarray(self.finite_transitions().successors(q, p), np.intp)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); the model by its class name."""
+        out = self._signature_dict()
+        out["model"] = None if self.model is None else type(self.model).__name__
+        return out
 
 
 def __getattr__(name):
