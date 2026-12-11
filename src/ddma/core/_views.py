@@ -635,7 +635,14 @@ def lattice_as_abstraction(
 
     ``system``: the concrete discrete-time system (for a sampled continuous-time system,
     its sampled record, as the relation is between the symbolic model and the sampled
-    system); its output must be the state. Raises ValueError otherwise, or when a lattice
+    system; with piecewise-constant inputs this is a smaller system than the source's
+    system with measurable input curves, for which the relation still holds); its output
+    must be the state. It must be the system the model was built from (the same step map,
+    sampling period and disturbance bound): this is the caller's claim and is not checked.
+    Initial states: both sides keep their defaults (all states), and every lattice point is
+    a concrete state at distance 0 from its own output, which gives condition 1 of
+    Tabuada 2009, Def. 9.6 when the points lie in the concrete state set (checked through
+    the output set). Raises ValueError otherwise, or when a lattice
     point lies outside the concrete output set or ``inputs`` has the wrong number of rows.
     """
     import dataclasses

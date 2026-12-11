@@ -519,9 +519,12 @@ class CellInputs:
 @dataclass(frozen=True, eq=False)
 class InputPoints:
     """Abstract input :math:`p` is answered by the single concrete input :math:`u_p`, row
-    ``p`` of ``points`` (k, m): the inputs of lattice models (Pola-Girard-Tabuada 2008,
-    Def. 5.1; Pola-Tabuada 2009, Def. 5.1; modes of Girard-Pola-Tabuada 2010) and of other
-    finite abstractions with a list of input points. Unlike
+    ``p`` of ``points`` (k, m). Used for the lattice models: the constant inputs on the
+    input lattice of Pola-Girard-Tabuada 2008 (Sec. 4-5), the modes of
+    Girard-Pola-Tabuada 2010, and for Pola-Tabuada 2009 the input whose reach is nearest a
+    control label (the labels of Def. 5.1 are state-space lattice points; answering label
+    ``a`` with that input is ddma's choice, consistent with the proof of Thm. 5.2), and
+    for other finite abstractions with a list of input points. Unlike
     :class:`CellInputs` with a :class:`ddma.FinitePointPartition`, the points need not be
     distinct. :meth:`concrete_inputs` returns the one-point :class:`~ddma.core.FiniteSet`
     :math:`\\{u_p\\}`."""
