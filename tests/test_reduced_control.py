@@ -275,6 +275,8 @@ def test_reduction_record_family(bas):
     elo, ehi = res.error
     assert np.array_equal(r.precision.epsilon.at(3).lo, elo[3])  # exactly what was computed
     assert step1.concrete.base.disturbance.support is res.info["W"]
+    xh = np.array([0.3, -0.2])  # the two steps share the reduced model's output
+    assert np.allclose(step1.abstract.base.output_map(xh), step2.concrete.output_map(xh))
     # a smaller disturbance box than the plant's: the record's plant uses that box
     c = 0.5 * (W.lo + W.hi)
     Ws = Box(c - 0.25 * (W.hi - W.lo), c + 0.25 * (W.hi - W.lo))

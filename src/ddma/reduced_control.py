@@ -559,13 +559,21 @@ class ReducedControlResult:
         The controller's own guarantee (:attr:`guarantee`: no measurement after step 0 for
         R-0036, the input constraint for R-0038) rests on R-0036 / R-0038, Theorem 1, and is
         not implied by the two relations alone (see :mod:`ddma.core.stepcount`). Not available
-        for the full-state route (no reduced model; it has its own grid record)."""
-        from .core import restrict
+        for the full-state route (no reduced model; it has its own grid record).
+
+        The two steps share the reduced model with the same output :math:`\\hat C \\hat x +`
+        ``y_offset``; step 1 adds the step counter and the start set :math:`M X_0 + m`, so
+        chaining them forgets the counter (a run of :math:`T^N` read without :math:`k` is a run
+        of the model) [elementary]."""
+        from .core import restrict, with_output
 
         if self.model is None:
             raise ValueError("the full-state route has no reduction step")
         step1 = reduction_record(self)
-        s = self.model.system
+        m = self.model
+        p = m.plant.C.shape[0]
+        Y = Box(np.full(p, -np.inf), np.full(p, np.inf))
+        s = with_output(m.system, Y, m.output)
         reduced = restrict(s, Box(self.grid_box.lo, self.grid_box.hi), allow_larger=True)
         return (step1, self.abstraction.as_abstraction(reduced))
 
@@ -652,13 +660,15 @@ def reduction_record(result):
     Y = Box(np.full(p, -np.inf), np.full(p, np.inf))
     conc = dataclasses.replace(with_output(plant, Y, plant.output_map), initial=X0)
     W = info.get("W")
-    if W is not None:
+    if W is not None and plant.E.shape[1]:
         conc = dataclasses.replace(conc, disturbance=Uncertainty(support=W))
     if itf is not None:
         m_in = plant.B.shape[1]
         conc = dataclasses.replace(
             conc, input_space=Box(np.full(m_in, -np.inf), np.full(m_in, np.inf))
         )
+    else:  # same input: the plant answers every abstract input in U with itself
+        conc = dataclasses.replace(conc, input_space=U)
     c0 = 0.5 * (X0.lo + X0.hi)
     r0 = 0.5 * (X0.hi - X0.lo)
     pi0 = Zonotope(model.M @ c0 + model.m, model.M * r0)
