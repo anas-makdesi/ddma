@@ -32,6 +32,10 @@ from ddma.core import (
 )
 from ddma.core import timedomain as td
 
+#: qualifiers printed by TimeScope.describe
+CONST = "disturbance held constant over each period"
+NUM = "of the numerically integrated model, error not bounded"
+
 
 def _ct_system():
     return ContinuousTimeSystem(
@@ -95,11 +99,18 @@ def test_time_scope_of_each_kind_of_time():
     assert time_scope("map").kind == "none"
     assert time_scope(StaticMap()).describe() == "no time (static map)"
     s = time_scope(DiscreteTime(0.3, SampledFrom("exact")))
-    assert (s.kind, s.period, s.note) == ("sampling_instants", 0.3, "")
-    assert s.describe() == "at sampling instants (tau = 0.3)"
+    assert (s.kind, s.period) == ("sampling_instants", 0.3)
+    assert (
+        s.describe()
+        == "at sampling instants (tau = 0.3; disturbance held constant over each period)"
+    )
+    v = time_scope(DiscreteTime(0.3, SampledFrom("exact", disturbance="varying")))
+    assert v.describe() == "at sampling instants (tau = 0.3)"
+    assert TimeScope("sampling_instants").describe() == "at sampling instants"
     assert not s.all_times
     n = time_scope(DiscreteTime(0.3, SampledFrom("numerical")))
-    assert n.kind == "sampling_instants" and "not bounded" in n.note
+    assert n.kind == "sampling_instants"
+    assert n.describe() == f"at sampling instants (tau = 0.3; {NUM}; {CONST})"
     e = time_scope(DiscreteTime(0.01, SampledFrom("approximation")))
     assert e.kind == "steps"
     assert "not of the continuous-time system" in e.describe()
@@ -112,7 +123,7 @@ def test_between_samples_slot():
     g = Guarantee(ReachSetInclusion(), sources=(Citation("liu2021closing", "Prop. 3"),))
     s = TimeScope("sampling_instants", 0.3, SampledFrom("exact"), between_samples=g)
     assert s.all_times
-    assert s.describe() == "at sampling instants (tau = 0.3) and between them"
+    assert s.describe() == f"at sampling instants (tau = 0.3; {CONST}) and between them"
     assert s.to_dict()["between_samples"]["type"] == "guarantee"
 
 
@@ -121,7 +132,7 @@ def test_discretize_records_the_link():
     link = d.time.sampled_from
     assert link.scheme == "numerical" and "4 steps" in link.method
     assert link.disturbance == "constant"
-    assert time_scope(d).describe() == "at sampling instants (tau = 0.25)"
+    assert time_scope(d).describe() == f"at sampling instants (tau = 0.25; {NUM}; {CONST})"
     assert time_scope(_ct_system()).kind == "all_times"
 
 
@@ -131,9 +142,14 @@ def test_guarantee_states_its_scope_only_when_set():
     assert not g.describe().endswith("instants (tau = 0.5)")
     s = time_scope(DiscreteTime(0.5, SampledFrom("exact")))
     gs = Guarantee(ReachSetInclusion(horizon=3), sources=(Citation("x"),), time_scope=s)
-    assert gs.describe().endswith("at sampling instants (tau = 0.5)")
+    assert gs.describe().endswith(
+        "at sampling instants (tau = 0.5; disturbance held constant over each period)"
+    )
     assert gs.to_dict()["time_scope"]["kind"] == "sampling_instants"
-    assert GuaranteeSummary.from_guarantee(gs).time_scope == "at sampling instants (tau = 0.5)"
+    assert (
+        GuaranteeSummary.from_guarantee(gs).time_scope
+        == "at sampling instants (tau = 0.5; disturbance held constant over each period)"
+    )
     assert GuaranteeSummary.from_guarantee(g).time_scope is None
 
 
@@ -142,7 +158,7 @@ def test_abstraction_reports_the_scope_of_its_concrete_system():
     g = Guarantee(ReachSetInclusion(horizon=2), sources=(Citation("x"),))
     a = Abstraction(sampled, sampled, None, (g,), Method("test"))
     assert a.time_scope.kind == "sampling_instants"
-    assert "holds: at sampling instants (tau = 0.5)" in a.describe()
+    assert f"holds: at sampling instants (tau = 0.5; {NUM}; {CONST})" in a.describe()
     assert a.to_dict()["time_scope"]["period"] == 0.5
     # a discrete-time system by nature: reported, but the plain data stay as before
     plain = DiscreteTime(1.0)
@@ -200,8 +216,11 @@ def test_run_summary_states_the_scope_and_survives_the_store():
     b = harness.sampled_entry(benchmarks.get("vehicle_reach_course"))
     g = GuaranteeSummary("specification_satisfied", sources=(Citation("reissig2017feedback"),))
     scoped = harness._scoped(g, b)
-    assert scoped.time_scope == "at sampling instants (tau = 0.3)"
-    assert scoped.describe().endswith("at sampling instants (tau = 0.3)")
+    assert (
+        scoped.time_scope
+        == "at sampling instants (tau = 0.3; disturbance held constant over each period)"
+    )
+    assert scoped.describe().endswith(scoped.time_scope)
     # a discrete-time entry by nature: unchanged
     assert harness._scoped(g, benchmarks.get("acc2d_l4dc")) is g
     # no guarantee: unchanged
@@ -209,7 +228,7 @@ def test_run_summary_states_the_scope_and_survives_the_store():
     assert harness._scoped(none, b) is none
     run = harness.Run(method="m", benchmark=b.id, task="reach_avoid", status="ok", guarantee=scoped)
     d = run.as_dict()
-    assert d["guarantee"]["time_scope"] == "at sampling instants (tau = 0.3)"
+    assert d["guarantee"]["time_scope"] == scoped.time_scope
     assert _state_from_json(d)["guarantee"].time_scope == scoped.time_scope
     plain = harness.Run(method="m", benchmark="x", task="reach_avoid", status="ok", guarantee=g)
     assert "time_scope" not in plain.as_dict()["guarantee"]

@@ -94,6 +94,8 @@ class SampledFrom:
       one period, the time-:math:`\\tau` sampled system of Reissig et al. 2017, Def. VIII.1),
       ``"numerical"`` (an integrator approximates that flow, error not bounded) or
       ``"approximation"`` (a discretisation such as one Euler step, taken as the system).
+      With ``disturbance="constant"`` an ``"exact"`` step is a subset of Reissig's sampled
+      system (only disturbances constant on each period), not the whole of it.
     - ``method``: free text, e.g. ``"classical Runge-Kutta, 10 steps per period"``.
     - ``input_hold``: how the input acts within a period; ``"zero_order"`` (held constant,
       the only form in ddma so far).
@@ -264,7 +266,9 @@ class TimeScope:
     for the continuous-time system at the sampling instants is the definition of the
     sampled system (Reissig et al. 2017, Def. VIII.1: a transition is the value of a
     solution at :math:`\\tau`); that it says nothing between them is the inter-sample
-    question of Tabuada 2009, Sec. 10.2.
+    question of Tabuada 2009, Sec. 10.3 (p. 161). A disturbance held constant over each
+    period, or a numerical integrator, restricts the claim further; :meth:`describe` says
+    so.
     """
 
     kind: str
@@ -286,12 +290,23 @@ class TimeScope:
         )
 
     def describe(self) -> str:
-        """A few words, e.g. ``"at sampling instants (tau = 0.3)"``."""
-        tau = "" if self.period is None else f" (tau = {self.period:g})"
+        """A few words, e.g. ``"at sampling instants (tau = 0.3; disturbance held constant
+        over each period)"``. The qualifiers of the link are part of the statement: with a
+        numerical scheme the claim is about the integrator's model (error not bounded), and
+        with a disturbance held constant it covers only disturbances that are constant on
+        each period."""
         if self.kind == "sampling_instants":
+            parts = [] if self.period is None else [f"tau = {self.period:g}"]
+            link = self.sampled_from
+            if link is not None and link.scheme == "numerical":
+                parts.append("of the numerically integrated model, error not bounded")
+            if link is not None and link.disturbance == "constant":
+                parts.append("disturbance held constant over each period")
+            q = f" ({'; '.join(parts)})" if parts else ""
             if self.between_samples is not None:
-                return f"at sampling instants{tau} and between them"
-            return f"at sampling instants{tau}"
+                return f"at sampling instants{q} and between them"
+            return f"at sampling instants{q}"
+        tau = "" if self.period is None else f" (tau = {self.period:g})"
         if self.kind == "all_times":
             return "at all times"
         if self.kind == "steps":
@@ -337,8 +352,7 @@ def time_scope(obj: Any) -> TimeScope | None:
     if isinstance(t, DiscreteTime):
         link = t.sampled_from
         if link is not None and link.at_instants:
-            note = "integration error not bounded" if link.scheme == "numerical" else ""
-            return TimeScope("sampling_instants", t.period, link, note=note)
+            return TimeScope("sampling_instants", t.period, link)
         return TimeScope("steps", t.period, link)
     return None
 
