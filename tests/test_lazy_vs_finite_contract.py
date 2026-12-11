@@ -12,11 +12,14 @@ Ivanova, Saoud and Girard 2022 (``ivanova2022lazy``), :mod:`ddma.methods.lazy_mo
   that of the upper-sparse abstraction. So the lazy controller is also the contract's fixed
   point on the full box abstraction.
 
-Convention: the source's transition relation (Def. 3) may leave :math:`\\Delta(x, u)` empty,
-and its :math:`C^*(x)` (eq. (3)) then contains u vacuously; ddma disables a pair whose
-largest successor leaves the grid and never allows it (enab = nonempty successors,
-`tabuada2009verification` Sec. 1.1). Both ddma sides use that convention, so the tests
-compare like with like.
+Convention: in the source's setting (Def. 7, f : X x U x D -> X) every box-abstraction pair
+has a successor, so eq. (3) and the contract agree. ddma's f may leave the grid box: it
+projects across the lower sides (p o f, R-0025) and disables a pair that leaves through an
+upper side, which the contract never allows (enab = nonempty successors,
+`tabuada2009verification` Sec. 1.1). Reading a disabled pair as a move to a top sink outside
+the safe set keeps the system monotone with max Delta = {top}, so Prop. 8 and Cor. 4 still
+apply [elementary]. Repeated input points (one test) make the input order a preorder,
+outside the source's hypotheses: that test is a ddma robustness check.
 
 Hsu, Majumdar, Mallik and Schmuck (``hsu2018lazy``, arXiv:1804.02722v2),
 :mod:`ddma.methods.multilayer`:
@@ -26,14 +29,23 @@ Hsu, Majumdar, Mallik and Schmuck (``hsu2018lazy``, arXiv:1804.02722v2),
   contains the domain of every layer-1 controller. With one layer, soundness and
   completeness together say the domain IS the maximal layer-1 domain, i.e. the contract's
   fixed point on layer 0 (safety: ``safety``; reach-avoid: ``reach_avoid``, the source's
-  Reach_inf). With more layers only containment is claimed (Sec. 3.2 also says EagerSafe
-  "produces the same result" as single-layer safety; ddma's DC-DC run gives a strictly
-  larger domain, literature erratum 88), so containment is what is tested there.
+  Reach_inf, eqs. (11)-(12), whose step index is the contract's ``value``). With more layers
+  only containment is claimed (Sec. 3.2 also says EagerSafe "produces the same result" as
+  single-layer safety; ddma's DC-DC run gives a strictly larger domain, literature erratum
+  88), so containment is what is tested there. Caveats on these theorems are logged as
+  literature errata 86 (Assumption 1 false as stated) and 89 (coarsest-layer choice, major);
+  neither affects the sets compared here.
 - Proof of Thm. 4 (appendix): LazyReach_m and EagerReach_m recurse to the same depth on the
-  same layers and win the same cells at every depth (B^d equal for all d). ddma records the
-  depth in ``ranks`` (call, step), so per-layer domains, ranks and inputs must agree.
-- Thm. 3 ("Thm. 1 directly transfers"): LazySafe and EagerSafe have the same domain. Lazy
-  refines only where needed, so the per-layer split differs and is not compared.
+  same layers and win the same cells at every depth ("for all d, B^d = B-bar^d"), so the
+  per-layer domains agree.
+- ddma conventions, not paper claims, also checked: the input kept per cell is the first
+  allowed one (the source only says "choosing one input", eq. (14)); ranks record (call,
+  step); and, for reach-avoid, lazy and eager also agree on ranks and inputs (each won cell
+  has its full outgoing transitions, proof of Thm. 4 point (b), and inputs are chosen
+  deterministically) [elementary]. LazySafe and EagerSafe giving the same domain for L > 1
+  is ddma's reading of the frontier argument before Thm. 3 ("Thm. 1 directly transfers"),
+  not a stated result; lazy refines only where needed, so the per-layer split differs and
+  is not compared.
 """
 
 import numpy as np
@@ -85,7 +97,7 @@ def _check_ivanova(make):
         assert np.array_equal(r.domain, res.winning)
         assert np.array_equal(r.allowed, res.allowed)
     # the on-demand form the record exposes (pointer scan) gives the same winning set
-    lazy_T = ref.as_abstraction().abstract.finite_transitions()
+    lazy_T = make().as_abstraction().abstract.finite_transitions()  # fresh: fills its own cache
     assert np.array_equal(lazy_T.safety(safe).winning, r.domain)
     return r
 
@@ -190,7 +202,7 @@ def _first_allowed(allowed):
 @pytest.mark.parametrize("lazy", [False, True])
 def test_hsu_one_layer_safety_equals_contract(lazy):
     """L = 1: sound + complete w.r.t. layer 1 (Thms. 1, 3) means the maximal safety
-    domain; the input kept per cell is the first allowed one of the contract."""
+    domain. ddma convention: the input kept per cell is the contract's first allowed one."""
     A, safe = _safety_problem(1)
     ctrl = multilayer_safety(A, safe, lazy=lazy)
     ref = _layer0(_unstable, [2, 2], 0.0625).safety(safe)
@@ -202,7 +214,8 @@ def test_hsu_one_layer_safety_equals_contract(lazy):
 @pytest.mark.parametrize("L", [2, 3])
 def test_hsu_layered_safety_contains_contract(L):
     """L > 1: complete w.r.t. layer 1 (Thms. 1, 3): the layered domain contains the
-    contract's layer-0 domain; eager and lazy domains agree (Thm. 3)."""
+    contract's layer-0 domain; eager and lazy domains agree (ddma's reading of the frontier
+    argument before Thm. 3, not a stated result)."""
     ref = _layer0(_unstable, [2, 2], 0.0625).safety(_safety_problem(1)[1]).winning
     doms = []
     for lazy in (False, True):
@@ -217,9 +230,10 @@ def test_hsu_layered_safety_contains_contract(L):
 @pytest.mark.parametrize("avoid_check", [False, True])
 @pytest.mark.parametrize("lazy", [False, True])
 def test_hsu_one_layer_reach_equals_contract(lazy, avoid_check):
-    """L = 1: the layered reach-avoid controller is Reach_inf on layer 1, i.e. the
-    contract's reach_avoid: same domain, same step counts (rank = value), and the input
-    kept is the first one whose successors all have a smaller value."""
+    """L = 1: the layered reach-avoid controller is Reach_inf on layer 1 (eqs. (11)-(12)),
+    i.e. the contract's reach_avoid: same domain and step index. ddma conventions: rank =
+    2^32 + step, and the input kept is the first one whose successors all have a smaller
+    value."""
     A, target, avoid = _reach_problem(1, avoid_check)
     ctrl = multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=lazy)
     ref = _layer0(_integrator, [4, 4], 0.125).reach_avoid(target & ~avoid, avoid)
@@ -235,8 +249,9 @@ def test_hsu_one_layer_reach_equals_contract(lazy, avoid_check):
 @pytest.mark.parametrize("avoid_check", [False, True])
 def test_hsu_layered_reach_lazy_equals_eager_per_layer(m, avoid_check):
     """L = 3: LazyReach_m and EagerReach_m win the same cells at every recursion depth
-    (proof of Thm. 4), so per-layer domains, ranks (call, step) and inputs agree; both
-    contain the contract's layer-0 reach-avoid domain (completeness, Thms. 2, 4)."""
+    (proof of Thm. 4), so per-layer domains agree; ranks (call, step) and inputs agree too
+    (ddma consequence, see the module docstring); both contain the contract's layer-0
+    reach-avoid domain (completeness, Thms. 2, 4)."""
     out = []
     for lazy in (False, True):
         A, target, avoid = _reach_problem(3, avoid_check)

@@ -83,7 +83,8 @@ elementary steps written out on R-0047. Floating-point rounding is not certified
 widened by a relative $10^{-9}$). Lazy construction never makes a cell win without its
 transitions (uncomputed cells are never in $\mathrm{CPre}$), so laziness can only cost
 completeness, not soundness; the tests check that lazy and eager domains agree (for
-reach-avoid also per layer: domains, ranks and inputs, as the proof of Thm. 4 states), that
+reach-avoid also per layer: the domains, as the proof of Thm. 4 states, and the ranks and
+inputs, by ddma's deterministic input choice), that
 with one layer the domain, inputs and step counts are those of the shared contract's
 `safety` and `reach_avoid` on layer 0 (soundness plus completeness w.r.t. layer 1), and that
 with several layers the domain contains that fixed point (Thms. 1-4).
