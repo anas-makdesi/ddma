@@ -98,11 +98,9 @@ system").
 ### Record of the harness method
 
 `ddma.compositional.aggregation.reach` gives a family of two records: (1) the sampled abstract
-network $z^+ = \hat A_d z + \hat B_d \hat u$ (output $Pz$, the kept input points) on the left of
-a $\delta$-approximate alternating simulation of the entry's sampled network, with relation
-$z = \Pi x$ and $\varphi(x - Pz) \le \delta$ ($\varphi(e) = \sup_j \|G^j e\|_2$, which never
-grows along the closed loop) and the interface $u = K(x - Pz) + \tilde R \hat u$: the sampled
-projection step, new (R-0053, reviewed); (2) the grid's feedback refinement of the sampled
+network (output $Pz$, the kept input points) related to the entry's sampled network by an
+approximate alternating simulation under the aggregation interface: a new step, R-0053 (new,
+reviewed; statement and proof are not public yet); (2) the grid's feedback refinement of the sampled
 abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VIII.4). The two do
 not compose into one relation of a registered kind, so they stay a family. The source's
 continuous-time simulation function (Thm. 4.2) is not what the run uses and is not the record.
