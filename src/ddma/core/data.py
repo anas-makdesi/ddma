@@ -491,14 +491,15 @@ class TransitionData:
 
         ``state_map`` :math:`\\Phi` and ``input_map`` :math:`\\Psi` (None: the identity)
         are vectorized on rows, and must be bijections (measurable with measurable inverses
-        for the image law; R-0050, Def. 1). Only forward evaluations at the data points are
-        needed; the transformed data are transitions of the transformed system (theory
-        register R-0050, Prop. 6, elementary; a new register entry). Measured outputs are
+        for the image law). Only forward evaluations at the data points are needed; the
+        transformed data are transitions of the system written in the new coordinates
+        [elementary]. Measured outputs are
         kept as they are (a change of state coordinates does not change what was measured).
         The sampling record gets the image law and the frame name
         (:meth:`ddma.core.Sampling.transformed`). The assumptions of a method (monotone,
         Jacobian bounds, ...) are statements in one frame and must hold, or be re-derived,
-        in the new one (R-0050, Sec. 7).
+        in the new one; relations and guarantees under a coordinate change are new work
+        (theory register R-0050, new).
         """
         if self.states is None:
             raise ValueError("output-only data have no states to transform")

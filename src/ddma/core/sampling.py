@@ -37,8 +37,8 @@ Room left on purpose (requirements accepted by Anas on 2026-12-11, memory
 - measurement noise :math:`v` on the data: ``measured`` names the fields read through the
   noise (outputs today; noisy states later), ``measurement_noise`` its support and law;
 - coordinate changes: :meth:`Sampling.transformed` records the image law
-  :math:`\\mu \\circ (\\Phi \\times \\Psi)^{-1}` and only needs the forward maps (theory
-  register R-0050, Sec. 7, an elementary step in a new register entry);
+  :math:`\\mu \\circ (\\Phi \\times \\Psi)^{-1}` and only needs the forward maps
+  [elementary];
 - sampled continuous-time systems: ``period`` is the sampling period :math:`\\tau`;
 - distances: nothing here measures a distance, so a later metric object plugs in freely.
 """
@@ -234,7 +234,7 @@ class ImageLaw:
     """The image law :math:`\\mu \\circ \\Phi^{-1}` of ``base`` under the map ``forward``
     (a vectorized function on rows; for data, :math:`\\Phi \\times \\Psi` on
     :math:`z = (x, u)`): draw from ``base``, then apply ``forward``. Only the forward map
-    is needed (R-0050, Sec. 7). A uniform law stays uniform under an affine bijection
+    is needed. A uniform law stays uniform under an affine bijection
     (constant Jacobian determinant); under a nonlinear map it is in general not uniform."""
 
     base: Any
@@ -384,13 +384,11 @@ class Sampling:
         """The record of the data in new coordinates :math:`\\xi = \\Phi(x)`,
         :math:`\\upsilon = \\Psi(u)` (``input_map`` None: :math:`\\Psi` the identity).
 
-        :math:`\\Phi` and :math:`\\Psi` are bijections, measurable with measurable inverses
-        (R-0050, Def. 1 and Sec. 7; for a map that is not injective the data are
-        transitions of the image system only under fibre consistency, R-0050 Sec. 3.2).
+        :math:`\\Phi` and :math:`\\Psi` are bijections, measurable with measurable inverses.
         The law of :math:`z` becomes the image law :math:`\\mu \\circ (\\Phi \\times
-        \\Psi)^{-1}` (R-0050, Sec. 7, item 3: a statement about events of a fresh sample
-        holds verbatim for the image law, elementary; every step that turns probability into
-        geometry, e.g. a uniform density on a cell, must be redone in the new frame). The
+        \\Psi)^{-1}`: an event of the new data is an event of the old ones, so a statement
+        about a fresh sample carries over [elementary]; every step that turns probability
+        into geometry, e.g. a uniform density on a cell, must be redone in the new frame. The
         laws of initial states (``"x0"``) and inputs (``"u"``) are mapped the same way;
         other laws are dropped (a note says so). Refused when the states are measured with
         noise (:math:`\\Phi(x + v)` is not :math:`\\Phi(x)` plus a known noise).

@@ -105,18 +105,20 @@ rule of ddma, conservative.
 ### Coordinate changes
 
 {meth}`TransitionData.transform <ddma.core.TransitionData.transform>` gives
-$(\Phi(x_i), \Psi(u_i), \Phi(x_i^+))$ for bijections $\Phi$, $\Psi$: transitions of the
-transformed system, from forward evaluations at the data points only (theory register
-R-0050, Def. 1 and Prop. 6, elementary; R-0050 is a new register entry). For a map that
-is not injective the data are transitions of the image system only under fibre consistency
-(R-0050, Sec. 3.2). The sampling record gets the frame's name and the image law
-$\mu \circ (\Phi \times \Psi)^{-1}$ (bijections measurable with measurable inverses): a
-statement about events of a fresh sample holds verbatim for the image law (R-0050, Sec. 7,
-item 3, elementary), but every step that turns probability into geometry (a uniform density
-on a cell, a covering radius) must be redone in the new frame; a uniform law stays uniform
-under an affine bijection and in general not under a nonlinear map. The assumptions of a method are statements in one frame
-(R-0050, Sec. 7, item 1). Data whose states are measured through noise are refused (the
-noise is not transported).
+$(\Phi(x_i), \Psi(u_i), \Phi(x_i^+))$ for bijections $\Phi$, $\Psi$: if
+$x_i^+ = f(x_i, u_i, w_i)$, then $\Phi(x_i^+)$ is the successor of $\Phi(x_i)$ under
+$\Psi(u_i)$ for the system written in the new coordinates, so only forward evaluations at
+the data points are needed [elementary]. The sampling record gets the frame's name and the
+image law $\mu \circ (\Phi \times \Psi)^{-1}$ (bijections measurable with measurable
+inverses); an event of the new data is an event of the old data, so a statement about a
+fresh sample carries over to the image law [elementary]. What does not carry over by itself:
+the assumptions of a method (monotone, Jacobian bounds) are statements in one frame, and
+every step that turns probability into geometry (a uniform density on a cell, a covering
+radius) must be redone in the new frame; a uniform law stays uniform under an affine
+bijection and in general not under a nonlinear map. What relations and guarantees become
+under a coordinate change is new work (theory register R-0050, new; it belongs to the later
+core change on frames and cones). Data whose states are measured through noise are refused
+(the noise is not transported).
 
 ## Room left, and where it goes
 
@@ -127,7 +129,7 @@ noise is not transported).
 | Bayesian and conformal statements beside confidence levels (item 8) | conformal: scheme `exchangeable` and `DataNeeds(exchangeable=True)`. Bayesian statements need a prior (`UnknownConstants.prior`) and a new statement kind in the guarantee record (a later change; the guarantee keeps $1 - \beta$ for the frequentist confidence) |
 | measurement noise: noisy data | `Sampling.measured` names the fields read through $v$ (default: the measured outputs; states exact), `measurement_noise` its support and law. A method that learns from noisy states declares `DataNeeds(exact_states=False)` |
 | measurement noise: controllers that see only noisy outputs | not a data question: the system's `measurement_noise` and output map (core change 3 page, and requirement 1); the data record only says what was measured |
-| data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` |
+| data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` (elementary steps only) |
 | distance as a general metric (later core change) | nothing in the data contract measures a distance; estimators that do (Lipschitz constants, nearby pairs) keep their own norm until the metric object exists |
 | sampled continuous-time systems as a recorded link (later change) | `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps; what a guarantee says between sampling instants belongs to that change |
 | per-cell and designed sampling (Kazemi et al.; simulator queries) | schemes `per_cell`, `designed`; the simulator-track methods draw their own points and do not record them yet |
@@ -142,4 +144,4 @@ set, so the parity reference is unchanged).
 $\mu$ is the law of the data points $z_i = (x_i, u_i)$ (Concepts page: "a probability
 distribution"); $\lambda \in \Lambda$ are unknown constants ($\theta$ is taken by the
 disturbance width of Step 1 on the Concepts page); $v$ is measurement noise, $\tau$ the
-sampling period, $\Phi$, $\Psi$ the maps of a coordinate change (R-0050).
+sampling period, $\Phi$, $\Psi$ the maps of a coordinate change.
