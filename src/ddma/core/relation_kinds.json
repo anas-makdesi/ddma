@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'refused' lists chains that are known not to transfer, with the reason. Any chain not listed is refused by ddma.core.compose.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
   "kinds": [
     {
       "key": "simulation",
@@ -262,7 +262,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that enforces the middle system's output specification tightened by the precision epsilon of the alternating simulation refines to a controller of the concrete system (it quantizes the concrete state through the feedback refinement relation and runs a copy of the abstract system), from concrete initial states whose quantized states are related to abstract initial states where the controller starts. The concrete specification must be associated with the middle output specification through the feedback refinement relation (Reissig et al. 2017, Def. VI.2, read through the middle outputs). New, unproven (R-0054, Theorem A).",
+      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that enforces the middle system's output specification tightened by the precision epsilon of the alternating simulation refines to a controller of the concrete system (it quantizes the concrete state through the feedback refinement relation and runs a copy of the abstract system), from concrete initial states whose quantized states are related to abstract initial states where the controller starts. The concrete specification must be associated with the middle output specification through the feedback refinement relation (Reissig et al. 2017, Def. VI.2, read through the middle outputs). New, reviewed (R-0054, Theorem A).",
       "sources": [
         {
           "key": "reissig2017feedback",
@@ -270,12 +270,13 @@
         },
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004)"
+          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004); approximate relations: Def. 9.6, Prop. 11.10"
         }
       ],
       "results": [
         "R-0054"
-      ]
+      ],
+      "requires": []
     },
     {
       "key": "alternating_simulation_then_feedback_refinement",
@@ -290,11 +291,11 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that solves an abstract specification refines to a controller of the concrete system (it runs a copy of the middle system), provided every middle run related to an abstract run in the abstract specification has outputs in the concrete output specification tightened by the precision epsilon of the alternating simulation: the middle specification must be a statement about the middle outputs only. New, unproven (R-0054, Theorem B).",
+      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that solves an abstract specification refines to a controller of the concrete system (it runs a copy of the middle system), provided every middle run related to an abstract run in the abstract specification has outputs in the concrete output specification tightened by the precision epsilon of the alternating simulation: the middle specification must be a statement about the middle outputs only. New, reviewed (R-0054, Theorem B).",
       "sources": [
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004)"
+          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004); approximate relations: Def. 9.6, Prop. 11.10"
         },
         {
           "key": "reissig2017feedback",
@@ -303,7 +304,8 @@
       ],
       "results": [
         "R-0054"
-      ]
+      ],
+      "requires": []
     },
     {
       "key": "simulation_function_then_feedback_refinement",
@@ -318,7 +320,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, and the middle inputs satisfy ||v|| <= nu. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). New, unproven (R-0054, Theorem C).",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, the middle inputs satisfy ||v|| <= nu, the middle system is forward complete for these inputs and is integrated exactly inside the controller, and the abstract controller never blocks. The concrete controller picks a middle initial state z(0) with V(z(0), x(0)) <= v0 from which the refined finite controller works. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C).",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -327,11 +329,16 @@
         {
           "key": "reissig2017feedback",
           "location": "Def. V.2, Thm. V.4, Def. VI.2, Thm. VI.3 (refinement through a feedback refinement relation; R-0007)"
+        },
+        {
+          "key": "fainekos2009temporal",
+          "location": "Prop. 11, Thm. 16, Thm. 30 (the same glue with a continuous-time cell abstraction of the middle system; numbering of the Dec. 2008 preprint)"
         }
       ],
       "results": [
         "R-0054"
-      ]
+      ],
+      "requires": []
     },
     {
       "key": "simulation_function_then_alternating_simulation",
@@ -346,7 +353,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). New, unproven (R-0054, Theorem C).",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions, both in the norm of the simulation function (triangle inequality) (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C).",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -354,11 +361,80 @@
         },
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004)"
+          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004); approximate relations: Def. 9.6, Prop. 11.10"
+        },
+        {
+          "key": "fainekos2009temporal",
+          "location": "Prop. 11, Thm. 16, Thm. 30 (the same glue with a continuous-time cell abstraction of the middle system; numbering of the Dec. 2008 preprint)"
         }
       ],
       "results": [
         "R-0054"
+      ],
+      "requires": []
+    },
+    {
+      "key": "simulation_then_feedback_refinement",
+      "inner": {
+        "kind": "simulation",
+        "left": "concrete"
+      },
+      "outer": {
+        "kind": "feedback_refinement",
+        "left": "concrete"
+      },
+      "transfers": [
+        "control"
+      ],
+      "conditions": "Controller refinement only; the chain has no single relation. The inner step must be two-sided (a bisimulation, for example a reduced model with a peak error bound and shared inputs) and the concrete system deterministic: then the middle system is alternatingly simulated by the concrete one with the same relation and precision (Tabuada 2009, Sec. 4.3, p. 41, approximate case [elementary]), and the conditions of alternating_simulation_then_feedback_refinement apply: the middle specification must be about the middle outputs, tightened by the precision; the abstract controller never blocks; the concrete controller runs a copy of the middle system and chooses inputs through the relation (no computed interface). New, reviewed (R-0054, Theorem D).",
+      "sources": [
+        {
+          "key": "tabuada2009verification",
+          "location": "Sec. 4.3, p. 41 (for a deterministic concrete system a simulation from the middle system to it is an alternating simulation)"
+        },
+        {
+          "key": "reissig2017feedback",
+          "location": "Def. V.2, Thm. V.4, Def. VI.2, Thm. VI.3 (refinement through a feedback refinement relation; R-0007)"
+        }
+      ],
+      "results": [
+        "R-0054"
+      ],
+      "requires": [
+        "inner_two_sided",
+        "deterministic_concrete"
+      ]
+    },
+    {
+      "key": "simulation_then_alternating_simulation",
+      "inner": {
+        "kind": "simulation",
+        "left": "concrete"
+      },
+      "outer": {
+        "kind": "alternating_simulation",
+        "left": "abstract"
+      },
+      "transfers": [
+        "control"
+      ],
+      "conditions": "Controller refinement only; the chain has no single relation in code (the composed alternating simulation has no computed interface). The inner step must be two-sided and the concrete system deterministic: then the middle system is alternatingly simulated by the concrete one (Tabuada 2009, Sec. 4.3, p. 41, approximate case [elementary]), the two alternating simulations compose (Prop. 4.23; precisions add [elementary]) and controllers refine through the composite (Prop. 8.7; Prop. 11.10 for approximate relations), for the specification tightened by the sum of the precisions; the concrete controller runs copies of both systems and chooses inputs through the relation. New, reviewed (R-0054, Theorem D).",
+      "sources": [
+        {
+          "key": "tabuada2009verification",
+          "location": "Sec. 4.3, p. 41 (for a deterministic concrete system a simulation from the middle system to it is an alternating simulation)"
+        },
+        {
+          "key": "tabuada2009verification",
+          "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004); approximate relations: Def. 9.6, Prop. 11.10"
+        }
+      ],
+      "results": [
+        "R-0054"
+      ],
+      "requires": [
+        "inner_two_sided",
+        "deterministic_concrete"
       ]
     }
   ],
@@ -370,7 +446,7 @@
       "outer": {
         "kind": "simulation_function"
       },
-      "reason": "two simulation functions do not chain by a cited rule: Girard and Pappas 2009, Thm. 1 for the inner step needs a bound on the middle inputs, but the middle input is the outer interface, a state feedback with no bound of its own (open; R-0054)"
+      "reason": "no known rule for two simulation functions (open; R-0054): Girard and Pappas 2009, Thm. 1 for the inner step needs a bound on the middle inputs, but the middle input is the outer interface, a state feedback with no bound of its own; with bounded abstract states and a linear interface a bound follows (candidate result, research lead F in findings)"
     },
     {
       "inner": {
@@ -379,7 +455,7 @@
       "outer": {
         "kind": "simulation_function"
       },
-      "reason": "the outer interface produces middle inputs that are arbitrary points applied continuously, not inputs of the inner finite step held over a sampling period (open; R-0054)"
+      "reason": "no known rule (open; R-0054): the inner step relates sampled transitions with inputs held over a period, while the outer interface needs middle inputs that vary continuously"
     },
     {
       "inner": {
@@ -388,25 +464,7 @@
       "outer": {
         "kind": "simulation_function"
       },
-      "reason": "the outer interface produces middle inputs that are arbitrary points applied continuously, not inputs of the inner finite step held over a sampling period (open; R-0054)"
-    },
-    {
-      "inner": {
-        "kind": "simulation"
-      },
-      "outer": {
-        "kind": "feedback_refinement"
-      },
-      "reason": "a simulation (for example the approximate bisimulation of a reduced model with shared inputs) transfers verification only, so a controller of the finite abstraction does not refine through it; for control use a simulation function and interface (Girard and Pappas 2009; then the chain simulation_function_then_feedback_refinement applies) or the reduced model as controller memory (R-0030, R-0036, R-0038)"
-    },
-    {
-      "inner": {
-        "kind": "simulation"
-      },
-      "outer": {
-        "kind": "alternating_simulation"
-      },
-      "reason": "a simulation (for example the approximate bisimulation of a reduced model with shared inputs) transfers verification only, so a controller of the abstraction does not refine through it; for control use a simulation function and interface (Girard and Pappas 2009; then the chain simulation_function_then_alternating_simulation applies) or the reduced model as controller memory (R-0030, R-0036, R-0038)"
+      "reason": "no known rule (open; R-0054): the inner step relates sampled transitions with inputs held over a period, while the outer interface needs middle inputs that vary continuously"
     }
   ]
 }

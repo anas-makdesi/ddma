@@ -51,6 +51,7 @@ __all__ = [
     "RelationError",
     "Player",
     "ChainRule",
+    "CHAIN_REQUIREMENTS",
     "chain_rule",
     "chain_rules",
     "register_chain_rule",
@@ -1410,6 +1411,16 @@ class ChainRule:
     conditions: str
     sources: tuple
     results: tuple = ()
+    requires: tuple = ()
+
+    def unmet(self, inner, outer) -> list[str]:
+        """The side conditions in :attr:`requires` that the two steps (abstractions) fail,
+        as readable reasons (:data:`CHAIN_REQUIREMENTS`); empty when the rule applies."""
+        return [
+            CHAIN_REQUIREMENTS[r][1]
+            for r in self.requires
+            if not CHAIN_REQUIREMENTS[r][0](inner, outer)
+        ]
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -1422,7 +1433,37 @@ class ChainRule:
             "conditions": self.conditions,
             "sources": [s.to_dict() for s in self.sources],
             "results": list(self.results),
+            "requires": list(self.requires),
         }
+
+
+def _deterministic_concrete(inner, outer) -> bool:
+    """The concrete system of the chain is deterministic, as far as its record shows: point
+    dynamics (discrete time) or a vector field (continuous time, unique solutions assumed),
+    no disturbance and no measurement noise. An :class:`UnknownSystem` is not."""
+    from .capability import has
+    from .dynamics import PointDynamics, VectorField
+
+    c = inner.concrete
+    if getattr(c, "disturbance", None) is not None:
+        return False
+    if getattr(c, "measurement_noise", None) is not None:
+        return False
+    return has(c, PointDynamics) or has(c, VectorField)
+
+
+#: named side conditions of chain rules: ``name -> (test(inner, outer), reason if it fails)``
+CHAIN_REQUIREMENTS: dict[str, tuple] = {
+    "inner_two_sided": (
+        lambda inner, outer: bool(inner.relation.two_sided),
+        "the inner relation must be two-sided (a bisimulation)",
+    ),
+    "deterministic_concrete": (
+        _deterministic_concrete,
+        "the concrete system must be deterministic (known point dynamics or vector field, no "
+        "disturbance, no measurement noise)",
+    ),
+}
 
 
 _CHAINS: dict[tuple, ChainRule] = {}
@@ -1443,6 +1484,12 @@ def register_chain_rule(rule: ChainRule, replace: bool = False) -> ChainRule:
             raise ValueError(f"left must be one of {SIDES}")
     if not rule.transfers or set(rule.transfers) - set(_TRANSFERS):
         raise ValueError(f"transfers must be drawn from {sorted(_TRANSFERS)}")
+    unknown = set(rule.requires) - set(CHAIN_REQUIREMENTS)
+    if unknown:
+        raise ValueError(
+            f"unknown requirements {sorted(unknown)}; known: {sorted(CHAIN_REQUIREMENTS)}"
+        )
+    object.__setattr__(rule, "requires", tuple(rule.requires))
     object.__setattr__(rule, "inner", pair[0])
     object.__setattr__(rule, "outer", pair[1])
     object.__setattr__(rule, "transfers", frozenset(rule.transfers))
@@ -1473,10 +1520,10 @@ def refused_chain_reason(inner: Relation, outer: Relation) -> str:
         return "one step transfers nothing in its direction (see the kind's 'transfers')"
     if not (t1 & t2):
         return (
-            f"the inner step transfers {sorted(t1)} and the outer step {sorted(t2)}: no common "
-            "kind of answer reaches the concrete system"
+            f"the inner step transfers {sorted(t1)} and the outer step {sorted(t2)}: no known "
+            "rule carries an answer of the outer step to the concrete system (open)"
         )
-    return "no cited rule chains these two relation kinds (see docs/getting-started/chaining.md)"
+    return "no known rule chains these two relation kinds (see docs/getting-started/chaining.md)"
 
 
 def _matches(pattern: dict, relation: Relation) -> bool:
@@ -1497,6 +1544,7 @@ def _load_chains() -> None:
                 conditions=e["conditions"],
                 sources=tuple(Citation(s["key"], s["location"]) for s in e["sources"]),
                 results=tuple(e.get("results", ())),
+                requires=tuple(e.get("requires", ())),
             ),
             replace=True,
         )

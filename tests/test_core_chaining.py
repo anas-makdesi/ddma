@@ -130,13 +130,24 @@ def test_mixed_chains_with_a_rule_record_a_chained_guarantee(inner, outer, rule)
 # ------------------------------------------------------------------ refused chains
 
 
-def test_verification_then_control_is_refused_with_a_specific_reason():
-    a, b, c = _sys("a"), _sys("b"), _sys("c")
-    with pytest.raises(core.ChainError, match="transfers verification only"):
-        core.compose(_step(a, b, _sim(), "reduction"), _step(b, c, _alt(), "grid"))
-    with pytest.raises(core.ChainError, match="simulation_function_then_feedback_refinement"):
-        grid = _step(b, _sys("c", inputs=core.IndexSet(2)), _frr(_points()), "grid")
-        core.compose(_step(a, b, _sim(0.1), "reduction"), grid)
+def test_simulation_then_control_needs_a_bisimulation_and_a_deterministic_plant():
+    plant = core.DiscreteTimeSystem(lambda x, u: 0.5 * x + 0.5 * u, X, U, name="plant")
+    b = _sys("b")
+    grid = _step(b, _sys("c", inputs=core.IndexSet(2)), _frr(_points()), "grid")
+    alt = _step(b, _sys("c"), _alt(), "alt")
+    for outer, rule in ((grid, "simulation_then_feedback_refinement"),
+                        (alt, "simulation_then_alternating_simulation")):  # fmt: skip
+        ch = core.compose(_step(plant, b, _sim(0.1, True), "reduction"), outer)
+        assert ch.relation is None and ch.guarantee.claim.rule == rule
+        assert ch.guarantee.status == "new_unproven" and "R-0054" in ch.guarantee.results
+        with pytest.raises(core.ChainError, match="must be two-sided"):
+            core.compose(_step(plant, b, _sim(0.1), "reduction"), outer)
+        with pytest.raises(core.ChainError, match="must be deterministic"):
+            core.compose(_step(_sys("a"), b, _sim(0.1, True), "reduction"), outer)
+    W = core.Uncertainty(core.Box([0.0], [0.1]))
+    noisy = core.DiscreteTimeSystem(lambda x, u: x, X, U, name="plant", disturbance=W)
+    with pytest.raises(core.ChainError, match="must be deterministic"):
+        core.compose(_step(noisy, b, _sim(0.1, True), "reduction"), alt)
 
 
 def test_two_simulation_functions_are_refused():
@@ -147,14 +158,14 @@ def test_two_simulation_functions_are_refused():
 
 def test_finite_step_then_simulation_function_is_refused():
     a, b, c = _sys("a"), _sys("b"), _sys("c")
-    with pytest.raises(core.ChainError, match="held over a sampling period"):
+    with pytest.raises(core.ChainError, match="inputs held over a period"):
         core.compose(_step(a, b, _alt(), "grid"), _step(b, c, _sf(), "reduction"))
 
 
 def test_control_then_negative_is_refused_by_the_generic_reason():
     a, b, c = _sys("a"), _sys("b"), _sys("c")
     lower = replace(_alt(), left="concrete")
-    with pytest.raises(core.ChainError, match="no common kind of answer"):
+    with pytest.raises(core.ChainError, match="no known rule carries"):
         core.compose(_step(a, b, _alt(), "one"), _step(b, c, lower, "two"))
 
 

@@ -263,6 +263,9 @@ def compose(inner: Abstraction, outer: Abstraction, *, strict: bool = True) -> A
             )
         return refuse(f"{r1.kind} ({r1.left} on the left) then {r2.kind} ({r2.left} on the "
                       f"left): " + refused_chain_reason(r1, r2))  # fmt: skip
+    unmet = cr.unmet(inner, outer)
+    if unmet:
+        return refuse(f"chain rule {cr.key!r} does not apply: " + "; ".join(unmet))
     g = Guarantee(
         ChainTransfer(cr.key, tuple(sorted(cr.transfers)), cr.conditions),
         sources=cr.sources,
