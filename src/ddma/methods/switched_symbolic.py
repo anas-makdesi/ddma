@@ -88,7 +88,10 @@ Status: ``published`` in the source's setting (continuous time, every mode affin
 Jacobian a single matrix, bounds on all of :math:`\\mathbb R^n`, a flow error the caller
 declares certified), together with the two [elementary] model steps above (nearest point,
 bounded domain), which hold for every model; otherwise
-``new_unproven``. The safety and reach-avoid controllers carry the model's status
+``new_unproven``. The common-function safety and reach-avoid controllers carry the model's
+status; the dwell-counter ones are ``new_unproven``, because ddma labels the transitions of
+the :math:`(x, p, i)` systems by the next mode where the source labels them by the current
+one (an [elementary] step not in the source)
 (`girard2012controller` Thm. 3.6 and 4.4 need nothing beyond the relation; the bounded
 domain only removes symbolic transitions, which those proofs never use [elementary]).
 Temporal-logic goals (Büchi, automata): the model offers them at the symbolic level
@@ -830,6 +833,15 @@ class CommonSafetyController:
         )
 
 
+_NEXT_MODE_LABELS = (
+    "; NEW, UNPROVEN as a whole: girard2010approximately labels the transitions of the "
+    "(x, p, i) systems by the CURRENT mode and leaves the next mode nondeterministic, while "
+    "ddma labels them by the NEXT mode so the controller can choose it; the relabelled "
+    "systems are again related (same states, same relation, the next mode is part of the "
+    "successor) [elementary, not in the source]"
+)
+
+
 @dataclass(eq=False)
 class DwellSafetyController:
     """The maximal safety controller of a model with modes and dwell counters (Thm. 4.2
@@ -888,7 +900,8 @@ class DwellSafetyController:
     def guarantee(self) -> Guarantee:
         """Safety from :meth:`contains` under :meth:`next_mode`: `girard2012controller`
         Thm. 3.6 on the states :math:`(x, p, i)` of `girard2010approximately` Thm. 4.2;
-        carries the model's status (R-0044 page)."""
+        new and unproven as a whole, because ddma labels the transitions by the next mode
+        where the source labels them by the current one (R-0044 page)."""
         return Guarantee(
             SpecificationSatisfied("safety"),
             sources=(Citation(GIR12, "Thm. 3.6, Lemma 3.2"), Citation(GPT10, "Thm. 4.2")),
@@ -896,7 +909,9 @@ class DwellSafetyController:
             results=("R-0044",),
             note="static refinement through R on (x, p, i) (Girard 2012 Thm. 3.6) for the safe "
             "set contracted by eps; the modes of one related winning (q, p, i) are a "
-            "non-empty part of S_1, again a safety controller by Lemma 3.2 [elementary]",
+            "non-empty part of S_1, again a safety controller by Lemma 3.2 [elementary]"
+            + _NEXT_MODE_LABELS,
+            status="new_unproven",
         )
 
 
@@ -943,30 +958,44 @@ class _Related:
         self.val = np.asarray(value, float)[self.idx]
         self.tree = cKDTree(model.points[self.idx] @ self.L) if len(self.idx) else None
 
+    _CHUNK = 4096
+
     def __call__(self, X, lim: float):
         """``(best, bound)``: the index of a related winning point with the smallest value
-        (``-1``: none) and that value (``inf``: none)."""
+        (``-1``: none) and that value (``inf``: none). Rows are queried in chunks so the
+        ball lists stay small."""
         X = np.atleast_2d(np.asarray(X, float))
         best = np.full(len(X), -1, np.int64)
         bound = np.full(len(X), np.inf)
         if self.tree is None or not len(X):
             return best, bound
-        hits = self.tree.query_ball_point(X @ self.L, lim * (1 + 1e-12))
-        for r, h in enumerate(hits):
-            if h:
-                h = np.asarray(h, np.int64)
-                j = h[np.argmin(self.val[h])]
-                best[r], bound[r] = self.idx[j], self.val[j]
+        for a in range(0, len(X), self._CHUNK):
+            hits = self.tree.query_ball_point(X[a : a + self._CHUNK] @ self.L, lim * (1 + 1e-12))
+            for r, h in enumerate(hits, start=a):
+                if h:
+                    h = np.asarray(h, np.int64)
+                    j = h[np.argmin(self.val[h])]
+                    best[r], bound[r] = self.idx[j], self.val[j]
         return best, bound
 
+    def near(self, X, lim: float) -> np.ndarray:
+        """Whether some winning point lies within ``lim`` of each row (one nearest-point
+        query per row, no ball lists)."""
+        X = np.atleast_2d(np.asarray(X, float))
+        if self.tree is None or not len(X):
+            return np.zeros(len(X), bool)
+        d, _ = self.tree.query(X @ self.L, k=1)
+        return d <= lim * (1 + 1e-12)
 
-def _reach_guarantee(model, thm: str, note: str) -> Guarantee:
+
+def _reach_guarantee(model, thm: str, note: str, status=None) -> Guarantee:
     return Guarantee(
         SpecificationSatisfied("reach_avoid"),
         sources=(Citation(GIR12, "Thm. 4.4, (4.2), (4.3)"), Citation(GPT10, thm)),
         depends_on=(model.guarantee,),
         results=("R-0044",),
         note=note,
+        status=status,
     )
 
 
@@ -1012,7 +1041,7 @@ class CommonReachController:
 
     def contains(self, x) -> np.ndarray:
         """Whether each row of ``x`` is related to a winning lattice point."""
-        return self.witness(x) >= 0
+        return self._search.near(x, self._lim)
 
     def reach_input(self, x) -> np.ndarray:
         """An allowed mode (``1..m``, as a column) of the related winning point with the
@@ -1091,7 +1120,10 @@ class DwellReachController:
 
     def contains(self, x, mode: int, i: int = 0) -> np.ndarray:
         """Whether each row of ``x`` (with mode and counter) is related to a winning state."""
-        return self.witness(x, mode, i) >= 0
+        _check_mode(self.model, mode, i)
+        self._find(np.empty((0, self.model.points.shape[1])), mode, i)
+        p, i = int(mode) - 1, int(i)
+        return self._search[(p, i)].near(x, self._delta[i])
 
     def next_mode(self, x, mode: int, i: int) -> int:
         """The mode for the next period from ``(x, mode, i)``: an allowed mode of the
@@ -1109,13 +1141,15 @@ class DwellReachController:
     def guarantee(self) -> Guarantee:
         """Reach-avoid from :meth:`contains` under :meth:`next_mode`, within
         :meth:`entry_bound` steps: `girard2012controller` Thm. 4.4 on the states
-        :math:`(x, p, i)`; carries the model's status (R-0044 page)."""
+        :math:`(x, p, i)`; new and unproven as a whole (next-mode labels, see
+        :meth:`DwellSafetyController.guarantee`; R-0044 page)."""
         return _reach_guarantee(
             self.model,
             "Thm. 4.2",
             "static refinement (4.2) of Girard 2012 Thm. 4.4 on (x, p, i) for the safe and "
             "target sets contracted by eps; one allowed mode of the minimising related state "
-            "is a non-empty part of S_1 [elementary]",
+            "is a non-empty part of S_1 [elementary]" + _NEXT_MODE_LABELS,
+            status="new_unproven",
         )
 
 

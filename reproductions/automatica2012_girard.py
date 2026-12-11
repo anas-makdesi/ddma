@@ -124,6 +124,7 @@ def reach_part(n_runs: int = 60, seed: int = 0) -> dict:
         if not act.any():
             break
         u = ctrl.reach_input(X[act])[:, 0]
+        assert np.all(np.isfinite(u)), "a related winning state outside the target has a mode"
         X[act] = np.where((u == 2)[:, None], flows[1](X[act]), flows[0](X[act]))
         left_safe += int(np.sum(~np.all((X >= SAFE_2.lo) & (X <= SAFE_2.hi), axis=1)))
         steps[act & np.all((X >= TARGET_2.lo) & (X <= TARGET_2.hi), axis=1)] = k

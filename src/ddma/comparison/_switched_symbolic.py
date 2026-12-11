@@ -21,7 +21,7 @@ import warnings
 
 import numpy as np
 
-from ..core import Box, Citation
+from ..core import Box, Citation, is_discrete_time
 from ..core.sets import FiniteSet
 from ._builtin import _needs, _summary
 from ._core import Complexity, ComplexityStep, Outcome, register
@@ -217,8 +217,13 @@ class _ModeInputs:
 def _applies_reach(b):
     if not {"switched", "linear"} <= set(b.tags):
         return "needs a switched system with affine modes (tags 'switched' and 'linear')"
+    if not is_discrete_time(b):
+        return "needs a discrete-time system"
     if b.spec.kind != "reach_avoid" or "target" not in b.spec.sets:
         return "needs a reach-avoid specification with a target"
+    X = b.sets.get("X")
+    if not (hasattr(X, "lo") and np.all(np.isfinite(X.lo)) and np.all(np.isfinite(X.hi))):
+        return "needs a bounded box state set X (the lattice domain)"
     if not isinstance(b.spec.sets["target"], Box):
         return "needs a box target"
     if _avoid_boxes(b.spec.sets.get("avoid")) is None:

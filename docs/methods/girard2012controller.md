@@ -76,6 +76,12 @@ bounds; the comparison harness runs the sampled entries, so its runs are `new_un
 Claims: `SpecificationSatisfied("safety")` and `SpecificationSatisfied("reach_avoid")`,
 from `contains(x)`, within `entry_bound(x)` steps for reach-avoid.
 
+The controllers of the model with dwell counters are always `new_unproven`: the source
+labels those transitions by the current mode and leaves the next one open, while ddma labels
+them by the next mode so that the controller picks it. The relabelled systems are again
+related (an elementary step, see [R-0044](../theory/R-0044.md)), but the source does not
+state it.
+
 ## Where it does not apply
 
 - The lattice models of [Pola, Girard and Tabuada 2008](pola2008approximately.md) and
@@ -104,7 +110,9 @@ GPT10 with the printed metric $M$ and the largest $\eta$ of (4.1):
   flow stays related and in $O_s$ for 300 periods.
 - Reach-avoid ($\tau = 0.5$, $\varepsilon = 0.1$): 674862 and 1508696 points (printed 674041
   and 1520289); **93** and **65** rounds, largest values 92 and 64 (printed 94 and 66
-  iterations); 60 closed loops from random related states all enter $O_t$ within the bound
+  iterations; whether the paper counts one more round, for example a last round that finds
+  nothing new, is a guess, and the sentence with "66 iterations" speaks of a safety
+  controller in the reach example, probably a slip); 60 closed loops from random related states all enter $O_t$ within the bound
   (4.3) and none leaves $O_s$ (mean 13.6 steps, mean bound 16.0).
 
 Not reproduced: the safety iteration counts, the exact state counts of the $E_\varepsilon$

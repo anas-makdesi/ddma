@@ -289,6 +289,12 @@ def test_safety_controllers_carry_the_model_status_girard2012():
         g = switched_safety_controller(m, S).guarantee
         assert g.status == status
         assert "girard2012controller" in {s.key for s in g.sources}
+    flE = [affine_flow(A, b, 0.5) for A, b in zip(E_A, E_B)]
+    cE = switched_certificate(E_A, P=E_M)
+    SE = Box([-6.0, -4.0], [6.0, 4.0])
+    mE = build_switched_model(flE, cE, SE, eps=1.0, tau=0.5, dwell=4, flow_error_certified=True)
+    gE = switched_safety_controller(mE, SE).guarantee
+    assert gE.status == "new_unproven" and "NEXT mode" in gE.note
 
 
 def test_reach_controller_common_closed_loop_girard2012():
@@ -334,7 +340,8 @@ def test_reach_controller_dwell_closed_loop_girard2012():
     S, T = Box([-6.0, -4.0], [6.0, 4.0]), Box([-2.0, -2.0], [2.0, 2.0])
     m = build_switched_model(flE, cE, S, eps=1.0, tau=0.5, dwell=4, flow_error_certified=True)
     ctrl = switched_reach_controller(m, S, T)
-    assert ctrl.n_winning > 0 and ctrl.guarantee.status == "published"
+    # ddma labels the (x, p, i) transitions by the next mode (GPT10: the current one)
+    assert ctrl.n_winning > 0 and ctrl.guarantee.status == "new_unproven"
     rng = np.random.default_rng(4)
     starts = np.flatnonzero(ctrl.winning[:, 0, 0] & (ctrl.value[:, 0, 0] > 3))
     for q in rng.choice(starts, 5, replace=False):
@@ -385,6 +392,10 @@ def test_switched_reach_in_the_harness():
     assert r.metrics["winning_fraction"] > 0.1
     assert r.metrics["reach_violation_rate"] == 0.0
     assert r.refuted is None
+    # its record (checked here: no quick-comparison entry is a switched reach-avoid task)
+    assert r.record is not None and (r.record.full or r.record.reason)
+    if r.record.full:
+        assert r.record.relations and r.record.methods
 
 
 @pytest.fixture(scope="module")
