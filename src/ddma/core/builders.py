@@ -317,7 +317,9 @@ def record_of(result, *args, **kwargs):
 class RecordSummary:
     """Plain summary of a record for result tables (:func:`summarize_record`):
     ``full`` (abstraction records), ``relations`` (the relation kind of each abstraction,
-    ``""`` for one without a relation; one entry per member of a family) and, for a
+    ``""`` for one without a relation; one entry per member of a family), ``claims`` (per
+    member, the claim kind of its first guarantee when it has no relation and is not
+    composed, for example ``"model_containment"``, else ``""``) and, for a
     :class:`NoRecord`, its kind and reason."""
 
     full: bool
@@ -325,11 +327,16 @@ class RecordSummary:
     kind: str = ""
     reason: str = ""
     methods: tuple = ()
+    claims: tuple = ()
 
     def describe(self) -> str:
         """One line."""
         if self.full:
-            kinds = ", ".join(r or "no single relation" for r in self.relations)
+            claims = self.claims or ("",) * len(self.relations)
+            kinds = ", ".join(
+                r or (f"no relation, {c}" if c else "no single relation")
+                for r, c in zip(self.relations, claims)
+            )
             what = "abstraction record" if len(self.relations) == 1 else "family of records"
             return f"{what} ({kinds})"
         return f"no record ({self.kind}): {self.reason}"
@@ -346,7 +353,12 @@ def summarize_record(record) -> RecordSummary:
         record = (record,)
     if _is_family(record):
         kinds = tuple("" if a.relation is None else a.relation.kind for a in record)
-        return RecordSummary(True, kinds, methods=tuple(a.method.name for a in record))
+        claims = tuple(
+            a.guarantees[0].claim.kind if a.relation is None and not a.steps else "" for a in record
+        )
+        return RecordSummary(
+            True, kinds, methods=tuple(a.method.name for a in record), claims=claims
+        )
     if isinstance(record, NoRecord):
         return RecordSummary(False, kind=record.kind, reason=record.reason)
     raise TypeError(

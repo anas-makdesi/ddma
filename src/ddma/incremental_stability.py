@@ -510,6 +510,22 @@ class SymbolicModel:
             and self.flow_error_certified
         )
 
+    def as_abstraction(self, system):
+        """The record view: a :class:`ddma.core.Abstraction` from the concrete discrete-time
+        system ``system`` (the sampled system in continuous time) to this model as a
+        :class:`ddma.core.FiniteTransitionSystem` whose states output their lattice points,
+        with :meth:`relation` (symbolic input ``p`` answered by ``inputs[p]``) and
+        :attr:`guarantee` (R-0042). See :func:`ddma.core._views.lattice_as_abstraction`.
+        Nothing is recomputed."""
+        from .core._views import lattice_as_abstraction
+
+        return lattice_as_abstraction(
+            self, system, points=self.points, inputs=self.inputs,
+            name="ddma.incremental_stability",
+            parameters={"eps": float(self.eps), "eta": float(self.eta),
+                        "n_points": int(self.n_states), "n_inputs": int(self.n_inputs)},
+        )  # fmt: skip
+
     def relation(self) -> Relation:
         """:math:`R_\\varepsilon` as a core :class:`~ddma.core.Relation`: an
         :math:`\\varepsilon`-approximate alternating simulation, symbolic model on the left,

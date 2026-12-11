@@ -148,6 +148,11 @@ class ModelGridAbstraction:
     input_set = None
     time = None
     method_name = "ddma.comparison.bounded_derivative_grid"
+    #: what the successor box of a pair is, for the guarantee's note
+    model_description = (
+        "the bounded-derivative model's box of x+ over the cell times a thin input cell "
+        "around the point"
+    )
 
     def as_abstraction(self, system=None):
         """The record: a :class:`ddma.core.Abstraction` from the concrete (sampled) system
@@ -181,10 +186,9 @@ class ModelGridAbstraction:
             sources=(FRR_SOURCE,),
             depends_on=(self.model.guarantee,),
             note=(
-                "successor box of (cell, input point) = the bounded-derivative model's box "
-                "of x+ over the cell times a thin input cell around the point; cells met by "
-                "the box (closed cells) are the successors; a box leaving X disables the "
-                "pair [elementary, as for ddma.symbolic.flow_bound]"
+                f"successor box of (cell, input point) = {self.model_description}; cells "
+                "met by the box (closed cells) are the successors; a box leaving X disables "
+                "the pair [elementary, as for ddma.symbolic.flow_bound]"
             ),
         )
 

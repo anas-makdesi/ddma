@@ -85,6 +85,7 @@ from ._core import (
     register_metric,
     register_task,
 )
+from ._records import grid_record
 from ._verification import horizon_steps
 
 TASK = "output_safety_control"
@@ -446,7 +447,7 @@ def _full_state(view, ctx):
         result=res,
         metrics={"representation_size": res.abstraction.n_states},
         representation="cells of the full plant's grid",
-        record=_REDUCED_PENDING,
+        record=grid_record(res.abstraction, view),
     )
 
 

@@ -198,7 +198,9 @@ def _claim_dict(claim) -> dict:
 @dataclass(frozen=True, eq=False)
 class ModelContainment:
     """:math:`F(z) \\subseteq S(z)` for every :math:`z`, for every system that satisfies the
-    assumptions and could have produced the data (simulating maps: TAC 2024, Def. 3, 4)."""
+    assumptions and could have produced the data (simulating maps: TAC 2024, Def. 3, 4), or,
+    for a model built from the known map (model track, e.g. the Jacobian-bound image of
+    thesis Sec. 3.1.2), for that map under the assumptions."""
 
     kind: str = field(default="model_containment", init=False)
 

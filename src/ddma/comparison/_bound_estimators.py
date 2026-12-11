@@ -235,6 +235,11 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
     abst.n_data = n_data
     abst.state_set = X
     abst.method_name = "ddma.comparison.cell_cone_grid"
+    abst.model_description = (
+        "the cell-cone model's box of x+ over the cell: the cones of the data inside that "
+        "cell only, at the input point (CellConeModel; thesis eqs. (3.10)-(3.11) restricted "
+        "to the cell's data, new)"
+    )
     return abst
 
 

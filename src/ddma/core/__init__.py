@@ -77,7 +77,7 @@ from .guarantees import (
 from .interconnection import LinearCoupling, Network, interconnect
 from .labels import BoxTests, CellLabels, box_tests, label_cells
 from .ltl import Formula, parse_ltl
-from .maps import SetValuedMap
+from .maps import ModelMap, SetValuedMap, UnknownMap
 from .modes import Modes, SwitchedSystem
 from .multiresolution import (
     AdaptiveBoxPartition,
@@ -100,6 +100,7 @@ from .relations import (
     FunctionalWitness,
     Identity,
     InputBox,
+    InputPoints,
     Interface,
     OutputInclusion,
     OutputMatch,
@@ -134,7 +135,16 @@ from .sets import (
 )
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
-from .systems import DataDrivenSystem, GridFiniteSystem, System, UnknownSystem, with_output
+from .systems import (
+    DataDrivenSystem,
+    FiniteTransitionSystem,
+    GridFiniteSystem,
+    PointOutput,
+    ScaledOutput,
+    System,
+    UnknownSystem,
+    with_output,
+)
 from .timedomain import (
     ContinuousTime,
     DiscreteTime,
@@ -229,6 +239,9 @@ __all__ = [
     "SafetyResult",
     "as_finite",
     "GridFiniteSystem",
+    "FiniteTransitionSystem",
+    "PointOutput",
+    "ScaledOutput",
     "FunctionalWitness",
     "Guarantee",
     "Identity",
@@ -251,8 +264,11 @@ __all__ = [
     "RelationHolds",
     "RelationKind",
     "SameInput",
+    "InputPoints",
     "Sampleable",
     "SetValuedMap",
+    "UnknownMap",
+    "ModelMap",
     "SetDynamics",
     "SetLike",
     "SupportFunction",

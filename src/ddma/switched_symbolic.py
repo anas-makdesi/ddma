@@ -495,6 +495,30 @@ class SwitchedSymbolicModel:
             and self.flow_error_certified
         )
 
+    def as_abstraction(self, system, mode_inputs=None):
+        """The record view: a :class:`ddma.core.Abstraction` from the concrete discrete-time
+        system ``system`` (the sampled switched system in continuous time; its input is the
+        mode) to this model as a :class:`ddma.core.FiniteTransitionSystem` whose states
+        output their lattice points, with :meth:`relation` and :attr:`guarantee` (R-0044).
+        ``mode_inputs`` (m, k): the concrete input that selects each mode (default the mode
+        numbers :attr:`inputs`). Only the setting of Thm. 4.1 (a common function, no dwell
+        counter) has a record: with a dwell counter the symbolic state carries the mode and
+        the concrete side would be the switched system with a dwell-time constraint, which
+        is not a system record of ddma yet (ValueError). Nothing is recomputed."""
+        from .core._views import lattice_as_abstraction
+
+        if self.records_mode:
+            raise ValueError(
+                "with a dwell counter (Thm. 4.2) the concrete side is the switched system with "
+                "a dwell-time constraint, which has no system record yet"
+            )
+        inputs = self.inputs if mode_inputs is None else mode_inputs
+        return lattice_as_abstraction(
+            self, system, points=self.points, inputs=inputs, name="ddma.switched_symbolic",
+            parameters={"eps": float(self.eps), "eta": float(self.eta),
+                        "n_points": int(self.n_points), "n_modes": int(self.n_modes)},
+        )  # fmt: skip
+
     def relation(self) -> Relation:
         """:math:`R` as a core :class:`~ddma.core.Relation`: an
         :math:`\\varepsilon`-approximate (alternating) simulation with the symbolic model on

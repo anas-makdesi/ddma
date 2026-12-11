@@ -20,6 +20,7 @@ from ._core import (
     register,
 )
 from ._knowledge import flips, knowledge
+from ._records import map_record
 from ._tasks import safe_box
 
 TAC = "makdesi2024datadriven"
@@ -451,13 +452,6 @@ def _summary(guarantee) -> GuaranteeSummary:
 
 # ----------------------------------------------------------------------------- model task
 
-#: Record of the model-task methods until they move onto the record contract.
-_MODEL_PENDING = NoRecord(
-    "pending",
-    "a set-valued model of a static map; its record (the data system T_data with the "
-    "model's containment guarantee) is not built yet",
-)
-
 
 @register(
     "ddma.minimal_simulating_map",
@@ -479,7 +473,11 @@ def _msm(b, ctx):
     g = _summary(m.guarantee)
     note = ("evaluated lazily: its cost is in query_time_s, not runtime_s",)
     n = {"n_samples": len(Z), "representation_size": len(Z)}
-    return Outcome(g, m, n, "data points", note, record=_MODEL_PENDING)
+    rec = map_record(
+        b, m, m.guarantee, name="ddma.MinimalSimulatingMap", n_r=Y.shape[1],
+        parameters={"n_samples": len(Z)}, w_lo=k.w_lo, w_hi=k.w_hi,
+    )  # fmt: skip
+    return Outcome(g, m, n, "data points", note, record=rec)
 
 
 @register(
@@ -500,7 +498,11 @@ def _psm(b, ctx):
     m = PartitionedSimulatingMap.from_data(Z, Y, P, k.w_lo, k.w_hi, signs=k.signs)
     g = _summary(m.guarantee)
     n = {"n_samples": len(Z), "representation_size": P.n_cells}
-    return Outcome(g, m, n, "cells", record=_MODEL_PENDING)
+    rec = map_record(
+        b, m, m.guarantee, name="ddma.PartitionedSimulatingMap", n_r=Y.shape[1],
+        parameters={"cells": list(map(int, P.shape))}, w_lo=k.w_lo, w_hi=k.w_hi,
+    )  # fmt: skip
+    return Outcome(g, m, n, "cells", record=rec)
 
 
 class _MapBounds:
@@ -550,7 +552,13 @@ def _register_bdm(method, number, location):
         )  # fmt: skip
         g = _summary(model.guarantee)
         n = {"n_samples": len(Z), "representation_size": P.n_cells}
-        return Outcome(g, _MapBounds(model, n_out), n, "cells", record=_MODEL_PENDING)
+        res = _MapBounds(model, n_out)
+        rec = map_record(
+            b, res, model.guarantee, name="ddma.BoundedDerivativeModel", n_r=n_out,
+            parameters={"method": method, "cells": list(map(int, P.shape))},
+            w_lo=k.w_lo, w_hi=k.w_hi,
+        )  # fmt: skip
+        return Outcome(g, res, n, "cells", record=rec)
 
 
 for _method, (_number, _loc) in _APPROACHES.items():
@@ -578,7 +586,12 @@ def _growth(b, ctx):
     m = GrowthMap.from_data(Z, Y[:, 0], P, k.J_lo[0], k.J_hi[0], k.w_lo[0], k.w_hi[0])
     g = _summary(m.guarantee)
     n = {"n_samples": len(Z), "representation_size": P.n_cells}
-    return Outcome(g, _Scalar(m), n, "cells", record=_MODEL_PENDING)
+    res = _Scalar(m)
+    rec = map_record(
+        b, res, m.guarantee, name="ddma.GrowthMap", n_r=1,
+        parameters={"cells": list(map(int, P.shape))}, w_lo=k.w_lo, w_hi=k.w_hi,
+    )  # fmt: skip
+    return Outcome(g, res, n, "cells", record=rec)
 
 
 class _Scalar:

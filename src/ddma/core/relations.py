@@ -30,6 +30,7 @@ __all__ = [
     "Equal",
     "OutputInclusion",
     "Distance",
+    "InputPoints",
     "Witness",
     "FunctionalWitness",
     "Identity",
@@ -513,6 +514,36 @@ class CellInputs:
         """Plain-data form (MATLAB parity); the partition by its shape (``[n_cells]`` for a
         partition with no grid shape)."""
         return {"type": "interface", "name": self.name, "shape": _partition_shape(self.partition)}
+
+
+@dataclass(frozen=True, eq=False)
+class InputPoints:
+    """Abstract input :math:`p` is answered by the single concrete input :math:`u_p`, row
+    ``p`` of ``points`` (k, m). Used for the lattice models: the constant inputs on the
+    input lattice of Pola-Girard-Tabuada 2008 (Sec. 4-5), the modes of
+    Girard-Pola-Tabuada 2010, and for Pola-Tabuada 2009 the input whose reach is nearest a
+    control label (the labels of Def. 5.1 are state-space lattice points; answering label
+    ``a`` with that input is ddma's choice, consistent with the proof of Thm. 5.2), and
+    for other finite abstractions with a list of input points. Unlike
+    :class:`CellInputs` with a :class:`ddma.FinitePointPartition`, the points need not be
+    distinct. :meth:`concrete_inputs` returns the one-point :class:`~ddma.core.FiniteSet`
+    :math:`\\{u_p\\}`."""
+
+    points: Any
+    name: str = field(default="input_points", init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "points", np.atleast_2d(np.asarray(self.points, float)))
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """:math:`\\{u_p\\}` for the index ``u_a``."""
+        from .sets import FiniteSet
+
+        return FiniteSet(self.points[int(u_a)][None, :])
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "interface", "name": self.name, "n_inputs": int(len(self.points))}
 
 
 @dataclass(frozen=True)

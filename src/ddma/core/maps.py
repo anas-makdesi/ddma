@@ -9,6 +9,15 @@ makes such a map a record of its own, not a system with :math:`n_x = 0` (review 
 ``time`` is the
 :class:`~ddma.core.StaticMap` marker, so :func:`ddma.core.is_static_map` recognises it. The
 class design is new (core interface spec, 6 Dec 2026). MATLAB: ``ddma.set_valued_map``.
+
+The two sides of a model-task record (core change 2, 11 Dec 2026) are maps too:
+:class:`UnknownMap` is the real map known only through its domain, its disturbance bound and
+data (the static counterpart of :class:`~ddma.core.UnknownSystem`), and :class:`ModelMap`
+is a set-valued model :math:`S` of it (the static counterpart of
+:class:`~ddma.core.DataDrivenSystem`). A model's record relates the two by its containment
+guarantee :math:`F(z) \\subseteq S(z)` (:class:`~ddma.core.ModelContainment`; TAC 2024,
+Def. 3, 4; thesis Sec. 3.1), with no system relation: a map has no transitions. These two
+record classes are a software design (new; no source).
 """
 
 from __future__ import annotations
@@ -30,7 +39,7 @@ from .statespace import (
 )
 from .timedomain import StaticMap
 
-__all__ = ["SetValuedMap"]
+__all__ = ["SetValuedMap", "UnknownMap", "ModelMap"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -147,3 +156,110 @@ class SetValuedMap:
             "n_w": self.n_w,
             "n_r": self.n_r,
         }
+
+
+def _map_dict(kind, name, domain, n_r, **extra) -> dict:
+    def d(v):
+        return v.to_dict() if hasattr(v, "to_dict") else None
+
+    out = {"type": kind, "name": name, "domain": d(domain), "n_z": _dim(domain), "n_r": n_r}
+    for k, v in extra.items():
+        out[k] = d(v) if hasattr(v, "to_dict") else v
+    return out
+
+
+@dataclass(frozen=True, eq=False)
+class UnknownMap:
+    """The real map :math:`F(z) = f(z) + W` known only through its domain :math:`Z`, the
+    number of values, its disturbance bound and data: the concrete side of a model-task
+    record when the method sees data only (the static counterpart of
+    :class:`~ddma.core.UnknownSystem`). It offers no evaluation.
+
+    ``domain``: Euclidean set :math:`Z`; ``n_r``: number of values; ``disturbance``: an
+    :class:`~ddma.core.Uncertainty` or a set (its support), the bound :math:`W` the method
+    assumes; ``name``: a label.
+    """
+
+    domain: Any = None
+    n_r: int = 1
+    disturbance: Any = None
+    name: str = ""
+
+    def __post_init__(self):
+        if _dim(self.domain) is None:
+            raise ValueError("the domain has no dimension (needs a Euclidean set)")
+        object.__setattr__(self, "n_r", int(self.n_r))
+        object.__setattr__(self, "disturbance", _as_uncertainty(self.disturbance))
+
+    @property
+    def time(self) -> StaticMap:
+        """The :class:`~ddma.core.StaticMap` marker."""
+        return StaticMap()
+
+    @property
+    def n_z(self) -> int:
+        """Dimension of the domain."""
+        return _dim(self.domain)
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: nothing (the map is not known)."""
+        return ()
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _map_dict(
+            "unknown_map", self.name, self.domain, self.n_r, disturbance=self.disturbance
+        )
+
+
+@dataclass(frozen=True, eq=False)
+class ModelMap:
+    """A set-valued model :math:`S(z) = [\\underline s(z), \\overline s(z)]` of a map on the
+    domain :math:`Z`: the abstract side of a model-task record (the static counterpart of
+    :class:`~ddma.core.DataDrivenSystem`).
+
+    ``model`` is the fitted object; it gives ``bounds(z) -> (lo, hi)`` on rows of z (n_r
+    columns each), which :meth:`bounds` forwards. ``domain``: Euclidean set :math:`Z` on
+    which the model is defined; ``n_r``: number of values; ``name``: a label. The model's
+    containment guarantee is not part of this record: it is the guarantee of the
+    :class:`~ddma.core.Abstraction` that holds both sides.
+    """
+
+    domain: Any = None
+    model: Any = None
+    n_r: int = 1
+    name: str = ""
+
+    def __post_init__(self):
+        if _dim(self.domain) is None:
+            raise ValueError("the domain has no dimension (needs a Euclidean set)")
+        if not callable(getattr(self.model, "bounds", None)):
+            raise TypeError("the model must give bounds(z) -> (lo, hi)")
+        object.__setattr__(self, "n_r", int(self.n_r))
+
+    @property
+    def time(self) -> StaticMap:
+        """The :class:`~ddma.core.StaticMap` marker."""
+        return StaticMap()
+
+    @property
+    def n_z(self) -> int:
+        """Dimension of the domain."""
+        return _dim(self.domain)
+
+    def bounds(self, z) -> tuple:
+        """``(lo, hi)`` (k, n_r) of the model at the rows of ``z`` (the model's own
+        ``bounds``, reshaped to rows; on a one-dimensional domain a 1-D ``z`` is k points)."""
+        z = np.asarray(z, float)
+        z = z.reshape(-1, 1) if (z.ndim == 1 and self.n_z == 1) else np.atleast_2d(z)
+        k = z.shape[0]
+        lo, hi = self.model.bounds(z)
+        return np.asarray(lo, float).reshape(k, self.n_r), np.asarray(hi, float).reshape(
+            k, self.n_r
+        )
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity); the model by its class name."""
+        return _map_dict(
+            "model_map", self.name, self.domain, self.n_r, model=type(self.model).__name__
+        )
