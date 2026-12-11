@@ -739,6 +739,12 @@ class Outcome:
       times, ...
     - ``representation``: what one unit of ``representation_size`` is (``"cells"``, ...).
     - ``notes``: free text shown with the run.
+    - ``record``: the method's full record (core change 2): a
+      :class:`ddma.core.Abstraction` (concrete system, abstract system, relation,
+      guarantees, method), a :class:`ddma.core.NoRecord` stating why there is none, or a
+      zero-argument callable returning one of them (called by the harness after the run
+      time is measured, so building the record does not count as run time). Every
+      registered method gives one (tests/test_method_records.py).
     """
 
     guarantee: GuaranteeSummary
@@ -746,6 +752,7 @@ class Outcome:
     metrics: dict[str, Any] = field(default_factory=dict)
     representation: str = ""
     notes: tuple[str, ...] = ()
+    record: Any = None
 
 
 @dataclass(frozen=True)
@@ -836,7 +843,9 @@ class Run:
     evaluation (name -> array over the test points, NaN where undefined; see
     :data:`POINTWISE`), used by the common-region criteria; it is not written to JSON.
     ``complexity`` is the method's :class:`Complexity` when it ran; ``method_version``
-    its :attr:`Method.version`.
+    its :attr:`Method.version`. ``record`` is the :class:`ddma.core.RecordSummary` of the
+    outcome's record (``None`` when the method gave none, or for a run loaded from a
+    store); it is not written to JSON.
     """
 
     method: str
@@ -853,6 +862,7 @@ class Run:
     pointwise: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     complexity: Complexity | None = field(default=None, repr=False, compare=False)
     method_version: str = "1"
+    record: Any = field(default=None, repr=False, compare=False)
 
     @property
     def vacuous(self) -> str | None:
@@ -1278,6 +1288,13 @@ def _run_method_body(method: Method, context: Context, raise_errors: bool):
             dt /= repeats
         if not isinstance(out, Outcome):
             raise TypeError(f"{method.name} returned {type(out).__name__}, not Outcome")
+        record = None
+        if out.record is not None:
+            from ..core.builders import summarize_record
+
+            if callable(out.record):
+                out.record = out.record()
+            record = summarize_record(out.record)
         values = dict(out.metrics)
         values["runtime_s"] = dt
         missing = tuple(c.__name__ for c in task.capabilities if not isinstance(out.result, c))
@@ -1322,6 +1339,7 @@ def _run_method_body(method: Method, context: Context, raise_errors: bool):
         budget=budget,
         missing=missing,
         pointwise=MappingProxyType(pointwise),
+        record=record,
     ), out
 
 

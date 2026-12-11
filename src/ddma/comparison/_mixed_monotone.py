@@ -18,6 +18,7 @@ from ..core import Citation
 from ._builtin import CellSet, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
+from ._records import grid_record
 
 COOGAN = "coogan2015efficient"
 
@@ -149,4 +150,7 @@ def _mixed_monotone_safety(view, ctx):
         "n_transitions": abst.n_transitions(),
     }
     notes = (f"sign pattern from the entry's {origin}; {abst.n_inputs} input points",)
-    return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip

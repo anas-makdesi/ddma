@@ -23,6 +23,18 @@ one place in this package.
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, Method, compose
 from .automata import Acceptance, Automaton, Edge, read_hoa
+from .builders import (
+    NoRecord,
+    RecordSummary,
+    Scope,
+    as_system,
+    is_system,
+    no_record_kinds,
+    record_of,
+    register_no_record_kind,
+    restrict,
+    summarize_record,
+)
 from .capability import capabilities, has, register_capability, registered_capabilities
 from .data import TransitionData, as_transition_arrays
 from .dynamics import (
@@ -134,6 +146,16 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "NoRecord",
+    "RecordSummary",
+    "Scope",
+    "as_system",
+    "is_system",
+    "no_record_kinds",
+    "record_of",
+    "register_no_record_kind",
+    "restrict",
+    "summarize_record",
     "AbstractController",
     "Acceptance",
     "Automaton",

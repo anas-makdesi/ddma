@@ -90,14 +90,16 @@ def _register(order: int):
         r = proj.reduced
         rlo, rhi = linear_output_range(r.A, r.B, r.C, X0, U, N, T=proj.H)
         p = s.C.shape[0]
-        eps, deps = np.zeros(p), []
+        eps, deps, family = np.zeros(p), [], []
         for i in range(p):
             si = replace(s, C=s.C[i : i + 1], D=s.D[i : i + 1], output_space=None)
             ri = replace(r, C=r.C[i : i + 1], D=r.D[i : i + 1], output_space=None)
             pi = replace(proj, system=si, reduced=ri)
             _, ab = projection_bisimulation(si, basis=pi, X0=X0, U=U, method="lyapunov")
             eps[i] = ab.delta
-            deps.extend(ab.as_abstraction().guarantees)
+            rec = ab.as_abstraction()
+            family.append(rec)
+            deps.extend(rec.guarantees)
         g = Guarantee(
             ReachSetInclusion(horizon=N),
             depends_on=tuple(deps),
@@ -116,6 +118,7 @@ def _register(order: int):
             metrics={"representation_size": proj.order},
             representation="states of the projection",
             notes=("precision per output = " + ", ".join(f"{v:.3g}" for v in eps),),
+            record=tuple(family),  # one approximate bisimulation per output
         )
 
     return run

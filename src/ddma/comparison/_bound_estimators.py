@@ -233,6 +233,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
     abst.n_refuted = int(np.any(lo > hi, axis=-1).sum())
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
+    abst.state_set = X
     return abst
 
 
@@ -254,6 +255,7 @@ def _run(name, cells, view, ctx):
         samples = growth_bound_samples(view.simulate, Xp, inputs, k, _samples_rng(ctx))
         abst = cell_cone_abstraction(X, Xp, inputs, samples, est.J_lo, est.J_hi, est.w)
         abst.model.assumption_records = records
+        abst.input_set, abst.time = view.sets["U"], view.time
         ctrl = GridReachController(_solve(view, abst), abst.guarantee)
         n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     else:
@@ -293,7 +295,7 @@ def _run(name, cells, view, ctx):
     )
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim + n_iid),
-        "winning cells", notes,
+        "winning cells", notes, record=abst.as_abstraction,
     )  # fmt: skip
 
 

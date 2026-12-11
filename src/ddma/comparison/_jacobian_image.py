@@ -25,6 +25,7 @@ from ..core import Citation
 from ._builtin import CellSet, _grid, _needs, _summary, input_points
 from ._core import Complexity, ComplexityStep, Outcome, register
 from ._knowledge import knowledge
+from ._records import grid_record, pending
 
 THESIS = "makdesi2023thesis"
 _FINAL_LOC = {
@@ -154,7 +155,13 @@ def _register_map(final):
             "(points_per_cell); points shared by neighbouring cells are evaluated once, "
             "n_samples counts these evaluations, w = 0",
         )
-        return Outcome(_summary(res.guarantee), res, metrics, "cells", notes)
+        return Outcome(
+            _summary(res.guarantee), res, metrics, "cells", notes,
+            record=pending(
+                "a set-valued model of a static map; its record (the model as a system with "
+                "the containment guarantee) is not built yet"
+            ),
+        )  # fmt: skip
 
     return run
 
@@ -261,7 +268,10 @@ def _jacobian_safety(view, ctx):
         "(points_per_cell); points shared by neighbouring cells are evaluated once, "
         "n_samples counts these evaluations",
     )
-    return Outcome(_summary(res.guarantee), res, metrics, "winning cells", notes)
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip
 
 
 REACH_COMPLEXITY = Complexity(
@@ -358,5 +368,5 @@ def _jacobian_reach(view, ctx):
     metrics = {**_metrics(abst, ctrl, n_ev), "points_per_cell": image.points_per_axis**n}
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells",
-        notes,
+        notes, record=grid_record(abst, view),
     )  # fmt: skip

@@ -63,7 +63,15 @@ import numpy as np
 
 from ..benchmarks.building_control import ENTRIES as _BAS
 from ..benchmarks.building_control import OUTPUT_SAFETY_CONTROL
-from ..core import Box, Citation, Guarantee, LinearSystem, SpecificationSatisfied, is_discrete_time
+from ..core import (
+    Box,
+    Citation,
+    Guarantee,
+    LinearSystem,
+    NoRecord,
+    SpecificationSatisfied,
+    is_discrete_time,
+)
 from ._builtin import _summary
 from ._core import (
     PRESETS,
@@ -315,6 +323,7 @@ def _open_loop(view, ctx):
         result=res,
         metrics={"representation_size": N * s.B.shape[1]},
         representation="input values per initial state",
+        record=_PLAN_RECORD,
     )
 
 
@@ -383,6 +392,7 @@ def _register_reduced(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the reduced model's grid",
+            record=_REDUCED_PENDING,
             notes=(f"largest per-step output error {width:.3g} (disturbance included)",),
         )
 
@@ -436,10 +446,22 @@ def _full_state(view, ctx):
         result=res,
         metrics={"representation_size": res.abstraction.n_states},
         representation="cells of the full plant's grid",
+        record=_REDUCED_PENDING,
     )
 
 
 # ------------------------------------------------------------- measured methods (R-0038)
+
+#: Records of the plans computed on the full system (no abstraction involved).
+_PLAN_RECORD = NoRecord(
+    "no_abstract_system",
+    "an input plan computed on the full system by linear programs, with no second system",
+)
+#: Records of the grid and reduction methods until they move onto the record contract.
+_REDUCED_PENDING = NoRecord(
+    "pending",
+    "the reduction step and the grid on the reduced (or full) model are not yet given as records",
+)
 
 GP09_ITF = Citation(
     "girard2009hierarchical", "Thm. 2 (interface; R-0038 is its discrete-time form)"
@@ -494,6 +516,7 @@ def _measured_plan(view, ctx):
             "input_margin": float(res.ru.max()),
         },
         representation="input values per initial state, plus a feedback gain",
+        record=_PLAN_RECORD,
     )
 
 
@@ -569,6 +592,7 @@ def _register_measured(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the reduced model's grid, plus a feedback gain",
+            record=_REDUCED_PENDING,
             notes=(
                 f"largest per-step output error {width:.3g}, input margin for the feedback "
                 f"{margin:.3g}",
@@ -660,6 +684,7 @@ def _register_invariant(order: int):
                 "winning_cells_step0": float(res.controller.controller.winning_fraction(0)),
             },
             representation="cells of the abstract model's grid, plus a feedback gain",
+            record=_REDUCED_PENDING,
             notes=(
                 f"largest per-step output error {width:.3g}, input margin for the feedback "
                 f"{margin:.3g}",

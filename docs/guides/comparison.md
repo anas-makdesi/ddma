@@ -426,6 +426,24 @@ cmp.unregister("example.disc")
 Markdown(out.to_markdown(task="invariant_set"))
 ```
 
+A built-in method also gives its **record** in `Outcome.record` (core change 2: every
+method takes a system and returns the full record): the
+{class}`ddma.core.Abstraction` of its result (concrete system, abstract system, relation,
+guarantees, method), a tuple of them when the result is a family of abstractions used
+together (for example one approximate bisimulation per output), or a
+{class}`ddma.core.NoRecord` saying why there is none (kinds `no_abstract_system`,
+`design_helper`, and `pending` for methods not moved yet; the list of kinds is open). A
+zero-argument function that returns the record is also accepted; the harness calls it
+after the run time is measured. The run keeps a summary in `Run.record`
+({class}`ddma.core.RecordSummary`, not written to JSON), and a registry-wide test checks
+that every registered method gives one. On the model track the concrete side is the entry's
+sampled system (restricted to the grid's box for grid abstractions,
+{func}`ddma.core.restrict`); on the data and simulator tracks the method does not see the
+system, so it is an unknown system on the method's own sets. Builders take a system record
+({func}`ddma.core.as_system` wraps a bare step function), and a method states which systems
+it covers with a {class}`ddma.core.Scope` (time domain, disturbance, measurement noise,
+outputs, dynamics it needs; slots for coordinate frames and orders are reserved).
+
 The one-step check catches the example: a constant input does not keep the disc invariant,
 and its guarantee has no source, so it is reported as new and unproven
 (`GuaranteeSummary.status`). A method from a paper also adds a reproduction script and a

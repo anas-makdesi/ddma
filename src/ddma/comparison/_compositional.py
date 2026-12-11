@@ -339,4 +339,9 @@ def _run(view, ctx):
         f"{net.margin:.1e}; deviation gain beta = {beta:.4g}, delta = {delta:g}; "
         f"{int(keep.sum())} of {keep.size} abstract input points kept",
     )
-    return Outcome(_summary(res.guarantee), res, metrics, "winning abstract cells", notes)
+    # a family: the network's simulation function (reduction step) and the grid on the
+    # abstract network; the two kinds do not compose into one relation
+    return Outcome(
+        _summary(res.guarantee), res, metrics, "winning abstract cells", notes,
+        record=lambda: (rel, abst.as_abstraction()),
+    )  # fmt: skip

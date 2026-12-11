@@ -269,6 +269,7 @@ def test_harness_with_standin_julia(monkeypatch):
     )
     assert r.status == "ok", r.message
     assert r.metrics["tool_failures"] == 0
+    assert r.record.full and r.record.relations == ("feedback_refinement",)
 
 
 # ------------------------------------------------------------------ the real tools
@@ -374,6 +375,7 @@ def test_harness_real_tool(tool):
     r = run_method(f"ddma.reach_tools.{tool}.reach", "vehicle_reach_course", Budget(options=opts))
     assert r.status == "ok", r.message
     assert r.metrics["tool_failures"] == 0
+    assert r.record.full and r.record.relations == ("feedback_refinement",)
     print(tool, dict(r.metrics))
 
 

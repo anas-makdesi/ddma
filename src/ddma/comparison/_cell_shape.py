@@ -32,6 +32,7 @@ from ._reach_methods import (
     build_flow_bound_abstraction,
     reach_grid,
 )
+from ._records import grid_record
 
 SHAPE_SOURCE = Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. IV.1-V.4")
 
@@ -116,7 +117,9 @@ def _cell_shape_reach(view, ctx):
         raise NotApplicable("the reshaped grid has too many cells")
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
-    abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
+    abst = build_flow_bound_abstraction(
+        view.system, X, inputs, F, cells, w_center, G, centred, system=view.system
+    )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target_cells = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target_cells, avoid))
@@ -136,4 +139,7 @@ def _cell_shape_reach(view, ctx):
         + f"; predicted transitions {pred:.3g} (shared grid {pred0:.3g}); unique optimum by "
         f"Thm. V.4: {shape.unique}; active width bounds {shape.active.tolist()}",
     )
-    return Outcome(_summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes)
+    return Outcome(
+        _summary(ctrl.guarantee), CellSet(ctrl), metrics, "winning cells", notes,
+        record=grid_record(abst, view),
+    )  # fmt: skip

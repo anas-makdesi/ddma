@@ -43,14 +43,17 @@ import numpy as np
 from ..benchmarks.arch_linear import ENTRIES as _ARCH
 from ..benchmarks.arch_linear import OUTPUT_SAFETY, sample_exact
 from ..core import (
+    Abstraction,
     Box,
     Citation,
     ErrorBound,
     Guarantee,
     LinearSystem,
+    NoRecord,
     ReachSetInclusion,
     is_discrete_time,
 )
+from ..core import Method as CoreMethod
 from ..reachability import OutputRange, linear_output_range
 from ._builtin import _summary
 from ._core import (
@@ -308,6 +311,11 @@ def _exact(view, ctx):
         result=res,
         metrics={"representation_size": s.A.shape[0]},
         representation="states of the model the range is computed on",
+        record=NoRecord(
+            "no_abstract_system",
+            "the exact output range of the full system itself: the reference of the track, "
+            "with no second system",
+        ),
     )
 
 
@@ -395,7 +403,8 @@ def _register_bt(order: int, bound_kind: str):
             bound = peak_error_bound(bt, X0, U, method="exact_sum", max_steps=max_steps)
             eps = np.asarray(bound.epsilon, float)
             elo, ehi = -eps, eps
-            deps = tuple(bt.as_abstraction(bound=bound).guarantees)
+            record = bt.as_abstraction(bound=bound)
+            deps = tuple(record.guarantees)
             info = {"epsilon": eps, "steps": bound.steps}
             note = (
                 "epsilon = " + ", ".join(f"{v:.3g}" for v in eps) + f" ({bound.steps} exact steps)"
@@ -418,6 +427,12 @@ def _register_bt(order: int, bound_kind: str):
             info = {"epsilon": peak}
             note = "largest error on the horizon = " + ", ".join(f"{v:.3g}" for v in peak)
             extra = {}
+            # no relation over all times: the record holds the per-step error range only
+            record = Abstraction(
+                concrete, bt.reduced, None, deps,
+                CoreMethod(f"ddma.reduction.balanced_truncation.k{order}.horizon",
+                           tuple(deps[0].sources), {"order": order, "horizon": N}),
+            )  # fmt: skip
         grow = (
             (Citation(TRAN, "Lemma 2 (dual form: output set grown by the error bound)"),)
             if bound_kind == "peak"
@@ -450,6 +465,7 @@ def _register_bt(order: int, bound_kind: str):
             metrics={"representation_size": order, **extra},
             representation="states of the reduced model",
             notes=(note,),
+            record=record,
         )
 
     return run

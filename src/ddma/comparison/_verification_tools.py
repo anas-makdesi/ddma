@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..core import Citation, Guarantee, LinearSystem, ReachSetInclusion
+from ..core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
 from ..core.timedomain import is_continuous_time
 from ..reachability import OutputRange
 from ._builtin import _summary
@@ -212,6 +212,10 @@ def _run(view, ctx, tool):
             "tool_time_s": tube.info.get("time_s", float("nan")),
         },
         representation="sets in the tool's tube",
+        record=NoRecord(
+            "no_abstract_system",
+            "an outer tube of the full system's reachable outputs, with no second system",
+        ),
         notes=(
             f"{name} {tube.info.get('version', '?')}: {tube.n_sets} sets; {setting}; tool "
             f"time {tube.info.get('time_s', float('nan')):.3g} s",
