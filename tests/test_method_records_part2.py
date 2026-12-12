@@ -163,11 +163,17 @@ def test_pt09_record_compares_scaled_outputs():
 
 
 def test_gpt10_record_answers_modes_with_the_entry_inputs():
+    """The concrete side is the sampled entry as a core switched system (FP-6): symbolic mode
+    p is answered by mode number p, which holds the entry's p-th input value."""
+    from ddma.core import SwitchedSystem
+
     pytest.importorskip("cvxpy")
     run, out, rec = _record("ddma.switched_symbolic.safety", "dcdc_boost")
     _check_lattice(rec, rec.abstract.model.points)
     U = benchmarks.get("dcdc_boost").sets["U"]
-    assert np.array_equal(rec.relation.interface.points, U.points)
+    assert isinstance(rec.concrete, SwitchedSystem) and rec.concrete.n_u == 0
+    assert np.array_equal(rec.relation.interface.points, [[0.0], [1.0]])
+    assert np.array_equal(rec.concrete.mode_values, U.points)
 
 
 def test_lattice_record_refuses_what_it_cannot_relate():

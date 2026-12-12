@@ -126,6 +126,8 @@ __all__ = [
     "switched_certificate",
     "SwitchedSymbolicModel",
     "build_switched_model",
+    "affine_modes",
+    "mode_flows",
     "CommonSafetyController",
     "DwellSafetyController",
     "switched_safety_controller",
@@ -531,8 +533,20 @@ class SwitchedSymbolicModel:
         numbers :attr:`inputs`). Only the setting of Thm. 4.1 (a common function, no dwell
         counter) has a record: with a dwell counter the symbolic state carries the mode and
         the concrete side would be the switched system with a dwell-time constraint, which
-        is not a system record of ddma yet (ValueError). Nothing is recomputed."""
+        is not a system record of ddma yet (ValueError). Nothing is recomputed.
+
+        ``system`` may be a core :class:`~ddma.core.SwitchedSystem` (the controller chooses
+        the mode, no other input): its input is the mode number, so ``mode_inputs`` defaults
+        to the column of mode numbers :math:`0, \\dots, m - 1` (mode ``p`` of the model is
+        the system's mode ``p``)."""
+        from ..core import SwitchedSystem
         from ..core._views import lattice_as_abstraction
+
+        if isinstance(system, SwitchedSystem) and mode_inputs is None:
+            _as_switched(system)
+            if system.modes.n != self.n_modes:
+                raise ValueError(f"the system has {system.modes.n} modes, the model {self.n_modes}")
+            mode_inputs = np.arange(self.n_modes, dtype=float)[:, None]
 
         if self.records_mode:
             raise ValueError(
@@ -697,6 +711,69 @@ def build_switched_model(
     for p, F in enumerate(flows):
         model.successor[:, p] = model.index_of(np.asarray(F(points), float).reshape(N, n))
     return model
+
+
+def _as_switched(system):
+    """``system`` as a core :class:`~ddma.core.SwitchedSystem` whose controller chooses the
+    mode (refused otherwise: the source's modes are the controller's labels)."""
+    from ..core import SwitchedSystem
+
+    if not isinstance(system, SwitchedSystem):
+        raise TypeError("give a ddma.core.SwitchedSystem (SwitchedSystem.from_inputs reads a "
+                        "system whose finite input set lists the modes)")  # fmt: skip
+    if system.chosen_by != "control" or system.n_u != 0:
+        raise ValueError("the modes must be the only input, chosen by the controller "
+                         "(Girard, Pola and Tabuada 2010, Sec. 4)")  # fmt: skip
+    return system
+
+
+def mode_flows(system, tau: float | None = None) -> list:
+    """One step map per mode of the core switched system ``system`` (controller chooses
+    the mode, no other control input), as :func:`build_switched_model` takes them: in
+    discrete time each mode's ``step`` (with the disturbance at zero); in continuous time,
+    for modes that are :class:`~ddma.core.LinearSystem` records :math:`\\dot x = A_m x + c_m`,
+    the exact flow over ``tau`` (:func:`affine_flow`)."""
+    from ..core import LinearSystem
+
+    S = _as_switched(system)
+    if S._discrete:
+        return [(lambda P, s=s: np.asarray(s.step(np.atleast_2d(P), None), float))
+                for s in S.systems]  # fmt: skip
+    if tau is None:
+        raise ValueError("a continuous-time switched system needs the period tau")
+    if not all(isinstance(s, LinearSystem) for s in S.systems):
+        raise TypeError("continuous-time flows are exact only for affine (LinearSystem) modes; "
+                        "discretize the switched system first")  # fmt: skip
+    return [affine_flow(s.A, s.c, tau) for s in S.systems]
+
+
+def affine_modes(system, domain: Box, *, n_check: int = 8, seed: int = 0, rtol: float = 1e-9):
+    """Per mode of the discrete-time core switched system ``system``: the matrix and offset
+    :math:`(\\Phi_m, o_m)` of its step map, read from :math:`n + 1` evaluations at the
+    centre of ``domain`` and its half-widths and checked on ``n_check`` seeded random
+    points of ``domain`` (ValueError when a mode is not affine there, to relative
+    tolerance ``rtol``). Modes that are :class:`~ddma.core.LinearSystem` records could be
+    read directly; evaluating keeps the rule the same for every point system."""
+    S = _as_switched(system)
+    if not S._discrete:
+        raise ValueError("affine_modes reads step maps: give a discrete-time switched system")
+    lo, hi = np.asarray(domain.lo, float), np.asarray(domain.hi, float)
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(hi > lo)):
+        raise ValueError("affine_modes needs a bounded domain box with positive widths")
+    c, w = (lo + hi) / 2, (hi - lo) / 2
+    test = np.random.default_rng(seed).uniform(lo, hi, (n_check, len(c)))
+    out = []
+    for m, F in enumerate(mode_flows(S)):
+        Y = F(np.vstack([c, c + np.diag(w)]))
+        Phi = ((Y[1:] - Y[0]) / w[:, None]).T
+        off = Y[0] - Phi @ c
+        res = np.abs(F(test) - (test @ Phi.T + off)).max()
+        if not (np.all(np.isfinite(Y)) and res <= rtol * (1 + np.abs(Y).max())):
+            raise ValueError(
+                f"mode {S.modes.name(m)} is not affine on the domain (residual {res:.3g})"
+            )
+        out.append((Phi, off))
+    return out
 
 
 def _safe_points(model, safe: Box, avoid: Sequence[Box] = ()):

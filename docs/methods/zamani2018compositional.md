@@ -103,8 +103,18 @@ system").
 network (output $Pz$, the kept input points) related to the entry's sampled network by an
 approximate alternating simulation under the aggregation interface: a new step, R-0053 (new,
 reviewed; statement and proof are not public yet); (2) the grid's feedback refinement of the sampled
-abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VIII.4). The two do
-not compose into one relation of a registered kind, so they stay a family. The source's
+abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VIII.4). Both
+steps use one record of the middle system (the abstract network on the grid's box; restricting
+it there keeps the relation, an elementary step), so `ddma.core.compose` chains them by the rule
+"alternating simulation, then feedback refinement" (R-0054, Theorem B, new, reviewed): no single
+relation, a `ChainTransfer` of non-blocking controllers for specifications of the outputs $Pz$
+tightened by $\delta$. The run's reach-avoid controller stops at the target, so it is not
+covered by that rule as stated; the run's guarantee rests on its own argument (a stopped-run
+form of Theorem B is an open lead). The run first checks that the declared subsystems and
+coupling are the entry: their network (`ddma.methods.compositional.network`, a core `Network`;
+`interconnect` is its closed linear form), sampled with the entry's period, must give the
+entry's sampled matrices. `ddma.benchmarks.consensus_network.network()` gives the entry as a
+core `Network`. The source's
 continuous-time simulation function (Thm. 4.2) is not what the run uses and is not the record.
 The step needs the plant to be exactly $x^+ = A_d x + B_d u$ (no disturbance, no offset): the
 method is not applicable otherwise.

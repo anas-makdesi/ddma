@@ -448,9 +448,12 @@ class MultiLayerAbstraction:
             witness=CellMembership(P0),
             interface=CellInputs(FinitePointPartition(self.inputs)),
         )
+        # the caller's step, growth bound and input points must belong to the system the
+        # relation is about; uncertified, so the guarantee is conditional (FP-1 m7, FP-6)
+        matching = Assumption("matching_inputs", MATCHING_INPUTS, certified=False)
         return Guarantee(
             RelationHolds(rel),
-            (self.assumption,),
+            (self.assumption, matching),
             sources=(FRR_SOURCE, LAYERS_SOURCE),
             note="layer k: the base growth-bound abstraction composed 2^k times (centre "
             "successor iterated, growth bound applied 2^k times; every intermediate box in "

@@ -835,7 +835,10 @@ Modes, switched systems and networks (core change 3; see :doc:`../guides/composi
 .. autoclass:: ddma.core.Modes
    :members: index, name, to_dict
 .. autoclass:: ddma.core.SwitchedSystem
-   :members: step, rhs, discretize, mode_system, capabilities, to_dict
+   :members: from_inputs, step, rhs, discretize, mode_system, capabilities, to_dict
+.. autoclass:: ddma.core.HeldInput
+.. autoclass:: ddma.core.PiecewiseSystem
+   :members: region_of, step, rhs, mode_system, capabilities, to_dict
 .. automodule:: ddma.core.interconnection
    :no-members:
 .. autofunction:: ddma.core.interconnect

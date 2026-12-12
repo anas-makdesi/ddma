@@ -115,6 +115,7 @@ __all__ = [
     "StorageFunction",
     "NetworkSimulationFunction",
     "interconnect",
+    "network",
     "abstract_subsystem",
     "storage_function",
     "abstract_coupling",
@@ -218,6 +219,20 @@ class LinearSubsystem:
         """Internal output dimension."""
         return self.C2.shape[0]
 
+    def to_system(self, name: str = "") -> LinearSystem:
+        """The subsystem as a core component of a :class:`~ddma.core.Network`: the
+        continuous-time :class:`~ddma.core.LinearSystem` :math:`\\dot x = Ax + Bu + Dw`
+        with the internal input :math:`w` on ddma's disturbance channel (:math:`E = D`) and
+        output the internal output :math:`y_2 = C_2 x` (what the coupling reads), state,
+        input and disturbance sets unconstrained. The external output :math:`y_1 = C_1 x`
+        stays in :attr:`C1`."""
+        free = lambda k: Box(np.full(k, -np.inf), np.full(k, np.inf))  # noqa: E731
+        return LinearSystem(
+            A=self.A, B=self.B, E=self.D, C=self.C2, state_space=free(self.n),
+            input_space=free(self.m), disturbance=free(self.p), output_space=free(self.q2),
+            time=ContinuousTime(), name=name or self.name,
+        )  # fmt: skip
+
 
 def interconnect(subsystems, coupling, *, name: str = "") -> LinearSystem:
     """The interconnected system :math:`\\mathcal I(\\Sigma_1, \\dots, \\Sigma_N)` of
@@ -244,6 +259,26 @@ def interconnect(subsystems, coupling, *, name: str = "") -> LinearSystem:
         time=ContinuousTime(),
         name=name,
     )
+
+
+def network(subsystems, coupling, *, name: str = ""):
+    """The interconnection of `zamani2018compositional` Def. 4.1 as a core
+    :class:`~ddma.core.Network`: components :meth:`LinearSubsystem.to_system` (internal
+    input on the disturbance channel, output :math:`y_2`), the external inputs passed
+    through (:math:`u_i = u_{e,i}`) and :math:`w = M y_2` (a
+    :class:`~ddma.core.LinearCoupling` that reads the component outputs). Its
+    ``system.rhs`` is the vector field of :func:`interconnect`, which gives the same
+    network in closed linear form (tested); the network's output is the stacked
+    :math:`y_2`, the closed form's the stacked external outputs :math:`y_1`."""
+    from ..core.interconnection import LinearCoupling
+    from ..core.interconnection import interconnect as _core_interconnect
+
+    subs = list(subsystems)
+    if not subs:
+        raise ValueError("at least one subsystem is needed")
+    Mc = _m(coupling, sum(s.p for s in subs), sum(s.q2 for s in subs), "coupling")
+    comps = [s.to_system(name=s.name or f"subsystem {i + 1}") for i, s in enumerate(subs)]
+    return _core_interconnect(comps, disturbance_coupling=LinearCoupling(F_y=Mc), name=name)
 
 
 def _lstsq_exact(lhs, rhs, what):
