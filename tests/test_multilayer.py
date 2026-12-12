@@ -249,3 +249,18 @@ def test_record_is_one_feedback_refinement_per_layer():
     with pytest.raises(ValueError, match="enabling box"):
         A.as_abstraction(dataclasses.replace(base, state_space=Box([0, 0], [3, 3])))
     assert held_input_system(base, 1) is base
+
+
+def test_controller_scope_without_avoid_mask_states_no_base_period():
+    """Without the avoid mask the specification is checked only where a chosen layer's held
+    input ends, so the controller's scope names no single period; with the mask every base
+    instant is checked (final pass FP-1, math check)."""
+    from ddma.core import DiscreteTime, SampledFrom
+
+    A, target, avoid = _reach_problem(3)
+    ctrl = multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=True)
+    ctrl.time = DiscreteTime(0.25, SampledFrom("exact"))
+    s = ctrl.guarantee.time_scope
+    assert s.kind == "sampling_instants" and s.period is None and "held input" in s.note
+    ctrl.time = DiscreteTime(0.25)
+    assert ctrl.guarantee.time_scope is None

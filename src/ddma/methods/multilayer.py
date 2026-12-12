@@ -32,6 +32,7 @@ layer, sample-and-hold inputs, :meth:`MultiLayerController.verify`).
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import time
 from collections.abc import Callable
@@ -63,8 +64,10 @@ _MARGIN = 1e-9
 #: inputs and does not check (review 2026-12-11, m7)
 MATCHING_INPUTS = (
     "the step and growth_bound given to the abstraction belong to the base system passed to "
-    "as_abstraction (same dynamics, disturbance set and period; not checked), and the "
-    "growth bound holds at the centres of cells that overhang the enabling box"
+    "as_abstraction (same dynamics, disturbance set and period), the input points lie in "
+    "its input set, and for a cell that overhangs the enabling box the growth bound also "
+    "bounds |xi(x, u, w) - phi(tau, c, u)| for x in the cell and in the box, with c the "
+    "cell's centre (possibly outside the box) where step is defined; none of this is checked"
 )
 _CHUNK = 1_000_000  # cell-input pairs per block
 
@@ -676,7 +679,21 @@ class MultiLayerController:
             note=note,
             status=status,
             results=("R-0047",),
-            time_scope=sampled_scope(self.time),
+            time_scope=self._time_scope(),
+        )
+
+    def _time_scope(self):
+        """The scope of the guarantee: the base sampling instants with the avoid mask
+        (every intermediate box is checked); without it only the instants that end a chosen
+        layer's held input, which the run picks, so no single period is stated."""
+        s = sampled_scope(self.time)
+        if s is None or self.abstraction.avoid is not None:
+            return s
+        return dataclasses.replace(
+            s,
+            period=None,
+            note="only at the end of each chosen layer's held input: multiples of "
+            f"2^k tau (tau = {s.period:g}), a subset of the base instants",
         )
 
 

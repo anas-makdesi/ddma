@@ -343,6 +343,9 @@ class PWAControlAbstraction:
             ExplicitTransitions(enabled, ptr, idx), output_space=Q,
             output_map=_identity_index, time=system.time, name="T_c",
         )  # fmt: skip
+        X = as_polytope(system.state_space)
+        if not all(X.contains_set(R) for R in sysm.regions):
+            raise ValueError("the system's state space must contain every region")
         # T_c is on the left and starts in every region, so each region needs a related
         # concrete initial state (Def. 4.19, condition 1): the concrete initial set is the
         # whole domain X (an interior point of X_l is related to l), stated explicitly

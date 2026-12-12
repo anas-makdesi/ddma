@@ -310,8 +310,9 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
                 "A_d P = P A_hat_d, B_d R = P B_hat_d and Pi (A_d + B_d K)(I - P Pi) = 0 hold "
                 "exactly, so z = Pi x is exact (R-0053 (S1)-(S3)), and ||G^k0||_2 <= 1 (S4); "
                 f"ddma checks (S1)-(S3) in floating point only (relative {SAMPLED_TOL:g}) and "
-                "(S4) with floating-point norms; with an eigenvalue 1 of A_hat_d a rounding "
-                "error in Pi x - z can grow linearly in the step count",
+                "(S4) with floating-point norms; when A_hat_d has eigenvalues of modulus >= 1, "
+                "a rounding gap in Pi x - z can grow with the step count (linearly for a "
+                "semisimple eigenvalue on the unit circle, faster otherwise)",
                 certified=False,
             ),
         ),
