@@ -14,7 +14,8 @@ through the interface.
 
 The source's relation is in continuous time with the interface applied continuously; the
 harness runs the sampled entry (exact zero-order hold, period :math:`\\tau`, input held
-constant). The run therefore uses ddma's exact sampled-data argument [elementary]: with
+constant). The run therefore uses ddma's sampled projection step (R-0053, new, reviewed; its
+identities are checked in floating point only, so the result is conditional): with
 :math:`\\Pi = (P^\\top P)^{-1}P^\\top` and the sampled matrices :math:`A_d, B_d` of the
 concrete and :math:`\\hat A_d, \\hat B_d` of the abstract network, if
 :math:`A_d P = P\\hat A_d`, :math:`B_d\\tilde R = P\\hat B_d` and
@@ -253,42 +254,17 @@ class AggregationInterface:
         return {"type": "interface", "name": self.name}
 
 
-def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
-    """The record of ``ddma.compositional.aggregation.reach``: a family of two abstractions.
-
-    1. The sampled projection step (R-0053, new): the sampled abstract network
-       :math:`z^+ = \\hat A_d z + \\hat B_d \\hat u` with output :math:`Pz`, abstract
-       inputs the kept points, on the left of an approximate alternating simulation of the
-       entry's sampled linear network (on :math:`\\mathbb R^n`: its dynamics are linear),
-       witness :class:`ProjectionWitness`, interface :class:`AggregationInterface`, outputs
-       within :math:`\\delta` in the infinity norm (Tabuada 2009, Def. 9.6 with the
-       abstraction on the left).
-    2. The grid: the sampled abstract network on the tightened box with the kept input
-       points, related to the grid abstraction by the feedback refinement "z in the cell"
-       (Reissig et al. 2017, Def. V.2, Thm. VIII.4).
-
-    The two do not compose into one relation of a registered kind (an approximate
-    alternating simulation followed by a feedback refinement), so they stay a family."""
-    from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
+def projection_relation(view, P, Pi, K, R, delta):
+    """The relation of the sampled projection step (R-0053): the sampled abstract network
+    on the left of a delta-approximate alternating simulation of the entry's sampled linear
+    network, witness :class:`ProjectionWitness`, interface :class:`AggregationInterface`,
+    outputs (states) within delta in the infinity norm (Tabuada 2009, Def. 9.6)."""
     from ..core.relations import Distance, Precision, Relation
 
-    n, N = P.shape
-    Rn = Box(np.full(n, -np.inf), np.full(n, np.inf))
-    RN = Box(np.full(N, -np.inf), np.full(N, np.inf))
-    # the relation compares states: the record's output is the state (C = I). The concrete
-    # initial set is R^n, stated explicitly: with the abstraction on the left, every abstract
-    # initial state z0 (all of R^N) needs a related concrete one, x0 = P z0 (Def. 9.6,
-    # condition 1; R-0053 with X_c0 = R^n); restrict() alone keeps a box X0 of the entry
-    concrete = dataclasses.replace(
-        restrict(view.system, Rn, allow_larger=True),
-        C=np.eye(n), D=None, output_space=Rn, initial=Rn,
-    )  # fmt: skip
-    U_a = FiniteSet(np.asarray(pts, float))
-    network = LinearSystem(Ah, Bh, state_space=RN, input_space=U_a, C=P, output_space=Rn,
-                           time=view.time, name="abstract network (sampled)")  # fmt: skip
+    n = P.shape[0]
     A_d, B_d = np.asarray(view.system.A, float), np.asarray(view.system.B, float)
     G = (np.eye(n) - P @ Pi) @ (A_d + B_d @ K)
-    rel = Relation(
+    return Relation(
         "alternating_simulation",
         "abstract",
         Distance("inf"),
@@ -296,8 +272,16 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
         witness=ProjectionWitness(P, Pi, G, delta),
         interface=AggregationInterface(P, K, R),
     )
-    g = Guarantee(
-        RelationHolds(rel),
+
+
+def projection_guarantee(relation) -> Guarantee:
+    """The guarantee of the sampled projection step (R-0053, new, reviewed): ``relation``
+    (:func:`projection_relation`) holds under the exact sampled linear model and the
+    identities (S1)-(S4), which ddma checks only in floating point (an uncertified
+    assumption, so the guarantee is conditional). The record's step 1 and the run's result
+    share this guarantee."""
+    return Guarantee(
+        RelationHolds(relation),
         sources=(Citation(ZA18, "Sec. 6, Thm. 4.2 (the aggregation P, K, R)"),),
         results=(PROJECTION_RESULT,),
         assumptions=(
@@ -322,6 +306,44 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
         "input stays in U for every deviation of size delta; the sampled-data identities "
         "and the contraction are checked in floating point (uncertified assumption)",
     )
+
+
+def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step=None):
+    """The record of ``ddma.compositional.aggregation.reach``: a family of two abstractions.
+
+    1. The sampled projection step (R-0053, new): the sampled abstract network
+       :math:`z^+ = \\hat A_d z + \\hat B_d \\hat u` with output :math:`Pz`, abstract
+       inputs the kept points, on the left of an approximate alternating simulation of the
+       entry's sampled linear network (on :math:`\\mathbb R^n`: its dynamics are linear),
+       witness :class:`ProjectionWitness`, interface :class:`AggregationInterface`, outputs
+       within :math:`\\delta` in the infinity norm (Tabuada 2009, Def. 9.6 with the
+       abstraction on the left).
+    2. The grid: the sampled abstract network on the tightened box with the kept input
+       points, related to the grid abstraction by the feedback refinement "z in the cell"
+       (Reissig et al. 2017, Def. V.2, Thm. VIII.4).
+
+    The two do not compose into one relation of a registered kind (an approximate
+    alternating simulation followed by a feedback refinement), so they stay a family."""
+    from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
+
+    n, N = P.shape
+    Rn = Box(np.full(n, -np.inf), np.full(n, np.inf))
+    RN = Box(np.full(N, -np.inf), np.full(N, np.inf))
+    # the relation compares states: the record's output is the state (C = I). The concrete
+    # initial set is R^n, stated explicitly: with the abstraction on the left, every abstract
+    # initial state z0 (all of R^N) needs a related concrete one, x0 = P z0 (Def. 9.6,
+    # condition 1; R-0053 with X_c0 = R^n); restrict() alone keeps a box X0 of the entry
+    concrete = dataclasses.replace(
+        restrict(view.system, Rn, allow_larger=True),
+        C=np.eye(n), D=None, output_space=Rn, initial=Rn,
+    )  # fmt: skip
+    U_a = FiniteSet(np.asarray(pts, float))
+    network = LinearSystem(Ah, Bh, state_space=RN, input_space=U_a, C=P, output_space=Rn,
+                           time=view.time, name="abstract network (sampled)")  # fmt: skip
+    if step is None:
+        rel = projection_relation(view, P, Pi, K, R, delta)
+        step = (rel, projection_guarantee(rel))
+    rel, g = step
     step1 = Abstraction(
         concrete, network, rel, (g,),
         Method("ddma.compositional.sampled_projection", (Citation(ZA18, "Sec. 6"),),
@@ -379,15 +401,19 @@ class AggregationReach:
     def guarantee(self) -> Guarantee:
         """Reach-avoid from every certified state: the abstract game on the grid
         (Tabuada 2009, Thm. 6.10; Reissig et al. 2017, Thm. VI.3) for the abstract state
-        :math:`\\Pi x`, which runs the sampled abstract network exactly, and the deviation
-        bound (module docstring) [elementary]."""
+        :math:`\\Pi x`, which runs the sampled abstract network exactly by the sampled
+        projection step (R-0053, new; its identities checked in floating point only), and
+        the deviation bound (module docstring). New, unproven and conditional."""
         return Guarantee(
             SpecificationSatisfied("reach_avoid"),
             sources=(REACH_SOURCE, REFINE_SOURCE, Citation(ZA18, "Sec. 6, Thm. 4.2")),
-            depends_on=(self._abst,),
+            # the grid's feedback refinement and the sampled projection step (R-0053, new,
+            # with floating-point checks): the result is new, unproven and conditional (F-94)
+            depends_on=(self._abst, self._rel),
             note=(
-                "sampled-data argument of ddma.methods.compositional_recipe [elementary]: the "
-                "abstract state Pi x follows the sampled abstract network exactly and the "
+                "sampled-data argument of ddma.methods.compositional_recipe (R-0053, new; "
+                "identities checked in floating point only): the "
+                "abstract state Pi x follows the sampled abstract network and the "
                 f"deviation stays below delta = {self.delta:g}; specification tightened by "
                 "delta"
             ),
@@ -397,6 +423,7 @@ class AggregationReach:
 
 @register(
     "ddma.compositional.aggregation.reach",
+    version="2",  # 2: the result rests on the projection step (new, conditional; F-94)
     task="reach_avoid",
     applies=_applies,
     sources=(
@@ -417,7 +444,7 @@ class AggregationReach:
     description="Zamani-Arcak 2018 compositional aggregation: each group of states is "
     "aggregated into one abstract state (storage functions of Sec. 6, composition by the "
     "dissipativity condition (4.1)-(4.2)); reach-avoid on a grid of the low-dimensional "
-    "abstract network, refined through the interface (exact sampled-data argument of ddma)",
+    "abstract network, refined through the interface (ddma's sampled projection step, R-0053, new)",
     access="model",
     complexity=Complexity(
         (
@@ -503,10 +530,9 @@ def _run(view, ctx):
     avoid = _cells_meeting(abst, Oz)
     target = _cells_inside(abst, Tz) & ~avoid
     ctrl = reach_avoid(abst, target, avoid)
-    rel = net.as_abstraction(nu=float(np.max(np.linalg.norm(pts, axis=1))), v0=0.0)
-    res = AggregationReach(
-        ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0], view.time
-    )
+    rel = projection_relation(view, P, Pi, K, R, delta)
+    step = (rel, projection_guarantee(rel))  # shared by the result and the record
+    res = AggregationReach(ctrl, P, Pi, K, R, beta, delta, abst.guarantee, step[1], view.time)
     metrics = {
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,
@@ -522,11 +548,10 @@ def _run(view, ctx):
     )
     # the result rests on the sampled projection step (Pi x follows the sampled abstract
     # network, the deviation stays below delta; R-0053) and the grid on that network
-    # (feedback refinement): a family of two records (the simulation function rel of the
-    # source is not what the run uses)
+    # (feedback refinement): a family of two records
 
     def rec():
-        return aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta)
+        return aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step)
 
     return Outcome(
         _summary(res.guarantee), res, metrics, "winning abstract cells", notes, record=rec
