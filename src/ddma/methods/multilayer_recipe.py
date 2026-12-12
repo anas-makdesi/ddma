@@ -108,7 +108,7 @@ COMPLEXITY = Complexity(
     "multi-layered reach-avoid synthesis (LazyReach_m), sample-and-hold controller",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    version="2",  # 2: the guarantee names the uncertified matching assumption (FP-6)
 )
 def _ml_reach(view, ctx):
     from ..core import Assumption, Box

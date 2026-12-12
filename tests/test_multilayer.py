@@ -160,6 +160,8 @@ def test_harness_three_layers_on_the_course():
     assert r.status == "ok"
     assert r.metrics["reach_violation_rate"] == 0.0
     assert "3 layers" in r.message
+    # the matching assumption is uncertified, so the run is conditional (Anas, FP-6)
+    assert r.guarantee.conditional and "matching_inputs" in r.guarantee.assumptions
 
 
 def test_domain_box_restricts_pairs():
