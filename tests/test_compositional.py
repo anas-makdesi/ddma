@@ -291,3 +291,11 @@ def test_harness_record_is_the_projection_step_and_the_grid():
         assert step1.relation.output_match.matches(x1, net.output(z1[None, :])[0],
                                                    step1.relation.precision)  # fmt: skip
     assert step2.concrete.state_space is not None
+    # every abstract initial state z0 has the related concrete x0 = P z0 (Def. 9.6,
+    # condition 1): the concrete initial set is all of R^n (review m1, m8)
+    init = step1.concrete.initial
+    assert np.all(np.isneginf(init.lo)) and np.all(np.isposinf(init.hi))
+    # the floating-point checks of (S1)-(S4) are an uncertified assumption (review m4, m5)
+    names = {a.name: a for a in step1.guarantees[0].assumptions}
+    assert not names["sampled_identities"].certified and names["exact_linear_model"].certified
+    assert step1.guarantees[0].conditional()

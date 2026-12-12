@@ -343,7 +343,13 @@ class PWAControlAbstraction:
             ExplicitTransitions(enabled, ptr, idx), output_space=Q,
             output_map=_identity_index, time=system.time, name="T_c",
         )  # fmt: skip
-        concrete = with_output(system, Q, RegionMembership(sysm).abstract_state)
+        # T_c is on the left and starts in every region, so each region needs a related
+        # concrete initial state (Def. 4.19, condition 1): the concrete initial set is the
+        # whole domain X (an interior point of X_l is related to l), stated explicitly
+        # because the entry's own X0 may be smaller [elementary]
+        concrete = with_output(
+            _with_initial(system, system.state_space), Q, RegionMembership(sysm).abstract_state
+        )
         rel = Relation(
             "alternating_simulation",
             "abstract",
@@ -373,6 +379,18 @@ class PWAControlAbstraction:
             {"eps": float(self.eps), "n_regions": int(L), "n_inputs": int(J)},
         )
         return Abstraction(concrete, abstract, rel, (g,), method)
+
+
+def _with_initial(system, initial):
+    """``system`` (a dataclass record of ``ddma.core``) with initial set ``initial``; other
+    systems are returned unchanged (their initial set is then the caller's concern)."""
+    import dataclasses
+
+    if dataclasses.is_dataclass(system) and any(
+        f.name == "initial" for f in dataclasses.fields(system)
+    ):
+        return dataclasses.replace(system, initial=initial)
+    return system
 
 
 def _identity_index(q):

@@ -223,6 +223,12 @@ def test_record_is_one_feedback_refinement_per_layer():
     s = summarize_record(rec)
     assert s.full and s.relations == ("feedback_refinement",) * 3
     assert [r.guarantees[0].status for r in rec] == ["published"] * 3
+    # what the record assumes about its inputs and does not check is named (review m7)
+    from ddma.methods.multilayer import MATCHING_INPUTS
+
+    for r in rec:
+        (a,) = r.guarantees[0].assumptions
+        assert a.statement.endswith(MATCHING_INPUTS) and a.certified == A.assumption.certified
     rng = np.random.default_rng(0)
     for k, r in enumerate(rec):
         d = 2**k

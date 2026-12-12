@@ -153,6 +153,22 @@ def test_guarantee_states_its_scope_only_when_set():
     assert GuaranteeSummary.from_guarantee(g).time_scope is None
 
 
+def test_grid_controllers_take_the_scope_from_the_link():
+    """The reach-avoid controllers of grid abstractions state "at sampling instants" through
+    the time scope (not a note) when the abstraction's time is linked, and nothing when it
+    is discrete time by nature (final pass FP-1)."""
+    from types import SimpleNamespace
+
+    from ddma.methods.grid_reach import sampled_scope
+
+    linked = DiscreteTime(0.5, SampledFrom("exact"))
+    s = sampled_scope(SimpleNamespace(time=linked))
+    assert s.kind == "sampling_instants" and s.period == 0.5
+    assert sampled_scope(SimpleNamespace(time=None, concrete=SimpleNamespace(time=linked)))
+    assert sampled_scope(SimpleNamespace(time=DiscreteTime(0.5))) is None
+    assert sampled_scope(None) is None
+
+
 def test_abstraction_reports_the_scope_of_its_concrete_system():
     sampled = _ct_system().discretize(0.5)
     g = Guarantee(ReachSetInclusion(horizon=2), sources=(Citation("x"),))

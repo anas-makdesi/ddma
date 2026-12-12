@@ -35,6 +35,23 @@ REFINE_SOURCE = Citation(REISSIG, "Thm. VI.3 (refined controller C o Q)")
 REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed [elementary])")
 
 
+def sampled_scope(abstraction):
+    """The time scope (:class:`ddma.core.TimeScope`) of a controller guarantee on
+    ``abstraction`` when its time domain is linked to a continuous-time system (a
+    :class:`ddma.core.SampledFrom` link): e.g. "at sampling instants (tau = 0.3)", so the
+    claim says that nothing is checked between the instants. ``None`` otherwise (discrete
+    time by nature, or no link recorded), as :func:`ddma.core.time_scope` would only say "at
+    every step". Reads ``abstraction.time``, else the time of ``abstraction.concrete``."""
+    from ..core import DiscreteTime, time_scope
+
+    t = getattr(abstraction, "time", None)
+    if t is None:
+        t = getattr(getattr(abstraction, "concrete", None), "time", None)
+    if not isinstance(t, DiscreteTime) or t.sampled_from is None:
+        return None
+    return time_scope(t)
+
+
 class GridReachController:
     """Reach-avoid controller of a grid abstraction (wraps a :class:`ddma.Controller`); its
     guarantee depends on the abstraction's."""
@@ -72,8 +89,9 @@ class GridReachController:
             note=(
                 "static controller: the first allowed input point of the cell of x; target "
                 "cells lie inside the target and avoid cells contain every cell meeting the "
-                "avoid set [elementary]; the avoid set is met only at sampling instants"
+                "avoid set [elementary]"
             ),
+            time_scope=sampled_scope(self.abstraction),
         )
 
 
@@ -323,8 +341,9 @@ class FlowBoundController:
                 "static controller: the first allowed input point of the cell of x; target "
                 "cells lie inside the target and avoid cells contain every cell meeting the "
                 "avoid set, so the abstract specification is associated with the concrete "
-                "one (Def. VI.2) [elementary]; the avoid set is met only at sampling instants"
+                "one (Def. VI.2) [elementary]"
             ),
+            time_scope=sampled_scope(self.abstraction),
         )
 
 

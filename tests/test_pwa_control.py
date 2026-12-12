@@ -198,3 +198,19 @@ def test_record_alternating_simulation_by_sampling():
         out = rec.concrete.output_map(y)
         assert set(np.atleast_1d(out).tolist()) <= set(F.successors(reg, j).tolist())
         assert rec.relation.witness.contains(x[0], reg)
+
+
+def test_record_concrete_starts_anywhere_in_the_domain():
+    """T_c (on the left) starts in every region, so the record's concrete initial set is the
+    whole domain even when the entry's X0 is smaller (Def. 4.19, condition 1; review m1)."""
+    from ddma.core import DiscreteTimeSystem
+
+    S = PWASystem.from_grid([np.arange(5.0)], np.eye(1), np.eye(1), None, Box([-0.6], [0.6]))
+    T = control_abstraction(S, 0.01, stuttering=False)
+    sysm = DiscreteTimeSystem(
+        lambda x, u, w: S.step(x, u, w), Box([0.0], [4.0]), Box([-0.6], [0.6]),
+        initial=Box([1.0], [1.5]),
+    )  # fmt: skip
+    rec = T.as_abstraction(sysm)
+    assert rec.concrete.initial is rec.concrete.state_space
+    assert rec.concrete.state_space == sysm.state_space
