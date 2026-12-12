@@ -90,7 +90,8 @@ needs $\eta = \varepsilon/145$).
 
 `ddma.switched_symbolic.safety` runs on switched safety entries with affine modes (tags
 `switched` and `linear`, modes as a finite input set), at most 4 states. It reads each mode's
-step map from the sampled entry (exact for affine maps, checked on random points), finds a
+step map from the sampled entry, read as a core switched system (exact for affine maps,
+checked on random points), finds a
 common metric by SDP, and uses $\varepsilon$ = one fifth of the narrowest side of the safe
 set. Today only `dcdc_boost` qualifies (sampled with period 0.5): contraction factor 0.9929,
 $\varepsilon = 0.02$, about $10^6$ lattice points; it certifies **33.9 %** of the safe set
@@ -100,6 +101,11 @@ modes as their inputs: on the quick grid (20 x 20 cells) they win no cell (weak 
 factor 0.993 per period); `ddma.jacobian_image.safety` (Anas Makdesi's bounded-derivative
 abstraction with the map known) certifies 32.1 % with 200 cells per axis (40000 cells),
 against 33.9 % here with about $10^6$ lattice points.
+
+The entry becomes a switched system by `SwitchedSystem.from_inputs`: mode $m$ is the entry
+with its $m$-th input value held. The library functions `mode_flows` and `affine_modes` take
+any `SwitchedSystem` whose controller chooses the mode, and `as_abstraction` takes one as the
+concrete side, with the mode numbers as inputs.
 
 ## Known issues (literature errata 77-78)
 

@@ -4,6 +4,6 @@ Book Ex. 11.15: (11.6) with the book's constants: eta < 0.0165 (book: 0.017); dd
 Paper Sec. 6 pendulum: alpha_1 = 0.486 (0.49), alpha_2 = 18.51 (18.51), a = 4.04 (4.04), b = 8 (8), sqrt(alpha_2/alpha_1) = 6.17 (6.17)
   decay of beta: a/(4 alpha_1) = 2.08 (paper 2.08); the comparison lemma gives a/(4 alpha_2) = 0.0546; slowest eigenvalue of the linearisation at 0: -0.347
   simulation from (0.01, 0) and 0, u = 0: ||e(2)||/||e(0)|| = 0.564 > 6.17 e^(-4.16) = 0.096: the stated beta is not valid
-  ddma's certificate on X: rate 0.1736, alpha_lo 1.000, alpha_hi 1.324; smallest eps for eta = 0.4, tau = 2 (inputs shared): 1.805 (paper 0.25)
-  largest eta for the paper's eps = 0.25, tau = 2: 0.0554 (paper 0.4)
-  symbolic model for eps = 0.25 on X: 625 lattice points, 7 inputs, 1.00 of the transitions stay in X; status new_unproven
+  ddma's certificate on X: rate 0.1736, alpha_lo 1.127, alpha_hi 1.872; smallest eps for eta = 0.4, tau = 2 (inputs shared): 2.265 (paper 0.25)
+  largest eta for the paper's eps = 0.25, tau = 2: 0.0441 (paper 0.4)
+  symbolic model for eps = 0.25 on X: 529 lattice points, 7 inputs, 1.00 of the transitions stay in X; status new_unproven
