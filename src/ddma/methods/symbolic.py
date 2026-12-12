@@ -256,10 +256,14 @@ class GridAbstraction:
     :func:`build_box_abstraction`).
 
     When the image of a pair is a union of L > 1 boxes (:func:`build_box_abstraction`),
-    ``first``/``last`` hold the index box of their hull (what synthesis uses; sound, as the
-    hull contains every successor [elementary]) and ``parts_first``/``parts_last``
+    ``first``/``last`` hold the index box of their hull and ``parts_first``/``parts_last``
     (n_q, p, L, n) the index box of each part; :meth:`successor_cells` and
-    :meth:`n_transitions` use the exact union.
+    :meth:`n_transitions` use the exact union. :attr:`successor_sets` says how synthesis
+    (:func:`ddma.safety`, :func:`ddma.reach_avoid`, :func:`ddma.generalized_buchi`, the
+    product game) and :meth:`finite_system` read such a pair: ``"union"`` (default) the
+    exact union, ``"hull"`` the hull box (a superset of the successors, so still sound
+    [elementary]; fewer, larger rows, faster and sparser, more conservative). Decision
+    F-60 (2026-12-11): the exact union is the default everywhere.
 
     When a successor set finer than a box is known (for example a zonotope from CORA or
     JuliaReach, :func:`ddma.core.oracles.build_oracle_abstraction` with ``use_sets=True``),
@@ -286,6 +290,8 @@ class GridAbstraction:
     centre_successors = None
     parts_first = None
     parts_last = None
+    #: how a union of successor boxes is read: "union" (exact, default) or "hull"
+    successor_sets = "union"
     succ_ptr = None
     succ_idx = None
     #: periodic axes (Thm. VIII.7 of the source; :func:`build_abstraction` ``periodic``)
@@ -894,6 +900,7 @@ def build_box_abstraction(
     periodic=(),
     system=None,
     method_name: str | None = None,
+    successor_sets: str = "union",
 ) -> GridAbstraction:
     """Grid abstraction from any over-approximation of the one-step reachable set of a cell
     by a box, or by a union of boxes.
@@ -938,12 +945,16 @@ def build_box_abstraction(
     the concrete system to the abstraction (Def. V.2 of [reissig2017feedback]: the
     successors of every related state are related only to successor cells) [elementary, as
     in Thm. VIII.4]. With L > 1 the pair's ``first``/``last`` hold the hull of the parts
-    (see :class:`GridAbstraction`).
+    (see :class:`GridAbstraction`); ``successor_sets`` (``"union"``, default, or
+    ``"hull"``) is stored as :attr:`GridAbstraction.successor_sets`, how synthesis reads
+    such a union.
     """
     from .. import FinitePointPartition, RectangularPartition
     from ..core.relations import CellInputs, Relation
 
     _check_system(system)
+    if successor_sets not in ("union", "hull"):
+        raise ValueError("successor_sets must be 'union' or 'hull'")
     n = int(np.asarray(X.lo).size)
     X_lo, X_hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
     if cells_may_leave_X and assume_invariant:
@@ -1089,6 +1100,7 @@ def build_box_abstraction(
         parts_first=parts_first,
         parts_last=parts_last,
     )
+    out.successor_sets = successor_sets
     # the enabling box X, within the partition (equal up to rounding of the grid edges)
     out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
     if per.any():

@@ -112,7 +112,8 @@ def test_rows_backends_agree():
 
 
 def test_union_versus_hull_of_a_grid_abstraction():
-    """``as_finite`` reads a union of boxes exactly or as its hull (an open decision)."""
+    """``as_finite`` reads a union of boxes exactly or as its hull (exact by default,
+    decision F-60; the object's own ``successor_sets`` is the default reading)."""
     rng = np.random.default_rng(5)
     T = random_boxes(rng, (6, 6), 3, parts=2)
 
@@ -131,6 +132,10 @@ def test_union_versus_hull_of_a_grid_abstraction():
     # a smaller successor set can only enlarge the winning set (sound either way)
     safe = rng.random(36) < 0.85
     assert np.all(hull.safety(safe).winning <= union.safety(safe).winning)
+    assert as_finite(g).parts_first is not None  # default: the exact union
+    g.successor_sets = "hull"
+    assert as_finite(g).parts_first is None  # the object's own choice
+    assert as_finite(g, "union").parts_first is not None  # an explicit reading wins
     with pytest.raises(ValueError):
         as_finite(g, "exact")
 

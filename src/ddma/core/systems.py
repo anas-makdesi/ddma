@@ -231,12 +231,15 @@ class GridFiniteSystem(_SignatureMixin):
             object.__setattr__(self, "input_space", IndexSet(a.U.n_cells))
         super().__post_init__()
 
-    def finite_transitions(self, successor_sets: str = "hull"):
+    def finite_transitions(self, successor_sets: str | None = None):
         """The shared finite contract of the abstraction (:func:`ddma.core.as_finite`; by
-        default a union of successor boxes is read as its hull, as the synthesis functions
-        read it). Built once per reading and kept."""
+        default the abstraction's own reading, as the synthesis functions read it: a union
+        of successor boxes exactly unless its ``successor_sets`` is ``"hull"``). Built once
+        per reading and kept."""
         from .finite import as_finite
 
+        if successor_sets is None:
+            successor_sets = getattr(self.abstraction, "successor_sets", None) or "union"
         cache = self.__dict__.setdefault("_finite", {})
         if successor_sets not in cache:
             cache[successor_sets] = as_finite(self.abstraction, successor_sets=successor_sets)
@@ -327,11 +330,13 @@ class FiniteTransitionSystem(_SignatureMixin):
                 object.__setattr__(self, "input_space", IndexSet(ft.n_inputs))
         super().__post_init__()
 
-    def finite_transitions(self, successor_sets: str = "union"):
-        """The shared finite contract of ``model`` (:func:`ddma.core.as_finite`), built once
-        per reading and kept."""
+    def finite_transitions(self, successor_sets: str | None = None):
+        """The shared finite contract of ``model`` (:func:`ddma.core.as_finite`; by default
+        the model's own reading), built once per reading and kept."""
         from .finite import as_finite
 
+        if successor_sets is None:
+            successor_sets = getattr(self.model, "successor_sets", None) or "union"
         cache = self.__dict__.setdefault("_finite", {})
         if successor_sets not in cache:
             cache[successor_sets] = as_finite(self.model, successor_sets=successor_sets)

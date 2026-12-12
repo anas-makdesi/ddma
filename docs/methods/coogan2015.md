@@ -122,10 +122,13 @@ settings:
   \subseteq X$, the part of a box outside $X$ holds no successor, and the statement is
   recorded in the guarantee's assumption.
 
-With $L > 1$ disturbance boxes, `successor_cells` and `n_transitions` use the exact union
-of (34); `first`/`last` (what {func}`ddma.safety` and {func}`ddma.reach_avoid` read) hold
-the hull of the parts, a superset, which keeps controllers correct but can be coarser
-[elementary].
+With $L > 1$ disturbance boxes, the successors of a pair are the exact union of (34):
+`successor_cells`, `n_transitions`, {func}`ddma.safety`, {func}`ddma.reach_avoid`,
+{func}`ddma.generalized_buchi`, the transition-system view and the product game all read
+it (decision F-60, 2026-12-11). `first`/`last` hold the hull of the parts; with
+`successor_sets="hull"` synthesis reads that hull instead, a superset of the transitions
+of Thm. 2, which keeps controllers correct but can be coarser [elementary] (fewer, larger
+rows: faster and sparser).
 
 **Stuttering self-loops** (Sec. 4.3, Algorithm 4). A pair $(q, M')$ is stuttering when no
 trajectory stays in $I_q$ for ever under inputs from $M'$. Algorithm 4 iterates the box

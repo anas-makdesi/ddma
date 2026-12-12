@@ -288,6 +288,7 @@ def build_mixed_monotone_abstraction(
     *,
     assume_invariant: bool = False,
     system=None,
+    successor_sets: str = "union",
 ):
     """The interval finite state abstraction of [coogan2015efficient], Thm. 2, on a
     uniform grid of ``cells`` per axis of the box ``X`` (or a
@@ -305,8 +306,10 @@ def build_mixed_monotone_abstraction(
     pair whose image leaves ``X`` is disabled (the source assumes F maps into X; disabling
     inputs keeps a feedback refinement, [reissig2017feedback] Def. V.2 and Prop. VII.1
     [elementary]). Returns a :class:`ddma.methods.symbolic.GridAbstraction`; with several
-    disturbance boxes its ``first``/``last`` are the hull of the parts (used by synthesis)
-    and ``successor_cells`` gives the exact union of eq. (34).
+    disturbance boxes its ``first``/``last`` are the hull of the parts and
+    ``successor_cells`` gives the exact union of eq. (34). ``successor_sets``: how
+    synthesis reads that union, ``"union"`` (default: exactly the transitions of eq. (34))
+    or ``"hull"`` (the hull of the parts, a superset, still sound [elementary]).
     ``system``: the concrete (discrete-time) system record, the concrete side of
     :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`.
     """
@@ -342,6 +345,7 @@ def build_mixed_monotone_abstraction(
         ),
         system=system,
         method_name="ddma.mixed_monotone",
+        successor_sets=successor_sets,
     )
 
 
@@ -432,8 +436,9 @@ class MixedMonotoneSafetyController(Controller):
                 "static controller: any allowed input point of the cell of x; the safe cells "
                 "lie inside the safe set, so the abstract specification is associated with "
                 "the concrete one (Reissig et al. 2017, Def. VI.2) [elementary]; with several "
-                "disturbance boxes synthesis uses the hull of their successor cells, a superset "
-                "of the transitions of Thm. 2, which keeps the controller correct [elementary]"
+                "disturbance boxes synthesis uses the exact union of their successor cells "
+                "(the transitions of Thm. 2), or, if the abstraction asks for it, their hull, "
+                "a superset, which keeps the controller correct [elementary]"
             ),
         )
 

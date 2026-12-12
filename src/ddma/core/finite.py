@@ -796,7 +796,7 @@ class LazyIndexBoxTransitions(FiniteTransitions):
 
 
 # ---------------------------------------------------------------------- dispatch
-def as_finite(obj, successor_sets: str = "union") -> FiniteTransitions:
+def as_finite(obj, successor_sets: Optional[str] = None) -> FiniteTransitions:
     """The :class:`FiniteTransitions` of ``obj``.
 
     ``obj`` may be one already; an object with a method ``finite_transitions()`` (the
@@ -808,11 +808,15 @@ def as_finite(obj, successor_sets: str = "union") -> FiniteTransitions:
     ``successor_sets``: for a grid abstraction whose successor sets are unions of boxes
     (``parts_first``), ``"union"`` reads :math:`\\Delta(q, p)` as the union (the exact set
     the abstraction states) and ``"hull"`` as the hull box ``first..last`` (a superset,
-    sound [elementary]). Safety, reach-avoid and the transition-system view use the hull
-    and the product game the union, as before this contract existed; which one ddma should
-    use everywhere is an open decision (it changes computed results). An
-    :class:`IndexBoxTransitions` with parts is read the same way unless it was built with
-    ``keep_parts=True`` (a model whose transitions are the union by definition)."""
+    sound [elementary]; fewer, larger rows: faster and sparser, more conservative).
+    ``None`` (default) takes the object's own attribute ``successor_sets`` when it has one,
+    else ``"union"``: every consumer (safety, reach-avoid, Büchi, the transition-system
+    view, the product game) reads the exact union unless the user chose the hull for that
+    abstraction (decision F-60, 2026-12-11). An :class:`IndexBoxTransitions` with parts is
+    read the same way unless it was built with ``keep_parts=True`` (a model whose
+    transitions are the union by definition)."""
+    if successor_sets is None:
+        successor_sets = getattr(obj, "successor_sets", None) or "union"
     if successor_sets not in ("union", "hull"):
         raise ValueError("successor_sets must be 'union' or 'hull'")
     if isinstance(obj, IndexBoxTransitions) and successor_sets == "hull":

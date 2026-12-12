@@ -108,6 +108,7 @@ def build_oracle_abstraction(
     system=None,
     method_name: str | None = None,
     use_sets: bool = False,
+    successor_sets: str = "union",
 ):
     """Grid abstraction from a successor oracle: for each cell of a uniform grid of
     ``cells`` per axis of the box ``X`` (or a :class:`ddma.RectangularPartition`) and each
@@ -119,7 +120,8 @@ def build_oracle_abstraction(
     Returns a :class:`ddma.methods.symbolic.GridAbstraction` that :func:`ddma.safety` and
     :func:`ddma.reach_avoid` accept. ``assume_invariant``, ``cells_may_leave_X``,
     ``system`` (the discrete-time core system record, for ``as_abstraction()``) and
-    ``method_name`` (default ``"ddma.oracles"``): as in
+    ``method_name`` (default ``"ddma.oracles"``) and ``successor_sets`` (how a union of
+    boxes from the oracle is read: ``"union"``, default, or ``"hull"``): as in
     :func:`ddma.methods.symbolic.build_box_abstraction`.
 
     ``use_sets``: the oracle is a :class:`SetOracle`; each pair keeps only the cells of its
@@ -153,6 +155,7 @@ def build_oracle_abstraction(
         sources=tuple(oracle.sources) + (ABSTRACTION_SOURCE, FRR_DEF),
         system=system,
         method_name=method_name or "ddma.oracles",
+        successor_sets=successor_sets,
     )
     if store is not None:
         refine_with_sets(abst, store)
