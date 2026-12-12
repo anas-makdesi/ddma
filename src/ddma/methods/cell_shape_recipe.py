@@ -123,7 +123,7 @@ def _cell_shape_reach(view, ctx):
     abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target_cells = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
-    ctrl = FlowBoundController(reach_avoid(abst, target_cells, avoid))
+    ctrl = FlowBoundController(reach_avoid(abst, target_cells, avoid), time=view.time)
     eta = np.array([e[1] - e[0] for e in abst.X.edges])
     pred0 = float(predicted_transitions(w0, coefs, float(np.prod(cells0))))
     pred = float(predicted_transitions(eta, coefs, float(abst.n_states)))

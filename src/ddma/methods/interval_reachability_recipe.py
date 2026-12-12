@@ -302,7 +302,7 @@ def _run_ct(view, ctx, local: bool):
     abst = build_oracle_abstraction(oracle, X, inputs, Xp, cells_may_leave_X=bool(centred))
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
-    ctrl = FlowBoundController(reach_avoid(abst, target, avoid))
+    ctrl = FlowBoundController(reach_avoid(abst, target, avoid), time=view.time)
     metrics = {
         "n_samples": 0,
         "representation_size": int(ctrl.domain.sum()),

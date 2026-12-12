@@ -223,6 +223,14 @@ def test_record_is_one_feedback_refinement_per_layer():
     s = summarize_record(rec)
     assert s.full and s.relations == ("feedback_refinement",) * 3
     assert [r.guarantees[0].status for r in rec] == ["published"] * 3
+    # what the record assumes about its inputs and does not check is named (review m7)
+    from ddma.methods.multilayer import MATCHING_INPUTS
+
+    for r in rec:
+        a, match = r.guarantees[0].assumptions
+        assert a is A.assumption
+        assert match.statement == MATCHING_INPUTS and not match.certified
+        assert r.guarantees[0].conditional()
     rng = np.random.default_rng(0)
     for k, r in enumerate(rec):
         d = 2**k
@@ -241,3 +249,18 @@ def test_record_is_one_feedback_refinement_per_layer():
     with pytest.raises(ValueError, match="enabling box"):
         A.as_abstraction(dataclasses.replace(base, state_space=Box([0, 0], [3, 3])))
     assert held_input_system(base, 1) is base
+
+
+def test_controller_scope_without_avoid_mask_states_no_base_period():
+    """Without the avoid mask the specification is checked only where a chosen layer's held
+    input ends, so the controller's scope names no single period; with the mask every base
+    instant is checked (final pass FP-1, math check)."""
+    from ddma.core import DiscreteTime, SampledFrom
+
+    A, target, avoid = _reach_problem(3)
+    ctrl = multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=True)
+    ctrl.time = DiscreteTime(0.25, SampledFrom("exact"))
+    s = ctrl.guarantee.time_scope
+    assert s.kind == "sampling_instants" and s.period is None and "held input" in s.note
+    ctrl.time = DiscreteTime(0.25)
+    assert ctrl.guarantee.time_scope is None

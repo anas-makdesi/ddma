@@ -32,6 +32,7 @@ layer, sample-and-hold inputs, :meth:`MultiLayerController.verify`).
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import time
 from collections.abc import Callable
@@ -41,6 +42,7 @@ import numpy as np
 from ..core import Assumption, Citation, Guarantee, RelationHolds, SpecificationSatisfied
 from ..core.multiresolution import PartitionHierarchy
 from ..core.relations import CellInputs, CellMembership, Relation
+from .grid_reach import sampled_scope
 from .symbolic import FRR_SOURCE, _index_boxes
 
 __all__ = [
@@ -58,6 +60,15 @@ SAFE_SOURCE = Citation(HSU_LAZY, "Alg. 1, Thms. 1 and 3 (EagerSafe, LazySafe)")
 REACH_SOURCE = Citation(HSU_LAZY, "Algs. 2-4, Thms. 2 and 4 (EagerReach_m, LazyReach_m)")
 SOUND_SOURCE = Citation(HSU_ML, "Cor. 1 (soundness of multi-layered ABCS)")
 _MARGIN = 1e-9
+#: what the record of :meth:`MultiLayerAbstraction.as_abstraction` assumes about its
+#: inputs and does not check (review 2026-12-11, m7)
+MATCHING_INPUTS = (
+    "the step and growth_bound given to the abstraction belong to the base system passed to "
+    "as_abstraction (same dynamics, disturbance set and period), the input points lie in "
+    "its input set, and for a cell that overhangs the enabling box the growth bound also "
+    "bounds |xi(x, u, w) - phi(tau, c, u)| for x in the cell and in the box, with c the "
+    "cell's centre (possibly outside the box) where step is defined; none of this is checked"
+)
 _CHUNK = 1_000_000  # cell-input pairs per block
 
 
@@ -378,6 +389,7 @@ class MultiLayerAbstraction:
                 "the base system's state space must be the enabling box "
                 f"[{self.domain_lo.tolist()}, {self.domain_hi.tolist()}]"
             )
+        matching = Assumption("matching_inputs", MATCHING_INPUTS, certified=False)
         out = []
         for k in range(self.n_layers):
             d = self.duration(k)
@@ -394,7 +406,7 @@ class MultiLayerAbstraction:
             )
             g = Guarantee(
                 RelationHolds(rel),
-                (self.assumption,),
+                (self.assumption, matching),
                 sources=(FRR_SOURCE, LAYERS_SOURCE),
                 results=("R-0047",) if k else (),
                 note=(
@@ -530,6 +542,9 @@ class MultiLayerController:
     """
 
     def __init__(self, abstraction, domains, inputs, ranks, spec, target=None, select="rank"):
+        #: time domain of the base system (set by the caller, e.g. the recipe), for the
+        #: guarantee's time scope
+        self.time = None
         self.abstraction = abstraction
         self.domains, self.inputs, self.ranks = domains, inputs, ranks
         self.spec = spec
@@ -637,10 +652,11 @@ class MultiLayerController:
         [hsu2018lazy], Thms. 1-4), given the layers' feedback refinement relations."""
         sources = (SOUND_SOURCE, SAFE_SOURCE if self.spec == "safety" else REACH_SOURCE)
         note = (
-            "the specification holds at the sampling instants of the chosen layers"
+            "the specification is checked only at the end of each chosen layer's held "
+            "input (a subset of the base steps)"
             if self.abstraction.avoid is None
             else "intermediate boxes miss the avoid cells, so the specification holds at "
-            "every base sampling instant (ddma extension) [elementary]"
+            "every base step (ddma extension) [elementary]"
         )
         status = None
         if self.spec != "safety" and self.select == "coarsest" and not self.verify():
@@ -663,6 +679,21 @@ class MultiLayerController:
             note=note,
             status=status,
             results=("R-0047",),
+            time_scope=self._time_scope(),
+        )
+
+    def _time_scope(self):
+        """The scope of the guarantee: the base sampling instants with the avoid mask
+        (every intermediate box is checked); without it only the instants that end a chosen
+        layer's held input, which the run picks, so no single period is stated."""
+        s = sampled_scope(self.time)
+        if s is None or self.abstraction.avoid is not None:
+            return s
+        return dataclasses.replace(
+            s,
+            period=None,
+            note="only at the end of each chosen layer's held input: multiples of "
+            f"2^k tau (tau = {s.period:g}), a subset of the base instants",
         )
 
 

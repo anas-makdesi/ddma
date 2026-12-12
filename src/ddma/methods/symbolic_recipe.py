@@ -132,7 +132,7 @@ def _flow_bound_reach(view, ctx):
     abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
-    ctrl = FlowBoundController(reach_avoid(abst, target, avoid))
+    ctrl = FlowBoundController(reach_avoid(abst, target, avoid), time=view.time)
     metrics = {
         "n_samples": abst.n_states * abst.n_inputs,
         "representation_size": int(ctrl.domain.sum()),

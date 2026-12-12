@@ -144,7 +144,7 @@ def _applies(view):
 def _forward_complete_reach(view, ctx):
     model, how, d = _model(view, ctx)
     reach = _solve(view, model)
-    ctrl = GridReachController(reach, model.cell_guarantee())
+    ctrl = GridReachController(reach, model.cell_guarantee(), time=view.time)
     metrics = _metrics(model, ctrl, model.n_states * model.n_inputs)
     r = model.radius
     notes = (

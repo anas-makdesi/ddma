@@ -362,7 +362,7 @@ def _jacobian_reach(view, ctx):
     n0 = image.n_evaluations
     abst = build_jacobian_bound_abstraction(image, X, inputs, Xp, cells_may_leave_X=True)
     n_ev = image.n_evaluations - n0
-    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     notes = (
         f"the true sampled map at {image.points_per_axis**n} points per (cell, input), points "
         "shared by neighbouring cells evaluated once (n_samples counts the evaluations); "

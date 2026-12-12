@@ -168,6 +168,7 @@ def _ml_reach(view, ctx):
         assumption=assumption,
     )
     ctrl = multilayer_reach_avoid(A, target, ~avoid, m=m, lazy=True)
+    ctrl.time = view.time
     res = MultiLayerSet(ctrl)
     metrics = {
         "n_samples": int(sum(A.pairs_computed)),

@@ -228,7 +228,7 @@ def _ajeleye_reach(view, ctx):
         view.simulate, Xp, inputs, F.w_bar, F.tau, _lipschitz(view), k,
         rng=_samples_rng(ctx), domain=(X.lo, X.hi), workers=_workers(ctx),
     )  # fmt: skip
-    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1)
     notes = (
         f"{abst.n_samples} simulator queries per (cell, input) plus the cell centre; "
@@ -318,7 +318,7 @@ def _ajeleye_grid_reach(view, ctx):
         view.simulate, Xg, inputs, F.w_bar, F.tau, _lipschitz(view), k,
         rng=rng, domain=(X.lo, X.hi), workers=_workers(ctx),
     )  # fmt: skip
-    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     n_fit = len(choice.theta) * abst.n_samples
     n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1) + n_fit
     eta_g = np.array([e[1] - e[0] for e in Xg.edges])

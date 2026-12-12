@@ -35,12 +35,32 @@ REFINE_SOURCE = Citation(REISSIG, "Thm. VI.3 (refined controller C o Q)")
 REACH_SOURCE = Citation(TABUADA, "Thm. 6.10 (reachability; avoid states removed [elementary])")
 
 
+def sampled_scope(*sources):
+    """The time scope (:class:`ddma.core.TimeScope`) of a controller guarantee: the first
+    time domain among ``sources`` that is linked to a continuous-time system (a
+    :class:`ddma.core.SampledFrom` link), e.g. "at sampling instants (tau = 0.3)", so the
+    claim says that nothing is checked between the instants. A source is a time domain, or
+    an object whose ``time`` or ``concrete.time`` is one (an abstraction). ``None`` when no
+    source is linked (discrete time by nature, or no link recorded): the harness then
+    still states the scope of a sampled entry (:func:`ddma.comparison.sampled_entry`)."""
+    from ..core import DiscreteTime, time_scope
+
+    for src in sources:
+        concrete = getattr(src, "concrete", None)
+        for t in (src, getattr(src, "time", None), getattr(concrete, "time", None)):
+            if isinstance(t, DiscreteTime) and t.sampled_from is not None:
+                return time_scope(t)
+    return None
+
+
 class GridReachController:
     """Reach-avoid controller of a grid abstraction (wraps a :class:`ddma.Controller`); its
     guarantee depends on the abstraction's."""
 
-    def __init__(self, ctrl, abstraction_guarantee):
+    def __init__(self, ctrl, abstraction_guarantee, time=None):
         self.ctrl = ctrl
+        #: the concrete (sampled) system's time domain, for the guarantee's time scope
+        self.time = time
         self.abstraction = ctrl.abstraction
         self.domain = ctrl.domain
         self.allowed = ctrl.allowed
@@ -72,8 +92,9 @@ class GridReachController:
             note=(
                 "static controller: the first allowed input point of the cell of x; target "
                 "cells lie inside the target and avoid cells contain every cell meeting the "
-                "avoid set [elementary]; the avoid set is met only at sampling instants"
+                "avoid set [elementary]"
             ),
+            time_scope=sampled_scope(self.time, self.abstraction),
         )
 
 
@@ -288,8 +309,10 @@ class FlowBoundController:
     """Reach-avoid controller of a :class:`ddma.methods.symbolic.GridAbstraction` (wraps a
     :class:`ddma.Controller`)."""
 
-    def __init__(self, ctrl):
+    def __init__(self, ctrl, time=None):
         self.ctrl = ctrl
+        #: the concrete (sampled) system's time domain, for the guarantee's time scope
+        self.time = time
         self.abstraction = ctrl.abstraction
         self.domain = ctrl.domain
         self.allowed = ctrl.allowed
@@ -323,8 +346,9 @@ class FlowBoundController:
                 "static controller: the first allowed input point of the cell of x; target "
                 "cells lie inside the target and avoid cells contain every cell meeting the "
                 "avoid set, so the abstract specification is associated with the concrete "
-                "one (Def. VI.2) [elementary]; the avoid set is met only at sampling instants"
+                "one (Def. VI.2) [elementary]"
             ),
+            time_scope=sampled_scope(self.time, self.abstraction),
         )
 
 

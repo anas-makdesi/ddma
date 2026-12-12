@@ -47,7 +47,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting
 from ..comparison._core import register
 from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
-from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE
+from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE, sampled_scope
 
 ZA18 = "zamani2018compositional"
 #: relative tolerance of the sampled-data identities
@@ -275,10 +275,14 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
     n, N = P.shape
     Rn = Box(np.full(n, -np.inf), np.full(n, np.inf))
     RN = Box(np.full(N, -np.inf), np.full(N, np.inf))
-    # the relation compares states: the record's output is the state (C = I)
+    # the relation compares states: the record's output is the state (C = I). The concrete
+    # initial set is R^n, stated explicitly: with the abstraction on the left, every abstract
+    # initial state z0 (all of R^N) needs a related concrete one, x0 = P z0 (Def. 9.6,
+    # condition 1; R-0053 with X_c0 = R^n); restrict() alone keeps a box X0 of the entry
     concrete = dataclasses.replace(
-        restrict(view.system, Rn, allow_larger=True), C=np.eye(n), D=None, output_space=Rn
-    )
+        restrict(view.system, Rn, allow_larger=True),
+        C=np.eye(n), D=None, output_space=Rn, initial=Rn,
+    )  # fmt: skip
     U_a = FiniteSet(np.asarray(pts, float))
     network = LinearSystem(Ah, Bh, state_space=RN, input_space=U_a, C=P, output_space=Rn,
                            time=view.time, name="abstract network (sampled)")  # fmt: skip
@@ -301,12 +305,22 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
                 "exact_linear_model",
                 "the entry is exactly x+ = A_d x + B_d u (E w = 0, c = 0; checked)",
             ),
+            Assumption(
+                "sampled_identities",
+                "A_d P = P A_hat_d, B_d R = P B_hat_d and Pi (A_d + B_d K)(I - P Pi) = 0 hold "
+                "exactly, so z = Pi x is exact (R-0053 (S1)-(S3)), and ||G^k0||_2 <= 1 (S4); "
+                f"ddma checks (S1)-(S3) in floating point only (relative {SAMPLED_TOL:g}) and "
+                "(S4) with floating-point norms; when A_hat_d has eigenvalues of modulus >= 1, "
+                "a rounding gap in Pi x - z can grow with the step count (linearly for a "
+                "semisimple eigenvalue on the unit circle, faster otherwise)",
+                certified=False,
+            ),
         ),
         note="sampled projection step of ddma (R-0053, new): under the interface, Pi x follows "
         "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
         "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
         "input stays in U for every deviation of size delta; the sampled-data identities "
-        "are checked numerically (relative 1e-9)",
+        "and the contraction are checked in floating point (uncertified assumption)",
     )
     step1 = Abstraction(
         concrete, network, rel, (g,),
@@ -322,8 +336,11 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
 class AggregationReach:
     """Certified set and static controller of :func:`_run` (see the module)."""
 
-    def __init__(self, ctrl, P, Pi, K, R, beta, delta, abst_guarantee, relation_guarantee):
+    def __init__(
+        self, ctrl, P, Pi, K, R, beta, delta, abst_guarantee, relation_guarantee, time=None
+    ):
         self.ctrl = ctrl
+        self.time = time
         self.cells = CellSet(ctrl)
         self.P, self.Pi, self.K, self.R = P, Pi, K, R
         self.beta, self.delta = float(beta), float(delta)
@@ -372,8 +389,9 @@ class AggregationReach:
                 "sampled-data argument of ddma.methods.compositional_recipe [elementary]: the "
                 "abstract state Pi x follows the sampled abstract network exactly and the "
                 f"deviation stays below delta = {self.delta:g}; specification tightened by "
-                "delta; checked only at sampling instants"
+                "delta"
             ),
+            time_scope=sampled_scope(self.time, getattr(self.ctrl, "abstraction", None)),
         )
 
 
@@ -486,7 +504,9 @@ def _run(view, ctx):
     target = _cells_inside(abst, Tz) & ~avoid
     ctrl = reach_avoid(abst, target, avoid)
     rel = net.as_abstraction(nu=float(np.max(np.linalg.norm(pts, axis=1))), v0=0.0)
-    res = AggregationReach(ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0])
+    res = AggregationReach(
+        ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0], view.time
+    )
     metrics = {
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,
