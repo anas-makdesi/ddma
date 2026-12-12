@@ -463,7 +463,7 @@ class GridAbstraction:
 
     def n_transitions(self) -> int:
         """Transitions of the enabled pairs (the exact successor rows, else the exact union
-        of the parts, if any)."""
+        of the parts, if any), whatever :attr:`successor_sets` says."""
         if self.succ_ptr is not None:
             return int(self.succ_ptr[-1])
         if self.parts_first is None:

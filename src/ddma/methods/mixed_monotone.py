@@ -307,9 +307,10 @@ def build_mixed_monotone_abstraction(
     inputs keeps a feedback refinement, [reissig2017feedback] Def. V.2 and Prop. VII.1
     [elementary]). Returns a :class:`ddma.methods.symbolic.GridAbstraction`; with several
     disturbance boxes its ``first``/``last`` are the hull of the parts and
-    ``successor_cells`` gives the exact union of eq. (34). ``successor_sets``: how
-    synthesis reads that union, ``"union"`` (default: exactly the transitions of eq. (34))
-    or ``"hull"`` (the hull of the parts, a superset, still sound [elementary]).
+    ``successor_cells`` gives the exact union of eq. (34). ``successor_sets``: how synthesis
+    reads that union, ``"union"`` (default: the transitions of eq. (34) for the boxes of
+    Thm. 1, widened by a relative 1e-12 against rounding) or ``"hull"`` (the hull of the
+    parts, a superset, still sound [elementary]).
     ``system``: the concrete (discrete-time) system record, the concrete side of
     :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`.
     """

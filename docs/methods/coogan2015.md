@@ -122,7 +122,8 @@ settings:
   \subseteq X$, the part of a box outside $X$ holds no successor, and the statement is
   recorded in the guarantee's assumption.
 
-With $L > 1$ disturbance boxes, the successors of a pair are the exact union of (34):
+With $L > 1$ disturbance boxes, the successors of a pair are the union of (34) over the
+boxes (each widened by a relative $10^{-12}$ against rounding):
 `successor_cells`, `n_transitions`, {func}`ddma.safety`, {func}`ddma.reach_avoid`,
 {func}`ddma.generalized_buchi`, the transition-system view and the product game all read
 it (decision F-60, 2026-12-11). `first`/`last` hold the hull of the parts; with

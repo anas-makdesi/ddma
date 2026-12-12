@@ -130,6 +130,11 @@ def build_oracle_abstraction(
     lies in a kept cell [elementary]."""
     from ..methods.symbolic import build_box_abstraction
 
+    if use_sets and successor_sets == "hull":
+        raise ValueError(
+            "use_sets=True stores exact successor rows, which synthesis always reads; "
+            "successor_sets='hull' would be ignored"
+        )
     if not use_sets:
         box_image = oracle.box_image
         store = None

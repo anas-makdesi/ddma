@@ -638,13 +638,15 @@ class IndexBoxTransitions(FiniteTransitions):
     def reach_avoid(self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"):
         """Same sets as :meth:`FiniteTransitions.reach_avoid`, round by round on the boxes
         (compiled kernel when available: it also skips a state when no state won in the last
-        round lies in the hull of its boxes)."""
-        if self.parts_first is not None:
-            return super().reach_avoid(target, avoid, max_iter, backend)
+        round lies in the hull of its boxes). With parts (a union of boxes per pair) the same
+        rounds run in NumPy on the parts' summed-area counts, without listing the
+        transitions (memory O(|Q| |P| L), as for the boxes)."""
         target = _mask(target, self.n_states, "target")
         avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
-        enabled, first, last = self.enabled_arr, self.first, self.last
-        if _use_cpp(backend):
+        enabled = self.enabled_arr
+        parts = self.parts_first is not None
+        first, last = (self.parts_first, self.parts_last) if parts else (self.first, self.last)
+        if not parts and _use_cpp(backend):
             R, value, allowed, it = _core.reach_avoid(
                 *self._core_args(), target.view(np.uint8), avoid.view(np.uint8)
             )
@@ -653,7 +655,8 @@ class IndexBoxTransitions(FiniteTransitions):
         value = np.where(R, 0.0, np.inf)
         allowed = np.zeros(enabled.shape, dtype=bool)
         undecided = np.flatnonzero(~R & ~avoid & enabled.any(axis=1))
-        step = max(1, _CHUNK // max(1, self.n_inputs))
+        L = first.shape[2] if parts else 1
+        step = max(1, _CHUNK // max(1, self.n_inputs * L))
         rounds = 0
         for k in range(1, max_iter + 1):
             rounds = k
@@ -661,7 +664,8 @@ class IndexBoxTransitions(FiniteTransitions):
             new = []
             for s in range(0, undecided.size, step):
                 r = undecided[s : s + step]
-                good = enabled[r] & (_bad_in_boxes(sat, first[r], last[r]) == 0)
+                bad = _bad_in_boxes(sat, first[r], last[r])
+                good = enabled[r] & ((bad == 0).all(axis=-1) if parts else bad == 0)
                 won = good.any(axis=1)
                 allowed[r[won]] = good[won]
                 new.append(r[won])
@@ -815,17 +819,19 @@ def as_finite(obj, successor_sets: Optional[str] = None) -> FiniteTransitions:
     abstraction (decision F-60, 2026-12-11). An :class:`IndexBoxTransitions` with parts is
     read the same way unless it was built with ``keep_parts=True`` (a model whose
     transitions are the union by definition)."""
+    if successor_sets is not None and successor_sets not in ("union", "hull"):
+        raise ValueError("successor_sets must be 'union' or 'hull'")
+    f = getattr(obj, "finite_transitions", None)
+    if successor_sets is None and callable(f) and not isinstance(obj, FiniteTransitions):
+        return f()  # a view (GridFiniteSystem, FiniteSystem) or model: its own reading
     if successor_sets is None:
         successor_sets = getattr(obj, "successor_sets", None) or "union"
-    if successor_sets not in ("union", "hull"):
-        raise ValueError("successor_sets must be 'union' or 'hull'")
     if isinstance(obj, IndexBoxTransitions) and successor_sets == "hull":
         if obj.parts_first is not None and not obj.keep_parts:
             return IndexBoxTransitions(obj.shape, obj.enabled_arr, obj.first, obj.last)
         return obj
     if isinstance(obj, FiniteTransitions):
         return obj
-    f = getattr(obj, "finite_transitions", None)
     if callable(f):
         try:
             return f(successor_sets=successor_sets)

@@ -202,10 +202,11 @@ class GridFiniteSystem(_SignatureMixin):
     :math:`P`, outputs :math:`Y = Q` with :math:`H` the identity (thesis Thm. 3). Dynamics
     capability :class:`~ddma.core.FiniteDynamics`: :meth:`enabled` and :meth:`successors`,
     read from the abstraction (eager or lazy). The successor cells of a pair form an index
-    box of the state grid (thesis Eq. 4.13), so this class is the grid instance of finite
-    dynamics; other finite systems (interval MDPs, systems from other tools) offer
-    :class:`~ddma.core.FiniteDynamics` with their own class. Called ``FiniteSystem``
-    before the M1 review (D6); that name is a deprecated alias.
+    box of the state grid (thesis Eq. 4.13), or a union of index boxes (Coogan and Arcak
+    2015, eq. (34)) unless the abstraction's ``successor_sets`` is ``"hull"``, so this class
+    is the grid instance of finite dynamics; other finite systems (interval MDPs, systems
+    from other tools) offer :class:`~ddma.core.FiniteDynamics` with their own class. Called
+    ``FiniteSystem`` before the M1 review (D6); that name is a deprecated alias.
     """
 
     abstraction: Any = None

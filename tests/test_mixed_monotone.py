@@ -322,3 +322,32 @@ def test_images_touching_the_faces_of_x_stay_enabled():
     a = build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [4])
     assert a.enabled.all()
     assert safety_controller(a, [0.0], [1.0]).domain.all()
+
+
+def test_hull_choice_reaches_every_view():
+    """A hull choice made on the abstraction holds for its transition-system view too, and
+    reach-avoid on parts matches the round-by-round iteration on listed transitions."""
+    from ddma import reach_avoid
+    from ddma.core.finite import ExplicitTransitions, as_finite
+
+    def F(x, u, w):
+        return x + u + w
+
+    W = [([-0.4, -0.4], [-0.4, -0.4]), ([0.4, 0.4], [0.4, 0.4])]
+    D = sign_stable_decomposition(F, np.eye(2), np.eye(2), W=W)
+    X = Box([0.0, 0.0], [4.0, 4.0])
+    inputs = np.array([[a, b] for a in (-0.5, 0.0, 0.5) for b in (-0.5, 0.0, 0.5)])
+    for ss in ("union", "hull"):
+        a = build_mixed_monotone_abstraction(D, X, inputs, [12, 12], successor_sets=ss)
+        S = a.finite_system()
+        assert as_finite(S).n_transitions() == as_finite(a).n_transitions()
+        safe = a.cells_inside([0.5, 0.5], [3.5, 3.5])
+        np.testing.assert_array_equal(as_finite(S).safety(safe).winning, safety(a, safe).domain)
+        target = a.cells_inside([1.5, 1.5], [2.5, 2.5])
+        r = reach_avoid(a, target, ~safe)
+        T = as_finite(a)
+        ptr, idx = T.rows()
+        ref = ExplicitTransitions(T.enabled_mask, ptr, idx).reach_avoid(target, ~safe)
+        np.testing.assert_array_equal(r.domain, ref.winning)
+        np.testing.assert_array_equal(r.value, ref.value)
+        np.testing.assert_array_equal(r.allowed, ref.allowed)
