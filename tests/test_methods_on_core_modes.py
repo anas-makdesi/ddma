@@ -199,13 +199,16 @@ def test_aggregation_record_chains_by_rule_b():
     assert chain.relation is None and chain.steps == (step1, step2)
     (g,) = chain.guarantees
     assert isinstance(g.claim, ChainTransfer) and "R-0054" in g.results
+    # the run's reach-avoid controller stops at the target: covered since R-0057
+    assert "R-0057" in g.results and "may stop" in g.claim.conditions
     assert g.status == "new_unproven"
     assert step1.guarantees[0] in g.depends_on and step2.guarantees[0] in g.depends_on
 
 
 def test_reduced_model_records_do_not_chain():
-    """The reduction step is finite-horizon with per-step one-sided ranges, outside R-0054
-    Theorem B: the records stay a family and compose refuses them."""
+    """The reduction step is finite-horizon with per-step one-sided ranges and its middle
+    record differs from the grid's (step counter, start set, box): the records stay a family
+    and compose refuses them (R-0057 covers the chain mathematically; records unchanged)."""
     step1, step2 = _record("ddma.reduced_control.bt.k2", "bas7_control")
     assert (step1.relation.kind, step2.relation.kind) == (
         "alternating_simulation",

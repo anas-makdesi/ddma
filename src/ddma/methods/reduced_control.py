@@ -563,12 +563,13 @@ class ReducedControlResult:
 
         :func:`ddma.core.compose` does not chain the two records: their middle systems differ
         (step counter, start set, grid box), and the rule "alternating simulation, then
-        feedback refinement" (R-0054, Theorem B) is stated for a non-blocking abstract
-        controller and one metric precision, while step 1 ends at the horizon (no input is
-        enabled at :math:`k = N`) and its precision is a per-step error range (not a
-        metric). The controller's guarantee
-        therefore rests on R-0036 / R-0038, Theorem 1 directly, not on a chain of the two
-        records (checked in the final pass, FP-6)."""
+        feedback refinement" in its first form (R-0054, Theorem B) is stated for a
+        non-blocking abstract controller and one metric precision. R-0057 (new, reviewed)
+        extends it to controllers that stop (here at the horizon), to a per-step error range
+        as output condition and to a middle system cut to the grid's box and carrying a step
+        counter, with the conclusion of R-0036 / R-0038, Theorem 1. The records are not
+        changed to match, so the controller's guarantee keeps citing R-0036 / R-0038,
+        Theorem 1 directly (checked in the final pass, FP-6)."""
         from ..core import restrict, with_output
 
         if self.model is None:

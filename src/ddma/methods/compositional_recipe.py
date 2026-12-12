@@ -357,11 +357,11 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step=None):
     Both steps share one record of the middle system (the sampled abstract network on the
     grid's box, output :math:`Pz`), so :func:`ddma.core.compose` chains them: the relations
     do not compose into one relation, but the chain rule "alternating simulation, then
-    feedback refinement" (R-0054, Theorem B, new, reviewed) transfers non-blocking
-    controllers of the grid for specifications of the outputs :math:`Pz` tightened by
-    :math:`\\delta`. The run's reach-avoid controller stops at the target (it is not
-    non-blocking), so the run's guarantee rests on its own argument
-    (:class:`AggregationReach`), not on the chain; a stopped-run form of Theorem B is open.
+    feedback refinement" (R-0054, Theorem B, new, reviewed) transfers controllers of the
+    grid for specifications of the outputs :math:`Pz` tightened by :math:`\\delta`. The
+    run's reach-avoid controller stops at the target; the rule covers controllers that stop
+    since R-0057 (Theorem B', new, reviewed), with the same conclusion as the run's own
+    argument (:class:`AggregationReach`), which the run's guarantee still cites.
     Step 1's abstract network is the run's restricted to the grid's box, which keeps the
     relation (an elementary step, stated in the shared guarantee's note)."""
     from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
@@ -594,7 +594,7 @@ def _run(view, ctx):
     # the result rests on the sampled projection step (Pi x follows the sampled abstract
     # network, the deviation stays below delta; R-0053) and the grid on that network
     # (feedback refinement): two records that share the middle system (they chain by
-    # R-0054 Theorem B for non-blocking controllers; the run's own argument is above)
+    # R-0054 Theorem B, with controllers that stop R-0057; the run's own argument is above)
 
     def rec():
         return aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step)
