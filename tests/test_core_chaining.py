@@ -122,7 +122,9 @@ def test_mixed_chains_with_a_rule_record_a_chained_guarantee(inner, outer, rule)
     (g,) = ch.guarantees
     assert isinstance(g.claim, core.ChainTransfer)
     assert g.claim.rule == rule and g.claim.transfers == ("control",)
-    assert "R-0054" in g.claim.conditions and g.results == ("R-0054",)
+    assert "R-0054" in g.claim.conditions and g.results == ("R-0054", "R-0057")
+    # controllers that stop (R-0057), with the limit on what holds after the stop
+    assert "R-0057" in g.claim.conditions and "after the stop" in g.claim.conditions
     assert g.status == "new_unproven"  # rests on a new result
     assert set(g.depends_on) == set(ch.steps[0].guarantees + ch.steps[1].guarantees)
     if inner == "sf":
