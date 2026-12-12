@@ -155,6 +155,52 @@ def test_union_of_disturbance_boxes():
     assert a.n_transitions() == sum(a.successor_cells(i, 0).size for i in on)
 
 
+def test_synthesis_reads_the_union_unless_the_hull_is_chosen():
+    """Decision F-60: safety, reach-avoid, Büchi, the transition-system view and the
+    product game read a union of successor boxes exactly by default; ``successor_sets=
+    "hull"`` reads the hull box everywhere (a superset: winning sets can only shrink)."""
+    from ddma import generalized_buchi, reach_avoid
+    from ddma.synthesis.controllers import _finite
+
+    def F(x, u, w):
+        return x + u + w
+
+    W = [([-0.4, -0.4], [-0.4, -0.4]), ([0.4, 0.4], [0.4, 0.4])]
+    D = sign_stable_decomposition(F, np.eye(2), np.eye(2), W=W)
+    X = Box([0.0, 0.0], [4.0, 4.0])
+    inputs = np.array([[a, b] for a in (-0.5, 0.0, 0.5) for b in (-0.5, 0.0, 0.5)])
+    union = build_mixed_monotone_abstraction(D, X, inputs, [16, 16])
+    hull = build_mixed_monotone_abstraction(D, X, inputs, [16, 16], successor_sets="hull")
+    assert union.successor_sets == "union" and hull.successor_sets == "hull"
+    assert _finite(union).parts_first is not None and _finite(hull).parts_first is None
+    for q, p in [(136, 0), (120, 3), (150, 4)]:
+        np.testing.assert_array_equal(
+            union.finite_system().successors(q, p), union.successor_cells(q, p)
+        )
+        assert set(union.successor_cells(q, p)) < set(hull.finite_system().successors(q, p))
+    # a hole between the two parts: the exact union can jump over it, the hull cannot
+    hole = union.cells_inside([1.75, 1.75], [2.25, 2.25])
+    safe = union.cells_inside([0.5, 0.5], [3.5, 3.5]) & ~hole
+    su, sh = safety(union, safe), safety(hull, safe)
+    assert np.all(sh.domain <= su.domain) and su.domain.sum() > sh.domain.sum()
+    for q in np.flatnonzero(su.domain):  # the union controller keeps the exact successors
+        for p in np.flatnonzero(su.allowed[q]):
+            assert su.domain[union.successor_cells(q, p)].all()
+    target = union.cells_inside([2.5, 2.5], [3.5, 3.5])
+    ru, rh = reach_avoid(union, target, ~safe), reach_avoid(hull, target, ~safe)
+    assert np.all(rh.domain <= ru.domain) and np.all(ru.value <= rh.value)
+    bu = generalized_buchi(union, [target], safe)
+    bh = generalized_buchi(hull, [target], safe)
+    assert np.all(bh.domain <= bu.domain)
+    from ddma.synthesis.omega import _successors  # the product game's rows
+
+    pu, iu = _successors(union, "numpy")
+    ph, ih = _successors(hull, "numpy")
+    assert pu[-1] == union.n_transitions() and ph[-1] > pu[-1]
+    with pytest.raises(ValueError):
+        build_mixed_monotone_abstraction(D, X, inputs, [4, 4], successor_sets="exact")
+
+
 def test_rectangular_partition_matches_uniform_grid():
     def F(x, u, w):
         return np.stack([0.9 * x[:, 0] + 0.1 * x[:, 1], 0.7 * x[:, 1] - 0.1 * x[:, 0] + 0.3], 1)
@@ -276,3 +322,32 @@ def test_images_touching_the_faces_of_x_stay_enabled():
     a = build_mixed_monotone_abstraction(D, Box([0.0], [1.0]), None, [4])
     assert a.enabled.all()
     assert safety_controller(a, [0.0], [1.0]).domain.all()
+
+
+def test_hull_choice_reaches_every_view():
+    """A hull choice made on the abstraction holds for its transition-system view too, and
+    reach-avoid on parts matches the round-by-round iteration on listed transitions."""
+    from ddma import reach_avoid
+    from ddma.core.finite import ExplicitTransitions, as_finite
+
+    def F(x, u, w):
+        return x + u + w
+
+    W = [([-0.4, -0.4], [-0.4, -0.4]), ([0.4, 0.4], [0.4, 0.4])]
+    D = sign_stable_decomposition(F, np.eye(2), np.eye(2), W=W)
+    X = Box([0.0, 0.0], [4.0, 4.0])
+    inputs = np.array([[a, b] for a in (-0.5, 0.0, 0.5) for b in (-0.5, 0.0, 0.5)])
+    for ss in ("union", "hull"):
+        a = build_mixed_monotone_abstraction(D, X, inputs, [12, 12], successor_sets=ss)
+        S = a.finite_system()
+        assert as_finite(S).n_transitions() == as_finite(a).n_transitions()
+        safe = a.cells_inside([0.5, 0.5], [3.5, 3.5])
+        np.testing.assert_array_equal(as_finite(S).safety(safe).winning, safety(a, safe).domain)
+        target = a.cells_inside([1.5, 1.5], [2.5, 2.5])
+        r = reach_avoid(a, target, ~safe)
+        T = as_finite(a)
+        ptr, idx = T.rows()
+        ref = ExplicitTransitions(T.enabled_mask, ptr, idx).reach_avoid(target, ~safe)
+        np.testing.assert_array_equal(r.domain, ref.winning)
+        np.testing.assert_array_equal(r.value, ref.value)
+        np.testing.assert_array_equal(r.allowed, ref.allowed)

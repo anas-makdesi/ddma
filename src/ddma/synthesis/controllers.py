@@ -32,9 +32,10 @@ __all__ = [
 
 
 def _finite(abs_) -> FiniteTransitions:
-    """The finite transition system synthesis reads from ``abs_`` (:func:`ddma.core.as_finite`;
-    a union of successor boxes is read as its hull, as before the shared contract)."""
-    return as_finite(abs_, successor_sets="hull")
+    """The finite transition system synthesis reads from ``abs_`` (:func:`ddma.core.as_finite`:
+    a union of successor boxes is read exactly, unless the abstraction's
+    ``successor_sets`` is ``"hull"``)."""
+    return as_finite(abs_)
 
 
 def _box_all_in(abs_, W: np.ndarray, backend: str = "auto") -> np.ndarray:

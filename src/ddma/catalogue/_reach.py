@@ -60,15 +60,16 @@ def _solve(view, abst):
 
 
 def _metrics(abst, ctrl, n_samples):
-    first = np.asarray(abst.first, np.int64)
-    last = np.asarray(abst.last, np.int64)
-    sizes = np.prod(last - first + 1, axis=-1)
+    from ..core.finite import as_finite
+
     return {
         "n_samples": int(n_samples),
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,
         "n_abstract_inputs": abst.n_inputs,
-        "n_transitions": int(sizes[abst.enabled].sum()),
+        # the transitions synthesis read (exact rows or union of parts unless the hull was
+        # chosen), not the index boxes around them
+        "n_transitions": as_finite(abst).n_transitions(),
     }
 
 

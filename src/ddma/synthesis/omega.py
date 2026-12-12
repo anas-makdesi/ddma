@@ -92,9 +92,10 @@ class ProductGame:
 def _successors(abst, backend: str = "auto"):
     """(ptr, idx): successor cells of pair (q, p) in idx[ptr[q*P+p]:ptr[q*P+p+1]] (empty
     rows for disabled pairs): the rows of the shared finite contract
-    (:meth:`ddma.core.FiniteTransitions.rows`; a union of successor boxes is read exactly;
+    (:meth:`ddma.core.FiniteTransitions.rows`; a union of successor boxes is read exactly
+    unless the abstraction's ``successor_sets`` is ``"hull"``;
     index boxes are enumerated by the compiled kernel unless ``backend="numpy"``)."""
-    return as_finite(abst, successor_sets="union").rows(backend)
+    return as_finite(abst).rows(backend)
 
 
 def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Mapping):
@@ -133,7 +134,7 @@ def product_game(
         raise RuntimeError("compiled kernel ddma._core is not installed")
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     _check_automaton(automaton, labels, input_labels)
-    T = as_finite(abst, successor_sets="union")
+    T = as_finite(abst)
     enabled = np.asarray(T.enabled_mask, bool)
     n_q, n_p = enabled.shape
     if labels is not None and labels.n_cells != n_q:

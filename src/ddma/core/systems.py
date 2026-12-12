@@ -202,10 +202,11 @@ class GridFiniteSystem(_SignatureMixin):
     :math:`P`, outputs :math:`Y = Q` with :math:`H` the identity (thesis Thm. 3). Dynamics
     capability :class:`~ddma.core.FiniteDynamics`: :meth:`enabled` and :meth:`successors`,
     read from the abstraction (eager or lazy). The successor cells of a pair form an index
-    box of the state grid (thesis Eq. 4.13), so this class is the grid instance of finite
-    dynamics; other finite systems (interval MDPs, systems from other tools) offer
-    :class:`~ddma.core.FiniteDynamics` with their own class. Called ``FiniteSystem``
-    before the M1 review (D6); that name is a deprecated alias.
+    box of the state grid (thesis Eq. 4.13), or a union of index boxes (Coogan and Arcak
+    2015, eq. (34)) unless the abstraction's ``successor_sets`` is ``"hull"``, so this class
+    is the grid instance of finite dynamics; other finite systems (interval MDPs, systems
+    from other tools) offer :class:`~ddma.core.FiniteDynamics` with their own class. Called
+    ``FiniteSystem`` before the M1 review (D6); that name is a deprecated alias.
     """
 
     abstraction: Any = None
@@ -231,12 +232,15 @@ class GridFiniteSystem(_SignatureMixin):
             object.__setattr__(self, "input_space", IndexSet(a.U.n_cells))
         super().__post_init__()
 
-    def finite_transitions(self, successor_sets: str = "hull"):
+    def finite_transitions(self, successor_sets: str | None = None):
         """The shared finite contract of the abstraction (:func:`ddma.core.as_finite`; by
-        default a union of successor boxes is read as its hull, as the synthesis functions
-        read it). Built once per reading and kept."""
+        default the abstraction's own reading, as the synthesis functions read it: a union
+        of successor boxes exactly unless its ``successor_sets`` is ``"hull"``). Built once
+        per reading and kept."""
         from .finite import as_finite
 
+        if successor_sets is None:
+            successor_sets = getattr(self.abstraction, "successor_sets", None) or "union"
         cache = self.__dict__.setdefault("_finite", {})
         if successor_sets not in cache:
             cache[successor_sets] = as_finite(self.abstraction, successor_sets=successor_sets)
@@ -327,11 +331,13 @@ class FiniteTransitionSystem(_SignatureMixin):
                 object.__setattr__(self, "input_space", IndexSet(ft.n_inputs))
         super().__post_init__()
 
-    def finite_transitions(self, successor_sets: str = "union"):
-        """The shared finite contract of ``model`` (:func:`ddma.core.as_finite`), built once
-        per reading and kept."""
+    def finite_transitions(self, successor_sets: str | None = None):
+        """The shared finite contract of ``model`` (:func:`ddma.core.as_finite`; by default
+        the model's own reading), built once per reading and kept."""
         from .finite import as_finite
 
+        if successor_sets is None:
+            successor_sets = getattr(self.model, "successor_sets", None) or "union"
         cache = self.__dict__.setdefault("_finite", {})
         if successor_sets not in cache:
             cache[successor_sets] = as_finite(self.model, successor_sets=successor_sets)

@@ -119,8 +119,6 @@ IDs a guarantee must cite when it uses the frame.
   method to use a frame comes in its own change.
 - Lifted grids are sparse (many empty cells, `FramePartition.nonempty`); storing a lifted
   abstraction by index box plus mask in the finite contract is not built.
-- Using the union of successor cells instead of their hull changes computed results and
-  is an open decision (finding F-60).
 - Nonlinear frames: Jacobian bounds through the chain rule with interval products, growth
   bounds under a linear map, and cone-monotone models learned from data are in R-0050 and
   R-0051 but not in code.
