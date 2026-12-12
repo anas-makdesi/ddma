@@ -764,7 +764,8 @@ def scenario_sampling(X, n_samples: int, w_bar, period=None):
     :math:`W = [-\\bar w, \\bar w]` (an input of the experiment)."""
     from ..core import Box, PerCellLaw, Sampling, SetLaw, Uncertainty
 
-    W = Box(-np.asarray(w_bar, float), np.asarray(w_bar, float))
+    wb = np.broadcast_to(np.asarray(w_bar, float), (X.ndim,))
+    W = Box(-wb, wb)
     return Sampling(
         "per_cell",
         laws={"x_per_cell": PerCellLaw(X, "uniform", int(n_samples), per_input=True)},

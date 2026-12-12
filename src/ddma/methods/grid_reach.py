@@ -124,8 +124,25 @@ class ModelGridAbstraction(GridAbstraction):
 
     @property
     def state_set(self):
-        """The state set on which pairs are enabled (:attr:`domain`)."""
+        """The state set on which pairs are enabled (:attr:`domain`; setting it sets
+        :attr:`domain`)."""
         return self.domain
+
+    @state_set.setter
+    def state_set(self, X):
+        self.domain = None if X is None else Box(X.lo, X.hi)
+
+    def as_abstraction(self, system=None):
+        """The shared record (:meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`);
+        when :attr:`time` is not set, the abstract side takes the time domain of the given
+        ``system``."""
+        if self.time is None and system is not None:
+            import copy
+
+            view = copy.copy(self)
+            view.time = system.time
+            return GridAbstraction.as_abstraction(view, system)
+        return GridAbstraction.as_abstraction(self, system)
 
     method_name = "ddma.comparison.bounded_derivative_grid"
     #: what the successor box of a pair is, for the guarantee's note

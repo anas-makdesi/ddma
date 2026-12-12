@@ -86,10 +86,11 @@ stated by whoever produced the data (as the i.i.d. assumption of a guarantee alw
   {func}`~ddma.methods.scenario_growth.build_scenario_abstraction` (Kazemi et al. 2024,
   Alg. 1) `per_cell`, $N$ i.i.d. points uniform on each cell, drawn again for every input
   point, $w$ i.i.d. uniform on $W$;
-  {func}`~ddma.methods.growth_bound.build_growth_bound_abstraction` (Ajeleye et al. 2023)
-  `designed` for the sub-cell centres of the source, `stratified` for one uniform point
-  per sub-cell (ddma's variant), one set of points per cell for all inputs, the simulator's
-  disturbance unknown to the method; the bounded-derivative reach grids that learn from
+  {func}`~ddma.methods.growth_bound.build_growth_bound_abstraction` (Ajeleye et al. 2023,
+  one representative point per sub-cell, Sec. III-C) `designed` for the sub-cell centres
+  (ddma's default), `stratified` for one uniform point per sub-cell; ddma uses one set of
+  points per cell for all inputs (its choice, not the source's); the simulator's
+  disturbance is unknown to the method; the bounded-derivative reach grids that learn from
   the same points carry the same record. `keep_draws=True` also keeps the drawn
   transitions as a {class}`~ddma.core.TransitionData` (`draws`; $|Q|\,|P|\,N$ rows, so
   off by default; the drawn $w$ of Kazemi et al. are not stored, the data record has no

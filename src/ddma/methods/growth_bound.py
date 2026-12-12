@@ -439,9 +439,11 @@ def growth_bound_samples(simulate, X: RectangularPartition, inputs, k: int, rng=
 
 def growth_bound_sampling(X, k: int, random: bool, w_bar=None, period=None, source=""):
     """The :class:`ddma.core.Sampling` record of the points of :func:`growth_bound_samples`:
-    for each cell of ``X`` its k^n sub-cell points, one set per cell for all inputs, with
-    their simulated successors (scheme ``"designed"`` for the sub-cell centres of the
-    source, ``"stratified"`` for one uniform point per sub-cell when ``random``). The
+    for each cell of ``X`` its k^n sub-cell points (one representative point per sub-cell,
+    ajeleye2023datadriven, Sec. III-C, Alg. 1), one set per cell shared by all inputs (a
+    choice of ddma), with their simulated successors (scheme ``"designed"`` for the
+    sub-cell centres, ddma's default, ``"stratified"`` for one uniform point per sub-cell
+    when ``random``). The
     disturbance is the simulator's own signal: its support ``[-w_bar, w_bar]`` when given,
     its law unknown to the method. The cell centres' successors (also simulated) are kept
     by the builders as their centre successors, not in this record."""
@@ -467,9 +469,11 @@ def growth_bound_sampling(X, k: int, random: bool, w_bar=None, period=None, sour
 
 def _draws_data(parts, sampling):
     """A :class:`ddma.core.TransitionData` of the collected ``(points, input, successors)``
-    blocks (empty arrays when there are none)."""
+    blocks (None when nothing was drawn)."""
     from ..core import TransitionData
 
+    if not parts:
+        return None
     xs = np.vstack([a for a, _, _ in parts])
     us = np.vstack([np.broadcast_to(u, (len(a), np.size(u))) for a, u, _ in parts])
     ys = np.vstack([c for _, _, c in parts])

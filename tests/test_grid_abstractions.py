@@ -310,7 +310,7 @@ def test_every_grid_class_is_a_form_of_the_shared_one():
     # relation and guarantee are those of its own record (the chain of thesis Thm. 3)
     rec = eager.as_abstraction()
     assert eager.relation.kind == rec.relation.kind == "alternating_simulation"
-    assert eager.relation is eager.relation and eager.guarantee.claim.relation is eager.relation
+    assert eager.guarantee.claim.kind == "relation_holds"
     assert eager.guarantee.claim.kind == rec.guarantees[0].claim.kind
     assert rec.method.name == eager.method_name == "ddma.SymbolicAbstraction"
 
@@ -430,3 +430,53 @@ def test_per_cell_law():
     s = Sampling("per_cell", laws={"x_per_cell": u})
     t = s.transformed(lambda x: 2 * x, None, "double", 2)
     assert "x_per_cell" not in t.laws and "x_per_cell" in t.note
+
+
+def test_review_fixes_fp4():
+    """Code review of FP-4: 256-cell axes (uint8 indices), fresh guarantees, the abstract
+    time domain of a model grid, scalar w_bar, PerCellLaw counts, state_set setter."""
+    from ddma import SymbolicAbstraction, core
+    from ddma.core.finite import as_finite
+    from ddma.methods.scenario_growth import scenario_sampling
+
+    X = RectangularPartition.uniform([0], [1], [256])
+    U = RectangularPartition.uniform([0], [1], [1])
+
+    class Whole:
+        def successor_box(self, x_lo, x_hi, u_lo, u_hi):
+            return np.zeros_like(x_lo), np.ones_like(x_hi)
+
+    a = SymbolicAbstraction(X, U, Whole())
+    assert a.index_dtype == np.uint8
+    assert a.successor_cells(0, 0).size == 256
+    assert as_finite(a).successors(0, 0).size == 256
+    assert a.finite_system().successors(0, 0).size == 256
+    # the guarantee is built from the model as it is now
+    assert a.guarantee is not a.guarantee
+    # scalar w_bar is broadcast to the state dimension
+    X2 = RectangularPartition.uniform([0, 0], [1, 1], [2, 2])
+    assert scenario_sampling(X2, 5, 0.01).disturbance.support.lo.shape == (2,)
+    from ddma.core import PerCellLaw
+
+    with pytest.raises(ValueError, match="k\\^n"):
+        PerCellLaw(X2, "stratified", 5, k=2)
+    # a model grid without time takes the given system's time domain on the abstract side
+    from ddma.core.relations import CellInputs, CellMembership, Relation
+    from ddma.methods.grid_reach import ModelGridAbstraction
+
+    class _Model:
+        guarantee = core.Guarantee(core.ModelContainment(), sources=())
+
+    P1 = core.FinitePointPartition([[0.0, 0.0]])
+    rel = Relation("feedback_refinement", "concrete", None, witness=CellMembership(X2),
+                   interface=CellInputs(P1))  # fmt: skip
+    m = ModelGridAbstraction(X2, P1, np.ones((4, 1), bool), np.zeros((4, 1, 2), int),
+                             np.ones((4, 1, 2), int), _Model(), rel)  # fmt: skip
+    m.state_set = Box([0, 0], [1, 1])
+    assert isinstance(m.domain, Box)
+    sysd = core.DiscreteTimeSystem(
+        dynamics=lambda x, u, w: x, state_space=Box([0, 0], [1, 1]),
+        input_space=Box([-1, -1], [1, 1]), n_w=2, time=core.DiscreteTime(period=0.1),
+    )  # fmt: skip
+    rec = m.as_abstraction(sysd)
+    assert rec.abstract.time.period == 0.1 and m.time is None

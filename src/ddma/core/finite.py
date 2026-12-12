@@ -470,7 +470,8 @@ def _bad_in_boxes(sat, first, last) -> np.ndarray:
 
 
 def _box_cells(shape, f, la) -> np.ndarray:
-    axes = [np.arange(a, b + 1) for a, b in zip(f, la)]
+    # int() first: small index dtypes (uint8) would wrap at b + 1
+    axes = [np.arange(int(a), int(b) + 1) for a, b in zip(f, la)]
     grid = np.meshgrid(*axes, indexing="ij")
     return np.ravel_multi_index(tuple(g.ravel() for g in grid), shape)
 

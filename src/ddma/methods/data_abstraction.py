@@ -100,7 +100,9 @@ class SymbolicAbstraction(GridAbstraction):
     are boxes (or points), transitions computed on demand (``lazy``), :meth:`refresh`
     after a model update, and its own record: the chain of thesis Thm. 3
     (:meth:`as_abstraction`), whose relation and guarantee :attr:`relation` and
-    :attr:`guarantee` return.
+    :attr:`guarantee` return. Its record takes the concrete input set from the input
+    partition (the box of the input cells, or the finite set of points), not from
+    ``input_set``.
 
     Parameters
     ----------
@@ -356,29 +358,19 @@ class SymbolicAbstraction(GridAbstraction):
 
     method_name = "ddma.SymbolicAbstraction"
 
-    def _default_record(self):
-        """The record :meth:`as_abstraction` with its defaults, built once (it reads the
-        abstraction, so later refinements show through it)."""
-        rec = self.__dict__.get("_record")
-        if rec is None:
-            rec = self.__dict__["_record"] = self.as_abstraction()
-        return rec
-
     @property
     def relation(self):
         """The relation of the default record :meth:`as_abstraction` (the alternating
-        simulation of the chain, or of its single step); one object per abstraction."""
-        return self._default_record().relation
+        simulation of the chain, or of its single step), built on each call from the
+        abstraction and its model as they are now."""
+        return self.as_abstraction().relation
 
     @property
     def guarantee(self):
         """The guarantee of the default record :meth:`as_abstraction` (thesis Thm. 3, or the
-        new results it cites)."""
-        return self._default_record().guarantees[0]
-
-    def _record_relation(self):
-        rec = self._default_record()
-        return rec.relation, rec.guarantees[0]
+        new results it cites), built on each call (a later model update, e.g. estimated
+        bound records, shows in it)."""
+        return self.as_abstraction().guarantees[0]
 
     def method_parameters(self) -> dict:
         """Plain parameters of the method (grid, inputs)."""
@@ -649,7 +641,8 @@ class SymbolicAbstraction(GridAbstraction):
             ok, f, hi = self.enabled[q, p], self.first[q, p], self.last[q, p]
         if not ok:
             return np.array([], dtype=np.intp)
-        ranges = [np.arange(a, b + 1) for a, b in zip(f, hi)]
+        # int() first: the uint8 index dtype would wrap at b + 1 on a 256-cell axis
+        ranges = [np.arange(int(a), int(b) + 1) for a, b in zip(f, hi)]
         grid = np.meshgrid(*ranges, indexing="ij")
         return np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape)
 

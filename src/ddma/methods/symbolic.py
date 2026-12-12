@@ -293,8 +293,9 @@ class GridAbstraction:
     subclasses), else ``None`` (the default time domain of
     :class:`ddma.core.GridFiniteSystem`).
 
-    The concrete input set (one rule for every form): the record's concrete system is the
-    one given (``system=`` of the builder, or of :meth:`as_abstraction`); without one it is
+    The concrete input set (one rule for these forms; :class:`ddma.SymbolicAbstraction`'s
+    chain record takes it from its input partition instead): the record's concrete system
+    is the one given (``system=`` of the builder, or of :meth:`as_abstraction`); without one it is
     an :class:`ddma.core.UnknownSystem` whose input set is :attr:`input_set` when set (the
     input set :math:`U` of the system, of which the abstract inputs are a subset), else the
     abstract inputs themselves. The harness sets :attr:`input_set` to the entry's :math:`U`
@@ -407,9 +408,11 @@ class GridAbstraction:
         ``system.discretize(tau)``, whose solutions the growth bound or box image is about).
 
         The concrete side is the system restricted to that box (successors outside it
-        dropped) and to the input points, not Reissig's sampled system on
-        :math:`\\mathbb{R}^n` with overflow cells (Def. VIII.1, VIII.3): the relation still
-        is a feedback refinement [elementary]: restricting successors only shrinks
+        dropped), with input set :attr:`input_set` or the input points, not Reissig's
+        sampled system on :math:`\\mathbb{R}^n` with overflow cells (Def. VIII.1, VIII.3):
+        the relation still is a feedback refinement [elementary]: inputs outside the input
+        points add no obligation (conditions (i) and (ii) quantify over the enabled abstract
+        inputs only), restricting successors only shrinks
         :math:`Q(F_1)` in condition (ii), and an enabled pair's reach box lies in the box,
         so the related states keep the input in condition (i); disabling pairs is allowed
         (Sec. VII, remark after Prop. VII.1). An enabled reach box may exceed the box by the
@@ -520,7 +523,7 @@ class GridAbstraction:
             boxes = list(zip(self.parts_first[q, p], self.parts_last[q, p]))
         out = []
         for f, la in boxes:
-            axes = [np.arange(a, b + 1) for a, b in zip(f, la)]
+            axes = [np.arange(int(a), int(b) + 1) for a, b in zip(f, la)]
             grid = np.meshgrid(*axes, indexing="ij")
             out.append(np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape))
         return np.unique(np.concatenate(out))

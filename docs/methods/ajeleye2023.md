@@ -345,7 +345,7 @@ their sampled system (comparison guide).
 
 How the points were drawn is recorded as the abstraction's `sampling` (scheme `designed` for
 the sub-cell centres, `stratified` for one uniform point per sub-cell; one set of points per
-cell for all inputs; see the [data guide](../guides/data.md)) and in the record's method
+cell for all inputs, a choice of ddma; see the [data guide](../guides/data.md)) and in the record's method
 parameters; `keep_draws=True` keeps the drawn transitions. The record's concrete system has
 the entry's input set $U$ (the abstract inputs are points of it), as for every grid record.
 
