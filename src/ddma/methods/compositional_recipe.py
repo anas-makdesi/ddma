@@ -253,6 +253,44 @@ class AggregationInterface:
         return {"type": "interface", "name": self.name}
 
 
+def projection_guarantee(relation=None) -> Guarantee:
+    """The guarantee of the sampled projection step (R-0053, new, reviewed): ``relation``
+    (the approximate alternating simulation of :func:`aggregation_records`) holds under the
+    exact sampled linear model and the identities (S1)-(S4), which ddma checks only in
+    floating point (an uncertified assumption, so the guarantee is conditional). Without a
+    relation the claim is the specification of the run (used as a dependency of
+    :attr:`AggregationReach.guarantee`)."""
+    claim = (
+        RelationHolds(relation) if relation is not None else SpecificationSatisfied("reach_avoid")
+    )
+    return Guarantee(
+        claim,
+        sources=(Citation(ZA18, "Sec. 6, Thm. 4.2 (the aggregation P, K, R)"),),
+        results=(PROJECTION_RESULT,),
+        assumptions=(
+            Assumption(
+                "exact_linear_model",
+                "the entry is exactly x+ = A_d x + B_d u (E w = 0, c = 0; checked)",
+            ),
+            Assumption(
+                "sampled_identities",
+                "A_d P = P A_hat_d, B_d R = P B_hat_d and Pi (A_d + B_d K)(I - P Pi) = 0 hold "
+                "exactly, so z = Pi x is exact (R-0053 (S1)-(S3)), and ||G^k0||_2 <= 1 (S4); "
+                f"ddma checks (S1)-(S3) in floating point only (relative {SAMPLED_TOL:g}) and "
+                "(S4) with floating-point norms; when A_hat_d has eigenvalues of modulus >= 1, "
+                "a rounding gap in Pi x - z can grow with the step count (linearly for a "
+                "semisimple eigenvalue on the unit circle, faster otherwise)",
+                certified=False,
+            ),
+        ),
+        note="sampled projection step of ddma (R-0053, new): under the interface, Pi x follows "
+        "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
+        "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
+        "input stays in U for every deviation of size delta; the sampled-data identities "
+        "and the contraction are checked in floating point (uncertified assumption)",
+    )
+
+
 def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
     """The record of ``ddma.compositional.aggregation.reach``: a family of two abstractions.
 
@@ -296,32 +334,7 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
         witness=ProjectionWitness(P, Pi, G, delta),
         interface=AggregationInterface(P, K, R),
     )
-    g = Guarantee(
-        RelationHolds(rel),
-        sources=(Citation(ZA18, "Sec. 6, Thm. 4.2 (the aggregation P, K, R)"),),
-        results=(PROJECTION_RESULT,),
-        assumptions=(
-            Assumption(
-                "exact_linear_model",
-                "the entry is exactly x+ = A_d x + B_d u (E w = 0, c = 0; checked)",
-            ),
-            Assumption(
-                "sampled_identities",
-                "A_d P = P A_hat_d, B_d R = P B_hat_d and Pi (A_d + B_d K)(I - P Pi) = 0 hold "
-                "exactly, so z = Pi x is exact (R-0053 (S1)-(S3)), and ||G^k0||_2 <= 1 (S4); "
-                f"ddma checks (S1)-(S3) in floating point only (relative {SAMPLED_TOL:g}) and "
-                "(S4) with floating-point norms; when A_hat_d has eigenvalues of modulus >= 1, "
-                "a rounding gap in Pi x - z can grow with the step count (linearly for a "
-                "semisimple eigenvalue on the unit circle, faster otherwise)",
-                certified=False,
-            ),
-        ),
-        note="sampled projection step of ddma (R-0053, new): under the interface, Pi x follows "
-        "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
-        "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
-        "input stays in U for every deviation of size delta; the sampled-data identities "
-        "and the contraction are checked in floating point (uncertified assumption)",
-    )
+    g = projection_guarantee(rel)
     step1 = Abstraction(
         concrete, network, rel, (g,),
         Method("ddma.compositional.sampled_projection", (Citation(ZA18, "Sec. 6"),),
@@ -384,7 +397,9 @@ class AggregationReach:
         return Guarantee(
             SpecificationSatisfied("reach_avoid"),
             sources=(REACH_SOURCE, REFINE_SOURCE, Citation(ZA18, "Sec. 6, Thm. 4.2")),
-            depends_on=(self._abst,),
+            # the grid's feedback refinement and the sampled projection step (R-0053, new,
+            # with floating-point checks): the result is new, unproven and conditional (F-94)
+            depends_on=(self._abst, self._rel),
             note=(
                 "sampled-data argument of ddma.methods.compositional_recipe [elementary]: the "
                 "abstract state Pi x follows the sampled abstract network exactly and the "
@@ -397,6 +412,7 @@ class AggregationReach:
 
 @register(
     "ddma.compositional.aggregation.reach",
+    version="2",  # 2: the result rests on the projection step (new, conditional; F-94)
     task="reach_avoid",
     applies=_applies,
     sources=(
@@ -503,9 +519,8 @@ def _run(view, ctx):
     avoid = _cells_meeting(abst, Oz)
     target = _cells_inside(abst, Tz) & ~avoid
     ctrl = reach_avoid(abst, target, avoid)
-    rel = net.as_abstraction(nu=float(np.max(np.linalg.norm(pts, axis=1))), v0=0.0)
     res = AggregationReach(
-        ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0], view.time
+        ctrl, P, Pi, K, R, beta, delta, abst.guarantee, projection_guarantee(), view.time
     )
     metrics = {
         "representation_size": int(ctrl.domain.sum()),

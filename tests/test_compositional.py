@@ -299,3 +299,8 @@ def test_harness_record_is_the_projection_step_and_the_grid():
     names = {a.name: a for a in step1.guarantees[0].assumptions}
     assert not names["sampled_identities"].certified and names["exact_linear_model"].certified
     assert step1.guarantees[0].conditional()
+    # the run's own guarantee rests on that step too: new and conditional (F-94)
+    g = out.result.guarantee
+    assert g.status == "new_unproven" and g.conditional()
+    assert out.guarantee.unproven and out.guarantee.conditional
+    assert "R-0053" in out.guarantee.results
