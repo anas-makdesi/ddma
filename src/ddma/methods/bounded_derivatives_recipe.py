@@ -40,7 +40,7 @@ from ..catalogue._reach import (
     _setup,
     _solve,
 )
-from ..catalogue._records import map_record
+from ..catalogue._records import grid_record, map_record
 from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
@@ -330,7 +330,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
     # variants: it is structural knowledge, and without it the joint grid of the full maze
     # does not fit in memory
     from ..core._views import default_model_assumptions
-    from .growth_bound import growth_bound_samples
+    from .growth_bound import growth_bound_samples, growth_bound_sampling
 
     X, Xp, inputs = _setup(view, ctx)
     opts = ctx.budget.options
@@ -340,6 +340,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
     abst = bounded_derivative_abstraction(
         X, view.sets["U"], Xp, inputs, samples, J_lo, J_hi, w_lo, w_hi,
         local=opts.get("bd_local", "slab"), features=knowledge(view).features,
+        sampling=growth_bound_sampling(Xp, k, True, period=getattr(view.time, "period", None)),
     )  # fmt: skip
     if records is not None:
         given = default_model_assumptions(abst.model)
@@ -383,7 +384,7 @@ def _bd_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
-        record=abst.as_abstraction,
+        record=grid_record(abst, view),
     )  # fmt: skip
 
 
@@ -437,5 +438,5 @@ def _bd_est_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim + len(Xd)),
         "winning cells", notes,
-        record=abst.as_abstraction,
+        record=grid_record(abst, view),
     )  # fmt: skip

@@ -84,6 +84,7 @@ __all__ = [
     "estimate_flow_lipschitz",
     "ScenarioGrowthAbstraction",
     "build_scenario_abstraction",
+    "scenario_sampling",
 ]
 
 KINDS = ("corrected", "paper")
@@ -635,6 +636,7 @@ def build_scenario_abstraction(
     theta_max: float = 1e6,
     domain=None,
     system=None,
+    keep_draws: bool = False,
 ) -> ScenarioGrowthAbstraction:
     """Build the abstraction of paper Alg. 1 on a uniform grid.
 
@@ -654,6 +656,12 @@ def build_scenario_abstraction(
     when the grid sticks out of it (cell centres on its bounds). ``system``: the concrete
     (sampled, discrete-time) system record, the concrete side of
     :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
+
+    The result records how the data were drawn (``sampling``: scheme ``"per_cell"``, N
+    i.i.d. points uniform on each cell, drawn again for every input, and w i.i.d. uniform
+    on W, paper Alg. 1); ``keep_draws=True`` also keeps the drawn transitions (``draws``, a
+    :class:`ddma.core.TransitionData`; memory |Q| |P| N rows). The nominal successors of
+    the cell centres (w = 0) are kept as ``nominal_succ``.
     """
     from .symbolic import _box, _check_system, _with_record
 
@@ -698,6 +706,7 @@ def build_scenario_abstraction(
         d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
         d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
     zero = np.zeros((1, n))
+    kept = []
     for c in range(n_cells):
         cl, ch = X.cell_boxes([c])
         lo, hi = cl[0], ch[0]
@@ -707,6 +716,8 @@ def build_scenario_abstraction(
             xs, ws = sample_cell(lo, hi, w_bar, N, rng)
             Xp = np.asarray(simulate(xs, u, ws), float)
             nom = np.asarray(simulate(center[None], u, zero), float)[0]
+            if keep_draws:
+                kept.append((xs, u, Xp))
             th, of = fit_scenario_growth(xs, Xp, center, nom, gamma, cap, theta_max)
             lam = th @ r + of + (gamma if kind == "paper" else 0.0)
             theta[c, p], offset[c, p], reach[c, p], succ[c, p] = th, of, lam, nom
@@ -738,4 +749,27 @@ def build_scenario_abstraction(
         last=last,
     )
     out.domain = _box(d_lo, d_hi)
+    out.sampling = scenario_sampling(X, N, w_bar, float(tau))
+    if keep_draws:
+        from .growth_bound import _draws_data
+
+        out.draws = _draws_data(kept, out.sampling)
     return _with_record(out, system, None)
+
+
+def scenario_sampling(X, n_samples: int, w_bar, period=None):
+    """The :class:`ddma.core.Sampling` record of the draw of paper Alg. 1: for each pair of
+    a cell of ``X`` and an input point, ``n_samples`` i.i.d. points uniform on the cell
+    (scheme ``"per_cell"``), each with its own w i.i.d. uniform on
+    :math:`W = [-\\bar w, \\bar w]` (an input of the experiment)."""
+    from ..core import Box, PerCellLaw, Sampling, SetLaw, Uncertainty
+
+    W = Box(-np.asarray(w_bar, float), np.asarray(w_bar, float))
+    return Sampling(
+        "per_cell",
+        laws={"x_per_cell": PerCellLaw(X, "uniform", int(n_samples), per_input=True)},
+        disturbance=Uncertainty(support=W, distribution=SetLaw(W)),
+        period=period,
+        source="ddma.methods.scenario_growth.build_scenario_abstraction",
+        note="the nominal successor of each cell centre with w = 0 is observed too, per pair",
+    )

@@ -42,8 +42,8 @@ without complaint.
 | object | class | what it is |
 |---|---|---|
 | how the data were drawn | {class}`~ddma.core.Sampling` | the scheme, the laws, how $w$ was drawn, which fields are measured through the noise $v$, unknown constants, the sampling period $\tau$, the coordinate frames applied, the source |
-| kinds of sampling | {func}`~ddma.core.register_sampling_scheme`, {func}`~ddma.core.sampling_schemes` | an open registry, like the relation kinds: `unknown`, `iid`, `per_cell`, `trajectory`, `exchangeable`, `designed`; each says whether its points are independent, exchangeable, random |
-| laws | {class}`~ddma.core.SetLaw`, {class}`~ddma.core.ProductLaw`, {class}`~ddma.core.ImageLaw` | the law of the points a set draws, independent parts, the image law under a map ($\mu \circ (\Phi \times \Psi)^{-1}$ for data) |
+| kinds of sampling | {func}`~ddma.core.register_sampling_scheme`, {func}`~ddma.core.sampling_schemes` | an open registry, like the relation kinds: `unknown`, `iid`, `per_cell`, `stratified`, `trajectory`, `exchangeable`, `designed`; each says whether its points are independent, exchangeable, random |
+| laws | {class}`~ddma.core.SetLaw`, {class}`~ddma.core.ProductLaw`, {class}`~ddma.core.ImageLaw`, {class}`~ddma.core.PerCellLaw` | the law of the points a set draws, independent parts, the image law under a map ($\mu \circ (\Phi \times \Psi)^{-1}$ for data), and points placed cell by cell on a grid (uniform, one per sub-cell, or sub-cell centres; one law per cell, not one law of the data set) |
 | unknown constants | {class}`~ddma.core.UnknownConstants` | $\lambda \in \Lambda$, one value for the whole data set (a slot; no method uses it yet) |
 | what a method needs | {class}`~ddma.core.DataNeeds`, {data}`~ddma.core.ANY_TRUE_TRANSITIONS`, {data}`~ddma.core.INDEPENDENT_DRAWS`, {func}`~ddma.core.require` | the schemes it accepts, or "independent" / "exchangeable"; exact states; states at all |
 | the data | {class}`~ddma.core.TransitionData` (extended) | `sampling`; `run` and `step` per row (trajectories, chaining checked); `batch` per row (update batches); `times` (time stamps) |
@@ -81,6 +81,19 @@ stated by whoever produced the data (as the i.i.d. assumption of a guarantee alw
   {data}`~ddma.core.INDEPENDENT_DRAWS`, the worst-case ones
   {data}`~ddma.core.ANY_TRUE_TRANSITIONS`. Methods on the simulator track that draw their
   own points (Kazemi et al., Ajeleye et al.) state no need on the shared data.
+- The simulator-track grid builders record their own draw (final pass FP-4) as the
+  abstraction's `sampling`, also in its record's method parameters:
+  {func}`~ddma.methods.scenario_growth.build_scenario_abstraction` (Kazemi et al. 2024,
+  Alg. 1) `per_cell`, $N$ i.i.d. points uniform on each cell, drawn again for every input
+  point, $w$ i.i.d. uniform on $W$;
+  {func}`~ddma.methods.growth_bound.build_growth_bound_abstraction` (Ajeleye et al. 2023)
+  `designed` for the sub-cell centres of the source, `stratified` for one uniform point
+  per sub-cell (ddma's variant), one set of points per cell for all inputs, the simulator's
+  disturbance unknown to the method; the bounded-derivative reach grids that learn from
+  the same points carry the same record. `keep_draws=True` also keeps the drawn
+  transitions as a {class}`~ddma.core.TransitionData` (`draws`; $|Q|\,|P|\,N$ rows, so
+  off by default; the drawn $w$ of Kazemi et al. are not stored, the data record has no
+  field for them). The centre successors stay the builders' own arrays.
 - Functions that take a `TransitionData` (`transitions_to_data`,
   `BoundedDerivativeModel.update`) check {data}`~ddma.core.ANY_TRUE_TRANSITIONS`
   (refuse output-only data and states read through noise, which they cannot use).
@@ -132,10 +145,10 @@ core change on frames and cones). Data whose states are measured through noise a
 | data move with a coordinate frame, with their sampling law (cones requirement T) | built: `transform`, `Sampling.transformed`, `frame` (elementary steps only) |
 | distance as a general metric (later core change) | nothing in the data contract measures a distance; estimators that do (Lipschitz constants, nearby pairs) keep their own norm until the metric object exists |
 | sampled continuous-time systems as a recorded link (core change 5) | built: the time domain's {class}`~ddma.core.SampledFrom` link and the time scope of guarantees ([time guide](time.md)); `Sampling.period` and `TransitionData.times` hold $\tau$ and time stamps |
-| per-cell and designed sampling (Kazemi et al.; simulator queries) | schemes `per_cell`, `designed`; the simulator-track methods draw their own points and do not record them yet |
+| per-cell and designed sampling (Kazemi et al.; simulator queries) | built: schemes `per_cell`, `stratified`, `designed` and {class}`~ddma.core.PerCellLaw`; the simulator-track grid builders record their draw (`sampling`, `keep_draws`) |
 
 Not built: noisy-output sampling in `sample_transitions` (still raises, roadmap M4.1),
-records of the points that simulator-track methods draw, the MATLAB side of the new fields
+the MATLAB side of the new fields
 (the MATLAB struct holds the arrays only; `to_dict` adds the new keys only when they are
 set, so the parity reference is unchanged).
 

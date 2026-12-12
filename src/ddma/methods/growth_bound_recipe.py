@@ -38,6 +38,7 @@ from ..catalogue._reach import (
     reach_grid,
     reach_partition,
 )
+from ..catalogue._records import grid_record
 from ..comparison._core import default_budget, register
 from ..comparison._tasks import safe_box
 from ..core import (
@@ -144,7 +145,7 @@ def _growth_bound_run(bias):
             )
         return Outcome(
             _summary(res.guarantee), res, metrics, "winning cells", lc_note + notes,
-            record=abst.as_abstraction,
+            record=grid_record(abst, b),
         )  # fmt: skip
 
     return run
@@ -238,7 +239,7 @@ def _ajeleye_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
-        record=abst.as_abstraction,
+        record=grid_record(abst, view),
     )  # fmt: skip
 
 
@@ -336,5 +337,5 @@ def _ajeleye_grid_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
-        record=abst.as_abstraction,
+        record=grid_record(abst, view),
     )  # fmt: skip

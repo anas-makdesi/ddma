@@ -71,6 +71,7 @@ __all__ = [
     "growth_bound",
     "GrowthBoundAbstraction",
     "growth_bound_samples",
+    "growth_bound_sampling",
     "build_growth_bound_abstraction",
     "GrowthBoundController",
     "safety_controller",
@@ -436,6 +437,45 @@ def growth_bound_samples(simulate, X: RectangularPartition, inputs, k: int, rng=
             yield q, pts, center, p, succ, c
 
 
+def growth_bound_sampling(X, k: int, random: bool, w_bar=None, period=None, source=""):
+    """The :class:`ddma.core.Sampling` record of the points of :func:`growth_bound_samples`:
+    for each cell of ``X`` its k^n sub-cell points, one set per cell for all inputs, with
+    their simulated successors (scheme ``"designed"`` for the sub-cell centres of the
+    source, ``"stratified"`` for one uniform point per sub-cell when ``random``). The
+    disturbance is the simulator's own signal: its support ``[-w_bar, w_bar]`` when given,
+    its law unknown to the method. The cell centres' successors (also simulated) are kept
+    by the builders as their centre successors, not in this record."""
+    from ..core import Box, PerCellLaw, Sampling, Uncertainty
+
+    n = X.ndim
+    placement = "stratified" if random else "centres"
+    law = PerCellLaw(X, placement, int(k) ** n, k=int(k), per_input=False)
+    dist = None
+    if w_bar is not None:
+        wb = np.broadcast_to(np.asarray(w_bar, float), (n,))
+        dist = Uncertainty(support=Box(-wb, wb))
+    return Sampling(
+        "stratified" if random else "designed",
+        laws={"x_per_cell": law},
+        disturbance=dist,
+        period=period,
+        source=source or "ddma.methods.growth_bound.growth_bound_samples",
+        note="the simulator's disturbance signal is not seen by the method (its law is "
+        "unknown); successors of the cell centres are simulated too",
+    )
+
+
+def _draws_data(parts, sampling):
+    """A :class:`ddma.core.TransitionData` of the collected ``(points, input, successors)``
+    blocks (empty arrays when there are none)."""
+    from ..core import TransitionData
+
+    xs = np.vstack([a for a, _, _ in parts])
+    us = np.vstack([np.broadcast_to(u, (len(a), np.size(u))) for a, u, _ in parts])
+    ys = np.vstack([c for _, _, c in parts])
+    return TransitionData(xs, us, ys, sampling=sampling)
+
+
 def _fit_many(args):
     """Worker of :func:`build_growth_bound_abstraction`: fits a list of pairs."""
     jobs, w_bar, tau, varrho, d_corr, theta_max, solver = args
@@ -460,6 +500,7 @@ def build_growth_bound_abstraction(
     workers: int = 1,
     system=None,
     solver: str = "simplex",
+    keep_draws: bool = False,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -478,6 +519,10 @@ def build_growth_bound_abstraction(
     (sampled, discrete-time) system record, the concrete side of
     :meth:`GridAbstraction.as_abstraction`; the data still come from ``simulate``.
     ``solver``: of the scenario programs, see :func:`fit_growth_matrix`.
+
+    The result records how the data were drawn (``sampling``,
+    :func:`growth_bound_sampling`); ``keep_draws=True`` also keeps the drawn transitions
+    (``draws``, a :class:`ddma.core.TransitionData`; memory |Q| |P| k^n rows).
     """
     from .symbolic import _box, _check_system, _with_record
 
@@ -525,6 +570,13 @@ def build_growth_bound_abstraction(
             last[q, p] = X.locate(np.clip(bhi + tol, lo_all, hi_all)[None])[0]
 
     samples = growth_bound_samples(simulate, X, U, k, rng)
+    sampling = growth_bound_sampling(
+        X, k, rng is not None, w_bar, float(tau),
+        source="ddma.methods.growth_bound.build_growth_bound_abstraction",
+    )  # fmt: skip
+    kept = []
+    if keep_draws:
+        samples = _keeping(samples, kept, U)
     if int(workers) <= 1:
         for q, pts, _, p, xs, c in samples:
             finish(q, p, fit_growth_matrix(pts, xs, *fit_args), c)
@@ -578,7 +630,19 @@ def build_growth_bound_abstraction(
         centre_samples=rng is None,
     )
     out.domain = _box(d_lo, d_hi)
+    out.sampling = sampling
+    if keep_draws:
+        out.draws = _draws_data(kept, sampling)
     return _with_record(out, system, None)
+
+
+def _keeping(samples, kept, U):
+    """Pass the tuples of :func:`growth_bound_samples` through, keeping their points, the
+    input point and the successors."""
+    for t in samples:
+        _q, pts, _c, p, succ, _cs = t
+        kept.append((pts, U.points[p], succ))
+        yield t
 
 
 class GrowthBoundController(Controller):

@@ -165,6 +165,11 @@ $L_\phi$, {meth}`~ddma.core.Guarantee.overall_confidence` returns no number. Unl
 {doc}`ajeleye2023` (deterministic given Lipschitz constants), the number of samples here
 changes the confidence, not only the conservatism.
 
+The draw the confidence rests on is recorded as the abstraction's `sampling` (scheme
+`per_cell`: $N$ i.i.d. points uniform on each cell, drawn again for every input point, $w$
+i.i.d. uniform on $W$; see the [data guide](../guides/data.md)) and in the record's method
+parameters; `keep_draws=True` keeps the drawn transitions.
+
 ## Complexity
 
 The paper states none. Derived here (new, elementary counting): per (cell, input) pair $N$

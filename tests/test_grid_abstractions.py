@@ -1,4 +1,5 @@
-"""One grid-abstraction class for every grid method (core-usage audit, 2026-12-08).
+"""One grid-abstraction class for every grid method (core-usage audit, 2026-12-08; final
+pass FP-4, 2026-12-12: SymbolicAbstraction and the bounded-derivative grid are forms too).
 
 The data-driven grid abstractions of Ajeleye et al. 2023 and Kazemi et al. 2024 are
 subclasses of :class:`ddma.methods.symbolic.GridAbstraction`, so code written for one grid
@@ -259,3 +260,173 @@ def test_matlab_grid_record_reference_is_current():
         sys.path[:] = saved_path
     saved = json.loads((ref / "reference_grid_records.json").read_text())
     assert new == saved
+
+
+# ------------------------------------------------------------------ FP-4: one grid class
+
+
+def _symbolic(lazy=False):
+    """A SymbolicAbstraction (Makdesi's data-driven abstraction) of a small affine map."""
+    from ddma import SymbolicAbstraction, affine_bounds
+
+    X = RectangularPartition.uniform([0, 0], [1, 1], [5, 5])
+    U = RectangularPartition.uniform([-0.1], [0.1], [2])
+    g = affine_bounds([[0.8, 0.1], [0.0, 0.7]], [[0.1], [0.05]], [0.1, 0.1])
+
+    class Model:  # a model of the successor-box contract (exact box image of g + [0, 0.05])
+        def successor_box(self, x_lo, x_hi, u_lo, u_hi):
+            lo, hi = g(x_lo, x_hi, u_lo, u_hi)
+            return lo, hi + 0.05
+
+    return SymbolicAbstraction(X, U, Model(), lazy=lazy)
+
+
+def test_every_grid_class_is_a_form_of_the_shared_one():
+    """Final pass FP-4: SymbolicAbstraction and the bounded-derivative grid class are forms
+    of GridAbstraction; shared code (successor cells, the finite system, cell masks, the
+    record's input-set rule) works on all of them and gives what the old classes gave."""
+    from ddma import SymbolicAbstraction
+    from ddma.core.finite import as_finite
+    from ddma.methods.grid_reach import ModelGridAbstraction
+
+    assert issubclass(SymbolicAbstraction, GridAbstraction)
+    assert issubclass(ModelGridAbstraction, GridAbstraction)
+    eager, lazy = _symbolic(), _symbolic(lazy=True)
+    T = eager.finite_system()
+    assert has(T, FiniteDynamics)
+    for q in range(eager.n_states):
+        for p in range(eager.n_inputs):
+            cells = eager.successor_cells(q, p)
+            assert np.array_equal(cells, np.sort(eager.successors(q, p)))
+            assert np.array_equal(cells, lazy.successor_cells(q, p))
+    assert eager.n_transitions() == as_finite(eager).n_transitions()
+    with pytest.raises(ValueError, match="lazy"):
+        lazy.n_transitions()
+    # the shared cell mask matches the old one (closed cells inside a box)
+    lo, hi = eager.X.cell_bounds(eager.X.all_indices())
+    S_lo, S_hi = np.array([0.2, 0.0]), np.array([0.8, 0.6])
+    old = np.all((lo >= S_lo) & (hi <= S_hi), axis=1)
+    assert np.array_equal(eager.cells_inside(S_lo, S_hi), old)
+    # relation and guarantee are those of its own record (the chain of thesis Thm. 3)
+    rec = eager.as_abstraction()
+    assert eager.relation.kind == rec.relation.kind == "alternating_simulation"
+    assert eager.relation is eager.relation and eager.guarantee.claim.relation is eager.relation
+    assert eager.guarantee.claim.kind == rec.guarantees[0].claim.kind
+    assert rec.method.name == eager.method_name == "ddma.SymbolicAbstraction"
+
+
+def test_model_grid_abstraction_uses_the_shared_record():
+    """The bounded-derivative grid: domain = state set, input set = U, shared record."""
+    from ddma import core
+    from ddma.core import FinitePointPartition
+    from ddma.core.relations import CellInputs, CellMembership, Relation
+    from ddma.methods.grid_reach import ModelGridAbstraction
+
+    class _Model:
+        guarantee = core.Guarantee(core.ModelContainment(), sources=())
+
+    Xp = RectangularPartition.uniform([-0.25, -0.25], [1.25, 1.25], [3, 3])
+    U = FinitePointPartition([[0.0], [0.5]])
+    en = np.ones((9, 2), bool)
+    first = np.zeros((9, 2, 2), int)
+    last = np.ones((9, 2, 2), int)
+    rel = Relation("feedback_refinement", "concrete", None, witness=CellMembership(Xp),
+                   interface=CellInputs(U))  # fmt: skip
+    X, Ubox = Box([0, 0], [1, 1]), Box([-1], [1])
+    m = ModelGridAbstraction(Xp, U, en, first, last, _Model(), rel, domain=X, input_set=Ubox,
+                             time=core.DiscreteTime(period=0.1))  # fmt: skip
+    assert isinstance(m, GridAbstraction) and m.state_set == m.domain
+    rec = m.as_abstraction()
+    assert rec.concrete.input_space is Ubox
+    assert np.array_equal(rec.concrete.state_space.lo, X.lo)
+    assert rec.abstract.time.period == 0.1 and rec.relation is rel
+    assert rec.method.parameters == {"cells": [3, 3], "n_inputs": 2}
+    # without an input set the abstract inputs are the concrete input set
+    m.input_set = None
+    assert m.as_abstraction().concrete.input_space == U.set
+
+
+def test_input_set_rule_of_the_default_record():
+    """GridAbstraction.input_set is the concrete input set of the default record."""
+    a = _grids()[2]
+    assert a.as_abstraction().concrete.input_space == a.U.set
+    a.input_set = Box([-1, -1], [1, 1])
+    assert a.as_abstraction().concrete.input_space is a.input_set
+
+
+def test_simulator_track_builders_record_their_draws():
+    """Ajeleye et al. 2023 (sub-cell points) and Kazemi et al. 2024 (N i.i.d. points per
+    pair) record how they drew their data, and keep the drawn transitions on request
+    without changing the abstraction."""
+    from ddma.core import PerCellLaw, TransitionData
+
+    X = RectangularPartition.uniform([0, 0], [1, 1], [3, 3])
+    inputs = np.array([[0.0, 0.0], [0.05, 0.0]])
+    lip = LipschitzBounds(1.0, 1.0)
+
+    def sim2(x, u):
+        return x @ P.T + u
+
+    centres = build_growth_bound_abstraction(sim2, X, inputs, [0.01, 0.01], TAU, lip, k=2)
+    assert centres.sampling.scheme == "designed" and centres.draws is None
+    law = centres.sampling.laws["x_per_cell"]
+    assert isinstance(law, PerCellLaw) and law.placement == "centres" and not law.per_input
+    a0 = build_growth_bound_abstraction(sim2, X, inputs, [0.01, 0.01], TAU, lip, k=2,
+                                        rng=np.random.default_rng(3))  # fmt: skip
+    a1 = build_growth_bound_abstraction(sim2, X, inputs, [0.01, 0.01], TAU, lip, k=2,
+                                        rng=np.random.default_rng(3), keep_draws=True)  # fmt: skip
+    assert a1.sampling.scheme == "stratified" and a1.sampling.period == TAU
+    for name in ("enabled", "first", "last", "theta", "reach"):
+        assert np.array_equal(getattr(a0, name), getattr(a1, name))
+    d = a1.draws
+    assert isinstance(d, TransitionData) and d.sampling is a1.sampling
+    assert len(d.states) == X.n_cells * len(inputs) * 2**2
+    assert np.allclose(d.successors, sim2(d.states, d.inputs))
+    q = X.locate(d.states)  # every point lies in its own sub-cell order: cell by cell
+    flat = np.ravel_multi_index(tuple(q.T), X.shape)
+    assert np.array_equal(flat, np.repeat(np.arange(X.n_cells), len(inputs) * 4))
+    # the record names the draw
+    assert a1.as_abstraction().method.parameters["sampling"]["scheme"] == "stratified"
+
+    args = (_sim3, X, inputs, [0.01, 0.01], TAU, FlowLipschitz(1.0), 0.1, 0.1)
+    s0 = build_scenario_abstraction(*args, rng=np.random.default_rng(0), n_samples=7)
+    s1 = build_scenario_abstraction(
+        *args, rng=np.random.default_rng(0), n_samples=7, keep_draws=True
+    )
+    for name in ("enabled", "first", "last", "theta", "offset", "reach"):
+        assert np.array_equal(getattr(s0, name), getattr(s1, name))
+    smp = s1.sampling
+    assert smp.scheme == "per_cell" and not smp.independent
+    assert smp.laws["x_per_cell"].per_input and smp.laws["x_per_cell"].n_per_cell == 7
+    assert np.array_equal(smp.disturbance.support.hi, [0.01, 0.01])
+    assert len(s1.draws.states) == X.n_cells * len(inputs) * 7
+    assert s0.draws is None and s0.sampling.to_dict()["scheme"] == "per_cell"
+
+
+def test_per_cell_law():
+    from ddma.core import PerCellLaw, Sampling
+    from ddma.methods.growth_bound import subcell_points
+
+    X = RectangularPartition.uniform([0, 0], [1, 2], [2, 2])
+    rng = np.random.default_rng(0)
+    c = PerCellLaw(X, "centres", 9, k=3, per_input=False)
+    lo, hi = X.cell_boxes([3])
+    assert np.allclose(c.sample(rng, 3), subcell_points(lo[0], hi[0], 3))
+    assert c.law(3) is None
+    st = PerCellLaw(X, "stratified", 4, k=2).sample(rng, 1)
+    lo, hi = X.cell_boxes([1])
+    assert st.shape == (4, 2) and np.all((st >= lo) & (st <= hi))
+    u = PerCellLaw(X, "uniform", 5)
+    pts = u.sample(rng, 2)
+    lo, hi = X.cell_boxes([2])
+    assert pts.shape == (5, 2) and np.all((pts >= lo) & (pts <= hi))
+    assert np.array_equal(u.law(2).set.lo, lo[0])
+    assert u.to_dict()["cells"] == [2, 2]
+    with pytest.raises(ValueError, match="placement"):
+        PerCellLaw(X, "grid", 4)
+    with pytest.raises(ValueError, match="k >= 1"):
+        PerCellLaw(X, "stratified", 4)
+    # a coordinate change drops the per-cell law with a note (not one law of z)
+    s = Sampling("per_cell", laws={"x_per_cell": u})
+    t = s.transformed(lambda x: 2 * x, None, "double", 2)
+    assert "x_per_cell" not in t.laws and "x_per_cell" in t.note

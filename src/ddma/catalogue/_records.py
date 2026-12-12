@@ -41,12 +41,13 @@ def grid_record(abst, view):
 
     On the data and simulator tracks the concrete side is an
     :class:`ddma.core.UnknownSystem` on the grid's enabling box whose input set is the
-    entry's input set ``U`` for a :class:`ddma.methods.symbolic.GridAbstraction` built without a
-    system (when the entry has ``U``), so
-    that every grid record of the harness states the true input set, with the abstract
-    inputs a subset of it (:math:`U_a \\subseteq U_c`, Reissig et al. 2017, Def. V.2), as
-    the model track does; without ``U`` the builder's own default (its input points)
-    stays."""
+    entry's input set ``U`` for every form of :class:`ddma.methods.symbolic.GridAbstraction`
+    built without a system (when the entry has ``U``), so that every grid record of the
+    harness states the true input set, with the abstract inputs a subset of it
+    (:math:`U_a \\subseteq U_c`, Reissig et al. 2017, Def. V.2), as the model track does;
+    without ``U`` the builder's own default (its ``input_set``, else its input points)
+    stays. This is the one input-set rule of the grid records (final
+    pass FP-4); every grid recipe gives its record through this function."""
 
     def make():
         box = getattr(abst, "domain", None)
@@ -62,11 +63,18 @@ def grid_record(abst, view):
 
 
 def _default_is_input_points(abst) -> bool:
-    """True for a :class:`ddma.methods.symbolic.GridAbstraction` built without a system: its default
-    concrete side takes the input points as input set."""
+    """True for a grid abstraction built without a system whose record would otherwise take
+    a default input set (:class:`ddma.methods.symbolic.GridAbstraction` and its forms; not
+    :class:`ddma.SymbolicAbstraction`, whose chain record takes its input set from its input
+    partition, thesis Thm. 3)."""
+    from ..methods.data_abstraction import SymbolicAbstraction
     from ..methods.symbolic import GridAbstraction
 
-    return isinstance(abst, GridAbstraction) and getattr(abst, "concrete", None) is None
+    return (
+        isinstance(abst, GridAbstraction)
+        and not isinstance(abst, SymbolicAbstraction)
+        and getattr(abst, "concrete", None) is None
+    )
 
 
 def _unknown_on(abst, box, U):
