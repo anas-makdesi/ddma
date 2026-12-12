@@ -42,6 +42,7 @@ from ..catalogue._reach import (
     _setup,
     _solve,
 )
+from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
 from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run
@@ -222,14 +223,14 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
         interface=CellInputs(FinitePointPartition(inputs)),
     )
     abst = ModelGridAbstraction(
-        Xp, FinitePointPartition(inputs), enabled, first, last, CellConeModel(), relation
-    )
+        Xp, FinitePointPartition(inputs), enabled, first, last, CellConeModel(), relation,
+        domain=X,
+    )  # fmt: skip
     abst.box_lo, abst.box_hi = lo, hi
     # pairs whose cones do not overlap: the cell's own data refute the estimated bounds
     abst.n_refuted = int(np.any(lo > hi, axis=-1).sum())
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
-    abst.state_set = X
     abst.method_name = "ddma.comparison.cell_cone_grid"
     abst.model_description = (
         "the cell-cone model's box of x+ over the cell: the cones of the data inside that "
@@ -240,7 +241,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
 
 
 def _run(name, cells, view, ctx):
-    from .growth_bound import growth_bound_samples
+    from .growth_bound import growth_bound_samples, growth_bound_sampling
 
     est, n_iid = _estimate(name, view, ctx)
     beta = float(ctx.budget.options.get("beta", BETA))
@@ -258,6 +259,9 @@ def _run(name, cells, view, ctx):
         abst = cell_cone_abstraction(X, Xp, inputs, samples, est.J_lo, est.J_hi, est.w)
         abst.model.assumption_records = records
         abst.input_set, abst.time = view.sets["U"], view.time
+        abst.sampling = growth_bound_sampling(
+            Xp, k, True, period=getattr(view.time, "period", None)
+        )
         ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
         n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     else:
@@ -297,7 +301,7 @@ def _run(name, cells, view, ctx):
     )
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim + n_iid),
-        "winning cells", notes, record=abst.as_abstraction,
+        "winning cells", notes, record=grid_record(abst, view),
     )  # fmt: skip
 
 

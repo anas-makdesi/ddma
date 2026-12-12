@@ -343,6 +343,12 @@ the safety operator, Tabuada 2009, Thm. 6.6, refined through the cells by Reissi
 associated with the concrete one [elementary]). Continuous-time entries are compared through
 their sampled system (comparison guide).
 
+How the points were drawn is recorded as the abstraction's `sampling` (scheme `designed` for
+the sub-cell centres, `stratified` for one uniform point per sub-cell; one set of points per
+cell for all inputs, a choice of ddma; see the [data guide](../guides/data.md)) and in the record's method
+parameters; `keep_draws=True` keeps the drawn transitions. The record's concrete system has
+the entry's input set $U$ (the abstract inputs are points of it), as for every grid record.
+
 For the `reach_avoid` task, `ddma.symbolic.growth_bound.reach` (corrected bias, shared
 grid of the reach methods) and `ddma.symbolic.growth_bound.reach.optimised_grid`: the same
 method on a grid with the shared grid's cell volume and the aspect ratio of (16), each width

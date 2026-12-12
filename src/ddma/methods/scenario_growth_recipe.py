@@ -7,6 +7,7 @@ from ..catalogue import Complexity, ComplexityStep, Outcome
 from ..catalogue._helpers import KAZEMI, CellSet, _summary
 from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _check_pairs, _metrics, _needs_reach, _radius_note, _setup, _solve
+from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import (
     Citation,
@@ -74,5 +75,5 @@ def _kazemi_reach(view, ctx):
     return Outcome(
         _summary(ctrl.guarantee), CellSet(ctrl), _metrics(abst, ctrl, n_sim), "winning cells",
         notes,
-        record=abst.as_abstraction,
+        record=grid_record(abst, view),
     )  # fmt: skip

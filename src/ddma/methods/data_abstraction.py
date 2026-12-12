@@ -27,6 +27,7 @@ import numpy as np
 from ..core.data import _known_part, as_transition_arrays
 from ..core.rectangular import RectangularPartition
 from .partitioned import PartitionedSimulatingMap, _core
+from .symbolic import GridAbstraction
 
 __all__ = ["AffineBounds", "SymbolicAbstraction", "affine_bounds", "transitions_to_data"]
 
@@ -90,8 +91,18 @@ def transitions_to_data(X, U=None, Xnext=None, g: Optional[Callable] = None):
     return np.hstack([X, U]), Y
 
 
-class SymbolicAbstraction:
+class SymbolicAbstraction(GridAbstraction):
     """Symbolic abstraction on state cells x input cells.
+
+    A form of the shared grid abstraction :class:`ddma.methods.symbolic.GridAbstraction`
+    (final pass FP-4): the transition arrays ``enabled``, ``first``, ``last``, synthesis
+    and the transition-system view are the shared ones. This class adds input cells that
+    are boxes (or points), transitions computed on demand (``lazy``), :meth:`refresh`
+    after a model update, and its own record: the chain of thesis Thm. 3
+    (:meth:`as_abstraction`), whose relation and guarantee :attr:`relation` and
+    :attr:`guarantee` return. Its record takes the concrete input set from the input
+    partition (the box of the input cells, or the finite set of points), not from
+    ``input_set``.
 
     Parameters
     ----------
@@ -344,6 +355,26 @@ class SymbolicAbstraction:
                 )
             sub[:, j - n] = ia
         return sub
+
+    method_name = "ddma.SymbolicAbstraction"
+
+    @property
+    def relation(self):
+        """The relation of the default record :meth:`as_abstraction` (the alternating
+        simulation of the chain, or of its single step), built on each call from the
+        abstraction and its model as they are now."""
+        return self.as_abstraction().relation
+
+    @property
+    def guarantee(self):
+        """The guarantee of the default record :meth:`as_abstraction` (thesis Thm. 3, or the
+        new results it cites), built on each call (a later model update, e.g. estimated
+        bound records, shows in it)."""
+        return self.as_abstraction().guarantees[0]
+
+    def method_parameters(self) -> dict:
+        """Plain parameters of the method (grid, inputs)."""
+        return {"cells": [int(k) for k in self.X.shape], "n_inputs": int(self.n_inputs)}
 
     def as_abstraction(self, system=None, model_guarantee=None):
         """The record view of this abstraction (roadmap M1.1): a
@@ -601,16 +632,6 @@ class SymbolicAbstraction:
         self._fill_rows(np.flatnonzero(mask), chunk=1_000_000)
         return mask
 
-    @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
-
-    @property
-    def n_inputs(self) -> int:
-        """Number of input cells."""
-        return self.U.n_cells
-
     def successors(self, q: int, p: int) -> np.ndarray:
         """Flat indices of the successor cells of (q, p) (empty if p is not enabled)."""
         if self.lazy:
@@ -620,19 +641,20 @@ class SymbolicAbstraction:
             ok, f, hi = self.enabled[q, p], self.first[q, p], self.last[q, p]
         if not ok:
             return np.array([], dtype=np.intp)
-        ranges = [np.arange(a, b + 1) for a, b in zip(f, hi)]
+        # int() first: the uint8 index dtype would wrap at b + 1 on a 256-cell axis
+        ranges = [np.arange(int(a), int(b) + 1) for a, b in zip(f, hi)]
         grid = np.meshgrid(*ranges, indexing="ij")
         return np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape)
+
+    def successor_cells(self, q: int, p: int) -> np.ndarray:
+        """Flat indices of the successor cells of (q, p), sorted (:meth:`successors`; also
+        for a lazy abstraction)."""
+        return np.sort(self.successors(int(q), int(p)))
 
     def state_mask(self, predicate: Callable[[np.ndarray, np.ndarray], np.ndarray]) -> np.ndarray:
         """Boolean mask over state cells from a predicate on cell corners (lo, hi)."""
         lo, hi = self.X.cell_bounds(self.X.all_indices())
         return np.asarray(predicate(lo, hi), dtype=bool)
-
-    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
-        """Mask of state cells contained in the box [box_lo, box_hi]."""
-        box_lo, box_hi = np.asarray(box_lo, float), np.asarray(box_hi, float)
-        return self.state_mask(lambda lo, hi: np.all((lo >= box_lo) & (hi <= box_hi), axis=1))
 
     def cells_meeting(self, box_lo, box_hi) -> np.ndarray:
         """Mask of state cells whose closure intersects the box [box_lo, box_hi].

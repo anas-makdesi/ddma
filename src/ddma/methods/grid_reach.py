@@ -27,6 +27,7 @@ from ..core import (
     RelationHolds,
     SpecificationSatisfied,
 )
+from .symbolic import GridAbstraction
 
 REISSIG = "reissig2017feedback"
 TABUADA = "tabuada2009verification"
@@ -98,40 +99,51 @@ class GridReachController:
         )
 
 
-class ModelGridAbstraction:
+class ModelGridAbstraction(GridAbstraction):
     """Grid abstraction whose successor boxes come from a data-driven model: the box of
     pair (cell q, input u_p) is the model's bound on x+ over the cell and the input point
     (thin input cell), its index box the closed cells it meets (Reissig et al. 2017,
-    eq. (24)). A pair whose box leaves the state set is disabled."""
+    eq. (24)). A pair whose box leaves the state set :attr:`domain` is disabled.
 
-    lazy = False
+    A form of the shared grid abstraction :class:`ddma.methods.symbolic.GridAbstraction`
+    (final pass FP-4): synthesis, the transition-system view and the record
+    (:meth:`~ddma.methods.symbolic.GridAbstraction.as_abstraction`, with the concrete input
+    set rule stated there) are the shared ones; this class adds the model and its
+    :attr:`guarantee`."""
 
-    def __init__(self, X, U, enabled, first, last, model, relation):
+    def __init__(self, X, U, enabled, first, last, model, relation, *, domain=None,
+                 input_set=None, time=None):  # fmt: skip
         self.X, self.U = X, U
         self.enabled, self.first, self.last = enabled, first, last
         self.model = model
         self._relation = relation
+        if domain is not None:
+            self.domain = Box(domain.lo, domain.hi)
+        self.input_set = input_set
+        self.time = time
 
     @property
-    def n_states(self) -> int:
-        """Number of state cells."""
-        return self.X.n_cells
+    def state_set(self):
+        """The state set on which pairs are enabled (:attr:`domain`; setting it sets
+        :attr:`domain`)."""
+        return self.domain
 
-    @property
-    def n_inputs(self) -> int:
-        """Number of abstract inputs."""
-        return self.U.n_cells
+    @state_set.setter
+    def state_set(self, X):
+        self.domain = None if X is None else Box(X.lo, X.hi)
 
-    def n_transitions(self) -> int:
-        """Transitions of the enabled pairs."""
-        k = np.prod(self.last.astype(np.int64) - self.first + 1, axis=-1)
-        return int(k[self.enabled].sum())
+    def as_abstraction(self, system=None):
+        """The shared record (:meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`);
+        when :attr:`time` is not set, the abstract side takes the time domain of the given
+        ``system``."""
+        if self.time is None and system is not None:
+            import copy
 
-    #: state set (a pair is enabled when its box lies in it), input set and time domain of
-    #: the concrete system; set by :func:`bounded_derivative_abstraction` and the run
-    state_set = None
-    input_set = None
-    time = None
+            view = copy.copy(self)
+            view.time = system.time
+            return GridAbstraction.as_abstraction(view, system)
+        return GridAbstraction.as_abstraction(self, system)
+
     method_name = "ddma.comparison.bounded_derivative_grid"
     #: what the successor box of a pair is, for the guarantee's note
     model_description = (
@@ -139,27 +151,9 @@ class ModelGridAbstraction:
         "around the point"
     )
 
-    def as_abstraction(self, system=None):
-        """The record: a :class:`ddma.core.Abstraction` from the concrete (sampled) system
-        to this grid abstraction with :attr:`guarantee`'s feedback refinement, as
-        :meth:`ddma.methods.symbolic.GridAbstraction.as_abstraction`. ``system``: the concrete
-        record (default an :class:`ddma.core.UnknownSystem` on :attr:`state_set` with
-        :attr:`input_set` and :attr:`time`). Nothing is recomputed."""
-        from ..core import Abstraction, Box, DiscreteTime, Method, UnknownSystem
-        from ..core.systems import GridFiniteSystem
-
-        if system is None:
-            X = self.state_set
-            system = UnknownSystem(
-                Box(X.lo, X.hi),
-                self.input_set if self.input_set is not None else self.U.set,
-                time=self.time if self.time is not None else DiscreteTime(),
-                name="T_sys",
-            )
-        g = self.guarantee
-        abstract = GridFiniteSystem(abstraction=self, time=system.time)
-        method = Method(self.method_name, tuple(g.sources), {"cells": list(self.X.shape)})
-        return Abstraction(system, abstract, self._relation, (g,), method)
+    def method_parameters(self) -> dict:
+        """Plain parameters of the method for the record (grid, inputs)."""
+        return {"cells": [int(k) for k in self.X.shape], "n_inputs": int(self.n_inputs)}
 
     @property
     def guarantee(self) -> Guarantee:
@@ -219,7 +213,7 @@ def _input_axes(inputs):
 
 def bounded_derivative_abstraction(
     X, U, Xp, inputs, samples, J_lo, J_hi, w_lo, w_hi, local=None, features=None,
-    batch=200_000,
+    batch=200_000, sampling=None,
 ):  # fmt: skip
     """:class:`ModelGridAbstraction` from a bounded-derivative model ("growth", thesis
     approach 4) learned from ``samples`` (an iterable of
@@ -227,7 +221,9 @@ def bounded_derivative_abstraction(
     thin input cells of the input set ``U`` around the input points (a product grid).
     ``X`` is the state set: a pair is enabled when its successor box lies in it.
     ``features``: per output, the coordinates of z = (x, u) it depends on (see
-    :class:`ddma.BoundedDerivativeModel`; saves memory on large grids)."""
+    :class:`ddma.BoundedDerivativeModel`; saves memory on large grids). ``sampling``: how
+    ``samples`` were drawn (a :class:`ddma.core.Sampling`, e.g.
+    :func:`ddma.methods.growth_bound.growth_bound_sampling`), kept as ``sampling``."""
     from .. import BoundedDerivativeModel, RectangularPartition
     from ..core import FinitePointPartition
     from ..core.relations import CellInputs, CellMembership, Relation
@@ -297,11 +293,12 @@ def bounded_derivative_abstraction(
         interface=CellInputs(FinitePointPartition(inputs)),
     )
     abst = ModelGridAbstraction(
-        Xp, FinitePointPartition(inputs), enabled, first, last, model, relation
-    )
+        Xp, FinitePointPartition(inputs), enabled, first, last, model, relation,
+        domain=X, input_set=U,
+    )  # fmt: skip
     abst.radius = (hi - lo) / 2
     abst.n_data = n_data
-    abst.state_set, abst.input_set = X, U
+    abst.sampling = sampling
     return abst
 
 

@@ -81,7 +81,7 @@ whose successor boxes come from a data-driven model (see :doc:`../methods/reissi
 .. autoclass:: ddma.methods.grid_reach.FlowBoundController
    :members: guarantee, inputs_at
 .. autoclass:: ddma.methods.grid_reach.ModelGridAbstraction
-   :members: guarantee, as_abstraction, n_transitions
+   :members: guarantee, state_set, method_parameters
 .. autoclass:: ddma.methods.grid_reach.GridReachController
    :members: guarantee, inputs_at
 .. autofunction:: ddma.methods.grid_reach.bounded_derivative_abstraction
@@ -237,6 +237,7 @@ Method of Ajeleye, Lavaei and Zamani 2023 (roadmap M2.1); see
 .. autofunction:: ddma.methods.growth_bound.fit_growth_matrix
 .. autofunction:: ddma.methods.growth_bound.growth_bound
 .. autofunction:: ddma.methods.growth_bound.growth_bound_samples
+.. autofunction:: ddma.methods.growth_bound.growth_bound_sampling
 .. autofunction:: ddma.methods.growth_bound.build_growth_bound_abstraction
 .. autoclass:: ddma.methods.growth_bound.GrowthBoundAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs, cells_inside
@@ -272,6 +273,7 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autofunction:: ddma.methods.scenario_growth.fit_scenario_growth
 .. autofunction:: ddma.methods.scenario_growth.estimate_flow_lipschitz
 .. autofunction:: ddma.methods.scenario_growth.build_scenario_abstraction
+.. autofunction:: ddma.methods.scenario_growth.scenario_sampling
 .. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
@@ -668,6 +670,8 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autoclass:: ddma.core.ProductLaw
    :members:
 .. autoclass:: ddma.core.ImageLaw
+   :members:
+.. autoclass:: ddma.core.PerCellLaw
    :members:
 .. autoclass:: ddma.core.UnknownConstants
 .. autoclass:: ddma.core.DataNeeds

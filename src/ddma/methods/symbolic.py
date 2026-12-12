@@ -273,15 +273,34 @@ class GridAbstraction:
     the boxes stays sound [elementary]). :meth:`successor_cells`, :meth:`n_transitions`,
     :func:`ddma.safety` and :func:`ddma.reach_avoid` then use the exact rows.
 
-    This is the one grid-abstraction class of ddma: the data-driven grid abstractions
-    :class:`ddma.methods.growth_bound.GrowthBoundAbstraction` (Ajeleye et al. 2023) and
-    :class:`ddma.methods.scenario_growth.ScenarioGrowthAbstraction` (Kazemi et al. 2024) are
-    subclasses that add their fitted data and their own :attr:`guarantee`; they keep their
-    per-pair radii and centre successors (n_q, p, n) under their own names (``reach``,
-    ``center_succ`` / ``nominal_succ``), so ``radius`` and ``centre_successors`` stay
-    ``None`` there and keep the shape (p, n) and (n_q, p, n) wherever they are set. ``time``
-    is the sampling period when the builder knows it (the data-driven subclasses), else
-    ``None`` (the default time domain of :class:`ddma.core.GridFiniteSystem`).
+    This is the one grid-abstraction class of ddma (final pass FP-4, 2026-12-12); every
+    grid abstraction is a form of it:
+
+    - :class:`ddma.methods.growth_bound.GrowthBoundAbstraction` (Ajeleye et al. 2023) and
+      :class:`ddma.methods.scenario_growth.ScenarioGrowthAbstraction` (Kazemi et al. 2024)
+      add their fitted data, their own :attr:`guarantee` and the record of the points they
+      draw (``sampling``); they keep their per-pair radii and centre successors (n_q, p, n)
+      under their own names (``reach``, ``center_succ`` / ``nominal_succ``), so ``radius``
+      and ``centre_successors`` stay ``None`` there and keep the shape (p, n) and
+      (n_q, p, n) wherever they are set;
+    - :class:`ddma.SymbolicAbstraction` (Makdesi's data-driven abstraction, thesis Ch. 4) adds
+      input cells that are boxes, transitions computed on demand (``lazy``) and its own
+      record, the chain of thesis Thm. 3 (:meth:`ddma.SymbolicAbstraction.as_abstraction`);
+    - :class:`ddma.methods.grid_reach.ModelGridAbstraction` takes its successor boxes from a
+      data-driven model (the bounded-derivative grids).
+
+    ``time`` is the sampling period when the builder knows it (the data-driven
+    subclasses), else ``None`` (the default time domain of
+    :class:`ddma.core.GridFiniteSystem`).
+
+    The concrete input set (one rule for these forms; :class:`ddma.SymbolicAbstraction`'s
+    chain record takes it from its input partition instead): the record's concrete system
+    is the one given (``system=`` of the builder, or of :meth:`as_abstraction`); without one it is
+    an :class:`ddma.core.UnknownSystem` whose input set is :attr:`input_set` when set (the
+    input set :math:`U` of the system, of which the abstract inputs are a subset), else the
+    abstract inputs themselves. The harness sets :attr:`input_set` to the entry's :math:`U`
+    on every track (:func:`ddma.catalogue._records.grid_record`), so every grid record states
+    the true input set, with :math:`U_a \\subseteq U_c` ([reissig2017feedback], Def. V.2).
     """
 
     lazy = False
@@ -300,6 +319,15 @@ class GridAbstraction:
     #: the box on which pairs are enabled (an enabled reach box lies in it), a
     #: :class:`ddma.core.Box`; None: the partition's box
     domain = None
+    #: the input set of the concrete system of the default record (a set containing the
+    #: abstract inputs); None: the abstract inputs themselves
+    input_set = None
+    #: how the data were drawn (a :class:`ddma.core.Sampling`), for builders that draw
+    #: their own points (simulator track); None otherwise
+    sampling = None
+    #: the drawn transitions (a :class:`ddma.core.TransitionData`) when the builder was
+    #: asked to keep them; None otherwise
+    draws = None
     assumption = None
     how = ""
     _sources = None
@@ -371,17 +399,20 @@ class GridAbstraction:
         :attr:`guarantee`. Nothing is recomputed.
 
         ``system``: the concrete discrete-time system record; default the one given to the
-        builder, else an :class:`ddma.core.UnknownSystem` on :attr:`domain` with the input
-        points as its finite input set and the abstraction's time domain. Its state space
+        builder, else an :class:`ddma.core.UnknownSystem` on :attr:`domain` with input set
+        :attr:`input_set` (the abstract inputs when it is None) and the abstraction's time
+        domain. Its state space
         must be the box :attr:`domain` on which pairs are enabled (else ValueError) and its
         input set must contain the input points (:math:`U_a \\subseteq U_c`); a
         continuous-time record raises ValueError (pass its sampled system, e.g.
         ``system.discretize(tau)``, whose solutions the growth bound or box image is about).
 
         The concrete side is the system restricted to that box (successors outside it
-        dropped) and to the input points, not Reissig's sampled system on
-        :math:`\\mathbb{R}^n` with overflow cells (Def. VIII.1, VIII.3): the relation still
-        is a feedback refinement [elementary]: restricting successors only shrinks
+        dropped), with input set :attr:`input_set` or the input points, not Reissig's
+        sampled system on :math:`\\mathbb{R}^n` with overflow cells (Def. VIII.1, VIII.3):
+        the relation still is a feedback refinement [elementary]: inputs outside the input
+        points add no obligation (conditions (i) and (ii) quantify over the enabled abstract
+        inputs only), restricting successors only shrinks
         :math:`Q(F_1)` in condition (ii), and an enabled pair's reach box lies in the box,
         so the related states keep the input in condition (i); disabling pairs is allowed
         (Sec. VII, remark after Prop. VII.1). An enabled reach box may exceed the box by the
@@ -396,7 +427,7 @@ class GridAbstraction:
         if concrete is None:
             concrete = UnknownSystem(
                 box,
-                self.U.set,
+                self.U.set if self.input_set is None else self.input_set,
                 time=self.time if self.time is not None else DiscreteTime(),
                 name="T_sys",
             )
@@ -414,7 +445,10 @@ class GridAbstraction:
                 "box lies in it, so a smaller state space breaks condition (i) of Def. V.2"
             )
         relation, g = self._record_relation()
-        method = Method(self.method_name, tuple(g.sources), self.method_parameters())
+        params = self.method_parameters()
+        if self.sampling is not None:  # how the builder drew its data (simulator track)
+            params = {**params, "sampling": self.sampling.to_dict()}
+        method = Method(self.method_name, tuple(g.sources), params)
         return Abstraction(concrete, self.finite_system(), relation, (g,), method)
 
     def _record_relation(self):
@@ -463,7 +497,10 @@ class GridAbstraction:
 
     def n_transitions(self) -> int:
         """Transitions of the enabled pairs (the exact successor rows, else the exact union
-        of the parts, if any), whatever :attr:`successor_sets` says."""
+        of the parts, if any), whatever :attr:`successor_sets` says. A lazy abstraction
+        stores no transitions (ValueError)."""
+        if self.lazy:
+            raise ValueError("a lazy abstraction stores no transitions; build it eagerly")
         if self.succ_ptr is not None:
             return int(self.succ_ptr[-1])
         if self.parts_first is None:
@@ -486,7 +523,7 @@ class GridAbstraction:
             boxes = list(zip(self.parts_first[q, p], self.parts_last[q, p]))
         out = []
         for f, la in boxes:
-            axes = [np.arange(a, b + 1) for a, b in zip(f, la)]
+            axes = [np.arange(int(a), int(b) + 1) for a, b in zip(f, la)]
             grid = np.meshgrid(*axes, indexing="ij")
             out.append(np.ravel_multi_index(tuple(g.ravel() for g in grid), self.X.shape))
         return np.unique(np.concatenate(out))

@@ -59,6 +59,7 @@ __all__ = [
     "SetLaw",
     "ProductLaw",
     "ImageLaw",
+    "PerCellLaw",
     "UnknownConstants",
     "Sampling",
     "DataNeeds",
@@ -147,6 +148,16 @@ register_sampling_scheme(
     description="points drawn separately for each cell (and input point), i.i.d. within a "
     "cell, each cell with its own law; the data set as a whole is not one i.i.d. draw",
     source="kazemi2024datadriven, Alg. 1",
+)
+register_sampling_scheme(
+    "stratified",
+    independent=False,
+    exchangeable=False,
+    description="one point drawn uniformly in each of k^n equal sub-cells of every cell "
+    "(stratified), separately for each cell; not i.i.d. within a cell (the sub-cell "
+    "centres, ddma's default, are the designed case)",
+    source="ajeleye2023datadriven, Sec. III-C, Alg. 1 (one representative point per "
+    "sub-cell; drawing it uniformly is ddma's choice)",
 )
 register_sampling_scheme(
     "trajectory",
@@ -249,6 +260,78 @@ class ImageLaw:
     def to_dict(self) -> dict:
         """Plain-data form (the map by its name only)."""
         return {"type": "image_law", "base": _describe(self.base), "map": self.name}
+
+
+@dataclass(frozen=True, eq=False)
+class PerCellLaw:
+    """Where the points of each cell of a partition were placed, for data drawn cell by
+    cell (schemes ``"per_cell"``, ``"stratified"`` and ``"designed"`` on a grid): one law
+    per cell, not one law of the whole data set (so no ``sample(rng, n)``; use
+    :meth:`law` for the law of one cell, and :meth:`sample` with a cell index).
+
+    - ``partition``: the cells (any partition with ``cell_boxes``).
+    - ``placement``: ``"uniform"`` (i.i.d. uniform on the cell), ``"stratified"`` (one
+      uniform point in each of k^n equal sub-cells) or ``"centres"`` (the centres
+      of those sub-cells, no randomness).
+    - ``k``: sub-cells per axis (stratified and centres), else None.
+    - ``per_input``: True when the points were drawn again for every abstract input, False
+      when one set of points per cell served all inputs.
+    - ``n_per_cell``: points per cell (per input when ``per_input``).
+    """
+
+    partition: Any
+    placement: str
+    n_per_cell: int
+    k: int | None = None
+    per_input: bool = True
+
+    def __post_init__(self):
+        if self.placement not in ("uniform", "stratified", "centres"):
+            raise ValueError("placement must be 'uniform', 'stratified' or 'centres'")
+        if self.placement != "uniform":
+            if self.k is None or int(self.k) < 1:
+                raise ValueError("stratified points and sub-cell centres need k >= 1")
+            n = getattr(self.partition, "ndim", None)
+            if n is not None and int(self.n_per_cell) != int(self.k) ** int(n):
+                raise ValueError(
+                    f"n_per_cell must be k^n = {int(self.k) ** int(n)} for this placement"
+                )
+
+    def law(self, q: int):
+        """The law of the points of cell ``q``: a :class:`SetLaw` (uniform on the cell box)
+        for ``"uniform"``; ``None`` otherwise (the points are not one i.i.d. law)."""
+        if self.placement != "uniform":
+            return None
+        from .sets import Box
+
+        lo, hi = self.partition.cell_boxes([int(q)])
+        return SetLaw(Box(lo[0], hi[0]))
+
+    def sample(self, rng, q: int) -> np.ndarray:
+        """``n_per_cell`` points of cell ``q`` placed as recorded (a fresh draw), shape
+        (n_per_cell, n)."""
+        lo, hi = self.partition.cell_boxes([int(q)])
+        lo, hi = lo[0], hi[0]
+        if self.placement == "uniform":
+            return rng.uniform(lo, hi, (int(self.n_per_cell), lo.size))
+        k = int(self.k)
+        w = (hi - lo) / k
+        idx = np.stack(np.meshgrid(*[np.arange(k)] * lo.size, indexing="ij"), -1)
+        idx = idx.reshape(-1, lo.size)
+        off = 0.5 if self.placement == "centres" else rng.uniform(size=idx.shape)
+        return lo + (idx + off) * w
+
+    def to_dict(self) -> dict:
+        """Plain-data form (the partition by its shape)."""
+        shape = getattr(self.partition, "shape", None)
+        return {
+            "type": "per_cell_law",
+            "placement": self.placement,
+            "n_per_cell": int(self.n_per_cell),
+            "k": None if self.k is None else int(self.k),
+            "per_input": bool(self.per_input),
+            "cells": None if shape is None else [int(v) for v in shape],
+        }
 
 
 # --------------------------------------------------------------------------- constants
