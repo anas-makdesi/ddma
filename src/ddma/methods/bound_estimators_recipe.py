@@ -258,7 +258,7 @@ def _run(name, cells, view, ctx):
         abst = cell_cone_abstraction(X, Xp, inputs, samples, est.J_lo, est.J_hi, est.w)
         abst.model.assumption_records = records
         abst.input_set, abst.time = view.sets["U"], view.time
-        ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+        ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
         n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     else:
         abst, ctrl, n_sim = _bd_run(view, ctx, est.J_lo, est.J_hi, -est.w, est.w, records)

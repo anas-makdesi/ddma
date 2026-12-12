@@ -227,8 +227,10 @@ def test_record_is_one_feedback_refinement_per_layer():
     from ddma.methods.multilayer import MATCHING_INPUTS
 
     for r in rec:
-        (a,) = r.guarantees[0].assumptions
-        assert a.statement.endswith(MATCHING_INPUTS) and a.certified == A.assumption.certified
+        a, match = r.guarantees[0].assumptions
+        assert a is A.assumption
+        assert match.statement == MATCHING_INPUTS and not match.certified
+        assert r.guarantees[0].conditional()
     rng = np.random.default_rng(0)
     for k, r in enumerate(rec):
         d = 2**k

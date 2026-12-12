@@ -63,7 +63,7 @@ def _kazemi_reach(view, ctx):
         float(opts.get("zeta", 0.01)), float(opts.get("beta", 0.01)),
         rng=ctx.rng("scenario-growth-samples"), domain=(X.lo, X.hi),
     )  # fmt: skip
-    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     n_sim = abst.X.n_cells * abst.U.n_cells * (abst.n_samples + 1)
     notes = (
         f"N = {abst.n_samples} simulations per (cell, input) with the disturbance chosen by "

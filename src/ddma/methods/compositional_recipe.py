@@ -335,8 +335,11 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta):
 class AggregationReach:
     """Certified set and static controller of :func:`_run` (see the module)."""
 
-    def __init__(self, ctrl, P, Pi, K, R, beta, delta, abst_guarantee, relation_guarantee):
+    def __init__(
+        self, ctrl, P, Pi, K, R, beta, delta, abst_guarantee, relation_guarantee, time=None
+    ):
         self.ctrl = ctrl
+        self.time = time
         self.cells = CellSet(ctrl)
         self.P, self.Pi, self.K, self.R = P, Pi, K, R
         self.beta, self.delta = float(beta), float(delta)
@@ -387,7 +390,7 @@ class AggregationReach:
                 f"deviation stays below delta = {self.delta:g}; specification tightened by "
                 "delta"
             ),
-            time_scope=sampled_scope(getattr(self.ctrl, "abstraction", None)),
+            time_scope=sampled_scope(self.time, getattr(self.ctrl, "abstraction", None)),
         )
 
 
@@ -500,7 +503,9 @@ def _run(view, ctx):
     target = _cells_inside(abst, Tz) & ~avoid
     ctrl = reach_avoid(abst, target, avoid)
     rel = net.as_abstraction(nu=float(np.max(np.linalg.norm(pts, axis=1))), v0=0.0)
-    res = AggregationReach(ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0])
+    res = AggregationReach(
+        ctrl, P, Pi, K, R, beta, delta, abst.guarantee, rel.guarantees[0], view.time
+    )
     metrics = {
         "representation_size": int(ctrl.domain.sum()),
         "n_abstract_states": abst.n_states,

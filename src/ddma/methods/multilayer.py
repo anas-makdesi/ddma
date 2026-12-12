@@ -32,7 +32,6 @@ layer, sample-and-hold inputs, :meth:`MultiLayerController.verify`).
 
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import time
 from collections.abc import Callable
@@ -42,6 +41,7 @@ import numpy as np
 from ..core import Assumption, Citation, Guarantee, RelationHolds, SpecificationSatisfied
 from ..core.multiresolution import PartitionHierarchy
 from ..core.relations import CellInputs, CellMembership, Relation
+from .grid_reach import sampled_scope
 from .symbolic import FRR_SOURCE, _index_boxes
 
 __all__ = [
@@ -386,11 +386,7 @@ class MultiLayerAbstraction:
                 "the base system's state space must be the enabling box "
                 f"[{self.domain_lo.tolist()}, {self.domain_hi.tolist()}]"
             )
-        assumption = dataclasses.replace(
-            self.assumption,
-            statement=(self.assumption.statement + "; " if self.assumption.statement else "")
-            + MATCHING_INPUTS,
-        )
+        matching = Assumption("matching_inputs", MATCHING_INPUTS, certified=False)
         out = []
         for k in range(self.n_layers):
             d = self.duration(k)
@@ -407,7 +403,7 @@ class MultiLayerAbstraction:
             )
             g = Guarantee(
                 RelationHolds(rel),
-                (assumption,),
+                (self.assumption, matching),
                 sources=(FRR_SOURCE, LAYERS_SOURCE),
                 results=("R-0047",) if k else (),
                 note=(
@@ -543,6 +539,9 @@ class MultiLayerController:
     """
 
     def __init__(self, abstraction, domains, inputs, ranks, spec, target=None, select="rank"):
+        #: time domain of the base system (set by the caller, e.g. the recipe), for the
+        #: guarantee's time scope
+        self.time = None
         self.abstraction = abstraction
         self.domains, self.inputs, self.ranks = domains, inputs, ranks
         self.spec = spec
@@ -677,6 +676,7 @@ class MultiLayerController:
             note=note,
             status=status,
             results=("R-0047",),
+            time_scope=sampled_scope(self.time),
         )
 
 

@@ -346,7 +346,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
         keep = tuple(a for a in given if a.name not in ("jacobian_bounds", "disturbance_bounds"))
         abst.model.assumption_records = tuple(records) + keep
     abst.time = view.time
-    ctrl = GridReachController(_solve(view, abst), abst.guarantee)
+    ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     n_sim = abst.n_states * abst.n_inputs * (k**view.n_x + 1)
     return abst, ctrl, n_sim
 

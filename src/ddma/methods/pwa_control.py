@@ -382,15 +382,15 @@ class PWAControlAbstraction:
 
 
 def _with_initial(system, initial):
-    """``system`` (a dataclass record of ``ddma.core``) with initial set ``initial``; other
-    systems are returned unchanged (their initial set is then the caller's concern)."""
+    """``system`` (a dataclass record of ``ddma.core``) with initial set ``initial``. Raises
+    TypeError for another system: the record needs this initial set to hold."""
     import dataclasses
 
     if dataclasses.is_dataclass(system) and any(
         f.name == "initial" for f in dataclasses.fields(system)
     ):
         return dataclasses.replace(system, initial=initial)
-    return system
+    raise TypeError("the PWA record needs a ddma.core system record with an initial set")
 
 
 def _identity_index(q):
