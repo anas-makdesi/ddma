@@ -86,9 +86,11 @@ $\tau = 0.05$ (ddma's choice; the paper gives no period). `ddma.compositional.ag
 aggregates each group into one state (the paper's storage functions, checked), composes them,
 and solves the reach-avoid game on a 49-cell-per-axis grid of the three-dimensional abstract
 network, refining through the interface. Because the harness runs the sampled system, the
-method uses ddma's exact sampled-data argument (abstract state $\Pi x$ runs the sampled
+method uses ddma's sampled projection step (abstract state $\Pi x$ runs the sampled
 abstract network exactly, deviation $x - P\Pi x$ bounded by $\beta\|e_0\|_2$; module
-{mod}`ddma.methods.compositional_recipe`, [elementary]). Quick preset: all four initial states
+{mod}`ddma.methods.compositional_recipe`; R-0053, new, reviewed). Its identities are checked
+in floating point only, so the run's guarantee is new, unproven and conditional (since method
+version 2, finding F-94). Quick preset: all four initial states
 won, 0 violations, 16 steps on average, 1.7 s. No other method applies: the grid methods of
 the nine-dimensional state run out of cells (e.g. $80^9$), and the data-driven estimators find
 no near pairs of data in nine dimensions; this is the point the source makes ("it would not

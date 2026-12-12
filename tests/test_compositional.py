@@ -302,5 +302,6 @@ def test_harness_record_is_the_projection_step_and_the_grid():
     # the run's own guarantee rests on that step too: new and conditional (F-94)
     g = out.result.guarantee
     assert g.status == "new_unproven" and g.conditional()
+    assert step1.guarantees[0] in g.depends_on  # one shared guarantee of the step
     assert out.guarantee.unproven and out.guarantee.conditional
     assert "R-0053" in out.guarantee.results
