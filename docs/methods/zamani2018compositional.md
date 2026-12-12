@@ -107,10 +107,10 @@ abstract network on the tightened box (`reissig2017feedback`, Def. V.2, Thm. VII
 steps use one record of the middle system (the abstract network on the grid's box; restricting
 it there keeps the relation, an elementary step), so `ddma.core.compose` chains them by the rule
 "alternating simulation, then feedback refinement" (R-0054, Theorem B, new, reviewed): no single
-relation, a `ChainTransfer` of non-blocking controllers for specifications of the outputs $Pz$
-tightened by $\delta$. The run's reach-avoid controller stops at the target, so it is not
-covered by that rule as stated; the run's guarantee rests on its own argument (a stopped-run
-form of Theorem B is an open lead). The run first checks that the declared subsystems and
+relation, a `ChainTransfer` of controllers for specifications of the outputs $Pz$
+tightened by $\delta$. The run's reach-avoid controller stops at the target; the rule covers
+controllers that stop since R-0057 (Theorem B', new, reviewed), with the same conclusion as
+the run's own argument, which the run's guarantee still cites. The run first checks that the declared subsystems and
 coupling are the entry: their network (`ddma.methods.compositional.network`, a core `Network`;
 `interconnect` is its closed linear form), sampled with the entry's period, must give the
 entry's sampled matrices. `ddma.benchmarks.consensus_network.network()` gives the entry as a

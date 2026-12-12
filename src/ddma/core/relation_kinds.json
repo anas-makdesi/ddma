@@ -262,7 +262,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that enforces the middle system's output specification tightened by the precision epsilon of the alternating simulation refines to a controller of the concrete system (it quantizes the concrete state through the feedback refinement relation and runs a copy of the abstract system), from concrete initial states whose quantized states are related to abstract initial states where the controller starts. The concrete specification must be associated with the middle output specification through the feedback refinement relation (Reissig et al. 2017, Def. VI.2, read through the middle outputs). New, reviewed (R-0054, Theorem A).",
+      "conditions": "Controller refinement only; the chain has no single relation. A controller of the abstract system, which may stop (specifications are then sets of finite or infinite runs, read on the maximal closed-loop runs, and the refined controller stops exactly when the abstract one does; R-0057), that enforces the middle system's output specification tightened by the precision epsilon of the alternating simulation refines to a controller of the concrete system (it quantizes the concrete state through the feedback refinement relation and runs a copy of the abstract system), from concrete initial states whose quantized states are related to abstract initial states where the controller starts. The concrete specification must be associated with the middle output specification through the feedback refinement relation (Reissig et al. 2017, Def. VI.2, read through the middle outputs). New, reviewed (R-0054, Theorem A; for controllers that stop R-0057, Theorem A').",
       "sources": [
         {
           "key": "reissig2017feedback",
@@ -271,10 +271,15 @@
         {
           "key": "tabuada2009verification",
           "location": "Def. 4.19, Prop. 8.7 (refinement through an alternating simulation; R-0004); approximate relations: Def. 9.6, Prop. 11.10"
+        },
+        {
+          "key": "calbert2026characterizing",
+          "location": "Cor. 1 with Thm. 3 (Cor. 3.20, Thm. 3.15 in the arXiv HTML numbering): a controller that may block refines through an alternating simulation relation with maximal behaviours kept (systems without outputs and initial sets)"
         }
       ],
       "results": [
-        "R-0054"
+        "R-0054",
+        "R-0057"
       ],
       "requires": []
     },
@@ -291,7 +296,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement only; the chain has no single relation. A non-blocking controller of the abstract system that solves an abstract specification refines to a controller of the concrete system (it runs a copy of the middle system), provided every middle run related to an abstract run in the abstract specification has outputs in the concrete output specification tightened by the precision epsilon of the alternating simulation: the middle specification must be a statement about the middle outputs only. New, reviewed (R-0054, Theorem B).",
+      "conditions": "Controller refinement only; the chain has no single relation. A controller of the abstract system, which may stop (specifications are then sets of finite or infinite runs, read on the maximal closed-loop runs, and the refined controller stops exactly when the abstract one does; R-0057), that solves an abstract specification refines to a controller of the concrete system (it runs a copy of the middle system), provided every middle run related to an abstract run in the abstract specification has outputs in the concrete output specification tightened by the precision epsilon of the alternating simulation: the middle specification must be a statement about the middle outputs only. New, reviewed (R-0054, Theorem B; for controllers that stop, and for a middle system cut to the abstraction's set or carrying a step counter, R-0057, Theorem B', Lemmas 3 and 4).",
       "sources": [
         {
           "key": "tabuada2009verification",
@@ -300,10 +305,15 @@
         {
           "key": "reissig2017feedback",
           "location": "Def. V.2, Thm. V.4, Def. VI.2, Thm. VI.3 (refinement through a feedback refinement relation; R-0007)"
+        },
+        {
+          "key": "calbert2026characterizing",
+          "location": "Cor. 1 with Thm. 3 (Cor. 3.20, Thm. 3.15 in the arXiv HTML numbering): a controller that may block refines through an alternating simulation relation with maximal behaviours kept (systems without outputs and initial sets)"
         }
       ],
       "results": [
-        "R-0054"
+        "R-0054",
+        "R-0057"
       ],
       "requires": []
     },
@@ -320,7 +330,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, the middle inputs satisfy ||v|| <= nu, the middle system is forward complete for these inputs and is integrated exactly inside the controller, and the abstract controller never blocks. The concrete controller picks a middle initial state z(0) with V(z(0), x(0)) <= v0 from which the refined finite controller works. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked.",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. The middle system is the continuous-time abstract system of the simulation function, the outer step relates its sampled version (inputs held over the period) to the finite abstract system, the middle inputs satisfy ||v|| <= nu, the middle system is forward complete for these inputs and is integrated exactly inside the controller. The abstract controller may stop: the guarantee then holds up to the sample at which it stops (R-0057, Theorem C'). The concrete controller picks a middle initial state z(0) with V(z(0), x(0)) <= v0 from which the refined finite controller works. The concrete controller runs the middle system as memory, holds the input chosen by the refined finite controller over each period and applies the interface. From initial pairs with V <= v0 the outputs stay within epsilon = max(v0, gamma(nu)) of the middle outputs at all times, so a specification of the sampled middle outputs tightened by epsilon transfers to the concrete outputs at the sampling instants (Girard and Pappas 2009, Thm. 1, with Reissig et al. 2017, Thm. VI.3). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked.",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -333,10 +343,15 @@
         {
           "key": "fainekos2009temporal",
           "location": "Prop. 11, Thm. 16, Thm. 30 (the same glue with a continuous-time cell abstraction of the middle system; numbering of the Dec. 2008 preprint)"
+        },
+        {
+          "key": "calbert2026characterizing",
+          "location": "Cor. 1 with Thm. 3 (Cor. 3.20, Thm. 3.15 in the arXiv HTML numbering): a controller that may block refines through an alternating simulation relation with maximal behaviours kept (systems without outputs and initial sets)"
         }
       ],
       "results": [
-        "R-0054"
+        "R-0054",
+        "R-0057"
       ],
       "requires": [
         "continuous_time_middle"
@@ -355,7 +370,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions, both in the norm of the simulation function (triangle inequality) (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked.",
+      "conditions": "Controller refinement at sampling instants only; the chain has no single relation. As for simulation_function_then_feedback_refinement, with the sampled middle system alternatingly simulated by the finite abstract system: the specification of the sampled middle outputs is tightened by the sum of the two precisions, both in the norm of the simulation function (triangle inequality) (Girard and Pappas 2009, Thm. 1, with Tabuada 2009, Prop. 8.7). The interface values must be admissible inputs of the concrete system (not checked). The glue is the one of Fainekos et al. 2009 (continuous-time outer step); the sampled outer step is new, reviewed (R-0054, Theorem C). ddma checks only that the middle record is continuous-time; the outer step must be stated for its sampled transitions with held inputs, on the same record (sampling is not yet a recorded link), and the input bound nu is not checked. The abstract controller may stop: the guarantee then holds up to the sample at which it stops (R-0057, Theorem C').",
       "sources": [
         {
           "key": "girard2009hierarchical",
@@ -368,10 +383,15 @@
         {
           "key": "fainekos2009temporal",
           "location": "Prop. 11, Thm. 16, Thm. 30 (the same glue with a continuous-time cell abstraction of the middle system; numbering of the Dec. 2008 preprint)"
+        },
+        {
+          "key": "calbert2026characterizing",
+          "location": "Cor. 1 with Thm. 3 (Cor. 3.20, Thm. 3.15 in the arXiv HTML numbering): a controller that may block refines through an alternating simulation relation with maximal behaviours kept (systems without outputs and initial sets)"
         }
       ],
       "results": [
-        "R-0054"
+        "R-0054",
+        "R-0057"
       ],
       "requires": [
         "continuous_time_middle",
@@ -391,7 +411,7 @@
       "transfers": [
         "control"
       ],
-      "conditions": "Controller refinement only; the chain has no single relation. The inner step must be two-sided (a bisimulation, for example a reduced model with a peak error bound and shared inputs) and the concrete system deterministic: then the middle system is alternatingly simulated by the concrete one with the same relation and precision (Tabuada 2009, Sec. 4.3, p. 41, approximate case [elementary]), and the conditions of alternating_simulation_then_feedback_refinement apply: the middle specification must be about the middle outputs, tightened by the precision; the abstract controller never blocks; the concrete controller runs a copy of the middle system and chooses inputs through the relation (no computed interface). New, reviewed (R-0054, Theorem D).",
+      "conditions": "Controller refinement only; the chain has no single relation. The inner step must be two-sided (a bisimulation, for example a reduced model with a peak error bound and shared inputs) and the concrete system deterministic: then the middle system is alternatingly simulated by the concrete one with the same relation and precision (Tabuada 2009, Sec. 4.3, p. 41, approximate case [elementary]), and the conditions of alternating_simulation_then_feedback_refinement apply: the middle specification must be about the middle outputs, tightened by the precision; the abstract controller may stop (R-0057, Theorem B'); the concrete controller runs a copy of the middle system and chooses inputs through the relation (no computed interface). New, reviewed (R-0054, Theorem D).",
       "sources": [
         {
           "key": "tabuada2009verification",
@@ -400,10 +420,15 @@
         {
           "key": "reissig2017feedback",
           "location": "Def. V.2, Thm. V.4, Def. VI.2, Thm. VI.3 (refinement through a feedback refinement relation; R-0007)"
+        },
+        {
+          "key": "calbert2026characterizing",
+          "location": "Cor. 1 with Thm. 3 (Cor. 3.20, Thm. 3.15 in the arXiv HTML numbering): a controller that may block refines through an alternating simulation relation with maximal behaviours kept (systems without outputs and initial sets)"
         }
       ],
       "results": [
-        "R-0054"
+        "R-0054",
+        "R-0057"
       ],
       "requires": [
         "inner_two_sided",
