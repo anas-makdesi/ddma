@@ -20,11 +20,19 @@ off-diagonal entries of :math:`A_2` become :math:`a_{12}/5` and :math:`5 a_{21}`
 specification is safety in :math:`[1.3, 1.7] \\times [5.7, 5.8]` (rescaled coordinates).
 SCOTS [rungger2016scots] and Dionysos [calbert2024dionysos] use the same model with the safe
 set :math:`[1.15, 1.55] \\times [5.45, 5.85]`. Reproduction: ``reproductions/tac2010_girard.py``.
+
+The entry's system takes the mode as a finite input (values 1 and 2), so that methods for
+point systems with finite inputs run on it; :func:`switched_system` gives the same dynamics as
+a core :class:`~ddma.core.SwitchedSystem` with two affine modes (named ``"1"`` and ``"2"``,
+numbered 0 and 1), which is what :meth:`ddma.core.SwitchedSystem.from_inputs` reads from the
+entry.
 """
 
 import numpy as np
 
-from ..core.statespace import ContinuousTimeSystem
+from ..core.modes import SwitchedSystem
+from ..core.statespace import ContinuousTimeSystem, LinearSystem
+from ..core.timedomain import ContinuousTime
 from ._record import Benchmark, Box, FiniteSet, Source, Specification
 
 XC, XL, RC, RL, R0, VS = 70.0, 3.0, 0.005, 0.05, 1.0, 1.0
@@ -52,6 +60,27 @@ def dynamics(x, u, w):
         raise ValueError("the mode u must be 1 or 2")
     mode2 = (mode == 2)[:, None]
     return np.where(mode2, x @ A2.T, x @ A1.T) + B
+
+
+def switched_system(state_space=None) -> SwitchedSystem:
+    """The converter as a core switched system: modes ``"1"`` and ``"2"``, each the affine
+    system :math:`\\dot x = A_p x + b` (no other input) on ``state_space`` (default the
+    safe set, as the entry), the controller choosing the mode."""
+    X = Box([1.3, 5.7], [1.7, 5.8]) if state_space is None else state_space
+    none = Box(np.zeros(0), np.zeros(0))
+    modes = tuple(
+        LinearSystem(
+            A=A,
+            B=np.zeros((2, 0)),
+            c=B,
+            state_space=X,
+            input_space=none,
+            time=ContinuousTime(),
+            name=f"mode {p}",
+        )  # fmt: skip
+        for p, A in (("1", A1), ("2", A2))
+    )
+    return SwitchedSystem(("1", "2"), modes, name="boost DC-DC converter")
 
 
 def benchmark() -> Benchmark:

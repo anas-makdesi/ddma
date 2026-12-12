@@ -104,7 +104,7 @@ from .metrics import (
     metric,
     metric_from_dict,
 )
-from .modes import Modes, SwitchedSystem
+from .modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
 from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_overlaps, refinement_map
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
@@ -225,6 +225,8 @@ __all__ = [
     "Network",
     "ProductSet",
     "SwitchedSystem",
+    "HeldInput",
+    "PiecewiseSystem",
     "interconnect",
     "product",
     "NoRecord",

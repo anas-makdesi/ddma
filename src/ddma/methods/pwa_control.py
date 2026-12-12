@@ -196,6 +196,44 @@ class PWASystem:
         return sysm
 
     @property
+    def modes(self):
+        """The regions as the core mode set :math:`\\mathcal M` (named by :attr:`names`)."""
+        from ..core import Modes
+
+        return Modes(self.names)
+
+    def to_system(self, name: str = ""):
+        """The record of this system in the core: a :class:`ddma.core.PiecewiseSystem`
+        whose mode :math:`l` is the region :math:`X_l` with the discrete-time
+        :class:`~ddma.core.LinearSystem` :math:`x^+ = A_l x + B_l u + c_l [+ w]` (state set
+        the domain :math:`X`, input set :math:`U`, disturbance support :math:`W` when given),
+        the mode of a state given by :meth:`region_of` (so boundaries go to the lowest
+        region, as in :meth:`step`) and the mode Out (state stays) outside :math:`X`. Its
+        ``step`` equals :meth:`step`."""
+        from ..core import DiscreteTime, LinearSystem, PiecewiseSystem, Uncertainty
+
+        n = self.n_x
+        W = None if self.W is None else Uncertainty(support=self.W)
+        systems = tuple(
+            LinearSystem(
+                A=self.A[l],
+                B=self.B[l],
+                c=self.c[l],
+                state_space=self.domain,
+                input_space=self.U,
+                E=None if W is None else np.eye(n),
+                disturbance=W,
+                time=DiscreteTime(),
+                name=f"region {self.names[l]}",
+            )  # fmt: skip
+            for l in range(self.n_regions)
+        )
+        return PiecewiseSystem(
+            self.modes, tuple(self.regions), systems, domain=self.domain,
+            mode_of=self.region_of, state_space=self.domain, name=name or "PWA system",
+        )  # fmt: skip
+
+    @property
     def n_regions(self) -> int:
         """Number of regions :math:`|L|`."""
         return len(self.regions)
@@ -308,10 +346,11 @@ class PWAControlAbstraction:
             + ("" if self.system.W is None else "; additive disturbance [elementary, R-0048]"),
         )
 
-    def as_abstraction(self, system):
+    def as_abstraction(self, system=None):
         """The record: a :class:`ddma.core.Abstraction` from ``system`` (the concrete system
-        on the domain :math:`X`, the PWA system itself or a record of it, e.g. the linear
-        system of a one-mode PWA system) to :math:`T_c` as a finite transition system
+        on the domain :math:`X`; default the PWA system's core record
+        :meth:`PWASystem.to_system`; or another record of it, e.g. the linear system of a
+        one-mode PWA system) to :math:`T_c` as a finite transition system
         (states: regions; inputs: the abstract inputs, input ``j`` enabled only at its
         region, with successors :math:`C`), related by an alternating simulation with
         :math:`T_c` on the left: region membership :math:`x \\in X_l` (functional:
@@ -328,6 +367,8 @@ class PWAControlAbstraction:
         from ..core.systems import FiniteTransitionSystem, with_output
 
         sysm = self.system
+        if system is None:
+            system = sysm.to_system()
         L, J = sysm.n_regions, len(self.inputs)
         enabled = np.zeros((L, J), bool)
         rows = [[] for _ in range(L * J)]

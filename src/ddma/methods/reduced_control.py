@@ -559,7 +559,16 @@ class ReducedControlResult:
         The two steps share the reduced model with the same output :math:`\\hat C \\hat x +`
         ``y_offset``; step 1 adds the step counter and the start set :math:`M X_0 + m`, so
         chaining them forgets the counter (a run of :math:`T^N` read without :math:`k` is a run
-        of the model) [elementary]."""
+        of the model) [elementary].
+
+        :func:`ddma.core.compose` does not chain the two records (their middle systems
+        differ: counter, start set, grid box), and no registered chain rule would cover them:
+        the rule "alternating simulation, then feedback refinement" (R-0054, Theorem B) is
+        stated for infinite runs, a non-blocking abstract controller and one metric
+        precision, while step 1 ends at the horizon (no input is enabled at :math:`k = N`)
+        and its precision is a one-sided error range per step. The controller's guarantee
+        therefore rests on R-0036 / R-0038, Theorem 1 directly, not on a chain of the two
+        records (checked in the final pass, FP-6)."""
         from ..core import restrict, with_output
 
         if self.model is None:

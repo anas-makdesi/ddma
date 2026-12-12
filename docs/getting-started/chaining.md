@@ -71,6 +71,15 @@ A theorem of the "controllers refine" rows does not give one relation between $T
 $T_a$, so {func}`ddma.core.refine` cannot refine through the chained record in one call yet;
 refine through each step in turn (a two-step refinement is planned).
 
+## Method records checked against these rules
+
+The methods whose records are two steps (final-pass check FP-6, 2026-12-12):
+
+| method | steps | chains? |
+|---|---|---|
+| network aggregation (`ddma.compositional.aggregation.reach`) | sampled projection (alternating simulation, R-0053) then grid (feedback refinement) | yes, rule "alternating simulation, then feedback refinement" (R-0054, Theorem B); both steps share the middle record |
+| control through a reduced model (`ddma.reduced_control.bt.k*`, measured variants, `ddma.hierarchical_control.invariant.k*.measured`) | reduction (finite-horizon alternating simulation, per-step one-sided error range, R-0036 / R-0038) then grid (feedback refinement) | no: Theorem B is stated for infinite runs, a non-blocking controller and one metric precision; the controllers rest on R-0036 / R-0038, Theorem 1 directly |
+
 ## Example
 
 A reduced model $\Sigma'$ of a plant $\Sigma$ with a simulation function and interface

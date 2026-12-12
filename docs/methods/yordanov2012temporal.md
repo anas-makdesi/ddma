@@ -137,7 +137,9 @@ and the reproduction checks every closed loop by simulation.
 
 ## Record
 
-`PWAControlAbstraction.as_abstraction(system)` puts the control transition system $T_c$ on the
+`PWAControlAbstraction.as_abstraction(system)` (default `system`: `PWASystem.to_system()`, the
+core `PiecewiseSystem` of the PWA system, one affine mode per region) puts the control
+transition system $T_c$ on the
 left of an alternating simulation (`tabuada2009verification`, Def. 4.19) of the concrete system:
 region membership as the relation (`RegionMembership`, the region `region_of` gives a state),
 the region index as output on both sides, and the interface "any input within $\varepsilon$ of

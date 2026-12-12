@@ -14,6 +14,7 @@ method changes.
 | $X_1 \times \dots \times X_N$ | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` | Tabuada 2009 (`tabuada2009verification`), Def. 1.6 ($X_a \times X_b$, $U_a \times U_b$) and Sec. 6.1 ($U = C \times D$, as a paradigm) | a set; offers each capability all its factors offer |
 | $m \in \mathcal{M}$ | {class}`~ddma.core.Modes` | Girard, Pola and Tabuada 2010 (`girard2010approximately`), Def. 2.1 (there $p \in P$) | a finite, numbered, optionally named mode set (an `IndexSet`) |
 | $x^+ = f_m(x, u_c, w_c)$ | {class}`~ddma.core.SwitchedSystem` | `girard2010approximately`, Def. 2.1 and the sampled system $T_{\tau_s}(\Sigma)$ of Sec. 4 (the mode is the label of a transition) | one system per mode; the mode is chosen by the controller ($U = \mathcal{M} \times U_c$) or by the environment ($W = \mathcal{M} \times W_c$) |
+| $x^+ = f_m(x, u, w)$, $m$ the region of $x$ | {class}`~ddma.core.PiecewiseSystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1, 6.2 (piecewise-affine systems), Sec. 6.1 (mode Out outside the domain) | one system and one region per mode; the mode is fixed by the state (first region that holds it, or a given `mode_of`); outside the domain the state stays |
 | network of systems | {func}`~ddma.core.interconnect`, {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` | `tabuada2009verification`, Def. 1.6; Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.2, III.3 (wiring, Moore condition); Zamani and Arcak 2018 (`zamani2018compositional`), Def. 4.1 | components wired by static couplings; `Network.system` is an ordinary `DiscreteTimeSystem` or `ContinuousTimeSystem` on the product of the component state sets |
 
 ### Product sets
@@ -49,6 +50,22 @@ with its own `discretize` (numerical, as for single systems).
 
 ddma writes a mode as $m \in \mathcal{M}$, numbered from 0, because $p \in P$ already names
 input cells in the notation table.
+
+Benchmark entries often write a switched system as one system whose finite input set lists
+the modes (so that methods for point systems with finite inputs run on it).
+`SwitchedSystem.from_inputs(system, inputs)` reads such a system as a switched system: mode
+$m$ is `system` with its input held at the $m$-th value (`HeldInput`), with the same values.
+The switched lattice models (`ddma.methods.switched_symbolic`) build from a `SwitchedSystem`
+this way; `ddma.benchmarks.dcdc_boost.switched_system()` gives the converter directly with its
+two affine modes.
+
+Modes fixed by the state are a {class}`~ddma.core.PiecewiseSystem`: a region per mode, the
+mode of a state is the region that holds it (on a shared boundary the lowest mode number, or
+what `mode_of` says), and outside the domain the state stays (the mode Out with trivial
+dynamics of `belta2017formal`, Sec. 6.1; the book takes regions open and ignores their
+boundaries, Sec. 6.3, but a record must give every state one mode).
+`ddma.methods.pwa_control.PWASystem.to_system()` is the piecewise-affine system of Yordanov et
+al. 2012 as this record, with the same steps.
 
 ### Networks
 
@@ -114,7 +131,6 @@ method that abstracts a network component by component keeps its own guarantee.
 | hybrid automata: mode in the state, guards, resets, invariants | a record whose state set is $\mathcal{M} \times X$ (a tuple-layout `ProductSet`); per-edge guard sets and reset maps; per-mode flows as systems. A finite abstraction numbers (mode, cell) pairs, which the finite contract already accepts | `tabuada2009verification`, Def. 7.3; Henzinger 1996 (`henzinger1996theory`) |
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
-| modes fixed by the state (piecewise-affine systems) | the mode is a function of $x$ (regions); today `ddma.methods.pwa_control.PWASystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
 | assume-guarantee contracts between components (requirement 10) | `Network.contracts`, reserved: stored, never checked yet | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |

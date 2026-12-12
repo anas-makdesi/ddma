@@ -75,7 +75,34 @@ def _applies(view):
         return "the declared groups do not cover the state"
     if getattr(view.time, "period", None) is None:
         return "needs the sampled entry (a sampling period)"
-    return _exact_linear(view.system)
+    return _exact_linear(view.system) or _declared_network_matches(view, k.network)
+
+
+def _declared_network_matches(view, net_data):
+    """Why the declared decomposition is not the entry, or ``None``: the network of the
+    declared subsystems and coupling (:func:`ddma.methods.compositional.network`, the core
+    :class:`~ddma.core.Network` of Zamani and Arcak 2018, Def. 4.1, in its closed linear
+    form :func:`~ddma.methods.compositional.interconnect`), sampled with the entry's period
+    (exact zero-order hold), must give the entry's sampled matrices (relative tolerance
+    1e-9), so the method abstracts the entry and not only the declared parts."""
+    from .compositional import LinearSubsystem, interconnect
+
+    try:
+        subs = [LinearSubsystem(d["A"], d["B"], d["C1"], d["C2"], d["D"])
+                for d in net_data["subsystems"]]  # fmt: skip
+        lin = interconnect(subs, np.asarray(net_data["coupling"], float))
+    except (KeyError, ValueError) as exc:
+        return f"the declared network is not of the form of Zamani and Arcak 2018: {exc}"
+    A, B = np.asarray(view.system.A, float), np.asarray(view.system.B, float)
+    if lin.A.shape != A.shape or lin.B.shape != B.shape:
+        return "the declared network has other dimensions than the entry"
+    Ad, Bd = _zoh(lin.A, lin.B, float(view.time.period))
+    gap = max(
+        np.abs(Ad - A).max() / (1 + np.abs(A).max()), np.abs(Bd - B).max() / (1 + np.abs(B).max())
+    )
+    if gap > 1e-9:
+        return f"the declared network is not the entry (sampled matrices differ by {gap:.2g})"
+    return None
 
 
 def _exact_linear(system):
@@ -304,7 +331,10 @@ def projection_guarantee(relation) -> Guarantee:
         "the sampled abstract network exactly and phi(x - P Pi x) never increases; outputs x "
         "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
         "input stays in U for every deviation of size delta; the sampled-data identities "
-        "and the contraction are checked in floating point (uncertified assumption)",
+        "and the contraction are checked in floating point (uncertified assumption); on a "
+        "box of abstract states (the grid's, in the record) an abstract input whose successor "
+        "leaves the box is not enabled and the others are answered as on R^N, so the relation "
+        "still holds there [elementary]",
     )
 
 
@@ -322,13 +352,17 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step=None):
        points, related to the grid abstraction by the feedback refinement "z in the cell"
        (Reissig et al. 2017, Def. V.2, Thm. VIII.4).
 
-    The two do not compose into one relation of a registered kind (an approximate
-    alternating simulation followed by a feedback refinement), so they stay a family."""
+    Both steps share one record of the middle system (the sampled abstract network on the
+    grid's box, output :math:`Pz`), so :func:`ddma.core.compose` chains them: the relations
+    do not compose into one relation, but the chain rule "alternating simulation, then
+    feedback refinement" (R-0054, Theorem B, new, reviewed) transfers controllers, which is
+    what the run uses (a specification of the outputs :math:`Pz` tightened by
+    :math:`\\delta`). Step 1 restricts the abstract network of the run's projection
+    guarantee (on :math:`\\mathbb R^N`) to the grid's box [elementary]."""
     from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
 
     n, N = P.shape
     Rn = Box(np.full(n, -np.inf), np.full(n, np.inf))
-    RN = Box(np.full(N, -np.inf), np.full(N, np.inf))
     # the relation compares states: the record's output is the state (C = I). The concrete
     # initial set is R^n, stated explicitly: with the abstraction on the left, every abstract
     # initial state z0 (all of R^N) needs a related concrete one, x0 = P z0 (Def. 9.6,
@@ -338,20 +372,24 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step=None):
         C=np.eye(n), D=None, output_space=Rn, initial=Rn,
     )  # fmt: skip
     U_a = FiniteSet(np.asarray(pts, float))
-    network = LinearSystem(Ah, Bh, state_space=RN, input_space=U_a, C=P, output_space=Rn,
-                           time=view.time, name="abstract network (sampled)")  # fmt: skip
+    # one record of the middle system for both steps (so the two chain, core.compose): the
+    # sampled abstract network on the grid's box, output P z
+    network = LinearSystem(Ah, Bh, state_space=abst.domain, input_space=U_a, C=P,
+                           output_space=Rn, time=view.time,
+                           name="abstract network (sampled)")  # fmt: skip
     if step is None:
         rel = projection_relation(view, P, Pi, K, R, delta)
         step = (rel, projection_guarantee(rel))
     rel, g = step
+    # the run's projection guarantee is for the abstract network on R^N; on the grid's box,
+    # an abstract input is enabled only where the successor stays in the box, and for those
+    # inputs the concrete answer is the same, so the relation still holds [elementary]
     step1 = Abstraction(
         concrete, network, rel, (g,),
         Method("ddma.compositional.sampled_projection", (Citation(ZA18, "Sec. 6"),),
                {"delta": float(delta), "abstract_dimension": int(N)}),
     )  # fmt: skip
-    on_grid = LinearSystem(Ah, Bh, state_space=abst.domain, input_space=U_a, time=view.time,
-                           name="abstract network (sampled)")  # fmt: skip
-    step2 = abst.as_abstraction(on_grid)
+    step2 = abst.as_abstraction(network)
     return (step1, step2)
 
 

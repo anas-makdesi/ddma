@@ -14,7 +14,9 @@ with :math:`L` the Laplacian (6.1) of the complete graph on :math:`n = 9` nodes
 :math:`C_{13} = [0\\ 0\\ 1]`). The network is three subsystems
 :math:`\\Sigma_i = (0_3, I_3, C_{1i}, I_3, I_3)` (:math:`\\dot x_i = w_i + u_i`,
 :math:`y_{1i} = C_{1i}x_i`, :math:`y_{2i} = x_i`) coupled by :math:`M = -L`; ``setup``
-holds this decomposition for the compositional methods (:mod:`ddma.methods.compositional`).
+holds this decomposition for the compositional methods (:mod:`ddma.methods.compositional`),
+and :func:`network` gives it as a core :class:`~ddma.core.Network` (its vector field is the
+entry's).
 
 The source synthesises a controller (SCOTS) for the three-dimensional abstraction with the
 LTL specification (6.4): stay in :math:`S = [0, 10]^3`, avoid :math:`O_1, \\dots, O_5`, visit
@@ -88,6 +90,35 @@ def subsystems() -> list:
         out.append({"A": np.zeros((k, k)), "B": np.eye(k), "C1": C1, "C2": np.eye(k),
                     "D": np.eye(k)})  # fmt: skip
     return out
+
+
+def network(name: str = "consensus network (three groups)"):
+    """The entry as a core :class:`~ddma.core.Network` of the three subsystems of Section 6
+    (:math:`\\dot x_i = w_i + u_i`, internal input :math:`w_i` on the disturbance channel,
+    output :math:`y_{2i} = x_i`), coupled by :math:`w = M y_2` with :math:`M = -L`. Its
+    ``system.rhs`` equals the entry's :math:`-Lx + u` (states and inputs unconstrained;
+    the network's output is the stacked :math:`y_2 = x`, the entry's is :math:`y = Cx`)."""
+    from ..core.interconnection import LinearCoupling, interconnect
+
+    comps = []
+    for i, d in enumerate(subsystems()):
+        k = d["A"].shape[0]
+        free = Box(np.full(k, -np.inf), np.full(k, np.inf))
+        comps.append(
+            LinearSystem(
+                A=d["A"],
+                B=d["B"],
+                E=d["D"],
+                C=d["C2"],
+                state_space=free,
+                input_space=free,
+                disturbance=free,
+                output_space=free,
+                time=ContinuousTime(),
+                name=f"group {i + 1}",
+            )  # fmt: skip
+        )
+    return interconnect(comps, disturbance_coupling=LinearCoupling(F_y=-laplacian()), name=name)
 
 
 def system(initial=None) -> LinearSystem:

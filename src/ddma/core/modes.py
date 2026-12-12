@@ -23,10 +23,15 @@ x'`), so a mode is an input of the transition system.
   conservative. Only the support of the controller-side disturbance is kept (no law is
   assumed for the mode).
 
-Modes that are part of the state (a hybrid automaton with guards, resets and invariants,
-Tabuada 2009, Def. 7.3; Henzinger 1996) and modes fixed by the state (piecewise-affine
-systems, Belta, Yordanov and Aydin Gol 2017, Def. 6.1) are other records on the same
-:class:`Modes` set; the design page says where they go. They are not built here.
+:meth:`SwitchedSystem.from_inputs` reads a system whose finite input set lists the modes
+(one input value per mode, as benchmark entries write switched systems) as a switched
+system: mode :math:`m` is the system with its input held at the :math:`m`-th value.
+
+Modes fixed by the state (piecewise-affine systems, Belta, Yordanov and Aydin Gol 2017,
+Def. 6.1 and 6.2) are :class:`PiecewiseSystem`: the mode is the index of the region that
+holds the state. Modes that are part of the state (a hybrid automaton with guards, resets
+and invariants, Tabuada 2009, Def. 7.3; Henzinger 1996) are another record on the same
+:class:`Modes` set; the design page says where it goes. It is not built here.
 """
 
 from __future__ import annotations
@@ -41,11 +46,11 @@ import numpy as np
 from .capability import has
 from .dynamics import PointDynamics, VectorField
 from .products import ProductSet
-from .sets import IndexSet
+from .sets import Box, IndexSet
 from .systems import _SignatureMixin
 from .timedomain import ContinuousTime, DiscreteTime, Uncertainty
 
-__all__ = ["Modes", "SwitchedSystem"]
+__all__ = ["HeldInput", "Modes", "PiecewiseSystem", "SwitchedSystem"]
 
 
 class Modes(IndexSet):
@@ -113,6 +118,44 @@ class Modes(IndexSet):
 
 
 _CHOOSERS = ("control", "environment")
+
+
+def _mode_column(m):
+    """Mode numbers given as a column (one row per point, as an input-point interface
+    passes them) or as integral floats read as plain mode numbers."""
+    if isinstance(m, str):
+        return m
+    a = np.asarray(m)
+    if a.dtype.kind in "US":
+        return a.ravel() if a.ndim == 2 and a.shape[1] == 1 else a
+    if a.ndim == 2 and a.shape[1] == 1:
+        a = a[:, 0]
+    if a.dtype.kind == "f":
+        if not np.all(a == np.round(a)):
+            raise ValueError(f"not a mode number: {m!r}")
+        a = a.astype(np.intp)
+    return int(a) if a.ndim == 0 else a
+
+
+class HeldInput:
+    """The dynamics of ``system`` with the input held at ``value``: called as
+    ``f(x, u, w)`` with ``u`` empty, it returns ``system.step(x, value, w)`` (``what="step"``)
+    or ``system.rhs(x, value, w)`` (``what="rhs"``), one row of ``value`` for every row of
+    ``x``. Picklable (no closure)."""
+
+    def __init__(self, system, value, what: str = "step"):
+        if what not in ("step", "rhs"):
+            raise ValueError("what must be 'step' or 'rhs'")
+        self.system = system
+        self.value = np.asarray(value, dtype=float).reshape(-1)
+        self.what = what
+
+    def __call__(self, x, u, w=None):
+        X = np.atleast_2d(np.asarray(x, dtype=float))
+        U = np.tile(self.value, (X.shape[0], 1))
+        n_w = int(getattr(self.system, "n_w", 0) or 0)
+        W = np.zeros((X.shape[0], n_w)) if w is None else w
+        return np.asarray(getattr(self.system, self.what)(X, U, W), dtype=float)
 
 
 def _same_dims(systems, attr: str) -> int:
@@ -216,6 +259,65 @@ class SwitchedSystem(_SignatureMixin):
         object.__setattr__(self, "disturbance", W)
         super().__post_init__()
 
+    @classmethod
+    def from_inputs(cls, system, inputs, *, names=None, chosen_by: str = "control", name=""):
+        """The switched system whose mode :math:`m` is ``system`` with its input held at
+        ``inputs[m]`` (one row per mode; a :class:`~ddma.core.FiniteSet` gives its points).
+
+        This is how a switched system written with the mode as a finite input reads as a
+        :class:`SwitchedSystem` (Girard, Pola and Tabuada 2010, Sec. 4: the modes are the
+        labels of the sampled system): each mode is a system without control input
+        (:math:`n_u = 0`) on the same state space, with the same disturbance, time domain,
+        output map and measurement noise, whose step (or vector field) is ``system``'s at the
+        held input (:class:`HeldInput`), so the values are those of ``system``. The input
+        values themselves are kept in :attr:`mode_values`.
+        """
+        from .statespace import ContinuousTimeSystem, DiscreteTimeSystem
+
+        pts = getattr(inputs, "points", inputs)
+        values = np.atleast_2d(np.asarray(pts, dtype=float))
+        if values.shape[1] != int(system.n_u):
+            raise ValueError(f"each input value needs {int(system.n_u)} entries")
+        none = Box(np.zeros(0), np.zeros(0))
+        common = {
+            "state_space": system.state_space,
+            "input_space": none,
+            "disturbance": system.disturbance,
+            "n_w": int(getattr(system, "n_w", 0) or 0),
+            "output_space": getattr(system, "output_space", None),
+            "initial": getattr(system, "initial", None),
+            "time": system.time,
+            "measurement_noise": getattr(system, "measurement_noise", None),
+            "output_map": getattr(system, "output_map", None),
+        }
+        if has(system, PointDynamics) and isinstance(system.time, DiscreteTime):
+            modes_ = tuple(
+                DiscreteTimeSystem(HeldInput(system, v, "step"), name=f"mode {i}", **common)
+                for i, v in enumerate(values)
+            )
+        elif has(system, VectorField) and isinstance(system.time, ContinuousTime):
+            modes_ = tuple(
+                ContinuousTimeSystem(HeldInput(system, v, "rhs"), name=f"mode {i}", **common)
+                for i, v in enumerate(values)
+            )
+        else:
+            raise TypeError(
+                "needs a discrete-time system with step or a continuous-time one with rhs"
+            )
+        out = cls(
+            modes=len(values) if names is None else names,
+            systems=modes_,
+            chosen_by=chosen_by,
+            state_space=system.state_space,
+            initial=getattr(system, "initial", None),
+            output_space=getattr(system, "output_space", None),
+            measurement_noise=getattr(system, "measurement_noise", None),
+            output_map=getattr(system, "output_map", None),
+            name=name or getattr(system, "name", ""),
+        )
+        object.__setattr__(out, "mode_values", values)
+        return out
+
     def capabilities(self) -> tuple:
         """What :func:`ddma.core.has` reports: point dynamics or a vector field."""
         return (PointDynamics,) if self._discrete else (VectorField,)
@@ -238,7 +340,8 @@ class SwitchedSystem(_SignatureMixin):
                 raise ValueError("the environment chooses the mode: give w = (mode, w_c)")
             m, wc = (w, None) if self.n_w == 0 else w
             uc = u
-        M = np.broadcast_to(np.atleast_1d(self.modes.index(m)), (k,))
+        mi = np.atleast_1d(self.modes.index(_mode_column(m)))
+        M = np.broadcast_to(mi, (k,))
         return X, M, uc, wc, single
 
     def _apply(self, what: str, x, u, w):
@@ -304,6 +407,155 @@ class SwitchedSystem(_SignatureMixin):
             {
                 "modes": self.modes.to_dict(),
                 "chosen_by": self.chosen_by,
+                "systems": [s.to_dict() if hasattr(s, "to_dict") else None for s in self.systems],
+                "n_x": self.n_x,
+                "n_u": self.n_u,
+                "n_w": self.n_w,
+            }
+        )
+        return out
+
+
+@dataclass(frozen=True, eq=False)
+class PiecewiseSystem(_SignatureMixin):
+    """A system whose mode is fixed by the state: :math:`x^+ = f_m(x, u, w)` (or
+    :math:`\\dot x = f_m(x, u, w)`) with :math:`m` the region :math:`X_m` that holds
+    :math:`x` (Belta, Yordanov and Aydin Gol 2017, Def. 6.1; with affine :math:`f_m` it is
+    their piecewise-affine system, Def. 6.2).
+
+    Parameters
+    ----------
+    modes : a :class:`Modes` set, or anything :class:`Modes` accepts (one mode per region).
+    regions : one set per mode (anything with ``contains``, e.g. a
+        :class:`~ddma.core.Polytope` or :class:`~ddma.core.Box`); their interiors should be
+        disjoint and their union the domain (not checked).
+    systems : one system per mode, as in :class:`SwitchedSystem` (all discrete-time with
+        ``step`` or all continuous-time with ``rhs``, the same ``n_x``, ``n_u``, ``n_w``).
+        The control input and the disturbance are those of the first mode unless given.
+    domain : the set :math:`X` the regions tile; default: the state space of the first
+        mode.
+    mode_of : optional map from rows of states to mode numbers (``-1``: outside the
+        domain) that replaces the default rule (the first region whose ``contains`` holds;
+        on a shared boundary the lowest mode number).
+
+    Outside the domain the state stays where it is (discrete time) or does not move (zero
+    vector field): the mode "Out" with trivial dynamics of Belta et al. 2017, Sec. 6.1. The
+    book takes the regions open and ignores their boundaries (Sec. 6.3); a record must give
+    every state one mode, so on a boundary ddma takes ``mode_of``'s choice.
+    """
+
+    modes: Any = None
+    regions: tuple = ()
+    systems: tuple = ()
+    domain: Any = None
+    mode_of: Callable | None = None
+    state_space: Any = None
+    input_space: Any = None
+    disturbance: Any = None
+    output_space: Any = None
+    initial: Any = None
+    time: Any = None
+    measurement_noise: Any = None
+    output_map: Callable | None = None
+    name: str = ""
+
+    def __post_init__(self):
+        modes = self.modes if isinstance(self.modes, Modes) else Modes(self.modes)
+        object.__setattr__(self, "modes", modes)
+        systems, regions = tuple(self.systems), tuple(self.regions)
+        if len(systems) != modes.n or len(regions) != modes.n:
+            raise ValueError(f"{modes.n} modes need {modes.n} regions and {modes.n} systems")
+        object.__setattr__(self, "systems", systems)
+        object.__setattr__(self, "regions", regions)
+        dt = all(has(s, PointDynamics) and isinstance(s.time, DiscreteTime) for s in systems)
+        ct = all(has(s, VectorField) and isinstance(s.time, ContinuousTime) for s in systems)
+        if not (dt or ct):
+            raise TypeError(
+                "every mode must be a discrete-time system with step, or every mode a "
+                "continuous-time system with rhs"
+            )
+        object.__setattr__(self, "_discrete", dt)
+        for attr in ("n_x", "n_u", "n_w"):
+            object.__setattr__(self, attr, _same_dims(systems, attr))
+        first = systems[0]
+        for attr, default in (
+            ("input_space", first.input_space),
+            ("disturbance", first.disturbance),
+            ("time", first.time),
+            ("domain", first.state_space),
+        ):
+            if getattr(self, attr) is None:
+                object.__setattr__(self, attr, default)
+        if self.state_space is None:
+            object.__setattr__(self, "state_space", self.domain)
+        super().__post_init__()
+
+    def capabilities(self) -> tuple:
+        """What :func:`ddma.core.has` reports: point dynamics or a vector field."""
+        return (PointDynamics,) if self._discrete else (VectorField,)
+
+    def mode_system(self, m):
+        """The system of mode ``m`` (a number or a name)."""
+        return self.systems[self.modes.index(m)]
+
+    def region_of(self, x) -> np.ndarray:
+        """The mode of each row of ``x`` (``-1`` outside every region)."""
+        X = np.atleast_2d(np.asarray(x, dtype=float))
+        if self.mode_of is not None:
+            return np.asarray(self.mode_of(X), dtype=np.int64).reshape(X.shape[0])
+        out = np.full(X.shape[0], -1, np.int64)
+        for j, R in enumerate(self.regions):
+            free = out < 0
+            if not free.any():
+                break
+            inside = np.asarray(R.contains(X[free]), bool).reshape(-1)
+            idx = np.flatnonzero(free)[inside]
+            out[idx] = j
+        return out
+
+    def _apply(self, what: str, x, u, w):
+        single = np.ndim(x) <= 1
+        X = np.atleast_2d(np.asarray(x, dtype=float))
+        k = X.shape[0]
+        M = self.region_of(X)
+        out = X.copy() if what == "step" else np.zeros_like(X)
+
+        def rows(a, idx, n):
+            if n == 0 or a is None:
+                return None
+            A = np.atleast_2d(np.asarray(a, dtype=float))
+            if A.shape[0] == 1 and k > 1:
+                return np.repeat(A, len(idx), axis=0)
+            return A[idx]
+
+        for j in np.unique(M[M >= 0]):
+            idx = np.flatnonzero(M == j)
+            sysj = self.systems[int(j)]
+            out[idx] = getattr(sysj, what)(X[idx], rows(u, idx, self.n_u), rows(w, idx, self.n_w))
+        return out[0] if single else out
+
+    def step(self, x, u, w=None) -> np.ndarray:
+        """:math:`x^+ = f_m(x, u, w)` with :math:`m` the mode of :math:`x`, for one point or
+        rows; states outside the domain stay where they are (mode Out)."""
+        if not self._discrete:
+            raise TypeError("a continuous-time piecewise system has rhs, not step")
+        return self._apply("step", x, u, w)
+
+    def rhs(self, x, u, w=None) -> np.ndarray:
+        """:math:`f_m(x, u, w)` with :math:`m` the mode of :math:`x` (zero outside the
+        domain)."""
+        if self._discrete:
+            raise TypeError("a discrete-time piecewise system has step, not rhs")
+        return self._apply("rhs", x, u, w)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        out = self._signature_dict()
+        out.update(
+            {
+                "type": "piecewise_system",
+                "modes": self.modes.to_dict(),
+                "regions": [r.to_dict() if hasattr(r, "to_dict") else None for r in self.regions],
                 "systems": [s.to_dict() if hasattr(s, "to_dict") else None for s in self.systems],
                 "n_x": self.n_x,
                 "n_u": self.n_u,

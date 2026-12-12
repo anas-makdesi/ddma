@@ -26,40 +26,31 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._reach import _avoid_boxes
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
-from ..core import Box, Citation, is_discrete_time
+from ..core import Box, Citation, SwitchedSystem, is_discrete_time
 from ..core.sets import FiniteSet
 
 MAX_N_X = 4
 MAX_POINTS = 2_000_000
 
 
-def _step(sysm, X, u):
-    n_w = int(getattr(sysm, "n_w", 0) or 0)
-    U = np.tile(np.asarray(u, float), (len(X), 1))
-    return np.asarray(sysm.step(X, U, np.zeros((len(X), n_w))), float)
+def _switched(b):
+    """The entry as a core switched system: mode ``m`` is the entry's system with its input
+    held at the ``m``-th point of the finite input set (:meth:`ddma.core.SwitchedSystem.
+    from_inputs`); on the model track ``b.system`` is the sampled entry."""
+
+    return SwitchedSystem.from_inputs(b.system, b.sets["U"])
 
 
 def _affine_modes(b):
-    """Per mode (row of the finite input set): the matrix and offset of the step map, read
-    from n + 1 evaluations and checked on 8 random points of X; a string when it fails."""
-    X, sysm = b.sets["X"], b.system
-    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
-    c, w = (lo + hi) / 2, (hi - lo) / 2
-    n = len(c)
-    rng = np.random.default_rng(0)
-    test = rng.uniform(lo, hi, (8, n))
-    out = []
-    for u in b.sets["U"].points:
-        base = np.vstack([c, c + np.diag(w)])
-        Y = _step(sysm, base, u)
-        Phi = ((Y[1:] - Y[0]) / w[:, None]).T
-        off = Y[0] - Phi @ c
-        res = np.abs(_step(sysm, test, u) - (test @ Phi.T + off)).max()
-        if res > 1e-9 * (1 + np.abs(Y).max()):
-            out = f"mode {u.tolist()} is not affine on X (residual {res:.3g})"
-            break
-        out.append((Phi, off))
-    return out
+    """Per mode: the matrix and offset of the step map (:func:`ddma.methods.switched_symbolic.
+    affine_modes` on the entry as a switched system, checked on 8 random points of X); a
+    string when it fails."""
+    from .switched_symbolic import affine_modes
+
+    try:
+        return affine_modes(_switched(b), b.sets["X"])
+    except ValueError as exc:
+        return str(exc)
 
 
 def _applies(b):
@@ -92,15 +83,14 @@ def _applies_common(b):
 def _model(view, ctx, S):
     """Common metric by SDP and the lattice model of X with ``eps`` = narrowest side of the
     box ``S`` / ``eps_fraction``, doubled until the lattice fits."""
-    from .switched_symbolic import build_switched_model, switched_certificate
+    from .switched_symbolic import build_switched_model, mode_flows, switched_certificate
 
     modes = _affine_modes(view)
     X = view.sets["X"]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c = switched_certificate([Phi for Phi, _ in modes], time="discrete")
-    sysm = view.system
-    flows = [(lambda P, u=u: _step(sysm, np.atleast_2d(P), u)) for u in view.sets["U"].points]
+    flows = mode_flows(_switched(view))
     frac = float(ctx.budget.options.get("eps_fraction", 5))
     eps = float(np.min(np.asarray(S.hi) - np.asarray(S.lo))) / frac
     while True:
@@ -172,7 +162,7 @@ def _switched_safety(view, ctx):
     )
 
     def rec():
-        return model.as_abstraction(concrete_of(view), view.sets["U"].points)
+        return model.as_abstraction(SwitchedSystem.from_inputs(concrete_of(view), view.sets["U"]))
 
     return Outcome(
         _summary(ctrl.guarantee),
@@ -305,7 +295,7 @@ def _switched_reach(view, ctx):
     )
 
     def rec():
-        return model.as_abstraction(concrete_of(view), view.sets["U"].points)
+        return model.as_abstraction(SwitchedSystem.from_inputs(concrete_of(view), view.sets["U"]))
 
     return Outcome(
         _summary(ctrl.guarantee),
