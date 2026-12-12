@@ -94,6 +94,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0052 | successor boxes from Jacobian cones of the data inside one cell only (thesis Ch. 3, eqs. (3.10)-(3.11) restricted to the cell, disturbance counted twice) | new, reviewed (2026-12-11) | comparison methods `ddma.symbolic.bounded_derivatives.estimated.cells.reach` and `ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach` (`CellConeModel`) |
 | R-0053 | sampled projection onto an aggregated network (discrete-time step used with the Zamani-Arcak 2018 aggregation) | new, reviewed (2026-12-11) | comparison method `ddma.compositional.aggregation.reach` |
 | R-0054 | controllers refine along a chain of two different relation kinds: a feedback refinement relation with an alternating simulation (either order; the middle specification must be about outputs), a simulation function followed by a finite abstraction of the sampled abstract system (at sampling instants only), and a bisimulation of a deterministic plant followed by either | new, reviewed (2026-12-11) | {func}`ddma.core.compose` (chain rules in `ddma/core/relation_kinds.json`, {class}`ddma.core.ChainTransfer`) |
+| R-0056 | which monotone results of the register hold in a linear frame (simplicial order cone), hypothesis by hypothesis | new, reviewed (2026-12-12) | none yet (precondition for monotone methods in a frame) |
 
 ## Retired IDs
 
