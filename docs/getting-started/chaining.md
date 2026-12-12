@@ -83,15 +83,15 @@ The methods whose records are two steps (final-pass check FP-6, 2026-12-12):
 ### Controllers that stop
 
 A reach-avoid controller stops at the target, and a finite-horizon controller stops at the
-horizon: their closed-loop runs are finite. The rules above then read specifications as sets
+horizon: their closed-loop runs are finite. The first four rows of the table above then read specifications as sets
 of finite or infinite runs and ask that every **maximal** closed-loop run (infinite, or ending
 where the controller stops) meets them. The refined controller stops exactly when the abstract
 controller stops, and each of its maximal runs is related, step by step, to a maximal run of
 the abstract closed loop. For one feedback refinement step this is Reissig et al. 2017
 (Thm. V.4, VI.3, which allow blocking); for one alternating simulation step, on systems
-without outputs and initial sets, it is `calbert2026characterizing` (Cor. 1); for ddma's
+without outputs and initial sets, it is `calbert2026characterizing` (arXiv v2, Cor. 3.20 in its HTML numbering); for ddma's
 setting and for chains of several steps it is R-0057 (new, reviewed; statement and proof are
-not public yet). What happens after the stop is covered only for specifications that stay
+not public yet). The controller's memory must be able to follow every move of the plant. What happens after the stop is covered only for specifications that stay
 true however the run continues ("the target was reached", "the outputs were in the set up to
 step N").
 
