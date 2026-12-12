@@ -208,6 +208,7 @@ class SwitchedSystem(_SignatureMixin):
     measurement_noise: Any = None
     output_map: Callable | None = None
     name: str = ""
+    mode_values: Any = None
     input_space: Any = field(default=None, init=False)
     disturbance: Any = field(default=None, init=False)
 
@@ -314,8 +315,8 @@ class SwitchedSystem(_SignatureMixin):
             measurement_noise=getattr(system, "measurement_noise", None),
             output_map=getattr(system, "output_map", None),
             name=name or getattr(system, "name", ""),
+            mode_values=values,
         )
-        object.__setattr__(out, "mode_values", values)
         return out
 
     def capabilities(self) -> tuple:
@@ -407,6 +408,9 @@ class SwitchedSystem(_SignatureMixin):
             {
                 "modes": self.modes.to_dict(),
                 "chosen_by": self.chosen_by,
+                "mode_values": None
+                if self.mode_values is None
+                else np.asarray(self.mode_values).tolist(),
                 "systems": [s.to_dict() if hasattr(s, "to_dict") else None for s in self.systems],
                 "n_x": self.n_x,
                 "n_u": self.n_u,
@@ -418,10 +422,13 @@ class SwitchedSystem(_SignatureMixin):
 
 @dataclass(frozen=True, eq=False)
 class PiecewiseSystem(_SignatureMixin):
-    """A system whose mode is fixed by the state: :math:`x^+ = f_m(x, u, w)` (or
-    :math:`\\dot x = f_m(x, u, w)`) with :math:`m` the region :math:`X_m` that holds
-    :math:`x` (Belta, Yordanov and Aydin Gol 2017, Def. 6.1; with affine :math:`f_m` it is
-    their piecewise-affine system, Def. 6.2).
+    """A system whose mode is fixed by the state: :math:`x^+ = f_m(x, u, w)` with :math:`m`
+    the region :math:`X_m` that holds :math:`x`. With fixed affine :math:`f_m` (and an
+    additive disturbance) it is the piecewise-affine system of Belta, Yordanov and Aydin Gol
+    2017, Def. 6.2; their Def. 6.1 (affine, with uncertain parameters per region) is the
+    case of affine :math:`f_m` whose disturbance enters per region. Any :math:`f_m` and the
+    continuous-time form :math:`\\dot x = f_m(x, u, w)` are ddma's generalisation (the
+    book is in discrete time).
 
     Parameters
     ----------
@@ -431,17 +438,22 @@ class PiecewiseSystem(_SignatureMixin):
         disjoint and their union the domain (not checked).
     systems : one system per mode, as in :class:`SwitchedSystem` (all discrete-time with
         ``step`` or all continuous-time with ``rhs``, the same ``n_x``, ``n_u``, ``n_w``).
-        The control input and the disturbance are those of the first mode unless given.
+        Each mode steps with its own disturbance set; the record's ``input_space`` and
+        ``disturbance`` (what a method reads as the whole system's) are those of the first
+        mode unless given, so give them when the modes' sets differ.
     domain : the set :math:`X` the regions tile; default: the state space of the first
         mode.
     mode_of : optional map from rows of states to mode numbers (``-1``: outside the
         domain) that replaces the default rule (the first region whose ``contains`` holds;
         on a shared boundary the lowest mode number).
 
-    Outside the domain the state stays where it is (discrete time) or does not move (zero
-    vector field): the mode "Out" with trivial dynamics of Belta et al. 2017, Sec. 6.1. The
-    book takes the regions open and ignores their boundaries (Sec. 6.3); a record must give
-    every state one mode, so on a boundary ddma takes ``mode_of``'s choice.
+    A state in no region (``region_of`` gives ``-1``: outside the domain when the regions
+    tile it) stays where it is: the mode "Out" with trivial dynamics of Belta et al. 2017,
+    Sec. 6.1 (in continuous time ddma takes the zero vector field, its own choice). The book
+    takes the regions open and ignores their boundaries (Sec. 6.3); a record must give every
+    state of the domain one mode, so give closed regions (or a ``mode_of`` that covers the
+    boundaries), and on a shared boundary ddma takes the lowest mode number (or ``mode_of``'s
+    choice).
     """
 
     modes: Any = None
@@ -523,8 +535,11 @@ class PiecewiseSystem(_SignatureMixin):
         def rows(a, idx, n):
             if n == 0 or a is None:
                 return None
-            A = np.atleast_2d(np.asarray(a, dtype=float))
-            if A.shape[0] == 1 and k > 1:
+            A = np.asarray(a, dtype=float)
+            if A.ndim <= 1:
+                # one value for all rows, or (n = 1) one value per row
+                A = A.reshape(k, 1) if (n == 1 and A.size == k and k > 1) else A.reshape(1, n)
+            if A.shape[0] == 1:
                 return np.repeat(A, len(idx), axis=0)
             return A[idx]
 
@@ -536,14 +551,14 @@ class PiecewiseSystem(_SignatureMixin):
 
     def step(self, x, u, w=None) -> np.ndarray:
         """:math:`x^+ = f_m(x, u, w)` with :math:`m` the mode of :math:`x`, for one point or
-        rows; states outside the domain stay where they are (mode Out)."""
+        rows; states in no region stay where they are (mode Out)."""
         if not self._discrete:
             raise TypeError("a continuous-time piecewise system has rhs, not step")
         return self._apply("step", x, u, w)
 
     def rhs(self, x, u, w=None) -> np.ndarray:
-        """:math:`f_m(x, u, w)` with :math:`m` the mode of :math:`x` (zero outside the
-        domain)."""
+        """:math:`f_m(x, u, w)` with :math:`m` the mode of :math:`x` (zero for a state in no
+        region, ddma's choice)."""
         if self._discrete:
             raise TypeError("a discrete-time piecewise system has step, not rhs")
         return self._apply("rhs", x, u, w)
@@ -555,6 +570,10 @@ class PiecewiseSystem(_SignatureMixin):
             {
                 "type": "piecewise_system",
                 "modes": self.modes.to_dict(),
+                "domain": self.domain.to_dict() if hasattr(self.domain, "to_dict") else None,
+                "mode_rule": "first region"
+                if self.mode_of is None
+                else getattr(self.mode_of, "__qualname__", type(self.mode_of).__name__),
                 "regions": [r.to_dict() if hasattr(r, "to_dict") else None for r in self.regions],
                 "systems": [s.to_dict() if hasattr(s, "to_dict") else None for s in self.systems],
                 "n_x": self.n_x,

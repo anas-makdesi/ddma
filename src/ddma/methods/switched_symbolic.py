@@ -758,6 +758,8 @@ def affine_modes(system, domain: Box, *, n_check: int = 8, seed: int = 0, rtol: 
     if not S._discrete:
         raise ValueError("affine_modes reads step maps: give a discrete-time switched system")
     lo, hi = np.asarray(domain.lo, float), np.asarray(domain.hi, float)
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(hi > lo)):
+        raise ValueError("affine_modes needs a bounded domain box with positive widths")
     c, w = (lo + hi) / 2, (hi - lo) / 2
     test = np.random.default_rng(seed).uniform(lo, hi, (n_check, len(c)))
     out = []
@@ -766,7 +768,7 @@ def affine_modes(system, domain: Box, *, n_check: int = 8, seed: int = 0, rtol: 
         Phi = ((Y[1:] - Y[0]) / w[:, None]).T
         off = Y[0] - Phi @ c
         res = np.abs(F(test) - (test @ Phi.T + off)).max()
-        if res > rtol * (1 + np.abs(Y).max()):
+        if not (np.all(np.isfinite(Y)) and res <= rtol * (1 + np.abs(Y).max())):
             raise ValueError(
                 f"mode {S.modes.name(m)} is not affine on the domain (residual {res:.3g})"
             )

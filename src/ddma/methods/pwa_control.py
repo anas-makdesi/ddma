@@ -209,7 +209,8 @@ class PWASystem:
         the domain :math:`X`, input set :math:`U`, disturbance support :math:`W` when given),
         the mode of a state given by :meth:`region_of` (so boundaries go to the lowest
         region, as in :meth:`step`) and the mode Out (state stays) outside :math:`X`. Its
-        ``step`` equals :meth:`step`."""
+        ``step`` equals :meth:`step`, except that a disturbance passed to a system without
+        :math:`W` is ignored there (the modes have no disturbance input) and added here."""
         from ..core import DiscreteTime, LinearSystem, PiecewiseSystem, Uncertainty
 
         n = self.n_x

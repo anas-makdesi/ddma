@@ -213,3 +213,25 @@ def test_reduced_model_records_do_not_chain():
     )
     with pytest.raises((ChainError, ValueError)):
         compose(step1, step2)
+
+
+def test_review_fixes_inputs_per_row_mode_values_and_degenerate_domains():
+    P = PiecewiseSystem(2, (Box([-10.0], [0.0]), Box([0.0], [10.0])), (_dt(0.5), _dt(2.0)))
+    x = np.array([[-2.0], [1.0], [3.0]])
+    np.testing.assert_array_equal(P.step(x, np.array([0.1, 0.2, 0.3])), [[-0.9], [2.2], [6.3]])
+    d = P.to_dict()
+    assert d["mode_rule"] == "first region" and d["domain"] is not None
+
+    from ddma.benchmarks import dcdc_boost as dc
+    from ddma.methods.switched_symbolic import affine_modes
+
+    entry = dc.benchmark().system
+    S = SwitchedSystem.from_inputs(entry, entry.input_space)
+    Sd = S.discretize(dc.TAU)
+    np.testing.assert_array_equal(Sd.mode_values, [[1.0], [2.0]])
+    assert S.to_dict()["mode_values"] == [[1.0], [2.0]]
+    with pytest.raises(ValueError, match="positive widths"):
+        affine_modes(Sd, Box([1.3, 5.7], [1.3, 5.8]))
+    base = DiscreteTimeSystem(lambda x, u, w: x**2 * u, Box([-1.0], [1.0]), Box([0.0], [2.0]))
+    with pytest.raises(ValueError, match="not affine"):
+        affine_modes(SwitchedSystem.from_inputs(base, [[1.0]]), Box([0.0], [1.0]))

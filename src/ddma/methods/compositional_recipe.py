@@ -80,11 +80,12 @@ def _applies(view):
 
 def _declared_network_matches(view, net_data):
     """Why the declared decomposition is not the entry, or ``None``: the network of the
-    declared subsystems and coupling (:func:`ddma.methods.compositional.network`, the core
-    :class:`~ddma.core.Network` of Zamani and Arcak 2018, Def. 4.1, in its closed linear
-    form :func:`~ddma.methods.compositional.interconnect`), sampled with the entry's period
-    (exact zero-order hold), must give the entry's sampled matrices (relative tolerance
-    1e-9), so the method abstracts the entry and not only the declared parts."""
+    declared subsystems and coupling (Zamani and Arcak 2018, Def. 4.1), read in its closed
+    linear form :func:`~ddma.methods.compositional.interconnect` (tested equal to the core
+    :class:`~ddma.core.Network` that :func:`~ddma.methods.compositional.network` builds),
+    sampled with the entry's period (exact zero-order hold), must give the entry's sampled
+    matrices (relative tolerance 1e-9), so the method abstracts the entry and not only the
+    declared parts."""
     from .compositional import LinearSubsystem, interconnect
 
     try:
@@ -332,9 +333,10 @@ def projection_guarantee(relation) -> Guarantee:
         "and P z within delta in the infinity norm; abstract inputs kept only when the lifted "
         "input stays in U for every deviation of size delta; the sampled-data identities "
         "and the contraction are checked in floating point (uncertified assumption); on a "
-        "box of abstract states (the grid's, in the record) an abstract input whose successor "
-        "leaves the box is not enabled and the others are answered as on R^N, so the relation "
-        "still holds there [elementary]",
+        "box B of abstract states (the grid's, in the record) the abstract network is "
+        "deterministic, an abstract input whose successor leaves B is not enabled and the "
+        "others are answered as on R^N, so the relation intersected with R^n x B still holds "
+        "[elementary]",
     )
 
 
@@ -355,10 +357,13 @@ def aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step=None):
     Both steps share one record of the middle system (the sampled abstract network on the
     grid's box, output :math:`Pz`), so :func:`ddma.core.compose` chains them: the relations
     do not compose into one relation, but the chain rule "alternating simulation, then
-    feedback refinement" (R-0054, Theorem B, new, reviewed) transfers controllers, which is
-    what the run uses (a specification of the outputs :math:`Pz` tightened by
-    :math:`\\delta`). Step 1 restricts the abstract network of the run's projection
-    guarantee (on :math:`\\mathbb R^N`) to the grid's box [elementary]."""
+    feedback refinement" (R-0054, Theorem B, new, reviewed) transfers non-blocking
+    controllers of the grid for specifications of the outputs :math:`Pz` tightened by
+    :math:`\\delta`. The run's reach-avoid controller stops at the target (it is not
+    non-blocking), so the run's guarantee rests on its own argument
+    (:class:`AggregationReach`), not on the chain; a stopped-run form of Theorem B is open.
+    Step 1's abstract network is the run's restricted to the grid's box, which keeps the
+    relation (an elementary step, stated in the shared guarantee's note)."""
     from ..core import Abstraction, Box, FiniteSet, LinearSystem, Method, restrict
 
     n, N = P.shape
@@ -461,7 +466,9 @@ class AggregationReach:
 
 @register(
     "ddma.compositional.aggregation.reach",
-    version="2",  # 2: the result rests on the projection step (new, conditional; F-94)
+    # 2: the result rests on the projection step (new, conditional; F-94); 3: the declared
+    # network is checked against the entry, the record chains (FP-6); no number changes
+    version="3",
     task="reach_avoid",
     applies=_applies,
     sources=(
@@ -586,7 +593,8 @@ def _run(view, ctx):
     )
     # the result rests on the sampled projection step (Pi x follows the sampled abstract
     # network, the deviation stays below delta; R-0053) and the grid on that network
-    # (feedback refinement): a family of two records
+    # (feedback refinement): two records that share the middle system (they chain by
+    # R-0054 Theorem B for non-blocking controllers; the run's own argument is above)
 
     def rec():
         return aggregation_records(view, abst, Ah, Bh, P, Pi, K, R, pts, delta, step)

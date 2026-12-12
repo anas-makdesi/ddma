@@ -14,7 +14,7 @@ method changes.
 | $X_1 \times \dots \times X_N$ | {class}`~ddma.core.ProductSet`, {func}`~ddma.core.product` | Tabuada 2009 (`tabuada2009verification`), Def. 1.6 ($X_a \times X_b$, $U_a \times U_b$) and Sec. 6.1 ($U = C \times D$, as a paradigm) | a set; offers each capability all its factors offer |
 | $m \in \mathcal{M}$ | {class}`~ddma.core.Modes` | Girard, Pola and Tabuada 2010 (`girard2010approximately`), Def. 2.1 (there $p \in P$) | a finite, numbered, optionally named mode set (an `IndexSet`) |
 | $x^+ = f_m(x, u_c, w_c)$ | {class}`~ddma.core.SwitchedSystem` | `girard2010approximately`, Def. 2.1 and the sampled system $T_{\tau_s}(\Sigma)$ of Sec. 4 (the mode is the label of a transition) | one system per mode; the mode is chosen by the controller ($U = \mathcal{M} \times U_c$) or by the environment ($W = \mathcal{M} \times W_c$) |
-| $x^+ = f_m(x, u, w)$, $m$ the region of $x$ | {class}`~ddma.core.PiecewiseSystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.1, 6.2 (piecewise-affine systems), Sec. 6.1 (mode Out outside the domain) | one system and one region per mode; the mode is fixed by the state (first region that holds it, or a given `mode_of`); outside the domain the state stays |
+| $x^+ = f_m(x, u, w)$, $m$ the region of $x$ | {class}`~ddma.core.PiecewiseSystem` | Belta, Yordanov and Aydin Gol 2017 (`belta2017formal`), Def. 6.2 (fixed affine $f_m$; Def. 6.1 has uncertain parameters per region), Sec. 6.1 (mode Out); any $f_m$ and continuous time are ddma's generalisation | one system and one region per mode; the mode is fixed by the state (first region that holds it, or a given `mode_of`); a state in no region stays |
 | network of systems | {func}`~ddma.core.interconnect`, {class}`~ddma.core.Network`, {class}`~ddma.core.LinearCoupling` | `tabuada2009verification`, Def. 1.6; Reissig, Weber and Rungger 2017 (`reissig2017feedback`), Def. III.2, III.3 (wiring, Moore condition); Zamani and Arcak 2018 (`zamani2018compositional`), Def. 4.1 | components wired by static couplings; `Network.system` is an ordinary `DiscreteTimeSystem` or `ContinuousTimeSystem` on the product of the component state sets |
 
 ### Product sets
@@ -61,9 +61,9 @@ two affine modes.
 
 Modes fixed by the state are a {class}`~ddma.core.PiecewiseSystem`: a region per mode, the
 mode of a state is the region that holds it (on a shared boundary the lowest mode number, or
-what `mode_of` says), and outside the domain the state stays (the mode Out with trivial
-dynamics of `belta2017formal`, Sec. 6.1; the book takes regions open and ignores their
-boundaries, Sec. 6.3, but a record must give every state one mode).
+what `mode_of` says), and a state in no region stays (the mode Out with trivial dynamics of
+`belta2017formal`, Sec. 6.1; the book takes regions open and ignores their boundaries,
+Sec. 6.3, but a record must give every state of the domain one mode, so give closed regions).
 `ddma.methods.pwa_control.PWASystem.to_system()` is the piecewise-affine system of Yordanov et
 al. 2012 as this record, with the same steps.
 
