@@ -54,6 +54,14 @@ $c \oplus [-\chi(r), \chi(r)]$, so the box is sound whenever (3) holds; disablin
 removes admissible inputs, which keeps the relation a feedback refinement relation
 ([elementary]).
 
+**Centred grids cut to $X$ (final pass FP-5).** The source asks only for cells that cover
+$X$ (Sec. II-B: "a partition of $X$ into cells") and states Thm. 2 cell by cell (its data,
+sub-cells and bias belong to one cell). On the harness's centred grid
+({class}`ddma.ClippedGrid`) the cells on the faces of $X$ are cut to $X$, so their data are
+drawn inside $X$ (before, half of a face cell lay outside $X$, where the simulator was
+queried anyway); each cell's program, bias (sub-cell size) and reach radius use that cell's
+own widths and centre. The relation is the same cell membership on $X$.
+
 The growth bound is parametrised as (paper Eq. (6))
 
 $$\chi_\Theta(s) = \Theta\,(s + \bar w\,\tau), \qquad \Theta \in \mathbb{R}^{n_x \times n_x}_{\ge 0},$$

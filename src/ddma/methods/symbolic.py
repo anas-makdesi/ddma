@@ -615,6 +615,41 @@ def _cell_witness(Xp, per):
     return CellMembership(Xp)
 
 
+def _half_width_patterns(Xp, widths):
+    """``(half_pat, pat)``: the distinct cell half-widths of a grid and, per cell, the row
+    of ``half_pat`` it has. Row 0 is a whole lattice cell (``widths / 2``). For a uniform
+    grid ``pat`` is None (every cell is row 0); for a :class:`ddma.ClippedGrid` the cells
+    on clipped faces have their own half-widths (at most 3^n rows)."""
+    from .. import ClippedGrid
+
+    widths = np.asarray(widths, float)
+    if not isinstance(Xp, ClippedGrid):
+        return (widths / 2)[None], None
+    # per axis: 0 = whole lattice cell, 1 = first cell clipped, 2 = last cell clipped
+    codes, halves = [], []
+    for j, (e, lat) in enumerate(zip(Xp.edges, Xp.lattice_edges)):
+        k = e.size - 1
+        code = np.zeros(k, np.intp)
+        h = [widths[j] / 2, (e[1] - e[0]) / 2, (e[-1] - e[-2]) / 2]
+        if e[0] != lat[0]:
+            code[0] = 1
+        if e[-1] != lat[-1]:
+            if k == 1 and code[0] == 1:  # one cell clipped on both sides
+                h[1] = (e[1] - e[0]) / 2
+            else:
+                code[-1] = 2
+        codes.append(code)
+        halves.append(h)
+    idx = Xp.all_indices()
+    cell_codes = np.stack([codes[j][idx[:, j]] for j in range(len(codes))], axis=1)
+    keys, pat = np.unique(cell_codes, axis=0, return_inverse=True)
+    if not np.any(np.all(keys == 0, axis=1)):  # keep row 0 = a whole lattice cell
+        keys = np.vstack([np.zeros((1, keys.shape[1]), np.intp), keys])
+        pat = pat + 1
+    half_pat = np.array([[halves[j][c] for j, c in enumerate(key)] for key in keys], float)
+    return half_pat, np.asarray(pat).ravel()
+
+
 def _check_period(Xp, X_lo, X_hi, per):
     """On a periodic axis the grid must cover exactly the box X (its extent is the
     period); a centred grid or a larger partition would change the period."""
@@ -703,13 +738,18 @@ def _attach_rows(abst, start, count, per):
     abst.periodic = tuple(int(j) for j in np.flatnonzero(per))
 
 
-def grid_partition(X, cells, centred=False):
+def grid_partition(X, cells, centred=False, clip=False):
     """Uniform grid of ``cells`` per axis on the box ``X``; with ``centred`` the cell
     centres lie on both ends of every axis (spacing ``(hi - lo) / (cells - 1)``), so the
     grid box sticks out of ``X`` by half a cell, as the grid of [reissig2017feedback],
     Sec. IX-A. ``centred`` may also be one bool per axis (e.g. centred positions and a
-    periodic angle whose cells cover exactly one period)."""
-    from .. import RectangularPartition
+    periodic angle whose cells cover exactly one period).
+
+    ``clip=True`` cuts that grid to ``X`` (a :class:`ddma.ClippedGrid`: the cells on the
+    faces become the parts of the lattice cells inside ``X``), so that every bound a method
+    uses on a cell is needed on ``X`` only (final pass FP-5); without ``centred`` the grid
+    already tiles ``X`` and ``clip`` changes nothing."""
+    from .. import ClippedGrid, RectangularPartition
 
     cells = np.asarray(cells, int)
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
@@ -719,6 +759,8 @@ def grid_partition(X, cells, centred=False):
             f"cells must give {lo.size} counts, each at least 1 (2 on a centred axis), got "
             f"{cells.tolist()}"
         )
+    if clip and c.any():
+        return ClippedGrid.centred(X, cells, c)
     if c.any():
         half = np.where(c, (hi - lo) / np.maximum(cells - 1, 1) / 2, 0.0)
         lo, hi = lo - half, hi + half
@@ -734,6 +776,7 @@ def build_abstraction(
     *,
     w_center=None,
     centred=False,
+    clip=False,
     periodic=(),
     assumption: Assumption | None = None,
     how: str = "",
@@ -750,6 +793,11 @@ def build_abstraction(
     - ``X``: the state box (:class:`ddma.core.Box` or anything with ``lo``, ``hi``,
       ``dim``); ``cells``: cells per axis; ``centred``: see :func:`grid_partition` (one
       bool, or one per axis).
+    - ``clip``: cut a centred grid to ``X`` (:class:`ddma.ClippedGrid`): the cells are
+      then a cover of ``X`` by closed boxes (Def. VIII.3 (i)), each with its own centre and
+      half-widths, so the growth bound is needed on ``X`` only (Thm. VIII.4: a growth bound
+      on the union of the cells). Without it a centred grid's cells stick out of ``X`` by
+      half a cell and the growth bound must hold there too.
     - ``periodic``: indices of axes in which the dynamics are periodic (for example an
       angle): the caller claims :math:`f(x + p_j e_j, u) = f(x, u)` with :math:`p_j` the
       grid's extent on that axis, which must equal ``X`` there (no centring on that axis).
@@ -791,19 +839,27 @@ def build_abstraction(
     n = int(np.asarray(X.lo).size)
     if w_center is None and system is not None and getattr(system, "n_w", None) is not None:
         w_center = np.zeros(int(system.n_w))  # the record's disturbance dimension
-    Xp = grid_partition(X, cells, centred)
+    Xp = grid_partition(X, cells, centred, clip)
     per = _periodic_axes(periodic, n)
     _check_period(Xp, np.asarray(X.lo, float), np.asarray(X.hi, float), per)
-    lo_g = np.array([e[0] for e in Xp.edges])
+    lo_g, widths = Xp.lattice()  # index arithmetic on the (unclipped) lattice
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
     centres = (lo + hi) / 2
-    widths = hi[0] - lo[0]
     n_q, n_p = Xp.n_cells, Up.n_cells
-    r = widths / 2 * (1 + _MARGIN)
-    radius = np.array([growth_bound(r, Up.points[p]) for p in range(n_p)], float)
-    if radius.shape != (n_p, n) or np.any(~np.isfinite(radius)) or np.any(radius < 0):
+    # half-widths: the lattice's, except on clipped faces (pattern 0 = a whole lattice cell)
+    half_pat, pat = _half_width_patterns(Xp, widths)
+    radius_pat = np.array(
+        [[growth_bound(h * (1 + _MARGIN), Up.points[p]) for p in range(n_p)] for h in half_pat],
+        float,
+    )
+    if (
+        radius_pat.shape != (len(half_pat), n_p, n)
+        or np.any(~np.isfinite(radius_pat))
+        or np.any(radius_pat < 0)
+    ):
         raise ValueError("growth_bound must return n finite nonnegative radii")
+    radius = radius_pat[0]
     w_center = np.zeros(n) if w_center is None else np.asarray(w_center, float)
     enabled = np.zeros((n_q, n_p), bool)
     first = np.zeros((n_q, n_p, n), np.int32)
@@ -819,7 +875,8 @@ def build_abstraction(
         w = np.broadcast_to(w_center, (n_q, w_center.size))
         c = np.asarray(step(centres, u, w), float)
         succ[:, p] = c
-        blo, bhi = c - radius[p], c + radius[p]
+        rad = radius[p] if pat is None else radius_pat[pat, p]
+        blo, bhi = c - rad, c + rad
         if per.any():
             enabled[:, p], start[:, p], count[:, p], first[:, p], last[:, p] = _wrapped_index_boxes(
                 blo, bhi, lo_g, widths, shape, X_lo, X_hi, per
@@ -986,7 +1043,7 @@ def build_box_abstraction(
     ``"hull"``) is stored as :attr:`GridAbstraction.successor_sets`, how synthesis reads
     such a union.
     """
-    from .. import FinitePointPartition, RectangularPartition
+    from .. import ClippedGrid, FinitePointPartition, RectangularPartition
     from ..core.relations import CellInputs, Relation
 
     _check_system(system)
@@ -1013,10 +1070,10 @@ def build_box_abstraction(
     else:
         Xp = grid_partition(X, cells)
         uniform = True
-    lo_g = np.array([e[0] for e in Xp.edges])
+    if isinstance(Xp, ClippedGrid):  # index arithmetic on its lattice (same cells in X)
+        uniform = True
     Up = FinitePointPartition(np.asarray(inputs, float))
     lo, hi = Xp.cell_boxes(np.arange(Xp.n_cells))
-    widths = hi[0] - lo[0]
     n_q, n_p = Xp.n_cells, Up.n_cells
     shape = np.asarray(Xp.shape)
     enabled = np.zeros((n_q, n_p), bool)
@@ -1036,6 +1093,8 @@ def build_box_abstraction(
         uniform = True
         start = np.zeros((n_q, n_p, n), np.int32)
         count = np.zeros((n_q, n_p, n), np.int32)
+    if uniform or per.any():
+        lo_g, widths = Xp.lattice() if isinstance(Xp, ClippedGrid) else (lo[0], hi[0] - lo[0])
     for p in range(n_p):
         u = np.broadcast_to(Up.points[p], (n_q, Up.points.shape[1]))
         ylo, yhi = (np.asarray(a, float) for a in box_image(lo, hi, u))

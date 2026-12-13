@@ -110,8 +110,9 @@ $x \mapsto q(x)$ solve the concrete problem (Reissig et al. 2017, Thm. VI.3);
 
 **ddma's construction** ({func}`ddma.methods.mixed_monotone.build_mixed_monotone_abstraction`,
 which calls {func}`ddma.methods.symbolic.build_box_abstraction`): a uniform grid on $X$ or any
-{class}`~ddma.RectangularPartition` of exactly $X$ (no centred grid: cells sticking out of
-$X$ would be evaluated where $d$ need not be a decomposition function), closed cells (a cell that only touches the box
+{class}`~ddma.RectangularPartition` of exactly $X$ (no centred grid sticking out of $X$: its
+cells would be evaluated where $d$ need not be a decomposition function; a centred grid cut
+to $X$, {class}`ddma.ClippedGrid`, is a partition of exactly $X$ and is accepted), closed cells (a cell that only touches the box
 counts, as in (34)). The source assumes $f$ maps $X$ into $X$ (Sec. 3.1). ddma offers two
 settings:
 

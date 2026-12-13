@@ -340,10 +340,11 @@ def _reach_applies(view):
     "parent of ddma.symbolic.bounded_derivatives.reach",
     access="model",
     complexity=REACH_COMPLEXITY,
-    version="2",
+    # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="3",
 )
 def _jacobian_reach(view, ctx):
-    from ..catalogue._reach import _metrics, _solve, reach_grid
+    from ..catalogue._reach import _metrics, _solve, is_clipped, reach_grid
     from .grid_reach import GridReachController
     from .jacobian_image import build_jacobian_bound_abstraction
 
@@ -360,7 +361,10 @@ def _jacobian_reach(view, ctx):
     X = view.sets["X"]
     Xp, inputs, _ = reach_grid(view, ctx)
     n0 = image.n_evaluations
-    abst = build_jacobian_bound_abstraction(image, X, inputs, Xp, cells_may_leave_X=True)
+    # a clipped centred grid lies in X: the Jacobian bounds are needed on X only (FP-5)
+    abst = build_jacobian_bound_abstraction(
+        image, X, inputs, Xp, cells_may_leave_X=not is_clipped(Xp)
+    )
     n_ev = image.n_evaluations - n0
     ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     notes = (

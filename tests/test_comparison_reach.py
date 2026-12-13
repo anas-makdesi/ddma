@@ -166,10 +166,12 @@ def test_maze_entries_run_in_the_quick_preset():
         r = cmp.run_method("ddma.symbolic.flow_bound", bid, cmp.default_budget(bid))
         assert r.status == "ok", r.message
         assert r.metrics["n_abstract_inputs"] == 49
-        # the quick grid is too coarse for the maze; the full preset solves Kazemi's
-        # problem (winning set about 74 % of the free states, initial state won; see
-        # docs/guides/comparison.md)
-        assert r.vacuous == "no test point in the set"
+        # the quick grid is too coarse for the maze: only the 17 target cells on X's face,
+        # which fit in the target once the centred grid is cut to X (FP-5), are won; the
+        # full preset solves Kazemi's problem (winning set about 74 % of the free states,
+        # initial state won; see docs/guides/comparison.md)
+        assert r.metrics["representation_size"] == 17
+        assert r.metrics["initial_states_won"] == 0.0
 
 
 @pytest.mark.slow

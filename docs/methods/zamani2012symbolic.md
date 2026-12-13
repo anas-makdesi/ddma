@@ -89,7 +89,11 @@ feedback refinement abstraction on the same grid.
 
 `ddma.forward_complete.reach` runs on the reach-avoid entries with flow bounds and box
 avoid sets (the vehicle entries), on the task's shared grid (lattice = cell centres,
-$\eta_i = \varepsilon_i = \theta_i$ = cell widths), with the entry's componentwise growth
+$\eta_i = \varepsilon_i = \theta_i$ = cell widths; on a centred grid the cells are cut to
+$X$, `build_symbolic_model(..., clip_to=X)`: the cell relation then lives on $X$, and a pair
+is also disabled unless the box of radius $\beta(\theta, \tau) + d$ around its centre
+successor lies in $X$, so every successor of a state of a cell stays in $X$; removing pairs
+keeps both relations [elementary]; final pass FP-5), with the entry's componentwise growth
 bound as $\beta$ (Remark 4.3) and the disturbance as an extra radius. With a growth bound
 that grows with the radius (as the vehicle's, Thm. VIII.5), its successors contain those of
 the reference `ddma.symbolic.flow_bound` (feedback refinement, growth box of the half-width)

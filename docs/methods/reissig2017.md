@@ -48,7 +48,20 @@ the quantizer $Q$ then solves the concrete problem (Thm. VI.3).
 
 ddma's construction ({func}`ddma.methods.symbolic.build_abstraction`): uniform grid of closed cells
 on a box $X$ (optionally with cell centres on both ends of each axis, the grid of
-Sec. IX-A); a pair is enabled only when its box (24) lies in $X$. Def. VIII.3 (iii) would
+Sec. IX-A); a pair is enabled only when its box (24) lies in $X$.
+
+**Centred grids cut to $X$ (`clip=True`, {class}`ddma.ClippedGrid`; final pass FP-5).** The
+grid of Sec. IX-A sticks out of $X$ by half a cell, so the growth bound must hold on that
+larger box (Thm. VIII.4 asks for a growth bound on the union of the cells), where an entry's
+bounds may not be stated. With `clip=True` each cell is intersected with $X$: the cells are
+still a cover of $X$ by non-empty closed hyper-intervals, which is all Def. VIII.3 (i) asks
+(the cells need not be equal), the cells on the faces of $X$ are smaller and have their own
+centre $c$ and half-width $r$ in (24), and the growth bound is then needed on $X$ only
+(Thm. VIII.4 with $ar X_2$ the cut cells). The lattice's index arithmetic still finds the
+successor cells: a box inside $X$ meets a cut cell exactly when it meets the lattice cell
+[elementary]. The comparison harness uses the cut grid for its option `grid="centred"` (the
+lattice not cut stays available as `"centred_unclipped"`); the reproduction of Sec. IX-A keeps
+the source's grid, on which the vehicle's growth bound holds everywhere. Def. VIII.3 (iii) would
 make the met overflow cells successors instead; disabling the pair only removes inputs,
 which keeps a feedback refinement relation (Def. V.2 via Prop. VII.1; footnote 2 of the
 source allows an empty transition set) [elementary], and the overflow cells stay implicit,

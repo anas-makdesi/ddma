@@ -151,19 +151,36 @@ def _needs_flow_and_boxes(view):
     return None
 
 
-def reach_partition(X, cells, centred=False):
+def reach_partition(X, cells, centred=False, clip=False):
     """:func:`ddma.methods.symbolic.grid_partition` (the uniform state grid of the reach-avoid
-    methods)."""
+    methods; ``clip``: a centred grid cut to ``X``)."""
     from ..methods.symbolic import grid_partition
 
-    return grid_partition(X, cells, centred)
+    return grid_partition(X, cells, centred, clip)
+
+
+#: values of the budget option ``grid``: aligned cells tiling X; cell centres on the faces
+#: of X with the face cells cut to X (default for "centred" since final pass FP-5, F-63);
+#: the same lattice not cut, sticking out of X by half a cell (every bound a method uses
+#: must then hold there too)
+GRID_OPTIONS = ("aligned", "centred", "centred_unclipped")
+
+
+def is_clipped(Xp) -> bool:
+    """Whether a grid of :func:`reach_grid` is a centred grid cut to X
+    (:class:`ddma.ClippedGrid`), so that recipes building their own grid clip it too."""
+    from ..core.rectangular import ClippedGrid
+
+    return isinstance(Xp, ClippedGrid)
 
 
 def reach_grid(view, ctx):
     """``(partition, inputs, (cells, centred))`` of a reach-avoid run from the budget options
     ``cells_per_axis`` (else budget cells), ``grid`` ("aligned" or "centred") and
     ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7):
-    the same grid and input points for every method of the task."""
+    the same grid and input points for every method of the task. ``grid="centred"`` gives a
+    :class:`ddma.ClippedGrid` (the centred lattice cut to X: every bound is needed on X
+    only, final pass FP-5); ``"centred_unclipped"`` the lattice sticking out of X."""
     X, U = view.sets["X"], view.sets["U"]
     opts = ctx.budget.options
     cells = np.asarray(opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x), int)
@@ -177,7 +194,10 @@ def reach_grid(view, ctx):
     else:
         k = int(opts.get("input_cells", 7))
         axes = [np.linspace(U.lo[j], U.hi[j], k) for j in range(view.n_u)]
-    centred = opts.get("grid", "aligned") == "centred"
+    grid = opts.get("grid", "aligned")
+    if grid not in GRID_OPTIONS:
+        raise ValueError(f"option grid must be one of {GRID_OPTIONS}, got {grid!r}")
+    centred = grid != "aligned"
     if cells.shape != (view.n_x,) or np.any(cells < (2 if centred else 1)):
         raise ValueError(
             f"cells must give {view.n_x} counts, each at least {2 if centred else 1}, got "
@@ -190,7 +210,7 @@ def reach_grid(view, ctx):
             f"({float(np.prod(cells.astype(float))):.3g} cells, {n_inputs:.3g} input points)"
         )
     inputs = np.array(np.meshgrid(*axes, indexing="ij")).reshape(view.n_u, -1).T
-    return reach_partition(X, cells, centred), inputs, (cells, centred)
+    return reach_partition(X, cells, centred, grid == "centred"), inputs, (cells, centred)
 
 
 def _cells_meeting(abst, boxes):

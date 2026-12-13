@@ -22,7 +22,7 @@ harness), :mod:`ddma.benchmarks`, :mod:`ddma.numerics` (shared numerics), :mod:`
 from .core.data import TransitionData
 from .core.multiresolution import AdaptiveBoxPartition, PartitionHierarchy
 from .core.partitions import FinitePointPartition
-from .core.rectangular import RectangularPartition
+from .core.rectangular import ClippedGrid, RectangularPartition
 from .methods.bounded_derivatives import (
     BoundedDerivativeModel,
     estimate_derivative_bounds,
@@ -78,6 +78,7 @@ __all__ = [
     "FinitePointPartition",
     "AdaptiveBoxPartition",
     "PartitionHierarchy",
+    "ClippedGrid",
     "RectangularPartition",
     "SymbolicAbstraction",
     "AffineBounds",

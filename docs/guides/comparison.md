@@ -86,7 +86,12 @@ larger (`vehicle_reach_ajeleye`: under 1 %, initial state not won; the source us
 
 The data-driven growth-bound methods run on the same task, on the reference's grid and input
 points (budget options `cells_per_axis`, `grid`, `input_axes`), so that the runs differ only
-in the method (a design of ddma for a fair head-to-head, no source):
+in the method (a design of ddma for a fair head-to-head, no source). The option `grid` is
+`"aligned"` (default: cells tile $X$), `"centred"` (cell centres on both ends of every axis
+of $X$, as Reissig et al. 2017, Sec. IX-A, with the face cells cut to $X$,
+{class}`ddma.ClippedGrid`, so every method's bounds and data are needed on $X$ only; final
+pass FP-5) or `"centred_unclipped"` (the same lattice sticking out of $X$ by half a cell,
+the grid before FP-5):
 
 - `ddma.symbolic.growth_bound.reach`: Ajeleye et al. 2023 (corrected bias), $3^{n_x}$
   uniform sub-cell points per (cell, input), simulator track;

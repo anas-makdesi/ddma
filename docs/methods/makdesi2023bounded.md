@@ -114,8 +114,9 @@ whose box leaves $X$ is disabled. With each state related to the cell that locat
 this is a feedback refinement relation from the concrete system to the abstraction
 (`reissig2017feedback`, Def. V.2, as in Thm. VIII.4; disabling inputs keeps it, Prop. VII.1)
 [elementary], as for the other two parents. `cells_may_leave_X=True` accepts a grid whose
-box contains $X$ (a centred grid, as in the vehicle reach-avoid entries), when the Jacobian
-bounds hold on all its cells. Controllers of the abstraction refine through the quantizer
+box contains $X$ (a centred grid not cut to $X$), when the Jacobian bounds hold on all its
+cells. The harness's centred grids are cut to $X$ ({class}`ddma.ClippedGrid`, final pass
+FP-5), so the bounds are needed on $X$ only. Controllers of the abstraction refine through the quantizer
 (Reissig et al. 2017, Thm. VI.3); {func}`ddma.methods.jacobian_image.safety_controller` computes
 the maximal safety controller (Tabuada 2009, Thm. 6.6), {func}`ddma.reach_avoid` the
 reach-avoid one (Thm. 6.10).

@@ -122,7 +122,11 @@ def _ml_reach(view, ctx):
     opts = ctx.budget.options
     L = _layers(cells, opts.get("n_layers", 3))
     m = int(opts.get("ml_m", 2))
-    h = PartitionHierarchy.dyadic(grid.lo, grid.hi, (grid.hi - grid.lo) / cells, L)
+    # the layers are dyadic unions of the lattice cells: a centred grid's lattice is not
+    # cut to X here (open after final pass FP-5; the enabling domain is still X)
+    lat = getattr(grid, "lattice_edges", grid.edges)
+    lat_lo, lat_hi = np.array([e[0] for e in lat]), np.array([e[-1] for e in lat])
+    h = PartitionHierarchy.dyadic(lat_lo, lat_hi, (lat_hi - lat_lo) / cells, L)
     G = knowledge(view).growth_bound
     if G is None:
         beta = flow_bound_growth(F.L_x, F.L_w, F.w_bar)
@@ -154,7 +158,7 @@ def _ml_reach(view, ctx):
     probe = type("G", (), {"X": P0, "n_states": P0.n_cells})()
     avoid = _cells_meeting(probe, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(probe, view.spec.sets["target"]) & ~avoid
-    dom = Box(np.maximum(X.lo, grid.lo), np.minimum(X.hi, grid.hi))
+    dom = Box(np.maximum(X.lo, lat_lo), np.minimum(X.hi, lat_hi))
     if float(P0.n_cells) * len(inputs) > 2e8:
         raise NotApplicable("too many (cell, input) pairs for the layer arrays")
     A = MultiLayerAbstraction(

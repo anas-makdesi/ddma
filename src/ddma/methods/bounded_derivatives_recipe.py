@@ -373,6 +373,8 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
     "Ajeleye run's data, on the reference's grid, reach-avoid fixed point",
     access="simulator",
     complexity=BD_COMPLEXITY,
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _bd_reach(view, ctx):
     k = knowledge(view)
@@ -411,7 +413,9 @@ def _bd_reach(view, ctx):
     "from data (TAC 2024, Sec. IV)",
     access="simulator",
     complexity=BD_COMPLEXITY,
-    version="2",  # 2: guarantee is conditional on the estimated bounds (was deterministic)
+    # 2: guarantee conditional on the estimated bounds
+    # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="3",
 )
 def _bd_est_reach(view, ctx):
     from .. import estimate_derivative_bounds

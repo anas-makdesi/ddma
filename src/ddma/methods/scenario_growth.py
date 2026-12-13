@@ -642,7 +642,9 @@ def build_scenario_abstraction(
 
     ``simulate(x, u, w)``: the sampled successors phi(x, u, w) for x, w of shape (m, n) and
     one input u (w held constant over the period); called with w = 0 for the nominal
-    successors. ``X``: uniform state partition, ``inputs``: abstract inputs (p, m).
+    successors. ``X``: uniform state partition, or a :class:`ddma.ClippedGrid` (a centred
+    grid cut to the state set; each cell's margin and growth bound use its own half-widths,
+    final pass FP-5), ``inputs``: abstract inputs (p, m).
     ``zeta``: violation level (paper epsilon); ``beta``: failure probability of the whole
     abstraction, split evenly over the |Q| |P| pairs (paper Alg. 1, line 4).
     ``n_samples``: fix N instead (beta is then recomputed from N by the union bound and
@@ -663,22 +665,25 @@ def build_scenario_abstraction(
     :class:`ddma.core.TransitionData`; memory |Q| |P| N rows). The nominal successors of
     the cell centres (w = 0) are kept as ``nominal_succ``.
     """
-    from .symbolic import _box, _check_system, _with_record
+    from .. import ClippedGrid
+    from .symbolic import _box, _check_system, _half_width_patterns, _with_record
 
     _check_system(system)
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
     if kind == "paper" and row_sum_cap is not None:
         raise ValueError("row_sum_cap applies to kind='corrected' only")
-    if not all(X._uniform):
-        raise ValueError("X must be a uniform partition")
+    if not (all(X._uniform) or isinstance(X, ClippedGrid)):
+        raise ValueError("X must be a uniform partition or a ddma.ClippedGrid")
     rng = np.random.default_rng() if rng is None else rng
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
     n = X.ndim
     _check_w_bar(w_bar)
     w_bar = np.broadcast_to(np.asarray(w_bar, float), (n,)).copy()
-    widths = np.array([e[1] - e[0] for e in X.edges])
-    r = widths / 2.0
+    widths = X.lattice()[1]
+    # half-widths: the lattice's, or per clipped face (pattern 0 = a whole lattice cell)
+    half_pat, pat = _half_width_patterns(X, widths)
+    r = half_pat[0]
     n_cells, n_u = int(np.prod(X.shape)), U.n_cells
     cap = None
     if kind == "corrected":
@@ -690,7 +695,11 @@ def build_scenario_abstraction(
     else:
         N = int(n_samples)
         beta_total = min(1.0, n_cells * n_u * pair_failure_bound(N, zeta, n, kind, cap))
-    gamma = scenario_margin(lipschitz.L, zeta, r, w_bar, kind, 0.0 if cap is None else cap)
+    gammas = [
+        scenario_margin(lipschitz.L, zeta, h, w_bar, kind, 0.0 if cap is None else cap)
+        for h in half_pat
+    ]
+    gamma = gammas[0]  # of a whole lattice cell; a clipped face cell uses its own
 
     theta = np.zeros((n_cells, n_u, n, n))
     offset = np.zeros((n_cells, n_u, n))
@@ -711,6 +720,7 @@ def build_scenario_abstraction(
         cl, ch = X.cell_boxes([c])
         lo, hi = cl[0], ch[0]
         center = (lo + hi) / 2.0
+        r_c, g_c = (r, gamma) if pat is None else (half_pat[pat[c]], gammas[pat[c]])
         for p in range(n_u):
             u = U.points[p]
             xs, ws = sample_cell(lo, hi, w_bar, N, rng)
@@ -718,8 +728,8 @@ def build_scenario_abstraction(
             nom = np.asarray(simulate(center[None], u, zero), float)[0]
             if keep_draws:
                 kept.append((xs, u, Xp))
-            th, of = fit_scenario_growth(xs, Xp, center, nom, gamma, cap, theta_max)
-            lam = th @ r + of + (gamma if kind == "paper" else 0.0)
+            th, of = fit_scenario_growth(xs, Xp, center, nom, g_c, cap, theta_max)
+            lam = th @ r_c + of + (g_c if kind == "paper" else 0.0)
             theta[c, p], offset[c, p], reach[c, p], succ[c, p] = th, of, lam, nom
             blo, bhi = nom - lam, nom + lam
             if np.all(blo >= d_lo) and np.all(bhi <= d_hi):

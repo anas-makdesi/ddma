@@ -130,7 +130,7 @@ def _near_radius(view, ctx, Z):
     the relevant ones; the data rarely hold pairs with equal inputs."""
     _X, Xp, inputs = _setup(view, ctx)
     opts = ctx.budget.options
-    widths = np.array([e[1] - e[0] for e in Xp.edges])
+    widths = Xp.lattice()[1]  # the cell widths (of the lattice, before clipping)
     du = []
     for j in range(inputs.shape[1]):
         v = np.unique(inputs[:, j])
@@ -202,8 +202,7 @@ def cell_cone_abstraction(X, Xp, inputs, samples, J_lo, J_hi, w):
         dn = (succ - 2 * w + cand.min(axis=0).sum(axis=-1)).max(axis=0)
         lo[q, p], hi[q, p] = dn, up
         n_data += len(pts)
-    lo_g = np.array([e[0] for e in Xp.edges])
-    widths = np.array([e[1] - e[0] for e in Xp.edges])
+    lo_g, widths = Xp.lattice()  # index arithmetic (a clipped grid's lattice, FP-5)
     shape = np.asarray(Xp.shape)
     enabled = np.all(np.isfinite(lo) & np.isfinite(hi) & (lo <= hi), axis=-1)
     enabled &= np.all(lo >= X.lo, axis=-1) & np.all(hi <= X.hi, axis=-1)
@@ -373,7 +372,9 @@ def _register(suffix, spec):
         description=f"as {PREFIX}.reach, bounds: {desc}",
         access="simulator",
         complexity=BD_COMPLEXITY,
-        version="2",  # 2: guarantee records from BoundEstimate.as_assumption (2026-12-08)
+        # 2: guarantee records from BoundEstimate.as_assumption
+        # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+        version="3",
     )
     def _method(view, ctx):
         return _run(est, cells, view, ctx)
