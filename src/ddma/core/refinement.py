@@ -552,6 +552,18 @@ class TrackingController:
 
     def __post_init__(self):
         self._pol, self.specification = _policy(self.controller)
+        if (
+            self.specification == "automaton"
+            and not getattr(self.interface, "inputs_follow_abstract_input", True)
+            and set(self.controller.input_labels) & set(self.controller.automaton.aps)
+        ):
+            # the letter reads input propositions at the abstract input, but this interface
+            # applies an input fixed by the abstract state: no exact input labels (R-0058,
+            # hypothesis of Lemma 0), so the automaton guarantee would not hold
+            raise ValueError(
+                "this interface fixes the concrete input by the abstract state, so input "
+                "propositions are not labelled exactly; state them as state propositions"
+            )
 
     def _candidates(self, states, prefer=None):
         """(q, m) for the given abstract states where the controller starts, best first."""

@@ -9,7 +9,14 @@ import numpy as np
 import pytest
 
 from ddma import generalized_buchi, reach_avoid, safety
-from ddma.core import BallWitness, Box, InputPoints, label_balls, tracking_controller
+from ddma.core import (
+    BallWitness,
+    Box,
+    InputPoints,
+    TrackingController,
+    label_balls,
+    tracking_controller,
+)
 from ddma.core.automata import read_hoa
 from ddma.core.relations import RelationError
 from ddma.methods.incremental_stability import build_symbolic_model, incremental_certificate
@@ -265,3 +272,23 @@ def test_lattice_reach_in_the_harness(method):
     assert r.metrics["winning_fraction"] > 0.5
     assert r.metrics["reach_violation_rate"] == 0.0 and r.refuted is None
     assert r.record is not None and r.record.full
+
+
+def test_input_propositions_refused_where_the_state_fixes_the_input():
+    """GPT10 dwell states apply the mode of the state, not the abstract input, so input
+    propositions have no exact labels (R-0058 review, finding 1)."""
+    from types import SimpleNamespace
+
+    from ddma.core import StateInputPoints
+    from ddma.synthesis.omega import OmegaController
+
+    oc = object.__new__(OmegaController)
+    oc.input_labels = {"go": np.array([True, False])}
+    oc.automaton = SimpleNamespace(aps=("go", "t"))
+    iface = StateInputPoints([[1.0], [2.0]], which=[0, 1], per_point=2)
+    with pytest.raises(ValueError, match="input propositions"):
+        TrackingController(None, None, iface, oc)
+    oc.automaton = SimpleNamespace(aps=("t",))  # no input proposition used: fine
+    TrackingController(None, None, iface, oc)
+    oc.automaton = SimpleNamespace(aps=("go", "t"))
+    TrackingController(None, None, InputPoints([[1.0], [2.0]]), oc)  # input named by p

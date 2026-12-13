@@ -823,8 +823,12 @@ class StateInputPoints:
     (:meth:`ddma.methods.switched_symbolic.SwitchedSymbolicModel.finite_transitions`): state
     :math:`(q, p, i)` flows with its mode :math:`p` and the abstract input is the mode of the
     next period. :meth:`concrete_inputs` returns the one-point
-    :class:`~ddma.core.FiniteSet`."""
+    :class:`~ddma.core.FiniteSet`. Since the applied input is not named by the abstract
+    input, input propositions of an automaton goal have no exact labels here
+    (``inputs_follow_abstract_input`` is False; :func:`ddma.core.tracking_controller`
+    refuses them)."""
 
+    inputs_follow_abstract_input = False
     points: Any
     which: Any
     per_point: int = 1
