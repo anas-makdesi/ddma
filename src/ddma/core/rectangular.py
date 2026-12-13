@@ -289,10 +289,11 @@ class ClippedGrid(RectangularPartition):
 
     This is the centred grid of [reissig2017feedback], Sec. IX-A (cell centres on both ends
     of every axis of the state set, so the lattice sticks out of it by half a cell) clipped
-    to the state set (final pass FP-5, finding F-63): the cells are a cover of the state set
-    by closed hyper-intervals, as Def. VIII.3 (i) of that source asks, and every bound a
-    method uses on a cell is then needed on the state set only (Thm. VIII.4: a growth bound
-    on the union of the cells). Cells on the faces are smaller than the others, with their
+    to the state set (final pass FP-5, finding F-63): the cells are the compact cells
+    :math:`\bar X_2` of Def. VIII.3 of that source (non-empty closed hyper-intervals covering
+    the state set), so a growth bound is needed on the state set only (Thm. VIII.4: a
+    growth bound on the union of the compact cells), and box images and data are taken
+    inside it. Cells on the faces are smaller than the others, with their
     own centres.
 
     :meth:`lattice` returns the uniform lattice, whose index arithmetic finds the same cells

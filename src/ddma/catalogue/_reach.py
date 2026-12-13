@@ -161,8 +161,8 @@ def reach_partition(X, cells, centred=False, clip=False):
 
 #: values of the budget option ``grid``: aligned cells tiling X; cell centres on the faces
 #: of X with the face cells cut to X (default for "centred" since final pass FP-5, F-63);
-#: the same lattice not cut, sticking out of X by half a cell (every bound a method uses
-#: must then hold there too)
+#: the same lattice not cut, sticking out of X by half a cell (a method's growth bound,
+#: box images and data must then hold there too)
 GRID_OPTIONS = ("aligned", "centred", "centred_unclipped")
 
 
@@ -179,8 +179,8 @@ def reach_grid(view, ctx):
     ``cells_per_axis`` (else budget cells), ``grid`` ("aligned" or "centred") and
     ``input_axes`` (else ``input_cells`` points per input axis, ends included; default 7):
     the same grid and input points for every method of the task. ``grid="centred"`` gives a
-    :class:`ddma.ClippedGrid` (the centred lattice cut to X: every bound is needed on X
-    only, final pass FP-5); ``"centred_unclipped"`` the lattice sticking out of X."""
+    :class:`ddma.ClippedGrid` (the centred lattice cut to X: growth bounds, box images and data
+    are taken on X only, final pass FP-5); ``"centred_unclipped"`` the lattice sticking out of X."""
     X, U = view.sets["X"], view.sets["U"]
     opts = ctx.budget.options
     cells = np.asarray(opts.get("cells_per_axis", [ctx.budget.cells] * view.n_x), int)

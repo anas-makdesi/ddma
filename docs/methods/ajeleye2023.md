@@ -55,7 +55,7 @@ removes admissible inputs, which keeps the relation a feedback refinement relati
 ([elementary]).
 
 **Centred grids cut to $X$ (final pass FP-5).** The source asks only for cells that cover
-$X$ (Sec. II-B: "a partition of $X$ into cells") and states Thm. 2 cell by cell (its data,
+$X$ (Sec. II-C: "a partition of $X$ into cells") and states Thm. 2 cell by cell (its data,
 sub-cells and bias belong to one cell). On the harness's centred grid
 ({class}`ddma.ClippedGrid`) the cells on the faces of $X$ are cut to $X$, so their data are
 drawn inside $X$ (before, half of a face cell lay outside $X$, where the simulator was

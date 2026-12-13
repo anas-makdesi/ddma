@@ -110,6 +110,13 @@ def test_build_abstraction_on_a_clipped_grid():
     assert np.allclose(cut.centre_successors[inner], full.centre_successors[inner])
     assert np.array_equal(cut.first[inner], full.first[inner])
     assert np.array_equal(cut.last[inner], full.last[inner])
+    # per-cell radii: row 0 is a whole lattice cell; the corner cell's radius is smaller
+    assert cut.radius_patterns is not None and full.radius_patterns is None
+    assert np.allclose(cut.radius_patterns[0], cut.radius)
+    assert np.all(cut.radius_patterns[cut.radius_pattern[0]] < cut.radius)
+    from ddma.methods.cell_shape import unclipped_successor_counts
+
+    assert np.all(unclipped_successor_counts(cut)[inner] == unclipped_successor_counts(full)[inner])
     # a face cell steps from its own centre, inside X
     lo, hi = cut.X.cell_boxes([0])
     assert np.allclose(cut.centre_successors[0, 1], ((lo + hi) / 2) @ A.T)

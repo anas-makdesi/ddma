@@ -316,6 +316,11 @@ class GridAbstraction:
     #: periodic axes (Thm. VIII.7 of the source; :func:`build_abstraction` ``periodic``)
     periodic = ()
     time = None
+    #: on a :class:`ddma.ClippedGrid` (:func:`build_abstraction` with ``clip=True``):
+    #: the growth radii (k, p, n) of the k distinct cell shapes (row 0: a whole lattice
+    #: cell, also :attr:`radius`) and the shape index (n_q,) of every cell; None otherwise
+    radius_patterns = None
+    radius_pattern = None
     #: the box on which pairs are enabled (an enabled reach box lies in it), a
     #: :class:`ddma.core.Box`; None: the partition's box
     domain = None
@@ -746,9 +751,9 @@ def grid_partition(X, cells, centred=False, clip=False):
     periodic angle whose cells cover exactly one period).
 
     ``clip=True`` cuts that grid to ``X`` (a :class:`ddma.ClippedGrid`: the cells on the
-    faces become the parts of the lattice cells inside ``X``), so that every bound a method
-    uses on a cell is needed on ``X`` only (final pass FP-5); without ``centred`` the grid
-    already tiles ``X`` and ``clip`` changes nothing."""
+    faces become the parts of the lattice cells inside ``X``), so that the growth bound,
+    box image or data a method uses on a cell are taken on ``X`` only (final pass FP-5);
+    without ``centred`` the grid already tiles ``X`` and ``clip`` changes nothing."""
     from .. import ClippedGrid, RectangularPartition
 
     cells = np.asarray(cells, int)
@@ -911,6 +916,8 @@ def build_abstraction(
         interface=CellInputs(Up),
     )
     out = GridAbstraction(Xp, Up, enabled, first, last, radius, succ, relation, assumption, how)
+    if pat is not None:  # per-cell radii of a clipped grid: radius_patterns[pattern[q], p]
+        out.radius_patterns, out.radius_pattern = radius_pat, pat
     # the enabling box X, within the partition (equal up to rounding of the grid edges)
     out.domain = _box(np.maximum(X_lo, Xp.lo), np.minimum(X_hi, Xp.hi))
     if per.any():

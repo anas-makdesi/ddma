@@ -89,7 +89,7 @@ points (budget options `cells_per_axis`, `grid`, `input_axes`), so that the runs
 in the method (a design of ddma for a fair head-to-head, no source). The option `grid` is
 `"aligned"` (default: cells tile $X$), `"centred"` (cell centres on both ends of every axis
 of $X$, as Reissig et al. 2017, Sec. IX-A, with the face cells cut to $X$,
-{class}`ddma.ClippedGrid`, so every method's bounds and data are needed on $X$ only; final
+{class}`ddma.ClippedGrid`, so every method's cells, growth bounds, box images and data are taken on $X$ only; final
 pass FP-5) or `"centred_unclipped"` (the same lattice sticking out of $X$ by half a cell,
 the grid before FP-5):
 

@@ -422,6 +422,7 @@ def build_symbolic_model(
         "disturbance term": False,
         "uncertified flow": not flow_certified,
         "uncertified beta": not beta_certified,
+        "cells cut to a box": clip_to is not None,
     }
     spacing = eta_v
     base = np.zeros(n) if lattice_origin is None else np.broadcast_to(

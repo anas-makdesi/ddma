@@ -52,25 +52,23 @@ Sec. IX-A); a pair is enabled only when its box (24) lies in $X$.
 
 **Centred grids cut to $X$ (`clip=True`, {class}`ddma.ClippedGrid`; final pass FP-5).** The
 grid of Sec. IX-A sticks out of $X$ by half a cell, so the growth bound must hold on that
-larger box (Thm. VIII.4 asks for a growth bound on the union of the cells), where an entry's
-bounds may not be stated. With `clip=True` each cell is intersected with $X$: the cells are
-still a cover of $X$ by non-empty closed hyper-intervals, which is all Def. VIII.3 (i) asks
-(the cells need not be equal), the cells on the faces of $X$ are smaller and have their own
-centre $c$ and half-width $r$ in (24), and the growth bound is then needed on $X$ only
-(Thm. VIII.4 with $ar X_2$ the cut cells). The lattice's index arithmetic still finds the
+larger box (Thm. VIII.4 asks for a growth bound on the union of the compact cells
+$\bar X_2$), where an entry's bounds may not be stated. With `clip=True` each cell is
+intersected with $X$: the compact cells $\bar X_2$ are the cut cells (non-empty closed
+hyper-intervals; Def. VIII.3 does not ask them to be equal), the cells on the faces of $X$
+have their own centre $c$ and half-width $r$ in (24), and the growth bound $\beta$ is then
+needed on $X$ only. As for the aligned grid, ddma disables a pair whose box leaves $X$
+instead of listing overflow cells (whose closed cells would touch $\partial X$ here):
+with the rest of the space $\mathbb{R}^n \setminus X$ as one overflow symbol from which
+nothing continues, Prop. VII.1 gives the feedback refinement relation directly, the
+argument of the proof of Thm. VIII.4 [elementary]. Bounds that $\beta$ is built from may
+still be needed beyond $X$: Thm. VIII.5 asks for derivative bounds on a convex set
+containing every solution from the cells over $[0, \tau]$, and solutions can leave $X$
+within a period. The lattice's index arithmetic still finds the
 successor cells: a box inside $X$ meets a cut cell exactly when it meets the lattice cell
 [elementary]. The comparison harness uses the cut grid for its option `grid="centred"` (the
 lattice not cut stays available as `"centred_unclipped"`); the reproduction of Sec. IX-A keeps
-the source's grid, on which the vehicle's growth bound holds everywhere. Def. VIII.3 (iii) would
-make the met overflow cells successors instead; disabling the pair only removes inputs,
-which keeps a feedback refinement relation (Def. V.2 via Prop. VII.1; footnote 2 of the
-source allows an empty transition set) [elementary], and the overflow cells stay implicit,
-as in SCOTS. Each state is related to the one cell that contains it
-(a sub-relation of $Q$, still a feedback refinement [elementary]). For
-$W = [w_{lo}, w_{hi}]$ not centred at 0, $f$ is shifted by the centre of $W$ and the
-centre successor uses that centre [elementary]; this needs the step function to add $w$ to
-the vector field as in (22) and to be the exact solution (or an integration error the
-growth bound absorbs; the guarantee does not cover integration error).
+the source's grid, on which the vehicle's growth bound holds everywhere.
 
 ## The growth bound of Thm. VIII.5
 

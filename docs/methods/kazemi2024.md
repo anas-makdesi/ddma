@@ -162,7 +162,9 @@ representative point $\hat x$ and its box $\Omega_{\eta_x}(\hat x)$ (sample spac
 $D = \Omega_{\eta_x}(\hat x) \times W$, margin (13) in that box's radii), and Alg. 1 splits the
 confidence evenly over the pairs; so applying Thm. 3 (and ddma's corrected margin, R-0028)
 to each cell with its own centre and radii covers cells of different sizes **[elementary]**. The abstraction's attribute `gamma` is the margin
-of a whole lattice cell, the largest one.
+of a whole lattice cell, the largest one. With `kind="paper"` the closed-form margin can be
+refused on a cut cell (its ball would exceed the cell's smallest width); the default
+`"corrected"` has no such limit.
 
 ## Guarantee type
 
