@@ -95,6 +95,10 @@ What ddma computes, and what is its own [elementary] step
   lattice points whose :math:`\\varepsilon`-ball lies in the safe box, refined to the
   concrete system through :math:`R_\\varepsilon` (static: any symbolic state related to
   :math:`x` gives the input) [elementary, from the alternating simulation].
+- Reach-avoid, generalized Büchi and automaton goals: :func:`ddma.core.tracking_controller`
+  on :meth:`SymbolicModel.relation` (witness: the balls, interface: ``inputs``), a
+  controller that tracks a related lattice point (theory register R-0057, R-0058;
+  ``new_unproven``).
 
 Status: ``published`` only in the source's setting (continuous time, bounds on all of
 :math:`\\mathbb R^n`, one vertex, i.e. an affine system: Thm. 11.12 / 11.14 literally, no
@@ -117,7 +121,7 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import Distance, Precision, Relation
+from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
 __all__ = [
     "IncrementalCertificate",
@@ -618,13 +622,18 @@ class SymbolicModel:
         ``distance="2"``); two-sided (a bisimulation) only when there is no
         disturbance, ``omega`` is set (constant inputs on an :math:`\\omega`-lattice of the
         input set, which the caller must ensure), the input gain is known and no transition
-        leaves the domain."""
+        leaves the domain. The witness is the ball
+        :math:`V(x, q) = \\|x - q\\|_P \\le \\underline\\alpha\\varepsilon` around each lattice
+        point (:class:`~ddma.core.BallWitness`) and the interface answers symbolic input ``p`` by
+        ``inputs[p]`` (:class:`~ddma.core.InputPoints`), as the model is built (F-67)."""
+        c = self.certificate
         return Relation(
             "alternating_simulation",
             left="abstract",
-            output_match=Distance(norm=self.certificate.distance),
+            output_match=Distance(norm=c.distance),
             precision=Precision(float(self.eps)),
-            witness=None,
+            witness=BallWitness(self.points, c.alpha_lo * self.eps, P=c.P),
+            interface=InputPoints(self.inputs),
             two_sided=bool(
                 self.omega > 0
                 and self.disturbance == 0

@@ -35,11 +35,13 @@ __all__ = [
     "Deviation",
     "AtStep",
     "InputPoints",
+    "StateInputPoints",
     "Witness",
     "FunctionalWitness",
     "Identity",
     "CellMembership",
     "BoxMembership",
+    "BallWitness",
     "ComposedWitness",
     "Interface",
     "SameInput",
@@ -556,6 +558,136 @@ class BoxMembership:
 
 
 @dataclass(frozen=True, eq=False)
+class BallWitness:
+    """:math:`R = \\{(x_c, x_a) : \\|x_c - c(x_a)\\|_{(x_a)} \\le r(x_a)\\}`: a concrete state
+    is related to an abstract state when it lies in a ball around the abstract state's centre.
+    The relation of the lattice models (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009,
+    Girard-Pola-Tabuada 2010; theory register R-0042, R-0043, R-0044), where the abstract
+    states are lattice points and the ball is a sublevel set of an incremental Lyapunov
+    function or of a weighted infinity norm.
+
+    ``centers`` (N, n): the lattice points in concrete coordinates. Abstract state ``s`` has
+    centre ``centers[s // per_point]`` and sub-index ``j = s % per_point`` (``per_point`` > 1
+    when the abstract state carries more than the point, e.g. the mode and dwell counter of
+    Girard-Pola-Tabuada 2010, Thm. 4.2); ``radius`` (per_point,) gives :math:`r` per sub-index
+    and ``which`` (per_point,) the index of its norm. ``norm``:
+
+    - ``"quadratic"``: :math:`\\|e\\| = \\sqrt{e^\\top P_k e}` with ``P`` (K, n, n);
+    - ``"inf"``: :math:`\\|e\\| = \\max_i |e_i| / s_{k,i}` with ``scale`` (K, n).
+
+    Besides :meth:`contains`, :meth:`related` lists every abstract state related to a concrete
+    state (a k-d tree over the centres, then the exact test), and :meth:`halfwidths` gives
+    the half-widths of the bounding box of each ball, from which
+    :func:`ddma.core.label_balls` makes conservative labels."""
+
+    centers: Any
+    radius: Any
+    norm: str = "quadratic"
+    P: Any = None
+    scale: Any = None
+    which: Any = None
+    per_point: int = 1
+    name: str = field(default="ball", init=False)
+
+    def __post_init__(self):
+        c = np.atleast_2d(np.asarray(self.centers, float))
+        n = c.shape[1]
+        k = int(self.per_point)
+        r = np.broadcast_to(np.asarray(self.radius, float), (k,)).copy()
+        w = np.zeros(k, np.int64) if self.which is None else np.asarray(self.which, np.int64)
+        if w.shape != (k,):
+            raise ValueError("which needs one entry per sub-index (per_point)")
+        if self.norm == "quadratic":
+            P = np.asarray(self.P, float)
+            P = P[None] if P.ndim == 2 else P
+            if P.shape[1:] != (n, n):
+                raise ValueError("P must be (K, n, n) for states of dimension n")
+            ev, V = np.linalg.eigh(P)
+            if np.any(ev <= 0):
+                raise ValueError("every P must be positive definite")
+            object.__setattr__(self, "P", P)
+            # P^(1/2), the Euclidean radius bound r / sqrt(lambda_min) and the bounding box
+            object.__setattr__(self, "_root", np.einsum("kij,kj,klj->kil", V, np.sqrt(ev), V))
+            object.__setattr__(self, "_euclid", r / np.sqrt(ev[w, 0]))
+            diag = np.einsum("kii->ki", np.linalg.inv(P))
+            object.__setattr__(self, "_half", r[:, None] * np.sqrt(diag[w]))
+        elif self.norm == "inf":
+            S = np.atleast_2d(
+                np.asarray(self.scale if self.scale is not None else np.ones(n), float)
+            )
+            if S.shape[1] != n or np.any(S <= 0):
+                raise ValueError("scale must be (K, n) with positive entries")
+            object.__setattr__(self, "scale", S)
+            object.__setattr__(self, "_half", r[:, None] * S[w])
+            object.__setattr__(self, "_euclid", np.linalg.norm(self._half, axis=1))
+        else:
+            raise ValueError("norm must be 'quadratic' or 'inf'")
+        object.__setattr__(self, "centers", c)
+        object.__setattr__(self, "radius", r)
+        object.__setattr__(self, "which", w)
+        object.__setattr__(self, "per_point", k)
+        object.__setattr__(self, "_tree", None)
+
+    @property
+    def n_states(self) -> int:
+        """Number of abstract states (centres times ``per_point``)."""
+        return len(self.centers) * self.per_point
+
+    def distance(self, x_c, states) -> np.ndarray:
+        """The ball's norm of :math:`x_c - c(s)` for each abstract state ``s`` of ``states``
+        (``x_c`` one state, or one row per state)."""
+        s = np.asarray(states, np.int64).reshape(-1)
+        x = np.asarray(x_c, float)
+        e = (x if x.ndim == 2 else x.reshape(1, -1)) - self.centers[s // self.per_point]
+        k = self.which[s % self.per_point]
+        if self.norm == "quadratic":
+            v = np.einsum("sij,sj->si", self._root[k], e)
+            return np.linalg.norm(v, axis=1)
+        return np.max(np.abs(e) / self.scale[k], axis=1)
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when ``x_c`` lies in the ball of the abstract state ``x_a`` (an index)."""
+        s = int(np.asarray(x_a).reshape(-1)[0])
+        if not 0 <= s < self.n_states:
+            return False
+        r = self.radius[s % self.per_point]
+        return bool(self.distance(x_c, [s])[0] <= r * (1 + 1e-12))
+
+    def related(self, x_c) -> np.ndarray:
+        """All abstract states related to the concrete state ``x_c``, as indices."""
+        from scipy.spatial import cKDTree
+
+        if self._tree is None:
+            object.__setattr__(self, "_tree", cKDTree(self.centers))
+        x = np.asarray(x_c, float).reshape(-1)
+        pts = np.asarray(self._tree.query_ball_point(x, float(self._euclid.max()) * (1 + 1e-9)))
+        if pts.size == 0:
+            return np.zeros(0, np.int64)
+        s = (pts[:, None] * self.per_point + np.arange(self.per_point)[None, :]).reshape(-1)
+        d = self.distance(x, s)
+        return np.sort(s[d <= self.radius[s % self.per_point] * (1 + 1e-12)])
+
+    def halfwidths(self, states=None) -> np.ndarray:
+        """Half-widths (len(states), n) of the bounding box of each ball (all states when
+        ``states`` is None): exact for both norms (quadratic: :math:`r\\sqrt{(P^{-1})_{ii}}`)."""
+        if states is None:
+            states = np.arange(self.n_states)
+        s = np.asarray(states, np.int64).reshape(-1)
+        return self._half[s % self.per_point]
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "witness",
+            "name": self.name,
+            "norm": self.norm,
+            "n_points": int(len(self.centers)),
+            "per_point": int(self.per_point),
+            "radius": [float(v) for v in self.radius],
+        }
+
+
+@dataclass(frozen=True, eq=False)
 class ComposedWitness:
     """:math:`R_2 \\circ R_1 = \\{(x_c, x_a) : \\exists x_m, (x_c, x_m) \\in R_1, (x_m, x_a)
     \\in R_2\\}` for two functional witnesses (``inner`` from concrete to middle, ``outer``
@@ -680,6 +812,41 @@ class InputPoints:
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
         return {"type": "interface", "name": self.name, "n_inputs": int(len(self.points))}
+
+
+@dataclass(frozen=True, eq=False)
+class StateInputPoints:
+    """The concrete input is fixed by the **abstract state**: at abstract state ``s`` every
+    abstract input is answered by row ``which[s % per_point]`` of ``points`` (k, m). The
+    abstract input then only chooses among abstract successors. Used for the dwell-counter
+    model of Girard-Pola-Tabuada 2010 (Thm. 4.2) as ddma numbers it
+    (:meth:`ddma.methods.switched_symbolic.SwitchedSymbolicModel.finite_transitions`): state
+    :math:`(q, p, i)` flows with its mode :math:`p` and the abstract input is the mode of the
+    next period. :meth:`concrete_inputs` returns the one-point
+    :class:`~ddma.core.FiniteSet`."""
+
+    points: Any
+    which: Any
+    per_point: int = 1
+    name: str = field(default="state_input_points", init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "points", np.atleast_2d(np.asarray(self.points, float)))
+        object.__setattr__(self, "which", np.asarray(self.which, np.int64).reshape(-1))
+        if self.which.shape != (int(self.per_point),):
+            raise ValueError("which needs one entry per sub-index (per_point)")
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """:math:`\\{u_{w(x_a)}\\}`, whatever ``u_a`` is."""
+        from .sets import FiniteSet
+
+        s = int(np.asarray(x_a).reshape(-1)[0])
+        return FiniteSet(self.points[self.which[s % self.per_point]][None, :])
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {"type": "interface", "name": self.name, "n_inputs": int(len(self.points)),
+                "per_point": int(self.per_point)}  # fmt: skip
 
 
 @dataclass(frozen=True)

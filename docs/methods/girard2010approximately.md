@@ -78,6 +78,37 @@ controllers were all `new_unproven`). Discrete time and interval Jacobian bounds
 `new_unproven` (R-0044 page lists the steps). The matrix exponential, the
 SDP and the rounding of the checks are not certified.
 
+## Reach and temporal-logic goals: controllers that track the lattice point
+
+Every goal that ddma solves on a finite model (safety, reach-avoid, generalized Büchi, any
+deterministic automaton through the product game) has a concrete controller here, made by
+{func}`ddma.core.tracking_controller`. It keeps a lattice point related to the measured
+state as memory (with the abstract controller's own memory), applies the input that answers
+the abstract controller's input there, and after each step moves the memory to a successor
+of that point that is related to the new state; one exists while the relation holds
+(the "feedback composition" of Tabuada 2009, Def. 11.9 and Prop. 11.10, which runs a copy of
+the abstraction; for one step with maximal runs, Calbert, Girard and Jungers 2026, Cor. 3.20,
+HTML numbering). The goal's sets are put on the lattice points through the relation's balls
+({func}`ddma.core.label_balls`: a point is inside a set only if its whole ball is, outside
+only if its ball misses it). The transfer with memory and stopping (reach-avoid stops at the
+target) is register result R-0057, Theorem 1; for automaton goals, whose memory reads the
+letter of the concrete state, R-0058 (new, unproven): status `new_unproven`, and the
+guarantee depends on the relation's. A static refinement (re-choosing any related point at
+each step, without memory) is not covered for these goals.
+
+The relation's witness is $V(x, q) \le \underline\alpha\varepsilon$ (common function) or $V_p(x, q) \le \delta_i$ for the state $(q, p, i)$ (dwell counter); the interface answers mode $p$ by `inputs[p]`, and with a dwell counter the state $(q, p, i)$ flows with its own mode $p$ whatever next mode the abstract input picks (`StateInputPoints`, F-67). With a common function, safety and reach-avoid also have the published static controllers of Girard 2012 above; the tracking controller adds generalized Büchi and automaton goals. With a dwell counter every controller stays `new_unproven` (next-mode labels, F-82). The norm is the source's: Euclidean (GPT10 Sec. 1, "its Euclidean norm"; checked 2026-12-13).
+
+```python
+import numpy as np
+from ddma import reach_avoid
+from ddma.core import Box, label_balls, tracking_controller
+
+lab = label_balls(model.relation().witness, {"t": target, "x": X})
+ctrl = reach_avoid(model, lab.mask("t"), ~lab.mask("x"))
+tr = tracking_controller(model, ctrl)
+states, inputs, memories = tr.closed_loop(x0, simulator, 100)
+```
+
 ## Complexity
 
 One flow evaluation per lattice point and mode; the safety fixed point is linear in the
@@ -143,11 +174,9 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 
 ## Open
 
-- Temporal-logic goals on the switched model. The model offers the shared finite contract
-  (`SwitchedSymbolicModel.finite_transitions()`), so `ddma.generalized_buchi` and
-  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) run on it
-  at the symbolic level, but no published static refinement of such controllers was found
-  (safety and reach-avoid are refined, `girard2012controller`).
+- Temporal-logic goals: done with controllers that track the lattice point (R-0058, new,
+  unproven, review pending); no published static refinement of such controllers was found
+  (safety and reach-avoid are refined statically, `girard2012controller`).
 - Nonlinear modes in the harness (needs per-mode Jacobian knowledge); state-dependent or SOS
   metrics.
 - The source's conclusion: the dwell time as part of the specification instead of the model

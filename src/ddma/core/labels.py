@@ -36,7 +36,7 @@ from .capability import register_capability
 from .ltl import Formula
 from .sets import Box, EmptySet, FiniteSet, UnionSet
 
-__all__ = ["BoxTests", "CellLabels", "box_tests", "label_cells"]
+__all__ = ["BoxTests", "CellLabels", "box_tests", "label_balls", "label_cells"]
 
 
 @register_capability
@@ -238,4 +238,36 @@ def label_cells(partition, propositions: Mapping[str, Any], names=None) -> CellL
             i, m = tests(propositions[n])
         inside[:, j] = i
         outside[:, j] = ~m
+    return CellLabels(names, inside, outside)
+
+
+def label_balls(witness, propositions: Mapping[str, Any], names=None) -> CellLabels:
+    """Conservative labels of the abstract states of a ball relation
+    (:class:`~ddma.core.BallWitness`) by the named sets ``propositions`` (name -> set).
+
+    Literal ``"a"`` holds on an abstract state only if every concrete state related to it
+    lies in the set of ``a``, literal ``"!a"`` only if none does. Both are tested on the
+    bounding box of the state's ball (:meth:`~ddma.core.BallWitness.halfwidths`), which
+    contains every related concrete state, so the labels are conservative in the sense of
+    the module docstring (and of theory register R-0058, Remark 1). This is how a
+    specification is put on a lattice model of Pola-Girard-Tabuada 2008, Pola-Tabuada 2009
+    or Girard-Pola-Tabuada 2010: :math:`\\varepsilon`-contraction of the sets, as in
+    `girard2012controller` Def. 3.4 for the Euclidean ball. ``names`` as in
+    :func:`label_cells`.
+    """
+    names = tuple(propositions) if names is None else tuple(names)
+    missing = [n for n in names if n not in propositions]
+    if missing:
+        raise KeyError(f"no set for the propositions {missing}")
+    k = int(witness.per_point)
+    n_states = int(witness.n_states)
+    inside = np.zeros((n_states, len(names)), dtype=bool)
+    outside = np.zeros_like(inside)
+    for j in range(k):  # one sub-index at a time: N boxes, not N * per_point
+        h = witness.halfwidths([j])[0]
+        lo, hi = witness.centers - h, witness.centers + h
+        for col, n in enumerate(names):
+            i, m = box_tests(propositions[n], lo, hi)
+            inside[j::k, col] = i
+            outside[j::k, col] = ~m
     return CellLabels(names, inside, outside)

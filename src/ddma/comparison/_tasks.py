@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from ..catalogue import AnyOf, MemoryController
 from ..core import Box, is_discrete_time, is_static_map
 from ._core import (
     POINTWISE,
@@ -856,11 +857,29 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
     hold = getattr(res, "hold_input", None)
     held = np.zeros((k, s.n_u))
     left = np.zeros(k, int)
+    # controllers with memory (e.g. :class:`ddma.core.TrackingController`, which tracks an
+    # abstract state): ``res.start(x) -> memory``, ``res.choose(x, memory) -> (u, a)``,
+    # ``res.update(memory, a, x, x_next) -> memory`` (RelationError: the run fails)
+    tracking = all(hasattr(res, a) for a in ("start", "choose", "update")) and hold is None
+    memory: list = [None] * k
+    picked: list = [None] * k
+    if tracking:
+        for i in np.flatnonzero(active):
+            memory[i] = res.start(x[i])
     for t in range(1, horizon + 1):
         idx = np.flatnonzero(active)
         if idx.size == 0:
             break
-        if hold is None:
+        if tracking:
+            us = np.zeros((idx.size, s.n_u))
+            ok = np.ones(idx.size, bool)
+            for j, i in enumerate(idx):
+                u, a = res.choose(x[i], memory[i])
+                if u is None or not U.contains(np.asarray(u, float).reshape(-1)):
+                    ok[j] = False
+                else:
+                    us[j], picked[i] = np.asarray(u, float).reshape(-1), a
+        elif hold is None:
             us, ok = certified_inputs(res, x[idx], U, s.n_u)
         else:
             us = np.zeros((idx.size, s.n_u))
@@ -886,6 +905,14 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
         else:
             w = V[rng.integers(len(V), size=idx.size)]
         nxt = s.step(x[idx], us, w)
+        if tracking:
+            from ..core.relations import RelationError
+
+            for j, i in enumerate(idx):
+                try:
+                    memory[i] = res.update(memory[i], picked[i], x[i], nxt[j])
+                except RelationError:
+                    memory[i] = None  # the relation broke: no input next step, the run fails
         x[idx] = nxt
         bad = ~np.asarray(X.contains(nxt), bool)
         if avoid is not None:
@@ -905,21 +932,23 @@ def evaluate_reach_avoid(
 
     Uses ``outcome.result.contains(x)`` (rows: the states from which the result claims the
     target is reached) and ``outcome.result.safe_input(x)`` (one state, returns an input or
-    ``None``); a result with ``hold_input(x) -> (u, n)`` (a sample-and-hold controller,
-    e.g. :class:`ddma.methods.multilayer.MultiLayerController`) has its input held for ``n`` steps
-    instead. ``winning_fraction`` is estimated with ``n_test`` uniform points of X outside
-    the avoid set; ``initial_states_won`` is the fraction of the source's initial states in
-    the set (only when the source states an initial set: ``setup["X0_source"]``, finite
-    ``sets["X0"]``). The closed-loop check then starts from up to ``n_check`` states of the
-    set (the initial states in it first, then test points) and applies the certified input until
-    the target is reached, with a disturbance drawn at each step from the benchmark's noise
-    (``reach_violation_rate``) or a random vertex of W (``reach_violation_rate_vertices``,
-    when W has vertices). A run fails when it starts in or hits the avoid set, leaves X,
-    gets no admissible input, or has not reached the target after ``horizon`` steps (a
-    sound controller that needs longer is counted as failing: choose ``horizon`` above
-    its worst case). States are
-    checked at the sampling instants only: a continuous-time trajectory between two
-    instants is not checked (as in the sources' sampled-system specifications).
+    ``None``); a result with ``hold_input(x) -> (u, n)`` (a sample-and-hold controller, e.g.
+    :class:`ddma.methods.multilayer.MultiLayerController`) has its input held for ``n`` steps
+    instead, and a controller with memory (``start``, ``choose``, ``update``, e.g.
+    :class:`ddma.core.TrackingController`) keeps one memory per run (a run whose memory cannot
+    be updated, a broken relation, fails). ``winning_fraction`` is estimated with ``n_test``
+    uniform points of X outside the avoid set; ``initial_states_won`` is the fraction of the
+    source's initial states in the set (only when the source states an initial set:
+    ``setup["X0_source"]``, finite ``sets["X0"]``). The closed-loop check then starts from up to
+    ``n_check`` states of the set (the initial states in it first, then test points) and applies
+    the certified input until the target is reached, with a disturbance drawn at each step from
+    the benchmark's noise (``reach_violation_rate``) or a random vertex of W
+    (``reach_violation_rate_vertices``, when W has vertices). A run fails when it starts in or
+    hits the avoid set, leaves X, gets no admissible input, or has not reached the target after
+    ``horizon`` steps (a sound controller that needs longer is counted as failing: choose
+    ``horizon`` above its worst case). States are checked at the sampling instants only: a
+    continuous-time trajectory between two instants is not checked (as in the sources'
+    sampled-system specifications).
 
     ``n_check`` and ``horizon`` default to ``budget.options["n_check_reach"]`` (300) and
     ``budget.options["horizon"]`` (1,000). A design of ddma (new, no source); the metric
@@ -988,7 +1017,7 @@ register_task(
             "steps_to_target",
         ),
         applies=_reach_applies,
-        capabilities=(Membership, StaticController),
+        capabilities=(Membership, AnyOf(StaticController, MemoryController)),
         vacuous=_reach_vacuous,
         refuted=_reach_refuted,
     )

@@ -87,7 +87,7 @@ from .guarantees import (
     ValueBounds,
 )
 from .interconnection import LinearCoupling, Network, interconnect
-from .labels import BoxTests, CellLabels, box_tests, label_cells
+from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
 from .metrics import (
@@ -109,10 +109,18 @@ from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_over
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .products import ProductSet, product
-from .refinement import AbstractController, RefinedController, refinable_kinds, refine
+from .refinement import (
+    AbstractController,
+    RefinedController,
+    TrackingController,
+    refinable_kinds,
+    refine,
+    tracking_controller,
+)
 from .relations import (
     CHAIN_REQUIREMENTS,
     AtStep,
+    BallWitness,
     BoxMembership,
     CellInputs,
     CellMembership,
@@ -136,6 +144,7 @@ from .relations import (
     RelationError,
     RelationKind,
     SameInput,
+    StateInputPoints,
     Witness,
     chain_rule,
     chain_rules,
@@ -249,6 +258,7 @@ __all__ = [
     "Formula",
     "TemporalSpecification",
     "box_tests",
+    "label_balls",
     "label_cells",
     "parse_ltl",
     "read_hoa",
@@ -258,6 +268,7 @@ __all__ = [
     "BoxBounded",
     "BoxCells",
     "BoxDynamics",
+    "BallWitness",
     "BoxMembership",
     "BoxSubsets",
     "CellInputs",
@@ -346,6 +357,7 @@ __all__ = [
     "Precision",
     "ReachSetInclusion",
     "RefinedController",
+    "TrackingController",
     "Relation",
     "RelationError",
     "RelationHolds",
@@ -360,6 +372,7 @@ __all__ = [
     "RelationKind",
     "SameInput",
     "InputPoints",
+    "StateInputPoints",
     "Sampleable",
     "SetValuedMap",
     "UnknownMap",
@@ -410,6 +423,7 @@ __all__ = [
     "is_static_map",
     "refinable_kinds",
     "refine",
+    "tracking_controller",
     "rk4_step",
     "register_relation_kind",
     "register_transfer",

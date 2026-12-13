@@ -722,6 +722,7 @@ Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
    :no-members:
 
 .. autofunction:: ddma.core.label_cells
+.. autofunction:: ddma.core.label_balls
 .. autoclass:: ddma.core.CellLabels
    :members:
 .. autoclass:: ddma.core.BoxTests
@@ -952,9 +953,12 @@ Systems with a step counter:
 .. autofunction:: ddma.core.with_step_counter
 .. autoclass:: ddma.core.Identity
 .. autoclass:: ddma.core.CellMembership
+.. autoclass:: ddma.core.BallWitness
+   :members: related, distance, halfwidths, contains
 .. autoclass:: ddma.core.ComposedWitness
 .. autoclass:: ddma.core.SameInput
 .. autoclass:: ddma.core.CellInputs
+.. autoclass:: ddma.core.StateInputPoints
 .. autoclass:: ddma.core.ComposedInterface
 .. autoclass:: ddma.core.RelationKind
 .. autofunction:: ddma.core.relation_kind
@@ -1000,6 +1004,9 @@ Controller refinement and the relation falsifier (M1.1b):
 .. autoclass:: ddma.core.AbstractController
 .. autoclass:: ddma.core.RefinedController
    :members: relation, abstract_state, start, answers, choose, update, closed_loop
+.. autofunction:: ddma.core.tracking_controller
+.. autoclass:: ddma.core.TrackingController
+   :members: start, contains, choose, update, closed_loop
 .. autofunction:: ddma.core.check_relation
 .. autoclass:: ddma.core.falsify.Game
    :members: relation, functional, related, related_next, violate
@@ -1136,6 +1143,8 @@ Capabilities of a result (optional protocols):
 .. autoclass:: ddma.catalogue.Membership
 .. autoclass:: ddma.catalogue.StaticController
 .. autoclass:: ddma.catalogue.BatchController
+.. autoclass:: ddma.catalogue.MemoryController
+.. autoclass:: ddma.catalogue.AnyOf
 .. autoclass:: ddma.catalogue.ValueSet
 .. autoclass:: ddma.catalogue.ControllerProvider
 

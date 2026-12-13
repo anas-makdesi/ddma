@@ -417,3 +417,276 @@ def _refine_alternating(controller, abstraction: Abstraction) -> RefinedControll
             results=("R-0004",),
         )
     return RefinedController(ctrl, abstraction, static, g)
+
+
+# ----------------------------------------------------------------------------- tracking
+
+
+class _Memoryless:
+    """Policy of a memoryless abstract controller (allowed inputs per abstract state); a
+    reach-avoid controller (``value``) prefers related states with fewer steps to go."""
+
+    def __init__(self, ctrl):
+        self.ctrl = ctrl
+        dom = getattr(ctrl, "domain", None)
+        self.domain = None if dom is None else np.asarray(dom, bool).reshape(-1)
+        val = getattr(ctrl, "value", None)
+        self.value = None if val is None else np.asarray(val, float).reshape(-1)
+
+    def start(self, q):
+        if self.domain is not None and not self.domain[q]:
+            return _NO
+        return None
+
+    def inputs(self, q, m):
+        if self.domain is not None and not self.domain[q]:
+            return np.zeros(0, np.int64)
+        return np.asarray(self.ctrl.allowed_inputs(int(q)), np.int64).reshape(-1)
+
+    def rank(self, q, m):
+        return 0.0 if self.value is None else float(self.value[q])
+
+    def next(self, m, q, p, x_c, q_next):
+        return None
+
+
+class _Buchi:
+    """Policy of a :class:`ddma.GeneralizedBuchiController` (memory: next target index)."""
+
+    def __init__(self, ctrl):
+        self.ctrl = ctrl
+
+    def start(self, q):
+        return 0 if self.ctrl.domain[q] else _NO
+
+    def inputs(self, q, m):
+        return np.asarray(self.ctrl.step(q, m)[0], np.int64)
+
+    def rank(self, q, m):
+        ctrl = self.ctrl
+        if ctrl.goal[m, q]:
+            return 0.0
+        v = getattr(ctrl.reach[m], "value", None)
+        return 0.0 if v is None else float(v[q])
+
+    def next(self, m, q, p, x_c, q_next):
+        return self.ctrl.step(q, m)[1]
+
+
+class _Omega:
+    """Policy of a :class:`ddma.synthesis.omega.OmegaController` (memory: automaton state,
+    updated with the letter of the concrete state, theory register R-0058, Theorem 1)."""
+
+    def __init__(self, ctrl):
+        self.ctrl = ctrl
+
+    def start(self, q):
+        s0 = self.ctrl.initial_state
+        return s0 if self.ctrl.winning[q, s0] else _NO
+
+    def inputs(self, q, m):
+        p = int(self.ctrl.input[q, m])
+        return np.array([p] if p >= 0 and self.ctrl.winning[q, m] else [], np.int64)
+
+    def rank(self, q, m):
+        return 0.0
+
+    def next(self, m, q, p, x_c, q_next):
+        return self.ctrl.next_memory(m, x_c, p)
+
+
+_NO = object()
+
+
+def _policy(controller):
+    from ..synthesis.controllers import GeneralizedBuchiController
+    from ..synthesis.omega import OmegaController
+
+    if isinstance(controller, OmegaController):
+        return _Omega(controller), "automaton"
+    if isinstance(controller, GeneralizedBuchiController):
+        return _Buchi(controller), "generalized_buchi"
+    if not isinstance(controller, AbstractController):
+        raise TypeError(
+            "the controller must be a ddma.Controller, a GeneralizedBuchiController, an "
+            "OmegaController or provide allowed_inputs(x_a)"
+        )
+    spec = "reach_avoid" if getattr(controller, "value", None) is not None else "safety"
+    return _Memoryless(controller), spec
+
+
+@dataclass(eq=False)
+class TrackingController:
+    """A controller for the concrete system that **tracks an abstract state**: the refined
+    controller :math:`S_{cont} \\times_{\\mathcal F} S_{abs}` of an alternating simulation
+    with the abstraction on the left (Tabuada 2009, Sec. 8.2 and, approximate, Def. 11.9,
+    Prop. 11.10; with memory and stopping: theory register R-0057, Theorem 1; for automaton
+    goals whose memory reads the concrete state: R-0058, Theorem 1).
+
+    ``transitions``: the abstract system as a finite contract
+    (:class:`~ddma.core.FiniteTransitions`); ``witness``: the relation, with
+    ``contains(x_c, q)`` and ``related(x_c)`` (all related abstract states, e.g.
+    :class:`~ddma.core.BallWitness`); ``interface``: ``concrete_inputs(x_c, q, p)`` (e.g.
+    :class:`~ddma.core.InputPoints`); ``controller``: an abstract controller, a
+    :class:`ddma.Controller` (safety, reach-avoid), a
+    :class:`ddma.GeneralizedBuchiController` or an
+    :class:`ddma.synthesis.omega.OmegaController`; ``guarantee``: what it is worth
+    (see :func:`tracking_controller`).
+
+    Memory is a pair ``(q, m)``: the tracked abstract state and the abstract controller's
+    memory. :meth:`start` picks a related abstract state where the controller starts (the
+    one with the fewest steps to go for reach-type controllers); :meth:`choose` applies the
+    interface to an allowed abstract input; :meth:`update` moves the memory to an abstract
+    successor related to the measured state (one exists when the relation holds, condition
+    (M) of R-0057; otherwise :class:`~ddma.core.RelationError`). The controller stops
+    (``choose`` returns ``(None, None)``) where the abstract controller stops, e.g. at the
+    target of a reach-avoid controller.
+    """
+
+    transitions: Any
+    witness: Any
+    interface: Any
+    controller: Any
+    guarantee: Any = None
+    initial: Any = None
+
+    def __post_init__(self):
+        self._pol, self.specification = _policy(self.controller)
+
+    def _candidates(self, states, prefer=None):
+        """(q, m) for the given abstract states where the controller starts, best first."""
+        out = []
+        for q in np.asarray(states, np.int64).reshape(-1):
+            if self.initial is not None and not self.initial[q]:
+                continue
+            m = self._pol.start(int(q)) if prefer is None else prefer
+            if m is _NO:
+                continue
+            out.append((self._pol.rank(int(q), m), int(q), m))
+        out.sort(key=lambda t: t[0])
+        return [(q, m) for _, q, m in out]
+
+    def start(self, x_c):
+        """First memory ``(q, m)`` at the concrete state ``x_c`` (None if no related
+        abstract state is one where the controller starts)."""
+        c = self._candidates(self.witness.related(x_c))
+        return c[0] if c else None
+
+    def contains(self, x) -> np.ndarray:
+        """Whether the controller starts at each row of ``x`` (its domain)."""
+        x = np.atleast_2d(np.asarray(x, float))
+        return np.array([self.start(r) is not None for r in x], bool)
+
+    def choose(self, x_c, memory, pick: str = "center", rng=None):
+        """``(u_c, p)``: a concrete input and the abstract input it answers, ``(None,
+        None)`` where the abstract controller stops or ``memory`` is None."""
+        if memory is None:
+            return None, None
+        q, m = memory
+        ps = self._pol.inputs(q, m)
+        T = self.transitions
+        ps = [int(p) for p in ps if T.enabled_mask[q, p]]
+        if not ps:
+            return None, None
+        if pick == "random":
+            rng = np.random.default_rng() if rng is None else rng
+            p = ps[int(rng.integers(len(ps)))]
+        else:
+            p = ps[0]
+        answer = self.interface.concrete_inputs(x_c, q, p)
+        return np.asarray(_pick_point(answer, pick, rng), float).reshape(-1), p
+
+    def update(self, memory, p, x_c, x_c_next):
+        """Next memory after the concrete successor ``x_c_next`` is measured."""
+        q, m = memory
+        m2 = self._pol.next(m, q, p, x_c, None)
+        succ = np.asarray(self.transitions.successors(q, p), np.int64)
+        succ = succ[succ >= 0]
+        rel = [s for s in succ if self.witness.contains(x_c_next, s)]
+        if not rel:
+            raise RelationError(
+                "no abstract successor is related to the measured concrete state: the "
+                "relation does not hold here (a counterexample to condition (M))"
+            )
+        best = min(rel, key=lambda s: self._pol.rank(int(s), m2))
+        return int(best), m2
+
+    def closed_loop(self, x0, simulator: Callable, steps: int, pick: str = "center", rng=None):
+        """Run the concrete closed loop from ``x0`` for at most ``steps`` steps (stops where
+        the controller stops). ``simulator(x_c, u_c, rng)`` returns one successor. Returns
+        ``(states, inputs, memories)``."""
+        rng = np.random.default_rng() if rng is None else rng
+        x = np.asarray(x0, float).reshape(-1)
+        xs, us, ms = [x], [], []
+        mem = self.start(x)
+        for _ in range(int(steps)):
+            u, p = self.choose(x, mem, pick, rng)
+            if u is None:
+                break
+            ms.append(mem)
+            x_next = np.asarray(simulator(x, u, rng), float).reshape(-1)
+            mem = self.update(mem, p, x, x_next)
+            xs.append(x_next)
+            us.append(u)
+            x = x_next
+        return np.array(xs), np.array(us), ms
+
+
+def tracking_controller(model, controller, *, sets=None) -> TrackingController:
+    """The :class:`TrackingController` of a lattice model (or any finite model whose
+    :meth:`relation` has a witness with ``related`` and an interface) for an abstract
+    ``controller`` synthesised on ``model.finite_transitions()``.
+
+    Its guarantee claims :class:`~ddma.core.SpecificationSatisfied` for the specification
+    the controller was made for ("safety", "reach_avoid", "generalized_buchi" or
+    "automaton"), from every concrete state where :meth:`TrackingController.start` finds a
+    related winning abstract state, **provided** the specification's sets were put on the
+    model conservatively for the related sets (:func:`ddma.core.label_balls`, or the
+    model's own contraction of boxes by its balls); ``sets`` (optional, name -> set) is
+    recorded in the guarantee's note. Status ``new_unproven`` (theory register R-0058, with
+    R-0057 for the published one-step core: Tabuada 2009, Prop. 11.10; Calbert, Girard and
+    Jungers 2026, Cor. 3.20), and it depends on the model's relation guarantee.
+    """
+    from .finite import as_finite
+    from .guarantees import Assumption, SpecificationSatisfied
+
+    rel = model.relation()
+    if rel.witness is None or not hasattr(rel.witness, "related") or rel.interface is None:
+        raise ValueError("the model's relation needs a witness with related() and an interface")
+    T = as_finite(model)
+    ctrl = TrackingController(T, rel.witness, rel.interface, controller)
+    spec = ctrl.specification
+    thm = "Theorem 1" if spec == "automaton" else "Corollary 2"
+    note = (
+        "controller that tracks a related abstract state (memory: abstract state and the "
+        "abstract controller's memory) through the model's alternating simulation; the "
+        f"specification holds when its sets were labelled conservatively on the related sets "
+        f"(R-0058 {thm}; R-0057 Thm. 1)"
+    )
+    if sets:
+        note += "; sets: " + ", ".join(sorted(sets))
+    g = Guarantee(
+        SpecificationSatisfied(spec),
+        assumptions=(
+            Assumption(
+                "conservative_labels",
+                "the specification's sets were put on the abstract states through the related "
+                "sets (bounding boxes of the balls, ddma.core.label_balls)",
+            ),
+            Assumption(
+                "relation_tests",
+                "membership in the relation is tested in floating point",
+                certified=False,
+            ),
+        ),
+        sources=(
+            Citation(TABUADA, "Def. 11.9, Prop. 11.10, Sec. 8.2"),
+            Citation("calbert2026characterizing", "Cor. 3.20 (HTML numbering)"),
+        ),
+        depends_on=(model.guarantee,),
+        results=("R-0057", "R-0058"),
+        status="new_unproven",
+        note=note,
+    )
+    ctrl.guarantee = g
+    return ctrl

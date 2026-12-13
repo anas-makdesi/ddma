@@ -75,7 +75,38 @@ Discrete time, a scale $s \ne 1$, and every controller: `new_unproven` (R-0043 p
 the steps). The matrix exponential, the LPs and the rounding of the checks are not certified.
 Static refinement of reach-avoid or temporal-logic controllers: no published theorem fits
 this relation (labels not matched; see [girard2012controller](girard2012controller.md),
-"Where it does not apply"), so only safety is refined.
+"Where it does not apply"); these goals get controllers with memory instead (next section).
+
+## Reach and temporal-logic goals: controllers that track the lattice point
+
+Every goal that ddma solves on a finite model (safety, reach-avoid, generalized Büchi, any
+deterministic automaton through the product game) has a concrete controller here, made by
+{func}`ddma.core.tracking_controller`. It keeps a lattice point related to the measured
+state as memory (with the abstract controller's own memory), applies the input that answers
+the abstract controller's input there, and after each step moves the memory to a successor
+of that point that is related to the new state; one exists while the relation holds
+(the "feedback composition" of Tabuada 2009, Def. 11.9 and Prop. 11.10, which runs a copy of
+the abstraction; for one step with maximal runs, Calbert, Girard and Jungers 2026, Cor. 3.20,
+HTML numbering). The goal's sets are put on the lattice points through the relation's balls
+({func}`ddma.core.label_balls`: a point is inside a set only if its whole ball is, outside
+only if its ball misses it). The transfer with memory and stopping (reach-avoid stops at the
+target) is register result R-0057, Theorem 1; for automaton goals, whose memory reads the
+letter of the concrete state, R-0058 (new, unproven): status `new_unproven`, and the
+guarantee depends on the relation's. A static refinement (re-choosing any related point at
+each step, without memory) is not covered for these goals.
+
+The relation's witness is the box $\|S^{-1}x - q\|_\infty \le \varepsilon$ and its interface answers control label $a$ by the input that reaches its nearest point, `inputs[a, 0]` (ddma's choice, F-67; with several input pieces there is no interface). The successor that the memory moves to is chosen among the disturbance labels' candidates. Comparison method `ddma.linear_symbolic.reach` (task `reach_avoid`; no shipped reach-avoid entry is a stable discrete-time linear system with at most 4 states yet, so only a test entry runs it).
+
+```python
+import numpy as np
+from ddma import reach_avoid
+from ddma.core import Box, label_balls, tracking_controller
+
+lab = label_balls(model.relation().witness, {"t": target, "x": X})
+ctrl = reach_avoid(model, lab.mask("t"), ~lab.mask("x"))
+tr = tracking_controller(model, ctrl)
+states, inputs, memories = tr.closed_loop(x0, simulator, 100)
+```
 
 ## Complexity
 
@@ -130,13 +161,9 @@ models above.
 
 ## Open
 
-- Other goals on the lattice model. The model offers the shared finite contract
-  (`LinearSymbolicModel.finite_transitions()`: successors are the union over disturbance
-  labels), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
-  run on it at the symbolic level. A refined
-  concrete controller with a guarantee exists only for safety and the one-step problem; the
-  transfer of other goals is still to be written and sourced.
+- Other goals: done with controllers that track the lattice point (R-0058, new, unproven,
+  review pending); a static refinement for them remains open (F-83). A shared reach-avoid
+  benchmark on which this method applies.
 - The nonlinear construction (Thm. 4.7, $\delta$-GAS with disturbances): labels need
   reachable-set approximations of nonlinear systems; a constructive route would combine
   #19's certificate with growth bounds or reach tools.

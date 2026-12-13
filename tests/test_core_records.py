@@ -476,6 +476,10 @@ def test_every_builtin_method_runs_somewhere():
     # no shipped entry is a switched system with a reach-avoid specification yet;
     # tests/test_switched_symbolic.py runs it on a test entry
     expected_min["ddma.switched_symbolic.reach"] = 0
+    # no shipped reach-avoid entry is incrementally stable or a discrete-time linear system;
+    # tests/test_tracking_controllers.py runs them on a test entry
+    expected_min["ddma.incremental_stability.reach"] = 0
+    expected_min["ddma.linear_symbolic.reach"] = 0
     for name, n in applicable.items():
         assert n >= expected_min[name], f"{name} applies to no benchmark"
 
