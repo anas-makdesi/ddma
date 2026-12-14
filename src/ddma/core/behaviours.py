@@ -12,8 +12,9 @@ sequences :math:`H(x_0) H(x_1) \\dots` of its runs from initial states: the fini
 Girard and Pappas 2007 (TAC), Sec. 4.1: the largest output distance at the same instants,
 :math:`d(y, y') = \\sup_k \\rho(y_k, y'_k)` (:func:`signal_distance`; their distance
 :math:`d_E` defined before Prop. 4.3; their directed language metric, Def. 4.4, is the least
-:math:`\\varepsilon` for which the approximate inclusion holds). Timing mismatches (two signals that agree up to a small shift in
-time) are not measured here: they belong to the durations thread (CR-7).
+:math:`\\varepsilon` for which the approximate inclusion holds). Timing mismatches (two
+signals that agree up to a small shift in time) are not measured here: they belong to the
+durations thread (CR-7).
 
 What this module decides and builds:
 
@@ -666,10 +667,10 @@ def history_abstraction(
       is read as a run from an initial state, so its first outputs give the start-up
       strings; with ``from_start=False`` the signals are read as pieces of runs of a
       time-invariant system (any state may start a run, Moor and Raisch, Def. 7), so every
-      observed string of at most :math:`l + 1` outputs is also a start-up string. The result then has no guarantee for
-      signals not observed (``abstraction`` is None): data-driven versions with a
-      confidence level (Coppola, Peruffo and Mazo 2023; Banse et al. 2025) are not built
-      here.
+      observed string of at most :math:`l + 1` outputs is also a start-up string. The
+      result then has no guarantee for signals not observed (``abstraction`` is None):
+      data-driven versions with a confidence level (Coppola, Peruffo and Mazo 2023;
+      Banse et al. 2025) are not built here.
 
     ``output_space``: the output set of the abstraction; by default the source's output
     set for a finite system (so behaviours compare in one common output set) and the

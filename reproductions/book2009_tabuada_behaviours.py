@@ -6,7 +6,8 @@ Chapters 1 and 4, recomputed with ``ddma.core.behaviour_inclusion`` (core change
    inclusions. Example 4.10 shows that S_a is not simulated by S_b (after "swipe", S_b
    commits to one of two "ding" states, each with one move); the script recomputes this
    through the largest simulation relation (Def. 4.7, greatest fixed point [elementary]) and
-   adds that S_b is simulated by S_a (not stated in the book). A model S_c that forgets one move gives a shortest counterexample.
+   adds that S_b is simulated by S_a (not stated in the book). A model S_c that
+   forgets one move gives a shortest counterexample.
 
 2. **Fig. 1.2 (a blocking system with a non-empty infinite behaviour).** The book states that
    "aaaaa..." belongs to B^omega(S) although S blocks at x_1. ddma finds x_1 dead (no
