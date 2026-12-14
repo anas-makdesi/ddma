@@ -20,7 +20,7 @@ groups), from which ddma's solver is adapted; there the facts are stated on exec
 the abstraction. ddma's facts take a *set* :math:`V` of inputs (one fact for a set is stronger than
 one per input: switching among the inputs of :math:`V` is also excluded), and they are
 statements about the concrete system that transfer to the abstraction through the
-quantizer; both are ddma's and new: R-0061 (new, unproven).
+quantizer; both are ddma's and new: R-0061 (new, reviewed).
 
 Where a fact comes from (decided by Anas, 2026-12-14: both):
 
@@ -124,6 +124,11 @@ def _cells(abstraction):
         raise TypeError("progress facts from cells need state and input partitions with boxes")
     if getattr(abstraction, "frame", None) is not None:
         raise TypeError("cells in a coordinate frame: give the boxes in the system's coordinates")
+    if getattr(abstraction, "periodic", ()):
+        raise TypeError(
+            "periodic axes: a run can circle for ever inside the cells while a ranking function "
+            "on the unwrapped coordinates keeps dropping, so facts are not made on such grids"
+        )
     return X, U
 
 
@@ -133,6 +138,8 @@ def _masks(abstraction, states, inputs):
     v = np.asarray(inputs, bool).ravel()
     if s.size != X.n_cells or v.size != U.n_cells:
         raise ValueError("states and inputs must be masks over the state and input cells")
+    if not s.any() or not v.any():
+        raise ValueError("a progress fact needs at least one state and one input")
     return X, U, s, v
 
 
@@ -153,7 +160,7 @@ def affine_increment_bound(c, A, B=None, offset=None, extra_lo=None, extra_hi=No
     if A.shape != (n, n):
         raise ValueError("A must be (n, n) with n = len(c)")
     a = c @ (A - np.eye(n))
-    b = None if B is None else c @ np.atleast_2d(np.asarray(B, float))
+    b = None if B is None else c @ np.asarray(B, float).reshape(n, -1)
     off = 0.0 if offset is None else float(c @ np.asarray(offset, float).ravel())
     hi_extra = 0.0 if extra_hi is None else float(extra_hi)
     if extra_lo is not None and float(extra_lo) > hi_extra:
@@ -280,7 +287,11 @@ def declare_progress(
     xn = np.asarray(system.step(x, u, w), float).reshape(n, -1)
     h, hn = np.asarray(rank(x), float).ravel(), np.asarray(rank(xn), float).ravel()
     inside = np.zeros(n, bool)
-    cov = np.asarray(X.covers(xn), bool) if hasattr(X, "covers") else np.ones(n, bool)
+    if hasattr(X, "covers"):
+        cov = np.asarray(X.covers(xn), bool)
+    else:  # a successor outside the grid's box has left X_G
+        lo, hi = X.grid_bounds() if hasattr(X, "grid_bounds") else (X.lo, X.hi)
+        cov = np.all((xn >= lo) & (xn < hi), axis=1)
     if cov.any():
         inside[cov] = s[np.asarray(X.index_of(xn[cov]), np.intp)]
     bad = np.flatnonzero(inside & ~(hn <= h - delta))

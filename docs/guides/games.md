@@ -173,7 +173,7 @@ $X_G = \bigcup_{q \in G} X_q$ while all its inputs lie in $U_V = \bigcup_{p \in 
 ({class}`ddma.core.ProgressFact`). It is the progress group of augmented finite transition
 systems (`ozay2013computing`; `sun2014efficient`, Def. 1, a group per single action, used
 as the environment assumption (3)); ddma allows a set of inputs and states the fact on the
-concrete system (R-0061, new, unproven).
+concrete system (R-0061, new, reviewed).
 
 **Solver** ({meth}`ddma.core.FiniteTransitions.reach_avoid_progress`, `progress=` of
 {func}`ddma.reach_avoid` and {func}`ddma.generalized_buchi`). With $A$ the avoid set and

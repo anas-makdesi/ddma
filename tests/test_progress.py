@@ -55,6 +55,7 @@ def test_self_loops_are_resolved_by_a_fact():
     assert r.winning.all() and r.group.tolist() == [-1, 0, 0, 0]
     assert r.value.tolist() == [0, 1, 1, 1] and r.allowed[1:, 0].all()
     assert r.progress == (f,)
+    assert T.reach_avoid(target, progress=f).winning.all()  # a single fact is accepted
     # a fact that the abstraction contradicts (input 1 keeps every state where it is) is
     # refused instead of winning vacuously; the fact on input 0 still applies
     T2 = explicit({**succ, (1, 1): [1], (2, 1): [2], (3, 1): [3], (0, 1): [0]}, 4, 2)
@@ -67,6 +68,19 @@ def test_self_loops_are_resolved_by_a_fact():
     # facts are used only when passed, never from the form's slot
     T.progress = (f,)
     assert T.reach_avoid(target).winning.sum() == 1
+
+
+def test_affine_bound_with_a_vector_b_and_refusals_on_grids():
+    bound = affine_increment_bound([1.0, 0.0], [[1.0, 0.1], [0.0, 1.0]], B=[0.0, 0.1])
+    lo, hi = np.array([[0.0, 1.0]]), np.array([[1.0, 2.0]])
+    assert np.allclose(bound(lo, hi, np.array([[0.0]]), np.array([[1.0]])), [0.2])
+    a = _acc_abstraction((3, 3, 3))
+    V = np.ones(a.n_inputs, bool)
+    with pytest.raises(ValueError, match="at least one"):
+        progress_from_increment_bound(a, np.zeros(a.n_states, bool), V, bound, 0.5)
+    a.periodic = (0,)
+    with pytest.raises(TypeError, match="periodic"):
+        progress_from_increment_bound(a, np.ones(a.n_states, bool), V, bound, 0.5)
 
 
 def test_wrong_sizes_and_bad_facts_are_refused():
@@ -210,7 +224,6 @@ def test_cruise_control_gap_progress():
     # closed loop on the concrete system: from won cells the follower reaches the target
     sysm = acc.benchmark().system
     rng = np.random.default_rng(1)
-    T = as_finite(a)
     starts = rng.choice(np.flatnonzero(c.domain & ~target & (c.group == 0)), 40)
     for q in starts:
         clo, chi = a.X.cell_boxes([q])
@@ -221,10 +234,16 @@ def test_cruise_control_gap_progress():
                 break
             assert c.domain[cell]
             p = rng.choice(np.flatnonzero(c.allowed[cell]))
+            ulo, uhi = a.U.cell_boxes([p])
+            u = ulo[0] + rng.random(ulo.shape[1]) * (uhi[0] - ulo[0])
             w = rng.uniform(-acc.W_BOUND, acc.W_BOUND, 1)
-            x = sysm.step(x, a.U.cell_boxes([p])[0][0], w)
+            x = sysm.step(x, u, w)
             x[2] = np.clip(x[2], 5.0, 25.0)  # the leader keeps its speed in [5, 25] (39)
-            assert T.n_states > 0
+            nxt = a.X.index_of(x[None])[0]
+            # the rank never grows, and stays the same only inside the fact's cells
+            assert c.value[nxt] <= c.value[cell]
+            if c.value[nxt] == c.value[cell]:
+                assert c.group[cell] == c.group[nxt] == 0 and G[nxt]
         else:
             raise AssertionError("did not reach the target")
     # a declared fact that is false is refused by the sample test

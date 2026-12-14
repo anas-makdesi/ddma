@@ -152,6 +152,15 @@ def _mask(W, n: int, name: str = "W") -> np.ndarray:
     return W
 
 
+def _facts(progress) -> tuple:
+    """Progress facts as a tuple (a single fact, a sequence of facts, or None)."""
+    if progress is None:
+        return ()
+    if hasattr(progress, "states") and hasattr(progress, "inputs"):
+        return (progress,)
+    return tuple(progress)
+
+
 def _gather_csr(ptr, ids, rows):
     """Concatenated entries ``ids[ptr[r]:ptr[r+1]]`` of the given rows."""
     starts, ends = ptr[rows], ptr[rows + 1]
@@ -374,7 +383,7 @@ class FiniteTransitions:
         states enter the set in round k, only the pairs listing them are updated, and a pair
         whose count drops to zero wins its state in round k + 1. Rounds, values and allowed
         inputs are those of the round-by-round iteration."""
-        facts = tuple(progress or ())
+        facts = _facts(progress)
         if facts:
             return self.reach_avoid_progress(target, avoid, facts, max_iter, backend)
         if not self.explicit:
@@ -515,7 +524,7 @@ class FiniteTransitions:
         :meth:`progress_set` is nonempty. Every round adds states won in one way only, so a
         run under the allowed inputs keeps or lowers its round number, and keeps it only by
         staying in one :math:`Y \\subseteq G_j` with inputs of :math:`V_j`, which the fact
-        excludes; it therefore reaches the target (soundness, R-0061, new, unproven; the
+        excludes; it therefore reaches the target (soundness, R-0061, new, reviewed; the
         construction is adapted from Sun, Ozay, Wolff, Liu and Murray 2014, Algorithm 1 and
         Thm. 1, for single actions, which add both kinds of states in one pass). The
         iteration stops when no step adds a state, which is the least fixed point of the
@@ -526,9 +535,12 @@ class FiniteTransitions:
         its fixed point). Completeness for the game under the facts is not claimed. Without
         facts it is :meth:`reach_avoid_rounds`. ``value`` is the round number (a rank, not a
         number of steps); ``group`` says which fact won each state."""
-        facts = tuple(progress)
+        facts = _facts(progress)
+        checked = self.__dict__.setdefault("_checked_facts", {})
         for j, f in enumerate(facts):
-            self.check_progress(f, j)
+            if checked.get(id(f)) is not f:  # facts are immutable: check each once per form
+                self.check_progress(f, j, backend)
+                checked[id(f)] = f
         target = _mask(target, self.n_states, "target")
         avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
         R = target & ~avoid
@@ -871,7 +883,7 @@ class IndexBoxTransitions(FiniteTransitions):
         rounds run in NumPy on the parts' summed-area counts, without listing the
         transitions (memory O(|Q| |P| L), as for the boxes). With progress facts:
         :meth:`FiniteTransitions.reach_avoid_progress`."""
-        facts = tuple(progress or ())
+        facts = _facts(progress)
         if facts:
             return self.reach_avoid_progress(target, avoid, facts, max_iter, backend)
         target = _mask(target, self.n_states, "target")

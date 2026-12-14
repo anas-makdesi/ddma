@@ -16,7 +16,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from ..core.finite import FiniteTransitions, as_finite
+from ..core.finite import FiniteTransitions, _facts, as_finite
 from ..methods.data_abstraction import SymbolicAbstraction
 
 __all__ = [
@@ -367,7 +367,7 @@ def reach_avoid(
     ``progress``: progress facts (:class:`ddma.core.ProgressFact`, :mod:`ddma.core.progress`)
     the solver may assume of every run: a run cannot stay for ever in the cells of a fact
     while using only its inputs, so loops there do not stop the controller from winning
-    (:meth:`ddma.core.FiniteTransitions.reach_avoid_progress`; R-0061, new, unproven). The
+    (:meth:`ddma.core.FiniteTransitions.reach_avoid_progress`; R-0061, new, reviewed). The
     controller's ``value`` is then a rank, not a number of steps, and its guarantee carries
     the facts as assumptions (conditional for declared facts).
     """
@@ -375,7 +375,7 @@ def reach_avoid(
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:
         raise ValueError("target and avoid must have one entry per state cell")
-    progress = tuple(progress or ())
+    progress = _facts(progress)
     res = _finite(abs_).reach_avoid(target, avoid, max_iter, backend, progress=progress)
     return Controller(abs_, res.allowed, res.winning, res.value, progress, res.group)
 
@@ -456,7 +456,7 @@ def generalized_buchi(
 
     ``progress``: progress facts used by every inner reach fixed point
     (:func:`reach_avoid`); each visit to a target then rests on the facts (R-0061, new,
-    unproven).
+    reviewed).
     """
     targets = np.asarray(targets, bool)
     if targets.ndim == 1:
@@ -468,7 +468,7 @@ def generalized_buchi(
         raise ValueError("safe must have one entry per state cell")
     T = _finite(abs_)
 
-    progress = tuple(progress or ())
+    progress = _facts(progress)
 
     def reach(t, avoid):
         res = T.reach_avoid(t, avoid, max_iter, backend, progress=progress)
