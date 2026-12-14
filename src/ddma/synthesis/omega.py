@@ -45,6 +45,31 @@ cell is a successor cell (`reissig2017feedback`, Def. V.2 (ii)); such a play sta
 winning region and is won, so the automaton accepts the trace. Infinite runs only: every
 enabled pair keeps the state in the abstraction's domain, so a concrete trajectory never
 stops. This is :class:`OmegaController`.
+
+**Progress facts** (``progress=`` of :func:`product_game` and :func:`synthesize_omega`;
+:mod:`ddma.core.progress`). A fact :math:`(G_j, V_j)` says that no concrete run stays for
+ever in the cells of :math:`G_j` with inputs in the input cells of :math:`V_j`. Sun, Ozay,
+Wolff, Liu and Murray 2014 (`sun2014efficient`, Sec. III-C, eq. (3)) reduce synthesis on an
+abstraction with progress groups to synthesis without them for the specification
+:math:`\\varphi_g \\rightarrow \\varphi`, where
+:math:`\\varphi_g = \\bigwedge_j \\neg\\Diamond\\Box(G_j \\wedge V_j)` is exactly what the
+groups force on the runs. ddma writes this implication into the acceptance condition: every
+controller edge :math:`(q, s) \\to (q, s, p)` with :math:`(q, p) \\notin G_j \\times V_j`
+carries a new colour :math:`c_j`, and the game is solved for
+:math:`\\mathrm{Acc} \\vee \\bigvee_j \\mathrm{Fin}(c_j)` [elementary: each step of a play
+passes exactly one controller edge, so a play sees :math:`c_j` infinitely often iff its
+cell-input pairs do not stay in :math:`G_j \\times V_j` from some time on]. Transfer: a
+concrete run under :class:`OmegaController` is a play that follows the winning strategy (the
+argument above); its pairs :math:`(q_t, p_t)` have :math:`x_t \\in X_{q_t}`,
+:math:`u_t \\in U_{p_t}`, so the facts, which hold for the concrete run, give
+:math:`\\mathrm{Inf}(c_j)` for every :math:`j`; the play is won, so it satisfies
+:math:`\\mathrm{Acc}` and the automaton accepts the trace (theory register R-0062, new: the
+concrete reading of the facts and sets of inputs as in R-0061). Facts the abstraction
+contradicts are refused (:meth:`ddma.core.FiniteTransitions.check_progress`), as otherwise
+the controller would win vacuously by staying in them. The extra disjuncts keep a Rabin or
+parity condition a Rabin condition, so positional strategies still exist for the controller
+(the solver checks this on the Zielonka tree); the transfer holds through the cells only,
+so ``labels=`` (tracking controllers, R-0058) is refused together with facts.
 """
 
 from __future__ import annotations
@@ -55,8 +80,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..core.automata import Automaton
-from ..core.finite import as_finite
+from ..core.automata import Acceptance, Automaton
+from ..core.finite import _facts, as_finite
 from ..core.labels import CellLabels
 from .games import Arena, GameSolution, solve_emerson_lei
 
@@ -74,7 +99,10 @@ class ProductGame:
     ``n_aut``, ``n_inputs``: the factor sizes. Vertex numbering: controller vertex
     ``(q, s)`` is ``q * n_aut + s``; labelling vertex ``(q, s, p)`` is
     ``off_label + (q * n_aut + s) * n_inputs + p``; move vertex ``(q, s', p)`` is
-    ``off_move + (q * n_aut + s') * n_inputs + p``; the last vertex is the blocked vertex."""
+    ``off_move + (q * n_aut + s') * n_inputs + p``; the last vertex is the blocked vertex.
+    ``acceptance``: the condition player 0 must meet on the arena's colours (the
+    automaton's, or with progress facts the automaton's or :math:`\\mathrm{Fin}(c_j)` for a
+    fact :math:`j`, colour :math:`c_j` = ``fact_colours[j]``); ``progress``: the facts used."""
 
     arena: Arena
     n_cells: int
@@ -83,6 +111,9 @@ class ProductGame:
     off_label: int
     off_move: int
     blocked: int
+    acceptance: Acceptance | None = None
+    progress: tuple = ()
+    fact_colours: tuple = ()
 
     def controller_vertex(self, q, s):
         """Index of the controller vertex ``(q, s)``."""
@@ -116,7 +147,12 @@ def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Ma
 
 
 def product_game(
-    abst, automaton: Automaton, labels: CellLabels | None, input_labels=None, backend="auto"
+    abst,
+    automaton: Automaton,
+    labels: CellLabels | None,
+    input_labels=None,
+    backend="auto",
+    progress=(),
 ) -> ProductGame:
     """Product of a finite abstraction and a deterministic automaton (module docstring).
 
@@ -137,6 +173,13 @@ def product_game(
     T = as_finite(abst)
     enabled = np.asarray(T.enabled_mask, bool)
     n_q, n_p = enabled.shape
+    facts = _facts(progress)
+    for j, f in enumerate(facts):
+        T.check_progress(f, j)  # also checks the sizes
+    base = max([automaton.n_sets - 1, *automaton.acceptance.sets()], default=-1) + 1
+    if base + len(facts) > 64:
+        raise ValueError("at most 64 acceptance sets and progress facts together")
+    fact_colours = tuple(base + j for j in range(len(facts)))
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the abstraction {n_q}")
     n_s = automaton.n_states
@@ -175,11 +218,16 @@ def product_game(
     src, dst, col = [], [], []
     # layer 1: controller picks an enabled input
     qq, pp = np.nonzero(enabled)
+    # with progress facts: colour c_j on the pairs outside G_j x V_j (module docstring)
+    pair_col = np.zeros(qq.size, np.uint64)
+    for f, cj in zip(facts, fact_colours):
+        outside = ~(f.states[qq] & f.inputs[pp])
+        pair_col[outside] |= np.uint64(1) << np.uint64(cj)
     for s in range(n_s):
         c = qq * n_s + s
         src.append(c)
         dst.append(off_label + c * n_p + pp)
-        col.append(np.zeros(c.size, np.uint64))
+        col.append(pair_col.copy())
     # layer 2: environment resolves unknown labels; automaton edge
     moves = {}  # (cell class, input class, s) -> list of (s', colours) ; s' = -1 blocked
     step_cache: dict = {}
@@ -244,7 +292,10 @@ def product_game(
         np.concatenate(dst) if dst else np.zeros(0, np.int64),
         np.concatenate(col) if col else np.zeros(0, np.uint64),
     )
-    return ProductGame(arena, n_q, n_s, n_p, off_label, off_move, blocked)
+    acc = automaton.acceptance
+    for cj in fact_colours:
+        acc = Acceptance("or", (acc, Acceptance("Fin", set=cj)))
+    return ProductGame(arena, n_q, n_s, n_p, off_label, off_move, blocked, acc, facts, fact_colours)
 
 
 @dataclass
@@ -254,7 +305,9 @@ class OmegaController:
     ``winning`` (n_cells, n_aut): controller vertices won by the controller. ``input``
     (n_cells, n_aut): the abstract input of the positional strategy (-1 outside ``winning``).
     ``automaton``, ``input_labels``, ``state_sets``: what the memory update reads.
-    ``solution``: the game solution (both regions, the Zielonka tree)."""
+    ``solution``: the game solution (both regions, the Zielonka tree). ``progress``: the
+    progress facts the controller relies on (its guarantee rests on them: conditional for a
+    declared fact; R-0062)."""
 
     winning: np.ndarray
     input: np.ndarray
@@ -262,6 +315,14 @@ class OmegaController:
     input_labels: dict
     state_sets: dict
     solution: GameSolution
+    progress: tuple = ()
+
+    def assumptions(self) -> tuple:
+        """The progress facts as :class:`ddma.core.Assumption` records (empty without
+        facts); every one with ``certified = False`` makes the guarantee conditional."""
+        from ..core.progress import progress_assumptions
+
+        return progress_assumptions(self.progress)
 
     @property
     def initial_state(self) -> int:
@@ -295,6 +356,7 @@ def synthesize_omega(
     input_labels=None,
     backend: str = "auto",
     labels: CellLabels | None = None,
+    progress=(),
 ) -> OmegaController:
     """Solve the product game of ``abst`` and the deterministic ``automaton``.
 
@@ -310,8 +372,20 @@ def synthesize_omega(
     :class:`ddma.core.CellLabels`), for a finite model without a cell partition ``X``, e.g.
     :func:`ddma.core.label_balls` on a lattice model; the concrete controller is then
     :func:`ddma.core.tracking_controller` (theory register R-0058). ``propositions`` still
-    names the sets, which :meth:`OmegaController.valuation` reads at concrete states."""
+    names the sets, which :meth:`OmegaController.valuation` reads at concrete states.
+
+    ``progress``: progress facts (:mod:`ddma.core.progress`) assumed of every concrete run;
+    the game is solved for "the automaton accepts, or some fact is broken" (module
+    docstring; after `sun2014efficient`, Sec. III-C; R-0062, new). They transfer through
+    the cells only, so they cannot be combined with ``labels``."""
     from ..core.labels import label_cells
+
+    progress = _facts(progress)
+    if progress and labels is not None:
+        raise ValueError(
+            "progress facts transfer only through the cells of a feedback refinement "
+            "relation (R-0062), not through the labels of a tracking controller"
+        )
 
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     names = [a for a in automaton.aps if a not in input_labels]
@@ -321,8 +395,8 @@ def synthesize_omega(
         missing = [a for a in names if a not in labels.names or a not in propositions]
         if missing:
             raise ValueError(f"labels and propositions must name {sorted(missing)}")
-    game = product_game(abst, automaton, labels, input_labels, backend=backend)
-    sol = solve_emerson_lei(game.arena, automaton.acceptance, backend=backend)
+    game = product_game(abst, automaton, labels, input_labels, backend=backend, progress=progress)
+    sol = solve_emerson_lei(game.arena, game.acceptance, backend=backend)
     if sol.strategy is None:
         raise ValueError(
             "the acceptance condition needs memory beyond the automaton for the controller; "
@@ -341,4 +415,5 @@ def synthesize_omega(
         input_labels,
         {a: propositions[a] for a in names},
         sol,
+        progress,
     )

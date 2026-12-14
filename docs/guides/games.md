@@ -221,6 +221,38 @@ The plain solver wins 2,202 of 9,000 cells; with the computed fact, or the same 
 declared and tested on 50,000 samples, it wins 4,262. Closed loops of the concrete system
 from cells won by the fact reach the target.
 
+**In temporal-logic goals** (`progress=` of {func}`ddma.synthesis.omega.synthesize_omega`
+and {func}`ddma.synthesis.omega.product_game`). Sun, Ozay, Wolff, Liu and Murray
+(`sun2014efficient`, Sec. III-C) note that progress groups force on the runs exactly the
+formula $\varphi_g = \bigwedge_j \neg \Diamond\Box(G_j \wedge V_j)$ (their eq. (3)), so
+synthesis for $\varphi$ under the groups is synthesis for $\varphi_g \rightarrow \varphi$
+without them. ddma puts this implication into the acceptance condition of the product game:
+every controller edge $(q, s) \to (q, s, p)$ whose pair $(q, p)$ lies outside
+$G_j \times V_j$ carries a new colour $c_j$, and the controller must meet
+$\mathrm{Acc} \vee \bigvee_j \mathrm{Fin}(c_j)$. Each step of a play passes exactly one
+controller edge, so a play sees $c_j$ infinitely often exactly when its cell-input pairs do
+not stay in $G_j \times V_j$ from some time on [elementary]. A concrete run under
+{class}`ddma.synthesis.omega.OmegaController` is a play of the winning strategy (transfer
+argument above) whose pairs contain its states and inputs, so the facts, true of the
+concrete run, give $\mathrm{Inf}(c_j)$ for every $j$, and the won play satisfies the
+automaton's condition (R-0062, new). The disjuncts keep a Rabin or parity condition Rabin,
+so the controller still has positional strategies (the solver checks this on the Zielonka
+tree); a generalized Büchi automaton still needs translating first. Facts the abstraction
+contradicts are refused, and facts cannot be combined with `labels=` (tracking controllers,
+R-0058), because they transfer only through the cells.
+
+*Example* (`tests/test_progress_omega.py`). A shuttle $x^+ = x + 0.3u + w$ on $[0, 10]$,
+$u \in \{-1, 1\}$, $|w| \le 0.05$, ten cells of width 1, must visit both ends again and
+again ($\Box\Diamond(x \le 1) \wedge \Box\Diamond(x \ge 9)$, a two-state Büchi
+automaton). A step moves less than a cell, so every cell has a transition back to itself and
+the plain product game wins nowhere. With the two computed facts "$u = 1$ is not used for
+ever" ($h = -x$ drops by $0.25$) and "$u = -1$ is not used for ever" ($h = x$), it wins every
+cell, and concrete closed loops visit both ends at least ten times in 2,000 steps. On random
+systems with every pair enabled, the product game for "avoid $o$ until $t$" under facts wins
+exactly the set of the reach-avoid solver above, in 785 of 785 cases (12 in the tests): the
+game is exact for the facts read as fairness on the abstraction, so this supports the
+completeness conjecture of R-0061 (evidence, not a proof).
+
 ## Limits and next steps
 
 - The solver and the successor listing of the product run in the C++ core when it is
@@ -233,8 +265,8 @@ from cells won by the fact reach the target.
 - The product is built explicitly: (cells x automaton states x inputs) vertices, transitions x
   automaton states edges. Safety, reach-avoid, generalized Büchi and finite-horizon safety
   run without a table (on demand); the product game does not yet.
-- Progress facts are used by reach-avoid and generalized Büchi, not yet by the product game
-  (as fairness conditions they would become extra acceptance sets).
+- Progress facts enter the product game as one colour each; the Zielonka tree is enumerated
+  for at most 20 colours, so automaton sets and facts together are limited to 20.
 - Strategies with memory beyond the automaton (generalized Büchi on a Büchi automaton) are not
   returned; translate to a parity or Rabin automaton first.
 - Finite runs (co-safe specifications with the good-prefix convention) are not treated here;
