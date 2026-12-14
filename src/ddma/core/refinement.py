@@ -354,6 +354,11 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             f"(it transfers {sorted(r.transfers) or 'nothing'}); a lower abstraction only "
             "transfers the negative answer"
         )
+    if getattr(controller, "progress", ()):
+        raise ValueError(
+            "the controller relies on progress facts; refine does not carry them (use the "
+            "controller's own guarantee through the cells, R-0061)"
+        )
     rule = r.kind_record.refine
     if rule is None:
         raise NotImplementedError(f"no refinement rule for {r.kind!r} yet")
@@ -664,6 +669,11 @@ def tracking_controller(model, controller, *, sets=None) -> TrackingController:
     from .finite import as_finite
     from .guarantees import Assumption, SpecificationSatisfied
 
+    if getattr(controller, "progress", ()):
+        raise ValueError(
+            "the controller relies on progress facts, which transfer only through the cells "
+            "of a feedback refinement relation (R-0061), not through a tracking controller"
+        )
     rel = model.relation()
     if rel.witness is None or not hasattr(rel.witness, "related") or rel.interface is None:
         raise ValueError("the model's relation needs a witness with related() and an interface")

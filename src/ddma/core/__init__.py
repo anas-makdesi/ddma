@@ -124,6 +124,13 @@ from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_over
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .products import ProductSet, product
+from .progress import (
+    ProgressFact,
+    affine_increment_bound,
+    declare_progress,
+    progress_assumptions,
+    progress_from_increment_bound,
+)
 from .refinement import (
     AbstractController,
     RefinedController,
@@ -360,6 +367,11 @@ __all__ = [
     "IndexBoxTransitions",
     "LazyIndexBoxTransitions",
     "OnDemandTransitions",
+    "ProgressFact",
+    "affine_increment_bound",
+    "declare_progress",
+    "progress_assumptions",
+    "progress_from_increment_bound",
     "ReachResult",
     "SafetyResult",
     "as_finite",

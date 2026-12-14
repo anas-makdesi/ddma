@@ -36,7 +36,7 @@ The data of `bd_fit` are `Z = [X U]` and `Y = X' - g(X, U)`, as for `ddma.fit` (
 | `.refresh(states=None)` | `[A, S, mask] = ddma.abstraction_refresh(A, S, states)` | exact (mask, transitions) |
 | `.cells_inside`, `.cells_meeting` | `ddma.cells_inside(edges, lo, hi)`, `ddma.cells_meeting(edges, lo, hi)` | exact |
 | `safety(A, safe, known_winning=, check=)` | `[domain, allowed] = ddma.safety(A, safe, backend, known_winning, check)` | exact |
-| `reach_avoid(A, target, avoid)` | `[domain, allowed, value] = ddma.reach_avoid(A, target, avoid)` | exact |
+| `reach_avoid(A, target, avoid)`; Python only: `progress=` (progress facts, `ddma.core.progress`), reach-avoid and generalized Büchi on lazy abstractions, `ddma.core.OnDemandTransitions` | `[domain, allowed, value] = ddma.reach_avoid(A, target, avoid)` | exact (without progress facts) |
 | `Controller(x, pick=)`, `.filter(x, u)` | `ddma.controller_input(A, allowed, x, pick)` (pick = desired input for the filter) | same inputs |
 | `simulate(step, ctrl, x0, n, pick=, stop_in=, nominal=)` | `[xs, us] = ddma.simulate(step, A, allowed, x0, n, pick, stop_in, nominal)` | same trajectory |
 | `affine_bounds(A, B, c)` | `ddma.affine_bounds(A, B, c)` | exact |
