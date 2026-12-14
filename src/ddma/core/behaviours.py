@@ -10,8 +10,9 @@ sequences :math:`H(x_0) H(x_1) \\dots` of its runs from initial states: the fini
 (Def. 4.1, one common output set). Its **approximate** form asks every behaviour of
 :math:`T_c` to be within :math:`\\varepsilon` of one of :math:`T_a`, in the distance of
 Girard and Pappas 2007 (TAC), Sec. 4.1: the largest output distance at the same instants,
-:math:`d(y, y') = \\sup_k \\rho(y_k, y'_k)` (:func:`signal_distance`; directed language
-metric, their Def. 4.4). Timing mismatches (two signals that agree up to a small shift in
+:math:`d(y, y') = \\sup_k \\rho(y_k, y'_k)` (:func:`signal_distance`; their distance
+:math:`d_E` defined before Prop. 4.3; their directed language metric, Def. 4.4, is the least
+:math:`\\varepsilon` for which the approximate inclusion holds). Timing mismatches (two signals that agree up to a small shift in
 time) are not measured here: they belong to the durations thread (CR-7).
 
 What this module decides and builds:
@@ -19,8 +20,8 @@ What this module decides and builds:
 - :func:`behaviour_inclusion`: whether a finite system is behaviourally included in another
   (exact or within :math:`\\varepsilon`), with a shortest concrete counterexample signal when
   it is not. Infinite behaviours are decided through finite prefixes (Baier and Katoen 2008,
-  Thm. 3.30, after removing the concrete states with no infinite future; the approximate
-  form is new, unproven, R-0060).
+  Thm. 3.30, after removing the concrete states with no infinite future; an abstract system
+  with dead states and the approximate and labelled forms are new, unproven, R-0060).
 - :func:`admits`: whether one signal (for example a simulated or measured run of a system
   with an infinite state set) is a behaviour of a finite system, exactly or within
   :math:`\\varepsilon`.
@@ -347,13 +348,14 @@ def behaviour_inclusion(
     behaviour of the restricted system is matched against the finite behaviours of
     :math:`T_a` by tracking the set of abstract states that can have produced the outputs so
     far (a breadth-first search over pairs (concrete state, set of abstract states)). For a
-    finite :math:`T_a` and exact matching, inclusion of finite behaviours is equivalent to
-    inclusion of infinite ones (Baier and Katoen 2008, Thm. 3.30; Tabuada 2009, Prop. 4.4
-    and its proof, :math:`\\mathcal{B}^\\omega = \\lim \\mathcal{B}`). The same argument with
-    :math:`\\rho \\le \\varepsilon` in place of equality, and with input labels, is new,
-    unproven (R-0060). The search visits at most :math:`|Q_c| \\cdot 2^{|Q_a|}` pairs
-    (deciding inclusion is PSPACE-hard in general); in practice the sets stay small when
-    the outputs of :math:`T_a` tell its states apart.
+    finite :math:`T_a` without dead states and exact matching, inclusion of finite
+    behaviours is equivalent to inclusion of infinite ones (Baier and Katoen 2008,
+    Thm. 3.30; Tabuada 2009, proof of Prop. 4.4, :math:`\\mathcal{B}^\\omega = \\lim
+    \\mathcal{B}` for finitely branching systems). The same diagonal argument for a
+    :math:`T_a` with dead states, with :math:`\\rho \\le \\varepsilon` in place of equality
+    and with input labels is new, unproven (R-0060). The search visits at most
+    :math:`|Q_c| \\cdot 2^{|Q_a|}` pairs (exponential in the worst case); in practice the
+    sets stay small when the outputs of :math:`T_a` tell its states apart.
 
     With ``horizon`` a non-negative integer, finite behaviours :math:`y_0 \\dots y_k` with
     :math:`k \\le` ``horizon`` of the whole concrete system are compared instead (no
@@ -482,7 +484,10 @@ def admits(
     behaviour, Tabuada 2009, Def. 1.3]. With ``match_inputs`` the signal's inputs are input
     indices of ``system`` and only those transitions are followed. Use it to test signals of
     a system with infinitely many states (simulated or measured runs) against a finite
-    abstraction: a signal that is not admitted refutes behaviour inclusion.
+    abstraction: a signal that is not admitted refutes behaviour inclusion when it is the
+    start of a run that can go on for ever (for example a run of a non-blocking plant);
+    otherwise it refutes only the inclusion of finite behaviours. Time stamps are not read
+    (one sample of the signal is one transition).
     """
     match, prec = _matcher(output_match, precision)
     ft, init, ys = _finite(system)
@@ -610,9 +615,10 @@ def _windows_of_signals(signals, length: int, from_start: bool):
         ks = [_key(y) for y in sg.outputs]
         for y, k in zip(sg.outputs, ks):
             sym.setdefault(k, np.asarray(y))
-        if from_start:
-            for r in range(1, min(len(ks), length + 1) + 1):
-                prefixes.add(tuple(ks[:r]))
+        starts = [0] if from_start else range(len(ks))
+        for t in starts:
+            for r in range(1, min(len(ks) - t, length + 1) + 1):
+                prefixes.add(tuple(ks[t : t + r]))
         for t in range(0, len(ks) - length):
             windows.add(tuple(ks[t : t + length + 1]))
     return prefixes, windows, sym
@@ -643,10 +649,10 @@ def history_abstraction(
     which realises the strongest :math:`l`-complete approximation :math:`\\mathcal{B}_l` of
     the source's behaviour (Def. 9, Prop. 10, Thm. 12): every behaviour of the source is a
     behaviour of this system, and :math:`\\mathcal{B}_{l+1} \\subseteq \\mathcal{B}_l`
-    (Cor. 11), so a longer memory never gives a coarser abstraction. Moor and Raisch state
-    it for time-invariant behaviours (a finite system with :math:`X_0 = X`); reading the
-    windows "at any time" and the start-up strings "from an initial state" extends it to
-    any initial set, new, unproven (R-0060).
+    (Cor. 11), so a longer memory never gives more behaviours. Moor and Raisch state both
+    for time-invariant behaviours (a finite system with :math:`X_0 = X`); reading the
+    windows "at any time" and the start-up strings "from an initial state" extends both
+    facts to any initial set, new, unproven (R-0060).
 
     ``source``:
 
@@ -656,8 +662,11 @@ def history_abstraction(
       (:math:`\\mathcal{B}^\\omega(T) \\subseteq \\mathcal{B}^\\omega(T_{hist})`, equal
       outputs) and its guarantee;
     - an iterable of :class:`Signal` (observed runs, for example simulated or measured
-      readings): the strings are those observed (each signal read from its start when
-      ``from_start``, as a run from an initial state). The result then has no guarantee for
+      readings): the strings are those observed. With ``from_start`` (default) each signal
+      is read as a run from an initial state, so its first outputs give the start-up
+      strings; with ``from_start=False`` the signals are read as pieces of runs of a
+      time-invariant system (any state may start a run, Moor and Raisch, Def. 7), so every
+      observed string of at most :math:`l + 1` outputs is also a start-up string. The result then has no guarantee for
       signals not observed (``abstraction`` is None): data-driven versions with a
       confidence level (Coppola, Peruffo and Mazo 2023; Banse et al. 2025) are not built
       here.
@@ -792,9 +801,10 @@ def as_behaviour_inclusion(abstraction):
     (:math:`T_c \\preceq_S T_a`, concrete on the left): Tabuada 2009, Prop. 4.9 for an
     exact relation; for an approximate one (a :class:`~ddma.core.Distance` and precision
     :math:`\\varepsilon`) every concrete behaviour is within :math:`\\varepsilon` of an
-    abstract one at every step, by the same proof with the output condition of Def. 9.2,
-    new, unproven (R-0060) (Girard and Pappas 2007, TAC, Thm. 4.20 is the version that
-    also matches the inputs).
+    abstract one at every step, by the same proof with the output condition of Def. 9.2.
+    For non-blocking systems this is Girard and Pappas 2007, TAC, Thm. 4.20 with one input
+    label; ddma cites R-0060 (new, unproven), which states it for any systems and any output
+    match (scalar or per-output precision).
 
     Returns a new :class:`~ddma.core.Abstraction` on the same two systems whose relation has
     kind ``behaviour_inclusion`` and whose guarantee depends on the simulation's guarantees.

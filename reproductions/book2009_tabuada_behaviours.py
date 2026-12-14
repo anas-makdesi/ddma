@@ -3,11 +3,10 @@ Chapters 1 and 4, recomputed with ``ddma.core.behaviour_inclusion`` (core change
 
 1. **Example 4.3, Figs. 4.1 and 4.2 (bus fare machine).** The book states that the two models
    S_a and S_b are behaviourally equivalent, S_a =_B S_b (Def. 4.2). ddma decides both
-   inclusions. The book does not say whether one simulates the other; the script also
-   computes the largest simulation relation (Def. 4.7, greatest fixed point [elementary]) to
-   show why behaviour inclusion is its own relation: S_a is not simulated by S_b (after
-   "swipe", S_b commits to one of two "ding" states, each with one move), while S_b is
-   simulated by S_a. A model S_c that forgets one move gives a shortest counterexample.
+   inclusions. Example 4.10 shows that S_a is not simulated by S_b (after "swipe", S_b
+   commits to one of two "ding" states, each with one move); the script recomputes this
+   through the largest simulation relation (Def. 4.7, greatest fixed point [elementary]) and
+   adds that S_b is simulated by S_a (not stated in the book). A model S_c that forgets one move gives a shortest counterexample.
 
 2. **Fig. 1.2 (a blocking system with a non-empty infinite behaviour).** The book states that
    "aaaaa..." belongs to B^omega(S) although S blocks at x_1. ddma finds x_1 dead (no
@@ -118,7 +117,7 @@ def example_4_3():
     print(f"  also with the input labels matched: {lab and lba}")
     _, sim_ab = largest_simulation(Sa, Sb)
     _, sim_ba = largest_simulation(Sb, Sa)
-    print(f"  S_a simulated by S_b (Def. 4.7): {sim_ab}")
+    print(f"  S_a simulated by S_b (Def. 4.7; book, Example 4.10: no): {sim_ab}")
     print(f"  S_b simulated by S_a (Def. 4.7): {sim_ba}")
     # a broken model: S_c forgets that a ding may be followed by idle
     Y = Sa.output_space

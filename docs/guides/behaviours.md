@@ -30,8 +30,10 @@ $T_a$ when $\mathcal{B}^\omega(T_c) \subseteq \mathcal{B}^\omega(T_a)$ (Def. 4.1
 $\varepsilon$ when every behaviour of $T_c$ is within $\varepsilon$ of one of $T_a$ in the
 distance above. It is the relation kind `behaviour_inclusion`: it has no witness (it relates
 behaviours, not states), compares outputs by `Equal` or a `Distance`, and transfers
-verification answers: a specification on output sequences that $T_a$ satisfies holds for
-$T_c$ (with $\varepsilon > 0$, the specification shrunk by $\varepsilon$).
+verification answers: a specification on infinite output sequences that $T_a$ satisfies
+holds for $T_c$ (with $\varepsilon > 0$, the specification shrunk by $\varepsilon$). Only
+infinite runs count: if $T_c$ can block, a state it reaches only on runs that end is not
+constrained, so for "every reachable output stays safe" use `horizon=N` or a simulation.
 
 {func}`ddma.core.behaviour_inclusion` decides it for two finite systems and returns a
 shortest counterexample signal when it fails:
@@ -53,13 +55,14 @@ fast when the outputs of $T_a$ tell its states apart.
 
 For a concrete system with infinitely many states (a model or a plant), test its signals:
 {func}`ddma.core.admits` says whether a finite system can produce a signal (exactly or within
-$\varepsilon$) and where it fails. One signal that is not admitted refutes the inclusion.
+$\varepsilon$) and where it fails. One signal that is not admitted refutes the inclusion,
+provided the run it comes from can go on for ever (a non-blocking plant).
 
 A simulation relation implies behaviour inclusion (Tabuada 2009, Prop. 4.9):
 {func}`ddma.core.as_behaviour_inclusion` turns a simulation record into a behaviour-inclusion
 record, and {func}`ddma.core.compose` chains two behaviour-inclusion steps (precisions add).
-The converse fails: in Tabuada's Example 4.3 the two fare machines have the same behaviours
-but one does not simulate the other.
+The converse fails: the two fare machines of Tabuada's Example 4.3 have the same behaviours,
+but $S_a$ is not simulated by $S_b$ (his Example 4.10).
 
 ## History states
 
@@ -69,7 +72,7 @@ strings of length at most $l$ and whose output is the last of them (Moor and Rai
 Thm. 12: it realises the strongest $l$-complete approximation of the behaviour). From a
 finite system it returns an abstraction record with the guarantee
 $\mathcal{B}^\omega(T) \subseteq \mathcal{B}^\omega(T_{hist})$; a longer memory never gives
-more behaviours (their Cor. 11). From observed signals it builds the same kind of system but
+more behaviours (their Cor. 11 for $X_0 = X$; for other initial sets R-0060). From observed signals it builds the same kind of system but
 with no guarantee for signals not observed.
 
 **Example: the two-zone thermal cell** (`examples/history_thermal.py`). Each zone of the
@@ -93,8 +96,8 @@ inclusions holds) or from a data bound with a confidence level (Coppola, Peruffo
 ## Reproduction
 
 `reproductions/book2009_tabuada_behaviours.py` recomputes Tabuada 2009, Example 4.3 (the two
-fare machines of Figs. 4.1-4.2 are behaviourally equivalent; ddma adds that $S_a$ is not
-simulated by $S_b$ while $S_b$ is simulated by $S_a$) and Fig. 1.2 (a blocking system whose
+fare machines of Figs. 4.1-4.2 are behaviourally equivalent; Example 4.10: $S_a$ is not
+simulated by $S_b$; ddma adds that $S_b$ is simulated by $S_a$) and Fig. 1.2 (a blocking system whose
 infinite behaviour is not empty). Moor and Raisch 1999 has no numerical example.
 
 ## What is not covered yet

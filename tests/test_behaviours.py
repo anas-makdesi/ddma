@@ -327,6 +327,11 @@ def test_history_abstraction_from_observed_signals():
         assert admits(h.system, s)
     assert isinstance(h.system.output_space, FiniteSet)
     assert not admits(h.system, Signal([0, 0]))
+    # read as pieces of runs of a time-invariant system: any observed string may start
+    h2 = history_abstraction(sigs, 2, from_start=False)
+    assert all(admits(h2.system, s) for s in sigs)
+    assert admits(h2.system, Signal([1, 0, 1]))  # starts in the middle of the first signal
+    assert not admits(h.system, Signal([0, 1, 0, 1, 1]))
     with pytest.raises(TypeError, match="Signal"):
         history_abstraction([1, 2, 3], 2)
     with pytest.raises(ValueError, match="at least 1"):

@@ -199,7 +199,7 @@
     },
     {
       "key": "behaviour_inclusion",
-      "symbol": "\\mathcal{B}(T_c) \\subseteq \\mathcal{B}(T_a)",
+      "symbol": "\\mathcal{B}^\\omega(T_c) \\subseteq \\mathcal{B}^\\omega(T_a)",
       "usual_left": "concrete",
       "transfers": {
         "concrete": [
@@ -232,7 +232,7 @@
           "location": "Sec. 4.1, Def. 4.4 (approximate: largest gap at the same instants)"
         }
       ],
-      "transfer_conditions": "Exact inclusion (epsilon = 0): a specification phi on output behaviours (a set of infinite output sequences) that the abstraction satisfies, B(T_a) in phi, holds for the concrete system, since B(T_c) is in B(T_a) (satisfaction as on the Concepts page, Saoud et al. 2026, Sec. II-B) [elementary]. Approximate inclusion (epsilon > 0): the concrete system satisfies phi when every signal within epsilon at every step (in the relation's distance) of a behaviour of the abstraction lies in phi, i.e. the abstraction satisfies phi shrunk by epsilon (R-0059).",
+      "transfer_conditions": "Exact inclusion (epsilon = 0): a specification phi on infinite output sequences that the abstraction satisfies, B^omega(T_a) in phi, holds for the concrete system, since B^omega(T_c) is in B^omega(T_a) (Baier and Katoen 2008, Thm. 3.15, (a) implies (b)). Approximate inclusion (epsilon > 0): the concrete system satisfies phi when every sequence y with rho(y_k, y'_k) <= epsilon at every step (concrete output first) for a behaviour y' of the abstraction lies in phi, i.e. the abstraction satisfies phi shrunk by epsilon [elementary] (R-0059). Only infinite runs are covered: for a blocking concrete system, states reached only on runs that end are not constrained, so invariance of all reachable outputs needs a horizon or a simulation.",
       "results": [
         "R-0059"
       ],

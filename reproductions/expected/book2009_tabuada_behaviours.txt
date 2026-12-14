@@ -3,7 +3,7 @@ Example 4.3 (bus fare machine, Figs. 4.1 and 4.2)
   B(S_b) in B(S_a): True (4 pairs explored)
   behaviourally equivalent (book: yes): True
   also with the input labels matched: True
-  S_a simulated by S_b (Def. 4.7): False
+  S_a simulated by S_b (Def. 4.7; book, Example 4.10: no): False
   S_b simulated by S_a (Def. 4.7): True
   B(S_a) in B(S_c) for S_c without 'ding -idle-> silence': False
     shortest counterexample: silence ding silence (inputs: swipe idle)
