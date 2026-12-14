@@ -97,6 +97,7 @@ guides/data
 guides/time
 guides/envelopes
 guides/frames
+guides/symmetry
 guides/games
 guides/monitor
 guides/performance

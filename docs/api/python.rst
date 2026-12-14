@@ -968,6 +968,18 @@ Coordinate frames and order cones (core change "frames and order cones"):
    :members: standard, orthant, simplicial, from_generators, polyhedral, general, is_lattice, contains, leq, inf, sup, interval, frame
 .. autofunction:: ddma.core.maps_cone
 
+Symmetries (core requirement 11, CR-10):
+
+.. automodule:: ddma.core.symmetry
+.. autoclass:: ddma.core.Symmetry
+   :members: act_state, act_input, act_disturbance, state_jacobian, image_box, representative, aligned, disturbance_cover, check_on_samples, assumption
+.. autoclass:: ddma.core.TranslationSymmetry
+.. autoclass:: ddma.core.PlanarRigidSymmetry
+.. autoclass:: ddma.core.LinearSymmetry
+   :members: check_linear
+.. autoclass:: ddma.core.SymmetricOracle
+   :members: box_image, assumption, enlarged, n_cached
+
 Systems with a step counter:
 
 .. automodule:: ddma.core.stepcount

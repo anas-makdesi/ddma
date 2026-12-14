@@ -1,0 +1,27 @@
+Sibai, Huriot, Martin, Arcak 2024: symmetry-transported abstraction of the vessel
+(Meyer et al. 2021, Sec. 10.2 set-up: 27,000 cells, 125 inputs, tau = <t>, local Jacobian bounds)
+
+shifts by whole cells (book):
+  reachability calls 3,750 of 3,375,000 queries; transport aligned
+  transitions 36,309,856; winning cells 21,301 = 78.9 %
+  sampled successors outside their box: False
+  time: abstraction <t>
+rigid motions, heading by whole cells:
+  reachability calls 125 of 3,375,000 queries; transport enlarged
+  transitions 42,869,692; winning cells 19,210 = 71.1 %
+  sampled successors outside their box: False
+  time: abstraction <t>
+rigid motions, any heading in a cell:
+  reachability calls 125 of 3,375,000 queries; transport enlarged
+  transitions 41,871,984; winning cells 19,208 = 71.1 %
+  sampled successors outside their box: False
+  time: abstraction <t>
+
+Maze car (Reissig et al. 2017 growth bound), 51 x 51 x 35 cells, 49 inputs:
+  direct: reachability calls 4,460,715; transitions 51,688,161; enabled pairs 4,149,015; same as direct: True
+  shifts by whole cells: reachability calls 1,715; transitions 51,688,161; enabled pairs 4,149,015; same as direct: True
+  rigid, heading by whole cells: reachability calls 49; transitions 53,131,315; enabled pairs 4,144,520; same as direct: False
+  rigid, any heading in a cell: reachability calls 49; transitions 50,640,353; enabled pairs 4,153,083; same as direct: False
+
+App. C check: box [1, 1.2] x [-0.05, 0.05] turned over headings [-0.1, 0.1]
+  largest x1 at heading 0: 1.2000; vertex-frame box reaches 1.1990; interval enclosure reaches 1.2010

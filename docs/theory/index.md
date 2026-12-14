@@ -65,6 +65,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0048](R-0048.md) | temporal-logic control of piecewise-affine systems through a control transition system (input regions of Props. 9.1-9.3, robust Chebyshev inputs, stuttering inputs, Prop. 9.4); closed sets, additive disturbance, stuttering margin, game encoding of stuttering [elementary] | Yordanov, Tůmová, Černá, Barnat and Belta 2012 (TAC), as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 6 and 9 | {mod}`ddma.methods.pwa_control`, comparison method `ddma.pwa_control.safety` |
 | [R-0055](R-0055.md) | two relations of one kind compose: approximate (bi)simulations (precisions add), feedback refinement relations, stochastic simulations | Tabuada 2009, Sec. 9.1; Reissig et al. 2017, Prop. V.3(b); Haesaert et al. 2017, Thm. 5 | {func}`ddma.core.compose` |
 | [R-0059](R-0059.md) | behaviour inclusion and its approximate form (largest output gap at the same instants), decided on finite systems through finite behaviours; a simulation implies it; it composes; the strongest $l$-complete approximation (states = last $l$ outputs) contains the behaviour | Tabuada 2009, Def. 1.3, 1.4, 4.1, Prop. 4.4, 4.9; Baier and Katoen 2008, Thm. 3.30; Girard and Pappas 2007 (TAC), Sec. 4.1, Prop. 4.3, Def. 4.4; Moor and Raisch 1999, Def. 8-9, Prop. 10, Cor. 11, Thm. 12 | {func}`ddma.core.behaviour_inclusion`, {func}`ddma.core.admits`, {func}`ddma.core.history_abstraction`, {func}`ddma.core.as_behaviour_inclusion`, relation kind `behaviour_inclusion` |
+| [R-0071](R-0071.md) | symmetries transport successor sets: solutions map to solutions, a cell covered by images of a representative has its successors in the images of the representative's successor box (disturbance set enlarged when the symmetry turns it); shift, turn and linear enclosures [elementary] | Sibai, Huriot, Martin and Arcak 2024 (NFM), Sec. 2.2, Thm. 1, 2, Cor. 1 | {class}`ddma.core.SymmetricOracle`, {class}`ddma.core.TranslationSymmetry`, {class}`ddma.core.PlanarRigidSymmetry`, {class}`ddma.core.LinearSymmetry` |
 
 ## New results (statements kept private until published)
 
@@ -141,4 +142,5 @@ R-0047
 R-0048
 R-0055
 R-0059
+R-0071
 ```

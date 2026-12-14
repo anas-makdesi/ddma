@@ -212,6 +212,13 @@ from .sets import (
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .stepcount import StepCounted, with_step_counter
+from .symmetry import (
+    LinearSymmetry,
+    PlanarRigidSymmetry,
+    SymmetricOracle,
+    Symmetry,
+    TranslationSymmetry,
+)
 from .systems import (
     DataDrivenSystem,
     FiniteTransitionSystem,
@@ -243,6 +250,11 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "LinearSymmetry",
+    "PlanarRigidSymmetry",
+    "SymmetricOracle",
+    "Symmetry",
+    "TranslationSymmetry",
     "AdmitResult",
     "HistoryAbstraction",
     "InclusionResult",
