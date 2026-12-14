@@ -187,6 +187,11 @@ class Budget:
       the stored run key: ``workers``, ``timing_repeats``, and ``blas_threads`` (threads of
       NumPy's and SciPy's linear algebra during the run, default 1; ``None`` leaves the
       library's own setting, usually all cores; see :func:`ddma.threads.blas_threads`).
+    - ``options["between_samples"]``: a check between sampling instants
+      (:func:`ddma.comparison.between_samples_checks`; built in: ``"speed_margin"``,
+      R-0059). Off by default. When set, :func:`compare` runs each continuous-time entry
+      twice: as usual (without the option) and on the entry strengthened so that its
+      result holds at all times, reported under ``"<id>.all_times"``.
     """
 
     n_data: int = 10_000
@@ -218,6 +223,17 @@ class Context:
     def __init__(self, benchmark, budget: Budget):
         self.benchmark = sampled_entry(benchmark, budget)
         self.budget = budget
+        #: why the check between sampling instants asked for by
+        #: ``budget.options["between_samples"]`` does not apply (``None`` if it applies or
+        #: is not asked for); see :mod:`ddma.comparison._between`
+        self.between_samples_reason = None
+        check = budget.options.get("between_samples")
+        if check is not None:
+            from ._between import derived_entry
+
+            self.benchmark, self.between_samples_reason = derived_entry(
+                benchmark, self.benchmark, check
+            )
         self._cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
 
     def data(self, n: int | None = None):
@@ -874,7 +890,12 @@ def run_method(
         if stored is not None:
             run = _loaded(stored.run(), budget=context.budget)
             # runs stored before the sampling link get the entry's time scope too
-            return replace(run, guarantee=_scoped(run.guarantee, context.benchmark))
+            g = _scoped(run.guarantee, context.benchmark)
+            if "between_samples" in context.benchmark.setup:
+                from ._between import scope_between
+
+                g = scope_between(g, context.benchmark)
+            return replace(run, guarantee=g)
     run, outcome = _run_method(method, context, raise_errors)
     if run.status == "ok":
         try:
@@ -929,6 +950,8 @@ def _not_applicable(method: MethodEntry, context: Context) -> str | None:
     applies, or if the check itself fails: the run then reports the error)."""
     benchmark = context.benchmark
     task = _TASKS[method.task]
+    if context.between_samples_reason is not None:
+        return f"between sampling instants: {context.between_samples_reason}"
     try:
         reason = None if task.applies is None else task.applies(benchmark)
         if reason is None:
@@ -964,9 +987,12 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
     """:func:`_run_method` without the BLAS thread limit."""
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
+    checked = context.budget.options.get("between_samples") is not None
     base = {
         "method": method.name,
-        "benchmark": benchmark.id,
+        # the run on the entry strengthened for the time between samples is reported under
+        # "<id>.all_times" (the entry keeps its ID, so that knowledge and lookups find it)
+        "benchmark": benchmark.id + (".all_times" if checked else ""),
         "task": method.task,
         "access": method.access,
         "complexity": method.complexity,
@@ -981,6 +1007,8 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             reason = f"task {task.name!r}: {reason}"
         else:
             reason = _out_of_scope(method, benchmark)
+        if context.between_samples_reason is not None:
+            reason = f"between sampling instants: {context.between_samples_reason}"
         if reason is None:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
@@ -1037,6 +1065,12 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
                 f"continuous-time entry sampled with period {sampled['tau']:g} "
                 f"({sampled['sampler']}); input and disturbance held constant over a period"
             )
+        between = benchmark.setup.get("between_samples")
+        if between is not None:
+            notes.append(
+                f"specification strengthened by the {between['description']} (R-0059): a "
+                "result at the sampling instants holds between them too"
+            )
     except NotApplicable as exc:  # applicability that depends on the budget
         return Run(**base, status="not_applicable", message=str(exc), budget=budget), None
     except Exception as exc:  # reported, so that one failing method does not stop the rest
@@ -1053,6 +1087,10 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             None,
         )
     guarantee = _scoped(out.guarantee, benchmark)
+    if "between_samples" in benchmark.setup:
+        from ._between import scope_between
+
+        guarantee = scope_between(guarantee, benchmark)
     return Run(
         **base,
         status="ok",
@@ -1154,8 +1192,7 @@ def compare(
             refresh,
         )
     runs = []
-    for b in entries:
-        budget = budget_of(b)
+    for b, budget in _with_between_samples(entries, budget_of):
         for seed in [budget.seed] if seeds is None else seeds:
             ctx = Context(b, replace(budget, seed=seed))
             for m in ms:
@@ -1167,6 +1204,24 @@ def compare(
                 if progress is not None:
                     progress(r)
     return Results(tuple(runs))
+
+
+def _with_between_samples(entries, budget_of):
+    """``(entry, budget)`` pairs to run. A budget that asks for a check between sampling
+    instants (``options["between_samples"]``) gives two pairs on a continuous-time entry:
+    the usual run (the option removed, so its stored key is the usual one) and the run on
+    the derived entry ``"<id>.all_times"``; on other entries the usual run only."""
+    from ..core import is_continuous_time
+
+    for b in entries:
+        budget = budget_of(b)
+        if budget.options.get("between_samples") is None:
+            yield b, budget
+            continue
+        plain = {k: v for k, v in budget.options.items() if k != "between_samples"}
+        yield b, replace(budget, options=plain)
+        if is_continuous_time(b.system):
+            yield b, budget
 
 
 def _compare_in_processes(

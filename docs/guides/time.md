@@ -93,6 +93,67 @@ instants. Published arguments (read at the source, 11 Dec 2026):
   outputs give a robust specification, so that properties of the sampled behaviour carry
   over to continuous time. Thm. VI.4 itself is about the sampled closed loop.
 
-Today only the CORA and JuliaReach tube entries check the time between samples (metric
-`proved_safe_dense_time`). No method fills the slot yet; a check by the speed margin is the
-next step and will be an optional variant, so existing results do not change.
+The CORA and JuliaReach tube entries check the time between samples themselves (metric
+`proved_safe_dense_time`). For every other method the comparison harness offers the speed
+margin as an option (below).
+
+## The speed margin (option `between_samples`)
+
+Agreed with Anas on 14 Dec 2026: off by default; when it is on, a run reports both the
+result at the sampling instants and the result at all times.
+
+```python
+from dataclasses import replace
+from ddma.comparison import compare, default_budget
+
+b = default_budget("vehicle_reach_kazemi")
+on = replace(b, options={**b.options, "between_samples": "speed_margin"})
+res = compare(["vehicle_reach_kazemi"], budgets={"vehicle_reach_kazemi": on})
+# runs under "vehicle_reach_kazemi" (sampling instants, the usual run and stored key) and
+# under "vehicle_reach_kazemi.all_times" (strengthened specification, all times)
+```
+
+**The result used** (R-0059, new; an adaptation of `liu2021closing`, Prop. 3 and its proof,
+eq. (19)). Let the continuous-time system satisfy $|\dot x_j| \le v_j$ on a box $Y$ for every
+input of $U$ and disturbance of $W$, and let $Y \supseteq X \oplus \rho$ with
+$\rho_j > v_j\tau$. Then a trajectory with $x(i\tau) \in X$ stays in $Y$ over the period,
+and every time $t$ of the period lies within $\tau/2$ of an instant $s$ with
+$|x_j(t) - x_j(s)| \le m_j := v_j\tau/2$. Hence, if the sampled states avoid $A \oplus m$
+and keep to $S \ominus m$, the trajectory avoids $A$ and keeps to $S$ at all times; a sampled
+state in a target is the continuous-time state at that instant, so targets are not shrunk.
+What is ddma's own, compared with Liu's statement: one margin per coordinate (Liu: one number
+$(M + \delta)\tau/2$ in the infinity norm), the region $Y$ (Liu's transitions stay in $X$ by
+definition) and the targets kept. Fainekos and Pappas (2007, Thm. 1) use the full $E(\Delta\tau)$
+because their theorem covers every time within $\Delta\tau$ of a sample on both sides, which
+timed formulas and unequal sample spacing need; for untimed specifications with equal steps
+the nearer instant is at most $\tau/2$ away.
+
+**What the harness does** (`ddma.comparison._between`, `ddma.core.intersample`):
+
+| specification | strengthened |
+|---|---|
+| reach-avoid | avoid set grown by $m$; target unchanged |
+| safety | safe set eroded by $m$ |
+| LTL, a conjunction of $G\,\neg a$, $F\,p$, $G F\,p$, $\neg a\;U\;p$ | $a$ grown by $m$; $p$ unchanged |
+| a set the state must not leave at any time (`register_stay_in`) | the slabs of $X$ within $m$ of its faces added to the avoid set |
+
+The speed bound comes from the model: exact for continuous-time linear systems (the maximum of
+$|(Ax + Bu + Ew + c)_j|$ over the boxes), and from a registered rule otherwise
+(`register_speed_bound`; the vehicle: $(1.267 + \bar w_1, 1.267 + \bar w_2, 1.557 + \bar w_3)$ on
+$U = [-1, 1]^2$). Data-driven methods use the same known bound; their all-times result names
+the assumption `speed_bound`. The outer walls of the maze count (the three reach-avoid maze
+entries; Anas, 14 Dec 2026), so starts on the edge of $X$, such as Kazemi's $(0, 1.2, 0)$,
+cannot be certified at all times.
+
+**Where it does not apply** (the run is reported as not applicable, with the reason):
+entries sampled with a numerical integrator (`dcdc_boost`, the Saoud vehicles: the sampled
+result is about the integrator's model) or an Euler step; entries whose state set is
+unbounded (the ARCH building and ISS entries: no finite speed bound on $X$; a reach tube is
+needed there); other specification kinds (output safety). On the consensus network the
+bound over the box is loose (a margin wider than $X$), so nothing is certified at all times.
+
+| entry | margin $m$ (x, y, heading) |
+|---|---|
+| `vehicle_reach_kazemi`, `vehicle_reach_course` ($\tau = 0.3$, $\bar w_1 = 0.01$) | 0.192, 0.190, 0.234 |
+| `vehicle_reach_ajeleye` ($\tau = 0.25$, $\bar w = (0.15, 0.15, 0.015)$) | 0.177, 0.177, 0.197 |
+| `vehicle_patrol_reissig` ($\tau = 0.3$, no disturbance) | 0.190, 0.190, 0.234 |
