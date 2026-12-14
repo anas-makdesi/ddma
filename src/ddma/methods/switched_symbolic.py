@@ -94,9 +94,11 @@ the :math:`(x, p, i)` systems by the next mode where the source labels them by t
 one (an [elementary] step not in the source)
 (`girard2012controller` Thm. 3.6 and 4.4 need nothing beyond the relation; the bounded
 domain only removes symbolic transitions, which those proofs never use [elementary]).
-Temporal-logic goals (Büchi, automata): the model offers them at the symbolic level
-(:meth:`SwitchedSymbolicModel.finite_transitions`), but no published theorem refines such a
-controller statically for these models, so ddma has no concrete controller for them.
+Temporal-logic goals (Büchi, automata): no published theorem refines such a controller
+statically for these models; :func:`ddma.core.tracking_controller` gives a controller that
+tracks a related symbolic state (memory) through :meth:`SwitchedSymbolicModel.relation`,
+whose witness and interface the model now carries (theory register R-0057, R-0058;
+``new_unproven``).
 """
 
 from __future__ import annotations
@@ -110,7 +112,14 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import Distance, Precision, Relation
+from ..core.relations import (
+    BallWitness,
+    Distance,
+    InputPoints,
+    Precision,
+    Relation,
+    StateInputPoints,
+)
 from .incremental_stability import (
     MAX_VERTICES,
     IncrementalCertificate,
@@ -563,14 +572,37 @@ class SwitchedSymbolicModel:
     def relation(self) -> Relation:
         """:math:`R` as a core :class:`~ddma.core.Relation`: an
         :math:`\\varepsilon`-approximate (alternating) simulation with the symbolic model on
-        the left and the modes as shared labels, Euclidean state distance; two-sided (the
-        source's bisimulation) when no transition leaves the domain."""
+        the left and the modes as shared labels, Euclidean state distance (the source's norm,
+        `girard2010approximately` Sec. 1: "its Euclidean norm"); two-sided (the
+        source's bisimulation) when no transition leaves the domain. The witness
+        (:class:`~ddma.core.BallWitness`) is :math:`V(x, q) \\le \\underline\\alpha\\varepsilon`
+        with a common function, and :math:`V_p(x, q) \\le \\delta_i` for the state
+        :math:`(q, p, i)` with a dwell counter (numbered as in :meth:`finite_transitions`;
+        the concrete mode and counter are those of the tracked state); the interface answers
+        mode ``p`` by :attr:`inputs` ``[p]`` (:class:`~ddma.core.InputPoints`, F-67), and with
+        a dwell counter the state :math:`(q, p, i)` by :attr:`inputs` ``[p]`` whatever the
+        next mode is (:class:`~ddma.core.StateInputPoints`: the state flows with its mode,
+        the abstract input picks the next period's mode)."""
+        c = self.switched
+        if self.records_mode:
+            m, N = self.n_modes, self.dwell
+            delta = self.levels()[:N]
+            mode_of = np.repeat(np.arange(m), N)
+            witness = BallWitness(
+                self.points, np.tile(delta, m), P=np.asarray(c.P, float),
+                which=mode_of, per_point=m * N,
+            )  # fmt: skip
+            interface = StateInputPoints(self.inputs, mode_of, m * N)
+        else:
+            witness = BallWitness(self.points, c.alpha_lo * self.eps, P=np.asarray(c.P[0], float))
+            interface = InputPoints(self.inputs)
         return Relation(
             "alternating_simulation",
             left="abstract",
             output_match=Distance(norm="2"),
             precision=Precision(float(self.eps)),
-            witness=None,
+            witness=witness,
+            interface=interface,
             two_sided=bool(np.all(self.successor >= 0)),
         )
 

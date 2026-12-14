@@ -224,3 +224,42 @@ def _cells_meeting(abst, boxes):
 def _cells_inside(abst, B):
     lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))
     return np.all((lo >= B.lo) & (hi <= B.hi), axis=1)
+
+
+# ----------------------------------------------------------------------------- lattice models
+
+
+def lattice_reach(model, view):
+    """Reach-avoid on a lattice model (Pola-Girard-Tabuada 2008, Pola-Tabuada 2009) through
+    its ball relation (FP-7, F-61): target = abstract states whose ball lies in the target,
+    avoid = states whose ball is not inside X or meets an avoid box
+    (:func:`ddma.core.label_balls`), the reach-avoid fixed point on the model, and the
+    controller that tracks a related abstract state (:func:`ddma.core.tracking_controller`,
+    theory register R-0057, R-0058). Returns ``(abstract controller, tracking controller)``."""
+    from ..core import UnionSet, label_balls, tracking_controller
+    from ..synthesis.controllers import reach_avoid
+
+    sets = {"t": view.spec.sets["target"], "x": view.sets["X"]}
+    boxes = _avoid_boxes(view.spec.sets.get("avoid"))
+    if boxes:
+        sets["a"] = boxes[0] if len(boxes) == 1 else UnionSet(boxes)
+    lab = label_balls(model.relation().witness, sets)
+    avoid = ~lab.mask("x")
+    if boxes:
+        avoid |= ~lab.mask("!a")
+    ctrl = reach_avoid(model, lab.mask("t"), avoid)
+    return ctrl, tracking_controller(model, ctrl, sets=sets)
+
+
+def lattice_reach_metrics(model, ctrl, n_inputs, n_transitions, eps, rate):
+    """The metrics of a lattice reach-avoid run (as the safety runs report them)."""
+    finite = ctrl.value[ctrl.domain]
+    return {
+        "n_samples": model.n_states * n_inputs,
+        "representation_size": int(ctrl.domain.sum()),
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": n_inputs,
+        "n_transitions": int(n_transitions),
+        "precision_eps": float(eps),
+        "contraction_factor": float(rate),
+    }, (int(finite.max()) if finite.size else 0)

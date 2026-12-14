@@ -12,6 +12,11 @@ guarantee is ``new_unproven``.
 
 Applies only where the entry's state Jacobian bounds admit a quadratic metric in which the
 step map contracts (incremental stability); elsewhere the source's assumption fails.
+
+``ddma.incremental_stability.reach``: the same model (no design-grid choice of the metric:
+the SDP's first candidate) in the reach-avoid task; target and avoid set put on the lattice
+points through their relation balls, the reach-avoid fixed point, and the controller that
+tracks a related lattice point (FP-7: theory register R-0057, R-0058; ``new_unproven``).
 """
 
 from __future__ import annotations
@@ -76,7 +81,8 @@ def _applies(b):
     "ddma.incremental_stability.safety",
     task="invariant_set",
     applies=_applies,
-    version="2",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
+    version="3",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
+    # 3: the relation carries its witness and interface (FP-7); no number changes
     sources=[
         Citation("pola2008approximately", "Thm. 4.1, (4.3), (4.4)"),
         Citation("tabuada2009verification", "Def. 11.11, Thm. 11.12, 11.26, Thm. 6.6"),
@@ -182,3 +188,107 @@ def _incremental_safety(view, ctx):
         notes,
         record=rec,
     )
+
+
+def _applies_reach(b):
+    from ..catalogue._reach import _needs_reach
+
+    why = _needs_reach("jacobian")(b)
+    if why:
+        return why
+    X = b.sets.get("X")
+    if not (hasattr(X, "lo") and np.all(np.isfinite(X.lo)) and np.all(np.isfinite(X.hi))):
+        return "needs a bounded box state set X (the lattice domain)"
+    k = knowledge(b)
+    if k.w_lo is None:
+        return "needs additive disturbance bounds (in state units)"
+    if k.J_lo.shape[0] > MAX_N_X:
+        return f"lattice too large above {MAX_N_X} state dimensions"
+    from ..numerics.certificates import sdp_available
+
+    if not sdp_available():
+        return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
+    c = _certificate(b)
+    if isinstance(c, str):
+        return f"not incrementally stable over the Jacobian bounds: {c}"
+    return None
+
+
+@register(
+    "ddma.incremental_stability.reach",
+    task="reach_avoid",
+    applies=_applies_reach,
+    sources=[
+        Citation("pola2008approximately", "Thm. 4.1, (4.3), (4.4)"),
+        Citation("tabuada2009verification", "Def. 11.9, Prop. 11.10, Thm. 11.26, Thm. 6.10"),
+        Citation("calbert2026characterizing", "Cor. 3.20 (HTML numbering)"),
+    ],
+    parameters={
+        "metric": "V = ||x - x'||_P, P by SDP over the vertices of the state Jacobian bounds "
+        "(the SDP's first candidate)",
+        "lattice": "as ddma.incremental_stability.safety",
+        "distance": "maximum norm (the paper's)",
+        "specification": "target: lattice points whose relation ball lies in the target; "
+        "avoid: points whose ball is not inside X or meets an avoid box",
+        "controller": "reach-avoid fixed point on the model; the concrete controller tracks a "
+        "related lattice point (abstract state as memory, R-0058)",
+        "time": "discrete-time analogue with disturbance term [elementary, R-0042]",
+    },
+    description="lattice symbolic model of an incrementally stable system "
+    "(Pola-Girard-Tabuada 2008, discrete-time analogue), reach-avoid fixed point on the "
+    "relation balls, controller that tracks a related lattice point",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certificate",
+                "O(30 + 8) SDPs with 2^k LMIs of size 2 n_x (k uncertain Jacobian entries)",
+                None,
+                "derived: as ddma.incremental_stability.safety",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| |P| c_f): one step per lattice point and input",
+                None,
+                "derived: nearest lattice point by rounding",
+            ),
+            ComplexityStep(
+                "synthesis", "O(|L| |P|) per worklist pass", None, "derived for ddma.reach_avoid"
+            ),
+        )
+    ),
+)
+def _incremental_reach(view, ctx):
+    from ..catalogue._reach import lattice_reach, lattice_reach_metrics
+    from .incremental_stability import build_symbolic_model
+
+    k = knowledge(view)
+    n = view.n_x
+    sysm = view.system
+    n_w = int(getattr(sysm, "n_w", 0) or 0)
+    X, U = view.sets["X"], view.sets["U"]
+
+    def step(P, u):
+        Us = np.tile(np.asarray(u, float), (len(P), 1))
+        return np.asarray(sysm.step(P, Us, np.zeros((len(P), n_w))), float)
+
+    cells = int(ctx.budget.options.get("lattice_points", 4 * int(ctx.budget.cells)))
+    inputs = input_points(U, int(ctx.budget.options.get("input_cells", 5)))
+    eta = float(np.max(np.asarray(X.hi) - np.asarray(X.lo))) / cells / 2
+    c = _certificate(view)
+    model = build_symbolic_model(step, c, inputs, X, eta=eta, disturbance=Box(k.w_lo, k.w_hi))
+    ctrl, tr = lattice_reach(model, view)
+    metrics, worst = lattice_reach_metrics(
+        model, ctrl, model.n_inputs, np.sum(model.successor >= 0), model.eps, c.rate
+    )
+    notes = (
+        f"contraction factor {c.rate:.4g} in the metric P; eps = {model.eps:.4g} (maximum "
+        f"norm); {int(ctrl.domain.sum())} winning lattice points, at most {worst} steps to the "
+        "target from them; the certified set is the union of the P-ellipsoids of radius "
+        f"alpha_lo eps around winning lattice points ({n} states)",
+    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view))
+
+    return Outcome(_summary(tr.guarantee), tr, metrics, "winning lattice points", notes, record=rec)

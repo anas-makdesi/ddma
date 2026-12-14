@@ -143,6 +143,8 @@ OK_RUNS = {
     # reach-avoid on switched entries with affine modes: none shipped yet
     # (tests/test_switched_symbolic.py runs it on a test entry)
     "ddma.switched_symbolic.reach": 0,
+    "ddma.incremental_stability.reach": 0,
+    "ddma.linear_symbolic.reach": 0,
     "ddma.jacobian_image.reach": 3,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 3,
@@ -244,12 +246,15 @@ PENDING_RECORDS: frozenset = frozenset()  # every method gives its record now
 
 #: Methods with no ok run in the quick comparison; their records are checked where they run
 #: (tests/test_comparison_reach_growth.py, tests/test_reach_tools.py,
-#: tests/test_verification_tools.py, tests/test_switched_symbolic.py).
+#: tests/test_verification_tools.py, tests/test_switched_symbolic.py,
+#: tests/test_tracking_controllers.py).
 RECORDS_CHECKED_ELSEWHERE = frozenset(
     {
         "ddma.symbolic.growth_bound.reach",
         "ddma.symbolic.growth_bound.reach.optimised_grid",
         "ddma.switched_symbolic.reach",
+        "ddma.incremental_stability.reach",
+        "ddma.linear_symbolic.reach",
         *(
             f"ddma.reach_tools.{t}.{k}"
             for t in ("cora", "juliareach")

@@ -289,7 +289,12 @@ class OmegaController:
 
 
 def synthesize_omega(
-    abst, automaton: Automaton, propositions: Mapping, input_labels=None, backend: str = "auto"
+    abst,
+    automaton: Automaton,
+    propositions: Mapping,
+    input_labels=None,
+    backend: str = "auto",
+    labels: CellLabels | None = None,
 ) -> OmegaController:
     """Solve the product game of ``abst`` and the deterministic ``automaton``.
 
@@ -299,12 +304,23 @@ def synthesize_omega(
     strategy of the product (cell, automaton state) -> input, which exists when the
     acceptance condition allows positional strategies for the controller (e.g. Rabin,
     parity, Büchi; :mod:`ddma.synthesis.games`), else ``ValueError``. ``backend``: "auto" (compiled
-    kernel if installed), "cpp" or "numpy"; the result is the same."""
+    kernel if installed), "cpp" or "numpy"; the result is the same.
+
+    ``labels``: conservative labels of the abstract states computed by the caller (a
+    :class:`ddma.core.CellLabels`), for a finite model without a cell partition ``X``, e.g.
+    :func:`ddma.core.label_balls` on a lattice model; the concrete controller is then
+    :func:`ddma.core.tracking_controller` (theory register R-0058). ``propositions`` still
+    names the sets, which :meth:`OmegaController.valuation` reads at concrete states."""
     from ..core.labels import label_cells
 
     input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
     names = [a for a in automaton.aps if a not in input_labels]
-    labels = label_cells(abst.X, dict(propositions), names=names) if names else None
+    if labels is None:
+        labels = label_cells(abst.X, dict(propositions), names=names) if names else None
+    else:
+        missing = [a for a in names if a not in labels.names or a not in propositions]
+        if missing:
+            raise ValueError(f"labels and propositions must name {sorted(missing)}")
     game = product_game(abst, automaton, labels, input_labels, backend=backend)
     sol = solve_emerson_lei(game.arena, automaton.acceptance, backend=backend)
     if sol.strategy is None:
