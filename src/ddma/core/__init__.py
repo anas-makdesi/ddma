@@ -186,6 +186,7 @@ from .sampling import (
     require,
     sampling_schemes,
 )
+from .semiexplicit import NotIndexOneError, SemiExplicitSystem, unique_algebraic_solution
 from .sets import (
     Box,
     BoxBounded,
@@ -373,6 +374,8 @@ __all__ = [
     "IndexSet",
     "IntervalMap",
     "LinearDescriptorSystem",
+    "NotIndexOneError",
+    "SemiExplicitSystem",
     "LinearSystem",
     "Interface",
     "MapDynamics",
@@ -445,6 +448,7 @@ __all__ = [
     "registered_capabilities",
     "check_relation",
     "consistent_subspace",
+    "unique_algebraic_solution",
     "compose",
     "estimated_bounds_assumptions",
     "is_continuous_time",
