@@ -532,7 +532,9 @@ class FiniteTransitions:
         \\setminus A)` (R-0061 (d): :math:`Z \\cup Y_j(Z)` equals :math:`Z` united with the
         greatest fixed point without the ":math:`\\setminus Z`", which is monotone in
         :math:`Z`; every step adds part of the map's image and the iteration stops only at
-        its fixed point). Completeness for the game under the facts is not claimed. Without
+        its fixed point). The result is also complete: when every fact passes the check, it is
+        exactly the set of states from which the controller wins the game in which plays
+        that break a fact count as won (R-0061 (f), new, reviewed). Without
         facts it is :meth:`reach_avoid_rounds`. ``value`` is the round number (a rank, not a
         number of steps); ``group`` says which fact won each state."""
         facts = _facts(progress)

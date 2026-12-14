@@ -456,7 +456,9 @@ def generalized_buchi(
 
     ``progress``: progress facts used by every inner reach fixed point
     (:func:`reach_avoid`); each visit to a target then rests on the facts (R-0061, new,
-    reviewed).
+    reviewed). With facts that pass the check, the domain is exactly the set of cells from
+    which the controller wins the game in which plays that break a fact count as won
+    (R-0061 (g), new, reviewed).
     """
     targets = np.asarray(targets, bool)
     if targets.ndim == 1:
