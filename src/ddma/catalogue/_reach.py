@@ -105,6 +105,8 @@ def _needs_reach(*what):
                 return "the flow bounds are for another sampling period"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
+        if "w" in what and k.w_lo is None:
+            return "needs disturbance bounds (none known for this entry)"
         return None
 
     return applies

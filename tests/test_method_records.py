@@ -57,13 +57,19 @@ def test_bare_function_is_wrapped_and_a_record_is_kept():
 
 
 def test_scope_refuses_what_a_method_does_not_cover():
-    plain = DiscreteTimeSystem(_f, X, U, n_w=1)
-    noisy = DiscreteTimeSystem(_f, X, U, n_w=1, measurement_noise=Box([-0.1], [0.1]))
+    plain = DiscreteTimeSystem(_f, X, U, n_w=0)
+    w_slot = DiscreteTimeSystem(_f, X, U, n_w=1)  # disturbance input, no stated bound
+    unbounded = DiscreteTimeSystem(_f, X, U, disturbance=Box([-np.inf], [np.inf]))
+    noisy = DiscreteTimeSystem(_f, X, U, n_w=0, measurement_noise=Box([-0.1], [0.1]))
     disturbed = DiscreteTimeSystem(_f, X, U, disturbance=Box([-0.01], [0.01]))
     lawonly = DiscreteTimeSystem(_f, X, U, n_w=1, disturbance=Uncertainty(distribution=object()))
-    ct = ContinuousTimeSystem(_f, X, U, n_w=1)
+    ct = ContinuousTimeSystem(_f, X, U, n_w=0)
     assert Scope().check(plain) is None and Scope().check(disturbed) is None
     assert "measurement noise" in Scope().check(noisy)
+    assert "does not account" in Scope(disturbance="none").check(w_slot)
+    assert "support set" in Scope().check(w_slot)
+    assert Scope(disturbance="any").check(w_slot) is None
+    assert "unbounded" in Scope().check(unbounded)
     assert Scope(measurement_noise="any").check(noisy) is None
     assert "does not account" in Scope(disturbance="none").check(disturbed)
     assert "support set" in Scope().check(lawonly)
@@ -71,9 +77,15 @@ def test_scope_refuses_what_a_method_does_not_cover():
     assert "discrete" in Scope().check(ct)
     assert Scope(time=("continuous",), needs=(VectorField,)).check(ct) is None
     assert "PointDynamics" in Scope(time=("continuous",), needs=(PointDynamics,)).check(ct)
-    out = DiscreteTimeSystem(_f, X, U, n_w=1, output_space=X, output_map=lambda x: 2 * x)
+    out = DiscreteTimeSystem(_f, X, U, n_w=0, output_space=X, output_map=lambda x: 2 * x)
     assert "output" in Scope(outputs="state").check(out)
     assert Scope(outputs="state").check(plain) is None
+    from ddma.core import LinearSystem
+
+    lin = dict(A=np.eye(2), B=np.eye(2), state_space=Box([-1.0] * 2, [1.0] * 2),
+               input_space=Box([-1.0] * 2, [1.0] * 2))  # fmt: skip
+    assert Scope(outputs="state").check(LinearSystem(**lin, C=np.eye(2))) is None
+    assert "output" in Scope(outputs="state").check(LinearSystem(**lin, C=np.eye(2)[:1]))
     with pytest.raises(ValueError, match="does not account"):
         as_system(disturbed, scope=Scope(disturbance="none"))
     for bad in ({"time": ("hybrid",)}, {"disturbance": "x"}, {"measurement_noise": "x"},

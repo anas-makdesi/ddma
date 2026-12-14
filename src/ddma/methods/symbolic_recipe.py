@@ -62,7 +62,7 @@ COMPLEXITY = {
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.monotone"],
     task="invariant_set",
-    applies=_needs("safety", "signs", "grid"),
+    applies=_needs("safety", "signs", "grid", "w"),
     sources=[Citation(TAC, "Thm. 2, Thm. 3")],
     description="partitioned simulating map, symbolic abstraction, maximal safety controller",
 )

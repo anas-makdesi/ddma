@@ -39,7 +39,7 @@ COMPLEXITY = {
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.minimal_simulating_map"],
     task="model",
-    applies=_needs("map", "signs"),
+    applies=_needs("map", "signs", "w"),
     sources=[Citation(TAC, "Thm. 1")],
     description="minimal (a.e.) simulating map of the samples used (pointwise, no partition); "
     "uses at most options['msm_points'] (default 20,000) samples, as each query costs "

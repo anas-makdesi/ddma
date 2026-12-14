@@ -52,6 +52,11 @@ def _applies(view):
     sys_ = _entry_system(view)
     if sys_ is None or known_expression(sys_.vector_field) is None:
         return "needs the entry's vector field as expressions (only the bicycle entries so far)"
+    link = getattr(view.time, "sampled_from", None)
+    if getattr(link, "disturbance", None) == "varying":
+        # JuliaReach's TMJets is run with the disturbance held over each period, and the
+        # CORA entries share this predicate so that both tools are compared on one system
+        return "the tools are run with the disturbance held over each sampling period"
     return None
 
 

@@ -23,7 +23,7 @@ COMPLEXITY = {
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.partitioned_simulating_map"],
     task="model",
-    applies=_needs("map", "signs"),
+    applies=_needs("map", "signs", "w"),
     sources=[Citation(TAC, "Thm. 2")],
     description="minimal interval-valued simulating map on a rectangular partition",
 )

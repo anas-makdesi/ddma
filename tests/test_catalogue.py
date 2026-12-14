@@ -129,3 +129,32 @@ def test_scope_sampled_time_and_description():
     assert Scope().check(sampled) is None  # a sampled system is discrete-time
     d = Scope(time=("sampled", "static"), disturbance="none").describe()
     assert d.startswith("sampled continuous-time systems or static maps; no disturbance")
+
+
+def test_methods_using_disturbance_bounds_refuse_an_entry_without_them():
+    """FP-8 review: the map, envelope and symbolic recipes read the knowledge's [w_lo, w_hi]."""
+    from ddma.benchmarks import get
+    from ddma.catalogue._helpers import _needs
+    from ddma.catalogue._reach import _needs_reach
+    from ddma.comparison import sampled_entry
+    from ddma.comparison._core import MethodView
+
+    no_w = MethodView(sampled_entry(get("acc3d_tac")))  # disturbed, no declared bounds
+    assert "disturbance bounds" in _needs("w")(no_w)
+    assert _needs("w")(MethodView(sampled_entry(get("acc2d_l4dc")))) is None  # w = 0
+    assert _needs_reach("w")(MethodView(sampled_entry(get("vehicle_reach_course")))) is None
+
+
+def test_output_verification_refuses_an_affine_term():
+    from dataclasses import replace
+
+    import numpy as np
+
+    from ddma.benchmarks import get
+    from ddma.comparison import sampled_entry
+    from ddma.comparison._verification import _verification_applies
+
+    b = sampled_entry(get("building_bds01"))
+    assert _verification_applies(b) is None
+    shifted = replace(b, system=replace(b.system, c=np.ones(b.system.n_x)))
+    assert "affine" in _verification_applies(shifted)

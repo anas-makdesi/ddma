@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+import numpy as np
+
 from .abstractions import Abstraction
 from .capability import has
 from .sets import same_set
@@ -163,7 +165,10 @@ class Scope:
 
     The check is a contract between a method and its systems, not a proof: a method that
     declares ``disturbance="bounded"`` must account for the whole support in its
-    guarantee.
+    guarantee. A system with disturbance inputs (``n_w > 0``) but no stated disturbance
+    counts as disturbed, with no known bound. The scope states the kind of system; a
+    method's ``applies`` may narrow it further (for example to a disturbance additive in
+    state units, given in the entry's declared knowledge).
     """
 
     time: tuple = ("discrete",)
@@ -195,11 +200,17 @@ class Scope:
                 f"{_time_words(system)}"
             )
         w = getattr(system, "disturbance", None)
-        if w is not None and self.disturbance == "none":
+        # a disturbance input without a stated disturbance is a disturbance of unknown size
+        disturbed = w is not None or bool(int(getattr(system, "n_w", 0) or 0))
+        if disturbed and self.disturbance == "none":
             return "the system has a disturbance, which the method does not account for"
-        if w is not None and self.disturbance == "bounded":
-            if getattr(w, "support", None) is None:
+        if disturbed and self.disturbance == "bounded":
+            support = None if w is None else getattr(w, "support", None)
+            if support is None:
                 return "the method needs the support set of the disturbance (a worst-case bound)"
+            lo, hi = getattr(support, "lo", None), getattr(support, "hi", None)
+            if lo is not None and not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+                return "the method needs a bounded disturbance set (the support is unbounded)"
         if getattr(system, "measurement_noise", None) is not None and (
             self.measurement_noise == "none"
         ):
@@ -207,7 +218,7 @@ class Scope:
         if self.outputs == "state":
             from .systems import identity_output
 
-            if getattr(system, "output_map", identity_output) is not identity_output:
+            if not _outputs_are_state(system, identity_output):
                 return "the method's guarantee is about the state; the system has another output"
         for cap in self.needs:
             if not has(system, cap):
@@ -251,6 +262,27 @@ _TIME_PHRASES = {
 
 def _time_phrase(names) -> str:
     return " or ".join(_TIME_PHRASES[t] for t in names)
+
+
+def _outputs_are_state(system, identity_output) -> bool:
+    """True if the system's output is its state: the identity output map, or a linear
+    output y = C x + D u with C the identity and D zero."""
+    from .statespace import _FeedthroughOutput, _LinearOutput
+
+    f = getattr(system, "output_map", identity_output)
+    if f is identity_output:
+        return True
+    C = getattr(system, "C", None)
+    if C is None or not isinstance(f, (_LinearOutput, _FeedthroughOutput)):
+        return False
+    C = np.asarray(C, float)
+    D = getattr(system, "D", None)
+    return (
+        C.ndim == 2
+        and C.shape[0] == C.shape[1]
+        and np.array_equal(C, np.eye(C.shape[0]))
+        and (D is None or not np.any(np.asarray(D, float)))
+    )
 
 
 def _time_words(system) -> str:
