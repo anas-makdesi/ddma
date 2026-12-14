@@ -111,12 +111,39 @@ system *to* an abstraction built in the new coordinates, under the conditions li
 projection). `Frame.results` gives the register
 IDs a guarantee must cite when it uses the frame.
 
+## The first method in a frame
+
+`ddma.methods.frame_abstraction.FrameSymbolicAbstraction` runs Anas Makdesi's data-driven
+monotone abstraction ([makdesi2024datadriven] Thm. 1-3; [makdesi2023thesis] Thm. 3) for a
+system that is monotone for a simplicial cone $\{x : Mx \ge 0\}$ instead of the orthant:
+
+```python
+from ddma.core.frames import Frame
+from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
+
+frame = Frame.linear(M)                       # xi = M x
+ab = FrameSymbolicAbstraction.from_data(frame, X, 60, (x, None, x_next), w_lo, w_hi)
+ctl = ddma.safety(ab, ab.safe_cells(X))       # X: a box or polytope of the original space
+```
+
+The grid lives in the frame coordinates on the frame hull of $MX$; cells are the
+parallelograms $M^{-1}(B_q)$ cut to $X$; the data are transformed by $M$; the disturbance box
+is replaced by the interval hull of $MW$; a pair is enabled when its successor parallelogram
+lies in $X$. The controller finds the cell of a state through the frame. The guarantee
+(alternating simulation, thesis Thm. 3) cites R-0056 (cut cells, corners outside $MX$,
+the hull of $MW$), so it is new, unproven. Its monotonicity assumption names the frame and
+the cone. Data alone cannot confirm the monotonicity.
+
+Points to know: the top input cell needs data with inputs above it (as for the plain method);
+the corner formula is not the tightest map on cut cells (R-0056 Sec. 2.2); a cone whose
+parallelograms are long and thin wraps small sets into large ones, so it needs finer grids
+and more data (finding F-105).
+
 ## Not built yet
 
-- **No method runs in a frame yet.** Before code uses a published monotone result in a new
-  frame, each hypothesis must be checked one by one (R-0051, Prop. 3(c) lists the
-  candidates; hypotheses that name boxes of the original space do not transport). The first
-  method to use a frame comes in its own change.
+- Only one method runs in a frame (below). Before another method uses a published result
+  in a new frame, each of its hypotheses must be checked one by one (R-0056 did this for the
+  monotone results of the register).
 - Lifted grids are sparse (many empty cells, `FramePartition.nonempty`); storing a lifted
   abstraction by index box plus mask in the finite contract is not built.
 - Nonlinear frames: Jacobian bounds through the chain rule with interval products, growth
