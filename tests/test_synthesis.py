@@ -6,6 +6,7 @@ from ddma import (
     RectangularPartition,
     SymbolicAbstraction,
     affine_bounds,
+    generalized_buchi,
     reach_avoid,
     safety,
     simulate,
@@ -206,5 +207,15 @@ def test_lazy_abstraction_gives_the_same_controller(abstraction):
         np.testing.assert_array_equal(c.allowed_row(qq), eager.allowed[qq])
     x = a.X.cell_centers(a.X.all_indices()[[np.flatnonzero(eager.domain)[5]]])[0]
     assert c(x) is not None and c.filter(x, [0.0]) is not None
-    with pytest.raises(ValueError, match="eager"):
-        reach_avoid(lazy, safe)
+    # reach-avoid and generalized Büchi on demand: same sets, values and inputs as eager
+    target = a.cells_inside([0.4, -0.3], [0.8, 0.3])
+    avoid = a.cells_meeting([-0.2, -1.0], [0.0, 0.2])
+    re, rl = reach_avoid(a, target, avoid), reach_avoid(lazy, target, avoid)
+    assert re.domain.sum() > target.sum()
+    np.testing.assert_array_equal(rl.domain, re.domain)
+    np.testing.assert_array_equal(rl.value, re.value)
+    np.testing.assert_array_equal(rl.allowed, re.allowed)
+    ge = generalized_buchi(a, [target], safe)
+    gl = generalized_buchi(lazy, [target], safe)
+    np.testing.assert_array_equal(gl.domain, ge.domain)
+    np.testing.assert_array_equal(gl.stay, ge.stay)

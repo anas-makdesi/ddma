@@ -19,29 +19,53 @@ none.
 
 **Operators.** All fixed points are built on one pair-level operator,
 :meth:`FiniteTransitions.all_in`: ``good[q, p]`` iff :math:`p \\in \\operatorname{enab}(q)`
-and :math:`\\Delta(q, p) \\subseteq W`. Its projection is the operator inside the safety
-operator :math:`F_W` and the reachability operator :math:`G_W` (often called the
-controllable predecessor; `tabuada2009verification`, Sec. 6.2, text after Def. 6.4, and
-Sec. 6.3, text after Def. 6.9, both with
-":math:`\\emptyset \\ne \\mathrm{Post}_u(x) \\subseteq Z`"). :meth:`FiniteTransitions.safety`
-and :meth:`FiniteTransitions.reach_avoid` give the default (textbook) fixed points;
-subclasses may compute the same sets faster (index boxes with summed-area tables, the
-compiled kernel, linear-time attractors, lazy scans), never different ones.
+and :math:`\\Delta(q, p) \\subseteq W`. Its projection :meth:`FiniteTransitions.pre`,
+:math:`\\mathrm{Pre}(Z) = \\{q : \\exists p \\in \\operatorname{enab}(q),\\
+\\Delta(q, p) \\subseteq Z\\}`, is the set inside the safety operator :math:`F_W` and the
+reachability operator :math:`G_W` (there :math:`W` is the specification set; ddma calls
+the set the controllable predecessor;
+`tabuada2009verification`, Sec. 6.2, text after Def. 6.4, and Sec. 6.3, text after
+Def. 6.9, both with ":math:`\\emptyset \\ne \\mathrm{Post}_u(x) \\subseteq Z`"; the
+same set in `reissig2017feedback`, Sec. IX-A, inside its generalized Büchi fixed point).
+:meth:`FiniteTransitions.safety` and :meth:`FiniteTransitions.reach_avoid` give the default
+(textbook) fixed points; subclasses may compute the same sets faster (index boxes with
+summed-area tables, the compiled kernel, linear-time attractors, lazy scans), never
+different ones.
+
+**Set solvers.** A form need not hold a table. Every fixed point is defined by the
+operator; a form with ``explicit = False`` is asked only for the operator on the rows of
+chosen states (:meth:`~FiniteTransitions.all_in_rows`, :meth:`~FiniteTransitions.all_in_among`),
+while explicit forms may compute the same sets faster (the linear-time worklist with
+counters reads the table and its reverse). Such a form gets the round-by-round reach-avoid
+iteration (:meth:`~FiniteTransitions.reach_avoid_rounds`), which evaluates in each round
+only the pairs of states not yet decided. Safety, reach-avoid, generalized Büchi and
+finite-horizon safety therefore run on any form, including transitions computed on demand
+(:class:`LazyIndexBoxTransitions`, :class:`OnDemandTransitions`): besides the basic contract
+(:attr:`~FiniteTransitions.n_states`, :attr:`~FiniteTransitions.n_inputs`,
+:meth:`~FiniteTransitions.successors`) a form only has to answer the operator on state
+indices with dense masks, whatever it stores inside (a decision-diagram form would still
+convert its answers to masks; a solver working on symbolic sets end to end is open). The
+results hold dense (|Q|, |P|) tables of allowed inputs. The product game with an automaton
+(:mod:`ddma.synthesis.omega`) still lists the transitions (:meth:`~FiniteTransitions.rows`,
+which every form offers, slowly for on-demand forms).
 
 **Forms.** The explicit table (compressed rows, :class:`ExplicitTransitions`) is one form;
 :class:`DeterministicTransitions` (one successor per pair), :class:`IndexBoxTransitions`
 (successors are boxes, or unions of boxes, of a product index grid: a fast path, not a
-requirement) and :class:`LazyIndexBoxTransitions` (successors computed on demand) are
-others. A symbolic form (sets as BDDs, implicit or learned transition maps) is a subclass
-that implements :meth:`~FiniteTransitions.successors` and :meth:`~FiniteTransitions.all_in`
-and sets ``explicit = False``.
+requirement), :class:`LazyIndexBoxTransitions` (index-box successors computed on demand)
+and :class:`OnDemandTransitions` (any successor function, evaluated when asked) are others.
+A symbolic form (sets as BDDs, implicit or learned transition maps) is a subclass that
+implements :meth:`~FiniteTransitions.successors` and :meth:`~FiniteTransitions.all_in_rows`
+(or :meth:`~FiniteTransitions.all_in`) and sets ``explicit = False``.
 
 **Room left for later** (not used by any solver yet):
 
 - ``kind``: how :math:`\\Delta(q, p)` is read; ``"nondeterministic"`` here. A stochastic
   finite system (a set of distributions on :math:`Q` per pair, with interval MDPs as a
   special case) is a sibling with its own kind, whose support rows are these rows; the
-  qualitative solvers here then apply to its support, quantitative ones are its own.
+  qualitative solvers here then apply to its support, quantitative ones are its own. A
+  random player beside the controller and the opponent gets its own predecessor operator
+  in that sibling; the solvers here ask only for the operator, not for two players.
 - ``progress``: facts of the form "under these inputs the system cannot stay in this set of
   states for ever" that a solver may add as fairness assumptions; empty here.
 
@@ -71,6 +95,7 @@ __all__ = [
     "FiniteTransitions",
     "IndexBoxTransitions",
     "LazyIndexBoxTransitions",
+    "OnDemandTransitions",
     "ReachResult",
     "SafetyResult",
     "as_finite",
@@ -196,8 +221,12 @@ class FiniteTransitions:
 
     def all_in(self, W, backend: str = "auto") -> np.ndarray:
         """(|Q|, |P|) bool: ``p`` enabled at ``q`` and :math:`\\Delta(q, p) \\subseteq W`
-        (``W`` a boolean mask over the states)."""
+        (``W`` a boolean mask over the states). A form with ``explicit = False`` that
+        implements :meth:`all_in_rows` is asked for every state's rows (no table is listed);
+        otherwise the rows are listed once and cached."""
         W = _mask(W, self.n_states)
+        if not self.explicit and type(self).all_in_rows is not FiniteTransitions.all_in_rows:
+            return self.all_in_rows(np.arange(self.n_states), W, backend)
         ptr, idx = self._cached_rows()
         out = np.concatenate([[0], np.cumsum(~W[idx], dtype=np.int64)])
         n_bad = (out[ptr[1:]] - out[ptr[:-1]]).reshape(self.n_states, self.n_inputs)
@@ -207,6 +236,37 @@ class FiniteTransitions:
         """Row ``q`` of :meth:`all_in`. ``cache``: a dict owned by the caller, used for one
         fixed ``W`` only, in which a subclass may keep work between calls."""
         return self.all_in(W)[int(q)]
+
+    def all_in_rows(self, states, W, backend: str = "auto") -> np.ndarray:
+        """(len(states), |P|): the rows of :meth:`all_in` for the given state indices. The
+        default takes them from :meth:`all_in`; a form that does not hold its table
+        evaluates only the pairs of these states."""
+        states = np.asarray(states, np.intp).ravel()
+        return self.all_in(W, backend)[states]
+
+    def all_in_among(self, among, W, backend: str = "auto") -> np.ndarray:
+        """(|Q|, |P|): the rows of :meth:`all_in` for the states of the mask ``among``,
+        False elsewhere. Explicit forms take them from :meth:`all_in` (their fast paths);
+        other forms evaluate the pairs of those states only (:meth:`all_in_rows`)."""
+        among = _mask(among, self.n_states, "among")
+        if self.explicit:
+            return self.all_in(W, backend) & among[:, None]
+        out = np.zeros((self.n_states, self.n_inputs), dtype=bool)
+        rows = np.flatnonzero(among)
+        if rows.size:
+            out[rows] = self.all_in_rows(rows, W, backend)
+        return out
+
+    def pre(self, Z, among=None, backend: str = "auto") -> np.ndarray:
+        """(|Q|,) bool, the controllable predecessor :math:`\\mathrm{Pre}(Z) = \\{q :
+        \\exists p \\in \\operatorname{enab}(q),\\ \\Delta(q, p) \\subseteq Z\\}`, the set
+        inside the operators :math:`F_W` and :math:`G_W` of `tabuada2009verification`,
+        Sec. 6.2-6.3 (there :math:`W` is the specification set; the name "controllable
+        predecessor" is ddma's). ``among``: optional mask; only those states are tested
+        (the others are False)."""
+        if among is None:
+            return self.all_in(Z, backend).any(axis=1)
+        return self.all_in_among(among, Z, backend).any(axis=1)
 
     def _cached_rows(self):
         r = self.__dict__.get("_rows")
@@ -266,7 +326,12 @@ class FiniteTransitions:
         it = 0
         for _ in range(max_iter):
             it += 1
-            keep = self.all_in(W, backend).any(axis=1)
+            if self.explicit:
+                keep = self.all_in(W, backend).any(axis=1)
+            else:  # on demand: evaluate only the pairs of the states still in the set
+                keep = np.zeros_like(W)
+                rows = np.flatnonzero(W if fixed is None else W & ~fixed)
+                keep[rows] = self.all_in_rows(rows, W, backend).any(axis=1)
             if fixed is not None:
                 keep |= fixed
             new = W & keep
@@ -275,7 +340,9 @@ class FiniteTransitions:
             W = new
         else:
             raise RuntimeError("safety fixed point did not converge")
-        allowed = self.all_in(W, backend) & W[:, None]
+        allowed = np.zeros((self.n_states, self.n_inputs), dtype=bool)
+        rows = np.flatnonzero(W)
+        allowed[rows] = self.all_in_rows(rows, W, backend)
         return SafetyResult(W, allowed, it)
 
     def reach_avoid(
@@ -296,6 +363,8 @@ class FiniteTransitions:
         states enter the set in round k, only the pairs listing them are updated, and a pair
         whose count drops to zero wins its state in round k + 1. Rounds, values and allowed
         inputs are those of the round-by-round iteration."""
+        if not self.explicit:
+            return self.reach_avoid_rounds(target, avoid, max_iter, backend)
         target = _mask(target, self.n_states, "target")
         avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
         en2 = np.asarray(self.enabled_mask, bool)
@@ -332,6 +401,45 @@ class FiniteTransitions:
                 continue
             np.subtract.at(count, hit, 1)
             cand = np.unique(hit[count[hit] == 0])
+        else:
+            raise RuntimeError("reach-avoid fixed point did not converge")
+        return ReachResult(R, value, allowed, rounds)
+
+    def reach_avoid_rounds(
+        self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"
+    ) -> ReachResult:
+        """The same sets, values and allowed inputs as :meth:`reach_avoid`, by the textbook
+        round-by-round iteration :math:`Z_{k+1} = G(Z_k)` written with the operator only: in
+        round :math:`k` the states not yet decided (outside :math:`Z_k` and the avoid set)
+        get their rows of :meth:`all_in` for :math:`W = Z_k` (:meth:`all_in_rows`); those with
+        a good input enter with value :math:`k`. States without an enabled input are dropped
+        after the first round (one extra evaluation with :math:`W = Q`). It needs
+        no table and no reversed table, so it is the reach-avoid solver of forms with
+        ``explicit = False``; each round costs one evaluation of the pairs of the undecided
+        states."""
+        target = _mask(target, self.n_states, "target")
+        avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        R = target & ~avoid
+        value = np.where(R, 0.0, np.inf)
+        allowed = np.zeros((self.n_states, self.n_inputs), dtype=bool)
+        undecided = np.flatnonzero(~R & ~avoid)
+        if undecided.size:  # states with no enabled input never win
+            alive = self.all_in_rows(undecided, np.ones(self.n_states, bool), backend)
+            undecided = undecided[alive.any(axis=1)]
+        rounds = 0
+        for k in range(1, max_iter + 1):
+            rounds = k
+            if undecided.size == 0:
+                break
+            good = self.all_in_rows(undecided, R, backend)
+            won = good.any(axis=1)
+            if not won.any():
+                break
+            new = undecided[won]
+            allowed[new] = good[won]
+            value[new] = k
+            R[new] = True
+            undecided = undecided[~won]
         else:
             raise RuntimeError("reach-avoid fixed point did not converge")
         return ReachResult(R, value, allowed, rounds)
@@ -684,7 +792,10 @@ class IndexBoxTransitions(FiniteTransitions):
 class LazyIndexBoxTransitions(FiniteTransitions):
     """Index-box successors computed on demand: ``source.pair_boxes(Q, P) -> (ok, first,
     last)`` for arrays of pairs (for example a lazy :class:`ddma.SymbolicAbstraction`).
-    Memory O(|Q|); :meth:`safety` evaluates a transition only when its scan reaches it."""
+    One box per pair: a source whose successor sets are unions of boxes must give their
+    hull here (sound, more conservative). Memory O(|Q|) for the transitions;
+    :meth:`safety` evaluates a transition only when its scan reaches it, reach-avoid only
+    the pairs of undecided states per round."""
 
     explicit = False
 
@@ -737,11 +848,26 @@ class LazyIndexBoxTransitions(FiniteTransitions):
 
     def all_in(self, W, backend: str = "auto") -> np.ndarray:
         """(|Q|, |P|), evaluating every pair (expensive)."""
-        Q, P = np.divmod(np.arange(self.n_states * self.n_inputs), self.n_inputs)
-        ok, f, la = self.source.pair_boxes(Q, P)
+        return self.all_in_rows(np.arange(self.n_states), W, backend)
+
+    def all_in_rows(self, states, W, backend: str = "auto") -> np.ndarray:
+        """Rows of :meth:`all_in` for ``states``, evaluating only their pairs (in blocks
+        of about ``2e6`` pairs)."""
+        states = np.asarray(states, np.intp).ravel()
         sat = _summed_area(self.shape, _mask(W, self.n_states))
-        good = np.asarray(ok, bool) & (_bad_in_boxes(sat, np.asarray(f), np.asarray(la)) == 0)
-        return good.reshape(self.n_states, self.n_inputs)
+        npi = self.n_inputs
+        good = np.zeros((states.size, npi), dtype=bool)
+        step = max(1, _CHUNK // max(1, npi))
+        for s in range(0, states.size, step):
+            r = states[s : s + step]
+            Q, P = np.repeat(r, npi), np.tile(np.arange(npi), r.size)
+            ok, f, la = self.source.pair_boxes(Q, P)
+            ok = np.asarray(ok, bool)
+            g = ok.copy()
+            if ok.any():
+                g[ok] = _bad_in_boxes(sat, np.asarray(f)[ok], np.asarray(la)[ok]) == 0
+            good[s : s + step] = g.reshape(r.size, npi)
+        return good
 
     def safety(self, safe, fixed=None, max_iter: int = 100_000, backend: str = "auto"):
         """Same set as :meth:`FiniteTransitions.safety` by a pointer scan that evaluates a
@@ -795,9 +921,83 @@ class LazyIndexBoxTransitions(FiniteTransitions):
             raise RuntimeError("safety fixed point did not converge")
         return SafetyResult(W, None, None)
 
-    def reach_avoid(self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"):
-        """Not available on demand (raises ``ValueError``)."""
-        raise ValueError("reach_avoid needs an eager abstraction (lazy=False)")
+
+class OnDemandTransitions(FiniteTransitions):
+    """Transitions given by a function and evaluated only when a solver asks: ``post(q,
+    p)`` returns :math:`\\Delta(q, p)` as state indices (empty iff ``p`` is not enabled at
+    ``q``). Nothing is stored, so memory is O(|Q|) plus what the solver keeps; each
+    evaluation of :meth:`all_in_rows` calls ``post`` once per pair of the given states. The
+    successor function may be anything: a model evaluated on a cell, a learned stand-in for
+    the table, a query to another tool (integer indices; a boolean mask is refused).
+    ``enabled``: optional (|Q|, |P|) mask, used to skip disabled pairs without calling
+    ``post`` (it must agree with ``post``)."""
+
+    explicit = False
+
+    def __init__(self, n_states: int, n_inputs: int, post, enabled=None):
+        self._n_states, self._n_inputs = int(n_states), int(n_inputs)
+        self.post = post
+        self._enabled = None if enabled is None else np.asarray(enabled, bool)
+        if self._enabled is not None and self._enabled.shape != (self._n_states, self._n_inputs):
+            raise ValueError("enabled must be (n_states, n_inputs)")
+
+    @property
+    def n_states(self) -> int:
+        """:math:`|Q|`."""
+        return self._n_states
+
+    @property
+    def n_inputs(self) -> int:
+        """:math:`|P|`."""
+        return self._n_inputs
+
+    def successors(self, q: int, p: int) -> np.ndarray:
+        """:math:`\\Delta(q, p)`, evaluated now (distinct, sorted)."""
+        q, p = int(q), int(p)
+        if self._enabled is not None and not self._enabled[q, p]:
+            return np.zeros(0, np.intp)
+        raw = np.asarray(self.post(q, p))
+        if raw.size and not np.issubdtype(raw.dtype, np.integer):
+            raise ValueError(f"post({q}, {p}) must give integer state indices, got {raw.dtype}")
+        s = np.unique(raw.astype(np.intp).ravel())
+        if s.size and (s[0] < 0 or s[-1] >= self._n_states):
+            raise ValueError(f"post({q}, {p}) gave state indices outside 0..n_states-1")
+        return s
+
+    @property
+    def enabled_mask(self) -> np.ndarray:
+        """(|Q|, |P|) bool (the given mask, or every pair evaluated once and cached:
+        expensive)."""
+        if self._enabled is None:
+            en = np.zeros((self._n_states, self._n_inputs), dtype=bool)
+            for q in range(self._n_states):
+                for p in range(self._n_inputs):
+                    en[q, p] = self.successors(q, p).size > 0
+            self._enabled = en
+        return self._enabled
+
+    def enabled(self, q) -> np.ndarray:
+        """:math:`\\operatorname{enab}(q)`, evaluating the pairs of ``q``."""
+        return np.flatnonzero([self.successors(q, p).size > 0 for p in range(self._n_inputs)])
+
+    def all_in_rows(self, states, W, backend: str = "auto") -> np.ndarray:
+        """Rows of :meth:`all_in` for ``states``, calling ``post`` for their pairs only."""
+        W = _mask(W, self._n_states)
+        states = np.asarray(states, np.intp).ravel()
+        good = np.zeros((states.size, self._n_inputs), dtype=bool)
+        for i, q in enumerate(states):
+            for p in range(self._n_inputs):
+                s = self.successors(q, p)
+                good[i, p] = s.size > 0 and bool(W[s].all())
+        return good
+
+    def all_in(self, W, backend: str = "auto") -> np.ndarray:
+        """(|Q|, |P|), evaluating every pair."""
+        return self.all_in_rows(np.arange(self._n_states), W, backend)
+
+    def all_in_row(self, q: int, W, cache: Optional[dict] = None) -> np.ndarray:
+        """Row ``q`` of :meth:`all_in`, evaluating the pairs of ``q`` only."""
+        return self.all_in_rows([q], W)[0]
 
 
 # ---------------------------------------------------------------------- dispatch

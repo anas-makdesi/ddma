@@ -13,6 +13,7 @@ from ddma.core import (
     GridFiniteSystem,
     IndexBoxTransitions,
     LazyIndexBoxTransitions,
+    OnDemandTransitions,
     as_finite,
     has,
 )
@@ -196,13 +197,32 @@ def test_lazy_matches_eager():
     r = Lz.safety(safe)
     e = T.safety(safe, backend="numpy")
     assert np.array_equal(r.winning, e.winning) and r.allowed is None
+    full = np.ones(T.n_states, bool)  # a safe set with a nonempty winning set
+    r, e = Lz.safety(full), T.safety(full, backend="numpy")
+    assert r.winning.any() and np.array_equal(r.winning, e.winning)
     for q in np.flatnonzero(r.winning):
-        assert np.array_equal(Lz.all_in_row(q, r.winning, key=0), e.allowed[q])
+        assert np.array_equal(Lz.all_in_row(q, r.winning, cache={}), e.allowed[q])
     assert np.array_equal(Lz.enabled_mask, T.enabled_mask)
     assert np.array_equal(Lz.all_in(safe), T.all_in(safe, "numpy"))
     assert np.array_equal(Lz.successors(3, 1), T.successors(3, 1))
-    with pytest.raises(ValueError, match="eager"):
-        Lz.reach_avoid(safe)
+    # reach-avoid on demand: a shift on a 2-D grid (input p moves the first index by
+    # p - 2, with an uncertainty of one cell), so that many states are won in many rounds
+    sh = (12, 3)
+    q = np.stack(np.unravel_index(np.arange(36), sh), axis=1)
+    f = q[:, None, :] + np.array([[k - 2, 0] for k in range(5)])[None]
+    la = f + np.array([1, 0])
+    en = (f[..., 0] >= 0) & (la[..., 0] < 12)
+    f, la = np.where(en[..., None], f, 0), np.where(en[..., None], la, 0)
+    T = IndexBoxTransitions(sh, en, f.astype(np.int32), la.astype(np.int32))
+    Lz = LazyIndexBoxTransitions(Source(T), sh, 5)
+    target = np.zeros(36, bool)
+    target[:6] = True  # rows 0 and 1 of the first index
+    avoid = np.zeros(36, bool)
+    avoid[6 * 3 + 1] = True
+    rl, re = Lz.reach_avoid(target, avoid), T.reach_avoid(target, avoid, backend="numpy")
+    assert rl.winning.sum() > target.sum()
+    assert np.array_equal(rl.winning, re.winning) and np.array_equal(rl.value, re.value)
+    assert np.array_equal(rl.allowed, re.allowed) and rl.iterations == re.iterations
 
 
 def test_grid_finite_system_reads_the_contract():
@@ -285,3 +305,95 @@ def test_kept_parts_are_not_read_as_hull():
     assert as_finite(K, "hull") is K
     safe = rng.random(25) < 0.9
     assert np.array_equal(safety(K, safe).domain, K.safety(safe).winning)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_on_demand_form_gives_the_same_sets(seed):
+    """A successor function evaluated on demand (no table) gives the same safety,
+    reach-avoid, generalized Büchi and finite-horizon sets as the explicit table, and the
+    solvers evaluate only pairs of states they still need."""
+    from ddma import safety_horizon
+
+    rng = np.random.default_rng(seed)
+    nq, npi = 40, 4
+    succ = {}
+    for q in range(nq):
+        for p in range(npi):
+            if rng.random() < 0.85:
+                c = int(rng.integers(0, nq))
+                succ[q, p] = np.unique(np.clip(c + rng.integers(-1, 2, size=2), 0, nq - 1))
+    for p in range(npi):  # state 7 has no enabled input
+        succ.pop((7, p), None)
+    en = np.zeros((nq, npi), bool)
+    lens = np.zeros(nq * npi, np.int64)
+    rows = []
+    for (q, p), s in sorted(succ.items()):
+        en[q, p] = True
+        lens[q * npi + p] = s.size
+    for i in range(nq * npi):
+        if lens[i]:
+            rows.append(succ[divmod(i, npi)])
+    E = ExplicitTransitions(en, np.concatenate([[0], np.cumsum(lens)]), np.concatenate(rows))
+    calls = []
+
+    def post(q, p):
+        calls.append(q)
+        return succ.get((q, p), np.zeros(0, np.intp))
+
+    D = OnDemandTransitions(nq, npi, post)
+    assert not D.explicit
+    safe = rng.random(nq) < 0.8
+    assert np.array_equal(D.pre(safe), E.pre(safe))
+    assert np.array_equal(D.pre(safe), E.all_in(safe).any(axis=1))
+    calls.clear()
+    a, b = D.safety(safe), E.safety(safe)
+    assert np.array_equal(a.winning, b.winning) and np.array_equal(a.allowed, b.allowed)
+    assert set(calls) <= set(np.flatnonzero(safe))  # states outside safe never evaluated
+    target = rng.random(nq) < 0.2
+    avoid = ~target & (rng.random(nq) < 0.1)
+    a, b = D.reach_avoid(target, avoid), E.reach_avoid(target, avoid)
+    assert np.array_equal(a.winning, b.winning) and np.array_equal(a.value, b.value)
+    assert np.array_equal(a.allowed, b.allowed) and a.iterations == b.iterations
+    assert b.winning.sum() > (target & ~avoid).sum()  # states won beyond the target
+    c = E.reach_avoid_rounds(target, avoid)  # the rounds form equals the worklist form
+    assert np.array_equal(c.winning, b.winning) and np.array_equal(c.allowed, b.allowed)
+    ga, gb = generalized_buchi(D, [target], safe), generalized_buchi(E, [target], safe)
+    assert np.array_equal(ga.domain, gb.domain) and np.array_equal(ga.stay, gb.stay)
+    S = np.stack([safe] * 4)
+    assert np.array_equal(safety_horizon(D, S).domains, safety_horizon(E, S).domains)
+    assert np.array_equal(D.enabled_mask, en) and np.array_equal(D.rows()[1], E.rows()[1])
+    with pytest.raises(ValueError, match="outside"):
+        OnDemandTransitions(2, 1, lambda q, p: [5]).successors(0, 0)
+    with pytest.raises(ValueError, match="integer"):
+        OnDemandTransitions(2, 1, lambda q, p: np.array([True, False])).successors(0, 0)
+    # the solvers on a set Z evaluate only states of Z; a state with no enabled input is
+    # evaluated once by reach-avoid, not in every round
+    calls.clear()
+    D.all_in_among(safe, safe)
+    assert set(calls) <= set(np.flatnonzero(safe))
+    target[7] = avoid[7] = False
+    dead = np.flatnonzero(~en.any(axis=1) & ~target & ~avoid)
+    assert 7 in dead
+    calls.clear()
+    OnDemandTransitions(nq, npi, post).reach_avoid(target, avoid)  # no mask known yet
+    for q in dead:
+        assert calls.count(q) == npi
+
+    # a form with explicit = False that answers only all_in_rows never lists its table
+    class RowsOnly(FiniteTransitions):
+        explicit = False
+        n_states, n_inputs = nq, npi
+
+        @property
+        def enabled_mask(self):
+            return en
+
+        def all_in_rows(self, states, W, backend="auto"):
+            return E.all_in(W)[np.asarray(states)]
+
+        def rows(self, backend="auto"):
+            raise AssertionError("listed the table")
+
+    R = RowsOnly()
+    assert np.array_equal(R.all_in(safe), E.all_in(safe))
+    assert np.array_equal(generalized_buchi(R, [target], safe).domain, gb.domain)
