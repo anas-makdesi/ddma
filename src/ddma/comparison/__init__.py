@@ -125,6 +125,12 @@ from ._store import (
     register_execution_option,
     run_key,
 )
+from ._between import (
+    between_samples_checks,
+    register_between_samples,
+    register_stay_in,
+    stay_in,
+)
 from ._tasks import certified_inputs
 
 __all__ = [
@@ -199,6 +205,10 @@ __all__ = [
     "register_knowledge",
     "register_metric",
     "register_sampler",
+    "register_between_samples",
+    "between_samples_checks",
+    "register_stay_in",
+    "stay_in",
     "register_task",
     "run_method",
     "sampled_entry",
