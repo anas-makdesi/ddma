@@ -47,6 +47,7 @@ from ..core import (
     INDEPENDENT_DRAWS,
     Citation,
 )
+from ..core.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,
@@ -159,6 +160,7 @@ _APPROACHES = {
 def _register_bdm(method, number, location):
     @register(
         f"ddma.bounded_derivatives.{method}",
+        scope=Scope(time=("static",)),
         data_needs=ANY_TRUE_TRANSITIONS,
         complexity=COMPLEXITY[f"ddma.bounded_derivatives.{method}"],
         task="model",
@@ -200,6 +202,7 @@ for _method, (_number, _loc) in _APPROACHES.items():
 
 @register(
     "ddma.symbolic.bounded_derivatives",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives"],
     task="invariant_set",
@@ -240,6 +243,7 @@ def _needs_scipy(b):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated",
+    scope=Scope(time=("discrete",)),
     data_needs=INDEPENDENT_DRAWS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives.estimated"],
     task="invariant_set",
@@ -354,6 +358,7 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
 
 @register(
     "ddma.symbolic.bounded_derivatives.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_reach("jacobian"),
     sources=[
@@ -392,6 +397,7 @@ def _bd_reach(view, ctx):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated.reach",
+    scope=Scope(time=("discrete",)),
     data_needs=INDEPENDENT_DRAWS,
     task="reach_avoid",
     applies=_needs_reach(),

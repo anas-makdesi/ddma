@@ -23,6 +23,7 @@ from ..core import (
     NoRecord,
     SpecificationSatisfied,
 )
+from ..core.builders import Scope
 
 # ----------------------------------------------------------------------------- methods
 
@@ -37,6 +38,7 @@ def _single_input(view):
 
 @register(
     "ddma.reduced_control.open_loop_exact",
+    scope=Scope(time=("discrete",)),
     task=TASK,
     applies=None,
     sources=(Citation(LGG, "Props. 1-2 (support functions: worst-case disturbance effect)"),),
@@ -81,6 +83,7 @@ def _open_loop(view, ctx):
 def _register_reduced(order: int):
     @register(
         f"ddma.reduced_control.bt.k{order}",
+        scope=Scope(time=("discrete",)),
         task=TASK,
         applies=_single_input,
         sources=(
@@ -156,6 +159,7 @@ for _r in (2, 3):
 
 @register(
     "ddma.jacobian_image.full_state.horizon",
+    scope=Scope(time=("discrete",)),
     task=TASK,
     applies=_single_input,
     sources=(
@@ -217,6 +221,7 @@ GP09_ITF = Citation(
 
 @register(
     "ddma.reduced_control.measured_plan",
+    scope=Scope(time=("discrete",)),
     task=TASK,
     applies=None,
     sources=(GP09_ITF, Citation(LGG, "Props. 1-2 (support functions: worst-case effect)")),
@@ -270,6 +275,7 @@ def _measured_plan(view, ctx):
 def _register_measured(order: int):
     @register(
         f"ddma.reduced_control.bt.k{order}.measured",
+        scope=Scope(time=("discrete",)),
         task=TASK,
         applies=_single_input,
         sources=(
@@ -356,6 +362,7 @@ for _r in (2, 3):
 def _register_invariant(order: int):
     @register(
         f"ddma.hierarchical_control.invariant.k{order}.measured",
+        scope=Scope(time=("discrete",)),
         task=TASK,
         applies=_single_input,
         sources=(

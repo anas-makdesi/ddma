@@ -183,10 +183,17 @@ def test_harness_method_wins_and_is_sound():
 
 
 def test_harness_method_needs_a_network():
-    from ddma.comparison import run_method
+    from ddma.benchmarks import get
+    from ddma.catalogue import get_method
+    from ddma.comparison import run_method, sampled_entry
+    from ddma.comparison._core import MethodView
 
-    r = run_method("ddma.compositional.aggregation.reach", "vehicle_reach_course")
-    assert r.status == "not_applicable" and "network" in r.message
+    name = "ddma.compositional.aggregation.reach"
+    view = MethodView(sampled_entry(get("vehicle_reach_course")), "model")
+    assert "network" in get_method(name).applies(view)
+    # the harness refuses the entry earlier: the method's scope has no disturbance (FP-8)
+    r = run_method(name, "vehicle_reach_course")
+    assert r.status == "not_applicable" and r.message.startswith("scope: ")
 
 
 @pytest.fixture

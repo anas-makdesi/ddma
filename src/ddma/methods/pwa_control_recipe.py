@@ -22,6 +22,7 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
+from ..core.builders import Scope
 from ..core.statespace import LinearSystem
 
 MAX_CELLS = 6  # regions per axis (the input arrangement per region grows fast)
@@ -103,6 +104,7 @@ class PWASafety:
 
 @register(
     "ddma.pwa_control.safety",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_applies,
     sources=[

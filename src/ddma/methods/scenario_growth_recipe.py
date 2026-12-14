@@ -12,6 +12,7 @@ from ..comparison._core import register
 from ..core import (
     Citation,
 )
+from ..core.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
 
 # ----------------------------------------------------------------------------- Kazemi
@@ -19,6 +20,7 @@ from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
 
 @register(
     "ddma.symbolic.scenario_growth.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_reach("flow"),
     sources=[Citation(KAZEMI, "Sec. IV, Thm. 3, Cor. 1, Alg. 1"), FRR_SOURCE, REACH_SOURCE],

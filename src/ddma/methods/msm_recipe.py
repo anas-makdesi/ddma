@@ -12,6 +12,7 @@ from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.minimal_simulating_map": Complexity(
@@ -34,6 +35,7 @@ COMPLEXITY = {
 
 @register(
     "ddma.minimal_simulating_map",
+    scope=Scope(time=("static",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.minimal_simulating_map"],
     task="model",

@@ -14,6 +14,7 @@ from ..core import (
     ANY_TRUE_TRANSITIONS,
     NoRecord,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.monotone_envelope": Complexity(
@@ -58,6 +59,7 @@ COMPLEXITY = {
 
 @register(
     "ddma.monotone_envelope",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.monotone_envelope"],
     task="invariant_set",
@@ -107,6 +109,7 @@ def _envelope_applies(b):
 
 @register(
     "ddma.embedding_envelope",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",

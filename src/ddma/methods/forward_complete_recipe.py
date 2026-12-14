@@ -31,6 +31,7 @@ from ..catalogue._reach import _metrics, _needs_flow_and_boxes, _solve, is_clipp
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 from .grid_reach import REACH_SOURCE, REFINE_SOURCE, GridReachController
 
 ZPMT = "zamani2012symbolic"
@@ -106,6 +107,7 @@ def _applies(view):
 
 @register(
     "ddma.forward_complete.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_applies,
     sources=[

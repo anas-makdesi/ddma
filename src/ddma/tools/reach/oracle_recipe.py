@@ -27,6 +27,7 @@ from ...catalogue._helpers import CellSet, _summary
 from ...catalogue._records import grid_record
 from ...comparison._core import register
 from ...core import Citation
+from ...core.builders import Scope
 
 #: default most (cell, input) pairs (option ``max_pairs``; ``None``: no limit)
 MAX_PAIRS = 2_000
@@ -164,6 +165,7 @@ _PARAMETERS = {
 
 @register(
     "ddma.reach_tools.cora.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_applies,
     sources=[
@@ -191,6 +193,7 @@ def _cora_reach(view, ctx):
 
 @register(
     "ddma.reach_tools.juliareach.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_applies,
     sources=[
@@ -225,6 +228,7 @@ _ZONOTOPE_SOURCES = [Citation("althoff2021set", "Def. 3 (zonotope)")]
 
 @register(
     "ddma.reach_tools.cora.zonotope.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_applies,
     sources=[
@@ -253,6 +257,7 @@ def _cora_zonotope_reach(view, ctx):
 
 @register(
     "ddma.reach_tools.juliareach.zonotope.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_applies,
     sources=[

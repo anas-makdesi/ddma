@@ -81,6 +81,7 @@ def register(
     complexity: Complexity | None = None,
     version: str = "1",
     data_needs: Any = None,
+    scope: Any = None,
 ):
     """Decorator that registers ``run(view, context) -> Outcome`` as a method.
 
@@ -101,6 +102,9 @@ def register(
     ``version``: raise it whenever a change can change the method's results; stored runs
     (:class:`~ddma.comparison.ResultStore`) of another version are not reused.
     ``data_needs``: what the method needs of the shared data (:attr:`MethodEntry.data_needs`).
+    ``scope``: which systems the method covers (a :class:`ddma.core.Scope`,
+    :attr:`MethodEntry.scope`); checked by the harness against the entry's system before
+    ``applies``. Built-in methods must declare one.
 
     One call per method (roadmap M0.6: "adding a method is one registration call")::
 
@@ -123,6 +127,8 @@ def register(
         raise ValueError(f"task must be a non-empty name, got {task!r}")
     if access not in ACCESS:
         raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
+    if scope is not None and not callable(getattr(scope, "check", None)):
+        raise TypeError(f"scope must be a ddma.core.Scope (with check(system)), got {scope!r}")
 
     def deco(run):
         # built-ins first, so an entry given later can replace one; a built-in recipe module
@@ -144,6 +150,7 @@ def register(
             complexity=complexity,
             version=str(version),
             data_needs=data_needs,
+            scope=scope,
         )
         return run
 

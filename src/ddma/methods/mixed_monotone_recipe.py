@@ -20,6 +20,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 
 COOGAN = "coogan2015efficient"
 
@@ -90,6 +91,7 @@ COMPLEXITY = Complexity(
 
 @register(
     "ddma.mixed_monotone.sign_stable",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_applies,
     sources=[

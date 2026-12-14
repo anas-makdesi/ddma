@@ -48,6 +48,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting
 from ..comparison._core import register
 from ..core import Assumption, Box, Citation, Guarantee, RelationHolds, SpecificationSatisfied
+from ..core.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE, sampled_scope
 
 ZA18 = "zamani2018compositional"
@@ -466,6 +467,7 @@ class AggregationReach:
 
 @register(
     "ddma.compositional.aggregation.reach",
+    scope=Scope(time=("discrete",), disturbance="none"),
     # 2: the result rests on the projection step (new, conditional; F-94); 3: the declared
     # network is checked against the entry, the record chains (FP-6); no number changes
     version="3",

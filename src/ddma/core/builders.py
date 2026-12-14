@@ -122,10 +122,20 @@ def is_system(obj: Any) -> bool:
     return hasattr(obj, "state_space") and hasattr(obj, "time")
 
 
+def _is_sampled(system) -> bool:
+    """True for a discrete-time system linked to the continuous-time system it samples
+    (its time domain records a :class:`~ddma.core.SampledFrom`)."""
+    return (
+        is_discrete_time(system)
+        and getattr(getattr(system, "time", None), "sampled_from", None) is not None
+    )
+
+
 _TIME_NAMES = {
     "discrete": is_discrete_time,
     "continuous": is_continuous_time,
     "static": is_static_map,
+    "sampled": _is_sampled,
 }
 
 
@@ -134,7 +144,9 @@ class Scope:
     """Which systems a method covers.
 
     - ``time``: the time domains it works in (``"discrete"``, ``"continuous"``,
-      ``"static"``).
+      ``"static"``, or ``"sampled"``: a discrete-time system linked to the
+      continuous-time system it samples, for methods whose theory is about the flow, such
+      as those that integrate the vector field between samples).
     - ``disturbance``: ``"none"`` (the method ignores disturbances, so a system with one is
       refused), ``"bounded"`` (it needs the disturbance's support set, or no disturbance)
       or ``"any"``.
@@ -179,8 +191,8 @@ class Scope:
         """``None`` if the method covers ``system``, else why not (one sentence)."""
         if not any(_TIME_NAMES[t](system) for t in self.time):
             return (
-                f"the method works in {' or '.join(self.time)} time, the system is "
-                f"{type(getattr(system, 'time', None)).__name__}"
+                f"the method works on {_time_phrase(self.time)}, the system is "
+                f"{_time_words(system)}"
             )
         w = getattr(system, "disturbance", None)
         if w is not None and self.disturbance == "none":
@@ -202,12 +214,52 @@ class Scope:
                 return f"the system does not offer {getattr(cap, '__name__', cap)}"
         return None
 
+    def describe(self) -> str:
+        """One line in words, e.g. ``"discrete time; bounded disturbance; no measurement
+        noise; any outputs"``."""
+        parts = [_time_phrase(self.time)]
+        parts.append(
+            {
+                "none": "no disturbance",
+                "bounded": "bounded disturbance (needs its support)",
+                "any": "any disturbance",
+            }[self.disturbance]
+        )
+        parts.append(
+            "no measurement noise" if self.measurement_noise == "none" else "any measurement noise"
+        )
+        parts.append("outputs = state" if self.outputs == "state" else "any outputs")
+        if self.needs:
+            parts.append("needs " + ", ".join(getattr(c, "__name__", str(c)) for c in self.needs))
+        return "; ".join(parts)
+
     def require(self, system) -> None:
         """Raise ValueError with :meth:`check`'s reason if the method does not cover
         ``system``."""
         reason = self.check(system)
         if reason is not None:
             raise ValueError(reason)
+
+
+_TIME_PHRASES = {
+    "discrete": "discrete-time systems",
+    "continuous": "continuous-time systems",
+    "static": "static maps",
+    "sampled": "sampled continuous-time systems",
+}
+
+
+def _time_phrase(names) -> str:
+    return " or ".join(_TIME_PHRASES[t] for t in names)
+
+
+def _time_words(system) -> str:
+    if _is_sampled(system):
+        return "a sampled continuous-time system"
+    for name in ("static", "discrete", "continuous"):
+        if _TIME_NAMES[name](system):
+            return {"static": "a static map"}.get(name, f"a {name}-time system")
+    return type(getattr(system, "time", None)).__name__
 
 
 def as_system(

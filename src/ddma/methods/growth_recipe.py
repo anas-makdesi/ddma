@@ -21,6 +21,7 @@ from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.growth_map": Complexity(
@@ -40,6 +41,7 @@ COMPLEXITY = {
 
 @register(
     "ddma.growth_map",
+    scope=Scope(time=("static",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.growth_map"],
     task="model",

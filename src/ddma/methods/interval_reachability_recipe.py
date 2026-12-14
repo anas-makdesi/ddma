@@ -28,6 +28,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 
 BOOK = "meyer2021interval"
 TIRA = "meyer2019tira"
@@ -74,6 +75,7 @@ DT_COMPLEXITY = Complexity(
 
 @register(
     "ddma.interval_reachability.dt_mixed_monotone",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_dt_applies,
     sources=[
@@ -343,6 +345,7 @@ _CT_PARAMETERS = {
 
 @register(
     "ddma.interval_reachability.ct_mixed_monotone.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_ct_applies,
     sources=_CT_SOURCES,
@@ -365,6 +368,7 @@ def _ct_mixed_monotone_reach(view, ctx):
 
 @register(
     "ddma.interval_reachability.ct_mixed_monotone.local.reach",
+    scope=Scope(time=("sampled",)),
     task="reach_avoid",
     applies=_ct_local_applies,
     sources=_CT_SOURCES + [Citation(BOOK, "Sec. 10.2 (local Jacobian bounds per transition)")],

@@ -32,6 +32,7 @@ from ..core import (
     ANY_TRUE_TRANSITIONS,
     Citation,
 )
+from ..core.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,
@@ -57,6 +58,7 @@ COMPLEXITY = {
 
 @register(
     "ddma.symbolic.monotone",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.monotone"],
     task="invariant_set",
@@ -101,6 +103,7 @@ FLOW_BOUND_COMPLEXITY = Complexity(
 
 @register(
     "ddma.symbolic.flow_bound",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_flow_and_boxes,
     sources=[FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE],

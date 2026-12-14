@@ -45,6 +45,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import INDEPENDENT_DRAWS, Citation, Guarantee, ModelContainment
+from ..core.builders import Scope
 from .bounded_derivatives_recipe import BD_COMPLEXITY, _bd_run
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController, ModelGridAbstraction
 
@@ -357,6 +358,7 @@ def _register(suffix, spec):
 
     @register(
         f"{PREFIX}.{suffix}.reach",
+        scope=Scope(time=("discrete",)),
         data_needs=INDEPENDENT_DRAWS,
         task="reach_avoid",
         applies=_applies(needs),

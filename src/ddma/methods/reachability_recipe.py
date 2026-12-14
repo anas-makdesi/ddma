@@ -15,6 +15,7 @@ from ..core import (
     NoRecord,
     ReachSetInclusion,
 )
+from ..core.builders import Scope
 from .reachability import OutputRange, linear_output_range
 
 # ----------------------------------------------------------------------------- methods
@@ -29,6 +30,7 @@ _RANGE_STEP = ComplexityStep(
 
 @register(
     "ddma.reachability.exact_linear_range",
+    scope=Scope(time=("discrete",), disturbance="none"),
     task="output_verification",
     sources=(Citation(LGG, "Props. 1-2 (form of eq. (9))"),),
     description="exact output range of the full-order linear system (support functions of "

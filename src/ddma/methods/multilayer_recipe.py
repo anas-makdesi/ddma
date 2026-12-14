@@ -29,6 +29,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 from .grid_reach import FRR_SOURCE
 
 ML_SOURCE = Citation("hsu2018lazy", "Sec. 2.3, Algs. 2-4, Thm. 4 (LazyReach_m)")
@@ -94,6 +95,7 @@ COMPLEXITY = Complexity(
 
 @register(
     "ddma.multilayer.lazy_reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_flow_and_boxes,
     sources=[FRR_SOURCE, ML_SOURCE, SOUND_SOURCE],

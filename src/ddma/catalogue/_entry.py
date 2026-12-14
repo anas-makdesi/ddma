@@ -426,6 +426,12 @@ class MethodEntry:
       confidence level over the draw); checked against :attr:`Context.sampling` before
       the method runs, and the run is not applicable when they are not met. None: the
       method states no need (it uses no shared data, or any true transitions will do).
+    - ``scope``: which systems the method covers (a :class:`ddma.core.Scope`: time domain,
+      disturbance, measurement noise, outputs). The comparison harness checks it against
+      the entry's system (as the run sees it: a continuous-time entry sampled) after the
+      task's own check and before ``applies``, so a method never runs on a system with a
+      part its guarantee does not account for. Every built-in entry declares one (final
+      pass FP-8); ``None``: not declared, not checked.
     """
 
     name: str
@@ -439,6 +445,7 @@ class MethodEntry:
     complexity: Complexity | None = None
     version: str = "1"
     data_needs: Any = None
+    scope: Any = None
 
 
 class NotApplicable(Exception):

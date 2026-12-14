@@ -911,6 +911,19 @@ def _loaded(run: Run, budget: Budget) -> Run:
     )
 
 
+def _out_of_scope(method: MethodEntry, benchmark) -> str | None:
+    """Why the entry's system (as the run sees it) is outside the method's declared
+    :attr:`MethodEntry.scope`, prefixed ``"scope: "``; ``None`` if it is inside, or if the
+    method declares no scope. The harness checks the true system for every track: the
+    scope is the method's own statement of what its guarantee accounts for, so a method on
+    the data track is held to it too without seeing the system."""
+    scope = getattr(method, "scope", None)
+    if scope is None:
+        return None
+    reason = scope.check(benchmark.system)
+    return None if reason is None else f"scope: {reason}"
+
+
 def _not_applicable(method: MethodEntry, context: Context) -> str | None:
     """Why the method or its task does not apply to the context's entry (``None`` if it
     applies, or if the check itself fails: the run then reports the error)."""
@@ -918,6 +931,8 @@ def _not_applicable(method: MethodEntry, context: Context) -> str | None:
     task = _TASKS[method.task]
     try:
         reason = None if task.applies is None else task.applies(benchmark)
+        if reason is None:
+            reason = _out_of_scope(method, benchmark)
         if reason is None:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
@@ -965,6 +980,8 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         if reason is not None:
             reason = f"task {task.name!r}: {reason}"
         else:
+            reason = _out_of_scope(method, benchmark)
+        if reason is None:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
             reason = method.applies(view)
             if reason is None and method.data_needs is not None and context.sampling:

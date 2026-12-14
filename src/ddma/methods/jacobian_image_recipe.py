@@ -27,6 +27,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record, map_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 
 THESIS = "makdesi2023thesis"
 _FINAL_LOC = {
@@ -115,6 +116,7 @@ def _map_applies_lp(b):
 def _register_map(final):
     @register(
         "ddma.jacobian_image.points" if final == "vertices" else "ddma.jacobian_image.lp",
+        scope=Scope(time=("static",)),
         task="model",
         applies=_map_applies_lp if final == "lp" else _map_applies,
         sources=[Citation(THESIS, _FINAL_LOC[final])],
@@ -213,6 +215,7 @@ SAFETY_COMPLEXITY = Complexity(
 
 @register(
     "ddma.jacobian_image.safety",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_safety_applies,
     sources=[
@@ -320,6 +323,7 @@ def _reach_applies(view):
 
 @register(
     "ddma.jacobian_image.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_reach_applies,
     sources=[

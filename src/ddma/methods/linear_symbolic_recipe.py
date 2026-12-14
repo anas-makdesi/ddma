@@ -27,6 +27,7 @@ from ..catalogue._helpers import _needs, _summary
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
+from ..core.builders import Scope
 from ..core.statespace import LinearSystem
 
 MAX_N_X = 4
@@ -65,6 +66,7 @@ def _applies(b):
 
 @register(
     "ddma.linear_symbolic.safety",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_applies,
     sources=[
@@ -192,6 +194,7 @@ def _applies_reach(b):
 
 @register(
     "ddma.linear_symbolic.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_applies_reach,
     sources=[

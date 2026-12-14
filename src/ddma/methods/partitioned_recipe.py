@@ -10,6 +10,7 @@ from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.partitioned_simulating_map": Complexity((_PSM_BUILD, _CELL_QUERY)),
@@ -18,6 +19,7 @@ COMPLEXITY = {
 
 @register(
     "ddma.partitioned_simulating_map",
+    scope=Scope(time=("static",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.partitioned_simulating_map"],
     task="model",
