@@ -14,6 +14,7 @@ from ..core import (
     ANY_TRUE_TRANSITIONS,
     NoRecord,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.monotone_envelope": Complexity(
@@ -58,10 +59,11 @@ COMPLEXITY = {
 
 @register(
     "ddma.monotone_envelope",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.monotone_envelope"],
     task="invariant_set",
-    applies=_needs("safety", "signs", "lower_closed"),
+    applies=_needs("safety", "signs", "lower_closed", "w"),
     sources=[Citation(SYNTH, "Thm. 1")],
     description="gridless safe envelope of a monotone system (union of lower sets)",
 )
@@ -95,7 +97,7 @@ def _mono_env(b, ctx):
 
 
 def _envelope_applies(b):
-    why = _needs("safety", "jacobian", "bounded")(b)
+    why = _needs("safety", "jacobian", "bounded", "w")(b)
     if why:
         return why
     if not hasattr(b.sets.get("U"), "lo"):
@@ -107,6 +109,7 @@ def _envelope_applies(b):
 
 @register(
     "ddma.embedding_envelope",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.embedding_envelope"],
     task="invariant_set",

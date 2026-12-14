@@ -47,6 +47,7 @@ from ..core import (
     INDEPENDENT_DRAWS,
     Citation,
 )
+from ..core.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,
@@ -159,10 +160,11 @@ _APPROACHES = {
 def _register_bdm(method, number, location):
     @register(
         f"ddma.bounded_derivatives.{method}",
+        scope=Scope(time=("static",)),
         data_needs=ANY_TRUE_TRANSITIONS,
         complexity=COMPLEXITY[f"ddma.bounded_derivatives.{method}"],
         task="model",
-        applies=_needs("map", "jacobian"),
+        applies=_needs("map", "jacobian", "w"),
         sources=[Citation(THESIS, location)],
         parameters={"method": method, "approach": number},
         description=f"bounded-derivative model, approach {number} of the thesis ({method})",
@@ -200,10 +202,11 @@ for _method, (_number, _loc) in _APPROACHES.items():
 
 @register(
     "ddma.symbolic.bounded_derivatives",
+    scope=Scope(time=("discrete",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives"],
     task="invariant_set",
-    applies=_needs("safety", "jacobian", "grid"),
+    applies=_needs("safety", "jacobian", "grid", "w"),
     sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 10; Sec. 4.4.1, Thm. 3")],
     parameters={"method": "growth"},
     description="bounded-derivative model (growth), symbolic abstraction, maximal safety "
@@ -240,6 +243,7 @@ def _needs_scipy(b):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated",
+    scope=Scope(time=("discrete",)),
     data_needs=INDEPENDENT_DRAWS,
     complexity=COMPLEXITY["ddma.symbolic.bounded_derivatives.estimated"],
     task="invariant_set",
@@ -354,8 +358,9 @@ def _bd_run(view, ctx, J_lo, J_hi, w_lo, w_hi, records=None):
 
 @register(
     "ddma.symbolic.bounded_derivatives.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
-    applies=_needs_reach("jacobian"),
+    applies=_needs_reach("jacobian", "w"),
     sources=[
         Citation(TAC, "Sec. III-C, Prop. 8"),
         Citation(THESIS, "Sec. 3.1.2, Prop. 10; Ch. 3, approach 4"),
@@ -392,6 +397,7 @@ def _bd_reach(view, ctx):
 
 @register(
     "ddma.symbolic.bounded_derivatives.estimated.reach",
+    scope=Scope(time=("discrete",)),
     data_needs=INDEPENDENT_DRAWS,
     task="reach_avoid",
     applies=_needs_reach(),

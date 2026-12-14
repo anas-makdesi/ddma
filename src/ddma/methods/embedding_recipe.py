@@ -25,6 +25,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 
 IMMRAX = "harapanahalli2024immrax"
 EMB = "makdesi2026embeddings"
@@ -168,6 +169,7 @@ _PARAMS = {
 
 @register(
     "ddma.embedding.natural",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_natural_applies,
     sources=[Citation(IMMRAX, "Prop. 4 (natural inclusion function)")] + _SOURCES,
@@ -194,6 +196,7 @@ def _embedding_natural(view, ctx):
 
 @register(
     "ddma.embedding.jacobian",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_jacobian_applies,
     sources=[Citation(IMMRAX, "Prop. 5 (Jacobian-based inclusion function)")] + _SOURCES,

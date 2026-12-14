@@ -46,6 +46,7 @@ from ...catalogue._helpers import _summary
 from ...comparison._core import register
 from ...comparison._verification import horizon_steps
 from ...core import Citation, Guarantee, LinearSystem, NoRecord, ReachSetInclusion
+from ...core.builders import Scope
 from ...core.timedomain import TimeScope, is_continuous_time
 from ...methods.reachability import OutputRange
 
@@ -246,6 +247,7 @@ def _complexity(what):
 
 @register(
     "ddma.reach_tools.cora.tube",
+    scope=Scope(time=("sampled",), disturbance="none"),
     task="output_verification",
     applies=_applies,
     sources=[
@@ -272,6 +274,7 @@ def _cora_tube(view, ctx):
 
 @register(
     "ddma.reach_tools.juliareach.tube",
+    scope=Scope(time=("sampled",), disturbance="none"),
     task="output_verification",
     applies=_applies,
     sources=[

@@ -31,6 +31,7 @@ from ..catalogue._knowledge import knowledge
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation
+from ..core.builders import Scope
 
 _CERTS: dict = {}
 MAX_N_X = 4
@@ -79,6 +80,7 @@ def _applies(b):
 
 @register(
     "ddma.incremental_stability.safety",
+    scope=Scope(time=("discrete",)),
     task="invariant_set",
     applies=_applies,
     version="3",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
@@ -216,6 +218,7 @@ def _applies_reach(b):
 
 @register(
     "ddma.incremental_stability.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_applies_reach,
     sources=[

@@ -27,6 +27,7 @@ from ..catalogue._reach import _avoid_boxes
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
 from ..core import Box, Citation, SwitchedSystem, is_discrete_time
+from ..core.builders import Scope
 from ..core.sets import FiniteSet
 
 MAX_N_X = 4
@@ -104,6 +105,7 @@ def _model(view, ctx, S):
 
 @register(
     "ddma.switched_symbolic.safety",
+    scope=Scope(time=("discrete",), disturbance="none"),
     task="invariant_set",
     applies=_applies,
     sources=[Citation("girard2010approximately", "Thm. 4.1, Sec. 4, 5.1")],
@@ -226,6 +228,7 @@ def _applies_reach(b):
 
 @register(
     "ddma.switched_symbolic.reach",
+    scope=Scope(time=("discrete",), disturbance="none"),
     task="reach_avoid",
     applies=_applies_reach,
     sources=[

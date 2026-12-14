@@ -151,6 +151,9 @@ def _verification_applies(b):
             "the harness checks results against the exact output range, which it computes "
             "for linear systems only (simulation-based checks for other systems: open)"
         )
+    c = getattr(b.system, "c", None)
+    if c is not None and np.any(np.asarray(c, float)):
+        return "needs a linear system without affine term (the exact range leaves it out)"
     for key in ("X0", "U"):
         S = b.sets.get(key)
         if not (isinstance(S, Box) and np.all(np.isfinite(S.lo)) and np.all(np.isfinite(S.hi))):

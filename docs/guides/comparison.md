@@ -458,7 +458,18 @@ approximate alternating simulation, symbolic input $p$ answered by the input poi
 ({class}`ddma.core.InputPoints`). Builders take a system record
 ({func}`ddma.core.as_system` wraps a bare step function), and a method states which systems
 it covers with a {class}`ddma.core.Scope` (time domain, disturbance, measurement noise,
-outputs, dynamics it needs; slots for coordinate frames and orders are reserved).
+outputs, dynamics it needs; slots for coordinate frames and orders are reserved). Every
+catalogue entry declares its scope (`register(..., scope=Scope(...))`, final pass FP-8):
+the harness checks it against the entry's system, as the run sees it, after the task's own
+check and before the method's `applies`, and reports a system outside it as not applicable
+with a reason starting `scope:`. This holds on every track: a data-track method does not
+see the system, but its scope is its own statement of what its guarantee accounts for
+(for example `disturbance="none"` for a method that ignores disturbances). The time domain
+`"sampled"` names a discrete-time system linked to the continuous-time system it samples,
+for methods that read the continuous-time system itself (the vector field between samples,
+outside reachability tools). Methods that use only the step map and a bound on it declare
+discrete time, even when their source states the result for a sampled system. `python -m ddma.comparison --list` shows each
+method's scope.
 
 The one-step check catches the example: a constant input does not keep the disc invariant,
 and its guarantee has no source, so it is reported as new and unproven

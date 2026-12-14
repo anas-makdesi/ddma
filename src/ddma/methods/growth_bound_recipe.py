@@ -45,6 +45,7 @@ from ..comparison._tasks import safe_box
 from ..core import (
     Citation,
 )
+from ..core.builders import Scope
 from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
 
 COMPLEXITY = {
@@ -168,6 +169,7 @@ for _name, _bias, _desc in (
 ):
     register(
         _name,
+        scope=Scope(time=("discrete",)),
         complexity=COMPLEXITY["ddma.symbolic.growth_bound"],
         task="invariant_set",
         applies=_needs_flow,
@@ -185,6 +187,7 @@ for _name, _bias, _desc in (
 
 @register(
     "ddma.symbolic.growth_bound.reach",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_reach("flow"),
     sources=[Citation(AJELEYE, "Sec. III, Thm. 2, Alg. 1"), FRR_SOURCE, REACH_SOURCE],
@@ -251,6 +254,7 @@ def _ajeleye_reach(view, ctx):
 
 @register(
     "ddma.symbolic.growth_bound.reach.optimised_grid",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_needs_reach("flow"),
     sources=[

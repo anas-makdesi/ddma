@@ -88,6 +88,8 @@ def main(argv=None):
         for m in methods():
             src = "; ".join(map(str, m.sources)) or "new, unpublished"
             print(f"{m.name:48s} {m.task:14s} {src}")
+            if m.scope is not None:
+                print(f"{'':48s} covers: {m.scope.describe()}")
         return 0
 
     def progress(r):

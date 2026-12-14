@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+import numpy as np
+
 from .abstractions import Abstraction
 from .capability import has
 from .sets import same_set
@@ -122,10 +124,23 @@ def is_system(obj: Any) -> bool:
     return hasattr(obj, "state_space") and hasattr(obj, "time")
 
 
+def _is_sampled(system) -> bool:
+    """True for a discrete-time system linked to the continuous-time system whose flow it
+    samples (its time domain records a :class:`~ddma.core.SampledFrom` whose scheme is not
+    ``"approximation"``: an Euler step is a different map, not a sample of the flow)."""
+    link = getattr(getattr(system, "time", None), "sampled_from", None)
+    return (
+        is_discrete_time(system)
+        and link is not None
+        and getattr(link, "scheme", None) != "approximation"
+    )
+
+
 _TIME_NAMES = {
     "discrete": is_discrete_time,
     "continuous": is_continuous_time,
     "static": is_static_map,
+    "sampled": _is_sampled,
 }
 
 
@@ -134,7 +149,9 @@ class Scope:
     """Which systems a method covers.
 
     - ``time``: the time domains it works in (``"discrete"``, ``"continuous"``,
-      ``"static"``).
+      ``"static"``, or ``"sampled"``: a discrete-time system linked to the
+      continuous-time system whose flow it samples, exactly or numerically, for methods
+      that read the continuous-time system itself; an Euler-step link does not count).
     - ``disturbance``: ``"none"`` (the method ignores disturbances, so a system with one is
       refused), ``"bounded"`` (it needs the disturbance's support set, or no disturbance)
       or ``"any"``.
@@ -151,7 +168,10 @@ class Scope:
 
     The check is a contract between a method and its systems, not a proof: a method that
     declares ``disturbance="bounded"`` must account for the whole support in its
-    guarantee.
+    guarantee. A system with disturbance inputs (``n_w > 0``) but no stated disturbance
+    counts as disturbed, with no known bound. The scope states the kind of system; a
+    method's ``applies`` may narrow it further (for example to a disturbance additive in
+    state units, given in the entry's declared knowledge).
     """
 
     time: tuple = ("discrete",)
@@ -179,15 +199,21 @@ class Scope:
         """``None`` if the method covers ``system``, else why not (one sentence)."""
         if not any(_TIME_NAMES[t](system) for t in self.time):
             return (
-                f"the method works in {' or '.join(self.time)} time, the system is "
-                f"{type(getattr(system, 'time', None)).__name__}"
+                f"the method works on {_time_phrase(self.time)}, the system is "
+                f"{_time_words(system)}"
             )
         w = getattr(system, "disturbance", None)
-        if w is not None and self.disturbance == "none":
+        # a disturbance input without a stated disturbance is a disturbance of unknown size
+        disturbed = w is not None or _has_disturbance_input(system)
+        if disturbed and self.disturbance == "none":
             return "the system has a disturbance, which the method does not account for"
-        if w is not None and self.disturbance == "bounded":
-            if getattr(w, "support", None) is None:
+        if disturbed and self.disturbance == "bounded":
+            support = None if w is None else getattr(w, "support", None)
+            if support is None:
                 return "the method needs the support set of the disturbance (a worst-case bound)"
+            lo, hi = getattr(support, "lo", None), getattr(support, "hi", None)
+            if lo is not None and not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+                return "the method needs a bounded disturbance set (the support is unbounded)"
         if getattr(system, "measurement_noise", None) is not None and (
             self.measurement_noise == "none"
         ):
@@ -195,12 +221,31 @@ class Scope:
         if self.outputs == "state":
             from .systems import identity_output
 
-            if getattr(system, "output_map", identity_output) is not identity_output:
+            if not _outputs_are_state(system, identity_output):
                 return "the method's guarantee is about the state; the system has another output"
         for cap in self.needs:
             if not has(system, cap):
                 return f"the system does not offer {getattr(cap, '__name__', cap)}"
         return None
+
+    def describe(self) -> str:
+        """One line in words, e.g. ``"discrete time; bounded disturbance; no measurement
+        noise; any outputs"``."""
+        parts = [_time_phrase(self.time)]
+        parts.append(
+            {
+                "none": "no disturbance",
+                "bounded": "bounded disturbance (needs its support)",
+                "any": "any disturbance",
+            }[self.disturbance]
+        )
+        parts.append(
+            "no measurement noise" if self.measurement_noise == "none" else "any measurement noise"
+        )
+        parts.append("outputs = state" if self.outputs == "state" else "any outputs")
+        if self.needs:
+            parts.append("needs " + ", ".join(getattr(c, "__name__", str(c)) for c in self.needs))
+        return "; ".join(parts)
 
     def require(self, system) -> None:
         """Raise ValueError with :meth:`check`'s reason if the method does not cover
@@ -208,6 +253,57 @@ class Scope:
         reason = self.check(system)
         if reason is not None:
             raise ValueError(reason)
+
+
+_TIME_PHRASES = {
+    "discrete": "discrete-time systems",
+    "continuous": "continuous-time systems",
+    "static": "static maps",
+    "sampled": "sampled continuous-time systems",
+}
+
+
+def _time_phrase(names) -> str:
+    return " or ".join(_TIME_PHRASES[t] for t in names)
+
+
+def _has_disturbance_input(system) -> bool:
+    """True if the system has disturbance inputs that act on it (``n_w > 0``; for a linear
+    system, a nonzero ``E``)."""
+    if not int(getattr(system, "n_w", 0) or 0):
+        return False
+    E = getattr(system, "E", None)
+    return E is None or bool(np.any(np.asarray(E, float)))
+
+
+def _outputs_are_state(system, identity_output) -> bool:
+    """True if the system's output is its state: the identity output map, or a linear
+    output y = C x + D u with C the identity and D zero."""
+    from .statespace import _FeedthroughOutput, _LinearOutput
+
+    f = getattr(system, "output_map", identity_output)
+    if f is None or f is identity_output:
+        return True
+    C = getattr(system, "C", None)
+    if C is None or not isinstance(f, (_LinearOutput, _FeedthroughOutput)):
+        return False
+    C = np.asarray(C, float)
+    D = getattr(system, "D", None)
+    return (
+        C.ndim == 2
+        and C.shape[0] == C.shape[1]
+        and np.array_equal(C, np.eye(C.shape[0]))
+        and (D is None or not np.any(np.asarray(D, float)))
+    )
+
+
+def _time_words(system) -> str:
+    if _is_sampled(system):
+        return "a sampled continuous-time system"
+    for name in ("static", "discrete", "continuous"):
+        if _TIME_NAMES[name](system):
+            return {"static": "a static map"}.get(name, f"a {name}-time system")
+    return type(getattr(system, "time", None)).__name__
 
 
 def as_system(

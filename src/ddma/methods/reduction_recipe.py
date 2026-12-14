@@ -21,6 +21,7 @@ from ..core import (
     ReachSetInclusion,
 )
 from ..core import Method as CoreMethod
+from ..core.builders import Scope
 from .reachability import OutputRange, linear_output_range
 from .reachability_recipe import _RANGE_STEP
 
@@ -69,6 +70,7 @@ def _register_bt(order: int, bound_kind: str):
 
     @register(
         f"ddma.reduction.balanced_truncation.k{order}{suffix}",
+        scope=Scope(time=("discrete",), disturbance="none"),
         task="output_verification",
         applies=_bt_applies(order),
         sources=(Citation(TRAN, "Sec. 3.1; Lemma 2"),),

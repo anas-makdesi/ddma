@@ -21,6 +21,7 @@ from ..comparison._core import register
 from ..core import (
     ANY_TRUE_TRANSITIONS,
 )
+from ..core.builders import Scope
 
 COMPLEXITY = {
     "ddma.growth_map": Complexity(
@@ -40,10 +41,11 @@ COMPLEXITY = {
 
 @register(
     "ddma.growth_map",
+    scope=Scope(time=("static",)),
     data_needs=ANY_TRUE_TRANSITIONS,
     complexity=COMPLEXITY["ddma.growth_map"],
     task="model",
-    applies=_needs("map", "jacobian"),
+    applies=_needs("map", "jacobian", "w"),
     sources=[Citation(THESIS, "Sec. 3.1.2, Prop. 7, Prop. 10")],
     parameters={"local": "slab", "final": "box"},
     description="GrowthMap: growth cones at the grid vertices and on the cells' slabs",

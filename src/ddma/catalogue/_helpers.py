@@ -113,6 +113,8 @@ def _needs(*what):
             return "needs monotonicity signs (entry is not known to be monotone)"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
+        if "w" in what and k.w_lo is None:
+            return "needs disturbance bounds (none known for this entry)"
         if "bounded" in what:
             sets = [b.spec.sets["safe"]] + ([b.sets["X"]] if "X" in b.sets else [])
             if not all(

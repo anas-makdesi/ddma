@@ -30,6 +30,7 @@ from ..catalogue._reach import (
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
+from ..core.builders import Scope
 from .grid_reach import (
     FRR_SOURCE,
     REACH_SOURCE,
@@ -72,6 +73,7 @@ COMPLEXITY = Complexity(
 
 @register(
     "ddma.cell_shape.flow_bound",
+    scope=Scope(time=("discrete",)),
     task="reach_avoid",
     applies=_applies,
     sources=[SHAPE_SOURCE, FRR_SOURCE, REACH_SOURCE, REFINE_SOURCE],

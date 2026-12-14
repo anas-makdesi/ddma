@@ -28,6 +28,7 @@ from ..catalogue._helpers import _summary
 from ..comparison._core import register
 from ..comparison._verification import horizon_steps
 from ..core import Citation, Guarantee, ReachSetInclusion
+from ..core.builders import Scope
 from .reachability import OutputRange, linear_output_range
 
 GP07 = "girard2007constrained"
@@ -49,6 +50,7 @@ def _applies(order):
 def _register(order: int):
     @register(
         f"ddma.approximate_bisimulation.k{order}",
+        scope=Scope(time=("discrete",), disturbance="none"),
         task="output_verification",
         applies=_applies(order),
         # 2: Lyapunov equations in a shared Schur basis (rounding-level changes, 2026-12-10)
