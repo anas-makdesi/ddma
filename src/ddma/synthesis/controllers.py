@@ -351,9 +351,13 @@ def reach_avoid(
     Only undecided states are examined in each round; the compiled kernel also skips a
     state when no cell that entered the reach set in the last round lies in the hull of
     its successor boxes. ``backend`` as in :func:`safety`.
+
+    With an abstraction whose transitions are computed on demand (a lazy
+    ``SymbolicAbstraction``, any :class:`ddma.core.FiniteTransitions` with
+    ``explicit = False``) the same sets come from the round-by-round iteration
+    (:meth:`ddma.core.FiniteTransitions.reach_avoid_rounds`), which evaluates in each round
+    the pairs of the undecided states only and stores no table.
     """
-    if getattr(abs_, "lazy", False):
-        raise ValueError("reach_avoid needs an eager abstraction (lazy=False)")
     target = np.asarray(target, dtype=bool).ravel()
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:

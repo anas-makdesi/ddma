@@ -223,6 +223,7 @@ own symbol is given in the last column.
 | $T = (X, X_0, U, \Delta, Y, H)$ | transition system | Tabuada 2009; thesis | {class}`~ddma.SymbolicAbstraction` (finite case) |
 | $\Delta(x, u) \subseteq X$ | transition map (set of successors) | thesis | {meth}`SymbolicAbstraction.successors <ddma.SymbolicAbstraction.successors>` (finite case) |
 | $\operatorname{enab}(x) = \{u : \Delta(x, u) \ne \emptyset\}$ | enabled inputs | thesis | disabled pair = box leaves the grid |
+| $\mathrm{Pre}(W)$ | controllable predecessor: states with an enabled input whose successors all lie in $W$ | Tabuada 2009, Sec. 6.2 (inside $F_W$); Reissig et al. 2017, Sec. IX-A (same set) | {meth}`FiniteTransitions.pre <ddma.core.FiniteTransitions.pre>` |
 | $T_c$, $T_a$ | concrete system, abstraction | | |
 | $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
@@ -385,14 +386,21 @@ inputs $P = \{0, \dots, |P|-1\}$, $\operatorname{enab}(q)$ and $\Delta(q, p)$, w
 convention above that a pair is enabled iff it has a successor. It is pure numbering: what a
 state stands for (a cell of any shape or size, a cell in another coordinate frame, a lattice
 point, a state with a mode and a counter) is kept by the partition and labelling layers, not
-here, so nothing in it assumes boxes or an order. Safety, reach-avoid, generalized Büchi,
-finite-horizon safety and the product game with an automaton all use its operator
-$\{(q, p) : p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$ (the operator
-inside $F_W$ and $G_W$ of Tabuada 2009, Sec. 6.2 and 6.3, often called the controllable
-predecessor); that all of them are built on it is ddma's design. An explicit table, a
-deterministic successor array, index boxes of a grid (a fast path) and on-demand
-transitions are forms of the same contract ({func}`ddma.core.as_finite` finds the form of an
-abstraction).
+here, so nothing in it assumes boxes or an order. Safety, reach-avoid, generalized Büchi
+and finite-horizon safety use only its operator
+$\{(q, p) : p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$ and its
+projection, the controllable predecessor
+$\mathrm{Pre}(W) = \{q : \exists p \in \operatorname{enab}(q),\ \Delta(q, p) \subseteq W\}$
+(the operator inside $F_W$ and $G_W$ of Tabuada 2009, Sec. 6.2 and 6.3; the same set
+in Reissig et al. 2017, Sec. IX-A); that all of them are built on it is
+ddma's design. So they run on every form of the contract, also on forms that never list
+their transitions: an explicit table, a deterministic successor array, index boxes of a grid
+(a fast path), index boxes computed on demand, and any successor function evaluated on
+demand ({class}`ddma.core.OnDemandTransitions`; a form whose sets are decision diagrams or
+GPU arrays only has to implement the operator). On demand, reach-avoid runs round by round
+and evaluates in each round only the pairs of the states not yet decided. The product game
+with an automaton still lists the transitions. {func}`ddma.core.as_finite` finds the form of
+an abstraction.
 
 **Discrete-time state-space system** (Saoud et al. 2026, Eq. 1–2). The system
 $x^+ = f(x, u, w)$, $w \in W$, is the transition system
