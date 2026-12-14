@@ -31,6 +31,7 @@ THESIS = "makdesi2023thesis"
 SYNTH = "makdesi2026synthesis"
 EMBED = "makdesi2026embeddings"
 TABUADA = "tabuada2009verification"
+SUN2014 = "sun2014efficient"
 BELTA = "belta2017formal"
 
 #: thesis locations of the five bounded-derivative approaches (as in ddma.comparison)
@@ -549,8 +550,22 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         "of x; the proof of thesis Thm. 3 (third condition) holds for every u in U_p, so every "
         "such u is enabled and its successors lie in cells of Delta_symb(q, p) [elementary]"
     )
+    facts = tuple(getattr(ctrl, "progress", ()) or ())
+    assumptions = ()
     if spec == "safety":
         synth, status, results = Citation(THESIS, "Def. 12, Algorithm 2"), None, ("R-0005",)
+    elif facts:
+        from .progress import progress_assumptions
+
+        synth, status = Citation(SUN2014, "Algorithm 1, adapted to sets of inputs"), None
+        assumptions = progress_assumptions(facts)
+        note += (
+            "; reach-avoid under progress facts: avoid cells are never won; along a run under "
+            "the allowed inputs the rank (round in which a cell was won, not a number of "
+            "steps) never grows and stays the same only inside the cells of one fact with that "
+            "fact's inputs, which the fact excludes for concrete runs (R-0061, new)"
+        )
+        results = ("R-0006", "R-0061")
     else:
         synth, status = Citation(TABUADA, "Thm. 6.10, avoid states removed"), None
         note += (
@@ -560,6 +575,7 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         results = ("R-0006",)
     return Guarantee(
         SpecificationSatisfied(spec),
+        assumptions=assumptions,
         sources=(Citation(THESIS, "Thm. 3 and its proof"), Citation(TABUADA, "Prop. 8.7"), synth),
         depends_on=chain.guarantees,
         status=status,

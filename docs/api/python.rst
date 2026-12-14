@@ -808,7 +808,7 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. automodule:: ddma.core.finite
    :no-members:
 .. autoclass:: ddma.core.FiniteTransitions
-   :members: n_states, n_inputs, enabled_mask, enabled, successors, rows, n_transitions, all_in, all_in_row, all_in_rows, all_in_among, pre, reverse_rows, validate, safety, reach_avoid, reach_avoid_rounds, capabilities
+   :members: n_states, n_inputs, enabled_mask, enabled, successors, rows, n_transitions, all_in, all_in_row, all_in_rows, all_in_among, pre, reverse_rows, validate, safety, reach_avoid, reach_avoid_rounds, reach_avoid_progress, progress_set, check_progress, capabilities
 .. autoclass:: ddma.core.ExplicitTransitions
 .. autoclass:: ddma.core.DeterministicTransitions
 .. autoclass:: ddma.core.IndexBoxTransitions
@@ -817,6 +817,14 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. autoclass:: ddma.core.SafetyResult
 .. autoclass:: ddma.core.ReachResult
 .. autofunction:: ddma.core.as_finite
+
+Progress facts (core change CR-2):
+
+.. autoclass:: ddma.core.ProgressFact
+.. autofunction:: ddma.core.progress_from_increment_bound
+.. autofunction:: ddma.core.affine_increment_bound
+.. autofunction:: ddma.core.declare_progress
+.. autofunction:: ddma.core.progress_assumptions
 
 System in, record out (the contract of every method builder, core change 2):
 
