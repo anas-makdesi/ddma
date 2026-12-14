@@ -158,6 +158,69 @@ satisfy ddma's specification but not the source's.
 This argument is not yet a ddma guarantee record: which relation kinds carry which
 specification classes, with guarantee records, is roadmap MS.3.
 
+## Progress facts
+
+A grid abstraction cannot see that a real system makes progress inside a cell. In the
+cruise control of TAC 2024 (`makdesi2024datadriven`, Sec. V-B, eq. (38)) the gap changes by
+$(v_f - v_l)T_0$ per step with $T_0 = 0.7$ s; while the follower is at least 1 m/s faster,
+the gap shrinks by at least 0.7 m per step [elementary], yet on a grid with 3 m gap cells a
+cell has a transition back to itself under every input. The plain reach-avoid solver must
+then assume the leader can keep the run in that cell for ever.
+
+A **progress fact** $(G, V)$, with $G \subseteq Q$ abstract states and $V \subseteq P$
+inputs, states that no run of the concrete system stays for ever in
+$X_G = \bigcup_{q \in G} X_q$ while all its inputs lie in $U_V = \bigcup_{p \in V} U_p$
+({class}`ddma.core.ProgressFact`). It is the progress group of augmented finite transition
+systems (`ozay2013computing`; `sun2014efficient`, Def. 1, a group per single action, used
+as the environment assumption (3)); ddma allows a set of inputs and states the fact on the
+concrete system (R-0061, new, unproven).
+
+**Solver** ({meth}`ddma.core.FiniteTransitions.reach_avoid_progress`, `progress=` of
+{func}`ddma.reach_avoid` and {func}`ddma.generalized_buchi`). With $A$ the avoid set and
+$\mathrm{Pre}_V$ the controllable predecessor restricted to inputs of $V$, the set of a fact
+for a current winning set $Z$ is
+$Y(Z) = \nu Y.\ (G \setminus (A \cup Z)) \cap \mathrm{Pre}_V(Y \cup Z)$: from $Y$
+the inputs of $V$ keep the run in $Y \cup Z$, and the fact forbids staying in $Y$ for
+ever. Each round adds the plain predecessors $\mathrm{Pre}(Z) \setminus A$ if there are
+any, else the set $Y(Z)$ of the first fact for which it is nonempty, so a round's states are
+won in one way only (adapted from `sun2014efficient`, Algorithm 1 and Thm. 1, stated for
+single actions, which adds both kinds of states in one pass with a bounded forward closure
+instead of a greatest fixed point). Along a run under the allowed inputs the round number never grows, and it
+stays the same only inside one $Y \subseteq G$ with inputs of $V$, which the fact excludes;
+so the run reaches the target. With a feedback refinement relation (a state is related to
+its cell) every concrete run under the quantized controller induces such an abstract run,
+and the fact holds for it because it holds for the concrete run (R-0061). The values are
+ranks (round numbers), not numbers of steps: a fact bounds no time.
+
+A fact that the abstraction contradicts is refused
+({meth}`ddma.core.FiniteTransitions.check_progress`): if some nonempty $S \subseteq G$
+has at each state an input of $V$ whose successor cells all lie in $S$, every concrete run
+from $X_S$ under those inputs stays in $X_S$ for ever, so the fact can only hold if those
+cells hold no state [elementary; the well-formedness of `sun2014efficient`, Def. 2, for sets
+of inputs; for one action enabled on all of $G$ the two are equivalent]. Without the check such a fact would win those states vacuously.
+
+**Where facts come from** (Anas, 2026-12-14: both ways).
+
+- *Computed*: {func}`ddma.core.progress_from_increment_bound` takes an upper bound of the
+  change $h(x^+) - h(x)$ of a ranking function $h$ over each cell, input cell and
+  disturbance; a bound at most $-\delta < 0$ on $G \times V$, with $h$ bounded below on
+  $X_G$, gives the fact [elementary]. ddma cannot check a bound it is given, so the fact
+  is certified only when the caller says the bound holds by construction. {func}`ddma.core.affine_increment_bound` is the exact
+  bound for a linear $h$ and an affine, known part of the dynamics (the gap equation above).
+- *Declared*: {func}`ddma.core.declare_progress` takes the user's $h$ and $\delta$ and tests
+  them on samples (a sample whose successor stays in $X_G$ with $h$ dropping by less than
+  $\delta$ refutes the fact). A passed test proves nothing, so a declared fact is never
+  certified and a controller using it has a conditional guarantee.
+
+**Example** (`tests/test_progress.py`). Box abstraction of eq. (38) with the true model,
+$15 \times 30 \times 20$ cells on $X = [-50, -5] \times [0, 30] \times [5, 25]$, 13 input
+points in $[-3, 3]$, the leader's speed kept in $[5, 25]$ as contract (39) assumes; target:
+gap at most 15 m ($d \ge -15$). $G$ = cells outside the target where $v_f - v_l \ge 1$ m/s
+on the whole cell, $V$ = all inputs, $h = -d$, $\delta = 0.69$ m (below $0.7$ for rounding).
+The plain solver wins 2,202 of 9,000 cells; with the computed fact, or the same fact
+declared and tested on 50,000 samples, it wins 4,262. Closed loops of the concrete system
+from cells won by the fact reach the target.
+
 ## Limits and next steps
 
 - The solver and the successor listing of the product run in the C++ core when it is
@@ -168,7 +231,10 @@ specification classes, with guarantee records, is roadmap MS.3.
   solved in about 0.3 s (NumPy: 2.4 s and 1.5-2 s). Timings against Oink and SCOTS:
   `benchmarks/games.py`. MATLAB parity is open (roadmap MS.2, MS.6).
 - The product is built explicitly: (cells x automaton states x inputs) vertices, transitions x
-  automaton states edges.
+  automaton states edges. Safety, reach-avoid, generalized Büchi and finite-horizon safety
+  run without a table (on demand); the product game does not yet.
+- Progress facts are used by reach-avoid and generalized Büchi, not yet by the product game
+  (as fairness conditions they would become extra acceptance sets).
 - Strategies with memory beyond the automaton (generalized Büchi on a Büchi automaton) are not
   returned; translate to a parity or Rabin automaton first.
 - Finite runs (co-safe specifications with the good-prefix convention) are not treated here;

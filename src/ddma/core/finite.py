@@ -123,12 +123,18 @@ class ReachResult:
     worst-case number of steps to the target under the controller of ``allowed`` (inf
     outside ``winning``), ``allowed`` (|Q|, |P|) the inputs whose
     successors all have a smaller value, ``iterations`` the rounds (``None`` if not
-    counted)."""
+    counted). With progress facts, ``value`` is the round in which a state was won (a
+    rank, not a number of steps: a fact bounds no time), ``group[q]`` the index of the
+    fact by which ``q`` was won (-1: by the plain operator or in the target), and a state
+    won by fact ``j`` allows the inputs of the fact whose successors all have a smaller
+    value or the same value and group ``j``; ``progress`` holds the facts used."""
 
     winning: np.ndarray
     value: np.ndarray
     allowed: np.ndarray
     iterations: Optional[int] = None
+    group: Optional[np.ndarray] = None
+    progress: tuple = ()
 
 
 def _use_cpp(backend: str) -> bool:
@@ -170,7 +176,8 @@ class FiniteTransitions:
     kind = "nondeterministic"
     #: False for forms that do not hold the whole table (computed on demand, symbolic)
     explicit = True
-    #: progress facts (optional slot, module docstring); no solver uses them yet
+    #: progress facts known for this form (module docstring); solvers use facts only when
+    #: they are passed to them (``progress=``), never implicitly
     progress: tuple = ()
 
     def capabilities(self) -> tuple:
@@ -346,7 +353,7 @@ class FiniteTransitions:
         return SafetyResult(W, allowed, it)
 
     def reach_avoid(
-        self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"
+        self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto", progress=()
     ) -> ReachResult:
         """States from which ``target`` is reached while ``avoid`` is never entered: the
         least fixed point of :math:`G(Z) = (T \\setminus A) \\cup \\{q \\notin A : \\exists p
@@ -357,12 +364,19 @@ class FiniteTransitions:
         allowed inputs are those whose successors all have a smaller value, as in the
         source's controller (6.2), so ``value`` is the worst-case number of steps under it.
 
+        ``progress``: progress facts (:class:`ddma.core.ProgressFact`; default none, also
+        when the form's ``progress`` slot holds facts); when there are any,
+        :meth:`reach_avoid_progress` solves the game under them.
+
         Linear-time worklist form (cf. `gradel2002automata`, Ch. 2, attractor with counters,
         adapted to state-input pairs):
         every enabled pair keeps the number of its successors outside the reach set; when
         states enter the set in round k, only the pairs listing them are updated, and a pair
         whose count drops to zero wins its state in round k + 1. Rounds, values and allowed
         inputs are those of the round-by-round iteration."""
+        facts = tuple(progress or ())
+        if facts:
+            return self.reach_avoid_progress(target, avoid, facts, max_iter, backend)
         if not self.explicit:
             return self.reach_avoid_rounds(target, avoid, max_iter, backend)
         target = _mask(target, self.n_states, "target")
@@ -443,6 +457,110 @@ class FiniteTransitions:
         else:
             raise RuntimeError("reach-avoid fixed point did not converge")
         return ReachResult(R, value, allowed, rounds)
+
+    def progress_set(self, fact, Z, avoid=None, backend: str = "auto"):
+        """``(Y, good)`` for a progress fact :math:`(G, V)` and a set :math:`Z`: the greatest
+        fixed point :math:`Y = \\nu Y.\\ (G \\setminus (A \\cup Z)) \\cap
+        \\mathrm{Pre}_V(Y \\cup Z)`, with :math:`\\mathrm{Pre}_V` the controllable predecessor
+        restricted to the inputs of :math:`V` and :math:`A` the avoid set, and ``good``
+        (|Q|, |P|) the inputs of :math:`V` whose successors all lie in :math:`Y \\cup Z`
+        (rows of :math:`Y` only). From :math:`Y`, these inputs keep the run in
+        :math:`Y \\cup Z`; under the fact it cannot stay in :math:`Y \\subseteq G` for ever,
+        so it enters :math:`Z` (adapted from the inner closure of Sun et al. 2014,
+        Algorithm 1, which is stated for one action; ddma's greatest-fixed-point form for a
+        set of inputs: R-0061, new)."""
+        Z = _mask(Z, self.n_states, "Z")
+        A = np.zeros_like(Z) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        fact.check_sizes(self.n_states, self.n_inputs)
+        V = fact.inputs
+        Y = fact.states & ~A & ~Z
+        while True:
+            good = self.all_in_among(Y, Y | Z, backend) & V[None, :]
+            Yn = Y & good.any(axis=1)
+            if np.array_equal(Yn, Y):
+                return Y, good & Y[:, None]
+            Y = Yn
+
+    def check_progress(self, fact, index: int = 0, backend: str = "auto") -> None:
+        """Raise ``ValueError`` when a progress fact :math:`(G, V)` contradicts the
+        abstraction: when some nonempty :math:`S \\subseteq G` has, at each of its states, an
+        input of :math:`V` whose successors all lie in :math:`S` (the greatest such set is
+        :meth:`progress_set` with :math:`Z = \\emptyset`). Every concrete run from a cell of
+        :math:`S` under those inputs then stays in :math:`X_S` for ever (each successor lies
+        in a successor cell), so the fact cannot hold unless those cells hold no state
+        [elementary; the condition generalises the well-formedness of Sun et al. 2014,
+        Def. 2, to sets of inputs: for one action enabled on all of :math:`G`, as in their
+        systems, the two conditions are equivalent]. Without this check such a fact would
+        let the solver win those states vacuously."""
+        fact.check_sizes(self.n_states, self.n_inputs)
+        S, _ = self.progress_set(fact, np.zeros(self.n_states, bool), None, backend)
+        if S.any():
+            raise ValueError(
+                f"progress fact {index} contradicts the abstraction: from {int(S.sum())} of "
+                f"its states (e.g. state {int(np.flatnonzero(S)[0])}) inputs of the fact keep "
+                "every successor inside its states for ever"
+            )
+
+    def reach_avoid_progress(
+        self, target, avoid, progress, max_iter: int = 100_000, backend: str = "auto"
+    ) -> ReachResult:
+        """Reach-avoid under progress facts (:mod:`ddma.core.progress`): the states from
+        which the controller reaches ``target`` without entering ``avoid`` on every run of
+        the abstraction that satisfies every fact :math:`(G_j, V_j)` (no run stays in
+        :math:`G_j` for ever using only inputs of :math:`V_j`).
+
+        Rounds from :math:`Z_0 = T \\setminus A`: round :math:`k` adds the states of
+        :math:`\\mathrm{Pre}(Z_{k-1}) \\setminus A` not yet won, if there are any; otherwise
+        the set :math:`Y` of the first fact (in the given order) for which
+        :meth:`progress_set` is nonempty. Every round adds states won in one way only, so a
+        run under the allowed inputs keeps or lowers its round number, and keeps it only by
+        staying in one :math:`Y \\subseteq G_j` with inputs of :math:`V_j`, which the fact
+        excludes; it therefore reaches the target (soundness, R-0061, new, unproven; the
+        construction is adapted from Sun, Ozay, Wolff, Liu and Murray 2014, Algorithm 1 and
+        Thm. 1, for single actions, which add both kinds of states in one pass). The
+        iteration stops when no step adds a state, which is the least fixed point of the
+        monotone map :math:`Z \\mapsto Z \\cup ((\\mathrm{Pre}(Z) \\cup \\bigcup_j Y_j(Z))
+        \\setminus A)` (R-0061 (d): :math:`Z \\cup Y_j(Z)` equals :math:`Z` united with the
+        greatest fixed point without the ":math:`\\setminus Z`", which is monotone in
+        :math:`Z`; every step adds part of the map's image and the iteration stops only at
+        its fixed point). Completeness for the game under the facts is not claimed. Without
+        facts it is :meth:`reach_avoid_rounds`. ``value`` is the round number (a rank, not a
+        number of steps); ``group`` says which fact won each state."""
+        facts = tuple(progress)
+        for j, f in enumerate(facts):
+            self.check_progress(f, j)
+        target = _mask(target, self.n_states, "target")
+        avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        R = target & ~avoid
+        value = np.where(R, 0.0, np.inf)
+        group = np.full(self.n_states, -1, np.int64)
+        allowed = np.zeros((self.n_states, self.n_inputs), dtype=bool)
+        rounds = 0
+        for k in range(1, max_iter + 1):
+            rounds = k
+            und = ~R & ~avoid
+            if not und.any():
+                break
+            good = self.all_in_among(und, R, backend)
+            won = good.any(axis=1)
+            if won.any():
+                allowed[won] = good[won]
+                value[won] = k
+                R |= won
+                continue
+            for j, f in enumerate(facts):
+                Y, g = self.progress_set(f, R, avoid, backend)
+                if Y.any():
+                    allowed[Y] = g[Y]
+                    value[Y] = k
+                    group[Y] = j
+                    R |= Y
+                    break
+            else:
+                break
+        else:
+            raise RuntimeError("reach-avoid fixed point did not converge")
+        return ReachResult(R, value, allowed, rounds, group, facts)
 
 
 class ExplicitTransitions(FiniteTransitions):
@@ -744,12 +862,18 @@ class IndexBoxTransitions(FiniteTransitions):
         allowed = self.all_in(W, "numpy") & W[:, None]
         return SafetyResult(W, allowed, None)
 
-    def reach_avoid(self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto"):
+    def reach_avoid(
+        self, target, avoid=None, max_iter: int = 100_000, backend: str = "auto", progress=()
+    ):
         """Same sets as :meth:`FiniteTransitions.reach_avoid`, round by round on the boxes
         (compiled kernel when available: it also skips a state when no state won in the last
         round lies in the hull of its boxes). With parts (a union of boxes per pair) the same
         rounds run in NumPy on the parts' summed-area counts, without listing the
-        transitions (memory O(|Q| |P| L), as for the boxes)."""
+        transitions (memory O(|Q| |P| L), as for the boxes). With progress facts:
+        :meth:`FiniteTransitions.reach_avoid_progress`."""
+        facts = tuple(progress or ())
+        if facts:
+            return self.reach_avoid_progress(target, avoid, facts, max_iter, backend)
         target = _mask(target, self.n_states, "target")
         avoid = np.zeros_like(target) if avoid is None else _mask(avoid, self.n_states, "avoid")
         enabled = self.enabled_arr

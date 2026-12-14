@@ -73,13 +73,18 @@ class Controller:
     """Symbolic controller: allowed[q, p] says input cell p may be used in state cell q.
 
     ``domain`` is the set of state cells where the controller is defined (the winning
-    set); ``value`` is the number of steps to the target for reach-avoid controllers.
+    set); ``value`` is the number of steps to the target for reach-avoid controllers (with
+    progress facts: the round in which the cell was won, a rank). ``progress``: the progress
+    facts the controller relies on (:class:`ddma.core.ProgressFact`; its guarantee then
+    rests on them); ``group``: which fact won each cell (-1: none).
     """
 
     abstraction: SymbolicAbstraction
     allowed: Optional[np.ndarray]
     domain: np.ndarray
     value: Optional[np.ndarray] = None
+    progress: tuple = ()
+    group: Optional[np.ndarray] = None
 
     def allowed_row(self, q: int) -> np.ndarray:
         """allowed[q, :]. For a lazy abstraction (allowed is None) it is computed on
@@ -342,6 +347,7 @@ def reach_avoid(
     avoid: Optional[np.ndarray] = None,
     max_iter: int = 100_000,
     backend: str = "auto",
+    progress=(),
 ) -> Controller:
     """States that can be driven to ``target`` while avoiding ``avoid`` (least fixed point).
 
@@ -357,13 +363,21 @@ def reach_avoid(
     (:meth:`ddma.core.FiniteTransitions.reach_avoid_rounds`), which evaluates in each round
     the pairs of the undecided states only and lists no transitions (the controller still
     holds a dense table of allowed inputs).
+
+    ``progress``: progress facts (:class:`ddma.core.ProgressFact`, :mod:`ddma.core.progress`)
+    the solver may assume of every run: a run cannot stay for ever in the cells of a fact
+    while using only its inputs, so loops there do not stop the controller from winning
+    (:meth:`ddma.core.FiniteTransitions.reach_avoid_progress`; R-0061, new, unproven). The
+    controller's ``value`` is then a rank, not a number of steps, and its guarantee carries
+    the facts as assumptions (conditional for declared facts).
     """
     target = np.asarray(target, dtype=bool).ravel()
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
     if target.size != abs_.n_states or avoid.size != abs_.n_states:
         raise ValueError("target and avoid must have one entry per state cell")
-    res = _finite(abs_).reach_avoid(target, avoid, max_iter, backend)
-    return Controller(abs_, res.allowed, res.winning, res.value)
+    progress = tuple(progress or ())
+    res = _finite(abs_).reach_avoid(target, avoid, max_iter, backend, progress=progress)
+    return Controller(abs_, res.allowed, res.winning, res.value, progress, res.group)
 
 
 @dataclass
@@ -385,6 +399,7 @@ class GeneralizedBuchiController:
     reach: list
     stay: np.ndarray
     iterations: int = 0
+    progress: tuple = ()
 
     @property
     def n_goals(self) -> int:
@@ -414,6 +429,7 @@ def generalized_buchi(
     safe: Optional[np.ndarray] = None,
     max_iter: int = 100_000,
     backend: str = "auto",
+    progress=(),
 ) -> GeneralizedBuchiController:
     """Cells from which the controller can stay in ``safe`` for ever and visit every set
     of ``targets`` (k flat boolean masks over the cells) infinitely often: the game
@@ -437,6 +453,10 @@ def generalized_buchi(
     quantizer) solves the concrete problem from every state whose cells are winning, by
     [reissig2017feedback] Thm. VI.3 when ``targets`` and ``safe`` are the cells inside the
     target sets and the cells inside the safe set.
+
+    ``progress``: progress facts used by every inner reach fixed point
+    (:func:`reach_avoid`); each visit to a target then rests on the facts (R-0061, new,
+    unproven).
     """
     targets = np.asarray(targets, bool)
     if targets.ndim == 1:
@@ -448,9 +468,11 @@ def generalized_buchi(
         raise ValueError("safe must have one entry per state cell")
     T = _finite(abs_)
 
+    progress = tuple(progress or ())
+
     def reach(t, avoid):
-        res = T.reach_avoid(t, avoid, max_iter, backend)
-        return Controller(abs_, res.allowed, res.winning, res.value)
+        res = T.reach_avoid(t, avoid, max_iter, backend, progress=progress)
+        return Controller(abs_, res.allowed, res.winning, res.value, progress, res.group)
 
     Z = safe.copy()
     rounds = 0
@@ -468,7 +490,7 @@ def generalized_buchi(
     else:
         raise RuntimeError("generalized Büchi fixed point did not converge")
     stay_in = T.all_in_among(Z, Z, backend)
-    return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds)
+    return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds, progress)
 
 
 def simulate(

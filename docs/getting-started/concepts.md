@@ -225,6 +225,7 @@ own symbol is given in the last column.
 | $\Delta(x, u) \subseteq X$ | transition map (set of successors) | thesis | {meth}`SymbolicAbstraction.successors <ddma.SymbolicAbstraction.successors>` (finite case) |
 | $\operatorname{enab}(x) = \{u : \Delta(x, u) \ne \emptyset\}$ | enabled inputs | thesis | disabled pair = box leaves the grid |
 | $\mathrm{Pre}(Z)$ | controllable predecessor (ddma's name): states with an enabled input whose successors all lie in $Z$ | Tabuada 2009, Sec. 6.2 (inside $F_W$); Reissig et al. 2017, Sec. IX-A (same set) | {meth}`FiniteTransitions.pre <ddma.core.FiniteTransitions.pre>` |
+| $(G, V)$, $X_G$, $U_V$ | progress fact: no concrete run stays for ever in $X_G = \bigcup_{q \in G} X_q$ with inputs in $U_V = \bigcup_{p \in V} U_p$ | Sun et al. 2014, Def. 1 (progress group $G \in \mathcal{G}(a)$ for one action, on executions of the abstraction; the concrete reading is ddma's, R-0061) | {class}`~ddma.core.ProgressFact` |
 | $T_c$, $T_a$ | concrete system, abstraction | | |
 | $\mathcal{C}$ | controller (state $\mapsto$ set of allowed inputs); $C$ is the output matrix of $(A, B, C, D)$ | | {class}`~ddma.Controller` (`domain`, `allowed`) |
 | $X_{\text{safe}}$, $X_{\text{goal}}$, $X_{\text{avoid}}$, $X_{\text{inv}}$ | safe set, target, obstacles, controlled invariant set | | `safe`, `target`, `avoid`, `ctrl.domain` |
@@ -403,7 +404,9 @@ demand, reach-avoid runs round by round and evaluates in each round only the pai
 states not yet decided. A form that stores decision diagrams would still answer with dense
 masks today; solvers on symbolic sets end to end are open. The product game with an
 automaton still lists the transitions. {func}`ddma.core.as_finite` finds the form of
-an abstraction.
+an abstraction. **Progress facts** $(G, V)$ ("no concrete run stays for ever in $X_G$ with
+inputs in $U_V$") are fairness assumptions that reach-avoid and generalized Büchi may use;
+see [Games](../guides/games.md#progress-facts).
 
 **Discrete-time state-space system** (Saoud et al. 2026, Eq. 1–2). The system
 $x^+ = f(x, u, w)$, $w \in W$, is the transition system
