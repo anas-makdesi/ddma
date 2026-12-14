@@ -1298,6 +1298,49 @@ def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
         raise RelationError("simulation_function compares outputs by a distance")
 
 
+def _check_behaviour_inclusion(concrete, abstract, relation: Relation) -> None:
+    """Behaviour inclusion (Tabuada 2009, Def. 4.1, one common output set; approximate form:
+    every behaviour within :math:`\\varepsilon` of one of the other system at every step,
+    Girard and Pappas 2007, TAC, Sec. 4.1 and Def. 4.4): the shared conditions, outputs
+    compared by :class:`Equal` or a :class:`Distance` with a scalar or per-output precision,
+    and no witness or interface (the relation is between behaviours, not states). Whether
+    the inclusion holds is what the guarantee asserts; for two finite systems
+    :func:`ddma.core.behaviour_inclusion` decides it."""
+    _generic_check(concrete, abstract, relation)
+    if not isinstance(relation.output_match, (Equal, Distance)):
+        raise RelationError(
+            "behaviour inclusion compares outputs by Equal or a Distance (largest gap at the "
+            "same instants)"
+        )
+    if relation.precision.per_step:
+        raise RelationError("behaviour inclusion takes one precision for all steps")
+    if relation.witness is not None or relation.interface is not None:
+        raise RelationError(
+            "behaviour inclusion relates behaviours, not states: no witness or interface"
+        )
+
+
+def _compose_behaviour_inclusion(inner, outer):
+    """Behaviour inclusion is transitive; within :math:`\\varepsilon_1` and
+    :math:`\\varepsilon_2` in one distance with the triangle inequality the chain is within
+    :math:`\\varepsilon_1 + \\varepsilon_2` (R-0059: inclusion of sets [elementary], and
+    the triangle inequality of the distance between signals, Girard and Pappas 2007, TAC,
+    Prop. 4.3). Both steps have the concrete system on the left and one common output set.
+    Returns None when a side condition fails."""
+    r1, r2 = inner.relation, outer.relation
+    if r1 is None or r2 is None:
+        return None
+    if r1.kind != "behaviour_inclusion" or r2.kind != "behaviour_inclusion":
+        return None
+    if r1.left != "concrete" or r2.left != "concrete" or not _same_outputs(inner, outer):
+        return None
+    mp = _composed_precision(r1, r2)
+    if mp is None:
+        return None
+    return Relation(kind="behaviour_inclusion", left="concrete", output_match=mp[0],
+                    precision=mp[1])  # fmt: skip
+
+
 def _not_implemented(key: str, when: str):
     def check(concrete, abstract, relation):
         raise NotImplementedError(
@@ -1460,13 +1503,14 @@ _CHECKS = {
     "stochastic_simulation": _not_implemented(
         "stochastic_simulation", "lifting and measurable interface; roadmap M4"
     ),
-    "behaviour_inclusion": _not_implemented("behaviour_inclusion", "behaviours; roadmap M5"),
+    "behaviour_inclusion": _check_behaviour_inclusion,
     "simulation_function": _check_simulation_function,
 }
 _COMPOSE = {
     "alternating_simulation": _compose_alternating,
     "simulation": _compose_simulation,
     "feedback_refinement": _compose_feedback_refinement,
+    "behaviour_inclusion": _compose_behaviour_inclusion,
 }
 
 

@@ -88,6 +88,7 @@ tutorials/07-assumption-monitor
 :caption: Guides
 
 guides/parity
+guides/behaviours
 guides/benchmarks
 guides/comparison
 guides/composition

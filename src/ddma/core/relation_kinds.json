@@ -210,15 +210,32 @@
       "start": "none",
       "output_condition": true,
       "needs_interface": false,
-      "compose": null,
+      "compose": {
+        "rule": "behaviour_inclusion",
+        "sources": [
+          {
+            "key": "girard2007approximation",
+            "location": "Prop. 4.3 (triangle inequality of the distance between signals); exact case: inclusion of sets [elementary]"
+          }
+        ],
+        "results": [
+          "R-0059"
+        ]
+      },
       "sources": [
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.1, Prop. 4.9"
+          "location": "Def. 1.3, 1.4, 4.1, Prop. 4.4, 4.9"
+        },
+        {
+          "key": "girard2007approximation",
+          "location": "Sec. 4.1, Def. 4.4 (approximate: largest gap at the same instants)"
         }
       ],
-      "transfer_conditions": "",
-      "results": [],
+      "transfer_conditions": "Exact inclusion (epsilon = 0): a specification phi on output behaviours (a set of infinite output sequences) that the abstraction satisfies, B(T_a) in phi, holds for the concrete system, since B(T_c) is in B(T_a) (satisfaction as on the Concepts page, Saoud et al. 2026, Sec. II-B) [elementary]. Approximate inclusion (epsilon > 0): the concrete system satisfies phi when every signal within epsilon at every step (in the relation's distance) of a behaviour of the abstraction lies in phi, i.e. the abstraction satisfies phi shrunk by epsilon (R-0059).",
+      "results": [
+        "R-0059"
+      ],
       "stochastic": false
     },
     {
