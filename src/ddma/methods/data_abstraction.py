@@ -152,10 +152,11 @@ class SymbolicAbstraction(GridAbstraction):
         Not together with ``assumption``.
     lazy : if True, transitions are not precomputed: :meth:`pair_boxes` evaluates them on
         demand. Memory is then O(|Q|) instead of O(|Q| |P|). :func:`ddma.safety`
-        evaluates only the pairs its scan reaches; :func:`ddma.reach_avoid` and
-        :func:`ddma.generalized_buchi` evaluate the pairs of the undecided states round by
-        round (same sets as eager, more evaluations); the product game with an automaton
-        lists every transition.
+        evaluates only the pairs its scan reaches; :func:`ddma.reach_avoid` evaluates the
+        pairs of the undecided states round by round, :func:`ddma.generalized_buchi` also
+        the pairs of its current set once per outer round
+        (same sets as eager, more evaluations; controllers hold a dense table of allowed
+        inputs); the product game with an automaton lists every transition.
     backend : "auto" (compiled kernel if installed, else NumPy), "cpp" or "numpy". The
         compiled kernel computes the transitions on all cores (see
         :func:`ddma.set_num_threads`); both backends give identical abstractions.

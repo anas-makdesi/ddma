@@ -322,6 +322,8 @@ def test_on_demand_form_gives_the_same_sets(seed):
             if rng.random() < 0.85:
                 c = int(rng.integers(0, nq))
                 succ[q, p] = np.unique(np.clip(c + rng.integers(-1, 2, size=2), 0, nq - 1))
+    for p in range(npi):  # state 7 has no enabled input
+        succ.pop((7, p), None)
     en = np.zeros((nq, npi), bool)
     lens = np.zeros(nq * npi, np.int64)
     rows = []
@@ -362,3 +364,36 @@ def test_on_demand_form_gives_the_same_sets(seed):
     assert np.array_equal(D.enabled_mask, en) and np.array_equal(D.rows()[1], E.rows()[1])
     with pytest.raises(ValueError, match="outside"):
         OnDemandTransitions(2, 1, lambda q, p: [5]).successors(0, 0)
+    with pytest.raises(ValueError, match="integer"):
+        OnDemandTransitions(2, 1, lambda q, p: np.array([True, False])).successors(0, 0)
+    # the solvers on a set Z evaluate only states of Z; a state with no enabled input is
+    # evaluated once by reach-avoid, not in every round
+    calls.clear()
+    D.all_in_among(safe, safe)
+    assert set(calls) <= set(np.flatnonzero(safe))
+    target[7] = avoid[7] = False
+    dead = np.flatnonzero(~en.any(axis=1) & ~target & ~avoid)
+    assert 7 in dead
+    calls.clear()
+    OnDemandTransitions(nq, npi, post).reach_avoid(target, avoid)  # no mask known yet
+    for q in dead:
+        assert calls.count(q) == npi
+
+    # a form with explicit = False that answers only all_in_rows never lists its table
+    class RowsOnly(FiniteTransitions):
+        explicit = False
+        n_states, n_inputs = nq, npi
+
+        @property
+        def enabled_mask(self):
+            return en
+
+        def all_in_rows(self, states, W, backend="auto"):
+            return E.all_in(W)[np.asarray(states)]
+
+        def rows(self, backend="auto"):
+            raise AssertionError("listed the table")
+
+    R = RowsOnly()
+    assert np.array_equal(R.all_in(safe), E.all_in(safe))
+    assert np.array_equal(generalized_buchi(R, [target], safe).domain, gb.domain)

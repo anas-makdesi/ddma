@@ -332,8 +332,7 @@ def safety_horizon(
     for k in range(N - 1, -1, -1):
         if not D[k + 1].any():
             break
-        good = T.all_in(D[k + 1], backend)
-        D[k] = safe[k] & good.any(axis=1)
+        D[k] = safe[k] & T.pre(D[k + 1], among=safe[k], backend=backend)
     return HorizonController(abs_, D)
 
 
@@ -356,7 +355,8 @@ def reach_avoid(
     ``SymbolicAbstraction``, any :class:`ddma.core.FiniteTransitions` with
     ``explicit = False``) the same sets come from the round-by-round iteration
     (:meth:`ddma.core.FiniteTransitions.reach_avoid_rounds`), which evaluates in each round
-    the pairs of the undecided states only and stores no table.
+    the pairs of the undecided states only and lists no transitions (the controller still
+    holds a dense table of allowed inputs).
     """
     target = np.asarray(target, dtype=bool).ravel()
     avoid = np.zeros_like(target) if avoid is None else np.asarray(avoid, dtype=bool).ravel()
@@ -456,7 +456,7 @@ def generalized_buchi(
     rounds = 0
     while rounds < max_iter:
         rounds += 1
-        stay = T.all_in(Z, backend).any(axis=1) & Z
+        stay = T.pre(Z, among=Z, backend=backend)
         goal = targets & stay[None]
         ctrls = [reach(goal[i], ~Z) for i in range(len(targets))]
         new = Z.copy()
@@ -467,7 +467,7 @@ def generalized_buchi(
         Z = new
     else:
         raise RuntimeError("generalized Büchi fixed point did not converge")
-    stay_in = T.all_in(Z, backend) & Z[:, None]
+    stay_in = T.all_in_among(Z, Z, backend)
     return GeneralizedBuchiController(abs_, Z, goal, ctrls, stay_in, rounds)
 
 
