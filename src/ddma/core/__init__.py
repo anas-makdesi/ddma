@@ -39,6 +39,7 @@ from .builders import (
 from .capability import capabilities, has, register_capability, registered_capabilities
 from .cones import CONE_KINDS, OrderCone, maps_cone
 from .data import TransitionData, as_transition_arrays
+from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .dynamics import (
     BoxDynamics,
     FiniteDynamics,
@@ -345,6 +346,7 @@ __all__ = [
     "Identity",
     "IndexSet",
     "IntervalMap",
+    "LinearDescriptorSystem",
     "LinearSystem",
     "Interface",
     "MapDynamics",
@@ -416,6 +418,7 @@ __all__ = [
     "register_capability",
     "registered_capabilities",
     "check_relation",
+    "consistent_subspace",
     "compose",
     "estimated_bounds_assumptions",
     "is_continuous_time",
