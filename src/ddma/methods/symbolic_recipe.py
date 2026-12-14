@@ -23,6 +23,7 @@ from ..catalogue._reach import (
     _cells_inside,
     _cells_meeting,
     _needs_flow_and_boxes,
+    is_clipped,
     reach_grid,
 )
 from ..catalogue._records import grid_record
@@ -107,8 +108,9 @@ FLOW_BOUND_COMPLEXITY = Complexity(
         "cells": "per axis: options['cells_per_axis'] if given, else budget cells",
         "inputs": "product of options['input_axes'] (points per input axis) if given, else "
         "options['input_cells'] (default 7) points per input axis, ends included",
-        "grid": "options['grid']: 'aligned' (default, cells tile X) or 'centred' (cell "
-        "centres on both ends of each axis, as Reissig et al. 2017, Sec. IX-A)",
+        "grid": "options['grid']: 'aligned' (default, cells tile X), 'centred' (cell "
+        "centres on both ends of each axis, as Reissig et al. 2017, Sec. IX-A, face cells cut "
+        "to X) or 'centred_unclipped' (the same lattice sticking out of X by half a cell)",
     },
     description="Reissig, Weber, Rungger 2017 on the model track (ddma.methods.symbolic): grid "
     "abstraction from the true sampled system and a growth bound (Thm. VIII.5 or another "
@@ -116,20 +118,23 @@ FLOW_BOUND_COMPLEXITY = Complexity(
     access="model",
     complexity=FLOW_BOUND_COMPLEXITY,
     # 2: growth bound from ddma.methods.symbolic (Thm. VIII.5 widened by 1e-9; PR 67)
-    version="2",
+    # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="3",
 )
 def _flow_bound_reach(view, ctx):
     from ..synthesis.controllers import reach_avoid
 
     F = knowledge(view).flow
     X = view.sets["X"]
-    _, inputs, (cells, centred) = reach_grid(view, ctx)
+    Xp, inputs, (cells, centred) = reach_grid(view, ctx)
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
     G = knowledge(view).growth_bound
     # the step function, not the record: the abstraction is stored (pickled) with the run,
     # and the record's concrete side is given when the record is built (grid_record)
-    abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
+    abst = build_flow_bound_abstraction(
+        view.system.step, X, inputs, F, cells, w_center, G, centred, clip=is_clipped(Xp)
+    )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target, avoid), time=view.time)

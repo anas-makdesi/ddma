@@ -272,8 +272,7 @@ def bounded_derivative_abstraction(
     J = np.hstack([np.repeat(q_idx, n_p, axis=0), np.tile(u_idx, (n_q, 1))])
     lo, hi = model.f_bounds_at(J)
     lo, hi = lo.reshape(n_q, n_p, n), hi.reshape(n_q, n_p, n)
-    lo_g = np.array([e[0] for e in Xp.edges])
-    widths = np.array([e[1] - e[0] for e in Xp.edges])
+    lo_g, widths = Xp.lattice()  # index arithmetic (a clipped grid's lattice, FP-5)
     shape = np.asarray(Xp.shape)
     enabled = np.all(np.isfinite(lo) & np.isfinite(hi), axis=-1)
     enabled &= np.all(lo >= X.lo, axis=-1) & np.all(hi <= X.hi, axis=-1)
@@ -350,14 +349,16 @@ class FlowBoundController:
 
 
 def build_flow_bound_abstraction(
-    step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False, system=None
-):
+    step, X, inputs, flow, cells, w_center, growth_bound=None, centred=False, system=None,
+    clip=False,
+):  # fmt: skip
     """:func:`ddma.methods.symbolic.build_abstraction` with the growth bound of the harness's
     knowledge: ``growth_bound(r, u)`` (componentwise, per input; e.g. Thm. VIII.5 of
     [reissig2017feedback]) if given, else the scalar
     :func:`ddma.methods.symbolic.flow_bound_growth` of ``flow``. The cell centres' successors use
     the disturbance ``w_center``. The result has ``componentwise`` and ``flow`` set.
-    ``system``: the concrete (sampled) system record, kept for ``as_abstraction``."""
+    ``system``: the concrete (sampled) system record, kept for ``as_abstraction``;
+    ``clip``: cut a centred grid to ``X`` (see :func:`ddma.methods.symbolic.build_abstraction`)."""
     from ..core import Assumption
     from .symbolic import build_abstraction, flow_bound_growth
 
@@ -398,6 +399,7 @@ def build_flow_bound_abstraction(
         beta,
         w_center=w_center,
         centred=centred,
+        clip=clip,
         assumption=assumption,
         how=how,
         system=system,

@@ -24,6 +24,7 @@ from ..catalogue._reach import (
     _cells_inside,
     _cells_meeting,
     _needs_flow_and_boxes,
+    is_clipped,
     reach_grid,
 )
 from ..catalogue._records import grid_record
@@ -85,7 +86,8 @@ COMPLEXITY = Complexity(
     "volume whose aspect ratio minimises the predicted number of transitions",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _cell_shape_reach(view, ctx):
     from ..synthesis.controllers import reach_avoid
@@ -100,7 +102,9 @@ def _cell_shape_reach(view, ctx):
     G = knowledge(view).growth_bound
     X = view.sets["X"]
     grid, inputs, (cells0, centred) = reach_grid(view, ctx)
-    span = np.asarray(grid.hi, float) - np.asarray(grid.lo, float)
+    clip = is_clipped(grid)
+    lat = grid.lattice_edges if clip else grid.edges  # the lattice before clipping
+    span = np.array([e[-1] - e[0] for e in lat])
     w0 = span / cells0
     k = float(ctx.budget.options.get("shape_ratio_bound", 2.0))
     if not k >= 1:
@@ -120,11 +124,13 @@ def _cell_shape_reach(view, ctx):
         raise NotApplicable("the reshaped grid has too many cells")
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_center = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
-    abst = build_flow_bound_abstraction(view.system.step, X, inputs, F, cells, w_center, G, centred)
+    abst = build_flow_bound_abstraction(
+        view.system.step, X, inputs, F, cells, w_center, G, centred, clip=clip
+    )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target_cells = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target_cells, avoid), time=view.time)
-    eta = np.array([e[1] - e[0] for e in abst.X.edges])
+    eta = abst.X.lattice()[1]  # the cell widths (of the lattice, before clipping)
     pred0 = float(predicted_transitions(w0, coefs, float(np.prod(cells0))))
     pred = float(predicted_transitions(eta, coefs, float(abst.n_states)))
     metrics = {

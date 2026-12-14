@@ -482,10 +482,10 @@ def _draws_data(parts, sampling):
 
 def _fit_many(args):
     """Worker of :func:`build_growth_bound_abstraction`: fits a list of pairs."""
-    jobs, w_bar, tau, varrho, d_corr, theta_max, solver = args
+    jobs, w_bar, tau, theta_max, solver = args
     return [
         fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max, solver)
-        for pts, succ in jobs
+        for pts, succ, varrho, d_corr in jobs
     ]
 
 
@@ -510,7 +510,10 @@ def build_growth_bound_abstraction(
 
     ``simulate(x, u)``: one observed sampled successor xi(x, u, w) (any unknown
     disturbance signal in W), for x of shape (m, n) and one input u; returns (m, n). ``X``:
-    uniform state partition (the grid of eta_x). ``inputs``: the abstract inputs, (p, m).
+    uniform state partition (the grid of eta_x), or a :class:`ddma.ClippedGrid` (a centred
+    grid cut to the state set: the cells on its faces are smaller, and each cell's scenario
+    program, bias and growth bound use its own widths, final pass FP-5). ``inputs``: the
+    abstract inputs, (p, m).
     ``k``: sub-cells per axis, so N = k^n samples per cell and input. ``rng``: draw each
     sample uniformly in its sub-cell (else sub-cell centres). Grid optimisation (paper
     Eq. (16)) is done before, by :func:`optimise_grid`.
@@ -528,7 +531,8 @@ def build_growth_bound_abstraction(
     :func:`growth_bound_sampling`); ``keep_draws=True`` also keeps the drawn transitions
     (``draws``, a :class:`ddma.core.TransitionData`; memory |Q| |P| k^n rows).
     """
-    from .symbolic import _box, _check_system, _with_record
+    from .. import ClippedGrid
+    from .symbolic import _box, _check_system, _half_width_patterns, _with_record
 
     _check_system(system)
     if bias not in BIASES:
@@ -536,11 +540,12 @@ def build_growth_bound_abstraction(
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
     w_bar = np.atleast_1d(np.asarray(w_bar, float))
     n = X.ndim
-    widths = np.array([e[1] - e[0] for e in X.edges])
-    if not all(X._uniform):
-        raise ValueError("X must be a uniform partition")
-    r = widths / 2.0
-    varrho, d_corr = _bias_setup(widths, k, rng is not None, bias, lipschitz, w_bar)
+    if not (all(X._uniform) or isinstance(X, ClippedGrid)):
+        raise ValueError("X must be a uniform partition or a ddma.ClippedGrid")
+    widths = X.lattice()[1]
+    # cell widths: the lattice's, or per clipped face (pattern 0 = a whole lattice cell)
+    half_pat, pat = _half_width_patterns(X, widths)
+    setups = [_bias_setup(2.0 * h, k, rng is not None, bias, lipschitz, w_bar) for h in half_pat]
 
     shape = X.shape
     n_cells, n_u = int(np.prod(shape)), U.n_cells
@@ -560,10 +565,13 @@ def build_growth_bound_abstraction(
         d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
     if solver not in FIT_SOLVERS:
         raise ValueError(f"solver must be one of {FIT_SOLVERS}")
-    fit_args = (w_bar, tau, varrho, d_corr, theta_max, solver)
+    fit_args = (w_bar, tau, theta_max, solver)
+
+    def setup(q):  # (varrho, d) of cell q's scenario program
+        return setups[0 if pat is None else pat[q]]
 
     def finish(q, p, th, c):
-        rr = growth_bound(th, r, w_bar, tau)
+        rr = growth_bound(th, half_pat[0 if pat is None else pat[q]], w_bar, tau)
         theta[q, p], reach[q, p], succ[q, p] = th, rr, c
         blo, bhi = c - rr, c + rr
         if np.all(blo >= d_lo) and np.all(bhi <= d_hi):
@@ -583,7 +591,10 @@ def build_growth_bound_abstraction(
         samples = _keeping(samples, kept, U)
     if int(workers) <= 1:
         for q, pts, _, p, xs, c in samples:
-            finish(q, p, fit_growth_matrix(pts, xs, *fit_args), c)
+            varrho, d_corr = setup(q)
+            finish(
+                q, p, fit_growth_matrix(pts, xs, w_bar, tau, varrho, d_corr, theta_max, solver), c
+            )
     else:
         import concurrent.futures as cf
         import multiprocessing as mp
@@ -607,7 +618,7 @@ def build_growth_bound_abstraction(
 
             jobs, keys = [], []
             for q, pts, _, p, xs, c in samples:
-                jobs.append((pts, xs))
+                jobs.append((pts, xs, *setup(q)))
                 keys.append((q, p, c))
                 if len(jobs) == chunk:
                     pending.append((pool.submit(_fit_many, (jobs, *fit_args)), keys))
@@ -838,16 +849,19 @@ def optimise_grid(
     on the cell size), so the predicted count is a heuristic, not a guarantee. The grid
     does not touch soundness.
     """
+    from .. import ClippedGrid
     from .cell_shape import cells_for_widths
+    from .symbolic import _half_width_patterns
 
     if bias not in BIASES:
         raise ValueError(f"bias must be one of {BIASES}")
-    if not all(X0._uniform):
-        raise ValueError("X0 must be a uniform partition")
+    if not (all(X0._uniform) or isinstance(X0, ClippedGrid)):
+        raise ValueError("X0 must be a uniform partition or a ddma.ClippedGrid")
     U = inputs if isinstance(inputs, FinitePointPartition) else FinitePointPartition(inputs)
     w_bar = np.atleast_1d(np.asarray(w_bar, float))
-    widths = np.array([e[1] - e[0] for e in X0.edges])
-    varrho, d_corr = _bias_setup(widths, k, rng is not None, bias, lipschitz, w_bar)
+    widths = X0.lattice()[1]  # the cell widths (of the lattice, before clipping)
+    half_pat, pat = _half_width_patterns(X0, widths)
+    setups = [_bias_setup(2.0 * h, k, rng is not None, bias, lipschitz, w_bar) for h in half_pat]
     total = X0.n_cells * U.n_cells
     if pairs is None or int(pairs) >= total:
         chosen = np.arange(total)
@@ -862,6 +876,7 @@ def optimise_grid(
         cl, ch = X0.cell_boxes([int(q)])
         pts = subcell_points(cl[0], ch[0], k, rng)
         succ = np.asarray(simulate(pts, U.points[p]), float)
+        varrho, d_corr = setups[0 if pat is None else pat[int(q)]]
         thetas.append(fit_growth_matrix(pts, succ, w_bar, tau, varrho, d_corr, theta_max, solver))
     theta = np.array(thetas)
     vol = float(np.prod(widths)) if volume is None else float(volume)

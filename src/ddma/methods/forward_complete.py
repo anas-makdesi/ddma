@@ -358,6 +358,7 @@ def build_symbolic_model(
     beta_certified: bool = False,
     max_states: int = 5_000_000,
     system=None,
+    clip_to: Box | None = None,
 ) -> ForwardCompleteModel:
     """The finite symbolic model :math:`S_{\\mathsf qD}(\\Sigma)` of `zamani2012symbolic`
     (module docstring).
@@ -384,8 +385,16 @@ def build_symbolic_model(
     - ``disturbance_radius``: scalar or (n,) bound :math:`d` on the effect of an additive
       disturbance on the successor (the model steps with the centre) [elementary].
     - ``system``: the concrete (sampled) system record for ``as_abstraction``.
+    - ``clip_to``: a box (the state set) that the cells are cut to (a
+      :class:`ddma.ClippedGrid`; it must contain ``domain`` and lie within the union of the
+      lattice cells): the record's concrete side and the cell relation then live on that
+      box only, and a pair is enabled only when, besides the rule of Sec. 4, the box of
+      radius :math:`\beta(\theta, \tau)` (+ d) around its centre successor lies in it, so
+      that every successor of a state of a cell stays in it (fewer enabled pairs keep both
+      relations [elementary]; final pass FP-5). Default: the cells are the whole lattice
+      cells, which stick out of ``domain`` by half a cell.
     """
-    from .. import FinitePointPartition, RectangularPartition
+    from .. import ClippedGrid, FinitePointPartition, RectangularPartition
 
     lo, hi = np.asarray(domain.lo, float), np.asarray(domain.hi, float)
     n = lo.size
@@ -413,6 +422,7 @@ def build_symbolic_model(
         "disturbance term": False,
         "uncertified flow": not flow_certified,
         "uncertified beta": not beta_certified,
+        "cells cut to a box": clip_to is not None,
     }
     spacing = eta_v
     base = np.zeros(n) if lattice_origin is None else np.broadcast_to(
@@ -430,6 +440,12 @@ def build_symbolic_model(
         raise ValueError(f"{N} lattice points (max {max_states}); raise eta")
     Xp = RectangularPartition.uniform(origin - spacing / 2, origin + (shape - 1 + 0.5) * spacing,
                                       shape)  # fmt: skip
+    if clip_to is not None:
+        c_lo, c_hi = np.asarray(clip_to.lo, float), np.asarray(clip_to.hi, float)
+        tol = 1e-9 * spacing  # the domain's ends may be lattice points up to rounding
+        if np.any(c_lo > lo + tol) or np.any(c_hi < hi - tol):
+            raise ValueError("clip_to must contain the domain")
+        Xp = ClippedGrid(Xp.edges, c_lo, c_hi)
     points = (np.array(np.unravel_index(np.arange(N), tuple(shape))).T * spacing) + origin
     inputs = np.atleast_2d(np.asarray(inputs, float))
     Up = FinitePointPartition(inputs)
@@ -509,6 +525,10 @@ def build_symbolic_model(
         f = np.ceil((c - radius[j] - origin) / spacing - tol)
         g = np.floor((c + radius[j] - origin) / spacing + tol)
         enabled[:, j] = np.all(f >= 0, axis=1) & np.all(g <= shape - 1, axis=1)
+        if clip_to is not None:  # every successor of a state of the cell stays in the box
+            enabled[:, j] &= np.all(c - post[j] >= c_lo, axis=1) & np.all(
+                c + post[j] <= c_hi, axis=1
+            )
         first[:, j] = np.clip(f, 0, shape - 1)
         last[:, j] = np.clip(g, 0, shape - 1)
 

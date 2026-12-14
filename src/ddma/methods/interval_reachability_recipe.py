@@ -252,7 +252,13 @@ def _ct_local_applies(view):
 
 
 def _run_ct(view, ctx, local: bool):
-    from ..catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
+    from ..catalogue._reach import (
+        _avoid_boxes,
+        _cells_inside,
+        _cells_meeting,
+        is_clipped,
+        reach_grid,
+    )
     from ..core.oracles import build_oracle_abstraction
     from ..synthesis.controllers import reach_avoid
     from .grid_reach import FlowBoundController
@@ -299,7 +305,9 @@ def _run_ct(view, ctx, local: bool):
         bounds.certified = bool(getattr(G, "certified", True))
     oracle = MixedMonotoneReachability(f, bounds, w, n_w=n_w, continuous=True, tau=tau)
     X = view.sets["X"]
-    abst = build_oracle_abstraction(oracle, X, inputs, Xp, cells_may_leave_X=bool(centred))
+    abst = build_oracle_abstraction(
+        oracle, X, inputs, Xp, cells_may_leave_X=bool(centred) and not is_clipped(Xp)
+    )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
     ctrl = FlowBoundController(reach_avoid(abst, target, avoid), time=view.time)
@@ -348,7 +356,8 @@ _CT_PARAMETERS = {
     "the reference's grid, reach-avoid fixed point",
     access="model",
     complexity=CT_COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _ct_mixed_monotone_reach(view, ctx):
     return _run_ct(view, ctx, local=False)
@@ -368,7 +377,8 @@ def _ct_mixed_monotone_reach(view, ctx):
     "bounds per cell and input from the model (as the book's marine vessel, Sec. 10.2)",
     access="model",
     complexity=CT_COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _ct_mixed_monotone_local_reach(view, ctx):
     return _run_ct(view, ctx, local=True)

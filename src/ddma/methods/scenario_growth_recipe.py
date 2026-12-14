@@ -32,6 +32,8 @@ from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
     description="scenario growth bounds (Kazemi et al. 2024, ddma's corrected variant) on "
     "the reference's grid, reach-avoid fixed point",
     access="simulator",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
     complexity=Complexity(
         (
             ComplexityStep(

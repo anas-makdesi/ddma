@@ -55,7 +55,13 @@ def _applies(view):
 
 
 def _run(view, ctx, tool, sets=False):
-    from ...catalogue._reach import _avoid_boxes, _cells_inside, _cells_meeting, reach_grid
+    from ...catalogue._reach import (
+        _avoid_boxes,
+        _cells_inside,
+        _cells_meeting,
+        is_clipped,
+        reach_grid,
+    )
     from ...core.oracles import build_oracle_abstraction
     from ...methods.grid_reach import FlowBoundController
     from ...synthesis.controllers import reach_avoid
@@ -83,7 +89,12 @@ def _run(view, ctx, tool, sets=False):
         _entry_system(view), tool, float(view.time.period), check_box=X, **kw
     )
     abst = build_oracle_abstraction(
-        oracle, X, inputs, Xp, cells_may_leave_X=bool(centred), use_sets=sets
+        oracle,
+        X,
+        inputs,
+        Xp,
+        cells_may_leave_X=bool(centred) and not is_clipped(Xp),
+        use_sets=sets,
     )
     avoid = _cells_meeting(abst, _avoid_boxes(view.spec.sets.get("avoid")))
     target = _cells_inside(abst, view.spec.sets["target"]) & ~avoid
@@ -171,7 +182,8 @@ _PARAMETERS = {
     "reference's grid, reach-avoid fixed point",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _cora_reach(view, ctx):
     return _run(view, ctx, "cora")
@@ -196,7 +208,8 @@ def _cora_reach(view, ctx):
     "abstraction on the reference's grid, reach-avoid fixed point",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _juliareach_reach(view, ctx):
     return _run(view, ctx, "juliareach")
@@ -231,7 +244,8 @@ _ZONOTOPE_SOURCES = [Citation("althoff2021set", "Def. 3 (zonotope)")]
     "fixed point as ddma.reach_tools.cora.reach",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _cora_zonotope_reach(view, ctx):
     return _run(view, ctx, "cora", sets=True)
@@ -258,7 +272,8 @@ def _cora_zonotope_reach(view, ctx):
     "box; same grid and fixed point as ddma.reach_tools.juliareach.reach",
     access="model",
     complexity=COMPLEXITY,
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _juliareach_zonotope_reach(view, ctx):
     return _run(view, ctx, "juliareach", sets=True)

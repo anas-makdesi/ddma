@@ -27,7 +27,7 @@ import numpy as np
 from ..catalogue import Complexity, ComplexityStep, Outcome
 from ..catalogue._helpers import CellSet, _summary
 from ..catalogue._knowledge import knowledge
-from ..catalogue._reach import _metrics, _needs_flow_and_boxes, _solve, reach_grid
+from ..catalogue._reach import _metrics, _needs_flow_and_boxes, _solve, is_clipped, reach_grid
 from ..catalogue._records import grid_record
 from ..comparison._core import register
 from ..core import Citation
@@ -44,10 +44,12 @@ def _model(view, ctx):
     Xp, inputs, _ = reach_grid(view, ctx)
     k = knowledge(view)
     F, G = k.flow, k.growth_bound
-    widths = np.asarray(Xp.hi, float) - np.asarray(Xp.lo, float)
-    widths = widths / np.asarray(Xp.shape)
-    first_c = np.asarray(Xp.lo, float) + widths / 2
-    last_c = np.asarray(Xp.hi, float) - widths / 2
+    # the lattice of the shared grid (a clipped centred grid: before clipping)
+    lat = Xp.lattice_edges if is_clipped(Xp) else Xp.edges
+    g_lo, g_hi = np.array([e[0] for e in lat]), np.array([e[-1] for e in lat])
+    widths = (g_hi - g_lo) / np.asarray(Xp.shape)
+    first_c = g_lo + widths / 2
+    last_c = g_hi - widths / 2
     W = view.system.disturbance.support if view.system.disturbance is not None else None
     w_c = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
 
@@ -86,6 +88,7 @@ def _model(view, ctx):
         disturbance_radius=d,
         flow_certified=True,
         beta_certified=certified,
+        clip_to=view.sets["X"] if is_clipped(Xp) else None,
     )
     return model, how, d
 
@@ -139,7 +142,8 @@ def _applies(view):
             ),
         )
     ),
-    version="1",
+    # 2: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="2",
 )
 def _forward_complete_reach(view, ctx):
     model, how, d = _model(view, ctx)

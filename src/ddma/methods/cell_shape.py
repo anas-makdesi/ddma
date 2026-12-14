@@ -384,10 +384,12 @@ def unclipped_successor_counts(abstraction) -> np.ndarray:
     if abstraction.radius is None or abstraction.centre_successors is None:
         raise ValueError("needs radius and centre_successors (build_abstraction)")
     P = abstraction.X
-    lo_g = np.array([e[0] for e in P.edges])
-    width = np.array([e[1] - e[0] for e in P.edges])
+    lo_g, width = P.lattice()
     c = abstraction.centre_successors
-    r = abstraction.radius[None, :, :]
+    if getattr(abstraction, "radius_patterns", None) is not None:  # clipped grid (FP-5)
+        r = abstraction.radius_patterns[abstraction.radius_pattern]
+    else:
+        r = abstraction.radius[None, :, :]
     tol = 1e-9 * width
     first = np.ceil((c - r - lo_g - tol) / width - 1)
     last = np.floor((c + r - lo_g + tol) / width)

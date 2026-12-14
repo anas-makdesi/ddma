@@ -153,6 +153,19 @@ rules of the sources (minimum norm in `campi2008exact`, a strictly convex second
 `mohajerinesfahani2015performance`, Sec. 3.3), so for those settings the confidence also
 rests on this gap (open).
 
+**Centred grids cut to $X$ (final pass FP-5).** On the harness's centred grid
+({class}`ddma.ClippedGrid`) the cells on the faces of $X$ are cut to $X$: their samples are
+drawn uniformly on the cut cell (inside $X$), and their margin $\gamma$ and reach radius
+$\kappa(r)$ use the cut cell's half-widths $r$ and centre. The source builds its grid from
+"uniformly sized rectangular partitioning" (Sec. II), but Thm. 3 is stated for one
+representative point $\hat x$ and its box $\Omega_{\eta_x}(\hat x)$ (sample space
+$D = \Omega_{\eta_x}(\hat x) \times W$, margin (13) in that box's radii), and Alg. 1 splits the
+confidence evenly over the pairs; so applying Thm. 3 (and ddma's corrected margin, R-0028)
+to each cell with its own centre and radii covers cells of different sizes **[elementary]**. The abstraction's attribute `gamma` is the margin
+of a whole lattice cell, the largest one. With `kind="paper"` the closed-form margin can be
+refused on a cut cell (its ball would exceed the cell's smallest width); the default
+`"corrected"` has no such limit.
+
 ## Guarantee type
 
 **Probabilistic** over the draw of the samples: the abstraction is related to the sampled

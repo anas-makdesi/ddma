@@ -35,6 +35,7 @@ from ..catalogue._reach import (
     _setup,
     _solve,
     _workers,
+    is_clipped,
     reach_grid,
     reach_partition,
 )
@@ -198,7 +199,9 @@ for _name, _bias, _desc in (
     description="data-driven growth bounds (Ajeleye et al. 2023, ddma's corrected bias) on "
     "the reference's grid, reach-avoid fixed point",
     access="simulator",
-    version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
+    # 2: ddma's small simplex instead of HiGHS
+    # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="3",
     complexity=Complexity(
         (
             ComplexityStep(
@@ -270,7 +273,9 @@ def _ajeleye_reach(view, ctx):
     "grid with the shared grid's cell volume and the aspect ratio of the paper's grid "
     "optimisation (16), reach-avoid fixed point",
     access="simulator",
-    version="2",  # 2: ddma's small simplex instead of HiGHS (may pick another optimum)
+    # 2: ddma's small simplex instead of HiGHS
+    # 3: a centred grid's face cells are cut to X (final pass FP-5, F-63)
+    version="3",
     complexity=Complexity(
         (
             ComplexityStep(
@@ -303,7 +308,7 @@ def _ajeleye_grid_reach(view, ctx):
     if not f >= 1:
         raise ValueError("shape_ratio_bound must be at least 1")
     m = opts.get("shape_pairs", 64)
-    w0 = np.array([e[1] - e[0] for e in Xp.edges])
+    w0 = Xp.lattice()[1]  # the shared grid's cell widths (before clipping)
     rng = _samples_rng(ctx)
     choice = optimise_grid(
         view.simulate, Xp, inputs, F.w_bar, F.tau, _lipschitz(view), k, rng=rng,
@@ -313,7 +318,7 @@ def _ajeleye_grid_reach(view, ctx):
     cells = np.maximum(choice.cells + (1 if centred else 0), 2 if centred else 1)
     if float(np.prod(cells.astype(float))) > 5e6:
         raise NotApplicable("the reshaped grid has too many cells")
-    Xg = reach_partition(X, cells, centred)
+    Xg = reach_partition(X, cells, centred, is_clipped(Xp))
     _check_pairs(Xg, inputs, ctx, "ajeleye")
     abst = build_growth_bound_abstraction(
         view.simulate, Xg, inputs, F.w_bar, F.tau, _lipschitz(view), k,
@@ -322,7 +327,7 @@ def _ajeleye_grid_reach(view, ctx):
     ctrl = GridReachController(_solve(view, abst), abst.guarantee, time=view.time)
     n_fit = len(choice.theta) * abst.n_samples
     n_sim = abst.n_states * abst.n_inputs * (abst.n_samples + 1) + n_fit
-    eta_g = np.array([e[1] - e[0] for e in Xg.edges])
+    eta_g = Xg.lattice()[1]
     pred_g = choice.predicted(eta_g, n_pairs=Xg.n_cells * len(inputs))
     notes = (
         f"cells {cells.tolist()} instead of {np.asarray(cells0).tolist()}; widths "

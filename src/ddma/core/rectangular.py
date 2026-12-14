@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-__all__ = ["RectangularPartition"]
+__all__ = ["ClippedGrid", "RectangularPartition"]
 
 
 class RectangularPartition:
@@ -135,6 +135,22 @@ class RectangularPartition:
 
     def __repr__(self) -> str:
         return f"RectangularPartition(shape={self.shape}, lo={self.lo}, hi={self.hi})"
+
+    def lattice(self) -> tuple[np.ndarray, np.ndarray]:
+        """``(origin, spacing)`` (n,) of the uniform lattice the cells come from: cell ``i``
+        of axis ``j`` lies in ``[origin_j + i spacing_j, origin_j + (i + 1) spacing_j]``,
+        so successor index boxes can be computed arithmetically. For a uniform partition
+        these are the first edge and the first width of every axis (exactly as stored);
+        :class:`ClippedGrid` returns the lattice before clipping. Raises ValueError for a
+        partition with a non-uniform axis."""
+        for e in self.edges:  # a looser test than _uniform: linspace edges of fine grids
+            d = np.diff(e)
+            if not np.allclose(d, d[0], rtol=1e-9, atol=0):
+                raise ValueError("the partition is not uniform: it has no lattice")
+        return (
+            np.array([e[0] for e in self.edges]),
+            np.array([e[1] - e[0] for e in self.edges]),
+        )
 
     # ------------------------------------------------------------------ geometry
     def search(self, i: int, values, side: str = "right") -> np.ndarray:
@@ -264,3 +280,84 @@ class RectangularPartition:
             first[:, i] = np.clip(self.search(i, a[:, i], "right") - 1, 0, e.size - 2)
             last[:, i] = np.clip(self.search(i, b[:, i], "right") - 1, 0, e.size - 2)
         return first, last
+
+
+class ClippedGrid(RectangularPartition):
+    """A uniform grid cut to a box: the cells of the uniform partition with edges
+    ``lattice_edges`` (one array per axis), each intersected with the box ``[lo, hi]``.
+    The box must lie in the lattice's box and cut only its first and last cell on every
+    axis (it may leave them whole), so every cell stays non-empty and the cells keep the
+    lattice's numbering.
+
+    This is the centred grid of [reissig2017feedback], Sec. IX-A (cell centres on both ends
+    of every axis of the state set, so the lattice sticks out of it by half a cell) clipped
+    to the state set (final pass FP-5, finding F-63): the cells are the compact cells
+    :math:`\bar X_2` of Def. VIII.3 of that source (non-empty closed hyper-intervals covering
+    the state set), so a growth bound is needed on the state set only (Thm. VIII.4: a
+    growth bound on the union of the compact cells), and box images and data are taken
+    inside it. Cells on the faces are smaller than the others, with their
+    own centres.
+
+    :meth:`lattice` returns the uniform lattice, whose index arithmetic finds the same cells
+    as the clipped edges for every box inside ``[lo, hi]`` [elementary: a point of the box
+    lies in a clipped cell exactly when it lies in the lattice cell]."""
+
+    def __init__(self, lattice_edges, lo, hi):
+        lat = [np.asarray(e, dtype=float).copy() for e in lattice_edges]
+        lo = np.atleast_1d(np.asarray(lo, float))
+        hi = np.atleast_1d(np.asarray(hi, float))
+        if lo.shape != (len(lat),) or hi.shape != lo.shape:
+            raise ValueError(f"lo and hi need {len(lat)} entries")
+        edges = []
+        for j, e in enumerate(lat):
+            if e.ndim != 1 or e.size < 2:
+                raise ValueError(f"lattice_edges[{j}] must be 1-D with at least two values")
+            if not (e[0] <= lo[j] < e[1] and e[-2] < hi[j] <= e[-1]):
+                raise ValueError(
+                    f"axis {j}: the box [{lo[j]}, {hi[j]}] must cut only the first and last "
+                    f"lattice cell [{e[0]}, {e[1]}] and [{e[-2]}, {e[-1]}]"
+                )
+            c = e.copy()
+            c[0], c[-1] = lo[j], hi[j]
+            edges.append(c)
+        super().__init__(edges)
+        self.lattice_edges = lat
+
+    @classmethod
+    def centred(cls, X, cells, centred=True) -> ClippedGrid:
+        """The centred grid of ``cells`` per axis on the box ``X`` (cell centres on both
+        ends of every axis where ``centred`` is True, spacing ``(hi - lo) / (cells - 1)``;
+        aligned cells elsewhere) clipped to ``X``: the cells of
+        :func:`ddma.methods.symbolic.grid_partition` intersected with ``X``."""
+        cells = np.atleast_1d(np.asarray(cells, int))
+        lo, hi = np.asarray(X.lo, float).ravel(), np.asarray(X.hi, float).ravel()
+        c = np.broadcast_to(np.asarray(centred, bool), lo.shape)
+        if cells.shape != lo.shape or np.any(cells < np.where(c, 2, 1)):
+            raise ValueError(
+                f"cells must give {lo.size} counts, each at least 1 (2 on a centred axis), "
+                f"got {cells.tolist()}"
+            )
+        half = np.where(c, (hi - lo) / np.maximum(cells - 1, 1) / 2, 0.0)
+        lat = RectangularPartition.uniform(lo - half, hi + half, cells)
+        return cls(lat.edges, lo, hi)
+
+    def project(self, dims) -> ClippedGrid:
+        """The clipped grid of the coordinates ``dims`` (keeps the lattice). Note that
+        :meth:`RectangularPartition.product` with a clipped grid gives a plain partition
+        (the cut edges, no lattice)."""
+        return ClippedGrid(
+            [self.lattice_edges[d] for d in dims],
+            [self.edges[d][0] for d in dims],
+            [self.edges[d][-1] for d in dims],
+        )
+
+    def lattice(self) -> tuple[np.ndarray, np.ndarray]:
+        """``(origin, spacing)`` of the lattice before clipping (first edge and first width
+        of every axis of ``lattice_edges``)."""
+        return (
+            np.array([e[0] for e in self.lattice_edges]),
+            np.array([e[1] - e[0] for e in self.lattice_edges]),
+        )
+
+    def __repr__(self) -> str:
+        return f"ClippedGrid(shape={self.shape}, lo={self.lo}, hi={self.hi})"

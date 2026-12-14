@@ -310,6 +310,11 @@ class UniformGrid:
     def from_partition(cls, X) -> UniformGrid:
         """The grid of the cell centres of a uniform :class:`ddma.RectangularPartition`."""
         lo, hi, shape = np.asarray(X.lo, float), np.asarray(X.hi, float), np.asarray(X.shape)
+        if getattr(X, "lattice_edges", None) is not None:
+            raise ValueError(
+                "SCOTS needs a uniform grid; a ddma.ClippedGrid (a centred grid cut to X) has "
+                "smaller face cells: export the uncut grid (option grid='centred_unclipped')"
+            )
         if not all(getattr(X, "_uniform", [True])):
             raise ValueError("SCOTS needs a uniform grid")
         eta = (hi - lo) / shape

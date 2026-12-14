@@ -118,6 +118,7 @@ See [the speed guide](performance.md).
 | `RectangularPartition.uniform(lo, hi, n)` | `ddma.uniform_partition(lo, hi, n)` |
 | `RectangularPartition.with_margins(...)` | `ddma.margin_partition(...)` |
 | `RectangularPartition.from_data(Z, lo, hi)` | `ddma.data_partition(Z, lo, hi)` (tested) |
+| `ClippedGrid(lattice_edges, lo, hi)`, `ClippedGrid.centred(X, cells)`, `RectangularPartition.lattice()` (final pass FP-5); `symbolic.grid_partition(..., clip=True)`, `build_abstraction(..., clip=True)`, `forward_complete.build_symbolic_model(..., clip_to=)` | none yet. The box-image builders that take edges (`ddma.build_jacobian_bound_abstraction`, `ddma.build_mixed_monotone_abstraction`) accept the cut edges as `Xedges` (non-uniform edges) |
 | `RectangularPartition.product(P1, P2)`, `.project(dims)` | `[E1(:); E2(:)]`, `E(dims)` |
 | `.locate(Z)`, `.cell_bounds(idx)` | `ddma.locate(edges, Z)`, `ddma.cell_bounds(edges, sub)` |
 | `ddma.plotting.plot_staircase_bounds`, `plot_set_3d`, `plot_set_2d` | `ddma.plot_bounds`, `ddma.plot_set` |
