@@ -81,7 +81,9 @@ instants. Published arguments (read at the source, 11 Dec 2026):
   Assumptions 1-3). If $d(s(t), s(t')) \le E(\lvert t - t' \rvert)$ and the samples are at
   most $\Delta\tau$ apart, a sampled signal that satisfies the strengthened formula
   $H(\varphi)$ with robustness above $E(\Delta\tau)$ satisfies $\varphi$ in continuous time
-  ($\Delta\tau$ below a third of the shortest time window of the formula, bounded time).
+  (Assumption 2: $\Delta\tau$ below the shortest length of the time windows of $\varphi$ and
+  $H(\varphi)$, a third of the shortest window of $\varphi$ being sufficient; Assumption 3,
+  finite windows, only on a bounded time domain).
   The margin is $E(\Delta\tau)$, for example $L\,\Delta\tau$, not half of it.
 - **A reach tube over the period**. For autonomous linear systems $\dot x = Ax$ the tube
   $R_{[0,\tau]}(Z)$ of a zonotope $Z$ is enclosed by an inflated zonotope
@@ -113,15 +115,17 @@ res = compare(["vehicle_reach_kazemi"], budgets={"vehicle_reach_kazemi": on})
 # under "vehicle_reach_kazemi.all_times" (strengthened specification, all times)
 ```
 
-**The result used** (R-0059, new; an adaptation of `liu2021closing`, Prop. 3 and its proof,
-eq. (19)). Let the continuous-time system satisfy $|\dot x_j| \le v_j$ on a box $Y$ for every
+**The result used** (R-0059, new; ddma's own proof after `liu2021closing`, Prop. 3(1), and
+the estimate (19) of its App. F, which sits in the proof of part (2): Liu proves the
+direction ddma uses only by reference to an earlier paper of his). Let the continuous-time system satisfy $|\dot x_j| \le v_j$ on a box $Y$ for every
 input of $U$ and disturbance of $W$, and let $Y \supseteq X \oplus \rho$ with
 $\rho_j > v_j\tau$. Then a trajectory with $x(i\tau) \in X$ stays in $Y$ over the period,
 and every time $t$ of the period lies within $\tau/2$ of an instant $s$ with
 $|x_j(t) - x_j(s)| \le m_j := v_j\tau/2$. Hence, if the sampled states avoid $A \oplus m$
 and keep to $S \ominus m$, the trajectory avoids $A$ and keeps to $S$ at all times; a sampled
 state in a target is the continuous-time state at that instant, so targets are not shrunk.
-What is ddma's own, compared with Liu's statement: one margin per coordinate (Liu: one number
+The sampled states must lie in $X$ at every instant (the harness's tasks and the grid
+methods ensure it). What is ddma's own, compared with Liu's statement: one margin per coordinate (Liu: one number
 $(M + \delta)\tau/2$ in the infinity norm), the region $Y$ (Liu's transitions stay in $X$ by
 definition) and the targets kept. Fainekos and Pappas (2007, Thm. 1) use the full $E(\Delta\tau)$
 because their theorem covers every time within $\Delta\tau$ of a sample on both sides, which
@@ -134,7 +138,7 @@ the nearer instant is at most $\tau/2$ away.
 |---|---|
 | reach-avoid | avoid set grown by $m$; target unchanged |
 | safety | safe set eroded by $m$ |
-| LTL, a conjunction of $G\,\neg a$, $F\,p$, $G F\,p$, $\neg a\;U\;p$ | $a$ grown by $m$; $p$ unchanged |
+| LTL, a conjunction of $G\,\neg a$, $F\,p$, $G F\,p$, $\neg a\;U\;(p \wedge \neg a)$ | $a$ grown by $m$; $p$ unchanged (a plain $\neg a\;U\;p$ is refused: with $p$ kept, the state that reaches $p$ must also keep the margin from $a$) |
 | a set the state must not leave at any time (`register_stay_in`) | the slabs of $X$ within $m$ of its faces added to the avoid set |
 
 The speed bound comes from the model: exact for continuous-time linear systems (the maximum of

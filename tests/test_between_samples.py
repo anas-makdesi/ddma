@@ -161,6 +161,8 @@ def test_ltl_roles():
         "target2": "keep",
     }
     assert _ltl_roles("!a U (p & !a)") == {"a": "grow", "p": "keep"}
+    # plain !a U p is refused: the instant reaching p (kept) may lie within the margin of a
+    assert "not covered" in _ltl_roles("!a U p")
     assert "not covered" in _ltl_roles("G (p -> F q)")
     assert "both avoided and visited" in _ltl_roles("G !a & F a")
 
@@ -252,3 +254,72 @@ def test_budget_option_is_part_of_the_store_key(tmp_path):
     k_on = run_key(m, Context(get(bid), _on(bid)))
     assert k_off != k_on
     assert isinstance(Budget(options=ON).options["between_samples"], str)
+
+
+def test_ltl_entry_without_a_set_for_an_avoided_proposition():
+    from ddma.benchmarks import Specification
+
+    b = get("vehicle_patrol_reissig")
+    spec = Specification("ltl", {"target1": b.spec.sets["target1"]}, formula="G !wall & F target1")
+    bad = replace(b, spec=spec)
+    _, why = derived_entry(bad, sampled_entry(bad), "speed_margin")
+    assert "names no set for wall" in why
+
+
+def test_unbounded_vehicle_disturbance_gives_no_margin():
+    from ddma.core import Uncertainty
+
+    class Law:
+        def sample(self, rng, n):
+            return rng.normal(size=(n, 3))
+
+    s = replace(get("vehicle_reach_kazemi").system, disturbance=Uncertainty(distribution=Law()))
+    assert np.all(np.isinf(vehicle_maze.speed_bound(s)))
+    assert "no finite speed bound" in speed_margin(s, Box([0, 0, -4], [10, 10, 4]), 0.3)
+
+
+def test_discrete_time_linear_system_has_no_speed():
+    from ddma.core import DiscreteTime
+
+    s = replace(_ct_linear([[0.0, 1.0], [-1.0, 0.0]]), time=DiscreteTime(0.1))
+    assert speed_bound(s, Box([0, 0], [1, 1])) is None
+
+
+def test_a_failing_check_is_reported_not_raised():
+    from ddma.comparison import register_between_samples
+
+    def broken(original, sampled):
+        raise RuntimeError("boom")
+
+    register_between_samples("broken_for_test", broken)
+    try:
+        bid = "vehicle_reach_course"
+        b = default_budget(bid)
+        bb = replace(b, options={**b.options, "between_samples": "broken_for_test"})
+        ctx = Context(get(bid), bb)
+        assert "failed: RuntimeError: boom" in ctx.between_samples_reason
+    finally:
+        from ddma.comparison._between import _CHECKS
+
+        _CHECKS.pop("broken_for_test", None)
+
+
+def test_all_times_runs_are_found_in_the_store(tmp_path):
+    bid = "vehicle_reach_course"
+    method = "ddma.symbolic.bounded_derivatives.reach"
+    first = compare([bid], [method], {bid: _on(bid)}, store=tmp_path)
+    second = compare([bid], [method], {bid: _on(bid)}, store=tmp_path)
+    assert [r.benchmark for r in second.runs] == [bid, bid + ".all_times"]
+    for a, b in zip(first.runs, second.runs):
+        assert a.metrics.get("winning_fraction") == b.metrics.get("winning_fraction")
+    timed = second.runs[1]
+    assert "between them (speed margin" in timed.guarantee.time_scope
+    # one stored run per label, not a new copy on each call
+    assert len(list((tmp_path / (bid + ".all_times")).rglob("run.json"))) == 1
+    from ddma.comparison import ResultStore
+
+    store = ResultStore(tmp_path)
+    entry = store.entries(benchmark=bid + ".all_times")[0]
+    again = store.reevaluate(entry)
+    assert again.benchmark == bid + ".all_times"
+    assert "between them" in again.guarantee.time_scope

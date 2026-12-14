@@ -231,9 +231,14 @@ class Context:
         if check is not None:
             from ._between import derived_entry
 
-            self.benchmark, self.between_samples_reason = derived_entry(
-                benchmark, self.benchmark, check
-            )
+            try:
+                self.benchmark, self.between_samples_reason = derived_entry(
+                    benchmark, self.benchmark, check
+                )
+            except Exception as exc:  # reported by every run of the entry, not raised
+                self.between_samples_reason = (
+                    f"the check {check!r} failed: {type(exc).__name__}: {exc}"
+                )
         self._cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
 
     def data(self, n: int | None = None):
@@ -987,12 +992,11 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
     """:func:`_run_method` without the BLAS thread limit."""
     benchmark = context.benchmark  # sampled when the entry is continuous time
     budget = context.budget
-    checked = context.budget.options.get("between_samples") is not None
     base = {
         "method": method.name,
         # the run on the entry strengthened for the time between samples is reported under
         # "<id>.all_times" (the entry keeps its ID, so that knowledge and lookups find it)
-        "benchmark": benchmark.id + (".all_times" if checked else ""),
+        "benchmark": run_label(context),
         "task": method.task,
         "access": method.access,
         "complexity": method.complexity,
@@ -1007,7 +1011,7 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
             reason = f"task {task.name!r}: {reason}"
         else:
             reason = _out_of_scope(method, benchmark)
-        if context.between_samples_reason is not None:
+        if reason is None and context.between_samples_reason is not None:
             reason = f"between sampling instants: {context.between_samples_reason}"
         if reason is None:
             view = MethodView(benchmark, method.access, context.rng("simulator-disturbance"))
@@ -1069,7 +1073,9 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         if between is not None:
             notes.append(
                 f"specification strengthened by the {between['description']} (R-0059): a "
-                "result at the sampling instants holds between them too"
+                "result at the sampling instants holds between them too; fractions of the "
+                "free space count the space left after the strengthening, so they are not "
+                "comparable with the usual run's"
             )
     except NotApplicable as exc:  # applicability that depends on the budget
         return Run(**base, status="not_applicable", message=str(exc), budget=budget), None
@@ -1204,6 +1210,13 @@ def compare(
                 if progress is not None:
                     progress(r)
     return Results(tuple(runs))
+
+
+def run_label(context) -> str:
+    """The entry name a run of ``context`` is reported (and stored) under: the entry's ID,
+    with ``".all_times"`` when the budget asks for a check between sampling instants."""
+    checked = context.budget.options.get("between_samples") is not None
+    return context.benchmark.id + (".all_times" if checked else "")
 
 
 def _with_between_samples(entries, budget_of):

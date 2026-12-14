@@ -164,8 +164,16 @@ def speed_bound(system, region=None) -> np.ndarray:
     u2 = float(np.max(np.abs([U.lo[1], U.hi[1]])))
     if not u2 < np.pi / 2:
         return np.full(3, np.inf)
-    w = getattr(system.disturbance, "support", system.disturbance)
-    wb = np.zeros(3) if w is None else np.maximum(np.abs(w.lo), np.abs(w.hi))
+    d = system.disturbance
+    w = getattr(d, "support", d)
+    if w is None:
+        # no disturbance at all, or one known only by its law (no bound): no finite speed
+        if d is not None and getattr(d, "distribution", None) is not None:
+            return np.full(3, np.inf)
+        wb = np.zeros(3)
+    else:
+        w = w if hasattr(w, "lo") else w.box_hull()
+        wb = np.maximum(np.abs(w.lo), np.abs(w.hi))
     s = u1 / np.cos(np.arctan(np.tan(u2) / 2.0))
     return np.array([s, s, u1 * np.tan(u2)]) + wb
 

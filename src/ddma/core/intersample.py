@@ -9,8 +9,8 @@ keeps a distance :math:`m` (per coordinate) from the unsafe sets is then safe at
 (Liu 2021, FORMATS, Prop. 3, inter-sample correctness, with the bound :math:`M + \\delta`
 in the infinity norm; ``liu2021closing``).
 
-ddma's form is new (R-0059, new; proof in ddma's private theory notes), an adaptation of
-Liu's proof:
+ddma's form is new (R-0059, new; own proof in ddma's private theory notes, after Liu's
+statement and his estimate (19)):
 
 - one margin per coordinate, :math:`m_j = v_j\\tau/2` (Liu's proof, his eq. (19), bounds
   the infinity norm of the same difference);
@@ -50,7 +50,11 @@ __all__ = [
 
 #: where the speed margin is proven
 SPEED_MARGIN_SOURCES = (
-    Citation("liu2021closing", "Prop. 3 (inter-sample correctness) and its proof, App. F"),
+    Citation(
+        "liu2021closing",
+        "Prop. 3(1) (inter-sample correctness; the estimate is eq. (19) of App. F, in the "
+        "proof of part (2))",
+    ),
 )
 SPEED_MARGIN_RESULT = "R-0059"
 
@@ -135,9 +139,11 @@ def speed_bound(system, region: Box) -> np.ndarray | None:
     function's extremes over a box are at vertices). Other systems: the rule registered
     for their vector field (:func:`register_speed_bound`)."""
     from .statespace import LinearSystem
+    from .timedomain import is_continuous_time
 
     if isinstance(system, LinearSystem):
-        return _linear_bound(system, region)
+        # a discrete-time system has steps, not speeds
+        return _linear_bound(system, region) if is_continuous_time(system) else None
     f = getattr(system, "vector_field", None)
     rule = _RULES.get(f)
     if rule is None:

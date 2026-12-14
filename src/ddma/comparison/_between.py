@@ -82,15 +82,17 @@ def _roles(spec) -> dict[str, str] | str:
         return _ltl_roles(spec.formula)
     return (
         f"the {spec.kind!r} specification is not covered (reach-avoid, safety, and LTL "
-        "conjunctions of G !a, F p, G F p and !a U p are)"
+        "conjunctions of G !a, F p, G F p and !a U (p & !a) are)"
     )
 
 
 def _ltl_roles(text: str) -> dict[str, str] | str:
     """Roles of the atoms of an LTL formula that is a conjunction of ``G !a`` (a avoided
-    at all times), ``F p`` and ``G F p`` (p visited), and ``!a U p`` / ``!a U (p & !a)``
-    (reach p avoiding a); other forms are not covered (Liu 2021 strengthens every label,
-    which ddma does not implement)."""
+    at all times), ``F p`` and ``G F p`` (p visited), and ``!a U (p & !a)`` (reach p
+    avoiding a, also at the instant p is reached); other forms are not covered. A plain
+    ``!a U p`` is refused: with p kept, the state that reaches p may lie within the margin
+    of a, and the trajectory may cross a in the half period before (Liu 2021 strengthens p
+    too, which ddma does not)."""
     from ..core.ltl import parse_ltl
 
     f = parse_ltl(text)
@@ -122,9 +124,9 @@ def _ltl_roles(text: str) -> dict[str, str] | str:
             elif g.op == "U" and neg_atom(g.args[0]):
                 a = g.args[0].args[0].name
                 rhs = g.args[1]
-                if rhs.op == "ap":
-                    p = rhs.name
-                elif (
+                # only !a U (p & !a): the instant that reaches p must avoid the grown a
+                # too, since p is not shrunk (a plain !a U p is refused)
+                if (
                     rhs.op == "and"
                     and rhs.args[0].op == "ap"
                     and neg_atom(rhs.args[1])
@@ -175,6 +177,9 @@ def speed_margin_entry(original, sampled):
     if isinstance(roles, str):
         return roles
     sets = dict(sampled.spec.sets)
+    missing = [n for n, r in roles.items() if r != "keep" and n not in sets]
+    if missing:
+        return f"the specification names no set for {', '.join(sorted(missing))}"
     try:
         for name, role in roles.items():
             if name not in sets:
@@ -251,21 +256,23 @@ def scope_between(summary, benchmark):
     ...)", the speed bound among its assumptions, Liu 2021 among its sources and R-0059
     (new) among its results, so the summary reads "new, unproven"; unchanged for other
     entries."""
-    from ..core import Guarantee, ReachSetInclusion, TimeScope, time_scope
+    from ..core import Guarantee, SpecificationSatisfied, TimeScope, time_scope
     from ..core.intersample import SPEED_MARGIN_RESULT, SPEED_MARGIN_SOURCES
 
     info = benchmark.setup.get("between_samples")
     if summary is None or info is None or summary.claim == "none":
         return summary
-    if summary.time_scope is not None and not summary.time_scope.startswith("at sampling"):
-        return summary  # the method proved its own scope (a reach tube: at all times)
     t = time_scope(benchmark.system)
+    if summary.time_scope is not None and (t is None or summary.time_scope != t.describe()):
+        # the method stated its own scope: a reach tube (at all times), or instants other
+        # than every period (multi-layer held inputs); the margin v tau / 2 covers neither
+        return summary
     note = (
         f"{info['description']}; Liu 2021 Prop. 3, {SPEED_MARGIN_RESULT}; "
         "the specification was strengthened by it"
     )
     g = Guarantee(
-        ReachSetInclusion(),
+        SpecificationSatisfied(benchmark.spec.kind),
         sources=SPEED_MARGIN_SOURCES,
         results=(SPEED_MARGIN_RESULT,),
         note=note,
