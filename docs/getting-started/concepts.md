@@ -255,7 +255,11 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $\varepsilon(k)$, $[e^-(k), e^+(k)]$ | step-indexed precision for $k = 0, \dots, N$, between systems that carry a step counter $T^N$ and stop at the horizon $N$ (`PerStep`, `AtStep`, `with_step_counter`) | R-0036, R-0038 |
 | $V(x_c, x_a)$ | simulation function (the source writes $V(z, x)$, abstract state first) | Girard and Pappas 2009, Def. 1; hierarchical manuscript, Def. 1 |
 | $\mathcal{K}(x_c, x_a, u_a)$ | interface: concrete input from the abstract one | Girard and Pappas 2009, Def. 1 ($u_V(v, z, x)$: abstract input, abstract state, concrete state) |
-| $\mathcal{B}(T)$ | output behaviours of $T$ | |
+| $\mathcal{B}(T)$, $\mathcal{B}^\omega(T)$ | finite and infinite output behaviours of $T$ (output sequences $H(x_0) H(x_1) \dots$ of runs from $X_0$); where only infinite behaviours occur (specifications, Definitions below, after Saoud et al. 2026) $\mathcal{B}(T)$ also names the infinite ones | Tabuada 2009, Def. 1.3, 1.4 |
+| $y = y_0 y_1 \dots y_K$, $t_0 < \dots < t_K$ | signal: outputs with time stamps (and optionally the inputs $u_k$ between them) (`Signal`) | Tabuada 2009, Def. 1.3 (finite external behaviour) |
+| $d(y, y') = \sup_k \rho(y_k, y'_k)$ | distance between two signals: the largest output gap at the same instants (`signal_distance`); timing mismatches are not measured | Girard and Pappas 2007 (TAC), Sec. 4.1 ($d_E$) |
+| $T_c \preceq_{\mathcal{B}} T_a$ | behaviour inclusion, $\mathcal{B}^\omega(T_c) \subseteq \mathcal{B}^\omega(T_a)$; approximate: every behaviour of $T_c$ within $\varepsilon$ in $d$ of one of $T_a$ (relation kind `behaviour_inclusion`) | Tabuada 2009, Def. 4.1; Girard and Pappas 2007 (TAC), Def. 4.4; R-0059 |
+| $l$, $\mathcal{B}_l$ | memory length of a history abstraction (states are the last at most $l$ outputs) and the strongest $l$-complete approximation of a behaviour (`history_abstraction`) | Moor and Raisch 1999, Def. 9, Thm. 12 |
 
 ### Stochastic systems (planned)
 

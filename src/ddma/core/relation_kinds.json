@@ -199,7 +199,7 @@
     },
     {
       "key": "behaviour_inclusion",
-      "symbol": "\\mathcal{B}(T_c) \\subseteq \\mathcal{B}(T_a)",
+      "symbol": "\\mathcal{B}^\\omega(T_c) \\subseteq \\mathcal{B}^\\omega(T_a)",
       "usual_left": "concrete",
       "transfers": {
         "concrete": [
@@ -210,15 +210,32 @@
       "start": "none",
       "output_condition": true,
       "needs_interface": false,
-      "compose": null,
+      "compose": {
+        "rule": "behaviour_inclusion",
+        "sources": [
+          {
+            "key": "girard2007approximation",
+            "location": "Prop. 4.3 (triangle inequality of the distance between signals); exact case: inclusion of sets [elementary]"
+          }
+        ],
+        "results": [
+          "R-0059"
+        ]
+      },
       "sources": [
         {
           "key": "tabuada2009verification",
-          "location": "Def. 4.1, Prop. 4.9"
+          "location": "Def. 1.3, 1.4, 4.1, Prop. 4.4, 4.9"
+        },
+        {
+          "key": "girard2007approximation",
+          "location": "Sec. 4.1, Def. 4.4 (approximate: largest gap at the same instants)"
         }
       ],
-      "transfer_conditions": "",
-      "results": [],
+      "transfer_conditions": "Exact inclusion (epsilon = 0): a specification phi on infinite output sequences that the abstraction satisfies, B^omega(T_a) in phi, holds for the concrete system, since B^omega(T_c) is in B^omega(T_a) (Baier and Katoen 2008, Thm. 3.15, (a) implies (b)). Approximate inclusion (epsilon > 0): the concrete system satisfies phi when every sequence y with rho(y_k, y'_k) <= epsilon at every step (concrete output first) for a behaviour y' of the abstraction lies in phi, i.e. the abstraction satisfies phi shrunk by epsilon [elementary] (R-0059). Only infinite runs are covered: for a blocking concrete system, states reached only on runs that end are not constrained, so invariance of all reachable outputs needs a horizon or a simulation.",
+      "results": [
+        "R-0059"
+      ],
       "stochastic": false
     },
     {
