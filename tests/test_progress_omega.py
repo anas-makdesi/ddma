@@ -2,7 +2,6 @@
 "the automaton accepts, or some fact is broken" (after sun2014efficient, Sec. III-C), the
 facts entering as Fin conditions on new colours of the controller edges."""
 
-
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
