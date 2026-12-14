@@ -121,9 +121,9 @@ system that is monotone for a simplicial cone $\{x : Mx \ge 0\}$ instead of the 
 from ddma.core.frames import Frame
 from ddma.methods.frame_abstraction import FrameSymbolicAbstraction
 
-frame = Frame.linear(M)                       # xi = M x
+frame = Frame.linear(M)  # xi = M x
 ab = FrameSymbolicAbstraction.from_data(frame, X, 60, (x, None, x_next), w_lo, w_hi)
-ctl = ddma.safety(ab, ab.safe_cells(X))       # X: a box or polytope of the original space
+ctl = ddma.safety(ab, ab.safe_cells(X))  # X: a box or polytope of the original space
 ```
 
 The grid lives in the frame coordinates on the frame hull of $MX$; cells are the
