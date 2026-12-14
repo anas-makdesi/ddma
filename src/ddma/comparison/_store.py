@@ -736,7 +736,9 @@ class ResultStore:
         """The stored run of ``method`` on the context's entry, budget and data, or
         ``None``."""
         key = run_key(method, context)
-        d = self._dir(context.benchmark.id, method.name, key)
+        from ._core import run_label
+
+        d = self._dir(run_label(context), method.name, key)
         return self._load(d)
 
     def _load(self, d: Path) -> StoredRun | None:
@@ -877,7 +879,7 @@ class ResultStore:
         old = entry.run()
         if context is None:
             b = old.budget or Budget()
-            context = Context(_bm.get(old.benchmark), b)
+            context = Context(_bm.get(old.benchmark.removesuffix(".all_times")), b)
         task = _TASKS[old.task]
         out = Outcome(old.guarantee, result)
         # keep the method's own metrics and run time; the task's come from the new run
@@ -887,11 +889,12 @@ class ResultStore:
         values.update(new)
         from dataclasses import replace
 
+        from ._between import scope_between
         from ._core import _scoped
 
         return replace(
             old,
-            guarantee=_scoped(old.guarantee, context.benchmark),
+            guarantee=scope_between(_scoped(old.guarantee, context.benchmark), context.benchmark),
             metrics=MappingProxyType(values),
             pointwise=MappingProxyType(pointwise or dict(old.pointwise)),
             message=old.message + "; task metrics re-evaluated from the stored result",
@@ -919,7 +922,7 @@ class ResultStore:
                 continue
             try:
                 method = get_method(d["method"])
-                bench = _bm.get(d["benchmark"])
+                bench = _bm.get(d["benchmark"].removesuffix(".all_times"))
             except (KeyError, ValueError):
                 continue
             version = d.get("method_version")  # absent in files written before PR 66

@@ -699,6 +699,20 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autofunction:: ddma.core.link_schemes
 .. autofunction:: ddma.core.time_scopes
 
+Guarantees between sampling instants by the speed margin (R-0065; see :doc:`../guides/time`):
+
+.. automodule:: ddma.core.intersample
+   :no-members:
+.. autoclass:: ddma.core.intersample.SpeedMargin
+   :members:
+.. autofunction:: ddma.core.intersample.speed_margin
+.. autofunction:: ddma.core.intersample.speed_bound
+.. autofunction:: ddma.core.intersample.register_speed_bound
+.. autofunction:: ddma.core.intersample.speed_bound_rules
+.. autofunction:: ddma.core.intersample.grow
+.. autofunction:: ddma.core.intersample.erode
+.. autofunction:: ddma.core.intersample.walls
+
 Specifications (roadmap MS.1; see :doc:`../guides/specifications`):
 
 .. automodule:: ddma.core.ltl
@@ -1209,6 +1223,13 @@ Figures (``ddma.comparison.figures``):
 .. autoclass:: ddma.comparison.FlowBounds
 .. autofunction:: ddma.comparison.sampled_entry
 .. autofunction:: ddma.comparison.register_sampler
+
+Checks between sampling instants (option ``between_samples``; see :doc:`../guides/time`):
+
+.. autofunction:: ddma.comparison.register_between_samples
+.. autofunction:: ddma.comparison.between_samples_checks
+.. autofunction:: ddma.comparison.register_stay_in
+.. autofunction:: ddma.comparison.stay_in
 
 .. autofunction:: ddma.comparison.knowledge
 
