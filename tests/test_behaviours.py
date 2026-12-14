@@ -362,3 +362,69 @@ def test_two_zone_thermal_cell_readings():
     assert len(h.alphabet) <= 9
     assert len(h.strings) <= 9 + 81 + 729
     assert all(admits(h.system, s) for s in train)
+
+
+# ----------------------------------------------------------------------------- review fixes
+
+
+def test_an_exact_step_chains_with_an_approximate_one():
+    Y = FiniteSet([[0.0], [0.4]])
+    T1 = finite_system(1, [(0, 0, 0)], [0.0], [0], 1, Y)
+    T2 = finite_system(1, [(0, 0, 0)], [0.0], [0], 1, Y)
+    T3 = finite_system(1, [(0, 0, 0)], [0.4], [0], 1, Y)
+    exact = Relation("behaviour_inclusion", "concrete", Equal())
+    approx = Relation("behaviour_inclusion", "concrete", Distance(), Precision(0.5))
+    c = compose(_record(T1, T2, exact), _record(T2, T3, approx))
+    assert isinstance(c.relation.output_match, Distance)
+    assert c.relation.precision.epsilon == pytest.approx(0.5)
+    h = history_abstraction(T2, 1).abstraction  # Equal
+    outer = _record(h.abstract, T3, approx)
+    c = compose(h, outer)
+    assert c.relation.precision.epsilon == pytest.approx(0.5)
+
+
+def test_non_numeric_outputs_are_refused_with_a_clear_message():
+    Y = None
+    T = FiniteTransitionSystem(
+        model=ExplicitTransitions(np.ones((2, 1), bool), [0, 1, 2], [1, 0]),
+        output_space=Y,
+        output_map=lambda q: np.array(["a", "b"])[q],
+    )
+    with pytest.raises(TypeError, match="numeric"):
+        behaviour_inclusion(T, T)
+
+
+def test_admits_refuses_bad_input_indices():
+    Sa, _ = fare_machines()
+    with pytest.raises(ValueError, match="input indices"):
+        admits(Sa, Signal([SILENCE, DING], inputs=[7]), match_inputs=True)
+    with pytest.raises(ValueError, match="input indices"):
+        admits(Sa, Signal([SILENCE, DING], inputs=[0.5]), match_inputs=True)
+    with pytest.raises(ValueError, match="one column"):
+        admits(Sa, Signal([SILENCE, DING], inputs=[[0, 1]]), match_inputs=True)
+
+
+def test_a_last_input_after_the_last_output_is_not_compared():
+    a = Signal([0, 1, 2], inputs=[0, 1])
+    b = Signal([0, 1, 2], inputs=[0, 1, 5])
+    assert signal_distance(a, b, match_inputs=True) == 0.0
+
+
+def test_history_of_bare_transitions_and_flat_state_lookup():
+    Sa, _ = fare_machines()
+    ft = Sa.finite_transitions()
+    h = history_abstraction(ft, 2)
+    assert h.abstraction is not None
+    assert behaviour_inclusion(ft, h.system).holds
+    two = history_abstraction([Signal([[0, 1], [1, 1], [0, 1]])], 1)
+    assert two.state_of([0, 1]) == two.state_of([[0, 1]]) >= 0
+
+
+def test_live_states_on_a_long_chain():
+    n = 300
+    Y = FiniteSet([[0.0]])
+    T = finite_system(n, [(q, 0, q + 1) for q in range(n - 1)], [0.0] * n, [0], 1, Y)
+    assert not live_states(T).any()
+    T2 = finite_system(n, [(q, 0, q + 1) for q in range(n - 1)] + [(n - 1, 0, n - 1)],
+                       [0.0] * n, [0], 1, Y)  # fmt: skip
+    assert live_states(T2).all()

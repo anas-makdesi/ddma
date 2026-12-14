@@ -186,7 +186,8 @@ def signal_distance(a: Signal, b: Signal, metric: Any = "inf", *, match_inputs=F
         ua, ub = a.inputs, b.inputs
         if ua is None or ub is None:
             raise ValueError("match_inputs needs the inputs of both signals")
-        if ua.shape != ub.shape or not np.array_equal(ua, ub):
+        k = len(a) - 1  # the inputs between samples; a last input acts after y_K
+        if ua[:k].shape != ub[:k].shape or not np.array_equal(ua[:k], ub[:k]):
             return float("inf")
     m = as_metric(metric)
     d = np.asarray(m.distance(a.outputs, b.outputs), dtype=float).reshape(-1)
@@ -217,6 +218,11 @@ def _finite(system):
         ys = [np.array([float(q)]) for q in range(n)]
     else:
         ys = [np.asarray(out.output(q)) for q in range(n)]
+        if any(y.dtype.kind not in "biuf" for y in ys):
+            raise TypeError(
+                "behaviours are compared on numeric outputs: code labels as numbers (for "
+                "example cold, fine, hot as -1, 0, 1)"
+            )
     return ft, mask, ys
 
 
@@ -261,15 +267,30 @@ def live_states(system) -> np.ndarray:
     unchanged and leaves a system with no terminal state, as Baier and Katoen 2008,
     Thm. 3.30 needs [elementary: a run through a removed state is finite]."""
     ft = system if hasattr(system, "enabled_mask") else _finite(system)[0]
-    post = _post_lists(ft)
-    live = np.ones(ft.n_states, bool)
-    changed = True
-    while changed:
-        changed = False
-        for q in np.flatnonzero(live):
-            if not any(live[s].any() for s in post[q] if s.size):
-                live[q] = False
-                changed = True
+    return _live(ft.n_states, _post_lists(ft))
+
+
+def _live(n: int, post) -> np.ndarray:
+    """Live states by a worklist over reverse edges: a state dies when its last successor
+    (over all inputs) dies; linear in the number of transitions."""
+    succ = [sorted({int(s) for row in post[q] for s in row}) for q in range(n)]
+    count = np.array([len(x) for x in succ], np.int64)
+    preds = [[] for _ in range(n)]
+    for q in range(n):
+        for s in succ[q]:
+            preds[s].append(q)
+    live = np.ones(n, bool)
+    work = [q for q in range(n) if count[q] == 0]
+    for q in work:
+        live[q] = False
+    while work:
+        s = work.pop()
+        for q in preds[s]:
+            if live[q]:
+                count[q] -= 1
+                if count[q] == 0:
+                    live[q] = False
+                    work.append(q)
     return live
 
 
@@ -288,6 +309,20 @@ def _matcher(output_match, precision):
 def _match_matrix(ys_left, ys_right, match, precision) -> np.ndarray:
     """``M[i, j]``: output ``i`` of the left system matches output ``j`` of the right one."""
     out = np.zeros((len(ys_left), len(ys_right)), bool)
+    if not len(ys_left) or not len(ys_right):
+        return out
+    shapes = {np.shape(y) for y in ys_left} | {np.shape(z) for z in ys_right}
+    eps = precision.epsilon
+    if len(shapes) == 1 and (isinstance(match, Equal) or np.ndim(eps) == 0):
+        A = np.vstack([np.asarray(y, float).reshape(1, -1) for y in ys_left])
+        B = np.vstack([np.asarray(z, float).reshape(1, -1) for z in ys_right])
+        for i in range(A.shape[0]):
+            if isinstance(match, Equal):
+                out[i] = np.all(B == A[i], axis=1)
+            else:
+                d = np.asarray(match.metric.distance(np.repeat(A[i : i + 1], len(B), 0), B))
+                out[i] = d.reshape(-1) <= float(eps)
+        return out
     for i, y in enumerate(ys_left):
         for j, z in enumerate(ys_right):
             out[i, j] = match.matches(y, z, precision)
@@ -496,19 +531,25 @@ def admits(
     if match_inputs:
         if signal.inputs is None or signal.inputs.shape[0] < len(signal) - 1:
             raise ValueError("match_inputs needs the K inputs of the signal")
-        us = signal.inputs.reshape(signal.inputs.shape[0], -1)[:, 0].astype(np.intp)
+        raw = np.asarray(signal.inputs)
+        if raw.ndim != 2 or raw.shape[1] != 1:
+            raise ValueError("match_inputs needs one input index per step (one column)")
+        raw = raw[:, 0]
+        if np.any(raw != np.round(raw)) or np.any(raw < 0) or np.any(raw >= ft.n_inputs):
+            raise ValueError(f"input indices must be integers in 0..{ft.n_inputs - 1}")
+        us = raw.astype(np.intp)
     S = frozenset(q for q in np.flatnonzero(init) if match.matches(signal.outputs[0], ys[q], prec))
     k = 1 if S else 0
     while S and k < len(signal):
         ps = [int(us[k - 1])] if match_inputs else range(ft.n_inputs)
-        T = {int(s) for q in S for p in ps if 0 <= p < ft.n_inputs for s in post[q][p]}
+        T = {int(s) for q in S for p in ps for s in post[q][p]}
         Sn = frozenset(q for q in T if match.matches(signal.outputs[k], ys[q], prec))
         if not Sn:
             break
         S = Sn
         k += 1
     ok = k == len(signal)
-    ext = ok and bool(live_states(ft)[list(S)].any())
+    ext = ok and bool(_live(ft.n_states, post)[list(S)].any())
     return AdmitResult(ok, k, ext, S if ok else frozenset())
 
 
@@ -560,7 +601,10 @@ class HistoryAbstraction:
 
     def state_of(self, outputs) -> int:
         """The state of the string ``outputs`` (rows, oldest first; -1 if it is no state)."""
-        keys = [_key(y) for y in np.asarray(outputs)]
+        a = np.asarray(outputs, dtype=float)
+        dim = np.asarray(self.alphabet[0]).size if self.alphabet else 1
+        a = a.reshape(-1, dim) if a.ndim <= 1 else a
+        keys = [_key(y) for y in a]
         idx = {k: i for i, k in enumerate(_key(a) for a in self.alphabet)}
         try:
             s = tuple(idx[k] for k in keys)
@@ -689,6 +733,16 @@ def history_abstraction(
     length = int(length)
     if length < 1:
         raise ValueError("length l must be at least 1")
+    from .finite import FiniteTransitions as _FT
+
+    if isinstance(source, _FT):  # outputs are the state indices, as in _finite
+        from .sets import FiniteSet
+        from .systems import PointOutput
+
+        pts = np.arange(source.n_states, dtype=float).reshape(-1, 1)
+        source = FiniteTransitionSystem(
+            model=source, output_space=FiniteSet(pts), output_map=PointOutput(pts)
+        )
     finite = hasattr(source, "finite_transitions")
     if finite:
         prefixes, windows, sym = _windows_of_finite(source, length)

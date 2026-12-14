@@ -1325,8 +1325,9 @@ def _compose_behaviour_inclusion(inner, outer):
     :math:`\\varepsilon_2` in one distance with the triangle inequality the chain is within
     :math:`\\varepsilon_1 + \\varepsilon_2` (R-0059: inclusion of sets [elementary], and
     the triangle inequality of the distance between signals, Girard and Pappas 2007, TAC,
-    Prop. 4.3). Both steps have the concrete system on the left and one common output set.
-    Returns None when a side condition fails."""
+    Prop. 4.3). An exact step (equal outputs) chained with a step within :math:`\\varepsilon`
+    gives that step's precision [elementary]. Both steps have the concrete system on the left
+    and one common output set. Returns None when a side condition fails."""
     r1, r2 = inner.relation, outer.relation
     if r1 is None or r2 is None:
         return None
@@ -1335,6 +1336,11 @@ def _compose_behaviour_inclusion(inner, outer):
     if r1.left != "concrete" or r2.left != "concrete" or not _same_outputs(inner, outer):
         return None
     mp = _composed_precision(r1, r2)
+    if mp is None:  # an exact step (equal outputs) with a distance step: the distance's
+        exact = [r for r in (r1, r2) if isinstance(r.output_match, Equal) and r.precision.exact]
+        other = [r for r in (r1, r2) if isinstance(r.output_match, Distance)]
+        if len(exact) == 1 and len(other) == 1 and not other[0].precision.per_step:
+            mp = (other[0].output_match, Precision(other[0].precision.epsilon))
     if mp is None:
         return None
     return Relation(kind="behaviour_inclusion", left="concrete", output_match=mp[0],
