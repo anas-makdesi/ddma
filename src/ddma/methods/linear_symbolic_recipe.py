@@ -87,6 +87,7 @@ def _applies(b):
     "labels (Pola-Tabuada 2009 Def. 5.1, Thm. 5.2; discrete-time analogue, weighted "
     "infinity norm), maximal safety controller refined through the relation",
     access="model",
+    version="2",  # 2: the relation carries its witness and interface (FP-7); no number changes
     complexity=Complexity(
         (
             ComplexityStep(
@@ -165,10 +166,10 @@ def _linear_symbolic_safety(view, ctx):
 
 def _applies_reach(b):
     from ..catalogue._reach import _needs_reach
-    from ..core.timedomain import is_continuous_time
+    from ..core.timedomain import is_discrete_time
 
     sysm = b.system
-    if not isinstance(sysm, LinearSystem) or is_continuous_time(getattr(b, "time", None)):
+    if not isinstance(sysm, LinearSystem) or not is_discrete_time(sysm):
         return "needs a discrete-time linear system (A, B, E)"
     why = _needs_reach()(b)
     if why:

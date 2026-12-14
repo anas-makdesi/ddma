@@ -174,8 +174,8 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
 
 ## Open
 
-- Temporal-logic goals: done with controllers that track the lattice point (R-0058, new,
-  unproven, review pending); no published static refinement of such controllers was found
+- Temporal-logic goals: done with controllers that track the lattice point (R-0058, new, reviewed;
+  guarantee `new_unproven`); no published static refinement of such controllers was found
   (safety and reach-avoid are refined statically, `girard2012controller`).
 - Nonlinear modes in the harness (needs per-mode Jacobian knowledge); state-dependent or SOS
   metrics.

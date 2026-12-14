@@ -161,8 +161,7 @@ models above.
 
 ## Open
 
-- Other goals: done with controllers that track the lattice point (R-0058, new, unproven,
-  review pending); a static refinement for them remains open (F-83). A shared reach-avoid
+- Other goals: done with controllers that track the lattice point (R-0058, new, reviewed; guarantee `new_unproven`); a static refinement for them remains open (F-83). A shared reach-avoid
   benchmark on which this method applies.
 - The nonlinear construction (Thm. 4.7, $\delta$-GAS with disturbances): labels need
   reachable-set approximations of nonlinear systems; a constructive route would combine

@@ -81,7 +81,8 @@ def _applies(b):
     "ddma.incremental_stability.safety",
     task="invariant_set",
     applies=_applies,
-    version="2",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
+    version="3",  # 2: maximum norm, as in the paper (was Euclidean, the book's; 2026-12-11)
+    # 3: the relation carries its witness and interface (FP-7); no number changes
     sources=[
         Citation("pola2008approximately", "Thm. 4.1, (4.3), (4.4)"),
         Citation("tabuada2009verification", "Def. 11.11, Thm. 11.12, 11.26, Thm. 6.6"),

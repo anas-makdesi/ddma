@@ -292,3 +292,19 @@ def test_input_propositions_refused_where_the_state_fixes_the_input():
     TrackingController(None, None, iface, oc)
     oc.automaton = SimpleNamespace(aps=("go", "t"))
     TrackingController(None, None, InputPoints([[1.0], [2.0]]), oc)  # input named by p
+
+
+def test_memory_controller_capability_is_marked():
+    from ddma.catalogue import MemoryController
+    from ddma.core.refinement import RefinedController
+
+    assert isinstance(object.__new__(TrackingController), MemoryController)
+    assert not isinstance(object.__new__(RefinedController), MemoryController)
+
+
+def test_dwell_record_keeps_the_state_fixed_interface():
+    from ddma.core import StateInputPoints
+
+    flows, c, dwell, eps, S, _ = list(_gpt10_cases())[1]
+    m = build_switched_model(flows, c, S, eps=eps, tau=0.5, dwell=dwell)
+    assert isinstance(m.relation().interface, StateInputPoints)

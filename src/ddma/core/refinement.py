@@ -549,6 +549,8 @@ class TrackingController:
     controller: Any
     guarantee: Any = None
     initial: Any = None
+    #: marks the :class:`ddma.catalogue.MemoryController` capability
+    memory_controller = True
 
     def __post_init__(self):
         self._pol, self.specification = _policy(self.controller)

@@ -167,8 +167,7 @@ flow), Ex. 11.15 ($\eta < 0.0165$, book "0.017"), the paper's pendulum constants
 
 ## Open
 
-- Other goals: done with controllers that track the lattice point (R-0058, new, unproven,
-  review pending); a static (memoryless) refinement for reach and temporal-logic goals
+- Other goals: done with controllers that track the lattice point (R-0058, new, reviewed; guarantee `new_unproven`); a static (memoryless) refinement for reach and temporal-logic goals
   remains open (F-83). A shared reach-avoid benchmark on which this method applies.
 - Continuous-time entries in the harness (pendulum as a benchmark), $\delta$-ISS with
   disturbances in continuous time (Pola-Tabuada 2009, catalogue #20), switched systems (#21),

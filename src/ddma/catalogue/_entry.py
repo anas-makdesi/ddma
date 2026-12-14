@@ -329,7 +329,10 @@ class MemoryController(Protocol):
     None)``: the controller stops), and ``update(memory, a, x, x_next)`` the next memory
     after the successor is measured (:class:`ddma.core.RelationError` when the relation the
     controller rests on fails). E.g. :class:`ddma.core.TrackingController`, which tracks an
-    abstract state (Tabuada 2009, Sec. 8.2)."""
+    abstract state (Tabuada 2009, Sec. 8.2). The class attribute ``memory_controller = True``
+    marks it (other results have methods with these names and other signatures)."""
+
+    memory_controller: bool
 
     def start(self, x):
         """First memory at x, or None."""

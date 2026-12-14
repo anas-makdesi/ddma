@@ -859,8 +859,10 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
     left = np.zeros(k, int)
     # controllers with memory (e.g. :class:`ddma.core.TrackingController`, which tracks an
     # abstract state): ``res.start(x) -> memory``, ``res.choose(x, memory) -> (u, a)``,
-    # ``res.update(memory, a, x, x_next) -> memory`` (RelationError: the run fails)
-    tracking = all(hasattr(res, a) for a in ("start", "choose", "update")) and hold is None
+    # ``res.update(memory, a, x, x_next) -> memory`` (RelationError: the run fails; other
+    # errors propagate). Marked by ``memory_controller = True`` (MemoryController), since
+    # other results have methods of these names with other signatures (RefinedController)
+    tracking = getattr(res, "memory_controller", False) is True and hold is None
     memory: list = [None] * k
     picked: list = [None] * k
     if tracking:
