@@ -30,6 +30,8 @@ __all__ = [
     "NotApplicable",
     "Outcome",
     "StaticController",
+    "MemoryController",
+    "AnyOf",
     "ValueSet",
 ]
 
@@ -317,6 +319,44 @@ class BatchController(Protocol):
     def safe_inputs(self, x):
         """``(u, has)`` for the rows of x."""
         ...
+
+
+@runtime_checkable
+class MemoryController(Protocol):
+    """Controller capability with memory, one memory per closed-loop run:
+    ``start(x)`` gives the first memory at the state ``x`` (None: not in the set),
+    ``choose(x, memory)`` gives ``(u, a)``, a certified input and what it answers (``(None,
+    None)``: the controller stops), and ``update(memory, a, x, x_next)`` the next memory
+    after the successor is measured (:class:`ddma.core.RelationError` when the relation the
+    controller rests on fails). E.g. :class:`ddma.core.TrackingController`, which tracks an
+    abstract state (Tabuada 2009, Sec. 8.2). The class attribute ``memory_controller = True``
+    marks it (other results have methods with these names and other signatures)."""
+
+    memory_controller: bool
+
+    def start(self, x):
+        """First memory at x, or None."""
+        ...
+
+    def choose(self, x, memory):
+        """``(u, a)`` at x with this memory."""
+        ...
+
+    def update(self, memory, a, x, x_next):
+        """Next memory."""
+        ...
+
+
+class AnyOf:
+    """A task capability met by a result that has **one** of ``capabilities`` (e.g. a
+    static controller or a controller with memory)."""
+
+    def __init__(self, *capabilities):
+        self.capabilities = tuple(capabilities)
+        self.__name__ = " or ".join(c.__name__ for c in capabilities)
+
+    def __instancecheck__(self, obj) -> bool:
+        return any(isinstance(obj, c) for c in self.capabilities)
 
 
 @runtime_checkable

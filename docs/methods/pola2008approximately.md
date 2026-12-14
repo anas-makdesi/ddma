@@ -88,8 +88,40 @@ numerical flow error $\rho$ unless certified. The safety controller is always `n
 Girard 2012 Thm. 3.6 and 4.4 give static safety and reach-avoid refinements, but only for
 relations that match labels (the same input on both sides, its Def. 2.3); the relation here
 (PGT08 Def. 3.2, Tabuada 2009 Thm. 11.12-11.26) lets the real input differ from the model's,
-so they do not apply as stated (its Remark 2.4 claims an easy extension without proof). No
-reach-avoid or temporal-logic refinement is offered ([girard2012controller](girard2012controller.md)).
+so they do not apply as stated (its Remark 2.4 claims an easy extension without proof). Reach-avoid
+and temporal-logic goals get controllers with memory instead (next section;
+[girard2012controller](girard2012controller.md)).
+
+## Reach and temporal-logic goals: controllers that track the lattice point
+
+Every goal that ddma solves on a finite model (safety, reach-avoid, generalized Büchi, any
+deterministic automaton through the product game) has a concrete controller here, made by
+{func}`ddma.core.tracking_controller`. It keeps a lattice point related to the measured
+state as memory (with the abstract controller's own memory), applies the input that answers
+the abstract controller's input there, and after each step moves the memory to a successor
+of that point that is related to the new state; one exists while the relation holds
+(the "feedback composition" of Tabuada 2009, Def. 11.9 and Prop. 11.10, which runs a copy of
+the abstraction; for one step with maximal runs, Calbert, Girard and Jungers 2026, Cor. 3.20,
+HTML numbering). The goal's sets are put on the lattice points through the relation's balls
+({func}`ddma.core.label_balls`: a point is inside a set only if its whole ball is, outside
+only if its ball misses it). The transfer with memory and stopping (reach-avoid stops at the
+target) is register result R-0057, Theorem 1; for automaton goals, whose memory reads the
+letter of the concrete state, R-0058 (new, unproven): status `new_unproven`, and the
+guarantee depends on the relation's. A static refinement (re-choosing any related point at
+each step, without memory) is not covered for these goals.
+
+The relation's witness is the ball $\|x - q\|_P \le \underline\alpha\varepsilon$ and its interface answers model input $p$ by `inputs[p]` (both on `SymbolicModel.relation()`, F-67). Comparison method `ddma.incremental_stability.reach` (task `reach_avoid`; no shipped reach-avoid entry is incrementally stable with at most 4 states yet, so only a test entry runs it).
+
+```python
+import numpy as np
+from ddma import reach_avoid
+from ddma.core import Box, label_balls, tracking_controller
+
+lab = label_balls(model.relation().witness, {"t": target, "x": X})
+ctrl = reach_avoid(model, lab.mask("t"), ~lab.mask("x"))
+tr = tracking_controller(model, ctrl)
+states, inputs, memories = tr.closed_loop(x0, simulator, 100)
+```
 
 ## Complexity
 
@@ -135,13 +167,8 @@ flow), Ex. 11.15 ($\eta < 0.0165$, book "0.017"), the paper's pendulum constants
 
 ## Open
 
-- Other goals on the lattice model. The model offers the shared finite contract
-  (`SymbolicModel.finite_transitions()`), so `ddma.reach_avoid`, `ddma.generalized_buchi` and
-  `ddma.synthesis.omega.product_game` (with lattice-point labels the caller gives) already
-  run on it at the symbolic level. A refined
-  concrete controller with a guarantee exists only for safety; for the other goals the
-  transfer through the relation (and the labelling of lattice points through the
-  $\varepsilon$-balls) is still to be written and sourced.
+- Other goals: done with controllers that track the lattice point (R-0058, new, reviewed; guarantee `new_unproven`); a static (memoryless) refinement for reach and temporal-logic goals
+  remains open (F-83). A shared reach-avoid benchmark on which this method applies.
 - Continuous-time entries in the harness (pendulum as a benchmark), $\delta$-ISS with
   disturbances in continuous time (Pola-Tabuada 2009, catalogue #20), switched systems (#21),
   without stability (Zamani et al. 2012, #22, close to the growth-bound methods).

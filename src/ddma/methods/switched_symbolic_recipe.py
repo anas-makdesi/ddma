@@ -119,7 +119,8 @@ def _model(view, ctx, S):
     "(Girard-Pola-Tabuada 2010, Thm. 4.1, discrete-time analogue): common quadratic metric, "
     "nearest-point transitions, maximal safety controller refined through R",
     access="model",
-    version="2",  # 2: record on the core switched system (FP-6); no number changes
+    version="3",  # 2: record on the core switched system (FP-6); no number changes
+    # 3: the relation carries its witness and interface (FP-7); no number changes
     complexity=Complexity(
         (
             ComplexityStep(
@@ -246,7 +247,8 @@ def _applies_reach(b):
     "on the eps-contracted specification, static controller of Girard 2012 Thm. 4.4 (modes "
     "of a related winning point with the fewest steps to the target)",
     access="model",
-    version="2",  # 2: record on the core switched system (FP-6); no number changes
+    version="3",  # 2: record on the core switched system (FP-6); no number changes
+    # 3: the relation carries its witness and interface (FP-7); no number changes
     complexity=Complexity(
         (
             ComplexityStep(

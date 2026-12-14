@@ -623,15 +623,18 @@ def lattice_as_abstraction(
     Girard-Pola-Tabuada 2010): an :class:`Abstraction` from ``system`` to the model as a
     :class:`~ddma.core.FiniteTransitionSystem` whose state ``q`` outputs its lattice point
     (``points[q]``), with the model's relation and guarantee (``model.guarantee``, claim
-    ``RelationHolds``). The record holds a copy of both with the input interface added (the
-    model's own relation has none); assumptions, sources and status are the model's.
+    ``RelationHolds``). The record holds a copy of both with the input interface set to the
+    caller's ``inputs`` (the model's relation carries its witness and an interface on the
+    model's own inputs); assumptions, sources and status are the model's.
     Nothing is recomputed.
 
     The relation is the model's (an approximate alternating simulation, symbolic model on
     the left, outputs compared by a distance) with the interface
     :class:`~ddma.core.InputPoints` ``(inputs)``: symbolic input ``p`` is answered by the
     concrete input ``inputs[p]``, which is how the models are built (the step map is
-    evaluated at ``inputs[p]``). ``scale``: the model's coordinates are :math:`z = S^{-1}x`
+    evaluated at ``inputs[p]``); a dwell-counter model keeps its
+    :class:`~ddma.core.StateInputPoints` (state :math:`(q, p, i)` applies ``inputs[p]``).
+    ``scale``: the model's coordinates are :math:`z = S^{-1}x`
     (Pola-Tabuada model in a weighted infinity norm); the concrete outputs are then
     :math:`S^{-1}x` (:class:`~ddma.core.ScaledOutput`) on the scaled state box.
 
@@ -649,7 +652,7 @@ def lattice_as_abstraction(
     """
     import dataclasses
 
-    from .relations import InputPoints
+    from .relations import InputPoints, StateInputPoints
     from .systems import FiniteTransitionSystem, PointOutput, ScaledOutput, identity_output
     from .timedomain import is_continuous_time
 
@@ -697,7 +700,12 @@ def lattice_as_abstraction(
         inputs = inputs.reshape(n_in, -1) if inputs.size == n_in else inputs[None, :]
     if len(inputs) != n_in:
         raise ValueError(f"give one concrete input per symbolic input ({n_in})")
-    relation = dataclasses.replace(g.claim.relation, interface=InputPoints(inputs))
+    old = g.claim.relation.interface
+    if isinstance(old, StateInputPoints):  # the input is fixed by the state (GPT10 dwell)
+        interface = StateInputPoints(inputs, old.which, old.per_point)
+    else:
+        interface = InputPoints(inputs)
+    relation = dataclasses.replace(g.claim.relation, interface=interface)
     g = dataclasses.replace(g, claim=RelationHolds(relation))
     method = Method(name, tuple(g.sources), dict(parameters or {}))
     return Abstraction(concrete, abstract, relation, (g,), method)

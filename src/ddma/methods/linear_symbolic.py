@@ -75,7 +75,11 @@ the sampled system, with the disturbance labels folded into the nondeterminism
 - a constant term :math:`c`: its one-period contribution is added to every successor
   (superposition);
 - the safety controller is refined statically through the relation (ddma's step; the
-  source shows strategy preservation through Alur et al. 1998).
+  source shows strategy preservation through Alur et al. 1998);
+- reach-avoid, generalized Büchi and automaton goals: :func:`ddma.core.tracking_controller`
+  on :meth:`LinearSymbolicModel.relation` (witness: the weighted infinity-norm balls,
+  interface: the label's input), a controller that tracks a related lattice point (theory
+  register R-0057, R-0058; ``new_unproven``).
 
 Status: the relation is ``published`` in continuous time with :math:`s = 1` (the source's
 setting, no constant term, plus the sub-model steps above, which the R-0043 page writes
@@ -93,7 +97,7 @@ import numpy as np
 from ..core import Box, Citation, Guarantee
 from ..core.finite import FiniteTransitions, IndexBoxTransitions
 from ..core.guarantees import Assumption, RelationHolds, SpecificationSatisfied
-from ..core.relations import Distance, Precision, Relation
+from ..core.relations import BallWitness, Distance, InputPoints, Precision, Relation
 
 __all__ = [
     "LinearSymbolicModel",
@@ -370,13 +374,21 @@ class LinearSymbolicModel:
         :class:`~ddma.core.Relation`: an :math:`\\varepsilon`-approximate alternating
         simulation, symbolic model on the left (disturbance labels folded into the
         nondeterminism), infinity-norm distance of the outputs :math:`z = S^{-1}x` and
-        :math:`q`; one-sided (the label sets are inner / outer approximations)."""
+        :math:`q`; one-sided (the label sets are inner / outer approximations). The witness is
+        the box :math:`\\|S^{-1}x - q\\|_\\infty \\le \\varepsilon` around each lattice point, in
+        the concrete coordinates :math:`x` (:class:`~ddma.core.BallWitness`, weighted infinity
+        norm); with one input piece per period the interface answers control label ``a`` by
+        its input ``inputs[a, 0]`` (:class:`~ddma.core.InputPoints`; ddma's choice, F-67),
+        with several pieces it is None (the answer is a sequence)."""
         return Relation(
             "alternating_simulation",
             left="abstract",
             output_match=Distance(norm="inf"),
             precision=Precision(float(self.eps)),
-            witness=None,
+            witness=BallWitness(
+                self.points * self.scale, float(self.eps), norm="inf", scale=self.scale
+            ),
+            interface=InputPoints(self.inputs[:, 0, :]) if self.pieces == 1 else None,
             two_sided=False,
         )
 

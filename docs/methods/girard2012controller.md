@@ -90,13 +90,15 @@ state it.
   inputs, the model's a lattice of them), so Def. 2.3 does not hold as stated. Girard's
   Remark 2.4 says the results "can be easily extended" to alternating approximate
   bisimulation but gives no proof; ddma therefore keeps those methods' controllers
-  `new_unproven` and offers no reach-avoid refinement for them.
+  `new_unproven` and offers no static reach-avoid refinement for them (their reach-avoid and
+  temporal-logic controllers track the lattice point instead, R-0058, new, unproven).
 - Temporal-logic goals (Büchi, automata) on any lattice model: no published theorem found
   that refines such a controller statically (the paper's conclusion lists "richer
   specifications given e.g. in temporal logic" as future work). Tabuada 2009 Prop. 11.10
   refines a controller for a specification *system* by feedback composition, with the
   closed loop $\frac12\varepsilon$-approximately simulated by the specification; turning
-  that into satisfaction of an LTL formula is not in the book.
+  that into satisfaction of an LTL formula is not in the book. ddma's controllers with memory
+  for these goals ({func}`ddma.core.tracking_controller`) rest on R-0057 and R-0058 (new).
 
 ## Reproduction
 
