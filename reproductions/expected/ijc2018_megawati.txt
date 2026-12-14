@@ -1,0 +1,5 @@
+Megawati and van der Schaft 2018, Example 1
+system 1: consistent subspace empty = True, regular = True, transfer matrix at s = 2, -3+1j, 0.5j: -1.000000, -1.000000, -1.000000 (imaginary parts below 1e-12: True)
+system 2: consistent subspace empty = True, regular = True, transfer matrix at s = 2, -3+1j, 0.5j: -1.000000, -1.000000, -1.000000 (imaginary parts below 1e-12: True)
+equal transfer matrices: True
+paper: both regular, equal transfer matrices, both consistent subsets empty

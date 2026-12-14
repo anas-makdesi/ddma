@@ -91,6 +91,7 @@ guides/parity
 guides/benchmarks
 guides/comparison
 guides/composition
+guides/implicit
 guides/data
 guides/time
 guides/envelopes
