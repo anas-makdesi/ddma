@@ -5,7 +5,7 @@ A run on a sampled continuous-time entry certifies the specification at the samp
 instants only. With ``Budget.options["between_samples"] = "speed_margin"`` the harness
 derives a second entry (its runs are reported under ``"<id>.all_times"``) whose
 specification is strengthened by the speed margin :math:`m_j = v_j\\tau/2`
-(:func:`ddma.core.intersample.speed_margin`, R-0059, after Liu 2021, FORMATS, Prop. 3): the
+(:func:`ddma.core.intersample.speed_margin`, R-0065, after Liu 2021, FORMATS, Prop. 3): the
 avoid sets grown by :math:`m`, the safe sets eroded by :math:`m`, targets unchanged, and,
 for an entry that must stay in a set at all times (:func:`register_stay_in`, e.g. the outer
 walls of the vehicle maze), the slabs of the state set within :math:`m` of its faces avoided
@@ -253,7 +253,7 @@ def derived_entry(original, sampled, check: str):
 def scope_between(summary, benchmark):
     """``summary`` (a :class:`~ddma.catalogue.GuaranteeSummary`) of a run on a derived
     entry, with the time scope "at sampling instants ... and between them (speed margin
-    ...)", the speed bound among its assumptions, Liu 2021 among its sources and R-0059
+    ...)", the speed bound among its assumptions, Liu 2021 among its sources and R-0065
     (new) among its results, so the summary reads "new, unproven"; unchanged for other
     entries."""
     from ..core import Guarantee, SpecificationSatisfied, TimeScope, time_scope
@@ -290,6 +290,6 @@ def scope_between(summary, benchmark):
         assumptions=tuple(dict.fromkeys((*summary.assumptions, "speed_bound"))),
         sources=sources,
         results=tuple(dict.fromkeys((*summary.results, SPEED_MARGIN_RESULT))),
-        # R-0059 adapts Liu's proof (per coordinate, first exit, targets kept): new
+        # R-0065 adapts Liu's proof (per coordinate, first exit, targets kept): new
         unproven=True,
     )

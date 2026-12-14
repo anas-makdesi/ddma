@@ -79,7 +79,7 @@ NEW_RESULTS = frozenset(
         "R-0056",
         "R-0057",
         "R-0058",
-        "R-0059",
+        "R-0065",
     }
 )  # fmt: skip
 

@@ -157,7 +157,7 @@ def speed_bound(system, region=None) -> np.ndarray:
     :math:`v_3 = \\bar u_1 \\tan \\bar u_2 + \\bar w_3` ([elementary]: :math:`|\\cos|,
     |\\sin| \\le 1`, and :math:`1/\\cos\\alpha` and :math:`\\tan u_2` grow with
     :math:`|u_2|`). On :math:`U = [-1, 1]^2`: :math:`(1.267, 1.267, 1.557)` plus the
-    disturbance. Used for the speed margin between sampling instants (R-0059)."""
+    disturbance. Used for the speed margin between sampling instants (R-0065)."""
     U = system.input_space
     U = U if hasattr(U, "lo") else U.box_hull()
     u1 = float(np.max(np.abs([U.lo[0], U.hi[0]])))

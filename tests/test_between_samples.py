@@ -1,4 +1,4 @@
-"""Speed margin between sampling instants (R-0059, after Liu 2021 Prop. 3): the margin, the
+"""Speed margin between sampling instants (R-0065, after Liu 2021 Prop. 3): the margin, the
 strengthened specifications and the harness option ``between_samples``."""
 
 from dataclasses import replace
@@ -229,7 +229,7 @@ def test_compare_reports_both_runs_and_is_off_by_default():
     assert "between them" not in plain.guarantee.time_scope
     assert "between them (speed margin" in timed.guarantee.time_scope
     assert "speed_bound" in timed.guarantee.assumptions
-    assert "R-0059" in timed.guarantee.results and timed.guarantee.status == "new_unproven"
+    assert "R-0065" in timed.guarantee.results and timed.guarantee.status == "new_unproven"
     assert "liu2021closing" in {c.key for c in timed.guarantee.sources}
     assert "strengthened by the speed margin" in timed.message
     # the usual run keeps the usual budget (its stored key is unchanged)

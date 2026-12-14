@@ -115,7 +115,7 @@ res = compare(["vehicle_reach_kazemi"], budgets={"vehicle_reach_kazemi": on})
 # under "vehicle_reach_kazemi.all_times" (strengthened specification, all times)
 ```
 
-**The result used** (R-0059, new; ddma's own proof after `liu2021closing`, Prop. 3(1), and
+**The result used** (R-0065, new; ddma's own proof after `liu2021closing`, Prop. 3(1), and
 the estimate (19) of its App. F, which sits in the proof of part (2): Liu proves the
 direction ddma uses only by reference to an earlier paper of his). Let the continuous-time system satisfy $|\dot x_j| \le v_j$ on a box $Y$ for every
 input of $U$ and disturbance of $W$, and let $Y \supseteq X \oplus \rho$ with

@@ -699,7 +699,7 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 .. autofunction:: ddma.core.link_schemes
 .. autofunction:: ddma.core.time_scopes
 
-Guarantees between sampling instants by the speed margin (R-0059; see :doc:`../guides/time`):
+Guarantees between sampling instants by the speed margin (R-0065; see :doc:`../guides/time`):
 
 .. automodule:: ddma.core.intersample
 .. autoclass:: ddma.core.intersample.SpeedMargin

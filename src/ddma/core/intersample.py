@@ -1,4 +1,4 @@
-"""Guarantees between sampling instants: the speed margin (R-0059).
+"""Guarantees between sampling instants: the speed margin (R-0065).
 
 A result about the time-:math:`\\tau` sampled system of a continuous-time system
 :math:`\\dot x = f(x, u, w)` holds at the instants :math:`t = k\\tau` only (see
@@ -9,7 +9,7 @@ keeps a distance :math:`m` (per coordinate) from the unsafe sets is then safe at
 (Liu 2021, FORMATS, Prop. 3, inter-sample correctness, with the bound :math:`M + \\delta`
 in the infinity norm; ``liu2021closing``).
 
-ddma's form is new (R-0059, new; own proof in ddma's private theory notes, after Liu's
+ddma's form is new (R-0065, new; own proof in ddma's private theory notes, after Liu's
 statement and his estimate (19)):
 
 - one margin per coordinate, :math:`m_j = v_j\\tau/2` (Liu's proof, his eq. (19), bounds
@@ -56,7 +56,7 @@ SPEED_MARGIN_SOURCES = (
         "proof of part (2))",
     ),
 )
-SPEED_MARGIN_RESULT = "R-0059"
+SPEED_MARGIN_RESULT = "R-0065"
 
 _RULES: dict[Any, Callable] = {}
 
@@ -156,7 +156,7 @@ def speed_bound(system, region: Box) -> np.ndarray | None:
 
 @dataclass(frozen=True)
 class SpeedMargin:
-    """The margin between sampling instants of a sampled continuous-time system (R-0059).
+    """The margin between sampling instants of a sampled continuous-time system (R-0065).
 
     - ``margin``: :math:`m_j = v_j\\tau/2` per coordinate: every state between two
       instants lies within :math:`m` (per coordinate) of the state at the nearer instant;
@@ -202,7 +202,7 @@ def speed_margin(system, X: Box, tau: float, *, max_rounds: int = 200):
 
     The region :math:`Y = X \\oplus \\rho` is found by fixed-point rounds
     :math:`\\rho \\leftarrow (1 + 10^{-3})\\, v(X \\oplus \\rho)\\,\\tau` until
-    :math:`v(Y)\\tau < \\rho` in every coordinate that moves (R-0059, first exit: a
+    :math:`v(Y)\\tau < \\rho` in every coordinate that moves (R-0065, first exit: a
     trajectory leaving :math:`Y` would have moved more than :math:`\\rho_j` while its speed
     was at most :math:`v_j`). For a bound that does not depend on the state, one round."""
     tau = float(tau)

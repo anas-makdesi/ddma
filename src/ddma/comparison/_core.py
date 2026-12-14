@@ -189,7 +189,7 @@ class Budget:
       library's own setting, usually all cores; see :func:`ddma.threads.blas_threads`).
     - ``options["between_samples"]``: a check between sampling instants
       (:func:`ddma.comparison.between_samples_checks`; built in: ``"speed_margin"``,
-      R-0059). Off by default. When set, :func:`compare` runs each continuous-time entry
+      R-0065). Off by default. When set, :func:`compare` runs each continuous-time entry
       twice: as usual (without the option) and on the entry strengthened so that its
       result holds at all times, reported under ``"<id>.all_times"``.
     """
@@ -1072,7 +1072,7 @@ def _run_method_body(method: MethodEntry, context: Context, raise_errors: bool):
         between = benchmark.setup.get("between_samples")
         if between is not None:
             notes.append(
-                f"specification strengthened by the {between['description']} (R-0059): a "
+                f"specification strengthened by the {between['description']} (R-0065): a "
                 "result at the sampling instants holds between them too; fractions of the "
                 "free space count the space left after the strengthening, so they are not "
                 "comparable with the usual run's"
