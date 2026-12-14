@@ -2,8 +2,6 @@
 "the automaton accepts, or some fact is broken" (after sun2014efficient, Sec. III-C), the
 facts entering as Fin conditions on new colours of the controller edges."""
 
-import warnings
-
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
@@ -116,10 +114,12 @@ def test_random_reach_under_facts_sound_and_contains_reach_avoid(seed):
     F t is the reach game): (i) the strategy for F t under facts passes the independent
     closed-loop check; (ii) the game for !o U t wins every state the reach-avoid solver of
     R-0061 wins (its strategy is a winning one in the game); (iii) without facts both are
-    the plain reach-avoid set. Observed: (ii) holds with equality (here and in
-    test_random_reach_equals_game_many), which supports the completeness conjecture of
-    R-0061 (evidence, not a proof). Containment needs every state to have an enabled input:
-    the game asks for infinite plays."""
+    the plain reach-avoid set. (ii) holds with equality (here and in
+    test_random_reach_equals_game_many): with every state having an enabled input, a play
+    that reaches the target can always go on, so the two games coincide, and R-0061 (f)
+    (completeness, proved) says the reach-avoid solver wins every state of that game.
+    Containment needs every state to have an enabled input: the game asks for infinite
+    plays."""
     rng = np.random.default_rng(seed)
     nq, npi = 25, 3
     succ = {}
@@ -149,14 +149,11 @@ def test_random_reach_under_facts_sound_and_contains_reach_avoid(seed):
         sol = solve_emerson_lei(g.arena, g.acceptance)
         won = sol.win0[: nq * 2].reshape(nq, 2)[:, 0]
         r = T.reach_avoid(target, avoid, progress=fs).winning
-        assert np.all(r <= won)
-        if not np.array_equal(r, won):  # observed equal so far (see the docstring)
-            warnings.warn(f"seed {seed}: counterexample to R-0061 completeness", stacklevel=1)
+        assert np.array_equal(r, won)  # <= by R-0061 (b), = by R-0061 (f) (docstring)
 
 
 def test_random_reach_equals_game_many():
     """The comparison of the test above on 300 more random systems of random sizes."""
-    strict = 0
     for seed in range(1000, 1300):
         rng = np.random.default_rng(seed)
         nq, npi = int(rng.integers(10, 40)), int(rng.integers(1, 4))
@@ -182,10 +179,7 @@ def test_random_reach_equals_game_many():
         g = product_game(T, read_hoa(UNTIL), CellLabels(("t", "o"), m, ~m), {}, progress=facts)
         won = solve_emerson_lei(g.arena, g.acceptance).win0[: nq * 2].reshape(nq, 2)[:, 0]
         r = T.reach_avoid(target, avoid, progress=facts).winning
-        assert np.all(r <= won), seed  # proved (R-0061 (b)); equality is the conjecture
-        strict += not np.array_equal(r, won)
-    if strict:  # 0 when this test was written: evidence for R-0061's completeness conjecture
-        warnings.warn(f"{strict} counterexamples to R-0061 completeness", stacklevel=1)
+        assert np.array_equal(r, won), seed  # R-0061 (b) and (f)
 
 
 def test_dead_target_is_won_by_reach_but_not_by_the_game():

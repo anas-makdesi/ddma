@@ -255,7 +255,7 @@ contains the reach-avoid set of R-0061 only when every state has an enabled inpu
 target state without inputs wins reach-avoid but loses the game). Under that hypothesis the
 game for "avoid $o$ until $t$" is exact for the infinite-play game with the facts read as
 fairness on the abstraction. On random systems with every pair enabled it wins exactly the
-reach-avoid set under the same facts, in all 312 cases of the tests (12 seeds plus 300 more): evidence for the completeness conjecture of R-0061, not a proof.
+reach-avoid set under the same facts, in all 312 cases of the tests (12 seeds plus 300 more). This equality is a theorem: under that hypothesis the two games coincide, and the reach-avoid solver is complete for the game under the facts (R-0061 (f), new, reviewed).
 
 ## Limits and next steps
 
