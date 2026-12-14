@@ -46,9 +46,13 @@ def _box_all_in(abs_, W: np.ndarray, backend: str = "auto") -> np.ndarray:
 
 def _cells_of(abs_, x) -> np.ndarray:
     """Flat cell index of each row of ``x`` (-1 outside the grid), with periodic
-    coordinates reduced modulo their period when the abstraction has periodic axes."""
+    coordinates reduced modulo their period when the abstraction has periodic axes, and
+    through the frame map when the grid lives in a frame
+    (:class:`ddma.methods.frame_abstraction.FrameSymbolicAbstraction`)."""
     x = np.atleast_2d(np.asarray(x, dtype=float))
-    if getattr(abs_, "periodic", ()) and hasattr(abs_, "cell_of"):
+    if hasattr(abs_, "cell_of") and (
+        getattr(abs_, "periodic", ()) or getattr(abs_, "frame", None) is not None
+    ):
         return np.asarray(abs_.cell_of(x), np.int64)
     X = abs_.X
     q = np.full(len(x), -1, np.int64)
