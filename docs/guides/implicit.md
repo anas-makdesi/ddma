@@ -45,28 +45,38 @@ $$
 $$
 
 It is called *empty* when no subspace satisfies both. That is different from
-$\mathcal{V}^* = \{0\}$ (Megawati and van der Schaft 2018, Sec. 2, eq. (2)).
+$\mathcal{V}^* = \{0\}$ (Megawati and van der Schaft 2018, Sec. 2, eq. (2) and Remark 1).
 
 - **Continuous time.** $\mathcal{V}^*$ is the set of initial states $x_0$ from which, for
   every piecewise-continuous input, some disturbance and a solution exist. Here solutions are
   continuous and piecewise differentiable (same place; Thm. 1 and Cor. 1 build the solutions).
-  The velocities at a consistent state are the vectors $f \in \mathcal{V}^*$ with
-  $M f = A x_0 + B u(0) + E w(0)$ (their eq. (20)).
+  For inputs and disturbances continuous at time 0, the velocities at a consistent state are
+  the vectors $f \in \mathcal{V}^*$ with $M f = A x_0 + B u(0) + E w(0)$ (their Cor. 1,
+  eq. (20)).
 - **Discrete time** [elementary, below]. $\mathcal{V}^*$ is exactly the set of states from
-  which the system never gets stuck, whatever the inputs. Here the next state and the
-  disturbance are chosen step by step, knowing only the inputs so far, as in every transition
-  system of ddma. The successors of a state are the vectors $x^+ \in \mathcal{V}^*$ with
-  $M x^+ = A x + B u + E w$.
+  which the system never gets stuck, whatever the inputs. ddma takes as successors the
+  solutions $x^+ \in \mathcal{V}^*$ of $M x^+ = A x + B u + E w$: those that keep the system
+  running. Other solutions of the equation may exist, but from them some input sequence gets
+  stuck.
 
 Inputs range over all of $\mathbb{R}^{n_u}$ and disturbances over all of $\mathbb{R}^{n_w}$,
-as in the source. When the input or disturbance set is bounded, the states that can run for
-ever may form a smaller set (not always a subspace), which lies inside $\mathcal{V}^*$.
+as in the source. Bounded sets change the set of never-stuck states in opposite ways
+[elementary, below]:
+
+- a bounded **disturbance** set can shrink it (it stays inside $\mathcal{V}^*$, not always a
+  subspace);
+- a bounded **input** set whose affine hull is all of $\mathbb{R}^{n_u}$ (for example a box
+  with interior) leaves it equal to $\mathcal{V}^*$;
+- a **smaller input set** can enlarge it beyond $\mathcal{V}^*$.
+
+A bounded state space $X$ is a further, separate restriction.
 
 **An empty consistent subspace can hide a working system.** In the source's Example 1,
-system 1 is $\dot x_1 = x_1$, $0 = x_2 + u$. Every input has a solution, $x_2 = -u$, but
-$x_2$ must jump whenever $u$ jumps. No state is consistent for *every* input, so
-$\mathcal{V}^*$ is empty. The source's Remark 2 adds the input to the state to handle such
-systems.
+system 1 is $\dot x_1 = x_1$, $0 = x_2 + u$. For a continuous input there is a solution when
+$x_2(0) = -u(0)$. But no single initial state works for every input, and an input that jumps
+admits no continuous solution, so $\mathcal{V}^*$ is empty. In discrete time with the input
+fixed to $u = 0$, every state with $x_2 = 0$ is never stuck: an example of the third case
+above. The source's Remark 2 adds the input to the state, which handles input restrictions.
 
 ### Computing it
 
@@ -79,7 +89,7 @@ $$
 
 until the dimension stops falling, and then checks (ii). With $E = 0$ this is the Wong
 sequence $\mathcal{V}_{j+1} = A^{-1}(M \mathcal{V}_j)$ (Berger and Trenn 2012, Def. 2.1 and
-eq. (2.1), `berger2012quasi`).
+eq. (2.1), `berger2012quasi`), which is nested without the intersection.
 
 **Claim** [elementary]. The recursion stops after at most $n_x$ strict steps. Its limit
 $\mathcal{V}_\infty$ is the largest subspace satisfying (i). $\mathcal{V}^*$ is
@@ -92,40 +102,52 @@ Let $\mathcal{W}$ satisfy (i). Then $\mathcal{W} \subseteq \mathcal{V}_0$. If
 $\mathcal{W} \subseteq \mathcal{V}_j$, then
 $A\mathcal{W} \subseteq M\mathcal{W} + \operatorname{im} E \subseteq M\mathcal{V}_j + \operatorname{im} E$,
 so $\mathcal{W} \subseteq \mathcal{V}_{j+1}$. Hence $\mathcal{W} \subseteq \mathcal{V}_\infty$.
-A subspace satisfying (i) and (ii) lies in $\mathcal{V}_\infty$, and
+For such a $\mathcal{W}$,
 $M \mathcal{W} + \operatorname{im} E \subseteq M \mathcal{V}_\infty + \operatorname{im} E$. So if
-(ii) fails for $\mathcal{V}_\infty$, it fails for every subspace. ∎
+(ii) fails for $\mathcal{V}_\infty$, it fails for every subspace satisfying (i), and no
+subspace satisfies both. ∎
 
-Rank decisions are numerical: singular values below `rtol` times the largest matrix norm
-count as zero.
+Rank decisions are numerical. Each of $M, A, B, E$ is first divided by its own norm, which
+changes neither condition, so a capacitance of $10^{-12}$ next to a resistance of 50 is not
+mistaken for zero. Singular values below `rtol` (default $10^{-10}$) then count as zero.
 
 ### Discrete time
 
-**Claim** [elementary]. Call $x$ *never stuck* if there is a rule that, at each step $k$,
-given the inputs $u_0, \dots, u_k$ so far, picks $w_k$ and $x_{k+1}$ with
-$M x_{k+1} = A x_k + B u_k + E w_k$, starting from $x_0 = x$, for every input sequence. Let
-$K$ be the set of never-stuck states. Then $K = \mathcal{V}^*$ (both empty or both equal).
+**Claim** [elementary]. Let $U \subseteq \mathbb{R}^{n_u}$ be an input set whose affine hull
+is $\mathbb{R}^{n_u}$, and let disturbances be free. Call $x$ *never stuck* if there is a
+rule that, at each step $k$, given the inputs $u_0, \dots, u_k \in U$ so far, picks $w_k$ and
+$x_{k+1}$ with $M x_{k+1} = A x_k + B u_k + E w_k$, starting from $x_0 = x$, for every input
+sequence in $U$. Let $K$ be the set of never-stuck states. Then $K = \mathcal{V}^*$ (both
+empty or both equal).
 
-*Proof.* ($\mathcal{V}^* \subseteq K$.) Let $x \in \mathcal{V}^*$ and $u$ be an input value.
-By (i) and (ii), $A x + B u \in M \mathcal{V}^* + \operatorname{im} E$. So
-$A x + B u = M x^+ - E w$ for some $x^+ \in \mathcal{V}^*$ and some $w$. Pick these, and
-repeat from $x^+$.
+*Proof.* ($\mathcal{V}^* \subseteq K$.) Let $x \in \mathcal{V}^*$ and $u \in U$. By (i) and
+(ii), $A x + B u \in M \mathcal{V}^* + \operatorname{im} E$. So $A x + B u = M x^+ - E w$ for
+some $x^+ \in \mathcal{V}^*$ and some $w$. Pick these, and repeat from $x^+$.
 
-($K \subseteq \mathcal{V}^*$.) Let $x \in K$ and $u$ be an input value. The rule for $x$
-picks some $x^+$ after $u$, and the rest of the rule shows $x^+ \in K$. So every state of
-$K$ has, for every input value, a successor in $K$ for some disturbance. If $K$ is empty,
-there is nothing to prove. Otherwise, let $x = \sum_i a_i x_i$ be a linear combination of
-states $x_i \in K$, with $a_1 \neq 0$ (the zero vector is $x_1 - x_1$), and let $u$ be an
-input value. Give $x_1$ the input $u / a_1$ and the other $x_i$ the input 0. Their
-successors $x_i^+ \in K$ (with disturbances $w_i$) combine to
-$M \sum_i a_i x_i^+ = A x + B u + E \sum_i a_i w_i$. So the span $\mathcal{S}$ of $K$ has
-$A\mathcal{S} + \operatorname{im} B \subseteq M\mathcal{S} + \operatorname{im} E$ (take
-$u = 0$ for (i), and $x = 0$ for (ii)). Hence $\mathcal{S}$ satisfies (i) and (ii), so
-$\mathcal{V}^*$ is not empty and $K \subseteq \mathcal{S} \subseteq \mathcal{V}^*$. ∎
+($K \subseteq \mathcal{V}^*$.) Let $x \in K$ and $u \in U$. The rule for $x$ picks some $x^+$
+after $u$, and the rest of the rule shows $x^+ \in K$. So every state of $K$ has, for every
+$u \in U$, a successor in $K$ for some disturbance. If $K$ is empty, there is nothing to
+prove. Otherwise let $\mathcal{S}$ be the span of $K$. For $x \in K$ and $u, u' \in U$, the
+two successors satisfy $M(x^+ - x'^+) = B(u - u') + E(w - w')$. So
+$B(u - u') \in M\mathcal{S} + \operatorname{im} E$. The differences $u - u'$ span
+$\mathbb{R}^{n_u}$, because the affine hull of $U$ is $\mathbb{R}^{n_u}$, which gives (ii)
+for $\mathcal{S}$. Then $A x = M x^+ - B u - E w \in M\mathcal{S} + \operatorname{im} E$ for
+every $x \in K$, and by linearity for every $x \in \mathcal{S}$: this is (i). Hence
+$\mathcal{S}$ satisfies (i) and (ii), so $\mathcal{V}^*$ is not empty and
+$K \subseteq \mathcal{S} \subseteq \mathcal{V}^*$. ∎
 
-A rule that may look at future inputs can keep more states running. Such non-causal
-behaviour is possible for implicit equations in discrete time, but it is not a transition
-system, and ddma does not model it.
+The same argument gives the other two cases above. With a bounded disturbance set, the step
+$\mathcal{V}^* \subseteq K$ may fail, while $K \subseteq \mathcal{S} \subseteq \mathcal{V}^*$
+still holds. With a smaller input set, the differences no longer give (ii), and Example 1
+shows that $K$ can then leave $\mathcal{V}^*$.
+
+**Looking ahead does not help** [elementary]. Suppose the rule may also see future inputs,
+with $U = \mathbb{R}^{n_u}$. The states with an infinite run under the zero input form a
+subspace satisfying (i), so they lie in $\mathcal{V}_\infty$. A never-stuck $x$ lies there.
+Give $x$ the input $u_0$ followed by zeros, and also the all-zero input. Both successors lie
+in $\mathcal{V}_\infty$, and subtracting the two step equations gives
+$B u_0 \in M\mathcal{V}_\infty + \operatorname{im} E$. So (ii) holds, and the set is again
+$\mathcal{V}^*$.
 
 ## What the record offers
 
@@ -134,9 +156,9 @@ system, and ddma does not model it.
 | which states are consistent | `consistent_basis()`, `consistent_set()`, `is_consistent(x)` | an orthonormal basis $V$ of $\mathcal{V}^*$ (None when empty); the set (a Polytope of equality rows, all of $\mathbb{R}^{n_x}$ as a Box, or an EmptySet) |
 | where a state can move | `moves(x, u, w)` | $\{f \in \mathcal{V}^* : M f = A x + B u + E w\}$: the successors (discrete time) or velocities (continuous time). Empty when this $w$ admits none |
 | is the move unique | `has_unique_moves()` | true when $\mathcal{V}^* \cap \ker M = \{0\}$ [elementary: two moves differ by a vector of it] |
-| run it (discrete time, unique moves) | `step`, `simulate` | the successor; point dynamics are then offered as a capability |
+| run it (discrete time, unique moves) | `step`, `simulate` | the successor of a consistent state; point dynamics are offered as a capability when moves are unique and every disturbance value admits one ($\operatorname{im} E \subseteq M\mathcal{V}^*$), and they are defined on $\mathcal{V}^* \cap X$ only |
 | as an ordinary system | `as_linear_system()` | $z^+ = \hat A z + \hat B u + \hat E w$ on $x = V z$, with $\hat A = (MV)^+ A V$, $\hat B = (MV)^+ B$, $\hat E = (MV)^+ E$. Needs unique moves and $\operatorname{im} E \subseteq M\mathcal{V}^*$ [elementary]. When $M$ is square and invertible, $V = I$ and this is $x^+ = M^{-1}(Ax + Bu + Ew)$ |
-| pencil | `is_regular()`, `transfer_matrix(s)` | $\det(sM - A) \not\equiv 0$ (Megawati and van der Schaft 2018, Def. 3); $C(sM - A)^{-1}B + D$ (their Thm. 4) |
+| pencil | `is_regular()`, `transfer_matrix(s)` | $\det(sM - A) \not\equiv 0$ (Megawati and van der Schaft 2018, Def. 3); $C(sM - A)^{-1}B + D$ (their Thm. 4 uses $C(sE - A)^{-1}B$; the $D$ term is ddma's output equation) |
 
 `is_regular` evaluates $\det(sM - A)$ at $n_x + 1$ points on a circle. A nonzero polynomial
 of degree at most $n_x$ cannot vanish at all of them [elementary].
@@ -167,5 +189,6 @@ reproduced" in the reproduction report.
   receive it as a set (`consistent_set`), not only as a basis.
 - **Bisimulation of linear implicit systems** (a subspace relation, Megawati and van der
   Schaft 2018, Sec. 3): roadmap item M5.11.
-- **Bounded input and disturbance sets** in the consistent set, and outputs that depend on
-  the input through an algebraic equation (the source's Remark 2).
+- **Bounded input and disturbance sets** in the consistent set, and systems in which an
+  algebraic equation ties a state to the current input, as in Example 1 (the source's
+  Remark 2 adds the input to the state).

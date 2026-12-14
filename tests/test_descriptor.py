@@ -73,27 +73,45 @@ def test_circuit_consistent_subspace_is_ohm_and_kirchhoff():
     assert _span_equal(V, Q)
 
 
-def test_largest_subspace_by_brute_force():
-    """Every subspace with A V in M V + im E (and im B in it) lies in V* [elementary]."""
+def _planted(rng, k, n):
+    """A random system whose consistent subspace is known: an ODE block of size k and a
+    nilpotent block (M = shift, A = I, consistent subspace {0}), mixed by random P, T."""
+    N = np.diag(np.ones(n - k - 1), 1) if n - k > 0 else np.zeros((0, 0))
+    M0 = np.zeros((n, n))
+    A0 = np.zeros((n, n))
+    M0[:k, :k] = np.eye(k)
+    A0[:k, :k] = rng.normal(size=(k, k))
+    M0[k:, k:] = N
+    A0[k:, k:] = np.eye(n - k)
+    P, T = rng.normal(size=(n, n)), rng.normal(size=(n, n))
+    # x = T^{-1} x~: equations P M0 T x' = P A0 T x; consistent x = T^{-1} [R^k; 0]
+    V_true = np.linalg.qr(np.linalg.solve(T, np.eye(n)[:, :k]))[0][:, :k]
+    return P @ M0 @ T, P @ A0 @ T, V_true
+
+
+def test_consistent_subspace_of_planted_systems():
+    """Quasi-Kronecker-type blocks: an ODE part and a nilpotent part (Berger and Trenn 2012):
+    the recursion finds exactly the ODE part."""
     rng = np.random.default_rng(3)
-    for _ in range(30):
-        q, n = rng.integers(2, 5), rng.integers(2, 5)
-        M = rng.normal(size=(q, n))
-        M[rng.random(q) < 0.5] = 0.0  # some algebraic rows
-        A = rng.normal(size=(q, n))
-        E = rng.normal(size=(q, 1)) if rng.random() < 0.3 else None
-        V = consistent_subspace(M, A, None, E)
-        assert V is not None  # without B the subspace {0} always qualifies
-        S = np.hstack([M @ V, np.zeros((q, 0)) if E is None else E])
-        res = A @ V - S @ np.linalg.lstsq(S, A @ V, rcond=None)[0] if S.size else A @ V
-        assert np.linalg.norm(res) < 1e-8  # A V* in M V* + im E
-        # a random invariant candidate: the span of an eigenvector pair of an ODE part
-        for k in range(1, n + 1):
-            W = np.linalg.qr(rng.normal(size=(n, k)))[0]
-            SW = np.hstack([M @ W, np.zeros((q, 0)) if E is None else E])
-            r = A @ W - SW @ np.linalg.lstsq(SW, A @ W, rcond=None)[0]
-            if np.linalg.norm(r) < 1e-9:
-                assert np.linalg.norm(W - V @ (V.T @ W)) < 1e-8
+    for _ in range(40):
+        n = int(rng.integers(2, 7))
+        k = int(rng.integers(0, n + 1))
+        M, A, V_true = _planted(rng, k, n)
+        V = consistent_subspace(M, A)
+        assert V is not None and V.shape[1] == k
+        if k:
+            assert _span_equal(V, V_true, tol=1e-7)
+
+
+def test_small_physical_constants():
+    """A capacitance of 1e-12 and an inductance of 1e-9 are not taken for zeros."""
+    M = np.diag([1e-12, 1e-9, 0.0, 0.0])
+    A = CIRCUIT_A.copy()
+    A[3, 3] = -50.0
+    sys = _sys(M, A, CIRCUIT_B)
+    assert sys.consistent_basis().shape == (4, 2)
+    assert sys.has_unique_moves() and sys.is_regular()
+    assert sys.as_linear_system().n_x == 2
 
 
 def test_empty_when_input_enters_an_algebraic_row():
@@ -294,3 +312,68 @@ def test_megawati_example_1(repro):
     assert out["consistent_empty"] == [True, True]
     assert out["regular"] == [True, True]
     assert np.allclose(out["transfer"], -1.0)
+
+
+def test_input_set_with_smaller_hull_can_keep_states_outside_v_star():
+    """Example 1, system 1, in discrete time with u = 0: x2 = 0 is never stuck, though the
+    consistent subspace (all inputs) is empty [elementary, guide page]."""
+    sys = _sys(np.diag([1.0, 0]), np.eye(2), [[0.0], [1]], time=DiscreteTime())
+    assert sys.consistent_basis() is None
+    fixed = _sys(np.diag([1.0, 0]), np.eye(2), None, time=DiscreteTime())  # input removed
+    assert fixed.is_consistent([3.0, 0.0]) and not fixed.is_consistent([3.0, 1.0])
+
+
+def test_replace_rebuilds_the_output_map():
+    import dataclasses
+
+    s = _sys(np.eye(2), np.eye(2), [[1.0], [0]])
+    s2 = dataclasses.replace(s, C=[[1.0, 1.0]], D=None)
+    assert np.allclose(s2.output(np.array([1.0, 2.0])), [3.0])
+    assert s2.output_space is None
+    s3 = dataclasses.replace(s2, C=None, D=None)
+    assert np.allclose(s3.output(np.array([1.0, 2.0])), [1.0, 2.0])
+
+
+def test_explicit_form_keeps_a_user_output_map():
+    Y = Box([-np.inf], [np.inf])
+
+    def H(x):
+        return 10 * np.asarray(x)[..., :1]
+
+    s = _sys(np.eye(2), np.eye(2), [[1.0], [0]], output_map=H, output_space=Y)
+    assert np.allclose(s.as_linear_system().output(np.array([1.0, 2.0])), [10.0])
+    c = circuit(output_map=H, output_space=Y)
+    lin = c.as_linear_system()
+    V = c.consistent_basis()
+    z = np.array([0.4, -0.3])
+    assert np.allclose(lin.output(z), H(V @ z))
+
+
+def test_moves_takes_one_state_and_m_is_required():
+    V = circuit().consistent_basis()
+    x = V @ np.array([1.0, 1.0])
+    with pytest.raises(ValueError, match="one state"):
+        circuit().moves(np.vstack([x, x]), [0.0])
+    with pytest.raises(ValueError, match="give M"):
+        LinearDescriptorSystem(A=[[2.0]], B=[[1.0]], state_space=_free(1), input_space=_free(1))
+
+
+def test_simulate_without_inputs():
+    M = np.array([[1.0, 0], [0, 0]])
+    A = np.array([[0.5, 0], [1, -1]])  # x1+ = x1 / 2, 0 = x1 - x2
+    sys = _sys(M, A, time=DiscreteTime())
+    traj = sys.simulate(np.array([2.0, 2.0]), np.zeros((3, 0)))
+    assert np.allclose(traj[:, 0], [2.0, 1.0, 0.5, 0.25]) and np.allclose(traj[:, 0], traj[:, 1])
+
+
+def test_point_dynamics_need_a_free_disturbance():
+    # disturbance in the Ohm row: some w admit no successor, so no point dynamics
+    E = np.array([[0.0], [0], [0], [1]])
+    sys = _sys(CIRCUIT_M, CIRCUIT_A, CIRCUIT_B, E=E, time=DiscreteTime())
+    assert not has(sys, PointDynamics)
+    # disturbance in the coil row: free, point dynamics offered
+    E2 = np.array([[0.0], [1], [0], [0]])
+    sys2 = _sys(CIRCUIT_M, CIRCUIT_A, CIRCUIT_B, E=E2, time=DiscreteTime())
+    assert has(sys2, PointDynamics)
+    x = sys2.consistent_basis() @ np.array([1.0, 2.0])
+    assert sys2.is_consistent(sys2.step(x, [0.0], [5.0]))

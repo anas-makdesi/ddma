@@ -29,8 +29,10 @@ solutions). In discrete time they are exactly the states from which the system i
 stuck, whatever the inputs, when the disturbance and the next state are chosen step by step
 from the inputs so far [elementary, proof on the guide page *Implicit equations*]. Inputs
 and disturbances range over all of :math:`\\mathbb{R}^{n_u}` and :math:`\\mathbb{R}^{n_w}`
-here, as in the source; bounded input or disturbance sets can only shrink the set of states
-that are never stuck, which is then contained in :math:`\\mathcal{V}^*`.
+here, as in the source. A bounded disturbance set can shrink the set of states that are
+never stuck (it stays inside :math:`\\mathcal{V}^*`); a bounded input set whose affine hull is
+all of :math:`\\mathbb{R}^{n_u}` leaves it equal to :math:`\\mathcal{V}^*`, and a smaller input
+set can enlarge it beyond :math:`\\mathcal{V}^*` [elementary, guide page].
 
 What the record offers:
 
@@ -38,13 +40,13 @@ What the record offers:
   :meth:`~LinearDescriptorSystem.is_consistent`;
 * :meth:`~LinearDescriptorSystem.moves`: the successors (discrete time) or consistent
   velocities (continuous time) :math:`\\{f \\in \\mathcal{V}^* : M f = A x + B u + E w\\}`,
-  an affine set (Megawati and van der Schaft 2018, eq. (20) in continuous time);
+  an affine set (Megawati and van der Schaft 2018, Cor. 1, eq. (20), in continuous time);
 * :meth:`~LinearDescriptorSystem.step` and :meth:`~LinearDescriptorSystem.simulate` in
   discrete time when that set is one point;
 * :meth:`~LinearDescriptorSystem.as_linear_system`: the ordinary system on
   :math:`\\mathcal{V}^*` when it exists (always when :math:`M` is square and invertible);
 * :meth:`~LinearDescriptorSystem.is_regular` and
-  :meth:`~LinearDescriptorSystem.transfer_matrix` (their Def. 3 and Sec. 4).
+  :meth:`~LinearDescriptorSystem.transfer_matrix` (their Def. 3 and Thm. 4).
 
 Methods refuse implicit systems unless their :class:`~ddma.core.Scope` says
 ``equations="any"``, because a method that reads ``A`` and ``B`` as :math:`x^+ = A x + B u`
@@ -69,6 +71,7 @@ from .statespace import (
     _matrix,
     _PointSystem,
 )
+from .systems import identity_output
 from .timedomain import ContinuousTime, DiscreteTime
 
 __all__ = ["LinearDescriptorSystem", "consistent_subspace"]
@@ -76,6 +79,14 @@ __all__ = ["LinearDescriptorSystem", "consistent_subspace"]
 #: relative tolerance of the rank decisions (singular values below RTOL times the largest
 #: matrix norm count as zero)
 RTOL = 1e-10
+
+
+def _unit(X: np.ndarray) -> np.ndarray:
+    """``X`` divided by its spectral norm (unchanged when zero or empty)."""
+    if X.size == 0:
+        return X
+    nrm = np.linalg.norm(X, 2)
+    return X / nrm if nrm > 0 else X
 
 
 def _orth(X: np.ndarray, tol: float) -> np.ndarray:
@@ -124,8 +135,9 @@ def consistent_subspace(M, A, B=None, E=None, *, rtol: float = RTOL):
 
     Returns an :math:`n_x \\times r` array with orthonormal columns (:math:`r = 0` for the
     subspace :math:`\\{0\\}`), the identity when :math:`\\mathcal{V}^* = \\mathbb{R}^{n_x}`,
-    or ``None``. Rank decisions use singular values below ``rtol`` times the largest norm of
-    :math:`M, A, B, E` (floating point; not exact arithmetic).
+    or ``None``. Each of :math:`M, A, B, E` is first divided by its own norm (the conditions
+    do not change), and singular values below ``rtol`` then count as zero (floating point;
+    not exact arithmetic).
     """
     M = np.atleast_2d(np.asarray(M, float))
     A = np.atleast_2d(np.asarray(A, float))
@@ -134,8 +146,11 @@ def consistent_subspace(M, A, B=None, E=None, *, rtol: float = RTOL):
         raise ValueError(f"M must have the shape of A {(q, n)}, got {M.shape}")
     B = np.zeros((q, 0)) if B is None else np.asarray(B, float).reshape(q, -1)
     E = np.zeros((q, 0)) if E is None else np.asarray(E, float).reshape(q, -1)
-    scale = max(1.0, *(np.linalg.norm(X, 2) if X.size else 0.0 for X in (M, A, B, E)))
-    tol = rtol * scale
+    # both conditions keep their meaning when each matrix is multiplied by its own nonzero
+    # number, so each is scaled to norm 1 before the rank decisions (a capacitance of 1e-12
+    # next to a resistance of 50 is not mistaken for zero)
+    M, A, B, E = (_unit(X) for X in (M, A, B, E))
+    tol = rtol
     V = np.eye(n)
     for _ in range(n + 1):
         S = _orth(np.hstack([M @ V, E]), tol)  # basis of M V + im E
@@ -147,6 +162,19 @@ def consistent_subspace(M, A, B=None, E=None, *, rtol: float = RTOL):
     if B.shape[1] and np.linalg.norm(_residual(S, B)) > tol:
         return None
     return np.eye(n) if V.shape[1] == n else V
+
+
+class _ThroughBasis:
+    """The output map :math:`z \\mapsto H(V z)` of :meth:`LinearDescriptorSystem.as_linear_system`
+    (module level, so the record pickles)."""
+
+    __name__ = "output_through_basis"
+
+    def __init__(self, H, V):
+        self.H, self.V = H, V
+
+    def __call__(self, z):
+        return self.H(np.asarray(z, dtype=float) @ self.V.T)
 
 
 def _space_in(space, V: np.ndarray):
@@ -216,6 +244,8 @@ class LinearDescriptorSystem(_PointSystem):
     implicit = True
 
     def __post_init__(self):
+        if self.M is None or self.A is None:
+            raise ValueError("give M and A (the equations M x+ = A x + B u + E w)")
         A = _matrix(self.A, None, "A")
         q, n = A.shape
         M = _matrix(self.M, q, "M")
@@ -238,8 +268,13 @@ class LinearDescriptorSystem(_PointSystem):
         if self.n_w is None:
             object.__setattr__(self, "n_w", E.shape[1])
         identity_out = C.shape == (n, n) and np.array_equal(C, np.eye(n)) and not np.any(D)
-        if isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput)):
+        # a map built here before (dataclasses.replace passes it back in) is rebuilt from the
+        # current C and D, as in LinearSystem
+        built = isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput))
+        if built or self.output_map is identity_output:
             object.__setattr__(self, "output_map", None)
+            if self.output_space is self.state_space and not identity_out:
+                object.__setattr__(self, "output_space", None)
         if self.output_map is None and not identity_out:
             out = _FeedthroughOutput() if np.any(D) else _LinearOutput(C)
             object.__setattr__(self, "output_map", out)
@@ -280,8 +315,8 @@ class LinearDescriptorSystem(_PointSystem):
         return y
 
     def _tol(self) -> float:
-        mats = (self.M, self.A, self.B, self.E)
-        return self.rtol * max(1.0, *(np.linalg.norm(X, 2) if X.size else 0.0 for X in mats))
+        """Tolerance for orthonormal bases (unit-norm matrices)."""
+        return self.rtol
 
     # ------------------------------------------------------------------ consistency
     def consistent_basis(self) -> np.ndarray | None:
@@ -334,16 +369,31 @@ class LinearDescriptorSystem(_PointSystem):
             return False
         if V.shape[1] == 0:
             return True
-        return _null(self.M @ V, self._tol()).shape[1] == 0
+        return _null(_unit(self.M) @ V, self.rtol).shape[1] == 0
 
     def capabilities(self) -> tuple:
-        """Point dynamics in discrete time when moves are unique, else nothing (the record
-        is a system signature with implicit equations)."""
+        """Point dynamics in discrete time when moves are unique and every disturbance value
+        admits one (then :meth:`step` is defined at every consistent state, i.e. on
+        :math:`\\mathcal{V}^* \\cap X`, not on states outside :math:`\\mathcal{V}^*`), else
+        nothing (the record is a system signature with implicit equations)."""
         from .dynamics import PointDynamics
 
-        if self.is_discrete_time and self.has_unique_moves():
+        if self.is_discrete_time and self.has_unique_moves() and self._free_disturbance():
             return (PointDynamics,)
         return ()
+
+    def _free_disturbance(self) -> bool:
+        """True when every disturbance value admits a move from every consistent state:
+        :math:`\\operatorname{im} E \\subseteq M \\mathcal{V}^*` [elementary: by (i) and (ii)
+        the rest of the right-hand side already lies in :math:`M \\mathcal{V}^*` when moves
+        are unique and the disturbance part is free]."""
+        V = self.consistent_basis()
+        if V is None:
+            return False
+        if self.E.size == 0:
+            return True
+        S = _orth(_unit(self.M) @ V, self.rtol)
+        return bool(np.linalg.norm(_residual(S, _unit(self.E))) <= self.rtol * 10)
 
     # ------------------------------------------------------------------ moves
     def _move(self, x, u, w):
@@ -352,29 +402,35 @@ class LinearDescriptorSystem(_PointSystem):
         if V is None:
             raise ValueError("the consistent subspace is empty: the system has no runs")
         X, U, W, _ = _batch(self, x, u, w)
+        if X.shape[0] != 1:
+            raise ValueError("moves takes one state (a 1-D array), not rows")
         if not self.is_consistent(X[0]):
             raise ValueError("x is not a consistent state (not in the consistent subspace)")
-        r = X[0] @ self.A.T + U[0] @ self.B.T + W[0] @ self.E.T
-        tol = self._tol()
+        terms = (X[0] @ self.A.T, U[0] @ self.B.T, W[0] @ self.E.T)
+        r = sum(terms)
+        size = sum(np.linalg.norm(t) for t in terms)  # scale of the right-hand side
         MV = self.M @ V
         if V.shape[1] == 0:
-            ok = np.linalg.norm(r) <= tol * max(1.0, np.linalg.norm(r), np.linalg.norm(X[0]))
+            ok = np.linalg.norm(r) <= self.rtol * size
             return (np.zeros(self.n_x), np.zeros((self.n_x, 0))) if ok else None
         z, *_ = np.linalg.lstsq(MV, r, rcond=None)
-        scale = max(1.0, np.linalg.norm(r), np.linalg.norm(z))
-        if np.linalg.norm(MV @ z - r) > tol * scale:
+        scale = size + np.linalg.norm(MV, 2) * np.linalg.norm(z)
+        if np.linalg.norm(MV @ z - r) > self.rtol * max(scale, np.finfo(float).tiny):
             return None
-        K = _null(MV, tol)
+        K = _null(_unit(MV), self.rtol)
         return V @ z, V @ K
 
     def moves(self, x, u, w=None):
         """The set :math:`\\{f \\in \\mathcal{V}^* : M f = A x + B u + E w\\}` for a
         consistent state ``x``: the successors in discrete time, the consistent velocities
-        :math:`\\dot x` in continuous time (Megawati and van der Schaft 2018, eq. (20)).
+        :math:`\\dot x` in continuous time, at time 0 for inputs and disturbances
+        continuous at 0 (Megawati and van der Schaft 2018, Thm. 1, Cor. 1, eq. (20)). ``x`` is
+        one state (a 1-D array).
 
         Returns an :class:`~ddma.core.EmptySet` when this disturbance value admits no move
         (in the source the disturbance is chosen by the system, so some value always works:
-        :math:`A x + B u \\in M \\mathcal{V}^* + \\operatorname{im} E`), a one-point
+        :math:`A x + B u \\in M \\mathcal{V}^* + \\operatorname{im} E` by (i) and (ii)
+        [elementary]), a one-point
         :class:`~ddma.core.Box` when the move is unique, else a
         :class:`~ddma.core.Polytope` of equality rows (an affine set). ``w`` defaults to 0.
         Raises ``ValueError`` for an inconsistent ``x``.
@@ -411,8 +467,9 @@ class LinearDescriptorSystem(_PointSystem):
     def simulate(self, x0, inputs, disturbances=None) -> np.ndarray:
         """Trajectory :math:`x_0, \\dots, x_N` under the input rows ``inputs`` (discrete time,
         unique successors; :meth:`step`)."""
-        U = np.atleast_2d(np.asarray(inputs, float)).reshape(-1, self.n_u)
-        N = U.shape[0]
+        U = np.asarray(inputs, float)
+        N = U.shape[0] if U.ndim >= 1 else 1
+        U = U.reshape(N, self.n_u)
         W = (
             np.zeros((N, self.n_w))
             if disturbances is None
@@ -448,9 +505,7 @@ class LinearDescriptorSystem(_PointSystem):
         if not self.has_unique_moves():
             raise ValueError("moves are not unique (V* meets ker M): no ordinary system")
         MV = self.M @ V
-        tol = self._tol()
-        S = _orth(MV, tol)
-        if self.E.size and np.linalg.norm(_residual(S, self.E)) > tol:
+        if not self._free_disturbance():
             raise ValueError(
                 "some disturbance values admit no move (im E is not inside M V*): "
                 "no ordinary system with a free disturbance"
@@ -459,23 +514,31 @@ class LinearDescriptorSystem(_PointSystem):
         X = _space_in(self.state_space, V)
         X0 = X if self.initial is self.state_space else _space_in(self.initial, V)
         identity = V.shape[1] == self.n_x and np.array_equal(V, np.eye(self.n_x))
-        CV = self.C @ V
+        own_map = not isinstance(self.output_map, (_LinearOutput, _FeedthroughOutput)) and (
+            self.output_map is not identity_output
+        )
         keep_out = identity and not self._linear_out
+        extra = {}
+        if own_map:
+            # the user's H(x), read at x = V z
+            extra["output_map"] = self.output_map if identity else _ThroughBasis(self.output_map, V)
+            extra["output_space"] = self.output_space
         sys = LinearSystem(
             A=P @ self.A @ V,
             B=P @ self.B,
             state_space=X,
             input_space=self.input_space,
             E=P @ self.E if self.n_w else None,
-            C=None if keep_out else CV,
-            D=None if keep_out else self.D,
+            C=None if (keep_out or own_map) else self.C @ V,
+            D=None if (keep_out or own_map) else self.D,
             disturbance=self.disturbance,
             n_w=self.n_w,
-            output_space=self.output_space,
+            **({} if own_map else {"output_space": self.output_space}),
             initial=X0,
             time=self.time,
             measurement_noise=self.measurement_noise,
             name=self.name if name is None else name,
+            **extra,
             state_names=self.state_names if identity else (),
             input_names=self.input_names,
             disturbance_names=self.disturbance_names,
@@ -493,10 +556,10 @@ class LinearDescriptorSystem(_PointSystem):
         if self.M.shape[0] != self.M.shape[1]:
             return False
         n = self.n_x
-        rho = 1.0 + np.linalg.norm(self.A, 2) + np.linalg.norm(self.M, 2)
+        M, A = _unit(self.M), _unit(self.A)  # det(s aM - bA) vanishes identically iff det(sM - A)
         for k in range(n + 1):
-            s = rho * np.exp(2j * np.pi * (k + 0.37) / (n + 1))
-            P = s * self.M - self.A
+            s = 2.0 * np.exp(2j * np.pi * (k + 0.37) / (n + 1))
+            P = s * M - A
             sv = np.linalg.svd(P, compute_uv=False)
             if sv[-1] > self.rtol * max(1.0, sv[0]):
                 return True
@@ -504,8 +567,9 @@ class LinearDescriptorSystem(_PointSystem):
 
     def transfer_matrix(self, s) -> np.ndarray:
         """:math:`C (sM - A)^{-1} B + D` at the complex number ``s`` (regular pencils only,
-        and ``s`` not a root of :math:`\\det(sM - A)`; Megawati and van der Schaft 2018,
-        Thm. 4)."""
+        and ``s`` not a root of :math:`\\det(sM - A)`). Megawati and van der Schaft 2018,
+        Thm. 4, use :math:`C (sE - A)^{-1} B` (no :math:`D`); the term :math:`D` is ddma's
+        output equation."""
         if not self.is_regular():
             raise ValueError("the transfer matrix needs a regular pencil (is_regular)")
         P = complex(s) * self.M - self.A
