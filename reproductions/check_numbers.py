@@ -54,6 +54,8 @@ CHECKS = {
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
+    "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
+    "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
     "tac2017_reissig_patrol_compare": (

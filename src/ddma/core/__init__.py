@@ -24,6 +24,19 @@ one place in this package.
 from ._views import estimated_bounds_assumptions
 from .abstractions import Abstraction, ChainError, Method, compose
 from .automata import Acceptance, Automaton, Edge, read_hoa
+from .behaviours import (
+    AdmitResult,
+    HistoryAbstraction,
+    InclusionResult,
+    Signal,
+    SymbolOutput,
+    admits,
+    as_behaviour_inclusion,
+    behaviour_inclusion,
+    history_abstraction,
+    live_states,
+    signal_distance,
+)
 from .builders import (
     NoRecord,
     RecordSummary,
@@ -229,6 +242,17 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "AdmitResult",
+    "HistoryAbstraction",
+    "InclusionResult",
+    "Signal",
+    "SymbolOutput",
+    "admits",
+    "as_behaviour_inclusion",
+    "behaviour_inclusion",
+    "history_abstraction",
+    "live_states",
+    "signal_distance",
     "BIJECTIVE_KINDS",
     "CONE_KINDS",
     "FRAME_KINDS",

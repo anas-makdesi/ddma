@@ -1,0 +1,4 @@
+200 training runs and 200 fresh runs of 50 steps
+l = 1: 9 readings, 9 states, 27 windows of 2 readings; fresh runs admitted: 199/200
+l = 2: 9 readings, 36 states, 38 windows of 3 readings; fresh runs admitted: 190/200
+l = 3: 9 readings, 73 states, 54 windows of 4 readings; fresh runs admitted: 183/200
