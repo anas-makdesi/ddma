@@ -80,6 +80,7 @@ CHECKS = {
     "hscc2019_tira_full": (["reproductions/hscc2019_tira.py", "--full"], "full"),
     "automatica2007_girard": (["reproductions/automatica2007_girard.py"], "full"),
     "automatica2009_girard": (["reproductions/automatica2009_girard.py"], "full"),
+    "ijc2018_megawati": (["reproductions/ijc2018_megawati.py"], "quick"),
     "automatica2008_pola": (["reproductions/automatica2008_pola.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),

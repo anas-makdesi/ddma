@@ -162,6 +162,9 @@ class Scope:
       or ``"any"``.
     - ``needs``: capability protocols the system must offer (for example
       :class:`~ddma.core.PointDynamics`); checked with :func:`ddma.core.has`.
+    - ``equations``: ``"explicit"`` (the method reads the system as :math:`x^+ = f(x, u,
+      w)` or :math:`\\dot x = f(x, u, w)`, so a system given by implicit equations, such as
+      :class:`~ddma.core.LinearDescriptorSystem`, is refused) or ``"any"``.
     - ``frame``, ``order``: reserved for coordinate frames and order cones (requirement
       list of 11 Dec 2026). ``None``: the system's own coordinates; no order, or the
       standard orthant order. Not checked yet.
@@ -179,6 +182,7 @@ class Scope:
     measurement_noise: str = "none"
     outputs: str = "any"
     needs: tuple = ()
+    equations: str = "explicit"
     frame: Any = None
     order: Any = None
 
@@ -194,6 +198,8 @@ class Scope:
             raise ValueError("measurement_noise must be 'none' or 'any'")
         if self.outputs not in ("state", "any"):
             raise ValueError("outputs must be 'state' or 'any'")
+        if self.equations not in ("explicit", "any"):
+            raise ValueError("equations must be 'explicit' or 'any'")
 
     def check(self, system) -> str | None:
         """``None`` if the method covers ``system``, else why not (one sentence)."""
@@ -201,6 +207,11 @@ class Scope:
             return (
                 f"the method works on {_time_phrase(self.time)}, the system is "
                 f"{_time_words(system)}"
+            )
+        if self.equations == "explicit" and getattr(system, "implicit", False):
+            return (
+                "the system is given by implicit equations (M x+ = A x + B u + E w), "
+                "which the method does not read"
             )
         w = getattr(system, "disturbance", None)
         # a disturbance input without a stated disturbance is a disturbance of unknown size
@@ -243,6 +254,8 @@ class Scope:
             "no measurement noise" if self.measurement_noise == "none" else "any measurement noise"
         )
         parts.append("outputs = state" if self.outputs == "state" else "any outputs")
+        if self.equations == "any":
+            parts.append("implicit equations allowed")
         if self.needs:
             parts.append("needs " + ", ".join(getattr(c, "__name__", str(c)) for c in self.needs))
         return "; ".join(parts)
