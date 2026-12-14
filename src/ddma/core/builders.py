@@ -164,7 +164,8 @@ class Scope:
       :class:`~ddma.core.PointDynamics`); checked with :func:`ddma.core.has`.
     - ``equations``: ``"explicit"`` (the method reads the system as :math:`x^+ = f(x, u,
       w)` or :math:`\\dot x = f(x, u, w)`, so a system given by implicit equations, such as
-      :class:`~ddma.core.LinearDescriptorSystem`, is refused) or ``"any"``.
+      :class:`~ddma.core.LinearDescriptorSystem` or :class:`~ddma.core.SemiExplicitSystem`, is
+      refused) or ``"any"``.
     - ``frame``, ``order``: reserved for coordinate frames and order cones (requirement
       list of 11 Dec 2026). ``None``: the system's own coordinates; no order, or the
       standard orthant order. Not checked yet.
@@ -210,8 +211,8 @@ class Scope:
             )
         if self.equations == "explicit" and getattr(system, "implicit", False):
             return (
-                "the system is given by implicit equations (M x+ = A x + B u + E w), "
-                "which the method does not read"
+                "the system is given by implicit equations, which the method does not read "
+                "(give it the ordinary form of the system where one exists)"
             )
         w = getattr(system, "disturbance", None)
         # a disturbance input without a stated disturbance is a disturbance of unknown size
