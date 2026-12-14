@@ -239,7 +239,8 @@ automaton's condition (R-0062, new). The disjuncts keep a Rabin or parity condit
 so the controller still has positional strategies (the solver checks this on the Zielonka
 tree); a generalized Büchi automaton still needs translating first. Facts the abstraction
 contradicts are refused, and facts cannot be combined with `labels=` (tracking controllers,
-R-0058), because they transfer only through the cells.
+R-0058) or periodic grids, because they transfer only through cells that partition the
+domain (a finite system given without cells gets the result for its own runs only).
 
 *Example* (`tests/test_progress_omega.py`). A shuttle $x^+ = x + 0.3u + w$ on $[0, 10]$,
 $u \in \{-1, 1\}$, $|w| \le 0.05$, ten cells of width 1, must visit both ends again and
@@ -247,11 +248,14 @@ again ($\Box\Diamond(x \le 1) \wedge \Box\Diamond(x \ge 9)$, a two-state Büchi
 automaton). A step moves less than a cell, so every cell has a transition back to itself and
 the plain product game wins nowhere. With the two computed facts "$u = 1$ is not used for
 ever" ($h = -x$ drops by $0.25$) and "$u = -1$ is not used for ever" ($h = x$), it wins every
-cell, and concrete closed loops visit both ends at least ten times in 2,000 steps. On random
-systems with every pair enabled, the product game for "avoid $o$ until $t$" under facts wins
-exactly the set of the reach-avoid solver above, in 785 of 785 cases (12 in the tests): the
-game is exact for the facts read as fairness on the abstraction, so this supports the
-completeness conjecture of R-0061 (evidence, not a proof).
+cell, and concrete closed loops visit both ends at least ten times in 2,000 steps.
+
+*Relation with the reach-avoid solver.* The product game asks for infinite plays, so it
+contains the reach-avoid set of R-0061 only when every state has an enabled input (else a
+target state without inputs wins reach-avoid but loses the game). Under that hypothesis the
+game for "avoid $o$ until $t$" is exact for the infinite-play game with the facts read as
+fairness on the abstraction. On random systems with every pair enabled it wins exactly the
+reach-avoid set under the same facts, in all 312 cases of the tests (12 seeds plus 300 more): evidence for the completeness conjecture of R-0061, not a proof.
 
 ## Limits and next steps
 

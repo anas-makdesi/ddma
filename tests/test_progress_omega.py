@@ -114,9 +114,10 @@ def test_random_reach_under_facts_sound_and_contains_reach_avoid(seed):
     F t is the reach game): (i) the strategy for F t under facts passes the independent
     closed-loop check; (ii) the game for !o U t wins every state the reach-avoid solver of
     R-0061 wins (its strategy is a winning one in the game); (iii) without facts both are
-    the plain reach-avoid set. Observed: (ii) holds with equality here and on 773 further
-    random systems, which supports the completeness conjecture of R-0061 (evidence, not a
-    proof)."""
+    the plain reach-avoid set. Observed: (ii) holds with equality (here and in
+    test_random_reach_equals_game_many), which supports the completeness conjecture of
+    R-0061 (evidence, not a proof). Containment needs every state to have an enabled input:
+    the game asks for infinite plays."""
     rng = np.random.default_rng(seed)
     nq, npi = 25, 3
     succ = {}
@@ -150,6 +151,47 @@ def test_random_reach_under_facts_sound_and_contains_reach_avoid(seed):
         assert np.array_equal(r, won)  # observed (see the docstring)
 
 
+def test_random_reach_equals_game_many():
+    """The comparison of the test above on 300 more random systems of random sizes."""
+    for seed in range(1000, 1300):
+        rng = np.random.default_rng(seed)
+        nq, npi = int(rng.integers(10, 40)), int(rng.integers(1, 4))
+        succ = {
+            (q, p): sorted(
+                set(rng.integers(0, nq, int(rng.integers(1, 4))).tolist())
+                | ({q} if rng.random() < 0.5 else set())
+            )
+            for q in range(nq)
+            for p in range(npi)
+        }
+        T = explicit(succ, nq, npi)
+        target = rng.random(nq) < 0.15
+        avoid = ~target & (rng.random(nq) < 0.1)
+        facts = []
+        for _ in range(int(rng.integers(1, 5))):
+            s, v = rng.random(nq) < 0.5, rng.random(npi) < 0.6
+            if s.any() and v.any():
+                f = ProgressFact(s, v, "computed", True)
+                if not T.progress_set(f, np.zeros(nq, bool))[0].any():
+                    facts.append(f)
+        m = np.stack([target, avoid], 1)
+        g = product_game(T, read_hoa(UNTIL), CellLabels(("t", "o"), m, ~m), {}, progress=facts)
+        won = solve_emerson_lei(g.arena, g.acceptance).win0[: nq * 2].reshape(nq, 2)[:, 0]
+        r = T.reach_avoid(target, avoid, progress=facts).winning
+        assert np.array_equal(r, won), seed
+
+
+def test_dead_target_is_won_by_reach_but_not_by_the_game():
+    """The game asks for infinite plays: a target state without inputs wins reach-avoid but
+    not F t (why containment needs every state to have an enabled input)."""
+    T = explicit({(0, 0): [0, 1]}, 2, 1)
+    target = np.array([False, True])
+    f = fact({0}, {0}, 2, 1)
+    assert T.reach_avoid(target, progress=[f]).winning.all()
+    _, win, _ = _solve(T, target, EVENTUALLY, [f])
+    assert not win.any()
+
+
 def test_contradicted_fact_and_labels_are_refused():
     succ = {(0, 0): [0], (1, 0): [1], (1, 1): [0]}
     T = explicit(succ, 2, 2)
@@ -163,6 +205,10 @@ def test_contradicted_fact_and_labels_are_refused():
         )
     a = _shuttle()
     f = ProgressFact(np.ones(a.n_states, bool), np.ones(a.n_inputs, bool), "computed", True)
+    a.periodic = (0,)
+    with pytest.raises(ValueError, match="periodic"):
+        synthesize_omega(a, read_hoa(EVENTUALLY), {"t": Box([0.0], [1.0])}, progress=[f])
+    a.periodic = ()
     with pytest.raises(ValueError, match="tracking controller"):
         synthesize_omega(
             a,

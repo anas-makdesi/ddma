@@ -69,7 +69,10 @@ contradicts are refused (:meth:`ddma.core.FiniteTransitions.check_progress`), as
 the controller would win vacuously by staying in them. The extra disjuncts keep a Rabin or
 parity condition a Rabin condition, so positional strategies still exist for the controller
 (the solver checks this on the Zielonka tree); the transfer holds through the cells only,
-so ``labels=`` (tracking controllers, R-0058) is refused together with facts.
+so ``labels=`` (tracking controllers, R-0058) and periodic grids are refused together with
+facts. The transfer needs cells that partition the domain (every ddma grid), so that the
+cell the controller reads is a successor cell; for a finite system given without cells the
+facts are read on its runs and the result holds for the abstraction only.
 """
 
 from __future__ import annotations
@@ -177,8 +180,11 @@ def product_game(
     for j, f in enumerate(facts):
         T.check_progress(f, j)  # also checks the sizes
     base = max([automaton.n_sets - 1, *automaton.acceptance.sets()], default=-1) + 1
-    if base + len(facts) > 64:
-        raise ValueError("at most 64 acceptance sets and progress facts together")
+    if facts and len(automaton.acceptance.sets()) + len(facts) > 20:
+        raise ValueError(
+            "at most 20 acceptance sets and progress facts together (the Zielonka tree of "
+            "the condition is enumerated)"
+        )
     fact_colours = tuple(base + j for j in range(len(facts)))
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the abstraction {n_q}")
@@ -381,6 +387,11 @@ def synthesize_omega(
     from ..core.labels import label_cells
 
     progress = _facts(progress)
+    if progress and getattr(abst, "periodic", ()):
+        raise ValueError(
+            "progress facts on periodic grids: the cell of a state is read modulo the period, "
+            "so a concrete run is not a play of the cells as R-0062 needs"
+        )
     if progress and labels is not None:
         raise ValueError(
             "progress facts transfer only through the cells of a feedback refinement "
