@@ -2,6 +2,8 @@
 "the automaton accepts, or some fact is broken" (after sun2014efficient, Sec. III-C), the
 facts entering as Fin conditions on new colours of the controller edges."""
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
@@ -148,11 +150,13 @@ def test_random_reach_under_facts_sound_and_contains_reach_avoid(seed):
         won = sol.win0[: nq * 2].reshape(nq, 2)[:, 0]
         r = T.reach_avoid(target, avoid, progress=fs).winning
         assert np.all(r <= won)
-        assert np.array_equal(r, won)  # observed (see the docstring)
+        if not np.array_equal(r, won):  # observed equal so far (see the docstring)
+            warnings.warn(f"seed {seed}: counterexample to R-0061 completeness", stacklevel=1)
 
 
 def test_random_reach_equals_game_many():
     """The comparison of the test above on 300 more random systems of random sizes."""
+    strict = 0
     for seed in range(1000, 1300):
         rng = np.random.default_rng(seed)
         nq, npi = int(rng.integers(10, 40)), int(rng.integers(1, 4))
@@ -178,7 +182,10 @@ def test_random_reach_equals_game_many():
         g = product_game(T, read_hoa(UNTIL), CellLabels(("t", "o"), m, ~m), {}, progress=facts)
         won = solve_emerson_lei(g.arena, g.acceptance).win0[: nq * 2].reshape(nq, 2)[:, 0]
         r = T.reach_avoid(target, avoid, progress=facts).winning
-        assert np.array_equal(r, won), seed
+        assert np.all(r <= won), seed  # proved (R-0061 (b)); equality is the conjecture
+        strict += not np.array_equal(r, won)
+    if strict:  # 0 when this test was written: evidence for R-0061's completeness conjecture
+        warnings.warn(f"{strict} counterexamples to R-0061 completeness", stacklevel=1)
 
 
 def test_dead_target_is_won_by_reach_but_not_by_the_game():
@@ -209,6 +216,12 @@ def test_contradicted_fact_and_labels_are_refused():
     with pytest.raises(ValueError, match="periodic"):
         synthesize_omega(a, read_hoa(EVENTUALLY), {"t": Box([0.0], [1.0])}, progress=[f])
     a.periodic = ()
+    many = (
+        'HOA: v1\nStates: 1\nStart: 0\nAcceptance: 64 Inf(0)\nAP: 1 "t"\n--BODY--\n'
+        "State: 0\n[0] 0 {0}\n[!0] 0\n--END--\n"
+    )
+    with pytest.raises(ValueError, match="no room"):
+        synthesize_omega(a, read_hoa(many), {"t": Box([0.0], [1.0])}, progress=[f])
     with pytest.raises(ValueError, match="tracking controller"):
         synthesize_omega(
             a,

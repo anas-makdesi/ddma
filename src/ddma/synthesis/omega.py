@@ -177,15 +177,26 @@ def product_game(
     enabled = np.asarray(T.enabled_mask, bool)
     n_q, n_p = enabled.shape
     facts = _facts(progress)
-    for j, f in enumerate(facts):
-        T.check_progress(f, j)  # also checks the sizes
-    base = max([automaton.n_sets - 1, *automaton.acceptance.sets()], default=-1) + 1
+    if facts and getattr(abst, "periodic", ()):
+        raise ValueError(
+            "progress facts on periodic grids: the cell of a state is read modulo the period, "
+            "so a concrete run is not a play of the cells as R-0062 needs"
+        )
+    # fact colours come after every set an automaton edge may carry (colours are 64 bits)
+    first_fact_colour = max([automaton.n_sets - 1, *automaton.acceptance.sets()], default=-1) + 1
+    if facts and first_fact_colour + len(facts) > 64:
+        raise ValueError(
+            f"the automaton declares {automaton.n_sets} acceptance sets: no room for "
+            f"{len(facts)} progress-fact colours among 64"
+        )
     if facts and len(automaton.acceptance.sets()) + len(facts) > 20:
         raise ValueError(
             "at most 20 acceptance sets and progress facts together (the Zielonka tree of "
             "the condition is enumerated)"
         )
-    fact_colours = tuple(base + j for j in range(len(facts)))
+    for j, f in enumerate(facts):
+        T.check_progress(f, j, backend=backend)  # also checks the sizes
+    fact_colours = tuple(first_fact_colour + j for j in range(len(facts)))
     if labels is not None and labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the abstraction {n_q}")
     n_s = automaton.n_states
@@ -387,11 +398,6 @@ def synthesize_omega(
     from ..core.labels import label_cells
 
     progress = _facts(progress)
-    if progress and getattr(abst, "periodic", ()):
-        raise ValueError(
-            "progress facts on periodic grids: the cell of a state is read modulo the period, "
-            "so a concrete run is not a play of the cells as R-0062 needs"
-        )
     if progress and labels is not None:
         raise ValueError(
             "progress facts transfer only through the cells of a feedback refinement "
