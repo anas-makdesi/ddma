@@ -125,11 +125,14 @@ def is_system(obj: Any) -> bool:
 
 
 def _is_sampled(system) -> bool:
-    """True for a discrete-time system linked to the continuous-time system it samples
-    (its time domain records a :class:`~ddma.core.SampledFrom`)."""
+    """True for a discrete-time system linked to the continuous-time system whose flow it
+    samples (its time domain records a :class:`~ddma.core.SampledFrom` whose scheme is not
+    ``"approximation"``: an Euler step is a different map, not a sample of the flow)."""
+    link = getattr(getattr(system, "time", None), "sampled_from", None)
     return (
         is_discrete_time(system)
-        and getattr(getattr(system, "time", None), "sampled_from", None) is not None
+        and link is not None
+        and getattr(link, "scheme", None) != "approximation"
     )
 
 
@@ -147,8 +150,8 @@ class Scope:
 
     - ``time``: the time domains it works in (``"discrete"``, ``"continuous"``,
       ``"static"``, or ``"sampled"``: a discrete-time system linked to the
-      continuous-time system it samples, for methods whose theory is about the flow, such
-      as those that integrate the vector field between samples).
+      continuous-time system whose flow it samples, exactly or numerically, for methods
+      that read the continuous-time system itself; an Euler-step link does not count).
     - ``disturbance``: ``"none"`` (the method ignores disturbances, so a system with one is
       refused), ``"bounded"`` (it needs the disturbance's support set, or no disturbance)
       or ``"any"``.
@@ -201,7 +204,7 @@ class Scope:
             )
         w = getattr(system, "disturbance", None)
         # a disturbance input without a stated disturbance is a disturbance of unknown size
-        disturbed = w is not None or bool(int(getattr(system, "n_w", 0) or 0))
+        disturbed = w is not None or _has_disturbance_input(system)
         if disturbed and self.disturbance == "none":
             return "the system has a disturbance, which the method does not account for"
         if disturbed and self.disturbance == "bounded":
@@ -264,13 +267,22 @@ def _time_phrase(names) -> str:
     return " or ".join(_TIME_PHRASES[t] for t in names)
 
 
+def _has_disturbance_input(system) -> bool:
+    """True if the system has disturbance inputs that act on it (``n_w > 0``; for a linear
+    system, a nonzero ``E``)."""
+    if not int(getattr(system, "n_w", 0) or 0):
+        return False
+    E = getattr(system, "E", None)
+    return E is None or bool(np.any(np.asarray(E, float)))
+
+
 def _outputs_are_state(system, identity_output) -> bool:
     """True if the system's output is its state: the identity output map, or a linear
     output y = C x + D u with C the identity and D zero."""
     from .statespace import _FeedthroughOutput, _LinearOutput
 
     f = getattr(system, "output_map", identity_output)
-    if f is identity_output:
+    if f is None or f is identity_output:
         return True
     C = getattr(system, "C", None)
     if C is None or not isinstance(f, (_LinearOutput, _FeedthroughOutput)):

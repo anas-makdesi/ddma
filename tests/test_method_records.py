@@ -85,6 +85,8 @@ def test_scope_refuses_what_a_method_does_not_cover():
     lin = dict(A=np.eye(2), B=np.eye(2), state_space=Box([-1.0] * 2, [1.0] * 2),
                input_space=Box([-1.0] * 2, [1.0] * 2))  # fmt: skip
     assert Scope(outputs="state").check(LinearSystem(**lin, C=np.eye(2))) is None
+    zero_e = LinearSystem(**lin, E=np.zeros((2, 1)))  # a disturbance input that does not act
+    assert zero_e.n_w == 1 and Scope(disturbance="none").check(zero_e) is None
     assert "output" in Scope(outputs="state").check(LinearSystem(**lin, C=np.eye(2)[:1]))
     with pytest.raises(ValueError, match="does not account"):
         as_system(disturbed, scope=Scope(disturbance="none"))

@@ -127,8 +127,12 @@ def register(
         raise ValueError(f"task must be a non-empty name, got {task!r}")
     if access not in ACCESS:
         raise ValueError(f"unknown access {access!r}; known: {ACCESS}")
-    if scope is not None and not callable(getattr(scope, "check", None)):
-        raise TypeError(f"scope must be a ddma.core.Scope (with check(system)), got {scope!r}")
+    if scope is not None and not (
+        callable(getattr(scope, "check", None)) and callable(getattr(scope, "describe", None))
+    ):
+        raise TypeError(
+            f"scope must be a ddma.core.Scope (with check(system) and describe()), got {scope!r}"
+        )
 
     def deco(run):
         # built-ins first, so an entry given later can replace one; a built-in recipe module

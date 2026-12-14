@@ -127,6 +127,8 @@ def test_scope_sampled_time_and_description():
     assert "sampled continuous-time" in s.check(get("acc2d_l4dc").system)
     assert "continuous-time system" in Scope().check(ct.system)
     assert Scope().check(sampled) is None  # a sampled system is discrete-time
+    euler = sampled_entry(get("lorenz_tac")).system  # an Euler step: not a sample of the flow
+    assert "sampled continuous-time" in s.check(euler) and Scope().check(euler) is None
     d = Scope(time=("sampled", "static"), disturbance="none").describe()
     assert d.startswith("sampled continuous-time systems or static maps; no disturbance")
 
