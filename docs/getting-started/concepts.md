@@ -263,6 +263,18 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_c \preceq_{\mathcal{B}} T_a$ | behaviour inclusion, $\mathcal{B}^\omega(T_c) \subseteq \mathcal{B}^\omega(T_a)$; approximate: every behaviour of $T_c$ within $\varepsilon$ in $d$ of one of $T_a$ (relation kind `behaviour_inclusion`) | Tabuada 2009, Def. 4.1; Girard and Pappas 2007 (TAC), Def. 4.4; R-0059 |
 | $l$, $\mathcal{B}_l$ | memory length of a history abstraction (states are the last at most $l$ outputs) and the strongest $l$-complete approximation of a behaviour (`history_abstraction`) | Moor and Raisch 1999, Def. 9, Thm. 12 |
 
+### Costs
+
+| symbol | meaning | source | code today |
+|---|---|---|---|
+| $\ell(x, x^+, u) \ge 0$ | running cost of a transition, possibly $+\infty$ (an obstacle) | Reissig and Rungger 2019, Def. III.3 ($g$) | `CostProblem.running`, `FiniteCosts.running` |
+| $\ell_f(x) \ge 0$ | terminal cost, paid where the controller stops, possibly $+\infty$ ($\ell_f = 0$ on a target, $+\infty$ elsewhere) | Reissig and Rungger 2019, Def. III.3 ($G$) | `CostProblem.terminal`, `FiniteCosts.terminal` |
+| $J = \ell_f(x_T) + \sum_{k<T} \ell(x_k, x_{k+1}, u_k)$ | cost of a run stopped at step $T$ ($+\infty$ if it never stops) | Reissig and Rungger 2019, eq. (6) | `CostProblem.run_cost` |
+| $J_C(x)$, $J^*(x)$ | worst-case cost of the closed loop with controller $C$ from $x$; value function, the best $J_C$ over controllers | Reissig and Rungger 2019, eqs. (8), (9) ($L$, $V$) | `CostController.cost_bound`, `optimal_stopping(...).value` |
+
+The source's $g$, $G$, $V$ are renamed because $G(s)$ is a transfer matrix and $V$ a
+simulation function in this table.
+
 ### Stochastic systems (planned)
 
 | symbol | meaning | source |

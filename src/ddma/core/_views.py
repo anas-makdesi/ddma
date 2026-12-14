@@ -16,6 +16,7 @@ from .abstractions import Abstraction, Method, compose
 from .guarantees import (
     Assumption,
     Citation,
+    CostBound,
     Guarantee,
     ModelContainment,
     RelationHolds,
@@ -33,6 +34,7 @@ EMBED = "makdesi2026embeddings"
 TABUADA = "tabuada2009verification"
 SUN2014 = "sun2014efficient"
 BELTA = "belta2017formal"
+REISSIG2019 = "reissig2019symbolic"
 
 #: thesis locations of the five bounded-derivative approaches (as in ddma.comparison)
 BDM_SOURCES = {
@@ -581,6 +583,64 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         status=status,
         note=note,
         results=("R-0001", "R-0002") + results,
+    )
+
+
+def cost_controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
+    """:class:`CostBound` (upper) for a :class:`ddma.synthesis.optimal.CostController`,
+    depending on the guarantee of its abstraction's relation.
+
+    The cells and input cells give, for every :math:`x \\in X_q` and every :math:`u` in an
+    enabled input cell :math:`U_p`, successors in cells of :math:`\\Delta(q, p)` (the
+    argument of :func:`controller_guarantee`). With abstract costs that bound the concrete
+    ones over the cell, the input cell and the successor cell (`reissig2019symbolic`,
+    Prop. VI.2 (ii)-(iii), with the input cell in place of one input), the abstract value
+    bounds the closed-loop cost (`reissig2019symbolic`, Thm. V.6, VI.4: R-0067; the input
+    cells: R-0068, new). The controller stops within :math:`|Q|` steps: the successors of a
+    chosen input were settled earlier by Algorithm 1 (Thm. VII.3)."""
+    if getattr(ctrl.abstraction, "frame", None) is not None:
+        if model_guarantee_ is not None:
+            raise ValueError("a frame abstraction carries its own model guarantee")
+        chain = ctrl.abstraction.as_abstraction()
+        results = ("R-0067", "R-0068")
+    elif hasattr(ctrl.abstraction, "sim_map"):  # data-driven chain (thesis Thm. 3)
+        chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
+        results = ("R-0001", "R-0002", "R-0067", "R-0068")
+    else:  # a grid abstraction with its own feedback refinement relation
+        if model_guarantee_ is not None:
+            raise ValueError("this abstraction carries its own guarantee")
+        chain = ctrl.abstraction.as_abstraction()
+        points = type(getattr(ctrl.abstraction, "U", None)).__name__ == "FinitePointPartition"
+        results = ("R-0067",) if points else ("R-0067", "R-0068")
+    costs = ctrl.costs
+    origin = "" if costs is None else costs.origin
+    given = "given by the user" in origin
+    assumptions = (
+        Assumption(
+            "cost_bounds",
+            "abstract costs bound the concrete ones from above: l_f(q) >= sup l_f on X_q and "
+            "l(q, p, q') >= sup l(x, x+, u) over x in X_q, u in U_p, x+ in X_q' (Prop. VI.2)",
+            origin="given",
+            parameters={"origin": origin},
+            certified=not given,
+            source=Citation(REISSIG2019, "Prop. VI.2 (ii)-(iii)"),
+        ),
+    )
+    note = (
+        "static refinement through the cell q(x): any u in the chosen input cell, or stop; "
+        "valuated feedback refinement with the cells (and input cells: R-0068, new); upper bound "
+        "on the worst-case closed-loop cost by Thm. V.6 and VI.4 of reissig2019symbolic (R-0067)"
+    )
+    return Guarantee(
+        CostBound(ctrl.problem, "upper"),
+        assumptions=assumptions,
+        sources=(
+            Citation(REISSIG2019, "Def. V.3, Thm. V.6, Prop. VI.2, Thm. VI.4"),
+            Citation(REISSIG2019, "Algorithm 1, Thm. VII.3"),
+        ),
+        depends_on=chain.guarantees,
+        note=note,
+        results=results,
     )
 
 

@@ -49,6 +49,7 @@ __all__ = [
     "ClosedLoopSimulated",
     "ReachSetInclusion",
     "ValueBounds",
+    "CostBound",
     "ErrorBound",
     "PairInequality",
     "Guarantee",
@@ -83,6 +84,7 @@ NEW_RESULTS = frozenset(
         "R-0061",
         "R-0062",
         "R-0065",
+        "R-0068",
     }
 )  # fmt: skip
 
@@ -337,6 +339,28 @@ class ValueBounds:
     specification: str = ""
     horizon: int | None = None
     kind: str = field(default="value_bounds", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class CostBound:
+    """Every closed-loop run from a state :math:`x_0` of the domain stops, and its cost for
+    the problem ``problem`` (:class:`~ddma.core.CostProblem`: running cost plus terminal
+    cost at the stopping state, worst case over disturbances) is at most the bound the
+    result gives for :math:`x_0` (``side = "upper"``; `reissig2019symbolic`, Thm. V.6,
+    VI.4). ``side = "lower"`` is kept for bounds no controller can beat (Mazo and Tabuada
+    2011), not built yet."""
+
+    problem: str = ""
+    side: str = "upper"
+    kind: str = field(default="cost_bound", init=False)
+
+    def __post_init__(self):
+        if self.side not in ("upper", "lower"):
+            raise ValueError("side must be 'upper' or 'lower'")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

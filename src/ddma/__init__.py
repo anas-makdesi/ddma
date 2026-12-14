@@ -49,6 +49,7 @@ from .synthesis.controllers import (
     safety_horizon,
     simulate,
 )
+from .synthesis.optimal import CostController, cell_costs, optimal_control, quadratic_input_cost
 from .threads import blas_threads, get_num_threads, openmp_available, set_num_threads
 
 __version__ = "0.12.3"
@@ -89,6 +90,10 @@ __all__ = [
     "safety",
     "safety_horizon",
     "simulate",
+    "CostController",
+    "cell_costs",
+    "optimal_control",
+    "quadratic_input_cost",
     "TransitionData",
     "transitions_to_data",
 ]

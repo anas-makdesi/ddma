@@ -1,0 +1,152 @@
+"""Optimal control with proven cost bounds on finite abstractions (core change CR-5).
+
+:func:`cell_costs` turns a cost problem on cells into abstract costs that bound the concrete
+ones from above (`reissig2019symbolic`, Prop. VI.2 (ii)-(iii)), :func:`optimal_control`
+solves it with the source's Algorithm 1 (:func:`ddma.core.optimal_stopping`), and the
+resulting :class:`CostController` applies the chosen input cell of the cell of the state,
+or stops. Its ``value`` at the cell of :math:`x_0` bounds the cost of every closed-loop run
+from :math:`x_0` (`reissig2019symbolic`, Thm. V.6 and VI.4, theory register R-0067), with
+ddma's input cells: any point of the chosen input cell may be applied, so the running cost
+must be bounded over the input cell too (R-0068, new).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+import numpy as np
+
+from ..core.costs import CostResult, FiniteCosts, optimal_stopping
+from .controllers import Controller, _cells_of, _finite
+
+__all__ = [
+    "CostController",
+    "cell_costs",
+    "optimal_control",
+    "quadratic_input_cost",
+]
+
+
+def quadratic_input_cost(weights) -> Callable[[np.ndarray, np.ndarray], np.ndarray]:
+    """Input cost :math:`\\sum_i r_i u_i^2` (:math:`r_i \\ge 0`) as a bound over input
+    cells: ``bound(lo, hi)`` gives, for boxes of inputs (k, m), the largest value over each
+    box, :math:`\\sum_i r_i \\max(lo_i^2, hi_i^2)` (exact: each term is largest at an end of
+    its interval [elementary]). The pendulum of `reissig2019symbolic`, Sec. VIII-B, has
+    running cost :math:`u^2`, so ``weights = [1]``."""
+    r = np.asarray(weights, float).reshape(-1)
+    if (r < 0).any():
+        raise ValueError("weights must be non-negative")
+
+    def bound(lo, hi):
+        lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)
+        return np.maximum(lo**2, hi**2) @ r
+
+    return bound
+
+
+def cell_costs(
+    abs_,
+    target,
+    avoid=None,
+    step: float = 0.0,
+    input_cost: Optional[Callable] = None,
+    running: Optional[np.ndarray] = None,
+) -> FiniteCosts:
+    """Abstract costs on the cells of ``abs_`` (any abstraction with ``n_states`` and
+    ``n_inputs``; ``input_cost`` needs input cells ``abs_.U``) that bound the concrete costs
+    from above, for "reach the target, avoid the obstacles" problems.
+
+    ``target``: mask of the cells inside the target set (terminal cost 0 there, ``inf``
+    elsewhere: :math:`\\ell_f(q) \\ge \\sup_{x \\in X_q} \\ell_f(x)` holds exactly when the
+    cell lies inside the target). ``avoid``: mask of the cells that meet an obstacle (running cost
+    ``inf`` from them). Running cost per transition: ``step`` (a constant, e.g. the sampling
+    period for time to target) plus ``input_cost(lo, hi)``, a bound of the input cost over
+    each input cell (e.g. :func:`quadratic_input_cost`), plus ``running`` (an (|Q|, |P|)
+    array of bounds the user vouches for: the guarantee records them as given).
+    """
+    n, n_p = abs_.n_states, abs_.n_inputs
+    target = np.asarray(target, bool).reshape(-1)
+    avoid = np.zeros(n, bool) if avoid is None else np.asarray(avoid, bool).reshape(-1)
+    if target.size != n or avoid.size != n:
+        raise ValueError("target and avoid must have one entry per state cell")
+    step = float(step)
+    if not step >= 0:
+        raise ValueError("step must be >= 0")
+    g = np.full((n, n_p), step)
+    parts = [f"{step} per step"] if step else []
+    if input_cost is not None:
+        lo, hi = abs_.U.cell_boxes(np.arange(n_p))
+        c = np.asarray(input_cost(lo, hi), float).reshape(-1)
+        if c.size != n_p or np.isnan(c).any() or (c < 0).any():
+            raise ValueError("input_cost must give one bound in [0, inf] per input cell")
+        g = g + c[None, :]
+        parts.append("input cost bounded over each input cell")
+    if running is not None:
+        r = np.asarray(running, float)
+        if r.shape != (n, n_p):
+            raise ValueError("running must be (n_states, n_inputs)")
+        g = g + r
+        parts.append("running-cost bounds given by the user")
+    g[avoid] = np.inf
+    G = np.where(target & ~avoid, 0.0, np.inf)
+    origin = "target cells, avoid cells" + (", " + ", ".join(parts) if parts else "")
+    return FiniteCosts(G, g, origin=origin)
+
+
+@dataclass
+class CostController(Controller):
+    """Controller of :func:`optimal_control`: at the cell :math:`q` of the state it applies
+    the input cell ``policy[q]`` (any point of it), or stops where ``stop[q]``.
+
+    ``domain``: cells with a finite value. ``value``: the abstract value, an upper bound on
+    the cost of every closed-loop run from any state of the cell (:meth:`cost_bound`).
+    ``allowed`` holds one input per moving cell and none at stopping cells, so
+    :func:`ddma.simulate` ends a run where the controller stops.
+    """
+
+    stop: Optional[np.ndarray] = None
+    policy: Optional[np.ndarray] = None
+    costs: Optional[FiniteCosts] = None
+    problem: str = "cost"
+
+    def cost_bound(self, x) -> np.ndarray:
+        """Per row of ``x``, the proven upper bound on the closed-loop cost from it
+        (``inf`` outside the domain or the grid)."""
+        q = _cells_of(self.abstraction, x)
+        out = np.full(q.size, np.inf)
+        ok = q >= 0
+        out[ok] = self.value[q[ok]]
+        return out
+
+    def stops_at(self, x) -> bool:
+        """Whether the controller stops at the state ``x``."""
+        q = int(_cells_of(self.abstraction, x)[0])
+        return bool(q >= 0 and self.stop[q])
+
+    @property
+    def guarantee(self):
+        """:class:`ddma.core.CostBound` (upper) for this controller, depending on the
+        guarantee of the abstraction's relation (R-0067, R-0068)."""
+        from ..core._views import cost_controller_guarantee
+
+        self._concrete("guarantee")
+        return cost_controller_guarantee(self)
+
+
+def optimal_control(abs_, costs: FiniteCosts, problem: str = "cost") -> CostController:
+    """Optimal controller and value of the cost problem ``costs`` on the abstraction
+    ``abs_`` (`reissig2019symbolic`, Algorithm 1, Thm. VII.3: :func:`ddma.core.optimal_stopping`).
+    ``problem``: the name the guarantee gives the problem."""
+    T = _finite(abs_)
+    res: CostResult = optimal_stopping(T, costs)
+    return CostController(
+        abs_,
+        res.allowed(T.n_inputs),
+        res.finite,
+        res.value,
+        stop=res.stop,
+        policy=res.policy,
+        costs=costs,
+        problem=problem,
+    )
