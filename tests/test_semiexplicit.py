@@ -332,8 +332,10 @@ def test_higher_index_is_refused():
     )
     with pytest.raises(NotIndexOneError):
         scalar.solve([1.0], [0.0])  # g = 0 for every xi: xi not fixed
-    with pytest.raises(ValueError, match="no solution"):
+    with pytest.raises(NotIndexOneError):  # g does not depend on xi at all
         scalar.solve([0.5], [0.0])
+    assert not scalar.is_consistent([0.5], [0.0])
+    assert not scalar.index_one_at([0.5], [0.0])
 
 
 def test_constructor_checks_and_to_dict():
@@ -355,3 +357,55 @@ def test_constructor_checks_and_to_dict():
         )
     d = diode().to_dict()
     assert d["implicit"] is True and d["n_xi"] == 1 and d["algebraic_space"]["hi"] == [1.0]
+
+
+# ---------------------------------------------------------------- solver robustness (review)
+def quad_g(x, xi, u, w):
+    return xi**2 - x - 1.0
+
+
+def two_roots_g(x, xi, u, w):
+    return (xi - 0.3) * (xi - 0.7) - x
+
+
+def log_g(x, xi, u, w):
+    return np.log(xi) - x
+
+
+def _scalar(g, xi_space):
+    return SemiExplicitSystem(
+        dynamics=lambda x, xi, u, w: x,
+        constraint=g,
+        state_space=Box([-20], [20]),
+        input_space=Box([-1], [1]),
+        algebraic_space=xi_space,
+    )
+
+
+def test_singular_start_is_not_reported_as_higher_index():
+    sys = _scalar(quad_g, Box([0.0], [np.inf]))  # dg/dxi = 0 at the start xi = 0
+    np.testing.assert_allclose(sys.solve([0.5], [0.0]), [np.sqrt(1.5)], rtol=1e-10)
+    assert sys.index_one_at([0.5], [0.0])
+
+
+def test_roots_without_a_sign_change_are_found():
+    sys = _scalar(two_roots_g, Box([0.0], [1.0]))  # g(0) = g(1) > 0, roots 0.3 and 0.7
+    xi = sys.solve([0.0], [0.0])
+    assert min(abs(xi[0] - 0.3), abs(xi[0] - 0.7)) < 1e-9
+    assert sys.is_consistent([0.0], [0.0])
+    assert abs(sys.solve([0.0], [0.0], guess=[0.75])[0] - 0.7) < 1e-9
+
+
+def test_finite_differences_stay_inside_the_algebraic_space():
+    sys = _scalar(log_g, Box([1e-12], [10.0]))  # log undefined below 0
+    # accuracy is ftol (1 + |xi|) in absolute terms
+    np.testing.assert_allclose(sys.solve([-15.0], [0.0]), [np.exp(-15.0)], rtol=0, atol=1e-10)
+
+
+def test_steep_constraint_at_the_box_end_is_index_one():
+    sys = diode(xi_space=Box([-10.0], [1.5]))  # g is about -1e16 at v_D = 1.5
+    np.testing.assert_allclose(
+        sys.rhs([1.0], [3.0]) * C_F,
+        closed_form_current(np.array([1.0]), np.array([3.0])),
+        rtol=1e-7,
+    )

@@ -210,8 +210,9 @@ C\, \dot v = i(v_D), \qquad 0 = u - v - v_D - R\, i(v_D), \qquad
 i(v_D) = I_s\big(e^{v_D / V_T} - 1\big).
 $$
 
-For each $v$ and $u$ there is exactly one $v_D$, because the right side strictly decreases in
-$v_D$, but no formula in elementary functions (the Lambert $W$ function gives one, which the
+For each $v$ and $u$ there is exactly one $v_D \in \mathbb{R}$, because the right side strictly
+decreases in $v_D$ from $+\infty$ to $-\infty$ (for the tests' $\Xi = [-10, 1]$ the root lies
+inside), but no formula in elementary functions (the Lambert $W$ function gives one, which the
 tests use to check ddma's solver). With $C = 1\,\mu\mathrm{F}$, $R = 100\,\Omega$,
 $V_T = 25\,\mathrm{mV}$, $I_s = 1\,\mathrm{pA}$, the tests also learn a data-driven monotone
 abstraction of the sampled circuit (with a load resistor) and synthesise a controller that
@@ -219,12 +220,15 @@ keeps $v \le 4\,\mathrm{V}$ (`tests/test_semiexplicit.py`). The circuit is ddma'
 
 ### Index 1
 
-The differentiation index counts how often the equations must be differentiated to fix
-$\dot x$ as a function of the state (Kunkel and Mehrmann 2006, Sec. 1.2,
-`kunkel2006differential`). Their Example 1.3.1 is a circuit of index one, solved for its
+The differentiation index counts how often the equations must be differentiated to fix the
+derivatives of all unknowns, here $\dot x$ and $\dot \xi$, as functions of the unknowns and time
+(Kunkel and Mehrmann 2006, Sec. 1.2, `kunkel2006differential`, where $x$ denotes all
+unknowns). In the semi-explicit form with $\partial g / \partial \xi$ invertible, one
+differentiation of $0 = g$ gives $\dot \xi$: index 1. Their Example 1.3.1 is a circuit of index one, solved for its
 algebraic variables to leave an ordinary differential equation. ddma works where
 $\partial g / \partial \xi$ is invertible. There the implicit function theorem gives
-$\xi = h(x, u, w)$ near each solution, and the system is the ordinary one
+$\xi = h(x, u, w)$ near each solution (locally; globally where the solution is unique, see
+below), and the system is the ordinary one
 $x^+ = f(x, h(x, u, w), u, w)$ (or $\dot x = \dots$) [elementary]. Anas decided on
 14 Dec 2026 to handle index 1 only for now. Where the solver meets a singular
 $\partial g / \partial \xi$ it raises `NotIndexOneError`. A higher-index form can be added next
@@ -239,27 +243,37 @@ This is a numerical solution, not a proof. Two facts need separate care:
   interval bounds on $\partial g / \partial \xi$ (claim below).
 - **At least one solution** in $\Xi$ for every $(x, u, w)$ is not proved by ddma. `solve`
   raises where it finds none, and `is_consistent(x, u, w)` reports this point by point. In
-  continuous time, $\xi(t) = h(x(t), u(t), w(t))$ jumps when the input jumps; only $x$ needs
-  to be continuous. This differs from the linear record above, where all variables are part
-  of $x$ and must be continuous (the reason Example 1 has an empty consistent subspace).
+  continuous time, $\xi(t) = h(x(t), u(t), w(t))$ jumps when the input or the disturbance
+  jumps; only $x$ needs to be continuous (ddma's solution notion, below). This differs from the
+  linear record above, where every variable, including those without a derivative, is part of
+  the state: its initial value is fixed before the input is known, and it must be continuous.
+  That is why Example 1 has an empty consistent subspace. Written here with $x = x_1$,
+  $\xi = x_2$ and $g = \xi + u$, system 1 of Example 1 is index 1 and consistent for every
+  $(x, u)$.
 
 **Claim** [elementary]. Let $\Xi$ be convex and $g$ continuously differentiable in $\xi$.
 Let $J_{lo} \le \partial g / \partial \xi \le J_{hi}$ entrywise on
 $X \times \Xi \times U \times W$, with midpoint $J_c$ and radius $\Delta = (J_{hi} - J_{lo})/2$.
-If $J_c$ is invertible and $\| |J_c^{-1}| \Delta \|_\infty < 1$, then every matrix $J$ with
-$J_{lo} \le J \le J_{hi}$ is invertible. Hence $\partial g / \partial \xi$ is invertible on the
-whole region, and for each $(x, u, w)$ at most one $\xi \in \Xi$ solves $0 = g$.
+If some matrix $P$ satisfies $\|I - P J_c\|_\infty + \| |P| \Delta \|_\infty < 1$ (for
+$P = J_c^{-1}$ this is the classical condition $\| |J_c^{-1}| \Delta \|_\infty < 1$), then every
+matrix $J$ with $J_{lo} \le J \le J_{hi}$ is invertible. Hence $\partial g / \partial \xi$ is
+invertible at every point of the region, and for each $(x, u, w) \in X \times U \times W$ at
+most one $\xi \in \Xi$ solves $0 = g$.
 
-*Proof.* Write $J = J_c + D$ with $|D| \le \Delta$ entrywise, so $J = J_c (I + K)$ with
-$K = J_c^{-1} D$. Entrywise $|K| \le |J_c^{-1}| |D| \le |J_c^{-1}| \Delta$. The norm
+*Proof.* Write $J = J_c + D$ with $|D| \le \Delta$ entrywise, so $P J = I - K$ with
+$K = (I - P J_c) - P D$. Entrywise $|P D| \le |P| |D| \le |P| \Delta$. The norm
 $\|\cdot\|_\infty$ (largest absolute row sum) only grows when every entry grows in absolute
-value, so $\|K\|_\infty \le \| |J_c^{-1}| \Delta \|_\infty < 1$. Then $I + K$ is invertible
-(Neumann series), and so is $J$. Now let $\xi_1, \xi_2 \in \Xi$ both solve $0 = g$ for the
+value, so $\|K\|_\infty \le \|I - P J_c\|_\infty + \| |P| \Delta \|_\infty < 1$. Then $I - K$
+is invertible (Neumann series), so $P J$ is, and so is $J$. Now let $\xi_1, \xi_2 \in \Xi$ both solve $0 = g$ for the
 same $(x, u, w)$. The segment between them lies in $\Xi$, so
 $0 = g(\xi_1) - g(\xi_2) = \bar J (\xi_1 - \xi_2)$ with
 $\bar J = \int_0^1 \partial g / \partial \xi\,(\xi_2 + t(\xi_1 - \xi_2))\, dt$. Each entry of
 $\bar J$ is an average of values in $[J_{lo}, J_{hi}]$, so $\bar J$ is in the interval and is
 invertible. Hence $\xi_1 = \xi_2$. ∎
+
+The code takes $P$ as the computed inverse of $J_c$, so the error of that inverse is part of
+the test; the two norms themselves are summed in floating point, with a margin of $10^{-9}$
+below 1 (a proof up to the rounding of these sums).
 
 For the diode, $\partial g / \partial v_D = -1 - (R I_s / V_T) e^{v_D / V_T}$ is negative on any
 bounded $\Xi$, so the test passes; for one algebraic variable it passes exactly when the
@@ -271,10 +285,30 @@ interval of $\partial g / \partial \xi$ does not contain 0.
 {class}`~ddma.core.ContinuousTimeSystem` in $x$. Every method of ddma that covers ordinary
 systems runs on it; the implicit record itself is refused by methods whose scope says
 `equations="explicit"` (the default). Where the solution in $\Xi$ is unique, the runs of the two
-systems are the same state sequences, with $\xi_k = h(x_k, u_k, w_k)$, and their outputs
-agree (the output map reads $x$ only). So any relation or guarantee that ddma proves for the
-ordinary system holds for the implicit one with $\xi$ hidden [elementary]. A relation that
-also speaks about $\xi$, such as a limit on the diode current, is not covered yet (see below).
+systems are related as follows [new, elementary]. In continuous time ddma takes as a solution
+of the implicit system an absolutely continuous $x$ with a $\xi$ that may jump, both
+equations holding almost everywhere (ddma's choice; it is not the solution notion of
+Megawati and van der Schaft used for the linear record).
+
+- Suppose that for every $(x, u, w) \in X \times U \times W$ **exactly one** $\xi \in \Xi$ solves
+  $0 = g$: uniqueness from `unique_algebraic_solution`, existence assumed (ddma does not prove
+  it). Then $h$ is a function on the whole region, the runs of the two systems are the same
+  state sequences with $\xi_k = h(x_k, u_k, w_k)$ (in continuous time
+  $\xi(t) = h(x(t), u(t), w(t))$), and their outputs agree (the output map reads $x$ only).
+  So any relation or guarantee that ddma proves for the ordinary system holds for the
+  implicit one with $\xi$ hidden. In continuous time the reduced vector field must also be
+  regular enough for its solutions to exist; with $\Xi$ compact and $g$ continuous, a unique
+  solution makes $h$ continuous (its graph is closed in a compact set).
+- With **uniqueness only**, the same holds for the runs that stay where a solution exists; a
+  guarantee that assumes the ordinary system is defined on all of $X \times U \times W$ does
+  not transfer where it is not.
+- **Without uniqueness**, the ordinary system follows the root the solver picks and covers only
+  some runs of the implicit one, so guarantees about all runs (safety, abstraction relations)
+  do not transfer.
+
+The ordinary system evaluates $h$ numerically (to the tolerance `ftol`), so its guarantees
+hold for the implicit system up to that error. A relation that also speaks about $\xi$, such
+as a limit on the diode current, is not covered yet (see below).
 
 ## Not yet covered
 

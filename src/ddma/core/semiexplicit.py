@@ -14,16 +14,17 @@ with state :math:`x \\in X`, **algebraic variables** :math:`\\xi \\in \\Xi \\sub
 disturbance :math:`w`. :math:`g` has :math:`n_\\xi` components. In a circuit, :math:`x` holds
 capacitor voltages and coil currents, :math:`\\xi` the other branch currents and voltages, and
 :math:`g` Kirchhoff's laws and the device laws (a diode's current against its voltage). This
-is the semi-explicit form treated by Althoff and Krogh 2014 (``althoff2014reachability``;
-a related paper of the same group, Althoff, Cvetkovic and Ilic, writes
-:math:`\\dot x = f(x, y, u)`, :math:`0 = g(x, y, u)` with :math:`y` the algebraic variables).
+is the semi-explicit form treated by Althoff and Krogh 2014 (``althoff2014reachability``).
 ddma keeps :math:`y` for outputs and :math:`z = (x, u)` for regressors, so it writes
 :math:`\\xi`.
 
 **Index 1.** Althoff and Krogh 2014 treat semi-explicit systems of index 1 (their abstract;
 the section structure of the paper was not re-read for ddma). The differentiation index
-counts how often the equations must be differentiated to fix :math:`\\dot x` as a function of
-the state (Kunkel and Mehrmann 2006, Sec. 1.2, ``kunkel2006differential``; their Example 1.3.1
+counts how often the equations must be differentiated to fix the derivatives of all unknowns,
+here :math:`\\dot x` and :math:`\\dot \\xi` (Kunkel and Mehrmann 2006, Sec. 1.2,
+``kunkel2006differential``, where :math:`x` denotes all unknowns); with
+:math:`\\partial g / \\partial \\xi` invertible, one differentiation of :math:`0 = g` gives
+:math:`\\dot \\xi`, so the index is 1 (their Example 1.3.1
 is a circuit of index one, solved for the algebraic variables to leave an ordinary differential
 equation). ddma works where :math:`\\partial g / \\partial \\xi` is invertible: there
 :math:`0 = g` fixes :math:`\\xi = h(x, u, w)` near each solution (implicit function theorem),
@@ -38,10 +39,12 @@ What the record offers:
 * :meth:`~SemiExplicitSystem.solve` (:math:`\\xi = h(x, u, w)` by Newton's method inside
   :math:`\\Xi`, on rows), :meth:`~SemiExplicitSystem.is_consistent`,
   :meth:`~SemiExplicitSystem.index_one_at` (a numerical check at points, not a proof);
-* :func:`unique_algebraic_solution`: a **proof** that :math:`0 = g` has at most one solution
-  :math:`\\xi \\in \\Xi` for every :math:`(x, u, w)`, and that :math:`\\partial g / \\partial \\xi`
-  is invertible everywhere, from interval bounds on :math:`\\partial g / \\partial \\xi`
-  [elementary, proof on the guide page *Implicit equations*];
+* :func:`unique_algebraic_solution`: a proof (up to the rounding of two sums) that
+  :math:`0 = g` has at most one solution :math:`\\xi \\in \\Xi` for every
+  :math:`(x, u, w) \\in X \\times U \\times W`, and that :math:`\\partial g / \\partial \\xi`
+  is invertible on the whole region, from interval bounds on
+  :math:`\\partial g / \\partial \\xi` [elementary, proof on the guide page *Implicit
+  equations*];
 * :meth:`~SemiExplicitSystem.step` / :meth:`~SemiExplicitSystem.simulate` (discrete time),
   :meth:`~SemiExplicitSystem.rhs` and :meth:`~SemiExplicitSystem.discretize` (continuous
   time);
@@ -76,7 +79,10 @@ from .statespace import (
 )
 from .timedomain import ContinuousTime, DiscreteTime
 
-__all__ = ["SemiExplicitSystem", "unique_algebraic_solution"]
+__all__ = ["NotIndexOneError", "SemiExplicitSystem", "unique_algebraic_solution"]
+
+#: condition number of dg/dxi above which ddma calls it singular (not index 1 there)
+COND_MAX = 1e13
 
 
 class NotIndexOneError(ValueError):
@@ -88,24 +94,28 @@ class NotIndexOneError(ValueError):
 def unique_algebraic_solution(J_lo, J_hi) -> bool:
     """True when interval bounds on :math:`\\partial g / \\partial \\xi` prove that
     :math:`0 = g(x, \\xi, u, w)` has at most one solution :math:`\\xi` in a convex
-    :math:`\\Xi` for every :math:`(x, u, w)`, and that :math:`\\partial g / \\partial \\xi` is
-    invertible on the whole region (index 1 everywhere).
+    :math:`\\Xi` for every :math:`(x, u, w) \\in X \\times U \\times W`, and that
+    :math:`\\partial g / \\partial \\xi` is invertible at every point of the region.
 
     ``J_lo`` and ``J_hi`` (:math:`n_\\xi \\times n_\\xi`) must bound every entry of
     :math:`\\partial g / \\partial \\xi` at every point of :math:`X \\times \\Xi \\times U
     \\times W` (with :math:`g` continuously differentiable in :math:`\\xi`). With midpoint
-    :math:`J_c` and radius :math:`\\Delta`, the test is
+    :math:`J_c`, radius :math:`\\Delta` and any matrix :math:`P` (a computed inverse of
+    :math:`J_c`), the test is
 
     .. math::
 
-        J_c \\text{ invertible and } \\big\\| |J_c^{-1}| \\, \\Delta \\big\\|_\\infty < 1,
+        \\| I - P J_c \\|_\\infty + \\big\\| |P| \\, \\Delta \\big\\|_\\infty < 1,
 
-    which makes every matrix of the interval :math:`[J_{lo}, J_{hi}]` invertible; two
-    solutions :math:`\\xi_1, \\xi_2` would give :math:`\\bar J (\\xi_1 - \\xi_2) = 0` with
+    which makes every matrix of the interval :math:`[J_{lo}, J_{hi}]` invertible whatever the
+    error of :math:`P`; with :math:`P = J_c^{-1}` exactly it is the classical sufficient
+    condition :math:`\\| |J_c^{-1}| \\Delta \\|_\\infty < 1` for a regular interval matrix.
+    Two solutions :math:`\\xi_1, \\xi_2` would give :math:`\\bar J (\\xi_1 - \\xi_2) = 0` with
     :math:`\\bar J` the mean of :math:`\\partial g / \\partial \\xi` on the segment, a matrix of
     the interval [elementary; proof on the guide page *Implicit equations*]. False means "not
-    proved", not "two solutions". Exact arithmetic is not used: a margin of
-    :math:`10^{-12}` is kept below 1.
+    proved", not "two solutions". The two norms are computed in floating point with a margin
+    of :math:`10^{-9}` below 1 (a proof up to the rounding of these sums, not exact
+    arithmetic).
     """
     lo = np.atleast_2d(np.asarray(J_lo, float))
     hi = np.atleast_2d(np.asarray(J_hi, float))
@@ -120,7 +130,9 @@ def unique_algebraic_solution(J_lo, J_hi) -> bool:
         return False
     if not np.all(np.isfinite(P)):
         return False
-    return bool(np.max(np.sum(np.abs(P) @ D, axis=1)) < 1.0 - 1e-12)
+    R = np.eye(Jc.shape[0]) - P @ Jc
+    bound = np.max(np.sum(np.abs(R), axis=1)) + np.max(np.sum(np.abs(P) @ D, axis=1))
+    return bool(bound < 1.0 - 1e-9)
 
 
 class _Reduced:
@@ -255,53 +267,111 @@ class SemiExplicitSystem(_PointSystem):
                     f"constraint_jacobian must return shape {(k, m, m)}, got {J.shape}"
                 )
             return J
+        # differences that stay inside Xi (one-sided next to a bound), so g is only
+        # evaluated where it is defined
+        lo, hi = self._bounds()
         J = np.empty((k, m, m))
         h = 1e-6 * np.maximum(1.0, np.abs(Xi))
         for j in range(m):
-            e = np.zeros_like(Xi)
-            e[:, j] = h[:, j]
-            J[:, :, j] = (self._g(X, Xi + e, U, W) - self._g(X, Xi - e, U, W)) / (
-                2 * h[:, j : j + 1]
-            )
+            up = np.minimum(Xi[:, j] + h[:, j], hi[j])
+            down = np.maximum(Xi[:, j] - h[:, j], lo[j])
+            width = up - down
+            width = np.where(width > 0, width, 1.0)
+            A, B = Xi.copy(), Xi.copy()
+            A[:, j], B[:, j] = up, down
+            J[:, :, j] = (self._g(X, A, U, W) - self._g(X, B, U, W)) / width[:, None]
         return J
 
     # ------------------------------------------------------------------ solving
-    def _start(self, k: int) -> np.ndarray:
-        lo, hi = (
+    def _bounds(self):
+        return (
             np.asarray(self.algebraic_space.lo, float),
             np.asarray(self.algebraic_space.hi, float),
         )
+
+    def _start(self, k: int) -> np.ndarray:
+        lo, hi = self._bounds()
         finite = np.isfinite(lo) & np.isfinite(hi)
         mid = np.zeros_like(lo)
         mid[finite] = (lo[finite] + hi[finite]) / 2.0
         mid = np.clip(mid, lo, hi)
         return np.tile(mid, (k, 1))
 
+    def _accept(self, X, Xi, U, W, G):
+        """(ok, singular) at final points: singular where the Jacobian is (condition number
+        above :data:`COND_MAX` or not finite); ok where Newton's estimate of the distance to
+        the solution, |J^{-1} g|, is at most ftol (1 + |xi|)."""
+        k = X.shape[0]
+        ok, singular = np.zeros(k, bool), np.zeros(k, bool)
+        if k == 0:
+            return ok, singular
+        J = self._jac(X, Xi, U, W)
+        with np.errstate(all="ignore"):
+            cond = np.linalg.cond(J)
+        singular = ~np.isfinite(cond) | (cond > COND_MAX)
+        fine = np.flatnonzero(~singular)
+        if fine.size:
+            d = np.linalg.solve(J[fine], G[fine][:, :, None])[:, :, 0]
+            dist = np.max(np.abs(d), axis=1)
+            ok[fine] = dist <= self.ftol * (1.0 + np.max(np.abs(Xi[fine]), axis=1))
+        return ok, singular
+
     def _solve_rows(self, X, U, W, guess=None):
-        """(xi rows, ok mask, singular mask) by Newton's method inside Xi: bracketed
-        Newton-bisection for one finite-bounded algebraic variable, projected damped Newton
-        otherwise."""
+        """(xi rows, ok mask, singular mask). One finite-bounded algebraic variable: a
+        Newton step kept inside a sign-change bracket (bisection otherwise) where g changes
+        sign over Xi; projected damped Newton everywhere else. Singularity is judged at the
+        final point only."""
         k, m = X.shape[0], self.n_xi
-        lo = np.asarray(self.algebraic_space.lo, float)
-        hi = np.asarray(self.algebraic_space.hi, float)
+        lo, hi = self._bounds()
         Xi = self._start(k) if guess is None else np.clip(self._xi_rows(guess, k), lo, hi)
+        ok, singular = np.zeros(k, bool), np.zeros(k, bool)
+        rest = np.arange(k)
         if m == 1 and np.isfinite(lo[0]) and np.isfinite(hi[0]):
-            return self._solve_scalar(X, U, W, Xi[:, 0], lo[0], hi[0])
+            br = self._bracketed(X, U, W, lo[0], hi[0])
+            b = np.flatnonzero(br)
+            if b.size:
+                Xi[b], ok[b], singular[b] = self._solve_scalar(
+                    X[b], U[b], W[b], Xi[b, 0], lo[0], hi[0]
+                )
+            rest = np.flatnonzero(~br)
+        if rest.size:
+            Xi[rest], ok[rest], singular[rest] = self._solve_newton(
+                X[rest], U[rest], W[rest], Xi[rest], lo, hi
+            )
+        return Xi, ok, singular
+
+    def _bracketed(self, X, U, W, lo, hi):
+        k = X.shape[0]
+        g_lo = self._g(X, np.full((k, 1), lo), U, W)[:, 0]
+        g_hi = self._g(X, np.full((k, 1), hi), U, W)[:, 0]
+        return np.sign(g_lo) * np.sign(g_hi) <= 0
+
+    def _solve_newton(self, X, U, W, Xi, lo, hi):
+        """Projected damped Newton inside the box [lo, hi], on rows. Where the Jacobian is
+        singular at an iterate the iterate is moved a little (into the box) and Newton goes
+        on; singularity is only reported at the final point."""
+        k = X.shape[0]
+        Xi = Xi.copy()
         G = self._g(X, Xi, U, W)
         active = np.ones(k, bool)
-        singular = np.zeros(k, bool)
         for _ in range(int(self.max_iter)):
             idx = np.flatnonzero(active)
             if idx.size == 0:
                 break
             J = self._jac(X[idx], Xi[idx], U[idx], W[idx])
-            cond = np.linalg.cond(J)
-            bad = ~np.isfinite(cond) | (cond > 1e13)
-            singular[idx[bad]] = True
-            active[idx[bad]] = False
+            with np.errstate(all="ignore"):
+                cond = np.linalg.cond(J)
+            bad = ~np.isfinite(cond) | (cond > COND_MAX)
+            if bad.any():
+                # move off the singular point: a small step towards the inside of the box
+                b = idx[bad]
+                d = 1e-3 * np.maximum(1.0, np.abs(Xi[b]))
+                room_up = hi - Xi[b]
+                Xi[b] = np.clip(Xi[b] + np.where(room_up >= d, d, -d), lo, hi)
+                G[b] = self._g(X[b], Xi[b], U[b], W[b])
             idx, J = idx[~bad], J[~bad]
             if idx.size == 0:
-                break
+                continue
             g0 = G[idx]
             step = np.linalg.solve(J, -g0[:, :, None])[:, :, 0]
             n0 = np.max(np.abs(g0), axis=1)
@@ -309,7 +379,8 @@ class SemiExplicitSystem(_PointSystem):
             new = np.clip(Xi[idx] + step, lo, hi)
             Gn = self._g(X[idx], new, U[idx], W[idx])
             for _ in range(30):  # backtrack until the residual falls
-                worse = ~(np.max(np.abs(Gn), axis=1) < n0) & (n0 > 0)
+                with np.errstate(invalid="ignore"):
+                    worse = ~(np.max(np.abs(Gn), axis=1) < n0) & (n0 > 0)
                 if not worse.any():
                     break
                 t[worse] /= 2.0
@@ -320,33 +391,25 @@ class SemiExplicitSystem(_PointSystem):
             done = moved <= self.xtol * (1.0 + np.max(np.abs(new), axis=1))
             done |= np.max(np.abs(Gn), axis=1) == 0
             active[idx[done]] = False
-        ok = ~singular & (np.max(np.abs(G), axis=1) == 0)
-        rest = np.flatnonzero(~singular & ~ok)
-        if rest.size:
-            J = self._jac(X[rest], Xi[rest], U[rest], W[rest])
-            cond = np.linalg.cond(J)
-            fine = np.isfinite(cond) & (cond <= 1e13)
-            singular[rest[~fine]] = True
-            r = rest[fine]
-            if r.size:
-                d = np.linalg.solve(J[fine], G[r][:, :, None])[:, :, 0]
-                dist = np.max(np.abs(d), axis=1)  # Newton's estimate of the distance
-                ok[r] = dist <= self.ftol * (1.0 + np.max(np.abs(Xi[r]), axis=1))
+        ok, singular = self._accept(X, Xi, U, W, G)
+        ok |= np.max(np.abs(G), axis=1) == 0
+        ok &= ~singular
         return Xi, ok, singular
 
     def _solve_scalar(self, X, U, W, xi, lo, hi):
-        """Bracketed Newton-bisection on [lo, hi] for one algebraic variable."""
+        """Bracketed Newton-bisection on [lo, hi] for one algebraic variable, on rows whose
+        g changes sign (or vanishes) at the ends."""
         k = X.shape[0]
-        col = lambda v: v[:, None]  # noqa: E731
+        xi = xi.copy()
+
+        def col(v):
+            return v[:, None]
+
         g_lo = self._g(X, np.full((k, 1), lo), U, W)[:, 0]
-        g_hi = self._g(X, np.full((k, 1), hi), U, W)[:, 0]
         g = self._g(X, col(xi), U, W)[:, 0]
-        scale = 1.0 + np.maximum(np.abs(g_lo), np.abs(g_hi))
-        bracket = np.sign(g_lo) * np.sign(g_hi) <= 0
         a, b = np.full(k, lo), np.full(k, hi)
         s_a = np.sign(g_lo)
-        singular = np.zeros(k, bool)
-        active = bracket & (g != 0)
+        active = g != 0
         for _ in range(int(self.max_iter) + 60):
             idx = np.flatnonzero(active)
             if idx.size == 0:
@@ -367,15 +430,11 @@ class SemiExplicitSystem(_PointSystem):
             tol = self.xtol * (1.0 + np.abs(new))
             done = (moved <= tol) | (b[idx] - a[idx] <= tol) | (g[idx] == 0)
             active[idx[done]] = False
-        # where the solution is found, check the Jacobian there (index 1 at the solution)
-        # (singular: the change of g across Xi predicted by the derivative is negligible
-        # next to the size of g)
-        J = self._jac(X, col(xi), U, W)[:, 0, 0]
-        singular = ~np.isfinite(J) | (np.abs(J) * (hi - lo) <= 1e-13 * scale)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            dist = np.abs(g / J)  # Newton's estimate of the distance to the solution
-        ok = bracket & ((g == 0) | (dist <= self.ftol * (1.0 + np.abs(xi)))) & ~singular
-        return col(xi), ok, singular & bracket
+        Xi = col(xi)
+        ok, singular = self._accept(X, Xi, U, W, col(g))
+        ok |= g == 0
+        ok &= ~singular
+        return Xi, ok, singular
 
     def solve(self, x, u, w=None, *, guess=None) -> np.ndarray:
         """The algebraic variables :math:`\\xi = h(x, u, w) \\in \\Xi` with
@@ -393,9 +452,9 @@ class SemiExplicitSystem(_PointSystem):
         if singular.any():
             i = int(np.flatnonzero(singular)[0])
             raise NotIndexOneError(
-                f"dg/dxi is singular at row {i}: the constraint cannot be solved for the "
-                "algebraic variables there (index above 1 or a singular point; ddma handles "
-                "index 1 only)"
+                f"dg/dxi is singular where the solver stopped for row {i}: the constraint "
+                "cannot be solved for the algebraic variables there (index above 1, a "
+                "singular point, or no solution nearby; ddma handles index 1 only)"
             )
         if not ok.all():
             i = int(np.flatnonzero(~ok)[0])
@@ -414,15 +473,21 @@ class SemiExplicitSystem(_PointSystem):
         _, ok, _ = self._solve_rows(X, U, W)
         return bool(ok[0]) if single else ok
 
-    def index_one_at(self, x, u, w=None, xi=None, *, rtol: float = 1e-10):
+    def index_one_at(self, x, u, w=None, xi=None):
         """True where :math:`\\partial g / \\partial \\xi` is invertible at the solution
-        :math:`\\xi` (given, or found by :meth:`solve`), judged by its condition number
-        (below ``1/rtol``). A numerical check at points, not a proof over a region
+        :math:`\\xi`, judged by its condition number (at most :data:`COND_MAX`, the threshold
+        :meth:`solve` uses). With ``xi`` given, the Jacobian is judged there; without it, at the
+        solution found by :meth:`solve`, and rows where no solution is found are False. A
+        numerical check at points, not a proof over a region
         (:func:`unique_algebraic_solution` gives one)."""
         X, U, W, single = _batch(self, x, u, w)
-        Xi = self._solve_rows(X, U, W)[0] if xi is None else self._xi_rows(xi, X.shape[0])
-        c = np.linalg.cond(self._jac(X, Xi, U, W))
-        out = np.isfinite(c) & (c < 1.0 / rtol)
+        if xi is None:
+            Xi, ok, _ = self._solve_rows(X, U, W)
+        else:
+            Xi, ok = self._xi_rows(xi, X.shape[0]), np.ones(X.shape[0], bool)
+        with np.errstate(all="ignore"):
+            c = np.linalg.cond(self._jac(X, Xi, U, W))
+        out = ok & np.isfinite(c) & (c <= COND_MAX)
         return bool(out[0]) if single else out
 
     # ------------------------------------------------------------------ dynamics
@@ -459,11 +524,14 @@ class SemiExplicitSystem(_PointSystem):
         step :math:`f(x, h(x, u, w), u, w)`, or a :class:`~ddma.core.ContinuousTimeSystem`
         with that vector field, on the same sets, time domain, outputs and names.
 
-        Where the solution :math:`\\xi \\in \\Xi` is unique this is the same system
-        [elementary; :func:`unique_algebraic_solution` proves uniqueness]: its runs are the
-        runs of the implicit system with :math:`\\xi_k = h(x_k, u_k, w_k)` (in
-        continuous time, :math:`\\xi(t) = h(x(t), u(t), w(t))`). Its step or vector field
-        raises where :meth:`solve` finds no :math:`\\xi \\in \\Xi`.
+        Where exactly one :math:`\\xi \\in \\Xi` solves :math:`0 = g` for every
+        :math:`(x, u, w)` (uniqueness from :func:`unique_algebraic_solution`, existence
+        assumed), its runs are the runs of the implicit system with
+        :math:`\\xi_k = h(x_k, u_k, w_k)` (in continuous time,
+        :math:`\\xi(t) = h(x(t), u(t), w(t))`, which may jump: ddma's solution notion) [new,
+        elementary; guide page *Implicit equations*, which also states what holds with
+        uniqueness only or without it]. Its step or vector field raises where :meth:`solve`
+        finds no :math:`\\xi \\in \\Xi`, and it uses :math:`h` to the solver's tolerance.
         """
         common = dict(
             state_space=self.state_space,
