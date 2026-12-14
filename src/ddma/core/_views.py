@@ -534,7 +534,13 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     only to cells of smaller value, and by the proofs of thesis Thm. 3 and Prop. 15 this holds
     for every :math:`u \\in U_p` on the real system, so the value decreases along every
     real trajectory and no avoid cell is entered [elementary] (theory register R-0006)."""
-    chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
+    if getattr(ctrl.abstraction, "frame", None) is not None:
+        # a grid in a linear frame carries its own record (R-0056)
+        if model_guarantee_ is not None:
+            raise ValueError("a frame abstraction carries its own model guarantee")
+        chain = ctrl.abstraction.as_abstraction()
+    else:
+        chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
     spec = getattr(ctrl, "specification", None) or (
         "safety" if ctrl.value is None else "reach_avoid"
     )
