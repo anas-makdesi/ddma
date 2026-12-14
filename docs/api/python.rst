@@ -702,6 +702,7 @@ How the data were drawn (core change 9; see :doc:`../guides/data`):
 Guarantees between sampling instants by the speed margin (R-0065; see :doc:`../guides/time`):
 
 .. automodule:: ddma.core.intersample
+   :no-members:
 .. autoclass:: ddma.core.intersample.SpeedMargin
    :members:
 .. autofunction:: ddma.core.intersample.speed_margin
