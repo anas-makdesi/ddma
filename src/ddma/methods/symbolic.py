@@ -316,6 +316,8 @@ class GridAbstraction:
     #: periodic axes (Thm. VIII.7 of the source; :func:`build_abstraction` ``periodic``)
     periodic = ()
     time = None
+    #: (``radius`` is a whole lattice cell's radius; on a clipped grid the face cells use
+    #: their own, below)
     #: on a :class:`ddma.ClippedGrid` (:func:`build_abstraction` with ``clip=True``):
     #: the growth radii (k, p, n) of the k distinct cell shapes (row 0: a whole lattice
     #: cell, also :attr:`radius`) and the shape index (n_q,) of every cell; None otherwise
@@ -658,9 +660,11 @@ def _half_width_patterns(Xp, widths):
 def _check_period(Xp, X_lo, X_hi, per):
     """On a periodic axis the grid must cover exactly the box X (its extent is the
     period); a centred grid or a larger partition would change the period."""
+    lat = getattr(Xp, "lattice_edges", Xp.edges)  # a clipped grid: its lattice's extent
     for j in np.flatnonzero(per):
         tol = 1e-12 * (1 + abs(X_lo[j]) + abs(X_hi[j]))
-        if abs(Xp.lo[j] - X_lo[j]) > tol or abs(Xp.hi[j] - X_hi[j]) > tol:
+        lo_j, hi_j = lat[j][0], lat[j][-1]
+        if abs(lo_j - X_lo[j]) > tol or abs(hi_j - X_hi[j]) > tol:
             raise ValueError(
                 f"periodic axis {j}: the grid must cover exactly X on that axis (its extent "
                 "is the period); do not centre it or pass a larger partition"

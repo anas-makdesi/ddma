@@ -143,8 +143,10 @@ class RectangularPartition:
         these are the first edge and the first width of every axis (exactly as stored);
         :class:`ClippedGrid` returns the lattice before clipping. Raises ValueError for a
         partition with a non-uniform axis."""
-        if not all(self._uniform):
-            raise ValueError("the partition is not uniform: it has no lattice")
+        for e in self.edges:  # a looser test than _uniform: linspace edges of fine grids
+            d = np.diff(e)
+            if not np.allclose(d, d[0], rtol=1e-9, atol=0):
+                raise ValueError("the partition is not uniform: it has no lattice")
         return (
             np.array([e[0] for e in self.edges]),
             np.array([e[1] - e[0] for e in self.edges]),
@@ -338,6 +340,16 @@ class ClippedGrid(RectangularPartition):
         half = np.where(c, (hi - lo) / np.maximum(cells - 1, 1) / 2, 0.0)
         lat = RectangularPartition.uniform(lo - half, hi + half, cells)
         return cls(lat.edges, lo, hi)
+
+    def project(self, dims) -> ClippedGrid:
+        """The clipped grid of the coordinates ``dims`` (keeps the lattice). Note that
+        :meth:`RectangularPartition.product` with a clipped grid gives a plain partition
+        (the cut edges, no lattice)."""
+        return ClippedGrid(
+            [self.lattice_edges[d] for d in dims],
+            [self.edges[d][0] for d in dims],
+            [self.edges[d][-1] for d in dims],
+        )
 
     def lattice(self) -> tuple[np.ndarray, np.ndarray]:
         """``(origin, spacing)`` of the lattice before clipping (first edge and first width

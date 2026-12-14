@@ -66,6 +66,12 @@ def test_clipped_grid_checks():
         ClippedGrid.centred(X, [1, 3])
     with pytest.raises(ValueError, match="not uniform"):
         RectangularPartition([[0.0, 1.0, 3.0]]).lattice()
+    # fine linspace grids still have a lattice (looser test than _uniform)
+    o, w = RectangularPartition.uniform([100.0], [101.0], [1000]).lattice()
+    assert o[0] == 100.0 and w[0] == pytest.approx(1e-3)
+    # projection keeps the lattice
+    P = ClippedGrid.centred(X, [4, 3])
+    assert np.allclose(P.project([1]).lattice()[0], [-1.5])
     # aligned grids: clip changes nothing
     assert type(grid_partition(X, [4, 3], clip=True)) is RectangularPartition
 
@@ -127,6 +133,15 @@ def test_build_abstraction_on_a_clipped_grid():
     assert np.all(n_cut[both] <= n_full[both])
     assert cut.enabled.sum() >= full.enabled.sum()
     assert np.allclose(cut.radius, full.radius)  # the radius of a whole lattice cell
+
+
+def test_a_centred_periodic_axis_is_refused_also_when_clipped():
+    Xp = Box([0.0, 0.0], [3.0, 2 * np.pi])
+    with pytest.raises(ValueError, match="periodic axis 1"):
+        build_abstraction(
+            lambda x, u, w=None: x, Xp, INPUTS, [5, 9], lambda r, u: r, centred=True,
+            clip=True, periodic=[1],
+        )  # fmt: skip
 
 
 def test_build_abstraction_clip_with_a_periodic_axis():
