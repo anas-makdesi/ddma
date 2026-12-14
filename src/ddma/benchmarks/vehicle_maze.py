@@ -147,6 +147,37 @@ def flow(x, u, tau, w=None):
     )
 
 
+def speed_bound(system, region=None) -> np.ndarray:
+    """A bound :math:`v` on :math:`|\\dot x_j|` for every state, every input of the system's
+    input box and every disturbance of its support (the region does not matter: the
+    vector field depends on the state through :math:`\\cos`, :math:`\\sin` of
+    :math:`x_3` only). With :math:`\\bar u_1 = \\max |u_1|`, :math:`\\bar u_2 = \\max |u_2|
+    < \\pi/2` and :math:`\\bar w = \\max |w|`:
+    :math:`v_{1,2} = \\bar u_1 / \\cos(\\arctan(\\tan(\\bar u_2)/2)) + \\bar w_{1,2}`,
+    :math:`v_3 = \\bar u_1 \\tan \\bar u_2 + \\bar w_3` ([elementary]: :math:`|\\cos|,
+    |\\sin| \\le 1`, and :math:`1/\\cos\\alpha` and :math:`\\tan u_2` grow with
+    :math:`|u_2|`). On :math:`U = [-1, 1]^2`: :math:`(1.267, 1.267, 1.557)` plus the
+    disturbance. Used for the speed margin between sampling instants (R-0065)."""
+    U = system.input_space
+    U = U if hasattr(U, "lo") else U.box_hull()
+    u1 = float(np.max(np.abs([U.lo[0], U.hi[0]])))
+    u2 = float(np.max(np.abs([U.lo[1], U.hi[1]])))
+    if not u2 < np.pi / 2:
+        return np.full(3, np.inf)
+    d = system.disturbance
+    w = getattr(d, "support", d)
+    if w is None:
+        # no disturbance at all, or one known only by its law (no bound): no finite speed
+        if d is not None and getattr(d, "distribution", None) is not None:
+            return np.full(3, np.inf)
+        wb = np.zeros(3)
+    else:
+        w = w if hasattr(w, "lo") else w.box_hull()
+        wb = np.maximum(np.abs(w.lo), np.abs(w.hi))
+    s = u1 / np.cos(np.arctan(np.tan(u2) / 2.0))
+    return np.array([s, s, u1 * np.tan(u2)]) + wb
+
+
 def obstacles(x3_lo=-np.inf, x3_hi=np.inf) -> UnionSet:
     """The 15 obstacles as a union of boxes in :math:`\\mathbb{R}^3` (any orientation in
     ``[x3_lo, x3_hi]``)."""
@@ -412,3 +443,12 @@ def benchmark_course() -> Benchmark:
             "not with 25 x 25 x 17 (ddma's check, 2026-12-07).",
         ),
     )
+
+
+def _register_speed_bound():
+    from ..core.intersample import register_speed_bound
+
+    register_speed_bound(dynamics, speed_bound)
+
+
+_register_speed_bound()

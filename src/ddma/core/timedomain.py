@@ -309,7 +309,8 @@ class TimeScope:
                 parts.append("disturbance held constant over each period")
             q = f" ({'; '.join(parts)})" if parts else ""
             if self.between_samples is not None:
-                return f"at sampling instants{q} and between them"
+                why = getattr(self.between_samples, "note", "")
+                return f"at sampling instants{q} and between them" + (f" ({why})" if why else "")
             return f"at sampling instants{q}"
         tau = "" if self.period is None else f" (tau = {self.period:g})"
         if self.kind == "all_times":
