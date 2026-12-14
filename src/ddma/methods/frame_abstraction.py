@@ -9,8 +9,9 @@ the componentwise order (R-0051 Prop. 3(b)), so the data-driven abstraction of t
 TAC 2024 Sec. III runs there unchanged:
 
 - the cells are the frame boxes :math:`B_q` of a uniform grid on the frame hull of
-  :math:`MX`, cut to the state set: :math:`X_q = M^{-1}(B_q) \\cap X` (parallelograms cut by
-  the box :math:`X`); cells with no point of :math:`X` are not states;
+  :math:`MX + b`, cut to the state set: :math:`X_q = M^{-1}(B_q - b) \\cap X`
+  (parallelograms cut by :math:`X`); cells not shown to meet :math:`X` get no enabled input,
+  are never successors of an enabled pair and lie outside every safe set;
 - :math:`\\sigma(q, p)` is the partitioned simulating map of the transformed data
   :math:`(Mx_k, u_k, Mx_k^+)` (TAC 2024 Thm. 2), with the disturbance box replaced by the
   interval hull of :math:`MW` (sound, not minimal: R-0056 Sec. 3.1, verdict (H)); its corners
@@ -20,11 +21,17 @@ TAC 2024 Sec. III runs there unchanged:
   :math:`\\sigma(q, p)`.
 
 Thesis Thm. 3 needs only a partition into non-empty cells (R-0056 Lemma A), so the chain
-:math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` holds with these cut cells. These
+:math:`T_{symb} \\preceq_{AS} T_{data} \\preceq_{AS} T_{sys}` holds with these cut cells, for
+the abstraction restricted to the cells with a point of :math:`X`. The record's finite system
+keeps all grid cells; the cells kept but with no point of :math:`X` (outside :math:`X`, or
+meeting it only on their excluded boundary) have no related state, no enabled input and are
+never reached from an enabled pair, so they change no controller [elementary]. The offset
+:math:`b` of an affine frame only moves the grid: the order and the monotonicity are those of
+:math:`M` [elementary; R-0051 and R-0056 state linear frames]. These
 steps are new (R-0056, new, reviewed by an independent check, not yet read by a person), so
 every guarantee here is ``new_unproven``. The tightness statement of TAC 2024 Thm. 2 part 2
-does not carry over to cut cells (R-0056 Sec. 2.2), and minimality of the map holds only for
-disturbances given as order intervals of the cone.
+does not carry over to cut cells (R-0056 Sec. 2.2), and minimality of the pointwise map of
+TAC 2024 Thm. 1 holds only for disturbances given as order intervals of the cone.
 """
 
 from __future__ import annotations
@@ -36,6 +43,7 @@ import numpy as np
 from ..core.cones import OrderCone
 from ..core.data import as_transition_arrays
 from ..core.frames import Frame, FramePartition, cell_set_tests
+from ..core.partitions import FinitePointPartition
 from ..core.rectangular import RectangularPartition
 from ..core.sets import Box, FiniteSet
 from .data_abstraction import SymbolicAbstraction
@@ -145,8 +153,8 @@ class FrameSymbolicAbstraction(GridAbstraction):
             xs, us, xn = data
         else:
             xs, us, xn = as_transition_arrays(data)
-        xs = np.atleast_2d(np.asarray(xs, float))
-        xn = np.atleast_2d(np.asarray(xn, float))
+        xs = np.asarray(xs, float).reshape(len(xs), -1)
+        xn = np.asarray(xn, float).reshape(len(xn), -1)
         M, b = frame.matrix, frame.offset
         w_lo = np.broadcast_to(np.asarray(w_lo, float), (n,)).copy()
         w_hi = np.broadcast_to(np.asarray(w_hi, float), (n,)).copy()
@@ -156,6 +164,9 @@ class FrameSymbolicAbstraction(GridAbstraction):
         # frame hull of M X + b (exact: support function of X in the rows of M)
         hi = box.support(M) + b
         lo = -box.support(-M) + b
+        # a relative margin, so that rounding cannot put M x + b of a point of X off the grid
+        pad = 1e-9 * (1.0 + np.abs(lo) + np.abs(hi))
+        lo, hi = lo - pad, hi + pad
         grid = RectangularPartition.uniform(lo, hi, np.broadcast_to(cells, (n,)))
         xi = xs @ M.T + b
         # data are the successors in frame coordinates without the offset of the frame
@@ -163,7 +174,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         yi = xn @ M.T + b
         autonomous = inputs is None
         if autonomous:
-            U = RectangularPartition.uniform([0.0], [1.0], [1])
+            U = FinitePointPartition(np.zeros((1, 1)))  # one input, the point 0
             sm = PartitionedSimulatingMap.from_data(
                 xi, yi, grid, w_lo=mw_lo, w_hi=mw_hi, backend=backend
             )
@@ -171,7 +182,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         else:
             if not isinstance(inputs, RectangularPartition):
                 raise NotImplementedError("inputs must be a RectangularPartition (or None)")
-            us = np.atleast_2d(np.asarray(us, float))
+            us = np.asarray(us, float).reshape(len(us), -1)
             joint = RectangularPartition.product(grid, inputs)
             sm = PartitionedSimulatingMap.from_data(
                 np.hstack([xi, us]), yi, joint, w_lo=mw_lo, w_hi=mw_hi, backend=backend
@@ -212,6 +223,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         for :func:`ddma.safety`. Conservative: a cell is marked only when this is shown (a
         whole parallelogram inside ``S``, or one linear program on the cut cell, with a
         relative margin of 1e-6 against solver tolerance)."""
+        S = _as_set(S)
         flo, fhi = self.X.cell_bounds(self.X.all_indices())
         inside, meeting = cell_set_tests(self.frame, flo, fhi, S)
         out = inside & self.in_domain
@@ -224,6 +236,16 @@ class FrameSymbolicAbstraction(GridAbstraction):
             s = cell.support(P.H)
             out[q] = bool(np.all(s <= P.k - 1e-6 * (1.0 + np.abs(P.k) + np.abs(s))))
         return out
+
+    def cells_inside(self, box_lo, box_hi) -> np.ndarray:
+        """Flat mask of the cells whose part in :math:`X` lies in the box
+        ``[box_lo, box_hi]`` of the original coordinates (:meth:`safe_cells`; the grid's own
+        boxes live in the frame and must not be compared with original boxes)."""
+        return self.safe_cells(Box(np.asarray(box_lo, float), np.asarray(box_hi, float)))
+
+    def wrap(self, x) -> np.ndarray:
+        """No periodic axes: ``x`` unchanged (as an array of rows)."""
+        return np.array(x, float, ndmin=2)
 
     def method_parameters(self) -> dict:
         """Plain parameters of the method (frame matrix, grid, inputs)."""
@@ -263,15 +285,18 @@ class FrameSymbolicAbstraction(GridAbstraction):
             RelationHolds(relation),
             assumptions=(mono, dist),
             sources=(
-                Citation(TAC, "Thm. 1, 2, 3 (in the frame coordinates)"),
-                Citation(THESIS, "Thm. 3"),
+                Citation(TAC, "Prop. 7, Thm. 1, 2, 3 (in the frame coordinates)"),
+                Citation(THESIS, "Prop. 15, Thm. 3"),
             ),
             note=(
                 "cells are frame boxes cut to X (R-0056 Lemma A); simulating-map corners may "
                 "lie outside M X (R-0056 Lemma B); disturbance hull of M W (R-0056 Sec. 3.1); "
-                "monotonicity transported by R-0051 Prop. 3(b)"
+                "monotonicity transported by R-0051 Prop. 3(b); the relation is claimed for "
+                "the abstraction restricted to cells with a point of X (the others have no "
+                "enabled input and are never reached) [elementary]; the frame offset b only "
+                "moves the grid [elementary]"
             ),
-            results=("R-0002", "R-0024", "R-0051", "R-0056"),
+            results=("R-0001", "R-0002", "R-0023", "R-0024", "R-0051", "R-0056"),
         )
 
     @property
@@ -299,10 +324,22 @@ class FrameSymbolicAbstraction(GridAbstraction):
         from ..core.relations import CellMembership
         from ..core.sets import IndexSet
         from ..core.systems import with_output
+        from ..core.timedomain import Uncertainty
 
         if system is None:
             U = FiniteSet(np.zeros((1, 1))) if self.autonomous else Box(self.U.lo, self.U.hi)
-            system = UnknownSystem(self.domain, U, time=DiscreteTime(), name="T_sys")
+            system = UnknownSystem(
+                self.domain,
+                U,
+                time=DiscreteTime(),
+                disturbance=Uncertainty(support=Box(self.w_lo, self.w_hi)),
+                name="T_sys",
+            )
+        elif system.state_space != self.domain:
+            raise ValueError(
+                "the concrete state space must be the state set X of the abstraction: pairs "
+                "are enabled when their successors lie in X"
+            )
         # outputs Y = Q (the cell of the state), as in the record of thesis Thm. 3
         system = with_output(
             system, IndexSet(self.X.n_cells), CellMembership(self.cells).abstract_state

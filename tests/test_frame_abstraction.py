@@ -138,3 +138,28 @@ def test_safe_cells_of_a_smaller_set(solved):
         pts = ab.cells.cell(int(q)).sample(rng, 30)
         pts = pts[np.all((pts >= X.lo) & (pts <= X.hi), axis=1)]
         assert np.all((pts >= S.lo - 1e-9) & (pts <= S.hi + 1e-9))
+
+
+def test_review_fixes(solved):
+    ab, ctl = solved
+    S = Box(np.array([-1.0, -1.0]), np.array([0.5, 0.5]))
+    np.testing.assert_array_equal(ab.cells_inside(S.lo, S.hi), ab.safe_cells(S))
+    np.testing.assert_array_equal(ab.safe_cells((S.lo, S.hi)), ab.safe_cells(S))
+    rec = ab.as_abstraction()
+    assert rec.concrete.disturbance is not None
+    np.testing.assert_allclose(rec.concrete.disturbance.support.hi, [WB, WB])
+    np.testing.assert_array_equal(ctl(np.zeros(2)), [0.0])  # no input: the point 0
+    # every vertex of X has a cell (no rounding off the grid)
+    V = np.array([[X.lo[0], X.lo[1]], [X.lo[0], X.hi[1]], [X.hi[0], X.lo[1]], [X.hi[0], X.hi[1]]])
+    assert np.all(ab.cell_of(V) >= 0)
+
+
+def test_one_dimensional_input_array():
+    rng = np.random.default_rng(4)
+    x = rng.uniform(X.lo, X.hi, (5_000, 2))
+    u = rng.uniform(-1.2, 1.2, 5_000)  # shape (N,)
+    xn = x @ A.T + rng.uniform(-WB, WB, x.shape)
+    U = ddma.RectangularPartition.uniform([-1.0], [1.0], [2])
+    fr = Frame.linear(np.linalg.inv(WIDE))
+    ab = FrameSymbolicAbstraction.from_data(fr, X, 10, (x, u, xn), -WB, WB, inputs=U)
+    assert ab.enabled.shape == (100, 2)

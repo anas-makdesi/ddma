@@ -536,6 +536,8 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
     real trajectory and no avoid cell is entered [elementary] (theory register R-0006)."""
     if getattr(ctrl.abstraction, "frame", None) is not None:
         # a grid in a linear frame carries its own record (R-0056)
+        if model_guarantee_ is not None:
+            raise ValueError("a frame abstraction carries its own model guarantee")
         chain = ctrl.abstraction.as_abstraction()
     else:
         chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)

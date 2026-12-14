@@ -127,7 +127,7 @@ ctl = ddma.safety(ab, ab.safe_cells(X))       # X: a box or polytope of the orig
 ```
 
 The grid lives in the frame coordinates on the frame hull of $MX$; cells are the
-parallelograms $M^{-1}(B_q)$ cut to $X$; the data are transformed by $M$; the disturbance box
+parallelograms $M^{-1}(B_q - b)$ cut to $X$ ($b$ the frame's offset, if any); the data are transformed by $M$; the disturbance box
 is replaced by the interval hull of $MW$; a pair is enabled when its successor parallelogram
 lies in $X$. The controller finds the cell of a state through the frame. The guarantee
 (alternating simulation, thesis Thm. 3) cites R-0056 (cut cells, corners outside $MX$,
@@ -141,7 +141,7 @@ and more data (finding F-105).
 
 ## Not built yet
 
-- Only one method runs in a frame (below). Before another method uses a published result
+- Only one method runs in a frame (above). Before another method uses a published result
   in a new frame, each of its hypotheses must be checked one by one (R-0056 did this for the
   monotone results of the register).
 - Lifted grids are sparse (many empty cells, `FramePartition.nonempty`); storing a lifted
