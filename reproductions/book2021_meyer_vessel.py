@@ -37,7 +37,7 @@ import time
 
 import numpy as np
 
-from ddma.core import Box
+from ddma.core import Box, SymmetricOracle, TranslationSymmetry
 from ddma.core.oracles import build_oracle_abstraction
 from ddma.methods.interval_reachability import JacobianBounds, MixedMonotoneReachability, ode_flow
 from ddma.numerics.interval import Interval
@@ -105,39 +105,19 @@ def bounds(local: bool):
     return b
 
 
-class Translated:
-    """A successor oracle for dynamics invariant under shifts of (x1, x2): each distinct
-    (cell widths, x3 range, input) is computed once at x1 = x2 = 0 and shifted [elementary:
-    the vector field and the local bounds do not depend on x1, x2]."""
-
-    def __init__(self, oracle):
-        self.oracle = oracle
-        self.name = oracle.name + " (translation symmetry in x1, x2)"
-        self.sources = oracle.sources
-        self.calls = 0
-
-    def assumption(self):
-        return self.oracle.assumption()
-
-    def box_image(self, lo, hi, u):
-        shift = np.zeros_like(lo)
-        shift[:, :2] = lo[:, :2]
-        key = np.hstack([hi - lo, lo[:, 2:], u])
-        uniq, inv = np.unique(np.round(key, 12), axis=0, return_inverse=True)
-        inv = inv.ravel()
-        first = np.zeros(len(uniq), int)
-        first[inv[::-1]] = np.arange(len(inv))[::-1]
-        rlo, rhi = (lo - shift)[first], (hi - shift)[first]
-        self.calls += len(uniq)
-        ylo, yhi = self.oracle.box_image(rlo, rhi, u[first])
-        return ylo[inv] + shift, yhi[inv] + shift
+def translated(oracle):
+    """The oracle transported along shifts of (x1, x2) by whole cells
+    (:class:`ddma.core.SymmetricOracle`, R-0071): each distinct (x3 cell, input) is computed
+    once and shifted [the vector field and the local bounds do not depend on x1, x2]."""
+    step = (X.hi[:2] - X.lo[:2]) / np.array(CELLS[:2])
+    return SymmetricOracle(oracle, TranslationSymmetry(3, (0, 1), step=step, anchor=X.lo[:2]))
 
 
 def run(local: bool):
     oracle = MixedMonotoneReachability(
         f, bounds(local), (P_LO, P_HI), n_w=3, continuous=True, tau=TAU, rtol=1e-8, atol=1e-10
     )
-    tr = Translated(oracle)
+    tr = translated(oracle)
     t = time.perf_counter()
     abst = build_oracle_abstraction(tr, X, U, CELLS)
     t_abs = time.perf_counter() - t
@@ -151,7 +131,7 @@ def run(local: bool):
     ctrl = reach_avoid(abst, target, avoid)
     t_syn = time.perf_counter() - t
     iters = int(np.max(ctrl.value[np.isfinite(ctrl.value)]))
-    return abst, ctrl, target, avoid, iters, t_abs, t_syn, tr.calls
+    return abst, ctrl, target, avoid, iters, t_abs, t_syn, tr.n_computed
 
 
 def simulate(abst, ctrl, x0, steps=60, seed=0):

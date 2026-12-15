@@ -14,6 +14,7 @@ coogan2015
 makdesi2023bounded
 harapanahalli2024immrax
 meyer2021interval
+sibai2024symmetry
 outside-reachability-tools
 scots
 grid-free-verification
