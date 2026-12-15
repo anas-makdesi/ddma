@@ -1,6 +1,6 @@
 """A4 ``vehicle_ct_saoud`` and ``vehicle3d_ct_saoud``: continuous-time vehicle following.
 
-Source: Saoud, Makdesi, Girard, Fribourg [saoud2026complete], Section VI, eqs. (29) to (31),
+Source: Saoud, Makdesi, Maghenem, Girard, Arcak [saoud2026complete], Section VI, eqs. (29) to (31),
 Table I. Follower dynamics, eq. (29):
 
 .. math::
