@@ -84,7 +84,12 @@ def test_answers_count_for_the_base_system_only_when_checked_at_every_step():
     A2, target, avoid = _reach_problem(3, avoid_check=True)
     ml = multilayer_reach_avoid(A2, target, ~avoid, m=2)
     assert ml.every_step and ml.answers().system == ""
-    assert A2.family().member("layer2").system == core.held_system(4)
+    assert A2.family(safe=~avoid).member("layer2").system == core.held_system(4)
+    assert A2.family().member("layer2").system == ENDS_ONLY  # safe set unknown
+    part = avoid.copy()
+    part[np.flatnonzero(avoid)[0]] = False  # an unsafe cell outside the avoid mask
+    A4 = MultiLayerAbstraction(A2.hierarchy, A2.step, A2.inputs, A2.growth_bound, avoid=part)
+    assert A4.family(safe=~avoid).member("layer2").system == ENDS_ONLY
     A3, target, avoid = _reach_problem(3, avoid_check=False)
     assert multilayer_reach_avoid(A3, target, ~avoid, m=2).answers().system == ENDS_ONLY
 
@@ -233,6 +238,7 @@ def test_lazy_answers_are_the_domain_and_the_member_agrees():
     X = rng.uniform(s.X.lo, s.X.hi, (2000, 2))
     assert np.array_equal(a.at(X) == YES, r.contains(X))
     m = s.member()
+    assert m.system == s.system_label and s.member(system=s.concrete_system()).system == m.system
     assert m.gives == frozenset({"yes"}) and m.partition is s.cells
     am, res = m.answers("safety", safe=s.safe_cells())
     assert np.array_equal(res.winning, r.domain)
@@ -282,3 +288,28 @@ def test_refine_lazy_monotone_keeps_answers_and_each_round_is_the_method():
     assert np.all(run.answers.at(X)[first] == YES)  # a yes stays a yes
     assert run.rounds[0].n_yes == int(run.results[0].domain.sum())
     assert run.rounds[-1].n_undecided <= run.partition.n_cells
+
+
+def test_refine_multilayer_accepts_bound_methods_and_refuses_another_system():
+    step, inputs, gb = _integrator()
+
+    class Model:
+        def step(self, x, u, w):
+            return step(x, u, w)
+
+        def gb(self, r, u):
+            return gb(r, u)
+
+    mdl = Model()
+    grid = RectangularPartition.uniform([0, 0], [2, 2], [8, 8])
+    run = refine_multilayer(grid, 2, lambda h: MultiLayerAbstraction(h, mdl.step, inputs, mdl.gb),
+                            "safety", lambda P: {"safe": _notch(P)}, max_rounds=2)  # fmt: skip
+    assert len(run.rounds) == 2
+    calls = []
+
+    def build(h):  # a different input set in the second round
+        calls.append(1)
+        return MultiLayerAbstraction(h, mdl.step, inputs[: 9 - len(calls)], mdl.gb)
+
+    with pytest.raises(ValueError, match="same step"):
+        refine_multilayer(grid, 2, build, "safety", lambda P: {"safe": _notch(P)}, max_rounds=2)

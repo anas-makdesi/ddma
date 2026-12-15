@@ -439,9 +439,10 @@ class LazyMonotoneSafety:
         :meth:`as_abstraction`; answers yes, as a feedback refinement). Solving it with the
         shared fixed point (``member.answers("safety", safe=solver.safe_cells())``) gives the
         domain of :meth:`solve` ([ivanova2022lazy], Prop. 8 and Cor. 4; tested). Its answers
-        are about :math:`p \\circ f` (:attr:`system_label`); with ``system`` given (a system on
-        the grid box, see :meth:`as_abstraction`) they are about that system, labelled as the
-        family's base system ``""``."""
+        are always labelled :math:`p \\circ f` (:attr:`system_label`), also with ``system``
+        given (the record's concrete system, see :meth:`as_abstraction`): the box
+        abstraction is a feedback refinement of :math:`p \\circ f`, and nothing checks that a
+        given system is that one."""
         from ..core.families import FamilyMember
 
         rec = self.as_abstraction(system)
@@ -450,7 +451,7 @@ class LazyMonotoneSafety:
             rec.relation.witness.partition,
             finite=rec.abstract.finite_transitions(),
             abstraction=rec,
-            system=self.system_label if system is None else "",
+            system=self.system_label,
             parameters={"cells": [int(v) for v in self.shape], "n_inputs": len(self.inputs)},
         )
 

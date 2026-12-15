@@ -440,7 +440,7 @@ class MultiLayerAbstraction:
             out.append(Abstraction(concrete, abstract, rel, (g,), method))
         return tuple(out)
 
-    def family(self, system=None):
+    def family(self, system=None, safe=None):
         """The layers as a :class:`ddma.core.AbstractionFamily` (CR-8), **coarsest first**
         (the family's priority order: the source's quantizer prefers coarse layers). Member
         ``"layer{k}"`` has the cells of layer ``k``, holds its input for :math:`2^k` base
@@ -452,14 +452,20 @@ class MultiLayerAbstraction:
         steps (enough for :meth:`MultiLayerController.family_controller`).
 
         A layer ``k > 0`` checks the specification at its intermediate base steps only
-        through the avoid mask, so without one its answers are about :data:`ENDS_ONLY` and
-        never count for the base system; with one, they are about the held system
-        (:func:`ddma.core.held_system`), and the masks given to ``family.answers`` must put
-        every cell outside the safe set into the avoid mask for that reading to hold."""
+        through the avoid mask. Its answers are about the held system
+        (:func:`ddma.core.held_system`, counted as yes for the base system) only when
+        ``safe`` (layer-0 cells of the safe set) is given and the avoid mask contains every
+        layer-0 cell outside it; otherwise they are about :data:`ENDS_ONLY` and never count
+        for the base system."""
         from ..core.answers import held_system
         from ..core.families import AbstractionFamily, FamilyMember
 
         recs = None if system is None else self.as_abstraction(system)
+        every_step = (
+            self.avoid is not None
+            and safe is not None
+            and bool(np.all(self.avoid[~_as_mask(safe, self.layers[0].n_cells)]))
+        )
         period = getattr(getattr(system, "time", None), "period", None)
         members = []
         for k in range(self.n_layers - 1, -1, -1):
@@ -473,7 +479,7 @@ class MultiLayerAbstraction:
                     self.layers[k],
                     period=None if period is None else d * float(period),
                     steps=d,
-                    system=held_system(d) if (d == 1 or self.avoid is not None) else ENDS_ONLY,
+                    system=held_system(d) if (d == 1 or every_step) else ENDS_ONLY,
                     parameters={"layer": k, "cells": [int(v) for v in self.shapes[k]]},
                     **kw,
                 )
@@ -877,7 +883,8 @@ def refine_multilayer(grid, n_layers: int, build: Callable, specification: str, 
     ``max_seconds``) unless every cell is won. ``results`` of the returned
     :class:`ddma.core.RefinementRun` hold each round's :class:`MultiLayerController`. The
     rounds' answers combine only if every round is about the same base system: ``build``
-    must use the same ``step`` and ``growth_bound`` objects, inputs, disturbance centre and
+    must use the same ``step`` and ``growth_bound`` (equal objects; bound methods of one
+    object compare equal), inputs, disturbance centre and
     enabling box in every round (checked; ValueError otherwise) [elementary]. That the
     given step, growth bound and inputs belong to that system is the record's unchecked
     assumption ``matching_inputs``, as for a single run."""
@@ -897,8 +904,8 @@ def refine_multilayer(grid, n_layers: int, build: Callable, specification: str, 
         if not first:
             first["v"] = same
         elif not (
-            same[0] is first["v"][0]
-            and same[1] is first["v"][1]
+            same[0] == first["v"][0]  # == so that bound methods of one object match
+            and same[1] == first["v"][1]
             and all(np.array_equal(a, b) for a, b in zip(same[2:], first["v"][2:]))
         ):
             raise ValueError(
