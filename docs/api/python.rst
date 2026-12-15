@@ -990,6 +990,23 @@ Coordinate frames and order cones (core change "frames and order cones"):
    :members: standard, orthant, simplicial, from_generators, polyhedral, general, is_lattice, contains, leq, inf, sup, interval, frame
 .. autofunction:: ddma.core.maps_cone
 
+Controllers that read the state with an error (core requirement 1, CR-6):
+
+.. automodule:: ddma.core.measurement
+.. autoclass:: ddma.core.Measurement
+.. autoclass:: ddma.core.BoxMeasurement
+   :members: n_y, error_lo, error_hi, unmeasured, consistent_box, reading_box, reading_space, read, describe
+.. autoclass:: ddma.core.MeasuredOracle
+   :members: box_image, assumption
+.. autofunction:: ddma.core.build_measured_abstraction
+.. autoclass:: ddma.core.ReadingConsistency
+   :members: abstract_states, contains, reading_cell
+.. autofunction:: ddma.core.cells_inside
+.. autofunction:: ddma.core.cells_meeting
+.. autofunction:: ddma.core.label_readings
+.. autoclass:: ddma.core.MeasuredController
+   :members: guarantee, cell, in_domain, reached, allowed_inputs, closed_loop
+
 Symmetries (core requirement 11, CR-10):
 
 .. automodule:: ddma.core.symmetry

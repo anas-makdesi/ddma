@@ -1,0 +1,9 @@
+Liu and Ozay 2016, Sec. 6: adaptive cruise control with measurement errors
+source: 4332 abstract states (71 x 61 + 1), unrealizable for eps >= 0.25
+  eps = 0.00: 4200 reading cells, 3226 winning (realizable)
+  eps = 0.04: 4200 reading cells, 3125 winning (realizable)
+  eps = 0.08: 4200 reading cells, 2962 winning (realizable)
+  eps = 0.12: 4200 reading cells, 2957 winning (realizable)
+  eps = 0.16: 4260 reading cells, 2975 winning (realizable)
+  eps = 0.20: 4260 reading cells, 2969 winning (realizable)
+  eps = 0.25: 4260 reading cells, 0 winning (unrealizable)

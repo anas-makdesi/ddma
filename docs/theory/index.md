@@ -67,6 +67,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0059](R-0059.md) | behaviour inclusion and its approximate form (largest output gap at the same instants), decided on finite systems through finite behaviours; a simulation implies it; it composes; the strongest $l$-complete approximation (states = last $l$ outputs) contains the behaviour | Tabuada 2009, Def. 1.3, 1.4, 4.1, Prop. 4.4, 4.9; Baier and Katoen 2008, Thm. 3.30; Girard and Pappas 2007 (TAC), Sec. 4.1, Prop. 4.3, Def. 4.4; Moor and Raisch 1999, Def. 8-9, Prop. 10, Cor. 11, Thm. 12 | {func}`ddma.core.behaviour_inclusion`, {func}`ddma.core.admits`, {func}`ddma.core.history_abstraction`, {func}`ddma.core.as_behaviour_inclusion`, relation kind `behaviour_inclusion` |
 | [R-0067](R-0067.md) | symbolic optimal control: the value function as maximal fixed point, an upper bound on the closed-loop cost through a valuated feedback refinement (abstract costs above the concrete ones on the cells), the Dijkstra-like Algorithm 1 and its optimal controller | Reissig and Rungger 2019, Def. III.3, V.3, Thm. IV.1, V.6, Prop. VI.2, Thm. VI.4, Alg. 1, Thm. VII.3 | {func}`ddma.core.optimal_stopping`, {func}`ddma.optimal_control`, {class}`ddma.CostController`, {func}`ddma.cell_costs` |
 | [R-0071](R-0071.md) | symmetries transport successor sets: solutions map to solutions, a cell covered by images of a representative has its successors in the images of the representative's successor box (disturbance set enlarged when the symmetry turns it); shift, turn and linear enclosures [elementary] | Sibai, Huriot, Martin and Arcak 2024 (NFM), Sec. 2.2, Thm. 1, 2, Cor. 1 | {class}`ddma.core.SymmetricOracle`, {class}`ddma.core.TranslationSymmetry`, {class}`ddma.core.PlanarRigidSymmetry`, {class}`ddma.core.LinearSymmetry` |
+| [R-0075](R-0075.md) | controllers that read the state with an error: the relation "x may be read in the cell" (measurement map then quantizer) is a feedback refinement when each cell's successors are taken from every state that may be read there and widened by the error again; widening only the successors is not sound; grid form with unmeasured coordinates [elementary]; continuous time with delay | Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B, Thm. VI.4, Cor. VI.5, Ex. VI.6, Prop. VII.1; Liu and Ozay 2016 (NAHS), Def. 3.1, Thm. 4.2 | {func}`ddma.core.build_measured_abstraction`, {class}`ddma.core.MeasuredController`, {func}`ddma.core.cells_inside` |
 
 ## New results (statements kept private until published)
 
@@ -146,4 +147,5 @@ R-0055
 R-0059
 R-0067
 R-0071
+R-0075
 ```
