@@ -124,7 +124,7 @@ everywhere and tightens with $N$, as in Fig. 4, redrawn in
 
 ## Not yet reproduced
 
-Listed in {doc}`/REPRODUCTION` ("Not yet reproduced"): Sec. VIII-B inverted pendulum (bounds
+Listed in {doc}`/guides/reproduction` ("Not yet reproduced"): Sec. VIII-B inverted pendulum (bounds
 47.68 and 17.65 at the initial state) and Sec. VIII-C homicidal chauffeur (capture-time
 bounds 17.0 s and 5.3 s). Both need the source's Sec. VI-B abstraction, and the initial states
 are only marked in the figures, not given as numbers.
