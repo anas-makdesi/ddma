@@ -149,16 +149,37 @@ class DiscreteTime(TimeDomain):
     made from a continuous-time one; it does not take part in equality, the hash or the
     ``repr`` (two steps with the same period still chain, and stored run keys, which hash
     ``repr`` strings, stay the same), nor in ``to_dict`` (MATLAB parity).
+
+    ``durations``: steps of different length (core change CR-7): the finite set
+    :math:`T` of durations a step may take, sorted, when the controller chooses the
+    duration of each step as part of its input (`janssens2025agile`, eqs. (6)-(7); see
+    :mod:`ddma.core.durations`); then ``period`` is ``None`` and step :math:`k` ends at
+    :math:`t_{k+1} = t_k + \tau_k`. ``None`` (the default): every step has the same
+    length. It takes part in equality (a step with durations does not chain with one of
+    fixed period) but not in the ``repr``, and ``to_dict`` lists it only when set.
     """
 
     period: float | None = None
     sampled_from: SampledFrom | None = field(default=None, compare=False, repr=False)
+    durations: tuple | None = field(default=None, repr=False)
+
+    def __post_init__(self):
+        if self.durations is not None:
+            d = tuple(sorted(float(t) for t in self.durations))
+            if not d or any(not (t > 0 and t < float("inf")) for t in d) or len(set(d)) < len(d):
+                raise ValueError("durations must be distinct positive finite numbers")
+            if self.period is not None:
+                raise ValueError("a system with durations has no single period (period=None)")
+            object.__setattr__(self, "durations", d)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity). ``sampled_from`` is left out (the MATLAB
         records have no such field yet); records that need it export it through
-        :meth:`TimeScope.to_dict`."""
-        return {"type": "discrete_time", "period": self.period}
+        :meth:`TimeScope.to_dict`. ``durations`` appears only when set."""
+        out = {"type": "discrete_time", "period": self.period}
+        if self.durations is not None:
+            out["durations"] = list(self.durations)
+        return out
 
 
 @dataclass(frozen=True)
@@ -232,6 +253,9 @@ _SCOPES: dict[str, str] = {
     "all_times": "every time t >= 0 of the continuous-time system",
     "sampling_instants": "the continuous-time system at the sampling instants t = k tau only; "
     "nothing is claimed between them",
+    "chosen_instants": "the continuous-time system at the instants t_k = tau_0 + ... + "
+    "tau_{k-1} only, where tau_i is the duration the controller chose for step i (steps of "
+    "different length); nothing is claimed between them",
     "steps": "every step k of the discrete-time system (no continuous-time claim)",
     "none": "no time (a static map)",
 }
@@ -258,7 +282,9 @@ class TimeScope:
 
     - ``kind``: a key of :func:`time_scopes`: ``"all_times"`` (continuous time),
       ``"sampling_instants"`` (a sampled continuous-time system: the claim holds for the
-      continuous-time system at :math:`t = k\\tau` only), ``"steps"`` (discrete time by
+      continuous-time system at :math:`t = k\\tau` only), ``"chosen_instants"`` (steps of
+      different length chosen by the controller: at :math:`t_k = \\tau_0 + \\dots +
+      \\tau_{k-1}` only, CR-7), ``"steps"`` (discrete time by
       nature, or a discretisation taken as the system), ``"none"`` (static map).
     - ``period``: :math:`\\tau`, when known.
     - ``sampled_from``: the :class:`SampledFrom` link, when there is one.
@@ -266,6 +292,8 @@ class TimeScope:
       between the sampling instants, from a published argument (a speed bound or a reach
       tube over the period); ``None`` when no such argument was made.
     - ``note``: free text.
+    - ``durations``: the finite set :math:`T` of step durations for ``"chosen_instants"``
+      (the controller picks one per step); ``None`` otherwise.
 
     Design new (sampling link, core change 5). That a guarantee on the sampled system holds
     for the continuous-time system at the sampling instants is the definition of the
@@ -281,17 +309,21 @@ class TimeScope:
     sampled_from: SampledFrom | None = None
     between_samples: Any = None
     note: str = ""
+    durations: tuple | None = None
 
     def __post_init__(self):
         if self.kind not in _SCOPES:
             raise ValueError(f"unknown time scope {self.kind!r}; registered: {sorted(_SCOPES)}")
+        if self.durations is not None:
+            object.__setattr__(self, "durations", tuple(float(t) for t in self.durations))
 
     @property
     def all_times(self) -> bool:
         """True if the claim holds at every time of the continuous-time system (directly,
         or between samples through ``between_samples``)."""
         return self.kind == "all_times" or (
-            self.kind == "sampling_instants" and self.between_samples is not None
+            self.kind in ("sampling_instants", "chosen_instants")
+            and self.between_samples is not None
         )
 
     def describe(self) -> str:
@@ -300,18 +332,21 @@ class TimeScope:
         numerical scheme the claim is about the integrator's model (error not bounded), and
         with a disturbance held constant it covers only disturbances that are constant on
         each period."""
-        if self.kind == "sampling_instants":
+        if self.kind in ("sampling_instants", "chosen_instants"):
             parts = [] if self.period is None else [f"tau = {self.period:g}"]
+            if self.durations is not None:
+                parts.append("tau_k in {" + ", ".join(f"{t:g}" for t in self.durations) + "}")
             link = self.sampled_from
             if link is not None and link.scheme == "numerical":
                 parts.append("of the numerically integrated model, error not bounded")
             if link is not None and link.disturbance == "constant":
                 parts.append("disturbance held constant over each period")
             q = f" ({'; '.join(parts)})" if parts else ""
+            where = "sampling instants" if self.kind == "sampling_instants" else "chosen instants"
             if self.between_samples is not None:
                 why = getattr(self.between_samples, "note", "")
-                return f"at sampling instants{q} and between them" + (f" ({why})" if why else "")
-            return f"at sampling instants{q}"
+                return f"at {where}{q} and between them" + (f" ({why})" if why else "")
+            return f"at {where}{q}"
         tau = "" if self.period is None else f" (tau = {self.period:g})"
         if self.kind == "all_times":
             return "at all times"
@@ -335,6 +370,7 @@ class TimeScope:
             "sampled_from": None if self.sampled_from is None else self.sampled_from.to_dict(),
             "between_samples": None if b is None else b.to_dict(),
             "note": self.note,
+            **({} if self.durations is None else {"durations": list(self.durations)}),
         }
 
 
@@ -344,7 +380,9 @@ def time_scope(obj: Any) -> TimeScope | None:
 
     Continuous time: ``"all_times"``. Discrete time with a :class:`SampledFrom` link whose
     scheme speaks at the instants (exact or numerical): ``"sampling_instants"``, period
-    :math:`\\tau`. Other discrete time (no link, or an approximation such as an Euler step):
+    :math:`\\tau`, or ``"chosen_instants"`` with the durations when the steps have
+    different lengths chosen by the controller (CR-7). Other discrete time (no link, or an
+    approximation such as an Euler step):
     ``"steps"``. A static map: ``"none"``. Any other time domain: None (unknown).
     """
     try:
@@ -358,8 +396,10 @@ def time_scope(obj: Any) -> TimeScope | None:
     if isinstance(t, DiscreteTime):
         link = t.sampled_from
         if link is not None and link.at_instants:
+            if t.durations is not None:
+                return TimeScope("chosen_instants", None, link, durations=t.durations)
             return TimeScope("sampling_instants", t.period, link)
-        return TimeScope("steps", t.period, link)
+        return TimeScope("steps", t.period, link, durations=t.durations)
     return None
 
 

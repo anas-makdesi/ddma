@@ -1019,6 +1019,27 @@ Symmetries (core requirement 11, CR-10):
 .. autoclass:: ddma.core.SymmetricOracle
    :members: box_image, assumption, enlarged, n_cached
 
+Steps of different length (core requirement 3, CR-7; :doc:`../methods/janssens2025agile`):
+
+.. automodule:: ddma.core.durations
+   :no-members:
+.. autoclass:: ddma.core.Durations
+   :members: require_built, describe, to_dict
+.. autofunction:: ddma.core.duration_choosers
+.. autofunction:: ddma.core.register_duration_chooser
+.. autofunction:: ddma.core.with_durations
+.. autoclass:: ddma.core.StackedTransitions
+   :members: part_of, input_durations
+.. autofunction:: ddma.core.input_durations
+.. autofunction:: ddma.core.keep_clear
+
+.. automodule:: ddma.methods.durations
+   :no-members:
+.. autoclass:: ddma.methods.durations.DurationGridAbstraction
+.. autofunction:: ddma.methods.durations.stack_durations
+.. autofunction:: ddma.methods.durations.build_duration_abstraction
+.. autofunction:: ddma.methods.durations.clear_between_instants
+
 Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
 
 .. automodule:: ddma.core.answers

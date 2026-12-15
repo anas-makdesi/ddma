@@ -50,7 +50,7 @@ def cell_costs(
     abs_,
     target,
     avoid=None,
-    step: float = 0.0,
+    step=0.0,
     input_cost: Optional[Callable] = None,
     running: Optional[np.ndarray] = None,
 ) -> FiniteCosts:
@@ -62,9 +62,14 @@ def cell_costs(
     elsewhere: :math:`\\ell_f(q) \\ge \\sup_{x \\in X_q} \\ell_f(x)` holds exactly when the
     cell lies inside the target). ``avoid``: mask of the cells that meet an obstacle (running cost
     ``inf`` from them). Running cost per transition: ``step`` (a constant, e.g. the sampling
-    period for time to target) plus ``input_cost(lo, hi)``, a bound of the input cost over
-    each input cell (e.g. :func:`quadratic_input_cost`; a function of the user's own is
-    recorded as given, so the guarantee is conditional), plus ``running`` (an (|Q|, |P|)
+    period for time to target, or one number per abstract input, e.g. the duration of each
+    input of an abstraction with steps of different length,
+    :func:`ddma.core.input_durations`: time to target is then the sum of the chosen
+    durations, `janssens2025agile`, Sec. IV-B, cost :math:`c_1 = \tau`; any other array is
+    recorded as given by the user, so the guarantee is conditional) plus
+    ``input_cost(lo, hi)``, a bound of the input cost over each input cell (e.g.
+    :func:`quadratic_input_cost`; a function of the user's own is recorded as given, so the
+    guarantee is conditional), plus ``running`` (an (|Q|, |P|)
     array of bounds the user vouches for: also recorded as given).
     """
     n, n_p = abs_.n_states, abs_.n_inputs
@@ -72,11 +77,25 @@ def cell_costs(
     avoid = np.zeros(n, bool) if avoid is None else np.asarray(avoid, bool).reshape(-1)
     if target.size != n or avoid.size != n:
         raise ValueError("target and avoid must have one entry per state cell")
-    step = float(step)
-    if not step >= 0:
-        raise ValueError("step must be >= 0")
-    g = np.full((n, n_p), step)
-    parts = [f"{step} per step"] if step else []
+    step_arr = np.asarray(step, float)
+    user_step = False
+    if step_arr.ndim == 0:
+        step = float(step_arr)
+        if not step >= 0:
+            raise ValueError("step must be >= 0")
+        g = np.full((n, n_p), step)
+        parts = [f"{step} per step"] if step else []
+    else:
+        step_arr = step_arr.reshape(-1)
+        if step_arr.size != n_p or np.isnan(step_arr).any() or (step_arr < 0).any():
+            raise ValueError("step must be a number >= 0 or one number >= 0 per abstract input")
+        g = np.repeat(step_arr[None, :], n, axis=0)
+        durations = getattr(abs_, "input_durations", None)
+        if durations is not None and np.array_equal(np.asarray(durations, float), step_arr):
+            parts = ["each step's duration"]
+        else:  # an array of the user's own: recorded as given
+            parts = ["a cost per abstract input given by the user"]
+            user_step = True
     if input_cost is not None:
         lo, hi = abs_.U.cell_boxes(np.arange(n_p))
         c = np.asarray(input_cost(lo, hi), float).reshape(-1)
@@ -96,7 +115,9 @@ def cell_costs(
     exact = input_cost is None or getattr(input_cost, "exact_input_bound", False)
     if not exact:
         origin = origin + ", input-cost bound given by the user"
-    return FiniteCosts(G, g, origin=origin, checked=running is None and exact, masks=True)
+    return FiniteCosts(
+        G, g, origin=origin, checked=running is None and exact and not user_step, masks=True
+    )
 
 
 @dataclass

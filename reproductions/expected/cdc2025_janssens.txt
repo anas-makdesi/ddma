@@ -1,0 +1,21 @@
+Janssens et al. 2025, Sec. IV-B, Table II: worst-case time to the target (seconds)
+
+grid 'source' (51 x 51 x 35 cells)
+  durations                 reported   ddma bound  closed loop  steps used
+  {0.2}                   infeasible   infeasible
+  {0.3}                        138.6        138.9         74.1  0.3: 247
+  {0.4}                   infeasible   infeasible
+  {0.5}                   infeasible   infeasible
+  {0.2, 0.3, 0.4, 0.5}          97.2        103.6         68.8  0.2: 11, 0.3: 28, 0.4: 28, 0.5: 94
+
+grid 'periodic' (51 x 51 x 35 cells)
+  durations                 reported   ddma bound  closed loop  steps used
+  {0.2}                   infeasible   infeasible
+  {0.3}                        138.6        140.7         78.6  0.3: 262
+  {0.4}                   infeasible   infeasible
+  {0.5}                   infeasible        114.0         82.5  0.5: 165
+  {0.2, 0.3, 0.4, 0.5}          97.2         96.2         67.9  0.2: 4, 0.3: 20, 0.4: 14, 0.5: 111
+
+mixed durations, each step clear of the obstacles between the instants (R-0074)
+  margin in x and y per duration: 0.2: 0.106, 0.3: 0.160, 0.4: 0.213, 0.5: 0.266
+  worst-case time: infeasible

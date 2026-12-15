@@ -76,6 +76,15 @@ from .constants import (
 from .costs import CostProblem, CostResult, FiniteCosts, optimal_stopping, value_iteration
 from .data import TransitionData, as_transition_arrays
 from .descriptor import LinearDescriptorSystem, consistent_subspace
+from .durations import (
+    Durations,
+    StackedTransitions,
+    duration_choosers,
+    input_durations,
+    keep_clear,
+    register_duration_chooser,
+    with_durations,
+)
 from .dynamics import (
     BoxDynamics,
     FiniteDynamics,
@@ -296,6 +305,13 @@ from .timedomain import (
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
+    "Durations",
+    "StackedTransitions",
+    "duration_choosers",
+    "input_durations",
+    "keep_clear",
+    "register_duration_chooser",
+    "with_durations",
     "BoxMeasurement",
     "MeasuredController",
     "MeasuredOracle",
