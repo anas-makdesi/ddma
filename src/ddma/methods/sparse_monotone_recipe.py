@@ -82,8 +82,20 @@ def _applies(b):
         return why
     if knowledge(b).w_lo is None:
         return "needs additive disturbance bounds (in state units)"
-    if np.any(np.asarray(lower_closed_order(b), float)[_n_x(b) :] == 0):
+    sigma = np.asarray(lower_closed_order(b), float)
+    if np.any(sigma[_n_x(b) :] == 0):
         return "needs a system monotone in every input (Def. 2 of the source)"
+    U = b.sets.get("U")
+    if not (hasattr(U, "lo") and np.all(np.isfinite(U.lo)) and np.all(np.isfinite(U.hi))):
+        return "needs a bounded input box U"
+    G, X = grid_domain(b), b.sets.get("X")
+    if G is None or not hasattr(X, "lo"):
+        return "needs a grid box inside a box state set X"
+    s = sigma[: _n_x(b)]
+    top_G = np.where(s > 0, G.hi, G.lo)
+    top_X = np.where(s > 0, X.hi, X.lo)
+    if not np.array_equal(top_G, top_X):
+        return "needs the grid's top faces (in the order) on those of X, so that X = down(G)"
     return None
 
 
@@ -150,6 +162,9 @@ def _sparse_pair(view, ctx):
     grid = RectangularPartition.uniform(G.lo, G.hi, np.full(n, cells))
     Ubox = view.sets["U"]
     inputs = input_points(Ubox, int(ctx.budget.options.get("input_cells", cells)))
+    least = np.where(su >= 0, Ubox.lo, Ubox.hi)  # the least input in the order (Thm. 2 (iii))
+    if not np.any(np.all(inputs == least, axis=1)):
+        inputs = np.vstack([least[None, :], inputs])
     S = view.spec.sets["safe"]
     pair = SparsePair(model, grid, inputs, input_box=(Ubox.lo, Ubox.hi))
     answers, r_up, r_lo = pair.answers(S.lo, S.hi)

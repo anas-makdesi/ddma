@@ -169,11 +169,24 @@ def test_inflated_lower_abstraction_gives_no_answers():
         pair.answers([-np.inf], [10.0])
     with pytest.raises(ValueError, match="perturbed"):
         pair.lower().member()
+    sys = core.DiscreteTimeSystem(
+        lambda x, u, w: x + 0.0 * u, core.Box([-np.inf], [10.0]), core.Box([0.0], [0.0])
+    )
+    with pytest.raises(ValueError, match="perturbed"):
+        pair.lower().as_abstraction(sys)
 
 
 def test_answer_finite_still_refuses_other_witnesses():
     grid, pair, _ = _scalar_answers(10)
     lo = pair.lower()
+    # the corner order answers per cell only for the kind whose transfer is existential
+    up = pair.upper()
+    fr = core.Relation("feedback_refinement", "concrete", witness=up.relation.witness,
+                       interface=up.relation.interface)  # fmt: skip
+    with pytest.raises(ValueError, match="upper alternating"):
+        core.answer_finite(up.transitions, up.partition, "safety", relation=fr,
+                           guarantee=core.Guarantee(core.RelationHolds(fr)),
+                           safe=up.safe_mask([-np.inf], [1.0]))  # fmt: skip
     rel = core.Relation("upper_alternating_simulation", "concrete", witness=core.Identity())
     g = core.Guarantee(core.RelationHolds(rel))
     with pytest.raises(ValueError, match="cell membership"):

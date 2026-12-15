@@ -392,11 +392,13 @@ class SparseAbstraction:
         abstraction, lower corner for the lower one, :math:`-\\infty` in the order where the
         cell is open below), with the relation and guarantee of Thm. 2
         ([saoud2026complete], Def. 3, Sec. IV-A). The relation's side conditions are checked
-        when the record is built (:func:`ddma.core.relation_kind` ``check``)."""
+        when the record is built (:func:`ddma.core.relation_kind` ``check``). Refused for a
+        lower abstraction built with ``inflate`` (not related to ``system``)."""
         from ..core import Abstraction, Method
         from ..core.sets import same_set
         from ..core.systems import FiniteTransitionSystem, PointOutput
 
+        self._no_answers_allowed()
         if not same_set(system.state_space, self.partition.down_box()):
             raise ValueError("the concrete state set must be the lower closure of the grid")
         P = self.partition
@@ -425,8 +427,9 @@ class SparseAbstraction:
     def _no_answers_allowed(self):
         if self.kind == "lower" and self.inflate is not None:
             raise ValueError(
-                "a lower abstraction of the perturbed system (inflate) gives no answer about "
-                "the system itself; use safety() for Thm. 3 checks"
+                "a lower abstraction of the perturbed system (inflate) gives no answer and no "
+                "record about the system itself (it is not related to it); use safety() for "
+                "Thm. 3 checks"
             )
 
     def safety(self, safe_lo, safe_hi, backend: str = "auto") -> SafetyResult:

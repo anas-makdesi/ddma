@@ -437,6 +437,11 @@ def _no_conditions(kind, system: str) -> str:
     return base + (f". Relation kind: {extra}" if extra else "")
 
 
+#: relation kinds whose transfers read one related abstract state per concrete state, so a
+#: witness that contains cell membership answers per cell (Saoud et al. 2026, Thm. 1)
+_ORDER_KINDS = frozenset({"upper_alternating_simulation"})
+
+
 def answer_finite(
     finite,
     partition,
@@ -502,13 +507,17 @@ def answer_finite(
         raise ValueError(f"specification must be one of {SPECS}")
     relation, guarantee = _relation_guarantee(abstraction, relation, guarantee)
     w = relation.witness
-    member = isinstance(w, CellMembership) or bool(getattr(w, "includes_membership", False))
+    # a witness that only contains membership is enough where the transfer is existential
+    # (one related abstract state per concrete state: Saoud et al. 2026, Thm. 1), not for
+    # kinds that need every related cell (feedback refinement: R(x) inside the domain)
+    wider = bool(getattr(w, "includes_membership", False)) and relation.kind in _ORDER_KINDS
+    member = isinstance(w, CellMembership) or wider
     if not member or not _same_partition(getattr(w, "partition", None), partition):
         raise ValueError(
             "answer_finite needs a relation whose witness is cell membership in the given "
-            "partition (CellMembership(partition)) or contains it (a witness with "
-            "includes_membership, such as CornerOrder(partition, ...)); other witnesses are "
-            "not supported yet"
+            "partition (CellMembership(partition)) or, for an upper alternating simulation, "
+            "contains it (a witness with includes_membership, such as "
+            "CornerOrder(partition, ...)); other witnesses are not supported yet"
         )
     n = finite.n_states
     if partition.n_cells != n:
