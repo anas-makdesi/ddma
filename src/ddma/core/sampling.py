@@ -345,7 +345,9 @@ class UnknownConstants:
     in the data [elementary, ddma]. A Bayesian or set-membership method can learn it.
 
     ``support`` is the set :math:`\\Lambda`, ``prior`` an optional law on it (for Bayesian
-    statements), ``names`` labels of its coordinates. No method of ddma uses it yet.
+    statements), ``names`` labels of its coordinates. Families of systems with unknown
+    constants, the constant as a disturbance, one result per range of values and set
+    membership from data: :mod:`ddma.core.constants` (CR-4).
     """
 
     support: Any = None
