@@ -39,9 +39,10 @@ $20 \times 14$ cells 229 cells are yes, 49 undecided and 2 no, on $280 \times 60
 
 ```python
 from ddma.methods.sparse_monotone import SparsePair
+
 pair = SparsePair(model, grid, inputs, input_box=(U_lo, U_hi))
-answers, _, _ = pair.answers(safe_lo, safe_hi)   # yes and no pieces
-answers.at(x)                                     # 1 yes, -1 no, 0 undecided
+answers, _, _ = pair.answers(safe_lo, safe_hi)  # yes and no pieces
+answers.at(x)  # 1 yes, -1 no, 0 undecided
 ```
 
 ## What ddma offers
