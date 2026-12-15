@@ -1,0 +1,7 @@
+Majumdar, Ozay, Schmuck 2020, Ex. 5.1: GF y00 and GF y22 from y00
+source: a controller exists iff 0.2 is an integer multiple of the grid size
+  knowledge cell 1.0000: 9 knowledge boxes, controller not found (source: no)
+  knowledge cell 0.2000: 378 knowledge boxes, controller found (source: yes)
+  knowledge cell 0.1000: 534 knowledge boxes, controller found (source: yes)
+  knowledge cell 0.0667: 553 knowledge boxes, controller found (source: yes)
+  knowledge cell 0.0300: 205608 knowledge boxes, controller not found (source: no)

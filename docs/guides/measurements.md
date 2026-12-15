@@ -47,13 +47,63 @@ the share of true states from which the controller is guaranteed to keep the car
 | the gap within 0.1 m and its own speed; the leader's speed not at all | 0 % |
 
 The last row is the limit of a controller without memory. The leader's speed may then be
-anything in [5, 25] m/s at every step. A controller that remembers the last readings can
-estimate it from the change of the gap; that is the next step of CR-6.
+anything in [5, 25] m/s at every step.
+
+## Controllers that remember their readings
+
+{mod}`ddma.core.knowledge` gives the controller a memory: a *knowledge box*, the box of
+states consistent with every reading so far (idea of Majumdar, Ozay and Schmuck 2020; the
+math is [R-0076](../theory/R-0076.md), the method page is
+[Majumdar, Ozay and Schmuck 2020](../methods/majumdar2020abstraction.md)).
+
+- At the first reading the box is the set of states that may be read in its cell. On the
+  unmeasured coordinates that is their whole range.
+- At each step the box is split into knowledge cells along the unmeasured coordinates. The
+  pieces that cannot explain the next reading are dropped. For example, two gap readings
+  0.7 s apart pin down the leader's speed of the step before. The leader may then change it
+  by at most 1.4 m/s.
+- The abstraction's states are these boxes, and only those reached from the start are
+  built. The controller updates its box from each reading cell exactly as the abstraction
+  does, so its boxes are a run of the abstraction. The true state is always in the box.
+
+```python
+import ddma
+from ddma.core import BoxMeasurement, KnowledgeController, build_knowledge_abstraction
+
+meas = BoxMeasurement(3, [0.1, 0.0], measured=(0, 1))  # gap, own speed; leader not read
+abst = build_knowledge_abstraction(
+    oracle, meas, X, inputs, [90, 90], [90, 90, 40], first_inputs=(3,)
+)
+ctrl = ddma.safety(abst, abst.inside(X))
+kc = KnowledgeController(ctrl)
+kc.guaranteed(states, first_input=3)  # True where the loop is guaranteed
+run = kc.closed_loop(x0, plant, 300, first_input=3)
+```
+
+At the start the controller knows nothing about the leader's speed. In the cruise example
+no start box is winning, since a leader 10 m/s faster than the follower would open the gap
+beyond 50 m. The controller therefore applies one blind input ($a = 0$) and acts from the
+second reading on (`first_inputs`, `first_input`).
+
+Results of `examples/knowledge_cruise.py`, for the same cruise control with the leader's
+speed unmeasured:
+
+| controller | guaranteed |
+|---|---|
+| without memory | 0 % |
+| knowledge boxes, after one blind step | GUARANTEED_PCT |
+| reads every speed (for comparison) | 25.3 % |
+
+Treating an estimate of the leader's speed as a noisy reading does not work. The estimate
+from two gap readings has an error of up to 1.69 m/s. The memoryless construction above pays
+that error twice per step, and gives 0 % even for an error of 0.7 m/s. The knowledge box
+pays the error only once.
 
 ## Not built yet
 
 - Delays and dropped packets.
 - Output maps other than reading coordinates.
 - Error sets that are not boxes.
-- Controllers with memory of the readings.
+- Other knowledge families: unions of boxes, the window of the last readings, KAM's
+  partition refinement.
 - Controllers that keep a probability distribution over the state (wave 6).

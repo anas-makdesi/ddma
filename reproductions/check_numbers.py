@@ -77,6 +77,7 @@ CHECKS = {
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
     "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),
     "nahs2016_liu": (["reproductions/nahs2016_liu.py"], "quick"),
+    "hscc2020_majumdar": (["reproductions/hscc2020_majumdar.py"], "full"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),
     "tac_overapproximation": (["reproductions/tac_overapproximation.py"], "full"),
     "thesis_ch3": (["reproductions/thesis_ch3.py"], "full"),

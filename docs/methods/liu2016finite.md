@@ -81,7 +81,7 @@ and input.
   be anything in [5, 25] m/s at every step for a controller without memory, so the gap may
   change by 14 m per step. No controller exists, while reading the gap with 0.1 m error and
   both speeds keeps 25.3 % of the states (26.8 % with exact readings). Memory of past
-  readings (CR-6, step 2) is what can recover the leader's speed.
+  readings recovers part of it ({doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`).
 - **The error costs about two cells of margin per step.** An error the size of one gap cell
   (0.5 m on a 0.5 m grid) already leaves no controller on that example.
 
@@ -91,5 +91,5 @@ and input.
   2018. This is the next step of CR-6.
 - Linear or nonlinear output maps, and error sets that are not boxes: the
   {class}`~ddma.core.Measurement` protocol leaves room for them.
-- Readings with memory: CR-6, step 2.
+- Readings with memory: done in CR-6 step 2, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`.
 - The "Not yet reproduced" rows in `docs/REPRODUCTION.md` (delays, Fig. 4 map, timings).
