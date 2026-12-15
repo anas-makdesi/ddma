@@ -68,6 +68,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0067](R-0067.md) | symbolic optimal control: the value function as maximal fixed point, an upper bound on the closed-loop cost through a valuated feedback refinement (abstract costs above the concrete ones on the cells), the Dijkstra-like Algorithm 1 and its optimal controller | Reissig and Rungger 2019, Def. III.3, V.3, Thm. IV.1, V.6, Prop. VI.2, Thm. VI.4, Alg. 1, Thm. VII.3 | {func}`ddma.core.optimal_stopping`, {func}`ddma.optimal_control`, {class}`ddma.CostController`, {func}`ddma.cell_costs` |
 | [R-0071](R-0071.md) | symmetries transport successor sets: solutions map to solutions, a cell covered by images of a representative has its successors in the images of the representative's successor box (disturbance set enlarged when the symmetry turns it); shift, turn and linear enclosures [elementary] | Sibai, Huriot, Martin and Arcak 2024 (NFM), Sec. 2.2, Thm. 1, 2, Cor. 1 | {class}`ddma.core.SymmetricOracle`, {class}`ddma.core.TranslationSymmetry`, {class}`ddma.core.PlanarRigidSymmetry`, {class}`ddma.core.LinearSymmetry` |
 | [R-0073](R-0073.md) | steps of different length chosen by the controller: the union over durations of feedback refinements (one per duration, same relation) is a feedback refinement of the system with inputs $(u, \tau)$; time to target as the cost $\tau$ per step [elementary] | Janssens, Banse, Calbert and Jungers 2025 (CDC), eqs. (6)-(8), Thm. 1; Reissig et al. 2017, Def. V.2, Prop. VII.1 | {func}`ddma.methods.durations.stack_durations`, {class}`ddma.core.StackedTransitions`, {func}`ddma.core.input_durations` |
+| [R-0075](R-0075.md) | controllers that read the state with an error: the relation "x may be read in the cell" (measurement map then quantizer) is a feedback refinement when each cell's successors are taken from every state that may be read there and widened by the error again; widening only the successors is not sound; grid form with unmeasured coordinates [elementary]; continuous time with delay | Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B, Thm. VI.4, Cor. VI.5, Ex. VI.6, Prop. VII.1; Liu and Ozay 2016 (NAHS), Def. 3.1, Thm. 4.2 | {func}`ddma.core.build_measured_abstraction`, {class}`ddma.core.MeasuredController`, {func}`ddma.core.cells_inside` |
 
 ## New results (statements kept private until published)
 
@@ -149,4 +150,5 @@ R-0059
 R-0067
 R-0071
 R-0073
+R-0075
 ```

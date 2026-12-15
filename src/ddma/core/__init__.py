@@ -149,6 +149,17 @@ from .interconnection import LinearCoupling, Network, interconnect
 from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
+from .measurement import (
+    BoxMeasurement,
+    MeasuredController,
+    MeasuredOracle,
+    Measurement,
+    ReadingConsistency,
+    build_measured_abstraction,
+    cells_inside,
+    cells_meeting,
+    label_readings,
+)
 from .metrics import (
     DiscreteMetric,
     ErrorRange,
@@ -301,6 +312,15 @@ __all__ = [
     "keep_clear",
     "register_duration_chooser",
     "with_durations",
+    "BoxMeasurement",
+    "MeasuredController",
+    "MeasuredOracle",
+    "Measurement",
+    "ReadingConsistency",
+    "build_measured_abstraction",
+    "cells_inside",
+    "cells_meeting",
+    "label_readings",
     "LinearSymmetry",
     "PlanarRigidSymmetry",
     "SymmetricOracle",
