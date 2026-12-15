@@ -443,9 +443,9 @@ def test_family_controller_switching_rules():
     assert fr.switching == "never"
     assert fr.step([2.5])[2] == "fine"
     assert fr.step([1.5])[2] == "fine"  # stays with the member chosen at the start
-    assert fr.step([0.5]) == (None, 0, None)  # left the fine domain: stop
+    assert fr.step([0.5])[2] == "coarse"  # left the fine domain (target reached): new run
     fr.reset()
-    assert fr.step([0.5])[2] == "coarse"
+    assert fr.active is None and fr.step([2.5])[2] == "fine"
     with pytest.raises(ValueError, match="proven for safety only"):
         core.FamilyController(fam, rctrls, "reach_avoid", switching="any")
     with pytest.raises(ValueError, match="needs a guarantee for"):
@@ -456,6 +456,52 @@ def test_family_controller_switching_rules():
         core.FamilyController(fam, {"fine": ctrls["coarse"]}, "safety")
     with pytest.raises(ValueError, match="switching"):
         core.FamilyController(fam, ctrls, "safety", switching="sometimes")
+
+
+def test_family_controller_reads_domains_through_the_controller_and_refuses_other_systems():
+    P = core.AdaptiveBoxPartition(RectangularPartition.uniform([0.0], [4.0], 4))
+
+    class Periodic(_Ctrl):
+        def input_cells(self, x):  # wraps x modulo 4, as a periodic grid would
+            q = int(np.asarray(self.P.index_of([[float(x[0]) % 4.0]])).reshape(-1)[0])
+            return np.array([0]) if self.domain[q] else np.array([], int)
+
+        def __call__(self, x):
+            return self.u if self.input_cells(np.asarray(x).reshape(-1)).size else None
+
+    fam = core.AbstractionFamily([core.FamilyMember("grid", P)])
+    fc = core.FamilyController(fam, {"grid": Periodic(P, [True, False, False, False], 1.0)},
+                               "safety")  # fmt: skip
+    assert fc.candidates([[4.5]]) == ["grid"] and fc.step([4.5]) == (1.0, 1, "grid")
+    other = core.AbstractionFamily([core.FamilyMember("grid", P, system="extra inputs")])
+    with pytest.raises(ValueError, match="another system"):
+        core.FamilyController(other, {"grid": _Ctrl(P, [True] * 4, 1.0)}, "safety")
+    assert core.held_system(1) == "" and core.held_system(3) == "held for 3 base steps"
+    with pytest.raises(ValueError):
+        core.held_system(0)
+
+
+def test_yes_about_another_system_never_counts():
+    P = core.AdaptiveBoxPartition.from_box([0.0], [1.0])
+    g = core.Guarantee(core.SpecificationSatisfied("safety"), sources=SRC)
+    pieces = [
+        core.AnswerPiece(P, [True], YES, g, system="extra inputs"),
+        core.AnswerPiece(P, [True], YES, g, system="held for 2 base steps"),
+    ]
+    a = core.Answers("safety", pieces[:1])
+    assert a.counted() == () and a.at([[0.5]])[0] == UNDECIDED
+    assert core.Answers("safety", pieces).at([[0.5]])[0] == YES
+    assert core.Answers("safety", pieces[1:], system="extra inputs").counted() == ()
+
+
+def test_refine_stops_when_a_cell_cannot_be_cut():
+    P = core.AdaptiveBoxPartition.from_box([0.0], [1.0])
+
+    def bad_split(P, und):
+        raise ValueError("cut position is not inside cell")
+
+    run = core.refine_until_decided(P, lambda P: core.Answers("safety"), split=bad_split)
+    assert run.stopped == "no_split" and len(run.rounds) == 1
 
 
 def test_family_record():

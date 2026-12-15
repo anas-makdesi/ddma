@@ -30,9 +30,11 @@ each input for 2 base steps may have no controller where the base system has one
 no says nothing about the base system. Each piece therefore names the system it is about
 (:attr:`AnswerPiece.system`, ``""`` for the base system), and :class:`Answers` counts a no
 only from pieces about its own :attr:`Answers.system`. Answers about the base system also
-count a yes from every piece: a controller of a held-input system is a controller of the
-base system (its guarantee says at which instants the specification is checked); the
-converse fails, so answers about a held system count only its own pieces.
+count a yes from pieces about a held-input version of it (:func:`held_system`): a
+controller that holds its inputs is a controller of the base system (its guarantee says
+at which instants the specification is checked); the converse fails, so answers about a
+held system count only its own pieces, and pieces about any other system (another input
+set) never count for the base system.
 
 **Answers are statements about sets of concrete states**, so answers from different
 abstractions (other cells, other relations) combine by union: a state is yes when some
@@ -68,6 +70,7 @@ from .guarantees import Citation, Guarantee, NoController, RelationHolds, Specif
 from .relations import CellMembership, Relation
 
 __all__ = [
+    "held_system",
     "YES",
     "NO",
     "UNDECIDED",
@@ -118,6 +121,26 @@ _NEGATIVE = (
         "(Sec. 8.2): a concrete controller from x gives an abstract one from q(x)",
     ),
 )
+
+
+def held_system(steps: int) -> str:
+    """The label of the base system with each input held for ``steps`` base steps
+    (``""``, the base system itself, for one step). A yes about such a system counts for
+    the base system; any other label is a different system whose answers never do."""
+    steps = int(steps)
+    if steps < 1:
+        raise ValueError("steps must be a positive integer")
+    return "" if steps == 1 else f"held for {steps} base steps"
+
+
+def _is_held(label: str) -> bool:
+    parts = label.split(" ")
+    return (
+        len(parts) == 5
+        and parts[:2] == ["held", "for"]
+        and parts[2].isdigit()
+        and parts[3:] == ["base", "steps"]
+    )
 
 
 class AnswerConflict(ValueError):
@@ -253,12 +276,14 @@ class Answers:
 
     def counted(self) -> tuple:
         """The pieces that count: those about :attr:`system`, and, for answers about the base
-        system (``""``), also every yes piece (a controller of a held-input system is a
-        controller of the base system)."""
+        system (``""``), also the yes pieces about a held-input version of it
+        (:func:`held_system`: a controller that holds its inputs is a controller of the base
+        system). Pieces about any other system never count."""
         return tuple(
             p
             for p in self.pieces
-            if p.system == self.system or (p.value == YES and self.system == "")
+            if p.system == self.system
+            or (p.value == YES and self.system == "" and _is_held(p.system))
         )
 
     @property

@@ -1011,6 +1011,7 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
    :members: at, on, specification
 .. autoclass:: ddma.core.AnswerConflict
 .. autofunction:: ddma.core.answer_finite
+.. autofunction:: ddma.core.held_system
 .. autoclass:: ddma.core.NoController
 .. automodule:: ddma.core.families
 .. autoclass:: ddma.core.FamilyMember

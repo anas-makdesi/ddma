@@ -32,6 +32,7 @@ from .answers import (
     AnswerPiece,
     Answers,
     answer_finite,
+    held_system,
 )
 from .automata import Acceptance, Automaton, Edge, read_hoa
 from .behaviours import (
@@ -494,6 +495,7 @@ __all__ = [
     "AnswerPiece",
     "Answers",
     "answer_finite",
+    "held_system",
     "AbstractionFamily",
     "FamilyController",
     "FamilyMember",

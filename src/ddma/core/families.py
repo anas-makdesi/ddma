@@ -49,7 +49,7 @@ from typing import Any
 
 import numpy as np
 
-from .answers import NO, UNDECIDED, YES, Answers, answer_finite
+from .answers import NO, UNDECIDED, YES, Answers, _is_held, answer_finite, held_system
 from .guarantees import Guarantee, SpecificationSatisfied
 
 __all__ = [
@@ -79,7 +79,8 @@ class FamilyMember:
       ``steps``: the same as a number of base steps (an input is held that long).
     - ``system``: which concrete transition system the member's answers are about (default
       ``""``, the base system, when ``steps`` is 1, else ``"held for <steps> base steps"``);
-      give another label when the member's input set differs from the base system's.
+      give another label when the member's input set differs from the base system's (its
+      answers then never count for the base system).
     - ``parameters``: anything the method wants to keep (cell size, precision, ...).
     """
 
@@ -102,8 +103,7 @@ class FamilyMember:
         if int(self.steps) < 1:
             raise ValueError("steps must be a positive integer")
         if self.system is None:
-            label = "" if int(self.steps) == 1 else f"held for {int(self.steps)} base steps"
-            object.__setattr__(self, "system", label)
+            object.__setattr__(self, "system", held_system(self.steps))
 
     @property
     def gives(self) -> frozenset:
@@ -208,7 +208,10 @@ class FamilyController:
 
     :meth:`step` returns ``(u, steps, member)``: the input, how many base steps to hold
     it (the member's ``steps``) and the member's name; ``(None, 0, None)`` when no member's
-    domain contains the state.
+    domain contains the state. A member's domain is read through its controller's
+    ``input_cells(x)`` when it has one (so periodic coordinates are reduced as the
+    controller does), else through the member's partition. Controllers of members about
+    another system than the base one (:attr:`FamilyMember.system`) are refused.
     """
 
     def __init__(self, family: AbstractionFamily, controllers: Mapping, specification: str,
@@ -230,6 +233,11 @@ class FamilyController:
             c = controllers.get(m.name)
             if c is None:
                 continue
+            if not (m.system == "" or _is_held(m.system)):
+                raise ValueError(
+                    f"member {m.name!r} is about another system ({m.system!r}); its "
+                    "controller is not a controller of the base system"
+                )
             dom = np.asarray(c.domain, dtype=bool).reshape(-1)
             if dom.size != m.partition.n_cells:
                 raise ValueError(f"the controller of {m.name!r} needs one domain entry per cell")
@@ -246,6 +254,11 @@ class FamilyController:
         for m in self.family.members:
             c = self.controllers.get(m.name)
             if c is None:
+                continue
+            cells = getattr(c, "input_cells", None)
+            if cells is not None:  # the controller finds its own cell (periodic axes)
+                if np.asarray(cells(X.reshape(-1))).size:
+                    out.append(m.name)
                 continue
             f = getattr(m.partition, "covers", None)
             if f is not None and not bool(np.asarray(f(X)).reshape(-1)[0]):
@@ -274,11 +287,7 @@ class FamilyController:
             return None, 0, None
         if self.switching == "never" and self.active in cand:
             name = self.active
-        elif self.switching == "never" and self.active is not None:
-            # the active member's domain was left: only possible in its target
-            self.active = None
-            return None, 0, None
-        else:
+        else:  # start of a run, or the active member's domain was left (its target reached)
             name = cand[0]
         self.active = name
         u = self.controllers[name](np.asarray(x, dtype=float).reshape(-1))
@@ -387,7 +396,7 @@ def refine_until_decided(
     :func:`split_cells`: halve every undecided cell along every axis). The loop stops when
     no cell is undecided, after ``max_rounds`` rounds, when the next partition would have
     more than ``max_cells`` cells, after ``max_seconds`` seconds, or when ``split`` returns
-    a partition with no more cells.
+    a partition with no more cells or raises ValueError (a cell too small to cut).
 
     With ``keep`` (default) the answers of earlier rounds are kept: they are proven
     statements about concrete states, so a cell decided in one round stays decided
@@ -428,7 +437,11 @@ def refine_until_decided(
         if max_seconds is not None and time.perf_counter() - t0 >= max_seconds:
             stopped = "max_seconds"
             break
-        nxt = split(partition, und)
+        try:
+            nxt = split(partition, und)
+        except ValueError:  # a cell too small to cut (e.g. at floating-point resolution)
+            stopped = "no_split"
+            break
         if nxt.n_cells <= partition.n_cells:
             stopped = "no_split"
             break
