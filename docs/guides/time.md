@@ -187,7 +187,9 @@ C.cost_bound(x0)  # proven worst-case time, the sum of the chosen durations
 - **Time domain**: {class}`~ddma.core.DiscreteTime` with `durations` (and no period); the
   time scope is `chosen_instants`: a result holds at $t_k = \tau_0 + \dots + \tau_{k-1}$, where
   $\tau_i$ is the duration chosen at step $i$, and nothing is claimed between them unless the
-  per-step margin below is used.
+  per-step margin below is used. The joined abstraction's guarantee says "at chosen instants"
+  only when it is given the system with durations (`system=S`, made with an exact or
+  numerical flow); without it the scope is plain `steps`.
 - **Abstraction**: one grid abstraction per duration on the same grid, joined
   ({func}`ddma.methods.durations.stack_durations`); the input $(u, \tau)$ has the transitions
   of $u$ in the abstraction of $\tau$. "x lies in the cell" stays a feedback refinement
@@ -204,8 +206,9 @@ C.cost_bound(x0)  # proven worst-case time, the sum of the chosen durations
   is a condition on the step (its start cell and all its successor cells), not on a state:
   {func}`ddma.methods.durations.clear_between_instants` gives, per duration, the steps that
   meet it ({func}`ddma.core.keep_clear`), the others are disabled, and the abstraction's
-  time scope then says "at chosen instants ... and between them". Long steps need more room
-  than short ones.
+  time scope then says "at chosen instants ... and between them" (with `system=S`; the
+  guarantee's status is then that of R-0074, new). Long steps need more room than short
+  ones.
 
 **Room left** (not built):
 

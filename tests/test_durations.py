@@ -209,13 +209,20 @@ def test_stack_durations_grid_matches_parts():
             assert np.array_equal(A.successor_cells(q, p), parts[0.5].successor_cells(q, p))
             assert np.array_equal(A.successor_cells(q, 9 + p), parts[1.5].successor_cells(q, p))
     g = A.guarantee
-    assert g.time_scope.kind == "chosen_instants" and g.time_scope.durations == (0.5, 1.5)
+    # no concrete record: nothing says the steps are values at the instants
+    assert g.time_scope.kind == "steps" and g.time_scope.durations == (0.5, 1.5)
     assert "R-0073" in g.results and g.status == "published"
+    assert len(g.depends_on) == 2  # each part's own guarantee is kept
     assert any(c.key == "janssens2025agile" for c in g.sources)
     with pytest.raises(ValueError, match="same grid"):
         stack_durations([parts[0.5], _grid_part(1.0, cells=(8, 8))], (0.5, 1.0))
     with pytest.raises(ValueError, match="one part per duration"):
         stack_durations([parts[0.5]], (0.5, 1.0))
+    # a part that knows its period is checked against its duration
+    timed = _grid_part(0.5)
+    timed.time = DiscreteTime(0.5)
+    with pytest.raises(ValueError, match="period 0.5 is paired with duration 1.5"):
+        stack_durations([parts[0.5], timed], (0.5, 1.5))
 
 
 def test_time_to_target_is_sum_of_durations():
@@ -254,6 +261,9 @@ def test_cell_costs_step_per_input_checked():
         ddma.cell_costs(A, t, step=-np.ones(A.n_inputs))
     c = ddma.cell_costs(A, t, step=input_durations(A))
     assert c.checked and np.allclose(c.running[0], 0.5)
+    # any other array is the user's own: recorded as given, not certified
+    wrong = ddma.cell_costs(A, t, step=np.full(A.n_inputs, 0.1))
+    assert not wrong.checked and "given by the user" in wrong.origin
 
 
 def test_record_with_durations_system():
@@ -286,8 +296,9 @@ def test_clear_between_instants_blocks_jumps_over_obstacles():
         time=ContinuousTime(),
     )
     wall = Box([3.9, 0.0], [4.1, 8.0])
+    S = with_durations(plane, (0.5, 1.5), flow=lambda x, u, t, w=None: x + t * u)
     rule = clear_between_instants(plane, X2, wall)
-    A = build_duration_abstraction(_grid_part, (0.5, 1.5), keep=rule)
+    A = build_duration_abstraction(_grid_part, (0.5, 1.5), keep=rule, system=S)
     plain = build_duration_abstraction(_grid_part, (0.5, 1.5))
     assert set(rule.margins) == {0.5, 1.5}
     assert np.allclose(rule.margins[1.5].margin, 0.75)
@@ -306,6 +317,11 @@ def test_clear_between_instants_blocks_jumps_over_obstacles():
     assert "R-0074" in g.time_scope.between_samples.results
     assert g.time_scope.between_samples.status == "new_unproven"
     assert "between them" in g.time_scope.describe()
+    # the all-times claim rests on R-0074 (new): the outer status says so
+    assert "R-0074" in g.results and g.status == "new_unproven"
+    # without a record linking the steps to the continuous-time system: no all-times claim
+    bare = build_duration_abstraction(_grid_part, (0.5, 1.5), keep=rule).guarantee
+    assert bare.time_scope.kind == "steps" and not bare.time_scope.all_times
 
 
 def test_closed_loop_with_margin_stays_clear_between_instants():

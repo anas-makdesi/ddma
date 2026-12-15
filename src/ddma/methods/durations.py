@@ -87,19 +87,31 @@ class DurationGridAbstraction(GridAbstraction):
 
         g0 = super().guarantee
         link = getattr(getattr(self.concrete, "time", None), "sampled_from", None)
+        link = link if isinstance(link, SampledFrom) else None
+        # "at the chosen instants" only when the concrete record says the steps are the
+        # continuous-time system's values at those instants; otherwise plain steps
+        kind = "chosen_instants" if link is not None and link.at_instants else "steps"
+        between = self.between_samples if kind == "chosen_instants" else None
         scope = TimeScope(
-            "chosen_instants",
+            kind,
             None,
-            link if isinstance(link, SampledFrom) else None,
-            between_samples=self.between_samples,
+            link,
+            between_samples=between,
             durations=self.durations.values,
         )
+        # each part's own guarantee (assumptions, confidence, results, sources) is kept
+        depends = tuple(p.guarantee for p in self.parts)
+        results = (STACK_RESULT,)
+        if between is not None:
+            depends = depends + (between,)
+            results = results + tuple(getattr(between, "results", ()))
         return Guarantee(
             g0.claim,
             tuple(self._part_assumptions) or g0.assumptions,
             sources=tuple(g0.sources) + (DURATION_SOURCE,),
             note=g0.note,
-            results=(STACK_RESULT,),
+            depends_on=depends,
+            results=tuple(dict.fromkeys(results)),
             time_scope=scope,
         )
 
@@ -152,8 +164,11 @@ def stack_durations(
       form of it) on the same grid (same cells, periodic axes and enabling domain), each
       related to its sampled system by "x lies in the cell"; ``parts[j]`` belongs to the
       duration ``durations[j]``.
-    - ``durations``: the durations (numbers or a :class:`ddma.core.Durations` whose values
-      are in the order of ``parts``); the parts are reordered by increasing duration.
+    - ``durations``: the durations, numbers in the order of ``parts`` (the parts are then
+      reordered by increasing duration), or a :class:`ddma.core.Durations`, whose values
+      are sorted: ``parts`` must then be given in increasing order of duration. A part
+      that knows its sampling period (``part.time.period``) is checked against its
+      duration.
     - ``keep``: optional, per part an (|Q|, |P_j|) mask of the pairs to keep (for example
       from :func:`clear_between_instants`); the others are disabled, which keeps the
       relation a feedback refinement (`reissig2017feedback`, Def. V.2: its conditions
@@ -185,6 +200,12 @@ def stack_durations(
     parts = [parts[i] for i in order]
     keep = None if keep is None else [keep[i] for i in order]
     vals = [vals[i] for i in order]
+    for p, t in zip(parts, vals):
+        period = getattr(getattr(p, "time", None), "period", None)
+        if period is not None and not np.isclose(float(period), t, rtol=1e-12, atol=0.0):
+            raise ValueError(
+                f"a part sampled with period {float(period):g} is paired with duration {t:g}"
+            )
     base = parts[0]
     for p in parts[1:]:
         if not _same_grid(base, p):
