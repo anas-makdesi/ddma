@@ -63,8 +63,8 @@ def test_box_measurement_forms_and_errors():
     m = BoxMeasurement(3, 0.5, measured=(2, 0))
     assert m.n_y == 2 and m.unmeasured == (1,)
     assert np.allclose(m.error_lo, [-0.5, -0.5]) and np.allclose(m.error_hi, [0.5, 0.5])
-    m2 = BoxMeasurement(2, ([-0.1, 0.0], [0.3, 0.2]))
-    assert np.allclose(m2.error_lo, [-0.1, 0.0]) and np.allclose(m2.error_hi, [0.3, 0.2])
+    m2 = BoxMeasurement(2, (0.1, 0.2))  # radii, not a pair (lo, hi)
+    assert np.allclose(m2.error_lo, [-0.1, -0.2]) and np.allclose(m2.error_hi, [0.1, 0.2])
     m3 = BoxMeasurement(2, Box([-1.0, -2.0], [1.0, 2.0]))
     assert np.allclose(m3.error_hi, [1.0, 2.0])
     assert "not measured: x2" in m.describe()
@@ -82,7 +82,7 @@ def test_box_measurement_forms_and_errors():
 
 
 def test_consistent_and_reading_boxes():
-    m = BoxMeasurement(2, ([-0.1], [0.3]), measured=(0,))
+    m = BoxMeasurement(2, Box([-0.1], [0.3]), measured=(0,))
     X = Box([0.0, -5.0], [10.0, 5.0])
     xlo, xhi, ok = m.consistent_box([[2.0], [10.25], [20.0]], [[3.0], [11.0], [21.0]], X)
     # y = x1 + v, v in [-0.1, 0.3]  =>  x1 in [y_lo - 0.3, y_hi + 0.1]
@@ -251,13 +251,20 @@ def test_controller_errors():
     with pytest.raises(ValueError):
         build_measured_abstraction(Shift(), BoxMeasurement(2, 0.1), X1, U1, [10])
 
+    class WithFacts:
+        abstraction, value, progress = a, None, ("fact",)
+
+    with pytest.raises(ValueError):
+        MeasuredController(WithFacts())
+
 
 def test_reach_avoid_controller_stops_in_target():
     m = BoxMeasurement(1, 0.2)
     a = build_measured_abstraction(Shift(), m, X1, U1, [100])
     target = cells_inside(a, [6.0], [9.0])
     c = ddma.reach_avoid(a, target)
-    mc = MeasuredController(c, target=target)
+    mc = MeasuredController(c)  # target taken from the controller's values
+    assert np.array_equal(mc.target, target & c.domain) or np.array_equal(mc.target, target)
     rng = np.random.default_rng(2)
     xs, ys, us = mc.closed_loop([2.0], lambda x, u: shift_step(x, u, rng), 100, rng)
     assert mc.reached(ys[-1]) and 6.0 <= xs[-1][0] <= 9.0

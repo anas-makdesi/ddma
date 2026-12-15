@@ -129,9 +129,9 @@ class BoxMeasurement:
 
     - ``n_x``: state dimension;
     - ``error``: the error box :math:`V` (a :class:`ddma.core.Box` or a pair ``(lo, hi)``)
-      on the measured coordinates, or a tuple ``(lo, hi)``; a number ``e`` means
-      :math:`[-e, e]` on every measured coordinate, a list or array ``e`` means
-      :math:`[-e_j, e_j]` per coordinate (the box need not contain 0: a biased sensor);
+      on the measured coordinates (it need not contain 0: a biased sensor); a number ``e``
+      means :math:`[-e, e]` on every measured coordinate, a list, tuple or array ``e`` means
+      :math:`[-e_j, e_j]` per coordinate;
     - ``measured``: the measured coordinates :math:`I` (indices into the state, in the order
       of the reading); None means all of them, in order. The others are not measured: the
       controller must act the same way for each of their values.
@@ -162,8 +162,6 @@ class BoxMeasurement:
         e = self.error
         if hasattr(e, "lo") and hasattr(e, "hi"):
             lo, hi = _box_arrays(e)
-        elif isinstance(e, tuple) and len(e) == 2:  # a pair (lo, hi)
-            lo, hi = np.asarray(e[0], float), np.asarray(e[1], float)
         else:
             r = np.asarray(e, float)
             if np.any(r < 0):
@@ -595,14 +593,22 @@ class MeasuredController:
     reading cell that contains the reading ([reissig2017feedback], Thm. VI.4 with
     :math:`\\hat Q = Q \\circ P_2`; R-0075).
 
-    ``controller``: the abstract controller; ``target``: optional mask of reading cells where a
-    reach-avoid run stops (the target given to :func:`ddma.reach_avoid`).
+    ``controller``: the abstract controller (without progress facts); ``target``: mask of
+    reading cells where a reach-avoid run stops (default for a reach-avoid controller: the
+    cells of value 0, its target).
     """
 
     def __init__(self, controller, target=None):
         abst = controller.abstraction
         if getattr(abst, "measurement", None) is None:
             raise TypeError("the controller was not synthesized on a measured abstraction")
+        if tuple(getattr(controller, "progress", ()) or ()):
+            raise ValueError(
+                "controllers that rest on progress facts are not supported yet: their value is "
+                "a rank and their guarantee rests on the facts (R-0061)"
+            )
+        if target is None and controller.value is not None:  # reach-avoid: value 0 = target
+            target = np.asarray(controller.value) == 0
         self.controller = controller
         self.abstraction = abst
         self.measurement = abst.measurement
