@@ -40,6 +40,9 @@ __all__ = [
     "FunctionalWitness",
     "Identity",
     "CellMembership",
+    "CornerOrder",
+    "OrderedInputPoints",
+    "OrderedOutputs",
     "BoxMembership",
     "BallWitness",
     "ComposedWitness",
@@ -303,6 +306,50 @@ class Distance:
         return d
 
 
+@dataclass(frozen=True, eq=False)
+class OrderedOutputs:
+    """The outputs are ordered up to the precision, in an orthant order
+    :math:`y \\preceq y' \\iff \\sigma_i y_i \\le \\sigma_i y'_i`: the output of the
+    ``lower`` system (``"concrete"`` or ``"abstract"``) is at most the other one plus
+    :math:`\\varepsilon` (a vector, in the order's coordinates). Condition (ii) of Saoud et
+    al. 2026, Def. 3 (:math:`H_1(x_1) \\le H_2(x_2) + \\varepsilon` for
+    :math:`S_2 \\preccurlyeq^\\varepsilon_u S_1`): ``lower="concrete"`` for an upper
+    abstraction (the abstraction on the left, as :math:`U_\\Sigma` in Thm. 2),
+    ``lower="abstract"`` for a lower one (the system on the left, as :math:`L_\\Sigma`).
+    With :math:`\\varepsilon = 0` the relation is exact. :meth:`matches` takes the concrete
+    output first, as :func:`ddma.core.check_relation` passes it."""
+
+    signs: tuple
+    lower: str = "concrete"
+    name: str = field(default="ordered", init=False)
+
+    def __post_init__(self):
+        if self.lower not in SIDES:
+            raise ValueError(f"lower must be one of {SIDES}")
+        s = np.asarray(self.signs, float).reshape(-1)
+        if not np.all(np.isin(s, (-1.0, 1.0))):
+            raise ValueError("signs must be +1 or -1")
+        object.__setattr__(self, "signs", tuple(s.tolist()))
+
+    def matches(self, y_concrete, y_abstract, precision: Precision | None = None) -> bool:
+        """True when the ``lower`` output is below the other plus the precision."""
+        s = np.asarray(self.signs, float)
+        yc = s * np.asarray(y_concrete, dtype=float).reshape(-1)
+        ya = s * np.asarray(y_abstract, dtype=float).reshape(-1)
+        eps = 0.0 if precision is None else np.asarray(precision.epsilon, float)
+        lo, hi = (yc, ya) if self.lower == "concrete" else (ya, yc)
+        return bool(np.all(lo <= hi + eps))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "output_match",
+            "name": self.name,
+            "signs": list(self.signs),
+            "lower": self.lower,
+        }
+
+
 @dataclass(frozen=True)
 class Deviation:
     """The deviation of the outputs lies in an error range, :math:`H_c(x_c) - H_a(x_a) \\in
@@ -487,6 +534,55 @@ class CellMembership:
         """Plain-data form (MATLAB parity); the partition by its shape (``[n_cells]`` for a
         partition with no grid shape)."""
         return {"type": "witness", "name": self.name, "shape": _partition_shape(self.partition)}
+
+
+@dataclass(frozen=True, eq=False)
+class CornerOrder:
+    """:math:`R = \\{(x, q) : x \\preceq x^q_2\\}` (``corner="upper"``) or
+    :math:`R = \\{(q, x) : x^q_1 \\preceq x\\}` (``corner="lower"``), for the cells of a
+    partition with lower and upper corners :math:`x^q_1, x^q_2` in an orthant order
+    :math:`x \\preceq y \\iff \\sigma_i x_i \\le \\sigma_i y_i` (``signs``): the relations
+    of Saoud et al. 2026, proof of Thm. 2, eqs. (9) and (10). Not functional: a state is
+    related to every cell whose corner lies above (below) it.
+
+    The partition gives ``corner(q, which)`` (corners in the order, :math:`\\mp\\infty`
+    where a cell is unbounded) and ``covers``/``index_of``. Every state of a cell lies
+    below its upper corner and above its lower corner, so the relation contains cell
+    membership (:attr:`includes_membership`): answers read per cell
+    (:func:`ddma.core.answer_finite`) use only those pairs [elementary]."""
+
+    partition: Any
+    corner: str
+    signs: tuple
+    name: str = field(default="corner_order", init=False)
+    includes_membership: bool = field(default=True, init=False)
+
+    def __post_init__(self):
+        if self.corner not in ("upper", "lower"):
+            raise ValueError("corner must be 'upper' or 'lower'")
+        object.__setattr__(self, "signs", tuple(np.asarray(self.signs, float).ravel().tolist()))
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when the state ``x_c`` lies below the upper corner (above the lower corner)
+        of cell ``x_a`` in the order."""
+        x = np.asarray(x_c, dtype=float).reshape(-1)
+        if not bool(np.all(_covers(self.partition, x.reshape(1, -1)))):
+            return False
+        c = np.asarray(self.partition.corner(int(x_a), self.corner), float).reshape(-1)
+        s = np.asarray(self.signs, float)
+        if self.corner == "upper":
+            return bool(np.all(s * x <= s * c))
+        return bool(np.all(s * c <= s * x))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {
+            "type": "witness",
+            "name": self.name,
+            "corner": self.corner,
+            "signs": list(self.signs),
+            "shape": _partition_shape(self.partition),
+        }
 
 
 @dataclass(frozen=True, eq=False)
@@ -812,6 +908,29 @@ class InputPoints:
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
         return {"type": "interface", "name": self.name, "n_inputs": int(len(self.points))}
+
+
+@dataclass(frozen=True, eq=False)
+class OrderedInputPoints(InputPoints):
+    """:class:`InputPoints` whose inputs are compared in an orthant order ``signs``
+    (:math:`u \\preceq u' \\iff \\sigma_i u_i \\le \\sigma_i u'_i`): abstract input
+    :math:`p` is answered by :math:`u_p`. The interface of an
+    ``upper_alternating_simulation`` (Saoud et al. 2026, Def. 3, which compares inputs in
+    the input order in conditions (iii) and (iv))."""
+
+    signs: Any = None
+    name: str = field(default="ordered_input_points", init=False)
+
+    def __post_init__(self):
+        super().__post_init__()
+        s = np.asarray(self.signs, float).reshape(-1)
+        if s.size != self.points.shape[1] or not np.all(np.isin(s, (-1.0, 1.0))):
+            raise ValueError("signs: one +1 or -1 per input coordinate")
+        object.__setattr__(self, "signs", tuple(s.tolist()))
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return {**super().to_dict(), "signs": list(self.signs)}
 
 
 @dataclass(frozen=True, eq=False)
@@ -1214,6 +1333,58 @@ def _one_input(answer):
     return np.atleast_1d(np.asarray(answer, float))
 
 
+def _check_upper_alternating(concrete, abstract, relation: Relation) -> None:
+    """Upper alternating simulation ([saoud2026complete], Def. 3, :math:`S_2
+    \\preccurlyeq^\\varepsilon_u S_1` with :math:`S_2` the system on the left): the side
+    conditions that do not depend on the dynamics.
+
+    - The outputs are compared in an order (:class:`OrderedOutputs`) in one common output
+      set, the left system's output being the upper one (condition (ii)).
+    - The interface is :class:`OrderedInputPoints` (abstract input :math:`p` is the
+      concrete input :math:`u_p`; the input order), and the concrete input set is a
+      bounded box (compact, Sec. II-A).
+    - Abstraction on the left (an upper abstraction): every :math:`u_p` lies in the
+      concrete input set (Thm. 1 needs the abstract controller's inputs in it; this gives
+      :math:`U_2 \\subseteq {\\uparrow} U_1` of condition (iii) too).
+    - System on the left (a lower abstraction): :math:`U_1 \\subseteq {\\uparrow} U_2`
+      of condition (iii) in ddma's reading for a box: the least concrete input in the order
+      lies above some :math:`u_p`.
+
+    The second half of (iii), condition (iv) and the enabled inputs involve the transition
+    functions: the relation's guarantee asserts them, they are not checked here."""
+    _generic_check(concrete, abstract, relation)
+    om, itf = relation.output_match, relation.interface
+    if not isinstance(om, OrderedOutputs):
+        raise RelationError("an upper alternating simulation compares outputs in an order")
+    other = "concrete" if relation.left == "abstract" else "abstract"
+    if om.lower != other:
+        raise RelationError(
+            "the output of the system on the left must be the upper one (Def. 3 (ii)): "
+            f"give OrderedOutputs(lower={other!r})"
+        )
+    if not isinstance(itf, OrderedInputPoints):
+        raise RelationError("an upper alternating simulation needs OrderedInputPoints")
+    U = getattr(concrete, "input_space", None)
+    lo, hi = getattr(U, "lo", None), getattr(U, "hi", None)
+    if lo is None or hi is None or not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        raise RelationError("the concrete input set must be a bounded box (compact)")
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    if lo.size != itf.points.shape[1]:
+        raise RelationError("the input points and the concrete input set differ in dimension")
+    s = np.asarray(itf.signs, float)
+    if relation.left == "abstract":
+        inside = np.all((itf.points >= lo) & (itf.points <= hi), axis=1)
+        if not inside.all():
+            raise RelationError("every abstract input must lie in the concrete input set")
+    else:
+        least = np.where(s > 0, lo, hi)
+        if not np.any(np.all(s * itf.points <= s * least, axis=1)):
+            raise RelationError(
+                "some abstract input must lie below the least concrete input in the order "
+                "(Def. 3 (iii))"
+            )
+
+
 def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     """Feedback refinement ([reissig2017feedback], Def. V.2): the side conditions that do not
     depend on the dynamics.
@@ -1502,9 +1673,7 @@ _CHECKS = {
     "simulation": _check_simulation_like,
     "alternating_simulation": _check_simulation_like,
     "feedback_refinement": _check_feedback_refinement,
-    "upper_alternating_simulation": _not_implemented(
-        "upper_alternating_simulation", "input order, compact input sets; roadmap M5"
-    ),
+    "upper_alternating_simulation": _check_upper_alternating,
     "upper_simulation": _not_implemented("upper_simulation", "ordered outputs; roadmap M5"),
     "stochastic_simulation": _not_implemented(
         "stochastic_simulation", "lifting and measurable interface; roadmap M4"

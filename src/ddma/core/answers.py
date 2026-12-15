@@ -15,14 +15,17 @@ answer may answer no.** That is the concrete system on the left of an *exact* al
 simulation (a lower abstraction), or a two-sided relation that includes it. With cell
 membership as the relation the negative transfer is Tabuada 2009, Prop. 8.7 with the roles
 swapped, Prop. 6.3 and the paragraph after Prop. 8.7 (Sec. 8.2): a concrete controller from
-:math:`x` gives an abstract one from :math:`q(x)`. (Saoud et al. 2026, text after Thm. 2,
-states the same kind of answer for their order-based lower relation, which ddma does not
-build yet.) An abstraction that the concrete system only refines (feedback refinement,
-alternating simulation with the abstraction on the left) answers yes or undecided: a cell
-it loses may be won on a finer grid. Approximate relations (:math:`\\varepsilon > 0`)
-answer yes or undecided too: ddma does not use approximate negative transfers yet (the
-registry states one for ``upper_alternating_simulation``, for the deflated specification
-:math:`\\Omega_\\varepsilon(\\varphi)`, which needs masks this function cannot express).
+:math:`x` gives an abstract one from :math:`q(x)`. Saoud et al. 2026 (text after Thm. 2)
+state the same kind of answer for their order-based lower-sparse abstraction, which
+:mod:`ddma.methods.sparse_monotone` builds; there the relation is the order relation of
+:class:`~ddma.core.CornerOrder` (it contains cell membership) and its no pieces carry their own
+conditions (every controller, R-0077). An abstraction that the concrete system only refines
+(feedback refinement, alternating simulation with the abstraction on the left) answers yes or
+undecided: a cell it loses may be won on a finer grid. Approximate relations
+(:math:`\\varepsilon > 0`) answer yes or undecided too: ddma does not use approximate negative
+transfers yet (the registry states one for ``upper_alternating_simulation``, for the deflated
+specification :math:`\\Omega_\\varepsilon(\\varphi)`, which needs masks this function cannot
+express).
 
 **A no is about one concrete transition system**: its input set, its period or held steps,
 and state-feedback controllers (with memory) as in Tabuada 2009, Ch. 6. A member that holds
@@ -434,6 +437,11 @@ def _no_conditions(kind, system: str) -> str:
     return base + (f". Relation kind: {extra}" if extra else "")
 
 
+#: relation kinds whose transfers read one related abstract state per concrete state, so a
+#: witness that contains cell membership answers per cell (Saoud et al. 2026, Thm. 1)
+_ORDER_KINDS = frozenset({"upper_alternating_simulation"})
+
+
 def answer_finite(
     finite,
     partition,
@@ -457,7 +465,11 @@ def answer_finite(
     :class:`~ddma.core.Abstraction` record) or ``relation`` with ``guarantee`` (its
     :class:`~ddma.core.RelationHolds` guarantee) say how the abstraction is related to the
     concrete system; the relation's witness must be cell membership in ``partition``
-    (:class:`~ddma.core.CellMembership`; other witnesses are refused for now). ``system``:
+    (:class:`~ddma.core.CellMembership`), or contain it (a witness with
+    ``includes_membership``, such as the order relations
+    :class:`~ddma.core.CornerOrder` of the sparse abstractions of Saoud et al. 2026:
+    every state is related to its own cell, which is all the answers use [elementary]);
+    other witnesses are refused for now. ``system``:
     which concrete transition system the answers are about (``""`` the base system; see
     the module docstring).
 
@@ -495,10 +507,17 @@ def answer_finite(
         raise ValueError(f"specification must be one of {SPECS}")
     relation, guarantee = _relation_guarantee(abstraction, relation, guarantee)
     w = relation.witness
-    if not isinstance(w, CellMembership) or not _same_partition(w.partition, partition):
+    # a witness that only contains membership is enough where the transfer is existential
+    # (one related abstract state per concrete state: Saoud et al. 2026, Thm. 1), not for
+    # kinds that need every related cell (feedback refinement: R(x) inside the domain)
+    wider = bool(getattr(w, "includes_membership", False)) and relation.kind in _ORDER_KINDS
+    member = isinstance(w, CellMembership) or wider
+    if not member or not _same_partition(getattr(w, "partition", None), partition):
         raise ValueError(
             "answer_finite needs a relation whose witness is cell membership in the given "
-            "partition (CellMembership(partition)); other witnesses are not supported yet"
+            "partition (CellMembership(partition)) or, for an upper alternating simulation, "
+            "contains it (a witness with includes_membership, such as "
+            "CornerOrder(partition, ...)); other witnesses are not supported yet"
         )
     n = finite.n_states
     if partition.n_cells != n:
