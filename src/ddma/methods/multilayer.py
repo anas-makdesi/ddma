@@ -51,6 +51,8 @@ __all__ = [
     "held_input_system",
     "multilayer_reach_avoid",
     "multilayer_safety",
+    "refine_multilayer",
+    "ENDS_ONLY",
 ]
 
 HSU_ML = "hsu2018multilayered"
@@ -70,6 +72,9 @@ MATCHING_INPUTS = (
     "cell's centre (possibly outside the box) where step is defined; none of this is checked"
 )
 _CHUNK = 1_000_000  # cell-input pairs per block
+#: label of answers about the base system observed only at the end of each held input
+#: (:meth:`MultiLayerController.answers`): they never count for the base system
+ENDS_ONLY = "checked only at the end of each held input"
 
 
 def _sat(mask: np.ndarray, shape) -> np.ndarray:
@@ -435,6 +440,52 @@ class MultiLayerAbstraction:
             out.append(Abstraction(concrete, abstract, rel, (g,), method))
         return tuple(out)
 
+    def family(self, system=None, safe=None):
+        """The layers as a :class:`ddma.core.AbstractionFamily` (CR-8), **coarsest first**
+        (the family's priority order: the source's quantizer prefers coarse layers). Member
+        ``"layer{k}"`` has the cells of layer ``k``, holds its input for :math:`2^k` base
+        steps (``steps``; its answers are about that held system,
+        :func:`ddma.core.held_system`, so its yes counts for the base system and it never
+        says no) and, with the base ``system`` given, the record of :meth:`as_abstraction`
+        (its finite transitions, relation and guarantee) so that ``family.answers`` can
+        solve each layer on its own. Without ``system`` the members carry only cells and
+        steps (enough for :meth:`MultiLayerController.family_controller`).
+
+        A layer ``k > 0`` checks the specification at its intermediate base steps only
+        through the avoid mask. Its answers are about the held system
+        (:func:`ddma.core.held_system`, counted as yes for the base system) only when
+        ``safe`` (layer-0 cells of the safe set) is given and the avoid mask contains every
+        layer-0 cell outside it; otherwise they are about :data:`ENDS_ONLY` and never count
+        for the base system."""
+        from ..core.answers import held_system
+        from ..core.families import AbstractionFamily, FamilyMember
+
+        recs = None if system is None else self.as_abstraction(system)
+        every_step = (
+            self.avoid is not None
+            and safe is not None
+            and bool(np.all(self.avoid[~_as_mask(safe, self.layers[0].n_cells)]))
+        )
+        period = getattr(getattr(system, "time", None), "period", None)
+        members = []
+        for k in range(self.n_layers - 1, -1, -1):
+            d = self.duration(k)
+            kw = {}
+            if recs is not None:
+                kw = dict(abstraction=recs[k], finite=recs[k].abstract.finite_transitions())
+            members.append(
+                FamilyMember(
+                    f"layer{k}",
+                    self.layers[k],
+                    period=None if period is None else d * float(period),
+                    steps=d,
+                    system=held_system(d) if (d == 1 or every_step) else ENDS_ONLY,
+                    parameters={"layer": k, "cells": [int(v) for v in self.shapes[k]]},
+                    **kw,
+                )
+            )
+        return AbstractionFamily(members)
+
     def guarantee(self) -> Guarantee:
         """Each layer is a feedback refinement of the system sampled with its period
         ([reissig2017feedback], Thm. VIII.4), given the growth bound."""
@@ -552,6 +603,8 @@ class MultiLayerController:
         self.domains, self.inputs, self.ranks = domains, inputs, ranks
         self.spec = spec
         self.target = target
+        #: layer-0 cells of the safe set, when known (set by the synthesis functions)
+        self.safe = None
         self.stats: dict = {}
         if select not in ("coarsest", "rank"):
             raise ValueError("select must be 'coarsest' or 'rank'")
@@ -639,6 +692,79 @@ class MultiLayerController:
             todo &= ~ok
         return bool(np.all(good[self.domain]))
 
+    def answers(self, name: str = "multilayer"):
+        """The result as answers (:class:`ddma.core.Answers`, CR-8 families): **yes** on the
+        layer-0 cells of :attr:`domain`, with :attr:`guarantee`; undecided elsewhere (the
+        layers are feedback refinements, so a lost cell may be won on a finer grid: this
+        method never answers no).
+
+        Which system they are about (:attr:`ddma.core.AnswerPiece.system`): the base
+        system (``""``) only when the specification is checked at every base step, i.e.
+        the abstraction has an avoid mask that contains every layer-0 cell outside the safe
+        set (intermediate boxes miss it); otherwise :data:`ENDS_ONLY`, the base system
+        observed only at the end of each held input, whose answers never count for the
+        base system (a yes there can coexist with a proven no for the base system checked
+        at every step: on :math:`x^+ = -x` a layer holding its input for 2 steps keeps
+        :math:`x = 1` in :math:`[0.5, 2]`, the base system cannot) [elementary]. Refused
+        when :meth:`verify` fails or the guarantee is not established (``select="coarsest"``
+        for reach-avoid, literature erratum 89)."""
+        from ..core.answers import YES, AnswerPiece, Answers
+
+        g = self.guarantee
+        if g.status == "new_unproven" or not self.verify():
+            raise ValueError(
+                "this controller's guarantee is not established (the abstract closed loop "
+                "fails the check; for the coarsest-layer choice see literature erratum 89): "
+                "no yes answers; use select='rank'"
+            )
+        system = "" if self.every_step else ENDS_ONLY
+        piece = AnswerPiece(self.abstraction.layers[0], self.domain, YES, g, name, system)
+        return Answers(self.spec, (piece,), system)
+
+    @property
+    def every_step(self) -> bool:
+        """Whether the specification is checked at every base step: the abstraction's
+        avoid mask contains every layer-0 cell outside the safe set (:attr:`safe`, set by
+        :func:`multilayer_safety` and :func:`multilayer_reach_avoid`)."""
+        A = self.abstraction
+        if A.avoid is None or self.safe is None:
+            return False
+        return bool(np.all(A.avoid[~np.asarray(self.safe, bool)]))
+
+    def family_controller(self):
+        """This controller as a :class:`ddma.core.FamilyController` over
+        :meth:`MultiLayerAbstraction.family` (coarsest first), giving the same input and
+        holding time at every state (tested):
+
+        - safety (``select="coarsest"``): switching ``"any"``, the first (coarsest) layer
+          whose domain holds the state's cell;
+        - reach-avoid with ``select="rank"``: switching ``"rank"``, the layer whose cell was
+          won first (ties: coarsest), with this controller's guarantee as the joint
+          guarantee (R-0047: each step reaches a cell won earlier) [elementary].
+
+        The layers' controllers are not correct on their own (a layer keeps the state in the
+        union of the layers' domains, not in its own), so the joint guarantee
+        (:attr:`guarantee`, [hsu2018multilayered] Cor. 1, [hsu2018lazy] Thms. 1-4) replaces
+        theirs. Refused for reach-avoid with ``select="coarsest"`` (erratum 89)."""
+        from ..core.answers import held_system
+        from ..core.families import FamilyController
+
+        if self.spec == "safety":
+            switching = "any"
+        elif self.select == "rank":
+            switching = "rank"
+        else:
+            raise ValueError(
+                "the coarsest-layer choice is not proven for reach-avoid (literature "
+                "erratum 89); build the controller with select='rank'"
+            )
+        A = self.abstraction
+        ctrls = {f"layer{k}": _LayerController(self, k) for k in range(A.n_layers)}
+        fam = A.family()
+        # the controller is about the base system whatever the members' answer labels
+        fam = type(fam)(dataclasses.replace(m, system=held_system(m.steps)) for m in fam)
+        return FamilyController(fam, ctrls, self.spec, switching, guarantee=self.guarantee)
+
     def winning_fraction(self) -> float:
         """Share of layer-0 cells in the domain."""
         return float(self.domain.mean())
@@ -700,6 +826,107 @@ class MultiLayerController:
         )
 
 
+class _LayerController:
+    """Layer ``k`` of a :class:`MultiLayerController`, as a member controller of a
+    :class:`ddma.core.FamilyController`: ``domain`` (cells of layer ``k``), the input at a
+    state (``__call__``), ``rank(x)`` (when the cell was won) and ``input_cells(x)`` (the
+    layer-``k`` cell of ``x``, found through its layer-0 cell as the multi-layered
+    controller does, if it is in the domain). It has no guarantee of its own (see
+    :meth:`MultiLayerController.family_controller`)."""
+
+    def __init__(self, ctrl: MultiLayerController, k: int):
+        self.ctrl, self.k = ctrl, int(k)
+        self.domain = np.asarray(ctrl.domains[self.k], bool)
+
+    def _cell(self, x):
+        A = self.ctrl.abstraction
+        x = np.asarray(x, float).reshape(1, -1)
+        P0 = A.layers[0]
+        if not bool(np.asarray(P0.contains(x)).ravel()[0]):
+            return -1
+        idx = P0.locate(x)[0]
+        q = int(np.ravel_multi_index(tuple(idx // 2**self.k), tuple(A.shapes[self.k])))
+        return q if self.domain[q] else -1
+
+    def input_cells(self, x) -> np.ndarray:
+        """The layer cell of ``x`` (one entry) if it is in the domain, else empty."""
+        q = self._cell(x)
+        return np.array([q] if q >= 0 else [], dtype=np.intp)
+
+    def rank(self, x) -> float:
+        """When the cell of ``x`` was won (inf outside the domain)."""
+        q = self._cell(x)
+        return float(self.ctrl.ranks[self.k][q]) if q >= 0 else np.inf
+
+    def __call__(self, x):
+        q = self._cell(x)
+        if q < 0:
+            return None
+        A = self.ctrl.abstraction
+        return A.inputs[self.ctrl.inputs[self.k][q]].copy()
+
+
+def refine_multilayer(grid, n_layers: int, build: Callable, specification: str, masks: Callable,
+                      *, m: int = 2, lazy: bool = True, max_rounds: int = 3,
+                      max_cells: int | None = None, max_seconds: float | None = None):  # fmt: skip
+    """The refine step of the CR-8 families (:func:`ddma.core.refine_until_decided`) with
+    the multi-layered method: synthesise on the hierarchy whose finest layer is ``grid`` (a
+    uniform :class:`ddma.RectangularPartition`; ``n_layers`` layers,
+    :meth:`ddma.core.PartitionHierarchy.dyadic`), then halve every cell of the finest layer
+    (the layers must stay uniform and nested, so the whole grid is cut, keeping the base
+    period) and synthesise again, keeping every round's yes answers.
+
+    ``build(hierarchy) -> MultiLayerAbstraction`` builds the layers (step, inputs, growth
+    bound, domain, avoid mask for that hierarchy); ``masks(grid) -> dict`` gives ``safe``
+    (and ``target`` for ``"reach_avoid"``) on the cells of the finest layer. The method
+    answers only yes, so the loop ends on a budget (``max_rounds``, ``max_cells``,
+    ``max_seconds``) unless every cell is won. ``results`` of the returned
+    :class:`ddma.core.RefinementRun` hold each round's :class:`MultiLayerController`. The
+    rounds' answers combine only if every round is about the same base system: ``build``
+    must use the same ``step`` and ``growth_bound`` (equal objects; bound methods of one
+    object compare equal), inputs, disturbance centre and
+    enabling box in every round (checked; ValueError otherwise) [elementary]. That the
+    given step, growth bound and inputs belong to that system is the record's unchecked
+    assumption ``matching_inputs``, as for a single run."""
+    from ..core.families import refine_until_decided
+    from ..core.rectangular import RectangularPartition
+
+    if specification not in ("safety", "reach_avoid"):
+        raise ValueError("specification must be 'safety' or 'reach_avoid'")
+
+    first = {}
+
+    def solve(P):
+        eta = (np.asarray(P.hi, float) - np.asarray(P.lo, float)) / np.asarray(P.shape, float)
+        h = PartitionHierarchy.dyadic(P.lo, P.hi, eta, n_layers)
+        A = build(h)
+        same = (A.step, A.growth_bound, A.inputs, A.w_center, A.domain_lo, A.domain_hi)
+        if not first:
+            first["v"] = same
+        elif not (
+            same[0] == first["v"][0]  # == so that bound methods of one object match
+            and same[1] == first["v"][1]
+            and all(np.array_equal(a, b) for a, b in zip(same[2:], first["v"][2:]))
+        ):
+            raise ValueError(
+                "build must use the same step, growth bound, inputs, disturbance centre and "
+                "enabling box in every round (the rounds' answers must be about one system)"
+            )
+        mk = masks(h.layers[0])
+        if specification == "safety":
+            ctrl = multilayer_safety(A, mk["safe"], lazy=lazy)
+        else:
+            ctrl = multilayer_reach_avoid(A, mk["target"], mk["safe"], m=m, lazy=lazy)
+        name = f"multilayer {'x'.join(map(str, A.shapes[0]))}"
+        return ctrl.answers(name), ctrl
+
+    def split(P, undecided):
+        return RectangularPartition.uniform(P.lo, P.hi, 2 * np.asarray(P.shape))
+
+    return refine_until_decided(grid, solve, split=split, max_rounds=max_rounds,
+                                max_cells=max_cells, max_seconds=max_seconds)  # fmt: skip
+
+
 def _as_mask(m, n):
     m = np.asarray(m, bool).ravel()
     if m.size != n:
@@ -718,8 +945,9 @@ def multilayer_safety(
     ``safe``: layer-0 cells inside the safe set. Each outer iteration runs one step of the
     safety fixed point on every layer, coarsest first, saving the winning cells to layer 0;
     it stops when layer 0's set is unchanged. Sound and complete w.r.t. layer 0
-    ([hsu2018lazy], Thms. 1, 3): the layer-0 domain equals the single-layer safety
-    domain of layer 0 (the coarser layers only take over parts of it).
+    ([hsu2018lazy], Thms. 1, 3): the domain contains the single-layer safety domain of
+    layer 0. It can be larger (coarser layers check the safe set only at the end of their
+    held inputs, literature erratum 88), so "equal" holds only with one layer.
     """
     t0 = time.perf_counter()
     A = abst
@@ -745,6 +973,7 @@ def multilayer_safety(
         raise RuntimeError("multi-layered safety did not converge")
     ranks = [np.where(d, 0, np.inf) for d in doms]
     ctrl = MultiLayerController(A, doms, inps, ranks, "safety", select="coarsest")
+    ctrl.safe = safe
     ctrl.stats = dict(
         iterations=it,
         time_total=time.perf_counter() - t0,
@@ -837,6 +1066,7 @@ def multilayer_reach_avoid(
     else:
         raise RuntimeError("multi-layered reach-avoid did not converge")
     ctrl = MultiLayerController(A, doms, inps, ranks, "reach_avoid", target=target, select=select)
+    ctrl.safe = safe
     ctrl.stats = dict(
         calls=calls,
         time_total=time.perf_counter() - t0,

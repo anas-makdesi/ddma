@@ -431,11 +431,12 @@ R-0047); see :doc:`../methods/hsu2018multilayered`.
    :no-members:
 
 .. autoclass:: ddma.methods.multilayer.MultiLayerAbstraction
-   :members: compute, compute_all, cpre, cooperative_pre, down, up, duration, guarantee
+   :members: compute, compute_all, cpre, cooperative_pre, down, up, duration, family, guarantee
 .. autofunction:: ddma.methods.multilayer.multilayer_safety
 .. autofunction:: ddma.methods.multilayer.multilayer_reach_avoid
 .. autoclass:: ddma.methods.multilayer.MultiLayerController
-   :members: hold, verify, cell_entry, winning_fraction, layer_shares, guarantee
+   :members: hold, verify, cell_entry, answers, family_controller, winning_fraction, layer_shares, guarantee
+.. autofunction:: ddma.methods.multilayer.refine_multilayer
 
 Lazy safety synthesis for monotone systems (``ddma.methods.lazy_monotone``)
 ---------------------------------------------------------------------------
@@ -450,10 +451,13 @@ maximal controller input by input, for a monotone system and a lower-closed safe
 .. autoclass:: ddma.methods.lazy_monotone.MonotoneCornerModel
    :members: upper_image, successor_box, assumption, guarantee
 .. autoclass:: ddma.methods.lazy_monotone.LazyMonotoneSafety
-   :members: safe_cells, successor_cell, cell_of, maximal, pre, domain, maximal_controller, compact, classical, solve
+   :members: cells, member, safe_cells, successor_cell, cell_of, maximal, pre, domain, maximal_controller, compact, classical, solve
 .. autoclass:: ddma.methods.lazy_monotone.MonotoneSafetyResult
-   :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee
+   :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee, answers
+.. autoclass:: ddma.methods.lazy_monotone.UpperFaceCells
+   :members: covers, index_of, same_as, parent_cells, split
 .. autofunction:: ddma.methods.lazy_monotone.lazy_monotone_safety
+.. autofunction:: ddma.methods.lazy_monotone.refine_lazy_monotone
 
 Complete abstraction pairs for monotone systems (``ddma.methods.sparse_monotone``)
 -------------------------------------------------------------------------------------
@@ -1093,6 +1097,7 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
    :members: candidates, domain_at, reset, step, guarantee
 .. autofunction:: ddma.core.refine_until_decided
 .. autofunction:: ddma.core.split_cells
+.. autofunction:: ddma.core.split_grid
 .. autoclass:: ddma.core.RefinementRun
    :members: counts
 .. autoclass:: ddma.core.RefinementRound

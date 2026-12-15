@@ -224,10 +224,21 @@ class AnswerPiece:
 
     def on(self, partition) -> np.ndarray:
         """Per cell of ``partition``: whether the whole cell lies in this piece's cells.
-        Exact for the same partition and for partitions whose cells are exactly boxes
+        Exact for the same partition, for a partition that says which cell of this piece's
+        partition holds each of its cells (``partition.parent_cells(other)``, an index per
+        cell, -1 for a cell in none, or None when it cannot tell; e.g. a refined grid with
+        the same cell rule) and for partitions whose cells are exactly boxes
         (:func:`ddma.core.cell_overlaps`); other pairs raise TypeError."""
         if _same_partition(partition, self.partition):
             return self.cells.copy()
+        parent = getattr(partition, "parent_cells", None)
+        idx = None if parent is None else parent(self.partition)
+        if idx is not None:
+            idx = np.asarray(idx, dtype=np.intp).reshape(-1)
+            out = np.zeros(partition.n_cells, dtype=bool)
+            ok = idx >= 0
+            out[ok] = self.cells[idx[ok]]
+            return out
         from .multiresolution import cell_overlaps
 
         ptr, idx = cell_overlaps(partition, self.partition)

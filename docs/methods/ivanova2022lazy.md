@@ -187,6 +187,20 @@ The lazy method uses the exact model (corner images), so it is the model-based p
 the monotone data-driven methods on this entry; the gap to the bounded-derivative run is
 the price of knowing only Jacobian bounds, the gap to `symbolic.monotone` the price of data.
 
+## On the families of abstractions (CR-8)
+
+`MonotoneSafetyResult.answers()` gives yes on the domain (never no: the box abstraction
+is a feedback refinement, so a lost cell may be won on a finer grid), about the record's
+concrete system $p \circ f$. `LazyMonotoneSafety.member()` is the box abstraction as a
+family member ({doc}`../guides/families`); solved with the shared fixed point it gives the
+same domain as the lazy algorithms (Prop. 8, tested). `refine_lazy_monotone` is the refine
+step: the grid intervals under the undecided cells are halved (the grid stays a product
+grid, {func}`~ddma.core.split_grid`), each round is the method's own result on its grid and
+every round's yes answers are kept; `UpperFaceCells.parent_cells` reads coarser answers
+exactly on the finer grids. Answers about $p \circ f$ are not combined with the sparse
+pair's answers about $f$ on $\downarrow G$ ({doc}`saoud2026complete`). No computed result
+changed.
+
 ## Known issues in the source
 
 Logged in `literature-errata.md` (entries 91-95):
