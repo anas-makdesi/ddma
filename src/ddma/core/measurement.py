@@ -25,7 +25,7 @@ the error on the measured axes, the whole range of :math:`X` on the others). Und
 :math:`P_2(F(\\hat Q^{-1}(\\Omega), u))`, the readings that may follow, and the pair is disabled
 when :math:`F(\\hat Q^{-1}(\\Omega), u)` may leave :math:`X`. The error is therefore paid twice
 per step, once at the start and once at the end. This is exactly condition (ii) of a feedback
-refinement relation for :math:`\\hat Q` ([reissig2017feedback], Def. V.2, Prop. VII.1), so
+refinement relation for :math:`\\hat Q` ([reissig2017feedback], Def. V.2), so
 by Thm. VI.4 and Cor. VI.5 of that paper a controller of the abstraction, fed with the cell
 that contains the reading, enforces the specification on the true state. The continuous-time
 form with a delay is Liu and Ozay 2016 (Def. 3.1, Thm. 4.2: :math:`\\gamma_1, \\gamma_2 \\ge
@@ -79,12 +79,13 @@ __all__ = [
     "MEASUREMENT_SOURCES",
 ]
 
-#: the sources of the construction (DT measurement errors, CT margins)
+#: the sources of the construction (discrete time, measurement errors)
 MEASUREMENT_SOURCES = (
     Citation("reissig2017feedback", "Sec. VI-B, Thm. VI.4, Cor. VI.5 (measurement errors P2)"),
-    Citation("reissig2017feedback", "Def. V.2, Prop. VII.1 (feedback refinement on a cover)"),
-    Citation("liu2016finite", "Def. 3.1, Thm. 4.2 (robustness margins, continuous time)"),
+    Citation("reissig2017feedback", "Def. V.2 (feedback refinement relation)"),
 )
+#: the continuous-time counterpart with delays (related work; not used by the construction)
+LIU_OZAY = Citation("liu2016finite", "Def. 3.1, Thm. 4.2 (robustness margins, continuous time)")
 
 
 @runtime_checkable
@@ -283,7 +284,7 @@ class MeasuredOracle:
         self.measurement = measurement
         self.X = X
         self.name = f"measured({getattr(oracle, 'name', 'oracle')})"
-        self.sources = tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES
+        self.sources = tuple(dict.fromkeys(tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES))
         self.reading_space = measurement.reading_space(X)
 
     def assumption(self):
@@ -368,6 +369,31 @@ def _measured_class():
         measurement = None
         state_box = None
         oracle_name = ""
+
+        @property
+        def guarantee(self):
+            """The grid guarantee (the relation :class:`ReadingConsistency` holds, given the
+            oracle's assumption), citing R-0075, with duplicate sources removed."""
+            import dataclasses
+
+            g = super().guarantee
+            return dataclasses.replace(
+                g, sources=tuple(dict.fromkeys(g.sources)), results=tuple(g.results) + ("R-0075",)
+            )
+
+        def cells_inside(self, box_lo, box_hi) -> np.ndarray:
+            """Robust form (:func:`ddma.core.cells_inside`): reading cells whose every state
+            that may be read there lies in the box of true states ``[box_lo, box_hi]``."""
+            return cells_inside(self, box_lo, box_hi)
+
+        def cell_of(self, x):
+            """Not defined: a state may be read in several cells. Use the reading
+            (:meth:`ReadingConsistency.reading_cell`) or the related cells
+            (:meth:`ReadingConsistency.abstract_states`)."""
+            raise TypeError(
+                "a measured abstraction has no cell of a state: use the reading's cell "
+                "(relation.witness.reading_cell) or relation.witness.abstract_states(x)"
+            )
 
         def method_parameters(self) -> dict:
             """Grid, inputs and the measurement."""
@@ -463,7 +489,10 @@ def build_measured_abstraction(
             "feedback refinement relation (R-0075; reissig2017feedback Sec. VI-B, Thm. VI.4, "
             "Cor. VI.5 with Q-hat = Q o P2; box steps [elementary]); pairs whose state "
             "successors may leave X are disabled. The concrete system is restricted to X, as "
-            "for every ddma grid [elementary]"
+            "for every ddma grid, completed to a strict system by sending a step that would "
+            "leave X anywhere in X, which changes no run of the loop since the controller only "
+            "uses enabled pairs [elementary]; floating point: boxes are not outward-rounded "
+            "beyond the oracle's own margin"
         ),
         system=None,
         method_name=method_name or "ddma.measured",
@@ -604,7 +633,9 @@ class MeasuredController:
                 "in the cell' is a feedback refinement relation (R-0075), so Thm. VI.4 / "
                 "Cor. VI.5 of reissig2017feedback apply when the safe or target cells were "
                 "labelled by cells_inside (every state that may be read there lies in the "
-                "set) [elementary]; holds at the sampling instants"
+                "set) [elementary]; holds at the sampling instants, from every state whose "
+                "first reading falls in a winning cell (every later reading then falls in a "
+                "successor cell, which is winning)"
             ),
         )
 

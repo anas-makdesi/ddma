@@ -34,8 +34,10 @@ The abstract state is the cell the controller reads.
 - **Relation.** "$x$ may be read in $\Omega$", the composition $\hat Q = Q \circ P_2$, is a
   feedback refinement relation (R-0075, item 3).
 
-This is Liu and Ozay's Def. 3.1 with $\gamma_1 = \gamma_2 = \varepsilon + \eta$ in discrete
-time, without delay.
+For a symmetric error box this is the discrete-time counterpart of Liu and Ozay's Def. 3.1
+with $\gamma_1 = \gamma_2 = \varepsilon + \eta$, without delay. Their transitions use exact
+trajectories between lattice points; ddma uses over-approximating boxes on a grid of
+readings (R-0075, item 4).
 
 **Pitfall** (Reissig et al., Example VI.6). Widening only the successors, while the
 controller keeps using the cells of the state, is not sound. The start of the step must be
@@ -46,7 +48,8 @@ widened too.
 - Reissig et al. 2017, Thm. VI.4 and Cor. VI.5: a controller of the abstraction for
   $\hat Q$, fed a cell that contains the reading, solves the concrete problem with
   measurement errors.
-- Liu and Ozay 2016, Thm. 4.2: the same in continuous time with a delay, under
+- Liu and Ozay 2016, Thm. 4.2: the same for LTL without the next operator, in continuous
+  time with a delay, under
   $\gamma_1 \ge rM + \varepsilon + \eta$, $\gamma_2 \ge \varepsilon + \eta$ and
   $\delta \ge (r + \Delta) M / 2 + \varepsilon + \eta$.
 - The labels: a reading cell is safe, or in the target, only if every state that may be
@@ -56,8 +59,8 @@ widened too.
 ## Guarantee
 
 {attr}`MeasuredController.guarantee <ddma.core.MeasuredController.guarantee>` gives the
-claim `SpecificationSatisfied`. From every state whose every possible reading lies in a
-winning cell, the loop that reads with errors keeps the specification. The claim holds at
+claim `SpecificationSatisfied`. From every state whose first reading falls in a winning
+cell, the loop that reads with errors keeps the specification. The claim holds at
 the sampling instants and is published (R-0075). Between samples, see
 {mod}`ddma.core.intersample`.
 

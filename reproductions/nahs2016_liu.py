@@ -17,14 +17,18 @@ What ddma does (ddma's choices where the source is silent, all printed):
 - the flow over tau from the monotone sign structure (dv/dt does not depend on h, dh/dt
   decreases with v): ddma.methods.interval_reachability.MonotoneReachability (continuous
   time, scipy integration, error not bounded);
-- reading cells of about eta = (0.5, 5) on the reading space X + [-eps, eps]^2;
+- a uniform grid of reading cells of about (0.5, 5) on the reading space
+  X + [-eps, eps]^2 (70 x 60 cells at eps = 0, 71 x 60 above 0.15). The source has
+  71 x 61 lattice points plus a sink; its spacing (0.5, 5) is twice the eta of its Def. 3.1,
+  which bounds the distance to the nearest point;
 - inputs u in {-3, -2.5, ..., 2} (the source does not say how it grids U);
 - the goal as "stay in h >= v, and reach a set inside h >= 1.2 v, v <= 35 that the
   controller can keep for ever" (reach the largest controlled invariant subset, then stay):
   a sound under-approximation of eventually-always; the source's operators are lost in the
   text copy (only "eventually" survives), its prose says "reach and stay";
-- the specification is checked at the sampling instants only (the source also robustifies
-  labels between samples, its delta >= M Delta / 2 + eps + eta).
+- the specification is checked at the sampling instants only. The source also robustifies
+  labels between samples (its delta >= M Delta / 2 + eps + eta) and keeps the gamma_2-ball
+  of the trajectory in X over the whole step; ddma checks X at the end of the step only.
 
 Printed: for each eps, the number of reading cells from which the goal is guaranteed, and
 whether it is realizable from at least one cell.

@@ -222,7 +222,11 @@ def test_record_and_guarantee():
     g = a.guarantee
     assert g.status == "published"
     keys = {s.key for s in g.sources}
-    assert {"reissig2017feedback", "liu2016finite"} <= keys
+    assert "reissig2017feedback" in keys and "R-0075" in g.results
+    assert len(g.sources) == len(set(g.sources))
+    assert np.array_equal(a.cells_inside([2.0], [8.0]), cells_inside(a, [2.0], [8.0]))
+    with pytest.raises(TypeError):
+        a.cell_of([[5.0]])
     rec = a.as_abstraction()
     assert rec.method.parameters["measurement"]["error_lo"] == [-0.3]
     assert np.allclose(rec.concrete.state_space.lo, X1.lo)
