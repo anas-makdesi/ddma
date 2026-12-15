@@ -703,14 +703,17 @@ class KnowledgeController:
         its readings, updated by every reading cell its successors may be read in, is
         winning [elementary]. ``safe``: the set of the specification (a set
         :func:`ddma.core.box_tests` accepts); with a blind first input the start state itself
-        must lie in it, which no box checks (default: ``X``, which every row of ``x`` inside
-        ``X`` satisfies)."""
+        must lie in it, which no box checks (default: ``X``; rows outside ``X`` are never
+        guaranteed)."""
         a = self.abstraction
         m = a.measurement
         x = np.atleast_2d(np.asarray(x, float))
         W = self.controller.domain
         out = np.zeros(len(x), bool)
+        Xlo, Xhi = np.asarray(a.state_box.lo, float), np.asarray(a.state_box.hi, float)
         for t, xt in enumerate(x):
+            if np.any(xt < Xlo) or np.any(xt > Xhi):
+                continue  # states outside X are never guaranteed
             starts = self._start_cells(xt)
             if starts is None:
                 continue

@@ -190,6 +190,7 @@ def test_blind_start_checks_the_safe_set(ctrl):
     x = np.array([[5.0, 1.0]])
     assert kc.guaranteed(x, first_input=6)[0]
     assert not kc.guaranteed(x, first_input=6, safe=Box([6.0, -6.0], [10.0, 6.0]))[0]
+    assert not kc.guaranteed(np.array([[-0.04, 1.0]]), first_input=6)[0]  # outside X
 
 
 def test_observe_refuses_disabled_pairs(abst, ctrl):
