@@ -103,7 +103,11 @@ class CostProblem:
         run = running if running is not None else (lambda x, y, u: np.zeros(len(_rows2(x))))
 
         def terminal(x):
-            return np.where(_inside(target, _rows2(x)), 0.0, np.inf)
+            x = _rows2(x)
+            ok = _inside(target, x)
+            if avoid is not None:
+                ok &= ~_inside(avoid, x)  # stopping in an obstacle is not reaching the target
+            return np.where(ok, 0.0, np.inf)
 
         def g(x, y, u):
             x = _rows2(x)
@@ -152,7 +156,8 @@ class FiniteCosts:
     ``origin``: free text saying where the numbers come from (kept in the guarantee).
     ``checked``: True only when ddma built the numbers as bounds itself
     (:func:`ddma.cell_costs` without user arrays); hand-made costs leave it False, and a
-    guarantee that rests on them is conditional.
+    guarantee that rests on them is conditional. ``masks``: the terminal and obstacle costs
+    come from target and avoid masks (:func:`ddma.cell_costs`), so the guarantee names them.
     """
 
     terminal: np.ndarray
@@ -160,6 +165,7 @@ class FiniteCosts:
     side: str = "upper"
     origin: str = ""
     checked: bool = False
+    masks: bool = False
 
     def __post_init__(self):
         G = np.asarray(self.terminal, dtype=float).reshape(-1)
@@ -193,7 +199,7 @@ class FiniteCosts:
         return np.full(succ.size, self.running[q, p])
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class CostResult:
     """Result of :func:`optimal_stopping`.
 
@@ -295,6 +301,8 @@ def value_iteration(T, costs: FiniteCosts, horizon: Optional[int] = None) -> np.
     en = np.asarray(T.enabled_mask, bool).ravel()
     pairs = np.flatnonzero(en & (np.diff(ptr) > 0))
     steps = [costs.step_costs(*divmod(int(k), n_p), succ[ptr[k] : ptr[k + 1]]) for k in pairs]
+    if horizon is not None and (int(horizon) != horizon or horizon < 0):
+        raise ValueError("horizon must be None or a non-negative integer")
     limit = n + 1 if horizon is None else int(horizon)
     for _ in range(limit):
         new = costs.terminal.copy()

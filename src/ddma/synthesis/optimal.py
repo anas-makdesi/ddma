@@ -42,6 +42,7 @@ def quadratic_input_cost(weights) -> Callable[[np.ndarray, np.ndarray], np.ndarr
         lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)
         return np.maximum(lo**2, hi**2) @ r
 
+    bound.exact_input_bound = True  # built by ddma: cell_costs may certify it
     return bound
 
 
@@ -62,8 +63,9 @@ def cell_costs(
     cell lies inside the target). ``avoid``: mask of the cells that meet an obstacle (running cost
     ``inf`` from them). Running cost per transition: ``step`` (a constant, e.g. the sampling
     period for time to target) plus ``input_cost(lo, hi)``, a bound of the input cost over
-    each input cell (e.g. :func:`quadratic_input_cost`), plus ``running`` (an (|Q|, |P|)
-    array of bounds the user vouches for: the guarantee records them as given).
+    each input cell (e.g. :func:`quadratic_input_cost`; a function of the user's own is
+    recorded as given, so the guarantee is conditional), plus ``running`` (an (|Q|, |P|)
+    array of bounds the user vouches for: also recorded as given).
     """
     n, n_p = abs_.n_states, abs_.n_inputs
     target = np.asarray(target, bool).reshape(-1)
@@ -91,7 +93,10 @@ def cell_costs(
     g[avoid] = np.inf
     G = np.where(target & ~avoid, 0.0, np.inf)
     origin = "target cells, avoid cells" + (", " + ", ".join(parts) if parts else "")
-    return FiniteCosts(G, g, origin=origin, checked=running is None)
+    exact = input_cost is None or getattr(input_cost, "exact_input_bound", False)
+    if not exact:
+        origin = origin + ", input-cost bound given by the user"
+    return FiniteCosts(G, g, origin=origin, checked=running is None and exact, masks=True)
 
 
 @dataclass

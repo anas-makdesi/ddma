@@ -127,6 +127,9 @@ def test_finite_horizon():
     c = FiniteCosts([np.inf, np.inf, 0.0], np.array([[1.0, 5.0], [1.0, 0.0], [0.0, 0.0]]))
     np.testing.assert_array_equal(value_iteration(T, c, horizon=1), [5.0, 1.0, 0.0])
     np.testing.assert_array_equal(value_iteration(T, c), [2.0, 1.0, 0.0])
+    for bad in (-1, 2.5):
+        with pytest.raises(ValueError):
+            value_iteration(T, c, horizon=bad)
     res = optimal_stopping(T, c)
     assert res.policy.tolist() == [0, 0, -1] and res.stop.tolist() == [False, False, True]
 
@@ -159,6 +162,8 @@ def test_cost_problem_run_cost():
     assert P.run_cost(xs, us) == pytest.approx(1.0)
     assert P.run_cost(np.array([[0.05], [0.5]]), np.zeros((1, 1))) == np.inf
     assert P.run_cost(np.array([[0.2]]), np.zeros((0, 1))) == np.inf  # stopped off target
+    R = CostProblem.minimum_time(Box([0.4], [0.7]), avoid=Box([0.6], [0.8]))
+    assert R.run_cost(np.array([[0.5], [0.65]]), np.zeros((1, 1))) == np.inf  # stops in avoid
     Q = CostProblem.reach_avoid(Box([0.4], [0.7]), running=lambda x, y, u: u[:, 0] ** 2)
     assert Q.run_cost(xs, np.array([[1.0], [2.0]])) == pytest.approx(5.0)
 
@@ -247,7 +252,11 @@ def test_input_cells_quadratic_cost_and_guarantee():
     assert g.status == "new_unproven"
     assert not g.assumptions[0].parameters["origin"].endswith("user")
     given = ddma.cell_costs(A, target, running=np.ones((A.n_states, A.n_inputs)))
-    assert ddma.optimal_control(A, given).guarantee.assumptions[0].certified is False
+    gg = ddma.optimal_control(A, given).guarantee
+    assert gg.assumptions[0].certified is False
+    assert gg.assumptions[1].name == "target_and_obstacle_cells"
+    own = ddma.cell_costs(A, target, input_cost=lambda lo, hi: np.zeros(len(lo)))
+    assert ddma.optimal_control(A, own).guarantee.assumptions[0].certified is False
     with pytest.raises(ValueError):
         ddma.cell_costs(A, target[:-1])
     with pytest.raises(ValueError):

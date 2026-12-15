@@ -627,7 +627,9 @@ def cost_controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
             source=Citation(REISSIG2019, "Prop. VI.2 (ii)-(iii)"),
         ),
     )
-    if costs is not None and costs.checked:
+    if costs is not None and costs.masks:
+        # a decision of ddma: the masks state the problem, as for ddma.reach_avoid, so they are
+        # recorded (named) but not counted as unchecked numbers
         assumptions += (
             Assumption(
                 "target_and_obstacle_cells",
