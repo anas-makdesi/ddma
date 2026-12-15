@@ -1,0 +1,14 @@
+Figs. 4-5: cells answered yes (upper wins) / undecided / no (lower loses)
+  exact maximal safe set: 94.8 % of [0, 70] x [0, 15]
+  20 x 14: 229 yes, 49 undecided, 2 no; upper domain 81.8 %, lower domain 99.3 %; yes but unsafe 0, no but safe 0
+    every cell (corner test): yes cells with an unsafe state 0, no cells with a safe state 0
+  280 x 60: 15749 yes, 314 undecided, 737 no; upper domain 93.8 %, lower domain 95.7 %; yes but unsafe 0, no but safe 0
+    every cell (corner test): yes cells with an unsafe state 0, no cells with a safe state 0
+Thm. 3: eps = alpha eta (eq. (13)); cells won by L_{Sigma_eps} (safe set S) but not
+  by U_Sigma (S widened by eta)
+  20 x 14: eps = (4.571, 1.071) (paper: (7, 7)); L_eps wins 215, U wins 229, outside: 0
+  280 x 60: eps = (0.500, 0.250) (paper: (0.5, 0.5)); L_eps wins 15662, U wins 15749, outside: 0
+Printed leader range d in [0, 15] (erratum 10): yes / undecided / no cells
+  exact maximal safe set: 82.2 %
+  20 x 14: 0 yes, 268 undecided, 12 no; lower domain 95.7 %, no but safe 0
+  280 x 60: 0 yes, 14122 undecided, 2678 no; lower domain 84.1 %, no but safe 0

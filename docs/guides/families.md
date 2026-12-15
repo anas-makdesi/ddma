@@ -33,8 +33,16 @@ The vehicle of Sec. VI on $20 \times 14$ cells with 10 inputs: the safe domain o
 abstraction is the smaller region and that of the lower abstraction the larger one. States
 inside the first are *yes*, states outside the second are *no*, the band between them is
 *undecided*. On $280 \times 60$ cells (their Fig. 5) the upper domain almost reaches the
-true maximal safe domain. (The lower sparse abstraction itself is not in ddma yet; these
-figures are listed as not yet reproduced.)
+true maximal safe domain. ddma builds both ({doc}`../methods/saoud2026complete`): on
+$20 \times 14$ cells 229 cells are yes, 49 undecided and 2 no, on $280 \times 60$ cells
+15,749, 314 and 737, with no wrong answer on 200,000 random states.
+
+```python
+from ddma.methods.sparse_monotone import SparsePair
+pair = SparsePair(model, grid, inputs, input_box=(U_lo, U_hi))
+answers, _, _ = pair.answers(safe_lo, safe_hi)   # yes and no pieces
+answers.at(x)                                     # 1 yes, -1 no, 0 undecided
+```
 
 ## What ddma offers
 
@@ -86,9 +94,9 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
    the inner masks as usual and the outer ones as `outer={...}` (the same masks when the
    concrete sets are unions of cells). Mixing up the directions gives wrong no answers.
 2. **No only with conditions.** A no carries the claim {class}`~ddma.core.NoController` with
-   the relation kind's transfer conditions, e.g. for the lower sparse abstraction of Saoud et
-   al. 2026: only controllers whose inputs lie in the abstraction's input set, lower-closed
-   specifications.
+   the relation kind's transfer conditions, or the method's own when it proves more: the
+   lower sparse abstraction of Saoud et al. 2026 rules out every controller of the system for
+   a lower-closed safe set (R-0077, new).
 3. **Answers are kept.** Answers are proven statements about concrete states, so the answers
    of every round of the refine step are kept together: a state decided once stays decided
    [elementary].
@@ -99,7 +107,9 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
    rule of Hsu et al. 2018, literature erratum 89), so the member chosen at the start stays
    active; a method that proves a decreasing rank across members (the multi-layer method,
    R-0047) may switch.
-5. Which witness: for now a member's relation must be cell membership in its own partition.
+5. Which witness: a member's relation must be cell membership in its own partition, or a
+   witness that contains it ({class}`~ddma.core.CornerOrder`, the order relation of the sparse
+   abstractions: per-cell answers only read which cell a state is in).
 
 ## Pitfalls
 
@@ -114,5 +124,5 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 
 Stochastic layers with their own probability error (van Huijgevoort et al. 2024) and
 stochastic refinement (Dutreix and Coogan) come with wave 6: each member already carries its
-own guarantee, which is what they need. Witnesses other than cell membership (the order-based
-relation of the lower sparse abstraction) come with the thread that builds it.
+own guarantee, which is what they need. Order-based witnesses beyond the sparse
+abstractions' corner order, and reach-avoid for the sparse pair, are not built yet.

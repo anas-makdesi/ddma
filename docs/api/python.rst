@@ -455,6 +455,28 @@ maximal controller input by input, for a monotone system and a lower-closed safe
    :members: winning_fraction, contains, allowed_inputs, safe_input, guarantee
 .. autofunction:: ddma.methods.lazy_monotone.lazy_monotone_safety
 
+Complete abstraction pairs for monotone systems (``ddma.methods.sparse_monotone``)
+-------------------------------------------------------------------------------------
+
+Upper- and lower-sparse abstractions on one grid: yes from the upper one, no from the lower
+one (Saoud, Makdesi, Maghenem, Girard and Arcak 2026); see :doc:`../methods/saoud2026complete`.
+
+.. automodule:: ddma.methods.sparse_monotone
+   :no-members:
+
+.. autoclass:: ddma.methods.sparse_monotone.MonotoneMap
+   :members: from_intervals, image
+.. autoclass:: ddma.methods.sparse_monotone.SparsePair
+   :members: upper, lower, answers, cell_answers, family
+.. autoclass:: ddma.methods.sparse_monotone.SparseAbstraction
+   :members: safe_mask, safety, answers, member
+.. autoclass:: ddma.methods.sparse_monotone.OpenBelowGrid
+   :members: covers, clip, index_of, corner
+.. autoclass:: ddma.methods.sparse_monotone.GridAndBelow
+   :members: covers, index_of, corner
+.. autofunction:: ddma.methods.sparse_monotone.sparse_pair
+.. autofunction:: ddma.methods.sparse_monotone.precision_from_cells
+
 Piecewise-affine control abstractions (``ddma.methods.pwa_control``)
 --------------------------------------------------------------------
 
@@ -953,6 +975,8 @@ Relations:
    :members: exact, per_step, at
 .. autoclass:: ddma.core.Equal
 .. autoclass:: ddma.core.Distance
+.. autoclass:: ddma.core.OrderedOutputs
+   :members: matches
 .. autoclass:: ddma.core.Deviation
 .. autoclass:: ddma.core.AtStep
 
@@ -1081,11 +1105,14 @@ Systems with a step counter:
 .. autofunction:: ddma.core.with_step_counter
 .. autoclass:: ddma.core.Identity
 .. autoclass:: ddma.core.CellMembership
+.. autoclass:: ddma.core.CornerOrder
+   :members: contains
 .. autoclass:: ddma.core.BallWitness
    :members: related, distance, halfwidths, contains
 .. autoclass:: ddma.core.ComposedWitness
 .. autoclass:: ddma.core.SameInput
 .. autoclass:: ddma.core.CellInputs
+.. autoclass:: ddma.core.OrderedInputPoints
 .. autoclass:: ddma.core.StateInputPoints
 .. autoclass:: ddma.core.ComposedInterface
 .. autoclass:: ddma.core.RelationKind
