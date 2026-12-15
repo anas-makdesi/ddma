@@ -45,6 +45,7 @@ __all__ = [
     "RelationHolds",
     "ChainTransfer",
     "SpecificationSatisfied",
+    "NoController",
     "ControlledInvariance",
     "ClosedLoopSimulated",
     "ReachSetInclusion",
@@ -280,6 +281,27 @@ class SpecificationSatisfied:
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class NoController:
+    """No controller of the concrete system satisfies the specification (``"safety"``,
+    ``"reach_avoid"``, ...) from any state of the set the result names: the negative
+    answer. It transfers from an abstraction whose relation transfers ``"negative"`` (the
+    concrete system on the left of an exact alternating simulation: Tabuada 2009, Prop. 8.7
+    with the roles swapped; a lower abstraction, Saoud et al. 2026, Thm. 2), when the
+    abstraction has no controller from the related abstract states. ``conditions`` says for
+    which controllers and specifications it holds (the relation kind's
+    ``transfer_conditions``, e.g. only controllers whose inputs lie in the abstraction's
+    input set). Core requirement 9 (CR-8)."""
+
+    specification: str
+    conditions: str = ""
+    kind: str = field(default="no_controller", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
