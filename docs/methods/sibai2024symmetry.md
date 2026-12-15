@@ -102,4 +102,4 @@ was checked on sampled exact solutions (none outside).
 
 Table 1 (times, abstract states and controller sizes of Strategies 0-5): needs the merged
 abstract states of Alg. 4 and the source's docking set-up; see the "Not yet reproduced"
-section of [REPRODUCTION](../REPRODUCTION.md).
+section of [reproduction report](../guides/reproduction.md).
