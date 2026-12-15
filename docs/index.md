@@ -99,6 +99,7 @@ guides/time
 guides/envelopes
 guides/frames
 guides/symmetry
+guides/measurements
 guides/games
 guides/monitor
 guides/performance
