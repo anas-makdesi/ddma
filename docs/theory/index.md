@@ -65,6 +65,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0048](R-0048.md) | temporal-logic control of piecewise-affine systems through a control transition system (input regions of Props. 9.1-9.3, robust Chebyshev inputs, stuttering inputs, Prop. 9.4); closed sets, additive disturbance, stuttering margin, game encoding of stuttering [elementary] | Yordanov, Tůmová, Černá, Barnat and Belta 2012 (TAC), as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 6 and 9 | {mod}`ddma.methods.pwa_control`, comparison method `ddma.pwa_control.safety` |
 | [R-0055](R-0055.md) | two relations of one kind compose: approximate (bi)simulations (precisions add), feedback refinement relations, stochastic simulations | Tabuada 2009, Sec. 9.1; Reissig et al. 2017, Prop. V.3(b); Haesaert et al. 2017, Thm. 5 | {func}`ddma.core.compose` |
 | [R-0059](R-0059.md) | behaviour inclusion and its approximate form (largest output gap at the same instants), decided on finite systems through finite behaviours; a simulation implies it; it composes; the strongest $l$-complete approximation (states = last $l$ outputs) contains the behaviour | Tabuada 2009, Def. 1.3, 1.4, 4.1, Prop. 4.4, 4.9; Baier and Katoen 2008, Thm. 3.30; Girard and Pappas 2007 (TAC), Sec. 4.1, Prop. 4.3, Def. 4.4; Moor and Raisch 1999, Def. 8-9, Prop. 10, Cor. 11, Thm. 12 | {func}`ddma.core.behaviour_inclusion`, {func}`ddma.core.admits`, {func}`ddma.core.history_abstraction`, {func}`ddma.core.as_behaviour_inclusion`, relation kind `behaviour_inclusion` |
+| [R-0067](R-0067.md) | symbolic optimal control: the value function as maximal fixed point, an upper bound on the closed-loop cost through a valuated feedback refinement (abstract costs above the concrete ones on the cells), the Dijkstra-like Algorithm 1 and its optimal controller | Reissig and Rungger 2019, Def. III.3, V.3, Thm. IV.1, V.6, Prop. VI.2, Thm. VI.4, Alg. 1, Thm. VII.3 | {func}`ddma.core.optimal_stopping`, {func}`ddma.optimal_control`, {class}`ddma.CostController`, {func}`ddma.cell_costs` |
 
 ## New results (statements kept private until published)
 
@@ -102,6 +103,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0061 | reach-avoid and generalized Büchi on a finite abstraction under progress facts (no concrete run stays for ever in the cells of a set while using only inputs of a set), facts for sets of inputs, transfer through the static quantizer; facts the abstraction contradicts are refused; with facts that pass that check the solvers find every winning state | new, reviewed (2026-12-14); complete for the game under the facts (reviewed 2026-12-14) | {meth}`ddma.core.FiniteTransitions.reach_avoid_progress`, `progress=` of {func}`ddma.reach_avoid` and {func}`ddma.generalized_buchi`, {mod}`ddma.core.progress` |
 | R-0062 | temporal-logic goals (any deterministic automaton) on a finite abstraction under progress facts: the product game for "automaton condition or some fact broken", the facts as Fin conditions on new colours of the controller edges (after Sun et al. 2014, Sec. III-C), transfer through cells that partition the domain | new, reviewed (2026-12-14) | `progress=` of {func}`ddma.synthesis.omega.synthesize_omega` and {func}`ddma.synthesis.omega.product_game` |
 | R-0065 | guarantees between sampling instants by a per-coordinate speed margin (after Liu 2021, Prop. 3) | new, reviewed (2026-12-14) | {func}`ddma.core.intersample.speed_margin`; comparison option `between_samples="speed_margin"` (runs under `<id>.all_times`) |
+| R-0068 | the upper bound of R-0067 when abstract inputs are input cells and the controller applies any point of the chosen cell (running cost bounded over the input cell), through ddma's cells and through the data-driven chain (an alternating simulation, not a feedback refinement); also needed for grids, whose cells cover a domain only and disable pairs that leave it | new, reviewed (2026-12-15) | {class}`ddma.CostController` (input cells), {func}`ddma.cell_costs` (`input_cost`) |
 
 ## Retired IDs
 
@@ -141,4 +143,5 @@ R-0047
 R-0048
 R-0055
 R-0059
+R-0067
 ```
