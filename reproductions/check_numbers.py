@@ -75,6 +75,7 @@ CHECKS = {
     "hscc2019_tira": (["reproductions/hscc2019_tira.py"], "quick"),
     "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
+    "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),
     "tac_overapproximation": (["reproductions/tac_overapproximation.py"], "full"),
     "thesis_ch3": (["reproductions/thesis_ch3.py"], "full"),

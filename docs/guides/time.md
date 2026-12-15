@@ -43,6 +43,7 @@ the comparison harness for every continuous-time entry it samples (the scheme gi
 |---|---|---|
 | `all_times` | continuous time | at all times |
 | `sampling_instants` | discrete time linked to a continuous-time system by an `exact` or `numerical` scheme | at sampling instants (tau = ...; with the link's qualifiers: numerically integrated model, disturbance held constant over each period) |
+| `chosen_instants` | discrete time with `durations` (steps of different length chosen by the controller, below), linked by an `exact` or `numerical` scheme | at chosen instants (tau_k in {...}) |
 | `steps` | discrete time with no link, or an `approximation` link | at every step (of the discretised model, not of the continuous-time system) |
 | `none` | a static map | no time |
 
@@ -161,3 +162,59 @@ bound over the box is loose (a margin wider than $X$), so nothing is certified a
 | `vehicle_reach_kazemi`, `vehicle_reach_course` ($\tau = 0.3$, $\bar w_1 = 0.01$) | 0.192, 0.190, 0.234 |
 | `vehicle_reach_ajeleye` ($\tau = 0.25$, $\bar w = (0.15, 0.15, 0.015)$) | 0.177, 0.177, 0.197 |
 | `vehicle_patrol_reissig` ($\tau = 0.3$, no disturbance) | 0.190, 0.190, 0.234 |
+
+## Steps of different length (CR-7)
+
+Core change CR-7 (requirement 3; Anas, 15 Dec 2026: the controller chooses the durations
+now, durations decided by the system later). The controller picks, at every step, an input
+$u$ **and** how long to hold it, $\tau$, from a finite set $\mathcal{T}$
+(`janssens2025agile`, eqs. (6)-(7)). The concrete system is then the discrete-time system with
+inputs $(u, \tau)$ and step $x^+ = \varphi(\tau, x, u, w)$; with $\mathcal{T} = \{\tau\}$ it is
+the usual time-$\tau$ sampled system.
+
+```python
+from ddma.core import with_durations, input_durations
+from ddma.methods.durations import build_duration_abstraction
+import ddma
+
+S = with_durations(car, (0.2, 0.3, 0.4, 0.5), flow=exact_flow)  # inputs (u, tau)
+A = build_duration_abstraction(make, (0.2, 0.3, 0.4, 0.5), system=S)  # make(tau): grid
+costs = ddma.cell_costs(A, target, avoid, step=input_durations(A))  # time to target
+C = ddma.optimal_control(A, costs, "minimum_time")
+C.cost_bound(x0)  # proven worst-case time, the sum of the chosen durations
+```
+
+- **Time domain**: {class}`~ddma.core.DiscreteTime` with `durations` (and no period); the
+  time scope is `chosen_instants`: a result holds at $t_k = \tau_0 + \dots + \tau_{k-1}$, where
+  $\tau_i$ is the duration chosen at step $i$, and nothing is claimed between them unless the
+  per-step margin below is used.
+- **Abstraction**: one grid abstraction per duration on the same grid, joined
+  ({func}`ddma.methods.durations.stack_durations`); the input $(u, \tau)$ has the transitions
+  of $u$ in the abstraction of $\tau$. "x lies in the cell" stays a feedback refinement
+  relation (`janssens2025agile`, Thm. 1; theory register [R-0073](../theory/R-0073.md)).
+  {class}`~ddma.core.StackedTransitions` does the same for any finite systems.
+- **Costs**: the running cost of $(u, \tau)$ is $\tau$, so the value of Reissig and Rungger's
+  Algorithm 1 is a proven upper bound on the time to the target (R-0067, R-0068). The proven
+  bound with all durations is never larger than with one alone, on the same grid
+  [elementary]: on the maze of
+  `reproductions/cdc2025_janssens.py` some single durations cannot reach the target at all.
+- **Between the chosen instants** (R-0074, new): the speed margin of the previous section
+  with each step's own length. Every time of a step of length $\tau$ lies within $\tau/2$ of
+  one of its two ends, so both ends must keep the margin $v\tau/2$ from the unsafe sets. That
+  is a condition on the step (its start cell and all its successor cells), not on a state:
+  {func}`ddma.methods.durations.clear_between_instants` gives, per duration, the steps that
+  meet it ({func}`ddma.core.keep_clear`), the others are disabled, and the abstraction's
+  time scope then says "at chosen instants ... and between them". Long steps need more room
+  than short ones.
+
+**Room left** (not built):
+
+- *Durations decided by the system* (event-triggered sampling, `sharifikolarijani2018formal`):
+  the next instant comes when a condition on the state holds, so a transition knows only an
+  interval of durations and the abstraction is a timed one. The chooser `"system"` is
+  registered ({func}`~ddma.core.duration_choosers`) and refused by every builder; it needs a
+  time domain object of its own.
+- *Distances that allow a mismatch in timing* between signals (the Skorokhod distance,
+  `deshmukh2017quantifying`): signals carry their own time stamps (CR-1), so such a distance
+  is a new function beside {func}`~ddma.core.signal_distance`.
+- MATLAB has no durations yet.

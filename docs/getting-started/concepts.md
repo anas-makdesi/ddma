@@ -175,6 +175,7 @@ own symbol is given in the last column.
 | $r_i = x_i^+ - g(x_i, u_i)$ | data target, $r_i \in F(z_i)$ | TAC 2024 (there $y$) | `R` (K, n_r) (before M1.6: `Y`) |
 | $\tau$, $t$ | sampling period, continuous time | Pola and Tabuada 2009 | `DiscreteTime(period=tau)`, `ContinuousTime()` |
 | $\dot x = f(x, u, w)$, $T_\tau$ | continuous-time system and its time-$\tau$ sampled transition system | Pola and Tabuada 2009, Def. 3.2 | {class}`~ddma.core.ContinuousTimeSystem` (`vector_field`, `rhs`); `discretize(tau)` approximates the constant-signal labels of $T_\tau$ numerically |
+| $\mathcal{T}$; $(u, \tau)$; $t_k = \tau_0 + \dots + \tau_{k-1}$ | finite set of step durations the controller chooses from; input with its duration (held for $\tau$); the chosen instants (steps of different length) | Janssens, Banse, Calbert and Jungers 2025, eqs. (6), (7) ($\mathcal{T}$) | {class}`~ddma.core.Durations`, {func}`~ddma.core.with_durations`, `DiscreteTime(durations=...)`, time scope `"chosen_instants"`; {doc}`../guides/time` |
 | $(A, B, C, D)$, $G(s)$ | linear state-space realization, transfer matrix ($G(s)$ enters through a realization) | | {class}`~ddma.core.LinearSystem`, `LinearSystem.from_control`; `affine_bounds(A, B, c)` for $g = Ax + Bu + c$ |
 | $x^+ = Ax + Bu + Ew + c$ | linear system with disturbance; $E$ is the disturbance matrix, $c$ a constant offset | hierarchical manuscript (there $D$; no $c$) | {class}`~ddma.core.LinearSystem` (`A`, `B`, `E`, `c`) |
 | $M x^+ = Ax + Bu + Ew$, $M \dot x = \dots$; $\mathcal{V}^*$ | linear system given by implicit equations ($M$ may be singular or not square; a zero row is an algebraic equation); its consistent subspace | Megawati and van der Schaft 2018, eq. (1), (2) (there $E \dot x = Ax + Bu + Gd$) | {class}`~ddma.core.LinearDescriptorSystem`, {func}`~ddma.core.consistent_subspace`; {doc}`../guides/implicit` |
@@ -460,6 +461,15 @@ system** $T_\tau$: its states are $\mathbb{R}^{n_x}$, its labels are pairs of in
 disturbance signals on $[0, \tau]$, and $x \to x'$ under a label if a trajectory of the system
 with these signals goes from $x$ to $x'$ in time $\tau$. Behaviour between sampling instants is
 not covered by $T_\tau$.
+
+**Steps of different length** (Janssens, Banse, Calbert and Jungers 2025, eq. (6),
+`janssens2025agile`). When the controller also chooses how long to hold each input, from a
+finite set $\mathcal{T} \subset (0, \infty)$, the system is the transition system with inputs
+$(u, \tau) \in U \times \mathcal{T}$ and $x \to x'$ under $(u, \tau)$ if a trajectory with the
+input $u$ held goes from $x$ to $x'$ in time $\tau$: the union of the $T_\tau$, $\tau \in
+\mathcal{T}$, each with its labels tagged by $\tau$ **[elementary]**. Step $k$ ends at
+$t_{k+1} = t_k + \tau_k$; results hold at these chosen instants, and the time to a target is
+$\sum_k \tau_k$ (running cost $\ell = \tau$).
 
 **Markov decision process** (Haesaert, Soudjani and Abate 2017, Def. 1–2,
 `haesaert2017verification`). A (general) Markov decision process is a tuple
