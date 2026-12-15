@@ -15,10 +15,12 @@ same kind of object as the coordinate changes of :mod:`ddma.core.frames`: a coor
 change of the state space onto itself that leaves the dynamics unchanged.
 
 What a symmetry buys (theory register R-0071): the successors of a set are transported,
-:math:`\\mathrm{Post}(\\phi_\\alpha(S), u) = \\phi_\\alpha(\\mathrm{Post}(S, u))`, when
-:math:`\\chi_\\alpha(u) = u` and the disturbance set :math:`W` satisfies
-:math:`W \\subseteq \\psi_\\alpha(W)` ([sibai2024symmetry], Thm. 2 and Cor. 1, for the
-transport; the condition on :math:`W` is [elementary]). So if a cell :math:`C` is covered
+:math:`\\mathrm{Post}(\\phi_\\alpha(S), u) \\subseteq \\phi_\\alpha(\\mathrm{Post}(S, u))`,
+when :math:`\\chi_\\alpha(u) = u` and the disturbance set :math:`W` satisfies
+:math:`W \\subseteq \\psi_\\alpha(W)` (equality when :math:`\\psi_\\alpha(W) = W`)
+(the transport of solutions is Thm. 1 and Thm. 2 as quoted in [sibai2024symmetry],
+with a one-line proof in R-0071; the decomposition is its Cor. 1; the condition on
+:math:`W` is [elementary]). So if a cell :math:`C` is covered
 by :math:`\\bigcup_{\\alpha \\in A} \\phi_\\alpha(R)` for a *representative* cell
 :math:`R`, every successor of :math:`C` lies in
 :math:`\\bigcup_{\\alpha \\in A} \\phi_\\alpha(B)` for any box :math:`B` containing the
@@ -69,7 +71,9 @@ __all__ = [
 ]
 
 #: equivariance, transport of trajectories and reachable sets
-SYMMETRY_SOURCE = Citation("sibai2024symmetry", "Sec. 2.2, Thm. 1, Thm. 2, Cor. 1")
+SYMMETRY_SOURCE = Citation(
+    "sibai2024symmetry", "Sec. 2.2, Thm. 1, Thm. 2 (quoted from earlier work), Cor. 1"
+)
 
 
 def _rows(a, n: int) -> np.ndarray:
@@ -216,6 +220,8 @@ class Symmetry:
         after an exact check (:attr:`verified`); a passed sample test is recorded in the
         parameters but does not certify it (Anas, CR-10, Q1)."""
         params = {"symmetry": self.to_dict()}
+        if self.verified and getattr(self, "checked", None) is not None:
+            params["checked_system"] = self.checked
         if self.sample_check is not None:
             params["sample_check_error"], params["sample_check_n"] = self.sample_check
         return Assumption(
@@ -307,7 +313,7 @@ class TranslationSymmetry(Symmetry):
         hi = _rows(hi, self.n_x)
         rlo, rhi = lo.copy(), hi.copy()
         if self.step is not None:
-            k = np.round((lo[:, self.axes] - self.anchor) / self.step)
+            k = np.floor((lo[:, self.axes] - self.anchor) / self.step + 1e-6)
             a = k * self.step
             rlo[:, self.axes] -= a
             rhi[:, self.axes] -= a
@@ -469,7 +475,7 @@ class PlanarRigidSymmetry(Symmetry):
         rlo, rhi = lo.copy(), hi.copy()
         a_lo, a_hi = np.zeros((k, 3)), np.zeros((k, 3))
         if self.heading_step is not None:
-            m = np.round((lo[:, self.head] - self.heading_anchor) / self.heading_step)
+            m = np.floor((lo[:, self.head] - self.heading_anchor) / self.heading_step + 1e-6)
             phi = m * self.heading_step
             a_lo[:, 2] = a_hi[:, 2] = phi
             rlo[:, self.head] -= phi
@@ -542,8 +548,9 @@ class PlanarRigidSymmetry(Symmetry):
 
 
 class LinearSymmetry(Symmetry):
-    """One linear map :math:`(\\phi, \\chi, \\psi) = (M, N, P)` (no parameters; the group
-    it generates is a symmetry when this one is). Permutations of identical parts
+    """One linear map :math:`(\\phi, \\chi, \\psi) = (M, N, P)` (no parameters; when
+    :math:`N` and :math:`P` are invertible too, the group it generates is a symmetry when
+    this one is). Permutations of identical parts
     (exchanging two identical rooms of a building) are of this kind. For a linear system
     :math:`x^+ = A x + B u + G w` (or :math:`\\dot x = \\dots`) the condition is exactly
     :math:`M A = A M`, :math:`M B = B N`, :math:`M G = G P` [elementary], decided by
@@ -558,7 +565,7 @@ class LinearSymmetry(Symmetry):
 
     def __init__(self, M, N=None, P=None, *, name: str = "M"):
         M = np.atleast_2d(np.asarray(M, float))
-        if M.shape[0] != M.shape[1] or abs(np.linalg.det(M)) < 1e-12:
+        if M.shape[0] != M.shape[1] or np.linalg.matrix_rank(M) < M.shape[0]:
             raise ValueError("M must be square and invertible")
         super().__init__(M.shape[0], 0, name)
         self.M = M
@@ -598,18 +605,30 @@ class LinearSymmetry(Symmetry):
         return (np.zeros(0), np.zeros(0))
 
     def check_linear(self, A, B=None, G=None, *, atol: float = 1e-10) -> bool:
-        """Exact check for a linear system: :math:`MA = AM`, :math:`MB = BN` and
-        :math:`MG = GP` (``N``, ``P`` default to the identity) [elementary]. Sets
-        :attr:`verified` and returns it."""
+        """Check for a linear system :math:`x^+ = Ax + Bu + Gw` (or :math:`\\dot x =
+        \\dots`): :math:`MA = AM`, :math:`MB = BN` and :math:`MG = GP` (``N``, ``P`` default
+        to the identity) [elementary], each entry to within the absolute tolerance ``atol``
+        (no relative tolerance; floating point, so "exact" up to ``atol``). A system with
+        inputs (disturbances) must pass ``B`` (``G``): a declared ``N`` (``P``) without its
+        matrix raises, since the condition could not be checked. Sets :attr:`verified`,
+        records the checked matrices (:attr:`checked`, shown in :meth:`assumption`) and
+        returns the result."""
         A = np.atleast_2d(np.asarray(A, float))
-        ok = np.allclose(self.M @ A, A @ self.M, atol=atol)
-        for X, Y in ((B, self.N), (G, self.P)):
+        if self.N is not None and B is None:
+            raise ValueError("an input map N is declared: pass B to check MB = BN")
+        if self.P is not None and G is None:
+            raise ValueError("a disturbance map P is declared: pass G to check MG = GP")
+        ok = np.allclose(self.M @ A, A @ self.M, rtol=0.0, atol=atol)
+        checked = {"A": A.tolist()}
+        for key, X, Y in (("B", B, self.N), ("G", G, self.P)):
             if X is None:
                 continue
             X = np.atleast_2d(np.asarray(X, float))
             Y = np.eye(X.shape[1]) if Y is None else Y
-            ok = ok and np.allclose(self.M @ X, X @ Y, atol=atol)
+            ok = ok and np.allclose(self.M @ X, X @ Y, rtol=0.0, atol=atol)
+            checked[key] = X.tolist()
         self.verified = bool(ok)
+        self.checked = checked if ok else None
         return self.verified
 
     def statement(self):
@@ -646,7 +665,9 @@ class SymmetricOracle:
       disturbances, and then every query checks that the cover lies in it (``ValueError``
       otherwise).
     - ``decimals``: representatives and inputs are matched after rounding to this many
-      decimals (aligned shifts differ from the anchor by rounding only).
+      decimals (at least 6; aligned shifts differ from the anchor by rounding only).
+      Merged representatives may differ by up to this rounding, which R-0071 does not
+      cover, like the floating point (no outward rounding) of the oracles and enclosures.
 
     Counters: :attr:`n_queries` (rows asked), :attr:`n_computed` (rows ``base`` computed),
     and :attr:`n_cached` (distinct representatives held). It satisfies the
@@ -671,6 +692,10 @@ class SymmetricOracle:
         self.base = base
         self.symmetry = symmetry
         self.decimals = int(decimals)
+        if self.decimals < 6:
+            raise ValueError(
+                "decimals below 6 could merge representatives that are not the same set"
+            )
         if symmetry.acts_on_disturbance and (disturbance is None or base_disturbance is None):
             raise ValueError(
                 "this symmetry acts on disturbances: give disturbance=(w_lo, w_hi) and the "
@@ -699,6 +724,12 @@ class SymmetricOracle:
 
     def _check_disturbance(self, a_lo, a_hi):
         if not self.symmetry.acts_on_disturbance:
+            if self.disturbance is not None and self.base_disturbance is not None:
+                (wlo, whi), (blo, bhi) = self.disturbance, self.base_disturbance
+                if np.any(wlo < blo - 1e-12) or np.any(whi > bhi + 1e-12):
+                    raise ValueError(
+                        "the base oracle's disturbance box does not contain the system's"
+                    )
             return
         wlo, whi = self.disturbance
         blo, bhi = self.base_disturbance
@@ -761,7 +792,8 @@ class SymmetricOracle:
         b = self.base.assumption()
         s = self.symmetry.assumption()
         params = dict(b.parameters)
-        params.update(s.parameters)
+        params["symmetry_assumption"] = dict(s.parameters)
+        params["symmetry_source"] = str(s.source)
         params["transport"] = "enlarged" if self.enlarged else "aligned"
         return Assumption(
             name=f"{b.name}+symmetry",

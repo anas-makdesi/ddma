@@ -23,7 +23,8 @@ from ddma.core import SymmetricOracle, TranslationSymmetry
 from ddma.core.oracles import build_oracle_abstraction
 
 shift = TranslationSymmetry(3, axes=(0, 1), step=cell_width[:2], anchor=X.lo[:2])
-shift.check_on_samples(vector_field, X_box, U_box, continuous=True)   # a test, not a proof
+# F(x, u, w): step map, or vector field with continuous=True (w None without disturbance)
+shift.check_on_samples(lambda x, u, w: vector_field(x, u), X_box, U_box, continuous=True)
 oracle = SymmetricOracle(my_oracle, shift)
 abst = build_oracle_abstraction(oracle, X, inputs, cells)
 oracle.n_computed, oracle.n_queries   # e.g. 1,715 of 4,460,715 on the maze
@@ -32,8 +33,8 @@ oracle.n_computed, oracle.n_queries   # e.g. 1,715 of 4,460,715 on the maze
 ## Rules (agreed with Anas, CR-10, 2026-12-14)
 
 1. A declared symmetry is an **assumption** of the result. ddma tests it on samples, and
-   decides it exactly only for linear systems; the guarantee is certified only after an
-   exact check.
+   decides it only for linear systems (exact up to an absolute tolerance); the guarantee
+   is certified only after that check.
 2. Symmetries that do not map cells onto cells are allowed. The transported box then
    encloses a union of images: the result is sound, marked "enlarged" in the assumption
    (`parameters["transport"]`), and can have more transitions than computing directly.
@@ -48,8 +49,8 @@ oracle.n_computed, oracle.n_queries   # e.g. 1,715 of 4,460,715 on the maze
   `base_disturbance=`, which are checked on every query.
 - With a cheap closed-form oracle the transport costs more than it saves; it pays off for
   expensive oracles (continuous-time reachability, outside tools).
-- Representatives are matched after rounding to `decimals` (default 9): shifts by whole
-  cells differ from the anchor by rounding only.
+- Representatives are matched after rounding to `decimals` (default 9, at least 6): shifts
+  by whole cells differ from the anchor by rounding only. Give an `anchor` on a grid edge.
 
 ## Room left
 

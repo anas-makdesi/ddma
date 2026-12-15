@@ -52,7 +52,7 @@ target and obstacles: a later method (Anas, CR-10, Q3), not built here.
 ## Guarantee
 
 The oracle's guarantee (its own assumption) together with the symmetry assumption
-(R-0071, published; the covering, disturbance and enclosure steps [elementary]). Not
+(R-0071, published; the covering, disturbance and enclosure steps [elementary]; floating point and the cache's rounding are not covered, as for every oracle in ddma). Not
 certified unless both are.
 
 ## Complexity
@@ -90,8 +90,9 @@ was checked on sampled exact solutions (none outside).
   `transform_to_frames`). Intermediate headings can leave that box: the box
   $[1, 1.2] \times [-0.05, 0.05]$ turned over headings $[-0.1, 0.1]$ contains the point
   $(1.2, 0)$ (heading 0), but the boxes for headings $\pm 0.1$ reach only $x_1 = 1.1990$.
-  The gap is about $r(1 - \cos(\Delta\varphi / 2))$ for a set at distance $r$, which is
-  0.55 % of $r$ for the source's 30 heading cells. ddma encloses the whole heading
+  Here the gap is $1.2 - 1.1990 = 0.001$. For a single point at distance $r$ from the
+  centre of the turn it is $r(1 - \cos(\Delta\varphi / 2))$, 0.55 % of $r$ for 30 heading
+  cells ($\Delta\varphi = 2\pi/30$, the source's coarsest grid). ddma encloses the whole heading
   interval (R-0071, item 6). Whether this changes the source's Table 1 is not checked.
 - Sec. 5 calls the vessel's group SE(2) but describes it as "2-dimensional rotations and
   3-dimensional translations" (minor wording).

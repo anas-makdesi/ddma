@@ -252,3 +252,49 @@ def test_to_dict_and_repr():
         TranslationSymmetry(3, (0,), step=-1.0)
     with pytest.raises(ValueError):
         PlanarRigidSymmetry(3, (0, 1), 1)
+
+
+def test_linear_check_is_strict_and_needs_declared_matrices():
+    # relative tolerance would accept this (|MB - B| = 5e-6 against entries of 1e4)
+    M = np.diag([1.0, 1.0 + 5e-6])
+    s = LinearSymmetry(M)
+    assert not s.check_linear(np.zeros((2, 2)), np.array([[1e4], [1.0]]))
+    # heater in room 1 only: swapping the rooms is not a symmetry with the input
+    swap = np.array([[0.0, 1.0], [1.0, 0.0]])
+    t = LinearSymmetry(swap, N=np.eye(1))
+    A = np.array([[-2.0, 1.0], [1.0, -2.0]])
+    with pytest.raises(ValueError, match="pass B"):
+        t.check_linear(A)
+    assert not t.check_linear(A, np.array([[1.0], [0.0]]))
+    with pytest.raises(ValueError, match="pass G"):
+        LinearSymmetry(swap, P=swap).check_linear(A)
+    ok = LinearSymmetry(swap, N=swap)
+    assert ok.check_linear(A, np.eye(2))
+    assert ok.assumption().parameters["checked_system"]["A"] == A.tolist()
+    # well-conditioned but small determinant is accepted
+    LinearSymmetry(1e-3 * np.eye(5))
+
+
+def test_oracle_guards():
+    sym = TranslationSymmetry(3, (0, 1))
+    with pytest.raises(ValueError, match="decimals"):
+        SymmetricOracle(MazeGrowthBound(), sym, decimals=3)
+    o = SymmetricOracle(
+        MazeGrowthBound(), sym, disturbance=((-0.2,) * 3, (0.2,) * 3),
+        base_disturbance=((-0.1,) * 3, (0.1,) * 3),
+    )  # fmt: skip
+    lo, hi = _random_cells(np.random.default_rng(0), 3)
+    with pytest.raises(ValueError, match="system's"):
+        o.box_image(lo, hi, U[:3])
+    a = SymmetricOracle(MazeGrowthBound(), sym).assumption()
+    assert "symmetry_assumption" in a.parameters
+    assert "sibai2024symmetry" in a.parameters["symmetry_source"]
+
+
+def test_default_anchor_off_grid_still_one_representative_per_heading():
+    # grid edges at -pi + k step, anchor 0 is not an edge: still one representative each
+    g = PlanarRigidSymmetry(3, heading_step=WIDTH[2])
+    o = SymmetricOracle(MazeGrowthBound(), g)
+    lo = X.lo + np.array([[0, 0, k] for k in range(CELLS[2])]) * WIDTH
+    o.box_image(lo, lo + WIDTH, np.repeat(U[:1], CELLS[2], 0))
+    assert o.n_computed == 1
