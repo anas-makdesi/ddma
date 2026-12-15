@@ -431,7 +431,8 @@ class KnowledgeAbstraction:
             _, _, nlo, nhi = self._step(self.box_lo[st], self.box_hi[st], int(p), keep_leaving=True)
             self._intern(nlo, nhi)
         p_n = self.n_inputs
-        PAIR, T = [], []  # per batch: sorted unique (state * p_n + input, successor), int32 when it fits
+        # per batch: sorted unique (state * p_n + input, successor), int32 when it fits
+        PAIR, T = [], []
         q = 0
         while q < self.n_states:
             if self.n_states > max_states:
