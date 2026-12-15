@@ -51,6 +51,7 @@ __all__ = [
     "ValueBounds",
     "ErrorBound",
     "PairInequality",
+    "ConstantsContained",
     "Guarantee",
     "STATUSES",
     "RESULT_ID",
@@ -386,6 +387,21 @@ class PairInequality:
         return _claim_dict(self)
 
 
+@dataclass(frozen=True, eq=False)
+class ConstantsContained:
+    """The true value of the unknown constants :math:`\\lambda` lies in ``where`` (a set),
+    for example the values consistent with the data (CR-4,
+    :func:`ddma.core.consistent_constants`)."""
+
+    where: Any = None
+    kind: str = field(default="constants_contained", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        w = self.where
+        return {"kind": self.kind, "where": w.to_dict() if hasattr(w, "to_dict") else None}
+
+
 def _unique(items):
     """Items in order, without repeats of the same object (identity)."""
     seen, out = set(), []
@@ -436,6 +452,7 @@ class Guarantee:
     note: str = ""
     results: tuple = ()
     time_scope: Any = None
+    constant_scope: Any = None
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -505,14 +522,21 @@ class Guarantee:
             "conditional": self.conditional(),
             "overall_confidence": oc,
             **({} if self.time_scope is None else {"time_scope": self.time_scope.to_dict()}),
+            **(
+                {}
+                if self.constant_scope is None
+                else {"constant_scope": self.constant_scope.to_dict()}
+            ),
         }
 
     def describe(self) -> str:
         """One line: claim, confidence or 'conditional', status, sources, register IDs, and
-        the time scope when one is set."""
+        the time scope and constant scope when set."""
         oc = self.overall_confidence()
         conf = "conditional" if oc is None else f"confidence {oc:g}"
         src = "; ".join(str(s) for s in self.sources) or "no source"
         ids = f"; {', '.join(self.results)}" if self.results else ""
         when = "" if self.time_scope is None else f" {self.time_scope.describe()}"
+        if self.constant_scope is not None:
+            when += f" {self.constant_scope.describe()}"
         return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids}){when}"
