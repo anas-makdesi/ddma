@@ -77,7 +77,7 @@ million boxes (about 10 minutes and 8 GB in Python).
   0.1 there is none, while the source's KA (sets of size 0.2) has one. The cause is
   ddma's closed boxes. The source's blocks are half-open, so its knowledge sets are too. A
   closed box adds its upper faces, which no true state occupies. A shift moves them onto
-  the next block and creates branches the source does not have (finding F-132). Other
+  the next block and creates branches the source does not have (finding F-138). Other
   deviations: no wrap-around (stepping out of $[0, 3]^2$ is disabled). The source's grids
   are SCOTS state grids, while ddma's are knowledge grids.
 - **Memory recovers a controller on the TAC 2024 cruise example**

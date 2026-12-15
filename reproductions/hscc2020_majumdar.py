@@ -15,7 +15,7 @@ never needs to wrap), and the knowledge boxes are closed while the source's bloc
 half-open ([0, 1) and so on; ddma's reading quantizer is half-open too). A closed box over a
 half-open knowledge set adds its upper faces, states that cannot occur; under a shift those
 faces land on the next block and give branches the source does not have. With knowledge
-cells of 0.2 and 0.1 this costs the controller (finding F-132). The source's grids are SCOTS
+cells of 0.2 and 0.1 this costs the controller (finding F-138). The source's grids are SCOTS
 state grids with an output-feedback game; ddma's are knowledge grids. The claim compared is
 the same: which grid sizes admit a controller.
 
