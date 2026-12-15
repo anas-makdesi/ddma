@@ -1019,6 +1019,30 @@ Symmetries (core requirement 11, CR-10):
 .. autoclass:: ddma.core.SymmetricOracle
    :members: box_image, assumption, enlarged, n_cached
 
+Families of abstractions, answers yes / no / undecided, refine step (core requirement 9, CR-8):
+
+.. automodule:: ddma.core.answers
+.. autoclass:: ddma.core.Answers
+   :members: at, on, counts, undecided, counted, combine, guarantees, to_dict, describe
+.. autoclass:: ddma.core.AnswerPiece
+   :members: at, on, specification
+.. autoclass:: ddma.core.AnswerConflict
+.. autofunction:: ddma.core.answer_finite
+.. autofunction:: ddma.core.held_system
+.. autoclass:: ddma.core.NoController
+.. automodule:: ddma.core.families
+.. autoclass:: ddma.core.FamilyMember
+   :members: gives, answers
+.. autoclass:: ddma.core.AbstractionFamily
+   :members: member, add, answers
+.. autoclass:: ddma.core.FamilyController
+   :members: candidates, domain_at, reset, step, guarantee
+.. autofunction:: ddma.core.refine_until_decided
+.. autofunction:: ddma.core.split_cells
+.. autoclass:: ddma.core.RefinementRun
+   :members: counts
+.. autoclass:: ddma.core.RefinementRound
+
 Systems with a step counter:
 
 .. automodule:: ddma.core.stepcount

@@ -100,6 +100,7 @@ guides/envelopes
 guides/frames
 guides/symmetry
 guides/measurements
+guides/families
 guides/games
 guides/monitor
 guides/performance
