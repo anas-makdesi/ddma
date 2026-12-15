@@ -12,6 +12,7 @@ from ddma import RectangularPartition, core
 from ddma.core import YES, Box, DiscreteTimeSystem, PartitionHierarchy, Uncertainty
 from ddma.methods.lazy_monotone import UpperFaceCells, refine_lazy_monotone
 from ddma.methods.multilayer import (
+    ENDS_ONLY,
     MultiLayerAbstraction,
     MultiLayerController,
     multilayer_reach_avoid,
@@ -53,7 +54,7 @@ def _same_inputs(ctrl, fc, X):
 def test_safety_family_controller_gives_the_multilayer_inputs():
     A, ctrl = _safety()
     fc = ctrl.family_controller()
-    assert fc.switching == "any" and fc.guarantee.note == ctrl.guarantee.note
+    assert fc.switching == "any" and fc.guarantee.note.startswith(ctrl.guarantee.note)
     assert [m.name for m in fc.family] == ["layer2", "layer1", "layer0"]
     assert [m.steps for m in fc.family] == [4, 2, 1]
     _same_inputs(ctrl, fc, _states(A.layers[0], np.random.default_rng(0)))
@@ -64,13 +65,28 @@ def test_reach_family_controller_switches_by_rank_like_the_multilayer_controller
     A, target, avoid = _reach_problem(3, avoid_check)
     ctrl = multilayer_reach_avoid(A, target, ~avoid, m=2, lazy=True)
     fc = ctrl.family_controller()
-    assert fc.switching == "rank" and fc.guarantee.note == ctrl.guarantee.note
+    assert fc.switching == "rank" and fc.guarantee.note.startswith(ctrl.guarantee.note)
     _same_inputs(ctrl, fc, _states(A.layers[0], np.random.default_rng(1)))
     coarse = MultiLayerController(
         A, ctrl.domains, ctrl.inputs, ctrl.ranks, "reach_avoid", target=target, select="coarsest"
     )
     with pytest.raises(ValueError, match="erratum 89"):
         coarse.family_controller()
+
+
+def test_answers_count_for_the_base_system_only_when_checked_at_every_step():
+    A, ctrl = _safety()
+    assert not ctrl.every_step
+    a = ctrl.answers()
+    assert a.system == ENDS_ONLY and a.pieces[0].system == ENDS_ONLY
+    base = core.Answers("safety") | a
+    assert base.counts(A.layers[0])["yes"] == 0  # not counted for the base system
+    A2, target, avoid = _reach_problem(3, avoid_check=True)
+    ml = multilayer_reach_avoid(A2, target, ~avoid, m=2)
+    assert ml.every_step and ml.answers().system == ""
+    assert A2.family().member("layer2").system == core.held_system(4)
+    A3, target, avoid = _reach_problem(3, avoid_check=False)
+    assert multilayer_reach_avoid(A3, target, ~avoid, m=2).answers().system == ENDS_ONLY
 
 
 def test_multilayer_answers_are_the_domain():
@@ -129,13 +145,16 @@ def test_layers_as_a_family_answer_yes_each_on_its_own():
     )  # fmt: skip
     fam = A.family(base)
     assert all(m.gives == frozenset({"yes"}) for m in fam)
-    assert fam.member("layer1").system == core.held_system(2)
+    # no avoid mask: coarse layers check the safe set only at the end of their held inputs
+    assert fam.member("layer1").system == ENDS_ONLY and fam.member("layer0").system == ""
     safe0 = _notch(A.layers[0])
     ans, res = fam.answers("safety", lambda m: {"safe": A.up(m.parameters["layer"], safe0)})
     P0 = A.layers[0]
     on = ans.on(P0)
     assert not np.any(on == -1)
-    assert np.all((on == YES) <= ctrl.domain)
+    assert np.array_equal(on == YES, res["layer0"].winning)  # only layer 0 counts here
+    for k in range(3):  # each layer's own winning set lies in the multi-layered domain
+        assert np.all(A.down(k, res[f"layer{k}"].winning) <= ctrl.domain)
     _, single = _safety(1)
     assert np.array_equal(res["layer0"].winning, single.domain)
 
@@ -181,10 +200,11 @@ def test_family_controller_rank_rules():
     joint = core.Guarantee(core.SpecificationSatisfied("reach_avoid"), note="joint")
     fc = core.FamilyController(fam, {"a": C(2.0, 1), "b": C(1.0, 2)}, "reach_avoid", "rank",
                                guarantee=joint)  # fmt: skip
-    assert fc.step([0.5]) == (2, 1, "b") and fc.guarantee is joint
+    assert fc.step([0.5]) == (2, 1, "b")
     tie = core.FamilyController(fam, {"a": C(1.0, 1), "b": C(1.0, 2)}, "reach_avoid", "rank",
                                 guarantee=joint)  # fmt: skip
     assert tie.step([0.5])[2] == "a"  # ties: family order
+    assert fc.guarantee.note.startswith("joint") and "'rank'" in fc.guarantee.note
     with pytest.raises(ValueError, match="joint guarantee"):
         core.FamilyController(fam, {"a": C(1.0, 1)}, "reach_avoid", "rank")
     with pytest.raises(ValueError, match="must claim"):
@@ -206,6 +226,7 @@ def test_lazy_answers_are_the_domain_and_the_member_agrees():
     s = _solver()
     r = s.solve()
     a = r.answers()
+    assert a.system == s.system_label and core.Answers("safety", a.pieces).counted() == ()
     assert a.counts(s.cells) == {"yes": int(r.domain.sum()), "no": 0,
                                  "undecided": int((~r.domain).sum())}  # fmt: skip
     rng = np.random.default_rng(3)

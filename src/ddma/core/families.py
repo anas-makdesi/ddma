@@ -47,6 +47,7 @@ source); what each member proves is the cited result of its own method. Stochast
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -336,7 +337,12 @@ class FamilyController:
         domain, given the members' own guarantees (each depends on its member's
         relation), or the joint guarantee given to the constructor."""
         if self.joint is not None:
-            return self.joint
+            return dataclasses.replace(
+                self.joint,
+                note=(self.joint.note + "; " if self.joint.note else "")
+                + f"family controller with switching {self.switching!r}, the rule the "
+                "method's joint guarantee is about",
+            )
         deps = tuple(self.controllers[n].guarantee for n in self.controllers)
         for g in deps:
             if not (
@@ -417,7 +423,8 @@ def split_grid(partition, cells=None, axes=None, everywhere: bool = False):
     """Refine a product grid (:class:`ddma.core.RectangularPartition`) for
     :func:`refine_until_decided`, keeping it a product grid: along each axis in ``axes``
     (default all), halve every interval that some cell of ``cells`` (mask or indices) lies
-    over, or every interval when ``everywhere`` (or ``cells`` is None). Methods that need a
+    over (``cells``: a boolean mask, or integer cell indices), or every interval when
+    ``everywhere`` (or ``cells`` is None). Methods that need a
     product grid (or a uniform one, ``everywhere=True``) refine this way: a product grid
     cannot cut single cells, so cells next to the undecided ones are cut too. Returns a new
     :class:`~ddma.core.RectangularPartition`; its cells are nested in the old ones."""
@@ -427,7 +434,7 @@ def split_grid(partition, cells=None, axes=None, everywhere: bool = False):
     if edges is None:
         raise TypeError("split_grid needs a product grid with edges (RectangularPartition)")
     n = len(edges)
-    axes = range(n) if axes is None else [int(a) for a in np.atleast_1d(axes)]
+    axes = range(n) if axes is None else [int(a) % n for a in np.atleast_1d(axes)]
     shape = tuple(len(e) - 1 for e in edges)
     if cells is None or everywhere:
         touched = [np.ones(s, bool) for s in shape]

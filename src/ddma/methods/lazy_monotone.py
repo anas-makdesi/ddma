@@ -256,11 +256,14 @@ class MonotoneSafetyResult:
         record's concrete system :math:`p \\circ f` (:meth:`LazyMonotoneSafety.concrete_system`;
         :math:`f` itself where no successor leaves the grid through a lower side), so they
         do not combine with answers about :math:`f` on another state set (e.g. the sparse
-        pair of :mod:`ddma.methods.sparse_monotone`, on :math:`\\downarrow G`)."""
+        pair of :mod:`ddma.methods.sparse_monotone`, on :math:`\\downarrow G`): the pieces
+        and the record name that system (:attr:`LazyMonotoneSafety.system_label`), so
+        answers about :math:`f` never count them."""
         from ..core.answers import YES, AnswerPiece, Answers
 
-        piece = AnswerPiece(self.solver.cells, self.domain, YES, self.guarantee, name)
-        return Answers("safety", (piece,))
+        label = self.solver.system_label
+        piece = AnswerPiece(self.solver.cells, self.domain, YES, self.guarantee, name, label)
+        return Answers("safety", (piece,), label)
 
     def as_abstraction(self, system=None):
         """The record: the solver's box abstraction (:meth:`LazyMonotoneSafety.as_abstraction`).
@@ -425,11 +428,20 @@ class LazyMonotoneSafety:
             c = self.__dict__["_cells"] = UpperFaceCells(self)
         return c
 
+    @property
+    def system_label(self) -> str:
+        """The label of the concrete system the answers are about
+        (:attr:`ddma.core.AnswerPiece.system`): :math:`p \\circ f` on the grid box."""
+        return f"p o f on the grid box [{self.X.lo.tolist()}, {self.X.hi.tolist()}]"
+
     def member(self, name: str = "lazy-monotone", system=None):
         """The box abstraction as a :class:`ddma.core.FamilyMember` (record
         :meth:`as_abstraction`; answers yes, as a feedback refinement). Solving it with the
         shared fixed point (``member.answers("safety", safe=solver.safe_cells())``) gives the
-        domain of :meth:`solve` ([ivanova2022lazy], Prop. 8 and Cor. 4; tested)."""
+        domain of :meth:`solve` ([ivanova2022lazy], Prop. 8 and Cor. 4; tested). Its answers
+        are about :math:`p \\circ f` (:attr:`system_label`); with ``system`` given (a system on
+        the grid box, see :meth:`as_abstraction`) they are about that system, labelled as the
+        family's base system ``""``."""
         from ..core.families import FamilyMember
 
         rec = self.as_abstraction(system)
@@ -438,6 +450,7 @@ class LazyMonotoneSafety:
             rec.relation.witness.partition,
             finite=rec.abstract.finite_transitions(),
             abstraction=rec,
+            system=self.system_label if system is None else "",
             parameters={"cells": [int(v) for v in self.shape], "n_inputs": len(self.inputs)},
         )
 

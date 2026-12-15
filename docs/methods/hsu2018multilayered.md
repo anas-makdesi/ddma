@@ -174,7 +174,7 @@ state tried, including grid lines. The coarsest choice for reach-avoid is refuse
 (erratum 89). `refine_multilayer` is the refine step: the finest grid halved everywhere per
 round, every round's yes answers kept. Solved one by one with the shared fixed point, each
 layer answers yes on its own winning set; their union lies in the multi-layered domain, and
-layer 0 alone gives the single-layer domain. No computed result changed.
+layer 0 alone gives the single-layer domain [elementary: a layer's own winning set, moved to layer 0, is a post-fixed point of the multi-layered iteration]. Answers count for the base system only when the specification is checked at every base step (an avoid mask containing every unsafe cell); otherwise they are about the base system observed at the end of each held input (`ENDS_ONLY`), which a yes on $x^+ = -x$ shows can differ. No computed result changed.
 
 ## Known issues in the source
 
