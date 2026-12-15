@@ -158,6 +158,24 @@ share as the single-layer reference; in NumPy both take about 2 s. The bounded-d
 methods lose here for the reason found earlier (Jacobian bounds global over the inputs);
 they could serve as the per-layer abstraction too, which is not done yet.
 
+## On the families of abstractions (CR-8)
+
+The layers are a family in the sense of {doc}`../guides/families`:
+`MultiLayerAbstraction.family(system)` gives one member per layer (coarsest first, layer
+$k$ holding its input for $2^k$ base steps, with its record), `MultiLayerController.answers()`
+gives yes on the controller's domain (never no: the layers are feedback refinements), and
+`MultiLayerController.family_controller()` is the same controller as a
+{class}`~ddma.core.FamilyController`: for safety the first (coarsest) layer whose domain
+holds the state, for reach-avoid the layer whose cell was won first (`switching="rank"`),
+with this method's guarantee as the joint guarantee, since a single layer's controller is
+not correct on its own (it keeps the state in the union of the layers' domains). Tests
+check that it gives the same input and holding time as `MultiLayerController.hold` at every
+state tried, including grid lines. The coarsest choice for reach-avoid is refused
+(erratum 89). `refine_multilayer` is the refine step: the finest grid halved everywhere per
+round, every round's yes answers kept. Solved one by one with the shared fixed point, each
+layer answers yes on its own winning set; their union lies in the multi-layered domain, and
+layer 0 alone gives the single-layer domain. No computed result changed.
+
 ## Known issues in the source
 
 Logged in `literature-errata.md` (entries 86-90):

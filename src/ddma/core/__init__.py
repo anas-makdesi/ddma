@@ -105,6 +105,7 @@ from .families import (
     RefinementRun,
     refine_until_decided,
     split_cells,
+    split_grid,
 )
 from .finite import (
     DeterministicTransitions,
@@ -553,6 +554,7 @@ __all__ = [
     "RefinementRun",
     "refine_until_decided",
     "split_cells",
+    "split_grid",
     "StaticMap",
     "System",
     "TransitionData",

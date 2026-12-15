@@ -79,6 +79,27 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 [r.n_undecided for r in run.rounds]
 ```
 
+## The multi-layered and lazy methods on the family
+
+Both methods keep their own algorithms and give exactly the results they gave before (the
+tests compare the family forms with them state by state); they now also speak the family's
+language.
+
+| Method | Answers | Family form | Refine step |
+|---|---|---|---|
+| multi-layered (Hsu et al. 2018, {doc}`../methods/hsu2018multilayered`) | yes on the domain of the multi-layered controller (`MultiLayerController.answers`); refused for the coarsest-layer choice in reach-avoid when its cycle check fails (erratum 89) | `MultiLayerAbstraction.family(system)`: one member per layer, coarsest first, layer $k$ holding its input for $2^k$ base steps; `MultiLayerController.family_controller()`: the same inputs and holding times through {class}`~ddma.core.FamilyController` (safety: first layer whose domain holds the state, i.e. the coarsest; reach-avoid: by rank, with the method's joint guarantee) | `refine_multilayer`: the finest grid halved everywhere (the layers must stay uniform and nested), the same base period |
+| lazy monotone (Ivanova et al. 2022, {doc}`../methods/ivanova2022lazy`) | yes on the domain of the maximal safety controller (`MonotoneSafetyResult.answers`), about $p \circ f$ | `LazyMonotoneSafety.member()`: the box abstraction as a member; the shared fixed point gives the same domain (Prop. 8) | `refine_lazy_monotone`: the grid intervals under undecided cells halved ({func}`~ddma.core.split_grid`; a product grid cannot cut single cells) |
+
+Neither method answers no: both are feedback refinements, so a lost cell may be won on a
+finer grid. Each round of the refine step is the method's own result on its grid, and the
+yes answers of all rounds are kept. On the tests' examples: the lazy method on a monotone
+linear system, from $6 \times 6$ cells in 4 rounds, 26, 61, 204 and 551 cells yes (36, 96,
+288, 780 cells); the multi-layered safety example (2 layers, $8 \times 8$ cells in 3
+rounds) 56 of 64, 224 of 256 and 896 of 1,024 cells yes, the rest being the unsafe notch
+itself, which only a member that answers no could close (see *Pitfalls*). The lazy
+method's answers are about the projected system $p \circ f$ on the grid box, the sparse pair's
+about $f$ on $\downarrow G$, so the two are not combined.
+
 ## Rules
 
 1. **Specifications on cells.** The masks given to a member are its *abstract*
@@ -104,10 +125,13 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 4. **Switching between members.** For safety, switching at the end of a held input to any
    member whose domain contains the state keeps the state in the union of the domains
    [elementary]; this needs memoryless member controllers guaranteed from every state of
-   their domains, and holds at the instants each member's guarantee states. For reach-avoid, switching can make the closed loop cycle (the coarsest-layer
-   rule of Hsu et al. 2018, literature erratum 89), so the member chosen at the start stays
-   active; a method that proves a decreasing rank across members (the multi-layer method,
-   R-0047) may switch.
+   their domains, and holds at the instants each member's guarantee states. For
+   reach-avoid, switching can make the closed loop cycle (the coarsest-layer rule of Hsu et
+   al. 2018, literature erratum 89), so the member chosen at the start stays active. A
+   method that synthesises the members together and proves more gives the family
+   controller a *joint* guarantee (`guarantee=`), which replaces the members' own; only
+   with it may the controller switch by rank (`switching="rank"`: the member whose cell was
+   won first), as the multi-layered method does (R-0047).
 5. Which witness: a member's relation must be cell membership in its own partition, or a
    witness that contains it ({class}`~ddma.core.CornerOrder`, the order relation of the sparse
    abstractions: per-cell answers only read which cell a state is in).

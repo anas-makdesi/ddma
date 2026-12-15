@@ -55,6 +55,7 @@ __all__ = [
     "MonotoneSafetyResult",
     "UpperFaceCells",
     "lazy_monotone_safety",
+    "refine_lazy_monotone",
 ]
 
 SOURCE = "ivanova2022lazy"
@@ -247,6 +248,20 @@ class MonotoneSafetyResult:
             "the box abstraction for a lower-closed safe set (Prop. 8)",
         )
 
+    def answers(self, name: str = "lazy-monotone"):
+        """The result as answers (:class:`ddma.core.Answers`, CR-8 families): **yes** on the
+        domain's cells (with :attr:`guarantee`), undecided elsewhere. A cell outside the
+        domain may still be safe on a finer grid, so this method never answers no
+        (Anas's rule 2026-12-15: only lower abstractions do). The answers are about the
+        record's concrete system :math:`p \\circ f` (:meth:`LazyMonotoneSafety.concrete_system`;
+        :math:`f` itself where no successor leaves the grid through a lower side), so they
+        do not combine with answers about :math:`f` on another state set (e.g. the sparse
+        pair of :mod:`ddma.methods.sparse_monotone`, on :math:`\\downarrow G`)."""
+        from ..core.answers import YES, AnswerPiece, Answers
+
+        piece = AnswerPiece(self.solver.cells, self.domain, YES, self.guarantee, name)
+        return Answers("safety", (piece,))
+
     def as_abstraction(self, system=None):
         """The record: the solver's box abstraction (:meth:`LazyMonotoneSafety.as_abstraction`).
         The controller was synthesised on the upper-sparse abstraction, whose maximal safety
@@ -255,30 +270,97 @@ class MonotoneSafetyResult:
         return self.solver.as_abstraction(system)
 
 
+def _upper_face_index(edges, sigma, shape, y) -> np.ndarray:
+    """Flat index of the cell of each row of ``y`` (inside the grid box) with the cell rule
+    of this method: a cell contains its upper face in the order (cells ``(lo, hi]`` where
+    sigma_i = +1, ``[lo, hi)`` where sigma_i = -1); points on the grid's lower face in the
+    order go to the first cell."""
+    idx = np.empty(y.shape, dtype=np.intp)
+    for i, e in enumerate(edges):
+        side = "left" if sigma[i] > 0 else "right"
+        idx[:, i] = np.clip(np.searchsorted(e, y[:, i], side) - 1, 0, e.size - 2)
+    return np.ravel_multi_index(tuple(idx.T), shape)
+
+
 class UpperFaceCells:
     """The grid cells of :class:`LazyMonotoneSafety` as a partition, with that method's cell
     rule (each cell owns its upper face in the order; :meth:`LazyMonotoneSafety.cell_of`):
     ``lo``, ``hi``, ``shape``, ``n_cells``, ``index_of`` and ``covers``, as
-    :class:`ddma.core.CellMembership` reads them."""
+    :class:`ddma.core.CellMembership` reads them.
 
-    def __init__(self, solver: "LazyMonotoneSafety"):
+    Built from a solver (``UpperFaceCells(solver)``) or from a grid and the order's signs
+    (``UpperFaceCells(grid=..., signs=...)``). For the refine step
+    (:func:`ddma.core.refine_until_decided`) it also has :meth:`split` (a finer product grid,
+    :func:`ddma.core.split_grid`), :meth:`same_as` and :meth:`parent_cells` (which cell of a
+    coarser grid with the same rule holds each cell), so answers on coarser grids are read
+    exactly on finer ones."""
+
+    def __init__(self, solver: "LazyMonotoneSafety" = None, *, grid=None, signs=None):
+        if solver is not None:
+            grid, signs = solver.X, solver.sigma
+        if grid is None or signs is None:
+            raise ValueError("give a solver, or a grid and the order's signs")
         self.solver = solver
-        self.lo = np.asarray(solver.X.lo, float)
-        self.hi = np.asarray(solver.X.hi, float)
-        self.shape = tuple(int(v) for v in solver.shape)
-        self.n_cells = int(solver.X.n_cells)
-        self.ndim = solver.n
+        self.grid = grid
+        self.sigma = np.asarray(signs, dtype=int).reshape(-1)
+        self.edges = [np.asarray(e, float) for e in grid.edges]
+        self.lo = np.asarray(grid.lo, float)
+        self.hi = np.asarray(grid.hi, float)
+        self.shape = tuple(int(v) for v in grid.shape)
+        self.n_cells = int(grid.n_cells)
+        self.ndim = int(grid.ndim)
+        if self.sigma.size != self.ndim:
+            raise ValueError("one sign per state coordinate")
+
+    def __repr__(self) -> str:
+        return f"UpperFaceCells(shape={self.shape})"
 
     def covers(self, x) -> np.ndarray:
         """Whether each row lies in the grid's closed box."""
-        return self.solver.cell_of(x) >= 0
+        x = np.atleast_2d(np.asarray(x, float))
+        return np.all((x >= self.lo) & (x <= self.hi), axis=1)
 
     def index_of(self, x) -> np.ndarray:
         """Flat cell index of each row (ValueError outside the grid box)."""
-        q = self.solver.cell_of(x)
-        if np.any(q < 0):
+        x = np.atleast_2d(np.asarray(x, float))
+        if not np.all(self.covers(x)):
             raise ValueError("some points lie outside the grid")
-        return q
+        return _upper_face_index(self.edges, self.sigma, self.shape, x)
+
+    def cell_boxes(self, q):
+        """Lower and upper bounds of cells ``q`` (closures of the cells)."""
+        return self.grid.cell_boxes(q)
+
+    def same_as(self, other) -> bool:
+        """The same grid with the same cell rule."""
+        return (
+            isinstance(other, UpperFaceCells)
+            and np.array_equal(self.sigma, other.sigma)
+            and self.grid.same_as(other.grid)
+        )
+
+    def parent_cells(self, other):
+        """For a coarser :class:`UpperFaceCells` of the same box and order whose grid lines
+        are all grid lines of this one: the index of its cell holding each cell of this
+        grid; None for any other partition. Each cell of this grid then lies in one cell of
+        ``other`` (with its upper face, by the shared rule) [elementary]."""
+        if not isinstance(other, UpperFaceCells) or not np.array_equal(self.sigma, other.sigma):
+            return None
+        if self.ndim != other.ndim or not (
+            np.array_equal(self.lo, other.lo) and np.array_equal(self.hi, other.hi)
+        ):
+            return None
+        if not all(np.isin(eo, es).all() for eo, es in zip(other.edges, self.edges)):
+            return None
+        lo, hi = self.cell_boxes(np.arange(self.n_cells))
+        return other.index_of((lo + hi) / 2)
+
+    def split(self, cells=None, axes=None) -> "UpperFaceCells":
+        """A finer grid with the same rule: the intervals under ``cells`` halved along
+        ``axes`` (:func:`ddma.core.split_grid`)."""
+        from ..core.families import split_grid
+
+        return UpperFaceCells(grid=split_grid(self.grid, cells, axes), signs=self.sigma)
 
 
 class LazyMonotoneSafety:
@@ -334,6 +416,31 @@ class LazyMonotoneSafety:
         self.u_min = np.flatnonzero(~strictly_below.any(axis=0))  # minimal inputs
         self.order = np.argsort(tu.sum(axis=1), kind="stable")  # a linear extension
 
+    @property
+    def cells(self) -> "UpperFaceCells":
+        """The grid cells with this method's cell rule, as a partition (one object per
+        solver)."""
+        c = self.__dict__.get("_cells")
+        if c is None:
+            c = self.__dict__["_cells"] = UpperFaceCells(self)
+        return c
+
+    def member(self, name: str = "lazy-monotone", system=None):
+        """The box abstraction as a :class:`ddma.core.FamilyMember` (record
+        :meth:`as_abstraction`; answers yes, as a feedback refinement). Solving it with the
+        shared fixed point (``member.answers("safety", safe=solver.safe_cells())``) gives the
+        domain of :meth:`solve` ([ivanova2022lazy], Prop. 8 and Cor. 4; tested)."""
+        from ..core.families import FamilyMember
+
+        rec = self.as_abstraction(system)
+        return FamilyMember(
+            name,
+            rec.relation.witness.partition,
+            finite=rec.abstract.finite_transitions(),
+            abstraction=rec,
+            parameters={"cells": [int(v) for v in self.shape], "n_inputs": len(self.inputs)},
+        )
+
     # ------------------------------------------------------------------ transitions
     def safe_cells(self) -> np.ndarray:
         """Flat mask of the cells inside the safe box (lower closed in the order)."""
@@ -373,11 +480,7 @@ class LazyMonotoneSafety:
         ``(lo, hi]`` where sigma_i = +1, ``[lo, hi)`` where sigma_i = -1), so the upper
         corner of a cell lies in it; points on the grid's lower face in the order go to the
         first cell."""
-        idx = np.empty(y.shape, dtype=np.intp)
-        for i, e in enumerate(self.X.edges):
-            side = "left" if self.sigma[i] > 0 else "right"
-            idx[:, i] = np.clip(np.searchsorted(e, y[:, i], side) - 1, 0, e.size - 2)
-        return np.ravel_multi_index(tuple(idx.T), self.shape)
+        return _upper_face_index(self.X.edges, self.sigma, self.shape, y)
 
     def cell_of(self, x) -> np.ndarray:
         """Flat cell index of each row of ``x``, -1 outside the grid box (the cell rule of
@@ -491,7 +594,7 @@ class LazyMonotoneSafety:
             "feedback_refinement",
             "concrete",
             None,
-            witness=CellMembership(UpperFaceCells(self)),
+            witness=CellMembership(self.cells),
             interface=InputPoints(self.inputs),
         )
         sol = MonotoneSafetyResult(self, np.zeros(self.X.n_cells, bool), None, None)
@@ -697,3 +800,33 @@ def lazy_monotone_safety(model, partition, inputs, safe_lo, safe_hi, input_monot
     result."""
     solver = LazyMonotoneSafety(model, partition, inputs, safe_lo, safe_hi, input_monotone)
     return solver.solve(controller)
+
+
+def refine_lazy_monotone(model, partition, inputs, safe_lo, safe_hi, input_monotone: bool = True,
+                         *, axes=None, max_rounds: int = 5, max_cells: int | None = None,
+                         max_seconds: float | None = None):  # fmt: skip
+    """The refine step of the CR-8 families (:func:`ddma.core.refine_until_decided`) with
+    this method: solve on ``partition`` (a :class:`ddma.RectangularPartition`), halve the
+    grid intervals under the undecided cells (along ``axes``, default all; the grid stays a
+    product grid, which this method needs, so neighbours of undecided cells are cut too,
+    :func:`ddma.core.split_grid`), solve again, keeping every round's yes answers. The
+    method answers only yes, so the loop ends on a budget (``max_rounds``, ``max_cells``,
+    ``max_seconds``), never with every cell decided, unless every cell is won.
+
+    Returns the :class:`ddma.core.RefinementRun`; its ``results`` hold each round's
+    :class:`MonotoneSafetyResult`. Every round answers about :math:`p \\circ f` for the
+    same grid box, so the rounds' answers are about one system and combine [elementary]."""
+    from ..core.families import refine_until_decided
+
+    def solve(P):
+        res = lazy_monotone_safety(model, P.grid, inputs, safe_lo, safe_hi, input_monotone)
+        return res.answers(f"lazy-monotone {'x'.join(map(str, P.shape))}"), res
+
+    sigma = np.asarray(model.state_signs, int)
+    start = UpperFaceCells(grid=partition, signs=sigma)
+
+    def split(P, undecided):
+        return P.split(undecided, axes=axes)
+
+    return refine_until_decided(start, solve, split=split, max_rounds=max_rounds,
+                                max_cells=max_cells, max_seconds=max_seconds)  # fmt: skip

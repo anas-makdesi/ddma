@@ -26,8 +26,13 @@ that held system: its yes counts for the base system, its no does not
   Reach-avoid: switching can make the closed loop cycle (the coarsest-layer rule of
   [hsu2018lazy], literature erratum 89), so by default the member chosen at the start
   stays active until the target is reached, which is that member's own guarantee
-  [elementary]; switching by a rank that decreases along the run is left to methods that
-  prove it (e.g. :mod:`ddma.methods.multilayer`, R-0047).
+  [elementary]. Switching by a rank (``switching="rank"``: the candidate whose
+  controller reports the smallest rank) is allowed only together with a *joint*
+  guarantee from the method that synthesised the members together and proves that the
+  rank decreases along every run (e.g. :mod:`ddma.methods.multilayer`, R-0047); such a
+  joint guarantee also replaces the members' own ones, which a joint synthesis need not
+  give (a layer of [hsu2018lazy] keeps the state in the union of the layers' domains, not
+  in its own).
 - :func:`refine_until_decided` is the refine step: solve, take the undecided cells, cut
   them, solve again, until no cell is undecided or a budget (rounds, cells, seconds) is
   spent. Every round's answers are proven by their own guarantees, and answers are
@@ -60,6 +65,7 @@ __all__ = [
     "RefinementRun",
     "refine_until_decided",
     "split_cells",
+    "split_grid",
 ]
 
 
@@ -202,9 +208,18 @@ class FamilyController:
     and calls :meth:`step` only then.
 
     ``switching``: ``"any"`` (default for safety): at every switching instant the first
-    member (family order) whose domain contains the state is used; ``"never"`` (default,
-    and the only choice, for other specifications): the member chosen at the start stays
-    active as long as the state is in its domain. See the module docstring for why.
+    member (family order) whose domain contains the state is used; ``"never"`` (default
+    for other specifications): the member chosen at the start stays active as long as the
+    state is in its domain; ``"rank"``: at every switching instant the candidate whose
+    controller's ``rank(x)`` is smallest is used (ties: family order). See the module
+    docstring for why.
+
+    ``guarantee``: a *joint* guarantee (claim :class:`~ddma.core.SpecificationSatisfied`
+    for ``specification``) from a method that synthesised the members' controllers
+    together and proves the closed loop with this switching rule; it then replaces the
+    members' own guarantees, which are not required. ``"rank"`` needs it, since only such a
+    method can prove that the rank decreases along every run. Without it, every member
+    controller needs its own guarantee for the specification.
 
     :meth:`step` returns ``(u, steps, member)``: the input, how many base steps to hold
     it (the member's ``steps``) and the member's name; ``(None, 0, None)`` when no member's
@@ -215,19 +230,31 @@ class FamilyController:
     """
 
     def __init__(self, family: AbstractionFamily, controllers: Mapping, specification: str,
-                 switching: str | None = None):  # fmt: skip
+                 switching: str | None = None, guarantee: Guarantee | None = None):  # fmt: skip
         self.family = family
         self.specification = str(specification)
         if switching is None:
             switching = "any" if self.specification == "safety" else "never"
-        if switching not in ("any", "never"):
-            raise ValueError("switching must be 'any' or 'never'")
+        if switching not in ("any", "never", "rank"):
+            raise ValueError("switching must be 'any', 'never' or 'rank'")
         if switching == "any" and self.specification != "safety":
             raise ValueError(
                 "switching 'any' is proven for safety only; for other specifications the "
-                "closed loop can cycle between members (use 'never')"
+                "closed loop can cycle between members (use 'never', or 'rank' with a joint "
+                "guarantee)"
             )
+        if switching == "rank" and guarantee is None:
+            raise ValueError(
+                "switching 'rank' needs a joint guarantee from the method that proves the "
+                "rank decreases along every run (guarantee=...)"
+            )
+        if guarantee is not None and not (
+            isinstance(guarantee.claim, SpecificationSatisfied)
+            and guarantee.claim.specification == self.specification
+        ):
+            raise ValueError(f"the joint guarantee must claim {self.specification!r}")
         self.switching = switching
+        self.joint = guarantee
         self.controllers = {}
         for m in family.members:
             c = controllers.get(m.name)
@@ -241,6 +268,8 @@ class FamilyController:
             dom = np.asarray(c.domain, dtype=bool).reshape(-1)
             if dom.size != m.partition.n_cells:
                 raise ValueError(f"the controller of {m.name!r} needs one domain entry per cell")
+            if switching == "rank" and not callable(getattr(c, "rank", None)):
+                raise ValueError(f"switching 'rank' needs rank(x) on the controller of {m.name!r}")
             self.controllers[m.name] = c
         unknown = set(controllers) - {m.name for m in family.members}
         if unknown:
@@ -287,6 +316,10 @@ class FamilyController:
             return None, 0, None
         if self.switching == "never" and self.active in cand:
             name = self.active
+        elif self.switching == "rank":
+            xr = np.asarray(x, dtype=float).reshape(-1)
+            ranks = [float(self.controllers[n].rank(xr)) for n in cand]
+            name = cand[int(np.argmin(ranks))]  # first smallest: family order breaks ties
         else:  # start of a run, or the active member's domain was left (its target reached)
             name = cand[0]
         self.active = name
@@ -301,7 +334,9 @@ class FamilyController:
     def guarantee(self) -> Guarantee:
         """The closed loop satisfies the specification from every state in some member's
         domain, given the members' own guarantees (each depends on its member's
-        relation)."""
+        relation), or the joint guarantee given to the constructor."""
+        if self.joint is not None:
+            return self.joint
         deps = tuple(self.controllers[n].guarantee for n in self.controllers)
         for g in deps:
             if not (
@@ -376,6 +411,40 @@ def split_cells(partition, cells, axes=None):
             "pass your own split= for other partitions"
         )
     return split(cells, axes=axes)
+
+
+def split_grid(partition, cells=None, axes=None, everywhere: bool = False):
+    """Refine a product grid (:class:`ddma.core.RectangularPartition`) for
+    :func:`refine_until_decided`, keeping it a product grid: along each axis in ``axes``
+    (default all), halve every interval that some cell of ``cells`` (mask or indices) lies
+    over, or every interval when ``everywhere`` (or ``cells`` is None). Methods that need a
+    product grid (or a uniform one, ``everywhere=True``) refine this way: a product grid
+    cannot cut single cells, so cells next to the undecided ones are cut too. Returns a new
+    :class:`~ddma.core.RectangularPartition`; its cells are nested in the old ones."""
+    from .rectangular import RectangularPartition
+
+    edges = getattr(partition, "edges", None)
+    if edges is None:
+        raise TypeError("split_grid needs a product grid with edges (RectangularPartition)")
+    n = len(edges)
+    axes = range(n) if axes is None else [int(a) for a in np.atleast_1d(axes)]
+    shape = tuple(len(e) - 1 for e in edges)
+    if cells is None or everywhere:
+        touched = [np.ones(s, bool) for s in shape]
+    else:
+        c = np.asarray(cells)
+        q = np.flatnonzero(c.reshape(-1)) if c.dtype == bool else c.astype(np.intp).reshape(-1)
+        idx = np.unravel_index(q, shape)
+        touched = [np.bincount(idx[i], minlength=shape[i]) > 0 for i in range(n)]
+    out = []
+    for i, e in enumerate(edges):
+        e = np.asarray(e, float)
+        if i not in axes or not touched[i].any():
+            out.append(e)
+            continue
+        mid = (e[:-1] + e[1:])[touched[i]] / 2
+        out.append(np.sort(np.concatenate([e, mid])))
+    return RectangularPartition(out)
 
 
 def refine_until_decided(
