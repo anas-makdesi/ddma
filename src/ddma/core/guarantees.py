@@ -293,11 +293,13 @@ class NoController:
     ``"reach_avoid"``, ...) from any state of the set the result names: the negative
     answer. It transfers from an abstraction whose relation transfers ``"negative"`` (the
     concrete system on the left of an exact alternating simulation: Tabuada 2009, Prop. 8.7
-    with the roles swapped; a lower abstraction, Saoud et al. 2026, Thm. 2), when the
-    abstraction has no controller from the related abstract states. ``conditions`` says for
-    which controllers and specifications it holds (the relation kind's
-    ``transfer_conditions``, e.g. only controllers whose inputs lie in the abstraction's
-    input set). Core requirement 9 (CR-8)."""
+    with the roles swapped, Prop. 6.3 and the paragraph after Prop. 8.7; for the
+    order-based lower abstraction of Saoud et al. 2026 the text after their Thm. 2), when
+    the abstraction has no controller from the related abstract states. The claim is
+    relative to the concrete transition system as modelled (its input set, period or held
+    steps) and to state-feedback controllers as in Tabuada 2009, Ch. 6; ``conditions``
+    states these and the relation kind's ``transfer_conditions`` (e.g. only controllers
+    whose inputs lie in the abstraction's input set). Core requirement 9 (CR-8)."""
 
     specification: str
     conditions: str = ""

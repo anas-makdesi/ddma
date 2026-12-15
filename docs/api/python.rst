@@ -1006,7 +1006,7 @@ Families of abstractions, answers yes / no / undecided, refine step (core requir
 
 .. automodule:: ddma.core.answers
 .. autoclass:: ddma.core.Answers
-   :members: at, on, counts, undecided, combine, guarantees, to_dict, describe
+   :members: at, on, counts, undecided, counted, combine, guarantees, to_dict, describe
 .. autoclass:: ddma.core.AnswerPiece
    :members: at, on, specification
 .. autoclass:: ddma.core.AnswerConflict

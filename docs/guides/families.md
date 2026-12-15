@@ -13,18 +13,28 @@ one of three answers:
 
 The rule in the second row was decided with Anas on 2026-12-15: a cell that a grid loses is
 *undecided*, not *no*, because a finer grid may win it. Approximate relations
-($\varepsilon > 0$) answer yes or undecided, since ddma has no cited negative transfer for
-them. Sources: Tabuada 2009, Thms. 6.6 and 6.10 (the fixed points are complete for the
-abstraction) and Prop. 8.7 with the roles swapped (the negative transfer); Saoud, Makdesi,
-Maghenem, Girard and Arcak 2026, Thm. 2 (upper and lower sparse abstractions as a pair).
+($\varepsilon > 0$) answer yes or undecided: ddma does not use approximate negative transfers
+yet (the registry states one for upper alternating simulations, for a deflated
+specification). Sources: the fixed points are complete for the abstraction against every
+controller (Tabuada 2009, Prop. 6.5 and Thm. 6.6 for safety; Thm. 6.10 and Grädel et al.
+2002, Ch. 2 for reach-avoid), and a concrete controller from $x$ gives an abstract one from
+its cell (Tabuada 2009, Prop. 8.7 with the roles swapped, Prop. 6.3 and the paragraph after
+Prop. 8.7). Saoud, Makdesi, Maghenem, Girard and Arcak 2026 (Thm. 2 and the text after it)
+use upper and lower abstractions as a pair, with their own order-based relations.
+
+A no is about the concrete transition system as modelled: its input set and its period. A
+member that holds each input for 2 base steps may lose where the base system wins, so its no
+is kept but not counted for the base system; its yes counts (a controller that holds its
+inputs is still a controller).
 
 ## Example: Fig. 4 of Saoud et al. 2026
 
 The vehicle of Sec. VI on $20 \times 14$ cells with 10 inputs: the safe domain of the upper
 abstraction is the smaller region and that of the lower abstraction the larger one. States
 inside the first are *yes*, states outside the second are *no*, the band between them is
-*undecided*. On $280 \times 60$ cells (their Fig. 5) the band almost disappears. (The lower
-sparse abstraction itself is not in ddma yet; this figure is listed as not yet reproduced.)
+*undecided*. On $280 \times 60$ cells (their Fig. 5) the upper domain almost reaches the
+true maximal safe domain. (The lower sparse abstraction itself is not in ddma yet; these
+figures are listed as not yet reproduced.)
 
 ## What ddma offers
 
@@ -63,10 +73,18 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 ## Rules
 
 1. **Specifications on cells.** The masks given to a member are its *abstract*
-   specification. For a member that answers yes, a cell is safe (or in the target) when all
-   its states are; for one that answers no, when some state of it is. Then every cell a
-   concrete run visits is safe whenever the run is, so losing the enlarged game still means
-   losing the concrete one [elementary].
+   specification:
+
+   | Mask | member that answers yes (inner) | member that answers no (outer) |
+   |---|---|---|
+   | `safe`, `target` | cells whose states all are | cells with some state that is |
+   | `avoid` | cells with some state that is | cells whose states all are |
+
+   With the outer masks every cell a concrete run visits is safe (a target cell, not an
+   avoid cell) whenever the concrete state is, so losing the enlarged game still means
+   losing the concrete one [elementary]. A two-sided member answers both and needs both:
+   the inner masks as usual and the outer ones as `outer={...}` (the same masks when the
+   concrete sets are unions of cells). Mixing up the directions gives wrong no answers.
 2. **No only with conditions.** A no carries the claim {class}`~ddma.core.NoController` with
    the relation kind's transfer conditions, e.g. for the lower sparse abstraction of Saoud et
    al. 2026: only controllers whose inputs lie in the abstraction's input set, lower-closed
@@ -76,7 +94,8 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
    [elementary].
 4. **Switching between members.** For safety, switching at the end of a held input to any
    member whose domain contains the state keeps the state in the union of the domains
-   [elementary]. For reach-avoid, switching can make the closed loop cycle (the coarsest-layer
+   [elementary]; this needs memoryless member controllers guaranteed from every state of
+   their domains, and holds at the instants each member's guarantee states. For reach-avoid, switching can make the closed loop cycle (the coarsest-layer
    rule of Hsu et al. 2018, literature erratum 89), so the member chosen at the start stays
    active; a method that proves a decreasing rank across members (the multi-layer method,
    R-0047) may switch.
@@ -86,8 +105,8 @@ run.answers.at(x0)  # YES (1), NO (-1) or UNDECIDED (0) per row of x0
 
 - Without a member that answers no, refinement keeps cutting cells that truly lose: on
   $x^+ = 2x + u$, $u \in \{-0.5, 0, 0.5\}$, safe set $[-1, 1]$, the yes set reaches the exact
-  $[-0.5, 0.5]$, and every round after that only cuts the cells outside it (8 rounds: 523
-  cells, 513 undecided). Give a budget.
+  $[-0.5, 0.5]$, and every round after that only cuts the cells outside it (from 8 cells, 8
+  rounds: 523 cells, 513 undecided). Give a budget.
 - `Answers.on(P)` calls a cell yes only when one piece covers it whole; a cell covered by the
   union of several pieces stays undecided there (use `at` for single states).
 

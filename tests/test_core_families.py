@@ -66,12 +66,14 @@ def _upper(P, succ, enabled):
     return _explicit(s, en)
 
 
-def _lower(P, succ, enabled):
+def _lower(P, succ, enabled, rng=None):
     """Lower abstraction on cells of P: abstract input j = (i, p) lets the controller also
     pick the point i of the cell; its successors are the cells of that point's successors.
     Then for every point x of q and input p, the input (x, p) has successors that are all
     cells of successors of x: the concrete system is on the left of an alternating
-    simulation (Tabuada 2009, Def. 4.19) with cell membership."""
+    simulation (Tabuada 2009, Def. 4.19) with cell membership. With ``rng``, each pair keeps
+    only a random nonempty subset of those cells (still an alternating simulation: every
+    abstract successor is the cell of some concrete successor)."""
     n, m = enabled.shape
     cell = _cells_of_points(P, n)
     k = int(np.bincount(cell, minlength=P.n_cells).max())
@@ -82,14 +84,20 @@ def _lower(P, succ, enabled):
             for p in range(m):
                 if enabled[x, p]:
                     en[q, i * m + p] = True
-                    s[q, i * m + p] = [cell[y] for y in succ[x, p]]
+                    cells = sorted({int(cell[y]) for y in succ[x, p]})
+                    if rng is not None:
+                        k = int(rng.integers(1, len(cells) + 1))
+                        cells = list(rng.choice(cells, size=k, replace=False))
+                    s[q, i * m + p] = cells
     return _explicit(s, en)
 
 
-def _rel(kind, left, P, eps=0.0, two_sided=False):
+def _rel(kind, left, P, eps=0.0, two_sided=False, interface=None):
+    """A relation with cell membership; the lower abstraction of the tests has inputs (point,
+    input), so no interface is given for it (the negative answer needs none)."""
     match = core.Equal() if eps == 0 else core.Distance()
     r = core.Relation(kind, left, match, core.Precision(eps), witness=core.CellMembership(P),
-                      interface=core.SameInput(), two_sided=two_sided)  # fmt: skip
+                      interface=interface, two_sided=two_sided)  # fmt: skip
     return r, core.Guarantee(core.RelationHolds(r), sources=SRC)
 
 
@@ -109,9 +117,9 @@ def _masks_low(P, n, safe):
     return np.array([safe[cell == q].any() for q in range(P.n_cells)])
 
 
-def _family_answers(P, succ, enabled, spec, safe=None, target=None, avoid=None):
+def _family_answers(P, succ, enabled, spec, safe=None, target=None, avoid=None, rng=None):
     n = enabled.shape[0]
-    U, L = _upper(P, succ, enabled), _lower(P, succ, enabled)
+    U, L = _upper(P, succ, enabled), _lower(P, succ, enabled, rng)
     ru, gu = _frr(P)
     rl, gl = _rel("alternating_simulation", "concrete", P)
     fam = core.AbstractionFamily([
@@ -157,6 +165,55 @@ def test_yes_and_no_are_sound_and_exact_on_points(spec, seed):
         if n_cells == n:  # one point per cell: both abstractions are exact
             assert np.all(a != UNDECIDED)
             np.testing.assert_array_equal(a == YES, win)
+        # a lower abstraction with fewer successors is still a lower abstraction
+        sub = _family_answers(P, succ, enabled, spec, safe, target, avoid, rng=rng)
+        assert not np.any(win[sub.at(_points(n)) == NO]), "a no state is winning"
+
+
+def test_two_sided_needs_both_masks():
+    """One cell holding a safe point (0.5) and an unsafe point (1.5), every state staying
+    where it is: the cell-membership relation is a two-sided alternating simulation. Inner
+    masks (cell safe only if all its states are) lose the cell, outer masks win it; with one
+    mask for both directions a winning or an unsafe state would get a wrong answer."""
+    P = core.AdaptiveBoxPartition.from_box([0.0], [2.0])
+    T = _explicit({(0, 0): [0]}, np.ones((1, 1), bool))
+    r, g = _rel("alternating_simulation", "abstract", P, two_sided=True,
+                interface=core.SameInput())  # fmt: skip
+    with pytest.raises(ValueError, match="outer"):
+        core.answer_finite(T, P, "safety", relation=r, guarantee=g, safe=[False])
+    ans, _ = core.answer_finite(T, P, "safety", relation=r, guarantee=g, safe=[False],
+                                outer={"safe": [True]})  # fmt: skip
+    np.testing.assert_array_equal(ans.at([[0.5], [1.5]]), [UNDECIDED, UNDECIDED])
+    ru, gu = _frr(P)
+    with pytest.raises(ValueError, match="only for relations that answer both"):
+        core.answer_finite(T, P, "safety", relation=ru, guarantee=gu, safe=[True],
+                           outer={"safe": [True]})  # fmt: skip
+
+
+def test_no_from_a_held_input_member_does_not_count_for_the_base_system():
+    """States 0, 1, 2 (2 unsafe and absorbing); 0 -a-> 1, 0 -b-> 2, 1 -a-> 2, 1 -b-> 0. The
+    base system wins from 0 and 1 by alternating a and b; holding each input for 2 steps
+    loses everywhere. The held member's no is about the held system: kept, not counted."""
+    succ = {(0, 0): [1], (0, 1): [2], (1, 0): [2], (1, 1): [0], (2, 0): [2], (2, 1): [2]}
+    en = np.ones((3, 2), bool)
+    held = {k: [w for v in succ[k] for w in succ[v, k[1]]] for k in succ}
+    P = core.AdaptiveBoxPartition(RectangularPartition.uniform([0.0], [3.0], 3))
+    safe = np.array([True, True, False])
+    ru, gu = _frr(P)
+    rl, gl = _rel("alternating_simulation", "concrete", P)
+    fam = core.AbstractionFamily([
+        core.FamilyMember("base", P, finite=_upper(P, succ, en), relation=ru, guarantee=gu),
+        core.FamilyMember("held", P, finite=_lower(P, held, en), relation=rl, guarantee=gl,
+                          steps=2),
+    ])  # fmt: skip
+    assert fam.member("held").system == "held for 2 base steps"
+    ans, _ = fam.answers("safety", lambda m: {"safe": safe})
+    np.testing.assert_array_equal(ans.at(_points(3)), [YES, YES, UNDECIDED])
+    assert len(ans.counted()) == 1 and "not counted" in ans.describe()
+    held_only = core.Answers("safety", ans.pieces, system="held for 2 base steps")
+    np.testing.assert_array_equal(held_only.at(_points(3)), [NO, NO, NO])
+    no = [p for p in ans.pieces if p.value == NO][0]
+    assert "held for 2 base steps" in no.guarantee.claim.conditions
 
 
 def test_refine_until_decided_reaches_the_exact_answer():
@@ -224,13 +281,14 @@ def test_who_may_answer_no():
         "two_sided": (
             lambda P: _rel("alternating_simulation", "abstract", P, two_sided=True),
             {"yes", "no"},
-        ),
+        ),  # the specification is a union of cells here, so outer = inner
     }
     for name, (make, gives) in cases.items():
         P, T, (r, g) = _one_point_member(rng, make)
         mem = core.FamilyMember(name, P, finite=T, relation=r, guarantee=g)
         assert set(mem.gives) == gives, name
-        ans, res = mem.answers("safety", safe=safe)
+        extra = {"outer": {"safe": safe}} if gives == {"yes", "no"} else {}
+        ans, res = mem.answers("safety", safe=safe, **extra)
         values = {core.ANSWER_NAMES[p.value] for p in ans.pieces}
         assert values == gives, name
         for piece in ans.pieces:

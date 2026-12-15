@@ -5,9 +5,12 @@ A **family** is a set of abstractions of one concrete system, each with its own 
 relation, precision and period (:class:`FamilyMember`), together with the rule that says
 which one is active (:class:`FamilyController`). Examples: the layers of the
 multi-layered abstractions of [hsu2018lazy] (cells :math:`2^{l-1}\\underline\\eta`, periods
-:math:`2^{l-1}\\underline\\tau`); an upper and a lower abstraction of the same cells
-([saoud2026complete], Thm. 2), one answering yes and the other no; a coarse grid in the open
-and a fine grid near an obstacle.
+:math:`2^{l-1}\\underline\\tau`); an upper and a lower abstraction of the same cells, one
+answering yes and the other no (as the pair of [saoud2026complete], Thm. 2 and the text
+after it, does with its own order-based relations); a coarse grid in the open and a fine
+grid near an obstacle. A member that holds its inputs for several base steps answers about
+that held system: its yes counts for the base system, its no does not
+(:mod:`ddma.core.answers`).
 
 - :meth:`AbstractionFamily.answers` solves every member and combines their answers
   (:class:`~ddma.core.Answers`): yes from members whose relation transfers controllers, no
@@ -17,11 +20,14 @@ and a fine grid near an obstacle.
   Safety: at a switching instant any member whose controller domain contains the state may
   take over, since the active member keeps the state in its own domain until its held
   input ends, so the state is always in the union of the domains [elementary; each member's
-  controller is correct by its own guarantee]. Reach-avoid: switching can make the closed
-  loop cycle (the coarsest-layer rule of [hsu2018lazy], literature erratum 89), so by
-  default the member chosen at the start stays active until the target is reached, which
-  is that member's own guarantee [elementary]; switching by a rank that decreases along
-  the run is left to methods that prove it (e.g. :mod:`ddma.methods.multilayer`, R-0047).
+  controller is correct by its own guarantee]. This needs memoryless member controllers,
+  each guaranteed from every state of its domain, inputs held for the member's steps, and
+  it checks the specification only at the instants each member's guarantee states.
+  Reach-avoid: switching can make the closed loop cycle (the coarsest-layer rule of
+  [hsu2018lazy], literature erratum 89), so by default the member chosen at the start
+  stays active until the target is reached, which is that member's own guarantee
+  [elementary]; switching by a rank that decreases along the run is left to methods that
+  prove it (e.g. :mod:`ddma.methods.multilayer`, R-0047).
 - :func:`refine_until_decided` is the refine step: solve, take the undecided cells, cut
   them, solve again, until no cell is undecided or a budget (rounds, cells, seconds) is
   spent. Every round's answers are proven by their own guarantees, and answers are
@@ -71,6 +77,9 @@ class FamilyMember:
       :class:`~ddma.core.RelationHolds` guarantee).
     - ``period``: time between two abstract steps (e.g. :math:`2^{l-1}\\underline\\tau`);
       ``steps``: the same as a number of base steps (an input is held that long).
+    - ``system``: which concrete transition system the member's answers are about (default
+      ``""``, the base system, when ``steps`` is 1, else ``"held for <steps> base steps"``);
+      give another label when the member's input set differs from the base system's.
     - ``parameters``: anything the method wants to keep (cell size, precision, ...).
     """
 
@@ -82,6 +91,7 @@ class FamilyMember:
     guarantee: Any = None
     period: float | None = None
     steps: int = 1
+    system: str | None = None
     parameters: Mapping = field(default_factory=dict)
 
     def __post_init__(self):
@@ -91,6 +101,9 @@ class FamilyMember:
             object.__setattr__(self, "relation", self.abstraction.relation)
         if int(self.steps) < 1:
             raise ValueError("steps must be a positive integer")
+        if self.system is None:
+            label = "" if int(self.steps) == 1 else f"held for {int(self.steps)} base steps"
+            object.__setattr__(self, "system", label)
 
     @property
     def gives(self) -> frozenset:
@@ -108,7 +121,9 @@ class FamilyMember:
 
     def answers(self, specification: str, **masks):
         """Solve this member and return ``(answers, result)`` (:func:`ddma.core.answer_finite`;
-        ``masks``: ``safe`` or ``target``/``avoid`` on this member's cells)."""
+        ``masks``: ``safe`` or ``target``/``avoid`` on this member's cells, inner masks for
+        a member that answers yes and outer masks for one that answers no; ``outer`` for a
+        member that answers both)."""
         if self.finite is None:
             raise ValueError(f"member {self.name!r} has no finite transitions to solve")
         return answer_finite(
@@ -119,6 +134,7 @@ class FamilyMember:
             relation=self.relation,
             guarantee=self.guarantee,
             name=self.name,
+            system=self.system,
             **masks,
         )
 
@@ -155,7 +171,9 @@ class AbstractionFamily:
 
     def answers(self, specification: str, masks: Callable, extra=()) -> tuple:
         """Solve every member with ``masks(member) -> dict`` (``safe`` or
-        ``target``/``avoid`` on that member's cells) and combine the answers. ``extra``:
+        ``target``/``avoid`` on that member's cells, inner or outer by what the member answers,
+        see :func:`ddma.core.answer_finite`) and combine the answers, about the base system
+        (a no from a member about another system is kept but not counted). ``extra``:
         answers computed elsewhere (members without ``finite``). Returns ``(answers,
         results)``, ``results`` a dict member name -> solver result."""
         out = Answers(specification)
@@ -179,6 +197,9 @@ class FamilyController:
     input at a concrete state, None outside the domain), and a ``guarantee`` with claim
     :class:`~ddma.core.SpecificationSatisfied` for ``specification``
     (:class:`ddma.Controller` has all three). Members without a controller are skipped.
+    Each member controller must be memoryless and guaranteed from every state of its
+    domain, and the caller holds each returned input for the returned number of base steps
+    and calls :meth:`step` only then.
 
     ``switching``: ``"any"`` (default for safety): at every switching instant the first
     member (family order) whose domain contains the state is used; ``"never"`` (default,

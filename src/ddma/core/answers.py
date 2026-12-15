@@ -12,28 +12,47 @@ For a specification (``"safety"``, ``"reach_avoid"``, ...) and a concrete start 
 
 Rule (Anas, 2026-12-15): **only an abstraction whose relation transfers the negative
 answer may answer no.** That is the concrete system on the left of an *exact* alternating
-simulation (a lower abstraction: Tabuada 2009, Prop. 8.7 with the roles swapped; Saoud et
-al. 2026, Thm. 2 and the text after it), or a two-sided relation that includes it. An
-abstraction that the concrete system only refines (feedback refinement, alternating
-simulation with the abstraction on the left) answers yes or undecided: a cell it loses may
-be won on a finer grid. Approximate relations (:math:`\\varepsilon > 0`) answer yes or
-undecided too, because ddma has no cited negative transfer for them (relation registry,
-``transfer_conditions``).
+simulation (a lower abstraction), or a two-sided relation that includes it. With cell
+membership as the relation the negative transfer is Tabuada 2009, Prop. 8.7 with the roles
+swapped, Prop. 6.3 and the paragraph after Prop. 8.7 (Sec. 8.2): a concrete controller from
+:math:`x` gives an abstract one from :math:`q(x)`. (Saoud et al. 2026, text after Thm. 2,
+states the same kind of answer for their order-based lower relation, which ddma does not
+build yet.) An abstraction that the concrete system only refines (feedback refinement,
+alternating simulation with the abstraction on the left) answers yes or undecided: a cell
+it loses may be won on a finer grid. Approximate relations (:math:`\\varepsilon > 0`)
+answer yes or undecided too: ddma does not use approximate negative transfers yet (the
+registry states one for ``upper_alternating_simulation``, for the deflated specification
+:math:`\\Omega_\\varepsilon(\\varphi)`, which needs masks this function cannot express).
+
+**A no is about one concrete transition system**: its input set, its period or held steps,
+and state-feedback controllers (with memory) as in Tabuada 2009, Ch. 6. A member that holds
+each input for 2 base steps may have no controller where the base system has one, so its
+no says nothing about the base system. Each piece therefore names the system it is about
+(:attr:`AnswerPiece.system`, ``""`` for the base system), and :class:`Answers` counts a no
+only from pieces about its own :attr:`Answers.system`. Answers about the base system also
+count a yes from every piece: a controller of a held-input system is a controller of the
+base system (its guarantee says at which instants the specification is checked); the
+converse fails, so answers about a held system count only its own pieces.
 
 **Answers are statements about sets of concrete states**, so answers from different
-abstractions (other cells, other relations, other periods) combine by union: a state is yes
-when some piece says yes, no when some piece says no (:meth:`Answers.at`,
+abstractions (other cells, other relations) combine by union: a state is yes when some
+piece says yes, no when some counted piece says no (:meth:`Answers.at`,
 :meth:`Answers.on`). A state that one piece calls yes and another no means that one of
-the guarantees is wrong (an assumption fails, or a member is unsound); :class:`AnswerConflict`
-is raised instead of picking one [elementary: both claims cannot hold together].
+the guarantees is wrong (an assumption fails, a member is unsound, or a member answers
+about another system than it says); :class:`AnswerConflict` is raised instead of picking
+one [elementary: both claims cannot hold together].
 
 :func:`answer_finite` solves a finite abstraction with ddma's fixed points and turns the
-result into answers. The fixed points are complete for the finite abstraction: the safety
-(reach) game is solvable from :math:`q` iff :math:`q` lies in the maximal (minimal) fixed
-point (`tabuada2009verification`, Thms. 6.6 and 6.10, with :math:`X_{a0} = \\{q\\}`), so a
-state outside the winning set has no abstract controller. ddma's reach-avoid operator is
-the textbook one with an avoid set removed from every round [elementary], as in
-:meth:`ddma.core.FiniteTransitions.reach_avoid`.
+result into answers. The fixed points are complete for the finite abstraction against
+every controller, not only finite-state ones: for safety, every controller that solves the
+game keeps its reachable states in a fixed point of :math:`F_W`, hence in the maximal one
+(`tabuada2009verification`, Prop. 6.5 (2), whose proof does not use finiteness of the
+controller); for reach-avoid, the states outside the attractor have a strategy of the
+opponent that never reaches the target (`gradel2002automata`, Ch. 2, attractors and
+determinacy of reachability games; ddma's reach-avoid operator removes the avoid set from
+every round [elementary], as in :meth:`ddma.core.FiniteTransitions.reach_avoid`). Together
+with Thms. 6.6 and 6.10 (the other direction), a state outside the winning set has no
+abstract controller.
 
 The record design (pieces, union, conflict check) is new software design; the transfers
 are the cited ones above.
@@ -71,16 +90,34 @@ ANSWER_NAMES = {YES: "yes", UNDECIDED: "undecided", NO: "no"}
 SPECS = ("safety", "reach_avoid")
 
 _SOLVED = {
-    "safety": Citation(
-        "tabuada2009verification",
-        "Thm. 6.6 (the safety game is solvable from q iff q lies in the maximal fixed point)",
+    "safety": (
+        Citation(
+            "tabuada2009verification",
+            "Thm. 6.6; Prop. 6.5 (2), whose proof holds for any controller (the safety game "
+            "is solvable from q iff q lies in the maximal fixed point)",
+        ),
     ),
-    "reach_avoid": Citation(
-        "tabuada2009verification",
-        "Thm. 6.10 (the reachability game is solvable from q iff q lies in the minimal fixed "
-        "point; avoid set removed from every round [elementary])",
+    "reach_avoid": (
+        Citation(
+            "tabuada2009verification",
+            "Thm. 6.10 (a controller from every state of the minimal fixed point; avoid set "
+            "removed from every round [elementary])",
+        ),
+        Citation(
+            "gradel2002automata",
+            "Ch. 2 (attractor: from outside it the opponent avoids the target for ever, "
+            "against any controller)",
+        ),
     ),
 }
+
+_NEGATIVE = (
+    Citation(
+        "tabuada2009verification",
+        "Prop. 8.7 with the roles swapped, Prop. 6.3 and the paragraph after Prop. 8.7 "
+        "(Sec. 8.2): a concrete controller from x gives an abstract one from q(x)",
+    ),
+)
 
 
 class AnswerConflict(ValueError):
@@ -121,13 +158,16 @@ class AnswerPiece:
     with ``cells[q]`` True has the answer ``value`` (:data:`YES` or :data:`NO`), by
     ``guarantee`` (claim :class:`~ddma.core.SpecificationSatisfied` for yes,
     :class:`~ddma.core.NoController` for no, both for the same specification).
-    ``source``: the name of the abstraction (family member) that gave it."""
+    ``source``: the name of the abstraction (family member) that gave it. ``system``: which
+    concrete transition system the answer is about (``""``: the base system; e.g. ``"held
+    for 2 base steps"``); a no counts only for that system (module docstring)."""
 
     partition: object
     cells: np.ndarray
     value: int
     guarantee: Guarantee
     source: str = ""
+    system: str = ""
 
     def __post_init__(self):
         if self.value not in (YES, NO):
@@ -186,11 +226,15 @@ class Answers:
     - :meth:`counts`, :meth:`undecided`: summaries on a partition;
     - :meth:`combine` (also ``|``): the union of the pieces of several answers.
 
+    ``system``: the concrete transition system the answers are about (``""``: the base
+    system); pieces that do not apply to it are kept but not counted (:meth:`counted`).
+
     A state that is yes in one piece and no in another raises :class:`AnswerConflict`.
     """
 
-    def __init__(self, specification: str, pieces=()):
+    def __init__(self, specification: str, pieces=(), system: str = ""):
         self.specification = str(specification)
+        self.system = str(system)
         self.pieces = tuple(pieces)
         for p in self.pieces:
             if not isinstance(p, AnswerPiece):
@@ -205,6 +249,16 @@ class Answers:
         return (
             f"Answers({self.specification!r}, {n_yes} yes pieces, "
             f"{len(self.pieces) - n_yes} no pieces)"
+        )
+
+    def counted(self) -> tuple:
+        """The pieces that count: those about :attr:`system`, and, for answers about the base
+        system (``""``), also every yes piece (a controller of a held-input system is a
+        controller of the base system)."""
+        return tuple(
+            p
+            for p in self.pieces
+            if p.system == self.system or (p.value == YES and self.system == "")
         )
 
     @property
@@ -232,20 +286,20 @@ class Answers:
         X = np.atleast_2d(np.asarray(x, dtype=float))
         yes = np.zeros(X.shape[0], dtype=bool)
         no = np.zeros(X.shape[0], dtype=bool)
-        for p in self.pieces:
+        for p in self.counted():
             (yes if p.value == YES else no)[...] |= p.at(X)
         return self._merge(yes, no, "states")
 
     def on(self, partition) -> np.ndarray:
-        """Per cell of ``partition``: :data:`YES` when the cell lies in the union of the yes
-        pieces' cells of some single piece, :data:`NO` likewise, else :data:`UNDECIDED`
+        """Per cell of ``partition``: :data:`YES` when the cell lies wholly in the yes cells of
+        a single piece, :data:`NO` likewise for a counted no piece, else :data:`UNDECIDED`
         (int8). A cell covered only by the union of several pieces' cells, but by none alone,
         stays undecided here (:meth:`at` gives the per-state answer). Raises
         :class:`AnswerConflict` when a cell is both."""
         n = partition.n_cells
         yes = np.zeros(n, dtype=bool)
         no = np.zeros(n, dtype=bool)
-        for p in self.pieces:
+        for p in self.counted():
             (yes if p.value == YES else no)[...] |= p.on(partition)
         return self._merge(yes, no, "cells")
 
@@ -259,14 +313,14 @@ class Answers:
         return self.on(partition) == UNDECIDED
 
     def combine(self, *others) -> Answers:
-        """The answers of this record and ``others`` together (union of pieces). All must
-        be for the same specification."""
+        """The answers of this record and ``others`` together (union of pieces), about this
+        record's :attr:`system`. All must be for the same specification."""
         pieces = list(self.pieces)
         for o in others:
             if o.specification != self.specification:
                 raise ValueError("answers for different specifications do not combine")
             pieces.extend(o.pieces)
-        return Answers(self.specification, pieces)
+        return Answers(self.specification, pieces, self.system)
 
     def __or__(self, other) -> Answers:
         return self.combine(other)
@@ -277,10 +331,12 @@ class Answers:
         return {
             "type": "answers",
             "specification": self.specification,
+            "system": self.system,
             "pieces": [
                 {
                     "value": ANSWER_NAMES[p.value],
                     "source": p.source,
+                    "system": p.system,
                     "n_cells": int(p.cells.sum()),
                     "guarantee": p.guarantee.to_dict(),
                 }
@@ -292,9 +348,12 @@ class Answers:
         """A short summary: the pieces (and the counts on ``partition`` if given)."""
         lines = [f"answers for {self.specification!r}:"]
         for p in self.pieces:
+            about = (
+                f" (about the system {p.system!r}, not counted)" if p not in self.counted() else ""
+            )
             lines.append(
                 f"  {ANSWER_NAMES[p.value]} on {int(p.cells.sum())} cells of "
-                f"{p.source or 'an abstraction'}: {p.guarantee.describe()}"
+                f"{p.source or 'an abstraction'}{about}: {p.guarantee.describe()}"
             )
         if partition is not None:
             c = self.counts(partition)
@@ -322,6 +381,34 @@ def _relation_guarantee(abstraction, relation, guarantee):
     return relation, guarantee
 
 
+def _solve(finite, specification, safe, target, avoid, backend):
+    n = finite.n_states
+    if specification == "safety":
+        if safe is None:
+            raise ValueError("safety needs the mask safe")
+        return finite.safety(_mask(safe, n, "safe"), backend=backend)
+    if target is None:
+        raise ValueError("reach_avoid needs the mask target")
+    return finite.reach_avoid(
+        _mask(target, n, "target"),
+        None if avoid is None else _mask(avoid, n, "avoid"),
+        backend=backend,
+    )
+
+
+def _no_conditions(kind, system: str) -> str:
+    base = (
+        f"for the concrete transition system as modelled ({system or 'the base system'}: "
+        "its input set, period or held steps, and its enabled inputs) and its state-feedback "
+        "controllers (Tabuada 2009, Ch. 6); the abstraction solved with outer masks (a cell "
+        "safe or in the target when some of its states is, avoid when all are); the concrete "
+        "output read as the cell (cell membership, Def. 4.19 (2)); runs that leave the "
+        "partitioned set count as losing (such inputs are disabled)"
+    )
+    extra = kind.transfer_conditions
+    return base + (f". Relation kind: {extra}" if extra else "")
+
+
 def answer_finite(
     finite,
     partition,
@@ -333,7 +420,9 @@ def answer_finite(
     safe=None,
     target=None,
     avoid=None,
+    outer=None,
     name: str = "",
+    system: str = "",
     backend: str = "auto",
 ):
     """Solve a finite abstraction and give its answers for the concrete system.
@@ -343,26 +432,39 @@ def answer_finite(
     :class:`~ddma.core.Abstraction` record) or ``relation`` with ``guarantee`` (its
     :class:`~ddma.core.RelationHolds` guarantee) say how the abstraction is related to the
     concrete system; the relation's witness must be cell membership in ``partition``
-    (:class:`~ddma.core.CellMembership`; other witnesses are refused for now).
+    (:class:`~ddma.core.CellMembership`; other witnesses are refused for now). ``system``:
+    which concrete transition system the answers are about (``""`` the base system; see
+    the module docstring).
 
     ``specification`` ``"safety"`` (mask ``safe``) or ``"reach_avoid"`` (masks ``target``,
     optional ``avoid``): masks on the cells of ``partition``, i.e. the *abstract*
-    specification that the relation's output condition matches to the concrete one (as
-    for every solver call; for a relation with precision :math:`\\varepsilon > 0` the
-    caller tightens it). For an abstraction that answers yes, a cell is safe (in the target)
-    when all its states are; for one that answers no, when some state of it is: then every
-    cell a concrete run visits is safe (a target cell) whenever the concrete run is
-    [elementary], so losing that enlarged game still means losing the concrete one.
+    specification, built from the concrete sets as follows (for a relation with precision
+    :math:`\\varepsilon > 0` the caller also tightens them):
+
+    - **inner masks** for an abstraction that answers yes: a cell is safe (in the target)
+      when *all* its states are, and in ``avoid`` when *some* state is;
+    - **outer masks** for an abstraction that answers no: a cell is safe (in the target)
+      when *some* state is, and in ``avoid`` when *all* its states are. Every cell a
+      concrete run visits is then safe (a target cell, not an avoid cell) whenever the
+      concrete state is, so a concrete win gives an abstract win [elementary] and losing
+      the abstract game still means losing the concrete one.
+
+    The masks given are read in the direction the relation answers. A two-sided relation
+    answers both, so it needs the inner masks as ``safe``/``target``/``avoid`` and the
+    outer masks as ``outer`` (a dict with the same keys); pass the same masks twice when
+    the concrete sets are unions of cells. Mixing them up gives wrong no answers.
 
     Returns ``(answers, result)``: the :class:`Answers` and the solver's result
-    (:class:`~ddma.core.SafetyResult` or :class:`~ddma.core.ReachResult`).
+    (:class:`~ddma.core.SafetyResult` or :class:`~ddma.core.ReachResult`; for a two-sided
+    relation the one of the yes direction).
 
     - When the relation transfers ``"control"``, the winning cells are **yes**.
     - When it transfers ``"negative"`` and is exact, the cells outside the winning set are
-      **no**: no abstract controller exists from them (fixed points are complete,
-      `tabuada2009verification`, Thms. 6.6, 6.10) and so none for the concrete system
-      from any state of those cells, under the kind's ``transfer_conditions``.
-    - A two-sided relation gives both. Every other cell is undecided.
+      **no**: no abstract controller exists from them (the fixed points are complete,
+      module docstring) and so none for the concrete system from any state of those cells
+      (Tabuada 2009, Prop. 8.7 with the roles swapped, Prop. 6.3), under the conditions
+      recorded in the claim (:class:`~ddma.core.NoController`).
+    - Every other cell is undecided.
     """
     if specification not in SPECS:
         raise ValueError(f"specification must be one of {SPECS}")
@@ -376,43 +478,46 @@ def answer_finite(
     n = finite.n_states
     if partition.n_cells != n:
         raise ValueError("the partition needs one cell per abstract state")
-    if specification == "safety":
-        if safe is None:
-            raise ValueError("safety needs the mask safe")
-        res = finite.safety(_mask(safe, n, "safe"), backend=backend)
-    else:
-        if target is None:
-            raise ValueError("reach_avoid needs the mask target")
-        res = finite.reach_avoid(
-            _mask(target, n, "target"),
-            None if avoid is None else _mask(avoid, n, "avoid"),
-            backend=backend,
-        )
-    won = np.asarray(res.winning, dtype=bool)
     t = relation.transfers
+    gives_yes = "control" in t
+    gives_no = "negative" in t and relation.precision.exact
+    if gives_yes and gives_no and outer is None:
+        raise ValueError(
+            "this relation answers yes and no, which need different masks: pass the outer "
+            "masks as outer={...} (the same masks if the concrete sets are unions of cells)"
+        )
+    if outer is not None and not (gives_yes and gives_no):
+        raise ValueError("outer masks are only for relations that answer both yes and no")
+    res = _solve(finite, specification, safe, target, avoid, backend)
     kind = relation.kind_record
     pieces = []
-    if "control" in t:
+    if gives_yes:
         note = "winning cells of the abstraction; its controller refines to the concrete system"
         if not relation.precision.exact:
             note += " for the specification as the caller tightened it by the relation's precision"
         g = Guarantee(
             SpecificationSatisfied(specification),
-            sources=tuple(kind.sources) + (_SOLVED[specification],),
+            sources=tuple(kind.sources) + _SOLVED[specification][:1],
             depends_on=(guarantee,),
             note=note,
             results=kind.results,
         )
-        pieces.append(AnswerPiece(partition, won, YES, g, name))
-    if "negative" in t and relation.precision.exact:
+        pieces.append(AnswerPiece(partition, res.winning, YES, g, name, system))
+    if gives_no:
+        won = res.winning
+        if gives_yes:
+            o = dict(outer)
+            won = _solve(
+                finite, specification, o.get("safe"), o.get("target"), o.get("avoid"), backend
+            ).winning
         g = Guarantee(
-            NoController(specification, kind.transfer_conditions),
-            sources=tuple(kind.sources) + (_SOLVED[specification],),
+            NoController(specification, _no_conditions(kind, system)),
+            sources=tuple(kind.sources) + _NEGATIVE + _SOLVED[specification],
             depends_on=(guarantee,),
-            note="cells the abstraction loses: no abstract controller from them (the fixed "
-            "point is complete) and the negative answer transfers (concrete system on the "
-            "left of an exact relation)",
+            note="cells the abstraction loses with the outer masks: no abstract controller "
+            "from them (the fixed points are complete) and the negative answer transfers "
+            "(concrete system on the left of an exact relation)",
             results=kind.results,
         )
-        pieces.append(AnswerPiece(partition, ~won, NO, g, name))
-    return Answers(specification, pieces), res
+        pieces.append(AnswerPiece(partition, ~np.asarray(won, bool), NO, g, name, system))
+    return Answers(specification, pieces, system), res
