@@ -52,7 +52,7 @@ The pieces:
 
 Room left on purpose: delays and dropped packets (Liu and Ozay 2016, Thm. 4.2; Zamani, Mazo,
 Khaled, Abate 2018) are a later step; controllers with memory of the readings (Majumdar,
-Ozay, Schmuck 2020; Khaled, Zhang, Zamani 2023) are step 2 of CR-6; controllers that keep a
+Ozay, Schmuck 2020) are in :mod:`ddma.core.knowledge` (CR-6, step 2); controllers that keep a
 probability distribution over states wait for wave 6. What the controller knows is a record
 (:class:`Measurement`), not only a set, for that reason.
 """

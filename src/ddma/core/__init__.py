@@ -146,6 +146,11 @@ from .guarantees import (
     ValueBounds,
 )
 from .interconnection import LinearCoupling, Network, interconnect
+from .knowledge import (
+    KnowledgeAbstraction,
+    KnowledgeController,
+    build_knowledge_abstraction,
+)
 from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
@@ -314,6 +319,9 @@ __all__ = [
     "with_durations",
     "BoxMeasurement",
     "MeasuredController",
+    "KnowledgeAbstraction",
+    "KnowledgeController",
+    "build_knowledge_abstraction",
     "MeasuredOracle",
     "Measurement",
     "ReadingConsistency",

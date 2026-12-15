@@ -1007,6 +1007,15 @@ Controllers that read the state with an error (core requirement 1, CR-6):
 .. autoclass:: ddma.core.MeasuredController
    :members: guarantee, cell, in_domain, reached, allowed_inputs, closed_loop
 
+Controllers that remember their readings (core requirement 1, CR-6, step 2):
+
+.. automodule:: ddma.core.knowledge
+.. autofunction:: ddma.core.build_knowledge_abstraction
+.. autoclass:: ddma.core.KnowledgeAbstraction
+   :members: n_states, n_inputs, enabled, finite_transitions, boxes, inside, meeting, reading_cell, update, relation, guarantee, method_parameters
+.. autoclass:: ddma.core.KnowledgeController
+   :members: guarantee, start, observe, in_domain, reached, choose, closed_loop, guaranteed
+
 Symmetries (core requirement 11, CR-10):
 
 .. automodule:: ddma.core.symmetry

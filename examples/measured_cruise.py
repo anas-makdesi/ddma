@@ -24,7 +24,8 @@ The script compares what the controller reads:
 Expected (90 x 90 x 30 cells, about 2 minutes per 3-D case): (a) 26.8 %, (b) 25.3 %,
 (c) and (d) nothing. In (d) the leader's speed may be anything in [5, 25] at every step for
 a controller without memory, so the gap may change by 14 m per step; a controller that
-remembers past readings (CR-6, step 2) can estimate v_l from the change of the gap.
+remembers past readings estimates v_l from the change of the gap
+(examples/knowledge_cruise.py, CR-6 step 2).
 
 For each case it builds the abstraction on reading cells (``ddma.core.build_measured_abstraction``:
 the error is paid at the start and at the end of each step; R-0075), solves safety, and
