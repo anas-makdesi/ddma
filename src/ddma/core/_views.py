@@ -16,6 +16,7 @@ from .abstractions import Abstraction, Method, compose
 from .guarantees import (
     Assumption,
     Citation,
+    CostBound,
     Guarantee,
     ModelContainment,
     RelationHolds,
@@ -33,6 +34,7 @@ EMBED = "makdesi2026embeddings"
 TABUADA = "tabuada2009verification"
 SUN2014 = "sun2014efficient"
 BELTA = "belta2017formal"
+REISSIG2019 = "reissig2019symbolic"
 
 #: thesis locations of the five bounded-derivative approaches (as in ddma.comparison)
 BDM_SOURCES = {
@@ -581,6 +583,78 @@ def controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         status=status,
         note=note,
         results=("R-0001", "R-0002") + results,
+    )
+
+
+def cost_controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
+    """:class:`CostBound` (upper) for a :class:`ddma.synthesis.optimal.CostController`,
+    depending on the guarantee of its abstraction's relation.
+
+    The cells and input cells give, for every :math:`x \\in X_q` and every :math:`u` in an
+    enabled input cell :math:`U_p`, successors in cells of :math:`\\Delta(q, p)` (the
+    argument of :func:`controller_guarantee`). With abstract costs that bound the concrete
+    ones over the cell, the input cell and the successor cell (`reissig2019symbolic`,
+    Prop. VI.2 (ii)-(iii), with the input cell in place of one input), the abstract value
+    bounds the closed-loop cost (`reissig2019symbolic`, Thm. V.6, VI.4: R-0067; the input
+    cells: R-0068, new). The controller stops within :math:`|Q|` steps: the successors of a
+    chosen input were settled earlier by Algorithm 1 (Thm. VII.3)."""
+    if getattr(ctrl.abstraction, "frame", None) is not None:
+        if model_guarantee_ is not None:
+            raise ValueError("a frame abstraction carries its own model guarantee")
+        chain = ctrl.abstraction.as_abstraction()
+        results = ("R-0067", "R-0068")
+    elif hasattr(ctrl.abstraction, "sim_map"):  # data-driven chain (thesis Thm. 3)
+        chain = symbolic_as_abstraction(ctrl.abstraction, model_guarantee_=model_guarantee_)
+        results = ("R-0001", "R-0002", "R-0067", "R-0068")
+    else:  # a grid abstraction with its own feedback refinement relation
+        if model_guarantee_ is not None:
+            raise ValueError("this abstraction carries its own guarantee")
+        chain = ctrl.abstraction.as_abstraction()
+        # cells cover a domain only and pairs may be disabled, so the source's strict
+        # relation on a cover (Def. V.3, VI.1) is not given as stated: R-0068 (H1) is used
+        results = ("R-0067", "R-0068")
+    costs = ctrl.costs
+    origin = "" if costs is None else costs.origin
+    assumptions = (
+        Assumption(
+            "cost_bounds",
+            "abstract costs bound the concrete ones from above: l_f(q) >= l_f(x) for x in X_q "
+            "and l(q, p, q(x+)) >= l(x, x+, u) for x in X_q, u in U_p, x+ in F(x, u) "
+            "(R-0068 (H2)-(H3); implied by Prop. VI.2 (ii)-(iii))",
+            origin="given",
+            parameters={"origin": origin},
+            certified=bool(costs is not None and costs.checked),
+            source=Citation(REISSIG2019, "Prop. VI.2 (ii)-(iii)"),
+        ),
+    )
+    if costs is not None and costs.masks:
+        # a decision of ddma: the masks state the problem, as for ddma.reach_avoid, so they are
+        # recorded (named) but not counted as unchecked numbers
+        assumptions += (
+            Assumption(
+                "target_and_obstacle_cells",
+                "the target mask marks only cells that lie inside the target set and the avoid "
+                "mask every cell that meets an obstacle (as for ddma.reach_avoid; masks are not "
+                "checked against sets)",
+                origin="given",
+            ),
+        )
+    note = (
+        "static refinement through the cell q(x): any u in the chosen input cell, or stop; "
+        "cell property of the abstraction with any u of the input cell and cost bounds over "
+        "cell, input cell and successor cell (R-0068, new); adapts Thm. V.6, VI.4 and VII.3 of "
+        "reissig2019symbolic (R-0067)"
+    )
+    return Guarantee(
+        CostBound(ctrl.problem, "upper"),
+        assumptions=assumptions,
+        sources=(
+            Citation(REISSIG2019, "Def. V.3, Thm. V.6, Prop. VI.2, Thm. VI.4"),
+            Citation(REISSIG2019, "Algorithm 1, Thm. VII.3"),
+        ),
+        depends_on=chain.guarantees,
+        note=note,
+        results=results,
     )
 
 

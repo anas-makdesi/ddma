@@ -9,6 +9,7 @@ Statements marked *new, unproven* are ddma's own and have no published proof.
 :maxdepth: 1
 
 reissig2017
+reissig2019optimal
 coogan2015
 makdesi2023bounded
 harapanahalli2024immrax

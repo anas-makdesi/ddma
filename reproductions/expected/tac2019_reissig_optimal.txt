@@ -1,0 +1,7 @@
+Sec. VIII-A logistic map, target [0.415, 0.69], cost 1 per step
+  exact V: finite on 0.9995 of [0, 1] (steps <= 14), largest value 13
+  N =  40: 41 cells, finite bound on 0.4500 of [0, 1], largest bound 2, points with V_N < V: 0, V_N = V on 0.4477 of the points with finite V
+  N =  60: 61 cells, finite bound on 0.4833 of [0, 1], largest bound 2, points with V_N < V: 0, V_N = V on 0.4835 of the points with finite V
+  N =  85: 86 cells, finite bound on 0.6587 of [0, 1], largest bound 5, points with V_N < V: 0, V_N = V on 0.6023 of the points with finite V
+  N = 400: 401 cells, finite bound on 0.8600 of [0, 1], largest bound 8, points with V_N < V: 0, V_N = V on 0.7993 of the points with finite V
+saved tac2019_reissig_logistic.png

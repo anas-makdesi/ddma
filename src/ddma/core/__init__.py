@@ -62,6 +62,7 @@ from .constants import (
     register_constant_scope,
     split_box,
 )
+from .costs import CostProblem, CostResult, FiniteCosts, optimal_stopping, value_iteration
 from .data import TransitionData, as_transition_arrays
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .dynamics import (
@@ -104,6 +105,7 @@ from .guarantees import (
     ClosedLoopSimulated,
     ConstantsContained,
     ControlledInvariance,
+    CostBound,
     ErrorBound,
     Guarantee,
     ModelContainment,
@@ -392,6 +394,11 @@ __all__ = [
     "IndexBoxTransitions",
     "LazyIndexBoxTransitions",
     "OnDemandTransitions",
+    "CostProblem",
+    "CostResult",
+    "FiniteCosts",
+    "optimal_stopping",
+    "value_iteration",
     "ProgressFact",
     "affine_increment_bound",
     "declare_progress",
@@ -482,6 +489,7 @@ __all__ = [
     "Zonotope",
     "UnknownSystem",
     "ValueBounds",
+    "CostBound",
     "VectorField",
     "Witness",
     "as_box_dynamics",

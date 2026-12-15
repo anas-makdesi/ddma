@@ -826,6 +826,27 @@ Progress facts (core change CR-2):
 .. autofunction:: ddma.core.declare_progress
 .. autofunction:: ddma.core.progress_assumptions
 
+Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019optimal`):
+
+.. automodule:: ddma.core.costs
+   :no-members:
+.. autoclass:: ddma.core.CostProblem
+   :members: reach_avoid, minimum_time, run_cost
+.. autoclass:: ddma.core.FiniteCosts
+   :members: n_states, step_costs
+.. autoclass:: ddma.core.CostResult
+   :members: finite, allowed
+.. autofunction:: ddma.core.optimal_stopping
+.. autofunction:: ddma.core.value_iteration
+
+.. automodule:: ddma.synthesis.optimal
+   :no-members:
+.. autofunction:: ddma.cell_costs
+.. autofunction:: ddma.quadratic_input_cost
+.. autofunction:: ddma.optimal_control
+.. autoclass:: ddma.CostController
+   :members: cost_bound, stops_at, guarantee
+
 System in, record out (the contract of every method builder, core change 2):
 
 .. automodule:: ddma.core.builders
@@ -920,6 +941,7 @@ Guarantees:
 .. autoclass:: ddma.core.ClosedLoopSimulated
 .. autoclass:: ddma.core.ReachSetInclusion
 .. autoclass:: ddma.core.ValueBounds
+.. autoclass:: ddma.core.CostBound
 .. autoclass:: ddma.core.ErrorBound
 .. autofunction:: ddma.core.estimated_bounds_assumptions
 
