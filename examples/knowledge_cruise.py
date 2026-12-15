@@ -17,8 +17,12 @@ Reported: the number of knowledge boxes, how many are winning, and the share of 
 (test grid as in ``measured_cruise.py``) from which the loop is guaranteed to stay in X. Then
 a closed-loop run with random errors and a random leader.
 
-Expected (reading cells 90 x 90, knowledge cells 90 x 90 x 40, about 10 min, 8 GB): see
-docs/guides/measurements.md, section "Controllers that remember their readings".
+Expected (reading cells 113 x 90, knowledge cells 450 x 90 x 40, about 11 min, 8 GB):
+1 679 020 knowledge boxes, 317 766 winning; 0.0 % guaranteed from the first reading, 10.3 %
+after one blind step (docs/guides/measurements.md, "Controllers that remember their readings").
+The gap's reading cells (0.4 m) and its error (0.1 m) are multiples of the knowledge cells
+(0.1 m), so the set of states consistent with a reading is a union of knowledge cells and the
+rounding loses nothing; with knowledge cells that are not lined up no box is winning.
 
 Run:  python examples/knowledge_cruise.py [reading_d reading_vf know_d know_vf know_vl]
 """
@@ -35,7 +39,7 @@ BLIND = 3  # index of a = 0 m/s^2 in INPUTS
 
 
 def main():
-    cells = [int(c) for c in sys.argv[1:6]] if len(sys.argv) >= 6 else [90, 90, 90, 90, 40]
+    cells = [int(c) for c in sys.argv[1:6]] if len(sys.argv) >= 6 else [113, 90, 450, 90, 40]
     meas = BoxMeasurement(3, [0.1, 0.0], measured=(0, 1))
     abst = build_knowledge_abstraction(
         ORACLE, meas, X, INPUTS, cells[:2], cells[2:], first_inputs=(BLIND,)

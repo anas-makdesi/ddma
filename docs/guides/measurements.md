@@ -91,8 +91,10 @@ speed unmeasured:
 | controller | guaranteed |
 |---|---|
 | without memory | 0 % |
-| knowledge boxes, after one blind step | GUARANTEED_PCT |
+| knowledge boxes, from the first reading | 0 % |
+| knowledge boxes, after one blind step (a = 0) | 10.3 % |
 | reads every speed (for comparison) | 25.3 % |
+| exact state (for comparison) | 26.8 % |
 
 Treating an estimate of the leader's speed as a noisy reading does not work. The estimate
 from two gap readings has an error of up to 1.69 m/s. The memoryless construction above pays

@@ -108,6 +108,21 @@ def _round_out(lo, hi, edges):
     return a, np.maximum(a, b)
 
 
+def _unique_pairs(pair, t):
+    """Sorted unique ``(pair, t)``, stored in int32 where the values fit (memory)."""
+    o = np.lexsort((t, pair))
+    pair, t = pair[o], t[o]
+    keep = np.ones(pair.size, bool)
+    keep[1:] = (pair[1:] != pair[:-1]) | (t[1:] != t[:-1])
+    pair, t = pair[keep], t[keep]
+    small = np.iinfo(np.int32).max
+    if pair.size and pair[-1] <= small:
+        pair = pair.astype(np.int32)
+    if t.size and t.max() <= small:
+        t = t.astype(np.int32)
+    return pair, t
+
+
 class KnowledgeAbstraction:
     """A finite abstraction whose states are knowledge boxes (:func:`build_knowledge_abstraction`).
 
@@ -416,7 +431,7 @@ class KnowledgeAbstraction:
             _, _, nlo, nhi = self._step(self.box_lo[st], self.box_hi[st], int(p), keep_leaving=True)
             self._intern(nlo, nhi)
         p_n = self.n_inputs
-        S, P, T = [], [], []
+        PAIR, T = [], []  # per batch: sorted unique (state * p_n + input, successor), int32 when it fits
         q = 0
         while q < self.n_states:
             if self.n_states > max_states:
@@ -425,27 +440,26 @@ class KnowledgeAbstraction:
                 )
             end = min(q + batch, self.n_states)
             lo, hi = self.box_lo[q:end], self.box_hi[q:end]
+            bp, bt = [], []
             for p in range(p_n):
                 s, _, nlo, nhi = self._step(lo, hi, p)
                 if s.size:
-                    S.append(s + q)
-                    P.append(np.full(s.size, p))
-                    T.append(self._intern(nlo, nhi))
+                    bp.append((s + q) * p_n + p)
+                    bt.append(self._intern(nlo, nhi))
+            if bp:
+                pair, t = _unique_pairs(np.concatenate(bp), np.concatenate(bt))
+                PAIR.append(pair)
+                T.append(t)
             q = end
             if verbose:
                 print(f"knowledge boxes: {q} expanded, {self.n_states} found", flush=True)
         n = self.n_states
-        if S:
-            S, P, T = np.concatenate(S), np.concatenate(P), np.concatenate(T)
-        else:
-            S = P = T = np.zeros(0, np.int64)
-        pair = S * p_n + P
-        o = np.lexsort((T, pair))
-        pair, T = pair[o], T[o]
-        keep = np.ones(pair.size, bool)
-        keep[1:] = (pair[1:] != pair[:-1]) | (T[1:] != T[:-1])
-        pair, T = pair[keep], T[keep]
+        # batches cover increasing, disjoint ranges of states, so the concatenation is sorted
+        pair = np.concatenate(PAIR) if PAIR else np.zeros(0, np.int64)
+        T = np.concatenate(T).astype(np.int64) if T else np.zeros(0, np.int64)
+        del PAIR
         lens = np.bincount(pair, minlength=n * p_n)
+        del pair
         ptr = np.concatenate([[0], np.cumsum(lens)])
         self._transitions = ExplicitTransitions((lens > 0).reshape(n, p_n), ptr, T)
 

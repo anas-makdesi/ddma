@@ -66,8 +66,10 @@ that {meth}`~ddma.core.KnowledgeController.guaranteed` accepts.
 
 One oracle call per knowledge cell and input, made once. The number of knowledge boxes is the
 cost: every reachable combination of a reading cell and an interval of the unmeasured
-coordinates. On the cruise example with the leader's speed on 40 cells it is about 1.65
-million boxes (about 10 minutes and 8 GB in Python).
+coordinates. On the cruise example (gap read on 113 cells, knowledge grid 450 x 90 x 40 lined
+up with the reading cells) it is 1 679 020 boxes, 317 766 of them winning: about 11 minutes and
+8 GB in Python. A knowledge grid that is not lined up with the readings rounds every reading's
+set outward by up to a cell on each side; with 90 x 90 x 30 cells that left no winning box.
 
 ## What ddma found
 
@@ -83,7 +85,10 @@ million boxes (about 10 minutes and 8 GB in Python).
 - **Memory recovers a controller on the TAC 2024 cruise example**
   (`examples/knowledge_cruise.py`). With the leader's speed unmeasured, a controller without
   memory exists for no state. With knowledge boxes and one blind first step, the loop is
-  guaranteed from part of the states (number in the guide).
+  guaranteed from 10.3 % of the test states (25.3 % when the leader's speed is read, 26.8 %
+  with the exact state). From the first reading alone no state is guaranteed: a leader up to
+  20 m/s faster may open the gap past 50 m before the controller can tell. The knowledge grid
+  must line up with the reading cells (see Complexity).
 - **Estimating and then treating the estimate as a noisy reading fails.** Take the
   leader's speed from two gap readings, with a proven error of 1.69 m/s, and feed it to the
   memoryless construction of [R-0075](../theory/R-0075.md). This gives 0 % even with an
