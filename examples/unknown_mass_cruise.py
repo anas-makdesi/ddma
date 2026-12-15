@@ -1,13 +1,13 @@
 """Cruise control with an unknown but fixed mass (core requirement 8, CR-4).
 
 The follower car of the TAC 2024 cruise-control example (Makdesi, Girard, Fribourg 2024,
-Sec. V-B, eq. (38): drag f0 + f1 v + f2 v^2, T0 = 0.7 s), driven by a force F as in
-[makdesi2026synthesis] eq. (14), so the mass m matters:
+Sec. V-B, eq. (38) and the values after it: drag f0 + f1 v + f2 v^2, T0 = 0.7 s), driven
+by a force F as in [makdesi2026synthesis] eq. (14), so the mass m matters:
 
     d+ = d + (v - v_l) T0,   v+ = v + T0 (F - f0 - f1 v - f2 v^2) / m,
     v_l+ = min(max(v_l + w T0, 5), 25),
 
-with the state box X = [-50, -5] x [0, 30] x [5, 25] of eq. (38), the leader's acceleration
+with the state box X = [-50, -5] x [0, 30] x [5, 25] of Sec. V-B, the leader's acceleration
 w in [-2, 2] m/s^2 a disturbance that changes every step, the leader's speed held in
 [5, 25] (the assumption of contract (39), made true here by saturation), and 7 force
 levels F = 1370 a, a in {-3, -2, ..., 3} m/s^2 (the acceleration range of eq. (38) at the
@@ -20,8 +20,8 @@ compares the cells from which a controller is guaranteed to win:
 
 (a) the mass treated as a disturbance on [1000, 1400] (it may change every step);
 (b) one result per mass range of 100 kg (the mass is known when the drive starts);
-(c) the mass range shrunk from 200 measured transitions of a car of 1250 kg by set
-    membership, then (a) on the shrunk range;
+(c) the mass range shrunk from 200 exact transitions of a car of 1250 kg by set
+    membership (with a residual margin of 0.01), then (a) on the shrunk range;
 and the exactly known mass 1250 kg for reference.
 
 Run:  python examples/unknown_mass_cruise.py
@@ -80,8 +80,9 @@ def family() -> ParametricSystem:
 def box_image(system):
     """Boxes holding every successor of a cell, for every w and m of ``system``'s
     disturbance box (w, m). d+ is increasing in d and v and decreasing in v_l; v_l+ is
-    increasing in v_l and w; v+ is increasing in v on [0, 30] (1 - T0 drag'(v) / m > 0.98)
-    and affine in 1/m, so its range over a cell is reached at the ends of v and of 1/m
+    increasing in v_l and w; v+ is increasing in v on [0, 30] (1 - T0 drag'(v) / m > 0.98
+    for m >= 1000, which every range used here satisfies) and affine in 1/m, so its range
+    over a cell is reached at the ends of v and of 1/m
     [elementary]."""
     D = system.disturbance.support
     w_lo, w_hi = D.lo[0], D.hi[0]
@@ -119,8 +120,10 @@ def solve(system, cells=(90, 90, 30)):
 
 def shrink_from_data(n=200, seed=0):
     """Set membership (use (c)): the masses consistent with ``n`` transitions of the car of
-    1250 kg, with the speeds read to 0.01 m/s (the leader's acceleration is not measured:
-    its effect on v_l+ is a residual in [-2 T0, 2 T0], widened by the reading error)."""
+    1250 kg. The data are exact; the residual box adds a margin of 0.01 to every row (the
+    leader's acceleration is not measured: its effect on v_l+ is a residual in
+    [-2 T0, 2 T0]). Real readings rounded to 0.01 would need a wider box (about 0.0101 on
+    the speed row, more if the gap is read too)."""
     data = family().sample_transitions(np.random.default_rng(seed), n, [M_TRUE])
 
     def offset(x, u):
@@ -135,6 +138,8 @@ def shrink_from_data(n=200, seed=0):
     residual = Box([-tol, -tol, W.lo[0] * T0 - tol], [tol, tol, W.hi[0] * T0 + tol])
     inverse = Box([1.0 / MASSES.hi[0]], [1.0 / MASSES.lo[0]])
     found = consistent_constants(data, offset, gain, residual, inverse)
+    if found.empty:
+        raise ValueError("no mass fits the data: the model or the residual bound is wrong")
     return Box([1.0 / found.box.hi[0]], [1.0 / found.box.lo[0]]), found
 
 
@@ -148,7 +153,13 @@ def run(cells=(90, 90, 30)):
     out["b_scopes"] = [g.constant_scope.describe() for g in pieces.guarantees]
     m_range, found = shrink_from_data()
     out["c_range"] = (float(m_range.lo[0]), float(m_range.hi[0]))
-    shrunk = for_each_piece(fam, [m_range], lambda s: solve(s, cells), basis=found.guarantee)
+    shrunk = for_each_piece(
+        fam,
+        m_range,
+        lambda s: solve(s, cells),
+        basis=found.guarantee,
+        note="range in m from the set of 1/m consistent with the data (m = 1 / (1/m))",
+    )
     out["c"] = int(shrunk.results[0].domain.sum())
     out["known"] = int(solve(fam.as_disturbance(Box([M_TRUE], [M_TRUE])), cells).domain.sum())
     return out
@@ -162,7 +173,9 @@ def main():
     for n, s in zip(r["b"], r["b_scopes"]):
         print(f"  (b) {s}: {n}")
     lo, hi = r["c_range"]
-    print(f"  (c) range from 200 transitions of the 1250 kg car: [{lo:.1f}, {hi:.1f}] kg, {r['c']}")
+    print(
+        f"  (c) range from 200 exact transitions of a 1250 kg car: [{lo:.1f}, {hi:.1f}] kg,", r["c"]
+    )
     print(f"  mass known exactly (1250 kg): {r['known']}")
 
 

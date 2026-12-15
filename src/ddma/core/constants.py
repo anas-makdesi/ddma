@@ -36,13 +36,15 @@ Three uses, each recorded on the guarantee as a :class:`ConstantScope`
     that the output map does not show.
 (c) **shrink from data** (:func:`consistent_constants`): the values of :math:`\\Lambda`
     for which the data could have been produced, given the bound on the residual: the
-    feasible systems set of set-membership identification (Milanese and Novara 2004,
-    Sec. 2, Def. 1) for a family that is affine in :math:`\\lambda`, which is a polytope
+    analogue, for a family affine in :math:`\\lambda` and a box on the residual vector, of
+    the feasible systems set of set-membership identification (Milanese and Novara 2004,
+    Sec. 2, Def. 1, stated there for a nonparametric class and scalar outputs), a polytope
     computed exactly by linear inequalities; the set of models consistent with the data and
-    the noise bound of Alanwar et al. 2023 (Sec. II, eq. (12); Lemma 2 for unknown
-    coefficients that enter linearly). If the bound on the residual holds, the true value
+    the noise bound of Alanwar et al. 2023 (Sec. II, eq. (12); their Lemma 2 gives an outer
+    matrix zonotope for unknown coefficients that enter linearly, when the regressor
+    matrix has full row rank). If the bound on the residual holds, the true value
     lies in the set (Milanese and Novara 2004, after Def. 1); an empty set invalidates the
-    model or the bound (their Def. 2).
+    model or the bound (their text around Def. 2).
 
 A guarantee about :math:`\\lambda` is never a probability over the data: a Bayesian posterior
 over :math:`\\lambda` is a different kind of statement and must never be stored as
@@ -355,8 +357,24 @@ class ParametricSystem:
             ),
         )
 
+    def _lambda_names(self) -> tuple:
+        return self.constant_names or tuple(f"lambda_{i + 1}" for i in range(self.n_lambda))
+
+    def _inside(self, support) -> None:
+        """Raise if a box ``support`` is not inside a box Lambda (other sets are not
+        checked)."""
+        S = self.support
+        lo, hi = getattr(support, "lo", None), getattr(support, "hi", None)
+        if lo is None or not isinstance(S, Box):
+            return
+        if np.any(np.asarray(lo) < S.lo) or np.any(np.asarray(hi) > S.hi):
+            raise ValueError(
+                f"the range {_describe_set(support)} is not inside the support "
+                f"{_describe_set(S)} of the constants"
+            )
+
     def _value_text(self, lam) -> str:
-        names = self.constant_names or tuple(f"lambda_{i + 1}" for i in range(lam.size))
+        names = self._lambda_names()
         return ", ".join(f"{n} = {v:g}" for n, v in zip(names, lam))
 
     def as_disturbance(self, support=None):
@@ -373,6 +391,7 @@ class ParametricSystem:
         computed on it, or use :func:`for_each_piece`, which does.
         """
         S = self.support if support is None else support
+        self._inside(S)
         W = None if self.disturbance is None else self.disturbance.support
         if self.n_w and W is None:
             raise ValueError("the disturbance has no support set to combine with Lambda'")
@@ -381,8 +400,8 @@ class ParametricSystem:
         def joint(x, u, w):
             return f(x, u, w[:, :n_w], w[:, n_w:])
 
-        lam_names = self.constant_names or tuple(f"lambda_{i + 1}" for i in range(self.n_lambda))
-        d_names = (self.disturbance_names + lam_names) if self.disturbance_names else ()
+        w_names = self.disturbance_names or tuple(f"w_{i + 1}" for i in range(n_w))
+        d_names = w_names + self._lambda_names()
         return self._record(
             joint,
             **self._common(
@@ -408,6 +427,7 @@ class ParametricSystem:
         unknown parameters, recorded here as the room CR-4 leaves for CR-6.
         """
         S = self.support if support is None else support
+        self._inside(S)
         f, n_x = self.dynamics, self.n_x
         h = self.output_map
 
@@ -428,8 +448,8 @@ class ParametricSystem:
 
         X0 = self.state_space if self.initial is None else self.initial
         Y = self.state_space if self.output_space is None else self.output_space
-        lam_names = self.constant_names or tuple(f"lambda_{i + 1}" for i in range(self.n_lambda))
-        names = (self.state_names + lam_names) if self.state_names else ()
+        x_names = self.state_names or tuple(f"x_{i + 1}" for i in range(n_x))
+        names = x_names + self._lambda_names()
         return self._record(
             g,
             **self._common(
@@ -470,7 +490,11 @@ class ParametricSystem:
         if not self.discrete:
             raise TypeError("sample_transitions needs discrete time; discretize a member first")
         data = self.at(value).sample_transitions(rng, n, states=states, inputs=inputs)
-        sampling = replace(data.sampling, constants=self.constants)
+        sampling = replace(
+            data.sampling,
+            constants=self.constants,
+            source=f"{self.name or 'family'}.sample_transitions (one unknown value)",
+        )
         return data.with_sampling(sampling)
 
     def to_dict(self) -> dict:
@@ -538,6 +562,7 @@ def for_each_piece(
     solve: Callable,
     *,
     basis=None,
+    note: str = "",
 ) -> ConstantPieces:
     """Use (b): run ``solve(system)`` on :meth:`ParametricSystem.as_disturbance` of each
     piece :math:`\\Lambda_i` (``pieces``: a sequence of sets, or an int / per-axis counts
@@ -548,7 +573,8 @@ def for_each_piece(
     method), or a pair ``(result, guarantee)``. The scoped guarantee is the result's
     guarantee with :attr:`~ddma.core.Guarantee.constant_scope` set; when ``basis`` (a
     guarantee that the true value lies in the pieces, from :func:`consistent_constants`) is
-    given it is added to ``depends_on``.
+    given it is added to ``depends_on``; ``note`` goes on each scope (say there if the
+    basis is about other coordinates of the constants, such as :math:`1/m` for a mass).
 
     Why the scope is sound: a guarantee for the system with :math:`\\lambda` as a
     disturbance on :math:`\\Lambda_i` holds for every member :math:`\\Sigma_\\lambda`,
@@ -556,15 +582,25 @@ def for_each_piece(
     [elementary]. With finer pieces the results can only use less adversarial freedom; they
     are still robust within a piece.
     """
-    if isinstance(pieces, (int, np.integer)) or (
-        isinstance(pieces, (tuple, list)) and pieces and isinstance(pieces[0], (int, np.integer))
+    if callable(getattr(pieces, "contains", None)):
+        pieces = (pieces,)  # one set
+    elif isinstance(pieces, (int, np.integer)) or (
+        np.ndim(pieces) == 1
+        and len(pieces)
+        and all(isinstance(p, (int, np.integer)) for p in np.asarray(pieces, dtype=object))
     ):
-        pieces = family.split(pieces)
+        pieces = family.split(np.asarray(pieces, int))
+    from .guarantees import Guarantee
+
     pieces = tuple(pieces)
     results, guarantees = [], []
     for p in pieces:
         out = solve(family.as_disturbance(p))
-        if isinstance(out, tuple) and len(out) == 2:
+        if (
+            isinstance(out, tuple)
+            and len(out) == 2
+            and (out[1] is None or isinstance(out[1], Guarantee))
+        ):
             res, g = out
         else:
             res, g = out, _guarantee_of(out)
@@ -572,7 +608,7 @@ def for_each_piece(
         if g is None:
             guarantees.append(None)
             continue
-        sc = family.scope("every_value", p, basis=basis)
+        sc = family.scope("every_value", p, basis=basis, note=note)
         dep = g.depends_on + ((basis,) if basis is not None else ())
         guarantees.append(replace(g, constant_scope=sc, depends_on=dep))
     return ConstantPieces(family, pieces, tuple(results), tuple(guarantees))
@@ -592,7 +628,7 @@ class ConsistentConstants:
       \\text{ for every data point } i\\}`, a :class:`~ddma.core.Polytope`;
     - ``box``: its box hull (None when empty);
     - ``empty``: True when no value fits: the model, the residual bound or the data are
-      wrong (Milanese and Novara 2004, Def. 2);
+      wrong (Milanese and Novara 2004, Sec. 2, the text around Def. 2);
     - ``n_points``: the number of data points used;
     - ``prior``: the prior of the input constants, kept unchanged (a set-membership step
       says nothing about probabilities).
@@ -628,7 +664,14 @@ class ConsistentConstants:
         family contains the true system and every residual lies in the stated set
         (Milanese and Novara 2004, Sec. 2 after Def. 1: the true system lies in the feasible
         systems set if the prior assumptions hold; Alanwar et al. 2023, eq. (12) and
-        Lemma 2 for coefficients that enter linearly). Deterministic: confidence 1."""
+        Lemma 2 for coefficients that enter linearly). Deterministic: confidence 1. Raises
+        when the set is empty: then the model or the residual bound is wrong, and nothing is
+        guaranteed."""
+        if self.empty:
+            raise ValueError(
+                "no value of the constants is consistent with the data: the model, the "
+                "residual bound or the data are wrong (Milanese and Novara 2004, Sec. 2)"
+            )
         from .guarantees import Assumption, Citation, ConstantsContained, Guarantee
 
         return Guarantee(
@@ -684,8 +727,8 @@ def consistent_constants(
     .. math:: \\Lambda_D = \\{\\lambda \\in \\Lambda : \\underline e \\le r_i - G_i\\lambda
        \\le \\overline e,\\ i = 1, \\dots, N\\},
 
-    the feasible systems set (Milanese and Novara 2004, Def. 1) of the family
-    :math:`\\{f_\\lambda\\}`; it is a polytope, computed exactly (rows with an infinite
+    the analogue of the feasible systems set (Milanese and Novara 2004, Def. 1) for the
+    family :math:`\\{f_\\lambda\\}`; it is a polytope, computed exactly (rows with an infinite
     bound are dropped). ``data`` is a :class:`~ddma.core.TransitionData` (exact states and
     successors) or a tuple ``(X, U, X_next)``. All rows must come from one run of one
     member (one value of :math:`\\lambda`), which is what makes them constrain one value.
@@ -697,6 +740,13 @@ def consistent_constants(
     else:
         if data.states is None:
             raise ValueError("set membership needs exact states (the data have none)")
+        sampling = getattr(data, "sampling", None)
+        if sampling is not None and not sampling.exact_states:
+            raise ValueError(
+                "set membership here needs exact states and successors; the data were "
+                "measured through noise (widen the residual box by the noise bound and pass "
+                "the arrays as a tuple, if that bound is known)"
+            )
         X, U, Xn = data.states, data.inputs, data.successors
     c = _as_constants(constants)
     S = c.support

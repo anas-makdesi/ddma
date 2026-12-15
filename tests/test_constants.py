@@ -319,3 +319,48 @@ def test_unknown_mass_cruise_example():
     lo, hi = r["c_range"]
     assert lo <= ex.M_TRUE <= hi and hi - lo < 20.0
     assert r["b"][2] <= r["c"] <= r["known"]
+
+
+def test_review_fixes():
+    fam = family()
+    # the value does not leak through the data record
+    data = _data(1250.0, n=5)
+    assert "1250" not in str(data.sampling.to_dict())
+    # ranges outside Lambda are refused
+    with pytest.raises(ValueError):
+        fam.as_disturbance(Box([1300.0], [1500.0]))
+    with pytest.raises(ValueError):
+        fam.augmented(Box([900.0], [1000.0]))
+    # default names when the family gives none
+    bare = ParametricSystem(
+        lambda x, u, w, lam: x * lam,
+        Box([0.0], [1.0]),
+        Box([0.0], [1.0]),
+        constants=Box([0.5], [0.9]),
+    )
+    assert bare.as_disturbance().disturbance_names == ("lambda_1",)
+    assert bare.augmented().state_names == ("x_1", "lambda_1")
+    # pieces as numpy counts, as one set; a pair that is not (result, guarantee)
+    assert len(for_each_piece(fam, np.array([3]), _Result)) == 3
+    one = for_each_piece(fam, Box([1000.0], [1200.0]), _Result, note="n")
+    assert len(one) == 1 and one.guarantees[0].constant_scope.note == "n"
+    pair = for_each_piece(fam, 2, lambda s: ("controller", "abstraction"))
+    assert pair.results[0] == ("controller", "abstraction") and pair.guarantees == (None, None)
+
+
+def test_consistent_constants_refuses_noisy_states_and_empty_guarantee():
+    from ddma.core import Sampling
+
+    data = _data(1250.0, n=20)
+    noisy = data.with_sampling(Sampling("iid", measured=("states", "successors")))
+    inv = Box([1 / 1400.0], [1 / 1000.0])
+    E = Box([-25.0 * T0, -1e-3], [-5.0 * T0, 1e-3])
+    with pytest.raises(ValueError, match="measured through noise"):
+        consistent_constants(noisy, _offset, _gain, E, inv)
+    z = np.zeros((3, 1))
+    empty = consistent_constants(
+        (z, z, z + 1.0), lambda x, u: x, lambda x, u: x, Box([0.0], [0.5]), Box([0.0], [1.0])
+    )
+    assert empty.empty
+    with pytest.raises(ValueError, match="no value"):
+        _ = empty.guarantee

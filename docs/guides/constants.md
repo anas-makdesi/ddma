@@ -47,14 +47,15 @@ $$
 \le \overline e,\ i = 1, \dots, N\},
 $$
 
-a polytope computed exactly from these linear inequalities. It is the *feasible systems set*
-of set-membership identification (Milanese and Novara 2004, `milanese2004set`, Sec. 2,
-Def. 1) for the family $\{f_\lambda\}$, and the set of models consistent with the data and the
+a polytope computed exactly from these linear inequalities. It is the analogue, for the
+affine family $\{f_\lambda\}$ and a box on the residual vector, of the *feasible systems
+set* of set-membership identification (Milanese and Novara 2004, `milanese2004set`, Sec. 2,
+Def. 1, stated there for a nonparametric class with a gradient bound and scalar outputs), and the set of models consistent with the data and the
 noise bound of Alanwar et al. 2023 (`alanwar2023datadriven`; Sec. II, eq. (12); their
 Lemma 2 treats coefficients that enter linearly, with an outer matrix zonotope instead of the
-exact set). If the prior assumptions hold, the true system lies in it (Milanese and Novara
-2004, after Def. 1); if it is empty, the model, the residual bound or the data are wrong
-(their Def. 2). A disturbance that enters as $E w$ may be replaced by the box hull of $E W$:
+exact set, when the regressor matrix has full row rank). If the prior assumptions hold, the
+true system lies in it (Milanese and Novara 2004, after Def. 1); if it is empty, the model, the residual bound or the data are wrong
+(their text around Def. 2). A disturbance that enters as $E w$ may be replaced by the box hull of $E W$:
 a larger residual set keeps the true value **[elementary]**. All rows must come from one run
 of one member, which is what makes them constrain one value. The shrunk range can be given
 to (b) with `basis=`, which adds the set-membership guarantee to the result's chain.
@@ -76,9 +77,10 @@ member) or `augmented` form.
 
 `examples/unknown_mass_cruise.py` (ddma's own illustration, not a published example). The
 follower car of the TAC 2024 cruise-control example (Makdesi, Girard, Fribourg 2024,
-`makdesi2024datadriven`, Sec. V-B, eq. (38): its drag and step $T_0 = 0.7$ s) driven by a
+`makdesi2024datadriven`, Sec. V-B, eq. (38) and the values after it: its drag and step
+$T_0 = 0.7$ s) driven by a
 force $F$ (as in `makdesi2026synthesis`, eq. (14)), so the mass $m$ matters:
-$v^+ = v + T_0 (F - f_0 - f_1 v - f_2 v^2)/m$. State box of eq. (38), leader acceleration
+$v^+ = v + T_0 (F - f_0 - f_1 v - f_2 v^2)/m$. State box of Sec. V-B, leader acceleration
 $w \in [-2, 2]$ m/s² every step, leader speed held in $[5, 25]$ by saturation (the
 assumption of contract (39)), 7 force levels $F = 1370\,a$, $a \in \{-3, \dots, 3\}$ m/s², mass
 $m \in [1000, 1400]$ kg. Safety of the state box on a $90 \times 90 \times 30$ grid; winning
@@ -91,7 +93,7 @@ cells out of 243,000:
 | (b) [1100, 1200] kg | 82,924 |
 | (b) [1200, 1300] kg | 74,891 |
 | (b) [1300, 1400] kg | 63,110 |
-| (c) range from 200 transitions of a 1250 kg car (speeds read to 0.01 m/s): [1244.9, 1255.1] kg | 80,271 |
+| (c) range from 200 exact transitions of a 1250 kg car, residual margin 0.01: [1244.9, 1255.1] kg | 80,271 |
 | mass known exactly, 1250 kg | 80,271 |
 
 Heavier cars accelerate and brake less with the same forces, so they win from fewer cells;
