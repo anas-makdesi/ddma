@@ -71,10 +71,11 @@ KNOWLEDGE_SOURCES = (
     Citation("reissig2017feedback", "Sec. VI-B (measurement map P2, quantizer)"),
 )
 
-#: floating-point tolerance (relative) when rounding a box to the knowledge grid: an endpoint
-#: within it of a grid line is put on that line (the oracle's own outward margin is of the
-#: same order, 1e-12)
-SNAP = 1e-9
+#: floating-point tolerance when rounding a box to the knowledge grid, in units of the
+#: largest grid coordinate: an endpoint within it of a grid line is put on that line. It is a
+#: few units in the last place (rounding errors of the grid lines themselves), far below the
+#: oracles' own outward margin (1e-12 relative); the invariant of R-0076 holds up to it
+SNAP = 16 * np.finfo(float).eps
 
 _MAX_IMAGES = 30_000_000
 
@@ -87,10 +88,13 @@ def _edges(lo, hi, cells, name):
 
 
 def _cover(lo, hi, edges):
-    """Index range [a, b] of the cells of ``edges`` that meet [lo, hi] (closed cells)."""
+    """Index range [a, b] of the cells that may hold a point of [lo, hi] under the half-open
+    quantizer of the reading grid (a point on a face between two cells belongs to the cell
+    above it, the top face of the grid to the last cell; :meth:`KnowledgeAbstraction.reading_cell`
+    uses the same rule): from the cell of ``lo`` to the cell of ``hi``."""
     n = len(edges) - 1
     a = np.clip(np.searchsorted(edges, lo, "right") - 1, 0, n - 1)
-    b = np.clip(np.searchsorted(edges, hi, "left") - 1, 0, n - 1)
+    b = np.clip(np.searchsorted(edges, hi, "right") - 1, 0, n - 1)
     return a, b
 
 
@@ -195,8 +199,10 @@ class KnowledgeAbstraction:
         return box_tests(A, *self.boxes())
 
     def reading_cell(self, y) -> int:
-        """Flat index of the reading cell that contains the reading ``y`` (the lowest one on a
-        shared face); ValueError outside the reading grid."""
+        """Flat index of the reading cell of the reading ``y`` under the half-open quantizer
+        (on a face between two cells, the cell above it; on the top face of the grid, the last
+        cell); ValueError outside the reading grid. The abstraction's successor cells follow
+        the same rule, so the quantizer is single-valued."""
         y = np.asarray(y, float).ravel()
         idx = []
         for j, e in enumerate(self.reading_edges):
@@ -449,8 +455,10 @@ class KnowledgeAbstraction:
         """The relation: a feedback refinement from the system of reading histories
         ([majumdar2020abstraction] Def. 3.3, the external trace system) to the knowledge
         boxes, a history being related to the box the controller computes from it
-        ([majumdar2020abstraction] Def. 3.1; R-0076). It has no witness on single states: a
-        state alone does not say which box the controller holds."""
+        ([majumdar2020abstraction] Def. 3.1, for enabled pairs; R-0076). The source's sound
+        abstraction is its form of a feedback refinement relation (its Remark 1), hence the
+        kind. It has no witness on single states: a state alone does not say which box the
+        controller holds."""
         from .relations import Relation
 
         return Relation("feedback_refinement", "concrete")
@@ -569,6 +577,11 @@ class KnowledgeController:
         abst = controller.abstraction
         if not isinstance(abst, KnowledgeAbstraction):
             raise TypeError("the controller was not synthesized on a knowledge abstraction")
+        if not hasattr(controller, "value"):
+            raise TypeError(
+                "only safety and reach-avoid controllers run on knowledge boxes so far (a "
+                "generalized Büchi controller can be synthesized, but has extra memory)"
+            )
         if tuple(getattr(controller, "progress", ()) or ()):
             raise ValueError("controllers that rest on progress facts are not supported yet")
         if target is None and controller.value is not None:
@@ -577,6 +590,7 @@ class KnowledgeController:
         self.abstraction = abst
         self.target = None if target is None else np.asarray(target, bool).ravel()
         self.state = None
+        self._first = False
 
     @property
     def guarantee(self):
@@ -599,9 +613,11 @@ class KnowledgeController:
             results=("R-0076",),
             note=(
                 "holds at the sampling instants for every true state whose first reading falls "
-                "in a reading cell whose start box is winning (or after a first input, "
-                "KnowledgeController.guaranteed), when the safe or target boxes were labelled "
-                "with KnowledgeAbstraction.inside [elementary]"
+                "in a reading cell whose start box is winning, or, after a blind first input, "
+                "for the states KnowledgeController.guaranteed accepts (the start state must "
+                "lie in the safe set: pass it as safe), when the safe or target boxes were "
+                "labelled with KnowledgeAbstraction.inside [elementary]; exact arithmetic up "
+                "to the rounding tolerance SNAP"
             ),
         )
 
@@ -611,14 +627,20 @@ class KnowledgeController:
         if q < 0:
             raise ValueError("no state of X can be read in this reading's cell")
         self.state = q
+        self._first = True
         return q
 
     def observe(self, p: int, y) -> int:
-        """After input index ``p`` was applied, take the next reading ``y``."""
+        """After input index ``p`` was applied, take the next reading ``y``. The pair must be
+        enabled (its successors stay in X), except for a blind first input, whose successor
+        the caller vouches for (:meth:`guaranteed`)."""
         if self.state is None:
             raise ValueError("call start() with the first reading first")
         a = self.abstraction
+        if not self._first and not a.enabled[self.state, int(p)]:
+            raise ValueError("this input is not enabled in the current knowledge box")
         self.state = a.update(self.state, int(p), a.reading_cell(y))
+        self._first = False
         return self.state
 
     def in_domain(self) -> bool:
@@ -671,7 +693,7 @@ class KnowledgeController:
             p = None
         return _Run(np.array(xs), np.array(ys), np.array(us), np.array(qs))
 
-    def guaranteed(self, x, first_input=None) -> np.ndarray:
+    def guaranteed(self, x, first_input=None, safe=None) -> np.ndarray:
         """Mask over the rows of ``x`` (k, n): true states from which the loop is guaranteed.
 
         Without ``first_input``: every reading cell the state may be read in has a winning
@@ -679,7 +701,10 @@ class KnowledgeController:
         open-loop first sampling period of Khaled, Zhang, Zamani's observer method): the
         state's successors stay in X (oracle box of the single state), and every start box of
         its readings, updated by every reading cell its successors may be read in, is
-        winning [elementary]."""
+        winning [elementary]. ``safe``: the set of the specification (a set
+        :func:`ddma.core.box_tests` accepts); with a blind first input the start state itself
+        must lie in it, which no box checks (default: ``X``, which every row of ``x`` inside
+        ``X`` satisfies)."""
         a = self.abstraction
         m = a.measurement
         x = np.atleast_2d(np.asarray(x, float))
@@ -692,6 +717,11 @@ class KnowledgeController:
             if first_input is None:
                 out[t] = all(W[a.start[c]] for c in starts)
                 continue
+            if safe is not None:
+                from .labels import box_tests
+
+                if not box_tests(safe, xt[None], xt[None])[0][0]:
+                    continue
             p = int(first_input)
             u = a.inputs[p][None]
             ylo, yhi = (np.asarray(v, float) for v in a.oracle.box_image(xt[None], xt[None], u))
@@ -721,8 +751,8 @@ class KnowledgeController:
             if hi[j] < e[0] or lo[j] > e[-1]:
                 return []
             i0, i1 = _cover(lo[j], hi[j], e)
-            rng.append(range(int(i0), int(i1) + 1))
-        grids = np.meshgrid(*[np.array(r) for r in rng], indexing="ij")
+            rng.append(np.arange(int(i0), int(i1) + 1, dtype=np.int64))
+        grids = np.meshgrid(*rng, indexing="ij")
         return np.ravel_multi_index(tuple(g.ravel() for g in grids), a._rshape).tolist()
 
     def _start_cells(self, xt):

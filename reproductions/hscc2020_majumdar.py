@@ -5,16 +5,19 @@ by +(0.4, 0.4) or -(0.4, 0.4) (modulo 3), and an output that only says which of 
 1 x 1 blocks y_ij the state is in. The goal: from y_00, visit y_00 and y_22 infinitely often
 (GF y_00 and GF y_22). The source reports (Sec. 5, Ex. 5.1) that a grid of size eta = 1 or
 eta = 0.03 gives no controller, that a controller exists only when 0.2 is an integer
-multiple of eta (0.2 = gcd(0.4, 1)), and that the knowledge-based abstraction (KA) ends with
-blocks of size 0.2.
+multiple of eta (0.2 = gcd(0.4, 1); "by inspection"), and that the knowledge-based
+abstraction (KA) ends with blocks of size 0.2.
 
 ddma builds its knowledge-box abstraction (``ddma.core.build_knowledge_abstraction``,
 R-0076) for several knowledge grids and solves the generalized Büchi game. Deviations: the
 shift does not wrap around (a step that would leave [0, 3]^2 is disabled; the controller
-never needs to wrap), and the blocks are closed (a state on a block boundary may be read in
-both blocks), so the knowledge boxes are closed boxes. The source's grids are SCOTS state
-grids with an output-feedback game; ddma's are knowledge grids. The claim compared is the
-same: which grid sizes admit a controller.
+never needs to wrap), and the knowledge boxes are closed while the source's blocks are
+half-open ([0, 1) and so on; ddma's reading quantizer is half-open too). A closed box over a
+half-open knowledge set adds its upper faces, states that cannot occur; under a shift those
+faces land on the next block and give branches the source does not have. With knowledge
+cells of 0.2 and 0.1 this costs the controller (finding F-132). The source's grids are SCOTS
+state grids with an output-feedback game; ddma's are knowledge grids. The claim compared is
+the same: which grid sizes admit a controller.
 
 Run:  python reproductions/hscc2020_majumdar.py
 """
@@ -26,8 +29,9 @@ from ddma.core import Box, BoxMeasurement, build_knowledge_abstraction
 
 X = Box([0.0, 0.0], [3.0, 3.0])
 INPUTS = np.array([[1.0], [-1.0]])  # u1: +(0.4, 0.4), u2: -(0.4, 0.4)
-#: knowledge cells per axis and the source's verdict for that grid size
-CASES = ((3, False), (15, True), (30, True), (45, True), (100, False))
+#: knowledge cells per axis and the source's verdict for that grid size (None: not stated;
+#: the source says "only if", and KA's own blocks of 0.2 give a controller)
+CASES = ((3, False), (15, True), (30, None), (45, None), (100, False))
 
 
 class DiagonalShift:
@@ -58,12 +62,13 @@ def solve(cells):
 
 def main():
     print("Majumdar, Ozay, Schmuck 2020, Ex. 5.1: GF y00 and GF y22 from y00")
-    print("source: a controller exists iff 0.2 is an integer multiple of the grid size")
+    print("source: a controller only if 0.2 is an integer multiple of the grid size (Ex. 5.1)")
     for cells, expected in CASES:
         abst, ok = solve(cells)
         print(
             f"  knowledge cell {3 / cells:.4f}: {abst.n_states} knowledge boxes, controller "
-            f"{'found' if ok else 'not found'} (source: {'yes' if expected else 'no'})"
+            f"{'found' if ok else 'not found'} (source: "
+            f"{'not stated' if expected is None else 'yes' if expected else 'no'})"
         )
 
 

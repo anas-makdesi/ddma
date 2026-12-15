@@ -71,12 +71,15 @@ million boxes (about 10 minutes and 8 GB in Python).
 
 ## What ddma found
 
-- **The source's Ex. 5.1 is reproduced** (`reproductions/hscc2020_majumdar.py`). With
-  knowledge cells of 1 (no memory) or 0.03, there is no controller for "visit $y_{00}$ and
-  $y_{22}$ infinitely often". With 0.2, 0.1 and 0.0667, there is one. These are the
-  source's verdicts. A controller exists exactly when 0.2 is a multiple of the cell size.
-  Deviations: no wrap-around (stepping out of $[0, 3]^2$ is disabled) and closed blocks.
-  The source's grids are SCOTS state grids, while ddma's are knowledge grids.
+- **The source's Ex. 5.1 is partly reproduced** (`reproductions/hscc2020_majumdar.py`).
+  With knowledge cells of 1 (no memory) or 0.03 there is no controller for "visit $y_{00}$
+  and $y_{22}$ infinitely often", as in the source. With 0.0667 there is one. With 0.2 and
+  0.1 there is none, while the source's KA (sets of size 0.2) has one. The cause is
+  ddma's closed boxes. The source's blocks are half-open, so its knowledge sets are too. A
+  closed box adds its upper faces, which no true state occupies. A shift moves them onto
+  the next block and creates branches the source does not have (finding F-132). Other
+  deviations: no wrap-around (stepping out of $[0, 3]^2$ is disabled). The source's grids
+  are SCOTS state grids, while ddma's are knowledge grids.
 - **Memory recovers a controller on the TAC 2024 cruise example**
   (`examples/knowledge_cruise.py`). With the leader's speed unmeasured, a controller without
   memory exists for no state. With knowledge boxes and one blind first step, the loop is
@@ -95,4 +98,5 @@ million boxes (about 10 minutes and 8 GB in Python).
 - Other knowledge families: unions of boxes, zonotopes, and the window of the last $l$
   readings ({mod}`ddma.core.behaviours`).
 - Delays and dropped packets; belief distributions (wave 6).
+- Half-open knowledge boxes (the faces of Ex. 5.1).
 - MATLAB parity: not yet.

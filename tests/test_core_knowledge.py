@@ -129,7 +129,7 @@ def test_errors(abst, ctrl):
 
 def test_majumdar_example_grids():
     """Majumdar, Ozay, Schmuck 2020, Ex. 5.1 (reproductions/hscc2020_majumdar.py): no
-    controller with the block size 1, a controller with 0.2."""
+    controller with the block size 1, a controller with knowledge cells of 1/15."""
     import importlib.util
     import pathlib
 
@@ -138,7 +138,75 @@ def test_majumdar_example_grids():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert not mod.solve(3)[1]
-    abst, ok = mod.solve(15)
+    abst, ok = mod.solve(45)
     assert ok
     lo, hi = abst.boxes()
-    assert np.allclose(np.round(lo / 0.2) * 0.2, lo) and np.allclose(np.round(hi / 0.2) * 0.2, hi)
+    assert np.allclose(np.round(lo * 15) / 15, lo) and np.allclose(np.round(hi * 15) / 15, hi)
+
+
+class _Linear:
+    """Exact successor boxes of x+ = A x + B u (interval arithmetic, no margin)."""
+
+    name = "linear"
+
+    def __init__(self, A, B):
+        self.A, self.B = np.asarray(A, float), np.asarray(B, float)
+
+    def box_image(self, lo, hi, u):
+        lo, hi = np.atleast_2d(lo), np.atleast_2d(hi)
+        c, r = (lo + hi) / 2, (hi - lo) / 2
+        m = c @ self.A.T + np.atleast_2d(u) @ self.B.T
+        rr = r @ np.abs(self.A).T
+        return m - rr, m + rr
+
+    def assumption(self):
+        return None
+
+
+def test_readings_on_cell_faces():
+    """A successor box that ends exactly on a reading-cell face (review finding, 2026-12-15):
+    the reading on the face may fall in the cell above, which must be a successor."""
+    Xb = Box([0.0, 0.0], [4.0, 1.0])
+    meas = BoxMeasurement(2, 0.0, measured=(0,))
+    orc = _Linear([[-1, 1], [0, 1]], [[1], [0]])
+    ab = build_knowledge_abstraction(orc, meas, Xb, np.array([[2.0]]), [4], [4, 2])
+    x0 = np.array([1.0, 1.0])
+    q = ab.start[ab.reading_cell(x0[[0]])]
+    lo, hi = ab.boxes([q])
+    assert np.all(lo[0] <= x0) and np.all(x0 <= hi[0])
+    x1 = np.array([2.0, 1.0])  # -1 + 1 + 2
+    c1 = ab.reading_cell(x1[[0]])
+    q1 = ab.update(q, 0, c1)
+    assert q1 in ab.finite_transitions().successors(q, 0)
+    lo, hi = ab.boxes([q1])
+    assert np.all(lo[0] <= x1) and np.all(x1 <= hi[0])
+    ctrl = ddma.safety(ab, ab.inside(Box([0.0, 0.0], [2.0, 1.0])))
+    kc = KnowledgeController(ctrl)
+    assert kc.guaranteed(x0[None]).shape == (1,)  # no crash with exact readings on a face
+
+
+def test_blind_start_checks_the_safe_set(ctrl):
+    kc = KnowledgeController(ctrl)
+    x = np.array([[5.0, 1.0]])
+    assert kc.guaranteed(x, first_input=6)[0]
+    assert not kc.guaranteed(x, first_input=6, safe=Box([6.0, -6.0], [10.0, 6.0]))[0]
+
+
+def test_observe_refuses_disabled_pairs(abst, ctrl):
+    kc = KnowledgeController(ctrl)
+    kc.start([0.5])
+    q = kc.state
+    p_bad = int(np.flatnonzero(~abst.enabled[q])[0])
+    kc.observe(6, [0.5])  # blind first input: allowed
+    q = kc.state
+    bad = np.flatnonzero(~abst.enabled[q])
+    if bad.size:
+        with pytest.raises(ValueError):
+            kc.observe(int(bad[0]), [0.5])
+    assert p_bad >= 0
+
+
+def test_generalized_buchi_controller_is_refused(abst):
+    g = ddma.generalized_buchi(abst, [abst.inside(Box([0.0, -6.0], [3.0, 6.0]))])
+    with pytest.raises(TypeError):
+        KnowledgeController(g)
