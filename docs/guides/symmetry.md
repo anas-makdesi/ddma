@@ -27,7 +27,7 @@ shift = TranslationSymmetry(3, axes=(0, 1), step=cell_width[:2], anchor=X.lo[:2]
 shift.check_on_samples(lambda x, u, w: vector_field(x, u), X_box, U_box, continuous=True)
 oracle = SymmetricOracle(my_oracle, shift)
 abst = build_oracle_abstraction(oracle, X, inputs, cells)
-oracle.n_computed, oracle.n_queries   # e.g. 1,715 of 4,460,715 on the maze
+oracle.n_computed, oracle.n_queries  # e.g. 1,715 of 4,460,715 on the maze
 ```
 
 ## Rules (agreed with Anas, CR-10, 2026-12-14)
