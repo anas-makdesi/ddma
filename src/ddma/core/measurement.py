@@ -284,7 +284,9 @@ class MeasuredOracle:
         self.measurement = measurement
         self.X = X
         self.name = f"measured({getattr(oracle, 'name', 'oracle')})"
-        self.sources = tuple(dict.fromkeys(tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES))
+        self.sources = tuple(
+            dict.fromkeys(tuple(getattr(oracle, "sources", ())) + MEASUREMENT_SOURCES)
+        )
         self.reading_space = measurement.reading_space(X)
 
     def assumption(self):
