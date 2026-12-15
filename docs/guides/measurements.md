@@ -28,7 +28,7 @@ abst = build_measured_abstraction(oracle, meas, X, inputs, [90, 90, 30])
 ctrl = ddma.safety(abst, cells_inside(abst, X))
 mc = MeasuredController(ctrl)
 u = mc(reading)  # one allowed input for the reading
-mc.guarantee     # SpecificationSatisfied("safety"), R-0075
+mc.guarantee  # SpecificationSatisfied("safety"), R-0075
 ```
 
 `oracle` is any successor oracle on states ({mod}`ddma.core.oracles`). The examples use
