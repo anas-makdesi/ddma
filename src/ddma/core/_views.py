@@ -610,26 +610,38 @@ def cost_controller_guarantee(ctrl, model_guarantee_=None) -> Guarantee:
         if model_guarantee_ is not None:
             raise ValueError("this abstraction carries its own guarantee")
         chain = ctrl.abstraction.as_abstraction()
-        points = type(getattr(ctrl.abstraction, "U", None)).__name__ == "FinitePointPartition"
-        results = ("R-0067",) if points else ("R-0067", "R-0068")
+        # cells cover a domain only and pairs may be disabled, so the source's strict
+        # relation on a cover (Def. V.3, VI.1) is not given as stated: R-0068 (H1) is used
+        results = ("R-0067", "R-0068")
     costs = ctrl.costs
     origin = "" if costs is None else costs.origin
-    given = "given by the user" in origin
     assumptions = (
         Assumption(
             "cost_bounds",
-            "abstract costs bound the concrete ones from above: l_f(q) >= sup l_f on X_q and "
-            "l(q, p, q') >= sup l(x, x+, u) over x in X_q, u in U_p, x+ in X_q' (Prop. VI.2)",
+            "abstract costs bound the concrete ones from above: l_f(q) >= l_f(x) for x in X_q "
+            "and l(q, p, q(x+)) >= l(x, x+, u) for x in X_q, u in U_p, x+ in F(x, u) "
+            "(R-0068 (H2)-(H3); implied by Prop. VI.2 (ii)-(iii))",
             origin="given",
             parameters={"origin": origin},
-            certified=not given,
+            certified=bool(costs is not None and costs.checked),
             source=Citation(REISSIG2019, "Prop. VI.2 (ii)-(iii)"),
         ),
     )
+    if costs is not None and costs.checked:
+        assumptions += (
+            Assumption(
+                "target_and_obstacle_cells",
+                "the target mask marks only cells that lie inside the target set and the avoid "
+                "mask every cell that meets an obstacle (as for ddma.reach_avoid; masks are not "
+                "checked against sets)",
+                origin="given",
+            ),
+        )
     note = (
         "static refinement through the cell q(x): any u in the chosen input cell, or stop; "
-        "valuated feedback refinement with the cells (and input cells: R-0068, new); upper bound "
-        "on the worst-case closed-loop cost by Thm. V.6 and VI.4 of reissig2019symbolic (R-0067)"
+        "cell property of the abstraction with any u of the input cell and cost bounds over "
+        "cell, input cell and successor cell (R-0068, new); adapts Thm. V.6, VI.4 and VII.3 of "
+        "reissig2019symbolic (R-0067)"
     )
     return Guarantee(
         CostBound(ctrl.problem, "upper"),

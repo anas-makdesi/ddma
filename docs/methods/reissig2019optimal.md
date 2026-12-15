@@ -2,7 +2,7 @@
 
 Source: Reissig and Rungger, *Symbolic Optimal Control*, IEEE TAC 64(6):2224-2239, 2019
 (`reissig2019symbolic`, arXiv:1709.07333). Core change CR-5 (requirement 4, costs). Theory
-register: [R-0067](../theory/R-0067.md) (published), R-0068 (new, unproven).
+register: [R-0067](../theory/R-0067.md) (published), R-0068 (new, reviewed).
 
 Decided with Anas (2026-12-14): upper bounds first (lower bounds, from the two-sided relations
 of Mazo and Tabuada 2011, come later); the source's general cost form; time to target as the
@@ -31,9 +31,11 @@ costs are at least the concrete ones on related pairs. For an abstraction built 
 $\{X_q\}$ (Def. VI.1, Prop. VI.2) this reads
 
 $$\ell_{f,a}(q) \ge \sup_{x \in X_q} \ell_f(x), \qquad
-\ell_a(q, u, q') \ge \sup\{\ell(x, x^+, u) : x \in X_q,\ x^+ \in X_{q'} \cap F(x, u)\},$$
+\ell_a(q, u, q') \ge \sup\{\ell(x, x', u) : x \in X_q,\ x' \in X_{q'}\},$$
 
-together with the transition condition of a feedback refinement. ddma's
+together with the transition condition of a feedback refinement. ddma needs only the weaker
+$\ell_a(q, p, q(x^+)) \ge \ell(x, x^+, u)$ for actual successors $x^+ \in F(x, u)$ and every
+$u$ in the input cell (R-0068, (H3)). ddma's
 {func}`ddma.cell_costs` builds such costs for: target cells (cells inside the target get
 $\ell_f = 0$), obstacle cells (cells that meet an obstacle get $\ell = \infty$), a constant
 per step, an input cost bounded over each input cell ({func}`ddma.quadratic_input_cost`:
@@ -45,8 +47,9 @@ costs that depend on the successor.
 
 - **Value function as a fixed point** (eq. (11), Thm. IV.1): $J^*$ is the maximal fixed
   point of $P(W)(x) = \min\{\ell_f(x), \inf_u \sup_{x^+} [\ell(x, x^+, u) + W(x^+)]\}$.
-  {func}`ddma.core.value_iteration` iterates it (also with a horizon: the best cost when the
-  controller must stop within $k$ steps, Cor. IV.2).
+  {func}`ddma.core.value_iteration` iterates it; its limit is $J^*$ (Cor. IV.2), and with a
+  horizon $k$ it gives the best cost when the controller must stop within $k$ steps
+  [elementary].
 - **Algorithm 1** (Thm. VII.3): a Dijkstra-like algorithm returns $J^*$ of a finite system
   and an optimal controller (an input per state, or stop). {func}`ddma.core.optimal_stopping`
   runs it in counter form (see R-0067, Proof), with a binary heap.
@@ -65,9 +68,12 @@ costs that depend on the successor.
 stops, and its cost is at most the abstract value of the state's cell. It depends on the
 abstraction's own guarantee (feedback refinement for the grids of Reissig et al. 2017; the
 data-driven chain of thesis Thm. 3 for {class}`ddma.SymbolicAbstraction`) and on the
-assumption `cost_bounds` (the abstract costs bound the concrete ones). Results: R-0067; with
-input cells or the data-driven chain also R-0068 (new, unproven), so such a guarantee is
-`new_unproven`.
+assumptions `cost_bounds` (the abstract costs bound the concrete ones; certified only when
+{func}`ddma.cell_costs` built them without user arrays) and `target_and_obstacle_cells` (the
+masks mark cells inside the target and every cell meeting an obstacle). Results: R-0067 and
+R-0068 (new, reviewed), so the guarantee is `new_unproven`: the source asks for a strict
+relation on a cover of the whole state space, while ddma's cells cover a domain and disable
+pairs that leave it, and its inputs are input cells.
 
 **New (R-0068).** The source's abstract inputs are concrete inputs ($U_a \subseteq U_c$).
 ddma's abstract inputs are input *cells* $U_p$, and its controller may apply any point of the
@@ -76,7 +82,7 @@ $\ell_a(q, p, q') \ge \sup\{\ell(x, x^+, u) : x \in X_q, u \in U_p, x^+ \in X_{q
 that every $u \in U_p$ sends $X_q$ into cells of $\Delta(q, p)$. The bound then follows as in
 Thm. V.6 by an induction along the order in which Algorithm 1 settles the cells. The data-driven
 chain is an alternating simulation, not a feedback refinement; the same induction uses only
-the cell property above. The proof is in ddma's private notes (independent review pending).
+the cell property above. The proof is in ddma's private notes (independent review 2026-12-15: correct).
 
 ## Complexity
 

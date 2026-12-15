@@ -204,7 +204,10 @@ def test_logistic_map_upper_bound_holds_on_samples():
         assert P.run_cost(xs, us) <= b
     g = C.guarantee
     assert isinstance(g.claim, CostBound) and g.claim.side == "upper"
-    assert g.results == ("R-0067",)  # input points: no input cells involved
+    assert g.results == ("R-0067", "R-0068")  # cells cover a domain only: R-0068 (H1)
+    assert g.assumptions[0].certified and g.assumptions[1].name == "target_and_obstacle_cells"
+    hand = ddma.optimal_control(A, FiniteCosts(np.zeros(A.n_states), np.ones((A.n_states, 1))))
+    assert hand.guarantee.assumptions[0].certified is False  # hand-made costs
 
 
 def test_logistic_map_bounds_tighten_with_finer_covers():

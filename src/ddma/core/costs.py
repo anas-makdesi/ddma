@@ -25,8 +25,9 @@ source computes it together with an optimal controller: an input per state, or "
 stopping is best (Thm. VII.3). :func:`optimal_stopping` implements Algorithm 1 in its
 counter form (a pair is examined once, when its last successor is settled, which is the
 moment the source's test :math:`F(p, u) \\subseteq E` first holds); :func:`value_iteration`
-is the operator iterated from :math:`\\ell_f`, the finite-horizon value after :math:`k` steps
-(`reissig2019symbolic`, Cor. IV.2) and a cross-check.
+is the operator iterated from :math:`\\ell_f` (`reissig2019symbolic`, Cor. IV.2: the limit is
+the value function), whose :math:`k`-th iterate is the best cost when the controller must stop
+within :math:`k` steps [elementary], and a cross-check.
 
 **Abstract costs** (:class:`FiniteCosts`): a terminal cost per abstract state and a running
 cost per pair, or per transition :math:`(q, p, q')`. When they bound the concrete costs from
@@ -149,12 +150,16 @@ class FiniteCosts:
     :math:`\\ell(q, p, q')`). ``side``: which bound these costs are of the
     concrete ones on the cells, ``"upper"`` (the only side used so far).
     ``origin``: free text saying where the numbers come from (kept in the guarantee).
+    ``checked``: True only when ddma built the numbers as bounds itself
+    (:func:`ddma.cell_costs` without user arrays); hand-made costs leave it False, and a
+    guarantee that rests on them is conditional.
     """
 
     terminal: np.ndarray
     running: Any
     side: str = "upper"
     origin: str = ""
+    checked: bool = False
 
     def __post_init__(self):
         G = np.asarray(self.terminal, dtype=float).reshape(-1)
@@ -235,7 +240,7 @@ def optimal_stopping(T, costs: FiniteCosts) -> CostResult:
     when a state is settled (smallest tentative value first) the pairs listing it are
     counted down, and a pair whose count reaches 0 offers its state the value
     :math:`M = \\max_{q'} [\\ell(q, p, q') + W(q')]`, taken if it is smaller than the state's
-    current value (the source's lines 9-14, where the test :math:`F(p, u) \\subseteq E`
+    current value (the source's lines 10-15, where the test :math:`F(p, u) \\subseteq E`
     first holds when the last successor is settled). Ties keep the first input found.
     Runs on every form (it lists the transitions once).
     """
@@ -275,11 +280,13 @@ def optimal_stopping(T, costs: FiniteCosts) -> CostResult:
 
 
 def value_iteration(T, costs: FiniteCosts, horizon: Optional[int] = None) -> np.ndarray:
-    """:math:`P^k(G)` for the operator of `reissig2019symbolic`, eq. (11): with ``horizon
-    = k`` the best worst-case cost when the controller must stop within :math:`k` steps;
-    with ``horizon = None`` iterated until it no longer changes, which on a finite system
-    is the value function (Cor. IV.2; it settles within :math:`|Q|` rounds because an
-    optimal controller stops within :math:`|Q|` steps, Thm. VII.3). A reference
+    """:math:`P^k(\\ell_f)` for the operator of `reissig2019symbolic`, eq. (11): with
+    ``horizon = k`` the best worst-case cost when the controller must stop within :math:`k`
+    steps [elementary: induction on :math:`k`]; with ``horizon = None`` iterated until it no
+    longer changes, which on a finite system is the value function (Cor. IV.2, whose
+    assumption (A1) holds for finite sets with the discrete metric; it settles within
+    :math:`|Q|` rounds because the controller of Algorithm 1 moves only to states settled
+    earlier, so it stops within :math:`|Q|` steps [elementary]). A reference
     implementation: :func:`optimal_stopping` is faster."""
     _check(T, costs)
     ptr, succ = T._cached_rows()

@@ -91,7 +91,7 @@ def cell_costs(
     g[avoid] = np.inf
     G = np.where(target & ~avoid, 0.0, np.inf)
     origin = "target cells, avoid cells" + (", " + ", ".join(parts) if parts else "")
-    return FiniteCosts(G, g, origin=origin)
+    return FiniteCosts(G, g, origin=origin, checked=running is None)
 
 
 @dataclass
