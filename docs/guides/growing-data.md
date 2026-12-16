@@ -57,7 +57,7 @@ are read as given. A recomputation that needs
 ```python
 from ddma.core import after_update
 
-v = after_update(controller.guarantee, all_data)   # all_data = old.extend(new)
+v = after_update(controller.guarantee, all_data)  # all_data = old.extend(new)
 v.state, v.reasons
 ```
 
@@ -84,7 +84,7 @@ cells, the data seen so far and the new transitions, and
 from ddma.core import update_safety
 
 res = update_safety(abstraction, controller, safe, data, new, window=2)
-controller, data = res.controller, res.data      # res.verdict, res.grown, res.kept
+controller, data = res.controller, res.data  # res.verdict, res.grown, res.kept
 ```
 
 The kept result is the same largest safe set as a synthesis from scratch on the updated
