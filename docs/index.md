@@ -101,6 +101,7 @@ guides/frames
 guides/symmetry
 guides/measurements
 guides/families
+guides/growing-data
 guides/games
 guides/monitor
 guides/performance

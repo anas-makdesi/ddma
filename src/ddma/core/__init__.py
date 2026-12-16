@@ -311,6 +311,20 @@ from .timedomain import (
     time_scope,
     time_scopes,
 )
+from .updates import (
+    VERDICT_STATES,
+    DataBasis,
+    DataResponse,
+    UpdateResult,
+    UpdateVerdict,
+    after_update,
+    data_basis,
+    data_responses,
+    register_data_response,
+    row_fingerprints,
+    update_safety,
+    with_data,
+)
 from .zonotope import MeetsBoxes, Zonotope
 
 __all__ = [
@@ -558,6 +572,18 @@ __all__ = [
     "StaticMap",
     "System",
     "TransitionData",
+    "DataResponse",
+    "DataBasis",
+    "UpdateVerdict",
+    "UpdateResult",
+    "data_responses",
+    "register_data_response",
+    "row_fingerprints",
+    "data_basis",
+    "with_data",
+    "after_update",
+    "update_safety",
+    "VERDICT_STATES",
     "Sampling",
     "SamplingScheme",
     "register_sampling_scheme",

@@ -47,7 +47,7 @@ from .._deprecation import (
     removed_keywords,
     renamed_keywords,
 )
-from ..core.data import as_transition_arrays
+from ..core.data import TransitionData, as_transition_arrays
 from ..core.rectangular import RectangularPartition
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .data_abstraction import affine_bounds
@@ -138,8 +138,25 @@ class BoundedDerivativeModel:
         self.method = method
         self.components = components  # list of (features, component), one per output
         self.changed_boxes = []  # cell boxes changed by update_local, for abstraction.refresh
+        self._seen = np.zeros(0, dtype=np.uint64)  # fingerprints of the transitions learnt
         self._gm = affine_bounds(Am, Bm)
         self._gp = affine_bounds(Ap, Bp)
+
+    def _record(self, X, U, Xn) -> None:
+        from ..core.updates import row_fingerprints
+
+        fp = row_fingerprints(TransitionData(X, U, Xn))
+        self._seen = np.concatenate([getattr(self, "_seen", self._seen[:0]), fp])
+
+    @property
+    def data_basis(self):
+        """The transitions the model has learnt (:class:`ddma.core.DataBasis`, CR-11), with
+        response ``"tightens"``: more data only intersect the maps (:meth:`update`), so a
+        result proven with this model holds for the model after any update. Read by
+        :attr:`guarantee` and :func:`ddma.core.after_update`."""
+        from ..core.updates import DataBasis
+
+        return DataBasis(getattr(self, "_seen", np.zeros(0, np.uint64)), "tightens")
 
     @property
     def m(self) -> int:
@@ -292,6 +309,7 @@ class BoundedDerivativeModel:
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
+        self._record(X, U, Xn)
         if self.components is not None:
             Z, Y = self._component_data(X, U, Xn)
             for i, (f, comp) in enumerate(self.components):
@@ -347,6 +365,7 @@ class BoundedDerivativeModel:
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
+        self._record(X, U, Xn)
         Z, Y = self._component_data(X, U, Xn)
         for i, (f, comp) in enumerate(self.components):
             w = window if np.ndim(window) == 0 else np.asarray(window)[f]
