@@ -15,7 +15,12 @@ with :math:`\\gamma(u, v) = u - M_C^{-1}(f_0 + f_1 v + f_2 v^2)`, :math:`f_0 = 5
 [5, 25]`, :math:`U = [-3, 3]`. The known part is :math:`g(x, u) = (d + (v_f - v_l) T_0, v_f,
 v_l)`, the unknown part :math:`\\gamma(u, v_f) T_0`, increasing in :math:`u` and decreasing
 in :math:`v_f`. Specification: the assume-guarantee contract (39) with bounds at the first
-and last interior partition points :math:`\\alpha^j_1, \\alpha^j_{K_j}`.
+and last interior partition points :math:`\\alpha^j_1, \\alpha^j_{K_j}`. ddma reads (39)
+step by step (decided with Anas, 16 Dec 2026; strong satisfaction of
+``saoud2018composition``, Def. 5): at every step :math:`k`, if :math:`v_l` was in its bounds
+at all steps before :math:`k`, then :math:`v_f` and :math:`d` are in theirs at all steps up to
+:math:`k`. The safety controller of Sec. V-B keeps a controlled invariant and so meets this
+reading; the printed "for ever => for ever" form follows from it (R-0080, new, reviewed).
 Reproduction: ``reproductions/tac_acc.py``.
 """
 

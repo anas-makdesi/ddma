@@ -73,6 +73,16 @@ from .constants import (
     register_constant_scope,
     split_box,
 )
+from .contracts import (
+    Contract,
+    ContractCheck,
+    ContractReport,
+    ContractsKept,
+    check_compatibility,
+    check_component,
+    check_contracts,
+    falsify_contracts,
+)
 from .costs import CostProblem, CostResult, FiniteCosts, optimal_stopping, value_iteration
 from .data import TransitionData, as_transition_arrays
 from .descriptor import LinearDescriptorSystem, consistent_subspace
@@ -367,6 +377,14 @@ __all__ = [
     "HeldInput",
     "PiecewiseSystem",
     "interconnect",
+    "Contract",
+    "ContractCheck",
+    "ContractReport",
+    "ContractsKept",
+    "check_compatibility",
+    "check_component",
+    "check_contracts",
+    "falsify_contracts",
     "product",
     "NoRecord",
     "RecordSummary",

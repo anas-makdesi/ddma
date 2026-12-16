@@ -119,10 +119,80 @@ interconnection relation is transformed suitably (Sec. 4.4; Ch. 8 and 11 touch o
 and proves one composition result, Prop. 6.3 ($S_a \times_I S_b \preceq_S S_b$ when the
 outputs agree on $\pi_X(I)$). For coupled components the known results need extra
 conditions, for example dissipativity-type inequalities (`zamani2018compositional`,
-Thm. 4.2) or assume-guarantee contracts (Saoud, Girard and Fribourg 2021,
-`saoud2021contract`). Such results will come one relation kind at a time, each with its
-source, as a rule that combines component records into a network record. Until then, a
-method that abstracts a network component by component keeps its own guarantee.
+Thm. 4.2) or assume-guarantee contracts (next section). Rules for other relation kinds will come one
+at a time, each with its source, as a rule that combines component records into a network
+record. Until then, a method that abstracts a network component by component keeps its own
+guarantee.
+
+## Contracts between components
+
+A **contract** $C_i = (A_i, G_i)$ of component $i$ says what it assumes about what it
+receives at each step, $r_i(k) = (u_i(k), w_i(k)) \in A_i$, and what it guarantees about the
+signal the couplings read from it, $z_i(k) \in G_i$ (its output, or its state when the
+network reads states). ddma reads a contract **step by step** (decided with Anas, 16 Dec
+2026): for every run and every $K$, if $r_i(k) \in A_i$ for all $k < K$, then $z_i(k) \in G_i$
+for all $k \le K$; in particular $z_i(0) \in G_i$. This is the strong satisfaction of
+Saoud, Girard and Fribourg 2018 (`saoud2018composition`, Def. 5).
+
+**Why step by step.** The TAC 2024 cruise-control specification (39) is printed as "if the
+leader's speed stays in its bounds at every step, the follower stays in its bounds at every
+step". That reading follows from the step-by-step one, and the two agree when every run of
+the component can be continued while its inputs stay inside the assumption. They differ
+when a part can block, for example a controller defined only on its winning domain. Take two
+zones that each promise to stay in $[-1, 1]$ if the other does: under the "for ever"
+reading both may jump out together and each still keeps its promise on paper, because the
+other has already broken its assumption. The step-by-step reading rules this out (new,
+reviewed, R-0080, with the counterexample). The safety controllers ddma builds give the
+step-by-step reading, so (39) is satisfied in this stronger sense.
+
+**Composition rule** ([R-0079](../theory/R-0079.md), published: `saoud2018composition`,
+Thm. 1, Thm. 2; general couplings, nesting and the checks are [elementary]). In discrete
+time, with Moore components and static couplings $r_i = c_i(z, e)$, if every component
+satisfies its contract and
+
+$$\forall z \in G_1 \times \dots \times G_N,\ \forall e \in E:\quad c_i(z, e) \in A_i \text{ for every } i,$$
+
+then every run whose external signals stay in $E$ keeps every $z_i$ in $G_i$, and the network
+satisfies the contract $(E, G_1 \times \dots \times G_N)$ itself, so networks nest.
+
+```python
+from ddma.core import Box, Contract, LinearCoupling, LinearSystem, interconnect
+
+def zone(a, c):  # x+ = a x + c x_other + 0.1 w, local controller inside a
+    return LinearSystem([[a]], [[0.0]], input_space=Box([0], [0]), state_space=Box([-2], [2]),
+                        E=[[c, 0.1]], disturbance=Box([-1, -0.4], [1, 0.4]),
+                        initial=Box([-1], [1]))
+
+received = Box([-1, -0.4], [1, 0.4])          # other zone in [-1, 1], weather in [-0.4, 0.4]
+net = interconnect(
+    [zone(0.7, -0.25), zone(0.5, 0.05)], names=["zone1", "zone2"], reads="state",
+    disturbance_coupling=LinearCoupling(F_y=[[0, 1], [0, 0], [1, 0], [0, 0]],
+                                        F_v=[[0, 0], [1, 0], [0, 0], [0, 1]]),
+    disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
+    contracts={"zone1": Contract(Box([-1], [1]), disturbances=received),
+               "zone2": Contract(Box([-1], [1]), disturbances=received)},
+)
+report = net.check_contracts()
+report.proven            # True: both zones stay in [-1, 1] for ever
+report.guarantee         # claim ContractsKept, published (R-0079)
+```
+
+What is checked, and how:
+
+| check | exact (proven) | otherwise |
+|---|---|---|
+| compatibility (the condition above) | `LinearCoupling` with boxes: interval arithmetic | any other coupling: samples, corners included (finds violations, proves nothing) |
+| a component satisfies its contract | an invariant box $I$ (`Contract.invariant`; $G$ itself when the network reads states) with $X_0 \subseteq I$, $H(I) \subseteq G$ and one step from $I$ under $A$ inside $I$, through the component's `successor_box` with its disturbance set replaced by the assumed one | no `successor_box` or no invariant: samples |
+
+The report carries a guarantee only when every check is proven. `falsify_contracts`
+simulates the network with external signals in $E$ and returns the first violation, a test
+of the conclusion. Floating-point rounding is not directed, as in ddma's other box
+computations.
+
+Not covered: continuous time (the circular argument needs extra conditions, Saoud, Girard
+and Fribourg 2021, `saoud2021assume`; refused), contracts on whole signals (time windows,
+temporal logic), probabilistic contracts (wave 6), and synthesis of controllers that enforce
+a contract on a network (the method of `saoud2021contract`, not built).
 
 ## Where the rest goes (room left, not built)
 
@@ -132,7 +202,7 @@ method that abstracts a network component by component keeps its own guarantee.
 | discrete-time step semantics of a hybrid automaton (jump then flow, or flow then jump) | a semantics choice on that record, to be agreed with Anas before code | |
 | dwell-time switching (mode and time since the last switch in the state) | the hybrid record above with a counter; today inside `ddma.methods.switched_symbolic` | `girard2010approximately`, Thm. 4.2 |
 | timed automata | the hybrid record with clocks as continuous coordinates of slope 1 and box guards | Alur and Dill 1994 (`alur1994theory`) |
-| assume-guarantee contracts between components (requirement 10) | `Network.contracts`, reserved: stored, never checked yet | `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
+| assume-guarantee contracts on whole signals, in continuous time, probabilistic; contract-based controller synthesis | discrete-time invariance contracts are built (section above); the rest is room left in `ddma.core.contracts` | `saoud2021assume`; `saoud2021contract`; Benveniste et al. 2018 (`benveniste2018contracts`) |
 | controllers that see only noisy outputs (requirement 1) | a coupling that adds an external disturbance to an output (the couplings read $y$ and $w_e$), or a static measurement component; the serial composition $Q \circ S$ of a quantiser or measurement map with a system | `reissig2017feedback`, Def. III.2 and the measurement map after it |
 | coordinate frames per component (cones study) | each component keeps its own frame in its builder's `Scope`; the product of frames is the frame of the network | ddma-private R-0050 (new, reviewed) |
 | families of abstractions, symmetries (requirements 9, 11) | unaffected: a family is a tuple of records, a symmetry is a change of coordinates of one component | |

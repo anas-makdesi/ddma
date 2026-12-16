@@ -42,8 +42,10 @@ that a coupling value lies in the component's input set (Tabuada's transitions r
 What the composed record does **not** claim: that relations between the components and
 their abstractions carry over to the network. That needs a result per relation kind (for
 coupled components: dissipativity-type conditions, Zamani and Arcak 2018, Thm. 4.2;
-assume-guarantee contracts, Saoud, Girard and Fribourg 2021). ``contracts`` is a reserved
-slot for such per-component contracts; ddma stores it and checks nothing yet.
+assume-guarantee contracts, Saoud, Girard and Fribourg 2021). ``contracts`` holds one
+step-by-step invariance contract per component (:class:`~ddma.core.Contract`, discrete
+time); :meth:`Network.check_contracts` checks them and their compatibility with the wiring
+(:mod:`ddma.core.contracts`, R-0079).
 
 Uncertainty: the external disturbance keeps the components' laws when every component with
 a disturbance has one (sampled independently, a modelling choice of ddma), else only the
@@ -131,7 +133,9 @@ class Network:
 
     Build one with :func:`interconnect`. Attributes: ``components`` and ``names``;
     ``input_coupling`` :math:`\\alpha` and ``disturbance_coupling`` :math:`\\beta`;
-    ``reads`` (``"output"`` or ``"state"``); ``contracts`` (reserved, stored only);
+    ``reads`` (``"output"`` or ``"state"``); ``contracts`` (one
+    :class:`~ddma.core.Contract` or None per component, in component order; see
+    :meth:`check_contracts`);
     ``system``, the composed :class:`~ddma.core.DiscreteTimeSystem` or
     :class:`~ddma.core.ContinuousTimeSystem` on the product of the component state sets,
     which every method that takes a system can read.
@@ -160,6 +164,13 @@ class Network:
         external input ``v`` and disturbance ``d`` (rows; one pair per component)."""
         return _inputs(self, np.atleast_2d(np.asarray(x, dtype=float)), v, d)
 
+    def check_contracts(self, contracts=None, **kwargs):
+        """Check the components' contracts and their compatibility with the couplings
+        (:func:`ddma.core.check_contracts`; keyword arguments are passed on)."""
+        from .contracts import check_contracts
+
+        return check_contracts(self, contracts, **kwargs)
+
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
 
@@ -173,7 +184,9 @@ class Network:
             "input_coupling": d(self.input_coupling),
             "disturbance_coupling": d(self.disturbance_coupling),
             "reads": self.reads,
-            "contracts": None if self.contracts is None else "given (not checked)",
+            "contracts": None
+            if self.contracts is None
+            else [None if c is None else c.to_dict() for c in self.contracts],
             "system": self.system.to_dict(),
         }
 
@@ -289,7 +302,9 @@ def interconnect(
         Tabuada 2009, Def. 1.6, with output set the product of the component output sets;
         initial set = the product of the components' initial sets when all are given as
         sets, else the state set).
-    contracts : reserved (per-component assume-guarantee contracts); stored, not checked.
+    contracts : one :class:`~ddma.core.Contract` (or None) per component, as a sequence or a
+        dict by name; stored in component order and checked by
+        :meth:`Network.check_contracts`.
     """
     comps = tuple(components)
     if not comps:
@@ -422,6 +437,11 @@ def interconnect(
         system = DiscreteTimeSystem(dynamics=dynamics, **common)
     else:
         system = ContinuousTimeSystem(vector_field=dynamics, **common)
+    if contracts is not None:
+        from .contracts import _contracts_of
+
+        probe = Network(comps, names, alpha, beta, reads, system, None, sizes)
+        contracts = _contracts_of(probe, contracts)
     net = Network(
         components=comps,
         names=names,
