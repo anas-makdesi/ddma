@@ -229,7 +229,8 @@ def _contracts_of(net, contracts) -> tuple:
     if contracts is None:
         raise ValueError("no contracts given (pass contracts= or set them on the network)")
     if isinstance(contracts, dict):
-        unknown = set(map(str, contracts)) - set(net.names)
+        contracts = {str(k): v for k, v in contracts.items()}
+        unknown = set(contracts) - set(net.names)
         if unknown:
             raise ValueError(f"contracts for unknown components {sorted(unknown)}")
         out = tuple(contracts.get(nm) for nm in net.names)
@@ -252,7 +253,7 @@ def _require_dt(net) -> None:
 
 
 def _own_inputs(comp) -> Box:
-    return _box(comp.input_space, "the component's input set")
+    return _support_box(comp.input_space, "the component's input set")
 
 
 def _own_disturbances(comp):
@@ -453,6 +454,17 @@ def _linear_output(comp) -> bool:
     return om is None or om is identity_output or type(om).__name__ == "_LinearOutput"
 
 
+def _network_initial_parts(net) -> tuple:
+    """Per component, a box containing its part of the network's initial set."""
+    init = net.system.initial
+    fs = getattr(init, "factors", None)
+    if fs is not None and len(fs) == len(net.components):
+        return tuple(_support_box(f, "the network's initial set") for f in fs)
+    B = _support_box(net.system.state_space if init is None else init, "the initial set")
+    ends = np.cumsum([0] + [int(c.n_x) for c in net.components])
+    return tuple(Box(B.lo[a:b], B.hi[a:b]) for a, b in zip(ends[:-1], ends[1:]))
+
+
 def _initial_box(comp, given):
     if given is not None:
         return _box(given, "initial")
@@ -606,7 +618,6 @@ def check_contracts(
     *,
     inputs=None,
     disturbances=None,
-    initial=None,
     samples: int = 2000,
     seed: int = 0,
 ) -> ContractReport:
@@ -615,17 +626,19 @@ def check_contracts(
     ``contracts``: one :class:`Contract` per component (sequence, or dict by name; None for a
     component without one, which then guarantees nothing); default ``net.contracts``.
     ``inputs``, ``disturbances``: the external assumption :math:`E` (boxes; default the
-    network's external sets). ``initial``: dict name -> initial box (default the components'
-    own). When every check is proven the report carries a :class:`~ddma.core.Guarantee`
+    network's external sets). Each component is checked from its part of the network's
+    initial set (the factor of a product, else the matching coordinates of its box hull; the
+    whole state set when none is given), since the network's runs start there. When every
+    check is proven the report carries a :class:`~ddma.core.Guarantee`
     with claim :class:`ContractsKept` (R-0079, published).
     """
     _require_dt(net)
     cs = _contracts_of(net, contracts)
     comp_checks = []
-    for comp, c, nm in zip(net.components, cs, net.names):
+    inits = _network_initial_parts(net)
+    for comp, c, nm, init in zip(net.components, cs, net.names, inits):
         if c is None:
             continue
-        init = None if initial is None else initial.get(nm)
         comp_checks.append(
             check_component(
                 comp, c, reads=net.reads, initial=init, name=nm, samples=samples, seed=seed
@@ -693,8 +706,8 @@ def falsify_contracts(
         s["n_d"],
         "disturbances",
     )
-    init = net.system.initial if net.system.initial is not None else net.system.state_space
-    X0 = _as_box(init, "the network's initial set")
+    parts = _network_initial_parts(net)
+    X0 = Box(np.concatenate([p.lo for p in parts]), np.concatenate([p.hi for p in parts]))
     x = _sample_box(X0, rng, runs)
     ends = np.cumsum([0] + list(_signal_dims(net)))
     from .interconnection import _signals

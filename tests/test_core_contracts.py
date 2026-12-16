@@ -165,3 +165,67 @@ def test_guide_example_runs():
     ns: dict = {}
     exec(block, ns)
     assert ns["report"].proven and ns["report"].guarantee.status == "published"
+
+
+def test_network_initial_set_is_used():
+    # z2 has no initial set: the network starts anywhere in the state set, so z1's own
+    # initial box is not where the network's runs start
+    net = interconnect(
+        [
+            zone(0.7, -0.25),
+            LinearSystem(
+                [[0.5]],
+                [[0.0]],
+                input_space=Box([0], [0]),
+                state_space=Box([-3], [3]),
+                E=[[0.05, 0.1]],
+                disturbance=RECEIVED,
+            ),
+        ],
+        names=["z1", "z2"],
+        reads="state",
+        disturbance_coupling=SWAP,
+        disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
+        contracts={"z1": Contract(Box([-1], [1]), disturbances=RECEIVED)},
+    )
+    r = net.check_contracts()
+    assert not r.holds  # z2 promises nothing, so z1's assumption on it fails
+    narrowed = interconnect(
+        [zone(0.7, -0.25), zone(0.5, 0.05)],
+        names=["z1", "z2"],
+        reads="state",
+        disturbance_coupling=SWAP,
+        disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
+        initial=Box([-2, -1], [2, 1]),
+        contracts={nm: Contract(Box([-1], [1]), disturbances=RECEIVED) for nm in ("z1", "z2")},
+    )
+    bad = narrowed.check_contracts()
+    assert not bad.holds and any("initial set" in f for f in bad.failures())
+
+
+def test_integer_dict_keys():
+    c = Contract(Box([-1], [1]), disturbances=RECEIVED)
+    net = interconnect([zone(0.7, -0.25), zone(0.5, 0.05)], contracts={0: c})
+    assert net.contracts == (c, None)
+
+
+def test_networks_nest():
+    inner = network()
+    other = LinearSystem(
+        [[0.5]],
+        [[0.0]],
+        input_space=Box([0], [0]),
+        state_space=Box([-3], [3]),
+        E=[[0.1]],
+        disturbance=Box([-1], [1]),
+        initial=Box([-1], [1]),
+    )
+    outer = interconnect(
+        [inner.system, other],
+        names=["inner", "other"],
+        reads="state",
+        contracts={"inner": Contract(Box([-1, -1], [1, 1]))},
+    )
+    r = outer.check_contracts()
+    # the inner network has no successor box: sampled, so it holds but is not proven
+    assert r.holds and not r.proven
