@@ -489,6 +489,9 @@ class Guarantee:
       continuous-time system; None: not stated on the guarantee (an
       :class:`~ddma.core.Abstraction` then reports the scope of its concrete system,
       :attr:`~ddma.core.Abstraction.time_scope`). Sampling link, core change 5.
+    - ``data``: the data this step rests on and how it responds to more data (a
+      :class:`~ddma.core.DataBasis`, CR-11), or None when the step rests on no recorded
+      data; :func:`~ddma.core.after_update` reads it.
 
     Assumptions and guarantees shared along a chain are counted once (by identity) by
     :meth:`all_assumptions` and :meth:`overall_confidence`.
@@ -504,6 +507,7 @@ class Guarantee:
     results: tuple = ()
     time_scope: Any = None
     constant_scope: Any = None
+    data: Any = None
 
     def __post_init__(self):
         object.__setattr__(self, "results", _results(self.results))
@@ -578,6 +582,7 @@ class Guarantee:
                 if self.constant_scope is None
                 else {"constant_scope": self.constant_scope.to_dict()}
             ),
+            **({} if self.data is None else {"data": self.data.to_dict()}),
         }
 
     def describe(self) -> str:
@@ -590,4 +595,6 @@ class Guarantee:
         when = "" if self.time_scope is None else f" {self.time_scope.describe()}"
         if self.constant_scope is not None:
             when += f" {self.constant_scope.describe()}"
+        if self.data is not None:
+            when += f" {self.data.describe()}"
         return f"{self.claim.kind} ({conf}; {self.status}; {src}{ids}){when}"

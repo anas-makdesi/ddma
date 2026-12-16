@@ -164,6 +164,12 @@ class SignMatrixComponent:
             lower = -max_min_affine(
                 -s_lo.reshape(-1, self.n_patterns), -a, lo2, hi2, -lower.ravel()
             ).reshape(shape)
+            if self.upper is not None:
+                # the earlier bounds stay valid on more data; a re-solved LP is exact only
+                # up to the solver's accuracy and falls back to the box bound on failure,
+                # so keep the tighter of the two (more data never loosen the model, CR-11)
+                upper = np.minimum(upper, self.upper)
+                lower = np.maximum(lower, self.lower)
         self.lower, self.upper = lower, upper
 
 
@@ -467,6 +473,10 @@ class GrowthComponent:
             upper = max_min_affine(ou, su, lo_c, hi_c, upper.ravel()).reshape(cshape)
             lower = -max_min_affine(-ol, -sl_, lo_c, hi_c, -lower.ravel()).reshape(cshape)
         sl = tuple(slice(first[j], last[j] + 1) for j in range(n))
+        if self.final == "lp":
+            # as in SignMatrixComponent._finalize: never looser than the earlier bounds
+            upper = np.minimum(upper, self.upper[sl])
+            lower = np.maximum(lower, self.lower[sl])
         if self.local is not None:
             upper = np.minimum(upper, self.loc_upper[sl])
             lower = np.maximum(lower, self.loc_lower[sl])
