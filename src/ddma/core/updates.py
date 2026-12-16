@@ -9,7 +9,8 @@ its kind respond to more data, a name in an open registry (:func:`data_responses
   old model still holds with the new one (it may only improve). The worst-case models
   from given bounds are of this kind: their bounds on a cell are a minimum (upper) and a
   maximum (lower) over the data points (``makdesi2024online``, eqs. (7)-(10); TAC 2024,
-  Thm. 1), and a model that gives smaller successor boxes keeps every controlled invariant
+  Prop. 3: the map of the union of two data sets is the intersection of their maps), and a
+  model that gives smaller successor boxes keeps every controlled invariant
   set of the larger one [elementary].
 - ``"changes"``: the result must be recomputed when its data change. Bounds or confidence
   levels estimated from the data are of this kind: more data can enlarge an estimated
@@ -53,6 +54,7 @@ __all__ = [
     "data_responses",
     "register_data_response",
     "row_fingerprints",
+    "fingerprint_rows",
     "data_basis",
     "with_data",
     "after_update",
@@ -73,12 +75,19 @@ class DataResponse:
       (the model only shrinks).
     - ``statement``: what the response means, in words.
     - ``sources``: where ``keeps`` is proven (needed when ``keeps`` is True).
+    - ``with_estimated``: True when the sources also prove that old results survive while
+      assumptions estimated from the data are re-estimated on the new data (for example
+      bounds that grow with the data, together with a rule that grows the winning set
+      under them). No registered response does yet: this is the room left for that
+      research question (Anas, 2026-12-16). With False, a chain that rests on an
+      estimated assumption is recomputed after new data.
     """
 
     name: str
     keeps: bool
     statement: str
     sources: tuple = ()
+    with_estimated: bool = False
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""
@@ -87,6 +96,7 @@ class DataResponse:
             "keeps": self.keeps,
             "statement": self.statement,
             "sources": [s.to_dict() for s in self.sources],
+            "with_estimated": self.with_estimated,
         }
 
 
@@ -104,6 +114,8 @@ def register_data_response(response: DataResponse, *, replace_existing: bool = F
         raise ValueError(f"data response {response.name!r} is already registered")
     if response.keeps and not response.sources:
         raise ValueError("a response that keeps old results needs a source")
+    if response.with_estimated and not response.keeps:
+        raise ValueError("with_estimated needs a response that keeps old results")
     _RESPONSES[response.name] = response
     return response
 
@@ -122,7 +134,7 @@ register_data_response(
         "and can only improve",
         (
             Citation("makdesi2024online", "Sec. 3.1, eqs. (7)-(10), Alg. 1"),
-            Citation("makdesi2024datadriven", "Thm. 1"),
+            Citation("makdesi2024datadriven", "Prop. 3"),
         ),
     )
 )
@@ -137,10 +149,14 @@ register_data_response(
 )
 
 
-def _rows(data: TransitionData):
-    parts = [data.states, data.inputs, data.successors, data.outputs, data.successor_outputs]
-    parts = [np.ascontiguousarray(p, dtype=float) for p in parts if p is not None]
-    return np.hstack(parts) if parts else np.zeros((len(data), 0))
+def _rows(data: TransitionData) -> np.ndarray:
+    """The columns that make a transition: state, input, successor when the data have
+    states, else input, output and successor output (output-only data)."""
+    if data.states is not None:
+        parts = [data.states, data.inputs, data.successors]
+    else:
+        parts = [data.inputs, data.outputs, data.successor_outputs]
+    return np.hstack([np.ascontiguousarray(p, dtype=float) for p in parts])
 
 
 _MIX1 = np.uint64(0xBF58476D1CE4E5B9)
@@ -157,17 +173,11 @@ def _splitmix(h: np.ndarray) -> np.ndarray:
     return h ^ (h >> np.uint64(31))
 
 
-def row_fingerprints(data: TransitionData) -> np.ndarray:
-    """One 64-bit fingerprint per transition: a hash of the row's values (state, input,
-    successor and the outputs when present), computed column by column with the SplitMix64
-    mixer. Equal transitions get equal fingerprints (0.0 and -0.0 count as equal); the
-    run, step and batch indices are not part of a row. Different rows share a fingerprint
-    with probability about :math:`2^{-64}` per pair: enough for bookkeeping, not a
-    cryptographic check."""
-    if not isinstance(data, TransitionData):
-        raise TypeError("row_fingerprints takes a TransitionData")
-    rows = _rows(data) + 0.0  # -0.0 -> 0.0
-    bits = np.ascontiguousarray(rows, dtype=np.float64).view(np.uint64)
+def fingerprint_rows(rows) -> np.ndarray:
+    """One 64-bit fingerprint per row of a 2-D array of numbers (see
+    :func:`row_fingerprints`)."""
+    rows = np.atleast_2d(np.asarray(rows, dtype=np.float64)) + 0.0  # -0.0 -> 0.0
+    bits = np.ascontiguousarray(rows).view(np.uint64)
     with np.errstate(over="ignore"):
         h = np.full(bits.shape[0], np.uint64(bits.shape[1]) * _GOLDEN, dtype=np.uint64)
         for j in range(bits.shape[1]):
@@ -175,24 +185,24 @@ def row_fingerprints(data: TransitionData) -> np.ndarray:
     return h
 
 
-def _contains(big: np.ndarray, small: np.ndarray) -> bool:
-    """Whether the multiset ``small`` is contained in the multiset ``big``."""
-    if small.size > big.size:
-        return False
-    vs, cs = np.unique(small, return_counts=True)
-    vb, cb = np.unique(big, return_counts=True)
-    pos = np.searchsorted(vb, vs)
-    ok = pos < vb.size
-    if not np.all(ok):
-        return False
-    return bool(np.all(vb[pos] == vs) and np.all(cb[pos] >= cs))
+def row_fingerprints(data: TransitionData) -> np.ndarray:
+    """One 64-bit fingerprint per transition: a hash of state, input and successor (of
+    input, output and successor output for output-only data), computed column by column
+    with the SplitMix64 mixer. Measured outputs of state data, and the run, step and batch
+    indices, are not part of a transition. Equal transitions get equal fingerprints (0.0
+    and -0.0 count as equal). Different transitions share a fingerprint with probability
+    about :math:`2^{-64}` per pair: enough for bookkeeping, not a cryptographic check."""
+    if not isinstance(data, TransitionData):
+        raise TypeError("row_fingerprints takes a TransitionData")
+    return fingerprint_rows(_rows(data))
 
 
 @dataclass(frozen=True, eq=False)
 class DataBasis:
     """The data a result rests on, and how it responds to more data.
 
-    - ``fingerprints``: one per transition used (:func:`row_fingerprints`), a multiset.
+    - ``fingerprints``: the transitions used (:func:`row_fingerprints`), kept as a set:
+      learning a transition twice teaches a model nothing new.
     - ``response``: a key of :func:`data_responses`.
     - ``batches``: the update batches of the data used (empty when not recorded).
     - ``scheme``: how the data were drawn (the sampling scheme's name).
@@ -206,7 +216,7 @@ class DataBasis:
     note: str = ""
 
     def __post_init__(self):
-        fp = np.asarray(self.fingerprints, dtype=np.uint64).ravel().copy()
+        fp = np.unique(np.asarray(self.fingerprints, dtype=np.uint64).ravel())
         fp.flags.writeable = False
         object.__setattr__(self, "fingerprints", fp)
         if self.response not in _RESPONSES:
@@ -217,7 +227,7 @@ class DataBasis:
 
     @property
     def n(self) -> int:
-        """The number of transitions."""
+        """The number of distinct transitions."""
         return int(self.fingerprints.size)
 
     @property
@@ -226,13 +236,12 @@ class DataBasis:
         return _RESPONSES[self.response]
 
     def covered_by(self, data: TransitionData) -> bool:
-        """Whether every transition of this basis is in ``data`` (as a multiset)."""
-        return _contains(row_fingerprints(data), self.fingerprints)
+        """Whether every transition of this basis is in ``data``."""
+        return bool(np.all(np.isin(self.fingerprints, row_fingerprints(data))))
 
     def same_as(self, data: TransitionData) -> bool:
-        """Whether ``data`` holds exactly these transitions (as a multiset)."""
-        fp = row_fingerprints(data)
-        return fp.size == self.n and _contains(fp, self.fingerprints)
+        """Whether ``data`` holds exactly these transitions (repeats ignored)."""
+        return np.array_equal(np.unique(row_fingerprints(data)), self.fingerprints)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity): the count, not the fingerprints."""
@@ -270,12 +279,12 @@ def with_data(guarantee: Guarantee, basis: DataBasis) -> Guarantee:
 class UpdateVerdict:
     """What new data do to a result.
 
-    - ``state``: ``"unchanged"`` (the data the result rests on are exactly the new data),
+    - ``state``: ``"unchanged"`` (the result rests on exactly the new data, or on no data),
       ``"holds"`` (more data, and the result is kept: it may improve when recomputed) or
       ``"to_recompute"``.
     - ``reasons``: one line per guarantee of the chain that decided the state.
-    - ``added``: transitions in the new data beyond those of the result (largest over the
-      chain), None when no guarantee of the chain rests on data.
+    - ``added``: distinct transitions in the new data beyond those of the result (largest
+      over the chain), None when no guarantee of the chain records its data.
     """
 
     state: str
@@ -298,40 +307,56 @@ def _worst(a: str, b: str) -> str:
 
 def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
     """Whether the result of ``guarantee`` survives the data set ``data`` (the old data
-    and what arrived since).
+    and what arrived since). Rule decided with Anas, 2026-12-16 ("keep and grow where
+    proven").
 
     For each guarantee of the chain that records a :class:`DataBasis`:
 
-    - its data must all be in ``data``, else ``"to_recompute"`` (data removed or changed);
+    - its transitions must all be in ``data``, else ``"to_recompute"`` (data removed or
+      changed);
     - if ``data`` holds no other transitions, ``"unchanged"``;
-    - otherwise ``"holds"`` when its response keeps old results and no assumption of the
-      chain was estimated (``origin`` other than ``"given"``), else ``"to_recompute"``.
+    - otherwise ``"holds"`` when its response keeps old results, the chain's confidence is
+      1 (no step holds only with a probability over the draw of the data) and no
+      assumption of the chain was estimated (``origin`` other than ``"given"``; a response
+      with ``with_estimated`` lifts this last condition), else ``"to_recompute"``.
 
-    The verdict is the worst over the chain. A chain without any data basis is
-    ``"unchanged"`` (it does not rest on recorded data).
+    The verdict is the worst over the chain. A chain in which no guarantee records its
+    data is ``"unchanged"`` when it is deterministic and rests on no estimated assumption
+    (a model-based result), and ``"to_recompute"`` otherwise (it rests on data ddma cannot
+    check). Bounds that were estimated from data but recorded as given are read as given:
+    record them as estimated (:func:`~ddma.core.estimated_bounds_assumptions`).
     """
     if not isinstance(guarantee, Guarantee):
         raise TypeError("after_update takes a Guarantee")
     if not isinstance(data, TransitionData):
         raise TypeError("data must be a TransitionData")
-    fp = row_fingerprints(data)
+    fp = np.unique(row_fingerprints(data))
     estimated = [a.name for a in guarantee.all_assumptions() if a.origin != "given"]
+    conf = guarantee.overall_confidence()
+    random = conf is None or conf < 1.0
     state, reasons, added = "unchanged", [], None
     for g in guarantee.chain():
         b = g.data
         if b is None:
             continue
-        if not _contains(fp, b.fingerprints):
+        rec = b.response_record
+        if not np.all(np.isin(b.fingerprints, fp)):
             s, why = "to_recompute", "some of its transitions are not in the new data"
         elif fp.size == b.n:
             s, why = "unchanged", "same transitions"
-        elif not b.response_record.keeps:
+        elif not rec.keeps:
             s, why = "to_recompute", f"response {b.response!r}: recompute on new data"
-        elif estimated:
+        elif estimated and not rec.with_estimated:
             s = "to_recompute"
             why = (
                 "more data only shrink the model, but the chain rests on assumptions "
                 f"estimated from data ({', '.join(estimated)}): new data may refute them"
+            )
+        elif random:
+            s = "to_recompute"
+            why = (
+                "the chain holds only with a confidence over one draw of the data; "
+                "recompute on new independent draws"
             )
         else:
             s, why = "holds", "more data only shrink the model; the old result still holds"
@@ -339,6 +364,14 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
         added = n_new if added is None else max(added, n_new)
         reasons.append(f"{g.claim.kind} {b.describe()}: {why}")
         state = _worst(state, s)
+    if added is None and (estimated or random):
+        return UpdateVerdict(
+            "to_recompute",
+            (
+                "no guarantee of the chain records its data, and the chain rests on estimated "
+                "assumptions or a confidence level: recompute",
+            ),  # fmt: skip
+        )
     return UpdateVerdict(state, tuple(reasons), added)
 
 
@@ -388,16 +421,14 @@ def update_safety(
     2. The abstraction recomputes the transitions of the state cells whose model changed
        (all of them after an update everywhere).
     3. The verdict of :func:`after_update` on ``guarantee`` (default: the old controller's
-       guarantee with the model's data basis, see below) decides the controller step:
-       kept, the old winning set is passed as known winning (it stays controlled invariant
-       and the new maximal set contains it); otherwise the safety controller is recomputed
-       from scratch.
+       guarantee) decides the controller step: kept, the old winning set is passed as
+       known winning (it stays controlled invariant and the new maximal set contains it;
+       :func:`ddma.safety` checks this once and the step falls back to a recomputation if
+       the check fails); otherwise the safety controller is recomputed from scratch.
 
-    The default guarantee is the old controller's. Its chain holds the model's
-    :class:`DataBasis` when the model records one (:attr:`ddma.BoundedDerivativeModel.data_basis`);
-    otherwise ``data`` is attached with response ``"tightens"``. Either way a chain that rests
-    on assumptions estimated from data is recomputed (:func:`after_update`). Returns an
-    :class:`UpdateResult`.
+    A chain in which no guarantee records its data is recomputed: only a model that
+    records its data (:attr:`ddma.BoundedDerivativeModel.data_basis`) says that more data
+    only shrink it. Returns an :class:`UpdateResult`.
     """
     from ..synthesis.controllers import safety
 
@@ -406,8 +437,6 @@ def update_safety(
     model = abstraction.sim_map
     if guarantee is None:
         guarantee = controller.guarantee
-        if all(g.data is None for g in guarantee.chain()):
-            guarantee = with_data(guarantee, data_basis(data, "tightens"))
     X, U, Xn = new.states, new.inputs, new.successors
     if X is None:
         raise ValueError("the update step needs exact states")
@@ -425,13 +454,27 @@ def update_safety(
     else:
         recomputed = np.zeros(abstraction.n_states, dtype=bool)
     whole = data.extend(new) if len(new) else data
-    verdict = after_update(guarantee, whole)
-    old = np.asarray(controller.domain, dtype=bool)
-    if verdict.keeps and old.any():
-        ctrl = safety(abstraction, safe, known_winning=old)
-        kept = True
+    if len(new) and all(g.data is None for g in guarantee.chain()):
+        verdict = UpdateVerdict(
+            "to_recompute",
+            (
+                "no guarantee of the chain records its data: ddma cannot tell whether more "
+                "data only shrink the model",
+            ),  # fmt: skip
+        )
     else:
+        verdict = after_update(guarantee, whole)
+    old = np.asarray(controller.domain, dtype=bool)
+    ctrl, kept = None, False
+    if verdict.keeps and old.any():
+        try:
+            ctrl, kept = safety(abstraction, safe, known_winning=old), True
+        except ValueError as err:  # old set not invariant for the new model: recompute
+            verdict = UpdateVerdict(
+                "to_recompute", verdict.reasons + (f"old winning set refused: {err}",),
+                verdict.added,
+            )  # fmt: skip
+    if ctrl is None:
         ctrl = safety(abstraction, safe)
-        kept = False
     grown = int(ctrl.domain.sum()) - int(old.sum())
     return UpdateResult(ctrl, verdict, recomputed, kept, grown, whole)

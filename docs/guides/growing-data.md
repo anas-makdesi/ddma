@@ -12,7 +12,7 @@ data. Two responses are registered (an open registry, `register_data_response`):
 
 | Response | Meaning | Example |
 |---|---|---|
-| **tightens** | more transitions can only shrink the model, so a result proven with the old model still holds with the new one, and can only improve | the worst-case models from given bounds: their bounds on a cell are a minimum (upper bound) and a maximum (lower bound) over the data points (Makdesi, Girard and Fribourg 2024, ADHS, eqs. (7)-(10); TAC 2024, Thm. 1) |
+| **tightens** | more transitions can only shrink the model, so a result proven with the old model still holds with the new one, and can only improve | the worst-case models from given bounds: their bounds on a cell are a minimum (upper bound) and a maximum (lower bound) over the data points (Makdesi, Girard and Fribourg 2024, ADHS, eqs. (7)-(10); TAC 2024, Prop. 3: the map of the union of two data sets is the intersection of their maps) |
 | **changes** | the result must be recomputed once its data change | bounds or confidence levels estimated from the data (TAC 2024, Sec. IV) |
 
 Why the first row keeps old results: if every successor box of the new model lies in the
@@ -21,22 +21,37 @@ model is still kept inside under the new one [elementary]. So the old safe set s
 and the new largest safe set contains it; Algorithm 1 of the ADHS 2024 paper uses this to
 add cells only.
 
-Why the second row does not: for instance, on $y = \sin(3z)$ with noise in
-$[-0.05, 0.05]$, the disturbance bound estimated by the TAC method is 0.46 with 200 data
-points and 0.60 with 4,000. The bound grew, so the model grew, and a safe set certified with
-the smaller model is not covered by the larger one. A confidence level $1 - \beta$ is also a
-statement about one draw of independent data; data recorded along the closed loop, where
-each input depends on earlier data, are not independent draws.
+For the variants whose cell bounds come from a linear program (`lin_growth`, `lin_mono`)
+the LP is solved again after an update; its value is exact only up to the solver's accuracy,
+so ddma keeps the tighter of the old and the new bound (before CR-11 a re-solved bound could
+come out looser, finding F-146).
+
+Why the second row does not: an estimated bound is not a function of the data that only
+shrinks. For instance, on $y = \sin(3z)$ with $z$ uniform on $[-1, 1]$ and noise uniform on
+$[-0.05, 0.05]$ (data seed 0, LP seed 1, 5,000 LP pairs), the disturbance bound estimated by
+the TAC method (Sec. IV, eq. (33): a maximum over pairs of the second half of the data) is
+0.46 with 200 data points and 0.60 with 4,000, and the derivative bounds of the LP (32) move
+too. Other draws can move it the other way. Either way the old bound had only probabilistic
+support, and a safe set certified with it is not covered by the new model. A confidence
+level $1 - \beta$ is also a statement about one draw of independent data; data recorded
+along the closed loop, where each input depends on earlier data, are not independent
+draws.
 
 The rule {func}`ddma.core.after_update` applies (decided with Anas on 2026-12-16: keep and
 grow where proven) walks the chain of guarantees of a result and
 gives:
 
-- **unchanged** when the new data hold exactly the transitions the result used;
+- **unchanged** when the new data hold exactly the transitions the result used, or when the
+  result rests on no data (deterministic, no estimated assumption, no recorded data);
 - **holds** when every guarantee of the chain that rests on data has response *tightens*, all
-  its transitions are still in the new data, and no assumption of the chain was estimated
-  from data;
-- **to recompute** otherwise, with one reason per guarantee. A recomputation that needs
+  its transitions are still in the new data, the chain's confidence is 1 and no assumption
+  of the chain was estimated from data;
+- **to recompute** otherwise, with one reason per guarantee; also when a chain holds with a
+  confidence level or rests on estimated assumptions but records no data.
+
+Bounds estimated from data must be recorded as estimated
+({func}`ddma.core.estimated_bounds_assumptions`); bounds passed to a model as plain numbers
+are read as given. A recomputation that needs
   independent draws must use data that are independent draws ({doc}`data`).
 
 ```python
@@ -59,8 +74,11 @@ cells, the data seen so far and the new transitions, and
 1. updates the model, on a window of cells around each new point (ADHS 2024, eqs. (9)-(10);
    thesis Sec. 3.2) or everywhere;
 2. recomputes the transitions of the cells whose model changed;
-3. recomputes the controller, keeping the old winning set without re-testing it when the
-   verdict is *holds* or *unchanged*, and from scratch otherwise.
+3. recomputes the controller from the old winning set when the verdict is *holds* or
+   *unchanged* (the old set is checked once to be controlled invariant, then kept; if the
+   check fails, the step recomputes from scratch and says why), and from scratch otherwise.
+   A result whose chain records no data is recomputed: only a model that records its data
+   says that more data only shrink it.
 
 ```python
 from ddma.core import update_safety
@@ -71,6 +89,15 @@ controller, data = res.controller, res.data      # res.verdict, res.grown, res.k
 
 The kept result is the same largest safe set as a synthesis from scratch on the updated
 abstraction (tested), only cheaper. Tutorial 4 shows the loop on a pendulum.
+
+## To revisit: growing the winning set while the bounds are re-estimated
+
+Anas wants to tackle this (2026-12-16): new data also re-estimate the assumptions (the
+derivative and disturbance bounds), which may grow, and the winning set should still grow
+safely. With the rule above such results are recomputed. The room is left in the registry:
+a response with `with_estimated=True`, registered with the sources that prove it, lifts the
+estimated-assumption condition of {func}`ddma.core.after_update` for the results that carry
+it. Open research question, saved on the project map; nothing of it is built.
 
 ## Not yet
 

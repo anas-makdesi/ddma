@@ -12,6 +12,7 @@ from ddma import (
 )
 from ddma.core import (
     Assumption,
+    Citation,
     DataBasis,
     DataResponse,
     Guarantee,
@@ -98,11 +99,15 @@ def test_fingerprints_equal_rows_equal_and_order_free():
     assert row_fingerprints(z)[0] == row_fingerprints(m)[0]
 
 
-def test_multiset_counts_repeats():
+def test_repeats_count_once_and_outputs_ignored():
     d = _data(5, 0.5, 5)
     twice = TransitionData.concatenate(d, d)
-    assert data_basis(d, "tightens").covered_by(twice)
-    assert not data_basis(twice, "tightens").covered_by(d)
+    assert data_basis(twice, "tightens").n == 5
+    assert data_basis(twice, "tightens").same_as(d) and data_basis(d, "tightens").covered_by(twice)
+    # measured outputs of state data are not part of a transition
+    y = TransitionData(d.states, d.inputs, d.successors, outputs=d.states,
+                       successor_outputs=d.successors)  # fmt: skip
+    assert np.array_equal(row_fingerprints(y), row_fingerprints(d))
 
 
 # --------------------------------------------------------------------- verdicts
@@ -260,7 +265,8 @@ def test_model_records_its_data_and_controller_chain_carries_it(setup):
     new = _data(5, 0.5, 40)
     model.update_local(new.states, new.inputs, new.successors, window=1)
     model.update(new)
-    assert model.data_basis.n == len(d0) + 10
+    assert model.data_basis.n == len(d0) + 5  # the same 5 transitions, learnt twice
+    assert after_update(model.guarantee, d0.extend(new)).state == "unchanged"
 
 
 def test_estimated_assumptions_force_recompute(setup):
@@ -276,3 +282,104 @@ def test_estimated_assumptions_force_recompute(setup):
     res = update_safety(abst, ctrl, safe, d0, _data(50, 0.8, 41), window=2)
     assert res.verdict.state == "to_recompute" and not res.kept
     assert any("estimated" in r for r in res.verdict.reasons)
+
+
+def test_confidence_below_one_or_unrecorded_data_recompute():
+    d = _data(30, 0.5, 50)
+    more = d.extend(_data(3, 0.5, 51))
+    g = with_data(
+        Guarantee(ModelContainment(), confidence=0.95, status="new_unproven"),
+        data_basis(d, "tightens"),
+    )
+    v = after_update(g, more)
+    assert v.state == "to_recompute" and "confidence" in v.reasons[0]
+    # no basis anywhere: deterministic -> unchanged; random -> recompute
+    assert after_update(Guarantee(ModelContainment(), status="new_unproven"), more).keeps
+    v = after_update(Guarantee(ModelContainment(), confidence=0.9, status="new_unproven"), more)
+    assert v.state == "to_recompute"
+
+
+def test_room_for_responses_that_survive_reestimation():
+    """Room for Anas's research question (2026-12-16): a response whose source proves
+    that old results survive re-estimated bounds lifts the estimated-assumption rule."""
+    from ddma.core.updates import _RESPONSES
+
+    with pytest.raises(ValueError, match="with_estimated"):
+        register_data_response(DataResponse("x_estimated", False, "s", with_estimated=True))
+    r = register_data_response(
+        DataResponse(
+            "test_regrows", True, "test only", (Citation("test", "none"),), with_estimated=True
+        )  # fmt: skip
+    )
+    try:
+        d = _data(30, 0.5, 52)
+        est = Assumption("growth_inequality", origin="estimated", certified=True)
+        g = with_data(
+            Guarantee(ModelContainment(), assumptions=(est,), status="new_unproven"),
+            data_basis(d, r.name),
+        )
+        assert after_update(g, d.extend(_data(3, 0.5, 53))).state == "holds"
+    finally:
+        del _RESPONSES["test_regrows"]
+
+
+def test_update_step_falls_back_when_old_set_refused(setup):
+    d0, _, safe, _ = setup
+    abst = SymbolicAbstraction(Px, Pu, _model(d0))
+    ctrl = safety(abst, safe)
+    smaller = safe & ~ctrl.domain  # the old winning set is not inside it
+    smaller[np.flatnonzero(ctrl.domain)[1:]] = True
+    res = update_safety(abst, ctrl, smaller, d0, _data(20, 0.8, 54))
+    assert not res.kept and "refused" in res.verdict.reasons[-1]
+    assert np.array_equal(res.controller.domain, safety(abst, smaller).domain)
+
+
+def test_unrecorded_model_is_recomputed(setup):
+    d0, _, safe, _ = setup
+    model = _model(d0)
+    model._seen = None
+    abst = SymbolicAbstraction(Px, Pu, model)
+    ctrl = safety(abst, safe)
+    # a model that records nothing (e.g. pickled before CR-11) still updates
+    assert model.data_basis is None
+    res = update_safety(abst, ctrl, safe, d0, _data(20, 0.8, 55))
+    assert not res.kept and "records its data" in res.verdict.reasons[0]
+    del model._seen
+    model.update(_data(3, 0.5, 56))
+    assert model.data_basis.n == 3
+
+
+@pytest.mark.parametrize("method", ["lin_growth", "lin_mono"])
+def test_lp_models_never_loosen(method):
+    """A re-solved LP is exact only up to the solver's accuracy; the model keeps the
+    tighter of the old and new bounds, so more data never loosen it."""
+    Pc = RectangularPartition.product(
+        RectangularPartition.uniform([-1, -1.5], [1, 1.5], [8, 8]), Pu
+    )
+    d = _data(300, 0.8, 57)
+    m = BoundedDerivativeModel.from_data(
+        d.states, d.inputs, d.successors, Pc, A_lo, A_hi, B_lo, B_hi,
+        w_lo=[0, -D], w_hi=[0, D], g=_known, g_bounds=G, method=method,
+    )  # fmt: skip
+    idx = Pc.all_indices()
+    lo0, hi0 = m.f_bounds_at(idx)
+    m.update(_data(200, 0.8, 58))
+    lo1, hi1 = m.f_bounds_at(idx)
+    assert np.all(hi1 <= hi0) and np.all(lo1 >= lo0)
+
+
+def test_estimated_bound_can_grow_with_more_data():
+    """The guide's example: the TAC Sec. IV disturbance bound on y = sin(3z) + noise,
+    z uniform on [-1, 1], noise uniform on [-0.05, 0.05], is larger with more data."""
+    from ddma import estimate_derivative_bounds
+
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(-1, 1, (4000, 1))
+    R = (np.sin(3 * Z[:, 0]) + rng.uniform(-0.05, 0.05, 4000))[:, None]
+    w = [
+        float(np.ravel(estimate_derivative_bounds(
+            Z[:k], R[:k], rng=np.random.default_rng(1), n_lp_pairs=5000, n_w_pairs=0
+        )[2])[0])
+        for k in (200, 4000)
+    ]  # fmt: skip
+    assert round(w[0], 2) == 0.46 and round(w[1], 2) == 0.60

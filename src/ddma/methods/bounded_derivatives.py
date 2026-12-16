@@ -47,7 +47,7 @@ from .._deprecation import (
     removed_keywords,
     renamed_keywords,
 )
-from ..core.data import TransitionData, as_transition_arrays
+from ..core.data import as_transition_arrays
 from ..core.rectangular import RectangularPartition
 from ._bd_components import GrowthComponent, SignMatrixComponent
 from .data_abstraction import affine_bounds
@@ -138,25 +138,30 @@ class BoundedDerivativeModel:
         self.method = method
         self.components = components  # list of (features, component), one per output
         self.changed_boxes = []  # cell boxes changed by update_local, for abstraction.refresh
-        self._seen = np.zeros(0, dtype=np.uint64)  # fingerprints of the transitions learnt
+        self._seen = None  # fingerprints of the transitions learnt (set), for data_basis
         self._gm = affine_bounds(Am, Bm)
         self._gp = affine_bounds(Ap, Bp)
 
     def _record(self, X, U, Xn) -> None:
-        from ..core.updates import row_fingerprints
+        """Add the fingerprints of transitions the model has just learnt (as a set)."""
+        from ..core.updates import fingerprint_rows
 
-        fp = row_fingerprints(TransitionData(X, U, Xn))
-        self._seen = np.concatenate([getattr(self, "_seen", self._seen[:0]), fp])
+        fp = fingerprint_rows(np.hstack([X, U, Xn]))
+        seen = getattr(self, "_seen", None)
+        self._seen = np.unique(fp) if seen is None else np.union1d(seen, fp)
 
     @property
     def data_basis(self):
         """The transitions the model has learnt (:class:`ddma.core.DataBasis`, CR-11), with
         response ``"tightens"``: more data only intersect the maps (:meth:`update`), so a
         result proven with this model holds for the model after any update. Read by
-        :attr:`guarantee` and :func:`ddma.core.after_update`."""
+        :attr:`guarantee` and :func:`ddma.core.after_update`. None for a model that has
+        not recorded its data (one pickled before ddma recorded them): its results are
+        then recomputed after new data."""
         from ..core.updates import DataBasis
 
-        return DataBasis(getattr(self, "_seen", np.zeros(0, np.uint64)), "tightens")
+        seen = getattr(self, "_seen", None)
+        return None if seen is None else DataBasis(seen, "tightens")
 
     @property
     def m(self) -> int:
@@ -309,11 +314,11 @@ class BoundedDerivativeModel:
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
-        self._record(X, U, Xn)
         if self.components is not None:
             Z, Y = self._component_data(X, U, Xn)
             for i, (f, comp) in enumerate(self.components):
                 comp.update(Z[:, f], Y[:, i])
+            self._record(X, U, Xn)
             return self
         Z, ym, yp = self._transformed(X, U, Xn)
         # f- and f+ are non-decreasing in every coordinate; where both derivative bounds
@@ -350,6 +355,7 @@ class BoundedDerivativeModel:
             sp = new_p if sp is None else sp.intersect_(new_p)
             del new_p
             self.groups[k] = (feats, outs, sm, sp)
+        self._record(X, U, Xn)
         return self
 
     def update_local(self, X, U, Xnext, window) -> BoundedDerivativeModel:
@@ -365,12 +371,12 @@ class BoundedDerivativeModel:
         X = np.atleast_2d(np.asarray(X, float))
         U = np.atleast_2d(np.asarray(U, float))
         Xn = np.atleast_2d(np.asarray(Xnext, float))
-        self._record(X, U, Xn)
         Z, Y = self._component_data(X, U, Xn)
         for i, (f, comp) in enumerate(self.components):
             w = window if np.ndim(window) == 0 else np.asarray(window)[f]
             for first, last in comp.update_local(Z[:, f], Y[:, i], w):
                 self.changed_boxes.append((f, first, last))
+        self._record(X, U, Xn)
         return self
 
     def f_bounds_at(self, joint_idx):
