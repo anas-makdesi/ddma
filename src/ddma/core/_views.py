@@ -159,6 +159,7 @@ def model_guarantee(model) -> Guarantee:
     """
     recs = getattr(model, "assumption_records", None)
     assumptions = tuple(recs) if recs is not None else default_model_assumptions(model)
+    basis = getattr(model, "data_basis", None)
     ids = model_results(model) if recs is None else ()
     if _flipped(getattr(model, "signs", None)):
         return Guarantee(
@@ -167,9 +168,14 @@ def model_guarantee(model) -> Guarantee:
             sources=(model_source(model), SIGN_FLIPS_SOURCE),
             note=SIGN_FLIPS,
             results=ids + ("R-0019",),
+            data=basis,
         )
     return Guarantee(
-        ModelContainment(), assumptions=assumptions, sources=(model_source(model),), results=ids
+        ModelContainment(),
+        assumptions=assumptions,
+        sources=(model_source(model),),
+        results=ids,
+        data=basis,
     )
 
 
