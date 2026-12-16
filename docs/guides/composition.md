@@ -158,23 +158,36 @@ satisfies the contract $(E, G_1 \times \dots \times G_N)$ itself, so networks ne
 ```python
 from ddma.core import Box, Contract, LinearCoupling, LinearSystem, interconnect
 
-def zone(a, c):  # x+ = a x + c x_other + 0.1 w, local controller inside a
-    return LinearSystem([[a]], [[0.0]], input_space=Box([0], [0]), state_space=Box([-2], [2]),
-                        E=[[c, 0.1]], disturbance=Box([-1, -0.4], [1, 0.4]),
-                        initial=Box([-1], [1]))
 
-received = Box([-1, -0.4], [1, 0.4])          # other zone in [-1, 1], weather in [-0.4, 0.4]
+def zone(a, c):  # x+ = a x + c x_other + 0.1 w, local controller inside a
+    return LinearSystem(
+        [[a]],
+        [[0.0]],
+        input_space=Box([0], [0]),
+        state_space=Box([-2], [2]),
+        E=[[c, 0.1]],
+        disturbance=Box([-1, -0.4], [1, 0.4]),
+        initial=Box([-1], [1]),
+    )
+
+
+received = Box([-1, -0.4], [1, 0.4])  # other zone in [-1, 1], weather in [-0.4, 0.4]
 net = interconnect(
-    [zone(0.7, -0.25), zone(0.5, 0.05)], names=["zone1", "zone2"], reads="state",
-    disturbance_coupling=LinearCoupling(F_y=[[0, 1], [0, 0], [1, 0], [0, 0]],
-                                        F_v=[[0, 0], [1, 0], [0, 0], [0, 1]]),
+    [zone(0.7, -0.25), zone(0.5, 0.05)],
+    names=["zone1", "zone2"],
+    reads="state",
+    disturbance_coupling=LinearCoupling(
+        F_y=[[0, 1], [0, 0], [1, 0], [0, 0]], F_v=[[0, 0], [1, 0], [0, 0], [0, 1]]
+    ),
     disturbance=Box([-0.4, -0.4], [0.4, 0.4]),
-    contracts={"zone1": Contract(Box([-1], [1]), disturbances=received),
-               "zone2": Contract(Box([-1], [1]), disturbances=received)},
+    contracts={
+        "zone1": Contract(Box([-1], [1]), disturbances=received),
+        "zone2": Contract(Box([-1], [1]), disturbances=received),
+    },
 )
 report = net.check_contracts()
-report.proven            # True: both zones stay in [-1, 1] for ever
-report.guarantee         # claim ContractsKept, published (R-0079)
+report.proven  # True: both zones stay in [-1, 1] for ever
+report.guarantee  # claim ContractsKept, published (R-0079)
 ```
 
 What is checked, and how:
