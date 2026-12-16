@@ -70,6 +70,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0073](R-0073.md) | steps of different length chosen by the controller: the union over durations of feedback refinements (one per duration, same relation) is a feedback refinement of the system with inputs $(u, \tau)$; time to target as the cost $\tau$ per step [elementary] | Janssens, Banse, Calbert and Jungers 2025 (CDC), eqs. (6)-(8), Thm. 1; Reissig et al. 2017, Def. V.2, Prop. VII.1 | {func}`ddma.methods.durations.stack_durations`, {class}`ddma.core.StackedTransitions`, {func}`ddma.core.input_durations` |
 | [R-0075](R-0075.md) | controllers that read the state with an error: the relation "x may be read in the cell" (measurement map then quantizer) is a feedback refinement when each cell's successors are taken from every state that may be read there and widened by the error again; widening only the successors is not sound; grid form with unmeasured coordinates [elementary]; continuous time with delay | Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B, Thm. VI.4, Cor. VI.5, Ex. VI.6, Prop. VII.1; Liu and Ozay 2016 (NAHS), Def. 3.1, Thm. 4.2 | {func}`ddma.core.build_measured_abstraction`, {class}`ddma.core.MeasuredController`, {func}`ddma.core.cells_inside` |
 | [R-0076](R-0076.md) | controllers that remember their readings: knowledge sets (states consistent with the history) abstract the system of histories, and a controller of that abstraction is an output-feedback controller; knowledge sets kept as boxes of a knowledge grid, split per cell before the step, rounded outward; blind first input [elementary] | Majumdar, Ozay and Schmuck 2020 (HSCC), Def. 3.1, 3.3, Thm. 3.2, Cor. 3.4, Alg. 1, Prop. 4.1; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {func}`ddma.core.build_knowledge_abstraction`, {class}`ddma.core.KnowledgeController` |
+| [R-0079](R-0079.md) | discrete-time assume-guarantee contracts for invariance compose: if every Moore component satisfies its contract step by step and the guarantees imply the assumptions through the couplings, the network keeps every guarantee; nesting, certificate by an invariant set, non-blocking [elementary] | Saoud, Girard and Fribourg 2018 (ECC), Def. 5, Thm. 1, Thm. 2 | {func}`ddma.core.check_contracts`, {meth}`ddma.core.Network.check_contracts`, {func}`ddma.core.check_component`, {func}`ddma.core.check_compatibility` |
 
 ## New results (statements kept private until published)
 
@@ -110,6 +111,7 @@ cites its ID in the docstring or in the guarantee's note.
 | R-0068 | the upper bound of R-0067 when abstract inputs are input cells and the controller applies any point of the chosen cell (running cost bounded over the input cell), through ddma's cells and through the data-driven chain (an alternating simulation, not a feedback refinement); also needed for grids, whose cells cover a domain only and disable pairs that leave it | new, reviewed (2026-12-15) | {class}`ddma.CostController` (input cells), {func}`ddma.cell_costs` (`input_cost`) |
 | R-0074 | guarantees between the chosen instants when steps have different lengths: each step keeps the speed margin of its own duration at both of its ends (start cell and every successor cell), so the state stays clear of the unsafe sets during the step (extends R-0065) | new, reviewed (2026-12-15) | {func}`ddma.methods.durations.clear_between_instants`, {func}`ddma.core.keep_clear` |
 | R-0077 | a lower-sparse abstraction (Saoud et al. 2026, eq. (7)) that loses from a cell rules out every concrete controller (any input in U, any memory) from every state above the cell's lower corner, also with ddma's winning extra state below the grid | new, reviewed (two independent reviews, 2026-12-15) | {meth}`ddma.methods.sparse_monotone.SparsePair.answers` (no pieces) |
+| R-0080 | the "for ever => for ever" reading of a contract (as printed in TAC 2024, spec (39)) follows from the step-by-step one and equals it when every run can be continued inside the assumption, but does not compose when parts can block (counterexample); loops of parts whose output depends on the current input fail (counterexample) | new, reviewed (2026-12-16) | none (explains the reading used by {mod}`ddma.core.contracts`) |
 
 ## Retired IDs
 
@@ -154,4 +156,5 @@ R-0071
 R-0073
 R-0075
 R-0076
+R-0079
 ```

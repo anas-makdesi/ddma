@@ -313,10 +313,15 @@ def test_network_refuses_mixed_time_and_periods():
         interconnect([a, a], names=["p", "p"])
 
 
-def test_network_record_and_reserved_contracts():
-    net = interconnect([_dt(0.5), _dt(0.1)], contracts={"0": "anything"})
+def test_network_record_and_contracts():
+    from ddma.core import Contract
+
+    with pytest.raises(TypeError, match="Contract"):
+        interconnect([_dt(0.5), _dt(0.1)], contracts={"0": "anything"})
+    c = Contract(Box([-1], [1]))
+    net = interconnect([_dt(0.5), _dt(0.1)], contracts={"0": c})
     d = net.to_dict()
-    assert d["type"] == "network" and d["contracts"] == "given (not checked)"
+    assert d["type"] == "network" and d["contracts"] == [c.to_dict(), None]
     assert d["system"]["class"] == "DiscreteTimeSystem"
     assert isinstance(net.system.initial, ProductSet)
     assert isinstance(Uncertainty(support=net.system.state_space).support, ProductSet)
