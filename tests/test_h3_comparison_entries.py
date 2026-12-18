@@ -163,3 +163,20 @@ def test_polytope_image_under_a_nearly_singular_map():
     hull = P.box_hull()
     assert np.allclose(hull.lo, V.min(0), atol=1e-12)
     assert np.allclose(hull.hi, V.max(0), atol=1e-12)
+
+
+def test_continuous_entries_refuse_a_variant_with_other_dynamics():
+    """The continuous-time methods read the registry's system by the entry's id: a variant
+    with the same id but other dynamics is refused, not certified with the wrong model, and
+    loses the growth bound of the source's motor."""
+    import dataclasses
+
+    from ddma.catalogue._knowledge import knowledge
+    from ddma.comparison._core import sampled_entry
+
+    b = get("dc_motor_pola")
+    other = dataclasses.replace(b, system=dataclasses.replace(b.system, A=b.system.A * 1.5))
+    run = cmp.run_method("ddma.linear_symbolic.safety.continuous", other)
+    assert run.status == "not_applicable"
+    assert knowledge(sampled_entry(other)).growth_bound is None
+    assert knowledge(sampled_entry(b)).growth_bound is not None

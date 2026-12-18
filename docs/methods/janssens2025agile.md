@@ -13,7 +13,7 @@ Deshmukh et al. 2017) get room in the core but are not built.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: planned (batch H3: needs the pendulum benchmark of the source, Table I).
+- Comparison: planned (batch H3, own thread: needs the pendulum benchmark of the source, Table I, whose rod length, speed range, grid and input points are not printed).
 
 ## System class and problem
 

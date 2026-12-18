@@ -337,15 +337,30 @@ def _ct_modes(b):
     methods.switched_symbolic.affine_modes` on the unsampled entry as a switched system); a
     string when it fails."""
     from ..core import SwitchedSystem
-    from .switched_symbolic import affine_modes
+    from .switched_symbolic import affine_flow, affine_modes
 
     sys_ = _continuous_entry(b)
     if sys_ is None:
         return "needs a sampled continuous-time entry (the source's setting)"
+    X = b.sets["X"]
+    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    # the source needs the modes affine on all of R^n: check them on X widened threefold
+    wide = Box(lo - (hi - lo), hi + (hi - lo))
     try:
-        return affine_modes(SwitchedSystem.from_inputs(sys_, b.sets["U"]), b.sets["X"])
+        modes = affine_modes(SwitchedSystem.from_inputs(sys_, b.sets["U"]), wide)
     except (ValueError, TypeError) as exc:
         return str(exc)
+    # the registry's entry must be the one this run samples (same id, same dynamics)
+    tau = getattr(b.time, "period", None)
+    if tau is None:
+        return "needs the sampling period"
+    pts = np.random.default_rng(0).uniform(lo, hi, (8, len(lo)))
+    for (A, off), u in zip(modes, np.asarray(b.sets["U"].points, float)):
+        exact = affine_flow(A, off, float(tau))(pts)
+        run = np.asarray(b.system.step(pts, np.tile(u, (len(pts), 1)), None), float)
+        if not np.allclose(run, exact, rtol=1e-6, atol=1e-9 * (1 + np.abs(exact).max())):
+            return "the entry's continuous-time system does not match the sampled system run"
+    return modes
 
 
 def _applies_ct(b):

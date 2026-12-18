@@ -289,7 +289,48 @@ def _continuous_linear(b):
         sysm = get(b.id).system
     except Exception:
         return None
-    return sysm if isinstance(sysm, LinearSystem) and is_continuous_time(sysm) else None
+    if not (isinstance(sysm, LinearSystem) and is_continuous_time(sysm)):
+        return None
+    return sysm if _matches_run(sysm, b) else None
+
+
+def _matches_run(sysm, b) -> bool:
+    """Whether the registry's continuous-time system is the one this run samples: its
+    exact flow over the period agrees with the run's sampled step at a few points of X
+    (input and disturbance held at their box centres and corners)."""
+    from scipy.linalg import expm
+
+    tau = getattr(b.time, "period", None)
+    X, U = b.sets.get("X"), b.sets.get("U")
+    if tau is None or not isinstance(X, Box) or not isinstance(U, Box):
+        return False
+    n, m = sysm.A.shape[0], sysm.B.shape[1]
+    E = sysm.E if sysm.E is not None else np.zeros((n, 0))
+    W = _support(sysm)
+    k = E.shape[1]
+    w_pts = (
+        np.zeros((1, k))
+        if W is None or k == 0
+        else np.vstack([np.asarray(W.lo, float), np.asarray(W.hi, float)])
+    )
+    c = np.zeros(n) if getattr(sysm, "c", None) is None else np.asarray(sysm.c, float)
+    M = np.zeros((n + m + k + 1, n + m + k + 1))
+    M[:n, :n], M[:n, n : n + m], M[:n, n + m : n + m + k] = sysm.A, sysm.B, E
+    M[:n, -1] = c
+    F = expm(M * float(tau))[:n]
+    rng = np.random.default_rng(0)
+    xs = rng.uniform(X.lo, X.hi, (4, n))
+    us = rng.uniform(U.lo, U.hi, (4, m))
+    for w in w_pts:
+        ws = np.tile(w, (4, 1))
+        exact = np.hstack([xs, us, ws, np.ones((4, 1))]) @ F.T
+        try:
+            run = np.asarray(b.system.step(xs, us, ws if k else None), float)
+        except Exception:
+            return False
+        if not np.allclose(run, exact, rtol=1e-6, atol=1e-9 * (1 + np.abs(exact).max())):
+            return False
+    return True
 
 
 def _ct_contraction(sysm, tau):
@@ -302,10 +343,15 @@ def _ct_contraction(sysm, tau):
 def _applies_ct(b):
     sysm = _continuous_linear(b)
     if sysm is None:
-        return "needs a sampled continuous-time linear entry (A, B, E; the source's setting)"
+        return (
+            "needs a sampled continuous-time linear entry (A, B, E; the source's setting) "
+            "whose registry system is the one this run samples"
+        )
     why = _needs("safety", "bounded")(b)
     if why:
         return why
+    if "X" not in b.sets:
+        return "needs a bounded state set X (the lattice domain)"
     tau = getattr(b.time, "period", None)
     if tau is None:
         return "needs the sampling period"

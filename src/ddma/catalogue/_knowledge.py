@@ -507,8 +507,16 @@ def _dcdc_boost(b):
     # differences (exact for affine maps in exact arithmetic); an end that is exactly 0 is a
     # structural zero (identical evaluations) and stays 0, which keeps sign patterns
     J_lo, J_hi = J_lo - 1e-9 * np.abs(J_lo), J_hi + 1e-9 * np.abs(J_hi)
+    from scipy.linalg import expm
+
     from ..benchmarks.dcdc_boost import A1, A2
     from ..methods.symbolic import LipschitzGrowthBound
+
+    tau = float(sysm.time.period)
+    # the growth bound is for the source's modes: only when the run samples them
+    same = all(
+        np.allclose(Phi, expm(A * tau), rtol=1e-6, atol=1e-9) for Phi, A in zip(mats, (A1, A2))
+    )
 
     def lipschitz(u):
         # Thm. VIII.5: L_ii >= D_i f_i, L_ij >= |D_j f_i|; exact for the affine mode A_p
@@ -517,13 +525,17 @@ def _dcdc_boost(b):
         L[off] = np.abs(L[off])
         return L
 
-    growth_bound = LipschitzGrowthBound(
-        lipschitz,
-        float(sysm.time.period),
-        np.zeros(n),
-        origin="derived: Reissig et al. 2017, Thm. VIII.5 with L(u) = A_p, off-diagonal "
-        "entries in absolute value (as the boost example of hsu2018lazy's tool MASCOT); no "
-        "disturbance",
+    growth_bound = (
+        None
+        if not same
+        else LipschitzGrowthBound(
+            lipschitz,
+            tau,
+            np.zeros(n),
+            origin="derived: Reissig et al. 2017, Thm. VIII.5 with L(u) = A_p, off-diagonal "
+            "entries in absolute value (as the boost example of hsu2018lazy's tool MASCOT); no "
+            "disturbance",
+        )
     )
     return Knowledge(
         J_lo=J_lo,
@@ -553,13 +565,26 @@ def _dc_motor_pola(b):
     if not (isinstance(b.system, LinearSystem) and is_discrete_time(b.system)):
         return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
     base = _linear(b)
+    from scipy.linalg import expm
+
+    tau = float(b.system.time.period)
+    sup = getattr(b.system.disturbance, "support", None)
+    same_w = (
+        sup is not None
+        and np.allclose(sup.lo, dc_motor.W.lo)
+        and np.allclose(sup.hi, dc_motor.W.hi)
+    )
+    if not (
+        same_w and np.allclose(np.asarray(b.system.A, float), expm(dc_motor.A * tau), atol=1e-12)
+    ):
+        return base  # a variant with other dynamics: no growth bound of the source's motor
     L = np.array(dc_motor.A, float)
     off = ~np.eye(len(L), dtype=bool)
     L[off] = np.abs(L[off])
     v_bar = np.maximum(np.abs(dc_motor.W.lo), np.abs(dc_motor.W.hi))
     growth_bound = LipschitzGrowthBound(
         L,
-        float(b.system.time.period),
+        tau,
         np.abs(dc_motor.E) @ v_bar,
         origin="derived: Reissig et al. 2017, Thm. VIII.5 with L = A (|off-diagonal|) and "
         "w_bar = |E| v_bar of the continuous-time motor",
