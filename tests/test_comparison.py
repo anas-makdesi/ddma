@@ -229,6 +229,8 @@ OK_RUNS = {
     "ddma.hierarchical_control.invariant.k3.measured": 3,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
+    # Makdesi's monotone abstraction in a frame: entries that declare an order cone
+    "ddma.frame.monotone": 1,
 }
 
 

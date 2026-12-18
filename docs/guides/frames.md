@@ -132,7 +132,9 @@ is replaced by the interval hull of $MW$; a pair is enabled when its successor p
 lies in $X$. The controller finds the cell of a state through the frame. The guarantee
 (alternating simulation, thesis Thm. 3) cites R-0056 (cut cells, corners outside $MX$,
 the hull of $MW$), so it is new, unproven. Its monotonicity assumption names the frame and
-the cone. Data alone cannot confirm the monotonicity.
+the cone. Data alone cannot confirm the monotonicity. In the comparison harness it is `ddma.frame.monotone`, on the entries that
+declare an order cone (method page [frame-abstraction](../methods/frame-abstraction.md));
+`input_signs` reads an input as decreasing (R-0019).
 
 Points to know: the top input cell needs data with inputs above it (as for the plain method);
 the corner formula is not the tightest map on cut cells (R-0056 Sec. 2.2); a cone whose

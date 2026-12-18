@@ -95,13 +95,17 @@ class FrameSymbolicAbstraction(GridAbstraction):
     U : the input partition (a :class:`ddma.RectangularPartition` of the original input
         coordinates, componentwise order), or one point for a system without input.
     inner : the abstraction of the transformed system on the frame grid
-        (:class:`ddma.SymbolicAbstraction`), before the cut to :math:`X`.
+        (:class:`ddma.SymbolicAbstraction`), before the cut to :math:`X` (on the flipped
+        input grid when an input is non-increasing, see ``input_signs``).
+    input_signs : per input +1 or -1 (the input order, R-0019), None without input.
     w_lo, w_hi : the disturbance box :math:`W` in the original coordinates.
     """
 
     method_name = "ddma.FrameSymbolicAbstraction"
 
-    def __init__(self, frame, domain, inner, in_domain, enabled, w_lo, w_hi, autonomous):
+    def __init__(
+        self, frame, domain, inner, in_domain, enabled, w_lo, w_hi, autonomous, input_signs=None
+    ):
         self.frame = frame
         self.order = OrderCone.simplicial(frame.matrix)
         self.domain = domain
@@ -114,6 +118,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         self.first, self.last = inner.first, inner.last
         self.w_lo, self.w_hi = w_lo, w_hi
         self.autonomous = autonomous
+        self.input_signs = None if input_signs is None else np.asarray(input_signs, float)
         self.how = "data-driven monotone abstraction in a linear frame"
 
     # ------------------------------------------------------------------ construction
@@ -128,6 +133,7 @@ class FrameSymbolicAbstraction(GridAbstraction):
         w_hi,
         inputs: Optional[RectangularPartition] = None,
         backend: str = "auto",
+        input_signs=None,
     ) -> FrameSymbolicAbstraction:
         """Build the abstraction from transitions.
 
@@ -141,7 +147,11 @@ class FrameSymbolicAbstraction(GridAbstraction):
         :class:`ddma.core.TransitionData` or a tuple ``(X, U, Xnext)`` of arrays (``U`` may
         be None for a system without input). ``w_lo``, ``w_hi``: the disturbance box in the
         original coordinates. ``inputs``: the input partition (original coordinates,
-        componentwise order); None for a system without input.
+        componentwise order); None for a system without input. ``input_signs``: per input
+        coordinate +1 (f non-decreasing in it, the default) or -1 (non-increasing): the
+        change of variables :math:`u_j \\to -u_j` of R-0019 (published, thesis Sec. 2.4)
+        makes f monotone in the flipped input; the abstraction is built on the flipped
+        input grid and its input cells are numbered back to ``inputs``.
         """
         if not (frame.is_affine and frame.bijective and frame.matrix.shape[0] == frame.n_in):
             raise ValueError("the frame must be an invertible linear (affine) map")
@@ -183,11 +193,25 @@ class FrameSymbolicAbstraction(GridAbstraction):
             if not isinstance(inputs, RectangularPartition):
                 raise NotImplementedError("inputs must be a RectangularPartition (or None)")
             us = np.asarray(us, float).reshape(len(us), -1)
-            joint = RectangularPartition.product(grid, inputs)
+            m = inputs.ndim
+            s_u = np.ones(m) if input_signs is None else np.asarray(input_signs, float)
+            if s_u.shape != (m,) or not np.all(np.isin(s_u, (-1.0, 1.0))):
+                raise ValueError(f"input_signs must hold {m} values, each +1 or -1")
+            flip = s_u < 0
+            if flip.any():
+                # R-0019: u_j -> -u_j; the flipped grid has the mirrored edges, so its cell
+                # i on a flipped axis is cell (N - 1 - i) of ``inputs`` [elementary]
+                us = us * s_u
+                inputs_f = RectangularPartition(
+                    [-e[::-1] if f else e for e, f in zip(inputs.edges, flip)]
+                )
+            else:
+                inputs_f = inputs
+            joint = RectangularPartition.product(grid, inputs_f)
             sm = PartitionedSimulatingMap.from_data(
                 np.hstack([xi, us]), yi, joint, w_lo=mw_lo, w_hi=mw_hi, backend=backend
             )
-            inner = SymbolicAbstraction(grid, inputs, sm, backend=backend)
+            inner = SymbolicAbstraction(grid, inputs_f, sm, backend=backend)
         # cut to X (R-0056 Lemma A): cells meeting X are the states
         flo, fhi = grid.cell_bounds(grid.all_indices())
         _, meeting = cell_set_tests(frame, flo, fhi, box)
@@ -201,7 +225,19 @@ class FrameSymbolicAbstraction(GridAbstraction):
             enabled[Q[~inside], P[~inside]] = False
         enabled &= meeting[:, None]
         assert enabled.shape == (nq, npi)
-        return cls(frame, box, inner, meeting, enabled, w_lo, w_hi, autonomous)
+        signs = None
+        if not autonomous:
+            signs = s_u
+            if flip.any():
+                # number the input cells back to ``inputs``: reverse the flipped axes
+                order = np.arange(npi).reshape(inputs.shape)
+                order = np.flip(order, axis=tuple(np.flatnonzero(flip))).reshape(-1)
+                enabled = enabled[:, order]
+                out = cls(frame, box, inner, meeting, enabled, w_lo, w_hi, autonomous, signs)
+                out.first, out.last = inner.first[:, order], inner.last[:, order]
+                out.U = inputs
+                return out
+        return cls(frame, box, inner, meeting, enabled, w_lo, w_hi, autonomous, signs)
 
     # ------------------------------------------------------------------ geometry
     def cell_of(self, x) -> np.ndarray:
@@ -254,6 +290,11 @@ class FrameSymbolicAbstraction(GridAbstraction):
             "cells": [int(k) for k in self.X.shape],
             "cells_in_X": int(self.in_domain.sum()),
             "n_inputs": int(self.n_inputs),
+            **(
+                {"input_signs": self.input_signs.astype(int).tolist()}
+                if self.input_signs is not None and np.any(self.input_signs < 0)
+                else {}
+            ),
         }
 
     # ------------------------------------------------------------------ record
@@ -268,10 +309,17 @@ class FrameSymbolicAbstraction(GridAbstraction):
         and Lemma B (corners outside :math:`MX`); new (R-0056), so ``new_unproven``."""
         from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
 
+        flipped = self.input_signs is not None and bool(np.any(self.input_signs < 0))
+        inputs_text = (
+            "the componentwise order on inputs"
+            if not flipped
+            else "the orthant order of signs "
+            f"{self.input_signs.astype(int).tolist()} on inputs (u_j -> -u_j where -1, R-0019)"
+        )
         mono = Assumption(
             "monotone",
-            "f is monotone for the order of the cone {x : M x >= 0} on states and the "
-            "componentwise order on inputs (M f(M^-1 xi, u) is monotone in (xi, u))",
+            "f is monotone for the order of the cone {x : M x >= 0} on states and "
+            f"{inputs_text} (M f(M^-1 xi, u) is monotone in (xi, s u))",
             frame=self.frame,
             order=self.order,
         )
@@ -296,7 +344,8 @@ class FrameSymbolicAbstraction(GridAbstraction):
                 "enabled input and are never reached) [elementary]; the frame offset b only "
                 "moves the grid [elementary]"
             ),
-            results=("R-0001", "R-0002", "R-0023", "R-0024", "R-0051", "R-0056"),
+            results=("R-0001", "R-0002", "R-0023", "R-0024", "R-0051", "R-0056")
+            + (("R-0019",) if flipped else ()),
         )
 
     @property
