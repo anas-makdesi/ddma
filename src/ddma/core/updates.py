@@ -59,6 +59,8 @@ __all__ = [
     "with_data",
     "after_update",
     "update_safety",
+    "update_controller",
+    "update_reach_avoid",
     "VERDICT_STATES",
 ]
 
@@ -185,16 +187,39 @@ def fingerprint_rows(rows) -> np.ndarray:
     return h
 
 
-def row_fingerprints(data: TransitionData) -> np.ndarray:
+def row_fingerprints(data: TransitionData, columns=None) -> np.ndarray:
     """One 64-bit fingerprint per transition: a hash of state, input and successor (of
     input, output and successor output for output-only data), computed column by column
     with the SplitMix64 mixer. Measured outputs of state data, and the run, step and batch
     indices, are not part of a transition. Equal transitions get equal fingerprints (0.0
     and -0.0 count as equal). Different transitions share a fingerprint with probability
-    about :math:`2^{-64}` per pair: enough for bookkeeping, not a cryptographic check."""
+    about :math:`2^{-64}` per pair: enough for bookkeeping, not a cryptographic check.
+
+    ``columns``: hash only these columns of the transition row (state, input, successor
+    concatenated), in this order; for a model of part of the transition, such as one
+    successor coordinate as a function of some state and input coordinates
+    (:class:`ddma.GrowthMap`). None: the whole row."""
     if not isinstance(data, TransitionData):
         raise TypeError("row_fingerprints takes a TransitionData")
-    return fingerprint_rows(_rows(data))
+    rows = _rows(data)
+    if columns is not None:
+        columns = _columns(columns)
+        if columns and max(columns) >= rows.shape[1]:
+            raise ValueError(
+                f"columns {columns} out of range for transitions of width {rows.shape[1]}"
+            )
+        rows = rows[:, list(columns)]
+    return fingerprint_rows(rows)
+
+
+def _columns(columns) -> Optional[tuple]:
+    """``columns`` as a tuple of non-negative ints (None stays None)."""
+    if columns is None:
+        return None
+    out = tuple(int(c) for c in np.atleast_1d(np.asarray(columns, dtype=np.intp)))
+    if not out or min(out) < 0:
+        raise ValueError("columns must be a non-empty list of non-negative indices")
+    return out
 
 
 @dataclass(frozen=True, eq=False)
@@ -207,6 +232,9 @@ class DataBasis:
     - ``batches``: the update batches of the data used (empty when not recorded).
     - ``scheme``: how the data were drawn (the sampling scheme's name).
     - ``note``: free text, e.g. which part of the data (the split of an estimator).
+    - ``columns``: which columns of a transition row (state, input, successor
+      concatenated) the fingerprints hash, for a result built from part of each
+      transition (:func:`row_fingerprints`); None: the whole row.
     """
 
     fingerprints: Any
@@ -214,6 +242,7 @@ class DataBasis:
     batches: tuple = ()
     scheme: str = "unknown"
     note: str = ""
+    columns: Optional[tuple] = None
 
     def __post_init__(self):
         fp = np.unique(np.asarray(self.fingerprints, dtype=np.uint64).ravel())
@@ -224,6 +253,7 @@ class DataBasis:
                 f"unknown data response {self.response!r}; registered: {sorted(_RESPONSES)}"
             )
         object.__setattr__(self, "batches", tuple(int(b) for b in self.batches))
+        object.__setattr__(self, "columns", _columns(self.columns))
 
     @property
     def n(self) -> int:
@@ -235,13 +265,31 @@ class DataBasis:
         """The registered :class:`DataResponse`."""
         return _RESPONSES[self.response]
 
+    def fingerprints_of(self, data: TransitionData) -> np.ndarray:
+        """The distinct fingerprints of ``data`` in this basis's columns (sorted)."""
+        return np.unique(row_fingerprints(data, self.columns))
+
     def covered_by(self, data: TransitionData) -> bool:
         """Whether every transition of this basis is in ``data``."""
-        return bool(np.all(np.isin(self.fingerprints, row_fingerprints(data))))
+        return bool(np.all(np.isin(self.fingerprints, self.fingerprints_of(data))))
 
     def same_as(self, data: TransitionData) -> bool:
         """Whether ``data`` holds exactly these transitions (repeats ignored)."""
-        return np.array_equal(np.unique(row_fingerprints(data)), self.fingerprints)
+        return np.array_equal(self.fingerprints_of(data), self.fingerprints)
+
+    def union(self, other: "DataBasis") -> "DataBasis":
+        """The basis of a result built from the data of both (same response and columns),
+        for example the map of the union of two data sets."""
+        if not isinstance(other, DataBasis):
+            raise TypeError("union takes a DataBasis")
+        if other.response != self.response or other.columns != self.columns:
+            raise ValueError("bases must share response and columns")
+        return replace(
+            self,
+            fingerprints=np.union1d(self.fingerprints, other.fingerprints),
+            batches=tuple(sorted(set(self.batches) | set(other.batches))),
+            scheme=self.scheme if self.scheme == other.scheme else "mixed",
+        )
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity): the count, not the fingerprints."""
@@ -251,6 +299,7 @@ class DataBasis:
             "batches": list(self.batches),
             "scheme": self.scheme,
             "note": self.note,
+            "columns": None if self.columns is None else list(self.columns),
         }
 
     def describe(self) -> str:
@@ -258,13 +307,19 @@ class DataBasis:
         return f"on {self.n} transitions ({self.response})"
 
 
-def data_basis(data: TransitionData, response: str, *, note: str = "") -> DataBasis:
-    """The :class:`DataBasis` of a result built from ``data`` with the given response."""
+def data_basis(data: TransitionData, response: str, *, note: str = "", columns=None) -> DataBasis:
+    """The :class:`DataBasis` of a result built from ``data`` (or from the ``columns`` of
+    its transitions, :func:`row_fingerprints`) with the given response."""
     if not isinstance(data, TransitionData):
         raise TypeError("data_basis takes a TransitionData")
     batches = () if data.batch is None else tuple(np.unique(data.batch).tolist())
     return DataBasis(
-        row_fingerprints(data), response, batches=batches, scheme=data.sampling.scheme, note=note
+        row_fingerprints(data, columns),
+        response,
+        batches=batches,
+        scheme=data.sampling.scheme,
+        note=note,
+        columns=columns,
     )
 
 
@@ -330,7 +385,13 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
         raise TypeError("after_update takes a Guarantee")
     if not isinstance(data, TransitionData):
         raise TypeError("data must be a TransitionData")
-    fp = np.unique(row_fingerprints(data))
+    seen: dict = {}
+
+    def fingerprints(columns):
+        if columns not in seen:
+            seen[columns] = np.unique(row_fingerprints(data, columns))
+        return seen[columns]
+
     estimated = [a.name for a in guarantee.all_assumptions() if a.origin != "given"]
     conf = guarantee.overall_confidence()
     random = conf is None or conf < 1.0
@@ -340,6 +401,10 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
         if b is None:
             continue
         rec = b.response_record
+        try:
+            fp = fingerprints(b.columns)
+        except ValueError:  # columns beyond the width of these data
+            fp = np.zeros(0, np.uint64)
         if not np.all(np.isin(b.fingerprints, fp)):
             s, why = "to_recompute", "some of its transitions are not in the new data"
         elif fp.size == b.n:
@@ -360,7 +425,7 @@ def after_update(guarantee: Guarantee, data: TransitionData) -> UpdateVerdict:
             )
         else:
             s, why = "holds", "more data only shrink the model; the old result still holds"
-        n_new = int(fp.size - b.n)
+        n_new = max(0, int(fp.size - b.n))
         added = n_new if added is None else max(added, n_new)
         reasons.append(f"{g.claim.kind} {b.describe()}: {why}")
         state = _worst(state, s)
@@ -383,7 +448,9 @@ class UpdateResult:
     - ``controller``: the new safety controller.
     - ``verdict``: :func:`after_update` of the old controller's guarantee on the new data.
     - ``recomputed``: boolean mask of the state cells whose transitions were recomputed.
-    - ``kept``: True when the old winning set was kept (not re-tested).
+    - ``kept``: True when the old winning set was kept: not re-tested
+      (:func:`update_safety`), or checked to lie in the new one
+      (:func:`update_controller`).
     - ``grown``: number of winning cells added (negative if the set shrank, which only a
       recomputation from scratch can give).
     - ``data``: the whole data set after the step.
@@ -395,6 +462,85 @@ class UpdateResult:
     kept: bool
     grown: int
     data: TransitionData = field(repr=False, default=None)
+
+
+def _learn(abstraction, new: TransitionData, window) -> np.ndarray:
+    """Steps 1-2 of an update step: the model of ``abstraction`` learns ``new`` (on a
+    window around each point, or everywhere) and the abstraction recomputes the
+    transitions of the state cells whose model changed. Returns the mask of those cells."""
+    model = abstraction.sim_map
+    X, U, Xn = new.states, new.inputs, new.successors
+    if not len(new):
+        return np.zeros(abstraction.n_states, dtype=bool)
+    if window is None:
+        model.update(X, U, Xn)
+        if hasattr(model, "changed_boxes"):
+            model.changed_boxes = []
+        return abstraction.refresh(np.ones(abstraction.n_states, dtype=bool))
+    if not hasattr(model, "update_local"):
+        raise TypeError(f"{type(model).__name__} has no windowed update")
+    model.update_local(X, U, Xn, window=window)
+    return abstraction.refresh()
+
+
+def _check_new(data, new) -> None:
+    """Refuse data the update step cannot learn, before anything changes."""
+    if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
+        raise TypeError("data and new must be TransitionData")
+    if new.states is None and len(new):
+        raise ValueError("the update step needs exact states")
+
+
+def _enabled(abstraction):
+    """A copy of the abstraction's table of enabled pairs, None when it has none (lazy)."""
+    en = getattr(abstraction, "enabled", None)
+    return None if en is None else np.array(en, dtype=bool, copy=True)
+
+
+def _lost_inputs(before, abstraction) -> str:
+    """Empty when every pair enabled ``before`` is still enabled, else why not. Data
+    consistent with the model's assumptions only shrink successor boxes, which keeps every
+    enabled pair enabled; new data that contradict them can empty a box or make it
+    unbounded, which disables the pair."""
+    after = _enabled(abstraction)
+    if before is None or after is None or before.shape != after.shape:
+        return ""
+    lost = int(np.count_nonzero(before & ~after))
+    return (
+        f"{lost} cell-input pairs enabled before are disabled now (do the new data "
+        "contradict the model's assumptions?)"
+        if lost
+        else ""
+    )
+
+
+def _guarantee_of(controller, abstraction, guarantee):
+    """The guarantee whose chain the verdict reads: the given one, else the controller's,
+    else (a controller without a guarantee of its own, such as a Büchi controller) the
+    abstraction's."""
+    if guarantee is not None:
+        return guarantee
+    g = getattr(controller, "guarantee", None)
+    if g is None:
+        g = getattr(abstraction, "guarantee", None)
+    if not isinstance(g, Guarantee):
+        raise TypeError("no guarantee to judge the update by: pass guarantee=")
+    return g
+
+
+def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData):
+    """Step 3's verdict: the whole data set and :func:`after_update` on it (a chain that
+    records no data is recomputed once new data arrive)."""
+    whole = data.extend(new) if len(new) else data
+    if len(new) and all(g.data is None for g in guarantee.chain()):
+        return whole, UpdateVerdict(
+            "to_recompute",
+            (
+                "no guarantee of the chain records its data: ddma cannot tell whether more "
+                "data only shrink the model",
+            ),  # fmt: skip
+        )
+    return whole, after_update(guarantee, whole)
 
 
 def update_safety(
@@ -428,42 +574,19 @@ def update_safety(
 
     A chain in which no guarantee records its data is recomputed: only a model that
     records its data (:attr:`ddma.BoundedDerivativeModel.data_basis`) says that more data
-    only shrink it. Returns an :class:`UpdateResult`.
+    only shrink it. Returns an :class:`UpdateResult`. For reach-avoid and the other
+    solvers see :func:`update_reach_avoid` and :func:`update_controller`.
     """
     from ..synthesis.controllers import safety
 
-    if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
-        raise TypeError("data and new must be TransitionData")
-    model = abstraction.sim_map
-    if guarantee is None:
-        guarantee = controller.guarantee
-    X, U, Xn = new.states, new.inputs, new.successors
-    if X is None:
-        raise ValueError("the update step needs exact states")
-    if len(new):
-        if window is None:
-            model.update(X, U, Xn)
-            if hasattr(model, "changed_boxes"):
-                model.changed_boxes = []
-            recomputed = abstraction.refresh(np.ones(abstraction.n_states, dtype=bool))
-        else:
-            if not hasattr(model, "update_local"):
-                raise TypeError(f"{type(model).__name__} has no windowed update")
-            model.update_local(X, U, Xn, window=window)
-            recomputed = abstraction.refresh()
-    else:
-        recomputed = np.zeros(abstraction.n_states, dtype=bool)
-    whole = data.extend(new) if len(new) else data
-    if len(new) and all(g.data is None for g in guarantee.chain()):
-        verdict = UpdateVerdict(
-            "to_recompute",
-            (
-                "no guarantee of the chain records its data: ddma cannot tell whether more "
-                "data only shrink the model",
-            ),  # fmt: skip
-        )
-    else:
-        verdict = after_update(guarantee, whole)
+    _check_new(data, new)
+    guarantee = _guarantee_of(controller, abstraction, guarantee)
+    whole, verdict = _verdict(guarantee, data, new)
+    before = _enabled(abstraction)
+    recomputed = _learn(abstraction, new, window)
+    why = _lost_inputs(before, abstraction) if verdict.keeps else ""
+    if why:
+        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
     old = np.asarray(controller.domain, dtype=bool)
     ctrl, kept = None, False
     if verdict.keeps and old.any():
@@ -478,3 +601,123 @@ def update_safety(
         ctrl = safety(abstraction, safe)
     grown = int(ctrl.domain.sum()) - int(old.sum())
     return UpdateResult(ctrl, verdict, recomputed, kept, grown, whole)
+
+
+def update_controller(
+    abstraction,
+    controller,
+    data: TransitionData,
+    new: TransitionData,
+    synthesize,
+    *,
+    window=None,
+    guarantee: Optional[Guarantee] = None,
+    compare=None,
+) -> UpdateResult:
+    """One update step for a grid abstraction and a controller of any solver.
+
+    Steps 1 and 2 as in :func:`update_safety` (the model learns ``new``, the abstraction
+    recomputes the cells whose model changed). Step 3: ``synthesize(abstraction)`` (for
+    example ``lambda a: ddma.generalized_buchi(a, targets, avoid)``) recomputes the
+    controller on the updated abstraction, and the verdict of :func:`after_update` on
+    ``guarantee`` (default: the old controller's guarantee) says whether the old result
+    still holds.
+
+    When it holds, the old winning set must lie in the new one: for data consistent with
+    the model's assumptions, a model that only shrinks gives successor boxes inside the old
+    ones, so each pair of the updated abstraction has a subset of its old successor cells
+    and every pair enabled before stays enabled (enabling is monotone in the box: a pair
+    is disabled when its box is empty, unbounded or leaves the domain); every run of the
+    updated
+    abstraction under a controller is then a run of the old one, and a controller that won
+    a specification on the runs of the old abstraction (safety, reach-avoid, Büchi, any
+    property of runs) still wins it [elementary]. The step checks that every pair enabled
+    before is still enabled (new data that contradict the assumptions can disable one) and
+    ``compare(old, new)`` (default: the domains), and reports a failure as
+    ``"to_recompute"`` with the reason; ``kept`` is True when the checks passed. The new
+    controller is the recomputed one either way. ``guarantee``: default the controller's,
+    or the abstraction's for a controller without one (such as a Büchi controller). New
+    transitions must have exact states; the verdict is taken before the
+    model learns them. Returns an :class:`UpdateResult`.
+    """
+    _check_new(data, new)
+    if not callable(synthesize):
+        raise TypeError("synthesize must be a callable abstraction -> controller")
+    guarantee = _guarantee_of(controller, abstraction, guarantee)
+    whole, verdict = _verdict(guarantee, data, new)
+    before = _enabled(abstraction)
+    recomputed = _learn(abstraction, new, window)
+    why = _lost_inputs(before, abstraction) if verdict.keeps else ""
+    if why:
+        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
+    ctrl = synthesize(abstraction)
+    old = np.asarray(controller.domain, dtype=bool).ravel()
+    dom = np.asarray(ctrl.domain, dtype=bool).ravel()
+    kept = False
+    if verdict.keeps:
+        why = (compare or _domain_grows)(controller, ctrl)
+        if why:
+            verdict = UpdateVerdict(
+                "to_recompute", verdict.reasons + (f"old result not kept: {why}",), verdict.added
+            )
+        else:
+            kept = True
+    return UpdateResult(ctrl, verdict, recomputed, kept, int(dom.sum()) - int(old.sum()), whole)
+
+
+def _domain_grows(old, new) -> str:
+    """Empty when the domain of ``new`` contains that of ``old``, else why not."""
+    a = np.asarray(old.domain, dtype=bool).ravel()
+    b = np.asarray(new.domain, dtype=bool).ravel()
+    lost = int(np.count_nonzero(a & ~b))
+    return f"{lost} cells of the old winning set are not winning any more" if lost else ""
+
+
+def _steps_shrink(old, new) -> str:
+    """Empty when the domain of ``new`` contains that of ``old`` and no cell of the old
+    domain needs more steps than before, else why not."""
+    why = _domain_grows(old, new)
+    if why or old.value is None or new.value is None:
+        return why
+    a = np.asarray(old.domain, dtype=bool).ravel()
+    vo = np.asarray(old.value, float).ravel()[a]
+    vn = np.asarray(new.value, float).ravel()[a]
+    worse = int(np.count_nonzero(vn > vo))
+    return f"{worse} cells need more steps than before" if worse else ""
+
+
+def update_reach_avoid(
+    abstraction,
+    controller,
+    target,
+    avoid,
+    data: TransitionData,
+    new: TransitionData,
+    *,
+    window=None,
+    guarantee: Optional[Guarantee] = None,
+    progress=(),
+) -> UpdateResult:
+    """One update step for a grid abstraction and its reach-avoid controller
+    (:func:`ddma.reach_avoid` with ``target``, ``avoid`` and ``progress``):
+    :func:`update_controller` with the reach-avoid solver.
+
+    The reach-avoid controller is recomputed on the updated abstraction (its values, the
+    numbers of steps, can change everywhere). When the verdict says the old result holds,
+    the old winning set lies in the new one and, without progress facts, no cell of it
+    needs more steps than before: the old controller still reaches the target within its
+    old number of steps on the updated abstraction, and the new value is the least such
+    number (Algorithm 1 of Reissig and Rungger 2019 with cost 1 per step, R-0068)
+    [elementary]. Both are checked; a failure is reported as ``"to_recompute"``.
+    """
+    from ..synthesis.controllers import reach_avoid
+
+    progress = tuple(progress)
+
+    def synthesize(a):
+        return reach_avoid(a, target, avoid, progress=progress)
+
+    return update_controller(
+        abstraction, controller, data, new, synthesize, window=window, guarantee=guarantee,
+        compare=_domain_grows if progress else _steps_shrink,
+    )  # fmt: skip

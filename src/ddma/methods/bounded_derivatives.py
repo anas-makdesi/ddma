@@ -339,6 +339,7 @@ class BoundedDerivativeModel:
                 signs=signs,
                 backend=self.backend,
                 compact=self.compact,
+                record=False,
             )
             new_p = PartitionedSimulatingMap.from_data(
                 Z[:, feats],
@@ -349,6 +350,7 @@ class BoundedDerivativeModel:
                 signs=signs,
                 backend=self.backend,
                 compact=self.compact,
+                record=False,
             )
             sm = new_m if sm is None else sm.intersect_(new_m)
             del new_m

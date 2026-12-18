@@ -157,6 +157,7 @@ def test_guarantee_records_and_describes_data():
     g = _given_guarantee(d)
     assert g.to_dict()["data"] == {
         "n": 12, "response": "tightens", "batches": [], "scheme": "unknown", "note": "",
+        "columns": None,
     }  # fmt: skip
     assert "on 12 transitions (tightens)" in g.describe()
     assert "data" not in Guarantee(ModelContainment(), status="new_unproven").to_dict()
@@ -383,3 +384,109 @@ def test_estimated_bound_can_grow_with_more_data():
         for k in (200, 4000)
     ]  # fmt: skip
     assert round(w[0], 2) == 0.46 and round(w[1], 2) == 0.60
+
+
+# ------------------------------------------------------- reach-avoid and other solvers
+def _reach_setup(d0):
+    abst = SymbolicAbstraction(Px, Pu, _model(d0))
+    target = abst.cells_inside([-0.3, -1.5], [0.3, 1.5])
+    avoid = ~abst.cells_inside([-0.9, -1.4], [0.9, 1.4])
+    return abst, target, avoid
+
+
+@pytest.mark.parametrize("window", [None, 2])
+def test_reach_avoid_update_keeps_old_set_and_steps(setup, window):
+    from ddma import reach_avoid
+    from ddma.core import update_reach_avoid
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    ctrl = reach_avoid(abst, target, avoid)
+    assert ctrl.domain.any()
+    res = update_reach_avoid(abst, ctrl, target, avoid, d0, _data(2000, 0.8, 31), window=window)
+    assert res.verdict.state == "holds" and res.kept
+    new = res.controller
+    assert np.all(new.domain[ctrl.domain]) and res.grown >= 0
+    assert np.all(new.value[ctrl.domain] <= ctrl.value[ctrl.domain])
+    # the recomputed controller is the one of a fresh synthesis on the updated abstraction
+    ref = reach_avoid(abst, target, avoid)
+    assert np.array_equal(new.domain, ref.domain) and np.array_equal(new.value, ref.value)
+    # the guarantee of the new controller carries the whole data set
+    assert after_update(new.guarantee, res.data).state == "unchanged"
+
+
+def test_reach_avoid_update_grows_on_this_example(setup):
+    from ddma import reach_avoid
+    from ddma.core import update_reach_avoid
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    ctrl = reach_avoid(abst, target, avoid)
+    res = update_reach_avoid(abst, ctrl, target, avoid, d0, _data(3000, 0.8, 32))
+    assert res.grown > 100  # 259 -> 410 winning cells
+
+
+def test_update_controller_any_solver_and_failed_check(setup):
+    from ddma import generalized_buchi
+    from ddma.core import update_controller
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    targets = [target, abst.cells_inside([-0.6, -0.3], [-0.3, 0.3])]
+
+    def solve(a):
+        return generalized_buchi(a, targets, avoid)
+
+    ctrl = solve(abst)
+    g = abst.guarantee  # the Büchi controller has no guarantee of its own: use the chain's
+    res = update_controller(abst, ctrl, d0, _data(1000, 0.8, 33), solve, guarantee=g)
+    assert res.verdict.state == "holds" and res.kept
+    assert np.all(res.controller.domain[ctrl.domain])
+    # a check that fails is reported, the controller is the recomputed one
+    res2 = update_controller(abst, res.controller, res.data, _data(10, 0.8, 34), solve,
+                             guarantee=g, compare=lambda o, n: "forced")  # fmt: skip
+    assert res2.verdict.state == "to_recompute" and not res2.kept
+    assert any("forced" in r for r in res2.verdict.reasons)
+    with pytest.raises(TypeError):
+        update_controller(abst, ctrl, d0, d0, "not callable")
+
+
+def test_update_controller_not_kept_when_data_changes(setup):
+    from ddma import reach_avoid
+    from ddma.core import update_reach_avoid
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    ctrl = reach_avoid(abst, target, avoid)
+    g = with_data(ctrl.guarantee, data_basis(d0, "changes"))
+    res = update_reach_avoid(abst, ctrl, target, avoid, d0, _data(50, 0.8, 35), guarantee=g)
+    assert res.verdict.state == "to_recompute" and not res.kept
+
+
+def test_update_marks_recompute_when_new_data_disable_pairs(setup):
+    """A point far outside the model's bounds (data contradicting the assumptions) empties
+    successor boxes: pairs enabled before are disabled, and the result is not kept."""
+    from ddma import reach_avoid
+    from ddma.core import update_reach_avoid
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    ctrl = reach_avoid(abst, target, avoid)
+    x = np.array([[0.0, 0.0]])
+    liar = TransitionData(x, np.array([[0.0]]), _known(x, None) + np.array([[0.0, 1.0]]))
+    res = update_reach_avoid(abst, ctrl, target, avoid, d0, liar, window=1)
+    assert res.verdict.state == "to_recompute" and not res.kept
+    assert any("disabled" in r for r in res.verdict.reasons)
+
+
+def test_update_controller_default_guarantee_for_buchi(setup):
+    from ddma import generalized_buchi
+    from ddma.core import update_controller
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    targets = [target, abst.cells_inside([-0.6, -0.3], [-0.3, 0.3])]
+    ctrl = generalized_buchi(abst, targets, avoid)
+    res = update_controller(abst, ctrl, d0, _data(100, 0.8, 37),
+                            lambda a: generalized_buchi(a, targets, avoid))  # fmt: skip
+    assert res.verdict.state == "holds" and res.kept

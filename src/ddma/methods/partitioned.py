@@ -21,6 +21,7 @@ import numpy as np
 from .._deprecation import deprecated_attribute, renamed_keywords
 from ..core.rectangular import RectangularPartition
 from ..numerics._signs import normalize_signs
+from ._records import RecordsData
 from .msm import _as_bounds, _as_data
 
 try:  # optional compiled kernel (C++), identical results, ~10x faster on large data
@@ -67,7 +68,7 @@ def _scatter(shape, flat, valid, values, init, ufunc):
     return out.reshape(shape)
 
 
-class PartitionedSimulatingMap:
+class PartitionedSimulatingMap(RecordsData):
     """Interval-valued simulating map sigma on a fixed rectangular partition.
 
     Attributes
@@ -116,6 +117,7 @@ class PartitionedSimulatingMap:
         signs=None,
         backend: str = "auto",
         compact: bool = False,
+        record: bool = True,
     ):
         """Compute sigma from data (Z, R) on ``partition``.
 
@@ -127,6 +129,9 @@ class PartitionedSimulatingMap:
 
         ``compact=True`` stores the bounds as float32 (half the memory), rounded outward
         (lower bounds down, upper bounds up), so the map stays a sound over-approximation.
+
+        ``record``: keep the fingerprints of the rows (:attr:`data_basis`, CR-11); internal
+        maps of other models, which record their data themselves, pass False.
         """
         Z, R = _as_data(Z, R)
         if Z.shape[1] != partition.ndim:
@@ -148,7 +153,10 @@ class PartitionedSimulatingMap:
                 np.ascontiguousarray(signs, dtype=np.int8),
                 bool(compact),
             )
-            return cls(partition, lower, upper, w_lo, w_hi, signs)
+            out = cls(partition, lower, upper, w_lo, w_hi, signs)
+            if record:
+                out._record_rows(Z, R)
+            return out
 
         # For every coordinate j: "ub" = index of the last cell whose upper edge is <= z,
         # "lb" = index of the first cell whose lower edge is >= z. A data point bounds
@@ -200,6 +208,8 @@ class PartitionedSimulatingMap:
                 _scatter(shape, fl, vl, R[:, i] - theta[i], -np.inf, np.maximum), s <= 0, np.maximum
             )
         out = cls(partition, lower, upper, w_lo, w_hi, signs)
+        if record:
+            out._record_rows(Z, R)
         return out.compact() if compact else out
 
     # ------------------------------------------------------------------ queries
@@ -261,12 +271,13 @@ class PartitionedSimulatingMap:
             olo, ohi = other.lower, other.upper
         np.maximum(self.lower, olo, out=self.lower)
         np.minimum(self.upper, ohi, out=self.upper)
+        self._merge_records(self, other)
         return self
 
     def intersect(self, other: PartitionedSimulatingMap) -> PartitionedSimulatingMap:
         """Map of the union of both data sets (intersection of the two maps)."""
         self._check_compatible(other)
-        return PartitionedSimulatingMap(
+        out = PartitionedSimulatingMap(
             self.partition,
             np.maximum(self.lower, other.lower),
             np.minimum(self.upper, other.upper),
@@ -274,13 +285,18 @@ class PartitionedSimulatingMap:
             self.w_hi,
             self.signs,
         )
+        out._merge_records(self, other)
+        out.data_columns = self.data_columns
+        return out
 
     @renamed_keywords(Y="R")
     def update(self, Z, R) -> PartitionedSimulatingMap:
-        """Refine the map with new data, without revisiting the old data."""
+        """Refine the map with new data, without revisiting the old data (records the new
+        rows with the old ones, :attr:`data_basis`)."""
         new = PartitionedSimulatingMap.from_data(
-            Z, R, self.partition, self.w_lo, self.w_hi, self.signs
+            Z, R, self.partition, self.w_lo, self.w_hi, self.signs, record=self._seen is not None
         )
+        new.data_columns = self.data_columns
         return self.intersect(new)
 
     # ------------------------------------------------------------------ diagnostics

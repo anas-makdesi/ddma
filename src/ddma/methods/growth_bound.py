@@ -367,6 +367,15 @@ class GrowthBoundAbstraction(GridAbstraction):
         )
 
     @property
+    def data_basis(self):
+        """The drawn transitions the matrices were fitted on (:class:`ddma.core.DataBasis`,
+        response ``"changes"``, CR-11); the successors of the cell centres are not part of
+        it. Carried by :attr:`guarantee`."""
+        return sampled_data_basis(
+            self, "draws of the sub-cell points; cell-centre successors not included"
+        )
+
+    @property
     def guarantee(self) -> Guarantee:
         """Feedback refinement from the sampled system to this abstraction.
 
@@ -400,6 +409,7 @@ class GrowthBoundAbstraction(GridAbstraction):
                 sources=(SOURCE, FRR_SOURCE),
                 status=None if self.centre_samples else "new_unproven",
                 note=note,
+                data=self.data_basis,
             )
         return Guarantee(
             claim,
@@ -412,6 +422,7 @@ class GrowthBoundAbstraction(GridAbstraction):
                 "bound that does not need its Lemma 1: new, unproven (R-0027; proof "
                 "reviewed, not published). See docs/methods/ajeleye2023.md."
             ),
+            data=self.data_basis,
         )
 
 
@@ -505,6 +516,7 @@ def build_growth_bound_abstraction(
     system=None,
     solver: str = "simplex",
     keep_draws: bool = False,
+    record_data: bool = True,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -530,6 +542,10 @@ def build_growth_bound_abstraction(
     The result records how the data were drawn (``sampling``,
     :func:`growth_bound_sampling`); ``keep_draws=True`` also keeps the drawn transitions
     (``draws``, a :class:`ddma.core.TransitionData`; memory |Q| |P| k^n rows).
+    ``record_data`` (default True): keep one 64-bit fingerprint per drawn transition
+    (``data_basis``, CR-11: 8 bytes per draw), so :func:`ddma.core.after_update` can judge
+    the abstraction after new data; False records nothing (then its results are
+    recomputed after new data).
     """
     from .. import ClippedGrid
     from .symbolic import _box, _check_system, _half_width_patterns, _with_record
@@ -586,7 +602,9 @@ def build_growth_bound_abstraction(
         X, k, rng is not None, w_bar, float(tau),
         source="ddma.methods.growth_bound.build_growth_bound_abstraction",
     )  # fmt: skip
-    kept = []
+    kept, fps = [], []
+    if record_data:
+        samples = _fingerprinting(samples, fps, U)
     if keep_draws:
         samples = _keeping(samples, kept, U)
     if int(workers) <= 1:
@@ -646,9 +664,53 @@ def build_growth_bound_abstraction(
     )
     out.domain = _box(d_lo, d_hi)
     out.sampling = sampling
+    out._data_fp = _union_fp(fps) if record_data else None
     if keep_draws:
         out.draws = _draws_data(kept, sampling)
     return _with_record(out, system, None)
+
+
+def _fingerprinting(samples, fps, U):
+    """Pass the tuples of :func:`growth_bound_samples` through, adding the fingerprints of
+    the drawn transitions ``(point, input, successor)`` to ``fps`` (CR-11)."""
+    from ..core.updates import fingerprint_rows
+
+    for t in samples:
+        _q, pts, _c, p, succ, _cs = t
+        fps.append(np.unique(fingerprint_rows(_transition_rows(pts, U.points[p], succ))))
+        yield t
+
+
+def _transition_rows(pts, u, succ) -> np.ndarray:
+    """Rows ``[x, u, x']`` of one block of draws (the input repeated)."""
+    pts = np.atleast_2d(pts)
+    u = np.broadcast_to(np.asarray(u, float).ravel(), (len(pts), np.size(u)))
+    return np.hstack([pts, u, np.atleast_2d(succ)])
+
+
+def _union_fp(fps) -> np.ndarray:
+    """The distinct fingerprints of a list of fingerprint arrays."""
+    return np.unique(np.concatenate(fps)) if fps else np.zeros(0, np.uint64)
+
+
+def sampled_data_basis(abstraction, note: str):
+    """The :class:`ddma.core.DataBasis` of an abstraction fitted on its drawn transitions
+    (fingerprints in ``abstraction._data_fp``), with response ``"changes"``: a matrix fitted
+    to the draws is not a map that only shrinks with more draws, so the abstraction is
+    recomputed after new data. None when the draws were not recorded."""
+    from ..core.updates import DataBasis
+
+    fp = getattr(abstraction, "_data_fp", None)
+    if fp is None:
+        return None
+    cached = abstraction.__dict__.get("_data_basis")
+    if cached is not None and cached[0] is fp:
+        return cached[1]
+    sampling = getattr(abstraction, "sampling", None)
+    scheme = "unknown" if sampling is None else sampling.scheme
+    basis = DataBasis(fp, "changes", scheme=scheme, note=note)
+    abstraction.__dict__["_data_basis"] = (fp, basis)
+    return basis
 
 
 def _keeping(samples, kept, U):

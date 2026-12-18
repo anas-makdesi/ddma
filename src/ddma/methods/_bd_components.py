@@ -136,6 +136,7 @@ class SignMatrixComponent:
             signs=self.signs,
             backend=self.backend,
             compact=self.compact,
+            record=False,
         )
         self.map = new if self.map is None else self.map.intersect_(new)
         self._finalize()
