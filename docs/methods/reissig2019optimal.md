@@ -167,8 +167,8 @@ at rest; in the chauffeur's right panel (world coordinates) the car starts at $(
 heading along $+x$ and the pedestrian at $(1, 3)$. In the source's car-fixed frame ($y$ along
 the car's velocity, since $\dot y = -1$ at $u = v = 0$) that is $(x, y) = (-3, 1)$; its
 mirror image $(3, 1)$ has the same value by the symmetry
-$(x, u, v_1) \mapsto (-x, -u, -v_1)$ [elementary], and ddma gives both the same bound up to
-one cell.
+$(x, u, v_1) \mapsto (-x, -u, -v_1)$ [elementary], and ddma's bounds there differ by at most one step
+(0.1 s).
 
 Pendulum, bound on $\sum u^2$ at the source's initial state $(-\pi, 0)$:
 
@@ -195,8 +195,10 @@ readings of the target:
 
 With the capture radius 0.3 of Fig. 6's caption, ddma's bounds agree with the source's to
 within 0.3 s on both grids it reports (16.7 vs 17.0 s, 5.4 vs 5.3 s); with the printed
-target they are three times lower on the first grid. So the source ran $x^2 + y^2 < 0.09$,
-and the printed 0.9 is a misprint (Known issues). The largest bounds over the won region are
+target they are three times lower on the first grid. So the source most likely ran
+$x^2 + y^2 < 0.09$ and the printed 0.9 is a misprint (Known issues); ddma's bounds come from
+its own abstraction, so this is consistency, not proof (grid 1 separates the two readings
+clearly, grid 4 by 0.9 s only). The largest bounds over the won region are
 21.7, 17.1, 16.1 and 15.1 s (radius 0.3). Fig. 6's left panel is the cross-section $y = 0$,
 $x \in [-4.5, 4.5]$ (it does not contain the initial state); ddma's figure below draws the
 same line. On the first grid, 100 closed loops per target from won states (pedestrian
@@ -206,8 +208,8 @@ s per pendulum grid, 3.5-1851 s per chauffeur grid).
 
 ![Pendulum and chauffeur: ddma's bounds against the source's](../figures/tac2019_reissig_examples.png)
 
-**Reading.** On the chauffeur ddma and the source agree closely, so the two constructions
-are about equally tight there. On the pendulum, ddma's growth-bound grid at equal $\eta$
+**Reading.** On the chauffeur, with capture radius 0.3, ddma and the source agree closely,
+so the two constructions are about equally tight there. On the pendulum, ddma's growth-bound grid at equal $\eta$
 and $\mu$ gives lower bounds than the source's abstraction (37.80 vs 47.68 on the first
 grid), even without the source's inter-sample subdivision $k$, though with an integrator
 whose error is estimated, not validated (the source's is validated); the CDC 2017
