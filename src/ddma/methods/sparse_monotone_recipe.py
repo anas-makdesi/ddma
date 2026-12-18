@@ -100,8 +100,9 @@ def _answer_at(res, x):
 
     X = np.atleast_2d(np.asarray(x, float))
     no = np.zeros(X.shape[0], bool)
-    if res.answers is not None:
-        for p in res.answers.counted():
+    answers = getattr(res, "answers", None)  # results stored before answers existed
+    if answers is not None:
+        for p in answers.counted():
             if p.value == NO:
                 no |= p.at(X)
     return np.where(no, -1, np.where(res.contains(X), 1, 0)).astype(np.int8)
@@ -149,6 +150,18 @@ COMPLEXITY = Complexity(
 )
 
 
+class _AdditiveStep:
+    """The entry's step without disturbance, plus w in state units (a module-level class, so
+    results that keep the model can be pickled by the result store)."""
+
+    def __init__(self, system, n_w):
+        self.system, self.n_w = system, int(n_w)
+
+    def __call__(self, x, u, w):
+        z = np.zeros((x.shape[0], self.n_w))
+        return np.asarray(self.system.step(x, u, z), float) + w
+
+
 def _build(view, ctx):
     """The pair on the entry: (pair, safe box S, inputs, grid)."""
     from .. import RectangularPartition
@@ -161,9 +174,7 @@ def _build(view, ctx):
     sysm = view.system
     n_w = int(getattr(sysm, "n_w", 0) or 0)
 
-    def F(x, u, w):  # the entry's step without disturbance, plus w in state units
-        return np.asarray(sysm.step(x, u, np.zeros((x.shape[0], n_w))), float) + w
-
+    F = _AdditiveStep(sysm, n_w)  # picklable, so the result store can keep the set
     w_lo, w_hi = np.asarray(k.w_lo, float), np.asarray(k.w_hi, float)
     model = MonotoneMap(
         F, n, view.n_u, state_signs=sx, input_signs=np.where(su != 0, su, 1.0),
@@ -255,16 +266,25 @@ class LazyYesSet:
     input of that cell (Thm. 1 of Saoud et al. 2026 through the order relation)."""
 
     def __init__(self, partition, lazy, answers):
+        # only arrays and records are kept (no model, so the result store can pickle it)
         self.partition = partition  # OpenBelowGrid: covers and clip
-        self.lazy = lazy
+        self.domain = np.asarray(lazy.domain, bool).copy()
+        if lazy.allowed is None:
+            raise ValueError("the lazy result needs its maximal controller (allowed inputs)")
+        self.allowed = np.asarray(lazy.allowed, bool).copy()
+        self.inputs = np.asarray(lazy.solver.inputs, float).copy()
+        self.input_signs = np.asarray(lazy.solver.model.input_signs, float).copy()
         self.answers = answers
         self._guarantee = next(p.guarantee for p in answers.pieces if p.value == 1)
 
     def _cells(self, X):
+        from .lazy_monotone import _upper_face_index
+
+        P = self.partition
         q = np.full(X.shape[0], -1, np.intp)
-        ok = np.asarray(self.partition.covers(X), bool)
+        ok = np.asarray(P.covers(X), bool)
         if ok.any():
-            q[ok] = self.lazy.solver.cell_of(self.partition.clip(X[ok]))
+            q[ok] = _upper_face_index(P.edges, P.signs, P.shape, P.clip(X[ok]))
         return q
 
     def contains(self, x):
@@ -272,17 +292,18 @@ class LazyYesSet:
         X = np.atleast_2d(np.asarray(x, float))
         q = self._cells(X)
         out = q >= 0
-        out[out] = self.lazy.domain[q[out]]
+        out[out] = self.domain[q[out]]
         return out
 
     def safe_input(self, x):
-        """The lazy controller's input at one state (None outside the set)."""
+        """The lazy controller's input at one state: the largest allowed input of its cell in
+        the linear extension of the input order (None outside the set)."""
         X = np.atleast_2d(np.asarray(x, float))[:1]
         q = int(self._cells(X)[0])
-        if q < 0 or not self.lazy.domain[q]:
+        if q < 0 or not self.domain[q]:
             return None
-        lo, hi = self.lazy.solver.X.cell_boxes(np.array([q]))
-        return self.lazy.safe_input((lo[0] + hi[0]) / 2)  # a point of cell q
+        U = self.inputs[self.allowed[q]]
+        return U[np.argmax((U * self.input_signs).sum(axis=1))]
 
     def answer_at(self, x):
         """Yes (1), no (-1) or undecided (0) per row: yes in the set, no where the

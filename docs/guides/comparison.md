@@ -106,8 +106,10 @@ method. A result with no finite bound (a rank, a cost such as
 **Yes, no or undecided** (core requirement 9, CR-8; see the
 [families guide](families.md)). Both tasks report, over their test points (the evaluation
 region for `invariant_set`, the free states for `reach_avoid`), the fractions the result
-answers **yes** (in its set: a controller is proven to exist), **no** (proven that no controller
-exists) and **undecided**; they sum to 1 ({func}`ddma.comparison.answer_metrics`). Only a
+answers **yes** (in its set: a controller is certified under the result's guarantee, which may
+be new or probabilistic), **no** (proven that no controller exists, under the conditions of
+its no guarantee) and **undecided** ({func}`ddma.comparison.answer_metrics`); they sum to 1
+less the conflicts below. Only a
 result with `answer_at(x)` (capability {class}`ddma.catalogue.Answering`; 1, 0 or -1 per state)
 can answer no, today the methods with a lower abstraction: `ddma.sparse_monotone.pair` and
 `ddma.sparse_monotone.lazy_lower` (Saoud et al. 2026; the latter takes its yes side from the
@@ -116,8 +118,9 @@ lazy method of Ivanova et al. 2022). Every other method answers yes or undecided
 methods whatever their grids. A result with `answer_at` also reports `answer_conflict_rate`,
 the points it calls both yes and no (0 for a sound result; above 0 the run is refuted).
 Between methods, {meth}`Results.answer_conflicts <ddma.comparison.Results.answer_conflicts>`
-lists the test points where one method answers yes and another no: each one refutes one of
-the two guarantees. The three fractions are shown, **not ranked** (they take no part in the
+lists the test points where one method answers yes and another no. When both answers are about
+the same system and specification, each such point refutes one of the two guarantees or an
+assumption or open result it rests on (it does not say which). The three fractions are shown, **not ranked** (they take no part in the
 dominance relation): a proposal, on Anas's review queue (D31).
 
 The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction

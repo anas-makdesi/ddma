@@ -542,9 +542,11 @@ class SparsePair:
     :mod:`ddma.methods.lazy_monotone` (each cell owns its upper face in the order), so the
     upper abstraction is deterministic and is the upper-sparse abstraction on which the lazy
     algorithm of Ivanova et al. 2022 works (Sec. 7.3). Both satisfy Thm. 2 with the same
-    relation: its proof needs only that the image lies below the upper corner of the
-    successor cell ([saoud2026complete] ignores the faces, footnote 3) [elementary]. The
-    lower abstraction always uses closed cells.
+    relation [elementary]: its proof uses the image only twice, in X for condition (iii)
+    (a pair whose image lies above G is disabled) and below the upper corner of the
+    successor cell for (iv), which both rules give ([saoud2026complete] leaves the face rule
+    open, footnote 3). The lower abstraction always uses closed cells. An undefined (NaN)
+    image disables its pair under both rules.
     """
 
     def __init__(self, model: MonotoneMap, grid, inputs, input_box, inflate=None,
@@ -636,18 +638,18 @@ class SparsePair:
         Q, P, M, n = img.shape
         flat = img.reshape(-1, n)
         dead = np.any(part.above(flat), axis=1)
+        # an undefined image (NaN) has no known successor: the pair is disabled (as
+        # lazy_monotone); an image infinite below G is clipped onto it first
+        y = part.clip(np.where(np.isnan(flat), 0.0, flat))
+        dead |= np.any(np.isnan(flat), axis=1) | ~np.all(np.isfinite(y), axis=1)
+        y = np.where(np.isfinite(y), y, 0.0)  # dead rows only; keeps the index search finite
         if self.faces == "upper":  # the one cell owning the image (lazy_monotone's rule)
             from .lazy_monotone import _upper_face_index
 
-            idx = np.zeros(flat.shape, np.int64)
-            ok = ~np.any(part.above(flat), axis=1) & np.all(np.isfinite(flat), axis=1)
-            if ok.any():
-                c = _upper_face_index(part.edges, part.signs, part.shape, part.clip(flat[ok]))
-                idx[ok] = np.array(np.unravel_index(c, part.shape)).T
-            first = last = idx
-            dead |= np.any(np.isnan(flat), axis=1)  # as lazy_monotone: no successor known
+            c = _upper_face_index(part.edges, part.signs, part.shape, np.clip(y, part.lo, part.hi))
+            first = last = np.array(np.unravel_index(c, part.shape)).T
         else:
-            first, last = part.index_boxes(part.clip(flat))
+            first, last = part.index_boxes(y)
         first = first.reshape(Q, P, M, n)
         last = last.reshape(Q, P, M, n)
         dead = dead.reshape(Q, P, M)
@@ -722,14 +724,17 @@ class SparsePair:
         below its upper corner, also below the grid: no projection and no lower closure
         (R-0025) is needed, unlike :meth:`MonotoneSafetyResult.answers
         <ddma.methods.lazy_monotone.MonotoneSafetyResult.answers>`, which answers about
-        :math:`p \\circ f` on the grid box. The yes piece is on :class:`OpenBelowGrid` (closed
-        cells: every state of a closed cell lies below its upper corner).
+        :math:`p \\circ f` on the grid box. The yes piece is on :class:`OpenBelowGrid`: every
+        state that :meth:`OpenBelowGrid.index_of` puts in a cell (the grid's own face rule)
+        lies below that cell's upper corner, :math:`x \\preceq p(x) \\preceq x^q_2`.
 
         **No.** The cells the lower abstraction loses (:meth:`SparseAbstraction.answers`, every
         controller, R-0077).
 
-        Needs one disturbance interval with its bottom known (:attr:`MonotoneMap.best`, set by
-        :meth:`MonotoneMap.from_intervals`) and no ``inflate``. A cell that is both yes and
+        Needs one disturbance interval and no ``inflate``. The bottom of the interval
+        (:attr:`MonotoneMap.best`, set by :meth:`MonotoneMap.from_intervals`) is not used by
+        the domain, but the lazy solver's box-abstraction record reads it, so it is required
+        to keep that record right. A cell that is both yes and
         no raises :class:`~ddma.core.AnswerConflict`."""
         from ..core.guarantees import SpecificationSatisfied
         from .lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel

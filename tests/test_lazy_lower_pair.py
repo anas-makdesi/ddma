@@ -206,3 +206,40 @@ def test_reach_avoid_reports_answers(corridor):  # noqa: F811
     assert m["answer_no_fraction"] == 0.0
     a = run.pointwise["answer"]
     assert a.shape == run.pointwise["time_to_target_bound"].shape
+
+
+@pytest.mark.parametrize("faces", ["closed", "upper"])
+def test_undefined_or_infinite_images(faces):
+    # an image infinite below the grid is clipped onto it; an undefined one disables the pair
+    def f(x, u, d):
+        y = np.array(x, float)
+        y[x[:, 0] < 0.6, 0] = -np.inf  # far below the grid in x1: clipped onto the bottom
+        y[(x[:, 0] >= 0.6) & (x[:, 1] > 0.6), 1] = np.nan  # undefined: no successor
+        return y
+
+    model = MonotoneMap(f, 2, 1, worst=[[0.0, 0.0]])
+    grid = RectangularPartition.uniform([0.0, 0.0], [1.0, 1.0], [2, 2])
+    up = SparsePair(model, grid, [[0.0]], input_box=([0.0], [0.0]), faces=faces).upper()
+    T = up.transitions
+    # cell (0, 1): image (-inf, 1) lies in the cells (0, 1) [both rules], never in (0, 0)
+    q = np.ravel_multi_index((0, 1), (2, 2))
+    assert T.enabled_arr[q, 0] and T.successors(q, 0).tolist() == [q]
+    # cell (1, 1): image (1, nan) is undefined: disabled
+    assert not T.enabled_arr[np.ravel_multi_index((1, 1), (2, 2)), 0]
+
+
+def test_results_are_picklable_and_old_pairs_still_answer():
+    import pickle
+
+    from ddma.benchmarks import get
+    from ddma.comparison._core import Context, _run_method_body, default_budget, get_method
+
+    b = get("vehicle_ct_saoud")
+    for name in ("ddma.sparse_monotone.lazy_lower", "ddma.sparse_monotone.pair"):
+        _, out = _run_method_body(get_method(name), Context(b, default_budget(b.id)), True)
+        res = pickle.loads(pickle.dumps(out.result))
+        x = np.array([[60.0, 1.0], [1.0, 14.0]])
+        assert np.array_equal(res.answer_at(x), out.result.answer_at(x))
+    # a pair result stored before answers existed answers yes or undecided, never fails
+    del res.__dict__["answers"]
+    assert set(res.answer_at(x).tolist()) <= {0, 1}

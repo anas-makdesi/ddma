@@ -127,18 +127,22 @@ Algs. 1-2, Thms. 3-4) and evaluates $f$ only at the upper corners it needs. In d
 abstraction is $U_\Sigma$ with one difference: each cell owns its upper face in the order,
 so an image on a shared face moves only to the lower of the cells that contain it
 (`SparsePair(..., faces="upper")`; the tests check that its maximal safety domain is the lazy
-domain). Thm. 2 holds for it with the same relation $\{(x, q) : x \preceq x^q_2\}$, because its
-proof only uses that the image lies below the successor's upper corner (the source ignores the
-faces, footnote 3) [elementary]. So by Thm. 1 ($\varepsilon = 0$, R-0009) a lazy winning cell
+domain). Thm. 2 holds for it with the same relation $\{(x, q) : x \preceq x^q_2\}$
+[elementary]: its proof uses the image only in two ways, that it lies in $X$ (condition (iii);
+a pair whose image is above $G$ is disabled) and that it lies below the successor's upper
+corner (condition (iv)), and both face rules give that (the source leaves the face rule open,
+footnote 3). So by Thm. 1 ($\varepsilon = 0$, R-0009) a lazy winning cell
 is yes for $f$ from every state below its upper corner, also below the grid: unlike the lazy
 method alone ({meth}`MonotoneSafetyResult.answers
 <ddma.methods.lazy_monotone.MonotoneSafetyResult.answers>`, about the projected system
 $p \circ f$ on $G$), this needs neither the projection nor the lower closure R-0025. The yes
-piece lives on {class}`~ddma.methods.sparse_monotone.OpenBelowGrid` (every state of a closed
-cell lies below its upper corner), the no pieces on
+piece lives on {class}`~ddma.methods.sparse_monotone.OpenBelowGrid` (every state that partition
+puts in a cell lies below the cell's upper corner), the no pieces on
 {class}`~ddma.methods.sparse_monotone.GridAndBelow`, and
 {meth}`~ddma.methods.sparse_monotone.SparsePair.grid_answers` reads both on the bounded grid
-cells. Needs one disturbance interval with its bottom known (`MonotoneMap.best`).
+cells. Needs one disturbance interval. An undefined (NaN) image of $f$ disables its pair under
+both face rules (before this change the closed rule placed it in a cell; no ddma result had
+one).
 
 | grid (10 inputs) | yes / undecided / no cells | $f$ evaluated by the yes side | wrong answers |
 |---|---|---|---|

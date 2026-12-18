@@ -1526,14 +1526,20 @@ class Results:
         return header, rows
 
     def answer_conflicts(self, task: str, benchmark: str) -> list[dict[str, Any]]:
-        """Test points where one method answers yes and another no (CR-8): a sound pair of
-        guarantees cannot disagree, so each conflict refutes one of the two (it does not say
-        which). Compares the per-point answers (``pointwise["answer"]``, 1 yes, -1 no, see
+        """Test points where one method answers yes and another no (CR-8).
+
+        When both answers are about the same concrete system (dynamics, sampling, sets) and
+        specification, they cannot both hold, so each conflict refutes one of the two
+        guarantees or an assumption or open result it rests on (it does not say which); a
+        yes is only what the result certifies under its guarantee (for instance a new,
+        unproven or probabilistic one) [elementary].
+
+        Compares the per-point answers (``pointwise["answer"]``: 1 yes, -1 no; see
         :func:`ddma.comparison.answer_metrics`) of the successful runs of ``task`` on
-        ``benchmark`` that share their test points (same seed and budget). Returns one
-        record per ordered pair with a conflict: ``{"yes": method, "no": method, "points":
-        count, "of": test points compared}``; empty when no method answers no or nothing
-        disagrees."""
+        ``benchmark`` that share their test points (same seed and budget). Returns one record
+        per ordered pair with a conflict, ``{"yes": method, "no": method, "points": count,
+        "of": test points compared}``; empty when no method answers no or nothing disagrees.
+        """
         from ._criteria import _test_points
 
         runs = [r for r in self.ok(task) if r.benchmark == benchmark and "answer" in r.pointwise]

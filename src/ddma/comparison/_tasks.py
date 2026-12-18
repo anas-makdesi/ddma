@@ -216,8 +216,9 @@ _TAGS.update(
 for _m in (
     Metric(
         "answer_yes_fraction",
-        "fraction of the task's test points the result answers yes (a controller is proven "
-        "to exist): the points in its set (core requirement 9, CR-8)",
+        "fraction of the task's test points the result answers yes: the points in its set, "
+        "where a controller is certified under the result's guarantee (core requirement 9, "
+        "CR-8)",
         "",
         "higher",
         True,
@@ -264,8 +265,9 @@ def answer_metrics(result, pts, yes=None) -> dict:
     Yes is membership in the result's set (``yes``, or ``result.contains(pts)``); no comes
     from ``result.answer_at(pts)`` (capability :class:`~ddma.catalogue.Answering`, -1 for
     no), absent for results that only answer yes. Returns the metrics
-    ``answer_yes_fraction``, ``answer_no_fraction``, ``answer_undecided_fraction`` (they sum
-    to 1), ``answer_conflict_rate`` (points both yes and no; only with ``answer_at``) and,
+    ``answer_yes_fraction``, ``answer_no_fraction``, ``answer_undecided_fraction`` (with
+    ``answer_conflict_rate`` they sum to 1: a conflicting point is in none of the three),
+    ``answer_conflict_rate`` (points both yes and no; only with ``answer_at``) and,
     under :data:`POINTWISE`, ``answer``: 1, 0 or -1 per point (NaN at a conflict), which
     :meth:`ddma.comparison.Results.answer_conflicts` compares between methods. Fractions of
     the same test points, so comparable across methods whatever their grids [elementary]."""
