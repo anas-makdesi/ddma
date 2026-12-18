@@ -68,6 +68,7 @@ from ._core import (
     Results,
     Run,
     Spread,
+    Answering,
     StaticController,
     Task,
     ValueSet,
@@ -131,7 +132,7 @@ from ._between import (
     register_stay_in,
     stay_in,
 )
-from ._tasks import certified_inputs
+from ._tasks import answer_metrics, certified_inputs
 
 __all__ = [
     "Codec",
@@ -175,10 +176,12 @@ __all__ = [
     "NotApplicable",
     "BatchController",
     "certified_inputs",
+    "answer_metrics",
     "BoxBounds",
     "Budget",
     "ControllerProvider",
     "Membership",
+    "Answering",
     "StaticController",
     "ValueSet",
     "Citation",

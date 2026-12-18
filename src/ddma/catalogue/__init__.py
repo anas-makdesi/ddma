@@ -22,6 +22,7 @@ time the catalogue is read. The design is ddma's own (no published source).
 from ._entry import (
     ACCESS,
     COMPLEXITY_SYMBOLS,
+    Answering,
     AnyOf,
     BatchController,
     BoxBounds,
@@ -55,6 +56,7 @@ __all__ = [
     "MethodEntry",
     "NotApplicable",
     "Outcome",
+    "Answering",
     "StaticController",
     "MemoryController",
     "AnyOf",

@@ -98,7 +98,12 @@ linear system, from $6 \times 6$ cells in 4 rounds, 26, 61, 204 and 551 cells ye
 rounds) 56 of 64, 224 of 256 and 896 of 1,024 cells yes, the rest being the unsafe notch
 itself, which only a member that answers no could close (see *Pitfalls*). The lazy
 method's answers are about the projected system $p \circ f$ on the grid box, the sparse pair's
-about $f$ on $\downarrow G$, so the two are not combined.
+about $f$ on $\downarrow G$, so those two are not combined. To pair the lazy method with the
+lower abstraction on one system, use
+{meth}`SparsePair.lazy_answers <ddma.methods.sparse_monotone.SparsePair.lazy_answers>`: it
+reads the lazy domain through the order relation of Saoud et al. 2026 (Thm. 2 with each cell
+owning its upper face), so its yes pieces are about $f$ on $\downarrow G$ too and combine with
+the lower abstraction's no pieces ({doc}`../methods/saoud2026complete`).
 
 ## Rules
 

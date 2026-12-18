@@ -138,6 +138,24 @@ def stopped_leader():
               f"no but safe {int((no & ex).sum())}")  # fmt: skip
 
 
+def lazy_pair():
+    print("Yes from the lazy algorithm (Ivanova et al. 2022), no from the lower abstraction")
+    P = np.random.default_rng(2).uniform([0, 0], [vs.H_MAX + 30, vs.V_MAX], (100_000, 2))
+    ex = exact(P)
+    for cells in GRIDS:
+        g, pair, ca = run(cells)
+        answers, lazy, _ = pair.lazy_answers(*SAFE)
+        ga = pair.grid_answers(answers)
+        at = answers.at(P)
+        bad = int(((at == 1) & ~ex).sum() + ((at == -1) & ex).sum())
+        st = lazy.stats
+        print(f"  {cells[0]} x {cells[1]}: {int((ga == 1).sum())} yes, {int((ga == 0).sum())} "
+              f"undecided, {int((ga == -1).sum())} no; same as the sparse pair: "
+              f"{np.array_equal(ga, ca)}; f evaluated at {st['pairs_evaluated']} of "
+              f"{st['pairs_total']} upper corners; wrong answers (h <= 100 m) {bad}")  # fmt: skip
+        assert np.array_equal(ga, ca) and bad == 0
+
+
 def plot(path="arxiv2026_saoud_figs4_5.png"):
     import matplotlib.pyplot as plt
     from matplotlib.colors import ListedColormap
@@ -178,6 +196,7 @@ def main():
     figs_4_5()
     theorem_3()
     stopped_leader()
+    lazy_pair()
     if a.plot:
         plot()
 

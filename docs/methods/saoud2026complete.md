@@ -10,8 +10,9 @@ Sec. IV-A eqs. (6) and (7), Thm. 2, Assumptions 3-5, Thm. 3, Lemma 1, Sec. VI-A/
 {class}`~ddma.methods.sparse_monotone.OpenBelowGrid`,
 {class}`~ddma.methods.sparse_monotone.GridAndBelow`); the order relation
 {class}`ddma.core.CornerOrder` and output condition {class}`ddma.core.OrderedOutputs`;
-comparison method `ddma.sparse_monotone.pair` (task `invariant_set`, model track);
-reproduction `reproductions/arxiv2026_saoud.py`; tests `tests/test_sparse_monotone.py`.
+comparison methods `ddma.sparse_monotone.pair` and `ddma.sparse_monotone.lazy_lower` (task
+`invariant_set`, model track); reproduction `reproductions/arxiv2026_saoud.py`; tests
+`tests/test_sparse_monotone.py`, `tests/test_lazy_lower_pair.py`.
 
 This is the first method in ddma whose abstraction may answer **no** in the
 [families guide](../guides/families.md): a start state from which no controller exists.
@@ -115,6 +116,47 @@ below.
   checked it (2026-12-15). A lower abstraction built for the perturbed system
   $\Sigma_\varepsilon$ (`inflate`, for Thm. 3) gives no answers: that system is harder to
   control, so its losses say nothing about $\Sigma$.
+
+## Paired with the lazy method (yes from Ivanova et al. 2022, no from $L_\Sigma$)
+
+{meth}`~ddma.methods.sparse_monotone.SparsePair.lazy_answers` takes the yes side from the
+lazy algorithm of Ivanova, Saoud and Girard 2022 ({doc}`ivanova2022lazy`) and the no side from
+$L_\Sigma$, both about the **same system**: $f$ on $\downarrow G$. The lazy algorithm computes
+the domain of the maximal safety controller of an upper-sparse abstraction (their Sec. 7.3,
+Algs. 1-2, Thms. 3-4) and evaluates $f$ only at the upper corners it needs. In ddma that
+abstraction is $U_\Sigma$ with one difference: each cell owns its upper face in the order,
+so an image on a shared face moves only to the lower of the cells that contain it
+(`SparsePair(..., faces="upper")`; the tests check that its maximal safety domain is the lazy
+domain). Thm. 2 holds for it with the same relation $\{(x, q) : x \preceq x^q_2\}$, because its
+proof only uses that the image lies below the successor's upper corner (the source ignores the
+faces, footnote 3) [elementary]. So by Thm. 1 ($\varepsilon = 0$, R-0009) a lazy winning cell
+is yes for $f$ from every state below its upper corner, also below the grid: unlike the lazy
+method alone ({meth}`MonotoneSafetyResult.answers
+<ddma.methods.lazy_monotone.MonotoneSafetyResult.answers>`, about the projected system
+$p \circ f$ on $G$), this needs neither the projection nor the lower closure R-0025. The yes
+piece lives on {class}`~ddma.methods.sparse_monotone.OpenBelowGrid` (every state of a closed
+cell lies below its upper corner), the no pieces on
+{class}`~ddma.methods.sparse_monotone.GridAndBelow`, and
+{meth}`~ddma.methods.sparse_monotone.SparsePair.grid_answers` reads both on the bounded grid
+cells. Needs one disturbance interval with its bottom known (`MonotoneMap.best`).
+
+| grid (10 inputs) | yes / undecided / no cells | $f$ evaluated by the yes side | wrong answers |
+|---|---|---|---|
+| $20 \times 14$ (Fig. 4) | 229 / 49 / 2 (as the sparse pair) | 186 of 2,800 (lazy) vs 2,800 ($U_\Sigma$) | 0 |
+| $280 \times 60$ (Fig. 5) | 15,749 / 314 / 737 (as the sparse pair) | 2,907 of 168,000 (lazy) vs 168,000 | 0 |
+
+The no side still evaluates every lower corner; on these grids the pair costs about half the
+evaluations of the sparse pair. **The face rule matters on other systems.** For $x^+ = x$ on
+$[0, 2]$ with 4 cells and safe set $x \le 1$ (exact: safe iff $x \le 1$), every upper corner is
+its own image and lies on a shared face. With closed cells $U_\Sigma$ then also moves to the
+cell above, so it loses everything (0 yes, 3 undecided, 1 no); with upper faces the lazy side
+wins both safe cells (2 yes, 1 undecided, 1 no). Both are sound; closed cells only add
+successors.
+
+In the comparison harness the pair is the method `ddma.sparse_monotone.lazy_lower`: on
+`vehicle_ct_saoud` (quick grid, 20 cells per axis) it reports the same yes / no / undecided
+fractions as `ddma.sparse_monotone.pair` (0.819 / 0.008 / 0.172 of the test points), with
+224 instead of 3,730 transitions on the yes side.
 
 ## Guarantee and complexity
 

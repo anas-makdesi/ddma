@@ -30,8 +30,8 @@ for every method, from the result's capabilities only:
 | task | result needs | shared metrics |
 |---|---|---|
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
-| `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
-| `reach_avoid` | `contains(x)`, `safe_input(x)`, optionally `steps_bound(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target`, `time_to_target`, `time_bound_violation_rate` (criterion `time_to_target_common`) |
+| `invariant_set` | `contains(x)`, `safe_input(x)`, optionally `answer_at(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin`, answers (below) |
+| `reach_avoid` | `contains(x)`, `safe_input(x)`, optionally `steps_bound(x)`, `answer_at(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target`, `time_to_target`, `time_bound_violation_rate` (criterion `time_to_target_common`), answers (below) |
 | `output_verification` | `output_bounds()`, optionally `attained_bounds()` | `decided`, `proved_safe`, `proved_unsafe`, `looseness`, `bound_violation`, `wrong_verdict` |
 | `output_safety_control` | `certified(x0)`, `controller_object()` (start, choose, update; may keep memory) | `certified_fraction`, `violation_rate`, `undefined_rate` |
 
@@ -102,6 +102,23 @@ A bound is only as strong as the result's guarantee: published for the grid meth
 (R-0057) for the tracking controllers, new and conditional (R-0053) for the aggregation
 method. A result with no finite bound (a rank, a cost such as
 {func}`ddma.optimal_control`'s, which has its own `cost_bound`) reports no time.
+
+**Yes, no or undecided** (core requirement 9, CR-8; see the
+[families guide](families.md)). Both tasks report, over their test points (the evaluation
+region for `invariant_set`, the free states for `reach_avoid`), the fractions the result
+answers **yes** (in its set: a controller is proven to exist), **no** (proven that no controller
+exists) and **undecided**; they sum to 1 ({func}`ddma.comparison.answer_metrics`). Only a
+result with `answer_at(x)` (capability {class}`ddma.catalogue.Answering`; 1, 0 or -1 per state)
+can answer no, today the methods with a lower abstraction: `ddma.sparse_monotone.pair` and
+`ddma.sparse_monotone.lazy_lower` (Saoud et al. 2026; the latter takes its yes side from the
+lazy method of Ivanova et al. 2022). Every other method answers yes or undecided, so its
+`answer_no_fraction` is 0. The answers are fractions of the same test points, so they compare
+methods whatever their grids. A result with `answer_at` also reports `answer_conflict_rate`,
+the points it calls both yes and no (0 for a sound result; above 0 the run is refuted).
+Between methods, {meth}`Results.answer_conflicts <ddma.comparison.Results.answer_conflicts>`
+lists the test points where one method answers yes and another no: each one refutes one of
+the two guarantees. The three fractions are shown, **not ranked** (they take no part in the
+dominance relation): a proposal, on Anas's review queue (D31).
 
 The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
 of the known sampled system with a growth bound (Reissig et al. 2017, Defs. VIII.2-3, Thm.
