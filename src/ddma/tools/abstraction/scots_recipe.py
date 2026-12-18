@@ -31,8 +31,9 @@ must be evenly spaced per axis (SCOTS's input grid is uniform).
 
 SCOTS only runs in GitHub Actions (workflow ``outside-tools-scots.yml``); elsewhere the
 runs are reported as not applicable. The guarantee is conditional
-(``outside_tool_abstraction``: the Runge-Kutta error is not bounded), and the harness's
-sampled checks test it.
+(``outside_tool_abstraction``: the Runge-Kutta error of the centre and of the radius is not
+bounded; for a growth matrix with positive entries the Runge-Kutta radius is slightly below
+the exact solution of the growth-bound ODE), and the harness's sampled checks test it.
 """
 
 from __future__ import annotations
@@ -124,10 +125,12 @@ def _is_vehicle(sys_) -> bool:
     return getattr(sys_, "vector_field", None) is vehicle_maze.dynamics
 
 
-def _disturbance_matrix(sys_, X, U0, wc, wh, rng):
+def _disturbance_matrix(sys_, X, inputs, wc, wh, rng):
     """E with ``f(x, u, w) = f(x, u, wc) + E (w - wc)`` (columns where ``wh > 0``), read by
-    evaluation and checked on random points; a string when the disturbance does not enter
-    additively."""
+    evaluation at the first input point and checked on random states of X widened threefold
+    and random input points of ``inputs``; a string when the disturbance does not enter
+    additively with the same E for every input."""
+    U0 = inputs[0]
     n = len(X.lo)
     E = np.zeros((n, wc.size))
     if wc.size == 0:
@@ -138,11 +141,14 @@ def _disturbance_matrix(sys_, X, U0, wc, wh, rng):
         w = wc.copy()
         w[k] += wh[k]
         E[:, k] = (np.asarray(sys_.rhs(x0[None], U0[None], w[None]), float)[0] - f0) / wh[k]
-    xs = rng.uniform(X.lo, X.hi, (8, n))
-    ws = rng.uniform(wc - wh, wc + wh, (8, wc.size))
-    us = np.tile(U0, (8, 1))
+    c, h = (np.asarray(X.lo) + np.asarray(X.hi)) / 2, 1.5 * (np.asarray(X.hi) - np.asarray(X.lo))
+    k = max(8, min(64, len(inputs)))
+    xs = rng.uniform(c - h, c + h, (k, n))
+    ws = rng.uniform(wc - wh, wc + wh, (k, wc.size))
+    us = inputs[rng.integers(len(inputs), size=k)]
+    us[0] = U0
     got = np.asarray(sys_.rhs(xs, us, ws), float)
-    want = np.asarray(sys_.rhs(xs, us, np.tile(wc, (8, 1))), float) + (ws - wc) @ E.T
+    want = np.asarray(sys_.rhs(xs, us, np.tile(wc, (k, 1))), float) + (ws - wc) @ E.T
     if not np.allclose(got, want, rtol=1e-9, atol=1e-12 * (1 + np.abs(want).max())):
         return "needs a disturbance that enters the vector field additively"
     return E
@@ -153,8 +159,9 @@ def scots_system(view, inputs, rng=None):
     entry for the input points ``inputs`` (ddma order), or a string saying why there is
     none. Affine fields: ``(A_p, b_p)`` read from ``n + 1`` evaluations on X widened
     threefold and checked on random points there (the Runge-Kutta stages may leave X);
-    growth matrix ``L_p`` = ``A_p`` with its off-diagonal entries in absolute value
-    ([reissig2017feedback] Thm. VIII.5, exact for an affine field). Vehicle: ``L(u)`` of
+    growth matrix ``L_p`` = ``A_p`` with its off-diagonal entries in absolute value (the
+    entrywise smallest matrix [reissig2017feedback] Thm. VIII.5 allows, since the Jacobian of
+    an affine field is ``A_p``; the growth bound itself is not tight). Vehicle: ``L(u)`` of
     [reissig2017feedback] Sec. IX-A (entries (1,3), (2,3) equal to
     ``|u1| sqrt(tan(u2)^2 / 4 + 1)``). The disturbance enters as ``E (w - wc)``: its centre
     goes into ``b_p``, ``w = |E| wh`` into the growth bound."""
@@ -171,7 +178,7 @@ def scots_system(view, inputs, rng=None):
         return wb
     wc, wh = wb
     inputs = np.atleast_2d(np.asarray(inputs, float))
-    E = _disturbance_matrix(sys_, X, inputs[0], wc, wh, rng)
+    E = _disturbance_matrix(sys_, X, inputs, wc, wh, rng)
     if isinstance(E, str):
         return E
     w = np.abs(E) @ wh if wh.size else np.zeros(len(lo))
@@ -216,10 +223,16 @@ def _check(view, system, input_grid, inputs, tau, steps, rng):
     x = rng.uniform(X.lo, X.hi, (8, len(X.lo)))
     p = rng.integers(len(inputs), size=8)
     u = inputs[p]
-    xp, _ = scots_post(system, input_grid, tau, steps, x, p)
+    r = rng.uniform(0, 1, x.shape) * (np.asarray(X.hi) - np.asarray(X.lo)) / 10
+    xp, rp = scots_post(system, input_grid, tau, steps, x, p, r)
     mine = rk4_period(lambda y: g(y, u), x, tau, steps)
     if not np.allclose(xp, mine, rtol=1e-9, atol=1e-9 * (1 + np.abs(mine).max())):
         return "SCOTS's C++ vector field differs from the entry's (internal error)"
+    for k in range(len(x)):
+        L = system.L[p[k]]
+        want = rk4_period(lambda y, L=L: y @ L.T + system.w, r[k], tau, steps)[0]
+        if not np.allclose(rp[k], want, rtol=1e-9, atol=1e-12 * (1 + np.abs(want).max())):
+            return "SCOTS's C++ growth bound differs from ddma's (internal error)"
     fine = rk4_period(lambda y: g(y, u), x, tau, CHECK_STEPS)
     w = None if wc.size == 0 else np.tile(wc, (len(x), 1))
     run = np.asarray(view.system.step(x, u, w), float)
@@ -251,6 +264,8 @@ def _applies(task):
                 return "needs a reach-avoid specification with a target"
             if _avoid_boxes(view.spec.sets.get("avoid")) is None:
                 return "needs an avoid set made of boxes"
+            if not isinstance(view.spec.sets["target"], Box):
+                return "needs a box target"
         else:
             if grid_domain(view) is not X:
                 return "needs a bounded safe set inside a bounded X"
@@ -380,7 +395,7 @@ def _complexity(game):
         (
             ComplexityStep(
                 "abstraction",
-                "|Q| |P| (2 k n_x^2 + successor cells) for k Runge-Kutta steps",
+                "O(|Q| |P| (k n_x^2 + successor cells)) for k Runge-Kutta steps",
                 None,
                 "derived from rungger2016scots Alg. 1: one integration of the centre and "
                 "one of the radius per (cell, input), then the cells of the reach box",

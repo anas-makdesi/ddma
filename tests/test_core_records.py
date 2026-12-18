@@ -480,6 +480,12 @@ def test_every_builtin_method_runs_somewhere():
     # tests/test_tracking_controllers.py runs them on a test entry
     expected_min["ddma.incremental_stability.reach"] = 0
     expected_min["ddma.linear_symbolic.reach"] = 0
+    # SCOTS runs only where its drivers are built (outside-tools-scots.yml, tests/test_scots.py)
+    from ddma.tools.abstraction.scots import driver_path
+
+    if driver_path("ddma_scots_abstract") is None:
+        expected_min["ddma.abstraction_tools.scots.reach"] = 0
+        expected_min["ddma.abstraction_tools.scots.safety"] = 0
     for name, n in applicable.items():
         assert n >= expected_min[name], f"{name} applies to no benchmark"
 

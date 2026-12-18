@@ -151,17 +151,23 @@ random points of X widened threefold), and the vehicle of `reissig2017feedback` 
 For an affine field $L_p$ is $A_p$ with its off-diagonal entries in absolute value (the
 smallest matrix Thm. VIII.5 allows; it is what the `dcdc` example uses); for the vehicle
 $L(u)$ has the entries (1,3), (2,3) equal to $|u_1| \sqrt{\tan(u_2)^2/4 + 1}$ (Sec. IX-A).
+The radius is thus a Runge-Kutta approximation of the growth bound of Thm. VIII.5, not the
+bound itself: for a matrix $L$ with positive entries the scheme slightly underestimates
+$e^{L\tau}$ (by about $4 \cdot 10^{-7}$ relative for $L = 1$, $\tau = 0.5$, 5 steps), far
+more than SCOTS's margin $z = \eta / 10^{10}$; for the vehicle $L(u)^2 = 0$ and the scheme is
+exact.
 A disturbance entering as $E w$ with $w$ in a box of centre $w_c$ and half-width $w_h$ puts
 $E w_c$ into $b_p$ and $|E| w_h$ into $w$. Before each run ddma checks that the driver's
-successors equal the entry's vector field under the same scheme (relative $10^{-9}$) and that
-the entry is the sampled system of the run (400 steps, relative $10^{-6}$). Other nonlinear
+centre successors equal the entry's vector field under the same scheme and its radii the
+growth-bound ODE (relative $10^{-9}$), and that the entry is the sampled system of the run
+(400 steps, relative $10^{-6}$). Other nonlinear
 fields need their C++ (one function in the driver).
 
 **Grid.** SCOTS's cells tile X (grid box = X), so SCOTS's rule "a pair whose reach box is not
 strictly inside the grid box gets no successors" keeps every successor in X, which the
 harness requires (leaving X is a violation). SCOTS's grid points are integer multiples of
 $\eta$, so the driver runs SCOTS in coordinates shifted by the first cell centre; the cells
-and transitions are those of the unshifted grid. SCOTS gets the shared number of cells per
+and transitions are those of the unshifted grid (in exact arithmetic). SCOTS gets the shared number of cells per
 axis: with an aligned shared grid these are the shared cells; with a centred one (face cells
 cut to X, which SCOTS's uniform cells cannot be) they are slightly narrower and shifted.
 Inputs: the shared input points (reach-avoid) or the points the other grid methods use for
@@ -191,9 +197,10 @@ Results (ddma's runs with SCOTS v0.2 at commit 549eda0, built against the pinned
 | `dc_motor_pola`, quick (20 x 20 cells, 20 inputs) | 98.2 % | 98.2 % (Jacobian-image and others) | SCOTS has 59,977 transitions, ddma 58,501 |
 | `dcdc_boost`, quick (20 x 20) | 0 % | 0 % (every grid method) | grid too coarse (see the entry) |
 
-On the same cells SCOTS and ddma's own model-based abstraction (exact flow, the same growth
-bound) give the same winning set: the Runge-Kutta error does not show at these grids, and
-the transition counts differ only by the pairs out of avoid cells. The quick vehicle grids
+On the same cells of the course (aligned grids) SCOTS and ddma's own model-based abstraction
+(exact flow, the same growth bound) give the same winning set: the Runge-Kutta error does
+not show at these grids. On the DC motor the ddma column is another method (Jacobian image
+of the exact sampled map), so the transition counts differ for that reason. The quick vehicle grids
 are too coarse for either to win the initial state; `vehicle_reach_ajeleye` with the full
 budget did not fit in the 16 GB of the cloud session (about 10^8 transitions).
 

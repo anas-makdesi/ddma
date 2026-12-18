@@ -18,7 +18,8 @@
 // Coordinates. SCOTS's grid points are integer multiples of eta (UniformGrid). To put
 // SCOTS's cells on any uniform grid, the driver runs SCOTS in shifted coordinates
 // x_s = x - S_OFF (state) and u_s = u - I_OFF (input), so that grid point k of an axis is
-// k * eta, and shifts back before evaluating f. Shifting changes no cell and no transition.
+// k * eta, and shifts back before evaluating f. In exact arithmetic shifting changes no cell
+// and no transition (rounding of x - offset could move a box edge lying exactly on a cell face).
 //
 // usage:
 //   ddma_scots_abstract abstract SPEC OUT   (names without .scs)
