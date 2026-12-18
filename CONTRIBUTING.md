@@ -46,6 +46,13 @@ nightly. [How it's tested](docs/guides/testing.md) says what the tests cover.
    in the title) updates that item's row in the Status column of
    [`docs/ROADMAP.md`](docs/ROADMAP.md): *in progress* with its link while open, *done* with
    its link before it merges.
+9. **Method pages state their status.** Every page in [`docs/methods/`](docs/methods/) has a
+   `## Status` section with two lines: `- MATLAB: ...` (ported, partly ported, `planned (...)`
+   or `Python only because ...`) and `- Comparison: ...` (`registered (...)` with the entry
+   names in backticks, `planned (...)` or `not comparable because ...`).
+   `tests/test_method_pages_status.py` fails when a line is missing or names an entry the
+   comparison harness does not have; `python tests/test_method_pages_status.py` prints the
+   inventory.
 
 ## Theory register and what stays private
 

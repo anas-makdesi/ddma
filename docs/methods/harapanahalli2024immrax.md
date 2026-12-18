@@ -17,6 +17,11 @@ abstract system is again a dynamical system, whose states are boxes $[\underline
 inclusion. A finite abstraction is one route from it (one step of the embedding on each
 cell of a grid, below), not its definition.
 
+## Status
+
+- MATLAB: ported (`ddma.inclusion_function`, `ddma.embedding_system`, `ddma.build_embedding_abstraction`; parity guide).
+- Comparison: registered (`ddma.embedding.natural`, `ddma.embedding.jacobian`).
+
 ## Relation to other methods in ddma
 
 - **Coogan and Arcak 2015** ([page](coogan2015.md)). A decomposition function gives an

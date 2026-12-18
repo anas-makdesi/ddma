@@ -18,6 +18,11 @@ several layers the domain contains them, and LazyReach and EagerReach agree laye
 
 Catalogue entry #26 of the abstraction-methods plan, wave 4 (partitions and resolution).
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.multilayer.lazy_reach`); a safety-task entry is planned (batch H3).
+
 ## Problem
 
 A uniform grid fine enough to win a control task near obstacles is far finer than needed

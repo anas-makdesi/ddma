@@ -10,6 +10,11 @@ from a finite set $\mathcal{T}$; durations chosen by the system (event-triggered
 Sharifi Kolarijani and Mazo 2018) and distances that allow timing mismatches (Skorokhod,
 Deshmukh et al. 2017) get room in the core but are not built.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: planned (batch H3: needs the pendulum benchmark of the source, Table I).
+
 ## System class and problem
 
 A continuous-time system $\dot x = f(x, u, w)$ whose input is held over a step. At step $k$

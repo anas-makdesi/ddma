@@ -8,6 +8,11 @@ of the accepted manuscript on 2026-12-15: Def. 3.1, Thm. 4.1, Thm. 4.2, Sec. 6.
 register: [R-0075](../theory/R-0075.md). Reproduction: `reproductions/nahs2016_liu.py`.
 Example: `examples/measured_cruise.py`.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: planned (batch H2: one shared benchmark where the controller reads the state with an error, with Majumdar et al. 2020).
+
 ## System class
 
 The system is $x^+ \in F(x, u)$, or $\dot x = f(x, u)$ sampled with period $\tau$, with the

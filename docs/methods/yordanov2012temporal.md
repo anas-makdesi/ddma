@@ -20,6 +20,11 @@ the first method in ddma whose cells are general polytopes given by the system (
 of a piecewise-affine map) instead of a grid chosen by the user, and whose abstraction
 inputs are *sets* of inputs (input regions) instead of sampled points.
 
+## Status
+
+- MATLAB: planned (full parity, later stage); needs a polytope toolbox in MATLAB (MPT).
+- Comparison: registered (`ddma.pwa_control.safety`).
+
 ## Problem
 
 Given a piecewise-affine (PWA) control system and an LTL formula $\varphi$ over the regions,

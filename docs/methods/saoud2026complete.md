@@ -17,6 +17,11 @@ comparison methods `ddma.sparse_monotone.pair` and `ddma.sparse_monotone.lazy_lo
 This is the first method in ddma whose abstraction may answer **no** in the
 [families guide](../guides/families.md): a start state from which no controller exists.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.sparse_monotone.pair`, `ddma.sparse_monotone.lazy_lower`).
+
 ## Problem
 
 A discrete-time system $x^+ = f(x, u, d)$, monotone (Def. 2: $x_1 \preceq x_2$,

@@ -8,6 +8,11 @@ Decided with Anas (2026-12-14): upper bounds first (lower bounds, from the two-s
 of Mazo and Tabuada 2011, come later); the source's general cost form; time to target as the
 default cost when methods are compared.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: not comparable because the method computes cost bounds on growth-bound abstractions that are already registered (`ddma.symbolic.flow_bound`); time to target is a harness metric (`time_to_target`), other costs are not.
+
 ## System class and problem
 
 Any system $x^+ \in F(x, u)$ (set-valued, so disturbances are inside $F$), with a running cost

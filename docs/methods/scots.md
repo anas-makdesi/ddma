@@ -24,6 +24,11 @@ neither links nor ships SCOTS's code. Three uses:
    reach-avoid synthesis of the vehicle (the example of the tool paper), for a cross-check
    of ddma's own abstraction of the same system.
 
+## Status
+
+- MATLAB: Python only because SCOTS is an outside C++ tool driven through files; not counted as a MATLAB gap.
+- Comparison: planned (batch H4: SCOTS must build its own abstraction of each benchmark).
+
 ## What SCOTS computes
 
 The concrete system is the sampled system with period $\tau$ of

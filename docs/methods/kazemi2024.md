@@ -10,6 +10,11 @@ estimation by extreme value theory `wood1996estimation`, `weng2018evaluating`.
 (roadmap M2.3). This page covers Sec. IV (fixed grid, Alg. 1 and Alg. 2); the abstraction
 refinement of Sec. V is not implemented yet.
 
+## Status
+
+- MATLAB: planned (full parity, later stage); only `ddma.scenario_confidence` exists in MATLAB.
+- Comparison: registered (`ddma.symbolic.scenario_growth.reach`).
+
 ## System class
 
 A continuous-time system with unknown vector field and additive disturbance,
@@ -263,5 +268,6 @@ the abstraction refinement of Sec. V and the PAC comparison of Table IV.
 ## Open
 
 - Sec. V (abstraction refinement with pairwise samples, margin of paper Eq. (19)).
-- Registration in the comparison harness (needs a continuous-time task), MATLAB parity.
+- MATLAB parity (planned, full parity at a later stage). The method is registered in the
+  comparison harness (`ddma.symbolic.scenario_growth.reach`, see Status above).
 - For $s > 0$ with cell half-widths of 1 or more: a tie-break rule (minimum norm) in the solver.

@@ -7,6 +7,11 @@ Def. 3.1, Thm. 3.2, Def. 3.3, Cor. 3.4, Alg. 1, Prop. 4.1, Alg. 2, Thm. 4.6, Ex.
 Theory register: [R-0076](../theory/R-0076.md). Reproduction:
 `reproductions/hscc2020_majumdar.py`. Example: `examples/knowledge_cruise.py`.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: planned (batch H2: one shared benchmark with Liu and Ozay 2016).
+
 ## System class
 
 The system is $x^+ \in F(x, u)$ on a box $X$, with the disturbance inside $F$. The controller

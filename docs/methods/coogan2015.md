@@ -16,6 +16,11 @@ The source covers *sign-stable* systems (Prop. 1) and user-given decomposition f
 Jacobian bounds of any sign, as in {func}`~ddma.embedding_envelope` and the bounded-derivative
 models, are the subject of later work (not implemented here, see the end of the page).
 
+## Status
+
+- MATLAB: ported (`ddma.mixed_monotone_box`, `ddma.build_mixed_monotone_abstraction`; see the parity guide for the synthesis gap with several disturbance boxes).
+- Comparison: registered (`ddma.mixed_monotone.sign_stable`).
+
 ## System class
 
 A discrete-time system with disturbance,

@@ -25,6 +25,11 @@ ddma's {mod}`ddma.methods.jacobian_image` does it with $r^n$ points per cell, th
 evaluations of a decomposition function. For monotone systems both reduce to the two-corner
 bound (book Prop. 3.1).
 
+## Status
+
+- MATLAB: ported (see the MATLAB section below; the comparison entries stay Python only).
+- Comparison: registered (`ddma.interval_reachability.dt_mixed_monotone`, `ddma.interval_reachability.ct_mixed_monotone.reach`, `ddma.interval_reachability.ct_mixed_monotone.local.reach`).
+
 ## System class
 
 Discrete time, $x^+ = F(x, u, w)$, or continuous time, $\dot x = f(x, u, w)$ over one

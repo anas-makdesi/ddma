@@ -16,6 +16,11 @@ Catalogue entry #20 of the [abstraction-methods plan](https://claude.ai/artifact
 wave 3 (simulation functions and approximate bisimulation). It follows
 [Pola, Girard and Tabuada 2008](pola2008approximately.md) (#19), which has no disturbances.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.linear_symbolic.reach`, `ddma.linear_symbolic.safety`); continuous-time entries are planned (batch H3).
+
 ## Problem
 
 A control system with a control input $u$ and a disturbance $w$. A controller must choose

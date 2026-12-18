@@ -15,6 +15,11 @@ and Lemma IV.2 (size), Thms. V.1, V.2, V.4 and Lemmas V.3, V.5 (optimisation), e
 
 Catalogue entry #14 of the abstraction-methods plan, wave 4 (partitions and resolution).
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.cell_shape.flow_bound`).
+
 ## Problem
 
 A growth-bound abstraction on a uniform grid with cell widths
