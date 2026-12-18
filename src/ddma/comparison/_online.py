@@ -134,8 +134,13 @@ def run_online(benchmark, controller, scenario: OnlineScenario, rng, laps=None, 
     states, inputs, unsafe, visits = [x.copy()], [], [], []
     act_t, learn_t = [], []
     target, stopped = 0, ""
+    # a start inside the first goal is its first visit (step 0)
+    if bool(np.asarray(scenario.goals[scenario.order[0]].contains(x[None]))[0]):
+        visits.append((0, scenario.order[0]))
+        target = 1 % n_goals
+    needed = laps * n_goals + 1  # laps full cycles from the first visit of the first goal
     for step in range(1, max_steps + 1):
-        if len(visits) >= laps * n_goals:
+        if len(visits) >= needed:
             break
         goal = scenario.goals[scenario.order[target]]
         t0 = time.perf_counter()
@@ -164,7 +169,7 @@ def run_online(benchmark, controller, scenario: OnlineScenario, rng, laps=None, 
             visits.append((step, scenario.order[target]))
             target = (target + 1) % n_goals
     else:
-        if len(visits) < laps * n_goals:
+        if len(visits) < needed:
             stopped = f"step limit {max_steps} reached"
     return {
         "states": np.array(states),
@@ -223,15 +228,21 @@ def retire_online_score(name: str) -> OnlineScore:
     return ONLINE_SCORES.pop(name)
 
 
+def _lap_marks(run):
+    """Steps of the visits of the first goal (the first starts lap 1, each next one ends a
+    lap): every n-th visit, n the number of goals."""
+    n = run["n_goals"]
+    return [run["visits"][k][0] for k in range(0, len(run["visits"]), n)]
+
+
 def _lap_ends(run):
     """Step at which each completed lap ended."""
-    n = run["n_goals"]
-    return [run["visits"][k][0] for k in range(n - 1, len(run["visits"]), n)]
+    return _lap_marks(run)[1:]
 
 
 def _steps_per_lap(run):
-    ends = _lap_ends(run)
-    return [b - a for a, b in zip([0] + ends[:-1], ends)]
+    marks = _lap_marks(run)
+    return [b - a for a, b in zip(marks[:-1], marks[1:])]
 
 
 def _steps_first(run, _):
@@ -264,23 +275,48 @@ def _over_period(run, ctx):
     return float(np.mean(t > ctx.period)) if t.size else None
 
 
-def _prediction_error(run, ctx):
-    """RMS over the visited steps of the Euclidean norm of (prediction - true successor
-    without disturbance), periodic coordinates compared modulo their period."""
+def _prediction_errors(run, ctx):
+    """Per visited step and state coordinate: prediction minus the true successor without
+    disturbance (periodic coordinates modulo their period); None without ``predict``."""
     predict = getattr(ctx.controller, "predict", None)
     X, U = run["states"][:-1], run["inputs"]
     if predict is None or len(U) == 0:
         return None
     s = ctx.benchmark.system
     truth = np.asarray(s.step(X, U, np.zeros((len(U), s.n_w))), float)
-    pred = np.asarray(predict(X, U), float)
-    err = pred - truth
+    err = np.asarray(predict(X, U), float) - truth
     for j, p in (ctx.periodic or {}).items():
         err[:, j] = np.mod(err[:, j] + p / 2, p) - p / 2
-    norm = np.linalg.norm(err, axis=1)
-    if not np.isfinite(norm).any():
+    return err
+
+
+def _scale(ctx):
+    """Width of X per coordinate (the period on a periodic axis)."""
+    X = ctx.benchmark.sets["X"]
+    w = np.asarray(X.hi, float) - np.asarray(X.lo, float)
+    for j, p in (ctx.periodic or {}).items():
+        w[j] = p
+    return w
+
+
+def _prediction_error(run, ctx):
+    """RMS over the visited steps and the state coordinates of the prediction error divided
+    by the width of X on that coordinate (dimensionless)."""
+    err = _prediction_errors(run, ctx)
+    if err is None:
         return None
-    return float(np.sqrt(np.nanmean(norm**2)))
+    rel = err / _scale(ctx)
+    ok = np.all(np.isfinite(rel), axis=1)
+    return float(np.sqrt(np.mean(rel[ok] ** 2))) if ok.any() else None
+
+
+def _prediction_error_per_state(run, ctx):
+    """RMS prediction error per state coordinate, in the coordinate's units."""
+    err = _prediction_errors(run, ctx)
+    if err is None:
+        return None
+    ok = np.all(np.isfinite(err), axis=1)
+    return [float(v) for v in np.sqrt(np.mean(err[ok] ** 2, axis=0))] if ok.any() else None
 
 
 def _prediction_undefined(run, ctx):
@@ -401,15 +437,26 @@ for _s in (
             "prediction_error_visited",
             "RMS one-step prediction error of the controller's model at the visited states "
             "and applied inputs, with the model at the end of the run, against the true "
-            "successor without disturbance (Euclidean norm in state units; periodic "
+            "successor without disturbance; each coordinate divided by the width of X on it "
+            "(the period on a periodic axis), RMS over steps and coordinates (periodic "
             "coordinates modulo their period; steps where the model predicts nothing are "
-            "left out, see prediction_undefined_fraction)",
-            "state units",
+            "left out, see prediction_undefined_fraction). In-sample: a learning scheme has "
+            "learnt from exactly these transitions",
+            "",
             "lower",
             family="tightness",
             kind="semantic",
         ),
         _prediction_error,
+    ),
+    OnlineScore(
+        Metric(
+            "prediction_error_visited_per_state",
+            "as prediction_error_visited, per state coordinate in its own units, not divided "
+            "(list; shown)",
+            "state units",
+        ),
+        _prediction_error_per_state,
     ),
     OnlineScore(
         Metric(

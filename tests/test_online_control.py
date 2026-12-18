@@ -24,7 +24,7 @@ def _step(x, u, w):
     return x + u + w
 
 
-def _ring(laps=3, avoid=True) -> Benchmark:
+def _ring(laps=3, avoid=True, start=(9.5, 0.5)) -> Benchmark:
     """x+ = x + u + w on [0, 10]^2, |u| <= 1, |w| <= 0.05, period 0.2 s: visit two corners
     in turn from (9.5, 0.5), a central block between them (a test entry, not from a source)."""
     X, U = Box([0.0, 0.0], [10.0, 10.0]), Box([-1.0, -1.0], [1.0, 1.0])
@@ -43,7 +43,7 @@ def _ring(laps=3, avoid=True) -> Benchmark:
         spec=Specification("ltl", sets),
         tags=set(),
         source=Source("makdesi2024online", "test entry, not from the source"),
-        setup={"visit_order": ["a", "b"], "laps": laps, "start": [9.5, 0.5]},
+        setup={"visit_order": ["a", "b"], "laps": laps, "start": list(start)},
     )
 
 
@@ -98,20 +98,24 @@ def test_task_runs_laps_counts_unsafe_steps_and_refutes(greedy):
     r = cmp.run_method(name, entry, cmp.Budget(n_data=10), raise_errors=True)
     m = r.metrics
     assert r.status == "ok" and m["laps_completed"] == 3
-    assert m["steps_per_lap"] == [m["steps_first_lap"]] + [m["steps_last_lap"]] * 2
-    assert m["n_steps"] == sum(m["steps_per_lap"])
+    laps = m["steps_per_lap"]
+    assert len(laps) == 3 and laps[0] == m["steps_first_lap"] and laps[-1] == m["steps_last_lap"]
+    # a lap is a full cycle a -> b -> a; the leg from the start to a belongs to no lap
+    assert m["n_steps"] > sum(laps) and all(16 <= n <= 22 for n in laps)
     # the straight line from region a to region b crosses the block
     assert m["unsafe_steps"] > 0 and r.refuted.startswith("unsafe_steps")
     assert 0 <= m["steps_over_period"] <= 1 and m["time_per_step"] >= 0
     # the bias of a zero-mean disturbance is learnt: the prediction error is about |w|
-    assert m["prediction_error_visited"] < 2 * np.sqrt(2) * W
+    # (divided by the width 10 of X per coordinate)
+    assert m["prediction_error_visited"] < 2 * W / 10
+    assert all(e < 2 * W for e in m["prediction_error_visited_per_state"])
     assert m["prediction_undefined_fraction"] == 0
     assert "stopped" not in m
 
 
 def test_lap_improvement_and_safe_run(greedy):
     entry = _ring(laps=2, avoid=False)
-    name = greedy("test.greedy_slow", lambda: Greedy(slow_first=6))
+    name = greedy("test.greedy_slow", lambda: Greedy(slow_first=20))
     r = cmp.run_method(name, entry, cmp.Budget(n_data=10), raise_errors=True)
     m = r.metrics
     assert m["unsafe_steps"] == 0 and r.refuted is None
@@ -150,6 +154,35 @@ def test_scores_are_an_open_list(greedy):
         cmp.retire_online_score("test_mean_speed")
     r = cmp.run_method(name, _ring(laps=1), cmp.Budget(n_data=10))
     assert "test_mean_speed" not in r.metrics
+
+
+def test_a_start_inside_the_first_goal_is_its_visit(greedy):
+    name = greedy("test.greedy_start_in_a", Greedy)
+    entry = _ring(laps=2, avoid=False, start=(0.5, 0.5))
+    run = cmp.run_online(entry, Greedy(), cmp.online_scenario(entry), np.random.default_rng(0))
+    assert run["visits"][0] == (0, "a") and len(run["visits"]) == 5
+    r = cmp.run_method(name, entry, cmp.Budget(n_data=10))
+    laps = r.metrics["steps_per_lap"]
+    assert len(laps) == 2 and r.metrics["n_steps"] == sum(laps)
+
+
+def test_solver_failure_gives_no_input():
+    from ddma.methods.compatible_mpc import LearningMPC
+
+    class Fails:
+        model = controller = None
+
+        def solve(self, x, rng):
+            raise RuntimeError("no feasible sequence found")
+
+    class Inside:
+        def contains(self, x):
+            return np.ones(len(x), bool)
+
+    mpc = Fails()
+    mpc.controller = Inside()
+    ctl = LearningMPC(mpc, lambda goal: None, np.random.default_rng(0))
+    assert ctl.act([0.0, 0.0, 0.0], None) is None and "no feasible" in ctl.failure
 
 
 def test_task_applies_only_with_a_scenario():
@@ -198,7 +231,7 @@ def test_builtin_methods_on_the_unicycle(unicycle_runs):
     # same start data, same controller at the start
     assert online.metrics["representation_size"] == frozen.metrics["representation_size"]
     # learning from the run improves the prediction where the vehicle drove (quick budget:
-    # 0.091 against 0.48)
+    # 0.0091 against 0.033)
     assert (
         online.metrics["prediction_error_visited"]
         < 0.5 * frozen.metrics["prediction_error_visited"]

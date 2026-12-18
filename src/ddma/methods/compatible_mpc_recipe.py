@@ -90,6 +90,8 @@ def _applies(view):
         return "needs a bounded state set X (the grid)"
     if _boxes(view.spec.sets.get("avoid")) is None:
         return "needs an avoid set that is a box or a union of boxes"
+    if any(not isinstance(S, Box) for k, S in view.spec.sets.items() if k != "avoid"):
+        return "needs box goal sets (the cost of ADHS Sec. 5 aims at a goal's centre)"
     if float(U.lo[0]) < 0:
         return "the cost of ADHS Sec. 5 needs the first input (the speed) to be >= 0"
     return None

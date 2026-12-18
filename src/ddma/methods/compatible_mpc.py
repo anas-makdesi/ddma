@@ -963,6 +963,8 @@ class LearningMPC:
         self.timings: dict = {}
         self.cells_added = 0
         self.n_learnt = 0
+        #: why the last :meth:`act` gave no input (the solver's message), else ""
+        self.failure = ""
 
     def contains(self, x) -> np.ndarray:
         """Whether each row of ``x`` lies in the domain of the safety controller."""
@@ -970,7 +972,8 @@ class LearningMPC:
 
     def act(self, x, goal) -> Optional[np.ndarray]:
         """The MPC input at the state ``x`` towards ``goal`` (a set); ``None`` outside the
-        domain of the safety controller (then no input is certified)."""
+        domain of the safety controller or when the solver finds no feasible sequence (then
+        no input is certified; :attr:`failure` says why)."""
         import time
 
         x = np.asarray(x, float).reshape(-1)
@@ -978,7 +981,12 @@ class LearningMPC:
             return None
         self.mpc.cost = self.cost_for(goal)
         t0 = time.perf_counter()
-        step = self.mpc.solve(x, self.rng)
+        try:
+            step = self.mpc.solve(x, self.rng)
+        except (RuntimeError, ValueError) as exc:  # no feasible sequence: no input certified
+            self.timings = {"mpc": time.perf_counter() - t0}
+            self.failure = str(exc)
+            return None
         self.timings = {"mpc": time.perf_counter() - t0}
         u = np.asarray(step.u, float)
         return u if self.input_floor is None else np.maximum(u, self.input_floor)
@@ -1066,5 +1074,9 @@ class LearningMPC:
                 Citation("makdesi2023safe", "Thm. 1 and its proof"),
             ),
             depends_on=(rel,),
-            note=f"MPC whose first input the safety controller allows; {how}",
+            note=f"MPC whose first input the safety controller allows; {how}. Safety while "
+            "learning online is ddma's own argument, not a theorem of the sources: the "
+            "over-approximation only tightens (eqs. (9)-(10) are min/max over more data), "
+            "Alg. 1 only adds cells, and the estimate is projected again (16), so the "
+            "induction of Thm. 1 still holds [elementary; method page]",
         )

@@ -74,8 +74,10 @@ The entry states a closed-loop scenario: goal sets of its specification visited 
 method's result is a *learning controller*: at each step the harness asks `act(x, goal)` for
 an input towards the current goal, applies it to the true system with a disturbance from
 the stream `"online-disturbance"` (the same for every method), and hands the transition to
-`learn(x, u, x_next)`. The goal moves on when the state lies in it. The run ends after the
-last lap, at `Budget.options["max_steps"]`, or when the controller gives no input.
+`learn(x, u, x_next)`. The goal moves on when the state lies in it (a start inside the
+first goal counts as its visit). A lap is a full cycle, from a visit of the first goal through
+every goal back to it, so all laps have the same legs; the steps before the first visit of
+the first goal belong to no lap. The run ends after the last lap, at `Budget.options["max_steps"]`, or when the controller gives no input.
 Each method learns from its own run, so the data differ between methods on purpose.
 
 The scores were agreed with Anas on 2026-12-18 "for now" and will be revised in the
@@ -92,15 +94,19 @@ removes one; `compute(run, context)` gets the run's states, inputs, visits and s
   (first over last);
 - learning where it matters: `prediction_error_visited`, the RMS one-step prediction error
   of the controller's model (`predict`) at the visited states and applied inputs, with the
-  model at the end of the run, against the true successor without disturbance.
+  model at the end of the run, against the true successor without disturbance, each
+  coordinate divided by the width of $X$ on it (the period on a periodic axis), so that
+  metres and radians are not added; `prediction_error_visited_per_state` gives it per
+  coordinate in its own units. It is in-sample: a learning scheme has learnt from exactly
+  these transitions, a frozen one has not.
 
 The size of the certified safe set is not scored (an online scheme gives up volume for a
 small update window), and online schemes are not ranked against offline methods. The
 baseline `ddma.compatible_mpc.frozen` is the same MPC without learning. On the unicycle
 (`unicycle_mpc_online`, quick budget, one lap on a 20 x 20 x 40 grid): both are safe; the
-online scheme takes 55 steps against 60 and predicts the visited transitions with an error of
-0.091 against 0.48, but needs about 0.14 s per step against 0.013 s (16 % of its steps
-exceed the 0.2 s period on CI-sized machines). Full run (paper grid, ten laps):
+online scheme takes 64 steps against 81 and predicts the visited transitions with a
+(scaled) error of 0.0091 against 0.033, but needs about 0.14 s per step against 0.013 s
+(some of its steps exceed the 0.2 s period on CI-sized machines). Full run (paper grid, ten laps):
 `reproductions/online_control_compare.py`.
 
 **Reach-avoid.** `winning_fraction` is the share of the free states ($X$ minus the avoid

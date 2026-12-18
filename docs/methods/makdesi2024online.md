@@ -211,23 +211,24 @@ scores: {doc}`the comparison guide </guides/comparison>`.
   lap; full: the paper's grid (50 x 50 x 40, 40 x 40) and data size, ten laps
   (`reproductions/online_control_compare.py`).
 
-Full preset (paper grid, ten laps, 2026-12-18; `reproductions/results/online_control_compare.png`):
+Full preset (paper grid, ten laps, 2026-12-18; `reproductions/results/online_control_compare.png`).
+A lap is a full cycle red, yellow, green, blue, back to red; the start lies in red.
 
 | score | `ddma.compatible_mpc` | `ddma.compatible_mpc.frozen` |
 |---|---|---|
 | unsafe steps | 0 | 0 |
-| steps (ten laps) | 521 | 666 |
-| steps per lap, first and last | 49, 50 (range 49-56) | 57, 73 (range 57-73) |
-| prediction error at the visited states (state units) | 0.039 | 0.51 |
+| steps (ten laps) | 525 | 665 |
+| steps per lap, first and last | 65, 54 (range 48-65) | 66, 72 (range 61-72) |
+| prediction error at the visited states, scaled by the width of X | 0.0049 | 0.041 |
+| per coordinate (x, y in m; theta in rad) | 0.018, 0.012, 0.046 | 0.099, 0.065, 0.42 |
 | time per step (cloud container, other jobs running) | 0.39 s, 99 % of steps above 0.2 s | 0.023 s, none above 0.2 s |
 
-Both are safe. The online scheme is faster from the first lap on (it learns within the
-first lap), so "first lap against last lap" barely moves for it (0.98); the gap shows
-against the frozen baseline, whose laps get longer over the run (cause not analysed yet;
-its estimate is the offline one, turn-rate RMS error 3.08 rad/s for $v > 1$ in the
-reproduction). Most of the online step time is the growth of the safety controller
-(Alg. 1; about 0.5 s per step in the reproduction), so ddma's implementation does not run
-in real time at the paper's grid; the source reports update times of the two models only.
+Both are safe. The online scheme gets faster after the first lap (65 to about 50 steps,
+lap improvement 1.20) while the frozen baseline does not (0.92). The prediction error is
+in-sample: the online scheme has learnt from exactly these transitions. Most of the online
+step time is the growth of the safety controller (Alg. 1; about 0.5 s per step in the
+reproduction), so ddma's implementation does not run in real time at the paper's grid; the
+source reports update times of the two models only.
 
 ## Known issues
 
