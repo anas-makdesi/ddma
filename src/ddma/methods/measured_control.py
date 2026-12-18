@@ -306,6 +306,7 @@ def knowledge_horizon(
         tuple(int(c) for c in reading_cells),
         tuple(int(c) for c in knowledge_cells),
         max_states=max_states,
+        split=range(n),  # split along every axis, so past readings shrink the box
     )
     lo, hi = abst.boxes()
     safe = output_safe_boxes(lo, hi, plant.C, safe_output)

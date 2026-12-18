@@ -371,6 +371,13 @@ def output_masks(abstraction, C, y_offset, safe: Box, elo=None, ehi=None, steps=
     return np.all(olo[None] >= slo[:, None], axis=2) & np.all(ohi[None] <= shi[:, None], axis=2)
 
 
+def _in_start_set(S, x0) -> np.ndarray:
+    """Rows of ``x0`` in the box ``S`` (all True when ``S`` is None)."""
+    if S is None:
+        return np.ones(len(x0), bool)
+    return np.all((x0 >= S.lo) & (x0 <= S.hi), axis=1)
+
+
 def _locate(X, x) -> int | None:
     x = np.atleast_2d(np.asarray(x, float))
     if not X.contains(x)[0]:
@@ -394,6 +401,7 @@ class ReducedModelController:
     controller: Any  # ddma.HorizonController on the reduced model's grid
     inputs: np.ndarray
     guarantee: Guarantee
+    start_set: Any = None  # the box X0 the ranges were computed for (None: not checked)
     measures_plant: bool = field(default=False, init=False)
 
     @property
@@ -402,12 +410,14 @@ class ReducedModelController:
         return self.controller.horizon
 
     def certified(self, x0) -> np.ndarray:
-        """One boolean per row of ``x0``: the paired reduced state lies in a cell of the
+        """One boolean per row of ``x0``: ``x0`` lies in the start set ``X0`` the error range
+        was computed for (when known) and the paired reduced state lies in a cell of the
         winning set at step 0 (R-0036, Corollary 3)."""
-        xr = self.model.pair(np.atleast_2d(x0))
+        x0 = np.atleast_2d(np.asarray(x0, float))
+        xr = self.model.pair(x0)
         X = self.controller.abstraction.X
         out = np.zeros(xr.shape[0], bool)
-        inside = X.contains(xr)
+        inside = X.contains(xr) & _in_start_set(self.start_set, x0)
         if inside.any():
             idx = np.ravel_multi_index(tuple(X.locate(xr[inside]).T), X.shape)
             out[inside] = self.controller.domains[0][idx]
@@ -570,10 +580,16 @@ class ReducedControlResult:
         counter, with the conclusion of R-0036 / R-0038, Theorem 1. The records are not
         changed to match, so the controller's guarantee keeps citing R-0036 / R-0038,
         Theorem 1 directly (checked in the final pass, FP-6)."""
-        from ..core import restrict, with_output
+        from ..core import NoRecord, restrict, with_output
 
         if self.model is None:
             raise ValueError("the full-state route has no reduction step")
+        if self.info.get("reading_error") is not None:
+            return NoRecord(
+                "reading_error",
+                "the controller reads the plant with an error (R-0083); the reduction record "
+                "with the reading in its interface and start set is not built yet",
+            )
         step1 = reduction_record(self)
         m = self.model
         p = m.plant.C.shape[0]
@@ -780,7 +796,7 @@ def control_through_reduction(
         "the reduced model (R-0036, Theorems 1-2; elementary: the no-measurement, discrete-time "
         "case of the Girard-Pappas 2009 scheme, which measures the plant through an interface)",
     )
-    ctrl = ReducedModelController(model, hc, inputs, g)
+    ctrl = ReducedModelController(model, hc, inputs, g, start_set=_box(X0, plant.A.shape[0], "X0"))
     return ReducedControlResult(
         ctrl,
         abst,
@@ -975,9 +991,9 @@ def interface_ranges(
     Each value is ``(lo, hi)``, widened by :data:`ROUND`. With ``K = 0``, ``Q = 0``, ``R = I``
     and ``U_hat = U`` the error range equals :func:`error_range` (R-0038, Proposition 4 (a)).
 
-    ``V``: a box of reading errors (new, unproven, R-0083). The controller reads
+    ``V``: a box of reading errors (new, reviewed, R-0083). The controller reads
     :math:`x_k + v_k` with :math:`v_k \\in V` in place of :math:`x_k`, also at the start
-    (:math:`\\hat x_0 = M (x_0 + v_0) + m`), so the plant input gains :math:`K v_k`. The error
+    (:math:`\\hat x_0 = M (x_0 + v^s) + m`), so the plant input gains :math:`K v_k`. The error
     :math:`v_k` enters the joint run as a second disturbance through :math:`B K` (plant rows)
     and the start through :math:`(M, -P M) v^s` (:math:`v^s` the start reading's error, taken
     independent of the step readings: the ranges are exact under that model and contain the
@@ -1065,6 +1081,7 @@ class MeasuredReducedModelController:
     inputs: np.ndarray
     guarantee: Guarantee
     reading_error: Any = None  # a Box V when the plant state is read with an error (R-0083)
+    start_set: Any = None  # the box X0 the ranges were computed for (None: not checked)
     measures_plant: bool = field(default=True, init=False)
 
     @property
@@ -1075,8 +1092,9 @@ class MeasuredReducedModelController:
     def certified(self, x0) -> np.ndarray:
         """One boolean per row of ``x0``, the true initial states (R-0038, Corollary 3). With a
         reading error :math:`V`: every cell that meets the box hull of
-        :math:`M (x_0 + V) + m` (the starts of all readings of :math:`x_0`) lies in the
-        winning set at step 0 (R-0083)."""
+        :math:`M (x_0 + V) + m` (the starts of all readings of :math:`x_0`, padded by the
+        rounding margin) lies in the winning set at step 0 (R-0083); ``x0`` must lie in the
+        start set ``X0``."""
         if self.reading_error is None:
             return ReducedModelController.certified(self, x0)
         x0 = np.atleast_2d(np.asarray(x0, float))
@@ -1084,11 +1102,12 @@ class MeasuredReducedModelController:
         M = self.model.M
         c = self.model.pair(x0 + 0.5 * (V.lo + V.hi))
         r = np.abs(M) @ (0.5 * (V.hi - V.lo))
-        lo, hi = c - r, c + r
+        pad = ROUND * (np.abs(c) + r) + 1e-12  # pair(y0) is computed on another rounding path
+        lo, hi = c - r - pad, c + r + pad
         X = self.controller.abstraction.X
         D = self.controller.domains[0].reshape(X.shape)
         out = np.zeros(len(x0), bool)
-        inside = X.contains(lo) & X.contains(hi)
+        inside = X.contains(lo) & X.contains(hi) & _in_start_set(self.start_set, x0)
         if inside.any():
             ilo, ihi = X.locate(lo[inside]), X.locate(hi[inside])
             for t, a, b in zip(np.flatnonzero(inside), ilo, ihi):
@@ -1102,11 +1121,9 @@ class MeasuredReducedModelController:
             return ReducedModelController.start(self, x0)
         y0 = np.asarray(x0, float).ravel()
         xr = self.model.pair(y0)
-        if (
-            _locate(self.controller.abstraction.X, xr) is None
-            or not ReducedModelController.certified(self, y0)[0]
-        ):
-            return None
+        q = _locate(self.controller.abstraction.X, xr)
+        if q is None or not self.controller.domains[0][q]:
+            return None  # (the start set is checked on true states by certified, not here)
         return (xr, 0)
 
     def choose(self, x_c, memory=None, pick: str = "center", rng=None):
@@ -1164,7 +1181,7 @@ def control_through_reduction_measured(
 
     ``reading_error``: a box :math:`V` (dimension of the plant state) when the controller reads
     the plant state with an error, :math:`x_k + v_k`, :math:`v_k \\in V`, at every step and at
-    the start (new, unproven, R-0083): the ranges take the error in
+    the start (new, reviewed, R-0083): the ranges take the error in
     (:func:`interface_ranges` with ``V``), the grid is placed for starts read in
     :math:`X_0 + V`, and the controller certifies a true initial state only when every
     reading of it starts in a winning cell (:meth:`MeasuredReducedModelController.certified`).
@@ -1239,7 +1256,7 @@ def control_through_reduction_measured(
             err,
             results=results,
             note=err.note + "; the reading error V enters as a second disturbance through B K "
-            "and at the start (R-0083, new, unproven)",
+            "and at the start (R-0083, new, reviewed)",
         )
     g = Guarantee(
         SpecificationSatisfied(SPEC),
@@ -1257,9 +1274,9 @@ def control_through_reduction_measured(
             g,
             note=g.note + "; the plant state is read with an error in V at every step and at "
             "the start, and a true initial state is certified when every reading of it starts "
-            "in a winning cell (R-0083, new, unproven)",
+            "in a winning cell (R-0083, new, reviewed)",
         )
-    ctrl = MeasuredReducedModelController(model, itf, hc, inputs, g, reading_error=V)
+    ctrl = MeasuredReducedModelController(model, itf, hc, inputs, g, reading_error=V, start_set=X0b)
     return ReducedControlResult(
         ctrl,
         abst,

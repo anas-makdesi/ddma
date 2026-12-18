@@ -309,7 +309,7 @@ def _register_measured(order: int):
             "product grid)",
             "controller": "reduced model as memory, plant state measured at every step "
             "through the interface (R-0038); on entries with a reading error sets['V'] the "
-            "state is read with that error, also at the start (R-0083, new, unproven)",
+            "state is read with that error, also at the start (R-0083, new, reviewed)",
             "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
         },
         description=f"balanced truncation to {order} states; plant measured at every step "
@@ -400,7 +400,7 @@ def _register_invariant(order: int):
             "the feedback margin",
             "controller": "abstract model as memory, plant state measured at every step "
             "through the interface (R-0038); on entries with a reading error sets['V'] the "
-            "state is read with that error, also at the start (R-0083, new, unproven)",
+            "state is read with that error, also at the start (R-0083, new, reviewed)",
             "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
         },
         description=f"Girard-Pappas 2009 abstraction: an A-invariant subspace of dimension "

@@ -199,3 +199,21 @@ def test_harness_runs_the_three_controllers_soundly():
         > 0
     )
     assert by[("bas7_control_read", "ddma.knowledge.horizon")].status == "not_applicable"
+
+
+def test_states_outside_the_start_set_are_not_certified():
+    """Independent review (2026-12-18): the ranges hold for x0 in X0 only, so a state outside
+    X0 must not be certified even if its paired reduced state lands in a winning cell."""
+    b, s = _plant()
+    U, W, X0 = b.sets["U"], b.sets["W"], b.sets["X0"]
+    safe = b.spec.sets["safe_output"]
+    V = Box(np.full(7, -0.1), np.full(7, 0.1))
+    for err in (None, V):
+        res = control_through_reduction_measured(
+            s, X0, U, W, safe, 6, order=2, cells=(60, 60), inputs=8, reading_error=err
+        )
+        c, r = 0.5 * (X0.lo + X0.hi), 0.5 * (X0.hi - X0.lo)
+        far = np.random.default_rng(5).uniform(c - 30 * r, c + 30 * r, (3000, 7))
+        out = ~np.all((far >= X0.lo) & (far <= X0.hi), axis=1)
+        assert not res.certified(far[out]).any()
+        assert res.as_abstraction().__class__.__name__ == ("tuple" if err is None else "NoRecord")

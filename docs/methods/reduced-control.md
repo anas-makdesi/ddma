@@ -202,7 +202,7 @@ hierarchical manuscript (2 states, 2 inputs) for 20 steps, both temperatures rea
 same error. The task feeds the controllers readings and certifies *true* initial states (a
 state counts only if the loop is safe for every reading of it). Three families meet here: the
 reduced-model controllers of R-0038 with the reading error carried through their ranges
-(R-0083, new, unproven), the reading-cell grid of Liu and Ozay 2016 / Reissig et al. 2017
+(R-0083, new, reviewed), the reading-cell grid of Liu and Ozay 2016 / Reissig et al. 2017
 (`ddma.measured.reading_cells.horizon`, no memory, {doc}`liu2016finite </methods/liu2016finite>`)
 and the knowledge boxes of Majumdar et al. 2020 (`ddma.knowledge.horizon`, memory of past
 readings, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`). Methods that read
@@ -266,7 +266,7 @@ step and one cell lookup per step.
 ## Gaps and next steps
 
 - **Measurements.** Done for the full state (R-0038, above), also read with an error in a box
-  (R-0083, new, unproven: the error is one more unmeasured input of the joint run). Open: the
+  (R-0083, new, reviewed: the error is one more unmeasured input of the joint run). Open: the
   open-loop and measured-plan references with a reading error (they read the exact state
   now), the error entering only at the start, measuring only outputs
   (an observer adds its own error), choosing $K$ for the task instead of by LQR, a
