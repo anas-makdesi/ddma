@@ -650,6 +650,7 @@ def build_scenario_abstraction(
     domain=None,
     system=None,
     keep_draws: bool = False,
+    record_data: bool = True,
 ) -> ScenarioGrowthAbstraction:
     """Build the abstraction of paper Alg. 1 on a uniform grid.
 
@@ -677,6 +678,10 @@ def build_scenario_abstraction(
     on W, paper Alg. 1); ``keep_draws=True`` also keeps the drawn transitions (``draws``, a
     :class:`ddma.core.TransitionData`; memory |Q| |P| N rows). The nominal successors of
     the cell centres (w = 0) are kept as ``nominal_succ``.
+    ``record_data`` (default True): keep one 64-bit fingerprint per drawn transition
+    (``data_basis``, CR-11: 8 bytes per draw), so :func:`ddma.core.after_update` can judge
+    the abstraction after new data; False records nothing (then its results are
+    recomputed after new data).
     """
     from .. import ClippedGrid
     from .symbolic import _box, _check_system, _half_width_patterns, _with_record
@@ -742,7 +747,8 @@ def build_scenario_abstraction(
             xs, ws = sample_cell(lo, hi, w_bar, N, rng)
             Xp = np.asarray(simulate(xs, u, ws), float)
             nom = np.asarray(simulate(center[None], u, zero), float)[0]
-            fps.append(fingerprint_rows(_transition_rows(xs, u, Xp)))
+            if record_data:
+                fps.append(np.unique(fingerprint_rows(_transition_rows(xs, u, Xp))))
             if keep_draws:
                 kept.append((xs, u, Xp))
             th, of = fit_scenario_growth(xs, Xp, center, nom, g_c, cap, theta_max)
@@ -777,7 +783,7 @@ def build_scenario_abstraction(
     )
     out.domain = _box(d_lo, d_hi)
     out.sampling = scenario_sampling(X, N, w_bar, float(tau))
-    out._data_fp = _union_fp(fps)
+    out._data_fp = _union_fp(fps) if record_data else None
     if keep_draws:
         from .growth_bound import _draws_data
 

@@ -34,22 +34,32 @@ class RecordsData:
         from ..core.updates import fingerprint_rows
 
         Z = np.atleast_2d(np.asarray(Z, float))
-        R = np.asarray(R, float).reshape(len(Z), -1)
-        fp = np.unique(fingerprint_rows(np.hstack([Z, R]))) if len(Z) else np.zeros(0, np.uint64)
+        R = np.asarray(R, float)
+        if len(Z) == 0 or R.size == 0:
+            fp = np.zeros(0, np.uint64)
+        else:
+            fp = np.unique(fingerprint_rows(np.hstack([Z, R.reshape(len(Z), -1)])))
         seen = self._seen
         self._seen = fp if seen is None else np.union1d(seen, fp)
 
     def _merge_records(self, *others) -> None:
-        """Set the record to the union of the records of ``others`` (None if any has none)."""
+        """Set the record to the union of the records of ``others``; None (not recorded) if
+        any has none or their :attr:`data_columns` differ (their fingerprints hash
+        different columns)."""
         seen = [o._seen for o in others]
-        self._seen = None if any(s is None for s in seen) else np.unique(np.concatenate(seen))
+        cols = {o.data_columns if o.data_columns is None else tuple(o.data_columns) for o in others}
+        if any(s is None for s in seen) or len(cols) > 1:
+            self._seen = None
+        else:
+            self._seen = np.unique(np.concatenate(seen))
 
     @property
     def data_basis(self):
         """The rows the model has learnt (:class:`ddma.core.DataBasis`, CR-11), with
         response :attr:`data_response` (``"tightens"``: more data only shrink the map, so a
         result proven with this model holds for the model after any update; TAC 2024,
-        Prop. 3; ADHS 2024, eqs. (7)-(10)). Read by the model's guarantee and by
+        Prop. 3, for the simulating maps; thesis Ch. 3, Props. 11 and 13, and ADHS 2024,
+        eqs. (7)-(10), for the growth cones). Read by the model's guarantee and by
         :func:`ddma.core.after_update`. None when the model has not recorded its data (one
         built directly from bounds, or pickled before ddma recorded them): its results
         are then recomputed after new data."""

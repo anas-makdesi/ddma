@@ -117,6 +117,7 @@ class PartitionedSimulatingMap(RecordsData):
         signs=None,
         backend: str = "auto",
         compact: bool = False,
+        record: bool = True,
     ):
         """Compute sigma from data (Z, R) on ``partition``.
 
@@ -128,6 +129,9 @@ class PartitionedSimulatingMap(RecordsData):
 
         ``compact=True`` stores the bounds as float32 (half the memory), rounded outward
         (lower bounds down, upper bounds up), so the map stays a sound over-approximation.
+
+        ``record``: keep the fingerprints of the rows (:attr:`data_basis`, CR-11); internal
+        maps of other models, which record their data themselves, pass False.
         """
         Z, R = _as_data(Z, R)
         if Z.shape[1] != partition.ndim:
@@ -150,7 +154,8 @@ class PartitionedSimulatingMap(RecordsData):
                 bool(compact),
             )
             out = cls(partition, lower, upper, w_lo, w_hi, signs)
-            out._record_rows(Z, R)
+            if record:
+                out._record_rows(Z, R)
             return out
 
         # For every coordinate j: "ub" = index of the last cell whose upper edge is <= z,
@@ -203,7 +208,8 @@ class PartitionedSimulatingMap(RecordsData):
                 _scatter(shape, fl, vl, R[:, i] - theta[i], -np.inf, np.maximum), s <= 0, np.maximum
             )
         out = cls(partition, lower, upper, w_lo, w_hi, signs)
-        out._record_rows(Z, R)
+        if record:
+            out._record_rows(Z, R)
         return out.compact() if compact else out
 
     # ------------------------------------------------------------------ queries
@@ -288,8 +294,9 @@ class PartitionedSimulatingMap(RecordsData):
         """Refine the map with new data, without revisiting the old data (records the new
         rows with the old ones, :attr:`data_basis`)."""
         new = PartitionedSimulatingMap.from_data(
-            Z, R, self.partition, self.w_lo, self.w_hi, self.signs
+            Z, R, self.partition, self.w_lo, self.w_hi, self.signs, record=self._seen is not None
         )
+        new.data_columns = self.data_columns
         return self.intersect(new)
 
     # ------------------------------------------------------------------ diagnostics

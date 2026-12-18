@@ -461,3 +461,32 @@ def test_update_controller_not_kept_when_data_changes(setup):
     g = with_data(ctrl.guarantee, data_basis(d0, "changes"))
     res = update_reach_avoid(abst, ctrl, target, avoid, d0, _data(50, 0.8, 35), guarantee=g)
     assert res.verdict.state == "to_recompute" and not res.kept
+
+
+def test_update_marks_recompute_when_new_data_disable_pairs(setup):
+    """A point far outside the model's bounds (data contradicting the assumptions) empties
+    successor boxes: pairs enabled before are disabled, and the result is not kept."""
+    from ddma import reach_avoid
+    from ddma.core import update_reach_avoid
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    ctrl = reach_avoid(abst, target, avoid)
+    x = np.array([[0.0, 0.0]])
+    liar = TransitionData(x, np.array([[0.0]]), _known(x, None) + np.array([[0.0, 1.0]]))
+    res = update_reach_avoid(abst, ctrl, target, avoid, d0, liar, window=1)
+    assert res.verdict.state == "to_recompute" and not res.kept
+    assert any("disabled" in r for r in res.verdict.reasons)
+
+
+def test_update_controller_default_guarantee_for_buchi(setup):
+    from ddma import generalized_buchi
+    from ddma.core import update_controller
+
+    d0 = setup[0]
+    abst, target, avoid = _reach_setup(d0)
+    targets = [target, abst.cells_inside([-0.6, -0.3], [-0.3, 0.3])]
+    ctrl = generalized_buchi(abst, targets, avoid)
+    res = update_controller(abst, ctrl, d0, _data(100, 0.8, 37),
+                            lambda a: generalized_buchi(a, targets, avoid))  # fmt: skip
+    assert res.verdict.state == "holds" and res.kept

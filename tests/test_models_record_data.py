@@ -159,3 +159,31 @@ def test_sampled_abstractions_record_their_draws_as_changes():
 
 def _one(d):
     return TransitionData(d.states[:1] + 1e-3, d.inputs[:1], d.successors[:1])
+
+
+def test_review_fixes_empty_data_columns_and_opt_out():
+    # empty data: maps build (all unbounded) and record an empty set
+    Pz = RectangularPartition.uniform([-1, -1], [1, 1], [3, 3])
+    for backend in ("numpy", "auto"):
+        m = PartitionedSimulatingMap.from_data(np.zeros((0, 2)), np.zeros((0, 1)), Pz,
+                                               backend=backend)  # fmt: skip
+        assert m.data_basis.n == 0 and np.all(np.isinf(m.upper))
+    g = GrowthMap(Pz, [0, 0], [1, 1], -0.1, 0.1).update(np.zeros((0, 2)), np.zeros(0))
+    assert g.data_basis.n == 0
+    # merging maps of different parts of a transition drops (or refuses) the record
+    d = _data(20, 7)
+    a = PartitionedSimulatingMap.from_data(*_zr(d), P, -0.01, 0.01)
+    b = PartitionedSimulatingMap.from_data(*_zr(d), P, -0.01, 0.01)
+    b.data_columns = (0, 1, 2, 3, 4)
+    assert a.intersect(b).data_basis is None
+    ma, mb = MinimalSimulatingMap(*_zr(d), -0.01, 0.01), MinimalSimulatingMap(*_zr(d), -0.01, 0.01)
+    mb.data_columns = (0, 1, 2, 3, 4)
+    with pytest.raises(ValueError):
+        ma.merge(mb)
+    # internal maps of other models do not record; opting out of recording
+    assert PartitionedSimulatingMap.from_data(*_zr(d), P, record=False).data_basis is None
+    X = RectangularPartition.uniform([0, 0], [1, 1], [2, 2])
+    gb = build_growth_bound_abstraction(lambda x, u: x @ A.T + u, X, np.zeros((1, 2)),
+                                        [0.01, 0.01], TAU, LipschitzBounds(1.0, 1.0), k=2,
+                                        record_data=False)  # fmt: skip
+    assert gb.data_basis is None and gb.guarantee.data is None

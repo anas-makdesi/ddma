@@ -197,6 +197,8 @@ class MinimalSimulatingMap(RecordsData):
             and np.array_equal(self.signs, other.signs)
         ):
             raise ValueError("maps must share disturbance bounds and sign pattern")
+        if self.data_columns != other.data_columns:
+            raise ValueError("maps must share data_columns (the same part of a transition)")
         out = MinimalSimulatingMap(
             np.vstack([self.Z, other.Z]),
             np.vstack([self.R, other.R]),

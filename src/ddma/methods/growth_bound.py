@@ -516,6 +516,7 @@ def build_growth_bound_abstraction(
     system=None,
     solver: str = "simplex",
     keep_draws: bool = False,
+    record_data: bool = True,
 ) -> GrowthBoundAbstraction:
     """Build the abstraction of paper Alg. 1 on a given uniform grid.
 
@@ -541,6 +542,10 @@ def build_growth_bound_abstraction(
     The result records how the data were drawn (``sampling``,
     :func:`growth_bound_sampling`); ``keep_draws=True`` also keeps the drawn transitions
     (``draws``, a :class:`ddma.core.TransitionData`; memory |Q| |P| k^n rows).
+    ``record_data`` (default True): keep one 64-bit fingerprint per drawn transition
+    (``data_basis``, CR-11: 8 bytes per draw), so :func:`ddma.core.after_update` can judge
+    the abstraction after new data; False records nothing (then its results are
+    recomputed after new data).
     """
     from .. import ClippedGrid
     from .symbolic import _box, _check_system, _half_width_patterns, _with_record
@@ -598,7 +603,8 @@ def build_growth_bound_abstraction(
         source="ddma.methods.growth_bound.build_growth_bound_abstraction",
     )  # fmt: skip
     kept, fps = [], []
-    samples = _fingerprinting(samples, fps, U)
+    if record_data:
+        samples = _fingerprinting(samples, fps, U)
     if keep_draws:
         samples = _keeping(samples, kept, U)
     if int(workers) <= 1:
@@ -658,7 +664,7 @@ def build_growth_bound_abstraction(
     )
     out.domain = _box(d_lo, d_hi)
     out.sampling = sampling
-    out._data_fp = _union_fp(fps)
+    out._data_fp = _union_fp(fps) if record_data else None
     if keep_draws:
         out.draws = _draws_data(kept, sampling)
     return _with_record(out, system, None)
@@ -671,7 +677,7 @@ def _fingerprinting(samples, fps, U):
 
     for t in samples:
         _q, pts, _c, p, succ, _cs = t
-        fps.append(fingerprint_rows(_transition_rows(pts, U.points[p], succ)))
+        fps.append(np.unique(fingerprint_rows(_transition_rows(pts, U.points[p], succ))))
         yield t
 
 
@@ -697,9 +703,14 @@ def sampled_data_basis(abstraction, note: str):
     fp = getattr(abstraction, "_data_fp", None)
     if fp is None:
         return None
+    cached = abstraction.__dict__.get("_data_basis")
+    if cached is not None and cached[0] is fp:
+        return cached[1]
     sampling = getattr(abstraction, "sampling", None)
     scheme = "unknown" if sampling is None else sampling.scheme
-    return DataBasis(fp, "changes", scheme=scheme, note=note)
+    basis = DataBasis(fp, "changes", scheme=scheme, note=note)
+    abstraction.__dict__["_data_basis"] = (fp, basis)
+    return basis
 
 
 def _keeping(samples, kept, U):

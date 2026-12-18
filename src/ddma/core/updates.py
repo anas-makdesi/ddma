@@ -470,8 +470,6 @@ def _learn(abstraction, new: TransitionData, window) -> np.ndarray:
     transitions of the state cells whose model changed. Returns the mask of those cells."""
     model = abstraction.sim_map
     X, U, Xn = new.states, new.inputs, new.successors
-    if X is None:
-        raise ValueError("the update step needs exact states")
     if not len(new):
         return np.zeros(abstraction.n_states, dtype=bool)
     if window is None:
@@ -483,6 +481,51 @@ def _learn(abstraction, new: TransitionData, window) -> np.ndarray:
         raise TypeError(f"{type(model).__name__} has no windowed update")
     model.update_local(X, U, Xn, window=window)
     return abstraction.refresh()
+
+
+def _check_new(data, new) -> None:
+    """Refuse data the update step cannot learn, before anything changes."""
+    if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
+        raise TypeError("data and new must be TransitionData")
+    if new.states is None and len(new):
+        raise ValueError("the update step needs exact states")
+
+
+def _enabled(abstraction):
+    """A copy of the abstraction's table of enabled pairs, None when it has none (lazy)."""
+    en = getattr(abstraction, "enabled", None)
+    return None if en is None else np.array(en, dtype=bool, copy=True)
+
+
+def _lost_inputs(before, abstraction) -> str:
+    """Empty when every pair enabled ``before`` is still enabled, else why not. Data
+    consistent with the model's assumptions only shrink successor boxes, which keeps every
+    enabled pair enabled; new data that contradict them can empty a box or make it
+    unbounded, which disables the pair."""
+    after = _enabled(abstraction)
+    if before is None or after is None or before.shape != after.shape:
+        return ""
+    lost = int(np.count_nonzero(before & ~after))
+    return (
+        f"{lost} cell-input pairs enabled before are disabled now (do the new data "
+        "contradict the model's assumptions?)"
+        if lost
+        else ""
+    )
+
+
+def _guarantee_of(controller, abstraction, guarantee):
+    """The guarantee whose chain the verdict reads: the given one, else the controller's,
+    else (a controller without a guarantee of its own, such as a Büchi controller) the
+    abstraction's."""
+    if guarantee is not None:
+        return guarantee
+    g = getattr(controller, "guarantee", None)
+    if g is None:
+        g = getattr(abstraction, "guarantee", None)
+    if not isinstance(g, Guarantee):
+        raise TypeError("no guarantee to judge the update by: pass guarantee=")
+    return g
 
 
 def _verdict(guarantee: Guarantee, data: TransitionData, new: TransitionData):
@@ -536,12 +579,14 @@ def update_safety(
     """
     from ..synthesis.controllers import safety
 
-    if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
-        raise TypeError("data and new must be TransitionData")
-    if guarantee is None:
-        guarantee = controller.guarantee
-    recomputed = _learn(abstraction, new, window)
+    _check_new(data, new)
+    guarantee = _guarantee_of(controller, abstraction, guarantee)
     whole, verdict = _verdict(guarantee, data, new)
+    before = _enabled(abstraction)
+    recomputed = _learn(abstraction, new, window)
+    why = _lost_inputs(before, abstraction) if verdict.keeps else ""
+    if why:
+        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
     old = np.asarray(controller.domain, dtype=bool)
     ctrl, kept = None, False
     if verdict.keeps and old.any():
@@ -578,25 +623,33 @@ def update_controller(
     ``guarantee`` (default: the old controller's guarantee) says whether the old result
     still holds.
 
-    When it holds, the old winning set must lie in the new one: a model that only shrinks
-    gives successor boxes inside the old ones, so each pair of the updated abstraction has
-    a subset of its old successor cells and every input enabled before stays enabled (a
-    pair is disabled only when its box leaves the domain); every run of the updated
+    When it holds, the old winning set must lie in the new one: for data consistent with
+    the model's assumptions, a model that only shrinks gives successor boxes inside the old
+    ones, so each pair of the updated abstraction has a subset of its old successor cells
+    and every pair enabled before stays enabled (enabling is monotone in the box: a pair
+    is disabled when its box is empty, unbounded or leaves the domain); every run of the
+    updated
     abstraction under a controller is then a run of the old one, and a controller that won
     a specification on the runs of the old abstraction (safety, reach-avoid, Büchi, any
-    property of runs) still wins it [elementary]. The step checks this (``compare(old,
-    new)``, default: the domains) and reports a failure as ``"to_recompute"`` with the
-    reason; ``kept`` is True when the check passed. The new controller is the recomputed
-    one either way. Returns an :class:`UpdateResult`.
+    property of runs) still wins it [elementary]. The step checks that every pair enabled
+    before is still enabled (new data that contradict the assumptions can disable one) and
+    ``compare(old, new)`` (default: the domains), and reports a failure as
+    ``"to_recompute"`` with the reason; ``kept`` is True when the checks passed. The new
+    controller is the recomputed one either way. ``guarantee``: default the controller's,
+    or the abstraction's for a controller without one (such as a Büchi controller). New
+    transitions must have exact states; the verdict is taken before the
+    model learns them. Returns an :class:`UpdateResult`.
     """
-    if not isinstance(data, TransitionData) or not isinstance(new, TransitionData):
-        raise TypeError("data and new must be TransitionData")
+    _check_new(data, new)
     if not callable(synthesize):
         raise TypeError("synthesize must be a callable abstraction -> controller")
-    if guarantee is None:
-        guarantee = controller.guarantee
-    recomputed = _learn(abstraction, new, window)
+    guarantee = _guarantee_of(controller, abstraction, guarantee)
     whole, verdict = _verdict(guarantee, data, new)
+    before = _enabled(abstraction)
+    recomputed = _learn(abstraction, new, window)
+    why = _lost_inputs(before, abstraction) if verdict.keeps else ""
+    if why:
+        verdict = UpdateVerdict("to_recompute", verdict.reasons + (why,), verdict.added)
     ctrl = synthesize(abstraction)
     old = np.asarray(controller.domain, dtype=bool).ravel()
     dom = np.asarray(ctrl.domain, dtype=bool).ravel()

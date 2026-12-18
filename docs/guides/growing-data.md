@@ -61,9 +61,14 @@ v = after_update(controller.guarantee, all_data)  # all_data = old.extend(new)
 v.state, v.reasons
 ```
 
-These models record the transitions they have learnt (`model.data_basis`), and their
-guarantees carry them, so the guarantee of every abstraction and controller built on them
-does too:
+These models record the data they have learnt (`model.data_basis`), and their guarantees
+carry them, so the guarantee of every abstraction and controller built on them does too.
+{class}`ddma.BoundedDerivativeModel` and the two sampled abstractions record transitions
+(state, input, successor). The three maps record their own rows (z, r): these are
+transitions only when z is the state and input and r the successor, in this order. A map
+fitted on anything else (r = x' - g(x, u) with a known part g, or a subset of the
+coordinates) never matches new transitions, so its results are recomputed, unless
+`data_columns` says which columns of a transition its rows are (below).
 
 | Model | Response | Recorded by |
 |---|---|---|
@@ -85,7 +90,7 @@ input, successor, concatenated) its data are:
 ```python
 g = GrowthMap.from_data(np.hstack([X, U]), Xn[:, 1], grid, J_lo, J_hi, w_lo, w_hi)
 g.data_columns = (0, 1, 2, 4)  # x1, x2, u, x2' of a system with two states and one input
-after_update(g.guarantee, all_data).state  # "holds"
+after_update(g.guarantee, all_data).state  # "holds" (r is the raw successor x2')
 ```
 
 Other results attach a basis with {func}`ddma.core.with_data` and
@@ -119,10 +124,12 @@ For reach-avoid, {func}`ddma.core.update_reach_avoid` does steps 1 and 2 and the
 recomputes the controller on the updated abstraction (the numbers of steps can change
 everywhere, so there is no old set to keep fixed). When the verdict keeps the old result,
 the old winning set must lie in the new one and no cell of it may need more steps than
-before: a model that only shrinks gives each pair a subset of its old successor cells and
-keeps every enabled input enabled, so every run of the updated abstraction under a
-controller is a run of the old one [elementary]. The step checks both and reports a
-failure as *to recompute*. {func}`ddma.core.update_controller` does the same for any solver
+before: for data consistent with the model's assumptions, a model that only shrinks gives
+each pair a subset of its old successor cells and keeps every enabled pair enabled, so
+every run of the updated abstraction under a controller is a run of the old one
+[elementary]. Data that contradict the assumptions (a point outside the model's bounds)
+can empty a box and disable a pair, so the step also checks that every pair enabled before
+is still enabled. It reports any failed check as *to recompute*. {func}`ddma.core.update_controller` does the same for any solver
 (Büchi, temporal-logic goals, ...), given as a function of the abstraction:
 
 ```python
