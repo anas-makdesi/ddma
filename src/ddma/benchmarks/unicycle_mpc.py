@@ -20,7 +20,8 @@ with :math:`L = 0.1` m and inputs :math:`(v, \\delta)`.
   :math:`v \\in (0, 2]`, :math:`d \\in [-0.05, 0.05]^3`; data only for :math:`v \\le 1`; a
   5 x 5 m area, four regions to visit in order, repeatedly, avoiding obstacles.
 
-The obstacle and region coordinates are drawn only in the figures. No reproduction script yet.
+The obstacle and region coordinates are drawn only in the figures. ``unicycle_mpc_online`` is
+reproduced in ``reproductions/adhs2024_online_mpc.py`` (layout read off Fig. 4 there).
 """
 
 import numpy as np

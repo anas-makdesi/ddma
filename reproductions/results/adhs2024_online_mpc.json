@@ -1,0 +1,80 @@
+{
+  "time_overapproximation_s": 0.01403500400010671,
+  "time_estimate_offline_s": 9.991731716000004,
+  "time_estimate_per_point_component_ms": 0.3330577238666668,
+  "time_safety_s": 10.58793383200009,
+  "n_safe_cells": 88000,
+  "n_invariant_cells_offline": 76535,
+  "compatible_offline": true,
+  "bounded_share_v_above_1_offline": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "overapprox_width_v_above_1_offline": [
+    1.574691648645664,
+    1.5784862695458313,
+    11.445338478586585
+  ],
+  "estimate_rmse_offline": {
+    "v_above_1": [
+      0.4236379473613655,
+      0.4309018763372565,
+      3.08390144615389
+    ],
+    "v_below_1": [
+      0.00983388540421243,
+      0.01103298999103482,
+      0.04433307798615928
+    ]
+  },
+  "n_steps": 518,
+  "n_unsafe_states": 0,
+  "cells_added_online": 790,
+  "time_mpc_ms": 28.926104388031483,
+  "time_model_update_per_component_ms": 0.8464995160861405,
+  "time_estimate_update_per_component_ms": 0.4483297020620105,
+  "time_grow_ms": 379.9582778899606,
+  "visits": 40,
+  "laps": 10,
+  "bounded_share_v_above_1_online": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "overapprox_width_v_above_1_online": [
+    0.7052654894093554,
+    0.7147897476509009,
+    2.751742596535452
+  ],
+  "estimate_rmse_online": {
+    "v_above_1": [
+      0.1556679045787771,
+      0.20019378650441697,
+      0.8794595411571012
+    ],
+    "v_below_1": [
+      0.0098338704760053,
+      0.011032986179087753,
+      0.0442117243763843
+    ]
+  },
+  "mean_speed_per_lap": [
+    1.672327086718584,
+    1.7815049214724041,
+    1.7625190588320327,
+    1.8009462104993446,
+    1.820066889949645,
+    1.791311575367441,
+    1.7994615674188965,
+    1.7679277452183622,
+    1.7790002045274456,
+    1.8451336653555563
+  ],
+  "max_speed_applied": 1.9999999999999998,
+  "max_allowed_speed_offline": 2.0,
+  "max_allowed_speed_online": 2.0,
+  "n_invariant_cells_online": 77325,
+  "compatible_online": true,
+  "controller_invariant_online": true
+}

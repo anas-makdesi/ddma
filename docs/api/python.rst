@@ -459,6 +459,27 @@ maximal controller input by input, for a monotone system and a lower-closed safe
 .. autofunction:: ddma.methods.lazy_monotone.lazy_monotone_safety
 .. autofunction:: ddma.methods.lazy_monotone.refine_lazy_monotone
 
+Compatible models for safe learning-based MPC (``ddma.methods.compatible_mpc``)
+--------------------------------------------------------------------------------
+
+Over-approximation and compatible piecewise multi-affine estimate learnt online, safety
+controller for increment dynamics, and the MPC of Theorem 1 (Makdesi, Girard and Fribourg
+2023, 2024); see :doc:`../methods/makdesi2024online`.
+
+.. automodule:: ddma.methods.compatible_mpc
+   :no-members:
+
+.. autofunction:: ddma.methods.compatible_mpc.multiaffine_weights
+.. autoclass:: ddma.methods.compatible_mpc.CompatibleEstimate
+   :members: refresh, update, is_compatible
+.. autoclass:: ddma.methods.compatible_mpc.CompatibleModel
+   :members: fit, learn, estimate, predict, is_compatible
+.. autoclass:: ddma.methods.compatible_mpc.IncrementSafety
+   :members: from_model, allowed, allowed_at, contains, index, check, changed_pairs, grow, recompute
+.. autoclass:: ddma.methods.compatible_mpc.CompatibleMPC
+   :members: solve, rollout, fallback
+.. autoclass:: ddma.methods.compatible_mpc.MPCStep
+
 Complete abstraction pairs for monotone systems (``ddma.methods.sparse_monotone``)
 -------------------------------------------------------------------------------------
 

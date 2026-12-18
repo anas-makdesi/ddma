@@ -66,6 +66,11 @@ CHECKS = {
         ["reproductions/tac2019_reissig_examples.py", "--full", "--no-plot"],
         "full",
     ),
+    "adhs2024_online_mpc_quick": (
+        ["reproductions/adhs2024_online_mpc.py", "--quick", "--no-plot"],
+        "quick",
+    ),
+    "adhs2024_online_mpc": (["reproductions/adhs2024_online_mpc.py", "--no-plot"], "full"),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
     "tac2017_reissig_patrol_compare": (
         ["reproductions/tac2017_reissig_patrol.py", "--compare"],

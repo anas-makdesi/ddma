@@ -158,4 +158,3 @@ it. Open research question, saved on the project map; nothing of it is built.
 
 - Confidence statements that hold for trajectory data or for data gathered along the
   closed loop: with the rule above, such results are recomputed from independent draws.
-- The compatible single-valued estimate and the MPC scheme of the ADHS 2024 paper.
