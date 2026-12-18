@@ -1,0 +1,97 @@
+{
+  "ddma.compatible_mpc": {
+    "scores": {
+      "n_steps": 525,
+      "steps_per_lap": [
+        65,
+        53,
+        51,
+        50,
+        51,
+        55,
+        49,
+        49,
+        48,
+        54
+      ],
+      "unsafe_steps": 0,
+      "laps_completed": 10,
+      "steps_first_lap": 65,
+      "steps_last_lap": 54,
+      "lap_improvement": 1.2037037037037037,
+      "time_per_step": 0.38657369901904054,
+      "time_per_step_max": 1.4439180100000613,
+      "steps_over_period": 0.9885714285714285,
+      "prediction_error_visited": 0.004936060002486691,
+      "prediction_error_visited_per_state": [
+        0.018017380823818565,
+        0.012101238122772164,
+        0.046279157853888676
+      ],
+      "prediction_undefined_fraction": 0.0
+    },
+    "method_metrics": {
+      "n_samples": 10000,
+      "representation_size": 76577,
+      "n_abstract_states": 100000,
+      "n_abstract_inputs": 1600,
+      "time_overapproximation_s": 0.07119628899999952,
+      "time_estimate_offline_s": 8.20869207099986,
+      "time_safety_s": 10.232413494000184
+    }
+  },
+  "ddma.compatible_mpc.frozen": {
+    "scores": {
+      "n_steps": 665,
+      "steps_per_lap": [
+        66,
+        70,
+        70,
+        64,
+        64,
+        61,
+        63,
+        67,
+        68,
+        72
+      ],
+      "unsafe_steps": 0,
+      "laps_completed": 10,
+      "steps_first_lap": 66,
+      "steps_last_lap": 72,
+      "lap_improvement": 0.9166666666666666,
+      "time_per_step": 0.02328516720300744,
+      "time_per_step_max": 0.03161130900025455,
+      "steps_over_period": 0.0,
+      "prediction_error_visited": 0.040956132131442204,
+      "prediction_error_visited_per_state": [
+        0.09935977645704894,
+        0.06548403781003437,
+        0.41988385645846343
+      ],
+      "prediction_undefined_fraction": 0.0
+    },
+    "method_metrics": {
+      "n_samples": 10000,
+      "representation_size": 76577,
+      "n_abstract_states": 100000,
+      "n_abstract_inputs": 1600,
+      "time_overapproximation_s": 0.004604053999628377,
+      "time_estimate_offline_s": 8.16089084100031,
+      "time_safety_s": 9.541088529999797
+    }
+  },
+  "budget": {
+    "n_data": 10000,
+    "seed": 0,
+    "options": {
+      "cells_per_axis": [
+        50,
+        50,
+        40
+      ],
+      "input_cells": 40
+    },
+    "preset": "full"
+  }
+}

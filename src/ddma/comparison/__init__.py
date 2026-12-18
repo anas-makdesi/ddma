@@ -18,9 +18,13 @@ on every benchmark entry it applies to, on the same data, with the same metrics:
 Tasks (``tasks()``): ``"model"`` compares set-valued models of static maps
 (conservatism ``mu``, bounded fraction, empirical soundness); ``"invariant_set"`` compares
 certified controlled invariant sets for safety specifications (volume fraction of the safe
-set, one-step invariance check). Both only use capabilities of the result (``bounds``;
-``contains`` and ``safe_input``), so a method with other sets, no partition or no relation
-fits; these capabilities are optional protocols (``BoxBounds``, ``Membership``,
+set, one-step invariance check); ``"online_control"`` drives the true system with a
+learning controller through the entry's scenario and scores the run (unsafe steps, time
+per step against the sampling period, steps per lap, prediction error at the visited
+states; an open list, ``register_online_score``). They only use capabilities of the
+result (``bounds``; ``contains`` and ``safe_input``; ``act`` and ``learn``), so a method
+with other sets, no partition or no relation fits; these capabilities are optional
+protocols (``BoxBounds``, ``Membership``, ``LearningController``,
 ``StaticController`` with its batched fast path ``BatchController``, with ``ValueSet``
 and ``ControllerProvider`` reserved for general models and stateful controllers).
 
@@ -40,7 +44,7 @@ Command line: ``python -m ddma.comparison --help``.
 
 # registers the built-in tasks (the methods' recipes live next to the methods and are
 # loaded by the catalogue, ddma.catalogue.BUILTIN_RECIPES)
-from . import _samplers, _tasks, _verification, _reduced_control  # noqa: F401, I001
+from . import _samplers, _tasks, _verification, _reduced_control, _online  # noqa: F401, I001
 from ._core import (
     ACCESS,
     COMPLEXITY_SYMBOLS,
@@ -133,8 +137,30 @@ from ._between import (
     stay_in,
 )
 from ._tasks import answer_metrics, certified_inputs
+from ._online import (
+    ONLINE_SCORES,
+    LearningController,
+    OnlineScenario,
+    OnlineScore,
+    ScoreContext,
+    online_scenario,
+    register_online_score,
+    retire_online_score,
+    run_online,
+    score_run,
+)
 
 __all__ = [
+    "ONLINE_SCORES",
+    "LearningController",
+    "OnlineScenario",
+    "OnlineScore",
+    "ScoreContext",
+    "online_scenario",
+    "register_online_score",
+    "retire_online_score",
+    "run_online",
+    "score_run",
     "Codec",
     "EXECUTION_OPTIONS",
     "GridWinningSet",

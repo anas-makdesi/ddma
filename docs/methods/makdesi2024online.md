@@ -18,7 +18,7 @@ below as [elementary]).
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: planned (batch H1: needs a comparison task for online learning with MPC).
+- Comparison: registered (`ddma.compatible_mpc`, `ddma.compatible_mpc.frozen`), task online_control.
 
 ## Problem
 
@@ -185,6 +185,50 @@ east, the offline model from all data at once (ADHS Prop. 1), online updates win
 Figure (Figs. 2-4 analogues: offline over-approximation of $\dot x$, $\dot y$, $\dot\theta$; the
 $\dot\theta$ estimate before and after the online data; the trajectory):
 `reproductions/results/adhs2024_online_mpc.png`.
+
+## Comparison (task `online_control`)
+
+Agreed with Anas on 2026-12-18 ("for now"; to be revised in the comparison phase): an online
+scheme is compared only with other online schemes and with the same MPC frozen at the start
+data, on a closed-loop run of the unicycle entry (`unicycle_mpc_online`, layout of the
+reproduction, same start and disturbance stream for every method). Scores: unsafe steps
+(any refutes the run), compute time per step against the period 0.2 s, steps per lap (first
+and last), and the one-step prediction error at the visited states with the model at the
+end of the run. The size of the certified safe set is not scored (the scheme gives up
+volume for a small update window), and nothing is ranked against offline methods. Task and
+scores: {doc}`the comparison guide </guides/comparison>`.
+
+- `ddma.compatible_mpc` (recipe `ddma.methods.compatible_mpc_recipe`): the offline stage of
+  the reproduction from the harness's shared data (10,000 transitions with $v \le 1$ in the
+  full preset, drawn by the entry's `sample_data`, so not the reproduction's draw), then
+  {class}`~ddma.methods.compatible_mpc.LearningMPC`: the MPC of Thm. 1 at each step, the
+  windowed updates and Alg. 1 after it. The derivative bounds and $W$ come from the entry's
+  declared knowledge (the reproduction's bounds; the learnt part is the increment
+  $f = x^+ - x$, its features where its bounds are not 0); the heading is periodic.
+- `ddma.compatible_mpc.frozen`: the same MPC, both models and the safety controller kept as
+  they are after the offline stage.
+- Budgets: quick (CI) 3,000 transitions, 20 x 20 x 40 state cells, 40 x 40 input cells, one
+  lap; full: the paper's grid (50 x 50 x 40, 40 x 40) and data size, ten laps
+  (`reproductions/online_control_compare.py`).
+
+Full preset (paper grid, ten laps, 2026-12-18; `reproductions/results/online_control_compare.png`).
+A lap is a full cycle red, yellow, green, blue, back to red; the start lies in red.
+
+| score | `ddma.compatible_mpc` | `ddma.compatible_mpc.frozen` |
+|---|---|---|
+| unsafe steps | 0 | 0 |
+| steps (ten laps) | 525 | 665 |
+| steps per lap, first and last | 65, 54 (range 48-65) | 66, 72 (range 61-72) |
+| prediction error at the visited states, scaled by the width of X | 0.0049 | 0.041 |
+| per coordinate (x, y in m; theta in rad) | 0.018, 0.012, 0.046 | 0.099, 0.065, 0.42 |
+| time per step (cloud container, other jobs running) | 0.39 s, 99 % of steps above 0.2 s | 0.023 s, none above 0.2 s |
+
+Both are safe. The online scheme gets faster after the first lap (65 to about 50 steps,
+lap improvement 1.20) while the frozen baseline does not (0.92). The prediction error is
+in-sample: the online scheme has learnt from exactly these transitions. Most of the online
+step time is the growth of the safety controller (Alg. 1; about 0.5 s per step in the
+reproduction), so ddma's implementation does not run in real time at the paper's grid; the
+source reports update times of the two models only.
 
 ## Known issues
 

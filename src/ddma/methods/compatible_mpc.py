@@ -44,6 +44,8 @@ What this module adds to ddma:
   the controlled invariant set as in ADHS Alg. 1 (:meth:`IncrementSafety.grow`).
 - :class:`CompatibleMPC`: the MPC problem of Thm. 1 solved by sampling (the sources do not
   name a solver); the safety argument holds for any feasible solution.
+- :class:`LearningMPC`: the closed loop of ADHS Sec. 5 as a learning controller (act, then
+  learn from the observed transition), or the same MPC frozen at the start data.
 """
 
 from __future__ import annotations
@@ -63,6 +65,7 @@ __all__ = [
     "IncrementSafety",
     "CompatibleMPC",
     "MPCStep",
+    "LearningMPC",
 ]
 
 
@@ -913,3 +916,167 @@ class CompatibleMPC:
         if best_u is None:
             raise RuntimeError("no feasible sequence found (the fallback should be feasible)")
         return MPCStep(best_u[0], best_c, best_X, from_samples, n_feas)
+
+
+# --------------------------------------------------------------------------- learning loop
+class LearningMPC:
+    """The online scheme of ADHS 2024 (``makdesi2024online``, Sec. 4-5) as a *learning
+    controller*: at each step :meth:`act` solves the MPC problem of Thm. 1 towards a goal,
+    and :meth:`learn` takes the observed transition into both models and grows the safety
+    controller (Alg. 1). With ``learning=False`` it is the same MPC with both models and
+    the controller frozen at the start data (the baseline of the online comparison).
+
+    - ``mpc``: a :class:`CompatibleMPC` (its ``model`` and ``controller`` are updated in
+      place when learning);
+    - ``cost_for(goal) -> cost``: the MPC cost towards a goal set (``cost(X, U) -> (M,)`` as
+      :class:`CompatibleMPC` takes it);
+    - ``rng``: the generator of the sampling solver;
+    - ``count_outside(u) -> str | None``: the name of a separate learning-rate count for a
+      transition (the authors' code restarts it for inputs outside the offline data; see
+      :meth:`CompatibleEstimate.update`), ``None`` for the main count;
+    - ``input_floor``: lower bounds applied to the MPC's input (e.g. a speed kept above 0
+      when the source's input set is open at 0); ``None``: none.
+
+    It has the capabilities the ``online_control`` comparison task uses: ``act(x, goal)``,
+    ``learn(x, u, x_next)`` and ``predict(X, U)`` (:meth:`CompatibleModel.predict`, the
+    MPC's prediction). ``timings`` holds the wall time of the last step's parts (s):
+    ``mpc``, ``model``, ``estimate``, ``grow``; ``cells_added`` counts the cells Alg. 1 added.
+    """
+
+    def __init__(
+        self,
+        mpc: CompatibleMPC,
+        cost_for: Callable,
+        rng: np.random.Generator,
+        learning: bool = True,
+        count_outside: Optional[Callable] = None,
+        input_floor=None,
+    ):
+        self.mpc = mpc
+        self.input_floor = None if input_floor is None else np.asarray(input_floor, float)
+        self.model = mpc.model
+        self.controller = mpc.controller
+        self.cost_for = cost_for
+        self.rng = rng
+        self.learning = bool(learning)
+        self.count_outside = count_outside
+        self.timings: dict = {}
+        self.cells_added = 0
+        self.n_learnt = 0
+        #: why the last :meth:`act` gave no input (the solver's message), else ""
+        self.failure = ""
+
+    def contains(self, x) -> np.ndarray:
+        """Whether each row of ``x`` lies in the domain of the safety controller."""
+        return self.controller.contains(x)
+
+    def act(self, x, goal) -> Optional[np.ndarray]:
+        """The MPC input at the state ``x`` towards ``goal`` (a set); ``None`` outside the
+        domain of the safety controller or when the solver finds no feasible sequence (then
+        no input is certified; :attr:`failure` says why)."""
+        import time
+
+        x = np.asarray(x, float).reshape(-1)
+        if not self.controller.contains(x[None])[0]:
+            return None
+        self.mpc.cost = self.cost_for(goal)
+        t0 = time.perf_counter()
+        try:
+            step = self.mpc.solve(x, self.rng)
+        except (RuntimeError, ValueError) as exc:  # no feasible sequence: no input certified
+            self.timings = {"mpc": time.perf_counter() - t0}
+            self.failure = str(exc)
+            return None
+        self.timings = {"mpc": time.perf_counter() - t0}
+        u = np.asarray(step.u, float)
+        return u if self.input_floor is None else np.maximum(u, self.input_floor)
+
+    def learn(self, x, u, x_next) -> None:
+        """Take the transition ``(x, u, x_next)`` into the over-approximation (windowed
+        update, ADHS eqs. (9)-(10)) and the estimate (Sec. 4.2), then grow the safety
+        controller (Alg. 1). ``x_next`` as observed, before any reduction of periodic
+        coordinates. Does nothing when ``learning`` is off."""
+        import time
+
+        if not self.learning:
+            return
+        x, u, xn = (np.atleast_2d(np.asarray(a, float)) for a in (x, u, x_next))
+        cm, model = self.model, self.model.model
+        t0 = time.perf_counter()
+        before = len(model.changed_boxes)
+        model.update_local(x, u, xn, cm.window)
+        changed = model.changed_boxes[before:]
+        t1 = time.perf_counter()
+        Z, Y = model._component_data(x, u, xn)
+        count = None if self.count_outside is None else self.count_outside(u[0])
+        for i, ((f, _), est) in enumerate(zip(model.components, cm.estimates)):
+            est.update(Z[:, f], Y[:, i], count=count)
+        cm.refresh_changed(changed)
+        t2 = time.perf_counter()
+        self.cells_added += self.controller.grow(self.controller.changed_pairs(changed))
+        t3 = time.perf_counter()
+        self.timings.update(model=t1 - t0, estimate=t2 - t1, grow=t3 - t2)
+        self.n_learnt += 1
+
+    def predict(self, X, U) -> np.ndarray:
+        """The model's one-step prediction :math:`g(x, u) + \\hat f(x, u)` (rows; NaN where
+        the estimate is not yet defined)."""
+        return self.model.predict(X, U)
+
+    @property
+    def relation(self):
+        """The finite-state model of ADHS eq. (11) (the controller's grid) is alternatingly
+        simulated by the system (ADHS Prop. 3, from TAC 2024 Thm. 3): cell membership
+        (periodic axes reduced), any input of an input cell answers it."""
+        from ..core.relations import (
+            CellInputs,
+            CellMembership,
+            Equal,
+            PeriodicCellMembership,
+            Relation,
+        )
+
+        c = self.controller
+        witness = (
+            PeriodicCellMembership(c.X, axes=c.periodic) if c.periodic else CellMembership(c.X)
+        )
+        return Relation(
+            "alternating_simulation", "abstract", Equal(), witness=witness,
+            interface=CellInputs(c.U),
+        )  # fmt: skip
+
+    @property
+    def guarantee(self):
+        """What the closed loop is worth (a :class:`ddma.core.Guarantee`): safety of the
+        closed loop from the controller's domain (ADHS Thm. 1, EJC Thm. 1: any feasible MPC
+        solution whose first input the safety controller allows), resting on the relation
+        of :attr:`relation`, which rests on the over-approximation's own guarantee (the
+        derivative and disturbance bounds). With learning, the domain only grows and every
+        old input keeps its successors in it (Alg. 1; the model only tightens), so the
+        induction of Thm. 1 still holds [elementary; method page]."""
+        from ..core import Citation, Guarantee, RelationHolds, SpecificationSatisfied
+
+        rel = Guarantee(
+            RelationHolds(self.relation),
+            sources=(
+                Citation("makdesi2024online", "Prop. 3"),
+                Citation("makdesi2024datadriven", "Thm. 3"),
+            ),
+            depends_on=(self.model.model.guarantee,),
+            note="the abstraction of ADHS eq. (11) on the controller's grid, increment "
+            "boxes from the over-approximation (f + W)",
+        )
+        how = "learning online (Alg. 1)" if self.learning else "frozen at the start data"
+        return Guarantee(
+            SpecificationSatisfied("safety"),
+            sources=(
+                Citation("makdesi2024online", "Thm. 1, Alg. 1"),
+                Citation("makdesi2023safe", "Thm. 1 and its proof"),
+            ),
+            depends_on=(rel,),
+            note=f"MPC whose first input the safety controller allows; {how}. Safety while "
+            "learning online is ddma's own argument, not a theorem of the sources: the "
+            "over-approximation only tightens (eqs. (9)-(10) are min/max over more data), "
+            "Alg. 1 only adds cells, and the estimate is projected again (16), so the "
+            "induction of Thm. 1 still holds [elementary; method page]",
+        )

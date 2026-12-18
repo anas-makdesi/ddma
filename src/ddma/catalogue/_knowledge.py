@@ -70,6 +70,10 @@ class Knowledge:
       order whenever x <= x' and u <= u' in the two orders. Any cone may be declared; a
       method states which kinds it can use (``None``: no such order declared; the orthant
       orders of ``signs`` are not repeated here).
+    - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
+      (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
+      such an axis, and a state outside it stands for the same state shifted by whole
+      periods. ``None``: none declared.
     """
 
     signs: np.ndarray | None = None
@@ -85,17 +89,21 @@ class Knowledge:
     network: Any = None
     state_order: Any = None
     input_order: Any = None
+    periodic: Any = None
 
     def __repr__(self) -> str:
         """The dataclass repr, with the fields added after the result store's keys were
-        fixed (``state_order``, ``input_order``) shown only when set, so that stored runs of
-        entries without them stay valid; an order is shown with its facets or generators
-        (the repr of :class:`ddma.core.OrderCone` names only its kind)."""
+        fixed (``state_order``, ``input_order``, ``periodic``) shown only when set, so that
+        stored runs of entries without them stay valid; an order is shown with its facets or
+        generators (the repr of :class:`ddma.core.OrderCone` names only its kind)."""
         parts = []
         for f in fields(self):
             v = getattr(self, f.name)
             if f.name in _LATER_FIELDS:
                 if v is None:
+                    continue
+                if f.name == "periodic":
+                    parts.append(f"periodic={ {int(k): float(p) for k, p in v.items()}!r}")
                     continue
                 cone = v
                 if cone.facets is not None:
@@ -110,7 +118,7 @@ class Knowledge:
         return f"Knowledge({', '.join(parts)})"
 
 
-_LATER_FIELDS = ("state_order", "input_order")
+_LATER_FIELDS = ("state_order", "input_order", "periodic")
 
 
 def _scalar_map_tac(b):
@@ -512,6 +520,40 @@ def _dcdc_boost(b):
     )
 
 
+def _unicycle_mpc_online(b):
+    """The Euler step of ADHS 2024 eq. (17) (``makdesi2024online``, Sec. 5): x+ = x + dT f(x, u)
+    + dT d. The source prints no derivative bounds; these are the true global ones of (17)
+    on the stated ranges (as in ``reproductions/adhs2024_online_mpc.py``):
+    |d(v cos theta)/d theta|, |d(v sin theta)/d theta| <= v_max = 2, |d/dv| <= 1;
+    d(v tan(delta) / L)/dv in [-tan(pi/4) / L, tan(pi/4) / L] = [-10, 10] and
+    d/d delta = v / (L cos^2 delta) in [0, 2 * 2 / 0.1] = [0, 40] [elementary]. The identity
+    in x is exact (the known part of the step), the heading is periodic."""
+    from ..benchmarks.unicycle_mpc import DT
+
+    eye = np.hstack([np.eye(3), np.zeros((3, 2))])
+    inc_lo = np.zeros((3, 5))
+    inc_hi = np.zeros((3, 5))
+    inc_lo[0, 2] = inc_lo[1, 2] = -2.0
+    inc_hi[0, 2] = inc_hi[1, 2] = 2.0
+    inc_lo[0, 3] = inc_lo[1, 3] = -1.0
+    inc_hi[0, 3] = inc_hi[1, 3] = 1.0
+    inc_lo[2, 3], inc_hi[2, 3] = -10.0, 10.0
+    inc_lo[2, 4], inc_hi[2, 4] = 0.0, 40.0
+    w = 0.05 * DT * np.ones(3)
+    return Knowledge(
+        J_lo=eye + DT * inc_lo,
+        J_hi=eye + DT * inc_hi,
+        w_lo=-w,
+        w_hi=w,
+        features=((0, 2, 3), (1, 2, 3), (2, 3, 4)),
+        periodic={2: 2 * np.pi},
+        origin="derived (not printed in makdesi2024online): the true global derivative "
+        "bounds of eq. (17) on theta in [-pi, pi], v in [0, 2], delta in [-pi/4, pi/4], "
+        "times dT = 0.2 s, plus the exact identity in x; W = dT [-0.05, 0.05]^3; heading "
+        "periodic (period 2 pi)",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -529,6 +571,7 @@ _KNOWN = {
     "dcdc_boost": _dcdc_boost,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,
+    "unicycle_mpc_online": _unicycle_mpc_online,
 }
 
 

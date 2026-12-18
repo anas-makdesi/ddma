@@ -71,6 +71,14 @@ CHECKS = {
         "quick",
     ),
     "adhs2024_online_mpc": (["reproductions/adhs2024_online_mpc.py", "--no-plot"], "full"),
+    "online_control_compare_quick": (
+        ["reproductions/online_control_compare.py", "--quick", "--no-plot"],
+        "quick",
+    ),
+    "online_control_compare": (
+        ["reproductions/online_control_compare.py", "--no-plot"],
+        "full",
+    ),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
     "tac2017_reissig_patrol_compare": (
         ["reproductions/tac2017_reissig_patrol.py", "--compare"],
@@ -137,6 +145,9 @@ def normalize(text):
         if "X11 DISPLAY" in line or "disabling GUI features" in line:
             continue
         line = re.sub(r"(/[\w.\-]+)+/[\w.\-]*", "<path>", line)
+        # lines of measured times in other units (a share of steps over a period, ...)
+        if line.startswith("(timing) "):
+            line = re.sub(r"\d+(\.\d+)?(e[-+]?\d+)?", "<t>", line)
         # simulated time ("t = 75.0 s") is a result, not a timing: protect it
         line = re.sub(r"t =\s+(-?[\d.]+) s\b", r"t=\1sec", line)
         line = re.sub(r"\d+(\.\d+)? / \d+(\.\d+)? / \d+(\.\d+)?", "<t> / <t> / <t>", line)
