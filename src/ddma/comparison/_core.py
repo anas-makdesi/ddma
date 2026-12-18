@@ -305,6 +305,7 @@ EVALUATION_PURPOSES = frozenset(
         "reach-vertices",
         "reach-disturbance",
         "reach-disturbance-vertices",
+        "online-disturbance",
     }
 )
 
@@ -1360,6 +1361,14 @@ PRESETS: dict[str, dict[str, Budget]] = {
         },
         # small course (made by ddma): a coarse grid on which no method wins (seconds); the
         # slow growth-bound method (Ajeleye et al.) is skipped by its pair limit
+        # online_control (ADHS 2024 unicycle): one lap on a 20 x 20 x 40 grid (0.25 m cells,
+        # the paper's 40 heading and 40 x 40 input cells), 3,000 start transitions (seconds)
+        "unicycle_mpc_online": Budget(
+            n_data=3_000,
+            cells=20,
+            n_test=1_000,
+            options={"cells_per_axis": [20, 20, 40], "input_cells": 40, "laps": 1},
+        ),
         "vehicle_reach_course": Budget(
             n_data=2_000,
             cells=9,
@@ -1420,6 +1429,14 @@ PRESETS: dict[str, dict[str, Budget]] = {
             )
             for bid in ("vehicle_reach_ajeleye", "vehicle_reach_kazemi")
         },
+        # online_control: the grid and data of ADHS 2024 Sec. 5 (50 x 50 x 40 cells, 40 x 40
+        # input cells, 10,000 transitions with v <= 1), ten laps (minutes)
+        "unicycle_mpc_online": Budget(
+            n_data=10_000,
+            cells=40,
+            n_test=1_000,
+            options={"cells_per_axis": [50, 50, 40], "input_cells": 40},
+        ),
         # the head-to-head grid of the small course: the reference wins the start here
         # (25 x 25 x 21 centred cells, 25 inputs; about 330,000 pairs)
         "vehicle_reach_course": Budget(

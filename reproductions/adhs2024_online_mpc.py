@@ -50,7 +50,9 @@ from common import save  # noqa: E402
 
 from ddma import BoundedDerivativeModel, RectangularPartition  # noqa: E402
 from ddma.benchmarks import get as get_benchmark  # noqa: E402
-from ddma.benchmarks.unicycle_mpc import DT, euler  # noqa: E402
+
+# REGIONS (visiting order) and OBSTACLES: read off Fig. 4, offset 0.1 m removed (the entry)
+from ddma.benchmarks.unicycle_mpc import DT, OBSTACLES, REGIONS, euler  # noqa: E402
 from ddma.methods.compatible_mpc import (  # noqa: E402
     CompatibleModel,
     CompatibleMPC,
@@ -60,14 +62,6 @@ from ddma.methods.data_abstraction import affine_bounds  # noqa: E402
 
 FIGS = Path(__file__).resolve().parent / "results"
 
-#: regions in visiting order and obstacles, read off Fig. 4 (offset 0.1 m removed)
-REGIONS = {
-    "red": ((0.0, 1.0), (1.0, 2.0)),
-    "yellow": ((4.0, 5.0), (3.0, 4.0)),
-    "green": ((0.0, 1.0), (3.0, 4.0)),
-    "blue": ((4.0, 5.0), (1.0, 2.0)),
-}
-OBSTACLES = (((0.0, 1.5), (2.0, 3.0)), ((3.5, 5.0), (2.0, 3.0)))
 W_BAR = 0.05
 
 

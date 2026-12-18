@@ -231,6 +231,9 @@ OK_RUNS = {
     "ddma.compositional.aggregation.reach": 1,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone
     "ddma.frame.monotone": 1,
+    # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
+    "ddma.compatible_mpc": 1,
+    "ddma.compatible_mpc.frozen": 1,
 }
 
 

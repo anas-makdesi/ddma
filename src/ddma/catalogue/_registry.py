@@ -22,6 +22,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.bound_estimators_recipe",
     "ddma.methods.bounded_derivatives_recipe",
     "ddma.methods.cell_shape_recipe",
+    "ddma.methods.compatible_mpc_recipe",
     "ddma.methods.compositional_recipe",
     "ddma.methods.embedding_recipe",
     "ddma.methods.forward_complete_recipe",

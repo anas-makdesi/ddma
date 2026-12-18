@@ -34,6 +34,7 @@ for every method, from the result's capabilities only:
 | `reach_avoid` | `contains(x)`, `safe_input(x)`, optionally `steps_bound(x)`, `answer_at(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target`, `time_to_target`, `time_bound_violation_rate` (criterion `time_to_target_common`), answers (below) |
 | `output_verification` | `output_bounds()`, optionally `attained_bounds()` | `decided`, `proved_safe`, `proved_unsafe`, `looseness`, `bound_violation`, `wrong_verdict` |
 | `output_safety_control` | `certified(x0)`, `controller_object()` (start, choose, update; may keep memory) | `certified_fraction`, `violation_rate`, `undefined_rate` |
+| `online_control` | `act(x, goal)`, `learn(x, u, x_next)`, optionally `predict(X, U)` | `unsafe_steps`, `laps_completed`, `steps_first_lap`, `steps_last_lap`, `lap_improvement`, `time_per_step`, `time_per_step_max`, `steps_over_period`, `prediction_error_visited`, `prediction_undefined_fraction` (an open list, below) |
 
 A task also decides where it applies at all, before any method is asked: `model` needs a
 static map with a domain `sets["Z"]`; `invariant_set` needs a discrete-time system, a
@@ -63,6 +64,44 @@ ARCH-COMP 2018 building and ISS instances (`building_bds01`, `building_bdu01`, `
 weaker than the source's continuous-time instance). Methods: the exact full-order range
 (reference) and balanced truncation at orders 10-40 with two error bounds; results on the
 method page {doc}`../methods/tran2017order`.
+
+**Online learning controllers (`online_control`).** For schemes that keep learning while
+they control, such as Makdesi, Girard and Fribourg 2024 (ADHS; {doc}`../methods/makdesi2024online`).
+The entry states a closed-loop scenario: goal sets of its specification visited in order
+(`setup["visit_order"]`), a number of laps (`setup["laps"]`, overridden by
+`Budget.options["laps"]`), a start state (`setup["start"]`), and periodic state axes
+(`setup["periodic"]`, reduced after each step); `spec.sets["avoid"]` is the set to avoid. The
+method's result is a *learning controller*: at each step the harness asks `act(x, goal)` for
+an input towards the current goal, applies it to the true system with a disturbance from
+the stream `"online-disturbance"` (the same for every method), and hands the transition to
+`learn(x, u, x_next)`. The goal moves on when the state lies in it. The run ends after the
+last lap, at `Budget.options["max_steps"]`, or when the controller gives no input.
+Each method learns from its own run, so the data differ between methods on purpose.
+
+The scores were agreed with Anas on 2026-12-18 "for now" and will be revised in the
+comparison phase, so they are an open list (`ddma.comparison.ONLINE_SCORES`;
+`register_online_score(OnlineScore(metric, compute))` adds one, `retire_online_score`
+removes one; `compute(run, context)` gets the run's states, inputs, visits and step times):
+
+- safety while learning: `unsafe_steps`, steps that end outside $X$ or in the avoid set
+  (sampling instants only); any refutes the run;
+- real time: `time_per_step` (mean wall time of `act` plus `learn`), `time_per_step_max`
+  and `steps_over_period` (share of the steps slower than the sampling period; machine
+  dependent, soft criteria);
+- getting better at the task: `steps_first_lap`, `steps_last_lap`, `lap_improvement`
+  (first over last);
+- learning where it matters: `prediction_error_visited`, the RMS one-step prediction error
+  of the controller's model (`predict`) at the visited states and applied inputs, with the
+  model at the end of the run, against the true successor without disturbance.
+
+The size of the certified safe set is not scored (an online scheme gives up volume for a
+small update window), and online schemes are not ranked against offline methods. The
+baseline `ddma.compatible_mpc.frozen` is the same MPC without learning. On the unicycle
+(`unicycle_mpc_online`, quick budget, one lap on a 20 x 20 x 40 grid): both are safe; the
+online scheme takes 55 steps against 60 and predicts the visited transitions with an error of
+0.091 against 0.48, but needs about 0.14 s per step against 0.013 s (16 % of its steps
+exceed the 0.2 s period on CI-sized machines). Full run (paper grid, ten laps):
+`reproductions/online_control_compare.py`.
 
 **Reach-avoid.** `winning_fraction` is the share of the free states ($X$ minus the avoid
 set) in the result's set; `initial_states_won` the share of the source's initial states in

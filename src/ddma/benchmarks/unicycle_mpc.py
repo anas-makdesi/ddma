@@ -26,6 +26,7 @@ reproduced in ``reproductions/adhs2024_online_mpc.py`` (layout read off Fig. 4 t
 
 import numpy as np
 
+from ..core.sets import UnionSet
 from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem
 from ..core.timedomain import DiscreteTime, SampledFrom
 from ._record import Benchmark, Box, Source, Specification
@@ -109,6 +110,26 @@ def benchmark_safe() -> Benchmark:
     )
 
 
+#: Regions of [makdesi2024online] Fig. 4 in visiting order, and its obstacles, as (x, y)
+#: intervals in m. Drawn only in the figure: read off it, with its walls one cell (0.1 m)
+#: outside [0, 5]^2, an offset removed here (``reproductions/adhs2024_online_mpc.py``).
+REGIONS = {
+    "red": ((0.0, 1.0), (1.0, 2.0)),
+    "yellow": ((4.0, 5.0), (3.0, 4.0)),
+    "green": ((0.0, 1.0), (3.0, 4.0)),
+    "blue": ((4.0, 5.0), (1.0, 2.0)),
+}
+OBSTACLES = (((0.0, 1.5), (2.0, 3.0)), ((3.5, 5.0), (2.0, 3.0)))
+#: Start of the reproduction (centre of the red region, heading east; not in the source).
+START = (0.5, 1.5, 0.0)
+
+
+def _plane_box(xy):
+    """A region of the plane as a box of states (any heading)."""
+    (a, b), (c, d) = xy
+    return Box([a, c, -np.pi], [b, d, np.pi])
+
+
 def benchmark_online() -> Benchmark:
     """The sequenced-visits case study of [makdesi2024online]."""
     X = Box([0.0, 0.0, -np.pi], [5.0, 5.0, np.pi])
@@ -128,9 +149,12 @@ def benchmark_online() -> Benchmark:
         sets={"X": X, "U": U, "X_data": X, "U_data": Box([0.0, -np.pi / 4], [1.0, np.pi / 4])},
         spec=Specification(
             "ltl",
-            {},
+            {
+                **{name: _plane_box(xy) for name, xy in REGIONS.items()},
+                "avoid": UnionSet([_plane_box(xy) for xy in OBSTACLES]),
+            },
             description="visit the four regions in the order red, yellow, green, blue, ten "
-            "times, avoiding obstacles (coordinates in Fig. 4 only)",
+            "times, avoiding obstacles (coordinates read off Fig. 4)",
         ),
         tags={"nonlinear", "bounded_derivatives", "bounded_noise", "euler"},
         source=Source("makdesi2024online", "Section 5, eq. (17)"),
@@ -141,6 +165,12 @@ def benchmark_online() -> Benchmark:
             "workspace_grid": "50 x 50 cells on 5 x 5 m",
             "L": L,
             "dT": DT,
+            # the closed-loop scenario of the online_control comparison task
+            "visit_order": list(REGIONS),
+            "laps": 10,
+            "start": list(START),
+            "start_source": "not in the source: centre of the red region, heading east",
+            "periodic": {"theta": 2 * np.pi},
         },
         reported={
             "time_update_overapproximation_ms": 1.7,
@@ -150,8 +180,10 @@ def benchmark_online() -> Benchmark:
         },
         status="partial",
         notes=(
-            "The coordinates of the regions and obstacles are given only in Fig. 4; the entry "
-            "has no named sets and the source states the task in words, not as a formula.",
+            "The coordinates of the regions and obstacles are given only in Fig. 4; the "
+            "entry's sets are read off it (walls one cell outside [0, 5]^2 there, offset "
+            "removed). The source states the task in words, not as a formula; the obstacles "
+            "are open in the reproduction, the avoid set here is their closure.",
             "v lies in (0, 2] in the source; the box includes v = 0. Offline data use "
             "v in (0, 1] (U_data).",
             "The x and y ranges [0, 5]^2 are read from the 5 x 5 m area.",

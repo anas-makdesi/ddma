@@ -1,0 +1,28 @@
+== ddma.compatible_mpc
+controller domain cells at the start: 76577
+n_steps: 521
+steps_per_lap: [49, 56, 52, 51, 52, 54, 55, 50, 52, 50]
+unsafe_steps: 0
+laps_completed: 10
+steps_first_lap: 49
+steps_last_lap: 50
+lap_improvement: 0.98
+(timing) time_per_step: <t> s
+(timing) time_per_step_max: <t> s
+(timing) steps_over_period: <t>
+prediction_error_visited: 0.03912
+prediction_undefined_fraction: 0
+== ddma.compatible_mpc.frozen
+controller domain cells at the start: 76577
+n_steps: 666
+steps_per_lap: [57, 69, 62, 66, 64, 71, 64, 67, 73, 73]
+unsafe_steps: 0
+laps_completed: 10
+steps_first_lap: 57
+steps_last_lap: 73
+lap_improvement: 0.7808
+(timing) time_per_step: <t> s
+(timing) time_per_step_max: <t> s
+(timing) steps_over_period: <t>
+prediction_error_visited: 0.5138
+prediction_undefined_fraction: 0
