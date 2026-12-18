@@ -455,6 +455,8 @@ for _s in (
             "as prediction_error_visited, per state coordinate in its own units, not divided "
             "(list; shown)",
             "state units",
+            family="tightness",
+            kind="semantic",
         ),
         _prediction_error_per_state,
     ),
@@ -525,9 +527,20 @@ def score_run(run: dict, benchmark, controller, scenario: OnlineScenario) -> dic
 
 
 for _m in (
-    Metric("n_steps", "steps of the closed-loop run", "steps"),
-    Metric("steps_per_lap", "steps each completed lap took (list)", "steps"),
-    Metric("stopped", "why the closed-loop run ended before its last lap (text)"),
+    Metric("n_steps", "steps of the closed-loop run", "steps", family="outcome", kind="semantic"),
+    Metric(
+        "steps_per_lap",
+        "steps each completed lap took (list)",
+        "steps",
+        family="outcome",
+        kind="semantic",
+    ),
+    Metric(
+        "stopped",
+        "why the closed-loop run ended before its last lap (text)",
+        family="outcome",
+        kind="semantic",
+    ),
 ):
     register_metric(_m, replace_existing=True)
 

@@ -141,7 +141,14 @@ def test_run_stops_without_input_and_options_override_laps(greedy):
 def test_scores_are_an_open_list(greedy):
     name = greedy("test.greedy_scores", Greedy)
     score = cmp.OnlineScore(
-        Metric("test_mean_speed", "mean |u| over the run", "", "higher"),
+        Metric(
+            "test_mean_speed",
+            "mean |u| over the run",
+            "",
+            "higher",
+            family="outcome",
+            kind="semantic",
+        ),
         lambda run, ctx: float(np.abs(run["inputs"]).mean()),
     )
     cmp.register_online_score(score)
