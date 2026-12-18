@@ -63,7 +63,7 @@ CHECKS = {
         "quick",
     ),
     "tac2019_reissig_examples": (
-        ["reproductions/tac2019_reissig_examples.py", "--no-plot"],
+        ["reproductions/tac2019_reissig_examples.py", "--full", "--no-plot"],
         "full",
     ),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),

@@ -1,10 +1,13 @@
 Sec. VIII-B inverted pendulum, entry time, running cost u^2, tau = 0.2
   grid 1: eta 0.08, mu 0.2: 11850 cells x 21 inputs, 1603034 transitions, <t>
-    won 0.8471 of the cells; bound at (pi, 0) 37.80, at (-pi, 0) 37.80; largest bound on the line x2 = 0: 38.04 (source C1: 47.68); Runge-Kutta error estimate 5.3e-10
+    won 0.8471 of the cells; bound at (pi, 0) 37.80, at (-pi, 0) 37.80; line x2 = 0 won on 0.9870, largest finite bound there: 38.04 (source C1: 47.68); Runge-Kutta error estimate 5.3e-10
     20 closed loops from (pi, 0): largest cost 16.96 <= bound 37.80
   grid 2: eta 0.04, mu 0.15: 47250 cells x 27 inputs, 9839183 transitions, <t>
-    won 0.8881 of the cells; bound at (pi, 0) 20.99, at (-pi, 0) 20.63; largest bound on the line x2 = 0: 21.20; Runge-Kutta error estimate 5.7e-10
+    won 0.8881 of the cells; bound at (pi, 0) 20.99, at (-pi, 0) 20.63; line x2 = 0 won on 0.9935, largest finite bound there: 21.20; Runge-Kutta error estimate 5.7e-10
     20 closed loops from (pi, 0): largest cost 10.38 <= bound 20.99
+  grid 3: eta 0.02, mu 0.1: 188700 cells x 41 inputs, 80646664 transitions, <t>
+    won 0.9098 of the cells; bound at (pi, 0) 15.17, at (-pi, 0) 15.26; line x2 = 0 won on 0.9965, largest finite bound there: 15.26; Runge-Kutta error estimate 5.8e-10
+    20 closed loops from (pi, 0): largest cost 7.52 <= bound 15.17
 Sec. VIII-C homicidal chauffeur, minimum time, tau = 0.1
   grid 1: Algorithm 1 (<t>) and reach_avoid x tau (<t>) give the same values: True
   target x^2 + y^2 < 0.9

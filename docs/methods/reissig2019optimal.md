@@ -132,8 +132,8 @@ everywhere and tightens with $N$, as in Fig. 4, redrawn in
 
 ### Secs. VIII-B and VIII-C: inverted pendulum and homicidal chauffeur
 
-`reproductions/tac2019_reissig_examples.py` (quick tier `--quick`, full tier without
-flag; `--full` adds the pendulum's third grid and redraws the figure). The source's
+`reproductions/tac2019_reissig_examples.py` (quick tier `--quick`; full tier `--full`,
+which adds the pendulum's third grid; the figure comes from a `--full` run). The source's
 problems, read in arXiv 1709.07333:
 
 - **Pendulum** (eq. (34)): $\dot x_1 = x_2$,
@@ -142,7 +142,8 @@ problems, read in arXiv 1709.07333:
   complement an obstacle), target $D = \{63x_1^2 + 12x_1x_2 + 56x_2^2 < 42\}$, running
   cost $u^2$ per step, (A5) with $A_1 = \begin{pmatrix} 0 & 1 \\ 2.25 & -0.02 \end{pmatrix}$.
 - **Homicidal chauffeur** (Isaacs 1965, `isaacs1965differential`): $\dot x = -yu + v_1$,
-  $\dot y = xu - 1 + v_2$, $|u| \le 1$, pedestrian speed $\|v\| \le 0.3$, $\tau = 0.1$,
+  $\dot y = xu - 1 + v_2$, $|u| \le 1$, pedestrian velocity $\|v\| \le 0.3$ (the source's
+  balls use the infinity norm, Sec. VII-A, so $v \in [-0.3, 0.3]^2$), $\tau = 0.1$,
   $K = ]-5, 5[^2$, target $D = \{x^2 + y^2 < 0.9\}$, minimum time,
   $A_1 = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}$.
 
@@ -150,27 +151,31 @@ ddma uses the source's grids ($\eta$, $\mu$ of its four abstractions; cells of w
 most $\eta$ covering $K$, input points spaced by $\mu$) with its own abstraction: the
 growth-bound grid of Reissig et al. 2017 (Thm. VIII.5) with the source's $A_1$ as the
 Lipschitz matrix ($|\cos x_1 - u\sin x_1| \le \sqrt 5 \le 2.25$, and $|u| \le 1$
-[elementary]), the pedestrian's disc enclosed by the box $[-0.3, 0.3]^2$, the chauffeur's
+[elementary]), the pedestrian's box $[-0.3, 0.3]^2$ as the disturbance set, the chauffeur's
 nominal step solved exactly ($z = x + iy$, $\dot z = iuz - i$) and the pendulum's by
 classical Runge-Kutta (20 sub-steps, error not bounded, estimated at $6 \cdot 10^{-10}$; the
-source bounds its own by $\gamma \le 6.3 \cdot 10^{-7}$). Cells inside $D$ are targets,
+source bounds its own by $\gamma \le 6.3 \cdot 10^{-7}$; ddma's growth bound is therefore
+marked uncertified and the pendulum's cost guarantee is conditional). Cells inside $D$ are targets,
 cells that meet the complement of $K$ have running cost $\infty$. The pendulum's values
 come from Algorithm 1; the chauffeur's from {func}`ddma.reach_avoid` times $\tau$ (equal
 to Algorithm 1 with cost $\tau$ per step: checked on the first grid).
 
-The initial states are only marked in Figs. 5-6, so ddma compares the source's bound with
-the largest ddma bound where the initial state can be. Pendulum: on the line $x_2 = 0$ (the
-cross-section of Fig. 5), whose largest bound is at the hanging position $(\pm\pi, 0)$:
+The initial states are only marked in Figs. 5-6 (a dot in the trajectory panels), so ddma
+compares the source's bound with the largest finite ddma bound on a region the initial state
+is likely in. Pendulum: the line $x_2 = 0$ (the cross-section of Fig. 5's value panel; that
+the initial state lies on it, at the hanging position $(\pm\pi, 0)$, is our reading, not
+printed). ddma wins 98.7-99.7 % of that line (the ends next to $x_1 = \pm 2\pi$ are lost),
+and its largest finite bound there is at $(\pm\pi, 0)$:
 
-| grid ($\eta$, $\mu$) | cells x inputs | transitions | won | bound at $(\pi, 0)$ | largest on $x_2 = 0$ | source |
+| grid ($\eta$, $\mu$) | cells x inputs | transitions | won | bound at $(\pi, 0)$ | largest finite on $x_2 = 0$ | source |
 |---|---|---|---|---|---|---|
 | 1 (0.08, 0.2) | 11,850 x 21 | 1.6 M | 84.7 % | 37.80 | 38.04 | 47.68 ($C_1$) |
 | 2 (0.04, 0.15) | 47,250 x 27 | 9.8 M | 88.8 % | 20.99 | 21.20 | |
 | 3 (0.02, 0.1) | 188,700 x 41 | 80.6 M | 91.0 % | 15.17 | 15.26 | |
 | 4 (0.01, 0.05) | 754,000 x 81 | not run (memory) | | | | 17.65 ($C_4$) |
 
-ddma's first grid bounds the cost below the source's $C_1$ everywhere on that line, and its
-third grid below the source's $C_4$. Closed loops from $(\pi, 0)$ (20 per grid, disturbance
+So, at any initial state on that line that ddma wins, ddma's first grid bounds the cost
+below the source's $C_1$, and its third grid below the source's $C_4$. Closed loops from $(\pi, 0)$ (20 per grid, disturbance
 held per step, random or at $\pm w$, finer integrator) cost at most 16.96, 10.38 and 7.52.
 
 Homicidal chauffeur (largest and median capture-time bound over the won cells; the source's
@@ -183,20 +188,23 @@ numbers are at its own initial states):
 | 3 (0.015, 0.1) | 444,889 x 21 | 75.7 % | 13.0 s | 6.8 s | |
 | 4 (0.01, 0.05) | 1,000,000 x 41 | 76.4 % | 12.3 s | 6.5 s | 5.3 s ($C_4$) |
 
-With the target $x^2 + y^2 < 0.09$ (the capture radius 0.3 of Fig. 6's caption, see Known
+Fig. 6 shows the cross-section $y = 0$, $x \in [-4.5, 4.5]$; ddma's figure below draws the
+same line. With the target $x^2 + y^2 < 0.09$ (the capture radius 0.3 of Fig. 6's caption, see Known
 issues) the largest bounds are 21.7, 17.1, 16.1 and 15.1 s, the won region unchanged.
-ddma's first grid bounds every won state below the source's $C_1$ (with the printed
-target); whether its fourth grid matches $C_4$'s 5.3 s depends on the initial state, which
+ddma's first grid bounds every state it wins below the source's $C_1$ (with the printed
+target; the source's initial state could lie outside ddma's won region); whether its fourth grid matches $C_4$'s 5.3 s depends on the initial state, which
 is not printed (ddma's bounds range from 0 to 12.3 s). On the first grid, 100 closed loops per target from won
-states (pedestrian at full speed in a random direction per step) all arrive within their
-bound. Run times: 2 min for all of it on 4 cores (the source: 0.5-4715 s per pendulum grid,
+states (pedestrian velocity drawn from the box per step, at a random corner in every other
+run) all arrive within their bound. Run times: 2 min for all of it on 4 cores (the source: 0.5-4715 s per pendulum grid,
 3.5-1851 s per chauffeur grid).
 
 ![Pendulum and chauffeur: ddma's bounds against the source's](../figures/tac2019_reissig_examples.png)
 
-**Reading.** At equal $\eta$ and $\mu$, ddma's growth-bound grid gives lower pendulum
-bounds than the source's abstraction, even without the source's inter-sample subdivision
-$k$; the CDC 2017 construction was not available to compare why (finding F-151).
+**Reading.** If the pendulum's initial state is the hanging position, ddma's growth-bound
+grid at equal $\eta$ and $\mu$ gives lower bounds than the source's abstraction, even
+without the source's inter-sample subdivision $k$, though with an integrator whose error is
+estimated, not validated (the source's is validated); the CDC 2017 construction was not
+available to see why (finding F-151).
 
 ## Known issues
 

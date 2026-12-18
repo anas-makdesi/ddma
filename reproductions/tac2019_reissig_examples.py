@@ -11,15 +11,18 @@ What the source reports (read in arXiv 1709.07333):
   Four abstractions (eta, mu, k) = ((0.08, 0.08), 0.2, 1), ((0.04, 0.04), 0.15, 2),
   ((0.02, 0.02), 0.1, 3), ((0.01, 0.01), 0.05, 4), theta = 1, built in 0.5, 8.5, 139 and
   4715 s. Fig. 5: closed-loop cost bounds 47.68 (C1) and 17.65 (C4) at the initial state,
-  which is only marked in the figure (a dot on the cross-section x2 = 0).
+  which is only marked in the figure (a dot in the trajectory panel; the value panel is the
+  cross-section x2 = 0).
 - Homicidal chauffeur (Sec. VIII-C, after Isaacs 1965): dx = -y u + v1, dy = x u - 1 + v2,
-  |u| <= 1, pedestrian speed ||v|| <= 0.3, tau = 0.1, K = ]-5, 5[^2, target
+  |u| <= 1, pedestrian velocity ||v||_inf <= 0.3 (the source's balls use the infinity
+  norm, Sec. VII-A), tau = 0.1, K = ]-5, 5[^2, target
   D = {x^2 + y^2 < 0.9}, minimum time. (A5): A1 = [[0, 1], [1, 0]], gamma = 0 (exact
   nominal solution). Four abstractions ((0.03, 0.03), 0.2, 1), ((0.02, 0.02), 0.1, 2),
   ((0.015, 0.015), 0.1, 3), ((0.01, 0.01), 0.05, 4), theta = 2, built in 3.5, 34, 133 and
-  1851 s. Fig. 6: worst-case capture times bounded by 17.0 s (C1) and 5.3 s (C4) at the
-  initial states (only marked in the figure). The caption names a capture radius of 0.3,
-  which is x^2 + y^2 < 0.09, not the printed 0.9: both readings are run here.
+  1851 s. Fig. 6 (cross-section y = 0, x in [-4.5, 4.5]): worst-case capture times
+  bounded by 17.0 s (C1) and 5.3 s (C4) at the initial states (only marked in the
+  figure). The caption names a capture radius of 0.3, which is x^2 + y^2 < 0.09, not the
+  printed 0.9: both readings are run here.
 
 The source builds its abstractions with the method of Rungger and Reissig, CDC 2017
 (inter-sample subdivision k, hyper-interval splitting theta, validated Taylor integrator
@@ -32,10 +35,13 @@ come from Algorithm 1 (ddma.optimal_control). For the chauffeur, time to target 
 times the number of steps, which ddma.reach_avoid computes with much less memory (equal to
 Algorithm 1 with cost tau per step, checked here on the first grid; finding F-124).
 
-Since the initial states are not printed, the comparison is against the largest bound on
-the line x2 = 0 (pendulum) and over the whole won region (chauffeur): if those are below
-the source's numbers, ddma's bound is below the source's wherever the initial state lies
-(on that line, and in ddma's won region). Closed loops from sample states check that the
+Since the initial states are not printed, the comparison is against the largest finite
+bound on the line x2 = 0 (pendulum; the hanging position (+-pi, 0) is our reading of the
+initial state, not printed) and over the whole won region (chauffeur): if those are below
+the source's numbers, ddma's bound is below the source's at any initial state that lies on
+that line (pendulum) or in ddma's won region (chauffeur). The pendulum's nominal step is
+not validated, so its growth bound is marked uncertified and the cost guarantee is
+conditional. Closed loops from sample states check that the
 bounds hold (sampled, disturbance held per step; the pendulum's nominal step is classical
 Runge-Kutta without an error bound, as in SCOTS).
 
@@ -135,7 +141,15 @@ def pendulum(eta, mu):
     """Sec. VIII-B on cells of width at most ``eta`` and input points spaced by ``mu``:
     (abstraction, controller, seconds)."""
     U = np.round(np.arange(-2.0, 2.0 + 1e-9, mu), 10)[:, None]
-    gb = LipschitzGrowthBound(P_A1, P_TAU, [0.0, P_W], origin="(A5) of reissig2019symbolic")
+    # the nominal step is Runge-Kutta without an error bound: the growth bound does not cover
+    # its error, so the guarantee is marked conditional (certified=False)
+    gb = LipschitzGrowthBound(
+        P_A1,
+        P_TAU,
+        [0.0, P_W],
+        origin="(A5) of reissig2019symbolic; nominal step by Runge-Kutta, error not bounded",
+        certified=False,
+    )
     t0 = time.perf_counter()
     A = build_abstraction(
         lambda x, u, w: pendulum_step(x, u, w), Box(P_LO, P_HI), U, _cells(P_LO, P_HI, eta), gb
@@ -155,7 +169,7 @@ def chauffeur(eta, mu, r2, solver="reach"):
     ``solver``: "reach" (ddma.reach_avoid, value = tau x steps) or "optimal" (Algorithm 1
     with cost tau per step)."""
     U = np.round(np.arange(-1.0, 1.0 + 1e-9, mu), 10)[:, None]
-    # ||v|| <= 0.3 is enclosed by the box [-0.3, 0.3]^2 (Thm. VIII.5 needs a box)
+    # ||v||_inf <= 0.3: the box [-0.3, 0.3]^2 (the source's balls use the infinity norm)
     gb = LipschitzGrowthBound(C_A1, C_TAU, [C_V, C_V], origin="(A5) of reissig2019symbolic")
     t0 = time.perf_counter()
     A = build_abstraction(
@@ -210,11 +224,12 @@ def simulate_pendulum(A, C, x0, rng, runs=20, max_steps=500):
 
 
 def simulate_chauffeur(A, value, C, r2, rng, n=100, max_steps=1000):
-    """Closed loops from n random won states (pedestrian velocity of norm 0.3, random
-    direction per step): number of runs whose capture time exceeds the bound (must be 0)."""
+    """Closed loops from n random won states (pedestrian velocity held per step, drawn from
+    the box [-0.3, 0.3]^2, a random corner in every other run): number of runs whose capture
+    time exceeds the bound (must be 0)."""
     won = np.flatnonzero(np.isfinite(value))
     late = 0
-    for q in rng.choice(won, size=min(n, won.size), replace=False):
+    for r, q in enumerate(rng.choice(won, size=min(n, won.size), replace=False)):
         lo, hi = A.X.cell_boxes(np.array([q]))
         x = rng.uniform(lo[0], hi[0])
         bound = value[q]
@@ -224,8 +239,10 @@ def simulate_chauffeur(A, value, C, r2, rng, n=100, max_steps=1000):
             if u is None:
                 assert x @ x < r2, "stopped outside D"
                 break
-            a = rng.uniform(0, 2 * np.pi)
-            v = C_V * np.array([[np.cos(a), np.sin(a)]])
+            if r % 2:
+                v = rng.choice([-C_V, C_V], size=(1, 2))
+            else:
+                v = rng.uniform(-C_V, C_V, size=(1, 2))
             x = chauffeur_step(x[None], u, v)[0]
             assert np.all(x > C_LO) and np.all(x < C_HI), "left K"
             t += C_TAU
@@ -261,7 +278,8 @@ def run_pendulum(grids, rng):
         )
         print(
             f"    won {fin.mean():.4f} of the cells; bound at (pi, 0) {b0[0]:.2f}, at (-pi, 0) "
-            f"{b0[1]:.2f}; largest bound on the line x2 = 0: {b[np.isfinite(b)].max():.2f}"
+            f"{b0[1]:.2f}; line x2 = 0 won on {np.isfinite(b).mean():.4f}, largest finite "
+            f"bound there: {b[np.isfinite(b)].max():.2f}"
             + (f" (source C{i + 1}: {rep})" if rep else "")
             + f"; Runge-Kutta error estimate {err:.1e}"
         )
@@ -284,7 +302,7 @@ def run_chauffeur(rng, grids=(0, 1, 2, 3)):
         f"the same values: {same}"
     )
     assert same
-    line = np.stack([np.zeros(4001), np.linspace(-5 + 1e-3, 5 - 1e-3, 4001)], 1)
+    line = np.stack([np.linspace(-4.5, 4.5, 4001), np.zeros(4001)], 1)  # Fig. 6: y = 0
     for r2 in C_RADII2:
         print(f"  target x^2 + y^2 < {r2}")
         for i in grids:
@@ -341,9 +359,9 @@ def _plot(pc, cc):
         )
     a.set(xlabel="$x_1$ (at $x_2 = 0$)", ylabel="bound on $\\sum u^2$", title="Pendulum")
     a.legend(frameon=False, fontsize=7)
-    y = np.linspace(-5 + 1e-3, 5 - 1e-3, 4001)
+    xs = np.linspace(-4.5, 4.5, 4001)
     for k, v in cc.items():
-        b.plot(y, np.where(np.isfinite(v), v, np.nan), lw=1, label=f"grid {k}")
+        b.plot(xs, np.where(np.isfinite(v), v, np.nan), lw=1, label=f"grid {k}")
     for k, r in C_REPORTED.items():
         b.axhline(r, color="k", ls=":", lw=0.8)
         b.annotate(
@@ -355,7 +373,7 @@ def _plot(pc, cc):
             fontsize=7,
         )
     b.set(
-        xlabel="$y$ (at $x = 0$)",
+        xlabel="$x$ (at $y = 0$)",
         ylabel="capture-time bound (s)",
         title="Homicidal chauffeur, $x^2 + y^2 < 0.9$",
     )
