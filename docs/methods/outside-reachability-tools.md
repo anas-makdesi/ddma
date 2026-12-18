@@ -28,6 +28,11 @@ is zero, such as $\dot x_3$ of the bicycle, which does not depend on the state),
 it only where the ARCH scripts do. The oracle then gives a grid
 abstraction like every other box-image method.
 
+## Status
+
+- MATLAB: Python only because the tools are driven from Python; MATLAB users can call CORA directly.
+- Comparison: registered (`ddma.reach_tools.cora.reach`, `ddma.reach_tools.cora.zonotope.reach`, `ddma.reach_tools.juliareach.reach`, `ddma.reach_tools.juliareach.zonotope.reach`).
+
 ## System class
 
 Continuous time, $\dot x = f(x, u, w)$, $x \in \mathbb R^{n_x}$, the input $u$ a point held

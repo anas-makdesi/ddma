@@ -7,6 +7,11 @@ literature obtain them, what each estimate is worth, and which ones ddma impleme
 $z = (x, u)$, pairs $(z_a, z_b)$, $(\cdot)^+ = \max(\cdot, 0)$,
 $(\cdot)^- = \min(\cdot, 0)$.
 
+## Status
+
+- MATLAB: partly ported: the TAC estimate (`ddma.estimate_derivative_bounds`, `ddma.scenario_confidence`); the set-membership, largest-slope, extreme-value and per-cell estimators are planned (full parity, later stage).
+- Comparison: registered (`ddma.symbolic.bounded_derivatives.estimated.reach`, `ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach`, `ddma.symbolic.bounded_derivatives.estimated.max_slope.reach`, `ddma.symbolic.bounded_derivatives.estimated.evt.reach`, `ddma.symbolic.bounded_derivatives.estimated.cells.reach`, `ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach`).
+
 ## Survey
 
 | family | estimate | used or cited by | what is claimed | in ddma |

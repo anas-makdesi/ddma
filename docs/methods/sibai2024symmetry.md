@@ -8,6 +8,11 @@
 {class}`~ddma.core.LinearSymmetry`); theory register [R-0071](../theory/R-0071.md);
 reproduction `reproductions/nfm2024_sibai.py`.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: not comparable because symmetries give the same abstraction with fewer reachability calls (a speed-up); they belong in the speed comparison.
+
 ## System class
 
 $\dot x = f(x, u, w)$ or $x^+ = F(x, u, w)$, input held over a period $\tau$, disturbance

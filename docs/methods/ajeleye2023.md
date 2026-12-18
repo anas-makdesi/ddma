@@ -6,6 +6,11 @@ feedback refinement relations `reissig2017feedback` and optimised grids
 `weber2017optimized`. **Code:** {mod}`ddma.methods.growth_bound`; reproduction
 `reproductions/lcss2023_ajeleye.py` (roadmap M2.1).
 
+## Status
+
+- MATLAB: ported (see the MATLAB section below).
+- Comparison: registered (`ddma.symbolic.growth_bound`, `ddma.symbolic.growth_bound.paper_bias`, `ddma.symbolic.growth_bound.reach`, `ddma.symbolic.growth_bound.reach.optimised_grid`).
+
 ## System class
 
 A continuous-time system with unknown vector field and additive bounded disturbance,

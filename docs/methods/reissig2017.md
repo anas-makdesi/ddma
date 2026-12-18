@@ -12,6 +12,11 @@ Ajeleye et al. 2023 ([page](ajeleye2023.md)) and Kazemi et al. 2024
 ([page](kazemi2024.md)) build the same abstraction with a growth bound fitted from samples
 instead of the bound of Thm. VIII.5 below.
 
+## Status
+
+- MATLAB: ported (`ddma.lipschitz_growth_bound`, `ddma.build_symbolic_abstraction`).
+- Comparison: registered (`ddma.symbolic.flow_bound`).
+
 ## System class
 
 A perturbed control system

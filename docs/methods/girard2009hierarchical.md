@@ -20,6 +20,11 @@ driven by *internal* inputs (approximate bisimulation), this one is about **cont
 abstract system is steered by a designer, and an **interface** turns each abstract input into
 a concrete one so that the concrete output follows the abstract one.
 
+## Status
+
+- MATLAB: planned (full parity, later stage); needs an SDP solver in MATLAB.
+- Comparison: registered (`ddma.hierarchical_control.invariant.k2.measured`, `ddma.hierarchical_control.invariant.k3.measured`).
+
 ## Problem
 
 A concrete and an abstract linear system in continuous time (source notation $z, v, w$ for

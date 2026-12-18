@@ -17,6 +17,11 @@ reduced linear system with fewer states, related to the full system by an approx
 bisimulation whose precision is a bound on the output error at all times. It is the catalogue's
 method #3 (wave 2 of the abstraction-methods plan).
 
+## Status
+
+- MATLAB: ported (`ddma.balanced_truncation`, `ddma.peak_error_bound`, `ddma.tran2017_bound`; the comparison entries stay Python only).
+- Comparison: registered (`ddma.reachability.exact_linear_range`, `ddma.reduction.balanced_truncation.k10`, `ddma.reduction.balanced_truncation.k10.horizon`, `ddma.reduction.balanced_truncation.k20`, `ddma.reduction.balanced_truncation.k20.horizon`, `ddma.reduction.balanced_truncation.k30`, `ddma.reduction.balanced_truncation.k30.horizon`, `ddma.reduction.balanced_truncation.k40`, `ddma.reduction.balanced_truncation.k40.horizon`).
+
 ## System class
 
 A linear time-invariant system, continuous time ([tran2017order] Def. 1) or discrete time

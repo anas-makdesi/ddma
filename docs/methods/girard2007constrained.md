@@ -20,6 +20,11 @@ and the first method of wave 3 (simulation functions). It is the first method in
 relation is proved by a **certificate** (a Lyapunov-like function found by solving linear
 matrix inequalities), and the first whose abstraction may ignore inputs.
 
+## Status
+
+- MATLAB: planned (full parity, later stage); needs an SDP solver in MATLAB, or the Lyapunov variant only.
+- Comparison: registered (`ddma.approximate_bisimulation.k10`, `ddma.approximate_bisimulation.k20`, `ddma.approximate_bisimulation.k30`, `ddma.approximate_bisimulation.k40`).
+
 ## Problem
 
 Two linear systems with constrained inputs and initial states, in continuous time,

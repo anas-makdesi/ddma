@@ -19,6 +19,11 @@ wave 3 (simulation functions and approximate bisimulation). It carries
 [Pola, Girard and Tabuada 2008](pola2008approximately.md) (#19) from control inputs to
 switching between modes.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.switched_symbolic.reach`, `ddma.switched_symbolic.safety`); a continuous-time entry with the exact flow is planned (batch H3).
+
 ## Problem
 
 A switched system $\dot x = f_p(x)$ whose mode $p \in \{1, \dots, m\}$ a controller chooses

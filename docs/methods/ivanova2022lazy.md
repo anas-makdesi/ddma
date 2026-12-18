@@ -22,6 +22,11 @@ this one through the order of a monotone system. ddma's lazy
 is the third, order-free kind (the three-valued approach the source compares with,
 Hussien and Tabuada, CDC 2018, works the same way).
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.lazy_monotone.safety`).
+
 ## Problem
 
 Given a transition system $T = (X, U, \Delta)$ (Def. 3) and a safe set $X_S \subseteq X$,

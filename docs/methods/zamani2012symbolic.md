@@ -18,6 +18,11 @@ wave 3 (simulation functions and approximate bisimulation). It drops the stabili
 assumption of [#19](pola2008approximately.md), [#20](pola2009symbolic.md) and #21
 (switched systems) and sits next to the growth bounds of [Reissig et al. 2017](reissig2017.md).
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.forward_complete.reach`).
+
 ## Problem
 
 Build a finite symbolic model of a nonlinear control system that need not be stable, such as

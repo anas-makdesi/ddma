@@ -21,6 +21,11 @@ subsystem, without ever handling the whole network: each subsystem and its abstr
 condition on the interconnection matrix (a dissipativity condition) decides whether these
 pieces add up.
 
+## Status
+
+- MATLAB: planned (full parity, later stage); needs an SDP solver in MATLAB.
+- Comparison: registered (`ddma.compositional.aggregation.reach`).
+
 ## Problem
 
 $N$ continuous-time subsystems $\Sigma_i$: $\dot x_i = A_ix_i + B_iu_i + D_iw_i$,

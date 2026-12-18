@@ -15,6 +15,11 @@ below as [elementary]).
 {class}`ddma.BoundedDerivativeModel` (method `"growth"`); reproduction
 `reproductions/adhs2024_online_mpc.py`; tests `tests/test_compatible_mpc.py`.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: planned (batch H1: needs a comparison task for online learning with MPC).
+
 ## Problem
 
 A discrete-time system $x^+ = g(x, u) + f(x, u) + w$, $w \in W = [\underline w, \overline w]$,

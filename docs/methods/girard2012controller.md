@@ -15,6 +15,11 @@ bisimilar with **shared labels**. In ddma it serves the lattice models of switch
 of [Girard, Pola and Tabuada 2010](girard2010approximately.md), the setting of the paper's
 own Sec. 5.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.switched_symbolic.reach`).
+
 ## Setting
 
 Two metric transition systems $T_i = (Q_i, L, \delta_i, O, H_i)$ with the same labels $L$

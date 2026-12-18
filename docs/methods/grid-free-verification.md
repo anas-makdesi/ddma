@@ -24,6 +24,11 @@ JuliaReach). They join the model-reduction verification track next to ddma's exa
 range and balanced truncation ([Tran et al. 2017](tran2017order.md)), so ddma's own
 methods are compared with two established tools on the same instances.
 
+## Status
+
+- MATLAB: Python only because the tools are driven from Python; MATLAB users can call CORA directly.
+- Comparison: registered (`ddma.reach_tools.cora.tube`, `ddma.reach_tools.juliareach.tube`).
+
 ## Problem
 
 A continuous-time linear system

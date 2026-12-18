@@ -18,6 +18,11 @@ that for *verification* of a linear system a certified reduction error costs at 
 the exact full-order range. Reduction pays off in *control*, where the grid of a full-order
 plant explodes with the dimension. This page is the control route.
 
+## Status
+
+- MATLAB: ported (`ddma.balanced_reduction`, `ddma.control_through_reduction`, `ddma.full_state_horizon`; the comparison task stays Python only).
+- Comparison: registered (`ddma.reduced_control.bt.k2`, `ddma.reduced_control.bt.k3`, `ddma.reduced_control.bt.k2.measured`, `ddma.reduced_control.bt.k3.measured`, `ddma.reduced_control.measured_plan`, `ddma.reduced_control.open_loop_exact`, `ddma.jacobian_image.full_state.horizon`).
+
 ## Problem
 
 A stable discrete-time linear plant

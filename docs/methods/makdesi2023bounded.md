@@ -18,6 +18,11 @@ data are exact values of $f$ at points ddma chooses. It is ddma's use of the the
 a particular data set. Comparing parent and child gives the "price of data" of the
 data-driven methods.
 
+## Status
+
+- MATLAB: partly ported: the point bound (`ddma.jacobian_box`, `ddma.build_jacobian_bound_abstraction`); the LP final step (`final="lp"`, thesis eqs. (3.24)-(3.25)) is planned (full parity, later stage).
+- Comparison: registered (`ddma.jacobian_image.points`, `ddma.jacobian_image.lp`, `ddma.jacobian_image.safety`, `ddma.jacobian_image.reach`).
+
 ## System class
 
 A discrete-time system (or a static map, with $z$ alone)

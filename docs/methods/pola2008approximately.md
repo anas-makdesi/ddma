@@ -17,6 +17,11 @@ full from the PDF). Theory register [R-0042](../theory/R-0042.md) (published; dd
 Catalogue entry #19 of the [abstraction-methods plan](https://claude.ai/artifact/1pe6XfVMirekhkQQ3acG2s),
 wave 3 (simulation functions and approximate bisimulation), the first nonlinear one.
 
+## Status
+
+- MATLAB: planned (full parity, later stage).
+- Comparison: registered (`ddma.incremental_stability.reach`, `ddma.incremental_stability.safety`).
+
 ## Problem
 
 A control system $\dot x = f(x, u)$ sampled with period $\tau$ and inputs held constant over
