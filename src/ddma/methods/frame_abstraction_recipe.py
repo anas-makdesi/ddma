@@ -58,14 +58,21 @@ def _applies(b):
         return why
     k = knowledge(b)
     K, P = k.state_order, k.input_order
+    # a MethodView has the sizes (and hides the system on the data track); a Benchmark not
+    n_x = getattr(b, "n_x", None)
+    n_x, n_u = (n_x, b.n_u) if n_x is not None else (b.system.n_x, b.system.n_u)
     if K is None:
         return "needs an order cone for which the system is monotone (none declared)"
     if K.kind not in ("simplicial", "orthant") or K.facets is None:
         return f"needs a simplicial state cone (declared: {K.kind})"
-    if b.n_u and (P is None or P.kind != "orthant"):
+    if K.dim != n_x:
+        return f"the declared state cone has dimension {K.dim}, the entry {n_x} states"
+    if n_u and (P is None or P.kind != "orthant"):
         return "needs an orthant order on the inputs"
+    if n_u and P.dim != n_u:
+        return f"the declared input order has dimension {P.dim}, the entry {n_u} inputs"
     U = b.sets.get("U")
-    if b.n_u and not hasattr(U, "lo"):
+    if n_u and not hasattr(U, "lo"):
         return "needs a box input set to grid"
     return None
 

@@ -237,3 +237,36 @@ def test_comparison_entry_needs_a_declared_cone():
     m = get_method("ddma.frame.monotone")
     why = m.applies(benchmarks.get("lotka_volterra_2d_euler"))
     assert why and "order cone" in why
+
+
+def test_review_fixes_knowledge_and_applies():
+    """A general cone has a repr; orders of the wrong size make the entry not applicable."""
+    from dataclasses import replace
+
+    from ddma import benchmarks
+    from ddma.catalogue import get_method
+    from ddma.catalogue._knowledge import (
+        Knowledge,
+        knowledge,
+        register_knowledge,
+        unregister_knowledge,
+    )
+    from ddma.core.cones import OrderCone
+
+    g = OrderCone.general(lambda v: np.all(v >= 0, axis=-1), 2, name="mine")
+    assert "name='mine'" in repr(Knowledge(state_order=g))
+    b = benchmarks.get("thermal_two_zone")
+    k = knowledge(b)
+    m = get_method("ddma.frame.monotone")
+    from ddma.catalogue._knowledge import _KNOWN
+
+    built_in = _KNOWN[b.id]
+    try:
+        register_knowledge(b.id, lambda _: replace(k, input_order=OrderCone.orthant([-1.0])))
+        assert "dimension 1" in m.applies(b)
+        register_knowledge(b.id, lambda _: replace(k, state_order=OrderCone.standard(3)))
+        assert "dimension 3" in m.applies(b)
+    finally:
+        unregister_knowledge(b.id)
+        register_knowledge(b.id, built_in)
+    assert knowledge(b).state_order is not None  # back to the built-in record

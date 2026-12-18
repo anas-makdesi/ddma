@@ -97,10 +97,14 @@ class Knowledge:
             if f.name in _LATER_FIELDS:
                 if v is None:
                     continue
-                M = v.facets if v.facets is not None else v.generators
-                v = f"OrderCone({v.kind}, {'facets' if v.facets is not None else 'generators'}="
-                v += f"{np.asarray(M).tolist()!r})" if M is not None else f"{v.name!r})"
-                parts.append(f"{f.name}={v}")
+                cone = v
+                if cone.facets is not None:
+                    text = f"facets={np.asarray(cone.facets).tolist()!r}"
+                elif cone.generators is not None:
+                    text = f"generators={np.asarray(cone.generators).tolist()!r}"
+                else:
+                    text = f"name={cone.name!r}"
+                parts.append(f"{f.name}=OrderCone({cone.kind}, {text})")
                 continue
             parts.append(f"{f.name}={v!r}")
         return f"Knowledge({', '.join(parts)})"
