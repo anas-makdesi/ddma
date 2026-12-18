@@ -441,6 +441,19 @@ class AggregationReach:
             return None
         return self.K @ (x - self.P @ z) + self.R @ np.atleast_1d(v)
 
+    def steps_bound(self, x):
+        """Proven worst-case number of steps to the target from each certified row of
+        ``x`` (``inf`` elsewhere): the abstract controller's bound at :math:`\\Pi x`, since
+        :math:`\\Pi x` runs the sampled abstract network exactly and a state whose
+        :math:`\\Pi x` is in a target cell of the tightened specification is in the
+        target (same conditions as :attr:`guarantee`)."""
+        x = np.atleast_2d(np.asarray(x, float))
+        out = np.full(len(x), np.inf)
+        ok = self.contains(x)
+        if ok.any():
+            out[ok] = self.cells.steps_bound(x[ok] @ self.Pi.T)
+        return out
+
     @property
     def guarantee(self) -> Guarantee:
         """Reach-avoid from every certified state: the abstract game on the grid

@@ -772,6 +772,10 @@ _TAGS.update(
     reach_violation_rate_vertices=dict(family="soundness", kind="semantic"),
     # averaged over each method's own winning set, so not comparable across methods
     steps_to_target=dict(family="outcome", kind="semantic", use_in_dominance=False),
+    # proven worst-case times (CR-5: time to target is the default comparison cost)
+    time_to_target=dict(family="outcome", kind="semantic"),
+    time_to_target_common=dict(family="outcome", kind="semantic"),
+    time_bound_violation_rate=dict(family="soundness", kind="semantic"),
 )
 for _m in (
     Metric(
@@ -812,8 +816,37 @@ for _m in (
         "lower",
         True,
     ),
+    Metric(
+        "time_to_target",
+        "proven worst-case time to the target from the source's initial states: the largest "
+        "of the controller's proven bounds over sets['X0'] (steps times the sampling period; "
+        "in steps for a discrete-time entry without a period), against every disturbance in "
+        "W. Only when the result wins every initial state and its controller proves a step "
+        "count (ddma's reach-avoid value, Reissig and Rungger 2019, Thm. IV.1 with cost 1 "
+        "per step); the default comparison cost (CR-5)",
+        "s",
+        "lower",
+    ),
+    Metric(
+        "time_to_target_common",
+        "proven worst-case time to the target (as time_to_target), averaged over the test "
+        "points where every compared method proves one (common region)",
+        "s",
+        "lower",
+    ),
+    Metric(
+        "time_bound_violation_rate",
+        "fraction of the closed-loop runs that reached the target later than the "
+        "controller's proven bound (random disturbance or vertex of W; 0 for a sound bound)",
+        "",
+        "lower",
+        True,
+    ),
 ):
     register_metric(replace(_m, **_TAGS[_m.name]))
+
+# mean of the proven times over the region where every compared method proves one
+register_common_criterion(CommonRegionCriterion("time_to_target_common", "time_to_target_bound"))
 
 
 def _reach_applies(b):
@@ -927,6 +960,27 @@ def _closed_loop(benchmark, res, starts, rng, V, horizon):
     return failed, steps
 
 
+def time_unit(benchmark) -> float:
+    """Length of one step of a discrete-time entry in seconds: the sampling period of a
+    sampled entry (``setup["sampled"]["tau"]``, :func:`ddma.comparison.sampled_entry`), else
+    the period of the system's time domain, else 1 (time counted in steps)."""
+    tau = (benchmark.setup.get("sampled") or {}).get("tau")
+    if tau is None:
+        tau = getattr(getattr(benchmark.system, "time", None), "period", None)
+    return 1.0 if tau is None else float(tau)
+
+
+def proven_steps(result, x) -> np.ndarray | None:
+    """The result's proven worst-case number of steps to the target at each row of ``x``
+    (``result.steps_bound(x)``; ``inf`` where it proves none), or ``None`` when the result
+    has no such bound (e.g. a sample-and-hold or switching controller)."""
+    bound = getattr(result, "steps_bound", None)
+    if bound is None:
+        return None
+    x = np.atleast_2d(np.asarray(x, float))
+    return np.asarray(bound(x), float).reshape(len(x))
+
+
 def evaluate_reach_avoid(
     benchmark, outcome: Outcome, ctx, n_check: int | None = None, horizon: int | None = None
 ) -> dict:
@@ -955,6 +1009,15 @@ def evaluate_reach_avoid(
     ``n_check`` and ``horizon`` default to ``budget.options["n_check_reach"]`` (300) and
     ``budget.options["horizon"]`` (1,000). A design of ddma (new, no source); the metric
     names follow the invariant-set task.
+
+    Time to target (the default comparison cost, CR-5): a result with ``steps_bound(x)``
+    (e.g. :meth:`ddma.Controller.steps_bound`) proves a worst-case number of steps from
+    each state of its set. ``time_to_target`` is the largest bound over the source's
+    initial states, in seconds (:func:`time_unit`), when the result wins all of them; the
+    per-test-point bounds (``pointwise["time_to_target_bound"]``, NaN outside the set) give
+    the common-region criterion ``time_to_target_common``. ``time_bound_violation_rate``
+    is the share of the checked runs that reached the target later than their start's
+    bound (0 for a sound bound; the run is then refuted).
     """
     res = outcome.result
     opts = ctx.budget.options
@@ -967,26 +1030,42 @@ def evaluate_reach_avoid(
     free = np.ones(len(pts), bool) if avoid is None else ~np.asarray(avoid.contains(pts), bool)
     inside = np.asarray(res.contains(pts), bool) & free
     out = {"winning_fraction": float(inside.sum() / max(1, free.sum()))}
+    unit = time_unit(benchmark)
+    bound_pts = proven_steps(res, pts)
+    if bound_pts is not None:
+        per_point = np.where(inside & np.isfinite(bound_pts), bound_pts * unit, np.nan)
+        out[POINTWISE] = {"time_to_target_bound": per_point}
     starts = pts[inside][:n_check]
     X0 = benchmark.sets.get("X0")
     if "X0_source" in benchmark.setup and hasattr(X0, "points"):
         won = np.asarray(res.contains(X0.points), bool)
         out["initial_states_won"] = float(won.mean())
         starts = np.vstack([X0.points[won], starts])[:n_check] if won.any() else starts
+        if bound_pts is not None and won.all():
+            b0 = proven_steps(res, X0.points)
+            if np.all(np.isfinite(b0)):
+                out["time_to_target"] = float(b0.max() * unit)
     if len(starts) == 0:
         return out
+    bound = None if bound_pts is None else proven_steps(res, starts)
     failed, steps = _closed_loop(
         benchmark, res, starts, ctx.rng("reach-disturbance"), None, horizon
     )
     out["reach_violation_rate"] = float(failed.mean())
     if np.any(~np.isnan(steps)):
         out["steps_to_target"] = float(np.nanmean(steps))
+    late = None if bound is None else ~np.isnan(steps) & (steps > bound)
     V = disturbance_vertices(benchmark.noise.process, ctx.rng("reach-vertices"))
     if V is not None:
-        failed_v, _ = _closed_loop(
+        failed_v, steps_v = _closed_loop(
             benchmark, res, starts, ctx.rng("reach-disturbance-vertices"), V, horizon
         )
         out["reach_violation_rate_vertices"] = float(failed_v.mean())
+        if late is not None:
+            late |= ~np.isnan(steps_v) & (steps_v > bound)
+    if late is not None:
+        # only starts with a finite bound can be late (an infinite bound claims nothing)
+        out["time_bound_violation_rate"] = float(late.mean())
     return out
 
 
@@ -999,7 +1078,11 @@ def _reach_vacuous(m):
 def _reach_refuted(m):
     bad = [
         f"{k} = {m[k]:.3g}"
-        for k in ("reach_violation_rate", "reach_violation_rate_vertices")
+        for k in (
+            "reach_violation_rate",
+            "reach_violation_rate_vertices",
+            "time_bound_violation_rate",
+        )
         if m.get(k, 0) > 0
     ]
     return ", ".join(bad) or None
@@ -1017,6 +1100,8 @@ register_task(
             "reach_violation_rate",
             "reach_violation_rate_vertices",
             "steps_to_target",
+            "time_to_target",
+            "time_bound_violation_rate",
         ),
         applies=_reach_applies,
         capabilities=(Membership, AnyOf(StaticController, MemoryController)),

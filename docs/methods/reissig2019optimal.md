@@ -119,8 +119,9 @@ everywhere and tightens with $N$, as in Fig. 4, redrawn in
   of a Taylor integrator). ddma's growth-bound grids (Reissig et al. 2017) satisfy the
   transition condition; the cost conditions (29c)-(29d) on Lipschitz-type cost bounds are not
   built.
-- Lower bounds (Mazo and Tabuada 2011), expected costs (wave 6), costs in the comparison
-  harness (time to target as default: next step of CR-5).
+- Lower bounds (Mazo and Tabuada 2011), expected costs (wave 6). Time to target is in the
+  comparison harness (metrics `time_to_target`, `time_to_target_common`, guide
+  {doc}`/guides/comparison`); other costs are not.
 
 ## Not yet reproduced
 

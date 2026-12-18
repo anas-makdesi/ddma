@@ -340,6 +340,15 @@ class CellSet:
             return batch(x)
         return inputs_one_by_one(self.safe_input, x)
 
+    def steps_bound(self, x):
+        """Proven worst-case number of steps to the target from each row of ``x`` (the
+        controller's ``steps_bound``; ``inf`` everywhere when it has none, e.g. a safety
+        controller)."""
+        bound = getattr(self.controller, "steps_bound", None)
+        if bound is None:
+            return np.full(len(np.atleast_2d(np.asarray(x, float))), np.inf)
+        return np.asarray(bound(x), float).reshape(-1)
+
     @property
     def guarantee(self):
         """The controller's guarantee."""
