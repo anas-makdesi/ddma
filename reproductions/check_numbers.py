@@ -58,6 +58,14 @@ CHECKS = {
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2019_reissig_optimal": (["reproductions/tac2019_reissig_optimal.py"], "quick"),
+    "tac2019_reissig_examples_quick": (
+        ["reproductions/tac2019_reissig_examples.py", "--quick", "--no-plot"],
+        "quick",
+    ),
+    "tac2019_reissig_examples": (
+        ["reproductions/tac2019_reissig_examples.py", "--full", "--no-plot"],
+        "full",
+    ),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
     "tac2017_reissig_patrol_compare": (
         ["reproductions/tac2017_reissig_patrol.py", "--compare"],
