@@ -420,7 +420,7 @@ Work that runs next to the milestones, in its own small pull requests:
 - **Applications.** Safe learning-based MPC with the compatible-models approach, developed in
   a separate package that uses `GrowthMap`; the online scheme of ADHS 2024 (compatible
   estimate, Alg. 1, MPC of Thm. 1) is in ddma since 2026-12-18
-  (`ddma.methods.compatible_mpc`, {doc}`methods/makdesi2024online`); the gridless envelopes as the safe set of the RL
+  (`ddma.methods.compatible_mpc`, {doc}`/methods/makdesi2024online`); the gridless envelopes as the safe set of the RL
   safety filter and of the safe MPC.
 - **Specifications.** Moved into milestone MS (above).
 - **Performance.** Streaming fit with constant memory for any number of samples; adaptive
