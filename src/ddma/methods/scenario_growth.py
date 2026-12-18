@@ -528,6 +528,17 @@ class ScenarioGrowthAbstraction(GridAbstraction):
         }
 
     @property
+    def data_basis(self):
+        """The drawn transitions the matrices were fitted on (:class:`ddma.core.DataBasis`,
+        response ``"changes"``, CR-11); the nominal successors of the cell centres are not
+        part of it. Carried by :attr:`guarantee`."""
+        from .growth_bound import sampled_data_basis
+
+        return sampled_data_basis(
+            self, "N draws per pair (x, w); nominal centre successors not included"
+        )
+
+    @property
     def guarantee(self) -> Guarantee:
         """Feedback refinement from the sampled system to this abstraction, confidence 1 - beta.
 
@@ -575,6 +586,7 @@ class ScenarioGrowthAbstraction(GridAbstraction):
                     "scenario theorem also assumes a unique optimiser. See "
                     "docs/methods/kazemi2024.md."
                 ),
+                data=self.data_basis,
             )
         note = (
             "Margin of kazemi2024datadriven Eq. (13) recomputed with the Lipschitz "
@@ -597,6 +609,7 @@ class ScenarioGrowthAbstraction(GridAbstraction):
             status="new_unproven",
             note=note,
             results=("R-0028",),
+            data=self.data_basis,
         )
 
     @cached_property
@@ -714,8 +727,11 @@ def build_scenario_abstraction(
     if domain is not None:  # a reach box must also lie in the grid, else its cells are unknown
         d_lo = np.maximum(np.asarray(domain[0], float), lo_all)
         d_hi = np.minimum(np.asarray(domain[1], float), hi_all)
+    from ..core.updates import fingerprint_rows
+    from .growth_bound import _transition_rows, _union_fp
+
     zero = np.zeros((1, n))
-    kept = []
+    kept, fps = [], []
     for c in range(n_cells):
         cl, ch = X.cell_boxes([c])
         lo, hi = cl[0], ch[0]
@@ -726,6 +742,7 @@ def build_scenario_abstraction(
             xs, ws = sample_cell(lo, hi, w_bar, N, rng)
             Xp = np.asarray(simulate(xs, u, ws), float)
             nom = np.asarray(simulate(center[None], u, zero), float)[0]
+            fps.append(fingerprint_rows(_transition_rows(xs, u, Xp)))
             if keep_draws:
                 kept.append((xs, u, Xp))
             th, of = fit_scenario_growth(xs, Xp, center, nom, g_c, cap, theta_max)
@@ -760,6 +777,7 @@ def build_scenario_abstraction(
     )
     out.domain = _box(d_lo, d_hi)
     out.sampling = scenario_sampling(X, N, w_bar, float(tau))
+    out._data_fp = _union_fp(fps)
     if keep_draws:
         from .growth_bound import _draws_data
 

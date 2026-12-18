@@ -35,11 +35,12 @@ import numpy as np
 from .._deprecation import renamed_keywords
 from ..core.rectangular import RectangularPartition
 from ._bd_components import GrowthComponent
+from ._records import RecordsData
 
 __all__ = ["GrowthMap"]
 
 
-class GrowthMap(GrowthComponent):
+class GrowthMap(RecordsData, GrowthComponent):
     """Interval model of f + D for one scalar output, on a rectangular partition.
 
     Parameters
@@ -58,6 +59,9 @@ class GrowthMap(GrowthComponent):
     lower, upper : arrays of shape ``partition.shape``; bounds on f + d per cell
         (-inf / +inf where the data say nothing yet).
     n_data : number of data points added.
+    data_basis : the rows ``(z, r)`` learnt (:class:`ddma.core.DataBasis`, response
+        ``"tightens"``); set ``data_columns`` to say which columns of a transition they are
+        (:class:`ddma.methods._records.RecordsData`).
     """
 
     #: assumption records that replace the given ones in :attr:`guarantee` (e.g.
@@ -112,6 +116,7 @@ class GrowthMap(GrowthComponent):
             raise ValueError("Z must have shape (K, n) and r shape (K,)")
         super().update(Z, r)
         self.n_data += r.size
+        self._record_rows(Z, r)
         return self
 
     @renamed_keywords(y="r")
@@ -121,6 +126,7 @@ class GrowthMap(GrowthComponent):
         r = np.asarray(r, float).ravel()
         super().update_local(Z, r, window)
         self.n_data += r.size
+        self._record_rows(Z, r)
         return self
 
     def copy(self) -> GrowthMap:
@@ -140,6 +146,7 @@ class GrowthMap(GrowthComponent):
         if self.local is not None:
             out.loc_upper, out.loc_lower = self.loc_upper.copy(), self.loc_lower.copy()
         out.n_data = self.n_data
+        out._seen, out.data_columns = self._seen, self.data_columns  # read-only arrays
         return out
 
     # ------------------------------------------------------------------ queries

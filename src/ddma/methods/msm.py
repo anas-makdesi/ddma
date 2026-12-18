@@ -20,6 +20,7 @@ import numpy as np
 
 from .._deprecation import deprecated_attribute, renamed_keywords
 from ..numerics._signs import normalize_signs
+from ._records import RecordsData
 
 __all__ = ["MinimalSimulatingMap"]
 
@@ -44,7 +45,7 @@ def _as_bounds(w_lo, w_hi, m):
     return w_lo, w_hi
 
 
-class MinimalSimulatingMap:
+class MinimalSimulatingMap(RecordsData):
     """Exact (pointwise) minimal simulating map of a data set.
 
     Parameters
@@ -80,6 +81,18 @@ class MinimalSimulatingMap:
         self.Z, self.R = _as_data(Z, R)
         self.w_lo, self.w_hi = _as_bounds(w_lo, w_hi, self.R.shape[1])
         self.signs = normalize_signs(signs, self.m, self.n)
+
+    @property
+    def _seen(self):
+        """The map keeps its data: the record of its rows is computed from them (once)."""
+        key = (id(self.Z), id(self.R))
+        cached = self.__dict__.get("_seen_cache")
+        if cached is None or cached[0] != key:
+            from ..core.updates import fingerprint_rows
+
+            cached = (key, np.unique(fingerprint_rows(np.hstack([self.Z, self.R]))))
+            self.__dict__["_seen_cache"] = cached
+        return cached[1]
 
     @property
     def n(self) -> int:
@@ -184,13 +197,15 @@ class MinimalSimulatingMap:
             and np.array_equal(self.signs, other.signs)
         ):
             raise ValueError("maps must share disturbance bounds and sign pattern")
-        return MinimalSimulatingMap(
+        out = MinimalSimulatingMap(
             np.vstack([self.Z, other.Z]),
             np.vstack([self.R, other.R]),
             self.w_lo,
             self.w_hi,
             self.signs,
         )
+        out.data_columns = self.data_columns
+        return out
 
     def is_consistent(self, tol: float = 1e-12) -> bool:
         """Whether some monotone f + [w_lo, w_hi] can explain the data.

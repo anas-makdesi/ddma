@@ -332,6 +332,8 @@ from .updates import (
     data_responses,
     register_data_response,
     row_fingerprints,
+    update_controller,
+    update_reach_avoid,
     update_safety,
     with_data,
 )
@@ -600,6 +602,8 @@ __all__ = [
     "data_basis",
     "with_data",
     "after_update",
+    "update_controller",
+    "update_reach_avoid",
     "update_safety",
     "VERDICT_STATES",
     "Sampling",

@@ -61,10 +61,35 @@ v = after_update(controller.guarantee, all_data)  # all_data = old.extend(new)
 v.state, v.reasons
 ```
 
-{class}`ddma.BoundedDerivativeModel` records the transitions it has learnt
-(`model.data_basis`, response *tightens*), and its guarantee carries them, so the guarantee
-of every controller built on it does too. Other results attach a basis with
-{func}`ddma.core.with_data` and {func}`ddma.core.data_basis`.
+These models record the transitions they have learnt (`model.data_basis`), and their
+guarantees carry them, so the guarantee of every abstraction and controller built on them
+does too:
+
+| Model | Response | Recorded by |
+|---|---|---|
+| {class}`ddma.BoundedDerivativeModel` | *tightens* | `from_data`, `update`, `update_local` |
+| {class}`ddma.MinimalSimulatingMap` | *tightens* | the data it keeps; `merge` gives the union |
+| {class}`ddma.PartitionedSimulatingMap` | *tightens* | `from_data`, `update`, `intersect`, `intersect_` |
+| {class}`ddma.GrowthMap` | *tightens* | `from_data`, `update`, `update_local` |
+| growth-bound abstraction (Ajeleye et al. 2023) | *changes* | `build_growth_bound_abstraction` |
+| scenario growth-bound abstraction (Kazemi et al. 2024) | *changes* | `build_scenario_abstraction` |
+
+The two sampled abstractions fit a matrix to their draws per cell and input; more draws
+can give a larger matrix, so they are recomputed after new data. A map built directly from
+bounds, without data, records nothing, and its results are recomputed.
+
+A model of part of each transition, such as one successor coordinate as a function of the
+state and input ({class}`ddma.GrowthMap`), says which columns of the transition row (state,
+input, successor, concatenated) its data are:
+
+```python
+g = GrowthMap.from_data(np.hstack([X, U]), Xn[:, 1], grid, J_lo, J_hi, w_lo, w_hi)
+g.data_columns = (0, 1, 2, 4)  # x1, x2, u, x2' of a system with two states and one input
+after_update(g.guarantee, all_data).state  # "holds"
+```
+
+Other results attach a basis with {func}`ddma.core.with_data` and
+{func}`ddma.core.data_basis` (with `columns=` for part of each transition).
 
 ## One update step
 
@@ -90,6 +115,28 @@ controller, data = res.controller, res.data  # res.verdict, res.grown, res.kept
 The kept result is the same largest safe set as a synthesis from scratch on the updated
 abstraction (tested), only cheaper. Tutorial 4 shows the loop on a pendulum.
 
+For reach-avoid, {func}`ddma.core.update_reach_avoid` does steps 1 and 2 and then
+recomputes the controller on the updated abstraction (the numbers of steps can change
+everywhere, so there is no old set to keep fixed). When the verdict keeps the old result,
+the old winning set must lie in the new one and no cell of it may need more steps than
+before: a model that only shrinks gives each pair a subset of its old successor cells and
+keeps every enabled input enabled, so every run of the updated abstraction under a
+controller is a run of the old one [elementary]. The step checks both and reports a
+failure as *to recompute*. {func}`ddma.core.update_controller` does the same for any solver
+(Büchi, temporal-logic goals, ...), given as a function of the abstraction:
+
+```python
+from ddma import generalized_buchi
+from ddma.core import update_controller, update_reach_avoid
+
+res = update_reach_avoid(abstraction, controller, target, avoid, data, new, window=2)
+res = update_controller(abstraction, controller, data, new,
+                        lambda a: generalized_buchi(a, targets, avoid), window=2)
+```
+
+On the pendulum of the tests (30 x 30 cells, target $|x_1| \le 0.3$), 3,000 new
+transitions grow the reach-avoid winning set from 259 to 410 cells.
+
 ## To revisit: growing the winning set while the bounds are re-estimated
 
 Anas wants to tackle this (2026-12-16): new data also re-estimate the assumptions (the
@@ -103,7 +150,4 @@ it. Open research question, saved on the project map; nothing of it is built.
 
 - Confidence statements that hold for trajectory data or for data gathered along the
   closed loop: with the rule above, such results are recomputed from independent draws.
-- The other models (minimal and partitioned simulating maps, growth maps, the scenario
-  growth bounds) do not record their data yet; attach a basis by hand.
-- Reach-avoid and the other solvers have no update step of their own yet (recompute them).
 - The compatible single-valued estimate and the MPC scheme of the ADHS 2024 paper.
