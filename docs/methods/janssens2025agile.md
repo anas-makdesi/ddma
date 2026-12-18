@@ -13,7 +13,7 @@ Deshmukh et al. 2017) get room in the core but are not built.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: planned (batch H3, own thread: needs the pendulum benchmark of the source, Table I, whose rod length, speed range, grid and input points are not printed).
+- Comparison: registered (`ddma.durations.reach`, task reach_avoid, on the entry pendulum_janssens, the source's pendulum sampled every 0.05 s, and the vehicle reach entries).
 
 ## System class and problem
 
@@ -94,16 +94,77 @@ $y$) the maze has no solution even with all four durations: the margins close it
 of width 0.5 or less. In `tests/test_durations.py` a wall that the plain abstraction jumps
 over is respected with the margin (bound 17.0 instead of 15.5).
 
+### Table I, the pendulum (`--pendulum`, quick tier, about 20 s)
+
+The source prints neither the rod length, the speed range, the grid, the input points nor
+$\epsilon$. They are in the authors' own Dionysos.jl script (`calbert2024dionysos`; branch
+`aj/memoire_update`, commit 5790e93, `utils/Single pendulum nowrapper.jl`): $l = 1$, cells of
+width 0.1 centred on $0.1\mathbb{Z}^2$, input points on $(0.3m)\mathbb{Z}$ with $m$ the number
+of durations (41 inputs for one duration, 9 for five: about the same number of pairs
+$(u, \tau)$, as Sec. IV of the source says), cost $u^2\tau$ ($\epsilon = 0$). The speed range
+$|\omega| \le 6$ and the 93 x 119 cells are read off the drawing commands of the source's
+Fig. 2. The printed target $[\pi - 17.5/180, \pi + 17.5\pi/180]$ misses a $\pi$; the
+figure's 5 x 19 target cells need $\pi - 17.5\pi/180$.
+
+| durations | inputs | reported | ddma, the script's matrix | ddma, sound matrix |
+|---|---|---|---|---|
+| {0.1} | 41 | infeasible | infeasible | 55.58 |
+| {0.15} | 41 | 81.47 | 81.47 | 45.58 |
+| {0.2} | 41 | infeasible | infeasible | 43.02 |
+| {0.25} | 41 | infeasible | infeasible | 42.30 |
+| {0.3} | 41 | infeasible | infeasible | 44.63 |
+| all five | 9 | 65.70 | 65.70 | 41.74 |
+
+The script's growth-bound matrix is `SMatrix{2, 2}(0, 1, g/l, 0)`. Julia fills it column by
+column, so it is $((0, g/l), (1, 0))$, the transpose of the Lipschitz matrix
+$((0, 1), (g/l, 0))$ of Reissig et al. 2017, Thm. VIII.5. Dionysos.jl corrected exactly this
+in its pendulum problem on 2026-08-10 (PR 601: "transposing them here silently under-bounds the
+velocity radius"). With the script's matrix ddma gets Table I to the last digit; 9 to 16 % of
+sampled successors (20,000 random states and inputs per duration) leave its boxes, so that
+bound is not a growth bound. With the sound matrix every single duration is feasible and the
+mixed set gains only 1 % over the best single duration (0.25 s). The source's conclusion
+"single durations infeasible, mixing feasible" rests on the transposed matrix. Closed loops of
+the sound mixed controller from the centre and corners of $I_1$ use an effort of 17-22 against
+bounds of 38-42.
+
+### In the comparison
+
+`ddma.durations.reach` builds one growth-bound abstraction per duration on the shared reach
+grid (durations in base periods of the entry: `setup["duration_steps"]`, else the option
+`duration_steps`, else 1, 2, 4), keeps a pair only if the growth-bound boxes at the
+intermediate base periods also stay in the grid's domain and miss the avoid cells (ddma's rule,
+so the specification holds at every base period, which the harness checks), and solves the least
+worst-case time to the target. Its result holds each input for several base periods
+(`hold_input`) and states its time bound in base periods (`steps_bound_counts_held`). On
+`pendulum_janssens` (full preset: base period 0.05 s, durations 0.1 to 0.3 s, the harness's
+aligned 93 x 119 grid on $[-\pi, 2\pi] \times [-6, 6]$, 41 inputs): durations win 67.9 % of the
+states with a worst-case time of 2.4 s from the five initial states; one step of 0.05 s
+(`ddma.symbolic.flow_bound`, stuttering) wins 1.53 % and none of the initial states; the
+optimised cell shapes of Weber et al. (`ddma.cell_shape.flow_bound`) 58.7 % and 5.7 s; no run
+violates the specification or its time bound.
+
+## Known issues
+
+- **Table I rests on a transposed growth-bound matrix (MAJOR for the example).** The authors'
+  script builds the matrix as `SMatrix{2, 2}(0, 1, g/l, 0)`, which Julia reads column by
+  column as $((0, g/l), (1, 0))$, not the Lipschitz matrix $((0, 1), (g/l, 0))$. ddma
+  regenerates Table I exactly with the script's matrix, and 9-16 % of sampled successors leave
+  its boxes. With the sound matrix every single duration is feasible, so the table's
+  "infeasible" rows and the gain from mixing do not hold. Thm. 1 and the method are not
+  affected. Logged in the project's literature errata (entry 120).
+- Sec. IV-A prints $F_1 = [\pi - 17.5/180, \pi + 17.5\pi/180] \times [-1, 1]$ (a $\pi$
+  missing in the lower end; the figure has the symmetric target) and Table I prints "25" for
+  0.25; the speed range, $l$, the grid, the inputs and $\epsilon$ are not printed (entry 121).
+
 ## Not implemented yet
 
 - Durations chosen by the system (event-triggered sampling, Sharifi Kolarijani and Mazo 2018)
   and timing-mismatch distances (Deshmukh et al. 2017): room in the core only
   ({func}`ddma.core.duration_choosers`).
-- The data-driven variant (Table III; the source itself does not claim soundness), the
-  pendulum example (Table I), a comparison harness entry, MATLAB.
+- The data-driven variant (Table III; the source itself does not claim soundness), MATLAB.
 
 ## Not yet reproduced
 
 Listed in {doc}`/guides/reproduction` ("Not yet reproduced"): Table II's mixed row exactly
-(97.2 s; ddma 103.6 s or 96.2 s depending on the guessed grid), Table I (pendulum, the length
-and grid are not given) and Table III (data-driven, 94.1 s, not sound per the source).
+(97.2 s; ddma 103.6 s or 96.2 s depending on the guessed grid) and Table III (data-driven,
+94.1 s, not sound per the source).

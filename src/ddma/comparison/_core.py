@@ -1437,6 +1437,17 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=1_000,
             options={"cells_per_axis": [50, 50, 40], "input_cells": 40},
         ),
+        # the pendulum of Janssens et al. 2025 on about the authors' grid (cells of width
+        # about 0.1) and inputs (spacing 0.3 on [-6, 6]: 41 points); about a minute
+        "pendulum_janssens": Budget(
+            n_data=20_000,
+            cells=93,
+            n_test=20_000,
+            options={
+                "cells_per_axis": [93, 119],
+                "input_axes": [[round(-6.0 + 0.3 * i, 10) for i in range(41)]],
+            },
+        ),
         # the head-to-head grid of the small course: the reference wins the start here
         # (25 x 25 x 21 centred cells, 25 inputs; about 330,000 pairs)
         "vehicle_reach_course": Budget(

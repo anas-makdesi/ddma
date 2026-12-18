@@ -97,6 +97,7 @@ CHECKS = {
     "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
     "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),
+    "cdc2025_janssens_pendulum": (["reproductions/cdc2025_janssens.py", "--pendulum"], "quick"),
     "nahs2016_liu": (["reproductions/nahs2016_liu.py"], "quick"),
     "hscc2020_majumdar": (["reproductions/hscc2020_majumdar.py"], "full"),
     "pendulum_bounded_derivatives": (["examples/pendulum_bounded_derivatives.py"], "full"),

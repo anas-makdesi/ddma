@@ -596,6 +596,50 @@ def _dc_motor_pola(b):
     )
 
 
+def _pendulum_janssens(b):
+    """Pendulum of Janssens et al. 2025 (Sec. IV-A), sampled by the harness: the growth bound
+    of [reissig2017feedback], Thm. VIII.5, with L = ((0, 1), (g/l, 0)) (``lipschitz_matrix``:
+    |D_omega f_1| = 1, |D_theta f_2| <= g/l, zero diagonal; exact for the vector field), and
+    flow bounds L_x = |e^{L tau}|_inf, L_w = 0 (no disturbance) [elementary]. The harness's
+    sampled step is classical Runge-Kutta, whose error the growth bound does not cover, so the
+    knowledge is marked uncertified (as the Reissig-Rungger pendulum reproduction)."""
+    from scipy.linalg import expm
+
+    from ..benchmarks import pendulum_janssens as pj
+    from ..core import is_discrete_time
+    from ..core.statespace import rk4_step
+    from ..methods.symbolic import LipschitzGrowthBound
+
+    if not is_discrete_time(b.system) or getattr(b.system.time, "period", None) is None:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    tau = float(b.system.time.period)
+    # a variant with other dynamics under the same id gets no knowledge of the source's field
+    probe = np.array([[0.3, -1.0], [2.0, 4.0], [-2.5, 0.5]])
+    u = np.array([[1.0], [-6.0], [3.0]])
+    ref = rk4_step(lambda x, uu, w: pj.vector_field(x, uu), probe, u, None, tau, 200)
+    got = b.system.step(probe, u, np.zeros((len(probe), b.system.n_w or 0)))
+    if not np.allclose(got, ref, rtol=0, atol=1e-6):
+        return Knowledge(origin="a variant of the pendulum: no knowledge of the source's field")
+    L = pj.lipschitz_matrix()
+    how = (
+        "derived: Reissig et al. 2017, Thm. VIII.5 with L = ((0, 1), (g/l, 0)) of the "
+        "pendulum's vector field; the sampled step is Runge-Kutta without an error bound"
+    )
+    growth_bound = LipschitzGrowthBound(L, tau, np.zeros(2), origin=how, certified=False)
+    return Knowledge(
+        growth_bound=growth_bound,
+        flow=FlowBounds(
+            L_x=float(np.abs(expm(L * tau)).sum(axis=1).max()),
+            L_w=0.0,
+            w_bar=np.zeros(2),
+            tau=tau,
+            origin=how,
+            certified=False,
+        ),
+        origin="growth bound and flow bounds of the pendulum's vector field (see flow.origin)",
+    )
+
+
 def _unicycle_mpc_online(b):
     """The Euler step of ADHS 2024 eq. (17) (``makdesi2024online``, Sec. 5): x+ = x + dT f(x, u)
     + dT d. The source prints no derivative bounds; these are the true global ones of (17)
@@ -646,6 +690,7 @@ _KNOWN = {
     "vehicle_reach_course": _vehicle_maze,
     "dcdc_boost": _dcdc_boost,
     "dc_motor_pola": _dc_motor_pola,
+    "pendulum_janssens": _pendulum_janssens,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,
