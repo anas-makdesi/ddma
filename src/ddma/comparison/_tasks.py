@@ -818,26 +818,29 @@ for _m in (
     ),
     Metric(
         "time_to_target",
-        "proven worst-case time to the target from the source's initial states: the largest "
-        "of the controller's proven bounds over sets['X0'] (steps times the sampling period; "
-        "in steps for a discrete-time entry without a period), against every disturbance in "
-        "W. Only when the result wins every initial state and its controller proves a step "
+        "worst-case time to the target from the source's initial states, certified under "
+        "the result's guarantee: the largest of the controller's bounds over sets['X0'] "
+        "(steps times the sampling period; in steps for a discrete-time entry without a "
+        "period), against every disturbance in W. Only when the result wins every initial "
+        "state and its controller proves a step "
         "count (ddma's reach-avoid value, Reissig and Rungger 2019, Thm. IV.1 with cost 1 "
         "per step); the default comparison cost (CR-5)",
-        "s",
+        "s (steps without a sampling period)",
         "lower",
     ),
     Metric(
         "time_to_target_common",
-        "proven worst-case time to the target (as time_to_target), averaged over the test "
+        "certified worst-case time to the target (as time_to_target), averaged over the test "
         "points where every compared method proves one (common region)",
-        "s",
+        "s (steps without a sampling period)",
         "lower",
     ),
     Metric(
         "time_bound_violation_rate",
-        "fraction of the closed-loop runs that reached the target later than the "
-        "controller's proven bound (random disturbance or vertex of W; 0 for a sound bound)",
+        "fraction of the closed-loop runs with a finite bound that reached the target later "
+        "than the controller's bound (random disturbance or vertex of W; 0 for a sound "
+        "bound). A sound run whose bound exceeds the horizon is counted in "
+        "reach_violation_rate instead (choose the horizon above the bounds)",
         "",
         "lower",
         True,
@@ -973,9 +976,11 @@ def time_unit(benchmark) -> float:
 def proven_steps(result, x) -> np.ndarray | None:
     """The result's proven worst-case number of steps to the target at each row of ``x``
     (``result.steps_bound(x)``; ``inf`` where it proves none), or ``None`` when the result
-    has no such bound (e.g. a sample-and-hold or switching controller)."""
+    has no such bound (e.g. a sample-and-hold or switching controller). The bound is
+    certified under the result's guarantee (as strong as its status: published, or new)."""
     bound = getattr(result, "steps_bound", None)
-    if bound is None:
+    # a sample-and-hold result counts its steps in held periods: no bound in base steps
+    if bound is None or getattr(result, "hold_input", None) is not None:
         return None
     x = np.atleast_2d(np.asarray(x, float))
     return np.asarray(bound(x), float).reshape(len(x))
@@ -1032,7 +1037,9 @@ def evaluate_reach_avoid(
     out = {"winning_fraction": float(inside.sum() / max(1, free.sum()))}
     unit = time_unit(benchmark)
     bound_pts = proven_steps(res, pts)
-    if bound_pts is not None:
+    # no finite bound at any test point of the set (a rank or a cost, not a step count, or
+    # a set the test points miss): no per-point values
+    if bound_pts is not None and np.any(np.isfinite(bound_pts) & inside):
         per_point = np.where(inside & np.isfinite(bound_pts), bound_pts * unit, np.nan)
         out[POINTWISE] = {"time_to_target_bound": per_point}
     starts = pts[inside][:n_check]
@@ -1063,9 +1070,9 @@ def evaluate_reach_avoid(
         out["reach_violation_rate_vertices"] = float(failed_v.mean())
         if late is not None:
             late |= ~np.isnan(steps_v) & (steps_v > bound)
-    if late is not None:
-        # only starts with a finite bound can be late (an infinite bound claims nothing)
-        out["time_bound_violation_rate"] = float(late.mean())
+    if late is not None and np.any(np.isfinite(bound)):
+        # over the starts with a finite bound only (an infinite bound claims nothing)
+        out["time_bound_violation_rate"] = float(late[np.isfinite(bound)].mean())
     return out
 
 

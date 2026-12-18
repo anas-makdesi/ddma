@@ -93,8 +93,15 @@ sampling period; in steps for a discrete-time entry without a period):
   wins all of them (ranked, lower is better);
 - `time_to_target_common`: the bound averaged over the test points where every compared
   method proves one (a common-region criterion, as `mu_common`; ranked);
-- `time_bound_violation_rate`: the share of the checked closed-loop runs that reached the
-  target later than their start's bound (a soundness check: above 0 the run is refuted).
+- `time_bound_violation_rate`: the share of the checked closed-loop runs with a finite bound
+  that reached the target later than their start's bound (a soundness check: above 0 the run
+  is refuted). A sound run whose bound exceeds the horizon is counted as a reach failure
+  instead, so choose `horizon` above the bounds.
+
+A bound is only as strong as the result's guarantee: published for the grid methods, new
+(R-0057) for the tracking controllers, new and conditional (R-0053) for the aggregation
+method. A result with no finite bound (a rank, a cost such as
+{func}`ddma.optimal_control`'s, which has its own `cost_bound`) reports no time.
 
 The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
 of the known sampled system with a growth bound (Reissig et al. 2017, Defs. VIII.2-3, Thm.

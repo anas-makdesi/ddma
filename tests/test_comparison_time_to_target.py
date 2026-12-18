@@ -194,3 +194,30 @@ def test_tracking_controller_bound_is_the_value_where_it_starts():
 
     trs = tracking_controller(model, safety(model, ~lab.mask("!a")))
     assert np.all(np.isinf(trs.steps_bound(X[:5])))
+
+
+def test_a_result_with_ranks_only_reports_no_time(corridor):
+    """A controller whose value is a rank (progress facts) offers steps_bound but no finite
+    bound: no time, no per-point values and no violation rate are reported."""
+    _, out = _flow_bound_outcome(corridor)
+    ranked = dataclasses.replace(out.result.controller.ctrl, progress=("a fact",))
+    res = CellSet(ranked)
+    assert np.all(np.isinf(res.steps_bound([[1.0, 1.0]]))) and not ranked.proves_steps
+    o = cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, {}, "test")
+    m = evaluate_reach_avoid(corridor, o, cmp.Context(corridor, cmp.Budget(n_test=500)))
+    assert m["winning_fraction"] > 0
+    assert not {"time_to_target", "time_bound_violation_rate", POINTWISE} & set(m)
+
+
+def test_cost_controller_value_is_not_a_step_count(corridor):
+    """optimal_control's value is a cost bound, not steps (code review of PR 182)."""
+    from ddma import cell_costs, optimal_control
+
+    _, out = _flow_bound_outcome(corridor)
+    a = out.result.controller.abstraction
+    target = np.asarray(out.result.controller.value) == 0  # the target cells
+    costs = cell_costs(a, target, step=0.1)
+    c = optimal_control(a, costs)
+    assert not c.proves_steps
+    assert np.all(np.isinf(c.steps_bound([[1.0, 1.0], [9.0, 9.0]])))
+    assert np.isfinite(c.cost_bound([[9.0, 9.0]])[0])

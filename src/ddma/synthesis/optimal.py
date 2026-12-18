@@ -136,6 +136,12 @@ class CostController(Controller):
     costs: Optional[FiniteCosts] = None
     problem: str = "cost"
 
+    @property
+    def proves_steps(self) -> bool:
+        """False: :attr:`value` is a bound on the cost, not a number of steps (use
+        :meth:`cost_bound`), so :meth:`steps_bound` gives ``inf``."""
+        return False
+
     def cost_bound(self, x) -> np.ndarray:
         """Per row of ``x``, the proven upper bound on the closed-loop cost from it
         (``inf`` outside the domain or the grid)."""
