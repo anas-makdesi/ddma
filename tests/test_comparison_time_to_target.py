@@ -120,7 +120,8 @@ def test_results_without_a_bound_report_no_time():
     out = cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), _Stay(), {}, "test")
     m = evaluate_reach_avoid(b, out, cmp.Context(b, cmp.Budget(n_test=500)))
     assert proven_steps(_Stay(), [[9.0, 9.0]]) is None
-    assert not {"time_to_target", "time_bound_violation_rate", POINTWISE} & set(m)
+    assert not {"time_to_target", "time_bound_violation_rate"} & set(m)
+    assert set(m[POINTWISE]) == {"answer"}  # only the answers (CR-8), no per-point time
 
 
 def test_time_is_in_seconds_for_a_sampled_entry():
@@ -206,7 +207,8 @@ def test_a_result_with_ranks_only_reports_no_time(corridor):
     o = cmp.Outcome(cmp.GuaranteeSummary("specification_satisfied"), res, {}, "test")
     m = evaluate_reach_avoid(corridor, o, cmp.Context(corridor, cmp.Budget(n_test=500)))
     assert m["winning_fraction"] > 0
-    assert not {"time_to_target", "time_bound_violation_rate", POINTWISE} & set(m)
+    assert not {"time_to_target", "time_bound_violation_rate"} & set(m)
+    assert set(m[POINTWISE]) == {"answer"}  # only the answers (CR-8), no per-point time
 
 
 def test_cost_controller_value_is_not_a_step_count(corridor):

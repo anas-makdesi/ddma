@@ -111,7 +111,10 @@ class MonotoneMap:
     of D): a point above D can disable pairs that should stay enabled and give a wrong no;
     :meth:`from_intervals` ensures it, a ``worst`` given directly is not checked.
     ``origin``: where the monotonicity comes from (stated in the
-    guarantees' assumption).
+    guarantees' assumption). ``best`` (M, p), optional: for each interval its bottom
+    :math:`d^m_1` in the same order (the disturbance with the lowest successor); only the
+    lazy yes side (:meth:`SparsePair.lazy_answers`) reads it, for the box abstraction of
+    :mod:`ddma.methods.lazy_monotone`; :meth:`from_intervals` sets it.
     """
 
     f: Callable
@@ -121,6 +124,7 @@ class MonotoneMap:
     input_signs: np.ndarray = None
     worst: np.ndarray = None
     origin: str = "given"
+    best: np.ndarray = None
     n_evaluations: int = field(default=0, init=False)
 
     def __post_init__(self):
@@ -131,6 +135,11 @@ class MonotoneMap:
         self.worst = W.reshape(1, -1) if W.ndim < 2 else W
         if self.worst.shape[0] < 1:
             raise ValueError("worst needs one row per disturbance interval")
+        if self.best is not None:
+            B = np.asarray(self.best, float)
+            self.best = B.reshape(1, -1) if B.ndim < 2 else B
+            if self.best.shape != self.worst.shape:
+                raise ValueError("best needs the shape of worst (one row per interval)")
 
     @classmethod
     def from_intervals(cls, f, n, m, intervals, disturbance_signs, **kw) -> "MonotoneMap":
@@ -138,14 +147,15 @@ class MonotoneMap:
         ``(lo, hi)``), f increasing in :math:`\\rho \\odot d` for ``disturbance_signs``
         :math:`\\rho` (+1/-1); ``worst`` is taken as the top corner of each box in that
         order (Assumption 1, :math:`d^m_2`)."""
-        rows = []
+        rows, low = [], []
         for lo, hi in intervals:
             lo, hi = np.atleast_1d(np.asarray(lo, float)), np.atleast_1d(np.asarray(hi, float))
             rho = _signs(disturbance_signs, lo.size, "disturbance_signs")
             if np.any(lo > hi):
                 raise ValueError("each disturbance interval needs lo <= hi")
             rows.append(np.where(rho > 0, hi, lo))
-        return cls(f, n, m, worst=np.array(rows), **kw)
+            low.append(np.where(rho > 0, lo, hi))
+        return cls(f, n, m, worst=np.array(rows), best=np.array(low), **kw)
 
     def image(self, x, u, w, inflate=None) -> np.ndarray:
         """``f(x, u, w)`` for rows (k, n), (k, m) and one disturbance ``w`` (p,), moved up
@@ -313,6 +323,18 @@ class GridAndBelow(_OrderedGrid):
         g = q < self.n_grid
         out[g] = self.grid_corners(which)[q[g]]
         out[~g] = -self.signs * np.inf if which == "lower" else self.top
+        return out
+
+    def parent_cells(self, other):
+        """For an :class:`OpenBelowGrid` of the same grid and order: the cell of ``other``
+        holding each cell of this partition (a bounded grid cell lies in the cell with the
+        same index; the extra cell, unbounded below, in none: -1); None for any other
+        partition. Lets :meth:`ddma.core.Answers.on` read the upper abstraction's answers
+        on the lower one's cells [elementary]."""
+        if type(other) is not OpenBelowGrid or not _OrderedGrid.same_as(self, other):
+            return None
+        out = np.arange(self.n_cells, dtype=np.intp)
+        out[self.sink] = -1
         return out
 
     def __repr__(self) -> str:
@@ -513,9 +535,26 @@ class SparsePair:
     ``inflate`` :math:`\\varepsilon`: build the abstractions of the perturbed system
     :math:`\\Sigma_\\varepsilon` (eq. (11)) instead, as
     Thm. 3 uses for :math:`L_{\\Sigma_\\varepsilon}`.
+
+    ``faces``: which cells an upper-corner image on a shared face moves to in the upper
+    abstraction. ``"closed"`` (default): every closed cell that contains it, as the source's
+    closed intervals do. ``"upper"``: only the cell that owns the face under the rule of
+    :mod:`ddma.methods.lazy_monotone` (each cell owns its upper face in the order), so the
+    upper abstraction is deterministic and is the upper-sparse abstraction on which the lazy
+    algorithm of Ivanova et al. 2022 works (Sec. 7.3). Both satisfy Thm. 2 with the same
+    relation [elementary]: its proof uses the image only twice, in X for condition (iii)
+    (a pair whose image lies above G is disabled) and below the upper corner of the
+    successor cell for (iv), which both rules give ([saoud2026complete] leaves the face rule
+    open, footnote 3). The lower abstraction always uses closed cells. An undefined (NaN)
+    image disables its pair under both rules.
     """
 
-    def __init__(self, model: MonotoneMap, grid, inputs, input_box, inflate=None):
+    def __init__(self, model: MonotoneMap, grid, inputs, input_box, inflate=None,
+                 faces: str = "closed"):  # fmt: skip
+        if faces not in ("closed", "upper"):
+            raise ValueError("faces must be 'closed' or 'upper'")
+        self.faces = faces
+        self.input_box = tuple(np.atleast_1d(np.asarray(a, float)) for a in input_box)
         self.model = model
         self.grid = grid
         if grid.ndim != model.n:
@@ -572,6 +611,12 @@ class SparsePair:
             "winning extra cell for the states below the grid, which only makes L_Sigma more "
             "optimistic (R-0077, under H7)"
         )
+        if kind == "upper" and self.faces == "upper":
+            note += (
+                "; an image on a shared face moves only to the cell owning that face (upper "
+                "faces, the cell rule of ddma.methods.lazy_monotone): it still lies below the "
+                "successor's upper corner, all the proof of Thm. 2 uses [elementary]"
+            )
         if self.inflate is not None:
             note += f"; built for the perturbed system Sigma_eps, eps = {self.inflate.tolist()}"
         g = Guarantee(
@@ -593,7 +638,18 @@ class SparsePair:
         Q, P, M, n = img.shape
         flat = img.reshape(-1, n)
         dead = np.any(part.above(flat), axis=1)
-        first, last = part.index_boxes(part.clip(flat))
+        # an undefined image (NaN) has no known successor: the pair is disabled (as
+        # lazy_monotone); an image infinite below G is clipped onto it first
+        y = part.clip(np.where(np.isnan(flat), 0.0, flat))
+        dead |= np.any(np.isnan(flat), axis=1) | ~np.all(np.isfinite(y), axis=1)
+        y = np.where(np.isfinite(y), y, 0.0)  # dead rows only; keeps the index search finite
+        if self.faces == "upper":  # the one cell owning the image (lazy_monotone's rule)
+            from .lazy_monotone import _upper_face_index
+
+            c = _upper_face_index(part.edges, part.signs, part.shape, np.clip(y, part.lo, part.hi))
+            first = last = np.array(np.unravel_index(c, part.shape)).T
+        else:
+            first, last = part.index_boxes(y)
         first = first.reshape(Q, P, M, n)
         last = last.reshape(Q, P, M, n)
         dead = dead.reshape(Q, P, M)
@@ -649,6 +705,93 @@ class SparsePair:
         a_up, r_up = self.upper().answers(safe_lo, safe_hi, backend=backend)
         a_lo, r_lo = self.lower().answers(safe_lo, safe_hi, backend=backend)
         return a_up | a_lo, r_up, r_lo
+
+    def lazy_answers(self, safe_lo, safe_hi, backend: str = "auto"):
+        """Yes from the lazy algorithm of Ivanova et al. 2022, no from the lower abstraction,
+        about the same system (f on :math:`\\downarrow G`), combined. Returns ``(answers,
+        lazy_result, lower_result)``: :class:`~ddma.core.Answers`, the
+        :class:`~ddma.methods.lazy_monotone.MonotoneSafetyResult` and the lower
+        abstraction's :class:`~ddma.core.SafetyResult`.
+
+        **Yes.** [ivanova2022lazy] (Algs. 1-2, Thms. 3-4, Sec. 7.3) computes the domain of the
+        maximal safety controller of the upper-sparse abstraction without building it: it
+        evaluates f only at the upper corners it needs (often a small share of the pairs).
+        With ddma's face rule that abstraction is this pair's upper abstraction with
+        ``faces="upper"`` (same transitions; checked in the tests), which Thm. 2 relates to
+        the system by :math:`\\{(x, q) : x \\preceq x^q_2\\}` on :math:`\\downarrow G`, the
+        cells on the lower faces of G extended below it. So, by Thm. 1 with
+        :math:`\\varepsilon = 0`, a winning cell is **yes** for f itself, from every state
+        below its upper corner, also below the grid: no projection and no lower closure
+        (R-0025) is needed, unlike :meth:`MonotoneSafetyResult.answers
+        <ddma.methods.lazy_monotone.MonotoneSafetyResult.answers>`, which answers about
+        :math:`p \\circ f` on the grid box. The yes piece is on :class:`OpenBelowGrid`: every
+        state that :meth:`OpenBelowGrid.index_of` puts in a cell (the grid's own face rule)
+        lies below that cell's upper corner, :math:`x \\preceq p(x) \\preceq x^q_2`.
+
+        **No.** The cells the lower abstraction loses (:meth:`SparseAbstraction.answers`, every
+        controller, R-0077).
+
+        Needs one disturbance interval and no ``inflate``. The bottom of the interval
+        (:attr:`MonotoneMap.best`, set by :meth:`MonotoneMap.from_intervals`) is not used by
+        the domain, but the lazy solver's box-abstraction record reads it, so it is required
+        to keep that record right. A cell that is both yes and
+        no raises :class:`~ddma.core.AnswerConflict`."""
+        from ..core.guarantees import SpecificationSatisfied
+        from .lazy_monotone import LazyMonotoneSafety, MonotoneCornerModel
+
+        if self.inflate is not None:
+            raise ValueError("lazy_answers is for the system itself (no inflate)")
+        m = self.model
+        if m.worst.shape[0] != 1:
+            raise ValueError("the lazy algorithm takes one disturbance interval")
+        p = m.worst.shape[1]
+        if p and m.best is None:
+            raise ValueError(
+                "the lazy yes side needs the bottom of the disturbance interval "
+                "(MonotoneMap.best; MonotoneMap.from_intervals sets it)"
+            )
+        corner = MonotoneCornerModel(
+            m.f, m.n, m.m, state_signs=m.state_signs, input_signs=m.input_signs,
+            w_lower=m.best[0] if p else None, w_upper=m.worst[0] if p else None,
+            origin=m.origin,
+        )  # fmt: skip
+        solver = LazyMonotoneSafety(corner, self.grid, self.inputs, safe_lo, safe_hi)
+        lazy = solver.solve()
+        lp = self if self.faces == "upper" else self._with_upper_faces()
+        part = OpenBelowGrid(self.grid, m.state_signs)
+        rel, g = lp._relation("upper", part)
+        kind = rel.kind_record
+        yes_g = Guarantee(
+            SpecificationSatisfied("safety"),
+            sources=tuple(kind.sources)
+            + (
+                Citation(
+                    "ivanova2022lazy",
+                    "Algs. 1-2, Thms. 3-4, Sec. 7.3 (domain of the maximal safety controller "
+                    "of the upper-sparse abstraction)",
+                ),
+            ),
+            depends_on=(g,),
+            note="cells in the domain the lazy algorithm computes on the upper-sparse "
+            "abstraction with upper faces; its controller refines to f on the lower closure "
+            "of the grid through the order relation (Thm. 1, eps = 0), from every state below "
+            "a winning cell's upper corner",
+            results=kind.results,
+        )
+        yes = AnswerPiece(part, lazy.domain, YES, yes_g, "lazy-monotone", "")
+        a_lo, r_lo = self.lower().answers(safe_lo, safe_hi, backend=backend)
+        answers = Answers("safety", (yes,) + tuple(a_lo.pieces))
+        answers.on(self.lower().partition)  # raises AnswerConflict for a cell yes and no
+        return answers, lazy, r_lo
+
+    def _with_upper_faces(self) -> "SparsePair":
+        return SparsePair(self.model, self.grid, self.inputs, self.input_box, faces="upper")
+
+    def grid_answers(self, answers) -> np.ndarray:
+        """Per bounded cell of the grid (C order): the answer of ``answers`` (from
+        :meth:`answers` or :meth:`lazy_answers`) on the closed cell (int8, yes 1, no -1,
+        undecided 0; :meth:`ddma.core.Answers.on` on the lower abstraction's cells)."""
+        return answers.on(self.lower().partition)[: self.grid.n_cells]
 
     def family(self) -> AbstractionFamily:
         """Both abstractions as an :class:`~ddma.core.AbstractionFamily` (upper first). Solve

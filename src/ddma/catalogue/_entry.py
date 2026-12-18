@@ -298,6 +298,18 @@ class Membership(Protocol):
 
 
 @runtime_checkable
+class Answering(Protocol):
+    """Answer capability (CR-8): ``answer_at(x)`` gives, per row of ``x``, 1 (yes: a
+    controller is proven to exist), -1 (no: proven that none exists, under the conditions of
+    the result's no guarantee) or 0 (undecided), as :meth:`ddma.core.Answers.at`. Only a
+    result that can prove a no needs it; the tasks read yes from :class:`Membership`."""
+
+    def answer_at(self, x):
+        """One answer (1, 0 or -1) per row of x."""
+        ...
+
+
+@runtime_checkable
 class StaticController(Protocol):
     """Controller capability, static full-state fast path: ``safe_input(x)`` gives one
     certified input at the state ``x`` (or None outside the set)."""

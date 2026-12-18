@@ -471,13 +471,13 @@ one (Saoud, Makdesi, Maghenem, Girard and Arcak 2026); see :doc:`../methods/saou
 .. autoclass:: ddma.methods.sparse_monotone.MonotoneMap
    :members: from_intervals, image
 .. autoclass:: ddma.methods.sparse_monotone.SparsePair
-   :members: upper, lower, answers, cell_answers, family
+   :members: upper, lower, answers, lazy_answers, grid_answers, cell_answers, family
 .. autoclass:: ddma.methods.sparse_monotone.SparseAbstraction
    :members: safe_mask, safety, answers, member
 .. autoclass:: ddma.methods.sparse_monotone.OpenBelowGrid
    :members: covers, clip, index_of, corner
 .. autoclass:: ddma.methods.sparse_monotone.GridAndBelow
-   :members: covers, index_of, corner
+   :members: covers, index_of, corner, parent_cells
 .. autofunction:: ddma.methods.sparse_monotone.sparse_pair
 .. autofunction:: ddma.methods.sparse_monotone.precision_from_cells
 
@@ -1302,6 +1302,7 @@ Capabilities of a result (optional protocols):
 .. autoclass:: ddma.catalogue.BoxBounds
 .. autoclass:: ddma.catalogue.Membership
 .. autoclass:: ddma.catalogue.StaticController
+.. autoclass:: ddma.catalogue.Answering
 .. autoclass:: ddma.catalogue.BatchController
 .. autoclass:: ddma.catalogue.MemoryController
 .. autoclass:: ddma.catalogue.AnyOf
@@ -1334,6 +1335,8 @@ the harness does not know.
 
 .. autoclass:: ddma.comparison.Results
    :members:
+
+.. autofunction:: ddma.comparison.answer_metrics
 
 .. autoclass:: ddma.comparison.Run
    :members: as_dict

@@ -12,3 +12,6 @@ Printed leader range d in [0, 15] (erratum 10): yes / undecided / no cells
   exact maximal safe set: 82.2 %
   20 x 14: 0 yes, 268 undecided, 12 no; lower domain 95.7 %, no but safe 0
   280 x 60: 0 yes, 14122 undecided, 2678 no; lower domain 84.1 %, no but safe 0
+Yes from the lazy algorithm (Ivanova et al. 2022), no from the lower abstraction
+  20 x 14: 229 yes, 49 undecided, 2 no; same as the sparse pair: True; f evaluated at 186 of 2800 upper corners; wrong answers (h <= 100 m) 0
+  280 x 60: 15749 yes, 314 undecided, 737 no; same as the sparse pair: True; f evaluated at 2907 of 168000 upper corners; wrong answers (h <= 100 m) 0

@@ -16,6 +16,7 @@ from ..catalogue import AnyOf, MemoryController
 from ..core import Box, is_discrete_time, is_static_map
 from ._core import (
     POINTWISE,
+    Answering,
     BoxBounds,
     Family,
     Membership,
@@ -200,6 +201,102 @@ for _m in (
     register_metric(replace(_m, **_TAGS.get(_m.name, {})))
 
 register_common_criterion(CommonRegionCriterion("mu_common", "mu"))
+
+
+# ----------------------------------------------------------------------------- answers (CR-8)
+
+#: Shown, not ranked (a proposal, review queue D31): a no is only as good as the claim it
+#: rests on, and ranking undecided would favour pairs over methods that only answer yes.
+_TAGS.update(
+    answer_yes_fraction=dict(family="outcome", kind="semantic", use_in_dominance=False),
+    answer_no_fraction=dict(family="outcome", kind="semantic", use_in_dominance=False),
+    answer_undecided_fraction=dict(family="outcome", kind="semantic", use_in_dominance=False),
+    answer_conflict_rate=dict(family="soundness", kind="semantic"),
+)
+for _m in (
+    Metric(
+        "answer_yes_fraction",
+        "fraction of the task's test points the result answers yes: the points in its set, "
+        "where a controller is certified under the result's guarantee (core requirement 9, "
+        "CR-8)",
+        "",
+        "higher",
+        True,
+    ),
+    Metric(
+        "answer_no_fraction",
+        "fraction of the task's test points the result answers no (proven that no "
+        "controller exists, under the conditions of its no guarantee; only results with "
+        "answer_at(x), such as a lower abstraction, answer no; 0 for the others)",
+        "",
+        "higher",
+        True,
+    ),
+    Metric(
+        "answer_undecided_fraction",
+        "fraction of the task's test points the result answers neither yes nor no",
+        "",
+        "lower",
+        True,
+    ),
+    Metric(
+        "answer_conflict_rate",
+        "fraction of the task's test points the result answers both yes (in its set) and no "
+        "(answer_at): one of its guarantees is wrong (0 for a sound result; only for results "
+        "with answer_at)",
+        "",
+        "lower",
+        True,
+    ),
+):
+    register_metric(replace(_m, **_TAGS[_m.name]))
+
+ANSWER_METRICS = (
+    "answer_yes_fraction",
+    "answer_no_fraction",
+    "answer_undecided_fraction",
+    "answer_conflict_rate",
+)
+
+
+def answer_metrics(result, pts, yes=None) -> dict:
+    """Yes / no / undecided over the test points ``pts`` (CR-8), and the per-point answers.
+
+    Yes is membership in the result's set (``yes``, or ``result.contains(pts)``); no comes
+    from ``result.answer_at(pts)`` (capability :class:`~ddma.catalogue.Answering`, -1 for
+    no), absent for results that only answer yes. Returns the metrics
+    ``answer_yes_fraction``, ``answer_no_fraction``, ``answer_undecided_fraction`` (with
+    ``answer_conflict_rate`` they sum to 1: a conflicting point is in none of the three),
+    ``answer_conflict_rate`` (points both yes and no; only with ``answer_at``) and,
+    under :data:`POINTWISE`, ``answer``: 1, 0 or -1 per point (NaN at a conflict), which
+    :meth:`ddma.comparison.Results.answer_conflicts` compares between methods. Fractions of
+    the same test points, so comparable across methods whatever their grids [elementary]."""
+    n = max(1, len(pts))
+    yes = np.asarray(result.contains(pts) if yes is None else yes, bool).reshape(-1)
+    out = {}
+    no = np.zeros(len(pts), bool)
+    if isinstance(result, Answering):
+        no = np.asarray(result.answer_at(pts)).reshape(-1) == -1
+        both = yes & no
+        out["answer_conflict_rate"] = float(both.sum() / n)
+    else:
+        both = np.zeros(len(pts), bool)
+    ans = np.where(yes, 1.0, np.where(no, -1.0, 0.0))
+    ans[both] = np.nan
+    out["answer_yes_fraction"] = float((yes & ~both).sum() / n)
+    out["answer_no_fraction"] = float((no & ~both).sum() / n)
+    out["answer_undecided_fraction"] = float((~yes & ~no).sum() / n)
+    out[POINTWISE] = {"answer": ans}
+    return out
+
+
+def _merge_pointwise(out: dict, extra: dict) -> dict:
+    pw = dict(out.pop(POINTWISE, None) or {})
+    pw.update(extra.pop(POINTWISE, None) or {})
+    out.update(extra)
+    if pw:
+        out[POINTWISE] = pw
+    return out
 
 
 # ----------------------------------------------------------------------------- disturbances
@@ -657,6 +754,7 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     pts = R.sample(rng, ctx.budget.n_test)
     inside = np.asarray(res.contains(pts), bool)
     out = {"safe_set_fraction": float(inside.mean())}
+    _merge_pointwise(out, answer_metrics(res, pts, inside))
     cand = pts[inside][:n_check]
     if len(cand) == 0:
         return out
@@ -738,7 +836,7 @@ _INV_RATES = (
 
 
 def _invariant_refuted(m):
-    bad = [f"{k} = {m[k]:.3g}" for k in _INV_RATES if m.get(k, 0) > 0]
+    bad = [f"{k} = {m[k]:.3g}" for k in (*_INV_RATES, "answer_conflict_rate") if m.get(k, 0) > 0]
     if m.get("disturbance_margin", np.inf) <= 1:
         bad.append(f"disturbance_margin = {m['disturbance_margin']:.3g}")
     return ", ".join(bad) or None
@@ -749,7 +847,7 @@ register_task(
         "invariant_set",
         "a certified controlled invariant subset of the safe set of a safety specification",
         evaluate_invariant_set,
-        ("safe_set_fraction", *_INV_RATES, "disturbance_margin"),
+        ("safe_set_fraction", *_INV_RATES, "disturbance_margin", *ANSWER_METRICS),
         applies=_invariant_applies,
         capabilities=(Membership, StaticController),
         vacuous=_invariant_vacuous,
@@ -1035,13 +1133,19 @@ def evaluate_reach_avoid(
     free = np.ones(len(pts), bool) if avoid is None else ~np.asarray(avoid.contains(pts), bool)
     inside = np.asarray(res.contains(pts), bool) & free
     out = {"winning_fraction": float(inside.sum() / max(1, free.sum()))}
+    # answers over the free test points; per point NaN in the avoid set
+    ans = answer_metrics(res, pts[free], inside[free])
+    per_answer = np.full(len(pts), np.nan)
+    per_answer[free] = ans[POINTWISE]["answer"]
+    ans[POINTWISE] = {"answer": per_answer}
+    _merge_pointwise(out, ans)
     unit = time_unit(benchmark)
     bound_pts = proven_steps(res, pts)
     # no finite bound at any test point of the set (a rank or a cost, not a step count, or
     # a set the test points miss): no per-point values
     if bound_pts is not None and np.any(np.isfinite(bound_pts) & inside):
         per_point = np.where(inside & np.isfinite(bound_pts), bound_pts * unit, np.nan)
-        out[POINTWISE] = {"time_to_target_bound": per_point}
+        _merge_pointwise(out, {POINTWISE: {"time_to_target_bound": per_point}})
     starts = pts[inside][:n_check]
     X0 = benchmark.sets.get("X0")
     if "X0_source" in benchmark.setup and hasattr(X0, "points"):
@@ -1089,6 +1193,7 @@ def _reach_refuted(m):
             "reach_violation_rate",
             "reach_violation_rate_vertices",
             "time_bound_violation_rate",
+            "answer_conflict_rate",
         )
         if m.get(k, 0) > 0
     ]
@@ -1109,6 +1214,7 @@ register_task(
             "steps_to_target",
             "time_to_target",
             "time_bound_violation_rate",
+            *ANSWER_METRICS,
         ),
         applies=_reach_applies,
         capabilities=(Membership, AnyOf(StaticController, MemoryController)),
