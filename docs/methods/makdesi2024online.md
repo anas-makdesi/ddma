@@ -1,0 +1,187 @@
+# Compatible models for safe learning-based MPC, learnt online (Makdesi, Girard and Fribourg 2023, 2024)
+
+**Sources:** `makdesi2023safe` (EJC 2023: Def. 2 safety controller, Def. 3 compatible
+estimate, Thm. 1 and its proof, Prop. 4 continuity) and `makdesi2024online` (ADHS 2024, read in
+full on 2026-12-18: Defs. 1-5, Props. 1-6, Thm. 1, Alg. 1, eqs. (7)-(16), Sec. 5).
+Multi-affine functions: `belta2006controlling` (Prop. 1, Lemma 2), as restated in ADHS
+Prop. 4 and Lemma 1 (the original paper was not read; the two facts ddma uses are proved
+below as [elementary]).
+**Code:** {mod}`ddma.methods.compatible_mpc`
+({func}`~ddma.methods.compatible_mpc.multiaffine_weights`,
+{class}`~ddma.methods.compatible_mpc.CompatibleEstimate`,
+{class}`~ddma.methods.compatible_mpc.CompatibleModel`,
+{class}`~ddma.methods.compatible_mpc.IncrementSafety`,
+{class}`~ddma.methods.compatible_mpc.CompatibleMPC`); the over-approximation is
+{class}`ddma.BoundedDerivativeModel` (method `"growth"`); reproduction
+`reproductions/adhs2024_online_mpc.py`; tests `tests/test_compatible_mpc.py`.
+
+## Problem
+
+A discrete-time system $x^+ = g(x, u) + f(x, u) + w$, $w \in W = [\underline w, \overline w]$,
+with $g$ known and $f$ unknown with bounded partial derivatives
+$\partial f_i / \partial z_j \in [\underline J_{ij}, \overline J_{ij}]$, $z = (x, u)$, and
+transitions $(x_k, u_k, x_k^+)$ (independent draws or a recorded run, ADHS Sec. 2). Keep the
+state in a safe set $X_s$ for ever while minimising a receding-horizon cost, and keep
+learning from the data the closed loop produces.
+
+## Two models
+
+1. **Over-approximation** $F \supseteq f + W$ (ADHS Def. 1), piecewise interval-valued on a
+   rectangular partition of $z$. ADHS eqs. (7)-(8) intersect, per cell, the growth cones of
+   the data points evaluated at the cell's vertices; eqs. (9)-(10) do it on a window of
+   cells around each new point (online). ddma's `BoundedDerivativeModel(method="growth",
+   local="slab")` gives bounds at least as tight as eqs. (7)-(8) (thesis eqs. (3.10)-(3.11)
+   and (3.20)-(3.27); see {doc}`makdesi2023bounded`), and `update_local` is the windowed
+   update (thesis Sec. 3.2, Prop. 13). The finite-state model of ADHS eq. (11) is
+   alternatingly simulated by the system (ADHS Prop. 3, from TAC 2024 Thm. 3), so a safety
+   controller $C_F$ of it (Def. 2: domain in $X_s$, $F(x, u) \subseteq \operatorname{dom} C_F$
+   for every allowed $u$) refines to the system.
+2. **Compatible estimate** $\hat f$ with $\hat f(z) + W \subseteq F(z)$ for all $z$ (Def. 3),
+   piecewise multi-affine: on each cell the multi-affine function with given values at
+   the cell's vertices (ADHS Def. 5, eq. (14)); continuous on the whole grid (EJC Prop. 4,
+   ADHS Prop. 5).
+
+## Theorem 1 (EJC Thm. 1, restated as ADHS Thm. 1)
+
+From $x(0) \in \operatorname{dom} C_F$, apply $u(t) = u(0|t)$, the first input of any
+feasible solution of
+
+$$
+\min_{u(0|t), \dots, u(N-1|t)} \sum_{i=0}^{N-1} J_i(x(i|t), u(i|t)) + J_N(x(N|t))
+\quad\text{s.t.}\quad x(i+1|t) = \hat f(x(i|t), u(i|t)),\; x(i|t) \in X_s,\;
+u(0|t) \in C_F(x(t)),\; x(0|t) = x(t).
+$$
+
+Then $x(t) \in X_s$ for all $t$ and the problem stays feasible. The proof (EJC p. 3)
+builds a feasible solution with $u(i|t) \in C_F(x(i|t))$ (the predicted state stays in
+$\operatorname{dom} C_F$ because $\hat f(x, u) \in F(x, u)$), and safety uses only
+$u(0|t) \in C_F(x(t))$. So any feasible solution keeps the guarantee, not only the
+optimal one: ddma's sampling solver relies on this.
+
+## The online estimate (ADHS Sec. 4.2)
+
+For a data point $(z_k, y_k)$ in cell $r_k$ and each cell $r'$ of the window
+$R_w(r_k)$, eq. (15) asks $y_k = \hat f_{r'}(z_k) + e$, with $\hat f_{r'}$ the multi-affine
+function of cell $r'$ evaluated at $z_k$ (outside $r'$ when $r' \ne r_k$; Belta-Habets
+Prop. 1 extends to any $z$, as ADHS notes after Prop. 4). With the vertex values of the
+window in $\Psi$, one gradient step on
+$S(\Psi) = (\chi - A\Psi)^\top H (\chi - A\Psi)$, step $\eta(k) = \text{step}/k$, then the
+projection (16) of each vertex value onto the compatible interval.
+
+**Compatibility (ADHS Prop. 6) [elementary].** Let $I_v = \bigcap_{r \ni v}
+[\underline F(r) - \underline w, \overline F(r) - \overline w]$ over the cells $r$ that have
+$v$ as a vertex. If every vertex value lies in $I_v$, then on a closed cell $r$ the
+estimate is $\sum_v \beta_v(z) \hat y_v$ with $\beta_v \ge 0$, $\sum_v \beta_v = 1$
+(product form of eq. (14) with $t_i \in [0, 1]$), a convex combination of numbers in
+$[\underline F(r) - \underline w, \overline F(r) - \overline w]$, so
+$\hat f(z) + W \subseteq F(r)$. $I_v$ is never empty for a sound model: Def. 1 gives $f(z) + W \subseteq F(r)$ on the
+half-open cell $Z_r$; $f$ is continuous (bounded derivatives) and $F(r)$ is a closed
+interval, so it extends to the closed cell, and $f(v) \in I_v$. ddma raises an error if it is
+empty (data inconsistent with the assumed bounds). The same convex-combination argument is
+ADHS Lemma 1 for the case used here.
+
+## ddma's implementation
+
+- **Projection (16).** The vertex interval $I_v$ is the one EJC defines just before its
+  Prop. 5 (max over the cells sharing the vertex of the lower bound minus $\underline w$,
+  min of the upper bound minus $\overline w$). ADHS eq. (16) writes it as
+  $F_w(r) \ominus D$ "for $r \in R_{v_i}$", which alone is ambiguous; ddma follows EJC.
+- **Choices the source leaves open** (ddma's, flagged here): a vertex gets the midpoint of
+  $I_v$ the first time $I_v$ is bounded; vertices with an unbounded $I_v$ have no value and
+  the estimate is undefined (NaN) on their cells, so the MPC treats such predictions as
+  infeasible; Gaussian weights $h_{r'} = \exp(-|r' - r_k|^2 / (2\sigma^2))$ in cell units,
+  $\sigma$ = 2.5 cells in the reproduction (default half the window); $k$ counts every point
+  the estimate has learnt, offline and online.
+- **Safety controller.** {class}`~ddma.methods.compatible_mpc.IncrementSafety` computes
+  the maximal controlled invariant subset of the safe cells of the abstraction of ADHS
+  eq. (11) (closed cells, as {class}`ddma.SymbolicAbstraction`; pairs whose box leaves $X$
+  on a non-periodic axis disabled; the angle periodic as in Reissig et al. 2017,
+  Thm. VIII.7) for systems $x^+ \in x + F(x_D, u)$ whose increment does not depend on the
+  "free" state axes (the position of a vehicle). It needs no stored transitions: a pair
+  is good when a box sum of the cells outside the current set over its successor box is
+  zero. The tests check it against {func}`ddma.safety` on a {class}`ddma.SymbolicAbstraction`
+  (same domain, same allowed inputs) and against a brute-force fixed point with a periodic
+  axis. The controller returns, at a domain cell, every input whose successors lie in the
+  domain (the largest controller with that domain; Alg. 1's controller is a subset of it,
+  and Def. 2 holds for both).
+- **Alg. 1 (online growth).** {meth}`~ddma.methods.compatible_mpc.IncrementSafety.grow`
+  adds, for the dependent cells and inputs in the model's changed window, every safe cell
+  (the printed Alg. 1 does not ask for $q \in X_s$; Def. 2 needs it)
+  outside the domain with an input whose successors lie in the domain; passes repeat while
+  cells are added (the source makes one pass; more passes only add cells with a witness, so
+  the domain stays controlled invariant). Old cells keep their inputs because the model only
+  tightens (the over-approximation of the data union is the intersection, TAC 2024 Prop. 3;
+  see the {doc}`growing data guide </guides/growing-data>`).
+- **MPC solver.** The sources name none. {class}`~ddma.methods.compatible_mpc.CompatibleMPC`
+  draws sequences whose first input lies in a uniformly chosen allowed input cell, refines
+  them by two cross-entropy rounds, and always also evaluates the feasible fallback of the
+  proof of Thm. 1 (an allowed input at every predicted state). The best feasible sequence
+  wins; by Thm. 1 any of them is safe. The result is not the optimum of the MPC problem.
+
+## Guarantee
+
+Online, the induction of Thm. 1 still holds: the domain of $C_F$ only grows, every old
+input keeps its successors in it, and increment boxes not yet refreshed are older, looser
+bounds, so still sound [elementary].
+
+Sound under the assumptions of ADHS Sec. 2 (the derivative bounds and $W$ are known and
+true; data are true transitions): the closed loop stays in $\operatorname{dom} C_F
+\subseteq X_s$ for ever (Thm. 1 with ADHS Prop. 3). With estimated bounds (TAC 2024
+Prop. 9) the guarantee holds with the stated confidence only for independent draws; the
+online data of the closed loop are not independent, see the
+{doc}`growing data guide </guides/growing-data>`. At sampling instants only (the case study's
+system is one Euler step, no claim about the continuous model).
+
+## Complexity
+
+Model update per point: $O((2w+1)^n)$ cells per output (window $w$), plus $O((2w+2)^n 2^n)$
+for the estimate's gradient step. Safety controller: memory $O(|Q| + |Q_D| |P|)$ (cells,
+plus one successor offset box per dependent cell and input); each round of the fixed point
+costs $O(2^n)$ table reads per examined pair, and each state's pointer only moves forward,
+so the work is $O(|Q| |P| + \text{rounds} \cdot |Q| \cdot b)$ pair checks ($b$ = 64, the
+batch of inputs examined at once).
+
+## Case study (ADHS Sec. 5)
+
+Unicycle (17), Euler $dT = 0.2$ s, $L = 0.1$ m, 40 cells for $\theta$, $v$, $\delta$, 50 x 50
+workspace cells, $10^4$ offline transitions with $v \le 1$, window 11 x 11, ten laps of the
+four regions. Read off Fig. 4 (only drawn there; the figure's walls sit one cell outside
+$[0, 5]^2$, an offset of 0.1 m removed here): red $[0,1] \times [1,2]$, yellow $[4,5] \times
+[3,4]$, green $[0,1] \times [3,4]$, blue $[4,5] \times [1,2]$, obstacles $[0,1.5] \times [2,3]$
+and $[3.5,5] \times [2,3]$. Not printed, chosen here: the true global derivative bounds
+($|\partial/\partial\theta| \le 2$, $|\partial/\partial v| \le 1$ for $\dot x, \dot y$;
+$\partial \dot\theta/\partial v \in [-10, 10]$, $\partial \dot\theta/\partial\delta \in [0,
+40]$), uniform data and disturbances, horizon $N = 5$, start at the centre of red heading
+east, the offline model from all data at once (ADHS Prop. 1), online updates windowed.
+
+| | ADHS 2024 | ddma (`reproductions/adhs2024_online_mpc.py`) |
+|---|---|---|
+| over-approximation from $v \le 1$ data, bounded but wider for $v > 1$ (Fig. 2) | figure | bounded on every cell; mean width for $v > 1$: 1.58, 1.58 m/s ($\dot x$, $\dot y$), 11.5 rad/s ($\dot\theta$) offline |
+| safety controller (424 s) | 424 s | 10 s; 76,535 of 88,000 safe cells invariant |
+| model update per component | 1.7 ms | 0.9 ms |
+| estimate update per component | 80 ms | 0.5 ms |
+| Fig. 3: estimate learns $\dot\theta$ at higher speed | figure | RMS error for $v > 1$ against the true field: 0.42, 0.43, 3.08 before the run, 0.16, 0.20, 0.88 after ($\dot x$, $\dot y$ in m/s, $\dot\theta$ in rad/s); unchanged for $v \le 1$; mean width of the over-approximation for $v > 1$: 1.58, 1.58, 11.5 before, 0.71, 0.71, 2.75 after |
+| Fig. 4: ten visits of the four regions, safe | figure | 40 visits in 518 steps, 0 unsafe states; mean speed 1.67 m/s in lap 1, 1.85 m/s in lap 10; invariant set grows from 76,535 to 77,325 cells (Alg. 1) |
+
+Figure (Figs. 2-4 analogues: offline over-approximation of $\dot x$, $\dot y$, $\dot\theta$; the
+$\dot\theta$ estimate before and after the online data; the trajectory):
+`reproductions/results/adhs2024_online_mpc.png`.
+
+## Known issues
+
+- ADHS eq. (10) prints "max max" where eq. (8) has "max min" (paper erratum 20, also thesis
+  (3.29)); ddma follows eq. (8).
+- ADHS eq. (16): the set onto which a vertex is projected is ambiguous (above).
+- ADHS Thm. 1 sums $J_i$ from $i = 0$ while its statement gives stage costs for
+  $k \in \{1, \dots, N-1\}$; the case-study cost sums from $i = 1$ to $N$ with $1/v(i|t)$,
+  where $u(N|t)$ is not a decision variable. ddma's cost: $\sum_{i=1}^{N} \|x(i|t) - x_f\| +
+  1/v(i-1|t)$.
+- With the source's $\eta(k) = 10^{-3}/k$ the gradient steps hardly move the estimate:
+  summed over $10^4$ offline points the steps total about $10^{-3} \ln 10^4 \approx 0.009$, and
+  after the offline stage the estimate differs from the midpoint of $I_v$ by a median of
+  $5 \cdot 10^{-6}$ to $3 \cdot 10^{-5}$ (largest 0.004) against median interval widths of
+  0.09 to 0.17 (independent review, 2026-12-18). So in this reproduction both the offline
+  estimate (Fig. 3a) and its online improvement (Fig. 3b) are, in practice, the midpoint of
+  the tightening over-approximation; the reported RMS errors are those of that midpoint.
+  The source's own initialisation is not printed: if it started elsewhere, its Fig. 3 came
+  from the gradient steps (open question for the author).

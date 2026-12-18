@@ -1,0 +1,29 @@
+time_overapproximation_s: <t>
+time_estimate_offline_s: <t>
+time_estimate_per_point_component_ms: <t>
+time_safety_s: <t>
+n_safe_cells: 88000
+n_invariant_cells_offline: 76535
+compatible_offline: True
+bounded_share_v_above_1_offline: [1, 1, 1]
+overapprox_width_v_above_1_offline: [1.575, 1.578, 11.45]
+estimate_rmse_offline: {v_above_1: [0.4236, 0.4309, 3.084], v_below_1: [0.009834, 0.01103, 0.04433]}
+n_steps: 46
+n_unsafe_states: 0
+cells_added_online: 423
+time_mpc_ms: <t>
+time_model_update_per_component_ms: <t>
+time_estimate_update_per_component_ms: <t>
+time_grow_ms: <t>
+visits: 4
+laps: 1
+bounded_share_v_above_1_online: [1, 1, 1]
+overapprox_width_v_above_1_online: [0.9425, 1.039, 5.308]
+estimate_rmse_online: {v_above_1: [0.2379, 0.3734, 2.274], v_below_1: [0.009834, 0.01103, 0.04433]}
+mean_speed_per_lap: [1.672]
+max_speed_applied: 2
+max_allowed_speed_offline: 2
+max_allowed_speed_online: 2
+n_invariant_cells_online: 76958
+compatible_online: True
+controller_invariant_online: True
