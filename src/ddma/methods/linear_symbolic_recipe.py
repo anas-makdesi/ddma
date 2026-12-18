@@ -272,3 +272,152 @@ def _linear_symbolic_reach(view, ctx):
         return model.as_abstraction(concrete_of(view))
 
     return Outcome(_summary(tr.guarantee), tr, metrics, "winning lattice points", notes, record=rec)
+
+
+# ----------------------------------------------------------- continuous time (the source's)
+
+
+def _continuous_linear(b):
+    """The entry's continuous-time :class:`~ddma.core.LinearSystem` before the harness
+    sampled it, or ``None``."""
+    from ..benchmarks import get
+    from ..core.timedomain import is_continuous_time
+
+    if "sampled" not in b.tags:
+        return None
+    try:
+        sysm = get(b.id).system
+    except Exception:
+        return None
+    return sysm if isinstance(sysm, LinearSystem) and is_continuous_time(sysm) else None
+
+
+def _ct_contraction(sysm, tau):
+    """||e^(A tau)||_inf, the source's contraction factor (scale s = 1)."""
+    from scipy.linalg import expm
+
+    return float(np.abs(expm(np.asarray(sysm.A, float) * float(tau))).sum(axis=1).max())
+
+
+def _applies_ct(b):
+    sysm = _continuous_linear(b)
+    if sysm is None:
+        return "needs a sampled continuous-time linear entry (A, B, E; the source's setting)"
+    why = _needs("safety", "bounded")(b)
+    if why:
+        return why
+    tau = getattr(b.time, "period", None)
+    if tau is None:
+        return "needs the sampling period"
+    n = sysm.A.shape[0]
+    if n > MAX_N_X:
+        return f"lattice too large above {MAX_N_X} state dimensions"
+    if not isinstance(b.sets.get("U"), Box):
+        return "needs a box input set U"
+    if sysm.E is not None and np.any(sysm.E) and _support(sysm) is None:
+        return "needs the disturbance as a box"
+    try:
+        import scipy  # noqa: F401
+    except ImportError:
+        return "needs SciPy (pip install ddma[lp])"
+    cf = _ct_contraction(sysm, tau)
+    if cf >= 1:
+        return (
+            f"||e^(A tau)||_inf = {cf:.3g} >= 1: the source's (5.5) needs a contracting "
+            "one-period map in the infinity norm"
+        )
+    return None
+
+
+@register(
+    "ddma.linear_symbolic.safety.continuous",
+    scope=Scope(time=("sampled",)),
+    task="invariant_set",
+    applies=_applies_ct,
+    sources=[
+        Citation("pola2009symbolic", "Def. 5.1, Thm. 5.2"),
+        Citation("tabuada2009verification", "Thm. 6.6"),
+    ],
+    parameters={
+        "model": "the entry's continuous-time A, B, E and disturbance box, sampled with the "
+        "entry's period tau (M = e^(A tau), control labels from the input held over the "
+        "period, disturbance labels from an outer box of the set it reaches)",
+        "norm": "the source's infinity norm (scale s = 1); applies when ||e^(A tau)||_inf < 1",
+        "lattice": "state spacing eta_x with about (options['lattice_points'], default "
+        "4 x budget cells, capped at 200000^(1/n))^n lattice points in X; control and "
+        "disturbance label spacings eta_x / 2",
+        "precision": "smallest eps with c eps + (eta_x + eta_u + eta_w) / 2 < eps ((5.5))",
+        "time": "continuous time sampled with the entry's period (the source's setting)",
+    },
+    description="symbolic model of a stable linear system with control and disturbance "
+    "labels in the source's continuous-time setting (Pola-Tabuada 2009 Def. 5.1, Thm. 5.2: "
+    "infinity norm, matrix exponential), maximal safety controller refined through the "
+    "relation",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "labels",
+                "O(|A_lab|) LPs with 2 n_x rows and m variables",
+                None,
+                "derived: one LP per candidate control label",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| |A_lab|): one successor box per lattice point and control label",
+                None,
+                "derived: the disturbance labels fold into one box (eta_w <= eta_x)",
+            ),
+            ComplexityStep(
+                "synthesis",
+                "O(|L| |A_lab| 2^n T)",
+                None,
+                "derived: greatest fixed point, box counts by prefix sums, T rounds",
+            ),
+        )
+    ),
+)
+def _linear_symbolic_safety_ct(view, ctx):
+    from .linear_symbolic import build_linear_symbolic_model, linear_safety_controller
+
+    sysm = _continuous_linear(view)
+    tau = float(view.time.period)
+    n = sysm.A.shape[0]
+    X, U = view.sets["X"], view.sets["U"]
+    S = view.spec.sets["safe"]
+    E = sysm.E if sysm.E is not None else np.zeros((n, 1))
+    W = _support(sysm) or Box(np.zeros(E.shape[1]), np.zeros(E.shape[1]))
+    pts = float(ctx.budget.options.get("lattice_points", 4 * int(ctx.budget.cells)))
+    pts = min(pts, MAX_STATES ** (1 / n))
+    widths = np.asarray(X.hi, float) - np.asarray(X.lo, float)
+    eta_x = float(np.prod(widths) ** (1 / n) / pts)
+    model = build_linear_symbolic_model(
+        sysm.A, sysm.B, E, U, W, X, eta_x=eta_x, eta_u=eta_x / 2, tau=tau,
+        c=getattr(sysm, "c", None),
+    )  # fmt: skip
+    ctrl = linear_safety_controller(model, S)
+    metrics = {
+        "n_samples": model.n_states * model.n_controls,
+        "representation_size": ctrl.n_winning,
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": model.n_controls,
+        "n_transitions": int(
+            np.sum(np.prod(model.succ_hi - model.succ_lo + 1, axis=-1).sum(-1)[model.enabled])
+        ),
+        "precision_eps": model.eps,
+        "contraction_factor": model.contraction,
+    }
+    notes = (
+        f"||e^(A tau)||_inf = {model.contraction:.4g} (tau = {tau:g}); eps = {model.eps:.4g}; "
+        f"{model.n_controls} control and {model.n_disturbances} disturbance labels; relation "
+        f"{'published' if model.is_published() else 'new_unproven'}, the safety controller "
+        "rests on ddma's [elementary] refinement step (R-0043): the certified set is the "
+        "union of the infinity-norm balls of radius eps around winning lattice points",
+    )
+
+    def rec():
+        return model.as_abstraction(concrete_of(view))
+
+    return Outcome(
+        _summary(ctrl.guarantee), ctrl, metrics, "winning lattice points", notes, record=rec
+    )

@@ -70,6 +70,10 @@ def _register_samplers():
 
     register_sampler("consensus_network_zamani", sample_exact, scheme="exact")
 
+    from ..benchmarks import dc_motor
+
+    register_sampler("dc_motor_pola", dc_motor.sample_exact, scheme="exact")
+
 
 def vehicle_maze_course_xy():
     """The position box of the small vehicle course (``vehicle_maze.COURSE_X``)."""

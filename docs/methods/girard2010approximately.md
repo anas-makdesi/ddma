@@ -22,7 +22,7 @@ switching between modes.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.switched_symbolic.reach`, `ddma.switched_symbolic.safety`); a continuous-time entry with the exact flow is planned (batch H3).
+- Comparison: registered (`ddma.switched_symbolic.reach`, `ddma.switched_symbolic.safety`, `ddma.switched_symbolic.safety.continuous`).
 
 ## Problem
 
@@ -138,6 +138,19 @@ factor 0.993 per period); `ddma.jacobian_image.safety` (Anas Makdesi's bounded-d
 abstraction with the map known) certifies 32.1 % with 200 cells per axis (40000 cells),
 against 33.9 % here with about $10^6$ lattice points.
 
+**Continuous time with the exact flow (the source's setting; batch H3, 2026-12-18).**
+`ddma.switched_symbolic.safety.continuous` reads $(A_p, b_p)$ of each mode from the entry's
+continuous-time vector field before the harness samples it
+({func}`~ddma.methods.switched_symbolic.affine_modes` now reads vector fields too), finds a
+common metric by SDP for the continuous-time decay rate, and builds the lattice with the
+exact affine flow ({func}`~ddma.methods.switched_symbolic.affine_flow`, declared exact as in
+the reproduction). Relation and safety controller are then `published` (Thm. 4.1;
+`girard2012controller` Thm. 3.6). On `dcdc_boost`: decay rate 0.014215 (factor 0.99292 per
+period), $\varepsilon = 0.02$, about $1.06 \times 10^6$ lattice points, **33.9 %** of the
+safe set (the discrete-time analogue: 33.9 %, `new_unproven`), no violations. The harness
+checks the closed loop on its own sampled entry (Runge-Kutta, 10 steps per period), not on
+the exact flow the model uses.
+
 The entry becomes a switched system by `SwitchedSystem.from_inputs`: mode $m$ is the entry
 with its $m$-th input value held. The library functions `mode_flows` and `affine_modes` take
 any `SwitchedSystem` whose controller chooses the mode, and `as_abstraction` takes one as the
@@ -186,7 +199,7 @@ The figures' controller maps are not compared cell by cell (only shown as pictur
   metrics.
 - The source's conclusion: the dwell time as part of the specification instead of the model
   state (smaller models), and controllers with simpler switching regions.
-- A continuous-time harness entry with the exact flow (published status); MATLAB parity.
+- MATLAB parity.
 - Benchmarks: SCOTS and Dionysos use the boost converter with the safe set
   $[1.15, 1.55] \times [5.45, 5.85]$ (`dcdc_boost` notes).
 

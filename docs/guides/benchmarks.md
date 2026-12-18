@@ -62,6 +62,7 @@ core struct.
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
+| `dc_motor_pola` | C3 | DC motor (current, speed), linear, continuous time, sampled exactly at $\tau = 5$ | load torque $v \in [-0.02, 0.02]$ | safety in $[0, 0.6] \times [0.05, 0.6]$ (ddma's variant: the source's one-period target $x_2(5) \ge 0.1$ has no solution) | Pola, Tabuada 2009, Sec. 6, eq. (6.1) |
 | `vehicle_patrol_reissig` | C2 | vehicle (bicycle model) in a maze of 15 box obstacles, continuous time ($\tau = 0.3$), $x_3$ periodic, $X = \mathbb{R}^3$ | none | patrol two regions avoiding the obstacles (LTL) | Reissig, Weber, Rungger 2017, Sec. IX-A, eq. (28); `reproductions/tac2017_reissig.py` |
 | `vehicle_reach_ajeleye` | C2 | the same vehicle and maze, $\tau = 0.25$ | $w \in [-\bar\lambda, \bar\lambda]$, $\bar\lambda = (0.15, 0.15, 0.015)$ | reach-avoid | Ajeleye, Lavaei, Zamani 2023, Sec. IV, eq. (17) |
 | `vehicle_reach_kazemi` | C2 | the same vehicle and maze ($\tau = 0.3$ assumed) | $w_1 \in [-0.01, 0.01]$ on $\dot x_1$ | reach-avoid | Kazemi et al. 2024, Sec. VI-B, eq. (20) |

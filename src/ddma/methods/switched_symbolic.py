@@ -780,22 +780,28 @@ def mode_flows(system, tau: float | None = None) -> list:
 
 
 def affine_modes(system, domain: Box, *, n_check: int = 8, seed: int = 0, rtol: float = 1e-9):
-    """Per mode of the discrete-time core switched system ``system``: the matrix and offset
-    :math:`(\\Phi_m, o_m)` of its step map, read from :math:`n + 1` evaluations at the
-    centre of ``domain`` and its half-widths and checked on ``n_check`` seeded random
-    points of ``domain`` (ValueError when a mode is not affine there, to relative
-    tolerance ``rtol``). Modes that are :class:`~ddma.core.LinearSystem` records could be
-    read directly; evaluating keeps the rule the same for every point system."""
+    """Per mode of the core switched system ``system``: the matrix and offset
+    :math:`(\\Phi_m, o_m)` of its step map (discrete time), or :math:`(A_m, b_m)` of its
+    vector field :math:`\\dot x = A_m x + b_m` (continuous time, with the disturbance at
+    zero), read from :math:`n + 1` evaluations at the centre of ``domain`` and its
+    half-widths and checked on ``n_check`` seeded random points of ``domain`` (ValueError
+    when a mode is not affine there, to relative tolerance ``rtol``). Modes that are
+    :class:`~ddma.core.LinearSystem` records could be read directly; evaluating keeps the
+    rule the same for every point system. In continuous time the pairs are what
+    :func:`switched_certificate` (``time="continuous"``) and :func:`affine_flow` take."""
     S = _as_switched(system)
-    if not S._discrete:
-        raise ValueError("affine_modes reads step maps: give a discrete-time switched system")
+    if S._discrete:
+        maps = mode_flows(S)
+    else:
+        maps = [(lambda P, s=s: np.asarray(s.rhs(np.atleast_2d(P), None), float))
+                for s in S.systems]  # fmt: skip
     lo, hi = np.asarray(domain.lo, float), np.asarray(domain.hi, float)
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(hi > lo)):
         raise ValueError("affine_modes needs a bounded domain box with positive widths")
     c, w = (lo + hi) / 2, (hi - lo) / 2
     test = np.random.default_rng(seed).uniform(lo, hi, (n_check, len(c)))
     out = []
-    for m, F in enumerate(mode_flows(S)):
+    for m, F in enumerate(maps):
         Y = F(np.vstack([c, c + np.diag(w)]))
         Phi = ((Y[1:] - Y[0]) / w[:, None]).T
         off = Y[0] - Phi @ c

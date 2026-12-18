@@ -19,7 +19,7 @@ wave 3 (simulation functions and approximate bisimulation). It follows
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.linear_symbolic.reach`, `ddma.linear_symbolic.safety`); continuous-time entries are planned (batch H3).
+- Comparison: registered (`ddma.linear_symbolic.reach`, `ddma.linear_symbolic.safety`, `ddma.linear_symbolic.safety.continuous`).
 
 ## Problem
 
@@ -133,6 +133,33 @@ with no violations and a disturbance margin of 2, against 87.2 % (margin 3) for
 The disturbance costs it only quantisation ($\eta_w$), where the method of #19 pays
 $d / (\underline\alpha(1 - c))$ in precision.
 
+**Continuous time (the source's setting; batch H3, 2026-12-18).**
+`ddma.linear_symbolic.safety.continuous` reads the entry's continuous-time $A$, $B$, $E$
+before the harness samples it and builds the model of Def. 5.1 with $M = e^{A\tau}$, the
+plain infinity norm ($s = 1$) and control labels from the input held over the period, so
+the relation's status is `published` (Thm. 5.2); the safety controller still rests on
+ddma's [elementary] refinement step, so the run is `new_unproven`. It applies when
+$\|e^{A\tau}\|_\infty < 1$. Its entry is the source's own DC motor (Sec. 6, eq. (6.1)),
+new entry `dc_motor_pola`: $\tau = 5$, $X = [0, 0.6]^2$, $U = [0.3, 0.7]$, load torque in
+$[-0.02, 0.02]$, sampled exactly (zero-order hold, matrix exponential). The source's problem
+(6.2), $x_2(5) \ge 0.1$ after one period, has no solution (reproduction item 4), so the
+entry asks to keep $x \in [0, 0.6] \times [0.05, 0.6]$ at every sampling instant
+(threshold and horizon are ddma's choices). Quick budget:
+
+| method | certified share of the safe set | status |
+|---|---|---|
+| `ddma.linear_symbolic.safety.continuous` ($\|e^{5A}\|_\infty = 0.132$, $\varepsilon = 0.0086$) | 96.6 % | relation published |
+| `ddma.linear_symbolic.safety` (sampled, Perron scale $(0.006, 1)$) | 0 % | new_unproven |
+| `ddma.multilayer.lazy_safety` (Hsu et al., 3 layers) | 100 % | published |
+| `ddma.jacobian_image.safety`, `ddma.symbolic.bounded_derivatives` (Anas Makdesi's bounded-derivative abstractions), `ddma.embedding.*`, `ddma.mixed_monotone.sign_stable` | 98.2 % | published / new_unproven |
+| `ddma.pwa_control.safety`, `ddma.incremental_stability.safety`, `ddma.symbolic.monotone` | 0 % | |
+
+No violations. The sampled version loses because the Perron vector of $|e^{5A}|$ squeezes
+the current axis to a scale of 0.006, so its lattice is coarse in the current. With the
+threshold raised to 0.065 (near the largest $x_2(5)$ of 0.0657 against the worst load) every
+20-cell grid method certifies 0 % while the continuous-time lattice keeps 96.5 % and the
+multi-layered one 99.8 %.
+
 ## Known issues (literature errata 73-76)
 
 The example of Sec. 6 (DC motor) does not follow from its printed data
@@ -172,5 +199,5 @@ models above.
   reachable-set approximations of nonlinear systems; a constructive route would combine
   #19's certificate with growth bounds or reach tools.
 - Two-sided (bisimulation) use: exact Hausdorff label sets for the negative transfer.
-- General (non-diagonal) or polyhedral norms; continuous-time entries in the harness; MATLAB
+- General (non-diagonal) or polyhedral norms; MATLAB
   parity.

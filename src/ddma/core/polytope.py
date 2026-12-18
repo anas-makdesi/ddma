@@ -571,12 +571,19 @@ class Polytope:
             return Polytope.empty(m)
         if m == self.dim and np.linalg.cond(A) < 1e10:
             Ainv = np.linalg.inv(A)
-            return Polytope(
-                self.H @ Ainv,
-                self.k + self.H @ Ainv @ b,
-                self.H_eq @ Ainv,
-                self.k_eq + self.H_eq @ Ainv @ b,
-            )
+            H, k = self.H @ Ainv, self.k + self.H @ Ainv @ b
+            H_eq, k_eq = self.H_eq @ Ainv, self.k_eq + self.H_eq @ Ainv @ b
+            if np.abs(Ainv).max() > 1e6:
+                # a nearly singular map gives huge rows that the LP solver cannot handle;
+                # dividing a row and its bound by the row's norm is exact [elementary]
+                # (only then, so that well-conditioned images are computed as before)
+                for M, v in ((H, k), (H_eq, k_eq)):
+                    if len(M):
+                        r = np.linalg.norm(M, axis=1)
+                        r[r == 0] = 1.0
+                        M /= r[:, None]
+                        v /= r
+            return Polytope(H, k, H_eq, k_eq)
         self._need_bounded("affine_image() with a singular or non-square map")
         return Polytope.from_vertices(self.vertices() @ A.T + b)
 

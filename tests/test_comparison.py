@@ -113,6 +113,16 @@ KNOWN_EMPTY = {
     ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
     ("ddma.jacobian_image.safety", "dcdc_boost"),
     ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
+    ("ddma.multilayer.lazy_safety", "dcdc_boost"),  # 33 % at 200 cells per axis
+    # the DC motor of Pola and Tabuada 2009 (batch H3): the sampled lattice's Perron scale
+    # (0.006, 1) leaves the current axis coarse (its continuous-time version certifies 97 %);
+    # the others were not investigated beyond their quick grids (20 cells, 6^2 PWA regions)
+    ("ddma.embedding_envelope", "dc_motor_pola"),
+    ("ddma.incremental_stability.safety", "dc_motor_pola"),
+    ("ddma.linear_symbolic.safety", "dc_motor_pola"),
+    ("ddma.pwa_control.safety", "dc_motor_pola"),
+    ("ddma.symbolic.bounded_derivatives.estimated", "dc_motor_pola"),
+    ("ddma.symbolic.monotone", "dc_motor_pola"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -126,20 +136,27 @@ OK_RUNS = {
     "ddma.growth_map": 2,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
-    "ddma.symbolic.monotone": 3,
+    "ddma.symbolic.monotone": 4,
     # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
-    "ddma.mixed_monotone.sign_stable": 4,
+    "ddma.mixed_monotone.sign_stable": 5,
     # model track (thesis Ch. 3 with the map known): the two maps; the five bounded safety
     # entries with Jacobian bounds (not vehicle_ct_saoud: unbounded safe set); the three
     # vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
-    "ddma.jacobian_image.safety": 6,
-    "ddma.incremental_stability.safety": 1,
-    "ddma.linear_symbolic.safety": 1,
-    "ddma.pwa_control.safety": 1,
+    "ddma.jacobian_image.safety": 7,
+    "ddma.incremental_stability.safety": 2,
+    "ddma.linear_symbolic.safety": 2,
+    "ddma.pwa_control.safety": 2,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,
+    # the same entry in the source's continuous-time setting (batch H3)
+    "ddma.switched_symbolic.safety.continuous": 1,
+    # the DC motor of Pola and Tabuada 2009 in continuous time (batch H3)
+    "ddma.linear_symbolic.safety.continuous": 1,
+    # multi-layered safety (Hsu et al. 2018): entries with a growth bound and a bounded safe
+    # box (dcdc_boost, empty on the quick grid; dc_motor_pola)
+    "ddma.multilayer.lazy_safety": 2,
     # reach-avoid on switched entries with affine modes: none shipped yet
     # (tests/test_switched_symbolic.py runs it on a test entry)
     "ddma.switched_symbolic.reach": 0,
@@ -148,18 +165,18 @@ OK_RUNS = {
     "ddma.jacobian_image.reach": 3,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 3,
-    "ddma.symbolic.bounded_derivatives": 6,
-    "ddma.symbolic.bounded_derivatives.estimated": 6,
-    "ddma.embedding_envelope": 7,
+    "ddma.symbolic.bounded_derivatives": 7,
+    "ddma.symbolic.bounded_derivatives.estimated": 7,
+    "ddma.embedding_envelope": 8,
     # model track (immrax embedding systems): the five bounded safety entries
-    "ddma.embedding.natural": 5,
-    "ddma.embedding.jacobian": 6,
+    "ddma.embedding.natural": 6,
+    "ddma.embedding.jacobian": 7,
     # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
     # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
     # the small course only, global and local Jacobian bounds (the maze grids exceed the
     # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
     # the local one on a finer grid)
-    "ddma.interval_reachability.dt_mixed_monotone": 6,
+    "ddma.interval_reachability.dt_mixed_monotone": 7,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     "ddma.monotone_envelope": 1,
