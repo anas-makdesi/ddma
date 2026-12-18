@@ -11,7 +11,7 @@ Example: `examples/measured_cruise.py`.
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: planned (batch H2: one shared benchmark where the controller reads the state with an error, with Majumdar et al. 2020).
+- Comparison: registered (`ddma.measured.reading_cells.horizon`).
 
 ## System class
 
@@ -89,6 +89,14 @@ and input.
   readings recovers part of it ({doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`).
 - **The error costs about two cells of margin per step.** An error the size of one gap cell
   (0.5 m on a 0.5 m grid) already leaves no controller on that example.
+- **In the comparison** (batch H2, task `output_safety_control`, entries with a reading error
+  `sets["V"]`; table on {doc}`reduced-control </methods/reduced-control>`): the reading-cell
+  grid with a finite horizon (`ddma.measured.reading_cells.horizon`, robust safe labels,
+  {func}`ddma.safety_horizon`) certifies every test state of the two-zone thermal cell read
+  with an error of 0.1, and none of the 7-state building (6·4⁶ reading cells are too coarse
+  for a 1 °C band, as for the full-state grid with exact readings), where the reduced-model
+  controllers of R-0038 / R-0083 certify up to 38 %. On the thermal cell an error of 0.8
+  leaves no controller: one input must then suit states at opposite corners of the band.
 
 ## Gaps
 

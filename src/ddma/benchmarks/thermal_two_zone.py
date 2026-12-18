@@ -81,3 +81,57 @@ def benchmark() -> Benchmark:
             "certifies (a result, area in reported), so the entry's X0 is X.",
         ),
     )
+
+
+#: reading error of :func:`benchmark_read` (every temperature; ddma's choice, batch H2 of the
+#: comparison, 2026-12-18)
+READ_ERROR = 0.1
+#: horizon of :func:`benchmark_read` in steps (ddma's choice)
+READ_STEPS = 20
+
+
+def benchmark_read() -> Benchmark:
+    """The two-zone thermal cell as a finite-horizon output-safety control problem whose
+    controller reads both temperatures with an error of at most :data:`READ_ERROR`
+    (``sets["V"]``): keep :math:`y = x` in the comfort band :math:`[-1, 1]^2` for
+    :data:`READ_STEPS` steps against every disturbance, from as many states of the band as
+    possible. The shared low-dimensional entry of controllers that read the state with an error
+    (batch H2 of the comparison); the error, the horizon and :math:`X_0 = C` are ddma's
+    choices, not the manuscript's."""
+    from .building_control import OUTPUT_SAFETY_CONTROL
+
+    base = benchmark()
+    C = Box([-1.0, -1.0], [1.0, 1.0])
+    V = Box([-READ_ERROR] * 2, [READ_ERROR] * 2)
+    return Benchmark(
+        id="thermal_two_zone_read",
+        catalogue_id="A10",
+        title=f"Linear two-zone thermal cell, comfort band for {READ_STEPS} steps, both "
+        f"temperatures read with an error of at most {READ_ERROR:g}",
+        system=base.system,
+        sets={"X": C, "X0": C, "U": base.sets["U"], "W": Box([-0.4, -0.4], [0.4, 0.4]), "V": V},
+        spec=Specification(
+            OUTPUT_SAFETY_CONTROL,
+            {"safe_output": C},
+            description=f"y = x in C = [-1, 1]^2 at steps 0..{READ_STEPS}, every disturbance in "
+            "W, state read with an error in V",
+            horizon=float(READ_STEPS),
+        ),
+        tags={"linear", "control", "disturbance", "python_only"},
+        source=base.source,
+        setup={
+            **dict(base.setup),
+            "steps": READ_STEPS,
+            "measured": f"both temperatures at every step, with an error in V = "
+            f"[-{READ_ERROR:g}, {READ_ERROR:g}]^2 (sets['V']), also at the start",
+            "reading_error": "ddma's choice (batch H2 of the comparison, 2026-12-18; not in "
+            "the manuscript)",
+        },
+        reported={},
+        status="verified",
+        notes=(
+            "The manuscript asks for safety for ever with exact measurements; the horizon, the "
+            "reading error and X0 = C are ddma's choices.",
+            "The manuscript states no state set; X is the comfort band C.",
+        ),
+    )

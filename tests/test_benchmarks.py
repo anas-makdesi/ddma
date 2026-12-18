@@ -57,7 +57,9 @@ def test_registry():
         "acc_force_ifac",
         "bas7_control",
         "bas7_control_12h_3std",
+        "bas7_control_12h_3std_read",
         "bas7_control_2std",
+        "bas7_control_read",
         "building_bds01",
         "building_bdu01",
         "consensus_network_zamani",
@@ -72,6 +74,7 @@ def test_registry():
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",
+        "thermal_two_zone_read",
         "unicycle_mpc_online",
         "unicycle_mpc_safe",
         "vehicle3d_ct_saoud",
@@ -84,7 +87,9 @@ def test_registry():
     assert benchmarks.ids(tag="linear") == [
         "bas7_control",
         "bas7_control_12h_3std",
+        "bas7_control_12h_3std_read",
         "bas7_control_2std",
+        "bas7_control_read",
         "building_bds01",
         "building_bdu01",
         "consensus_network_zamani",
@@ -92,6 +97,7 @@ def test_registry():
         "iss_iss01",
         "iss_isu01",
         "thermal_two_zone",
+        "thermal_two_zone_read",
     ]
     with pytest.raises(KeyError, match="unknown benchmark"):
         benchmarks.get("nope")

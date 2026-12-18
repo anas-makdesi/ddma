@@ -10,7 +10,7 @@ Theory register: [R-0076](../theory/R-0076.md). Reproduction:
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: planned (batch H2: one shared benchmark with Liu and Ozay 2016).
+- Comparison: registered (`ddma.knowledge.horizon`).
 
 ## System class
 
@@ -94,6 +94,12 @@ set outward by up to a cell on each side; with 90 x 90 x 30 cells that left no w
   with the exact state). From the first reading alone no state is guaranteed: a leader up to
   20 m/s faster may open the gap past 50 m before the controller can tell. The knowledge grid
   must line up with the reading cells (see Complexity).
+- **In the comparison** (batch H2, `ddma.knowledge.horizon`, task `output_safety_control`,
+  finite horizon; table on {doc}`reduced-control </methods/reduced-control>`): on the two-zone
+  thermal cell read with an error of 0.1, knowledge boxes certify every test state, the same as
+  reading cells without memory: when every coordinate is read the memory has little to add.
+  The method is not run above 3 state dimensions (knowledge boxes grow like
+  $(K^2/2)^{n_x}$), so not on the 7-state building.
 - **Estimating and then treating the estimate as a noisy reading fails.** Take the
   leader's speed from two gap readings, with a proven error of 1.69 m/s, and feed it to the
   memoryless construction of [R-0075](../theory/R-0075.md). This gives 0 % even with an

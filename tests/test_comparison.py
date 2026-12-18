@@ -222,11 +222,16 @@ OK_RUNS = {
     "ddma.reduced_control.bt.k3": 3,
     "ddma.jacobian_image.full_state.horizon": 3,
     "ddma.reduced_control.measured_plan": 3,
-    "ddma.reduced_control.bt.k2.measured": 3,
-    "ddma.reduced_control.bt.k3.measured": 3,
+    "ddma.reduced_control.bt.k2.measured": 5,
+    "ddma.reduced_control.bt.k3.measured": 5,
     # Girard-Pappas 2009 invariant-subspace abstraction with the measuring interface
-    "ddma.hierarchical_control.invariant.k2.measured": 3,
-    "ddma.hierarchical_control.invariant.k3.measured": 3,
+    "ddma.hierarchical_control.invariant.k2.measured": 5,
+    "ddma.hierarchical_control.invariant.k3.measured": 5,
+    # batch H2: controllers that read the state with an error (entries with sets["V"]); the
+    # reduced model of order 1 also on the exact entries
+    "ddma.reduced_control.bt.k1.measured": 6,
+    "ddma.measured.reading_cells.horizon": 3,
+    "ddma.knowledge.horizon": 1,
     # Zamani-Arcak 2018 compositional aggregation (the nine-integrator network)
     "ddma.compositional.aggregation.reach": 1,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone

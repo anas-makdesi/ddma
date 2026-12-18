@@ -87,6 +87,17 @@ register_no_record_kind(
     "invariant set computed from data)",
 )
 register_no_record_kind(
+    "history_relation",
+    "the abstraction is related to the system of observation histories (a controller that "
+    "remembers its readings), not to the state system; ddma has no record for that relation "
+    "yet",
+)
+register_no_record_kind(
+    "reading_error",
+    "the controller reads the state with an error and the record of the relation with the "
+    "reading in it is not built yet",
+)
+register_no_record_kind(
     "design_helper",
     "the method only chooses parameters of another method (for example a cell shape) and "
     "builds no system of its own",

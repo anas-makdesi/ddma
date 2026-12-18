@@ -118,16 +118,43 @@ def system(n_std: float = 1.0) -> LinearSystem:
     )
 
 
-def _entry(n_std: float, eid: str, decided: str, steps: int = 6) -> Benchmark:
+#: reading error of the variants read with an error (degrees C, every temperature; ddma's
+#: choice, batch H2 of the comparison, 2026-12-18: the size of a good room sensor's error)
+READ_ERROR = 0.1
+
+
+def _entry(
+    n_std: float, eid: str, decided: str, steps: int = 6, read_error: float | None = None
+) -> Benchmark:
     s = system(n_std)
     hours = steps * PERIOD / 3600.0
+    sets = {"X0": s.initial, "U": s.input_space, "W": disturbance_box(n_std)}
+    title = (
+        f"Building automation system, 7 states, zone 1 within 20 +- 0.5 C for {steps} steps, "
+        f"disturbance mean +- {n_std:g} std"
+    )
+    extra = {}
+    notes = ()
+    if read_error is not None:
+        sets["V"] = Box(np.full(7, -read_error), np.full(7, read_error))
+        title += f", every temperature read with an error of at most {read_error:g} C"
+        extra = {
+            "measured": f"every temperature at every step, with an error in V = [-{read_error:g}, "
+            f"{read_error:g}]^7 (sets['V']), also at the start",
+            "reading_error": "ddma's choice (batch H2 of the comparison, 2026-12-18; not in the "
+            "source)",
+        }
+        notes = (
+            "The controller reads every temperature with an error of at most "
+            f"{read_error:g} C (ddma's choice, not in the source); the specification is on the "
+            "true output.",
+        )
     return Benchmark(
         id=eid,
         catalogue_id="ARCH-BAS7",
-        title=f"Building automation system, 7 states, zone 1 within 20 +- 0.5 C for {steps} steps, "
-        f"disturbance mean +- {n_std:g} std",
+        title=title,
         system=s,
-        sets={"X0": s.initial, "U": s.input_space, "W": disturbance_box(n_std)},
+        sets=sets,
         spec=Specification(
             OUTPUT_SAFETY_CONTROL,
             {"safe_output": Box([19.5], [20.5])},
@@ -152,6 +179,7 @@ def _entry(n_std: float, eid: str, decided: str, steps: int = 6) -> Benchmark:
             "steps": steps,
             "measured": "the initial state; afterwards up to the method",
             "X0_source": "abate2025archcomp, Sec. 5.3.2 (region of interest of CS2)",
+            **extra,
         },
         reported={"source_problem": "stochastic, maximise the probability of safety"},
         status="verified",
@@ -162,6 +190,7 @@ def _entry(n_std: float, eid: str, decided: str, steps: int = 6) -> Benchmark:
             "are not comparable.",
             "A, B and Q are truncated to four places in the source (as printed in the "
             "ARCH-COMP25 report).",
+            *notes,
         ),
     )
 
@@ -186,8 +215,29 @@ def benchmark_bas7_control_12h_3std() -> Benchmark:
     return _entry(3.0, "bas7_control_12h_3std", "variant chosen in ddma, 2026-12-08", steps=48)
 
 
+def benchmark_bas7_control_read() -> Benchmark:
+    """:func:`benchmark_bas7_control` with every temperature read with an error of at most
+    :data:`READ_ERROR` (sets["V"]; ddma's choice): the shared entry of controllers that read
+    the state with an error (batch H2 of the comparison)."""
+    return _entry(1.0, "bas7_control_read", "Anas, 2026-12-08", read_error=READ_ERROR)
+
+
+def benchmark_bas7_control_12h_3std_read() -> Benchmark:
+    """:func:`benchmark_bas7_control_12h_3std` with every temperature read with an error of at
+    most :data:`READ_ERROR` (ddma's choice): the entry where measuring matters."""
+    return _entry(
+        3.0,
+        "bas7_control_12h_3std_read",
+        "variant chosen in ddma, 2026-12-08",
+        steps=48,
+        read_error=READ_ERROR,
+    )
+
+
 ENTRIES = {
     "bas7_control": benchmark_bas7_control,
     "bas7_control_2std": benchmark_bas7_control_2std,
     "bas7_control_12h_3std": benchmark_bas7_control_12h_3std,
+    "bas7_control_read": benchmark_bas7_control_read,
+    "bas7_control_12h_3std_read": benchmark_bas7_control_12h_3std_read,
 }
