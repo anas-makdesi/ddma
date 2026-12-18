@@ -65,8 +65,12 @@ $R_w(r_k)$, eq. (15) asks $y_k = \hat f_{r'}(z_k) + e$, with $\hat f_{r'}$ the m
 function of cell $r'$ evaluated at $z_k$ (outside $r'$ when $r' \ne r_k$; Belta-Habets
 Prop. 1 extends to any $z$, as ADHS notes after Prop. 4). With the vertex values of the
 window in $\Psi$, one gradient step on
-$S(\Psi) = (\chi - A\Psi)^\top H (\chi - A\Psi)$, step $\eta(k) = \text{step}/k$, then the
-projection (16) of each vertex value onto the compatible interval.
+$S(\Psi) = (\chi - A\Psi)^\top H (\chi - A\Psi)$, then the projection (16) of each vertex
+value onto the compatible interval. The paper prints the rate $\eta(k) = \text{step}/k$
+with step $= 10^{-3}$; the authors' MATLAB code uses $\text{step}/\sqrt{1 + k}$ (paper
+erratum 21, below). ddma offers both (`schedule="1/k"`, the default, or
+`schedule="1/sqrt(1+k)"`) and the reproduction follows the code (Anas's choice,
+2026-12-18).
 
 **Compatibility (ADHS Prop. 6) [elementary].** Let $I_v = \bigcap_{r \ni v}
 [\underline F(r) - \underline w, \overline F(r) - \overline w]$ over the cells $r$ that have
@@ -91,7 +95,17 @@ ADHS Lemma 1 for the case used here.
   the estimate is undefined (NaN) on their cells, so the MPC treats such predictions as
   infeasible; Gaussian weights $h_{r'} = \exp(-|r' - r_k|^2 / (2\sigma^2))$ in cell units,
   $\sigma$ = 2.5 cells in the reproduction (default half the window); $k$ counts every point
-  the estimate has learnt, offline and online.
+  the estimate has learnt, offline and online, unless `update(..., count=name)` names a
+  separate count (a fresh name starts at 1).
+- **Learning rule of the reproduction** (Anas's choice, 2026-12-18, from the authors' 2023
+  MATLAB code): rate $0.121/\sqrt{1 + k}$; the count restarts at 1 for online data with speed
+  above 1 (outside the offline data), as in the code; other points use the main count $k$,
+  which counts every point learnt (the code leaves the fast points out of it; over the ten
+  laps this changes their rate by less than 3 %). The step 0.121 is $10^{-3} \times 121$, the size of the factor $(2w + 1)^2$ that the
+  code's update line puts on the $A^\top H A \Psi$ term (a slip in the code, erratum 21);
+  ddma takes the plain least-squares gradient with this larger step, not the code's
+  unbalanced one. The code also starts each vertex near the first data point that reaches
+  it, close to ddma's midpoint start.
 - **Safety controller.** {class}`~ddma.methods.compatible_mpc.IncrementSafety` computes
   the maximal controlled invariant subset of the safe cells of the abstraction of ADHS
   eq. (11) (closed cells, as {class}`ddma.SymbolicAbstraction`; pairs whose box leaves $X$
@@ -160,8 +174,8 @@ east, the offline model from all data at once (ADHS Prop. 1), online updates win
 | safety controller (424 s) | 424 s | 10 s; 76,535 of 88,000 safe cells invariant |
 | model update per component | 1.7 ms | 0.9 ms |
 | estimate update per component | 80 ms | 0.5 ms |
-| Fig. 3: estimate learns $\dot\theta$ at higher speed | figure | RMS error for $v > 1$ against the true field: 0.42, 0.43, 3.08 before the run, 0.16, 0.20, 0.88 after ($\dot x$, $\dot y$ in m/s, $\dot\theta$ in rad/s); unchanged for $v \le 1$; mean width of the over-approximation for $v > 1$: 1.58, 1.58, 11.5 before, 0.71, 0.71, 2.75 after |
-| Fig. 4: ten visits of the four regions, safe | figure | 40 visits in 518 steps, 0 unsafe states; mean speed 1.67 m/s in lap 1, 1.85 m/s in lap 10; invariant set grows from 76,535 to 77,325 cells (Alg. 1) |
+| Fig. 3: estimate learns $\dot\theta$ at higher speed | figure | RMS error for $v > 1$ against the true field: 0.42, 0.43, 3.08 before the run, 0.085, 0.11, 0.42 after ($\dot x$, $\dot y$ in m/s, $\dot\theta$ in rad/s); for $v \le 1$ 0.023, 0.026, 0.041 throughout; mean width of the over-approximation for $v > 1$: 1.58, 1.58, 11.5 before, 0.71, 0.72, 2.84 after |
+| Fig. 4: ten visits of the four regions, safe | figure | 40 visits in 506 steps, 0 unsafe states; mean speed 1.72 to 1.82 m/s per lap (1.77 in lap 1); invariant set grows from 76,535 to 77,323 cells (Alg. 1) |
 
 Figure (Figs. 2-4 analogues: offline over-approximation of $\dot x$, $\dot y$, $\dot\theta$; the
 $\dot\theta$ estimate before and after the online data; the trajectory):
@@ -176,12 +190,13 @@ $\dot\theta$ estimate before and after the online data; the trajectory):
   $k \in \{1, \dots, N-1\}$; the case-study cost sums from $i = 1$ to $N$ with $1/v(i|t)$,
   where $u(N|t)$ is not a decision variable. ddma's cost: $\sum_{i=1}^{N} \|x(i|t) - x_f\| +
   1/v(i-1|t)$.
-- With the source's $\eta(k) = 10^{-3}/k$ the gradient steps hardly move the estimate:
-  summed over $10^4$ offline points the steps total about $10^{-3} \ln 10^4 \approx 0.009$, and
-  after the offline stage the estimate differs from the midpoint of $I_v$ by a median of
-  $5 \cdot 10^{-6}$ to $3 \cdot 10^{-5}$ (largest 0.004) against median interval widths of
-  0.09 to 0.17 (independent review, 2026-12-18). So in this reproduction both the offline
-  estimate (Fig. 3a) and its online improvement (Fig. 3b) are, in practice, the midpoint of
-  the tightening over-approximation; the reported RMS errors are those of that midpoint.
-  The source's own initialisation is not printed: if it started elsewhere, its Fig. 3 came
-  from the gradient steps (open question for the author).
+- The learning rate printed in ADHS Sec. 5, $\eta(k) = 10^{-3}/k$, is not the one in the
+  authors' code, $\text{step}/\sqrt{1 + k}$ with the count restarted for speeds above 1, and
+  the code's update line has an extra factor $(2w+1)^2$ on one term (paper erratum 21, read
+  2026-12-18). With the printed rule the gradient steps hardly move the estimate (the steps
+  over $10^4$ offline points total about $10^{-3} \ln 10^4 \approx 0.009$; the estimate stays
+  within $3 \cdot 10^{-5}$ of the midpoint of $I_v$ in median), so its improvement would come
+  only from the tightening over-approximation: turn-rate RMS error for $v > 1$ 0.88 after ten
+  laps, against 0.42 with the code's schedule and step 0.121. Safety does not depend on the
+  rule (0 unsafe states in every run). With the larger step the offline estimate is noisier
+  where data are dense ($v \le 1$: 0.023 against 0.0098 m/s for $\dot x$).
