@@ -163,3 +163,77 @@ def test_one_dimensional_input_array():
     fr = Frame.linear(np.linalg.inv(WIDE))
     ab = FrameSymbolicAbstraction.from_data(fr, X, 10, (x, u, xn), -WB, WB, inputs=U)
     assert ab.enabled.shape == (100, 2)
+
+
+def test_decreasing_input_equals_mirrored_problem():
+    """input_signs = -1 is the change of variables u -> -u (R-0019): same abstraction as the
+    mirrored data and input grid, with the input cells numbered back."""
+    B = WIDE @ np.array([[-0.05], [-0.05]])  # f decreasing in u in the frame order
+    rng = np.random.default_rng(5)
+    x = rng.uniform(X.lo, X.hi, (20_000, 2))
+    u = rng.uniform(-1.2, 1.2, (20_000, 1))
+    xn = x @ A.T + u @ B.T + rng.uniform(-WB, WB, x.shape)
+    fr = Frame.linear(np.linalg.inv(WIDE))
+    U = ddma.RectangularPartition([[-1.0, -0.2, 1.0]])  # not symmetric: the mirror matters
+    ab = FrameSymbolicAbstraction.from_data(fr, X, 20, (x, u, xn), -WB, WB, inputs=U,
+                                            input_signs=[-1])  # fmt: skip
+    Um = ddma.RectangularPartition([[-1.0, 0.2, 1.0]])
+    ref = FrameSymbolicAbstraction.from_data(fr, X, 20, (x, -u, xn), -WB, WB, inputs=Um)
+    assert ab.U is U
+    np.testing.assert_array_equal(ab.enabled, ref.enabled[:, ::-1])
+    on = ab.enabled
+    np.testing.assert_array_equal(ab.first[on], ref.first[:, ::-1][on])
+    np.testing.assert_array_equal(ab.last[on], ref.last[:, ::-1][on])
+    assert ab.enabled.any()
+    g = ab.guarantee
+    assert "R-0019" in g.results
+    assert "[-1]" in [a for a in g.assumptions if a.name == "monotone"][0].statement
+    assert ab.method_parameters()["input_signs"] == [-1]
+    with pytest.raises(ValueError):
+        FrameSymbolicAbstraction.from_data(fr, X, 5, (x, u, xn), -WB, WB, inputs=U,
+                                           input_signs=[0])  # fmt: skip
+
+
+def test_thermal_cone_is_checked():
+    """The order declared for the two-zone thermal cell passes the cone test (R-0051 Lemma 2)
+    for the states and the inputs; the entry is monotone for no orthant."""
+    from ddma import benchmarks
+    from ddma.catalogue._knowledge import flips, knowledge
+    from ddma.core.cones import maps_cone
+
+    b = benchmarks.get("thermal_two_zone")
+    k = knowledge(b)
+    A_, B_ = np.asarray(b.system.A), np.asarray(b.system.B)
+    assert maps_cone(A_, A_, k.state_order, k.state_order)
+    assert maps_cone(B_, B_, k.input_order, k.state_order)
+    assert flips(k.signs, 2) is None
+    assert "OrderCone(simplicial, facets=" in repr(k)
+
+
+def test_knowledge_repr_unchanged_without_orders():
+    """Entries that declare no order keep their stored-run keys (repr as before)."""
+    from ddma.catalogue._knowledge import Knowledge
+
+    r = repr(Knowledge(origin="x"))
+    assert "state_order" not in r and r.startswith("Knowledge(signs=None,")
+    assert r.endswith("network=None)")
+
+
+def test_comparison_entry_on_thermal():
+    from ddma import comparison as cmp
+
+    res = cmp.compare(["thermal_two_zone"], methods=["ddma.frame.monotone"])
+    run = [r for r in res.runs if r.method == "ddma.frame.monotone"][0]
+    assert run.status == "ok"
+    assert run.metrics["safe_set_fraction"] > 0.7
+    assert run.metrics["invariance_violation_rate"] == 0
+    assert "new_unproven" in str(run.guarantee) or "unproven" in str(run.guarantee)
+
+
+def test_comparison_entry_needs_a_declared_cone():
+    from ddma import benchmarks
+    from ddma.catalogue import get_method
+
+    m = get_method("ddma.frame.monotone")
+    why = m.applies(benchmarks.get("lotka_volterra_2d_euler"))
+    assert why and "order cone" in why
