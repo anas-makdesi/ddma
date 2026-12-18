@@ -130,6 +130,38 @@ class Controller:
         """Fraction of the state cells in the domain (winning set)."""
         return float(np.mean(self.domain))
 
+    @property
+    def proves_steps(self) -> bool:
+        """Whether :attr:`value` is a proven number of steps to the target: a reach-avoid
+        controller (``value`` set) without progress facts (with them ``value`` is a rank)
+        and with its table of allowed inputs (the inputs whose successors all have a
+        smaller value, :func:`reach_avoid`)."""
+        return self.value is not None and not self.progress and self.allowed is not None
+
+    def steps_bound(self, x) -> np.ndarray:
+        """Proven worst-case number of steps to the target from each row of ``x``: the
+        :attr:`value` of its cell, ``inf`` outside the domain or when :attr:`value` is not a
+        step count (:attr:`proves_steps`).
+
+        Why it is a bound: at a cell of value ``k > 0`` every allowed input leads to cells
+        of value below ``k`` (:func:`reach_avoid`), so the abstract closed loop enters a
+        target cell within ``k`` steps whatever the disturbance; the refined closed loop
+        follows it (Reissig et al. 2017, Thm. VI.3), and a target cell lies inside the
+        target. With cost 1 per step this is the upper bound of Reissig and Rungger 2019,
+        Thm. IV.1 (equal to Algorithm 1's value: ddma test
+        ``test_minimum_time_equals_reach_avoid_steps``; theory register R-0068 for ddma's
+        grids)."""
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        out = np.full(len(x), np.inf)
+        if not self.proves_steps or len(x) == 0:
+            return out
+        self._concrete("steps_bound")
+        q = _cells_of(self.abstraction, x)
+        ok = q >= 0
+        ok[ok] = np.asarray(self.domain, bool).reshape(-1)[q[ok]]
+        out[ok] = np.asarray(self.value, float).reshape(-1)[q[ok]]
+        return out
+
     def domain_grid(self) -> np.ndarray:
         """Domain as a boolean array over the state grid shape."""
         self._concrete("domain_grid")

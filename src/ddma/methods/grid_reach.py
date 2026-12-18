@@ -71,6 +71,17 @@ class GridReachController:
     def __call__(self, x):
         return self.ctrl(x)
 
+    @property
+    def proves_steps(self) -> bool:
+        """Whether the wrapped controller's value is a proven step count
+        (:attr:`ddma.Controller.proves_steps`)."""
+        return bool(getattr(self.ctrl, "proves_steps", False))
+
+    def steps_bound(self, x):
+        """Proven worst-case number of steps to the target from each row of ``x``
+        (:meth:`ddma.Controller.steps_bound`; ``inf`` where none)."""
+        return self.ctrl.steps_bound(x)
+
     def inputs_at(self, x):
         """The wrapped controller's inputs at all rows of ``x``
         (:meth:`ddma.Controller.inputs_at`)."""
@@ -316,6 +327,17 @@ class FlowBoundController:
 
     def __call__(self, x):
         return self.ctrl(x)
+
+    @property
+    def proves_steps(self) -> bool:
+        """Whether the wrapped controller's value is a proven step count
+        (:attr:`ddma.Controller.proves_steps`)."""
+        return bool(getattr(self.ctrl, "proves_steps", False))
+
+    def steps_bound(self, x):
+        """Proven worst-case number of steps to the target from each row of ``x``
+        (:meth:`ddma.Controller.steps_bound`; ``inf`` where none)."""
+        return self.ctrl.steps_bound(x)
 
     def inputs_at(self, x):
         """The wrapped controller's inputs at all rows of ``x``

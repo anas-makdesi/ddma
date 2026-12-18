@@ -187,6 +187,10 @@ def _encode_cellset(result, level):
     value = getattr(c, "value", None)
     if isinstance(value, np.ndarray):
         arrays["value_domain"] = np.asarray(value).reshape(-1)[domain]
+        # the value is a proven step count only for some controllers (no progress facts):
+        # mark it, so that a stored set gives a time bound only where the live one did
+        if getattr(c, "proves_steps", False):
+            arrays["value_is_steps"] = np.asarray(True)
     if level == "full" and all(
         isinstance(getattr(a, k, None), np.ndarray) for k in ("enabled", "first", "last")
     ):
@@ -271,6 +275,19 @@ class GridWinningSet:
         u[~has] = np.nan
         return u, has
 
+    def steps_bound(self, x) -> np.ndarray:
+        """Proven worst-case number of steps to the target from each row of ``x``: the
+        stored value of its cell when the controller marked it as a step count
+        (``value_is_steps``; :meth:`ddma.Controller.steps_bound`), else ``inf``."""
+        q = self._cells(x)
+        out = np.full(len(q), np.inf)
+        if "value_domain" not in self.arrays or not bool(self.arrays.get("value_is_steps")):
+            return out
+        has = q >= 0
+        has[has] = self.domain[q[has]]
+        out[has] = np.asarray(self.arrays["value_domain"], float)[self._row[q[has]]]
+        return out
+
     def domain_grid(self) -> np.ndarray:
         """The winning cells as a boolean array over the grid shape."""
         return self.domain.reshape(self.shape)
@@ -287,8 +304,9 @@ register_codec(
             "of the flat cell index), edges_i (cell edges per axis), domain (winning "
             "cells), allowed_domain (allowed input cells, rows of the winning cells in "
             "order), input_lo/input_hi (input cells), value_domain (steps to the target, "
-            "reach-avoid only). Level 'full' adds the abstraction: per (cell, input) pair "
-            "enabled, first and last (closed index box of the successor cells)."
+            "reach-avoid only; value_is_steps marks a proven step count). Level 'full' "
+            "adds the abstraction: per (cell, input) pair enabled, first and last (closed "
+            "index box of the successor cells)."
         ),
     )
 )

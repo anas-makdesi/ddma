@@ -596,6 +596,27 @@ class TrackingController:
         x = np.atleast_2d(np.asarray(x, float))
         return np.array([self.start(r) is not None for r in x], bool)
 
+    def steps_bound(self, x) -> np.ndarray:
+        """Proven worst-case number of steps to the target from each row of ``x`` (``inf``
+        where the controller does not start or gives no step count): the abstract value of
+        the abstract state :meth:`start` picks, for a reach-avoid abstract controller whose
+        ``value`` counts steps (:attr:`ddma.Controller.proves_steps`). Every allowed abstract
+        input leads to abstract states of smaller value and :meth:`update` follows one of
+        them, so the tracked abstract state reaches the abstract target within that many
+        steps, where the controller stops and the concrete state meets the target
+        (R-0057, Theorem 1)."""
+        x = np.atleast_2d(np.asarray(x, float))
+        out = np.full(len(x), np.inf)
+        c = self.controller
+        if self.specification != "reach_avoid" or not getattr(c, "proves_steps", False):
+            return out
+        value = np.asarray(c.value, float).reshape(-1)
+        for i, row in enumerate(x):
+            mem = self.start(row)
+            if mem is not None:
+                out[i] = value[int(mem[0])]
+        return out
+
     def choose(self, x_c, memory, pick: str = "center", rng=None):
         """``(u_c, p)``: a concrete input and the abstract input it answers, ``(None,
         None)`` where the abstract controller stops or ``memory`` is None."""

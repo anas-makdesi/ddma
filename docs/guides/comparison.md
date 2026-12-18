@@ -31,7 +31,7 @@ for every method, from the result's capabilities only:
 |---|---|---|
 | `model` | `bounds(z) -> (lo, hi)` | `mu`, `bounded_fraction`, `soundness_rate`, `soundness_rate_vertices`, `query_time_s` |
 | `invariant_set` | `contains(x)`, `safe_input(x)` | `safe_set_fraction`, `invariance_violation_rate`, `invariance_violation_rate_vertices`, `invariance_violation_rate_boundary`, `invariance_violation_rate_boundary_vertices`, `disturbance_margin` |
-| `reach_avoid` | `contains(x)`, `safe_input(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target` |
+| `reach_avoid` | `contains(x)`, `safe_input(x)`, optionally `steps_bound(x)` | `winning_fraction`, `initial_states_won`, `reach_violation_rate`, `reach_violation_rate_vertices`, `steps_to_target`, `time_to_target`, `time_bound_violation_rate` (criterion `time_to_target_common`) |
 | `output_verification` | `output_bounds()`, optionally `attained_bounds()` | `decided`, `proved_safe`, `proved_unsafe`, `looseness`, `bound_violation`, `wrong_verdict` |
 | `output_safety_control` | `certified(x0)`, `controller_object()` (start, choose, update; may keep memory) | `certified_fraction`, `violation_rate`, `undefined_rate` |
 
@@ -73,7 +73,37 @@ the certified input, a random disturbance per step (or a random vertex of $W$ fo
 `_vertices` rate), for at most 1,000 steps (`horizon`); a run fails when it hits the avoid
 set, leaves $X$, gets no input, or misses the target. Avoid set and $X$ are checked at the
 sampling instants only. `steps_to_target` is the mean number of steps of the successful
-runs (shown, not ranked: each method averages over its own set). The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
+runs (shown, not ranked: each method averages over its own set).
+
+**Time to target** (the default comparison cost, chosen with Anas for core change CR-5). A
+result whose controller proves a worst-case number of steps to the target offers
+`steps_bound(x)` (`inf` where it proves none). Every grid reach controller of ddma does
+({meth}`ddma.Controller.steps_bound`): at a cell of value $k$ every allowed input leads to
+cells of smaller value, so the closed loop is in a target cell after at most $k$ steps for
+every disturbance in $W$ (with cost 1 per step this is the bound of Reissig and Rungger 2019,
+Thm. IV.1, and equals their Algorithm 1; ddma test
+`test_minimum_time_equals_reach_avoid_steps`). So do the tracking controllers of the lattice
+models (the value of the abstract state they start from) and the aggregation method (the
+bound at $\Pi x$). A controller whose value is only a rank (progress facts), a
+sample-and-hold controller (multi-layered) or a result without a controller gives no bound,
+and its runs show no time. Three numbers come from the bound, in seconds (steps times the
+sampling period; in steps for a discrete-time entry without a period):
+
+- `time_to_target`: the largest bound over the source's initial states, only when the result
+  wins all of them (ranked, lower is better);
+- `time_to_target_common`: the bound averaged over the test points where every compared
+  method proves one (a common-region criterion, as `mu_common`; ranked);
+- `time_bound_violation_rate`: the share of the checked closed-loop runs with a finite bound
+  that reached the target later than their start's bound (a soundness check: above 0 the run
+  is refuted). A sound run whose bound exceeds the horizon is counted as a reach failure
+  instead, so choose `horizon` above the bounds.
+
+A bound is only as strong as the result's guarantee: published for the grid methods, new
+(R-0057) for the tracking controllers, new and conditional (R-0053) for the aggregation
+method. A result with no finite bound (a rank, a cost such as
+{func}`ddma.optimal_control`'s, which has its own `cost_bound`) reports no time.
+
+The reference method is `ddma.symbolic.flow_bound` (model track): a grid abstraction
 of the known sampled system with a growth bound (Reissig et al. 2017, Defs. VIII.2-3, Thm.
 VIII.4; the entry's componentwise one per input when known, as Thm. VIII.5, else one from
 flow bounds),
