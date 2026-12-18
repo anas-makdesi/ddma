@@ -137,8 +137,9 @@ from ddma import generalized_buchi
 from ddma.core import update_controller, update_reach_avoid
 
 res = update_reach_avoid(abstraction, controller, target, avoid, data, new, window=2)
-res = update_controller(abstraction, controller, data, new,
-                        lambda a: generalized_buchi(a, targets, avoid), window=2)
+res = update_controller(
+    abstraction, controller, data, new, lambda a: generalized_buchi(a, targets, avoid), window=2
+)
 ```
 
 On the pendulum of the tests (30 x 30 cells, target $|x_1| \le 0.3$), 3,000 new
