@@ -100,6 +100,13 @@ def derivative_bounds():
     return A_lo, A_hi, B_lo, B_hi
 
 
+# Learning rule of the compatible estimate (paper erratum 21): the rate schedule of the
+# authors' 2023 MATLAB code, step/sqrt(1 + k) with the count restarted for speeds above 1;
+# step 0.121 = 1e-3 x 121, the size of the factor (2w + 1)^2 in the code's update line.
+# The rule printed in the paper is {"schedule": "1/k", "step": 1e-3}.
+LEARNING_RULE = {"schedule": "1/sqrt(1+k)", "step": 0.121}
+
+
 def setup(cells=(50, 50, 40), inputs=(40, 40), n_data=10_000, seed=0, window=5):
     """Offline stage: data, over-approximation, compatible estimate, safety controller."""
     rng = np.random.default_rng(seed)
@@ -122,7 +129,7 @@ def setup(cells=(50, 50, 40), inputs=(40, 40), n_data=10_000, seed=0, window=5):
     )  # fmt: skip
     out["time_overapproximation_s"] = time.perf_counter() - t0
     t0 = time.perf_counter()
-    cm = CompatibleModel(model, window=window, step=1e-3, sigma=2.5).fit(X, U, Xn)
+    cm = CompatibleModel(model, window=window, sigma=2.5, **LEARNING_RULE).fit(X, U, Xn)
     out["time_estimate_offline_s"] = time.perf_counter() - t0
     out["time_estimate_per_point_component_ms"] = 1e3 * out["time_estimate_offline_s"] / (3 * K)
     centres = Px.cell_centers(Px.all_indices()).reshape(*Px.shape, 3)
@@ -231,7 +238,8 @@ def run_online(model, cm, ctrl, laps=10, seed=1, horizon=5, n_samples=256, max_s
         t0 = time.perf_counter()
         Z, Y = model._component_data(x[None], u[None], xn_raw[None])
         for i, ((f, _), est) in enumerate(zip(model.components, cm.estimates)):
-            est.update(Z[:, f], Y[:, i])
+            # the authors' code restarts the rate count for speeds above the offline range
+            est.update(Z[:, f], Y[:, i], count="fast" if u[0] > 1.0 else None)
         cm.refresh_changed(changed)
         t_est.append(time.perf_counter() - t0)
         t0 = time.perf_counter()

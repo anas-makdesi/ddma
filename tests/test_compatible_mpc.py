@@ -340,3 +340,22 @@ def test_review_edge_cases():
     assert S.grow([]) == 0
     # boxes touching the face of X are enabled (X closed), as in ddma.safety
     assert S.domain.all()
+
+
+def test_learning_rate_schedules_and_named_counts():
+    comp, Z, y = _toy_component()
+    est = CompatibleEstimate(comp, window=2, step=0.5, schedule="1/sqrt(1+k)")
+    assert est.rate(3) == pytest.approx(0.25)
+    assert CompatibleEstimate(comp, step=0.5).rate(4) == pytest.approx(0.125)
+    with pytest.raises(ValueError):
+        CompatibleEstimate(comp, schedule="1/k^2")
+    est.update(Z[:300], y[:300])
+    est.update(Z[300:320], y[300:320], count="fast")
+    assert est.k == 320 and est.counts == {"fast": 20}
+    assert est.is_compatible()
+    # the code's schedule learns more than the printed one from the same start
+    slow = CompatibleEstimate(comp, window=2, step=1e-3)
+    fast = CompatibleEstimate(comp, window=2, step=0.121, schedule="1/sqrt(1+k)")
+    slow.update(Z, y)
+    fast.update(Z, y)
+    assert np.mean((fast(Z) - y) ** 2) < np.mean((slow(Z) - y) ** 2)

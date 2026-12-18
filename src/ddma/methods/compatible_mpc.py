@@ -112,8 +112,10 @@ class CompatibleEstimate:
     one gradient step on :math:`S = \\sum_{r' \\in R_w} h_{r'} (y_k - \\hat f_{r'}(z_k))^2`,
     with :math:`\\hat f_{r'}` the multi-affine function of cell r' (evaluated at z_k, outside
     r' when r' != r_k), :math:`h_{r'} = \\exp(-|r' - r_k|^2 / (2 \\sigma^2))` (Gaussian weights
-    in cell units, ADHS Sec. 5) and step :math:`\\eta(k) = \\text{step} / k`; then the
-    projection (16) of the vertex values of the window onto their compatible intervals.
+    in cell units, ADHS Sec. 5) and rate :math:`\\eta(k) = \\text{step} / k` (``schedule="1/k"``,
+    as printed) or :math:`\\text{step} / \\sqrt{1 + k}` (``schedule="1/sqrt(1+k)"``, the
+    authors' MATLAB code; paper erratum 21); then the projection (16) of the vertex values
+    of the window onto their compatible intervals.
 
     Choices the sources leave open (ddma's, flagged in the method page): a vertex gets a
     value the first time its compatible interval is bounded on both sides, the interval's
@@ -122,7 +124,18 @@ class CompatibleEstimate:
     every point the estimate has learnt (offline and online).
     """
 
-    def __init__(self, component, window=5, step: float = 1e-3, sigma: Optional[float] = None):
+    def __init__(
+        self,
+        component,
+        window=5,
+        step: float = 1e-3,
+        sigma: Optional[float] = None,
+        schedule: str = "1/k",
+    ):
+        if schedule not in ("1/k", "1/sqrt(1+k)"):
+            raise ValueError("schedule must be '1/k' or '1/sqrt(1+k)'")
+        self.schedule = schedule
+        self.counts: dict = {}
         self.component = component
         self.partition: RectangularPartition = component.partition
         n = self.partition.ndim
@@ -223,8 +236,17 @@ class CompatibleEstimate:
         return bool(ok.all())
 
     # ----------------------------------------------------------------- learning
-    def update(self, Z, y) -> None:
-        """Learn the points ``(Z, y)`` one at a time (gradient step, then projection)."""
+    def rate(self, k: int) -> float:
+        """Learning rate of the k-th point of a count: ``step / k`` (ADHS Sec. 5 as printed)
+        or ``step / sqrt(1 + k)`` (the authors' 2023 MATLAB code, paper erratum 21)."""
+        return self.step / k if self.schedule == "1/k" else self.step / np.sqrt(1.0 + k)
+
+    def update(self, Z, y, count=None) -> None:
+        """Learn the points ``(Z, y)`` one at a time (gradient step, then projection).
+
+        ``count``: the name of the point counter that sets the learning rate (None: the
+        estimate's main counter ``k``). A fresh name starts a new count at 1, as the
+        authors' code does for data outside the offline range."""
         Z = np.atleast_2d(np.asarray(Z, float))
         y = np.asarray(y, float).ravel()
         P = self.partition
@@ -233,6 +255,10 @@ class CompatibleEstimate:
         cells = self._cells(Z)
         for z, yk, c in zip(Z, y, cells):
             self.k += 1
+            if count is None:
+                kk = self.k
+            else:
+                kk = self.counts[count] = self.counts.get(count, 0) + 1
             first = np.maximum(c - self.window, 0)
             last = np.minimum(c + self.window, K - 1)
             self.refresh((first, last))
@@ -258,7 +284,7 @@ class CompatibleEstimate:
             resid = np.sum(beta * psi[cols], axis=1) - yk  # A psi - chi
             grad = np.zeros_like(psi)
             np.add.at(grad, cols.ravel(), (2.0 * (h * resid)[:, None] * beta).ravel())
-            psi = psi - (self.step / self.k) * grad
+            psi = psi - self.rate(kk) * grad
             self.values[vs] = psi.reshape(vshape)
             self.refresh((first, last))  # projection (16)
 
@@ -272,7 +298,14 @@ class CompatibleModel:
     :meth:`predict` is the MPC prediction :math:`g(x, u) + \\hat f(x, u)`.
     """
 
-    def __init__(self, model, window=5, step: float = 1e-3, sigma: Optional[float] = None):
+    def __init__(
+        self,
+        model,
+        window=5,
+        step: float = 1e-3,
+        sigma: Optional[float] = None,
+        schedule: str = "1/k",
+    ):
         if getattr(model, "components", None) is None:
             raise ValueError(
                 "the model needs one component per output (method other than two_matrix)"
@@ -280,7 +313,7 @@ class CompatibleModel:
         self.model = model
         self.window = window
         self.estimates = [
-            CompatibleEstimate(comp, self._w(window, f), step, sigma)
+            CompatibleEstimate(comp, self._w(window, f), step, sigma, schedule)
             for f, comp in model.components
         ]
 
