@@ -10,8 +10,8 @@ growth-bound abstraction of [Reissig et al. 2017](reissig2017.md). Theory regist
 ({class}`~ddma.methods.multilayer.MultiLayerAbstraction`,
 {func}`~ddma.methods.multilayer.multilayer_safety`, {func}`~ddma.methods.multilayer.multilayer_reach_avoid`,
 {class}`~ddma.methods.multilayer.MultiLayerController`), on the layer hierarchy
-{class}`ddma.core.PartitionHierarchy`; comparison method `ddma.multilayer.lazy_reach`
-(task `reach_avoid`, model track); reproduction `reproductions/hscc2018_hsu.py`; tests
+{class}`ddma.core.PartitionHierarchy`; comparison methods `ddma.multilayer.lazy_reach`
+(task `reach_avoid`, model track) and `ddma.multilayer.lazy_safety` (task `invariant_set`); reproduction `reproductions/hscc2018_hsu.py`; tests
 `tests/test_multilayer.py` and `tests/test_lazy_vs_finite_contract.py` (with one layer the
 controllers equal the shared finite contract's fixed points, {mod}`ddma.core.finite`; with
 several layers the domain contains them, and LazyReach and EagerReach agree layer by layer).
@@ -21,7 +21,7 @@ Catalogue entry #26 of the abstraction-methods plan, wave 4 (partitions and reso
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: registered (`ddma.multilayer.lazy_reach`); a safety-task entry is planned (batch H3).
+- Comparison: registered (`ddma.multilayer.lazy_reach`, `ddma.multilayer.lazy_safety`).
 
 ## Problem
 
@@ -162,6 +162,29 @@ On the finer grid the lazy run computes 19 % of the finest-layer pairs and wins 
 share as the single-layer reference; in NumPy both take about 2 s. The bounded-derivative
 methods lose here for the reason found earlier (Jacobian bounds global over the inputs);
 they could serve as the per-layer abstraction too, which is not done yet.
+
+**Safety (batch H3, 2026-12-18).** `ddma.multilayer.lazy_safety` runs LazySafe (Alg. 1) on a
+uniform grid of the safe box (the budget's cells per axis, raised to a multiple of
+$2^{L-1}$; 3 layers by default), with the entry's growth bound and the safe box as the
+domain, so every intermediate successor box of a held input lies in the safe set (the state
+is safe at every base sampling instant). The invariant-set task checks a sample-and-hold
+result over its held steps: safe at every base step and back in the set at the end
+(`ddma.comparison._tasks._held_steps`, a design of ddma; no disturbance margin for such
+results). Two entries carry a growth bound for it: `dcdc_boost` (Reissig et al. 2017,
+Thm. VIII.5 with $L(u) = A_p$, off-diagonal entries in absolute value, as the source's tool
+MASCOT does for this converter) and the new `dc_motor_pola` (the same rule for the motor,
+$\bar w = |E| \bar v$).
+
+| entry, cells per axis | `ddma.multilayer.lazy_safety` | `ddma.jacobian_image.safety` (Anas Makdesi's bounded-derivative abstraction) |
+|---|---|---|
+| `dcdc_boost`, 20 | 0 % | 0 % |
+| `dcdc_boost`, 200 | 33.2 % (layers 29.7 / 30.4 / 39.8 % of the domain) | 32.1 % |
+| `dcdc_boost`, 400 | 37.7 % | 37.4 % |
+| `dc_motor_pola`, 20 | 100 % (all on the coarsest layer, input held 20 s) | 98.2 % |
+
+Status `published`, no violations. On the converter the coarse layers hold the input for 1 s
+and 2 s, which the period of 0.5 s alone cannot use; at 400 cells per axis both methods take
+about 2 s.
 
 ## On the families of abstractions (CR-8)
 

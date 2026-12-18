@@ -28,7 +28,7 @@ from ..catalogue._reach import (
 )
 from ..catalogue._records import concrete_of
 from ..comparison._core import register
-from ..core import Citation
+from ..core import Box, Citation
 from ..core.builders import Scope
 from .grid_reach import FRR_SOURCE
 
@@ -191,5 +191,149 @@ def _ml_reach(view, ctx):
 
     def rec():  # one feedback refinement per layer (a family), built after the timing
         return A.as_abstraction(concrete_of(view, dom))
+
+    return Outcome(_summary(ctrl.guarantee), res, metrics, "winning cells", notes, record=rec)
+
+
+# ------------------------------------------------------------------------------- safety
+
+
+def _needs_growth_and_safe_box(view):
+    from ..catalogue._helpers import _needs
+
+    why = _needs("safety", "bounded")(view)
+    if why:
+        return why
+    k = knowledge(view)
+    if k.growth_bound is None and k.flow is None:
+        return "needs a growth bound or flow bounds of the sampled system (none known)"
+    if getattr(view.time, "period", None) is None:
+        return "needs the sampling period"
+    U = view.sets.get("U")
+    if U is None or not (hasattr(U, "points") or hasattr(U, "lo")):
+        return "needs a finite or box input set U"
+    d = view.system.disturbance if hasattr(view, "system") else None
+    if d is not None and not isinstance(getattr(d, "support", None), Box):
+        return "needs a box disturbance set"
+    return None
+
+
+def _safety_inputs(view, ctx):
+    """The abstract inputs: the points of a finite U, else the centres of a uniform grid of
+    the box U (options ``input_cells``, default the budget's cells per axis)."""
+    U = view.sets["U"]
+    if hasattr(U, "points"):
+        return np.atleast_2d(np.asarray(U.points, float))
+    from .. import RectangularPartition
+
+    m = len(U.lo)
+    k = int(ctx.budget.options.get("input_cells", ctx.budget.cells))
+    Up = RectangularPartition.uniform(U.lo, U.hi, np.full(m, k))
+    lo, hi = Up.cell_boxes(np.arange(Up.n_cells))
+    return (lo + hi) / 2
+
+
+def _beta(view):
+    """The growth bound and its assumption (as :func:`_ml_reach`)."""
+    from ..core import Assumption
+    from .symbolic import flow_bound_growth
+
+    F, G = knowledge(view).flow, knowledge(view).growth_bound
+    if G is None:
+        return flow_bound_growth(F.L_x, F.L_w, F.w_bar), Assumption(
+            name="flow_bounds",
+            statement="|xi(x, u, w) - xi(x', u, w_c)|_inf <= L_x |x - x'|_inf + "
+            "L_w |w_bar|_inf for the sampled flow xi and the centre w_c of W",
+            parameters={"L_x": F.L_x, "L_w": F.L_w},
+            certified=bool(F.certified),
+        )
+    make = getattr(G, "assumption", None)
+    a = (
+        make()
+        if callable(make)
+        else Assumption(
+            name="growth_bound",
+            statement="the entry's componentwise growth bound beta(r, u) (Def. VIII.2)",
+            certified=False,
+        )
+    )
+    if F is not None and not F.certified:
+        a = dataclasses.replace(a, certified=False)
+    return G, a
+
+
+@register(
+    "ddma.multilayer.lazy_safety",
+    scope=Scope(time=("discrete",)),
+    task="invariant_set",
+    applies=_needs_growth_and_safe_box,
+    sources=[
+        FRR_SOURCE,
+        Citation("hsu2018lazy", "Sec. 2.3, Alg. 1, Thm. 3 (LazySafe)"),
+        SOUND_SOURCE,
+    ],
+    parameters={
+        "cells": "layer 0 (finest): a uniform grid of the safe box with the budget's cells per "
+        "axis, raised to a multiple of 2^(L-1)",
+        "n_layers": "options['n_layers'] (default 3)",
+        "inputs": "the points of a finite U, else centres of a uniform grid of U "
+        "(options['input_cells'], default the budget's cells)",
+        "domain": "the safe box: every intermediate successor box of a held input must lie "
+        "in it, so the state is safe at every base sampling instant",
+    },
+    description="Hsu, Majumdar, Mallik, Schmuck 2018 on the model track (ddma.methods."
+    "multilayer): dyadic layers of growth-bound abstractions of the safe box with sampling "
+    "times 2^k tau, built lazily, multi-layered safety synthesis (LazySafe), sample-and-hold "
+    "controller",
+    access="model",
+    complexity=COMPLEXITY,
+)
+def _ml_safety(view, ctx):
+    from ..core.multiresolution import PartitionHierarchy
+    from .multilayer import MultiLayerAbstraction, multilayer_safety
+
+    S = view.spec.sets["safe"]
+    lo, hi = np.asarray(S.lo, float), np.asarray(S.hi, float)
+    if "X" in view.sets and hasattr(view.sets["X"], "lo"):
+        lo = np.maximum(lo, np.asarray(view.sets["X"].lo, float))
+        hi = np.minimum(hi, np.asarray(view.sets["X"].hi, float))
+    if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(hi > lo)):
+        raise NotApplicable("needs a bounded safe box with positive widths")
+    opts = ctx.budget.options
+    L = max(1, int(opts.get("n_layers", 3)))
+    step = 2 ** (L - 1)
+    cells = int(-(-int(ctx.budget.cells) // step) * step)  # raised to a multiple of 2^(L-1)
+    h = PartitionHierarchy.dyadic(lo, hi, (hi - lo) / cells, L)
+    beta, assumption = _beta(view)
+    inputs = _safety_inputs(view, ctx)
+    W = view.system.disturbance.support if view.system.disturbance is not None else None
+    w_c = np.zeros(view.system.n_w) if W is None else (np.asarray(W.lo) + np.asarray(W.hi)) / 2
+    P0 = h.layers[0]
+    if float(P0.n_cells) * len(inputs) > 2e8:
+        raise NotApplicable("too many (cell, input) pairs for the layer arrays")
+    A = MultiLayerAbstraction(
+        h, view.system.step, inputs, beta, w_center=w_c, domain=Box(lo, hi),
+        assumption=assumption,
+    )  # fmt: skip
+    ctrl = multilayer_safety(A, np.ones(P0.n_cells, bool), lazy=True)
+    ctrl.time = view.time
+    res = MultiLayerSet(ctrl)
+    metrics = {
+        "n_samples": int(sum(A.pairs_computed)),
+        "representation_size": int(ctrl.domain.sum()),
+        "n_abstract_states": int(sum(P.n_cells for P in h.layers)),
+        "n_abstract_inputs": A.n_inputs,
+    }
+    shares = ", ".join(f"{100 * v:.1f} %" for v in ctrl.layer_shares())
+    notes = (
+        f"{L} layers on {cells} cells per axis of the safe box (finest first); winning cells "
+        f"per layer {shares}; pairs computed {A.pairs_computed} of "
+        f"{[P.n_cells * A.n_inputs for P in h.layers]}; verified on the abstraction: "
+        f"{ctrl.verify()}",
+        "sample-and-hold controller: the harness checks each held input over its base steps",
+    )
+
+    def rec():
+        return A.as_abstraction(concrete_of(view, Box(lo, hi)))
 
     return Outcome(_summary(ctrl.guarantee), res, metrics, "winning cells", notes, record=rec)

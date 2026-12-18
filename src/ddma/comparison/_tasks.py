@@ -527,6 +527,8 @@ def _one_step(benchmark, res, S, cand, rng, V):
     """
     U = benchmark.sets["U"]
     s = benchmark.system
+    if getattr(res, "hold_input", None) is not None:
+        return _held_steps(benchmark, res, S, cand, rng, V)
     us, ok = certified_inputs(res, cand, U, s.n_u)
     bad = int(np.sum(~ok))
     xs, us = np.asarray(cand, float)[ok], us[ok]
@@ -542,6 +544,65 @@ def _one_step(benchmark, res, S, cand, rng, V):
             nxt = s.step(np.repeat(xs, nv, axis=0), np.repeat(us, nv, axis=0), np.tile(V, (k, 1)))
             okv = np.asarray(res.contains(nxt), bool) & np.asarray(S.contains(nxt), bool)
             bad_v += int(np.sum(~(ok & np.all(okv.reshape(k, nv), axis=1))))
+    return bad, bad_v
+
+
+def _held_steps(benchmark, res, S, cand, rng, V):
+    """:func:`_one_step` for a sample-and-hold result (``res.hold_input(x) -> (u, n)``, e.g. a
+    multi-layered controller, :class:`ddma.methods.multilayer.MultiLayerController`): the
+    input is held for its ``n`` base steps; every state on the way must lie in the safe set
+    ``S``, and the state after the ``n`` steps in the set and in ``S``. The random check
+    draws a fresh disturbance at each base step; the vertex check holds each vertex of W
+    over the ``n`` steps (constant disturbances only: a subset of the vertex signals). A
+    design of ddma (batch H3 of the comparison), as the one-step check."""
+    U = benchmark.sets["U"]
+    s = benchmark.system
+    xs = np.atleast_2d(np.asarray(cand, float))
+    k = len(xs)
+    us = np.full((k, s.n_u), np.nan)
+    ns = np.zeros(k, int)
+    ok = np.zeros(k, bool)
+    for i, x in enumerate(xs):
+        u, n = res.hold_input(x)
+        if u is not None and int(n) >= 1:
+            u = np.asarray(u, float).reshape(-1)
+            if U.contains(u):
+                ok[i], us[i], ns[i] = True, u, int(n)
+    bad = int(np.sum(~ok))
+    bad_v = bad
+    xs, us, ns = xs[ok], us[ok], ns[ok]
+    if not len(xs):
+        return bad, bad_v
+
+    def run(x, u, n, w_of):
+        good = np.ones(len(x), bool)
+        for t in range(int(n.max())):
+            live = t < n
+            if not live.any():
+                break
+            nxt = s.step(x[live], u[live], w_of(int(live.sum())))
+            x = x.copy()
+            x[live] = nxt
+            good[live] &= np.asarray(S.contains(nxt), bool)
+        return good & np.asarray(res.contains(x), bool) & np.asarray(S.contains(x), bool)
+
+    good = run(xs, us, ns, lambda m: benchmark.noise.sample(rng, m))
+    bad += int(np.sum(~good))
+    if V is not None:
+        nv = len(V)
+        rep = lambda a: np.repeat(a, nv, axis=0)  # noqa: E731
+        Vt = np.tile(V, (len(xs), 1))
+        okv = np.ones(len(Vt), bool)
+        x, u, n = rep(xs), rep(us), rep(ns)
+        for t in range(int(n.max())):
+            live = t < n
+            if not live.any():
+                break
+            nxt = s.step(x[live], u[live], Vt[live])
+            x[live] = nxt
+            okv[live] &= np.asarray(S.contains(nxt), bool)
+        okv &= np.asarray(res.contains(x), bool) & np.asarray(S.contains(x), bool)
+        bad_v += int(np.sum(~(good & np.all(okv.reshape(len(xs), nv), axis=1))))
     return bad, bad_v
 
 
@@ -738,6 +799,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
     a scaled W, starting from up to ``n_check`` of the tested states
     (``disturbance_margin``; at most 1 is a counterexample to a worst-case claim).
 
+    A sample-and-hold result (``hold_input(x) -> (u, n)``) is checked over its held steps
+    instead of one step (:func:`_held_steps`: safe at every base step, in the set at the
+    end), and gets no ``disturbance_margin``.
+
     ``n_check`` defaults to ``budget.options["n_check"]``, else 2,000. When no test point
     lies in the set, only ``safe_set_fraction`` (0) is reported, and the run is marked
     vacuous.
@@ -771,7 +836,8 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
         out["invariance_violation_rate_boundary"] = bad / len(edge)
         if V is not None:
             out["invariance_violation_rate_boundary_vertices"] = bad_v / len(edge)
-    if V is not None:
+    if V is not None and getattr(res, "hold_input", None) is None:
+        # the margin search applies one input per step: not for sample-and-hold results
         rng_m = ctx.rng("invariance-margin")
         start = np.vstack([cand, edge]) if len(edge) else cand
         out["disturbance_margin"] = margin_search(

@@ -312,3 +312,177 @@ def _switched_reach(view, ctx):
         notes,
         record=rec,
     )
+
+
+# ----------------------------------------------------------- continuous time (the source's)
+
+
+def _continuous_entry(b):
+    """The entry's continuous-time system before the harness sampled it (``None`` if the
+    entry is not a sampled continuous-time one or is not in the benchmark registry)."""
+    from ..benchmarks import get
+    from ..core import is_continuous_time
+
+    if "sampled" not in b.tags:
+        return None
+    try:
+        sys_ = get(b.id).system
+    except Exception:
+        return None
+    return sys_ if is_continuous_time(sys_) else None
+
+
+def _ct_modes(b):
+    """Per mode: ``(A_m, b_m)`` of the entry's continuous-time vector field (:func:`ddma.
+    methods.switched_symbolic.affine_modes` on the unsampled entry as a switched system); a
+    string when it fails."""
+    from ..core import SwitchedSystem
+    from .switched_symbolic import affine_flow, affine_modes
+
+    sys_ = _continuous_entry(b)
+    if sys_ is None:
+        return "needs a sampled continuous-time entry (the source's setting)"
+    X = b.sets["X"]
+    lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
+    # the source needs the modes affine on all of R^n: check them on X widened threefold
+    wide = Box(lo - (hi - lo), hi + (hi - lo))
+    try:
+        modes = affine_modes(SwitchedSystem.from_inputs(sys_, b.sets["U"]), wide)
+    except (ValueError, TypeError) as exc:
+        return str(exc)
+    # the registry's entry must be the one this run samples (same id, same dynamics)
+    tau = getattr(b.time, "period", None)
+    if tau is None:
+        return "needs the sampling period"
+    pts = np.random.default_rng(0).uniform(lo, hi, (8, len(lo)))
+    for (A, off), u in zip(modes, np.asarray(b.sets["U"].points, float)):
+        exact = affine_flow(A, off, float(tau))(pts)
+        run = np.asarray(b.system.step(pts, np.tile(u, (len(pts), 1)), None), float)
+        if not np.allclose(run, exact, rtol=1e-6, atol=1e-9 * (1 + np.abs(exact).max())):
+            return "the entry's continuous-time system does not match the sampled system run"
+    return modes
+
+
+def _applies_ct(b):
+    if not {"switched", "linear"} <= set(b.tags):
+        return "needs a switched system with affine modes (tags 'switched' and 'linear')"
+    why = _needs("safety", "bounded")(b)
+    if why:
+        return why
+    if "X" not in b.sets:
+        return "needs a bounded state set X (the lattice domain)"
+    if not isinstance(b.sets.get("U"), FiniteSet):
+        return "needs the modes as a finite input set"
+    if int(getattr(b.system, "n_w", 0) or 0):
+        return "needs a system without disturbance input (the source has none)"
+    if len(b.sets["X"].lo) > MAX_N_X:
+        return f"lattice too large above {MAX_N_X} state dimensions"
+    if getattr(b.time, "period", None) is None:
+        return "needs the sampling period"
+    from ..numerics.certificates import sdp_available
+
+    if not sdp_available():
+        return "needs CVXPY with an SDP solver (pip install ddma[sdp])"
+    m = _ct_modes(b)
+    return m if isinstance(m, str) else None
+
+
+@register(
+    "ddma.switched_symbolic.safety.continuous",
+    scope=Scope(time=("sampled",), disturbance="none"),
+    task="invariant_set",
+    applies=_applies_ct,
+    sources=[
+        Citation("girard2010approximately", "Thm. 4.1, Sec. 4, 5.1"),
+        Citation("girard2012controller", "Thm. 3.6"),
+    ],
+    parameters={
+        "modes": "(A_p, b_p) of the entry's continuous-time vector field, read from n + 1 "
+        "evaluations and checked on random points of X",
+        "metric": "common V = ||x - x'||_P by SDP over the matrices A_p (largest common decay "
+        "rate kappa, then the candidate of largest (1 - e^(-kappa tau)) alpha_lo / alpha_hi)",
+        "flow": "exact flow of each affine mode over the sampling period (matrix "
+        "exponential), declared exact",
+        "precision": "eps = narrowest side of the safe set / options['eps_fraction'] "
+        "(default 5), doubled until the lattice has at most 2e6 points",
+        "lattice": "the largest eta of (4.1) for eps, lattice of X, nearest-point transitions",
+        "time": "continuous time sampled with the entry's period (the source's setting)",
+    },
+    description="lattice symbolic model of an incrementally stable switched system in the "
+    "source's continuous-time setting (Girard-Pola-Tabuada 2010, Thm. 4.1: affine modes, "
+    "continuous-time common Lyapunov function, exact flow), maximal safety controller "
+    "refined statically (Girard 2012 Thm. 3.6)",
+    access="model",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "certificate",
+                "O(30 + 8) SDPs with m LMIs of size 2 n_x (m modes)",
+                None,
+                "derived: bisection on the common decay rate, then 8 candidates",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|L| m n_x^2): one affine flow per lattice point and mode",
+                None,
+                "derived: nearest lattice point by rounding",
+            ),
+            ComplexityStep(
+                "synthesis", "O(|L| m T)", None, "derived: greatest fixed point, T rounds"
+            ),
+        )
+    ),
+)
+def _switched_safety_ct(view, ctx):
+    from .switched_symbolic import (
+        affine_flow,
+        build_switched_model,
+        switched_certificate,
+        switched_safety_controller,
+    )
+
+    tau = float(view.time.period)
+    modes = _ct_modes(view)
+    X, S = view.sets["X"], view.spec.sets["safe"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        c = switched_certificate([A for A, _ in modes], time="continuous", tau=tau)
+    flows = [affine_flow(A, off, tau) for A, off in modes]
+    frac = float(ctx.budget.options.get("eps_fraction", 5))
+    eps = float(np.min(np.asarray(S.hi) - np.asarray(S.lo))) / frac
+    while True:
+        try:
+            model = build_switched_model(
+                flows, c, X, eps=eps, tau=tau, flow_error_certified=True, max_points=MAX_POINTS
+            )
+            break
+        except ValueError as e:
+            if "lattice points" not in str(e):
+                raise
+            eps *= 2
+    ctrl = switched_safety_controller(model, S)
+    metrics = {
+        "n_samples": model.n_points * model.n_modes,
+        "representation_size": ctrl.n_winning,
+        "n_abstract_states": model.n_states,
+        "n_abstract_inputs": model.n_modes,
+        "n_transitions": int(np.sum(model.successor >= 0)),
+        "precision_eps": model.eps,
+        "contraction_factor": c.step_factor(tau),
+    }
+    notes = (
+        f"continuous-time common metric P with decay rate {c.rate:.5g} (factor "
+        f"{c.step_factor(tau):.5g} per period {tau:g}); eps = {model.eps:.4g}, eta = "
+        f"{model.eta:.3g} ({model.n_points} lattice points); relation "
+        f"{'published' if model.is_published() else 'new_unproven'}: the certified set is the "
+        "union of the P-ellipsoids of radius alpha_lo eps around winning lattice points",
+        "the model uses the exact affine flow; the harness checks the closed loop on its own "
+        "sampled system of the entry",
+    )
+
+    def rec():
+        return model.as_abstraction(SwitchedSystem.from_inputs(concrete_of(view), view.sets["U"]))
+
+    return Outcome(
+        _summary(ctrl.guarantee), ctrl, metrics, "winning lattice points", notes, record=rec
+    )
