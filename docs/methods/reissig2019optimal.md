@@ -204,7 +204,7 @@ run) all arrive within their bound. Run times: 2 min for all of it on 4 cores (t
 grid at equal $\eta$ and $\mu$ gives lower bounds than the source's abstraction, even
 without the source's inter-sample subdivision $k$, though with an integrator whose error is
 estimated, not validated (the source's is validated); the CDC 2017 construction was not
-available to see why (finding F-151).
+available to see why (finding F-152).
 
 ## Known issues
 
