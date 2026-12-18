@@ -62,6 +62,7 @@ _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "scalar_map_tac": scalar_maps.benchmark_tac,
     "scalar_map_thesis": scalar_maps.benchmark_thesis,
     "thermal_two_zone": thermal_two_zone.benchmark,
+    "thermal_two_zone_read": thermal_two_zone.benchmark_read,
     "unicycle_mpc_online": unicycle_mpc.benchmark_online,
     "unicycle_mpc_safe": unicycle_mpc.benchmark_safe,
     "vehicle3d_ct_saoud": vehicle_saoud.benchmark_3d,

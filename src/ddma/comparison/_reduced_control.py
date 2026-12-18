@@ -17,6 +17,15 @@ the reduced-model controller does). The task measures:
 - ``undefined_rate``: share of those runs in which the controller had no input before the
   horizon (0 for a sound result).
 
+**Reading errors.** An entry with a box ``sets["V"]`` (dimension of the state) is one where the
+controller reads the state with an error: in the closed-loop check the controller's
+``start`` and ``choose`` get :math:`x_k + v_k` in place of :math:`x_k`, with :math:`v_k \\in V`
+drawn per coordinate as a random end point of :math:`V` (probability 1/2) or uniformly, at
+every step and at the start; ``certified`` is still asked about true initial states (a result
+certifies :math:`x_0` only if the loop is safe for every reading of it). Methods that read the
+exact state do not apply to such entries (:func:`exact_reading`). Batch H2 of the comparison
+(2026-12-18): entries ``bas7_control_read`` and ``bas7_control_12h_3std_read``.
+
 Methods (model track):
 
 - ``ddma.reduced_control.open_loop_exact``: the reference. A controller that does not measure
@@ -119,6 +128,35 @@ PRESETS["full"].update(
 )
 
 
+#: the low-dimensional entry read with an error (batch H2): two states, two inputs. Reading
+#: cells of 0.1 (quick) / 0.05 (full) on X + V = [-1.1, 1.1]^2; knowledge cells of the same
+#: size on X = [-1, 1]^2 (both methods read on the same grid), so reading and knowledge edges
+#: line up (pitfall of ddma.core.build_knowledge_abstraction); 5 input points per axis; LQR
+#: output weight 0.1 (with 10 the feedback leaves no room in U = [-1, 1]^2).
+_THERMAL_READ = "thermal_two_zone_read"
+PRESETS["quick"][_THERMAL_READ] = Budget(
+    n_test=500,
+    options={
+        "cells_k1": 100,
+        "cells_reading": (22, 22),
+        "cells_knowledge": (20, 20),
+        "input_points": 5,
+        "n_sim": 50,
+        "lqr_weight": 0.1,
+    },
+)
+PRESETS["full"][_THERMAL_READ] = Budget(
+    n_test=2_000,
+    options={
+        "cells_k1": 400,
+        "cells_reading": (44, 44),
+        "cells_knowledge": (40, 40),
+        "input_points": 5,
+        "n_sim": 200,
+        "lqr_weight": 0.1,
+    },
+)
+
 #: input points: eight evenly spaced values of U, as in the source (abate2025archcomp,
 #: Sec. 5.3.2: "eight evenly spaced input values from the input space [15, 22]")
 N_INPUTS = 8
@@ -169,6 +207,14 @@ def _applies(b):
         return "needs a box safe_output"
     if b.spec.horizon is None:
         return "needs a specification with a horizon"
+    V = b.sets.get("V")
+    if V is not None and not (
+        isinstance(V, Box)
+        and V.lo.size == b.system.A.shape[0]
+        and np.all(np.isfinite(V.lo))
+        and np.all(np.isfinite(V.hi))
+    ):
+        return "a reading error V must be a bounded box of the state's dimension"
     return None
 
 
@@ -178,23 +224,49 @@ def _test_points(b, budget):
     return rng.uniform(X0.lo, X0.hi, (int(budget.n_test), X0.lo.size))
 
 
-def closed_loop(system, controller, x0, W: Box, steps: int, rng, return_inputs: bool = False):
+def exact_reading(view):
+    """None, or the reason a method that reads the exact state does not apply: the entry has a
+    reading error ``sets["V"]`` (see the module)."""
+    if view.sets.get("V") is not None:
+        return "reads the exact state; the entry reads it with an error (sets['V'])"
+    return None
+
+
+def reading_error(view):
+    """The entry's box of reading errors ``sets["V"]``, or None."""
+    return view.sets.get("V")
+
+
+def _reading(x, V, rng):
+    """A reading :math:`x + v`, :math:`v \\in V` (per coordinate an end point with probability
+    1/2, else uniform); ``x`` itself when ``V`` is None."""
+    if V is None:
+        return x
+    end = np.where(rng.random(V.lo.size) < 0.5, V.lo, V.hi)
+    v = np.where(rng.random(V.lo.size) < 0.5, end, rng.uniform(V.lo, V.hi))
+    return x + v
+
+
+def closed_loop(
+    system, controller, x0, W: Box, steps: int, rng, return_inputs: bool = False, V=None
+):
     """One closed-loop run of the plant from ``x0`` (a certified initial state) under
     ``controller`` with a random vertex of ``W`` at every step. Returns the outputs
     (steps + 1, p), or None when the controller gives no input before the horizon; with
-    ``return_inputs`` the pair ``(outputs, inputs)`` (inputs (steps, m)), or None."""
-    mem = controller.start(x0)  # None is also the memory of a static controller
+    ``return_inputs`` the pair ``(outputs, inputs)`` (inputs (steps, m)), or None. ``V``: a
+    box of reading errors; the controller then gets readings :math:`x_k + v_k` (module)."""
     x = np.asarray(x0, float).copy()
+    mem = controller.start(_reading(x, V, rng))  # None is also a static controller's memory
     ys, us = [system.C @ x], []
     for _ in range(steps):
-        u, p = controller.choose(x, mem, pick="random", rng=rng)
+        u, p = controller.choose(_reading(x, V, rng), mem, pick="random", rng=rng)
         if u is None:
             return None
         w = np.where(rng.random(W.lo.size) < 0.5, W.lo, W.hi)
         u = np.atleast_1d(np.asarray(u, float))
         us.append(u)
         x = system.A @ x + system.B @ u + system.E @ w + system.c
-        mem = controller.update(mem, p, x)
+        mem = controller.update(mem, p, _reading(x, V, rng))
         ys.append(system.C @ x)
     if return_inputs:
         return np.array(ys), np.array(us).reshape(steps, -1)
@@ -217,7 +289,14 @@ def evaluate_output_safety_control(benchmark, outcome: Outcome, ctx) -> dict:
     bad = undefined = 0
     for i in idx:
         run = closed_loop(
-            benchmark.system, ctrl, pts[i], benchmark.sets["W"], N, rng, return_inputs=True
+            benchmark.system,
+            ctrl,
+            pts[i],
+            benchmark.sets["W"],
+            N,
+            rng,
+            return_inputs=True,
+            V=benchmark.sets.get("V"),
         )
         if run is None:
             undefined += 1
@@ -249,11 +328,21 @@ def _refuted(m):
 
 
 def _notes(b):
-    return (
-        f"deterministic version of a stochastic benchmark (disturbance bounded by mean +- "
-        f"{b.setup.get('n_std', 1):g} std, worst case); the source's probabilities are not "
-        "comparable",
-    )
+    out = ()
+    if "n_std" in b.setup:
+        out += (
+            f"deterministic version of a stochastic benchmark (disturbance bounded by mean +- "
+            f"{b.setup['n_std']:g} std, worst case); the source's probabilities are not "
+            "comparable",
+        )
+    if b.sets.get("V") is not None:
+        V = b.sets["V"]
+        big = float(max(-V.lo.min(), V.hi.max()))
+        out += (
+            f"the controller reads the state with an error in V (largest {big:g}); "
+            "certified_fraction counts true initial states safe for every reading",
+        )
+    return out
 
 
 register_task(

@@ -14,7 +14,7 @@ from ..catalogue._records import grid_record
 from ..comparison._core import (
     register,
 )
-from ..comparison._reduced_control import LGG, N_INPUTS, TASK
+from ..comparison._reduced_control import LGG, N_INPUTS, TASK, exact_reading
 from ..comparison._verification import horizon_steps
 from ..core import (
     Box,
@@ -36,11 +36,16 @@ def _single_input(view):
     return None if view.n_u == 1 else "the input grid of this registration is for one input"
 
 
+def _single_input_exact(view):
+    """One input, and the exact state read (no reading error on the entry)."""
+    return _single_input(view) or exact_reading(view)
+
+
 @register(
     "ddma.reduced_control.open_loop_exact",
     scope=Scope(time=("discrete",)),
     task=TASK,
-    applies=None,
+    applies=exact_reading,
     sources=(Citation(LGG, "Props. 1-2 (support functions: worst-case disturbance effect)"),),
     parameters={"inputs": "continuous values in U"},
     description="exact set of initial states certifiable by a controller without "
@@ -85,7 +90,7 @@ def _register_reduced(order: int):
         f"ddma.reduced_control.bt.k{order}",
         scope=Scope(time=("discrete",)),
         task=TASK,
-        applies=_single_input,
+        applies=_single_input_exact,
         sources=(
             Citation("tran2017order", "Sec. 3.1"),
             Citation("makdesi2023thesis", "Sec. 3.1.2"),
@@ -161,7 +166,7 @@ for _r in (2, 3):
     "ddma.jacobian_image.full_state.horizon",
     scope=Scope(time=("discrete",)),
     task=TASK,
-    applies=_single_input,
+    applies=_single_input_exact,
     sources=(
         Citation("makdesi2023thesis", "Sec. 3.1.2"),
         Citation("reissig2017feedback", "Def. V.2, Thm. VI.3"),
@@ -223,7 +228,7 @@ GP09_ITF = Citation(
     "ddma.reduced_control.measured_plan",
     scope=Scope(time=("discrete",)),
     task=TASK,
-    applies=None,
+    applies=exact_reading,
     sources=(GP09_ITF, Citation(LGG, "Props. 1-2 (support functions: worst-case effect)")),
     parameters={
         "inputs": "continuous values in U",
@@ -272,12 +277,25 @@ def _measured_plan(view, ctx):
     )
 
 
+def _order_below_state(order: int):
+    def applies(view):
+        if order >= view.n_x:
+            return f"order {order} does not reduce a plant with {view.n_x} states"
+        return None
+
+    return applies
+
+
+def _cells_default(order: int) -> int:
+    return {1: 200, 2: 40}.get(order, 16)
+
+
 def _register_measured(order: int):
     @register(
         f"ddma.reduced_control.bt.k{order}.measured",
         scope=Scope(time=("discrete",)),
         task=TASK,
-        applies=_single_input,
+        applies=_order_below_state(order),
         sources=(
             Citation("tran2017order", "Sec. 3.1"),
             Citation("makdesi2023thesis", "Sec. 3.1.2"),
@@ -287,9 +305,11 @@ def _register_measured(order: int):
             "order": order,
             "cells per axis": f"options['cells_k{order}']",
             "inputs": f"{N_INPUTS} evenly spaced abstract inputs in the part of U left after "
-            "the feedback margin",
+            "the feedback margin (several inputs: options['input_points'] per axis, default 5, "
+            "product grid)",
             "controller": "reduced model as memory, plant state measured at every step "
-            "through the interface (R-0038)",
+            "through the interface (R-0038); on entries with a reading error sets['V'] the "
+            "state is read with that error, also at the start (R-0083, new, unproven)",
             "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
         },
         description=f"balanced truncation to {order} states; plant measured at every step "
@@ -317,8 +337,9 @@ def _register_measured(order: int):
 
         s = view.system
         N = horizon_steps(view)
-        k = int(ctx.budget.options.get(f"cells_k{order}", 40 if order == 2 else 16))
+        k = int(ctx.budget.options.get(f"cells_k{order}", _cells_default(order)))
         U = view.sets["U"]
+        n_in = N_INPUTS if view.n_u == 1 else int(ctx.budget.options.get("input_points", 5))
         res = control_through_reduction_measured(
             s,
             view.sets["X0"],
@@ -328,8 +349,9 @@ def _register_measured(order: int):
             N,
             order=order,
             cells=(k,) * order,
-            inputs=N_INPUTS,
+            inputs=n_in,
             lqr_weight=float(ctx.budget.options.get("lqr_weight", 10.0)),
+            reading_error=view.sets.get("V"),
         )
         elo, ehi = res.error
         glo, ghi = res.info["feedback_range"]
@@ -355,7 +377,7 @@ def _register_measured(order: int):
     return run
 
 
-for _r in (2, 3):
+for _r in (1, 2, 3):
     _register_measured(_r)
 
 
@@ -377,7 +399,8 @@ def _register_invariant(order: int):
             "inputs": f"{N_INPUTS} evenly spaced abstract inputs in the part of U left after "
             "the feedback margin",
             "controller": "abstract model as memory, plant state measured at every step "
-            "through the interface (R-0038)",
+            "through the interface (R-0038); on entries with a reading error sets['V'] the "
+            "state is read with that error, also at the start (R-0083, new, unproven)",
             "feedback": "discrete-time LQR gain, output weight options['lqr_weight']",
         },
         description=f"Girard-Pappas 2009 abstraction: an A-invariant subspace of dimension "
@@ -423,6 +446,7 @@ def _register_invariant(order: int):
             inputs=N_INPUTS,
             lqr_weight=float(ctx.budget.options.get("lqr_weight", 10.0)),
             model=model,
+            reading_error=view.sets.get("V"),
         )
         elo, ehi = res.error
         glo, ghi = res.info["feedback_range"]

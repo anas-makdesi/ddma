@@ -960,7 +960,9 @@ def _affine_range(A, B, c, M, m, X0: Box, U: Box, E, W, L, ell, steps: int):
     return lo, hi
 
 
-def interface_ranges(model: ReducedModel, interface: Interface, X0, U_hat, W=None, *, steps: int):
+def interface_ranges(
+    model: ReducedModel, interface: Interface, X0, U_hat, W=None, *, steps: int, V=None
+):
     """Exact per-step ranges along the joint runs of R-0038 (plant under the measuring
     interface, reduced model driven by abstract inputs in ``U_hat``, disturbances in ``W``,
     :math:`x_0 \\in X_0` paired by ``model.pair``), Proposition 3:
@@ -971,7 +973,17 @@ def interface_ranges(model: ReducedModel, interface: Interface, X0, U_hat, W=Non
     - ``"reduced"``: the reduced state :math:`\\hat x_k`, (steps + 1, r) each (to place the grid).
 
     Each value is ``(lo, hi)``, widened by :data:`ROUND`. With ``K = 0``, ``Q = 0``, ``R = I``
-    and ``U_hat = U`` the error range equals :func:`error_range` (R-0038, Proposition 4 (a))."""
+    and ``U_hat = U`` the error range equals :func:`error_range` (R-0038, Proposition 4 (a)).
+
+    ``V``: a box of reading errors (new, unproven, R-0083). The controller reads
+    :math:`x_k + v_k` with :math:`v_k \\in V` in place of :math:`x_k`, also at the start
+    (:math:`\\hat x_0 = M (x_0 + v_0) + m`), so the plant input gains :math:`K v_k`. The error
+    :math:`v_k` enters the joint run as a second disturbance through :math:`B K` (plant rows)
+    and the start through :math:`(M, -P M) v^s` (:math:`v^s` the start reading's error, taken
+    independent of the step readings: the ranges are exact under that model and contain the
+    values when the same reading is used twice). ``"feedback"`` becomes the range of
+    :math:`K e_k + K v_k`, the sum of the two ranges (:math:`v_k` does not act on
+    :math:`e_k`)."""
     plant, red = model.plant, model.system
     _check_plant(plant)
     n, m_u = plant.B.shape
@@ -997,10 +1009,24 @@ def interface_ranges(model: ReducedModel, interface: Interface, X0, U_hat, W=Non
     ly = C @ p0 - model.y_offset
     LK = np.hstack([np.zeros((m_u, r)), K])
     Lr = np.hstack([np.eye(r), np.zeros((r, n))])
+    kv = None
+    if V is not None:  # reading errors (R-0083): a second disturbance and a start term
+        V = _box(V, n, "V")
+        Ez = np.hstack([Ez, np.vstack([np.zeros((r, n)), B @ K])])
+        W = V if not n_w else Box(np.concatenate([W.lo, V.lo]), np.concatenate([W.hi, V.hi]))
+        Mz = np.hstack([Mz, np.vstack([model.M, -P @ model.M])])
+        X0 = Box(np.concatenate([X0.lo, V.lo]), np.concatenate([X0.hi, V.hi]))
+        vc, vr = 0.5 * (V.lo + V.hi), 0.5 * (V.hi - V.lo)
+        kc, kr = K @ vc, np.abs(K) @ vr
+        kpad = ROUND * (np.abs(K) @ np.abs(vc) + kr)
+        kv = (kc - kr - kpad, kc + kr + kpad)
     args = (Az, Bz, cz, Mz, mz, X0, U_hat, Ez, W)
+    fb = _affine_range(*args, LK, np.zeros(m_u), steps)
+    if kv is not None:
+        fb = (fb[0] + kv[0], fb[1] + kv[1])
     return {
         "error": _affine_range(*args, Ly, ly, steps),
-        "feedback": _affine_range(*args, LK, np.zeros(m_u), steps),
+        "feedback": fb,
         "reduced": _affine_range(*args, Lr, np.zeros(r), steps),
     }
 
@@ -1038,6 +1064,7 @@ class MeasuredReducedModelController:
     controller: Any
     inputs: np.ndarray
     guarantee: Guarantee
+    reading_error: Any = None  # a Box V when the plant state is read with an error (R-0083)
     measures_plant: bool = field(default=True, init=False)
 
     @property
@@ -1046,12 +1073,41 @@ class MeasuredReducedModelController:
         return self.controller.horizon
 
     def certified(self, x0) -> np.ndarray:
-        """One boolean per row of ``x0`` (R-0038, Corollary 3)."""
-        return ReducedModelController.certified(self, x0)
+        """One boolean per row of ``x0``, the true initial states (R-0038, Corollary 3). With a
+        reading error :math:`V`: every cell that meets the box hull of
+        :math:`M (x_0 + V) + m` (the starts of all readings of :math:`x_0`) lies in the
+        winning set at step 0 (R-0083)."""
+        if self.reading_error is None:
+            return ReducedModelController.certified(self, x0)
+        x0 = np.atleast_2d(np.asarray(x0, float))
+        V = self.reading_error
+        M = self.model.M
+        c = self.model.pair(x0 + 0.5 * (V.lo + V.hi))
+        r = np.abs(M) @ (0.5 * (V.hi - V.lo))
+        lo, hi = c - r, c + r
+        X = self.controller.abstraction.X
+        D = self.controller.domains[0].reshape(X.shape)
+        out = np.zeros(len(x0), bool)
+        inside = X.contains(lo) & X.contains(hi)
+        if inside.any():
+            ilo, ihi = X.locate(lo[inside]), X.locate(hi[inside])
+            for t, a, b in zip(np.flatnonzero(inside), ilo, ihi):
+                out[t] = bool(D[tuple(slice(i, j + 1) for i, j in zip(a, b))].all())
+        return out
 
     def start(self, x0):
-        """First memory ``(x_hat_0, 0)``, or None when ``x0`` is not certified."""
-        return ReducedModelController.start(self, x0)
+        """First memory ``(x_hat_0, 0)`` from the (first) reading ``x0``, or None when its
+        cell is not winning at step 0."""
+        if self.reading_error is None:
+            return ReducedModelController.start(self, x0)
+        y0 = np.asarray(x0, float).ravel()
+        xr = self.model.pair(y0)
+        if (
+            _locate(self.controller.abstraction.X, xr) is None
+            or not ReducedModelController.certified(self, y0)[0]
+        ):
+            return None
+        return (xr, 0)
 
     def choose(self, x_c, memory=None, pick: str = "center", rng=None):
         """``(u, p)``: the plant input from the interface at the measured state ``x_c`` and the
@@ -1085,6 +1141,7 @@ def control_through_reduction_measured(
     w_ref=None,
     grid_margin: float = 0.05,
     model: ReducedModel | None = None,
+    reading_error=None,
 ) -> ReducedControlResult:
     """Finite-horizon output safety through a reduced model with a measuring interface
     (R-0038): reduce by :func:`balanced_reduction` (or take ``model``, a
@@ -1099,10 +1156,19 @@ def control_through_reduction_measured(
     :func:`ddma.safety_horizon` and return a :class:`MeasuredReducedModelController`. With
     ``K = 0`` the result is that of :func:`control_through_reduction` (R-0038, Prop. 4 (a)).
 
-    ``inputs``: the abstract input points (p, m), all in ``U``, or (one plant input only) a
-    number of points, placed evenly in the part of ``U`` that the feedback leaves,
+    ``inputs``: the abstract input points (p, m), all in ``U``, or a number of points per input
+    axis (a product grid for several inputs), placed evenly in the part of ``U`` that the
+    feedback leaves,
     :math:`[\\max(U^-, U^- - \\min_k g^-(k)),\\ \\min(U^+, U^+ - \\max_k g^+(k))]` (inside
-    ``U``, for which the ranges are computed), so that no point is disabled by the margin alone."""
+    ``U``, for which the ranges are computed), so that no point is disabled by the margin alone.
+
+    ``reading_error``: a box :math:`V` (dimension of the plant state) when the controller reads
+    the plant state with an error, :math:`x_k + v_k`, :math:`v_k \\in V`, at every step and at
+    the start (new, unproven, R-0083): the ranges take the error in
+    (:func:`interface_ranges` with ``V``), the grid is placed for starts read in
+    :math:`X_0 + V`, and the controller certifies a true initial state only when every
+    reading of it starts in a winning cell (:meth:`MeasuredReducedModelController.certified`).
+    None (default): the exact state is read, as in R-0038."""
     from ..synthesis.controllers import safety_horizon
 
     _check_plant(plant)
@@ -1110,8 +1176,6 @@ def control_through_reduction_measured(
     U = _box(U, mu, "U")
     n_points = None
     if np.ndim(inputs) == 0:
-        if mu != 1:
-            raise ValueError("a number of input points needs a plant with one input")
         n_points = int(inputs)
     else:
         inputs = np.atleast_2d(np.asarray(inputs, float))
@@ -1132,19 +1196,27 @@ def control_through_reduction_measured(
     if K is None:
         K = lqr_gain(plant, lqr_weight)
     itf = balanced_interface(model, K, Q)
-    rg = interface_ranges(model, itf, X0, U, W, steps=steps)
+    V = None
+    if reading_error is not None:
+        V = _box(reading_error, n, "reading_error")
+    rg = interface_ranges(model, itf, X0, U, W, steps=steps, V=V)
     elo, ehi = rg["error"]
     glo, ghi = rg["feedback"]
     N = int(steps)
     if n_points is not None:  # evenly spaced in the part of U left after the feedback margin
         # clamped to U: the ranges were computed for abstract inputs in U
-        lo_u = max(U.lo[0], U.lo[0] - (glo[:N, 0].min() if N else 0.0))
-        hi_u = min(U.hi[0], U.hi[0] - (ghi[:N, 0].max() if N else 0.0))
-        if lo_u > hi_u:
+        # (per input axis; a product grid for several inputs)
+        lo_u = np.maximum(U.lo, U.lo - (glo[:N].min(axis=0) if N else 0.0))
+        hi_u = np.minimum(U.hi, U.hi - (ghi[:N].max(axis=0) if N else 0.0))
+        if np.any(lo_u > hi_u):
             raise ValueError("the feedback margin leaves no room in U: use a smaller gain")
-        inputs = np.linspace(lo_u, hi_u, n_points)[:, None]
+        axes = [np.linspace(a, b, n_points) for a, b in zip(lo_u, hi_u)]
+        grids = np.meshgrid(*axes, indexing="ij")
+        inputs = np.stack([g.ravel() for g in grids], axis=1)
     s = model.system  # grid placement as in control_through_reduction (not a soundness step)
-    rlo, rhi = state_range(s.A, s.B, s.c, X0, U, steps=steps, M=model.M, m=model.m)
+    X0b = _box(X0, n, "X0")
+    X0r = X0b if V is None else Box(X0b.lo + V.lo, X0b.hi + V.hi)  # starts are read in X0 + V
+    rlo, rhi = state_range(s.A, s.B, s.c, X0r, U, steps=steps, M=model.M, m=model.m)
     Xr = _grid_box(rlo, rhi, grid_margin)
     abst = build_reduced_abstraction(model, Xr, cells, inputs)
     restrict_to_input_margin(abst, itf, inputs, U, glo[:N], ghi[:N])
@@ -1161,10 +1233,18 @@ def control_through_reduction_measured(
         note="exact per-step ranges of the output error and of the interface's feedback part "
         "(R-0038, Proposition 3), widened by a rounding margin",
     )
+    results = ("R-0038",) if V is None else ("R-0038", "R-0083")
+    if V is not None:
+        err = dataclasses.replace(
+            err,
+            results=results,
+            note=err.note + "; the reading error V enters as a second disturbance through B K "
+            "and at the start (R-0083, new, unproven)",
+        )
     g = Guarantee(
         SpecificationSatisfied(SPEC),
         sources=(REISSIG, GP09_INTERFACE),
-        results=("R-0038",),
+        results=results,
         depends_on=(err, abst.guarantee),
         note="reduced model as controller memory, plant state measured at every step through the "
         "interface u = u_hat + Q x_hat + K (x - P x_hat - p0); specification shrunk by the "
@@ -1172,7 +1252,14 @@ def control_through_reduction_measured(
         "finite-horizon safety on a grid of the reduced model (R-0038, Theorems 1-2; "
         "elementary: discrete-time form of the Girard-Pappas 2009 interface with exact ranges)",
     )
-    ctrl = MeasuredReducedModelController(model, itf, hc, inputs, g)
+    if V is not None:
+        g = dataclasses.replace(
+            g,
+            note=g.note + "; the plant state is read with an error in V at every step and at "
+            "the start, and a true initial state is certified when every reading of it starts "
+            "in a winning cell (R-0083, new, unproven)",
+        )
+    ctrl = MeasuredReducedModelController(model, itf, hc, inputs, g, reading_error=V)
     return ReducedControlResult(
         ctrl,
         abst,
@@ -1193,6 +1280,7 @@ def control_through_reduction_measured(
             "W": W,
             "steps": N,
             "error_guarantee": err,
+            "reading_error": V,
         },
     )
 

@@ -21,7 +21,7 @@ plant explodes with the dimension. This page is the control route.
 ## Status
 
 - MATLAB: ported (`ddma.balanced_reduction`, `ddma.control_through_reduction`, `ddma.full_state_horizon`; the comparison task stays Python only).
-- Comparison: registered (`ddma.reduced_control.bt.k2`, `ddma.reduced_control.bt.k3`, `ddma.reduced_control.bt.k2.measured`, `ddma.reduced_control.bt.k3.measured`, `ddma.reduced_control.measured_plan`, `ddma.reduced_control.open_loop_exact`, `ddma.jacobian_image.full_state.horizon`).
+- Comparison: registered (`ddma.reduced_control.bt.k2`, `ddma.reduced_control.bt.k3`, `ddma.reduced_control.bt.k1.measured`, `ddma.reduced_control.bt.k2.measured`, `ddma.reduced_control.bt.k3.measured`, `ddma.reduced_control.measured_plan`, `ddma.reduced_control.open_loop_exact`, `ddma.jacobian_image.full_state.horizon`).
 
 ## Problem
 
@@ -194,6 +194,44 @@ worse. On the long entry measuring is what makes control possible at all; order 
 certifies nothing there because its grid (60³ cells over a reachable box 48 steps wide) is too
 coarse, while order 2 (200² cells) is fine enough.
 
+**Reading with an error** (batch H2 of the comparison, 2026-12-18; full preset). In the
+entries `bas7_control_read` and `bas7_control_12h_3std_read` the controller reads every
+temperature with an error of at most 0.1 °C (`sets["V"]`, ddma's choice, about a good room
+sensor), at every step and at the start; `thermal_two_zone_read` is the two-zone cell of the
+hierarchical manuscript (2 states, 2 inputs) for 20 steps, both temperatures read with the
+same error. The task feeds the controllers readings and certifies *true* initial states (a
+state counts only if the loop is safe for every reading of it). Three families meet here: the
+reduced-model controllers of R-0038 with the reading error carried through their ranges
+(R-0083, new, unproven), the reading-cell grid of Liu and Ozay 2016 / Reissig et al. 2017
+(`ddma.measured.reading_cells.horizon`, no memory, {doc}`liu2016finite </methods/liu2016finite>`)
+and the knowledge boxes of Majumdar et al. 2020 (`ddma.knowledge.horizon`, memory of past
+readings, {doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`). Methods that read
+the exact state (open-loop plan, `measured_plan`, `bt.k<r>`, full-state grid) do not apply to
+these entries.
+
+| method | ±1 std, 6 steps: exact | read ±0.1 °C | ±3 std, 48 steps: exact | read ±0.1 °C | thermal cell, read ±0.1 |
+|---|---|---|---|---|---|
+| `measured_plan` (reference, exact reading only) | 100 % | n/a | 99.95 % | n/a | n/a |
+| `bt.k3.measured` (60³) | 90.1 % | 27.6 % | 0 % | 0 % | n/a |
+| `bt.k2.measured` (200²) | 77.1 % | 30.2 % | 73.5 % | 0 % | n/a |
+| `hierarchical_control.invariant.k2.measured` (200²) | 83.6 % | 37.6 % | 58.5 % | 0 % | n/a |
+| `bt.k1.measured` (200 cells; thermal 400) | 25.4 % | 0 % | 16.9 % | 0 % | 0 % |
+| `measured.reading_cells.horizon` (6·4⁶ reading cells; thermal 44²) | n/a | 0 % | n/a | 0 % | 100 % |
+| `knowledge.horizon` (thermal: 44² readings, 40² knowledge cells) | n/a | not run (7 states) | n/a | not run | 100 % |
+
+No closed-loop run violated the specification or the input box, or lost its input. Reading
+with an error of 0.1 °C costs the reduced controllers more than half of the certified states on
+the 6-step entry and all of them on the 48-step entry: at order 2 the largest output error
+grows from 0.34 to 0.41 °C and the input margin the feedback needs from 0.98 to 1.33 °C (the
+error enters through $K$ at every step and through the start). The grid methods certify nothing
+in 7 dimensions, as the full-state grid does with exact readings, and everything on the
+two-state cell, where the reduced model of order 1 certifies nothing (its output error, 1.04,
+is larger than the half band). Knowledge boxes add nothing over reading cells on the thermal
+cell, where every coordinate is read; they pay off when a coordinate is not read
+({doc}`majumdar2020abstraction </methods/majumdar2020abstraction>`). Script:
+`python -m ddma.comparison --preset full --benchmarks bas7_control_read
+bas7_control_12h_3std_read thermal_two_zone_read`.
+
 ## Record (relation and guarantee)
 
 `ReducedControlResult.as_abstraction()` gives the run's record as a family of two
@@ -227,7 +265,10 @@ step and one cell lookup per step.
 
 ## Gaps and next steps
 
-- **Measurements.** Done for the full state (R-0038, above). Open: measuring only outputs
+- **Measurements.** Done for the full state (R-0038, above), also read with an error in a box
+  (R-0083, new, unproven: the error is one more unmeasured input of the joint run). Open: the
+  open-loop and measured-plan references with a reading error (they read the exact state
+  now), the error entering only at the start, measuring only outputs
   (an observer adds its own error), choosing $K$ for the task instead of by LQR, a
   step-dependent input margin, $Q \ne 0$ designs, and comparison with SySCoRe's interface for
   model-order reduction (`vanhuijgevoort2023syscore`, stochastic relation). A better measured
