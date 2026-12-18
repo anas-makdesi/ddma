@@ -35,11 +35,13 @@ come from Algorithm 1 (ddma.optimal_control). For the chauffeur, time to target 
 times the number of steps, which ddma.reach_avoid computes with much less memory (equal to
 Algorithm 1 with cost tau per step, checked here on the first grid; finding F-124).
 
-Since the initial states are not printed, the comparison is against the largest finite
-bound on the line x2 = 0 (pendulum; the hanging position (+-pi, 0) is our reading of the
-initial state, not printed) and over the whole won region (chauffeur): if those are below
-the source's numbers, ddma's bound is below the source's at any initial state that lies on
-that line (pendulum) or in ddma's won region (chauffeur). The pendulum's nominal step is
+The initial states are not printed; they were read off the vector drawings of Figs. 5-6
+(PDF drawing commands, error below 1e-4): pendulum (x1, x2) = (-pi, 0); chauffeur: car at
+(0, 0) heading +x and pedestrian at (1, 3) in world coordinates, which is (x, y) = (-3, 1) in
+the source's car-fixed frame (y along the car's velocity, since dy/dt = -1 at u = v = 0; the
+mirror image (3, 1) has the same value by the symmetry x -> -x, u -> -u, v1 -> -v1). The
+script prints ddma's bounds there, and also the largest finite bound on the line x2 = 0
+(pendulum) and over the won region (chauffeur). The pendulum's nominal step is
 not validated, so its growth bound is marked uncertified and the cost guarantee is
 conditional. Closed loops from sample states check that the
 bounds hold (sampled, disturbance held per step; the pendulum's nominal step is classical
@@ -80,7 +82,8 @@ C_LO, C_HI = np.array([-5.0, -5.0]), np.array([5.0, 5.0])
 C_A1 = np.array([[0.0, 1.0], [1.0, 0.0]])
 C_GRIDS = (((0.03, 0.03), 0.2), ((0.02, 0.02), 0.1), ((0.015, 0.015), 0.1), ((0.01, 0.01), 0.05))
 C_REPORTED = {1: 17.0, 4: 5.3}
-C_RADII2 = (0.9, 0.09)  # printed target x^2 + y^2 < 0.9; caption's capture radius 0.3
+C_RADII2 = (0.09, 0.9)  # caption's capture radius 0.3 (matches the bounds); printed 0.9
+C_X0 = np.array([[-3.0, 1.0], [3.0, 1.0]])  # Fig. 6's start in the car frame, and its mirror
 
 
 def pendulum_rhs(x, u, w):
@@ -255,7 +258,7 @@ def simulate_chauffeur(A, value, C, r2, rng, n=100, max_steps=1000):
 def run_pendulum(grids, rng):
     print("Sec. VIII-B inverted pendulum, entry time, running cost u^2, tau = 0.2")
     line = np.stack([np.linspace(-2 * np.pi + 1e-3, 2 * np.pi - 1e-3, 4001), np.zeros(4001)], 1)
-    x0s = np.array([[np.pi, 0.0], [-np.pi, 0.0]])  # hanging down (our reading of Fig. 5)
+    x0s = np.array([[-np.pi, 0.0], [np.pi, 0.0]])  # Fig. 5's green dot: (-pi, 0)
     curves = {}
     for i in grids:
         A, C, sec = pendulum(*P_GRIDS[i])
@@ -277,14 +280,15 @@ def run_pendulum(grids, rng):
             f"{A.n_inputs} inputs, {A.n_transitions()} transitions, {sec:.1f} s"
         )
         print(
-            f"    won {fin.mean():.4f} of the cells; bound at (pi, 0) {b0[0]:.2f}, at (-pi, 0) "
-            f"{b0[1]:.2f}; line x2 = 0 won on {np.isfinite(b).mean():.4f}, largest finite "
+            f"    won {fin.mean():.4f} of the cells; bound at the source's initial state (-pi, 0) "
+            f"{b0[0]:.2f} (at (pi, 0): {b0[1]:.2f}); line x2 = 0 won on "
+            f"{np.isfinite(b).mean():.4f}, largest finite "
             f"bound there: {b[np.isfinite(b)].max():.2f}"
-            + (f" (source C{i + 1}: {rep})" if rep else "")
+            + (f" (source C{i + 1} at its initial state: {rep})" if rep else "")
             + f"; Runge-Kutta error estimate {err:.1e}"
         )
         worst = simulate_pendulum(A, C, x0s[0], rng)
-        print(f"    20 closed loops from (pi, 0): largest cost {worst:.2f} <= bound {b0[0]:.2f}")
+        print(f"    20 closed loops from (-pi, 0): largest cost {worst:.2f} <= bound {b0[0]:.2f}")
         assert worst <= b0[0] + 1e-9
     return curves
 
@@ -314,7 +318,11 @@ def run_chauffeur(rng, grids=(0, 1, 2, 3)):
                 f"cells x {A.n_inputs} inputs, {sec:.1f} s; won {fin.mean():.4f} of the "
                 f"cells; capture-time bound: largest {value[fin].max():.1f} seconds, median "
                 f"{np.median(value[fin & (value > 0)]):.1f} seconds"
-                + (f" (source C{i + 1} at its initial state: {rep} seconds)" if rep else "")
+            )
+            b0 = value[A.cell_of(C_X0)]
+            print(
+                f"      at the source's initial state (-3, 1): {b0[0]:.1f} seconds (mirror (3, 1): "
+                f"{b0[1]:.1f})" + (f"; source C{i + 1}: {rep} seconds" if rep else "")
             )
             if r2 == C_RADII2[0]:
                 q = A.cell_of(line)
@@ -375,7 +383,7 @@ def _plot(pc, cc):
     b.set(
         xlabel="$x$ (at $y = 0$)",
         ylabel="capture-time bound (s)",
-        title="Homicidal chauffeur, $x^2 + y^2 < 0.9$",
+        title="Homicidal chauffeur, $x^2 + y^2 < 0.09$ (capture radius 0.3)",
     )
     b.legend(frameon=False, fontsize=7)
     fig.suptitle(
