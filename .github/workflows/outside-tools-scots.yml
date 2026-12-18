@@ -3,7 +3,8 @@
 # SCOTS tool paper's vehicle example (reproductions/hscc2016_rungger.py) run with them.
 # The authors' v0.2 repository (gitlab.lrz.de/matthias/SCOTSv0.2) is no longer public; the
 # job builds a public copy pinned to one commit (SCOTS_COMMIT) and logs the hash of its
-# headers. ddma ships no SCOTS code.
+# headers. ddma ships no SCOTS code. The tests job also prints SCOTS's rows of the comparison
+# (methods ddma.abstraction_tools.scots.*, which need the drivers).
 # Runs on pull requests that touch the adapter, nightly, and on demand (Actions tab). The
 # tests and the reproduction run as two parallel jobs.
 name: Outside tools (SCOTS)
@@ -56,6 +57,14 @@ jobs:
       - name: tests with the real tool
         if: matrix.part == 'tests'
         run: python -m pytest -q -m tools tests/test_scots.py -rs -s
+      - name: SCOTS in the comparison (quick preset, entries SCOTS takes)
+        if: matrix.part == 'tests'
+        run: >-
+          python -m ddma.comparison --no-scores --show-skipped
+          --methods ddma.abstraction_tools.scots.reach ddma.abstraction_tools.scots.safety
+          ddma.symbolic.flow_bound ddma.jacobian_image.safety
+          --benchmarks vehicle_reach_course vehicle_reach_kazemi vehicle_reach_ajeleye
+          dcdc_boost dc_motor_pola
       - name: HSCC 2016 Table 1 (vehicle), the source's grid
         if: matrix.part == 'hscc2016'
         run: python reproductions/hscc2016_rungger.py

@@ -374,3 +374,164 @@ def test_scots_vehicle_imported(tmp_path):
     print(f"SCOTS transitions {tf.n_transitions}, ddma (closed cells, exact flow) {n_own}")
     assert abs(n_own / tf.n_transitions - 1) < 1e-3
     np.testing.assert_array_equal(ddma.reach_avoid(own, target, obst).domain, c.domain)
+
+
+# ----------------------------------------------- SCOTS's own abstraction in the comparison
+
+
+def _view(entry_id):
+    from ddma import benchmarks
+    from ddma import comparison as cmp
+
+    return cmp.sampled_entry(benchmarks.get(entry_id))
+
+
+def test_axis_grid_and_rk4():
+    g = scots.axis_grid([np.array([-0.9, -0.45, 0.0, 0.45, 0.9]), np.array([1.0])])
+    assert g.shape == (5, 1) and np.allclose(g.points()[:, 0], [-0.9, -0.45, 0, 0.45, 0.9])
+    with pytest.raises(ValueError, match="evenly"):
+        scots.axis_grid([np.array([0.0, 1.0, 3.0])])
+    # classical Runge-Kutta is exact for y' = t-polynomials of degree <= 4; here y' = A y
+    # with A nilpotent (A^2 = 0): the solution y0 + t A y0 is reproduced exactly
+    A = np.array([[0.0, 2.0], [0.0, 0.0]])
+    y = scots.rk4_period(lambda y: y @ A.T, np.array([[1.0, 3.0]]), 0.7, 3)
+    np.testing.assert_allclose(y, [[1.0 + 0.7 * 6.0, 3.0]], rtol=1e-14)
+
+
+def test_scots_system_rejects_bad_shapes():
+    A, b = np.zeros((1, 2, 2)), np.zeros((1, 2))
+    with pytest.raises(ValueError, match="kind"):
+        scots.ScotsSystem("lorenz", A, b, A, [0, 0])
+    with pytest.raises(ValueError, match="shape"):
+        scots.ScotsSystem("affine", A, np.zeros((2, 2)), A, [0, 0])
+    with pytest.raises(ValueError, match="w >= 0"):
+        scots.ScotsSystem("affine", A, b, A, [0, -1])
+
+
+def test_scots_system_of_a_linear_entry():
+    """The DC motor (linear, additive disturbance): A_p is the entry's A, b_p = B u_p + E wc,
+    L_p is A with nonnegative off-diagonal entries, w = |E| wh."""
+    from ddma.tools.abstraction.scots_recipe import scots_system
+
+    view = _view("dc_motor_pola")
+    sys_ = __import__("ddma").benchmarks.get("dc_motor_pola").system
+    inputs = np.array([[0.3], [0.5], [0.7]])
+    s = scots_system(view, inputs)
+    assert s.kind == "affine" and s.A.shape == (3, 2, 2)
+    A, B, E = (np.asarray(m, float) for m in (sys_.A, sys_.B, sys_.E))
+    W = sys_.disturbance.support
+    wc, wh = (np.asarray(W.lo) + np.asarray(W.hi)) / 2, (np.asarray(W.hi) - np.asarray(W.lo)) / 2
+    for p, u in enumerate(inputs):
+        np.testing.assert_allclose(s.A[p], A, atol=1e-9)
+        np.testing.assert_allclose(s.b[p], B @ u + E @ wc, atol=1e-9)
+        L = np.abs(A)
+        L[np.diag_indices(2)] = np.diag(A)
+        np.testing.assert_allclose(s.L[p], L, atol=1e-9)
+    np.testing.assert_allclose(s.w, np.abs(E) @ wh, atol=1e-12)
+
+
+def test_scots_system_of_the_vehicle():
+    """The vehicle entries: the C++ vehicle with L(u) of Reissig et al. 2017, Sec. IX-A."""
+    from ddma.tools.abstraction.scots_recipe import scots_system
+
+    view = _view("vehicle_reach_kazemi")
+    inputs = np.array([[0.9, -0.6], [-0.3, 0.3]])
+    s = scots_system(view, inputs)
+    assert s.kind == "vehicle"
+    for p, u in enumerate(inputs):
+        assert s.L[p, 0, 2] == pytest.approx(l13(u)) and s.L[p, 1, 2] == pytest.approx(l13(u))
+        assert np.count_nonzero(s.L[p]) == 2
+    np.testing.assert_allclose(s.w, [0.01, 0, 0])
+
+
+def test_scots_methods_need_the_driver(monkeypatch, tmp_path):
+    from ddma import comparison as cmp
+
+    monkeypatch.setenv("DDMA_SCOTS_BIN", str(tmp_path))
+    for name, entry in (
+        ("ddma.abstraction_tools.scots.reach", "vehicle_reach_course"),
+        ("ddma.abstraction_tools.scots.safety", "dc_motor_pola"),
+    ):
+        why = cmp.get_method(name).applies(_view(entry))
+        assert why and "needs SCOTS" in why
+
+
+def test_rk4_steps_rule():
+    from ddma.tools.abstraction.scots_recipe import rk4_steps
+
+    assert rk4_steps(0.3, {}) == 5 and rk4_steps(0.5, {}) == 5 and rk4_steps(5.0, {}) == 50
+    assert rk4_steps(0.3, {"rk4_steps": 12}) == 12
+    with pytest.raises(ValueError):
+        rk4_steps(0.3, {"rk4_steps": 0})
+
+
+def _run_scots(method, entry, **options):
+    import dataclasses
+
+    from ddma import comparison as cmp
+    from ddma.comparison._core import Context, _run_method, default_budget
+
+    view = _view(entry)
+    budget = default_budget(view.id)
+    if options:
+        budget = dataclasses.replace(budget, options={**budget.options, **options})
+    return _run_method(cmp.get_method(method), Context(view, budget), True)
+
+
+@tools
+def test_scots_post_matches_the_entry():
+    """The driver's centre successors equal the entry's vector field under the same
+    Runge-Kutta scheme, and its radii the growth-bound ODE (vehicle and DC motor)."""
+    from ddma.tools.abstraction.scots_recipe import _field, _w_box, scots_system
+
+    _need("ddma_scots_abstract")
+    rng = np.random.default_rng(1)
+    for entry, axes in (
+        ("vehicle_reach_kazemi", [np.linspace(-0.9, 0.9, 7)] * 2),
+        ("dc_motor_pola", [np.linspace(0.3, 0.7, 5)]),
+    ):
+        view = _view(entry)
+        ig = scots.axis_grid(axes)
+        inputs = ig.points()
+        s = scots_system(view, inputs)
+        X = view.sets["X"]
+        x = rng.uniform(X.lo, X.hi, (10, len(X.lo)))
+        p = rng.integers(len(inputs), size=10)
+        r = rng.uniform(0, 0.1, x.shape)
+        tau = float(view.system.time.period)
+        xp, rp = scots.scots_post(s, ig, tau, 7, x, p, r)
+        wc, _ = _w_box(__import__("ddma").benchmarks.get(entry).system)
+        g = _field(__import__("ddma").benchmarks.get(entry).system, wc)
+        u = inputs[p]
+        want = scots.rk4_period(lambda y, g=g, u=u: g(y, u), x, tau, 7)
+        np.testing.assert_allclose(xp, want, rtol=1e-12, atol=1e-12)
+        for k in range(len(x)):
+            Lk = s.L[p[k]]
+            want = scots.rk4_period(lambda y, L=Lk, w=s.w: y @ L.T + w, r[k], tau, 7)[0]
+            np.testing.assert_allclose(rp[k], want, rtol=1e-12, atol=1e-14)
+
+
+@tools
+def test_scots_reach_equals_ddma_on_the_same_cells():
+    """On the same cells (aligned shared grid) SCOTS's abstraction gives exactly the winning
+    set of ddma's own model-based abstraction (ddma.symbolic.flow_bound: exact flow, growth
+    bound of Thm. VIII.5): the course, quick budget and the full one's grid."""
+    _need("ddma_scots_abstract")
+    for cells in ([9, 9, 7], [25, 25, 21]):
+        opts = {"grid": "aligned", "cells_per_axis": cells}
+        run, out = _run_scots("ddma.abstraction_tools.scots.reach", "vehicle_reach_course", **opts)
+        ref_run, ref = _run_scots("ddma.symbolic.flow_bound", "vehicle_reach_course", **opts)
+        assert run.status == ref_run.status == "ok", run.message
+        np.testing.assert_array_equal(out.result.controller.domain, ref.result.controller.domain)
+        assert run.record is not None and run.record.relations
+        assert run.guarantee.kind == "conditional"
+
+
+@tools
+def test_scots_safety_dc_motor():
+    _need("ddma_scots_abstract")
+    run, out = _run_scots("ddma.abstraction_tools.scots.safety", "dc_motor_pola")
+    assert run.status == "ok", run.message
+    assert run.metrics["safe_set_fraction"] > 0.9
+    assert run.metrics["invariance_violation_rate"] == 0
+    assert run.record is not None and run.record.relations
