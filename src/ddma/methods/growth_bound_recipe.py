@@ -189,7 +189,7 @@ for _name, _bias, _desc in (
     "ddma.symbolic.growth_bound.reach",
     scope=Scope(time=("discrete",)),
     task="reach_avoid",
-    applies=_needs_reach("flow"),
+    applies=_needs_reach("flow", "disturbance"),
     sources=[Citation(AJELEYE, "Sec. III, Thm. 2, Alg. 1"), FRR_SOURCE, REACH_SOURCE],
     parameters={
         "bias": "corrected",
@@ -256,7 +256,7 @@ def _ajeleye_reach(view, ctx):
     "ddma.symbolic.growth_bound.reach.optimised_grid",
     scope=Scope(time=("discrete",)),
     task="reach_avoid",
-    applies=_needs_reach("flow"),
+    applies=_needs_reach("flow", "disturbance"),
     sources=[
         Citation(AJELEYE, "Sec. III-D, Eq. (16), Thm. 3, Alg. 1"),
         Citation("weber2017optimized", "eqs. (2), (23)-(24), Thms. V.1, V.4"),

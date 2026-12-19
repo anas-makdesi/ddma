@@ -103,6 +103,10 @@ def _needs_reach(*what):
             period = getattr(view.time, "period", None)
             if period is None or abs(float(period) - k.flow.tau) > 1e-12 * max(1.0, k.flow.tau):
                 return "the flow bounds are for another sampling period"
+        if "disturbance" in what and (k.flow is None or not np.any(np.asarray(k.flow.w_bar) > 0)):
+            # the scenario programs need w_bar tau > 0 (growth_bound.estimate_growth_rates)
+            # or a disturbance input to set (scenario_growth)
+            return "needs a disturbance on the vector field (none in this entry)"
         if "jacobian" in what and k.J_lo is None:
             return "needs Jacobian bounds (none known for this entry)"
         if "w" in what and k.w_lo is None:

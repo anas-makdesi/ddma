@@ -1140,11 +1140,15 @@ def time_unit(benchmark) -> float:
 def proven_steps(result, x) -> np.ndarray | None:
     """The result's proven worst-case number of steps to the target at each row of ``x``
     (``result.steps_bound(x)``; ``inf`` where it proves none), or ``None`` when the result
-    has no such bound (e.g. a sample-and-hold or switching controller). The bound is
+    has no such bound (e.g. a sample-and-hold or switching controller; a sample-and-hold
+    result whose bound counts base steps says so with ``steps_bound_counts_held = True``,
+    e.g. ``ddma.durations.reach``). The bound is
     certified under the result's guarantee (as strong as its status: published, or new)."""
     bound = getattr(result, "steps_bound", None)
-    # a sample-and-hold result counts its steps in held periods: no bound in base steps
-    if bound is None or getattr(result, "hold_input", None) is not None:
+    # a sample-and-hold result counts its steps in held periods: no bound in base steps,
+    # unless it says its bound counts the held base periods (steps_bound_counts_held)
+    held = getattr(result, "hold_input", None) is not None
+    if bound is None or (held and getattr(result, "steps_bound_counts_held", False) is not True):
         return None
     x = np.atleast_2d(np.asarray(x, float))
     return np.asarray(bound(x), float).reshape(len(x))

@@ -22,7 +22,7 @@ from .grid_reach import FRR_SOURCE, REACH_SOURCE, GridReachController
     "ddma.symbolic.scenario_growth.reach",
     scope=Scope(time=("discrete",)),
     task="reach_avoid",
-    applies=_needs_reach("flow"),
+    applies=_needs_reach("flow", "disturbance"),
     sources=[Citation(KAZEMI, "Sec. IV, Thm. 3, Cor. 1, Alg. 1"), FRR_SOURCE, REACH_SOURCE],
     parameters={
         "kind": "corrected (row-sum cap 0: a constant bound, new, reviewed (R-0028))",

@@ -1,0 +1,33 @@
+Janssens et al. 2025, Sec. IV-A, Table I: worst-case effort to the target
+grid 93 x 119 cells of width 0.1 (the authors' script)
+
+Lipschitz matrix: authors [[0.0, 9.81], [1.0, 0.0]]
+  durations                      inputs    reported        ddma
+  {0.1}                              41  infeasible  infeasible
+  {0.15}                             41       81.47       81.47
+  {0.2}                              41  infeasible  infeasible
+  {0.25}                             41  infeasible  infeasible
+  {0.3}                              41  infeasible  infeasible
+  {0.1, 0.15, 0.2, 0.25, 0.3}         9       65.70       65.70
+
+Lipschitz matrix: sound [[0.0, 1.0], [9.81, 0.0]]
+  durations                      inputs    reported        ddma
+  {0.1}                              41  infeasible       55.58
+  {0.15}                             41       81.47       45.58
+  {0.2}                              41  infeasible       43.02
+  {0.25}                             41  infeasible       42.30
+  {0.3}                              41  infeasible       44.63
+  {0.1, 0.15, 0.2, 0.25, 0.3}         9       65.70       41.74
+
+cells in the target: 95, cells meeting I1: 33
+
+sampled successors outside the growth-bound box (20,000 random (x, u) each)
+  authors: 0.1: 9.2 %, 0.15: 12.6 %, 0.2: 15.1 %, 0.25: 15.5 %, 0.3: 15.7 %
+  sound: 0.1: 0.0 %, 0.15: 0.0 %, 0.2: 0.0 %, 0.25: 0.0 %, 0.3: 0.0 %
+
+sound matrix, mixed durations: closed-loop runs from the centre and corners of I1
+  x0 = (+0.0000, +0.00): effort 22.39 (bound 41.74), 24 steps, 4.75 seconds
+  x0 = (-0.0873, -0.50): effort 17.21 (bound 39.60), 37 steps, 7.05 seconds
+  x0 = (-0.0873, +0.50): effort 18.23 (bound 38.36), 31 steps, 6.10 seconds
+  x0 = (+0.0873, -0.50): effort 19.24 (bound 38.47), 26 steps, 4.80 seconds
+  x0 = (+0.0873, +0.50): effort 18.90 (bound 39.82), 29 steps, 5.60 seconds

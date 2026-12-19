@@ -72,6 +72,7 @@ def test_registry():
         "lotka_volterra_2d_euler",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
+        "pendulum_janssens",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",

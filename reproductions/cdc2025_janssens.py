@@ -34,20 +34,53 @@ durations where every step keeps the margin v tau / 2 of its own duration from t
 so the vehicle also misses them between the chosen instants (R-0074, new; speed bound over
 the input points' box [-0.9, 0.9]^2).
 
-Run:  python reproductions/cdc2025_janssens.py
+**Sec. IV-A, Table I (pendulum, ``--pendulum``).** The frictionless pendulum
+(``ddma.benchmarks.pendulum_janssens``) is swung from I1 to the upright target F1 at the least
+worst-case effort, cost u^2 tau + eps per step:
+
+    tau = 0.1: infeasible, 0.15: 81.47, 0.2, 0.25, 0.3: infeasible,
+    {0.1, 0.15, 0.2, 0.25, 0.3} "with a coarser input space discretization": 65.70.
+
+The source prints neither the rod length, the speed range, the grid, the input points nor eps.
+They are in the authors' own script (Dionysos.jl, branch ``aj/memoire_update``, commit 5790e93,
+``utils/Single pendulum nowrapper.jl``, read 2026-12-18): l = 1, cells of width 0.1 centred on
+0.1 Z^2, input points on (0.3 m) Z with m the number of durations (so 41 inputs for one
+duration and 9 for five: the same number of pairs (u, tau), Sec. IV of the source), cost
+u^2 tau (eps = 0), growth bound with the matrix ``SMatrix{2, 2}(0, 1, g/l, 0)``. The speed
+range |omega| <= 6 and the cells inside X (93 x 119) are read off the drawing commands of the
+source's Fig. 2, which match the script's lattice. The script's own pendulum problem is not
+Table I's (its defaults: U = [-3, 3], |omega| <= 10, target pi +- 30 deg, durations 0.1 to 0.5),
+so X, U, F1 and the durations are the paper's; |omega| <= 6 rests on the figure alone (119 rows
+of cells fit any bound in [5.95, 6.05)). The worst case is the largest value over the cells
+meeting I1 (cell centres by Runge-Kutta, 20 steps per duration; the growth bound does not cover
+its error, so the guarantee is conditional).
+
+Julia's ``SMatrix`` is filled column by column, so the script's matrix is ((0, g/l), (1, 0)),
+the transpose of the Lipschitz matrix ((0, 1), (g/l, 0)) of Thm. VIII.5 (Dionysos.jl fixed
+this in its pendulum problem on 2026-08-10, PR 601: "transposing them here silently
+under-bounds the velocity radius"). With the authors' matrix ddma gets Table I exactly; with
+the sound matrix every single duration is feasible and mixing gains little. The script also
+counts sampled successors that leave the authors' growth-bound box (the bound is not sound)
+and runs the sound controller from the centre and corners of I1.
+
+Run:  python reproductions/cdc2025_janssens.py              (Table II, about 4 min)
+      python reproductions/cdc2025_janssens.py --pendulum   (Table I, about 20 s)
 """
 
 from __future__ import annotations
 
 import dataclasses
 import itertools
+import sys
 
 import numpy as np
 
 import ddma
 from ddma.benchmarks import get
+from ddma.benchmarks import pendulum_janssens as pj
 from ddma.benchmarks.vehicle_maze import OBSTACLES_2D, flow, obstacles
 from ddma.core import Box, input_durations, with_durations
+from ddma.core.statespace import rk4_step
 from ddma.methods.durations import build_duration_abstraction, clear_between_instants
 from ddma.methods.symbolic import LipschitzGrowthBound, build_abstraction
 
@@ -168,5 +201,142 @@ def main():
     print(f"  worst-case time: {fmt(bound)}")
 
 
+# ------------------------------------------------------------------ Sec. IV-A, Table I
+P_REPORTED = {(0.1,): None, (0.15,): 81.47, (0.2,): None, (0.25,): None, (0.3,): None}
+P_MIXED = (0.1, 0.15, 0.2, 0.25, 0.3)
+P_MIXED_REPORTED = 65.70
+#: the authors' grid: cells of width 0.1 centred on 0.1 Z^2 that lie inside X (93 x 119)
+P_X = Box([-3.05, -5.95], [6.25, 5.95])
+P_CELLS = (93, 119)
+P_SUBSTEPS = 20
+P_MATRICES = {
+    # Julia SMatrix{2, 2}(0, 1, g/l, 0) is column-major: ((0, g/l), (1, 0))
+    "authors": pj.lipschitz_matrix().T,
+    "sound": pj.lipschitz_matrix(),
+}
+
+
+def pendulum_rhs(x, u, w=None):
+    return pj.vector_field(x, u)
+
+
+def pendulum_step(x, u, tau, substeps=P_SUBSTEPS):
+    """Runge-Kutta solution at time tau with u held (no error bound)."""
+    return rk4_step(pendulum_rhs, x, u, None, tau, substeps)
+
+
+def pendulum_inputs(m):
+    """Input points on (0.3 m) Z inside U = [-6, 6] (the authors' script)."""
+    h = 0.3 * m
+    k = int(np.floor(6.0 / h + 1e-9))
+    return (np.arange(-k, k + 1) * h)[:, None]
+
+
+def pendulum_part(L, inputs):
+    """``make(tau)``: the grid abstraction of the time-tau sampled pendulum."""
+
+    def make(tau):
+        gb = LipschitzGrowthBound(
+            L, tau, origin="the authors' Dionysos.jl script (as given)", certified=False
+        )
+        return build_abstraction(
+            lambda x, u, w=None: pendulum_step(x, u, tau), P_X, inputs, P_CELLS, gb
+        )
+
+    return make
+
+
+def effort_problem(abst):
+    """Target cells (inside F1), cost u^2 tau per step (eps = 0, as the authors' script),
+    Algorithm 1; returns the controller and the worst value over the cells meeting I1."""
+    lo, hi = abst.X.cell_boxes(np.arange(abst.n_states))
+    F, I1 = pj.TARGET, pj.I1
+    target = np.all((lo >= F.lo - 1e-12) & (hi <= F.hi + 1e-12), axis=1)
+    P = abst.U.points
+    g = np.repeat((P[:, 0] ** 2 * P[:, -1])[None, :], abst.n_states, axis=0)
+    costs = ddma.cell_costs(abst, target, None, running=g)
+    ctrl = ddma.optimal_control(abst, costs, "effort, running cost u^2 tau")
+    start = np.all((lo <= I1.hi) & (hi >= I1.lo), axis=1)
+    return ctrl, float(np.max(ctrl.value[start])), int(target.sum()), int(start.sum())
+
+
+def pendulum_row(matrix, T):
+    inputs = pendulum_inputs(len(T))
+    abst = build_duration_abstraction(pendulum_part(P_MATRICES[matrix], inputs), T)
+    ctrl, worst, n_target, n_start = effort_problem(abst)
+    return abst, ctrl, worst, n_target, n_start
+
+
+def escapes(matrix, tau, rng, n=20_000):
+    """Share of random (x, u) whose successor leaves the growth-bound box of its cell's
+    centre (fine Runge-Kutta, 200 steps): 0 for a sound growth bound."""
+    L = P_MATRICES[matrix]
+    gb = LipschitzGrowthBound(L, tau)
+    h = (P_X.hi - P_X.lo) / np.array(P_CELLS)
+    x = rng.uniform(P_X.lo, P_X.hi, size=(n, 2))
+    idx = np.floor((x - P_X.lo) / h).astype(int)
+    c = P_X.lo + (idx + 0.5) * h
+    u = rng.choice(pendulum_inputs(1)[:, 0], size=(n, 1))
+    out = 0
+    for v in np.unique(u[:, 0]):
+        rows = u[:, 0] == v
+        r = gb(h / 2, np.array([v]))
+        d = np.abs(pendulum_step(x[rows], u[rows], tau, 200) - pendulum_step(c[rows], u[rows], tau))
+        out += int(np.sum(np.any(d > r * (1 + 1e-6), axis=1)))
+    return out / n
+
+
+def pendulum_closed_loop(abst, ctrl, x0):
+    """Run from x0 (Runge-Kutta, 200 steps per duration): (effort, time, steps)."""
+    x, effort, t = np.asarray(x0, float)[None], 0.0, 0.0
+    for k in range(1000):
+        if ctrl.stops_at(x[0]):
+            return effort, t, k
+        q = int(abst.cell_of(x)[0])
+        v = abst.U.points[ctrl.policy[q]]
+        x = pendulum_step(x, v[None, :1], v[-1], 200)
+        effort += v[0] ** 2 * v[-1]
+        t += v[-1]
+    raise RuntimeError("the closed loop did not reach the target")
+
+
+def main_pendulum():
+    print("Janssens et al. 2025, Sec. IV-A, Table I: worst-case effort to the target")
+    print(f"grid {P_CELLS[0]} x {P_CELLS[1]} cells of width 0.1 (the authors' script)")
+    rows = [(T, rep) for T, rep in P_REPORTED.items()] + [(P_MIXED, P_MIXED_REPORTED)]
+    results = {}
+    for matrix in P_MATRICES:
+        print(f"\nLipschitz matrix: {matrix} {P_MATRICES[matrix].tolist()}")
+        print(f"  {'durations':<30}{'inputs':>7}{'reported':>12}{'ddma':>12}")
+        for T, rep in rows:
+            abst, ctrl, worst, n_target, n_start = pendulum_row(matrix, T)
+            results[(matrix, T)] = (abst, ctrl, worst)
+            label = "{" + ", ".join(f"{v:g}" for v in T) + "}"
+            print(f"  {label:<30}{len(pendulum_inputs(len(T))):>7}{fmt2(rep):>12}{fmt2(worst):>12}")
+    print(f"\ncells in the target: {n_target}, cells meeting I1: {n_start}")
+    rng = np.random.default_rng(0)
+    print("\nsampled successors outside the growth-bound box (20,000 random (x, u) each)")
+    for matrix in P_MATRICES:
+        shares = ", ".join(f"{t:g}: {100 * escapes(matrix, t, rng):.1f} %" for t in P_MIXED)
+        print(f"  {matrix}: {shares}")
+    abst, ctrl, worst = results[("sound", P_MIXED)]
+    print("\nsound matrix, mixed durations: closed-loop runs from the centre and corners of I1")
+    for x0 in pj.corners_and_centre(pj.I1):
+        effort, t, k = pendulum_closed_loop(abst, ctrl, x0)
+        bound = float(ctrl.cost_bound(x0[None])[0])
+        assert effort <= bound + 1e-9
+        print(
+            f"  x0 = ({x0[0]:+.4f}, {x0[1]:+.2f}): effort {effort:.2f} "
+            f"(bound {bound:.2f}), {k} steps, {t:.2f} seconds"
+        )
+
+
+def fmt2(v):
+    return "infeasible" if v is None or not np.isfinite(v) else f"{v:.2f}"
+
+
 if __name__ == "__main__":
-    main()
+    if "--pendulum" in sys.argv[1:]:
+        main_pendulum()
+    else:
+        main()
