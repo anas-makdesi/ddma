@@ -127,7 +127,7 @@ class DurationReachSet:
         return self.controller.guarantee
 
 
-def _intermediate_keep(step, G, k, w_c, lo_dom, hi_dom, avoid_boxes):
+def _intermediate_keep(step, G, w_c, lo_dom, hi_dom, avoid_boxes):
     """``keep(part, tau)`` for :func:`build_duration_abstraction`: the pairs whose
     growth-bound boxes at the intermediate base periods ``j < k`` lie in the domain box and
     miss every avoid box."""
@@ -253,7 +253,6 @@ def _durations_reach(view, ctx):
     keep = _intermediate_keep(
         view.system.step,
         G,
-        max(ks),
         w_c,
         np.asarray(dom.lo, float),
         np.asarray(dom.hi, float),
@@ -311,6 +310,20 @@ def _record(abst, view, base):
             return _held(view.system.step, k)(x, u, w)
 
         S = with_durations(ct, abst.durations, flow=flow)
+        # with_durations records a caller's flow as exact; the steps are the entry's base
+        # step repeated, so they are exactly as good as that step's own link
+        link = getattr(getattr(view.system, "time", None), "sampled_from", None)
+        if link is None or link.scheme != "exact":
+            import dataclasses
+
+            from ..core.timedomain import SampledFrom
+
+            how = "the entry's base step repeated with the input held" + (
+                f" ({link.method})" if link is not None and link.method else ""
+            )
+            scheme = "numerical" if link is None else link.scheme
+            new_link = SampledFrom(scheme, how, disturbance=S.time.sampled_from.disturbance)
+            S = dataclasses.replace(S, time=dataclasses.replace(S.time, sampled_from=new_link))
         box = abst.domain if abst.domain is not None else Box(abst.X.lo, abst.X.hi)
         try:
             S = restrict(S, Box(box.lo, box.hi))

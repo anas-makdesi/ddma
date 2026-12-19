@@ -103,7 +103,13 @@ width 0.1 centred on $0.1\mathbb{Z}^2$, input points on $(0.3m)\mathbb{Z}$ with 
 of durations (41 inputs for one duration, 9 for five: about the same number of pairs
 $(u, \tau)$, as Sec. IV of the source says), cost $u^2\tau$ ($\epsilon = 0$). The speed range
 $|\omega| \le 6$ and the 93 x 119 cells are read off the drawing commands of the source's
-Fig. 2. The printed target $[\pi - 17.5/180, \pi + 17.5\pi/180]$ misses a $\pi$; the
+Fig. 2. The script's own pendulum problem is not Table I's (its defaults: $U = [-3, 3]$,
+$|\omega| \le 10$, target $\pi \pm 30°$, durations 0.1 to 0.5), so it supplies only $l$, the
+lattice, the input spacing, $\epsilon$ and the growth-bound matrix; $X$, $U$, $F_1$ and the
+durations are the paper's, and $|\omega| \le 6$ rests on the figure alone (119 rows of cells
+fit any bound in $[5.95, 6.05)$). With $\epsilon = 0$ the source's Proposition on controllers
+from value functions (costs bounded below by a positive number) does not apply; ddma's bounds
+hold through the settling order of Algorithm 1 (R-0068). The printed target $[\pi - 17.5/180, \pi + 17.5\pi/180]$ misses a $\pi$; the
 figure's 5 x 19 target cells need $\pi - 17.5\pi/180$.
 
 | durations | inputs | reported | ddma, the script's matrix | ddma, sound matrix |
@@ -149,9 +155,11 @@ violates the specification or its time bound.
   script builds the matrix as `SMatrix{2, 2}(0, 1, g/l, 0)`, which Julia reads column by
   column as $((0, g/l), (1, 0))$, not the Lipschitz matrix $((0, 1), (g/l, 0))$. ddma
   regenerates Table I exactly with the script's matrix, and 9-16 % of sampled successors leave
-  its boxes. With the sound matrix every single duration is feasible, so the table's
-  "infeasible" rows and the gain from mixing do not hold. Thm. 1 and the method are not
-  affected. Logged in the project's literature errata (entry 120).
+  its boxes. So 81.47 and 65.70 are not proven bounds. With the sound matrix, in ddma's reconstruction
+  of the set-up (the paper's $X$, $U$, $F_1$; $|\omega| \le 6$ from the figure; the exact
+  $e^{L\tau}$ where Dionysos integrates $r' = Lr$), every single duration is feasible, so the
+  table's "infeasible" rows and the gain from mixing do not carry over. Thm. 1 and the method
+  are not affected. Logged in the project's literature errata (entry 120).
 - Sec. IV-A prints $F_1 = [\pi - 17.5/180, \pi + 17.5\pi/180] \times [-1, 1]$ (a $\pi$
   missing in the lower end; the figure has the symmetric target) and Table I prints "25" for
   0.25; the speed range, $l$, the grid, the inputs and $\epsilon$ are not printed (entry 121).

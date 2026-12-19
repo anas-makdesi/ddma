@@ -18,6 +18,10 @@ What the source does not print, and where ddma takes it from:
 - the speed range :math:`\\omega \\in [-6, 6]` and the grid (cells of width 0.1 centred on
   multiples of 0.1, those inside :math:`X`: 93 x 119 cells): read off the drawing commands of
   the source's Fig. 2 (``figures/SP_effortnew.pdf``), which match the script's grid;
+- the script's own pendulum problem is not Table I's (its defaults: :math:`U = [-3, 3]`,
+  :math:`|\\omega| \\le 10`, target :math:`\\pi \\pm 30°`, durations 0.1 to 0.5), so it gives
+  only :math:`l`, the 0.1 lattice, the input spacing and the matrix; the speed bound 6 rests on
+  the figure alone (119 rows of cells fit any bound in [5.95, 6.05));
 - the printed state set is :math:`X = [-\\pi, 2\\pi]` (one interval); the lower end of
   :math:`F_1` is printed :math:`\\pi - 17.5/180` (a missing :math:`\\pi`: the figure's 5 x 19
   target cells need :math:`\\pi - 17.5\\pi/180`).

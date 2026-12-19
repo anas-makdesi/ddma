@@ -48,7 +48,10 @@ They are in the authors' own script (Dionysos.jl, branch ``aj/memoire_update``, 
 duration and 9 for five: the same number of pairs (u, tau), Sec. IV of the source), cost
 u^2 tau (eps = 0), growth bound with the matrix ``SMatrix{2, 2}(0, 1, g/l, 0)``. The speed
 range |omega| <= 6 and the cells inside X (93 x 119) are read off the drawing commands of the
-source's Fig. 2, which match the script. The worst case is the largest value over the cells
+source's Fig. 2, which match the script's lattice. The script's own pendulum problem is not
+Table I's (its defaults: U = [-3, 3], |omega| <= 10, target pi +- 30 deg, durations 0.1 to 0.5),
+so X, U, F1 and the durations are the paper's; |omega| <= 6 rests on the figure alone (119 rows
+of cells fit any bound in [5.95, 6.05)). The worst case is the largest value over the cells
 meeting I1 (cell centres by Runge-Kutta, 20 steps per duration; the growth bound does not cover
 its error, so the guarantee is conditional).
 
