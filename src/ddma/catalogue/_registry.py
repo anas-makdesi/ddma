@@ -49,6 +49,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.sparse_monotone_recipe",
     "ddma.methods.switched_symbolic_recipe",
     "ddma.methods.symbolic_recipe",
+    "ddma.tools.abstraction.scots_recipe",
     "ddma.tools.reach.oracle_recipe",
     "ddma.tools.reach.tube_recipe",
 )

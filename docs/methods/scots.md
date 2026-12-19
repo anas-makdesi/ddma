@@ -3,7 +3,9 @@
 **Sources:** `rungger2016scots` (SCOTS tool paper, HSCC 2016; read: Secs. 2-4 and Table 1), `rungger2017scotsv02` (SCOTS v0.2 source code: `Abstraction.hh`, `GameSolver.hh`,
 `FileHandler.hh`, `InputOutput.hh`, `UniformGrid.hh`), `reissig2017feedback` (feedback
 refinement relations, Thm. VIII.4; the vehicle of Sec. IX-A). **Code:**
-{mod}`ddma.tools.abstraction.scots`; drivers `ddma_scots_solve` and `ddma_scots_vehicle`
+{mod}`ddma.tools.abstraction.scots`, comparison recipe
+{mod}`ddma.tools.abstraction.scots_recipe`; drivers `ddma_scots_solve`, `ddma_scots_vehicle`
+and `ddma_scots_abstract`
 (C++ sources in `src/ddma/tools/abstraction/scots_cpp/`, compiled against SCOTS by
 `build_drivers`); reproduction `reproductions/hscc2016_rungger.py`; workflow
 `.github/workflows/outside-tools-scots.yml` (the only place SCOTS runs in CI).
@@ -11,7 +13,7 @@ refinement relations, Thm. VIII.4; the vehicle of Sec. IX-A). **Code:**
 SCOTS computes grid abstractions of sampled nonlinear systems from a growth bound and solves
 reachability and invariance games on them. ddma uses it in the "abstraction import" shape of
 the synthesis design: SCOTS runs as its own program, files are the interface, and ddma
-neither links nor ships SCOTS's code. Three uses:
+neither links nor ships SCOTS's code. Four uses:
 
 1. **Import.** A SCOTS transition function becomes a ddma grid abstraction
    (`import_abstraction`), with SCOTS's exact successor cells stored, so every ddma solver,
@@ -23,11 +25,14 @@ neither links nor ships SCOTS's code. Three uses:
 3. **SCOTS's own abstraction.** `run_vehicle` runs SCOTS's growth-bound abstraction and
    reach-avoid synthesis of the vehicle (the example of the tool paper), for a cross-check
    of ddma's own abstraction of the same system.
+4. **SCOTS in the comparison.** `abstract_with_scots` runs SCOTS's abstraction and game on
+   any sampled continuous-time system whose vector field the driver `ddma_scots_abstract`
+   has in C++ (see [below](#scots-in-the-comparison)).
 
 ## Status
 
 - MATLAB: Python only because SCOTS is an outside C++ tool driven through files; not counted as a MATLAB gap.
-- Comparison: planned (batch H4: SCOTS must build its own abstraction of each benchmark).
+- Comparison: registered (`ddma.abstraction_tools.scots.reach`, `ddma.abstraction_tools.scots.safety`).
 
 ## What SCOTS computes
 
@@ -127,14 +132,85 @@ algorithm read there is the one of `rungger2016scots` Alg. 1. ddma ships none of
 code: its drivers are ddma's own (MIT), written from the papers' equations, and include
 SCOTS's headers only when compiled.
 
+## SCOTS in the comparison
+
+Two comparison methods let SCOTS build its own abstraction of each entry it can take:
+`ddma.abstraction_tools.scots.reach` (task `reach_avoid`, SCOTS's reachability game) and
+`ddma.abstraction_tools.scots.safety` (task `invariant_set`, its invariance game).
+
+**How SCOTS is set up.** As SCOTS's own examples set up a system (`rungger2017scotsv02`,
+examples `vehicle` and `dcdc`): the centre successor is a fixed-step classical Runge-Kutta
+integration of the entry's vector field over the sampling period, and the radius is the same
+scheme applied to the growth-bound ODE $\dot r = L(u) r + w$ of `reissig2017feedback`
+Thm. VIII.5 from the cell's radius $\eta/2 + z$. Steps per period: at least 5 and of length at
+most 0.1 (the `dcdc` example: 5 steps over $\tau = 0.5$; the tool paper's vehicle: 5 steps
+of 0.06, `rungger2016scots` Sec. 4.1), option `rk4_steps`. The driver `ddma_scots_abstract`
+has two vector fields in C++: any field affine in the state for each input point,
+$\dot x = A_p x + b_p$, whose matrices ddma reads from the entry by evaluation (and checks on
+random points of X widened threefold), and the vehicle of `reissig2017feedback` Sec. IX-A.
+For an affine field $L_p$ is $A_p$ with its off-diagonal entries in absolute value (the
+smallest matrix Thm. VIII.5 allows; it is what the `dcdc` example uses); for the vehicle
+$L(u)$ has the entries (1,3), (2,3) equal to $|u_1| \sqrt{\tan(u_2)^2/4 + 1}$ (Sec. IX-A).
+The radius is thus a Runge-Kutta approximation of the growth bound of Thm. VIII.5, not the
+bound itself: for a matrix $L$ with positive entries the scheme slightly underestimates
+$e^{L\tau}$ (by about $4 \cdot 10^{-7}$ relative for $L = 1$, $\tau = 0.5$, 5 steps), far
+more than SCOTS's margin $z = \eta / 10^{10}$; for the vehicle $L(u)^2 = 0$ and the scheme is
+exact.
+A disturbance entering as $E w$ with $w$ in a box of centre $w_c$ and half-width $w_h$ puts
+$E w_c$ into $b_p$ and $|E| w_h$ into $w$. Before each run ddma checks that the driver's
+centre successors equal the entry's vector field under the same scheme and its radii the
+growth-bound ODE (relative $10^{-9}$), and that the entry is the sampled system of the run
+(400 steps, relative $10^{-6}$). Other nonlinear
+fields need their C++ (one function in the driver).
+
+**Grid.** SCOTS's cells tile X (grid box = X), so SCOTS's rule "a pair whose reach box is not
+strictly inside the grid box gets no successors" keeps every successor in X, which the
+harness requires (leaving X is a violation). SCOTS's grid points are integer multiples of
+$\eta$, so the driver runs SCOTS in coordinates shifted by the first cell centre; the cells
+and transitions are those of the unshifted grid (in exact arithmetic). SCOTS gets the shared number of cells per
+axis: with an aligned shared grid these are the shared cells; with a centred one (face cells
+cut to X, which SCOTS's uniform cells cannot be) they are slightly narrower and shifted.
+Inputs: the shared input points (reach-avoid) or the points the other grid methods use for
+safety, evenly spaced per axis. Avoid cells are also passed to `compute_gb` (no transitions
+out of them, as the `vehicle` example; the winning set is the same).
+
+**Result.** The abstraction is imported (`import_abstraction`, assumption
+`outside_tool_abstraction`, not certified), SCOTS's winning set is checked equal to ddma's
+fixed point on SCOTS's abstraction (the run fails otherwise), and the controller table is
+ddma's (SCOTS keeps one input per cell for reach). SCOTS runs only in the workflow
+`outside-tools-scots.yml`; elsewhere both methods are not applicable.
+
+**Entries** (2026-12-18): the three vehicle reach-avoid entries and the safety entries
+`dcdc_boost` and `dc_motor_pola`. Not taken: discrete-time entries (SCOTS samples a vector
+field), `vehicle_ct_saoud` and `vehicle3d_ct_saoud` (no bounded X; their right-hand side jumps
+at $v = 0$, so neither an affine nor a C++ field), `consensus_network_zamani` (9 states),
+`vehicle_patrol_reissig` (LTL; SCOTS v0.2's sparse part solves reachability and invariance
+only), `unicycle_mpc_safe` (no sampling period).
+
+Results (ddma's runs with SCOTS v0.2 at commit 549eda0, built against the pinned copy):
+
+| Entry, budget | SCOTS | ddma on the shared grid | Note |
+| --- | ---: | ---: | --- |
+| `vehicle_reach_course`, aligned 9 x 9 x 7 and 25 x 25 x 21 | same winning set | `ddma.symbolic.flow_bound` | identical cell by cell (tools test) |
+| `vehicle_reach_course`, full (centred 25 x 25 x 21) | 79.4 % | 92.5 % (`flow_bound`) | grid placement: `flow_bound` on SCOTS's aligned cells also gives 79.4 % |
+| `vehicle_reach_kazemi`, full (centred 76 x 76 x 41) | 73.3 % | 74.8 % (`flow_bound`) | SCOTS 82 s, `flow_bound` 8.5 s |
+| `dc_motor_pola`, quick (20 x 20 cells, 20 inputs) | 98.2 % | 98.2 % (Jacobian-image and others) | SCOTS has 59,977 transitions, ddma 58,501 |
+| `dcdc_boost`, quick (20 x 20) | 0 % | 0 % (every grid method) | grid too coarse (see the entry) |
+
+On the same cells of the course (aligned grids) SCOTS and ddma's own model-based abstraction
+(exact flow, the same growth bound) give the same winning set: the Runge-Kutta error does
+not show at these grids. On the DC motor the ddma column is another method (Jacobian image
+of the exact sampled map), so the transition counts differ for that reason. The quick vehicle grids
+are too coarse for either to win the initial state; `vehicle_reach_ajeleye` with the full
+budget did not fit in the 16 GB of the cloud session (about 10^8 transitions).
+
 ## Gaps
 
 - SCOTS v0.1 (BDD version, CUDD) is not wired in; v0.2 sparse covers the same algorithm.
-- Only the vehicle has a SCOTS driver for SCOTS's own abstraction; other systems need a
-  driver each (their vector field and growth bound in C++). Solving and importing work for
-  any system.
+- SCOTS's own abstraction runs for affine fields and the vehicle; another nonlinear field
+  needs its C++ in `ddma_scots_abstract`. Solving and importing work for any system.
 - A user-set measurement error $z$ is not stored in SCOTS's files, so the importer cannot
   know it (the relation is then "x lies in the cell", not Reissig's Sec. VI-B relation with
   measurement errors); SCOTS's BDD file format is not read.
-- The comparison harness has no SCOTS method: SCOTS's abstraction of a harness entry needs a
-  compiled driver per entry, and as a solver SCOTS gives the same sets as ddma's.
+- In the comparison SCOTS runs only in the workflow that builds it; its results are not in
+  the stored comparison tables of the main CI job.

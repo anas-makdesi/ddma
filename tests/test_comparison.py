@@ -197,6 +197,10 @@ OK_RUNS = {
     # outside-tools.yml runs them (reproductions/archcomp_linear_tubes.py)
     "ddma.reach_tools.cora.tube": 0,
     "ddma.reach_tools.juliareach.tube": 0,
+    # SCOTS's own abstraction: its drivers exist only in outside-tools-scots.yml (there 3
+    # reach-avoid and 2 safety runs; tests/test_scots.py)
+    "ddma.abstraction_tools.scots.reach": 0,
+    "ddma.abstraction_tools.scots.safety": 0,
     # vehicle_ct_saoud only, where the set is empty (see KNOWN_EMPTY;
     # tests/test_comparison_sampled.py has a run on a test entry)
     "ddma.symbolic.growth_bound": 1,
@@ -297,6 +301,10 @@ RECORDS_CHECKED_ELSEWHERE = frozenset(
             for t in ("cora", "juliareach")
             for k in ("reach", "zonotope.reach", "tube")
         ),
+        # SCOTS runs only where its drivers are built (outside-tools-scots workflow;
+        # records checked in tests/test_scots.py)
+        "ddma.abstraction_tools.scots.reach",
+        "ddma.abstraction_tools.scots.safety",
     }  # fmt: skip
 )
 
@@ -319,7 +327,9 @@ def test_every_method_gives_its_record(quick):
         kinds = {r.record.kind for r in quick.ok() if r.method == name}
         assert kinds == {"pending"}, f"{name} gives its record now: remove it from the list"
     registered = {m.name for m in cmp.methods() if m.name.startswith("ddma.")}
-    assert registered - seen == RECORDS_CHECKED_ELSEWHERE
+    # with the SCOTS drivers built (DDMA_SCOTS_BIN) the SCOTS methods run here too
+    scots_methods = {m for m in RECORDS_CHECKED_ELSEWHERE if ".scots." in m}
+    assert registered - seen == RECORDS_CHECKED_ELSEWHERE - (seen & scots_methods)
 
 
 def test_records_of_model_methods_have_the_entry_as_concrete_system():

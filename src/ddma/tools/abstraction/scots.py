@@ -61,10 +61,15 @@ import numpy as np
 from ...core import Assumption, Citation
 
 __all__ = [
+    "SCOTS_FIELDS",
+    "ScotsAbstraction",
+    "ScotsSystem",
     "ScsBlock",
     "TransitionFunction",
     "UniformGrid",
     "WinningDomain",
+    "abstract_with_scots",
+    "axis_grid",
     "build_drivers",
     "driver_path",
     "export_abstraction",
@@ -74,7 +79,9 @@ __all__ = [
     "read_transition_function",
     "read_uniform_grid",
     "read_winning_domain",
+    "rk4_period",
     "run_vehicle",
+    "scots_post",
     "solve_with_scots",
     "write_scs",
     "write_transition_function",
@@ -86,7 +93,7 @@ SCOTS_SOURCE = Citation(SCOTS, "Sec. 2.1, Alg. 1 (abstraction); Sec. 2.3 (games)
 FRR_SOURCE = Citation("reissig2017feedback", "Defs. VIII.2, VIII.3, Thm. VIII.4")
 VERSION = "v0.2"
 #: the C++ drivers shipped with ddma (compiled against SCOTS by :func:`build_drivers`)
-DRIVERS = ("ddma_scots_solve", "ddma_scots_vehicle")
+DRIVERS = ("ddma_scots_solve", "ddma_scots_vehicle", "ddma_scots_abstract")
 _CPP_DIR = Path(__file__).with_name("scots_cpp")
 
 
@@ -778,7 +785,8 @@ def _infer_grid(points: np.ndarray) -> UniformGrid | None:
 
 # ----------------------------------------------------------------------- running SCOTS
 def driver_path(name: str) -> Path | None:
-    """Path of a compiled driver (``ddma_scots_solve``, ``ddma_scots_vehicle``): in the
+    """Path of a compiled driver (``ddma_scots_solve``, ``ddma_scots_vehicle``,
+    ``ddma_scots_abstract``): in the
     folder ``$DDMA_SCOTS_BIN`` if set, else on the PATH; None when not found."""
     if name not in DRIVERS:
         raise ValueError(f"unknown driver {name!r}; drivers: {DRIVERS}")
@@ -973,3 +981,256 @@ def run_vehicle(
         elif key.strip() in ("t_abs", "t_syn"):
             info[key.strip()] = float(val)
     return info
+
+
+# ------------------------------------------------- SCOTS's own abstraction of any system
+#: vector fields the driver ``ddma_scots_abstract`` has in C++ besides the affine ones
+SCOTS_FIELDS = ("affine", "vehicle")
+
+
+@dataclasses.dataclass
+class ScotsSystem:
+    """A sampled continuous-time system as the driver ``ddma_scots_abstract`` gets it, per
+    abstract input ``p`` (ddma order, the C order of the input axes):
+    ``x' = F(x, u_p) + A[p] x + b[p] + v`` with ``|v| <= w`` componentwise, and the growth
+    matrix ``L[p]`` of [reissig2017feedback] Thm. VIII.5 (``L_ii >= D_i f_i``,
+    ``L_ij >= |D_j f_i|`` for i != j, over the states and the input point).
+
+    ``kind``: ``"affine"`` (``F = 0``) or ``"vehicle"`` (``F`` the vehicle of
+    [reissig2017feedback] Sec. IX-A, the field of ``ddma_scots_vehicle``). ``A`` (M, n, n),
+    ``b`` (M, n), ``L`` (M, n, n), ``w`` (n,). SCOTS's radius is the solution of
+    ``r' = L[p] r + w`` over the period from the cell's radius (Thm. VIII.5), integrated by
+    the same Runge-Kutta scheme as the centre, as in SCOTS's own examples."""
+
+    kind: str
+    A: np.ndarray
+    b: np.ndarray
+    L: np.ndarray
+    w: np.ndarray
+
+    def __post_init__(self):
+        if self.kind not in SCOTS_FIELDS:
+            raise ValueError(f"kind must be one of {SCOTS_FIELDS}, got {self.kind!r}")
+        A, b, L = (np.asarray(v, float) for v in (self.A, self.b, self.L))
+        w = np.asarray(self.w, float).reshape(-1)
+        n = w.size
+        if A.ndim != 3 or A.shape[1:] != (n, n) or L.shape != A.shape or b.shape != A.shape[:2]:
+            raise ValueError("A and L need shape (M, n, n) and b (M, n), n = len(w)")
+        if np.any(w < 0) or not all(np.all(np.isfinite(v)) for v in (A, b, L, w)):
+            raise ValueError("A, b, L, w must be finite and w >= 0")
+        if self.kind == "vehicle" and (n != 3):
+            raise ValueError("the vehicle has 3 states")
+        object.__setattr__(self, "A", A)
+        object.__setattr__(self, "b", b)
+        object.__setattr__(self, "L", L)
+        object.__setattr__(self, "w", w)
+
+    @property
+    def n_x(self) -> int:
+        """State dimension."""
+        return int(self.w.size)
+
+
+def axis_grid(axes) -> UniformGrid:
+    """The uniform grid whose points per axis are ``axes`` (each evenly spaced; a single
+    point gets ``eta = 1``). ValueError when an axis is not evenly spaced."""
+    eta, first, last = [], [], []
+    for k, a in enumerate(axes):
+        a = np.asarray(a, float).reshape(-1)
+        if a.size == 0:
+            raise ValueError(f"axis {k} has no points")
+        d = np.diff(a)
+        if a.size > 1 and (np.any(d <= 0) or np.ptp(d) > 1e-9 * max(1.0, np.abs(a).max())):
+            raise ValueError(f"SCOTS needs evenly spaced points on each axis (axis {k})")
+        eta.append(float(d.mean()) if a.size > 1 else 1.0)
+        first.append(float(a[0]))
+        last.append(float(a[0]) + (a.size - 1) * eta[-1])
+    return UniformGrid(eta, first, last)
+
+
+def rk4_period(g, y, tau: float, steps: int) -> np.ndarray:
+    """Classical fixed-step Runge-Kutta of ``y' = g(y)`` over ``tau`` in ``steps`` steps,
+    for rows of ``y`` (the scheme of ``ddma_scots_abstract``, in Python)."""
+    y = np.array(y, float, ndmin=2)
+    h = tau / steps
+    for _ in range(int(steps)):
+        k1 = g(y)
+        k2 = g(y + h / 2 * k1)
+        k3 = g(y + h / 2 * k2)
+        k4 = g(y + h * k3)
+        y = y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+    return y
+
+
+def _spec_block(system: ScotsSystem, state_grid, input_grid, tau, rk4_steps, game, masks,
+                pass_avoid) -> ScsBlock:  # fmt: skip
+    M = input_grid.size
+    if system.A.shape[0] != M:
+        raise ValueError(f"the system has {system.A.shape[0]} inputs, the input grid {M}")
+    to_ddma = input_grid.to_ddma(np.arange(M))  # SCOTS input id -> ddma input index
+    vec = {
+        "S_ETA": state_grid.eta,
+        "S_NUM": np.asarray(state_grid.shape, np.int64),
+        "S_OFF": state_grid.lower_left,
+        "I_ETA": input_grid.eta,
+        "I_NUM": np.asarray(input_grid.shape, np.int64),
+        "I_OFF": input_grid.lower_left,
+        "SYS_A_MAT": system.A[to_ddma].ravel(),
+        "SYS_B_VEC": system.b[to_ddma].ravel(),
+        "GB_L_MAT": system.L[to_ddma].ravel(),
+        "GB_W_VEC": system.w,
+    }
+    for key, mask in masks.items():
+        vec[key] = np.sort(state_grid.to_scots(np.flatnonzero(np.asarray(mask, bool).ravel())))
+    members = {
+        "KIND": system.kind,
+        "GAME": game,
+        "TAU": float(tau),
+        "RK4_STEPS": int(rk4_steps),
+        "DIM_X": state_grid.dim,
+        "DIM_U": input_grid.dim,
+        "PASS_AVOID": int(bool(pass_avoid)),
+    }
+    return ScsBlock("DDMASCOTS", members=members, vectors=vec)
+
+
+@dataclasses.dataclass
+class ScotsAbstraction:
+    """Result of :func:`abstract_with_scots`: ``abstraction`` (SCOTS's transition function
+    imported as a :class:`ddma.methods.symbolic.GridAbstraction`), ``winning`` (SCOTS's
+    winning cells in ddma order, target cells included for a reachability game; ``None``
+    without a game), ``info`` (the driver's counts and times: ``transitions``, ``winning``
+    as SCOTS counts it, ``t_abs``, ``t_syn``), ``log``."""
+
+    abstraction: object
+    winning: np.ndarray | None
+    info: dict
+    log: str
+
+
+def abstract_with_scots(
+    system: ScotsSystem,
+    state_grid: UniformGrid,
+    input_grid: UniformGrid,
+    tau: float,
+    rk4_steps: int,
+    *,
+    target=None,
+    avoid=None,
+    safe=None,
+    pass_avoid: bool = True,
+    workdir=None,
+    timeout: float | None = None,
+) -> ScotsAbstraction:
+    """SCOTS's own abstraction of ``system`` sampled with period ``tau`` on the cells of
+    ``state_grid`` and the points of ``input_grid``, and its game, through the driver
+    ``ddma_scots_abstract`` ([rungger2016scots] Alg. 1 by ``Abstraction::compute_gb``; Sec.
+    2.3 by ``solve_reachability_game`` with ``target`` and ``avoid``, or
+    ``solve_invariance_game`` with ``safe``; no game when all three are None).
+
+    The centre successor is ``rk4_steps`` classical Runge-Kutta steps of the vector field,
+    the radius the same scheme on ``r' = L r + w`` (as SCOTS's examples do), so the
+    abstraction rests on ``outside_tool_abstraction`` (not certified: the integration error
+    is not bounded). SCOTS's grid rule (points are multiples of eta) is met by running SCOTS
+    in coordinates shifted by the first grid point; the cells are those of ``state_grid``.
+    ``pass_avoid``: give the avoid cells to ``compute_gb`` as well (no transitions out of
+    them, as SCOTS's vehicle example; the winning set is the same). Masks are flat over the
+    cells in ddma order."""
+    if safe is not None and (target is not None or avoid is not None):
+        raise ValueError("give target (and avoid) for a reachability game or safe, not both")
+    if target is None and avoid is not None:
+        raise ValueError("avoid needs a target")
+    if system.n_x != state_grid.dim:
+        raise ValueError("the system and the state grid have different dimensions")
+    exe = _require("ddma_scots_abstract")
+    N = state_grid.size
+    masks = {}
+    if target is not None:
+        game = "reach"
+        masks["TARGET_IDS"] = target
+        masks["AVOID_IDS"] = np.zeros(N, bool) if avoid is None else avoid
+    elif safe is not None:
+        game = "safety"
+        masks["SAFE_IDS"] = safe
+    else:
+        game = "none"
+    for k, v in masks.items():
+        if np.asarray(v).size != N:
+            raise ValueError(f"{k}: masks need one entry per state cell")
+    pass_avoid = bool(pass_avoid and avoid is not None)
+    spec = _spec_block(system, state_grid, input_grid, tau, rk4_steps, game, masks, pass_avoid)
+    with tempfile.TemporaryDirectory(dir=workdir) as d:
+        d = Path(d)
+        write_scs(d / "spec", [spec])
+        res = subprocess.run(
+            [str(exe), "abstract", str(d / "spec"), str(d)],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"ddma_scots_abstract failed ({res.returncode}): {res.stderr or res.stdout}"
+            )
+        shifted = read_uniform_grid(d / "state_grid")
+        if shifted.shape != state_grid.shape:
+            raise RuntimeError("SCOTS built a state grid of another shape")
+        tf = read_transition_function(d / "tf")
+        wd = read_winning_domain(d / "win") if game != "none" else None
+    abst = import_abstraction(tf, state_grid, input_grid, how="abstraction computed by SCOTS")
+    winning = None
+    if wd is not None:
+        wd.n_inputs = tf.n_inputs
+        winning = wd.mask(state_grid)
+        if game == "reach":
+            t = np.asarray(target, bool).ravel()
+            a = masks["AVOID_IDS"]
+            winning = winning | (t & ~np.asarray(a, bool).ravel())
+    info = {}
+    for line in res.stdout.splitlines():
+        key, _, val = line.partition(":")
+        key = key.strip()
+        if key in ("states", "inputs", "transitions", "winning"):
+            info[key] = int(val)
+        elif key in ("t_abs", "t_syn"):
+            info[key] = float(val)
+    return ScotsAbstraction(abst, winning, info, res.stdout)
+
+
+def scots_post(
+    system: ScotsSystem, input_grid: UniformGrid, tau: float, rk4_steps: int, x, p, r=None,
+    workdir=None,
+) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """``(x_post, r_post)``: the centre successors and radii the driver
+    ``ddma_scots_abstract`` computes (its ``system_post`` and ``radius_post``) for states
+    ``x`` (K, n) under the abstract inputs ``p`` (K,, ddma input indices) from radii ``r``
+    (default 0), to check the C++ vector field against the entry's."""
+    exe = _require("ddma_scots_abstract")
+    x = np.atleast_2d(np.asarray(x, float))
+    p = np.asarray(p, np.int64).reshape(-1)
+    r = np.zeros_like(x) if r is None else np.atleast_2d(np.asarray(r, float))
+    if x.shape != r.shape or x.shape[0] != p.size or x.shape[1] != system.n_x:
+        raise ValueError("x and r need shape (K, n) and p K entries")
+    # any state grid does: post reads only the system and the input grid
+    sg = UniformGrid(np.ones(system.n_x), np.zeros(system.n_x), np.zeros(system.n_x))
+    spec = _spec_block(system, sg, input_grid, tau, rk4_steps, "none", {}, False)
+    with tempfile.TemporaryDirectory(dir=workdir) as d:
+        d = Path(d)
+        write_scs(d / "spec", [spec])
+        pts = ScsBlock(
+            "DDMAPOINTS",
+            vectors={"X_PTS": x.ravel(), "U_IDS": input_grid.to_scots(p), "R_PTS": r.ravel()},
+        )
+        write_scs(d / "points", [pts])
+        res = subprocess.run(
+            [str(exe), "post", str(d / "spec"), str(d / "points"), str(d / "out")],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"ddma_scots_abstract failed ({res.returncode}): {res.stderr or res.stdout}"
+            )
+        out = _one(read_scs(d / "out"), "DDMAPOINTS", d / "out")
+    n = system.n_x
+    return out.vectors["X_POST"].reshape(-1, n), out.vectors["R_POST"].reshape(-1, n)

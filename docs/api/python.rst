@@ -166,6 +166,12 @@ an outside game solver; see :doc:`../methods/scots`.
 .. automodule:: ddma.tools.abstraction.scots
    :no-members:
 
+.. automodule:: ddma.tools.abstraction.scots_recipe
+   :no-members:
+
+.. autofunction:: ddma.tools.abstraction.scots_recipe.scots_system
+.. autofunction:: ddma.tools.abstraction.scots_recipe.rk4_steps
+
 .. autoclass:: ddma.tools.abstraction.scots.UniformGrid
    :members: scots, from_partition, shape, size, partition, points, to_ddma, to_scots
 .. autoclass:: ddma.tools.abstraction.scots.TransitionFunction
@@ -176,6 +182,12 @@ an outside game solver; see :doc:`../methods/scots`.
 .. autofunction:: ddma.tools.abstraction.scots.export_abstraction
 .. autofunction:: ddma.tools.abstraction.scots.solve_with_scots
 .. autofunction:: ddma.tools.abstraction.scots.run_vehicle
+.. autoclass:: ddma.tools.abstraction.scots.ScotsSystem
+.. autoclass:: ddma.tools.abstraction.scots.ScotsAbstraction
+.. autofunction:: ddma.tools.abstraction.scots.abstract_with_scots
+.. autofunction:: ddma.tools.abstraction.scots.scots_post
+.. autofunction:: ddma.tools.abstraction.scots.axis_grid
+.. autofunction:: ddma.tools.abstraction.scots.rk4_period
 .. autofunction:: ddma.tools.abstraction.scots.build_drivers
 .. autofunction:: ddma.tools.abstraction.scots.driver_path
 .. autofunction:: ddma.tools.abstraction.scots.read_scs
