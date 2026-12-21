@@ -273,3 +273,43 @@ def test_kopetzki_table_i_subset():
         lb = k.logvol_parallelotope(reduce_zonotope(Z, 1))
         rg.append(np.exp((k.logvol_parallelotope(reduce_zonotope(Z, 1, method="pca")) - lb) / 10))
     assert np.mean(rg) == pytest.approx(0.933, abs=0.02)
+
+
+# --------------------------------------------------------------- review regressions
+def test_tiny_constraints_are_not_called_empty():
+    """Constraints written at a tiny scale (entries 9e-11) are feasible and must not make
+    the reduction return the empty set (code review of PR 204)."""
+    G = np.array([[1.0, 0, 0], [0, 1.0, 0]])
+    Z = ConstrainedZonotope([0.0, 0.0], G, 9e-11 * np.ones((1, 3)), [2.5e-10])
+    assert not Z.is_empty()
+    for kw in (dict(), dict(max_constraints=0), dict(order=1)):
+        assert not Z.reduce(**kw).is_empty(), kw
+    Z2 = ConstrainedZonotope([0.0, 0.0], G, [[1.0, 0, 0], [1.0, 9e-11, 9e-11]], [0.0, 1.8e-10])
+    assert not Z2.reduce().is_empty()
+    assert not Z2.reduce(rescale=False, max_constraints=0).is_empty()
+
+
+def test_r_encloses_a1_and_exactness_is_not_claimed_wrongly():
+    """xi_1 + xi_3 = 0.5: with the bound of xi_3 dropped, xi_3 ranges over [-0.5, 1.5]
+    (eq. (A.1)); the set G = (0, 0, 1) is [-0.5, 1] and eliminating xi_3 is not exact."""
+    A = np.array([[1.0, 0.0, 1.0]])
+    E, R = factor_intervals(A, [0.5])
+    assert R[2, 0] <= -0.5 and R[2, 1] >= 1.5
+    assert E[2, 0] <= -0.5 and E[2, 1] >= 1.0 - 1e-9
+    Z = ConstrainedZonotope([0.0], [[0.0, 0.0, 1.0]], A, [0.5])
+    R0 = eliminate_constraints(Z, 0)
+    D = np.array([[1.0], [-1.0]])
+    assert np.all(Z.support(D) <= R0.support(D) + 1e-9)
+
+
+def test_exact_elimination_is_detected_with_padding():
+    """xi_1 + xi_3 = 0 implies |xi_3| <= 1 exactly; r_j sits at the padding level (about
+    1e-12) and must still count as zero."""
+    A = np.array([[1.0, 0.0, 1.0]])
+    _, R = factor_intervals(A, [0.0])
+    rj = max(0.0, max(abs(R[2, 0]), abs(R[2, 1])) - 1.0)
+    assert 0 < rj <= 1e-9
+    Z = ConstrainedZonotope([0.0, 0.0], [[1.0, 0.0, 0.0], [0.0, 1.0, 2.0]], A, [0.0])
+    R0 = eliminate_constraints(Z, 0)
+    D = directions(np.random.default_rng(2), 2, 60)
+    np.testing.assert_allclose(R0.support(D), Z.support(D), atol=1e-7)

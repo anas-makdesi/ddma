@@ -20,9 +20,9 @@ Registered methods (:data:`ZONOTOPE_REDUCTION_METHODS`; add more with
   generators with the largest :math:`\\|g\\|_1 - \\|g\\|_\\infty` and box all the others; for
   one step from :math:`m + n` to :math:`m` generators the two coincide.
 - ``"combastel"``: the same split with the generators sorted by their Euclidean norm
-  ([combastel2003state], Sec. 3.2, eqs. (18)-(22): sort on decreasing Euclidean norm, replace
-  the smallest generators by their interval hull; [kopetzki2017methods], Sec. II-A, last
-  paragraph).
+  ([combastel2003state], Sec. 3.2, eqs. (18)-(22): sort on decreasing Euclidean norm and
+  replace the last two blocks of n generators by their interval hull, one step from order
+  d to d - 1; the general target as in [kopetzki2017methods], Sec. II-A, last paragraph).
 - ``"pca"``: the boxed part :math:`Z_1` is over-approximated by :math:`U\\,
   \\mathrm{IH}(U^\\top Z_1)`, :math:`U` the left singular vectors of the covariance
   :math:`X^\\top X`, :math:`X = [G_1\\ {-G_1}]^\\top` ([kopetzki2017methods], Sec. III-A,
@@ -214,9 +214,11 @@ def zonotope_volume(Z, max_terms: int = 2_000_000) -> float:
 def _rref(A: np.ndarray, b: np.ndarray):
     """Row operations on ``[A | b]`` (Gauss-Jordan; pivot = entry largest relative to the
     infinity norm of its row, as [scott2016constrained], Appendix). Returns ``(A, b,
-    pivots)`` without zero rows, or ``None`` when a zero row has a nonzero right-hand side
-    (no factor satisfies the constraints). Row operations keep the solution set of
-    :math:`A \\xi = b` [elementary]."""
+    pivots)`` without zero rows, or ``None`` when a row proves the set empty. Row
+    operations keep the solution set of :math:`A \\xi = b` [elementary]. A row whose
+    entries are all at rounding level is dropped (a superset), unless
+    :math:`|b_i| > \\|a_i\\|_1` plus rounding, which no factor in :math:`[-1, 1]^p` can
+    meet (then the set is empty)."""
     A = A.astype(float).copy()
     b = b.astype(float).copy()
     nc, p = A.shape
@@ -254,7 +256,7 @@ def _rref(A: np.ndarray, b: np.ndarray):
     keep = []
     for i in range(nc):
         if np.abs(A[i]).max(initial=0.0) <= tol:
-            if abs(b[i]) > tol:
+            if abs(b[i]) > np.abs(A[i]).sum() + 2 * tol:
                 return None
         else:
             keep.append(i)
@@ -263,47 +265,57 @@ def _rref(A: np.ndarray, b: np.ndarray):
 
 def factor_intervals(A, b, sweeps: int = 1):
     """Interval enclosures of the factors from the constraints, by interval arithmetic
-    ([scott2016constrained], Appendix, Algorithm 1).
+    ([scott2016constrained], Appendix, Algorithm 1, eq. (A.2)).
 
-    Returns ``(E, R)``, arrays (p, 2): ``R[j]`` encloses :math:`\\{\\xi_j : A \\xi = b,
-    |\\xi_i| \\le 1\\ \\forall i \\ne j\\}` (eq. (A.1)), ``E = R \\cap [-1, 1]`` encloses
-    the factor box of the set; ``R[j]`` is :math:`[-\\infty, \\infty]` when no constraint
-    involves :math:`\\xi_j`. Returns ``None`` when an intersection is empty, which proves
-    the set empty. One sweep visits every pair (i, j) with :math:`a_{ij} \\ne 0` once and
-    updates :math:`R_j \\leftarrow R_j \\cap (b_i - \\sum_{k \\ne j} a_{ik} E_k) / a_{ij}`
-    (eq. (A.2)), then :math:`E_j \\leftarrow E_j \\cap R_j`; ``sweeps > 1`` repeats it
-    (each sweep keeps the enclosures valid).
+    Returns ``(E, R)``, arrays (p, 2), or ``None`` when an intersection is empty, which
+    proves the set empty.
+
+    - ``E[j]`` encloses :math:`\\xi_j` over the set's factors :math:`\\{\\xi : \\|\\xi\\|_\\infty
+      \\le 1, A \\xi = b\\}`: Algorithm 1's sweep, which visits every pair (i, j) with
+      :math:`a_{ij} \\ne 0` and sets :math:`E_j \\leftarrow E_j \\cap (b_i - \\sum_{k \\ne j}
+      a_{ik} E_k) / a_{ij}`; ``sweeps > 1`` repeats it (each sweep keeps the enclosures
+      valid).
+    - ``R[j]`` encloses :math:`\\{\\xi_j : A \\xi = b, |\\xi_i| \\le 1\\ \\forall i \\ne j\\}`
+      (eq. (A.1)); :math:`[-\\infty, \\infty]` when no constraint involves :math:`\\xi_j`.
+      ddma computes it from eq. (A.2) with :math:`[-1, 1]` for the other factors, not with
+      the tightened :math:`E_k` as Algorithm 1 does (as read): those may have been
+      tightened through :math:`|\\xi_j| \\le 1` itself, and then :math:`R_j` can miss
+      points of (A.1) (for :math:`\\xi_1 + \\xi_3 = 0.5` the sweep gives
+      :math:`R_3 = [-0.5, 1]`, while (A.1) is :math:`[-0.5, 1.5]`; finding F-187).
 
     Rounding: bounds are widened outward by a relative 1e-12 so that they stay
     enclosures."""
     A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
     nc, p = A.shape
+
+    def row_interval(i, j, Ek):
+        ai = A[i]
+        others = np.delete(np.arange(p), j)
+        coef = -ai[others] / ai[j]
+        lo_k, hi_k = Ek[others, 0], Ek[others, 1]
+        base = b[i] / ai[j]
+        lo = base + np.where(coef > 0, coef * lo_k, coef * hi_k).sum()
+        hi = base + np.where(coef > 0, coef * hi_k, coef * lo_k).sum()
+        pad = 1e-12 * max(1.0, abs(lo), abs(hi))
+        return lo - pad, hi + pad
+
     E = np.tile([-1.0, 1.0], (p, 1))
-    R = np.tile([-np.inf, np.inf], (p, 1))
     for _ in range(int(sweeps)):
         for i in range(nc):
-            ai = A[i]
-            for j in np.nonzero(ai)[0]:
-                # interval of (b_i - sum_{k != j} a_ik E_k) / a_ij
-                others = np.delete(np.arange(p), j)
-                coef = -ai[others] / ai[j]
-                lo = (
-                    b[i] / ai[j]
-                    + np.where(coef > 0, coef * E[others, 0], coef * E[others, 1]).sum()
-                )
-                hi = (
-                    b[i] / ai[j]
-                    + np.where(coef > 0, coef * E[others, 1], coef * E[others, 0]).sum()
-                )
-                pad = 1e-12 * max(1.0, abs(lo), abs(hi))
-                lo, hi = lo - pad, hi + pad
-                R[j, 0], R[j, 1] = max(R[j, 0], lo), min(R[j, 1], hi)
-                if R[j, 0] > R[j, 1]:
-                    return None
-                E[j, 0], E[j, 1] = max(E[j, 0], R[j, 0]), min(E[j, 1], R[j, 1])
+            for j in np.nonzero(A[i])[0]:
+                lo, hi = row_interval(i, j, E)
+                E[j, 0], E[j, 1] = max(E[j, 0], lo), min(E[j, 1], hi)
                 if E[j, 0] > E[j, 1]:
                     return None
+    R = np.tile([-np.inf, np.inf], (p, 1))
+    unit = np.tile([-1.0, 1.0], (p, 1))
+    for i in range(nc):
+        for j in np.nonzero(A[i])[0]:
+            lo, hi = row_interval(i, j, unit)
+            R[j, 0], R[j, 1] = max(R[j, 0], lo), min(R[j, 1], hi)
+            if R[j, 0] > R[j, 1]:
+                return None
     return E, R
 
 
@@ -313,7 +325,8 @@ def rescale_constrained_zonotope(Z):
     :math:`\\langle G\\,\\mathrm{diag}(\\xi_r), c + G \\xi_m, A\\,\\mathrm{diag}(\\xi_r),
     b - A \\xi_m \\rangle` with :math:`\\xi_m, \\xi_r` the midpoints and radii
     ([scott2016constrained], Sec. 4.1, Prop. 4, eq. (24); exact). The constraints are
-    brought to reduced row-echelon form first (exact). Factors fixed to a point
+    brought to reduced row-echelon form first (exact, except that rows at rounding level are
+    dropped, a superset; see ``_rref``). Factors fixed to a point
     (:math:`\\xi_r = 0`) leave a zero column, which is dropped together with its zero
     constraint column (exact). Returns an empty set when the sweep proves it empty."""
     from .constrained_zonotope import ConstrainedZonotope
@@ -342,8 +355,9 @@ def _clean(cls, c, G, A, b, n):
     if A.shape[0]:
         scale = max(1.0, float(np.abs(A).max(initial=0.0)))
         zr = np.abs(A).max(axis=1, initial=0.0) <= ZERO_TOL * scale
-        if np.any(np.abs(b[zr]) > 1e-10 * max(1.0, float(np.abs(b).max(initial=0.0)))):
-            return cls.empty(n)
+        slack = np.abs(A[zr]).sum(axis=1) + 1e-10 * max(1.0, float(np.abs(b).max(initial=0.0)))
+        if np.any(np.abs(b[zr]) > slack):
+            return cls.empty(n)  # |a_i xi| <= ||a_i||_1 < |b_i|: no factor fits
         A, b = A[~zr], b[~zr]
     L = np.vstack([G, A]) if A.shape[0] else G
     if L.shape[1]:
@@ -384,7 +398,8 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     :math:`|a_{ij}|` for it (eq. (28)) and substitutes, i.e. applies Prop. 5, eq. (27) with
     the multipliers of eq. (29). The result is the set with the bound
     :math:`|\\xi_j| \\le 1` dropped, a superset of ``Z`` (Prop. 5). Factors that appear in
-    no constraint are never picked."""
+    no constraint are never picked. "Exact" is up to rounding: :math:`r_j \\le 10^{-9}`
+    counts as zero."""
     from .constrained_zonotope import ConstrainedZonotope
 
     if max_constraints < 0:
@@ -402,10 +417,10 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         if fi is None:
             return ConstrainedZonotope.empty(n)
         _, R = fi
-        involved = np.abs(A).max(axis=0) > 0
+        involved = np.abs(A).max(axis=0) > ZERO_TOL * max(1.0, float(np.abs(A).max()))
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
         cand = np.nonzero(involved)[0]
-        exact = cand[rj[cand] <= 1e-12]
+        exact = cand[rj[cand] <= 1e-9]  # above the 1e-12 outward padding of R
         if exact.size:
             j = int(exact[0])
         else:

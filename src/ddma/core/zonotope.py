@@ -303,7 +303,8 @@ class Zonotope:
         """A zonotope containing this one with at most ``max_generators`` generators, or
         at most :math:`\\lfloor \\text{order} \\cdot n \\rfloor` (order reduction; see
         :func:`~ddma.core.zonotope_reduction.reduce_zonotope` for the methods and their
-        sources; default ``"girard"``, [girard2005reachability], Sec. 3.4)."""
+        sources; default ``"girard"``, [girard2005reachability], Sec. 3.4, in the general form of
+        [kopetzki2017methods], Sec. II-A)."""
         from .zonotope_reduction import reduce_zonotope
 
         return reduce_zonotope(self, order, max_generators=max_generators, method=method)
