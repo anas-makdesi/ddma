@@ -22,7 +22,7 @@ Part B: van der Schaft 2004 itself
   factored out = unobservable subspace: True (dim 2); reduced states 1, observable: True; bisimilar: True
   transfer function kept: True; largest self-bisimulation of the reduction = identity: True
 9. Thm. 6.3: equal Markov parameters, first system not controllable
-  Markov equal: True; relation exists: True; pi_1(R) dim 1 >= reachable dim 1; bisimilar: False
+  Markov equal: True; relation exists: True; eq. (54) pi_i(R) contains Reach(Sigma_i): True and True; bisimilar: False
 10. Remark 6.6, eq. (57): 2-state system against a 4-state non-minimal realization
   bisimilar: True; R* = eq. (57) with k < 4: True (dim 4)
   second system observable: R* = graph of W2^-1 W1: True

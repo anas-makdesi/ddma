@@ -28,7 +28,7 @@ Part B reproduces what van der Schaft 2004 itself states:
    bisimilar to the system and is minimal (its own largest self-bisimulation is the
    identity).
 9. Thm. 6.3, eq. (54): a bisimulation relation exists iff the Markov parameters agree,
-   and every one projects onto at least the reachable subspaces.
+   and the largest one projects onto subspaces containing the reachable subspaces.
 10. Remark 6.6, eq. (57): for bisimilar deterministic systems the largest relation is the
     kernel of the stacked [C1 A1^k, -C2 A2^k], k < max(n1, n2); with the second system
     observable it is the graph of W2^-1 W1. Cor. 6.5, eq. (56): with both observable it is
@@ -189,7 +189,9 @@ def part_b():
     C = np.array([[1.0, 0.0, 0.0]])  # x2, x3 unobservable
     T = np.array([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.0, 2.0]])
     Ti = np.linalg.inv(T)
-    s = unconstrained_system(T @ A @ Ti, T @ B, C @ Ti, name="Sigma5")
+    TA = T @ A @ Ti
+    TA[np.abs(TA) < 1e-12] = 0.0  # structural zeros (round-off would be refused)
+    s = unconstrained_system(TA, T @ B, C @ Ti, name="Sigma5")
     red = bisimulation_reduction(s)
     Ob = obsv(s.A, s.C, 3)
     unobs = SubspaceRelation.from_spanning(red.kernel, 3, 0)
@@ -218,12 +220,19 @@ def part_b():
     s1 = unconstrained_system(A1, B1, C1)
     s2 = unconstrained_system([[-1.0]], [[1.0]], [[1.0]])
     R = maximal_bisimulation(s1, s2)
-    reach1 = np.linalg.matrix_rank(np.hstack([B1, A1 @ B1]))
+
+    def contains_reach(rows, A, B):
+        P = R.basis[rows]
+        reach = np.hstack([np.linalg.matrix_power(A, k) @ B for k in range(A.shape[0])])
+        return bool(np.linalg.norm(reach - P @ np.linalg.lstsq(P, reach, rcond=None)[0]) < 1e-9)
+
+    in1 = contains_reach(slice(0, 2), A1, B1)
+    in2 = contains_reach(slice(2, 3), s2.A, s2.B)
     print("9. Thm. 6.3: equal Markov parameters, first system not controllable")
     print(
         f"  Markov equal: {np.allclose(markov(A1, B1, C1, 6), markov(s2.A, s2.B, s2.C, 6))}; "
-        f"relation exists: {R is not None}; pi_1(R) dim {R.left_dim} >= reachable dim {reach1}; "
-        f"bisimilar: {bisimilar(s1, s2)}"
+        f"relation exists: {R is not None}; eq. (54) pi_i(R) contains Reach(Sigma_i): "
+        f"{in1} and {in2}; bisimilar: {bisimilar(s1, s2)}"
     )
 
     # 10. Remark 6.6 (eq. (57)) and Cor. 6.5 (eq. (56))

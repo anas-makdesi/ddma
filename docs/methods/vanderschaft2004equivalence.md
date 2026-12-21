@@ -122,7 +122,7 @@ $$\dot z = H A H^+ z + H B u + [H E,\ H A K]\, \bar w, \qquad y = C H^+ z,$$
 
 (the paper writes $\bar C$ with $C = \bar C H$, which is $C H^+$ since $H H^+ = I$), and the
 graph $\{(x, Hx)\}$ is a simulation relation of $\Sigma$ by it (text after eq. (49), there
-credited to Pappas, Lafferriere and Sastry; proof written out in R-0086 step 2). The graph is
+credited to Pappas, "Bisimilar linear systems", Automatica 39(12), 2003, for $B = 0$; proof written out in R-0086 step 2). The graph is
 a bisimulation relation iff $\ker H$ is controlled invariant, $A \ker H \subseteq \ker H +
 \operatorname{im} E$ (same place, via Thm. 4.2). When $\ker H$ is $A$-invariant the added
 disturbance $HAK$ is zero.
@@ -135,9 +135,11 @@ disturbance $HAK$ is zero.
 carried: unconstrained inputs and disturbances; rank decisions in floating point on
 matrices scaled to norm 1 (singular values below $10^{-10}$ count as zero in the recursion,
 residual norms below $10^{-7}$ in the membership checks), not exact arithmetic. Systems
-whose stacked matrices have entries between 64 machine epsilons ($1.4 \cdot 10^{-14}$,
-round-off) and $10^{-7}$ of their norm (time scales or gains too far apart) are refused
-rather than decided wrongly. The guarantee of a given relation
+whose stacked matrices have nonzero entries below $10^{-7}$ of their norm (time scales or
+gains too far apart) are refused rather than decided wrongly. Round-off is refused too
+(for example the structural zeros of $T A T^{-1}$ computed in floating point): size alone
+cannot tell it from a real small gain (a coupling of $10^{-15}$ would otherwise make two
+systems with different transfer functions bisimilar), so set known zeros to zero first. The guarantee of a given relation
 ({func}`~ddma.methods.subspace_bisimulation.relation_guarantee`) is issued only after
 {func}`~ddma.methods.subspace_bisimulation.check_relation` passes, and names the two systems.
 

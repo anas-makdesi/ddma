@@ -75,7 +75,8 @@ with :math:`\\ker H \\subseteq \\ker C`, the system on :math:`z = Hx`
 (:math:`K` a basis of :math:`\\ker H`, :math:`H^+` the Moore-Penrose pseudo-inverse) simulates
 :math:`\\Sigma` with the relation :math:`\\{(x, Hx)\\}`: `vanderschaft2004equivalence`,
 eqs. (45)-(49) (there :math:`\\bar C` with :math:`C = \\bar C H`, which is :math:`C H^+`) and
-the text after them (credited there to Pappas, Lafferriere and Sastry); the graph is a
+the text after them (credited there to Pappas, "Bisimilar linear systems", Automatica
+39(12), 2003, with :math:`B = 0`); the graph is a
 bisimulation relation iff :math:`\\ker H` is controlled invariant, :math:`A \\ker H
 \\subseteq \\ker H + \\operatorname{im} E` (same place, via Thm. 4.2).
 
@@ -93,9 +94,11 @@ bisimulation of :math:`\\Sigma` with itself; the largest controlled invariant su
 
 Rank decisions are made in floating point on matrices scaled to norm 1 (singular values
 below ``rtol`` count as zero in the recursion, residual norms below ``1e3 * rtol`` in the
-membership checks), not in exact arithmetic. Systems whose stacked matrices have entries
-between ``ROUNDOFF`` (64 machine epsilons, round-off) and ``1e3 * rtol`` of their norm are
-refused (time scales too far apart for these decisions).
+membership checks), not in exact arithmetic. Systems whose stacked matrices have nonzero
+entries below ``1e3 * rtol`` of their norm are refused (time scales too far apart for these
+decisions). Round-off counts too (for example the structural zeros of :math:`T A T^{-1}`
+computed in floating point): size alone cannot tell round-off from a real small gain, so
+the caller sets known zeros to zero.
 """
 
 from __future__ import annotations
@@ -133,8 +136,6 @@ MEGAWATI = "megawati2018bisimulation"
 
 #: relative tolerance of the rank decisions (on matrices scaled to norm 1)
 RTOL = 1e-10
-#: entries of a matrix scaled to norm 1 at most this large are round-off, not refused
-ROUNDOFF = 64 * np.finfo(float).eps
 
 
 # ----------------------------------------------------------------------------- systems
@@ -391,15 +392,13 @@ class _Pair:
         self.B = _unit(np.vstack([m1.B, m2.B]))
         self.C = _unit(np.hstack([m1.C, -m2.C]))
         for name, X in (("A", self.A), ("B", self.B), ("C", self.C)):
-            # entries at round-off level (at most ROUNDOFF of the norm, e.g. the zeros of
-            # T A T^-1 computed in floating point) are not information: not refused
-            small = X[(np.abs(X) > ROUNDOFF) & (np.abs(X) < 1e3 * rtol)]
+            small = X[(X != 0) & (np.abs(X) < 1e3 * rtol)]
             if small.size:
                 raise ValueError(
                     f"the stacked {name} has nonzero entries below {1e3 * rtol:g} of its norm "
                     "(time scales or gains too far apart): the rank decisions would treat them "
-                    "as zero and could relate systems that are not related; rescale the states "
-                    "or lower rtol"
+                    "as zero and could relate systems that are not related; rescale the states, "
+                    "lower rtol, or, if they are round-off (e.g. from T A T^-1), set them to zero"
                 )
         E1 = _orth(_unit(m1.E), rtol)
         E2 = _orth(_unit(m2.E), rtol)

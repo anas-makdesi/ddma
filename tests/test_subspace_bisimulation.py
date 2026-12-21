@@ -416,15 +416,21 @@ def test_graph_of_h_bisimulation_iff_kernel_controlled_invariant(rng):
     assert seen == {True, False}
 
 
-def test_round_off_zeros_are_not_refused(rng):
-    # a similarity transform leaves round-off where the exact matrix has zeros; that is not
-    # a time-scale problem (F-179's refusal still applies to real entries, see above)
+def test_round_off_is_refused_and_cleaning_it_works():
+    # size alone cannot tell round-off from a real small gain (a 1e-15 coupling changes the
+    # transfer function), so round-off is refused; set known zeros to zero first
     A = np.array([[-1.0, 0.0, 0.0], [1.0, -2.0, 0.0], [0.0, 1.0, -3.0]])
     T = np.array([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.0, 2.0]])
     Ti = np.linalg.inv(T)
     TA = T @ A @ Ti
-    assert np.any((np.abs(TA) > 0) & (np.abs(TA) < 1e-12))
-    s = unconstrained_system(
-        TA, T @ np.array([[1.0], [0.0], [0.0]]), np.array([[1.0, 0.0, 0.0]]) @ Ti
-    )
+    B, C = T @ np.array([[1.0], [0.0], [0.0]]), np.array([[1.0, 0.0, 0.0]]) @ Ti
+    if np.any((TA != 0) & (np.abs(TA) < 1e-12)):
+        with pytest.raises(ValueError, match="round-off"):
+            bisimilar(unconstrained_system(TA, B, C), unconstrained_system(TA, B, C))
+    clean = np.where(np.abs(TA) < 1e-12, 0.0, TA)
+    s = unconstrained_system(clean, B, C)
     assert bisimilar(s, s)
+    tiny = unconstrained_system([[0.0, 1e-15], [0.0, -1.0]], [[0.0], [1.0]], [[1.0, 0.0]])
+    zero = unconstrained_system([[0.0, 0.0], [0.0, -1.0]], [[0.0], [1.0]], [[1.0, 0.0]])
+    with pytest.raises(ValueError, match="too far apart"):
+        bisimilar(tiny, zero)
