@@ -596,8 +596,8 @@ Bisimulation of continuous-time linear systems (``ddma.methods.subspace_bisimula
 
 Bisimulation and simulation relations between continuous-time linear systems with
 disturbances, given as linear subspaces: check, largest relation, bisimilarity, abstraction
-on :math:`z = Hx` (van der Schaft 2004 as restated in Megawati and van der Schaft 2018;
-R-0086); see :doc:`../methods/vanderschaft2004equivalence`.
+on :math:`z = Hx`, reduction by bisimulation (van der Schaft 2004; R-0086); see
+:doc:`../methods/vanderschaft2004equivalence`.
 
 .. automodule:: ddma.methods.subspace_bisimulation
    :no-members:
@@ -616,6 +616,8 @@ R-0086); see :doc:`../methods/vanderschaft2004equivalence`.
 .. autofunction:: ddma.methods.subspace_bisimulation.relation_guarantee
 .. autoclass:: ddma.methods.subspace_bisimulation.ProjectedAbstraction
 .. autofunction:: ddma.methods.subspace_bisimulation.projected_abstraction
+.. autoclass:: ddma.methods.subspace_bisimulation.BisimulationReduction
+.. autofunction:: ddma.methods.subspace_bisimulation.bisimulation_reduction
 
 Symbolic models of incrementally stable systems (``ddma.methods.incremental_stability``)
 ----------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from ddma.core.sets import Box
 from ddma.methods.subspace_bisimulation import (
     SubspaceRelation,
     bisimilar,
+    bisimulation_reduction,
     check_relation,
     maximal_bisimulation,
     maximal_simulation,
@@ -208,9 +209,11 @@ def test_guarantee_and_dict():
     }  # fmt: skip
     d = g.claim.to_dict()
     assert d["kind"] == "linear_relation_holds" and d["relation"]["dim"] == R.dim
-    # simulation: van der Schaft 2004 is not cited (the source attributes nothing there)
+    # simulation: van der Schaft 2004, Def. 5.1 and Prop. 5.2 (read 2026-12-21), and Megawati
     gs = relation_guarantee(maximal_simulation(s, s), s, s, one_sided=True)
-    assert {c.key for c in gs.sources} == {"megawati2018bisimulation"}
+    assert {c.key for c in gs.sources} == {
+        "megawati2018bisimulation", "vanderschaft2004equivalence"
+    }  # fmt: skip
 
 
 def test_guarantee_refuses_a_relation_that_fails():
@@ -268,3 +271,160 @@ def test_relation_helpers():
     S = R + SubspaceRelation(np.array([[0.0], [1.0]]), 1, 1)
     assert S.dim == 2 and S.includes(R) and not R.includes(S)
     assert R.to_dict()["n1"] == 1
+
+
+# ----------------------------------------------------------------------------- van der Schaft 2004
+
+
+def _classical_vstar(A, E, C, tol=1e-9):
+    """Largest controlled invariant subspace in ker C (Wonham's recursion V_{k+1} = ker C
+    cap A^{-1}(V_k + im E)), computed independently of the module."""
+    n = A.shape[0]
+    V = null_space(C, rcond=tol)
+    for _ in range(n + 1):
+        S = np.hstack([V, E]) if E.size else V
+        P = np.eye(n) - S @ np.linalg.pinv(S) if S.size else np.eye(n)
+        W = null_space(np.vstack([C, P @ A]), rcond=tol)
+        if W.shape[1] == V.shape[1]:
+            return W
+        V = W
+    return V
+
+
+def _same(R1, R2):
+    return R1.includes(R2) and R2.includes(R1)
+
+
+def test_example_2_15_has_no_bisimulation():
+    # vdS 2004, Example 2.15: equal (smooth) behaviours, no bisimulation (condition (14a))
+    s1 = unconstrained_system(
+        [[0.0, 1.0], [0.0, 0.0]], np.zeros((2, 0)), [[1.0, 0.0]], [[0.0], [1.0]]
+    )
+    s2 = unconstrained_system([[0.0]], NO_U, [[1.0]], E=[[1.0]])
+    assert maximal_bisimulation(s1, s2) is None and not bisimilar(s1, s2)
+    rel = SubspaceRelation.from_spanning(np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]]), 2, 1)
+    assert check_relation(rel, s1, s2).failed() == ("a",)
+
+
+def test_example_7_10_linear_variant_reduces_to_free_integrator():
+    lin = unconstrained_system([[0.0, 1.0], [0.0, 0.0]], np.zeros((2, 0)), [[1.0, 0.0]], np.eye(2))
+    free = unconstrained_system([[0.0]], NO_U, [[1.0]], E=[[1.0]])
+    assert bisimilar(lin, free)
+    red = bisimulation_reduction(lin)
+    assert red.system.n_x == 1 and bisimilar(red.system, free)
+    assert np.allclose(np.abs(red.kernel.ravel()), [0.0, 1.0])
+    assert red.guarantee.status == "published"
+
+
+def test_reduction_kernel_is_largest_controlled_invariant_subspace(rng):
+    # vdS 2004, Sec. 4: R-bar* of the largest self-bisimulation = largest controlled
+    # invariant subspace in ker C; checked against Wonham's recursion
+    for _ in range(5):
+        n = 5
+        A = rng.normal(size=(n, n))
+        E = rng.normal(size=(n, 1))
+        C = rng.normal(size=(2, n))
+        s = unconstrained_system(A, rng.normal(size=(n, 1)), C, E)
+        red = bisimulation_reduction(s)
+        Vs = _classical_vstar(A, E, C)
+        assert _same(
+            SubspaceRelation.from_spanning(red.kernel, n, 0),
+            SubspaceRelation.from_spanning(Vs, n, 0),
+        )
+        assert red.system.n_x == n - Vs.shape[1]
+        assert bisimilar(s, red.system)
+        # (A + E K) R-bar inside R-bar (eq. (31))
+        AK = (A + E @ red.feedback) @ red.kernel
+        assert np.linalg.norm(AK - red.kernel @ (red.kernel.T @ AK)) < 1e-8
+
+
+def test_reduction_without_disturbance_is_observable_and_minimal(rng):
+    # Cor. 6.4 and Prop. 4.3: the unobservable subspace is factored out; the reduction's own
+    # largest self-bisimulation is the identity
+    A = np.diag([-1.0, -2.0, -3.0, -4.0])
+    A[1, 0] = 1.0
+    B = np.array([[1.0], [1.0], [1.0], [0.0]])
+    C = np.array([[1.0, 0.0, 1.0, 0.0]])
+    T = rng.normal(size=(4, 4))
+    Ti = np.linalg.inv(T)
+    s = unconstrained_system(T @ A @ Ti, T @ B, C @ Ti)
+    red = bisimulation_reduction(s)
+    rs = red.system
+    Ob = np.vstack([s.C @ np.linalg.matrix_power(s.A, k) for k in range(4)])
+    assert red.kernel.shape[1] == 4 - np.linalg.matrix_rank(Ob, tol=1e-8)
+    assert (
+        np.linalg.matrix_rank(
+            np.vstack([rs.C @ np.linalg.matrix_power(rs.A, k) for k in range(rs.n_x)])
+        )
+        == rs.n_x
+    )
+    assert np.allclose(_markov(s.A, s.B, s.C, 8), _markov(rs.A, rs.B, rs.C, 8))
+    assert bisimilar(s, rs)
+    assert _same(maximal_bisimulation(rs, rs), SubspaceRelation.graph(np.eye(rs.n_x)))
+
+
+def test_reduction_with_a_given_kernel_and_refusals():
+    A = np.array([[-1.0, 1.0, 0.0], [0.0, -2.0, 1.0], [0.0, 0.0, -3.0]])
+    C = np.array([[1.0, 0.0, 0.0]])
+    E = np.array([[0.0], [1.0], [0.0]])
+    s = unconstrained_system(A, np.zeros((3, 0)), C, E)
+    red = bisimulation_reduction(s, kernel=[0.0, 0.0, 1.0])  # A e3 = (0, 1, -3) in e3 + im E
+    assert red.system.n_x == 2 and bisimilar(s, red.system)
+    with pytest.raises(ValueError, match="controlled invariant"):
+        bisimulation_reduction(s, kernel=[0.0, 1.0, 0.0])
+    with pytest.raises(ValueError, match="ker C"):
+        bisimulation_reduction(s, kernel=[1.0, 0.0, 0.0])
+    zero_out = unconstrained_system(A, np.zeros((3, 0)), np.zeros((1, 3)))
+    with pytest.raises(ValueError, match="no state"):
+        bisimulation_reduction(zero_out)
+
+
+def test_remark_6_6_largest_relation_from_stacked_outputs(rng):
+    # eq. (57): for bisimilar deterministic systems, R* = ker [C1 A1^k, -C2 A2^k], k < max n
+    A1, B1, C1 = _random_system(rng, n=2)
+    A2 = np.block([[A1, np.zeros((2, 2))], [rng.normal(size=(2, 2)), -np.eye(2)]])
+    B2 = np.vstack([B1, rng.normal(size=(2, 1))])
+    C2 = np.hstack([C1, np.zeros((1, 2))])
+    s1, s2 = unconstrained_system(A1, B1, C1), unconstrained_system(A2, B2, C2)
+    assert bisimilar(s1, s2)
+    W = np.hstack(
+        [np.vstack([C1 @ np.linalg.matrix_power(A1, k) for k in range(4)]),
+         -np.vstack([C2 @ np.linalg.matrix_power(A2, k) for k in range(4)])]
+    )  # fmt: skip
+    eq57 = SubspaceRelation.from_spanning(null_space(W, rcond=1e-10), 2, 4)
+    assert _same(maximal_bisimulation(s1, s2), eq57)
+
+
+def test_graph_of_h_bisimulation_iff_kernel_controlled_invariant(rng):
+    # vdS 2004, text after eq. (49) (via Thm. 4.2)
+    seen = set()
+    A = np.array([[-1.0, 1.0, 0.0], [0.0, -2.0, 1.0], [1.0, 0.0, -3.0]])
+    E = np.array([[0.0], [1.0], [0.0]])
+    s = unconstrained_system(A, rng.normal(size=(3, 1)), np.array([[1.0, 0.0, 0.0]]), E)
+    for H in (
+        np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+        np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+        np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 1.0]]),
+    ):
+        K = null_space(H)
+        ci = np.linalg.matrix_rank(np.hstack([K, E, A @ K]), tol=1e-9) == np.linalg.matrix_rank(
+            np.hstack([K, E]), tol=1e-9
+        )
+        pa = projected_abstraction(s, H)
+        assert check_relation(pa.relation, s, pa.system).holds == ci
+        seen.add(bool(ci))
+    assert seen == {True, False}
+
+
+def test_round_off_zeros_are_not_refused(rng):
+    # a similarity transform leaves round-off where the exact matrix has zeros; that is not
+    # a time-scale problem (F-179's refusal still applies to real entries, see above)
+    A = np.array([[-1.0, 0.0, 0.0], [1.0, -2.0, 0.0], [0.0, 1.0, -3.0]])
+    T = np.array([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.0, 2.0]])
+    Ti = np.linalg.inv(T)
+    TA = T @ A @ Ti
+    assert np.any((np.abs(TA) > 0) & (np.abs(TA) < 1e-12))
+    s = unconstrained_system(
+        TA, T @ np.array([[1.0], [0.0], [0.0]]), np.array([[1.0, 0.0, 0.0]]) @ Ti
+    )
+    assert bisimilar(s, s)
