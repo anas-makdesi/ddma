@@ -219,3 +219,25 @@ def test_errors_and_conversions():
     with pytest.raises(ValueError):
         AffinePolytopeSystem(np.eye(2), np.eye(2), None, Polytope.from_vertices([[0, 0], [1, 1]]),
                              Box([-1, -1], [1, 1]))  # fmt: skip
+
+
+def test_suffix_cells_with_a_common_point_are_flagged():
+    """Four quadrants around the origin, cycling through all of them: the suffix cells share
+    the origin, so infinitely many switches in finite time are not excluded (R-0084 step 3,
+    found by the math review: a Cor. 1 feedback that spirals into the origin)."""
+    S = AffinePolytopeSystem(np.zeros((2, 2)), np.eye(2), None, Box([-1, -1], [1, 1]),
+                             Box([-2, -2], [2, 2]))  # fmt: skip
+    T = generator_transition_system(S, np.eye(2), [0.0, 0.0], names=["a", "b"])
+    assert T.n_cells == 4
+    g = {k: parse_ltl(k) for k in ("a & b", "!a & !b", "!(a & b)", "!(!a & !b)", "true")}
+    aut = Automaton(
+        n_states=2, initial=((0,),), aps=("a", "b"), n_sets=1,
+        acceptance=Acceptance("Inf", set=0),
+        edges=(
+            Edge(0, g["a & b"], (1,), frozenset({0})), Edge(0, g["!(a & b)"], (0,)),
+            Edge(1, g["!a & !b"], (0,)), Edge(1, g["!(!a & !b)"], (1,)),
+        ),
+    )  # fmt: skip
+    K = control_strategy(T, aut)
+    assert K.runs and K.zeno_unexcluded
+    assert K.guarantee.status == "new_unproven" and "share a point" in K.guarantee.note

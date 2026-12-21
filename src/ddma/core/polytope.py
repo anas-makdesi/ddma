@@ -482,7 +482,7 @@ class Polytope:
         """A triangulation of a bounded, full-dimensional polytope on its own vertices:
         simplices :math:`S_1, \\dots, S_L` with :math:`X = \\bigcup_i S_i`, any two meeting
         in a common face or not at all, and the vertices of every :math:`S_i` among those of
-        :math:`X` (`kloetzer2008fully`, Sec. II-A, which uses it in eqs. (7)-(8)). Returned
+        :math:`X` (`kloetzer2008fully`, Sec. II-A; used in eqs. (7)-(8) of Sec. IV-A). Returned
         as an integer array (L, n + 1) of row indices into :meth:`vertices`.
 
         Built as the pulling triangulation (`deloera2010triangulations`, Sec. 4.3.2): pull

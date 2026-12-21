@@ -582,6 +582,17 @@ def find_runs(
 # ----------------------------------------------------------------------------- strategy
 
 
+def _suffix_meets(T, run: Run) -> bool:
+    """Whether the closures of the suffix cells of a cycling run have a common point (then
+    R-0084 step 3 does not exclude infinitely many switches in finite time)."""
+    if run.stay:
+        return False
+    Q = T.cells[run.suffix[0]]
+    for g in run.suffix[1:]:
+        Q = Q.intersection(T.cells[g])
+    return not Q.is_empty()
+
+
 def _has_reversal(run: Run) -> bool:
     seq = run.cells(len(run.prefix) + 2 * len(run.suffix) + 2)
     if run.stay:
@@ -601,6 +612,7 @@ class FacetController:
         self.runs = dict(runs)
         self.formula = formula
         self.reversals = any(_has_reversal(r) for r in self.runs.values())
+        self.zeno_unexcluded = any(_suffix_meets(T, r) for r in self.runs.values())
 
     @property
     def initial_cells(self) -> list[int]:
@@ -614,10 +626,13 @@ class FacetController:
 
     def simulate(self, x0, t_max: float = 100.0, max_switches: int = 200):
         """Closed-loop trajectory from ``x0`` (in a cell of set (10)) with SciPy's
-        ``solve_ivp`` (RK45, rtol 1e-9); each location runs until the state reaches the exit
-        facet of its cell (an event). Returns ``(t, x, cells)``: times, states and the cell
-        sequence visited (the run's cells, checked against the cell found after each exit).
-        Raises ``RuntimeError`` if the trajectory reaches another cell than the run says."""
+        ``solve_ivp`` (RK45, rtol 1e-9); each location runs until the state reaches a facet of
+        its cell (events on every facet). Returns ``(t, x, cells)``: times, states and the
+        cells visited; it stops after ``max_switches`` exits, at ``t_max``, or in a terminal
+        "stay" location at ``t_max``. Raises ``RuntimeError`` when the state leaves its cell
+        through another facet than the planned exit, or when, just after an exit, the
+        feedback of the next location points out of the cell the run names (the state would
+        not enter it: a reversal, R-0084)."""
         from scipy.integrate import solve_ivp
 
         T = self.T
@@ -626,35 +641,39 @@ class FacetController:
         if g0 not in self.runs:
             raise ValueError("x0 is not in the interior of a cell with a run")
         run = self.runs[g0]
-        seq = run.cells(max_switches + 1)
+        seq = run.cells(max_switches + 2)
+        p = len(run.prefix)
+
+        def feedback(j):  # feedback of location j
+            stay = run.stay and j >= p
+            return T.feedback[(seq[j], seq[j])] if stay else T.feedback[(seq[j], seq[j + 1])]
+
         ts, xs, visited = [np.array([0.0])], [x0[None, :]], [g0]
         t0, x = 0.0, x0
         for j in range(max_switches):
             g, h = seq[j], seq[j + 1]
-            stay = run.stay and j >= len(run.prefix)
-            fb = T.feedback[(g, g)] if stay else T.feedback[(g, h)]
+            fb = feedback(j)
             fun = lambda t, z, fb=fb: T.system.rhs(z, fb(z))  # noqa: E731
+            Q = T.cells[g].minimal()
             events = []
-            if not stay:
-                hh, kk = fb.exit_facet
+            for hh, kk in zip(Q.H, Q.k):
 
                 def ev(t, z, hh=hh, kk=kk):
                     return hh @ z - kk
 
                 ev.terminal, ev.direction = True, 1.0
-                events = [ev]
+                events.append(ev)
             sol = solve_ivp(fun, (t0, t_max), x, events=events, rtol=1e-9, atol=1e-12,
                             max_step=t_max / 50)  # fmt: skip
             ts.append(sol.t[1:])
             xs.append(sol.y[:, 1:].T)
-            if stay or sol.status != 1:
-                break
+            if sol.status != 1:
+                break  # t_max reached (always so in a "stay" location) or solver failure
+            hit = [i for i, te in enumerate(sol.t_events) if len(te)]
+            if fb.exit_facet is None or not any(np.allclose(Q.H[i], fb.exit_facet[0]) for i in hit):
+                raise RuntimeError(f"left cell {g} through a facet that is not its exit")
             t0, x = float(sol.t[-1]), sol.y[:, -1]
-            # the cell entered: a little ahead along the closed-loop field of the next one
-            nxt = seq[j + 2] if j + 2 < len(seq) else h
-            fb2 = T.feedback[(h, h)] if (run.stay and j + 1 >= len(run.prefix)) else (
-                T.feedback[(h, nxt)])  # fmt: skip
-            v = T.system.rhs(x, fb2(x))
+            v = T.system.rhs(x, feedback(j + 1)(x))
             probe = x + 1e-7 * v / max(np.linalg.norm(v), 1e-12)
             got = T.cell_of(probe)
             if got != h:
@@ -669,7 +688,7 @@ class FacetController:
         certified."""
         return Guarantee(
             SpecificationSatisfied(self.formula or "automaton"),
-            status="new_unproven" if self.reversals else None,
+            status="new_unproven" if self.reversals or self.zeno_unexcluded else None,
             assumptions=(
                 Assumption(
                     "interior_start",
@@ -687,9 +706,15 @@ class FacetController:
                 Citation(HABETS, "Thm. 4.7, Remark 4.8"),
             ),
             results=("R-0084",),
-            note="runs without intermediate self-loops and without reversals (R-0084, "
-            "elementary steps): Thm. 3 for these runs"
-            + ("; runs with reversals were allowed: not covered" if self.reversals else ""),
+            note="runs without intermediate self-loops and without reversals, suffix cells "
+            "without a common point (R-0084, elementary steps): Thm. 3 for these runs"
+            + ("; runs with reversals were allowed: not covered" if self.reversals else "")
+            + (
+                "; the suffix cells of some run share a point: infinitely many switches in "
+                "finite time are not excluded"
+                if self.zeno_unexcluded
+                else ""
+            ),
         )
 
 
