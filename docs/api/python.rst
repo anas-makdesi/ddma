@@ -794,7 +794,7 @@ Sets, time and uncertainty:
 .. autofunction:: ddma.core.constrained_zonotope.factor_bounds
 .. automodule:: ddma.core.zonotope_reduction
    :no-members:
-.. autodata:: ddma.core.ZONOTOPE_REDUCTION_METHODS
+.. autodata:: ddma.core.zonotope_reduction.ZONOTOPE_REDUCTION_METHODS
    :no-value:
 .. autofunction:: ddma.core.register_zonotope_reduction
 .. autofunction:: ddma.core.reduce_zonotope
