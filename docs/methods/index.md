@@ -38,6 +38,7 @@ ivanova2022lazy
 saoud2026complete
 weber2017optimized
 yordanov2012temporal
+tabuada2006linear
 ajeleye2023
 kazemi2024
 bound-estimators

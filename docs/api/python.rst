@@ -535,6 +535,39 @@ as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 9; R-0048); see
    :members: letter, start, input, simulate, guarantee
 .. autofunction:: ddma.methods.pwa_control.synthesize
 
+Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
+------------------------------------------------------------------------------------------
+
+Finite bisimulation quotients of controllable discrete-time linear systems on sets adapted to
+the system, and LTL control through them (Tabuada and Pappas 2006; Tabuada 2009, Sec. 8.3;
+R-0085); see :doc:`../methods/tabuada2006linear`.
+
+.. automodule:: ddma.methods.linear_bisimulation
+   :no-members:
+
+.. autoclass:: ddma.methods.linear_bisimulation.Interval
+   :members: gt, ge, lt, le, eq, open, closed, endpoints, contains
+.. autoclass:: ddma.methods.linear_bisimulation.AdaptedBox
+.. autoclass:: ddma.methods.linear_bisimulation.AdaptedSet
+   :members: box, coordinates, contains_flat
+.. autodata:: ddma.methods.linear_bisimulation.REST
+.. autofunction:: ddma.methods.linear_bisimulation.adapted_vectors
+.. autoclass:: ddma.methods.linear_bisimulation.FlatCoordinates
+   :members: n_x, n_u, chi
+.. autofunction:: ddma.methods.linear_bisimulation.bisimulation_quotient
+.. autoclass:: ddma.methods.linear_bisimulation.BisimulationQuotient
+   :members: n_classes, n_grid_cells, n_transitions, grid_cell, class_of, observation_of,
+             representatives, describe_class, classes_in, pre_cells, finite_transitions,
+             labels, region, input_boxes, pick_input, step, guarantee, relation,
+             as_abstraction
+.. autoclass:: ddma.methods.linear_bisimulation.ClassMembership
+   :members: abstract_state, contains, to_dict
+.. autoclass:: ddma.methods.linear_bisimulation.ClassInputs
+   :members: concrete_inputs, to_dict
+.. autofunction:: ddma.methods.linear_bisimulation.synthesize
+.. autoclass:: ddma.methods.linear_bisimulation.QuotientController
+   :members: winning, contains, start, input, simulate, guarantee
+
 Symbolic models of incrementally stable systems (``ddma.methods.incremental_stability``)
 ----------------------------------------------------------------------------------------
 

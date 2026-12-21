@@ -71,6 +71,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0075](R-0075.md) | controllers that read the state with an error: the relation "x may be read in the cell" (measurement map then quantizer) is a feedback refinement when each cell's successors are taken from every state that may be read there and widened by the error again; widening only the successors is not sound; grid form with unmeasured coordinates [elementary]; continuous time with delay | Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B, Thm. VI.4, Cor. VI.5, Ex. VI.6, Prop. VII.1; Liu and Ozay 2016 (NAHS), Def. 3.1, Thm. 4.2 | {func}`ddma.core.build_measured_abstraction`, {class}`ddma.core.MeasuredController`, {func}`ddma.core.cells_inside` |
 | [R-0076](R-0076.md) | controllers that remember their readings: knowledge sets (states consistent with the history) abstract the system of histories, and a controller of that abstraction is an output-feedback controller; knowledge sets kept as boxes of a knowledge grid, split per cell before the step, rounded outward; blind first input [elementary] | Majumdar, Ozay and Schmuck 2020 (HSCC), Def. 3.1, 3.3, Thm. 3.2, Cor. 3.4, Alg. 1, Prop. 4.1; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {func}`ddma.core.build_knowledge_abstraction`, {class}`ddma.core.KnowledgeController` |
 | [R-0079](R-0079.md) | discrete-time assume-guarantee contracts for invariance compose: if every Moore component satisfies its contract step by step and the guarantees imply the assumptions through the couplings, the network keeps every guarantee; nesting, certificate by an invariant set, non-blocking [elementary] | Saoud, Girard and Fribourg 2018 (ECC), Def. 5, Thm. 1, Thm. 2 | {func}`ddma.core.check_contracts`, {meth}`ddma.core.Network.check_contracts`, {func}`ddma.core.check_component`, {func}`ddma.core.check_compatibility` |
+| [R-0085](R-0085.md) | finite bisimulation quotients of controllable discrete-time linear systems on sets adapted to the system (the grid of all cut points, exact shift transitions, Alg. 2.10 refinement to the coarsest quotient) and LTL control through them; coarsest quotient and the alternating bisimulation with the target-block interface [elementary] | Tabuada and Pappas 2006 (TAC), Thm. 2.8, Alg. 2.10, Prop. 4.3, Thm. 5.3; Tabuada 2009, Thm. 8.10 | {func}`ddma.methods.linear_bisimulation.bisimulation_quotient`, {class}`ddma.methods.linear_bisimulation.QuotientController` |
 
 ## New results (statements kept private until published)
 
@@ -158,4 +159,5 @@ R-0073
 R-0075
 R-0076
 R-0079
+R-0085
 ```
