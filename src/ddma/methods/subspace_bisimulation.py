@@ -772,9 +772,9 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     :math:`\\ker H \\subseteq \\ker C`. The disturbance matrix returned is an orthonormal basis
     of :math:`\\operatorname{im}[HE, HAK]` (same image, so the same system up to a change of
     disturbance coordinates). For an ordinary system the graph :math:`\\{(x, Hx)\\}` is a
-    simulation relation of the system by the abstraction: `megawati2018bisimulation`, Sec. 5 (descriptor form);
-    explicit form [elementary, R-0086 step 2]. The relation is checked with
-    :func:`check_relation` before it is returned.
+    simulation relation of the system by the abstraction: `megawati2018bisimulation`,
+    Sec. 5 (descriptor form); explicit form [elementary, R-0086 step 2]. The relation is
+    checked with :func:`check_relation` before it is returned.
 
     For a descriptor system :math:`M \\dot x = A x + B u + E w` the abstraction is the
     source's descriptor form (eq. (63)),
