@@ -1,0 +1,28 @@
+Paper Ex. 2.13: spacing of two vehicles
+  nu = (2,); grid cells 25; quotient states 4 (source: 4); refinement rounds 2
+  printed sets: S11 = class 2, S12 = class 3, S21 = class 1, S22 = class 0  (all match)
+  transitions (8): S11->S21 S11->S22 S12->S11 S12->S12 S21->S11 S21->S12 S22->S21 S22->S22
+  from the text's Pre sets (Pre(S1) = {-1/2 < y2 < 1/2}): match
+Paper Ex. 3.7: automaton with 4 states (source: 4), buchi
+Paper Ex. 4.4: winning quotient states: S11 S12 S21 S22
+  inputs keeping x = [0.1, -0.2] in S12: u in (-0.5, 0.5) (source's first controller: U = (-1/2, 1/2))
+  closed loop from 4 states, 40 steps: longest stretch without S1 = 3 (<= 3)
+  guarantee: published
+Paper Ex. 2.14: three states, two inputs
+  nu = (2, 1) (source: 2, 1); c1^T A = [-1.0, -11.0, 5.0]
+  grid cells 27; quotient states 8 (source: 8)
+  printed sets: q1 = class 7, q2 = class 5, q3 = class 6, q4 = class 4, q5 = class 3, q6 = class 1, q7 = class 2, q8 = class 0  (all match)
+  Pre(S1) = {-x1 - 11 x2 + 5 x3 > 0}: True; Pre(S1) n S1 = q1: True
+Book Ex. 8.11: national income
+  nu = (2,); quotient states 5 (source: 5)
+  printed sets: P1a = class 0, P1b = class 1, P2 = class 2, P3 = class 3, P4 = class 4  (all match)
+  P2 reachable from P4 without entering P1: False (source: no)
+Book Ex. 8.12: vectors of the construction (8.13)-(8.18)
+  nu = (2, 2) (source: 2, 2); 144 c1 = [8.0, -8.0, 8.0, 24.0], 144 c2 = [0.0, 18.0, 18.0, 36.0]
+  equal to the printed vectors: True
+Book Ex. 8.13: camera (eps = 0.5, theta_des = 4)
+  quotient states 5 (source: 5)
+  printed sets: P1 = class 3, P2 = class 4, P3 = class 1, P4 = class 2, P5 = class 0  (all match)
+Book Def. 8.8 as printed: condition 1 only for the column b_r
+  printed conditions hold: True; ddma refuses these vectors: True
+  same signs of every function of the proof: True; (2, 1.5, 0) reaches the target: False, (2, 10, 0): True (the relation is not a bisimulation)
