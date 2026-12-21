@@ -1,0 +1,14 @@
+1. Equal transfer matrices (minimal 2-state vs non-minimal 3-state realization)
+  Markov parameters equal: True
+  span of [B; AB; A^2 B] (eq. (55)): dim 2, bisimulation: True
+  largest bisimulation: dim 3, projections 2/2 and 3/3, contains eq. (55): True
+  bisimilar (Def. 2): True; guarantee: published
+2. Different transfer matrices
+  largest bisimulation: None
+3. x' = w, y = x  against  x' = 0, y = x
+  bisimulation: None; still simulated by free: True; free simulated by still: False
+  diagonal fails condition(s): ('a',)
+4. Prop. 7 on a pair with a disturbance (similar systems)
+  dims: S_max 3, T_max 3, R_max 3; S_max = T_max^-1 = R_max: True
+5. Abstraction on z = Hx (H = [[1, 1, 0], [0, 0, 1]])
+  abstract states 2, disturbance columns 1; graph of H is a simulation: True; bisimilar: False

@@ -56,6 +56,7 @@ CHECKS = {
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "tac2006_tabuada": (["reproductions/tac2006_tabuada.py"], "quick"),
+    "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2019_reissig_optimal": (["reproductions/tac2019_reissig_optimal.py"], "quick"),
