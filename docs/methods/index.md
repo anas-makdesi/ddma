@@ -40,6 +40,7 @@ weber2017optimized
 kloetzer2008fully
 vanderschaft2004equivalence
 yordanov2012temporal
+tabuada2006linear
 ajeleye2023
 kazemi2024
 bound-estimators

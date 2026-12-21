@@ -1,0 +1,21 @@
+HOA: v1
+name: "S1 at least once in every 4 consecutive letters (G F<=3 S1)"
+States: 4
+Start: 0
+AP: 1 "S1"
+acc-name: Buchi
+Acceptance: 1 Inf(0)
+properties: trans-labels explicit-labels trans-acc deterministic
+--BODY--
+State: 0 "S1 just read"
+[0] 0 {0}
+[!0] 1 {0}
+State: 1 "1 letter without S1"
+[0] 0 {0}
+[!0] 2 {0}
+State: 2 "2 letters without S1"
+[0] 0 {0}
+[!0] 3 {0}
+State: 3 "3 letters without S1"
+[0] 0 {0}
+--END--
