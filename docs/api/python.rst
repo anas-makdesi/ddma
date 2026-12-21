@@ -558,6 +558,32 @@ on the cells (Kloetzer and Belta 2008; R-0084); see :doc:`../methods/kloetzer200
    :members: initial_cells, contains, simulate, guarantee
 .. autofunction:: ddma.methods.facet_control.control_strategy
 
+Bisimulation of continuous-time linear systems (``ddma.methods.subspace_bisimulation``)
+------------------------------------------------------------------------------------------
+
+Bisimulation and simulation relations between continuous-time linear systems with
+disturbances, given as linear subspaces: check, largest relation, bisimilarity, abstraction
+on :math:`z = Hx` (van der Schaft 2004 as restated in Megawati and van der Schaft 2018;
+R-0086); see :doc:`../methods/vanderschaft2004equivalence`.
+
+.. automodule:: ddma.methods.subspace_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.subspace_bisimulation.unconstrained_system
+.. autoclass:: ddma.methods.subspace_bisimulation.SubspaceRelation
+   :members: from_spanning, graph, dim, left_dim, right_dim, total_left, total_right, contains, includes, inverse, to_dict
+.. autoclass:: ddma.methods.subspace_bisimulation.RelationCheck
+   :members: holds, failed
+.. autoclass:: ddma.methods.subspace_bisimulation.LinearRelationHolds
+.. autofunction:: ddma.methods.subspace_bisimulation.check_relation
+.. autofunction:: ddma.methods.subspace_bisimulation.maximal_bisimulation
+.. autofunction:: ddma.methods.subspace_bisimulation.maximal_simulation
+.. autofunction:: ddma.methods.subspace_bisimulation.bisimilar
+.. autofunction:: ddma.methods.subspace_bisimulation.simulated_by
+.. autofunction:: ddma.methods.subspace_bisimulation.relation_guarantee
+.. autoclass:: ddma.methods.subspace_bisimulation.ProjectedAbstraction
+.. autofunction:: ddma.methods.subspace_bisimulation.projected_abstraction
+
 Symbolic models of incrementally stable systems (``ddma.methods.incremental_stability``)
 ----------------------------------------------------------------------------------------
 

@@ -113,7 +113,7 @@ join the wave whose machinery they need.
 | 4 Scaling | 14 | Weber, Rungger, Reissig 2017, cell shapes | M2.16 | done |
 | 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
 | 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | done |
-| 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | planned |
+| 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | done (paper itself not read yet) |
 | 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | planned |
 | 5 Linear, PWA, DAE | 23 | Tabuada, Pappas 2006 | M3.4 | planned |
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
@@ -381,7 +381,7 @@ time, when a reproduction needs them.
 | M5.7 | **Embedding systems from inclusion functions** (Harapanahalli, Jafarpour, Coogan 2024, immrax), and on the data side the monotone embeddings of Makdesi, Zamani, Jafarpour (#11). Wave 2, #7. | immrax examples reproduced; data side compared. | done [#72](https://github.com/anas-makdesi/ddma/pull/72); MATLAB [#86](https://github.com/anas-makdesi/ddma/pull/86); embeddings paper chain [#105](https://github.com/anas-makdesi/ddma/pull/105); #11 in part |
 | M5.8 | **Balanced truncation as an abstraction** with an a-priori peak error bound (Antoulas 2005; Tran et al. 2017), and control through the reduced model. Wave 2, #3. | Source bounds reproduced; reduced model compared on the model-reduction track. | done [#73](https://github.com/anas-makdesi/ddma/pull/73), [#75](https://github.com/anas-makdesi/ddma/pull/75); MATLAB [#74](https://github.com/anas-makdesi/ddma/pull/74), [#87](https://github.com/anas-makdesi/ddma/pull/87); model-reduction track [#76](https://github.com/anas-makdesi/ddma/pull/76), [#79](https://github.com/anas-makdesi/ddma/pull/79), [#84](https://github.com/anas-makdesi/ddma/pull/84) |
 | M5.9 | **Zamani, Arcak (TCNS 2018)**: compositional abstraction of networks with storage functions. Wave 3, #6 (also M6, compositional). | Paper example reproduced. | done [#98](https://github.com/anas-makdesi/ddma/pull/98) |
-| M5.10 | **van der Schaft (2004)**: exact bisimulation of continuous linear systems. Wave 5, #4. | Quotient computed for the source's examples. | planned |
+| M5.10 | **van der Schaft (2004)**: exact bisimulation of continuous linear systems. Wave 5, #4. | Quotient computed for the source's examples. | done: `ddma.methods.subspace_bisimulation` (check, largest bisimulation and simulation, bisimilarity, abstraction on $z = Hx$; R-0086), from the restatement in Megawati and van der Schaft 2018; open: reading the 2004 paper, its examples, the quotient |
 | M5.11 | **Megawati, van der Schaft (2018)**: bisimulation of linear differential-algebraic systems. Wave 5, #5. | Quotient computed for the source's examples. | planned |
 
 ## M6: Breadth

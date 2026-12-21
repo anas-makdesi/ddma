@@ -72,6 +72,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0076](R-0076.md) | controllers that remember their readings: knowledge sets (states consistent with the history) abstract the system of histories, and a controller of that abstraction is an output-feedback controller; knowledge sets kept as boxes of a knowledge grid, split per cell before the step, rounded outward; blind first input [elementary] | Majumdar, Ozay and Schmuck 2020 (HSCC), Def. 3.1, 3.3, Thm. 3.2, Cor. 3.4, Alg. 1, Prop. 4.1; Reissig, Weber and Rungger 2017 (TAC), Sec. VI-B | {func}`ddma.core.build_knowledge_abstraction`, {class}`ddma.core.KnowledgeController` |
 | [R-0079](R-0079.md) | discrete-time assume-guarantee contracts for invariance compose: if every Moore component satisfies its contract step by step and the guarantees imply the assumptions through the couplings, the network keeps every guarantee; nesting, certificate by an invariant set, non-blocking [elementary] | Saoud, Girard and Fribourg 2018 (ECC), Def. 5, Thm. 1, Thm. 2 | {func}`ddma.core.check_contracts`, {meth}`ddma.core.Network.check_contracts`, {func}`ddma.core.check_component`, {func}`ddma.core.check_compatibility` |
 | [R-0084](R-0084.md) | temporal-logic control of affine systems on a polytope by control to facets (generator transition system of cells, Cors. 1-2, Thm. 3); self-loops only at the end of a run and no reversals through the facet just crossed [elementary; the second corrects a gap in Thm. 3] | Kloetzer and Belta 2008 (TAC), Thm. 3; Habets and van Schuppen 2004, Thm. 4.7 | {func}`ddma.methods.facet_control.find_runs`, {class}`ddma.methods.facet_control.FacetController` |
+| [R-0086](R-0086.md) | largest bisimulation and simulation relations between continuous-time linear systems with disturbances (linear subspaces; conditions (a)-(d), subspace recursion); condition (a) checked once on the limit, abstraction on $z = Hx$ in explicit form [elementary] | Megawati and van der Schaft 2018 (IJC), Thm. 2 with Remark 5, Alg. 1-2, Props. 3, 5; van der Schaft 2004 (TAC), Thms. 2.10, 3.4 as restated there | {func}`ddma.methods.subspace_bisimulation.maximal_bisimulation`, {func}`ddma.methods.subspace_bisimulation.maximal_simulation`, {func}`ddma.methods.subspace_bisimulation.projected_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -160,4 +161,5 @@ R-0075
 R-0076
 R-0079
 R-0084
+R-0086
 ```
