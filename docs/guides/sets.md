@@ -144,13 +144,17 @@ equation.
 | $\mathcal{N}_1 + \mathcal{N}_2$, $\mathcal{N} + X$ | `minkowski_sum` | yes | Prop. 1, eq. (14) |
 | $\mathcal{N} S = \{Xs\}$ for a (constrained) zonotope, box or vector $S$ | `times` | enclosure | Prop. 2, eqs. (15)-(21) |
 | noise matrix from $Z_w$ | `MatrixZonotope.from_zonotope_columns` | yes | eqs. (8)-(10) |
-| membership, interval matrix, polytope | `contains`, `interval_matrix`, `to_polytope` | LP; enclosure; yes | vectorised set; `alanwar2021matrix`, Def. 3 |
+| membership, interval matrix, polytope | `contains`, `interval_matrix`, `to_polytope` | LP; enclosure; yes | vectorised set; interval matrices: `alanwar2021matrix`, Def. 3 (no formula there; ours [elementary]) |
 
 The product `times` has centre $Cc$ and generators $G_i c$, $CG$ and
 $\bar d_{ij} G_i g_j$, where $\bar d_{ij}$ is the largest $|\beta_i \xi_j|$ over the factor
 bounds of both sets (eq. (17)); with no constraints $\bar d_{ij} = 1$ and the result is a
-zonotope (Alg. 1, line 4). Remark 4 of the source calls this product exact; it is an
-enclosure, because the factor $\beta_i \xi_j$ is treated as free: for $\{1 + \beta\}$ times
+zonotope (the source prints no formula for Alg. 1, line 4; ddma reads it as Prop. 2
+without constraints). Factor bounds from linear programs are widened outward by $10^{-6}$
+so that rounding cannot shrink $\bar d_{ij}$. Remark 4 of the source calls this product
+exact; read literally it is not (the set of products is bilinear and in general not
+convex), and the formula is an enclosure, because the factor $\beta_i \xi_j$ is treated as
+free: for $\{1 + \beta\}$ times
 $\{1 + \xi\}$ in one dimension the products fill $[0, 4]$ and the result is $[-2, 4]$ (a
 test). Soundness (every product inside) is Prop. 2 and is tested on samples.
 

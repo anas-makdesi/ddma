@@ -279,10 +279,16 @@ class Zonotope:
 
     def cartesian_product(self, other) -> Zonotope:
         """:math:`Z_1 \\times Z_2 = \\langle (c_1, c_2), \\mathrm{blkdiag}(G_1, G_2)
-        \\rangle` ([alanwar2023datadriven], eq. (3); exact). ``other``: a zonotope or a
-        bounded box."""
+        \\rangle` ([alanwar2023datadriven], eq. (3); exact). ``other``: a zonotope, a
+        bounded box, or a constrained zonotope (then the result is one)."""
+        from .constrained_zonotope import ConstrainedZonotope
+
+        if isinstance(other, ConstrainedZonotope):
+            return self.to_constrained().cartesian_product(other)
         if isinstance(other, Box):
             other = Zonotope.from_box(other)
+        if not isinstance(other, Zonotope):
+            raise TypeError(f"cannot form the product with {type(other).__name__}")
         G1, G2 = self.generators, other.generators
         G = np.zeros((self.dim + other.dim, G1.shape[1] + G2.shape[1]))
         G[: self.dim, : G1.shape[1]] = G1

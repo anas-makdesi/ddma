@@ -312,6 +312,12 @@ def test_zonotope_from_box_and_product():
         Zonotope.from_box(Box([0], [np.inf]))
     P = Zonotope([0], [[1]]).cartesian_product(Zonotope([5, 5], np.eye(2)))
     assert P.dim == 3 and P.contains([1, 6, 4])
+    C = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])
+    PC = Zonotope([0], [[1]]).cartesian_product(C)  # constraints kept
+    assert isinstance(PC, ConstrainedZonotope)
+    assert PC.contains([0.5, 0.25, 0.25]) and not PC.contains([0.5, 0, 0])
+    with pytest.raises(TypeError):
+        Zonotope([0], [[1]]).cartesian_product(np.ones(2))
     assert not Zonotope([0], [[1]]).is_empty()
 
 

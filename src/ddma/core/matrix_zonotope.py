@@ -13,8 +13,9 @@ constraints on the factors ([alanwar2023datadriven], Def. 5):
 :math:`\\sum_i \\beta_i A_i = B` with :math:`A_i \\in \\mathbb{R}^{n_c \\times n_a}`.
 ddma stores the constraints vectorised, :math:`\\mathsf{A} \\beta = \\mathsf{b}` with column
 :math:`i` of :math:`\\mathsf{A}` equal to :math:`\\mathrm{vec}(A_i)` and
-:math:`\\mathsf{b} = \\mathrm{vec}(B)` (the same equations; :math:`\\mathrm{vec}` stacks
-columns, as in [alanwar2023datadriven], Prop. 2), which also allows constraints that are not
+:math:`\\mathsf{b} = \\mathrm{vec}(B)` (the same equations; ddma's :math:`\\mathrm{vec}`
+stacks columns, the source fixes no order and any one order used for both sides gives the
+same equations), which also allows constraints that are not
 written as one matrix equation.
 
 Operations: left and right multiplication by a matrix, Minkowski sums (exact,
@@ -29,7 +30,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .constrained_zonotope import ConstrainedZonotope, _blkdiag, factor_bounds
+from .constrained_zonotope import FACTOR_MARGIN, ConstrainedZonotope, _blkdiag, factor_bounds
 from .sets import Box
 from .zonotope import Zonotope
 
@@ -114,11 +115,15 @@ class ConstrainedMatrixZonotope:
         return int(self.A.shape[0])
 
     def factor_bounds(self):
-        """``(lo, hi)``: tightest interval of each factor :math:`\\beta_i` on the
-        constraints ([alanwar2023datadriven], eqs. (18)-(19); ``2q`` linear programs, none
-        without constraints), or ``None`` for the empty set. Cached."""
+        """``(lo, hi)``: interval of each factor :math:`\\beta_i` on the constraints
+        ([alanwar2023datadriven], eqs. (18)-(19); ``2q`` linear programs, none without
+        constraints), widened outward by ``FACTOR_MARGIN`` (1e-6)
+        against the solvers' rounding so that it encloses the true interval; ``None`` for the
+        empty set. Cached."""
         if self._factor_bounds is None:
-            self._factor_bounds = factor_bounds(self.A, self.b, self.n_generators)
+            self._factor_bounds = factor_bounds(
+                self.A, self.b, self.n_generators, margin=FACTOR_MARGIN
+            )
         return self._factor_bounds
 
     def is_empty(self) -> bool:
@@ -147,8 +152,10 @@ class ConstrainedMatrixZonotope:
         """Entrywise bounds ``(lo, hi)`` of the matrices in the set: with the factor
         bounds :math:`[\\beta^L, \\beta^U]`, :math:`C + \\sum_i \\min(\\beta^L_i G_i,
         \\beta^U_i G_i)` and the same with max (without constraints
-        :math:`C \\pm \\sum_i |G_i|`, the conversion of [alanwar2021matrix], Def. 3). An
-        enclosure, tight without constraints [elementary]. Raises for the empty set."""
+        :math:`C \\pm \\sum_i |G_i|`; [alanwar2021matrix], Def. 3 defines interval matrices
+        and names this conversion without a formula). An enclosure, tight without
+        constraints [elementary: each entry is affine in :math:`\\beta` and the factors lie in
+        the box of their bounds]. Raises for the empty set."""
         fb = self.factor_bounds()
         if fb is None:
             raise ValueError("the empty set has no interval matrix")
@@ -230,11 +237,17 @@ class ConstrainedMatrixZonotope:
         general, because :math:`\\beta_i \\xi_j` is not independent of
         :math:`\\beta_i, \\xi_j`.
 
+        Factor bounds of constrained sets come from linear programs and are widened outward
+        by ``FACTOR_MARGIN`` (1e-6), so :math:`\\bar d_{ij}` is
+        not below its true value by rounding.
+
         When neither set has constraints the factor bounds are :math:`\\pm 1`,
         :math:`\\bar d_{ij} = 1`, and the result is the :class:`~ddma.core.Zonotope`
-        :math:`\\langle C c, [G_i c,\\ C G,\\ G_i g_j] \\rangle` used in
-        [alanwar2023datadriven], Alg. 1 line 4. Remark 4 there calls this multiplication
-        exact; it is an enclosure: for :math:`\\mathcal{M} = \\{1 + \\beta\\}` and
+        :math:`\\langle C c, [G_i c,\\ C G,\\ G_i g_j] \\rangle`. The source prints no formula
+        for the product in Alg. 1, line 4; ddma reads it as Prop. 2 without constraints [our
+        reading]. Remark 4 there calls this multiplication exact; read literally it is not
+        (the set of products is bilinear and in general not convex, so no zonotope equals
+        it), and the formula is an enclosure: for :math:`\\mathcal{M} = \\{1 + \\beta\\}` and
         :math:`Z = \\{1 + \\xi\\}` in one dimension the products fill :math:`[0, 4]` and the
         zonotope is :math:`\\langle 1, [1\\ 1\\ 1] \\rangle = [-2, 4]` (ddma's test
         ``test_product_is_an_enclosure_not_exact``). An empty factor set gives an empty
@@ -262,7 +275,8 @@ class ConstrainedMatrixZonotope:
             G3 = G3[:, np.any(G3 != 0, axis=0)]
             return Zonotope(self.center @ c, np.hstack([G1, G2, G3]))
         S = S if isinstance(S, ConstrainedZonotope) else S.to_constrained()
-        fbN, fbS = self.factor_bounds(), S.factor_bounds()
+        fbN = self.factor_bounds()
+        fbS = None if S.is_empty() else factor_bounds(S.A, S.b, p, margin=FACTOR_MARGIN)
         if fbN is None or fbS is None:
             return ConstrainedZonotope.empty(n)
         aN = np.maximum(np.abs(fbN[0]), np.abs(fbN[1]))

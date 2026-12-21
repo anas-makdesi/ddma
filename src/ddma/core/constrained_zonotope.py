@@ -65,14 +65,21 @@ def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0
     raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
 
 
-def factor_bounds(A, b, p: int):
+#: outward margin added to linear-program factor bounds where soundness needs an enclosure
+#: (the solver's feasibility and optimality tolerances are about 1e-7)
+FACTOR_MARGIN = 1e-6
+
+
+def factor_bounds(A, b, p: int, margin: float = 0.0):
     """Tightest interval :math:`[\\xi^L, \\xi^U]` of each factor over
     :math:`\\{\\xi : \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}` (``2p`` linear programs;
     [scott2016constrained], eqs. (25)-(26)). Without constraints the answer is
     :math:`[-1, 1]^p` with no linear program. Returns ``None`` when the set is empty.
 
     Rounding: each bound is the solver's optimum, accurate to its tolerance (about 1e-7),
-    and is clipped to :math:`[-1, 1]`."""
+    so it may lie inside the true bound by that much. ``margin`` widens every bound outward
+    (callers that need an enclosure pass ``FACTOR_MARGIN``); the result is clipped to
+    :math:`[-1, 1]`, which is exact since every factor lies there."""
     A = np.asarray(A, float).reshape(-1, p)
     b = np.asarray(b, float).reshape(-1)
     if A.shape[0] == 0:
@@ -88,7 +95,7 @@ def factor_bounds(A, b, p: int):
         lo[j] = v
         st, _, v = _linprog(-e, A_eq=A, b_eq=b)
         hi[j] = -v
-    return np.clip(lo, -1.0, 1.0), np.clip(hi, -1.0, 1.0)
+    return np.clip(lo - margin, -1.0, 1.0), np.clip(hi + margin, -1.0, 1.0)
 
 
 class ConstrainedZonotope:
@@ -146,12 +153,13 @@ class ConstrainedZonotope:
         \\mathsf{k}_=\\}` as a constrained zonotope (exact; [scott2016constrained], Thm. 1,
         construction (21)).
 
-        With the box hull :math:`\\{c + G \\xi\\}` of the polytope and
+        With a box :math:`\\{c + G \\xi\\}` containing the polytope (its box hull, widened
+        by a relative 1e-7 against linear-program rounding) and
         :math:`\\sigma_i = \\min_{\\|\\xi\\|_\\infty \\le 1} h_i^\\top (c + G \\xi)`, the rows
         :math:`\\sigma \\le \\mathsf{H} x \\le \\mathsf{k}` become one new factor each:
         :math:`\\mathsf{H} G \\xi + \\mathrm{diag}((\\sigma - \\mathsf{k})/2) \\eta =
         (\\mathsf{k} + \\sigma)/2 - \\mathsf{H} c`. Rows that hold on the whole box hull are
-        left out (exact: the polytope lies in its hull). Equality rows become constraints
+        left out (exact: the polytope lies in the box). Equality rows become constraints
         :math:`\\mathsf{H}_= G \\xi = \\mathsf{k}_= - \\mathsf{H}_= c` (eq. (13) of the same
         source with a point as the second set). The empty polytope gives an empty set."""
         from .polytope import Polytope
@@ -164,8 +172,12 @@ class ConstrainedZonotope:
         if not P.is_bounded():
             raise ValueError("only a bounded polytope is a constrained zonotope")
         B = P.box_hull()
-        c = 0.5 * (B.lo + B.hi)
-        G = np.diag(0.5 * (B.hi - B.lo))
+        # the box hull comes from linear programs; widening it keeps the construction exact
+        # (any box containing P works) and guards against a hull a little too small
+        pad = 1e-7 * np.maximum(1.0, np.maximum(np.abs(B.lo), np.abs(B.hi)))
+        lo, hi = B.lo - pad, B.hi + pad
+        c = 0.5 * (lo + hi)
+        G = np.diag(0.5 * (hi - lo))
         H, k = P.H, P.k
         sigma = H @ c - np.abs(H) @ np.diag(G)
         top = H @ c + np.abs(H) @ np.diag(G)

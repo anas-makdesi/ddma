@@ -92,7 +92,8 @@ def test_membership_and_interval_matrix():
     np.testing.assert_allclose(hi, [[2, 1]])
     N = ConstrainedMatrixZonotope(np.zeros((1, 1)), [[[1]], [[1]]], [[1, 0]], [0.5])
     lo, hi = N.interval_matrix()
-    np.testing.assert_allclose([lo[0, 0], hi[0, 0]], [-0.5, 1.5], atol=1e-8)
+    np.testing.assert_allclose([lo[0, 0], hi[0, 0]], [-0.5, 1.5], atol=1e-5)
+    assert lo[0, 0] <= -0.5 and hi[0, 0] >= 1.5  # widened outward, never inward
     E = ConstrainedMatrixZonotope(np.zeros((1, 1)), [[[1]]], [[1]], [3])
     assert E.is_empty() and not E.contains(np.zeros((1, 1)))
     with pytest.raises(ValueError):
@@ -193,7 +194,8 @@ def test_product_uses_factor_bounds():
     P = N.times(S)
     # generators: [G_1 c = 0 (kept: its factor is constrained), C G = 0 0, products 0.5 0.5]
     prod_cols = P.generators[:, -2:]
-    np.testing.assert_allclose(prod_cols, [[0.5, 0.5]])
+    np.testing.assert_allclose(prod_cols, [[0.5, 0.5]], atol=1e-5)
+    assert np.all(prod_cols >= 0.5)  # factor bounds widened outward
     assert P.contains([1.0]) and not P.contains([1.01])
     E = ConstrainedMatrixZonotope([[0.0]], [[[1.0]]], [[1.0]], [3.0])
     assert E.times(S).is_empty()
