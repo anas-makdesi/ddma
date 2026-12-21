@@ -1,13 +1,13 @@
 """Bisimulation and simulation relations between continuous-time linear systems, given as
 linear subspaces (van der Schaft 2004).
 
-Sources: `vanderschaft2004equivalence` (IEEE TAC 49(12), 2004), Thm. 2.10 (the linear-algebraic
-characterization) and Thm. 3.4 (the algorithm), **as restated** in
-`megawati2018bisimulation` (IJC 91(1), 2018; arXiv 1512.04689v3, read in full on
-2026-12-21): Remark 5, eq. (37), says that their Thm. 2 reduces to van der Schaft's Thm. 2.10
-when the descriptor matrices are the identity; their Algorithm 1 and Prop. 3 (proof
-"analogous to" van der Schaft's Thm. 3.4), Def. 2, Cor. 2, Prop. 4, Thm. 5, Def. 4, Prop. 5,
-Algorithm 2 and Props. 6-7 are used here with the descriptor matrices equal to the identity.
+Sources: `megawati2018bisimulation` (IJC 91(1), 2018; arXiv 1512.04689v3, read in full on
+2026-12-21), specialised by ddma to the descriptor matrices equal to the identity. Only one
+part is stated there to *be* van der Schaft's: Remark 5, eq. (37), says that their Thm. 2
+then reduces to `vanderschaft2004equivalence` (IEEE TAC 49(12), 2004), Thm. 2.10; the proofs
+of their Prop. 3 and Prop. 7 are said to be analogous to van der Schaft's Thm. 3.4 and
+Prop. 5.4. Defs. 1-2 and 4, Algorithms 1-2, Props. 3-7, Cor. 2, Thm. 5 and Sec. 5 are used
+here with the descriptor matrices equal to the identity.
 The 2004 paper itself has not been read yet (its open copies are on hosts the network policy
 blocks); its own examples are listed under "Not yet reproduced" in ``docs/REPRODUCTION.md``.
 Theory register: R-0086.
@@ -74,11 +74,15 @@ with :math:`\\ker H \\subseteq \\ker C`, the system on :math:`z = Hx`
 
 (:math:`K` a basis of :math:`\\ker H`, :math:`H^+` the Moore-Penrose pseudo-inverse) simulates
 :math:`\\Sigma` with the relation :math:`\\{(x, Hx)\\}`. `megawati2018bisimulation`, Sec. 5,
-gives the same abstraction in descriptor form (:math:`H^+ \\dot z = A H^+ z + B u + [E, K,
-AK] d`); the explicit form and its check against Prop. 5 are [elementary, R-0086 step 2].
+gives a corresponding abstraction in descriptor form (:math:`H^+ \\dot z = A H^+ z + B u +
+[E, K, AK] d`); the explicit form and its check against Prop. 5 are [elementary, R-0086
+step 2].
 
 Rank decisions are made in floating point on matrices scaled to norm 1 (singular values
-below ``rtol`` count as zero), not in exact arithmetic.
+below ``rtol`` count as zero in the recursion, residual norms below ``1e3 * rtol`` in the
+membership checks), not in exact arithmetic. Systems whose stacked matrices have nonzero
+entries below ``1e3 * rtol`` of their norm are refused (time scales too far apart for these
+decisions).
 """
 
 from __future__ import annotations
@@ -183,6 +187,20 @@ def _is_identity_output(system) -> bool:
 # ----------------------------------------------------------------------------- relation
 
 
+def _as_columns(Z, rows: int) -> np.ndarray:
+    """``Z`` as a matrix with ``rows`` rows whose columns span the relation: a 2-D array must
+    have exactly ``rows`` rows, a 1-D array exactly ``rows`` entries (one vector)."""
+    Z = np.asarray(Z, float)
+    if Z.ndim == 1 and Z.shape[0] == rows:
+        return Z[:, None]
+    if Z.ndim == 2 and Z.shape[0] == rows:
+        return Z
+    raise ValueError(
+        f"a relation in a space of dimension {rows} needs an array with {rows} rows (one "
+        f"column per spanning vector), got shape {Z.shape}"
+    )
+
+
 @dataclass(frozen=True, eq=False)
 class SubspaceRelation:
     """A linear relation :math:`\\mathcal{R} \\subseteq \\mathbb{R}^{n_1} \\times
@@ -195,15 +213,16 @@ class SubspaceRelation:
     rtol: float = RTOL
 
     def __post_init__(self):
-        Z = np.asarray(self.basis, float).reshape(self.n1 + self.n2, -1)
-        Z = _orth(Z, self.rtol * max(1.0, np.linalg.norm(Z, 2) if Z.size else 1.0))
+        Z = _as_columns(self.basis, self.n1 + self.n2)
+        nrm = np.linalg.norm(Z, 2) if Z.size else 0.0
+        Z = _orth(Z / nrm, self.rtol) if nrm > 0 else np.zeros((self.n1 + self.n2, 0))
         Z.setflags(write=False)
         object.__setattr__(self, "basis", Z)
 
     @classmethod
     def from_spanning(cls, Z, n1: int, n2: int, *, rtol: float = RTOL) -> SubspaceRelation:
         """The span of the columns of ``Z`` (any spanning set, not necessarily a basis)."""
-        return cls(np.asarray(Z, float).reshape(n1 + n2, -1), n1, n2, rtol)
+        return cls(_as_columns(Z, n1 + n2), n1, n2, rtol)
 
     @classmethod
     def graph(cls, H, *, rtol: float = RTOL) -> SubspaceRelation:
@@ -285,23 +304,27 @@ class LinearRelationHolds:
 
     relation: SubspaceRelation
     one_sided: bool = False
+    systems: tuple = ()
     kind: str = field(default="linear_relation_holds", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form."""
         return {
             "type": "claim", "kind": self.kind, "one_sided": self.one_sided,
-            "relation": self.relation.to_dict(),
+            "systems": list(self.systems), "relation": self.relation.to_dict(),
         }  # fmt: skip
 
 
-def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=()) -> Guarantee:
-    where = (
-        "Def. 4, Prop. 5, Algorithm 2 with E = I" if one_sided
-        else "Def. 1, Thm. 2 with Remark 5 (eq. (37)), Algorithm 1, Prop. 3"
-    )  # fmt: skip
+def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=(), systems=()) -> Guarantee:
+    if one_sided:
+        cites = (Citation(MEGAWATI, "Def. 4, Prop. 5, Algorithm 2, specialised by ddma to E = I"),)
+    else:
+        cites = (
+            Citation(MEGAWATI, "Def. 1, Thm. 2 with Remark 5 (eq. (37)), Algorithm 1, Prop. 3"),
+            Citation(VDS, "Thm. 2.10, by Remark 5 of megawati2018bisimulation (not read here)"),
+        )
     return Guarantee(
-        LinearRelationHolds(relation, one_sided),
+        LinearRelationHolds(relation, one_sided, tuple(systems)),
         assumptions=(
             Assumption(
                 "unconstrained",
@@ -310,15 +333,12 @@ def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=()) -> Guarant
             ),
             Assumption(
                 "floating_point",
-                "rank decisions in floating point on matrices scaled to norm 1 (singular "
-                "values below rtol count as zero); not exact arithmetic",
+                "rank decisions in floating point on matrices scaled to norm 1: singular "
+                "values below rtol count as zero in the recursion, residual norms below "
+                "1e3 rtol count as zero in the membership checks; not exact arithmetic",
             ),
         ),
-        sources=(
-            Citation(MEGAWATI, where),
-            Citation(VDS, "Thm. 2.10, Thm. 3.4 (as restated by megawati2018bisimulation)"),
-            *extra,
-        ),
+        sources=(*cites, *extra),
         results=("R-0086",),
         note="simulation relation" if one_sided else "bisimulation relation",
     )
@@ -350,6 +370,15 @@ class _Pair:
         self.A = _unit(np.block([[m1.A, np.zeros((n1, n2))], [np.zeros((n2, n1)), m2.A]]))
         self.B = _unit(np.vstack([m1.B, m2.B]))
         self.C = _unit(np.hstack([m1.C, -m2.C]))
+        for name, X in (("A", self.A), ("B", self.B), ("C", self.C)):
+            small = X[(X != 0) & (np.abs(X) < 1e3 * rtol)]
+            if small.size:
+                raise ValueError(
+                    f"the stacked {name} has nonzero entries below {1e3 * rtol:g} of its norm "
+                    "(time scales or gains too far apart): the rank decisions would treat them "
+                    "as zero and could relate systems that are not related; rescale the states "
+                    "or lower rtol"
+                )
         E1 = _orth(_unit(m1.E), rtol)
         E2 = _orth(_unit(m2.E), rtol)
         self.E1 = np.vstack([E1, np.zeros((n2, E1.shape[1]))])  # im E_1 x 0
@@ -456,9 +485,10 @@ def maximal_bisimulation(system1, system2, *, rtol: float = RTOL):
     there is none.
 
     `megawati2018bisimulation`, Algorithm 1 and Prop. 3 with the descriptor matrices equal to
-    the identity (van der Schaft 2004, Thm. 3.4), and the text after Prop. 3 for the check of
-    (c); condition (a) checked once at the end [elementary, R-0086 step 1]. Returns a
-    :class:`SubspaceRelation` (its guarantee: :func:`relation_guarantee`) or ``None``.
+    the identity (its proof is said to be analogous to van der Schaft 2004, Thm. 3.4), and the
+    text after Prop. 3 for the check of (c); condition (a) checked once at the end
+    [elementary, R-0086 step 1]. Returns a :class:`SubspaceRelation` (its guarantee:
+    :func:`relation_guarantee`) or ``None``.
     """
     return _maximal(system1, system2, False, rtol)
 
@@ -487,12 +517,21 @@ def simulated_by(system1, system2, *, rtol: float = RTOL) -> bool:
     return S is not None and S.total_left()
 
 
-def relation_guarantee(relation: SubspaceRelation, *, one_sided: bool = False) -> Guarantee:
-    """The guarantee of a relation returned by :func:`maximal_bisimulation` (or, with
-    ``one_sided=True``, :func:`maximal_simulation`): it is a bisimulation (simulation)
-    relation, published (`megawati2018bisimulation` with the descriptor matrices equal to the
-    identity; van der Schaft 2004 as restated there) with the elementary step 1 of R-0086."""
-    return _guarantee(relation, one_sided)
+def relation_guarantee(
+    relation: SubspaceRelation, system1, system2, *, one_sided: bool = False, rtol: float = RTOL
+) -> Guarantee:
+    """The guarantee that ``relation`` is a bisimulation relation between ``system1`` and
+    ``system2`` (with ``one_sided=True``: a simulation relation of ``system1`` by
+    ``system2``), for example a relation returned by :func:`maximal_bisimulation` or
+    :func:`maximal_simulation`. The relation is checked with :func:`check_relation` first;
+    a :class:`ValueError` names the failing conditions. Published (`megawati2018bisimulation`
+    with the descriptor matrices equal to the identity) with the elementary steps of R-0086;
+    the claim records the names of the two systems."""
+    chk = check_relation(relation, system1, system2, one_sided=one_sided, rtol=rtol)
+    if not chk.holds:
+        raise ValueError(f"the relation fails condition(s) {chk.failed()}: no guarantee")
+    names = (system1.name or "system 1", system2.name or "system 2")
+    return _guarantee(relation, one_sided, systems=names)
 
 
 # ----------------------------------------------------------------------------- abstraction
@@ -545,5 +584,5 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     chk = check_relation(rel, system, abstract, one_sided=True, rtol=rtol)
     if not chk.holds:  # pragma: no cover - a numerical failure, not a math one
         raise RuntimeError(f"the graph of H failed the simulation conditions {chk.failed()}")
-    g = _guarantee(rel, True, (Citation(MEGAWATI, "Sec. 5, eq. (63)"),))
+    g = _guarantee(rel, True, (Citation(MEGAWATI, "Sec. 5, eq. (63)"),), (m.name, abstract.name))
     return ProjectedAbstraction(abstract, H, rel, g)

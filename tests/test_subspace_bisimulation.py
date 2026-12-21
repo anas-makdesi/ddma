@@ -201,13 +201,44 @@ def test_scaling_does_not_change_the_answer(rng):
 def test_guarantee_and_dict():
     s = unconstrained_system([[-1.0]], [[1.0]], [[1.0]])
     R = maximal_bisimulation(s, s)
-    g = relation_guarantee(R)
+    g = relation_guarantee(R, s, s)
     assert g.status == "published"
     assert {c.key for c in g.sources} == {
         "megawati2018bisimulation", "vanderschaft2004equivalence"
     }  # fmt: skip
     d = g.claim.to_dict()
     assert d["kind"] == "linear_relation_holds" and d["relation"]["dim"] == R.dim
+    # simulation: van der Schaft 2004 is not cited (the source attributes nothing there)
+    gs = relation_guarantee(maximal_simulation(s, s), s, s, one_sided=True)
+    assert {c.key for c in gs.sources} == {"megawati2018bisimulation"}
+
+
+def test_guarantee_refuses_a_relation_that_fails():
+    free = unconstrained_system([[0.0]], NO_U, [[1.0]], E=[[1.0]], name="free")
+    still = unconstrained_system([[0.0]], NO_U, [[1.0]], name="still")
+    with pytest.raises(ValueError, match="fails condition"):
+        relation_guarantee(SubspaceRelation.graph(np.eye(1)), free, still)
+    g = relation_guarantee(SubspaceRelation.graph(np.eye(1)), still, free, one_sided=True)
+    assert g.claim.systems == ("still", "free")
+
+
+def test_spanning_sets_need_the_right_shape():
+    with pytest.raises(ValueError, match="rows"):
+        SubspaceRelation.from_spanning(np.hstack([np.eye(2), np.eye(2)]), 2, 2)
+    one = SubspaceRelation.from_spanning(np.array([1.0, 1.0]), 1, 1)
+    assert one.dim == 1
+
+
+def test_small_spanning_sets_are_kept():
+    R = SubspaceRelation.from_spanning(1e-11 * np.ones((2, 1)), 1, 1)
+    assert R.dim == 1
+
+
+def test_far_apart_time_scales_are_refused():
+    s1 = unconstrained_system(np.diag([-1e6, -1e-6]), [[1.0], [1.0]], [[1.0, 1.0]])
+    s2 = unconstrained_system(np.diag([-1e6, 0.0]), [[1.0], [1.0]], [[1.0, 1.0]])
+    with pytest.raises(ValueError, match="too far apart"):
+        bisimilar(s1, s2)
 
 
 def test_refuses_systems_outside_the_setting():

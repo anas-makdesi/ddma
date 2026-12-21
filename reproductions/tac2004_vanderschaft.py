@@ -69,7 +69,10 @@ def main():
         f"  largest bisimulation: dim {R.dim}, projections {R.left_dim}/{R.n1} and "
         f"{R.right_dim}/{R.n2}, contains eq. (55): {R.includes(reach)}"
     )
-    print(f"  bisimilar (Def. 2): {bisimilar(s1, s2)}; guarantee: {relation_guarantee(R).status}")
+    print(
+        f"  bisimilar (Def. 2): {bisimilar(s1, s2)}; "
+        f"guarantee: {relation_guarantee(R, s1, s2).status}"
+    )
 
     # 2. a different transfer matrix
     s3 = unconstrained_system(np.array([[0.0, 1.0], [-2.0, -4.0]]), B1, C1, name="Sigma3")

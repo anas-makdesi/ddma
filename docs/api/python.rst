@@ -590,6 +590,7 @@ R-0085); see :doc:`../methods/tabuada2006linear`.
 .. autofunction:: ddma.methods.linear_bisimulation.synthesize
 .. autoclass:: ddma.methods.linear_bisimulation.QuotientController
    :members: winning, contains, start, input, simulate, guarantee
+
 Bisimulation of continuous-time linear systems (``ddma.methods.subspace_bisimulation``)
 ------------------------------------------------------------------------------------------
 

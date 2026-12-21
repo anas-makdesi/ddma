@@ -5,11 +5,11 @@ by bisimulation", IEEE TAC 49(12), 2004, pp. 2160-2172). **Not read yet:** its o
 (University of Groningen and Twente repositories) are on hosts this project's cloud
 environment cannot reach (2026-12-21). Everything below is taken from
 `megawati2018bisimulation` (Megawati and van der Schaft, IJC 91(1), 2018; arXiv
-1512.04689v3, read in full on 2026-12-21), which states that its results reduce to van der
-Schaft 2004 when the descriptor matrices are the identity: Remark 5 (their Thm. 2 becomes
-van der Schaft's Thm. 2.10), the proof of Prop. 3 ("analogous to" van der Schaft's
-Thm. 3.4), Prop. 7 (van der Schaft's Prop. 5.4), Def. 1-2, 4, Cor. 2, Prop. 4-6, Thm. 4-5,
-Sec. 5. Theory register: [R-0086](../theory/R-0086.md). **Code:**
+1512.04689v3, read in full on 2026-12-21), specialised by ddma to the descriptor matrices
+equal to the identity: Def. 1-2, 4, Thm. 2, Algorithms 1-2, Props. 3-7, Cor. 2, Thms. 4-5,
+Sec. 5. Only one part is stated there to be van der Schaft's: by Remark 5, their Thm. 2
+then reduces to van der Schaft's Thm. 2.10; the proofs of their Prop. 3 and Prop. 7 are
+said to be analogous to his Thm. 3.4 and Prop. 5.4. Theory register: [R-0086](../theory/R-0086.md). **Code:**
 {mod}`ddma.methods.subspace_bisimulation`
 ({class}`~ddma.methods.subspace_bisimulation.SubspaceRelation`,
 {func}`~ddma.methods.subspace_bisimulation.check_relation`,
@@ -95,7 +95,7 @@ For a surjective $H$ with $\ker H \subseteq \ker C$ and $K$ a basis of $\ker H$,
 $$\dot z = H A H^+ z + H B u + [H E,\ H A K]\, \bar w, \qquad y = C H^+ z,$$
 
 and the graph $\{(x, Hx)\}$ is a simulation relation of $\Sigma$ by it. The source gives
-the abstraction in descriptor form ($H^+ \dot z = A H^+ z + B u + [E, K, AK] d$, eq. (63));
+a corresponding abstraction in descriptor form ($H^+ \dot z = A H^+ z + B u + [E, K, AK] d$, eq. (63));
 ddma's explicit form and its check against Prop. 5 are [elementary, R-0086 step 2]. When
 $\ker H$ is $A$-invariant the added disturbance $HAK$ is zero.
 
@@ -106,7 +106,12 @@ $\ker H$ is $A$-invariant the added disturbance $HAK$ is zero.
 matrices equal to the identity; van der Schaft 2004 as restated there), with the two
 elementary steps of R-0086. Assumptions carried: unconstrained inputs and disturbances; rank
 decisions in floating point on matrices scaled to norm 1 (singular values below $10^{-10}$
-count as zero), not exact arithmetic.
+count as zero in the recursion, residual norms below $10^{-7}$ in the membership checks),
+not exact arithmetic. Systems whose stacked matrices have nonzero entries below $10^{-7}$
+of their norm (time scales or gains too far apart) are refused rather than decided wrongly.
+The guarantee of a given relation ({func}`~ddma.methods.subspace_bisimulation.relation_guarantee`)
+is issued only after {func}`~ddma.methods.subspace_bisimulation.check_relation` passes, and
+names the two systems.
 
 ## Record
 
@@ -124,7 +129,8 @@ $n_1 + n_2$ rows: $O((n_1 + n_2)^4)$ flops in the worst case.
 
 Quick tier (well under a second), checked by `reproductions/check_numbers.py`. It checks the
 restated results on constructed systems: Thm. 5 with eq. (55) (a minimal system against a
-non-minimal realization: bisimilar, the largest relation contains eq. (55)); no relation for
+non-minimal realization whose extra state is unobservable: eq. (55) gives a relation, and
+bisimilarity, checked additionally, holds; the largest relation contains eq. (55)); no relation for
 a different transfer matrix; the non-determinism pair $\dot x = w$ against $\dot x = 0$
 (output $x$): simulation one way only, the diagonal fails (a); Prop. 7 on a pair with a
 disturbance; and the abstraction by $z = Hx$. The tests also check the largest relation
