@@ -18,7 +18,10 @@ piecewise-affine abstractions (Yordanov et al. 2012, as in [belta2017formal], Ch
 affine images and pre-images, Minkowski sums, intersections, emptiness and inclusion tests,
 set differences (as unions of polytopes) and the Chebyshev ball; control to facets
 (Kloetzer and Belta 2008) uses vertices and facets; Tabuada and Pappas 2006 use semi-linear
-sets, which can be unbounded. All of these are here. Open (strict) inequalities, rays of
+sets, which can be unbounded. All of these are here, with the cells of a hyperplane
+arrangement inside a polytope (:func:`arrangement_cells`) and triangulations on a polytope's
+own vertices (:meth:`Polytope.triangulation`), both added for Kloetzer and Belta 2008. Open
+(strict) inequalities, rays of
 unbounded sets, Fourier-Motzkin projection of unbounded sets, and constrained or matrix
 zonotopes (Alanwar et al. 2023) are not; they fit on this class or next to it later.
 
@@ -36,7 +39,7 @@ import numpy as np
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
-__all__ = ["Polytope", "as_polytope"]
+__all__ = ["Polytope", "as_polytope", "arrangement_cells"]
 
 #: relative tolerance of the geometric tests (scaled by the size of the data)
 TOL = 1e-9
@@ -475,6 +478,27 @@ class Polytope:
         tol = 1e-9 * max(self._scale(), float(np.abs(V).max(initial=0.0)))
         return [(h, float(kk), V[np.abs(V @ h - kk) <= tol]) for h, kk in zip(P.H, P.k)]
 
+    def triangulation(self) -> np.ndarray:
+        """A triangulation of a bounded, full-dimensional polytope on its own vertices:
+        simplices :math:`S_1, \\dots, S_L` with :math:`X = \\bigcup_i S_i`, any two meeting
+        in a common face or not at all, and the vertices of every :math:`S_i` among those of
+        :math:`X` (`kloetzer2008fully`, Sec. II-A; used in eqs. (7)-(8) of Sec. IV-A). Returned
+        as an integer array (L, n + 1) of row indices into :meth:`vertices`.
+
+        Built as the pulling triangulation (`deloera2010triangulations`, Sec. 4.3.2): pull
+        the vertex of lowest index, cone it with a pulling triangulation of every facet not
+        containing it, recursively down to simplices. Any two simplices then meet in a common
+        face (the facet triangulations agree on shared faces because every face is pulled at
+        its own lowest vertex). Facets and incidences in floating point (Qhull), tolerance
+        :math:`10^{-9}` of the polytope's size."""
+        V = np.asarray(self.vertices(), float)
+        n = self.dim
+        if V.shape[0] < n + 1 or self.chebyshev_ball()[1] <= 0:
+            raise ValueError("triangulation() needs a full-dimensional polytope")
+        tol = 1e-9 * max(1.0, float(np.abs(V).max()))
+        out = _pull(V, tuple(range(V.shape[0])), n, tol)
+        return np.array(sorted(out), int).reshape(-1, n + 1)
+
     def chebyshev_ball(self) -> tuple[np.ndarray, float]:
         """Centre and radius of the largest Euclidean ball inside the set
         ([belta2017formal], Def. A.9), by the linear program: maximize :math:`r` subject to
@@ -794,6 +818,81 @@ class Polytope:
 
     def __repr__(self) -> str:
         return f"Polytope(dim={self.dim}, rows={self.n_rows}, equalities={self.H_eq.shape[0]})"
+
+
+def _pull(V, idx, k, tol):
+    """Pulling triangulation (list of sorted index tuples) of the k-dimensional convex hull
+    of the points ``V[idx]`` (all of them vertices)."""
+    if len(idx) == k + 1:
+        return [tuple(sorted(idx))]
+    if k == 1:
+        P = V[list(idx)]
+        t = (P - P[0]) @ (P[-1] - P[0])
+        return [tuple(sorted((idx[int(np.argmin(t))], idx[int(np.argmax(t))])))]
+    P = V[list(idx)]
+    c = P.mean(axis=0)
+    _, _, Vt = np.linalg.svd(P - c)
+    T = (P - c) @ Vt[:k].T  # local coordinates in the affine hull
+    eq = _scipy().spatial.ConvexHull(T).equations
+    v0 = 0  # position of the lowest index in idx (idx is sorted)
+    out, seen = [], set()
+    for a in eq:
+        on = np.flatnonzero(np.abs(T @ a[:-1] + a[-1]) <= tol)
+        face = tuple(sorted(idx[j] for j in on))
+        if v0 in on or face in seen:
+            continue
+        seen.add(face)
+        for S in _pull(V, face, k - 1, tol):
+            out.append(tuple(sorted((idx[v0], *S))))
+    return out
+
+
+def arrangement_cells(P, C, d, min_radius: float | None = None):
+    """The full-dimensional cells cut out of the polytope ``P`` by the hyperplanes
+    :math:`c_i^\\top x + d_i = 0` (rows of ``C`` (p, n), entries of ``d`` (p,)).
+
+    Every cell is the closure of a non-empty set :math:`\\{x \\in \\operatorname{int} P :
+    (-1)^{j_i}(c_i^\\top x + d_i) < 0,\\ i = 1, \\dots, p\\}`, :math:`j \\in \\{0, 1\\}^p`
+    (`kloetzer2008fully`, Sec. IV-B: the states of the generator transition system); the
+    cells cover ``P`` and their interiors are disjoint. They are found as the source's
+    implementation does (Sec. VII): split the cells found so far by one hyperplane at a time,
+    keeping a piece when its Chebyshev radius exceeds ``min_radius`` (default
+    :math:`10^{-9}` times the size of ``P``), so far fewer than :math:`2^p` sign patterns
+    are tried.
+
+    Returns ``(cells, signs)``: a list of :class:`Polytope` (rows of ``P`` then the cutting
+    rows, not reduced) and a boolean array (len(cells), p) with ``signs[g, i]`` true when
+    :math:`c_i^\\top x + d_i < 0` inside cell ``g``. A hyperplane that does not cut the
+    interior of a cell only fixes its sign. Needs a bounded, full-dimensional ``P``.
+    """
+    P = as_polytope(P)
+    C = np.atleast_2d(np.asarray(C, float))
+    d = np.atleast_1d(np.asarray(d, float)).reshape(-1)
+    if C.shape != (d.size, P.dim):
+        raise ValueError(f"C must be (p, {P.dim}) with p = len(d), got {C.shape}")
+    if not P.is_bounded():
+        raise ValueError("arrangement_cells needs a bounded polytope")
+    _, r0 = P.chebyshev_ball()
+    if r0 <= 0:
+        raise ValueError("arrangement_cells needs a full-dimensional polytope")
+    if min_radius is None:
+        min_radius = 1e-9 * max(1.0, P._scale())
+    cells = [(P.H, P.k, ())]
+    for i in range(d.size):
+        c, di = C[i], d[i]
+        if not np.any(c):
+            raise ValueError(f"hyperplane {i} has a zero normal")
+        nxt = []
+        for H, k, sg in cells:
+            for neg in (True, False):  # c x + d <= 0 (the open half-space side), then >= 0
+                row, rhs = (c, -di) if neg else (-c, di)
+                Q = Polytope(np.vstack([H, row]), np.append(k, rhs))
+                if not Q.is_empty() and Q.chebyshev_ball()[1] > min_radius:
+                    nxt.append((Q.H, Q.k, (*sg, neg)))
+        cells = nxt
+    polys = [Polytope(H, k) for H, k, _ in cells]
+    signs = np.array([sg for *_, sg in cells], bool).reshape(len(cells), d.size)
+    return polys, signs
 
 
 def as_polytope(S, dim: int | None = None) -> Polytope:

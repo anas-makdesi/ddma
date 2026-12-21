@@ -81,6 +81,7 @@ CHECKS = {
         "full",
     ),
     "tac2012_yordanov": (["reproductions/tac2012_yordanov.py"], "full"),
+    "tac2008_kloetzer": (["reproductions/tac2008_kloetzer.py"], "quick"),
     "tac2017_reissig_patrol_compare": (
         ["reproductions/tac2017_reissig_patrol.py", "--compare"],
         "full",

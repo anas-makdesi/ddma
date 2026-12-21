@@ -535,6 +535,29 @@ as presented in Belta, Yordanov and Aydin Gol 2017, Ch. 9; R-0048); see
    :members: letter, start, input, simulate, guarantee
 .. autofunction:: ddma.methods.pwa_control.synthesize
 
+Control to facets of affine systems on polytopes (``ddma.methods.facet_control``)
+---------------------------------------------------------------------------------
+
+Generator transition system of the cells of a polytope cut by proposition hyperplanes,
+shortest accepting runs for a Büchi automaton, and the control strategy of affine feedbacks
+on the cells (Kloetzer and Belta 2008; R-0084); see :doc:`../methods/kloetzer2008fully`.
+
+.. automodule:: ddma.methods.facet_control
+   :no-members:
+
+.. autoclass:: ddma.methods.facet_control.AffinePolytopeSystem
+   :members: from_system, to_system, n_x, n_u, rhs
+.. autoclass:: ddma.methods.facet_control.CellFeedback
+.. autoclass:: ddma.methods.facet_control.GeneratorTransitionSystem
+   :members: n_cells, n_edges, label, cell_of, cells_with
+.. autoclass:: ddma.methods.facet_control.Run
+   :members: length, cells
+.. autofunction:: ddma.methods.facet_control.generator_transition_system
+.. autofunction:: ddma.methods.facet_control.find_runs
+.. autoclass:: ddma.methods.facet_control.FacetController
+   :members: initial_cells, contains, simulate, guarantee
+.. autofunction:: ddma.methods.facet_control.control_strategy
+
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
 
@@ -733,6 +756,7 @@ Sets, time and uncertainty:
 .. autoclass:: ddma.core.Polytope
    :members:
 .. autofunction:: ddma.core.as_polytope
+.. autofunction:: ddma.core.polytope.arrangement_cells
 .. autoclass:: ddma.core.Box
    :members: dim, contains, sample, box_hull, support
 .. autoclass:: ddma.core.IndexSet

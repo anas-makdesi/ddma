@@ -1,0 +1,20 @@
+cells with the printed c10 = [-6 -4.5]: 35 (source: 33)
+cells with c10 = [-6 4.5]: 33 (source: 33)
+T_g: 73 edges between cells, 19 self-loops (<t>)
+  r1 = q1 (source: q1; matches)
+  r2 = q20 q21 q29 (source: q20 q21 q29; matches)
+  r3 = q32 (source: q32; matches)
+  o1 = q13 q14 q16 q17 q18 (source: q13 q14 q16 q17 q18; matches)
+  o2 = q19 q28 (source: q19 q28; matches)
+  o3 = q10 (source: q10; matches)
+x0 = [-4.17, 1.19] lies in q15; centroid of q15 = [-4.172  1.188]
+source's Alg. 1 (reversals allowed):
+  cells with a run: 24: q1 q2 q3 q4 q5 q6 q7 q8 q9 q12 q15 q20 q21 q22 q23 q24 q25 q26 q27 q29 q30 q31 q32 q33
+  run from q15: prefix q15 q2 | suffix q1 q3 q26 q23 q20 q23 q31 q32 q30 q22 q20 q23 q26 q3 (2 + 14; the source run)
+ddma (no reversals, R-0084):
+  cells with a run: 24: q1 q2 q3 q4 q5 q6 q7 q8 q9 q12 q15 q20 q21 q22 q23 q24 q25 q26 q27 q29 q30 q31 q32 q33
+  initial set (10) = Fig. 3: matches
+  run from q15: prefix q15 q2 | suffix q1 q3 q26 q23 q20 q29 q31 q32 q30 q22 q20 q21 q25 q27 q4 q2 (2 + 16)
+  closed loop from x0: 35 cells in 15.06 time units, follows the run; stays in P: True
+  guarantee: published
+source's run in closed loop: at the step q23 -> q20 -> q23 the state is pushed back into q23 at the facet, q20 is never entered; guarantee of that strategy: new_unproven
