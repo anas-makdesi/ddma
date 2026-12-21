@@ -74,7 +74,11 @@ $x \to x'$ when $x' = Ax + Bu$ for some $u$, output the observation set containi
    grid's finite graph, in rounds (a cell's new block is its block together with the set of
    blocks it reaches). On the grid, $\mathrm{Pre}$ of a union of cells is a union of cells,
    computed exactly, so the stable partition is a bisimulation (book, text after Thm. 8.10),
-   and it is the coarsest one that respects the observations (R-0085 step 2).
+   and it is the coarsest one that respects the observations (claimed by the paper's text on
+   Alg. 2.10 and the book's caption of Alg. 8.1; proof in R-0085 step 2). The default
+   tolerance reads a flat coordinate within $10^{-9}$ (relative to the largest cut point) of
+   a cut point as on it, so that an input that puts the state on a cut point is read there
+   despite rounding.
 
 The quotient's states are the blocks. Its size is at most $\prod_r (2|E_r| + 1)^{\nu_r}$
 (grid cells); the book bounds the merged partition by $|\mathcal{P}|^{\nu}$ with $\nu =
@@ -104,12 +108,13 @@ off every cut point.
 ## Guarantee and record
 
 - The quotient: an exact alternating simulation with the quotient on the left, two-sided
-  (an alternating bisimulation, since $S_Q(\Sigma)$ is deterministic: book Sec. 8.3, text
-  after Alg. 8.1 and Example 8.13), outputs equal, witness "the block containing $x$",
+  (an alternating bisimulation, `tabuada2009verification` Def. 4.24, since $S_Q(\Sigma)$ is
+  deterministic: book Sec. 8.3, text after the proof of Thm. 8.10, and Example 8.13), outputs equal, witness "the block containing $x$",
   interface "every $u$ with $Ax + Bu \in p$". **Published** (Thm. 2.8, Alg. 2.10; book Thm.
   8.10). Record: {meth}`~ddma.methods.linear_bisimulation.BisimulationQuotient.as_abstraction`.
 - The controller: `SpecificationSatisfied` from every state of a winning block. **Published**
-  (Prop. 4.3, Thm. 5.3; book Sec. 8.2).
+  (Prop. 4.3, Sec. V, Thm. 5.3); the automaton-level transfer is the product argument of
+  {mod}`ddma.synthesis.omega` (R-0085 step 3).
 
 Assumptions carried: the system is exactly $x^+ = Ax + Bu$ with unconstrained inputs; floating
 point in the flat coordinates, the cell tests and the input choice is not certified (a state
@@ -146,11 +151,14 @@ the book's Example 8.13 controller with the heater model (Figs. 8.3, 8.5, string
    printed conditions hold ($\nu = (2, 1)$), but the states $(2, 1.5, 0)$ and $(2, 10, 0)$
    have the same sign of every function of the proof ($x_1 - 1$, $x_2 - 1$, $x_3 + 5$) and only
    the second reaches the adapted set $\{x_1 > 1, x_3 \le -5\}$ in one step, so the proof's
-   relation is not a bisimulation. Whether the theorem's statement still holds for such
-   vectors is open. ddma checks the condition the proof uses
-   ({class}`~ddma.methods.linear_bisimulation.FlatCoordinates` refuses these vectors); the
-   paper defines its observation map through the Brunovsky form, where the stronger
-   condition holds (as far as the extraction shows).
+   relation is not a bisimulation. The failure comes from condition 1 alone (the matrix of
+   rows $c_r^\top A^{\nu_r - 1} B$ is invertible too), and for this partition the theorem's
+   conclusion still holds (one split gives a stable partition); whether it holds for every
+   partition adapted to such vectors is open. ddma checks the condition the proof uses
+   ({class}`~ddma.methods.linear_bisimulation.FlatCoordinates` refuses these vectors). The
+   paper is not affected: its observations are sets of the outputs $y = \Upsilon x$ only
+   ($l = 0$), with $\Upsilon$ built from the Brunovsky form and a linear change of the outputs
+   that may mix chains, and it never needs the per-row condition.
 2. **General semi-linear observations are not built.** Thm. 2.8 allows any finite partition
    of the observation space into semi-linear sets (e.g. $y_1 + y_2 > 0$); then $\mathrm{Pre}$
    needs quantifier elimination (Cor. 2.12) and the cells are polyhedra with strict

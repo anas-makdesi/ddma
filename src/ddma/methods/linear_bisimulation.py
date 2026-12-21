@@ -270,18 +270,36 @@ def adapted_vectors(A, B, tol: float = 1e-9) -> tuple[np.ndarray, tuple[int, ...
     A = np.atleast_2d(np.asarray(A, float))
     B = np.asarray(B, float).reshape(A.shape[0], -1)
     n, m = B.shape
-    if np.linalg.matrix_rank(B, tol=tol * max(1.0, np.abs(B).max())) < m:
-        raise ValueError("B must have linearly independent columns (assumption A.II)")
     kept: list[tuple[int, int]] = []  # (column j, power k)
     cols: list[np.ndarray] = []
+    basis: list[np.ndarray] = []  # orthonormal basis of the kept columns
     alive = [True] * m
+
+    def independent(v) -> np.ndarray | None:
+        nv = np.linalg.norm(v)
+        if nv == 0:
+            return None
+        res = v / nv
+        for _ in range(2):  # re-orthogonalise once for accuracy
+            for q in basis:
+                res = res - (q @ res) * q
+        nr = np.linalg.norm(res)
+        return res / nr if nr > tol else None
+
+    for j in range(m):
+        e = independent(B[:, j])
+        if e is None:
+            raise ValueError("B must have linearly independent columns (assumption A.II)")
+        basis.append(e)
+    basis = []
     for k in range(n):
         for j in range(m):
             if not alive[j] or len(cols) == n:
                 continue
             v = np.linalg.matrix_power(A, k) @ B[:, j]
-            M = np.column_stack(cols + [v])
-            if np.linalg.matrix_rank(M, tol=tol * max(1.0, np.abs(M).max())) == len(cols) + 1:
+            e = independent(v)
+            if e is not None:
+                basis.append(e)
                 cols.append(v)
                 kept.append((j, k))
             else:
@@ -304,7 +322,7 @@ class FlatCoordinates:
     decoupling matrix :math:`D_\\Upsilon` (rows :math:`\\upsilon_r^\\top A^{\\nu_r-1} B`) is
     invertible (the property (8.10) the proof of Thm. 8.10 of `tabuada2009verification` uses),
     with :math:`\\nu_r` the first power with :math:`\\upsilon_r^\\top A^{\\nu_r-1} B \\ne 0`
-    (relative tolerance ``tol``).
+    (both tests relative, tolerance ``tol``: scaling a row of ``Upsilon`` changes nothing).
 
     Attributes: ``A``, ``B``, ``Upsilon``, ``nu``; ``coords`` (the list of :math:`(r, l)`, chain
     by chain); ``Phi`` (:math:`\\Phi_\\Upsilon`, rows :math:`\\upsilon_r^\\top A^l`, so
@@ -334,25 +352,29 @@ class FlatCoordinates:
             C = np.atleast_2d(np.asarray(self.Upsilon, float))
         if C.shape != (m, n):
             raise ValueError(f"Upsilon must have one row upsilon_r per input: shape ({m}, {n})")
-        scale = max(1.0, np.abs(A).max(), np.abs(B).max())
+        nB = np.linalg.norm(B, 2)
         nu, phi, D, G = [], [], [], []
         for r in range(m):
             row = C[r].copy()
             for l in range(n):  # noqa: E741
                 phi.append(row.copy())
                 cb = row @ B
-                if np.abs(cb).max() > self.tol * scale * max(1.0, np.abs(row).max()):
+                if np.linalg.norm(row) == 0:
+                    break
+                if np.linalg.norm(cb) > self.tol * np.linalg.norm(row) * nB:
                     nu.append(l + 1)
                     D.append(cb)
                     G.append(row @ A)
                     break
                 row = row @ A
-            else:
+            if len(nu) <= r:
                 raise ValueError(
                     f"upsilon_{r + 1}^T A^l B = 0 for every l < n: upsilon_{r + 1} is not adapted"
                 )
         D = np.array(D)
-        if abs(np.linalg.det(D)) <= self.tol * max(1.0, np.abs(D).max()) ** m:
+        Dn = D / np.linalg.norm(D, axis=1, keepdims=True)  # row scaling does not matter
+        sv = np.linalg.svd(Dn, compute_uv=False)
+        if sv[-1] <= self.tol * sv[0]:
             raise ValueError(
                 "the decoupling matrix D (rows upsilon_r^T A^(nu_r - 1) B) is singular"
             )
@@ -611,8 +633,8 @@ class BisimulationQuotient:
     def relation(self):
         """The relation as a :class:`ddma.core.Relation`: an exact alternating simulation
         with the quotient on the left, two-sided (an alternating bisimulation: the system is
-        deterministic, `tabuada2009verification` Sec. 8.3, text after Alg. 8.1 and in
-        Example 8.13), outputs equal (the observation index), witness
+        deterministic: `tabuada2009verification` Def. 4.24 and Sec. 8.3, text after the
+        proof of Thm. 8.10, and Example 8.13), outputs equal (the observation index), witness
         :class:`ClassMembership`, interface :class:`ClassInputs`."""
         from ..core.relations import Equal, Relation
 
@@ -812,8 +834,30 @@ def _keys(flat: FlatCoordinates, shape: tuple):
     return pre.astype(np.int64), shift.astype(np.int64), int(np.prod(dims))
 
 
+def _reach_sets(pre_key: np.ndarray, block: np.ndarray, n_key: int):
+    """For every prefix key: the id of the set of blocks of the cells with that key (cells
+    reached from a cell whose shift key it is). Returns ``(ids, n_sets, sets)``, ``sets[i]``
+    the sorted blocks of set ``i``. Sparse: memory linear in the number of cells."""
+    nb = int(block.max()) + 1
+    pairs = np.unique(pre_key.astype(np.int64) * nb + block)
+    keys, bl = pairs // nb, pairs % nb
+    starts = np.flatnonzero(np.r_[True, keys[1:] != keys[:-1]])
+    ends = np.r_[starts[1:], keys.size]
+    ids = np.full(n_key, -1, np.int64)
+    seen: dict = {}
+    sets: list = []
+    for a, b in zip(starts, ends):
+        t = bl[a:b]
+        k = t.tobytes()
+        if k not in seen:
+            seen[k] = len(sets)
+            sets.append(t)
+        ids[keys[a]] = seen[k]
+    return ids, len(sets), sets
+
+
 def bisimulation_quotient(
-    flat: FlatCoordinates, observations: Mapping, tol: float = 0.0
+    flat: FlatCoordinates, observations: Mapping, tol: float | None = None
 ) -> BisimulationQuotient:
     """The coarsest bisimulation quotient of :math:`S_Q(\\Sigma)` that respects the
     observation partition (paper Thm. 2.8 with Alg. 2.10; book Thm. 8.10 with Alg. 8.1).
@@ -821,7 +865,9 @@ def bisimulation_quotient(
     ``flat``: :class:`FlatCoordinates` of the system. ``observations``: name ->
     :class:`AdaptedSet` (or :data:`REST`, at most once); the sets must be disjoint and,
     without :data:`REST`, cover the state space. ``tol``: a flat coordinate within ``tol``
-    of a cut point is read as on it (default exact).
+    of a cut point is read as on it; default ``1e-9`` times the largest cut point in absolute
+    value (at least 1), so that states put on a cut point by the controller are read there
+    despite rounding; ``0`` reads exactly.
 
     Steps (module docstring): the grid of all cut points per chain (proof of Thm. 8.10),
     exact grid transitions, then the partition refinement of Alg. 2.10 on the grid's graph
@@ -849,6 +895,8 @@ def bisimulation_quotient(
             for (r, _), iv in b.conditions:
                 cuts[r].update(iv.endpoints())
     cuts_t = tuple(np.array(sorted(c), float) for c in cuts)
+    if tol is None:
+        tol = 1e-9 * max([1.0] + [float(np.abs(t).max()) for t in cuts_t if len(t)])
     shape = tuple(2 * len(cuts_t[r]) + 1 for (r, _) in flat.coords)
     N = int(np.prod(shape))
     if N > MAX_GRID_CELLS:
@@ -872,32 +920,30 @@ def bisimulation_quotient(
         raise ValueError("the observation sets do not cover the state space (add REST)")
 
     pre_key, shift_key, n_key = _keys(flat, shape)
-    block = np.unique(obs, return_inverse=True)[1].astype(np.int64)
+    block = np.unique(obs, return_inverse=True)[1].reshape(-1).astype(np.int64)
     rounds = 0
     while True:
         rounds += 1
         nb = int(block.max()) + 1
-        reach = np.zeros((n_key, nb), bool)
-        reach[pre_key, block] = True
-        sig = np.concatenate([block[:, None], reach[shift_key].astype(np.int64)], axis=1)
-        _, new = np.unique(sig, axis=0, return_inverse=True)
+        ids, n_sets, _ = _reach_sets(pre_key, block, n_key)
+        _, new = np.unique(block * n_sets + ids[shift_key], return_inverse=True)
         new = new.reshape(-1).astype(np.int64)
         if int(new.max()) + 1 == nb:
             break
         block = new
     # number classes by first grid cell (stable, readable order)
-    first = {}
-    for b in block:
-        first.setdefault(int(b), len(first))
-    cell_class = np.array([first[int(b)] for b in block], np.int64)
-    Qn = len(first)
+    _, first_cell = np.unique(block, return_index=True)
+    order = np.argsort(first_cell)
+    relabel = np.empty_like(order)
+    relabel[order] = np.arange(order.size)
+    cell_class = relabel[block]
+    Qn = int(order.size)
     class_obs = np.zeros(Qn, np.int64)
     class_obs[cell_class] = obs
-    reach = np.zeros((n_key, Qn), bool)
-    reach[pre_key, cell_class] = True
+    ids, _, sets_of = _reach_sets(pre_key, cell_class, n_key)
     post = np.zeros((Qn, Qn), bool)
-    for q in range(Qn):
-        post[q] = reach[shift_key[cell_class == q]].any(axis=0)
+    for q, g in enumerate(np.sort(first_cell)):  # every cell of a class reaches the same set
+        post[q, sets_of[ids[shift_key[g]]]] = True
     return BisimulationQuotient(flat, names, sets, cuts_t, shape, cell_class, class_obs,
                                 post, rounds, float(tol))  # fmt: skip
 
@@ -907,7 +953,7 @@ def bisimulation_quotient(
 
 @dataclass(frozen=True, eq=False)
 class QuotientController:
-    """The refined controller (paper Sec. V; book Sec. 8.2): reads the class of the state,
+    """The refined controller (paper Sec. V): reads the class of the state,
     keeps the automaton state as memory, takes the positional strategy's target class and
     applies an input that leads there (:meth:`BisimulationQuotient.pick_input`).
     ``quotient``; ``omega``: the :class:`ddma.synthesis.omega.OmegaController`."""
@@ -954,13 +1000,14 @@ class QuotientController:
     @property
     def guarantee(self) -> Guarantee:
         """Every closed-loop trajectory from a winning class satisfies the automaton's
-        specification (paper Prop. 4.3 and Thm. 5.3; book Sec. 8.2)."""
+        specification (paper Prop. 4.3, Sec. V and Thm. 5.3; the product argument of
+        :mod:`ddma.synthesis.omega`; R-0085 step 3)."""
         return Guarantee(
             SpecificationSatisfied("automaton"),
             assumptions=_assumptions(self.quotient),
             sources=(
-                Citation(PAPER, "Prop. 4.3, Thm. 5.3"),
-                Citation(BOOK, "Sec. 8.2, Sec. 8.3"),
+                Citation(PAPER, "Prop. 4.3, Sec. V, Thm. 5.3"),
+                Citation(BOOK, "Def. 4.24, Sec. 8.3"),
             ),
             depends_on=(self.quotient.guarantee,),
             results=("R-0085",),

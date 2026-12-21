@@ -243,16 +243,26 @@ def printed_def_8_8_gap():
     except ValueError:
         refused = True
 
-    # Adapted target {x1 > 1, x3 <= -5}: reachable from x iff some u2 has x2 + u2 > 1 and
-    # x3 + u2 <= -5, i.e. iff x2 - x3 > 6. The states (2, 1.5, 0) and (2, 10, 0) have the
-    # same sign of every function c_r^T A^l x - e of the proof (x1 - 1, x2 - 1, x3 + 5).
-    def reaches(x):
-        return x[1] - x[2] > 6.0
+    # Adapted target {x1 > 1, x3 <= -5}; the proof's functions x1 - 1, x2 - 1, x3 + 5 (and
+    # their +-e variants x1 + 1, x2 + 1, x3 - 5) for E1 = {1}, E2 = {-5}.
+    def signs(x):
+        x1, x2, x3 = x
+        return tuple(np.sign([x1 - 1, x1 + 1, x2 - 1, x2 + 1, x3 + 5, x3 - 5]).tolist())
 
+    def reaches(x):  # LP: max x1+ over u subject to x3+ <= -5; reachable iff the max > 1
+        from scipy.optimize import linprog
+
+        x = np.asarray(x, float)
+        c = -(B[0])  # maximise x1+ = (A x)_1 + B_1 u
+        res = linprog(c, A_ub=B[2][None, :], b_ub=[-5.0 - (A @ x)[2]],
+                      bounds=[(-50, 50)] * 2, method="highs")  # fmt: skip
+        return bool(res.status == 0 and (A @ x)[0] - res.fun > 1.0)
+
+    xa, xb = (2.0, 1.5, 0.0), (2.0, 10.0, 0.0)
     print(f"  printed conditions hold: {bool(cond1 and cond2)}; ddma refuses these vectors: "
           f"{refused}")  # fmt: skip
-    print(f"  same cell of the proof's relation: (2, 1.5, 0) reaches the target: "
-          f"{reaches((2, 1.5, 0))}, (2, 10, 0) reaches it: {reaches((2, 10, 0))} "
+    print(f"  same signs of every function of the proof: {signs(xa) == signs(xb)}; "
+          f"(2, 1.5, 0) reaches the target: {reaches(xa)}, (2, 10, 0): {reaches(xb)} "
           "(the relation is not a bisimulation)")  # fmt: skip
 
 

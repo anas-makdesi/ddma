@@ -25,4 +25,4 @@ Book Ex. 8.13: camera (eps = 0.5, theta_des = 4)
   printed sets: P1 = class 3, P2 = class 4, P3 = class 1, P4 = class 2, P5 = class 0  (all match)
 Book Def. 8.8 as printed: condition 1 only for the column b_r
   printed conditions hold: True; ddma refuses these vectors: True
-  same cell of the proof's relation: (2, 1.5, 0) reaches the target: False, (2, 10, 0) reaches it: True (the relation is not a bisimulation)
+  same signs of every function of the proof: True; (2, 1.5, 0) reaches the target: False, (2, 10, 0): True (the relation is not a bisimulation)

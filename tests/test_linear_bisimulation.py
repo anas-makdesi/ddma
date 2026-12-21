@@ -271,8 +271,8 @@ def test_tolerance_reads_cut_points():
         np.array([[0.0, 1.0], [0.0, 0.0]]), np.array([[0.0], [1.0]]), Upsilon=[[1, 0]]
     )
     obs = {"a": AdaptedSet.box({(0, 0): I.ge(0)}), "b": REST}
-    exact = bisimulation_quotient(F, obs)
-    loose = bisimulation_quotient(F, obs, tol=1e-9)
+    exact = bisimulation_quotient(F, obs, tol=0.0)
+    loose = bisimulation_quotient(F, obs)  # default: 1e-9 relative
     x = np.array([[-1e-12, 0.0]])
     assert exact.names[exact.observation_of(x)[0]] == "b"
     assert loose.names[loose.observation_of(x)[0]] == "a"
@@ -360,3 +360,48 @@ def test_abstraction_record():
     assert Q.guarantee.status == "published"
     assert rel.witness.to_dict()["n_classes"] == 8
     assert rel.interface.to_dict()["n_inputs"] == 8
+
+
+# ----------------------------------------------------------------------------- review fixes
+
+
+def test_point_targets_are_hit_with_default_tolerance():
+    # single input, nu = 3; observation on a point: inputs land exactly on a cut point
+    A = np.array([[0.3, 1.0, 0.2], [0.1, 0.5, 1.0], [0.7, -0.4, 0.9]])
+    B = np.array([[0.0], [0.0], [1.0]])
+    F = FlatCoordinates(A, B)
+    assert F.nu == (3,)
+    Q = bisimulation_quotient(F, {"on": AdaptedSet.box({(0, 0): I.eq(0.1)}), "off": REST})
+    rng = np.random.default_rng(3)
+    hits = total = 0
+    for x in rng.normal(size=(100, 3)):
+        q = Q.class_of(x[None])[0]
+        for p in np.flatnonzero(Q.post[q]):
+            total += 1
+            hits += Q.class_of(Q.step(x, Q.pick_input(x, p))[None])[0] == p
+    assert hits == total > 0
+
+
+def test_adapted_vectors_scale_invariant():
+    A = np.array([[1.0, 1.0, 0.0], [0.0, 50.0, 1.0], [0.0, 0.0, 2500.0]])
+    B = np.array([[0.0], [0.0], [1.0]])  # controllable: det[b, Ab, A^2 b] = +-1
+    C, nu = adapted_vectors(A, B)
+    assert nu == (3,)
+    FlatCoordinates(A, B)
+    A2 = np.array([[1, 5, 3, 4], [-2, 4, -1, 3], [0, 0, 3, 1], [2, -1, 0, 1]], float)
+    B2 = np.array([[1, 3], [0, 2], [2, -4], [-1, 1]], float)
+    C2, _ = adapted_vectors(A2, B2)
+    small = FlatCoordinates(A2, B2, Upsilon=1e-5 * C2)
+    assert small.nu == (2, 2)
+
+
+def test_larger_grid_memory():
+    # 19^4 = 130,321 grid cells: the refinement keeps memory linear in the cells
+    A = np.diag(np.ones(3), 1)
+    B = np.array([[0.0], [0.0], [0.0], [1.0]])
+    F = FlatCoordinates(A, B, Upsilon=[[1.0, 0.0, 0.0, 0.0]])
+    obs = {f"o{k}": AdaptedSet.box({(0, 0): I.open(k, k + 1)}) for k in range(8)}
+    obs["rest"] = REST
+    Q = bisimulation_quotient(F, obs)
+    assert Q.n_grid_cells == 19**4
+    assert Q.n_classes == 9**4  # one class per sequence of four observations
