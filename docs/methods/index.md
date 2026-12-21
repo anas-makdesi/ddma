@@ -39,6 +39,7 @@ saoud2026complete
 weber2017optimized
 kloetzer2008fully
 vanderschaft2004equivalence
+megawati2018bisimulation
 yordanov2012temporal
 tabuada2006linear
 ajeleye2023

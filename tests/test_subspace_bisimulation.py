@@ -434,3 +434,13 @@ def test_round_off_is_refused_and_cleaning_it_works():
     zero = unconstrained_system([[0.0, 0.0], [0.0, -1.0]], [[0.0], [1.0]], [[1.0, 0.0]])
     with pytest.raises(ValueError, match="too far apart"):
         bisimilar(tiny, zero)
+
+
+def test_reduction_refuses_descriptor_systems():
+    from ddma.methods.subspace_bisimulation import unconstrained_descriptor_system
+
+    s = unconstrained_descriptor_system(
+        np.diag([1.0, 0.0]), -np.eye(2), [[1.0], [0.0]], [[1.0, 1.0]]
+    )
+    with pytest.raises(ValueError, match="descriptor system is not covered"):
+        bisimulation_reduction(s)

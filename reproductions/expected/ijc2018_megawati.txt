@@ -2,4 +2,18 @@ Megawati and van der Schaft 2018, Example 1
 system 1: consistent subspace empty = True, regular = True, transfer matrix at s = 2, -3+1j, 0.5j: -1.000000, -1.000000, -1.000000 (imaginary parts below 1e-12: True)
 system 2: consistent subspace empty = True, regular = True, transfer matrix at s = 2, -3+1j, 0.5j: -1.000000, -1.000000, -1.000000 (imaginary parts below 1e-12: True)
 equal transfer matrices: True
-paper: both regular, equal transfer matrices, both consistent subsets empty
+largest bisimulation relation (Thm. 2, Algorithm 1): None
+paper: both regular, equal transfer matrices, both consistent subsets empty, no bisimulation relation
+2. Thm. 5, invertible descriptor matrices (equivalent pair: S M T, S A T, S B, C T)
+  transfer matrices equal: True
+  eq. (55) with E_2^-1 A_2: dim 3, bisimulation: True; inside the largest (dim 3): True
+  eq. (55) as printed (E_2^-1 A_1): fails ('b', 'd')
+  bisimilar: True; guarantee: published
+3. Sec. 3.2: x' = A x + B u + G d against G^perp x' = G^perp (A x + B u)
+  largest bisimulation dims: with d 5, eliminated 5; equal: True; mixed pair bisimilar: True
+4. Index-1 DAE x1' = -x1 + u, 0 = x2 - x1, y = x2 against x' = -x + u, y = x
+  largest bisimulation dim 1, projection onto the DAE dim 1 (= dim V* 1); bisimilar: True
+5. Sec. 5 abstraction on z = x1 + x2 of x1' = -x1 + u, 0 = x2 - x1, y = x1 + x2
+  abstraction: 2 equations, 1 unknown, 2 disturbance columns
+  graph restricted to V*: simulation True; simulated_by: True
+  whole graph (as printed): fails ('b',)

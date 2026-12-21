@@ -147,8 +147,8 @@ systems with different transfer functions bisimilar), so set known zeros to zero
 
 No {class}`ddma.core.Abstraction` record: the relation holds for all input *functions* in
 continuous time between two infinite systems, and ddma's relation kinds are step-based
-(transition systems). A relation kind for continuous-time linear relations is left for
-M5.11 (the descriptor version), which needs the same.
+(transition systems). A relation kind for continuous-time linear relations is still open; it
+would serve M5.11 (the descriptor version) too.
 
 ## Complexity
 
@@ -202,5 +202,5 @@ None affects ddma.
 
 - Thm. 4.4 (reduce both systems of a relation, eq. (40)) is not built.
 - Nonlinear systems (Sec. 7): outside the module (linear subspaces only).
-- Descriptor systems: M5.11 (`megawati2018bisimulation` in full: consistent subspaces in
-  (a)-(c)).
+- Descriptor systems: done in M5.11, {doc}`megawati2018bisimulation` (the same functions
+  take {class}`ddma.core.LinearDescriptorSystem` records).

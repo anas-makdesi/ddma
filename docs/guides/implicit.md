@@ -171,7 +171,9 @@ A method that reads `A` and `B` as $x^+ = Ax + Bu$ would misread an implicit sys
 {class}`~ddma.core.Scope` has a field `equations`. The default is `"explicit"`, which refuses
 systems marked `implicit`. A method that handles implicit equations declares
 `equations="any"`. No method in the catalogue does yet. To use one of them, turn the system
-into an ordinary one with `as_linear_system()` when that exists.
+into an ordinary one with `as_linear_system()` when that exists. The bisimulation functions
+of {mod}`ddma.methods.subspace_bisimulation` (not a catalogue method) take continuous-time
+descriptor systems directly ({doc}`../methods/megawati2018bisimulation`).
 
 ## Reproduction
 
@@ -179,9 +181,9 @@ into an ordinary one with `as_linear_system()` when that exists.
 $M_1 = \mathrm{diag}(1, 0)$, $B_1 = (0, 1)^\top$ and $M_2 = \mathrm{diag}(0, 1)$,
 $B_2 = (1, 0)^\top$, both with $A = I$ and $C = (1\; 1)$, have regular pencils, the same
 transfer matrix $-1$, and empty consistent subspaces, as the paper states. The paper's
-conclusion that no bisimulation relates them needs its bisimulation relation (Thm. 2,
-Algorithm 1). That relation comes with roadmap item M5.11 and is listed under "Not yet
-reproduced" in the reproduction report.
+conclusion that no bisimulation relates them is recomputed with its bisimulation relation
+(Thm. 2, Algorithm 1; roadmap item M5.11, {doc}`../methods/megawati2018bisimulation`): the
+largest relation does not exist.
 
 ## Nonlinear implicit equations (index 1)
 
