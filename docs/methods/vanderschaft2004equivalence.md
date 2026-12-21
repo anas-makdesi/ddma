@@ -122,7 +122,7 @@ $$\dot z = H A H^+ z + H B u + [H E,\ H A K]\, \bar w, \qquad y = C H^+ z,$$
 
 (the paper writes $\bar C$ with $C = \bar C H$, which is $C H^+$ since $H H^+ = I$), and the
 graph $\{(x, Hx)\}$ is a simulation relation of $\Sigma$ by it (text after eq. (49), there
-credited to Pappas, "Bisimilar linear systems", Automatica 39(12), 2003, for $B = 0$; proof written out in R-0086 step 2). The graph is
+credited to `pappas2003bisimilar` (Pappas, "Bisimilar linear systems", Automatica 39(12), 2003), for $B = 0$, not read here; proof written out in R-0086 step 2). The graph is
 a bisimulation relation iff $\ker H$ is controlled invariant, $A \ker H \subseteq \ker H +
 \operatorname{im} E$ (same place, via Thm. 4.2). When $\ker H$ is $A$-invariant the added
 disturbance $HAK$ is zero.
