@@ -1,17 +1,16 @@
 """Bisimulation and simulation relations between continuous-time linear systems, ordinary
 (van der Schaft 2004) or descriptor / differential-algebraic (Megawati and van der Schaft
-2018), given as linear subspaces.
+2018), given as linear subspaces, and reduction by bisimulation (ordinary systems).
 
-Sources: `megawati2018bisimulation` (IJC 91(1), 2018; arXiv 1512.04689v3, read in full on
-2026-12-21), specialised by ddma to the descriptor matrices equal to the identity. Only one
-part is stated there to *be* van der Schaft's: Remark 5, eq. (37), says that their Thm. 2
-then reduces to `vanderschaft2004equivalence` (IEEE TAC 49(12), 2004), Thm. 2.10; the proofs
-of their Prop. 3 and Prop. 7 are said to be analogous to van der Schaft's Thm. 3.4 and
-Prop. 5.4. Defs. 1-2 and 4, Algorithms 1-2, Props. 3-7, Cor. 2, Thm. 5 and Sec. 5 are used
-here with the descriptor matrices equal to the identity.
-The 2004 paper itself has not been read yet (its open copies are on hosts the network policy
-blocks); its own examples are listed under "Not yet reproduced" in ``docs/REPRODUCTION.md``.
-Theory register: R-0086 (ordinary systems), R-0087 (descriptor systems).
+Sources: `vanderschaft2004equivalence` (IEEE TAC 49(12), 2004), read in full on 2026-12-21
+from the open copy in the University of Groningen repository (the author's 24-page
+version marked "to appear"; theorem and equation numbers below are those of that copy):
+Defs. 2.1, 2.5, 5.1, Thm. 2.10, Algorithm 3.3, Thm. 3.4, Cor. 3.5, Sec. 4 (Thm. 4.2,
+Prop. 4.3), Prop. 5.2, eq. (44), Prop. 5.4, eqs. (45)-(49), Sec. 6. Descriptor systems:
+`megawati2018bisimulation` (IJC 91(1), 2018; arXiv 1512.04689v3, read in full on
+2026-12-21), whose results reduce to the 2004 ones when the descriptor matrices are the
+identity (their Remark 5). Theory register: R-0086 (ordinary systems), R-0087 (descriptor
+systems).
 
 **Systems** (ddma's notation; the sources write :math:`G_i d_i` for :math:`E_i w_i`):
 
@@ -25,14 +24,14 @@ with a common input :math:`u \\in \\mathbb{R}^{n_u}` and output space, and the d
 unconstrained: the input and disturbance sets of the given :class:`ddma.core.LinearSystem`
 records are not used.
 
-**Bisimulation relation** (`megawati2018bisimulation`, Def. 1 with :math:`E = I`): a subspace
+**Bisimulation relation** (`vanderschaft2004equivalence`, Def. 2.1): a subspace
 :math:`\\mathcal{R} \\subseteq \\mathbb{R}^{n_1} \\times \\mathbb{R}^{n_2}` such that from every
 pair in :math:`\\mathcal{R}`, for every common input function, every trajectory of one
 system (for some disturbance function) is matched by a trajectory of the other (for some
 disturbance function) with the pair staying in :math:`\\mathcal{R}`, and :math:`C_1 x_1 = C_2
 x_2` on :math:`\\mathcal{R}`. With :math:`\\mathcal{E} = \\operatorname{im} E_1 \\times
-\\operatorname{im} E_2`, :math:`\\mathcal{R}` is one iff (eq. (37); van der Schaft's
-Thm. 2.10):
+\\operatorname{im} E_2`, :math:`\\mathcal{R}` is one iff (Thm. 2.10, eq. (14); in
+`megawati2018bisimulation`, eq. (37)):
 
 - (a) :math:`\\mathcal{R} + (\\operatorname{im} E_1 \\times 0) = \\mathcal{R} + (0 \\times
   \\operatorname{im} E_2)`;
@@ -40,15 +39,17 @@ Thm. 2.10):
 - (c) :math:`\\operatorname{im} [B_1; B_2] \\subseteq \\mathcal{R} + \\mathcal{E}`;
 - (d) :math:`\\mathcal{R} \\subseteq \\ker [C_1, -C_2]`.
 
-A **simulation relation** of :math:`\\Sigma_1` by :math:`\\Sigma_2` (Def. 4, Prop. 5) has (a)
+A **simulation relation** of :math:`\\Sigma_1` by :math:`\\Sigma_2` (Def. 5.1, Prop. 5.2) has (a)
 replaced by :math:`\\mathcal{R} + (\\operatorname{im} E_1 \\times 0) \\subseteq \\mathcal{R} +
-(0 \\times \\operatorname{im} E_2)`. The systems are **bisimilar** (Def. 2) when some bisimulation
+(0 \\times \\operatorname{im} E_2)` (under it, :math:`\\mathcal{R} + \\mathcal{E} = \\mathcal{R}
++ (0 \\times \\operatorname{im} E_2)`, the space used in (b), (c) of Prop. 5.2). The systems
+are **bisimilar** (Def. 2.5) when some bisimulation
 relation projects onto all of :math:`\\mathbb{R}^{n_1}` and of :math:`\\mathbb{R}^{n_2}`;
 :math:`\\Sigma_1` **is simulated** by :math:`\\Sigma_2` when some simulation relation projects
 onto all of :math:`\\mathbb{R}^{n_1}`.
 
-**Largest relation** (:func:`maximal_bisimulation`, :func:`maximal_simulation`; Algorithms 1-2,
-Prop. 3). The subspace recursion
+**Largest relation** (:func:`maximal_bisimulation`, :func:`maximal_simulation`; Algorithm
+3.3, Thm. 3.4, eq. (44)). The subspace recursion
 
 .. math::
 
@@ -64,7 +65,7 @@ E_2` projects onto both :math:`\\operatorname{im} E_1` and :math:`\\operatorname
 property that passes from a subspace to every larger one. So if :math:`\\mathcal{R}^*` fails
 (a), no subspace satisfies (a), (b), (d); otherwise :math:`\\mathcal{R}^*` is the largest one.
 If it also satisfies (c) it is the largest bisimulation relation; otherwise there is none (the
-text after Prop. 3). The same holds for simulation with the one-sided (a).
+text after Thm. 3.4). The same holds for simulation with the one-sided (a).
 
 **Abstraction by a linear map** (:func:`projected_abstraction`): for a surjective :math:`H`
 with :math:`\\ker H \\subseteq \\ker C`, the system on :math:`z = Hx`
@@ -74,10 +75,24 @@ with :math:`\\ker H \\subseteq \\ker C`, the system on :math:`z = Hx`
     \\dot z = H A H^+ z + H B u + [H E,\\; H A K]\\, \\bar w, \\qquad y = C H^+ z
 
 (:math:`K` a basis of :math:`\\ker H`, :math:`H^+` the Moore-Penrose pseudo-inverse) simulates
-:math:`\\Sigma` with the relation :math:`\\{(x, Hx)\\}`. `megawati2018bisimulation`, Sec. 5,
-gives a corresponding abstraction in descriptor form (:math:`H^+ \\dot z = A H^+ z + B u +
-[E, K, AK] d`); the explicit form and its check against Prop. 5 are [elementary, R-0086
-step 2].
+:math:`\\Sigma` with the relation :math:`\\{(x, Hx)\\}`: `vanderschaft2004equivalence`,
+eqs. (45)-(49) (there :math:`\\bar C` with :math:`C = \\bar C H`, which is :math:`C H^+`) and
+the text after them (credited there to Pappas, "Bisimilar linear systems", Automatica
+39(12), 2003, with :math:`B = 0`); the graph is a
+bisimulation relation iff :math:`\\ker H` is controlled invariant, :math:`A \\ker H
+\\subseteq \\ker H + \\operatorname{im} E` (same place, via Thm. 4.2).
+
+**Reduction by bisimulation** (:func:`bisimulation_reduction`; Sec. 4, Thm. 4.2, Prop.
+4.3): a subspace :math:`\\bar{\\mathcal{R}}` with :math:`A \\bar{\\mathcal{R}} \\subseteq
+\\bar{\\mathcal{R}} + \\operatorname{im} E` and :math:`\\bar{\\mathcal{R}} \\subseteq \\ker C`
+(eq. (29)) is factored out: with :math:`(A + EK)\\bar{\\mathcal{R}} \\subseteq
+\\bar{\\mathcal{R}}` and :math:`\\Pi` the projection onto the quotient (here: onto
+:math:`\\bar{\\mathcal{R}}^\\perp`, orthonormal coordinates), :math:`\\Sigma_R: \\dot x_R =
+A_R x_R + \\Pi B u + \\Pi E w`, :math:`y = C_R x_R` with :math:`A_R \\Pi = \\Pi (A + EK)`,
+:math:`C_R \\Pi = C` (eqs. (30)-(35)) is bisimilar to :math:`\\Sigma` through
+:math:`\\{(x, \\Pi x)\\}` (eq. (36)). The default :math:`\\bar{\\mathcal{R}}^*` (from the largest
+bisimulation of :math:`\\Sigma` with itself; the largest controlled invariant subspace in
+:math:`\\ker C`) gives the smallest system bisimilar to :math:`\\Sigma` by reduction.
 
 **Descriptor (DAE) systems** (`megawati2018bisimulation` in full; roadmap M5.11). The same
 functions accept :class:`ddma.core.LinearDescriptorSystem` records in continuous time,
@@ -107,7 +122,9 @@ Rank decisions are made in floating point on matrices scaled to norm 1 (singular
 below ``rtol`` count as zero in the recursion, residual norms below ``1e3 * rtol`` in the
 membership checks), not in exact arithmetic. Systems whose stacked matrices have nonzero
 entries below ``1e3 * rtol`` of their norm are refused (time scales too far apart for these
-decisions).
+decisions). Round-off counts too (for example the structural zeros of :math:`T A T^{-1}`
+computed in floating point): size alone cannot tell round-off from a real small gain, so
+the caller sets known zeros to zero.
 """
 
 from __future__ import annotations
@@ -145,6 +162,8 @@ __all__ = [
     "relation_guarantee",
     "ProjectedAbstraction",
     "projected_abstraction",
+    "BisimulationReduction",
+    "bisimulation_reduction",
 ]
 
 VDS = "vanderschaft2004equivalence"
@@ -382,7 +401,7 @@ class SubspaceRelation:
 class LinearRelationHolds:
     """Claim: ``relation`` is a bisimulation relation (``one_sided=False``) or a simulation
     relation of the first system by the second (``one_sided=True``) in the sense of van der
-    Schaft 2004 (as restated in Megawati and van der Schaft 2018, Defs. 1 and 4)."""
+    Schaft 2004, Defs. 2.1 and 5.1."""
 
     relation: SubspaceRelation
     one_sided: bool = False
@@ -407,11 +426,14 @@ def _guarantee(
             else Citation(MEGAWATI, "Def. 1, Thm. 2 (eq. (30)), Algorithm 1, Prop. 3"),
         )
     elif one_sided:
-        cites = (Citation(MEGAWATI, "Def. 4, Prop. 5, Algorithm 2, specialised by ddma to E = I"),)
+        cites = (
+            Citation(VDS, "Def. 5.1, Prop. 5.2, eq. (44)"),
+            Citation(MEGAWATI, "Def. 4, Prop. 5, Algorithm 2 (descriptor form; E = I here)"),
+        )
     else:
         cites = (
+            Citation(VDS, "Def. 2.1, Thm. 2.10, Algorithm 3.3, Thm. 3.4"),
             Citation(MEGAWATI, "Def. 1, Thm. 2 with Remark 5 (eq. (37)), Algorithm 1, Prop. 3"),
-            Citation(VDS, "Thm. 2.10, by Remark 5 of megawati2018bisimulation (not read here)"),
         )
     return Guarantee(
         LinearRelationHolds(relation, one_sided, tuple(systems)),
@@ -515,8 +537,8 @@ class _Pair:
                 raise ValueError(
                     f"the stacked {name} has nonzero entries below {1e3 * rtol:g} of its norm "
                     "(time scales or gains too far apart): the rank decisions would treat them "
-                    "as zero and could relate systems that are not related; rescale the states "
-                    "or lower rtol"
+                    "as zero and could relate systems that are not related; rescale the states, "
+                    "lower rtol, or, if they are round-off (e.g. from T A T^-1), set them to zero"
                 )
         E1 = _orth(_unit(m1.E), rtol)
         E2 = _orth(_unit(m2.E), rtol)
@@ -610,9 +632,8 @@ class _Pair:
 
 @dataclass(frozen=True)
 class RelationCheck:
-    """Which conditions of `megawati2018bisimulation` eq. (37) (Remark 5; van der Schaft
-    2004, Thm. 2.10) a subspace satisfies; ``a`` is the one-sided version (Prop. 5 (a)) when
-    ``one_sided``."""
+    """Which conditions of `vanderschaft2004equivalence`, Thm. 2.10 (eq. (14)), a subspace
+    satisfies; ``a`` is the one-sided version (Prop. 5.2 (a)) when ``one_sided``."""
 
     a: bool
     b: bool
@@ -642,15 +663,15 @@ def check_relation(
     span it) is a bisimulation relation between ``system1`` and ``system2``, or with
     ``one_sided=True`` a simulation relation of ``system1`` by ``system2``.
 
-    Ordinary systems: conditions (a)-(d) of eq. (37) of `megawati2018bisimulation` (Remark 5:
-    van der Schaft 2004, Thm. 2.10). Descriptor systems
+    Ordinary systems: conditions (a)-(d) of `vanderschaft2004equivalence`, Thm. 2.10 (eq.
+    (14)); one-sided (a) from Prop. 5.2 (eq. (43)). Descriptor systems
     (:class:`ddma.core.LinearDescriptorSystem`, or one of each): conditions (30a)-(30d) of
-    their Thm. 2, with the consistent subspaces :math:`\\mathcal{V}_i^*` in (a). One-sided (a)
-    from their Prop. 5 (eq. (59)). Thm. 2 and Prop. 5 assume :math:`\\pi_i(\\mathcal{R})
-    \\subseteq \\mathcal{V}_i^*`; this is not checked separately because (b) and (c) imply it
-    (the source, after eq. (31); R-0087 step 1), so the four conditions are a complete test.
-    When a consistent subspace is empty no relation exists and the result says
-    ``consistent=False``.
+    `megawati2018bisimulation`, Thm. 2, with the consistent subspaces :math:`\\mathcal{V}_i^*` in
+    (a); one-sided (a) from their Prop. 5 (eq. (59)). Thm. 2 and Prop. 5 assume
+    :math:`\\pi_i(\\mathcal{R}) \\subseteq \\mathcal{V}_i^*`; this is not checked separately
+    because (b) and (c) imply it (the source, after eq. (31); R-0087 step 1), so the four
+    conditions are a complete test. When a consistent subspace is empty no relation exists and
+    the result says ``consistent=False``.
     """
     pair = _Pair(system1, system2, rtol)
     R = relation
@@ -687,30 +708,30 @@ def maximal_bisimulation(system1, system2, *, rtol: float = RTOL):
     descriptor systems :math:`M_i \\dot x_i = A_i x_i + B_i u + E_i w_i` (or one of each), or
     ``None`` when there is none (always ``None`` when a consistent subspace is empty).
 
-    `megawati2018bisimulation`, Algorithm 1 and Prop. 3 (for ordinary systems with the
-    descriptor matrices equal to the identity; its proof is said to be analogous to van der
-    Schaft 2004, Thm. 3.4), and the text after Prop. 3 for the check of (c); condition (a)
-    checked once at the end [elementary, R-0086 step 1; for descriptor systems R-0087 step 1].
-    Returns a :class:`SubspaceRelation` (its guarantee: :func:`relation_guarantee`) or
-    ``None``.
+    Ordinary systems: `vanderschaft2004equivalence`, Algorithm 3.3 and Thm. 3.4, and the text
+    after Thm. 3.4 for the check of (c); descriptor systems: `megawati2018bisimulation`,
+    Algorithm 1 and Prop. 3. Condition (a) checked once at the end [elementary, R-0086 step
+    1; for descriptor systems R-0087 step 1]. Returns a :class:`SubspaceRelation` (its
+    guarantee: :func:`relation_guarantee`) or ``None``.
     """
     return _maximal(system1, system2, False, rtol)
 
 
 def maximal_simulation(system1, system2, *, rtol: float = RTOL):
-    """The largest simulation relation of ``system1`` by ``system2`` (`megawati2018bisimulation`,
-    Def. 4, Prop. 5, Algorithm 2; ordinary or descriptor systems), or ``None`` when there is
-    none. Condition (a) one-sided, checked once at the end [elementary, R-0086 step 1; R-0087
-    step 1 for descriptor systems]."""
+    """The largest simulation relation of ``system1`` by ``system2`` (ordinary systems:
+    `vanderschaft2004equivalence`, Def. 5.1, Prop. 5.2, recursion (44); descriptor systems:
+    `megawati2018bisimulation`, Def. 4, Prop. 5, Algorithm 2), or ``None`` when there is none.
+    Condition (a) one-sided, checked once at the end [elementary, R-0086 step 1; R-0087 step 1
+    for descriptor systems]."""
     return _maximal(system1, system2, True, rtol)
 
 
 def bisimilar(system1, system2, *, rtol: float = RTOL) -> bool:
     """True when the systems are bisimilar: the largest bisimulation relation exists and
     relates every consistent state of both, :math:`\\pi_i(\\mathcal{R}) = \\mathcal{V}_i^*`
-    (`megawati2018bisimulation`, Def. 2 and Cor. 2; :math:`\\mathcal{V}_i^* =
-    \\mathbb{R}^{n_i}` for ordinary systems). Bisimilar systems have the same external
-    behaviour, the set of input-output pairs (Prop. 4)."""
+    (`vanderschaft2004equivalence`, Def. 2.5 and Cor. 3.5, where :math:`\\mathcal{V}_i^* =
+    \\mathbb{R}^{n_i}`; `megawati2018bisimulation`, Def. 2 and Cor. 2). Bisimilar systems have
+    the same external behaviour, the set of input-output pairs (Prop. 2.14; Megawati Prop. 4)."""
     R, pair = _maximal_with_pair(system1, system2, False, rtol)
     return R is not None and R.left_dim == pair.V1.shape[1] and R.right_dim == pair.V2.shape[1]
 
@@ -718,7 +739,8 @@ def bisimilar(system1, system2, *, rtol: float = RTOL) -> bool:
 def simulated_by(system1, system2, *, rtol: float = RTOL) -> bool:
     """True when ``system1`` is simulated by ``system2``: the largest simulation relation
     exists and relates every consistent state of ``system1``, :math:`\\pi_1(\\mathcal{S}) =
-    \\mathcal{V}_1^*` (`megawati2018bisimulation`, Def. 4)."""
+    \\mathcal{V}_1^*` (`vanderschaft2004equivalence`, Def. 5.1; `megawati2018bisimulation`,
+    Def. 4)."""
     S, pair = _maximal_with_pair(system1, system2, True, rtol)
     return S is not None and S.left_dim == pair.V1.shape[1]
 
@@ -730,9 +752,10 @@ def relation_guarantee(
     ``system2`` (with ``one_sided=True``: a simulation relation of ``system1`` by
     ``system2``), for example a relation returned by :func:`maximal_bisimulation` or
     :func:`maximal_simulation`. The relation is checked with :func:`check_relation` first;
-    a :class:`ValueError` names the failing conditions. Published (`megawati2018bisimulation`;
-    for ordinary systems with the descriptor matrices equal to the identity) with the
-    elementary steps of R-0086 (and of R-0087 when a system is a descriptor system);
+    a :class:`ValueError` names the failing conditions. Published (ordinary systems:
+    `vanderschaft2004equivalence`, Thm. 2.10, Prop. 5.2; descriptor systems:
+    `megawati2018bisimulation`) with the elementary step 1 of R-0086 (and the steps of R-0087
+    when a system is a descriptor system);
     the claim records the names of the two systems."""
     chk = check_relation(relation, system1, system2, one_sided=one_sided, rtol=rtol)
     if not chk.holds:
@@ -772,9 +795,10 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     :math:`\\ker H \\subseteq \\ker C`. The disturbance matrix returned is an orthonormal basis
     of :math:`\\operatorname{im}[HE, HAK]` (same image, so the same system up to a change of
     disturbance coordinates). For an ordinary system the graph :math:`\\{(x, Hx)\\}` is a
-    simulation relation of the system by the abstraction: `megawati2018bisimulation`,
-    Sec. 5 (descriptor form); explicit form [elementary, R-0086 step 2]. The relation is
-    checked with :func:`check_relation` before it is returned.
+    simulation relation of the system by the abstraction: `vanderschaft2004equivalence`,
+    eqs. (45)-(49) and the text after them (:math:`\\bar C = C H^+`; proof written out in
+    R-0086 step 2). The relation is checked with :func:`check_relation` before it is
+    returned.
 
     For a descriptor system :math:`M \\dot x = A x + B u + E w` the abstraction is the
     source's descriptor form (eq. (63)),
@@ -813,7 +837,7 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     chk = check_relation(rel, system, abstract, one_sided=True, rtol=rtol)
     if not chk.holds:  # pragma: no cover - a numerical failure, not a math one
         raise RuntimeError(f"the graph of H failed the simulation conditions {chk.failed()}")
-    g = _guarantee(rel, True, (Citation(MEGAWATI, "Sec. 5, eq. (63)"),), (m.name, abstract.name))
+    g = _guarantee(rel, True, (Citation(VDS, "Sec. 5, eqs. (45)-(49)"),), (m.name, abstract.name))
     return ProjectedAbstraction(abstract, H, rel, g)
 
 
@@ -858,3 +882,115 @@ def _projected_descriptor(system, m: _Matrices, H, rtol: float, name: str) -> Pr
         (m.name, abstract.name), descriptor=True,
     )  # fmt: skip
     return ProjectedAbstraction(abstract, H, rel, g)
+
+
+# ----------------------------------------------------------------------------- reduction
+
+
+@dataclass(frozen=True, eq=False)
+class BisimulationReduction:
+    """The result of :func:`bisimulation_reduction`: the reduced system :math:`\\Sigma_R`, the
+    factored-out subspace :math:`\\bar{\\mathcal{R}}` (orthonormal basis ``kernel``), the
+    projection :math:`\\Pi` (orthonormal rows, :math:`x_R = \\Pi x`), the disturbance feedback
+    :math:`K` with :math:`(A + EK)\\bar{\\mathcal{R}} \\subseteq \\bar{\\mathcal{R}}`, and the
+    bisimulation relation :math:`\\{(x, \\Pi x)\\}` with its guarantee."""
+
+    system: LinearSystem
+    kernel: np.ndarray
+    projection: np.ndarray
+    feedback: np.ndarray
+    relation: SubspaceRelation
+    guarantee: Guarantee
+
+
+def _largest_kernel(system, rtol: float) -> np.ndarray:
+    """:math:`\\bar{\\mathcal{R}}^* = \\{x : (x, 0) \\in \\mathcal{R}^*\\}` for the largest
+    bisimulation :math:`\\mathcal{R}^*` of the system with itself (eq. (37) with Sec. 4)."""
+    R = maximal_bisimulation(system, system, rtol=rtol)
+    if R is None:  # pragma: no cover - the identity is always one (Prop. 4.1)
+        raise RuntimeError("no bisimulation of the system with itself (numerical failure)")
+    n = R.n1
+    Z1, Z2 = R.basis[:n], R.basis[n:]
+    return _orth(Z1 @ _null(Z2, rtol), rtol)
+
+
+def bisimulation_reduction(system, kernel=None, *, rtol: float = RTOL, name: str = ""):
+    """Reduce :math:`\\dot x = A x + B u + E w`, :math:`y = C x` by bisimulation: factor out a
+    subspace :math:`\\bar{\\mathcal{R}}` with
+
+    .. math::
+
+        A \\bar{\\mathcal{R}} \\subseteq \\bar{\\mathcal{R}} + \\operatorname{im} E, \\qquad
+        \\bar{\\mathcal{R}} \\subseteq \\ker C
+
+    (`vanderschaft2004equivalence`, Thm. 4.2, eq. (29): the subspaces of bisimulation
+    equivalence relations of the system with itself). The reduced system (eqs. (30)-(35)) is
+
+    .. math::
+
+        \\dot x_R = \\Pi (A + EK) \\Pi^\\top x_R + \\Pi B u + \\Pi E w,
+        \\qquad y = C \\Pi^\\top x_R,
+
+    with :math:`\\Pi` an orthonormal basis of :math:`\\bar{\\mathcal{R}}^\\perp` as rows
+    (coordinates on the quotient :math:`\\mathbb{R}^n / \\bar{\\mathcal{R}}`) and :math:`K` a
+    feedback with :math:`(A + EK)\\bar{\\mathcal{R}} \\subseteq \\bar{\\mathcal{R}}` (eq. (31)).
+    It is bisimilar to the system through :math:`\\{(x, \\Pi x)\\}` (Prop. 4.3, eq. (36)).
+
+    ``kernel`` (columns spanning :math:`\\bar{\\mathcal{R}}`) defaults to
+    :math:`\\bar{\\mathcal{R}}^*` of the largest bisimulation of the system with itself, the
+    largest controlled invariant subspace in :math:`\\ker C`; the result is then the smallest
+    system bisimilar to the given one by reduction (Prop. 4.3). Without disturbances
+    :math:`\\bar{\\mathcal{R}}^*` is the unobservable subspace and the result is observable
+    (Cor. 6.4). A given ``kernel`` failing eq. (29) raises :class:`ValueError`; the relation is
+    checked with :func:`check_relation` before it is returned.
+    """
+    m = _matrices(system, "system")
+    if m.descriptor:
+        raise ValueError(
+            "reduction by bisimulation is built for ordinary systems x' = A x + B u + E w "
+            "(van der Schaft 2004, Sec. 4); a descriptor system is not covered"
+        )
+    n = m.A.shape[0]
+    if kernel is None:
+        V = _largest_kernel(system, rtol)
+    else:
+        V = _as_columns(kernel, n)
+        nrm = np.linalg.norm(V, 2) if V.size else 0.0
+        V = _orth(V / nrm, rtol) if nrm > 0 else np.zeros((n, 0))
+        As, Es, Cs = _unit(m.A), _orth(_unit(m.E), rtol), _unit(m.C)
+        if V.shape[1]:
+            S = _orth(np.hstack([V, Es]), rtol)
+            if np.linalg.norm(_residual(S, As @ V), 2) > 1e3 * rtol:
+                raise ValueError("the kernel is not controlled invariant: A R not in R + im E")
+            if np.linalg.norm(Cs @ V, 2) > 1e3 * rtol:
+                raise ValueError("the kernel is not inside ker C")
+    r = V.shape[1]
+    if r == n:
+        raise ValueError(
+            "the whole state space would be factored out (C = 0): the reduced system has no state"
+        )
+    # (A + E K) V = V X: solve A V = V X + E Y in least squares, K = -Y V^T
+    if r:
+        M = np.hstack([V, m.E])
+        coef = np.linalg.lstsq(M, m.A @ V, rcond=None)[0]
+        K = -coef[r:] @ V.T
+    else:
+        K = np.zeros((m.E.shape[1], n))
+    Pi = _null(V.T, rtol).T if r else np.eye(n)
+    Q = Pi.T
+    reduced = unconstrained_system(
+        Pi @ (m.A + m.E @ K) @ Q,
+        Pi @ m.B,
+        m.C @ Q,
+        Pi @ m.E if m.E.shape[1] else None,
+        name=name or f"{m.name}/R",
+    )
+    rel = SubspaceRelation.graph(Pi, rtol=rtol)
+    chk = check_relation(rel, system, reduced, rtol=rtol)
+    if not chk.holds or not (rel.total_left() and rel.total_right()):  # pragma: no cover
+        raise RuntimeError(f"the graph of the projection failed conditions {chk.failed()}")
+    g = _guarantee(
+        rel, False, (Citation(VDS, "Sec. 4, Thm. 4.2, Prop. 4.3, eqs. (29)-(36)"),),
+        (m.name, reduced.name),
+    )  # fmt: skip
+    return BisimulationReduction(reduced, V, Pi, K, rel, g)

@@ -12,3 +12,21 @@
   dims: S_max 3, T_max 3, R_max 3; S_max = T_max^-1 = R_max: True
 5. Abstraction on z = Hx (H = [[1, 1, 0], [0, 0, 1]])
   abstract states 2, disturbance columns 1; graph of H is a simulation: True; bisimilar: False
+Part B: van der Schaft 2004 itself
+6. Example 2.15: x1' = x2, x2' = d1, y = x1  against  z' = d2, y = z
+  largest bisimulation: None; {y1 = y2} fails condition(s) ('a',)
+  [ddma, not in the paper] first simulated by second: True; second by first: False
+7. Example 7.10 (linear variant): x1' = x2 + d1, x2' = d2, y = x1  against  z' = d
+  bisimilar: True; factored out: span [[0.0, 1.0]]; reduced states 1, reduced bisimilar to z' = d: True
+8. Cor. 6.4, Prop. 4.3: reduction of a 3-state system with a 2-dim unobservable subspace
+  factored out = unobservable subspace: True (dim 2); reduced states 1, observable: True; bisimilar: True
+  transfer function kept: True; largest self-bisimulation of the reduction = identity: True
+9. Thm. 6.3: equal Markov parameters, first system not controllable
+  Markov equal: True; relation exists: True; eq. (54) pi_i(R) contains Reach(Sigma_i): True and True; bisimilar: False
+10. Remark 6.6, eq. (57): 2-state system against a 4-state non-minimal realization
+  bisimilar: True; R* = eq. (57) with k < 4: True (dim 4)
+  second system observable: R* = graph of W2^-1 W1: True
+  both observable (Cor. 6.5): R* = graph of the unique S = T: True (dim 2)
+11. Sec. 5: graph of H a bisimulation iff A ker H in ker H + im E
+  H = [[1, 0, 0], [0, 0, 1]] (ker H = im E): controlled invariant False, graph a bisimulation False
+  H = [[1, 0, 0], [0, 1, 0]] (ker H = e3): controlled invariant True, graph a bisimulation True
