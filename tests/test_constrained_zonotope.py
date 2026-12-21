@@ -328,3 +328,23 @@ def test_zonotope_exact_membership():
     np.testing.assert_array_equal(
         Z.contains([[0, 0], [5, 5]], exact=True), Z.contains([[0, 0], [5, 5]])
     )
+
+
+def test_review_findings_edge_cases():
+    # plane through a vertex: the vertex stays (rounding of d_m must not empty the set)
+    rng = np.random.default_rng(7)
+    for _ in range(200):
+        Z = random_zonotope(rng, 2, 3)
+        h = rng.normal(size=2)
+        f = h @ Z.center - np.abs(h @ Z.generators).sum()
+        X = Z.intersect_halfspace(h, f)
+        assert not X.is_empty()
+    # a point (no generators)
+    P = ConstrainedZonotope([1.0, 2.0])
+    lo, hi = P.factor_bounds()
+    assert lo.size == 0 and P.contains([1, 2]) and not P.contains([1, 2.1])
+    # shifts must have the right length
+    with pytest.raises(ValueError):
+        Zonotope([0, 0, 0], np.eye(3)).minkowski_sum(5.0)
+    with pytest.raises(ValueError):
+        random_cz(rng).translate([1.0])

@@ -251,8 +251,11 @@ class Zonotope:
         return out if t is None else out.translate(t)
 
     def translate(self, v) -> Zonotope:
-        """:math:`Z + v` (exact)."""
-        return Zonotope(self.center + np.asarray(v, float).reshape(-1), self.generators)
+        """:math:`Z + v` (exact); ``v`` must have ``dim`` entries."""
+        v = np.asarray(v, float).reshape(-1)
+        if v.size != self.dim:
+            raise ValueError(f"the shift must have {self.dim} entries, got {v.size}")
+        return Zonotope(self.center + v, self.generators)
 
     def reflect(self) -> Zonotope:
         """:math:`-Z`; [alanwar2023datadriven] writes :math:`Z_1 - Z_2` for

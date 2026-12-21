@@ -232,3 +232,16 @@ def test_plain_data_and_polytope():
     assert P.dim == 4
     X = sample_matrices(M, rng, 1)[0]
     assert P.contains(X.reshape(-1, order="F"))
+
+
+def test_generator_free_and_vector_products():
+    M = MatrixZonotope(np.eye(2))
+    lo, hi = M.interval_matrix()
+    np.testing.assert_array_equal(lo, np.eye(2))
+    N = ConstrainedMatrixZonotope(np.eye(2), [np.eye(2), np.ones((2, 2))], [[1, 1]], [0.5])
+    P = N.times([1.0, 2.0])
+    rng = np.random.default_rng(8)
+    for X in sample_matrices(N, rng, 10):
+        assert P.contains(X @ [1.0, 2.0])
+    C = ConstrainedZonotope([0.0, 1.0], np.eye(2), [[1, -1]], [0.0])
+    assert M.times(C).contains([0.5, 1.5])

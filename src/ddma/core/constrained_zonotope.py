@@ -80,8 +80,13 @@ def factor_bounds(A, b, p: int, margin: float = 0.0):
     so it may lie inside the true bound by that much. ``margin`` widens every bound outward
     (callers that need an enclosure pass ``FACTOR_MARGIN``); the result is clipped to
     :math:`[-1, 1]`, which is exact since every factor lies there."""
-    A = np.asarray(A, float).reshape(-1, p)
+    A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
+    if p == 0:
+        if b.size and np.any(b != 0):
+            return None  # no factor: constraints 0 = b
+        return np.zeros(0), np.zeros(0)
+    A = A.reshape(-1, p)
     if A.shape[0] == 0:
         return -np.ones(p), np.ones(p)
     lo, hi = np.empty(p), np.empty(p)
@@ -359,8 +364,10 @@ class ConstrainedZonotope:
         return out if t is None else out.translate(t)
 
     def translate(self, v) -> ConstrainedZonotope:
-        """:math:`Z + v` (exact)."""
+        """:math:`Z + v` (exact); ``v`` must have ``dim`` entries."""
         v = np.asarray(v, float).reshape(-1)
+        if v.size != self.dim:
+            raise ValueError(f"the shift must have {self.dim} entries, got {v.size}")
         out = ConstrainedZonotope(self.center + v, self.generators, self.A, self.b)
         out._empty, out._factor_bounds = self._empty, self._factor_bounds
         return out
@@ -458,15 +465,20 @@ class ConstrainedZonotope:
         meets the hyperplane; its proof uses this only to have :math:`d_m \\ge 0`, so ddma
         applies the formula whenever :math:`d_m \\ge 0` [elementary: the proof unchanged] and
         returns the empty set when :math:`d_m < 0` (then even the unconstrained zonotope lies
-        in :math:`h^\\top x > f`)."""
+        in :math:`h^\\top x > f`); a negative :math:`d_m` within a relative 1e-12 of 0 is
+        rounding of a plane through a vertex and is read as 0."""
         h = np.asarray(h, float).reshape(-1)
         if h.size != self.dim:
             raise ValueError(f"h must have {self.dim} entries")
         f = float(f)
         hG = h @ self.generators
-        dm = f - h @ self.center + np.abs(hG).sum()
-        if dm < 0:
+        hc, spread = h @ self.center, np.abs(hG).sum()
+        dm = f - hc + spread
+        # a plane through a vertex gives dm = 0 up to rounding: only a clearly negative dm
+        # means empty (keeping a point too many is the safe side); a tiny negative is 0
+        if dm < -1e-12 * max(1.0, abs(f), abs(hc), spread):
             return ConstrainedZonotope.empty(self.dim)
+        dm = max(dm, 0.0)
         A = np.vstack(
             [
                 np.hstack([self.A, np.zeros((self.n_constraints, 1))]),
