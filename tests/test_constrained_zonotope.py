@@ -1,0 +1,324 @@
+"""Constrained zonotopes in the core (roadmap M3.3 prerequisite) and the new zonotope
+operations.
+
+Each operation is checked against an independent route: the same set built as a
+:class:`~ddma.core.Polytope` (H-representation, Qhull) must have the same support function in
+random directions, and the same points (brute-force tests on random points). Exact cases
+from the sources: Raghuraman and Koeln 2022, Example 1 (half-space intersection).
+"""
+
+from __future__ import annotations
+
+import pickle
+
+import numpy as np
+import pytest
+
+from ddma.core import (
+    Box,
+    BoxBounded,
+    ConstrainedZonotope,
+    Euclidean,
+    MeetsBoxes,
+    Polytope,
+    SupportFunction,
+    Zonotope,
+    as_constrained_zonotope,
+    as_polytope,
+    has,
+)
+
+pytest.importorskip("scipy")
+
+
+def random_zonotope(rng, n, p):
+    return Zonotope(rng.normal(size=n), rng.normal(size=(n, p)))
+
+
+def random_cz(rng, n=2, p=4, nc=1):
+    """A non-empty constrained zonotope: constraints satisfied by a random interior factor."""
+    G = rng.normal(size=(n, p))
+    A = rng.normal(size=(nc, p))
+    xi0 = rng.uniform(-0.5, 0.5, size=p)
+    return ConstrainedZonotope(rng.normal(size=n), G, A, A @ xi0)
+
+
+def directions(rng, n, k=12):
+    D = rng.normal(size=(k, n))
+    return np.vstack([np.eye(n), -np.eye(n), D])
+
+
+def assert_same_support(S, T, D, atol=1e-6):
+    np.testing.assert_allclose(S.support(D), T.support(D), atol=atol, rtol=1e-6)
+
+
+# ---------------------------------------------------------------------- representation
+def test_construction_and_checks():
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])
+    assert Z.dim == 2 and Z.n_generators == 2 and Z.n_constraints == 1
+    assert Z.order == pytest.approx(0.5)
+    with pytest.raises(ValueError):
+        ConstrainedZonotope([0, 0], np.eye(3))
+    with pytest.raises(ValueError):
+        ConstrainedZonotope([0, 0], np.eye(2), [[1, 1, 1]], [0])
+    with pytest.raises(ValueError):
+        ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0, 1])
+    with pytest.raises(ValueError):
+        ConstrainedZonotope([np.inf, 0], np.eye(2))
+
+
+def test_membership_exact_cases():
+    # the square [-1,1]^2 cut by xi1 + xi2 = 0.5: the segment from (-0.5, 1) to (1, -0.5)
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])
+    assert Z.contains([0.25, 0.25])
+    assert Z.contains([1.0, -0.5]) and Z.contains([-0.5, 1.0])
+    assert not Z.contains([0.0, 0.0])
+    assert not Z.contains([1.1, -0.6])
+    np.testing.assert_array_equal(Z.contains([[0.25, 0.25], [0, 0]]), [True, False])
+    assert Z.box_hull() == Box([-0.5, -0.5], [1.0, 1.0]) or np.allclose(
+        [Z.box_hull().lo, Z.box_hull().hi], [[-0.5, -0.5], [1, 1]], atol=1e-8
+    )
+
+
+def test_empty_sets():
+    E = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [3.0])  # |xi| <= 1 cannot reach 3
+    assert E.is_empty()
+    assert not E.contains([0, 0])
+    assert np.all(E.support(np.eye(2)) == -np.inf)
+    assert E.factor_bounds() is None
+    assert not E.meets_boxes([[-9, -9]], [[9, 9]])[0]
+    with pytest.raises(ValueError):
+        E.box_hull()
+    assert E.to_polytope().is_empty()
+    assert ConstrainedZonotope.empty(3).is_empty()
+    assert not has(E, BoxBounded)
+    W = random_cz(np.random.default_rng(0))
+    assert W.minkowski_sum(E).is_empty()
+
+
+def test_capabilities():
+    Z = random_cz(np.random.default_rng(1))
+    for cap in (Euclidean, SupportFunction, MeetsBoxes, BoxBounded):
+        assert has(Z, cap)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_membership_matches_polytope(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, n=2, p=4, nc=1)
+    P = Z.to_polytope()
+    pts = rng.normal(scale=2.0, size=(60, 2))
+    # points well inside or well outside agree; skip the band of the tolerance
+    inside_P = P.contains(pts)
+    np.testing.assert_array_equal(Z.contains(pts), inside_P)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_support_and_box_hull_match_polytope(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, n=3, p=5, nc=2)
+    P = Z.to_polytope()
+    assert_same_support(Z, P, directions(rng, 3))
+    B = Z.box_hull()
+    np.testing.assert_allclose(B.lo, P.box_hull().lo, atol=1e-7)
+    np.testing.assert_allclose(B.hi, P.box_hull().hi, atol=1e-7)
+
+
+def test_factor_bounds():
+    Z = ConstrainedZonotope([0], [[1, 1]], [[1, 1]], [1.5])
+    lo, hi = Z.factor_bounds()
+    np.testing.assert_allclose(lo, [0.5, 0.5], atol=1e-9)
+    np.testing.assert_allclose(hi, [1.0, 1.0], atol=1e-9)
+    lo, hi = ConstrainedZonotope([0], [[1, 1]]).factor_bounds()
+    np.testing.assert_array_equal(lo, [-1, -1])
+
+
+# ---------------------------------------------------------------------- operations
+@pytest.mark.parametrize("seed", range(3))
+def test_linear_map_and_translation(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, n=2, p=4, nc=1)
+    R = rng.normal(size=(2, 2))
+    t = rng.normal(size=2)
+    D = directions(rng, 2)
+    assert_same_support(Z.affine_map(R, t), Z.to_polytope().affine_image(R, t), D)
+    # a map to another dimension: support of R Z in d is support of Z in R' d
+    R3 = rng.normal(size=(3, 2))
+    D3 = directions(rng, 3)
+    np.testing.assert_allclose(Z.linear_map(R3).support(D3), Z.support(D3 @ R3), atol=1e-7)
+    assert_same_support(Z.reflect(), Z.to_polytope().reflect(), D)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_minkowski_sum(seed):
+    rng = np.random.default_rng(seed)
+    Z, W = random_cz(rng, 2, 3, 1), random_cz(rng, 2, 4, 2)
+    S = Z.minkowski_sum(W)
+    D = directions(rng, 2)
+    # support of a Minkowski sum is the sum of supports [elementary]
+    np.testing.assert_allclose(S.support(D), Z.support(D) + W.support(D), atol=1e-7)
+    assert_same_support(S, Z.to_polytope().minkowski_sum(W.to_polytope()), D)
+    Zo = random_zonotope(rng, 2, 3)
+    np.testing.assert_allclose(
+        Z.minkowski_sum(Zo).support(D), Z.support(D) + Zo.support(D), atol=1e-7
+    )
+    v = rng.normal(size=2)
+    np.testing.assert_allclose(Z.minkowski_sum(v).support(D), Z.support(D) + D @ v, atol=1e-7)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_intersection_matches_polytope(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, 2, 4, 1)
+    Y = Zonotope(Z.center + 0.3 * rng.normal(size=2), rng.normal(size=(2, 3)))
+    X = Z.intersection(Y)
+    PX = Z.to_polytope().intersection(as_polytope(Y))
+    assert X.is_empty() == PX.is_empty()
+    if not PX.is_empty():
+        assert_same_support(X, PX, directions(rng, 2))
+    pts = rng.normal(scale=2.0, size=(50, 2))
+    np.testing.assert_array_equal(X.contains(pts), PX.contains(pts))
+
+
+def test_generalized_intersection():
+    # Z = [-1,1]^2, R = [1 1], Y = [0.5, 2]: {z in Z : z1 + z2 in [0.5, 2]}
+    Z = ConstrainedZonotope.from_box(Box([-1, -1], [1, 1]))
+    Y = Zonotope([1.25], [[0.75]])
+    X = Z.intersection(Y, R=[[1.0, 1.0]])
+    assert X.contains([0.25, 0.25]) and X.contains([1, 1])
+    assert not X.contains([0, 0]) and not X.contains([-1, 1])
+    np.testing.assert_allclose(X.support([[-1, -1]]), [-0.5], atol=1e-7)
+
+
+def test_halfspace_intersection_raghuraman_example1():
+    """Raghuraman and Koeln 2022, Example 1: Z = {[1 1; 0 2], 0}, H- = {[3 1] x <= 3}
+    gives Zh = {[1 1 0; 0 2 0], 0, [3 5 5.5], -2.5}."""
+    Z = Zonotope([0, 0], [[1, 1], [0, 2]])
+    Zh = Z.intersect_halfspace([3, 1], 3)
+    np.testing.assert_allclose(Zh.generators, [[1, 1, 0], [0, 2, 0]])
+    np.testing.assert_allclose(Zh.center, [0, 0])
+    np.testing.assert_allclose(Zh.A, [[3, 5, 5.5]])
+    np.testing.assert_allclose(Zh.b, [-2.5])
+    P = Z.to_polytope().intersection(Polytope([[3, 1]], [3]))
+    assert_same_support(Zh, P, directions(np.random.default_rng(0), 2))
+
+
+def test_halfspace_cases():
+    Z = Zonotope([0, 0], np.eye(2))
+    assert Z.intersect_halfspace([1, 0], -2).is_empty()  # whole set beyond the plane
+    full = Z.intersect_halfspace([1, 0], 5)  # whole set inside: same set
+    assert_same_support(full, Z, directions(np.random.default_rng(1), 2))
+    touch = Z.intersect_halfspace([1, 0], -1)  # d_m = 0: the face x1 = -1
+    assert touch.contains([-1, 0.5]) and not touch.contains([-0.9, 0])
+
+
+def test_intersection_with_polytope_rows_and_equalities():
+    rng = np.random.default_rng(3)
+    Z = random_cz(rng, 2, 4, 1)
+    P = Polytope([[1, 0], [0, 1]], [Z.center[0] + 0.2, Z.center[1] + 0.1])
+    X = Z.intersection(P)
+    PX = Z.to_polytope().intersection(P)
+    assert X.is_empty() == PX.is_empty()
+    if not PX.is_empty():
+        assert_same_support(X, PX, directions(rng, 2))
+    Q = Polytope(np.zeros((0, 2)), [], [[1, -1]], [0.0])  # the line x1 = x2
+    L = ConstrainedZonotope.from_box(Box([-1, -1], [1, 1])).intersection(Q)
+    assert L.contains([0.3, 0.3]) and not L.contains([0.3, 0.2])
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_from_polytope_round_trip(seed):
+    rng = np.random.default_rng(seed)
+    P = Polytope.from_vertices(rng.normal(size=(7, 2)))
+    Z = ConstrainedZonotope.from_polytope(P)
+    D = directions(rng, 2)
+    assert_same_support(Z, P, D)
+    assert_same_support(Z.to_polytope(), P, D)
+    # lower-dimensional: a segment in R^2 (equality row)
+    S = Polytope.from_vertices([[0, 0], [1, 1]])
+    Zs = ConstrainedZonotope.from_polytope(S)
+    assert Zs.contains([0.5, 0.5]) and not Zs.contains([0.5, 0.4])
+    assert ConstrainedZonotope.from_polytope(Polytope.empty(2)).is_empty()
+    with pytest.raises(ValueError):
+        ConstrainedZonotope.from_polytope(Polytope([[1, 0]], [1]))
+
+
+def test_cartesian_product():
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])
+    W = Zonotope([3], [[2]])
+    X = Z.cartesian_product(W)
+    assert X.dim == 3
+    assert X.contains([0.25, 0.25, 4.5]) and not X.contains([0, 0, 3])
+    assert not X.contains([0.25, 0.25, 5.5])
+
+
+def test_meets_boxes():
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])  # segment x1 + x2 = 0.5
+    lo = np.array([[0.0, 0.0], [-1, -1], [0.3, 0.3], [-np.inf, 0.9]])
+    hi = np.array([[0.3, 0.3], [0.1, 0.1], [2, 2], [np.inf, 2]])
+    np.testing.assert_array_equal(Z.meets_boxes(lo, hi), [True, False, False, True])
+
+
+def test_conversions_and_plain_data():
+    rng = np.random.default_rng(4)
+    Z = random_cz(rng)
+    assert ConstrainedZonotope.from_dict(Z.to_dict()) == Z
+    assert pickle.loads(pickle.dumps(Z)) == Z
+    Zo = random_zonotope(rng, 2, 3)
+    assert as_constrained_zonotope(Zo).n_constraints == 0
+    assert as_constrained_zonotope(Box([0, 0], [1, 2])).contains([0.5, 1.5])
+    with pytest.raises(TypeError):
+        as_constrained_zonotope("not a set")
+    with pytest.raises(ValueError):
+        as_constrained_zonotope(Zo, dim=3)
+    # as_polytope accepts constrained zonotopes
+    assert_same_support(as_polytope(Z), Z, directions(rng, 2))
+    assert "n_constraints=1" in repr(Z)
+
+
+# ---------------------------------------------------------------------- zonotope operations
+@pytest.mark.parametrize("seed", range(3))
+def test_zonotope_operations_match_polytopes(seed):
+    rng = np.random.default_rng(seed)
+    Z, W = random_zonotope(rng, 2, 3), random_zonotope(rng, 2, 2)
+    D = directions(rng, 2)
+    L = rng.normal(size=(2, 2))
+    assert_same_support(Z.linear_map(L), Z.to_polytope().affine_image(L), D)
+    assert_same_support(Z.linear_map(2.0), Z.to_polytope().affine_image(2 * np.eye(2)), D)
+    assert_same_support(Z.minkowski_sum(W), Z.to_polytope().minkowski_sum(W.to_polytope()), D)
+    assert_same_support(Z.reflect(), Z.to_polytope().reflect(), D)
+    t = rng.normal(size=2)
+    assert_same_support(Z.affine_map(L, t), Z.to_polytope().affine_image(L, t), D)
+    assert isinstance(Z.minkowski_sum(random_cz(rng)), ConstrainedZonotope)
+    assert_same_support(
+        Z.minkowski_sum(Box([0, 0], [1, 2])),
+        Z.minkowski_sum(Zonotope([0.5, 1], [[0.5, 0], [0, 1]])),
+        D,
+    )
+    X = Z.intersection(W)
+    PX = Z.to_polytope().intersection(W.to_polytope())
+    assert X.is_empty() == PX.is_empty()
+    pts = Z.sample(rng, 40)
+    np.testing.assert_array_equal(Z.contains(pts, exact=True), np.ones(40, bool))
+    with pytest.raises(TypeError):
+        Z.minkowski_sum(np.zeros((2, 2)))
+
+
+def test_zonotope_from_box_and_product():
+    Z = Zonotope.from_box(Box([0, 1, 2], [2, 1, 4]))  # zero width in the middle
+    np.testing.assert_allclose(Z.center, [1, 1, 3])
+    assert Z.n_generators == 2
+    with pytest.raises(ValueError):
+        Zonotope.from_box(Box([0], [np.inf]))
+    P = Zonotope([0], [[1]]).cartesian_product(Zonotope([5, 5], np.eye(2)))
+    assert P.dim == 3 and P.contains([1, 6, 4])
+    assert not Zonotope([0], [[1]]).is_empty()
+
+
+def test_zonotope_exact_membership():
+    Z = Zonotope([0, 0], [[1, 1], [0, 2]])
+    assert Z.contains([2, 2], exact=True)
+    assert not Z.contains([2, 2.5], exact=True)
+    np.testing.assert_array_equal(
+        Z.contains([[0, 0], [5, 5]], exact=True), Z.contains([[0, 0], [5, 5]])
+    )

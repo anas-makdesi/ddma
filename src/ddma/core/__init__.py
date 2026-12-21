@@ -73,6 +73,7 @@ from .constants import (
     register_constant_scope,
     split_box,
 )
+from .constrained_zonotope import ConstrainedZonotope, as_constrained_zonotope
 from .contracts import (
     Contract,
     ContractCheck,
@@ -165,6 +166,7 @@ from .knowledge import (
 from .labels import BoxTests, CellLabels, box_tests, label_balls, label_cells
 from .ltl import Formula, parse_ltl
 from .maps import ModelMap, SetValuedMap, UnknownMap
+from .matrix_zonotope import ConstrainedMatrixZonotope, MatrixZonotope
 from .measurement import (
     BoxMeasurement,
     MeasuredController,
@@ -625,6 +627,10 @@ __all__ = [
     "Polytope",
     "as_polytope",
     "Zonotope",
+    "ConstrainedZonotope",
+    "as_constrained_zonotope",
+    "MatrixZonotope",
+    "ConstrainedMatrixZonotope",
     "UnknownSystem",
     "ValueBounds",
     "CostBound",

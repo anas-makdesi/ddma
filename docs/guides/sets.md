@@ -1,23 +1,32 @@
-# Sets in the core: boxes, zonotopes, polytopes
+# Sets in the core: boxes, zonotopes, polytopes, constrained and matrix zonotopes
 
 ddma's core asks a set for one thing, a membership test (`contains`); everything else is an
 optional capability that a kernel asks for with {func}`ddma.core.has` (Concepts page, core
-interface spec of 6 Dec 2026). Three set instances exist today:
+interface spec of 6 Dec 2026). Four set instances of $\mathbb{R}^n$ exist today, plus sets
+of matrices:
 
 | set | class | representation | source |
 |---|---|---|---|
 | box $[\underline{x}, \overline{x}]$ | {class}`~ddma.core.Box` | two corners | |
 | zonotope $\{c + G a : a \in [-1, 1]^p\}$ | {class}`~ddma.core.Zonotope` | centre and generators | `althoff2021set`, Def. 3 |
 | polyhedron $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$, polytope $\operatorname{hull}(V(X))$ | {class}`~ddma.core.Polytope` | H-representation, vertices on demand | `belta2017formal`, App. A.1, Def. A.5, eqs. (A.1)-(A.3) |
+| constrained zonotope $\{c + G \xi : \|\xi\|_\infty \le 1,\ A \xi = b\}$ | {class}`~ddma.core.ConstrainedZonotope` | centre, generators, constraints | `scott2016constrained`, Def. 3 |
+| matrix zonotope $\{C + \sum_i \beta_i G_i : |\beta_i| \le 1\}$ | {class}`~ddma.core.MatrixZonotope` | centre matrix, generator matrices | `alanwar2023datadriven`, Def. 2 |
+| constrained matrix zonotope, the same with $\mathsf{A} \beta = \mathsf{b}$ | {class}`~ddma.core.ConstrainedMatrixZonotope` | as above, constraints vectorised | `alanwar2023datadriven`, Def. 5 |
 
 Each converts exactly to a polytope with {func}`~ddma.core.as_polytope` (a box by its
 facets, a zonotope as the hull of the $2^p$ points $c + G s$, $s \in \{-1, 1\}^p$, by
 `belta2017formal` eq. (A.4)). A finite set of points is **not** converted (its convex hull is
 a different set).
 
-Capabilities: `Euclidean` (all), `BoxBounded` (all non-empty), `Sampleable` (bounded),
-`MeetsBoxes` (zonotope, polytope; grid abstractions use it to drop cells a successor set
-cannot reach), and `SupportFunction` (all three; new with the polytopes):
+A constrained zonotope converts exactly to a polytope and back (`to_polytope`,
+{func}`~ddma.core.as_constrained_zonotope`); a zonotope or a box is a constrained zonotope
+without constraints.
+
+Capabilities: `Euclidean` (all), `BoxBounded` (all non-empty), `Sampleable` (box, zonotope,
+bounded polytope; not yet constrained zonotopes), `MeetsBoxes` (zonotope, polytope,
+constrained zonotope; grid abstractions use it to drop cells a successor set cannot reach),
+and `SupportFunction` (all four; new with the polytopes):
 $h_S(d) = \sup_{s \in S} d^\top s$, which the Pontryagin difference and the inclusion test
 need from the other set.
 
@@ -80,6 +89,76 @@ set with equality rows then only holds exactly. `difference` drops pieces thinne
 tolerance. Exact rational arithmetic (as in cdd) is not used; a method whose
 guarantee needs it should say so on its page.
 
+## Zonotopes, constrained zonotopes and matrix zonotopes (for roadmap M3.3)
+
+Alanwar et al. 2023 (`alanwar2023datadriven`) propagate reachable sets of a system whose
+model is only known to lie in a set of matrices consistent with noisy data:
+$\hat R_{k+1} = \mathcal{M}_\Sigma (\hat R_k \times U_k) + Z_w$ (Alg. 1), with constrained
+matrix zonotopes and constrained zonotopes in Algs. 2-3. The sets and operations it uses are
+in the core; the method itself is its own thread.
+
+**Zonotopes** ({class}`~ddma.core.Zonotope`, notation $\langle c, G \rangle$ of the source):
+
+| operation | method | exact? | source |
+|---|---|---|---|
+| linear and affine map $LZ = \langle Lc, LG \rangle$ | `linear_map`, `affine_map`, `translate`, `reflect` | yes | `alanwar2023datadriven`, Sec. II-A |
+| Minkowski sum $\langle c_1 + c_2, [G_1\ G_2] \rangle$ | `minkowski_sum` | yes | eq. (2) |
+| Cartesian product | `cartesian_product` | yes | eq. (3) |
+| box as zonotope | `from_box` | yes | [elementary] |
+| intersection, with a half-space | `intersection`, `intersect_halfspace` | yes, a constrained zonotope | see below |
+| membership by linear program | `contains(x, exact=True)` | LP | `scott2016constrained`, eq. (20) |
+| polytope | `to_polytope` | yes | `belta2017formal`, eq. (A.4) |
+
+**Constrained zonotopes** ({class}`~ddma.core.ConstrainedZonotope`):
+
+| operation | method | exact? | source |
+|---|---|---|---|
+| linear and affine map | `linear_map`, `affine_map`, `translate`, `reflect` | yes | `scott2016constrained`, Prop. 1, eq. (11) |
+| Minkowski sum | `minkowski_sum` | yes | eq. (12) |
+| generalized intersection $\{z \in Z : Rz \in Y\}$ | `intersection(Y, R)` | yes | eq. (13) |
+| intersection with a polytope | `intersection(P)` | yes | half-spaces one by one, equalities by eq. (13) |
+| half-space $\{h^\top x \le f\}$ | `intersect_halfspace` | yes | `raghuraman2022setoperations`, Thm. 1, eqs. (5), (10) |
+| Cartesian product | `cartesian_product` | yes | [elementary] |
+| from a bounded polytope | `from_polytope` | yes | `scott2016constrained`, Thm. 1, eq. (21) |
+| to a polytope | `to_polytope` | yes (at most 16 generators) | image of the factor polytope |
+| emptiness, membership | `is_empty`, `contains` | LP | Prop. 2, eqs. (19)-(20) |
+| factor bounds $[\xi^L, \xi^U]$ | `factor_bounds` | LP | eqs. (25)-(26) |
+| support function, box hull | `support`, `box_hull` | LP | [elementary]; Sec. 5 |
+| meets a box | `meets_boxes` | LP | definition |
+
+Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
+hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever
+$d_m \ge 0$ and returns the empty set when $d_m < 0$ (the whole zonotope is then beyond the
+hyperplane) [elementary: the proof unchanged]. Raghuraman and Koeln's Example 1 is a test.
+
+**Matrix zonotopes** ({class}`~ddma.core.MatrixZonotope`,
+{class}`~ddma.core.ConstrainedMatrixZonotope`). The constraints of Def. 5,
+$\sum_i \beta_i A_i = B$, are stored as $\mathsf{A}\beta = \mathsf{b}$ with columns
+$\mathrm{vec}(A_i)$ and $\mathsf{b} = \mathrm{vec}(B)$ (`from_matrix_constraints` builds
+them from the source's matrices); this also allows constraints that are not one matrix
+equation.
+
+| operation | method | exact? | source |
+|---|---|---|---|
+| $L\mathcal{N}$, $\mathcal{N}R$ | `left_multiply`, `right_multiply` | yes | `alanwar2023datadriven`, Prop. 1, eq. (13); right side [elementary] |
+| $\mathcal{N}_1 + \mathcal{N}_2$, $\mathcal{N} + X$ | `minkowski_sum` | yes | Prop. 1, eq. (14) |
+| $\mathcal{N} S = \{Xs\}$ for a (constrained) zonotope, box or vector $S$ | `times` | enclosure | Prop. 2, eqs. (15)-(21) |
+| noise matrix from $Z_w$ | `MatrixZonotope.from_zonotope_columns` | yes | eqs. (8)-(10) |
+| membership, interval matrix, polytope | `contains`, `interval_matrix`, `to_polytope` | LP; enclosure; yes | vectorised set; `alanwar2021matrix`, Def. 3 |
+
+The product `times` has centre $Cc$ and generators $G_i c$, $CG$ and
+$\bar d_{ij} G_i g_j$, where $\bar d_{ij}$ is the largest $|\beta_i \xi_j|$ over the factor
+bounds of both sets (eq. (17)); with no constraints $\bar d_{ij} = 1$ and the result is a
+zonotope (Alg. 1, line 4). Remark 4 of the source calls this product exact; it is an
+enclosure, because the factor $\beta_i \xi_j$ is treated as free: for $\{1 + \beta\}$ times
+$\{1 + \xi\}$ in one dimension the products fill $[0, 4]$ and the result is $[-2, 4]$ (a
+test). Soundness (every product inside) is Prop. 2 and is tested on samples.
+
+**Not yet.** Order reduction of zonotopes (Girard 2005, used by the source's Remark 5; not
+read yet) and of constrained zonotopes (`scott2016constrained`, Sec. 4), redundancy removal,
+sampling of constrained zonotopes, MATLAB parity (CORA's `conZonotope` and `matZonotope` are
+the counterparts; `to_dict` writes their fields).
+
 ## What wave 5 needs, checked
 
 | method (catalogue #, milestone) | needs | where in the source | in ddma |
@@ -88,7 +167,7 @@ guarantee needs it should say so on its page.
 | Kloetzer and Belta 2008, control to facets (#24, M3.5) | partition of a polytope by linear predicates (open half-spaces) into full-dimensional cells, V- and H-representations, vertices, facets and their normals, cells that share a facet, linear programs at the vertices; triangulation only as an alternative | Secs. II-A, IV-A, IV-B, VI, VII (read in the TAC text) | all; the method added `arrangement_cells` (cells and their signs) and `Polytope.triangulation` (pulling, on the polytope's own vertices); shared facets come from flipping the signs of the propositions whose hyperplane holds the facet |
 | Tabuada and Pappas 2006, linear systems (#23, M3.4) | semi-linear sets: unions, intersections, complements of half-spaces, so unbounded sets and strict inequalities | Def. 2.11, Sec. V | closed polyhedra, unbounded allowed; unions through {class}`~ddma.core.UnionSet`; **strict inequalities not yet** |
 | van der Schaft 2004, Megawati and van der Schaft 2018 (#4, #5) | linear subspaces (bisimulation relations of linear systems and DAEs), not polytopes | | not here (linear algebra) |
-| Alanwar et al. 2023 (#12, M3.3) | matrix zonotopes, constrained zonotopes | | not yet; a constrained zonotope is a polytope, so it can convert through this class |
+| Alanwar et al. 2023 (#12, M3.3) | zonotopes, matrix zonotopes, constrained zonotopes and constrained matrix zonotopes; linear maps, Minkowski sums, Cartesian products, products of a (constrained) matrix zonotope with a (constrained) zonotope, interval hulls | Defs. 1-3, 5, eqs. (2)-(3), Props. 1-2, Algs. 1-6 | all, in the section above; order reduction not yet |
 
 ## Open
 

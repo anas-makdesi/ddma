@@ -212,6 +212,8 @@ own symbol is given in the last column.
 |---|---|---|---|
 | $[\underline{x}, \overline{x}]$ | box | | {class}`~ddma.core.Box` (`lo`, `hi`) |
 | $\{c + G a : a \in [-1, 1]^p\}$ | zonotope with centre $c$ and generator matrix $G$ | Althoff et al. 2021, Def. 3 | {class}`~ddma.core.Zonotope` (`center`, `generators`) |
+| $\{c + G \xi : \|\xi\|_\infty \le 1,\ A \xi = b\}$ | constrained zonotope; $\xi$ its factors (Alanwar et al. 2023 write $\beta$) | Scott et al. 2016, Def. 3 | {class}`~ddma.core.ConstrainedZonotope` (`center`, `generators`, `A`, `b`) |
+| $\mathcal{M} = \{C + \sum_i \beta_i G_i : \lvert\beta_i\rvert \le 1\}$, $\mathcal{N}$ | matrix zonotope; constrained matrix zonotope (factors with $\mathsf{A}\beta = \mathsf{b}$, the source's $\sum_i \beta_i A_i = B$ vectorised) | Alanwar et al. 2023, Defs. 2, 5 | {class}`~ddma.core.MatrixZonotope`, {class}`~ddma.core.ConstrainedMatrixZonotope` |
 | $\{x : \mathsf{H} x \le \mathsf{k},\ \mathsf{H}_{=} x = \mathsf{k}_{=}\}$ | polyhedron in H-representation (sans-serif: not the output map $H$ or the data count $K$) | Belta et al. 2017, App. A.1 ($H$, $K$) | {class}`~ddma.core.Polytope` (`H`, `k`, `H_eq`, `k_eq`) |
 | $V(X)$, $\operatorname{hull}(\cdot)$ | vertices of a polytope, convex hull | Belta et al. 2017, Defs. A.3, A.5 | {meth}`Polytope.vertices <ddma.core.Polytope.vertices>`, {meth}`~ddma.core.Polytope.from_vertices` |
 | $h_S(d) = \sup_{s \in S} d^\top s$ | support function | | `support` (capability {class}`~ddma.core.SupportFunction`) |

@@ -6,10 +6,12 @@ A zonotope is :math:`Z = \\{c + G a : a \\in [-1, 1]^p\\}` with centre :math:`c 
 CORA and JuliaReach return zonotopes; ddma keeps them instead of their box hull where a kernel
 can use them, here to decide which grid cells a set meets (:class:`MeetsBoxes`).
 
-Only what the grid abstractions need is implemented: the box hull, a test whether the
-zonotope meets closed boxes, membership of points, sampling and the plain-data form. Further
-operations (linear maps, Minkowski sums, order reduction) come when a method needs them; CORA
-and LazySets serve as references for them, not as dependencies.
+The grid abstractions use the box hull, a test whether the zonotope meets closed boxes,
+membership of points, sampling and the plain-data form. For set propagation (roadmap M3.3,
+Alanwar et al. 2023) there are linear and affine maps, Minkowski sums and Cartesian products,
+all exact on the generators ([alanwar2023datadriven], Sec. II-A, eqs. (2)-(3)), and
+intersections, which give a :class:`~ddma.core.ConstrainedZonotope`. Order reduction is not
+here yet; CORA and LazySets serve as references, not as dependencies.
 """
 
 from __future__ import annotations
@@ -194,12 +196,18 @@ class Zonotope:
         out[finite] = np.all(gap <= hz + hb + 1e-9 * scale + 1e-300, axis=1)
         return out
 
-    def contains(self, x):
-        """Membership of points (one boolean per row; a single point gives one boolean):
-        :meth:`meets_boxes` with the point as a box, so it errs only towards True (by the
-        rounding slack, and when a facet normal is missing from :meth:`directions`). ddma has
-        no source for exactness with all candidate normals; its tests find it exact against
-        linear programming on small zonotopes (1 to 4 dimensions, up to 5 generators)."""
+    def contains(self, x, exact: bool = False):
+        """Membership of points (one boolean per row; a single point gives one boolean).
+
+        By default :meth:`meets_boxes` with the point as a box, so it errs only towards True
+        (by the rounding slack, and when a facet normal is missing from :meth:`directions`).
+        ddma has no source for exactness with all candidate normals; its tests find it exact
+        against linear programming on small zonotopes (1 to 4 dimensions, up to 5
+        generators). ``exact=True`` decides membership by a linear program instead
+        (:meth:`ConstrainedZonotope.contains <ddma.core.ConstrainedZonotope.contains>`), exact
+        up to the solver's tolerance (about 1e-7, towards True)."""
+        if exact:
+            return self.to_constrained().contains(x)
         a = np.asarray(x, float)
         if self.dim == 1 and a.ndim == 1 and a.size != 1:
             a = a.reshape(-1, 1)
@@ -209,6 +217,103 @@ class Zonotope:
             raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
         out = self.meets_boxes(a, a)
         return bool(out[0]) if single else out
+
+    def is_empty(self) -> bool:
+        """Always False: a zonotope contains its centre."""
+        return False
+
+    # ------------------------------------------------------------------ set operations
+    @classmethod
+    def from_box(cls, box) -> Zonotope:
+        """The bounded box ``[lo, hi]`` as the zonotope with centre :math:`(lo + hi)/2`
+        and generators :math:`\\mathrm{diag}((hi - lo)/2)` (exact; zero widths give no
+        generator) [elementary]."""
+        lo, hi = np.asarray(box.lo, float), np.asarray(box.hi, float)
+        if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+            raise ValueError("only a bounded box is a zonotope")
+        r = 0.5 * (hi - lo)
+        G = np.diag(r)[:, r > 0]
+        return cls(0.5 * (lo + hi), G)
+
+    def linear_map(self, L) -> Zonotope:
+        """:math:`L Z = \\langle L c, L G \\rangle` for a matrix ``L`` (m, n) or a scalar
+        ([alanwar2023datadriven], Sec. II-A; exact)."""
+        if np.ndim(L) == 0:
+            return Zonotope(float(L) * self.center, float(L) * self.generators)
+        L = np.atleast_2d(np.asarray(L, float))
+        if L.shape[1] != self.dim:
+            raise ValueError(f"the map must have {self.dim} columns")
+        return Zonotope(L @ self.center, L @ self.generators)
+
+    def affine_map(self, L, t=None) -> Zonotope:
+        """:math:`L Z + t` (exact)."""
+        out = self.linear_map(L)
+        return out if t is None else out.translate(t)
+
+    def translate(self, v) -> Zonotope:
+        """:math:`Z + v` (exact)."""
+        return Zonotope(self.center + np.asarray(v, float).reshape(-1), self.generators)
+
+    def reflect(self) -> Zonotope:
+        """:math:`-Z`; [alanwar2023datadriven] writes :math:`Z_1 - Z_2` for
+        :math:`Z_1 \\oplus (-1) Z_2`, i.e. ``Z1.minkowski_sum(Z2.reflect())`` (exact)."""
+        return self.linear_map(-1.0)
+
+    def minkowski_sum(self, other):
+        """:math:`Z_1 \\oplus Z_2 = \\langle c_1 + c_2, [G_1\\ G_2] \\rangle`
+        ([alanwar2023datadriven], eq. (2); exact). ``other``: a zonotope, a bounded box, a
+        point (a translation), or a constrained zonotope (then the result is one)."""
+        from .constrained_zonotope import ConstrainedZonotope
+
+        if isinstance(other, ConstrainedZonotope):
+            return self.to_constrained().minkowski_sum(other)
+        if isinstance(other, Box):
+            other = Zonotope.from_box(other)
+        if not isinstance(other, Zonotope):
+            if np.ndim(other) <= 1:
+                return self.translate(other)
+            raise TypeError(f"cannot add {type(other).__name__} to a zonotope")
+        if other.dim != self.dim:
+            raise ValueError(f"dimensions differ ({self.dim} and {other.dim})")
+        return Zonotope(self.center + other.center, np.hstack([self.generators, other.generators]))
+
+    def cartesian_product(self, other) -> Zonotope:
+        """:math:`Z_1 \\times Z_2 = \\langle (c_1, c_2), \\mathrm{blkdiag}(G_1, G_2)
+        \\rangle` ([alanwar2023datadriven], eq. (3); exact). ``other``: a zonotope or a
+        bounded box."""
+        if isinstance(other, Box):
+            other = Zonotope.from_box(other)
+        G1, G2 = self.generators, other.generators
+        G = np.zeros((self.dim + other.dim, G1.shape[1] + G2.shape[1]))
+        G[: self.dim, : G1.shape[1]] = G1
+        G[self.dim :, G1.shape[1] :] = G2
+        return Zonotope(np.concatenate([self.center, other.center]), G)
+
+    def to_constrained(self):
+        """The same set as a :class:`~ddma.core.ConstrainedZonotope` (no constraints)."""
+        from .constrained_zonotope import ConstrainedZonotope
+
+        return ConstrainedZonotope.from_zonotope(self)
+
+    def intersection(self, other, R=None):
+        """The (generalized) intersection :math:`\\{z \\in Z : R z \\in Y\\}`, a
+        :class:`~ddma.core.ConstrainedZonotope` (exact; see
+        :meth:`ConstrainedZonotope.intersection
+        <ddma.core.ConstrainedZonotope.intersection>`)."""
+        return self.to_constrained().intersection(other, R)
+
+    def intersect_halfspace(self, h, f):
+        """:math:`Z \\cap \\{x : h^\\top x \\le f\\}`, a
+        :class:`~ddma.core.ConstrainedZonotope` ([raghuraman2022setoperations], Thm. 1;
+        exact)."""
+        return self.to_constrained().intersect_halfspace(h, f)
+
+    def to_polytope(self):
+        """The same set as a :class:`~ddma.core.Polytope`
+        (:meth:`Polytope.from_zonotope <ddma.core.Polytope.from_zonotope>`, exact)."""
+        from .polytope import Polytope
+
+        return Polytope.from_zonotope(self)
 
     def sample(self, rng, n: int):
         """``n`` points :math:`c + G a` with :math:`a` uniform in :math:`[-1, 1]^p` (points

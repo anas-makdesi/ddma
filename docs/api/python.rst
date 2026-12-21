@@ -788,6 +788,14 @@ Sets, time and uncertainty:
    :members:
 .. autofunction:: ddma.core.as_polytope
 .. autofunction:: ddma.core.polytope.arrangement_cells
+.. autoclass:: ddma.core.ConstrainedZonotope
+   :members:
+.. autofunction:: ddma.core.as_constrained_zonotope
+.. autofunction:: ddma.core.constrained_zonotope.factor_bounds
+.. autoclass:: ddma.core.ConstrainedMatrixZonotope
+   :members:
+.. autoclass:: ddma.core.MatrixZonotope
+   :members:
 .. autoclass:: ddma.core.Box
    :members: dim, contains, sample, box_hull, support
 .. autoclass:: ddma.core.IndexSet

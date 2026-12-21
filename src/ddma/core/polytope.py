@@ -21,9 +21,10 @@ set differences (as unions of polytopes) and the Chebyshev ball; control to face
 sets, which can be unbounded. All of these are here, with the cells of a hyperplane
 arrangement inside a polytope (:func:`arrangement_cells`) and triangulations on a polytope's
 own vertices (:meth:`Polytope.triangulation`), both added for Kloetzer and Belta 2008. Open
-(strict) inequalities, rays of
-unbounded sets, Fourier-Motzkin projection of unbounded sets, and constrained or matrix
-zonotopes (Alanwar et al. 2023) are not; they fit on this class or next to it later.
+(strict) inequalities, rays of unbounded sets, and Fourier-Motzkin projection of unbounded
+sets are not. Constrained and matrix zonotopes (Alanwar et al. 2023) live next to this
+class (:mod:`ddma.core.constrained_zonotope`, :mod:`ddma.core.matrix_zonotope`) and convert
+to it exactly.
 
 Numerics: floating point, linear programs by SciPy's HiGHS and vertex/facet enumeration by
 Qhull (SciPy, the optional ``lp`` extra). Every method says which way its rounding can err;
@@ -897,8 +898,10 @@ def arrangement_cells(P, C, d, min_radius: float | None = None):
 
 def as_polytope(S, dim: int | None = None) -> Polytope:
     """``S`` as a :class:`Polytope` when that is exact: a polytope itself, a
-    :class:`~ddma.core.Box` or a :class:`~ddma.core.Zonotope` (other sets raise
+    :class:`~ddma.core.Box`, a :class:`~ddma.core.Zonotope` or a
+    :class:`~ddma.core.ConstrainedZonotope` (other sets raise
     ``TypeError``; a finite set of points is not its convex hull)."""
+    from .constrained_zonotope import ConstrainedZonotope
     from .zonotope import Zonotope
 
     if isinstance(S, Polytope):
@@ -907,6 +910,8 @@ def as_polytope(S, dim: int | None = None) -> Polytope:
         P = Polytope.from_box(S)
     elif isinstance(S, Zonotope):
         P = Polytope.from_zonotope(S)
+    elif isinstance(S, ConstrainedZonotope):
+        P = S.to_polytope()
     else:
         raise TypeError(f"cannot convert {type(S).__name__} to a polytope exactly")
     if dim is not None and P.dim != dim:

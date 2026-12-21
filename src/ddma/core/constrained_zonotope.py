@@ -1,0 +1,559 @@
+"""Constrained zonotopes, a core set representation for exact polytope operations in
+generator form (needed by Alanwar et al. 2023, roadmap M3.3).
+
+A constrained zonotope is
+
+.. math:: Z = \\{c + G \\xi : \\|\\xi\\|_\\infty \\le 1,\\; A \\xi = b\\}
+
+with centre :math:`c \\in \\mathbb{R}^n`, generator matrix :math:`G \\in \\mathbb{R}^{n \\times
+p}` and constraints :math:`A \\in \\mathbb{R}^{n_c \\times p}`, :math:`b \\in \\mathbb{R}^{n_c}`
+([scott2016constrained], Def. 3, eq. (9); [alanwar2023datadriven], Def. 3 writes the same
+set with :math:`\\beta` for :math:`\\xi`). Every bounded convex polytope is one and vice versa
+([scott2016constrained], Thm. 1). Constrained zonotopes are closed under linear maps,
+Minkowski sums and (generalized) intersections, all computed exactly on the representation
+([scott2016constrained], Prop. 1, eqs. (11)-(13); restated in
+[raghuraman2022setoperations], eqs. (1)-(3)).
+
+Tests that need the set itself (emptiness, membership, support function, box hull, factor
+bounds) are linear programs ([scott2016constrained], Prop. 2 eqs. (19)-(20), eqs. (25)-(26),
+Sec. 5), solved with SciPy's HiGHS (the optional extra ``ddma[lp]``). Their answers carry the
+solver's feasibility tolerance (about 1e-7); every method says which way it can err.
+
+Not here yet: order reduction and redundancy removal ([scott2016constrained], Sec. 4;
+[raghuraman2022setoperations], Secs. 4-5), the convex hull of a union
+([raghuraman2022setoperations], Thm. 5), sampling.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .sets import Box, Euclidean, SupportFunction
+from .zonotope import MeetsBoxes, Zonotope
+
+__all__ = ["ConstrainedZonotope", "as_constrained_zonotope"]
+
+#: tolerance of membership and inclusion answers (relative, scaled by the data)
+TOL = 1e-9
+#: most generators a constrained zonotope may have to be turned into an H-polytope
+MAX_POLYTOPE_GENERATORS = 16
+
+
+def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0)):
+    """Minimize ``cost @ x``; returns (status, x, value): 0 optimal, 2 infeasible,
+    3 unbounded (SciPy's codes). Other solver failures raise."""
+    try:
+        from scipy.optimize import linprog
+    except ImportError as err:  # pragma: no cover - scipy is in the dev extras
+        raise ImportError(
+            "constrained zonotope operations need SciPy (linear programs): pip install ddma[lp]"
+        ) from err
+    kw = {}
+    if A_ub is not None and len(A_ub):
+        kw["A_ub"], kw["b_ub"] = A_ub, b_ub
+    if A_eq is not None and len(A_eq):
+        kw["A_eq"], kw["b_eq"] = A_eq, b_eq
+    res = linprog(cost, bounds=bounds, method="highs", **kw)
+    if res.status == 0:
+        return 0, res.x, float(res.fun)
+    if res.status in (2, 3):
+        return res.status, None, None
+    msg = str(getattr(res, "message", "")).lower()
+    if res.status == 4 and "infeasible" in msg:
+        st, x, _ = _linprog(np.zeros(len(cost)), A_ub, b_ub, A_eq, b_eq, bounds)
+        return (3, None, None) if st == 0 else (2, None, None)
+    raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
+
+
+def factor_bounds(A, b, p: int):
+    """Tightest interval :math:`[\\xi^L, \\xi^U]` of each factor over
+    :math:`\\{\\xi : \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}` (``2p`` linear programs;
+    [scott2016constrained], eqs. (25)-(26)). Without constraints the answer is
+    :math:`[-1, 1]^p` with no linear program. Returns ``None`` when the set is empty.
+
+    Rounding: each bound is the solver's optimum, accurate to its tolerance (about 1e-7),
+    and is clipped to :math:`[-1, 1]`."""
+    A = np.asarray(A, float).reshape(-1, p)
+    b = np.asarray(b, float).reshape(-1)
+    if A.shape[0] == 0:
+        return -np.ones(p), np.ones(p)
+    lo, hi = np.empty(p), np.empty(p)
+    e = np.zeros(p)
+    for j in range(p):
+        e[:] = 0.0
+        e[j] = 1.0
+        st, _, v = _linprog(e, A_eq=A, b_eq=b)
+        if st == 2:
+            return None
+        lo[j] = v
+        st, _, v = _linprog(-e, A_eq=A, b_eq=b)
+        hi[j] = -v
+    return np.clip(lo, -1.0, 1.0), np.clip(hi, -1.0, 1.0)
+
+
+class ConstrainedZonotope:
+    """The constrained zonotope :math:`\\{c + G \\xi : \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}`
+    ([scott2016constrained], Def. 3; [alanwar2023datadriven], Def. 3).
+
+    - ``center``: :math:`c` (n,);
+    - ``generators``: :math:`G` (n, p);
+    - ``A``: (n_c, p) and ``b``: (n_c,), the constraints on the factors (none by default:
+      then the set is the zonotope :math:`\\{c + G \\xi\\}`).
+
+    Capabilities: :class:`~ddma.core.Euclidean`, :class:`~ddma.core.SupportFunction`,
+    :class:`~ddma.core.MeetsBoxes`, and :class:`~ddma.core.BoxBounded` when not empty.
+    """
+
+    def __init__(self, center, generators=None, A=None, b=None):
+        c = np.atleast_1d(np.asarray(center, float)).reshape(-1)
+        n = c.size
+        G = np.zeros((n, 0)) if generators is None else np.asarray(generators, float)
+        if G.ndim == 1 and n == 1:
+            G = G.reshape(1, -1)
+        if G.ndim != 2 or G.shape[0] != n:
+            raise ValueError(f"generators must be a matrix with {n} rows, got shape {G.shape}")
+        p = G.shape[1]
+        A = np.zeros((0, p)) if A is None else np.asarray(A, float)
+        if A.ndim == 1:
+            A = A.reshape(1, -1)
+        if A.ndim != 2 or A.shape[1] != p:
+            raise ValueError(f"A must have {p} columns (one per generator), got shape {A.shape}")
+        b = np.zeros(0) if b is None else np.atleast_1d(np.asarray(b, float)).reshape(-1)
+        if b.size != A.shape[0]:
+            raise ValueError(f"b must have {A.shape[0]} entries (one per row of A)")
+        if not all(np.all(np.isfinite(v)) for v in (c, G, A, b)):
+            raise ValueError("a constrained zonotope needs finite data")
+        self.center, self.generators, self.A, self.b = c.copy(), G.copy(), A.copy(), b.copy()
+        for v in (self.center, self.generators, self.A, self.b):
+            v.setflags(write=False)
+        self._empty = None if A.shape[0] else False
+        self._factor_bounds = None
+
+    # ------------------------------------------------------------------ constructors
+    @classmethod
+    def from_zonotope(cls, Z) -> ConstrainedZonotope:
+        """The zonotope :math:`\\{c + G \\xi\\}` with no constraints (exact)."""
+        return cls(Z.center, Z.generators)
+
+    @classmethod
+    def from_box(cls, box) -> ConstrainedZonotope:
+        """The bounded box ``[lo, hi]`` as centre and diagonal generators (exact)."""
+        return cls.from_zonotope(Zonotope.from_box(box))
+
+    @classmethod
+    def from_polytope(cls, P) -> ConstrainedZonotope:
+        """A bounded polytope :math:`\\{x : \\mathsf{H} x \\le \\mathsf{k}, \\mathsf{H}_= x =
+        \\mathsf{k}_=\\}` as a constrained zonotope (exact; [scott2016constrained], Thm. 1,
+        construction (21)).
+
+        With the box hull :math:`\\{c + G \\xi\\}` of the polytope and
+        :math:`\\sigma_i = \\min_{\\|\\xi\\|_\\infty \\le 1} h_i^\\top (c + G \\xi)`, the rows
+        :math:`\\sigma \\le \\mathsf{H} x \\le \\mathsf{k}` become one new factor each:
+        :math:`\\mathsf{H} G \\xi + \\mathrm{diag}((\\sigma - \\mathsf{k})/2) \\eta =
+        (\\mathsf{k} + \\sigma)/2 - \\mathsf{H} c`. Rows that hold on the whole box hull are
+        left out (exact: the polytope lies in its hull). Equality rows become constraints
+        :math:`\\mathsf{H}_= G \\xi = \\mathsf{k}_= - \\mathsf{H}_= c` (eq. (13) of the same
+        source with a point as the second set). The empty polytope gives an empty set."""
+        from .polytope import Polytope
+
+        if not isinstance(P, Polytope):
+            raise TypeError("from_polytope() takes a Polytope")
+        n = P.dim
+        if P.is_empty():
+            return cls.empty(n)
+        if not P.is_bounded():
+            raise ValueError("only a bounded polytope is a constrained zonotope")
+        B = P.box_hull()
+        c = 0.5 * (B.lo + B.hi)
+        G = np.diag(0.5 * (B.hi - B.lo))
+        H, k = P.H, P.k
+        sigma = H @ c - np.abs(H) @ np.diag(G)
+        top = H @ c + np.abs(H) @ np.diag(G)
+        keep = top > k
+        H, k, sigma = H[keep], k[keep], sigma[keep]
+        m = H.shape[0]
+        Gx = np.hstack([G, np.zeros((n, m))])
+        A = np.hstack([H @ G, np.diag(0.5 * (sigma - k))]) if m else np.zeros((0, n))
+        b = 0.5 * (k + sigma) - H @ c
+        if P.H_eq.shape[0]:
+            Aeq = np.hstack([P.H_eq @ G, np.zeros((P.H_eq.shape[0], m))])
+            A = np.vstack([A, Aeq])
+            b = np.concatenate([b, P.k_eq - P.H_eq @ c])
+        return cls(c, Gx, A, b)
+
+    @classmethod
+    def empty(cls, n: int) -> ConstrainedZonotope:
+        """An empty set of :math:`\\mathbb{R}^n` (one factor with the constraint
+        :math:`0 \\cdot \\xi = 1`)."""
+        Z = cls(np.zeros(int(n)), np.zeros((int(n), 1)), np.zeros((1, 1)), [1.0])
+        Z._empty = True
+        return Z
+
+    # ------------------------------------------------------------------ basic members
+    @property
+    def dim(self) -> int:
+        """Dimension n."""
+        return int(self.center.size)
+
+    @property
+    def n_generators(self) -> int:
+        """Number p of generators (factors)."""
+        return int(self.generators.shape[1])
+
+    @property
+    def n_constraints(self) -> int:
+        """Number n_c of equality constraints on the factors."""
+        return int(self.A.shape[0])
+
+    @property
+    def order(self) -> float:
+        """Degrees-of-freedom order :math:`(p - n_c) / n` ([raghuraman2022setoperations],
+        Sec. 2)."""
+        return (self.n_generators - self.n_constraints) / self.dim
+
+    def capabilities(self):
+        """The capabilities this set offers (see :func:`ddma.core.has`)."""
+        from .sets import BoxBounded
+
+        caps = [Euclidean, SupportFunction, MeetsBoxes]
+        if not self.is_empty():
+            caps.append(BoxBounded)
+        return tuple(caps)
+
+    def is_empty(self) -> bool:
+        """Whether no factor satisfies the constraints: one linear program, cached
+        ([scott2016constrained], Prop. 2, eq. (19), as a feasibility problem). Errs only
+        by the solver's feasibility tolerance (a set thinner than about 1e-7 in factor
+        space may be called non-empty)."""
+        if self._empty is None:
+            p = self.n_generators
+            st, _, _ = _linprog(np.zeros(p), A_eq=self.A, b_eq=self.b)
+            self._empty = st == 2
+        return self._empty
+
+    def factor_bounds(self):
+        """``(lo, hi)``: the tightest interval of each factor :math:`\\xi_j` on the
+        constraints (cached; :func:`factor_bounds`), or ``None`` for the empty set."""
+        if self._factor_bounds is None:
+            if self.is_empty():
+                return None
+            self._factor_bounds = factor_bounds(self.A, self.b, self.n_generators)
+        return self._factor_bounds
+
+    def contains(self, x, tol: float = TOL):
+        """Membership of points (one boolean per row; a single point gives one boolean).
+
+        Solves :math:`\\min \\{t : G \\xi = x - c,\\ A \\xi = b,\\ |\\xi_j| \\le t\\}`
+        ([scott2016constrained], eq. (20) is this test) and answers
+        :math:`t \\le 1 + \\mathrm{tol}`. Errs only towards True (by ``tol`` and by the
+        solver's feasibility tolerance on the equalities, about 1e-7)."""
+        a = np.asarray(x, float)
+        if self.dim == 1 and a.ndim == 1 and a.size != 1:
+            a = a.reshape(-1, 1)
+        single = a.ndim <= 1
+        a = np.atleast_2d(a)
+        if a.ndim != 2 or a.shape[1] != self.dim:
+            raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
+        out = np.zeros(a.shape[0], bool)
+        if not self.is_empty():
+            p = self.n_generators
+            cost = np.zeros(p + 1)
+            cost[-1] = 1.0
+            Ip = np.eye(p)
+            A_ub = np.vstack(
+                [np.hstack([Ip, -np.ones((p, 1))]), np.hstack([-Ip, -np.ones((p, 1))])]
+            )
+            b_ub = np.zeros(2 * p)
+            Aeq = np.vstack(
+                [
+                    np.hstack([self.generators, np.zeros((self.dim, 1))]),
+                    np.hstack([self.A, np.zeros((self.n_constraints, 1))]),
+                ]
+            )
+            bounds = [(None, None)] * p + [(0.0, None)]
+            for i, xi in enumerate(a):
+                beq = np.concatenate([xi - self.center, self.b])
+                st, _, v = _linprog(cost, A_ub, b_ub, Aeq, beq, bounds=bounds)
+                out[i] = st == 0 and v <= 1.0 + tol
+        return bool(out[0]) if single else out
+
+    def support(self, D) -> np.ndarray:
+        """Support function :math:`h(d) = d^\\top c + \\max \\{d^\\top G \\xi :
+        \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}` for each row of ``D``: one linear program
+        per direction [elementary: the definition]; ``-inf`` for the empty set. Without
+        constraints it is :math:`d^\\top c + \\sum_i |d^\\top g_i|` (no linear program)."""
+        D = np.atleast_2d(np.asarray(D, float))
+        if D.shape[1] != self.dim:
+            raise ValueError(f"directions must have {self.dim} coordinates")
+        if self.is_empty():
+            return np.full(D.shape[0], -np.inf)
+        base = D @ self.center
+        if self.n_constraints == 0:
+            return base + np.abs(D @ self.generators).sum(axis=1)
+        out = np.empty(D.shape[0])
+        for i, d in enumerate(D):
+            _, _, v = _linprog(-(d @ self.generators), A_eq=self.A, b_eq=self.b)
+            out[i] = base[i] - v
+        return out
+
+    def box_hull(self) -> Box:
+        """The smallest box containing the set (2n linear programs, [scott2016constrained],
+        Sec. 5). Raises ``ValueError`` for the empty set."""
+        if self.is_empty():
+            raise ValueError("the empty set has no box hull")
+        E = np.eye(self.dim)
+        hi = self.support(E)
+        lo = -self.support(-E)
+        return Box(lo, hi)
+
+    def meets_boxes(self, lo, hi) -> np.ndarray:
+        """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): whether some
+        :math:`\\xi` with :math:`\\|\\xi\\|_\\infty \\le 1`, :math:`A \\xi = b` puts
+        :math:`c + G \\xi` in the box (one linear program per box; [elementary: the
+        definition]). Errs only towards True (by the solver's feasibility tolerance)."""
+        lo = np.atleast_2d(np.asarray(lo, float))
+        hi = np.atleast_2d(np.asarray(hi, float))
+        if lo.shape != hi.shape or lo.shape[1] != self.dim:
+            raise ValueError(f"boxes must be rows of {self.dim} bounds")
+        out = np.zeros(lo.shape[0], bool)
+        if self.is_empty():
+            return out
+        G, c = self.generators, self.center
+        A_ub = np.vstack([G, -G])
+        p = self.n_generators
+        for i in range(lo.shape[0]):
+            b_ub = np.concatenate([hi[i] - c, c - lo[i]])
+            fin = np.isfinite(b_ub)
+            st, _, _ = _linprog(np.zeros(p), A_ub[fin], b_ub[fin], self.A, self.b)
+            out[i] = st != 2
+        return out
+
+    # ------------------------------------------------------------------ operations
+    def linear_map(self, R) -> ConstrainedZonotope:
+        """:math:`R Z = \\{R G, R c, A, b\\}` for a matrix ``R`` (m, n) or a scalar
+        ([scott2016constrained], Prop. 1, eq. (11); exact)."""
+        if np.ndim(R) == 0:
+            R = float(R) * np.eye(self.dim)
+        R = np.atleast_2d(np.asarray(R, float))
+        if R.shape[1] != self.dim:
+            raise ValueError(f"the map must have {self.dim} columns")
+        out = ConstrainedZonotope(R @ self.center, R @ self.generators, self.A, self.b)
+        out._empty, out._factor_bounds = self._empty, self._factor_bounds
+        return out
+
+    def affine_map(self, R, t=None) -> ConstrainedZonotope:
+        """:math:`R Z + t` (exact)."""
+        out = self.linear_map(R)
+        return out if t is None else out.translate(t)
+
+    def translate(self, v) -> ConstrainedZonotope:
+        """:math:`Z + v` (exact)."""
+        v = np.asarray(v, float).reshape(-1)
+        out = ConstrainedZonotope(self.center + v, self.generators, self.A, self.b)
+        out._empty, out._factor_bounds = self._empty, self._factor_bounds
+        return out
+
+    def reflect(self) -> ConstrainedZonotope:
+        """:math:`-Z` (exact)."""
+        return self.linear_map(-1.0)
+
+    def minkowski_sum(self, other) -> ConstrainedZonotope:
+        """:math:`Z \\oplus W = \\{[G_Z\\ G_W], c_Z + c_W, \\mathrm{blkdiag}(A_Z, A_W),
+        [b_Z; b_W]\\}` ([scott2016constrained], Prop. 1, eq. (12); exact). ``other``: a
+        constrained zonotope, zonotope, bounded box, or a point (a translation)."""
+        if not hasattr(other, "dim") and np.ndim(other) <= 1:
+            return self.translate(other)
+        W = as_constrained_zonotope(other, self.dim)
+        if self.is_empty() or W.is_empty():
+            return ConstrainedZonotope.empty(self.dim)
+        A = _blkdiag(self.A, W.A)
+        return ConstrainedZonotope(
+            self.center + W.center,
+            np.hstack([self.generators, W.generators]),
+            A,
+            np.concatenate([self.b, W.b]),
+        )
+
+    def cartesian_product(self, other) -> ConstrainedZonotope:
+        """:math:`Z \\times W = \\{(z, w)\\}` = centre :math:`(c_Z, c_W)`, generators
+        :math:`\\mathrm{blkdiag}(G_Z, G_W)`, constraints :math:`\\mathrm{blkdiag}(A_Z, A_W)`,
+        :math:`(b_Z, b_W)` (exact; [alanwar2023datadriven], eq. (3) for zonotopes; with
+        constraints [elementary: the factors of the two sets are independent])."""
+        W = as_constrained_zonotope(other)
+        return ConstrainedZonotope(
+            np.concatenate([self.center, W.center]),
+            _blkdiag(self.generators, W.generators),
+            _blkdiag(self.A, W.A),
+            np.concatenate([self.b, W.b]),
+        )
+
+    def intersection(self, other, R=None) -> ConstrainedZonotope:
+        """The generalized intersection :math:`Z \\cap_R Y = \\{z \\in Z : R z \\in Y\\}`
+        (``R`` defaults to the identity, the plain intersection; exact).
+
+        ``other`` a constrained zonotope, zonotope or bounded box: generators
+        :math:`[G_Z\\ 0]`, centre :math:`c_Z`, constraints
+        :math:`\\begin{bmatrix} A_Z & 0 \\\\ 0 & A_Y \\\\ R G_Z & -G_Y \\end{bmatrix} \\xi =
+        \\begin{bmatrix} b_Z \\\\ b_Y \\\\ c_Y - R c_Z \\end{bmatrix}`
+        ([scott2016constrained], Prop. 1, eq. (13)). ``other`` a
+        :class:`~ddma.core.Polytope` (bounded or not): one half-space at a time
+        (:meth:`intersect_halfspace` with :math:`R^\\top h_i`) and each equality row
+        :math:`h^\\top R z = f` as the constraint :math:`h^\\top R G \\xi = f - h^\\top R c`
+        (eq. (13) with the point :math:`f` as :math:`Y` and :math:`h^\\top R` as the map)."""
+        from .polytope import Polytope
+
+        Rm = np.eye(self.dim) if R is None else np.atleast_2d(np.asarray(R, float))
+        if Rm.shape[1] != self.dim:
+            raise ValueError(f"R must have {self.dim} columns")
+        if isinstance(other, Polytope):
+            if other.dim != Rm.shape[0]:
+                raise ValueError("dimensions differ")
+            if other.is_empty():
+                return ConstrainedZonotope.empty(self.dim)
+            out = self
+            for h, f in zip(other.H, other.k):
+                out = out.intersect_halfspace(Rm.T @ h, f)
+            if other.H_eq.shape[0]:
+                HR = other.H_eq @ Rm
+                out = ConstrainedZonotope(
+                    out.center,
+                    out.generators,
+                    np.vstack([out.A, HR @ out.generators]),
+                    np.concatenate([out.b, other.k_eq - HR @ out.center]),
+                )
+            return out
+        Y = as_constrained_zonotope(other, Rm.shape[0])
+        pz, py = self.n_generators, Y.n_generators
+        A = np.vstack(
+            [
+                np.hstack([self.A, np.zeros((self.n_constraints, py))]),
+                np.hstack([np.zeros((Y.n_constraints, pz)), Y.A]),
+                np.hstack([Rm @ self.generators, -Y.generators]),
+            ]
+        )
+        b = np.concatenate([self.b, Y.b, Y.center - Rm @ self.center])
+        return ConstrainedZonotope(
+            self.center, np.hstack([self.generators, np.zeros((self.dim, py))]), A, b
+        )
+
+    def intersect_halfspace(self, h, f) -> ConstrainedZonotope:
+        """:math:`Z \\cap \\{x : h^\\top x \\le f\\}` with one new generator and one new
+        constraint ([raghuraman2022setoperations], Thm. 1, eq. (5) for zonotopes and
+        eq. (10) for constrained zonotopes): with
+        :math:`d_m = f - h^\\top c + \\sum_i |h^\\top g_i|`, generators :math:`[G\\ 0]` and the
+        new constraint :math:`h^\\top G \\xi + \\tfrac{d_m}{2} \\xi_{p+1} = f - h^\\top c -
+        \\tfrac{d_m}{2}`. Exact. The source asks that the zonotope :math:`\\{c + G\\xi\\}`
+        meets the hyperplane; its proof uses this only to have :math:`d_m \\ge 0`, so ddma
+        applies the formula whenever :math:`d_m \\ge 0` [elementary: the proof unchanged] and
+        returns the empty set when :math:`d_m < 0` (then even the unconstrained zonotope lies
+        in :math:`h^\\top x > f`)."""
+        h = np.asarray(h, float).reshape(-1)
+        if h.size != self.dim:
+            raise ValueError(f"h must have {self.dim} entries")
+        f = float(f)
+        hG = h @ self.generators
+        dm = f - h @ self.center + np.abs(hG).sum()
+        if dm < 0:
+            return ConstrainedZonotope.empty(self.dim)
+        A = np.vstack(
+            [
+                np.hstack([self.A, np.zeros((self.n_constraints, 1))]),
+                np.concatenate([hG, [0.5 * dm]])[None, :],
+            ]
+        )
+        b = np.concatenate([self.b, [f - h @ self.center - 0.5 * dm]])
+        G = np.hstack([self.generators, np.zeros((self.dim, 1))])
+        return ConstrainedZonotope(self.center, G, A, b)
+
+    def to_polytope(self):
+        """The same set as a :class:`~ddma.core.Polytope` (exact): the image under
+        :math:`\\xi \\mapsto c + G\\xi` of the factor polytope :math:`\\{\\xi :
+        \\|\\xi\\|_\\infty \\le 1, A\\xi = b\\}` (:meth:`Polytope.affine_image`, whose
+        source and limits apply). At most ``MAX_POLYTOPE_GENERATORS`` generators."""
+        from .polytope import Polytope
+
+        p = self.n_generators
+        if self.is_empty():
+            return Polytope.empty(self.dim)
+        if p > MAX_POLYTOPE_GENERATORS:
+            raise ValueError(
+                f"{p} generators; at most {MAX_POLYTOPE_GENERATORS} are converted to a polytope"
+            )
+        if p == 0:
+            return Polytope.from_vertices(self.center[None, :])
+        Ip = np.eye(p)
+        F = Polytope(np.vstack([Ip, -Ip]), np.ones(2 * p), self.A, self.b)
+        return F.affine_image(self.generators, self.center)
+
+    # ------------------------------------------------------------------ plain data
+    def __eq__(self, other) -> bool:
+        return (
+            isinstance(other, ConstrainedZonotope)
+            and np.array_equal(self.center, other.center)
+            and np.array_equal(self.generators, other.generators)
+            and np.array_equal(self.A, other.A)
+            and np.array_equal(self.b, other.b)
+        )
+
+    __hash__ = None
+
+    def __reduce__(self):
+        return (
+            type(self),
+            (np.array(self.center), np.array(self.generators), np.array(self.A), np.array(self.b)),
+        )
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity: CORA's ``conZonotope(c, G, A, b)``)."""
+        return {
+            "type": "constrained_zonotope",
+            "center": self.center.tolist(),
+            "generators": self.generators.tolist(),
+            "A": self.A.tolist(),
+            "b": self.b.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, d) -> ConstrainedZonotope:
+        """Inverse of :meth:`to_dict`."""
+        c = np.atleast_1d(np.asarray(d["center"], float))
+        G = np.asarray(d.get("generators") or np.zeros((c.size, 0)), float).reshape(c.size, -1)
+        A = d.get("A") or None
+        A = None if A is None else np.asarray(A, float).reshape(-1, G.shape[1])
+        b = d.get("b") or None
+        return cls(c, G, A, b)
+
+    def __repr__(self) -> str:
+        return (
+            f"ConstrainedZonotope(dim={self.dim}, n_generators={self.n_generators}, "
+            f"n_constraints={self.n_constraints})"
+        )
+
+
+def _blkdiag(X, Y) -> np.ndarray:
+    X, Y = np.asarray(X, float), np.asarray(Y, float)
+    out = np.zeros((X.shape[0] + Y.shape[0], X.shape[1] + Y.shape[1]))
+    out[: X.shape[0], : X.shape[1]] = X
+    out[X.shape[0] :, X.shape[1] :] = Y
+    return out
+
+
+def as_constrained_zonotope(S, dim: int | None = None) -> ConstrainedZonotope:
+    """``S`` as a :class:`ConstrainedZonotope` when that is exact: a constrained zonotope,
+    a :class:`~ddma.core.Zonotope`, a bounded :class:`~ddma.core.Box` or a bounded
+    :class:`~ddma.core.Polytope` (other sets raise ``TypeError``)."""
+    from .polytope import Polytope
+
+    if isinstance(S, ConstrainedZonotope):
+        Z = S
+    elif isinstance(S, Zonotope):
+        Z = ConstrainedZonotope.from_zonotope(S)
+    elif isinstance(S, Box):
+        Z = ConstrainedZonotope.from_box(S)
+    elif isinstance(S, Polytope):
+        Z = ConstrainedZonotope.from_polytope(S)
+    else:
+        raise TypeError(f"cannot convert {type(S).__name__} to a constrained zonotope exactly")
+    if dim is not None and Z.dim != dim:
+        raise ValueError(f"dimensions differ ({Z.dim} and {dim})")
+    return Z
