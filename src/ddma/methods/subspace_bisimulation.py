@@ -77,8 +77,8 @@ with :math:`\\ker H \\subseteq \\ker C`, the system on :math:`z = Hx`
 (:math:`K` a basis of :math:`\\ker H`, :math:`H^+` the Moore-Penrose pseudo-inverse) simulates
 :math:`\\Sigma` with the relation :math:`\\{(x, Hx)\\}`: `vanderschaft2004equivalence`,
 eqs. (45)-(49) (there :math:`\\bar C` with :math:`C = \\bar C H`, which is :math:`C H^+`) and
-the text after them (credited there to Pappas, "Bisimilar linear systems", Automatica
-39(12), 2003, with :math:`B = 0`); the graph is a
+the text after them (credited there to `pappas2003bisimilar`, Automatica 39(12), 2003, with
+:math:`B = 0`; not read here); the graph is a
 bisimulation relation iff :math:`\\ker H` is controlled invariant, :math:`A \\ker H
 \\subseteq \\ker H + \\operatorname{im} E` (same place, via Thm. 4.2).
 
