@@ -216,14 +216,34 @@ def test_refuses_discrete_time_feedthrough_and_custom_output():
 
 
 def test_scaling_of_the_equations_does_not_change_the_answer():
+    # every equation multiplied by its own number: same solutions, same answer (review of
+    # PR 200: the stacked scale check used to refuse such pairs)
     dae, ode = _index1_pair()
-    scaled = unconstrained_descriptor_system(
-        np.diag([1e3, 1e-3]) @ dae.M, np.diag([1e3, 1e-3]) @ dae.A,
-        np.diag([1e3, 1e-3]) @ dae.B, dae.C,
-    )  # fmt: skip
-    # the equations scaled by different factors: same solutions; the small entries are
-    # refused or decided the same
-    try:
-        assert bisimilar(scaled, ode)
-    except ValueError as err:
-        assert "far apart" in str(err)
+    for S in (np.diag([1e3, 1e-3]), 1e-8 * np.eye(2)):
+        scaled = unconstrained_descriptor_system(S @ dae.M, S @ dae.A, S @ dae.B, dae.C)
+        assert bisimilar(scaled, ode) and bisimilar(scaled, dae)
+
+
+def test_ill_conditioned_invertible_descriptor_matches_its_ode():
+    # review of PR 200: with cond(M) ~ 1e3 the recursion used to lose the diagonal; the
+    # prepared form (x = W x~, equations scaled to diag(I, 0)) keeps it
+    rng = np.random.default_rng(2)
+    for _ in range(100):
+        M, A = rng.normal(size=(4, 4)), rng.normal(size=(4, 4))
+        B, C = rng.normal(size=(4, 1)), rng.normal(size=(1, 4))
+        s = unconstrained_descriptor_system(M, A, B, C)
+        o = unconstrained_system(np.linalg.solve(M, A), np.linalg.solve(M, B), C)
+        assert bisimilar(s, s) and bisimilar(s, o)
+
+
+def test_ill_conditioned_singular_descriptor_is_bisimilar_to_itself():
+    rng = np.random.default_rng(9)
+    for _ in range(60):
+        U = np.linalg.qr(rng.normal(size=(4, 4)))[0]
+        W = np.linalg.qr(rng.normal(size=(4, 4)))[0]
+        M = U @ np.diag([1.0, 10 ** rng.uniform(-3.5, 0), 10 ** rng.uniform(-3.5, 0), 0.0]) @ W
+        A, B, C = rng.normal(size=(4, 4)), M @ rng.normal(size=(4, 1)), rng.normal(size=(1, 4))
+        s = unconstrained_descriptor_system(M, A, B, C)
+        R = maximal_bisimulation(s, s)
+        V = s.consistent_basis()
+        assert R is not None and R.includes(SubspaceRelation(np.vstack([V, V]), 4, 4))

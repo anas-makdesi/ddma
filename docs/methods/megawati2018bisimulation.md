@@ -3,7 +3,7 @@
 **Source:** `megawati2018bisimulation` (Megawati and van der Schaft, "Bisimulation
 equivalence of differential-algebraic systems", International Journal of Control 91(1),
 2018, pp. 45-56; arXiv 1512.04689v3, read in full on 2026-12-21; the journal version was not
-available to compare). Eq. (2), Defs. 1-4, Thm. 2, Algorithms 1-2, Props. 3, 5-7, Cors. 2-4,
+available to compare). Eq. (2), Defs. 1-4, Thm. 2, Algorithms 1-2, Props. 3-7, Cors. 2-4,
 Thms. 4-5, Example 1, Sec. 3.2 and Sec. 5. Theory register:
 [R-0087](../theory/R-0087.md) (and [R-0086](../theory/R-0086.md) for ordinary systems).
 **Code:** {mod}`ddma.methods.subspace_bisimulation`, the same functions as for ordinary
@@ -101,20 +101,24 @@ system of eq. (63),
 
 $$M H^+ \dot z = A H^+ z + B u + [E,\ MK,\ AK]\, \bar w, \qquad y = C H^+ z,$$
 
-with the relation $\{(x, Hx) : x \in \mathcal{V}^*\}$. **Correction:** Sec. 5 states that the
-whole graph $\{(x, Hx)\}$ is a simulation relation. By Def. 4 a simulation relation must
-project into $\mathcal{V}^*$, and the whole graph fails condition (b) as soon as
-$\mathcal{V}^* \ne \mathbb{R}^n$ (example: $\dot x_1 = -x_1 + u$, $0 = x_2 - x_1$, $y = x_1 +
-x_2$, $H = (1\ 1)$). The graph restricted to $\mathcal{V}^*$ is a simulation relation and
-relates every consistent state [elementary, R-0087 step 2]. For an ordinary system
+with the relation $\{(x, Hx) : x \in \mathcal{V}^*\}$. **Restriction added:** Sec. 5 states that the
+whole graph $\{(x, Hx)\}$ is a simulation relation. It does map solutions to solutions, but
+Def. 4 asks a simulation relation to project into $\mathcal{V}^*$, and when $\mathcal{V}^*
+\ne \mathbb{R}^n$ the whole graph does not, and fails condition (59b) (example: $\dot x_1 =
+-x_1 + u$, $0 = x_2 - x_1$, $y = x_1 + x_2$, $H = (1\ 1)$). The graph restricted to
+$\mathcal{V}^*$ is a simulation relation in the sense of Def. 4 and relates every consistent
+state [elementary, R-0087 step 2]. For an ordinary system
 ({class}`~ddma.core.LinearSystem`) the function keeps the explicit form of M5.10.
 
 ## Guarantee
 
 `LinearRelationHolds`, as for M5.10, citing Thm. 2 (eq. (30)) or Prop. 5 (eq. (59)) and
 naming R-0086 and R-0087. Status **published**, with the elementary steps of R-0087.
-Assumptions: unconstrained inputs and disturbances; floating-point rank decisions on
-matrices scaled to norm 1 (each of $A_\times$, $M_\times$, $B_\times$, $C_\times$ by its own
+Assumptions: unconstrained inputs and disturbances; before the rank decisions each
+descriptor system is brought to $\operatorname{diag}(I, 0)$ form by its singular value
+decomposition (equations multiplied on the left, orthogonal change of state; the relations
+are mapped back), because otherwise the recursion loses accuracy by about the condition
+number of $M_i$ per round; floating-point rank decisions on matrices scaled to norm 1 (each of $A_\times$, $M_\times$, $B_\times$, $C_\times$ by its own
 norm; the conditions do not change), with nonzero entries below $10^{-7}$ of the norm
 refused.
 

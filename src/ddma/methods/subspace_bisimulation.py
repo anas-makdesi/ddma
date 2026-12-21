@@ -437,12 +437,48 @@ def _guarantee(
 # ----------------------------------------------------------------------------- algebra
 
 
+def _prepare(m: _Matrices, rtol: float):
+    """The equations of a descriptor system in a form better suited to floating point, with
+    the same solutions up to an orthogonal change of state coordinates; returns the new
+    matrices and the orthogonal :math:`T` with :math:`x = T \\tilde x`.
+
+    With the singular value decomposition :math:`M = U \\Sigma W^\\top` (rank :math:`r`), the
+    equations are multiplied on the left by :math:`\\operatorname{diag}(\\Sigma_r^{-1}, I)
+    U^\\top` and the state is written :math:`x = W \\tilde x`, so the new descriptor matrix is
+    :math:`\\operatorname{diag}(I_r, 0)` (the form (8) of the source; for an invertible
+    :math:`M` the explicit form); the algebraic rows of :math:`[\\tilde A, \\tilde B, \\tilde E]`
+    are divided by their norms. Left multiplication of a system's equations by an invertible
+    matrix keeps conditions (30a)-(30d), and an invertible change of state coordinates maps
+    relations to relations [elementary, R-0087 step 1]. Without this, the subspace recursion
+    loses accuracy by about the condition number of :math:`M` per round. Ordinary systems are
+    returned unchanged (:math:`T = I`)."""
+    q, n = m.M.shape
+    if not m.descriptor:
+        return m, np.eye(n)
+    U, sv, Wt = np.linalg.svd(m.M, full_matrices=True)
+    top = sv[0] if sv.size else 0.0
+    r = int(np.sum(sv > 1e3 * rtol * top)) if top > 0 else 0
+    L = U.T.copy()
+    L[:r] /= sv[:r, None]
+    W = Wt.T
+    A, B, E = L @ m.A @ W, L @ m.B, L @ m.E
+    Mn = np.zeros((q, n))
+    Mn[:r, :r] = np.eye(r)
+    rest = np.hstack([A[r:], B[r:], E[r:]])
+    nrm = np.linalg.norm(rest, axis=1)
+    nrm[nrm == 0] = 1.0
+    A[r:], B[r:], E[r:] = A[r:] / nrm[:, None], B[r:] / nrm[:, None], E[r:] / nrm[:, None]
+    A, B, E, C = (_clean(Y) for Y in (A, B, E, m.C @ W))
+    return _Matrices(Mn, A, B, E, C, m.name, True), W
+
+
 class _Pair:
     """The stacked matrices of the pair :math:`(\\Sigma_1, \\Sigma_2)`, ordinary
     (:math:`M_i = I`) or descriptor systems, with their consistent subspaces."""
 
     def __init__(self, s1, s2, rtol: float):
         m1, m2 = _matrices(s1, "system 1"), _matrices(s2, "system 2")
+        (m1, T1), (m2, T2) = _prepare(m1, rtol), _prepare(m2, rtol)
         if m1.B.shape[1] != m2.B.shape[1]:
             raise ValueError(
                 f"the systems need the same input dimension, got {m1.B.shape[1]} and "
@@ -466,6 +502,9 @@ class _Pair:
 
         # each condition keeps its meaning when A_x, M_x, B_x, C_x are multiplied by a
         # nonzero number and E_i by any nonzero number, so each is scaled to norm 1 first
+        # orthogonal change of state coordinates of the prepared form (identity for
+        # ordinary systems): x = T x~; relations are computed in x~ and mapped back
+        self.T = diag(T1, T2)
         self.A = _unit(diag(m1.A, m2.A))
         self.M = _unit(diag(m1.M, m2.M))
         self.B = _unit(np.vstack([m1.B, m2.B]))
@@ -502,6 +541,14 @@ class _Pair:
             self.E1 = np.vstack([G1, np.zeros((n2, G1.shape[1]))])  # G_1^x x 0
             self.E2 = np.vstack([np.zeros((n1, G2.shape[1])), G2])  # 0 x G_2^x
 
+    def internal(self, V) -> np.ndarray:
+        """A basis in the original coordinates mapped to the prepared ones."""
+        return self.T.T @ V
+
+    def external(self, V) -> np.ndarray:
+        """A basis in the prepared coordinates mapped back to the original ones."""
+        return self.T @ V
+
     def _preimage(self, M, E, V) -> np.ndarray:
         """Orthonormal basis of :math:`M^{-1}(\\operatorname{im} E) \\cap \\operatorname{im} V`."""
         if V.shape[1] == 0:
@@ -524,7 +571,10 @@ class _Pair:
                 return V
             S = self._image_space(V)  # M_x R^j + E
             M = np.vstack([self.C @ V, _residual(S, self.A @ V)])
-            P = _null(M, tol)
+            # the same threshold as the membership checks (1e3 rtol): round-off in the
+            # residual grows with the conditioning of M_x V, and a direction kept here is
+            # checked again by (b) and (d) through the final checks of the callers
+            P = _null(M, 1e3 * tol)
             if P.shape[1] == V.shape[1]:
                 return V
             V = _orth(V @ P, tol) if P.shape[1] else np.zeros((n, 0))
@@ -596,8 +646,11 @@ def check_relation(
     van der Schaft 2004, Thm. 2.10). Descriptor systems
     (:class:`ddma.core.LinearDescriptorSystem`, or one of each): conditions (30a)-(30d) of
     their Thm. 2, with the consistent subspaces :math:`\\mathcal{V}_i^*` in (a). One-sided (a)
-    from their Prop. 5 (eq. (59)). When a consistent subspace is empty no relation exists
-    and the result says ``consistent=False``.
+    from their Prop. 5 (eq. (59)). Thm. 2 and Prop. 5 assume :math:`\\pi_i(\\mathcal{R})
+    \\subseteq \\mathcal{V}_i^*`; this is not checked separately because (b) and (c) imply it
+    (the source, after eq. (31); R-0087 step 1), so the four conditions are a complete test.
+    When a consistent subspace is empty no relation exists and the result says
+    ``consistent=False``.
     """
     pair = _Pair(system1, system2, rtol)
     R = relation
@@ -607,7 +660,7 @@ def check_relation(
         raise ValueError(
             f"the relation lives in R^{R.n1} x R^{R.n2}, not R^{pair.n1} x R^{pair.n2}"
         )
-    V = R.basis
+    V = pair.internal(R.basis)
     return RelationCheck(
         pair.cond_a(V, one_sided), pair.cond_b(V), pair.cond_c(V), pair.cond_d(V), one_sided,
         pair.consistent,
@@ -621,7 +674,7 @@ def _maximal_with_pair(system1, system2, one_sided: bool, rtol: float):
     V = pair.largest_bd()
     if not pair.cond_a(V, one_sided) or not pair.cond_c(V):
         return None, pair
-    return SubspaceRelation(V, pair.n1, pair.n2, rtol), pair
+    return SubspaceRelation(pair.external(V), pair.n1, pair.n2, rtol), pair
 
 
 def _maximal(system1, system2, one_sided: bool, rtol: float):
@@ -718,8 +771,8 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     with :math:`K` a basis of :math:`\\ker H`; ``H`` must be surjective (full row rank) with
     :math:`\\ker H \\subseteq \\ker C`. The disturbance matrix returned is an orthonormal basis
     of :math:`\\operatorname{im}[HE, HAK]` (same image, so the same system up to a change of
-    disturbance coordinates). The graph :math:`\\{(x, Hx)\\}` is a simulation relation of the
-    system by the abstraction: `megawati2018bisimulation`, Sec. 5 (descriptor form);
+    disturbance coordinates). For an ordinary system the graph :math:`\\{(x, Hx)\\}` is a
+    simulation relation of the system by the abstraction: `megawati2018bisimulation`, Sec. 5 (descriptor form);
     explicit form [elementary, R-0086 step 2]. The relation is checked with
     :func:`check_relation` before it is returned.
 
@@ -731,9 +784,10 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
         M H^+ \\dot z = A H^+ z + B u + [E,\\; M K,\\; A K]\\, \\bar w, \\qquad y = C H^+ z,
 
     and the relation returned is :math:`\\{(x, Hx) : x \\in \\mathcal{V}^*\\}`, the graph
-    restricted to the consistent subspace. The source states the whole graph; that is a
-    simulation relation in the sense of Def. 4 only when it projects into
-    :math:`\\mathcal{V}^*`, so ddma restricts it [elementary, R-0087 step 2]. Raises
+    restricted to the consistent subspace. The source states the whole graph; it maps
+    solutions to solutions, but it is a simulation relation in the sense of Def. 4 (which
+    asks :math:`\\pi_1 \\subseteq \\mathcal{V}^*`) only when :math:`\\mathcal{V}^* =
+    \\mathbb{R}^n`, so ddma restricts it [elementary, R-0087 step 2]. Raises
     ``ValueError`` when :math:`\\mathcal{V}^*` is empty.
     """
     m = _matrices(system, "system")
