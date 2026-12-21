@@ -597,12 +597,15 @@ Bisimulation of continuous-time linear systems (``ddma.methods.subspace_bisimula
 Bisimulation and simulation relations between continuous-time linear systems with
 disturbances, given as linear subspaces: check, largest relation, bisimilarity, abstraction
 on :math:`z = Hx` (van der Schaft 2004 as restated in Megawati and van der Schaft 2018;
-R-0086); see :doc:`../methods/vanderschaft2004equivalence`.
+R-0086); see :doc:`../methods/vanderschaft2004equivalence`. The same functions take
+descriptor (DAE) systems, :class:`ddma.core.LinearDescriptorSystem` (Megawati and van der
+Schaft 2018; R-0087); see :doc:`../methods/megawati2018bisimulation`.
 
 .. automodule:: ddma.methods.subspace_bisimulation
    :no-members:
 
 .. autofunction:: ddma.methods.subspace_bisimulation.unconstrained_system
+.. autofunction:: ddma.methods.subspace_bisimulation.unconstrained_descriptor_system
 .. autoclass:: ddma.methods.subspace_bisimulation.SubspaceRelation
    :members: from_spanning, graph, dim, left_dim, right_dim, total_left, total_right, contains, includes, inverse, to_dict
 .. autoclass:: ddma.methods.subspace_bisimulation.RelationCheck

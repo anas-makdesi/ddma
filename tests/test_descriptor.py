@@ -312,6 +312,7 @@ def test_megawati_example_1(repro):
     assert out["consistent_empty"] == [True, True]
     assert out["regular"] == [True, True]
     assert np.allclose(out["transfer"], -1.0)
+    assert out["bisimulation"] is None  # Thm. 2 / Algorithm 1 (M5.11)
 
 
 def test_input_set_with_smaller_hull_can_keep_states_outside_v_star():

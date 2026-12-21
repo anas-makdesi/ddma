@@ -1,5 +1,6 @@
-"""Bisimulation and simulation relations between continuous-time linear systems, given as
-linear subspaces (van der Schaft 2004).
+"""Bisimulation and simulation relations between continuous-time linear systems, ordinary
+(van der Schaft 2004) or descriptor / differential-algebraic (Megawati and van der Schaft
+2018), given as linear subspaces.
 
 Sources: `megawati2018bisimulation` (IJC 91(1), 2018; arXiv 1512.04689v3, read in full on
 2026-12-21), specialised by ddma to the descriptor matrices equal to the identity. Only one
@@ -10,7 +11,7 @@ Prop. 5.4. Defs. 1-2 and 4, Algorithms 1-2, Props. 3-7, Cor. 2, Thm. 5 and Sec. 
 here with the descriptor matrices equal to the identity.
 The 2004 paper itself has not been read yet (its open copies are on hosts the network policy
 blocks); its own examples are listed under "Not yet reproduced" in ``docs/REPRODUCTION.md``.
-Theory register: R-0086.
+Theory register: R-0086 (ordinary systems), R-0087 (descriptor systems).
 
 **Systems** (ddma's notation; the sources write :math:`G_i d_i` for :math:`E_i w_i`):
 
@@ -78,6 +79,30 @@ gives a corresponding abstraction in descriptor form (:math:`H^+ \\dot z = A H^+
 [E, K, AK] d`); the explicit form and its check against Prop. 5 are [elementary, R-0086
 step 2].
 
+**Descriptor (DAE) systems** (`megawati2018bisimulation` in full; roadmap M5.11). The same
+functions accept :class:`ddma.core.LinearDescriptorSystem` records in continuous time,
+:math:`M_i \\dot x_i = A_i x_i + B_i u + E_i w_i`, :math:`y_i = C_i x_i` (:math:`M_i`, :math:`A_i`
+of size :math:`q_i \\times n_i`; the source writes :math:`E_i \\dot x_i = \\dots + G_i d_i`),
+alone or paired with an ordinary system. With :math:`\\mathcal{V}_i^*` the consistent
+subspaces (:func:`ddma.core.consistent_subspace`, eq. (2)), :math:`\\mathcal{G}_i =
+M_i^{-1}(\\operatorname{im} E_i) \\cap \\mathcal{V}_i^*` and :math:`M_\\times =
+\\operatorname{diag}(M_1, M_2)`, Thm. 2 (eq. (30)) replaces (a)-(c) by
+
+- (a) :math:`\\mathcal{R} + (\\mathcal{G}_1 \\times 0) = \\mathcal{R} + (0 \\times
+  \\mathcal{G}_2)`;
+- (b) :math:`A_\\times \\mathcal{R} \\subseteq M_\\times \\mathcal{R} + \\mathcal{E}`;
+- (c) :math:`\\operatorname{im} B_\\times \\subseteq M_\\times \\mathcal{R} + \\mathcal{E}`,
+
+with :math:`\\mathcal{E} = \\operatorname{im} E_1 \\times \\operatorname{im} E_2` in the
+space of the :math:`q_1 + q_2` equations; the recursion becomes :math:`A_\\times z \\in
+M_\\times \\mathcal{R}^j + \\mathcal{E}` (Algorithm 1). No relation exists when a consistent
+subspace is empty (Def. 1 asks :math:`\\pi_i(\\mathcal{R}) \\subseteq \\mathcal{V}_i^*`;
+Example 1). Bisimilar and "simulated by" compare the projections with
+:math:`\\mathcal{V}_i^*` (Def. 2, Def. 4). The abstraction on :math:`z = Hx` is the source's
+descriptor form (eq. (63)) with the graph restricted to :math:`\\mathcal{V}^*` [elementary,
+R-0087 step 2: the unrestricted graph, as Sec. 5 states it, fails (b) when
+:math:`\\mathcal{V}^* \\ne \\mathbb{R}^n`].
+
 Rank decisions are made in floating point on matrices scaled to norm 1 (singular values
 below ``rtol`` count as zero in the recursion, residual norms below ``1e3 * rtol`` in the
 membership checks), not in exact arithmetic. Systems whose stacked matrices have nonzero
@@ -92,7 +117,15 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core import Citation, Guarantee
-from ..core.descriptor import _null, _orth, _residual, _unit
+from ..core.descriptor import (
+    LinearDescriptorSystem,
+    _LinearOutput,
+    _null,
+    _orth,
+    _residual,
+    _unit,
+    consistent_subspace,
+)
 from ..core.guarantees import Assumption
 from ..core.statespace import LinearSystem
 from ..core.systems import identity_output
@@ -103,6 +136,7 @@ __all__ = [
     "RelationCheck",
     "LinearRelationHolds",
     "unconstrained_system",
+    "unconstrained_descriptor_system",
     "check_relation",
     "maximal_bisimulation",
     "maximal_simulation",
@@ -148,20 +182,67 @@ def unconstrained_system(A, B, C, E=None, *, name: str = "") -> LinearSystem:
     )  # fmt: skip
 
 
+def unconstrained_descriptor_system(
+    M, A, B, C, E=None, *, name: str = ""
+) -> LinearDescriptorSystem:
+    """The continuous-time :class:`ddma.core.LinearDescriptorSystem`
+    :math:`M \\dot x = A x + B u + E w`, :math:`y = C x`, with :math:`u` and :math:`w` free
+    (unbounded boxes): the setting of Megawati and van der Schaft 2018, eq. (1) (there
+    :math:`E \\dot x = A x + B u + G d`). ``M`` and ``A`` are :math:`q \\times n_x`; ``B``
+    may have zero columns (no input), ``E`` defaults to no disturbance.
+    """
+    from ..core import Box
+
+    A = np.atleast_2d(np.asarray(A, float))
+    q, n = A.shape
+    M = np.asarray(M, float).reshape(q, n)
+    B = np.asarray(B, float).reshape(q, -1)
+    C = np.asarray(C, float).reshape(-1, n)
+    E = np.zeros((q, 0)) if E is None else np.asarray(E, float).reshape(q, -1)
+
+    def free(k):
+        return Box(np.full(k, -np.inf), np.full(k, np.inf))
+
+    return LinearDescriptorSystem(
+        M=M, A=A, B=B, E=E, C=C, time=ContinuousTime(), state_space=free(n),
+        input_space=free(B.shape[1]),
+        disturbance=free(E.shape[1]) if E.shape[1] else None, name=name,
+    )  # fmt: skip
+
+
 @dataclass(frozen=True)
 class _Matrices:
+    M: np.ndarray  # descriptor matrix (the identity for an ordinary system)
     A: np.ndarray
     B: np.ndarray
     E: np.ndarray
     C: np.ndarray
     name: str
+    descriptor: bool = False
 
 
 def _matrices(system, which: str) -> _Matrices:
-    """The matrices of a continuous-time linear system with output :math:`y = Cx` and no
-    constant term; refuses anything else (the characterization does not cover it)."""
+    """The matrices of a continuous-time linear system (ordinary or descriptor) with output
+    :math:`y = Cx` and no constant term; refuses anything else (the characterization does not
+    cover it)."""
+    if isinstance(system, LinearDescriptorSystem):
+        if not isinstance(system.time, ContinuousTime):
+            raise ValueError(
+                f"{which}: the characterization of Megawati and van der Schaft 2018 is for "
+                "continuous time; the system is in discrete time"
+            )
+        if np.any(system.D):
+            raise ValueError(f"{which}: the output must be y = C x (D = 0)")
+        if system.output_map is not None and not isinstance(system.output_map, _LinearOutput):
+            raise ValueError(f"{which}: a custom output map is not covered; give y = C x")
+        return _Matrices(
+            system.M, system.A, system.B, system.E, system.C, system.name or which, True
+        )
     if not isinstance(system, LinearSystem):
-        raise TypeError(f"{which}: a ddma.core.LinearSystem is needed, got {type(system)!r}")
+        raise TypeError(
+            f"{which}: a ddma.core.LinearSystem or LinearDescriptorSystem is needed, got "
+            f"{type(system)!r}"
+        )
     if not isinstance(system.time, ContinuousTime):
         raise ValueError(
             f"{which}: the characterization of van der Schaft 2004 is for continuous time; "
@@ -176,7 +257,8 @@ def _matrices(system, which: str) -> _Matrices:
         or (system.output_map in (None, identity_output) and _is_identity_output(system))
     ):
         raise ValueError(f"{which}: a custom output map is not covered; give y = C x")
-    return _Matrices(system.A, system.B, system.E, system.C, system.name or which)
+    n = system.A.shape[0]
+    return _Matrices(np.eye(n), system.A, system.B, system.E, system.C, system.name or which)
 
 
 def _is_identity_output(system) -> bool:
@@ -315,8 +397,16 @@ class LinearRelationHolds:
         }  # fmt: skip
 
 
-def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=(), systems=()) -> Guarantee:
-    if one_sided:
+def _guarantee(
+    relation: SubspaceRelation, one_sided: bool, extra=(), systems=(), descriptor=False
+) -> Guarantee:
+    if descriptor:
+        cites = (
+            Citation(MEGAWATI, "Def. 4, Prop. 5 (eq. (59)), Algorithm 2")
+            if one_sided
+            else Citation(MEGAWATI, "Def. 1, Thm. 2 (eq. (30)), Algorithm 1, Prop. 3"),
+        )
+    elif one_sided:
         cites = (Citation(MEGAWATI, "Def. 4, Prop. 5, Algorithm 2, specialised by ddma to E = I"),)
     else:
         cites = (
@@ -339,7 +429,7 @@ def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=(), systems=()
             ),
         ),
         sources=(*cites, *extra),
-        results=("R-0086",),
+        results=("R-0086", "R-0087") if descriptor else ("R-0086",),
         note="simulation relation" if one_sided else "bisimulation relation",
     )
 
@@ -347,11 +437,48 @@ def _guarantee(relation: SubspaceRelation, one_sided: bool, extra=(), systems=()
 # ----------------------------------------------------------------------------- algebra
 
 
+def _prepare(m: _Matrices, rtol: float):
+    """The equations of a descriptor system in a form better suited to floating point, with
+    the same solutions up to an orthogonal change of state coordinates; returns the new
+    matrices and the orthogonal :math:`T` with :math:`x = T \\tilde x`.
+
+    With the singular value decomposition :math:`M = U \\Sigma W^\\top` (rank :math:`r`), the
+    equations are multiplied on the left by :math:`\\operatorname{diag}(\\Sigma_r^{-1}, I)
+    U^\\top` and the state is written :math:`x = W \\tilde x`, so the new descriptor matrix is
+    :math:`\\operatorname{diag}(I_r, 0)` (the form (8) of the source; for an invertible
+    :math:`M` the explicit form); the algebraic rows of :math:`[\\tilde A, \\tilde B, \\tilde E]`
+    are divided by their norms. Left multiplication of a system's equations by an invertible
+    matrix keeps conditions (30a)-(30d), and an invertible change of state coordinates maps
+    relations to relations [elementary, R-0087 step 1]. Without this, the subspace recursion
+    loses accuracy by about the condition number of :math:`M` per round. Ordinary systems are
+    returned unchanged (:math:`T = I`)."""
+    q, n = m.M.shape
+    if not m.descriptor:
+        return m, np.eye(n)
+    U, sv, Wt = np.linalg.svd(m.M, full_matrices=True)
+    top = sv[0] if sv.size else 0.0
+    r = int(np.sum(sv > 1e3 * rtol * top)) if top > 0 else 0
+    L = U.T.copy()
+    L[:r] /= sv[:r, None]
+    W = Wt.T
+    A, B, E = L @ m.A @ W, L @ m.B, L @ m.E
+    Mn = np.zeros((q, n))
+    Mn[:r, :r] = np.eye(r)
+    rest = np.hstack([A[r:], B[r:], E[r:]])
+    nrm = np.linalg.norm(rest, axis=1)
+    nrm[nrm == 0] = 1.0
+    A[r:], B[r:], E[r:] = A[r:] / nrm[:, None], B[r:] / nrm[:, None], E[r:] / nrm[:, None]
+    A, B, E, C = (_clean(Y) for Y in (A, B, E, m.C @ W))
+    return _Matrices(Mn, A, B, E, C, m.name, True), W
+
+
 class _Pair:
-    """The stacked matrices of the pair :math:`(\\Sigma_1, \\Sigma_2)`."""
+    """The stacked matrices of the pair :math:`(\\Sigma_1, \\Sigma_2)`, ordinary
+    (:math:`M_i = I`) or descriptor systems, with their consistent subspaces."""
 
     def __init__(self, s1, s2, rtol: float):
         m1, m2 = _matrices(s1, "system 1"), _matrices(s2, "system 2")
+        (m1, T1), (m2, T2) = _prepare(m1, rtol), _prepare(m2, rtol)
         if m1.B.shape[1] != m2.B.shape[1]:
             raise ValueError(
                 f"the systems need the same input dimension, got {m1.B.shape[1]} and "
@@ -362,15 +489,27 @@ class _Pair:
                 f"the systems need the same output dimension, got {m1.C.shape[0]} and "
                 f"{m2.C.shape[0]}"
             )
-        self.n1, self.n2 = m1.A.shape[0], m2.A.shape[0]
+        self.n1, self.n2 = m1.A.shape[1], m2.A.shape[1]
         n1, n2 = self.n1, self.n2
+        self.descriptor = m1.descriptor or m2.descriptor
         self.rtol = rtol
-        # each condition keeps its meaning when A_x, B_x, C_x are multiplied by a nonzero
-        # number and E_i by any nonzero number, so each is scaled to norm 1 first
-        self.A = _unit(np.block([[m1.A, np.zeros((n1, n2))], [np.zeros((n2, n1)), m2.A]]))
+
+        def diag(X1, X2):
+            return np.block(
+                [[X1, np.zeros((X1.shape[0], X2.shape[1]))],
+                 [np.zeros((X2.shape[0], X1.shape[1])), X2]]
+            )  # fmt: skip
+
+        # each condition keeps its meaning when A_x, M_x, B_x, C_x are multiplied by a
+        # nonzero number and E_i by any nonzero number, so each is scaled to norm 1 first
+        # orthogonal change of state coordinates of the prepared form (identity for
+        # ordinary systems): x = T x~; relations are computed in x~ and mapped back
+        self.T = diag(T1, T2)
+        self.A = _unit(diag(m1.A, m2.A))
+        self.M = _unit(diag(m1.M, m2.M))
         self.B = _unit(np.vstack([m1.B, m2.B]))
         self.C = _unit(np.hstack([m1.C, -m2.C]))
-        for name, X in (("A", self.A), ("B", self.B), ("C", self.C)):
+        for name, X in (("A", self.A), ("M", self.M), ("B", self.B), ("C", self.C)):
             small = X[(X != 0) & (np.abs(X) < 1e3 * rtol)]
             if small.size:
                 raise ValueError(
@@ -381,9 +520,47 @@ class _Pair:
                 )
         E1 = _orth(_unit(m1.E), rtol)
         E2 = _orth(_unit(m2.E), rtol)
-        self.E1 = np.vstack([E1, np.zeros((n2, E1.shape[1]))])  # im E_1 x 0
-        self.E2 = np.vstack([np.zeros((n1, E2.shape[1])), E2])  # 0 x im E_2
-        self.Ebar = np.hstack([self.E1, self.E2])  # im E_1 x im E_2
+        # im E_1 x im E_2 in the space of the q_1 + q_2 equations
+        self.Ebar = diag(E1, E2)
+        # consistent subspaces V_i* (Megawati and van der Schaft 2018, eq. (2)); the
+        # identity for an ordinary system
+        if m1.descriptor:
+            V1 = consistent_subspace(m1.M, m1.A, m1.B, m1.E, rtol=rtol)
+        else:
+            V1 = np.eye(n1)
+        if m2.descriptor:
+            V2 = consistent_subspace(m2.M, m2.A, m2.B, m2.E, rtol=rtol)
+        else:
+            V2 = np.eye(n2)
+        self.V1, self.V2 = V1, V2
+        self.consistent = V1 is not None and V2 is not None
+        if self.consistent:
+            # G_i^x = M_i^{-1}(im E_i) cap V_i* (eq. (38)); im E_i itself when M_i = I
+            G1 = self._preimage(_unit(m1.M), E1, V1) if m1.descriptor else E1
+            G2 = self._preimage(_unit(m2.M), E2, V2) if m2.descriptor else E2
+            self.E1 = np.vstack([G1, np.zeros((n2, G1.shape[1]))])  # G_1^x x 0
+            self.E2 = np.vstack([np.zeros((n1, G2.shape[1])), G2])  # 0 x G_2^x
+
+    def internal(self, V) -> np.ndarray:
+        """A basis in the original coordinates mapped to the prepared ones."""
+        return self.T.T @ V
+
+    def external(self, V) -> np.ndarray:
+        """A basis in the prepared coordinates mapped back to the original ones."""
+        return self.T @ V
+
+    def _preimage(self, M, E, V) -> np.ndarray:
+        """Orthonormal basis of :math:`M^{-1}(\\operatorname{im} E) \\cap \\operatorname{im} V`."""
+        if V.shape[1] == 0:
+            return V
+        S = _orth(E, self.rtol) if E.size else np.zeros((M.shape[0], 0))
+        P = _null(_residual(S, M @ V), self.rtol)
+        return _orth(V @ P, self.rtol) if P.shape[1] else np.zeros((V.shape[0], 0))
+
+    def _image_space(self, V) -> np.ndarray:
+        """Orthonormal basis of :math:`M_\\times \\mathcal{R} + \\operatorname{im}
+        \\operatorname{diag}(E_1, E_2)` for :math:`\\mathcal{R} = \\operatorname{im} V`."""
+        return _orth(np.hstack([self.M @ V, self.Ebar]), self.rtol)
 
     def largest_bd(self) -> np.ndarray:
         """Orthonormal basis of the largest subspace with (b) and (d)."""
@@ -392,9 +569,12 @@ class _Pair:
         for _ in range(n + 2):
             if V.shape[1] == 0:
                 return V
-            S = _orth(np.hstack([V, self.Ebar]), tol)  # R^j + E
+            S = self._image_space(V)  # M_x R^j + E
             M = np.vstack([self.C @ V, _residual(S, self.A @ V)])
-            P = _null(M, tol)
+            # the same threshold as the membership checks (1e3 rtol): round-off in the
+            # residual grows with the conditioning of M_x V, and a direction kept here is
+            # checked again by (b) and (d) through the final checks of the callers
+            P = _null(M, 1e3 * tol)
             if P.shape[1] == V.shape[1]:
                 return V
             V = _orth(V @ P, tol) if P.shape[1] else np.zeros((n, 0))
@@ -402,10 +582,13 @@ class _Pair:
 
     # the four conditions on a basis V of R
     def _within(self, V, X) -> bool:
-        S = _orth(np.hstack([V, self.Ebar]), self.rtol)
+        S = self._image_space(V)
         return bool(X.shape[1] == 0 or np.linalg.norm(_residual(S, X), 2) <= 1e3 * self.rtol)
 
     def cond_a(self, V, one_sided: bool) -> bool:
+        if not self.consistent:
+            return False
+
         def inside(X, W):  # im X within R + im W
             if X.shape[1] == 0:
                 return True
@@ -436,15 +619,20 @@ class RelationCheck:
     c: bool
     d: bool
     one_sided: bool = False
+    #: False when a system's consistent subspace is empty (then no relation exists and
+    #: ``a`` is False: its subspaces are not defined)
+    consistent: bool = True
 
     @property
     def holds(self) -> bool:
-        """True when all four conditions hold."""
-        return self.a and self.b and self.c and self.d
+        """True when all four conditions hold (and both consistent subspaces are nonempty)."""
+        return self.consistent and self.a and self.b and self.c and self.d
 
     def failed(self) -> tuple:
-        """The names of the conditions that fail."""
-        return tuple(k for k in "abcd" if not getattr(self, k))
+        """The names of the conditions that fail (``"consistent"`` first when a consistent
+        subspace is empty)."""
+        head = () if self.consistent else ("consistent",)
+        return head + tuple(k for k in "abcd" if not getattr(self, k))
 
 
 def check_relation(
@@ -454,8 +642,15 @@ def check_relation(
     span it) is a bisimulation relation between ``system1`` and ``system2``, or with
     ``one_sided=True`` a simulation relation of ``system1`` by ``system2``.
 
-    Conditions (a)-(d) of eq. (37) of `megawati2018bisimulation` (Remark 5: van der Schaft
-    2004, Thm. 2.10); one-sided (a) from their Prop. 5.
+    Ordinary systems: conditions (a)-(d) of eq. (37) of `megawati2018bisimulation` (Remark 5:
+    van der Schaft 2004, Thm. 2.10). Descriptor systems
+    (:class:`ddma.core.LinearDescriptorSystem`, or one of each): conditions (30a)-(30d) of
+    their Thm. 2, with the consistent subspaces :math:`\\mathcal{V}_i^*` in (a). One-sided (a)
+    from their Prop. 5 (eq. (59)). Thm. 2 and Prop. 5 assume :math:`\\pi_i(\\mathcal{R})
+    \\subseteq \\mathcal{V}_i^*`; this is not checked separately because (b) and (c) imply it
+    (the source, after eq. (31); R-0087 step 1), so the four conditions are a complete test.
+    When a consistent subspace is empty no relation exists and the result says
+    ``consistent=False``.
     """
     pair = _Pair(system1, system2, rtol)
     R = relation
@@ -465,56 +660,67 @@ def check_relation(
         raise ValueError(
             f"the relation lives in R^{R.n1} x R^{R.n2}, not R^{pair.n1} x R^{pair.n2}"
         )
-    V = R.basis
+    V = pair.internal(R.basis)
     return RelationCheck(
-        pair.cond_a(V, one_sided), pair.cond_b(V), pair.cond_c(V), pair.cond_d(V), one_sided
-    )
+        pair.cond_a(V, one_sided), pair.cond_b(V), pair.cond_c(V), pair.cond_d(V), one_sided,
+        pair.consistent,
+    )  # fmt: skip
+
+
+def _maximal_with_pair(system1, system2, one_sided: bool, rtol: float):
+    pair = _Pair(system1, system2, rtol)
+    if not pair.consistent:  # Def. 1 needs pi_i(R) in V_i*, impossible when V_i* is empty
+        return None, pair
+    V = pair.largest_bd()
+    if not pair.cond_a(V, one_sided) or not pair.cond_c(V):
+        return None, pair
+    return SubspaceRelation(pair.external(V), pair.n1, pair.n2, rtol), pair
 
 
 def _maximal(system1, system2, one_sided: bool, rtol: float):
-    pair = _Pair(system1, system2, rtol)
-    V = pair.largest_bd()
-    if not pair.cond_a(V, one_sided) or not pair.cond_c(V):
-        return None
-    return SubspaceRelation(V, pair.n1, pair.n2, rtol)
+    return _maximal_with_pair(system1, system2, one_sided, rtol)[0]
 
 
 def maximal_bisimulation(system1, system2, *, rtol: float = RTOL):
     """The largest bisimulation relation between two continuous-time linear systems
-    :math:`\\dot x_i = A_i x_i + B_i u + E_i w_i`, :math:`y_i = C_i x_i`, or ``None`` when
-    there is none.
+    :math:`\\dot x_i = A_i x_i + B_i u + E_i w_i`, :math:`y_i = C_i x_i`, or between two
+    descriptor systems :math:`M_i \\dot x_i = A_i x_i + B_i u + E_i w_i` (or one of each), or
+    ``None`` when there is none (always ``None`` when a consistent subspace is empty).
 
-    `megawati2018bisimulation`, Algorithm 1 and Prop. 3 with the descriptor matrices equal to
-    the identity (its proof is said to be analogous to van der Schaft 2004, Thm. 3.4), and the
-    text after Prop. 3 for the check of (c); condition (a) checked once at the end
-    [elementary, R-0086 step 1]. Returns a :class:`SubspaceRelation` (its guarantee:
-    :func:`relation_guarantee`) or ``None``.
+    `megawati2018bisimulation`, Algorithm 1 and Prop. 3 (for ordinary systems with the
+    descriptor matrices equal to the identity; its proof is said to be analogous to van der
+    Schaft 2004, Thm. 3.4), and the text after Prop. 3 for the check of (c); condition (a)
+    checked once at the end [elementary, R-0086 step 1; for descriptor systems R-0087 step 1].
+    Returns a :class:`SubspaceRelation` (its guarantee: :func:`relation_guarantee`) or
+    ``None``.
     """
     return _maximal(system1, system2, False, rtol)
 
 
 def maximal_simulation(system1, system2, *, rtol: float = RTOL):
     """The largest simulation relation of ``system1`` by ``system2`` (`megawati2018bisimulation`,
-    Def. 4, Prop. 5, Algorithm 2 with the descriptor matrices equal to the identity), or
-    ``None`` when there is none. Condition (a) one-sided, checked once at the end
-    [elementary, R-0086 step 1]."""
+    Def. 4, Prop. 5, Algorithm 2; ordinary or descriptor systems), or ``None`` when there is
+    none. Condition (a) one-sided, checked once at the end [elementary, R-0086 step 1; R-0087
+    step 1 for descriptor systems]."""
     return _maximal(system1, system2, True, rtol)
 
 
 def bisimilar(system1, system2, *, rtol: float = RTOL) -> bool:
     """True when the systems are bisimilar: the largest bisimulation relation exists and
-    relates every state of both (`megawati2018bisimulation`, Def. 2 and Cor. 2 with
-    :math:`\\mathcal{V}_i^* = \\mathbb{R}^{n_i}`). Bisimilar systems have the same external
+    relates every consistent state of both, :math:`\\pi_i(\\mathcal{R}) = \\mathcal{V}_i^*`
+    (`megawati2018bisimulation`, Def. 2 and Cor. 2; :math:`\\mathcal{V}_i^* =
+    \\mathbb{R}^{n_i}` for ordinary systems). Bisimilar systems have the same external
     behaviour, the set of input-output pairs (Prop. 4)."""
-    R = maximal_bisimulation(system1, system2, rtol=rtol)
-    return R is not None and R.total_left() and R.total_right()
+    R, pair = _maximal_with_pair(system1, system2, False, rtol)
+    return R is not None and R.left_dim == pair.V1.shape[1] and R.right_dim == pair.V2.shape[1]
 
 
 def simulated_by(system1, system2, *, rtol: float = RTOL) -> bool:
     """True when ``system1`` is simulated by ``system2``: the largest simulation relation
-    exists and relates every state of ``system1`` (`megawati2018bisimulation`, Def. 4)."""
-    S = maximal_simulation(system1, system2, rtol=rtol)
-    return S is not None and S.total_left()
+    exists and relates every consistent state of ``system1``, :math:`\\pi_1(\\mathcal{S}) =
+    \\mathcal{V}_1^*` (`megawati2018bisimulation`, Def. 4)."""
+    S, pair = _maximal_with_pair(system1, system2, True, rtol)
+    return S is not None and S.left_dim == pair.V1.shape[1]
 
 
 def relation_guarantee(
@@ -524,14 +730,18 @@ def relation_guarantee(
     ``system2`` (with ``one_sided=True``: a simulation relation of ``system1`` by
     ``system2``), for example a relation returned by :func:`maximal_bisimulation` or
     :func:`maximal_simulation`. The relation is checked with :func:`check_relation` first;
-    a :class:`ValueError` names the failing conditions. Published (`megawati2018bisimulation`
-    with the descriptor matrices equal to the identity) with the elementary steps of R-0086;
+    a :class:`ValueError` names the failing conditions. Published (`megawati2018bisimulation`;
+    for ordinary systems with the descriptor matrices equal to the identity) with the
+    elementary steps of R-0086 (and of R-0087 when a system is a descriptor system);
     the claim records the names of the two systems."""
     chk = check_relation(relation, system1, system2, one_sided=one_sided, rtol=rtol)
     if not chk.holds:
         raise ValueError(f"the relation fails condition(s) {chk.failed()}: no guarantee")
     names = (system1.name or "system 1", system2.name or "system 2")
-    return _guarantee(relation, one_sided, systems=names)
+    descriptor = isinstance(system1, LinearDescriptorSystem) or isinstance(
+        system2, LinearDescriptorSystem
+    )
+    return _guarantee(relation, one_sided, systems=names, descriptor=descriptor)
 
 
 # ----------------------------------------------------------------------------- abstraction
@@ -539,10 +749,13 @@ def relation_guarantee(
 
 @dataclass(frozen=True, eq=False)
 class ProjectedAbstraction:
-    """The result of :func:`projected_abstraction`: the abstract system, the map ``H`` and
-    the simulation relation :math:`\\{(x, Hx)\\}` with its guarantee."""
+    """The result of :func:`projected_abstraction`: the abstract system (a
+    :class:`ddma.core.LinearSystem`, or a :class:`ddma.core.LinearDescriptorSystem` when the
+    given system is one), the map ``H`` and the simulation relation (:math:`\\{(x, Hx)\\}`,
+    for a descriptor system :math:`\\{(x, Hx) : x \\in \\mathcal{V}^*\\}`) with its
+    guarantee."""
 
-    system: LinearSystem
+    system: LinearSystem | LinearDescriptorSystem
     H: np.ndarray
     relation: SubspaceRelation
     guarantee: Guarantee
@@ -558,12 +771,28 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     with :math:`K` a basis of :math:`\\ker H`; ``H`` must be surjective (full row rank) with
     :math:`\\ker H \\subseteq \\ker C`. The disturbance matrix returned is an orthonormal basis
     of :math:`\\operatorname{im}[HE, HAK]` (same image, so the same system up to a change of
-    disturbance coordinates). The graph :math:`\\{(x, Hx)\\}` is a simulation relation of the
-    system by the abstraction: `megawati2018bisimulation`, Sec. 5 (descriptor form);
-    explicit form [elementary, R-0086 step 2]. The relation is checked with
-    :func:`check_relation` before it is returned.
+    disturbance coordinates). For an ordinary system the graph :math:`\\{(x, Hx)\\}` is a
+    simulation relation of the system by the abstraction: `megawati2018bisimulation`,
+    Sec. 5 (descriptor form); explicit form [elementary, R-0086 step 2]. The relation is
+    checked with :func:`check_relation` before it is returned.
+
+    For a descriptor system :math:`M \\dot x = A x + B u + E w` the abstraction is the
+    source's descriptor form (eq. (63)),
+
+    .. math::
+
+        M H^+ \\dot z = A H^+ z + B u + [E,\\; M K,\\; A K]\\, \\bar w, \\qquad y = C H^+ z,
+
+    and the relation returned is :math:`\\{(x, Hx) : x \\in \\mathcal{V}^*\\}`, the graph
+    restricted to the consistent subspace. The source states the whole graph; it maps
+    solutions to solutions, but it is a simulation relation in the sense of Def. 4 (which
+    asks :math:`\\pi_1 \\subseteq \\mathcal{V}^*`) only when :math:`\\mathcal{V}^* =
+    \\mathbb{R}^n`, so ddma restricts it [elementary, R-0087 step 2]. Raises
+    ``ValueError`` when :math:`\\mathcal{V}^*` is empty.
     """
     m = _matrices(system, "system")
+    if m.descriptor:
+        return _projected_descriptor(system, m, H, rtol, name)
     H = np.atleast_2d(np.asarray(H, float))
     k, n = H.shape
     if n != m.A.shape[0]:
@@ -585,4 +814,47 @@ def projected_abstraction(system, H, *, rtol: float = RTOL, name: str = "") -> P
     if not chk.holds:  # pragma: no cover - a numerical failure, not a math one
         raise RuntimeError(f"the graph of H failed the simulation conditions {chk.failed()}")
     g = _guarantee(rel, True, (Citation(MEGAWATI, "Sec. 5, eq. (63)"),), (m.name, abstract.name))
+    return ProjectedAbstraction(abstract, H, rel, g)
+
+
+def _clean(X: np.ndarray) -> np.ndarray:
+    """``X`` with entries below 1e-13 of its norm set to zero (round-off from the
+    pseudo-inverse, which the scale check of the pair would otherwise refuse)."""
+    X = np.array(X, float)
+    if X.size:
+        X[np.abs(X) <= 1e-13 * np.linalg.norm(X, 2)] = 0.0
+    return X
+
+
+def _projected_descriptor(system, m: _Matrices, H, rtol: float, name: str) -> ProjectedAbstraction:
+    H = np.atleast_2d(np.asarray(H, float))
+    k, n = H.shape
+    if n != m.A.shape[1]:
+        raise ValueError(f"H must have {m.A.shape[1]} columns, got {n}")
+    Hs = _unit(H)
+    if _orth(Hs.T, rtol).shape[1] != k:
+        raise ValueError("H must be surjective (full row rank)")
+    K = _null(Hs, rtol)
+    if K.shape[1] and np.linalg.norm(_unit(m.C) @ K, 2) > 1e3 * rtol:
+        raise ValueError("ker H must lie in ker C (the output must be a function of z = Hx)")
+    V = system.consistent_basis()
+    if V is None:
+        raise ValueError("the consistent subspace is empty: the system has no runs to abstract")
+    Hp = np.linalg.pinv(H)
+    Ebar = np.hstack([m.E, m.M @ K, m.A @ K])
+    Ebar = _orth(Ebar, rtol * max(1.0, np.linalg.norm(Ebar, 2) if Ebar.size else 1.0))
+    abstract = unconstrained_descriptor_system(
+        *(_clean(X) for X in (m.M @ Hp, m.A @ Hp, m.B, m.C @ Hp, Ebar)),
+        name=name or f"{m.name}/H",
+    )
+    rel = SubspaceRelation.from_spanning(np.vstack([V, H @ V]), n, k, rtol=rtol)
+    chk = check_relation(rel, system, abstract, one_sided=True, rtol=rtol)
+    if not chk.holds:  # pragma: no cover - a numerical failure, not a math one
+        raise RuntimeError(
+            f"the restricted graph of H failed the simulation conditions {chk.failed()}"
+        )
+    g = _guarantee(
+        rel, True, (Citation(MEGAWATI, "Sec. 5, eq. (63); graph restricted to V* by R-0087"),),
+        (m.name, abstract.name), descriptor=True,
+    )  # fmt: skip
     return ProjectedAbstraction(abstract, H, rel, g)

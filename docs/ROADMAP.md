@@ -114,7 +114,7 @@ join the wave whose machinery they need.
 | 4 Scaling | 27 | Ivanova, Saoud, Girard 2022, lazy monotone | M2.17 | done |
 | 5 Linear, PWA, DAE | — | Polytopes in the core | M3.1b | done |
 | 5 Linear, PWA, DAE | 4 | van der Schaft 2004 | M5.10 | done (paper itself not read yet) |
-| 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | planned |
+| 5 Linear, PWA, DAE | 5 | Megawati, van der Schaft 2018 | M5.11 | done (pending PR) |
 | 5 Linear, PWA, DAE | 23 | Tabuada, Pappas 2006 | M3.4 | done [#198](https://github.com/anas-makdesi/ddma/pull/198) |
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
 | 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | done |
@@ -382,7 +382,7 @@ time, when a reproduction needs them.
 | M5.8 | **Balanced truncation as an abstraction** with an a-priori peak error bound (Antoulas 2005; Tran et al. 2017), and control through the reduced model. Wave 2, #3. | Source bounds reproduced; reduced model compared on the model-reduction track. | done [#73](https://github.com/anas-makdesi/ddma/pull/73), [#75](https://github.com/anas-makdesi/ddma/pull/75); MATLAB [#74](https://github.com/anas-makdesi/ddma/pull/74), [#87](https://github.com/anas-makdesi/ddma/pull/87); model-reduction track [#76](https://github.com/anas-makdesi/ddma/pull/76), [#79](https://github.com/anas-makdesi/ddma/pull/79), [#84](https://github.com/anas-makdesi/ddma/pull/84) |
 | M5.9 | **Zamani, Arcak (TCNS 2018)**: compositional abstraction of networks with storage functions. Wave 3, #6 (also M6, compositional). | Paper example reproduced. | done [#98](https://github.com/anas-makdesi/ddma/pull/98) |
 | M5.10 | **van der Schaft (2004)**: exact bisimulation of continuous linear systems. Wave 5, #4. | Quotient computed for the source's examples. | done: `ddma.methods.subspace_bisimulation` (check, largest bisimulation and simulation, bisimilarity, abstraction on $z = Hx$; R-0086), from the restatement in Megawati and van der Schaft 2018; open: reading the 2004 paper, its examples, the quotient |
-| M5.11 | **Megawati, van der Schaft (2018)**: bisimulation of linear differential-algebraic systems. Wave 5, #5. | Quotient computed for the source's examples. | planned |
+| M5.11 | **Megawati, van der Schaft (2018)**: bisimulation of linear differential-algebraic systems. Wave 5, #5. | Quotient computed for the source's examples. | done (pending PR): `ddma.methods.subspace_bisimulation` takes `LinearDescriptorSystem` records (consistent subspaces in the conditions, largest relation, bisimilarity, the abstraction of Sec. 5 with the graph restricted to the consistent subspace; R-0087); Example 1 reproduced in full; errors found: eq. (55) typo, Sec. 5 graph needs the restriction; open: the quotient (not in the source), a relation kind for continuous-time linear relations |
 
 ## M6: Breadth
 
