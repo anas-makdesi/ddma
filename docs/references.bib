@@ -1973,3 +1973,54 @@
   doi       = {10.1145/3365365.3382219},
   note      = {Def. 3.1 (sound abstraction), Thm. 3.2, Def. 3.3 (external trace system), Cor. 3.4 (output feedback), Prop. 4.1 (knowledge-based abstraction), Thm. 4.6, Ex. 5.1; read in arXiv:2002.02687 on 2026-12-15, DOI and pages from Crossref. Cited by ddma.core.knowledge (CR-6, step 2)}
 }
+
+@inproceedings{girard2005reachability,
+  title     = {Reachability of Uncertain Linear Systems Using Zonotopes},
+  author    = {Girard, Antoine},
+  booktitle = {Hybrid Systems: Computation and Control (HSCC 2005)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {3414},
+  pages     = {291--305},
+  publisher = {Springer},
+  year      = {2005},
+  doi       = {10.1007/978-3-540-31954-2_19},
+  note      = {Sec. 3.4 (order reduction: the 2n generators with the smallest 1-norm minus infinity-norm replaced by their interval hull); read 2026-12-21 in the open copy archived from CiteSeerX. Cited by ddma.core.zonotope_reduction ("girard", the default)}
+}
+
+@inproceedings{combastel2003state,
+  title     = {A State Bounding Observer Based on Zonotopes},
+  author    = {Combastel, Christophe},
+  booktitle = {Proceedings of the European Control Conference (ECC)},
+  pages     = {2589--2594},
+  year      = {2003},
+  doi       = {10.23919/ECC.2003.7085991},
+  note      = {Sec. 3.2, eqs. (18)-(22) (reduction operator: generators sorted on decreasing Euclidean norm, the smallest replaced by their interval hull); read 2026-12-21 through a text extraction of the open ECC 2003 proceedings copy. Pages from Kopetzki et al. 2017, ref. [12]. Cited by ddma.core.zonotope_reduction ("combastel")}
+}
+
+@inproceedings{kopetzki2017methods,
+  title     = {Methods for Order Reduction of Zonotopes},
+  author    = {Kopetzki, Anna-Kathrin and Sch{\"u}rmann, Bastian and Althoff, Matthias},
+  booktitle = {Proceedings of the 56th IEEE Conference on Decision and Control (CDC)},
+  pages     = {5626--5633},
+  year      = {2017},
+  doi       = {10.1109/CDC.2017.8264508},
+  note      = {Sec. II-A (box method, eqs. (2)-(4)), Sec. III-A (PCA, Algorithm 2), Sec. IV (random zonotopes, Table I); read in full 2026-12-21 (Zotero copy). Cited by ddma.core.zonotope_reduction ("pca") and reproductions/cdc2017_kopetzki.py}
+}
+
+@article{yang2018comparison,
+  title   = {A Comparison of Zonotope Order Reduction Techniques},
+  author  = {Yang, Xuejiao and Scott, Joseph K.},
+  journal = {Automatica},
+  volume  = {95},
+  pages   = {378--384},
+  year    = {2018},
+  doi     = {10.1016/j.automatica.2018.06.006},
+  note    = {Compares the zonotope reductions of Combastel 2003, Girard 2005, Althoff et al. 2008 and Scott et al. 2016; only the abstract read (2026-12-21, paywalled). Cited as a pointer in ddma.core.zonotope_reduction; its methods are not implemented}
+}
+
+@misc{gover2014congruence,
+  title  = {Congruence and Metrical Invariants of Zonotopes},
+  author = {Gover, Eugene},
+  year   = {2014},
+  note   = {arXiv:1401.4749. Prop. 3.1 (volume of a zonotope as a sum of n-by-n determinants, segments [0, a_i]); read 2026-12-21. Cited by ddma.core.zonotope_reduction.zonotope_volume}
+}

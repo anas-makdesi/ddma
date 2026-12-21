@@ -792,6 +792,18 @@ Sets, time and uncertainty:
    :members:
 .. autofunction:: ddma.core.as_constrained_zonotope
 .. autofunction:: ddma.core.constrained_zonotope.factor_bounds
+.. automodule:: ddma.core.zonotope_reduction
+   :no-members:
+.. autodata:: ddma.core.zonotope_reduction.ZONOTOPE_REDUCTION_METHODS
+   :no-value:
+.. autofunction:: ddma.core.register_zonotope_reduction
+.. autofunction:: ddma.core.reduce_zonotope
+.. autofunction:: ddma.core.reduce_constrained_zonotope
+.. autofunction:: ddma.core.eliminate_constraints
+.. autofunction:: ddma.core.zonotope_reduction.rescale_constrained_zonotope
+.. autofunction:: ddma.core.zonotope_reduction.factor_intervals
+.. autofunction:: ddma.core.zonotope_reduction.reduce_generators
+.. autofunction:: ddma.core.zonotope_volume
 .. autoclass:: ddma.core.ConstrainedMatrixZonotope
    :members:
 .. autoclass:: ddma.core.MatrixZonotope

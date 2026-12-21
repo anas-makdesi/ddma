@@ -19,8 +19,10 @@ bounds) are linear programs ([scott2016constrained], Prop. 2 eqs. (19)-(20), eqs
 Sec. 5), solved with SciPy's HiGHS (the optional extra ``ddma[lp]``). Their answers carry the
 solver's feasibility tolerance (about 1e-7); every method says which way it can err.
 
-Not here yet: order reduction and redundancy removal ([scott2016constrained], Sec. 4;
-[raghuraman2022setoperations], Secs. 4-5), the convex hull of a union
+Order reduction (rescaling, constraint elimination, generator reduction;
+[scott2016constrained], Sec. 4) is :meth:`ConstrainedZonotope.reduce`, in
+:mod:`ddma.core.zonotope_reduction`. Not here yet: the exact redundancy removal and the
+inner approximations of [raghuraman2022setoperations], Secs. 4-5, the convex hull of a union
 ([raghuraman2022setoperations], Thm. 5), sampling.
 """
 
@@ -488,6 +490,29 @@ class ConstrainedZonotope:
         b = np.concatenate([self.b, [f - h @ self.center - 0.5 * dm]])
         G = np.hstack([self.generators, np.zeros((self.dim, 1))])
         return ConstrainedZonotope(self.center, G, A, b)
+
+    def reduce(
+        self,
+        order=None,
+        *,
+        max_generators=None,
+        max_constraints=None,
+        method: str = "girard",
+        rescale: bool = True,
+    ) -> ConstrainedZonotope:
+        """A constrained zonotope containing this one with fewer constraints and
+        generators ([scott2016constrained], Sec. 4; see
+        :func:`~ddma.core.zonotope_reduction.reduce_constrained_zonotope`)."""
+        from .zonotope_reduction import reduce_constrained_zonotope
+
+        return reduce_constrained_zonotope(
+            self,
+            order,
+            max_generators=max_generators,
+            max_constraints=max_constraints,
+            method=method,
+            rescale=rescale,
+        )
 
     def to_polytope(self):
         """The same set as a :class:`~ddma.core.Polytope` (exact): the image under

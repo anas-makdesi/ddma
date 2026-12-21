@@ -10,8 +10,9 @@ The grid abstractions use the box hull, a test whether the zonotope meets closed
 membership of points, sampling and the plain-data form. For set propagation (roadmap M3.3,
 Alanwar et al. 2023) there are linear and affine maps, Minkowski sums and Cartesian products,
 all exact on the generators ([alanwar2023datadriven], Sec. II-A, eqs. (2)-(3)), and
-intersections, which give a :class:`~ddma.core.ConstrainedZonotope`. Order reduction is not
-here yet; CORA and LazySets serve as references, not as dependencies.
+intersections, which give a :class:`~ddma.core.ConstrainedZonotope`, and order reduction
+(:meth:`Zonotope.reduce`, methods in :mod:`ddma.core.zonotope_reduction`). CORA and
+LazySets serve as references, not as dependencies.
 """
 
 from __future__ import annotations
@@ -297,6 +298,23 @@ class Zonotope:
         G[: self.dim, : G1.shape[1]] = G1
         G[self.dim :, G1.shape[1] :] = G2
         return Zonotope(np.concatenate([self.center, other.center]), G)
+
+    def reduce(self, order=None, *, max_generators=None, method: str = "girard") -> Zonotope:
+        """A zonotope containing this one with at most ``max_generators`` generators, or
+        at most :math:`\\lfloor \\text{order} \\cdot n \\rfloor` (order reduction; see
+        :func:`~ddma.core.zonotope_reduction.reduce_zonotope` for the methods and their
+        sources; default ``"girard"``, [girard2005reachability], Sec. 3.4, in the general form of
+        [kopetzki2017methods], Sec. II-A)."""
+        from .zonotope_reduction import reduce_zonotope
+
+        return reduce_zonotope(self, order, max_generators=max_generators, method=method)
+
+    def volume(self) -> float:
+        """Volume (:func:`~ddma.core.zonotope_reduction.zonotope_volume`; exact, the cost
+        grows like :math:`\\binom{p}{n}`)."""
+        from .zonotope_reduction import zonotope_volume
+
+        return zonotope_volume(self)
 
     def to_constrained(self):
         """The same set as a :class:`~ddma.core.ConstrainedZonotope` (no constraints)."""

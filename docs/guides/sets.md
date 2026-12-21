@@ -158,10 +158,33 @@ free: for $\{1 + \beta\}$ times
 $\{1 + \xi\}$ in one dimension the products fill $[0, 4]$ and the result is $[-2, 4]$ (a
 test). Soundness (every product inside) is Prop. 2 and is tested on samples.
 
-**Not yet.** Order reduction of zonotopes (Girard 2005, used by the source's Remark 5; not
-read yet) and of constrained zonotopes (`scott2016constrained`, Sec. 4), redundancy removal,
-sampling of constrained zonotopes, MATLAB parity (CORA's `conZonotope` and `matZonotope` are
-the counterparts; `to_dict` writes their fields).
+**Order reduction** ({mod}`ddma.core.zonotope_reduction`). Every method returns a
+superset with fewer generators (and, for constrained zonotopes, fewer constraints); the
+methods are interchangeable behind one interface, `Zonotope.reduce(order, method=...)` and
+`ConstrainedZonotope.reduce(order, max_constraints=..., method=...)`, and new ones are added
+with `register_zonotope_reduction(name, fn, source)`.
+
+| method | what it does | source |
+|---|---|---|
+| `"girard"` (default) | keep the $m - n$ generators with the largest $\|g\|_1 - \|g\|_\infty$, replace the others by their interval hull $\mathrm{diag}(\sum_i \lvert g_i\rvert)$ | `girard2005reachability`, Sec. 3.4 (one order at a time: the $2n$ smallest); general form `kopetzki2017methods`, Sec. II-A, eqs. (2)-(4) |
+| `"combastel"` | the same with the Euclidean norm | `combastel2003state`, Sec. 3.2, eqs. (18)-(22) |
+| `"pca"` | the boxed part $Z_1$ becomes $U\,\mathrm{IH}(U^\top Z_1)$, $U$ from the SVD of $X^\top X$, $X = [G_1\ {-G_1}]^\top$ | `kopetzki2017methods`, Sec. III-A, Algorithm 2 (higher orders split as in Sec. II-A) |
+| constrained: rescaling | factors rescaled to interval enclosures from Algorithm 1 (exact) | `scott2016constrained`, Sec. 4.1, Prop. 4, eq. (24); Appendix, Algorithm 1 |
+| constrained: constraint elimination | one constraint and one factor removed per step: drop the bound $\lvert\xi_j\rvert \le 1$ and solve a constraint for $\xi_j$; exact when the bound is implied ($r_j = 0$), otherwise $j$ minimises the Hausdorff estimate $H_j^*$ | Sec. 4.2, Prop. 5, eqs. (27)-(29); Appendix, eqs. (A.6)-(A.7) |
+| constrained: generator reduction | any zonotope method above on the lifted zonotope $\langle [c; -b], [G; A] \rangle$ | Sec. 4.3, eq. (30), Prop. 3 |
+| volume | $2^n \sum \lvert\det\rvert$ over all $n$-subsets of generators | `gover2014congruence`, Prop. 3.1 (segments $[0, g]$; the $2^n$ [elementary]) |
+
+The constrained-zonotope order is the degrees-of-freedom order $(p - n_c)/n$; after
+generator reduction at least $n + n_c$ generators remain (the lifted zonotope has dimension
+$n + n_c$). Not implemented: the exhaustive-search and optimisation methods of
+`kopetzki2017methods` (ExSe, NSe, LineCl, HybridPC, CoOpt), the Chisci-based reduction of
+`scott2016constrained` (Appendix) compared in `yang2018comparison` (only its abstract read),
+and the exact redundancy removal of `raghuraman2022setoperations`. Kopetzki et al.'s
+Table I is reproduced for the box method and PCA (`reproductions/cdc2017_kopetzki.py`).
+
+**Not yet.** Redundancy removal, sampling of constrained zonotopes, MATLAB parity (CORA's
+`conZonotope`, `matZonotope` and `reduce` are the counterparts; `to_dict` writes their
+fields).
 
 ## What wave 5 needs, checked
 
@@ -171,7 +194,7 @@ the counterparts; `to_dict` writes their fields).
 | Kloetzer and Belta 2008, control to facets (#24, M3.5) | partition of a polytope by linear predicates (open half-spaces) into full-dimensional cells, V- and H-representations, vertices, facets and their normals, cells that share a facet, linear programs at the vertices; triangulation only as an alternative | Secs. II-A, IV-A, IV-B, VI, VII (read in the TAC text) | all; the method added `arrangement_cells` (cells and their signs) and `Polytope.triangulation` (pulling, on the polytope's own vertices); shared facets come from flipping the signs of the propositions whose hyperplane holds the facet |
 | Tabuada and Pappas 2006, linear systems (#23, M3.4) | semi-linear sets: unions, intersections, complements of half-spaces, so unbounded sets and strict inequalities | Def. 2.11, Sec. V | closed polyhedra, unbounded allowed; unions through {class}`~ddma.core.UnionSet`; **strict inequalities not yet** |
 | van der Schaft 2004, Megawati and van der Schaft 2018 (#4, #5) | linear subspaces (bisimulation relations of linear systems and DAEs), not polytopes | | not here (linear algebra) |
-| Alanwar et al. 2023 (#12, M3.3) | zonotopes, matrix zonotopes, constrained zonotopes and constrained matrix zonotopes; linear maps, Minkowski sums, Cartesian products, products of a (constrained) matrix zonotope with a (constrained) zonotope, interval hulls | Defs. 1-3, 5, eqs. (2)-(3), Props. 1-2, Algs. 1-6 | all, in the section above; order reduction not yet |
+| Alanwar et al. 2023 (#12, M3.3) | zonotopes, matrix zonotopes, constrained zonotopes and constrained matrix zonotopes; linear maps, Minkowski sums, Cartesian products, products of a (constrained) matrix zonotope with a (constrained) zonotope, interval hulls | Defs. 1-3, 5, eqs. (2)-(3), Props. 1-2, Algs. 1-6 | all, in the section above, with order reduction |
 
 ## Open
 

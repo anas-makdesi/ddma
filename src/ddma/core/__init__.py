@@ -340,6 +340,14 @@ from .updates import (
     with_data,
 )
 from .zonotope import MeetsBoxes, Zonotope
+from .zonotope_reduction import (
+    ZONOTOPE_REDUCTION_METHODS,
+    eliminate_constraints,
+    reduce_constrained_zonotope,
+    reduce_zonotope,
+    register_zonotope_reduction,
+    zonotope_volume,
+)
 
 __all__ = [
     "Durations",
@@ -631,6 +639,12 @@ __all__ = [
     "as_constrained_zonotope",
     "MatrixZonotope",
     "ConstrainedMatrixZonotope",
+    "ZONOTOPE_REDUCTION_METHODS",
+    "register_zonotope_reduction",
+    "reduce_zonotope",
+    "reduce_constrained_zonotope",
+    "eliminate_constraints",
+    "zonotope_volume",
     "UnknownSystem",
     "ValueBounds",
     "CostBound",
