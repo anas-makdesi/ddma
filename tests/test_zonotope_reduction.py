@@ -1,0 +1,275 @@
+"""Order reduction of zonotopes and constrained zonotopes (ddma.core.zonotope_reduction).
+
+Soundness (the reduced set contains the original) is checked through support functions in
+random directions; for constrained zonotopes also against the H-polytope of the original.
+Exact cases from the sources: the box method on Girard 2005, Sec. 3.4 (2n smallest
+generators replaced by their interval hull), Kopetzki et al. 2017, Algorithm 2 (PCA), and
+Scott et al. 2016, Sec. 4 (rescaling is exact, elimination with r_j = 0 is exact).
+The Table I reproduction (Kopetzki et al. 2017) is checked on a small subset.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from ddma.core import (
+    ZONOTOPE_REDUCTION_METHODS,
+    ConstrainedZonotope,
+    Zonotope,
+    eliminate_constraints,
+    reduce_constrained_zonotope,
+    reduce_zonotope,
+    register_zonotope_reduction,
+    zonotope_volume,
+)
+from ddma.core.zonotope_reduction import factor_intervals, rescale_constrained_zonotope
+
+pytest.importorskip("scipy")
+
+METHODS = ["girard", "combastel", "pca"]
+
+
+def random_zonotope(rng, n, p):
+    return Zonotope(rng.normal(size=n), rng.normal(size=(n, p)))
+
+
+def random_cz(rng, n=2, p=6, nc=2):
+    """A non-empty constrained zonotope: constraints satisfied by a random interior factor."""
+    G = rng.normal(size=(n, p))
+    A = rng.normal(size=(nc, p))
+    xi = rng.uniform(-0.6, 0.6, size=p)
+    return ConstrainedZonotope(rng.normal(size=n), G, A, A @ xi)
+
+
+def directions(rng, n, k=300):
+    D = rng.normal(size=(k, n))
+    return D / np.linalg.norm(D, axis=1, keepdims=True)
+
+
+# --------------------------------------------------------------------- zonotopes
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize(
+    "n,p,m", [(1, 5, 1), (2, 9, 2), (2, 9, 5), (3, 12, 3), (4, 20, 10), (5, 30, 7)]
+)
+def test_zonotope_reduction_is_sound(method, n, p, m):
+    rng = np.random.default_rng(n * 100 + p + m)
+    for _ in range(5):
+        Z = random_zonotope(rng, n, p)
+        R = reduce_zonotope(Z, max_generators=m, method=method)
+        assert R.n_generators <= m
+        np.testing.assert_array_equal(R.center, Z.center)
+        D = directions(rng, n)
+        assert np.all(Z.support(D) <= R.support(D) + 1e-9 * (1 + np.abs(R.support(D))))
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_reduction_points_inside(method):
+    """Vertices-like points c + G a, a in {-1, 1}^p, lie in the reduced set (exact LP)."""
+    rng = np.random.default_rng(3)
+    Z = random_zonotope(rng, 3, 9)
+    R = Z.reduce(1.0, method=method)
+    a = rng.choice([-1.0, 1.0], size=(30, 9))
+    pts = Z.center + a @ Z.generators.T
+    assert np.all(R.contains(pts, exact=True))
+
+
+def test_girard_one_step_matches_source():
+    """Girard 2005, Sec. 3.4: from order m + 1 to order m the 2n generators with the smallest
+    ||g||_1 - ||g||_inf are replaced by diag(sum |h_i|)."""
+    G = np.array([[1.0, 0.0, 3.0, 0.1, 2.0, -0.5], [0.0, 1.0, 3.0, 0.2, -2.0, 0.5]])
+    # keys ||g||_1 - ||g||_inf: 0, 0, 3, 0.1, 2, 0.5 -> boxed: columns 0, 1, 3, 5
+    Z = Zonotope([0.0, 0.0], G)
+    R = Z.reduce(order=2)  # 6 generators (order 3) -> 4 (order 2)
+    box = np.diag(np.abs(G[:, [0, 1, 3, 5]]).sum(axis=1))
+    np.testing.assert_allclose(R.generators, np.hstack([box, G[:, [4, 2]]]))
+
+
+def test_combastel_sorts_by_euclidean_norm():
+    G = np.array([[3.0, 0.0, 0.1, 1.0], [0.0, 2.9, 0.1, 1.0]])
+    # norms 3, 2.9, 0.14, 1.41; keep the m - n = 1 largest (column 0)
+    R = Zonotope([0.0, 0.0], G).reduce(max_generators=3, method="combastel")
+    np.testing.assert_allclose(R.generators[:, -1], G[:, 0])
+    np.testing.assert_allclose(R.generators[:, :2], np.diag(np.abs(G[:, 1:]).sum(axis=1)))
+
+
+def test_pca_algorithm_2():
+    """Kopetzki et al. 2017, Algorithm 2 at order 1: U IH(U^T Z), U from the SVD of X^T X."""
+    rng = np.random.default_rng(5)
+    Z = random_zonotope(rng, 3, 10)
+    R = Z.reduce(1, method="pca")
+    U = np.linalg.svd(2 * Z.generators @ Z.generators.T)[0]
+    want = U @ np.diag(np.abs(U.T @ Z.generators).sum(axis=1))
+    np.testing.assert_allclose(np.abs(R.generators), np.abs(want), atol=1e-10)
+
+
+def test_pca_is_rotation_invariant_box_is_not():
+    """An elongated zonotope turned by 45 degrees: PCA follows it, the box method cannot."""
+    G = np.diag([10.0, 0.1]) @ np.ones((2, 6)) * np.linspace(0.5, 1.5, 6)
+    th = np.pi / 4
+    Q = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    Z = Zonotope([0.0, 0.0], Q @ G)
+    assert Z.reduce(1, method="pca").volume() < 0.2 * Z.reduce(1, method="girard").volume()
+
+
+def test_no_reduction_needed_and_zero_generators():
+    Z = Zonotope([1.0, 2.0], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    assert reduce_zonotope(Z, max_generators=3) is Z
+    R = reduce_zonotope(Z, max_generators=2)
+    assert R.n_generators == 2  # the zero column is dropped, nothing boxed
+    np.testing.assert_allclose(R.generators, np.eye(2))
+
+
+def test_bad_targets_and_unknown_method():
+    Z = Zonotope([0.0, 0.0], np.ones((2, 5)))
+    with pytest.raises(ValueError):
+        Z.reduce(0.5)
+    with pytest.raises(ValueError):
+        reduce_zonotope(Z)
+    with pytest.raises(ValueError):
+        reduce_zonotope(Z, 1, max_generators=2)
+    with pytest.raises(ValueError, match="unknown"):
+        Z.reduce(1, method="nope")
+
+
+def test_register_new_method():
+    def to_box(G, m):
+        return np.diag(np.abs(G).sum(axis=1))
+
+    register_zonotope_reduction("test-box", to_box, "elementary")
+    try:
+        Z = Zonotope([0.0, 0.0], np.ones((2, 5)))
+        assert Z.reduce(1, method="test-box").n_generators == 2
+    finally:
+        del ZONOTOPE_REDUCTION_METHODS["test-box"]
+
+
+def test_volume_against_polygon_area():
+    """Gover 2014, Prop. 3.1 (times 2^n) against the shoelace area of the 2-D zonotope."""
+    rng = np.random.default_rng(9)
+    Z = random_zonotope(rng, 2, 5)
+    P = Z.to_polytope()
+    V = P.vertices()
+    c = V.mean(axis=0)
+    V = V[np.argsort(np.arctan2(V[:, 1] - c[1], V[:, 0] - c[0]))]
+    area = 0.5 * abs(np.dot(V[:, 0], np.roll(V[:, 1], -1)) - np.dot(V[:, 1], np.roll(V[:, 0], -1)))
+    assert zonotope_volume(Z) == pytest.approx(area, rel=1e-9)
+    # parallelotope: 2^n |det G| (Kopetzki et al. 2017, eq. (7))
+    G = rng.normal(size=(3, 3))
+    assert Zonotope(np.zeros(3), G).volume() == pytest.approx(8 * abs(np.linalg.det(G)))
+    assert Zonotope(np.zeros(3), G[:, :2]).volume() == 0.0
+
+
+# --------------------------------------------------------------- constrained zonotopes
+def test_factor_intervals_enclose_lp_bounds():
+    """Algorithm 1 of Scott et al. 2016 gives enclosures of the exact factor bounds."""
+    rng = np.random.default_rng(11)
+    for _ in range(10):
+        Z = random_cz(rng, n=2, p=6, nc=2)
+        E, R = factor_intervals(Z.A, Z.b)
+        lo, hi = Z.factor_bounds()
+        assert np.all(E[:, 0] <= lo + 1e-7) and np.all(E[:, 1] >= hi - 1e-7)
+
+
+def test_factor_intervals_detect_empty():
+    A = np.array([[1.0, 1.0]])
+    assert factor_intervals(A, [3.0]) is None  # xi1 + xi2 = 3 has no solution in [-1, 1]^2
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_rescaling_is_exact(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, n=2, p=6, nc=2)
+    S = rescale_constrained_zonotope(Z)
+    D = directions(rng, 2, 60)
+    np.testing.assert_allclose(S.support(D), Z.support(D), atol=1e-6)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_elimination_is_sound(seed):
+    rng = np.random.default_rng(100 + seed)
+    Z = random_cz(rng, n=2, p=7, nc=3)
+    D = directions(rng, 2, 60)
+    h = Z.support(D)
+    for k in (2, 1, 0):
+        R = eliminate_constraints(Z, k)
+        assert R.n_constraints <= k
+        assert R.n_generators == Z.n_generators - (Z.n_constraints - R.n_constraints)
+        assert np.all(h <= R.support(D) + 1e-6)
+
+
+def test_elimination_exact_when_bound_implied():
+    """Scott et al. 2016, Appendix: r_j = 0 gives the same set. The constraint
+    xi_3 = 0.5 (xi_1 + xi_2) implies |xi_3| <= 1, so eliminating xi_3 is exact."""
+    G = np.array([[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]])
+    Z = ConstrainedZonotope([0.0, 0.0], G, [[0.5, 0.5, -1.0]], [0.0])
+    R = eliminate_constraints(Z, 0)
+    assert R.n_constraints == 0 and R.n_generators == 2
+    D = directions(np.random.default_rng(0), 2, 80)
+    np.testing.assert_allclose(R.support(D), Z.support(D), atol=1e-7)
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("seed", range(4))
+def test_constrained_reduction_is_sound(method, seed):
+    rng = np.random.default_rng(200 + seed)
+    Z = random_cz(rng, n=3, p=12, nc=2)
+    D = directions(rng, 3, 60)
+    h = Z.support(D)
+    for kw in (dict(order=1), dict(max_constraints=1, order=1), dict(max_generators=7)):
+        R = Z.reduce(method=method, **kw)
+        assert np.all(h <= R.support(D) + 1e-6), kw
+        if "order" in kw:
+            assert R.order <= kw["order"] + 1e-12
+    # against the polytope of a small one: every vertex lies in the reduction
+    S = random_cz(rng, n=2, p=5, nc=1)
+    V = S.to_polytope().vertices()
+    assert np.all(S.reduce(1, max_constraints=0, method=method).contains(V, tol=1e-6))
+
+
+def test_constrained_reduction_limits_and_empty():
+    rng = np.random.default_rng(1)
+    Z = random_cz(rng, n=2, p=6, nc=2)
+    with pytest.raises(ValueError):
+        reduce_constrained_zonotope(Z, order=0.5)
+    with pytest.raises(ValueError):
+        reduce_constrained_zonotope(Z, order=1, max_generators=4)
+    assert reduce_constrained_zonotope(Z).n_generators <= Z.n_generators
+    E = ConstrainedZonotope([0.0], [[1.0, 1.0]], [[1.0, 1.0]], [3.0])
+    assert E.reduce(order=1).is_empty()
+
+
+def test_zonotope_as_constrained_reduces_like_zonotope():
+    rng = np.random.default_rng(4)
+    Z = random_zonotope(rng, 2, 8)
+    a = Z.reduce(1).generators
+    b = Z.to_constrained().reduce(1).generators
+    np.testing.assert_allclose(a, b)
+
+
+# --------------------------------------------------------------- reproduction subset
+def test_kopetzki_table_i_subset():
+    """Table I means (100 random zonotopes per row): box and PCA within 0.05 of the printed
+    means in dimension 3, order 4 and dimension 10, order 5 (sampling error about 0.01)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "reproductions"))
+    import cdc2017_kopetzki as k
+
+    rng = np.random.default_rng(34)
+    r = {"girard": [], "pca": []}
+    for _ in range(100):
+        Z = k.random_zonotope(rng, 3, 4)
+        lv = np.log(zonotope_volume(Z))
+        for m in r:
+            r[m].append(np.exp((k.logvol_parallelotope(reduce_zonotope(Z, 1, method=m)) - lv) / 3))
+    assert np.mean(r["girard"]) == pytest.approx(1.387, abs=0.05)
+    assert np.mean(r["pca"]) == pytest.approx(1.302, abs=0.05)
+    rng = np.random.default_rng(105)
+    rg = []
+    for _ in range(100):
+        Z = k.random_zonotope(rng, 10, 5)
+        lb = k.logvol_parallelotope(reduce_zonotope(Z, 1))
+        rg.append(np.exp((k.logvol_parallelotope(reduce_zonotope(Z, 1, method="pca")) - lb) / 10))
+    assert np.mean(rg) == pytest.approx(0.933, abs=0.02)
