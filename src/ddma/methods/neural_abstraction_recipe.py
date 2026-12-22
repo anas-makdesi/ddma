@@ -41,14 +41,13 @@ PARAMETERS = {
 }
 
 
-def _approximate(f, lo, hi, k, ctx):
-    """Train a network on ``f`` (rows z to rows) and prove its error on ``[lo, hi]``."""
+def _train(f, lo, hi, k, ctx, hidden):
+    """Train a network on ``f`` (rows z to rows) on ``[lo, hi]``: ``(network, f, bounds of f, what
+    they are, a function that tells how many points were evaluated)``."""
     from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
     from .neural_abstraction import (
         JacobianMeanValueBounds,
-        NeuralAbstraction,
         TaylorBounds,
-        certify_error,
     )
     from .neural_network import fit_network
 
@@ -62,7 +61,7 @@ def _approximate(f, lo, hi, k, ctx):
         return exact(z)
 
     net = fit_network(
-        f, lo, hi, tuple(opts.get("neural_hidden", (32, 32))),
+        f, lo, hi, hidden,
         rng=ctx.rng("neural-abstraction"),
         iterations=int(opts.get("neural_iterations", 3000)),
     )  # fmt: skip
@@ -74,11 +73,21 @@ def _approximate(f, lo, hi, k, ctx):
     except (TypeError, ValueError, AttributeError, IndexError):
         taylor = False
     bounds = TaylorBounds(f) if taylor else JacobianMeanValueBounds(f, k.J_lo, k.J_hi)
+    return net, f, bounds, "Taylor models" if taylor else "Jacobian bounds", lambda: n_ev
+
+
+def _approximate(f, lo, hi, k, ctx):
+    """Train a network on ``f`` and prove its error on ``[lo, hi]``."""
+    from .neural_abstraction import NeuralAbstraction, certify_error
+
+    hidden = tuple(ctx.budget.options.get("neural_hidden", (32, 32)))
+    net, f, bounds, kind, evaluated = _train(f, lo, hi, k, ctx, hidden)
     cert = certify_error(
-        f, net, lo, hi, bounds=bounds, max_boxes=int(opts.get("neural_max_boxes", 500_000))
-    )
+        f, net, lo, hi, bounds=bounds,
+        max_boxes=int(ctx.budget.options.get("neural_max_boxes", 500_000)),
+    )  # fmt: skip
     metrics = {
-        "n_samples": n_ev,
+        "n_samples": evaluated(),
         "network_parameters": net.n_parameters,
         "n_certified_boxes": cert.n_boxes,
         "largest_error_bound": float(cert.epsilon.max()),
@@ -86,7 +95,7 @@ def _approximate(f, lo, hi, k, ctx):
     notes = (
         f"network {'x'.join(map(str, net.hidden))}, proven error per output "
         f"{np.array2string(cert.epsilon, precision=3)} on the whole region ({cert.n_boxes} "
-        f"boxes, bounds of the map: {'Taylor models' if taylor else 'Jacobian bounds'})",
+        f"boxes, bounds of the map: {kind})",
         "n_samples counts the points at which the map was evaluated: training, and the search "
         "for points that refute the error",
     )

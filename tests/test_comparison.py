@@ -153,6 +153,11 @@ KNOWN_EMPTY = {
     ("ddma.neural_abstraction.safety", "lorenz_tac"),
     # error 0.016 against a motion of less than half a cell (0.187 without the network)
     ("ddma.neural_abstraction.safety", "jet_engine_lavaei"),
+    # Abate et al. 2022: a smaller network (8 neurons), error per piece up to 1.1 (acc2d_l4dc),
+    # 3.9 (lorenz_tac) and 0.08 (jet_engine_lavaei): the same three stay empty
+    ("ddma.neural_regions.safety", "acc2d_l4dc"),
+    ("ddma.neural_regions.safety", "lorenz_tac"),
+    ("ddma.neural_regions.safety", "jet_engine_lavaei"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -319,6 +324,9 @@ OK_RUNS = {
     # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
     "ddma.neural_abstraction.map": 2,
     "ddma.neural_abstraction.safety": 8,
+    # Abate et al. 2022, the linear pieces of a smaller network: the same entries
+    "ddma.neural_regions.map": 2,
+    "ddma.neural_regions.safety": 8,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

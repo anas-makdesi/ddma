@@ -96,6 +96,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0107](R-0107.md) | random systems in continuous time with Brownian noise and jumps: means and covariances of linear systems, bounds on the average at each time and on the largest value along a run from $\mathcal L V \le -\kappa V + c$, best constants for quadratic functions [elementary]; the constant $c/(e\kappa)$ and the bound $h(\sigma, t)$ of Zamani et al. 2014 are too small (counterexamples) | Jimenez 2015; Jagtap and Zamani 2018, eq. (2.3); Kushner 1967, Ch. III, Thm. 1, as stated in Zamani, Rungger and Mohajerin Esfahani 2017, Prop. 3.7; Julius and Pappas 2009, Thm. 3; corrects Zamani et al. 2014, eq. (IX.1), Lemmas 3.8, 3.10, Cor. 3.11 | {class}`ddma.core.LinearJumpDiffusion`, {func}`ddma.core.mean_bound`, {func}`ddma.core.exceedance_bound`, {class}`ddma.core.DriftCondition`, {func}`ddma.core.quadratic_condition` |
 | [R-0108](R-0108.md) | formulas of probabilistic temporal logic (PCTL), also nested, on an interval model of a random system: surely satisfied, surely violated, undecided; what carries over to the system; why cells that surely violate a formula may have to be split, and when a gap cannot close [items 2 to 4 elementary] | Lahijanian, Andersson and Belta 2015, Def. 7, Secs. V, VI; Fecher, Leucker and Wolf 2006, Fig. 4, Thm. 4 | {mod}`ddma.synthesis.pctl`, {mod}`ddma.methods.formula_refinement` |
 | [R-0110](R-0110.md) | a simpler random system in continuous time on the same noise: one bound on the gap of the outputs for the whole run, linear hybrid automata with random transitions as one linear system, bound on the risk; existence and repair of the function under mean-square stability, several starts [elementary]; one sign of the printed matrix is wrong | Julius and Pappas 2009 (TAC), Defs. 2, 5, Thms. 3, 7, Cor. 6, Secs. III-B, IV-B | {func}`ddma.methods.stochastic_bisimulation.stochastic_bisimulation`, relation kind `stochastic_simulation_function` |
+| [R-0112](R-0112.md) | the linear pieces of a ReLU network with an error bound per piece form a piecewise affine system with disturbance that contains every run staying in $X$; affine bounds across several pieces, boxes that no run leaves and one step of the reachable set for any affine bounds [elementary]; safety up to a time $T$ | Abate, Edwards and Giacobbe 2022 (NeurIPS), Thm. 1, Cor. 1, Sec. 4, App. C; Edwards, Giacobbe and Abate 2023 (QEST), Sec. 3.3; Althoff, Stursberg and Buss 2008 (CDC), Sec. IV | {mod}`ddma.methods.neural_regions`, {mod}`ddma.methods.inclusion_tube` |
 
 ## New results (statements kept private until published)
 
@@ -208,4 +209,5 @@ R-0106
 R-0107
 R-0108
 R-0110
+R-0112
 ```
