@@ -111,8 +111,9 @@ class AutomatonBounds:
 
 
 def automaton_bounds(
-    abstraction: Abstraction, automaton: Automaton, sets: Mapping, *, specification: str = ""
-) -> AutomatonBounds:
+    abstraction: Abstraction, automaton: Automaton, sets: Mapping, *, specification: str = "",
+    solve=automaton_probability,
+) -> AutomatonBounds:  # fmt: skip
     """Bounds on the probability that the run of the concrete system of ``abstraction`` is
     accepted by the deterministic ``automaton``, without a time limit, and the controller that
     reaches the lower one.
@@ -124,7 +125,11 @@ def automaton_bounds(
     way it turns out.
 
     The relation must have one abstract state per concrete state and no error per step; a
-    ``stochastic_simulation`` with :math:`\\delta > 0` is refused."""
+    ``stochastic_simulation`` with :math:`\\delta > 0` is refused.
+
+    ``solve(model, automaton, labels)`` bounds the probability on the finite model; the other
+    choice is :func:`ddma.synthesis.finite_traces.prefix_probability`, for goals that are reached
+    after finitely many steps."""
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"automaton_bounds needs a {KIND} or a {APPROXIMATE} relation")
@@ -139,7 +144,7 @@ def automaton_bounds(
     for i, A in enumerate(sets.values()):
         inside[:, i], meeting = _masks(abstraction, A)
         outside[:, i] = ~meeting
-    result = automaton_probability(finite, automaton, CellLabels(tuple(sets), inside, outside))
+    result = solve(finite, automaton, CellLabels(tuple(sets), inside, outside))
     conditions = "upper bound: for " + (
         "every controller"
         if _covers_inputs(abstraction)
