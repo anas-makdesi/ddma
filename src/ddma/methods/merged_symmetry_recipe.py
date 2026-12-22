@@ -37,7 +37,7 @@ COMPLEXITY = Complexity(
     (
         ComplexityStep(
             "abstraction",
-            "|P| reachability calls, then O(|Q| |P| n_x) transports",
+            "O(|P|) reachability calls, then O(|Q| |P| n_x) transports",
             None,
             "derived: one representative start for rigid motions with any heading (Cor. 1)",
         ),
