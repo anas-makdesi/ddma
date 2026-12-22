@@ -149,6 +149,21 @@ class IntervalMDPModel:
         )
 
 
+def _states(name, states, n) -> np.ndarray:
+    """State numbers from a mask of length ``n`` or a list of numbers."""
+    # a set or a generator would become a single object in asarray
+    a = np.asarray(states if isinstance(states, np.ndarray) else list(states))
+    if a.dtype == bool:
+        if a.shape != (n,):
+            raise ValueError(f"{name} as a mask needs one entry per state")
+        return np.flatnonzero(a)
+    if a.size == 0:
+        return np.zeros(0, np.int64)
+    if a.ndim != 1 or not np.issubdtype(a.dtype, np.integer) or a.min() < 0 or a.max() >= n:
+        raise ValueError(f"{name} must be a mask or a list of state numbers below {n}")
+    return np.unique(a)
+
+
 def write_bmdp_tool(path, model: IntervalMDPModel, terminal=()) -> None:
     """Write the text format of bmdp-tool ([mathiesen2024intervalmdp], Sec. 3.1; header as in
     IntervalMDP.jl's documentation, ``docs/src/data.md``): the numbers of states, actions and
@@ -160,15 +175,14 @@ def write_bmdp_tool(path, model: IntervalMDPModel, terminal=()) -> None:
     rounding error. :func:`solve_with_intervalmdp` has none of these limits.
 
     The format needs the same actions 0, 1, ..., m - 1 in every state; other models are
-    refused. ``terminal``: the states to reach."""
+    refused. ``terminal``: the states to reach, as a mask or as numbers
+    (written once each, in increasing order)."""
     m = int(model.pair_ptr[1])
     if np.any(np.diff(model.pair_ptr) != m) or np.any(
         model.pair_action != np.tile(np.arange(m), model.n_states)
     ):
         raise ValueError("the bmdp-tool format needs the actions 0, 1, ... in every state")
-    terminal = [int(t) for t in terminal]
-    if any(not 0 <= t < model.n_states for t in terminal):
-        raise ValueError("a terminal state is not a state")
+    terminal = _states("terminal", terminal, model.n_states).tolist()
     k = np.repeat(np.arange(model.n_pairs), np.diff(model.succ_ptr))
     lines = [str(model.n_states), str(m), str(len(terminal)), *map(str, terminal)]
     lines += [

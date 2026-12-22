@@ -39,7 +39,7 @@ from pathlib import Path
 import numpy as np
 
 from ..reach import juliareach as _jl
-from .models import IntervalMDPModel
+from .models import IntervalMDPModel, _states
 
 __all__ = [
     "IntervalMDPError",
@@ -191,20 +191,6 @@ class IntervalMDPSolution:
     widened: int
     seconds: float
     tool_version: str
-
-
-def _states(name, states, n) -> np.ndarray:
-    """State numbers from a mask of length ``n`` or a list of numbers."""
-    a = np.asarray(states)
-    if a.dtype == bool:
-        if a.shape != (n,):
-            raise ValueError(f"{name} as a mask needs one entry per state")
-        return np.flatnonzero(a)
-    if a.size == 0:
-        return np.zeros(0, np.int64)
-    if a.ndim != 1 or not np.issubdtype(a.dtype, np.integer) or a.min() < 0 or a.max() >= n:
-        raise ValueError(f"{name} must be a mask or a list of state numbers below {n}")
-    return np.unique(a)
 
 
 def _widen(model: IntervalMDPModel):
