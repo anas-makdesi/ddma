@@ -94,7 +94,52 @@ staying, which is safe, and a move that is lost with probability 1/3. It guarant
 adversary can stay for ever, so this input never forces the run into a state that is won for
 certain; the recipe takes the other input and guarantees only 1/3. ddma's solver returns 2/3.
 
-Temporal logic goals beyond reaching and staying safe are not covered yet.
+## Temporal logic goals
+
+A goal such as "visit A and B again and again, and never C" is given as a deterministic automaton,
+as for models without probabilities ({doc}`games`, {doc}`specifications`).
+{func}`~ddma.synthesis.stochastic.automaton_probability` finds a controller and bounds on the
+probability that the goal is met, without a time limit (theory page
+[R-0103](../theory/R-0103.md)). Here the example from above, with the goal "visit state 1 or 3
+again and again":
+
+```python
+from ddma.core import SetValuedTransitions, read_hoa
+from ddma.synthesis.stochastic import automaton_probability
+
+model = SetValuedTransitions.from_clusters(
+    [
+        [[(2 / 3, [3]), (1 / 3, [2])], []],  # state 0: one input
+        [[(1.0, [0, 1])], [(1 / 3, [3]), (2 / 3, [2])]],  # state 1: wait, or take the risk
+        [[(1.0, [2])], []],  # the bad end
+        [[(1.0, [3])], []],  # the good end
+    ]
+)
+again = read_hoa("""HOA: v1
+States: 1
+Start: 0
+AP: 1 "good"
+Acceptance: 1 Inf(0)
+--BODY--
+State: 0
+[0] 0 {0}
+[!0] 0
+--END--""")
+r = automaton_probability(model, again, {"good": [0, 1, 0, 1]})
+r.lower  # [2/3, 2/3, 0, 1]
+r.limit  # the same: no controller guarantees more
+r.policy  # (states, memory): input 0 in state 1
+```
+
+- **Any deterministic automaton** in the HOA format works, whatever its acceptance condition
+  (Büchi, Rabin, Streett, parity, ...). Formulas are translated by outside tools.
+- **Labels may be open.** With a {class}`~ddma.core.CellLabels` whose cell is only partly inside a
+  set, the adversary decides at every visit, so the guarantee holds either way.
+- **Memory.** The controller remembers the state of `r.automaton`; start with 0 and update it
+  with `r.next_memory(memory, propositions, input)` after every step.
+- **Bounds.** The search follows `asadi2026quantitative`; the bounds are checked afterwards and do
+  not depend on it. In the tests `limit - lower` is below $10^{-8}$.
+- A model of your own also needs `embedded` (the product with an automaton).
 
 ## Expected cost
 
@@ -155,6 +200,11 @@ extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(
 
 ## Checks
 
+- Temporal logic: Example 1 of `bahmani2026automata`, the running example of
+  `asadi2026qualitative` (Fig. 1), all controllers with the automaton's memory against all
+  adversaries that choose a corner of the set, by enumeration, for eight acceptance conditions;
+  the solver for games without probabilities; and PRISM on interval models with positive lower
+  bounds (`tests/test_prism.py`; runs in the workflow `outside-tools-prism.yml`).
 - Expected cost: Example 1.3.2 of `bertsekas2017dynamic` (inventory control), all nine printed
   costs and orders (`reproductions/book2017_bertsekas_inventory.py`); the best over all
   controllers, each evaluated run by run; and all vertices of random interval sets.

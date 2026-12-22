@@ -24,7 +24,7 @@ import numpy as np
 from .abstractions import Abstraction, Method
 from .capability import has
 from .dynamics import BoxDynamics, PointDynamics, SetDynamics, box_successors
-from .falsify import Counterexample, Game, _concrete_inputs, _subset
+from .falsify import Counterexample, Game, _concrete_inputs, _points, _subset
 from .finite_stochastic import MarkovTransitions, largest_flow
 from .guarantees import (
     Assumption,
@@ -35,13 +35,15 @@ from .guarantees import (
     SatisfiedWithProbability,
     SpecificationSatisfied,
 )
-from .noise import BoxProbability
+from .noise import BoxProbability, clopper_pearson
 from .random_abstraction import (
     _HAESAERT,
     _RESULT,
     APPROXIMATE,
+    CoupledWitness,
     FiniteStochasticDynamics,
     _cell_targets,
+    _check_inputs,
     _check_random_kind,
     _enabled,
     _grid,
@@ -135,13 +137,14 @@ def _check_stochastic(concrete, abstract, relation: Relation) -> None:
 
     - The abstraction is on the left, and the relation is one-sided.
     - Both systems have one law per state and input (gMDPs, Def. 2 of the source): no
-      worst-case disturbance, and the finite model is a :class:`MarkovTransitions`.
+      worst-case disturbance, and a finite model is a :class:`MarkovTransitions`. The abstraction
+      may be finite, random or without noise.
     - Outputs are compared by a distance, or are equal with :math:`\\varepsilon = 0`.
 
     That the next states can be kept related with probability at least :math:`1 - \\delta` is
     what the relation's guarantee asserts; :func:`ddma.core.check_relation` tests it at
     points."""
-    _check_random_kind(concrete, abstract, relation)
+    _check_random_kind(concrete, abstract, relation, finite=False)
     if not isinstance(relation.output_match, (Equal, Distance)):
         raise RelationError(f"a {APPROXIMATE} compares outputs by Equal or a Distance")
     if getattr(concrete, "disturbance", None) is not None or getattr(concrete, "n_w", 0):
@@ -161,9 +164,17 @@ def _check_stochastic(concrete, abstract, relation: Relation) -> None:
 
 def _moves_stochastic(game: Game, x, x_a) -> None:
     """The move condition at one state: the law of the related abstract state after a concrete
-    step must be within :math:`\\delta` of the model's row. Needs a functional witness."""
+    step must be within :math:`\\delta` of the model's row. For a relation with a joint law, see
+    :func:`_moves_coupled`."""
+    if has(game.relation.witness, CoupledWitness):
+        return _moves_coupled(game, x, x_a)
     if not _single_valued(game.relation.witness):
-        raise NotImplementedError("the falsifier needs a functional witness for this kind")
+        raise NotImplementedError("the falsifier needs a functional witness or a joint law")
+    if not has(game.abstraction.abstract, FiniteStochasticDynamics):
+        raise NotImplementedError(
+            "the falsifier needs a finite abstract system, or a witness with a joint law "
+            "(CoupledWitness)"
+        )
     r, conc = game.relation, game.abstraction.concrete
     model = game.abstraction.abstract.stochastic_transitions()
     for p in _subset(np.flatnonzero(model.enabled_mask[int(x_a)]), game.abstract_inputs, game.rng):
@@ -178,6 +189,37 @@ def _moves_stochastic(game: Game, x, x_a) -> None:
             game.report.n_moves += 1
             if law.size > row.size or np.minimum(row, law).sum() < 1 - r.precision.delta - 1e-9:
                 game.violate(Counterexample("distribution", x, x_a, p, u))
+
+
+#: failure probability of one test of :func:`_moves_coupled`
+_TEST_BETA = 1e-6
+
+
+def _moves_coupled(game: Game, x, x_a) -> None:
+    """The move condition of a relation with a joint law, by simulation: the share of
+    ``game.successors`` steps after which the pair is no longer related refutes
+    :math:`\\delta` when its Clopper-Pearson interval at level :math:`10^{-6}` lies above it.
+    Not tested: that the draws of the witness have the law of the abstract system."""
+    r, conc, abst = game.relation, game.abstraction.concrete, game.abstraction.abstract
+    if has(abst, FiniteStochasticDynamics):
+        inputs = _subset(abst.enabled(x_a), game.abstract_inputs, game.rng)
+    else:
+        inputs = _points(abst.input_space, game.rng, game.abstract_inputs or 1)
+    for u_a in inputs:
+        answer = r.interface.concrete_inputs(x, x_a, u_a)
+        if answer is None:
+            game.violate(Counterexample("not_enabled", x, x_a, u_a))
+            continue
+        for u in _concrete_inputs(answer, game.concrete_inputs, game.rng):
+            left = 0
+            for _ in range(game.successors):
+                x_next = conc.sample_step(game.rng, x, np.atleast_1d(u))
+                new = r.witness.next_abstract_state(game.rng, x_next, x, x_a, u_a, u)
+                left += not r.witness.contains(x_next, new)
+            game.report.n_moves += game.successors
+            low, _ = clopper_pearson(left, game.successors, _TEST_BETA)
+            if low > r.precision.delta:
+                game.violate(Counterexample("distribution", x, x_a, u_a, u))
 
 
 def markov_abstraction(
@@ -207,6 +249,7 @@ def markov_abstraction(
         )
     if not (has(system, LandingRanges) and has(system, LandingProbability)):
         raise TypeError("the system must offer LandingRanges and a known law")
+    _check_inputs(U, system.input_space)
     K, P = X.n_cells, U.n_cells
     t_lo, _, t_inner = _cell_targets(X)
     count, idx, prob, delta = np.zeros((K + 1) * P, np.int64), [], [], 0.0
