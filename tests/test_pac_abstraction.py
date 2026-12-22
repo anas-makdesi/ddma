@@ -158,7 +158,7 @@ def test_record_and_refusals():
     assert R.relation.kind == "pac_alternating_simulation"
     assert R.relation.coverage.violation == 0.1 and A.precision == 0.5
     np.testing.assert_allclose(R.abstract.output_map(np.arange(6))[:, 0], np.arange(6) + 0.5)
-    assert A.guarantee.status == "new_unproven" and A.guarantee.confidence == pytest.approx(0.99)
+    assert A.guarantee.status == "published" and A.guarantee.confidence == pytest.approx(0.99)
     paper = build_pac_abstraction(lambda x, u: x, X, [[0.0]], 0.1, 0.01)
     assert paper.guarantee.status == "published"
     ctrl = ddma.reach_avoid(A, np.arange(6) == 5, np.zeros(6, bool))

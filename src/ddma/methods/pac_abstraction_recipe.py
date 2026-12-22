@@ -54,7 +54,7 @@ def _applies(view):
     description="successors = cells hit by samples (Devonport, Saoud and Arcak 2021), right for "
     "most states of a cell only; reach-avoid fixed point; no guarantee for one given start state",
     access="simulator",
-    version="1",
+    version="2",
     complexity=Complexity(
         (
             ComplexityStep(

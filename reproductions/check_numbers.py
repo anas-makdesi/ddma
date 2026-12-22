@@ -52,6 +52,7 @@ CHECKS = {
     "ifac2026_acc_invariant": (["reproductions/ifac2026_acc_invariant.py"], "quick"),
     "ifac_embeddings_chain": (["reproductions/ifac_embeddings_chain.py"], "quick"),
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
+    "l4dc2023_banse": (["reproductions/l4dc2023_banse.py", "--no-plot"], "full"),
     "lcss2023_lavaei": (["reproductions/lcss2023_lavaei.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),

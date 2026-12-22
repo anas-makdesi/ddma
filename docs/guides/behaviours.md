@@ -95,6 +95,9 @@ inclusions holds) or from a data bound with a confidence level: with random runs
 ({doc}`Coppola, Peruffo and Mazo 2026 </methods/coppola2026datadriven>`). The bound of
 Banse et al. 2025 is not built yet.
 
+{func}`ddma.methods.memory_markov.memory_markov_model` adds to the same windows how often each
+occurs, which gives a Markov chain ({doc}`../methods/banse2023datadriven`; no guarantee).
+
 ## Reproduction
 
 `reproductions/book2009_tabuada_behaviours.py` recomputes Tabuada 2009, Example 4.3 (the two
