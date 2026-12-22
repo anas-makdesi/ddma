@@ -53,17 +53,18 @@ from .relations import (
     CellInputs,
     Distance,
     Equal,
-    FunctionalWitness,
     Precision,
     Relation,
     RelationError,
     _covers,
     _generic_check,
+    _is_random,
     _partition_shape,
+    _single_valued,
     functional_image,
 )
 from .sets import Box, EmptySet, FiniteSet, IndexSet, Sampleable, UnionSet, same_set
-from .stochastic import LandingProbability, LandingRanges, StochasticDynamics
+from .stochastic import LandingProbability, LandingRanges
 from .systems import _SignatureMixin, with_output
 from .timedomain import DiscreteTime
 
@@ -173,10 +174,6 @@ class CellOrOutside:
 # ------------------------------------------------------------------ the relation kind
 
 
-def _is_random(system) -> bool:
-    return has(system, StochasticDynamics) or has(system, FiniteStochasticDynamics)
-
-
 def _check_random_kind(concrete, abstract, relation: Relation) -> None:
     """What both random kinds ask: the abstraction on the left and one-sided, a random concrete
     system, a finite random abstraction, a witness."""
@@ -190,6 +187,10 @@ def _check_random_kind(concrete, abstract, relation: Relation) -> None:
         raise RelationError(f"a {k} needs a finite random model (FiniteStochasticSystem)")
     if relation.witness is None:
         raise RelationError(f"a {k} needs its witness")
+    if getattr(concrete, "measurement_noise", None) is not None:
+        raise RelationError(
+            f"a {k} refines controllers that see the exact state; the system has measurement noise"
+        )
 
 
 def _check_probabilistic(concrete, abstract, relation: Relation) -> None:
@@ -206,7 +207,7 @@ def _check_probabilistic(concrete, abstract, relation: Relation) -> None:
     _check_random_kind(concrete, abstract, relation)
     if not isinstance(relation.output_match, Equal):
         raise RelationError(f"a {KIND} compares outputs by Equal (Badings and Abate, Def. 7)")
-    if not isinstance(relation.witness, FunctionalWitness):
+    if not _single_valued(relation.witness):
         raise RelationError(
             f"a {KIND} relates each state to one abstract state: give a functional witness "
             "(e.g. CellOrOutside)"
@@ -268,6 +269,9 @@ def _moves_probabilistic(game: Game, x, x_a) -> None:
     model = abst.stochastic_transitions()
     for p in _subset(abst.enabled(x_a), game.abstract_inputs, game.rng):
         answer = r.interface.concrete_inputs(x, x_a, p)
+        if answer is None:
+            game.violate(Counterexample("not_enabled", x, x_a, p))
+            continue
         for u in _concrete_inputs(answer, game.concrete_inputs, game.rng):
             for w in _disturbances(conc, game.rng, game.successors):
                 law = next_state_law(conc, r.witness, x, u, w)
@@ -340,7 +344,8 @@ def interval_abstraction(
     - ``enabled`` (cells, inputs): which inputs may be used in which cell (default: all);
     - ``alpha``: for noise known only from samples, the probability over the samples that some
       bound of the model fails. It is split evenly over all bounds (union bound), and the
-      guarantee has the confidence :math:`1 - \\alpha`;
+      guarantee has the confidence :math:`1 - \\alpha`. ``X``, ``U`` and ``enabled`` must be
+      chosen without looking at the samples;
     - ``chunk``: how many (pair, cell) entries are computed at once.
 
     The model has the states :math:`0, \\dots, K - 1` for the cells and :math:`K` for everything
@@ -498,7 +503,8 @@ def _masks(abstraction, A) -> tuple:
 
 
 def _covers_inputs(abstraction) -> bool:
-    """Whether every input of the concrete system answers an enabled input in every cell."""
+    """Whether every input of the concrete system answers an enabled input in every state; in the
+    outside state of :class:`CellOrOutside` one enabled input with every distribution is enough."""
     U = getattr(abstraction.relation.interface, "partition", None)
     space = abstraction.concrete.input_space
     model = abstraction.abstract.stochastic_transitions()
@@ -508,7 +514,10 @@ def _covers_inputs(abstraction) -> bool:
         same = isinstance(space, FiniteSet) and same_set(U.set, space)
     else:
         same = isinstance(space, Box) and _inside_box(space, U.lo, U.hi)
-    return bool(same and np.all(model.enabled_mask[:-1]))
+    full = model.enabled_mask.all(axis=1)
+    if isinstance(abstraction.relation.witness, CellOrOutside):
+        full = np.delete(full, abstraction.relation.witness.outside)
+    return bool(same and np.all(full))
 
 
 def probability_bounds(
@@ -537,7 +546,7 @@ def probability_bounds(
         raise ValueError(f"probability_bounds needs a {KIND} or a {APPROXIMATE} relation")
     if target is None and (safe is None or avoid is not None):
         raise ValueError("give safe, or target with or without avoid and safe")
-    if not isinstance(r.witness, FunctionalWitness):
+    if not _single_valued(r.witness):
         raise NotImplementedError("the controller needs one abstract state per concrete state")
     N, model = _steps(horizon), abstraction.abstract.stochastic_transitions()
     none = np.zeros(model.n_states, bool)
@@ -561,9 +570,9 @@ def probability_bounds(
     if not model.enabled_mask.any(axis=1).all():
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
     sources = (
-        (Citation(_HAESAERT, "Def. 9, Thm. 3"),)
+        (Citation(_HAESAERT, "Def. 9, Thm. 3; exponent N and upper bound: R-0096, item 6"),)
         if approximate
-        else (Citation(_BADINGS, "Def. 7, Thm. 2"),)
+        else (Citation(_BADINGS, "Def. 7 (the relation); the bounds: R-0096, item 2"),)
     )
     guarantee = Guarantee(
         ValueBounds(
@@ -572,7 +581,8 @@ def probability_bounds(
         sources=sources,
         depends_on=abstraction.guarantees,
         results=(_RESULT, "R-0089"),
-        note="noise independent over time; not rounded outward",
+        note="bounds elementary, proved in R-0096; the controller sees the exact state; noise "
+        "independent over time; not rounded outward",
     )
     controller = RefinedPolicy(low.policy, abstraction, guarantee)
     return ProbabilityBounds(lower, upper, controller, guarantee, N)

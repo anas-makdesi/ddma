@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell), 'control_with_probability' (an abstract controller refines to one that succeeds with a bounded probability). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
   "kinds": [
     {
       "key": "simulation",
@@ -178,7 +178,7 @@
       "usual_left": "abstract",
       "transfers": {
         "abstract": [
-          "control"
+          "control_with_probability"
         ],
         "concrete": []
       },
@@ -189,10 +189,10 @@
       "sources": [
         {
           "key": "badings2025probabilistic",
-          "location": "Def. 7, Thm. 2"
+          "location": "Def. 7; Thm. 2 (corrected in R-0096, item 3)"
         }
       ],
-      "transfer_conditions": "bounds on the probability of safety and reach-avoid within N steps, not exact verification: the lower bound holds for the refined controller, the upper bound for controllers whose inputs answer enabled abstract inputs. Badings and Abate state the lower bound for every event with adversaries that see only the step and the state; for events that depend on more of the past it needs adversaries with memory (R-0096, item 3)",
+      "transfer_conditions": "bounds on the probability of safety and reach-avoid within N steps: the lower bound holds for the refined controller, the upper bound for controllers whose inputs answer enabled abstract inputs (R-0096, item 2). Badings and Abate state the lower bound for every event with adversaries that see only the step and the state; for events that depend on more of the past it needs adversaries with memory (R-0096, item 3)",
       "results": [
         "R-0096"
       ],
@@ -204,8 +204,7 @@
       "usual_left": "abstract",
       "transfers": {
         "abstract": [
-          "control",
-          "verification"
+          "control_with_probability"
         ],
         "concrete": []
       },

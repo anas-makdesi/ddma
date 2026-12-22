@@ -34,13 +34,13 @@ probability at least 0.935, whatever the disturbance does, and no controller get
 `b.controller.closed_loop(x0, rng, disturbance)` simulates it. For a target give `target=`, and
 `avoid=` or `safe=` if needed.
 
-- The noise must be independent from step to step.
+- The noise must be independent from step to step, and the controller must see the exact state.
 - A finer grid brings the two numbers closer.
 - States outside the grid are one extra state of the model, about which nothing is assumed.
 - The upper number covers the controllers named in the claim. If you give only some of the inputs,
   it covers only controllers that use those.
 - For noise known only from samples, give `alpha`. The bounds then hold with confidence $1 - \alpha$
-  over the samples. This is not a probability of the system, and ddma never multiplies the two.
+  over the samples, if you chose the grid and the inputs without looking at them. This is not a probability of the system, and ddma never multiplies the two.
 
 ## Worst-case methods for a random system
 

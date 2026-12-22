@@ -51,7 +51,7 @@ from .random_abstraction import (
     next_state_law,
 )
 from .rectangular import RectangularPartition
-from .relations import Distance, Equal, Precision, Relation, RelationError
+from .relations import Distance, Equal, Precision, Relation, RelationError, _single_valued
 from .sets import Box
 from .statespace import DiscreteTimeSystem
 from .stochastic import LandingProbability, LandingRanges, StochasticSystem
@@ -162,13 +162,16 @@ def _check_stochastic(concrete, abstract, relation: Relation) -> None:
 def _moves_stochastic(game: Game, x, x_a) -> None:
     """The move condition at one state: the law of the related abstract state after a concrete
     step must be within :math:`\\delta` of the model's row. Needs a functional witness."""
-    if not game.functional:
+    if not _single_valued(game.relation.witness):
         raise NotImplementedError("the falsifier needs a functional witness for this kind")
     r, conc = game.relation, game.abstraction.concrete
     model = game.abstraction.abstract.stochastic_transitions()
-    for p in _subset(np.flatnonzero(model.enabled_mask[x_a]), game.abstract_inputs, game.rng):
+    for p in _subset(np.flatnonzero(model.enabled_mask[int(x_a)]), game.abstract_inputs, game.rng):
         row = model.row(int(x_a) * model.n_inputs + int(p))
         answer = r.interface.concrete_inputs(x, x_a, p)
+        if answer is None:
+            game.violate(Counterexample("not_enabled", x, x_a, p))
+            continue
         for u in _concrete_inputs(answer, game.concrete_inputs, game.rng):
             law = next_state_law(conc, r.witness, x, u)
             law = np.append(law, np.zeros(max(row.size - law.size, 0)))

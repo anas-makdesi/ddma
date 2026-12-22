@@ -75,7 +75,8 @@ __all__ = [
 SIDES = ("concrete", "abstract")
 #: the built-in kinds of answer that may transfer from the abstract to the concrete system;
 #: :func:`register_transfer` adds others (:func:`registered_transfers` lists all)
-TRANSFERS = ("control", "verification", "negative", "control_most_states")
+TRANSFERS = ("control", "verification", "negative", "control_most_states",
+             "control_with_probability")  # fmt: skip
 
 _TRANSFERS: dict[str, str] = {
     "control": "an abstract controller refines to a concrete one",
@@ -83,6 +84,8 @@ _TRANSFERS: dict[str, str] = {
     "negative": "no abstract controller means no concrete controller",
     "control_most_states": "an abstract controller works from most states of a cell, for the "
     "moves the coverage of the relation covers",
+    "control_with_probability": "an abstract controller refines to a concrete one that "
+    "succeeds with a bounded probability, never for sure",
 }
 
 
@@ -1502,6 +1505,15 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
             )
 
 
+def _is_random(system) -> bool:
+    """Whether the system record has random successors."""
+    from .capability import has
+    from .random_abstraction import FiniteStochasticDynamics
+    from .stochastic import StochasticDynamics
+
+    return has(system, StochasticDynamics) or has(system, FiniteStochasticDynamics)
+
+
 def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
     """Approximate alternating simulation for most states ([devonport2021symbolic], Def. 4,
     "PAC approximate alternating simulation relation" from the abstraction to the system): the
@@ -1539,6 +1551,11 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
         raise RelationError(
             "a pac_alternating_simulation is defined for a deterministic system; this record "
             "gives sets of successors (Devonport et al. 2021, Sec. II)"
+        )
+    if _is_random(concrete):
+        raise RelationError(
+            "a pac_alternating_simulation is defined for a deterministic system; this one has "
+            "random successors (Devonport et al. 2021, Sec. II)"
         )
     if not isinstance(relation.output_match, (Equal, Distance)):
         raise RelationError("a pac_alternating_simulation compares outputs by Equal or a Distance")

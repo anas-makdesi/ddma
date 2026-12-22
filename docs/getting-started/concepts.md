@@ -828,8 +828,8 @@ $\Gamma(q, p)$ of distributions per state and input, and $M_c$ may have a worst-
 $w \in W$. For a relation that sends each $x$ to one abstract state $q(x)$, $M_a \preceq_{alt} M_c$ if
 
 1. $H_c(x) = H_a(q(x))$ for every $x$;
-2. for every $x$, every $p \in \operatorname{enab}(q(x))$, every input $u$ that answers $p$ at $x$ and
-   every $w \in W$, the law of $q(x^+)$ lies in $\Gamma(q(x), p)$.
+2. for every $x$ and every $p \in \operatorname{enab}(q(x))$ some input answers $p$ at $x$, and for
+   every such input $u$ and every $w \in W$ the law of $q(x^+)$ lies in $\Gamma(q(x), p)$.
 
 *What it transfers* (R-0096): the lowest abstract probability of staying in a set, or of reaching
 one, within $N$ steps is a guarantee for the refined controller, and the highest one is a limit for

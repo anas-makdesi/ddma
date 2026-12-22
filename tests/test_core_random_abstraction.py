@@ -105,7 +105,11 @@ def test_largest_coupling_equals_strassen_bound():
 
 def test_kind_and_side_conditions(built):
     k = core.relation_kind(KIND)
-    assert k.transfers["abstract"] == {"control"} and k.compose is None and not k.stochastic
+    assert (
+        k.transfers["abstract"] == {"control_with_probability"}
+        and k.compose is None
+        and not k.stochastic
+    )
     json.dumps(built.to_dict())
     model = built.abstract.model
     assert not core.has(built.abstract, core.FiniteDynamics)
@@ -377,3 +381,99 @@ def test_transfer_for_every_event_needs_adversaries_with_memory():
             if success((0, way, 3, last))
         )
         assert value == pytest.approx(0.5)
+
+
+def test_one_fixed_choice_is_not_enough_for_goals_that_count_steps():
+    """R-0096, item 3, second example: reach g within 5 steps."""
+    s, e, e2, d, f, c, c2, g, h = range(9)
+
+    def model(first, r):  # d at step 1 (early) or 3 (late) with its own choice
+        P = np.zeros((9, 1, 9))
+        P[s, 0, [d, e] if first is None else first] = 0.5 if first is None else 1
+        for i, j in ((e, e2), (e2, d), (c, c2), (c2, g), (g, g), (h, h)):
+            P[i, 0, j] = 1
+        P[f, 0, [g, h]] = 0.5
+        P[d, 0, [f, c]] = r, 1 - r
+        target = np.arange(9) == g
+        return (
+            core.MarkovTransitions.from_dense(P).reach_avoid_probability(target, horizon=5).lower[s]
+        )
+
+    assert 0.5 * model(d, 1.0) + 0.5 * model(e, 0.0) == pytest.approx(0.25)
+    for r in np.linspace(0, 1, 6):
+        assert model(None, r) == pytest.approx(0.5)
+
+
+# ------------------------------------------------------------------ what a random relation is not
+
+
+def test_exact_state_and_single_valued_witness_are_needed(built):
+    from dataclasses import replace
+
+    noisy = replace(_system(), measurement_noise=core.Uncertainty(core.Box([-0.5], [0.5])))
+    with pytest.raises(core.RelationError, match="measurement noise"):
+        core.interval_abstraction(noisy, GRID, INPUTS)
+    with pytest.raises(core.RelationError, match="one abstract state"):
+        _with_model(built, built.abstract.model, witness=core.relations.BoxMembership(1))
+
+
+def test_every_controller_needs_every_input_in_every_real_cell():
+    system = _system(False)
+    enabled = np.ones((40, 3), bool)
+    enabled[39, 0] = False
+    A = core.interval_abstraction(system, GRID, INPUTS, enabled=enabled)
+    order = np.append(40, np.arange(40))  # the outside first, a real cell last
+    number = np.argsort(order)
+
+    class Moved:
+        name = "moved"
+
+        def abstract_state(self, x):
+            return number[A.relation.witness.abstract_state(x)]
+
+        def contains(self, x, q):
+            return bool(np.all(self.abstract_state(x) == q))
+
+    ptr, idx, lo, hi = A.abstract.model.table()
+    low, high = np.zeros((2, 41 * 3, 41))
+    row = np.repeat(np.arange(ptr.size - 1), np.diff(ptr))
+    low[row, idx], high[row, idx] = lo, hi
+    low, high = (v.reshape(41, 3, 41)[order][:, :, order] for v in (low, high))
+    B = _with_model(A, core.IntervalTransitions.from_dense(low, high), witness=Moved())
+    mask = np.zeros(41, bool)
+    mask[number[10:30]] = True
+    b = core.probability_bounds(B, 2, safe=mask)
+    assert "answers an abstract input" in b.guarantee.claim.conditions
+
+
+def test_random_relations_give_no_sure_answer(built):
+    P = np.zeros((41, 3, 41))
+    P[np.arange(41), :, np.arange(41)] = 1
+    chain = core.MarkovTransitions.from_dense(P)
+    quiet = core.interval_abstraction(_system(False), GRID, INPUTS)
+    A = _with_model(quiet, chain, "stochastic_simulation", core.Precision(0.0, 0.5))
+    for x in (A, built):
+        assert x.relation.transfers == {"control_with_probability"}
+    member = core.FamilyMember.__dict__["gives"]
+    get = member.fget if isinstance(member, property) else member
+    assert get(type("M", (), {"relation": A.relation})()) == frozenset()
+    # a random chain is no concrete system of a relation for most states of a cell
+    r = core.Relation("pac_alternating_simulation", "abstract", core.Equal(),
+                      witness=core.Identity(), interface=core.SameInput(),
+                      coverage=core.MostStates(0.1))  # fmt: skip
+    finite = core.FiniteTransitionSystem(chain.support())
+    with pytest.raises(core.RelationError, match="random successors"):
+        r.kind_record.check(core.FiniteStochasticSystem(chain), finite, r)
+
+
+def test_a_saved_probability_is_read_back():
+    from ddma.comparison import _core as harness
+    from ddma.comparison._store import _state_from_json
+
+    g = harness.GuaranteeSummary(
+        "satisfied_with_probability",
+        sources=(core.Citation("haesaert2017verification"),),
+        probability=0.9,
+    )
+    run = harness.Run(method="m", benchmark="x", task="safety", status="ok", guarantee=g)
+    assert _state_from_json(run.as_dict())["guarantee"].probability == 0.9
