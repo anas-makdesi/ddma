@@ -23,11 +23,11 @@ an enabled input, or whose letter has no edge in the automaton, fails.
    larger guaranteed mean, and, if there is none, inside each class of states with equal value,
    where some inputs whose guaranteed mean equals this value win with certainty against every
    answer with this mean (`asadi2026qualitative`, Alg. 3).
-4. **The claim does not rest on the search.** For the controller found, almost every run that
-   fails comes to a state where nothing can be guaranteed or to a set of states in which the
-   adversary can circle for ever with an odd smallest level; ``lower`` is 1 minus a *checked* upper bound on the probability of getting there
-   (:func:`ddma.core.unlimited.highest_reach`, R-0095). ``limit`` is the same kind of bound for one
-   adversary and every controller.
+4. **The claim does not rest on the search.** For the controller found, almost every run that fails
+   comes to a state where nothing can be guaranteed or to a set of states in which the adversary
+   can circle for ever with an odd smallest level; ``lower`` is 1 minus a *checked* upper bound on
+   the probability of getting there (:func:`ddma.core.unlimited.highest_reach`, R-0095). ``limit``
+   is the same kind of bound for one adversary and every controller.
 
 "Find the states that are won with certainty, then reach them" is **not** used: it can be wrong
 when the adversary can switch a transition off (`bahmani2026automata`, Example 1).
@@ -68,8 +68,8 @@ def parity_automaton(automaton: Automaton) -> Automaton:
     """A deterministic automaton for the same language with the condition ``parity min even``
     (the smallest acceptance set seen infinitely often is even), every edge in exactly one set:
     the composition with the Zielonka tree automaton of the condition (`casares2021optimal`,
-    Def. 3.7 and Prop. 3.9; there the priority is the depth of a node, here too, shifted by one when the
-    root rejects). A state is a pair (state of ``automaton``, branch of the tree); only pairs that
+    Def. 3.7 and Prop. 3.9; there the priority is the depth of a node, here too, shifted by one
+    when the root rejects). A state is a pair (state of ``automaton``, branch of the tree); only pairs that
     can be reached are kept, and state 0 is the initial one."""
     if not automaton.is_deterministic() or len(automaton.initial) != 1:
         raise ValueError("the automaton must be deterministic, with one initial state")
