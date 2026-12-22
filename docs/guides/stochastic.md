@@ -60,7 +60,7 @@ fails as soon as a step has to be taken from it.
 What the numbers do and do not say:
 
 - They are probabilities **of the finite model**. A statement about a real system needs a
-  relation between the two (wave 6, next core step).
+  relation between the two: {doc}`random-guarantees`.
 - The probability that the *system* succeeds is not the confidence in a *model* learned from
   data. ddma keeps the two apart (Concepts page, Stochastic systems).
 - They are computed in double precision, without outward rounding.

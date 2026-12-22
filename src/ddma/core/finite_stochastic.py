@@ -83,6 +83,59 @@ SUM_TOLERANCE = 1e-9
 FREE_MASS_TOLERANCE = 2e-15
 
 
+def largest_flow(supply, demand, allowed) -> float:
+    """The largest mass that can be moved from sources with ``supply`` (m,) to sinks with
+    ``demand`` (n,) along the pairs marked in ``allowed`` (m, n): augmenting paths in the
+    bipartite graph, each the shortest one. Used for the membership test of clusters and for
+    the largest coupling of two distributions (:mod:`ddma.core.probability_errors`)."""
+    left, need = np.array(supply, float), np.array(demand, float)
+    allowed = np.asarray(allowed, bool)
+    moved = np.zeros(allowed.shape)
+    # first the direct moves, which settle most of the mass
+    for i, j in zip(*np.nonzero(allowed)):
+        step = min(left[i], need[j])
+        moved[i, j] = step
+        left[i] -= step
+        need[j] -= step
+    while True:
+        # breadth-first search: sources with mass left, through moves that can be undone
+        came_from = np.full(allowed.shape[1], -1)
+        parent = np.where(left > _FLOW_EPS, -2, -1)  # -2: a start, -1: not seen
+        queue, end = list(np.flatnonzero(parent == -2)), -1
+        while queue and end < 0:
+            i = queue.pop(0)
+            for j in np.flatnonzero(allowed[i] & (came_from < 0)):
+                came_from[j] = i
+                if need[j] > _FLOW_EPS:
+                    end = j
+                    break
+                for k in np.flatnonzero((moved[:, j] > _FLOW_EPS) & (parent == -1)):
+                    parent[k] = j
+                    queue.append(k)
+        if end < 0:
+            return float(moved.sum())
+        path, j = [], end
+        while True:
+            i = came_from[j]
+            path.append((i, j))
+            if parent[i] == -2:
+                break
+            j = parent[i]
+        step = min(left[path[-1][0]], need[end])
+        for (i, _), (_, j) in zip(path, path[1:]):
+            step = min(step, moved[i, j])
+        for i, j in path:
+            moved[i, j] += step
+        for (i, _), (_, j) in zip(path, path[1:]):
+            moved[i, j] -= step
+        left[path[-1][0]] -= step
+        need[end] -= step
+
+
+#: mass below this is rounding for :func:`largest_flow`
+_FLOW_EPS = 1e-15
+
+
 @dataclass(frozen=True)
 class ProbabilityResult:
     """Bounds on the probability of a goal, per initial state.
@@ -228,6 +281,22 @@ class StochasticTransitions:
         :math:`\\Gamma(q, p)`, for each pair number in ``pairs``, which must be enabled
         (default: all enabled pairs, in order)."""
         raise NotImplementedError  # pragma: no cover - abstract
+
+    def contains(self, pair: int, gamma, tol: float = SUM_TOLERANCE) -> bool:
+        """Whether the distribution ``gamma`` (|Q|,) lies in :math:`\\Gamma(q, p)` for the pair
+        number ``pair``, up to ``tol`` per state (for clusters: in total); False for a pair that
+        is not enabled."""
+        gamma = self._values(gamma)
+        if not 0 <= pair < self.n_states * self.n_inputs:
+            raise ValueError("a pair number is out of range")
+        if not np.asarray(self.enabled_mask, bool).flat[pair]:
+            return False
+        if gamma.min() < -tol or abs(gamma.sum() - 1) > tol:
+            return False
+        return self._contains(int(pair), gamma, tol)
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        raise NotImplementedError(f"{type(self).__name__} has no membership test")
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """Distributions that attain :meth:`mean`: ``(ptr, idx, prob)``, where row ``i`` (states
@@ -474,6 +543,14 @@ class MarkovTransitions(_TableTransitions):
         ptr, e = _take(self._ptr, pairs)
         return _sums(ptr, self._prob[e] * V[self._idx[e]])
 
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        return bool(np.all(np.abs(gamma - self.row(pair)) <= tol))
+
+    def row(self, pair: int) -> np.ndarray:
+        """The distribution (|Q|,) of the pair number ``pair`` (all 0 for a disabled pair)."""
+        at = slice(self._ptr[pair], self._ptr[pair + 1])
+        return np.bincount(self._idx[at], self._prob[at], self._n_states)
+
     def extreme(self, V, highest: bool = False, pairs=None):
         """The distribution itself."""
         self._values(V)
@@ -584,6 +661,12 @@ class IntervalTransitions(_TableTransitions):
         short = left > 0
         out[short] += left[short] * v[ptr[:-1][short]]
         return out
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        at = slice(self._ptr[pair], self._ptr[pair + 1])
+        lower, upper = np.zeros((2, self._n_states))
+        lower[self._idx[at]], upper[self._idx[at]] = self._lower[at], self._upper[at]
+        return bool(np.all((gamma >= lower - tol) & (gamma <= upper + tol)))
 
     def _free_mass(self) -> np.ndarray:
         """Per pair, 1 minus the sum of its lower bounds, rounded once. Up to 2e-15 (either way)
@@ -725,6 +808,13 @@ class SetValuedTransitions(_TableTransitions):
         mptr, e = _take(self._mptr, c)
         best = (np.maximum if highest else np.minimum).reduceat(V[self._members[e]], mptr[:-1])
         return _sums(ptr, self._prob[c] * best)
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        clusters = range(self._ptr[pair], self._ptr[pair + 1])
+        allowed = np.zeros((len(clusters), self._n_states), bool)
+        for row, c in enumerate(clusters):
+            allowed[row, self._members[self._mptr[c] : self._mptr[c + 1]]] = True
+        return bool(largest_flow(self._prob[clusters], gamma, allowed) >= 1 - tol)
 
     def extreme(self, V, highest: bool = False, pairs=None):
         """Every cluster lands on its best state (the first one on ties)."""
