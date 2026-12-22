@@ -75,7 +75,10 @@ MODELS = {
     "2D car": (lambda z, u: [u[:, 0], u[:, 1]], lambda u: np.zeros((2, 2))),
     "3D car": (_car3, _growth3),
     "4D car": (_car4, lambda u: [[0, 0, 1, 1], [0, 0, 1, 1], [0] * 4, [0] * 4]),
-    "5D car": (_car5, lambda u: [[0, 0, 1, 1, 0], [0, 0, 1, 1, 0], [0, 0, 0, 0, 1], [0] * 5, [0] * 5]),
+    "5D car": (
+        _car5,
+        lambda u: [[0, 0, 1, 1, 0], [0, 0, 1, 1, 0], [0, 0, 0, 0, 1], [0] * 5, [0] * 5],
+    ),
     "Inverted pendulum": (
         lambda z, u: [z[:, 1], np.sin(z[:, 0]) + 8 * u[:, 0]],
         lambda u: [[0, 1], [1, 0]],
@@ -180,14 +183,12 @@ class ReachBoxes:
 def pairs(name, setting=None, sign=1):
     """The boxes of all pairs of a system, forward or backward in time."""
     X, U, eta, eta_u, tau, *_ = (setting or SYNTHESIS)[name]
-    # the code's number of cells: what is left at the upper end is dropped
-    K = [int(np.floor((b - a - eta) / eta + 1 + 1e-9)) for a, b in X]
+    # the code's number of cells, with its rounding (24 cells of 0.2 on [0, 5], 19 on [-2, 2]):
+    # what is left at the upper end is dropped
+    K = [int(np.floor((b - a - eta) / eta + 1)) for a, b in X]
     lo = np.array([a for a, _ in X], float)
     grid = RectangularPartition.uniform(lo, lo + eta * np.array(K), K)
-    axes = [
-        a + eta_u * (np.arange(int(np.floor((b - a - eta_u) / eta_u + 1 + 1e-9))) + 0.5)
-        for a, b in U
-    ]
+    axes = [a + eta_u * (np.arange(int(np.floor((b - a - eta_u) / eta_u + 1))) + 0.5) for a, b in U]
     points = np.stack([g.ravel() for g in np.meshgrid(*axes, indexing="ij")], axis=1)
     return OracleBoxes(ReachBoxes(name, eta, tau, sign), grid, points)
 
@@ -244,7 +245,7 @@ def load(key):
     """A stored network."""
     with np.load(DATA) as f:
         L = sum(k.startswith(f"{key}/W") for k in f.files)
-        return NeuralNetwork([f[f"{key}/W{i}"] for i in range(L)], [f[f"{key}/b{i}"] for i in range(L)])
+        return NeuralNetwork(*([f[f"{key}/{a}{i}"] for i in range(L)] for a in "Wb"))
 
 
 def check(key):
@@ -285,12 +286,47 @@ def synthesis(name):
     return name, d.n_q, *out
 
 
+def leaving(name):
+    """What eqs. (9), (19) of the source allow: only the cells of X that a box meets are
+    compared with the cells won so far, so the part of a box outside X is ignored. The authors'
+    code accepts boxes that stick out by up to about one cell; that rule is used here, on the
+    abstraction itself. Returns the winning cells with it, the number of runs of the noise-free
+    system, one from a random point of each winning cell outside the target, and how many of
+    them leave X (always the first allowed input)."""
+    d = pairs(name)
+    grid, K = d.grid, d.shape
+    A = build_oracle_abstraction(d.oracle, Box(grid.lo, grid.hi), d.points, list(grid.shape))
+    eta = (grid.hi - grid.lo) / K
+    for _, q, p in d.chunks():
+        _, lo, hi = d.boxes(q, p)
+        _, A.first[q, p], A.last[q, p] = d.cells_met(lo, hi)
+        near = (np.floor((lo - grid.lo) / eta) >= -1) & (np.floor((hi - grid.lo) / eta) <= K)
+        A.enabled[q, p] = np.all(near & (hi > grid.lo) & (lo < grid.hi), axis=1)
+    goal = target(d, SYNTHESIS[name][5])
+    ctrl = ddma.reach_avoid(A, goal)
+    lo, hi = d.cells(np.flatnonzero(ctrl.domain & ~goal))
+    x = lo + (hi - lo) * np.random.default_rng(0).random(lo.shape)
+    n, left = len(x), 0
+    for _ in range(int(np.nanmax(ctrl.value[ctrl.domain]))):
+        q = np.ravel_multi_index(tuple(((x - grid.lo) / eta).astype(int).T), tuple(K))
+        x, q = x[~goal[q]], q[~goal[q]]
+        if not len(x):
+            break
+        a, b = d.oracle.box_image(x, x, d.points[ctrl.allowed[q].argmax(axis=1)])
+        x = 0.5 * (a + b)
+        inside = np.all((x >= grid.lo) & (x < grid.hi), axis=1)
+        left += int((~inside).sum())
+        x = x[inside]
+    return name, int(ctrl.domain.sum()), n, left
+
+
 def report(full=False, jobs=2):
     names = [n for n in SYNTHESIS if full or n != "5D car"]
     todo = [k for k in keys() if k.split(" ", 1)[1] in names]
     with ProcessPoolExecutor(jobs) as pool:
         res = {r[0]: r[1:] for r in pool.map(check, todo[::-1])}
         syn = list(pool.map(synthesis, ["2D car", "3D car", "Inverted pendulum", "TORA"]))
+        out = list(pool.map(leaving, ["3D car", "Inverted pendulum"]))
     print("Table 2, regression: e = largest entry of the error, d = extra / true transitions")
     print("(printed values in brackets; M_T in kB, networks in kB, forward + backward)")
     for n in names:
@@ -325,6 +361,9 @@ def report(full=False, jobs=2):
     print("\nReach synthesis (Alg. 3) on the regression networks: winning cells")
     for n, q, a, b, c, e in syn:
         print(f"  {n:18s} of {q}: abstraction {a}, network {b}, Alg. 3 {c}, as printed {e}")
+    print("\nThe source's rule for boxes that stick out of X, on the abstraction itself")
+    for n, a, b, c in out:
+        print(f"  {n:18s} winning cells {a}; of {b} runs {c} leave X")
 
 
 def main():

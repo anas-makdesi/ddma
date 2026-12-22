@@ -28,7 +28,6 @@ precision; the comparison is made with the stored weights, evaluated in double p
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -649,8 +648,8 @@ def candidate_reach_avoid(abst, backward, target, avoid=None, *, keep_candidates
     ``keep_candidates=False`` is Alg. 3 as printed: a cell that fails is examined again only
     if it is found again. It can miss winning cells: the network may add a transition to a
     cell that is won later, and nothing brings the first cell back then. True (default) looks
-    up pairs instead of cells and keeps those that failed, which gives the cells of :func:`ddma.reach_avoid` on
-    ``abst`` (R-0111 [elementary])."""
+    up pairs instead of cells and keeps those that failed, which gives the cells of
+    :func:`ddma.reach_avoid` on ``abst`` (R-0111 [elementary])."""
     from ..synthesis.controllers import Controller
 
     store = abst.store

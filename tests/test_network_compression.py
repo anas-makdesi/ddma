@@ -15,6 +15,8 @@ from ddma.methods.network_compression import (
     CornerStore,
     OracleBoxes,
     PredecessorBoxes,
+    _nearest_head,
+    _read_scores,
     candidate_reach_avoid,
     compress_controller,
     compress_corners,
@@ -24,6 +26,7 @@ from ddma.methods.network_compression import (
 from ddma.methods.neural_network import NeuralNetwork, fit_network
 from ddma.methods.symbolic import GridAbstraction
 
+STORES = ["real", "cells", "index", "index_cells", "nearest", "nearest_cells"]
 SMALL = {"hidden": (24, 24), "iterations": 1500, "batch": 256}
 
 
@@ -62,6 +65,8 @@ def stores(pend):
         "real": compress_corners(real, rng=rng, **SMALL),
         "cells": compress_corners(cells, rng=rng, **SMALL),
         "index": compress_indices(real, rng=rng, **{**SMALL, "hidden": (64, 64)}),
+        "nearest": compress_indices(real, rng=rng, head="nearest", **SMALL),
+        "nearest_cells": compress_indices(cells, rng=rng, head="nearest", widen=0.0, **SMALL),
         "index_cells": compress_indices(cells, rng=rng, **{**SMALL, "hidden": (64, 64)}),
     }
 
@@ -81,7 +86,7 @@ def contained(abst, store):
     return n, extra
 
 
-@pytest.mark.parametrize("name", ["real", "cells", "index", "index_cells"])
+@pytest.mark.parametrize("name", STORES)
 def test_every_transition_is_kept(pend, stores, name):
     """Lemma 3.1, checked transition by transition."""
     abst, real, cells = pend
@@ -112,6 +117,16 @@ def test_untrained_network_is_still_sound(pend):
     store = compress_indices(real, network=flat)
     assert store.error_rate == 1
     assert contained(abst, store) == (int(abst.enabled.sum()), 0)
+
+
+def test_nearest_head_names_the_cell(pend, stores):
+    """Classes from positions (R-0111 item 7): fewer pairs in the table than scores."""
+    assert stores["nearest"].error_rate < 0.6 * stores["index"].error_rate
+    y = np.array([[0.2, 3.9], [2.6, 5.0 - 1e-6], [-0.3, 6.2]])
+    net = NeuralNetwork([np.eye(2)], [np.zeros(2)])
+    head = _nearest_head(net, np.array([6]), 0.0)
+    sure, f, g = _read_scores(head(y), np.array([6]))
+    assert sure.all() and f.ravel().tolist() == [0, 2, -1] and g.ravel().tolist() == [3, 4, 6]
 
 
 def test_corner_correction_is_never_larger(pend, stores):
