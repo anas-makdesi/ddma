@@ -139,6 +139,8 @@ r.policy  # (states, memory): input 0 in state 1
   with `r.next_memory(memory, propositions, input)` after every step.
 - **Bounds.** The search follows `asadi2026quantitative`; the bounds are checked afterwards and do
   not depend on it. In the tests `limit - lower` is below $10^{-8}$.
+- For a system with a real state, {func}`~ddma.synthesis.random_goals.automaton_bounds` carries the
+  bounds over ({doc}`random-guarantees`).
 - A model of your own also needs `embedded` (the product with an automaton).
 
 ## Expected cost

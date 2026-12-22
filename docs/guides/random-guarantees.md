@@ -77,6 +77,49 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+## Goals without a time limit
+
+`horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
+goals are given as an automaton ({doc}`stochastic`, section on temporal logic):
+
+```python
+from ddma.core import read_hoa
+from ddma.synthesis.random_goals import automaton_bounds
+
+noise = core.UniformNoise([-0.2], [0.2])
+model = core.interval_abstraction(core.StochasticSystem.from_nominal(nominal, noise), grid, inputs)
+both = read_hoa("""HOA: v1
+States: 1
+Start: 0
+AP: 2 "left" "right"
+Acceptance: 2 Inf(0)&Inf(1)
+--BODY--
+State: 0
+[0&1] 0 {0 1}
+[0&!1] 0 {0}
+[!0&1] 0 {1}
+[!0&!1] 0
+--END--""")
+b = automaton_bounds(
+    model, both, {"left": core.Box([-1.2], [-0.4]), "right": core.Box([0.4], [1.2])}
+)
+b.at([0.0])  # (1, 1): both sets again and again, for certain
+xs, memory, us = b.controller.closed_loop([0.0], np.random.default_rng(0), steps=100)
+```
+
+**When a result carries over to the real system:**
+
+- *Interval models* ({func}`~ddma.core.interval_abstraction`): always. The model contains the exact law
+  of the next cell, so nothing is lost per step, and `lower` and `upper` hold for ever.
+- *Models with an error $\delta$ per step* ({func}`~ddma.core.markov_abstraction`): only when
+  $\delta = 0$. Otherwise the two can separate in every step. A model that never leaves the safe set
+  says nothing about a system that leaves it with probability 0.01 per step: safe for 50 steps with
+  probability 0.605, for ever with probability 0. ddma refuses the question, also when $\delta$ is only
+  rounding, such as $10^{-15}$; use an interval model there. For reaching a target, a lower bound within
+  $N$ steps is also one without a limit.
+- With Gaussian noise that is added to the state and not cut off, every bounded set is left in the
+  end. "Safe for ever" then has probability 0 on the system too.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
