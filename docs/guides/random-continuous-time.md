@@ -58,6 +58,11 @@ both = core.joint_system(plant, reduced)  # its output is the gap between the tw
 A system with fewer noise sources than the other gets zeros: leaving out the noise, or the jumps,
 is one more way to simplify. Inputs can be separate, the same for both, or tied by an interface.
 
+For linear systems without inputs, {func}`~ddma.methods.stochastic_bisimulation.stochastic_bisimulation`
+finds the best function for the next section by itself and returns the abstraction with its relation
+({doc}`../methods/julius2009approximations`). It also takes systems that switch at random between linear
+modes.
+
 ## Two kinds of guarantee
 
 Both come from one function $V \ge 0$ with $\mathcal L V \le -\kappa V + c$, where $\mathcal L V$ is

@@ -46,6 +46,8 @@ def _f(b):
 
         f.noise = value
         return f
+    if isinstance(s, core.JumpDiffusionSystem):  # the drift
+        return s.drift_at
     return s.rhs if core.is_continuous_time(s) else s.step
 
 
@@ -73,6 +75,7 @@ def test_registry():
         "bistable_switch_dutreix",
         "building_bds01",
         "building_bdu01",
+        "chain_automaton_julius",
         "consensus_network_zamani",
         "dc_motor_lavaei",
         "dc_motor_pola",
@@ -81,6 +84,7 @@ def test_registry():
         "iss_iss01",
         "iss_isu01",
         "jet_engine_lavaei",
+        "jump_linear_julius",
         "lorenz_tac",
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
