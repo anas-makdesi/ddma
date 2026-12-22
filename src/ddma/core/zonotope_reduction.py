@@ -328,25 +328,32 @@ def rescale_constrained_zonotope(Z):
     brought to reduced row-echelon form first (exact, except that rows at rounding level are
     dropped, a superset; see ``_rref``). Factors fixed to a point
     (:math:`\\xi_r = 0`) leave a zero column, which is dropped together with its zero
-    constraint column (exact). Returns an empty set when the sweep proves it empty."""
+    constraint column (exact). When the row reduction or the sweep finds the set empty, a
+    linear program on ``Z`` decides: rounding can make the sweep's intervals miss each other
+    when the constraints leave almost a single point, and then ``Z`` is returned as it is."""
     from .constrained_zonotope import ConstrainedZonotope
 
     if Z.n_constraints == 0:
         return Z
+
+    def empty_or_unchanged():
+        return ConstrainedZonotope.empty(Z.dim) if Z.is_empty() else Z
+
     red = _rref(Z.A, Z.b)
     if red is None:
-        return ConstrainedZonotope.empty(Z.dim)
+        return empty_or_unchanged()
     A, b, _ = red
     fi = factor_intervals(A, b)
     if fi is None:
-        return ConstrainedZonotope.empty(Z.dim)
+        return empty_or_unchanged()
     E, _ = fi
     xm, xr = 0.5 * (E[:, 1] + E[:, 0]), 0.5 * (E[:, 1] - E[:, 0])
     G, c = Z.generators * xr, Z.center + Z.generators @ xm
     A2, b2 = A * xr, b - A @ xm
     keep = xr > 0
     G, A2 = G[:, keep], A2[:, keep]
-    return _clean(ConstrainedZonotope, c, G, A2, b2, Z.dim)
+    out = _clean(ConstrainedZonotope, c, G, A2, b2, Z.dim)
+    return empty_or_unchanged() if out.is_empty() else out
 
 
 def _clean(cls, c, G, A, b, n):
@@ -399,8 +406,16 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     the multipliers of eq. (29). The result is the set with the bound
     :math:`|\\xi_j| \\le 1` dropped, a superset of ``Z`` (Prop. 5). Factors that appear in
     no constraint are never picked. "Exact" is up to rounding: :math:`r_j \\le 10^{-9}`
-    counts as zero."""
+    counts as zero. When the row reduction or the enclosures find the set empty but a linear
+    program on ``Z`` does not (rounding), the constraints left over are dropped (a
+    superset)."""
     from .constrained_zonotope import ConstrainedZonotope
+
+    def empty_or_dropped():
+        if Z.is_empty():
+            return ConstrainedZonotope.empty(n)
+        k = max_constraints
+        return ConstrainedZonotope(c, G, A[:k] if k else None, b[:k] if k else None)
 
     if max_constraints < 0:
         raise ValueError("max_constraints must be >= 0")
@@ -409,13 +424,13 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     while A.shape[0] > max_constraints:
         red = _rref(A, b)
         if red is None:
-            return ConstrainedZonotope.empty(n)
+            return empty_or_dropped()
         A, b, _ = red
         if A.shape[0] <= max_constraints:
             break
         fi = factor_intervals(A, b)
         if fi is None:
-            return ConstrainedZonotope.empty(n)
+            return empty_or_dropped()
         _, R = fi
         involved = np.abs(A).max(axis=0) > ZERO_TOL * max(1.0, float(np.abs(A).max()))
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
@@ -438,7 +453,10 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         keep_r = np.arange(A.shape[0]) != i
         G = G[:, keep_c]
         A, b = A_new[keep_r][:, keep_c], b_new[keep_r]
-    return _clean(ConstrainedZonotope, c, G, A, b, n)
+    out = _clean(ConstrainedZonotope, c, G, A, b, n)
+    if out.is_empty() and not Z.is_empty():
+        return ConstrainedZonotope(c, G)  # rounding: drop the constraints (a superset)
+    return out
 
 
 def reduce_constrained_zonotope(
