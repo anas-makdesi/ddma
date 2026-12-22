@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import ddma
+from ddma import comparison as cmp
 from ddma import core
 
 PAC = "pac_alternating_simulation"
@@ -81,6 +82,8 @@ def test_relation_record_and_side_conditions():
         ({"interface": None}, "interface"),
         ({"interface": core.InputPoints([[2.0]])}, "not in the concrete input set"),
         ({"witness": None}, "functional witness"),
+        ({"witness": core.BoxMembership(1)}, "functional witness"),
+        ({"witness": core.ComposedWitness(core.Identity(), core.BoxMembership(1))}, "functional"),
         ({"output_match": core.Deviation()}, "error range"),
     ]:
         with pytest.raises(core.RelationError, match=why):
@@ -94,12 +97,29 @@ def test_relation_record_and_side_conditions():
 
 def test_other_kinds_refuse_a_coverage():
     c, a, r = _parts()
-    r = replace(r, kind="alternating_simulation")
     with pytest.raises(core.RelationError, match="every related pair"):
-        r.kind_record.check(c, a, r)
-    r = replace(r, coverage=None)
+        replace(r, kind="alternating_simulation")  # so it cannot reach answer_finite either
+    r = replace(r, kind="alternating_simulation", coverage=None)
     r.kind_record.check(c, a, r)
     assert "coverage" not in r.to_dict()
+
+
+def test_concrete_system_with_successor_sets_is_refused():
+    _, a, r = _parts()
+    same = replace(r, witness=core.Identity(), interface=core.SameInput())
+    with pytest.raises(core.RelationError, match="sets of successors"):
+        same.kind_record.check(a, a, same)
+
+
+def test_summary_shows_the_probability():
+    A = _abstraction(beta=0.0)
+    G = cmp.GuaranteeSummary.from_guarantee
+    s = G(core.most_states_guarantee(A, "safety", 1))
+    assert s.confidence == 1.0 and s.probability == pytest.approx(0.9)
+    assert s.kind == "probabilistic" and "probability 0.9 over the state" in s.describe()
+    s = G(A.guarantee)
+    assert s.probability == pytest.approx(0.9) and s.kind == "probabilistic"
+    assert cmp.GuaranteeSummary("model_containment").probability == 1.0
 
 
 def test_refine_check_and_compose_refuse():
@@ -122,6 +142,12 @@ def test_most_states_record():
             core.MostStates(v)
     with pytest.raises(ValueError):
         core.MostStates(0.1, moves=0)
+    grid = ddma.RectangularPartition.uniform([0.0], [3.0], [3])
+    law = core.PerCellLaw(grid, "uniform", 5)
+    assert core.MostStates(0.1, law).to_dict()["law"]["placement"] == "uniform"
+    for placement in ("centres", "stratified"):
+        with pytest.raises(ValueError, match="one law"):
+            core.MostStates(0.1, core.PerCellLaw(grid, placement, 2, k=2))
     with pytest.raises(TypeError):
         core.MostStates(0.1, moves=1.5)
 

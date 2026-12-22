@@ -709,6 +709,7 @@ class Run:
                 "relation_left": g.relation_left,
                 "epsilon": _plain(g.epsilon),
                 "delta": g.delta,
+                **({} if g.probability == 1.0 else {"probability": g.probability}),
                 "two_sided": g.two_sided,
                 "kind": g.kind,
                 "confidence": g.confidence,

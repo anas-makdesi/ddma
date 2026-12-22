@@ -53,7 +53,7 @@ class MostStates:
 
     - ``violation``: :math:`\\zeta \\in [0, 1)` (the source writes :math:`\\mu`).
     - ``law``: the laws :math:`\\lambda_q`: a text, or the record of the sampling law, e.g.
-      :class:`~ddma.core.PerCellLaw`.
+      a :class:`~ddma.core.PerCellLaw` with placement ``"uniform"`` (the others have no law).
     - ``moves``: how many consecutive moves one draw covers: for **every abstract
       controller**, with probability at least :math:`1 - \\zeta` over the first state, all of
       its first ``moves`` moves are matched. 1 for Def. 4 of Devonport et al. 2021. For more
@@ -72,6 +72,11 @@ class MostStates:
         m = index(self.moves)
         if m < 1:
             raise ValueError("moves must be at least 1")
+        if getattr(self.law, "placement", "uniform") != "uniform":
+            raise ValueError(
+                f"points placed as {self.law.placement!r} do not follow one law in the cell "
+                "(PerCellLaw.law is None), so no share of states can be stated from it"
+            )
         object.__setattr__(self, "violation", v)
         object.__setattr__(self, "moves", m)
 
