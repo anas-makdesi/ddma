@@ -36,8 +36,10 @@ def _f(b):
     s = b.system
     if core.is_static_map(s):
         return lambda x, z, w=None: s.evaluate(z, w)
-    if isinstance(s, core.StochasticSystem):  # the noise at its mean, a fixed value
-        value = np.asarray(s.law.mean, float)
+    if isinstance(s, core.StochasticSystem):  # the noise at a fixed value: its mean or the middle
+        box = s.law.support
+        mean = s.law.mean if hasattr(s.law, "mean") else 0.5 * (box.lo + box.hi)
+        value = np.asarray(mean, float)
 
         def f(x, u, w=None):
             return s.step(x, u, w, np.broadcast_to(value, (*np.shape(x)[:-1], value.size)))
@@ -88,6 +90,7 @@ def test_registry():
         "office_building_haesaert",
         "pendulum_janssens",
         "random_linear_lahijanian",
+        "random_switched_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",

@@ -1,0 +1,45 @@
+Example 3: [0, 0] [0.15, 0.56] [0, 1] [0, 0], yes q0 q3, ? q1 q2
+   printed [0, 0] [0.15, 0.56] [0, 1] [0, 0], yes q0 q3, ? q1 q2
+Example 4: [0.1425, 0.56] [0.1845, 0.56] [1, 1] [0, 0], yes q2, ? q0 q1
+   printed [0.1425, 0.56] [0.1845, 0.56] [1, 1] [0, 0], yes q2, ? q0 q1
+Example 6: largest guaranteed probability 0.475 0.5 1 0, q1 uses a2
+   printed 0.48 0.50 1 0, q1 uses a2
+Specification 1, P<0.05 [ X obs ]: first partition
+    n n ? ?
+    n n ? ?
+    ? ? n n
+    ? ? n n
+  rule of the source: 244 cells, 0.0499 widest gap, area satisfied 3.03, violated 12.04, undecided 0.93 (time <t>)
+    printed: satisfied 3.24, violated 12.30, undecided 0.30; opposite answers: printed yes 0.004, printed no 0.062
+  rule of ddma, 10 cells per round: 244 cells, 0.0499 widest gap, area satisfied 3.03, violated 12.04, undecided 0.93 (time <t>)
+    printed: satisfied 3.24, violated 12.30, undecided 0.30; opposite answers: printed yes 0.004, printed no 0.062
+    printed: 310 states after 88 refinements
+Specification 2, P>=0.90 [ !obs U des ]: first partition
+    n ? ? n
+    n n Y ?
+    ? Y n n
+    n ? ? n
+  rule of the source: 630 cells, 0.0496 widest gap, area satisfied 3.80, violated 11.77, undecided 0.44 (time <t>)
+    printed: satisfied 3.77, violated 11.86, undecided 0.22; opposite answers: printed yes 0.000, printed no 0.015
+  rule of ddma, 10 cells per round: 442 cells, 0.0499 widest gap, area satisfied 3.80, violated 11.78, undecided 0.42 (time <t>)
+    printed: satisfied 3.77, violated 11.86, undecided 0.22; opposite answers: printed yes 0.000, printed no 0.014
+    printed: 1163 states after 371 refinements
+Specification 3, P>=0.90 [ (!obs & P<0.05 [ X obs ]) U des ]
+  on the cells of specification 2, undecided inner answers read as no: widest gap 0.354, satisfied 2.31
+    (the source: below 0.05 on its own partition of 1163 cells)
+  both inner answers kept, 1500 splits: 1516 cells, 0.9506 widest gap, area satisfied 2.44, violated 12.58, undecided 0.98 (time <t>)
+    printed: satisfied 2.67, violated 13.08, undecided 0.11; opposite answers: printed yes 0.000, printed no 0.027
+Case Study 2, P>=0.90 [ (!obs & inside) U des ], best of three modes: first partition
+    ? ? ? n
+    ? n Y ?
+    ? Y n ?
+    n ? ? ?
+  rule of ddma, 20 cells per round: 1044 cells, 0.0500 widest gap, area satisfied 8.95, violated 6.18, undecided 0.87 (time <t>)
+    printed: satisfied 9.38, violated 6.36, undecided 0.01; opposite answers: printed yes 0.037, printed no 0.109
+    no controller at all satisfies it: area 6.04
+    printed: 4489 states after 609 refinements
+    printed red, satisfied for ddma: share of 2000 runs that reach des
+      x = (1.97, -1.33): 0.922, bound 0.910
+      x = (1.37, -0.61): 0.978, bound 0.930
+      x = (1.09, -0.37): 0.941, bound 0.930
+      x = (-0.35, 1.05): 0.982, bound 0.937
