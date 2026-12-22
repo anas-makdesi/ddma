@@ -64,6 +64,8 @@ core struct.
 | `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, from the numbers of Sec. 6.2.2) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `office_building_haesaert` | P4 | office air temperature, linear, $n_x = 5$, random, unlimited input; four smaller models in `setup` | Gaussian | stay within 0.5 degrees for 6 steps with the largest probability | Haesaert et al. 2017, Sec. 5.3 |
 | `two_zone_heating_haesaert` | P5 | two heated zones and the outside temperature, linear, random, unlimited inputs | Gaussian | reach $[20.5, 21]^2$ and stay | Haesaert et al. 2017, eq. (2) |
+| `pendulum_zamani` | P8 | pendulum (angle, angular velocity), continuous time ($\tau = 3$), random, $U = [-1.5, 1.5]$ | Brownian, 0.03 times the state | visit $W_1$, then $W_2$, then stay in $W_1$ | Zamani et al. 2014, eq. (VI.1) |
+| `dc_motor_zamani` | P9 | DC motor (speed, current), linear, continuous time ($\tau = 0.01$), random, $U = [-0.5, 0.5]$ | Brownian, 0.15 times the state | reach $[4.5, 5] \times [-0.25, 0.25]$ and stay, current within $\pm 0.25$ | Zamani et al. 2014, eq. (VI.2) |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |

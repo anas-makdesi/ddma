@@ -1834,6 +1834,7 @@ _CHECKS = {
     "behaviour_inclusion": _check_behaviour_inclusion,
     "pac_alternating_simulation": _check_pac_alternating,
     "simulation_function": _check_simulation_function,
+    "moment_simulation": _lazy(".moments", "_check_moment"),
 }
 _COMPOSE = {
     "alternating_simulation": _compose_alternating,

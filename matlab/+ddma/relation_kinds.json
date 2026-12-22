@@ -328,6 +328,32 @@
         "R-0041"
       ],
       "stochastic": false
+    },
+    {
+      "key": "moment_simulation",
+      "symbol": "T_a \\preceq^{\\varepsilon}_{E^q} T_c",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control_with_probability"
+        ],
+        "concrete": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "zamani2014symbolic",
+          "location": "Def. 4.2, Sec. V, Prop. 5.11"
+        }
+      ],
+      "transfer_conditions": "only for inputs that do not react to the noise: the plan that a controller makes on the abstraction. At each sampling instant the average gap (E|y_c - y_a|^q)^(1/q) is at most epsilon, so the gap reaches l at that instant with probability at most (epsilon/l)^q, and at one of N instants with probability at most N (epsilon/l)^q; nothing holds between the instants or for all times together. Two-sided relations are the bisimulations of the source; the other direction also speaks only of inputs fixed in advance, so it is not registered as a negative answer (R-0109)",
+      "results": [
+        "R-0109"
+      ],
+      "stochastic": false
     }
   ],
   "chains": [

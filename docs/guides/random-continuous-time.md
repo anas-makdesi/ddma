@@ -100,3 +100,9 @@ where the right constant is $c / \kappa$. Two copies of $\dot x = -x + u$ with i
 1 drift a distance of almost 1 apart, while the printed constant allows $1/\sqrt e \approx 0.61$.
 Their Theorem 5.1 is therefore false as printed, and their bound on the distance to the noise-free
 system has the same fault (R-0107, item 4). ddma uses $c / \kappa$.
+
+## Finding inputs for such a system
+
+{doc}`../methods/zamani2014symbolic` replaces the random system by a grid without noise, finds a list of
+inputs on it, and bounds how far the random state is from the plan: on average at each instant, or
+with a probability at all instants.

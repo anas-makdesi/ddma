@@ -1368,6 +1368,20 @@ Markov chains on adaptive grids with an error from the slope of the density (wav
    :members: error, safety, index_of
 .. autoclass:: ddma.methods.density_gridding.SafetyEstimate
 
+Random differential equations as grids without noise (wave 6; see
+:doc:`../methods/zamani2014symbolic`):
+
+.. automodule:: ddma.methods.moment_symbolic
+   :no-members:
+.. autofunction:: ddma.methods.moment_symbolic.moment_certificate
+.. autoclass:: ddma.methods.moment_symbolic.MomentCertificate
+   :members: norm, alpha_lo, rounding, radius, max_spacing, noise_power
+.. autofunction:: ddma.methods.moment_symbolic.build_moment_model
+.. autoclass:: ddma.methods.moment_symbolic.MomentModel
+   :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
+.. autoclass:: ddma.methods.moment_symbolic.MomentPlan
+   :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
@@ -1489,6 +1503,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autofunction:: ddma.core.check_drift
 .. autoclass:: ddma.core.DriftCheck
    :members: refuted
+.. automodule:: ddma.core.moments
+   :no-members:
+.. autoclass:: ddma.core.MomentDistance
+   :members: distance, matches
+.. autoclass:: ddma.core.MomentBall
+   :members: distance, contains
+.. autofunction:: ddma.core.moment_tail
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
