@@ -70,7 +70,19 @@ def test_structure_of_a_formula():
 
 
 @pytest.mark.parametrize(
-    "text", ["", "a &", "P>=1.2 [X a]", "P>=0.5 [a]", "X a", "a U b", "P>=0.5 [X a", "a $ b", "a b"]
+    "text",
+    [
+        "",
+        "a &",
+        "P>=1.2 [X a]",
+        "P>=0.5 [a]",
+        "X a",
+        "a U b",
+        "P>=0.5 [X a",
+        "a $ b",
+        "a b",
+        "P>=0.5 [a F b]",
+    ],
 )
 def test_bad_text_is_refused(text):
     with pytest.raises(ValueError):
@@ -334,7 +346,7 @@ def test_a_violating_cell_can_cause_the_gap():
     """R-0108, item 3: state 0 goes to the goal or to state 1, half each, exactly. State 1 surely
     violates, but its own interval is all of the gap at state 0."""
     m = chain({0: {1: (0.5, 0.5), 2: (0.5, 0.5)}, 1: {2: (0, 0.8), 3: (0.2, 1)}}, 4)
-    c = check_formula(m, "P>=0.9 [F g]", {"g": np.arange(4) == 2})
+    c = check_formula(m, "P>=0.85 [F g]", {"g": np.arange(4) == 2})
     assert c.undecided[0] and c.no[1] and c.upper[0] - c.lower[0] == pytest.approx(0.4)
     ptr, _, lo, hi = m.table()
     assert np.array_equal(lo[ptr[0] : ptr[1]], hi[ptr[0] : ptr[1]])
@@ -352,15 +364,9 @@ def test_nested_refinement_splits_where_the_inner_answer_is_open(paper, linear):
     assert clash.mean() < 0.003
 
 
-def test_start_from_a_given_model_and_sets_as_sets(paper, linear):
+def test_sets_given_as_sets(paper, linear):
     system, cells, _ = linear
     sets = {"obs": core.UnionSet(list(rl.OBSTACLES.values()))}
-    model = core.interval_abstraction(system, cells, paper.NONE)
-    a = refine_for_formula(
-        system, cells, paper.NONE, paper.SPEC1, sets, max_splits=4, previous=model
-    )
-    b = refine_for_formula(system, cells, paper.NONE, paper.SPEC1, sets, max_splits=4)
-    np.testing.assert_allclose(a.result.lower, b.result.lower, atol=1e-12)
     # closed boxes touch their neighbours, so no more is certain than with the exact masks
     exact = refine_for_formula(system, cells, paper.NONE, paper.SPEC1, linear[2], max_splits=0)
     c = refine_for_formula(system, cells, paper.NONE, paper.SPEC1, sets, max_splits=0)
@@ -385,3 +391,81 @@ def test_refusals(paper, linear):
     lossy = core.markov_abstraction(system, cells, paper.NONE)
     with pytest.raises(ValueError, match="error per step"):
         formula_bounds(lossy, paper.SPEC1, now)
+
+
+def test_masks_and_sets_beyond_the_cells(paper, linear):
+    """A run can leave the cells, so a set outside must not be forgotten."""
+    system, cells, sets = linear
+    wall = {"wall": core.Box([-2, 2], [2, 3])}
+    with pytest.raises(ValueError, match="beyond"):
+        aligned_masks(cells, wall)
+    r = refine_for_formula(system, cells, paper.NONE, "P<0.4 [X wall]", wall, max_splits=0)
+    assert r.result.upper[-1] == 1.0
+    full = {k: np.append(v, True) for k, v in sets.items()}
+    with pytest.raises(ValueError, match="none for the outside"):
+        refine_for_formula(system, cells, paper.NONE, paper.SPEC1, full)
+    tenths = ddma.RectangularPartition.uniform([0], [1], [10])
+    for k in range(1, 11):  # the edges are rounded
+        assert aligned_masks(tenths, {"a": core.Box([0.0], [k / 10])})["a"].sum() == k
+
+
+@pytest.mark.parametrize("rule", ["source", "influence"])
+def test_sets_that_cut_through_cells(paper, rule):
+    """Cells on the border of a set stay undecided; the others are still refined."""
+    sets = {"obs": core.Box([-1.5, -1.5], [-0.6, -0.6]), "des": core.Box([0.3, 0.3], [1.2, 1.2])}
+    f = "P>=0.9 [obs U des]"
+    cells = paper.first_cells()
+    r = refine_for_formula(
+        paper.linear_system(), cells, paper.NONE, f, sets, max_splits=150, rule=rule
+    )
+    assert r.cells.n_cells == 166 and not r.finished
+    assert r.volume(r.result.undecided) < r.history[0][2]
+    switched = benchmarks.get("random_switched_lahijanian").system
+    for f in ("P>=0.9 [!obs U<=0 des]", "P>=0.5 [F<=0 des]"):
+        s = refine_for_formula(
+            switched, cells, paper.MODES, f, sets, max_splits=20, rule=rule, controller=True
+        )
+        assert set(np.unique(s.result.lower)) <= {0.0, 1.0} and s.cells.n_cells == 36
+
+
+def test_rounding_at_the_threshold_decides_nothing():
+    """The true answers are: no, yes, yes; the sums of the rows are off by rounding."""
+    n = np.arange(6)
+    m = chain({0: {1: (0, 0.7), 2: (0, 0.2), 3: (0, 0.1), 4: (0, 0.1)}, 5: {0: (1, 1)}}, 6)
+    b = {"b": n == 4}
+    assert not check_formula(m, "P>0 [X b]", b).yes[0]
+    assert not check_formula(m, "P>=0.9 [X P>0 [X b]]", b).yes[5]
+    m = chain({0: {1: (0.1, 0.1), 2: (0.2, 0.2), 3: (0.7, 0.7)}}, 4)
+    assert not check_formula(m, "P<=0.3 [X b]", {"b": np.isin(np.arange(4), [1, 2])}).no[0]
+    P = np.random.default_rng(0).random((60, 1, 60))
+    m = core.MarkovTransitions.from_dense(P / P.sum(axis=2, keepdims=True))
+    assert not check_formula(m, "P>=1 [X true]", {}).no.any()
+    exact = chain({0: {1: (1, 1)}}, 2)
+    assert check_formula(exact, "P>=1 [X a]", {"a": np.arange(2) == 1}).yes[0]
+    assert check_formula(exact, "P<=0 [X a]", {"a": np.zeros(2, bool)}).yes.all()
+
+
+def test_with_two_inputs_no_means_no_controller():
+    """R-0108, item 3: one input reaches ``a`` surely, the other never."""
+    lo = np.zeros((3, 2, 3))
+    lo[0, 0, 1] = lo[0, 1, 2] = lo[1, :, 1] = lo[2, :, 2] = 1
+    c = check_formula(
+        core.IntervalTransitions.from_dense(lo, lo), "P>=0.5 [X a]", {"a": np.arange(3) == 1}
+    )
+    assert list(c.undecided) == [True, False, False]
+
+
+def test_reading_undecided_as_no_under_a_negation():
+    """R-0108, item 1: then even the lower number is wrong (1, but 0 on the chain with 0.6)."""
+    m = chain({0: {1: (1, 1)}, 1: {2: (0.4, 0.6), 3: (0.4, 0.6)}}, 4)
+    a = {"a": np.arange(4) == 2}
+    c = check_formula(m, "P>=0.9 [X !P>=0.5 [X a]]", a)
+    assert (c.lower[0], c.upper[0]) == (0.0, 1.0)
+
+
+def test_nested_formula_read_as_in_the_source(paper, linear):
+    """The gap below 0.05 of Sec. VIII-A for specification 3, on boxes."""
+    system, cells, sets = linear
+    r = refine_for_formula(system, cells, paper.NONE, paper.SPEC2, sets, per_round=10)
+    last, gap = paper.read_as_source(system, cells, sets, r.cells)
+    assert gap <= 0.05 and last.cells.n_cells < 600

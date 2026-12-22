@@ -25,8 +25,10 @@ Specification 2, P>=0.90 [ !obs U des ]: first partition
     printed: satisfied 3.77, violated 11.86, undecided 0.22; opposite answers: printed yes 0.000, printed no 0.014
     printed: 1163 states after 371 refinements
 Specification 3, P>=0.90 [ (!obs & P<0.05 [ X obs ]) U des ]
-  on the cells of specification 2, undecided inner answers read as no: widest gap 0.354, satisfied 2.31
+  undecided inner answers read as no, on the 442 cells of specification 2: widest gap 0.354, satisfied 2.31
     (the source: below 0.05 on its own partition of 1163 cells)
+  the same after more splits: 507 cells, 0.0489 widest gap, area satisfied 2.55, violated 13.34, undecided 0.11 (time <t>)
+    printed: satisfied 2.67, violated 13.08, undecided 0.11; opposite answers: printed yes 0.142, printed no 0.001
   both inner answers kept, 1500 splits: 1516 cells, 0.9506 widest gap, area satisfied 2.44, violated 12.58, undecided 0.98 (time <t>)
     printed: satisfied 2.67, violated 13.08, undecided 0.11; opposite answers: printed yes 0.000, printed no 0.027
 Case Study 2, P>=0.90 [ (!obs & inside) U des ], best of three modes: first partition

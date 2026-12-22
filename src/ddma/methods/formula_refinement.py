@@ -13,7 +13,8 @@ What differs from the source:
 - cells are boxes, and a cell is halved along its longest side. The source cuts convex polytopes
   along the sets that lead to a neighbour with probability 1 or 0, and else triangulates. Numbers of
   cells can therefore not be compared one by one;
-- cells that violate the formula for certain may be split too. The source leaves them out, but the
+- cells that violate the formula for certain may be chosen too. The source never chooses them
+  (Sec. VI-A2; it may cut one as the neighbour of a chosen cell), but the
   gap of an undecided cell can come from them alone (R-0108, item 3);
 - only cells whose next step matters for the formula are split, not, for example, the goal of an
   "until";
@@ -47,6 +48,8 @@ __all__ = ["FormulaRefinement", "aligned_masks", "refine_for_formula"]
 _EXACT = 1e-12
 #: most steps looked ahead when cells are ranked
 _LOOK_AHEAD = 50
+#: cells whose longest side is below this share of the whole region are not split any more
+_SMALLEST = 1e-9
 RULES = ("influence", "source")
 
 
@@ -56,14 +59,20 @@ def aligned_masks(cells, sets: Mapping) -> dict:
     Two neighbouring cells share a face, so a test with closed boxes finds that the cell beside a
     set meets it. When a set is made up of whole cells, the mask says exactly which ones; a state
     on a common face belongs to the cell that :meth:`index_of` gives. ``ValueError`` if a set
-    cuts through a cell."""
+    cuts through a cell or reaches beyond the cells: no mask over the cells can say that a run that
+    leaves them may be in the set. Give such a set as a set."""
     lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
+    slack = 1e-9 * (hi - lo)  # edges of a grid are rounded
+    low, high = lo.min(axis=0), hi.max(axis=0)
+    margin = 1e-9 * (high - low)
     out = {}
     for name, boxes in sets.items():
         mask = np.zeros(cells.n_cells, bool)
         for b in boxes if isinstance(boxes, (list, tuple)) else [boxes]:
-            inside = np.all((lo >= b.lo) & (hi <= b.hi), axis=1)
-            if np.any(np.all((hi > b.lo) & (lo < b.hi), axis=1) & ~inside):
+            if np.any(b.lo < low - margin) or np.any(b.hi > high + margin):
+                raise ValueError(f"the set {name!r} reaches beyond the cells")
+            inside = np.all((lo >= b.lo - slack) & (hi <= b.hi + slack), axis=1)
+            if np.any(np.all((hi > b.lo + slack) & (lo < b.hi - slack), axis=1) & ~inside):
                 raise ValueError(f"the set {name!r} cuts through a cell")
             mask |= inside
         out[name] = mask
@@ -99,13 +108,20 @@ def _parents(cells, old) -> np.ndarray:
     return old.index_of(0.5 * (lo + hi))
 
 
-def _given(sets, old) -> dict:
+def _given(sets, old, n_first: int) -> dict:
     """The given sets for the current cells: a mask over the first cells goes to their parts,
     and the outside is in none of these sets."""
-    return {
-        name: np.append(A[old], False) if isinstance(A, np.ndarray) else A
-        for name, A in sets.items()
-    }
+    out = {}
+    for name, A in sets.items():
+        if isinstance(A, np.ndarray):
+            if A.dtype != bool or A.shape != (n_first,):
+                raise ValueError(
+                    f"{name!r} needs a mask with one boolean per first cell and none for the "
+                    "outside; give a set that reaches outside as a set"
+                )
+            A = np.append(A[old], False)
+        out[name] = A
+    return out
 
 
 class _Rows:
@@ -145,7 +161,6 @@ class _Rows:
 def refine_for_formula(
     system, cells, inputs, formula, sets: Mapping, *, gap: float = 0.05, max_splits: int = 1000,
     controller: bool = False, rule: str = "influence", per_round: int = 1,
-    previous: Abstraction | None = None,
 ) -> FormulaRefinement:  # fmt: skip
     """Split cells until every cell satisfies the formula, violates it, or has bounds at most
     ``gap`` apart (Method 2 of `lahijanian2015formal`, with the changes named in the module).
@@ -158,14 +173,14 @@ def refine_for_formula(
       says exactly which ones make up the set;
     - ``controller``: False checks the formula for every controller, True looks for one
       (:func:`~ddma.synthesis.pctl.synthesize_formula`);
-    - ``max_splits``: stop after this many splits. Needed for nested formulas: a cell in
-      which the inner formula holds in one half only can keep a wide gap however small it is;
+    - ``max_splits``: stop after this many splits. Needed because some gaps never close, however
+      small the cell: when an inner formula holds in one part of a cell only, when a set cuts through
+      cells, and, with ``controller=False``, when one input satisfies the bound and another does not;
     - ``rule``: how the cells to split are chosen. ``"source"``: Method 2, as in the module.
       ``"influence"`` (ddma's, a heuristic): the cells that contribute most to the gaps, that is,
       how often runs from undecided cells visit a cell times how much the bounds of its own next
       step add. It needs far fewer cells when runs are long;
-    - ``per_round``: how many cells to split before the model is computed again (1 in the source);
-    - ``previous``: a model of ``cells`` to start from.
+    - ``per_round``: how many cells to split before the model is computed again (1 in the source).
 
     The noise must have a known law: cells chosen from a result depend on noise samples."""
     formula = parse_pctl(formula)
@@ -176,16 +191,14 @@ def refine_for_formula(
     path = formula.args[0]
     if not isinstance(cells, AdaptiveBoxPartition):
         cells = AdaptiveBoxPartition(cells)
-    first, model, splits, history = cells, previous, 0, []
+    first, model, splits, history = cells, None, 0, []
     best, last = None, cells
     steps = 1 if path.op == "X" else path.steps
+    lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
+    smallest = _SMALLEST * float((hi.max(axis=0) - lo.min(axis=0)).max())
     while True:
-        model = (
-            previous
-            if previous is not None and not history
-            else interval_abstraction(system, cells, inputs, previous=model)
-        )
-        now = _given(sets, _parents(cells, first))
+        model = interval_abstraction(system, cells, inputs, previous=model)
+        now = _given(sets, _parents(cells, first), first.n_cells)
         if controller:
             result = synthesize_formula(model, formula, now)
             upper, no = result.own_upper, result.own_no
@@ -204,7 +217,8 @@ def refine_for_formula(
         if done or splits >= max_splits:
             return FormulaRefinement(cells, model, result, bool(done), history)
         count = min(per_round, max_splits - splits)
-        split = _choose(model, formula, now, result, width, gap, steps, count, rule)
+        size = np.where((hi - lo).max(axis=1) > smallest, np.prod(hi - lo, axis=1), 0.0)
+        split = _choose(model, formula, now, result, width, size, gap, steps, count, rule)
         if not split.size:
             return FormulaRefinement(cells, model, result, False, history)
         splits += split.size
@@ -226,14 +240,17 @@ def _better(new: FormulaCheck, old: FormulaCheck, parent) -> FormulaCheck:
     )
 
 
-def _choose(abstraction, formula, sets, result, width, gap, steps, number: int, rule) -> np.ndarray:
-    """The cells to split."""
+def _choose(
+    abstraction, formula, sets, result, width, size, gap, steps, number: int, rule
+) -> np.ndarray:  # fmt: skip
+    """The cells to split. ``size``: the volume per cell, 0 for a cell too small to split."""
     model, path = abstraction.abstract.stochastic_transitions(), formula.args[0]
     enabled, high = np.asarray(model.enabled_mask, bool), result.upper
     if isinstance(result, FormulaSynthesis):
         high = result.own_upper
         policy = result.controller.policy
-        policy = policy if policy.ndim == 1 else policy[0]
+        if policy.ndim == 2:  # one row per step; none for U<=0
+            policy = policy[0] if len(policy) else np.full(model.n_states, -1)
         q = np.flatnonzero(policy >= 0)
         enabled = np.where((policy < 0)[:, None], enabled, False)
         enabled[q, policy[q]] = True
@@ -242,18 +259,34 @@ def _choose(abstraction, formula, sets, result, width, gap, steps, number: int, 
     if path.op == "U":  # the next step matters only where the formula is not settled
         enabled = enabled & (inner[0][1] & ~inner[1][0])[:, None]
     pairs = np.flatnonzero(enabled)
+    can = np.append(size > 0, False)  # the outside is no cell
+    unclear = np.any([possibly & ~surely for surely, possibly in inner], axis=0)
+    # the widest gap first, and among equal ones the largest cell
+    worst = np.lexsort((-size, -np.round(width, 9)))
+    worst = worst[width[worst] > gap]
+
+    def best(score):
+        score = np.where(can, score, 0.0)
+        order = np.argsort(-score, kind="stable")[:number]
+        return order[score[order] > _EXACT]
+
     if rule == "source":
         rows = _Rows(model, pairs)
-        score = np.where(rows.visited(int(width.argmax()), steps), rows.widest(), 0.0)
-    else:
-        weight = np.append(np.where(width > gap, width, 0.0), 0.0)
-        if number == 1:
-            weight[np.arange(weight.size) != width.argmax()] = 0.0
-        value = inner[0][1].astype(float) if path.op == "X" else high
-        score = _influence(model, pairs, value, inner, weight, steps, path.op == "X")
-    score[-1] = 0.0  # the outside is no cell
-    order = np.argsort(-score, kind="stable")[:number]
-    return order[score[order] > _EXACT]
+        # a cell cut by the border of a set has no transition interval to show for it
+        own = np.maximum(rows.widest(), unclear)
+        for q in worst:
+            if (found := best(np.where(rows.visited(int(q), steps), own, 0.0))).size:
+                return found
+        return worst[:0]
+    value = inner[0][1].astype(float) if path.op == "X" else high
+    everywhere = np.append(np.where(width > gap, width, 0.0), 0.0)
+    only = np.zeros_like(everywhere)
+    only[worst[0]] = everywhere[worst[0]]
+    for weight in (only, everywhere) if number == 1 else (everywhere,):
+        found = best(_influence(model, pairs, value, inner, weight, steps, path.op == "X"))
+        if found.size:
+            return found
+    return worst[:0]
 
 
 def _influence(model, pairs, value, inner, weight, steps, is_next: bool) -> np.ndarray:

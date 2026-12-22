@@ -29,7 +29,7 @@ import ddma
 from ddma import benchmarks, core
 from ddma.benchmarks import random_linear as rl
 from ddma.methods.formula_refinement import aligned_masks, refine_for_formula
-from ddma.synthesis.pctl import check_formula, formula_bounds
+from ddma.synthesis.pctl import check_formula
 
 SPEC1 = "P<0.05 [ X obs ]"
 SPEC2 = "P>=0.90 [ !obs U des ]"
@@ -166,21 +166,36 @@ def case_study_1() -> None:
         final[name] = r
 
     print(f"Specification 3, {SPEC3}")
-    r = final["2"]
-    now = {k: np.append(v[cells.index_of(_centres(r.cells))], False) for k, v in sets.items()}
-    inner = formula_bounds(r.abstraction, SPEC1, now)
-    as_source = formula_bounds(
-        r.abstraction, "P>=0.90 [ (!obs & calm) U des ]", {**now, "calm": inner.yes}
-    )
-    gap = np.where(as_source.undecided, as_source.upper - as_source.lower, 0)[:-1].max()
-    print(
-        f"  on the cells of specification 2, undecided inner answers read as no: widest gap "
-        f"{gap:.3f}, satisfied {r.volume(as_source.yes):.2f}"
-    )
-    print("    (the source: below 0.05 on its own partition of 1163 cells)")
+    read_as_source(system, cells, sets, final["2"].cells)
     r, seconds = timed(system, cells, NONE, SPEC3, sets, max_splits=1500, per_round=20)
     report("both inner answers kept, 1500 splits", r, seconds)
     print("    " + against_figure("fig5c", r.cells, r.result.yes, r.result.no))
+
+
+def read_as_source(system, first, sets, cells, goal: float = 0.05) -> tuple:
+    """Specification 3 with undecided inner answers read as "no" (Sec. V), from ``cells`` on: 20
+    splits at a time, then the inner formula is checked again. Prints the widest gap before and
+    after; returns the final result and gap."""
+    start, formula = time.perf_counter(), "P>=0.90 [ (!obs & calm) U des ]"
+
+    def run(cells, splits):
+        now = {k: v[first.index_of(_centres(cells))] for k, v in sets.items()}
+        inner = refine_for_formula(system, cells, NONE, SPEC1, now, max_splits=0)
+        now["calm"] = inner.result.yes[:-1]
+        return refine_for_formula(system, cells, NONE, formula, now, max_splits=splits, per_round=5)
+
+    r = run(cells, 0)
+    print(
+        f"  undecided inner answers read as no, on the {cells.n_cells} cells of specification 2: "
+        f"widest gap {r.history[-1][1]:.3f}, satisfied {r.volume(r.result.yes):.2f}"
+    )
+    print("    (the source: below 0.05 on its own partition of 1163 cells)")
+    while r.history[-1][1] > goal:
+        cells = run(cells, 20).cells
+        r = run(cells, 0)
+    report("the same after more splits", r, time.perf_counter() - start)
+    print("    " + against_figure("fig5c", r.cells, r.result.yes, r.result.no))
+    return r, r.history[-1][1]
 
 
 def _centres(cells) -> np.ndarray:

@@ -61,7 +61,7 @@ Formulas use the syntax of PRISM: `!`, `&`, `|`, `=>`, `P<0.05 [X obs]`, `P>=0.9
 |---|---|
 | cells are convex polytopes, cut along the sets that lead to a neighbour with probability 1 or 0, else triangulated | boxes, halved along the longest side |
 | undecided states count as violating an inner formula | they count as undecided, with the lower number for the surely and the upper one for the possibly satisfying states (R-0108, item 1) |
-| cells that violate the formula are never split | they may be (R-0108, item 3) |
+| cells that violate the formula are never chosen for a split (they may be cut as neighbours) | they may be (R-0108, item 3) |
 | split: the cell visited from the worst undecided cell with the widest transition interval | the same with `rule="source"`; the default `"influence"` takes the cells that contribute most to the gaps (a heuristic of ddma) |
 | one cell per round | `per_round` cells |
 | numbers of the last partition | when checking a formula, the better number of all rounds |
@@ -84,6 +84,7 @@ where one says satisfied and the other violated:
 | ddma, rule of the source | 630 | 3.80 | 11.77 | 0.44 | 0.02 |
 | ddma, own rule | 442 | 3.80 | 11.78 | 0.42 | 0.01 |
 | Spec. 3, $P_{\ge 0.9}[(\neg obs \wedge P_{<0.05}[\mathcal X\, obs])\, \mathcal U\, des]$, printed | 1163 | 2.67 | 13.08 | 0.11 | |
+| ddma, as in the source | 507 | 2.55 | 13.34 | 0.11 | 0.14 |
 | ddma, three answers | 1516 | 2.44 | 12.58 | 0.98 | 0.03 |
 | Case Study 2, best of three modes, printed | 4489 | 9.38 | 6.36 | 0.01 | |
 | ddma | 1044 | 8.95 | 6.18 | 0.87 | 0.15 |
@@ -93,42 +94,52 @@ stays undecided near the border; with fewer cells it is larger.
 
 - **Case Study 1, specification 1.** ddma's answers were compared with the exact probability at
   40,000 points: none is wrong.
-- **Specification 3.** On ddma's cells for specification 2, read as in the source, the widest gap
-  is 0.354; the source reports a gap below 0.05 on its own cells. Read with three answers the gap never
-  closes (R-0108, item 3), and the run is stopped after 1500 splits.
+- **Specification 3, as in the source.** Undecided inner answers are read as violated. On ddma's 442
+  cells for specification 2 the widest gap is 0.354; after more splits, 507 cells, it is 0.049. The source
+  reports a gap below 0.05 on its 1163 cells for specification 2. This reading calls an
+  area of 0.14 "violated" that the paper prints as satisfied.
+- **Specification 3 with three answers.** The gap cannot close (R-0108, item 3), so the run is stopped
+  after 1500 splits. No answer contradicts the paper's "satisfied".
+- **Leaving the square.** The table for Case Study 2 uses `(!obs & inside) U des`, where `inside` is the
+  square: a run that leaves it has failed. With `!obs U des` ddma allows that it comes back, so
+  the upper numbers are larger.
 - **Case Study 2.** Where the paper prints "violated" and ddma "satisfied" (0.11 of 16), 2000
   simulated runs from each of four such points reach a destination with frequencies between 0.922 and 0.982, above
   ddma's guaranteed 0.910 to 0.937.
 
 ## Known issues
 
-- **Undecided inner formulas** (Secs. V-A and VI). Reading them as violated gives wrong answers for
-  upper numbers and for $<$, $\le$; an example with numbers is in R-0108, item 1. For the source's
-  specification 3 the reading changes only the upper numbers.
-- **"Finite number of iterations"** (Sec. VI-A2, refinement). The rule leaves out cells that can
-  cause the gap, and with nested formulas the gap can stay open for cells of any size
-  (R-0108, item 3).
+- **Undecided inner formulas** (Sec. V). The source reads them as violated "to provide a guarantee of
+  satisfaction", calls this conservative and leaves the full treatment for future work. For
+  answers "satisfied" of $\ge$, $>$ without negation it is. For answers "violated", for $<$ and $\le$, and under a
+  negation it is not: examples with numbers are in R-0108, item 1.
+- **"Finite number of iterations"** (Sec. VI-A2, refinement). The rule never chooses a cell that
+  violates the formula, although the gap can come from such cells alone (R-0108, item 3).
 - **"Finite number of iterations"** (Sec. V-B3, value iteration for $\mathcal U$ without a limit). False
   in general: with probability 0.5 to stay and 0.5 to reach the goal the value after $k$ steps is
   $1 - 0.5^k$, never 1. An upper number from a stopped iteration can be too small. ddma uses checked
   bounds ([R-0095](../theory/R-0095.md)).
-- **"Refinement makes the intervals smaller"** (Sec. V-B). Not in general, as Dutreix and Coogan
+- **"The refinement algorithm monotonically decreases the transition probability intervals"**
+  (Sec. VI-A2). Not in general, as Dutreix and Coogan
   note (`dutreix2021specification`, Sec. VI): after a split the upper
   bounds of the two halves can add up to more than the upper bound of the whole cell.
 - **The square of Case Study 2 is not invariant.** Eq. (1) assumes that the state stays inside. Mode
-  2 leads from $(2, 2)$ to $x_1 = 2.2$, mode 3 to $x_2 = 2.4$ with the largest noise. ddma counts a run that leaves
-  as one that fails. The source does not say what it does.
+  2 leads from $(2, 2)$ to $x_1 = 2.2$, mode 3 to $x_2 = 2.4$ with the largest noise. The source does not say
+  how it counts a run that leaves.
 - **Small wrong places in Fig. 5(a).** At $x = (0.87, 0.79)$ the picture says "violated", but the
   probability of hitting an obstacle in the next step is 0.003, far below 0.05. At 125 of the
   40,000 points it says "satisfied" where the probability is between 0.05 and 0.078. Read from the
   picture, so points at the edge of a cell may be off by one pixel (0.02).
-- **Not rounded outward.** The bounds are computed in floating point; a number within
-  rounding of the threshold may fall on the wrong side.
+- **Several inputs without a controller.** With `controller=False` a cell where one controller satisfies the
+  bound and another does not stays undecided, however small it is (R-0108, items 1 and 3). Use
+  `controller=True` to look for one.
+- **Not rounded outward.** The bounds are computed in floating point. A number within $10^{-12}$ per
+  step of the threshold decides nothing; in a nested formula a wrong comparison could change the
+  outer number by up to 1.
 
 ## Not reproduced
 
 - The numbers of states and splits (310/88, 1163/371, 4489/609): they belong to polytopes.
-- The gap below 0.05 for specification 3 (see above).
 - Run times (4.8 h, 51.4 h, 115 h + 253 h on a 2015 computer).
 - A cross-check with IMPaCT or IntervalMDP.jl was not run. Instead the bounds are compared with all
   corner distributions of small models, and with exact probabilities on the linear system.

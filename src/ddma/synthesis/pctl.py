@@ -61,6 +61,8 @@ _RELATIONS = {
     ">": np.greater,
     ">=": np.greater_equal,
 }
+#: a computed probability closer than this to a threshold decides nothing (per step)
+_ROUNDING = 1e-12
 _ARITY = {"true": 0, "false": 0, "ap": 0, "not": 1, "and": 2, "or": 2, "P": 1, "X": 1, "U": 2}
 
 
@@ -208,6 +210,8 @@ class _Parser:
             left = PCTLFormula("true")
         else:
             left = self.implication()
+            if self.sees("F"):
+                raise ValueError("F takes no formula on its left; use U")
         steps = self.take("U", "F")[1]
         return PCTLFormula("U", (left, self.implication()), steps=steps)
 
@@ -231,7 +235,10 @@ def parse_pctl(text: str) -> PCTLFormula:
 class FormulaCheck:
     """What :func:`check_formula` finds, per state of the model.
 
-    - ``yes``: the formula surely holds; ``no``: it surely does not; neither: undecided;
+    - ``yes``: the formula surely holds; ``no``: it surely does not; neither: undecided. With
+      several inputs ``P>=p [...]`` is in ``no`` only when *no* controller satisfies the bound, so a
+      state in which one does and one does not stays undecided. A probability within rounding of
+      ``p`` (1e-12 per step) leaves the state undecided too;
     - ``lower``, ``upper``: for a formula ``P~p [...]``, bounds on the probability of the path
       formula over all controllers and adversaries. None for other formulas.
     - ``guarantee``: from :func:`formula_bounds`; None for a statement about the model only."""
@@ -295,6 +302,22 @@ def _labels(model, propositions: Mapping, names) -> dict:
     return out
 
 
+def _clear(f: PCTLFormula, value) -> np.ndarray:
+    """Where a computed probability is far enough from the threshold of ``P~p`` to compare them:
+    more than rounding, or exactly 0 or 1, the numbers that come out of rows without rounding."""
+    slack = _ROUNDING * (1 + (f.args[0].steps or 0))
+    exact = (value == f.bound) & ((value == 0) | (value == 1))
+    return (np.abs(value - f.bound) > slack) | exact
+
+
+def _surely(f: PCTLFormula, value) -> np.ndarray:
+    return _RELATIONS[f.relation](value, f.bound) & _clear(f, value)
+
+
+def _surely_not(f: PCTLFormula, value) -> np.ndarray:
+    return ~_RELATIONS[f.relation](value, f.bound) & _clear(f, value)
+
+
 def _sat(model, f: PCTLFormula, labels) -> tuple:
     """``(surely, possibly, lower, upper)``; the last two are None unless ``f`` is ``P~p``."""
     n = model.n_states
@@ -308,9 +331,8 @@ def _sat(model, f: PCTLFormula, labels) -> tuple:
         inner = [_sat(model, a, labels)[:2] for a in path.args]
         lower = path_bound(model, path, [s for s, _ in inner], False)
         upper = path_bound(model, path, [m for _, m in inner], True)
-        holds = _RELATIONS[f.relation]
         ends = (lower, upper) if f.relation[0] == ">" else (upper, lower)
-        return holds(ends[0], f.bound), holds(ends[1], f.bound), lower, upper
+        return _surely(f, ends[0]), ~_surely_not(f, ends[1]), lower, upper
     parts = [_sat(model, a, labels)[:2] for a in f.args]
     if f.op == "not":
         return ~parts[0][1], ~parts[0][0], None, None
@@ -467,13 +489,12 @@ def synthesize_formula(abstraction: Abstraction, formula, sets: Mapping) -> Form
         lower, policy = found.lower, found.policy
     upper = path_bound(model, path, possible, True)
     own = np.minimum(_own_upper(model, path, possible, policy), upper)
-    holds = _RELATIONS[formula.relation]
     guarantee = _guarantee(abstraction, formula, "upper bound: for " + _controllers(abstraction))
     return FormulaSynthesis(
         formula,
-        holds(lower, formula.bound),
-        ~holds(upper, formula.bound),
-        ~holds(own, formula.bound),
+        _surely(formula, lower),
+        _surely_not(formula, upper),
+        _surely_not(formula, own),
         lower,
         upper,
         own,
