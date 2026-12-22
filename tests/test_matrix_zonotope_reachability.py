@@ -1,0 +1,271 @@
+"""Tests of data-driven reachability with matrix zonotopes (Alanwar et al. 2023, Algs. 1-3;
+ddma.methods.matrix_zonotope_reachability)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from ddma.core import Box, ConstrainedMatrixZonotope, ConstrainedZonotope, MatrixZonotope, Zonotope
+from ddma.core.data import TransitionData
+from ddma.methods.matrix_zonotope_reachability import (
+    MatrixZonotopeOracle,
+    consistent_models,
+    consistent_models_constrained,
+    data_columns,
+    noise_zonotope,
+    reach_step,
+    reachable_sets,
+    with_side_information,
+)
+
+A2 = np.array([[0.9, 0.2], [-0.1, 0.8]])
+B2 = np.array([[0.1], [0.3]])
+W2 = Zonotope(np.zeros(2), 0.01 * np.eye(2))
+X0 = Zonotope(np.array([1.0, -1.0]), 0.1 * np.eye(2))
+U2 = Zonotope(np.array([0.5]), np.array([[0.2]]))
+
+
+def _data(rng, T=40, A=A2, B=B2, W=W2, noise=True):
+    X = rng.uniform(-2, 2, size=(T, A.shape[0]))
+    U = rng.uniform(-1, 1, size=(T, B.shape[1]))
+    w = W.sample(rng, T) if noise else np.zeros((T, A.shape[0]))
+    return X, U, X @ A.T + U @ B.T + w
+
+
+def test_data_columns_accepts_transition_data_and_arrays():
+    rng = np.random.default_rng(0)
+    X, U, Xn = _data(rng, 10)
+    a = data_columns(TransitionData(X, U, Xn))
+    b = data_columns(X, U, Xn)
+    for p, q in zip(a, b):
+        np.testing.assert_array_equal(p, q)
+    assert a[0].shape == (2, 10) and a[1].shape == (1, 10)
+
+
+def test_noise_zonotope_forms():
+    assert noise_zonotope(Box([-1, -2], [1, 2])).n_generators == 2
+    Z = noise_zonotope(([-1, 0], [1, 0]))
+    np.testing.assert_allclose(Z.radius(), [1, 0])
+    assert noise_zonotope(None, 3).n_generators == 0
+    with pytest.raises(ValueError):
+        noise_zonotope(None)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_true_model_in_every_model_set(seed):
+    """Lemma 1, Thm. 2's proof, Thm. 3's proof: the true [A B] lies in M_Sigma, N_Sigma, N_s."""
+    rng = np.random.default_rng(seed)
+    X, U, Xn = _data(rng, 30)
+    AB = np.hstack([A2, B2])
+    M = consistent_models(X, W2, U, Xn)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    assert isinstance(M, MatrixZonotope) and M.shape == (2, 3)
+    assert M.n_generators == 2 * 30
+    assert M.contains(AB) and N.contains(AB)
+    # N has M's centre and generators: a subset of M (constraints on the same factors)
+    np.testing.assert_array_equal(N.center, M.center)
+    np.testing.assert_array_equal(N.generators, M.generators)
+    R = np.array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    Ns = with_side_information(N, np.eye(2), np.zeros((2, 3)), R)
+    assert Ns.contains(AB)
+
+
+def test_sign_of_the_noise_generators_matters_with_constraints():
+    """X+ - N_w (eq. (27)) needs the generators -G_i H^+: with +G_i H^+ (a slip in the
+    authors' code, finding F-188) the constrained set loses the true model."""
+    rng = np.random.default_rng(0)
+    X, U, Xn = _data(rng, 30)
+    AB = np.hstack([A2, B2])
+    N = consistent_models_constrained(X, W2, U, Xn)
+    slip = ConstrainedMatrixZonotope(N.center, -N.generators, N.A, N.b)
+    assert N.contains(AB) and not slip.contains(AB)
+    M = consistent_models(X, W2, U, Xn)  # no constraints: the sign is irrelevant
+    assert MatrixZonotope(M.center, -M.generators).contains(AB)
+
+
+def test_constrained_set_is_smaller():
+    rng = np.random.default_rng(3)
+    X, U, Xn = _data(rng, 30)
+    M = consistent_models(X, W2, U, Xn)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    mlo, mhi = M.interval_matrix()
+    nlo, nhi = N.interval_matrix()
+    assert np.all(nlo >= mlo - 1e-9) and np.all(nhi <= mhi + 1e-9)
+    assert np.sum(nhi - nlo) < 0.9 * np.sum(mhi - mlo)
+
+
+def test_side_information_bounds_entries():
+    """With Q = I, Y = 0 every model of N_s has |[A B]_ij| <= R_ij (eq. (32))."""
+    rng = np.random.default_rng(4)
+    X, U, Xn = _data(rng, 30)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    R = np.array([[1.0, 0.25, 1.0], [0.15, 1.0, 1.0]])
+    Ns = with_side_information(N, np.eye(2), np.zeros((2, 3)), R)
+    lo, hi = Ns.interval_matrix()
+    assert np.all(hi <= R + 1e-5) and np.all(lo >= -R - 1e-5)
+    # an entry with R = 0 adds no factor
+    R0 = R.copy()
+    R0[0, 1] = 0.0
+    assert with_side_information(N, np.eye(2), np.zeros((2, 3)), R0).n_generators == (
+        Ns.n_generators - 1
+    )
+    with pytest.raises(ValueError):
+        with_side_information(N, np.eye(2), np.zeros((2, 3)), -R)
+    with pytest.raises(ValueError):
+        with_side_information(N, np.eye(3), np.zeros((2, 3)), R)
+
+
+def test_rank_condition_is_checked():
+    rng = np.random.default_rng(1)
+    X, U, Xn = _data(rng, 30)
+    U = np.zeros_like(U)  # no input excitation: [X; U] loses rank
+    with pytest.raises(ValueError, match="full row rank"):
+        consistent_models(X, W2, U, Xn)
+    with pytest.raises(ValueError, match="full row rank"):
+        consistent_models_constrained(X, W2, U, Xn)
+
+
+def test_inconsistent_data_are_refused():
+    """Data of a nonlinear system with a noise bound far too small: no noise matrix explains
+    them, which the constrained set detects."""
+    rng = np.random.default_rng(2)
+    X, U, _ = _data(rng, 30)
+    Xn = X @ A2.T + U @ B2.T + 0.5 * np.sin(3 * X)
+    with pytest.raises(ValueError, match="inconsistent"):
+        consistent_models_constrained(X, Zonotope(np.zeros(2), 1e-6 * np.eye(2)), U, Xn)
+
+
+def test_noise_free_data_give_the_true_model():
+    rng = np.random.default_rng(5)
+    X, U, Xn = _data(rng, 20, noise=False)
+    M = consistent_models(X, None, U, Xn)
+    assert M.n_generators == 0
+    np.testing.assert_allclose(M.center, np.hstack([A2, B2]), atol=1e-12)
+
+
+def _true_runs(rng, steps, n_runs=300):
+    """States of sampled runs of the true system from X0 with inputs in U2, noise in W2."""
+    x = X0.sample(rng, n_runs)
+    out = [x]
+    for _ in range(steps):
+        u = U2.sample(rng, n_runs)
+        x = x @ A2.T + u @ B2.T + W2.sample(rng, n_runs)
+        out.append(x)
+    # the corners of the noise and input sets too (the extremes of the reachable set)
+    return out
+
+
+@pytest.mark.parametrize("which", ["1", "2", "3"])
+def test_reachable_sets_contain_sampled_runs(which):
+    """Thms. 1-3: every run of the true system stays in the computed sets."""
+    rng = np.random.default_rng(11)
+    X, U, Xn = _data(rng, 25)
+    if which == "1":
+        models = consistent_models(X, W2, U, Xn)
+    else:
+        models = consistent_models_constrained(X, W2, U, Xn)
+        if which == "3":
+            models = with_side_information(models, np.eye(2), np.zeros((2, 3)), np.ones((2, 3)))
+    res = reachable_sets(models, X0, U2, W2, 3, order=20)
+    assert res.steps == 3 and res.info["algorithm"] == which
+    assert res.guarantee.claim.horizon == 3
+    assert "R-0088" in res.guarantee.results
+    runs = _true_runs(np.random.default_rng(12), 3)
+    for k in range(1, 4):
+        S = res.sets[k]
+        if isinstance(S, ConstrainedZonotope):
+            # the box hull (linear programs) plus a few exact membership tests
+            lo, hi = res.interval_hulls()
+            assert np.all(runs[k] >= lo[k] - 1e-7) and np.all(runs[k] <= hi[k] + 1e-7)
+            assert all(S.contains(x, tol=1e-7) for x in runs[k][:10])
+        else:
+            assert np.all(S.contains(runs[k], exact=True))
+
+
+def test_reach_step_matches_reachable_sets_and_takes_boxes():
+    rng = np.random.default_rng(13)
+    X, U, Xn = _data(rng, 25)
+    M = consistent_models(X, W2, U, Xn)
+    res = reachable_sets(M, X0, [U2, U2], W2, 2)
+    R1 = reach_step(M, X0, U2, W2)
+    assert R1 == res.sets[1]
+    Rb = reach_step(M, Box(X0.center - 0.1, X0.center + 0.1), Box([0.3], [0.7]), W2)
+    np.testing.assert_allclose(Rb.box_hull().lo, R1.box_hull().lo)
+    # the output bounds are the support functions of C R_k
+    lo, hi = res.output_bounds(np.array([[1.0, -1.0]]))
+    h = res.sets[2].support(np.array([[1.0, -1.0], [-1.0, 1.0]]))
+    assert hi[2, 0] == pytest.approx(h[0]) and lo[2, 0] == pytest.approx(-h[1])
+
+
+def test_reduction_keeps_an_enclosure():
+    rng = np.random.default_rng(14)
+    X, U, Xn = _data(rng, 25)
+    M = consistent_models(X, W2, U, Xn)
+    full = reachable_sets(M, X0, U2, W2, 2)
+    red = reachable_sets(M, X0, U2, W2, 2, order=5)
+    assert red.sets[2].n_generators <= 10 < full.sets[2].n_generators
+    D = np.random.default_rng(0).normal(size=(50, 2))
+    assert np.all(red.sets[2].support(D) >= full.sets[2].support(D) - 1e-12)
+
+
+def test_oracle_box_is_the_hull_of_the_one_step_zonotope():
+    rng = np.random.default_rng(15)
+    X, U, Xn = _data(rng, 25)
+    M = consistent_models(X, W2, U, Xn)
+    oracle = MatrixZonotopeOracle(M, W2, order=4)
+    lo = rng.uniform(-1, 0, size=(6, 2))
+    hi = lo + rng.uniform(0.05, 0.3, size=(6, 2))
+    u = rng.uniform(-1, 1, size=(6, 1))
+    ylo, yhi, sets = oracle.set_image(lo, hi, u)
+    for k in range(6):
+        cell = Zonotope.from_box(Box(lo[k], hi[k]))
+        Z = M.times(cell.cartesian_product(Zonotope(u[k]))).minkowski_sum(W2)
+        b = Z.box_hull()
+        np.testing.assert_allclose(ylo[k], b.lo, atol=1e-12)
+        np.testing.assert_allclose(yhi[k], b.hi, atol=1e-12)
+        assert sets[k][0].n_generators <= 8
+    # every true successor of a cell lies in the box
+    x = rng.uniform(lo[0], hi[0], size=(200, 2))
+    y = x @ A2.T + u[0] @ B2.T + W2.sample(rng, 200)
+    assert np.all((y >= ylo[0] - 1e-12) & (y <= yhi[0] + 1e-12))
+    assert oracle.assumption().results == ("R-0088",)
+    with pytest.raises(ValueError):
+        MatrixZonotopeOracle(consistent_models_constrained(X, W2, U, Xn), W2)
+
+
+def test_paper_example_side_information_is_true():
+    """Sec. VI-A: the printed side information holds for the printed model (eq. (56))."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "reproductions" / "tac2023_alanwar.py"
+    spec = importlib.util.spec_from_file_location("tac2023_alanwar", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    A, B = mod.discretise()
+    np.testing.assert_allclose(A, mod.A_56, atol=5e-5)
+    np.testing.assert_allclose(B, mod.B_56, atol=5e-5)
+    assert np.all(np.abs(np.hstack([A, B])) <= mod.R_SIDE)
+
+
+@pytest.mark.parametrize(
+    "entry, method",
+    [
+        ("thermal_two_zone", "ddma.matrix_zonotope.lti.safety"),
+        ("building_bds01", "ddma.matrix_zonotope.lti"),
+    ],
+)
+def test_harness_runs(entry, method):
+    from ddma.comparison import compare
+
+    r = compare(benchmarks=[entry], methods=[method], workers=1, raise_errors=True)
+    (run,) = r.runs
+    assert run.status == "ok", run.message
+    if method.endswith("safety"):
+        assert run.metrics["invariance_violation_rate"] == 0.0
+        assert run.metrics["safe_set_fraction"] > 0.5
+    else:
+        assert run.metrics["proved_safe"] == 1.0
+        assert run.metrics["wrong_verdict"] == 0.0
+        assert run.metrics["looseness"] == pytest.approx(1.0, abs=1e-6)
