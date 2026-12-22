@@ -33,10 +33,13 @@ from ddma.methods.formula_refinement import aligned_masks, refine_for_formula
 
 b = benchmarks.get("random_linear_lahijanian")
 cells = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-2, -2], [2, 2], [4, 4]))
-sets = aligned_masks(cells, {
-    "obs": [v for k, v in b.spec.sets.items() if k.startswith("obs")],
-    "des": [v for k, v in b.spec.sets.items() if k.startswith("des")],
-})
+sets = aligned_masks(
+    cells,
+    {
+        "obs": [v for k, v in b.spec.sets.items() if k.startswith("obs")],
+        "des": [v for k, v in b.spec.sets.items() if k.startswith("des")],
+    },
+)
 none = core.FinitePointPartition([[0.0]])  # an input without effect, since one is needed
 f = core.LinearSystem([[0.4, 0.1], [0.0, 0.5]], np.zeros((2, 1)), b.sets["X"], none.set)
 system = core.StochasticSystem.from_nominal(f, b.system.law)
