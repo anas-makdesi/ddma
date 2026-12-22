@@ -93,6 +93,9 @@ behaviours, for example from a finite abstraction of the plant (then the chain o
 inclusions holds) or from a data bound with a confidence level (Coppola, Peruffo and Mazo
 2023; Banse et al. 2025), not built yet.
 
+{func}`ddma.methods.memory_markov.memory_markov_model` adds to the same windows how often each
+occurs, which gives a Markov chain ({doc}`../methods/banse2023datadriven`; no guarantee).
+
 ## Reproduction
 
 `reproductions/book2009_tabuada_behaviours.py` recomputes Tabuada 2009, Example 4.3 (the two

@@ -13,8 +13,10 @@ import sys
 
 import numpy as np
 import pytest
+from test_stochastic_synthesis import on_labels
 
-from ddma.tools.probabilistic import prism
+from ddma.synthesis.stochastic import automaton_probability
+from ddma.tools.probabilistic import from_interval_model, prism
 from ddma.tools.probabilistic.models import IntervalMDPModel
 
 
@@ -444,6 +446,37 @@ def test_strategies_with_automaton_memory_can_be_run(real, formula, seed):
         good = [i for i, (_, _, seen) in enumerate(nodes) if seen == {a, b}]
     assert ((r.values > 0.01) & (r.values < 0.99)).any()
     np.testing.assert_allclose(robust_reach(run, good)[: m.n_states], r.values, atol=1e-8)
+
+
+@pytest.mark.tools
+@pytest.mark.parametrize(
+    "formula, acceptance",
+    [
+        ('(G F "p0") & (G F "p1")', "Inf(0) & Inf(1)"),
+        ('(F G !"p0") & (G F "p1")', "Fin(0) & Inf(1)"),
+        ('(F G !"p0") | (G F "p1")', "Fin(0) | Inf(1)"),
+    ],
+)
+def test_temporal_logic_against_ddma(real, formula, acceptance):
+    """ddma's own solver (R-0103) finds PRISM's values on interval models with positive lower
+    bounds."""
+    rng = np.random.default_rng(3)
+    between = 0
+    for _ in range(4):
+        m = random_model(rng, n=10, n_pairs=2, n_succ=3)
+        # the end 8 is lost and the end 9 is won for each of the three goals
+        both = [8, 9] if acceptance == "Inf(0) & Inf(1)" else [8]
+        sets = {
+            "p0": [*rng.choice(8, 2, replace=False), *both],
+            "p1": [*rng.choice(8, 2, replace=False), 9],
+        }
+        labels = {a: np.isin(np.arange(10), v) for a, v in sets.items()}
+        r = automaton_probability(from_interval_model(m), on_labels(acceptance, 2), labels)
+        np.testing.assert_allclose(r.limit, r.lower, atol=1e-9)
+        s = prism.check(m, f"Pmaxmin=? [ {formula} ]", sets, epsilon=1e-12)
+        np.testing.assert_allclose(s.values, r.lower, atol=1e-7)
+        between += np.sum((r.lower > 0.01) & (r.lower < 0.99))
+    assert between > 5
 
 
 @pytest.mark.tools

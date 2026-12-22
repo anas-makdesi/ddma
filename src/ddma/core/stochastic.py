@@ -157,6 +157,7 @@ class AffineNoise:
             s = np.atleast_1d(np.array(self.scale, dtype=float))
             if s.ndim != 1 or not np.all(np.isfinite(s)) or np.any(s < 0):
                 raise ValueError("a constant noise scale is a finite vector with entries >= 0")
+            s.setflags(write=False)
             object.__setattr__(self, "scale", s)
         if self.scale_box is not None and not callable(self.scale):
             raise ValueError("scale_box goes with a scale function")

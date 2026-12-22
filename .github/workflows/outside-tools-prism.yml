@@ -11,6 +11,7 @@ on:
     paths:
       - "src/ddma/tools/probabilistic/**"
       - "tests/test_prism.py"
+      - "src/ddma/synthesis/stochastic.py"
       - ".github/workflows/outside-tools-prism.yml"
   workflow_dispatch:
 

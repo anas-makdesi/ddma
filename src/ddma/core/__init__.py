@@ -246,10 +246,12 @@ from .progress import (
 )
 from .random_abstraction import (
     CellOrOutside,
+    CoupledWitness,
     FiniteStochasticDynamics,
     FiniteStochasticSystem,
     ProbabilityBounds,
     RefinedPolicy,
+    RememberingPolicy,
     interval_abstraction,
     probability_bounds,
 )
@@ -445,11 +447,13 @@ __all__ = [
     "output_gain",
     "quadratic_condition",
     "CellOrOutside",
+    "CoupledWitness",
     "FiniteStochasticDynamics",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
     "ProbabilityError",
     "RefinedPolicy",
+    "RememberingPolicy",
     "SatisfiedWithProbability",
     "bounded_noise_guarantee",
     "density_slope",

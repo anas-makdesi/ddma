@@ -43,6 +43,32 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Splitting single cells
+
+A finer grid everywhere is expensive. You can also split only the cells whose answer is still open:
+
+```python
+cells = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-2], [2], [8]))
+model = core.interval_abstraction(system, cells, inputs)
+b = core.probability_bounds(model, 10, safe=core.Box([-1], [1]))
+
+unclear = (b.lower < 0.8) & (b.upper >= 0.8)  # is the probability at least 0.8?
+finer = cells.split(unclear[:-1])  # the last entry is the outside of the grid
+model2 = core.interval_abstraction(system, finer, inputs, previous=model)
+b2 = core.probability_bounds(model2, 10, safe=core.Box([-1], [1]))
+
+old = core.refinement_map(finer, cells)  # the old cell of each new one
+lower = np.maximum(b2.lower[:-1], b.lower[old])
+upper = np.minimum(b2.upper[:-1], b.upper[old])
+```
+
+`previous` copies the bounds between cells that did not change. Both results are valid, so take the
+better number per cell, as above: a split can also make a number worse (`dutreix2021specification`,
+Sec. VI; example on [R-0096](../theory/R-0096.md)). A lower number belongs to the controller of the
+result it comes from, and that controller must be used for the whole run. The smaller upper number
+is only right if both models enable the same inputs, as here. With noise known only from samples, do
+not choose the cells to split from a result: the confidence would no longer hold.
+
 ## Unknown noise and a linear system
 
 If the system is linear and the input can move the state in every direction, use
@@ -74,6 +100,39 @@ are usually wider than those from intervals.
 {func}`~ddma.core.smallest_delta` finds the smallest $\delta$ between two finite chains.
 {func}`~ddma.core.lipschitz_error` gives the classical error bound $N \cdot h \cdot \mathcal L(S)
 \cdot d$ from a Lipschitz constant of the density (`soudjani2013adaptive`).
+
+## A controller with a memory
+
+A smaller model can have many states that fit one state of the system. The controller then has to
+remember which one it is following ({class}`~ddma.core.RememberingPolicy`). It measures $x$, applies an
+input that answers the one the smaller model would use, and draws the next remembered state so that the two stay
+close. For linear systems with Gaussian noise {doc}`../methods/haesaert2017verification` builds the relation. Continuing
+the example there, where the output is the first state of the smaller model:
+
+```python
+import numpy as np
+import ddma
+
+y = np.r_[-3, np.linspace(-0.5 + r.epsilon, 0.5 - r.epsilon, 31), 3]
+grid = ddma.RectangularPartition([y, np.linspace(-0.25, 0.25, 13)])
+inputs = core.FinitePointPartition(np.linspace(-0.2, 0.2, 9)[:, None])
+grid_model = core.interval_abstraction(model.system, grid, inputs)
+b = core.probability_bounds(
+    r.as_abstraction(),
+    6,
+    safe=core.Box([-0.5], [0.5]),
+    model=grid_model,
+    recovery=lambda x, t: [0.0],
+)
+low, high = b.at(np.zeros(5))  # low = 0.993
+xs, memory, us = b.controller.closed_loop(np.zeros(5), np.random.default_rng(0))
+```
+
+Sets are given for the outputs of the real system; ddma shrinks and grows them by $\varepsilon$. `recovery` gives
+the input after the two have separated, or when the controller of the smaller model has none.
+The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
+start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
+[R-0100](../theory/R-0100.md).
 
 ## Testing a relation
 

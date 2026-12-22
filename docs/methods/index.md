@@ -45,7 +45,9 @@ megawati2018bisimulation
 alanwar2023datadriven
 badings2023robust
 lavaei2023datadriven
+banse2023datadriven
 mathiesen2025certified
+haesaert2017verification
 yordanov2012temporal
 tabuada2006linear
 ajeleye2023

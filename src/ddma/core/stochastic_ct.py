@@ -596,7 +596,7 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
 
         Exact in law, up to rounding, when the noise does not depend on the state
         (:math:`F = 0`) and there are no jumps; the integrals come from one matrix exponential
-        (Van Loan 1978, `vanloan1978computing`, Thm. 1). The scheme is then ``"exact"``. With
+        (Van Loan 1978, `vanloan1978computing`). The scheme is then ``"exact"``. With
         :math:`F \\neq 0` the next state is not Gaussian, and ``substeps`` Euler-Maruyama steps
         are taken instead (:meth:`JumpDiffusionSystem.discretize`).
         """
