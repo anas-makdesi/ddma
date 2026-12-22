@@ -1268,6 +1268,15 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
    :members: next_memory
 .. autofunction:: ddma.synthesis.stochastic.parity_automaton
 
+.. automodule:: ddma.synthesis.random_goals
+   :no-members:
+
+.. autofunction:: ddma.synthesis.random_goals.automaton_bounds
+.. autoclass:: ddma.synthesis.random_goals.AutomatonBounds
+   :members: at
+.. autoclass:: ddma.synthesis.random_goals.AutomatonPolicy
+   :members: propositions, choose, closed_loop
+
 Partitions (roadmap M1.3):
 
 .. automodule:: ddma.core.partitions
@@ -1470,6 +1479,36 @@ Random systems (wave 6; see :doc:`../guides/random-systems`):
 .. autoclass:: ddma.core.BoxProbability
 .. autoclass:: ddma.core.BoxProbabilityRange
 .. autofunction:: ddma.core.clopper_pearson
+
+Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous-time`):
+
+.. automodule:: ddma.core.stochastic_ct
+   :no-members:
+.. autoclass:: ddma.core.JumpDiffusionSystem
+   :members: drift_at, diffusion_at, generator, simulate, discretize, capabilities, to_dict
+.. autoclass:: ddma.core.LinearJumpDiffusion
+   :members: moments, discretize, to_dict
+.. autoclass:: ddma.core.Jump
+   :members: rate_at
+.. autoclass:: ddma.core.LinearJump
+   :members: displacement, rate_at
+.. autoclass:: ddma.core.Quadratic
+   :members: gradient, hessian
+.. autoclass:: ddma.core.Generator
+.. autofunction:: ddma.core.joint_system
+.. automodule:: ddma.core.supermartingale
+   :no-members:
+.. autoclass:: ddma.core.DriftCondition
+   :members: start, mean, exceedance, output_moment, output_exceedance, largest_output, average_output
+.. autoclass:: ddma.core.LargestOutput
+.. autoclass:: ddma.core.OutputMoment
+.. autofunction:: ddma.core.mean_bound
+.. autofunction:: ddma.core.exceedance_bound
+.. autofunction:: ddma.core.quadratic_condition
+.. autofunction:: ddma.core.output_gain
+.. autofunction:: ddma.core.check_drift
+.. autoclass:: ddma.core.DriftCheck
+   :members: refuted
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 

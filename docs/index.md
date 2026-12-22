@@ -107,6 +107,7 @@ guides/monitor
 guides/performance
 guides/random-systems
 guides/random-guarantees
+guides/random-continuous-time
 guides/reproduction
 guides/sets
 guides/specifications

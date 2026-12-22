@@ -52,7 +52,6 @@ from .random_abstraction import (
     _steps,
     next_state_law,
 )
-from .rectangular import RectangularPartition
 from .relations import Distance, Equal, Precision, Relation, RelationError, _single_valued
 from .sets import Box
 from .statespace import DiscreteTimeSystem
@@ -222,9 +221,7 @@ def _moves_coupled(game: Game, x, x_a) -> None:
                 game.violate(Counterexample("distribution", x, x_a, u_a, u))
 
 
-def markov_abstraction(
-    system, X: RectangularPartition, U, *, enabled=None, chunk: int = 2_000_000
-) -> Abstraction:
+def markov_abstraction(system, X, U, *, enabled=None, chunk: int = 2_000_000) -> Abstraction:
     """A chain with one distribution per cell and input, taken at the centre of the state cell
     and of the input cell, with the relation ``"stochastic_simulation"`` for equal cells
     (:math:`\\varepsilon = 0`) and a :math:`\\delta` that holds for every state of the cell and
@@ -290,7 +287,7 @@ def markov_abstraction(
 
 
 def lipschitz_error(
-    X: RectangularPartition, horizon: int, lipschitz, *, norm=2, specification: str = "safety"
+    X, horizon: int, lipschitz, *, norm=2, specification: str = "safety"
 ) -> tuple[float, Guarantee]:
     """``(error, guarantee)`` for a system without inputs, or with one fixed input:
     :math:`|\\Pr(x_0, \\dots, x_N \\in S) - \\hat p| \\le N \\max_i h_i\\, \\mathcal L(S)\\,
@@ -298,7 +295,8 @@ def lipschitz_error(
     cell of ``X`` (`soudjani2013adaptive`, Thm. 3.2 for one constant, Thm. 3.6 for one per
     cell).
 
-    - ``X``: the grid whose cells make up the safe set :math:`S` exactly;
+    - ``X``: the grid, or boxes of different sizes, whose cells make up the safe
+      set :math:`S` exactly;
     - ``lipschitz``: :math:`h`, a number or one per cell, with
       :math:`|t(\\bar x \\mid x) - t(\\bar x \\mid x')| \\le h_i \\|x - x'\\|` for all
       :math:`x, x'` of cell :math:`i` and all :math:`\\bar x \\in S`, where :math:`t` is the
@@ -332,9 +330,7 @@ def lipschitz_error(
     return error, guarantee
 
 
-def density_slope(
-    system: StochasticSystem, X: RectangularPartition, rng, n: int = 1000, *, u=None, norm=2
-) -> float:
+def density_slope(system: StochasticSystem, X, rng, n: int = 1000, *, u=None, norm=2) -> float:
     """The largest slope :math:`|\\kappa(A_j \\mid x) - \\kappa(A_j \\mid x')| /
     (\\mathcal L(A_j) \\|x - x'\\|)` seen over ``n`` random pairs of states of one cell and all
     cells :math:`A_j` of ``X``. Every Lipschitz constant ``h`` that :func:`lipschitz_error` may

@@ -1519,6 +1519,7 @@ def _refuse_uncertain(concrete, name: str, source: str) -> None:
     random noise, and no record of successor sets only."""
     from .capability import has
     from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
+    from .stochastic_ct import Generator
 
     why = f"a {name} is defined for a deterministic system; this"
     for what in ("disturbance", "measurement_noise", "noise"):
@@ -1527,7 +1528,7 @@ def _refuse_uncertain(concrete, name: str, source: str) -> None:
     set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
     if set_valued and not has(concrete, PointDynamics):
         raise RelationError(f"{why} record gives sets of successors ({source})")
-    if _is_random(concrete):
+    if _is_random(concrete) or has(concrete, Generator):
         raise RelationError(f"{why} one has random successors ({source})")
 
 

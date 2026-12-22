@@ -13,10 +13,11 @@ state and input. This module relates the two:
   Def. 5) asks that for every related pair, every enabled abstract input, every concrete
   input that answers it and every disturbance, the law of the next cell lies
   in :math:`\\Gamma(q, p)`;
-- :func:`interval_abstraction` builds such a model from the landing probabilities of a system;
+- :func:`interval_abstraction` builds such a model from the landing probabilities of a system, on
+  a full grid or on boxes of different sizes (:class:`~ddma.core.AdaptiveBoxPartition`);
 - :func:`probability_bounds` bounds the probability of staying in a set, or of reaching one,
-  within :math:`N` steps: ``lower`` holds for the controller it returns, ``upper`` for every
-  controller whose inputs answer an abstract input;
+  within :math:`N` steps or without a time limit: ``lower`` holds for the controller it returns,
+  ``upper`` for every controller whose inputs answer an abstract input;
 - :class:`RememberingPolicy` is the controller for a relation in which one state is related to
   several abstract states (`haesaert2017verification`, Alg. 3, Thm. 4): it carries the abstract
   state along, drawn so that the two systems stay related as often as the relation promises
@@ -26,10 +27,10 @@ state and input. This module relates the two:
 The kind is not the one of `devonport2021symbolic` (``"pac_alternating_simulation"``), which
 speaks of deterministic systems and holds for most states of a cell.
 
-The bounds are stated for goals with a finite number of steps. Badings and Abate state the
-transfer for every event with adversaries that see only the current step and state; for
-events that depend on more of the past that needs adversaries with memory (``R-0096``,
-item 3), so ddma does not claim it.
+Without a time limit the bounds carry over when the relation has no error per step (``R-0096``,
+item 10). Badings and Abate state the transfer for every event with adversaries that see only the
+current step and state; for events that depend on more of the past that needs adversaries with
+memory (item 3).
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ from .finite_stochastic import (
 )
 from .guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from .labels import box_tests
+from .multiresolution import _box_partition
 from .noise import BoxProbability
 from .partitions import FinitePointPartition
 from .rectangular import RectangularPartition
@@ -93,6 +95,7 @@ _BADINGS = "badings2025probabilistic"
 _HAESAERT = "haesaert2017verification"
 _RESULT = "R-0096"
 _MEMORY = "R-0100"
+_INTERVAL = "ddma.core.interval_abstraction"
 
 
 @register_capability
@@ -143,8 +146,11 @@ class FiniteStochasticSystem(_SignatureMixin):
         """The enabled inputs at state ``q``."""
         return np.flatnonzero(self.model.enabled_mask[int(q)])
 
-    def sample_step(self, rng, q, p) -> int:
-        """A random next state; for a model with one distribution per pair."""
+    def sample_step(self, rng, q, p, w=None) -> int:
+        """A random next state; for a model with one distribution per pair. There is no
+        disturbance, so ``w`` must be None."""
+        if w is not None:
+            raise ValueError("a finite stochastic system has no disturbance")
         if not isinstance(self.model, MarkovTransitions):
             raise TypeError("only a model with one distribution per pair can be simulated")
         q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
@@ -270,7 +276,21 @@ def _check_probabilistic(concrete, abstract, relation: Relation) -> None:
         )
 
 
-def _cell_targets(X: RectangularPartition):
+def _grid(X):
+    """``X``, a partition of one box into half-open boxes, closed at the upper end of that box
+    (``cells_are_boxes``): a full grid, or boxes of different sizes; TypeError or ValueError
+    otherwise."""
+    _box_partition(X, "the state partition")
+    if not isinstance(X, RectangularPartition):
+        # the outside of the grid is read as the complement of [X.lo, X.hi]
+        lo, hi = X.cell_boxes(np.arange(X.n_cells))
+        whole = np.prod(np.subtract(X.hi, X.lo))
+        if not np.isclose(np.prod(hi - lo, axis=1).sum(), whole, rtol=1e-9, atol=0.0):
+            raise ValueError("the cells of the state partition do not fill the box [lo, hi]")
+    return X
+
+
+def _cell_targets(X):
     """``(lo, hi, inner_hi)`` of every cell and, last, of the whole grid: the closed box of a
     cell contains it, and the box up to ``inner_hi`` lies in it (cells are half-open, except at
     the upper end of the grid)."""
@@ -292,7 +312,7 @@ def next_state_law(system, witness, x, u, w=None) -> np.ndarray:
         at = np.flatnonzero(row)
         return np.bincount([int(witness.abstract_state(s)) for s in at], row[at])
     X = getattr(witness, "partition", None)
-    if not isinstance(witness, CellOrOutside) or not isinstance(X, RectangularPartition):
+    if not isinstance(witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("landing probabilities need a CellOrOutside witness on a grid")
     if not has(system, LandingProbability):
         raise TypeError(
@@ -340,26 +360,88 @@ def _moves_probabilistic(game: Game, x, x_a) -> None:
 # ------------------------------------------------------------------ building a model
 
 
-def _grid(X) -> RectangularPartition:
-    if not isinstance(X, RectangularPartition):
-        raise TypeError("the state partition must be a RectangularPartition")
-    return X
-
-
-def _landing_rows(system, X, U, enabled, betas, chunk: int):
+def _landing_rows(system, X, U, enabled, betas, chunk: int, known: _KnownRows | None = None):
     """Per block of pairs ``(pairs, lo, hi)``: bounds of the probability of each cell and, last,
-    of the outside, over all states of the cell, inputs of the input cell and disturbances."""
-    t_lo, t_hi, t_inner = _cell_targets(X)
+    of the outside, over all states of the cell, inputs of the input cell and disturbances.
+    What ``known`` already holds is copied from it."""
+    targets = _cell_targets(X)
     pairs = np.flatnonzero(enabled)
-    step = max(1, int(chunk) // t_lo.shape[0])
-    for at in range(0, pairs.size, step):
-        k = pairs[at : at + step]
+    step = max(1, int(chunk) // targets[0].shape[0])
+
+    def bounds(k, columns):
+        t_lo, t_hi, t_inner = (t[columns] for t in targets)
         boxes = (*X.cell_boxes(k // U.n_cells), *U.cell_boxes(k % U.n_cells))
         lo = np.array(system.landing_range(*boxes, (t_lo, t_inner), beta=betas).lo)
         hi = np.array(system.landing_range(*boxes, (t_lo, t_hi), beta=betas).hi)
-        # the grid is one box, so leaving it is the complement of landing in it
-        lo[:, -1], hi[:, -1] = 1.0 - hi[:, -1], 1.0 - lo[:, -1]
-        yield k, np.clip(lo, 0.0, 1.0), np.clip(np.maximum(lo, hi), 0.0, 1.0)
+        if columns[-1] == X.n_cells:
+            # the grid is one box, so leaving it is the complement of landing in it
+            lo[:, -1], hi[:, -1] = 1.0 - hi[:, -1], 1.0 - lo[:, -1]
+        return np.clip(lo, 0.0, 1.0), np.clip(np.maximum(lo, hi), 0.0, 1.0)
+
+    every = np.arange(X.n_cells + 1)
+    for at in range(0, pairs.size, step):
+        k = pairs[at : at + step]
+        if known is None:
+            yield k, *bounds(k, every)
+            continue
+        lo, hi, old = known.rows(k)
+        if not old.all():
+            lo[~old], hi[~old] = bounds(k[~old], every)
+        if old.any() and known.new_columns.size:
+            at_new = np.ix_(old, known.new_columns)
+            lo[at_new], hi[at_new] = bounds(k[old], known.new_columns)
+        yield k, lo, hi
+
+
+class _KnownRows:
+    """The bounds of an earlier interval model that a model on the partition ``X`` may copy: those
+    from a cell to a cell when both are cells of the two partitions, and those from such a cell to
+    the outside, as the two partitions fill the same box."""
+
+    def __init__(self, previous: Abstraction, system, X, U):
+        if (
+            not isinstance(previous, Abstraction)
+            or previous.method is None
+            or previous.method.name != _INTERVAL
+        ):
+            raise TypeError("previous must be a result of interval_abstraction")
+        if (
+            not _is_model_of(previous, system)
+            or previous.concrete.disturbance is not system.disturbance
+        ):
+            raise ValueError("previous is a model of another system")
+        Y, V = previous.relation.witness.partition, previous.relation.interface.partition
+        if not (np.array_equal(X.lo, Y.lo) and np.array_equal(X.hi, Y.hi)):
+            raise ValueError("previous has a partition of another box")
+        if type(V) is not type(U) or not V.same_as(U):
+            raise ValueError("previous has other inputs")
+        self.model, self.P = previous.abstract.stochastic_transitions(), U.n_cells
+        K = X.n_cells
+        lo, hi = X.cell_boxes(np.arange(K))
+        was = np.asarray(Y.index_of(lo), dtype=np.intp)  # half-open cells contain their corner
+        lo_was, hi_was = Y.cell_boxes(was)
+        same = np.all((lo == lo_was) & (hi == hi_was), axis=1)
+        self.old_cell = np.where(same, was, -1)
+        self.new_columns = np.flatnonzero(~same)
+        self.column = np.full(Y.n_cells + 1, -1, dtype=np.intp)
+        self.column[was[same]] = np.flatnonzero(same)
+        self.column[-1] = K
+        self.width = K + 1
+
+    def rows(self, pairs) -> tuple:
+        """``(lo, hi, old)``: dense rows with the known entries, and whether each pair is known."""
+        q = self.old_cell[pairs // self.P]
+        ptr, idx, lower, upper = self.model.table()
+        before = q * self.P + pairs % self.P
+        size = np.where(q >= 0, ptr[before + 1] - ptr[before], 0)  # 0: a disabled pair
+        lo, hi = np.zeros((2, pairs.size, self.width))
+        row = np.repeat(np.arange(pairs.size), size)
+        e = np.repeat(ptr[before] - (np.cumsum(size) - size), size) + np.arange(row.size)
+        to = self.column[idx[e]]
+        kept = to >= 0
+        lo[row[kept], to[kept]] = lower[e[kept]]
+        hi[row[kept], to[kept]] = upper[e[kept]]
+        return lo, hi, size > 0
 
 
 def _enabled(enabled, X, U) -> np.ndarray:
@@ -403,23 +485,32 @@ def _record(system, X, U, kind, model, precision, guarantee, method) -> Abstract
 
 
 def interval_abstraction(
-    system, X: RectangularPartition, U, *, enabled=None, alpha: float | None = None,
-    chunk: int = 2_000_000,
+    system, X, U, *, enabled=None, alpha: float | None = None, chunk: int = 2_000_000,
+    previous: Abstraction | None = None,
 ) -> Abstraction:  # fmt: skip
     """A finite model of a random system with a lower and an upper bound on the probability of
     each next cell, and the relation that carries its bounds over to the system.
 
     - ``system``: a :class:`~ddma.core.StochasticSystem` that offers
       :class:`~ddma.core.LandingRanges`;
-    - ``X``: the grid of the states; ``U``: the partition of the inputs (cells, or a
-      :class:`~ddma.core.FinitePointPartition` of input values). Every input of a cell answers
-      it, so the bounds hold for all of them;
+    - ``X``: the cells of the states: a :class:`~ddma.core.RectangularPartition`, or an
+      :class:`~ddma.core.AdaptiveBoxPartition` in which single cells are split;
+    - ``U``: the partition of the inputs (cells, or a :class:`~ddma.core.FinitePointPartition` of
+      input values). Every input of a cell answers it, so the bounds hold for all of them;
     - ``enabled`` (cells, inputs): which inputs may be used in which cell (default: all);
     - ``alpha``: for noise known only from samples, the probability over the samples that some
       bound of the model fails. It is split evenly over all bounds (union bound), and the
       guarantee has the confidence :math:`1 - \\alpha`. ``X``, ``U`` and ``enabled`` must be
       chosen without looking at the samples;
-    - ``chunk``: how many (pair, cell) entries are computed at once.
+    - ``chunk``: how many (pair, cell) entries are computed at once;
+    - ``previous``: an interval model of the same system with the same inputs on another partition
+      of the same box, such as the one before some cells were split. Bounds between cells that did
+      not change are copied; the result is the same as without it, up to rounding.
+
+    After a split the lower number of :func:`probability_bounds` can be smaller than before, also
+    in cells that were not split: two bounds, one per half, say less than one bound on the whole
+    cell. The earlier number still holds for its own controller, so keep the better of the two;
+    for upper numbers this needs the same enabled inputs in both (``R-0096``, item 4).
 
     The model has the states :math:`0, \\dots, K - 1` for the cells and :math:`K` for everything
     outside the grid. In that state one input is enabled and every distribution is allowed: the
@@ -428,6 +519,11 @@ def interval_abstraction(
     rounding (``R-0090``). Intervals per cell are the bounds of `lahijanian2015formal` and
     `skovbekk2025formal`; the relation is checked in ``R-0096``, item 4."""
     X, enabled = _grid(X), _enabled(enabled, X, U)
+    if previous is not None and alpha is not None:
+        raise ValueError(
+            "previous is for a known law: with noise from samples, cells chosen from an earlier "
+            "result depend on the samples, and alpha would no longer hold"
+        )
     if not has(system, LandingRanges):
         raise TypeError("the system must offer LandingRanges (StochasticSystem.from_nominal)")
     _check_inputs(U, system.input_space)
@@ -440,8 +536,9 @@ def interval_abstraction(
         raise ValueError("noise known from samples needs alpha between 0 and 1")
     else:
         beta = alpha / (2 * (K + 1) * max(int(enabled.sum()), 1))
+    known = None if previous is None else _KnownRows(previous, system, X, U)
     count, idx, lower, upper = np.zeros((K + 1) * P, np.int64), [], [], []
-    for pairs, lo, hi in _landing_rows(system, X, U, enabled, beta, chunk):
+    for pairs, lo, hi in _landing_rows(system, X, U, enabled, beta, chunk, known):
         row, col = np.nonzero(hi)
         count[pairs] = np.bincount(row, minlength=pairs.size)
         idx.append(col)
@@ -465,42 +562,68 @@ def interval_abstraction(
             "and is not multiplied with any probability",
         )
 
-    method = Method("ddma.core.interval_abstraction", parameters={"alpha": alpha})
+    method = Method(_INTERVAL, parameters={"alpha": alpha})
     return _record(system, X, U, KIND, model, Precision(), guarantee, method)
 
 
 # ------------------------------------------------------------------ bounds and controller
 
 
+def _abstract_input(policy, t: int, q) -> int:
+    """The abstract input at step ``t`` of ``policy[t, q]``, or of ``policy[q]`` (every step)."""
+    return int(policy[q] if policy.ndim == 1 else policy[t, q])
+
+
+def _abstract_states(witness, x):
+    """The abstract state related to ``x`` (or to each row); -1 when there is none."""
+    x = np.asarray(x)
+    if x.ndim > 1:
+        return np.array([_abstract_states(witness, row) for row in x], dtype=np.intp)
+    q = functional_image(witness, x)
+    return -1 if q is None else int(np.ravel(q)[0])
+
+
+def _run_length(policy, steps) -> int:
+    if steps is not None:
+        if policy.ndim > 1 and steps > policy.shape[0]:
+            raise ValueError(f"the controller is for {policy.shape[0]} steps")
+        return int(steps)
+    if policy.ndim == 1:
+        raise ValueError("give steps: the goal has no time limit")
+    return policy.shape[0]
+
+
 @dataclass(frozen=True, eq=False)
 class RefinedPolicy:
     """The controller for the concrete system that applies, at step ``t`` in state ``x``, an
-    input that answers ``policy[t, q(x)]``. ``guarantee`` is that of the bounds it comes
-    from."""
+    input that answers ``policy[t, q(x)]``, or ``policy[q(x)]`` at every step when the goal has no
+    time limit. ``guarantee`` is that of the bounds it comes from."""
 
     policy: np.ndarray
     abstraction: Abstraction
     guarantee: Guarantee
 
     def model_state(self, x):
-        """The state of the finite model whose bounds hold at ``x`` (or at each row)."""
-        return self.abstraction.relation.witness.abstract_state(x)
+        """The state of the finite model whose bounds hold at ``x`` (or at each row); -1 when no
+        abstract state is related to ``x``."""
+        return _abstract_states(self.abstraction.relation.witness, x)
 
     def choose(self, x, t: int, pick: str = "center", rng=None):
         """The input at state ``x`` and step ``t``, or None when none is needed (the goal is
         decided) or none is known (``R-0096``: any input of the answer keeps the bound)."""
         r = self.abstraction.relation
         q = functional_image(r.witness, x)
-        p = -1 if q is None else int(self.policy[t, q])
+        p = -1 if q is None else _abstract_input(self.policy, t, q)
         if p < 0:
             return None
         return np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng))
 
-    def closed_loop(self, x0, rng, disturbance=None, pick: str = "center"):
-        """One simulated run ``(states, inputs)`` from ``x0``: until the horizon, or until no
-        input is given. ``disturbance(t, x, u)`` gives the disturbance of a step."""
+    def closed_loop(self, x0, rng, disturbance=None, pick: str = "center", steps=None):
+        """One simulated run ``(states, inputs)`` from ``x0``: ``steps`` steps (default: the
+        horizon; needed when there is none), or until no input is given. ``disturbance(t, x, u)``
+        gives the disturbance of a step."""
         xs, us = [np.asarray(x0, float).ravel()], []
-        for t in range(self.policy.shape[0]):
+        for t in range(_run_length(self.policy, steps)):
             u = self.choose(xs[-1], t, pick, rng)
             if u is None:
                 break
@@ -525,9 +648,9 @@ class RememberingPolicy:
     not cover it.
 
     - ``guarantee``: what is claimed for it (None for a controller put together by hand);
-    - ``policy``: the abstract controller, ``policy[t, q]`` when the abstraction is finite
-      (``inner`` None), else ``inner``, a controller of the abstract system with
-      ``choose(x_a, t, pick, rng)`` such as a :class:`RefinedPolicy`;
+    - ``policy``: the abstract controller, ``policy[t, q]`` (``policy[q]`` without a time
+      limit) when the abstraction is finite (``inner`` None), else ``inner``, a controller of the
+      abstract system with ``choose(x_a, t, pick, rng)`` such as a :class:`RefinedPolicy`;
     - ``resume``: after the two have separated, start again from ``first_abstract_state`` as soon
       as there is one (the recovery of the source's first case study). This does not improve the
       guarantee, which counts the first separation.
@@ -570,10 +693,11 @@ class RememberingPolicy:
         it answers (None when it comes from ``recovery``: the two have separated, the abstract
         controller has no input, or the horizon of the guarantee is over). ``u`` is None when no
         input is known."""
-        over = self.guarantee is not None and t >= self.guarantee.claim.horizon
+        limit = None if self.guarantee is None else self.guarantee.claim.horizon
+        over = limit is not None and t >= limit
         if x_a is not None and not over:
             if self.inner is None:
-                p = int(self.policy[t, int(np.ravel(x_a)[0])])
+                p = _abstract_input(self.policy, t, int(np.ravel(x_a)[0]))
                 u_a = None if p < 0 else p
             else:
                 u_a = self.inner.choose(x_a, t, pick, rng)
@@ -594,8 +718,8 @@ class RememberingPolicy:
     def closed_loop(self, x0, rng, horizon: int | None = None, pick: str = "center") -> tuple:
         """One simulated run ``(states, memories, inputs)`` from ``x0``: ``horizon`` steps
         (default: that of the bounds), or until no input is given."""
-        if horizon is None and self.guarantee is None:
-            raise ValueError("give horizon: this controller carries no guarantee")
+        if horizon is None and (self.guarantee is None or self.guarantee.claim.horizon is None):
+            raise ValueError("give horizon: this controller has no guarantee with a time limit")
         N = self.guarantee.claim.horizon if horizon is None else int(horizon)
         x = np.asarray(x0, float).ravel()
         xs, memory, us = [x], [self.start(x)], []
@@ -629,7 +753,7 @@ class ProbabilityBounds:
     upper: np.ndarray
     controller: Any
     guarantee: Guarantee
-    horizon: int
+    horizon: int | None
 
     def at(self, x) -> tuple:
         """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when no
@@ -644,6 +768,18 @@ def _steps(horizon) -> int:
     if horizon is None or not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
     return int(horizon)
+
+
+def _no_error_per_step(relations) -> None:
+    """Refuse a goal without a time limit when the two systems may separate at every step."""
+    delta = [r.precision.delta for r in relations if r.kind == APPROXIMATE]
+    if any(d > 0 for d in delta):
+        raise ValueError(
+            f"not offered without a time limit: with an error of {max(delta):.3g} per step the "
+            "two systems can separate at some time with probability 1 (R-0096, item 10); give a "
+            "horizon (a lower bound for reaching a target within it also holds without a limit), "
+            "or use an interval model"
+        )
 
 
 def _inside_box(A, lo, hi) -> bool:
@@ -678,7 +814,7 @@ def _masks(abstraction, A) -> tuple:
         # a ball of any p-norm lies in the box of the same radius
         return box_tests(A, y - eps, y + eps)
     X = getattr(r.witness, "partition", None)
-    if not isinstance(r.witness, CellOrOutside) or not isinstance(X, RectangularPartition):
+    if not isinstance(r.witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("sets need a CellOrOutside witness on a grid; give masks instead")
     inside, meeting = box_tests(A, *X.cell_boxes(np.arange(X.n_cells)))
     return np.append(inside, False), np.append(meeting, not _inside_box(A, X.lo, X.hi))
@@ -749,7 +885,7 @@ def _covers_inputs(abstraction) -> bool:
 
 
 def probability_bounds(
-    abstraction: Abstraction, horizon: int, *, safe=None, target=None, avoid=None,
+    abstraction: Abstraction, horizon: int | None, *, safe=None, target=None, avoid=None,
     specification: str = "", model: Abstraction | None = None, recovery=None,
 ) -> ProbabilityBounds:  # fmt: skip
     """Bounds on the probability of a goal within ``horizon`` steps for the concrete system of
@@ -761,6 +897,12 @@ def probability_bounds(
     outputs by a distance), or a mask over the abstract states that says exactly which ones
     belong to it. A cell that only partly lies in a set counts against the lower and for the
     upper bound.
+
+    ``horizon=None`` is a goal without a time limit: safe for ever, or reaching the target at
+    some time (``R-0096``, item 10; checked bounds of ``R-0095``, needs SciPy). It needs a
+    relation without an error per step; one with :math:`\\delta > 0` is refused, because the
+    error can add up to 1. The controller then uses the same table at every step. For temporal logic
+    see :func:`ddma.synthesis.random_goals.automaton_bounds`.
 
     The relation may be a ``probabilistic_alternating_simulation`` (``R-0096``, item 2) or a
     ``stochastic_simulation`` with precision :math:`(\\varepsilon, \\delta)`; the second moves
@@ -805,7 +947,11 @@ def probability_bounds(
         _check_inputs(model.relation.interface.partition, abstraction.abstract.input_space)
     elif not has(abstraction.abstract, FiniteStochasticDynamics):
         raise ValueError("the abstract system is not finite: give a finite model of it")
-    N, finite = _steps(horizon), abstraction if model is None else model
+    N = None if horizon is None else _steps(horizon)
+    finite = abstraction if model is None else model
+    levels = [a.relation for a in (abstraction, model) if a is not None]
+    if N is None:
+        _no_error_per_step(levels)
     transitions = finite.abstract.stochastic_transitions()
     none = np.zeros(transitions.n_states, bool)
 
@@ -820,9 +966,10 @@ def probability_bounds(
         A_in, A_out = (none, none) if avoid is None else masks(avoid)
         low = transitions.reach_avoid_probability(T_in, A_out | ~S_in, N)
         high = transitions.reach_avoid_probability(T_out, A_in | ~S_out, N)
-    levels = [a.relation for a in (abstraction, model) if a is not None]
     approximate = r.kind == APPROXIMATE
-    gap = sum(1.0 - (1.0 - v.precision.delta) ** N for v in levels if v.kind == APPROXIMATE)
+    gap = 0.0
+    if N is not None:
+        gap = sum(1.0 - (1.0 - v.precision.delta) ** N for v in levels if v.kind == APPROXIMATE)
     lower, upper = np.maximum(low.lower - gap, 0.0), np.minimum(high.upper + gap, 1.0)
     if memory:
         cls = "the abstract input is enabled in the cell of the remembered abstract state"
@@ -852,7 +999,7 @@ def probability_bounds(
         ),
         sources=sources,
         depends_on=abstraction.guarantees + (() if model is None else model.guarantees),
-        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089"),
+        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089" if N is not None else "R-0095"),
         note="bounds elementary, proved in R-0096; the controller sees the exact state; noise "
         "independent over time; not rounded outward",
     )
