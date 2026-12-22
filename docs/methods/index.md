@@ -44,6 +44,7 @@ vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
 lavaei2023datadriven
+mathiesen2025certified
 yordanov2012temporal
 tabuada2006linear
 ajeleye2023

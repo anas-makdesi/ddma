@@ -701,6 +701,39 @@ samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
 .. automodule:: ddma.methods.sampled_bisimulation_recipe
    :no-members:
 
+Certified neural approximations (``ddma.methods.neural_abstraction``)
+----------------------------------------------------------------------
+
+A ReLU network in place of a known map or vector field, with its largest error proven by box
+splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025certified`.
+
+.. automodule:: ddma.methods.neural_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_abstraction.certify_error
+.. autoclass:: ddma.methods.neural_abstraction.ErrorCertificate
+   :members: holds, fraction, guarantee
+.. autoclass:: ddma.methods.neural_abstraction.NeuralAbstraction
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.TaylorBounds
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.JacobianMeanValueBounds
+   :members:
+.. automodule:: ddma.methods.neural_abstraction_recipe
+   :no-members:
+
+ReLU networks with certified bounds (``ddma.methods.neural_network``)
+----------------------------------------------------------------------
+
+.. automodule:: ddma.methods.neural_network
+   :no-members:
+
+.. autoclass:: ddma.methods.neural_network.NeuralNetwork
+   :members:
+.. autoclass:: ddma.methods.neural_network.LinearBounds
+   :members:
+.. autofunction:: ddma.methods.neural_network.fit_network
+
 Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
 -----------------------------------------------------------------------------------------------------
 
@@ -889,6 +922,17 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
    :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
+
+Taylor models (``ddma.numerics.taylor``)
+----------------------------------------
+
+.. automodule:: ddma.numerics.taylor
+   :no-members:
+
+.. autofunction:: ddma.numerics.taylor.taylor_variables
+.. autoexception:: ddma.numerics.taylor.EnclosureError
+.. autoclass:: ddma.numerics.taylor.TaylorModel
+   :members: range, sum, reshape
 
 Certificates (``ddma.numerics.certificates``)
 ---------------------------------------------
