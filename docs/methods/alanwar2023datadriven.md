@@ -19,15 +19,16 @@ recipes {mod}`ddma.methods.matrix_zonotope_reachability_recipe`; core sets from
 authors' own data); tests `tests/test_matrix_zonotope_reachability.py`.
 
 Catalogue entry #12 of the abstraction-methods plan, wave 5, roadmap M3.3. This page covers
-the linear part of the paper (Secs. II-IV-B, Algs. 1-3). Measurement noise (Sec. IV-C,
-Alg. 4), polynomial systems (Sec. V-A, Alg. 5) and Lipschitz nonlinear systems (Sec. V-B,
-Alg. 6) are not built yet (see Reproduction).
+the linear part of the paper (Secs. II-IV-B, Algs. 1-3) and, in its last section, polynomial
+systems (Sec. V-A, Alg. 5). Measurement noise (Sec. IV-C, Alg. 4) and Lipschitz nonlinear
+systems (Sec. V-B, Alg. 6) are not built yet (see Reproduction).
 
 ## Status
 
 - MATLAB: planned (full parity, later stage); the authors' own code uses CORA's
   `matZonotope` and `conZonotope`, which a MATLAB port can call directly.
-- Comparison: registered (`ddma.matrix_zonotope.lti`, `ddma.matrix_zonotope.lti.safety`).
+- Comparison: registered (`ddma.matrix_zonotope.lti`, `ddma.matrix_zonotope.lti.safety`,
+  `ddma.matrix_zonotope.polynomial.safety`, `ddma.matrix_zonotope.polynomial.mean_value.safety`).
 
 ## Problem
 
@@ -111,7 +112,7 @@ printed continuous-time matrices matches eq. (56) to its printed digits), 3 traj
 
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): Fig. 2(b) (N4SID comparison), Fig.
 2(c) (reachset conformance), Table II (run times), measurement noise (Sec. IV-C, Fig. 3(a)),
-polynomial systems (Sec. V-A, Fig. 3(b), Table III), Lipschitz systems (Sec. V-B, Fig. 3(c)),
+Table III (run times), Lipschitz systems (Sec. V-B, Fig. 3(c)),
 and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 
 ## Known issues in the source
@@ -147,3 +148,72 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 - Alg. 1's set $\mathcal{M}_\Sigma$ does not shrink with more data (the sum of the absolute
   rows of $H^\dagger$ stays about constant), so more data would not help on `dc_motor_pola`.
   Alg. 2, whose set does shrink, is not in the harness yet.
+
+## Polynomial systems (Sec. V-A, Alg. 5)
+
+**Code:** {mod}`ddma.methods.matrix_zonotope_nonlinear`, recipes
+{mod}`ddma.methods.matrix_zonotope_nonlinear_recipe`; theory [R-0092](../theory/R-0092.md);
+tests `tests/test_matrix_zonotope_nonlinear.py`. Read on 2026-12-22: Secs. V-A and VI-B.
+
+The system is $x(k+1) = \Theta_{tr} h(x(k), u(k)) + w(k)$ with unknown coefficients
+$\Theta_{tr}$ and a known list $h$ of monomials that includes all those present, for example
+every monomial up to a known degree. With $\Omega = [h(x_1, u_1) \dots h(x_T, u_T)]$ of full
+row rank:
+
+1. $\mathcal{M}^p_\Sigma = (X_+ - \mathcal{M}_w)\, \Omega^\dagger$ contains $\Theta_{tr}$
+   (Lemma 2); the constraints of Alg. 2 and the side information of Alg. 3 carry over
+   (Remark 8).
+2. $\mathcal{R}_{k+1} = \mathcal{M}^p_\Sigma\, h(\mathrm{int}(\mathcal{R}_k),
+   \mathrm{int}(\mathcal{U}_k)) + \mathcal{Z}_w$: interval hulls, then the range of each
+   monomial, then the product of Prop. 2. Every $\mathcal{R}_k$ contains the exact reachable
+   set (Thm. 4).
+
+The assumption that $h$ misses no monomial is not checked, but the constrained set is empty,
+and ddma refuses the data, when no coefficients explain them within the noise bound.
+
+**ddma's addition (elementary, not in the source).** The box of monomial ranges treats $x$ and
+$x^2$ as independent. For grid cells the oracle can also use the mean value form, which keeps
+the link and is quadratically tight in the cell size where the slopes cancel (R-0092 item 6).
+
+### Fig. 3(b)
+
+`reproductions/tac2023_alanwar_polynomial.py` uses ddma's random data, and
+`reproductions/tac2023_alanwar_polynomial_authors.py` the authors' saved run (`run_poly2.mat`
+in their repository, a download).
+
+- On the authors' data the Alg. 5 sets equal theirs to $10^{-11}$ at all three steps.
+- Their constrained sets repeat the sign slip F-188. At step 1 ddma gives them back with the
+  slip ($10^{-7}$ for Alg. 2, $4 \cdot 10^{-6}$ for Alg. 3); with the right sign the hulls
+  differ by $3 \cdot 10^{-5}$ and $6 \cdot 10^{-3}$. With the slip the set of coefficients
+  misses $\Theta_{tr}$, so those sets do not carry the guarantee, although they contain the
+  exact hull here.
+- Their data matrix lists the constant monomial twice (rank 15 with 16 rows), against the rank
+  condition of Lemma 2; the sets are unaffected (R-0092).
+- Their model-based sets add the noise once, after the last step, instead of at every step. The
+  exact reachable set therefore sticks out by about $3 \cdot 10^{-4}$ at step 3
+  ($x_1 \le 2.2496$ against $2.2493$).
+
+### Comparison with the bounded-derivative method
+
+The two methods use different prior knowledge: Alg. 5 the list of monomials, the
+bounded-derivative method (`makdesi2024datadriven`) ranges of the partial derivatives.
+
+- Fig. 3(b)'s system, the same 140 transitions, true derivative ranges, step 3, width over the
+  exact width, median of 20 data draws: Alg. 5 2.06 ($x_1$) and 1.23 ($x_2$), bounded
+  derivatives 1.33 and 1.19. The spread over the draws is larger for bounded derivatives
+  (1.16-1.55 and 1.07-1.67, against 1.95-2.13 and 1.21-1.25).
+- Safety on the shared entries, quick preset, certified fraction of the safe set (no violation
+  in any run). Alg. 5 uses 100 transitions; the bounded-derivative method uses the preset's
+  data.
+
+| Entry | Alg. 5 | Alg. 5, mean value form | bounded derivatives (transitions) | estimated bounds | map known (`ddma.jacobian_image.safety`) |
+|---|---|---|---|---|---|
+| `acc2d_l4dc` | 0.905 | 0.905 | 0.895 (2,000) | 0.884 | 0.905 |
+| `lotka_volterra_2d` | 0.416 | 0.530 | 0.437 (2,000) | 0.427 | 0.504 |
+| `lotka_volterra_2d_euler` | 1.000 | 1.000 | 1.000 (2,000) | 1.000 | 1.000 |
+| `lorenz_tac` | 0.558 | 0.564 | 0.410 (500,000) | 0.208 | 0.560 |
+
+Three of these entries are noise-free, so there 100 transitions give the coefficients up to
+rounding and the comparison is between ways of bounding a known polynomial. On `lorenz_tac`,
+which has noise, the known degree gives a larger certified set from 100 transitions than the
+derivative ranges from 500,000 (one data draw, one grid).

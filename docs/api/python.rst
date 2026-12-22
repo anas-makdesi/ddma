@@ -610,6 +610,9 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.noise_zonotope
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.right_inverse
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.models_from_regressor
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.constrained_models_from_regressor
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.with_side_information
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_step
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_guarantee
@@ -619,6 +622,28 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autoclass:: ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle
    :members:
 .. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
+   :no-members:
+
+Polynomial systems with matrix zonotopes (``ddma.methods.matrix_zonotope_nonlinear``)
+----------------------------------------------------------------------------------------
+
+Sets of polynomial coefficients consistent with noisy data and reachable sets from them
+(Alanwar et al. 2023, Sec. V-A; R-0092); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear
+   :no-members:
+
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.MonomialBasis
+   :members: up_to_degree, n_z, n_u, degree, names, evaluate, interval, derivative_interval
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.contains_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reach_step
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_guarantee
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle
+   :members:
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear_recipe
    :no-members:
 
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
