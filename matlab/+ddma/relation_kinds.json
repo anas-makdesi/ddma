@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell), 'control_with_probability' (an abstract controller refines to one that succeeds with a bounded probability). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell or from most first states), 'control_with_probability' (an abstract controller refines to one that succeeds with a bounded probability). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
   "kinds": [
     {
       "key": "simulation",
@@ -258,6 +258,33 @@
       "transfer_conditions": "for a first state drawn from the law of its cell and as many moves as the coverage covers (one for this source): probability at least 1 - zeta; more moves need an assumption on where the state lies in its cell, because Thm. 1 redraws the state before every move and does not speak of real runs (R-0097)",
       "results": [
         "R-0097"
+      ],
+      "stochastic": false,
+      "partial": true
+    },
+    {
+      "key": "sampled_run_alternating_simulation",
+      "symbol": "T_a \\preceq^{\\zeta, H}_{\\mu} T_c",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control_most_states"
+        ],
+        "concrete": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "coppola2026datadriven",
+          "location": "Def. 12, Prop. 19, Cor. 21"
+        }
+      ],
+      "transfer_conditions": "for a first state drawn from one law over all first states and as many moves as the coverage covers: the starts from which some input sequence leaves the abstraction have probability at most zeta; nothing for one given start or one given cell; more moves than the sampled runs need an assumption on the system (R-0105)",
+      "results": [
+        "R-0105"
       ],
       "stochastic": false,
       "partial": true

@@ -333,6 +333,26 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
+Abstraction from randomly explored runs (``ddma.methods.random_exploration``)
+-----------------------------------------------------------------------------
+
+Method of Coppola, Peruffo and Mazo 2026 (roadmap M2.20); see
+:doc:`../methods/coppola2026datadriven`.
+
+.. automodule:: ddma.methods.random_exploration
+   :no-members:
+
+.. autofunction:: ddma.methods.random_exploration.unseen_run_bound
+.. autofunction:: ddma.methods.random_exploration.minimum_unseen_run_bound
+.. autofunction:: ddma.methods.random_exploration.longer_run_factor
+.. autofunction:: ddma.methods.random_exploration.settling_steps
+.. autofunction:: ddma.methods.random_exploration.explore_runs
+.. autofunction:: ddma.methods.random_exploration.build_exploration_abstraction
+.. autoclass:: ddma.methods.random_exploration.ExplorationAbstraction
+   :members: failure_bound, with_settled_output, coverage, follows, advance, as_abstraction
+.. autoclass:: ddma.methods.random_exploration.ExplorationReachController
+   :members: guarantee, failure, success, contains, start, choose, update
+
 Sampled abstraction, right for most states (``ddma.methods.pac_abstraction``)
 -----------------------------------------------------------------------------
 

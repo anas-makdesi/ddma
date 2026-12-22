@@ -1394,6 +1394,17 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=5_000,
             options={"cells_per_axis": [6, 5, 6], "input_cells": 3},
         ),
+        # outputs and inputs of Coppola et al. 2026, Sec. 6, with a fifth of its runs
+        "mountain_car": Budget(
+            n_data=2_000,
+            cells=18,
+            n_test=5_000,
+            options={
+                "cells_per_axis": [18, 14],
+                "input_axes": [[-1.0, 1.0]],
+                "exploration_edges": [[-1.2, -0.86, -0.52, -0.18, 0.16, 0.5, 0.6], [-0.07, 0.07]],
+            },
+        ),
         "vehicle_reach_course": Budget(
             n_data=2_000,
             cells=9,
@@ -1484,6 +1495,20 @@ PRESETS: dict[str, dict[str, Budget]] = {
             options={
                 "cells_per_axis": [93, 119],
                 "input_axes": [[round(-6.0 + 0.3 * i, 10) for i in range(41)]],
+            },
+        ),
+        # the runs, outputs and inputs of Coppola et al. 2026, Sec. 6
+        "mountain_car": Budget(
+            n_data=20_000,
+            cells=72,
+            n_test=20_000,
+            options={
+                "cells_per_axis": [72, 56],
+                "input_axes": [[-1.0, 1.0]],
+                "exploration_edges": [[-1.2, -0.86, -0.52, -0.18, 0.16, 0.5, 0.6], [-0.07, 0.07]],
+                "exploration_runs": 1_000_000,
+                "max_pairs": None,
+                "workers": "auto",
             },
         ),
         # the grid of Devonport et al. 2021, Sec. IV: 15 cells and 4 inputs per axis

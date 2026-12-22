@@ -90,8 +90,10 @@ A longer memory gives a finer abstraction, but built from the same data it rejec
 fresh runs: it needs more data to cover the behaviour. The thresholds $\pm 0.5$ are a choice
 of this example. A certified history abstraction of this plant needs the windows of all its
 behaviours, for example from a finite abstraction of the plant (then the chain of the two
-inclusions holds) or from a data bound with a confidence level (Coppola, Peruffo and Mazo
-2023; Banse et al. 2025), not built yet.
+inclusions holds) or from a data bound with a confidence level: with random runs of a deterministic system
+{mod}`ddma.methods.random_exploration` gives one, with inputs in the history, for most start states
+({doc}`Coppola, Peruffo and Mazo 2026 </methods/coppola2026datadriven>`). The bound of
+Banse et al. 2025 is not built yet.
 
 {func}`ddma.methods.memory_markov.memory_markov_model` adds to the same windows how often each
 occurs, which gives a Markov chain ({doc}`../methods/banse2023datadriven`; no guarantee).

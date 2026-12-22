@@ -761,6 +761,16 @@ def _unicycle_mpc_online(b):
     )
 
 
+def _mountain_car(b):
+    """Held mountain car of Coppola et al. 2026: no disturbance; no derivative bounds are
+    declared (they grow over the 50 held steps, and the clipping has kinks)."""
+    return Knowledge(
+        w_lo=np.zeros(2),
+        w_hi=np.zeros(2),
+        origin="the entry has no disturbance; nothing else is declared",
+    )
+
+
 _KNOWN = {
     "scalar_map_tac": _scalar_map_tac,
     "scalar_map_thesis": _scalar_map_thesis,
@@ -779,6 +789,7 @@ _KNOWN = {
     "dc_motor_pola": _dc_motor_pola,
     "pendulum_janssens": _pendulum_janssens,
     "marine_vessel": _marine_vessel,
+    "mountain_car": _mountain_car,
     "jet_engine_lavaei": _jet_engine_lavaei,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,

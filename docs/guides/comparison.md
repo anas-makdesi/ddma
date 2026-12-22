@@ -198,6 +198,9 @@ the grid before FP-5):
 - `ddma.symbolic.scenario_growth.reach`: Kazemi et al. 2024 (corrected variant, constant
   bound), $N$ i.i.d. samples of $(x, w)$ per pair with the disturbance set by the method
   (`simulate(x, u, w)`), confidence $1 - \beta$ over the whole abstraction;
+- `ddma.random_exploration.reach`: Coppola et al. 2026, words of outputs and inputs seen in random
+  runs, entries without disturbance and with few inputs; right for most starts only, so it also
+  answers yes at no state (R-0105);
 - `ddma.pac_abstraction.reach`: Devonport et al. 2021, the cells hit by i.i.d. samples of each
   (cell, input) pair, entries without disturbance; right for most states of a cell only, so
   it answers yes at no state and is grouped apart from the methods with a guarantee for

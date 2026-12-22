@@ -4,7 +4,8 @@ A usual relation asks its move condition of *every* related pair of states. A me
 samples each cell can only say that the condition fails on a small part of the cell. The
 record :class:`MostStates` says so on the relation (:attr:`ddma.core.Relation.coverage`), and
 a kind of the registry that needs it is *partial* (:attr:`ddma.core.RelationKind.partial`):
-the ``pac_alternating_simulation`` of Devonport, Saoud and Arcak 2021, Def. 4, is the first.
+the ``pac_alternating_simulation`` of Devonport, Saoud and Arcak 2021, Def. 4, and the
+``sampled_run_alternating_simulation`` of Coppola, Peruffo and Mazo 2026, Def. 12 (R-0105).
 
 Such a relation is **not** an alternating simulation. The states where the move condition
 fails are few, but a closed loop can visit them at every run: the successors of a whole cell
@@ -51,6 +52,12 @@ class MostStates:
     from the law :math:`\\lambda_q` on the states related to :math:`q` fails the move
     condition with probability at most :math:`\\zeta`.
 
+    With ``start="all"`` there is one law for the first state over **all** states of the
+    system instead of one per cell: the first states from which some input sequence of ``moves``
+    moves leaves the abstraction have probability at most :math:`\\zeta` (Coppola, Peruffo and
+    Mazo 2026, the set of Def. 11, which contains that of Def. 12). Single cells may
+    then be missed altogether.
+
     - ``violation``: :math:`\\zeta \\in [0, 1)` (the source writes :math:`\\mu`).
     - ``law``: the laws :math:`\\lambda_q`: a text, or the record of the sampling law, e.g.
       a :class:`~ddma.core.PerCellLaw` with placement ``"uniform"`` (the others have no law).
@@ -64,6 +71,7 @@ class MostStates:
     violation: float
     law: Any = "uniform on each cell"
     moves: int = 1
+    start: str = "cell"
 
     def __post_init__(self):
         v = float(self.violation)
@@ -77,6 +85,8 @@ class MostStates:
                 f"points placed as {self.law.placement!r} do not follow one law in the cell "
                 "(PerCellLaw.law is None), so no share of states can be stated from it"
             )
+        if self.start not in ("cell", "all"):
+            raise ValueError("start must be 'cell' (one law per cell) or 'all' (one law for all)")
         object.__setattr__(self, "violation", v)
         object.__setattr__(self, "moves", m)
 
@@ -87,6 +97,7 @@ class MostStates:
             "violation": self.violation,
             "law": _plain(self.law),
             "moves": self.moves,
+            **({"start": self.start} if self.start != "cell" else {}),
         }
 
 
@@ -103,6 +114,7 @@ def success_probability(
     *,
     redrawn: bool = False,
     density_ratio: float | None = None,
+    won: float | None = None,
 ) -> float:
     """Lower bound on the probability that ``steps`` moves of the closed loop are all matched
     by the abstraction, for a first state drawn from the law of its cell (R-0097).
@@ -116,13 +128,33 @@ def success_probability(
       the current cell and abstract input and that all earlier moves were matched, the state
       has a law with density at most :math:`k \\ge 1` with respect to the law of the cell
       [elementary, ddma's own]. Coppola et al. 2026, Prop. 24, bound longer runs from another
-      assumption: an invertible map whose inverse has a known Lipschitz constant.
+      assumption: an invertible map whose inverse has a known Lipschitz constant (corrected in
+      R-0105).
 
-    Without one of the last two, more than ``coverage.moves`` steps raise ``ValueError``: no
-    positive bound holds in general (module docstring).
+    - ``won``: only for a coverage with ``start="all"``, and needed there: the probability
+      :math:`\\mu(W)` of the starts :math:`W` the controller wins. The first state is then drawn
+      from its law restricted to :math:`W`, and the bound is
+      :math:`\\max(0, 1 - \\zeta / \\mu(W))` for ``steps <= coverage.moves`` [elementary].
+
+    Without ``redrawn`` or ``density_ratio``, more than ``coverage.moves`` steps raise
+    ``ValueError``: no positive bound holds in general (module docstring).
     """
     m = _steps(steps)
     z = coverage.violation
+    if (won is None) != (coverage.start == "cell"):
+        raise ValueError(
+            "one law for all first states: give won, the probability of the starts that are won"
+            if won is None
+            else "won is for a coverage with start='all'"
+        )
+    if won is not None:
+        w = float(won)
+        if not 0.0 < w <= 1.0:
+            raise ValueError("won must lie in (0, 1]")
+        if redrawn or density_ratio is not None:
+            raise ValueError("redrawn and density_ratio are for one law per cell")
+        if m <= coverage.moves:
+            return max(0.0, 1.0 - z / w)
     if redrawn and density_ratio is not None:
         raise ValueError("give redrawn or density_ratio, not both")
     if density_ratio is not None:
@@ -152,6 +184,7 @@ def most_states_guarantee(
     *,
     redrawn: bool = False,
     density_ratio: float | None = None,
+    won: float | None = None,
 ) -> Guarantee:
     """The guarantee of a closed loop whose controller was found on ``abstraction``, a relation
     with a :class:`MostStates` coverage: from a state drawn from the law of its cell, the
@@ -167,6 +200,9 @@ def most_states_guarantee(
     The first state is drawn from the whole cell, also when only some of its states are
     initial states of the concrete system: nothing is said about one given initial state.
 
+    For a coverage with ``start="all"``, ``won`` is needed and the first state is drawn among
+    the starts that are won (:func:`success_probability`).
+
     Raises ``ValueError`` when the relation has no such coverage or when more is asked than it
     gives.
     """
@@ -175,7 +211,7 @@ def most_states_guarantee(
     if cov is None:
         raise ValueError("the relation holds for all states or is missing: no coverage to use")
     m = _steps(steps)
-    p = success_probability(cov, m, redrawn=redrawn, density_ratio=density_ratio)
+    p = success_probability(cov, m, redrawn=redrawn, density_ratio=density_ratio, won=won)
     base = [
         g
         for g in abstraction.guarantees
@@ -210,13 +246,16 @@ def most_states_guarantee(
                 results=("R-0097",),
             ),
         )
+    law, where = cov.law, "in its cell"
+    if won is not None:
+        law, where = f"{cov.law}, restricted to the starts that are won", "among those won"
     return Guarantee(
-        SatisfiedForMostStates(specification, p, m, reading, cov.law),
+        SatisfiedForMostStates(specification, p, m, reading, law),
         assumptions=assumptions,
         sources=sources,
         status=status,
         depends_on=tuple(base),
-        results=("R-0097",),
-        note="probability over the first state in its cell; the confidence over the samples is "
+        results=("R-0097",) if won is None else ("R-0105",),
+        note=f"probability over the first state {where}; the confidence over the samples is "
         "separate",
     )
