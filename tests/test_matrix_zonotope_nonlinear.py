@@ -395,6 +395,18 @@ def test_units_of_the_data_do_not_matter_to_the_rank_check():
         assert contains_coefficients(build(X, W, basis, U, Xn), Theta)
 
 
+@pytest.mark.parametrize("compress", [True, False])
+def test_constrained_set_without_noise(compress):
+    basis = MonomialBasis.up_to_degree(1, 1, 2)
+    rng = np.random.default_rng(2)
+    X, U = rng.uniform(-1, 1, (30, 1)), rng.uniform(-1, 1, (30, 1))
+    Xn = X**2 + U
+    M = consistent_coefficients_constrained(X, None, basis, U, Xn, compress=compress)
+    np.testing.assert_allclose(basis.evaluate(np.hstack([X, U])) @ M.center.T, Xn, atol=1e-12)
+    with pytest.raises(ValueError, match="inconsistent"):
+        consistent_coefficients_constrained(X, None, basis, U, X**3 + U, compress=compress)
+
+
 # ---------------------------------------------------------------- comparison harness
 
 

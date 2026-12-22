@@ -211,11 +211,13 @@ def constrained_models_from_regressor(
     Xp = np.asarray(Xp, float)
     n, T = Xp.shape
     H_inv = right_inverse(H, **names)
-    # (T, T - rows); the row-scaled H has the same kernel, and its rank is clear of rounding
-    K = null_space(H / np.linalg.norm(H, axis=1)[:, None])
+    K = null_space(H)  # (T, T - rows)
+    if K.shape[1] != T - H.shape[0]:
+        # badly scaled rows: the same kernel, with a rank that is clear of rounding
+        K = null_space(H / np.linalg.norm(H, axis=1)[:, None])
     A = _columns([G @ K for G in noise.generators], n * K.shape[1])
     b = ((Xp - noise.center) @ K).reshape(-1, order="F")
-    if compress:
+    if compress or A.shape[1] == 0:  # without noise there is nothing to constrain, only to check
         A, b, residual = _compress(A, b)
         scale = max(1.0, float(np.abs(Xp).max()))
         if residual > 1e-8 * scale * max(1, T):
