@@ -78,7 +78,28 @@ def test_words_add_up_and_follow_the_formula(length):
 def test_dead_end_loses_probability():
     model = memory_markov_model([Signal([0, 0, 1]), Signal([0, 2, 0])], 1)
     assert model.words[model.dead_ends].tolist() == [[1]]
-    assert sum(behaviour(model, 3).values()) < 1
+    total = sum(behaviour(model, 3).values())
+    assert total < 1
+    d = behaviour_distance(model, memory_markov_model(Signal([0, 0, 0]), 1), 3)
+    assert (d.lost_a, d.lost_b) == (pytest.approx(1 - total), 0)
+    back = behaviour_distance(memory_markov_model(Signal([0, 0, 0]), 1), model, 3)
+    assert (back.lost_a, back.lost_b) == (d.lost_b, d.lost_a)
+
+
+def test_choose_memory_counts_what_dead_ends_lose():
+    """Memory 1 gives the only observed first word 0.38 and loses 0.60 in the last output."""
+    signals = [Signal([0] * 20 + [1])]
+    d = behaviour_distance(memory_markov_model(signals, 1), memory_markov_model(signals, 20), 20)
+    assert d.value < 0.05 and d.lost_a > 0.6
+    found = choose_memory(signals, 20, 0.05)
+    assert found.distances[0] == pytest.approx(d.value + d.lost_a)
+    assert found.model.length > 1 and found.model.word_probability([0] * 20) >= 0.95
+
+
+def test_from_words_leaves_the_alphabet_alone():
+    alphabet = np.array([[0.0, 1.0], [1.0, 0.0]])
+    MemoryMarkovModel.from_words([[0, 1]], [1.0], alphabet)
+    assert alphabet.flags.writeable
 
 
 def test_support_is_the_complete_abstraction():
@@ -211,6 +232,40 @@ def test_proposition_6_fails_for_a_transient():
     assert d.only_b == 0 and d.only_a == pytest.approx(97 / 98)
     # with words of exactly two outputs every window is a start, and the statement holds
     assert behaviour_distance(memory_markov_model(Signal([0, 1]), 1), truth, 2).value == 0
+
+
+@pytest.mark.parametrize("length", [1, 2, 5, 9])
+@pytest.mark.parametrize("extra", [2, 8])
+def test_theorem_8_fails_for_two_copies(length, extra):
+    """Item 8: the model starts in one copy and ends in the other, with probability 2^-l / 12."""
+    n = length + extra  # outputs of a signal
+
+    def step(x):
+        return 2 * x if x <= 1 else 2.0 if x <= 2 else x - 3
+
+    # starts between neighbouring break points have the same first n outputs
+    ends = np.array([0.0] + [2.0**-k for k in range(n + 1, -1, -1)])
+    pieces = [(ends[:-1] + s, ends[1:] + s) for s in (0, 3)] + [(np.array([1.0]), np.array([2.0]))]
+    low, high = (np.concatenate(side) for side in zip(*pieces))
+    words, starts, weights = [], [], []
+    for x, size in zip((low + high) / 2, high - low):
+        run = []
+        for _ in range(n):
+            run.append(0 if x <= 1 else 1 if x <= 2 else 2)  # b, a, d
+            x = step(x)
+        for copy in (run, [{0: 0, 1: 3, 2: 4}[y] for y in run]):  # b, c, e
+            words.append(np.lib.stride_tricks.sliding_window_view(copy, length + 1))
+            starts.append(copy[:length])
+            weights.append(size)
+    model = MemoryMarkovModel.from_words(
+        np.concatenate(words),
+        np.repeat(weights, n - length),
+        range(5),
+        initial_words=starts,
+        initial_weights=weights,
+    )
+    p = model.word_probability([2] + [0] * length + [3])
+    assert p == pytest.approx(2.0**-length / 12, rel=1e-9)
 
 
 def test_close_neighbours_do_not_mean_close_to_the_system():

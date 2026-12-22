@@ -36,7 +36,10 @@ example the region the state is in. How likely is each sequence of outputs?
 from ddma.core import Signal
 from ddma.methods.memory_markov import behaviour_distance, choose_memory, memory_markov_model
 
-signals = [Signal([0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0]), Signal([1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1])]
+signals = [
+    Signal([0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0]),
+    Signal([1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1]),
+]
 m1, m3 = memory_markov_model(signals, 1), memory_markov_model(signals, 3)
 m1.word_probability([1, 1, 1, 1])  # 0.122, though four 1s in a row were never seen
 m3.word_probability([1, 1, 1, 1])  # 0.0
@@ -59,6 +62,9 @@ than the memory.
   {doc}`behaviours guide </guides/behaviours>`.
 - The distance compares which words are possible, not how likely they are. It is not a metric,
   though the source calls it one (item 6).
+- A word seen only at the end of a signal has no next output, and a chain that runs into it loses
+  that probability. `behaviour_distance` reports it (`lost_a`, `lost_b`) and `choose_memory` adds
+  it to the distance, which the source does not discuss.
 - With few signals the distance to a long memory measures mostly what was not seen. In Example 2 two
   independent sets of 100,000 signals give chains with memory 10 that are 0.019 apart.
 
@@ -85,10 +91,14 @@ signals of 50 outputs give 0.011 and 0.010, but lower values at small memory.
 
 - **Proposition 6** ($d_h(\Sigma_h, \Sigma) = 0$ for every system) needs outputs that are
   stationary. For outputs $a\,b\,a\,a\,a \dots$ and $h = 1$ the distance is $(L-3)/(L-2)$ for signals of
-  $L$ outputs, close to 1 (item 4).
-- **Theorem 8, proof:** the largest cell need not shrink with the memory. $F(x) = x^2$ on $[0, 1]$ with
+  $L$ outputs, close to 1 (item 4). This counts words anywhere in the signals, as its eq. (2) does.
+- **Theorem 8** (the chain behaves like the system with a small disturbance that vanishes with
+  longer memory) fails for a system that starts from an interval: two copies of one system, far
+  apart, that look alike for a while. The chain can start in one copy and end in the other for every
+  memory. For a single starting point it is open (item 8). In its proof the largest cell need not
+  shrink with the memory. $F(x) = x^2$ on $[0, 1]$ with
   the outputs $a$ below $1/2$ and $b$ from $1/2$ on is observable in the source's sense, and the cell of
-  $b \dots b$ is $[1/2, 1]$ for every memory. Whether the theorem holds is open (item 8).
+  $b \dots b$ is $[1/2, 1]$ for every memory.
 - **Algorithm 1 of the preprint** stops when two consecutive memories are close. In the source's own
   Example 1 it stops at memory 4, 0.089 away from memory 20 (item 7, visible in Fig. 4). The
   published version compares with memory $h$ instead, and ddma follows it.

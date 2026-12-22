@@ -157,7 +157,7 @@ class MemoryMarkovModel:
         (k, :math:`\\ell`) and ``initial_weights``: the law of the first :math:`\\ell` outputs;
         by default that of the first :math:`\\ell` symbols of ``words``, which is right for a
         stationary signal."""
-        alphabet = _symbols(alphabet)
+        alphabet = np.array(_symbols(alphabet))  # a copy: it is made read-only below
         K = alphabet.shape[0]
         if np.unique(alphabet, axis=0).shape[0] != K:
             raise ValueError("the output values in alphabet must differ")
@@ -345,11 +345,18 @@ def _length(value, least: int, name: str = "n_outputs") -> int:
 class BehaviourDistance:
     """Result of :func:`behaviour_distance` for two models ``a`` and ``b``: the probability
     that ``a`` gives to words ``b`` cannot produce (``only_a``), the reverse (``only_b``), and
-    the length of the words."""
+    the length of the words.
+
+    ``lost_a`` and ``lost_b`` are the probabilities that a model loses on the way because it
+    runs into a state without a successor (:attr:`MemoryMarkovModel.dead_ends`). They belong to
+    no word, so :attr:`value` does not count them; if they are large, a small :attr:`value` says
+    little."""
 
     only_a: float
     only_b: float
     n_outputs: int
+    lost_a: float = 0.0
+    lost_b: float = 0.0
 
     @property
     def value(self) -> float:
@@ -388,7 +395,7 @@ def behaviour_distance(
     (``R-0106``, item 6)."""
     if a.length > b.length:
         r = behaviour_distance(b, a, n_outputs)
-        return BehaviourDistance(r.only_b, r.only_a, r.n_outputs)
+        return BehaviourDistance(r.only_b, r.only_a, r.n_outputs, r.lost_b, r.lost_a)
     if a.alphabet.shape[1] != b.alphabet.shape[1]:
         raise ValueError("the models have outputs of different dimensions")
     n = _length(n_outputs, b.length)
@@ -416,17 +423,24 @@ def behaviour_distance(
         mass_a = np.bincount(target, mass_a[source] * p_a, minlength=b.n_states)
         mass_b = np.bincount(target, mass_b[source] * p_b, minlength=b.n_states)
 
-    def left(model, mass):
-        gap = _own_mass(model, n - model.length) - float(mass.sum())
+    def positive(gap):
         return gap if gap > _ROUNDING else 0.0
 
-    return BehaviourDistance(left(a, mass_a), left(b, mass_b), n)
+    own_a, own_b = _own_mass(a, n - la), _own_mass(b, n - b.length)
+    return BehaviourDistance(
+        positive(own_a - float(mass_a.sum())),
+        positive(own_b - float(mass_b.sum())),
+        n,
+        positive(1.0 - own_a),
+        positive(1.0 - own_b),
+    )
 
 
 @dataclass(frozen=True, eq=False)
 class MemorySearch:
     """Result of :func:`choose_memory`: the chosen ``model``, the ``reference`` with memory
-    ``horizon``, and ``distances[i]``, the distance of memory ``i + 1`` to it."""
+    ``horizon``, and ``distances[i]``, the distance of memory ``i + 1`` to it, with the
+    probability lost in dead ends included."""
 
     model: MemoryMarkovModel
     reference: MemoryMarkovModel
@@ -446,6 +460,8 @@ def choose_memory(signals, horizon: int, threshold: float) -> MemorySearch:
     On these the reference is the data itself: the first ``horizon`` outputs of every signal.
     So the distance is the probability that the chosen model starts with a word that no signal
     starts with. With few signals that is mostly words that are possible but were not seen.
+    Probability that a model loses in dead ends (:attr:`BehaviourDistance.lost_a`) is added to
+    its distance: otherwise a short memory that loses most of its words would look close.
 
     The preprint (arXiv v1) instead stops when two consecutive memories are close. That can stop
     far too early (``R-0106``, item 7), so ddma does not offer it."""
@@ -457,7 +473,8 @@ def choose_memory(signals, horizon: int, threshold: float) -> MemorySearch:
     distances = []
     for length in range(1, horizon + 1):
         model = _count(groups, alphabet, length) if length < horizon else reference
-        distances.append(behaviour_distance(model, reference, horizon).value)
+        d = behaviour_distance(model, reference, horizon)
+        distances.append(d.value + d.lost_a)
         if distances[-1] <= threshold:
             break
     return MemorySearch(model, reference, tuple(distances))
