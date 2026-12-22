@@ -410,3 +410,35 @@ def test_near_dependent_pair_does_not_stop_rescaling_of_other_factors():
     Z = ConstrainedZonotope(np.zeros(2), np.ones((2, 7)), A, [2.9, 0.1, 0.1])
     S = Z.reduce()
     assert np.sum(np.abs(S.generators[0]) <= 0.05 + 1e-9) >= 3  # xi_1..xi_3 in [0.9, 1]
+
+
+@pytest.mark.parametrize("size", [1.0, 1e4, 1e5, 1e8])
+def test_elimination_does_not_depend_on_the_size_of_the_generators(size):
+    """Well-conditioned constraints are solved for a factor at every size of the set."""
+    G = np.array([[3.0, 1, 2, 0, 1], [0, 2, -1, 3, 1]])
+    A, b = [[1, 2, 1, 0, -1], [2, -1, 0, 1, 1]], [0.5, 0.25]
+    B = ConstrainedZonotope([0, 0], size * G, A, b).reduce(max_constraints=0).box_hull()
+    np.testing.assert_allclose(B.lo / size, [-2.25, -7.1], rtol=1e-9)
+    np.testing.assert_allclose(B.hi / size, [3.75, 7.7], rtol=1e-9)
+
+
+@pytest.mark.parametrize("off", [0.0, 1e-13, 1e-11, 1e-9])
+def test_repeated_constraints_with_a_small_disagreement_are_merged(off):
+    Z = ConstrainedZonotope([0, 0], np.eye(2, 3), [[1, 1, 0.5], [1, 1, 0.5]], [0.5, 0.5 + off])
+    assert Z.reduce().n_constraints == 1
+    assert Z.reduce(max_generators=3).n_generators == 3
+    assert Z.reduce().contains([0.25, 0.25])
+
+
+def test_many_tiny_generators_together_are_not_dropped():
+    """Each generator is rounding beside the first one, but all together are not."""
+    G = np.r_[1e6, np.full(2000, 0.9e-8)][None]
+    R = Zonotope([0.0], G).reduce(max_generators=1)
+    assert np.abs(R.generators).sum() >= G.sum() * (1 - 2e-14)
+    # the same in a constraint: xi_1 is known, so xi_2 is known from the second one
+    A = np.zeros((2, 2002))
+    A[0, 0], A[0, 2:], A[1, :2] = 1.0, 0.9e-14, [1.0, 1e-8]
+    x = np.r_[0.3, 0.4, np.ones(2000)]
+    Z = ConstrainedZonotope([0.0], np.r_[0.0, 1.0, np.zeros(2000)][None], A, A @ x)
+    B = Z.reduce(max_generators=3, rescale=False).box_hull()
+    assert B.lo[0] <= 0.4 <= B.hi[0]

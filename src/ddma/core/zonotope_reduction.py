@@ -51,7 +51,7 @@ from math import floor
 
 import numpy as np
 
-from .constrained_zonotope import ROW_ROUNDING
+from .constrained_zonotope import EQUATION_TOL, ROUNDING, ROW_ROUNDING
 
 __all__ = [
     "ZONOTOPE_REDUCTION_METHODS",
@@ -75,6 +75,8 @@ ZERO_TOL = 1e-12
 FIXED_TOL = 1e-11
 #: most rounding a constraint may carry, relative to its largest entry, to be solved for a factor
 MAX_ROW_ERROR = 1e-7
+#: a constraint that depends on the others up to this (relative) counts as a repetition
+DEPENDENT_TOL = 1e-10
 
 
 def register_zonotope_reduction(name: str, fn: Callable, source: str) -> None:
@@ -89,9 +91,14 @@ def register_zonotope_reduction(name: str, fn: Callable, source: str) -> None:
 
 
 def _nonzero_columns(L: np.ndarray) -> np.ndarray:
-    """Which columns of a generator matrix are more than rounding in at least one row, each
-    row measured by its own numbers."""
-    return np.any(np.abs(L) > ROW_ROUNDING * np.abs(L).sum(axis=1, keepdims=True), axis=0)
+    """Which columns of a generator matrix are more than rounding: the others together make
+    up at most 1e-14 of the sum of each row."""
+    total = np.abs(L).sum(axis=1, keepdims=True)
+    share = np.abs(L) / np.where(total > 0, total, 1.0)
+    order = np.argsort(share.max(axis=0, initial=0.0), kind="stable")
+    keep = np.ones(L.shape[1], bool)
+    keep[order] = np.any(np.cumsum(share[:, order], axis=1) > ROW_ROUNDING, axis=0)
+    return keep
 
 
 def _drop_zero_columns(G: np.ndarray) -> np.ndarray:
@@ -234,13 +241,18 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
     Dividing a row by a pivot also divides its rounding, so when a row nearly depends on the
     others its reduced form can cut off points of the set (finding F-284). Hence:
 
-    - a row whose remaining entries are all below its rounding is dropped (a superset);
+    - a row whose remaining entries are all below its rounding, or below ``DEPENDENT_TOL``
+      (1e-10) times the rows it was computed from, is dropped (a superset); what remains of
+      its right-hand side proves the set empty only when it is more than the error 1e-7
+      allowed in each constraint;
     - a row whose rounding is above ``MAX_ROW_ERROR`` times its largest remaining entry is
       not reduced: it is returned as it was given, after the others, with ``weak`` True."""
     nc = A.shape[0]
-    T = np.eye(nc) if T is None else T
-    A0, b0, T0 = A, b, T
-    A, b, T = A.astype(float).copy(), b.astype(float).copy(), T.copy()
+    given = np.eye(nc) if T is None else T  # the combinations of the rows given here
+    A0, b0 = A, b
+    size = np.abs(A0).max(axis=1, initial=0.0)
+    A, b, T = A.astype(float).copy(), b.astype(float).copy(), given.copy()
+    S = np.eye(nc)  # the same row operations, on the rows given here
     err = np.abs(T) @ base
     used_cols: list[int] = []
     solved: set[int] = set()
@@ -262,6 +274,7 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
         A[bi] /= piv
         b[bi] /= piv
         T[bi] /= piv
+        S[bi] /= piv
         A[bi, bj] = 1.0
         for i in range(nc):
             if i != bi and A[i, bj] != 0.0:
@@ -269,11 +282,14 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
                 A[i] -= f * A[bi]
                 b[i] -= f * b[bi]
                 T[i] -= f * T[bi]
+                S[i] -= f * S[bi]
                 A[i, bj] = 0.0
         err = np.abs(T) @ base
         solved.add(bi)
         used_cols.append(bj)
         free.discard(bi)
+    dependent = DEPENDENT_TOL * (np.abs(S) @ size)
+    allowed = err + EQUATION_TOL * np.abs(S).sum(axis=1)
     strong, weak = [], []
     for i in range(nc):
         if i in solved:
@@ -281,14 +297,14 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
             # the smallest entries, together at most err[i], are rounding only
             order = np.argsort(np.abs(A[i]), kind="stable")
             A[i, order[np.cumsum(np.abs(A[i, order])) <= err[i]]] = 0.0
-        elif np.abs(A[i]).max(initial=0.0) > err[i]:
+        elif np.abs(A[i]).max(initial=0.0) > max(err[i], dependent[i]):
             weak.append(i)
-        elif abs(b[i]) > np.abs(A[i]).sum() + err[i]:
+        elif abs(b[i]) > np.abs(A[i]).sum() + allowed[i]:
             return None
     return (
         np.vstack([A[strong], A0[weak]]),
         np.concatenate([b[strong], b0[weak]]),
-        np.vstack([T[strong], T0[weak]]),
+        np.vstack([T[strong], given[weak]]),
         np.arange(len(strong) + len(weak)) >= len(strong),
     )
 
@@ -365,7 +381,7 @@ def rescale_constrained_zonotope(Z):
     set empty, a linear program on ``Z`` decides: rounding can make the sweep's intervals miss
     each other when the constraints leave almost a single point, and then ``Z`` is returned as
     it is."""
-    from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
+    from .constrained_zonotope import ConstrainedZonotope
 
     if Z.n_constraints == 0:
         return Z
@@ -456,7 +472,7 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     dropped (a superset). When the row reduction or the enclosures find the set empty but a
     linear program on ``Z`` does not (rounding), only the first ``max_constraints``
     constraints are kept (a superset)."""
-    from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
+    from .constrained_zonotope import ConstrainedZonotope
 
     def empty_or_dropped():
         if Z.is_empty():
@@ -486,15 +502,15 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         largest = np.abs(As).max(axis=0, initial=0.0)
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
         cand = np.nonzero(largest > ZERO_TOL * max(1.0, float(largest.max(initial=0.0))))[0]
-        # solving row i for factor j moves the points by g_j err_i / a_ij: keep it within the
-        # rounding that a membership test allows (1 % of it, for several steps)
+        # solving row i for factor j moves the points by at most g_j err_i / a_ij: keep it
+        # within the rounding that a membership test allows (1e-12 of the set's numbers)
         row = np.argmax(np.abs(As), axis=0) if As.shape[0] else np.zeros(As.shape[1], int)
-        allowed = EQUATION_TOL + ROUNDING * (np.abs(G).sum(axis=1) + np.abs(c))
+        allowed = 1e-2 * EQUATION_TOL + ROUNDING * (np.abs(G).sum(axis=1) + np.abs(c))
         cand = np.array(
             [
                 j
                 for j in cand
-                if np.all(np.abs(G[:, j]) * err[row[j]] <= 1e-2 * allowed * np.abs(As[row[j], j]))
+                if np.all(np.abs(G[:, j]) * err[row[j]] <= allowed * np.abs(As[row[j], j]))
             ],
             int,
         )

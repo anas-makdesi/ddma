@@ -61,9 +61,12 @@ def _scipy_linprog():
     return linprog
 
 
-def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0)):
+def _linprog(
+    cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0), multipliers=False
+):
     """Minimize ``cost @ x``; returns (status, x, value): 0 optimal, 2 infeasible,
-    3 unbounded (SciPy's codes). Other solver failures raise."""
+    3 unbounded (SciPy's codes). Other solver failures raise. With ``multipliers`` the
+    multipliers of the equations come fourth."""
     linprog = _scipy_linprog()
     kw = {}
     if A_ub is not None and len(A_ub):
@@ -72,15 +75,17 @@ def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0
         kw["A_eq"], kw["b_eq"] = A_eq, b_eq
     res = linprog(cost, bounds=bounds, method="highs", **kw)
     if res.status == 0:
-        return 0, res.x, float(res.fun)
+        y = (np.asarray(res.eqlin.marginals, float),) if multipliers else ()
+        return 0, res.x, float(res.fun), *y
+    none = (None,) * (3 if multipliers else 2)
     if res.status in (2, 3):
-        return res.status, None, None
+        return res.status, *none
     msg = str(getattr(res, "message", "")).lower()
     if res.status == 4 and "infeasible" in msg:
         if not np.any(cost):
-            return 2, None, None  # still undecided without a cost: callers do not rely on it
+            return 2, *none  # still undecided without a cost: callers do not rely on it
         st, x, _ = _linprog(np.zeros(len(cost)), A_ub, b_ub, A_eq, b_eq, bounds)
-        return (3, None, None) if st == 0 else (2, None, None)
+        return (3 if st == 0 else 2), *none
     raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
 
 
@@ -228,7 +233,9 @@ def factor_bounds(A, b, p: int, margin: float = 0.0, largest: float = 0.0, round
     Rounding: each bound is the solver's optimum, accurate to its tolerance (about 1e-7),
     so it may lie inside the true bound by that much. ``margin`` widens every bound outward
     (callers that need an enclosure pass ``FACTOR_MARGIN``); the result is clipped to
-    :math:`[-1, 1]`, which is exact since every factor lies there."""
+    :math:`[-1, 1]`, which is exact since every factor lies there. With a margin, a bound that
+    changes by more than a tenth of it when the constraints change by ``rounding`` is replaced
+    by one that holds for all these changes (:func:`_linear_bound`)."""
     A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
     if p == 0:
@@ -242,15 +249,21 @@ def factor_bounds(A, b, p: int, margin: float = 0.0, largest: float = 0.0, round
     if constraints_infeasible(A, b, largest, rounding):
         return None
     lo, hi = np.empty(p), np.empty(p)
+    rounding = np.broadcast_to(np.asarray(rounding, float), b.shape)
     e = np.zeros(p)
+
+    def smallest(cost):
+        st, _, v, y = _linprog(cost, A_eq=A, b_eq=b, multipliers=True)
+        if st != 0:
+            return -1.0  # not proven empty: an infeasible answer is the solver's tolerance
+        if margin > 0 and np.abs(y) @ rounding > 0.1 * margin:
+            return -_linear_bound(-cost, A, b, rounding)
+        return v
+
     for j in range(p):
         e[:] = 0.0
         e[j] = 1.0
-        st, _, v = _linprog(e, A_eq=A, b_eq=b)
-        # not proven empty: an infeasible answer here is the solver's tolerance
-        lo[j] = v if st == 0 else -1.0
-        st, _, v = _linprog(-e, A_eq=A, b_eq=b)
-        hi[j] = -v if st == 0 else 1.0
+        lo[j], hi[j] = smallest(e), -smallest(-e)
     return np.clip(lo - margin, -1.0, 1.0), np.clip(hi + margin, -1.0, 1.0)
 
 

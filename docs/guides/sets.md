@@ -149,7 +149,9 @@ passes on: 1e-14 times the numbers the constraint was computed from. It matters 
 the small difference of large numbers, for example after a cut far from the origin or when two
 constraints nearly depend on each other. `intersect_halfspace` keeps a set that the plane only
 touches. `reduce` does not solve for a factor a constraint that is mostly rounding: it keeps it as it
-is or, when `max_constraints` asks for fewer, drops it, which gives a larger set.
+is or, when `max_constraints` asks for fewer, drops it, which gives a larger set. A constraint that
+repeats the others up to a relative 1e-10 is dropped. The result contains every point of the set up to
+rounding: a step may move a point by at most the slack that `contains` allows.
 
 Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
 hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever
@@ -176,7 +178,7 @@ $\bar d_{ij} G_i g_j$, where $\bar d_{ij}$ is the largest $|\beta_i \xi_j|$ over
 bounds of both sets (eq. (17)); with no constraints $\bar d_{ij} = 1$ and the result is a
 zonotope (the source prints no formula for Alg. 1, line 4; ddma reads it as Prop. 2
 without constraints). Factor bounds from linear programs are widened outward by $10^{-6}$
-so that rounding cannot shrink $\bar d_{ij}$. Remark 4 of the source calls this product
+so that rounding cannot shrink $\bar d_{ij}$, and further when the rounding of the set's constraints asks for it. Remark 4 of the source calls this product
 exact; read literally it is not (the set of products is bilinear and in general not
 convex), and the formula is an enclosure, because the factor $\beta_i \xi_j$ is treated as
 free: for $\{1 + \beta\}$ times
