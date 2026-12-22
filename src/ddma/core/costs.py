@@ -14,7 +14,7 @@ function :math:`J^*` is the best such worst case over controllers (eq. (9)). A t
 :math:`\\ell = +\\infty` on it; time to target is :math:`\\ell = \\tau` per step. (The source
 writes :math:`g, G, V, L` for :math:`\\ell, \\ell_f, J^*` and a controller's value: ddma keeps
 :math:`G` for transfer matrices and :math:`V` for simulation functions; notation table.)
-The costs are worst case over the disturbance only; expected costs of stochastic systems are wave 6.
+These costs are worst case over the disturbance; for random systems see *Expected cost* below.
 
 **Finite systems.** On a finite system (:class:`~ddma.core.FiniteTransitions`) the value
 function is the maximal fixed point of the dynamic programming operator
@@ -40,6 +40,15 @@ well: R-0068 (new). Lower bounds (no controller does better than a number) need 
 two-sided relations of Mazo and Tabuada (2011) and come later; the record keeps the side
 (``"upper"``) so a lower bound is a sibling, not a change.
 
+**Expected cost.** On a finite stochastic model
+(:class:`~ddma.core.StochasticTransitions`: a set :math:`\\Gamma(q, p)` of distributions of the
+next state per pair) the same :class:`FiniteCosts` can be averaged over the randomness instead
+of taking the worst case: :func:`expected_cost` bounds the smallest expected *total* cost within
+:math:`N` steps (not the long-run average per step) by the dynamic programming algorithm
+(`bertsekas2017dynamic`, Prop. 1.3.1; worst case over :math:`\\Gamma`: `nilim2005robust`,
+Thm. 1; stopping and infinite costs: R-0094). Its numbers are about the finite model; a bound for a
+concrete random system also needs a relation between the two.
+
 The record design is ddma's (no published source); the problem, the operator, the
 algorithm and the bound are the cited ones.
 """
@@ -55,7 +64,9 @@ import numpy as np
 __all__ = [
     "CostProblem",
     "CostResult",
+    "ExpectedCostResult",
     "FiniteCosts",
+    "expected_cost",
     "optimal_stopping",
     "value_iteration",
 ]
@@ -315,3 +326,152 @@ def value_iteration(T, costs: FiniteCosts, horizon: Optional[int] = None) -> np.
             break
         W = new
     return W
+
+
+# ------------------------------------------------------------------ expected cost
+#: a probability of an infinite cost at or below this counts as rounding, for ``lower`` only
+_MASS_TOLERANCE = 1e-12
+
+
+@dataclass(frozen=True, eq=False)
+class ExpectedCostResult:
+    """Bounds on the expected total cost within ``horizon`` steps, per initial state
+    (:func:`expected_cost`). A smaller cost is better, so the guarantee is ``upper``.
+
+    - ``upper`` (|Q|,): the controller ``policy`` has at most this expected cost, whatever
+      distributions the adversary picks. When the solver chose the controller, no controller
+      has a smaller guarantee.
+    - ``lower`` (|Q|,): when the solver chose the controller, *no* controller has a smaller
+      expected cost, even if the distributions are picked in its favour. When a policy was
+      given, the same for this policy only.
+    - ``policy`` (N, |Q|): the input to apply at step ``t`` in state ``q``; -1: stop and pay the
+      terminal cost (or, when stopping was not allowed, no input is enabled).
+    - ``horizon``: the number of steps :math:`N`.
+    """
+
+    lower: np.ndarray
+    upper: np.ndarray
+    policy: np.ndarray
+    horizon: int
+
+
+def _mean_with_inf(model, W, highest: bool, pairs, backend: str) -> np.ndarray:
+    """``model.mean`` for values that may be ``inf``: infinite as soon as an infinite value has
+    a positive probability (R-0094, item 3)."""
+    bad = np.isinf(W)
+    if not bad.any():
+        return model.mean(W, highest, pairs, backend)
+    mass = model.mean(bad.astype(float), highest, pairs, backend)
+    # highest: where the mass is 0 the filled value does not count. lowest: a value above all
+    # finite ones is avoided by the minimising distribution whenever it can be.
+    fill = 0.0 if highest else 1.0 + 2.0 * float(np.max(W[~bad], initial=0.0))
+    out = model.mean(np.where(bad, fill, W), highest, pairs, backend)
+    out[mass > (0.0 if highest else _MASS_TOLERANCE)] = np.inf
+    return out
+
+
+def expected_cost(
+    model, costs: FiniteCosts, horizon: int, policy=None, may_stop=True, backend: str = "auto"
+) -> ExpectedCostResult:
+    """Bounds on the smallest expected total cost of ``costs`` within :math:`N` = ``horizon``
+    steps on the finite stochastic ``model`` (:class:`~ddma.core.StochasticTransitions`):
+
+    .. math:: J_0 = \\ell_f, \\qquad J_k(q) = \\min\\Bigl\\{\\ell_f(q),\\;
+       \\min_{p \\in \\operatorname{enab}(q)} \\max_{\\gamma \\in \\Gamma(q, p)}
+       \\sum_{q'} \\gamma(q') [\\ell(q, p, q') + J_{k-1}(q')]\\Bigr\\}
+
+    with ``upper`` :math:`= J_N`, and the same with :math:`\\min_\\gamma` for ``lower``
+    (R-0094; one distribution per pair: `bertsekas2017dynamic`, Prop. 1.3.1; sets of
+    distributions: `nilim2005robust`, Thm. 1).
+
+    ``may_stop=True``: the controller may stop at any step and pay the terminal cost there, as in
+    :func:`optimal_stopping`; the first term is this choice, and a tie stops. On a model
+    without probabilities (``SetValuedTransitions.from_transitions(T)``) ``upper`` is then
+    ``value_iteration(T, costs, horizon)``. ``may_stop=False``: exactly :math:`N` steps are
+    taken and the terminal cost is paid after the last one (the first term is dropped); a state
+    without an enabled input then costs ``inf`` when a step has to be taken from it.
+
+    **Infinite costs.** An expected cost is infinite as soon as an infinite cost has a positive
+    probability. With a terminal cost ``inf`` outside a target, ``upper`` is therefore finite
+    only where the target is reached within :math:`N` steps for sure. Give missing the target a
+    finite price instead where the noise makes it possible. For ``lower`` a probability of at
+    most 1e-12 is taken as rounding, which can only make ``lower`` smaller.
+
+    ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
+    ``(|Q|,)`` for the same at every step, with -1 for stopping. ``backend``: as for ``mean``.
+    A running cost given as an array per pair is much faster than a callable that depends on the
+    successor, which asks the model one pair at a time. Double precision, not rounded outward."""
+    if not hasattr(model, "mean"):
+        raise TypeError(
+            "expected_cost needs a finite stochastic model; read a system without probabilities "
+            "with SetValuedTransitions.from_transitions"
+        )
+    _check(model, costs)
+    if horizon != int(horizon) or horizon < 0:
+        raise ValueError("horizon must be a non-negative integer")
+    N, n, n_p = int(horizon), model.n_states, model.n_inputs
+    enabled = np.asarray(model.enabled_mask, bool)
+    if policy is not None:
+        policy = _given_policy(policy, N, enabled, may_stop)
+    pairs = np.flatnonzero(enabled)
+    if callable(costs.running):
+        ptr, succ = model.support()._cached_rows()
+        rows = {int(k): succ[ptr[k] : ptr[k + 1]] for k in pairs}
+        steps = {k: costs.step_costs(*divmod(k, n_p), ys) for k, ys in rows.items()}
+
+    def totals(W, highest, ks):
+        """Lowest or highest mean of running cost plus ``W``, per pair of ``ks``."""
+        if not ks.size:
+            return np.zeros(0)
+        if not callable(costs.running):
+            return costs.running.ravel()[ks] + _mean_with_inf(model, W, highest, ks, backend)
+        out = np.empty(ks.size)
+        for i, k in enumerate(ks.tolist()):
+            total = np.zeros(n)
+            total[rows[k]] = steps[k] + W[rows[k]]
+            out[i] = _mean_with_inf(model, total, highest, ks[i : i + 1], backend)[0]
+        return out
+
+    settled = costs.terminal if may_stop else np.full(n, np.inf)
+    inputs = np.full((N, n), -1, np.int32) if policy is None else policy
+    bounds = []
+    for highest in (True, False):
+        W = costs.terminal
+        for t in range(N - 1, -1, -1):
+            new = settled.copy()
+            if policy is None:
+                table = np.full(enabled.shape, np.inf)
+                table.ravel()[pairs] = totals(W, highest, pairs)
+                choice = table.argmin(axis=1)
+                # where every total is inf, take an enabled input
+                choice = np.where(np.isinf(table.min(axis=1)), enabled.argmax(axis=1), choice)
+                best = table[np.arange(n), choice]
+                go = (best < settled) if may_stop else enabled.any(axis=1)
+                new[go] = best[go]
+                if highest:
+                    inputs[t, go] = choice[go]
+            else:
+                go = np.flatnonzero(inputs[t] >= 0)
+                new[go] = totals(W, highest, go * n_p + inputs[t, go])
+            W = new
+        bounds.append(W.copy())
+    return ExpectedCostResult(bounds[1], bounds[0], inputs, N)
+
+
+def _given_policy(policy, N: int, enabled, may_stop: bool) -> np.ndarray:
+    """``policy`` as (N, |Q|) inputs, checked: enabled inputs, or -1 where stopping is allowed or
+    nothing is enabled."""
+    n, n_p = enabled.shape
+    policy = np.asarray(policy)
+    if policy.shape == (n,):
+        policy = np.broadcast_to(policy, (N, n))
+    if policy.shape != (N, n) or not np.issubdtype(policy.dtype, np.integer):
+        raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
+    if policy.size and (policy.min() < -1 or policy.max() >= n_p):
+        raise ValueError("policy must hold input numbers, or -1 to stop")
+    t, q = np.nonzero(policy >= 0)
+    if not enabled[q, policy[t, q]].all():
+        raise ValueError("policy uses an input that is not enabled")
+    if not may_stop and np.any((policy < 0) & enabled.any(axis=1)):
+        raise ValueError("policy stops in a state where a step has to be taken")
+    return policy.astype(np.int32)
