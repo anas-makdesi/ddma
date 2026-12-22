@@ -104,8 +104,12 @@ computation (6 s instead of 1.8 s), and it pays off only for expensive oracles (
 of continuous-time systems, outside tools).
 
 Guided synthesis: $O(|Q| |P| T)$ pairs in the worst case, as without guidance. On the
-source's grids it examines 5 to 6 times fewer pairs with ddma's defaults than
-trying the inputs in list order, with the same winning set. In ddma the pairs of a cell are tested together, so fewer pairs is not less
+source's grids it examines 5 to 6 times fewer pairs with ddma's defaults than trying the
+inputs in list order for every cell left (227 million against 42 million on the $50^3$ grid),
+with the same winning set. Most of that comes from trying only the cells near the last
+winning ones; that alone gives 47 million, and the merged states save a further 6 to 9 % on
+the three coarser grids (12 % on the comparison course). The tests made while merging are not
+counted. In ddma the pairs of a cell are tested together, so fewer pairs is not less
 time here; the source's gain (1.5 to 1.7 times) is for one test at a time.
 
 ## Results in ddma
@@ -141,13 +145,26 @@ number of merged states $|X_\mathrm{sym}|$ of every strategy (it counts the avoi
 List lengths are minimum, mean, median, maximum. They, Exp and the rounds depend on the
 order in which cells are visited and on random inputs, which are not published; on the
 coarsest grid they agree for Strategies 0, 1, 3, 4 and 6 to every printed digit. Strategy 5
-tries at most 375 inputs, 75 of them at random; on the third grid one winning cell is
+does not try every input; on the third grid one winning cell is
 missed with the script's seed (57,179).
 
 **With boxes that contain every solution** (all headings of a cell, obstacles checked over
 the whole period, headings modulo $2\pi$, no slack), $|X^*|$, CAO and Ctr do not change on any
-grid, and the same cells win. Only $|X_\mathrm{sym}|$ moves: 142, 169, 226, 153. So the published
-counts stand, although the boxes behind them do not contain every solution (next section).
+grid, and the same cells win. Only $|X_\mathrm{sym}|$ moves: 142, 169, 226, 153. So the
+published counts do not depend on the solutions the source's boxes miss (next section).
+
+**They do depend on what counts as contact.** The source treats a cell that only shares an
+edge with an obstacle as free, but refuses an input whose box touches an obstacle (it even
+adds a slack of 0.01). The box at time 0 is the cell itself, so every free cell that touches an
+obstacle loses all its inputs: CAO counts mostly such cells. If touching is allowed for the
+boxes too, again with boxes that contain every solution, more cells win:
+
+| Grid | CAO (source) | Ctr (source) |
+|---|---|---|
+| $30^3$ | 24 (210) | 1,750 (1,750) |
+| $50^3$ | 274 (3,488) | 34,232 (31,056) |
+| $60 \times 70 \times 50$ | 48 (850) | 57,964 (57,180) |
+| $80 \times 100 \times 50$ | 730 (11,840) | 116,536 (105,500) |
 
 On the comparison course `vehicle_reach_course` (25 x 25 x 21 cells, 25 inputs) the method
 wins 92.9 % of the free states with 25 reachability computations; direct computation with the
@@ -182,13 +199,14 @@ the target from the start is 13.2 s against 8.1 s.
   $[10, 13] \times [6.5, 9.5]$; with these no cell would be free. The code uses
   $[-3, 13] \times [6.5, 9.5]$ and $[10, 13] \times [-3, 9.5]$, which gives the published
   counts. The inputs are said to be cell centres; the code uses 9 values per axis with
-  both ends. Strategies 2 and 5 try 375 inputs, not 400.
+  both ends. Strategy 0.5 tries 375 inputs, not 400. Strategies 2 and 5 do not try a
+  fixed number: after the list of the merged state they take the nearest inputs in batches
+  that start at 5 (place of $a^*$ + 1), not 3, and grow fivefold while below 375, then 75 at
+  random; that is 80 to 445 inputs besides the list.
 - $|\mathrm{Path}|$ in Table 1 is described as the length of paths to the target. It is the mean
   and largest round index (see above); proven step counts of the controllers are larger.
 - Sec. 5 calls the vessel's group SE(2) but describes it as "2-dimensional rotations and
   3-dimensional translations" (minor wording).
-- Table 1's text lists three speed-ups (1.7, 1.5, 1.7) for four resolutions; from the table
-  they are about 1.7, 1.5, 1.5 and 1.7.
 
 ## Not yet reproduced
 

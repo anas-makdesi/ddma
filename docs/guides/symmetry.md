@@ -49,7 +49,7 @@ from ddma.methods.merged_symmetry import guided_reach_avoid, merge_symmetric_cel
 # oracle: a SymmetricOracle with PlanarRigidSymmetry; abst built from it
 merged = merge_symmetric_cells(oracle, abst, target, avoid, (target_lo, target_hi), inputs=u)
 result = guided_reach_avoid(abst, target, avoid, merged=merged)
-result.controller      # wins the same cells as ddma.reach_avoid(abst, target, avoid)
+result.controller  # wins the same cells as ddma.reach_avoid(abst, target, avoid)
 result.pairs_examined  # how many (cell, input) pairs were tried
 ```
 

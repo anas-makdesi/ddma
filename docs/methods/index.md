@@ -22,6 +22,7 @@ liu2016finite
 majumdar2020abstraction
 outside-reachability-tools
 scots
+intervalmdp
 grid-free-verification
 tran2017order
 reduced-control

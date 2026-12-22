@@ -80,6 +80,11 @@ def test_offset_transitions_refuse_bad_input():
         OffsetBoxTransitions((4, 4), np.zeros(16, int), z, z)
     with pytest.raises(ValueError, match="mask"):
         OffsetBoxTransitions((4,), np.zeros(4, int), z, z).all_in_rows([0], np.ones(3, bool))
+    with pytest.raises(ValueError, match="periodic"):
+        OffsetBoxTransitions((4,), np.zeros(4, int), z, z, periodic=(-1,))
+    last = z + 9  # the caller's array is not cut
+    OffsetBoxTransitions((4,), np.zeros(4, int), z, last, periodic=(0,))
+    assert (last == 9).all()
 
 
 # --------------------------------------------------------------------------- synthesis
@@ -173,6 +178,10 @@ def test_guided_synthesis_refuses_bad_input():
         guided_reach_avoid(T, target[:-1], avoid)
     with pytest.raises(ValueError, match="another target"):
         guided_reach_avoid(T, np.zeros(N, bool), avoid, merged=m)
+    with pytest.raises(ValueError, match="another avoid set"):
+        guided_reach_avoid(T, target, None, merged=m)
+    with pytest.raises(RuntimeError, match="1 rounds"):
+        guided_reach_avoid(T, target, avoid, max_rounds=1)
     with pytest.raises(ValueError, match="near"):
         guided_reach_avoid(T, target, avoid, near="all")
     with pytest.raises(ValueError, match="row per cell"):
@@ -239,7 +248,8 @@ def test_relative_target_of_a_small_target_and_free_heading():
     lo, hi = np.array([[0.0, 0.0, 0.0]]), np.array([[1.0, 1.0, 0.4]])
     inf = np.inf
     sym = PlanarRigidSymmetry(3)
-    pts, _ = relative_target_points(sym, lo, hi, [4.0, 0.4, -inf], [4.2, 0.6, inf])
+    pts, empty = relative_target_points(sym, lo, hi, [4.0, 0.4, -inf], [4.2, 0.6, inf])
+    assert empty.all()
     assert pts[0, 2] == 0 and np.isfinite(pts).all()
     assert np.allclose(np.linalg.norm(pts[0, :2]), 3.6, atol=0.1)
     with pytest.raises(TypeError):
@@ -298,6 +308,9 @@ def test_merge_symmetric_cells_on_a_car():
     assert res.pairs_examined < plain.pairs_examined
     listed = merge_symmetric_cells(oracle, abst, target, avoid, t, inputs=u, nearest=False)
     assert listed.order is None
+    assert oracle.n_computed == len(u)  # merging asks for nothing new
+    with pytest.raises(ValueError, match="3 inputs given"):
+        merge_symmetric_cells(oracle, abst, target, avoid, t, inputs=u[:3])
 
 
 @pytest.fixture(scope="module")

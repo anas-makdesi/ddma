@@ -27,7 +27,8 @@ the winning set equals that of :func:`ddma.reach_avoid`, because both compute th
 point of the same monotone operator and the order of the updates does not matter
 ([elementary]; the source says the same, end of Sec. 4). With a limit on the inputs
 (:math:`M < |P|`) it can be smaller, never larger. What is saved is the number of
-(cell, input) pairs examined.
+(cell, input) pairs examined; most of the saving comes from trying only cells near the last
+winning ones, the rest from the order (numbers on the method page).
 
 ddma's reading differs from the authors' code in three places, listed on the method page:
 headings are compared modulo :math:`2\\pi`, the neighbourhood of a winning cell is computed
@@ -84,9 +85,11 @@ class OffsetBoxTransitions(FiniteTransitions):
         self.shape = tuple(int(s) for s in shape)
         n = len(self.shape)
         self.cls = np.asarray(cls, np.intp).ravel()
-        self.first = np.asarray(first, np.int64)
-        self.last = np.asarray(last, np.int64)
+        self.first = np.array(first, np.int64)  # copies: periodic axes are cut below
+        self.last = np.array(last, np.int64)
         self.periodic = tuple(sorted(int(a) for a in periodic))
+        if any(not 0 <= a < n for a in self.periodic):
+            raise ValueError(f"periodic axes must be in 0..{n - 1}")
         if self.cls.size != int(np.prod(self.shape)):
             raise ValueError("cls must have one entry per cell")
         if self.first.shape != self.last.shape or self.first.ndim != 3 or self.first.shape[2] != n:
@@ -280,7 +283,9 @@ def relative_target_points(symmetry: PlanarRigidSymmetry, lo, hi, target_lo, tar
     (:meth:`~ddma.core.symmetry.PlanarRigidSymmetry.representative`). The turn is taken at
     the two end headings of the range, as in the source; the result only orders inputs, so
     nothing rests on it. When that set is empty (a target too small for the cell), the
-    target seen from the middle of the cell is used [ddma's choice].
+    middle of the target seen from the cell is used on the axes where the target is narrower
+    than the cell, and from the cell's middle heading if that is still empty [ddma's
+    choice].
 
     ``lo``, ``hi`` (k, n): the cells; ``target_lo``, ``target_hi`` (n,): the target box
     (infinite ends: any value). Returns ``(points (k, n), empty (k,))``; ``empty`` marks
@@ -301,7 +306,8 @@ def relative_target_points(symmetry: PlanarRigidSymmetry, lo, hi, target_lo, tar
         ang = np.stack([a_lo[r, 2], a_hi[r, 2]], axis=1)
         L, H = tl2 - a_lo[r, :2], th2 - a_hi[r, :2]
         mid = (tl2 + th2) / 2 - (a_lo[r, :2] + a_hi[r, :2]) / 2
-        L, H = np.where(L > H, mid, L), np.where(L > H, mid, H)
+        narrow = L > H
+        L, H = np.where(narrow, mid, L), np.where(narrow, mid, H)
         p = _nearest_in_strips(np.stack([L, L], 1), np.stack([H, H], 1), ang, start[r][:, pos])
         bad = np.isnan(p[:, 0])
         if bad.any():
@@ -309,7 +315,7 @@ def relative_target_points(symmetry: PlanarRigidSymmetry, lo, hi, target_lo, tar
                 L[bad][:, None], H[bad][:, None], ang[bad].mean(1, keepdims=True),
                 start[r][bad][:, pos],
             )  # fmt: skip
-        empty[r] = bad
+        empty[r] = bad | narrow.any(axis=1)
         out[np.arange(len(out))[r][:, None], pos[None, :]] = p
     if np.isfinite(tl[head]) and np.isfinite(th[head]) and th[head] - tl[head] < TWO_PI:
         a, b = tl[head] - a_lo[:, 2], th[head] - a_hi[:, 2]
@@ -325,14 +331,17 @@ def relative_target_points(symmetry: PlanarRigidSymmetry, lo, hi, target_lo, tar
 def representative_images(oracle: SymmetricOracle, lo, hi, inputs):
     """``(j, box_lo, box_hi)``: the representative start of each cell (index ``j``) and the
     successor boxes of every representative under every input, (J, p, n) in the
-    representative's own frame: the source's table ``ReachDict`` (Alg. 2). A union of boxes
-    from the base oracle is replaced by its hull (it only orders inputs)."""
+    representative's own frame: the source's table ``ReachDict`` (Alg. 2). ``inputs``: (p, m)
+    or (p,) for scalar inputs. The representatives are asked from ``oracle`` itself, which
+    keeps the boxes it has already computed. A union of boxes is replaced by its hull (it
+    only orders inputs)."""
     rlo, rhi, _, _ = oracle.symmetry.representative(lo, hi)
     key = np.round(np.concatenate([rlo, rhi], axis=1), oracle.decimals)
     _, first, j = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    u = np.atleast_2d(np.asarray(inputs, float))
+    u = np.asarray(inputs, float)
+    u = u[:, None] if u.ndim == 1 else u
     p, n = len(u), rlo.shape[1]
-    ylo, yhi = oracle.base.box_image(
+    ylo, yhi = oracle.box_image(
         np.repeat(rlo[first], p, axis=0), np.repeat(rhi[first], p, axis=0),
         np.tile(u, (len(first), 1)),
     )  # fmt: skip
@@ -458,6 +467,8 @@ def merge_symmetric_cells(
     avoid = np.asarray(avoid, bool).ravel()
     usable = T.all_in(~avoid)
     j, blo, bhi = representative_images(oracle, lo, hi, u)
+    if blo.shape[1] != T.n_inputs:
+        raise ValueError(f"{blo.shape[1]} inputs given, the abstraction has {T.n_inputs}")
     order = None
     if nearest:
         pts, _ = relative_target_points(oracle.symmetry, lo, hi, *target_box)
@@ -553,7 +564,8 @@ class GuidedSynthesis:
     - ``scores``: per merged state, the list of ``(score, input)`` at the end (the source's
       ``cache``), best first; ``None`` when no merged states were given;
     - ``pairs_examined``: (cell, input) pairs tested until the first that works, counted
-      again in every round; ``cells_examined``: cell visits, counted likewise;
+      again in every round (the tests made while merging are not included);
+      ``cells_examined``: cell visits, counted likewise;
     - ``explored_share``: per round, the cells to try next over the cells not winning
       yet, blocked ones included (the source's Exp is the mean).
     """
@@ -603,8 +615,9 @@ def guided_reach_avoid(
     order (the source's Strategy 0).
 
     The winning set equals :func:`ddma.reach_avoid`'s when every input can be tried (module
-    text). With ``tries`` it can be smaller. Forms whose successors are not index boxes are
-    accepted; their pairs are then tested one by one."""
+    text) and ``near`` is ``"successors"``, None, or at least as far as any successor box
+    reaches. With ``tries`` or a shorter distance it can be smaller. Forms whose successors
+    are not index boxes are accepted; their pairs are then tested one by one."""
     from ..synthesis.controllers import Controller
 
     T = as_finite(abstraction)
@@ -625,6 +638,8 @@ def guided_reach_avoid(
             raise ValueError("merged was made for another grid")
         if np.any(label[todo] == MergedCells.REACH):
             raise ValueError("merged was made for another target")
+        if np.any((label == MergedCells.AVOID) & ~merged.blocked & todo):
+            raise ValueError("merged was made for another avoid set")
         todo &= label >= 0
         order = merged.order if order is None else order
         lists = [[(0, int(a))] for a in merged.states[:, 1]]
@@ -690,6 +705,8 @@ def guided_reach_avoid(
             nxt = todo & _near(T, new, near, hulls)
         share.append(float(nxt.sum()) / left if left else 1.0)
         cells = np.flatnonzero(nxt)
+    else:
+        raise RuntimeError(f"guided synthesis did not finish in {max_rounds} rounds")
     allowed = np.zeros((n_q, n_p), bool)
     w = np.flatnonzero(choice >= 0)
     allowed[w, choice[w]] = True

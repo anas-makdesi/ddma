@@ -1,0 +1,64 @@
+
+Grid 1: 30 x 30 x 30, source reading
+  |X*| 6580, CAO 210, Ctr 1750; Table 1: (6580, 210, 1750); same: True
+  columns: |X_sym|, list lengths (min<path>), Exp, round (mean/max); in brackets Table 1
+    0  Ctr   1750              - (-)                         - (-)                         1 (1)                    4.6/11 (4.6/11)        steps 9.5/23  pairs 45,408,792  [<t>]
+  0.5  Ctr   1750              - (-)                         - (-)                         1 (1)                    5.0/13 (5/13)          steps 8.0/24  pairs 26,960,689  [<t>]
+    1  Ctr   1750            143 (143)              1|1.5|1|13 (1|1.5|1|13)                1 (1)                    4.6/11 (4.6/11)        steps 6.9/17  pairs 44,962,748  [<t>]
+    2  Ctr   1750            143 (143)              1|1.5|1|14 (1|1.5|1|12)                1 (1)                    4.6/11 (4.6/11)        steps 7.0/16  pairs 12,310,981  [<t>]
+    3  Ctr   1750             35 (35)               1|2.9|2|17 (1|2.9|2|17)                1 (1)                    4.6/11 (4.6/11)        steps 7.0/16  pairs 44,982,869  [<t>]
+    4  Ctr   1750            143 (143)              1|1.5|1|13 (1|1.5|1|13)             0.40 (0.40)                 4.6/11 (4.6/11)        steps 6.9/17  pairs 20,927,618  [<t>]
+    5  Ctr   1750            143 (143)              1|1.5|1|14 (1|1.5|1|16)             0.40 (0.40)                 4.6/11 (4.7/11)        steps 7.0/16  pairs 5,898,599  [<t>]
+    6  Ctr   1750             35 (35)               1|2.9|2|17 (1|2.9|2|17)             0.40 (0.40)                 4.6/11 (4.6/11)        steps 7.0/16  pairs 20,947,739  [<t>]
+  ddma's defaults (headings modulo 2 pi, neighbourhood from the successor boxes): |X_sym| 160, lists 1|1.5|1|12, Exp 0.09, Ctr 1750, pairs 7,468,708
+
+Grid 1: readings of the transitions (|X*|, CAO, Ctr, |X_sym|; usable pairs; sampled solutions outside their successor cells, touching an obstacle)
+  source                                 6580, 210, 1750, 143; 3,499,434; 17008, 4
+  only: every heading of the cell        6580, 210, 1750, 143; 3,499,434; 17008, 4
+  only: obstacles between the instants   6580, 210, 1750, 142; 3,493,914; 17055, 0
+  only: headings modulo 2 pi             6580, 210, 1750, 143; 3,499,434; 0, 4
+  only: no slack at obstacles            6580, 210, 1750, 141; 3,499,898; 17068, 3
+  enclosed (all changes)                 6580, 210, 1750, 142; 3,497,458; 0, 0
+  the same cells win in the source and the enclosed reading: True
+
+Grid 2: 50 x 50 x 50, source reading
+  |X*| 34544, CAO 3488, Ctr 31056; Table 1: (34544, 3488, 31056); same: True
+  columns: |X_sym|, list lengths (min<path>), Exp, round (mean/max); in brackets Table 1
+    0  Ctr  31056              - (-)                         - (-)                         1 (1)                   10.8/30 (10.2/28)       steps 45.5/118  pairs 227,315,139  [<t>]
+  0.5  Ctr  31056              - (-)                         - (-)                         1 (1)                   11.1/32 (10.5/30)       steps 60.6/161  pairs 118,063,766  [<t>]
+    1  Ctr  31056            167 (167)            2|6.6|4.5|37 (2|7.4|5|54)                1 (1)                   10.8/30 (10.2/28)       steps 29.0/104  pairs 222,808,448  [<t>]
+    2  Ctr  31056            167 (167)              2|7.2|4|45 (1|7.3|4.5|47)              1 (1)                   11.0/32 (10.4/30)       steps 32.7/120  pairs 62,883,422  [<t>]
+    3  Ctr  31056             34 (34)              2|11.5|4|95 (2|12.3|4|106)              1 (1)                   10.8/30 (10.2/28)       steps 43.9/131  pairs 222,787,847  [<t>]
+    4  Ctr  31056            167 (167)            2|6.6|4.5|37 (2|6.7|5|37)             0.33 (0.32)                10.8/30 (10.2/29)       steps 29.0/104  pairs 107,881,598  [<t>]
+    5  Ctr  31056            167 (167)              2|7.2|4|45 (2|7.1|5|43)             0.32 (0.29)                11.0/32 (10.3/34)       steps 32.7/120  pairs 31,057,795  [<t>]
+    6  Ctr  31056             34 (34)              2|11.5|4|95 (2|11.6|4|97)            0.33 (0.32)                10.8/30 (10.2/29)       steps 43.9/131  pairs 107,860,997  [<t>]
+  ddma's defaults (headings modulo 2 pi, neighbourhood from the successor boxes): |X_sym| 212, lists 1|6.2|4|44, Exp 0.15, Ctr 31056, pairs 42,289,882
+
+Grid 2: readings of the transitions (|X*|, CAO, Ctr, |X_sym|; usable pairs; sampled solutions outside their successor cells, touching an obstacle)
+  source                                 34544, 3488, 31056, 167; 19,859,238; 13033, 1
+  enclosed (all changes)                 34544, 3488, 31056, 169; 19,871,262; 0, 0
+  the same cells win in the source and the enclosed reading: True
+
+Grid 3: 60 x 70 x 50, source reading
+  |X*| 58030, CAO 850, Ctr 57180; Table 1: (58030, 850, 57180); same: True
+  columns: |X_sym|, list lengths (min<path>), Exp, round (mean/max); in brackets Table 1
+    0  Ctr  57180              - (-)                         - (-)                         1 (1)                   11.9/34 (11.0/32)       steps 66.4/182  pairs 462,300,516  [<t>]
+    5  Ctr  57179            215 (215)              1|6.5|5|37 (1|7.1|4|50)             0.49 (0.47)                12.0/34 (10.3/32)       steps 56.4/202  pairs 61,005,247  [<t>]
+  ddma's defaults (headings modulo 2 pi, neighbourhood from the successor boxes): |X_sym| 283, lists 1|5.7|4|33, Exp 0.25, Ctr 57180, pairs 90,440,848
+
+Grid 3: readings of the transitions (|X*|, CAO, Ctr, |X_sym|; usable pairs; sampled solutions outside their successor cells, touching an obstacle)
+  source                                 58030, 850, 57180, 215; 35,406,910; 13472, 6
+  enclosed (all changes)                 58030, 850, 57180, 226; 35,373,418; 0, 0
+  the same cells win in the source and the enclosed reading: True
+
+Grid 4: 80 x 100 x 50, source reading
+  |X*| 117340, CAO 11840, Ctr 105500; Table 1: (117340, 11840, 105500); same: True
+  columns: |X_sym|, list lengths (min<path>), Exp, round (mean/max); in brackets Table 1
+    0  Ctr 105500              - (-)                         - (-)                         1 (1)                    8.7/25 (8.6/24)        steps 72.2/181  pairs 605,458,527  [<t>]
+    5  Ctr 105500            149 (149)             1|11.7|8|51 (1|12.5|8|67)            0.29 (0.28)                 8.8/26 (8.4/25)        steps 26.9/113  pairs 76,850,194  [<t>]
+  ddma's defaults (headings modulo 2 pi, neighbourhood from the successor boxes): |X_sym| 203, lists 1|9.8|6|67, Exp 0.15, Ctr 105500, pairs 119,389,193
+
+Grid 4: readings of the transitions (|X*|, CAO, Ctr, |X_sym|; usable pairs; sampled solutions outside their successor cells, touching an obstacle)
+  source                                 117340, 11840, 105500, 149; 70,500,920; 13402, 2
+  enclosed (all changes)                 117340, 11840, 105500, 153; 70,594,088; 0, 0
+  the same cells win in the source and the enclosed reading: True

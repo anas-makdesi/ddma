@@ -7,8 +7,8 @@ representative start per input (:class:`ddma.core.SymmetricOracle`; base oracle:
 time mixed monotonicity with local Jacobian bounds, as
 ``ddma.interval_reachability.ct_mixed_monotone.local.reach``), then
 :func:`ddma.methods.merged_symmetry.guided_reach_avoid` with every input allowed. The winning
-set is that of the transported grid abstraction; what the method adds is how few pairs the
-synthesis examines (in the notes).
+set is that of the transported grid abstraction; what the method adds is that the synthesis
+examines fewer pairs (in the notes).
 """
 
 from __future__ import annotations

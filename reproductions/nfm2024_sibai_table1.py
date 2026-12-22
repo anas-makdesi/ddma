@@ -20,6 +20,12 @@ Two readings of the transitions:
   (box at its start plus the elapsed time times the range of the velocity [elementary]);
   headings modulo 2 pi. Each change is also tried alone on the coarsest grid.
 
+Contact: in both readings a cell that only shares an edge with an obstacle is free, but an
+input whose boxes touch an obstacle is refused (as in the code, whose slack of 0.01 does the
+same). The box at time 0 is the cell itself, so every cell touching an obstacle is blocked:
+#CAO counts mostly such cells. "enclosed, touching allowed" refuses an input only when its
+boxes overlap the inside of an obstacle.
+
 The printed step counts are proven worst cases for the controller found; the source's |Path|
 is the synthesis round in which a cell was added, printed as "round".
 
@@ -263,8 +269,10 @@ class Grid:
 # --------------------------------------------------------------------------- strategies
 def run(g: Grid, strategy: str, order, seed: int = 0):
     """One strategy of Sec. 5: 0 all inputs in list order, no merged states; 0.5 the same
-    with 375 random inputs; 1-3 merged states with all inputs by distance, 375 (300 nearest
-    at most and 75 random), all in list order; 4-6 as 1-3 with the neighbourhood."""
+    with 375 random inputs; 1-3 merged states with all inputs by distance, a limited number
+    of them, all in list order; 4-6 as 1-3 with the neighbourhood. Limited: the inputs in the
+    merged state's list, then the nearest ones (5 to 370, in batches that start at 5 (place
+    of a* + 1) and grow fivefold while below 375), then 75 at random."""
     t0 = time.perf_counter()
     if strategy in ("0", "0.5"):
         kw = dict(tries=0, extra_random=375) if strategy == "0.5" else {}
@@ -380,6 +388,8 @@ def table(k: int, U, strategies):
     order = g.source_order()
     for s in strategies:
         row(k, g, s, order)
+    r = guided_reach_avoid(g.T, g.target, g.avoid)
+    print(f"  no merged states, neighbourhood from the successor boxes: pairs {r.pairs_examined:,}")
     m = merge_cells(g.usable, g.target, g.avoid, order=g.order())
     r = guided_reach_avoid(g.T, g.target, g.avoid, merged=m)
     print(
@@ -395,7 +405,8 @@ def readings_of(k: int, U, source: Grid, single: bool):
     print(f"\nGrid {k}: readings of the transitions (|X*|, CAO, Ctr, |X_sym|; usable pairs; "
           "sampled solutions outside their successor cells, touching an obstacle)")  # fmt: skip
     changes = dict(whole=True, parts=True, wrap=True, slack=1e-9)
-    readings = {"source": {}, "enclosed (all changes)": changes}
+    touch = {"enclosed, touching allowed": {**changes, "slack": -1e-9}}
+    readings = {"source": {}, "enclosed (all changes)": changes, **touch}
     if single:
         readings = {
             "source": {},
@@ -404,6 +415,7 @@ def readings_of(k: int, U, source: Grid, single: bool):
             "only: headings modulo 2 pi": dict(wrap=True),
             "only: no slack at obstacles": dict(slack=1e-9),
             "enclosed (all changes)": changes,
+            **touch,
         }
     won = {}
     for name, kw in readings.items():
