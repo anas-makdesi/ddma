@@ -1272,6 +1272,21 @@ What a finite random model proves about a random system (wave 6; see
 .. autofunction:: ddma.core.with_bounded_noise
 .. autofunction:: ddma.core.bounded_noise_guarantee
 
+Markov chains on adaptive grids with an error from the slope of the density (wave 6; see
+:doc:`../methods/soudjani2013adaptive`):
+
+.. automodule:: ddma.methods.density_gridding
+   :no-members:
+.. autoclass:: ddma.methods.density_gridding.GaussianSlopes
+   :members: change, variation
+.. autofunction:: ddma.methods.density_gridding.cell_errors
+.. autofunction:: ddma.methods.density_gridding.uniform_grid
+.. autofunction:: ddma.methods.density_gridding.adaptive_grid
+.. autofunction:: ddma.methods.density_gridding.density_abstraction
+.. autoclass:: ddma.methods.density_gridding.DensityAbstraction
+   :members: error, safety, index_of
+.. autoclass:: ddma.methods.density_gridding.SafetyEstimate
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact

@@ -87,6 +87,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption and a sample size that does not grow with the grid [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
 | [R-0098](R-0098.md) | a neural network with a proven error bound $\varepsilon$ on $X \times U$, with the disturbance $[-\varepsilon, \varepsilon]$ added, contains every run of the original system that stays in $X$; the proof of the bound by affine bounds on boxes; the alternating simulation (identity relation) [elementary] | Mathiesen, Vertovec, Fabiano, Laurenti and Abate 2025 (arXiv:2505.15497), Def. 1, Prop. 1, Thm. 1; Zhang et al. 2018 (NeurIPS), Thm. 3.2 | {func}`ddma.methods.neural_abstraction.certify_error`, {class}`ddma.methods.neural_abstraction.NeuralAbstraction` |
 | [R-0099](R-0099.md) | data-driven reachable sets of an unknown Lipschitz system from a local affine model: Theorem 5 is false with the printed margin $L\delta/2$ (counterexamples); corrected margin from Lipschitz constants or from bounds on the partial derivatives, computed bound of the covering radius [correction, elementary] | corrects Alanwar, Koch, Allgöwer and Johansson 2023 (TAC), Alg. 6, Thm. 5; Milanese and Novara 2004 (Lipschitz constant of the difference to a model) | {func}`ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets`, {func}`ddma.methods.matrix_zonotope_lipschitz.covering_radius` |
+| [R-0102](R-0102.md) | error of a Markov chain with one state per cell, for the probability of staying in a box for $N$ steps, from the change of the density inside a cell; closed-form maxima for Gaussian noise, half of the integral form (3.14), dropped probabilities, smallest possible number of cells [elementary] | Soudjani and Abate 2013 (SIADS), Thms. 3.3-3.8, eqs. (3.9)-(3.14), Algs. 1-4 | {class}`ddma.methods.density_gridding.GaussianSlopes`, {func}`ddma.methods.density_gridding.cell_errors`, {func}`ddma.methods.density_gridding.density_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -190,4 +191,5 @@ R-0096
 R-0097
 R-0098
 R-0099
+R-0102
 ```

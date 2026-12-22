@@ -50,5 +50,6 @@ tabuada2006linear
 ajeleye2023
 kazemi2024
 devonport2021symbolic
+soudjani2013adaptive
 bound-estimators
 ```
