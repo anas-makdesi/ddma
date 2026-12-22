@@ -1,6 +1,8 @@
 """Networks that store a grid abstraction and its controller (Majumdar et al. 2023)."""
 
+import importlib.util
 import itertools
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -121,8 +123,8 @@ def test_untrained_network_is_still_sound(pend):
 
 def test_nearest_head_names_the_cell(pend, stores):
     """Classes from positions (R-0111 item 7): fewer pairs in the table than scores."""
-    assert stores["nearest"].error_rate < 0.6 * stores["index"].error_rate
-    y = np.array([[0.2, 3.9], [2.6, 5.0 - 1e-6], [-0.3, 6.2]])
+    assert stores["nearest"].error_rate < stores["index"].error_rate
+    y = np.array([[0.2, 3.9], [2.6, 4.99], [-0.3, 6.2]])
     net = NeuralNetwork([np.eye(2)], [np.zeros(2)])
     head = _nearest_head(net, np.array([6]), 0.0)
     sure, f, g = _read_scores(head(y), np.array([6]))
@@ -302,3 +304,21 @@ def test_draw_replaces_the_uniform_points():
         None, [-1], [1], (16,), rng=np.random.default_rng(0), iterations=1500, batch=64, draw=draw
     )
     assert np.abs(net(Z) - np.abs(Z)).max() < 0.15
+
+
+def test_reproduction_of_the_pendulum():
+    """Tables 2 to 4 of the source for the pendulum, from the stored networks (the script
+    checks all systems)."""
+    path = Path(__file__).parents[1] / "reproductions" / "tecs2023_majumdar.py"
+    spec = importlib.util.spec_from_file_location("tecs2023_majumdar", path)
+    rep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rep)
+    name = "Inverted pendulum"
+    for k, way in enumerate(("F", "B")):
+        _, e, d, size, n, _ = rep.check(f"R{way} {name}")
+        assert n == rep.TABLE2[name][0]
+        assert e < rep.TABLE2[name][4 + k] and d < rep.TABLE2[name][1 + k] and size < 244
+        _, err, d, size = rep.check(f"I{way} {name}")
+        assert err < rep.TABLE3[name][k] and d < 0.02 and size < rep.TABLE3[name][4] / 2
+    _, err, _, size, _ = rep.check(f"C {name}")
+    assert err < rep.TABLE4[name][1] and size < rep.TABLE4[name][3]

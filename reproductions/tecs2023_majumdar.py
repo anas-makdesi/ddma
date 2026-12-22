@@ -13,8 +13,8 @@ Grids, sampling times and growth matrices are those of the authors' code
 pairs printed in the tables; Table 1 of the source prints other cell sizes, input spacings,
 sampling times and angle ranges for some systems (see docs/methods/majumdar2023neural.md).
 
-    python reproductions/tecs2023_majumdar.py            # without the 5D car (about 2 min)
-    python reproductions/tecs2023_majumdar.py --full     # with it (30.7 million pairs)
+    python reproductions/tecs2023_majumdar.py            # 2D and 3D car, pendulum (1 min)
+    python reproductions/tecs2023_majumdar.py --full     # all six (the 5D car: 30.7 million pairs)
     python reproductions/tecs2023_majumdar.py --train KEY FOLDER   # train one network again
     python reproductions/tecs2023_majumdar.py --collect FOLDER     # pack them into the data file
 
@@ -321,11 +321,12 @@ def leaving(name):
 
 
 def report(full=False, jobs=2):
-    names = [n for n in SYNTHESIS if full or n != "5D car"]
+    small = ["2D car", "3D car", "Inverted pendulum"]
+    names = list(SYNTHESIS) if full else small
     todo = [k for k in keys() if k.split(" ", 1)[1] in names]
     with ProcessPoolExecutor(jobs) as pool:
         res = {r[0]: r[1:] for r in pool.map(check, todo[::-1])}
-        syn = list(pool.map(synthesis, ["2D car", "3D car", "Inverted pendulum", "TORA"]))
+        syn = list(pool.map(synthesis, [*small, "TORA"] if full else small))
         out = list(pool.map(leaving, ["3D car", "Inverted pendulum"]))
     print("Table 2, regression: e = largest entry of the error, d = extra / true transitions")
     print("(printed values in brackets; M_T in kB, networks in kB, forward + backward)")
@@ -350,7 +351,7 @@ def report(full=False, jobs=2):
     for n, t in TABLE4.items():
         unit = t[2] * 1e3 / (t[0] * t[4])
         print(f"  {n:18s} printed M_C is {unit:5.2f} bytes per number", end="")
-        if n in DEPLOYMENT:
+        if f"C {n}" in res:
             r, k = res[f"C {n}"], DEPLOYMENT[n][6] ** len(DEPLOYMENT[n][0])
             print(
                 f"  |C| {r[1] * k:.3g} ({t[0]:.3g})  err_C {r[0]:.2e} ({t[1]:.2e})"
@@ -368,7 +369,7 @@ def report(full=False, jobs=2):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--full", action="store_true", help="also the 5D car")
+    ap.add_argument("--full", action="store_true", help="all six systems")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--train", nargs=2, metavar=("KEY", "FOLDER"))
     ap.add_argument("--collect", metavar="FOLDER")

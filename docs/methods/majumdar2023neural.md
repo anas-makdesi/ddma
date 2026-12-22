@@ -60,9 +60,82 @@ One network evaluation per pair for the check, $O(|Q| |P| p)$ for $p$ weights; t
 times batch size times $p$. Memory: the weights and the table, instead of $O(|Q| |P| n)$. A solver
 that reads transitions on demand evaluates the network again in every round.
 
-@@HARNESS@@
+## Comparison harness
 
-@@REPRO@@
+`ddma.network_compression.safety` and `.reach` replace the abstraction of `ddma.jacobian_image.safety` and
+`.reach` (same grid, input points and boxes) by a network 32 x 32, trained for 4000 iterations with
+`head="nearest"`, and compare it with every pair. Quick preset (safe-set or winning fraction, larger is better;
+the table is first and last cell of the enabled pairs as 2-byte numbers):
+
+| benchmark | network | the table itself | memory, network / table (kB) | extra transitions |
+|---|---|---|---|---|
+| `acc2d_l4dc` | 0.877 | 0.905 | 18 / 53 | 5 % |
+| `dc_motor_lavaei` | 1 | 1 | 16 / 80 | 0.5 % |
+| `dc_motor_pola` | 0.982 | 0.982 | 16 / 62 | 0.04 % |
+| `dcdc_boost` | 0 | 0 | 16 / 4 | 6 % |
+| `jet_engine_lavaei` | 0.187 | 0.187 | 17 / 14 | 4 % |
+| `lorenz_tac` | 0.484 | 0.560 | 401 / 1153 | 76 % |
+| `lotka_volterra_2d` | 0.504 | 0.504 | 18 / 29 | 6 % |
+| `lotka_volterra_2d_euler` | 1 | 1 | 18 / 79 | 5 % |
+| `thermal_two_zone` | 1 | 1 | 65 / 1211 | 6 % |
+| `marine_vessel` (reach) | 0.0271 | 0.0271 | 13 / 23 | 17 % |
+| `vehicle_reach_ajeleye` (reach) | 0.0005 | 0.0005 | 2563 / 5293 | 114 % |
+| `vehicle_reach_kazemi` (reach) | 0.0005 | 0.0005 | 2350 / 5521 | 121 % |
+| `vehicle_reach_course` (reach) | 0 | 0 | 41 / 87 | 66 % |
+
+The method can never win more than the table. It pays off when the table is large: on the smallest grids the
+network is larger than the table.
+
+## Reproduction (`reproductions/tecs2023_majumdar.py`)
+
+Grids, sampling times and growth matrices of the authors' code, which give the printed numbers of pairs. Own
+networks, stored in the repository and checked at every pair by the script. Printed values in
+brackets; sizes in kB, forward plus backward.
+
+**Table 2 (regression).** $e$: largest entry; $d$: extra transitions divided by true ones.
+
+| system | pairs | $e_F$ | $e_B$ | $d_F$ | $d_B$ | networks |
+|---|---|---|---|---|---|---|
+| 2D car | 810000 | 0.0035 (0.0158) | 0.0051 (0.0281) | 0.173 (0.681) | 0.235 (0.964) | 1.2 (488) |
+| 3D car | 451584 | 0.0131 (0.0226) | 0.0126 (0.0248) | 0.230 (0.711) | 0.254 (0.785) | 42 (488) |
+| 4D car | 4967424 | 0.0204 (0.0240) | 0.0213 (0.0205) | 0.302 (0.424) | 0.297 (0.287) | 41 (488) |
+@@R5@@| pendulum | 17360 | 0.0039 (0.0344) | 0.0032 (0.0297) | 0.067 (0.650) | 0.052 (0.561) | 37 (488) |
+| TORA | 1433531 | 0.0058 (0.0267) | 0.0051 (0.0303) | 0.289 (0.434) | 0.286 (0.415) | 41 (488) |
+
+The memory of the original transitions, $\mathrm M_T$, is $(2n + m)$ numbers of 4 bytes per transition: 77.8 MB (77.6) for the 2D
+car, 135 MB (135) for the 3D car, 5.58 GB (5.58) for the 4D car.
+
+**Table 3 (classification).** err: part of the pairs in the table. Sizes here include the table, which the
+source leaves out.
+
+| system | err$_F$ | err$_B$ | $d_F$ | $d_B$ | size |
+|---|---|---|---|---|---|
+| 2D car | 2.1e-3 (2.8e-2) | 2.1e-3 (3.3e-2) | 0 (2.7e-2) | 0 (2.9e-2) | 57 (13300) |
+| 3D car | 5.1e-3 (2.7e-4) | 1.2e-2 (2.2e-6) | 4.3e-2 (3.7e-5) | 2.6e-2 (9.5e-7) | 182 (19100) |
+| 4D car | 1.4e-2 (6.2e-4) | 1.5e-2 (0) | 2.0e-2 (2.8e-4) | 2.4e-2 (0) | 1838 (23700) |
+@@I5@@| pendulum | 7.9e-3 (6.0e-2) | 9.9e-3 (5.9e-2) | 1.3e-2 (0) | 1.8e-2 (0) | 145 (20800) |
+| TORA | 7.4e-3 (1.3e-1) | 7.7e-3 (1.3e-1) | 1.4e-2 (1.6e-1) | 1.5e-2 (1.5e-1) | 378 (23800) |
+
+The source's two claims hold: classification adds far fewer transitions than regression, and the memory hardly
+grows with the system while the table does. The very small errors of the source for the cars are **not**
+reached: they come from networks with about 100 times more weights, trained for hours on 32 cores.
+
+**Table 4 (controllers).** The source does not say which target these controllers have; with the targets of the
+synthesis examples the number of allowed pairs $|C|$ has the printed size for three of the four systems.
+
+| system | $\lvert C \rvert$ | err$_C$ | size |
+|---|---|---|---|
+| 2D car | 2.5e6 (2.2e6) | 5.3e-4 (1.9e-5) | 56 (1210) |
+| 3D car | 3.9e6 (2.9e6) | 4.3e-2 (2.2e-3) | 159 (1050) |
+| pendulum | 7.0e5 (8.2e5) | 4.1e-4 (1.1e-3) | 72 (892) |
+| TORA | 5.7e6 (4.8e7) | 4.8e-3 (3.8e-4) | 360 (892) |
+
+**Synthesis (Alg. 3)** on the regression networks. Winning cells of the abstraction, and with the networks: 2D car
+10000 and 10000 of 10000, 3D car 8944 and 8831 of 9216, pendulum 316 and 316 of 2480, TORA 15504 and 15327 of 130321.
+Keeping candidates or not makes no difference in these four examples.
+
+Not yet reproduced (listed in `docs/REPRODUCTION.md`): the errors of Table 3 for the cars, the exact controllers of
+Table 4 and those of the 4D and 5D car, $\mathrm M_T$ of the pendulum and the 5D car, all run times, and Fig. 10.
 
 ## Known issues in the source
 
@@ -71,7 +144,7 @@ that reads transitions on demand evaluates the network again in every round.
   better than it is; one whose box lies outside $X$ altogether has no successor and passes. The authors'
   code requires a successor and lets a box stick out by up to about one cell, and ignores that part. On
   the source's 3D car, with this rule and the abstraction itself (no network), all 9216 cells win, but
-  @@LEFT@@ of 8448 simulated noise-free runs leave the road. ddma disables pairs whose box leaves $X$ (8944
+  2014 of 8448 simulated noise-free runs leave the road. ddma disables pairs whose box leaves $X$ (8944
   cells win). The compression itself is not affected.
 - **Lemma 3.2 does not cover the networks (major for completeness, not for safety).** The lemma holds for the
   exact transitions. Alg. 3 applies it with the network's transitions in eq. (19), and can then stop with winning
@@ -106,7 +179,7 @@ that reads transitions on demand evaluates the network again in every round.
 - **`head="nearest"`** (ddma's choice): the classification network is trained on the *positions* of the box corners, and
   its last layer is set so that the best score names the cell at that position. The check and the table are the
   source's. Trained on scores (`head="scores"`, the source's way), networks of this size put far more
-  pairs in the table (@@SCORES@@).
+  pairs in the table (3D car, same network and training: 51 % against 0.8 %).
 - **Pairs that leave $X$** are disabled, and the classification has one more class per axis for "outside".
 - **Alg. 3 keeps its candidates** (`keep_candidates=False`: as printed).
 - **Controller**: refused when it relies on more than "any allowed input is right" (Lemma 4.1 needs this);
