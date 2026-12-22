@@ -263,6 +263,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
 | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | $\varepsilon$-approximate alternating simulation whose move condition may fail with probability at most $\zeta$ in each cell (relation kind `pac_alternating_simulation`); not the stochastic relation $M_a \preceq^{\delta}_{\varepsilon} M_c$ below, although the literature calls both probabilistic | Devonport et al. 2021, Def. 4 ($\mu$ for $\zeta$, $\delta$ for $\beta$) |
 | $T_a \preceq^{\zeta, H}_{\mu} T_c$ | alternating simulation for $H$ moves that fails for starts of probability at most $\zeta$ under one law $\mu$ of all first states (relation kind `sampled_run_alternating_simulation`); $\ell$: memory, number of past inputs a state holds | Coppola, Peruffo and Mazo 2026, Def. 12 ($\epsilon$ for $\zeta$) |
+| $T_a \preceq^{\varepsilon}_{E^q} T_c$ | $\varepsilon$-approximate simulation of an abstraction without noise by a random system, in the average distance $(E\Vert y_c - y_a\Vert^q)^{1/q}$ at each instant; for inputs that do not react to the noise (relation kind `moment_simulation`) | Zamani et al. 2014, Def. 4.2, Sec. V; symbol ddma's; [R-0109](../theory/R-0109.md) |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise; always read with its metric $\rho$ and the output maps it compares (`Distance(metric=...)`, `Precision`) | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar); R-0050, Prop. 5 (a precision is a metric, a value and an output map) |
 | $\rho$ | metric on outputs, $\rho(y, y')$; any distance object (`ddma.core.Metric`: $p$-norms, weighted and quadratic norms $\|y - y'\|_M$, a metric read through a map $\rho(G y, G y')$, discrete, products) | Pola and Tabuada 2009 ($\mathbf{d}$); Tabuada 2009, Def. 9.1 (metric system) |
 | $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
@@ -833,6 +834,20 @@ several abstract ones, the refined policy remembers the abstract state and draws
 $\mathcal{W}(\mathrm{d} x_a^+ \mid x_c^+)$ (their Alg. 3; {class}`~ddma.core.RememberingPolicy`,
 [R-0100](../theory/R-0100.md)). Exact probabilistic bisimulation
 goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
+
+**Approximate simulation on average** (Zamani et al. 2014, `zamani2014symbolic`, Def. 4.2 with the metric
+system of Sec. V; relation kind `moment_simulation`). The states of $T_c$ are random variables, those of $T_a$
+are points. $T_a \preceq^{\varepsilon}_{E^q} T_c$ if there is a relation $R$ of random variables and points such that
+
+1. every initial $x_a$ has an initial $x_c$ with $(x_c, x_a) \in R$ (for the relation in both directions also
+   the other way round);
+2. $(E \|H_c(x_c) - H_a(x_a)\|^q)^{1/q} \le \varepsilon$ on $R$;
+3. for $(x_c, x_a) \in R$ and every move $x_a \to x_a'$ under $u_a$ the random successor of $x_c$ under one input
+   $\mathcal{K}(u_a)$, the same whatever the noise did, is related to $x_a'$.
+
+*What it transfers:* a plan, that is, the inputs a controller makes on $T_a$. At one instant the gap reaches $\ell$
+with probability at most $(\varepsilon / \ell)^q$. Nothing follows for a controller that reacts to the real
+state, or for all instants together without adding up ([R-0109](../theory/R-0109.md)).
 
 **Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
 abstract input, Riccardi et al. 2026, `riccardi2026temporal`, Def. 5). The abstraction $M_a$ has a set

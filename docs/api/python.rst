@@ -1321,6 +1321,9 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 .. autoclass:: ddma.synthesis.stochastic.AutomatonProbability
    :members: next_memory
 .. autofunction:: ddma.synthesis.stochastic.parity_automaton
+.. autofunction:: ddma.synthesis.stochastic.extreme_runs
+.. autoclass:: ddma.synthesis.stochastic.ExtremeRuns
+.. autoclass:: ddma.synthesis.stochastic.CirclingSet
 
 .. automodule:: ddma.synthesis.random_goals
    :no-members:
@@ -1441,6 +1444,30 @@ Markov chains on adaptive grids with an error from the slope of the density (wav
 .. autoclass:: ddma.methods.density_gridding.DensityAbstraction
    :members: error, safety, index_of
 .. autoclass:: ddma.methods.density_gridding.SafetyEstimate
+
+Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021specification`):
+
+.. automodule:: ddma.methods.goal_refinement
+   :no-members:
+.. autofunction:: ddma.methods.goal_refinement.answer_goal
+.. autoclass:: ddma.methods.goal_refinement.GoalAnswer
+   :members: undecided, at
+.. autoclass:: ddma.methods.goal_refinement.Round
+.. autofunction:: ddma.methods.goal_refinement.split_scores
+
+Random differential equations as grids without noise (wave 6; see
+:doc:`../methods/zamani2014symbolic`):
+
+.. automodule:: ddma.methods.moment_symbolic
+   :no-members:
+.. autofunction:: ddma.methods.moment_symbolic.moment_certificate
+.. autoclass:: ddma.methods.moment_symbolic.MomentCertificate
+   :members: norm, alpha_lo, rounding, radius, max_spacing, noise_power
+.. autofunction:: ddma.methods.moment_symbolic.build_moment_model
+.. autoclass:: ddma.methods.moment_symbolic.MomentModel
+   :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
+.. autoclass:: ddma.methods.moment_symbolic.MomentPlan
+   :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
 
 Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
 :doc:`../methods/lahijanian2015formal`):
@@ -1584,6 +1611,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autofunction:: ddma.core.check_drift
 .. autoclass:: ddma.core.DriftCheck
    :members: refuted
+.. automodule:: ddma.core.moments
+   :no-members:
+.. autoclass:: ddma.core.MomentDistance
+   :members: distance, matches
+.. autoclass:: ddma.core.MomentBall
+   :members: distance, contains
+.. autofunction:: ddma.core.moment_tail
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 

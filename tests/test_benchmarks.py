@@ -79,6 +79,7 @@ def test_registry():
         "consensus_network_zamani",
         "dc_motor_lavaei",
         "dc_motor_pola",
+        "dc_motor_zamani",
         "dcdc_boost",
         "gene_regulation_soudjani",
         "iss_iss01",
@@ -94,6 +95,7 @@ def test_registry():
         "nonlinear_chain_10d_open",
         "office_building_haesaert",
         "pendulum_janssens",
+        "pendulum_zamani",
         "random_linear_lahijanian",
         "random_switched_lahijanian",
         "scalar_map_tac",
@@ -121,6 +123,7 @@ def test_registry():
         "consensus_network_zamani",
         "dc_motor_lavaei",
         "dc_motor_pola",
+        "dc_motor_zamani",
         "dcdc_boost",
         "iss_iss01",
         "iss_isu01",
@@ -136,7 +139,7 @@ def test_entry_is_consistent(bid):
     b = benchmarks.get(bid)
     assert isinstance(b, Benchmark) and b.id == bid
     assert b.source.key in BIB_KEYS
-    assert re.search(r"eqs?\. \(\d|unnumbered", b.source.location), "cite the equation"
+    assert re.search(r"eqs?\. \((\d|[IVX]+\.\d)|unnumbered", b.source.location), "cite the equation"
     for key in re.findall(r"\[(\w+)\]", b.source.notes + " ".join(b.notes)):
         assert key in BIB_KEYS
     s = b.system
