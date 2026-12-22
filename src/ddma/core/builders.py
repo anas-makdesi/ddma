@@ -180,6 +180,9 @@ class Scope:
     - ``constants``: ``"none"`` (the method reads one system, so a family with unknown
       constants, :class:`~ddma.core.ParametricSystem`, is refused: give it the family's
       ``as_disturbance``, ``at`` or ``augmented`` form) or ``"any"`` (CR-4).
+    - ``random_noise``: ``"none"`` (the method's guarantee is worst case over a bounded
+      disturbance, so a system with random noise, :class:`~ddma.core.StochasticSystem`, is
+      refused rather than read without its noise) or ``"any"``.
     - ``frame``, ``order``: reserved for coordinate frames and order cones (requirement
       list of 11 Dec 2026). ``None``: the system's own coordinates; no order, or the
       standard orthant order. Not checked yet.
@@ -201,6 +204,7 @@ class Scope:
     constants: str = "none"
     frame: Any = None
     order: Any = None
+    random_noise: str = "none"
 
     def __post_init__(self):
         object.__setattr__(self, "time", tuple(self.time))
@@ -218,6 +222,8 @@ class Scope:
             raise ValueError("equations must be 'explicit' or 'any'")
         if self.constants not in ("none", "any"):
             raise ValueError("constants must be 'none' or 'any'")
+        if self.random_noise not in ("none", "any"):
+            raise ValueError("random_noise must be 'none' or 'any'")
 
     def check(self, system) -> str | None:
         """``None`` if the method covers ``system``, else why not (one sentence)."""
@@ -235,6 +241,11 @@ class Scope:
             return (
                 "the system is a family with unknown constants, which the method does not read "
                 "(give it the family with the constants as a disturbance, or one member)"
+            )
+        if self.random_noise == "none" and getattr(system, "noise", None) is not None:
+            return (
+                "the system has random noise, which the method does not account for (its "
+                "guarantee is worst case over a bounded disturbance)"
             )
         w = getattr(system, "disturbance", None)
         # a disturbance input without a stated disturbance is a disturbance of unknown size
@@ -281,6 +292,8 @@ class Scope:
             parts.append("implicit equations allowed")
         if self.constants == "any":
             parts.append("families with unknown constants allowed")
+        if self.random_noise == "any":
+            parts.append("random noise allowed")
         if self.needs:
             parts.append("needs " + ", ".join(getattr(c, "__name__", str(c)) for c in self.needs))
         return "; ".join(parts)
