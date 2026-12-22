@@ -30,15 +30,19 @@ import numpy as np
 from ddma.core import Box, GaussianNoise, LinearSystem, StochasticSystem, Uncertainty
 
 plant = LinearSystem(
-    [[0.8, 0.2], [-0.1, 0.6]], [[0.5], [1.0]], Box([-2, -2], [2, 2]), Box([-1], [1]),
-    E=[[1.0], [0.5]], disturbance=Uncertainty(Box([-0.1], [0.1])),
+    [[0.8, 0.2], [-0.1, 0.6]],
+    [[0.5], [1.0]],
+    Box([-2, -2], [2, 2]),
+    Box([-1], [1]),
+    E=[[1.0], [0.5]],
+    disturbance=Uncertainty(Box([-0.1], [0.1])),
 )
 system = StochasticSystem.from_nominal(plant, GaussianNoise(0.0, std=[0.3, 0.2]))
 
 A = Box([0.0, 0.0], [1.0, 1.0])
-system.landing_probability([0.5, 0.2], [0.3], A, w=[0.0])   # one state, input, disturbance
+system.landing_probability([0.5, 0.2], [0.3], A, w=[0.0])  # one state, input, disturbance
 r = system.landing_range([0.4, 0.1], [0.6, 0.3], [0.2], [0.4], A)
-r.lo, r.hi    # for every state and input of the cell and every disturbance
+r.lo, r.hi  # for every state and input of the cell and every disturbance
 ```
 
 - Noise whose size depends on the state: `scale=s`, a function $s(x, u, w) \ge 0$, and
