@@ -149,6 +149,51 @@ def _check_automaton(aut: Automaton, labels: CellLabels | None, input_labels: Ma
         raise ValueError(f"no labels for the propositions {sorted(missing)}")
 
 
+def letter_moves(automaton: Automaton, labels: CellLabels | None, input_labels, n_q: int, n_p: int):
+    """The automaton's moves on the letters a cell and an input allow: ``(cell_class,
+    input_class, moves)``. Cells (inputs) with the same knowledge of the propositions share a
+    class number; ``moves[ci, ii, s]`` lists ``(next state, colour bits)`` for every valuation
+    the conservative labels leave open (next state -1: no edge, the word is rejected)."""
+    st_props = [a for a in automaton.aps if a not in input_labels]
+    in_props = [a for a in automaton.aps if a in input_labels]
+    # knowledge per cell: 1 true, 0 false, -1 unknown
+    if st_props:
+        cols = [labels.names.index(a) for a in st_props]
+        know = np.where(labels.inside[:, cols], 1, np.where(labels.outside[:, cols], 0, -1)).astype(
+            np.int8
+        )
+    else:
+        know = np.zeros((n_q, 0), np.int8)
+    cls_cell, cell_class = np.unique(know, axis=0, return_inverse=True)
+    inp = (
+        np.stack([input_labels[a] for a in in_props], axis=1)
+        if in_props
+        else np.zeros((n_p, 0), bool)
+    )
+    cls_inp, inp_class = np.unique(inp, axis=0, return_inverse=True)
+    moves = {}
+    step_cache: dict = {}
+    for ci, kv in enumerate(cls_cell):
+        unknown = [j for j, v in enumerate(kv) if v < 0]
+        base = {st_props[j] for j, v in enumerate(kv) if v == 1}
+        for ii, iv in enumerate(cls_inp):
+            ibase = {in_props[j] for j, v in enumerate(iv) if v}
+            for s in range(automaton.n_states):
+                out = set()
+                for bits in itertools.product((False, True), repeat=len(unknown)):
+                    val = base | ibase | {st_props[unknown[j]] for j, b in enumerate(bits) if b}
+                    key = (s, frozenset(val))
+                    if key not in step_cache:
+                        step_cache[key] = automaton.step(s, val)
+                    es = step_cache[key]
+                    if not es:
+                        out.add((-1, 0))
+                    for e in es:
+                        out.add((e.dst[0], sum(1 << a for a in e.acc)))
+                moves[ci, ii, s] = sorted(out)
+    return np.asarray(cell_class).reshape(-1), np.asarray(inp_class).reshape(-1), moves
+
+
 def product_game(
     abst,
     automaton: Automaton,
@@ -203,25 +248,8 @@ def product_game(
     for k, v in input_labels.items():
         if v.size != n_p:
             raise ValueError(f"input proposition {k!r} needs one value per input ({n_p})")
-    st_props = [a for a in automaton.aps if a not in input_labels]
-    in_props = [a for a in automaton.aps if a in input_labels]
-    # knowledge per cell: 1 true, 0 false, -1 unknown
-    if st_props:
-        cols = [labels.names.index(a) for a in st_props]
-        know = np.where(labels.inside[:, cols], 1, np.where(labels.outside[:, cols], 0, -1)).astype(
-            np.int8
-        )
-    else:
-        know = np.zeros((n_q, 0), np.int8)
-    cls_cell, cell_class = np.unique(know, axis=0, return_inverse=True)
-    cell_class = np.asarray(cell_class).reshape(-1)
-    inp = (
-        np.stack([input_labels[a] for a in in_props], axis=1)
-        if in_props
-        else np.zeros((n_p, 0), bool)
-    )
-    cls_inp, inp_class = np.unique(inp, axis=0, return_inverse=True)
-    inp_class = np.asarray(inp_class).reshape(-1)
+    cell_class, inp_class, moves = letter_moves(automaton, labels, input_labels, n_q, n_p)
+    n_inp_class = int(inp_class.max(initial=0)) + 1
 
     n_ctrl = n_q * n_s
     off_label = n_ctrl
@@ -246,35 +274,15 @@ def product_game(
         dst.append(off_label + c * n_p + pp)
         col.append(pair_col.copy())
     # layer 2: environment resolves unknown labels; automaton edge
-    moves = {}  # (cell class, input class, s) -> list of (s', colours) ; s' = -1 blocked
-    step_cache: dict = {}
-    for ci, kv in enumerate(cls_cell):
-        unknown = [j for j, v in enumerate(kv) if v < 0]
-        base = {st_props[j] for j, v in enumerate(kv) if v == 1}
-        for ii, iv in enumerate(cls_inp):
-            ibase = {in_props[j] for j, v in enumerate(iv) if v}
-            for s in range(n_s):
-                out = set()
-                for bits in itertools.product((False, True), repeat=len(unknown)):
-                    val = base | ibase | {st_props[unknown[j]] for j, b in enumerate(bits) if b}
-                    key = (s, frozenset(val))
-                    if key not in step_cache:
-                        step_cache[key] = automaton.step(s, val)
-                    es = step_cache[key]
-                    if not es:
-                        out.add((-1, 0))
-                    for e in es:
-                        out.add((e.dst[0], sum(1 << a for a in e.acc)))
-                moves[ci, ii, s] = sorted(out)
     lab_q, lab_p = qq, pp  # labelling vertices exist for enabled pairs only
     for s in range(n_s):
         keys_c = cell_class[lab_q]
         keys_i = inp_class[lab_p]
         # group by (cell class, input class)
-        combo = keys_c * len(cls_inp) + keys_i
+        combo = keys_c * n_inp_class + keys_i
         for k in np.unique(combo):
             sel = combo == k
-            ci, ii = divmod(int(k), len(cls_inp))
+            ci, ii = divmod(int(k), n_inp_class)
             v_lab = off_label + (lab_q[sel] * n_s + s) * n_p + lab_p[sel]
             for s2, cbits in moves[ci, ii, s]:
                 src.append(v_lab)
