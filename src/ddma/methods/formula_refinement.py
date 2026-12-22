@@ -174,8 +174,9 @@ def refine_for_formula(
     - ``controller``: False checks the formula for every controller, True looks for one
       (:func:`~ddma.synthesis.pctl.synthesize_formula`);
     - ``max_splits``: stop after this many splits. Needed because some gaps never close, however
-      small the cell: when an inner formula holds in one part of a cell only, when a set cuts through
-      cells, and, with ``controller=False``, when one input satisfies the bound and another does not;
+      small the cell: when an inner formula holds in one part of a cell only, when a set cuts
+      through cells, and, with ``controller=False``, when one input satisfies the bound and
+      another does not;
     - ``rule``: how the cells to split are chosen. ``"source"``: Method 2, as in the module.
       ``"influence"`` (ddma's, a heuristic): the cells that contribute most to the gaps, that is,
       how often runs from undecided cells visit a cell times how much the bounds of its own next
