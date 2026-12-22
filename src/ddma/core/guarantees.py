@@ -45,6 +45,7 @@ __all__ = [
     "RelationHolds",
     "ChainTransfer",
     "SpecificationSatisfied",
+    "SatisfiedForMostStates",
     "NoController",
     "ControlledInvariance",
     "ClosedLoopSimulated",
@@ -285,6 +286,37 @@ class SpecificationSatisfied:
 
     specification: str
     kind: str = field(default="specification_satisfied", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedForMostStates:
+    """The closed loop of a **deterministic** concrete system with a refined controller
+    satisfies the specification within ``steps`` moves (up to the precision of the relation)
+    with probability at least ``probability`` over the state, not from every state of the
+    controller's domain (R-0094, :mod:`ddma.core.coverage`). ``law`` is the law of a state
+    inside its cell. ``reading`` says which state is random:
+
+    - ``"drawn_start"``: the first state only; the moves lie within what the relation covers;
+    - ``"density"``: the first state, with an assumed bound on the density of the later ones;
+    - ``"redrawn"``: the state is drawn again in its cell before every move (Devonport et al.
+      2021, Thm. 1), which is not a run of the system."""
+
+    specification: str
+    probability: float
+    steps: int
+    reading: str = "drawn_start"
+    law: Any = "uniform on each cell"
+    kind: str = field(default="satisfied_for_most_states", init=False)
+
+    def __post_init__(self):
+        if not 0.0 <= self.probability <= 1.0:
+            raise ValueError("probability must lie in [0, 1]")
+        if self.reading not in ("drawn_start", "density", "redrawn"):
+            raise ValueError("reading must be 'drawn_start', 'density' or 'redrawn'")
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

@@ -2,7 +2,8 @@ function k = register_relation_kind(s, replace)
 %REGISTER_RELATION_KIND Add a relation kind to the registry (open, as in Python).
 %   s has the fields of ddma.relation_kind; it needs at least one source, a usual_left of
 %   'concrete' or 'abstract', and transfers drawn from the registered transfers
-%   (ddma.register_transfer; built in: 'control', 'verification', 'negative'). An existing
+%   (ddma.register_transfer; built in: 'control', 'verification', 'negative',
+%   'control_most_states'). An existing
 %   key raises unless replace = true. Optional fields: stochastic (delta > 0 allowed,
 %   default false), refine (handle rc = refine(ctrl, a), used by ddma.refine) and play
 %   (struct with a handle per value of left, rep = play(a, sim, opts), used by
@@ -27,6 +28,14 @@ for j = 1:numel(f)
     if ~all(ismember(v, known))
         error('ddma:relation_kind', 'transfers must be drawn from %s (ddma.register_transfer adds one)', ...
               strjoin(known', ', '));
+    end
+end
+if isfield(s, 'partial') && s.partial
+    for j = 1:numel(f)  % a partial kind says nothing about the states it leaves out (R-0094)
+        if any(ismember(cellstr(s.transfers.(f{j})), {'control', 'verification', 'negative'}))
+            error('ddma:relation_kind', ['a partial kind cannot transfer ''control'', ' ...
+                  '''verification'' or ''negative''']);
+        end
     end
 end
 k = ddma.internal.kind_registry('add', s);
