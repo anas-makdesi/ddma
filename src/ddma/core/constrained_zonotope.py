@@ -18,8 +18,7 @@ Tests that need the set itself (emptiness, membership, support function, box hul
 bounds) are linear programs ([scott2016constrained], Prop. 2 eqs. (19)-(20), eqs. (25)-(26),
 Sec. 5), solved with SciPy's HiGHS (the optional extra ``ddma[lp]``). Their answers carry the
 solver's feasibility tolerance (about 1e-7); every method says which way it can err. Membership
-is checked beyond that: it answers no only with a proof evaluated on the data
-(:meth:`ConstrainedZonotope.contains`).
+MARK
 
 Order reduction (rescaling, constraint elimination, generator reduction;
 [scott2016constrained], Sec. 4) is :meth:`ConstrainedZonotope.reduce`, in
@@ -69,22 +68,25 @@ def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0
         return res.status, None, None
     msg = str(getattr(res, "message", "")).lower()
     if res.status == 4 and "infeasible" in msg:
+        if not np.any(cost):
+            return 2, None, None  # still undecided without a cost: callers do not rely on it
         st, x, _ = _linprog(np.zeros(len(cost)), A_ub, b_ub, A_eq, b_eq, bounds)
         return (3, None, None) if st == 0 else (2, None, None)
     raise RuntimeError(f"linear program failed: {res.message}")  # pragma: no cover
 
 
-def _separating_row(M, r, bound: float):
-    """A row vector :math:`y`, :math:`|y_i| \\le 1`, that makes :math:`y r - \\beta \\|y M\\|_1`
-    as large as possible (``bound`` is :math:`\\beta`), up to the solver's accuracy; ``None``
-    when the solver fails.
+def _separating_row(M, lo, hi, bound: float):
+    """A row vector :math:`y`, :math:`|y_i| \\le 1`, that makes :math:`\\min \\{y r : l \\le r
+    \\le u\\} - \\beta \\|y M\\|_1` as large as possible (``bound`` is :math:`\\beta`), up to
+    the solver's accuracy; ``None`` when the solver fails. Each row of ``lo``, ``hi`` needs a
+    finite bound.
 
     It is the dual solution of :math:`\\min \\{\\|M \\xi - r\\|_1 : \\|\\xi\\|_\\infty \\le
-    \\beta\\}` [elementary: linear programming duality]. That program always has a solution,
-    so the solver never has to decide whether equations with rounding errors are feasible.
-    Factors with coefficients above 1 are measured in smaller units, so that the solver's
-    tolerance on their bounds stays small in every equation. Callers check the inequality
-    they need on their own data."""
+    \\beta,\\ l \\le r \\le u\\}` [elementary: linear programming duality]. That program
+    always has a solution, so the solver never has to decide whether equations with rounding
+    errors are feasible. Factors with coefficients above 1 are measured in smaller units, so
+    that the solver's tolerance on their bounds stays small in every equation. Callers check
+    the inequality they need on their own data."""
     try:
         from scipy.optimize import linprog
     except ImportError as err:  # pragma: no cover - scipy is in the dev extras
@@ -93,14 +95,68 @@ def _separating_row(M, r, bound: float):
         ) from err
     m, p = M.shape
     unit = np.maximum(1.0, np.abs(M).max(axis=0, initial=0.0))
+    # r = base + s with s between 0 and the other bound; no s where r is fixed
+    base = np.where(np.isfinite(lo), lo, hi)
+    free = np.flatnonzero(lo < hi)
     res = linprog(
-        np.concatenate([np.zeros(p), np.ones(2 * m)]),
-        A_eq=np.hstack([M / unit, np.eye(m), -np.eye(m)]),
-        b_eq=r,
-        bounds=[(-bound * k, bound * k) for k in unit] + [(0.0, None)] * (2 * m),
+        np.concatenate([np.zeros(p), np.ones(2 * m), np.zeros(free.size)]),
+        A_eq=np.hstack([M / unit, np.eye(m), -np.eye(m), -np.eye(m)[:, free]]),
+        b_eq=base,
+        bounds=[(-bound * k, bound * k) for k in unit]
+        + [(0.0, None)] * (2 * m)
+        + [(lo[i] - base[i], hi[i] - base[i]) for i in free],
         method="highs",
     )
     return np.asarray(res.eqlin.marginals, float) if res.status == 0 else None
+
+
+def _excluded(M, lo, hi, slack, bound: float = 1.0) -> bool:
+    """Whether a proof is found that no :math:`\\xi` with :math:`\\|\\xi\\|_\\infty \\le
+    \\beta` has :math:`l \\le M \\xi \\le u` (``bound`` is :math:`\\beta`; entries of ``lo``
+    and ``hi`` may be infinite; equations have :math:`l_i = u_i`).
+
+    The proof is a row vector :math:`y` with
+
+    .. math:: \\min \\{y r : l \\le r \\le u\\} > \\beta \\|y M\\|_1 + \\sum_i |y_i| \\epsilon_i,
+
+    because such a :math:`\\xi` gives :math:`y M \\xi \\le \\beta \\|y M\\|_1` and :math:`r = M
+    \\xi` is one of the points on the left [elementary]. ``slack`` is :math:`\\epsilon > 0`, the
+    error allowed in each row. A linear program proposes :math:`y`
+    (:func:`_separating_row`); the inequality is evaluated here, on the data, so an
+    inaccurate or failing solver can only cause a wrong False."""
+    use = np.isfinite(lo) | np.isfinite(hi)
+    if not use.any():
+        return False
+    # scaled so that each row's slack is the solver's own tolerance
+    d = slack[use] / EQUATION_TOL
+    M, lo, hi = M[use] / d[:, None], lo[use] / d, hi[use] / d
+    y = _separating_row(M, lo, hi, bound)
+    if y is None:
+        return False
+    end = np.where(y > 0, lo, hi)
+    y = np.where(np.isfinite(end), y, 0.0)  # a side without a bound proves nothing
+    end = np.where(np.isfinite(end), end, 0.0)
+    return bool(y @ end > bound * np.abs(y @ M).sum() + EQUATION_TOL * np.abs(y).sum())
+
+
+def _constraint_slack(A, b, largest: float) -> np.ndarray:
+    """Error allowed in each constraint :math:`A \\xi = b`: 1e-7, plus 1e-12 times its
+    numbers and 1e-14 times ``largest``, the largest number of the set (constraints such as
+    :math:`h (c_Y - c_Z)` can hold the rounding of larger numbers)."""
+    # absolute on purpose, also for equations with tiny numbers: translate(), linear_map()
+    # and cuts can leave equations made of rounding only
+    return EQUATION_TOL + ROUNDING * (np.abs(A).sum(axis=1) + np.abs(b)) + 1e-2 * ROUNDING * largest
+
+
+def constraints_infeasible(A, b, largest: float = 0.0) -> bool:
+    """Whether a proof is found that no :math:`\\|\\xi\\|_\\infty \\le 1` satisfies :math:`A
+    \\xi = b` ([scott2016constrained], Prop. 2, eq. (19), is this question; the proof is the
+    one of :func:`_excluded`). ``largest``: the largest other number of the set, for the
+    rounding allowed."""
+    if A.shape[0] == 0:
+        return False
+    largest = max(largest, np.abs(A).max(initial=0.0), np.abs(b).max(initial=0.0))
+    return _excluded(A, b, b, _constraint_slack(A, b, largest))
 
 
 #: outward margin added to linear-program factor bounds where soundness needs an enclosure
@@ -108,11 +164,13 @@ def _separating_row(M, r, bound: float):
 FACTOR_MARGIN = 1e-6
 
 
-def factor_bounds(A, b, p: int, margin: float = 0.0):
+def factor_bounds(A, b, p: int, margin: float = 0.0, largest: float = 0.0):
     """Tightest interval :math:`[\\xi^L, \\xi^U]` of each factor over
     :math:`\\{\\xi : \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}` (``2p`` linear programs;
     [scott2016constrained], eqs. (25)-(26)). Without constraints the answer is
-    :math:`[-1, 1]^p` with no linear program. Returns ``None`` when the set is empty.
+    :math:`[-1, 1]^p` with no linear program. Returns ``None`` when the set is proven empty
+    (:func:`constraints_infeasible`, which takes ``largest``); a bound whose program
+    the solver calls infeasible is -1 or 1.
 
     Rounding: each bound is the solver's optimum, accurate to its tolerance (about 1e-7),
     so it may lie inside the true bound by that much. ``margin`` widens every bound outward
@@ -121,23 +179,22 @@ def factor_bounds(A, b, p: int, margin: float = 0.0):
     A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
     if p == 0:
-        if b.size and np.any(b != 0):
-            return None  # no factor: constraints 0 = b
-        return np.zeros(0), np.zeros(0)
+        empty = constraints_infeasible(np.zeros((b.size, 0)), b, largest)  # constraints 0 = b
+        return None if empty else (np.zeros(0), np.zeros(0))
     A = A.reshape(-1, p)
     if A.shape[0] == 0:
         return -np.ones(p), np.ones(p)
+    if constraints_infeasible(A, b, largest):
+        return None
     lo, hi = np.empty(p), np.empty(p)
     e = np.zeros(p)
     for j in range(p):
         e[:] = 0.0
         e[j] = 1.0
         st, _, v = _linprog(e, A_eq=A, b_eq=b)
-        if st == 2:
-            return None
-        lo[j] = v
+        # not proven empty: an infeasible answer here is the solver's tolerance
+        lo[j] = v if st == 0 else -1.0
         st, _, v = _linprog(-e, A_eq=A, b_eq=b)
-        # feasible just above: an infeasible answer here is the solver's tolerance
         hi[j] = -v if st == 0 else 1.0
     return np.clip(lo - margin, -1.0, 1.0), np.clip(hi + margin, -1.0, 1.0)
 
@@ -277,14 +334,12 @@ class ConstrainedZonotope:
         return tuple(caps)
 
     def is_empty(self) -> bool:
-        """Whether no factor satisfies the constraints: one linear program, cached
-        ([scott2016constrained], Prop. 2, eq. (19), as a feasibility problem). Errs only
-        by the solver's feasibility tolerance (a set thinner than about 1e-7 in factor
-        space may be called non-empty)."""
+        """Whether no factor satisfies the constraints ([scott2016constrained], Prop. 2,
+        eq. (19)): one linear program, cached. True only with a proof checked on the data
+        (:func:`constraints_infeasible`), so it errs only towards False: a set that misses
+        being non-empty by less than the slack of :meth:`contains` counts as non-empty."""
         if self._empty is None:
-            p = self.n_generators
-            st, _, _ = _linprog(np.zeros(p), A_eq=self.A, b_eq=self.b)
-            self._empty = st == 2
+            self._empty = constraints_infeasible(self.A, self.b, self._largest())
         return self._empty
 
     def factor_bounds(self):
@@ -293,8 +348,25 @@ class ConstrainedZonotope:
         if self._factor_bounds is None:
             if self.is_empty():
                 return None
-            self._factor_bounds = factor_bounds(self.A, self.b, self.n_generators)
+            self._factor_bounds = factor_bounds(
+                self.A, self.b, self.n_generators, largest=self._largest()
+            )
         return self._factor_bounds
+
+    def _largest(self) -> float:
+        """The largest number of the set, for the rounding allowed in its constraints."""
+        parts = (self.center, self.generators, self.A, self.b)
+        return float(max(np.abs(v).max(initial=0.0) for v in parts))
+
+    def _rows(self):
+        """``M = [G; A]`` and the error allowed in each row, without the part that comes from
+        the point or box a test adds."""
+        M = np.vstack([self.generators, self.A])
+        largest = self._largest()
+        size = np.abs(self.generators).sum(axis=1) + np.abs(self.center)
+        return M, np.concatenate(
+            [EQUATION_TOL + ROUNDING * size, _constraint_slack(self.A, self.b, largest)]
+        )
 
     def contains(self, x, tol: float = TOL):
         """Membership of points (one boolean per row; a single point gives one boolean).
@@ -308,8 +380,8 @@ class ConstrainedZonotope:
 
         because every :math:`\\xi` with :math:`M \\xi = r` and :math:`\\|\\xi\\|_\\infty \\le
         1` has :math:`y r = y M \\xi \\le \\|y M\\|_1` [elementary]. A linear program proposes
-        :math:`y` (:func:`_separating_row`); the inequality is then evaluated on the data of
-        the set, so an inaccurate or failing solver can only cause a wrong True.
+        :math:`y`; the inequality is then evaluated on the data of the set (:func:`_excluded`),
+        so an inaccurate or failing solver can only cause a wrong True.
 
         The slack :math:`\\epsilon_i` is the error allowed in equation :math:`i`: 1e-7, plus
         1e-12 times the equation's numbers (with :math:`|x_i| + |c_i|` for the rows of
@@ -321,8 +393,8 @@ class ConstrainedZonotope:
           scale the set and the points up first;
         - the slack is in the equations, not a distance: when equations nearly depend on each
           other, or large generators cancel, an accepted point can lie further away;
-        - a set that :meth:`is_empty` calls empty can contain points for these reasons, or
-          because the solver behind :meth:`is_empty` is wrong.
+        - in rare cases within the slack a set that :meth:`is_empty` calls empty contains
+          points: ``tol`` applies here only.
 
         ``tol`` (finite, at least -1) changes the bound on the factors to :math:`1 + \\mathrm{tol}`;
         a generator :math:`g_j` then moves the boundary by up to :math:`\\mathrm{tol} |g_j|`.
@@ -337,26 +409,13 @@ class ConstrainedZonotope:
         a = np.atleast_2d(a)
         if a.ndim != 2 or a.shape[1] != self.dim:
             raise ValueError(f"points must have {self.dim} coordinates, got shape {np.shape(x)}")
-        # no is_empty() here: the rows of A are part of the test, and its answer has no proof
-        M = np.vstack([self.generators, self.A])
-        size = np.abs(M).sum(axis=1)
-        # constraints such as h (c_Y - c_Z) can hold the rounding of larger numbers
-        largest = max(np.abs(v).max(initial=0.0) for v in (self.center, M, self.b))
+        M, slack = self._rows()
         out = np.ones(a.shape[0], bool)
         for i, xi in enumerate(a):
             r = np.concatenate([xi - self.center, self.b])
-            numbers = size + np.concatenate([np.abs(xi) + np.abs(self.center), np.abs(self.b)])
-            # absolute on purpose, also for equations with tiny numbers: translate(),
-            # linear_map() and cuts can leave equations made of rounding only
-            slack = EQUATION_TOL + ROUNDING * numbers
-            slack[self.dim :] += 1e-2 * ROUNDING * largest
-            # scaled so that each equation's slack is the solver's own tolerance
-            d = slack / EQUATION_TOL
-            Ms, rs = M / d[:, None], r / d
-            y = _separating_row(Ms, rs, 1.0 + tol)
-            if y is not None:
-                bound = (1.0 + tol) * np.abs(y @ Ms).sum() + EQUATION_TOL * np.abs(y).sum()
-                out[i] = not y @ rs > bound
+            eps = slack.copy()
+            eps[: self.dim] += ROUNDING * np.abs(xi)
+            out[i] = not _excluded(M, r, r, eps, 1.0 + tol)
         return bool(out[0]) if single else out
 
     def support(self, D) -> np.ndarray:
@@ -395,23 +454,35 @@ class ConstrainedZonotope:
     def meets_boxes(self, lo, hi) -> np.ndarray:
         """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): whether some
         :math:`\\xi` with :math:`\\|\\xi\\|_\\infty \\le 1`, :math:`A \\xi = b` puts
-        :math:`c + G \\xi` in the box (one linear program per box; [elementary: the
-        definition]). Errs only towards True (by the solver's feasibility tolerance)."""
+        :math:`c + G \\xi` in the box (at most one linear program per box; [elementary: the
+        definition]). False only with a proof checked on the data (:func:`_excluded` for
+        :math:`l - c \\le G \\xi \\le u - c`, :math:`A \\xi = b`, with the slack of
+        :meth:`contains`), so it errs only towards True. Bounds that the zonotope without
+        constraints cannot reach are left out. A box with ``lo > hi`` is empty and gives
+        False."""
         lo = np.atleast_2d(np.asarray(lo, float))
         hi = np.atleast_2d(np.asarray(hi, float))
         if lo.shape != hi.shape or lo.shape[1] != self.dim:
             raise ValueError(f"boxes must be rows of {self.dim} bounds")
+        n = self.dim
+        M, slack = self._rows()
+        size = np.abs(self.generators).sum(axis=1)
         out = np.zeros(lo.shape[0], bool)
-        if self.is_empty():
-            return out
-        G, c = self.generators, self.center
-        A_ub = np.vstack([G, -G])
-        p = self.n_generators
         for i in range(lo.shape[0]):
-            b_ub = np.concatenate([hi[i] - c, c - lo[i]])
-            fin = np.isfinite(b_ub)
-            st, _, _ = _linprog(np.zeros(p), A_ub[fin], b_ub[fin], self.A, self.b)
-            out[i] = st != 2
+            if np.any(lo[i] > hi[i]):
+                continue
+            low, high = lo[i] - self.center, hi[i] - self.center
+            low = np.where(low > -size, low, -np.inf)
+            high = np.where(high < size, high, np.inf)
+            if np.all(np.isinf(low) & np.isinf(high)):
+                out[i] = not self.is_empty()
+                continue
+            eps = slack.copy()
+            for given, kept in ((lo[i], low), (hi[i], high)):
+                eps[:n] += ROUNDING * np.where(np.isfinite(kept), np.abs(given), 0.0)
+            out[i] = not _excluded(
+                M, np.concatenate([low, self.b]), np.concatenate([high, self.b]), eps
+            )
         return out
 
     # ------------------------------------------------------------------ operations

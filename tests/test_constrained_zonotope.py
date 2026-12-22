@@ -152,6 +152,67 @@ def test_membership_with_badly_scaled_numbers(kind, s):
             assert not Z.contains(out)
 
 
+@pytest.mark.parametrize("kind", ["all", "small", "rows", "columns", "dependent"])
+@pytest.mark.parametrize("s", [1e4, 1e8])
+def test_emptiness_and_boxes_with_badly_scaled_numbers(kind, s):
+    """A set with a known member is not empty and meets every box around the member (F-281),
+    alone and after a Minkowski sum."""
+    rng = np.random.default_rng(1)
+    for _ in range(40):
+        Z, x, out = scaled_member(rng, kind, s)
+        assert not Z.is_empty()
+        w = 1e-3 * np.abs(Z.generators).sum(axis=1)
+        inf = np.full(Z.dim, np.inf)
+        assert np.all(Z.meets_boxes([x, x - w, x, -inf, -inf], [x, x + w, inf, x, inf]))
+        assert Z.minkowski_sum(np.zeros(Z.dim)).contains(x)
+        assert Z.minkowski_sum(Z.reflect()).contains(np.zeros(Z.dim))
+        if kind != "small" and (kind, s) != ("rows", 1e8):  # numbers below the slack
+            assert not Z.meets_boxes([out], [out])[0]
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_meets_boxes_matches_polytope(seed):
+    rng = np.random.default_rng(seed)
+    Z = random_cz(rng, n=2, p=4, nc=1)
+    P = Z.to_polytope()
+    mid = rng.normal(scale=2.0, size=(60, 2))
+    lo, hi = mid - rng.uniform(0, 0.5, (60, 2)), mid + rng.uniform(0, 0.5, (60, 2))
+    lo[::7, 0], hi[::5, 1] = -np.inf, np.inf
+    want = P.meets_boxes(lo, hi)
+    assert want.any() and not want.all()
+    np.testing.assert_array_equal(Z.meets_boxes(lo, hi), want)
+
+
+def test_meets_boxes_edge_cases():
+    Z = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [0.5])  # (-0.5, 1) to (1, -0.5)
+    inf = np.inf
+    lo = [[1.0, -9], [1.0 + 1e-5, -9], [-inf, -inf], [-inf, 1.1], [0.3, 0.3], [2, 0]]
+    hi = [[9, 9], [9, 9], [inf, inf], [inf, inf], [inf, inf], [1, 1]]
+    np.testing.assert_array_equal(Z.meets_boxes(lo, hi), [True, False, True, False, False, False])
+    P = ConstrainedZonotope([1.0, 2.0])  # a point
+    np.testing.assert_array_equal(P.meets_boxes([[1, 2], [1.1, 2]], [[1, 3], [2, 3]]), [1, 0])
+
+
+def test_emptiness_needs_a_proof(monkeypatch):
+    """Near-dependent constraints that the plain linear program called infeasible: the set
+    has the member xi = (-1, -1, 0.5) and must survive a Minkowski sum."""
+    A = np.array([[-3, 1, 2.0**-8], [-15 + 3 * 2.0**-21, 5, 5 * 2.0**-8]])
+    xi = np.array([-1.0, -1.0, 0.5])
+    Z = ConstrainedZonotope(np.zeros(3), np.eye(3), A, A @ xi)
+    assert not Z.is_empty() and Z.factor_bounds() is not None
+    assert Z.minkowski_sum(Box([-1, -1, -1], [1, 1, 1])).contains(xi)
+    # clearly and slightly empty sets are still recognized
+    for b in (3.0, 2.0 + 1e-5):
+        E = ConstrainedZonotope([0, 0], np.eye(2), [[1, 1]], [b])
+        assert E.is_empty() and E.factor_bounds() is None
+        assert not E.meets_boxes([[-np.inf] * 2], [[np.inf] * 2])[0]
+    # no proof, no "empty"
+    import ddma.core.constrained_zonotope as module
+
+    monkeypatch.setattr(module, "_separating_row", lambda *a: None)
+    assert not ConstrainedZonotope([0], [[1]], [[1]], [3.0]).is_empty()
+
+
 def test_membership_in_larger_units():
     """The same set and points in other units (and each constraint in its own) give the same
     answers."""
