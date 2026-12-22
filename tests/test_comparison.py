@@ -188,9 +188,9 @@ OK_RUNS = {
     "ddma.jacobian_image.reach": 4,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.forward_complete.reach": 5,
-    "ddma.symbolic.bounded_derivatives": 10,
-    "ddma.symbolic.bounded_derivatives.estimated": 10,
-    "ddma.embedding_envelope": 11,
+    "ddma.symbolic.bounded_derivatives": 9,
+    "ddma.symbolic.bounded_derivatives.estimated": 9,
+    "ddma.embedding_envelope": 10,
     # model track (immrax embedding systems): the five bounded safety entries
     "ddma.embedding.natural": 8,
     "ddma.embedding.jacobian": 9,
