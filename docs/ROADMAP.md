@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 19 of 23 items done (M2.1, M2.3, M2.6 to M2.19, M2.21 to M2.23); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5), rest of wave 7 | waves 1 to 4, 7, 8 |
+| M2 External methods, deterministic | 20 of 23 items done (M2.1, M2.3, M2.6 to M2.23); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | not started | wave 6 |
@@ -129,7 +129,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
 | 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | done [#215](https://github.com/anas-makdesi/ddma/pull/215), [#221](https://github.com/anas-makdesi/ddma/pull/221) |
 | 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | done [#220](https://github.com/anas-makdesi/ddma/pull/220) |
-| 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | planned |
+| 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | done [#233](https://github.com/anas-makdesi/ddma/pull/233) |
 | 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | done [#232](https://github.com/anas-makdesi/ddma/pull/232) |
 | 8 Neural networks | 147 (methods catalogue) | Mathiesen et al. 2025 | M2.23 | done [#222](https://github.com/anas-makdesi/ddma/pull/222) |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
@@ -288,7 +288,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.17 | **Ivanova, Saoud, Girard (2022)**: lazy synthesis for monotone systems. Wave 4, #27. | On-demand successors for monotone systems. | done [#101](https://github.com/anas-makdesi/ddma/pull/101) |
 | M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | done: Python, the relation in [#215](https://github.com/anas-makdesi/ddma/pull/215), the method in [#221](https://github.com/anas-makdesi/ddma/pull/221); "more than 92 %" of the example not reproduced; MATLAB planned |
 | M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | done: Python [#220](https://github.com/anas-makdesi/ddma/pull/220), with a corrected version because the printed case studies do not hold; MATLAB planned |
-| M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven child of M2.6; relation to be confirmed from the full text. | planned |
+| M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven; no grid in the state space, states are recent outputs and inputs; relation kind `sampled_run_alternating_simulation` (right for most starts, whole runs). | done: Python [#233](https://github.com/anas-makdesi/ddma/pull/233) (`ddma.methods.random_exploration`, R-0105), mountain car within 8 %; the linear example's counts and the two-stage design not reproduced; Props. 24 and 27 of the source are false as printed, corrected versions are new and unproven; MATLAB planned |
 | M2.21 | **Banse et al. (L4DC 2023)**: memory-dependent abstractions from output trajectories. Wave 7, #42. | Data-driven, no model-based parent; no relation (the source gives no guarantee). | done: Python [#232](https://github.com/anas-makdesi/ddma/pull/232) (`ddma.methods.memory_markov`, R-0106), Figs. 4 to 6 reproduced; Prop. 6 and Thm. 8 of the source are false as written; not in the comparison; MATLAB planned |
 | M2.22 | **Other estimators of Jacobian, Lipschitz and disturbance bounds** from data, each with its stated confidence. Not a wave item. | Inputs of M2.1, M2.3 and the data models; measures where the price of data comes from. | done [#71](https://github.com/anas-makdesi/ddma/pull/71), [#82](https://github.com/anas-makdesi/ddma/pull/82) |
 | M2.23 | **Mathiesen, Vertovec, Fabiano, Laurenti, Abate (2025)**: certified neural approximations of nonlinear dynamics. Wave 8, first method. | A network with a proven error replaces the dynamics; its bounds on boxes serve the later neural methods. | done: Python [#222](https://github.com/anas-makdesi/ddma/pull/222); dReal columns, the authors' own networks and the compression example not reproduced; MATLAB planned |
@@ -492,5 +492,6 @@ linked in the M0 and M1 tables.
 | [#226](https://github.com/anas-makdesi/ddma/pull/226) | M4.3 (temporal logic) |
 | [#231](https://github.com/anas-makdesi/ddma/pull/231) | M4.7, M4.8 (models of random systems with split cells, core part) |
 | [#232](https://github.com/anas-makdesi/ddma/pull/232) | M2.21 |
+| [#233](https://github.com/anas-makdesi/ddma/pull/233) | M2.20 |
 | [#234](https://github.com/anas-makdesi/ddma/pull/234) | M4.10, M4.11 (random systems in continuous time, core part) |
 | [#236](https://github.com/anas-makdesi/ddma/pull/236) | M4.3 (no time limit for a concrete system) |
