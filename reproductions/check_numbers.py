@@ -72,6 +72,12 @@ CHECKS = {
         ["reproductions/tac2023_alanwar_measurement_noise.py", "--full"],
         "full",
     ),
+    "tac2023_alanwar_polynomial": (["reproductions/tac2023_alanwar_polynomial.py"], "quick"),
+    "tac2023_alanwar_polynomial_full": (
+        ["reproductions/tac2023_alanwar_polynomial.py", "--full"],
+        "full",
+    ),
+    "tac2023_alanwar_lipschitz": (["reproductions/tac2023_alanwar_lipschitz.py"], "quick"),
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2019_reissig_optimal": (["reproductions/tac2019_reissig_optimal.py"], "quick"),

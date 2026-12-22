@@ -152,15 +152,15 @@ def right_inverse(H, name: str = "[X_-; U_-]", rows: str = "n_x + n_u") -> np.nd
     full row rank [elementary]. ``name`` and ``rows`` name the matrix and its number of rows
     in the error messages."""
     H = np.atleast_2d(np.asarray(H, float))
-    r = np.linalg.matrix_rank(H)
+    d = np.linalg.norm(H, axis=1)
+    Hs = H / np.where(d > 0, d, 1.0)[:, None]  # a zero row stays zero: rank deficient
+    r = np.linalg.matrix_rank(Hs)
     if r < H.shape[0]:
         raise ValueError(
             f"{name} has rank {r} < {H.shape[0]} = {rows}: the data do not excite the "
             f"system enough (Lemma 1 of {SOURCE} needs full row rank; Remark 1: use "
             "persistently exciting inputs or more data)"
         )
-    d = np.linalg.norm(H, axis=1)
-    Hs = H / d[:, None]
     cond = float(np.linalg.cond(Hs))
     if cond > MAX_CONDITION:
         raise ValueError(
@@ -214,9 +214,12 @@ def constrained_models_from_regressor(
     n, T = Xp.shape
     H_inv = right_inverse(H, **names)
     K = null_space(H)  # (T, T - rows)
+    if K.shape[1] != T - H.shape[0]:
+        # badly scaled rows: the same kernel, with a rank that is clear of rounding
+        K = null_space(H / np.linalg.norm(H, axis=1)[:, None])
     A = _columns([G @ K for G in noise.generators], n * K.shape[1])
     b = ((Xp - noise.center) @ K).reshape(-1, order="F")
-    if compress:
+    if compress or A.shape[1] == 0:  # without noise there is nothing to constrain, only to check
         A, b, residual = _compress(A, b)
         scale = max(1.0, float(np.abs(Xp).max()))
         if residual > 1e-8 * scale * max(1, T):
@@ -231,7 +234,9 @@ def constrained_models_from_regressor(
         raise ValueError(
             "the data are inconsistent with the noise bound: no noise matrix in the bound "
             "explains them (the constraints have no solution with |beta| <= 1); is the system "
-            "in the assumed class and the noise inside its bound?"
+            "in the assumed class and the noise inside its bound? (With a bound below about "
+            "1e-6 of the size of the data, rounding alone can cause this when the noise sits at "
+            "its bound.)"
         )
     return N.reflect().minkowski_sum(Xp).right_multiply(H_inv)
 

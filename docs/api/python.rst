@@ -692,6 +692,43 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autoclass:: ddma.methods.matrix_zonotope_measurement_noise.PracticalModel
    :members: step
 
+Polynomial systems with matrix zonotopes (``ddma.methods.matrix_zonotope_nonlinear``)
+----------------------------------------------------------------------------------------
+
+Sets of polynomial coefficients consistent with noisy data and reachable sets from them
+(Alanwar et al. 2023, Sec. V-A; R-0092); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear
+   :no-members:
+
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.MonomialBasis
+   :members: up_to_degree, n_z, n_u, degree, names, evaluate, interval, derivative_interval
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.contains_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reach_step
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_guarantee
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle
+   :members:
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear_recipe
+   :no-members:
+
+Lipschitz systems with a local affine model (``ddma.methods.matrix_zonotope_lipschitz``)
+----------------------------------------------------------------------------------------
+
+Reachable sets of unknown Lipschitz systems from noisy data (Alanwar et al. 2023, Sec. V-B, with
+the margin of Alg. 6 corrected; R-0099); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_lipschitz
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.covering_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.nearest_neighbour_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.local_affine_model
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.residual_zonotope
+
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
 
