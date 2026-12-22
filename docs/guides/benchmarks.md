@@ -217,7 +217,7 @@ fit without changing it:
   capabilities; zonotopes or polytopes add a new set type, not a new field.
 - `noise` is a read-only view of the system: the process disturbance $W$
   (`system.disturbance.support`), the measurement noise (`system.measurement_noise`) and, for
-  stochastic systems, a distribution (`noise.random` for the noise of a random system,
+  stochastic systems, a distribution (`noise.random` for the noise of a random system, the word `"continuous_time"` in continuous time,
   {doc}`random-systems`); `noise.kind` is `"none"`, `"bounded"` or
   `"stochastic"`. How the source drew $w$ for its data is `setup["data_law"]`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over
