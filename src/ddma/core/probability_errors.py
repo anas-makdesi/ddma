@@ -43,6 +43,7 @@ from .random_abstraction import (
     CoupledWitness,
     FiniteStochasticDynamics,
     _cell_targets,
+    _check_inputs,
     _check_random_kind,
     _enabled,
     _grid,
@@ -169,6 +170,11 @@ def _moves_stochastic(game: Game, x, x_a) -> None:
         return _moves_coupled(game, x, x_a)
     if not _single_valued(game.relation.witness):
         raise NotImplementedError("the falsifier needs a functional witness or a joint law")
+    if not has(game.abstraction.abstract, FiniteStochasticDynamics):
+        raise NotImplementedError(
+            "the falsifier needs a finite abstract system, or a witness with a joint law "
+            "(CoupledWitness)"
+        )
     r, conc = game.relation, game.abstraction.concrete
     model = game.abstraction.abstract.stochastic_transitions()
     for p in _subset(np.flatnonzero(model.enabled_mask[int(x_a)]), game.abstract_inputs, game.rng):
@@ -192,7 +198,8 @@ _TEST_BETA = 1e-6
 def _moves_coupled(game: Game, x, x_a) -> None:
     """The move condition of a relation with a joint law, by simulation: the share of
     ``game.successors`` steps after which the pair is no longer related refutes
-    :math:`\\delta` when its Clopper-Pearson interval at level :math:`10^{-6}` lies above it."""
+    :math:`\\delta` when its Clopper-Pearson interval at level :math:`10^{-6}` lies above it.
+    Not tested: that the draws of the witness have the law of the abstract system."""
     r, conc, abst = game.relation, game.abstraction.concrete, game.abstraction.abstract
     if has(abst, FiniteStochasticDynamics):
         inputs = _subset(abst.enabled(x_a), game.abstract_inputs, game.rng)
@@ -242,6 +249,7 @@ def markov_abstraction(
         )
     if not (has(system, LandingRanges) and has(system, LandingProbability)):
         raise TypeError("the system must offer LandingRanges and a known law")
+    _check_inputs(U, system.input_space)
     K, P = X.n_cells, U.n_cells
     t_lo, _, t_inner = _cell_targets(X)
     count, idx, prob, delta = np.zeros((K + 1) * P, np.int64), [], [], 0.0

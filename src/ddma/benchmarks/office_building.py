@@ -50,7 +50,7 @@ G = np.array(
     ]
 )
 C = np.array([[0.0, 1.0, 0.0, 0.0, 0.0]])
-#: |u_s| of the smaller models; c_1 = 0.04 is not printed, it is what Table 1 needs
+#: |u_s| of the smaller models; c_1 = 0.2^2 in Sec. 5.3
 INPUT_BOUND = 0.2
 
 #: App. A of the source: the smaller models M1 to M4 and their relations (numbers as printed)
@@ -172,8 +172,6 @@ def benchmark_office() -> Benchmark:
             "simulated_from_edge": 0.9987,
         },
         notes=(
-            "The bound c_1 on the squared input of the smaller models is not printed; "
-            "c_1 = 0.04 reproduces Table 1.",
             "The first two columns of the noise matrix are proportional up to the printed digits.",
         ),
     )

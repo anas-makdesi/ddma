@@ -75,6 +75,9 @@ _RESULT = "R-0100"
 MATCH_TOL = 1e-9
 #: relative tolerance of membership in the relation
 MEMBER_TOL = 1e-9
+#: rounding allowed in the distance, relative to the terms that it is the difference of; it
+#: decides alone when epsilon is 0
+ROUND_TOL = 1e-12
 #: singular values below this share of the largest one count as zero
 RANK_TOL = 1e-12
 
@@ -210,8 +213,12 @@ def decoupled(model: LinearGaussianSystem) -> tuple:
         name=s.name,
         input_names=s.input_names,
     )
-    G_z = T @ G
-    G_z[p:] = V.T @ other if n > p else G_z[p:]
+    G_z = np.vstack([out, V.T @ other if n > p else other])
+    for _ in range(2):  # orthogonal rows up to the last digits: rounding would hide it
+        for i in range(1, n):
+            for k in range(i):
+                if (d := G_z[k] @ G_z[k]) > 0:
+                    G_z[i] -= (G_z[i] @ G_z[k] / d) * G_z[k]
     return LinearGaussianSystem(nominal, G_z), T
 
 
@@ -250,7 +257,10 @@ class SharedNoiseWitness:
 
     def contains(self, x_c, x_a) -> bool:
         """True when the two states (every pair of rows) are related."""
-        return bool(np.all(self.distance(x_c, x_a) <= self.epsilon * (1 + MEMBER_TOL)))
+        size = np.abs(np.asarray(x_c, float)) @ np.abs(self.L).T
+        size = size + np.abs(np.asarray(x_a, float)) @ np.abs(self.L @ self.P).T
+        rounding = ROUND_TOL * np.linalg.norm(size, axis=-1)
+        return bool(np.all(self.distance(x_c, x_a) <= self.epsilon * (1 + MEMBER_TOL) + rounding))
 
     def first_abstract_state(self, x_c):
         """The abstract state closest to ``x_c`` in the distance of the relation, or None when
@@ -278,7 +288,7 @@ class SharedNoiseWitness:
         d = self.L @ self.P @ rng.standard_normal(x_a.size)
         # largest t with |e - t d| <= epsilon; d = L P v
         v = np.linalg.pinv(self.L @ self.P) @ d
-        a, b, c = d @ d, e @ d, e @ e - self.epsilon**2
+        a, b, c = d @ d, e @ d, e @ e - (self.epsilon * (1 - 1e-9)) ** 2
         if a <= 0:
             return x_a
         t = (b + np.sqrt(max(b * b - a * min(c, 0.0), 0.0))) / a
@@ -431,6 +441,10 @@ def _best_multipliers(S, D, U, c_w: float, c_u: float, at: float | None = None) 
         raise ValueError("the error does not contract in the norm of M: is A + B K stable?")
     DD, UU = D @ D.T, U @ U.T
     has_w, has_u = bool(np.any(DD)) and c_w > 0, bool(np.any(UU)) and c_u > 0
+    if not has_u:
+        c_u = 0.0
+    elif not np.isfinite(c_u):
+        raise ValueError("the input of the smaller model matters, so its input set must be bounded")
     if not (has_w or has_u):
         return 0.0, (rho2, 0.0, 0.0)
     fixed = 0.0 if rho2 == 0.0 else at
@@ -524,6 +538,8 @@ def _optimise(concrete, abstract, P, c_w, c_u, K, R) -> tuple:
         ) from err
     A, B, C, G = concrete.matrices
     _, H, _, Ga = abstract.matrices
+    if not np.isfinite(c_u):
+        raise ValueError("finding M needs a bounded input set of the smaller model")
     n, m, p = A.shape[0], B.shape[1], C.shape[0]
     D = G - P @ Ga
     q, d = H.shape[1], D.shape[1]
@@ -644,10 +660,14 @@ def reduced_relation(
         raise ValueError("a given M needs K and R")
     M = _given(M, (n, n), "M")
     M = 0.5 * (M + M.T)
-    if np.linalg.eigvalsh(M)[0] < -1e-12 * np.linalg.norm(M) or (
-        np.linalg.eigvalsh(M - C.T @ C)[0] < -1e-9 * np.linalg.norm(C) ** 2
-    ):
+    if np.linalg.eigvalsh(M)[0] < -1e-12 * np.linalg.norm(M):
+        raise ValueError("M must be positive semidefinite")
+    L = _factor(M)
+    Li = np.linalg.pinv(L)
+    size = np.linalg.norm(C @ Li, 2)  # |C e| <= size |L e| when C vanishes on the kernel of M
+    if size > 1 + 1e-9 or np.linalg.norm(C - C @ Li @ L) > 1e-12 * np.linalg.norm(C):
         raise ValueError("M - C'C must be positive semidefinite")
+    M = M * max(1.0, size) ** 2
     S, D, V = _error_terms(concrete, abstract, P, R, K, M)
     dof = _rank(D)
     record = (concrete, abstract, P, Q, R, K, M)

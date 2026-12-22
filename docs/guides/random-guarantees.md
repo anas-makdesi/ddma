@@ -95,7 +95,8 @@ xs, memory, us = b.controller.closed_loop(np.zeros(5), np.random.default_rng(0))
 ```
 
 Sets are given for the outputs of the real system; ddma shrinks and grows them by $\varepsilon$. `recovery` gives
-the input after the two have separated. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
+the input after the two have separated, or when the controller of the smaller model has none.
+The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
 start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
 [R-0100](../theory/R-0100.md).
 

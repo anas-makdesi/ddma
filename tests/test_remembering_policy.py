@@ -66,18 +66,12 @@ class Coupled:
         return {"type": "witness", "name": self.name}
 
 
-class Chain(core.FiniteStochasticSystem):
-    """A finite chain that can be simulated."""
-
-    def sample_step(self, rng, x, u):
-        row = self.model.row(int(np.ravel(x)[0]) * N_P + int(np.ravel(u)[0]))
-        return np.array([float(rng.choice(len(row), p=row / row.sum()))])
-
-
 def _finite(P, y):
     model = core.MarkovTransitions.from_dense(P)
     space = core.Box([0.0], [1.0])
-    return Chain(model, output_space=space, output_map=core.PointOutput(y[:, None]))
+    return core.FiniteStochasticSystem(
+        model, output_space=space, output_map=core.PointOutput(y[:, None])
+    )
 
 
 @pytest.fixture(scope="module")
@@ -163,6 +157,13 @@ def test_the_simulated_controller_is_the_exact_one(pair):
     assert abs(ok / runs - exact) < 4 * np.sqrt(exact * (1 - exact) / runs)
     delta = A.relation.precision.delta
     assert 0 < separated / runs < 1 - (1 - delta) ** N + 4 * np.sqrt(delta * N / runs)
+
+
+def test_a_run_longer_than_the_bounds(pair):
+    A = _abstraction(pair)
+    b = core.probability_bounds(A, N, safe=SAFE, recovery=lambda x, t: [1])
+    xs, memory, us = b.controller.closed_loop([1.0], np.random.default_rng(0), horizon=N + 3)
+    assert len(us) == N + 3 and np.all(us[N:] == 1) and memory[-1] is None
 
 
 def test_at_uses_the_first_memory(pair):

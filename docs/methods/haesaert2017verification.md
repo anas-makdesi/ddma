@@ -39,7 +39,7 @@ line = core.Box([-float("inf")] * 2, [float("inf")] * 2)
 small = core.LinearSystem(m["A"], m["B"], line, core.Box([-0.2], [0.2]), C=m["C"])
 model, T = decoupled(LinearGaussianSystem(small, m["G"]))
 r = reduced_relation(building, model, delta=1e-3)
-r.epsilon  # 0.0019: the outputs stay this close, except once in 1000 steps
+r.epsilon  # about 0.002: the outputs stay this close, except once in 1000 steps
 ```
 
 Then build a grid model of `model.system` with {func}`~ddma.core.interval_abstraction` and call
@@ -60,7 +60,8 @@ Then build a grid model of `model.system` with {func}`~ddma.core.interval_abstra
 
 From a related start, the controller meets a goal within $N$ steps with probability at least that of
 the grid model minus $1 - (1 - \delta)^N$, for sets shrunk by $\varepsilon$ (Thms. 3, 4; exponent
-$N$: R-0100). ddma adds an upper number for all controllers of this form [elementary]. The numbers hold up to
+$N$: `haesaert2018robust`, Prop. 6). ddma adds an upper number for all controllers of this form
+[elementary]. The numbers hold up to
 rounding in double precision.
 
 The guarantee needs independent Gaussian noise, exactly known matrices, an exact measurement of the state, and
@@ -69,7 +70,8 @@ concrete inputs without limits. ddma refuses a concrete system with limited inpu
 ## Differences from the source
 
 - $M$, $K$ and $R_u$ are found together, by one semidefinite program per value of one number
-  (`vanhuijgevoort2020similarity`, Thm. 9; here also $R_u$), instead of in turns.
+  (`vanhuijgevoort2020similarity`, Sec. 5, eq. (29), for $M$ and $K$; here also $R_u$), instead of in turns.
+  That paper also optimises how the noises of the two systems are coupled, which ddma does not do yet.
 - The finite step uses intervals ({func}`~ddma.core.interval_abstraction`) instead of FAUST², and ddma's
   grid abstraction instead of PESSOA for the model without noise.
 - The number of degrees of freedom is the rank of the noise that enters the error.
@@ -94,7 +96,6 @@ $\varepsilon = 0.002$ where the source has 0.2.
 - With $F$ as printed in App. A, $A + B F$ is unstable (spectral radius 2.01); $A - B F$ is meant.
 - Sec. 5.2 prints $B_{22} = 0.60$ for the second zone; 0.060 fits the rest of the example.
 - The printed $M$ for M3 violates $M \succeq C^\top C$ by the rounding of its digits.
-- The bound on the smaller model's input is not printed; $|u_s| \le 0.2$ reproduces the table.
 
 Not reproduced: the column $\delta = 1$ of Table 1, FAUST²'s numbers, and the noise sequence of Fig. 3
 ({doc}`../REPRODUCTION`).

@@ -206,7 +206,9 @@ def show(name, relation, small, T, printed=None):
     b = bounds_through(relation, small)
     P, w = relation.P, relation.as_abstraction().relation.witness
     gamma = 1 - (1 - relation.delta) ** 6
-    print(f"  {name}: epsilon {relation.epsilon:.4f}, delta {relation.delta:g}, gamma {gamma:.4f}")
+    # a tiny epsilon found by the solver depends on its rounding: printed rounded up
+    eps = f"{relation.epsilon:.4f}" if relation.epsilon > 0.005 else "below 0.005"
+    print(f"  {name}: epsilon {eps}, delta {relation.delta:g}, gamma {gamma:.4f}")
     edge = T @ np.array([-0.4229, -0.2986])
     for where, z in (("origin", np.zeros(2)), ("edge", edge)):
         x0 = P @ z

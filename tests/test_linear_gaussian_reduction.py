@@ -121,7 +121,11 @@ def test_first_case_study():
     back = reduced_relation(c, a, delta=ball.delta, **maps)
     assert back.epsilon == pytest.approx(0.16, rel=1e-6)
     report = core.check_relation(
-        exact.as_abstraction(), states=np.zeros((1, 3)), successors=20_000, abstract_inputs=1
+        exact.as_abstraction(),
+        states=np.random.default_rng(1).normal(20, 1, (50, 3)),
+        successors=2000,
+        abstract_inputs=1,
+        rng=np.random.default_rng(0),
     )
     assert not report.refuted
 
@@ -367,3 +371,100 @@ def test_wrong_calls():
         reduced_relation(full, one, delta=0.1, K=[[1.0]], R=[[1.0]], M=[[1.0]])
     with pytest.raises(TypeError, match="discrete-time"):
         LinearGaussianSystem(None, [[1.0]])
+
+
+# ------------------------------------------------------------------ cases found in review
+
+
+def _scalar(bound=None, noise=0.1):
+    return _system([[0.5]], [[1.0]], [[1.0]], [[noise]], bound)
+
+
+def test_a_grid_model_may_only_use_inputs_of_the_smaller_model():
+    r = reduced_relation(_scalar(), _scalar(0.1), delta=0.01, K=[[0.0]], R=[[0.5]], M=[[1.0]])
+    grid = ddma.RectangularPartition.uniform([-1.0], [7.0], [40])
+    inputs = core.FinitePointPartition([[1.9], [2.0], [2.1]])
+    with pytest.raises(ValueError, match="leaves the input set"):
+        core.interval_abstraction(r.abstract.system, grid, inputs)
+    # a model of the same dynamics with a larger input set
+    loose = core.interval_abstraction(_wider(r.abstract.system), grid, inputs)
+    with pytest.raises(ValueError, match="leaves the input set"):
+        core.probability_bounds(r.as_abstraction(), 8, target=core.Box([3.0], [6.0]), model=loose)
+    with pytest.raises(ValueError, match="leaves the input set"):
+        core.markov_abstraction(r.abstract.system, grid, inputs)
+
+
+def _wider(system):
+    from dataclasses import replace
+
+    return replace(system, input_space=_whole(1))
+
+
+def test_equal_systems_stay_related_up_to_rounding():
+    r = reduced_relation(_scalar(), _scalar(0.1), delta=0.01, K=[[0.1]], R=[[1.0]], M=[[1.0]])
+    assert r.epsilon == 0.0
+    w, rng = r.as_abstraction().relation.witness, np.random.default_rng(0)
+    assert not w.contains([1.0], [1.0 + 1e-9])
+    x = rng.normal(size=(1, 1))
+    x_a = w.first_abstract_state(x[0])[None]
+    for _ in range(2000):
+        u_a = rng.uniform(-0.1, 0.1, (1, 1))
+        u = u_a + 0.1 * (x - x_a)
+        new = 0.5 * x + u + 0.1 * rng.standard_normal((1, 1))
+        x_a = w.next_abstract_state(rng, new, x, x_a, u_a, u)
+        x = new
+        assert w.contains(x, x_a)
+
+
+def test_unlimited_abstract_inputs():
+    maps = dict(K=[[0.0]], M=[[1.0]])
+    r = reduced_relation(_scalar(), _scalar(noise=0.05), delta=0.01, R=[[1.0]], **maps)
+    assert r.epsilon == pytest.approx(0.1 * np.sqrt(chi2.isf(0.01, 1)), rel=1e-3)
+    with pytest.raises(ValueError, match="bounded"):
+        reduced_relation(_scalar(), _scalar(), delta=0.01, R=[[0.5]], **maps)
+    pytest.importorskip("cvxpy")
+    with pytest.raises(ValueError, match="bounded"):
+        reduced_relation(_scalar(), _scalar(noise=0.05), delta=0.01)
+
+
+def test_singular_m_must_see_every_output():
+    A, B = np.diag([0.5, 0.9]), [[1.0], [0.0]]
+    C = np.diag([1.0, 1e-5])
+    c = _system(A, B, C, [[0.1], [0.0]])
+    a = _system([[0.5]], [[1.0]], [[1.0], [0.0]], [[0.1]], 1.0)
+    with pytest.raises(ValueError, match="M - C'C"):
+        reduced_relation(c, a, delta=0.1, K=[[0.0, 0.0]], R=[[1.0]], M=np.diag([1.0, 0.0]))
+
+
+def test_decoupled_noise_is_always_recognised():
+    rng = np.random.default_rng(0)
+    for _ in range(300):
+        n = int(rng.integers(2, 5))
+        s = _system(
+            rng.normal(size=(n, n)), rng.normal(size=(n, 1)), rng.normal(size=(1, n)),
+            rng.normal(size=(n, 4)), 1.0,
+        )  # fmt: skip
+        z, T = decoupled(s)
+        assert z.system.law.components is not None
+        TG = T @ s.noise_matrix
+        np.testing.assert_allclose(z.noise_matrix @ z.noise_matrix.T, TG @ TG.T, atol=1e-8)
+
+
+def test_no_mask_with_a_positive_epsilon():
+    small, _ = decoupled(SMALL["M4"])
+    m = PRINTED["M4"]
+    r = reduced_relation(CONCRETE, small, delta=0.01, K=m["K"], R=m["R"], M=m["M"])
+    grid = ddma.RectangularPartition.uniform([-1.0], [1.0], [8])
+    model = core.interval_abstraction(small.system, grid, core.FinitePointPartition([[0.0]]))
+    with pytest.raises(TypeError, match="mask"):
+        core.probability_bounds(r.as_abstraction(), 2, safe=np.ones(9, bool), model=model)
+
+
+def test_a_relation_without_joint_law_is_refused_by_the_falsifier():
+    s = _scalar().system
+    r = core.Relation("stochastic_simulation", "abstract", core.Equal(), core.Precision(),
+                      core.Identity(), core.SameInput())  # fmt: skip
+    g = core.Guarantee(core.RelationHolds(r), sources=(core.Citation("x"),))
+    A = core.Abstraction(s, s, r, (g,), core.Method("test"))
+    with pytest.raises(NotImplementedError, match="joint law"):
+        core.check_relation(A, states=np.zeros((2, 1)))

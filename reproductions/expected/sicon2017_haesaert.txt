@@ -32,10 +32,10 @@ Part B: office building, 5 states
     from the origin: at least 0.7947; simulated: building 0.999; in the smaller set: model 0.864, building 0.865
     from the edge: at least 0.7957; simulated: building 0.999; in the smaller set: model 0.866, building 0.866
 5. The same with K, R and M computed together
-  computed gains: epsilon 0.0018, delta 0.01, gamma 0.0585
+  computed gains: epsilon below 0.005, delta 0.01, gamma 0.0585
     from the origin: at least 0.9404; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
     from the edge: at least 0.9404; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
-  computed gains: epsilon 0.0023, delta 1e-06, gamma 0.0000
+  computed gains: epsilon below 0.005, delta 1e-06, gamma 0.0000
     from the origin: at least 0.9989; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
     from the edge: at least 0.9989; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
 6. Spectral radius: A + B F 2.012, A - B F 0.967

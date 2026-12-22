@@ -143,6 +143,16 @@ class FiniteStochasticSystem(_SignatureMixin):
         """The enabled inputs at state ``q``."""
         return np.flatnonzero(self.model.enabled_mask[int(q)])
 
+    def sample_step(self, rng, q, p) -> int:
+        """A random next state; for a model with one distribution per pair."""
+        if not isinstance(self.model, MarkovTransitions):
+            raise TypeError("only a model with one distribution per pair can be simulated")
+        q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
+        row = self.model.row(q * self.model.n_inputs + p)
+        if not row.any():
+            raise ValueError(f"input {p} is not enabled in state {q}")
+        return int(rng.choice(row.size, p=row / row.sum()))
+
     def to_dict(self) -> dict:
         """Plain-data form; the model by its class name."""
         return {**self._signature_dict(), "model": type(self.model).__name__}
@@ -361,6 +371,23 @@ def _enabled(enabled, X, U) -> np.ndarray:
     return enabled
 
 
+def _check_inputs(U, space) -> None:
+    """ValueError unless the input partition ``U`` lies in the input set ``space``: a controller
+    found on the model would otherwise use inputs that do not exist."""
+    lo, hi = (np.atleast_2d(v) for v in U.cell_boxes(np.arange(U.n_cells)))
+    if isinstance(space, Box):
+        ends = np.array([space.lo, space.hi])
+        slack = 1e-9 * (1.0 + np.abs(np.where(np.isfinite(ends), ends, 0.0)))
+        ok = np.all(lo >= space.lo - slack[0]) and np.all(hi <= space.hi + slack[1])
+    elif isinstance(space, FiniteSet):
+        gap = np.abs(lo[:, None] - space.points[None]) <= 1e-9 * (1.0 + np.abs(space.points[None]))
+        ok = np.array_equal(lo, hi) and np.all(gap.all(axis=2).any(axis=1))
+    else:
+        return
+    if not ok:
+        raise ValueError("the input partition leaves the input set of the system")
+
+
 def _record(system, X, U, kind, model, precision, guarantee, method) -> Abstraction:
     """The abstraction record of a finite model on the cells of ``X`` and one extra state."""
     witness = CellOrOutside(X)
@@ -403,6 +430,7 @@ def interval_abstraction(
     X, enabled = _grid(X), _enabled(enabled, X, U)
     if not has(system, LandingRanges):
         raise TypeError("the system must offer LandingRanges (StochasticSystem.from_nominal)")
+    _check_inputs(U, system.input_space)
     K, P = X.n_cells, U.n_cells
     beta = None
     if has(system.law, BoxProbability):
@@ -491,7 +519,10 @@ class RememberingPolicy:
     abstraction gives at ``x_a``, and applies the answer of the interface. After the step it draws
     the next abstract state from the relation's joint law, given the measured next state. Once the
     two are no longer related the guarantee has used up its failure probability, and any input is
-    allowed: ``recovery(x, t)`` gives it (None: no input).
+    allowed: ``recovery(x, t)`` gives it (None: no input). It is also used when the abstract
+    controller has no input, as the goal is then decided for the smaller sets, or lost. The run may
+    still succeed after that, and an upper bound for controllers that answer abstract inputs does
+    not cover it.
 
     - ``guarantee``: what is claimed for it (None for a controller put together by hand);
     - ``policy``: the abstract controller, ``policy[t, q]`` when the abstraction is finite
@@ -536,8 +567,11 @@ class RememberingPolicy:
 
     def choose(self, x, t: int, x_a, pick: str = "center", rng=None) -> tuple:
         """``(u, u_a)``: the input at step ``t`` with the memory ``x_a``, and the abstract input
-        it answers (None when it comes from ``recovery``). ``u`` is None when no input is known."""
-        if x_a is not None:
+        it answers (None when it comes from ``recovery``: the two have separated, the abstract
+        controller has no input, or the horizon of the guarantee is over). ``u`` is None when no
+        input is known."""
+        over = self.guarantee is not None and t >= self.guarantee.claim.horizon
+        if x_a is not None and not over:
             if self.inner is None:
                 p = int(self.policy[t, int(np.ravel(x_a)[0])])
                 u_a = None if p < 0 else p
@@ -670,6 +704,8 @@ def _model_masks(abstraction, model, A) -> tuple:
     r = abstraction.relation
     n = model.abstract.stochastic_transitions().n_states
     if isinstance(A, np.ndarray):
+        if np.any(np.asarray(r.precision.epsilon, float) > 0):
+            raise TypeError("a mask cannot be shrunk and grown by epsilon: give a set of outputs")
         return _masks(model, A)
     eps = 0.0
     if isinstance(r.output_match, Distance):
@@ -763,6 +799,10 @@ def probability_bounds(
             raise ValueError(f"model needs a {KIND} or a {APPROXIMATE} relation")
         if not _is_model_of(model, abstraction.abstract):
             raise ValueError("model is not a model of the abstract system of abstraction")
+        if not isinstance(model.relation.interface, CellInputs):
+            raise TypeError("model must answer its inputs by the cells of an input partition")
+        # epsilon and delta hold for the inputs of the abstract system only
+        _check_inputs(model.relation.interface.partition, abstraction.abstract.input_space)
     elif not has(abstraction.abstract, FiniteStochasticDynamics):
         raise ValueError("the abstract system is not finite: give a finite model of it")
     N, finite = _steps(horizon), abstraction if model is None else model
@@ -789,7 +829,7 @@ def probability_bounds(
         conditions = (
             "for runs that start in a pair of related states; upper bound: for controllers that "
             "remember the abstract state and, while the two are related, answer an abstract input "
-            "through the interface, where " + cls
+            "through the interface, where " + cls + "; not for recovery inputs before that"
         )
     else:
         conditions = "upper bound: for " + (
