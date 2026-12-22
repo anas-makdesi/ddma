@@ -64,6 +64,8 @@ CHECKS = {
     "tac2006_tabuada": (["reproductions/tac2006_tabuada.py"], "quick"),
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
+    "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
+    "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),

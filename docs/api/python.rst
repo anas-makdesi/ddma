@@ -641,6 +641,23 @@ on the cells (Kloetzer and Belta 2008; R-0084); see :doc:`../methods/kloetzer200
    :members: initial_cells, contains, simulate, guarantee
 .. autofunction:: ddma.methods.facet_control.control_strategy
 
+Target points and probabilities from noise samples (``ddma.methods.target_point_abstraction``)
+----------------------------------------------------------------------------------------------
+
+Finite models of a linear system whose noise is known only from samples (Badings et al. 2023;
+R-0101); see :doc:`../methods/badings2023robust`.
+
+.. automodule:: ddma.methods.target_point_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_point_abstraction.target_point_abstraction
+.. autofunction:: ddma.methods.target_point_abstraction.group_steps
+.. autofunction:: ddma.methods.target_point_abstraction.landing_interval
+.. autoclass:: ddma.methods.target_point_abstraction.TargetPointInputs
+   :members: target, concrete_inputs, to_dict
+.. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
+   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 

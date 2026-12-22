@@ -123,7 +123,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 29 | Soudjani, Abate 2013 | M4.6 | done [#223](https://github.com/anas-makdesi/ddma/pull/223) (without random mode switches) |
 | 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | planned |
 | 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | planned |
-| 6 Stochastic | 33 | Badings et al. 2023 | M4.9 | planned |
+| 6 Stochastic | 33 | Badings et al. 2023 | M4.9 | done [#227](https://github.com/anas-makdesi/ddma/pull/227) (without the merged scheme of Sec. 5.3) |
 | 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | planned |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | in progress [#219](https://github.com/anas-makdesi/ddma/pull/219) (core part) |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
@@ -366,7 +366,7 @@ time, when a reproduction needs them.
 | M4.6 | **Soudjani, Abate (SIADS 2013)**: Markov-chain abstraction by gridding with an explicit error. Wave 6, #29; AMYTISS as cross-check. | Paper results reproduced; error bound checked against the source. | done [#223](https://github.com/anas-makdesi/ddma/pull/223) (`ddma.methods.density_gridding`, R-0102): bounds and grids of the source for Gaussian noise; Tables 6.2, 6.3 and Fig. 6.6 reproduced with the discrepancies listed in REPRODUCTION.md. Open: random mode switches (Secs. 4, 6.2.2), the harness (waits for the rule for comparing probabilities), AMYTISS as cross-check |
 | M4.7 | **Lahijanian, Andersson, Belta (TAC 2015)**: interval MDP abstraction. Wave 6, #30; IMPaCT or IntervalMDP.jl as cross-check. | Paper results reproduced on M4.3. | planned |
 | M4.8 | **Dutreix, Coogan (TAC 2021)**: interval Markov chains for mixed-monotone systems. Wave 6, #31. | Paper results reproduced; compared with M2.7. | planned |
-| M4.9 | **Badings et al. (2023)**: scenario interval MDPs for unknown noise. Wave 6, #33. | Paper results reproduced with the stated confidence. | planned |
+| M4.9 | **Badings et al. (2023)**: scenario interval MDPs for unknown noise. Wave 6, #33. | Paper results reproduced with the stated confidence. | done [#227](https://github.com/anas-makdesi/ddma/pull/227) (`ddma.methods.target_point_abstraction`, R-0101): model sizes of Table 2 equal, Table 3 and the drone reproduced up to two values; cells without samples keep an upper bound, because Thm. 2 is false as printed; not in the comparison harness yet (needs a task whose answer is a probability); Sec. 5.3 and the satellite example left out |
 | M4.10 | **Julius, Pappas (TAC 2009)**: stochastic simulation functions. Wave 6, #8. | Error bound of the source reproduced on its example. | planned |
 | M4.11 | **Zamani et al. (2014)**: approximate bisimulation of stochastic systems in moments. Wave 6, #32. | Paper results reproduced. | planned |
 
