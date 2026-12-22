@@ -89,6 +89,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0099](R-0099.md) | data-driven reachable sets of an unknown Lipschitz system from a local affine model: Theorem 5 is false with the printed margin $L\delta/2$ (counterexamples); corrected margin from Lipschitz constants or from bounds on the partial derivatives, computed bound of the covering radius [correction, elementary] | corrects Alanwar, Koch, Allgöwer and Johansson 2023 (TAC), Alg. 6, Thm. 5; Milanese and Novara 2004 (Lipschitz constant of the difference to a model) | {func}`ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets`, {func}`ddma.methods.matrix_zonotope_lipschitz.covering_radius` |
 | [R-0101](R-0101.md) | abstraction of a linear system with target points and probabilities counted from noise samples: relation, interval of Clopper and Pearson, confidence of the whole model, one common bound for the cells a first batch of samples did not reach; why such cells must not get the probability 0 (corrects Thm. 2) | Badings et al. 2023 (JAIR), Secs. 3-5, Thms. 1, 2, Cor. 3; Meggendorfer et al. 2024 (`meggendorfer2024odds`), App. A.3; Badings et al. 2026 (`badings2026darsy`), Remark 3; rest elementary, written out | {func}`ddma.methods.target_point_abstraction.target_point_abstraction` |
 | [R-0102](R-0102.md) | error of a Markov chain with one state per cell, for the probability of staying in a box for $N$ steps, from the change of the density inside a cell; closed-form maxima for Gaussian noise, half of the integral form (3.14), dropped probabilities, smallest possible number of cells [elementary] | Soudjani and Abate 2013 (SIADS), Thms. 3.3-3.8, eqs. (3.9)-(3.14), Algs. 1-4 | {class}`ddma.methods.density_gridding.GaussianSlopes`, {func}`ddma.methods.density_gridding.cell_errors`, {func}`ddma.methods.density_gridding.density_abstraction` |
+| [R-0105](R-0105.md) | abstractions with memory from randomly explored runs of $H$ moves: probability of an unseen word, and of the starts from which some controller leaves the abstraction within $m \le H$ moves; Props. 24 and 27 on longer runs are false as printed (counterexamples), corrected factor and completed abstraction [corrections, elementary] | Coppola, Peruffo and Mazo 2026 (Automatica), Prop. 19, Cor. 21; Campi and Garatti 2023 (JMLR), Thm. 4; corrects Coppola et al. 2026, Props. 24, 27 | {func}`ddma.methods.random_exploration.unseen_run_bound`, {func}`ddma.methods.random_exploration.longer_run_factor`, {class}`ddma.methods.random_exploration.ExplorationAbstraction`, relation kind `sampled_run_alternating_simulation` |
 
 ## New results (statements kept private until published)
 
@@ -194,4 +195,5 @@ R-0098
 R-0099
 R-0101
 R-0102
+R-0105
 ```

@@ -127,7 +127,8 @@ def success_probability(
       the current cell and abstract input and that all earlier moves were matched, the state
       has a law with density at most :math:`k \\ge 1` with respect to the law of the cell
       [elementary, ddma's own]. Coppola et al. 2026, Prop. 24, bound longer runs from another
-      assumption: an invertible map whose inverse has a known Lipschitz constant.
+      assumption: an invertible map whose inverse has a known Lipschitz constant (corrected in
+      R-0105).
 
     - ``won``: only for a coverage with ``start="all"``, and needed there: the probability
       :math:`\\mu(W)` of the starts :math:`W` the controller wins. The first state is then drawn
