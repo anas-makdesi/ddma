@@ -316,9 +316,9 @@ class ConstrainedZonotope:
         these numbers and, for constraints, 1e-14 times the largest number of the set. So the
         test errs only towards True. It bounds the error of the equations, not a distance:
         when equations nearly depend on each other, or large generators cancel, a point
-        accepted by mistake can lie further from the set than the slack. A set that :meth:`is_empty` calls empty
-        can contain points for the same reason, or because the solver behind :meth:`is_empty`
-        is wrong.
+        accepted by mistake can lie further from the set than the slack. A set that
+        :meth:`is_empty` calls empty can contain points for the same reason, or because the
+        solver behind :meth:`is_empty` is wrong.
 
         ``tol`` (at least -1) changes the bound on the factors to :math:`1 + \\mathrm{tol}`;
         a generator :math:`g_j` then moves the boundary by up to :math:`\\mathrm{tol} |g_j|`.
