@@ -1,5 +1,5 @@
 {
-  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
+  "comment": "Built-in relation kinds of ddma (roadmap M1.1). Read by Python (ddma.core) and MATLAB (ddma.relation_kind); matlab/+ddma/relation_kinds.json must be an identical copy (tests/test_core_records.py checks it). 'transfers' says, per value of 'left', what goes from the abstract to the concrete system: 'control' (an abstract controller refines to a concrete one), 'verification' (properties of all behaviours), 'negative' (no abstract controller means no concrete one), 'control_most_states' (an abstract controller works from most states of a cell). Each entry is cited; see docs/getting-started/concepts.md, Definitions. 'stochastic' says whether a relation of the kind may have delta > 0. 'partial' (absent: false) says that the move condition is asked of most states of a cell only; a relation of such a kind states its coverage. 'transfer_conditions' states restrictions on what transfers (empty: none). 'results' (per kind and per composition rule) gives the IDs of the theory register, docs/theory/index.md. 'chains' lists the cited rules for chaining two steps whose relations are of different kinds (or of one kind without a relation-level rule): what transfers from the abstract system of the outer step to the concrete system of the inner step, under which conditions (docs/getting-started/chaining.md; R-0054). 'requires' names side conditions a chain rule checks (ddma.core.relations.CHAIN_REQUIREMENTS). 'refused' lists chains for which no cited or proven rule is known, with the reason (open questions, not impossibility results). Any chain without a rule is refused by ddma.core.compose.",
   "kinds": [
     {
       "key": "simulation",
@@ -196,6 +196,33 @@
       "transfer_conditions": "probabilities of events up to epsilon and 1 - (1 - delta)^(N+1) over horizon N, not exact verification (Haesaert et al. 2017, Thm. 3)",
       "results": [],
       "stochastic": true
+    },
+    {
+      "key": "pac_alternating_simulation",
+      "symbol": "T_a \\preceq^{\\varepsilon, \\zeta}_{PAC} T_c",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control_most_states"
+        ],
+        "concrete": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "devonport2021symbolic",
+          "location": "Def. 4, Thm. 1"
+        }
+      ],
+      "transfer_conditions": "for a first state drawn from the law of its cell and as many moves as the coverage covers (one for this source): probability at least 1 - zeta; more moves need an assumption on where the state lies in its cell, because Thm. 1 redraws the state before every move and does not speak of real runs (R-0094)",
+      "results": [
+        "R-0094"
+      ],
+      "stochastic": false,
+      "partial": true
     },
     {
       "key": "behaviour_inclusion",

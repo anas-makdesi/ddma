@@ -261,6 +261,7 @@ simulation with the abstraction on the left (thesis, Def. 10, 11).
 | $T' \preceq_{AS} T$ with output inclusion | alternating simulation whose output condition is $H(x) \in H'(x')$ (an embedding's output is a box) | IFAC 2026 embeddings, Def. 1 |
 | $T_a \preceq^{\varepsilon}_{AS} T_c$ | $\varepsilon$-approximate alternating simulation | Tabuada 2009, Def. 9.6; two-sided: Def. 9.8; with disturbance labels: Pola and Tabuada 2009, Def. 3.5 |
 | $T_a \preccurlyeq^{\varepsilon}_{u} T_c$ | $\varepsilon$-approximate strong upper alternating simulation (monotone systems) | Saoud et al. 2026, Def. 3 |
+| $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | $\varepsilon$-approximate alternating simulation whose move condition may fail with probability at most $\zeta$ in each cell (relation kind `pac_alternating_simulation`); not the stochastic relation $M_a \preceq^{\delta}_{\varepsilon} M_c$ below, although the literature calls both probabilistic | Devonport et al. 2021, Def. 4 ($\mu$ for $\zeta$, $\delta$ for $\beta$) |
 | $\varepsilon$ | precision: a vector $\varepsilon \in \mathbb{R}^{n_y}_{\ge 0}$ (componentwise) for ordered relations, a scalar $\varepsilon \ge 0$ with a metric otherwise; always read with its metric $\rho$ and the output maps it compares (`Distance(metric=...)`, `Precision`) | Saoud et al. 2026 (vector); Pola and Tabuada 2009 (scalar); R-0050, Prop. 5 (a precision is a metric, a value and an output map) |
 | $\rho$ | metric on outputs, $\rho(y, y')$; any distance object (`ddma.core.Metric`: $p$-norms, weighted and quadratic norms $\|y - y'\|_M$, a metric read through a map $\rho(G y, G y')$, discrete, products) | Pola and Tabuada 2009 ($\mathbf{d}$); Tabuada 2009, Def. 9.1 (metric system) |
 | $[e^-, e^+]$ | error range: $H_c(x_c) - H_a(x_a) \in [e^-, e^+]$ per output, not necessarily centred at 0, possibly one-sided (`ErrorRange`, output match `Deviation`) | R-0036, hypothesis (EB$_N$); one-sided case: Saoud et al. 2026, Def. 3 |
@@ -757,6 +758,30 @@ the reachable outputs of the concrete system lie in the $\varepsilon$-inflation 
 abstraction (Tabuada 2009, Prop. 9.4). The registry entries of `alternating_simulation` and
 `simulation` state these conditions.
 
+### Relations for most states
+
+The system is deterministic; the probability is about where the state lies in its cell.
+
+**PAC $\varepsilon$-approximate alternating simulation** (Devonport, Saoud and Arcak 2021, Def. 4,
+`devonport2021symbolic`, from $S_2 = T_a$ to $S_1 = T_c$). Let $R$ relate each concrete state to
+at most one abstract state, let $U_a \subseteq U_c$, and let $\lambda_q$ be a law on the states
+related to $q$ (uniform on the cell). ddma uses the case where an abstract input is applied
+as it is, $u_c = u_a$ (the source's condition 3 lets $u_c$ depend on the related pair; its
+theorems use $u_c = u_a$). $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ if
+
+1. every initial state of $T_a$ is related to an initial state of $T_c$;
+2. $\rho(H_c(x_c), H_a(x_a)) \le \varepsilon$ for every $(x_c, x_a) \in R$;
+3. for every $x_a$ and enabled $u_a$, a state $x_c \sim \lambda_{x_a}$ has its successor under
+   $u_a$ related to some $x_a' \in \Delta_a(x_a, u_a)$ with probability at least $1 - \zeta$.
+
+The source puts the confidence $1 - \beta$ over the samples into condition 3 (with $\beta$
+split over the pairs); ddma keeps it on the guarantee of the relation. *What it transfers:* from
+a state drawn in its cell, one move is matched with probability at least $1 - \zeta$. It gives
+**no** guarantee for every state, and none for real runs of several moves unless something is
+known about where the state lies in the later cells: a run can enter the uncovered part every
+time ([R-0094](../theory/R-0094.md), with an example). With $\zeta = 0$ the uncovered part
+has probability 0, which still is not "for every state".
+
 ### Stochastic relations
 
 **$\delta$-lifting** (Haesaert et al. 2017, Def. 8). Probability measures $\mu_a$ on $X_a$ and
@@ -812,6 +837,7 @@ lower and upper bounds on the satisfaction probability of the concrete system.
 | $\varepsilon$-approximate (bi)simulation | $T_c \preceq^{\varepsilon}_S T_a$ | no | (concrete, abstract) | Tabuada 2009, Def. 9.2, 9.5; Girard and Pappas 2007, Def. 10, 14 (numbers counted in the preprint; journal numbering not checked) |
 | $\varepsilon$-approximate alternating (bi)simulation | $T_a \preceq^{\varepsilon}_{AS} T_c$ | yes | (abstract, concrete) | Tabuada 2009, Def. 9.6, 9.8 |
 | A$\varepsilon$A bisimulation | two-sided | yes | (concrete, abstract) | Pola and Tabuada 2009, Def. 3.5 |
+| PAC $\varepsilon$-approximate alternating simulation | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | from most states of a cell, one move (R-0094) | (concrete, abstract) | Devonport et al. 2021, Def. 4 |
 | $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
 
 ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,

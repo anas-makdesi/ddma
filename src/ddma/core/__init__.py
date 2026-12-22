@@ -85,6 +85,7 @@ from .contracts import (
     falsify_contracts,
 )
 from .costs import CostProblem, CostResult, FiniteCosts, optimal_stopping, value_iteration
+from .coverage import MostStates, most_states_guarantee, success_probability
 from .data import TransitionData, as_transition_arrays
 from .descriptor import LinearDescriptorSystem, consistent_subspace
 from .durations import (
@@ -161,6 +162,7 @@ from .guarantees import (
     PairInequality,
     ReachSetInclusion,
     RelationHolds,
+    SatisfiedForMostStates,
     SpecificationSatisfied,
     ValueBounds,
 )
@@ -631,6 +633,10 @@ __all__ = [
     "SetLike",
     "SupportFunction",
     "SpecificationSatisfied",
+    "SatisfiedForMostStates",
+    "MostStates",
+    "success_probability",
+    "most_states_guarantee",
     "NoController",
     "ANSWER_NAMES",
     "YES",
