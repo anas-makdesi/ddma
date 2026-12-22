@@ -13,7 +13,8 @@ state and input. This module relates the two:
   Def. 5) asks that for every related pair, every enabled abstract input, every concrete
   input that answers it and every disturbance, the law of the next cell lies
   in :math:`\\Gamma(q, p)`;
-- :func:`interval_abstraction` builds such a model from the landing probabilities of a system;
+- :func:`interval_abstraction` builds such a model from the landing probabilities of a system, on
+  a full grid or on boxes of different sizes (:class:`~ddma.core.AdaptiveBoxPartition`);
 - :func:`probability_bounds` bounds the probability of staying in a set, or of reaching one,
   within :math:`N` steps or without a time limit: ``lower`` holds for the controller it returns,
   ``upper`` for every controller whose inputs answer an abstract input;
@@ -51,6 +52,7 @@ from .finite_stochastic import (
 )
 from .guarantees import Citation, Guarantee, RelationHolds, ValueBounds
 from .labels import box_tests
+from .multiresolution import _box_partition
 from .noise import BoxProbability
 from .partitions import FinitePointPartition
 from .rectangular import RectangularPartition
@@ -93,6 +95,7 @@ _BADINGS = "badings2025probabilistic"
 _HAESAERT = "haesaert2017verification"
 _RESULT = "R-0096"
 _MEMORY = "R-0100"
+_INTERVAL = "ddma.core.interval_abstraction"
 
 
 @register_capability
@@ -273,7 +276,21 @@ def _check_probabilistic(concrete, abstract, relation: Relation) -> None:
         )
 
 
-def _cell_targets(X: RectangularPartition):
+def _grid(X):
+    """``X``, a partition of one box into half-open boxes, closed at the upper end of that box
+    (``cells_are_boxes``): a full grid, or boxes of different sizes; TypeError or ValueError
+    otherwise."""
+    _box_partition(X, "the state partition")
+    if not isinstance(X, RectangularPartition):
+        # the outside of the grid is read as the complement of [X.lo, X.hi]
+        lo, hi = X.cell_boxes(np.arange(X.n_cells))
+        whole = np.prod(np.subtract(X.hi, X.lo))
+        if not np.isclose(np.prod(hi - lo, axis=1).sum(), whole, rtol=1e-9, atol=0.0):
+            raise ValueError("the cells of the state partition do not fill the box [lo, hi]")
+    return X
+
+
+def _cell_targets(X):
     """``(lo, hi, inner_hi)`` of every cell and, last, of the whole grid: the closed box of a
     cell contains it, and the box up to ``inner_hi`` lies in it (cells are half-open, except at
     the upper end of the grid)."""
@@ -295,7 +312,7 @@ def next_state_law(system, witness, x, u, w=None) -> np.ndarray:
         at = np.flatnonzero(row)
         return np.bincount([int(witness.abstract_state(s)) for s in at], row[at])
     X = getattr(witness, "partition", None)
-    if not isinstance(witness, CellOrOutside) or not isinstance(X, RectangularPartition):
+    if not isinstance(witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("landing probabilities need a CellOrOutside witness on a grid")
     if not has(system, LandingProbability):
         raise TypeError(
@@ -343,26 +360,88 @@ def _moves_probabilistic(game: Game, x, x_a) -> None:
 # ------------------------------------------------------------------ building a model
 
 
-def _grid(X) -> RectangularPartition:
-    if not isinstance(X, RectangularPartition):
-        raise TypeError("the state partition must be a RectangularPartition")
-    return X
-
-
-def _landing_rows(system, X, U, enabled, betas, chunk: int):
+def _landing_rows(system, X, U, enabled, betas, chunk: int, known: _KnownRows | None = None):
     """Per block of pairs ``(pairs, lo, hi)``: bounds of the probability of each cell and, last,
-    of the outside, over all states of the cell, inputs of the input cell and disturbances."""
-    t_lo, t_hi, t_inner = _cell_targets(X)
+    of the outside, over all states of the cell, inputs of the input cell and disturbances.
+    What ``known`` already holds is copied from it."""
+    targets = _cell_targets(X)
     pairs = np.flatnonzero(enabled)
-    step = max(1, int(chunk) // t_lo.shape[0])
-    for at in range(0, pairs.size, step):
-        k = pairs[at : at + step]
+    step = max(1, int(chunk) // targets[0].shape[0])
+
+    def bounds(k, columns):
+        t_lo, t_hi, t_inner = (t[columns] for t in targets)
         boxes = (*X.cell_boxes(k // U.n_cells), *U.cell_boxes(k % U.n_cells))
         lo = np.array(system.landing_range(*boxes, (t_lo, t_inner), beta=betas).lo)
         hi = np.array(system.landing_range(*boxes, (t_lo, t_hi), beta=betas).hi)
-        # the grid is one box, so leaving it is the complement of landing in it
-        lo[:, -1], hi[:, -1] = 1.0 - hi[:, -1], 1.0 - lo[:, -1]
-        yield k, np.clip(lo, 0.0, 1.0), np.clip(np.maximum(lo, hi), 0.0, 1.0)
+        if columns[-1] == X.n_cells:
+            # the grid is one box, so leaving it is the complement of landing in it
+            lo[:, -1], hi[:, -1] = 1.0 - hi[:, -1], 1.0 - lo[:, -1]
+        return np.clip(lo, 0.0, 1.0), np.clip(np.maximum(lo, hi), 0.0, 1.0)
+
+    every = np.arange(X.n_cells + 1)
+    for at in range(0, pairs.size, step):
+        k = pairs[at : at + step]
+        if known is None:
+            yield k, *bounds(k, every)
+            continue
+        lo, hi, old = known.rows(k)
+        if not old.all():
+            lo[~old], hi[~old] = bounds(k[~old], every)
+        if old.any() and known.new_columns.size:
+            at_new = np.ix_(old, known.new_columns)
+            lo[at_new], hi[at_new] = bounds(k[old], known.new_columns)
+        yield k, lo, hi
+
+
+class _KnownRows:
+    """The bounds of an earlier interval model that a model on the partition ``X`` may copy: those
+    from a cell to a cell when both are cells of the two partitions, and those from such a cell to
+    the outside, as the two partitions fill the same box."""
+
+    def __init__(self, previous: Abstraction, system, X, U):
+        if (
+            not isinstance(previous, Abstraction)
+            or previous.method is None
+            or previous.method.name != _INTERVAL
+        ):
+            raise TypeError("previous must be a result of interval_abstraction")
+        if (
+            not _is_model_of(previous, system)
+            or previous.concrete.disturbance is not system.disturbance
+        ):
+            raise ValueError("previous is a model of another system")
+        Y, V = previous.relation.witness.partition, previous.relation.interface.partition
+        if not (np.array_equal(X.lo, Y.lo) and np.array_equal(X.hi, Y.hi)):
+            raise ValueError("previous has a partition of another box")
+        if type(V) is not type(U) or not V.same_as(U):
+            raise ValueError("previous has other inputs")
+        self.model, self.P = previous.abstract.stochastic_transitions(), U.n_cells
+        K = X.n_cells
+        lo, hi = X.cell_boxes(np.arange(K))
+        was = np.asarray(Y.index_of(lo), dtype=np.intp)  # half-open cells contain their corner
+        lo_was, hi_was = Y.cell_boxes(was)
+        same = np.all((lo == lo_was) & (hi == hi_was), axis=1)
+        self.old_cell = np.where(same, was, -1)
+        self.new_columns = np.flatnonzero(~same)
+        self.column = np.full(Y.n_cells + 1, -1, dtype=np.intp)
+        self.column[was[same]] = np.flatnonzero(same)
+        self.column[-1] = K
+        self.width = K + 1
+
+    def rows(self, pairs) -> tuple:
+        """``(lo, hi, old)``: dense rows with the known entries, and whether each pair is known."""
+        q = self.old_cell[pairs // self.P]
+        ptr, idx, lower, upper = self.model.table()
+        before = q * self.P + pairs % self.P
+        size = np.where(q >= 0, ptr[before + 1] - ptr[before], 0)  # 0: a disabled pair
+        lo, hi = np.zeros((2, pairs.size, self.width))
+        row = np.repeat(np.arange(pairs.size), size)
+        e = np.repeat(ptr[before] - (np.cumsum(size) - size), size) + np.arange(row.size)
+        to = self.column[idx[e]]
+        kept = to >= 0
+        lo[row[kept], to[kept]] = lower[e[kept]]
+        hi[row[kept], to[kept]] = upper[e[kept]]
+        return lo, hi, size > 0
 
 
 def _enabled(enabled, X, U) -> np.ndarray:
@@ -406,23 +485,32 @@ def _record(system, X, U, kind, model, precision, guarantee, method) -> Abstract
 
 
 def interval_abstraction(
-    system, X: RectangularPartition, U, *, enabled=None, alpha: float | None = None,
-    chunk: int = 2_000_000,
+    system, X, U, *, enabled=None, alpha: float | None = None, chunk: int = 2_000_000,
+    previous: Abstraction | None = None,
 ) -> Abstraction:  # fmt: skip
     """A finite model of a random system with a lower and an upper bound on the probability of
     each next cell, and the relation that carries its bounds over to the system.
 
     - ``system``: a :class:`~ddma.core.StochasticSystem` that offers
       :class:`~ddma.core.LandingRanges`;
-    - ``X``: the grid of the states; ``U``: the partition of the inputs (cells, or a
-      :class:`~ddma.core.FinitePointPartition` of input values). Every input of a cell answers
-      it, so the bounds hold for all of them;
+    - ``X``: the cells of the states: a :class:`~ddma.core.RectangularPartition`, or an
+      :class:`~ddma.core.AdaptiveBoxPartition` in which single cells are split;
+    - ``U``: the partition of the inputs (cells, or a :class:`~ddma.core.FinitePointPartition` of
+      input values). Every input of a cell answers it, so the bounds hold for all of them;
     - ``enabled`` (cells, inputs): which inputs may be used in which cell (default: all);
     - ``alpha``: for noise known only from samples, the probability over the samples that some
       bound of the model fails. It is split evenly over all bounds (union bound), and the
       guarantee has the confidence :math:`1 - \\alpha`. ``X``, ``U`` and ``enabled`` must be
       chosen without looking at the samples;
-    - ``chunk``: how many (pair, cell) entries are computed at once.
+    - ``chunk``: how many (pair, cell) entries are computed at once;
+    - ``previous``: an interval model of the same system with the same inputs on another partition
+      of the same box, such as the one before some cells were split. Bounds between cells that did
+      not change are copied; the result is the same as without it, up to rounding.
+
+    After a split the lower number of :func:`probability_bounds` can be smaller than before, also
+    in cells that were not split: two bounds, one per half, say less than one bound on the whole
+    cell. The earlier number still holds for its own controller, so keep the better of the two;
+    for upper numbers this needs the same enabled inputs in both (``R-0096``, item 4).
 
     The model has the states :math:`0, \\dots, K - 1` for the cells and :math:`K` for everything
     outside the grid. In that state one input is enabled and every distribution is allowed: the
@@ -431,6 +519,11 @@ def interval_abstraction(
     rounding (``R-0090``). Intervals per cell are the bounds of `lahijanian2015formal` and
     `skovbekk2025formal`; the relation is checked in ``R-0096``, item 4."""
     X, enabled = _grid(X), _enabled(enabled, X, U)
+    if previous is not None and alpha is not None:
+        raise ValueError(
+            "previous is for a known law: with noise from samples, cells chosen from an earlier "
+            "result depend on the samples, and alpha would no longer hold"
+        )
     if not has(system, LandingRanges):
         raise TypeError("the system must offer LandingRanges (StochasticSystem.from_nominal)")
     _check_inputs(U, system.input_space)
@@ -443,8 +536,9 @@ def interval_abstraction(
         raise ValueError("noise known from samples needs alpha between 0 and 1")
     else:
         beta = alpha / (2 * (K + 1) * max(int(enabled.sum()), 1))
+    known = None if previous is None else _KnownRows(previous, system, X, U)
     count, idx, lower, upper = np.zeros((K + 1) * P, np.int64), [], [], []
-    for pairs, lo, hi in _landing_rows(system, X, U, enabled, beta, chunk):
+    for pairs, lo, hi in _landing_rows(system, X, U, enabled, beta, chunk, known):
         row, col = np.nonzero(hi)
         count[pairs] = np.bincount(row, minlength=pairs.size)
         idx.append(col)
@@ -468,7 +562,7 @@ def interval_abstraction(
             "and is not multiplied with any probability",
         )
 
-    method = Method("ddma.core.interval_abstraction", parameters={"alpha": alpha})
+    method = Method(_INTERVAL, parameters={"alpha": alpha})
     return _record(system, X, U, KIND, model, Precision(), guarantee, method)
 
 
@@ -720,7 +814,7 @@ def _masks(abstraction, A) -> tuple:
         # a ball of any p-norm lies in the box of the same radius
         return box_tests(A, y - eps, y + eps)
     X = getattr(r.witness, "partition", None)
-    if not isinstance(r.witness, CellOrOutside) or not isinstance(X, RectangularPartition):
+    if not isinstance(r.witness, CellOrOutside) or not getattr(X, "cells_are_boxes", False):
         raise TypeError("sets need a CellOrOutside witness on a grid; give masks instead")
     inside, meeting = box_tests(A, *X.cell_boxes(np.arange(X.n_cells)))
     return np.append(inside, False), np.append(meeting, not _inside_box(A, X.lo, X.hi))
