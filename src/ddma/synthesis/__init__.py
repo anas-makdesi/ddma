@@ -8,7 +8,9 @@
 - :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products;
 - :mod:`ddma.synthesis.stochastic`: the same goals on finite stochastic models: the best guaranteed
   probability;
-- :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise.
+- :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise;
+- :mod:`ddma.synthesis.pctl`: formulas of probabilistic computation tree logic (PCTL) on finite
+  random models and on systems with random noise.
 
 All read finite abstractions only through the finite transition-system contract
 (:mod:`ddma.core.finite`).

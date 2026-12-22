@@ -77,6 +77,6 @@ use $\beta / M$.
 
 ## Benchmarks
 
-`random_linear_lahijanian`, `bistable_switch_dutreix`, `gene_regulation_soudjani`,
+`random_linear_lahijanian`, `random_switched_lahijanian`, `bistable_switch_dutreix`, `gene_regulation_soudjani`,
 `office_building_haesaert` and `two_zone_heating_haesaert`
 ({doc}`benchmarks`).
