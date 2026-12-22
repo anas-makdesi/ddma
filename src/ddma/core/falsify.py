@@ -198,7 +198,12 @@ class Game:
         return isinstance(self.relation.witness, FunctionalWitness)
 
     def related(self, x_c) -> list:
-        """The abstract states related to ``x_c`` (at most one for a functional witness)."""
+        """The abstract states related to ``x_c`` (at most one for a functional witness; one
+        random one for a witness that draws them with ``sample_related(rng, x_c)``)."""
+        draw = getattr(self.relation.witness, "sample_related", None)
+        if draw is not None:
+            x_a = draw(self.rng, x_c)
+            return [] if x_a is None else [x_a]
         return _related(self.relation.witness, x_c, self.abstract_states)
 
     def related_next(self, x_next, x_a, u_as) -> bool:
@@ -313,7 +318,9 @@ def check_relation(
       centre of the interface's answer, then uniform samples) or per pair (simulation:
       uniform samples of the concrete input space);
     - ``successors``: simulator calls per (pair, input), for nondeterministic simulators; for
-      random systems the number of random disturbances per (pair, input).
+      random systems the number of random disturbances per (pair, input), and for a relation
+      with a joint law (:class:`~ddma.core.CoupledWitness`) the number of simulated steps per
+      (pair, input): take a few thousand.
 
     The output condition is checked for every kind that has one; the start and move
     conditions are those of the kind's :class:`~ddma.core.relations.Player` for the
@@ -354,7 +361,7 @@ def check_relation(
         successors=successors,
         max_counterexamples=max_counterexamples,
     )
-    if not game.functional:
+    if not game.functional and not hasattr(r.witness, "sample_related"):
         if not has(abst.state_space, Enumerable):
             raise TypeError("a non-functional witness needs an enumerable abstract space")
         game.abstract_states = list(abst.state_space.elements())

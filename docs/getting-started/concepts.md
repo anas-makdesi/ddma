@@ -306,6 +306,8 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $M_a \preceq_{alt} M_c$ | probabilistic alternating simulation: the law of the next cell lies in $\Gamma(q, p)$ for every input that answers $p$ and every disturbance (relation kind `probabilistic_alternating_simulation`) | Badings and Abate 2025, Def. 7 ($M_2 \preceq_{alt} M_1$) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
+| $\mathcal{W}(\cdot \mid x_c, x_a, u_a)$ | joint law of the two next states behind a stochastic relation ({class}`~ddma.core.CoupledWitness`) | Haesaert et al. 2017, Def. 9 ($\mathbb{W}_T$) |
+| $x^+ = A x + B u + G w$, $w \sim N(0, I)$ | linear system with Gaussian noise that two systems share ({class}`~ddma.methods.linear_gaussian_reduction.LinearGaussianSystem`); here $w$ is random | Haesaert et al. 2017, Sec. 5.3 ($B_w$ for $G$) |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $\mu$ | a probability distribution | |
 
@@ -820,7 +822,10 @@ $$
 
 where $A_{-\varepsilon}$ and $A_\varepsilon$ are the $\varepsilon$-contraction and
 $\varepsilon$-expansion of $A$. The bound degrades with the horizon $N$. *Composition:*
-$\varepsilon$ and $\delta$ add (Haesaert et al. 2017, Thm. 5). Exact probabilistic bisimulation
+$\varepsilon$ and $\delta$ add (Haesaert et al. 2017, Thm. 5). When a concrete state is related to
+several abstract ones, the refined policy remembers the abstract state and draws the next one from
+$\mathcal{W}(\mathrm{d} x_a^+ \mid x_c^+)$ (their Alg. 3; {class}`~ddma.core.RememberingPolicy`,
+[R-0100](../theory/R-0100.md)). Exact probabilistic bisimulation
 goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
 
 **Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
