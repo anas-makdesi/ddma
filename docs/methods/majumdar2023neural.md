@@ -98,11 +98,12 @@ to $X$ as in the authors' script.
 
 | system | pairs | $e_F$ | $e_B$ | $d_F$ | $d_B$ | networks |
 |---|---|---|---|---|---|---|
-| 2D car | 810000 | 0.0035 (0.0158) | 0.0051 (0.0281) | 0.173 (0.681) | 0.235 (0.964) | 1.2 (488) |
-| 3D car | 451584 | 0.0131 (0.0226) | 0.0126 (0.0248) | 0.230 (0.711) | 0.254 (0.785) | 42 (488) |
-| 4D car | 4967424 | 0.0204 (0.0240) | 0.0213 (0.0205) | 0.302 (0.424) | 0.297 (0.287) | 41 (488) |
-@@R5@@| pendulum | 17360 | 0.0039 (0.0344) | 0.0032 (0.0297) | 0.067 (0.650) | 0.052 (0.561) | 37 (488) |
-| TORA | 1433531 | 0.0058 (0.0267) | 0.0051 (0.0303) | 0.289 (0.434) | 0.286 (0.415) | 41 (488) |
+| 2D car | 810000 | 0.0035 (0.0158) | 0.0051 (0.0281) | 0.167 (0.681) | 0.225 (0.964) | 1.2 (488) |
+| 3D car | 451584 | 0.0131 (0.0226) | 0.0126 (0.0248) | 0.226 (0.711) | 0.248 (0.785) | 42 (488) |
+| 4D car | 4967424 | 0.0204 (0.0240) | 0.0213 (0.0205) | 0.278 (0.424) | 0.272 (0.287) | 41 (488) |
+| 5D car | 30735936 | 0.0397 (0.0222) | 0.0315 (0.0245) | 0.270 (0.534) | 0.202 (0.425) | 43 (488) |
+| pendulum | 17360 | 0.0039 (0.0344) | 0.0032 (0.0297) | 0.060 (0.650) | 0.046 (0.561) | 37 (488) |
+| TORA | 1433531 | 0.0058 (0.0267) | 0.0051 (0.0303) | 0.275 (0.434) | 0.272 (0.415) | 41 (488) |
 
 The memory of the original transitions, $\mathrm M_T$, is $(2n + m)$ numbers of 4 bytes per transition: 77.8 MB (77.6) for the 2D
 car, 135 MB (135) for the 3D car, 5.58 GB (5.58) for the 4D car.
@@ -113,13 +114,15 @@ source leaves out.
 | system | err$_F$ | err$_B$ | $d_F$ | $d_B$ | size |
 |---|---|---|---|---|---|
 | 2D car | 2.1e-3 (2.8e-2) | 2.1e-3 (3.3e-2) | 0 (2.7e-2) | 0 (2.9e-2) | 57 (13300) |
-| 3D car | 5.1e-3 (2.7e-4) | 1.2e-2 (2.2e-6) | 4.3e-2 (3.7e-5) | 2.6e-2 (9.5e-7) | 182 (19100) |
-| 4D car | 1.4e-2 (6.2e-4) | 1.5e-2 (0) | 2.0e-2 (2.8e-4) | 2.4e-2 (0) | 1838 (23700) |
-@@I5@@| pendulum | 7.9e-3 (6.0e-2) | 9.9e-3 (5.9e-2) | 1.3e-2 (0) | 1.8e-2 (0) | 145 (20800) |
-| TORA | 7.4e-3 (1.3e-1) | 7.7e-3 (1.3e-1) | 1.4e-2 (1.6e-1) | 1.5e-2 (1.5e-1) | 378 (23800) |
+| 3D car | 4.3e-3 (2.7e-4) | 1.1e-2 (2.2e-6) | 4.4e-2 (3.7e-5) | 2.6e-2 (9.5e-7) | 175 (19100) |
+| 4D car | 1.3e-2 (6.2e-4) | 1.4e-2 (0) | 2.0e-2 (2.8e-4) | 2.4e-2 (0) | 1730 (23700) |
+| 5D car | 1.5e-2 (3.4e-5) | 1.5e-2 (5.3e-8) | 1.4e-2 (3.2e-5) | 1.4e-2 (2.2e-8) | 13200 (32700) |
+| pendulum | 4.0e-3 (6.0e-2) | 5.1e-3 (5.9e-2) | 1.4e-2 (0) | 1.9e-2 (0) | 144 (20800) |
+| TORA | 6.7e-3 (1.3e-1) | 7.0e-3 (1.3e-1) | 1.4e-2 (1.6e-1) | 1.5e-2 (1.5e-1) | 354 (23800) |
 
 $d$ is measured differently in the two tables of the source. Counted as in Table 3 (enabled pairs, closed cells), the
-regression networks above have @@SAME@@, so classification adds fewer transitions on every system. The
+regression networks above have $d_F$ = 0.051, 0.227, 0.281, 0.262, 0.055 and 0.036
+(same order of systems), so classification adds fewer transitions on every system. The
 memory of the networks grows much more slowly than the table of transitions, but the exceptions grow with the number of
 pairs. The very small errors of the source for the 3D, 4D and 5D car are **not** reached: they come from networks with
 about 100 times more weights, trained for hours on 32 cores.
@@ -129,10 +132,10 @@ one of the authors' code, which bounds $x_1$ only) the number of allowed pairs $
 
 | system | $\lvert C \rvert$ | err$_C$ | size |
 |---|---|---|---|
-| 2D car | 2.5e6 (2.2e6) | 5.3e-4 (1.9e-5) | 56 (1210) |
-| 3D car | 3.9e6 (2.9e6) | 4.3e-2 (2.2e-3) | 159 (1050) |
-| pendulum | 7.0e5 (8.2e5) | 4.1e-4 (1.1e-3) | 72 (892) |
-| TORA | 5.7e6 (4.8e7) | 4.8e-3 (3.8e-4) | 360 (892) |
+| 2D car | 2.5e6 (2.2e6) | 0 (1.9e-5) | 56 (1210) |
+| 3D car | 3.9e6 (2.9e6) | 3.8e-2 (2.2e-3) | 155 (1050) |
+| pendulum | 7.0e5 (8.2e5) | 1.3e-4 (1.1e-3) | 71 (892) |
+| TORA | 4.3e7 (4.8e7) | 6.1e-3 (3.8e-4) | 370 (892) |
 
 **Synthesis (Alg. 3)** on the regression networks. Winning cells of the abstraction, and with the networks: 2D car
 10000 and 10000 of 10000, 3D car 8944 and 8831 of 9216, pendulum 316 and 316 of 2480, TORA 15504 and 15327 of 130321.
