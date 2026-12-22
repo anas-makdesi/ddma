@@ -602,6 +602,31 @@ on the cells (Kloetzer and Belta 2008; R-0084); see :doc:`../methods/kloetzer200
    :members: initial_cells, contains, simulate, guarantee
 .. autofunction:: ddma.methods.facet_control.control_strategy
 
+Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
+-----------------------------------------------------------------------------------------------
+
+Sets of models consistent with noisy data (matrix zonotopes, with kernel constraints and side
+information) and reachable sets of linear systems from them (Alanwar et al. 2023; R-0088);
+see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_reachability
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.data_columns
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.noise_zonotope
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.with_side_information
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_step
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_guarantee
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_reachability.DataDrivenReach
+   :members: steps, interval_hulls, output_bounds
+.. autoclass:: ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle
+   :members:
+.. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
+   :no-members:
+
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
 

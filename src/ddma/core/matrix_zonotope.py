@@ -28,6 +28,8 @@ matrix and the polytope go through the vectorised set
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 
 from .constrained_zonotope import FACTOR_MARGIN, ConstrainedZonotope, _blkdiag, factor_bounds
@@ -53,6 +55,11 @@ class ConstrainedMatrixZonotope:
 
     :meth:`from_matrix_constraints` builds one from the source's matrices :math:`A_i`, B.
     A :class:`MatrixZonotope` is the case without constraints.
+
+    ``annotations`` is a plain-data dictionary for whoever builds the set (for example the
+    assumptions it rests on, :mod:`ddma.methods.matrix_zonotope_reachability`). Copies,
+    pickles and :meth:`to_dict` keep it; the set operations do not (their result is another
+    set), and equality ignores it.
     """
 
     def __init__(self, center, generators=None, A=None, b=None):
@@ -83,6 +90,7 @@ class ConstrainedMatrixZonotope:
         for v in (self.center, self.generators, self.A, self.b):
             v.setflags(write=False)
         self._factor_bounds = None
+        self.annotations: dict = {}
 
     @classmethod
     def from_matrix_constraints(cls, center, generators, A_list, B) -> ConstrainedMatrixZonotope:
@@ -305,6 +313,7 @@ class ConstrainedMatrixZonotope:
         return (
             ConstrainedMatrixZonotope,
             (np.array(self.center), np.array(self.generators), np.array(self.A), np.array(self.b)),
+            {"annotations": self.annotations},
         )
 
     def to_dict(self) -> dict:
@@ -317,6 +326,11 @@ class ConstrainedMatrixZonotope:
             "A": self.A.tolist(),
             "b": self.b.tolist(),
         }
+        return self._with_annotations(d)
+
+    def _with_annotations(self, d: dict) -> dict:
+        if self.annotations:
+            d["annotations"] = copy.deepcopy(self.annotations)
         return d
 
     @classmethod
@@ -325,10 +339,13 @@ class ConstrainedMatrixZonotope:
         C = np.atleast_2d(np.asarray(d["center"], float))
         G = np.asarray(d.get("generators") or np.zeros((0,) + C.shape), float)
         if d.get("type") == "matrix_zonotope":
-            return MatrixZonotope(C, G)
-        q = G.shape[0]
-        A = np.asarray(d.get("A") or np.zeros((0, q)), float).reshape(-1, q)
-        return cls(C, G, A, d.get("b") or None)
+            out = MatrixZonotope(C, G)
+        else:
+            q = G.shape[0]
+            A = np.asarray(d.get("A") or np.zeros((0, q)), float).reshape(-1, q)
+            out = ConstrainedMatrixZonotope(C, G, A, d.get("b") or None)
+        out.annotations = copy.deepcopy(d.get("annotations") or {})
+        return out
 
     def __repr__(self) -> str:
         return (
@@ -374,12 +391,17 @@ class MatrixZonotope(ConstrainedMatrixZonotope):
         return Zonotope(Z.center, Z.generators)
 
     def __reduce__(self):
-        return (MatrixZonotope, (np.array(self.center), np.array(self.generators)))
+        return (
+            MatrixZonotope,
+            (np.array(self.center), np.array(self.generators)),
+            {"annotations": self.annotations},
+        )
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity: CORA's ``matZonotope(C, G)``)."""
-        return {
+        d = {
             "type": "matrix_zonotope",
             "center": self.center.tolist(),
             "generators": self.generators.tolist(),
         }
+        return self._with_annotations(d)
