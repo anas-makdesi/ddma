@@ -54,7 +54,8 @@ every state the true system can reach at step $k$ (Def. 4).
 
 ddma's own choices, all keeping the guarantee (R-0088 steps 5-8): the vectorised constraints
 are compressed to their rank by an SVD; data that no noise in $\mathcal{Z}_w$ explains are
-refused (a linear program checks that the constrained noise set is not empty); side
+refused (a linear program checks that the constrained noise set is not empty), and so are side
+information that no model meets and almost rank-deficient data; side
 information entries with $\bar R_{ij} = 0$ get no factor; the reduction (Girard's by
 default, any registered method) is optional.
 
@@ -69,7 +70,7 @@ of the run lies in $\mathcal{Z}_w$, and, for Alg. 3, that the side information i
 ## Comparison harness
 
 - `ddma.matrix_zonotope.lti` (task output_verification, linear discrete-time entries with a
-  noise box). It simulates $8(n_x + n_u)$ transitions from $\mathcal{X}_0$ with inputs drawn
+  noise box). It simulates $\max(100, 8(n_x + n_u))$ transitions from $\mathcal{X}_0$ with inputs drawn
   uniformly from $\mathcal{U}$, builds $\mathcal{M}_\Sigma$ (Alg. 1) and propagates the
   sets over the horizon, then reads the output bounds through $C$ and $D$. It uses the model
   access track because it reads $C$, $D$ and simulates; it never reads $A$ or $B$. Default
@@ -105,7 +106,7 @@ printed continuous-time matrices matches eq. (56) to its printed digits), 3 traj
   at all six steps. Algs. 2-3 differ by a sign slip in their code (Known issues).
 - With ddma's own random data the Alg. 1 set depends on the draw: over 20 draws its step-6 width is $x_1$ median
   0.94 (range 0.58-2.15), $x_2$ median 1.72 (1.07-3.72); the figure's set (0.76, 1.37) lies in
-  this range. The quick tier runs Algs. 2-3 for two steps; `--full` runs all six (about two
+  this range (readings; the authors' saved set has widths 0.81 and 1.36). The quick tier runs Algs. 2-3 for two steps; `--full` runs all six (about two
   minutes).
 
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): Fig. 2(b) (N4SID comparison), Fig.
@@ -119,8 +120,11 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   enclosure: $\{(1 + \beta)(1 + \xi)\} = [0, 4]$, while the formula gives $[-2, 4]$ (finding
   F-184). The theorems only need the enclosure.
 - **Remark 3**'s chain $\bar{\mathcal{R}}^s_k \subseteq \bar{\mathcal{R}}_k \subseteq
-  \hat{\mathcal{R}}_k$ is stated without proof; it compares sets built with different
-  enclosures and reductions. It held in every ddma test, and ddma relies on none of it.
+  \hat{\mathcal{R}}_k$ is stated without proof. It holds without order reduction and can fail
+  with it (R-0088, finding F-189): at low order Alg. 2 can give a larger set than Alg. 1. It
+  held in the example of Fig. 2(a) at order 200.
+- **Alg. 3, line 11** lets $i$ run to $n_x$ and $j$ to $n_u$; eq. (33) needs $i \le n_s$ and $j \le
+  n_x + n_u$ (ddma uses the latter).
 - **Sign slip in the authors' code** (not in the paper; ddma finding F-188). Eq. (27) needs
   $X_+ - \mathcal{N}_w$. The code (`examples-cmz/b_linearDT_sideInfo.m`, and the same line in
   `b_polyDT_sideInfo.m`) subtracts the centre but keeps the noise generators $+G^{(i)}$. For
@@ -130,8 +134,8 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   true $[A_{tr}\ B_{tr}]$ (ddma's does), so the sets $\bar{\mathcal{R}}_k$ and
   $\bar{\mathcal{R}}^s_k$ drawn in Fig. 2(a) do not carry the guarantee of Thms. 2-3. The error is
   small there: those sets still contain the model-based ones, and the corrected hulls
-  differ by less than 0.001 (Alg. 2) and 0.02 (Alg. 3) in the first two steps. Repeating the
-  slip in ddma gives the authors' sets back.
+  differ by at most 0.04 (Alg. 2) and 0.06 (Alg. 3) over the six steps. Repeating the slip
+  in ddma gives the authors' sets back (0.0008 and 0.0017).
 - The paper's text says 3 trajectories of 10 steps; the data behind the figure are 10
   trajectories of 3 steps (the text has the two numbers swapped). The published version of
   the code uses 0.005 in the side information and 3 steps; the figure uses the printed 0.001

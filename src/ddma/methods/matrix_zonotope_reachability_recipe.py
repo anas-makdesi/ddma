@@ -3,9 +3,9 @@
 
 - ``ddma.matrix_zonotope.lti`` (``output_verification``): Alg. 1 of the source on the
   entry's data, the reachable sets over the whole horizon from ``X0`` with inputs in ``U``,
-  reduced to a fixed order after every step, and the output bounds of each set. On the
+  (order reduction only on request), and the output bounds of each set. On the
   linear ARCH entries the data are exact (no noise), so the set of models is a single matrix
-  and the run measures the zonotope propagation with its order reduction against the exact
+  and the run measures the zonotope propagation against the exact
   range and against the reduced models of the model-reduction track.
 - ``ddma.matrix_zonotope.lti.safety`` (``invariant_set``): the one-step map of Alg. 1 as a
   successor oracle (:class:`~ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle`;
@@ -143,7 +143,7 @@ def _ov_applies(view):
         "noise": "Z_w = the entry's noise box in state units (zero on the ARCH entries)",
     },
     description="Alanwar et al. 2023, Alg. 1: the matrix zonotope of models consistent with "
-    "the data, reachable zonotopes over the horizon (Girard reduction to a fixed order), "
+    "the data, reachable zonotopes over the horizon (no order reduction by default), "
     "output bounds from their support functions",
     access="model",
     complexity=Complexity((_STEP,)),

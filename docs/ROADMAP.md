@@ -428,8 +428,8 @@ Work that runs next to the milestones, in its own small pull requests:
   every comparison method is in [#112](https://github.com/anas-makdesi/ddma/pull/112).
 - **Outside tools.** Tools that a reproduction needs are added one per pull request and run
   outside the process (files) where their licence asks for it: CORA, JuliaReach (M2.10), SCOTS
-  [#106](https://github.com/anas-makdesi/ddma/pull/106), Spot in CI and Oink [#109](https://github.com/anas-makdesi/ddma/pull/109), [#110](https://github.com/anas-makdesi/ddma/pull/110). Still needed include PRISM or Storm,
-  IntervalMDP.jl and IMPaCT (wave 6).
+  [#106](https://github.com/anas-makdesi/ddma/pull/106), Spot in CI and Oink [#109](https://github.com/anas-makdesi/ddma/pull/109), [#110](https://github.com/anas-makdesi/ddma/pull/110). IntervalMDP.jl [#205](https://github.com/anas-makdesi/ddma/pull/205), PRISM for Markov models and interval Markov decision processes [#207](https://github.com/anas-makdesi/ddma/pull/207) (in progress). Still needed include
+  IMPaCT (wave 6).
 - **Distribution.** Wheels for macOS 14 on Apple silicon, for musl-based Linux and for
   free-threaded Python.
 
