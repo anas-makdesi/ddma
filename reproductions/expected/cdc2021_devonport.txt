@@ -1,0 +1,29 @@
+Devonport, Saoud and Arcak 2021, Sec. IV: marine vessel, reach-avoid in 2 minutes
+
+heading an interval, not wrapped:
+  M = 23,655 samples per pair (reported 23,655); at most 12 cells hit by one pair; 1,413,377 transitions
+  time: abstraction <t> (reported 18 h)
+  obstacle cells = meets         (315 cells): controllable in 2 min 78.0 % of all cells, 86.1 % of the free ones; any time 81.9 %
+  obstacle cells = centre inside (210 cells): controllable in 2 min 81.2 % of all cells, 86.5 % of the free ones; any time 85.0 %
+  obstacle cells = fully inside  (  0 cells): controllable in 2 min 94.7 % of all cells, 94.7 % of the free ones; any time 94.7 %
+heading wrapped at +-pi:
+  M = 23,655 samples per pair (reported 23,655); at most 12 cells hit by one pair; 1,573,496 transitions
+  time: abstraction <t> (reported 18 h)
+  obstacle cells = meets         (315 cells): controllable in 2 min 82.9 % of all cells, 91.5 % of the free ones; any time 87.3 %
+  obstacle cells = centre inside (210 cells): controllable in 2 min 86.0 % of all cells, 91.7 % of the free ones; any time 90.4 %
+  obstacle cells = fully inside  (  0 cells): controllable in 2 min 98.7 % of all cells, 98.7 % of the free ones; any time 98.7 %
+  (reported: more than 92 % of the state space)
+
+What the result is worth (heading wrapped, obstacle cells = meets):
+  largest share of a cell missed by one pair, 20,000 new states: 0.035 % (allowed 10 %)
+  Theorem 1 for the 24 moves of 2 minutes: probability at least 0.080, for a state drawn again before every move
+  ddma's guarantee for the whole winning set (33 moves): 0.031, same reading
+  simulated runs from 20,000 states of these cells that succeed: 100.00 % (measured, not guaranteed)
+
+Fig. 2, the two start states:
+  from (0.1, 0.1, -1.05): target reached after <t>
+  from (4.5, 6.0, 0.00): target reached after <t>
+
+Sample size from the visited cells (R-0097, not in the source), same mu and delta:
+  M = 1,479 instead of 23,655; controllable in 2 min 84.8 %
+  largest share missed: 0.315 %

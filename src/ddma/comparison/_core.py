@@ -1370,6 +1370,13 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=1_000,
             options={"cells_per_axis": [20, 20, 40], "input_cells": 40, "laps": 1},
         ),
+        # coarse, for speed (4,860 pairs; the source's grid has 216,000): no cell wins here
+        "marine_vessel": Budget(
+            n_data=2_000,
+            cells=6,
+            n_test=5_000,
+            options={"cells_per_axis": [6, 5, 6], "input_cells": 3},
+        ),
         "vehicle_reach_course": Budget(
             n_data=2_000,
             cells=9,
@@ -1447,6 +1454,18 @@ PRESETS: dict[str, dict[str, Budget]] = {
             options={
                 "cells_per_axis": [93, 119],
                 "input_axes": [[round(-6.0 + 0.3 * i, 10) for i in range(41)]],
+            },
+        ),
+        # the grid of Devonport et al. 2021, Sec. IV: 15 cells and 4 inputs per axis
+        "marine_vessel": Budget(
+            n_data=20_000,
+            cells=15,
+            n_test=20_000,
+            options={
+                "cells_per_axis": [15, 15, 15],
+                "input_cells": 4,
+                "max_pairs": None,
+                "workers": "auto",
             },
         ),
         # the head-to-head grid of the small course: the reference wins the start here

@@ -333,6 +333,23 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
+Sampled abstraction, right for most states (``ddma.methods.pac_abstraction``)
+-----------------------------------------------------------------------------
+
+Method of Devonport, Saoud and Arcak 2021 (roadmap M2.18); see
+:doc:`../methods/devonport2021symbolic`.
+
+.. automodule:: ddma.methods.pac_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.pac_abstraction.pac_sample_size
+.. autofunction:: ddma.methods.pac_abstraction.visited_failure_bound
+.. autofunction:: ddma.methods.pac_abstraction.build_pac_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacAbstraction
+   :members: precision, coverage, relation, guarantee, finite_system, as_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacReachController
+   :members: guarantee, proves_steps, steps_bound
+
 Other bound estimators (``ddma.methods.bound_estimators``)
 ----------------------------------------------------------
 
