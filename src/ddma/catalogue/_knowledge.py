@@ -70,6 +70,8 @@ class Knowledge:
       order whenever x <= x' and u <= u' in the two orders. Any cone may be declared; a
       method states which kinds it can use (``None``: no such order declared; the orthant
       orders of ``signs`` are not repeated here).
+    - ``offset``: the constant c of a linear entry x+ = A x + B u + E w + c when it is not
+      zero (``None`` otherwise): a method that assumes f(0, 0) = 0 must refuse such an entry.
     - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
       (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
       such an axis, and a state outside it stands for the same state shifted by whole
@@ -90,15 +92,19 @@ class Knowledge:
     state_order: Any = None
     input_order: Any = None
     periodic: Any = None
+    offset: np.ndarray | None = None
 
     def __repr__(self) -> str:
-        """The dataclass repr, with the fields added after the result store's keys were
+        """The dataclass repr without ``offset`` (part of the entry's system, and leaving it
+        out keeps stored runs valid), with the fields added after the result store's keys were
         fixed (``state_order``, ``input_order``, ``periodic``) shown only when set, so that
         stored runs of entries without them stay valid; an order is shown with its facets or
         generators (the repr of :class:`ddma.core.OrderCone` names only its kind)."""
         parts = []
         for f in fields(self):
             v = getattr(self, f.name)
+            if f.name == "offset":
+                continue
             if f.name in _LATER_FIELDS:
                 if v is None:
                     continue
@@ -428,6 +434,7 @@ def _linear(b):
         origin="derived from the linear system of the entry: the Jacobian is (A, B) "
         "exactly; the disturbance in state units is the box hull of E W (interval "
         "arithmetic, exact for each coordinate)",
+        offset=np.asarray(s.c, float) if np.any(np.asarray(s.c, float) != 0) else None,
     )
 
 
