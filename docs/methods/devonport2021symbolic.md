@@ -50,7 +50,7 @@ $0.9^{24} \approx 0.08$, also for the redrawn state. A useful number needs a muc
 
 - `bound="paper"` (Thm. 2): $M \ge \frac1\zeta (n_x \ln 2 + \ln \frac{n_x n_u}{\beta})$. It grows
   with the number of cells $n_x$ of the whole grid.
-- `bound="visited"` (elementary, ddma's own statement, R-0097 item 5): pairs that hit more than
+- `bound="visited"` (Campi, Garatti and Ramponi 2018, Thm. 1, applied to one pair at a time; R-0097 item 5): pairs that hit more than
   $D$ cells are disabled, and $M$ grows with $D$ and with the logarithm of the number of pairs,
   not with $n_x$ itself. For the source's example
   1,541 samples per pair instead of 23,655.
