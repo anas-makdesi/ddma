@@ -493,6 +493,26 @@ that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
 .. autofunction:: ddma.methods.cell_shape.unique_optimum_from_growth
 .. autofunction:: ddma.methods.cell_shape.unclipped_successor_counts
 
+Control of a random linear system through a smaller one (``ddma.methods.linear_gaussian_reduction``)
+----------------------------------------------------------------------------------------------------
+
+Approximate probabilistic simulation between linear systems with Gaussian noise (Haesaert,
+Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
+
+.. automodule:: ddma.methods.linear_gaussian_reduction
+   :no-members:
+
+.. autoclass:: ddma.methods.linear_gaussian_reduction.LinearGaussianSystem
+   :members: matrices
+.. autofunction:: ddma.methods.linear_gaussian_reduction.matching_maps
+.. autofunction:: ddma.methods.linear_gaussian_reduction.reduced_relation
+.. autoclass:: ddma.methods.linear_gaussian_reduction.ReducedRelation
+   :members: as_abstraction
+.. autoclass:: ddma.methods.linear_gaussian_reduction.SharedNoiseWitness
+   :members: distance, contains, first_abstract_state, next_abstract_state, sample_related
+.. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
+.. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
+
 Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
 ------------------------------------------------------------------------------
 
@@ -1278,7 +1298,11 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.ProbabilityBounds
    :members: at
 .. autoclass:: ddma.core.RefinedPolicy
-   :members: choose, closed_loop
+   :members: choose, closed_loop, model_state
+.. autoclass:: ddma.core.CoupledWitness
+   :members: contains, first_abstract_state, next_abstract_state
+.. autoclass:: ddma.core.RememberingPolicy
+   :members: start, choose, update, closed_loop, model_state
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction
