@@ -109,6 +109,7 @@ guides/random-systems
 guides/reproduction
 guides/sets
 guides/specifications
+guides/stochastic
 guides/testing
 ```
 

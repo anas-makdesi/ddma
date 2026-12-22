@@ -129,6 +129,13 @@ from .finite import (
     SafetyResult,
     as_finite,
 )
+from .finite_stochastic import (
+    IntervalTransitions,
+    MarkovTransitions,
+    ProbabilityResult,
+    SetValuedTransitions,
+    StochasticTransitions,
+)
 from .frames import (
     BIJECTIVE_KINDS,
     FRAME_KINDS,
@@ -561,6 +568,11 @@ __all__ = [
     "ReachResult",
     "SafetyResult",
     "as_finite",
+    "IntervalTransitions",
+    "MarkovTransitions",
+    "ProbabilityResult",
+    "SetValuedTransitions",
+    "StochasticTransitions",
     "GridFiniteSystem",
     "FiniteTransitionSystem",
     "PointOutput",

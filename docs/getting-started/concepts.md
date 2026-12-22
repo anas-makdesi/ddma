@@ -287,8 +287,8 @@ simulation function in this table.
 
 ### Stochastic systems
 
-Random systems and landing probabilities are in ddma ({doc}`../guides/random-systems`); the
-relations and guarantees below are planned.
+Random systems and landing probabilities ({doc}`../guides/random-systems`) and finite random
+models ({doc}`../guides/stochastic`) are in ddma; the relations and guarantees below are planned.
 
 | symbol | meaning | source |
 |---|---|---|
@@ -298,6 +298,8 @@ relations and guarantees below are planned.
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
 | $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$ | interval MDP: bounds on transition probabilities between cells | Givan et al. 2000; Lahijanian et al. 2015, Def. 5 |
+| $\Gamma(q, p)$ | finite stochastic model: the set of distributions on $Q$ from which an adversary picks the next one ({class}`~ddma.core.StochasticTransitions`) | Gracia and Lahijanian 2025, Def. 2 ($\Gamma_{s,a}$); Nilim and El Ghaoui 2005 |
+| $V_k(q)$ | largest probability of success that a controller can guarantee with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 (their worst-case cost $v_t$ at step $t = N - k$, with the sign changed) |
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
@@ -512,6 +514,14 @@ Sec. II and III-A). As an abstraction of a stochastic system on a partition, the
 minimum and maximum over $x \in X_q$ of $\kappa(X_{q'} \mid x, p)$ (Lahijanian et al. 2015,
 Eq. 11, where an action selects one of finitely many dynamics). How input cells $U_p$ enter
 these bounds in ddma is open.
+
+**Finite stochastic model** (an uncertain Markov decision process: Gracia and Lahijanian 2025,
+Def. 2, `gracia2025beyond`; Nilim and El Ghaoui 2005, Sec. 2, `nilim2005robust`). For every
+enabled pair a nonempty set $\Gamma(q, p)$ of distributions on $Q$; in each step the controller
+picks an input, an adversary a distribution, and the next state is drawn from it. The sets of
+different pairs and steps are independent. A Markov decision process has one distribution per
+pair, an interval MDP the distributions within its bounds, and a model without probabilities
+*all* distributions on $\Delta(q, p)$ **[elementary]**. See {doc}`../guides/stochastic`.
 
 ### Exact relations
 
