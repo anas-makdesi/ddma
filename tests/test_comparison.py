@@ -283,6 +283,7 @@ OK_RUNS = {
     # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
     "ddma.neural_abstraction.map": 2,
     "ddma.neural_abstraction.safety": 6,
+    "ddma.matrix_zonotope.lti.constrained.safety": 2,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
