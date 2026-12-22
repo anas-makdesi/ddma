@@ -179,6 +179,8 @@ OK_RUNS = {
     "ddma.interval_reachability.dt_mixed_monotone": 7,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
+    # merged symmetric cells (Sibai et al. 2024): bicycle entries, same pair limit
+    "ddma.merged_symmetry.reach": 1,
     "ddma.monotone_envelope": 1,
     # model track (Ivanova et al. 2022): lower-closed specifications only (vehicle_ct_saoud)
     "ddma.lazy_monotone.safety": 1,

@@ -432,6 +432,28 @@ that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
 .. autofunction:: ddma.methods.cell_shape.unique_optimum_from_growth
 .. autofunction:: ddma.methods.cell_shape.unclipped_successor_counts
 
+Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
+------------------------------------------------------------------------------
+
+Cells merged by their best input in the vehicle's frame, used to order the inputs in
+reach-avoid synthesis on the grid (Sibai, Huriot, Martin and Arcak 2024, Algs. 3-5); see
+:doc:`../methods/sibai2024symmetry`.
+
+.. automodule:: ddma.methods.merged_symmetry
+   :no-members:
+
+.. autofunction:: ddma.methods.merged_symmetry.merge_symmetric_cells
+.. autofunction:: ddma.methods.merged_symmetry.guided_reach_avoid
+.. autoclass:: ddma.methods.merged_symmetry.GuidedSynthesis
+   :members: score_lengths
+.. autofunction:: ddma.methods.merged_symmetry.merge_cells
+.. autoclass:: ddma.methods.merged_symmetry.MergedCells
+   :members: n_merged, cells_per_state
+.. autofunction:: ddma.methods.merged_symmetry.relative_target_points
+.. autofunction:: ddma.methods.merged_symmetry.representative_images
+.. autofunction:: ddma.methods.merged_symmetry.rank_inputs
+.. autoclass:: ddma.methods.merged_symmetry.OffsetBoxTransitions
+
 Multi-layered abstraction-based controller synthesis (``ddma.methods.multilayer``)
 ----------------------------------------------------------------------------------
 

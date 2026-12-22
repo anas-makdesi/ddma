@@ -38,8 +38,25 @@ oracle.n_computed, oracle.n_queries  # e.g. 1,715 of 4,460,715 on the maze
 2. Symmetries that do not map cells onto cells are allowed. The transported box then
    encloses a union of images: the result is sound, marked "enlarged" in the assumption
    (`parameters["transport"]`), and can have more transitions than computing directly.
-3. Merging whole orbits into single abstract states (the abstract states of Sibai et al.,
-   Alg. 4) is a later method; this layer only speeds up the usual abstraction.
+3. This layer only speeds up the usual abstraction. Merging symmetric cells (Sibai et al.,
+   Alg. 4) is a method on top of it, {mod}`ddma.methods.merged_symmetry` (below).
+
+## Merged cells that guide synthesis
+
+```python
+from ddma.methods.merged_symmetry import guided_reach_avoid, merge_symmetric_cells
+
+# oracle: a SymmetricOracle with PlanarRigidSymmetry; abst built from it
+merged = merge_symmetric_cells(oracle, abst, target, avoid, (target_lo, target_hi), inputs=u)
+result = guided_reach_avoid(abst, target, avoid, merged=merged)
+result.controller      # wins the same cells as ddma.reach_avoid(abst, target, avoid)
+result.pairs_examined  # how many (cell, input) pairs were tried
+```
+
+Cells with the same best input in the vehicle's frame share a list of inputs that worked.
+The list only orders the search, so the guarantee is that of `abst`. The controller keeps
+the first input that works, not the fastest; use {func}`ddma.reach_avoid` for the fewest
+steps.
 
 ## Pitfalls
 

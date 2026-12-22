@@ -1,17 +1,19 @@
-# Symmetries: one reachability computation per orbit (Sibai, Huriot, Martin and Arcak)
+# Symmetries: one reachability computation per orbit, merged symmetric cells (Sibai, Huriot, Martin and Arcak)
 
 **Source:** `sibai2024symmetry` (NFM 2024, LNCS 14627, pp. 166-185), read on arXiv
 2403.11816v2 (HTML) on 2026-12-14, Secs. 2-5 and Apps. A-C; the authors' code
 (github.com/HusseinSibai/symmetric_control_synthesis) was read, not run.
 **Code:** {mod}`ddma.core.symmetry` ({class}`~ddma.core.SymmetricOracle`,
 {class}`~ddma.core.TranslationSymmetry`, {class}`~ddma.core.PlanarRigidSymmetry`,
-{class}`~ddma.core.LinearSymmetry`); theory register [R-0071](../theory/R-0071.md);
-reproduction `reproductions/nfm2024_sibai.py`.
+{class}`~ddma.core.LinearSymmetry`); {mod}`ddma.methods.merged_symmetry` (Algs. 3-5);
+theory register [R-0071](../theory/R-0071.md); reproductions
+`reproductions/nfm2024_sibai.py` (transport) and `reproductions/nfm2024_sibai_table1.py`
+(Table 1).
 
 ## Status
 
 - MATLAB: planned (full parity, later stage).
-- Comparison: not comparable because symmetries give the same abstraction with fewer reachability calls (a speed-up); they belong in the speed comparison.
+- Comparison: registered (`ddma.merged_symmetry.reach`) on the bicycle entries. Transporting boxes and merging cells save work; they do not enlarge the winning set of the grid they run on.
 
 ## System class
 
@@ -49,14 +51,45 @@ once per distinct representative and input, and its box is transported (R-0071, 
   than a crude direct oracle: on the maze car, turning a successor computed for one
   heading beats the growth bound's heading term (results below).
 
-The source goes further and merges the cells whose relative cells and transported
-specification coincide into abstract states (Alg. 4, 143-215 abstract states instead of
-6,580-117,340 cells in Table 1). That changes the abstraction itself and depends on the
-target and obstacles: a later method (Anas, CR-10, Q3), not built here.
+## Merged states and guided synthesis (Algs. 3-5)
+
+Seen from the vehicle, every cell has the same start (the origin), and only the target and
+the obstacles move. {mod}`ddma.methods.merged_symmetry` follows the source:
+
+1. *Relative target* (Alg. 3, {func}`~ddma.methods.merged_symmetry.relative_target_points`):
+   the target seen from the frames of a cell, $\bigcap_\alpha \phi_\alpha^{-1}(X_r)$, and its
+   point nearest to the start.
+2. *Merged states* (Alg. 4, {func}`~ddma.methods.merged_symmetry.merge_cells`): a cell is
+   mapped to $(j, a^*)$, its representative start $j$ and the input $a^*$ whose successor box
+   is nearest to that point among the inputs that hit no obstacle. If the first $M$ inputs all
+   hit one, it is mapped to the avoid state.
+3. *Guided synthesis* (Alg. 5, {func}`~ddma.methods.merged_symmetry.guided_reach_avoid`):
+   the reach-avoid fixed point on the **grid**, trying for each cell first the inputs that
+   have worked most often for cells of the same merged state, then the others by distance.
+
+The merged states have no transitions. They are a guide, not an abstraction that is
+synthesised on: Alg. 5 tests $\delta_\mathrm{rel}$, the transitions of the grid. Two consequences [elementary]: the
+controller is sound whatever the merging does, because a cell is added only when every
+successor under the chosen input is already winning; and when every input may be tried, the
+winning set is exactly that of {func}`ddma.reach_avoid` on the same grid, because both reach
+the least fixed point of one monotone operator (the source says so at the end of Sec. 4).
+With a limit on the inputs it can be smaller.
+
+ddma differs from the authors' code in three places:
+
+- headings are compared modulo $2\pi$ when inputs are ranked (the code compares numbers in
+  $[0, 2\pi)$, so a small turn to the right counts as almost a full turn);
+- the cells tried again after a round are those whose own successor boxes reach a new
+  winning cell (the code takes all cells within twice the largest travel plus a cell, and
+  every heading);
+- the controller's `value` is a proven number of steps. The source's $|\mathrm{Path}|$ is
+  the round in which a cell was added. Cells added earlier in the same round already count
+  as winning, so a round is not a step, and the paths can be longer (table below).
 
 ## Guarantee
 
-The oracle's guarantee (its own assumption) together with the symmetry assumption
+For the merged states: that of the grid abstraction they are used on (see above). For the
+transported boxes: the oracle's guarantee (its own assumption) together with the symmetry assumption
 (R-0071, published; the covering, disturbance and enclosure steps [elementary]; floating point and the cache's rounding are not covered, as for every oracle in ddma). Not
 certified unless both are.
 
@@ -69,6 +102,11 @@ count), 125 with rigid motions. Each query still costs a transport and the grid 
 cheap closed-form oracle (the maze growth bound) the wrapper is slower than direct
 computation (6 s instead of 1.8 s), and it pays off only for expensive oracles (reachability
 of continuous-time systems, outside tools).
+
+Guided synthesis: $O(|Q| |P| T)$ pairs in the worst case, as without guidance. On the
+source's grids it examines 5 to 6 times fewer pairs with ddma's defaults than
+trying the inputs in list order, with the same winning set. In ddma the pairs of a cell are tested together, so fewer pairs is not less
+time here; the source's gain (1.5 to 1.7 times) is for one test at a time.
 
 ## Results in ddma
 
@@ -87,6 +125,36 @@ position box is larger than a grid cell, and the disturbance box must be enlarge
 $[-0.01, 0.01]^2$ to $[-0.0142, 0.0142]^2$ to contain all its turns. Every transported box
 was checked on sampled exact solutions (none outside).
 
+### Table 1 (docking vessel, `nfm2024_sibai_table1.py`)
+
+Inputs $9^3$, period 3 s. Cells neither target nor avoid $|X^*|$, cells mapped to the avoid
+state (CAO) and winning cells (Ctr) equal the source's on all four grids, and so does the
+number of merged states $|X_\mathrm{sym}|$ of every strategy (it counts the avoid state).
+
+| Grid | $\lvert X^*\rvert$ | CAO | Ctr | $\lvert X_\mathrm{sym}\rvert$ greedy / list order | list lengths, Strategy 5 (source) | Exp (source) | rounds, Strategy 5, mean/max (source) | steps, mean/max |
+|---|---|---|---|---|---|---|---|---|
+| $30^3$ | 6,580 | 210 | 1,750 | 143 / 35 | 1, 1.5, 1, 14 (1, 1.5, 1, 16) | 0.40 (0.40) | 4.6/11 (4.7/11) | 7.0/16 |
+| $50^3$ | 34,544 | 3,488 | 31,056 | 167 / 34 | 2, 7.2, 4, 45 (2, 7.1, 5, 43) | 0.32 (0.29) | 11.0/32 (10.3/34) | 32.7/120 |
+| $60 \times 70 \times 50$ | 58,030 | 850 | 57,180 | 215 / - | 1, 6.5, 5, 37 (1, 7.1, 4, 50) | 0.49 (0.47) | 12.0/34 (10.3/32) | 56.4/202 |
+| $80 \times 100 \times 50$ | 117,340 | 11,840 | 105,500 | 149 / - | 1, 11.7, 8, 51 (1, 12.5, 8, 67) | 0.29 (0.28) | 8.8/26 (8.4/25) | 26.9/113 |
+
+List lengths are minimum, mean, median, maximum. They, Exp and the rounds depend on the
+order in which cells are visited and on random inputs, which are not published; on the
+coarsest grid they agree for Strategies 0, 1, 3, 4 and 6 to every printed digit. Strategy 5
+tries at most 375 inputs, 75 of them at random; on the third grid one winning cell is
+missed with the script's seed (57,179).
+
+**With boxes that contain every solution** (all headings of a cell, obstacles checked over
+the whole period, headings modulo $2\pi$, no slack), $|X^*|$, CAO and Ctr do not change on any
+grid, and the same cells win. Only $|X_\mathrm{sym}|$ moves: 142, 169, 226, 153. So the published
+counts stand, although the boxes behind them do not contain every solution (next section).
+
+On the comparison course `vehicle_reach_course` (25 x 25 x 21 cells, 25 inputs) the method
+wins 92.9 % of the free states with 25 reachability computations; direct computation with the
+same oracle (`ddma.interval_reachability.ct_mixed_monotone.local.reach`) wins 93.0 % with
+328,125. Its controller takes the first input that works, not the fastest: the proven time to
+the target from the start is 13.2 s against 8.1 s.
+
 ## Known issues
 
 - **App. C, enclosure of a turned set (possible unsoundness, small).** The source
@@ -98,7 +166,25 @@ was checked on sampled exact solutions (none outside).
   Here the gap is $1.2 - 1.1990 = 0.001$. For a single point at distance $r$ from the
   centre of the turn it is $r(1 - \cos(\Delta\varphi / 2))$, 0.55 % of $r$ for 30 heading
   cells ($\Delta\varphi = 2\pi/30$, the source's coarsest grid). ddma encloses the whole heading
-  interval (R-0071, item 6). Whether this changes the source's Table 1 is not checked.
+  interval (R-0071, item 6). On the source's four grids the gap changes nothing: turning over every
+  heading of the cell leaves the counts, and on the coarsest grid even the number of usable
+  pairs, as they are.
+- **Obstacles between the instants (code against paper).** Alg. 4 line 10 and Alg. 5 line 10
+  test the reachable set over the whole period, and App. C says it is a sequence of boxes for
+  four sub-intervals. The authors' code tests boxes at three instants (0, 1.5 and 3 s). Of
+  about 730,000 sampled solutions on the coarsest grid, 4 touch an obstacle in between although the
+  pair passes the test (none with boxes over each quarter of the period).
+- **Headings beyond $2\pi$ are dropped (code).** When the successor's heading range crosses
+  $2\pi$, the code keeps the part below it only, so the successor cells do not contain every
+  solution: 17,008 of the same samples (2.3 %) end outside. With headings modulo $2\pi$
+  none does, and the counts are the same.
+- **Set-up.** App. C prints $X_{a,1}$ twice, $X_{a,4}$ as the whole state set and $X_{a,5}$ as
+  $[10, 13] \times [6.5, 9.5]$; with these no cell would be free. The code uses
+  $[-3, 13] \times [6.5, 9.5]$ and $[10, 13] \times [-3, 9.5]$, which gives the published
+  counts. The inputs are said to be cell centres; the code uses 9 values per axis with
+  both ends. Strategies 2 and 5 try 375 inputs, not 400.
+- $|\mathrm{Path}|$ in Table 1 is described as the length of paths to the target. It is the mean
+  and largest round index (see above); proven step counts of the controllers are larger.
 - Sec. 5 calls the vessel's group SE(2) but describes it as "2-dimensional rotations and
   3-dimensional translations" (minor wording).
 - Table 1's text lists three speed-ups (1.7, 1.5, 1.7) for four resolutions; from the table
@@ -106,6 +192,7 @@ was checked on sampled exact solutions (none outside).
 
 ## Not yet reproduced
 
-Table 1 (times, abstract states and controller sizes of Strategies 0-5): needs the merged
-abstract states of Alg. 4 and the source's docking set-up; see the "Not yet reproduced"
-section of [reproduction report](../guides/reproduction.md).
+The computation times of Table 1 (R-tree and polytope code on the authors' machine); the
+examined pairs are reported instead. List lengths, Exp and rounds of Strategies 2 and 5, and of
+all strategies on the three finer grids, are close but not equal: see the
+"Not yet reproduced" section of the [reproduction report](../guides/reproduction.md).
