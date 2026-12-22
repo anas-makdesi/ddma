@@ -1,0 +1,57 @@
+1. Sample sizes N of (5.1), beta = 0.01
+  DC motor: printed N = 156052
+    three values of gamma~, r = 4 (as stated): 163652
+    two terms with I = 1.55, r = 4:            156052
+    three values, r = 5 (mu counted):          187075
+  jet engine: printed N = 1100794
+    three values of gamma~, r = 4 (as stated): 1197941
+    two terms with I = 1.9, r = 4:            1100794
+    three values, r = 5 (mu counted):          1372845
+  Lipschitz constants, lambda(P) in [0, 0.4], gamma~ = 0.3: Lemma 5.4 (DC motor) 1.13
+    (printed 1.55), Lemma 5.6 (jet engine) 1.52 (printed 2.02)
+
+2. The printed ABFs at 400 random states, all cells (28 x 28), all inputs
+  DC motor: V = 0.2 d1^4 + 0.01 d2^4 + 0.2, rho = 0.021
+    gamma~ = 0.1: max phi_1 = -0.033, max phi_2 = 0.165 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    gamma~ = 0.2: max phi_1 = -0.033, max phi_2 = 0.145 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    gamma~ = 0.3: max phi_1 = -0.033, max phi_2 = 0.125 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    smallest V = 0.200; some pair has V <= rho: no (the relation is empty)
+  jet engine: V = 0.0004 d1^2 + 0.0016 d2^2 + 0.2, rho = 0.012
+    gamma~ = 0.1: max phi_1 = -0.017, max phi_2 = 0.172 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    gamma~ = 0.2: max phi_1 = -0.017, max phi_2 = 0.152 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    gamma~ = 0.3: max phi_1 = -0.017, max phi_2 = 0.131 (needs <= 0), phi_2 > 0 on 100.0 % of the triples
+    smallest V = 0.200; some pair has V <= rho: no (the relation is empty)
+
+3. Smallest mu* of (4.3): 2,000 samples, 20 x 20 cells, a few inputs, |eta| <= 0.2
+   (lower bounds of the source's mu*_N up to the sampling error)
+  DC motor, gamma~ = 0.1: mu* = -0.00789, bound -rho~/(2 - gamma~) = -0.00789; needed <= -0.013, printed -0.014
+  DC motor, gamma~ = 0.2: mu* = -0.00833, bound -rho~/(2 - gamma~) = -0.00833; needed <= -0.013, printed -0.014
+  DC motor, gamma~ = 0.3: mu* = -0.00882, bound -rho~/(2 - gamma~) = -0.00882; needed <= -0.013, printed -0.014
+  jet engine, gamma~ = 0.1: mu* = -0.00526, bound -rho~/(2 - gamma~) = -0.00526; needed <= -0.006, printed -0.007
+  jet engine, gamma~ = 0.2: mu* = -0.00556, bound -rho~/(2 - gamma~) = -0.00556; needed <= -0.006, printed -0.007
+  jet engine, gamma~ = 0.3: mu* = -0.00588, bound -rho~/(2 - gamma~) = -0.00588; needed <= -0.006, printed -0.007
+
+4. The jet engine's symbolic model (2.3), all 21 inputs
+  20 x 20 cells (side 0.05): 100.00 % of the transitions are self-loops
+  29 x 29 cells (diameter below 0.05): 100.00 % of the transitions are self-loops
+  from x = (-0.499, 0.499) every input gives x1+ = -0.5071 < -0.5: the state leaves X,
+  while its cell is safe for ever in the symbolic model under every input
+
+5. ddma's relation of the same kind (R-0091): V = d' P d, no constant, margin on samples
+  DC motor, 80 x 80 grid samples per input: precision 0.0557 (printed 0.37), confidence 1, 324 winning cells, 91.7 % of X
+(timing) <t> s
+  Fig. 1 (DC motor from (0.3, -0.3), 100 steps): |x| <= 0.300, inputs in [-0.30, -0.30], never outside X: True
+  DC motor, 6,400 iid samples per input: precision 0.1027 (printed 0.37), confidence 0.99, 256 winning cells, 90.1 % of X
+(timing) <t> s
+  jet engine, 80 x 80 grid samples per input: precision 1.3862 (printed 0.35), confidence 1, 0 winning cells, 0.0 % of X
+(timing) <t> s
+  jet engine, 6,400 iid samples per input: precision 1.4292 (printed 0.35), confidence 0.99, 0 winning cells, 0.0 % of X
+(timing) <t> s
+
+6. Fig. 3 (jet engine): N of (5.1) for three gamma~, r = 4
+  eps_k:           0.004     0.006      0.01      0.02      0.05
+  beta 0.1       1930329    857923    308851     77211     12352
+  beta 0.01      2695372   1197941    431256    107811     17247
+  beta 0.0001    4115193   1828971    658426    164602     26331
+  beta 1e-08     6792694   3018969   1086821    271697     43462
+  decreasing in eps_k and in beta, as in the figure: True

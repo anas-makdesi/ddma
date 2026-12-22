@@ -647,6 +647,24 @@ def _pendulum_janssens(b):
     )
 
 
+def _jet_engine_lavaei(b):
+    # x1+ = x1 + tau (-x2 - 1.5 x1^2 - 0.5 x1^3), x2+ = x2 + tau (x1 - u) on |x1| <= 0.5:
+    # d x1+/d x1 = 1 - tau (3 x1 + 1.5 x1^2), and 3 x1 + 1.5 x1^2 is increasing for x1 > -1
+    from ..benchmarks.lavaei_frazzoli import TAU
+
+    lo, hi = float(b.sets["X"].lo[0]), float(b.sets["X"].hi[0])
+    J_lo = np.array([[1 - TAU * (3 * hi + 1.5 * hi**2), -TAU, 0.0], [TAU, 1.0, -TAU]])
+    J_hi = np.array([[1 - TAU * (3 * lo + 1.5 * lo**2), -TAU, 0.0], [TAU, 1.0, -TAU]])
+    return Knowledge(
+        signs=np.array([[1, -1, 0], [1, 1, -1]]),
+        J_lo=J_lo,
+        J_hi=J_hi,
+        w_lo=np.zeros(2),
+        w_hi=np.zeros(2),
+        origin="derived from eq. (6.1) of Lavaei and Frazzoli 2023 on X (no disturbance)",
+    )
+
+
 def _unicycle_mpc_online(b):
     """The Euler step of ADHS 2024 eq. (17) (``makdesi2024online``, Sec. 5): x+ = x + dT f(x, u)
     + dT d. The source prints no derivative bounds; these are the true global ones of (17)
@@ -698,6 +716,7 @@ _KNOWN = {
     "dcdc_boost": _dcdc_boost,
     "dc_motor_pola": _dc_motor_pola,
     "pendulum_janssens": _pendulum_janssens,
+    "jet_engine_lavaei": _jet_engine_lavaei,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,
     "unicycle_mpc_online": _unicycle_mpc_online,

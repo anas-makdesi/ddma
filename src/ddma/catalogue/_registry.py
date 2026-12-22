@@ -47,6 +47,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.reachability_recipe",
     "ddma.methods.reduced_control_recipe",
     "ddma.methods.reduction_recipe",
+    "ddma.methods.sampled_bisimulation_recipe",
     "ddma.methods.scenario_growth_recipe",
     "ddma.methods.sparse_monotone_recipe",
     "ddma.methods.switched_symbolic_recipe",
