@@ -257,6 +257,17 @@ def test_membership_slack_stays_local():
     assert E.is_empty() and not E.contains([0.5])
 
 
+def test_membership_needs_the_best_row():
+    """A point 1 % outside; with the solver's default tolerance its row y was no proof."""
+    G = [
+        [0.001638626071489804, -0.0011405684122456122, 0.002955876134848597],
+        [0.0012915560212706774, -0.0014468144625771472, 0.0015653956678306383],
+    ]
+    A = [[-892.5730520704045, -658.4365205830368, 889.4087169703254]]
+    Z = ConstrainedZonotope([0, 0], G, A, [463.82394376050036])
+    assert not Z.contains([0.005460787506987021, 0.0038830876560297925])
+
+
 def test_membership_when_the_solver_fails(monkeypatch):
     """No proof, no "no"."""
     import ddma.core.constrained_zonotope as module

@@ -17,8 +17,9 @@ Minkowski sums and (generalized) intersections, all computed exactly on the repr
 Tests that need the set itself (emptiness, membership, support function, box hull, factor
 bounds) are linear programs ([scott2016constrained], Prop. 2 eqs. (19)-(20), eqs. (25)-(26),
 Sec. 5), solved with SciPy's HiGHS (the optional extra ``ddma[lp]``). Their answers carry the
-solver's feasibility tolerance (about 1e-7); every method says which way it can err. Membership
-MARK
+solver's feasibility tolerance (about 1e-7); every method says which way it can err. Membership,
+emptiness and the test against a box are checked beyond that: they exclude a point, the whole
+set or a box only with a proof evaluated on the data (``_excluded``).
 
 Order reduction (rescaling, constraint elimination, generator reduction;
 [scott2016constrained], Sec. 4) is :meth:`ConstrainedZonotope.reduce`, in
@@ -98,16 +99,22 @@ def _separating_row(M, lo, hi, bound: float):
     # r = base + s with s between 0 and the other bound; no s where r is fixed
     base = np.where(np.isfinite(lo), lo, hi)
     free = np.flatnonzero(lo < hi)
-    res = linprog(
-        np.concatenate([np.zeros(p), np.ones(2 * m), np.zeros(free.size)]),
-        A_eq=np.hstack([M / unit, np.eye(m), -np.eye(m), -np.eye(m)[:, free]]),
-        b_eq=base,
-        bounds=[(-bound * k, bound * k) for k in unit]
-        + [(0.0, None)] * (2 * m)
-        + [(lo[i] - base[i], hi[i] - base[i]) for i in free],
-        method="highs",
-    )
-    return np.asarray(res.eqlin.marginals, float) if res.status == 0 else None
+    # the solver's smallest tolerance first: a row y that is not quite the best one can miss
+    # a proof
+    for tol in (1e-10, 1e-7):
+        res = linprog(
+            np.concatenate([np.zeros(p), np.ones(2 * m), np.zeros(free.size)]),
+            A_eq=np.hstack([M / unit, np.eye(m), -np.eye(m), -np.eye(m)[:, free]]),
+            b_eq=base,
+            bounds=[(-bound * k, bound * k) for k in unit]
+            + [(0.0, None)] * (2 * m)
+            + [(lo[i] - base[i], hi[i] - base[i]) for i in free],
+            method="highs",
+            options={"primal_feasibility_tolerance": tol, "dual_feasibility_tolerance": tol},
+        )
+        if res.status == 0:
+            return np.asarray(res.eqlin.marginals, float)
+    return None
 
 
 def _excluded(M, lo, hi, slack, bound: float = 1.0) -> bool:

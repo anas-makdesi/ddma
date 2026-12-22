@@ -137,7 +137,7 @@ slack covers them. When equations nearly depend on each other, a point accepted 
 further away than the slack.
 
 `is_empty` and `meets_boxes` follow the same rule: "empty" and "does not meet the box" need such a
-proof, with the bounds of the box in place of $x$. The values from `support`, `box_hull` and
+proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support`, `box_hull` and
 `factor_bounds` are the solver's own: keep the numbers of a set between about $10^{-4}$ and $10^4$ when
 you rely on them. Operations can also lose points by rounding before a test runs: `intersect_halfspace`
 with a plane that only touches a flat set, and `reduce` when constraints nearly depend on each
