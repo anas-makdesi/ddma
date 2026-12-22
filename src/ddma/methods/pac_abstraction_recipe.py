@@ -19,10 +19,8 @@ from .pac_abstraction import PAC, PacReachController, build_pac_abstraction
 _reach = _needs_reach()
 
 
-def _applies(view):
-    why = _reach(view)
-    if why is not None:
-        return why
+def _no_disturbance(view):
+    """None when the entry is known to have no disturbance, else why the method is refused."""
     k = knowledge(view)
     if k.w_lo is not None:
         size = np.concatenate([np.ravel(k.w_lo), np.ravel(k.w_hi)])
@@ -33,6 +31,10 @@ def _applies(view):
     if np.any(size != 0):
         return "defined for deterministic systems (this entry has a disturbance)"
     return None
+
+
+def _applies(view):
+    return _reach(view) or _no_disturbance(view)
 
 
 @register(
