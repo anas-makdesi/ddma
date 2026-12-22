@@ -59,6 +59,9 @@ core struct.
 | `nonlinear_chain_10d` | A9 | ring of ten coupled nonlinear units as printed, $u \in [-0.1, 0.1]^{10}$ | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2 |
 | `nonlinear_chain_10d_open` | A9 | the same as the code ran it: an open chain ($x_0 = x_{N+1} = 0$) | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2; author's script |
 | `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
+| `random_linear_lahijanian` | P1 | planar linear system, random | Gaussian noise cut off to $[-0.4, 0.4]^2$ | $P_{<0.05}$ of an obstacle in one step (and two more) | Lahijanian et al. 2015, Sec. VIII-A |
+| `bistable_switch_dutreix` | P2 | nonlinear monotone switch on $[0, 4]^2$, random, the state stays on the boundary | Gaussian noise cut off to $[-0.4, -0.2]^2$ | probabilistic LTL | Dutreix and Coogan 2021, eq. (17) |
+| `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, ddma's choice) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
@@ -177,7 +180,7 @@ source:
 - **L1 to L3** (Kazemi et al. 2024, Hashimoto et al. 2022, Alanwar et al. 2023): to be
   entered with their methods (roadmap M2, M3), whose reproductions read the same sections;
   L2 and L3 also need the published versions read.
-- **L4 and S1 to S6**: stochastic (roadmap M4).
+- **L4 and S1 to S6**: stochastic (roadmap M4); the first random entries are P1 to P3 above.
 
 ## The record
 
@@ -206,7 +209,8 @@ fit without changing it:
   capabilities; zonotopes or polytopes add a new set type, not a new field.
 - `noise` is a read-only view of the system: the process disturbance $W$
   (`system.disturbance.support`), the measurement noise (`system.measurement_noise`) and, for
-  stochastic systems, a distribution; `noise.kind` is `"none"`, `"bounded"` or
+  stochastic systems, a distribution (`noise.random` for the noise of a random system,
+  {doc}`random-systems`); `noise.kind` is `"none"`, `"bounded"` or
   `"stochastic"`. How the source drew $w$ for its data is `setup["data_law"]`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over
   named sets.

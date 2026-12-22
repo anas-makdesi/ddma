@@ -105,6 +105,7 @@ guides/growing-data
 guides/games
 guides/monitor
 guides/performance
+guides/random-systems
 guides/reproduction
 guides/sets
 guides/specifications

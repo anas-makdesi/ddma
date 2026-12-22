@@ -194,6 +194,18 @@ from .metrics import (
 )
 from .modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
 from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_overlaps, refinement_map
+from .noise import (
+    BoxProbability,
+    BoxProbabilityRange,
+    GaussianNoise,
+    IndependentNoise,
+    NoiseLaw,
+    Normal1D,
+    SampledNoise,
+    Uniform1D,
+    UniformNoise,
+    clopper_pearson,
+)
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
 from .products import ProductSet, product
@@ -288,6 +300,15 @@ from .sets import (
 from .specifications import TemporalSpecification
 from .statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem, rk4_step
 from .stepcount import StepCounted, with_step_counter
+from .stochastic import (
+    AffineNoise,
+    LandingEstimate,
+    LandingProbability,
+    LandingRange,
+    LandingRanges,
+    StochasticDynamics,
+    StochasticSystem,
+)
 from .symmetry import (
     LinearSymmetry,
     PlanarRigidSymmetry,
@@ -350,6 +371,23 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "AffineNoise",
+    "BoxProbability",
+    "BoxProbabilityRange",
+    "GaussianNoise",
+    "IndependentNoise",
+    "LandingEstimate",
+    "LandingProbability",
+    "LandingRange",
+    "LandingRanges",
+    "NoiseLaw",
+    "Normal1D",
+    "SampledNoise",
+    "StochasticDynamics",
+    "StochasticSystem",
+    "Uniform1D",
+    "UniformNoise",
+    "clopper_pearson",
     "Durations",
     "StackedTransitions",
     "duration_choosers",
