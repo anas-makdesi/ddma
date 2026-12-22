@@ -355,6 +355,34 @@
         "R-0041"
       ],
       "stochastic": false
+    },
+    {
+      "key": "stochastic_simulation_function",
+      "symbol": "\\Sigma_c \\preceq_{\\phi} \\Sigma_a",
+      "usual_left": "concrete",
+      "transfers": {
+        "abstract": [
+          "control_with_probability"
+        ],
+        "concrete": [
+          "verification_with_probability"
+        ]
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": false,
+      "compose": null,
+      "sources": [
+        {
+          "key": "julius2009approximations",
+          "location": "Defs. 2 and 5, Thm. 3, Cor. 6 (the gap over all times); Thm. 7 (risk of an unsafe set)"
+        }
+      ],
+      "transfer_conditions": "for two random systems in continuous time on the same noise and a pair of starts in the witness: the largest output gap over the whole run is epsilon or more with probability at most delta. delta is one number for the whole run, not an error per step. Concrete system on the left: the concrete output enters a set with probability at most that of the abstract output entering its epsilon-neighbourhood, plus delta (Thm. 7). Abstract system on the left: a goal met by the abstract system with margin epsilon is met by the concrete one, joined through the interface, with a probability smaller by at most delta",
+      "results": [
+        "R-0110"
+      ],
+      "stochastic": true
     }
   ],
   "chains": [
