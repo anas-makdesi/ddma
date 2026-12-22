@@ -81,6 +81,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0092](R-0092.md) | data-driven reachable sets of an unknown polynomial system with process noise in a zonotope: the matrix zonotope of coefficients consistent with the data (Lemma 2), its constrained form and side information (Remark 8), reachable sets with interval arithmetic for the monomials (Thm. 4); exact monomial ranges, repeated monomials, closed-form one-step box and its mean value form [elementary] | Alanwar, Koch, Allgöwer and Johansson 2023 (TAC), Lemma 2, Thm. 4, Remark 8, Alg. 5 | {func}`ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients`, {func}`ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients_constrained`, {func}`ddma.methods.matrix_zonotope_nonlinear.polynomial_reachable_sets`, {class}`ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle` |
 | [R-0094](R-0094.md) | expected total cost within $N$ steps, with or without stopping, on a finite model with a set of distributions per state and input: dynamic programming for the best guaranteed cost and for a cost that no controller can beat; infinite costs, reduction to the worst-case cost of R-0067 without probabilities, reach-avoid probability as a cost [elementary] | Bertsekas 2017, Prop. 1.3.1; Nilim and El Ghaoui 2005, Thm. 1 | {func}`ddma.core.expected_cost` |
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
+| [R-0099](R-0099.md) | data-driven reachable sets of an unknown Lipschitz system from a local affine model: Theorem 5 is false with the printed margin $L\delta/2$ (counterexamples); corrected margin from Lipschitz constants or from bounds on the partial derivatives, computed bound of the covering radius [correction, elementary] | corrects Alanwar, Koch, Allgöwer and Johansson 2023 (TAC), Alg. 6, Thm. 5; Milanese and Novara 2004 (Lipschitz constant of the difference to a model) | {func}`ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets`, {func}`ddma.methods.matrix_zonotope_lipschitz.covering_radius` |
 
 ## New results (statements kept private until published)
 
@@ -178,4 +179,5 @@ R-0090
 R-0092
 R-0094
 R-0097
+R-0099
 ```
