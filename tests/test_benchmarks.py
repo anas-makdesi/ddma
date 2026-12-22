@@ -37,7 +37,7 @@ def _f(b):
     if core.is_static_map(s):
         return lambda x, z, w=None: s.evaluate(z, w)
     if isinstance(s, core.StochasticSystem):  # the noise at its mean, a fixed value
-        value = np.array([c.mean for c in s.law.components])
+        value = np.asarray(s.law.mean, float)
 
         def f(x, u, w=None):
             return s.step(x, u, w, np.broadcast_to(value, (*np.shape(x)[:-1], value.size)))
@@ -72,22 +72,27 @@ def test_registry():
         "building_bds01",
         "building_bdu01",
         "consensus_network_zamani",
+        "dc_motor_lavaei",
         "dc_motor_pola",
         "dcdc_boost",
         "gene_regulation_soudjani",
         "iss_iss01",
         "iss_isu01",
+        "jet_engine_lavaei",
         "lorenz_tac",
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
+        "marine_vessel",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
+        "office_building_haesaert",
         "pendulum_janssens",
         "random_linear_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",
         "thermal_two_zone_read",
+        "two_zone_heating_haesaert",
         "unicycle_mpc_online",
         "unicycle_mpc_safe",
         "vehicle3d_ct_saoud",
@@ -106,6 +111,7 @@ def test_registry():
         "building_bds01",
         "building_bdu01",
         "consensus_network_zamani",
+        "dc_motor_lavaei",
         "dc_motor_pola",
         "dcdc_boost",
         "iss_iss01",
