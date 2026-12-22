@@ -112,8 +112,9 @@ class StandIn:
 
     version = "stand-in"
 
-    def __init__(self, strategy=None):
+    def __init__(self, strategy=None, check_ends=True):
         self.strategy = strategy
+        self.check_ends = check_ends
         self.requests = []
 
     def ask(self, req):
@@ -144,7 +145,8 @@ class StandIn:
             actions.tofile(d / "strategy.bin")
             policy = np.arange(n) * m + actions
             fixed = reference(model, reach, req["avoid"], policy=policy, **kw)
-            fixed.astype("<f8").tofile(d / "strategy_value.bin")
+            if self.check_ends:
+                fixed.astype("<f8").tofile(d / "strategy_value.bin")
         return {"iterations": req["horizon"] or 1, "residual": 0.0, "seconds": 0.0}
 
 
@@ -191,6 +193,15 @@ def test_model_refuses(change, message):
     IntervalMDPModel(**GOOD)
     with pytest.raises(ValueError, match=message):
         IntervalMDPModel(**{**GOOD, **change})
+
+
+def test_from_dense_checks_entries_it_does_not_store():
+    lower, upper = np.eye(2)[:, None], np.eye(2)[:, None]
+    for wrong in (-0.1, np.nan, 0.2):
+        bad = lower.copy()
+        bad[0, 0, 1] = wrong
+        with pytest.raises(ValueError, match="0 <= lower"):
+            IntervalMDPModel.from_dense(bad, upper)
 
 
 def test_model_refuses_a_repeated_action():
@@ -288,6 +299,88 @@ def test_strategy_is_given_as_pairs_and_checked():
         bad = solve_with_intervalmdp(m, reach=[0], strategy=True, session=StandIn([0, 0, 0, 0]))
     assert bad.strategy_holds.tolist() == [True, True, True, False]
     assert bad.value[3] == 1 and bad.strategy_value[3] == 0
+    with pytest.warns(RuntimeWarning, match="no convergence"):
+        s = solve_with_intervalmdp(
+            m, reach=[0], strategy=True, session=StandIn([0, 1, 0, 1], check_ends=False)
+        )
+    assert s.strategy_holds is None and s.strategy_value is None and s.value[3] == 1
+
+
+@pytest.mark.parametrize(
+    "problem, objective, checked",
+    [
+        ({"reach": [0]}, "maximize", True),
+        ({"reach": [0]}, "minimize", False),
+        ({"reach": [0], "avoid": [1]}, "maximize", True),
+        ({"reach": [0], "avoid": [1]}, "minimize", False),
+        ({"avoid": [0]}, "maximize", False),
+        ({"avoid": [0]}, "minimize", True),
+    ],
+)
+def test_which_strategies_can_be_checked(problem, objective, checked):
+    kw = {**problem, "objective": objective, "strategy": True}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        s = solve_with_intervalmdp(staying_or_going(), **kw, session=StandIn([0, 0, 0, 0]))
+        assert (s.strategy_holds is not None) == checked
+        assert s.strategy_value is not None
+
+
+def slow_or_safe():
+    """In state 0, the first action enters state 1 with probability 5e-7 and else stays; the
+    second enters it with probability 9e-7 and else goes to state 2, a sink."""
+    p = np.zeros((3, 2, 3))
+    p[0, 0] = [1 - 5e-7, 5e-7, 0]
+    p[0, 1] = [0, 9e-7, 1 - 9e-7]
+    p[1, :, 1] = p[2, :, 2] = 1
+    return IntervalMDPModel.from_dense(p, p)
+
+
+def test_interrupted_process_is_stopped(monkeypatch):
+    class Proc:
+        killed = False
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self):
+            pass
+
+    def interrupted(self, request):
+        raise KeyboardInterrupt
+
+    session = object.__new__(adapter._Session)
+    session.proc = Proc()
+    monkeypatch.setattr(adapter._jl._Session, "ask", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        session.ask({})
+    assert session.proc.killed
+
+
+def test_another_environment_starts_another_process(monkeypatch):
+    class Fake:
+        def __init__(self):
+            self.proc = self
+            self.closed = False
+
+        def poll(self):
+            return 0 if self.closed else None
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(adapter, "_SESSION", [])
+    monkeypatch.setattr(adapter, "_Session", Fake)
+    monkeypatch.setattr(adapter._jl, "_julia", lambda: "julia")
+    monkeypatch.setenv("DDMA_INTERVALMDP_PROJECT", "a")
+    first = adapter._session()
+    assert adapter._session() is first
+    monkeypatch.setenv("DDMA_INTERVALMDP_PROJECT", "b")
+    assert adapter._session() is not first and first.closed
+    monkeypatch.setattr(adapter.subprocess, "run", lambda *a: subprocess.CompletedProcess(a, 0))
+    second = adapter._session()
+    adapter.setup_intervalmdp(revision="abc")
+    assert second.closed and adapter._session() is not second
 
 
 def test_rounded_rows_are_widened_on_the_safe_side():
@@ -309,6 +402,18 @@ def test_rounded_rows_are_widened_on_the_safe_side():
     want = reference(m, [3], horizon=5)
     assert np.all(low.value <= want + 1e-15) and np.all(want <= high.value + 1e-15)
     assert np.all(high.value - low.value < 1e-10) and low.widened == 2
+
+
+def test_long_rows_are_widened_beyond_the_rounding_of_their_sum():
+    n = 200_000
+    row = np.full(n, 1 / n)
+    m = IntervalMDPModel([0, 1], [0], [0, 1], [0], [1.0], [1.0])
+    object.__setattr__(m, "succ_ptr", np.array([0, n]))  # one row, only for _widen
+    object.__setattr__(m, "lower", row)
+    object.__setattr__(m, "upper", row)
+    lower, upper, rows = adapter._widen(m)
+    # added one after the other, the least accurate order
+    assert rows == 1 and np.cumsum(lower)[-1] <= 1 <= np.cumsum(upper)[-1]
 
 
 @pytest.mark.parametrize(
@@ -420,6 +525,18 @@ def test_real_tool_strategy_that_stays_for_ever():
     # release 0.7.0 returns "stay" in state 3; either way ddma's check must tell the truth
     assert bool(s.strategy_holds[3]) == (s.strategy[3] == 4)
     assert bool(caught) == (not s.strategy_holds.all())
+
+
+@pytest.mark.tools
+def test_no_check_where_the_cut_off_hides_a_failure():
+    need_tool()
+    m = slow_or_safe()
+    s = solve_with_intervalmdp(m, avoid=[1], strategy=True)
+    # the tool's own second computation agrees with the first, yet this action is never safe
+    assert s.strategy[0] == 0 and abs(s.strategy_value[0] - s.value[0]) < 1e-9
+    assert s.strategy_holds is None and s.bound == "upper"
+    long = solve_with_intervalmdp(m, avoid=[1], horizon=10, strategy=True)
+    assert long.strategy[0, 0] == 1 and long.strategy_holds.all()
 
 
 @pytest.mark.tools

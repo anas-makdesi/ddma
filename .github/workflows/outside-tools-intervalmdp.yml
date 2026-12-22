@@ -61,8 +61,3 @@ jobs:
       - name: examples of the tool paper
         if: ${{ !cancelled() }}
         run: python reproductions/adhs2024_mathiesen.py
-      - name: TEMPORARY probe of the bmdp-tool reader
-        if: ${{ !cancelled() }}
-        run: |
-          printf '2\n1\n1\n1\n0 0 0 0.0 0.5\n0 0 1 0.5 1.0\n1 0 1 1.0 1.0\n' > /tmp/zero.txt
-          julia --project="$DDMA_INTERVALMDP_PROJECT" -e 'using IntervalMDP, IntervalMDP.Data; try; println("PROBE ", read_bmdp_tool_file("/tmp/zero.txt")); catch e; println("PROBE error ", sprint(showerror, e)); end'

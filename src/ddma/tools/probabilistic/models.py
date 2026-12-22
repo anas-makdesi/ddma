@@ -3,9 +3,10 @@
 An interval MDP (bounded-parameter MDP, [givan2000bounded]) has finitely many states; in a
 state :math:`s` one of its actions :math:`a` is chosen, and the next state is drawn from some
 distribution :math:`p` with :math:`\\underline P(s, a, t) \\le p(t) \\le \\overline P(s, a, t)`
-for all :math:`t`. The set of these distributions is not empty exactly when
+for all :math:`t`. The bounds must satisfy
 :math:`\\sum_t \\underline P(s, a, t) \\le 1 \\le \\sum_t \\overline P(s, a, t)`
-([mathiesen2024intervalmdp], Sec. 2). An ordinary MDP has equal bounds.
+([mathiesen2024intervalmdp], Sec. 2), which holds exactly when such a distribution exists
+[elementary]. An ordinary MDP has equal bounds.
 
 :class:`IntervalMDPModel` belongs to the tool adapters. It is not a core record and carries
 no guarantee about a concrete system.
@@ -134,7 +135,8 @@ class IntervalMDPModel:
             raise ValueError(f"enabled must have shape {(n, m)}")
         s, a = np.nonzero(on)
         low, up = lower[s, a], upper[s, a]
-        if np.any(low > up):  # checked here: a dropped entry would hide it
+        # checked here too: a dropped entry would hide a wrong bound
+        if not np.all((low >= 0) & (low <= up) & (up <= 1)):
             raise ValueError("the bounds must satisfy 0 <= lower <= upper <= 1")
         k, t = np.nonzero(up != 0)
         return cls(
@@ -148,9 +150,14 @@ class IntervalMDPModel:
 
 
 def write_bmdp_tool(path, model: IntervalMDPModel, terminal=()) -> None:
-    """Write the text format of bmdp-tool, which IntervalMDP.jl also reads
-    ([mathiesen2024intervalmdp], App. A): the numbers of states, actions and terminal states,
-    the terminal states one per line, then ``state action successor lower upper`` lines.
+    """Write the text format of bmdp-tool ([mathiesen2024intervalmdp], Sec. 3.1; header as in
+    IntervalMDP.jl's documentation, ``docs/src/data.md``): the numbers of states, actions and
+    terminal states, the terminal states one per line, then lines
+    ``state action successor lower upper``. The bounds are written as they are.
+
+    IntervalMDP.jl itself reads such a file only when its name ends in ``.txt``, every lower
+    bound is positive, and the sums of each row satisfy ``lower <= 1 <= upper`` without
+    rounding error. :func:`solve_with_intervalmdp` has none of these limits.
 
     The format needs the same actions 0, 1, ..., m - 1 in every state; other models are
     refused. ``terminal``: the states to reach."""
