@@ -53,6 +53,14 @@ def _approximate(f, lo, hi, k, ctx):
     from .neural_network import fit_network
 
     opts = ctx.budget.options
+    exact, n_ev = f, 0
+
+    def f(z):  # counts the points at which the map is evaluated (Taylor models: no points)
+        nonlocal n_ev
+        if isinstance(z, np.ndarray):
+            n_ev += len(z)
+        return exact(z)
+
     net = fit_network(
         f, lo, hi, tuple(opts.get("neural_hidden", (32, 32))),
         rng=ctx.rng("neural-abstraction"),
@@ -70,6 +78,7 @@ def _approximate(f, lo, hi, k, ctx):
         f, net, lo, hi, bounds=bounds, max_boxes=int(opts.get("neural_max_boxes", 500_000))
     )
     metrics = {
+        "n_samples": n_ev,
         "network_parameters": net.n_parameters,
         "n_certified_boxes": cert.n_boxes,
         "largest_error_bound": float(cert.epsilon.max()),
@@ -78,6 +87,8 @@ def _approximate(f, lo, hi, k, ctx):
         f"network {'x'.join(map(str, net.hidden))}, proven error per output "
         f"{np.array2string(cert.epsilon, precision=3)} on the whole region ({cert.n_boxes} "
         f"boxes, bounds of the map: {'Taylor models' if taylor else 'Jacobian bounds'})",
+        "n_samples counts the points at which the map was evaluated: training, and the search "
+        "for points that refute the error",
     )
     # refused (an error of the run) when the budget did not suffice
     return NeuralAbstraction(net, cert, w_lo=k.w_lo, w_hi=k.w_hi), metrics, notes
