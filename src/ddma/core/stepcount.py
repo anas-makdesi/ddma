@@ -65,6 +65,7 @@ class StepCounted:
     time: Any = field(init=False)
     disturbance: Any = field(init=False)
     measurement_noise: Any = field(init=False)
+    noise: Any = field(init=False)
     name: str = field(init=False)
 
     def __post_init__(self):
@@ -89,6 +90,7 @@ class StepCounted:
         set_(self, "time", b.time)
         set_(self, "disturbance", getattr(b, "disturbance", None))
         set_(self, "measurement_noise", getattr(b, "measurement_noise", None))
+        set_(self, "noise", getattr(b, "noise", None))
         set_(self, "name", f"{getattr(b, 'name', type(b).__name__)} with steps up to {N}")
 
     def output(self, z):

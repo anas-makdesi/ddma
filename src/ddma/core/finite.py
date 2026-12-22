@@ -58,14 +58,13 @@ A symbolic form (sets as BDDs, implicit or learned transition maps) is a subclas
 implements :meth:`~FiniteTransitions.successors` and :meth:`~FiniteTransitions.all_in_rows`
 (or :meth:`~FiniteTransitions.all_in`) and sets ``explicit = False``.
 
-**Room left for later** (not used by any solver yet):
+**Room left for later** (not used by any solver yet), and the stochastic sibling:
 
-- ``kind``: how :math:`\\Delta(q, p)` is read; ``"nondeterministic"`` here. A stochastic
-  finite system (a set of distributions on :math:`Q` per pair, with interval MDPs as a
-  special case) is a sibling with its own kind, whose support rows are these rows; the
-  qualitative solvers here then apply to its support, quantitative ones are its own. A
-  random player beside the controller and the opponent gets its own predecessor operator
-  in that sibling; the solvers here ask only for the operator, not for two players.
+- ``kind``: how :math:`\\Delta(q, p)` is read; ``"nondeterministic"`` here. Finite models with
+  a set of distributions on :math:`Q` per pair (Markov decision processes, interval MDPs,
+  set-valued transition probabilities) are :class:`ddma.core.StochasticTransitions`
+  (:mod:`ddma.core.finite_stochastic`): their ``support()`` is a form of this module, so the
+  solvers here apply to it, and the solvers for probabilities are their own.
 - ``progress``: facts of the form "under these inputs the system cannot stay in this set of
   states for ever" that a solver may add as fairness assumptions; empty here.
 
