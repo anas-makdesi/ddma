@@ -870,6 +870,8 @@ from any $x \in X_q$ into $X_{q'}$ lies in $[\underline{\kappa}, \overline{\kapp
 **[elementary]**. Lahijanian et al. 2015 verify PCTL formulas on the interval model and obtain
 lower and upper bounds on the satisfaction probability of the concrete system; ddma does the same,
 also for nested formulas ([R-0108](../theory/R-0108.md), {mod}`ddma.synthesis.pctl`).
+Adams et al. 2022 do it for neural networks with Gaussian noise and goals in LTLf, temporal logic on
+finite runs ([R-0113](../theory/R-0113.md), {mod}`ddma.methods.stochastic_network`).
 
 ### Summary of directions
 

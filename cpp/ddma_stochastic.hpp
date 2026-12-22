@@ -49,16 +49,51 @@ inline void mean_exact(const std::int64_t* ptr, const std::int64_t* idx, const d
 // to the successors in the order `rank` (best first for the side asked for), each up to its
 // upper bound (order-maximizing distribution, Givan, Leach and Dean 2000). Row sums may miss
 // 1 by rounding: missing mass goes to the first successor of the order, excess mass is taken
-// from the last one, so the error never favours the caller.
+// from the last one, so the error never favours the caller. A row that holds a good part of the
+// n_states states is read in the order of all states instead of being sorted; the terms are then
+// added in the same order, so the result is the same.
 inline void mean_interval(const std::int64_t* ptr, const std::int64_t* idx, const double* lower,
                           const double* upper, const double* V, const std::int64_t* rank,
-                          const std::int64_t* pairs, std::ptrdiff_t n, std::ptrdiff_t work,
-                          double* out) {
+                          std::ptrdiff_t n_states, const std::int64_t* pairs, std::ptrdiff_t n,
+                          std::ptrdiff_t work, double* out) {
+  std::vector<std::int64_t> state(n_states);  // the state of each rank
+  for (std::ptrdiff_t t = 0; t < n_states; ++t) state[rank[t]] = t;
   for_pairs(n, work, [&](std::ptrdiff_t a, std::ptrdiff_t b) {
     std::vector<std::pair<std::int64_t, std::int64_t>> order;  // (rank, entry)
+    std::vector<std::int64_t> entry;                           // per state, -1: not in the row
     for (std::ptrdiff_t i = a; i < b; ++i) {
       const std::int64_t e0 = ptr[pairs[i]], e1 = ptr[pairs[i] + 1];
       double s = 0.0, used = 0.0;
+      if (8 * (e1 - e0) > n_states) {
+        for (std::int64_t e = e0; e < e1; ++e) {
+          s += lower[e] * V[idx[e]];
+          used += lower[e];
+        }
+        double left = 1.0 - used;
+        if (left != 0.0) {
+          if (entry.empty()) entry.assign(n_states, -1);
+          for (std::int64_t e = e0; e < e1; ++e) entry[idx[e]] = e;
+          if (left < 0.0) {
+            std::ptrdiff_t k = n_states - 1;
+            while (entry[state[k]] < 0) --k;
+            s += left * V[state[k]];
+          } else {
+            std::int64_t first = -1;
+            for (std::ptrdiff_t k = 0; k < n_states && left > 0.0; ++k) {
+              const std::int64_t e = entry[state[k]];
+              if (e < 0) continue;
+              if (first < 0) first = state[k];
+              const double take = std::min(upper[e] - lower[e], left);
+              s += take * V[state[k]];
+              left -= take;
+            }
+            if (left > 0.0) s += left * V[first];
+          }
+          for (std::int64_t e = e0; e < e1; ++e) entry[idx[e]] = -1;
+        }
+        out[i] = s;
+        continue;
+      }
       order.clear();
       for (std::int64_t e = e0; e < e1; ++e) {
         s += lower[e] * V[idx[e]];
