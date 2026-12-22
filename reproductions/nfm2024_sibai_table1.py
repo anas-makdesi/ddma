@@ -271,7 +271,7 @@ def run(g: Grid, strategy: str, order, seed: int = 0):
     """One strategy of Sec. 5: 0 all inputs in list order, no merged states; 0.5 the same
     with 375 random inputs; 1-3 merged states with all inputs by distance, a limited number
     of them, all in list order; 4-6 as 1-3 with the neighbourhood. Limited: the inputs in the
-    merged state's list, then the nearest ones (5 to 370, in batches that start at 5 (place
+    merged state's list, then the nearest ones (at most 370, in batches that start at 5 (place
     of a* + 1) and grow fivefold while below 375), then 75 at random."""
     t0 = time.perf_counter()
     if strategy in ("0", "0.5"):

@@ -107,7 +107,7 @@ Guided synthesis: $O(|Q| |P| T)$ pairs in the worst case, as without guidance. O
 source's grids it examines 5 to 6 times fewer pairs with ddma's defaults than trying the
 inputs in list order for every cell left (227 million against 42 million on the $50^3$ grid),
 with the same winning set. Most of that comes from trying only the cells near the last
-winning ones; that alone gives 47 million, and the merged states save a further 6 to 9 % on
+winning ones; that alone gives 47 million, and the merged states save a further 6 to 10 % on
 the three coarser grids (12 % on the comparison course). The tests made while merging are not
 counted. In ddma the pairs of a cell are tested together, so fewer pairs is not less
 time here; the source's gain (1.5 to 1.7 times) is for one test at a time.
@@ -202,7 +202,7 @@ the target from the start is 13.2 s against 8.1 s.
   both ends. Strategy 0.5 tries 375 inputs, not 400. Strategies 2 and 5 do not try a
   fixed number: after the list of the merged state they take the nearest inputs in batches
   that start at 5 (place of $a^*$ + 1), not 3, and grow fivefold while below 375, then 75 at
-  random; that is 80 to 445 inputs besides the list.
+  random; that is 75 to 445 inputs besides the list.
 - $|\mathrm{Path}|$ in Table 1 is described as the length of paths to the target. It is the mean
   and largest round index (see above); proven step counts of the controllers are larger.
 - Sec. 5 calls the vessel's group SE(2) but describes it as "2-dimensional rotations and
