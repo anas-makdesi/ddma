@@ -149,7 +149,8 @@ class ConstrainedMatrixZonotope:
         """Whether the matrix ``X`` (n, m) is in the set: a linear program on the vectorised
         set (:meth:`ConstrainedZonotope.contains
         <ddma.core.ConstrainedZonotope.contains>`; errs only towards True, by ``tol`` and
-        a relative tolerance of about 1e-7). A stack (k, n, m) gives one boolean per matrix."""
+        a tolerance of about 1e-7 in the equations). A stack (k, n, m) gives one boolean per
+        matrix."""
         X = np.asarray(X, float)
         Z = self.as_constrained_zonotope()
         if X.ndim == 2:

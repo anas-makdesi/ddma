@@ -165,10 +165,43 @@ def test_membership_does_not_depend_on_the_units():
             np.testing.assert_array_equal(S.contains(s * pts), want)
 
 
+def test_membership_slack_stays_local():
+    """Cases where a slack chosen badly accepts far points or rejects a member."""
+    # flat in x1, whose centre 0.1 + 0.2 differs from 0.3 by rounding
+    Z = ConstrainedZonotope([0.1 + 0.2, 0], [[0], [1]])
+    np.testing.assert_array_equal(
+        Z.contains([[0.3, 1.0], [0.3, 1.01], [0.3, 1e6]]), [True, False, False]
+    )
+    # the same rounding left in a constraint 0 * xi = -5.5e-17
+    cut = Z.intersection(Box([0.3, -1], [0.3, 1]))
+    assert cut.contains(Z.center) and not cut.contains([0.3, 1.01])
+    # cut by a box much wider than the set: [-1, 0.5]
+    W = ConstrainedZonotope([0.0], [[1.0]]).intersection(Box([-1e6], [0.5]))
+    assert W.contains([0.5]) and not W.contains([0.501])
+    assert not W.contains([0.5 + 1e-5], tol=0)
+    # empty by 5e-8 of its numbers
+    E = ConstrainedZonotope([0], [[1, 0]], [[1e4, 1e4], [1e4, 1e4]], [1e4, 1e4 + 5e-4])
+    assert E.is_empty() and not E.contains([0.5])
+
+
+def test_membership_when_the_solver_fails(monkeypatch):
+    """No proof, no "no"."""
+    import ddma.core.constrained_zonotope as module
+
+    Z = ConstrainedZonotope([0.0], [[1.0]])
+    assert not Z.contains([2.0])
+    monkeypatch.setattr(module, "_separating_row", lambda *a: None)
+    assert Z.contains([2.0])
+
+
 def test_membership_tolerances():
     Z = ConstrainedZonotope([0.0], [[1.0]])
     assert Z.contains([1.0]) and Z.contains([1.0 + 1e-8]) and not Z.contains([1.0 + 1e-6])
     assert Z.contains([1.01], tol=0.02) and not Z.contains([1.03], tol=0.02)
+    assert Z.contains([0.4], tol=-0.5) and not Z.contains([0.6], tol=-0.5)
+    for bad in (-2.0, np.nan):
+        with pytest.raises(ValueError):
+            Z.contains([0.0], tol=bad)
     # a point set and a constraint without factors
     P = ConstrainedZonotope([1e6, 0.0])
     assert P.contains([1e6, 0.0]) and not P.contains([1e6 + 1, 0.0])
