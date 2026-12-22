@@ -7,7 +7,8 @@
 - :mod:`ddma.synthesis.games`: two-player games with Emerson-Lei (Muller) conditions;
 - :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products;
 - :mod:`ddma.synthesis.stochastic`: the same goals on finite stochastic models: the best guaranteed
-  probability.
+  probability;
+- :mod:`ddma.synthesis.random_goals`: these bounds for a system with random noise.
 
 All read finite abstractions only through the finite transition-system contract
 (:mod:`ddma.core.finite`).

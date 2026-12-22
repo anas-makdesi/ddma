@@ -1228,6 +1228,15 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
    :members: next_memory
 .. autofunction:: ddma.synthesis.stochastic.parity_automaton
 
+.. automodule:: ddma.synthesis.random_goals
+   :no-members:
+
+.. autofunction:: ddma.synthesis.random_goals.automaton_bounds
+.. autoclass:: ddma.synthesis.random_goals.AutomatonBounds
+   :members: at
+.. autoclass:: ddma.synthesis.random_goals.AutomatonPolicy
+   :members: propositions, choose, closed_loop
+
 Partitions (roadmap M1.3):
 
 .. automodule:: ddma.core.partitions
