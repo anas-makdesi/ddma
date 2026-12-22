@@ -16,7 +16,12 @@ state and input. This module relates the two:
 - :func:`interval_abstraction` builds such a model from the landing probabilities of a system;
 - :func:`probability_bounds` bounds the probability of staying in a set, or of reaching one,
   within :math:`N` steps: ``lower`` holds for the controller it returns, ``upper`` for every
-  controller whose inputs answer an abstract input.
+  controller whose inputs answer an abstract input;
+- :class:`RememberingPolicy` is the controller for a relation in which one state is related to
+  several abstract states (`haesaert2017verification`, Alg. 3, Thm. 4): it carries the abstract
+  state along, drawn so that the two systems stay related as often as the relation promises
+  (:class:`CoupledWitness`). The abstract system may itself be continuous, with a finite model of
+  its own (``R-0100``).
 
 The kind is not the one of `devonport2021symbolic` (``"pac_alternating_simulation"``), which
 speaks of deterministic systems and holds for most states of a cell.
@@ -37,6 +42,7 @@ import numpy as np
 
 from .abstractions import Abstraction, Method
 from .capability import has, register_capability
+from .dynamics import PointDynamics
 from .falsify import Counterexample, Game, _concrete_inputs, _subset
 from .finite_stochastic import (
     IntervalTransitions,
@@ -64,16 +70,19 @@ from .relations import (
     functional_image,
 )
 from .sets import Box, EmptySet, FiniteSet, IndexSet, Sampleable, UnionSet, same_set
+from .statespace import _LinearOutput
 from .stochastic import LandingProbability, LandingRanges
-from .systems import _SignatureMixin, with_output
+from .systems import _SignatureMixin, identity_output, with_output
 from .timedomain import DiscreteTime
 
 __all__ = [
     "CellOrOutside",
+    "CoupledWitness",
     "FiniteStochasticDynamics",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
     "RefinedPolicy",
+    "RememberingPolicy",
     "interval_abstraction",
     "probability_bounds",
 ]
@@ -83,6 +92,7 @@ APPROXIMATE = "stochastic_simulation"
 _BADINGS = "badings2025probabilistic"
 _HAESAERT = "haesaert2017verification"
 _RESULT = "R-0096"
+_MEMORY = "R-0100"
 
 
 @register_capability
@@ -133,6 +143,16 @@ class FiniteStochasticSystem(_SignatureMixin):
         """The enabled inputs at state ``q``."""
         return np.flatnonzero(self.model.enabled_mask[int(q)])
 
+    def sample_step(self, rng, q, p) -> int:
+        """A random next state; for a model with one distribution per pair."""
+        if not isinstance(self.model, MarkovTransitions):
+            raise TypeError("only a model with one distribution per pair can be simulated")
+        q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
+        row = self.model.row(q * self.model.n_inputs + p)
+        if not row.any():
+            raise ValueError(f"input {p} is not enabled in state {q}")
+        return int(rng.choice(row.size, p=row / row.sum()))
+
     def to_dict(self) -> dict:
         """Plain-data form; the model by its class name."""
         return {**self._signature_dict(), "model": type(self.model).__name__}
@@ -171,20 +191,56 @@ class CellOrOutside:
         return {"type": "witness", "name": self.name, "shape": _partition_shape(self.partition)}
 
 
+@register_capability
+@runtime_checkable
+class CoupledWitness(Protocol):
+    """Capability of a witness: a relation :math:`R` between two random systems together with the
+    joint law :math:`W(\\cdot \\mid u_a, x_a, x)` of the two next states
+    (`haesaert2017verification`, Defs. 8, 9), read as the law of the abstract one given the
+    concrete one (Alg. 3, line 8). A controller that remembers the abstract state needs it."""
+
+    def contains(self, x_c, x_a) -> bool:
+        """True when the two states are related."""
+        ...
+
+    def first_abstract_state(self, x_c):
+        """The abstract state a run from ``x_c`` starts with, or None when there is none that is
+        related to ``x_c``."""
+        ...
+
+    def next_abstract_state(self, rng, x_next, x_c, x_a, u_a, u_c):
+        """A draw from :math:`W(dx_a^+ \\mid x^+, u_a, x_a, x)`. Over the concrete noise and this
+        draw, the abstract next state has the law of the abstract system under ``u_a``, and it is
+        related to ``x_next`` with probability at least :math:`1 - \\delta`."""
+        ...
+
+
 # ------------------------------------------------------------------ the relation kind
 
 
-def _check_random_kind(concrete, abstract, relation: Relation) -> None:
+def _one_law(system) -> bool:
+    """Whether the system has one law of the next state per state and input: random successors or
+    a single successor, and no worst-case disturbance."""
+    return (_is_random(system) or has(system, PointDynamics)) and not (
+        getattr(system, "n_w", 0) or getattr(system, "disturbance", None) is not None
+    )
+
+
+def _check_random_kind(concrete, abstract, relation: Relation, finite: bool = True) -> None:
     """What both random kinds ask: the abstraction on the left and one-sided, a random concrete
-    system, a finite random abstraction, a witness."""
+    system, a finite random abstraction (``finite=False``: any system with one law per state and
+    input), a witness."""
     k = relation.kind
     _generic_check(concrete, abstract, relation)
     if relation.left != "abstract" or relation.two_sided:
         raise RelationError(f"a {k} has the abstraction on the left and is one-sided")
     if not _is_random(concrete):
         raise RelationError(f"a {k} needs a concrete system with random successors")
-    if not has(abstract, FiniteStochasticDynamics):
-        raise RelationError(f"a {k} needs a finite random model (FiniteStochasticSystem)")
+    if not has(abstract, FiniteStochasticDynamics) and (finite or not _one_law(abstract)):
+        raise RelationError(
+            f"a {k} needs a finite random model (FiniteStochasticSystem)"
+            + ("" if finite else ", or a system with one law per state and input")
+        )
     if relation.witness is None:
         raise RelationError(f"a {k} needs its witness")
     if getattr(concrete, "measurement_noise", None) is not None:
@@ -315,6 +371,23 @@ def _enabled(enabled, X, U) -> np.ndarray:
     return enabled
 
 
+def _check_inputs(U, space) -> None:
+    """ValueError unless the input partition ``U`` lies in the input set ``space``: a controller
+    found on the model would otherwise use inputs that do not exist."""
+    lo, hi = (np.atleast_2d(v) for v in U.cell_boxes(np.arange(U.n_cells)))
+    if isinstance(space, Box):
+        ends = np.array([space.lo, space.hi])
+        slack = 1e-9 * (1.0 + np.abs(np.where(np.isfinite(ends), ends, 0.0)))
+        ok = np.all(lo >= space.lo - slack[0]) and np.all(hi <= space.hi + slack[1])
+    elif isinstance(space, FiniteSet):
+        gap = np.abs(lo[:, None] - space.points[None]) <= 1e-9 * (1.0 + np.abs(space.points[None]))
+        ok = np.array_equal(lo, hi) and np.all(gap.all(axis=2).any(axis=1))
+    else:
+        return
+    if not ok:
+        raise ValueError("the input partition leaves the input set of the system")
+
+
 def _record(system, X, U, kind, model, precision, guarantee, method) -> Abstraction:
     """The abstraction record of a finite model on the cells of ``X`` and one extra state."""
     witness = CellOrOutside(X)
@@ -357,6 +430,7 @@ def interval_abstraction(
     X, enabled = _grid(X), _enabled(enabled, X, U)
     if not has(system, LandingRanges):
         raise TypeError("the system must offer LandingRanges (StochasticSystem.from_nominal)")
+    _check_inputs(U, system.input_space)
     K, P = X.n_cells, U.n_cells
     beta = None
     if has(system.law, BoxProbability):
@@ -408,6 +482,10 @@ class RefinedPolicy:
     abstraction: Abstraction
     guarantee: Guarantee
 
+    def model_state(self, x):
+        """The state of the finite model whose bounds hold at ``x`` (or at each row)."""
+        return self.abstraction.relation.witness.abstract_state(x)
+
     def choose(self, x, t: int, pick: str = "center", rng=None):
         """The input at state ``x`` and step ``t``, or None when none is needed (the goal is
         decided) or none is known (``R-0096``: any input of the answer keeps the bound)."""
@@ -433,6 +511,107 @@ class RefinedPolicy:
 
 
 @dataclass(frozen=True, eq=False)
+class RememberingPolicy:
+    """The controller of `haesaert2017verification`, Alg. 3 and Thm. 4: it remembers the abstract
+    state ``x_a`` beside the concrete state it measures.
+
+    While the two are related it takes the abstract input ``u_a`` that the controller of the
+    abstraction gives at ``x_a``, and applies the answer of the interface. After the step it draws
+    the next abstract state from the relation's joint law, given the measured next state. Once the
+    two are no longer related the guarantee has used up its failure probability, and any input is
+    allowed: ``recovery(x, t)`` gives it (None: no input). It is also used when the abstract
+    controller has no input, as the goal is then decided for the smaller sets, or lost. The run may
+    still succeed after that, and an upper bound for controllers that answer abstract inputs does
+    not cover it.
+
+    - ``guarantee``: what is claimed for it (None for a controller put together by hand);
+    - ``policy``: the abstract controller, ``policy[t, q]`` when the abstraction is finite
+      (``inner`` None), else ``inner``, a controller of the abstract system with
+      ``choose(x_a, t, pick, rng)`` such as a :class:`RefinedPolicy`;
+    - ``resume``: after the two have separated, start again from ``first_abstract_state`` as soon
+      as there is one (the recovery of the source's first case study). This does not improve the
+      guarantee, which counts the first separation.
+
+    The memory is passed in and out, so one object serves any number of runs: :meth:`start`,
+    :meth:`choose`, :meth:`update`; None stands for "not related"."""
+
+    abstraction: Abstraction
+    guarantee: Guarantee | None = None
+    policy: np.ndarray | None = None
+    inner: Any = None
+    recovery: Any = None
+    resume: bool = False
+
+    def __post_init__(self):
+        if (self.policy is None) == (self.inner is None):
+            raise ValueError("give either policy (a finite abstraction) or inner")
+        if not has(self.abstraction.relation.witness, CoupledWitness):
+            raise TypeError("the relation's witness has no joint law (CoupledWitness)")
+
+    def model_state(self, x):
+        """The state of the finite model whose bounds hold at ``x`` (or at each row); -1 when no
+        abstract state is related to ``x``."""
+        x = np.asarray(x, float)
+        if x.ndim > 1:
+            return np.array([self.model_state(row) for row in x], dtype=np.intp)
+        x_a = self.start(x)
+        if x_a is None:
+            return -1
+        return int(np.ravel(x_a)[0]) if self.inner is None else int(self.inner.model_state(x_a))
+
+    def start(self, x):
+        """The first memory: an abstract state related to ``x``, or None."""
+        w = self.abstraction.relation.witness
+        x_a = w.first_abstract_state(x)
+        return x_a if x_a is not None and w.contains(x, x_a) else None
+
+    def choose(self, x, t: int, x_a, pick: str = "center", rng=None) -> tuple:
+        """``(u, u_a)``: the input at step ``t`` with the memory ``x_a``, and the abstract input
+        it answers (None when it comes from ``recovery``: the two have separated, the abstract
+        controller has no input, or the horizon of the guarantee is over). ``u`` is None when no
+        input is known."""
+        over = self.guarantee is not None and t >= self.guarantee.claim.horizon
+        if x_a is not None and not over:
+            if self.inner is None:
+                p = int(self.policy[t, int(np.ravel(x_a)[0])])
+                u_a = None if p < 0 else p
+            else:
+                u_a = self.inner.choose(x_a, t, pick, rng)
+            if u_a is not None:
+                answer = self.abstraction.relation.interface.concrete_inputs(x, x_a, u_a)
+                return np.atleast_1d(_pick_point(answer, pick, rng)), u_a
+        return (None if self.recovery is None else np.atleast_1d(self.recovery(x, t))), None
+
+    def update(self, rng, x_next, x, x_a, u_a, u):
+        """The next memory after ``u`` was applied at ``x`` and ``x_next`` was measured."""
+        w = self.abstraction.relation.witness
+        if x_a is not None and u_a is not None:
+            new = w.next_abstract_state(rng, x_next, x, x_a, u_a, u)
+            if w.contains(x_next, new):
+                return new
+        return self.start(x_next) if self.resume else None
+
+    def closed_loop(self, x0, rng, horizon: int | None = None, pick: str = "center") -> tuple:
+        """One simulated run ``(states, memories, inputs)`` from ``x0``: ``horizon`` steps
+        (default: that of the bounds), or until no input is given."""
+        if horizon is None and self.guarantee is None:
+            raise ValueError("give horizon: this controller carries no guarantee")
+        N = self.guarantee.claim.horizon if horizon is None else int(horizon)
+        x = np.asarray(x0, float).ravel()
+        xs, memory, us = [x], [self.start(x)], []
+        for t in range(N):
+            u, u_a = self.choose(x, t, memory[-1], pick, rng)
+            if u is None:
+                break
+            x_next = np.ravel(self.abstraction.concrete.sample_step(rng, x, u))
+            memory.append(self.update(rng, x_next, x, memory[-1], u_a, u))
+            xs.append(x_next)
+            us.append(u)
+            x = x_next
+        return np.array(xs), memory, np.array(us)
+
+
+@dataclass(frozen=True, eq=False)
 class ProbabilityBounds:
     """What :func:`probability_bounds` returns, per abstract state (the last one is the
     outside of the grid).
@@ -441,20 +620,23 @@ class ProbabilityBounds:
       probability, whatever the disturbance does;
     - ``upper``: no controller of the class named in ``guarantee.claim.conditions`` succeeds
       with a larger probability, for any disturbance;
-    - ``controller``: a :class:`RefinedPolicy`; ``guarantee``: a
+    - ``controller``: a :class:`RefinedPolicy`, or a :class:`RememberingPolicy` when it has to
+      remember the abstract state; ``guarantee``: a
       :class:`~ddma.core.ValueBounds` claim that depends on the relation's guarantee.
     """
 
     lower: np.ndarray
     upper: np.ndarray
-    controller: RefinedPolicy
+    controller: Any
     guarantee: Guarantee
     horizon: int
 
     def at(self, x) -> tuple:
-        """``(lower, upper)`` at the state ``x`` (or at each row of ``x``)."""
-        q = self.controller.abstraction.relation.witness.abstract_state(x)
-        return self.lower[q], self.upper[q]
+        """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when no
+        abstract state is related to it."""
+        q = np.asarray(self.controller.model_state(x))
+        known = q >= 0
+        return np.where(known, self.lower[q], 0.0)[()], np.where(known, self.upper[q], 1.0)[()]
 
 
 def _steps(horizon) -> int:
@@ -502,6 +684,52 @@ def _masks(abstraction, A) -> tuple:
     return np.append(inside, False), np.append(meeting, not _inside_box(A, X.lo, X.hi))
 
 
+def _output_boxes(system, X) -> tuple:
+    """Boxes that contain the outputs of ``system`` over each cell of ``X``: outputs equal to the
+    state, or linear in it."""
+    lo, hi = X.cell_boxes(np.arange(X.n_cells))
+    H = system.output_map
+    if H is identity_output:
+        return lo, hi
+    if isinstance(H, _LinearOutput):
+        P, M = np.maximum(H.C, 0.0), np.minimum(H.C, 0.0)
+        return lo @ P.T + hi @ M.T, hi @ P.T + lo @ M.T
+    raise TypeError("the outputs of the abstract system are bounded only for y = x or y = C x")
+
+
+def _model_masks(abstraction, model, A) -> tuple:
+    """``(inside, meeting)`` per state of ``model``, a finite model of the abstract system of
+    ``abstraction``: whether for every (some) abstract state of the cell the ball of radius
+    :math:`\\varepsilon` around its output lies in (meets) ``A``. False (True) in doubt."""
+    r = abstraction.relation
+    n = model.abstract.stochastic_transitions().n_states
+    if isinstance(A, np.ndarray):
+        if np.any(np.asarray(r.precision.epsilon, float) > 0):
+            raise TypeError("a mask cannot be shrunk and grown by epsilon: give a set of outputs")
+        return _masks(model, A)
+    eps = 0.0
+    if isinstance(r.output_match, Distance):
+        if getattr(r.output_match.metric, "name", "") != "norm":
+            raise NotImplementedError("sets need a norm as the distance of the outputs")
+        eps = np.asarray(r.precision.epsilon, float)
+    X = getattr(model.relation.witness, "partition", None)
+    if not isinstance(model.relation.witness, CellOrOutside) or n != X.n_cells + 1:
+        raise TypeError("the inner model must be a grid model (interval_abstraction)")
+    lo, hi = _output_boxes(abstraction.abstract, X)
+    inside, meeting = box_tests(A, lo - eps, hi + eps)
+    return np.append(inside, False), np.append(meeting, not isinstance(A, EmptySet))
+
+
+def _is_model_of(model, system) -> bool:
+    """Whether the abstraction ``model`` was built from ``system`` (up to its outputs)."""
+    c = model.concrete
+    return c is system or (
+        type(c) is type(system)
+        and getattr(c, "dynamics", c) is getattr(system, "dynamics", system)
+        and getattr(c, "noise", c) is getattr(system, "noise", system)
+    )
+
+
 def _covers_inputs(abstraction) -> bool:
     """Whether every input of the concrete system answers an enabled input in every state; in the
     outside state of :class:`CellOrOutside` one enabled input with every distribution is enough."""
@@ -522,7 +750,7 @@ def _covers_inputs(abstraction) -> bool:
 
 def probability_bounds(
     abstraction: Abstraction, horizon: int, *, safe=None, target=None, avoid=None,
-    specification: str = "",
+    specification: str = "", model: Abstraction | None = None, recovery=None,
 ) -> ProbabilityBounds:  # fmt: skip
     """Bounds on the probability of a goal within ``horizon`` steps for the concrete system of
     ``abstraction``, and the controller that reaches the lower one.
@@ -539,6 +767,14 @@ def probability_bounds(
     both bounds by :math:`1 - (1 - \\delta)^N` and shrinks and grows the sets by
     :math:`\\varepsilon` (item 6; `haesaert2017verification`, Thm. 3).
 
+    When a concrete state is related to several abstract ones, the controller must remember the
+    abstract state: the witness of a ``stochastic_simulation`` then has to be a
+    :class:`CoupledWitness`, and the controller is a :class:`RememberingPolicy` (``R-0100``) with
+    the given ``recovery``. ``lower[q]`` and ``upper[q]`` then hold for runs whose first memory is
+    ``q``; :meth:`ProbabilityBounds.at` looks it up. If the abstract system is not finite, give
+    ``model``: a finite model of it, such as :func:`interval_abstraction` builds; the numbers are
+    then per state of ``model``.
+
     ``upper`` holds for controllers whose input answers some abstract input that is enabled in
     the cell of the state. When these are all inputs of the system, the claim says so."""
     r = abstraction.relation
@@ -546,31 +782,67 @@ def probability_bounds(
         raise ValueError(f"probability_bounds needs a {KIND} or a {APPROXIMATE} relation")
     if target is None and (safe is None or avoid is not None):
         raise ValueError("give safe, or target with or without avoid and safe")
-    if not _single_valued(r.witness):
-        raise NotImplementedError("the controller needs one abstract state per concrete state")
-    N, model = _steps(horizon), abstraction.abstract.stochastic_transitions()
-    none = np.zeros(model.n_states, bool)
-    S_in, S_out = (~none, ~none) if safe is None else _masks(abstraction, safe)
+    memory = not _single_valued(r.witness)
+    if memory and not (r.kind == APPROXIMATE and has(r.witness, CoupledWitness)):
+        raise NotImplementedError(
+            "several abstract states per concrete state: the controller must remember the abstract "
+            f"state, which needs a {APPROXIMATE} whose witness has a joint law (CoupledWitness)"
+        )
+    if recovery is not None and not memory:
+        raise ValueError("recovery is for a controller that remembers the abstract state")
+    if model is not None:
+        if not memory:
+            raise ValueError("model is for a CoupledWitness; chain the abstractions otherwise")
+        if model.relation is None or not _single_valued(model.relation.witness):
+            raise NotImplementedError("model needs one abstract state per state")
+        if model.relation.kind not in (KIND, APPROXIMATE):
+            raise ValueError(f"model needs a {KIND} or a {APPROXIMATE} relation")
+        if not _is_model_of(model, abstraction.abstract):
+            raise ValueError("model is not a model of the abstract system of abstraction")
+        if not isinstance(model.relation.interface, CellInputs):
+            raise TypeError("model must answer its inputs by the cells of an input partition")
+        # epsilon and delta hold for the inputs of the abstract system only
+        _check_inputs(model.relation.interface.partition, abstraction.abstract.input_space)
+    elif not has(abstraction.abstract, FiniteStochasticDynamics):
+        raise ValueError("the abstract system is not finite: give a finite model of it")
+    N, finite = _steps(horizon), abstraction if model is None else model
+    transitions = finite.abstract.stochastic_transitions()
+    none = np.zeros(transitions.n_states, bool)
+
+    def masks(A):
+        return _masks(abstraction, A) if model is None else _model_masks(abstraction, model, A)
+
+    S_in, S_out = (~none, ~none) if safe is None else masks(safe)
     if target is None:
-        low, high = model.safety_probability(S_in, N), model.safety_probability(S_out, N)
+        low, high = (transitions.safety_probability(S, N) for S in (S_in, S_out))
     else:
-        T_in, T_out = _masks(abstraction, target)
-        A_in, A_out = (none, none) if avoid is None else _masks(abstraction, avoid)
-        low = model.reach_avoid_probability(T_in, A_out | ~S_in, N)
-        high = model.reach_avoid_probability(T_out, A_in | ~S_out, N)
+        T_in, T_out = masks(target)
+        A_in, A_out = (none, none) if avoid is None else masks(avoid)
+        low = transitions.reach_avoid_probability(T_in, A_out | ~S_in, N)
+        high = transitions.reach_avoid_probability(T_out, A_in | ~S_out, N)
+    levels = [a.relation for a in (abstraction, model) if a is not None]
     approximate = r.kind == APPROXIMATE
-    gap = 1.0 - (1.0 - r.precision.delta) ** N if approximate else 0.0
+    gap = sum(1.0 - (1.0 - v.precision.delta) ** N for v in levels if v.kind == APPROXIMATE)
     lower, upper = np.maximum(low.lower - gap, 0.0), np.minimum(high.upper + gap, 1.0)
-    every = _covers_inputs(abstraction)
-    conditions = "upper bound: for " + (
-        "every controller"
-        if every
-        else "controllers whose input at each step answers an abstract input enabled in the cell"
-    )
-    if not model.enabled_mask.any(axis=1).all():
+    if memory:
+        cls = "the abstract input is enabled in the cell of the remembered abstract state"
+        conditions = (
+            "for runs that start in a pair of related states; upper bound: for controllers that "
+            "remember the abstract state and, while the two are related, answer an abstract input "
+            "through the interface, where " + cls + "; not for recovery inputs before that"
+        )
+    else:
+        conditions = "upper bound: for " + (
+            "every controller"
+            if _covers_inputs(abstraction)
+            else "controllers whose input at each step answers an abstract input enabled in the "
+            "cell"
+        )
+    if not transitions.enabled_mask.any(axis=1).all():
         conditions += "; a run that reaches a state without an enabled abstract input has failed"
+    item = "R-0100, items 1, 2" if memory else "R-0096, item 6"
     sources = (
-        (Citation(_HAESAERT, "Def. 9, Thm. 3; exponent N and upper bound: R-0096, item 6"),)
+        (Citation(_HAESAERT, f"Def. 9, Thm. 3, Thm. 4; exponent N and upper bound: {item}"),)
         if approximate
         else (Citation(_BADINGS, "Def. 7 (the relation); the bounds: R-0096, item 2"),)
     )
@@ -579,12 +851,18 @@ def probability_bounds(
             specification or ("safety" if target is None else "reach-avoid"), N, conditions
         ),
         sources=sources,
-        depends_on=abstraction.guarantees,
-        results=(_RESULT, "R-0089"),
+        depends_on=abstraction.guarantees + (() if model is None else model.guarantees),
+        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089"),
         note="bounds elementary, proved in R-0096; the controller sees the exact state; noise "
         "independent over time; not rounded outward",
     )
-    controller = RefinedPolicy(low.policy, abstraction, guarantee)
+    if not memory:
+        controller = RefinedPolicy(low.policy, abstraction, guarantee)
+    elif model is None:
+        controller = RememberingPolicy(abstraction, guarantee, low.policy, recovery=recovery)
+    else:
+        inner = RefinedPolicy(low.policy, model, guarantee)
+        controller = RememberingPolicy(abstraction, guarantee, inner=inner, recovery=recovery)
     return ProbabilityBounds(lower, upper, controller, guarantee, N)
 
 

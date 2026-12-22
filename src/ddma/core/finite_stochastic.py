@@ -316,6 +316,16 @@ class StochasticTransitions:
             f"{type(self).__name__} has no confined(), which problems without a time limit need"
         )
 
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> StochasticTransitions:
+        """A model of the same form with ``n_states * stride`` states and ``n_inputs`` inputs
+        whose pair ``at[i]`` (increasing) holds the distributions of the pair ``pairs[i]`` of
+        this model, with every next state :math:`q'` renamed ``q' * stride + shift[i]``; all
+        other pairs are disabled. The product with an automaton is of this kind
+        (:mod:`ddma.synthesis.stochastic`)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} has no embedded(), which products with automata need"
+        )
+
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """``(model, looser)``: an interval model with the same enabled inputs whose sets are the
         smallest that contain those of this model, and whether they may be larger. Its bounds
@@ -478,6 +488,20 @@ class _TableTransitions(StochasticTransitions):
         """(|Q|, |P|) bool."""
         return (np.diff(self._ptr) > 0).reshape(self._n_states, self._n_inputs)
 
+    def _embed(self, n_inputs, at, pairs, stride):
+        """``(ptr, entries, row)`` for :meth:`embedded`: the row pointers of the new model, the
+        entries of this one that it takes, and the position in ``pairs`` of each entry."""
+        at, pairs = np.asarray(at, np.int64), self._pairs(pairs)
+        size = self._n_states * stride * n_inputs
+        if at.shape != pairs.shape or np.any(np.diff(at) <= 0):
+            raise ValueError("at must be increasing, with one entry per pair")
+        if at.size and (at[0] < 0 or at[-1] >= size):
+            raise ValueError("a pair number of the new model is out of range")
+        ptr, e = _take(self._ptr, pairs)
+        count = np.zeros(size, np.int64)
+        count[at] = np.diff(ptr)
+        return np.concatenate([[0], np.cumsum(count)]), e, _rows_of(ptr)
+
     def _confined(self, can, row, state):
         """:meth:`confined` from the mask and the transitions (``row``: position in the
         mask) of pairs that can."""
@@ -565,6 +589,12 @@ class MarkovTransitions(_TableTransitions):
         stays = self._stays(pairs[row] // self._n_inputs, state, label)
         can = np.bincount(row[on & ~stays], minlength=pairs.size) == 0
         return self._confined(can, row[on], state[on])
+
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> MarkovTransitions:
+        """See :meth:`StochasticTransitions.embedded`."""
+        ptr, e, row = self._embed(n_inputs, at, pairs, stride)
+        idx = self._idx[e] * stride + np.asarray(shift)[row]
+        return MarkovTransitions(n_inputs, ptr, idx, self._prob[e])
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """The same model with equal bounds (never looser)."""
@@ -714,6 +744,12 @@ class IntervalTransitions(_TableTransitions):
         on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[pairs][row] > 0))
         return self._confined(can, row[on], state[on])
 
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> IntervalTransitions:
+        """See :meth:`StochasticTransitions.embedded`."""
+        ptr, e, row = self._embed(n_inputs, at, pairs, stride)
+        idx = self._idx[e] * stride + np.asarray(shift)[row]
+        return IntervalTransitions(n_inputs, ptr, idx, self._lower[e], self._upper[e])
+
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """This model itself (never looser)."""
         return self, False
@@ -837,6 +873,13 @@ class SetValuedTransitions(_TableTransitions):
         holds = np.bincount(cluster[stays], minlength=c.size) > 0
         can = np.bincount(row[~holds & (self._prob[c] > 0)], minlength=pairs.size) == 0
         return self._confined(can, row[cluster[stays]], state[stays])
+
+    def embedded(self, n_inputs: int, at, pairs, stride: int, shift) -> SetValuedTransitions:
+        """See :meth:`StochasticTransitions.embedded`."""
+        ptr, c, row = self._embed(n_inputs, at, pairs, stride)
+        mptr, e = _take(self._mptr, c)
+        members = self._members[e] * stride + np.asarray(shift)[row][_rows_of(mptr)]
+        return SetValuedTransitions(n_inputs, ptr, self._prob[c], mptr, members)
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """Lower bound of a next state: the probability of the clusters that hold only this

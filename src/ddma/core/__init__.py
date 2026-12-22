@@ -246,10 +246,12 @@ from .progress import (
 )
 from .random_abstraction import (
     CellOrOutside,
+    CoupledWitness,
     FiniteStochasticDynamics,
     FiniteStochasticSystem,
     ProbabilityBounds,
     RefinedPolicy,
+    RememberingPolicy,
     interval_abstraction,
     probability_bounds,
 )
@@ -409,11 +411,13 @@ from .zonotope_reduction import (
 
 __all__ = [
     "CellOrOutside",
+    "CoupledWitness",
     "FiniteStochasticDynamics",
     "FiniteStochasticSystem",
     "ProbabilityBounds",
     "ProbabilityError",
     "RefinedPolicy",
+    "RememberingPolicy",
     "SatisfiedWithProbability",
     "bounded_noise_guarantee",
     "density_slope",

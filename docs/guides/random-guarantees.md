@@ -43,6 +43,14 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Unknown noise and a linear system
+
+If the system is linear and the input can move the state in every direction, use
+{func}`~ddma.methods.target_point_abstraction.target_point_abstraction`
+({doc}`Badings et al. 2023 </methods/badings2023robust>`). It steers to target points, so the
+probabilities depend on the input only and all cells share the same samples. Its result goes into
+`probability_bounds` as above.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
@@ -66,6 +74,39 @@ are usually wider than those from intervals.
 {func}`~ddma.core.smallest_delta` finds the smallest $\delta$ between two finite chains.
 {func}`~ddma.core.lipschitz_error` gives the classical error bound $N \cdot h \cdot \mathcal L(S)
 \cdot d$ from a Lipschitz constant of the density (`soudjani2013adaptive`).
+
+## A controller with a memory
+
+A smaller model can have many states that fit one state of the system. The controller then has to
+remember which one it is following ({class}`~ddma.core.RememberingPolicy`). It measures $x$, applies an
+input that answers the one the smaller model would use, and draws the next remembered state so that the two stay
+close. For linear systems with Gaussian noise {doc}`../methods/haesaert2017verification` builds the relation. Continuing
+the example there, where the output is the first state of the smaller model:
+
+```python
+import numpy as np
+import ddma
+
+y = np.r_[-3, np.linspace(-0.5 + r.epsilon, 0.5 - r.epsilon, 31), 3]
+grid = ddma.RectangularPartition([y, np.linspace(-0.25, 0.25, 13)])
+inputs = core.FinitePointPartition(np.linspace(-0.2, 0.2, 9)[:, None])
+grid_model = core.interval_abstraction(model.system, grid, inputs)
+b = core.probability_bounds(
+    r.as_abstraction(),
+    6,
+    safe=core.Box([-0.5], [0.5]),
+    model=grid_model,
+    recovery=lambda x, t: [0.0],
+)
+low, high = b.at(np.zeros(5))  # low = 0.993
+xs, memory, us = b.controller.closed_loop(np.zeros(5), np.random.default_rng(0))
+```
+
+Sets are given for the outputs of the real system; ddma shrinks and grows them by $\varepsilon$. `recovery` gives
+the input after the two have separated, or when the controller of the smaller model has none.
+The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
+start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
+[R-0100](../theory/R-0100.md).
 
 ## Testing a relation
 
