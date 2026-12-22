@@ -43,6 +43,31 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Splitting single cells
+
+A finer grid everywhere is expensive. You can also split only the cells whose answer is still open:
+
+```python
+cells = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-2], [2], [10]))
+model = core.interval_abstraction(system, cells, inputs)
+b = core.probability_bounds(model, 10, safe=core.Box([-1], [1]))
+
+unclear = (b.lower < 0.5) & (b.upper >= 0.5)  # is the probability at least 0.5?
+finer = cells.split(unclear[:-1])  # the last entry is the outside of the grid
+model2 = core.interval_abstraction(system, finer, inputs, previous=model)
+b2 = core.probability_bounds(model2, 10, safe=core.Box([-1], [1]))
+
+old = core.refinement_map(finer, cells)  # the old cell of each new one
+lower = np.maximum(b2.lower[:-1], b.lower[old])
+upper = np.minimum(b2.upper[:-1], b.upper[old])
+```
+
+`previous` copies the bounds between cells that did not change. Both results are valid, so take the
+better number per cell, as above: a split can also make a number worse (`dutreix2021specification`,
+Sec. VI; example on [R-0096](../theory/R-0096.md)). A lower number belongs to the controller of the
+result it comes from, and that controller must be used for the whole run. With noise known only from
+samples, do not choose the cells to split from a result: the confidence would no longer hold.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded
