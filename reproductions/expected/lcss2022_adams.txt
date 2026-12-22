@@ -1,0 +1,27 @@
+Experiment 2, own networks 2-20-20-20-2, largest error 0.06
+  printed lower bound (Fig. 4(a)): mean 0.571
+  covariance 0.2 (as printed), 32 x 32 cells
+    mean lower 0.329, upper of the controller 0.597, upper of every controller 0.601
+    printed value above what any controller can reach: 50% of the square
+    mean difference to the printed lower bound 0.276
+  standard deviation 0.2, 32 x 32 cells
+    mean lower 0.544, upper of the controller 0.764, upper of every controller 0.769
+    printed value above what any controller can reach: 0% of the square
+    mean difference to the printed lower bound 0.058
+Experiment 2 with split cells: cells, mean lower, mean upper of the controller
+  axis source
+      256 0.276 0.795
+      320 0.352 0.790
+      384 0.371 0.786
+      448 0.397 0.780
+      512 0.414 0.778
+  axis longest_image
+      256 0.276 0.795
+      320 0.352 0.790
+      384 0.382 0.783
+      448 0.408 0.774
+      512 0.444 0.771
+Experiment 3 (Fig. 4(b)), noise 0.05 in x3, x4, x5, which stay in [-0.4, 0.4]
+  printed lower bound outside D: up to 1.00, above 0.95 on 45% of it
+  0.05 as covariance: no system does better than 0.795
+  0.05 as standard deviation: no system does better than 1.000

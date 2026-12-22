@@ -59,6 +59,7 @@ CHECKS = {
     "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
+    "lcss2022_adams": (["reproductions/lcss2022_adams.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],

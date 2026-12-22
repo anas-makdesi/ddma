@@ -97,6 +97,7 @@ def test_registry():
         "pendulum_janssens",
         "pendulum_zamani",
         "random_linear_lahijanian",
+        "random_switched_jackson",
         "random_switched_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
