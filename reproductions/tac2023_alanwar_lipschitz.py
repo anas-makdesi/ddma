@@ -4,7 +4,7 @@ and show that the margin printed in Algorithm 6 is too small (theory register R-
 
 Sources: `alanwar2023datadriven`, Secs. V-B and VI-C, Fig. 3(c). The reactor is the CSTR of
 Bravo, Alamo and Camacho, "Robust MPC of constrained discrete-time nonlinear systems based on
-approximated reachable sets", Automatica 42(10), 2006 (`bravo2006robust`), Sec. 6 (reference [39]), with
+approximated reachable sets", Automatica 42(10), 2006 (`bravo2006robust`), Sec. 6, with
 its feedback u = [-3 -6.9] x. Its time discretisation is printed in neither paper; it is the
 one of the model `cstrDiscr` of the CORA toolbox, which the authors' code calls
 (github.com/aalanwar/Data-Driven-Reachability-Analysis, examples-basic/a_nonlinearDT.m).
