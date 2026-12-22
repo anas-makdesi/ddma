@@ -72,7 +72,7 @@ testpaths = ["tests"]
 addopts = "-m 'not slow'"
 markers = [
   "slow: long runs (minutes), skipped unless selected with -m slow",
-  "tools: needs an outside tool (MATLAB + CORA, Julia + ReachabilityAnalysis.jl or IntervalMDP.jl, SCOTS drivers); skipped when missing",
+  "tools: needs an outside tool (MATLAB + CORA, Julia + ReachabilityAnalysis.jl or IntervalMDP.jl, SCOTS drivers, PRISM); skipped when missing",
 ]
 
 [tool.ruff]
