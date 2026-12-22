@@ -5,7 +5,9 @@
 - :mod:`ddma.synthesis.optimal`: optimal control with proven upper bounds on the cost
   (Reissig and Rungger 2019);
 - :mod:`ddma.synthesis.games`: two-player games with Emerson-Lei (Muller) conditions;
-- :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products.
+- :mod:`ddma.synthesis.omega`: omega-regular specifications through automaton products;
+- :mod:`ddma.synthesis.stochastic`: the same goals on finite stochastic models: the best guaranteed
+  probability.
 
 All read finite abstractions only through the finite transition-system contract
 (:mod:`ddma.core.finite`).

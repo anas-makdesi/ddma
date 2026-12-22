@@ -493,6 +493,26 @@ that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
 .. autofunction:: ddma.methods.cell_shape.unique_optimum_from_growth
 .. autofunction:: ddma.methods.cell_shape.unclipped_successor_counts
 
+Control of a random linear system through a smaller one (``ddma.methods.linear_gaussian_reduction``)
+----------------------------------------------------------------------------------------------------
+
+Approximate probabilistic simulation between linear systems with Gaussian noise (Haesaert,
+Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
+
+.. automodule:: ddma.methods.linear_gaussian_reduction
+   :no-members:
+
+.. autoclass:: ddma.methods.linear_gaussian_reduction.LinearGaussianSystem
+   :members: matrices
+.. autofunction:: ddma.methods.linear_gaussian_reduction.matching_maps
+.. autofunction:: ddma.methods.linear_gaussian_reduction.reduced_relation
+.. autoclass:: ddma.methods.linear_gaussian_reduction.ReducedRelation
+   :members: as_abstraction
+.. autoclass:: ddma.methods.linear_gaussian_reduction.SharedNoiseWitness
+   :members: distance, contains, first_abstract_state, next_abstract_state, sample_related
+.. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
+.. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
+
 Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
 ------------------------------------------------------------------------------
 
@@ -1216,6 +1236,17 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autofunction:: ddma.synthesis.omega.synthesize_omega
 .. autoclass:: ddma.synthesis.omega.OmegaController
    :members:
+.. autofunction:: ddma.synthesis.omega.letter_moves
+
+Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/stochastic`):
+
+.. automodule:: ddma.synthesis.stochastic
+   :no-members:
+
+.. autofunction:: ddma.synthesis.stochastic.automaton_probability
+.. autoclass:: ddma.synthesis.stochastic.AutomatonProbability
+   :members: next_memory
+.. autofunction:: ddma.synthesis.stochastic.parity_automaton
 
 Partitions (roadmap M1.3):
 
@@ -1269,7 +1300,7 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticTransitions
-   :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined
+   :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
 .. autoclass:: ddma.core.IntervalTransitions
@@ -1298,7 +1329,11 @@ What a finite random model proves about a random system (wave 6; see
 .. autoclass:: ddma.core.ProbabilityBounds
    :members: at
 .. autoclass:: ddma.core.RefinedPolicy
-   :members: choose, closed_loop
+   :members: choose, closed_loop, model_state
+.. autoclass:: ddma.core.CoupledWitness
+   :members: contains, first_abstract_state, next_abstract_state
+.. autoclass:: ddma.core.RememberingPolicy
+   :members: start, choose, update, closed_loop, model_state
 .. automodule:: ddma.core.probability_errors
    :no-members:
 .. autofunction:: ddma.core.markov_abstraction

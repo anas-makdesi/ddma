@@ -23,14 +23,16 @@ sampled once and shifted):
   (1 - \\zeta)^{M-d} \\le \\beta'`, where pairs that hit more than :math:`D` cells are
   disabled. It does not depend on the number of cells except through :math:`\\beta'`.
 
-*Why the second holds* [elementary; ddma's own statement, R-0097]. Suppose the samples of a
-pair hit exactly :math:`d` cells and the pair is bad: a new state misses these cells with
-probability more than :math:`\\zeta`. Choose one sample in each of the :math:`d` cells. They
-determine the cells, and the other :math:`M - d` samples, which are independent of them, all
-fell in these cells. For a fixed choice of :math:`d` sample numbers this has probability at
-most :math:`(1 - \\zeta)^{M-d}`, and there are :math:`\\binom{M}{d}` choices. The idea is that
-of sample compression (Littlestone and Warmuth 1986). The union bound over the pairs does not
-need the samples of different pairs to be independent, so samples may be reused between pairs.
+*Why the second holds*. For one pair it is a special case of Theorem 1 of Campi, Garatti and
+Ramponi 2018 (R-0097), with a union bound over the pairs; Coppola, Peruffo and Mazo 2026, Prop.
+18, use a bound of the same family for a whole abstraction, after the samples are drawn. The
+argument in this case: suppose the samples of a pair hit exactly :math:`d` cells and the pair
+is bad: a new state misses these cells with probability more than :math:`\\zeta`. Choose one
+sample in each of the :math:`d` cells. They determine the cells, and the other :math:`M - d`
+samples, which are independent of them, all fell in these cells. For a fixed choice of
+:math:`d` sample numbers this has probability at most :math:`(1 - \\zeta)^{M-d}`, and there are
+:math:`\\binom{M}{d}` choices. The union bound over the pairs does not need the samples of
+different pairs to be independent, so samples may be reused between pairs.
 """
 
 from __future__ import annotations
@@ -72,6 +74,10 @@ __all__ = [
 
 PAC = "devonport2021symbolic"
 PAC_SOURCE = Citation(PAC, "Alg. 1, Thm. 2 (sample size), Def. 4 (relation)")
+VISITED_SOURCES = (
+    Citation(PAC, "Alg. 1, Def. 4 (relation)"),
+    Citation("campi2018general", "Thm. 1 (sample size)"),
+)
 #: sample-size rules of :func:`pac_sample_size`
 BOUNDS = ("paper", "visited")
 
@@ -261,20 +267,20 @@ class PacAbstraction(GridAbstraction):
             "Pairs with a sample that left the grid are disabled (the source assumes "
             "successors in X); disabling pairs keeps the relation [elementary]."
         )
-        own = self.bound == "visited" or bool(self.translation)
-        source = PAC_SOURCE if self.bound == "paper" else Citation(PAC, "Alg. 1, Def. 4")
+        own = bool(self.translation)  # shifting a sampled cell is ddma's own step
+        sources = (PAC_SOURCE,) if self.bound == "paper" else VISITED_SOURCES
         if self.bound == "visited":
             note += (
                 " Sample size from the number of cells a pair hits, not Thm. 2 of the source "
-                "[elementary, R-0097]."
+                "[Campi, Garatti and Ramponi 2018, Thm. 1; R-0097]."
             )
         return Guarantee(
             RelationHolds(self.relation),
             tuple(assumptions),
             confidence=max(0.0, 1.0 - self.beta),
-            sources=(source,),
+            sources=sources,
             status="new_unproven" if own else None,
-            results=("R-0097",) if own else (),
+            results=("R-0097",) if own or self.bound == "visited" else (),
             note=note,
         )
 
