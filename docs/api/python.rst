@@ -1216,6 +1216,17 @@ Games and omega-regular synthesis (roadmap MS; see :doc:`../guides/games`):
 .. autofunction:: ddma.synthesis.omega.synthesize_omega
 .. autoclass:: ddma.synthesis.omega.OmegaController
    :members:
+.. autofunction:: ddma.synthesis.omega.letter_moves
+
+Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/stochastic`):
+
+.. automodule:: ddma.synthesis.stochastic
+   :no-members:
+
+.. autofunction:: ddma.synthesis.stochastic.automaton_probability
+.. autoclass:: ddma.synthesis.stochastic.AutomatonProbability
+   :members: next_memory
+.. autofunction:: ddma.synthesis.stochastic.parity_automaton
 
 Partitions (roadmap M1.3):
 
@@ -1269,7 +1280,7 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticTransitions
-   :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined
+   :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, row, support, mean, to_intervals
 .. autoclass:: ddma.core.IntervalTransitions
