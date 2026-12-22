@@ -15,8 +15,8 @@ state and input. This module relates the two:
   in :math:`\\Gamma(q, p)`;
 - :func:`interval_abstraction` builds such a model from the landing probabilities of a system;
 - :func:`probability_bounds` bounds the probability of staying in a set, or of reaching one,
-  within :math:`N` steps: ``lower`` holds for the controller it returns, ``upper`` for every
-  controller whose inputs answer an abstract input;
+  within :math:`N` steps or without a time limit: ``lower`` holds for the controller it returns,
+  ``upper`` for every controller whose inputs answer an abstract input;
 - :class:`RememberingPolicy` is the controller for a relation in which one state is related to
   several abstract states (`haesaert2017verification`, Alg. 3, Thm. 4): it carries the abstract
   state along, drawn so that the two systems stay related as often as the relation promises
@@ -26,10 +26,10 @@ state and input. This module relates the two:
 The kind is not the one of `devonport2021symbolic` (``"pac_alternating_simulation"``), which
 speaks of deterministic systems and holds for most states of a cell.
 
-The bounds are stated for goals with a finite number of steps. Badings and Abate state the
-transfer for every event with adversaries that see only the current step and state; for
-events that depend on more of the past that needs adversaries with memory (``R-0096``,
-item 3), so ddma does not claim it.
+Without a time limit the bounds carry over when the relation has no error per step (``R-0096``,
+item 10). Badings and Abate state the transfer for every event with adversaries that see only the
+current step and state; for events that depend on more of the past that needs adversaries with
+memory (item 3).
 """
 
 from __future__ import annotations
@@ -143,8 +143,11 @@ class FiniteStochasticSystem(_SignatureMixin):
         """The enabled inputs at state ``q``."""
         return np.flatnonzero(self.model.enabled_mask[int(q)])
 
-    def sample_step(self, rng, q, p) -> int:
-        """A random next state; for a model with one distribution per pair."""
+    def sample_step(self, rng, q, p, w=None) -> int:
+        """A random next state; for a model with one distribution per pair. There is no
+        disturbance, so ``w`` must be None."""
+        if w is not None:
+            raise ValueError("a finite stochastic system has no disturbance")
         if not isinstance(self.model, MarkovTransitions):
             raise TypeError("only a model with one distribution per pair can be simulated")
         q, p = int(np.ravel(q)[0]), int(np.ravel(p)[0])
@@ -472,35 +475,61 @@ def interval_abstraction(
 # ------------------------------------------------------------------ bounds and controller
 
 
+def _abstract_input(policy, t: int, q) -> int:
+    """The abstract input at step ``t`` of ``policy[t, q]``, or of ``policy[q]`` (every step)."""
+    return int(policy[q] if policy.ndim == 1 else policy[t, q])
+
+
+def _abstract_states(witness, x):
+    """The abstract state related to ``x`` (or to each row); -1 when there is none."""
+    x = np.asarray(x)
+    if x.ndim > 1:
+        return np.array([_abstract_states(witness, row) for row in x], dtype=np.intp)
+    q = functional_image(witness, x)
+    return -1 if q is None else int(np.ravel(q)[0])
+
+
+def _run_length(policy, steps) -> int:
+    if steps is not None:
+        if policy.ndim > 1 and steps > policy.shape[0]:
+            raise ValueError(f"the controller is for {policy.shape[0]} steps")
+        return int(steps)
+    if policy.ndim == 1:
+        raise ValueError("give steps: the goal has no time limit")
+    return policy.shape[0]
+
+
 @dataclass(frozen=True, eq=False)
 class RefinedPolicy:
     """The controller for the concrete system that applies, at step ``t`` in state ``x``, an
-    input that answers ``policy[t, q(x)]``. ``guarantee`` is that of the bounds it comes
-    from."""
+    input that answers ``policy[t, q(x)]``, or ``policy[q(x)]`` at every step when the goal has no
+    time limit. ``guarantee`` is that of the bounds it comes from."""
 
     policy: np.ndarray
     abstraction: Abstraction
     guarantee: Guarantee
 
     def model_state(self, x):
-        """The state of the finite model whose bounds hold at ``x`` (or at each row)."""
-        return self.abstraction.relation.witness.abstract_state(x)
+        """The state of the finite model whose bounds hold at ``x`` (or at each row); -1 when no
+        abstract state is related to ``x``."""
+        return _abstract_states(self.abstraction.relation.witness, x)
 
     def choose(self, x, t: int, pick: str = "center", rng=None):
         """The input at state ``x`` and step ``t``, or None when none is needed (the goal is
         decided) or none is known (``R-0096``: any input of the answer keeps the bound)."""
         r = self.abstraction.relation
         q = functional_image(r.witness, x)
-        p = -1 if q is None else int(self.policy[t, q])
+        p = -1 if q is None else _abstract_input(self.policy, t, q)
         if p < 0:
             return None
         return np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng))
 
-    def closed_loop(self, x0, rng, disturbance=None, pick: str = "center"):
-        """One simulated run ``(states, inputs)`` from ``x0``: until the horizon, or until no
-        input is given. ``disturbance(t, x, u)`` gives the disturbance of a step."""
+    def closed_loop(self, x0, rng, disturbance=None, pick: str = "center", steps=None):
+        """One simulated run ``(states, inputs)`` from ``x0``: ``steps`` steps (default: the
+        horizon; needed when there is none), or until no input is given. ``disturbance(t, x, u)``
+        gives the disturbance of a step."""
         xs, us = [np.asarray(x0, float).ravel()], []
-        for t in range(self.policy.shape[0]):
+        for t in range(_run_length(self.policy, steps)):
             u = self.choose(xs[-1], t, pick, rng)
             if u is None:
                 break
@@ -525,9 +554,9 @@ class RememberingPolicy:
     not cover it.
 
     - ``guarantee``: what is claimed for it (None for a controller put together by hand);
-    - ``policy``: the abstract controller, ``policy[t, q]`` when the abstraction is finite
-      (``inner`` None), else ``inner``, a controller of the abstract system with
-      ``choose(x_a, t, pick, rng)`` such as a :class:`RefinedPolicy`;
+    - ``policy``: the abstract controller, ``policy[t, q]`` (``policy[q]`` without a time
+      limit) when the abstraction is finite (``inner`` None), else ``inner``, a controller of the
+      abstract system with ``choose(x_a, t, pick, rng)`` such as a :class:`RefinedPolicy`;
     - ``resume``: after the two have separated, start again from ``first_abstract_state`` as soon
       as there is one (the recovery of the source's first case study). This does not improve the
       guarantee, which counts the first separation.
@@ -570,10 +599,11 @@ class RememberingPolicy:
         it answers (None when it comes from ``recovery``: the two have separated, the abstract
         controller has no input, or the horizon of the guarantee is over). ``u`` is None when no
         input is known."""
-        over = self.guarantee is not None and t >= self.guarantee.claim.horizon
+        limit = None if self.guarantee is None else self.guarantee.claim.horizon
+        over = limit is not None and t >= limit
         if x_a is not None and not over:
             if self.inner is None:
-                p = int(self.policy[t, int(np.ravel(x_a)[0])])
+                p = _abstract_input(self.policy, t, int(np.ravel(x_a)[0]))
                 u_a = None if p < 0 else p
             else:
                 u_a = self.inner.choose(x_a, t, pick, rng)
@@ -594,8 +624,8 @@ class RememberingPolicy:
     def closed_loop(self, x0, rng, horizon: int | None = None, pick: str = "center") -> tuple:
         """One simulated run ``(states, memories, inputs)`` from ``x0``: ``horizon`` steps
         (default: that of the bounds), or until no input is given."""
-        if horizon is None and self.guarantee is None:
-            raise ValueError("give horizon: this controller carries no guarantee")
+        if horizon is None and (self.guarantee is None or self.guarantee.claim.horizon is None):
+            raise ValueError("give horizon: this controller has no guarantee with a time limit")
         N = self.guarantee.claim.horizon if horizon is None else int(horizon)
         x = np.asarray(x0, float).ravel()
         xs, memory, us = [x], [self.start(x)], []
@@ -629,7 +659,7 @@ class ProbabilityBounds:
     upper: np.ndarray
     controller: Any
     guarantee: Guarantee
-    horizon: int
+    horizon: int | None
 
     def at(self, x) -> tuple:
         """``(lower, upper)`` at the state ``x`` (or at each row of ``x``); (0, 1) when no
@@ -644,6 +674,18 @@ def _steps(horizon) -> int:
     if horizon is None or not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
     return int(horizon)
+
+
+def _no_error_per_step(relations) -> None:
+    """Refuse a goal without a time limit when the two systems may separate at every step."""
+    delta = [r.precision.delta for r in relations if r.kind == APPROXIMATE]
+    if any(d > 0 for d in delta):
+        raise ValueError(
+            f"not offered without a time limit: with an error of {max(delta):.3g} per step the "
+            "two systems can separate at some time with probability 1 (R-0096, item 10); give a "
+            "horizon (a lower bound for reaching a target within it also holds without a limit), "
+            "or use an interval model"
+        )
 
 
 def _inside_box(A, lo, hi) -> bool:
@@ -749,7 +791,7 @@ def _covers_inputs(abstraction) -> bool:
 
 
 def probability_bounds(
-    abstraction: Abstraction, horizon: int, *, safe=None, target=None, avoid=None,
+    abstraction: Abstraction, horizon: int | None, *, safe=None, target=None, avoid=None,
     specification: str = "", model: Abstraction | None = None, recovery=None,
 ) -> ProbabilityBounds:  # fmt: skip
     """Bounds on the probability of a goal within ``horizon`` steps for the concrete system of
@@ -761,6 +803,12 @@ def probability_bounds(
     outputs by a distance), or a mask over the abstract states that says exactly which ones
     belong to it. A cell that only partly lies in a set counts against the lower and for the
     upper bound.
+
+    ``horizon=None`` is a goal without a time limit: safe for ever, or reaching the target at
+    some time (``R-0096``, item 10; checked bounds of ``R-0095``, needs SciPy). It needs a
+    relation without an error per step; one with :math:`\\delta > 0` is refused, because the
+    error can add up to 1. The controller then uses the same table at every step. For temporal logic
+    see :func:`ddma.synthesis.random_goals.automaton_bounds`.
 
     The relation may be a ``probabilistic_alternating_simulation`` (``R-0096``, item 2) or a
     ``stochastic_simulation`` with precision :math:`(\\varepsilon, \\delta)`; the second moves
@@ -805,7 +853,11 @@ def probability_bounds(
         _check_inputs(model.relation.interface.partition, abstraction.abstract.input_space)
     elif not has(abstraction.abstract, FiniteStochasticDynamics):
         raise ValueError("the abstract system is not finite: give a finite model of it")
-    N, finite = _steps(horizon), abstraction if model is None else model
+    N = None if horizon is None else _steps(horizon)
+    finite = abstraction if model is None else model
+    levels = [a.relation for a in (abstraction, model) if a is not None]
+    if N is None:
+        _no_error_per_step(levels)
     transitions = finite.abstract.stochastic_transitions()
     none = np.zeros(transitions.n_states, bool)
 
@@ -820,9 +872,10 @@ def probability_bounds(
         A_in, A_out = (none, none) if avoid is None else masks(avoid)
         low = transitions.reach_avoid_probability(T_in, A_out | ~S_in, N)
         high = transitions.reach_avoid_probability(T_out, A_in | ~S_out, N)
-    levels = [a.relation for a in (abstraction, model) if a is not None]
     approximate = r.kind == APPROXIMATE
-    gap = sum(1.0 - (1.0 - v.precision.delta) ** N for v in levels if v.kind == APPROXIMATE)
+    gap = 0.0
+    if N is not None:
+        gap = sum(1.0 - (1.0 - v.precision.delta) ** N for v in levels if v.kind == APPROXIMATE)
     lower, upper = np.maximum(low.lower - gap, 0.0), np.minimum(high.upper + gap, 1.0)
     if memory:
         cls = "the abstract input is enabled in the cell of the remembered abstract state"
@@ -852,7 +905,7 @@ def probability_bounds(
         ),
         sources=sources,
         depends_on=abstraction.guarantees + (() if model is None else model.guarantees),
-        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089"),
+        results=((_MEMORY,) if memory else ()) + (_RESULT, "R-0089" if N is not None else "R-0095"),
         note="bounds elementary, proved in R-0096; the controller sees the exact state; noise "
         "independent over time; not rounded outward",
     )
