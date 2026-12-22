@@ -21,6 +21,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 
+from .coverage import MostStates
 from .guarantees import Citation, _results
 from .metrics import ErrorRange, NormMetric, PerStep, _value, metric, value_exact, value_to_dict
 from .sets import BoxSubsets, IndexSet, same_set
@@ -74,12 +75,14 @@ __all__ = [
 SIDES = ("concrete", "abstract")
 #: the built-in kinds of answer that may transfer from the abstract to the concrete system;
 #: :func:`register_transfer` adds others (:func:`registered_transfers` lists all)
-TRANSFERS = ("control", "verification", "negative")
+TRANSFERS = ("control", "verification", "negative", "control_most_states")
 
 _TRANSFERS: dict[str, str] = {
     "control": "an abstract controller refines to a concrete one",
     "verification": "properties of all behaviours of the abstraction hold for the concrete system",
     "negative": "no abstract controller means no concrete controller",
+    "control_most_states": "an abstract controller works from most states of a cell, for the "
+    "moves the coverage of the relation covers",
 }
 
 
@@ -96,6 +99,10 @@ def register_transfer(name: str, meaning: str) -> str:
         raise ValueError(f"transfer {name!r} is already registered with another meaning")
     _TRANSFERS[name] = meaning
     return name
+
+
+#: transfers that speak of every state: a partial kind has none of them (R-0097)
+_EVERY_STATE = frozenset({"control", "verification", "negative"})
 
 
 def registered_transfers() -> dict[str, str]:
@@ -440,6 +447,14 @@ class FunctionalWitness(Witness, Protocol):
         ...
 
 
+def _single_valued(witness) -> bool:
+    """True when the witness relates each concrete state to at most one abstract state. Having
+    ``abstract_state`` is not enough: :class:`BoxMembership` has it to name one of many."""
+    if isinstance(witness, ComposedWitness):
+        return _single_valued(witness.inner) and _single_valued(witness.outer)
+    return isinstance(witness, FunctionalWitness) and getattr(witness, "single_valued", True)
+
+
 def functional_image(witness, x_c):
     """The abstract state a functional witness relates to ``x_c``, or None when ``x_c`` is
     outside the witness's domain (no abstract state is related to it). Errors other than
@@ -633,6 +648,8 @@ class BoxMembership:
 
     n: int
     name: str = field(default="box_membership", init=False)
+    #: a state is related to many abstract states (every box that contains it)
+    single_valued = False
 
     def contains(self, x_c, x_a) -> bool:
         """True when ``x_c`` lies in the box ``x_a = concatenate([lo, hi])``."""
@@ -1052,6 +1069,9 @@ class Relation:
     - ``interface``: abstract to concrete inputs; required by kinds that refine controllers.
     - ``two_sided``: the inverse relation holds with the roles of the systems swapped
       (a bisimulation of the kind).
+    - ``coverage``: None when the move condition holds for every related pair; a
+      :class:`~ddma.core.MostStates` when it may fail on a small part of each cell (only
+      for a partial kind, :attr:`RelationKind.partial`).
 
     The relation does not hold its two systems: an :class:`~ddma.core.Abstraction` does.
     """
@@ -1063,11 +1083,17 @@ class Relation:
     witness: Any = None
     interface: Any = None
     two_sided: bool = False
+    coverage: Any = None
 
     def __post_init__(self):
         if self.left not in SIDES:
             raise ValueError(f"left must be one of {SIDES}")
-        relation_kind(self.kind)  # raises for an unregistered kind
+        k = relation_kind(self.kind)  # raises for an unregistered kind
+        if self.coverage is not None and not k.partial:
+            raise RelationError(
+                f"{self.kind} asks its move condition of every related pair; a relation that "
+                "holds for most states is of another kind (e.g. pac_alternating_simulation)"
+            )
 
     @property
     def kind_record(self) -> RelationKind:
@@ -1097,6 +1123,7 @@ class Relation:
             "witness": None if self.witness is None else self.witness.to_dict(),
             "interface": None if self.interface is None else self.interface.to_dict(),
             "two_sided": bool(self.two_sided),
+            **({} if self.coverage is None else {"coverage": self.coverage.to_dict()}),
         }
 
 
@@ -1130,7 +1157,10 @@ class RelationKind:
       cites that rule and ``compose_results`` gives its theory-register IDs;
     - ``transfer_conditions``: restrictions on what transfers (e.g. lower-closed
       specifications only), empty when there are none;
-    - ``results``: theory-register IDs (``docs/theory/index.md``) of the transfer results.
+    - ``results``: theory-register IDs (``docs/theory/index.md``) of the transfer results;
+    - ``partial``: the move condition is asked of most states only; every relation of the
+      kind states how many (:attr:`Relation.coverage`), and the kind transfers none of
+      ``"control"``, ``"verification"`` and ``"negative"``, which speak of every state.
     """
 
     key: str
@@ -1150,6 +1180,7 @@ class RelationKind:
     stochastic: bool = False
     refine: Callable | None = None
     play: Mapping = field(default_factory=dict)
+    partial: bool = False
 
     def to_dict(self) -> dict:
         """Plain-data form, the same fields as the JSON table (the hooks ``check``,
@@ -1173,6 +1204,7 @@ class RelationKind:
             "transfer_conditions": self.transfer_conditions,
             "results": list(self.results),
             "stochastic": bool(self.stochastic),
+            **({"partial": True} if self.partial else {}),
         }
 
 
@@ -1203,6 +1235,11 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
         raise ValueError(
             "a stochastic kind transfers answers only up to its probability error: state that "
             "in transfer_conditions (e.g. Haesaert et al. 2017, Thm. 3)"
+        )
+    if kind.partial and set().union(*kind.transfers.values()) & _EVERY_STATE:
+        raise ValueError(
+            "a partial kind says nothing about the states it leaves out, so it cannot transfer "
+            f"{sorted(_EVERY_STATE)} (R-0097)"
         )
     if kind.refine is not None and not callable(kind.refine):
         raise ValueError("refine must be callable(controller, abstraction)")
@@ -1245,6 +1282,8 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         raise RelationError(
             f"delta != 0 is only meaningful for a stochastic relation; {k.key!r} is not one"
         )
+    if k.partial and not isinstance(relation.coverage, MostStates):
+        raise RelationError(f"{k.key} holds for most states only: give a coverage (MostStates)")
     if isinstance(relation.output_match, (Equal, OutputInclusion)) and not relation.precision.exact:
         raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
     _check_precision(concrete, abstract, relation)
@@ -1385,6 +1424,40 @@ def _check_upper_alternating(concrete, abstract, relation: Relation) -> None:
             )
 
 
+def _check_inputs_are_concrete(concrete, abstract, relation: Relation, name: str, source: str):
+    """:math:`U_a \\subseteq U_c`: every abstract input is one input of the concrete input set,
+    through the interface if there is one."""
+    U1 = getattr(concrete, "input_space", None)
+    U2 = getattr(abstract, "input_space", None)
+    if U1 is None or not hasattr(U1, "contains"):
+        raise RelationError(f"{name} needs a concrete input set with 'contains'")
+    elements = getattr(U2, "elements", None)
+    if elements is None:
+        raise RelationError(f"{name} needs an enumerable abstract input set")
+    if relation.interface is None and isinstance(U2, IndexSet):
+        raise RelationError(
+            "the abstract inputs are indices: give an interface that maps them to inputs"
+        )
+    for u_a in elements():
+        u_c = u_a
+        if relation.interface is not None:
+            u_c = _one_input(relation.interface.concrete_inputs(None, None, u_a))
+            if u_c is None:
+                raise RelationError(
+                    f"abstract input {u_a!r} is answered by several concrete inputs: U_a must "
+                    f"be a subset of U_c for a {name} ({source})"
+                )
+        try:
+            inside = bool(np.all(U1.contains(u_c)))
+        except ValueError as e:  # e.g. an input of another dimension
+            raise RelationError(f"abstract input {u_a!r}: {e}") from e
+        if not inside:
+            raise RelationError(
+                f"abstract input {u_a!r} is not in the concrete input set (U_a must be a subset "
+                f"of U_c, {source})"
+            )
+
+
 def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     """Feedback refinement ([reissig2017feedback], Def. V.2): the side conditions that do not
     depend on the dynamics.
@@ -1409,36 +1482,8 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
     _generic_check(concrete, abstract, relation)
     if relation.left != "concrete":
         raise RelationError("a feedback refinement relation has the concrete system on the left")
-    U1 = getattr(concrete, "input_space", None)
-    U2 = getattr(abstract, "input_space", None)
-    if U1 is None or not hasattr(U1, "contains"):
-        raise RelationError("feedback refinement needs a concrete input set with 'contains'")
-    elements = getattr(U2, "elements", None)
-    if elements is None:
-        raise RelationError("feedback refinement needs an enumerable abstract input set")
-    if relation.interface is None and isinstance(U2, IndexSet):
-        raise RelationError(
-            "the abstract inputs are indices: give an interface that maps them to inputs"
-        )
-    for u_a in elements():
-        u_c = u_a
-        if relation.interface is not None:
-            u_c = _one_input(relation.interface.concrete_inputs(None, None, u_a))
-            if u_c is None:
-                raise RelationError(
-                    f"abstract input {u_a!r} is answered by several concrete inputs: U_a must "
-                    "be a subset of U_c for a feedback refinement (Reissig et al. 2017, "
-                    "Def. V.2)"
-                )
-        try:
-            inside = bool(np.all(U1.contains(u_c)))
-        except ValueError as e:  # e.g. an input of another dimension
-            raise RelationError(f"abstract input {u_a!r}: {e}") from e
-        if not inside:
-            raise RelationError(
-                f"abstract input {u_a!r} is not in the concrete input set (U_a must be a subset "
-                "of U_c, Reissig et al. 2017, Def. V.2)"
-            )
+    _check_inputs_are_concrete(concrete, abstract, relation, "feedback refinement",
+                               "Reissig et al. 2017, Def. V.2")  # fmt: skip
     w = relation.witness
     if isinstance(w, CellMembership):
         X1 = concrete.state_space
@@ -1454,6 +1499,55 @@ def _check_feedback_refinement(concrete, abstract, relation: Relation) -> None:
                 "the cell relation is not strict: the partition does not cover the concrete "
                 "state space (restrict the concrete system to the partitioned box)"
             )
+
+
+def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
+    """Approximate alternating simulation for most states ([devonport2021symbolic], Def. 4,
+    "PAC approximate alternating simulation relation" from the abstraction to the system): the
+    side conditions that do not depend on the dynamics.
+
+    - The abstraction is on the left, and the relation is one-sided.
+    - The concrete system is deterministic (the source's Sec. II): no recorded disturbance,
+      measurement noise or random noise, and no record of successor sets only.
+    - Outputs are compared by a :class:`Distance` (condition (ii)) or are :class:`Equal`.
+    - :math:`U_a \\subseteq U_c`: every abstract input is one concrete input, the same in
+      every state. Condition (iii) of the source lets the concrete input depend on the related
+      pair; its Theorems 1 and 2 use :math:`u_1 = u_2`, and so does ddma.
+    - The witness is functional: each concrete state is related to at most one abstract state
+      (the source calls such a relation deterministic).
+    - A :class:`~ddma.core.MostStates` coverage (shared conditions).
+
+    Condition (iii), the probability on each cell and its confidence are what the relation's
+    guarantee asserts."""
+    from .capability import has
+    from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
+
+    _generic_check(concrete, abstract, relation)
+    if relation.left != "abstract" or relation.two_sided:
+        raise RelationError(
+            "a pac_alternating_simulation has the abstraction on the left and is one-sided"
+        )
+    for what in ("disturbance", "measurement_noise", "noise"):
+        if getattr(concrete, what, None) is not None:
+            raise RelationError(
+                f"a pac_alternating_simulation is defined for a deterministic system; this one "
+                f"has {what} (Devonport et al. 2021, Sec. II)"
+            )
+    set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
+    if set_valued and not has(concrete, PointDynamics):
+        raise RelationError(
+            "a pac_alternating_simulation is defined for a deterministic system; this record "
+            "gives sets of successors (Devonport et al. 2021, Sec. II)"
+        )
+    if not isinstance(relation.output_match, (Equal, Distance)):
+        raise RelationError("a pac_alternating_simulation compares outputs by Equal or a Distance")
+    if not _single_valued(relation.witness):
+        raise RelationError(
+            "a pac_alternating_simulation relates each state to at most one abstract state: give "
+            "a functional witness (e.g. CellMembership)"
+        )
+    _check_inputs_are_concrete(concrete, abstract, relation, "pac_alternating_simulation",
+                               "Devonport et al. 2021, Def. 4")  # fmt: skip
 
 
 def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
@@ -1679,6 +1773,7 @@ _CHECKS = {
         "stochastic_simulation", "lifting and measurable interface; roadmap M4"
     ),
     "behaviour_inclusion": _check_behaviour_inclusion,
+    "pac_alternating_simulation": _check_pac_alternating,
     "simulation_function": _check_simulation_function,
 }
 _COMPOSE = {
@@ -1770,6 +1865,7 @@ def _load_builtin() -> None:
                 results=tuple(e.get("results", ())),
                 compose_results=() if rule is None else tuple(rule.get("results", ())),
                 stochastic=bool(e.get("stochastic", False)),
+                partial=bool(e.get("partial", False)),
                 refine=_REFINE.get(e["key"]),
                 play=dict(_PLAY.get(e["key"], {})),
             ),

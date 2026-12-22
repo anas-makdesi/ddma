@@ -332,7 +332,8 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     controllers, then calls the refinement rule of the relation's kind
     (``RelationKind.refine``, so a registered kind brings its own). Raises ``ValueError``
     when the abstraction has no relation or the relation does not transfer controllers
-    (e.g. a lower abstraction, which only transfers the negative answer);
+    (e.g. a lower abstraction, which only transfers the negative answer, or a relation that
+    holds for most states only, :mod:`ddma.core.coverage`);
     ``NotImplementedError`` for a kind with no refinement rule. The built-in rule for
     alternating simulation also raises ``NotImplementedError`` for approximate relations,
     and ``ValueError`` when the relation has no witness or no interface.
@@ -348,6 +349,12 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     r = abstraction.relation
     if r is None:
         raise ValueError("the abstraction states no relation, so no controller refines")
+    if r.coverage is not None:
+        raise ValueError(
+            f"a {r.kind!r} relation holds for most states of a cell only: a run can leave it, so "
+            "no controller refines with a guarantee for every run (R-0097). What such a "
+            "controller is worth: ddma.core.most_states_guarantee"
+        )
     if "control" not in r.transfers:
         raise ValueError(
             f"a {r.kind!r} relation with left={r.left!r} does not transfer controllers "
