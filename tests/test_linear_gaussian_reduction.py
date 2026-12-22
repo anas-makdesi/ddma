@@ -333,7 +333,8 @@ def test_bounds_for_the_building_hold_in_simulation(best):
     with pytest.raises(ValueError, match="give a finite model"):
         core.probability_bounds(A, 4, safe=safe)
     b = core.probability_bounds(A, 4, safe=safe, model=model, recovery=lambda x, t: [0.0])
-    x0 = best.P @ [0.02, 0.0]
+    # inside a cell: on a grid line, rounding picks one of two cells with other upper numbers
+    x0 = best.P @ [0.02, -0.03]
     low, high = b.at(x0)
     assert 0.4 < low < high < 0.98
     assert b.at(np.array([0, 0, 0, 100.0, 0])) == (0.0, 1.0)  # related to nothing
