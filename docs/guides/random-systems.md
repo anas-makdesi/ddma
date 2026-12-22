@@ -7,7 +7,8 @@ hold for every $w$.
 
 This page covers the systems themselves: their laws, simulation, and the probability of landing
 in a set after one step. Finite random models are in
-{doc}`stochastic`, and what such a model proves about the system is in {doc}`random-guarantees`. The
+{doc}`stochastic`, and what such a model proves about the system is in {doc}`random-guarantees`.
+Random systems in continuous time have their own page, {doc}`random-continuous-time`. The
 method pages before them are about worst-case systems, and those methods refuse a random system
 instead of ignoring its noise.
 

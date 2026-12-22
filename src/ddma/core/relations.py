@@ -1534,6 +1534,7 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
     guarantee asserts."""
     from .capability import has
     from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
+    from .stochastic_ct import Generator
 
     _generic_check(concrete, abstract, relation)
     if relation.left != "abstract" or relation.two_sided:
@@ -1552,7 +1553,7 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
             "a pac_alternating_simulation is defined for a deterministic system; this record "
             "gives sets of successors (Devonport et al. 2021, Sec. II)"
         )
-    if _is_random(concrete):
+    if _is_random(concrete) or has(concrete, Generator):
         raise RelationError(
             "a pac_alternating_simulation is defined for a deterministic system; this one has "
             "random successors (Devonport et al. 2021, Sec. II)"

@@ -181,8 +181,9 @@ class Scope:
       constants, :class:`~ddma.core.ParametricSystem`, is refused: give it the family's
       ``as_disturbance``, ``at`` or ``augmented`` form) or ``"any"`` (CR-4).
     - ``random_noise``: ``"none"`` (the method's guarantee is worst case over a bounded
-      disturbance, so a system with random noise, :class:`~ddma.core.StochasticSystem`, is
-      refused rather than read without its noise) or ``"any"``.
+      disturbance, so a system with random noise, :class:`~ddma.core.StochasticSystem` or
+      :class:`~ddma.core.JumpDiffusionSystem`, is refused rather than read without its
+      noise) or ``"any"``.
     - ``frame``, ``order``: reserved for coordinate frames and order cones (requirement
       list of 11 Dec 2026). ``None``: the system's own coordinates; no order, or the
       standard orthant order. Not checked yet.
@@ -227,6 +228,8 @@ class Scope:
 
     def check(self, system) -> str | None:
         """``None`` if the method covers ``system``, else why not (one sentence)."""
+        from .stochastic_ct import Generator
+
         if not any(_TIME_NAMES[t](system) for t in self.time):
             return (
                 f"the method works on {_time_phrase(self.time)}, the system is "
@@ -242,7 +245,8 @@ class Scope:
                 "the system is a family with unknown constants, which the method does not read "
                 "(give it the family with the constants as a disturbance, or one member)"
             )
-        if self.random_noise == "none" and getattr(system, "noise", None) is not None:
+        random = getattr(system, "noise", None) is not None or has(system, Generator)
+        if self.random_noise == "none" and random:
             return (
                 "the system has random noise, which the method does not account for (its "
                 "guarantee is worst case over a bounded disturbance)"
