@@ -149,6 +149,8 @@ CHECKS = {
     "ijc2018_megawati": (["reproductions/ijc2018_megawati.py"], "quick"),
     "automatica2008_pola": (["reproductions/automatica2008_pola.py"], "full"),
     "sicon2017_haesaert": (["reproductions/sicon2017_haesaert.py"], "quick"),
+    "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
+    "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),

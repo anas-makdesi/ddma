@@ -110,6 +110,17 @@ class AutomatonBounds:
         return np.where(known, self.lower[q], 0.0)[()], np.where(known, self.upper[q], 1.0)[()]
 
 
+def _state_labels(abstraction, sets: Mapping) -> CellLabels:
+    """The propositions ``sets`` per abstract state; open where a cell lies only partly in a set."""
+    n = abstraction.abstract.stochastic_transitions().n_states
+    inside = np.zeros((n, len(sets)), bool)
+    outside = inside.copy()
+    for i, A in enumerate(sets.values()):
+        inside[:, i], meeting = _masks(abstraction, A)
+        outside[:, i] = ~meeting
+    return CellLabels(tuple(sets), inside, outside)
+
+
 def automaton_bounds(
     abstraction: Abstraction, automaton: Automaton, sets: Mapping, *, specification: str = "",
     solve=automaton_probability,
@@ -139,12 +150,7 @@ def automaton_bounds(
     if not has(abstraction.abstract, FiniteStochasticDynamics):
         raise ValueError("the abstract system is not finite")
     finite = abstraction.abstract.stochastic_transitions()
-    inside = np.zeros((finite.n_states, len(sets)), bool)
-    outside = inside.copy()
-    for i, A in enumerate(sets.values()):
-        inside[:, i], meeting = _masks(abstraction, A)
-        outside[:, i] = ~meeting
-    result = solve(finite, automaton, CellLabels(tuple(sets), inside, outside))
+    result = solve(finite, automaton, _state_labels(abstraction, sets))
     conditions = "upper bound: for " + (
         "every controller"
         if _covers_inputs(abstraction)

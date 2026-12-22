@@ -155,7 +155,7 @@ def test_waiting_for_ever():
 
 
 def test_the_controller_moves_where_nothing_is_guaranteed():
-    # from 0: input 0 leads to the trap 2, input 1 leads to the goal 1 or the trap 2 with unknown probability
+    # from 0: input 0 leads to the trap 2, input 1 to the goal 1 or the trap with unknown chances
     lo, hi = np.zeros((2, 3, 2, 3))
     lo[0, 0, 2] = hi[0, 0, 2] = 1
     hi[0, 1, 1:] = 1

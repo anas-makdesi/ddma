@@ -33,17 +33,16 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core.abstractions import Abstraction
-from ..core.labels import CellLabels
 from ..core.ltl import Formula, parse_ltl
 from ..core.multiresolution import AdaptiveBoxPartition
 from ..core.noise import GaussianNoise, coordinate_least
 from ..core.partitions import FinitePointPartition
-from ..core.random_abstraction import CellOrOutside, _masks, interval_abstraction
+from ..core.random_abstraction import CellOrOutside, interval_abstraction
 from ..core.sets import Box, FiniteSet
 from ..core.statespace import DiscreteTimeSystem
 from ..core.stochastic import LandingRange, StochasticSystem, _boxes
 from ..synthesis.finite_traces import prefix_automaton, prefix_probability
-from ..synthesis.random_goals import AutomatonBounds, automaton_bounds
+from ..synthesis.random_goals import AutomatonBounds, _state_labels, automaton_bounds
 from .formula_refinement import _given, _parents
 from .neural_network import LinearBounds, NeuralNetwork
 
@@ -310,12 +309,7 @@ def trace_bounds(
         abstraction, automaton, sets, specification=str(f), solve=prefix_probability
     )
     finite = abstraction.abstract.stochastic_transitions()
-    tests = [_masks(abstraction, A) for A in sets.values()]
-    labels = CellLabels(
-        tuple(sets),
-        np.stack([inside for inside, _ in tests], axis=1),
-        np.stack([~meeting for _, meeting in tests], axis=1),
-    )
+    labels = _state_labels(abstraction, sets)
     own = prefix_probability(finite, automaton, labels, policy=result.model.policy)
     # both are upper bounds for this controller
     own_upper = np.minimum(own.upper, result.upper)

@@ -1288,6 +1288,9 @@ Temporal logic on finite stochastic models (roadmap M4.3; see :doc:`../guides/st
 .. autoclass:: ddma.synthesis.stochastic.AutomatonProbability
    :members: next_memory
 .. autofunction:: ddma.synthesis.stochastic.parity_automaton
+.. autofunction:: ddma.synthesis.stochastic.extreme_runs
+.. autoclass:: ddma.synthesis.stochastic.ExtremeRuns
+.. autoclass:: ddma.synthesis.stochastic.CirclingSet
 
 .. automodule:: ddma.synthesis.random_goals
    :no-members:
@@ -1408,6 +1411,16 @@ Markov chains on adaptive grids with an error from the slope of the density (wav
 .. autoclass:: ddma.methods.density_gridding.DensityAbstraction
    :members: error, safety, index_of
 .. autoclass:: ddma.methods.density_gridding.SafetyEstimate
+
+Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021specification`):
+
+.. automodule:: ddma.methods.goal_refinement
+   :no-members:
+.. autofunction:: ddma.methods.goal_refinement.answer_goal
+.. autoclass:: ddma.methods.goal_refinement.GoalAnswer
+   :members: undecided, at
+.. autoclass:: ddma.methods.goal_refinement.Round
+.. autofunction:: ddma.methods.goal_refinement.split_scores
 
 Random differential equations as grids without noise (wave 6; see
 :doc:`../methods/zamani2014symbolic`):
