@@ -27,7 +27,8 @@ Special cases: a target $X_T$ is $\ell_f = 0$ on $X_T$ and $+\infty$ elsewhere; 
 $\ell = +\infty$ from it; time to target is $\ell = \tau$ per step (in ddma
 {meth}`CostProblem.minimum_time <ddma.core.CostProblem.minimum_time>`); with $\ell = 1$,
 $J^*$ is the worst-case number of steps, the value of {func}`ddma.reach_avoid` (tested).
-Costs are worst case over disturbances; expected costs of stochastic systems are wave 6.
+Costs are worst case over disturbances; for the expected cost of a finite stochastic model see
+{doc}`../guides/stochastic`.
 
 ## Abstraction and relation
 
@@ -126,7 +127,7 @@ everywhere and tightens with $N$, as in Fig. 4, redrawn in
   al. 2017) satisfy the transition condition and are used in its place; for costs that
   depend on the state, the conditions (29c)-(29d) (Lipschitz-type cost bounds $A_2$, $A_3$)
   are not built (the source's examples need none: their costs depend on the input only).
-- Lower bounds (Mazo and Tabuada 2011), expected costs (wave 6). Time to target is in the
+- Lower bounds (Mazo and Tabuada 2011). Time to target is in the
   comparison harness (metrics `time_to_target`, `time_to_target_common`, guide
   {doc}`/guides/comparison`); other costs are not.
 - Algorithm 1 lists the transitions, so memory grows with them (about 4 GB for the
