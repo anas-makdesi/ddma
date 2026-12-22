@@ -20,9 +20,9 @@ it is by then 0.68 time units in one piece; the published SpaceEx settings have 
 
 The published steam governor model (errors 0.013, 0.105, 0.064)
 share of X in no piece: 7.2 % (200000 samples)
-piece 3: error above the printed bound on 91 % of its samples, largest [0.01 1.25 0.05]
-piece 20: error above the printed bound on 92 % of its samples, largest [0.03 1.13 0.01]
-piece 28: error above the printed bound on 35 % of its samples, largest [0.01 0.14 0.01]
+piece 3: error above the printed bound on 91 % of its samples, largest [0.01 1.26 0.06]
+piece 20: error above the printed bound on 90 % of its samples, largest [0.03 1.15 0.01]
+piece 28: error above the printed bound on 30 % of its samples, largest [0.01 0.15 0.01]
 
 Table 2: largest error over the domain, 2-norm of the bounds per output
 Interpolation on a mesh

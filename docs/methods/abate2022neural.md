@@ -20,9 +20,10 @@ Catalogue entry #52 (wave 8), with part of #214.
 
 ## System class
 
-$\dot x = f(x)$ on a box $X$, $f$ known and continuous, not necessarily Lipschitz. ddma needs affine
-bounds of $f$ on small boxes, as in {doc}`mathiesen2025certified`. Additive disturbances, update maps
-$x^+ = f(x, u)$ and inputs are ddma's extensions.
+$\dot x = f(x) + w$ on a box $X$, $f$ known and continuous, not necessarily Lipschitz, $w$ bounded
+(Def. 1). ddma needs affine
+bounds of $f$ on small boxes, as in {doc}`mathiesen2025certified`. Any box of
+disturbances, update maps $x^+ = f(x, u)$ and inputs are ddma's extensions.
 
 ## Method
 
@@ -82,7 +83,7 @@ harness; see the last column of the next table.
 | Jet engine | 8, yes | 30, (0.023, 0.022), yes | (0.039, 0.015), yes | yes |
 | Steam governor | 29, yes | 58, (0.008, 0.063, 0.054), yes | wrong in three pieces | yes |
 | Exponential | 12, yes | 31, (0.031, 0.007), yes | (0.113, 0.005), **reaches the unsafe set** | yes |
-| Water tank | 6, yes | 7, 0.045, yes | 0.097, yes | yes |
+| Water tank (domain $[0, 2]$ from the authors' code) | 6, yes | 7, 0.045, yes | 0.097, yes | yes |
 | Non-Lipschitz 1 | 12, yes | 20, (0.010, 0.044), yes | (0.012, 0.093), yes | yes |
 | Non-Lipschitz 2 | 32, yes | 11, (0.066, 0.070), yes | (0.036, 0.081), yes | yes |
 
@@ -126,14 +127,15 @@ Not reproduced (`docs/REPRODUCTION.md`): the runs of SpaceEx and Flow\*, the dRe
   0.505)$ at $t = 0.89$, inside the unsafe set $[0.3, 0.4] \times [0.5, 0.6]$, and $T = 1$. The original
   system is safe. A likely reason, not checked with SpaceEx: the published settings have
   `time-horizon` 0.5, and the run stays 0.68 time units in one piece, longer than that if
-  the setting limits the time per piece.
+  the setting limits the time per piece. The other five settings have at least $T$.
 - **The published steam governor model has three wrong pieces.** In pieces 3, 20 and 28 the printed error
-  bounds fail on 91 %, 92 % and 35 % of the samples (up to 1.25 against 0.105), and 7.2 % of $X$ lies in no
-  piece. Runs of the true system stay in piece 22, which is correct.
+  bounds fail on about 90 %, 90 % and 30 % of the piece (up to 1.26 against 0.105), and 7.2 % of $X$ lies
+  in no piece. Runs of the true system stay in piece 22, whose bounds hold on samples, until $x_3$ is about
+  0.998; just before they leave $X$ they cross a thin strip that belongs to no piece.
 - **Table 2, exponential system, mesh columns** belong to another function. The authors' code
   (`benchmarks.py`) falls back to $(\sin e^{y+1}, e^{\sin(x+1)})$ when it differentiates symbolically;
-  that function gives the printed 13.7, 3.44 and 0.86. For the system of App. A.4 the formula gives ten
-  times as much.
+  that function gives the printed 13.7, 3.44 and 0.86. For the system of App. A, eq. (16), the formula gives
+  ten times as much when every term is bounded on its own, as that code does.
 - **Table 2, steam governor, mesh columns** count 3 simplices per cube. A cube without new vertices
   needs at least 5; the usual subdivision has 6.
 - The formula errors are far above the true ones (3.58 against 0.23), so Table 2 overstates the
@@ -148,7 +150,7 @@ Not reproduced (`docs/REPRODUCTION.md`): the runs of SpaceEx and Flow\*, the dRe
   later run with SpaceEx; ddma has not run it.
 - **Proof of the error:** box splitting with affine bounds in place of dReal.
 - **Training:** samples drawn anew, no retraining on counterexamples (the source's loop,
-  Sec. 3.3). The error bound is found by the proof instead of being given.
+  Sec. 3, Fig. 2). The error bound is found by the proof instead of being given.
 - **Not built** from the 2023 paper: piecewise constant and sigmoid networks.
 
 ## Related later work

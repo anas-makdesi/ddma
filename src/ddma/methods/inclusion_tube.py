@@ -9,7 +9,8 @@ abstraction ([abate2022neural], Sec. 4 and Cor. 1) without an outside tool: the 
 translates the network into a hybrid automaton and gives it to SpaceEx.
 
 One step of length h, from a zonotope Z that holds the state (conservative linearisation,
-[althoff2008reachability], Sec. IV, with affine bounds in place of the Lagrange remainder):
+[althoff2008reachability], with affine bounds in place of the Lagrange remainder; the same
+structure for perturbed equations in [kapela2009lohner], Sec. 6):
 
 1. find a box B that no run leaves within h (steps outward until the box and h times the
    speeds possible on B fit into it);
@@ -44,10 +45,13 @@ from ..core import (
     Zonotope,
 )
 from ..core.timedomain import TimeScope
+from ..numerics.taylor import EnclosureError
 
 __all__ = ["InclusionTube", "TubeFailure", "inclusion_tube"]
 
-LINEARISATION = Citation("althoff2008reachability", "Sec. IV (conservative linearisation)")
+LINEARISATION = Citation(
+    "althoff2008reachability", "Secs. II-V, Prop. 1 (conservative linearization)"
+)
 RESULT = "R-0112"
 _WIDEN = 1e-12
 
@@ -86,6 +90,8 @@ class InclusionTube:
     def misses(self, bad: Box) -> bool:
         """True: no run that stays in X meets the closed box ``bad`` within the horizon
         (proven). False: undecided."""
+        if bad.lo.size != self.lo.shape[2]:
+            raise ValueError(f"the unsafe box needs {self.lo.shape[2]} coordinates")
         apart = ((self.hi < bad.lo) | (self.lo > bad.hi)).any(axis=2)
         apart |= np.isnan(self.lo).any(axis=2)
         return not any(
@@ -107,7 +113,10 @@ def _held(bounds, lo, hi, X, h, tries):
     a, b = lo - pad, hi + pad
     for _ in range(tries):
         a, b = np.maximum(a, X.lo), np.minimum(b, X.hi)
-        F = bounds(a[None], b[None])
+        try:
+            F = bounds(a[None], b[None])
+        except EnclosureError as err:
+            raise TubeFailure(f"no bounds on a box the runs may visit: {err}") from err
         v_lo, v_hi = (v[0] for v in F.interval())
         if not (np.all(np.isfinite(v_lo)) and np.all(np.isfinite(v_hi))):
             raise TubeFailure("the bounds are not finite on a box the runs may visit")
@@ -168,10 +177,13 @@ def inclusion_tube(
         raise ValueError("the initial set and the domain differ in dimension")
     if not (horizon > 0 and step > 0):
         raise ValueError("horizon and step must be positive")
+    parts = np.broadcast_to(np.asarray(parts), (n,))
+    if np.any(parts < 1) or np.any(parts != np.floor(parts)):
+        raise ValueError("parts must be whole numbers of at least 1")
     K = int(np.ceil(horizon / step - 1e-9))
     h = horizon / K
     cuts = [np.linspace(a, b, int(p) + 1) for a, b, p in
-            zip(initial.lo, initial.hi, np.broadcast_to(parts, (n,)))]  # fmt: skip
+            zip(initial.lo, initial.hi, parts)]  # fmt: skip
     cells = list(itertools.product(*[range(len(c) - 1) for c in cuts]))
     out_lo, out_hi = np.full((K, len(cells), n), np.nan), np.full((K, len(cells), n), np.nan)
     sets = [[None] * len(cells) for _ in range(K)]
@@ -202,7 +214,12 @@ def inclusion_tube(
             P, I1, W = _phi(M, h)
             z = c + P @ (z - c) + I1 @ (0.5 * (e_lo + e_hi))
             w = W @ (0.5 * (e_hi - e_lo)) + _WIDEN * (1 + np.abs(z))
-            Z = Zonotope(z, np.hstack([P @ G, np.diag(w)])).reduce(order)
+            G = np.hstack([P @ G, np.diag(w)])
+            rad, side = np.abs(G).sum(axis=1), t_hi - t_lo
+            if np.all(np.isfinite(z)) and np.all(rad <= 10 * side + 1e-9 * (1 + np.abs(c))):
+                Z = Zonotope(z, G).reduce(order)
+            else:  # a steep field on a small box: the box of the whole step is better
+                Z = Zonotope(0.5 * (t_lo + t_hi), np.diag(0.5 * side + pad))
             z, G = Z.center, Z.generators
             rad = np.abs(G).sum(axis=1)
             lo, hi = np.maximum(z - rad, t_lo), np.minimum(z + rad, t_hi)

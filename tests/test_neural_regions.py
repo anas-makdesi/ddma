@@ -1,5 +1,6 @@
 """Pieces of ReLU networks with an error per piece, and tubes of what they bound (R-0112)."""
 
+import itertools
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from ddma.methods.neural_network import LinearBounds, NeuralNetwork, fit_network
 from ddma.methods.neural_regions import (  # noqa: E402
     LinearRegion,
     PiecewiseAffineAbstraction,
+    _max_on_cut_box,
     certify_region_errors,
     linear_regions,
     mesh_regions,
@@ -217,10 +219,48 @@ def test_pieces_over_states_and_inputs():
 def test_a_gap_between_the_regions_is_noticed():
     regions = linear_regions(_abs_net(), [-1], [2])
     r = min(regions, key=lambda r: r.A[0, 0])
-    A = PiecewiseAffineAbstraction([r], certify_region_errors(square, [r]), [-1], [2])
+    E = certify_region_errors(square, [r])
+    with pytest.raises(ValueError, match="do not cover"):
+        PiecewiseAffineAbstraction([r], E, [-1], [2])
+    A = PiecewiseAffineAbstraction([r], E, [-1], [2], check_cover=False)
     assert A.volume_gap() == pytest.approx(2 / 3)
     with pytest.raises(ValueError, match="do not cover"):
         A.linear_bounds([[1.0]], [[1.5]])
+
+
+def test_errors_of_other_regions_are_refused():
+    regions = linear_regions(_abs_net(), [-1], [2])
+    E = certify_region_errors(square, regions)
+    with pytest.raises(ValueError, match="other regions"):
+        PiecewiseAffineAbstraction(regions[::-1], E, [-1], [2])
+    PiecewiseAffineAbstraction(linear_regions(_abs_net(), [-1], [2]), E, [-1], [2])
+
+
+def test_nearly_parallel_neurons():
+    """Cuts that would leave pieces 1e-8 wide are skipped; pieces 1e-6 wide still work."""
+    for seed, size in itertools.product(range(4), (1e-8, 1e-5)):
+        rng = np.random.default_rng(seed)
+        W, b = rng.normal(size=(3, 2)), 0.3 * rng.normal(size=3)
+        near = size * rng.normal(size=(3, 2))
+        net = NeuralNetwork(
+            [np.vstack([W, W + near]), rng.normal(size=(2, 6))],
+            [np.r_[b, b + size * rng.normal(size=3)], np.zeros(2)],
+        )
+        regions = linear_regions(net, *X2)
+        assert certify_region_errors(jet, regions).holds
+
+
+def test_an_empty_cut_box_needs_a_proof():
+    g = np.array([1.0, 2.0])
+    H = np.array([[1.0, 1.0]])
+    assert _max_on_cut_box(g, H, np.array([-2.5])) == (-np.inf, None)
+    bound, y = _max_on_cut_box(g, H, np.array([0.0]))
+    assert bound == pytest.approx(1.0) and y == pytest.approx([-1.0, 1.0])
+    # feasible, but by less than the solver's tolerance: never minus infinity
+    for s in np.logspace(-12, -6, 13):
+        G = s * np.array([[1.0, 0.3], [-1.0, -0.3]])
+        y0 = np.array([0.4, -0.2])
+        assert _max_on_cut_box(g, G, G @ y0 + 1e-15)[0] >= g @ y0 - 1e-6
 
 
 def test_neighbors():
@@ -240,6 +280,11 @@ def test_spaceex_file_round_trip(net, tmp_path):
         np.testing.assert_array_equal(r.A, q.A)
         np.testing.assert_array_equal(r.b, q.b)
         np.testing.assert_array_equal(r.polytope.contains(x), q.polytope.contains(x))
+    part, _, _ = read_spaceex(tmp_path / "a.xml", [0.4, -0.7], [0.6, -0.5])
+    assert 1 <= len(part) < len(regions)
+    B = PiecewiseAffineAbstraction(A.regions, A.errors, *X2, w_lo=-0.5)
+    write_spaceex(B, tmp_path / "b.xml")
+    np.testing.assert_allclose(read_spaceex(tmp_path / "b.xml", *X2)[1], A.epsilon + 0.5)
     pairs = A.neighbors()
     assert sorted(switches) == sorted([*pairs, *((j, i) for i, j in pairs)])
 
@@ -336,6 +381,33 @@ def test_too_fast_growth_is_reported():
         inclusion_tube(
             TaylorBounds(lambda x: x**2), Box([1], [2]), Box([-1e9], [1e9]), 5.0, step=0.5, tries=5
         )
+
+
+def test_wrong_arguments_and_bounds_that_fail():
+    X, X0 = Box([-1, -1], [1, 1]), Box([0.45, -0.6], [0.5, -0.55])
+    for parts in (0, 0.5, 1.5):
+        with pytest.raises(ValueError, match="whole numbers"):
+            inclusion_tube(TaylorBounds(jet), X0, X, 0.1, step=0.02, parts=parts)
+    tube = inclusion_tube(TaylorBounds(jet), X0, X, 0.1, step=0.02)
+    with pytest.raises(ValueError, match="2 coordinates"):
+        tube.misses(Box([0.6], [0.9]))
+
+    def f(x):
+        return -1 / x
+
+    run = (TaylorBounds(f), Box([0.3], [0.4]), Box([-1], [9]), 0.04)
+    with pytest.raises(TubeFailure, match="no bounds"):
+        inclusion_tube(*run, step=0.04)
+    assert inclusion_tube(*run, step=0.002).inside
+
+
+@pytest.mark.parametrize("step", [0.02, 0.5])
+def test_steep_field_keeps_small_sets(step):
+    """x' = -sqrt(x) from 0: slopes near 0 are huge, the sets must stay small."""
+    f = TaylorBounds(lambda x: -np.sqrt(x))
+    tube = inclusion_tube(f, Box([0], [0]), Box([0], [1]), 1.0, step=step)
+    assert tube.hull()[1].max() < 1e-6
+    assert max(S.radius()[0] for row in tube.sets for S in row) < 1e-3
 
 
 def test_tube_from_the_network_bounds(net):

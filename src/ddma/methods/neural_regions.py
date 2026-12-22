@@ -108,8 +108,8 @@ def linear_regions(
     Neurons are taken in order. In a region found so far a neuron is an affine function of x
     (the pre-image of eq. (20)), so it cuts the region along a hyperplane, or keeps one sign on
     it. A cut counts when the largest balls of both sides have a radius above ``min_radius``
-    (default 1e-9 times the largest half-width of the box); otherwise the region stays whole, so
-    the regions always cover the box. Raises ``ValueError`` above ``max_regions``.
+    (default 1e-6 times the largest half-width of the box, above the tolerance of the linear
+    programs); otherwise the region stays whole, so the regions always cover the box. Raises ``ValueError`` above ``max_regions``.
     """
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     n = network.n_in
@@ -117,7 +117,7 @@ def linear_regions(
     if np.any(lo >= hi):
         raise ValueError("the domain needs lo < hi on every axis")
     if min_radius is None:
-        min_radius = 1e-9 * float(np.max(hi - lo)) / 2
+        min_radius = 1e-6 * float(np.max(hi - lo)) / 2
     eye = np.eye(n)
     H0, k0 = np.vstack([eye, -eye]), np.concatenate([hi, -lo])
     c0, r0 = _ball(H0, k0)
@@ -199,17 +199,57 @@ def mesh_regions(f: Callable, lo, hi, cells) -> list[LinearRegion]:
 
 def _max_on_cut_box(g, H, room):
     """An upper bound of ``g @ y`` over y in :math:`[-1, 1]^n` with ``H y <= room``, and a point
-    (None when there is none). The bound is ``room @ v + |g - H' v|_1`` for the solver's
-    multipliers :math:`v \\ge 0`: by weak duality it holds however inexact they are."""
+    (None when there is none); minus infinity when there is provably no such y.
+
+    The bound is ``room @ v + |g - H' v|_1`` for the solver's multipliers :math:`v \\ge 0`: by weak
+    duality it holds however inexact they are. Likewise "no such y" is only believed with
+    :math:`v \\ge 0` such that ``room @ v + |H' v|_1 < 0``, which no y can satisfy (the solver
+    alone may err on tiny boxes)."""
     from scipy.optimize import linprog
 
     res = linprog(-g, A_ub=H, b_ub=room, bounds=(-1, 1), method="highs")
-    if res.status == 2:
-        return -np.inf, None
-    if res.status != 0:  # no answer: the bound without the faces
-        return float(np.abs(g).sum()), None
+    if res.status != 0:
+        # the smallest s with H y <= room + s, whose multipliers prove that there is no y
+        n = len(g)
+        res = linprog(
+            np.r_[np.zeros(n), 1.0], A_ub=np.hstack([H, -np.ones((len(H), 1))]), b_ub=room,
+            bounds=[(-1, 1)] * n + [(None, None)], method="highs",
+        )  # fmt: skip
+        if res.status == 0:
+            v = np.maximum(-res.ineqlin.marginals, 0.0)
+            size = np.abs(room) @ v + np.abs(H).sum(axis=1) @ v
+            if room @ v + np.abs(v @ H).sum() < -1e-14 * size:
+                return -np.inf, None
+        return float(np.abs(g).sum()), None  # the bound without the faces
     v = np.maximum(-res.ineqlin.marginals, 0.0)
     return float(room @ v + np.abs(g - v @ H).sum()), res.x
+
+
+def _hull(P, scale=1e-9):
+    """A box around the bounded polytope P: its box hull by linear programs, widened by a
+    relative ``scale`` for their tolerance, but not beyond faces of P parallel to the axes."""
+    n = P.dim
+    lo, hi = np.empty(n), np.empty(n)
+    for j in range(n):
+        for sign, out in ((1.0, lo), (-1.0, hi)):
+            c = np.zeros(n)
+            c[j] = sign
+            status, x, _ = _lp(c, P.H, P.k)
+            if status != 0:
+                raise ValueError("a region is empty or unbounded")
+            out[j] = x[j]
+    lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+    pad = scale * (1e-3 + np.maximum(np.abs(lo), np.abs(hi)))
+    a, b = lo - pad, hi + pad
+    for h, k in zip(P.H, P.k):
+        axis = np.flatnonzero(h)
+        if axis.size == 1:
+            j = axis[0]
+            if h[j] > 0:
+                b[j] = min(b[j], k / h[j])
+            else:
+                a[j] = max(a[j], k / h[j])
+    return a, np.maximum(a, b)
 
 
 def _stack_rows(regions):
@@ -230,7 +270,8 @@ class RegionErrors:
 
     ``epsilon`` (R, m): the bound per region and output; ``proven`` (R, m): where it is proven;
     ``counterexamples`` (c, n), ``regions`` (c,), ``outputs`` (c,), ``errors`` (c,): points of a
-    region with a larger error (given bounds only); ``n_boxes``: boxes examined."""
+    region with a larger error (given bounds only); ``n_boxes``: boxes examined;
+    ``pieces``: the regions the errors belong to."""
 
     epsilon: np.ndarray
     proven: np.ndarray
@@ -239,6 +280,7 @@ class RegionErrors:
     outputs: np.ndarray
     errors: np.ndarray
     n_boxes: int
+    pieces: tuple = ()
     bounds_source: Citation | None = None
     bounds_statement: str = ""
 
@@ -313,9 +355,7 @@ def certify_region_errors(
             raise ValueError(f"f must return finite rows of {m} values on the regions")
         return np.abs(v - np.einsum("kij,kj->ki", A[i], x) - b[i])
 
-    hulls = [r.polytope.box_hull() for r in regions]
-    L0 = np.stack([h.lo for h in hulls])
-    U0 = np.stack([h.hi for h in hulls])
+    L0, U0 = (np.stack(v) for v in zip(*(_hull(r.polytope) for r in regions)))
     # faces whose hull is flat (rounding of thin regions) get a little width
     flat = ~(U0 > L0)
     U0 = np.where(flat, L0 + 1e-12 * (1 + np.abs(L0)), U0)
@@ -423,8 +463,16 @@ def certify_region_errors(
         else (np.zeros((0, n)), np.zeros(0, int), np.zeros(0, int), np.zeros(0))
     )
     return RegionErrors(
-        eps, ~left, z, ci, cj, ce, n_boxes,
+        eps, ~left, z, ci, cj, ce, n_boxes, tuple(regions),
         getattr(user, "source", None), getattr(user, "statement", ""),
+    )  # fmt: skip
+
+
+def _same_piece(a, b):
+    return all(
+        np.array_equal(x, y)
+        for x, y in ((a.A, b.A), (a.b, b.b), (a.polytope.H, b.polytope.H),
+                     (a.polytope.k, b.polytope.k))
     )  # fmt: skip
 
 
@@ -436,8 +484,8 @@ class PiecewiseAffineAbstraction:
 
     Every run of :math:`\\dot x \\in f(z) + W` that stays in the domain is a run of this system
     with W added to the disturbance ([abate2022neural], Thm. 1; R-0112), when the regions cover
-    the domain, as those of :func:`linear_regions` and :func:`mesh_regions` do. For other
-    regions check :meth:`volume_gap`; a box that meets no region is refused.
+    the domain, as those of :func:`linear_regions` and :func:`mesh_regions` do. Other
+    regions are checked by volume (``check_cover``) and must not overlap.
 
     Parameters
     ----------
@@ -446,19 +494,23 @@ class PiecewiseAffineAbstraction:
     lo, hi : the domain of z, a box.
     continuous : the pieces describe a vector field (True) or an update map (False).
     w_lo, w_hi : the additive disturbance box W of the original system.
+    check_cover : refuse regions whose :meth:`volume_gap` exceeds 1e-6 in size.
     """
 
     name = "ddma.neural_regions"
     sources = (REGIONS, REGION_ERRORS)
 
     def __init__(
-        self, regions, errors: RegionErrors, lo, hi, *, continuous: bool = True, w_lo=0.0, w_hi=0.0
-    ):
+        self, regions, errors: RegionErrors, lo, hi, *, continuous: bool = True, w_lo=0.0,
+        w_hi=0.0, check_cover: bool = True,
+    ):  # fmt: skip
         self.regions = list(regions)
         if not errors.holds:
             raise ValueError(f"the error bounds are not proven: {errors!r}")
-        if len(errors.epsilon) != len(self.regions):
-            raise ValueError("give the errors of these regions")
+        if len(errors.pieces) != len(self.regions) or not all(
+            a is b or _same_piece(a, b) for a, b in zip(errors.pieces, self.regions)
+        ):
+            raise ValueError("the errors were proven for other regions")
         self.errors = errors
         self.domain = Box(lo, hi)
         self.continuous = bool(continuous)
@@ -471,6 +523,11 @@ class PiecewiseAffineAbstraction:
         self.w_hi = np.broadcast_to(np.asarray(w_hi, float), (self.n_x,)).copy()
         if np.any(self.w_lo > self.w_hi):
             raise ValueError("w_lo must be <= w_hi")
+        if check_cover and abs(self.volume_gap()) > 1e-6:
+            raise ValueError(
+                f"the volumes of the regions and of the domain differ by {self.volume_gap():.3g} "
+                "of the domain: the regions do not cover it, or overlap"
+            )
 
     @classmethod
     def from_network(
@@ -480,7 +537,10 @@ class PiecewiseAffineAbstraction:
         :func:`certify_region_errors` (``options`` go there)."""
         regions = linear_regions(network, lo, hi)
         errors = certify_region_errors(f, regions, **options)
-        return cls(regions, errors, lo, hi, continuous=continuous, w_lo=w_lo, w_hi=w_hi)
+        return cls(
+            regions, errors, lo, hi, continuous=continuous, w_lo=w_lo, w_hi=w_hi,
+            check_cover=False,  # they cover by construction
+        )  # fmt: skip
 
     @property
     def epsilon(self) -> np.ndarray:
@@ -515,7 +575,7 @@ class PiecewiseAffineAbstraction:
 
     def volume_gap(self) -> float:
         """One minus the total volume of the regions over that of the domain: 0 up to rounding
-        when closed regions with disjoint interiors cover it."""
+        when closed regions with disjoint interiors cover it. Overlaps can hide gaps."""
         X = self.domain
         return 1.0 - sum(r.polytope.volume() for r in self.regions) / float(np.prod(X.hi - X.lo))
 
@@ -699,7 +759,8 @@ def _affine_of(text, n):
 
 def read_spaceex(path, lo, hi):
     """``(regions, epsilon, switches)`` of a file by :func:`write_spaceex` or by the authors'
-    code: the affine pieces cut to the box ``[lo, hi]``, the error bounds (R, n), and the
+    code: the affine pieces that meet the box ``[lo, hi]``, cut to it, the error bounds (R, n; the
+    larger side when the file bounds a disturbance unevenly), and the
     pairs (source, target) of their switches as positions in ``regions``. Locations named
     ``Init`` and ``End`` (the authors' start and end of time) are left out."""
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
@@ -717,9 +778,9 @@ def read_spaceex(path, lo, hi):
         H, k = [np.eye(n), -np.eye(n)], [hi, -lo]
         for part in loc.find(f"{{{_XMLNS}}}invariant").text.split("&"):
             part = part.strip()
-            hit = re.fullmatch(r"u(\d+)\s*<=\s*(\S+)", part)
+            hit = re.fullmatch(r"u(\d+)\s*[<>]=\s*(\S+)", part)
             if hit:
-                e[int(hit[1])] = float(hit[2])
+                e[int(hit[1])] = max(e[int(hit[1])], abs(float(hit[2])))
             elif "x" in part and part.endswith(">= 0"):
                 a, c = _affine_of(part[: -len(">= 0")], n)
                 size = float(np.linalg.norm(a))
@@ -727,6 +788,8 @@ def read_spaceex(path, lo, hi):
                     H.append(-a[None] / size)
                     k.append(np.array([c / size]))
         P = Polytope(np.vstack(H), np.concatenate(k))
+        if P.is_empty():
+            continue
         where[loc.get("id")] = len(regions)
         regions.append(LinearRegion(P, A, b, (), *P.chebyshev_ball()))
         eps.append(e)

@@ -42,7 +42,7 @@ from arxiv2025_mathiesen import load as load_2025  # noqa: E402
 
 from ddma.core import Box  # noqa: E402
 from ddma.core.polytope import Polytope  # noqa: E402
-from ddma.methods.inclusion_tube import inclusion_tube  # noqa: E402
+from ddma.methods.inclusion_tube import TubeFailure, inclusion_tube  # noqa: E402
 from ddma.methods.neural_abstraction import TaylorBounds, certify_error  # noqa: E402
 from ddma.methods.neural_network import NeuralNetwork, fit_network  # noqa: E402
 from ddma.methods.neural_regions import (  # noqa: E402
@@ -193,7 +193,10 @@ def safe(name, bounds):
     """``(proven, step, parts)``: the first setting that proves safety, else the last one."""
     _, X, X0, bad, T, *_ = TABLE_1[name]
     for step, parts in STEPS:
-        tube = inclusion_tube(bounds, Box(*X0), Box(*X), T, step=step, parts=parts)
+        try:
+            tube = inclusion_tube(bounds, Box(*X0), Box(*X), T, step=step, parts=parts)
+        except TubeFailure:
+            continue
         if tube.misses(Box(*bad)):
             return True, step, parts
     return False, step, parts
@@ -301,11 +304,14 @@ def published_models(models):
     f, X = TABLE_1["Steam Governor"][:2]
     regions, eps = models["Steam Governor"]
     z = np.random.default_rng(0).uniform(*X, (200_000, 3))
-    F = f(z)
     inside = np.array([r.polytope.contains(z) for r in regions])
     print(f"share of X in no piece: {100 * np.mean(~inside.any(axis=0)):.1f} % (200000 samples)")
+    rng = np.random.default_rng(1)
     for i, r in enumerate(regions):
-        e = np.abs(r(z[inside[i]]) - F[inside[i]])
+        hull = r.polytope.box_hull()
+        y = rng.uniform(hull.lo, hull.hi, (400_000, 3))
+        y = y[r.polytope.contains(y)]
+        e = np.abs(r(y) - f(y))
         wrong = np.any(e > eps[i], axis=1)
         if wrong.any():
             print(

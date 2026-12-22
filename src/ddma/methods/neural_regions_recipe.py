@@ -74,7 +74,14 @@ def _pieces(f, lo, hi, k, ctx, hidden):
     )
     # refused (an error of the run) when the budget did not suffice
     A = PiecewiseAffineAbstraction(
-        regions, errors, lo, hi, continuous=False, w_lo=k.w_lo, w_hi=k.w_hi
+        regions,
+        errors,
+        lo,
+        hi,
+        continuous=False,
+        w_lo=k.w_lo,
+        w_hi=k.w_hi,
+        check_cover=False,
     )
     return net, A, metrics, notes
 
