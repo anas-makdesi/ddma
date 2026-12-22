@@ -124,6 +124,20 @@ xs, memory, us = b.controller.closed_loop([0.0], np.random.default_rng(0), steps
 - With Gaussian noise that is added to the state and not cut off, every bounded set is left in the
   end. "Safe for ever" then has probability 0 on the system too.
 
+## Probabilistic formulas
+
+A formula such as "with probability at least 0.9 reach a destination, and until then avoid states from
+which an obstacle is hit in the next step with probability 0.05 or more" sorts the cells into yes, no
+and undecided. {func}`~ddma.synthesis.pctl.formula_bounds` does this for every controller,
+{func}`~ddma.synthesis.pctl.synthesize_formula` looks for one, and
+{func}`~ddma.methods.formula_refinement.refine_for_formula` splits cells until the answers are close:
+
+```python
+r = refine_for_formula(system, cells, inputs, "P>=0.9 [(!obs & P<0.05 [X obs]) U des]", sets)
+```
+
+A complete example is on the page {doc}`/methods/lahijanian2015formal`.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded

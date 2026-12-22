@@ -1,0 +1,52 @@
+Zamani et al. 2014: random systems and grids without noise
+
+DC motor (Sec. VI-B): the paper's formulas
+------------------------------------------
+decay rate of the printed matrix        39.998   printed 40
+precision without noise, (V.7)           0.080   printed 0.08
+maximum norm: sqrt(h) of Cor. 3.11, spacing for precision 1 by (V.4)   0.1276, -0.0021   printed 0.01
+2-norm      : sqrt(h) of Cor. 3.11, spacing for precision 1 by (V.4)   0.1195, 0.0060   printed 0.01
+Prop. 5.7 without input, level 1         0.787   printed 0.79
+Prop. 5.9 with the printed alpha         0.687   printed 0.70 (not valid, see below)
+
+DC motor: ddma's bounds
+-----------------------
+grid points and inputs                1002001 x 11   printed 1002001 x 11
+sqrt(h), exact                          0.0894
+precision at the printed spacing        0.4974   printed 1
+largest spacing for precision 1         0.1264   printed 0.01
+the plan enters the goal after            <t>
+average gap along <t> of the plan       0.3820
+all instants of <t> within 1             0.537   printed 0.70
+1000 runs: average gap                  0.1170
+1000 runs: all instants within 1         1.000
+average distance to the goal after it is entered, to the limits (Fig. 4)   0.049, 0.004
+
+Pendulum (Sec. VI-A): the paper's formulas
+------------------------------------------
+decay rate of the printed matrix       -15.285   printed 0.7691 (it grows)
+sqrt(h) that gives the printed 0.0778   0.0353
+sqrt(h) of Lemma 3.10                   0.5498   (not the value used)
+sqrt(h) of Lemma 3.8, input |u|, |u|^2  0.0719, 0.0853   (nor these)
+spacing for precision 0.085, (V.8)      0.0033   printed 0.0033
+Prop. 5.9, <t>, level 0.5               0.922   printed 0.92 (with the right alpha 0.848)
+Prop. 5.9, <t>, level 0.31              0.679   printed 0.70 (with the right alpha 0.457)
+
+Pendulum: ddma's bounds
+-----------------------
+decay rate of another matrix, up to 1.2 rad  1.34
+grid points and inputs                368449 x 7   printed 370881 x 7
+sqrt(h)                                 0.0594
+precision at the printed spacing        0.0765   printed 0.085
+largest spacing for precision 0.085     0.0066   printed 0.0033
+spacing 0.006: grid points, precision 110889, 0.0834
+inputs of the plan                    1.5 -1.5 1.5 1.5 1.5 1.5
+planned angles                        0.000 0.534 -0.534 0.534 0.534 0.534
+all instants of <t> within 0.31         0.531   printed 0.70
+all instants of <t> within 0.5          0.896   printed 0.92
+one instant within 0.28                 0.921   printed 0.70
+one instant within 0.6                  0.983   printed 0.86
+1000 runs: average gap                  0.0271
+1000 runs: all instants within 0.31      1.000
+average distance to W1 at the end (Fig. 2) 0.0000
+largest angle in the runs at the instants  0.567 rad

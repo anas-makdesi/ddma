@@ -533,6 +533,27 @@ Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
 .. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
 .. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
 
+Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
+------------------------------------------------------------------------------------
+
+Stochastic bisimulation functions for linear systems with Brownian noise and jumps, and for linear
+hybrid automata with random transitions (Julius and Pappas 2009, roadmap M4.10); see
+:doc:`../methods/julius2009approximations`.
+
+.. automodule:: ddma.methods.stochastic_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.stochastic_bisimulation.stochastic_bisimulation
+.. autoclass:: ddma.methods.stochastic_bisimulation.StochasticBisimulation
+   :members: M, value, probability, level, risk_bound, as_abstraction
+.. autofunction:: ddma.methods.stochastic_bisimulation.keep_states
+.. autofunction:: ddma.methods.stochastic_bisimulation.without_noise
+.. autofunction:: ddma.methods.stochastic_bisimulation.without_jumps
+.. autoclass:: ddma.methods.stochastic_bisimulation.LinearHybridAutomaton
+   :members: to_system, state, block, location_of
+.. autoclass:: ddma.methods.stochastic_bisimulation.Location
+.. autoclass:: ddma.methods.stochastic_bisimulation.Transition
+
 Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
 ------------------------------------------------------------------------------
 
@@ -1401,6 +1422,41 @@ Cells split where a temporal goal is undecided (:doc:`../methods/dutreix2021spec
 .. autoclass:: ddma.methods.goal_refinement.Round
 .. autofunction:: ddma.methods.goal_refinement.split_scores
 
+Random differential equations as grids without noise (wave 6; see
+:doc:`../methods/zamani2014symbolic`):
+
+.. automodule:: ddma.methods.moment_symbolic
+   :no-members:
+.. autofunction:: ddma.methods.moment_symbolic.moment_certificate
+.. autoclass:: ddma.methods.moment_symbolic.MomentCertificate
+   :members: norm, alpha_lo, rounding, radius, max_spacing, noise_power
+.. autofunction:: ddma.methods.moment_symbolic.build_moment_model
+.. autoclass:: ddma.methods.moment_symbolic.MomentModel
+   :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
+.. autoclass:: ddma.methods.moment_symbolic.MomentPlan
+   :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
+
+Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
+:doc:`../methods/lahijanian2015formal`):
+
+.. automodule:: ddma.synthesis.pctl
+   :no-members:
+.. autofunction:: ddma.synthesis.pctl.parse_pctl
+.. autoclass:: ddma.synthesis.pctl.PCTLFormula
+   :members: propositions, is_path
+.. autofunction:: ddma.synthesis.pctl.check_formula
+.. autofunction:: ddma.synthesis.pctl.formula_bounds
+.. autoclass:: ddma.synthesis.pctl.FormulaCheck
+   :members: undecided
+.. autofunction:: ddma.synthesis.pctl.synthesize_formula
+.. autoclass:: ddma.synthesis.pctl.FormulaSynthesis
+.. automodule:: ddma.methods.formula_refinement
+   :no-members:
+.. autofunction:: ddma.methods.formula_refinement.refine_for_formula
+.. autoclass:: ddma.methods.formula_refinement.FormulaRefinement
+   :members: volume
+.. autofunction:: ddma.methods.formula_refinement.aligned_masks
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
@@ -1522,6 +1578,13 @@ Random systems in continuous time (wave 6; see :doc:`../guides/random-continuous
 .. autofunction:: ddma.core.check_drift
 .. autoclass:: ddma.core.DriftCheck
    :members: refuted
+.. automodule:: ddma.core.moments
+   :no-members:
+.. autoclass:: ddma.core.MomentDistance
+   :members: distance, matches
+.. autoclass:: ddma.core.MomentBall
+   :members: distance, contains
+.. autofunction:: ddma.core.moment_tail
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 

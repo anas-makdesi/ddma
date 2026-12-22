@@ -9,7 +9,7 @@
 where :math:`B` is a vector of independent standard Brownian motions and :math:`p_j` counts
 the jumps of kind :math:`j`, which arrive at rate :math:`\\lambda_j(x)`: at a jump the state
 moves from :math:`x` to :math:`x + r_j(x)` (Julius and Pappas 2009,
-`julius2009approximations`, Sec. III; without jumps and disturbance the stochastic control
+`julius2009approximations`, Sec. II-A; without jumps and disturbance the stochastic control
 system of Zamani et al. 2014, `zamani2014symbolic`, Sec. II). The disturbance
 :math:`w \\in W` is only known to lie in a set, as everywhere else in ddma. The input and the
 disturbance may react to the past of the run, never to its future noise.
