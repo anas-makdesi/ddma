@@ -75,7 +75,9 @@ class Knowledge:
     - ``polynomial_degree``: a bound on the total degree of the unknown map as a polynomial in
       z = (x, u), on all of its domain (``None``: not known to be a polynomial; an entry with
       a saturation or a clipped state is not one). The disturbance must enter additively, as
-      ``w_lo``, ``w_hi`` say.
+      ``w_lo``, ``w_hi`` say. It is not in the store's keys (see ``__repr__``): when a
+      declared degree changes, raise the version of the recipes that read it
+      (:mod:`ddma.methods.matrix_zonotope_nonlinear_recipe`).
     - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
       (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
       such an axis, and a state outside it stands for the same state shifted by whole

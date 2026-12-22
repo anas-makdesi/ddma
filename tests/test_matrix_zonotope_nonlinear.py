@@ -340,6 +340,61 @@ def test_paper_example(monkeypatch):
         assert np.all(x >= elo[k]) and np.all(x <= ehi[k])
 
 
+def test_mean_value_box_is_never_inverted_by_rounding():
+    """Noise-free data and an output that does not depend on the state: both boxes have width
+    about 0 and centres that differ by rounding, and their cut could come out empty."""
+    basis = MonomialBasis.up_to_degree(2, 1, 2)
+    edges = np.linspace(-1, 1, 21)
+    lo = np.array([[a, b] for a in edges[:-1] for b in edges[:-1]])
+    hi = lo + 0.1
+    for seed in range(10):
+        rng = np.random.default_rng(seed)
+        X, U = rng.uniform(-1, 1, (100, 2)), rng.uniform(-1, 1, (100, 1))
+        Xn = np.stack([U[:, 0], 0.5 * X[:, 0] + X[:, 1] ** 2 - 0.5], axis=1)
+        M = consistent_coefficients(X, None, basis, U, Xn)
+        oracle = PolynomialOracle(M, basis, None, mean_value=True)
+        for u in np.linspace(-1, 1, 5):
+            ylo, yhi = oracle.box_image(lo, hi, np.full((len(lo), 1), u))
+            assert np.all(ylo <= yhi)
+            np.testing.assert_allclose(ylo[:, 0], u, atol=1e-12)
+
+
+def test_noise_free_oracle_works_in_chunks(monkeypatch):
+    """Without noise there are no generators; the chunks then follow the monomials."""
+    from ddma.methods import matrix_zonotope_nonlinear as mod
+
+    basis = MonomialBasis.up_to_degree(1, 1, 2)
+    rng = np.random.default_rng(0)
+    X, U = rng.uniform(-1, 1, (30, 1)), rng.uniform(-1, 1, (30, 1))
+    M = consistent_coefficients(X, None, basis, U, X**2 + U)
+    oracle = PolynomialOracle(M, basis, None, mean_value=True)
+    lo = np.linspace(-1, 0.9, 50)[:, None]
+    whole = oracle.box_image(lo, lo + 0.1, np.zeros((50, 1)))
+    sizes = []
+    boxes = PolynomialOracle._boxes
+    monkeypatch.setattr(mod, "_CHUNK", 10 * len(basis) * 2)
+    monkeypatch.setattr(
+        PolynomialOracle,
+        "_boxes",
+        lambda self, a, b, c: sizes.append(len(a)) or boxes(self, a, b, c),
+    )
+    parts = oracle.box_image(lo, lo + 0.1, np.zeros((50, 1)))
+    assert sizes == [10] * 5
+    np.testing.assert_allclose(parts, whole, atol=1e-14)
+
+
+def test_units_of_the_data_do_not_matter_to_the_rank_check():
+    basis = MonomialBasis.up_to_degree(1, 1, 2)
+    rng = np.random.default_rng(1)
+    X, U = rng.uniform(-1, 1, (50, 1)), rng.uniform(-1e-7, 1e-7, (50, 1))
+    Theta = rng.uniform(-1, 1, (1, len(basis)))
+    w = rng.uniform(-1e-3, 1e-3, (50, 1))
+    Xn = basis.evaluate(np.hstack([X, U])) @ Theta.T + w
+    W = ([-1e-3], [1e-3])
+    for build in (consistent_coefficients, consistent_coefficients_constrained):
+        assert contains_coefficients(build(X, W, basis, U, Xn), Theta)
+
+
 # ---------------------------------------------------------------- comparison harness
 
 

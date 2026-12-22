@@ -26,7 +26,8 @@ on its degree), and the coefficients :math:`\\Theta_{tr}` are unknown. The linea
   + \\mathcal{Z}_w` with interval hulls and interval arithmetic for the monomials;
 - :class:`PolynomialOracle`: the one-step map as a successor oracle
   (:mod:`ddma.core.oracles`), the form in which the comparison harness turns it into a grid
-  abstraction, optionally sharpened by the mean value form (ddma's addition, elementary).
+  abstraction, optionally sharpened by the mean value form of interval analysis
+  (not in the source).
 
 Guarantee (Lemma 2, Thm. 4; theory register R-0092): when :math:`\\Omega` has full row rank,
 :math:`\\Theta_{tr}` lies in each set of coefficients, and every computed set contains the
@@ -450,15 +451,16 @@ _CHUNK = 10_000_000
 
 class PolynomialOracle:
     """The one-step map of Alg. 5 as a successor oracle (:mod:`ddma.core.oracles`): the box
-    image of a cell under an input point :math:`u` is the interval hull of
-    :math:`\\mathcal{M}^p_\\Sigma h(\\text{cell} \\times \\{u\\}) + \\mathcal{Z}_w`
-    (Thm. 4 with N = 1 and :math:`\\mathcal{X}_0` the cell, R-0092 item 5), for all cells at
-    once.
+    image of a cell under an input point :math:`u` is the interval hull of the
+    zonotope that encloses :math:`\\mathcal{M}^p_\\Sigma h(\\text{cell} \\times \\{u\\}) +
+    \\mathcal{Z}_w` by Prop. 2 (Thm. 4 with N = 1 and :math:`\\mathcal{X}_0` the cell, R-0092
+    item 5), for all cells at once.
 
     With ``mean_value=True`` the box is cut with a second one that keeps the link between the
     monomials: for every :math:`\\Theta \\in \\mathcal{M}^p_\\Sigma` and z in the cell with
     centre c, :math:`\\Theta h(z) \\in \\Theta h(c) + \\Theta\\, Dh(\\text{cell})(z - c)` by the
-    mean value theorem (R-0092 item 6; ddma's addition, elementary, not in the source). The
+    mean value theorem (R-0092 item 6; the standard mean value form of interval analysis,
+    applied here by ddma, not in the source). The
     natural form of Alg. 5 bounds :math:`x - x^2` as if :math:`x` and :math:`x^2` moved
     independently, whatever the cell size; the mean value form does not."""
 
@@ -483,8 +485,12 @@ class PolynomialOracle:
         u = np.asarray(u, float).reshape(lo.shape[0], -1)
         K = lo.shape[0]
         ylo, yhi = np.empty((K, self.n)), np.empty((K, self.n))
-        size = max(1, self.models.n_generators * self.n * (self.n if self.mean_value else 1))
-        step = max(1, _CHUNK // size)
+        cols = self.n if self.mean_value else 1
+        # numbers per cell: the products with the generators, or the monomials' derivatives
+        size = max(
+            self.models.n_generators * self.n * cols, len(self.basis) * (self.n + u.shape[1])
+        )
+        step = max(1, _CHUNK // max(1, size))
         for a in range(0, K, step):
             b = slice(a, a + step)
             ylo[b], yhi[b] = self._boxes(lo[b], hi[b], u[b])
@@ -519,7 +525,10 @@ class PolynomialOracle:
             slope = np.abs(C @ Dc) + self._spread(Dc) + spread @ Dr
             mid = h0 @ C.T
             rad = self._spread(h0[:, :, None])[:, :, 0] + np.einsum("kis,ks->ki", slope, r)
-            ylo, yhi = np.maximum(ylo, mid - rad), np.minimum(yhi, mid + rad)
+            mlo, mhi = np.maximum(ylo, mid - rad), np.minimum(yhi, mid + rad)
+            # both boxes hold the image, so an empty cut is rounding (boxes of width about 0)
+            ok = mlo <= mhi
+            ylo, yhi = np.where(ok, mlo, ylo), np.where(ok, mhi, yhi)
         return ylo, yhi
 
     def assumption(self) -> Assumption:
@@ -528,8 +537,8 @@ class PolynomialOracle:
         g = polynomial_guarantee(self.models, 1, self.W, self.basis, "1")
         return Assumption(
             name="successor_boxes",
-            statement="every successor of a cell lies in the interval hull of M_Sigma^p h(cell, "
-            "u) + Z_w (R-0092)"
+            statement="every successor of a cell lies in the interval hull of the Prop. 2 "
+            "enclosure of M_Sigma^p h(cell, u) + Z_w (R-0092)"
             + (" and in its mean value form" if self.mean_value else "")
             + ", given: "
             + "; ".join(a.statement for a in g.assumptions),

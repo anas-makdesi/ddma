@@ -165,13 +165,15 @@ row rank:
    (Remark 8).
 2. $\mathcal{R}_{k+1} = \mathcal{M}^p_\Sigma\, h(\mathrm{int}(\mathcal{R}_k),
    \mathrm{int}(\mathcal{U}_k)) + \mathcal{Z}_w$: interval hulls, then the range of each
-   monomial, then the product of Prop. 2. Every $\mathcal{R}_k$ contains the exact reachable
+   monomial, then the product of Prop. 2 (our reading; Alg. 5 does not say how the product is
+   computed). Every $\mathcal{R}_k$ contains the exact reachable
    set (Thm. 4).
 
 The assumption that $h$ misses no monomial is not checked, but the constrained set is empty,
 and ddma refuses the data, when no coefficients explain them within the noise bound.
 
-**ddma's addition (elementary, not in the source).** The box of monomial ranges treats $x$ and
+**Mean value form (standard in interval analysis, applied here by ddma, not in the source).**
+The box of monomial ranges treats $x$ and
 $x^2$ as independent. For grid cells the oracle can also use the mean value form, which keeps
 the link and is quadratically tight in the cell size where the slopes cancel (R-0092 item 6).
 

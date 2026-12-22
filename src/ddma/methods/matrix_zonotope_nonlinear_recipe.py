@@ -7,7 +7,7 @@
   :func:`ddma.core.oracles.build_oracle_abstraction` and the maximal safety controller, on
   the grid and input points of the other box-image methods;
 - ``ddma.matrix_zonotope.polynomial.mean_value.safety``: the same with every box cut by its
-  mean value form (R-0092 item 6; ddma's addition, elementary).
+  mean value form (R-0092 item 6; standard in interval analysis, not in the source).
 
 Both use the entry's transitions, its noise bound and a bound on the degree of the polynomial
 (``Knowledge.polynomial_degree``), and no Jacobian bounds. The bounded-derivative methods
@@ -136,7 +136,7 @@ def _register(mean_value: bool):
             "noise": "Z_w = the entry's noise box in state units",
         },
         description="Alanwar et al. 2023, Alg. 5 with N = 1 as a successor oracle: interval "
-        "hull of M_Sigma^p h(cell, u) + Z_w per cell and input point"
+        "hull of the Prop. 2 enclosure of M_Sigma^p h(cell, u) + Z_w per cell and input point"
         + (", cut by its mean value form (ddma)" if mean_value else "")
         + ", grid abstraction, maximal safety controller",
         complexity=_COMPLEXITY,
