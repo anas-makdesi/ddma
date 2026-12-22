@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from typing import Any, Protocol, runtime_checkable
 
@@ -1274,7 +1274,8 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
             f"{k.key} asks its move condition of every related pair; a relation that holds for "
             "most states is of another kind (e.g. pac_alternating_simulation)"
         )
-    if isinstance(relation.output_match, (Equal, OutputInclusion)) and not relation.precision.exact:
+    exact = Precision(relation.precision.epsilon).exact  # delta is about the moves
+    if isinstance(relation.output_match, (Equal, OutputInclusion)) and not exact:
         raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
     _check_precision(concrete, abstract, relation)
     if isinstance(relation.output_match, OutputInclusion):
@@ -1701,6 +1702,34 @@ def _compose_simulation(inner, outer):
     )
 
 
+def _compose_stochastic(inner, outer):
+    """Haesaert et al. 2017, Thm. 5: relations with precisions :math:`(\\varepsilon_i,
+    \\delta_i)` and one output distance compose with :math:`(\\varepsilon_1 + \\varepsilon_2,
+    \\delta_1 + \\delta_2)` and the composed interface (R-0096, item 7). Returns None when a side
+    condition fails."""
+    r1, r2 = inner.relation, outer.relation
+    if r1 is None or r2 is None or r1.left != "abstract" or r2.left != "abstract":
+        return None
+    if r1.kind != r2.kind or not _same_outputs(inner, outer):
+        return None
+    if r1.precision.per_step or r2.precision.per_step:
+        return None
+    exact = [replace(r, precision=Precision(r.precision.epsilon)) for r in (r1, r2)]
+    mp = _composed_precision(*exact)
+    interface = compose_interfaces(r1.interface, r2.interface)
+    if mp is None or interface is None:
+        return None
+    delta = min(1.0, r1.precision.delta + r2.precision.delta)
+    return Relation(
+        kind=r1.kind,
+        left="abstract",
+        output_match=mp[0],
+        precision=Precision(mp[1].epsilon, delta),
+        witness=compose_witnesses(r1.witness, r2.witness),
+        interface=interface,
+    )
+
+
 def _compose_frr_interfaces(inner, outer):
     """``(ok, interface)`` for two feedback refinement relations. No interface means the
     abstract inputs are inputs of the concrete system itself (Reissig et al. 2017, Def. V.2,
@@ -1744,27 +1773,6 @@ def _compose_feedback_refinement(inner, outer):
     )
 
 
-_CHECKS = {
-    "simulation": _check_simulation_like,
-    "alternating_simulation": _check_simulation_like,
-    "feedback_refinement": _check_feedback_refinement,
-    "upper_alternating_simulation": _check_upper_alternating,
-    "upper_simulation": _not_implemented("upper_simulation", "ordered outputs; roadmap M5"),
-    "stochastic_simulation": _not_implemented(
-        "stochastic_simulation", "lifting and measurable interface; roadmap M4"
-    ),
-    "behaviour_inclusion": _check_behaviour_inclusion,
-    "pac_alternating_simulation": _check_pac_alternating,
-    "simulation_function": _check_simulation_function,
-}
-_COMPOSE = {
-    "alternating_simulation": _compose_alternating,
-    "simulation": _compose_simulation,
-    "feedback_refinement": _compose_feedback_refinement,
-    "behaviour_inclusion": _compose_behaviour_inclusion,
-}
-
-
 def _lazy(module: str, name: str) -> Callable:
     """A callable that imports ``module`` and calls its ``name`` on first use: the refinement
     and falsifier modules import this one, so the built-in hooks are bound lazily."""
@@ -1778,6 +1786,27 @@ def _lazy(module: str, name: str) -> Callable:
     return hook
 
 
+_CHECKS = {
+    "simulation": _check_simulation_like,
+    "alternating_simulation": _check_simulation_like,
+    "feedback_refinement": _check_feedback_refinement,
+    "upper_alternating_simulation": _check_upper_alternating,
+    "upper_simulation": _not_implemented("upper_simulation", "ordered outputs; roadmap M5"),
+    "stochastic_simulation": _lazy(".probability_errors", "_check_stochastic"),
+    "probabilistic_alternating_simulation": _lazy(".random_abstraction", "_check_probabilistic"),
+    "behaviour_inclusion": _check_behaviour_inclusion,
+    "pac_alternating_simulation": _check_pac_alternating,
+    "simulation_function": _check_simulation_function,
+}
+_COMPOSE = {
+    "alternating_simulation": _compose_alternating,
+    "simulation": _compose_simulation,
+    "feedback_refinement": _compose_feedback_refinement,
+    "behaviour_inclusion": _compose_behaviour_inclusion,
+    "stochastic_simulation": _compose_stochastic,
+}
+
+
 @dataclass(frozen=True)
 class Player:
     """The conditions the sampling falsifier (:func:`ddma.core.check_relation`) plays for one
@@ -1788,7 +1817,9 @@ class Player:
     - ``start(game, states)``: plays the start condition on the drawn concrete states, or
       None when it cannot be refuted from samples;
     - ``requires(abstraction)``: raises when the player cannot play this abstraction (for
-      the built-in players: an exact relation and finite abstract dynamics), or None.
+      the built-in players: an exact relation and finite abstract dynamics), or None;
+    - ``needs_simulator``: False when the player asks the concrete system itself (random
+      systems: the law of the successor, not one successor).
 
     ``game`` is the falsifier's :class:`ddma.core.falsify.Game`: the abstraction, the
     simulator, the options, the random generator, and helpers to find related states and
@@ -1798,9 +1829,14 @@ class Player:
     moves: Callable
     start: Callable | None = None
     requires: Callable | None = None
+    needs_simulator: bool = True
 
 
-_REFINE = {"alternating_simulation": _lazy(".refinement", "_refine_alternating")}
+_REFINE = {
+    "alternating_simulation": _lazy(".refinement", "_refine_alternating"),
+    "probabilistic_alternating_simulation": _lazy(".random_abstraction", "_refine_policy"),
+    "stochastic_simulation": _lazy(".random_abstraction", "_refine_policy"),
+}
 _PLAY = {
     "alternating_simulation": {
         "abstract": Player(
@@ -1814,6 +1850,14 @@ _PLAY = {
             _lazy(".falsify", "_start_simulation_concrete"),
             _lazy(".falsify", "_requires_exact_finite"),
         )
+    },
+    "probabilistic_alternating_simulation": {
+        "abstract": Player(
+            _lazy(".random_abstraction", "_moves_probabilistic"), needs_simulator=False
+        )
+    },
+    "stochastic_simulation": {
+        "abstract": Player(_lazy(".probability_errors", "_moves_stochastic"), needs_simulator=False)
     },
 }
 

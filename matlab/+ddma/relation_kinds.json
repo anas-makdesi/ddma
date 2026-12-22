@@ -173,6 +173,32 @@
       "stochastic": false
     },
     {
+      "key": "probabilistic_alternating_simulation",
+      "symbol": "M_a \\preceq_{alt} M_c",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control"
+        ],
+        "concrete": []
+      },
+      "start": "initial_distributions",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "badings2025probabilistic",
+          "location": "Def. 7, Thm. 2"
+        }
+      ],
+      "transfer_conditions": "bounds on the probability of safety and reach-avoid within N steps, not exact verification: the lower bound holds for the refined controller, the upper bound for controllers whose inputs answer enabled abstract inputs. Badings and Abate state the lower bound for every event with adversaries that see only the step and the state; for events that depend on more of the past it needs adversaries with memory (R-0096, item 3)",
+      "results": [
+        "R-0096"
+      ],
+      "stochastic": false
+    },
+    {
       "key": "stochastic_simulation",
       "symbol": "M_a \\preceq^{\\delta}_{\\varepsilon} M_c",
       "usual_left": "abstract",
@@ -186,15 +212,28 @@
       "start": "initial_distributions",
       "output_condition": true,
       "needs_interface": true,
-      "compose": null,
+      "compose": {
+        "rule": "stochastic_simulation",
+        "sources": [
+          {
+            "key": "haesaert2017verification",
+            "location": "Thm. 5"
+          }
+        ],
+        "results": [
+          "R-0096"
+        ]
+      },
       "sources": [
         {
           "key": "haesaert2017verification",
           "location": "Def. 8, Def. 9, Thm. 3, Thm. 5"
         }
       ],
-      "transfer_conditions": "probabilities of events up to epsilon and 1 - (1 - delta)^(N+1) over horizon N, not exact verification (Haesaert et al. 2017, Thm. 3)",
-      "results": [],
+      "transfer_conditions": "within N steps, for goals on sets shrunk by epsilon, the refined controller succeeds with probability at least the abstract one minus 1 - (1 - delta)^(N+1) (Haesaert et al. 2017, Thm. 3), or minus 1 - (1 - delta)^N when the first states are surely related (R-0096, item 6); the upper bound is for controllers whose inputs answer enabled abstract inputs; not exact verification",
+      "results": [
+        "R-0096"
+      ],
       "stochastic": true
     },
     {
