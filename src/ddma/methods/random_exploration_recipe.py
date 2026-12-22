@@ -39,11 +39,13 @@ def _output_grid(view, opts):
         if len(edges) != view.n_x:
             raise ValueError(f"exploration_edges needs {view.n_x} axes, got {len(edges)}")
         return RectangularPartition(edges)
-    boxes = [target, *_avoid_boxes(view.spec.sets.get("avoid"))]
+    # cells are half-open: the upper face of an avoid box must lie in the box's own cell
+    boxes = [(target.lo, target.hi)]
+    boxes += [(B.lo, np.nextafter(B.hi, np.inf)) for B in _avoid_boxes(view.spec.sets.get("avoid"))]
     edges = []
     for j in range(view.n_x):
         e = np.linspace(X.lo[j], X.hi[j], int(opts.get("exploration_cells", 3)) + 1)
-        cut = [float(v) for B in boxes for v in (B.lo[j], B.hi[j]) if X.lo[j] < v < X.hi[j]]
+        cut = [float(v) for B in boxes for v in (B[0][j], B[1][j]) if X.lo[j] < v < X.hi[j]]
         edges.append(np.unique(np.concatenate([e, cut])))
     return RectangularPartition(edges)
 
@@ -98,7 +100,7 @@ def _exploration_reach(view, ctx):
                                    & (hi <= view.spec.sets["target"].hi), axis=1))  # fmt: skip
     avoid = np.zeros(grid.n_cells, bool)
     for B in _avoid_boxes(view.spec.sets.get("avoid")):
-        avoid |= np.all((lo < B.hi) & (hi > B.lo), axis=1)
+        avoid |= np.all((lo <= B.hi) & ((hi > B.lo) | (hi == X.hi) & (hi >= B.lo)), axis=1)
     shape = tuple(grid.shape)
 
     def output(x):
@@ -126,10 +128,10 @@ def _exploration_reach(view, ctx):
         "n_abstract_inputs": A.n_inputs,
         "n_transitions": A.n_transitions,
     }
-    if not ctrl.won.any():
+    if ctrl.steps == 0:
         raise NotApplicable(
-            f"no start is won within the moves the {N:,} runs can prove (complexity "
-            f"{A.complexity}, bound {A.failure_bound():.3g} for {H} moves)"
+            f"no start outside the target is won within the moves the {N:,} runs "
+            f"can prove (complexity {A.complexity}, bound {A.failure_bound():.3g} for {H} moves)"
         )
     notes = (
         f"{N:,} runs of {H} moves show {A.n_seen} words; {A.complexity} runs show them all; a new "
@@ -140,5 +142,5 @@ def _exploration_reach(view, ctx):
     )
     return Outcome(
         _summary(ctrl.guarantee), ctrl, metrics, "seen words", notes,
-        record=lambda: A.as_abstraction(steps=max(1, ctrl.steps)),
+        record=lambda: A.as_abstraction(steps=ctrl.steps),
     )  # fmt: skip

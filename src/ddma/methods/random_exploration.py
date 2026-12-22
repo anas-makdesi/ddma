@@ -92,8 +92,9 @@ def unseen_run_bound(complexity: int, n_runs: int, beta: float) -> float:
     smallest set of runs that already shows everything seen.
 
     The solution of :math:`\\frac{\\beta}{N} \\sum_{m=s}^{N-1} \\binom{m}{s} \\binom{N}{s}^{-1}
-    (1 - \\epsilon)^{-(N-m)} = 1` ([campi2023compression], Theorem 4; the source quotes the
-    same bound from Garatti and Campi 2021), 1 for :math:`s = N`. It grows with :math:`s`, so an
+    (1 - \\epsilon)^{-(N-m)} = 1` ([campi2023compression], Theorem 4; the source cites
+    the bound without its equation; its printed 7.49e-4 for s = 633 is 7.483e-4 here), 1 for
+    :math:`s = N`. It grows with :math:`s`, so an
     upper bound on the smallest size may be used instead [elementary: every term of the sum
     falls with :math:`s`]. The value is rounded up (relative 1e-9).
     """
@@ -153,8 +154,8 @@ def longer_run_factor(extra: int, horizon: int, memory: int, growth: float) -> f
     T, H, mem, lam = int(extra), int(horizon), int(memory), float(growth)
     if mem < 0 or H <= mem:
         raise ValueError("needs horizon > memory >= 0")
-    if T < 0 or not 0.0 < lam < math.inf:
-        raise ValueError("extra must be at least 0 and growth positive and finite")
+    if T < 0 or not 0.0 <= lam < math.inf:
+        raise ValueError("extra must be at least 0 and growth at least 0 and finite")
     if T == 0:
         return 1.0
     b = H - mem
@@ -810,14 +811,13 @@ class ExplorationReachController:
         A, p = self.abstraction, self.won_probability
         if p is None:
             raise ValueError("needs the probability of the outputs at time 0 (measure)")
-        if p == 0.0:
-            raise ValueError("no start is won")
-        m = max(1, self.steps)
+        if self.steps == 0:
+            raise ValueError("no start outside the target is won with what the runs prove")
+        m = self.steps
         record = A.as_abstraction(steps=m, growth=self.growth)
         g = most_states_guarantee(record, "reach_avoid", m, won=min(1.0, p))
         return replace(
             g,
-            claim=replace(g.claim, probability=self.success),
             sources=g.sources + (REACH_SOURCE,),
             note=g.note + "; every output of the target lies in the target set, and every output "
             "that meets the avoid set is avoided [elementary]",

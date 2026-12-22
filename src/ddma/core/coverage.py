@@ -55,7 +55,8 @@ class MostStates:
     With ``start="all"`` there is one law for the first state over **all** states of the
     system instead of one per cell: the first states from which some input sequence of ``moves``
     moves leaves the abstraction have probability at most :math:`\\zeta` (Coppola, Peruffo and
-    Mazo 2026, Def. 12). Single cells may then be missed altogether.
+    Mazo 2026, the set of Def. 11, which contains that of Def. 12). Single cells may
+    then be missed altogether.
 
     - ``violation``: :math:`\\zeta \\in [0, 1)` (the source writes :math:`\\mu`).
     - ``law``: the laws :math:`\\lambda_q`: a text, or the record of the sampling law, e.g.

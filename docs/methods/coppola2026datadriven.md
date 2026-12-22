@@ -47,15 +47,16 @@ and unproven outside ddma).
   disc that turns by 36 degrees per step it allows 20 % of the starts to fail within 3 moves; 30 %
   do. {func}`~ddma.methods.random_exploration.longer_run_factor` uses $H - \ell$ and gives 30 %.
 - **Prop. 27** says that, once every run has settled on one output after $k \le H$ moves, the guarantee
-  holds for ever. For $x^+ = x / 10$ half of the starts can fail within 1 move and all of them within 2.
+  holds for ever. For $x^+ = x / 10$ half of the starts can fail within 1 move and all of them within 2 (the
+  data are two runs of 2 moves).
   {meth}`~ddma.methods.random_exploration.ExplorationAbstraction.with_settled_output` adds the few
   words that follow from settling; then the bound at $k$ holds for every length.
 
 ## Choices of ddma
 
 - The complexity is that of a greedy cover, an upper bound (Remark 15 of the source).
-- A run that leaves the state set ends in a state that is always avoided. The source assumes
-  that runs stay inside.
+- A run that leaves the state set ends in a state that is always avoided. The source sends such
+  runs to an absorbing state with its own output.
 - A controller that needs $m < H$ moves gets $\epsilon |U|^m$ instead of $\epsilon |U|^H$.
 - {class}`~ddma.methods.random_exploration.ExplorationReachController` keeps only starts it
   wins within the moves the data can prove, and states its probability for a start drawn among those.

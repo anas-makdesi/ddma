@@ -212,8 +212,28 @@ def test_controller_without_a_useful_bound_wins_only_the_target():
     assert A.failure_bound() == 1.0
     with pytest.raises(ValueError, match="too few runs"):
         A.coverage()
-    if ctrl.steps == 0:
-        assert ctrl.won.tolist() == [False] * 5 + [True] and ctrl.success == 1.0
+    ys, us = car(20)
+    A = build_exploration_abstraction(ys, us, 2, 1e-3, mc.INPUTS, n_outputs=6, measure=LENGTHS)
+    ctrl = ExplorationReachController(A, [5], output=region)
+    assert ctrl.steps == 0 and not ctrl.won[:5].any()
+    with pytest.raises(ValueError, match="outside the target"):
+        print(ctrl.guarantee)
+
+
+def test_upper_face_of_an_avoid_box_is_avoided():
+    from types import SimpleNamespace
+
+    from ddma.methods.random_exploration_recipe import _output_grid
+
+    X, B = core.Box([0.0], [3.0]), core.Box([1.0], [2.0])
+    view = SimpleNamespace(
+        n_x=1,
+        sets={"X": X},
+        spec=SimpleNamespace(sets={"target": core.Box([2.5], [3.0]), "avoid": B}),
+    )
+    g = _output_grid(view, {"exploration_cells": 1})
+    cell = lambda v: int(g.locate(np.array([[v]]))[0, 0])  # noqa: E731
+    assert cell(2.0) == cell(1.5) != cell(2.1) and cell(0.9) != cell(1.0)
 
 
 def test_leaving_the_state_set_is_never_won():
@@ -250,7 +270,7 @@ def test_longer_run_factor_on_the_rotation():
             both = np.any(hit[: h + extra], axis=0).mean()
             assert both <= first * longer_run_factor(extra, h, 0, 1.0) + 5e-3
     assert longer_run_factor(10**4, 2, 0, 10.0) == math.inf
-    for bad in [(1, 1, 1, 1.0), (-1, 2, 0, 1.0), (1, 2, 0, 0.0)]:
+    for bad in [(1, 1, 1, 1.0), (-1, 2, 0, 1.0), (1, 2, 0, -1.0)]:
         with pytest.raises(ValueError):
             longer_run_factor(*bad)
 
@@ -279,13 +299,22 @@ def test_settled_output_needs_the_completed_words():
     abstraction, the completed one keeps its share of failures for every number of moves."""
     x = np.random.default_rng(0).uniform(-1, 1, 2_000)
     ys = np.stack([np.abs(x / 10.0**k) > 0.5 for k in range(7)], axis=1).astype(int)
-    us = np.zeros((len(x), 6), int)
-    A = build_exploration_abstraction([[1, 0]], [[0]], 0, 1e-3, [[0.0]], n_outputs=2)
-    share = lambda B, m: 1 - B.follows(ys[:, : m + 1], us[:, :m]).mean()  # noqa: E731
+    # two inputs without effect; two runs of two moves from 0.8, the word 0 a 0 stays unseen
+    A = build_exploration_abstraction(
+        [[1, 0, 0]] * 2, [[0, 1], [1, 1]], 0, 1e-3, [[0.0], [1.0]], n_outputs=2
+    )
+
+    def share(B, m):  # starts that some input sequence takes outside B
+        inside = np.ones(len(x), bool)
+        for code in range(2**m):
+            us = np.tile([(code >> j) & 1 for j in range(m)], (len(x), 1))
+            inside &= B.follows(ys[:, : m + 1], us)
+        return 1 - inside.mean()
+
     assert share(A, 1) == pytest.approx(0.5, abs=0.05) and share(A, 2) == 1.0
     C = A.with_settled_output(0, 1)
     assert [share(C, m) for m in (1, 2, 6)] == [share(C, 1)] * 3 and share(C, 1) <= share(A, 1)
-    for bad in [(2, 1), (0, 2)]:
+    for bad in [(2, 1), (0, 3)]:
         with pytest.raises(ValueError):
             A.with_settled_output(*bad)
 
@@ -389,6 +418,11 @@ def test_comparison_runs():
     assert r.status == "ok" and r.metrics["winning_fraction"] == 1.0
     assert r.metrics["answer_yes_fraction"] == 0.0 and r.guarantee.kind == "probabilistic"
     assert 0.5 < r.guarantee.probability < 1.0 and r.guarantee.confidence == 0.999
+    few = cmp.Budget(n_data=100, n_test=100, options={
+        "input_axes": [[-1.0, 1.0]], "exploration_cells": 20, "exploration_runs": 5_000,
+    })  # fmt: skip
+    r = cmp.compare(benchmarks=["mountain_car"], methods=[name], budgets=few).runs[0]
+    assert r.status == "not_applicable" and "outside the target" in r.message
     for bid, why in [
         ("vehicle_reach_course", "deterministic"),
         ("marine_vessel", "prove nothing for 27 inputs"),

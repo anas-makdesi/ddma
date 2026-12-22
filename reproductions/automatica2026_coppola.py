@@ -190,14 +190,23 @@ def rotation_shares(n=1_000_000):
 
 def contraction_shares(n=200_000):
     """Prop. 27: f(x) = x / 10 on [-1, 1], output 1 iff \\|x\\| > 0.5, so the output is 0 from
-    time k = 1 on; l = 0. The abstraction holds the words of one run that starts at 0.8, seen for
-    one move. Shares of starts outside it within 1 and 2 moves, plain and completed."""
+    time k = 1 on; l = 0; two inputs without effect. The data are two runs of 2 moves from 0.8, with
+    inputs (0, 1) and (1, 1). Shares of starts that some input sequence takes outside the
+    abstraction within 1 and 2 moves, plain and completed."""
     out = lambda x: (np.abs(x[:, 0]) > 0.5).astype(int)  # noqa: E731
-    seen = build_exploration_abstraction([[1, 0]], [[0]], 0, 1e-3, [[0.0]], n_outputs=2)
+    seen = build_exploration_abstraction(
+        [[1, 0, 0]] * 2, [[0, 1], [1, 1]], 0, 1e-3, [[0.0], [1.0]], n_outputs=2
+    )
     x = np.random.default_rng(0).uniform(-1, 1, (n, 1))
     ys = np.stack([out(x), out(x / 10), out(x / 100)], axis=1)
-    us = np.zeros((n, 2), int)
-    share = lambda A, m: float(1 - A.follows(ys[:, : m + 1], us[:, :m]).mean())  # noqa: E731
+
+    def share(A, m):
+        inside = np.ones(n, bool)
+        for code in range(2**m):
+            us = np.tile([(code >> j) & 1 for j in range(m)], (n, 1))
+            inside &= A.follows(ys[:, : m + 1], us)
+        return float(1 - inside.mean())
+
     full = seen.with_settled_output(0, 1)
     return [share(seen, 1), share(seen, 2), share(full, 1), share(full, 2)]
 
