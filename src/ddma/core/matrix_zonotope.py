@@ -129,14 +129,17 @@ class ConstrainedMatrixZonotope:
         against the solvers' rounding so that it encloses the true interval; ``None`` for the
         empty set. Cached."""
         if self._factor_bounds is None:
+            largest = max(np.abs(v).max(initial=0.0) for v in (self.center, self.generators))
             self._factor_bounds = factor_bounds(
-                self.A, self.b, self.n_generators, margin=FACTOR_MARGIN
+                self.A, self.b, self.n_generators, margin=FACTOR_MARGIN, largest=largest
             )
         return self._factor_bounds
 
     def is_empty(self) -> bool:
-        """Whether no factor satisfies the constraints (linear programs)."""
-        return self.n_constraints > 0 and self.factor_bounds() is None
+        """Whether no factor satisfies the constraints: one linear program, True only with a
+        proof (:meth:`ConstrainedZonotope.is_empty
+        <ddma.core.ConstrainedZonotope.is_empty>` of the vectorised set)."""
+        return self.n_constraints > 0 and self.as_constrained_zonotope().is_empty()
 
     def as_constrained_zonotope(self) -> ConstrainedZonotope:
         """The vectorised set :math:`\\{\\mathrm{vec}(X)\\} \\subseteq \\mathbb{R}^{nm}`:
@@ -285,7 +288,7 @@ class ConstrainedMatrixZonotope:
             return Zonotope(self.center @ c, np.hstack([G1, G2, G3]))
         S = S if isinstance(S, ConstrainedZonotope) else S.to_constrained()
         fbN = self.factor_bounds()
-        fbS = None if S.is_empty() else factor_bounds(S.A, S.b, p, margin=FACTOR_MARGIN)
+        fbS = factor_bounds(S.A, S.b, p, margin=FACTOR_MARGIN, largest=S._largest())
         if fbN is None or fbS is None:
             return ConstrainedZonotope.empty(n)
         aN = np.maximum(np.abs(fbN[0]), np.abs(fbN[1]))

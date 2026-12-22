@@ -229,7 +229,6 @@ def constrained_models_from_regressor(
                 "assumed class and the noise inside its bound?"
             )
     N = ConstrainedMatrixZonotope(noise.center, noise.generators, A, b)
-    # one linear program (N.is_empty() would compute the bounds of every factor)
     if N.as_constrained_zonotope().is_empty():
         raise ValueError(
             "the data are inconsistent with the noise bound: no noise matrix in the bound "
