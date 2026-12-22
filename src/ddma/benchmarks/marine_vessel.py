@@ -1,4 +1,4 @@
-"""C5 ``marine_vessel``: a ship that must reach a target region with a given heading.
+"""C7 ``marine_vessel``: a ship that must reach a target region with a given heading.
 
 Source: Devonport, Saoud and Arcak [devonport2021symbolic], Sec. IV (read in the arXiv source
 2104.13901). The state is the position :math:`(x_1, x_2)` and the heading :math:`x_3`, the
@@ -91,7 +91,7 @@ def benchmark() -> Benchmark:
     X0 = FiniteSet([list(s) for s in STARTS])
     return Benchmark(
         id="marine_vessel",
-        catalogue_id="C5",
+        catalogue_id="C7",
         title="Marine vessel, reach a region with a given heading (continuous time, 5 s steps)",
         system=ContinuousTimeSystem(
             vector_field,

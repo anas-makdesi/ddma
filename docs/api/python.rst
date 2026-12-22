@@ -671,6 +671,36 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
    :no-members:
 
+Bisimulation functions from sampled data (``ddma.methods.sampled_bisimulation``)
+--------------------------------------------------------------------------------
+
+Symbolic models of deterministic systems with an alternating bisimulation function fitted on
+samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
+:doc:`../methods/lavaei2023datadriven`.
+
+.. automodule:: ddma.methods.sampled_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_bisimulation.build_sampled_model
+.. autoclass:: ddma.methods.sampled_bisimulation.SampledSymbolicModel
+   :members: rho, eps, n_states, n_inputs, n_simulations, value, finite_transitions, relation,
+             as_abstraction, guarantee
+.. autofunction:: ddma.methods.sampled_bisimulation.safety_controller
+.. autoclass:: ddma.methods.sampled_bisimulation.SampledSafetyController
+   :members: contains, safe_inputs, safe_input, n_winning, guarantee
+.. autofunction:: ddma.methods.sampled_bisimulation.violation_level
+.. autofunction:: ddma.methods.sampled_bisimulation.corner_ball_probability
+.. autofunction:: ddma.methods.sampled_bisimulation.iid_radius
+.. autofunction:: ddma.methods.sampled_bisimulation.covering_radius
+.. autofunction:: ddma.methods.sampled_bisimulation.source_sample_size
+.. autofunction:: ddma.methods.sampled_bisimulation.source_lipschitz_linear
+.. autofunction:: ddma.methods.sampled_bisimulation.source_lipschitz_nonlinear
+.. autofunction:: ddma.methods.sampled_bisimulation.source_program
+.. autoclass:: ddma.methods.sampled_bisimulation.SourceProgram
+.. autofunction:: ddma.methods.sampled_bisimulation.check_source_certificate
+.. automodule:: ddma.methods.sampled_bisimulation_recipe
+   :no-members:
+
 Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
 -----------------------------------------------------------------------------------------------------
 
