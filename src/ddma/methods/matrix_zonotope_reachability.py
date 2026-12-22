@@ -771,8 +771,8 @@ class ConstrainedMatrixZonotopeOracle:
     and the lower corner likewise [elementary: :math:`X (x, u) = X (c, u) + X_x (x - c)`,
     each term at its largest]. With these exact values it is not larger than the interval hull of
     the Prop. 2 enclosure, which has :math:`|C_{lj}| + \\sum_i \\bar a_i |G_{i,lj}| \\ge
-    m_{lj}` in the second term (:math:`\\bar a_i = \\max |\\beta_i|`), and it needs no factor bounds, which take
-    two linear programs per model generator.
+    m_{lj}` in the second term (:math:`\\bar a_i = \\max |\\beta_i|`), and it needs no factor
+    bounds, which take two linear programs per model generator.
 
     Solving a linear program for :math:`h_l` at every cell and input would be slow, so it is
     solved at ``nodes`` points per axis of the box ``[z_lo, z_hi]`` and interpolated
