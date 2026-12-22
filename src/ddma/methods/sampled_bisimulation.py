@@ -100,6 +100,7 @@ SURVEY = "samari2026datadriven"
 TABUADA = "tabuada2009verification"
 LP_TOL = 1e-7  # tolerance of the linear programs (HiGHS default)
 BLOCK = 64  # samples per block of the separation oracle
+MAX_BLOCK_CELLS = 2e7  # (blocks of samples) x cells held at once, about 2 GB
 GAMMAS = (0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99)
 P_MAX = (1.0, 2.0, 4.0)
 
@@ -574,8 +575,9 @@ class SampledSymbolicModel:
     def relation(self) -> Relation:
         """:math:`R = \\{(x, q) : V(x - c_q) \\le \\rho\\}`: an approximate alternating
         simulation, symbolic model on the left, input ``p`` answered by ``inputs[p]``;
-        two-sided when ``inputs`` are all inputs of the system and no centre leaves X (the
-        source's setting, :math:`f : X \\times U \\to X`)."""
+        for as long as the state stays in X; two-sided when the caller states (``all_inputs``)
+        that ``inputs`` are all inputs of the system and no step leaves X (the source's
+        setting, :math:`f : X \\times U \\to X`)."""
         return Relation(
             "alternating_simulation",
             left="abstract",
@@ -627,7 +629,8 @@ class SampledSymbolicModel:
                 Assumption(
                     "uniform_iid_samples",
                     "the samples are independent and uniform on X, and the fitted program has "
-                    "one optimiser or a tie-break rule independent of the sample order",
+                    "one optimiser (or ties are broken by minimising a fixed strictly convex "
+                    "function, which the solver does not do)",
                     parameters={"N": int(self.n_samples), "zeta": float(self.zeta)},
                     source=Citation(MESL, "Assumption 2.1, Thm. 4.1"),
                 )
@@ -703,11 +706,11 @@ def _fit(S, gamma, p_max, margin, half, pool, stop=np.inf, max_rounds=300):
         level = y[-1] - margin
         v = S.violations(V, gamma, level + LP_TOL)
         if not v:
-            # rho_tilde from the samples themselves, so that no solver tolerance is left in it
-            top = S.violations(V, gamma, level - LP_TOL)
-            sampled = top[0][0] if top else level - LP_TOL
+            # every sample is at most level + LP_TOL (just checked); the margin grows with the
+            # largest eigenvalue, which the solver keeps below p_max only up to its tolerance
+            up = max(1.0, float(np.linalg.eigvalsh(P)[-1]) / p_max)
             cell = (1 - gamma) * float(V.value(E).max())
-            return P, max(sampled + margin, cell, 0.0)
+            return P, max(level + LP_TOL + margin * up, cell, 0.0)
         w = S.pair(v)
         pool.append(w)
         A.append(pair_rows(*w))
@@ -734,14 +737,15 @@ def build_sampled_model(
 ) -> SampledSymbolicModel:
     """Build the symbolic model and fit its relation from runs of the unknown map.
 
-    ``step(X, u) -> X+``: the map to sample (rows of states, one input). ``cells``: cells per
-    axis; ``L_f``: Euclidean Lipschitz constant of ``step`` in the state, on X, for every
-    input. ``samples``: samples per axis for ``sampling="grid"`` (default 4 x cells), number N
-    for ``"iid"`` (default 10,000, drawn uniformly with ``rng``); each is run once per input.
-    ``gammas``, ``p_max``: the finite lists of :math:`\\gamma` and :math:`\\bar p`; the best
-    precision is kept (for ``"iid"`` the confidence is split over all of them).
-    ``all_inputs``: ``inputs`` is the whole input set of the system (then the relation can be
-    two-sided). See the module for the method and R-0091 for the proof."""
+    ``step(X, u) -> X+``: the map to sample (rows of states, one input). ``inputs``: shape (k,
+    n_u), one row per input; ``cells``: cells per axis; ``L_f``: Euclidean Lipschitz constant
+    of ``step`` in the state, on X, for every input. ``samples``: samples per axis for
+    ``sampling="grid"`` (default 4 x cells), number N for ``"iid"`` (default 10,000, drawn
+    uniformly with ``rng``); each is run once per input. ``gammas``, ``p_max``: the finite
+    lists of :math:`\\gamma` and :math:`\\bar p`; the best precision is kept (for ``"iid"`` the
+    confidence is split over all of them). ``all_inputs``: ``inputs`` is the whole input set of
+    the system and no step leaves X (the source's :math:`f : X \\times U \\to X`); then the
+    relation is two-sided. See the module for the method and R-0091 for the proof."""
     if sampling not in ("grid", "iid"):
         raise ValueError("sampling must be 'grid' or 'iid'")
     lo, hi = np.asarray(X.lo, float), np.asarray(X.hi, float)
@@ -757,7 +761,9 @@ def build_sampled_model(
         raise ValueError("every p_max must be at least 1")
     n, a = len(lo), hi - lo
     shape = _shape(cells, n)
-    U = np.atleast_2d(np.asarray(inputs, float))
+    U = np.asarray(inputs, float)
+    if U.ndim != 2 or not U.size:
+        raise ValueError("inputs must have shape (k, n_u): one row per input")
     c = _grid_points(X, shape)
     programs = [(g, p) for g in gammas for p in ps]
     zeta = 0.0
@@ -771,6 +777,11 @@ def build_sampled_model(
         radius = iid_radius(zeta, a)
     if n_s * float(len(U)) > max_pairs:
         raise ValueError(f"{n_s} samples x {len(U)} inputs exceeds max_pairs = {max_pairs:g}")
+    if n_s / BLOCK * float(np.prod(shape)) > MAX_BLOCK_CELLS:
+        raise ValueError(
+            f"{n_s} samples and {int(np.prod(shape))} cells need too much memory: take fewer "
+            f"(samples / {BLOCK} x cells at most {MAX_BLOCK_CELLS:g})"
+        )
     if sampling == "grid":
         xs = _grid_points(X, sshape)
     else:

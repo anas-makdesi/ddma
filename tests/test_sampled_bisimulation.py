@@ -271,6 +271,8 @@ def test_record_and_guarantee(models):
         ({"sampling": "iid", "samples": 100}, "rng"),
         ({"sampling": "iid", "samples": 5, "rng": np.random.default_rng(0)}, "more samples"),
         ({"max_pairs": 10}, "max_pairs"),
+        ({"inputs": [0.0, 1.0]}, "one row per input"),
+        ({"cells": 400, "samples": 1200}, "memory"),
         ({"step": lambda x, u: x + 5.0}, "leaves X"),
         ({"X": Box([0, 0], [np.inf, 1])}, "bounded"),
     ],

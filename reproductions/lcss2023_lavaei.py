@@ -12,8 +12,8 @@ What is printed and compared with the source:
 2. the printed ABFs against the source's conditions (4.2) and relation (3.3): they violate
    phi_2 <= 0 and {V <= rho} is empty, because V >= 0.2 > rho;
 3. the best value mu* of the sampled program (4.3), solved with fewer samples and inputs than
-   the source (fewer constraints can only lower mu*): it stays above the needed -eps_k and
-   close to the bound -rho~/(2 - gamma~) derived on the method page;
+   the source, and the bound on mu* that one sample gives for every V of the source's form
+   (R-0091, item 6): both stay above the needed -eps_k, close to -rho~/(2 - gamma~);
 4. the jet engine's symbolic model: every cell is its own successor under every input;
 5. Fig. 1 (DC motor, closed loop) with ddma's checked relation of the same kind, and what the
    relation costs on the jet engine (precision as large as the state set, so Fig. 2 cannot be
@@ -22,7 +22,7 @@ What is printed and compared with the source:
    text; a table over a range around the printed point).
 
 Not reproduced: the printed ABF coefficients and mu*_N (impossible, see 2 and 3), the source's
-Lipschitz constants (Lemmas 5.4 and 5.6 with the printed data give other values), Fig. 2.
+Lipschitz constants (not all bounds behind them are printed), Fig. 2.
 
 Run: python reproductions/lcss2023_lavaei.py          (about 40 s)
      add --plot to draw Figs. 1 and 3 into reproductions/results/lcss2023_lavaei.png
@@ -176,7 +176,7 @@ def certificates(rng):
 
 def best_values(rng):
     print("\n3. Smallest mu* of (4.3): 2,000 samples, 20 x 20 cells, a few inputs, |eta| <= 0.2")
-    print("   (lower bounds of the source's mu*_N up to the sampling error)")
+    print("   and the lower bound on mu* from one sample and its own cell, for every such V")
     for name, s in CASES.items():
         b = benchmarks.get(s["id"])
         U = input_grid(b, 0.3 if s["id"].startswith("dc") else 0.5)
@@ -185,10 +185,14 @@ def best_values(rng):
         step = stepper(b)
         xp = np.stack([step(x, u) for u in U], axis=1)
         out = source_program(x, xp, C, succ, s["terms"], GAMMAS, s["rho_tilde"], 0.2)
+        # (2 - gamma~) mu >= -rho~ + V(x+ - c+) - V(x - c), and |eta_j| <= 0.2
+        own = np.argmin(np.sum((x[:, None] - C[None]) ** 2, -1), axis=1)
+        d, dp = x - C[own], xp[:, 0] - C[succ[own, 0]]
+        change = 0.2 * sum(np.abs(dp[:, i] ** p - d[:, i] ** p) for i, p in s["terms"])
         for r in out:
-            bound = -s["rho_tilde"] / (2 - r.gamma)
+            bound = (-s["rho_tilde"] - change.min()) / (2 - r.gamma)
             print(
-                f"  {name}, gamma~ = {r.gamma}: mu* = {r.mu:.5f}, bound -rho~/(2 - gamma~) = "
+                f"  {name}, gamma~ = {r.gamma}: mu* = {r.mu:.5f}, bound from one sample "
                 f"{bound:.5f}; needed <= {-s['eps']}, printed {s['mu']}"
             )
 

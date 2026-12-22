@@ -51,8 +51,8 @@ does not copy its set-up. It keeps the idea and changes four things (all in
   $V$ everywhere, and with it the smallest level that any pair can reach. The condition (3.1)
   then holds by construction and needs no samples.
 - The **margin is part of the program**: the inequality is asked at the samples with room
-  $L_\varphi r$, where $r$ is the distance the samples leave open. Whatever the number of samples,
-  the result is a valid relation; fewer samples only make it coarser.
+  $L_\varphi r$, where $r$ is the distance the samples leave open. Fewer samples only make the
+  relation coarser, never invalid (with very few random samples ddma refuses).
 - The program minimises the level $\rho$ and requires that **every state is related to its own
   cell**, so the relation is never empty.
 - Samples can lie on a **grid**. Then no confidence is needed. With random samples the confidence is
@@ -73,40 +73,49 @@ Both case studies of Sec. 6: keep a DC motor and a jet engine compressor in $[-0
 |---|---|---|
 | DC motor, $N$ | 156,052 | 156,052 with **two** values of $\tilde\gamma$ in (5.1); 163,652 with the three the source uses |
 | jet engine, $N$ | 1,100,794 | 1,100,794 with two values and constant 1.9 twice; 1,197,941 with the three printed constants |
-| DC motor, optimal $\mu$ | $-0.014$ | at least $-0.0088$, whatever $V$ |
+| DC motor, optimal $\mu$ | $-0.014$ | at least $-0.0088$ for every $V$ of the source's form |
 | jet engine, optimal $\mu$ | $-0.007$ | at least $-0.0059$ |
 | DC motor, precision | 0.37 | empty relation; ddma's relation: 0.056 with 6,400 grid samples per input (certain), 0.10 with 6,400 random ones (99 %) |
-| jet engine, precision | 0.35 | empty relation; ddma's relation: 1.39, the diameter of the state set |
+| jet engine, precision | 0.35 | empty relation; ddma's relation: 1.39, about the diameter of the state set |
 | Fig. 1, DC motor | stays in the set | ddma's controller stays in the set |
 | Fig. 3, $N$ over $\varepsilon$, $\beta$ | decreasing in both | same |
 
 Not reproduced (also in `docs/REPRODUCTION.md`): the printed coefficients and values of $\mu$, which
-cannot occur; the Lipschitz constants 1.55 and 1.8 to 2.02 (Lemmas 5.4 and 5.6 with the printed
-data give 1.13 and 1.52 at $\tilde\gamma = 0.3$); Fig. 2, for which no useful relation exists.
+cannot occur; the Lipschitz constants 1.55 and 1.8 to 2.02 (the source does not print all the bounds
+it used; with $\lambda_{\min}(P) = 0$ and tight bounds on $f$, Lemmas 5.4 and 5.6 give the smaller
+1.13 and 1.52 at $\tilde\gamma = 0.3$); Fig. 2, for which no useful relation exists.
 
 ## Known issues in the source
 
 - **The printed relations are empty.** Both printed functions have the constant term 0.2, so $V \ge
   0.2$ for every pair, while the relation is $\{V \le 0.021\}$ (DC motor) and $\{V \le 0.012\}$ (jet
   engine). No state is related to any cell.
-- **They violate (3.2).** For a pair with $x$ near $\hat x$ the second condition of the DC motor at
-  $\tilde\gamma = 0.3$ reads $0.2 - 0.3 \cdot 0.2 - 0.015 = 0.125 \le 0$. It fails at every sampled
-  triple, for all three values of $\tilde\gamma$.
-- **The printed optimal values are impossible.** Any $V$ has $\mu \ge -\tilde\rho / (2 -
-  \tilde\gamma)$ (R-0091, item 6): $-0.0088$ and $-0.0059$ at best, while Thm. 5.1 needs $-0.013$ and
+- **They violate the condition they were fitted for** ((4.2), $\varphi_2 \le 0$). For a pair with $x$
+  near $\hat x$ the DC motor at $\tilde\gamma = 0.3$ reads $0.2 - 0.3 \cdot 0.2 - 0.015 = 0.125 \le 0$.
+  It fails at every sampled triple of state, cell and input, for all three values of
+  $\tilde\gamma$ and both systems. The definition itself, (3.2) with the printed $\gamma$ and $\rho$,
+  fails too: at about half of the triples for the DC motor and at all of them for the jet engine.
+- **The printed optimal values are impossible.** Take one sampled state near the centre of its own
+  cell. $V$ is almost the same before and after the step, so $\mu \ge -\tilde\rho / (2 -
+  \tilde\gamma)$ up to the fifth digit, for every $V$ of the source's form with its coefficients in
+  $[-0.2, 0.2]$ (R-0091, item 6): $-0.0088$ and $-0.0059$ at best, while Thm. 5.1 needs $-0.013$ and
   $-0.006$. A larger $\tilde\rho$ would make the condition possible.
-- **The jet engine's symbolic model never moves.** One step moves the state by less than half a
-  cell, so every cell is its own successor under every input, and the symbolic model calls every
+- **The jet engine's symbolic model never moves.** With cells of side 0.05
+  one step moves the state by less than half a cell, so every cell is its own successor under every input, and the symbolic model calls every
   controller safe. From $(-0.499, 0.499)$ every input leaves the set in one step.
 - **(5.1) uses the wrong ball.** It takes $(\varepsilon / L)^n$ as the smallest probability of a
   ball of radius $\varepsilon / L$. That is right for a square ball (maximum norm), but the Lipschitz
   constants are Euclidean; a round ball at a corner of the unit square has $\pi / 4$ of it. The first author's later
-  paper has the right factor (`lavaei2023symbolic`, Lemma 5.2). With it the DC motor needs 208,369
-  samples.
+  paper has the right factor (`lavaei2023symbolic`, Lemma 5.2). With this factor alone the DC motor
+  needs 208,369 samples.
+- **(5.1) leaves out one unknown.** The slack $\mu$ is a variable of the program too
+  (`mohajerinesfahani2015performance`, (3); `samari2026datadriven`, Thm. 2 has $v + 1$), so there are 5
+  unknowns, not 4: 187,075 and 1,372,845 samples, or 238,193 and 1,747,961 with the ball factor.
 - **The same emptiness in the follow-up** (`lavaei2023symbolic`): $V = 0.2 d^4 + 0.17 d^2 + 18$ with
   the relation $\{V \le 0.4051\}$.
 
-The theorems themselves are not affected by the first four points; the case studies are.
+The first four points concern the case studies only; the points about (5.1) change the number of
+samples in Thm. 5.1. ddma's version uses the corrected count.
 
 ## Comparison harness
 
@@ -124,4 +133,4 @@ The bounded-derivative methods use the same knowledge (bounds on the derivatives
 and per cell, not as one number, and they need no contraction. What the bisimulation function
 gives in return is a two-sided relation: when no controller exists for the symbolic model with
 the safe set widened by the precision, none exists for the system (when the symbolic inputs are
-all inputs and no cell centre leaves the state set).
+all inputs).

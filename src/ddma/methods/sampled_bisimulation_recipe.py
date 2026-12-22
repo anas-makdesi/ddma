@@ -53,7 +53,7 @@ def _run(view, ctx, sampling):
     X, U = view.sets["X"], view.sets["U"]
     opts = ctx.budget.options
     cells = int(opts.get("bisimulation_cells", ctx.budget.cells))
-    per_axis = int(opts.get("samples_per_axis", 4 * cells))
+    per_axis = int(opts.get("samples_per_axis", (4 if n < 3 else 2) * cells))
     inputs = input_points(U, int(opts.get("input_cells", 5)))
 
     def step(x, u):
@@ -110,10 +110,10 @@ _COMPLEXITY = Complexity(
         ),
         ComplexityStep(
             "certificate",
-            "one linear program with n_x (n_x + 1) / 2 + 1 variables and N |Q| |P| constraints "
-            "per (gamma, p_max), by cutting planes",
+            "O(R (N / 64) |Q| |P| n_x^2) + R small linear programs, for R rounds of cutting planes",
             None,
-            "derived",
+            "derived: per (gamma, p_max) one linear program with n_x (n_x + 1) / 2 + 1 unknowns "
+            "and N |Q| |P| constraints; each round scans blocks of 64 samples against every cell",
         ),
         ComplexityStep(
             "synthesis", "O(|Q| |P| T)", None, "derived: greatest fixed point, T rounds"
@@ -123,8 +123,9 @@ _COMPLEXITY = Complexity(
 
 _PARAMETERS = {
     "cells": "options['bisimulation_cells'] (default: budget cells) per axis",
-    "samples": "options['samples_per_axis'] (default 4 x cells): that number per axis on a "
-    "grid, or its n_x-th power drawn at random; each run once per input",
+    "samples": "options['samples_per_axis'] (default 4 x cells, 2 x cells in three "
+    "dimensions): that number per axis on a grid, or its n_x-th power drawn at random; each "
+    "run once per input",
     "function": "V = d' P d, I <= P <= p_max I (diagonal dominance), no constant term",
     "gamma, p_max": "best of all pairs of options['gammas'] (default 10 values, 0.05 to "
     "0.99) and options['p_max'] (default 1, 2, 4)",

@@ -23,13 +23,13 @@
     smallest V = 0.200; some pair has V <= rho: no (the relation is empty)
 
 3. Smallest mu* of (4.3): 2,000 samples, 20 x 20 cells, a few inputs, |eta| <= 0.2
-   (lower bounds of the source's mu*_N up to the sampling error)
-  DC motor, gamma~ = 0.1: mu* = -0.00789, bound -rho~/(2 - gamma~) = -0.00789; needed <= -0.013, printed -0.014
-  DC motor, gamma~ = 0.2: mu* = -0.00833, bound -rho~/(2 - gamma~) = -0.00833; needed <= -0.013, printed -0.014
-  DC motor, gamma~ = 0.3: mu* = -0.00882, bound -rho~/(2 - gamma~) = -0.00882; needed <= -0.013, printed -0.014
-  jet engine, gamma~ = 0.1: mu* = -0.00526, bound -rho~/(2 - gamma~) = -0.00526; needed <= -0.006, printed -0.007
-  jet engine, gamma~ = 0.2: mu* = -0.00556, bound -rho~/(2 - gamma~) = -0.00556; needed <= -0.006, printed -0.007
-  jet engine, gamma~ = 0.3: mu* = -0.00588, bound -rho~/(2 - gamma~) = -0.00588; needed <= -0.006, printed -0.007
+   and the lower bound on mu* from one sample and its own cell, for every such V
+  DC motor, gamma~ = 0.1: mu* = -0.00789, bound from one sample -0.00789; needed <= -0.013, printed -0.014
+  DC motor, gamma~ = 0.2: mu* = -0.00833, bound from one sample -0.00833; needed <= -0.013, printed -0.014
+  DC motor, gamma~ = 0.3: mu* = -0.00882, bound from one sample -0.00882; needed <= -0.013, printed -0.014
+  jet engine, gamma~ = 0.1: mu* = -0.00526, bound from one sample -0.00526; needed <= -0.006, printed -0.007
+  jet engine, gamma~ = 0.2: mu* = -0.00556, bound from one sample -0.00556; needed <= -0.006, printed -0.007
+  jet engine, gamma~ = 0.3: mu* = -0.00588, bound from one sample -0.00588; needed <= -0.006, printed -0.007
 
 4. The jet engine's symbolic model (2.3), all 21 inputs
   20 x 20 cells (side 0.05): 100.00 % of the transitions are self-loops
