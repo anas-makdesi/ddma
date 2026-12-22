@@ -20,10 +20,8 @@ representative boxes are computed for the box enclosing every turn of it,
 reachability calls, transitions and winning cells of each, and checks every transported box
 on sampled solutions (exact integration from random states of random cells).
 
-Not reproduced: the source's Table 1 (computation times and abstract-state counts of its
-Strategies 0-5 on its own docking problem, X = [-3, 13] x [-3, 9.5] x [-pi, pi], 9^3
-inputs) needs its merged abstract states (Alg. 4), a later method (Anas, CR-10, Q3); see
-docs/REPRODUCTION.md.
+The source's Table 1 (merged states and guided synthesis on its own docking problem) is in
+``nfm2024_sibai_table1.py``.
 
 Also the maze car of Reissig et al. 2017 (growth bound of Thm. VIII.5): direct
 abstraction against the three transports (shifts give the same abstraction).
