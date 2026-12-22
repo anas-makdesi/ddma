@@ -45,11 +45,28 @@ from ..core.automata import Automaton, Edge, _parity_condition
 from ..core.finite import _gather_csr
 from ..core.finite_stochastic import StochasticTransitions
 from ..core.labels import CellLabels
-from ..core.unlimited import _best, _circles, _fixed, _replace, _rows_of, highest_reach
+from ..core.unlimited import (
+    _best,
+    _circles,
+    _fixed,
+    _layers,
+    _mean,
+    _replace,
+    _rows_of,
+    _select,
+    highest_reach,
+)
 from .games import zielonka_tree
 from .omega import _check_automaton, letter_moves
 
-__all__ = ["AutomatonProbability", "automaton_probability", "parity_automaton"]
+__all__ = [
+    "AutomatonProbability",
+    "CirclingSet",
+    "ExtremeRuns",
+    "automaton_probability",
+    "extreme_runs",
+    "parity_automaton",
+]
 
 #: a change of a probability below this is not counted as an improvement
 GAIN = 1e-9
@@ -204,12 +221,13 @@ def _product(model, automaton, labels, input_labels) -> _Product:
 
 
 # ------------------------------------------------------------------ where runs end
-def _ends(model, rows, level, parity: int) -> np.ndarray:
-    """The states of all sets in which a run can circle for ever with ``rows`` and see a smallest
-    level of the given parity again and again (`asadi2026quantitative`, Alg. 1: take the maximal
-    such sets, drop the rows with the smallest level where its parity is wrong, repeat)."""
+def _circling_sets(model, rows, level, parity: int) -> np.ndarray:
+    """Per state the number of the set in which a run can circle for ever with ``rows`` and see
+    a smallest level of the given parity again and again; -1 for no such set
+    (`asadi2026quantitative`, Alg. 1: take the maximal such sets, drop the rows with the smallest
+    level where its parity is wrong, repeat)."""
     n = model.n_states
-    found = np.zeros(n, bool)
+    found, first = np.full(n, -1), 0
     while rows.size:
         free = np.zeros(n, bool)
         free[rows // model.n_inputs] = True
@@ -220,9 +238,16 @@ def _ends(model, rows, level, parity: int) -> np.ndarray:
         np.minimum.at(lowest, label[state], level[rows])
         lowest = lowest[label[state]]
         hit = lowest % 2 == parity
-        found[state[hit]] = True
+        names, number = np.unique(label[state[hit]], return_inverse=True)
+        found[state[hit]] = first + number
+        first += names.size
         rows = rows[~hit & (level[rows] > lowest)]
     return found
+
+
+def _ends(model, rows, level, parity: int) -> np.ndarray:
+    """The states of all sets of :func:`_circling_sets`."""
+    return _circling_sets(model, rows, level, parity) >= 0
 
 
 def _risk(prod: _Product, choice) -> np.ndarray:
@@ -579,6 +604,26 @@ class AutomatonProbability:
         return int(edges[0].dst[0])
 
 
+def _checked_goal(model, automaton, labels, input_labels):
+    """The parity automaton and the labels in one form, after checking that they fit."""
+    n_q, n_p = model.n_states, model.n_inputs
+    if isinstance(labels, Mapping):
+        masks = [np.asarray(v, bool).reshape(-1) for v in labels.values()]
+        if any(m.size != n_q for m in masks):
+            raise ValueError(f"a state proposition needs one value per state ({n_q})")
+        inside = np.stack(masks, axis=1) if masks else np.zeros((n_q, 0), bool)
+        labels = CellLabels(tuple(labels), inside, ~inside)
+    if labels is not None and labels.n_cells != n_q:
+        raise ValueError(f"labels have {labels.n_cells} cells, the model {n_q} states")
+    input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
+    for k, v in input_labels.items():
+        if v.size != n_p:
+            raise ValueError(f"input proposition {k!r} needs one value per input ({n_p})")
+    _check_automaton(automaton, labels, input_labels)
+    memory = parity_automaton(automaton)
+    return memory, labels, input_labels
+
+
 def automaton_probability(
     model: StochasticTransitions,
     automaton: Automaton,
@@ -595,21 +640,8 @@ def automaton_probability(
     ``parity_automaton(automaton)``.
 
     The bounds are about the finite model. Needs SciPy."""
+    memory, labels, input_labels = _checked_goal(model, automaton, labels, input_labels)
     n_q, n_p = model.n_states, model.n_inputs
-    if isinstance(labels, Mapping):
-        masks = [np.asarray(v, bool).reshape(-1) for v in labels.values()]
-        if any(m.size != n_q for m in masks):
-            raise ValueError(f"a state proposition needs one value per state ({n_q})")
-        inside = np.stack(masks, axis=1) if masks else np.zeros((n_q, 0), bool)
-        labels = CellLabels(tuple(labels), inside, ~inside)
-    if labels is not None and labels.n_cells != n_q:
-        raise ValueError(f"labels have {labels.n_cells} cells, the model {n_q} states")
-    input_labels = {k: np.asarray(v, bool).reshape(-1) for k, v in (input_labels or {}).items()}
-    for k, v in input_labels.items():
-        if v.size != n_p:
-            raise ValueError(f"input proposition {k!r} needs one value per input ({n_p})")
-    _check_automaton(automaton, labels, input_labels)
-    memory = parity_automaton(automaton)
     n_s = memory.n_states
     if not np.any(model.enabled_mask):
         zero = np.zeros((n_q, n_s))
@@ -624,7 +656,11 @@ def automaton_probability(
         )
     prod = _product(model, memory, labels, input_labels)
     rows, helped, n = prod.rows, prod.all_rows, prod.model.n_states
-    if policy is None:
+    if policy is None and n_p == 1:  # nothing to choose
+        choice = np.full(n, -1)
+        choice[prod.state(rows)] = prod.state(rows)
+        risk = _risk(prod, choice)
+    elif policy is None:
         choice, risk = _controller(prod, rows)
     else:
         policy = np.asarray(policy)
@@ -650,4 +686,139 @@ def automaton_probability(
         lower.reshape(n_q, n_s),
         memory,
         input_labels,
+    )
+
+
+# ------------------------------------------------------------------ where the bounds come from
+@dataclass(frozen=True)
+class CirclingSet:
+    """A set of pairs (state, memory) in which the adversary can keep the run for ever, visiting
+    all of it again and again, so that the run is accepted (``wins``) or not.
+
+    - ``members`` (|Q|, |S|): the pairs of the set. The pairs where the run has to stop (no input,
+      or no edge of the automaton) or that cannot occur form one losing set together;
+    - ``basin`` (|Q|, |S|): the pairs from which one adversary brings the run into the set with
+      probability 1, ``members`` included."""
+
+    wins: bool
+    members: np.ndarray
+    basin: np.ndarray
+
+
+@dataclass(frozen=True)
+class ExtremeRuns:
+    """What :func:`extreme_runs` returns, per pair (state ``q``, memory ``s``).
+
+    - ``lower``, ``upper`` (|Q|, |S|): the bounds of :func:`automaton_probability` for every
+      memory. ``lower`` is exactly 1 where no adversary can make the run fail, and ``upper``
+      exactly 0 where none can make it succeed;
+    - ``best``: the Markov chain ``(ptr, idx, prob)`` of an adversary who brings the run to the
+      winning sets as often as possible (searched, not a proven bound), on the numbers
+      ``q * |S| + s``; no successors where the run stops or the pair cannot occur. Inside a winning
+      set it need not circle. Several adversaries can be equally good; this is one of them;
+    - ``sets``: the largest circling sets, winning and losing ones. A state can lie in both."""
+
+    lower: np.ndarray
+    upper: np.ndarray
+    best: tuple
+    sets: tuple
+    automaton: Automaton
+
+
+def _basin(model, rows, members) -> np.ndarray:
+    """The states from which one adversary reaches ``members`` with probability 1: drop the states
+    without a path to it, then the rows that cannot stay among the others, and repeat (as in
+    `dutreix2021specification`, Alg. 2, lines 6 to 10)."""
+    n = model.n_states
+    inside = members.copy()
+    inside[rows // model.n_inputs] = True
+    rows = rows[~members[rows // model.n_inputs]]
+    while True:
+        rows = rows[inside[rows // model.n_inputs]]
+        can, ptr, idx = model.confined(np.where(inside, 0, -1), rows)
+        rows = rows[can]
+        source = (rows // model.n_inputs)[_rows_of(ptr)]
+        near = members.copy()
+        while True:
+            new = np.zeros(n, bool)
+            new[source[near[idx]]] = True
+            if not np.any(new & ~near):
+                break
+            near |= new
+        if np.array_equal(near, inside):
+            return near
+        inside = near
+
+
+def extreme_runs(
+    model: StochasticTransitions,
+    automaton: Automaton,
+    labels: CellLabels | Mapping | None = None,
+    input_labels: Mapping | None = None,
+    policy=None,
+) -> ExtremeRuns:
+    """The runs behind the two bounds of :func:`automaton_probability` for one controller: the
+    chain of the most helpful adversary, and the sets in which the adversary can keep the run for
+    ever. A method that refines a model uses them to find the states that keep the two bounds apart
+    (`dutreix2021specification`, Secs. V and VI, for interval Markov chains; the winning and losing
+    components there are the unions of the basins here).
+
+    Arguments as in :func:`automaton_probability`; ``policy`` may be left out only when the model
+    has one input."""
+    memory, labels, input_labels = _checked_goal(model, automaton, labels, input_labels)
+    n_q, n_p, n_s = model.n_states, model.n_inputs, memory.n_states
+    if policy is None and n_p > 1:
+        raise ValueError("a model with several inputs needs a policy")
+    policy = np.zeros((n_q, n_s), int) if policy is None else np.asarray(policy)
+    if policy.shape != (n_q, n_s) or not np.issubdtype(policy.dtype, np.integer):
+        raise ValueError(f"policy must hold integers, shape ({n_q}, {n_s})")
+    if policy.max(initial=-1) >= n_p:
+        raise ValueError("policy uses an input that does not exist")
+    if not np.any(model.enabled_mask):
+        stuck = np.ones((n_q, n_s), bool)
+        zero = np.zeros((n_q, n_s))
+        chain = np.zeros(n_q * n_s + 1, np.int64), np.zeros(0, np.int64), np.zeros(0)
+        return ExtremeRuns(zero, zero, chain, (CirclingSet(False, stuck, stuck),), memory)
+    prod = _product(model, memory, labels, input_labels)
+    big, n = prod.model, n_q * n_s
+    choice = np.where(policy.ravel() >= 0, np.arange(n) * n_p + policy.ravel(), -1)
+    played = choice[prod.state(prod.all_rows)] == prod.all_rows // prod.n_open
+    helped, rows = prod.all_rows[played], prod.of_controller(choice)
+    stuck = np.ones(n, bool)
+    stuck[prod.state(helped)] = False
+    # a letter without an edge is one of the adversary's answers
+    stuck[prod.state(helped[prod.rejected[helped]])] = True
+    wins, loses = (_circling_sets(big, r, prod.level, k) for r, k in ((helped, 0), (rows, 1)))
+    lower = 1 - highest_reach(big, rows, (loses >= 0) | stuck)
+    upper = highest_reach(big, helped, wins >= 0)
+    chain = big.extreme(upper, True, helped)
+    # in a losing set the run could circle for ever at equal values: go closer to a winning one
+    inner = np.flatnonzero(loses[prod.state(helped)] >= 0)
+    if inner.size:
+        far = _layers(big, helped, wins >= 0)
+        closer = upper - GAIN * np.where(far < 0, n, far) / n
+        chain = _replace(chain, big.extreme(closer, True, helped[inner]), inner)
+        value = _mean(chain, closer)
+    else:
+        value = _mean(chain, upper)
+    state, k = _best(prod.state(helped), value, True)
+    chain = _select(chain, k)
+    size = np.zeros(n, np.int64)
+    size[state] = np.diff(chain[0])
+    shape = (n_q, n_s)
+    sets = [
+        CirclingSet(good, m.reshape(shape), _basin(big, r, m).reshape(shape))
+        for good, number, r in ((True, wins, helped), (False, loses, rows))
+        for m in (number == i for i in range(number.max(initial=-1) + 1))
+    ]
+    if stuck.any():
+        sets.append(
+            CirclingSet(False, stuck.reshape(shape), _basin(big, rows, stuck).reshape(shape))
+        )
+    return ExtremeRuns(
+        lower.reshape(shape),
+        upper.reshape(shape),
+        (np.append(0, np.cumsum(size)), *chain[1:]),
+        tuple(sets),
+        memory,
     )
