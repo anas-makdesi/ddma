@@ -22,12 +22,13 @@ enabled in a cell when :math:`u \\in U` for every state of the cell (Sec. 3.1).
 **Where ddma departs from the source** (theory page ``R-0101``, with proofs and examples):
 
 1. *Cells without samples.* The source gives a cell that no sample reached the probability 0
-   (after Thm. 2), and its code does the same. Nothing in Thm. 1 allows it: the cell keeps the
-   upper bound for zero landings, for example 0.17 for 25 samples at the 99 % level. With 0
+   (before Thm. 2), and its code does the same. Nothing in Thm. 1 allows it: the cell keeps the
+   upper bound for zero landings, for example 0.19 for 25 samples at :math:`\\beta = 0.01`. With 0
    instead, the probability that some interval is wrong is not bounded by the stated
-   :math:`\\alpha`. Here the bound is kept (``unseen="bounded"``). ``unseen="zero"`` rebuilds the
-   source's model for comparison; its relation has confidence 0. On large grids the kept
-   bounds add up; ``pilot`` wins this back with a rule from a later paper of the same group.
+   :math:`\\alpha`, and the lower number can exceed the true probability of the controller
+   found. Here the bound is kept (``unseen="bounded"``). ``unseen="zero"`` rebuilds the source's
+   model for comparison; its relation has confidence 0. On large grids the kept bounds add up;
+   ``pilot`` wins this back with a rule from a later paper of the same group.
 2. *Interval.* The interval of Thm. 1 is that of Clopper and Pearson at :math:`\\beta / N`
    in place of :math:`\\beta`. Clopper and Pearson's holds at :math:`\\beta` already, since a cell
    is fixed before the samples are drawn; it is the default.
@@ -42,7 +43,7 @@ own share of ``alpha``. Its Sec. 5.3 (states merged by value) is not implemented
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -55,7 +56,13 @@ from ..core.finite_stochastic import (
     StochasticTransitions,
 )
 from ..core.guarantees import Citation, Guarantee, RelationHolds
-from ..core.noise import BoxProbability, GaussianNoise, SampledNoise, clopper_pearson
+from ..core.noise import (
+    BoxProbability,
+    BoxProbabilityRange,
+    GaussianNoise,
+    SampledNoise,
+    clopper_pearson,
+)
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
@@ -358,8 +365,10 @@ def _linear(system) -> LinearSystem:
         raise TypeError("needs noise that is added to the state as it is (no scale, no clip_to)")
     if nominal.n_w:
         raise TypeError("a worst-case disturbance beside the noise is not covered by the source")
-    if not isinstance(nominal.input_space, Box):
+    if not isinstance(system.input_space, Box):
         raise TypeError("the input set must be a Box")
+    if system.measurement_noise is not None:
+        raise TypeError("the controller needs the exact state: measurement noise is not covered")
     return nominal
 
 
@@ -381,7 +390,10 @@ def group_steps(system: StochasticSystem, steps: int) -> StochasticSystem:
     nominal, g = _linear(system), int(steps)
     if g != steps or g < 1:
         raise ValueError("steps must be a positive integer")
-    A, B, U = nominal.A, nominal.B, nominal.input_space
+    A, B, U = nominal.A, nominal.B, system.input_space
+    period = system.time.period
+    if system.output_map is not None:
+        raise TypeError("a system with an output map cannot be grouped")
     powers = [np.linalg.matrix_power(A, g - 1 - i) for i in range(g)]
     law = system.law
     if isinstance(law, SampledNoise):
@@ -399,11 +411,13 @@ def group_steps(system: StochasticSystem, steps: int) -> StochasticSystem:
     grouped = LinearSystem(
         np.linalg.matrix_power(A, g),
         np.hstack([P @ B for P in powers]),
-        nominal.state_space,
+        system.state_space,
         Box(np.tile(U.lo, g), np.tile(U.hi, g)),
         c=sum(P @ nominal.c for P in powers),
-        name=f"{nominal.name or 'linear'}, {g} steps",
-        state_names=nominal.state_names,
+        initial=system.initial,
+        time=system.time if period is None else replace(system.time, period=g * period),
+        name=f"{system.name or 'linear'}, {g} steps",
+        state_names=system.state_names,
     )
     return StochasticSystem.from_nominal(grouped, noise)
 
@@ -652,7 +666,7 @@ def target_point_abstraction(
     if interval not in ("clopper_pearson", "scenario"):
         raise ValueError("interval must be 'clopper_pearson' or 'scenario'")
     nominal, law = _linear(system), system.law
-    A, B, c, U = nominal.A, nominal.B, nominal.c, nominal.input_space
+    A, B, c, U = nominal.A, nominal.B, nominal.c, system.input_space
     if X.ndim != A.shape[0]:
         raise ValueError(f"the grid has {X.ndim} coordinates, the system {A.shape[0]}")
     if np.linalg.matrix_rank(B) < A.shape[0]:
@@ -663,16 +677,19 @@ def target_point_abstraction(
     centres = targets is None
     if centres:
         targets = X.cell_centers(X.all_indices())
-    targets = np.array(targets, float).reshape(-1, X.ndim)
-    if not len(targets) or not np.all(np.isfinite(targets)):
+    targets = np.array(targets, float)
+    shape_ok = targets.ndim == 2 and targets.shape[1] == X.ndim and len(targets)
+    if not shape_ok or not np.all(np.isfinite(targets)):
         raise ValueError("targets must be a non-empty finite (k, n) array")
     B_inv = np.linalg.pinv(B)
     first, row = _enabled_targets(X, targets, A, B_inv @ A, c, B_inv, U, chunk)
     K, k = X.n_cells, len(targets)
-    known = has(law, BoxProbability)
+    known = has(law, BoxProbability) and has(law, BoxProbabilityRange)
     samples = None if known else getattr(law, "samples", None)
     if not known and samples is None:
-        raise TypeError("the noise must be SampledNoise or have known box probabilities")
+        raise TypeError(
+            "the noise must be SampledNoise or a law with box_probability and box_range"
+        )
     width = np.array([np.diff(e).min() for e in X.edges])
     band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples))
     if known:
