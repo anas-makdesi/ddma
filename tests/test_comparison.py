@@ -128,6 +128,11 @@ KNOWN_EMPTY = {
     # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
     # (ddma.interval_reachability.dt_mixed_monotone) 98 % is certified
     ("ddma.matrix_zonotope.lti.safety", "dc_motor_pola"),
+    # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
+    # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
+    # Lorenz states are too much on the quick grids
+    ("ddma.neural_abstraction.safety", "acc2d_l4dc"),
+    ("ddma.neural_abstraction.safety", "lorenz_tac"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -274,6 +279,10 @@ OK_RUNS = {
     # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 2,
+    # Mathiesen et al. 2025, a certified network in place of the known map: the two maps;
+    # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
+    "ddma.neural_abstraction.map": 2,
+    "ddma.neural_abstraction.safety": 6,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

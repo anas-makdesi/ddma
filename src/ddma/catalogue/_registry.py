@@ -42,6 +42,7 @@ BUILTIN_RECIPES: tuple[str, ...] = (
     "ddma.methods.mixed_monotone_recipe",
     "ddma.methods.msm_recipe",
     "ddma.methods.multilayer_recipe",
+    "ddma.methods.neural_abstraction_recipe",
     "ddma.methods.partitioned_recipe",
     "ddma.methods.pwa_control_recipe",
     "ddma.methods.reachability_recipe",

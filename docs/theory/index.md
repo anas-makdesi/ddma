@@ -79,6 +79,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0089](R-0089.md) | probability of staying safe or of reaching a target while avoiding a set within $N$ steps, on a finite model with a set of distributions per state and input: robust dynamic programming; lowest and highest mean for the three forms; reduction to today's winning sets without probabilities, loss when widening to intervals [elementary] | Nilim and El Ghaoui 2005, Thm. 1; Givan, Leach and Dean 2000; Gracia and Lahijanian 2025, Def. 6, Lemma 1, Thms. 2, 5; Gracia and Lahijanian 2026, Prop. 1; Trevizan et al. 2007, Thm. 2; Abate et al. 2008, Thm. 1 | {meth}`ddma.core.StochasticTransitions.safety_probability`, {meth}`ddma.core.StochasticTransitions.reach_avoid_probability`, {class}`ddma.core.SetValuedTransitions` |
 | [R-0090](R-0090.md) | smallest and largest probability of landing in a box when the shift and the size of log-concave noise range over a box (corners; closed form) [elementary; special cases published] | Dutreix and Coogan 2021 (TAC), Prop. 2, Thm. 1; Blaas et al. 2020, Prop. 2; Prékopa 1973 | {meth}`ddma.core.IndependentNoise.box_range`, {meth}`ddma.core.StochasticSystem.landing_range` |
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
+| [R-0098](R-0098.md) | a neural network with a proven error bound $\varepsilon$ on $X \times U$, with the disturbance $[-\varepsilon, \varepsilon]$ added, contains every run of the original system that stays in $X$; the proof of the bound by affine bounds on boxes; the alternating simulation (identity relation) [elementary] | Mathiesen, Vertovec, Fabiano, Laurenti and Abate 2025 (arXiv:2505.15497), Def. 1, Prop. 1, Thm. 1; Zhang et al. 2018 (NeurIPS), Thm. 3.2 | {func}`ddma.methods.neural_abstraction.certify_error`, {class}`ddma.methods.neural_abstraction.NeuralAbstraction` |
 
 ## New results (statements kept private until published)
 
@@ -174,4 +175,5 @@ R-0088
 R-0089
 R-0090
 R-0097
+R-0098
 ```
