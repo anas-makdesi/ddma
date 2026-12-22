@@ -476,6 +476,28 @@ that minimises it at a fixed cell volume (Weber, Rungger and Reissig 2017); see
 .. autofunction:: ddma.methods.cell_shape.unique_optimum_from_growth
 .. autofunction:: ddma.methods.cell_shape.unclipped_successor_counts
 
+Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
+------------------------------------------------------------------------------
+
+Cells merged by their best input in the vehicle's frame, used to order the inputs in
+reach-avoid synthesis on the grid (Sibai, Huriot, Martin and Arcak 2024, Algs. 3-5); see
+:doc:`../methods/sibai2024symmetry`.
+
+.. automodule:: ddma.methods.merged_symmetry
+   :no-members:
+
+.. autofunction:: ddma.methods.merged_symmetry.merge_symmetric_cells
+.. autofunction:: ddma.methods.merged_symmetry.guided_reach_avoid
+.. autoclass:: ddma.methods.merged_symmetry.GuidedSynthesis
+   :members: score_lengths
+.. autofunction:: ddma.methods.merged_symmetry.merge_cells
+.. autoclass:: ddma.methods.merged_symmetry.MergedCells
+   :members: n_merged, cells_per_state
+.. autofunction:: ddma.methods.merged_symmetry.relative_target_points
+.. autofunction:: ddma.methods.merged_symmetry.representative_images
+.. autofunction:: ddma.methods.merged_symmetry.rank_inputs
+.. autoclass:: ddma.methods.merged_symmetry.OffsetBoxTransitions
+
 Multi-layered abstraction-based controller synthesis (``ddma.methods.multilayer``)
 ----------------------------------------------------------------------------------
 
@@ -1131,6 +1153,37 @@ State-space systems (roadmap M1.5):
 .. autoclass:: ddma.core.LinearSystem
    :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, discretize, capabilities, as_discrete_time_system, as_continuous_time_system, from_control
 .. autofunction:: ddma.core.rk4_step
+
+Random systems (wave 6; see :doc:`../guides/random-systems`):
+
+.. automodule:: ddma.core.stochastic
+   :no-members:
+.. autoclass:: ddma.core.StochasticSystem
+   :members: from_nominal, step, sample_step, simulate, sample_transitions, landing_probability, landing_range, estimate_landing, capabilities, to_dict
+.. autoclass:: ddma.core.AffineNoise
+   :members: scale_at, scale_bounds, pull_back
+.. autoclass:: ddma.core.LandingRange
+.. autoclass:: ddma.core.LandingEstimate
+.. autoclass:: ddma.core.StochasticDynamics
+.. autoclass:: ddma.core.LandingProbability
+.. autoclass:: ddma.core.LandingRanges
+.. automodule:: ddma.core.noise
+   :no-members:
+.. autoclass:: ddma.core.IndependentNoise
+   :members: support, sample, box_probability, box_range
+.. autoclass:: ddma.core.GaussianNoise
+   :members: support, sample, box_probability, box_range, image
+.. autoclass:: ddma.core.UniformNoise
+.. autoclass:: ddma.core.SampledNoise
+   :members: sample, counts, box_range
+.. autoclass:: ddma.core.Normal1D
+   :members: mass, best_start, best_rate
+.. autoclass:: ddma.core.Uniform1D
+   :members: mass
+.. autoclass:: ddma.core.NoiseLaw
+.. autoclass:: ddma.core.BoxProbability
+.. autoclass:: ddma.core.BoxProbabilityRange
+.. autofunction:: ddma.core.clopper_pearson
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 

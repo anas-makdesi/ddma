@@ -54,7 +54,7 @@ def _same_uncertainty(a, b) -> bool:
 def _same_signature(a, b) -> bool:
     """The abstract system of one step is the concrete system of the next: the same object,
     or two records of the same class and name with the same state, input, initial and output
-    sets, time domain, disturbance, measurement noise, model and output map."""
+    sets, time domain, disturbance, measurement noise, random noise, model and output map."""
     if a is b:
         return True
     return (
@@ -68,6 +68,7 @@ def _same_signature(a, b) -> bool:
         and _same_uncertainty(
             getattr(a, "measurement_noise", None), getattr(b, "measurement_noise", None)
         )
+        and _same_uncertainty(getattr(a, "noise", None), getattr(b, "noise", None))
         and getattr(a, "model", None) is getattr(b, "model", None)
         and getattr(a, "abstraction", None) is getattr(b, "abstraction", None)
         and getattr(a, "output_map", None) is getattr(b, "output_map", None)
