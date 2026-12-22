@@ -43,7 +43,7 @@ PARAMETERS = {
 
 def _approximate(f, lo, hi, k, ctx):
     """Train a network on ``f`` (rows z to rows) and prove its error on ``[lo, hi]``."""
-    from ..numerics.taylor import TaylorModel, taylor_variables
+    from ..numerics.taylor import EnclosureError, TaylorModel, taylor_variables
     from .neural_abstraction import (
         JacobianMeanValueBounds,
         NeuralAbstraction,
@@ -61,6 +61,8 @@ def _approximate(f, lo, hi, k, ctx):
     try:  # does the entry's code run on Taylor models?
         m = f(taylor_variables(lo[None], hi[None]))
         taylor = isinstance(m, TaylorModel) and m.shape == (1, net.n_out)
+    except EnclosureError:  # yes, on smaller boxes: the proof splits
+        taylor = True
     except (TypeError, ValueError, AttributeError, IndexError):
         taylor = False
     bounds = TaylorBounds(f) if taylor else JacobianMeanValueBounds(f, k.J_lo, k.J_hi)

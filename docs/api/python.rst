@@ -823,6 +823,7 @@ Taylor models (``ddma.numerics.taylor``)
    :no-members:
 
 .. autofunction:: ddma.numerics.taylor.taylor_variables
+.. autoexception:: ddma.numerics.taylor.EnclosureError
 .. autoclass:: ddma.numerics.taylor.TaylorModel
    :members: range, sum, reshape
 

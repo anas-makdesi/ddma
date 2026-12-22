@@ -40,7 +40,12 @@ import operator
 
 import numpy as np
 
-__all__ = ["TaylorModel", "taylor_variables"]
+__all__ = ["EnclosureError", "TaylorModel", "taylor_variables"]
+
+
+class EnclosureError(ValueError):
+    """The enclosure of an argument leaves the domain of a function (a division, logarithm or
+    root). A smaller box may work."""
 
 
 def _iprod(alo, ahi, blo, bhi):
@@ -312,7 +317,7 @@ def _sin(m):
 def _need(m, positive, name):
     a, _ = m.range()
     if np.any(a <= 0) if positive else np.any(a < 0):
-        raise ValueError(f"{name}: the enclosure of the argument leaves the domain")
+        raise EnclosureError(f"{name}: the enclosure of the argument leaves the domain")
 
 
 def _root(m, fn, dfn, name):
@@ -321,9 +326,9 @@ def _root(m, fn, dfn, name):
     argument is nonnegative there [elementary]."""
     a, b = m.range()
     if np.any(b < 0):
-        raise ValueError(f"{name}: the argument is negative on a box")
+        raise EnclosureError(f"{name}: the argument is negative on a box")
     if np.any(m.value < 0):
-        raise ValueError(f"{name}: the argument is negative at the centre of a box")
+        raise EnclosureError(f"{name}: the argument is negative at the centre of a box")
     with np.errstate(divide="ignore"):
         s = dfn(m.value)
     ok = np.isfinite(s)
@@ -368,7 +373,7 @@ def _power(m, p):
             return m
         a, b = m.range()
         if k < 0 and np.any((a <= 0) & (b >= 0)):
-            raise ValueError("division by an expression whose enclosure contains 0")
+            raise EnclosureError("division by an expression whose enclosure contains 0")
         # odd exponents: equal slopes at +-v; even ones: only at v (for k < 0 the range has
         # one sign, so -v is outside it)
         crit = (-m.value,) if k % 2 else ()

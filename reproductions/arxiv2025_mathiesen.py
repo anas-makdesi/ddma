@@ -256,9 +256,7 @@ def koopman(path=DATA):
     affine map, so its mean squared error is at least that of the best affine map."""
     lo, hi, eps = [-0.5, -0.5], [0.5, 0.5], 0.1
     print("\nSec. 4.2: trajectory predictor, eps = 0.1 (source: 99.03 % certified)")
-    print(
-        f"largest error of the affine predictor with the least mean squared error: {abs(kappa(1.0)) / 6:.4f}"
-    )
+    print(f"largest error of the least squares affine predictor: {abs(kappa(1.0)) / 6:.4f}")
     with np.load(path) as d:
         nets = {"least squares affine predictor": best_affine_predictor()}
         for k in sorted(k for k in d.files if k.startswith("Koopman/") and k.endswith("/W")):
@@ -269,10 +267,13 @@ def koopman(path=DATA):
     for name, net in nets.items():
         e = y - net(z)
         c = certify_error(quadratic_trajectory, net, lo, hi, eps)
+        fine = certify_error(quadratic_trajectory, net, lo, hi, eps, cells=16)
         print(
             f"{name}: mean squared error {np.mean(e**2) / 0.25:.4f} (states scaled to [-1, 1]), "
-            f"certified {100 * c.fraction:.2f} %, {c.outputs.size} counterexamples at "
-            f"{len(np.unique(np.round(c.counterexamples, 9), axis=0))} points"
+            f"largest {np.abs(e).max():.3f}; within eps on {100 * np.mean(np.abs(e) <= eps):.1f} % "
+            f"of the samples\n  certified {100 * c.fraction:.2f} %, {c.outputs.size} "
+            f"counterexamples at {len(np.unique(c.counterexamples, axis=0))} points; "
+            f"from a 16 x 16 grid {100 * fine.fraction:.2f} %"
         )
         out[name] = c
     return out

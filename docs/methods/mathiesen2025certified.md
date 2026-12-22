@@ -102,9 +102,32 @@ winning set.
 
 **Table 1.** The authors' networks are stored in their repository as large files that could not
 be downloaded here, so ddma trained its own 16 networks with the source's layers, activation,
-loss, batch size (4,096) and iterations (50,000), up to the scaling below. @TABLE@
+loss, batch size (4,096) and iterations (50,000), up to the scaling below. All 16 networks are certified on
+100 % of the domain at the source's $\varepsilon$ (App. A), as in the source, with one training
+seed each. The proofs take 0.01 to 2.5 s (5 s in total; the source reports 0.02 to 94.5 s). The times do
+not compare the two provers: ddma's networks are different ones, and most have errors well
+below $\varepsilon$ (for example 0.0055 against 0.02 for `Sine2D`), which makes the proof
+easier.
 
-**Sec. 4.2 (trajectory predictor of the quadratic system, $\varepsilon = 0.1$).** @KOOP@
+**Sec. 4.2 (trajectory predictor of the quadratic system, $\varepsilon = 0.1$).** The published
+code trains an autoencoder with a linear map in between and, by default, no hidden layers;
+the paper does not state the layers. Such a network has no activation function, so it is an
+**affine** map of the initial state, while the exact trajectory contains $x_1(0)^2$. ddma
+trained this network with the library the source uses (dlkoopman 1.2.1), its settings (App. B)
+and trajectories from the exact solution:
+
+| predictor | mean squared error (scaled) | largest error | certified | counterexamples |
+|---|---|---|---|---|
+| source | 0.002 | not printed | 99.03 % | 29 at 2 points near a corner |
+| trained here, seed 0 | 0.0019 | 0.129 | 83.8 % (99.2 % from a 16 x 16 grid) | 33 at 2 points, both corners |
+| trained here, seed 10 | 0.0020 | 0.129 | 91.2 % (98.9 % from a 16 x 16 grid) | 18 at 1 corner |
+| least squares affine map (closed form) | 0.0017 | 0.0994 | 100 % | 0 |
+
+The error, the size of the certified part and the place of the counterexamples agree with the
+source; the exact figures depend on its network and on where boxes are split, since a box with
+a counterexample is given up whole. The last row shows how close the case is: the affine map
+with the least mean squared error stays just below $\varepsilon = 0.1$, and a slightly
+worse one exceeds it in the corners.
 
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): the dReal columns of Table 1, the
 exact figures of Sec. 4.2, and Sec. 4.3 (compression of a network with 4.2 million weights;

@@ -60,6 +60,7 @@ CHECKS = {
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
+    "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2019_reissig_optimal": (["reproductions/tac2019_reissig_optimal.py"], "quick"),

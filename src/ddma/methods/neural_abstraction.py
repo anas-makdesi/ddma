@@ -56,7 +56,8 @@ from ..core import (
     RelationHolds,
 )
 from ..core.relations import Equal, Identity, SameInput
-from ..numerics.taylor import taylor_variables
+from ..core.statespace import identity_output
+from ..numerics.taylor import EnclosureError, taylor_variables
 from .neural_network import LinearBounds, NeuralNetwork, _boxes
 
 __all__ = [
@@ -160,7 +161,8 @@ class ErrorCertificate:
     @property
     def holds(self) -> bool:
         """The bound is proven on all of Z for every output."""
-        return not self.outputs.size and not self.open_outputs.size
+        covered = bool(np.all(self.certified > 1 - 1e-9))
+        return covered and not self.outputs.size and not self.open_outputs.size
 
     @property
     def fraction(self) -> float:
@@ -208,6 +210,27 @@ def _halves(lo, hi, axis):
     hi1[q, axis] = mid
     lo2[q, axis] = mid
     return (lo, hi1), (lo2, hi)
+
+
+def _bounds_or_split(bounds, lo, hi, m):
+    """``bounds(lo, hi)``, with bounds of infinite width on the boxes where the enclosure of
+    an argument leaves a function's domain: these boxes are split."""
+    try:
+        return bounds(lo, hi)
+    except EnclosureError:
+        n, d = lo.shape
+        if n == 1:
+            A, inf = np.zeros((1, m, d)), np.full((1, m), np.inf)
+            return LinearBounds(A, -inf, A, inf)
+        k = n // 2
+        a = _bounds_or_split(bounds, lo[:k], hi[:k], m)
+        b = _bounds_or_split(bounds, lo[k:], hi[k:], m)
+        return LinearBounds(
+            np.concatenate([a.A_lo, b.A_lo]),
+            np.concatenate([a.b_lo, b.b_lo]),
+            np.concatenate([a.A_hi, b.A_hi]),
+            np.concatenate([a.b_hi, b.b_hi]),
+        )
 
 
 def _gap(F, q, j):
@@ -263,8 +286,7 @@ def certify_error(
         for a network that equals f). The source fixes the bound and mentions a search for
         the best one without an algorithm (Remark 2).
     bounds : ``(lo, hi) -> LinearBounds`` of f on boxes (default ``TaylorBounds(f)``).
-    cells : start from a uniform grid of this many cells per axis (for an f whose bounds do
-        not exist on the whole region, e.g. a division whose enclosure contains 0).
+    cells : start from a uniform grid of this many cells per axis.
     max_boxes : budget of examined boxes; what is left is returned as undecided.
     batch : boxes handled at once.
 
@@ -275,7 +297,13 @@ def certify_error(
     _boxes(lo, hi, d)
     if np.any(lo >= hi):
         raise ValueError("the region needs lo < hi on every axis")
-    bounds = TaylorBounds(f) if bounds is None else bounds
+    if int(cells) < 1:
+        raise ValueError("cells must be at least 1")
+    user = TaylorBounds(f) if bounds is None else bounds
+
+    def bounds(a, b):
+        return _bounds_or_split(user, a, b, m)
+
     find = epsilon is None
     if find:
         if not slack > 0:
@@ -383,7 +411,7 @@ def certify_error(
         np.concatenate(cex_j) if cex_j else np.zeros(0, int),
         np.concatenate(cex_e) if cex_e else np.zeros(0),
         L, H, J, n_boxes, n_split_f, network,
-        getattr(bounds, "source", None), getattr(bounds, "statement", ""),
+        getattr(user, "source", None), getattr(user, "statement", ""),
     )  # fmt: skip
 
 
@@ -504,6 +532,8 @@ class NeuralAbstraction:
         want = ContinuousTimeSystem if self.continuous else DiscreteTimeSystem
         if not isinstance(concrete, want):
             raise TypeError(f"the concrete system must be a {want.__name__}")
+        if concrete.output_map not in (None, identity_output):
+            raise ValueError("the concrete output map must be H(x) = x")
         S = concrete.state_space
         if not (isinstance(S, Box) and np.array_equal(S.lo, self.X.lo)
                 and np.array_equal(S.hi, self.X.hi)):  # fmt: skip

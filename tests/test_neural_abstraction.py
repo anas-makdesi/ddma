@@ -227,7 +227,7 @@ def test_continuous_time_and_refusals():
         A.as_abstraction(ContinuousTimeSystem(lambda x, u, w: f(x), Box([-2], [2]), U0))
     with pytest.raises(ValueError, match="not proven"):
         NeuralAbstraction(net, certify_error(f, net, [-1], [1], 1e-6))
-    for bad in (dict(epsilon=0.0), dict(epsilon=-1.0), dict(slack=0.0)):
+    for bad in (dict(epsilon=0.0), dict(epsilon=-1.0), dict(slack=0.0), dict(cells=0)):
         with pytest.raises(ValueError):
             certify_error(f, net, [-1], [1], **bad)
     with pytest.raises(ValueError, match="shape"):
@@ -252,6 +252,8 @@ def test_a_certificate_is_not_used_for_something_else():
         return 0.5 * x + u
 
     assert A.as_abstraction(DiscreteTimeSystem(step, X, U)).relation.left == "abstract"
+    with pytest.raises(ValueError, match="output map"):
+        A.as_abstraction(DiscreteTimeSystem(step, X, U, output_map=lambda x: 2 * x))
     with pytest.raises(ValueError, match="input set"):  # u = 0.5 is no input of the plant
         A.as_abstraction(DiscreteTimeSystem(step, X, Box([-0.1], [0.1])))
 
@@ -260,3 +262,16 @@ def test_a_function_that_is_not_defined_everywhere_is_refused():
     net = NeuralNetwork([[[0.0]]], [[0.5]])
     with np.errstate(invalid="ignore"), pytest.raises(ValueError, match="not finite"):
         certify_error(lambda z: np.sqrt(z - 0.1), net, [0], [1], 0.6)
+
+
+def test_boxes_on_which_an_enclosure_fails_are_split():
+    """1 / (1 + z^2)^2 is smooth, but the enclosure of its denominator on a large box
+    contains 0."""
+
+    def f(z):
+        return 1 / (1 + z**2) ** 2
+
+    net = fit_network(f, [-3], [3], (16,), rng=np.random.default_rng(0), iterations=1500)
+    c = certify_error(f, net, [-3], [3])
+    z = np.linspace(-3, 3, 20_001)[:, None]
+    assert c.holds and np.abs(f(z) - net(z)).max() <= c.epsilon[0]
