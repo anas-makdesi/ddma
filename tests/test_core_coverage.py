@@ -95,6 +95,18 @@ def test_relation_record_and_side_conditions():
         _abstraction(measurement_noise=W)
 
 
+def test_random_system_is_refused():
+    c, a, r = _parts()
+    noisy = core.StochasticSystem(
+        dynamics=lambda x, u, w, e: x + e,
+        state_space=c.state_space,
+        input_space=c.input_space,
+        noise=core.GaussianNoise([0.0], [[0.01]]),
+    )
+    with pytest.raises(core.RelationError, match="has noise"):
+        r.kind_record.check(noisy, a, r)
+
+
 def test_other_kinds_refuse_a_coverage():
     c, a, r = _parts()
     with pytest.raises(core.RelationError, match="every related pair"):

@@ -1507,8 +1507,8 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
     side conditions that do not depend on the dynamics.
 
     - The abstraction is on the left, and the relation is one-sided.
-    - The concrete system is deterministic (the source's Sec. II): no recorded disturbance
-      or measurement noise, and no record of successor sets only.
+    - The concrete system is deterministic (the source's Sec. II): no recorded disturbance,
+      measurement noise or random noise, and no record of successor sets only.
     - Outputs are compared by a :class:`Distance` (condition (ii)) or are :class:`Equal`.
     - :math:`U_a \\subseteq U_c`: every abstract input is one concrete input, the same in
       every state. Condition (iii) of the source lets the concrete input depend on the related
@@ -1527,11 +1527,11 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
         raise RelationError(
             "a pac_alternating_simulation has the abstraction on the left and is one-sided"
         )
-    for what in ("disturbance", "measurement_noise"):
+    for what in ("disturbance", "measurement_noise", "noise"):
         if getattr(concrete, what, None) is not None:
             raise RelationError(
                 f"a pac_alternating_simulation is defined for a deterministic system; this one "
-                f"has a {what} (Devonport et al. 2021, Sec. II)"
+                f"has {what} (Devonport et al. 2021, Sec. II)"
             )
     set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
     if set_valued and not has(concrete, PointDynamics):

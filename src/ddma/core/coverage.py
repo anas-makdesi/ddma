@@ -13,7 +13,7 @@ may land exactly there. With cells :math:`A = [0, 1)`, :math:`B = [1, 2)`,
 :math:`f(x) = 1.5` for :math:`x < 1.9` and :math:`2.5` otherwise, the abstraction
 :math:`A \\to B \\to B` misses one tenth of :math:`B`, yet every run from :math:`A` is in
 :math:`C` after two steps. Coppola, Peruffo and Mazo make this point about one-step samples
-with such an example (HSCC 2023, arXiv:2211.01793, Sec. 3.3, Example 1) and about Devonport et
+with such an example (arXiv:2211.01793, Sec. 3.3, Example 1) and about Devonport et
 al. 2021 in particular (2026, related work). So a controller refined through such a relation
 has only the guarantees of :func:`success_probability`, and :func:`ddma.core.refine` refuses it.
 
