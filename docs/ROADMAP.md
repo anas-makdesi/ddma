@@ -119,7 +119,7 @@ join the wave whose machinery they need.
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
 | 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | done |
 | 5 Linear, PWA, DAE | 12 | Alanwar et al. 2023 (compared with wave 5) | M3.3 | linear part done [#206](https://github.com/anas-makdesi/ddma/pull/206) |
-| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | M4.2 done [#212](https://github.com/anas-makdesi/ddma/pull/212); M4.3 in progress [#209](https://github.com/anas-makdesi/ddma/pull/209) |
+| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | M4.2 done [#212](https://github.com/anas-makdesi/ddma/pull/212); M4.3 in progress [#209](https://github.com/anas-makdesi/ddma/pull/209), [#216](https://github.com/anas-makdesi/ddma/pull/216) |
 | 6 Stochastic | 29 | Soudjani, Abate 2013 | M4.6 | planned |
 | 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | planned |
 | 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | planned |
@@ -127,7 +127,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | planned |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | planned |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
-| 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | planned |
+| 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | in progress [#215](https://github.com/anas-makdesi/ddma/pull/215) |
 | 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | planned |
 | 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | planned |
 | 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | planned |
@@ -285,7 +285,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.15 | **Hsu, Majumdar, Mallik, Schmuck (2018)**: multi-layered and lazy synthesis. Wave 4, #26. | Needs the partition core of M3.2. | done [#99](https://github.com/anas-makdesi/ddma/pull/99) |
 | M2.16 | **Weber, Rungger, Reissig (TAC 2017)**: optimized cell shapes. Wave 4, #14. | Changes the grid, not the relation. | done [#100](https://github.com/anas-makdesi/ddma/pull/100) |
 | M2.17 | **Ivanova, Saoud, Girard (2022)**: lazy synthesis for monotone systems. Wave 4, #27. | On-demand successors for monotone systems. | done [#101](https://github.com/anas-makdesi/ddma/pull/101) |
-| M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | planned |
+| M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | in progress: the relation is in [#215](https://github.com/anas-makdesi/ddma/pull/215), the method follows |
 | M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | planned |
 | M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven child of M2.6; relation to be confirmed from the full text. | planned |
 | M2.21 | **Banse et al. (L4DC 2023)**: memory-dependent abstractions from output trajectories. Wave 7, #42. | Data-driven, no model-based parent; relation to be confirmed. | planned |
@@ -358,7 +358,7 @@ time, when a reproduction needs them.
 |---|---|---|---|
 | M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. | planned |
 | M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. | done [#212](https://github.com/anas-makdesi/ddma/pull/212) (`ddma.core.StochasticSystem`, noise laws, landing probabilities and their range over a cell, R-0090; benchmarks from Lahijanian et al. 2015, Dutreix and Coogan 2021, Soudjani and Abate 2013 instead of ARCH-COMP entries); left: random mode switches |
-| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | in progress: finite models and horizons of $N$ steps [#209](https://github.com/anas-makdesi/ddma/pull/209) (`ddma.core.finite_stochastic`, R-0089: one distribution, intervals, or fixed probabilities of clusters per state and input; safety and reach-avoid in Python and C++; same values as IntervalMDP.jl [#205](https://github.com/anas-makdesi/ddma/pull/205); PRISM files [#207](https://github.com/anas-makdesi/ddma/pull/207)); left: unlimited horizon, the product with the automata of MS, guarantees for a concrete system (M4.5), MATLAB |
+| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | in progress: finite models and horizons of $N$ steps [#209](https://github.com/anas-makdesi/ddma/pull/209) (`ddma.core.finite_stochastic`, R-0089: one distribution, intervals, or fixed probabilities of clusters per state and input; safety and reach-avoid in Python and C++; same values as IntervalMDP.jl [#205](https://github.com/anas-makdesi/ddma/pull/205); PRISM files [#207](https://github.com/anas-makdesi/ddma/pull/207)); expected total cost over $N$ steps [#216](https://github.com/anas-makdesi/ddma/pull/216) (`ddma.core.expected_cost`, R-0094); left: unlimited horizon, the product with the automata of MS, guarantees for a concrete system (M4.5), MATLAB |
 | M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. | planned |
 | M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. Wave 6, #9. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
 | M4.6 | **Soudjani, Abate (SIADS 2013)**: Markov-chain abstraction by gridding with an explicit error. Wave 6, #29; AMYTISS as cross-check. | Paper results reproduced; error bound checked against the source. | planned |
@@ -479,3 +479,4 @@ linked in the M0 and M1 tables.
 | [#208](https://github.com/anas-makdesi/ddma/pull/208) | M4: references for the wave 6 core |
 | [#209](https://github.com/anas-makdesi/ddma/pull/209) | M4.3 (finite models, $N$ steps) |
 | [#212](https://github.com/anas-makdesi/ddma/pull/212) | M4.2 |
+| [#216](https://github.com/anas-makdesi/ddma/pull/216) | M4.3 (expected cost, $N$ steps) |

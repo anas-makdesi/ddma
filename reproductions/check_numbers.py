@@ -55,6 +55,10 @@ CHECKS = {
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
+    "book2017_bertsekas_inventory": (
+        ["reproductions/book2017_bertsekas_inventory.py"],
+        "quick",
+    ),
     "tac2006_tabuada": (["reproductions/tac2006_tabuada.py"], "quick"),
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
@@ -110,6 +114,7 @@ CHECKS = {
     "hscc2019_tira": (["reproductions/hscc2019_tira.py"], "quick"),
     "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
+    "nfm2024_sibai_table1": (["reproductions/nfm2024_sibai_table1.py", "--full"], "full"),
     "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),
     "cdc2025_janssens_pendulum": (["reproductions/cdc2025_janssens.py", "--pendulum"], "quick"),
     "nahs2016_liu": (["reproductions/nahs2016_liu.py"], "quick"),
