@@ -34,9 +34,8 @@ The kinds of bound (``kind=``); ``"norm"`` and ``"cell"`` are not ordered, both 
     largest minus smallest density, (3.12), where that is smaller than ``"directional"``;
 ``"variation"``
     half of the integral of :math:`|t(\\bar x \\mid x) - t(\\bar x \\mid x')|` in (3.14), taken
-    over the whole space and not only over the safe set. Needs
-    no volume and no slope. Good
-    when the noise is small beside the safe set, worse than the others when it is large.
+    over the whole space and not only over the safe set. Needs no volume and no slope. Good when
+    the noise is small beside the safe set, worse than the others when it is large.
 
 Not covered: modes that switch at random (Secs. 4 and 6.2.2 of the source), inputs to choose
 (give one fixed input, or the closed loop as the system), worst-case disturbances.
@@ -292,8 +291,8 @@ class GaussianSlopes:
         """Per box a bound on the total variation distance
         :math:`\\frac12 \\int |t(\\bar x \\mid x) - t(\\bar x \\mid x')| \\, d\\bar x` over all
         :math:`x, x'` of the box: half of the integral in (3.14), here over the whole space. With
-        :math:`\\Delta\\mu` the width of the mean's range and :math:`[\\sigma_1, \\sigma_2]` the range
-        of the size, it is at most
+        :math:`\\Delta\\mu` the width of the mean's range and
+        :math:`[\\sigma_1, \\sigma_2]` the range of the size, it is at most
         :math:`2\\Phi(\\Delta\\mu / 2\\sigma_1) - 1 + 2\\varphi(1) \\ln(\\sigma_2/\\sigma_1)` in one
         coordinate, and :math:`1 - \\prod_l (1 - v_l)` over independent coordinates [elementary,
         R-0102]."""
