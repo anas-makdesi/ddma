@@ -203,7 +203,8 @@ class FiniteCosts:
         """Running costs of the transitions from ``(q, p)`` to each state of ``succ``."""
         succ = np.asarray(succ, np.int64)
         if callable(self.running):
-            out = np.asarray(self.running(int(q), int(p), succ), float).reshape(-1)
+            # a copy: the callable may reuse its array
+            out = np.array(self.running(int(q), int(p), succ), float).reshape(-1)
             if out.size != succ.size or np.isnan(out).any() or (out < 0).any():
                 raise ValueError("running(q, p, succ) must give one cost in [0, inf] per successor")
             return out
@@ -355,18 +356,24 @@ class ExpectedCostResult:
     horizon: int
 
 
-def _mean_with_inf(model, W, highest: bool, pairs, backend: str) -> np.ndarray:
-    """``model.mean`` for values that may be ``inf``: infinite as soon as an infinite value has
-    a positive probability (R-0094, item 3)."""
+def _mean_with_inf(model, W, highest: bool, pairs, charged, backend: str) -> np.ndarray:
+    """``model.mean`` for values that may be ``inf`` (R-0094, item 3). ``charged``: per pair,
+    whether some allowed distribution gives an infinite value a positive probability (used for
+    the highest mean only)."""
     bad = np.isinf(W)
     if not bad.any():
         return model.mean(W, highest, pairs, backend)
-    mass = model.mean(bad.astype(float), highest, pairs, backend)
-    # highest: where the mass is 0 the filled value does not count. lowest: a value above all
-    # finite ones is avoided by the minimising distribution whenever it can be.
-    fill = 0.0 if highest else 1.0 + 2.0 * float(np.max(W[~bad], initial=0.0))
-    out = model.mean(np.where(bad, fill, W), highest, pairs, backend)
-    out[mass > (0.0 if highest else _MASS_TOLERANCE)] = np.inf
+    if highest:  # where no distribution reaches an infinite value, the filled one does not count
+        out = model.mean(np.where(bad, 0.0, W), True, pairs, backend)
+        out[charged] = np.inf
+        return out
+    # a value at least as large as all finite ones is avoided whenever it can be
+    fill = float(np.max(W[~bad], initial=0.0))
+    mass = model.mean(bad.astype(float), False, pairs, backend)
+    out = model.mean(np.where(bad, fill, W), False, pairs, backend)
+    left = mass > 0
+    out[left] = np.maximum(out[left] - mass[left] * fill, 0.0)  # what rounding left on them
+    out[mass > _MASS_TOLERANCE] = np.inf
     return out
 
 
@@ -394,8 +401,10 @@ def expected_cost(
     **Infinite costs.** An expected cost is infinite as soon as an infinite cost has a positive
     probability. With a terminal cost ``inf`` outside a target, ``upper`` is therefore finite
     only where the target is reached within :math:`N` steps for sure. Give missing the target a
-    finite price instead where the noise makes it possible. For ``lower`` a probability of at
-    most 1e-12 is taken as rounding, which can only make ``lower`` smaller.
+    finite price instead where the noise makes it possible. In doubt about rounding ``upper``
+    counts a probability as positive (:meth:`~ddma.core.StochasticTransitions.support`) and
+    ``lower`` counts one of at most 1e-12 as 0, so with interval bounds whose sum misses 1 by
+    rounding ``upper`` can be ``inf`` and ``lower`` finite.
 
     ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
     ``(|Q|,)`` for the same at every step, with -1 for stopping. ``backend``: as for ``mean``.
@@ -414,8 +423,9 @@ def expected_cost(
     if policy is not None:
         policy = _given_policy(policy, N, enabled, may_stop)
     pairs = np.flatnonzero(enabled)
-    if callable(costs.running):
-        ptr, succ = model.support()._cached_rows()
+    per_transition = callable(costs.running)
+    ptr, succ = model.support()._cached_rows()
+    if per_transition:
         rows = {int(k): succ[ptr[k] : ptr[k + 1]] for k in pairs}
         steps = {k: costs.step_costs(*divmod(k, n_p), ys) for k, ys in rows.items()}
 
@@ -423,13 +433,20 @@ def expected_cost(
         """Lowest or highest mean of running cost plus ``W``, per pair of ``ks``."""
         if not ks.size:
             return np.zeros(0)
-        if not callable(costs.running):
-            return costs.running.ravel()[ks] + _mean_with_inf(model, W, highest, ks, backend)
+        if not per_transition:
+            bad, charged = np.isinf(W), None
+            if highest and bad.any():
+                count = np.concatenate([[0], np.cumsum(bad[succ])])
+                charged = count[ptr[ks + 1]] > count[ptr[ks]]
+            return costs.running.ravel()[ks] + _mean_with_inf(
+                model, W, highest, ks, charged, backend
+            )
         out = np.empty(ks.size)
         for i, k in enumerate(ks.tolist()):
             total = np.zeros(n)
             total[rows[k]] = steps[k] + W[rows[k]]
-            out[i] = _mean_with_inf(model, total, highest, ks[i : i + 1], backend)[0]
+            charged = np.isinf(total).any()
+            out[i] = _mean_with_inf(model, total, highest, ks[i : i + 1], charged, backend)[0]
         return out
 
     settled = costs.terminal if may_stop else np.full(n, np.inf)

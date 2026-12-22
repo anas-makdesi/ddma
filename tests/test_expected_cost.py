@@ -239,6 +239,58 @@ def test_rounding_does_not_make_the_lower_bound_infinite():
     assert np.all(np.isinf(r.upper))
 
 
+def test_an_unrelated_huge_price_does_not_leak_into_lower():
+    """0.7 + 0.2 + 0.1 is just below 1 in double precision; that rounding error must not bring
+    the price of a state that cannot be reached into ``lower``."""
+    lo, hi = np.zeros((5, 1, 5)), np.zeros((5, 1, 5))
+    lo[:, 0, :3] = hi[:, 0, :3] = [0.7, 0.2, 0.1]
+    hi[:, 0, 3] = 1.0
+    model = IntervalTransitions.from_dense(lo, hi)
+    for price in (0.0, 1e12, 1e18, 1e308):
+        costs = FiniteCosts([0.0, 0.0, 0.0, np.inf, price], np.ones((5, 1)))
+        for backend in BACKENDS:
+            r = expected_cost(model, costs, 1, may_stop=False, backend=backend)
+            close(r.lower, np.ones(5))
+
+
+def test_a_state_with_probability_zero_does_not_count():
+    """A stored probability 0 on an infinite cost, also as an interval model, and the same for
+    costs per pair and per transition."""
+    ptr, idx = np.arange(5) * 4, np.tile(np.arange(4), 4)
+    p = np.tile([0.7, 0.2, 0.1, 0.0], 4)
+    markov = MarkovTransitions(1, ptr, idx, p)
+    terminal = [0.0, 0.0, 0.0, np.inf]
+    for model in (markov, markov.to_intervals()[0], IntervalTransitions(1, ptr, idx, p, p)):
+        for running in (np.ones((4, 1)), lambda q, p, ys: np.ones(len(ys))):
+            r = expected_cost(model, FiniteCosts(terminal, running), 1, may_stop=False)
+            close(r.upper, np.ones(4))
+            close(r.lower, np.ones(4))
+
+
+def test_largest_finite_price_next_to_an_infinite_one():
+    coin = MarkovTransitions.from_dense([[[0.5, 0.5]], [[0.0, 1.0]]])
+    big = np.finfo(float).max
+    r = expected_cost(coin, FiniteCosts([np.inf, big], np.zeros((2, 1))), 1)
+    np.testing.assert_array_equal(r.upper, [np.inf, big])
+    np.testing.assert_array_equal(r.lower, [np.inf, big])
+
+
+def test_callable_may_reuse_its_array():
+    swap = MarkovTransitions.from_dense([[[0.0, 1.0]], [[1.0, 0.0]]])
+    buffer = np.zeros(1)
+
+    def running(q, p, successors):
+        buffer[:] = 5.0 if q == 0 else 1.0
+        return buffer
+
+    costs = FiniteCosts([0.0, 0.0], running)
+    np.testing.assert_array_equal(expected_cost(swap, costs, 1, may_stop=False).upper, [5, 1])
+    T = swap.support()
+    np.testing.assert_array_equal(
+        value_iteration(T, FiniteCosts([np.inf, 0.0], running), 1), [5.0, 0.0]
+    )
+
+
 def test_no_enabled_input():
     P = np.zeros((2, 1, 2))
     P[0, 0] = [0.5, 0.5]
