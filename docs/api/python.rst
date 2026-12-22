@@ -1110,6 +1110,8 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
    :members: finite, allowed
 .. autofunction:: ddma.core.optimal_stopping
 .. autofunction:: ddma.core.value_iteration
+.. autofunction:: ddma.core.expected_cost
+.. autoclass:: ddma.core.ExpectedCostResult
 
 .. automodule:: ddma.synthesis.optimal
    :no-members:
