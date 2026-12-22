@@ -113,6 +113,68 @@ def test_membership_matches_polytope(seed):
     np.testing.assert_array_equal(Z.contains(pts), inside_P)
 
 
+def scaled_member(rng, kind, s):
+    """A constrained zonotope with badly scaled numbers, a member of it by construction (many
+    factors at +-1), and a point outside, beyond a supporting plane by 1e-3 of the width."""
+    n, p = rng.integers(1, 6), rng.integers(6, 12)
+    m = rng.integers(1, 5)
+    c, G, A = rng.normal(size=n), rng.normal(size=(n, p)), rng.normal(size=(m, p))
+    xi = np.where(rng.random(p) < 0.5, rng.choice([-1.0, 1.0], p), rng.uniform(-1, 1, p))
+    span = np.log10(s)
+    if kind == "all":
+        c, G, A = s * c, s * G, s * A
+    elif kind == "small":
+        c, G, A = c / s, G / s, A / s
+    elif kind == "rows":
+        G = G * 10 ** rng.uniform(-span, span, (n, 1))
+        A = A * 10 ** rng.uniform(-span, span, (m, 1))
+    elif kind == "columns":
+        k = 10 ** rng.uniform(-span, span, p)
+        G, A = G * k, A * k
+    else:  # dependent constraints: consistent only up to rounding
+        A = s * np.vstack([A, rng.normal(size=(2, m)) @ A])
+    x = c + G @ xi
+    d = rng.normal(size=n) / np.abs(G).sum(axis=1)
+    width = np.abs(d @ G).sum()
+    out = x + (d @ c + (1 + 1e-3) * width - d @ x) * d / (d @ d)
+    return ConstrainedZonotope(c, G, A, A @ xi), x, out
+
+
+@pytest.mark.parametrize("kind", ["all", "small", "rows", "columns", "dependent"])
+@pytest.mark.parametrize("s", [1e4, 1e8])
+def test_membership_with_badly_scaled_numbers(kind, s):
+    """No wrong no (F-241): the former test called up to a third of such members outside."""
+    rng = np.random.default_rng(0)
+    for _ in range(60):
+        Z, x, out = scaled_member(rng, kind, s)
+        assert Z.contains(x)
+        assert not Z.contains(out)
+
+
+def test_membership_does_not_depend_on_the_units():
+    """The same set and points in other units (and each equation in its own) give the same
+    answers, also close to the boundary."""
+    rng = np.random.default_rng(3)
+    for _ in range(15):
+        Z = random_cz(rng, n=2, p=5, nc=2)
+        pts = rng.normal(scale=2.0, size=(10, 2))
+        want = Z.contains(pts)
+        for s in (1e-9, 1e-4, 1e5, 1e9):
+            k = s * 10 ** rng.uniform(-3, 3, 2)
+            S = ConstrainedZonotope(s * Z.center, s * Z.generators, k[:, None] * Z.A, k * Z.b)
+            np.testing.assert_array_equal(S.contains(s * pts), want)
+
+
+def test_membership_tolerances():
+    Z = ConstrainedZonotope([0.0], [[1.0]])
+    assert Z.contains([1.0]) and Z.contains([1.0 + 1e-8]) and not Z.contains([1.0 + 1e-6])
+    assert Z.contains([1.01], tol=0.02) and not Z.contains([1.03], tol=0.02)
+    # a point set and a constraint without factors
+    P = ConstrainedZonotope([1e6, 0.0])
+    assert P.contains([1e6, 0.0]) and not P.contains([1e6 + 1, 0.0])
+    assert not ConstrainedZonotope.empty(2).contains([0.0, 0.0])
+
+
 @pytest.mark.parametrize("seed", range(4))
 def test_support_and_box_hull_match_polytope(seed):
     rng = np.random.default_rng(seed)

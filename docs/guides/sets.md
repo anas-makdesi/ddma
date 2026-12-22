@@ -126,6 +126,14 @@ in the core; the method itself is its own thread.
 | support function, box hull | `support`, `box_hull` | LP | [elementary]; Sec. 5 |
 | meets a box | `meets_boxes` | LP | definition |
 
+Membership: `contains` answers no only with a proof, a direction $y$ with
+$y r > \|y M\|_1$, where $M = [G; A]$ and $r = [x - c; b]$ stack the equations of the set (then
+no $\|\xi\|_\infty \le 1$ solves $M \xi = r$) [elementary]. A linear program proposes $y$; the
+inequality is checked on the data of the set, with a slack of $10^{-7}$ relative to the size of
+each equation. So the answer errs only towards yes and does not depend on units. The other
+linear-program answers (`is_empty`, `meets_boxes`, `support`, `factor_bounds`) are the solver's own:
+keep the numbers of a set between about $10^{-4}$ and $10^4$ when you rely on them.
+
 Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
 hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever
 $d_m \ge 0$ and returns the empty set when $d_m < 0$ (the whole zonotope is then beyond the
