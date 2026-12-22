@@ -36,7 +36,11 @@ returned, never an unproven one.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
+
+from .finite import _mask
 
 __all__ = ["highest_reach", "lowest_reach", "solve_unlimited"]
 
@@ -97,7 +101,7 @@ def _best(group, value, highest: bool):
 
 
 def _replace(old, new, at):
-    """``old`` with the rows ``at`` replaced by those of ``new``."""
+    """``old`` with the rows ``at`` replaced by the rows of ``new``, in this order."""
     n = old[0].size - 1
     both = (
         np.concatenate([old[0], old[0][-1] + new[0][1:]]),
@@ -105,15 +109,15 @@ def _replace(old, new, at):
         np.concatenate([old[2], new[2]]),
     )
     pick = np.arange(n)
-    pick[at] = n + at
+    pick[at] = n + np.arange(at.size)
     return _select(both, pick)
 
 
-def _solve(rows, var, n_var, V, add, scale_out=None):
-    """The unknowns ``x`` (one per row) of ``x = mean of x over the row + add``. ``var``: the
-    unknown of each state, -1 where the value is known (``V``). With ``scale_out`` (bool per
-    row) moves back to the row's own unknown are left out and ``add`` counts per unit of mass
-    that leaves."""
+def _solve(rows, var, n_var, V, loss, gain, circling=None):
+    """The unknowns ``x`` (one per row) of ``(1 + loss) x = mean of x over the row + gain``.
+    ``var``: the unknown of each state, -1 where the value is known (``V``). For the rows
+    ``circling`` (bool) moves back to the row's own unknown are left out, and ``loss`` and
+    ``gain`` count per unit of mass that leaves."""
     sp, _, linalg = _sparse()
     ptr, idx, prob = rows
     row, col = _rows_of(ptr), var[idx]
@@ -121,10 +125,13 @@ def _solve(rows, var, n_var, V, add, scale_out=None):
     out = np.bincount(row[~own], weights=prob[~own], minlength=n_var)  # 1 - mass that stays
     known = col < 0
     b = np.bincount(row[known], weights=prob[known] * V[idx[known]], minlength=n_var)
-    b += add if scale_out is None else np.where(scale_out, add * out, add)
+    unit = np.ones(n_var) if circling is None else np.where(circling, out, 1.0)
     inner = ~known & ~own
     A = sp.csc_matrix((-prob[inner], (row[inner], col[inner])), (n_var, n_var))
-    return linalg.spsolve(sp.csc_matrix(A + sp.diags(out, format="csc")), b).reshape(n_var)
+    A = sp.csc_matrix(A + sp.diags(out + loss * unit, format="csc"))
+    with warnings.catch_warnings():  # a singular matrix gives NaN, which the callers handle
+        warnings.simplefilter("ignore")
+        return linalg.spsolve(A, b + gain * unit).reshape(n_var)
 
 
 # ------------------------------------------------------------------ one-sided problems
@@ -133,7 +140,8 @@ def lowest_reach(model, pairs, goal) -> np.ndarray:
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked against
     it. States without a pair in ``pairs`` count as stuck."""
     n = model.n_states
-    zero = np.asarray(goal, float)
+    goal = _mask(goal, n, "goal")
+    zero = goal.astype(float)
     state = pairs // model.n_inputs
     pairs = pairs[~goal[state]]
     # Z: the states from which the goal can be avoided for ever
@@ -154,24 +162,37 @@ def lowest_reach(model, pairs, goal) -> np.ndarray:
     if not pairs.size:
         return zero
     state = pairs // model.n_inputs
-    free = np.unique(state)
-    var = np.full(n, -1)
-    var[free] = np.arange(free.size)
+    free, number = np.unique(state, return_inverse=True)
     start = model.extreme((~Z).astype(float), False, pairs)
     for delta in _deltas(start):
         x = zero.copy()
-        used = _select(start, _best(var[state], _mean(start, x), False)[1])
+        used = _select(start, _best(number, _mean(start, x), False)[1])
+        # L = max(0, lowest mean - delta): without the 0 one slow state would pull all others down
+        on = np.ones(free.size, bool)
         for _ in range(MAX_ROUNDS):
-            x[free] = _solve(used, var, free.size, x, -delta)
+            var = np.full(n, -1)
+            var[free[on]] = np.arange(on.sum())
+            x[free] = 0.0
+            if on.any():
+                part = _select(used, np.flatnonzero(on))
+                x[free[on]] = _solve(part, var, on.sum(), x, delta, -delta)
             if not np.all(np.isfinite(x)):
                 x = zero.copy()
                 break
             rows = model.extreme(x, False, pairs)
-            _, k = _best(var[state], _mean(rows, x), False)
-            better = np.flatnonzero(_mean(_select(rows, k), x, free) - delta < -delta / 4)
-            if not better.size:
+            _, k = _best(number, _mean(rows, x), False)
+            rows = _select(rows, k)
+            gain = _mean(rows, x, free) - delta * (1 + x[free])
+            better = np.flatnonzero(on & (gain < -delta / 4))
+            if better.size:
+                used = _replace(used, _select(rows, better), better)
+                continue
+            # the input is settled: which states are worth more than 0?
+            off, back = on & (x[free] < 0), ~on & (gain > delta / 4)
+            if not off.any() and not back.any():
                 break
-            used = _replace(used, _select(rows, k), better)
+            used = _replace(used, _select(rows, np.flatnonzero(back)), np.flatnonzero(back))
+            on = (on & ~off) | back
         L = np.clip(x, 0.0, 1.0)
         L[Z], L[sure] = 0.0, 1.0
         rows = model.extreme(L, False, pairs)
@@ -185,8 +206,7 @@ def _layers(model, pairs, goal) -> np.ndarray:
     (-1: none)."""
     sp, graph, _ = _sparse()
     n = model.n_states
-    ptr, idx = model.support()._cached_rows()
-    ptr, idx, _ = _select((ptr, idx, np.ones(idx.size)), pairs)
+    _, ptr, idx = model.confined(np.zeros(n, np.int64), pairs)  # all possible moves
     src = (pairs // model.n_inputs)[_rows_of(ptr)]
     top = np.flatnonzero(goal)
     # reversed graph with one extra source in front of the goal
@@ -220,6 +240,7 @@ def highest_reach(model, pairs, goal) -> np.ndarray:
     input among ``pairs`` (enabled pair numbers) and the distribution are both picked for it.
     States without a pair in ``pairs`` count as stuck."""
     n = model.n_states
+    goal = _mask(goal, n, "goal")
     pairs = pairs[~goal[pairs // model.n_inputs]]
     U = goal.astype(float)
     layer = _layers(model, pairs, goal)
@@ -232,9 +253,9 @@ def highest_reach(model, pairs, goal) -> np.ndarray:
     label, circling = _circles(model, pairs, free)
     members = np.flatnonzero(free)
     names, number = np.unique(label[members], return_inverse=True)
-    var = np.full(n, -1)
-    var[members] = number
-    group, loop = var[state], circling[state]
+    cls = np.full(n, -1)
+    cls[members] = number
+    group, loop = cls[state], circling[state]
     loops = np.zeros(names.size, bool)
     loops[group] = loop
 
@@ -243,8 +264,9 @@ def highest_reach(model, pairs, goal) -> np.ndarray:
         the probability of a move that counts."""
         ptr, idx, prob = rows
         row = _rows_of(ptr)
-        out = (var[idx] != group[row]) | ~loop[row]
-        v = np.where(out, x[idx] - x[state[row]] + delta, 0.0)
+        out = (cls[idx] != group[row]) | ~loop[row]
+        here = x[state[row]]
+        v = np.where(out, x[idx] - here + delta * (2 - here), 0.0)
         gain = np.bincount(row, weights=prob * v, minlength=ptr.size - 1)
         return gain, np.bincount(row, weights=prob * out, minlength=ptr.size - 1)
 
@@ -260,18 +282,34 @@ def highest_reach(model, pairs, goal) -> np.ndarray:
     start = _select(first, _best(group, score, True)[1])
     for delta in _deltas(first):
         x, used = U.copy(), start
+        # U = min(1, highest mean + delta), so that a slow state does not lift all others
+        on = np.ones(names.size, bool)
         for _ in range(MAX_ROUNDS):
-            x[members] = _solve(used, var, names.size, x, delta, loops)[number]
+            var = np.full(names.size, -1)
+            var[on] = np.arange(on.sum())
+            value = np.ones(names.size)
+            x[members] = 1.0
+            if on.any():
+                known = np.where(cls < 0, -1, var[cls])
+                part = _select(used, np.flatnonzero(on))
+                value[on] = _solve(part, known, on.sum(), x, delta, 2 * delta, loops[on])
+            x[members] = value[number]
             if not np.all(np.isfinite(x)):
                 x = np.maximum(U, free)
                 break
             rows = model.extreme(x - delta * circling, True, pairs)
             gain, moves = gains(rows, x, delta)
             _, k = _best(group, gain, True)
-            better = np.flatnonzero(gain[k] > delta / 4 * moves[k])
-            if not better.size:
+            rows, gain, moves = _select(rows, k), gain[k], moves[k]
+            better = np.flatnonzero(on & (gain > delta / 4 * moves))
+            if better.size:
+                used = _replace(used, _select(rows, better), better)
+                continue
+            off, back = on & (value > 1), ~on & (gain < -delta / 4 * moves)
+            if not off.any() and not back.any():
                 break
-            used = _replace(used, _select(rows, k), better)
+            used = _replace(used, _select(rows, np.flatnonzero(back)), np.flatnonzero(back))
+            on = (on & ~off) | back
         bound = np.clip(x, 0.0, 1.0)
         bound[goal], bound[~free & ~goal] = 1.0, 0.0
         drift = _mean(model.extreme(bound, True, pairs), bound, state)
@@ -304,17 +342,16 @@ def _reaching_controller(model, pairs, goal):
     V, choice = goal.astype(float), np.full(n, -1)
     _, first = np.unique(state, return_index=True)
     choice[state[first]] = pairs[first]
-    for _ in range(MAX_SWEEPS):
+    sweeps, done = 0, False
+    while not done:
         s, k = _best(state, model.mean(V, False, pairs), True)
         new = model.mean(V, False, pairs[k])
         up = new > V[s]
-        if not up.any():
-            break
-        done = not np.any(V[s[up]] == 0) and np.max(new - V[s]) < 1e-6
+        first_time = np.any(V[s[up]] == 0)
+        sweeps += 1
+        done = not first_time and (sweeps >= MAX_SWEEPS or np.max(new - V[s], initial=0) < 1e-6)
         V = V.copy()
         V[s[up]], choice[s[up]] = np.minimum(new[up], 1.0), pairs[k[up]]
-        if done:
-            break
     # strategy iteration
     best = lowest_reach(model, choice[choice >= 0], goal)
     for _ in range(MAX_ROUNDS):
@@ -337,25 +374,24 @@ def _reaching_controller(model, pairs, goal):
 
 def _avoiding_controller(model, pairs, goal):
     """One pair per state, for the smallest probability of reaching ``goal`` that the
-    adversary can force; and the model of the adversary found, with its bound."""
+    adversary can force; its proven upper bound; and the proven lower bound that the adversary
+    found forces on every controller."""
     n, m = model.n_states, model.n_inputs
     state = pairs // m
     V, value = goal.astype(float), np.zeros(pairs.size)
     rows = model.extreme(V, True, pairs)
-    for _ in range(MAX_SWEEPS):
+    done = False
+    while not done:
         new_rows = model.extreme(V, True, pairs)
         new = _mean(new_rows, V)
         up = np.flatnonzero(new > value)
-        if not up.size:
-            break
-        rows, value[up] = _replace(rows, new_rows, up), new[up]
+        rows, value[up] = _replace(rows, _select(new_rows, up), up), new[up]
         s, k = _best(state, value, False)
         W = V.copy()
         W[s] = np.minimum(value[k], 1.0)
+        # until the adversary forces a chance to reach the goal wherever it can
         done = not np.any((V == 0) & (W > 0))
         V = W
-        if done:  # the adversary forces a chance to reach the goal wherever it can
-            break
     best = lowest_reach(_fixed(model, rows, pairs), pairs, goal)
     for _ in range(MAX_ROUNDS):
         new_rows = model.extreme(best, True, pairs)
@@ -363,7 +399,7 @@ def _avoiding_controller(model, pairs, goal):
         up = np.flatnonzero(_mean(new_rows, best, state) > mine + DELTAS[0] / 2)
         if not up.size:
             break
-        new_rows = _replace(rows, new_rows, up)
+        new_rows = _replace(rows, _select(new_rows, up), up)
         bound = lowest_reach(_fixed(model, new_rows, pairs), pairs, goal)
         if not np.any(bound > best + 1e-12):
             break
@@ -371,7 +407,23 @@ def _avoiding_controller(model, pairs, goal):
     s, k = _best(state, _mean(model.extreme(best, True, pairs), best, state), False)
     choice = np.full(n, -1)
     choice[s] = pairs[k]
-    return choice, best
+    # where one step costs more than an input leaks, the bound from below cannot tell the leak
+    # from none: improve the controller against its own bound from above
+    U = highest_reach(model, choice[choice >= 0], goal)
+    for _ in range(MAX_ROUNDS):
+        value = _mean(model.extreme(U, True, pairs), U, state)
+        s, k = _best(state, value, False)
+        up = value[k] < -1e-9
+        up &= pairs[k] != choice[s]
+        if not up.any():
+            break
+        new = choice.copy()
+        new[s[up]] = pairs[k[up]]
+        bound = highest_reach(model, new[new >= 0], goal)
+        if np.any(bound > U + 1e-9) or not np.any(bound < U - 1e-9):
+            break
+        choice, U = new, bound
+    return choice, U, best
 
 
 def solve_unlimited(model, goal, free, policy, safety: bool):
@@ -394,9 +446,8 @@ def solve_unlimited(model, goal, free, policy, safety: bool):
         rows = np.flatnonzero(free)
         pairs = rows * m + model._policy(policy, 1, rows, enabled)[0, rows]
     if not safety:
-        choice, _ = _reaching_controller(model, pairs, goal)
+        choice, lower = _reaching_controller(model, pairs, goal)
         chosen = choice[choice >= 0]
-        lower = lowest_reach(model, chosen, goal)
         upper = highest_reach(model, pairs, goal)
         # any answer of the adversary gives a valid limit: improve it while a gap is left
         limit, guess, gap = upper, lower, np.inf
@@ -408,9 +459,9 @@ def solve_unlimited(model, goal, free, policy, safety: bool):
             if gap < 1e-9 or gap > last / 2:
                 break
     else:
-        choice, forced = _avoiding_controller(model, pairs, goal)
+        choice, risk, forced = _avoiding_controller(model, pairs, goal)
         chosen = choice[choice >= 0]
-        lower = 1 - highest_reach(model, chosen, goal)
+        lower = 1 - risk
         upper = 1 - lowest_reach(model, pairs, goal)
         limit = 1 - forced
     inputs = np.full(n, -1, np.int32)

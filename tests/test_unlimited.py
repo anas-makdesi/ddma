@@ -286,6 +286,60 @@ def test_a_failed_check_gives_the_trivial_bound(monkeypatch):
             assert want is None or got == want
 
 
+# ------------------------------------------------------------------ rounding and slow states
+def test_a_goal_many_steps_away():
+    """Input 0 waits, input 1 moves one state on: the goal is reached for certain."""
+    n, q = 1500, np.arange(1500)
+    ptr = np.arange(2 * n + 1)
+    idx = np.column_stack([q, np.minimum(q + 1, n - 1)]).ravel()
+    model = MarkovTransitions(2, ptr, idx, np.ones(2 * n))
+    r = model.reach_avoid_probability(q == n - 1, horizon=None)
+    assert np.all(r.lower == 1) and np.all(r.policy[:-1] == 1)
+
+
+def test_a_slow_state_does_not_spoil_the_others():
+    """State 3 takes 5e12 steps on average, so its own bounds are lost; state 0, which gets to
+    it with probability 0.5, keeps the half that does not depend on it."""
+    P = np.zeros((4, 1, 4))
+    P[0, 0, [1, 3]] = 0.5
+    P[1, 0, 1] = P[2, 0, 2] = 1
+    P[3, 0] = [0, 1e-13, 1e-13, 1 - 2e-13]
+    model = MarkovTransitions.from_dense(P)
+    r = model.reach_avoid_probability([0, 1, 0, 0], horizon=None)
+    assert r.lower[0] == pytest.approx(0.5)
+    r = model.safety_probability([1, 1, 0, 1], None)
+    assert r.lower[0] == pytest.approx(0.5)
+
+
+def test_safety_does_not_pick_a_small_leak():
+    """Input 0 leaks 1e-12 per step for ever (safe with probability 0), input 1 gives 0.5."""
+    P = np.zeros((3, 2, 3))
+    P[0, 0], P[0, 1] = [1 - 1e-12, 0, 1e-12], [0, 0.5, 0.5]
+    P[1, :, 1] = P[2, :, 2] = 1
+    r = MarkovTransitions.from_dense(P).safety_probability([1, 1, 0], None)
+    assert r.policy[0] == 1 and r.lower[0] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("parts", [[0.1] * 10, [0.7, 0.2, 0.1], [1 / 3] * 3])
+def test_lower_bounds_that_sum_to_one_leave_nothing(parts):
+    """Ten times 0.1 is 1 - 1.1e-16 when added up in order. The rest is rounding, not a chance
+    to reach the unsafe state, whose upper bound is 1."""
+    n = len(parts)
+    moves = {(q, 0, t): (p, p) for q in range(n) for t, p in enumerate(parts)}
+    moves |= {(q, 0, n): (0, 1) for q in range(n)} | {(n, 0, n): (1, 1)}
+    model = intervals(moves, n + 1)
+    r = model.safety_probability(np.arange(n + 1) < n, None)
+    assert np.all(r.lower[:n] == 1)
+    assert not model.reach_avoid_probability(np.arange(n + 1) == n, horizon=None).upper[:n].any()
+
+
+def test_the_goal_may_be_given_as_numbers():
+    model = MarkovTransitions.from_dense([[[0.5, 0.2, 0.3]], [[0, 1, 0]], [[0, 0, 1]]])
+    for goal in ([0, 1, 0], np.array([0, 1, 0]), np.array([False, True, False])):
+        for bound in (module.lowest_reach, module.highest_reach):
+            assert bound(model, np.arange(3), goal)[0] == pytest.approx(0.4)
+
+
 def test_edge_cases():
     model = MarkovTransitions.from_dense([[[0, 1, 0]], [[0, 0, 0]], [[0, 0, 1]]])
     # state 1 has no input: the run fails there unless the target is reached

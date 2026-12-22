@@ -56,6 +56,7 @@ The class structure is a software design (new; no published source).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import fsum
 
 import numpy as np
 
@@ -77,6 +78,9 @@ __all__ = [
 
 #: how far the probabilities of a pair may miss the sum 1 and still count as rounding
 SUM_TOLERANCE = 1e-9
+#: mass that the lower bounds of an interval pair leave free, below which it counts as rounding
+#: (0.1 added ten times misses 1 by 1e-16); used only without a time limit
+FREE_MASS_TOLERANCE = 2e-15
 
 
 @dataclass(frozen=True)
@@ -84,8 +88,8 @@ class ProbabilityResult:
     """Bounds on the probability of a goal, per initial state.
 
     - ``lower`` (|Q|,): the controller ``policy`` succeeds with at least this probability,
-      whatever distributions the adversary picks. When the solver chose the controller, no
-      controller has a larger guarantee.
+      whatever distributions the adversary picks. When the solver chose the controller and there
+      is a time limit, no controller has a larger guarantee.
     - ``upper`` (|Q|,): when the solver chose the controller, *no* controller succeeds with a
       larger probability, even if the distributions are picked in its favour. When a policy
       was given, the same for this policy only.
@@ -581,8 +585,20 @@ class IntervalTransitions(_TableTransitions):
         out[short] += left[short] * v[ptr[:-1][short]]
         return out
 
+    def _free_mass(self) -> np.ndarray:
+        """Per pair, 1 minus the sum of its lower bounds, rounded once. Up to 2e-15 (either way)
+        counts as 0: a smaller rest cannot be told from the rounding of the bounds, and without
+        a time limit it would decide between 0 and 1."""
+        if getattr(self, "_free", None) is None:
+            low, ptr = self._lower.tolist(), self._ptr.tolist()
+            rest = np.array([-fsum([-1.0, *low[a:b]]) for a, b in zip(ptr, ptr[1:], strict=False)])
+            rest[np.abs(rest) <= FREE_MASS_TOLERANCE] = 0.0
+            self._free = rest
+        return self._free
+
     def extreme(self, V, highest: bool = False, pairs=None):
-        """The distributions described in :meth:`mean`."""
+        """The distributions described in :meth:`mean`, for the bounds read as in
+        :meth:`_free_mass`."""
         V, pairs = self._values(V), self._pairs(pairs)
         ptr, e = _take(self._ptr, pairs)
         if not pairs.size:
@@ -590,7 +606,8 @@ class IntervalTransitions(_TableTransitions):
         key = -V if highest else V
         e = e[np.lexsort((self._idx[e], key[self._idx[e]], _rows_of(ptr)))]  # rows best first
         prob, gap = self._lower[e].copy(), self._upper[e] - self._lower[e]
-        left, size = 1.0 - _sums(ptr, prob), np.diff(ptr)
+        left, size = self._free_mass()[pairs], np.diff(ptr)
+        prob /= np.maximum(1.0 - np.minimum(left, 0), 1.0)[_rows_of(ptr)]  # an excess by rounding
         for j in range(int(size.max())):  # as in mean(): the j-th best successor of every row
             r = np.flatnonzero((size > j) & (left > 0))
             if not r.size:
@@ -598,9 +615,8 @@ class IntervalTransitions(_TableTransitions):
             take = np.minimum(gap[ptr[r] + j], left[r])
             prob[ptr[r] + j] += take
             left[r] -= take
-        # what rounding leaves over goes to the first successor, an excess comes off the last
+        # upper bounds that miss 1 by rounding: against the side asked for, as in mean()
         prob[ptr[:-1]] += np.maximum(left, 0)
-        prob[ptr[1:] - 1] = np.maximum(prob[ptr[1:] - 1] + np.minimum(left, 0), 0)
         return ptr, self._idx[e], prob
 
     def confined(self, label, pairs=None):
@@ -612,7 +628,7 @@ class IntervalTransitions(_TableTransitions):
         stays = self._stays(pairs[row] // self._n_inputs, state, label)
         must_leave = np.bincount(row[~stays & (lower > 0)], minlength=pairs.size)
         can = (must_leave == 0) & (_sums(ptr, upper * stays) >= 1 - SUM_TOLERANCE)
-        on = stays & (upper > 0) & ((lower > 0) | (1 - _sums(ptr, lower)[row] > 0))
+        on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[pairs][row] > 0))
         return self._confined(can, row[on], state[on])
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
