@@ -52,6 +52,7 @@ harness turns it into a grid abstraction.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -88,6 +89,14 @@ SOURCE = "alanwar2023datadriven"
 
 #: relative size below which a singular value of a constraint matrix counts as zero
 RANK_RTOL = 1e-10
+
+#: largest accepted condition number of the data matrix [X_-; U_-] with its rows scaled to
+#: norm 1 (the relative rounding error of the models is about this number times 1e-16)
+MAX_CONDITION = 1e8
+
+_NO_MODEL = (
+    "no model in the set meets the side information: it contradicts the data or the noise bound"
+)
 
 
 # ----------------------------------------------------------------------------- data
@@ -130,7 +139,12 @@ def noise_zonotope(W, n: int | None = None) -> Zonotope:
 
 
 def _regressor(Xm, Um):
-    """:math:`[X_-; U_-]` and its rank check (Lemma 1, Remark 1)."""
+    """:math:`H = [X_-; U_-]` and its right inverse :math:`H^\\dagger`, after the rank check
+    (Lemma 1, Remark 1) and a conditioning check: the rounding error of the models grows with
+    the condition number of H, so data only just of full rank are refused
+    (:data:`MAX_CONDITION`). Both use :math:`H_s` with rows of norm 1, :math:`H = D H_s`, so
+    that the units of the states do not matter: :math:`H^\\dagger = H_s^\\dagger D^{-1}` for
+    full row rank [elementary]."""
     H = np.vstack([Xm, Um])
     r = np.linalg.matrix_rank(H)
     if r < H.shape[0]:
@@ -139,7 +153,31 @@ def _regressor(Xm, Um):
             f"system enough (Lemma 1 of {SOURCE} needs full row rank; Remark 1: use "
             "persistently exciting inputs or more data)"
         )
-    return H
+    d = np.linalg.norm(H, axis=1)
+    Hs = H / d[:, None]
+    cond = float(np.linalg.cond(Hs))
+    if cond > MAX_CONDITION:
+        raise ValueError(
+            f"[X_-; U_-] is almost rank deficient (condition number {cond:.1e} with scaled "
+            f"rows, limit {MAX_CONDITION:.0e}): rounding would spoil the set of models; use "
+            "more exciting inputs or more data"
+        )
+    return H, np.linalg.pinv(Hs) / d
+
+
+def _describe(Zw) -> dict:
+    """A noise zonotope as plain data (for the annotations of a set of models)."""
+    return {
+        "center": np.asarray(Zw.center, float).tolist(),
+        "generators": np.asarray(Zw.generators, float).tolist(),
+    }
+
+
+def _columns(matrices, rows: int) -> np.ndarray:
+    """The vectorised matrices as columns, shape (rows, number); no matrix: (rows, 0)."""
+    if len(matrices) == 0:
+        return np.zeros((rows, 0))
+    return np.stack([np.asarray(M).reshape(-1, order="F") for M in matrices], axis=1)
 
 
 def _noise_matrix(Zw, T: int) -> MatrixZonotope:
@@ -163,24 +201,29 @@ def consistent_models(data, W, inputs=None, successors=None) -> MatrixZonotope:
     Xm, Um, Xp = data_columns(data, inputs, successors)
     n, T = Xm.shape
     Zw = noise_zonotope(W, n)
-    H = _regressor(Xm, Um)
+    _, H_inv = _regressor(Xm, Um)
     Mw = _noise_matrix(Zw, T)
-    return Mw.reflect().minkowski_sum(Xp).right_multiply(np.linalg.pinv(H))
+    out = Mw.reflect().minkowski_sum(Xp).right_multiply(H_inv)
+    out.annotations = {"algorithm": "1", "data_noise": _describe(Zw)}
+    return out
 
 
 def _compress(A, b, tol: float = RANK_RTOL):
-    """Equivalent equality constraints with linearly independent rows: :math:`A \\beta = b`
-    becomes :math:`S_r V_r^\\top \\beta = U_r^\\top b` with the SVD :math:`A = U S V^\\top`
-    truncated at rank r [elementary: the same solution set when b lies in the range of A;
-    the part of b outside the range is returned as the residual, 0 up to rounding when the
-    constraints are consistent]."""
+    """Equivalent equality constraints with orthonormal rows: :math:`A \\beta = b` becomes
+    :math:`V_r^\\top \\beta = S_r^{-1} U_r^\\top b` with the SVD :math:`A = U S V^\\top`
+    truncated at rank r, relative to the largest singular value (so that the size of the noise
+    bound does not matter to the linear programs) [elementary: the same solution set when b
+    lies in the range of A; the part of b outside the range is returned as the residual, 0 up
+    to rounding when the constraints are consistent]."""
     if A.shape[0] == 0:
         return A, b, 0.0
+    if not np.any(A):
+        return np.zeros((0, A.shape[1])), np.zeros(0), float(np.linalg.norm(b))
     Uu, s, Vt = np.linalg.svd(A, full_matrices=False)
-    r = int(np.sum(s > tol * max(1.0, s[0] if s.size else 0.0)))
+    r = int(np.sum(s > tol * s[0]))
     proj = Uu[:, :r].T @ b
     residual = float(np.linalg.norm(b - Uu[:, :r] @ proj))
-    return s[:r, None] * Vt[:r], proj, residual
+    return Vt[:r], proj / s[:r], residual
 
 
 def consistent_models_constrained(
@@ -207,11 +250,10 @@ def consistent_models_constrained(
     Xm, Um, Xp = data_columns(data, inputs, successors)
     n, T = Xm.shape
     Zw = noise_zonotope(W, n)
-    H = _regressor(Xm, Um)
+    H, H_inv = _regressor(Xm, Um)
     Mw = _noise_matrix(Zw, T)
     K = null_space(H)  # (T, T - n - m)
-    A = np.stack([(G @ K).reshape(-1, order="F") for G in Mw.generators], axis=1)
-    A = A.reshape(-1, Mw.n_generators)
+    A = _columns([G @ K for G in Mw.generators], n * K.shape[1])
     b = ((Xp - Mw.center) @ K).reshape(-1, order="F")
     if compress:
         A, b, residual = _compress(A, b)
@@ -229,7 +271,9 @@ def consistent_models_constrained(
             "them (the constraints have no solution with |beta| <= 1); is the system linear "
             "and the noise inside Z_w?"
         )
-    return Nw.reflect().minkowski_sum(Xp).right_multiply(np.linalg.pinv(H))
+    out = Nw.reflect().minkowski_sum(Xp).right_multiply(H_inv)
+    out.annotations = {"algorithm": "2", "data_noise": _describe(Zw)}
+    return out
 
 
 def with_side_information(models, Q, Y, R) -> ConstrainedMatrixZonotope:
@@ -245,8 +289,9 @@ def with_side_information(models, Q, Y, R) -> ConstrainedMatrixZonotope:
     the unit matrix). Entries with :math:`\\bar R_{ij} = 0` need no factor (the source adds
     one with a zero column; the set is the same [elementary]). Every model of ``models``
     that meets the side information lies in the result, so a true model meeting it stays in
-    (Thm. 3). The result carries ``side_information = (Q, Y, R)`` so that
-    :func:`reachable_sets` states the assumption in its guarantee."""
+    (Thm. 3). The result's ``annotations`` list the side information (all of it when this
+    function is applied several times), so that :func:`reachable_sets` states it in its
+    guarantee. Raises ``ValueError`` when no model meets it."""
     N = models
     C = N.center
     n, nz = C.shape
@@ -260,25 +305,32 @@ def with_side_information(models, Q, Y, R) -> ConstrainedMatrixZonotope:
         )
     if np.any(R < 0):
         raise ValueError("R must be elementwise non-negative")
-    q = N.n_generators
     # columns of the new constraints for the old factors: vec(Q G_i)
-    A_side = np.stack([(Q @ G).reshape(-1, order="F") for G in N.generators], axis=1)
-    A_side = A_side.reshape(ns * nz, q)
+    A_side = _columns([Q @ G for G in N.generators], ns * nz)
     idx = np.flatnonzero(R.reshape(-1, order="F") > 0)
     D = np.zeros((ns * nz, idx.size))
     D[idx, np.arange(idx.size)] = -R.reshape(-1, order="F")[idx]
     k_old = N.n_constraints
-    A = np.vstack(
-        [
-            np.hstack([N.A, np.zeros((k_old, idx.size))]),
-            np.hstack([A_side, D]),
-        ]
-    )
-    b = np.concatenate([N.b, (Y - Q @ C).reshape(-1, order="F")])
+    A_new = np.hstack([A_side, D])
+    b_new = (Y - Q @ C).reshape(-1, order="F")
+    # rows scaled to largest entry 1 (the same constraints), for the linear programs
+    size = np.abs(A_new).max(axis=1, initial=0.0)
+    zero = size == 0  # 0 = b: met by every model (up to rounding) or by none
+    if np.any(np.abs(b_new[zero]) > 1e-8 * max(1.0, float(np.abs(Y).max()))):
+        raise ValueError(_NO_MODEL)
+    A_new = A_new[~zero] / size[~zero, None]
+    b_new = b_new[~zero] / size[~zero]
+    A = np.vstack([np.hstack([N.A, np.zeros((k_old, idx.size))]), A_new])
+    b = np.concatenate([N.b, b_new])
     G = np.concatenate([N.generators, np.zeros((idx.size, n, nz))], axis=0)
     out = ConstrainedMatrixZonotope(C, G, A, b)
+    if out.is_empty():
+        raise ValueError(_NO_MODEL)
     # read by reachable_sets for the guarantee (Alg. 3 and the side-information assumption)
-    out.side_information = (Q.copy(), Y.copy(), R.copy())
+    old = copy.deepcopy(N.annotations)
+    known = old.pop("side_information", [])
+    new = {"Q": Q.tolist(), "Y": Y.tolist(), "R": R.tolist()}
+    out.annotations = {**old, "algorithm": "3", "side_information": [*known, new]}
     return out
 
 
@@ -337,8 +389,13 @@ class DataDrivenReach:
 
 
 def _input_set(U, k: int):
-    if isinstance(U, (list, tuple)):
-        U = U[k] if k < len(U) else U[-1]
+    """The input set of step ``k``: ``U`` itself, or its entry ``k`` when ``U`` is a list."""
+    if isinstance(U, tuple):
+        raise ValueError("give U as one set, or as a list with one set per step (not a tuple)")
+    if isinstance(U, list):
+        if k >= len(U):
+            raise ValueError(f"U lists {len(U)} input sets, but step {k} needs one too")
+        U = U[k]
     if isinstance(U, Box):
         return Zonotope.from_box(U)
     if isinstance(U, (Zonotope, ConstrainedZonotope)):
@@ -376,14 +433,30 @@ def reach_step(models, R, U, W, *, order=None, method: str = "girard", max_const
         R = R.to_constrained() if isinstance(R, Zonotope) else R
         Uk = Uk.to_constrained() if isinstance(Uk, Zonotope) else Uk
     nxt = models.times(R.cartesian_product(Uk)).minkowski_sum(Zw)
-    return _reduce(nxt, order, method, max_constraints)
+    if _is_empty(nxt):
+        raise ValueError(
+            "the next set is empty: the set of models, the state set or the input set is empty"
+        )
+    out = _reduce(nxt, order, method, max_constraints)
+    # a reduction returns a superset; if rounding made it empty, keep the unreduced set
+    return nxt if _is_empty(out) else out
+
+
+def _is_empty(S) -> bool:
+    return isinstance(S, ConstrainedZonotope) and S.is_empty()
 
 
 def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
     """The guarantee of :func:`reachable_sets`: :class:`~ddma.core.ReachSetInclusion` up to
     ``steps``, under the assumptions of Thms. 1-3 (linear system, noise in
     :math:`\\mathcal{Z}_w`, full row rank checked when the models were built, side
-    information true when used)."""
+    information true when used). The noise bound on the data and the side information are read
+    from the annotations of ``models``. When the data bound differs from ``W`` the two are
+    separate assumptions; when ``models`` was not built by this module, that it contains the
+    true model is itself an assumption."""
+    notes = models.annotations
+    data_noise = notes.get("data_noise")
+    same = data_noise == _describe(W)
     theorem = {"1": "Lemma 1, Thm. 1", "2": "Thm. 2", "3": "Thm. 3"}[algorithm]
     assumptions = [
         Assumption(
@@ -395,20 +468,39 @@ def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
         ),
         Assumption(
             name="disturbance_bounds",
-            statement="w(k) in Z_w for every step of the data and of the analysis",
-            parameters={
-                "center": np.asarray(W.center).tolist(),
-                "generators": np.asarray(W.generators).tolist(),
-            },
-            source=Citation(SOURCE, "Sec. II-B, eq. (8)"),
+            statement="w(k) in Z_w for every step of "
+            + ("the data and of the analysis" if same else "the analysis"),
+            parameters=_describe(W),
+            source=Citation(SOURCE, "Sec. II-B"),
         ),
     ]
-    if algorithm == "3":
+    if data_noise is None:
+        assumptions.append(
+            Assumption(
+                name="model_set",
+                statement="the given set of models contains [A_tr B_tr] (it was not built from "
+                "data by ddma)",
+                certified=False,
+                source=Citation(SOURCE, "Lemma 1"),
+            )
+        )
+    elif not same:
+        assumptions.append(
+            Assumption(
+                name="data_disturbance_bounds",
+                statement="w(k) in this zonotope for every step of the data (the bound the set "
+                "of models was built with)",
+                parameters=copy.deepcopy(data_noise),
+                source=Citation(SOURCE, "Sec. II-B"),
+            )
+        )
+    for side in notes.get("side_information", []):
         assumptions.append(
             Assumption(
                 name="side_information",
                 statement="|Q [A_tr B_tr] - Y| <= R elementwise (eq. (32))",
                 certified=False,
+                parameters=copy.deepcopy(side),
                 source=Citation(SOURCE, "eq. (32)"),
             )
         )
@@ -417,8 +509,9 @@ def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
         assumptions=tuple(assumptions),
         sources=(Citation(SOURCE, theorem), Citation(SOURCE, "Prop. 2 (product enclosure)")),
         results=("R-0088",),
-        note=f"Algorithm {algorithm} of {SOURCE}; [X_-; U_-] has full row rank (checked); "
-        "floating point, not outward-rounded",
+        note=f"Algorithm {algorithm} of {SOURCE}; "
+        + ("" if data_noise is None else "[X_-; U_-] has full row rank (checked); ")
+        + "floating point, not outward-rounded",
     )
 
 
@@ -443,7 +536,8 @@ def reachable_sets(
     - ``models``: from :func:`consistent_models`, :func:`consistent_models_constrained` or
       :func:`with_side_information`;
     - ``X0``: a zonotope, constrained zonotope or bounded box; ``U``: one input set for
-      every step or a list of sets :math:`\\mathcal{U}_k` (zonotopes, boxes or points);
+      every step or a list of sets :math:`\\mathcal{U}_k` (zonotopes, boxes or points), at
+      least one per step;
       ``W``: :math:`\\mathcal{Z}_w` (see :func:`noise_zonotope`);
     - ``order``: reduce every :math:`\\mathcal{R}_{k+1}` to this order with ``method``
       (:meth:`ddma.core.Zonotope.reduce`, :meth:`ddma.core.ConstrainedZonotope.reduce`; a
@@ -458,12 +552,11 @@ def reachable_sets(
 
     n = models.shape[0]
     Zw = noise_zonotope(W, n)
+    if int(steps) < 0:
+        raise ValueError("steps must be >= 0")
     constrained = models.n_constraints > 0
     if algorithm is None:
-        if getattr(models, "side_information", None) is not None:
-            algorithm = "3"
-        else:
-            algorithm = "2" if constrained else "1"
+        algorithm = models.annotations.get("algorithm", "2" if constrained else "1")
     R = _as_set(X0)
     if constrained and isinstance(R, Zonotope):
         R = R.to_constrained()
@@ -492,8 +585,9 @@ def reachable_sets(
 class MatrixZonotopeOracle:
     """The one-step map of Alg. 1 as a successor oracle (:mod:`ddma.core.oracles`): the box
     image of a cell :math:`[\\underline x, \\overline x]` under the input point :math:`u` is
-    the interval hull of :math:`\\mathcal{M}_\\Sigma (\\langle c, \\mathrm{diag}(r) \\rangle
-    \\times \\{u\\}) + \\mathcal{Z}_w` (Thm. 1 with N = 1 and :math:`\\mathcal{X}_0` the
+    the interval hull of the Prop. 2 enclosure of :math:`\\mathcal{M}_\\Sigma (\\langle c,
+    \\mathrm{diag}(r) \\rangle \\times
+    \\{u\\}) + \\mathcal{Z}_w` (Thm. 1 with N = 1 and :math:`\\mathcal{X}_0` the
     cell, R-0088), computed for all cells at once from the closed form of the product's hull
     [elementary: the hull of the zonotope of Prop. 2 without constraints has radius
     :math:`\\sum_i |G_i z_c| + |C_x| r + \\sum_i |G_{i,x}| r + \\mathrm{rad}(\\mathcal{Z}_w)`,
@@ -554,14 +648,17 @@ class MatrixZonotopeOracle:
     def assumption(self) -> Assumption:
         """Linear system with noise in :math:`\\mathcal{Z}_w` (eq. (22)); the data had full
         row rank (checked when the models were built)."""
+        noise = self.models.annotations.get("data_noise")
         return Assumption(
             name="linear_system_noise_bound",
             statement="x+ = A_tr x + B_tr u + w with unknown A_tr, B_tr and w in Z_w, for the "
-            "data and for every transition the abstraction covers (eq. (22)); the models "
+            "data (there with the bound 'data_noise' when given) and for every transition the "
+            "abstraction covers (eq. (22)); the models "
             "M_Sigma were built from such data with [X_-; U_-] of full row rank (Lemma 1)",
             parameters={
                 "w_center": self.W.center.tolist(),
                 "w_generators": self.W.generators.tolist(),
+                **({} if noise in (None, _describe(self.W)) else {"data_noise": noise}),
             },
             certified=False,
             source=Citation(SOURCE, "eq. (22), Lemma 1, Thm. 1"),

@@ -3,6 +3,9 @@ ddma.methods.matrix_zonotope_reachability)."""
 
 from __future__ import annotations
 
+import copy
+import pickle
+
 import numpy as np
 import pytest
 
@@ -107,9 +110,12 @@ def test_side_information_bounds_entries():
     # an entry with R = 0 adds no factor
     R0 = R.copy()
     R0[0, 1] = 0.0
-    assert with_side_information(N, np.eye(2), np.zeros((2, 3)), R0).n_generators == (
-        Ns.n_generators - 1
-    )
+    Y0 = np.zeros((2, 3))
+    Y0[0, 1] = A2[0, 1]  # known exactly
+    N0 = with_side_information(N, np.eye(2), Y0, R0)
+    assert N0.n_generators == Ns.n_generators - 1
+    with pytest.raises(ValueError, match="contradicts"):  # the entry is 0.2, not 0
+        with_side_information(N, np.eye(2), np.zeros((2, 3)), R0)
     with pytest.raises(ValueError):
         with_side_information(N, np.eye(2), np.zeros((2, 3)), -R)
     with pytest.raises(ValueError):
@@ -269,3 +275,146 @@ def test_harness_runs(entry, method):
         assert run.metrics["proved_safe"] == 1.0
         assert run.metrics["wrong_verdict"] == 0.0
         assert run.metrics["looseness"] == pytest.approx(1.0, abs=1e-6)
+
+
+# ---------------------------------------------------------------- findings of the PR review
+
+
+@pytest.mark.parametrize("seed", [*range(12), 36, 64, 82])
+def test_reduced_sets_stay_enclosures_with_extreme_noise(seed):
+    """Noise at the corners of Z_w and a row of [A B] known exactly leave almost one model:
+    the constrained reduction must still return a superset, never the empty set."""
+    r = np.random.default_rng(seed)
+    n, g, T = 2, 2, 8
+    A, B = r.normal(size=(n, n)) * 0.6, r.normal(size=(n, 1))
+    Gw = 0.05 * r.normal(size=(n, g))
+    X, U = r.normal(size=(T, n)), r.normal(size=(T, 1))
+    beta = np.sign(r.normal(size=(T, g)))
+    W = Zonotope(np.zeros(n), Gw)
+    N = consistent_models_constrained(X, W, U, X @ A.T + U @ B.T + beta @ Gw.T)
+    AB = np.hstack([A, B])
+    N = with_side_information(N, [[1.0, 0.0]], AB[:1], np.zeros((1, 3)))
+    S0, Us = Zonotope(np.ones(2), 0.1 * np.eye(2)), Zonotope([0.5], [[0.1]])
+    sets = reachable_sets(N, S0, Us, W, 1, order=2).sets
+    D = np.vstack([np.eye(2), -np.eye(2), r.normal(size=(8, 2))])
+    exact = D @ (A @ S0.center + B @ Us.center)
+    for M in (A @ S0.generators, B @ Us.generators, Gw):
+        exact = exact + np.abs(D @ M).sum(axis=1)
+    assert np.all(sets[1].support(D) >= exact - 1e-6)
+
+
+def _names(reach):
+    return [a.name for a in reach.guarantee.assumptions]
+
+
+def test_guarantee_states_every_assumption_after_copies():
+    rng = np.random.default_rng(1)
+    X, U, Xn = _data(rng, 30)
+    AB = np.hstack([A2, B2])
+    N = consistent_models_constrained(X, W2, U, Xn)
+    Ns = with_side_information(N, np.eye(2), AB, 0.1 * np.ones((2, 3)))
+    Ns = with_side_information(Ns, [[1.0, 1.0]], np.zeros((1, 3)), 2 * np.ones((1, 3)))
+    copies = (
+        Ns,
+        pickle.loads(pickle.dumps(Ns)),
+        copy.deepcopy(Ns),
+        type(Ns).from_dict(Ns.to_dict()),
+    )
+    for S in copies:
+        out = reachable_sets(S, X0, U2, W2, 0)
+        assert out.info["algorithm"] == "3"
+        assert _names(out).count("side_information") == 2
+        side = [a for a in out.guarantee.assumptions if a.name == "side_information"]
+        np.testing.assert_allclose(side[0].parameters["Y"], AB)
+    M = consistent_models(X, W2, U, Xn)
+    assert "data_disturbance_bounds" not in _names(reachable_sets(M, X0, U2, W2, 1))
+    # another noise bound for the analysis than for the data: two assumptions
+    W = Zonotope(np.zeros(2), 0.1 * np.eye(2))
+    out = reachable_sets(M, X0, U2, W, 1)
+    a = {a.name: a for a in out.guarantee.assumptions}
+    np.testing.assert_allclose(a["disturbance_bounds"].parameters["generators"], W.generators)
+    np.testing.assert_allclose(a["data_disturbance_bounds"].parameters["generators"], W2.generators)
+    assert "data_noise" in MatrixZonotopeOracle(M, W).assumption().parameters
+    assert "data_noise" not in MatrixZonotopeOracle(M, W2).assumption().parameters
+    # a set of models that does not come from data
+    own = MatrixZonotope(AB, np.zeros((0, 2, 3)))
+    assert "model_set" in _names(reachable_sets(own, X0, U2, W2, 1))
+
+
+def test_noise_free_data_with_constraints_and_side_information():
+    rng = np.random.default_rng(2)
+    X, U, Xn = _data(rng, 20, noise=False)
+    AB = np.hstack([A2, B2])
+    N = consistent_models_constrained(X, None, U, Xn)
+    assert N.n_generators == 0
+    np.testing.assert_allclose(N.center, AB, atol=1e-12)
+    Ns = with_side_information(N, np.eye(2), AB, 0.1 * np.ones((2, 3)))
+    x = reachable_sets(Ns, X0.center, U2.center, None, 1).sets[1]
+    np.testing.assert_allclose(x.box_hull().lo, A2 @ X0.center + B2 @ U2.center, atol=1e-6)
+    with pytest.raises(ValueError, match="inconsistent"):
+        consistent_models_constrained(X, None, U, Xn + 0.1 * rng.normal(size=Xn.shape))
+
+
+@pytest.mark.parametrize("size", [1e-8, 1e-6, 1e-3, 1e3])
+def test_size_of_the_noise_bound_does_not_matter(size):
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        X, U = rng.uniform(-2, 2, (30, 2)), rng.uniform(-1, 1, (30, 1))
+        W = Zonotope(np.zeros(2), size * np.eye(2))
+        w = W.sample(rng, 30)
+        Xn = X @ A2.T + U @ B2.T + w
+        N = consistent_models_constrained(X, W, U, Xn)
+        # the noise that was there meets the constraints
+        beta = (w / size).T.reshape(-1)
+        assert np.abs(N.A @ beta - N.b).max() < 1e-5
+        assert np.all(np.linalg.norm(N.A, axis=1) > 0.99)
+
+
+def test_almost_rank_deficient_data_are_refused_whatever_the_units():
+    rng = np.random.default_rng(5)
+    X = rng.uniform(-1, 1, (20, 2))
+    X[:, 1] = X[:, 0] + 1e-11 * rng.normal(size=20)
+    U = rng.uniform(-1, 1, (20, 1))
+    with pytest.raises(ValueError, match="rank"):
+        consistent_models(X, None, U, X @ A2.T + U @ B2.T)
+    S = np.diag([1e-6, 1e6])  # badly scaled units, well excited: accepted
+    X = rng.uniform(-1, 1, (20, 2)) @ S
+    A = S @ A2 @ np.linalg.inv(S)
+    M = consistent_models(X, None, U, X @ A.T + U @ (S @ B2).T)
+    np.testing.assert_allclose(M.center[:, :2], A, rtol=1e-9)
+
+
+def test_input_lists_and_steps_are_checked():
+    rng = np.random.default_rng(6)
+    X, U, Xn = _data(rng, 30)
+    M = consistent_models(X, W2, U, Xn)
+    assert reachable_sets(M, X0, [U2, U2], W2, 2).steps == 2
+    with pytest.raises(ValueError, match="lists 1 input"):
+        reachable_sets(M, X0, [U2], W2, 2)
+    with pytest.raises(ValueError, match="tuple"):
+        reachable_sets(M, X0, (np.array([0.0]), np.array([1.0])), W2, 1)
+    with pytest.raises(ValueError, match="steps"):
+        reachable_sets(M, X0, U2, W2, -1)
+
+
+def test_recipes_refuse_a_constant_term():
+    """x+ = A x + B u + c with c != 0 is not of the form of eq. (22)."""
+    import dataclasses
+
+    import ddma.benchmarks as benchmarks
+    from ddma.catalogue._knowledge import _linear
+    from ddma.methods import matrix_zonotope_reachability_recipe as recipe
+
+    b = benchmarks.get("thermal_two_zone")
+    assert _linear(b).offset is None
+    s = b.system
+    shifted = dataclasses.replace(s, c=np.array([0.2, 0.1]))
+    k = _linear(dataclasses.replace(b, system=shifted))
+    np.testing.assert_array_equal(k.offset, [0.2, 0.1])
+    assert "offset" not in repr(k)
+    old = recipe.knowledge
+    try:
+        recipe.knowledge = lambda view: k
+        assert "constant term" in recipe._linear_with_noise_box(None)
+    finally:
+        recipe.knowledge = old

@@ -55,6 +55,8 @@ def _linear_with_noise_box(view):
         return f"excluded: {k.excluded}"
     if k.J_lo is None or k.J_hi is None or not np.array_equal(k.J_lo, k.J_hi):
         return "needs a linear entry (the method assumes x+ = A x + B u + w, eq. (22))"
+    if k.offset is not None:
+        return "needs x+ = A x + B u + w without a constant term (eq. (22))"
     if k.w_lo is None:
         return "needs a box bound on the additive noise in state units (Z_w)"
     return None

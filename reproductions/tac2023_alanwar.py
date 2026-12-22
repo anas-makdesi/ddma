@@ -13,7 +13,8 @@ three trajectories of length 10 (T = 30); side information Q = I, Y = 0 and the 
 (entries 0.001 off the blocks; the authors' code uses 0.005). Not printed, taken from the
 authors' code: Girard reduction to order 200 after every step, uniform random initial
 states, inputs and noise. The random draws are not printed: this script uses ddma's seed, and
-`tac2023_alanwar_authors.py` uses the authors' saved data (a download); the number of steps is read off Fig. 2(a) (six sets after X0).
+`tac2023_alanwar_authors.py` uses the authors' saved data (a download);
+the number of steps is read off Fig. 2(a) (six sets after X0).
 
 What is printed and compared with the source:
 
