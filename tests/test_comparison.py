@@ -128,6 +128,31 @@ KNOWN_EMPTY = {
     # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
     # (ddma.interval_reachability.dt_mixed_monotone) 98 % is certified
     ("ddma.matrix_zonotope.lti.safety", "dc_motor_pola"),
+    # the jet engine of Lavaei and Frazzoli 2023 moves less than half a cell per step, and
+    # two trajectories approach each other too slowly (or not at all): the fitted relation is
+    # about as wide as the state set. The data methods need more than the quick 2,000 points
+    # (ddma.symbolic.bounded_derivatives certifies 18.7 % with 10,000)
+    ("ddma.embedding_envelope", "jet_engine_lavaei"),
+    ("ddma.sampled_bisimulation.grid.safety", "jet_engine_lavaei"),
+    ("ddma.sampled_bisimulation.iid.safety", "jet_engine_lavaei"),
+    ("ddma.symbolic.bounded_derivatives", "jet_engine_lavaei"),
+    ("ddma.symbolic.bounded_derivatives.estimated", "jet_engine_lavaei"),
+    ("ddma.symbolic.monotone", "jet_engine_lavaei"),
+    # no useful bisimulation function where trajectories do not approach each other in one
+    # step (Lipschitz constant of the step at least 1 and no contracting quadratic function
+    # on these samples): the precision is about the diameter of the state set
+    *(
+        (f"ddma.sampled_bisimulation.{how}.safety", entry)
+        for how in ("grid", "iid")
+        for entry in ("acc2d_l4dc", "dcdc_boost", "lotka_volterra_2d", "lotka_volterra_2d_euler")
+    ),
+    # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
+    # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
+    # Lorenz states are too much on the quick grids
+    ("ddma.neural_abstraction.safety", "acc2d_l4dc"),
+    ("ddma.neural_abstraction.safety", "lorenz_tac"),
+    # error 0.016 against a motion of less than half a cell (0.187 without the network)
+    ("ddma.neural_abstraction.safety", "jet_engine_lavaei"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -141,18 +166,18 @@ OK_RUNS = {
     "ddma.growth_map": 2,
     "ddma.minimal_simulating_map": 1,
     "ddma.partitioned_simulating_map": 1,
-    "ddma.symbolic.monotone": 4,
+    "ddma.symbolic.monotone": 6,
     # model track; the three entries with a sign-stable state Jacobian (Prop. 1)
-    "ddma.mixed_monotone.sign_stable": 5,
+    "ddma.mixed_monotone.sign_stable": 7,
     # model track (thesis Ch. 3 with the map known): the two maps; the five bounded safety
     # entries with Jacobian bounds (not vehicle_ct_saoud: unbounded safe set); the three
     # vehicle reach entries (vacuous on the quick grids, as flow_bound)
     "ddma.jacobian_image.points": 2,
     "ddma.jacobian_image.lp": 2,
-    "ddma.jacobian_image.safety": 7,
-    "ddma.incremental_stability.safety": 2,
-    "ddma.linear_symbolic.safety": 2,
-    "ddma.pwa_control.safety": 2,
+    "ddma.jacobian_image.safety": 9,
+    "ddma.incremental_stability.safety": 3,
+    "ddma.linear_symbolic.safety": 3,
+    "ddma.pwa_control.safety": 3,
     # model track: switched entries with affine modes (dcdc_boost, sampled)
     "ddma.switched_symbolic.safety": 1,
     # the same entry in the source's continuous-time setting (batch H3)
@@ -167,21 +192,21 @@ OK_RUNS = {
     "ddma.switched_symbolic.reach": 0,
     "ddma.incremental_stability.reach": 0,
     "ddma.linear_symbolic.reach": 0,
-    "ddma.jacobian_image.reach": 3,
+    "ddma.jacobian_image.reach": 4,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
-    "ddma.forward_complete.reach": 4,
-    "ddma.symbolic.bounded_derivatives": 7,
-    "ddma.symbolic.bounded_derivatives.estimated": 7,
-    "ddma.embedding_envelope": 8,
+    "ddma.forward_complete.reach": 5,
+    "ddma.symbolic.bounded_derivatives": 9,
+    "ddma.symbolic.bounded_derivatives.estimated": 9,
+    "ddma.embedding_envelope": 10,
     # model track (immrax embedding systems): the five bounded safety entries
-    "ddma.embedding.natural": 6,
-    "ddma.embedding.jacobian": 7,
+    "ddma.embedding.natural": 8,
+    "ddma.embedding.jacobian": 9,
     # model track (TIRA / Meyer-Devonport-Arcak 2021): DT mixed monotonicity from the
     # entry's Jacobian bounds on the five bounded safety entries; CT mixed monotonicity on
     # the small course only, global and local Jacobian bounds (the maze grids exceed the
     # quick pair limit; vacuous, as flow_bound; tests/test_interval_reachability.py runs
     # the local one on a finer grid)
-    "ddma.interval_reachability.dt_mixed_monotone": 7,
+    "ddma.interval_reachability.dt_mixed_monotone": 9,
     "ddma.interval_reachability.ct_mixed_monotone.reach": 1,
     "ddma.interval_reachability.ct_mixed_monotone.local.reach": 1,
     # merged symmetric cells (Sibai et al. 2024): bicycle entries, same pair limit
@@ -214,33 +239,36 @@ OK_RUNS = {
     "ddma.symbolic.growth_bound.paper_bias": 1,
     # the two maze entries and the small course; the quick preset's coarse grids win no
     # state (vacuous runs), tests/test_comparison_reach.py runs it on a small test entry
-    "ddma.symbolic.flow_bound": 4,
+    "ddma.symbolic.flow_bound": 5,
     # multi-layered (Hsu et al. 2018), same three entries; the quick grids have odd cell
     # counts, so one layer (tests/test_multilayer.py runs three layers)
     # (+1 each for the reach methods above and below: pendulum_janssens, vacuous on the quick
     # grid, batch H3 part 2)
-    "ddma.multilayer.lazy_reach": 4,
+    "ddma.multilayer.lazy_reach": 5,
     # steps of different length (Janssens et al. 2025): entries with a Lipschitz matrix of the
     # vector field (the three vehicle reach entries, vacuous on the quick grids, and the
     # pendulum of the source, also vacuous on the quick grid)
-    "ddma.durations.reach": 4,
+    "ddma.durations.reach": 5,
     # optimized cell shapes (Weber et al. 2017): flow_bound with the optimised aspect ratio,
     # same three entries (componentwise growth bound affine in r)
-    "ddma.cell_shape.flow_bound": 4,
+    "ddma.cell_shape.flow_bound": 5,
     # the data-driven reach methods run on the small course only in the quick preset (the
     # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
     "ddma.symbolic.growth_bound.reach": 0,
     # with the grid optimisation of Ajeleye et al. (Eq. (16)): same pair limit
     "ddma.symbolic.growth_bound.reach.optimised_grid": 0,
     "ddma.symbolic.scenario_growth.reach": 1,
-    "ddma.symbolic.bounded_derivatives.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.reach": 2,
+    # right for most states only (Devonport et al. 2021): marine_vessel (+1 on this entry for
+    # the reach methods above and below) and pendulum_janssens
+    "ddma.pac_abstraction.reach": 2,
+    "ddma.symbolic.bounded_derivatives.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.reach": 3,
     # other bound estimators (ddma.methods.bound_estimators), same course run
-    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 3,
     # model-reduction track, output verification on the four ARCH-COMP instances
     "ddma.reachability.exact_linear_range": 4,
     **{
@@ -273,12 +301,20 @@ OK_RUNS = {
     # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output
     # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
     "ddma.matrix_zonotope.lti": 2,
-    "ddma.matrix_zonotope.lti.safety": 2,
-    "ddma.matrix_zonotope.lti.constrained.safety": 2,
+    "ddma.matrix_zonotope.lti.safety": 3,
+    "ddma.matrix_zonotope.lti.constrained.safety": 3,
+    # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
+    # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
+    "ddma.sampled_bisimulation.grid.safety": 6,
+    "ddma.sampled_bisimulation.iid.safety": 6,
     # Alanwar et al. 2023, Alg. 5: the polynomial entries with a declared degree (the two
     # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
     "ddma.matrix_zonotope.polynomial.safety": 4,
     "ddma.matrix_zonotope.polynomial.mean_value.safety": 4,
+    # Mathiesen et al. 2025, a certified network in place of the known map: the two maps;
+    # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
+    "ddma.neural_abstraction.map": 2,
+    "ddma.neural_abstraction.safety": 8,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
@@ -916,6 +952,7 @@ def test_vertex_invariance_is_at_least_as_strict_for_a_box_set():
     [
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
+        "jet_engine_lavaei",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
     ],

@@ -322,24 +322,26 @@ def test_wrong_precisions_are_refuted():
 
 
 def test_bounds_for_the_building_hold_in_simulation(best):
-    y = np.r_[-3.0, np.linspace(-0.5 - best.epsilon, 0.5 + best.epsilon, 25), 3.0]
+    # grid lines just inside and outside the safe set: epsilon depends on the solver's rounding
+    a, e = 0.2, 2 * best.epsilon
+    y = np.r_[-3.0, -a - e, np.linspace(-a + e, a - e, 18), a + e, 3.0]
     grid = ddma.RectangularPartition([y, np.linspace(-0.3, 0.3, 11)])
     inputs = core.FinitePointPartition(np.linspace(-0.2, 0.2, 5)[:, None])
     model = core.interval_abstraction(best.abstract.system, grid, inputs)
     A = best.as_abstraction()
-    safe = core.Box([-0.25], [0.25])
+    safe = core.Box([-a], [a])
     with pytest.raises(ValueError, match="give a finite model"):
         core.probability_bounds(A, 4, safe=safe)
     b = core.probability_bounds(A, 4, safe=safe, model=model, recovery=lambda x, t: [0.0])
     x0 = best.P @ [0.02, 0.0]
     low, high = b.at(x0)
-    assert 0.5 < low < high < 1
+    assert 0.4 < low < high < 0.98
     assert b.at(np.array([0, 0, 0, 100.0, 0])) == (0.0, 1.0)  # related to nothing
     assert "R-0100" in b.guarantee.results
     rng, runs, ok = np.random.default_rng(5), 1500, 0
     for _ in range(runs):
         xs, _, _ = b.controller.closed_loop(x0, rng)
-        ok += np.all(np.abs(xs[:, 1]) <= 0.25)
+        ok += np.all(np.abs(xs[:, 1]) <= a)
     slack = 4 * np.sqrt(0.25 / runs)
     assert low - slack <= ok / runs <= high + slack
     other = core.interval_abstraction(decoupled(SMALL["M2"])[0].system, grid, inputs)

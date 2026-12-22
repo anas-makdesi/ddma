@@ -65,9 +65,17 @@ upper = np.minimum(b2.upper[:-1], b.upper[old])
 `previous` copies the bounds between cells that did not change. Both results are valid, so take the
 better number per cell, as above: a split can also make a number worse (`dutreix2021specification`,
 Sec. VI; example on [R-0096](../theory/R-0096.md)). A lower number belongs to the controller of the
-result it comes from, and that controller must be used for the whole run. The smaller upper number is only right if both
-models enable the same inputs, as here. With noise known only from
-samples, do not choose the cells to split from a result: the confidence would no longer hold.
+result it comes from, and that controller must be used for the whole run. The smaller upper number
+is only right if both models enable the same inputs, as here. With noise known only from samples, do
+not choose the cells to split from a result: the confidence would no longer hold.
+
+## Unknown noise and a linear system
+
+If the system is linear and the input can move the state in every direction, use
+{func}`~ddma.methods.target_point_abstraction.target_point_abstraction`
+({doc}`Badings et al. 2023 </methods/badings2023robust>`). It steers to target points, so the
+probabilities depend on the input only and all cells share the same samples. Its result goes into
+`probability_bounds` as above.
 
 ## Worst-case methods for a random system
 

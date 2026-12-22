@@ -264,7 +264,9 @@ def answer_metrics(result, pts, yes=None) -> dict:
 
     Yes is membership in the result's set (``yes``, or ``result.contains(pts)``); no comes
     from ``result.answer_at(pts)`` (capability :class:`~ddma.catalogue.Answering`, -1 for
-    no), absent for results that only answer yes. Returns the metrics
+    no), absent for results that only answer yes. A result with ``certifies_points = False``
+    (a set found on a relation that holds for most states of a cell only, R-0097) promises
+    nothing about a given point, so it answers yes nowhere. Returns the metrics
     ``answer_yes_fraction``, ``answer_no_fraction``, ``answer_undecided_fraction`` (with
     ``answer_conflict_rate`` they sum to 1: a conflicting point is in none of the three),
     ``answer_conflict_rate`` (points both yes and no; only with ``answer_at``) and,
@@ -273,6 +275,8 @@ def answer_metrics(result, pts, yes=None) -> dict:
     the same test points, so comparable across methods whatever their grids [elementary]."""
     n = max(1, len(pts))
     yes = np.asarray(result.contains(pts) if yes is None else yes, bool).reshape(-1)
+    if not getattr(result, "certifies_points", True):
+        yes = np.zeros(len(pts), bool)
     out = {}
     no = np.zeros(len(pts), bool)
     if isinstance(result, Answering):
@@ -852,8 +856,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
 #: ``safe_set_fraction`` measures conservatism against a known answer. [elementary] With
 #: u = 0: the chains give |x_i+| <= 0.5 * 2 + 0.1 + 0.1 = 1.2 < 2; the Lotka-Volterra
 #: Euler step is increasing in its own state (derivative >= 1 + 0.1 (1 - 3.6 - 0.3) > 0)
-#: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365].
+#: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365]; the DC motor
+#: gives |x1+| <= 0.005, |x2+| <= 0.055 < 0.5.
 TRIVIALLY_INVARIANT = {
+    "dc_motor_lavaei": "u = 0",
     "lotka_volterra_2d_euler": "u = 0",
     "nonlinear_chain_10d": "u = 0",
     "nonlinear_chain_10d_open": "u = 0",
