@@ -190,7 +190,7 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   generators but keeps the right-hand side $+Y_+ K$, so the constraints fix $-\beta$ instead of
   $\beta$. On the authors' saved data the resulting set misses the true $[A_{tr}\ B_{tr}]$, so the
   sets $\bar{\mathcal{R}}^m_k$ of Fig. 3(a) do not carry the guarantee of Prop. 4. The error is
-  small: the correct interval hulls differ from theirs by at most MAXP4 over the six steps, and
+  small: the correct interval hulls differ from theirs by at most 0.03 over the six steps, and
   theirs still contain the exact sets in the directions tested.
 - **Alg. 4, line 7** adds $\mathcal{Z}_v$ to the set in every step; the authors' code leaves it
   out in the first one. ddma follows the paper.
