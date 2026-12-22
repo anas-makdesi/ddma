@@ -91,6 +91,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0101](R-0101.md) | abstraction of a linear system with target points and probabilities counted from noise samples: relation, interval of Clopper and Pearson, confidence of the whole model, one common bound for the cells a first batch of samples did not reach; why such cells must not get the probability 0 (corrects Thm. 2) | Badings et al. 2023 (JAIR), Secs. 3-5, Thms. 1, 2, Cor. 3; Meggendorfer et al. 2024 (`meggendorfer2024odds`), App. A.3; Badings et al. 2026 (`badings2026darsy`), Remark 3; rest elementary, written out | {func}`ddma.methods.target_point_abstraction.target_point_abstraction` |
 | [R-0102](R-0102.md) | error of a Markov chain with one state per cell, for the probability of staying in a box for $N$ steps, from the change of the density inside a cell; closed-form maxima for Gaussian noise, half of the integral form (3.14), dropped probabilities, smallest possible number of cells [elementary] | Soudjani and Abate 2013 (SIADS), Thms. 3.3-3.8, eqs. (3.9)-(3.14), Algs. 1-4 | {class}`ddma.methods.density_gridding.GaussianSlopes`, {func}`ddma.methods.density_gridding.cell_errors`, {func}`ddma.methods.density_gridding.density_abstraction` |
 | [R-0103](R-0103.md) | best guaranteed probability of a temporal logic goal (deterministic automaton, any Emerson-Lei condition) on a finite model with a set of distributions per state and input: product, circling sets, policy iteration; checked bounds for the controller found and for one adversary, open labels [elementary]; "reach the states won with certainty" is wrong in general | Asadi et al. 2026 (arXiv:2608.25968), Lemmas 5, 6, Prop. 8, Thm. 12; Asadi et al. 2026 (arXiv:2505.04539), Thm. 3.5; Casares, Colcombet and Fijalkow 2021, Def. 3.7, Prop. 3.9; Bahmani et al. 2026, Example 1, Lemma 4.1 | {func}`ddma.synthesis.stochastic.automaton_probability`, {func}`ddma.synthesis.stochastic.parity_automaton` |
+| [R-0106](R-0106.md) | Markov chain on the last $\ell$ outputs with frequencies as probabilities: exact for stationary outputs up to $\ell + 1$ outputs, no observed word missing, longer memory gives no new words, distance of behaviours without listing words [elementary]; Prop. 6 fails without stationarity and Thm. 8 for starts with a density (counterexamples) | Banse, Romao, Abate and Jungers 2023 (L4DC), Defs. 4, 5, eqs. (2), (3); Fernández and Galves 2002, Def. 6 | {func}`ddma.methods.memory_markov.memory_markov_model`, {func}`ddma.methods.memory_markov.behaviour_distance`, {func}`ddma.methods.memory_markov.choose_memory` |
 
 ## New results (statements kept private until published)
 
@@ -198,4 +199,5 @@ R-0100
 R-0101
 R-0102
 R-0103
+R-0106
 ```

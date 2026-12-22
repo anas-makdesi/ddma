@@ -1,0 +1,22 @@
+Example 1 (rotation), Fig. 4: exact word probabilities, words of 20 outputs
+  to memory 20, memory 3..19  0.089 0.089 0.089 0.065 0.065 0.065 0.065 0.035 0.035 0.035 0.035 0.011 0.011 0.011 0.011 0.000 0.000
+    read off Fig. 4           0.089 0.089 0.089 0.065 0.065 0.065 0.065 0.035 0.035 0.035 0.035 0.011 0.011 0.011 0.011 0.000 0.000
+  step at 6, 10, 14, 18       0.0445 0.0382 0.0275 0.0108
+    read off Fig. 4           0.0445 0.0380 0.0275 0.0110
+  largest other step from memory 4 on: 0.0000 (Fig. 4: 0)
+  so the preprint's rule stops at memory 4, 0.089 away from memory 20
+  published rule, threshold 0.02, 2000 runs of 200: memory 14
+Fig. 6: 11 cells for memory 10
+  left ends                   0.00 0.19 0.38 1.62 1.81 2.00 3.24 3.43 3.61 4.85 5.04
+    read off Fig. 6           0.00 0.20 0.38 1.62 1.82 2.00 3.24 3.44 3.63 4.86 5.06
+Example 2 (random switching), Fig. 5: 100,000 runs of 100, new runs for each memory
+  to memory 10, memory 3..10  0.300 0.196 0.132 0.071 0.039 0.024 0.018 0.019
+    read off Fig. 5           0.302 0.198 0.133 0.072 0.040 0.023 0.014 0.010
+  step at memory 4..10        0.097 0.061 0.050 0.026 0.017 0.015 0.017
+    read off Fig. 5           0.097 0.061 0.050 0.027 0.017 0.013 0.013
+  two samples of the same model, memory 10: 0.019 apart
+Statements of the source that fail (theory page R-0106)
+  Prop. 6 with horizon 1, outputs a b a a a ...: d = 0.990, claimed 0
+  F(x) = x^2, cell of  2 outputs b: [0.500, 1.000]
+  F(x) = x^2, cell of 10 outputs b: [0.500, 1.000]
+  F(x) = x^2, cell of 40 outputs b: [0.500, 1.000]
