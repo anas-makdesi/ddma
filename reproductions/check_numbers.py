@@ -60,6 +60,14 @@ CHECKS = {
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
+    "tac2023_alanwar_measurement_noise": (
+        ["reproductions/tac2023_alanwar_measurement_noise.py"],
+        "quick",
+    ),
+    "tac2023_alanwar_measurement_noise_full": (
+        ["reproductions/tac2023_alanwar_measurement_noise.py", "--full"],
+        "full",
+    ),
     "history_thermal": (["examples/history_thermal.py"], "quick"),
     "tac2017_reissig_patrol": (["reproductions/tac2017_reissig_patrol.py"], "quick"),
     "tac2019_reissig_optimal": (["reproductions/tac2019_reissig_optimal.py"], "quick"),

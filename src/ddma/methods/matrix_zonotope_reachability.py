@@ -72,6 +72,7 @@ from ..core import (
 
 __all__ = [
     "SOURCE",
+    "ConstrainedMatrixZonotopeOracle",
     "DataDrivenReach",
     "MatrixZonotopeOracle",
     "consistent_models",
@@ -224,7 +225,8 @@ def constrained_models_from_regressor(
                 "assumed class and the noise inside its bound?"
             )
     N = ConstrainedMatrixZonotope(noise.center, noise.generators, A, b)
-    if N.is_empty():
+    # one linear program (N.is_empty() would compute the bounds of every factor)
+    if N.as_constrained_zonotope().is_empty():
         raise ValueError(
             "the data are inconsistent with the noise bound: no noise matrix in the bound "
             "explains them (the constraints have no solution with |beta| <= 1); is the system "
@@ -483,14 +485,19 @@ def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
     notes = models.annotations
     data_noise = notes.get("data_noise")
     same = data_noise == _describe(W)
-    theorem = {"1": "Lemma 1, Thm. 1", "2": "Thm. 2", "3": "Thm. 3"}[algorithm]
+    theorem = {
+        "1": "Lemma 1, Thm. 1", "2": "Thm. 2", "3": "Thm. 3",
+        "P3": "Prop. 3", "P4": "Prop. 4",
+    }[algorithm]  # fmt: skip
+    measured = notes.get("measurement")
+    system = "eq. (22)" if measured is None else "eq. (37)"
     assumptions = [
         Assumption(
             name="linear_system",
             statement="x(k+1) = A_tr x(k) + B_tr u(k) + w(k) with unknown A_tr, B_tr, for the "
-            "data and for the analysis (eq. (22))",
+            f"data and for the analysis ({system})",
             certified=False,
-            source=Citation(SOURCE, "eq. (22)"),
+            source=Citation(SOURCE, system),
         ),
         Assumption(
             name="disturbance_bounds",
@@ -520,6 +527,16 @@ def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
                 source=Citation(SOURCE, "Sec. II-B"),
             )
         )
+    if measured is not None:
+        assumptions.append(
+            Assumption(
+                name="measurement_noise_term",
+                statement="the data are y(k) = x(k) + v(k), and O = V_+ - A_tr V_- (its columns "
+                "v(k+1) - A_tr v(k)) lies in this set (Assumption 1)",
+                parameters=copy.deepcopy({k: v for k, v in measured.items() if k != "proposition"}),
+                source=Citation(SOURCE, "Assumption 1"),
+            )
+        )
     for side in notes.get("side_information", []):
         assumptions.append(
             Assumption(
@@ -530,13 +547,24 @@ def reach_guarantee(models, steps: int, W, algorithm: str) -> Guarantee:
                 source=Citation(SOURCE, "eq. (32)"),
             )
         )
+    sources = [Citation(SOURCE, theorem), Citation(SOURCE, "Prop. 2 (product enclosure)")]
+    regressor = "[X_-; U_-]"
+    name = f"Algorithm {algorithm}"
+    if measured is not None:
+        proposition = f"Prop. {measured['proposition']}"
+        regressor = "[Y_-; U_-]"
+        if theorem == proposition:
+            name = proposition
+        else:  # side information on top (Alg. 3)
+            sources.insert(0, Citation(SOURCE, proposition))
+            name = f"{proposition} and Algorithm {algorithm}"
     return Guarantee(
         ReachSetInclusion(horizon=int(steps)),
         assumptions=tuple(assumptions),
-        sources=(Citation(SOURCE, theorem), Citation(SOURCE, "Prop. 2 (product enclosure)")),
-        results=("R-0088",),
-        note=f"Algorithm {algorithm} of {SOURCE}; "
-        + ("" if data_noise is None else "[X_-; U_-] has full row rank (checked); ")
+        sources=tuple(sources),
+        results=("R-0088",) if measured is None else ("R-0088", "R-0093"),
+        note=f"{name} of {SOURCE}; "
+        + ("" if data_noise is None else f"{regressor} has full row rank (checked); ")
         + "floating point, not outward-rounded",
     )
 
@@ -572,7 +600,8 @@ def reachable_sets(
       ``max_constraints``: passed to the constrained reduction;
     - ``algorithm``: "1", "2" or "3" for the guarantee's source (default: "3" for the
       result of :func:`with_side_information`, else "1" for a matrix zonotope and "2" for a
-      constrained one).
+      constrained one; "P3" and "P4" for the model sets of Props. 3 and 4,
+      :mod:`ddma.methods.matrix_zonotope_measurement_noise`).
     """
     import time
 
@@ -674,19 +703,189 @@ class MatrixZonotopeOracle:
     def assumption(self) -> Assumption:
         """Linear system with noise in :math:`\\mathcal{Z}_w` (eq. (22)); the data had full
         row rank (checked when the models were built)."""
-        noise = self.models.annotations.get("data_noise")
-        return Assumption(
-            name="linear_system_noise_bound",
-            statement="x+ = A_tr x + B_tr u + w with unknown A_tr, B_tr and w in Z_w, for the "
-            "data (there with the bound 'data_noise' when given) and for every transition the "
-            "abstraction covers (eq. (22)); the models "
-            "M_Sigma were built from such data with [X_-; U_-] of full row rank (Lemma 1)",
-            parameters={
-                "w_center": self.W.center.tolist(),
-                "w_generators": self.W.generators.tolist(),
-                **({} if noise in (None, _describe(self.W)) else {"data_noise": noise}),
-            },
-            certified=False,
-            source=Citation(SOURCE, "eq. (22), Lemma 1, Thm. 1"),
-            results=("R-0088",),
+        return _oracle_assumption(self.models, self.W, "M_Sigma", "Lemma 1, Thm. 1")
+
+
+def _oracle_assumption(models, W, name: str, theorem: str, results=("R-0088",)) -> Assumption:
+    """What a one-step box computed with ``models`` rests on: eq. (22), the noise bounds of the
+    data and of the transitions, and whatever else the annotations of ``models`` list (side
+    information, the bound on the measurement term)."""
+    notes = models.annotations
+    noise = notes.get("data_noise")
+    extra = {k: copy.deepcopy(notes[k]) for k in ("side_information", "measurement") if k in notes}
+    regressor = "[Y_-; U_-]" if "measurement" in notes else "[X_-; U_-]"
+    also = {
+        "side_information": "the side information |Q [A_tr B_tr] - Y| <= R (eq. (32))",
+        "measurement": "the bound on the measurement term V_+ - A_tr V_- (Assumption 1)",
+    }
+    return Assumption(
+        name="linear_system_noise_bound",
+        statement="x+ = A_tr x + B_tr u + w with unknown A_tr, B_tr and w in Z_w, for the "
+        "data (there with the bound 'data_noise' when given) and for every transition the "
+        "abstraction covers (eq. (22)); the models "
+        f"{name} were built from such data with {regressor} of full row rank (Lemma 1)"
+        + "".join(f"; {also[k]} holds" for k in extra),
+        parameters={
+            "w_center": W.center.tolist(),
+            "w_generators": W.generators.tolist(),
+            **({} if noise in (None, _describe(W)) else {"data_noise": noise}),
+            **extra,
+        },
+        certified=False,
+        source=Citation(SOURCE, f"eq. (22), {theorem}"),
+        results=results
+        + (("R-0093",) if "measurement" in extra and "R-0093" not in results else ()),
+    )
+
+
+class ConstrainedMatrixZonotopeOracle:
+    """The one-step map of Alg. 2 (or Alg. 3) as a successor oracle
+    (:mod:`ddma.core.oracles`): a box that contains :math:`\\{X (x, u) + w : X \\in
+    \\mathcal{N}, |x - c| \\le r, w \\in \\mathcal{Z}_w\\}`, hence every successor of the cell
+    (Thm. 2 with N = 1 and :math:`\\mathcal{X}_0` the cell, R-0088; the box is R-0093).
+
+    The upper corner of the box is, in coordinate l,
+
+    .. math:: h_l(c, u) + \\sum_{j \\le n_x} m_{lj} r_j + c_{w,l} + \\sum_j |g_{w,j,l}|,
+              \\qquad h_l(z) = \\max_{X \\in \\mathcal{N}} (X z)_l, \\quad
+              m_{lj} = \\max_{X \\in \\mathcal{N}} |X_{lj}|,
+
+    and the lower corner likewise [elementary: :math:`X (x, u) = X (c, u) + X_x (x - c)`,
+    each term at its largest]. It is not larger than the interval hull of the Prop. 2
+    enclosure, which has :math:`|C_{lj}| + \\sum_i \\bar a_i |G_{i,lj}| \\ge m_{lj}` in the
+    second term (:math:`\\bar a_i = \\max |\\beta_i|`), and it needs no factor bounds, which take
+    two linear programs per model generator.
+
+    Solving a linear program for :math:`h_l` at every cell and input would be slow, so it is
+    solved at ``nodes`` points per axis of the box ``[z_lo, z_hi]`` and interpolated
+    multilinearly: :math:`h_l` is a maximum of linear functions, hence convex, and the
+    interpolated value is an upper bound [elementary: Jensen's inequality for the weights of
+    the interpolation]. More ``nodes``: tighter boxes, more linear programs (:math:`2 n_x`
+    times ``nodes`` to the power :math:`n_x + n_u`).
+
+    Each linear program is replaced by the bound of its dual solution (:meth:`_upper`), so the
+    solver's tolerance cannot make a box too small."""
+
+    name = "constrained_matrix_zonotope"
+    sources = (Citation(SOURCE, "Alg. 2, Thm. 2, Prop. 2"),)
+
+    def __init__(self, models: ConstrainedMatrixZonotope, W, z_lo, z_hi, *, nodes: int = 3):
+        from scipy.linalg import null_space
+
+        self.models = models
+        n, nz = models.shape
+        self.W = noise_zonotope(W, n)
+        self.n = n
+        self.z_lo = np.asarray(z_lo, float).reshape(-1)
+        self.z_hi = np.asarray(z_hi, float).reshape(-1)
+        if self.z_lo.size != nz or self.z_hi.size != nz or np.any(self.z_lo > self.z_hi):
+            raise ValueError(f"z_lo <= z_hi must bound the {nz} states and inputs")
+        if int(nodes) < 2:
+            raise ValueError("nodes must be at least 2")
+        A, b, q = models.A, models.b, models.n_generators
+        # the factors that meet the constraints: beta0 + K theta, |beta| <= 1
+        self._beta0 = np.linalg.lstsq(A, b, rcond=None)[0] if len(A) else np.zeros(q)
+        self._K = null_space(A) if len(A) else np.eye(q)
+        G = models.generators
+        # an axis of zero width needs one node only
+        self._axes = [
+            np.linspace(a, c, int(nodes)) if c > a else np.array([a])
+            for a, c in zip(self.z_lo, self.z_hi)
+        ]
+        shape = tuple(len(a) for a in self._axes)
+        Z = np.stack(np.meshgrid(*self._axes, indexing="ij"), axis=-1).reshape(-1, nz)
+        # spread of N z around C z: upper bounds of +-(sum beta_i G_i z)_l at the nodes
+        g = np.einsum("qlj,kj->klq", G, Z)
+        up = np.array([[self._upper(gl) for gl in gk] for gk in g]).reshape(shape + (n,))
+        dn = np.array([[self._upper(-gl) for gl in gk] for gk in g]).reshape(shape + (n,))
+        self._up, self._dn = up, dn
+        # m_lj = max |X_lj| over the models, for the state columns
+        C = models.center
+        self._radius = np.array(
+            [
+                [
+                    max(C[i, j] + self._upper(G[:, i, j]), -C[i, j] + self._upper(-G[:, i, j]))
+                    for j in range(n)
+                ]
+                for i in range(n)
+            ]
+        )
+
+    def _upper(self, g) -> float:
+        """An upper bound of :math:`\\max g^\\top \\beta` over the constrained factors, equal
+        to it up to the solver's tolerance. For any vector :math:`\\rho` with
+        :math:`K^\\top (g - \\rho) = 0`, :math:`g^\\top \\beta = \\rho^\\top \\beta + (g -
+        \\rho)^\\top \\beta_0 \\le \\|\\rho\\|_1 + (g - \\rho)^\\top \\beta_0` [elementary: weak
+        duality]; :math:`\\rho` is the dual solution of the linear program, projected onto
+        that condition."""
+        from scipy.optimize import linprog
+
+        g = np.asarray(g, float)
+        size = float(np.abs(g).max(initial=0.0))
+        if size == 0.0:
+            return 0.0
+        K, beta0 = self._K, self._beta0
+        rho = g / size
+        if K.shape[1] == 0:
+            return float(g @ beta0)
+        if len(self.models.A):
+            res = linprog(
+                -(K.T @ rho),
+                A_ub=np.vstack([K, -K]),
+                b_ub=np.concatenate([1 - beta0, 1 + beta0]),
+                bounds=(None, None),
+                method="highs",
+            )
+            if res.status == 0:
+                lam = -np.asarray(res.ineqlin.marginals)
+                r = lam[: len(rho)] - lam[len(rho) :]
+                r = r + K @ (K.T @ (rho - r))
+                best = np.abs(r).sum() + (rho - r) @ beta0
+                return size * float(min(best, np.abs(rho).sum()))
+        return size * float(np.abs(rho).sum())
+
+    def _interpolate(self, values, z):
+        """Multilinear interpolation of node values (nodes..., n) at the points (k, nz)."""
+        k, nz = z.shape
+        index, weight = [], []
+        for j, axis in enumerate(self._axes):
+            if len(axis) == 1:
+                index.append((np.zeros(k, int), np.zeros(k, int)))
+                weight.append((np.ones(k), np.zeros(k)))
+                continue
+            i = np.clip(np.searchsorted(axis, z[:, j], side="right") - 1, 0, len(axis) - 2)
+            t = np.clip((z[:, j] - axis[i]) / (axis[i + 1] - axis[i]), 0.0, 1.0)
+            index.append((i, i + 1))
+            weight.append((1 - t, t))
+        out = np.zeros((k, values.shape[-1]))
+        for corner in np.ndindex(*(2 if len(a) > 1 else 1 for a in self._axes)):
+            w = np.ones(k)
+            for j, c in enumerate(corner):
+                w = w * weight[j][c]
+            out += w[:, None] * values[tuple(index[j][c] for j, c in enumerate(corner))]
+        return out
+
+    def box_image(self, lo, hi, u):
+        """Boxes ``(ylo, yhi)`` that contain the one-step sets of the cells (k, n) under the
+        input points (k, m). The cell centres and inputs must lie in ``[z_lo, z_hi]``."""
+        lo = np.atleast_2d(np.asarray(lo, float))
+        hi = np.atleast_2d(np.asarray(hi, float))
+        u = np.asarray(u, float).reshape(lo.shape[0], -1)
+        r = (hi - lo) / 2
+        z = np.hstack([(lo + hi) / 2, u])
+        tol = 1e-12 * np.maximum(1.0, np.maximum(np.abs(self.z_lo), np.abs(self.z_hi)))
+        if np.any(z < self.z_lo - tol) or np.any(z > self.z_hi + tol):
+            raise ValueError("a cell centre or an input lies outside the box [z_lo, z_hi]")
+        mid = z @ self.models.center.T + self.W.center
+        rad = r @ self._radius.T + np.abs(self.W.generators).sum(axis=1)
+        return mid - self._interpolate(self._dn, z) - rad, mid + self._interpolate(
+            self._up, z
+        ) + rad
+
+    def assumption(self) -> Assumption:
+        """Linear system with noise in :math:`\\mathcal{Z}_w` (eq. (22)), and the side
+        information when the models use it; the data had full row rank (checked when the
+        models were built)."""
+        return _oracle_assumption(
+            self.models, self.W, "N_Sigma", "Thm. 2", results=("R-0088", "R-0093")
         )

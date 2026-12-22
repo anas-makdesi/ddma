@@ -15,10 +15,17 @@
   (``ddma.interval_reachability.dt_mixed_monotone``). It uses data and the noise bound only,
   where those methods use the entry's Jacobian.
 
+- ``ddma.matrix_zonotope.lti.constrained.safety`` (``invariant_set``): the same with Alg. 2's
+  constrained set of models
+  (:class:`~ddma.methods.matrix_zonotope_reachability.ConstrainedMatrixZonotopeOracle`), on
+  the same grid and input points, by default with more of the entry's data (its set of
+  models shrinks with more data, Alg. 1's does not). There is no output-range entry for Alg. 2: the
+  linear ARCH entries have no noise, so both algorithms have the same single model.
+
 The output-range recipe is on the model track only because it reads the entry's output map
 :math:`y = C x + D u` (the question asked is about outputs) and simulates its own
 trajectories from ``X0`` (the ARCH entries draw no data); :math:`A` and :math:`B` are never
-read: they come from the data. Both need a linear entry (the method's assumption, eq. (22)),
+read: they come from the data. All need a linear entry (the method's assumption, eq. (22)),
 which the harness reads from the entry's knowledge (Jacobian
 bounds that coincide); the method itself never uses them.
 """
@@ -62,9 +69,9 @@ def _linear_with_noise_box(view):
     return None
 
 
-def _n_data(view, ctx, factor: int = 2) -> int:
+def _n_data(view, ctx, factor: int = 2, default: int = MZ_DATA) -> int:
     nz = view.n_x + int(view.sets["U"].dim if "U" in view.sets else 0)
-    return max(int(ctx.budget.options.get("mz_data", MZ_DATA)), factor * nz)
+    return max(int(ctx.budget.options.get("mz_data", default)), factor * nz)
 
 
 #: length of the simulated trajectories of the output-range recipe (the source's Sec. VI-A
@@ -91,16 +98,22 @@ def _trajectories(view, ctx, T: int):
     return np.array(xs[:T]), np.array(us[:T]), np.array(xn[:T])
 
 
-def _models(view, ctx, simulate: bool = False):
-    from .matrix_zonotope_reachability import consistent_models, noise_zonotope
+def _models(view, ctx, simulate: bool = False, constrained: bool = False):
+    from .matrix_zonotope_reachability import (
+        consistent_models,
+        consistent_models_constrained,
+        noise_zonotope,
+    )
 
     k = knowledge(view)
     if simulate:
         X, U, Xn = _trajectories(view, ctx, _n_data(view, ctx, 8))
     else:
-        X, U, Xn = ctx.data(min(_n_data(view, ctx), ctx.budget.n_data))
+        T = _n_data(view, ctx, default=MZ_DATA_CONSTRAINED if constrained else MZ_DATA)
+        X, U, Xn = ctx.data(min(T, ctx.budget.n_data))
     W = noise_zonotope((np.asarray(k.w_lo, float), np.asarray(k.w_hi, float)))
-    return consistent_models(X, W, U, Xn), W, len(X)
+    build = consistent_models_constrained if constrained else consistent_models
+    return build(X, W, U, Xn), W, len(X)
 
 
 # ----------------------------------------------------------------------------- output range
@@ -256,19 +269,25 @@ def ctx_cells(view):
     version="1",
 )
 def _lti_safety(view, ctx):
-    from ..core.oracles import build_oracle_abstraction
     from .matrix_zonotope_reachability import MatrixZonotopeOracle
-    from .mixed_monotone import safety_controller
 
     M, W, T = _models(view, ctx)
-    oracle = MatrixZonotopeOracle(M, W)
+    return _safety_outcome(
+        view, ctx, MatrixZonotopeOracle(M, W), T, "ddma.matrix_zonotope.lti.safety"
+    )
+
+
+def _safety_outcome(view, ctx, oracle, T: int, method_name: str, note: str = ""):
+    """The grid abstraction of ``oracle`` on the shared grid and input points and its maximal
+    safety controller."""
+    from ..core.oracles import build_oracle_abstraction
+    from .mixed_monotone import safety_controller
+
     X, U = view.sets["X"], view.sets["U"]
     cells = int(ctx.budget.cells)
     k_u = int(ctx.budget.options.get("input_cells", cells))
     inputs = input_points(U, k_u)
-    abst = build_oracle_abstraction(
-        oracle, X, inputs, [cells] * view.n_x, method_name="ddma.matrix_zonotope.lti.safety"
-    )
+    abst = build_oracle_abstraction(oracle, X, inputs, [cells] * view.n_x, method_name=method_name)
     S = view.spec.sets["safe"]
     ctrl = safety_controller(abst, S.lo, S.hi)
     res = CellSet(ctrl)
@@ -280,10 +299,84 @@ def _lti_safety(view, ctx):
         "n_transitions": abst.n_transitions(),
     }
     notes = (
-        f"{T} transitions, {M.n_generators} model generators; {abst.n_inputs} input points; "
+        f"{T} transitions, {oracle.models.n_generators} model generators{note}; "
+        f"{abst.n_inputs} input points; "
         "noise bound Z_w from the entry's knowledge, no Jacobian used",
     )
     return Outcome(
         _summary(res.guarantee), res, metrics, "winning cells", notes,
         record=grid_record(abst, view),
+    )  # fmt: skip
+
+
+#: default number of transitions of the constrained entry: Alg. 2's set of models shrinks with
+#: more data (unlike Alg. 1's)
+MZ_DATA_CONSTRAINED = 300
+#: default nodes per axis of X x U where Alg. 2's linear programs are solved
+MZ_NODES = 3
+
+
+@register(
+    "ddma.matrix_zonotope.lti.constrained.safety",
+    scope=Scope(time=("discrete",)),
+    task="invariant_set",
+    applies=_safety_applies,
+    data_needs=ANY_TRUE_TRANSITIONS,
+    sources=[
+        Citation(SOURCE, "Alg. 2, Thm. 2, Prop. 2"),
+        Citation("meyer2021interval", "Sec. 10.1, eq. (10.2)"),
+        Citation("reissig2017feedback", "Def. V.2, Thm. VI.3"),
+        Citation("tabuada2009verification", "Thm. 6.6"),
+    ],
+    parameters={
+        "data": f"options['mz_data'], default {MZ_DATA_CONSTRAINED} (at least 2 (n_x + n_u)) "
+        "transitions; more data give a smaller set of models",
+        "nodes": f"options['mz_nodes'], default {MZ_NODES}: points per axis of X x U where the "
+        "linear programs are solved, interpolated in between (an upper bound)",
+        "cells": "budget cells per state axis, uniform grid on X",
+        "inputs": "options['input_cells'] (default: budget cells) points per input axis, ends "
+        "included (as ddma.interval_reachability.dt_mixed_monotone)",
+        "noise": "Z_w = the entry's noise box in state units",
+    },
+    description="Alanwar et al. 2023, Alg. 2 with N = 1 as a successor oracle: box around "
+    "N_Sigma (cell x {u}) + Z_w per cell and input point, with the "
+    "constrained set of models; grid abstraction, maximal safety controller",
+    complexity=Complexity(
+        (
+            ComplexityStep(
+                "linear programs",
+                "2 n_x (n_x + k^(n_x + n_u)) linear programs with n_x (n_x + n_u) unknowns and "
+                "2 q constraints, k nodes per axis (box noise)",
+                None,
+                "derived for ddma: entry bounds and support values at the nodes, q model "
+                "generators",
+            ),
+            ComplexityStep(
+                "abstraction",
+                "O(|Q| |P| n_x 2^(n_x + n_u)): one interpolation per (cell, input point)",
+                None,
+                "derived for ddma",
+            ),
+            ComplexityStep(
+                "synthesis",
+                "O(|Q| |P| T) for T rounds of the fixed point",
+                None,
+                "derived for ddma.safety; T is at most the number of cells",
+            ),
+        )
+    ),
+    version="1",
+)
+def _lti_constrained_safety(view, ctx):
+    from .matrix_zonotope_reachability import ConstrainedMatrixZonotopeOracle
+
+    N, W, T = _models(view, ctx, constrained=True)
+    X, U = view.sets["X"], view.sets["U"]
+    nodes = int(ctx.budget.options.get("mz_nodes", MZ_NODES))
+    oracle = ConstrainedMatrixZonotopeOracle(
+        N, W, np.concatenate([X.lo, U.lo]), np.concatenate([X.hi, U.hi]), nodes=nodes
+    )
+    return _safety_outcome(
+        view, ctx, oracle, T, "ddma.matrix_zonotope.lti.constrained.safety",
+        f", {N.n_constraints} constraints, linear programs at {nodes} points per axis",
     )  # fmt: skip
