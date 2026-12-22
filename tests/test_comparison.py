@@ -185,9 +185,9 @@ OK_RUNS = {
     "ddma.switched_symbolic.reach": 0,
     "ddma.incremental_stability.reach": 0,
     "ddma.linear_symbolic.reach": 0,
-    "ddma.jacobian_image.reach": 3,
+    "ddma.jacobian_image.reach": 4,
     # model track, the three vehicle reach entries (vacuous on the quick grids, as flow_bound)
-    "ddma.forward_complete.reach": 4,
+    "ddma.forward_complete.reach": 5,
     "ddma.symbolic.bounded_derivatives": 9,
     "ddma.symbolic.bounded_derivatives.estimated": 9,
     "ddma.embedding_envelope": 10,
@@ -232,33 +232,36 @@ OK_RUNS = {
     "ddma.symbolic.growth_bound.paper_bias": 1,
     # the two maze entries and the small course; the quick preset's coarse grids win no
     # state (vacuous runs), tests/test_comparison_reach.py runs it on a small test entry
-    "ddma.symbolic.flow_bound": 4,
+    "ddma.symbolic.flow_bound": 5,
     # multi-layered (Hsu et al. 2018), same three entries; the quick grids have odd cell
     # counts, so one layer (tests/test_multilayer.py runs three layers)
     # (+1 each for the reach methods above and below: pendulum_janssens, vacuous on the quick
     # grid, batch H3 part 2)
-    "ddma.multilayer.lazy_reach": 4,
+    "ddma.multilayer.lazy_reach": 5,
     # steps of different length (Janssens et al. 2025): entries with a Lipschitz matrix of the
     # vector field (the three vehicle reach entries, vacuous on the quick grids, and the
     # pendulum of the source, also vacuous on the quick grid)
-    "ddma.durations.reach": 4,
+    "ddma.durations.reach": 5,
     # optimized cell shapes (Weber et al. 2017): flow_bound with the optimised aspect ratio,
     # same three entries (componentwise growth bound affine in r)
-    "ddma.cell_shape.flow_bound": 4,
+    "ddma.cell_shape.flow_bound": 5,
     # the data-driven reach methods run on the small course only in the quick preset (the
     # maze grids exceed their pair limits; Ajeleye's exceeds it on the course too)
     "ddma.symbolic.growth_bound.reach": 0,
     # with the grid optimisation of Ajeleye et al. (Eq. (16)): same pair limit
     "ddma.symbolic.growth_bound.reach.optimised_grid": 0,
     "ddma.symbolic.scenario_growth.reach": 1,
-    "ddma.symbolic.bounded_derivatives.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.reach": 2,
+    # right for most states only (Devonport et al. 2021): marine_vessel (+1 on this entry for
+    # the reach methods above and below) and pendulum_janssens
+    "ddma.pac_abstraction.reach": 2,
+    "ddma.symbolic.bounded_derivatives.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.reach": 3,
     # other bound estimators (ddma.methods.bound_estimators), same course run
-    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 1,
-    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 2,
+    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 3,
     # model-reduction track, output verification on the four ARCH-COMP instances
     "ddma.reachability.exact_linear_range": 4,
     **{

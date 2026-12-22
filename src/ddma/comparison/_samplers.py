@@ -50,6 +50,17 @@ def _register_samplers():
     ):
         register_sampler(bid, vehicle_maze_exact, scheme="exact")
 
+    def marine_vessel_exact(system, tau):
+        from ..benchmarks import marine_vessel
+
+        def step(x, u, w=None):
+            return marine_vessel.flow(x, u, tau)
+
+        return vehicle_saoud._sampled(system, step, tau)
+
+    marine_vessel_exact.__doc__ = "exact solution, input held constant (marine_vessel.flow)"
+    register_sampler("marine_vessel", marine_vessel_exact, scheme="exact")
+
     # the maze's outer walls: the vehicle must stay in the maze at all times, which the
     # reach-avoid specification leaves to the state set X (the sources draw X's boundary as
     # the maze's wall: Reissig et al. 2017, Fig. 6; Ajeleye et al. 2023, Fig. 2; Kazemi et

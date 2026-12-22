@@ -24,7 +24,7 @@ SUBCELLS = 3  # sub-cells per axis of the Ajeleye and bounded-derivative data (k
 
 #: default most (cell, input) pairs per method (option ``max_pairs``; ``None``: no limit),
 #: so that the quick preset stays fast; the full preset lifts the limit
-MAX_PAIRS = {"ajeleye": 5_000, "kazemi": 50_000, "bounded_derivatives": 50_000}
+MAX_PAIRS = {"ajeleye": 5_000, "kazemi": 50_000, "bounded_derivatives": 50_000, "pac": 50_000}
 
 
 def _check_pairs(Xp, inputs, ctx, which):

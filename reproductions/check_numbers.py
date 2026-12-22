@@ -120,6 +120,7 @@ CHECKS = {
     "deds2017_tran_quick": (["reproductions/deds2017_tran.py", "--quick"], "quick"),
     "hscc2019_tira": (["reproductions/hscc2019_tira.py"], "quick"),
     "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
+    "cdc2021_devonport": (["reproductions/cdc2021_devonport.py"], "quick"),
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
     "nfm2024_sibai_table1": (["reproductions/nfm2024_sibai_table1.py", "--full"], "full"),
     "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),
