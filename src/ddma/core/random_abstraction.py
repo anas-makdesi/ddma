@@ -452,6 +452,13 @@ class ProbabilityBounds:
         return self.lower[q], self.upper[q]
 
 
+def _steps(horizon) -> int:
+    """A number of steps, or ValueError."""
+    if not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
+        raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
+    return int(horizon)
+
+
 def _inside_box(A, lo, hi) -> bool:
     """Whether the set ``A`` surely lies in the box; False in doubt."""
     if isinstance(A, EmptySet):
@@ -528,11 +535,11 @@ def probability_bounds(
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"probability_bounds needs a {KIND} or a {APPROXIMATE} relation")
-    if horizon != int(horizon) or horizon < 0:
-        raise ValueError("horizon must be a non-negative integer")
     if target is None and (safe is None or avoid is not None):
         raise ValueError("give safe, or target with or without avoid and safe")
-    N, model = int(horizon), abstraction.abstract.stochastic_transitions()
+    if not isinstance(r.witness, FunctionalWitness):
+        raise NotImplementedError("the controller needs one abstract state per concrete state")
+    N, model = _steps(horizon), abstraction.abstract.stochastic_transitions()
     none = np.zeros(model.n_states, bool)
     S_in, S_out = (~none, ~none) if safe is None else _masks(abstraction, safe)
     if target is None:

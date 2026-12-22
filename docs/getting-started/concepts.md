@@ -289,7 +289,8 @@ simulation function in this table.
 ### Stochastic systems
 
 Random systems and landing probabilities ({doc}`../guides/random-systems`) and finite random
-models ({doc}`../guides/stochastic`) are in ddma; the relations and guarantees below are planned.
+models ({doc}`../guides/stochastic`) are in ddma, and so are the relations between the two
+({doc}`../guides/random-guarantees`).
 
 | symbol | meaning | source |
 |---|---|---|
@@ -302,6 +303,7 @@ models ({doc}`../guides/stochastic`) are in ddma; the relations and guarantees b
 | $\Gamma(q, p)$ | finite stochastic model: the set of distributions on $Q$ from which an adversary picks the next one ({class}`~ddma.core.StochasticTransitions`) | Gracia and Lahijanian 2025, Def. 2 ($\Gamma_{s,a}$); Nilim and El Ghaoui 2005 |
 | $V_k(q)$ | largest probability of success that a controller can guarantee with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 (their worst-case cost $v_t$ at step $t = N - k$, with the sign changed) |
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
+| $M_a \preceq_{alt} M_c$ | probabilistic alternating simulation: the law of the next cell lies in $\Gamma(q, p)$ for every input that answers $p$ and every disturbance (relation kind `probabilistic_alternating_simulation`) | Badings and Abate 2025, Def. 7 ($M_2 \preceq_{alt} M_1$) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $\mu$ | a probability distribution | |
@@ -820,6 +822,21 @@ $\varepsilon$-expansion of $A$. The bound degrades with the horizon $N$. *Compos
 $\varepsilon$ and $\delta$ add (Haesaert et al. 2017, Thm. 5). Exact probabilistic bisimulation
 goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
 
+**Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
+abstract input, Riccardi et al. 2026, arXiv:2604.01372, Def. 5). The abstraction $M_a$ has a set
+$\Gamma(q, p)$ of distributions per state and input, and $M_c$ may have a worst-case disturbance
+$w \in W$. For a relation that sends each $x$ to one abstract state $q(x)$, $M_a \preceq_{alt} M_c$ if
+
+1. $H_c(x) = H_a(q(x))$ for every $x$;
+2. for every $x$, every $p \in \operatorname{enab}(q(x))$, every input $u$ that answers $p$ at $x$ and
+   every $w \in W$, the law of $q(x^+)$ lies in $\Gamma(q(x), p)$.
+
+*What it transfers* (R-0096): the lowest abstract probability of staying in a set, or of reaching
+one, within $N$ steps is a guarantee for the refined controller, and the highest one is a limit for
+every controller that uses the answers. For every event of the past the source states the first
+part with adversaries that see only the step and the state; that needs adversaries with memory
+(R-0096, item 3).
+
 **Interval MDP abstraction.** With the bounds built as minimum and maximum over each cell
 (see *Interval Markov decision process* above), the probability that the concrete system moves
 from any $x \in X_q$ into $X_{q'}$ lies in $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$
@@ -838,6 +855,7 @@ lower and upper bounds on the satisfaction probability of the concrete system.
 | $\varepsilon$-approximate alternating (bi)simulation | $T_a \preceq^{\varepsilon}_{AS} T_c$ | yes | (abstract, concrete) | Tabuada 2009, Def. 9.6, 9.8 |
 | A$\varepsilon$A bisimulation | two-sided | yes | (concrete, abstract) | Pola and Tabuada 2009, Def. 3.5 |
 | PAC $\varepsilon$-approximate alternating simulation | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | from most states of a cell, one move (R-0097) | (concrete, abstract) | Devonport et al. 2021, Def. 4 |
+| probabilistic alternating simulation | $M_a \preceq_{alt} M_c$ | yes, with a probability | (concrete, abstract) | Badings and Abate 2025, Def. 7 |
 | $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
 
 ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,

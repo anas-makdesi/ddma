@@ -59,7 +59,7 @@ fails as soon as a step has to be taken from it.
 What the numbers do and do not say:
 
 - They are probabilities **of the finite model**. A statement about a real system needs a
-  relation between the two (wave 6, next core step).
+  relation between the two: {doc}`random-guarantees`.
 - They hold for $N$ steps. There is no infinite-horizon solver yet, on purpose: a state that
   stays safe with probability 0.999 per step is safe for 100 steps with probability 0.905, but
   for ever with probability 0.

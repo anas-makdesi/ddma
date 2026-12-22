@@ -47,6 +47,7 @@ from .random_abstraction import (
     _grid,
     _landing_rows,
     _record,
+    _steps,
     next_state_law,
 )
 from .rectangular import RectangularPartition
@@ -261,23 +262,22 @@ def lipschitz_error(
       :math:`i` in it, and :math:`\\mathcal L(S)` the volume of :math:`S`.
 
     The error can exceed 1; it then says nothing."""
-    if horizon != int(horizon) or horizon < 0:
-        raise ValueError("horizon must be a non-negative integer")
+    N = _steps(horizon)
     X = _grid(X)
     h = np.asarray(lipschitz, float)
     if h.shape not in ((), (X.n_cells,)) or not np.all(np.isfinite(h)) or np.any(h < 0):
         raise ValueError("lipschitz must be a number >= 0, or one per cell")
     lo, hi = X.cell_boxes(np.arange(X.n_cells))
     d = np.linalg.norm(hi - lo, ord=norm, axis=1)
-    error = float(int(horizon) * np.max(h * d) * np.prod(np.subtract(X.hi, X.lo)))
+    error = float(N * np.max(h * d) * np.prod(np.subtract(X.hi, X.lo)))
     guarantee = Guarantee(
-        ProbabilityError(specification, int(horizon), error),
+        ProbabilityError(specification, N, error),
         assumptions=(
             Assumption(
                 "density_lipschitz",
                 "|t(z | x) - t(z | x')| <= h_i ||x - x'|| for x, x' in cell i, z in the safe set",
                 parameters={"h": h, "norm": norm},
-                source=Citation(_SOUDJANI, "Assumptions 3.1, 3.3"),
+                source=Citation(_SOUDJANI, "Assumptions 1, 3"),
             ),
         ),
         sources=(Citation(_SOUDJANI, "Thm. 3.2" if h.ndim == 0 else "Thm. 3.6"),),
@@ -401,14 +401,11 @@ def bounded_noise_guarantee(guarantee: Guarantee, p: float, horizon: int) -> Gua
         guarantee.claim, SpecificationSatisfied
     ):
         raise TypeError("give the guarantee that a controller satisfies its specification")
-    if horizon != int(horizon) or horizon < 0:
-        raise ValueError("horizon must be a non-negative integer (a bounded goal)")
+    N = _steps(horizon)
     if not 0.0 <= p <= 1.0:
         raise ValueError("p must lie in [0, 1]")
     return Guarantee(
-        SatisfiedWithProbability(
-            guarantee.claim.specification, float(p) ** int(horizon), int(horizon)
-        ),
+        SatisfiedWithProbability(guarantee.claim.specification, float(p) ** N, N),
         assumptions=(
             Assumption(
                 "noise_independent",
