@@ -128,7 +128,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | in progress [#219](https://github.com/anas-makdesi/ddma/pull/219) (core part) |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
 | 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | in progress [#215](https://github.com/anas-makdesi/ddma/pull/215) |
-| 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | planned |
+| 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | done [#220](https://github.com/anas-makdesi/ddma/pull/220) |
 | 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | planned |
 | 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | planned |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
@@ -286,7 +286,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.16 | **Weber, Rungger, Reissig (TAC 2017)**: optimized cell shapes. Wave 4, #14. | Changes the grid, not the relation. | done [#100](https://github.com/anas-makdesi/ddma/pull/100) |
 | M2.17 | **Ivanova, Saoud, Girard (2022)**: lazy synthesis for monotone systems. Wave 4, #27. | On-demand successors for monotone systems. | done [#101](https://github.com/anas-makdesi/ddma/pull/101) |
 | M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | in progress: the relation is in [#215](https://github.com/anas-makdesi/ddma/pull/215), the method follows |
-| M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | planned |
+| M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | done: Python [#220](https://github.com/anas-makdesi/ddma/pull/220), with a corrected version because the printed case studies do not hold; MATLAB planned |
 | M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven child of M2.6; relation to be confirmed from the full text. | planned |
 | M2.21 | **Banse et al. (L4DC 2023)**: memory-dependent abstractions from output trajectories. Wave 7, #42. | Data-driven, no model-based parent; relation to be confirmed. | planned |
 | M2.22 | **Other estimators of Jacobian, Lipschitz and disturbance bounds** from data, each with its stated confidence. Not a wave item. | Inputs of M2.1, M2.3 and the data models; measures where the price of data comes from. | done [#71](https://github.com/anas-makdesi/ddma/pull/71), [#82](https://github.com/anas-makdesi/ddma/pull/82) |
@@ -482,3 +482,4 @@ linked in the M0 and M1 tables.
 | [#216](https://github.com/anas-makdesi/ddma/pull/216) | M4.3 (expected cost, $N$ steps) |
 | [#218](https://github.com/anas-makdesi/ddma/pull/218) | M4.3 (safety and reach-avoid, no time limit) |
 | [#219](https://github.com/anas-makdesi/ddma/pull/219) | M4.5 (guarantees for random systems, core part) |
+| [#220](https://github.com/anas-makdesi/ddma/pull/220) | M2.19 |

@@ -852,8 +852,10 @@ def evaluate_invariant_set(benchmark, outcome: Outcome, ctx, n_check: int | None
 #: ``safe_set_fraction`` measures conservatism against a known answer. [elementary] With
 #: u = 0: the chains give |x_i+| <= 0.5 * 2 + 0.1 + 0.1 = 1.2 < 2; the Lotka-Volterra
 #: Euler step is increasing in its own state (derivative >= 1 + 0.1 (1 - 3.6 - 0.3) > 0)
-#: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365].
+#: and decreasing in the other, so its range on [0.5, 1.5]^2 is [0.505, 1.365]; the DC motor
+#: gives |x1+| <= 0.005, |x2+| <= 0.055 < 0.5.
 TRIVIALLY_INVARIANT = {
+    "dc_motor_lavaei": "u = 0",
     "lotka_volterra_2d_euler": "u = 0",
     "nonlinear_chain_10d": "u = 0",
     "nonlinear_chain_10d_open": "u = 0",
