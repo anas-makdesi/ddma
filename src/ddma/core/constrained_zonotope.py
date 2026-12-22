@@ -101,7 +101,8 @@ def factor_bounds(A, b, p: int, margin: float = 0.0):
             return None
         lo[j] = v
         st, _, v = _linprog(-e, A_eq=A, b_eq=b)
-        hi[j] = -v
+        # feasible just above: an infeasible answer here is the solver's tolerance
+        hi[j] = -v if st == 0 else 1.0
     return np.clip(lo - margin, -1.0, 1.0), np.clip(hi + margin, -1.0, 1.0)
 
 
@@ -311,8 +312,12 @@ class ConstrainedZonotope:
             return base + np.abs(D @ self.generators).sum(axis=1)
         out = np.empty(D.shape[0])
         for i, d in enumerate(D):
-            _, _, v = _linprog(-(d @ self.generators), A_eq=self.A, b_eq=self.b)
-            out[i] = base[i] - v
+            g = d @ self.generators
+            st, _, v = _linprog(-g, A_eq=self.A, b_eq=self.b)
+            # the set is not empty (checked above); if the solver still calls this program
+            # infeasible (constraints met only up to its tolerance), bound it by the zonotope
+            # without the constraints, a superset
+            out[i] = base[i] - v if st == 0 else base[i] + np.abs(g).sum()
         return out
 
     def box_hull(self) -> Box:

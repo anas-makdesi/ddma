@@ -1,0 +1,26 @@
+Alanwar et al. 2023 (TAC), Sec. VI-A, linear system of eq. (56)
+  eq. (56) from the discretisation (<t>), 4 decimals: match
+  data: 3 trajectories x 10 steps, T = 30; Girard reduction to order 200
+  M_Sigma: 30 generators; N_Sigma: 30 generators, 24 constraints (independent rows); N_s: 60 generators, 54 constraints
+  true [A_tr B_tr] in M_Sigma: True, in N_Sigma: True, in N_s: True
+  interval hulls on x1 | x2 (model R_k, Alg. 1, Alg. 2, Alg. 3):
+  (Algs. 2-3: 2 steps; all six with --full)
+    k = 1: [1.052, 1.308] x [1.524, 1.784] | [0.900, 1.462] x [1.371, 1.940] | [0.924, 1.435] x [1.395, 1.913] | [0.973, 1.387] x [1.444, 1.865]
+    k = 2: [1.078, 1.369] x [2.141, 2.455] | [0.820, 1.628] x [1.823, 2.774] | [0.858, 1.582] x [1.870, 2.717] | [0.946, 1.502] x [1.977, 2.619]
+    k = 3: [0.989, 1.296] x [2.727, 3.085] | [0.662, 1.620] x [2.238, 3.572]
+    k = 4: [0.800, 1.105] x [3.262, 3.653] | [0.423, 1.475] x [2.588, 4.321]
+    k = 5: [0.525, 0.817] x [3.729, 4.144] | [0.089, 1.242] x [2.851, 5.009]
+    k = 6: [0.178, 0.457] x [4.115, 4.543] | [-0.408, 1.032] x [2.989, 5.652]
+  step 6, model: x1 [0.18, 0.46], x2 [4.12, 4.54]; Fig. 2(a): x1 [0.18, 0.47], x2 [4.18, 4.55]
+  step 6, Alg. 1: x1 [-0.41, 1.03], x2 [2.99, 5.65]; Fig. 2(a) (other random data): x1 [-0.08, 0.68], x2 [3.65, 5.02]
+  step-6 widths of Alg. 1 over 20 data draws: x1 median 0.94 [0.58, 2.15], x2 median 1.72 [1.07, 3.72]; Fig. 2(a): 0.76, 1.37
+  R_k inside Alg. 1 sets at all 6 steps (74 directions): yes
+  R_k inside Alg. 2 sets at all 2 steps (74 directions): yes
+  R_k inside Alg. 3 sets at all 2 steps (74 directions): yes
+  Remark 3, Alg. 3 in Alg. 2 (74 directions): all steps
+  Remark 3, Alg. 2 in Alg. 1 (74 directions): all steps
+  Alg. 1: last set 1000 generators, 0 constraints
+  Alg. 2: last set 1000 generators, 48 constraints
+  Alg. 3: last set 1050 generators, 108 constraints
+(timing) models: Alg. <t> <t> s, Algs. <t>-<t> <t> s
+(timing) reachability, all steps: Alg. <t> <t> s, Alg. <t> <t> s, Alg. <t> <t> s

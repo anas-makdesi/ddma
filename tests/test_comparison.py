@@ -123,6 +123,11 @@ KNOWN_EMPTY = {
     ("ddma.pwa_control.safety", "dc_motor_pola"),
     ("ddma.symbolic.bounded_derivatives.estimated", "dc_motor_pola"),
     ("ddma.symbolic.monotone", "dc_motor_pola"),
+    # Alanwar et al. 2023, Alg. 1: the noise bound on the current (0.09 on a range of 0.6)
+    # leaves the current row of the set of models uncertain by about 0.4 per entry (true
+    # entries 0.06 to 0.22), so the one-step boxes leave the safe set; with the model known
+    # (ddma.interval_reachability.dt_mixed_monotone) 98 % is certified
+    ("ddma.matrix_zonotope.lti.safety", "dc_motor_pola"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -263,6 +268,10 @@ OK_RUNS = {
     "ddma.compositional.aggregation.reach": 1,
     # Makdesi's monotone abstraction in a frame: entries that declare an order cone
     "ddma.frame.monotone": 1,
+    # Alanwar et al. 2023, linear entries with a noise box: the two building entries (output
+    # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
+    "ddma.matrix_zonotope.lti": 2,
+    "ddma.matrix_zonotope.lti.safety": 2,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
