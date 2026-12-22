@@ -1,0 +1,6 @@
+Table 2, two zones
+  N =    25: 35722 states, 1611162 choices as printed; 18550109 transitions (printed 24929617, ratio 0.74)
+  N =    50: 35722 states, 1611162 choices as printed; 31709586 transitions (printed 37692421, ratio 0.84)
+  N =   100: 35722 states, 1611162 choices as printed; 39250276 transitions (printed 53815543, ratio 0.73)
+  N =   200: 35722 states, 1611162 choices as printed; 60980529 transitions (printed 72588298, ratio 0.84)
+  N =   400: 35722 states, 1611162 choices as printed; 97600593 transitions (printed 91960970, ratio 1.06)

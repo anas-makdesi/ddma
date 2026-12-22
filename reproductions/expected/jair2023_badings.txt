@@ -1,0 +1,42 @@
+Fig. 7: intervals for 34, 18 and 42 of 100 samples, beta = 0.01
+  34: Thm. 1 [0.174, 0.538] as printed; Clopper-Pearson [0.223, 0.472]
+  18: Thm. 1 [0.063, 0.363] as printed; Clopper-Pearson [0.093, 0.298]
+  42: Thm. 1 [0.239, 0.617] as printed; Clopper-Pearson [0.294, 0.553]
+Table 2, one zone
+  N =    25: 381 states, 1511 choices as printed; 19762 transitions (printed 20494, ratio 0.96)
+  N =    50: 381 states, 1511 choices as printed; 23970 transitions (printed 27327, ratio 0.88)
+  N =   100: 381 states, 1511 choices as printed; 31988 transitions (printed 33871, ratio 0.94)
+  N =   200: 381 states, 1511 choices as printed; 38935 transitions (printed 40368, ratio 0.96)
+  N =   400: 381 states, 1511 choices as printed; 47504 transitions (printed 47333, ratio 1.00)
+  N =   800: 381 states, 1511 choices as printed; 57562 transitions (printed 54155, ratio 1.06)
+  N =  1600: 381 states, 1511 choices as printed; 59605 transitions (printed 59686, ratio 1.00)
+  N =  3200: 381 states, 1511 choices as printed; 67775 transitions (printed 65122, ratio 1.04)
+  N =  6400: 381 states, 1511 choices as printed; 75242 transitions (printed 70245, ratio 1.07)
+  N = 12800: 381 states, 1511 choices as printed; 79045 transitions (printed 76076, ratio 1.04)
+Figs. 13 and 15: probability to reach 21 C within K steps, average over the cells
+      N    K   source   kept    pilot   whole   known law
+   3200    4   0.382   0.341   0.433   0.383   0.550
+   3200    8   0.612   0.477   0.675   0.599   0.828
+   3200   16   0.707   0.586   0.752   0.680   0.877
+   3200   64   0.710   0.611   0.753   0.682   0.878
+  12800   64   0.811   0.792   0.837   0.811   0.878
+  12800  inf   0.811   0.792     -       -     0.878
+  confidence of the whole model at beta = 0.01: 0% (1823 intervals, so alpha of Thm. 2 is 18.2)
+Table 3: guaranteed probability to dock within 16 steps (8 pairs), 3 noise draws
+  noise     N   paper   source (range)        simulated   kept   pilot   whole
+  x1       25   0.44    0.36 (0.36 to 0.36)   1.00        0.53   0.43   0.16
+  x1      100   0.81    0.74 (0.74 to 0.74)   1.00        0.85   0.81   0.62
+  x1      400   0.95    0.92 (0.92 to 0.92)   1.00        0.95   0.93   0.86
+  x1     1600   0.98    0.98 (0.98 to 0.98)   1.00        0.99   0.99   0.97
+  x10      25   0.19    0.14 (0.05 to 0.19)   0.69        0.06   0.02   0.00
+  x10     100   0.36    0.35 (0.28 to 0.35)   0.70        0.18   0.24   0.09
+  x10     400   0.52    0.48 (0.47 to 0.51)   0.71        0.32   0.51   0.38
+  x10    1600   0.62    0.60 (0.60 to 0.60)   0.71        0.48   0.64   0.57
+The rule 'no sample, probability 0': the true law is 0.95 and 0.05 on two cells
+  25 samples, alpha = 0.05, 2000 draws; no sample in the second cell has the probability 27.7%
+  with the rule: the model excludes the true law in 28.1% of the draws, and puts the best probability to reach the second cell below its true value 0.05 in 27.9%
+  bound kept: the model excludes the true law in 0.2% of the draws, and puts the best probability to reach the second cell below its true value 0.05 in 0.0%
+The same rule over two steps: the guaranteed number against the controller found
+  C =    100, N = 9, 95 % for the model: guaranteed 1.50e-06, true 9.00e-04, ratio 0.00
+  C =   2000, N = 9, 95 % for the model: guaranteed 5.41e-08, true 2.25e-06, ratio 0.02
+  C = 400000, N = 9, 95 % for the model: guaranteed 1.50e-10, true 5.62e-11, ratio 2.67
