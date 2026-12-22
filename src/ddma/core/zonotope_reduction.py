@@ -235,7 +235,7 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
     - a row whose remaining entries are all below its rounding is dropped (a superset);
     - a row whose rounding is above ``MAX_ROW_ERROR`` times its largest remaining entry is
       not reduced: it is returned as it was given, after the others, with ``weak`` True."""
-    nc, p = A.shape
+    nc = A.shape[0]
     T = np.eye(nc) if T is None else T
     A0, b0, T0 = A, b, T
     A, b, T = A.astype(float).copy(), b.astype(float).copy(), T.copy()
@@ -276,7 +276,9 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
     for i in range(nc):
         if i in solved:
             strong.append(i)
-            A[i, np.abs(A[i]) <= err[i] / p] = 0.0  # rounding only, together at most err[i]
+            # the smallest entries, together at most err[i], are rounding only
+            order = np.argsort(np.abs(A[i]), kind="stable")
+            A[i, order[np.cumsum(np.abs(A[i, order])) <= err[i]]] = 0.0
         elif np.abs(A[i]).max(initial=0.0) > err[i]:
             weak.append(i)
         elif abs(b[i]) > np.abs(A[i]).sum() + err[i]:
