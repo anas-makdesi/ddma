@@ -85,6 +85,7 @@ def test_registry():
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
         "marine_vessel",
+        "mountain_car",
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
         "office_building_haesaert",

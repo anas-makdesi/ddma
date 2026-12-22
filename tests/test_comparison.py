@@ -260,15 +260,19 @@ OK_RUNS = {
     "ddma.symbolic.scenario_growth.reach": 1,
     # right for most states only (Devonport et al. 2021): marine_vessel (+1 on this entry for
     # the reach methods above and below) and pendulum_janssens
-    "ddma.pac_abstraction.reach": 2,
+    # (+1 on mountain_car, also for the estimated bounded-derivative methods below)
+    "ddma.pac_abstraction.reach": 3,
+    # right for most starts only (Coppola et al. 2026): mountain_car (on
+    # pendulum_janssens the quick runs prove nothing outside the target)
+    "ddma.random_exploration.reach": 1,
     "ddma.symbolic.bounded_derivatives.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.reach": 4,
     # other bound estimators (ddma.methods.bound_estimators), same course run
-    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 2,
-    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 3,
-    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.jacobian_box.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.max_slope.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.evt.reach": 3,
+    "ddma.symbolic.bounded_derivatives.estimated.cells.reach": 4,
+    "ddma.symbolic.bounded_derivatives.estimated.local_w.cells.reach": 4,
     # model-reduction track, output verification on the four ARCH-COMP instances
     "ddma.reachability.exact_linear_range": 4,
     **{
