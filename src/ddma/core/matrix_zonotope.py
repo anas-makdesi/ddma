@@ -288,7 +288,9 @@ class ConstrainedMatrixZonotope:
             return Zonotope(self.center @ c, np.hstack([G1, G2, G3]))
         S = S if isinstance(S, ConstrainedZonotope) else S.to_constrained()
         fbN = self.factor_bounds()
-        fbS = factor_bounds(S.A, S.b, p, margin=FACTOR_MARGIN, largest=S._largest())
+        fbS = factor_bounds(
+            S.A, S.b, p, margin=FACTOR_MARGIN, largest=S._largest(), rounding=S._rounding
+        )
         if fbN is None or fbS is None:
             return ConstrainedZonotope.empty(n)
         aN = np.maximum(np.abs(fbN[0]), np.abs(fbN[1]))
@@ -299,7 +301,10 @@ class ConstrainedMatrixZonotope:
         k3 = G3.shape[1]
         A = np.hstack([_blkdiag(self.A, S.A), np.zeros((self.n_constraints + S.n_constraints, k3))])
         b = np.concatenate([self.b, S.b])
-        return ConstrainedZonotope(self.center @ c, np.hstack([G1, G2, G3]), A, b)
+        rounding = np.concatenate([np.zeros(self.n_constraints), S._rounding])
+        return ConstrainedZonotope._with_rounding(
+            self.center @ c, np.hstack([G1, G2, G3]), A, b, rounding
+        )
 
     # ------------------------------------------------------------------ plain data
     def __eq__(self, other) -> bool:

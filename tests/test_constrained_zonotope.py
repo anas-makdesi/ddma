@@ -408,6 +408,35 @@ def test_plane_that_touches_a_flat_set_keeps_it():
         assert away.is_empty()
 
 
+def test_cut_with_a_direction_that_is_rounding_only():
+    """R^T h = 0 up to rounding: the half-space holds everywhere and must not cut."""
+    Z = ConstrainedZonotope([0.0], [[1.0]])
+    R = np.array([[0.1], [0.3]])
+    C = Z.intersection(Polytope([[3.0, -1.0], [-3.0, 1.0]], [0.0, 0.0]), R)
+    assert np.all(C.contains([[-1.0], [0.5], [1.0]]))
+    B = C.box_hull()
+    assert B.lo[0] <= -1 + 1e-9 and B.hi[0] >= 1 - 1e-9
+    # a huge f stands for no bound
+    assert np.all(Z.intersect_halfspace([1e-10], 1e300).contains([[-1.0], [1.0]]))
+
+
+def test_rounding_of_constraints_is_carried():
+    """Two nearly parallel cuts far from the origin, then a shift back: the constraints keep
+    the rounding of the large numbers, which their own entries no longer show."""
+    rng = np.random.default_rng(1)
+    for _ in range(40):
+        x = rng.normal(size=2) * 10 ** rng.uniform(2, 6)
+        h = rng.normal(size=2)
+        H = np.array([h, h + 10 ** rng.uniform(-7, -3) * rng.normal(size=2)])
+        Z = ConstrainedZonotope(x + rng.uniform(-0.5, 0.5, 2), np.eye(2))
+        Z = Z.intersection(Polytope(np.zeros((0, 2)), [], H, H @ x)).translate(-x)
+        for S in (Z, Z.reduce(), Z.reduce(max_constraints=1), pickle.loads(pickle.dumps(Z))):
+            S = ConstrainedZonotope.from_dict(S.to_dict())
+            B = S.box_hull()
+            assert S.contains([0.0, 0.0])
+            assert np.all(B.lo <= 1e-7) and np.all(B.hi >= -1e-7)
+
+
 def test_box_hull_of_a_point_like_set():
     """F-285: the two sides of the box crossed by rounding, which raised an error."""
     Z = ConstrainedZonotope([0, 0], np.eye(2), [[0.3, 0.8]], [1.1])  # the point (1, 1)

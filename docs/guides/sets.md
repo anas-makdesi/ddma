@@ -139,14 +139,17 @@ further away than the slack.
 `is_empty` and `meets_boxes` follow the same rule: "empty" and "does not meet the box" need such a
 proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support` and
 `factor_bounds` are the solver's own: keep the numbers of a set between about $10^{-4}$ and $10^4$ when
-you rely on them. `box_hull` evaluates its sides on the data, as bounds that hold for every point:
-$g\xi \le y b + \|g - yA\|_1$ for every row vector $y$ [elementary: linear programming
-duality], so solver errors can only make the box larger.
+you rely on them. `box_hull` evaluates its sides on the data, as bounds for every point:
+$g\xi \le y b + \|g - yA\|_1 + \sum_i |y_i| e_i$ for every row vector $y$ and every $\xi$ that meets
+constraint $i$ up to $e_i$ [elementary: linear programming duality], so solver errors can only make
+the box larger.
 
-Operations must not lose points by rounding either. `intersect_halfspace` with a plane that only
-touches the set keeps it. `reduce` does not divide by what is left of a constraint that nearly
-depends on the others: it keeps such a constraint as it is or, when `max_constraints` asks for fewer,
-drops it, which gives a larger set.
+Here $e_i$ is the rounding in constraint $i$, an estimate that each set keeps and every operation
+passes on: 1e-14 times the numbers the constraint was computed from. It matters when a constraint is
+the small difference of large numbers, for example after a cut far from the origin or when two
+constraints nearly depend on each other. `intersect_halfspace` keeps a set that the plane only
+touches. `reduce` does not solve for a factor a constraint that is mostly rounding: it keeps it as it
+is or, when `max_constraints` asks for fewer, drops it, which gives a larger set.
 
 Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
 hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever

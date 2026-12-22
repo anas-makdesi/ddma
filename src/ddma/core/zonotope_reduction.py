@@ -51,7 +51,7 @@ from math import floor
 
 import numpy as np
 
-from .constrained_zonotope import ROW_ROUNDING, _row_errors
+from .constrained_zonotope import ROW_ROUNDING
 
 __all__ = [
     "ZONOTOPE_REDUCTION_METHODS",
@@ -72,7 +72,7 @@ ZONOTOPE_REDUCTION_METHODS: dict[str, tuple[Callable, str]] = {}
 #: relative tolerance below which an entry counts as zero (rows, columns, pivots)
 ZERO_TOL = 1e-12
 #: half-width of a factor's interval below which the factor counts as fixed
-FIXED_TOL = 1e-9
+FIXED_TOL = 1e-11
 #: most rounding a constraint may carry, relative to its largest entry, to be solved for a factor
 MAX_ROW_ERROR = 1e-7
 
@@ -88,13 +88,15 @@ def register_zonotope_reduction(name: str, fn: Callable, source: str) -> None:
     ZONOTOPE_REDUCTION_METHODS[str(name)] = (fn, str(source))
 
 
+def _nonzero_columns(L: np.ndarray) -> np.ndarray:
+    """Which columns of a generator matrix are more than rounding in at least one row, each
+    row measured by its own numbers."""
+    return np.any(np.abs(L) > ROW_ROUNDING * np.abs(L).sum(axis=1, keepdims=True), axis=0)
+
+
 def _drop_zero_columns(G: np.ndarray) -> np.ndarray:
     """``G`` without its zero columns (the same zonotope) [elementary]."""
-    if G.shape[1] == 0:
-        return G
-    norms = np.abs(G).max(axis=0)
-    scale = max(1.0, float(norms.max()))
-    return G[:, norms > ZERO_TOL * scale]
+    return G[:, _nonzero_columns(G)]
 
 
 def _split(G: np.ndarray, m: int, key: np.ndarray):
@@ -223,7 +225,7 @@ def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None =
     rounding in each row.
 
     The estimate: each row is a combination :math:`t [A_0 | b_0]` of rows with the rounding
-    ``base`` (:func:`_row_errors`), so it carries :math:`\\sum_k |t_k|\\,\\mathrm{base}_k`.
+    ``base`` (kept by the set), so it carries :math:`\\sum_k |t_k|\\,\\mathrm{base}_k`.
     ``T`` holds the combinations of the given rows (default: they are the rows with rounding
     ``base``).
 
@@ -356,13 +358,13 @@ def rescale_constrained_zonotope(Z):
     ([scott2016constrained], Sec. 4.1, Prop. 4, eq. (24); exact). The constraints are
     brought to reduced row-echelon form first (exact, except that rows at rounding level are
     dropped, a superset; constraints that nearly depend on the others are kept as they are
-    and give no interval; see ``_rref``). Factors fixed to a point (:math:`\\xi_r = 0` up to
-    1e-9, or a constraint with this factor only) are replaced by it, when this moves no point
-    by more than 1 % of the slack of a membership test. Other intervals are not
-    made narrower than 1e7 times the rounding in the constraints, so that later steps can
-    still rely on the scaled ones. When the row reduction or the sweep finds the set empty, a
-    linear program on ``Z`` decides: rounding can make the sweep's intervals miss each other
-    when the constraints leave almost a single point, and then ``Z`` is returned as it is."""
+    and give no interval; see ``_rref``). Factors fixed to a point (:math:`\\xi_r` at most
+    1e-11, or a constraint with this factor only) are replaced by it as long as all of them
+    together move no point by more than 1 % of the slack of a membership test; what this
+    adds to a constraint counts as its rounding. When the row reduction or the sweep finds the
+    set empty, a linear program on ``Z`` decides: rounding can make the sweep's intervals miss
+    each other when the constraints leave almost a single point, and then ``Z`` is returned as
+    it is."""
     from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
 
     if Z.n_constraints == 0:
@@ -371,7 +373,7 @@ def rescale_constrained_zonotope(Z):
     def empty_or_unchanged():
         return ConstrainedZonotope.empty(Z.dim) if Z.is_empty() else Z
 
-    base = _row_errors(Z.A, Z.b, Z.center)
+    base = Z._rounding
     red = _rref(Z.A, Z.b, base)
     if red is None:
         return empty_or_unchanged()
@@ -382,51 +384,38 @@ def rescale_constrained_zonotope(Z):
         return empty_or_unchanged()
     E, _ = fi
     xm, xr = 0.5 * (E[:, 1] + E[:, 0]), 0.5 * (E[:, 1] - E[:, 0])
-    # a wider interval inside [-1, 1] is an enclosure too; it keeps the scaled constraints
-    # above their rounding
     alone = np.count_nonzero(A[~weak], axis=1) == 1
     fixed = xr <= FIXED_TOL
     fixed[np.nonzero(A[~weak][alone])[1]] = True
     allowed = EQUATION_TOL + ROUNDING * (np.abs(Z.generators).sum(axis=1) + np.abs(Z.center))
-    fixed &= np.all(np.abs(Z.generators) * xr <= 1e-2 * allowed[:, None], axis=0)
-    # a wider interval inside [-1, 1] is an enclosure too; it keeps the scaled constraints
-    # above their rounding
-    wide = np.maximum(xr, min(1.0, err[~weak].max(initial=0.0) / MAX_ROW_ERROR))
-    while True:
-        # fixing factors also moves the constraints they are in: not beyond the rounding that
-        # what is left of a constraint may carry
-        left = (np.abs(A) * wide)[:, ~fixed].max(axis=1, initial=0.0)
-        moved = (np.abs(A) * xr)[:, fixed].sum(axis=1)
-        bad = fixed & np.any(A[(left > 0) & (moved > MAX_ROW_ERROR * left)] != 0.0, axis=0)
-        if not bad.any():
-            break
-        fixed &= ~bad
-    xr = np.where(fixed, 0.0, wide)
-    xm = np.clip(xm, -1.0 + xr, 1.0 - xr)
+    order = np.flatnonzero(fixed)[np.argsort(xr[fixed], kind="stable")]
+    moved = np.cumsum(np.abs(Z.generators[:, order]) * xr[order], axis=1)
+    fixed[order[np.any(moved > 1e-2 * allowed[:, None], axis=0)]] = False
     G, c = Z.generators * xr, Z.center + Z.generators @ xm
     A2, b2 = A * xr, b - A @ xm
-    G, A2 = G[:, ~fixed], A2[:, ~fixed]
-    out = _clean(ConstrainedZonotope, c, G, A2, b2, Z.dim)
+    err = err + np.abs(A2[:, fixed]).sum(axis=1)
+    err = err + ROW_ROUNDING * (np.abs(b) + np.abs(A) @ np.abs(xm))
+    out = _clean(c, G[:, ~fixed], A2[:, ~fixed], b2, err)
     return empty_or_unchanged() if out.is_empty() else out
 
 
-def _clean(cls, c, G, A, b, n):
-    """Drop zero rows of [A | b] (or return the empty set if one has b != 0) and zero
-    columns of [G; A] (exact) [elementary]. Rows count as zero relative to the largest entry
-    of ``A`` (dropping one gives a superset), columns when each entry is rounding in its own
-    row."""
+def _clean(c, G, A, b, rounding):
+    """The set without zero rows of [A | b] (or the empty set if one has b != 0) and zero
+    columns of [G; A] (exact) [elementary]. A row counts as zero when its entries are below
+    its ``rounding`` or 1e-12 times the largest entry of ``A`` (dropping one gives a
+    superset), a column when each entry is rounding in its own row."""
+    from .constrained_zonotope import ConstrainedZonotope
+
     if A.shape[0]:
         scale = max(1.0, float(np.abs(A).max(initial=0.0)))
-        zr = np.abs(A).max(axis=1, initial=0.0) <= ZERO_TOL * scale
-        slack = np.abs(A[zr]).sum(axis=1) + 1e-10 * max(1.0, float(np.abs(b).max(initial=0.0)))
+        zr = np.abs(A).max(axis=1, initial=0.0) <= np.maximum(ZERO_TOL * scale, rounding)
+        slack = np.abs(A[zr]).sum(axis=1) + rounding[zr]
+        slack = slack + 1e-10 * max(1.0, float(np.abs(b).max(initial=0.0)))
         if np.any(np.abs(b[zr]) > slack):
-            return cls.empty(n)  # |a_i xi| <= ||a_i||_1 < |b_i|: no factor fits
-        A, b = A[~zr], b[~zr]
-    L = np.vstack([G, A]) if A.shape[0] else G
-    if L.shape[1]:
-        nz = np.any(np.abs(L) > ROW_ROUNDING * np.abs(L).sum(axis=1, keepdims=True), axis=0)
-        G, A = G[:, nz], A[:, nz]
-    return cls(c, G, A if A.shape[0] else None, b if A.shape[0] else None)
+            return ConstrainedZonotope.empty(c.size)  # |a_i xi| <= ||a_i||_1 < |b_i|
+        A, b, rounding = A[~zr], b[~zr], rounding[~zr]
+    keep = _nonzero_columns(np.vstack([G, A]))
+    return ConstrainedZonotope._with_rounding(c, G[:, keep], A[:, keep], b, rounding)
 
 
 def _hausdorff_estimate(G, A, j, r):
@@ -464,22 +453,23 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     no constraint are never picked. "Exact" is up to rounding: :math:`r_j \\le 10^{-9}`
     counts as zero. A constraint that nearly depends on the others is not solved for a factor,
     because its rounding would move the set (``_rref``): when no exact step is left, it is
-    dropped (a superset). When the row reduction or the enclosures find the set empty but a linear
-    program on ``Z`` does not (rounding), the constraints left over are dropped (a
-    superset)."""
+    dropped (a superset). When the row reduction or the enclosures find the set empty but a
+    linear program on ``Z`` does not (rounding), only the first ``max_constraints``
+    constraints are kept (a superset)."""
     from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
 
     def empty_or_dropped():
         if Z.is_empty():
             return ConstrainedZonotope.empty(n)
         k = max_constraints
-        return ConstrainedZonotope(c, G, A[:k] if k else None, b[:k] if k else None)
+        rounding = np.abs(T[:k]) @ base
+        return ConstrainedZonotope._with_rounding(c, G, A[:k], b[:k], rounding)
 
     if max_constraints < 0:
         raise ValueError("max_constraints must be >= 0")
     n = Z.dim
     c, G, A, b = Z.center.copy(), Z.generators.copy(), Z.A.copy(), Z.b.copy()
-    base, T = _row_errors(A, b, Z.center), np.eye(A.shape[0])
+    base, T = Z._rounding, np.eye(A.shape[0])
     while A.shape[0] > max_constraints:
         red = _rref(A, b, base, T)
         if red is None:
@@ -497,14 +487,14 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
         cand = np.nonzero(largest > ZERO_TOL * max(1.0, float(largest.max(initial=0.0))))[0]
         # solving row i for factor j moves the points by g_j err_i / a_ij: keep it within the
-        # rounding that a membership test allows
+        # rounding that a membership test allows (1 % of it, for several steps)
         row = np.argmax(np.abs(As), axis=0) if As.shape[0] else np.zeros(As.shape[1], int)
         allowed = EQUATION_TOL + ROUNDING * (np.abs(G).sum(axis=1) + np.abs(c))
         cand = np.array(
             [
                 j
                 for j in cand
-                if np.all(np.abs(G[:, j]) * err[row[j]] <= allowed * np.abs(As[row[j], j]))
+                if np.all(np.abs(G[:, j]) * err[row[j]] <= 1e-2 * allowed * np.abs(As[row[j], j]))
             ],
             int,
         )
@@ -531,7 +521,7 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         keep_r = np.arange(A.shape[0]) != i
         G = G[:, keep_c]
         A, b, T = A_new[keep_r][:, keep_c], b_new[keep_r], T[keep_r]
-    out = _clean(ConstrainedZonotope, c, G, A, b, n)
+    out = _clean(c, G, A, b, np.abs(T) @ base)
     if out.is_empty() and not Z.is_empty():
         return ConstrainedZonotope(c, G)  # rounding: drop the constraints (a superset)
     return out
@@ -559,7 +549,8 @@ def reduce_constrained_zonotope(
       zonotope has dimension :math:`n + n_c`, at least :math:`n + n_c` generators remain.
     - ``rescale``: apply the exact rescaling of Sec. 4.1 first (default True).
 
-    Every step returns a superset (rescaling is exact), so the result contains ``Z``."""
+    Every step returns a superset (rescaling is exact up to rounding), so the result
+    contains ``Z``."""
     from .zonotope import Zonotope
 
     out = rescale_constrained_zonotope(Z) if rescale else Z
@@ -583,4 +574,4 @@ def reduce_constrained_zonotope(
     Lg = reduce_generators(lifted.generators, m, method)
     from .constrained_zonotope import ConstrainedZonotope
 
-    return ConstrainedZonotope(out.center, Lg[:n], Lg[n:] if nc else None, out.b if nc else None)
+    return ConstrainedZonotope._with_rounding(out.center, Lg[:n], Lg[n:], out.b, out._rounding)

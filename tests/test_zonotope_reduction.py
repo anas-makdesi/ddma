@@ -361,3 +361,52 @@ def test_small_generator_survives_large_constraints():
     """Columns are dropped by the size of their own rows, not of the largest number."""
     Z = ConstrainedZonotope([0.0], [[1e-3, 0, 0]], [[0, 1e10, 1e10]], [1e9])
     assert Z.reduce().contains([1e-3])
+
+
+def test_box_of_a_reduced_set_keeps_its_points():
+    """Solved constraints carry the rounding they were divided by; a later box must not take
+    it for information."""
+    r = np.array([0.2, 0.2, 0.7, -0.6])
+    s = r + 1e-5 * np.array([0.2, 0.9, 0.7, 0.8])
+    w = -0.4 * r - 0.1 * s + 1e-13 * np.array([0, -0.8, 0.3, 0.7])
+    xi = np.array([-0.4, -0.6, 0.7, 0.4])
+    A = np.array([w, r, s])
+    Z = ConstrainedZonotope(np.zeros(4), np.eye(4), A, A @ xi)
+    for kw in ({}, dict(max_constraints=2), dict(max_constraints=2, rescale=False)):
+        B = Z.reduce(**kw).box_hull()
+        assert np.all(B.lo <= xi + 1e-7) and np.all(B.hi >= xi - 1e-7), kw
+
+
+def test_generator_reduction_keeps_a_small_generator_beside_large_constraints():
+    Z = ConstrainedZonotope(
+        [0.0], [[1e-3, 0, 0, 0, 0]], [[0, 1, 1, 1, 0], [0, 1e10, 1e10, 1e10, 1]], [1.5, 1.5e10]
+    )
+    assert Z.reduce(max_generators=3).contains([1e-3])
+    Z = ConstrainedZonotope([0.0], [[1e-3, 0, 0, 0]], [[0, 1e10, 1e10, 1e10]], [1e9])
+    assert Z.reduce(max_generators=2, rescale=False).contains([1e-3])
+
+
+def test_many_almost_fixed_factors_do_not_add_up():
+    m = 1000
+    A = np.hstack([np.eye(m), np.eye(m)])
+    Z = ConstrainedZonotope(
+        [0.0], np.r_[np.full(m, 2.0), np.zeros(m)][None], A, np.full(m, 2 - 1e-9)
+    )
+    x = [2.0 * m]
+    assert Z.contains(x) and Z.reduce().contains(x)
+
+
+def test_elimination_stays_exact_far_from_the_origin():
+    Z = ConstrainedZonotope([0.0, 2e4], np.eye(2), [[1e-4, -1e-4]], [0.0])  # a segment
+    S = Z.reduce(max_constraints=0)
+    assert S.contains([1.0, 2e4 + 1]) and not S.contains([1.0, 2e4 - 1])
+
+
+def test_near_dependent_pair_does_not_stop_rescaling_of_other_factors():
+    A = np.zeros((3, 7))
+    A[0, :3] = 1.0
+    A[1, 3:] = [0.5, -0.3, 0.8, 0.2]
+    A[2, 3:] = A[1, 3:] + 1e-6 * np.array([1, -1, 0.5, 0.3])
+    Z = ConstrainedZonotope(np.zeros(2), np.ones((2, 7)), A, [2.9, 0.1, 0.1])
+    S = Z.reduce()
+    assert np.sum(np.abs(S.generators[0]) <= 0.05 + 1e-9) >= 3  # xi_1..xi_3 in [0.9, 1]
