@@ -108,7 +108,10 @@ DEPLOYMENT = {
         [(-3.505, 3.505), (-2.005, 2.005)], [(-1.15, 1.15)], 0.01, 0.3, 0.01,
         [(-0.5, 0.5), (-1, 1)], 1,
     ),
-    "TORA": ([(-2.05, 2.05)] * 4, [(-1.15, 1.15)], 0.1, 0.3, 0.5, [(-1, 1)] * 4, 2),
+    # the target of the authors' synthesis code; the paper prints [-1, 1]^4
+    "TORA": (
+        [(-2.05, 2.05)] * 4, [(-1.15, 1.15)], 0.1, 0.3, 0.5, [(-1, 1), ANY, ANY, ANY], 2,
+    ),
 }  # fmt: skip
 
 #: printed: pairs, d_F, d_B and M_T (kB) of Table 2; the largest entry of e_F and e_B
@@ -209,15 +212,19 @@ def controller(name):
     return ddma.reach_avoid(A, target(d, DEPLOYMENT[name][5]))
 
 
-def cells_counted(data, boxes):
-    """Transitions as the source counts them: all grid cells that the boxes reach, also
-    those outside X, with a box face on a cell face counted once per side."""
+def cells_counted(data, boxes, clamp=False):
+    """Transitions of all pairs as the source counts them, half-open cells. For the memory
+    M_T: all grid cells that a box reaches, also those outside X. ``clamp``: indices
+    clamped to X, as the authors' script for the mismatch rates does."""
     eta = data.grid.edges[0][1] - data.grid.edges[0][0]
     total = 0
     for _, q, p in data.chunks():
         lo, hi = boxes(q, p)
-        k = np.floor((hi - data.grid.lo) / eta + 1e-9) - np.floor((lo - data.grid.lo) / eta + 1e-9)
-        total += int(np.prod(k + 1, axis=1).sum())
+        f = np.floor((lo - data.grid.lo) / eta + 1e-9)
+        g = np.floor((hi - data.grid.lo) / eta + 1e-9)
+        if clamp:
+            f, g = np.clip(f, 0, data.shape - 1), np.clip(g, 0, data.shape - 1)
+        total += int(np.prod(g - f + 1, axis=1).sum())
     return total
 
 
@@ -261,10 +268,14 @@ def check(key):
         s = compress_indices(d, network=net)
         return key, s.error_rate, mismatch_rate(d, s), s.n_bytes / 1e3
     s = compress_corners(d, network=net)
-    n = cells_counted(d, lambda q, p: d.boxes(q, p)[1:])
-    m = cells_counted(d, s.boxes)
-    n_axes = 2 * len(d.shape) + d.points.shape[1]
-    return key, float(s.error.max()), m / n - 1, s.n_bytes / 1e3, d.n_pairs, 4e-3 * n * n_axes
+
+    def true(q, p):
+        return d.boxes(q, p)[1:]
+
+    extra = cells_counted(d, s.boxes, clamp=True) / cells_counted(d, true, clamp=True) - 1
+    memory = 4e-3 * cells_counted(d, true) * (2 * len(d.shape) + d.points.shape[1])
+    size = s.n_bytes / 1e3
+    return key, float(s.error.max()), extra, size, d.n_pairs, memory, mismatch_rate(d, s)
 
 
 def synthesis(name):
@@ -286,14 +297,17 @@ def synthesis(name):
     return name, d.n_q, *out
 
 
-def leaving(name):
-    """What eqs. (9), (19) of the source allow: only the cells of X that a box meets are
-    compared with the cells won so far, so the part of a box outside X is ignored. The authors'
-    code accepts boxes that stick out by up to about one cell; that rule is used here, on the
-    abstraction itself. Returns the winning cells with it, the number of runs of the noise-free
-    system, one from a random point of each winning cell outside the target, and how many of
-    them leave X (always the first allowed input)."""
-    d = pairs(name)
+def leaving():
+    """What eqs. (9), (19) of the source allow, on its 3D car: only the cells of X that a box
+    meets are compared with the cells won so far, so the part of a box outside X is ignored. The
+    authors' regression code accepts boxes that stick out by up to about one cell; that rule
+    is used here, on the abstraction itself (no network) and on all 25 x 25 x 16 cells of X. One
+    noise-free run starts at a random point of each winning cell outside the target and
+    takes the first allowed input. Returns the number of cells, the winning cells, the runs, the
+    runs that leave X, and those that leave the road [0, 5]^2."""
+    name = "3D car"
+    X, *rest = SYNTHESIS[name]
+    d = pairs(name, {name: ([(a, b + 1e-9) for a, b in X], *rest)})
     grid, K = d.grid, d.shape
     A = build_oracle_abstraction(d.oracle, Box(grid.lo, grid.hi), d.points, list(grid.shape))
     eta = (grid.hi - grid.lo) / K
@@ -306,18 +320,19 @@ def leaving(name):
     ctrl = ddma.reach_avoid(A, goal)
     lo, hi = d.cells(np.flatnonzero(ctrl.domain & ~goal))
     x = lo + (hi - lo) * np.random.default_rng(0).random(lo.shape)
-    n, left = len(x), 0
-    for _ in range(int(np.nanmax(ctrl.value[ctrl.domain]))):
+    n, left, road = len(x), 0, 0
+    for _ in range(int(ctrl.value[ctrl.domain].max())):
         q = np.ravel_multi_index(tuple(((x - grid.lo) / eta).astype(int).T), tuple(K))
         x, q = x[~goal[q]], q[~goal[q]]
         if not len(x):
             break
         a, b = d.oracle.box_image(x, x, d.points[ctrl.allowed[q].argmax(axis=1)])
         x = 0.5 * (a + b)
-        inside = np.all((x >= grid.lo) & (x < grid.hi), axis=1)
-        left += int((~inside).sum())
-        x = x[inside]
-    return name, int(ctrl.domain.sum()), n, left
+        out = (x < grid.lo) | (x >= grid.hi)
+        left += int(out.any(axis=1).sum())
+        road += int(out[:, :2].any(axis=1).sum())
+        x = x[~out.any(axis=1)]
+    return d.n_q, int(ctrl.domain.sum()), n, left, road
 
 
 def report(full=False, jobs=2):
@@ -327,7 +342,7 @@ def report(full=False, jobs=2):
     with ProcessPoolExecutor(jobs) as pool:
         res = {r[0]: r[1:] for r in pool.map(check, todo[::-1])}
         syn = list(pool.map(synthesis, [*small, "TORA"] if full else small))
-        out = list(pool.map(leaving, ["3D car", "Inverted pendulum"]))
+        cells, won, runs, left, road = pool.submit(leaving).result()
     print("Table 2, regression: e = largest entry of the error, d = extra / true transitions")
     print("(printed values in brackets; M_T in kB, networks in kB, forward + backward)")
     for n in names:
@@ -338,6 +353,9 @@ def report(full=False, jobs=2):
             f"  d_F {f[1]:.3f} ({t[1]:.3f})  d_B {b[1]:.3f} ({t[2]:.3f})"
             f"  M_T {f[4]:.3g} ({t[3]:.3g})  networks {f[2] + b[2]:.1f} (488)"
         )
+    print("  the same measure as in Table 3 below (enabled pairs, closed cells): d_F, d_B")
+    for n in names:
+        print(f"  {n:18s} {res[f'RF {n}'][5]:.3f}  {res[f'RB {n}'][5]:.3f}")
     print("\nTable 3, classification: err = part of the pairs in the table")
     print("(size in kB with the tables, which the source leaves out)")
     for n in names:
@@ -363,8 +381,7 @@ def report(full=False, jobs=2):
     for n, q, a, b, c, e in syn:
         print(f"  {n:18s} of {q}: abstraction {a}, network {b}, Alg. 3 {c}, as printed {e}")
     print("\nThe source's rule for boxes that stick out of X, on the abstraction itself")
-    for n, a, b, c in out:
-        print(f"  {n:18s} winning cells {a}; of {b} runs {c} leave X")
+    print(f"  3D car: {won} of {cells} cells win; of {runs} runs {left} leave X, {road} the road")
 
 
 def main():

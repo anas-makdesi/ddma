@@ -1,0 +1,31 @@
+Table 2, regression: e = largest entry of the error, d = extra / true transitions
+(printed values in brackets; M_T in kB, networks in kB, forward + backward)
+  2D car             pairs   810000  e_F 0.0035 (0.0158)  e_B 0.0051 (0.0281)  d_F 0.167 (0.681)  d_B 0.225 (0.964)  M_T 7.78e+04 (7.76e+04)  networks 1.2 (488)
+  3D car             pairs   451584  e_F 0.0131 (0.0226)  e_B 0.0126 (0.0248)  d_F 0.226 (0.711)  d_B 0.248 (0.785)  M_T 1.35e+05 (1.35e+05)  networks 42.3 (488)
+  Inverted pendulum  pairs    17360  e_F 0.0039 (0.0344)  e_B 0.0032 (0.0297)  d_F 0.060 (0.650)  d_B 0.046 (0.561)  M_T 1.45e+03 (2.27e+04)  networks 37.4 (488)
+  the same measure as in Table 3 below (enabled pairs, closed cells): d_F, d_B
+  2D car             0.051  0.105
+  3D car             0.227  0.249
+  Inverted pendulum  0.055  0.042
+
+Table 3, classification: err = part of the pairs in the table
+(size in kB with the tables, which the source leaves out)
+  2D car             err_F 2.12e-03 (2.75e-02)  err_B 2.12e-03 (3.27e-02)  d_F 0.00e+00 (2.65e-02)  d_B 0.00e+00 (2.93e-02)  size 56.8 (1.33e+04)
+  3D car             err_F 4.32e-03 (2.71e-04)  err_B 1.09e-02 (2.21e-06)  d_F 4.36e-02 (3.71e-05)  d_B 2.60e-02 (9.47e-07)  size 174.6 (1.91e+04)
+  Inverted pendulum  err_F 3.97e-03 (6.03e-02)  err_B 5.07e-03 (5.85e-02)  d_F 1.39e-02 (0.00e+00)  d_B 1.85e-02 (0.00e+00)  size 144.4 (2.08e+04)
+
+Table 4, controllers: |C| pairs, err_C = part of the cells in the table
+  2D car             printed M_C is 31.98 bytes per number  |C| 2.48e+06 (2.15e+06)  err_C 0.00e+00 (1.85e-05)  size 56 kB (1.21e+03)
+  3D car             printed M_C is 32.40 bytes per number  |C| 3.9e+06 (2.87e+06)  err_C 3.84e-02 (2.16e-03)  size 155 kB (1.05e+03)
+  4D car             printed M_C is  3.99 bytes per number
+  5D car             printed M_C is  3.98 bytes per number
+  Inverted pendulum  printed M_C is 31.99 bytes per number  |C| 6.98e+05 (8.16e+05)  err_C 1.26e-04 (1.08e-03)  size 71 kB (892)
+  TORA               printed M_C is 32.01 bytes per number
+
+Reach synthesis (Alg. 3) on the regression networks: winning cells
+  2D car             of 10000: abstraction 10000, network 10000, Alg. 3 10000, as printed 10000
+  3D car             of 9216: abstraction 8944, network 8831, Alg. 3 8831, as printed 8831
+  Inverted pendulum  of 2480: abstraction 316, network 316, Alg. 3 316, as printed 316
+
+The source's rule for boxes that stick out of X, on the abstraction itself
+  3D car: 10000 of 10000 cells win; of 9232 runs 2353 leave X, 1328 the road

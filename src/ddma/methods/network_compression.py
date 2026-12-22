@@ -4,7 +4,7 @@ Method of Majumdar, Salamati and Soudjani, "Neural Abstraction-Based Controller 
 and Deployment" (ACM TECS 22(5s), 2023, [majumdar2023neural]). A grid abstraction has one
 box of successor cells per pair (cell q, input p). A network is trained on all pairs and
 then **compared with the abstraction at every pair**, so what is stored is known to contain
-every transition:
+every transition of the pairs it enables:
 
 - :func:`compress_corners` (Sec. 3.1, Alg. 1): the network returns the centre and the radius
   of the box; the largest error over all pairs is added to the radius (eqs. (6)-(8));
@@ -13,9 +13,9 @@ every transition:
   (eqs. (13)-(17)).
 
 Either result is a store; :class:`CompressedAbstraction` reads it as a grid abstraction whose
-transitions are computed on demand, so every solver of ddma works on it. It has every
-transition of the original (Lemma 3.1), and "x lies in the cell" stays a feedback refinement
-relation (R-0111).
+transitions are computed on demand, so every solver of ddma works on it. Its pairs have
+every transition of the original (Lemma 3.1), and "x lies in the cell" stays a feedback
+refinement relation (R-0111).
 
 :func:`candidate_reach_avoid` is the synthesis of Sec. 3.3 (Alg. 3), which finds the cells to
 examine with a second network for the predecessors; :func:`compress_controller` is the
@@ -28,6 +28,8 @@ precision; the comparison is made with the stored weights, evaluated in double p
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -57,7 +59,7 @@ SOURCE = Citation(KEY, "Sec. 3.1, Alg. 1, eqs. (6)-(9), Lemma 3.1; Sec. 3.2, Alg
 _CHUNK = 1 << 17
 #: a class is read from the scores only when it leads by this much, relative to the largest
 #: score, so that rounding cannot change the answer between the check and the use
-_LEAD = 1e-6
+_LEAD = 1e-9
 
 
 def _single(net: NeuralNetwork) -> NeuralNetwork:
@@ -144,13 +146,15 @@ class OracleBoxes(_Pairs):
         self.oracle = oracle
 
     def boxes(self, q, p):
-        """``(present, lo, hi)``: every pair has a box."""
+        """``(present, lo, hi)``: pairs whose box is finite are present."""
         lo, hi = self.cells(q)
         blo, bhi = self.oracle.box_image(lo, hi, self.points[np.asarray(p)])
         blo, bhi = np.asarray(blo, float), np.asarray(bhi, float)
         if blo.shape != lo.shape:
             raise ValueError("the oracle must return one box per pair")
-        return np.ones(len(blo), bool), blo, bhi
+        # a pair without a finite box has no known successors: it is disabled
+        has = np.all(np.isfinite(blo) & np.isfinite(bhi) & (blo <= bhi), axis=1)
+        return has, np.where(has[:, None], blo, 0.0), np.where(has[:, None], bhi, 0.0)
 
 
 class _IndexBoxes(_Pairs):
@@ -288,14 +292,14 @@ class CornerStore:
         """``(enabled, first, last)`` of pairs (eq. (9))."""
         q, p = np.asarray(q), np.asarray(p)
         ok, f, g = self.data.cells_met(*self.boxes(q, p))
-        if not isinstance(self.data, _IndexBoxes):
-            return ok, f, g
-        # the stored pairs never leave X, so what sticks out of X holds no successor
+        if isinstance(self.data, _IndexBoxes):
+            # the stored pairs never leave X, so what sticks out of X holds no successor
+            ok = np.ones(len(ok), bool)
         if self.disabled is None:
-            return np.ones(len(ok), bool), f, g
+            return ok, f, g
         flat = q.astype(np.int64) * self.data.n_p + p
         off = (self.disabled[flat >> 3] >> (7 - (flat & 7))) & 1
-        return off == 0, f, g
+        return ok & (off == 0), f, g
 
     @property
     def n_bytes(self) -> int:
@@ -336,8 +340,10 @@ def compress_corners(
     net = _single(network)
     worst = np.zeros((2, n))
     size = np.zeros(n)
-    for _, q, p in data.chunks():
+    absent = np.zeros(data.n_pairs, bool)
+    for flat, q, p in data.chunks():
         has, lo, hi = data.boxes(q, p)
+        absent[flat] = ~has
         if not has.any():
             continue
         lo, hi = lo[has], hi[has]
@@ -352,8 +358,8 @@ def compress_corners(
     # rounded up, with room for rounding of the network's value in a call of another size
     error = np.nextafter((worst.sum(axis=0) + 1e-9 * (1 + size)).astype(np.float32), np.inf)
     disabled = None
-    if isinstance(data, AbstractionBoxes) and not data.present.all():
-        disabled = np.packbits(~data.present.reshape(-1))
+    if absent.any() and not isinstance(data, PredecessorBoxes):
+        disabled = np.packbits(absent)
     return CornerStore(data, net, error.astype(float), disabled)
 
 
@@ -432,20 +438,16 @@ def _index_targets(data, q, p):
         f, g = f.astype(np.int64), g.astype(np.int64)
         f[~ok] = -1
         return f, g
-    _, lo, hi = data.boxes(q, p)
+    has, lo, hi = data.boxes(q, p)
     _, f, g = data.cells_met(lo, hi)
     f, g = f.astype(np.int64), g.astype(np.int64)
-    f[lo < data.domain[0]] = -1
+    f[(lo < data.domain[0]) | ~has[:, None]] = -1
     return f, np.where(hi > data.domain[1], data.shape, g)
 
 
-def _positions(data, q, p):
+def _positions(data, lo, hi):
     """Where the lower and upper corner of each box lies on every axis, in cells from the
-    first one: cell k covers ``[k, k + 1]``. Boxes given by indices: the middle of the cell."""
-    if isinstance(data, _IndexBoxes):
-        f, g = _index_targets(data, q, p)
-        return np.hstack([f + 0.5, g + 0.5])
-    _, lo, hi = data.boxes(q, p)
+    first one: cell k covers ``[k, k + 1]`` (a cell's middle for boxes given by indices)."""
     out = []
     for x in (lo, hi):
         for j, e in enumerate(data.grid.edges):
@@ -501,11 +503,12 @@ def compress_indices(
         if rng is None:
             raise ValueError("training needs rng (a numpy Generator)")
         lo, hi = data.feature_box()
+        positions = _draw(data, lambda a, b: _positions(data, a, b))
 
         def draw(rng, k):
+            if head == "nearest":  # pairs without a box have no position
+                return positions(rng, k)
             q, p = np.divmod(rng.integers(data.n_pairs, size=k), data.n_p)
-            if head == "nearest":
-                return data.features(q, p), _positions(data, q, p)
             f, g = _index_targets(data, q, p)
             Y = np.zeros((k, offsets[-1]))
             rows = np.arange(k)
@@ -562,21 +565,42 @@ class CompressedAbstraction(GridAbstraction):
     """A grid abstraction read from a store: transitions are computed on demand
     (``lazy``), so :func:`ddma.safety` and :func:`ddma.reach_avoid` run on it with memory
     for the network and the winning set only. ``original``: the abstraction that was
-    compressed; its assumption, sources and concrete system carry over, because every
-    transition of the original is kept and only pairs are lost (R-0111)."""
+    compressed. Its guarantee carries over with all its assumptions, because every pair
+    that is enabled here is enabled there and has at least the same successors (R-0111);
+    pairs can be lost, transitions of the remaining ones cannot. The store must have been made
+    from the original (its grid, input points and domain are compared, its boxes are not).
+    An original that reads states or relates them in its own way (measured states, frames,
+    input cells) is refused."""
 
     lazy = True
     method_name = "ddma.network_compression"
 
     def __init__(self, store, original):
+        for name in ("cell_of", "cells_inside", "wrap", "finite_system", "_record_relation"):
+            if getattr(type(original), name) is not getattr(GridAbstraction, name):
+                raise ValueError(f"{type(original).__name__} has its own {name}: not supported")
+        if type(original).as_abstraction is not GridAbstraction.as_abstraction and not hasattr(
+            original.U, "points"
+        ):
+            raise ValueError("the inputs must be points")
+        d, dom = store.data, original.domain
+        dom = (original.X.lo, original.X.hi) if dom is None else (dom.lo, dom.hi)
+        if not (
+            [len(e) for e in d.grid.edges] == [len(e) for e in original.X.edges]
+            and all(np.array_equal(a, b) for a, b in zip(d.grid.edges, original.X.edges))
+            and np.array_equal(d.points, original.U.points)
+            and all(np.array_equal(a, b) for a, b in zip(d.domain, dom))
+        ):
+            raise ValueError("the store has another grid, other inputs or another domain")
         self.store = store
+        g = original.guarantee
+        self._guarantee = dataclasses.replace(
+            g, sources=(*g.sources, SOURCE), note=f"stored by a network (R-0111); {g.note}"
+        )
         self.X, self.U = original.X, original.U
         self._relation = original.relation
         self.assumption = original.assumption
-        g = original.guarantee
-        self._sources = tuple(s for s in g.sources if s != original.assumption.source) + (SOURCE,)
         self.how = "network that stores a grid abstraction, compared with it at every pair"
-        self._note = f"R-0111. The original: {g.note}"
         self.domain = original.domain
         self.input_set = original.input_set
         self.concrete = original.concrete
@@ -584,8 +608,15 @@ class CompressedAbstraction(GridAbstraction):
         self.sampling = original.sampling
         self.enabled = self.first = self.last = None
 
+    @property
+    def guarantee(self):
+        """The original's guarantee, with the source of the compression added."""
+        return self._guarantee
+
     def pair_boxes(self, q, p):
         """``(enabled, first, last)`` of the pairs ``(q[i], p[i])``, from the network."""
+        if not self.lazy:
+            return super().pair_boxes(q, p)
         q, p = np.asarray(q), np.asarray(p)
         if q.size <= _CHUNK:
             return self.store.pair_boxes(q, p)
@@ -599,17 +630,21 @@ class CompressedAbstraction(GridAbstraction):
         """Flat indices of the successor cells of ``(q, p)``, sorted."""
         from ..core.finite import as_finite
 
+        if not self.lazy:
+            return super().successor_cells(q, p)
         return as_finite(self).successors(q, p)
 
     def n_transitions(self) -> int:
         """Number of transitions (evaluates every pair)."""
+        if not self.lazy:
+            return super().n_transitions()
         total = 0
         for _, q, p in self.store.data.chunks():
             ok, f, g = self.store.pair_boxes(q, p)
             total += int(np.prod(g - f + 1, axis=1, dtype=np.int64)[ok].sum())
         return total
 
-    def expand(self) -> GridAbstraction:
+    def expand(self) -> CompressedAbstraction:
         """The same abstraction with its tables written out (fast to solve, large)."""
         d = self.store.data
         shape = (d.n_q, d.n_p, len(d.shape))
@@ -617,12 +652,9 @@ class CompressedAbstraction(GridAbstraction):
         f, g = np.zeros(shape, np.int32), np.zeros(shape, np.int32)
         for _, q, p in d.chunks():
             ok[q, p], f[q, p], g[q, p] = self.store.pair_boxes(q, p)
-        out = GridAbstraction(
-            self.X, self.U, ok, f, g, None, None, self._relation, self.assumption, self.how,
-            sources=self._sources, note=self._note,
-        )  # fmt: skip
-        for name in ("domain", "input_set", "concrete", "time", "sampling", "method_name"):
-            setattr(out, name, getattr(self, name))
+        out = copy.copy(self)
+        out.lazy = False
+        out.enabled, out.first, out.last = ok, f, g
         return out
 
     def method_parameters(self) -> dict:

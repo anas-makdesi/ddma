@@ -42,11 +42,12 @@ reach-avoid.
 
 ## Guarantee
 
-Every transition of the original is a transition of the compressed abstraction, and every pair
-enabled in the compressed one is enabled in the original. The relation "the state lies in the cell"
+Every pair enabled in the compressed abstraction is enabled in the original and has at least the
+original's successors. Pairs can be lost (a corrected box that leaves $X$ disables its pair: 0.2 % of the
+enabled pairs for the 2D car and the pendulum, 1.3 % for TORA, 2.1 % for the 3D car, none with
+classification). The relation "the state lies in the cell"
 therefore stays a feedback refinement relation, whatever the network has learned (R-0111). A badly trained
-network gives a coarse abstraction or a large table, never a wrong answer. The check uses the
-stored single-precision weights and is computed in double precision with a small margin, not
+network gives a coarse abstraction or a large table, never a wrong answer. The original's guarantee is passed on with all its assumptions. The check uses the stored single-precision weights and is computed in double precision with a small margin, not
 outward rounded.
 
 **Example.** Cells of width 0.2, one axis, successors cells 3 to 5, so the box between the cell
@@ -69,19 +70,19 @@ the table is first and last cell of the enabled pairs as 2-byte numbers):
 
 | benchmark | network | the table itself | memory, network / table (kB) | extra transitions |
 |---|---|---|---|---|
-| `acc2d_l4dc` | 0.877 | 0.905 | 18 / 53 | 5 % |
+| `acc2d_l4dc` | 0.905 | 0.905 | 16 / 53 | 0 % |
 | `dc_motor_lavaei` | 1 | 1 | 16 / 80 | 0.5 % |
-| `dc_motor_pola` | 0.982 | 0.982 | 16 / 62 | 0.04 % |
-| `dcdc_boost` | 0 | 0 | 16 / 4 | 6 % |
-| `jet_engine_lavaei` | 0.187 | 0.187 | 17 / 14 | 4 % |
-| `lorenz_tac` | 0.484 | 0.560 | 401 / 1153 | 76 % |
-| `lotka_volterra_2d` | 0.504 | 0.504 | 18 / 29 | 6 % |
-| `lotka_volterra_2d_euler` | 1 | 1 | 18 / 79 | 5 % |
-| `thermal_two_zone` | 1 | 1 | 65 / 1211 | 6 % |
-| `marine_vessel` (reach) | 0.0271 | 0.0271 | 13 / 23 | 17 % |
-| `vehicle_reach_ajeleye` (reach) | 0.0005 | 0.0005 | 2563 / 5293 | 114 % |
-| `vehicle_reach_kazemi` (reach) | 0.0005 | 0.0005 | 2350 / 5521 | 121 % |
-| `vehicle_reach_course` (reach) | 0 | 0 | 41 / 87 | 66 % |
+| `dc_motor_pola` | 0.982 | 0.982 | 17 / 62 | 0.01 % |
+| `dcdc_boost` | 0 | 0 | 16 / 4 | 0 % |
+| `jet_engine_lavaei` | 0.187 | 0.187 | 16 / 14 | 0.1 % |
+| `lorenz_tac` | 0.558 | 0.560 | 126 / 1153 | 4 % |
+| `lotka_volterra_2d` | 0.504 | 0.504 | 20 / 29 | 3 % |
+| `lotka_volterra_2d_euler` | 1 | 1 | 17 / 79 | 5 % |
+| `thermal_two_zone` | 1 | 1 | 22 / 1211 | 2 % |
+| `marine_vessel` (reach) | 0.0271 | 0.0271 | 13 / 23 | 0 % |
+| `vehicle_reach_ajeleye` (reach) | 0.0005 | 0.0005 | 665 / 5293 | 5 % |
+| `vehicle_reach_kazemi` (reach) | 0.0005 | 0.0005 | 751 / 5521 | 5 % |
+| `vehicle_reach_course` (reach) | 0 | 0 | 33 / 87 | 0.8 % |
 
 The method can never win more than the table. It pays off when the table is large: on the smallest grids the
 network is larger than the table.
@@ -92,7 +93,8 @@ Grids, sampling times and growth matrices of the authors' code, which give the p
 networks, stored in the repository and checked at every pair by the script. Printed values in
 brackets; sizes in kB, forward plus backward.
 
-**Table 2 (regression).** $e$: largest entry; $d$: extra transitions divided by true ones.
+**Table 2 (regression).** $e$: largest entry; $d$: extra transitions divided by true ones, all pairs, cell indices clamped
+to $X$ as in the authors' script.
 
 | system | pairs | $e_F$ | $e_B$ | $d_F$ | $d_B$ | networks |
 |---|---|---|---|---|---|---|
@@ -116,12 +118,14 @@ source leaves out.
 @@I5@@| pendulum | 7.9e-3 (6.0e-2) | 9.9e-3 (5.9e-2) | 1.3e-2 (0) | 1.8e-2 (0) | 145 (20800) |
 | TORA | 7.4e-3 (1.3e-1) | 7.7e-3 (1.3e-1) | 1.4e-2 (1.6e-1) | 1.5e-2 (1.5e-1) | 378 (23800) |
 
-The source's two claims hold: classification adds far fewer transitions than regression, and the memory hardly
-grows with the system while the table does. The very small errors of the source for the cars are **not**
-reached: they come from networks with about 100 times more weights, trained for hours on 32 cores.
+$d$ is measured differently in the two tables of the source. Counted as in Table 3 (enabled pairs, closed cells), the
+regression networks above have @@SAME@@, so classification adds fewer transitions on every system. The
+memory of the networks grows much more slowly than the table of transitions, but the exceptions grow with the number of
+pairs. The very small errors of the source for the 3D, 4D and 5D car are **not** reached: they come from networks with
+about 100 times more weights, trained for hours on 32 cores.
 
-**Table 4 (controllers).** The source does not say which target these controllers have; with the targets of the
-synthesis examples the number of allowed pairs $|C|$ has the printed size for three of the four systems.
+**Table 4 (controllers).** The source does not say which target these controllers have. With the targets of the synthesis examples (for TORA the
+one of the authors' code, which bounds $x_1$ only) the number of allowed pairs $|C|$ is within 10 to 35 % of the printed one.
 
 | system | $\lvert C \rvert$ | err$_C$ | size |
 |---|---|---|---|
@@ -141,11 +145,11 @@ Table 4 and those of the 4D and 5D car, $\mathrm M_T$ of the pendulum and the 5D
 
 - **Runs that leave $X$ (major).** $\mathrm{Sol}$, $T_F$ and $\bar K$ (Secs. 2.2 and 2.3) keep only states in $X$, and
   eqs. (9), (19) and (20) ask that all successors *in $X$* are won. A pair whose box leaves $X$ thus looks
-  better than it is; one whose box lies outside $X$ altogether has no successor and passes. The authors'
-  code requires a successor and lets a box stick out by up to about one cell, and ignores that part. On
-  the source's 3D car, with this rule and the abstraction itself (no network), all 9216 cells win, but
-  2014 of 8448 simulated noise-free runs leave the road. ddma disables pairs whose box leaves $X$ (8944
-  cells win). The compression itself is not affected.
+  better than it is; one whose box lies outside $X$ altogether has no successor and passes. Sec. 2.2 defines trajectories as staying in $X$, which would be right for a system that cannot leave $X$; the
+examples can. The authors' regression code requires a successor and lets a box stick out by up to about one
+cell, and ignores that part; the classification code clamps the indices without any such check. On the source's 3D car, with the
+regression rule and the abstraction itself (no network) on all $25 \times 25 \times 16$ cells of $X$, all 10000 cells
+win, but 2353 of 9232 simulated noise-free runs leave $X$, 1328 of them the road $[0, 5]^2$. ddma disables pairs whose box leaves $X$. The compression itself is not affected.
 - **Lemma 3.2 does not cover the networks (major for completeness, not for safety).** The lemma holds for the
   exact transitions. Alg. 3 applies it with the network's transitions in eq. (19), and can then stop with winning
   cells left out: a cell that fails because of an added transition is not examined again when that
@@ -155,15 +159,18 @@ Table 4 and those of the 4D and 5D car, $\mathrm M_T$ of the pendulum and the 5D
   these four controllers is printed 8 times too large. The same factor explains $\mathrm M_T$ of TORA in
   Tables 2 and 3 ($1.57 \times 10^7$ kB printed, $1.97 \times 10^6$ from the count of transitions).
 - **Table 1 against the runs.** The number of pairs in Table 2 belongs to other settings than those of
-  Table 1: cells of 0.1 (not 0.2) for the pendulum, input spacing 0.2 (not 0.3) for TORA, and angles in
+  Table 1: $u \in [-1.1, 1.1]$ (not $[-1, 1]$), cells of 0.1 (not 0.2) for the pendulum, input spacing 0.2 (not 0.3) for TORA, and angles in
   $[-0.9, 0.9]$ (not $[-1.6, 1.6]$) for the 5D car, as in the authors' code, which also takes $\tau = 0.3$ (not 0.5) for
-  the 4D car and no disturbance for the 2D car.
+  the 4D car and no disturbance for the 2D car. The code drops what is left at the upper end of a range (24 cells of 0.2 on
+  $[0, 5]$, 19 on $[-2, 2]$). The controller of the pendulum in Table 4 has cells of 0.01 and $\tau = 0.01$.
 - **Networks.** The layers printed for the regression, $(n + m, 20, 40, 30, 2n)$, have about 2300 weights (9 kB)
   for the 2D car, not 488 kB for two networks. The code uses four networks with up to 160 neurons per layer.
 - **Predecessors.** Sec. 2.3 defines $T_B$ as the inverse of $T_F$; the code integrates backwards in time from the
-  cell centre, which is a different set. In the regression folder the backward pendulum has the wrong sign of the
-  input ($-\sin x_1 + 8u$ instead of $-\sin x_1 - 8u$). Missing predecessors cost winning cells, not soundness.
-- The third row of the growth matrix of TORA in the code has its 1 on the diagonal; $\dot x_3 = x_4$ needs it in the
+  cell centre, which is a different set. In the model-based regression folder the backward pendulum has the wrong sign of the
+  input ($-\sin x_1 + 8u$ instead of $-\sin x_1 - 8u$); in the classification folder the pendulum has no input at all. Missing predecessors cost winning cells, not soundness.
+- **Avoid sets.** The synthesis code reads an obstacle (`Obs_range`) and never uses it, so it solves reach problems only. It
+  also checks a candidate only with the input through which it was found.
+- The third row of the growth matrix of TORA in the code's regression folders has its 1 on the diagonal; $\dot x_3 = x_4$ needs it in the
   fourth column. With equal cell sizes the resulting radius is still large enough (0.165 against 0.15).
 - The proof of Lemma 3.3 writes $W_i$ where $P_i$ is meant.
 

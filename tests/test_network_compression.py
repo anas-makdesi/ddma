@@ -1,5 +1,6 @@
 """Networks that store a grid abstraction and its controller (Majumdar et al. 2023)."""
 
+import dataclasses
 import importlib.util
 import itertools
 from pathlib import Path
@@ -292,6 +293,77 @@ def test_refusals(pend, stores):
         AbstractionBoxes(CompressedAbstraction(stores["real"], abst))
 
 
+def test_guarantee_and_type_of_the_original(pend, stores):
+    """All assumptions of the original are kept, also when it has its own guarantee, and an
+    original that reads states in its own way is refused."""
+    abst = pend[0]
+
+    class Own(GridAbstraction):
+        guarantee = dataclasses.replace(
+            abst.guarantee, assumptions=(Assumption("a"), Assumption("b")), confidence=0.9
+        )
+
+    own = Own(*(getattr(abst, k) for k in ("X", "U", "enabled", "first", "last")), *[None] * 5)
+    small = CompressedAbstraction(stores["cells"], own)
+    for g in (small.guarantee, small.expand().guarantee):
+        assert [a.name for a in g.assumptions] == ["a", "b"] and g.confidence == 0.9
+        assert g.sources[-1].key == "majumdar2023neural"
+
+    class Reads(GridAbstraction):
+        def cells_inside(self, lo, hi):
+            return super().cells_inside(lo + 0.1, hi - 0.1)
+
+    own.__class__ = Reads
+    with pytest.raises(ValueError, match="cells_inside"):
+        CompressedAbstraction(stores["cells"], own)
+    other = build_oracle_abstraction(Pendulum(), X, INPUTS, [10, 10])
+    with pytest.raises(ValueError, match="another grid"):
+        CompressedAbstraction(stores["cells"], other)
+
+
+def test_pairs_without_a_finite_box_are_disabled():
+    """An oracle that gives up on some cells (infinite or missing numbers)."""
+
+    class Gaps(Pendulum):
+        def box_image(self, lo, hi, u):
+            a, b = super().box_image(lo, hi, u)
+            a[lo[:, 0] < -1.3], b[lo[:, 0] < -1.3] = -np.inf, np.inf
+            a[lo[:, 1] > 1.3] = np.nan
+            return a, b
+
+    grid = build_oracle_abstraction(Pendulum(), X, INPUTS, [20, 20]).X
+    data = OracleBoxes(Gaps(), grid, INPUTS)
+    lo, _ = grid.cell_boxes(np.arange(400))
+    gap = (lo[:, 0] < -1.3) | (lo[:, 1] > 1.3)
+    q, p = np.divmod(np.arange(2000), 5)
+    ok, _, _ = data.cells_met(*data.boxes(q, p)[1:])
+    rng = np.random.default_rng(0)
+    for store in (
+        compress_corners(data, rng=rng, **SMALL),
+        compress_indices(data, rng=rng, **SMALL),
+        compress_indices(data, rng=rng, head="nearest", **SMALL),
+    ):
+        k, _, _ = store.pair_boxes(q, p)
+        assert not np.any(k & gap[q]) and not np.any(k & ~ok) and k.sum() > 0.6 * ok.sum()
+        mismatch_rate(data, store)
+
+
+def test_nearest_head_on_a_fine_grid():
+    """2000 cells on an axis: the lead asked for must not grow with the squared index."""
+
+    class Shift(Pendulum):
+        def box_image(self, lo, hi, u):
+            return lo + 0.3 / 2000, hi + 0.4 / 2000
+
+    grid = type(build_oracle_abstraction(Pendulum(), X, INPUTS, [2, 2]).X).uniform([0], [1], [2000])
+    data = OracleBoxes(Shift(), grid, [[0.0]])
+    exact = NeuralNetwork(
+        [[[1.0, 0.0]], [[2000.0], [2000.0]]], [[0.0], [-0.5 + 0.3, 0.5 + 0.4]]
+    )  # positions from the cell centre
+    store = compress_indices(data, network=_nearest_head(exact, data.shape, 0.0))
+    assert store.error_rate < 0.01
+
+
 def test_draw_replaces_the_uniform_points():
     """fit_network on rows of a table."""
     Z = np.linspace(-1, 1, 21)[:, None]
@@ -315,7 +387,7 @@ def test_reproduction_of_the_pendulum():
     spec.loader.exec_module(rep)
     name = "Inverted pendulum"
     for k, way in enumerate(("F", "B")):
-        _, e, d, size, n, _ = rep.check(f"R{way} {name}")
+        _, e, d, size, n, *_ = rep.check(f"R{way} {name}")
         assert n == rep.TABLE2[name][0]
         assert e < rep.TABLE2[name][4 + k] and d < rep.TABLE2[name][1 + k] and size < 244
         _, err, d, size = rep.check(f"I{way} {name}")
