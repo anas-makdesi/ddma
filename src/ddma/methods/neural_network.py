@@ -242,6 +242,7 @@ def fit_network(
     clip: float = 1.0,
     resample: int = 1,
     scale: bool | str = True,
+    draw=None,
 ) -> NeuralNetwork:
     """Train a network on the function ``f`` (rows (k, d) to rows (k, m)) over the box
     ``[lo, hi]`` ([mathiesen2025certified], Sec. 2.1, eq. (3), and App. B).
@@ -260,17 +261,24 @@ def fit_network(
     ``"common"`` scales all outputs by the largest spread, which suits one error bound for
     all outputs, as in the source; False scales nothing. No guarantee is attached: certify
     the result.
+
+    ``draw(rng, k) -> (Z, Y)`` replaces the uniform draw by ``k`` rows of a given data set
+    (``f`` is then not used and may be None; ``[lo, hi]`` only scales the inputs), as
+    :mod:`ddma.methods.network_compression` does for a finite table.
     """
     if scale not in (True, False, "common"):
         raise ValueError("scale must be True, False or 'common'")
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     d = lo.size
 
-    def draw():
+    def sample():
+        if draw is not None:
+            z, y = draw(rng, int(batch))
+            return np.asarray(z, float), np.asarray(y, float).reshape(len(z), -1)
         z = lo + (hi - lo) * rng.random((int(batch), d))
         return z, np.asarray(f(z), float).reshape(len(z), -1)
 
-    Z, Y = draw()
+    Z, Y = sample()
     m = Y.shape[1]
     zc, zs = (0.5 * (lo + hi), 0.5 * (hi - lo)) if scale else (np.zeros(d), np.ones(d))
     zs = np.where(zs > 0, zs, 1.0)
@@ -295,7 +303,7 @@ def fit_network(
     X, T = ((Z - zc) / zs).astype(F), ((Y - yc) / ys).astype(F)
     for it in range(int(iterations)):
         if it and it % int(resample) == 0:
-            Z, Y = draw()
+            Z, Y = sample()
             X, T = ((Z - zc) / zs).astype(F), ((Y - yc) / ys).astype(F)
         acts, masks = [X], []
         y = X
