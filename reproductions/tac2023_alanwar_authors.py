@@ -21,7 +21,8 @@ eq. (31), which are written for the noise +sum beta_i G_i, the model is X+ - C -
 so the generators must be -G. With +G the set of models does not contain the true system on
 the authors' own data. The runs named "sign of the code" repeat the slip on purpose: they
 agree with the authors' sets (step 1 to 1e-6, later steps to about 1e-4, because ddma's
-reduction also tightens the factors), which pins the difference to this sign. The paper's formulas (and ddma) have the right sign.
+reduction also tightens the factors), which pins the difference to this
+sign. The paper's formulas (and ddma) have the right sign.
 
 Facts read from the file: 10 trajectories of 3 steps (the paper's text says 3 of length 10),
 six reachability steps, reduction order 200. Source: `alanwar2023datadriven`, Sec. VI-A.
