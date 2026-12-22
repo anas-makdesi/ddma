@@ -294,7 +294,7 @@ simulation function in this table.
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
 | $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$ | interval MDP: bounds on transition probabilities between cells | Givan et al. 2000; Lahijanian et al. 2015, Def. 5 |
 | $\Gamma(q, p)$ | finite stochastic model: the set of distributions on $Q$ from which an adversary picks the next one ({class}`~ddma.core.StochasticTransitions`) | Gracia and Lahijanian 2025, Def. 2 ($\Gamma_{s,a}$); Nilim and El Ghaoui 2005 |
-| $V_k(q)$ | probability of success with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 ($v_t$) |
+| $V_k(q)$ | largest probability of success that a controller can guarantee with $k$ steps left, for a finite stochastic model | Nilim and El Ghaoui 2005 (their worst-case cost $v_t$ at step $t = N - k$, with the sign changed) |
 | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | $(\varepsilon, \delta)$-approximate probabilistic simulation, abstraction on the left; the interface maps abstract inputs to distributions over concrete inputs, $U_a \times X_a \times X_c \to \mathcal{P}(U_c)$, so an abstract policy refines to a concrete one (Thm. 3) | Haesaert et al. 2017, Def. 9; Sec. 4.2 ($M_1$ abstract, $M_2$ concrete) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |

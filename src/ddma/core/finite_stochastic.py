@@ -16,7 +16,8 @@ lowest or the highest mean
 .. math:: \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q') V(q'), \\qquad
           \\max_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q') V(q').
 
-A new form of :math:`\\Gamma` (for example all distributions near a nominal one) is a subclass
+(infimum and supremum where a set does not contain its limits). A new form of
+:math:`\\Gamma` (for example all distributions near a nominal one) is a subclass
 that answers it; the solvers then work unchanged. The forms so far:
 
 - :class:`MarkovTransitions`: one distribution per pair (a Markov decision process; with one
@@ -38,10 +39,10 @@ valid and upper bounds too, but both may be pessimistic [elementary].
 
 **Solvers** (finite horizon): :meth:`StochasticTransitions.safety_probability` and
 :meth:`StochasticTransitions.reach_avoid_probability`, by robust dynamic programming
-(R-0089: `nilim2005robust`, Thm. 1, applied to these two problems). There is no
-infinite-horizon solver here: stopping such an iteration early can claim too much. A state
-that stays safe with probability 0.999 per step is safe for 100 steps with probability 0.905,
-for ever with probability 0.
+(R-0089; for the lower values `nilim2005robust`, Thm. 1). There is no infinite-horizon
+solver here: stopping such an iteration early can claim too much. A state that stays safe
+with probability 0.999 per step is safe for 100 steps with probability 0.905, for ever with
+probability 0.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -216,9 +217,10 @@ class StochasticTransitions:
         raise NotImplementedError  # pragma: no cover - abstract
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
-        """``(model, looser)``: the tightest interval model whose sets contain those of this
-        model, and whether its sets may be larger. Its bounds are the lowest and the highest
-        probability of each next state (the means of indicator functions), so its lower values
+        """``(model, looser)``: an interval model with the same enabled inputs whose sets are the
+        smallest that contain those of this model, and whether they may be larger. Its bounds
+        are the lowest and the highest probability of each next state (the means of indicator
+        functions; an interval model is returned as it is), so its lower values
         are at most and its upper values at least those of this model [elementary].
 
         This default asks :meth:`mean` once per state and side; it reports ``looser = True``
@@ -451,8 +453,11 @@ class IntervalTransitions(_TableTransitions):
         lower, upper = _dense(lower, "lower"), _dense(upper, "upper")
         if lower.shape != upper.shape:
             raise ValueError("lower and upper must have the same shape")
-        if not np.all(lower <= upper):  # an entry dropped below would hide it
+        # checked here because an entry dropped below would hide it
+        if not np.all(lower <= upper):
             raise ValueError("a lower bound exceeds its upper bound")
+        if np.any(lower < 0):
+            raise ValueError("lower must lie between 0 and 1")
         n, m, _ = lower.shape
         lower, upper = lower.reshape(n * m, n), upper.reshape(n * m, n)
         k, t = np.nonzero(upper)
@@ -466,7 +471,7 @@ class IntervalTransitions(_TableTransitions):
     def support(self) -> ExplicitTransitions:
         """The successors that some allowed distribution gives a positive probability: upper
         bound positive, and either the lower bound is positive or the other lower bounds leave
-        mass for it."""
+        mass for it (up to rounding, in doubt included)."""
         room = 1 - _sums(self._ptr, self._lower)[_rows_of(self._ptr)]
         keep = (self._upper > 0) & ((self._lower > 0) | (room > 0))
         return self._support(_rows_of(self._ptr)[keep], self._idx[keep])
@@ -554,16 +559,20 @@ class SetValuedTransitions(_TableTransitions):
     def from_transitions(cls, transitions: FiniteTransitions) -> SetValuedTransitions:
         """A model without probabilities: every distribution on :math:`\\Delta(q, p)` is
         allowed (one cluster of probability 1). The lowest mean of ``V`` is then its smallest
-        value over the successors, so for any horizon ``lower`` is 1 exactly on the states
-        from which the controller wins against every successor choice, and 0 elsewhere
+        value over the successors, so ``lower`` for :math:`N` steps is 1 exactly on the
+        states from which the controller wins within these :math:`N` steps against every
+        successor choice, and 0 elsewhere
         [elementary; R-0089, step 4]."""
+        n = transitions.n_states
         ptr, idx = transitions._cached_rows()
-        size = np.diff(ptr)
+        key = np.unique(_rows_of(ptr) * n + idx)  # each row increasing, without repeats
+        size = np.bincount(key // n, minlength=ptr.size - 1)
+        size[~np.asarray(transitions.enabled_mask, bool).ravel()] = 0
         n_clusters = np.concatenate([[0], np.cumsum(size > 0)])
         rows = np.flatnonzero(size)
         member_ptr = np.concatenate([[0], np.cumsum(size[rows])])
-        idx = idx[np.lexsort((idx, _rows_of(ptr)))]  # each row increasing
-        return cls(transitions.n_inputs, n_clusters, np.ones(rows.size), member_ptr, idx)
+        members = (key % n)[size[key // n] > 0]
+        return cls(transitions.n_inputs, n_clusters, np.ones(rows.size), member_ptr, members)
 
     def table(self):
         """``(ptr, prob, member_ptr, members)`` as in the constructor."""

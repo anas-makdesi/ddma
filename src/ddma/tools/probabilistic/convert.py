@@ -26,7 +26,7 @@ class ExportedModel:
       numbers;
     - ``looser``: True when the intervals may allow more distributions than the core model.
       The lowest probability computed from the table is then still a valid lower bound for the
-      core model and the highest a valid upper bound, but not the exact values;
+      core model and the highest a valid upper bound, but possibly not the exact values;
     - ``sink``: None, or the number of an extra last state. The table needs an action in every
       state, so a state without an enabled input moves to the sink, which stays put. **Put the
       sink in the set to avoid** when the goal is to stay safe: such a state then fails when a

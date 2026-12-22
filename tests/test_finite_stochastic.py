@@ -373,6 +373,17 @@ def test_same_winning_sets_as_today_on_an_abstraction():
     assert 0 < safe.mean() < 1 and target.mean() < reach.mean() < 1
 
 
+def test_repeated_successors_and_rows_of_disabled_pairs():
+    """The table without probabilities may list a successor twice, or rows it then ignores."""
+    T = ExplicitTransitions([[True, False], [False, True]], [0, 3, 4, 5, 7], [1, 0, 1, 0, 0, 1, 1])
+    model = SetValuedTransitions.from_transitions(T)
+    assert np.array_equal(model.enabled_mask, T.enabled_mask)
+    assert model.support().successors(0, 0).tolist() == [0, 1]
+    assert model.support().successors(1, 1).tolist() == [1]
+    assert model.safety_probability([True, True], 3).lower.tolist() == [1, 1]
+    assert model.reach_avoid_probability([False, True], horizon=3).lower.tolist() == [0, 1]
+
+
 # ------------------------------------------------------------------ support, own forms, checks
 def test_support_leaves_out_impossible_successors():
     m = MarkovTransitions(1, [0, 2, 3], [0, 1, 1], [1.0, 0.0, 1.0])
@@ -483,6 +494,8 @@ def test_intervals_refuse(lower, upper, message):
 def test_other_refusals():
     with pytest.raises(ValueError, match="exceeds"):
         IntervalTransitions.from_dense([[[1.0, 0.2]], [[0, 1.0]]], [[[1.0, 0.0]], [[0, 1.0]]])
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        IntervalTransitions.from_dense([[[1.0, -1.0]], [[0, 1.0]]], [[[1.0, 0.0]], [[0, 1.0]]])
     with pytest.raises(ValueError, match="shape"):
         MarkovTransitions.from_dense(np.eye(2))
     with pytest.raises(ValueError, match="at least one state"):

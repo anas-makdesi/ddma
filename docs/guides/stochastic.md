@@ -37,16 +37,18 @@ states completely.
 
 **Your abstractions without probabilities are a special case.**
 `SetValuedTransitions.from_transitions(as_finite(abstraction))` allows *all* distributions on
-the listed successors. The lowest probability is then 1 exactly where ddma's controller wins
-today and 0 elsewhere, and the tests check this on random models and on a learned abstraction.
+the listed successors. The lowest probability for $N$ steps is then 1 exactly where the
+controller wins within $N$ steps and 0 elsewhere. For $N$ at least the number of rounds of
+ddma's fixed points these are today's winning sets; the tests check this on random models and
+on a learned abstraction.
 
 ## Solving
 
 ```python
 r = model.safety_probability(safe, horizon=10)
 r = model.reach_avoid_probability(target, avoid, horizon=10)
-r.lower   # the controller found succeeds at least this often, per initial state
-r.upper   # no controller succeeds more often
+r.lower  # the controller found succeeds at least this often, per initial state
+r.upper  # no controller succeeds more often
 r.policy  # (10, states): the input per step and state, -1 where none is needed
 ```
 
