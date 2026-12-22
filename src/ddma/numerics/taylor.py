@@ -36,6 +36,8 @@ else raises ``TypeError``.
 
 from __future__ import annotations
 
+import operator
+
 import numpy as np
 
 __all__ = ["TaylorModel", "taylor_variables"]
@@ -104,9 +106,12 @@ class TaylorModel:
 
     def sum(self, axis=None) -> TaylorModel:
         """Sum of the elements."""
-        ax = tuple(range(self.ndim)) if axis is None else axis
-        if isinstance(ax, int):
-            ax = ax % self.ndim
+        # nonnegative axes, so that they never reach the last axis of ``linear``
+        ax = range(self.ndim) if axis is None else axis if isinstance(axis, tuple) else (axis,)
+        ax = tuple(operator.index(a) for a in ax)
+        if any(not -self.ndim <= a < self.ndim for a in ax):
+            raise ValueError(f"axis {axis} is out of bounds for {self.ndim} axes")
+        ax = tuple(a % self.ndim for a in ax)
         return TaylorModel(
             self.value.sum(ax), self.linear.sum(ax), self.r_lo.sum(ax), self.r_hi.sum(ax)
         )
@@ -374,6 +379,12 @@ def _power(m, p):
     return _compose(m, lambda y: y**p, p * m.value ** (p - 1.0))
 
 
+def _np_power(a, p):
+    if not isinstance(a, TaylorModel):
+        raise TypeError("only a constant scalar exponent is supported")
+    return a**p
+
+
 def _abs(m):
     return _compose(m, np.abs, np.where(m.value >= 0, 1.0, -1.0))
 
@@ -444,7 +455,7 @@ _UFUNCS = {
     np.matmul: lambda a, b: a @ b if isinstance(a, TaylorModel) else b.__rmatmul__(a),
     np.negative: lambda a: -a,
     np.positive: lambda a: a,
-    np.power: lambda a, p: a**p,
+    np.power: _np_power,
     np.square: lambda a: a**2,
     np.sin: _sin,
     np.cos: lambda a: _sin(a + 0.5 * np.pi),

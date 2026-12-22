@@ -31,7 +31,8 @@ its Jacobian).
 its relation to the original system, and box images of cells for grid abstractions.
 
 Rounding: floating point, not outward rounded; a relative margin of 1e-12 is added
-(a heuristic, not a proof), as in :mod:`ddma.methods.jacobian_image`.
+(a heuristic, not a proof), as in :mod:`ddma.methods.jacobian_image`. It covers rounding at the
+size of the values of f and N, not cancellation inside them (``(1e8 + x) - 1e8``).
 """
 
 from __future__ import annotations
@@ -85,7 +86,10 @@ class TaylorBounds:
     operations listed there."""
 
     source = Citation(SOURCE, "Prop. 1, App. D.1")
-    statement = "f is computed by the given code, whose operations have exact remainder ranges"
+    statement = (
+        "f is the function computed by the given code and is defined on the whole region (an "
+        "argument of a root is taken to be nonnegative there)"
+    )
 
     def __init__(self, f: Callable):
         self.f = f
@@ -134,6 +138,7 @@ class ErrorCertificate:
       the box shrank to rounding size around a point where the error equals the bound.
     - ``n_boxes``: boxes examined (a box counts once for each output).
     - ``n_split_f``: boxes split because the bounds of f alone were too wide.
+    - ``network``: the network the bound was proven for.
     """
 
     lo: np.ndarray
@@ -148,6 +153,7 @@ class ErrorCertificate:
     open_outputs: np.ndarray
     n_boxes: int
     n_split_f: int
+    network: NeuralNetwork | None = None
     bounds_source: Citation | None = None
     bounds_statement: str = ""
 
@@ -187,7 +193,8 @@ class ErrorCertificate:
     def __repr__(self) -> str:
         eps = np.array2string(self.epsilon, precision=4, separator=", ")
         return (
-            f"ErrorCertificate(epsilon={eps}, certified {100 * self.fraction:.4g} %, "
+            f"ErrorCertificate({'holds' if self.holds else 'does not hold'}, epsilon={eps}, "
+            f"certified {100 * self.fraction:.4g} %, "
             f"{self.outputs.size} counterexamples, {self.open_outputs.size} undecided, "
             f"{self.n_boxes} boxes)"
         )
@@ -252,7 +259,9 @@ def certify_error(
     epsilon : the bound to prove, a number or one per output. None: find one. The bound
         then starts from the errors at the box corners and centres met on the way and grows
         whenever a larger error is met; the result is proven and is at most ``1 + slack``
-        times the largest error found, per output (ddma's option, not in the source).
+        times the largest error found, per output (or 1e-11 times the size of the values,
+        for a network that equals f). The source fixes the bound and mentions a search for
+        the best one without an algorithm (Remark 2).
     bounds : ``(lo, hi) -> LinearBounds`` of f on boxes (default ``TaylorBounds(f)``).
     cells : start from a uniform grid of this many cells per axis (for an f whose bounds do
         not exist on the whole region, e.g. a division whose enclosure contains 0).
@@ -281,6 +290,8 @@ def certify_error(
         v = np.asarray(f(z), float)
         if v.shape != (len(z), m):
             raise ValueError(f"f must return shape {(len(z), m)}, got {v.shape}")
+        if not np.all(np.isfinite(v)):
+            raise ValueError("f is not finite at a point of the region")
         return np.abs(v - network(z))
 
     ax = [np.linspace(lo[i], hi[i], int(cells) + 1) for i in range(d)]
@@ -371,9 +382,17 @@ def certify_error(
         lo, hi, eps, np.minimum(done, 1.0), z,
         np.concatenate(cex_j) if cex_j else np.zeros(0, int),
         np.concatenate(cex_e) if cex_e else np.zeros(0),
-        L, H, J, n_boxes, n_split_f,
+        L, H, J, n_boxes, n_split_f, network,
         getattr(bounds, "source", None), getattr(bounds, "statement", ""),
     )  # fmt: skip
+
+
+def _covers(outer, inner) -> bool:
+    return (
+        isinstance(outer, Box)
+        and bool(np.all(outer.lo <= inner.lo))
+        and bool(np.all(outer.hi >= inner.hi))
+    )
 
 
 class NeuralAbstraction:
@@ -401,6 +420,9 @@ class NeuralAbstraction:
         self, network, certificate: ErrorCertificate, *, continuous=False, w_lo=0.0, w_hi=0.0
     ):
         self.guarantee = certificate.guarantee()  # refuses an unproven bound
+        own = certificate.network
+        if own is not network and not (own is not None and own.to_dict() == network.to_dict()):
+            raise ValueError("the certificate was made for another network")
         n = network.n_out
         if network.n_in < n or certificate.lo.size != network.n_in:
             raise ValueError("the network must map (x, u) to one value per state")
@@ -424,7 +446,7 @@ class NeuralAbstraction:
 
     def _inside(self, z_lo, z_hi):
         lo, hi = self.certificate.lo, self.certificate.hi
-        tol = 1e-9 * (hi - lo)
+        tol = 1e-12 * np.maximum(np.abs(lo), np.abs(hi))  # rounding of a grid's corners
         if np.any(z_lo < lo - tol) or np.any(z_hi > hi + tol):
             raise ValueError("a box leaves the region on which the error bound is proven")
 
@@ -461,7 +483,9 @@ class NeuralAbstraction:
 
     def system(self, name: str = "neural abstraction"):
         """:math:`x^+ = N(x, u) + d` or :math:`\\dot x = N(x, u) + d` with d in
-        :attr:`disturbance` (eqs. (1)-(2)), on the state set X."""
+        :attr:`disturbance` (eqs. (1)-(2)), on the state set X. In continuous time d varies
+        along a run (:math:`d = f - N` at the current state), so a sampled version that holds
+        d constant over a period (``discretize``) does not contain the original runs."""
 
         def rhs(x, u, d):
             return self.network(np.hstack([x, u]) if self.n_u else x) + d
@@ -474,7 +498,9 @@ class NeuralAbstraction:
         """The :class:`ddma.core.Abstraction` from ``concrete`` (a system record with the
         dynamics f that was certified, additive disturbance in W, state set X) to
         :meth:`system`: :math:`T_{net} \\preceq_{AS} T` with the identity relation, equal
-        outputs and the same inputs (R-0098). It speaks about runs while they stay in X."""
+        outputs and the same inputs (R-0098). It speaks about runs while they stay in X.
+        That the concrete dynamics are the certified ones, with a disturbance in W, is
+        recorded as an assumption, not checked."""
         want = ContinuousTimeSystem if self.continuous else DiscreteTimeSystem
         if not isinstance(concrete, want):
             raise TypeError(f"the concrete system must be a {want.__name__}")
@@ -484,6 +510,8 @@ class NeuralAbstraction:
             raise ValueError("the concrete state set must be the certified state box X")
         if concrete.n_u != self.n_u:
             raise ValueError("the concrete system has another number of inputs")
+        if self.n_u and not _covers(concrete.input_space, self.U):
+            raise ValueError("the concrete input set must be a box that contains the certified U")
         relation = Relation(
             "alternating_simulation", left="abstract", output_match=Equal(),
             witness=Identity(), interface=SameInput(),

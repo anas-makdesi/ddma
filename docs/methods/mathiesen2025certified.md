@@ -32,9 +32,9 @@ of wave 8 use networks in those roles).
 
 ## System class
 
-$x^+ = f(x, u) + w$ or $\dot x = f(x, u) + w$ with $f$ known, $w \in W$ a box (the source has no
-input and no $w$; inputs are more coordinates of the network's argument, $W$ is added to the
-error [elementary]). $f$ must be continuous on a box $Z = X \times U$ and have affine bounds on
+$x^+ = f(x, u) + w$ or $\dot x = f(x, u) + w$ with $f$ known, $w \in W$ a box (inputs are
+more coordinates of the network's argument, as in the source's spacecraft example; $W$ is
+added to the error, as Remark 1 suggests). $f$ must be continuous on a box $Z = X \times U$ and have affine bounds on
 small boxes: it is either written with the operations of {mod}`ddma.numerics.taylor`, or its
 Jacobian has known bounds. Points where $f$ is continuous but not differentiable are allowed
 (the source's two non-Lipschitz examples).
@@ -116,6 +116,10 @@ exact figures of Sec. 4.2, and Sec. 4.3 (compression of a network with 4.2 milli
   trajectory stays in the region $X$ where the error is bounded.
 - App. A does not print the domain, constants and units of the low-thrust spacecraft, nor its
   $\varepsilon$; ddma uses those of the authors' code ($\varepsilon = 0.01$).
+- Prop. 1 assumes $f$ continuously differentiable, which the two non-Lipschitz examples (Apps.
+  A.5, A.6) are not at $x_1 = 0$; Remark 1 covers them (any affine bounds do).
+- Table 1 prints dimension 1 for `NonLipschitzVectorField1`, which has two states (App. A.5). The
+  value of $\mu$ of the Van der Pol oscillator is not printed (1 in the code).
 - App. B says the data are drawn anew at each iteration; the authors' code draws them every 50
   iterations.
 - The authors' training code (`train_nn.py`) means to keep the best network and to lower the
@@ -135,7 +139,8 @@ exact figures of Sec. 4.2, and Sec. 4.3 (compression of a network with 4.2 milli
   source's Lagrange or end-point bounds.
 - **Finding $\varepsilon$** (`epsilon=None`): the bound starts from the error met at the first
   points and grows with each larger error; ends with a proven bound at most 1.1 times the
-  largest error met. The source fixes $\varepsilon$.
+  largest error met. The source fixes $\varepsilon$ and mentions a search for the best one
+  without an algorithm (Remark 2).
 - **Training** in scaled inputs and outputs, folded into the weights afterwards.
 - **Per-output $\varepsilon_j$** (Remark 3) is supported; a bound that varies with the state
   (also Remark 3) is not.

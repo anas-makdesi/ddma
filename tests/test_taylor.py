@@ -99,3 +99,18 @@ def test_what_is_not_supported_raises():
         z[:, 0] + taylor_variables([[0.0]], [[1.0]])[:, 0]
     with pytest.raises(ValueError):
         taylor_variables([[1.0]], [[0.0]])
+
+
+def test_sums_over_any_form_of_axis():
+    """Regression: an axis given as a tuple or a NumPy integer must not reach the variables."""
+    P = np.array([[1.0, 0.0], [5.0, 0.0]])
+    z = taylor_variables([[-1.0, -1.0]], [[1.0, 1.0]]) @ P
+    for axis in (1, -1, (-1,), (1,), np.int64(-1)):
+        assert np.allclose(np.sum(z, axis=axis).linear, [[1.0, 5.0]])
+    assert np.allclose(np.sum(z).linear, [1.0, 5.0])
+    with pytest.raises(ValueError):
+        z.sum(axis=2)
+    with pytest.raises(TypeError):
+        _ = 2.0**z
+    with pytest.raises(TypeError, match="exponent"):
+        _ = np.array([2.0]) ** z

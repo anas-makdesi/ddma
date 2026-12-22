@@ -234,3 +234,29 @@ def test_continuous_time_and_refusals():
         certify_error(lambda z: z[:, 0], net, [-1], [1])
     with pytest.raises(ValueError):
         certify_error(f, net, [1], [-1])
+
+
+def test_a_certificate_is_not_used_for_something_else():
+    X, U = Box([-1], [1]), Box([-1], [1])
+    net = NeuralNetwork([[[0.5, 1.0]]], [[0.0]])
+
+    def f(z):
+        return 0.5 * z[:, :1] + z[:, 1:]
+
+    cert = certify_error(f, net, [-1, -1], [1, 1], 0.01)
+    with pytest.raises(ValueError, match="another network"):
+        NeuralAbstraction(NeuralNetwork([[[50.0, 1.0]]], [[0.0]]), cert)
+    A = NeuralAbstraction(NeuralNetwork.from_dict(net.to_dict()), cert)
+
+    def step(x, u, w):
+        return 0.5 * x + u
+
+    assert A.as_abstraction(DiscreteTimeSystem(step, X, U)).relation.left == "abstract"
+    with pytest.raises(ValueError, match="input set"):  # u = 0.5 is no input of the plant
+        A.as_abstraction(DiscreteTimeSystem(step, X, Box([-0.1], [0.1])))
+
+
+def test_a_function_that_is_not_defined_everywhere_is_refused():
+    net = NeuralNetwork([[[0.0]]], [[0.5]])
+    with np.errstate(invalid="ignore"), pytest.raises(ValueError, match="not finite"):
+        certify_error(lambda z: np.sqrt(z - 0.1), net, [0], [1], 0.6)

@@ -152,7 +152,8 @@ class NeuralNetwork:
     def _lines(self, lo, up):
         """The activation on [lo, up] (Tables 2-3 of [zhang2018crown]): the line above, slope
         ``s`` and constant ``t``, and the slope ``low`` of the line through 0 below (the
-        slope of the larger side, their adaptive choice)."""
+        slope of the larger side, their adaptive choice, Sec. 3.2). The tables are for ReLU;
+        the lines for a leaky ReLU (two slopes a < 1) follow the same way [elementary]."""
         a = self.slope
         on, off = lo >= 0, up <= 0
         w = np.where(on | off, 1.0, up - lo)

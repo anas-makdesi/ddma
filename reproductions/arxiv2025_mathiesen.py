@@ -253,12 +253,14 @@ def best_affine_predictor():
 def koopman(path=DATA):
     """Sec. 4.2: the 51-point trajectory predictor of the quadratic system, eps = 0.1. With
     the settings of the published code (no hidden layers) the Koopman autoencoder is an
-    affine map, so its error is bounded below by that of the best affine map."""
+    affine map, so its mean squared error is at least that of the best affine map."""
     lo, hi, eps = [-0.5, -0.5], [0.5, 0.5], 0.1
     print("\nSec. 4.2: trajectory predictor, eps = 0.1 (source: 99.03 % certified)")
-    print(f"largest error of the best affine predictor: {abs(kappa(1.0)) / 6:.4f}")
+    print(
+        f"largest error of the affine predictor with the least mean squared error: {abs(kappa(1.0)) / 6:.4f}"
+    )
     with np.load(path) as d:
-        nets = {"best affine predictor": best_affine_predictor()}
+        nets = {"least squares affine predictor": best_affine_predictor()}
         for k in sorted(k for k in d.files if k.startswith("Koopman/") and k.endswith("/W")):
             nets[f"trained, seed {k.split('/')[1]}"] = NeuralNetwork([d[k]], [d[k[:-1] + "b"]])
     z = np.random.default_rng(0).uniform(lo, hi, (20_000, 2))
