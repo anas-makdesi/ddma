@@ -53,6 +53,9 @@ __all__ = ["AutomatonProbability", "automaton_probability", "parity_automaton"]
 
 #: a change of a probability below this is not counted as an improvement
 GAIN = 1e-9
+#: a larger mean after one step counts from here on. The second value finds inputs that win slowly,
+#: with a small probability per step; whether they are better is decided with ``GAIN``
+STEP_GAINS = (GAIN, 5e-13)
 #: most rounds of the strategy iteration
 MAX_ROUNDS = 200
 #: most sweeps of the value iteration inside one round
@@ -69,8 +72,8 @@ def parity_automaton(automaton: Automaton) -> Automaton:
     (the smallest acceptance set seen infinitely often is even), every edge in exactly one set:
     the composition with the Zielonka tree automaton of the condition (`casares2021optimal`,
     Def. 3.7 and Prop. 3.9; there the priority is the depth of a node, here too, shifted by one
-    when the root rejects). A state is a pair (state of ``automaton``, branch of the tree); only pairs that
-    can be reached are kept, and state 0 is the initial one."""
+    when the root rejects). A state is a pair (state of ``automaton``, branch of the tree); only
+    pairs that can be reached are kept, and state 0 is the initial one."""
     if not automaton.is_deterministic() or len(automaton.initial) != 1:
         raise ValueError("the automaton must be deterministic, with one initial state")
     tree = zielonka_tree(automaton.acceptance)
@@ -418,7 +421,7 @@ def _classes(prod: _Product, V, rows, tol, weight):
 
 
 # ------------------------------------------------------------------ the controller
-def _improve_by_value(prod: _Product, V, choice, rows):
+def _improve_by_value(prod: _Product, V, choice, rows, gain=GAIN):
     """Value iteration from ``V``; an input is replaced only when the value grows."""
     V, choice = V.copy(), choice.copy()
     for _ in range(MAX_SWEEPS):
@@ -426,7 +429,7 @@ def _improve_by_value(prod: _Product, V, choice, rows):
         table = np.where(np.isfinite(table), table, -np.inf)
         k = table.argmax(axis=1)
         best = np.minimum(table[np.arange(V.size), k], 1.0)
-        up = np.flatnonzero(best > V + GAIN)
+        up = np.flatnonzero(best > V + gain)
         if not up.size:
             break
         new, change = np.any(V[up] == 0), np.max(best[up] - V[up])
@@ -437,12 +440,12 @@ def _improve_by_value(prod: _Product, V, choice, rows):
     return choice
 
 
-def _improve_by_step(prod: _Product, V, choice, rows):
+def _improve_by_step(prod: _Product, V, choice, rows, gain=GAIN):
     """One step: every state takes a better input if it has one."""
     table = prod.low(V, rows)[1].reshape(-1, prod.n_p)
     table = np.where(np.isfinite(table), table, -np.inf)
     k = table.argmax(axis=1)
-    up = np.flatnonzero(table[np.arange(V.size), k] > V + GAIN)
+    up = np.flatnonzero(table[np.arange(V.size), k] > V + gain)
     choice = choice.copy()
     choice[up] = up * prod.n_p + k[up]
     return choice
@@ -483,9 +486,11 @@ def _controller(prod: _Product, rows):
         return False
 
     for _ in range(MAX_ROUNDS):
-        if attempt(_improve_by_value(prod, 1 - risk, choice, rows)):
-            continue
-        if attempt(_improve_by_step(prod, 1 - risk, choice, rows)):
+        if any(
+            attempt(improve(prod, 1 - risk, choice, rows, gain))
+            for gain in STEP_GAINS
+            for improve in (_improve_by_value, _improve_by_step)
+        ):
             continue
         if not by_class():
             break

@@ -108,6 +108,22 @@ def test_an_input_that_only_wins_while_the_adversary_waits_is_not_taken():
     assert r.lower[0] == r.limit[0] == 0
 
 
+@pytest.mark.parametrize(
+    "good, bad, rival", [(2.99e-10, 1e-12, 0.01), (2e-9, 1e-9, 0.5), (1e-11, 1e-13, 0.3)]
+)
+def test_an_input_that_wins_slowly_is_found(good, bad, rival):
+    """Input 1 waits and is won with probability good / (good + bad) in the end."""
+    ends = [[[0, 1, 0]] * 2, [[0, 0, 1]] * 2]
+    first = [[0, rival, 1 - rival], [1 - good - bad, good, bad]]
+    model = MarkovTransitions.from_dense([first, *ends])
+    r = automaton_probability(model, AGAIN, {"p0": [0, 1, 0]})
+    assert r.policy[0, 0] == 1
+    # the checked bound costs about 1e-12 per step, as for reaching without an automaton
+    same = model.reach_avoid_probability(np.array([0, 1, 0], bool), horizon=None)
+    np.testing.assert_allclose(r.lower[0], same.lower[0], atol=1e-9)
+    assert rival < r.lower[0] <= good / (good + bad) <= r.limit[0] + 1e-9
+
+
 def test_goals_that_need_memory():
     """Both ends of a line again and again: one input goes left, one right."""
     left = MarkovTransitions.from_dense([[[1, 0], [0, 1]], [[1, 0], [0, 1]]])
