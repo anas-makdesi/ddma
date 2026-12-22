@@ -333,6 +333,23 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
+Sampled abstraction, right for most states (``ddma.methods.pac_abstraction``)
+-----------------------------------------------------------------------------
+
+Method of Devonport, Saoud and Arcak 2021 (roadmap M2.18); see
+:doc:`../methods/devonport2021symbolic`.
+
+.. automodule:: ddma.methods.pac_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.pac_abstraction.pac_sample_size
+.. autofunction:: ddma.methods.pac_abstraction.visited_failure_bound
+.. autofunction:: ddma.methods.pac_abstraction.build_pac_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacAbstraction
+   :members: precision, coverage, relation, guarantee, finite_system, as_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacReachController
+   :members: guarantee, proves_steps, steps_bound
+
 Other bound estimators (``ddma.methods.bound_estimators``)
 ----------------------------------------------------------
 
@@ -654,6 +671,69 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
    :no-members:
 
+Bisimulation functions from sampled data (``ddma.methods.sampled_bisimulation``)
+--------------------------------------------------------------------------------
+
+Symbolic models of deterministic systems with an alternating bisimulation function fitted on
+samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
+:doc:`../methods/lavaei2023datadriven`.
+
+.. automodule:: ddma.methods.sampled_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.sampled_bisimulation.build_sampled_model
+.. autoclass:: ddma.methods.sampled_bisimulation.SampledSymbolicModel
+   :members: rho, eps, n_states, n_inputs, n_simulations, value, finite_transitions, relation,
+             as_abstraction, guarantee
+.. autofunction:: ddma.methods.sampled_bisimulation.safety_controller
+.. autoclass:: ddma.methods.sampled_bisimulation.SampledSafetyController
+   :members: contains, safe_inputs, safe_input, n_winning, guarantee
+.. autofunction:: ddma.methods.sampled_bisimulation.violation_level
+.. autofunction:: ddma.methods.sampled_bisimulation.corner_ball_probability
+.. autofunction:: ddma.methods.sampled_bisimulation.iid_radius
+.. autofunction:: ddma.methods.sampled_bisimulation.covering_radius
+.. autofunction:: ddma.methods.sampled_bisimulation.source_sample_size
+.. autofunction:: ddma.methods.sampled_bisimulation.source_lipschitz_linear
+.. autofunction:: ddma.methods.sampled_bisimulation.source_lipschitz_nonlinear
+.. autofunction:: ddma.methods.sampled_bisimulation.source_program
+.. autoclass:: ddma.methods.sampled_bisimulation.SourceProgram
+.. autofunction:: ddma.methods.sampled_bisimulation.check_source_certificate
+.. automodule:: ddma.methods.sampled_bisimulation_recipe
+   :no-members:
+
+Certified neural approximations (``ddma.methods.neural_abstraction``)
+----------------------------------------------------------------------
+
+A ReLU network in place of a known map or vector field, with its largest error proven by box
+splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025certified`.
+
+.. automodule:: ddma.methods.neural_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_abstraction.certify_error
+.. autoclass:: ddma.methods.neural_abstraction.ErrorCertificate
+   :members: holds, fraction, guarantee
+.. autoclass:: ddma.methods.neural_abstraction.NeuralAbstraction
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.TaylorBounds
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.JacobianMeanValueBounds
+   :members:
+.. automodule:: ddma.methods.neural_abstraction_recipe
+   :no-members:
+
+ReLU networks with certified bounds (``ddma.methods.neural_network``)
+----------------------------------------------------------------------
+
+.. automodule:: ddma.methods.neural_network
+   :no-members:
+
+.. autoclass:: ddma.methods.neural_network.NeuralNetwork
+   :members:
+.. autoclass:: ddma.methods.neural_network.LinearBounds
+   :members:
+.. autofunction:: ddma.methods.neural_network.fit_network
+
 Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
 -----------------------------------------------------------------------------------------------------
 
@@ -671,6 +751,43 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.practical_reachable_sets
 .. autoclass:: ddma.methods.matrix_zonotope_measurement_noise.PracticalModel
    :members: step
+
+Polynomial systems with matrix zonotopes (``ddma.methods.matrix_zonotope_nonlinear``)
+----------------------------------------------------------------------------------------
+
+Sets of polynomial coefficients consistent with noisy data and reachable sets from them
+(Alanwar et al. 2023, Sec. V-A; R-0092); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear
+   :no-members:
+
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.MonomialBasis
+   :members: up_to_degree, n_z, n_u, degree, names, evaluate, interval, derivative_interval
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.contains_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reach_step
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_guarantee
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle
+   :members:
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear_recipe
+   :no-members:
+
+Lipschitz systems with a local affine model (``ddma.methods.matrix_zonotope_lipschitz``)
+----------------------------------------------------------------------------------------
+
+Reachable sets of unknown Lipschitz systems from noisy data (Alanwar et al. 2023, Sec. V-B, with
+the margin of Alg. 6 corrected; R-0099); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_lipschitz
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.covering_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.nearest_neighbour_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.local_affine_model
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.residual_zonotope
 
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
@@ -805,6 +922,17 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
    :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
+
+Taylor models (``ddma.numerics.taylor``)
+----------------------------------------
+
+.. automodule:: ddma.numerics.taylor
+   :no-members:
+
+.. autofunction:: ddma.numerics.taylor.taylor_variables
+.. autoexception:: ddma.numerics.taylor.EnclosureError
+.. autoclass:: ddma.numerics.taylor.TaylorModel
+   :members: range, sum, reshape
 
 Certificates (``ddma.numerics.certificates``)
 ---------------------------------------------

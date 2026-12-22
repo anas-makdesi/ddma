@@ -1317,6 +1317,9 @@ def _compare_one_entry(job) -> tuple[Run, ...]:
 _MAZE_INPUTS = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9)
 _COURSE_INPUTS = (-0.9, -0.45, 0.0, 0.45, 0.9)  # vehicle_maze.COURSE_INPUTS
 
+#: Quick options of the sampled bisimulation methods (ddma.methods.sampled_bisimulation)
+_FEW_PROGRAMS = {"samples_per_axis": 40, "gammas": (0.05, 0.3, 0.9), "p_max": (1.0, 2.0)}
+
 #: Budgets per benchmark entry: "quick" runs in CI in seconds, "full" is closer to the
 #: experiments of the sources (minutes). Entries without a line use ``Budget()``.
 PRESETS: dict[str, dict[str, Budget]] = {
@@ -1336,7 +1339,7 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_data=2_000,
             cells=20,
             n_test=20_000,
-            options={"input_cells": 5, "envelope_points": 200},
+            options={"input_cells": 5, "envelope_points": 200, **_FEW_PROGRAMS},
         ),
         "lorenz_tac": Budget(
             n_data=500_000, cells=24, n_test=20_000, options={"input_cells": 8, "margin": 0.05}
@@ -1345,6 +1348,20 @@ PRESETS: dict[str, dict[str, Budget]] = {
         "vehicle_ct_saoud": Budget(
             n_data=10_000, cells=20, n_test=20_000, options={"input_cells": 10}
         ),
+        # the source's cells (0.05); fewer inputs and samples than the source, for speed
+        **{
+            bid: Budget(
+                n_data=2_000,
+                cells=20,
+                n_test=20_000,
+                options={
+                    "input_cells": 5,
+                    "envelope_points": 100,
+                    **_FEW_PROGRAMS,
+                },
+            )
+            for bid in ("dc_motor_lavaei", "jet_engine_lavaei")
+        },
         # coarse grids: the model-based reference finds no winning state here (seconds);
         # the full preset's grids solve the sources' problem
         **{
@@ -1370,6 +1387,13 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_test=1_000,
             options={"cells_per_axis": [20, 20, 40], "input_cells": 40, "laps": 1},
         ),
+        # coarse, for speed (4,860 pairs; the source's grid has 216,000): no cell wins here
+        "marine_vessel": Budget(
+            n_data=2_000,
+            cells=6,
+            n_test=5_000,
+            options={"cells_per_axis": [6, 5, 6], "input_cells": 3},
+        ),
         "vehicle_reach_course": Budget(
             n_data=2_000,
             cells=9,
@@ -1389,6 +1413,19 @@ PRESETS: dict[str, dict[str, Budget]] = {
             n_data=1_000_000, cells=51, n_test=50_000, options={"margin": 0.01}
         ),
         "acc2d_l4dc": Budget(n_data=20_000, cells=60, n_test=200_000),
+        # the source's input grids (spacing 0.05) and, for the bisimulation methods, its cells
+        "dc_motor_lavaei": Budget(
+            n_data=20_000,
+            cells=40,
+            n_test=200_000,
+            options={"input_cells": 13, "envelope_points": 300, "bisimulation_cells": 20},
+        ),
+        "jet_engine_lavaei": Budget(
+            n_data=20_000,
+            cells=60,
+            n_test=200_000,
+            options={"input_cells": 21, "bisimulation_cells": 20, "samples_per_axis": 80},
+        ),
         "lotka_volterra_2d": Budget(
             n_data=50_000,
             cells=60,
@@ -1447,6 +1484,18 @@ PRESETS: dict[str, dict[str, Budget]] = {
             options={
                 "cells_per_axis": [93, 119],
                 "input_axes": [[round(-6.0 + 0.3 * i, 10) for i in range(41)]],
+            },
+        ),
+        # the grid of Devonport et al. 2021, Sec. IV: 15 cells and 4 inputs per axis
+        "marine_vessel": Budget(
+            n_data=20_000,
+            cells=15,
+            n_test=20_000,
+            options={
+                "cells_per_axis": [15, 15, 15],
+                "input_cells": 4,
+                "max_pairs": None,
+                "workers": "auto",
             },
         ),
         # the head-to-head grid of the small course: the reference wins the start here

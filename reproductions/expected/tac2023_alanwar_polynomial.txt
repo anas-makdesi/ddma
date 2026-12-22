@@ -1,0 +1,26 @@
+Alanwar et al. 2023 (TAC), Sec. VI-B, polynomial system of eq. (57)
+  data: 20 trajectories x 7 steps, T = 140; 15 monomials of degree <= 2
+  Theta_tr meets the side information: True
+  (Alg. 3 and steps 2-3 of Alg. 2: with --full)
+  Alg. 5: 140 generators, 0 constraints; Theta_tr in the set: True
+  Alg. 2 (polynomial): 140 generators, 125 constraints; Theta_tr in the set: True
+  interval hulls, x1 x x2:
+    step 1: exact [1.144, 1.298] x [1.327, 2.318]
+      Alg. 5: [1.100, 1.341] x [1.283, 2.361], width over the exact width 1.563, 1.087
+      Alg. 2 (polynomial): [1.106, 1.336] x [1.289, 2.356], width over the exact width 1.494, 1.077
+      bounded derivatives: [1.143, 1.310] x [1.321, 2.354], width over the exact width 1.085, 1.042
+    step 2: exact [1.409, 1.658] x [0.909, 2.399]
+      Alg. 5: [1.302, 1.771] x [0.810, 2.535], width over the exact width 1.889, 1.158
+      bounded derivatives: [1.399, 1.711] x [0.883, 2.544], width over the exact width 1.258, 1.115
+    step 3: exact [1.812, 2.250] x [0.584, 2.621]
+      Alg. 5: [1.593, 2.503] x [0.446, 2.961], width over the exact width 2.078, 1.234
+      bounded derivatives: [1.772, 2.415] x [0.553, 3.105], width over the exact width 1.466, 1.253
+  Fig. 3(b), step 3, Alg. 5 (the authors' random data): x1 [1.6, 2.5], x2 [0.45, 2.96]
+  bounded derivatives: 84 of the 140 transitions start in D = [0.9, 2.7] x [0.2, 3.2]; true derivative ranges on D x U, 40 x 40 cells per set
+  exact hull inside Alg. 5 at all 3 steps: yes
+  exact hull inside Alg. 2 (polynomial) at all 1 steps: yes
+  exact hull inside bounded derivatives at all 3 steps: yes
+  step-3 width over the exact width, 20 data draws, Alg. 5: x1 median 2.06 [1.95, 2.13], x2 median 1.23 [1.21, 1.25]
+  step-3 width over the exact width, 20 data draws, bounded derivatives: x1 median 1.33 [1.16, 1.55], x2 median 1.19 [1.07, 1.67]
+(timing) sets of coefficients: Alg. <t> <t> s, constrained <t> s
+(timing) reachability: Alg. <t> <t> s (<t> steps), Alg. <t> (polynomial) <t> s (<t> steps), bounded derivatives <t> s
