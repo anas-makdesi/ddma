@@ -355,7 +355,7 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
             "no controller refines with a guarantee for every run (R-0097). What such a "
             "controller is worth: ddma.core.most_states_guarantee"
         )
-    if "control" not in r.transfers:
+    if not r.transfers & {"control", "control_with_probability"}:
         raise ValueError(
             f"a {r.kind!r} relation with left={r.left!r} does not transfer controllers "
             f"(it transfers {sorted(r.transfers) or 'nothing'}); a lower abstraction only "

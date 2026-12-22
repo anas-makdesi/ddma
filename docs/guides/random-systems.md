@@ -7,8 +7,9 @@ hold for every $w$.
 
 This page covers the systems themselves: their laws, simulation, and the probability of landing
 in a set after one step. Finite random models are in
-{doc}`stochastic`; guarantees that carry over from a finite model to the system are planned. The method pages before them are about worst-case systems, and those
-methods refuse a random system instead of ignoring its noise.
+{doc}`stochastic`, and what such a model proves about the system is in {doc}`random-guarantees`. The
+method pages before them are about worst-case systems, and those methods refuse a random system
+instead of ignoring its noise.
 
 ## Laws of noise
 

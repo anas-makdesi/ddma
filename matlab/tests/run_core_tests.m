@@ -358,6 +358,9 @@ nfail = nfail + check(raises(@() ddma.register_relation_kind(kb), 'ddma:relation
 kp = ddma.relation_kind('pac_alternating_simulation');  % holds for most states only (R-0097)
 nfail = nfail + check(kp.partial && ~ks.partial && isequal(kp.transfers.abstract, {'control_most_states'}), ...
     'a partial kind transfers no answer for every state');
+kr = ddma.relation_kind('probabilistic_alternating_simulation');  % random systems (R-0096)
+nfail = nfail + check(isequal(kr.transfers.abstract, {'control_with_probability'}) && ...
+    isequal(kst.transfers.abstract, {'control_with_probability'}), 'a random kind transfers no sure answer');
 kp.key = 'test_partial'; kp.transfers = struct('abstract', {{'control'}}, 'concrete', {{}});
 nfail = nfail + check(raises(@() ddma.register_relation_kind(kp), 'ddma:relation_kind'), ...
     'a partial kind cannot transfer control');
