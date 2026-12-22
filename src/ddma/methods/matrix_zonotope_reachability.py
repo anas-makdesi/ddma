@@ -76,11 +76,14 @@ __all__ = [
     "MatrixZonotopeOracle",
     "consistent_models",
     "consistent_models_constrained",
+    "constrained_models_from_regressor",
     "data_columns",
+    "models_from_regressor",
     "noise_zonotope",
     "reach_guarantee",
     "reach_step",
     "reachable_sets",
+    "right_inverse",
     "with_side_information",
 ]
 
@@ -138,18 +141,20 @@ def noise_zonotope(W, n: int | None = None) -> Zonotope:
     return Zonotope.from_box(Box(lo, hi))
 
 
-def _regressor(Xm, Um):
-    """:math:`H = [X_-; U_-]` and its right inverse :math:`H^\\dagger`, after the rank check
+def right_inverse(H, name: str = "[X_-; U_-]", rows: str = "n_x + n_u") -> np.ndarray:
+    """The right inverse :math:`H^\\dagger` of the regressor matrix :math:`H` (one column per
+    transition; :math:`[X_-; U_-]` in Algs. 1-3), after the rank check
     (Lemma 1, Remark 1) and a conditioning check: the rounding error of the models grows with
     the condition number of H, so data only just of full rank are refused
     (:data:`MAX_CONDITION`). Both use :math:`H_s` with rows of norm 1, :math:`H = D H_s`, so
     that the units of the states do not matter: :math:`H^\\dagger = H_s^\\dagger D^{-1}` for
-    full row rank [elementary]."""
-    H = np.vstack([Xm, Um])
+    full row rank [elementary]. ``name`` and ``rows`` name the matrix and its number of rows
+    in the error messages."""
+    H = np.atleast_2d(np.asarray(H, float))
     r = np.linalg.matrix_rank(H)
     if r < H.shape[0]:
         raise ValueError(
-            f"[X_-; U_-] has rank {r} < {H.shape[0]} = n_x + n_u: the data do not excite the "
+            f"{name} has rank {r} < {H.shape[0]} = {rows}: the data do not excite the "
             f"system enough (Lemma 1 of {SOURCE} needs full row rank; Remark 1: use "
             "persistently exciting inputs or more data)"
         )
@@ -158,11 +163,11 @@ def _regressor(Xm, Um):
     cond = float(np.linalg.cond(Hs))
     if cond > MAX_CONDITION:
         raise ValueError(
-            f"[X_-; U_-] is almost rank deficient (condition number {cond:.1e} with scaled "
+            f"{name} is almost rank deficient (condition number {cond:.1e} with scaled "
             f"rows, limit {MAX_CONDITION:.0e}): rounding would spoil the set of models; use "
             "more exciting inputs or more data"
         )
-    return H, np.linalg.pinv(Hs) / d
+    return np.linalg.pinv(Hs) / d
 
 
 def _describe(Zw) -> dict:
@@ -180,8 +185,52 @@ def _columns(matrices, rows: int) -> np.ndarray:
     return np.stack([np.asarray(M).reshape(-1, order="F") for M in matrices], axis=1)
 
 
-def _noise_matrix(Zw, T: int) -> MatrixZonotope:
-    return MatrixZonotope.from_zonotope_columns(Zw, T)
+def models_from_regressor(H, Xp, noise, **names) -> MatrixZonotope:
+    """The matrix zonotope :math:`(X_+ - \\mathcal{M}) H^\\dagger` of every coefficient matrix
+    :math:`\\Theta` with :math:`X_+ = \\Theta H + E` for some :math:`E \\in \\mathcal{M}`
+    ([alanwar2023datadriven], Lemma 1, eq. (23), whose proof uses only that :math:`H` has full
+    row rank; checked here).
+
+    ``H``: (rows, T), one column per transition; ``Xp``: (n, T); ``noise``: the
+    :class:`~ddma.core.MatrixZonotope` :math:`\\mathcal{M}` of (n, T) error matrices.
+    ``names``: ``name`` and ``rows`` of :func:`right_inverse`. No annotations are set."""
+    H_inv = right_inverse(H, **names)
+    return noise.reflect().minkowski_sum(np.asarray(Xp, float)).right_multiply(H_inv)
+
+
+def constrained_models_from_regressor(
+    H, Xp, noise, *, compress: bool = True, **names
+) -> ConstrainedMatrixZonotope:
+    """:func:`models_from_regressor` cut by the condition that :math:`X_+ - E` vanishes on the
+    kernel of :math:`H` ([alanwar2023datadriven], Alg. 2, lines 2-6, eqs. (27)-(31)); the
+    arguments are the same, ``compress`` as in :func:`consistent_models_constrained`. Raises
+    ``ValueError`` when no error matrix in ``noise`` explains the data."""
+    from scipy.linalg import null_space
+
+    H = np.atleast_2d(np.asarray(H, float))
+    Xp = np.asarray(Xp, float)
+    n, T = Xp.shape
+    H_inv = right_inverse(H, **names)
+    K = null_space(H)  # (T, T - rows)
+    A = _columns([G @ K for G in noise.generators], n * K.shape[1])
+    b = ((Xp - noise.center) @ K).reshape(-1, order="F")
+    if compress:
+        A, b, residual = _compress(A, b)
+        scale = max(1.0, float(np.abs(Xp).max()))
+        if residual > 1e-8 * scale * max(1, T):
+            raise ValueError(
+                f"the data are inconsistent with the noise bound: no noise matrix in the bound "
+                f"explains them (constraint residual {residual:.3g}); is the system in the "
+                "assumed class and the noise inside its bound?"
+            )
+    N = ConstrainedMatrixZonotope(noise.center, noise.generators, A, b)
+    if N.is_empty():
+        raise ValueError(
+            "the data are inconsistent with the noise bound: no noise matrix in the bound "
+            "explains them (the constraints have no solution with |beta| <= 1); is the system "
+            "in the assumed class and the noise inside its bound?"
+        )
+    return N.reflect().minkowski_sum(Xp).right_multiply(H_inv)
 
 
 # ----------------------------------------------------------------------------- model sets
@@ -201,9 +250,8 @@ def consistent_models(data, W, inputs=None, successors=None) -> MatrixZonotope:
     Xm, Um, Xp = data_columns(data, inputs, successors)
     n, T = Xm.shape
     Zw = noise_zonotope(W, n)
-    _, H_inv = _regressor(Xm, Um)
-    Mw = _noise_matrix(Zw, T)
-    out = Mw.reflect().minkowski_sum(Xp).right_multiply(H_inv)
+    Mw = MatrixZonotope.from_zonotope_columns(Zw, T)
+    out = models_from_regressor(np.vstack([Xm, Um]), Xp, Mw)
     out.annotations = {"algorithm": "1", "data_noise": _describe(Zw)}
     return out
 
@@ -245,33 +293,11 @@ def consistent_models_constrained(
     :math:`\\mathcal{M}_w` explains them: then the system is not linear, or the noise left
     :math:`\\mathcal{Z}_w`), found by the compression's residual or by one linear program
     (:meth:`~ddma.core.ConstrainedMatrixZonotope.is_empty`)."""
-    from scipy.linalg import null_space
-
     Xm, Um, Xp = data_columns(data, inputs, successors)
     n, T = Xm.shape
     Zw = noise_zonotope(W, n)
-    H, H_inv = _regressor(Xm, Um)
-    Mw = _noise_matrix(Zw, T)
-    K = null_space(H)  # (T, T - n - m)
-    A = _columns([G @ K for G in Mw.generators], n * K.shape[1])
-    b = ((Xp - Mw.center) @ K).reshape(-1, order="F")
-    if compress:
-        A, b, residual = _compress(A, b)
-        scale = max(1.0, float(np.abs(Xp).max()))
-        if residual > 1e-8 * scale * max(1, T):
-            raise ValueError(
-                f"the data are inconsistent with the noise bound: no noise matrix in M_w "
-                f"explains them (constraint residual {residual:.3g}); is the system linear "
-                "and the noise inside Z_w?"
-            )
-    Nw = ConstrainedMatrixZonotope(Mw.center, Mw.generators, A, b)
-    if Nw.is_empty():
-        raise ValueError(
-            "the data are inconsistent with the noise bound: no noise matrix in M_w explains "
-            "them (the constraints have no solution with |beta| <= 1); is the system linear "
-            "and the noise inside Z_w?"
-        )
-    out = Nw.reflect().minkowski_sum(Xp).right_multiply(H_inv)
+    Mw = MatrixZonotope.from_zonotope_columns(Zw, T)
+    out = constrained_models_from_regressor(np.vstack([Xm, Um]), Xp, Mw, compress=compress)
     out.annotations = {"algorithm": "2", "data_noise": _describe(Zw)}
     return out
 
