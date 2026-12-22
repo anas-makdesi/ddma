@@ -1,0 +1,625 @@
+"""Finite stochastic models: a set of probability distributions per state and input.
+
+A finite stochastic model has numbered states :math:`Q = \\{0, \\dots, |Q| - 1\\}` and inputs
+:math:`P = \\{0, \\dots, |P| - 1\\}`, and for every enabled pair :math:`(q, p)` a non-empty set
+:math:`\\Gamma(q, p)` of probability distributions on :math:`Q`. In each step the controller
+picks an enabled input, an adversary picks a distribution of :math:`\\Gamma(q, p)`, and the
+next state is drawn from it (an uncertain Markov decision process: `gracia2025beyond`, Def. 2
+and Sec. 3; `nilim2005robust`, Sec. 2). It is the sibling of
+:class:`~ddma.core.FiniteTransitions`, whose successor set :math:`\\Delta(q, p)` says only
+where the system can go; :meth:`StochasticTransitions.support` returns those successors.
+
+**One question per form.** All solvers ask a model only for
+:meth:`StochasticTransitions.mean`: given a value :math:`V(q')` for each next state, the
+lowest or the highest mean
+
+.. math:: \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q') V(q'), \\qquad
+          \\max_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q') V(q').
+
+(infimum and supremum where a set does not contain its limits). A new form of
+:math:`\\Gamma` (for example all distributions near a nominal one) is a subclass
+that answers it; the solvers then work unchanged. The forms so far:
+
+- :class:`MarkovTransitions`: one distribution per pair (a Markov decision process; with one
+  input, a Markov chain);
+- :class:`IntervalTransitions`: a lower and an upper bound on the probability of each next
+  state (interval or bounded-parameter MDP, `givan2000bounded`);
+- :class:`SetValuedTransitions`: a fixed probability per cluster of states, and any landing
+  inside the cluster (MDP with set-valued transition probabilities, `gracia2025beyond`,
+  Def. 6). For an abstraction, a cluster holds the cells that one piece of the noise can
+  reach. :meth:`SetValuedTransitions.from_transitions` reads a model without probabilities
+  this way: one cluster of probability 1, so :math:`\\Gamma(q, p)` is the set of *all*
+  distributions on :math:`\\Delta(q, p)`.
+
+**The sets are independent.** :math:`\\Gamma(q, p)` of different pairs, and at different steps,
+are chosen independently of each other ("rectangular" uncertainty, `nilim2005robust`,
+Sec. 2.2). Constraints that link states, such as one unknown mass that acts everywhere, are
+not expressible: leaving them out enlarges the choice of the adversary, so lower bounds stay
+valid and upper bounds too, but both may be pessimistic [elementary].
+
+**Solvers** (finite horizon): :meth:`StochasticTransitions.safety_probability` and
+:meth:`StochasticTransitions.reach_avoid_probability`, by robust dynamic programming
+(R-0089; for the lower values `nilim2005robust`, Thm. 1). There is no infinite-horizon
+solver here: stopping such an iteration early can claim too much. A state that stays safe
+with probability 0.999 per step is safe for 100 steps with probability 0.905, for ever with
+probability 0.
+
+**What the numbers are about.** They are probabilities of the finite model. That they bound
+those of a concrete system is the claim of a relation between the two, which this module does
+not make. They are computed in double precision without outward rounding.
+
+The class structure is a software design (new; no published source).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .finite import ExplicitTransitions, FiniteTransitions, _gather_csr, _mask, _use_cpp
+
+try:  # optional compiled kernel
+    from .. import _core
+except ImportError:  # pragma: no cover
+    _core = None
+
+__all__ = [
+    "IntervalTransitions",
+    "MarkovTransitions",
+    "ProbabilityResult",
+    "SetValuedTransitions",
+    "StochasticTransitions",
+]
+
+#: how far the probabilities of a pair may miss the sum 1 and still count as rounding
+SUM_TOLERANCE = 1e-9
+
+
+@dataclass(frozen=True)
+class ProbabilityResult:
+    """Bounds on the probability of a finite-horizon goal, per initial state.
+
+    - ``lower`` (|Q|,): the controller ``policy`` succeeds with at least this probability,
+      whatever distributions the adversary picks. When the solver chose the controller, no
+      controller has a larger guarantee.
+    - ``upper`` (|Q|,): when the solver chose the controller, *no* controller succeeds with a
+      larger probability, even if the distributions are picked in its favour. When a policy
+      was given, the same for this policy only.
+    - ``policy`` (N, |Q|): the input to apply at step ``t`` in state ``q``; -1 where none is
+      needed (the goal is already decided) or none is enabled.
+    - ``horizon``: the number of steps :math:`N`.
+    """
+
+    lower: np.ndarray
+    upper: np.ndarray
+    policy: np.ndarray
+    horizon: int
+
+
+# ------------------------------------------------------------------ checks and helpers
+def _pointer(ptr, name: str) -> np.ndarray:
+    ptr = np.asarray(ptr)
+    if ptr.ndim != 1 or ptr.size < 1 or not np.issubdtype(ptr.dtype, np.integer):
+        raise ValueError(f"{name} must be a one-dimensional integer array")
+    ptr = ptr.astype(np.int64)
+    if ptr[0] != 0 or np.any(np.diff(ptr) < 0):
+        raise ValueError(f"{name} must start at 0 and not decrease")
+    return ptr
+
+
+def _pair_pointer(ptr, n_inputs):
+    """``(ptr, n_inputs, n_states)`` for row pointers over the pairs ``q * n_inputs + p``."""
+    ptr, n_inputs = _pointer(ptr, "ptr"), int(n_inputs)
+    if n_inputs < 1 or ptr.size < 2 or (ptr.size - 1) % n_inputs:
+        raise ValueError("ptr must have n_states * n_inputs + 1 entries")
+    return ptr, n_inputs, (ptr.size - 1) // n_inputs
+
+
+def _successors(idx, ptr, n_states: int, name: str) -> np.ndarray:
+    idx = np.asarray(idx)
+    if idx.ndim != 1 or idx.size != ptr[-1]:
+        raise ValueError(f"{name} must have {ptr[-1]} entries")
+    if idx.size and not np.issubdtype(idx.dtype, np.integer):
+        raise ValueError(f"{name} must hold integers")
+    idx = idx.astype(np.int64)
+    if idx.size and (idx.min() < 0 or idx.max() >= n_states):
+        raise ValueError(f"{name} must hold state numbers in 0..{n_states - 1}")
+    inside = np.ones(idx.size, bool)
+    inside[ptr[:-1][np.diff(ptr) > 0]] = False  # the first entry of a row has none before it
+    if np.any(np.diff(idx, prepend=-1)[inside] <= 0):
+        raise ValueError(f"{name} must be increasing within a row, without repeats")
+    return idx
+
+
+def _numbers(a, size: int, name: str) -> np.ndarray:
+    a = np.array(a, dtype=float)
+    if a.shape != (size,):
+        raise ValueError(f"{name} must have {size} entries")
+    if not np.all((a >= 0) & (a <= 1)):  # written so that a NaN fails
+        raise ValueError(f"{name} must lie between 0 and 1")
+    return a
+
+
+def _rows_of(ptr) -> np.ndarray:
+    """The row of each entry."""
+    return np.repeat(np.arange(ptr.size - 1), np.diff(ptr))
+
+
+def _sums(ptr, a) -> np.ndarray:
+    """Sum of each row, added in stored order (as the compiled kernel adds)."""
+    return np.bincount(_rows_of(ptr), weights=a, minlength=ptr.size - 1)
+
+
+def _normalized(ptr, prob, n_inputs: int) -> np.ndarray:
+    """``prob`` with every non-empty row divided by its sum, which may miss 1 by rounding."""
+    s = _sums(ptr, prob)
+    bad = (np.diff(ptr) > 0) & (np.abs(s - 1) > SUM_TOLERANCE)
+    if bad.any():
+        k = int(np.flatnonzero(bad)[0])
+        raise ValueError(
+            f"the probabilities of state {k // n_inputs}, input {k % n_inputs} sum to "
+            f"{s[k]:.12g}, not 1"
+        )
+    return prob / s[_rows_of(ptr)]
+
+
+def _take(ptr, pairs):
+    """``(row pointers, entry numbers)`` of the chosen rows, one after the other."""
+    size = np.diff(ptr)[pairs]
+    return np.concatenate([[0], np.cumsum(size)]), _gather_csr(ptr, np.arange(ptr[-1]), pairs)
+
+
+def _dense(a, name: str) -> np.ndarray:
+    a = np.asarray(a, float)
+    if a.ndim != 3 or a.shape[0] != a.shape[2]:
+        raise ValueError(f"{name} must have shape (states, inputs, states)")
+    return a
+
+
+# ------------------------------------------------------------------ the contract
+class StochasticTransitions:
+    """A finite set :math:`\\Gamma(q, p)` of distributions per enabled pair, given implicitly
+    (module docstring). The pair :math:`(q, p)` has the number ``q * n_inputs + p``.
+
+    A subclass implements :attr:`n_states`, :attr:`n_inputs`, :attr:`enabled_mask`,
+    :meth:`support` and :meth:`mean`. An input is enabled exactly when
+    :math:`\\Gamma(q, p) \\ne \\emptyset`."""
+
+    #: how a pair is read (:attr:`ddma.core.FiniteTransitions.kind` is "nondeterministic")
+    kind = "stochastic"
+
+    @property
+    def n_states(self) -> int:  # pragma: no cover - abstract
+        """:math:`|Q|`."""
+        raise NotImplementedError
+
+    @property
+    def n_inputs(self) -> int:  # pragma: no cover - abstract
+        """:math:`|P|`."""
+        raise NotImplementedError
+
+    @property
+    def enabled_mask(self) -> np.ndarray:  # pragma: no cover - abstract
+        """(|Q|, |P|) bool: :math:`p \\in \\operatorname{enab}(q)`."""
+        raise NotImplementedError
+
+    def support(self) -> FiniteTransitions:  # pragma: no cover - abstract
+        """The model without its probabilities: :math:`\\Delta(q, p)` holds the states that some
+        distribution of :math:`\\Gamma(q, p)` gives a positive probability. Every solver for
+        transition systems without probabilities runs on it."""
+        raise NotImplementedError
+
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """The lowest (``highest``: the highest) mean of ``V`` (|Q|,) over
+        :math:`\\Gamma(q, p)`, for each pair number in ``pairs``, which must be enabled
+        (default: all enabled pairs, in order)."""
+        raise NotImplementedError  # pragma: no cover - abstract
+
+    def to_intervals(self) -> tuple[IntervalTransitions, bool]:
+        """``(model, looser)``: an interval model with the same enabled inputs whose sets are the
+        smallest that contain those of this model, and whether they may be larger. Its bounds
+        are the lowest and the highest probability of each next state (the means of indicator
+        functions; an interval model is returned as it is), so its lower values
+        are at most and its upper values at least those of this model [elementary].
+
+        This default asks :meth:`mean` once per state and side; it reports ``looser = True``
+        because it cannot tell."""
+        ptr, idx = self.support()._cached_rows()
+        row = _rows_of(ptr)
+        lower, upper = np.zeros(idx.size), np.zeros(idx.size)
+        for q in np.unique(idx):
+            at = np.flatnonzero(idx == q)
+            V = np.zeros(self.n_states)
+            V[q] = 1.0
+            lower[at] = self.mean(V, False, row[at])
+            upper[at] = self.mean(V, True, row[at])
+        lower, upper = np.clip(lower, 0, 1), np.clip(upper, 0, 1)
+        return IntervalTransitions(self.n_inputs, ptr, idx, lower, upper), True
+
+    def _pairs(self, pairs) -> np.ndarray:
+        enabled = np.asarray(self.enabled_mask, bool).ravel()
+        if pairs is None:
+            return np.flatnonzero(enabled)
+        pairs = np.asarray(pairs, np.int64).ravel()
+        if pairs.size and (pairs.min() < 0 or pairs.max() >= enabled.size):
+            raise ValueError("a pair number is out of range")
+        if not enabled[pairs].all():
+            raise ValueError("a pair is not enabled")
+        return pairs
+
+    def _values(self, V) -> np.ndarray:
+        V = np.asarray(V, float)
+        if V.shape != (self.n_states,) or not np.all(np.isfinite(V)):
+            raise ValueError(f"V must hold {self.n_states} finite numbers")
+        return V
+
+    # -------------------------------------------------------------- finite horizon
+    def safety_probability(
+        self, safe, horizon: int, policy=None, backend: str = "auto"
+    ) -> ProbabilityResult:
+        """Bounds on the probability that the states :math:`q_0, \\dots, q_N` all lie in
+        ``safe`` (a mask), for :math:`N` = ``horizon``:
+
+        .. math:: V_0 = \\mathbf 1_S, \\qquad V_k(q) = \\mathbf 1_S(q) \\max_{p \\in
+           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
+           V_{k-1}(q')
+
+        with ``lower`` :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper``
+        (R-0089; for one distribution per pair the recursion of `abate2008probabilistic`,
+        Thm. 1). A state without an enabled input fails as soon as a step has to be taken from
+        it, as in :meth:`ddma.core.FiniteTransitions.safety`.
+
+        ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
+        ``(|Q|,)`` for the same inputs at every step."""
+        S = _mask(safe, self.n_states, "safe")
+        return self._solve(S.astype(float), np.zeros(self.n_states), S, horizon, policy, backend)
+
+    def reach_avoid_probability(
+        self, target, avoid=None, horizon: int = 1, policy=None, backend: str = "auto"
+    ) -> ProbabilityResult:
+        """Bounds on the probability that ``target`` is reached at some step
+        :math:`k \\le N` = ``horizon`` with no state in ``avoid`` up to and including step
+        :math:`k` (both masks; a state in both counts as avoid):
+
+        .. math:: V_0 = \\mathbf 1_{T \\setminus A}, \\qquad V_k(q) = \\max_{p \\in
+           \\operatorname{enab}(q)} \\min_{\\gamma \\in \\Gamma(q, p)} \\sum_{q'} \\gamma(q')
+           V_{k-1}(q') \\quad (q \\notin T \\cup A),
+
+        :math:`V_k = 1` on :math:`T \\setminus A` and 0 on :math:`A`, with ``lower``
+        :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper`` (R-0089; without
+        an avoid set `mathiesen2024intervalmdp`, eq. (2)). A state outside the target without
+        an enabled input fails. ``policy``: as in :meth:`safety_probability`."""
+        T = _mask(target, self.n_states, "target")
+        A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        goal = (T & ~A).astype(float)
+        return self._solve(goal, goal, ~T & ~A, horizon, policy, backend)
+
+    def _solve(self, last, settled, free, horizon, policy, backend) -> ProbabilityResult:
+        """Backward recursion from ``last``. ``free``: the states where an input matters;
+        the other states, and free states without an enabled input, have the value
+        ``settled`` at every step before the last."""
+        if horizon != int(horizon) or horizon < 0:
+            raise ValueError("horizon must be a non-negative integer")
+        N, enabled = int(horizon), np.asarray(self.enabled_mask, bool)
+        rows = np.flatnonzero(free & enabled.any(axis=1))
+        given = policy is not None
+        if given:
+            inputs = self._policy(policy, N, rows, enabled)
+        else:
+            inputs = np.full((N, self.n_states), -1, np.int32)
+            pairs = np.flatnonzero((enabled & np.isin(np.arange(self.n_states), rows)[:, None]))
+            table = np.full(enabled.shape, -np.inf)  # stays -inf at disabled pairs
+        bounds = []
+        for highest in (False, True):
+            V = last
+            for t in range(N - 1, -1, -1):
+                new = settled.copy()
+                if rows.size:
+                    if given:
+                        k = rows * self.n_inputs + inputs[t, rows]
+                        best = self.mean(V, highest, k, backend)
+                    else:
+                        table.ravel()[pairs] = self.mean(V, highest, pairs, backend)
+                        choice = table[rows].argmax(axis=1)
+                        best = table[rows, choice]
+                        if not highest:
+                            inputs[t, rows] = choice
+                    new[rows] = np.clip(best, 0.0, 1.0)  # rounding only
+                V = new
+            bounds.append(V.copy())
+        return ProbabilityResult(bounds[0], bounds[1], inputs, N)
+
+    def _policy(self, policy, N, rows, enabled) -> np.ndarray:
+        policy = np.asarray(policy)
+        if policy.shape == (self.n_states,):
+            policy = np.broadcast_to(policy, (N, self.n_states))
+        if policy.shape != (N, self.n_states) or not np.issubdtype(policy.dtype, np.integer):
+            raise ValueError(f"policy must hold integers, shape ({N}, |Q|) or (|Q|,)")
+        used = policy[:, rows]
+        if used.size and (used.min() < 0 or used.max() >= self.n_inputs):
+            raise ValueError("policy has no input for a state where one is needed")
+        if not enabled[rows, used].all():
+            raise ValueError("policy uses an input that is not enabled")
+        out = np.full((N, self.n_states), -1, np.int32)
+        out[:, rows] = used
+        return out
+
+
+class _TableTransitions(StochasticTransitions):
+    """Forms stored as compressed rows over the pairs; an empty row is a disabled pair."""
+
+    _ptr: np.ndarray
+    _n_inputs: int
+    _n_states: int
+
+    @property
+    def n_states(self) -> int:
+        """:math:`|Q|`."""
+        return self._n_states
+
+    @property
+    def n_inputs(self) -> int:
+        """:math:`|P|`."""
+        return self._n_inputs
+
+    @property
+    def enabled_mask(self) -> np.ndarray:
+        """(|Q|, |P|) bool."""
+        return (np.diff(self._ptr) > 0).reshape(self._n_states, self._n_inputs)
+
+    def _support(self, row, state) -> ExplicitTransitions:
+        """The transitions (pair ``row[i]`` to ``state[i]``), repeats dropped."""
+        key = np.unique(row * self._n_states + state)
+        count = np.bincount(key // self._n_states, minlength=self._ptr.size - 1)
+        ptr = np.concatenate([[0], np.cumsum(count)])
+        return ExplicitTransitions(self.enabled_mask, ptr, key % self._n_states)
+
+
+class MarkovTransitions(_TableTransitions):
+    """One distribution per pair, a finite Markov decision process: the pair
+    ``k = q * n_inputs + p`` goes to ``idx[ptr[k]:ptr[k + 1]]`` (increasing) with the
+    probabilities ``prob`` at the same positions. An empty row is a disabled pair. A sum that
+    misses 1 by at most 1e-9 is taken as rounding, and the row is divided by it.
+
+    ``lower`` and ``upper`` of the solvers are then the same number."""
+
+    def __init__(self, n_inputs: int, ptr, idx, prob):
+        self._ptr, self._n_inputs, self._n_states = _pair_pointer(ptr, n_inputs)
+        self._idx = _successors(idx, self._ptr, self._n_states, "idx")
+        prob = _numbers(prob, self._idx.size, "prob")
+        self._prob = _normalized(self._ptr, prob, self._n_inputs)
+
+    @classmethod
+    def from_dense(cls, prob) -> MarkovTransitions:
+        """From ``prob`` (states, inputs, states); a row of zeros is a disabled pair."""
+        prob = _dense(prob, "prob")
+        n, m, _ = prob.shape
+        k, t = np.nonzero(prob.reshape(n * m, n))
+        ptr = np.concatenate([[0], np.cumsum(np.bincount(k, minlength=n * m))])
+        return cls(m, ptr, t, prob.reshape(n * m, n)[k, t])
+
+    def table(self):
+        """``(ptr, idx, prob)`` as in the constructor."""
+        return self._ptr, self._idx, self._prob
+
+    def support(self) -> ExplicitTransitions:
+        """The successors with a positive probability."""
+        keep = self._prob > 0
+        return self._support(_rows_of(self._ptr)[keep], self._idx[keep])
+
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """The mean of ``V``, the same for both sides."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        if _use_cpp(backend):
+            return _core.mean_exact(self._ptr, self._idx, self._prob, V, pairs)
+        ptr, e = _take(self._ptr, pairs)
+        return _sums(ptr, self._prob[e] * V[self._idx[e]])
+
+    def to_intervals(self) -> tuple[IntervalTransitions, bool]:
+        """The same model with equal bounds (never looser)."""
+        p = self._prob
+        return IntervalTransitions(self._n_inputs, self._ptr, self._idx, p, p), False
+
+
+class IntervalTransitions(_TableTransitions):
+    """A lower and an upper bound on the probability of each next state (interval MDP,
+    `givan2000bounded`; `lahijanian2015formal`, Def. 5): :math:`\\Gamma(q, p)` holds the
+    distributions with ``lower <= gamma <= upper`` on ``idx[ptr[k]:ptr[k + 1]]`` (increasing;
+    ``k = q * n_inputs + p``) and 0 on every other state. An empty row is a disabled pair.
+    A non-empty row must admit a distribution: its lower bounds sum to at most 1 and its upper
+    bounds to at least 1, up to a rounding error of 1e-9."""
+
+    def __init__(self, n_inputs: int, ptr, idx, lower, upper):
+        self._ptr, self._n_inputs, self._n_states = _pair_pointer(ptr, n_inputs)
+        self._idx = _successors(idx, self._ptr, self._n_states, "idx")
+        self._lower = _numbers(lower, self._idx.size, "lower")
+        self._upper = _numbers(upper, self._idx.size, "upper")
+        if np.any(self._lower > self._upper):
+            raise ValueError("a lower bound exceeds its upper bound")
+        lo, hi = _sums(self._ptr, self._lower), _sums(self._ptr, self._upper)
+        bad = (np.diff(self._ptr) > 0) & ((lo > 1 + SUM_TOLERANCE) | (hi < 1 - SUM_TOLERANCE))
+        if bad.any():
+            k = int(np.flatnonzero(bad)[0])
+            raise ValueError(
+                f"state {k // self._n_inputs}, input {k % self._n_inputs} admits no "
+                f"distribution: the lower bounds sum to {lo[k]:.12g}, the upper to {hi[k]:.12g}"
+            )
+
+    @classmethod
+    def from_dense(cls, lower, upper) -> IntervalTransitions:
+        """From arrays (states, inputs, states); a pair whose upper bounds are all 0 is
+        disabled."""
+        lower, upper = _dense(lower, "lower"), _dense(upper, "upper")
+        if lower.shape != upper.shape:
+            raise ValueError("lower and upper must have the same shape")
+        # checked here because an entry dropped below would hide it
+        if not np.all(lower <= upper):
+            raise ValueError("a lower bound exceeds its upper bound")
+        if np.any(lower < 0):
+            raise ValueError("lower must lie between 0 and 1")
+        n, m, _ = lower.shape
+        lower, upper = lower.reshape(n * m, n), upper.reshape(n * m, n)
+        k, t = np.nonzero(upper)
+        ptr = np.concatenate([[0], np.cumsum(np.bincount(k, minlength=n * m))])
+        return cls(m, ptr, t, lower[k, t], upper[k, t])
+
+    def table(self):
+        """``(ptr, idx, lower, upper)`` as in the constructor."""
+        return self._ptr, self._idx, self._lower, self._upper
+
+    def support(self) -> ExplicitTransitions:
+        """The successors that some allowed distribution gives a positive probability: upper
+        bound positive, and either the lower bound is positive or the other lower bounds leave
+        mass for it (up to rounding, in doubt included)."""
+        room = 1 - _sums(self._ptr, self._lower)[_rows_of(self._ptr)]
+        keep = (self._upper > 0) & ((self._lower > 0) | (room > 0))
+        return self._support(_rows_of(self._ptr)[keep], self._idx[keep])
+
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """Every successor gets its lower bound; the mass left goes to the successors in the
+        order of ``V`` (smallest first for the lowest mean), each up to its upper bound
+        (`givan2000bounded`, order-maximizing distributions; `mathiesen2024intervalmdp`,
+        Sec. 4). Mass missing or in excess by rounding is counted against the side asked
+        for."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        rank = np.empty(self._n_states, np.int64)
+        rank[np.argsort(-V if highest else V, kind="stable")] = np.arange(self._n_states)
+        if _use_cpp(backend):
+            return _core.mean_interval(
+                self._ptr, self._idx, self._lower, self._upper, V, rank, pairs
+            )
+        ptr, e = _take(self._ptr, pairs)
+        if not pairs.size:
+            return np.zeros(0)
+        e = e[np.lexsort((rank[self._idx[e]], _rows_of(ptr)))]  # each row best first
+        v, gap = V[self._idx[e]], self._upper[e] - self._lower[e]
+        stored = _take(self._ptr, pairs)[1]
+        out = _sums(ptr, self._lower[stored] * V[self._idx[stored]])
+        left = 1.0 - _sums(ptr, self._lower[stored])
+        over = left < 0
+        out[over] += left[over] * v[ptr[1:][over] - 1]
+        size = np.diff(ptr)
+        for j in range(int(size.max())):  # j-th best successor of every row that needs it
+            r = np.flatnonzero((size > j) & (left > 0))
+            if not r.size:
+                break
+            at = ptr[r] + j
+            take = np.minimum(gap[at], left[r])
+            out[r] += take * v[at]
+            left[r] -= take
+        short = left > 0
+        out[short] += left[short] * v[ptr[:-1][short]]
+        return out
+
+    def to_intervals(self) -> tuple[IntervalTransitions, bool]:
+        """This model itself (never looser)."""
+        return self, False
+
+
+class SetValuedTransitions(_TableTransitions):
+    """A fixed probability per cluster of states, and any landing inside the cluster (MDP
+    with set-valued transition probabilities, `gracia2025beyond`, Def. 6): the pair
+    ``k = q * n_inputs + p`` has the clusters ``c = ptr[k], ..., ptr[k + 1] - 1``; cluster
+    ``c`` has the probability ``prob[c]`` and the states
+    ``members[member_ptr[c]:member_ptr[c + 1]]`` (at least one, increasing).
+    :math:`\\Gamma(q, p) = \\{\\sum_c \\mathrm{prob}_c\\, \\theta_c : \\theta_c` any distribution
+    on cluster :math:`c\\}` (eqs. (5)-(6) of the source). Clusters may overlap. A pair without
+    clusters is disabled; a sum of probabilities that misses 1 by at most 1e-9 is taken as
+    rounding, and the row is divided by it."""
+
+    def __init__(self, n_inputs: int, ptr, prob, member_ptr, members):
+        self._ptr, self._n_inputs, self._n_states = _pair_pointer(ptr, n_inputs)
+        self._prob = _numbers(prob, int(self._ptr[-1]), "prob")
+        self._prob = _normalized(self._ptr, self._prob, self._n_inputs)
+        self._mptr = _pointer(member_ptr, "member_ptr")
+        if self._mptr.size != self._prob.size + 1 or np.any(np.diff(self._mptr) < 1):
+            raise ValueError("member_ptr must give every cluster at least one state")
+        self._members = _successors(members, self._mptr, self._n_states, "members")
+
+    @classmethod
+    def from_clusters(cls, clusters) -> SetValuedTransitions:
+        """From nested lists: ``clusters[q][p]`` is a list of ``(probability, states)``, empty
+        for a disabled pair."""
+        n_inputs = {len(row) for row in clusters}
+        if len(n_inputs) != 1:
+            raise ValueError("every state needs the same number of inputs")
+        rows = [pair for row in clusters for pair in row]
+        flat = [c for pair in rows for c in pair]
+        states = [np.unique(np.asarray(s, np.int64)) for _, s in flat]
+        return cls(
+            n_inputs.pop(),
+            np.cumsum([0, *map(len, rows)]),
+            [p for p, _ in flat],
+            np.cumsum([0, *map(len, states)]),
+            np.concatenate(states) if states else np.zeros(0, np.int64),
+        )
+
+    @classmethod
+    def from_transitions(cls, transitions: FiniteTransitions) -> SetValuedTransitions:
+        """A model without probabilities: every distribution on :math:`\\Delta(q, p)` is
+        allowed (one cluster of probability 1). The lowest mean of ``V`` is then its smallest
+        value over the successors, so ``lower`` for :math:`N` steps is 1 exactly on the
+        states from which the controller wins within these :math:`N` steps against every
+        successor choice, and 0 elsewhere
+        [elementary; R-0089, step 4]."""
+        n = transitions.n_states
+        ptr, idx = transitions._cached_rows()
+        key = np.unique(_rows_of(ptr) * n + idx)  # each row increasing, without repeats
+        size = np.bincount(key // n, minlength=ptr.size - 1)
+        size[~np.asarray(transitions.enabled_mask, bool).ravel()] = 0
+        n_clusters = np.concatenate([[0], np.cumsum(size > 0)])
+        rows = np.flatnonzero(size)
+        member_ptr = np.concatenate([[0], np.cumsum(size[rows])])
+        members = (key % n)[size[key // n] > 0]
+        return cls(transitions.n_inputs, n_clusters, np.ones(rows.size), member_ptr, members)
+
+    def table(self):
+        """``(ptr, prob, member_ptr, members)`` as in the constructor."""
+        return self._ptr, self._prob, self._mptr, self._members
+
+    def _entries(self):
+        """Per member of a cluster with positive probability: ``(pair, state, probability of
+        the cluster, size of the cluster)``."""
+        cluster = _rows_of(self._mptr)
+        cluster_pair = _rows_of(self._ptr)
+        keep = self._prob[cluster] > 0
+        c = cluster[keep]
+        return cluster_pair[c], self._members[keep], self._prob[c], np.diff(self._mptr)[c]
+
+    def support(self) -> ExplicitTransitions:
+        """The states of the clusters with a positive probability."""
+        pair, state, _, _ = self._entries()
+        return self._support(pair, state)
+
+    def mean(self, V, highest: bool = False, pairs=None, backend: str = "auto") -> np.ndarray:
+        """:math:`\\sum_c \\mathrm{prob}_c \\min_{q' \\in c} V(q')`, with max for the highest
+        mean (`gracia2025beyond`, Thm. 5)."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        if _use_cpp(backend):
+            return _core.mean_clusters(
+                self._ptr, self._prob, self._mptr, self._members, V, bool(highest), pairs
+            )
+        ptr, c = _take(self._ptr, pairs)
+        if not c.size:
+            return np.zeros(0)
+        mptr, e = _take(self._mptr, c)
+        best = (np.maximum if highest else np.minimum).reduceat(V[self._members[e]], mptr[:-1])
+        return _sums(ptr, self._prob[c] * best)
+
+    def to_intervals(self) -> tuple[IntervalTransitions, bool]:
+        """Lower bound of a next state: the probability of the clusters that hold only this
+        state; upper bound: of all clusters that contain it (`gracia2025beyond`, Lemma 1, for
+        single states). Nothing is lost when every pair has at most one cluster with more than
+        one state [elementary; R-0089, step 5]; otherwise ``looser`` is True."""
+        pair, state, prob, size = self._entries()
+        key, inverse = np.unique(pair * self._n_states + state, return_inverse=True)
+        upper = np.minimum(np.bincount(inverse, weights=prob, minlength=key.size), 1.0)
+        lower = np.bincount(inverse, weights=prob * (size == 1), minlength=key.size)
+        lower = np.minimum(lower, upper)
+        count = np.bincount(key // self._n_states, minlength=self._ptr.size - 1)
+        ptr = np.concatenate([[0], np.cumsum(count)])
+        wide = (np.diff(self._mptr) > 1) & (self._prob > 0)
+        looser = bool(np.any(_sums(self._ptr, wide) > 1))
+        model = IntervalTransitions(self._n_inputs, ptr, key % self._n_states, lower, upper)
+        return model, looser
