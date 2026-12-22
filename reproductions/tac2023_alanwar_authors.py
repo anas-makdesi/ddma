@@ -22,8 +22,7 @@ so the generators must be -G. With +G the set of models does not contain the tru
 the authors' own data. The runs named "sign of the code" repeat the slip on purpose: they
 agree with the authors' sets (step 1 to 1e-6, step 6 to 0.002, because ddma's reduction also
 tightens the factors; the correct sign differs by up to 0.06), which pins the difference to this
-sign. The paper's formulas (and ddma)
-have the right sign.
+sign. The paper's formulas (and ddma) have the right sign.
 
 Facts read from the file: 10 trajectories of 3 steps (the paper's text says 3 of length 10),
 six reachability steps, reduction order 200. Source: `alanwar2023datadriven`, Sec. VI-A.
