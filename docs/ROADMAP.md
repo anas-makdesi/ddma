@@ -40,7 +40,7 @@ from #40 on with its item.
 |---|---|---|
 | M0 Foundations | done; follow-ups mostly done | — |
 | M1 Core records and contracts | done (MATLAB help-text names left) | — |
-| M2 External methods, deterministic | 21 of 24 items done (M2.1, M2.3, M2.6 to M2.24); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
+| M2 External methods, deterministic | 22 of 25 items done (M2.1, M2.3, M2.6 to M2.25); open: sampling interface in the core (M2.2), Gaussian processes (M2.4, M2.5) | waves 1 to 4, 7, 8 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
 | M4 Stochastic systems | not started | wave 6 |
@@ -133,6 +133,7 @@ join the wave whose machinery they need.
 | 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | done [#232](https://github.com/anas-makdesi/ddma/pull/232) |
 | 8 Neural networks | 147 (methods catalogue) | Mathiesen et al. 2025 | M2.23 | done [#222](https://github.com/anas-makdesi/ddma/pull/222) |
 | 8 Neural networks | methods catalogue | Adams, Lahijanian, Laurenti 2022 | M2.24 | done [#242](https://github.com/anas-makdesi/ddma/pull/242) |
+| 8 Neural networks | 155 (methods catalogue) | Majumdar, Salamati, Soudjani 2023 | M2.25 | done [#243](https://github.com/anas-makdesi/ddma/pull/243) |
 | before waves | 35 | Ajeleye, Lavaei, Zamani 2023 | M2.1 | done |
 | before waves | 36 | Kazemi et al. 2024 | M2.3 | done |
 | not yet placed | 37, 38 | Hashimoto et al. 2022; Skovbekk et al. 2025 | M2.5, M4.4 | planned |
@@ -294,6 +295,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.22 | **Other estimators of Jacobian, Lipschitz and disturbance bounds** from data, each with its stated confidence. Not a wave item. | Inputs of M2.1, M2.3 and the data models; measures where the price of data comes from. | done [#71](https://github.com/anas-makdesi/ddma/pull/71), [#82](https://github.com/anas-makdesi/ddma/pull/82) |
 | M2.23 | **Mathiesen, Vertovec, Fabiano, Laurenti, Abate (2025)**: certified neural approximations of nonlinear dynamics. Wave 8, first method. | A network with a proven error replaces the dynamics; its bounds on boxes serve the later neural methods. | done: Python [#222](https://github.com/anas-makdesi/ddma/pull/222); dReal columns, the authors' own networks and the compression example not reproduced; MATLAB planned |
 | M2.24 | **Adams, Lahijanian, Laurenti (L-CSS 2022)**: networks with Gaussian noise as dynamics, goals on finite runs. Wave 8. | Interval models of a random system whose dynamics are networks; reuses the network bounds of M2.23 and the interval models of M4.3. | done: Python [#242](https://github.com/anas-makdesi/ddma/pull/242) (`ddma.methods.stochastic_network`, `ddma.synthesis.finite_traces`, R-0113); Experiment 2 regenerated with own networks and the printed covariance read as a standard deviation; Experiments 1 and 3, numbers of states and run times not reproduced; not in the comparison harness yet; MATLAB planned |
+| M2.25 | **Majumdar, Salamati, Soudjani (ACM TECS 2023)**: networks that store a grid abstraction and its controller. Wave 8. | The network replaces the table of transitions, not the dynamics; it is compared with the abstraction at every pair, so no transition of an enabled pair is lost. | done: Python [#243](https://github.com/anas-makdesi/ddma/pull/243) (`ddma.methods.network_compression`, R-0111); Tables 2 to 4 regenerated with own, smaller networks; very small errors of Table 3 for the larger cars and exact controllers of Table 4 not reproduced ([REPRODUCTION.md](REPRODUCTION.md)). MATLAB: planned. |
 
 Before each method's pull request, a short reading thread checks the suspected errors noted in
 the method notes against the published version.
@@ -501,3 +503,4 @@ linked in the M0 and M1 tables.
 | [#236](https://github.com/anas-makdesi/ddma/pull/236) | M4.3 (no time limit for a concrete system) |
 | [#240](https://github.com/anas-makdesi/ddma/pull/240) | M4.8 |
 | [#242](https://github.com/anas-makdesi/ddma/pull/242) | M2.24 |
+| [#243](https://github.com/anas-makdesi/ddma/pull/243) | M2.25 |

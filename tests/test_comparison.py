@@ -112,6 +112,7 @@ KNOWN_EMPTY = {
     ("ddma.embedding.jacobian", "dcdc_boost"),
     ("ddma.interval_reachability.dt_mixed_monotone", "dcdc_boost"),
     ("ddma.jacobian_image.safety", "dcdc_boost"),
+    ("ddma.network_compression.safety", "dcdc_boost"),
     ("ddma.mixed_monotone.sign_stable", "dcdc_boost"),
     ("ddma.multilayer.lazy_safety", "dcdc_boost"),  # 33 % at 200 cells per axis
     # the DC motor of Pola and Tabuada 2009 (batch H3): the sampled lattice's Perron scale
@@ -319,6 +320,10 @@ OK_RUNS = {
     # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
     "ddma.neural_abstraction.map": 2,
     "ddma.neural_abstraction.safety": 8,
+    # Majumdar et al. 2023, a network that stores the abstraction of ddma.jacobian_image:
+    # the entries of ddma.jacobian_image.safety and .reach
+    "ddma.network_compression.safety": 9,
+    "ddma.network_compression.reach": 4,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
