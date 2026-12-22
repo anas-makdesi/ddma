@@ -122,3 +122,31 @@ def test_same_values_from_intervalmdp_jl(kind):
             pytest.fail("IntervalMDP.jl is required but not available")
         pytest.skip("IntervalMDP.jl is not installed")
     check(kind, by_tool)
+
+
+@pytest.mark.tools
+@pytest.mark.parametrize("kind", ["markov", "interval"])
+def test_same_values_from_intervalmdp_jl_without_a_time_limit(kind):
+    """The tool stops when an iteration changes little: its reach value is below, its safety
+    value above the true one, and close to it on models that mix fast."""
+    if not intervalmdp_available():
+        if os.environ.get("DDMA_REQUIRE_TOOLS"):
+            pytest.fail("IntervalMDP.jl is required but not available")
+        pytest.skip("IntervalMDP.jl is not installed")
+    rng = np.random.default_rng(3)
+    close = 0
+    for _ in range(8):
+        model = random_model(kind, rng, blocked=0.0)
+        n = model.n_states
+        target = (rng.random(n) < 0.2) | (np.arange(n) == 0)
+        avoid = ((rng.random(n) < 0.2) | (np.arange(n) == 1)) & ~target
+        out = to_interval_model(model)
+        reach = model.reach_avoid_probability(target, avoid, None)
+        safe = model.safety_probability(~avoid, None)
+        tool = by_tool(out.model, out.mask(target), out.mask(avoid, True), None, True)[:n]
+        assert np.all(tool <= reach.limit + 1e-9)
+        close += np.allclose(tool, reach.lower, atol=1e-4)
+        tool = by_tool(out.model, None, out.mask(avoid, True), None, True)[:n]
+        assert np.all(tool >= safe.lower - 1e-9)
+        close += np.allclose(tool, safe.lower, atol=1e-4)
+    assert close >= 8
