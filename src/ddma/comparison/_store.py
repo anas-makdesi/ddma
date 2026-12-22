@@ -699,6 +699,7 @@ def _state_from_json(d) -> dict[str, Any]:
             relation_left=g.get("relation_left"),
             epsilon=[_num(x) for x in eps] if isinstance(eps, list) else _num(eps),
             delta=g.get("delta", 0.0),
+            probability=g.get("probability", 1.0),
             two_sided=bool(g.get("two_sided", False)),
             unproven=bool(g.get("unproven", False)),
             results=tuple(g.get("results") or ()),

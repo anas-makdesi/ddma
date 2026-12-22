@@ -106,6 +106,7 @@ guides/games
 guides/monitor
 guides/performance
 guides/random-systems
+guides/random-guarantees
 guides/reproduction
 guides/sets
 guides/specifications

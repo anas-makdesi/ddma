@@ -168,9 +168,11 @@ from .guarantees import (
     ModelContainment,
     NoController,
     PairInequality,
+    ProbabilityError,
     ReachSetInclusion,
     RelationHolds,
     SatisfiedForMostStates,
+    SatisfiedWithProbability,
     SpecificationSatisfied,
     ValueBounds,
 )
@@ -225,6 +227,15 @@ from .noise import (
 )
 from .partitions import BoxCells, FinitePointPartition, Partition
 from .polytope import Polytope, as_polytope
+from .probability_errors import (
+    bounded_noise_guarantee,
+    density_slope,
+    largest_coupling,
+    lipschitz_error,
+    markov_abstraction,
+    smallest_delta,
+    with_bounded_noise,
+)
 from .products import ProductSet, product
 from .progress import (
     ProgressFact,
@@ -232,6 +243,15 @@ from .progress import (
     declare_progress,
     progress_assumptions,
     progress_from_increment_bound,
+)
+from .random_abstraction import (
+    CellOrOutside,
+    FiniteStochasticDynamics,
+    FiniteStochasticSystem,
+    ProbabilityBounds,
+    RefinedPolicy,
+    interval_abstraction,
+    probability_bounds,
 )
 from .refinement import (
     AbstractController,
@@ -388,6 +408,22 @@ from .zonotope_reduction import (
 )
 
 __all__ = [
+    "CellOrOutside",
+    "FiniteStochasticDynamics",
+    "FiniteStochasticSystem",
+    "ProbabilityBounds",
+    "ProbabilityError",
+    "RefinedPolicy",
+    "SatisfiedWithProbability",
+    "bounded_noise_guarantee",
+    "density_slope",
+    "interval_abstraction",
+    "largest_coupling",
+    "lipschitz_error",
+    "markov_abstraction",
+    "probability_bounds",
+    "smallest_delta",
+    "with_bounded_noise",
     "AffineNoise",
     "BoxProbability",
     "BoxProbabilityRange",
