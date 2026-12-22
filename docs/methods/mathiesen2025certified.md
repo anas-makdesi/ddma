@@ -91,6 +91,8 @@ Quick preset (network 32 x 32, 3000 iterations; safe-set fraction, larger is bet
 | `lorenz_tac` | 0 | 0.560 |
 | `lotka_volterra_2d` | 0.485 | 0.504 |
 | `lotka_volterra_2d_euler` | 1 | 1 |
+| `dc_motor_lavaei` | 1 | 1 |
+| `jet_engine_lavaei` | 0 | 0.187 |
 | `thermal_two_zone` | 0.995 | 1 |
 
 Mean tightness $\mu$ of the two maps (smaller is better): `scalar_map_tac` 10.8 against 7.8,

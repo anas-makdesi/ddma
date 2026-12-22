@@ -206,7 +206,7 @@ class Zonotope:
         against linear programming on small zonotopes (1 to 4 dimensions, up to 5
         generators). ``exact=True`` decides membership by a linear program instead
         (:meth:`ConstrainedZonotope.contains <ddma.core.ConstrainedZonotope.contains>`), exact
-        up to the solver's tolerance (about 1e-7, towards True)."""
+        up to a tolerance of about 1e-7, towards True."""
         if exact:
             return self.to_constrained().contains(x)
         a = np.asarray(x, float)
