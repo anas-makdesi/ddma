@@ -66,7 +66,10 @@ def _single(net: NeuralNetwork) -> NeuralNetwork:
     """The network with its weights rounded to single precision (what is stored)."""
     f = np.float32
     return NeuralNetwork(
-        [W.astype(f) for W in net.weights], [b.astype(f) for b in net.biases], slope=net.slope
+        [W.astype(f) for W in net.weights],
+        [b.astype(f) for b in net.biases],
+        slope=net.slope,
+        activation=net.activation,
     )
 
 
@@ -473,7 +476,7 @@ def _nearest_head(net, shape, widen):
     W, b = list(net.weights), list(net.biases)
     move = np.repeat([-widen, widen], n)
     W[-1], b[-1] = H @ W[-1], H @ (b[-1] + move) + h  # both layers are affine: fold them into one
-    return NeuralNetwork(W, b, slope=net.slope)
+    return NeuralNetwork(W, b, slope=net.slope, activation=net.activation)
 
 
 def compress_indices(

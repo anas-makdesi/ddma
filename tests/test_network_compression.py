@@ -348,6 +348,21 @@ def test_pairs_without_a_finite_box_are_disabled():
         mismatch_rate(data, store)
 
 
+def test_a_given_tanh_network_stays_tanh(pend):
+    """The stored single-precision copy has the layers of the network that was given."""
+    data = AbstractionBoxes(pend[0])
+    rng = np.random.default_rng(0)
+    net = NeuralNetwork(
+        [rng.normal(size=(8, 3)), 0.1 * rng.normal(size=(4, 8))],
+        [np.zeros(8), np.full(4, 0.2)],
+        activation="tanh",
+    )
+    store = compress_corners(data, network=net)
+    assert store.network.activation == "tanh"
+    x = rng.normal(size=(5, 3))
+    assert np.allclose(store.network(x), net(x), atol=1e-6)
+
+
 def test_nearest_head_on_a_fine_grid():
     """2000 cells on an axis: the lead asked for must not grow with the squared index."""
 
