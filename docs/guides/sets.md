@@ -129,10 +129,12 @@ in the core; the method itself is its own thread.
 Membership: `contains` answers no only with a proof, a direction $y$ with
 $y r > \|y M\|_1$, where $M = [G; A]$ and $r = [x - c; b]$ stack the equations of the set (then
 no $\|\xi\|_\infty \le 1$ solves $M \xi = r$) [elementary]. A linear program proposes $y$; the
-inequality is checked on the data of the set, with a small slack in each equation: $10^{-7}$
-(times the size of its numbers when they are below 1) plus rounding, $10^{-12}$ times its numbers.
-So the answer errs only towards yes. The slack is in the equations: when these nearly depend on
-each other, a point accepted by mistake can be further away. The other
+inequality is checked on the data of the set, with a small slack in each equation: $10^{-7}$,
+plus $10^{-12}$ times its numbers and, for constraints, $10^{-14}$ times the largest number of the
+set (and with the factor $1 + $ `tol` on $\|y M\|_1$, `tol` $= 10^{-9}$ by default). So the answer
+errs only towards yes for the set as stored. Scale sets with numbers near $10^{-7}$ up first: the
+slack covers them. When equations nearly depend on each other, a point accepted by mistake can be
+further away than the slack. The other
 linear-program answers (`is_empty`, `meets_boxes`, `support`, `factor_bounds`) are the solver's own:
 keep the numbers of a set between about $10^{-4}$ and $10^4$ when you rely on them.
 

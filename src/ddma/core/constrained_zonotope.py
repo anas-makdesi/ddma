@@ -39,8 +39,8 @@ __all__ = ["ConstrainedZonotope", "as_constrained_zonotope"]
 
 #: tolerance of membership and inclusion answers (relative, scaled by the data)
 TOL = 1e-9
-#: error allowed in each equation of the membership test: absolute, and relative for
-#: equations with numbers below 1 (the feasibility tolerance of linear-program solvers)
+#: absolute error allowed in each equation of the membership test (the feasibility
+#: tolerance of linear-program solvers)
 EQUATION_TOL = 1e-7
 #: rounding allowed in each equation of the membership test, relative to its numbers
 ROUNDING = 1e-12
@@ -311,21 +311,25 @@ class ConstrainedZonotope:
         :math:`y` (:func:`_separating_row`); the inequality is then evaluated on the data of
         the set, so an inaccurate or failing solver can only cause a wrong True.
 
-        The slack :math:`\\epsilon_i` is the error allowed in equation :math:`i`: 1e-7 (times
-        the size of the equation's numbers when they are below 1), plus rounding, 1e-12 times
-        these numbers and, for constraints, 1e-14 times the largest number of the set. So the
-        test errs only towards True. It bounds the error of the equations, not a distance:
-        when equations nearly depend on each other, or large generators cancel, a point
-        accepted by mistake can lie further from the set than the slack. A set that
-        :meth:`is_empty` calls empty can contain points for the same reason, or because the
-        solver behind :meth:`is_empty` is wrong.
+        The slack :math:`\\epsilon_i` is the error allowed in equation :math:`i`: 1e-7, plus
+        1e-12 times the equation's numbers (with :math:`|x_i| + |c_i|` for the rows of
+        :math:`G`) and, for constraints, 1e-14 times the largest number of the set. So the
+        test errs only towards True, for the set as stored; rounding in earlier operations is
+        covered up to this slack. Three limits of a True answer:
 
-        ``tol`` (at least -1) changes the bound on the factors to :math:`1 + \\mathrm{tol}`;
+        - a set whose numbers are near 1e-7 or smaller accepts nearby points of its own size:
+          scale the set and the points up first;
+        - the slack is in the equations, not a distance: when equations nearly depend on each
+          other, or large generators cancel, an accepted point can lie further away;
+        - a set that :meth:`is_empty` calls empty can contain points for these reasons, or
+          because the solver behind :meth:`is_empty` is wrong.
+
+        ``tol`` (finite, at least -1) changes the bound on the factors to :math:`1 + \\mathrm{tol}`;
         a generator :math:`g_j` then moves the boundary by up to :math:`\\mathrm{tol} |g_j|`.
         With a negative ``tol`` True means inside with that margin, up to the slack, and
         False proves nothing about the set itself."""
-        if not tol >= -1.0:
-            raise ValueError("tol must be at least -1")
+        if not -1.0 <= tol < np.inf:
+            raise ValueError("tol must be finite and at least -1")
         a = np.asarray(x, float)
         if self.dim == 1 and a.ndim == 1 and a.size != 1:
             a = a.reshape(-1, 1)
@@ -342,11 +346,12 @@ class ConstrainedZonotope:
         for i, xi in enumerate(a):
             r = np.concatenate([xi - self.center, self.b])
             numbers = size + np.concatenate([np.abs(xi) + np.abs(self.center), np.abs(self.b)])
-            slack = EQUATION_TOL * np.minimum(1.0, np.maximum(size, np.abs(r)))
-            slack += ROUNDING * numbers
+            # absolute on purpose, also for equations with tiny numbers: translate(),
+            # linear_map() and cuts can leave equations made of rounding only
+            slack = EQUATION_TOL + ROUNDING * numbers
             slack[self.dim :] += 1e-2 * ROUNDING * largest
             # scaled so that each equation's slack is the solver's own tolerance
-            d = np.where(slack > 0, slack / EQUATION_TOL, 1.0)
+            d = slack / EQUATION_TOL
             Ms, rs = M / d[:, None], r / d
             y = _separating_row(Ms, rs, 1.0 + tol)
             if y is not None:
