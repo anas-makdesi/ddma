@@ -17,8 +17,9 @@ labelled cells are printed only in Figs. 6 and 7.
 
 import numpy as np
 
+from ..core.automata import read_hoa
 from ..core.noise import GaussianNoise
-from ..core.sets import Box
+from ..core.sets import Box, FiniteSet
 from ..core.statespace import DiscreteTimeSystem
 from ..core.stochastic import StochasticSystem
 from ._record import Benchmark, Source, Specification
@@ -34,6 +35,74 @@ A_CELLS = {
     "A2": Box([2, 1], [3, 2]),
     "A3": Box([2, 2], [3, 3]),
 }
+#: the labelled cells of Fig. 7 (specification 2)
+GOAL_2_CELLS = {
+    "A": (Box([0, 0], [1, 1]),),
+    "B": (
+        Box([0, 3], [1, 4]),
+        Box([1, 1], [2, 2]),
+        Box([3, 1], [4, 2]),
+        Box([3, 0], [4, 1]),
+    ),
+    "C": (Box([2, 3], [3, 4]),),
+}
+
+#: specification 1, ``G ((!A & X A) -> (X X A & X X X A))``. State 0: nothing to watch; 1: the last
+#: letter was not A; 2, 3: A must hold for two more letters, one more
+GOAL_1 = """HOA: v1
+States: 4
+Start: 0
+AP: 1 "A"
+Acceptance: 0 t
+--BODY--
+State: 0
+[0] 0
+[!0] 1
+State: 1
+[!0] 1
+[0] 2
+State: 2
+[0] 3
+State: 3
+[0] 0
+--END--"""
+
+#: specification 2, ``(F G A -> F B) & (F C -> G !B)``. State 0: neither B nor C so far; 1: B; 2: C
+GOAL_2 = """HOA: v1
+States: 3
+Start: 0
+AP: 3 "A" "B" "C"
+Acceptance: 1 Inf(0)
+--BODY--
+State: 0
+[0&!1&!2] 0
+[!0&!1&!2] 0 {0}
+[1&!2] 1 {0}
+[0&!1&2] 2
+[!0&!1&2] 2 {0}
+State: 1
+[!2] 1 {0}
+State: 2
+[0&!1] 2
+[!0&!1] 2 {0}
+--END--"""
+
+
+def goal(number: int, partition) -> tuple:
+    """Specification 1 or 2 of the source for a partition that refines the 4 x 4 cells of Figs. 6
+    and 7: ``(automaton, masks over the cells, comparison, probability)``. The source gives the
+    formulas; the automata are written by hand for ddma."""
+    if number not in (1, 2):
+        raise ValueError("the source has the specifications 1 and 2")
+    lo, hi = partition.cell_boxes(np.arange(partition.n_cells))
+    x = (lo + hi) / 2
+    boxes = {"A": tuple(A_CELLS.values())} if number == 1 else GOAL_2_CELLS
+    masks = {name: np.any([A.contains(x) for A in v], axis=0) for name, v in boxes.items()}
+    return (
+        read_hoa(GOAL_1 if number == 1 else GOAL_2),
+        masks,
+        *((">=", 0.8), ("<=", 0.9))[number - 1],
+    )
 
 
 def noise_free(x, u, w):
@@ -51,18 +120,24 @@ def noise_free_box(x_lo, x_hi, u_lo, u_hi):
     return noise_free(x_lo, u_lo, None), noise_free(x_hi, u_hi, None)
 
 
+def system(idle_input: bool = False) -> StochasticSystem:
+    """The system of eq. (17). It has no input; with ``idle_input`` it gets one with the single
+    value 0 and no effect, for methods that need an input."""
+    U = FiniteSet([[0.0]]) if idle_input else Box([], [])
+    nominal = DiscreteTimeSystem(noise_free, D, U, state_names=("x1", "x2"), name="bistable switch")
+    noise = GaussianNoise(MEAN, std=np.full(2, np.sqrt(VARIANCE)), support=CUT_OFF)
+    return StochasticSystem.from_nominal(nominal, noise, nominal_box=noise_free_box, clip_to=D)
+
+
 def benchmark() -> Benchmark:
     """The case study of [dutreix2021specification]."""
-    nominal = DiscreteTimeSystem(
-        noise_free, D, Box([], []), state_names=("x1", "x2"), name="bistable switch"
-    )
-    noise = GaussianNoise(MEAN, std=np.full(2, np.sqrt(VARIANCE)), support=CUT_OFF)
+    switch = system()
     return Benchmark(
         id="bistable_switch_dutreix",
         catalogue_id="P2",
         title="Nonlinear monotone switch with cut-off Gaussian noise",
-        system=StochasticSystem.from_nominal(nominal, noise, nominal_box=noise_free_box, clip_to=D),
-        sets={"X": D, "U": nominal.input_space},
+        system=switch,
+        sets={"X": D, "U": switch.input_space},
         spec=Specification(
             PROBABILISTIC,
             A_CELLS,
@@ -95,6 +170,6 @@ def benchmark() -> Benchmark:
             "With the printed noise (mean -0.3) x2 falls by at least 0.15 per step until it "
             "reaches 0: the noise-free part raises it by at most 0.05.",
             "The numbers of states and refinements are those of the source's refinement "
-            "algorithm, which ddma does not implement yet.",
+            "algorithm; ddma's version of it is ddma.methods.goal_refinement.",
         ),
     )

@@ -57,5 +57,7 @@ kazemi2024
 devonport2021symbolic
 coppola2026datadriven
 soudjani2013adaptive
+dutreix2021specification
+zamani2014symbolic
 bound-estimators
 ```

@@ -1893,6 +1893,7 @@ _CHECKS = {
     "sampled_run_alternating_simulation": _check_sampled_run,
     "simulation_function": _check_simulation_function,
     "stochastic_simulation_function": _check_stochastic_simulation_function,
+    "moment_simulation": _lazy(".moments", "_check_moment"),
 }
 _COMPOSE = {
     "alternating_simulation": _compose_alternating,

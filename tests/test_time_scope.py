@@ -19,6 +19,7 @@ from ddma.core import (
     ContinuousTimeSystem,
     DiscreteTime,
     Guarantee,
+    JumpDiffusionSystem,
     Method,
     ReachSetInclusion,
     SampledFrom,
@@ -247,6 +248,12 @@ def test_every_continuous_entry_is_sampled_with_a_link():
             continue
         b = harness.sampled_entry(b0)
         if b is b0:  # no period: not run by the harness
+            continue
+        if isinstance(b0.system, JumpDiffusionSystem) and np.any(getattr(b0.system, "F", 1)):
+            # Euler-Maruyama steps (exact sampling needs a linear drift and noise that does not
+            # depend on the state), so a guarantee is one about the discrete-time model only
+            assert b.system.time.sampled_from.scheme == "approximation", bid
+            assert time_scope(b.system).kind == "steps", bid
             continue
         assert time_scope(b.system).kind == "sampling_instants", bid
 

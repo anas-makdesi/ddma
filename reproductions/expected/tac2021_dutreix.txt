@@ -1,0 +1,104 @@
+Goal 1: first cells (y yes, n no, ? undecided), upper row first
+    y???
+    y???
+    yyy?
+    yyyy
+    0     16 cells   undecided  43.8 %
+    1     23 cells   undecided  43.8 %
+    2     33 cells   undecided  43.8 %
+    3     51 cells   undecided  43.8 %
+    4     94 cells   undecided  43.0 %
+    5    132 cells   undecided  39.3 %
+    6    157 cells   undecided  38.4 %
+    7    273 cells   undecided  36.3 %
+    8    402 cells   undecided  33.4 %
+    9    640 cells   undecided  29.3 %
+   10   1086 cells   undecided  23.7 %
+   11   1875 cells   undecided  17.9 %
+   12   3067 cells   undecided  13.2 %
+   13   4804 cells   undecided  10.0 %
+  finished: True; source: 3531 cells after 12 rounds
+(timing) seconds <t>
+    yyyyyyyyyyyyyyy??nnnnnnn
+    yyyyyyyyyyyyyy???nnnnn??
+    yyyyyyyyyyyyy??nnnnnnn??
+    yyyyyyyyyyyyy??nnnnnn???
+    yyyyyyyyyyyy?nnnnnnn???y
+    yyyyyyyyyyyy?nnnnnn??yyy
+    yyyyyyyyyy??nnnnn??yyyyy
+    yyyyyyyyyy?nnnnn??yyyyyy
+    yyyyyyyyynnnnnn?yyyyyy??
+    yyyyyyyyynnnnnyyyyyyyy??
+    yyyyyyynnnnn??yyyyyy????
+    yyyyyyynnnnnyyyyyyyy????
+    yyyyyyyyyyyyyyyyyy???nnn
+    yyyyyyyyyyyyyyyyyy??nnn?
+    yyyyyyyyyyyyyyyyyynnn???
+    yyyyyyyyyyyyyyyyyynnn???
+    yyyyyyyyyyyyyyyyyyn?nyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+    yyyyyyyyyyyyyyyyyyyyyyyy
+
+Goal 2: first cells (y yes, n no, ? undecided), upper row first
+    n???
+    ????
+    ?n?n
+    y??n
+    0     16 cells   undecided  68.8 %
+    1     27 cells   undecided  68.8 %
+    2     45 cells   undecided  68.8 %
+    3     75 cells   undecided  55.5 %
+    4     79 cells   undecided  36.7 %
+    5    115 cells   undecided  32.8 %
+    6    180 cells   undecided  27.9 %
+    7    289 cells   undecided  21.2 %
+    8    434 cells   undecided  17.3 %
+    9    672 cells   undecided  12.7 %
+   10    975 cells   undecided  10.0 %
+  finished: True; source: 4845 cells after 13 rounds
+(timing) seconds <t>
+    nnnnnnn?yyyyyyyyyyyyyy??
+    nnnnnnn?yyyyyyyyyyyyyy??
+    nnnnnn?yyyyyyyyyyyyyy???
+    nnnnnn?yyyyyyyyyyyyy???n
+    nnnnnnyyyyyyyyyyyyyy?nnn
+    nnnnnnyyyyyyyyyyyynnnn??
+    yyyyyyyyyyyy???nnnnnnn??
+    yyyyyyyyyyy???nnnnnnn???
+    yyyyyyyyyyy?nnnnnnnn????
+    yyyyyyyyyy?nnnnnnnn?????
+    yyyyyyyyy?nnnnnnnn??????
+    yyyyyyyynnnnnnnnnn???nnn
+    yyyyyynnnnnnnnnn??nnnnnn
+    yyyyyynnnnnnnnnn?ynnnnnn
+    yyyyyynnnnnnnn??yynnnnnn
+    yyyyyynnnnnnnnyyyynnnnnn
+    yyyyyynnnnnnyyyyyynnnnnn
+    yyyyyynnnnnnyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+    yyyyyyyyyyyyyyyyyynnnnnn
+
+Goal 1, every undecided cell split (source: 21.4 % after 11 rounds)
+    0     16 cells   undecided  43.8 %
+    1     23 cells   undecided  43.8 %
+    2     37 cells   undecided  43.8 %
+    3     65 cells   undecided  43.8 %
+    4    121 cells   undecided  43.0 %
+    5    231 cells   undecided  37.7 %
+    6    424 cells   undecided  34.1 %
+    7    773 cells   undecided  31.5 %
+    8   1419 cells   undecided  27.9 %
+    9   2561 cells   undecided  26.3 %
+
+Simulated runs from 150 random states per goal, against the bounds
+  goal 1: 0 of 150 outside the bounds by more than 5 standard errors
+  goal 2: 0 of 150 outside the bounds by more than 5 standard errors

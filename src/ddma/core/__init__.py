@@ -212,6 +212,7 @@ from .metrics import (
     metric_from_dict,
 )
 from .modes import HeldInput, Modes, PiecewiseSystem, SwitchedSystem
+from .moments import MomentBall, MomentDistance, moment_tail
 from .multiresolution import AdaptiveBoxPartition, PartitionHierarchy, cell_overlaps, refinement_map
 from .noise import (
     BoxProbability,
@@ -720,6 +721,9 @@ __all__ = [
     "SupportFunction",
     "SpecificationSatisfied",
     "SatisfiedForMostStates",
+    "MomentBall",
+    "MomentDistance",
+    "moment_tail",
     "MostStates",
     "success_probability",
     "most_states_guarantee",

@@ -57,6 +57,7 @@ CHECKS = {
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
     "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
+    "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
@@ -147,6 +148,8 @@ CHECKS = {
     "ijc2018_megawati": (["reproductions/ijc2018_megawati.py"], "quick"),
     "automatica2008_pola": (["reproductions/automatica2008_pola.py"], "full"),
     "sicon2017_haesaert": (["reproductions/sicon2017_haesaert.py"], "quick"),
+    "tac2021_dutreix_quick": (["reproductions/tac2021_dutreix.py", "--quick"], "quick"),
+    "tac2021_dutreix": (["reproductions/tac2021_dutreix.py"], "full"),
     "sicon2009_pola": (["reproductions/sicon2009_pola.py"], "quick"),
     "tac2010_girard": (["reproductions/tac2010_girard.py"], "quick"),
     "automatica2012_girard": (["reproductions/automatica2012_girard.py"], "quick"),
