@@ -13,6 +13,7 @@ from ddma import comparison as cmp
 from ddma import core
 
 PAC = "pac_alternating_simulation"
+RUNS = "sampled_run_alternating_simulation"
 Z = 0.1
 
 
@@ -60,7 +61,7 @@ def test_kind_is_partial_and_transfers_no_answer_for_every_state():
     assert "control_most_states" in core.registered_transfers()
     entry = [e for e in core.relations.builtin_table()["kinds"] if e["key"] == PAC][0]
     assert k.to_dict() == entry
-    assert [q for q, v in core.relation_kinds().items() if v.partial] == [PAC]
+    assert [q for q, v in core.relation_kinds().items() if v.partial] == [PAC, RUNS]
     for t in ("control", "verification", "negative"):
         bad = replace(k, key="tmp", transfers={"abstract": {t}, "concrete": set()})
         with pytest.raises(ValueError, match="partial kind"):

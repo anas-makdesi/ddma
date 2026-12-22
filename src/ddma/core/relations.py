@@ -82,8 +82,8 @@ _TRANSFERS: dict[str, str] = {
     "control": "an abstract controller refines to a concrete one",
     "verification": "properties of all behaviours of the abstraction hold for the concrete system",
     "negative": "no abstract controller means no concrete controller",
-    "control_most_states": "an abstract controller works from most states of a cell, for the "
-    "moves the coverage of the relation covers",
+    "control_most_states": "an abstract controller works from most states of a cell or from most "
+    "first states, for the moves the coverage of the relation covers",
     "control_with_probability": "an abstract controller refines to a concrete one that "
     "succeeds with a bounded probability, never for sure",
 }
@@ -1514,6 +1514,23 @@ def _is_random(system) -> bool:
     return has(system, StochasticDynamics) or has(system, FiniteStochasticDynamics)
 
 
+def _refuse_uncertain(concrete, name: str, source: str) -> None:
+    """The concrete system must be deterministic: no recorded disturbance, measurement noise or
+    random noise, and no record of successor sets only."""
+    from .capability import has
+    from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
+
+    why = f"a {name} is defined for a deterministic system; this"
+    for what in ("disturbance", "measurement_noise", "noise"):
+        if getattr(concrete, what, None) is not None:
+            raise RelationError(f"{why} one has {what} ({source})")
+    set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
+    if set_valued and not has(concrete, PointDynamics):
+        raise RelationError(f"{why} record gives sets of successors ({source})")
+    if _is_random(concrete):
+        raise RelationError(f"{why} one has random successors ({source})")
+
+
 def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
     """Approximate alternating simulation for most states ([devonport2021symbolic], Def. 4,
     "PAC approximate alternating simulation relation" from the abstraction to the system): the
@@ -1532,31 +1549,14 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
 
     Condition (iii), the probability on each cell and its confidence are what the relation's
     guarantee asserts."""
-    from .capability import has
-    from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
-
     _generic_check(concrete, abstract, relation)
     if relation.left != "abstract" or relation.two_sided:
         raise RelationError(
             "a pac_alternating_simulation has the abstraction on the left and is one-sided"
         )
-    for what in ("disturbance", "measurement_noise", "noise"):
-        if getattr(concrete, what, None) is not None:
-            raise RelationError(
-                f"a pac_alternating_simulation is defined for a deterministic system; this one "
-                f"has {what} (Devonport et al. 2021, Sec. II)"
-            )
-    set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
-    if set_valued and not has(concrete, PointDynamics):
-        raise RelationError(
-            "a pac_alternating_simulation is defined for a deterministic system; this record "
-            "gives sets of successors (Devonport et al. 2021, Sec. II)"
-        )
-    if _is_random(concrete):
-        raise RelationError(
-            "a pac_alternating_simulation is defined for a deterministic system; this one has "
-            "random successors (Devonport et al. 2021, Sec. II)"
-        )
+    _refuse_uncertain(concrete, "pac_alternating_simulation", "Devonport et al. 2021, Sec. II")
+    if relation.coverage.start != "cell":
+        raise RelationError("a pac_alternating_simulation has one law per cell (start = 'cell')")
     if not isinstance(relation.output_match, (Equal, Distance)):
         raise RelationError("a pac_alternating_simulation compares outputs by Equal or a Distance")
     if not _single_valued(relation.witness):
@@ -1566,6 +1566,32 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
         )
     _check_inputs_are_concrete(concrete, abstract, relation, "pac_alternating_simulation",
                                "Devonport et al. 2021, Def. 4")  # fmt: skip
+
+
+def _check_sampled_run(concrete, abstract, relation: Relation) -> None:
+    """Alternating simulation until a horizon for most first states ([coppola2026datadriven],
+    Def. 12, "probabilistic alternating simulation relation", from the abstraction to the
+    system): the side conditions that do not depend on the dynamics.
+
+    - The abstraction is on the left, and the relation is one-sided.
+    - The concrete system is deterministic (Sec. 2.2 of the source).
+    - Outputs are :class:`Equal`, and :math:`U_a \\subseteq U_c` (the source has
+      :math:`U_a = U_c`).
+    - A :class:`~ddma.core.MostStates` coverage with one law over all first states.
+
+    No witness is asked: a state is related to the pasts that lead to it, which are not a
+    function of the state (eq. (8) of the source). How many starts are missed is what the
+    relation's guarantee asserts (R-0105)."""
+    name, source = "sampled_run_alternating_simulation", "Coppola et al. 2026, Def. 12"
+    _generic_check(concrete, abstract, relation)
+    if relation.left != "abstract" or relation.two_sided:
+        raise RelationError(f"a {name} has the abstraction on the left and is one-sided")
+    _refuse_uncertain(concrete, name, source)
+    if relation.coverage.start != "all":
+        raise RelationError(f"a {name} has one law over all first states (start = 'all')")
+    if not isinstance(relation.output_match, Equal):
+        raise RelationError(f"a {name} compares outputs by Equal")
+    _check_inputs_are_concrete(concrete, abstract, relation, name, source)
 
 
 def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
@@ -1832,6 +1858,7 @@ _CHECKS = {
     "probabilistic_alternating_simulation": _lazy(".random_abstraction", "_check_probabilistic"),
     "behaviour_inclusion": _check_behaviour_inclusion,
     "pac_alternating_simulation": _check_pac_alternating,
+    "sampled_run_alternating_simulation": _check_sampled_run,
     "simulation_function": _check_simulation_function,
 }
 _COMPOSE = {
