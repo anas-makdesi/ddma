@@ -51,6 +51,8 @@ from math import floor
 
 import numpy as np
 
+from .constrained_zonotope import ROW_ROUNDING, _row_errors
+
 __all__ = [
     "ZONOTOPE_REDUCTION_METHODS",
     "register_zonotope_reduction",
@@ -69,6 +71,10 @@ ZONOTOPE_REDUCTION_METHODS: dict[str, tuple[Callable, str]] = {}
 
 #: relative tolerance below which an entry counts as zero (rows, columns, pivots)
 ZERO_TOL = 1e-12
+#: half-width of a factor's interval below which the factor counts as fixed
+FIXED_TOL = 1e-9
+#: most rounding a constraint may carry, relative to its largest entry, to be solved for a factor
+MAX_ROW_ERROR = 1e-7
 
 
 def register_zonotope_reduction(name: str, fn: Callable, source: str) -> None:
@@ -211,59 +217,75 @@ def zonotope_volume(Z, max_terms: int = 2_000_000) -> float:
 
 
 # ---------------------------------------------------------------- constrained zonotopes
-def _rref(A: np.ndarray, b: np.ndarray):
+def _rref(A: np.ndarray, b: np.ndarray, err: np.ndarray):
     """Row operations on ``[A | b]`` (Gauss-Jordan; pivot = entry largest relative to the
-    infinity norm of its row, as [scott2016constrained], Appendix). Returns ``(A, b,
-    pivots)`` without zero rows, or ``None`` when a row proves the set empty. Row
-    operations keep the solution set of :math:`A \\xi = b` [elementary]. A row whose
-    entries are all at rounding level is dropped (a superset), unless
-    :math:`|b_i| > \\|a_i\\|_1` plus rounding, which no factor in :math:`[-1, 1]^p` can
-    meet (then the set is empty)."""
-    A = A.astype(float).copy()
-    b = b.astype(float).copy()
-    nc, p = A.shape
-    scale = max(1.0, float(np.abs(A).max(initial=0.0)), float(np.abs(b).max(initial=0.0)))
-    tol = 1e-10 * scale
-    rows = list(range(nc))
+    infinity norm of its row, as [scott2016constrained], Appendix), with a bound of the
+    rounding in each row carried along (``err``: the bound for the given rows,
+    :func:`_row_errors`).
+
+    Returns ``(A, b, err, weak)`` without redundant rows, or ``None`` when a row says that the
+    set is empty. Row operations keep the solution set of :math:`A \\xi = b` [elementary].
+    Dividing a row by a pivot also divides its rounding, so when a row nearly depends on the
+    others its reduced form can cut off points of the set (finding F-284). Hence:
+
+    - a row whose remaining entries are all below its rounding is dropped (a superset);
+    - a row whose rounding is above ``MAX_ROW_ERROR`` times its largest remaining entry is
+      not reduced: it is returned as it was given, after the others, with ``weak`` True.
+
+    The rows returned have the solutions of the rows given, up to ``err``."""
+    A0, b0, err0 = A, b, err
+    A, b, err = A.astype(float).copy(), b.astype(float).copy(), err.astype(float).copy()
+    nc = A.shape[0]
     used_cols: list[int] = []
-    pivots: list[tuple[int, int]] = []
-    free = set(rows)
+    pivot_of: dict[int, int] = {}
+    free = set(range(nc))
     while free:
         best, bi, bj = 0.0, -1, -1
         for i in free:
-            rn = np.abs(A[i]).max()
-            if rn <= tol:
+            rn = np.abs(A[i]).max(initial=0.0)
+            if rn == 0.0:
                 continue
             cand = np.abs(A[i]) / rn
             cand[used_cols] = -1.0
             j = int(np.argmax(cand))
-            if np.abs(A[i, j]) > tol and cand[j] > best:
+            if err[i] <= MAX_ROW_ERROR * np.abs(A[i, j]) and cand[j] > best:
                 best, bi, bj = cand[j], i, j
         if bi < 0:
             break
         piv = A[bi, bj]
         A[bi] /= piv
         b[bi] /= piv
+        err[bi] /= abs(piv)
+        A[bi, bj] = 1.0
         for i in range(nc):
             if i != bi and A[i, bj] != 0.0:
                 f = A[i, bj]
                 A[i] -= f * A[bi]
                 b[i] -= f * b[bi]
-        A[np.abs(A) <= tol * 1e-2] = 0.0
-        pivots.append((bi, bj))
+                err[i] += abs(f) * err[bi]
+                A[i, bj] = 0.0
+                # entries that are rounding only; removing them moves the row by less than err
+                A[i, np.abs(A[i]) <= 1e-2 * err[i]] = 0.0
+        pivot_of[bi] = bj
         used_cols.append(bj)
         free.discard(bi)
-    keep = []
+    strong, weak = [], []
     for i in range(nc):
-        if np.abs(A[i]).max(initial=0.0) <= tol:
-            if abs(b[i]) > np.abs(A[i]).sum() + 2 * tol:
-                return None
-        else:
-            keep.append(i)
-    return A[keep], b[keep], pivots
+        if i in pivot_of:
+            strong.append(i)
+        elif np.abs(A[i]).max(initial=0.0) > err[i]:
+            weak.append(i)
+        elif abs(b[i]) > np.abs(A[i]).sum() + err[i]:
+            return None
+    return (
+        np.vstack([A[strong], A0[weak]]),
+        np.concatenate([b[strong], b0[weak]]),
+        np.concatenate([err[strong], err0[weak]]),
+        np.arange(len(strong) + len(weak)) >= len(strong),
+    )
 
 
-def factor_intervals(A, b, sweeps: int = 1):
+def factor_intervals(A, b, sweeps: int = 1, err=None):
     """Interval enclosures of the factors from the constraints, by interval arithmetic
     ([scott2016constrained], Appendix, Algorithm 1, eq. (A.2)).
 
@@ -283,11 +305,12 @@ def factor_intervals(A, b, sweeps: int = 1):
       points of (A.1) (for :math:`\\xi_1 + \\xi_3 = 0.5` the sweep gives
       :math:`R_3 = [-0.5, 1]`, while (A.1) is :math:`[-0.5, 1.5]`; finding F-187).
 
-    Rounding: bounds are widened outward by a relative 1e-12 so that they stay
-    enclosures."""
+    Rounding: bounds are widened outward by a relative 1e-12, and by the error ``err`` of
+    each constraint (one number per row, default 0), so that they stay enclosures."""
     A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
     nc, p = A.shape
+    err = np.zeros(nc) if err is None else np.asarray(err, float)
 
     def row_interval(i, j, Ek):
         ai = A[i]
@@ -297,7 +320,7 @@ def factor_intervals(A, b, sweeps: int = 1):
         base = b[i] / ai[j]
         lo = base + np.where(coef > 0, coef * lo_k, coef * hi_k).sum()
         hi = base + np.where(coef > 0, coef * hi_k, coef * lo_k).sum()
-        pad = 1e-12 * max(1.0, abs(lo), abs(hi))
+        pad = 1e-12 * max(1.0, abs(lo), abs(hi)) + err[i] / abs(ai[j])
         return lo - pad, hi + pad
 
     E = np.tile([-1.0, 1.0], (p, 1))
@@ -326,12 +349,15 @@ def rescale_constrained_zonotope(Z):
     b - A \\xi_m \\rangle` with :math:`\\xi_m, \\xi_r` the midpoints and radii
     ([scott2016constrained], Sec. 4.1, Prop. 4, eq. (24); exact). The constraints are
     brought to reduced row-echelon form first (exact, except that rows at rounding level are
-    dropped, a superset; see ``_rref``). Factors fixed to a point
-    (:math:`\\xi_r = 0`) leave a zero column, which is dropped together with its zero
-    constraint column (exact). When the row reduction or the sweep finds the set empty, a
+    dropped, a superset; constraints that nearly depend on the others are kept as they are
+    and give no interval; see ``_rref``). Factors fixed to a point (:math:`\\xi_r = 0` up to
+    1e-9, or a constraint with this factor only) are replaced by it, when this moves no point
+    by more than 1 % of the slack of a membership test. Other intervals are not
+    made narrower than 1e7 times the rounding in the constraints, so that later steps can
+    still rely on the scaled ones. When the row reduction or the sweep finds the set empty, a
     linear program on ``Z`` decides: rounding can make the sweep's intervals miss each other
     when the constraints leave almost a single point, and then ``Z`` is returned as it is."""
-    from .constrained_zonotope import ConstrainedZonotope
+    from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
 
     if Z.n_constraints == 0:
         return Z
@@ -339,26 +365,37 @@ def rescale_constrained_zonotope(Z):
     def empty_or_unchanged():
         return ConstrainedZonotope.empty(Z.dim) if Z.is_empty() else Z
 
-    red = _rref(Z.A, Z.b)
+    red = _rref(Z.A, Z.b, _row_errors(Z.A, Z.b, Z.center))
     if red is None:
         return empty_or_unchanged()
-    A, b, _ = red
-    fi = factor_intervals(A, b)
+    A, b, err, weak = red
+    fi = factor_intervals(A[~weak], b[~weak], err=err[~weak])
     if fi is None:
         return empty_or_unchanged()
     E, _ = fi
     xm, xr = 0.5 * (E[:, 1] + E[:, 0]), 0.5 * (E[:, 1] - E[:, 0])
+    # a wider interval inside [-1, 1] is an enclosure too; it keeps the scaled constraints
+    # above their rounding
+    alone = np.count_nonzero(A[~weak], axis=1) == 1
+    fixed = xr <= FIXED_TOL
+    fixed[np.nonzero(A[~weak][alone])[1]] = True
+    allowed = EQUATION_TOL + ROUNDING * (np.abs(Z.generators).sum(axis=1) + np.abs(Z.center))
+    fixed &= np.all(np.abs(Z.generators) * xr <= 1e-2 * allowed[:, None], axis=0)
+    xr = np.maximum(xr, min(1.0, err[~weak].max(initial=0.0) / MAX_ROW_ERROR))
+    xr[fixed] = 0.0
+    xm = np.clip(xm, -1.0 + xr, 1.0 - xr)
     G, c = Z.generators * xr, Z.center + Z.generators @ xm
     A2, b2 = A * xr, b - A @ xm
-    keep = xr > 0
-    G, A2 = G[:, keep], A2[:, keep]
+    G, A2 = G[:, ~fixed], A2[:, ~fixed]
     out = _clean(ConstrainedZonotope, c, G, A2, b2, Z.dim)
     return empty_or_unchanged() if out.is_empty() else out
 
 
 def _clean(cls, c, G, A, b, n):
     """Drop zero rows of [A | b] (or return the empty set if one has b != 0) and zero
-    columns of [G; A] (exact) [elementary]."""
+    columns of [G; A] (exact) [elementary]. Rows count as zero relative to the largest entry
+    of ``A`` (dropping one gives a superset), columns when each entry is rounding in its own
+    row."""
     if A.shape[0]:
         scale = max(1.0, float(np.abs(A).max(initial=0.0)))
         zr = np.abs(A).max(axis=1, initial=0.0) <= ZERO_TOL * scale
@@ -368,7 +405,7 @@ def _clean(cls, c, G, A, b, n):
         A, b = A[~zr], b[~zr]
     L = np.vstack([G, A]) if A.shape[0] else G
     if L.shape[1]:
-        nz = np.abs(L).max(axis=0) > ZERO_TOL * max(1.0, float(np.abs(L).max()))
+        nz = np.any(np.abs(L) > ROW_ROUNDING * np.abs(L).sum(axis=1, keepdims=True), axis=0)
         G, A = G[:, nz], A[:, nz]
     return cls(c, G, A if A.shape[0] else None, b if A.shape[0] else None)
 
@@ -406,10 +443,12 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     the multipliers of eq. (29). The result is the set with the bound
     :math:`|\\xi_j| \\le 1` dropped, a superset of ``Z`` (Prop. 5). Factors that appear in
     no constraint are never picked. "Exact" is up to rounding: :math:`r_j \\le 10^{-9}`
-    counts as zero. When the row reduction or the enclosures find the set empty but a linear
+    counts as zero. A constraint that nearly depends on the others is not solved for a factor,
+    because its rounding would move the set (``_rref``): when no exact step is left, it is
+    dropped (a superset). When the row reduction or the enclosures find the set empty but a linear
     program on ``Z`` does not (rounding), the constraints left over are dropped (a
     superset)."""
-    from .constrained_zonotope import ConstrainedZonotope
+    from .constrained_zonotope import EQUATION_TOL, ROUNDING, ConstrainedZonotope
 
     def empty_or_dropped():
         if Z.is_empty():
@@ -421,27 +460,45 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         raise ValueError("max_constraints must be >= 0")
     n = Z.dim
     c, G, A, b = Z.center.copy(), Z.generators.copy(), Z.A.copy(), Z.b.copy()
+    err = _row_errors(A, b, Z.center)
     while A.shape[0] > max_constraints:
-        red = _rref(A, b)
+        red = _rref(A, b, err)
         if red is None:
             return empty_or_dropped()
-        A, b, _ = red
+        A, b, err, weak = red
         if A.shape[0] <= max_constraints:
             break
-        fi = factor_intervals(A, b)
+        As, bs = A[~weak], b[~weak]
+        fi = factor_intervals(As, bs)
         if fi is None:
             return empty_or_dropped()
         _, R = fi
-        involved = np.abs(A).max(axis=0) > ZERO_TOL * max(1.0, float(np.abs(A).max()))
+        largest = np.abs(As).max(axis=0, initial=0.0)
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
-        cand = np.nonzero(involved)[0]
+        cand = np.nonzero(largest > ZERO_TOL * max(1.0, float(largest.max(initial=0.0))))[0]
+        # solving row i for factor j moves the points by g_j err_i / a_ij: keep it within the
+        # rounding that a membership test allows
+        row = np.argmax(np.abs(As), axis=0) if As.shape[0] else np.zeros(As.shape[1], int)
+        allowed = EQUATION_TOL + ROUNDING * (np.abs(G).sum(axis=1) + np.abs(c))
+        cand = np.array(
+            [
+                j
+                for j in cand
+                if np.all(np.abs(G[:, j]) * err[row[j]] <= allowed * np.abs(As[row[j], j]))
+            ],
+            int,
+        )
         exact = cand[rj[cand] <= 1e-9]  # above the 1e-12 outward padding of R
         if exact.size:
             j = int(exact[0])
+        elif weak.any() or not cand.size:
+            keep_r = np.arange(A.shape[0]) != (A.shape[0] - 1 if weak.any() else np.argmax(err))
+            A, b, err = A[keep_r], b[keep_r], err[keep_r]
+            continue
         else:
             H = [_hausdorff_estimate(G, A, int(k), rj[k]) for k in cand]
             j = int(cand[int(np.argmin(H))])
-        i = int(np.argmax(np.abs(A[:, j])))
+        i = int(row[j])
         a_ij = A[i, j]
         gj, Aj = G[:, j].copy(), A[:, j].copy()
         # eq. (27) with Lambda_G = G E_ji / a_ij, Lambda_A = A E_ji / a_ij (eq. (29), row i)
@@ -449,10 +506,11 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         c = c + gj * b[i] / a_ij
         A_new = A - np.outer(Aj, A[i]) / a_ij
         b_new = b - Aj * b[i] / a_ij
+        err = err + np.abs(Aj / a_ij) * err[i]
         keep_c = np.arange(G.shape[1]) != j
         keep_r = np.arange(A.shape[0]) != i
         G = G[:, keep_c]
-        A, b = A_new[keep_r][:, keep_c], b_new[keep_r]
+        A, b, err = A_new[keep_r][:, keep_c], b_new[keep_r], err[keep_r]
     out = _clean(ConstrainedZonotope, c, G, A, b, n)
     if out.is_empty() and not Z.is_empty():
         return ConstrainedZonotope(c, G)  # rounding: drop the constraints (a superset)

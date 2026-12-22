@@ -313,3 +313,51 @@ def test_exact_elimination_is_detected_with_padding():
     R0 = eliminate_constraints(Z, 0)
     D = directions(np.random.default_rng(2), 2, 60)
     np.testing.assert_allclose(R0.support(D), Z.support(D), atol=1e-7)
+
+
+def test_reduction_keeps_points_when_constraints_nearly_depend():
+    """F-284: the second constraint is half the first up to 1e-9; dividing by what is left of
+    it moved the set by 0.003."""
+    A = [[4, 1, 0.0029296875], [2.000000001862645, 0.5, 0.00146484375]]
+    xi = np.array([0.5, 1.0, -1.0])
+    Z = ConstrainedZonotope(np.zeros(3), np.eye(3), A, [2.9970703125, 1.4985351571813226])
+    assert Z.contains(xi)
+    for kw in ({}, dict(max_constraints=1), dict(max_constraints=0), dict(rescale=False)):
+        assert Z.reduce(**kw).contains(xi), kw
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_reduction_keeps_points_random_near_dependence(seed):
+    rng = np.random.default_rng(seed)
+    for _ in range(25):
+        n, p, m = rng.integers(1, 4), rng.integers(4, 9), rng.integers(1, 4)
+        G, A, c = rng.normal(size=(n, p)), rng.normal(size=(m, p)), rng.normal(size=n)
+        near = rng.normal(size=(2, m)) @ A + 10 ** rng.uniform(-12, -3) * rng.normal(size=(2, p))
+        A = np.vstack([A, near])
+        xi = rng.uniform(-1, 1, p)
+        xi[rng.random(p) < 0.5] = 1.0
+        Z, x = ConstrainedZonotope(c, G, A, A @ xi), c + G @ xi
+        for kw in (
+            {},
+            dict(max_constraints=m, rescale=False),
+            dict(max_constraints=0),
+            dict(max_constraints=1, order=1),
+        ):
+            R = Z.reduce(**kw)
+            assert R.contains(x), kw
+            assert R.n_constraints <= kw.get("max_constraints", m + 2)
+
+
+def test_rescaling_removes_fixed_factors():
+    """A constraint with one factor fixes it: the factor and the constraint disappear."""
+    G = np.array([[1.0, 0.5, 0.2], [0.0, 1.0, -0.3]])
+    Z = ConstrainedZonotope([0, 0], G, [[1.0, 0.0, 0.0]], [0.25])
+    S = rescale_constrained_zonotope(Z)
+    assert (S.n_generators, S.n_constraints) == (2, 0)
+    np.testing.assert_allclose(S.center, [0.25, 0.0], atol=1e-12)
+
+
+def test_small_generator_survives_large_constraints():
+    """Columns are dropped by the size of their own rows, not of the largest number."""
+    Z = ConstrainedZonotope([0.0], [[1e-3, 0, 0]], [[0, 1e10, 1e10]], [1e9])
+    assert Z.reduce().contains([1e-3])

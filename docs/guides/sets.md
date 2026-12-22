@@ -137,11 +137,16 @@ slack covers them. When equations nearly depend on each other, a point accepted 
 further away than the slack.
 
 `is_empty` and `meets_boxes` follow the same rule: "empty" and "does not meet the box" need such a
-proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support`, `box_hull` and
+proof, with the bounds of the box in place of $x$ and without `tol`. The values from `support` and
 `factor_bounds` are the solver's own: keep the numbers of a set between about $10^{-4}$ and $10^4$ when
-you rely on them. Operations can also lose points by rounding before a test runs: `intersect_halfspace`
-with a plane that only touches a flat set, and `reduce` when constraints nearly depend on each
-other.
+you rely on them. `box_hull` evaluates its sides on the data, as bounds that hold for every point:
+$g\xi \le y b + \|g - yA\|_1$ for every row vector $y$ [elementary: linear programming
+duality], so solver errors can only make the box larger.
+
+Operations must not lose points by rounding either. `intersect_halfspace` with a plane that only
+touches the set keeps it. `reduce` does not divide by what is left of a constraint that nearly
+depends on the others: it keeps such a constraint as it is or, when `max_constraints` asks for fewer,
+drops it, which gives a larger set.
 
 Half-space intersection: the source asks that the zonotope $\{c + G\xi\}$ meet the
 hyperplane; its proof uses this only for $d_m \ge 0$, so ddma applies the formula whenever

@@ -44,19 +44,27 @@ TOL = 1e-9
 EQUATION_TOL = 1e-7
 #: rounding allowed in each equation of the membership test, relative to its numbers
 ROUNDING = 1e-12
+#: rounding assumed in a row, relative to the numbers it was computed from
+ROW_ROUNDING = 1e-14
 #: most generators a constrained zonotope may have to be turned into an H-polytope
 MAX_POLYTOPE_GENERATORS = 16
 
 
-def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0)):
-    """Minimize ``cost @ x``; returns (status, x, value): 0 optimal, 2 infeasible,
-    3 unbounded (SciPy's codes). Other solver failures raise."""
+def _scipy_linprog():
+    """SciPy's ``linprog``, with a hint when SciPy is missing."""
     try:
         from scipy.optimize import linprog
     except ImportError as err:  # pragma: no cover - scipy is in the dev extras
         raise ImportError(
             "constrained zonotope operations need SciPy (linear programs): pip install ddma[lp]"
         ) from err
+    return linprog
+
+
+def _linprog(cost, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(-1.0, 1.0)):
+    """Minimize ``cost @ x``; returns (status, x, value): 0 optimal, 2 infeasible,
+    3 unbounded (SciPy's codes). Other solver failures raise."""
+    linprog = _scipy_linprog()
     kw = {}
     if A_ub is not None and len(A_ub):
         kw["A_ub"], kw["b_ub"] = A_ub, b_ub
@@ -88,12 +96,7 @@ def _separating_row(M, lo, hi, bound: float):
     errors are feasible. Factors with coefficients above 1 are measured in smaller units, so
     that the solver's tolerance on their bounds stays small in every equation. Callers check
     the inequality they need on their own data."""
-    try:
-        from scipy.optimize import linprog
-    except ImportError as err:  # pragma: no cover - scipy is in the dev extras
-        raise ImportError(
-            "constrained zonotope operations need SciPy (linear programs): pip install ddma[lp]"
-        ) from err
+    linprog = _scipy_linprog()
     m, p = M.shape
     unit = np.maximum(1.0, np.abs(M).max(axis=0, initial=0.0))
     # r = base + s with s between 0 and the other bound; no s where r is fixed
@@ -115,6 +118,34 @@ def _separating_row(M, lo, hi, bound: float):
         if res.status == 0:
             return np.asarray(res.eqlin.marginals, float)
     return None
+
+
+def _linear_bound(g, A, b, err) -> float:
+    """An upper bound of :math:`\\max \\{g \\xi : \\|\\xi\\|_\\infty \\le 1, A \\xi = b\\}`,
+    equal to it up to the solver's accuracy: :math:`y b + \\|g - y A\\|_1 + \\sum_i |y_i|
+    e_i`, which bounds :math:`g \\xi = y A \\xi + (g - y A) \\xi` for every row vector
+    :math:`y` and every :math:`\\xi` that meets constraint :math:`i` up to :math:`e_i`
+    (``err``, its rounding) [elementary: linear programming duality]. The solver
+    only proposes :math:`y`; the bound is evaluated here, on the data, so an inaccurate
+    solver can make it larger but never too small. When the solver gives no :math:`y`, it is
+    :math:`\\|g\\|_1`, the bound without constraints."""
+    best = float(np.abs(g).sum())
+    if A.shape[0] == 0 or best == 0.0:
+        return best
+    linprog = _scipy_linprog()
+    for tol in (1e-10, 1e-7):
+        res = linprog(
+            -g,
+            A_eq=A,
+            b_eq=b,
+            bounds=(-1.0, 1.0),
+            method="highs",
+            options={"primal_feasibility_tolerance": tol, "dual_feasibility_tolerance": tol},
+        )
+        if res.status == 0:
+            y = -np.asarray(res.eqlin.marginals, float)
+            return min(best, float(y @ b + np.abs(g - y @ A).sum() + np.abs(y) @ err))
+    return best
 
 
 def _excluded(M, lo, hi, slack, bound: float = 1.0) -> bool:
@@ -153,6 +184,14 @@ def _constraint_slack(A, b, largest: float) -> np.ndarray:
     # absolute on purpose, also for equations with tiny numbers: translate(), linear_map()
     # and cuts can leave equations made of rounding only
     return EQUATION_TOL + ROUNDING * (np.abs(A).sum(axis=1) + np.abs(b)) + 1e-2 * ROUNDING * largest
+
+
+def _row_errors(A, b, center) -> np.ndarray:
+    """Rounding assumed in each constraint: 1e-14 times its numbers and 1e-15 times the
+    largest entry of the centre (an intersection writes the difference of two centres in
+    ``b``, which holds their rounding)."""
+    size = np.abs(A).sum(axis=1) + np.abs(b)
+    return ROW_ROUNDING * (size + 0.1 * np.abs(center).max(initial=0.0))
 
 
 def constraints_infeasible(A, b, largest: float = 0.0) -> bool:
@@ -449,14 +488,20 @@ class ConstrainedZonotope:
         return out
 
     def box_hull(self) -> Box:
-        """The smallest box containing the set (2n linear programs, [scott2016constrained],
-        Sec. 5). Raises ``ValueError`` for the empty set."""
+        """The smallest box containing the set, up to the solver's accuracy (2n linear
+        programs, [scott2016constrained], Sec. 5). Each side is a bound that holds for every
+        point of the set as stored, evaluated on the data (:func:`_linear_bound`), so an
+        inaccurate or failing solver can only make the box larger. Raises ``ValueError`` for
+        the empty set."""
         if self.is_empty():
             raise ValueError("the empty set has no box hull")
-        E = np.eye(self.dim)
-        hi = self.support(E)
-        lo = -self.support(-E)
-        return Box(lo, hi)
+        G = self.generators
+        err = _row_errors(self.A, self.b, self.center)
+        hi = np.array([_linear_bound(g, self.A, self.b, err) for g in G])
+        lo = np.array([-_linear_bound(-g, self.A, self.b, err) for g in G])
+        lo, hi = self.center + lo, self.center + hi
+        # the two bounds of a set that is almost a point can cross by rounding
+        return Box(np.minimum(lo, hi), np.maximum(lo, hi))
 
     def meets_boxes(self, lo, hi) -> np.ndarray:
         """One boolean per row of the closed boxes ``[lo, hi]`` (k, n): whether some
@@ -612,18 +657,28 @@ class ConstrainedZonotope:
         meets the hyperplane; its proof uses this only to have :math:`d_m \\ge 0`, so ddma
         applies the formula whenever :math:`d_m \\ge 0` [elementary: the proof unchanged] and
         returns the empty set when :math:`d_m < 0` (then even the unconstrained zonotope lies
-        in :math:`h^\\top x > f`); a negative :math:`d_m` within a relative 1e-12 of 0 is
-        rounding of a plane through a vertex and is read as 0."""
+        in :math:`h^\\top x > f`).
+
+        Rounding: when the largest :math:`|h_i|` is above 16 or below 1/16, ``h`` and ``f``
+        are first divided by a power of two that brings it between 1 and 2, the same
+        half-space without any rounding, so that :math:`h^\\top c` is rounded at the size of the
+        set's own numbers. A negative
+        :math:`d_m` within the slack of :meth:`is_empty` for the new constraint can be the
+        rounding of a plane that only touches the set and is read as 0, which keeps the
+        points on the plane."""
         h = np.asarray(h, float).reshape(-1)
         if h.size != self.dim:
             raise ValueError(f"h must have {self.dim} entries")
         f = float(f)
+        size = np.abs(h).max(initial=0.0)
+        if size > 16.0 or 0.0 < size < 1.0 / 16.0:
+            exponent = 1 - int(np.frexp(size)[1])
+            h, f = np.ldexp(h, exponent), float(np.ldexp(f, exponent))
         hG = h @ self.generators
         hc, spread = h @ self.center, np.abs(hG).sum()
         dm = f - hc + spread
-        # a plane through a vertex gives dm = 0 up to rounding: only a clearly negative dm
-        # means empty (keeping a point too many is the safe side); a tiny negative is 0
-        if dm < -1e-12 * max(1.0, abs(f), abs(hc), spread):
+        slack = _constraint_slack(hG[None, :], np.array([f - hc]), self._largest())
+        if dm < -slack[0]:
             return ConstrainedZonotope.empty(self.dim)
         dm = max(dm, 0.0)
         A = np.vstack(
@@ -632,7 +687,7 @@ class ConstrainedZonotope:
                 np.concatenate([hG, [0.5 * dm]])[None, :],
             ]
         )
-        b = np.concatenate([self.b, [f - h @ self.center - 0.5 * dm]])
+        b = np.concatenate([self.b, [f - hc - 0.5 * dm]])
         G = np.hstack([self.generators, np.zeros((self.dim, 1))])
         return ConstrainedZonotope(self.center, G, A, b)
 
