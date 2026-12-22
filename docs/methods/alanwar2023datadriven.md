@@ -3,31 +3,37 @@
 **Source:** `alanwar2023datadriven` (Alanwar, Koch, Allgöwer and Johansson, "Data-driven
 reachability analysis from noisy data", IEEE TAC 68(5), 2023, pp. 3054-3069), read in full
 on 2026-12-22: Secs. II-IV-B, Defs. 1-5, Lemma 1, Thms. 1-3, Props. 1-2, Algs. 1-3,
-Remarks 3-5, Appendix A-B, Sec. VI-A (eq. (56), Fig. 2(a)). The authors' MATLAB code
+Remarks 3-5, Appendix A-B, Sec. VI-A (eq. (56), Fig. 2(a)), and Sec. IV-C (Props. 3-4, Alg. 4,
+Remark 6, Fig. 3(a)). The authors' MATLAB code
 (github.com/aalanwar/Data-Driven-Reachability-Analysis, folder `examples-cmz`) was read for
-the settings the paper does not print. Theory register: [R-0088](../theory/R-0088.md).
+the settings the paper does not print. Theory register: [R-0088](../theory/R-0088.md),
+[R-0093](../theory/R-0093.md) (noisy measurements).
 **Code:** {mod}`ddma.methods.matrix_zonotope_reachability`
 ({func}`~ddma.methods.matrix_zonotope_reachability.consistent_models`,
 {func}`~ddma.methods.matrix_zonotope_reachability.consistent_models_constrained`,
 {func}`~ddma.methods.matrix_zonotope_reachability.with_side_information`,
 {func}`~ddma.methods.matrix_zonotope_reachability.reachable_sets`,
-{class}`~ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle`); comparison
+{class}`~ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle`,
+{class}`~ddma.methods.matrix_zonotope_reachability.ConstrainedMatrixZonotopeOracle`) and, for
+noisy measurements, {mod}`ddma.methods.matrix_zonotope_measurement_noise`; comparison
 recipes {mod}`ddma.methods.matrix_zonotope_reachability_recipe`; core sets from
 {class}`ddma.core.MatrixZonotope`, {class}`ddma.core.ConstrainedMatrixZonotope` and
 {class}`ddma.core.ConstrainedZonotope` (see the [sets guide](../guides/sets.md)); reproductions
 `reproductions/tac2023_alanwar.py` and `reproductions/tac2023_alanwar_authors.py` (the
-authors' own data); tests `tests/test_matrix_zonotope_reachability.py`.
+authors' own data), `reproductions/tac2023_alanwar_measurement_noise.py` (Fig. 3(a)); tests
+`tests/test_matrix_zonotope_reachability.py`, `tests/test_matrix_zonotope_measurement_noise.py`.
 
 Catalogue entry #12 of the abstraction-methods plan, wave 5, roadmap M3.3. This page covers
-the linear part of the paper (Secs. II-IV-B, Algs. 1-3). Measurement noise (Sec. IV-C,
-Alg. 4), polynomial systems (Sec. V-A, Alg. 5) and Lipschitz nonlinear systems (Sec. V-B,
+the linear part of the paper (Secs. II-IV, Algs. 1-4). Polynomial systems (Sec. V-A, Alg. 5) and Lipschitz nonlinear systems (Sec. V-B,
 Alg. 6) are not built yet (see Reproduction).
 
 ## Status
 
 - MATLAB: planned (full parity, later stage); the authors' own code uses CORA's
   `matZonotope` and `conZonotope`, which a MATLAB port can call directly.
-- Comparison: registered (`ddma.matrix_zonotope.lti`, `ddma.matrix_zonotope.lti.safety`).
+- Comparison: registered (`ddma.matrix_zonotope.lti`, `ddma.matrix_zonotope.lti.safety`,
+  `ddma.matrix_zonotope.lti.constrained.safety`); Props. 3-4 and Alg. 4 are not, because the
+  benchmark entries give exact states as data.
 
 ## Problem
 
@@ -59,13 +65,32 @@ information that no model meets and almost rank-deficient data; side
 information entries with $\bar R_{ij} = 0$ get no factor; the reduction (Girard's by
 default, any registered method) is optional.
 
+## Noisy measurements (Sec. IV-C)
+
+The data are $y(k) = x(k) + v(k)$ with $v(k) \in \mathcal{Z}_v$, so $Y_+ = [A_{tr}\ B_{tr}] [Y_-; U_-]
++ W_- + O$ with $O = V_+ - A_{tr} V_-$.
+
+- **Props. 3 and 4 (with a guarantee).** Given a set $\mathcal{M}_o$ that contains $O$
+  (Assumption 1), the model sets of Algs. 1 and 2 with the noise $\mathcal{M}_w +
+  \mathcal{M}_o$ contain the true model, and the reachable sets of the state follow as before.
+  The paper gives no way to find $\mathcal{M}_o$ without knowing $A_{tr}$, and its example uses
+  $A_{tr}$ itself;
+  {func}`~ddma.methods.matrix_zonotope_measurement_noise.measurement_error_zonotope` also takes an
+  interval or a matrix zonotope that contains it (elementary, R-0093 item 3).
+- **Alg. 4 (without a guarantee).** A least-squares model $\tilde M$ plus a set
+  $\mathcal{Z}_{AV}$ read from its residuals. It needs no knowledge of $A_{tr}$ and gives much
+  smaller sets. They are guaranteed to contain the exact ones if the data show the largest
+  mismatch (Remark 6; R-0093 item 4), which neither the paper nor ddma checks. The guarantee object carries this as an assumption that is
+  not certified.
+
 ## Guarantee
 
 {func}`~ddma.methods.matrix_zonotope_reachability.reachable_sets` returns a
 {class}`~ddma.methods.matrix_zonotope_reachability.DataDrivenReach` whose guarantee is a
 `ReachSetInclusion`: every $\mathcal{R}_k$ contains the exact reachable set, under the
 assumptions that the system is linear (not checked by ddma), that the noise of the data and
-of the run lies in $\mathcal{Z}_w$, and, for Alg. 3, that the side information is true.
+of the run lies in $\mathcal{Z}_w$, for Alg. 3 that the side information is true, and for Props. 3
+and 4 that $O \in \mathcal{M}_o$ (Assumption 1).
 
 ## Comparison harness
 
@@ -79,6 +104,10 @@ of the run lies in $\mathcal{Z}_w$, and, for Alg. 3, that the side information i
 - `ddma.matrix_zonotope.lti.safety` (task invariant_set, data track): $\mathcal{M}_\Sigma$
   from the entry's transitions gives one-step box images (R-0088 step 8), an abstraction on
   the grid and a safety controller.
+- `ddma.matrix_zonotope.lti.constrained.safety` (same task): the constrained set
+  $\mathcal{N}_\Sigma$ of Alg. 2 from 300 transitions by default. The one-step box (R-0093 item 5)
+  is ddma's: it contains the one-step image under every model, and at the points where its linear
+  programs are solved it is not larger than the interval hull of the source's Prop. 2 set.
 
 Results: `building_bds01` proved safe with looseness 1.0 (the data are noise-free, so
 $\mathcal{M}_\Sigma$ is the true model up to rounding); `thermal_two_zone` safe-set
@@ -87,6 +116,15 @@ fraction 0.969 with no violations (1.0 with the model known,
 known): the noise bound on the current is 0.09 on a range of 0.6, which leaves the entries of
 the current row of $\mathcal{M}_\Sigma$ uncertain by about 0.4 against true values of 0.06 to
 0.22. The set is still correct (it contains the true model), only too large to certify a cell.
+With Alg. 2's set the same two entries reach the result of the known model:
+
+| entry | Alg. 1 (100 transitions) | Alg. 1 (300) | Alg. 2 (100) | Alg. 2 (300) | model known |
+|---|---|---|---|---|---|
+| `dc_motor_pola` | 0 | 0 | 0 | 0.982 | 0.982 |
+| `thermal_two_zone` | 0.969 | 0.975 | 1.0 | 1.0 | 1.0 |
+
+(safe-set fraction, 20 cells per axis; no violations in simulation). Alg. 1 stays at 0 on
+`dc_motor_pola` with 1000 transitions too.
 
 ## Reproduction (`reproductions/tac2023_alanwar.py`)
 
@@ -109,9 +147,22 @@ printed continuous-time matrices matches eq. (56) to its printed digits), 3 traj
   this range (readings; the authors' saved set has widths 0.81 and 1.36). The quick tier runs Algs. 2-3 for two steps; `--full` runs all six (about two
   minutes).
 
+**Fig. 3(a), noisy measurements** (`reproductions/tac2023_alanwar_measurement_noise.py`):
+$\mathcal{Z}_v = \langle 0, 0.002 \cdot \mathbf{1} \rangle$, $\mathcal{M}_o = \mathcal{M}_v - A_{tr}
+\mathcal{M}_v$, 10 trajectories of 2 steps, order 390 (the last two from the authors' code).
+
+- With the authors' saved data (a download, as above): the model-based and Prop. 3 sets equal
+  theirs to $10^{-12}$ at all six steps. The Alg. 4 sets do so once the first step leaves out
+  $\mathcal{Z}_v$, as their code does (0.002 apart otherwise). The Prop. 4 sets equal theirs only when the
+  sign of their code is repeated (Known issues).
+- The true model lies in both model sets, and the exact sets lie in the sets of Props. 3 and 4
+  at every step (74 directions).
+- Alg. 4 covers the exact sets on the authors' data, as the paper says. Over 200 other draws of
+  the same experiment it fails to in 35, by at most 0.12 (finding F-239): the condition of Remark 6
+  is not only a formality.
+
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): Fig. 2(b) (N4SID comparison), Fig.
-2(c) (reachset conformance), Table II (run times), measurement noise (Sec. IV-C, Fig. 3(a)),
-polynomial systems (Sec. V-A, Fig. 3(b), Table III), Lipschitz systems (Sec. V-B, Fig. 3(c)),
+2(c) (reachset conformance), Table II (run times), polynomial systems (Sec. V-A, Fig. 3(b), Table III), Lipschitz systems (Sec. V-B, Fig. 3(c)),
 and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 
 ## Known issues in the source
@@ -136,7 +187,19 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   small there: those sets still contain the model-based ones, and the corrected hulls
   differ by at most 0.04 (Alg. 2) and 0.06 (Alg. 3) over the six steps. Repeating the slip
   in ddma gives the authors' sets back (0.0008 and 0.0017).
-- The paper's text says 3 trajectories of 10 steps; the data behind the figure are 10
+- **The same slip in the measurement-noise code** (finding F-238; not in the paper).
+  `examples-cmz/b_linearDT_measnoise.m` builds the constraints of eq. (41) with the negated
+  generators but keeps the right-hand side $+Y_+ K$, so the constraints fix $-\beta$ instead of
+  $\beta$. On the authors' saved data the resulting set misses the true $[A_{tr}\ B_{tr}]$ (it would need
+  factors up to 1.24, where 1 is allowed; the correct set needs 0.88), so the
+  sets $\bar{\mathcal{R}}^m_k$ of Fig. 3(a) do not carry the guarantee of Prop. 4. The error is
+  small: the correct interval hulls differ from theirs by at most 0.03 over the six steps, and
+  theirs still contain the exact sets in the directions tested.
+- **Alg. 4, line 7** adds $\mathcal{Z}_v$ to the set in every step; the authors' code leaves it
+  out in the first one. ddma follows the paper.
+- **Fig. 3(a)**: the text says "the same problem setup" as Fig. 2(a) (3 trajectories of 10 steps);
+  the data behind the figure are 10 trajectories of 2 steps.
+- **Fig. 2(a)**: the paper's text says 3 trajectories of 10 steps; the data behind the figure are 10
   trajectories of 3 steps (the text has the two numbers swapped). The published version of
   the code uses 0.005 in the side information and 3 steps; the figure uses the printed 0.001
   and 6 steps.
@@ -145,5 +208,6 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 
 - Constraint compression, the emptiness check and zero side-information entries (above).
 - Alg. 1's set $\mathcal{M}_\Sigma$ does not shrink with more data (the sum of the absolute
-  rows of $H^\dagger$ stays about constant), so more data would not help on `dc_motor_pola`.
-  Alg. 2, whose set does shrink, is not in the harness yet.
+  rows of $H^\dagger$ stays about constant), so more data do not help on `dc_motor_pola`.
+  Alg. 2's set does shrink (Comparison harness).
+- The harness entry of Alg. 2 uses ddma's one-step box instead of the hull of Prop. 2 (above).

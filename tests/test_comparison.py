@@ -277,6 +277,7 @@ OK_RUNS = {
     # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 2,
+    "ddma.matrix_zonotope.lti.constrained.safety": 2,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
