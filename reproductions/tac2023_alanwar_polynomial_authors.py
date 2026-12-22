@@ -105,9 +105,8 @@ def main():
     Th = true_coefficients()
     elo, ehi = exact_hulls()
     for k, i in enumerate(AUTHORS_MODEL, 1):
-        print(
-            f"step {k}: exact hull {text(elo[k], ehi[k])}, their model-based {text(*hull(i, False))}"
-        )
+        theirs = text(*hull(i, False))
+        print(f"step {k}: exact hull {text(elo[k], ehi[k])}, their model-based {theirs}")
     print("interval hulls, ddma / the authors' saved sets")
     for name, (S, where) in models.items():
         plain = S.n_constraints == 0
