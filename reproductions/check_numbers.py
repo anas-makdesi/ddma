@@ -55,6 +55,7 @@ CHECKS = {
     "lcss2023_lavaei": (["reproductions/lcss2023_lavaei.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
+    "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],
@@ -63,8 +64,11 @@ CHECKS = {
     "tac2006_tabuada": (["reproductions/tac2006_tabuada.py"], "quick"),
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
+    "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),
+    "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
+    "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
     "tac2023_alanwar_measurement_noise": (
         ["reproductions/tac2023_alanwar_measurement_noise.py"],
         "quick",

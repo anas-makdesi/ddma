@@ -146,6 +146,13 @@ KNOWN_EMPTY = {
         for how in ("grid", "iid")
         for entry in ("acc2d_l4dc", "dcdc_boost", "lotka_volterra_2d", "lotka_volterra_2d_euler")
     ),
+    # Mathiesen et al. 2025: the proven error of the quick network (32 x 32, 3000 iterations)
+    # is added to the disturbance; 0.33 m on the distance (acc2d_l4dc) and 0.6 to 0.9 on the
+    # Lorenz states are too much on the quick grids
+    ("ddma.neural_abstraction.safety", "acc2d_l4dc"),
+    ("ddma.neural_abstraction.safety", "lorenz_tac"),
+    # error 0.016 against a motion of less than half a cell (0.187 without the network)
+    ("ddma.neural_abstraction.safety", "jet_engine_lavaei"),
 }
 
 #: ok runs per built-in method in the quick preset (M1 review, H9): a change that drops
@@ -304,6 +311,10 @@ OK_RUNS = {
     # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
     "ddma.matrix_zonotope.polynomial.safety": 4,
     "ddma.matrix_zonotope.polynomial.mean_value.safety": 4,
+    # Mathiesen et al. 2025, a certified network in place of the known map: the two maps;
+    # the entries of ddma.jacobian_image.safety with an input box (not dcdc_boost)
+    "ddma.neural_abstraction.map": 2,
+    "ddma.neural_abstraction.safety": 8,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,
