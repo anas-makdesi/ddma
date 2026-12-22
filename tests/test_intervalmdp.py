@@ -73,14 +73,16 @@ def reference(
     return V
 
 
-def random_model(rng, n=12, max_actions=3, density=0.4):
-    """A random interval MDP with 1 to ``max_actions`` actions per state."""
+def random_model(rng, n=12, max_actions=3, density=0.4, floor=0.0):
+    """A random interval MDP with 1 to ``max_actions`` actions per state. ``floor``: the lower
+    bounds keep this share of a centre distribution (0: many are 0, and a state may be left so
+    rarely that an infinite horizon needs millions of iterations)."""
     enabled = np.arange(max_actions) < rng.integers(1, max_actions + 1, n)[:, None]
     p = rng.random((n, max_actions, n)) * (rng.random((n, max_actions, n)) < density)
     p[np.arange(n), :, rng.integers(0, n, n)] += 0.1  # no empty row
     p /= p.sum(axis=2, keepdims=True)
     r = 0.3 * rng.random(p.shape) * (p > 0)
-    return IntervalMDPModel.from_dense(np.maximum(p - r, 0), np.minimum(p + r, 1), enabled)
+    return IntervalMDPModel.from_dense(np.maximum(p - r, floor * p), np.minimum(p + r, 1), enabled)
 
 
 def example():
@@ -361,9 +363,12 @@ def test_real_tool_documented_example():
 def test_real_tool_against_reference(problem):
     need_tool()
     rng = np.random.default_rng(7)
-    for _ in range(5):
-        m = random_model(rng, n=25, density=0.2)
-        for horizon in (1, 12, None):
+    for horizon in (1, 12, None):
+        for _ in range(5):
+            if horizon is None:
+                m = random_model(rng, n=25, density=0.6, floor=0.5)
+            else:
+                m = random_model(rng, n=25, density=0.2)
             for satisfaction in ("pessimistic", "optimistic"):
                 for objective in ("maximize", "minimize"):
                     with warnings.catch_warnings():
@@ -434,7 +439,8 @@ def test_real_tool_reports_errors_and_goes_on():
 @pytest.mark.tools
 def test_real_tool_reads_the_bmdp_tool_file(tmp_path):
     need_tool()
-    m = random_model(np.random.default_rng(2), max_actions=1)
+    # positive lower bounds: the tool's reader fails on a lower bound of 0
+    m = random_model(np.random.default_rng(2), max_actions=1, floor=0.5)
     write_bmdp_tool(tmp_path / "m.txt", m, terminal=[0])
     code = (
         "using IntervalMDP, IntervalMDP.Data; mdp, goal = read_bmdp_tool_file(ARGS[1]); "
@@ -446,7 +452,7 @@ def test_real_tool_reads_the_bmdp_tool_file(tmp_path):
         [exe, "--startup-file=no", *adapter._project_args(), "-e", code, str(tmp_path / "m.txt")],
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
-    got = np.array(out.split(), float)
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    got = np.array(out.stdout.split(), float)
     np.testing.assert_allclose(got, reference(m, [0], horizon=9), atol=1e-12)
