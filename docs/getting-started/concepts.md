@@ -312,9 +312,10 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\mathcal{W}(\cdot \mid x_c, x_a, u_a)$ | joint law of the two next states behind a stochastic relation ({class}`~ddma.core.CoupledWitness`) | Haesaert et al. 2017, Def. 9 ($\mathbb{W}_T$) |
 | $x^+ = A x + B u + G w$, $w \sim N(0, I)$ | linear system with Gaussian noise that two systems share ({class}`~ddma.methods.linear_gaussian_reduction.LinearGaussianSystem`); here $w$ is random | Haesaert et al. 2017, Sec. 5.3 ($B_w$ for $G$) |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
-| $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. III; {class}`~ddma.core.JumpDiffusionSystem` |
+| $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. II-A; {class}`~ddma.core.JumpDiffusionSystem` |
 | $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
 | $\mathcal L V \le -\kappa V + c$ | drift condition; the number $\kappa \ge 0$ is a decay rate, not the kernel $\kappa(\cdot \mid x, u)$ | Zamani et al. 2014, Def. 3.2 ($c = \rho(\lVert u - u' \rVert)$); {class}`~ddma.core.DriftCondition` |
+| $\phi(x_c, x_a)$ | stochastic (bi)simulation function: at least the squared gap of the outputs, and it does not grow on average when both systems run on the same noise. Gives $\Pr[\sup_t \lVert y_c - y_a \rVert \ge \varepsilon] \le \phi_0 / \varepsilon^2$ (relation kind `stochastic_simulation_function`, with $\delta = \phi_0 / \varepsilon^2$ for the whole run, not per step) | Julius and Pappas 2009, Defs. 2, 5, Thm. 3 |
 | $\mu$ | a probability distribution | |
 
 Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and $1 - \beta$
@@ -838,7 +839,8 @@ goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
 system of Sec. V; relation kind `moment_simulation`). The states of $T_c$ are random variables, those of $T_a$
 are points. $T_a \preceq^{\varepsilon}_{E^q} T_c$ if there is a relation $R$ of random variables and points such that
 
-1. every initial $x_a$ has an initial $x_c$ with $(x_c, x_a) \in R$;
+1. every initial $x_a$ has an initial $x_c$ with $(x_c, x_a) \in R$ (for the relation in both directions also
+   the other way round);
 2. $(E \|H_c(x_c) - H_a(x_a)\|^q)^{1/q} \le \varepsilon$ on $R$;
 3. for $(x_c, x_a) \in R$ and every move $x_a \to x_a'$ under $u_a$ the random successor of $x_c$ under one input
    $\mathcal{K}(u_a)$, the same whatever the noise did, is related to $x_a'$.

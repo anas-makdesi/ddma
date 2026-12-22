@@ -120,7 +120,8 @@ def motor():
     root = bisimulation_function(s.A, s.F, [(5, 5), (5, -5)])
     print(f"Prop. 5.7 without input, level 1      {1 - root - 0.08:8.3f}   printed 0.79")
     print(
-        f"Prop. 5.9 with the printed alpha      {np.exp(-0.6917 / (2 * w[0] ** 0.5)):8.3f}"
+        f"Prop. 5.9 with the printed alpha      "
+        f"{np.exp(-0.6917 / (2 * w[0] ** 0.5 * (1 - 0.08))):8.3f}"
         "   printed 0.70 (not valid, see below)"
     )
 
@@ -185,15 +186,25 @@ def pendulum():
         )
     )
     print(f"sqrt(h) of Lemma 3.10                 {np.sqrt(h):8.4f}   (not the value used)")
+    # Lemma 3.8, (IX.7), with the printed beta(r, s) = 3 exp(-kappa s) r and gamma(r) = 3.49 r
+    # and the bound 2 P on the second derivative; the input enters as |u| or as |u|^2
+    fade = np.exp(-kappa * tau)
+    both = [
+        np.sqrt(2 * root_P * 0.03**2 * fade * (3 * (1 - fade) / kappa + 3.49 * r * tau) / 1.2)
+        for r in (1.5, 1.5**2)
+    ]
+    print(f"sqrt(h) of Lemma 3.8, input |u|, |u|^2 {both[0]:7.4f}, {both[1]:.4f}   (nor these)")
     print(f"spacing for precision 0.085, (V.8)    {0.085 * shrink - root_h:8.4f}   printed 0.0033")
-    print(
-        f"Prop. 5.9, 15 s, level 0.5            {np.exp(-0.0032 * 15 / (2 * 1.2 * 0.5**2)):8.3f}"
-        "   printed 0.92"
-    )
-    print(
-        f"Prop. 5.9, 27 s, level 0.31           "
-        f"{np.exp(-0.0032 * 27 / (2 * 1.2 * 0.31**2)):8.3f}   printed 0.70"
-    )
+    # the level counts from the precision 0.005 without noise; the right alpha is 2 * 0.0009 * 3.6
+    for T, level, said in ((15, 0.5, 0.92), (27, 0.31, 0.70)):
+        old, new = (
+            np.exp(-alpha * T / (2 * 1.2 * (level - 0.005) ** 2))
+            for alpha in (0.0032, 2 * 0.03**2 * 3.6)
+        )
+        print(
+            f"Prop. 5.9, {T} s, level {level:<4}           {old:8.3f}   printed {said:.2f} "
+            f"(with the right alpha {new:.3f})"
+        )
 
     title("Pendulum: ddma's bounds")
     region = Box([-ANGLE, -np.inf], [ANGLE, np.inf])

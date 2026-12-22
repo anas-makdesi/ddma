@@ -35,8 +35,12 @@ from ddma.methods.moment_symbolic import build_moment_model, moment_certificate
 motor = benchmarks.get("dc_motor_zamani")
 certificate = moment_certificate(motor.system, M=motor.setup["M"])  # or leave M out
 model = build_moment_model(
-    motor.system, certificate, motor.setup["inputs"][:, None], motor.setup["domain"],
-    tau=0.01, spacing=0.05,
+    motor.system,
+    certificate,
+    motor.setup["inputs"][:, None],
+    motor.setup["domain"],
+    tau=0.01,
+    spacing=0.05,
 )
 model.epsilon  # 0.67: average distance at every sampling instant
 
@@ -44,8 +48,8 @@ goal = model.cells_in(motor.spec.sets["goal"])
 limits = model.cells_in(motor.spec.sets["limits"])
 plan = model.plan_visits([-5, 0], [], stay=goal, safe=limits, stay_steps=70)
 plan.inputs, plan.average_gap  # the inputs, and a sharper bound at each instant
-plan.probability_at(1.0)       # within 1 of the plan, one number per instant
-plan.probability_all(1.0)      # within 1 of the plan at all instants together
+plan.probability_at(1.0)  # within 1 of the plan, one number per instant
+plan.probability_all(1.0)  # within 1 of the plan at all instants together
 ```
 
 For a nonlinear system give bounds on the Jacobian of $f$ and the region where they hold
@@ -57,6 +61,8 @@ For a nonlinear system give bounds on the Jacobian of $f$ and the region where t
   picks another grid point is not covered, and neither is anything between the sampling instants.
 - With Jacobian bounds that hold only on a region, the random runs might leave it. ddma lists this
   as an assumption that is not certified.
+- The relation holds from starts near a grid point. When the random system can start outside the
+  grid, the relation has one side only.
 - No random jumps, worst-case disturbances or noise that depends on the input.
 
 ## Changes to the source
@@ -77,12 +83,12 @@ For a nonlinear system give bounds on the Jacobian of $f$ and the region where t
 | precision at spacing 0.01 | 1 | not reached with Cor. 3.11 in the maximum norm; spacing 0.006 in the 2-norm | 0.497 |
 | precision without noise | 0.08 | 0.080 | |
 | Prop. 5.7, no input, within 1 for ever | 79 % | 78.7 % | |
-| within 1 at all instants of 1 s | 70 % | 70.8 % (condition not met) | 53.7 % |
+| within 1 at all instants of 1 s | 70 % | 68.7 % (condition not met) | 53.7 % |
 | **Pendulum**: decay rate | 0.7691 | -15.3 (grows) | 1.34 with another matrix |
 | grid points at spacing 0.0033 | 370881 | | 368449 |
 | precision there | 0.085 | | 0.077 |
-| within 0.31 at all instants of 27 s | 70 % | 68.8 % | 53.1 % |
-| within 0.5 at all instants of 15 s | 92 % | 92.3 % | 89.6 % |
+| within 0.31 at all instants of 27 s | 70 % | 67.9 %; 45.7 % with the right noise | 53.1 % |
+| within 0.5 at all instants of 15 s | 92 % | 92.2 %; 84.8 % with the right noise | 89.6 % |
 | within 0.28 at one instant | 70 % | | 92.1 % |
 | within 0.6 at one instant | 86 % | | 98.3 % |
 
@@ -96,7 +102,8 @@ than 1 and 0.31.
 - **The pendulum's Lyapunov function does not work for the printed parameters** (R-0109, item 6). Other
   values of the length and the friction were tried and none gives the printed decay rate 0.7691.
 - **The noise term behind the pendulum's precision is not printed.** The printed precisions and the spacing
-  fit each other for $\sqrt h = 0.0353$; the formula of Lemma 3.10 gives 0.55.
+  fit each other for $\sqrt h = 0.0353$. The formula of Lemma 3.8, (IX.7), gives 0.072 (0.085 if the input
+  enters squared) and the one of Lemma 3.10 gives 0.55.
 - **Prop. 5.9 is used outside its condition for the motor, and with half the noise for the
   pendulum** (R-0109, item 6).
 - **Thm. 5.1 and the bound $h$ are false as printed** ([R-0107](../theory/R-0107.md), item 4).

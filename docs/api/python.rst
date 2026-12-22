@@ -533,6 +533,27 @@ Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
 .. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
 .. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
 
+Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
+------------------------------------------------------------------------------------
+
+Stochastic bisimulation functions for linear systems with Brownian noise and jumps, and for linear
+hybrid automata with random transitions (Julius and Pappas 2009, roadmap M4.10); see
+:doc:`../methods/julius2009approximations`.
+
+.. automodule:: ddma.methods.stochastic_bisimulation
+   :no-members:
+
+.. autofunction:: ddma.methods.stochastic_bisimulation.stochastic_bisimulation
+.. autoclass:: ddma.methods.stochastic_bisimulation.StochasticBisimulation
+   :members: M, value, probability, level, risk_bound, as_abstraction
+.. autofunction:: ddma.methods.stochastic_bisimulation.keep_states
+.. autofunction:: ddma.methods.stochastic_bisimulation.without_noise
+.. autofunction:: ddma.methods.stochastic_bisimulation.without_jumps
+.. autoclass:: ddma.methods.stochastic_bisimulation.LinearHybridAutomaton
+   :members: to_system, state, block, location_of
+.. autoclass:: ddma.methods.stochastic_bisimulation.Location
+.. autoclass:: ddma.methods.stochastic_bisimulation.Transition
+
 Merged symmetric cells and guided synthesis (``ddma.methods.merged_symmetry``)
 ------------------------------------------------------------------------------
 

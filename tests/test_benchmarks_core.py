@@ -16,6 +16,7 @@ CORE_TYPES = (
     core.LinearSystem,
     core.SetValuedMap,
     core.StochasticSystem,
+    core.JumpDiffusionSystem,
 )
 
 
@@ -39,8 +40,12 @@ def test_entry_system_is_a_core_record_and_sets_are_views(bid):
     W = s.disturbance
     assert b.noise.process is (None if W is None else W.support)
     assert b.noise.distribution is None and b.noise.measurement is None
-    random = isinstance(s, core.StochasticSystem)
-    assert b.noise.random is (s.law if random else None)
+    in_time = isinstance(s, core.JumpDiffusionSystem)
+    random = isinstance(s, core.StochasticSystem) or in_time
+    if in_time:
+        assert b.noise.random == "continuous_time"
+    else:
+        assert b.noise.random is (s.law if random else None)
     assert (b.noise.kind == "stochastic") == random == ("stochastic" in b.tags)
     assert b.noise.data_law == b.setup.get("data_law")
     assert s.n_w == (0 if W is None else W.support.dim)

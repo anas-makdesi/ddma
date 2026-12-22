@@ -86,6 +86,8 @@ _TRANSFERS: dict[str, str] = {
     "first states, for the moves the coverage of the relation covers",
     "control_with_probability": "an abstract controller refines to a concrete one that "
     "succeeds with a bounded probability, never for sure",
+    "verification_with_probability": "a bound on the probability that the abstract system "
+    "violates a property gives one for the concrete system",
 }
 
 
@@ -1608,6 +1610,35 @@ def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
         raise RelationError("simulation_function compares outputs by a distance")
 
 
+def _check_stochastic_simulation_function(concrete, abstract, relation: Relation) -> None:
+    """Stochastic simulation function (Julius and Pappas 2009, Defs. 2 and 5) as a relation with
+    precision :math:`(\\varepsilon, \\delta)`: the shared conditions, two random systems in
+    continuous time, outputs compared by a :class:`Distance`, one :math:`\\varepsilon` for all
+    times and a witness (the pairs of starts it holds for). When the concrete system has to answer
+    inputs of the abstract one (abstract on the left, or two-sided) an interface is needed."""
+    from .capability import has
+    from .stochastic_ct import Generator
+
+    _generic_check(concrete, abstract, relation)
+    if not (has(concrete, Generator) and has(abstract, Generator)):
+        raise RelationError(
+            "stochastic_simulation_function relates two random systems in continuous time"
+        )
+    if not isinstance(relation.output_match, Distance):
+        raise RelationError("stochastic_simulation_function compares outputs by a distance")
+    if relation.precision.per_step or np.ndim(relation.precision.epsilon) != 0:
+        raise RelationError("stochastic_simulation_function has one number epsilon for all times")
+    if relation.witness is None:
+        raise RelationError(
+            "stochastic_simulation_function holds for some pairs of starts: give the witness"
+        )
+    answers = relation.left == "abstract" or relation.two_sided
+    if answers and (concrete.n_u or abstract.n_u) and relation.interface is None:
+        raise RelationError(
+            "the concrete system has to answer the inputs of the abstract one: give an interface"
+        )
+
+
 def _check_behaviour_inclusion(concrete, abstract, relation: Relation) -> None:
     """Behaviour inclusion (Tabuada 2009, Def. 4.1, one common output set; approximate form:
     every behaviour within :math:`\\varepsilon` of one of the other system at every step,
@@ -1861,6 +1892,7 @@ _CHECKS = {
     "pac_alternating_simulation": _check_pac_alternating,
     "sampled_run_alternating_simulation": _check_sampled_run,
     "simulation_function": _check_simulation_function,
+    "stochastic_simulation_function": _check_stochastic_simulation_function,
     "moment_simulation": _lazy(".moments", "_check_moment"),
 }
 _COMPOSE = {

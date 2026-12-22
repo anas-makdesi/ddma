@@ -64,6 +64,8 @@ core struct.
 | `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, from the numbers of Sec. 6.2.2) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `office_building_haesaert` | P4 | office air temperature, linear, $n_x = 5$, random, unlimited input; four smaller models in `setup` | Gaussian | stay within 0.5 degrees for 6 steps with the largest probability | Haesaert et al. 2017, Sec. 5.3 |
 | `two_zone_heating_haesaert` | P5 | two heated zones and the outside temperature, linear, random, unlimited inputs | Gaussian | reach $[20.5, 21]^2$ and stay | Haesaert et al. 2017, eq. (2) |
+| `jump_linear_julius` | P6 | linear, continuous time, $n_x = 6$, two outputs, no input, random | Brownian noise and jumps proportional to the state | largest output gap to three simpler systems | Julius and Pappas 2009, Sec. V-A, eq. (48) |
+| `chain_automaton_julius` | P7 | oscillator that switches at random between 21 frequencies, continuous time, written as one linear system with $n_x = 42$; other frequency steps with `ddma.benchmarks.jump_linear.chain_automaton` | Brownian noise proportional to the state, random switches | largest output gap to one oscillator | Julius and Pappas 2009, Sec. V-B |
 | `pendulum_zamani` | P8 | pendulum (angle, angular velocity), continuous time ($\tau = 3$), random, $U = [-1.5, 1.5]$ | Brownian, 0.03 times the state | visit $W_1$, then $W_2$, then stay in $W_1$ | Zamani et al. 2014, eq. (VI.1) |
 | `dc_motor_zamani` | P9 | DC motor (speed, current), linear, continuous time ($\tau = 0.01$), random, $U = [-0.5, 0.5]$ | Brownian, 0.15 times the state | reach $[4.5, 5] \times [-0.25, 0.25]$ and stay, current within $\pm 0.25$ | Zamani et al. 2014, eq. (VI.2) |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
@@ -217,7 +219,7 @@ fit without changing it:
   capabilities; zonotopes or polytopes add a new set type, not a new field.
 - `noise` is a read-only view of the system: the process disturbance $W$
   (`system.disturbance.support`), the measurement noise (`system.measurement_noise`) and, for
-  stochastic systems, a distribution (`noise.random` for the noise of a random system,
+  stochastic systems, a distribution (`noise.random` for the noise of a random system, the word `"continuous_time"` in continuous time,
   {doc}`random-systems`); `noise.kind` is `"none"`, `"bounded"` or
   `"stochastic"`. How the source drew $w$ for its data is `setup["data_law"]`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over

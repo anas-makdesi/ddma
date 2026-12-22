@@ -64,6 +64,7 @@ CHECKS = {
         "quick",
     ),
     "tac2006_tabuada": (["reproductions/tac2006_tabuada.py"], "quick"),
+    "tac2009_julius": (["reproductions/tac2009_julius.py", "--no-plot"], "quick"),
     "tac2004_vanderschaft": (["reproductions/tac2004_vanderschaft.py"], "quick"),
     "cdc2017_kopetzki": (["reproductions/cdc2017_kopetzki.py"], "quick"),
     "jair2023_badings": (["reproductions/jair2023_badings.py"], "quick"),

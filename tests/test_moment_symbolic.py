@@ -243,13 +243,135 @@ def test_record_and_guarantee(model):
         spacing=0.1,
         input_error=0.5,
     )
-    assert np.all(m.successor >= 0) and m.relation().two_sided
+    assert np.all(m.successor >= 0)
+    assert not m.relation().two_sided  # starts far outside the grid have no partner
+    assert m.as_abstraction().abstract.initial.n == m.n_states
     assert (
         m.epsilon
         > ms.build_moment_model(
             model.system, model.certificate, U, Box([-2, -2], [2, 2]), tau=6.0, spacing=0.1
         ).epsilon
     )
+
+
+def test_starts_of_the_random_system(model):
+    """The grid system starts only where a start of the random system is near, and the relation
+    has two sides only when every start is near a grid point."""
+    D = Box([-2, -2], [2, 2])
+
+    def build(X0, **kw):
+        args = {"tau": 6.0, "spacing": 0.1, "input_error": 0.5, **kw}
+        return ms.build_moment_model(linear(initial=X0), model.certificate, U, D, **args)
+
+    m = build(Box([-2.04, -1], [0, 1]))
+    assert m.relation().two_sided
+    starts = m.as_abstraction().abstract.initial.points[:, 0].astype(int)
+    assert 0 < len(starts) < m.n_states
+    inside = m.cells_in(Box([-2.04, -1], [0, 1]))
+    assert set(np.flatnonzero(inside)) < set(starts)
+    corner = m.points[starts].max(0)
+    assert np.all(corner > [0, 1]) and np.all(corner < np.array([0, 1]) + m.epsilon * 1.5)
+    assert not build(Box([-2.2, -1], [0, 1])).relation().two_sided
+    one = build(core.FiniteSet([[0.51, 0.0]]), tau=1.5)
+    near = one.as_abstraction().abstract.initial.points[:, 0].astype(int)
+    assert one.index_of([[0.51, 0.0]])[0] in near
+    far = one.certificate.norm(one.points[near] - [0.51, 0.0])
+    assert far.max() <= one.radius
+    with pytest.raises(ValueError, match="no grid point is related"):
+        build(Box([50, 50], [51, 51])).as_abstraction()
+
+
+def test_inputs_are_checked(model):
+    D = Box([-2, -2], [2, 2])
+    kw = {"tau": 6.0, "spacing": 0.1}
+    with pytest.raises(ValueError, match="not in the input set"):
+        ms.build_moment_model(model.system, model.certificate, 2 * U, D, **kw)
+    with pytest.raises(ValueError, match="from the nearest one"):
+        ms.build_moment_model(model.system, model.certificate, U, D, input_error=0.4, **kw)
+    with pytest.raises(ValueError, match="substeps"):
+        ms.build_moment_model(model.system, model.certificate, U, D, substeps=0, **kw)
+
+
+def test_a_system_without_inputs():
+    none = Box(np.zeros(0), np.zeros(0))
+    line = Box([-np.inf], [np.inf])
+    s = core.LinearJumpDiffusion(A=[[-1.0]], G=[[0.2]], state_space=line, input_space=none)
+    c = ms.moment_certificate(s, M=[[1.0]])
+    m = ms.build_moment_model(s, c, np.zeros((1, 0)), Box([-1], [1]), tau=1.0, spacing=0.1)
+    assert m.as_abstraction().relation.kind == "moment_simulation"
+    assert m.epsilon == pytest.approx(0.287, abs=1e-3)  # the example of R-0109
+    assert m.plan([0.3], [0, 0]).average_gap.max() <= m.epsilon
+
+
+def test_very_fast_systems():
+    """Dynamics much faster than the period: exact flows for a linear system, a refusal (not a
+    bound of 0) when the Runge-Kutta steps are too long."""
+
+    def scalar(a, f, g):
+        line = Box([-np.inf], [np.inf])
+        return core.LinearJumpDiffusion(
+            A=[[a]],
+            B=[[1.0]],
+            F=[[[f]]],
+            G=[[g]],
+            state_space=line,
+            input_space=Box([-1], [1]),
+        )
+
+    two = linear(
+        A=np.diag([-1.0, -1e5]), B=np.array([[0.0], [5e4]]), F=None, G=np.array([[1.0], [0.0]])
+    )
+    D = Box([-1, -1], [1, 1])
+    m = ms.build_moment_model(
+        two, ms.moment_certificate(two, M=np.eye(2)), U, D, tau=1.0, spacing=0.5
+    )
+    assert m.noise_gap == pytest.approx((1 - np.exp(-2)) / 2)
+    p = m.plan([0, 0], [2, 2, 1])
+    np.testing.assert_allclose(p.points[:, 1], [0, 0.5, 0.5, 0])
+    assert np.isfinite(p.average_gap).all() and p.probability_all(1.0) < 0.5
+
+    s = scalar(-1000.0, 0.1, 0.2)
+    c = ms.moment_certificate(s, M=[[1.0]])
+    m = ms.build_moment_model(s, c, [[0.0]], Box([-1], [1]), tau=1.0, spacing=0.5)
+    # the variance in rest: 0.2^2 / (2 * 1000 - 0.1^2)
+    assert m.noise_gap == pytest.approx(0.04 / (2000 - 0.01), rel=1e-6)
+    assert 0 < 1 - m.plan([0.0], [0, 0]).probability_all(1.0) < 1e-3
+
+    b = benchmarks.get("dc_motor_zamani")
+    c = ms.moment_certificate(b.system, M=b.setup["M"])
+    m = ms.build_moment_model(b.system, c, [[0.0]], b.setup["domain"], tau=5.0, spacing=0.5)
+    p = m.plan([5, 1], [0, 0])
+    assert np.isfinite(p.average_gap).all() and p._bounds[2] > 0
+
+    cubic = core.JumpDiffusionSystem(
+        lambda X, U, W: -X - X**3 + U,
+        Box([-np.inf], [np.inf]),
+        Box([-1], [1]),
+        lambda X, U, W: np.full((len(X), 1, 1), 0.5),
+        1,
+    )
+    c = ms.moment_certificate(cubic, M=[[1.0]], jacobian=([[-1201.0]], [[-1.0]]),
+                              region=Box([-20], [20]))  # fmt: skip
+    kw = {"tau": 2.0, "spacing": 0.1}
+    with pytest.raises(ValueError, match="increase substeps"):
+        ms.build_moment_model(cubic, c, [[0.0]], Box([-20], [20]), **kw)
+    everywhere = dataclasses.replace(c, region=None)
+    with pytest.raises(ValueError, match="increase substeps"):
+        ms.build_moment_model(cubic, everywhere, [[0.0]], Box([-20], [20]), **kw)
+    m = ms.build_moment_model(cubic, c, [[0.0]], Box([-20], [20]), substeps=4000, **kw)
+    assert np.all(m.successor >= 0)
+    assert m.noise_gap == pytest.approx(0.25 * (1 - np.exp(-4)) / 2, rel=1e-3)
+
+    fast = core.JumpDiffusionSystem(
+        lambda X, U, W: -1000 * X + U,
+        Box([-np.inf], [np.inf]),
+        Box([-1], [1]),
+        lambda X, U, W: (0.1 * X + 0.2)[:, :, None],
+        1,
+    )
+    c = ms.moment_certificate(fast, M=[[1.0]], jacobian=([[-1000.0]], [[-1000.0]]))
+    with pytest.raises(ValueError, match="increase substeps"):
+        ms.build_moment_model(fast, c, [[0.0]], Box([-1], [1]), tau=10.0, spacing=0.1)
 
 
 def test_kind_refuses_what_it_does_not_cover(model):
@@ -301,6 +423,9 @@ def test_plan_visits_in_order(model):
     )
     np.testing.assert_array_equal(p.signal(1.6), p.inputs[1])
     assert p.signal(0.0, np.zeros((4, 2))).shape == (4, 1)
+    with pytest.raises(ValueError, match="no steps"):
+        model.plan([0, 0], []).signal(0.0)
+    assert model.plan([0, 0], []).probability_all(1.0) == 1.0
     with pytest.raises(ValueError, match="no such plan"):
         model.plan_visits([0, 0], [np.zeros(model.n_states, bool)])
     with pytest.raises(ValueError, match="outside the grid"):

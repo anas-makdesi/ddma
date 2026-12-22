@@ -63,7 +63,7 @@ from typing import Any
 
 import numpy as np
 
-from ..core import Abstraction, Box, Citation, Guarantee, LinearJumpDiffusion
+from ..core import Abstraction, Box, Citation, FiniteSet, Guarantee, LinearJumpDiffusion
 from ..core.abstractions import Method
 from ..core.builders import Scope
 from ..core.finite import DeterministicTransitions
@@ -240,8 +240,8 @@ def moment_certificate(
     ``M`` given: it is checked. Otherwise a semidefinite program looks for the fastest decay
     :math:`\\kappa^*` and then for the best conditioned M with decay ``share`` times
     :math:`\\kappa^*` (needs cvxpy). ValueError when the average gap does not decay.
-    `zamani2014symbolic`, eq. (III.7) and Lemma 3.8, states the condition with the source's
-    constants; the corner check is elementary (R-0109).
+    `zamani2014symbolic`, eq. (III.7) in Remark 3.7 (from Lemma 3.4), states the condition
+    with the source's constants; the corner check is elementary (R-0109).
     """
     SCOPE.require(system)
     _check_distance(distance)
@@ -329,8 +329,9 @@ def _sym_cp(X):
 def _along_flow(system, cert, X, u, tau, substeps) -> tuple:
     """Per row of ``X``: the end of the noise-free flow, a bound on
     :math:`E\\|\\xi_{x u}(\\tau) - \\bar\\xi_{x u}(\\tau)\\|_M^2`, the largest noise power on the
-    way, and whether the flow stayed in the region of the certificate. Runge-Kutta steps of
-    order 4 and the trapezoid rule, both without an error bound."""
+    way, and whether the flow stayed in the region of the certificate. The flow of a linear system
+    is exact at the nodes; otherwise Runge-Kutta steps of order 4. The integral of the bound uses
+    the trapezoid rule. Neither has an error bound. ValueError when a flow is not finite."""
     k, N = len(X), int(substeps)
     if k > _CHUNK:  # small blocks stay in the processor's cache
         parts = [
@@ -349,21 +350,65 @@ def _along_flow(system, cert, X, u, tau, substeps) -> tuple:
     reg = cert.region
     inside = np.ones(k, bool)
 
-    def f(Z):
-        return system.drift_at(Z, U)
+    if isinstance(system, LinearJumpDiffusion):
+        E, shift = _linear_step(system, None if U is None else u, dt)
+
+        def advance(Z):
+            return Z @ E.T + shift
+
+    else:
+
+        def f(Z):
+            return system.drift_at(Z, U)
+
+        def advance(Z):
+            k1 = f(Z)
+            k2 = f(Z + dt / 2 * k1)
+            k3 = f(Z + dt / 2 * k2)
+            return Z + dt / 6 * (k1 + 2 * k2 + 2 * k3 + f(Z + dt * k3))
 
     fade = np.exp(-decay * dt)
     for _ in range(N):
-        k1 = f(Y)
-        k2 = f(Y + dt / 2 * k1)
-        k3 = f(Y + dt / 2 * k2)
-        Y = Y + dt / 6 * (k1 + 2 * k2 + 2 * k3 + f(Y + dt * k3))
-        new = cert.noise_power(Y)
+        with np.errstate(over="ignore", invalid="ignore"):  # looked at below
+            Y = advance(Y)
+            new = cert.noise_power(Y)
         total = total * fade + dt / 2 * (s[:, None] * fade + new[:, None])
         s, top = new, np.maximum(top, new)
         if reg is not None:
             inside &= np.all((Y >= reg.lo) & (Y <= reg.hi), axis=1)
-    return Y, np.min(factor * total, axis=1), top, inside
+    gap = np.min(factor * total, axis=1)
+    bad = inside & ~(np.isfinite(Y).all(axis=1) & np.isfinite(gap) & np.isfinite(top))
+    if bad.any():
+        raise ValueError(
+            f"the flow from the point {np.asarray(X)[bad][0].tolist()} could "
+            f"not be computed with {N} Runge-Kutta steps per period: increase substeps"
+        )
+    return Y, gap, top, inside
+
+
+def _linear_step(system, u, dt) -> tuple:
+    """``(E, shift)``: the flow of a linear system after ``dt`` is :math:`E x + shift`."""
+    from scipy.linalg import expm
+
+    n = system.n_x
+    Z = np.zeros((n + 1, n + 1))
+    Z[:n, :n], Z[:n, n] = system.A, system._affine_part(u, None)
+    E = expm(Z * dt)
+    return E[:n, :n], E[:n, n]
+
+
+def _check_substeps(system, cert, X, u, tau, substeps, allowed) -> None:
+    """Compare the flow from a few rows of ``X`` with the one of twice as many steps; ValueError
+    when they differ by more than ``allowed`` (M norm). A test, not an error bound."""
+    pick = np.unique(np.linspace(0, len(X) - 1, 65).astype(int))
+    end, _, _, inside = _along_flow(system, cert, X[pick], u, tau, substeps)
+    fine, _, _, also = _along_flow(system, cert, X[pick], u, tau, 2 * substeps)
+    both = inside & also
+    if np.any(cert.norm(end[both] - fine[both]) > allowed):
+        raise ValueError(
+            f"{substeps} Runge-Kutta steps per period are too few for this system: "
+            "increase substeps"
+        )
 
 
 def _linear_gap(system, cert, X, u, tau) -> np.ndarray:
@@ -371,6 +416,15 @@ def _linear_gap(system, cert, X, u, tau) -> np.ndarray:
     a linear system follows the flow without noise, so this is :math:`tr(M\\,Cov)`."""
     u = None if system.n_u == 0 else u
     return np.array([np.sum(cert.M * system.moments(x, tau, u=u)[1]) for x in np.atleast_2d(X)])
+
+
+class _NoInput(InputPoints):
+    """The interface for a system without inputs: the answer is the point of
+    :math:`\\mathbb{R}^0`."""
+
+    def concrete_inputs(self, x_c, x_a, u_a):
+        """The only input there is."""
+        return Box(np.zeros(0), np.zeros(0))
 
 
 @dataclass(eq=False)
@@ -443,13 +497,41 @@ class MomentModel:
             output_match=MomentDistance(c.distance, 2.0),
             precision=Precision(self.epsilon),
             witness=MomentBall(self.points, self.radius, c.M),
-            interface=InputPoints(self.inputs),
-            two_sided=bool(all_inputs and np.all(self.successor >= 0)),
+            interface=(InputPoints if self.system.n_u else _NoInput)(self.inputs),
+            two_sided=bool(all_inputs and np.all(self.successor >= 0) and self._starts_covered()),
+        )
+
+    @cached_property
+    def _starts(self) -> np.ndarray:
+        """Which grid points are related to a start of the system. For a box of starts the
+        nearest point in the maximum norm is tried, so a point at the edge can be missed."""
+        X0 = self.system.initial
+        if isinstance(X0, Box):
+            near = np.clip(self.points, X0.lo, X0.hi)
+            return self.certificate.norm(self.points - near) <= self.radius
+        out = np.asarray(X0.contains(self.points), bool) * np.ones(self.n_states, bool)
+        if isinstance(X0, FiniteSet):
+            for x in X0.points:
+                out |= self.certificate.norm(self.points - x) <= self.radius
+        return out
+
+    def _starts_covered(self) -> bool:
+        """Whether every start of the system lies in the cell of a grid point (False when this
+        is not known)."""
+        X0 = self.system.initial
+        if isinstance(X0, FiniteSet):
+            return bool(np.all(self.index_of(X0.points) >= 0))
+        if not isinstance(X0, Box):
+            return False
+        half = self.spacing / 2
+        return bool(
+            np.all(X0.lo >= self.points[0] - half) and np.all(X0.hi <= self.points[-1] + half)
         )
 
     def relation(self) -> Relation:
         """The relation of kind ``"moment_simulation"``, two-sided when the inputs stand for
-        the whole input set and no transition leaves the domain."""
+        the whole input set, no transition leaves the domain and every start of the system lies
+        in the cell of a grid point."""
         return self._relation
 
     def _assumptions(self) -> tuple:
@@ -518,12 +600,18 @@ class MomentModel:
         )
 
     def as_abstraction(self) -> Abstraction:
-        """The record: the random system, the grid system, the relation and its guarantee."""
+        """The record: the random system, the grid system, the relation and its guarantee. The
+        grid system starts at the points related to a start of the random system."""
         s = self.system
+        starts = np.flatnonzero(self._starts)
+        if len(starts) == 0:
+            raise ValueError("no grid point is related to a start of the system")
+        every = len(starts) == self.n_states
         grid = FiniteTransitionSystem(
             self._ft,
             output_space=s.output_space,
             output_map=PointOutput(self.points),
+            initial=None if every else FiniteSet(starts.astype(float)),
             time=DiscreteTime(period=self.tau),
             name="T_grid",
         )
@@ -608,6 +696,20 @@ def _finite_inputs(system, inputs) -> bool:
     )
 
 
+def _check_input_error(U, inputs, input_error) -> None:
+    """For an interval of inputs: every input is within ``input_error`` of one of ``inputs``.
+    Other input sets are not checked (the model lists the assumption)."""
+    if not isinstance(U, Box) or inputs.shape[1] != 1:
+        return
+    v = np.sort(inputs[:, 0])
+    far = max(v[0] - U.lo[0], U.hi[0] - v[-1], float(np.max(np.diff(v), initial=0.0)) / 2)
+    if far > input_error * (1 + 1e-9):
+        raise ValueError(
+            f"input_error is {input_error:.6g}, but some input is {far:.6g} from the nearest one "
+            "of inputs"
+        )
+
+
 def _nearest(x, spacing, origin, shape) -> np.ndarray:
     k = np.rint(np.atleast_2d(np.asarray(x, dtype=float)) / spacing) - origin
     ok = np.all((k >= 0) & (k < np.array(shape)), axis=1)
@@ -639,7 +741,9 @@ def build_moment_model(
     certificate on the way, is left out, so no plan uses it.
     """
     SCOPE.require(system)
-    c, tau = certificate, float(tau)
+    c, tau, substeps = certificate, float(tau), int(substeps)
+    if substeps < 1:
+        raise ValueError("substeps must be at least 1")
     if not (tau > 0 and np.isfinite(tau)):
         raise ValueError("tau must be positive")
     n = system.n_x
@@ -654,6 +758,12 @@ def build_moment_model(
     inputs = np.atleast_2d(np.asarray(inputs, dtype=float))
     if inputs.shape[1] != system.n_u:
         raise ValueError(f"inputs must be rows of length {system.n_u}")
+    if system.n_u:
+        for u in inputs:
+            if not np.all(system.input_space.contains(u)):
+                raise ValueError(f"the input {u.tolist()} is not in the input set of the system")
+        if input_error > 0:
+            _check_input_error(system.input_space, inputs, input_error)
     k_lo = np.ceil(lo / d - 1e-9).astype(np.int64)
     shape = tuple(int(v) for v in np.maximum(np.floor(hi / d + 1e-9) - k_lo + 1, 0))
     N = int(np.prod([float(s) for s in shape]))
@@ -664,25 +774,23 @@ def build_moment_model(
     gap = 0.0
     linear = isinstance(system, LinearJumpDiffusion)
     if linear:
-        from scipy.linalg import expm
-
-        m = system.n_u
-        Z = np.zeros((n + 1, n + 1))
         # the gap is a convex function of (q, u): largest at a corner of the box of grid points
         ends = np.stack([points[0], points[-1]])
         corners = np.array([ends[b, np.arange(n)] for b in np.ndindex(*(2,) * n)])
     for j, u in enumerate(inputs):
         if linear:
-            Z[:n, :n], Z[:n, n] = system.A, system._affine_part(u if m else None, None)
-            E = expm(Z * tau)
-            end = points @ E[:n, :n].T + E[:n, n]
+            E, shift = _linear_step(system, u if system.n_u else None, tau)
+            end = points @ E.T + shift
             h = _linear_gap(system, c, corners, u, tau)
         else:
+            _check_substeps(system, c, points, u, tau, substeps, 0.01 * c.rounding(d))
             end, h, _, inside = _along_flow(system, c, points, u, tau, substeps)
         successor[:, j] = _nearest(end, d, k_lo, shape)
         if not linear and c.region is not None:
             successor[~inside, j] = -1
             h = h[inside]
+        if not np.all(np.isfinite(h)):  # max() would pass over a NaN
+            raise ValueError("the noise of one period could not be computed: use a shorter tau")
         gap = max(gap, float(np.max(h, initial=0.0)))
     radius = c.radius(tau, gap, c.rounding(d), input_error) * (1 + _SLACK)
     return MomentModel(
@@ -699,7 +807,7 @@ def build_moment_model(
         gap,
         radius,
         float(input_error),
-        0 if linear else int(substeps),
+        0 if linear else substeps,
     )
 
 
@@ -738,6 +846,8 @@ class MomentPlan:
 
     def signal(self, t, X=None) -> np.ndarray:
         """The input at time ``t``, in the form that ``simulate(inputs=...)`` takes."""
+        if len(self.choices) == 0:
+            raise ValueError("the plan has no steps, so it has no input")
         k = int(np.clip(np.floor(t / self.model.tau + 1e-9), 0, len(self.choices) - 1))
         u = self.inputs[k]
         return u if X is None else np.broadcast_to(u, (len(X), len(u)))
@@ -760,6 +870,8 @@ class MomentPlan:
                     v = u if m.system.n_u else None
                     end = m.system.moments(x[0], m.tau, u=v)[0][None]
                     h = _linear_gap(m.system, c, x, u, m.tau)
+                if not (np.isfinite(end).all() and np.isfinite(h[0]) and np.isfinite(top[0])):
+                    raise ValueError("a step of the plan could not be computed")
                 self._steps[q, p] = (end[0], float(h[0]), float(top[0]))
             end, h, top = self._steps[q, p]
             r = float(c.norm(end - m.points[nxt]))

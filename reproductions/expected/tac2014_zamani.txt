@@ -7,7 +7,7 @@ precision without noise, (V.7)           0.080   printed 0.08
 maximum norm: sqrt(h) of Cor. 3.11, spacing for precision 1 by (V.4)   0.1276, -0.0021   printed 0.01
 2-norm      : sqrt(h) of Cor. 3.11, spacing for precision 1 by (V.4)   0.1195, 0.0060   printed 0.01
 Prop. 5.7 without input, level 1         0.787   printed 0.79
-Prop. 5.9 with the printed alpha         0.708   printed 0.70 (not valid, see below)
+Prop. 5.9 with the printed alpha         0.687   printed 0.70 (not valid, see below)
 
 DC motor: ddma's bounds
 -----------------------
@@ -27,9 +27,10 @@ Pendulum (Sec. VI-A): the paper's formulas
 decay rate of the printed matrix       -15.285   printed 0.7691 (it grows)
 sqrt(h) that gives the printed 0.0778   0.0353
 sqrt(h) of Lemma 3.10                   0.5498   (not the value used)
+sqrt(h) of Lemma 3.8, input |u|, |u|^2  0.0719, 0.0853   (nor these)
 spacing for precision 0.085, (V.8)      0.0033   printed 0.0033
-Prop. 5.9, <t>, level 0.5               0.923   printed 0.92
-Prop. 5.9, <t>, level 0.31              0.688   printed 0.70
+Prop. 5.9, <t>, level 0.5               0.922   printed 0.92 (with the right alpha 0.848)
+Prop. 5.9, <t>, level 0.31              0.679   printed 0.70 (with the right alpha 0.457)
 
 Pendulum: ddma's bounds
 -----------------------
