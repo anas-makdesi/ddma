@@ -69,6 +69,10 @@ result it comes from, and that controller must be used for the whole run. The sm
 is only right if both models enable the same inputs, as here. With noise known only from samples, do
 not choose the cells to split from a result: the confidence would no longer hold.
 
+For a system without inputs {func}`~ddma.methods.goal_refinement.answer_goal` does these rounds by
+itself, for a temporal goal, and splits only the cells that keep the answer open
+({doc}`/methods/dutreix2021specification`).
+
 ## Unknown noise and a linear system
 
 If the system is linear and the input can move the state in every direction, use
