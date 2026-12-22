@@ -47,5 +47,6 @@ yordanov2012temporal
 tabuada2006linear
 ajeleye2023
 kazemi2024
+soudjani2013adaptive
 bound-estimators
 ```

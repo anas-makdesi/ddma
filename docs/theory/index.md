@@ -81,6 +81,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0094](R-0094.md) | expected total cost within $N$ steps, with or without stopping, on a finite model with a set of distributions per state and input: dynamic programming for the best guaranteed cost and for a cost that no controller can beat; infinite costs, reduction to the worst-case cost of R-0067 without probabilities, reach-avoid probability as a cost [elementary] | Bertsekas 2017, Prop. 1.3.1; Nilim and El Ghaoui 2005, Thm. 1 | {func}`ddma.core.expected_cost` |
 | [R-0096](R-0096.md) | what a finite random model proves about a system with random noise and a worst-case disturbance: bounds on the probability of safety and reach-avoid within $N$ steps (lower for the refined controller, upper for all controllers that use the abstract inputs), why the published transfer for every event needs adversaries with memory, $p^N$ for noise cut off at a box, $1 - (1 - \delta)^N$ for an $(\varepsilon, \delta)$ relation, bound of $\delta$ from landing ranges [elementary] | Badings and Abate 2025, Def. 7, Thm. 2; Haesaert, Soudjani and Abate 2017, Defs. 8, 9, Thms. 3, 5, 7; Soudjani and Abate 2013, Thms. 3.2, 3.6 | {func}`ddma.core.probability_bounds`, {func}`ddma.core.interval_abstraction`, {func}`ddma.core.markov_abstraction`, {func}`ddma.core.smallest_delta`, {func}`ddma.core.bounded_noise_guarantee`, {func}`ddma.core.lipschitz_error` |
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
+| [R-0102](R-0102.md) | error of a Markov chain with one state per cell, for the probability of staying in a box for $N$ steps, from the change of the density inside a cell; closed-form maxima for Gaussian noise, half of the integral form (3.14), dropped probabilities, smallest possible number of cells [elementary] | Soudjani and Abate 2013 (SIADS), Thms. 3.3-3.8, eqs. (3.9)-(3.14), Algs. 1-4 | {class}`ddma.methods.density_gridding.GaussianSlopes`, {func}`ddma.methods.density_gridding.cell_errors`, {func}`ddma.methods.density_gridding.density_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -178,4 +179,5 @@ R-0090
 R-0094
 R-0096
 R-0097
+R-0102
 ```
