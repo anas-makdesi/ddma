@@ -1135,6 +1135,8 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
    :members: finite, allowed
 .. autofunction:: ddma.core.optimal_stopping
 .. autofunction:: ddma.core.value_iteration
+.. autofunction:: ddma.core.expected_cost
+.. autoclass:: ddma.core.ExpectedCostResult
 
 .. automodule:: ddma.synthesis.optimal
    :no-members:
@@ -1265,6 +1267,7 @@ Guarantees:
 .. autoclass:: ddma.core.ModelContainment
 .. autoclass:: ddma.core.RelationHolds
 .. autoclass:: ddma.core.SpecificationSatisfied
+.. autoclass:: ddma.core.SatisfiedForMostStates
 .. autoclass:: ddma.core.ControlledInvariance
 .. autoclass:: ddma.core.ClosedLoopSimulated
 .. autoclass:: ddma.core.ReachSetInclusion
@@ -1462,6 +1465,10 @@ Abstractions:
 Controller refinement and the relation falsifier (M1.1b):
 
 .. autofunction:: ddma.core.refine
+.. automodule:: ddma.core.coverage
+.. autoclass:: ddma.core.MostStates
+.. autofunction:: ddma.core.success_probability
+.. autofunction:: ddma.core.most_states_guarantee
 .. autofunction:: ddma.core.refinable_kinds
 .. autoclass:: ddma.core.AbstractController
 .. autoclass:: ddma.core.RefinedController
