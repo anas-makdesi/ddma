@@ -1,35 +1,39 @@
-Sampling interval from the printed l1, l2, p1: <t>
+Sampling interval from the printed l1 = 3.0902 of Sec. 6.2.2: <t>
 Table 6.2, grid (4, 4, 4): errors for 10 steps (above 1 they say nothing)
                                      E1       E2       E3       E4       E5
   global printed                      7095     1376    799.3    230.9     13.6
-  global ddma                     1.395e+04     2753     1595    230.9    13.56
-  global with the slope halved        7095     1376    799.2    230.9    13.56
+  global ddma                     1.395e+04     2753     1595    230.9    13.57
+  global with the slope halved        7095     1376    799.2    230.9    13.57
   local  printed                      1577    283.4    167.3     48.6     13.5
-  local  ddma                         9201     1624      958    146.3    13.57
-  local  with the slope halved        4610      812    479.1    146.3    13.57
-  local  same, no x3 neighbours       1559    280.5    165.8    49.41        -
+  local  ddma                         9270     1647    972.1    146.3    13.57
+  local  with the slope halved        4659    823.5    486.3    146.3    13.57
+  local  same, no x3 neighbours       1580      284    167.6    49.41        -
+  local  E4 by (3.11) instead of (3.12): 143.2; without x3 neighbours 48.56
   local  ddma, closed form        1.034e+04     1709     1118
 Table 6.3, grid (1, 1, 41): errors for 10 steps (above 1 they say nothing)
                                      E1       E2       E3       E4       E5
   global printed                     864.3      402      300    219.2     13.6
-  global ddma                         1700    788.9    580.3    230.9    13.56
-  global with the slope halved       864.3    401.7    296.6    230.9    13.56
+  global ddma                         1700    788.9    583.1    230.9    13.57
+  global with the slope halved       864.3    401.7      301    230.9    13.57
   local  printed                      90.3     42.4     33.5     24.1      7.8
-  local  ddma                        176.6    84.05    66.39    24.37    7.286
-  local  with the slope halved       89.75    42.79    34.04    24.37    7.286
+  local  ddma                          178    85.02    66.86    24.37    7.319
+  local  with the slope halved       90.52    43.25     34.3    24.37    7.319
+  local  E4 by (3.11) instead of (3.12): 24.11
   local  ddma, closed form           201.4      117    110.8
 Fig. 6.6: adaptive grid with 3240 cells (error (3.8) at most 100; afterwards 28.8 with (3.12))
   largest probability: chain 0.00207, integration 0.00206; largest difference 0.00092
   level     share of the safe set above it     x1 range       x2 range
-  0.0015    chain 0.15, integration 0.14    0.498-0.563    0.980-1.141
-  0.0013    chain 0.24, integration 0.25    0.490-0.570    0.956-1.166
-  0.0011    chain 0.44, integration 0.38    0.480-0.576    0.956-1.166
+  0.0015    chain 0.39, integration 0.37    0.498-0.563    0.980-1.141
+  0.0013    chain 0.52, integration 0.55    0.490-0.570    0.956-1.166
+  0.0011    chain 0.74, integration 0.71    0.480-0.576    0.956-1.166
   safe set                                        0.477-0.583    0.955-1.167
-Sec. 6.1, dimension 2, noise variance 0.5: mean number of cells, 10 random systems
-  error    uniform (Alg. 2)    adaptive (Alg. 3)    no grid has fewer than
-  2        114                  134                  22
-  1        437                  365                  88
-  Fig. 6.1(a) shows about 430 (uniform) and 30 (adaptive) at error 1
+Sec. 6.1, dimension 2, noise variance 0.5, error 1: cells of 30 random systems
+                               mean    smallest   largest
+  uniform (Alg. 2)              531        121      1296
+  adaptive (Alg. 3)             487        128       976
+  no grid has fewer than        100         34       179
+  Fig. 6.1(a), means of 30 systems: about 430 (uniform) and 30 (adaptive). The law of
+  its matrices is not stated, and other laws give very different means.
 x+ = 0.8 x + noise (std 0.3), stay in [-1, 1] for 10 steps, from x = 0
   cells   chain    error (3.9)  (3.12)   (3.14)/2   interval model
   50      0.8284   0.9638       0.9616   0.4253     [0.7948, 0.8576]

@@ -20,7 +20,8 @@ refined where this error is large (Algs. 3 and 4 of the source).
 - :func:`density_abstraction` builds the chain and its guarantee;
   :meth:`DensityAbstraction.safety` the probability with its bounds.
 
-The kinds of bound, from the loosest to the tightest (``kind=``):
+The kinds of bound (``kind=``); ``"norm"`` and ``"cell"`` are not ordered, both are at least
+``"directional"``, and that is at least ``"range"``:
 
 ``"norm"``
     largest :math:`\\|\\partial t / \\partial x\\|` times the diameter of the cell, (3.7), or with
@@ -32,8 +33,10 @@ The kinds of bound, from the loosest to the tightest (``kind=``):
 ``"range"``
     largest minus smallest density, (3.12), where that is smaller than ``"directional"``;
 ``"variation"``
-    half of :math:`\\sup \\int |t(\\bar x \\mid x) - t(\\bar x \\mid x')| \\, d\\bar x` in (3.14);
-    needs no volume and no slope. Not comparable with the others in general.
+    half of the integral of :math:`|t(\\bar x \\mid x) - t(\\bar x \\mid x')|` in (3.14), taken
+    over the whole space and not only over the safe set. Needs
+    no volume and no slope. Good
+    when the noise is small beside the safe set, worse than the others when it is large.
 
 Not covered: modes that switch at random (Secs. 4 and 6.2.2 of the source), inputs to choose
 (give one fixed input, or the closed loop as the system), worst-case disturbances.
@@ -190,6 +193,8 @@ class GaussianSlopes:
         shape = (len(lo), self.n, self.n)
         if a.shape != shape or b.shape != shape or not np.all(a <= b):
             raise ValueError(f"a slope function must return lo <= hi of shape {shape}")
+        if not (np.all(np.isfinite(a)) and np.all(np.isfinite(b))):
+            raise ValueError("no finite bounds of the slope on some cell")
         return a, b
 
     def _cells(self, lo, hi):
@@ -201,6 +206,8 @@ class GaussianSlopes:
         s1, s2 = self._form.scale_bounds(lo, hi, u, u)
         a, b = s1 * self._m0, s2 * self._m0
         m1, m2 = m1 + np.minimum(a, b), m2 + np.maximum(a, b)
+        if not all(np.all(np.isfinite(v)) for v in (m1, m2, s1, s2)):
+            raise ValueError("no finite bounds of the mean and the noise size on some cell")
         if not np.all(s1 * self._s0 > 0):
             raise ValueError("the noise size must be positive on every cell (no density otherwise)")
         J1, J2 = self._slope_box(self.mean_slope, lo, hi)
@@ -284,8 +291,9 @@ class GaussianSlopes:
     def variation(self, lo, hi) -> np.ndarray:
         """Per box a bound on the total variation distance
         :math:`\\frac12 \\int |t(\\bar x \\mid x) - t(\\bar x \\mid x')| \\, d\\bar x` over all
-        :math:`x, x'` of the box, half of :math:`H(i)` in (3.14). With :math:`\\Delta\\mu` the width
-        of the mean's range and :math:`[\\sigma_1, \\sigma_2]` the range of the size, it is at most
+        :math:`x, x'` of the box: half of the integral in (3.14), here over the whole space. With
+        :math:`\\Delta\\mu` the width of the mean's range and :math:`[\\sigma_1, \\sigma_2]` the range
+        of the size, it is at most
         :math:`2\\Phi(\\Delta\\mu / 2\\sigma_1) - 1 + 2\\varphi(1) \\ln(\\sigma_2/\\sigma_1)` in one
         coordinate, and :math:`1 - \\prod_l (1 - v_l)` over independent coordinates [elementary,
         R-0102]."""
@@ -416,7 +424,9 @@ class _Tree:
 
     def __init__(self, root, max_cells):
         lo, hi = root.cell_boxes(np.arange(root.n_cells))
-        size = 2 * int(max_cells) + 2 * len(lo) + 2
+        if len(lo) > max_cells:
+            raise ValueError(f"the start grid has more than max_cells = {max_cells} cells")
+        size = 2 * int(max_cells) + 2
         self.root, self.max_cells, self.n = root, int(max_cells), len(lo)
         self.lo, self.hi = np.empty((size, root.ndim)), np.empty((size, root.ndim))
         self.lo[: self.n], self.hi[: self.n] = lo, hi
@@ -598,6 +608,9 @@ def density_abstraction(
     per_step = cell_errors(slopes, partition, 1, kind=kind, scaling=scaling, pairwise=pairwise)
     K = partition.n_cells
     lo, hi = partition.cell_boxes(np.arange(K))
+    volume = np.sum(np.prod(hi - lo, axis=1))
+    if volume > np.prod(hi.max(axis=0) - lo.min(axis=0)) * (1 + 1e-9):
+        raise ValueError("the boxes of the partition overlap: its cells must be boxes")
     z = 0.5 * (lo + hi)
     count, idx, prob, dropped = np.empty(K + 1, np.int64), [], [], 0.0
     step = max(1, _PAIRS // K)

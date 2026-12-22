@@ -54,7 +54,7 @@ CHECKS = {
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
-    "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "quick"),
+    "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],

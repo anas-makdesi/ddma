@@ -303,6 +303,48 @@ def test_gradient_of_the_gene_density(paper):
         np.testing.assert_allclose(paper.gradient(z, x, 1.0)[:, i], numeric, rtol=1e-5, atol=1e-4)
 
 
+def test_local_errors_of_the_tables(paper):
+    """(3.11) gives the printed E4: 24.1 in Table 6.3, and 48.6 in Table 6.2 only without the
+    neighbours along x3 (143 with them)."""
+    slopes = paper.gene_slopes()
+    (_, fine), _ = paper.range_errors(slopes, (1, 1, 41), count=1)
+    assert fine == pytest.approx(24.1, abs=0.06)
+    (coarse, fine), (_, layer) = paper.range_errors(slopes, (4, 4, 4), count=1)
+    assert layer == pytest.approx(48.6, abs=0.06)
+    assert 140 < fine <= coarse
+
+
+def test_refuses_what_has_no_bound():
+    slopes = linear([[0.8]], 0.3, S1)
+    start = ddma.RectangularPartition.uniform([-1.0], [1.0], [30])
+    for cut in ("worst", "above"):
+        with pytest.raises(ValueError, match="start grid"):
+            dg.adaptive_grid(slopes, start, 10, 1e9, cut=cut, max_cells=20)
+
+    def no_bound(lo, hi):
+        return np.full((len(lo), 1, 1), -np.inf), np.full((len(lo), 1, 1), np.inf)
+
+    with pytest.raises(ValueError, match="finite bounds of the slope"):
+        dg.adaptive_grid(dg.GaussianSlopes(slopes.system, no_bound), S1, 10, 0.1)
+
+    nominal = core.DiscreteTimeSystem(lambda x, u, w: 0.8 * x, S1, core.Box([], []))
+    system = core.StochasticSystem.from_nominal(
+        nominal, core.GaussianNoise(std=[0.3]),
+        nominal_box=lambda a, b, u, v: (np.full(a.shape, -np.inf), np.full(a.shape, np.inf)),
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="finite bounds"):
+        dg.adaptive_grid(dg.GaussianSlopes(system, [[0.8]]), S1, 10, 0.1)
+
+    class Overlapping:
+        n_cells = 2
+
+        def cell_boxes(self, idx):
+            return np.array([[-1.0], [-1.0]])[idx], np.array([[1.0], [1.0]])[idx]
+
+    with pytest.raises(ValueError, match="overlap"):
+        dg.density_abstraction(slopes, Overlapping())
+
+
 def test_level_sets_of_fig_6_6(paper, capsys):
     got, V = paper.level_sets(paper.gene_slopes(), eps=200.0)
     assert V.max() == pytest.approx(0.00206, abs=2e-5)
@@ -313,8 +355,8 @@ def test_level_sets_of_fig_6_6(paper, capsys):
 
 
 def test_benchmark_and_intervals(paper, capsys):
-    cells = paper.benchmark(runs=3)
-    assert all(least <= min(u, a) for u, a, least in cells.values())
+    uniform, adaptive, least = paper.benchmark(runs=3)
+    assert np.all(least <= np.minimum(uniform, adaptive))
     r = paper.beside_intervals()
     for value, *_, lo, hi in r.values():
         assert lo <= r[800][0] <= hi and lo <= value <= hi

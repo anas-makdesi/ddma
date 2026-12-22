@@ -6,10 +6,13 @@ Source: `soudjani2013adaptive`, read in the authors' copy. What runs here:
    (3.11)/(3.12), (3.14)) for two uniform grids, in the global and the local form. The sampling
    interval is not printed with the model, but follows from the numbers of Sec. 6.2.2: 1 s.
    The maxima are searched numerically, as in the source.
-   Found: E4 and E5 agree. E1 to E3 agree only when the derivative of the density with respect to
-   the mean is halved, (z - m) / (2 v) instead of (z - m) / v; with the right derivative they are
-   about twice as large. In the local form of Table 6.2 the printed numbers are close to those
-   obtained when a cell's neighbours along x3 are left out.
+   E1 to E3 and E5 are therefore approached from below; ddma's own bounds are the closed forms.
+   Found: E4 and E5 agree, except the global E4 of Table 6.3 (it does not depend on the grid, so
+   it must equal that of Table 6.2) and the local E5 of Table 6.3 (7.8 printed, 7.3 found).
+   E1 to E3 agree only when the derivative of the density with respect to the mean is halved,
+   (z - m) / (2 v) instead of (z - m) / v; with the right derivative they are about twice as
+   large. In the local form of Table 6.2 the printed numbers are those obtained when a cell's
+   neighbours along x3 are left out.
 2. Gene model, Fig. 6.6: the safety probability on an adaptive grid (Alg. 3 with the faster cut
    the source suggests), against a direct numerical integration of the recursion of Thm. 2.1.
 3. Benchmark of Sec. 6.1 in two dimensions: number of cells of the uniform and the adaptive grid.
@@ -24,6 +27,7 @@ Run:  python reproductions/siads2013_soudjani.py
 from __future__ import annotations
 
 import itertools
+from statistics import NormalDist
 
 import numpy as np
 
@@ -134,23 +138,49 @@ def slope_errors(bins, half):
     """E1, E2, E3: global, local, and local without the neighbours along x3."""
     rng = np.random.default_rng(0)
     index, lo, d = boxes(bins)
-    everywhere = N * np.prod(SIDE) * largest(LO, HI, LO, HI, d, half, rng, 50_000, 5, 25, 0.8)
+    everywhere = N * np.prod(SIDE) * largest(LO, HI, LO, HI, d, half, rng, 100_000, 20, 25, 0.8)
     # a gap of more than 7 standard deviations (0.32) along x3 adds less than 1e-9 of a term
     gap = np.abs(index[:, None, 2] - index[None, :, 2]) - 1
     near = gap * d[2] <= 7 * 0.32
     k = np.zeros((len(lo), len(lo), 3))
     for i, j in zip(*np.nonzero(near)):
         k[i, j] = largest(lo[j], lo[j] + d, lo[i], lo[i] + d, d, half, rng, 600)
+    # the cells that decide the errors once more, with a longer search
+    own = (gap == -1)[..., None]
+    for i in np.unique([np.argsort((k * m).sum(axis=1), axis=0)[-2:] for m in (1, own)]):
+        for j in np.flatnonzero(near[i]):
+            again = largest(lo[j], lo[j] + d, lo[i], lo[i] + d, d, half, rng, 2500, 4, 20, 0.75)
+            k[i, j] = np.maximum(k[i, j], again)
     k *= N * np.prod(d)
-    own = np.where((gap == -1)[..., None], k, 0.0)
-    return everywhere, k.sum(axis=1).max(axis=0), own.sum(axis=1).max(axis=0)
+    return everywhere, k.sum(axis=1).max(axis=0), (k * own).sum(axis=1).max(axis=0)
 
 
-def own_layer_range(slopes, bins):
-    """E4 in the local form without the neighbours along x3."""
+def range_errors(slopes, bins, count=3, nz=13, nx=7):
+    """E4 in the local form with all cells and without the neighbours along x3, ``((3.12), (3.11))``
+    each. (3.12) takes the maximum and the minimum of the density over the target cell separately
+    (closed form); (3.11), the bound of the source's tables, takes their largest difference at one
+    point of it: here by a dense sample, for the ``count`` worst cells."""
     index, lo, d = boxes(bins)
     k = slopes.change(lo, lo + d, lo, lo + d, "range")
-    return N * np.prod(d) * np.where(index[:, None, 2] == index[None, :, 2], k, 0).sum(1).max()
+    layer = index[:, None, 2] == index[None, :, 2]
+    w = np.linspace(0, 1, nz)[:, None]
+    x = np.array(list(itertools.product(np.linspace(0, 1, nx), repeat=3))) * d
+    out = []
+    for use in (np.ones_like(layer), layer):
+        coarse = (k * use).sum(axis=1)
+        fine = 0.0
+        for i in np.argsort(coarse)[-count:]:
+            total = 0.0
+            for j in np.flatnonzero(use[i] & (k[i] > 1e-9 * k[i].max())):
+                z = lo[j] + w * d
+                m, v = (lo[i] + x) @ F.T + MEAN0, (lo[i] + x) @ VAR.T + VAR0
+                p = np.exp(-((z[..., None, :] - m) ** 2) / (2 * v)) / np.sqrt(2 * np.pi * v)
+                p = np.moveaxis(p, -1, 0)
+                t = p[0][:, None, None] * p[1][None, :, None] * p[2][None, None, :]
+                total += (t.max(axis=-1) - t.min(axis=-1)).max()
+            fine = max(fine, total)
+        out.append((N * np.prod(d) * coarse.max(), N * np.prod(d) * fine))
+    return out
 
 
 def rules(n):
@@ -164,7 +194,8 @@ def rules(n):
 
 def integral_error(bins):
     """E5 in the local form: N times the largest integral over the safe set of |t(z | x) -
-    t(z | x')| with x, x' in one cell, over the corners and then around the best pair."""
+    t(z | x')| with x, x' in one cell, over the corners of every cell, then around the best
+    pairs of the three worst cells."""
     q = rules((24, 24, 160))
     rng = np.random.default_rng(0)
 
@@ -183,16 +214,14 @@ def integral_error(bins):
     index, lo, d = boxes(bins)
     corners = np.array(list(itertools.product([0.0, 1.0], repeat=3)))
     pairs = [np.r_[a, b] for a, b in itertools.combinations(corners, 2)]
-    # the noise is smallest, and so the change largest, for small x2 and x3
-    centre = LO + SIDE / 2
-    order = np.argsort(np.abs(lo + d / 2 - centre)[:, :2] @ (1 / SIDE[:2]) + 0.01 * index[:, 2])
+    at_corners = np.array([[distance(c + y[:3] * d, c + y[3:] * d) for y in pairs] for c in lo])
     best = 0.0
-    for c in lo[order[[0, len(lo) // 8]]]:
-        v = [distance(c + y[:3] * d, c + y[3:] * d) for y in pairs]
+    for i in np.argsort(at_corners.max(axis=1))[-3:]:
+        c, v = lo[i], at_corners[i]
         for first in np.argsort(v)[-2:]:
             y, top = 0.05 + 0.9 * pairs[first], v[first]
-            for k in range(80):
-                new = np.clip(y + 0.4 * 0.95**k * rng.normal(size=6), 0, 1)
+            for k in range(120):
+                new = np.clip(y + 0.4 * 0.96**k * rng.normal(size=6), 0, 1)
                 value = distance(c + new[:3] * d, c + new[3:] * d)
                 if value > top:
                     y, top = new, value
@@ -203,10 +232,10 @@ def integral_error(bins):
 def tables(slopes):
     """Part 1. Returns the numbers for the test."""
     out = {}
-    l1, l2, p1 = 0.4295, 0.6311, 0.9990
-    # E(next x1 | l1) = p1 l1 + (1 - p1) l2 = (1 - 2 k_d D) l1 + 2 k_d D D_ss  (Sec. 6.2.2)
-    interval = (p1 * l1 + (1 - p1) * l2 - l1) / (2 * gene.K_D * (gene.D_SS - l1))
-    print(f"Sampling interval from the printed l1, l2, p1: {interval:.2f} s")
+    # Sec. 6.2.2: l1 Phi(l1) + l2 (1 - Phi(l1)) = (1 - 2 k_d D) l1 with the printed l2 = -l1 gives
+    # 1 - Phi(l1) = k_d D
+    interval = (1 - NormalDist().cdf(3.0902)) / gene.K_D
+    print(f"Sampling interval from the printed l1 = 3.0902 of Sec. 6.2.2: {interval:.3f} s")
     whole = ddma.RectangularPartition.uniform(LO, HI, [1, 1, 1])
     for name, bins in GRIDS.items():
         print(f"{name}, grid {bins}: errors for {N} steps (above 1 they say nothing)")
@@ -215,16 +244,20 @@ def tables(slopes):
         e4 = [cell_errors(slopes, g, N, kind="range").max() for g in (whole, grid)]
         e5 = [integral_error(b) for b in ((1, 1, 1), bins)]
         right, halved = slope_errors(bins, 1.0), slope_errors(bins, 0.5)
+        e4_all, e4_layer = range_errors(slopes, bins)
         for f, form in enumerate(("global", "local")):
             printed = PRINTED[name, form]
             out[name, form] = (*right[f], e4[f], e5[f]), (*halved[f], e4[f], e5[f]), printed
             show = {"printed": printed, "ddma": out[name, form][0]}
             show["with the slope halved"] = out[name, form][1]
             if form == "local" and bins[0] > 1:
-                show["same, no x3 neighbours"] = (*halved[2], own_layer_range(slopes, bins), np.nan)
+                show["same, no x3 neighbours"] = (*halved[2], e4_layer[0], np.nan)
             for label, row in show.items():
                 cells = " ".join("       -" if np.isnan(v) else f"{v:8.4g}" for v in row)
                 print(f"  {form:6} {label:24} {cells}")
+        out[name, "(3.11)"] = e4_all[1], e4_layer[1]
+        print(f"  local  E4 by (3.11) instead of (3.12): {e4_all[1]:.4g}", end="")
+        print(f"; without x3 neighbours {e4_layer[1]:.4g}" if bins[0] > 1 else "")
         for kind in ("norm", "cell", "directional"):
             out[name, kind] = cell_errors(slopes, grid, N, kind=kind).max()
         ours = " ".join(f"{out[name, k]:8.4g}" for k in ("norm", "cell", "directional"))
@@ -236,8 +269,10 @@ def tables(slopes):
 
 
 def integrate(n=(16, 16, 60)):
-    """V_0 of Thm. 2.1 on Gauss-Legendre nodes: ``(nodes, V)``."""
+    """V_0 of Thm. 2.1 on Gauss-Legendre nodes: ``(nodes, share, V)``, ``share`` the share
+    of the safe set that a node stands for."""
     (a, wa), (b, wb), (c, wc) = rules(n)
+    share = np.einsum("i,j,k->ijk", wa, wb, wc) / np.prod(SIDE)
 
     def law(z, w, m, v):
         return np.exp(-((z - m) ** 2) / (2 * v)) / np.sqrt(2 * np.pi * v) * w
@@ -255,7 +290,7 @@ def integrate(n=(16, 16, 60)):
         W = np.einsum("ijk,bck->ijbc", V, T3, optimize=True)
         W = np.einsum("ijbc,abj->iabc", W, T2, optimize=True)
         V = np.einsum("iabc,ai->abc", W, T1, optimize=True)
-    return (a, b, c), V
+    return (a, b, c), share, V
 
 
 def level_sets(slopes, eps=100.0):
@@ -263,9 +298,9 @@ def level_sets(slopes, eps=100.0):
     grid = adaptive_grid(slopes, gene.SAFE, N, eps, kind="norm", scaling=SIDE / 2, cut="above")
     abstraction = density_abstraction(slopes, grid, kind="range", drop_below=1e-12)
     chain = abstraction.safety(N)
-    nodes, V = integrate()
+    nodes, share, V = integrate()
     X = np.stack(np.meshgrid(*nodes, indexing="ij"), axis=-1).reshape(-1, 3)
-    got, V = chain.value[abstraction.index_of(X)], V.ravel()
+    got, V, share = chain.value[abstraction.index_of(X)], V.ravel(), share.ravel()
     print(f"Fig. 6.6: adaptive grid with {grid.n_cells} cells (error (3.8) at most {eps:g}; "
           f"afterwards {chain.error:.3g} with (3.12))")  # fmt: skip
     print(f"  largest probability: chain {got.max():.5f}, integration {V.max():.5f}; "
@@ -274,7 +309,8 @@ def level_sets(slopes, eps=100.0):
     for level in (0.0015, 0.0013, 0.0011):
         inside = X[V > level]
         a, b = inside.min(axis=0), inside.max(axis=0)
-        print(f"  {level}    chain {np.mean(got > level):.2f}, integration {np.mean(V > level):.2f}"
+        c, v = share @ (got > level), share @ (V > level)
+        print(f"  {level}    chain {c:.2f}, integration {v:.2f}"
               f"    {a[0]:.3f}-{b[0]:.3f}    {a[1]:.3f}-{b[1]:.3f}")  # fmt: skip
     print(f"  safe set                                        {LO[0]:.3f}-{HI[0]:.3f}"
           f"    {LO[1]:.3f}-{HI[1]:.3f}")  # fmt: skip
@@ -324,20 +360,25 @@ def fewest_cells(A, std, eps, nodes=60):
     return 2 * 4 * (N * c / eps) ** 2
 
 
-def benchmark(runs=10):
-    """Part 3: mean numbers of cells ``{eps: (uniform, adaptive)}``."""
-    box, out = core.Box([-1, -1], [1, 1]), {}
-    print(f"Sec. 6.1, dimension 2, noise variance 0.5: mean number of cells, {runs} random systems")
-    print("  error    uniform (Alg. 2)    adaptive (Alg. 3)    no grid has fewer than")
+def benchmark(runs=30, eps=1.0):
+    """Part 3: number of cells per random system, ``(uniform, adaptive, fewest)``."""
+    box = core.Box([-1, -1], [1, 1])
     matrices = [closed_loop(2, np.random.default_rng(k)) for k in range(runs)]
     systems = [linear_slopes(A, np.sqrt(0.5), box) for A in matrices]
-    for eps in (2.0, 1.0):
-        u = np.mean([uniform_grid(s, box, N, eps).n_cells for s in systems])
-        a = np.mean([adaptive_grid(s, box, N, eps, kind="norm").n_cells for s in systems])
-        least = np.mean([fewest_cells(A, np.sqrt(0.5), eps) for A in matrices])
-        out[eps] = u, a, least
-        print(f"  {eps:<5g}    {u:<16.0f}     {a:<16.0f}     {least:.0f}")
-    print("  Fig. 6.1(a) shows about 430 (uniform) and 30 (adaptive) at error 1")
+    out = (
+        np.array([uniform_grid(s, box, N, eps).n_cells for s in systems]),
+        np.array([adaptive_grid(s, box, N, eps, kind="norm").n_cells for s in systems]),
+        np.array([fewest_cells(A, np.sqrt(0.5), eps) for A in matrices]),
+    )
+    print(
+        f"Sec. 6.1, dimension 2, noise variance 0.5, error {eps:g}: cells of {runs} random systems"
+    )
+    print("                               mean    smallest   largest")
+    names = ("uniform (Alg. 2)", "adaptive (Alg. 3)", "no grid has fewer than")
+    for name, v in zip(names, out):
+        print(f"  {name:<26} {v.mean():6.0f}     {v.min():6.0f}    {v.max():6.0f}")
+    print("  Fig. 6.1(a), means of 30 systems: about 430 (uniform) and 30 (adaptive). The law of")
+    print("  its matrices is not stated, and other laws give very different means.")
     return out
 
 

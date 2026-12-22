@@ -53,13 +53,13 @@ answer.value, answer.lower, answer.upper  # per cell
 | `"cell"` | (3.8) scaled by the cell's edges, (6.4) | same, after making the cell a cube |
 | `"directional"` | (3.9) | largest change along the cell |
 | `"range"` | (3.12) | largest minus smallest density, if smaller than (3.9) |
-| `"variation"` | half of (3.14) | total variation distance, closed form; no volume, no slope |
+| `"variation"` | half of the integral in (3.14), over the whole space | total variation distance, closed form; no volume, no slope |
 
 The source finds the maxima by numerical optimisation. ddma bounds them in closed form for
 Gaussian noise, so that the error is a bound also when an optimiser would miss the maximum; the
-price is a larger number (local form, (3.7): 10340 instead of 9201 in Table 6.2; (3.9): 110.8
-instead of 66.4 in Table 6.3, the worst case seen). On the
-examples tried, `"variation"` is the tightest by a factor of about two and the cheapest.
+price is a larger number: up to 1.7 times in the local form of the tables below, up to 4.5 times on
+one cell as large as $S$. `"variation"` is the cheapest, and about half of (3.9) when the noise
+is small beside $S$; with large noise it is the worse one (R-0102, examples).
 
 ## The grids
 
@@ -75,8 +75,9 @@ for this; ddma adds the probability it moved to the error.
 ## Reproduction
 
 - **Sampling interval of the gene model.** The source does not print it with the model. The
-  numbers $l_1$, $l_2$, $p_1$ of Sec. 6.2.2 give 1.00 s, the value ddma had assumed.
-- **Tables 6.2 and 6.3** (errors E1 to E5, bounds (3.7), (3.8), (3.9), (3.12), (3.14), ten steps):
+  numbers $\ell_1 = -\ell_2 = 3.0902$ of Sec. 6.2.2 give $\Delta = (1 - \Phi(\ell_1)) / k_d = 1.000$ s,
+  the value ddma had assumed.
+- **Tables 6.2 and 6.3** (errors E1 to E5, bounds (3.7), (3.8), (3.9), (3.11), (3.14), ten steps):
 
   | | E1 | E2 | E3 | E4 | E5 |
   |---|---|---|---|---|---|
@@ -84,34 +85,41 @@ for this; ddma adds the probability it moved to the error.
   | ddma | 13950 | 2753 | 1595 | 230.9 | 13.56 |
   | ddma, slope in the mean halved | 7095 | 1376 | 799.2 | 230.9 | 13.56 |
   | Table 6.2, local, printed | 1577.3 | 283.4 | 167.3 | 48.6 | 13.5 |
-  | ddma | 9201 | 1624 | 958 | 146.3 | 13.57 |
-  | ddma, halved, no neighbours along $x_3$ | 1559 | 280.5 | 165.8 | 49.41 | - |
+  | ddma | 9270 | 1647 | 972.1 | 143.2 | 13.57 |
+  | ddma, halved, no neighbours along $x_3$ | 1580 | 284 | 167.6 | 48.56 | - |
   | Table 6.3, global, printed | 864.3 | 402 | 300 | 219.2 | 13.6 |
-  | ddma | 1700 | 788.9 | 580.3 | 230.9 | 13.56 |
-  | ddma, halved | 864.3 | 401.7 | 296.6 | 230.9 | 13.56 |
+  | ddma | 1700 | 788.9 | 583.1 | 230.9 | 13.57 |
+  | ddma, halved | 864.3 | 401.7 | 301 | 230.9 | 13.57 |
   | Table 6.3, local, printed | 90.3 | 42.4 | 33.5 | 24.1 | 7.8 |
-  | ddma | 176.6 | 84.05 | 66.39 | 24.37 | 7.286 |
-  | ddma, halved | 89.75 | 42.79 | 34.04 | 24.37 | 7.286 |
+  | ddma | 178 | 85.02 | 66.86 | 24.11 | 7.319 |
+  | ddma, halved | 90.52 | 43.25 | 34.3 | 24.11 | 7.319 |
+
+  E1 to E3, E5 and the local E4 are maxima found by search, so slightly too small if anything;
+  E4 is (3.11), as in the source.
 
 - **Fig. 6.6** (safety probability of the gene model): on an adaptive grid of 3240 cells the
   largest probability is 0.00207 (0.00206 by direct integration), and the level sets 0.0015,
-  0.0013 and 0.0011 extend as in the figure. The error bound is 28.8 and says nothing about a
+  0.0013 and 0.0011 have the extents seen in the figure. The error bound is 28.8 and says nothing about a
   probability of 0.002; the source's own run has 15236 cells and an error of 1.94, also above 1.
-- **Sec. 6.1**, dimension 2: 437 cells for the uniform grid at error 1, against about 430 in
-  Fig. 6.1(a).
+- **Sec. 6.1**, dimension 2, error 1: 531 cells for the uniform grid on average over 30 random
+  systems (121 to 1296), against about 430 in Fig. 6.1(a). The source does not say how it draws
+  the matrices, and other laws give other means (thousands for normal entries), so only the order of magnitude can be compared.
 
 ## Known issues
 
 - **E1 to E3 of Tables 6.2 and 6.3 look about half as large as they should be.** The global ones are
-  matched within about 1 % if the derivative of a Gaussian density with respect to its mean is taken as
+  matched within 0.5 % if the derivative of a Gaussian density with respect to its mean is taken as
   $(z - \mu)/(2 \sigma^2)$ times the density; the right factor is $(z - \mu)/\sigma^2$. This
   is inferred from the numbers; the authors' code was not seen. The theorems are not affected.
-- **The local errors of Table 6.2 are too small.** They come out within about 2 % when the cells above and
-  below along $x_3$ are left out of the sum. With all cells, E4 is 146.3 instead of 48.6. Again
-  inferred from the numbers.
+- **The local errors of Table 6.2 are too small.** They come out within 0.3 % when the cells above and
+  below along $x_3$ are left out of the sum (E1 to E3 with the halved slope). With all cells, E4 is
+  143 instead of 48.6. Again inferred from the numbers.
+- **Table 6.3.** The global E4 does not depend on the grid, so 219.2 here and 230.9 in Table 6.2
+  cannot both be right; ddma gets 230.9. The local E5, 7.8, is about 7 % above the largest value
+  found (7.32).
 - **Fig. 6.1(a), adaptive.** About 30 cells at error 1 in dimension 2 cannot be reached with
-  boxes and the bound (3.7) on systems like those whose uniform grid has 430 cells: at least 88 are needed on average
-  (R-0102, item 5). ddma's Alg. 3 needs 365. The source does not print its random matrices, nor
+  boxes and the bound (3.7) on systems like those whose uniform grid has about 430 cells: on average at least
+  100 are needed for ddma's random systems (R-0102, item 5). ddma's Alg. 3 needs 487. The source does not print its random matrices, nor
   the law they are drawn from in full, so this is a suspicion, not a proven error.
 
 ## Not reproduced
