@@ -424,8 +424,15 @@ def expected_cost(
         policy = _given_policy(policy, N, enabled, may_stop)
     pairs = np.flatnonzero(enabled)
     per_transition = callable(costs.running)
-    ptr, succ = model.support()._cached_rows()
+    support = []  # (ptr, succ) of the possible next states, listed when first needed
+
+    def successors():
+        if not support:
+            support.extend(model.support()._cached_rows())
+        return support
+
     if per_transition:
+        ptr, succ = successors()
         rows = {int(k): succ[ptr[k] : ptr[k + 1]] for k in pairs}
         steps = {k: costs.step_costs(*divmod(k, n_p), ys) for k, ys in rows.items()}
 
@@ -436,6 +443,7 @@ def expected_cost(
         if not per_transition:
             bad, charged = np.isinf(W), None
             if highest and bad.any():
+                ptr, succ = successors()
                 count = np.concatenate([[0], np.cumsum(bad[succ])])
                 charged = count[ptr[ks + 1]] > count[ptr[ks]]
             return costs.running.ravel()[ks] + _mean_with_inf(
