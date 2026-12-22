@@ -91,7 +91,8 @@ and 1,511; 35,722 and 1,611,162; 25,516 and 1,228,749). The number of transition
 0.88 to 1.07 times the printed one for one zone, 0.73 to 1.06 for two zones, 1.00 to 1.17 for the
 drone. The intervals of Fig. 7 are equal to the printed ones.
 
-**Spacecraft docking (Table 3, our method), median of three draws.**
+**Spacecraft docking (Table 3, our method), median of three draws.** 16 steps as in the authors' script;
+App. F.2 speaks of 8 time steps.
 
 | noise | $N$ | paper | source | simulated | kept | pilot | whole |
 |---|---|---|---|---|---|---|---|
@@ -104,20 +105,24 @@ drone. The intervals of Fig. 7 are equal to the printed ones.
 | x10 | 400 | 0.52 | 0.48 | 0.71 | 0.32 | 0.51 | 0.38 |
 | x10 | 1600 | 0.62 | 0.60 | 0.71 | 0.48 | 0.64 | 0.57 |
 
-**Drone under turbulence (Sec. 6.2), guaranteed probability, one draw** (needs the authors' noise
-file). The paper states about 0.75 for $N \ge 3200$.
+**Drone under turbulence (Sec. 6.2), guaranteed probability within 64 steps, one draw.** The paper says
+that 0.75 is guaranteed for $N \ge 3200$. This needs the authors' noise file, so it is run by hand. The
+start is that of the authors' code; from the start in the caption of Fig. 10 ($p_z = -6$) "source" gives
+0.579 for $N = 3200$. The samples are drawn with replacement from a file of 1000, so the confidence of
+"whole" is about the law of that file, not about turbulence.
 
 | $N$ | source | kept | pilot | whole | simulated (source) |
 |---|---|---|---|---|---|
-| 25 | 0.002 | 0.000 | 0.000 | 0.000 | 0.730 |
-| 100 | 0.109 | 0.006 | 0.032 | 0.001 | 0.786 |
-| 400 | 0.370 | 0.061 | 0.373 | 0.119 | 0.791 |
-| 1600 | 0.662 | 0.223 | 0.686 | 0.492 | 0.908 |
-| 3200 | 0.744 | 0.326 | 0.774 | 0.645 | 0.906 |
-| 12800 | 0.840 | 0.534 | 0.866 | 0.820 | 0.906 |
+| 25 | 0.002 | 0.000 | 0.000 | 0.000 | 0.734 |
+| 100 | 0.115 | 0.006 | 0.032 | 0.001 | 0.789 |
+| 400 | 0.383 | 0.061 | 0.374 | 0.119 | 0.792 |
+| 1600 | 0.672 | 0.223 | 0.688 | 0.496 | 0.906 |
+| 3200 | 0.751 | 0.326 | 0.777 | 0.650 | 0.910 |
+| 12800 | 0.847 | 0.535 | 0.871 | 0.825 | 0.912 |
 
 **One-zone temperature (Figs. 13 and 15), average over the cells.** With $N = 12800$ and 64 steps:
-source 0.811, kept 0.792, pilot 0.837, whole 0.811; the model with the known law gives 0.878.
+source 0.811, kept 0.792, pilot 0.837, whole 0.811; the model with the known law gives 0.878. Without a
+time limit source and kept give the same three decimals (the paper: the difference is marginal).
 
 What is not regenerated is listed in `docs/REPRODUCTION.md`.
 

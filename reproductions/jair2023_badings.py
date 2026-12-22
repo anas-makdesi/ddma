@@ -8,7 +8,7 @@ What is regenerated:
 - Table 2: states and choices of the three models (equal to the printed ones, up to one row the
   source adds for the outside), and the number of transitions, which depends on the noise draw;
 - Table 3, "our method": the guarantee for the spacecraft docking problem, two noise levels;
-- Fig. 13, Fig. 15 (finite horizons): one-zone temperature control;
+- Fig. 13, Fig. 15 (averages): one-zone temperature control;
 - Sec. 6.2 (``--uav``): the drone under turbulence, with the authors' noise file.
 
 Every guarantee is computed in four ways:
@@ -27,7 +27,7 @@ Every guarantee is computed in four ways:
 The noise samples are ours: the paper's draws are not published, so numbers that depend on them
 agree only within their spread over draws.
 
-Run:  python reproductions/jair2023_badings.py             (about 40 s)
+Run:  python reproductions/jair2023_badings.py             (about 1 min)
       python reproductions/jair2023_badings.py --sizes     (Table 2, larger models, 1 min)
       python reproductions/jair2023_badings.py --uav FILE  (input/TurbulenceNoise_N=1000.csv of
                                                             github.com/LAVA-LAB/DynAbs)
