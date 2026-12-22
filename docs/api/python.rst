@@ -199,6 +199,33 @@ an outside game solver; see :doc:`../methods/scots`.
 .. autofunction:: ddma.tools.abstraction.scots.read_winning_domain
 .. autofunction:: ddma.tools.abstraction.scots.read_controller
 
+Outside solvers for interval MDPs (``ddma.tools.probabilistic``)
+----------------------------------------------------------------
+
+IntervalMDP.jl (Julia) as an outside solver; see :doc:`../methods/intervalmdp`.
+
+.. automodule:: ddma.tools.probabilistic.models
+   :no-members:
+
+.. automodule:: ddma.tools.probabilistic.intervalmdp
+   :no-members:
+
+.. autoclass:: ddma.tools.probabilistic.IntervalMDPModel
+   :members: n_states, n_pairs, n_transitions, pair_states, sums, from_dense
+.. autofunction:: ddma.tools.probabilistic.solve_with_intervalmdp
+.. autoclass:: ddma.tools.probabilistic.IntervalMDPSolution
+.. autofunction:: ddma.tools.probabilistic.setup_intervalmdp
+.. autofunction:: ddma.tools.probabilistic.intervalmdp_available
+.. autofunction:: ddma.tools.probabilistic.read_bmdp_tool
+.. autofunction:: ddma.tools.probabilistic.write_bmdp_tool
+.. autoexception:: ddma.tools.probabilistic.IntervalMDPError
+.. automodule:: ddma.tools.probabilistic.convert
+   :no-members:
+.. autofunction:: ddma.tools.probabilistic.to_interval_model
+.. autoclass:: ddma.tools.probabilistic.ExportedModel
+   :members: mask
+.. autofunction:: ddma.tools.probabilistic.from_interval_model
+
 Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.oracles``)
 -----------------------------------------------------------------------------------------------------------
 

@@ -74,6 +74,20 @@ widening to intervals. `tests/test_finite_stochastic.py` does this for all distr
 a given total variation of a nominal one. The sets of different pairs must be independent; sets
 linked across states do not fit.
 
+## Outside solvers
+
+```python
+from ddma.tools.probabilistic import solve_with_intervalmdp, to_interval_model
+
+out = to_interval_model(model)  # out.looser: intervals may allow more than the model
+s = solve_with_intervalmdp(out.model, reach=out.mask(target), avoid=out.mask(avoid), horizon=10)
+s.value[: model.n_states]  # r.lower, or a bound below it when out.looser
+```
+
+The table needs an action in every state, so states without an enabled input get a move to an
+extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(unsafe, True)`.
+{func}`~ddma.tools.probabilistic.from_interval_model` goes the other way.
+
 ## Checks
 
 - Both means agree with linear programs built from the definition of each set.
@@ -84,3 +98,5 @@ linked across states do not fit.
 - For one distribution per pair, the best probability equals the best over all step-dependent
   controllers, found by enumeration.
 - NumPy and the compiled kernel return the same bits.
+- IntervalMDP.jl gives the same values, or valid bounds when a model was widened to intervals
+  (`tests/test_stochastic_convert.py`; runs in the workflow `outside-tools-intervalmdp.yml`).

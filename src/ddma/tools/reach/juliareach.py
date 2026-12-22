@@ -117,15 +117,22 @@ def setup_juliareach(project: str | None = None) -> None:
 
 
 class _Session:
-    """One Julia process running ``ddma_server.jl``."""
+    """One Julia process that answers JSON lines, here running ``ddma_server.jl``.
+    Subclasses for other Julia tools set ``error`` and ``_arguments``."""
+
+    error = JuliaReachError
+
+    def _arguments(self) -> list:
+        """Julia's arguments: the environment and the script."""
+        return [*_project_args(), _server_path()]
 
     def __init__(self):
         exe = _julia()
         if exe is None:
-            raise JuliaReachError("no Julia executable found (install Julia or set DDMA_JULIA)")
+            raise self.error("no Julia executable found (install Julia or set DDMA_JULIA)")
         self._log = tempfile.TemporaryFile(mode="w+")
         self.proc = subprocess.Popen(
-            [exe, "--startup-file=no", *_project_args(), _server_path()],
+            [exe, "--startup-file=no", *self._arguments()],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self._log,
@@ -143,12 +150,12 @@ class _Session:
             if not line:
                 self._log.seek(0)
                 tail = self._log.read()[-3000:]
-                raise JuliaReachError(f"the Julia process stopped; its log ends with:\n{tail}")
+                raise self.error(f"the Julia process stopped; its log ends with:\n{tail}")
             line = line.strip()
             if line.startswith("{"):
                 answer = json.loads(line)
                 if "error" in answer:
-                    raise JuliaReachError(answer["error"])
+                    raise self.error(answer["error"])
                 return answer
 
     def ask(self, request: dict) -> dict:
