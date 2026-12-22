@@ -157,6 +157,23 @@ Grid-free reach tubes of linear systems (the tools as verifiers); see
    :members: n_sets, covers, at_instants, overall, plus_box
 .. autofunction:: ddma.tools.reach.tubes.tube_session
 
+Outside model checker for probabilistic models (``ddma.tools.probabilistic.prism``)
+-----------------------------------------------------------------------------------
+
+PRISM through its own model files; see :doc:`../methods/prism`.
+
+.. automodule:: ddma.tools.probabilistic.prism
+   :no-members:
+
+.. autofunction:: ddma.tools.probabilistic.prism.check
+.. autoclass:: ddma.tools.probabilistic.prism.PrismResult
+.. autoclass:: ddma.tools.probabilistic.prism.PrismStrategy
+.. autofunction:: ddma.tools.probabilistic.prism.write_model
+.. autofunction:: ddma.tools.probabilistic.prism.read_model
+.. autofunction:: ddma.tools.probabilistic.prism.read_strategy
+.. autofunction:: ddma.tools.probabilistic.prism.prism_binary
+.. autofunction:: ddma.tools.probabilistic.prism.prism_version
+
 Outside abstraction tools (``ddma.tools.abstraction``)
 ------------------------------------------------------
 
