@@ -14,7 +14,11 @@ on:
     paths:
       - "src/ddma/tools/probabilistic/**"
       - "src/ddma/tools/reach/juliareach.py"
+      - "src/ddma/core/finite_stochastic.py"
+      - "cpp/ddma_stochastic.hpp"
       - "tests/test_intervalmdp.py"
+      - "tests/test_stochastic_convert.py"
+      - "tests/test_finite_stochastic.py"
       - "reproductions/adhs2024_mathiesen.py"
       - ".github/workflows/outside-tools-intervalmdp.yml"
   workflow_dispatch:
@@ -57,7 +61,7 @@ jobs:
       - name: IntervalMDP.jl into a Julia environment
         run: python -c "import os; from ddma.tools.probabilistic import setup_intervalmdp; setup_intervalmdp(revision=os.environ['REVISION'] or None)"
       - name: tests with the real tool
-        run: python -m pytest -q -m tools tests/test_intervalmdp.py -rs -s
+        run: python -m pytest -q -m tools tests/test_intervalmdp.py tests/test_stochastic_convert.py -rs -s
       - name: examples of the tool paper
         if: ${{ !cancelled() }}
         run: python reproductions/adhs2024_mathiesen.py

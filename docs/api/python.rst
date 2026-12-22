@@ -236,6 +236,12 @@ IntervalMDP.jl (Julia) as an outside solver; see :doc:`../methods/intervalmdp`.
 .. autofunction:: ddma.tools.probabilistic.read_bmdp_tool
 .. autofunction:: ddma.tools.probabilistic.write_bmdp_tool
 .. autoexception:: ddma.tools.probabilistic.IntervalMDPError
+.. automodule:: ddma.tools.probabilistic.convert
+   :no-members:
+.. autofunction:: ddma.tools.probabilistic.to_interval_model
+.. autoclass:: ddma.tools.probabilistic.ExportedModel
+   :members: mask
+.. autofunction:: ddma.tools.probabilistic.from_interval_model
 
 Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.oracles``)
 -----------------------------------------------------------------------------------------------------------
@@ -1069,6 +1075,20 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. autoclass:: ddma.core.SafetyResult
 .. autoclass:: ddma.core.ReachResult
 .. autofunction:: ddma.core.as_finite
+
+Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
+
+.. automodule:: ddma.core.finite_stochastic
+   :no-members:
+.. autoclass:: ddma.core.StochasticTransitions
+   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability
+.. autoclass:: ddma.core.MarkovTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.IntervalTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.SetValuedTransitions
+   :members: from_clusters, from_transitions, table, support, mean, to_intervals
+.. autoclass:: ddma.core.ProbabilityResult
 
 Progress facts (core change CR-2):
 
