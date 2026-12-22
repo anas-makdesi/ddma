@@ -12,6 +12,7 @@ import pytest
 from ddma.core import Box, ConstrainedMatrixZonotope, ConstrainedZonotope, MatrixZonotope, Zonotope
 from ddma.core.data import TransitionData
 from ddma.methods.matrix_zonotope_reachability import (
+    ConstrainedMatrixZonotopeOracle,
     MatrixZonotopeOracle,
     consistent_models,
     consistent_models_constrained,
@@ -259,6 +260,8 @@ def test_paper_example_side_information_is_true():
     "entry, method",
     [
         ("thermal_two_zone", "ddma.matrix_zonotope.lti.safety"),
+        ("thermal_two_zone", "ddma.matrix_zonotope.lti.constrained.safety"),
+        ("dc_motor_pola", "ddma.matrix_zonotope.lti.constrained.safety"),
         ("building_bds01", "ddma.matrix_zonotope.lti"),
     ],
 )
@@ -418,3 +421,142 @@ def test_recipes_refuse_a_constant_term():
         assert "constant term" in recipe._linear_with_noise_box(None)
     finally:
         recipe.knowledge = old
+
+
+# ---------------------------------------------------------------- Alg. 2 as an oracle
+
+
+def _box_oracle(N, W=W2, **kw):
+    return ConstrainedMatrixZonotopeOracle(N, W, [-1, -1, -1], [1, 1, 1], **kw)
+
+
+@pytest.mark.parametrize("which", ["2", "3"])
+def test_constrained_oracle_bounds(which):
+    """The box contains the one-step image under every model tried (the true one and
+    extreme ones), lies inside the Prop. 2 hull at the nodes, and inside Alg. 1's box."""
+    rng = np.random.default_rng(21)
+    X, U, Xn = _data(rng, 25)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    if which == "3":
+        N = with_side_information(N, np.eye(2), np.zeros((2, 3)), np.ones((2, 3)))
+    oracle = _box_oracle(N, nodes=3)
+    c = np.array([[0.0, 1.0], [-1.0, 0.0], [0.3, -0.4]])
+    r, u = np.array([0.1, 0.05]), np.array([[1.0], [0.0], [0.2]])
+    ylo, yhi = oracle.box_image(c - r, c + r, u)
+    # models at the ends of random directions of the constrained set, and the true one
+    Z = N.as_constrained_zonotope()
+    models = [np.hstack([A2, B2])]
+    from ddma.core.constrained_zonotope import _linprog
+
+    for d in rng.normal(size=(12, Z.dim)):
+        _, beta, _ = _linprog(-(d @ Z.generators), A_eq=Z.A, b_eq=Z.b)
+        models.append((Z.center + Z.generators @ beta).reshape(2, 3, order="F"))
+    for k in range(3):
+        x = np.vstack([c[k] + r * s for s in ([1, 1], [1, -1], [-1, 1], [-1, -1])])
+        z = np.hstack([x, np.repeat(u[k : k + 1], 4, axis=0)])
+        for M in models:
+            y = z @ M.T
+            assert np.all(y - 0.01 >= ylo[k] - 1e-7) and np.all(y + 0.01 <= yhi[k] + 1e-7)
+    for k in range(2):  # centres at nodes: no interpolation
+        b = reach_step(N, Box(c[k] - r, c[k] + r), u[k], W2).box_hull()
+        assert np.all(ylo[k] >= b.lo - 1e-6) and np.all(yhi[k] <= b.hi + 1e-6)
+    alo, ahi = MatrixZonotopeOracle(consistent_models(X, W2, U, Xn), W2).box_image(c - r, c + r, u)
+    assert np.all(ylo[:2] >= alo[:2] - 1e-9) and np.all(yhi[:2] <= ahi[:2] + 1e-9)
+
+
+def test_constrained_oracle_interpolation_is_an_upper_bound():
+    rng = np.random.default_rng(22)
+    X, U, Xn = _data(rng, 25)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    coarse, fine = _box_oracle(N, nodes=2), _box_oracle(N, nodes=5)
+    z = rng.uniform(-1, 1, size=(15, 3))
+    c, u = z[:, :2], z[:, 2:]
+    S = N.as_constrained_zonotope()
+    for oracle in (coarse, fine):
+        ylo, yhi = oracle.box_image(c, c, u)
+        for k in range(len(z)):
+            for i in range(2):  # the support of {(X z)_i : X in N}, one linear program
+                E = np.zeros((2, 3))
+                E[i] = z[k]
+                d = E.reshape(-1, order="F")
+                assert yhi[k, i] >= S.support(d)[0] + 0.01 - 1e-9
+                assert ylo[k, i] <= -S.support(-d)[0] - 0.01 + 1e-9
+    wide = np.subtract(*coarse.box_image(c, c, u)[::-1])
+    narrow = np.subtract(*fine.box_image(c, c, u)[::-1])
+    assert np.all(narrow <= wide + 1e-9) and narrow.sum() < wide.sum()
+
+
+def test_constrained_oracle_without_noise_or_constraints():
+    rng = np.random.default_rng(23)
+    X, U, Xn = _data(rng, 20, noise=False)
+    none = Zonotope(np.zeros(2))
+    c, r, u = np.array([[0.2, 0.1]]), 0.05, np.array([[0.3]])
+    N = consistent_models_constrained(X, none, U, Xn)  # one model
+    ylo, yhi = _box_oracle(N, none).box_image(c - r, c + r, u)
+    y, rad = c @ A2.T + u @ B2.T, r * np.abs(A2).sum(axis=1)
+    np.testing.assert_allclose(ylo, y - rad, atol=1e-10)
+    np.testing.assert_allclose(yhi, y + rad, atol=1e-10)
+    # no constraints: the box of Alg. 1 at the nodes
+    X, U, Xn = _data(rng, 20)
+    M = consistent_models(X, W2, U, Xn)
+    z, w = np.array([[1.0, -1.0]]), np.array([[1.0]])
+    a = _box_oracle(M).box_image(z - r, z + r, w)
+    b = MatrixZonotopeOracle(M, W2).box_image(z - r, z + r, w)
+    np.testing.assert_allclose(a, b, atol=1e-12)
+
+
+def test_constrained_oracle_checks_its_arguments():
+    rng = np.random.default_rng(24)
+    X, U, Xn = _data(rng, 20)
+    N = consistent_models_constrained(X, W2, U, Xn)
+    with pytest.raises(ValueError, match="nodes"):
+        _box_oracle(N, nodes=1)
+    with pytest.raises(ValueError, match="z_lo"):
+        ConstrainedMatrixZonotopeOracle(N, W2, [0, 0], [1, 1])
+    with pytest.raises(ValueError, match="outside"):
+        _box_oracle(N).box_image([[1.5, 0]], [[1.7, 0.1]], [[0.0]])
+    side = with_side_information(N, np.eye(2), np.zeros((2, 3)), np.ones((2, 3)))
+    given = _box_oracle(side).assumption()
+    assert "side_information" in given.parameters and given.results == ("R-0088", "R-0093")
+    assert "side_information" not in _box_oracle(N).assumption().parameters
+
+
+def test_oracle_assumption_of_models_given_by_hand():
+    """Models not built from data by ddma: that they contain the true one is an assumption."""
+    M = MatrixZonotope(np.hstack([A2, B2]), 0.01 * np.ones((1, 2, 3)))
+    for oracle in (MatrixZonotopeOracle(M, W2), _box_oracle(M)):
+        assert "given set of models" in oracle.assumption().statement
+    rng = np.random.default_rng(25)
+    X, U, Xn = _data(rng, 20)
+    given = MatrixZonotopeOracle(consistent_models(X, W2, U, Xn), W2).assumption()
+    assert "built from such data" in given.statement
+
+
+def test_constrained_safety_with_a_finite_input_set():
+    """Finite input sets have no bounds of their own: the box of the linear programs comes
+    from the points."""
+    from types import SimpleNamespace
+
+    from ddma.core import FiniteSet
+    from ddma.methods import matrix_zonotope_reachability_recipe as recipe
+
+    rng = np.random.default_rng(26)
+    data = _data(rng, 60)
+    N = consistent_models_constrained(data[0], W2, data[1], data[2])
+    X = Box([-1, -1], [1, 1])
+    view = SimpleNamespace(
+        sets={"X": X, "U": FiniteSet([[-1.0], [0.0], [1.0]])},
+        spec=SimpleNamespace(sets={"safe": X}),
+        n_x=2,
+    )
+    ctx = SimpleNamespace(budget=SimpleNamespace(cells=6, options={}))
+    seen = {}
+
+    def outcome(view, ctx, oracle, T, name, note):
+        seen["box"] = (oracle.z_lo.tolist(), oracle.z_hi.tolist())
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(recipe, "_models", lambda *a, **k: (N, W2, 60))
+        mp.setattr(recipe, "_safety_outcome", outcome)
+        recipe._lti_constrained_safety(view, ctx)
+    assert seen["box"] == ([-1, -1, -1], [1, 1, 1])

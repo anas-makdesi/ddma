@@ -639,6 +639,9 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models_constrained
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.with_side_information
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.models_from_regressor
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.constrained_models_from_regressor
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.right_inverse
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_step
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_guarantee
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reachable_sets
@@ -646,8 +649,28 @@ see :doc:`../methods/alanwar2023datadriven`.
    :members: steps, interval_hulls, output_bounds
 .. autoclass:: ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle
    :members:
+.. autoclass:: ddma.methods.matrix_zonotope_reachability.ConstrainedMatrixZonotopeOracle
+   :members:
 .. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
    :no-members:
+
+Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
+-----------------------------------------------------------------------------------------------------
+
+The same with states measured through noise (Alanwar et al. 2023, Props. 3-4, Alg. 4; R-0093);
+see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_measurement_noise
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.measured_columns
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.measurement_error_zonotope
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.consistent_models_measured
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.consistent_models_measured_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.practical_model
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.practical_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_measurement_noise.PracticalModel
+   :members: step
 
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
@@ -1115,6 +1138,8 @@ Costs and proven cost bounds (core change CR-5; :doc:`../methods/reissig2019opti
    :members: finite, allowed
 .. autofunction:: ddma.core.optimal_stopping
 .. autofunction:: ddma.core.value_iteration
+.. autofunction:: ddma.core.expected_cost
+.. autoclass:: ddma.core.ExpectedCostResult
 
 .. automodule:: ddma.synthesis.optimal
    :no-members:
