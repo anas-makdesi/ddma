@@ -1,0 +1,43 @@
+Table 1: certified part of the domain at the error bound of App. A
+system                    hidden        n    eps source %  ddma %
+WaterTank                 [12]          1  0.097    100.0   100.0
+(timing) WaterTank/small: <t> s, <t> boxes; source <t> s
+WaterTank                 3x[64]        1  0.007    100.0   100.0
+(timing) WaterTank/<t>: <t> s, <t> boxes; source <t> s
+JetEngine                 [10, 16]      2  0.039    100.0   100.0
+(timing) JetEngine/small: <t> s, <t> boxes; source <t> s
+JetEngine                 3x[64]        2  0.012    100.0   100.0
+(timing) JetEngine/<t>: <t> s, <t> boxes; source <t> s
+SteamGovernor             [12]          3  0.105    100.0   100.0
+(timing) SteamGovernor/small: <t> s, <t> boxes; source <t> s
+SteamGovernor             3x[64]        3   0.06    100.0   100.0
+(timing) SteamGovernor/<t>: <t> s, <t> boxes; source <t> s
+Exponential               [14, 14]      2  0.112    100.0   100.0
+(timing) Exponential/small: <t> s, <t> boxes; source <t> s
+Exponential               3x[64]        2   0.04    100.0   100.0
+(timing) Exponential/<t>: <t> s, <t> boxes; source <t> s
+NonLipschitzVectorField1  [10]          2   0.11    100.0   100.0
+(timing) NonLipschitzVectorField<t>/small: <t> s, <t> boxes; source <t> s
+NonLipschitzVectorField1  3x[64]        2   0.03    100.0   100.0
+(timing) NonLipschitzVectorField<t>/<t>: <t> s, <t> boxes; source <t> s
+NonLipschitzVectorField2  [12, 10]      2  0.081    100.0   100.0
+(timing) NonLipschitzVectorField<t>/small: <t> s, <t> boxes; source <t> s
+NonLipschitzVectorField2  3x[64]        2   0.02    100.0   100.0
+(timing) NonLipschitzVectorField<t>/<t>: <t> s, <t> boxes; source <t> s
+VanDerPolOscillator       3x[64]        2   0.25    100.0   100.0
+(timing) VanDerPolOscillator/<t>: <t> s, <t> boxes; source <t> s
+Sine2D                    3x[64]        2   0.02    100.0   100.0
+(timing) Sine<t>D/<t>: <t> s, <t> boxes; source <t> s
+NonlinearOscillator       3x[64]        1 0.1645    100.0   100.0
+(timing) NonlinearOscillator/<t>: <t> s, <t> boxes; source <t> s
+LowThrustSpacecraft       3x[64]        7   0.01    100.0   100.0
+(timing) LowThrustSpacecraft/<t>: <t> s, <t> boxes; source <t> s
+
+Sec. 4.2: trajectory predictor, eps = 0.1 (source: 99.03 % certified)
+largest error of the least squares affine predictor: 0.0994
+least squares affine predictor: mean squared error 0.0017 (states scaled to [-1, 1]), largest 0.099; within eps on 100.0 % of the samples
+  certified 100.00 %, 0 counterexamples at 0 points; from a 16 x 16 grid 100.00 %
+trained, seed 0: mean squared error 0.0019 (states scaled to [-1, 1]), largest 0.129; within eps on 99.8 % of the samples
+  certified 83.82 %, 33 counterexamples at 2 points; from a 16 x 16 grid 99.22 %
+trained, seed 10: mean squared error 0.0020 (states scaled to [-1, 1]), largest 0.129; within eps on 99.6 % of the samples
+  certified 91.18 %, 18 counterexamples at 1 points; from a 16 x 16 grid 98.91 %

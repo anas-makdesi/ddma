@@ -14,7 +14,7 @@ state holds the concentrations (nM) of the active gene, the mRNA and the protein
 
 with independent standard normal :math:`\\varsigma_i`. The question is the probability of
 staying within 10 % of the steady state for a number of steps. The source does not print the
-sampling interval :math:`\\Delta`; ddma takes 1 s.
+sampling interval :math:`\\Delta`; its numbers :math:`l_1, l_2, p_1` in Sec. 6.2.2 give 1 s.
 """
 
 import numpy as np
@@ -28,7 +28,7 @@ from .random_linear import PROBABILISTIC
 
 K_D, K_R, GAMMA_R, GAMMA_P = 0.001, 0.0078, 0.0039, 0.0007  # 1/s, Table 6.1
 K_P = 11 * GAMMA_R
-DT = 1.0  # not printed in the source
+DT = 1.0  # not printed in the source; follows from l1, l2, p1 of its Sec. 6.2.2
 P_SS = 65.0
 M_SS = GAMMA_P / K_P * P_SS
 D_SS = GAMMA_R / K_R * M_SS
@@ -123,8 +123,8 @@ def benchmark() -> Benchmark:
         reported={"steady_state": (0.5303, 1.0606, 65.0)},
         status="partial",
         notes=(
-            "The source does not print the sampling interval; ddma takes 1 s, so the "
-            "source's error and size numbers cannot be compared.",
+            "The source does not print the sampling interval; its numbers l1, l2, p1 in Sec. 6.2.2 "
+            "give 1 s (reproductions/siads2013_soudjani.py, which also compares its errors).",
             "The source's states are all nonnegative concentrations; X is the box in which "
             "the process has to stay, the part the source grids.",
             "Sec. 6.2 also treats a version whose gene switches between two modes at random; "

@@ -61,7 +61,7 @@ core struct.
 | `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
 | `random_linear_lahijanian` | P1 | planar linear system, random | Gaussian noise cut off to $[-0.4, 0.4]^2$ | $P_{<0.05}$ of an obstacle in one step (and two more) | Lahijanian et al. 2015, Sec. VIII-A |
 | `bistable_switch_dutreix` | P2 | nonlinear monotone switch on $[0, 4]^2$, random, the state stays on the boundary | Gaussian noise cut off to $[-0.4, -0.2]^2$ | probabilistic LTL | Dutreix and Coogan 2021, eq. (17) |
-| `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, ddma's choice) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
+| `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, from the numbers of Sec. 6.2.2) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
