@@ -13,7 +13,8 @@
 # rowval.bin (Int64), lower.bin and upper.bin (Float64). The answers are written next to
 # them: value.bin and, with "strategy", strategy.bin (Int64 actions from 0; states times 1,
 # or times K for a finite horizon, first step first) and strategy_value.bin (the value
-# IntervalMDP.jl computes when that strategy is fixed).
+# IntervalMDP.jl computes when that strategy is fixed; missing when that iteration did not
+# end within "max_iterations").
 import JSON
 using IntervalMDP, SparseArrays
 
@@ -58,6 +59,12 @@ end
 actions(s::StationaryStrategy) = Int64[a[1] - 1 for a in s.strategy]
 actions(s::TimeVaryingStrategy) = Int64[a[1] - 1 for step in s.strategy for a in step]
 
+struct NoConvergence <: Exception
+    limit::Int
+end
+Base.showerror(io::IO, e::NoConvergence) =
+    print(io, "no convergence within $(e.limit) iterations")
+
 function solve_request(req)
     dir = String(req["dir"])
     n, m = Int(req["states"]), Int(req["actions"])
@@ -71,7 +78,7 @@ function solve_request(req)
         req["objective"] == "maximize" ? Maximize : Minimize,
     )
     limit = Int(req["max_iterations"])
-    stop = (V, k) -> k > limit && error("no convergence within $limit iterations")
+    stop = (V, k) -> k > limit && throw(NoConvergence(limit))
     synthesis = Bool(req["strategy"])
     problem = synthesis ? ControlSynthesisProblem(mdp, spec) : VerificationProblem(mdp, spec)
     seconds = @elapsed solution = solve(problem; callback = stop)
@@ -79,8 +86,12 @@ function solve_request(req)
     if synthesis
         chosen = strategy(solution)
         write_array(dir, "strategy.bin", actions(chosen))
-        fixed = solve(VerificationProblem(mdp, spec, chosen); callback = stop)
-        write_array(dir, "strategy_value.bin", Float64.(value_function(fixed)))
+        try
+            fixed = solve(VerificationProblem(mdp, spec, chosen); callback = stop)
+            write_array(dir, "strategy_value.bin", Float64.(value_function(fixed)))
+        catch err
+            err isa NoConvergence || rethrow()
+        end
     end
     return Dict(
         "iterations" => num_iterations(solution),

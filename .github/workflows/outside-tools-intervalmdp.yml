@@ -61,19 +61,3 @@ jobs:
       - name: examples of the tool paper
         if: ${{ !cancelled() }}
         run: python reproductions/adhs2024_mathiesen.py
-      - name: TEMPORARY probe of interval value iteration
-        if: ${{ !cancelled() && matrix.version == 'main' }}
-        run: |
-          cat > /tmp/probe.jl <<'J'
-          using IntervalMDP
-          # 1 avoid, 2 goal, 3 -> goal, 4: action 1 -> avoid, action 2 -> 3
-          P = zeros(4, 8)
-          for (j, t) in enumerate((1, 1, 2, 2, 2, 2, 1, 3)); P[t, j] = 1; end
-          mdp = IntervalMarkovDecisionProcess(IntervalAmbiguitySets(; lower = P, upper = copy(P)), 2)
-          spec = Specification(InfiniteTimeReachAvoid([2], [1], 1e-6), Pessimistic, Maximize)
-          for alg in (RobustValueIteration, IntervalValueIteration)
-              s = solve(VerificationProblem(mdp, spec), alg(default_bellman_algorithm(mdp)))
-              println("PROBE ", alg, " V=", value_function(s), " k=", num_iterations(s), " gap=", residual(s), " other=", s.additional_data)
-          end
-          J
-          julia --project="$DDMA_INTERVALMDP_PROJECT" /tmp/probe.jl

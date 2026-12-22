@@ -23,6 +23,7 @@ majumdar2020abstraction
 outside-reachability-tools
 scots
 prism
+intervalmdp
 grid-free-verification
 tran2017order
 reduced-control

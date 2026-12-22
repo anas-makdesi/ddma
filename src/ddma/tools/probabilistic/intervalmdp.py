@@ -15,9 +15,12 @@ What the returned values mean:
   steps], so :attr:`IntervalMDPSolution.bound` says ``"lower"`` or ``"upper"``. A
   pessimistic safety value with an infinite horizon is therefore no guarantee.
 
-The strategy is checked: the tool computes the value again with the strategy fixed
-(:attr:`IntervalMDPSolution.strategy_value`), and :func:`solve_with_intervalmdp` warns when
-the strategy does not achieve the computed value.
+The strategy is checked where that is possible: the tool computes the value again with the
+strategy fixed, and :func:`solve_with_intervalmdp` warns when this does not confirm that the
+strategy achieves the computed value (:attr:`IntervalMDPSolution.strategy_holds`). With an
+infinite horizon the second computation is cut off in the same way. It can then confirm a
+strategy that maximizes reaching or minimizes staying safe, but not one that minimizes
+reaching or maximizes staying safe; use a finite horizon for those.
 
 Set up once: install Julia (1.11 or later) and run :func:`setup_intervalmdp`.
 ``DDMA_INTERVALMDP_PROJECT`` names the Julia environment (default ``DDMA_JULIA_PROJECT``, then
@@ -49,7 +52,7 @@ __all__ = [
 #: the release ddma was tested with (Julia's General registry)
 VERSION = "0.7.0"
 REPOSITORY = "https://github.com/Zinoex/IntervalMDP.jl"
-#: relative widening of rows whose bounds sum to 1 only up to rounding
+#: least relative widening of rows whose bounds sum to 1 within rounding
 WIDENING = 1e-12
 
 
@@ -71,15 +74,37 @@ class _Session(_jl._Session):
         script = Path(__file__).with_name("julia") / "ddma_intervalmdp.jl"
         return [*_project_args(), str(script)]
 
+    def ask(self, request: dict) -> dict:
+        """The tool's answer. When the wait is interrupted, the process is stopped: its late
+        answer would otherwise be taken for the answer to the next request."""
+        try:
+            return super().ask(request)
+        except IntervalMDPError:
+            raise
+        except BaseException:
+            self.proc.kill()
+            self.proc.wait()
+            raise
+
 
 _SESSION: list = []
 _AVAILABLE: dict = {}
 
 
 def _session() -> _Session:
-    if not _SESSION or _SESSION[0].proc.poll() is not None:
-        _SESSION[:] = [_Session()]
+    """The shared Julia process, started again when it has ended or when the environment
+    variables name another executable or environment."""
+    key = (_jl._julia(), tuple(_project_args()))
+    if not _SESSION or _SESSION[0].proc.poll() is not None or _SESSION[1] != key:
+        _close_session()
+        _SESSION[:] = [_Session(), key]
     return _SESSION[0]
+
+
+def _close_session() -> None:
+    if _SESSION:
+        _SESSION[0].close()
+        _SESSION.clear()
 
 
 def intervalmdp_available() -> bool:
@@ -113,6 +138,7 @@ def setup_intervalmdp(project: str | None = None, revision: str | None = None) -
         raise IntervalMDPError("no Julia executable found (install Julia or set DDMA_JULIA)")
     if project:
         os.environ["DDMA_INTERVALMDP_PROJECT"] = str(project)
+    _close_session()  # a running process would keep the version it has loaded
     # the names reach Julia as arguments, not as code
     code = (
         "using Pkg; url, rev, version = ARGS; "
@@ -132,17 +158,26 @@ class IntervalMDPSolution:
     """What IntervalMDP.jl returned.
 
     - ``value``: the probability per state;
-    - ``bound``: how ``value`` relates to the value of the problem, rounding aside:
-      ``"exact"`` (finite horizon), ``"lower"`` or ``"upper"`` (infinite horizon, cut off);
+    - ``bound``: how ``value`` relates to the value of the problem (with the rows as widened,
+      and rounding aside): ``"exact"`` (finite horizon), ``"lower"`` or ``"upper"`` (infinite
+      horizon, cut off);
     - ``iterations``, ``residual``: number of iterations and the largest last change;
     - ``strategy``: the pair (row of the model) to use in each state, of shape ``(states,)``
       for an infinite and ``(horizon, states)`` for a finite horizon with the first step
-      first; None when not asked for;
-    - ``strategy_value``: the value the tool computes with that strategy fixed;
-    - ``strategy_holds``: per state, whether the strategy achieves ``value`` up to the
-      tolerance (None without a strategy);
-    - ``widened``: how many rows ddma widened by about 1e-12 because their bounds sum to 1
-      only up to rounding, which the tool refuses;
+      first; None when not asked for. The entries of states in ``reach`` or ``avoid`` have no
+      meaning;
+    - ``strategy_value``: what the tool computes with that strategy fixed. With an infinite
+      horizon this is cut off too and errs on the same side as ``value``. None without a
+      strategy, or when it did not end within ``max_iterations``;
+    - ``strategy_holds``: per state, True when ``strategy_value`` confirms that the strategy
+      achieves ``value`` up to 1e-9 (finite horizon) or ``max(10 eps, 1e-9)`` (infinite), and
+      False when it does not confirm it. None when nothing can be said: without a
+      ``strategy_value``, and with an infinite horizon for minimizing a reach or maximizing a
+      safety probability;
+    - ``widened``: how many rows ddma widened before the tool saw them: all rows with several
+      successors whose lower or upper bounds sum to 1 within rounding, because the tool
+      refuses a sum on the wrong side of 1. The relative change is about 1e-12, or the amount
+      by which the sum misses 1 (at most 1e-9);
     - ``seconds``: the tool's own solving time; ``tool_version``: its version.
     """
 
@@ -181,10 +216,12 @@ def _widen(model: IntervalMDPModel):
     counts = np.diff(model.succ_ptr)
     # the tool may add in another order, so rows within rounding of 1 are widened as well,
     # except a single successor, whose sum needs no addition
-    margin = np.where(counts == 1, 0.0, WIDENING / 2)
+    # (the rounding error of a sum grows with the number of terms)
+    wide = np.maximum(WIDENING, 4 * np.finfo(float).eps * counts)
+    margin = np.where(counts == 1, 0.0, wide / 2)
     down, up = lo > 1 - margin, hi < 1 + margin
-    f_lo = np.where(down, (1 - WIDENING) / np.maximum(lo, 1), 1.0)
-    f_hi = np.where(up, (1 + WIDENING) / np.minimum(hi, 1), 1.0)
+    f_lo = np.where(down, (1 - wide) / np.maximum(lo, 1), 1.0)
+    f_hi = np.where(up, (1 + wide) / np.minimum(hi, 1), 1.0)
     lower = model.lower * np.repeat(f_lo, counts)
     upper = np.minimum(model.upper * np.repeat(f_hi, counts), 1.0)
     return lower, upper, int(np.count_nonzero(down | up))
@@ -225,8 +262,9 @@ def solve_with_intervalmdp(
     - ``satisfaction``: ``"pessimistic"`` takes the transition probabilities, within their
       bounds, that make the probability smallest, ``"optimistic"`` largest;
     - ``objective``: the actions ``"maximize"`` or ``"minimize"`` the probability;
-    - ``strategy``: also return a strategy, and check it (a :class:`RuntimeWarning` when it
-      does not achieve the value);
+    - ``strategy``: also return a strategy, and check it (a :class:`RuntimeWarning` when the
+      check does not confirm it; see :attr:`IntervalMDPSolution.strategy_holds` for the cases
+      that cannot be checked);
     - ``eps``, ``max_iterations``: for an infinite horizon, stop when no value changes by
       ``eps`` or more; an error after ``max_iterations``;
     - ``session``: an object with ``ask(request) -> answer`` and ``version`` (tests; default
@@ -302,16 +340,26 @@ def solve_with_intervalmdp(
             if action.min() < 0 or action.max() >= columns.shape[1]:
                 raise IntervalMDPError("the tool returned a strategy with an unknown action")
             chosen = columns[np.arange(n), action]
-            fixed = result("strategy_value", "<f8", (n,))
-            short = value - fixed if objective == "maximize" else fixed - value
-            holds = short <= (1e-9 if horizon is not None else max(10 * eps, 1e-9))
+            if (d / "strategy_value.bin").exists():
+                fixed = result("strategy_value", "<f8", (n,))
     if not np.all(np.isfinite(value)):
         raise IntervalMDPError("the tool returned a value that is not a number")
-    if holds is not None and not holds.all():
+    # With an infinite horizon, strategy_value errs downwards for reaching and upwards for
+    # staying safe: only then on the cautious side when reaching is maximized or safety is
+    # minimized.
+    checkable = horizon is not None or (kind == "safety") == (objective == "minimize")
+    problem = None
+    if strategy and fixed is None:
+        problem = f"no convergence within {max_iterations} iterations with the strategy fixed"
+    elif strategy and checkable:
+        short = value - fixed if objective == "maximize" else fixed - value
+        holds = short <= (1e-9 if horizon is not None else max(10 * eps, 1e-9))
+        if not holds.all():
+            problem = f"{np.count_nonzero(~holds)} of {n} states, largest gap {short.max():.3g}"
+    if problem:
         warnings.warn(
-            f"IntervalMDP.jl {tool.version}: the returned strategy does not achieve the "
-            f"computed value in {np.count_nonzero(~holds)} of {n} states (largest gap "
-            f"{short.max():.3g}); see strategy_holds and strategy_value",
+            f"IntervalMDP.jl {tool.version}: could not confirm that the returned strategy "
+            f"achieves the computed value ({problem}); see strategy_holds and strategy_value",
             RuntimeWarning,
             stacklevel=2,
         )

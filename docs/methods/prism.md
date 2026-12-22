@@ -34,7 +34,7 @@ model = IntervalMDPModel(
     upper=np.array([0.9, 0.3, 1, 0.8, 0.2, 1, 1]),
 )
 r = prism.check(model, 'Pmaxmin=? [ F "goal" ]', {"goal": [2]}, strategy=True)
-r.value                      # 0.8
+r.value  # 0.8
 r.strategy.pair_of_state(4)  # pair 1 (the slow road) in state 0
 ```
 
