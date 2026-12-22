@@ -10,9 +10,11 @@ input the surge velocity, sway velocity and yaw rate:
     \\dot x_2 = u_1 \\sin x_3 + u_2 \\cos x_3, \\quad \\dot x_3 = u_3,
 
 on :math:`X = [0, 10] \\times [0, 6.5] \\times [-\\pi, \\pi]`,
-:math:`U = [0, 0.18] \\times [-0.05, 0.05] \\times [-0.1, 0.1]`, sampled every 5 s, no
-disturbance. The goal is to reach :math:`X_T = [7, 10] \\times [0, 6.5] \\times [\\pi/3, 2\\pi/3]`
-in less than two minutes (24 periods) and to avoid :math:`[2, 2.5] \\times [0, 3]` and
+:math:`U = [0, 0.18] \\times [-0.05, 0.05] \\times [-0.1, 0.1]`, sampled every 5 s. The
+source also prints disturbances :math:`d_i` but gives no set for them, and its method is for
+deterministic systems: the entry takes :math:`d = 0`. The goal is to reach
+:math:`X_T = [7, 10] \\times [0, 6.5] \\times [\\pi/3, 2\\pi/3]` in less than two minutes
+(24 periods) and to avoid :math:`[2, 2.5] \\times [0, 3]` and
 :math:`[5, 5.5] \\times [3.5, 6.5]` (every heading).
 
 - The source prints the second equation as :math:`\\dot x_2 = u_2 \\sin x_3 + u_2 \\cos x_3`; the

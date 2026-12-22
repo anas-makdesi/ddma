@@ -191,6 +191,8 @@ def _encode_cellset(result, level):
         # mark it, so that a stored set gives a time bound only where the live one did
         if getattr(c, "proves_steps", False):
             arrays["value_is_steps"] = np.asarray(True)
+    if not getattr(result, "certifies_points", True):  # right for most states only (R-0097)
+        arrays["certifies_points"] = np.asarray(False)
     if level == "full" and all(
         isinstance(getattr(a, k, None), np.ndarray) for k in ("enabled", "first", "last")
     ):
@@ -223,6 +225,8 @@ class GridWinningSet:
             lo, hi = self.arrays["X_lo"], self.arrays["X_hi"]
             self.edges = [np.linspace(lo[i], hi[i], self.shape[i] + 1) for i in range(n)]
         self.domain = np.asarray(self.arrays["domain"], bool).reshape(-1)
+        #: False when no given state is certified (:class:`ddma.core.MostStates`)
+        self.certifies_points = bool(self.arrays.get("certifies_points", True))
         self._row = np.full(self.domain.size, -1, np.int64)
         self._row[self.domain] = np.arange(int(self.domain.sum()))
 
@@ -304,7 +308,8 @@ register_codec(
             "of the flat cell index), edges_i (cell edges per axis), domain (winning "
             "cells), allowed_domain (allowed input cells, rows of the winning cells in "
             "order), input_lo/input_hi (input cells), value_domain (steps to the target, "
-            "reach-avoid only; value_is_steps marks a proven step count). Level 'full' "
+            "reach-avoid only; value_is_steps marks a proven step count), certifies_points "
+            "(only when false: no given state is certified). Level 'full' "
             "adds the abstraction: per (cell, input) pair enabled, first and last (closed "
             "index box of the successor cells)."
         ),

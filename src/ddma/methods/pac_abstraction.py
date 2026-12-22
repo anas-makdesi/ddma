@@ -13,7 +13,8 @@ the recorded cells with probability at least :math:`1 - \\zeta`. The relation is
 found on it is worth.
 
 Sample sizes (:func:`pac_sample_size`), :math:`n_x` cells, :math:`n_u` inputs,
-:math:`\\beta' = \\beta / (n_x n_u)`:
+:math:`\\beta' = \\beta / n_p` for :math:`n_p` sampled pairs (:math:`n_x n_u` unless cells are
+sampled once and shifted):
 
 - ``bound="paper"``: :math:`M \\ge \\frac{1}{\\zeta}(n_x \\ln 2 + \\ln \\frac{n_x n_u}{\\beta})`
   (Theorem 2 of the source: a union bound over all :math:`2^{n_x}` sets of cells). It grows
@@ -132,7 +133,7 @@ def pac_sample_size(
     if max_visited is None or int(max_visited) < 1:
         raise ValueError("bound='visited' needs max_visited, at least 1")
     D = int(max_visited)
-    # each term falls with M once M + 1 >= d / zeta, and is at least 1 before that
+    # each term falls with M once M + 1 >= d / zeta; the term d = D is at least 1 before that
     lo = max(D, math.ceil(D / z) - 1)
     hi = 2 * lo + 1
     while visited_failure_bound(hi, z, D) > b / k:
@@ -202,25 +203,24 @@ class PacAbstraction(GridAbstraction):
     @cached_property
     def coverage(self) -> MostStates:
         """The share of a cell on which a move may be missed, for the uniform law on it."""
-        per_input = not self.translation
-        return MostStates(
-            self.violation, PerCellLaw(self.X, "uniform", self.n_samples, per_input=per_input)
-        )
+        return MostStates(self.violation, PerCellLaw(self.X, "uniform", self.n_samples))
 
     @cached_property
     def relation(self):
         """The relation of Def. 4 of [devonport2021symbolic] from the abstraction to the
         system: a state is related to its cell, outputs are the state and the cell centre
         (Euclidean distance at most :attr:`precision`), and the abstract input ``p`` is the
-        input point :math:`u_p`. One object per abstraction."""
-        from ..core.relations import CellInputs, CellMembership, Relation
+        input point :math:`u_p`. On ``periodic`` axes a state is first reduced into the grid's
+        box. One object per abstraction."""
+        from ..core.relations import CellInputs, Relation
+        from .symbolic import _cell_witness, _periodic_axes
 
         return Relation(
             "pac_alternating_simulation",
             "abstract",
             Distance("2"),
             Precision(self.precision),
-            witness=CellMembership(self.X),
+            witness=_cell_witness(self.X, _periodic_axes(self.periodic, self.X.ndim)),
             interface=CellInputs(self.U),
             coverage=self.coverage,
         )
@@ -231,7 +231,7 @@ class PacAbstraction(GridAbstraction):
         sampling = Assumption(
             "uniform_iid_samples",
             "for each pair the N sampled states are i.i.d. uniform on the cell, and their "
-            "successors are observed exactly",
+            "successors are observed exactly; f(., u) is deterministic and measurable",
             parameters={"N": int(self.n_samples), "zeta": float(self.violation)},
             source=Citation(PAC, "Alg. 1"),
         )
@@ -244,15 +244,26 @@ class PacAbstraction(GridAbstraction):
                     "cell are moved to the others",
                     parameters={"axes": [int(j) for j in self.translation]},
                     certified=False,
+                    results=("R-0097",),
+                )
+            )
+        if self.periodic:
+            assumptions.append(
+                Assumption(
+                    "periodicity",
+                    "the dynamics repeat along the axes listed with the grid's extent as period: "
+                    "the system is the one whose state is reduced into the grid's box",
+                    parameters={"axes": [int(j) for j in self.periodic]},
+                    certified=False,
                 )
             )
         note = (
             "Pairs with a sample that left the grid are disabled (the source assumes "
             "successors in X); disabling pairs keeps the relation [elementary]."
         )
-        results: tuple = ()
+        own = self.bound == "visited" or bool(self.translation)
+        source = PAC_SOURCE if self.bound == "paper" else Citation(PAC, "Alg. 1, Def. 4")
         if self.bound == "visited":
-            results = ("R-0097",)
             note += (
                 " Sample size from the number of cells a pair hits, not Thm. 2 of the source "
                 "[elementary, R-0097]."
@@ -261,9 +272,9 @@ class PacAbstraction(GridAbstraction):
             RelationHolds(self.relation),
             tuple(assumptions),
             confidence=max(0.0, 1.0 - self.beta),
-            sources=(PAC_SOURCE,),
-            status="new_unproven" if self.bound == "visited" else None,
-            results=results,
+            sources=(source,),
+            status="new_unproven" if own else None,
+            results=("R-0097",) if own else (),
             note=note,
         )
 
@@ -328,8 +339,10 @@ def build_pac_abstraction(
     ``translation``: axes along which the dynamics commute with shifts,
     :math:`f(x + c e_j, u) = f(x, u) + c e_j` (position of a vehicle). Only the first cell
     along these axes is sampled and its successors are moved; the grid must be uniform there.
-    The union bound then runs over the pairs that were sampled, since a shifted pair is bad
-    exactly when the sampled one is.
+    Hit cells are counted on the grid continued along these axes, and a shifted pair is enabled
+    when all its cells lie in the grid; it is bad exactly when the sampled one is. So with
+    ``bound="visited"`` the union bound runs over the sampled pairs; with ``"paper"`` it keeps
+    all pairs, because the sets of cells it counts differ from position to position.
 
     A pair with a sample that leaves the grid is disabled. ``batch``: most states simulated in
     one call (memory only).
@@ -391,7 +404,7 @@ def build_pac_abstraction(
         for s in range(0, n_base, step):
             c = np.arange(s, min(s + step, n_base))
             x = lo_c[c, None] + rng.random((c.size, M, n)) * (hi_c - lo_c)[c, None]
-            y = np.asarray(simulate(x.reshape(-1, n), U.points[p]), float).reshape(-1, n)
+            y = np.array(simulate(x.reshape(-1, n), U.points[p]), float).reshape(-1, n)
             if y.shape[0] != c.size * M:
                 raise ValueError("simulate must return one successor per state")
             for j in periodic:
@@ -462,6 +475,11 @@ class PacReachController(GridReachController):
     certifies_points = False
 
     def __init__(self, ctrl, abstraction: PacAbstraction, time=None, density_ratio=None):
+        if ctrl.value is None or getattr(ctrl, "progress", ()):
+            raise ValueError(
+                "needs a reach-avoid controller without progress facts: with them the value is "
+                "a rank and not a number of moves, so no horizon is known"
+            )
         super().__init__(ctrl, abstraction.guarantee, time=time)
         self.pac = abstraction
         self.density_ratio = density_ratio

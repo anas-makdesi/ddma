@@ -19,7 +19,8 @@ sampled and moved (960 pairs instead of 216,000).
 What the script also shows (R-0097):
 - the largest share of a cell that new samples find outside the recorded successors, per pair;
 - what Theorem 1 of the source gives for the 24 moves of the two minutes: (1 - mu)^24;
-- the share of simulated runs that succeed, a measurement and not a guarantee.
+- the share of simulated runs that succeed at the sampling instants, a measurement and not a
+  guarantee (between two instants a run can cross an obstacle).
 
 Run:  python reproductions/cdc2021_devonport.py
 """
@@ -138,7 +139,8 @@ def main():
     lo, hi = abst.X.cell_boxes(rng.choice(won, 20_000))
     ok, _ = runs(abst, ctrl, lo + rng.random(lo.shape) * (hi - lo))
     print(f"  simulated runs from 20,000 states of these cells that succeed: "
-          f"{100 * ok.mean():.2f} % (measured, not guaranteed)")  # fmt: skip
+          f"{100 * ok.mean():.2f} % (measured at the sampling instants, "
+          "not guaranteed)")  # fmt: skip
     ok, paths = runs(abst, ctrl, mv.STARTS)
     print("\nFig. 2, the two start states:")
     for i, s in enumerate(mv.STARTS):

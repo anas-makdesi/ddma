@@ -86,10 +86,11 @@ def _pac_reach(view, ctx):
     notes = (
         f"M = {abst.n_samples} samples per (cell, input) pair ({abst.bound} bound); confidence "
         f"{1 - abst.beta:.6g} that every pair misses at most {abst.violation:.3g} of its cell",
-        f"the {ctrl.steps} moves of the longest run succeed with probability at least "
-        f"{g.claim.probability:.3g}, and only if the state were drawn again in its cell before "
-        "every move (Thm. 1 of the source); nothing is guaranteed for a real run of more than "
-        "one move (R-0097)",
+        f"one move from a random state of a cell succeeds with probability at least "
+        f"{1 - abst.violation:.3g}; the {ctrl.steps} move(s) of the longest run with at least "
+        f"{g.claim.probability:.3g}, for more than one move only if the state were drawn again in "
+        "its cell before every move (Thm. 1 of the source): real runs of more than one move "
+        "have no guarantee (R-0097)",
         f"at most {int(abst.n_visited.max())} cells hit by one pair",
     )
     n_sim = abst.X.n_cells * abst.U.n_cells * abst.n_samples

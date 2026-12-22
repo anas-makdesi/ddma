@@ -135,8 +135,21 @@ class Controller:
         """Whether :attr:`value` is a proven number of steps to the target: a reach-avoid
         controller (``value`` set) without progress facts (with them ``value`` is a rank)
         and with its table of allowed inputs (the inputs whose successors all have a
-        smaller value, :func:`reach_avoid`)."""
-        return self.value is not None and not self.progress and self.allowed is not None
+        smaller value, :func:`reach_avoid`). False on an abstraction that is right for most
+        states only (:attr:`certifies_points`)."""
+        return (
+            self.value is not None
+            and not self.progress
+            and self.allowed is not None
+            and self.certifies_points
+        )
+
+    @property
+    def certifies_points(self) -> bool:
+        """False when the abstraction's relation holds for most states of a cell only (its
+        ``coverage``, a :class:`ddma.core.MostStates`; R-0097): then nothing is proven for a
+        given state of the domain."""
+        return getattr(self.abstraction, "coverage", None) is None
 
     def steps_bound(self, x) -> np.ndarray:
         """Proven worst-case number of steps to the target from each row of ``x``: the

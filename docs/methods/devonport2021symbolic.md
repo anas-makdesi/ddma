@@ -8,8 +8,8 @@ reproduction `reproductions/cdc2021_devonport.py` (roadmap M2.18, wave 7).
 
 ## Status
 
-- MATLAB: planned; the relation kind is in the shared table, its checks and the method are
-  Python only.
+- MATLAB: planned (the relation kind is in the shared table; its checks and the method are
+  Python only).
 - Comparison: registered (`ddma.pac_abstraction.reach`), entries without disturbance.
 
 ## Idea
@@ -17,7 +17,7 @@ reproduction `reproductions/cdc2021_devonport.py` (roadmap M2.18, wave 7).
 The system $x^+ = f(x, u)$ is deterministic and can only be simulated. The state set is cut into
 cells, the input set into points. For every cell $X_q$ and input $u_p$, draw $M$ states uniformly
 from the cell, simulate one step from each, and take the cells that were hit as the successors
-$\Delta_a(q, p)$ (Alg. 1). Nothing else is assumed about $f$: no Lipschitz constant, no growth
+$\Delta_a(q, p)$ (Alg. 1). Nothing else is assumed about $f$ but that it is measurable: no Lipschitz constant, no growth
 bound, no continuity.
 
 ## What the abstraction means
@@ -51,7 +51,8 @@ $0.9^{24} \approx 0.08$, also for the redrawn state. A useful number needs a muc
 - `bound="paper"` (Thm. 2): $M \ge \frac1\zeta (n_x \ln 2 + \ln \frac{n_x n_u}{\beta})$. It grows
   with the number of cells $n_x$ of the whole grid.
 - `bound="visited"` (elementary, ddma's own statement, R-0097 item 5): pairs that hit more than
-  $D$ cells are disabled, and $M$ depends on $D$ instead of $n_x$. For the source's example
+  $D$ cells are disabled, and $M$ grows with $D$ and with the logarithm of the number of pairs,
+  not with $n_x$ itself. For the source's example
   1,541 samples per pair instead of 23,655.
 
 ## Choices of ddma
@@ -81,8 +82,13 @@ which cells it counts or whether the heading wraps. Over all readings we tried, 
 no cell counts as an obstacle (none lies fully inside one) passes 92 % of the state space: 94.7 %,
 or 98.7 % with the heading wrapped.
 
-In simulation the result is far better than its guarantee: the largest share of a cell missed by
-a pair is 0.04 % (10 % is allowed) and all 20,000 simulated runs reach the target.
+"In 2 minutes" is counted as at most 24 periods; strictly less than 2 minutes is one period less and
+wins about 1 point less.
+
+In simulation the result is far better than its guarantee: with 20,000 new states per pair, the
+largest share of a cell that a pair missed was 0.04 % (10 % is allowed), and all 20,000 simulated
+runs reached the target. All this is at the sampling instants. Between two of them the vessel moves
+up to 0.93 m and the obstacles are 0.5 m thick; about one run in a thousand crossed one.
 
 ## Comparison on the vessel
 
@@ -108,14 +114,17 @@ the derivatives, but they need about 50 times more simulations and prove much le
 abstraction is an option when nothing is known about the system, not a stronger one.
 
 The winning share is sensitive to the edge of the target: with $\pi/3$ typed as the target's lower
-heading, the grid edge falls one rounding step below it, one of the two target cells is lost and
+heading, the grid edge falls one rounding step below it, one of the two heading layers of target cells is
+lost and
 every one-step method wins 1.8 to 4 % (cell shapes: 52 %). The entry moves the two edges outward
 by one rounding step.
 
 ## Misprints in the source
 
 - Sec. IV, second equation: $u_2 \sin x_3$ should be $u_1 \sin x_3$ (as Meyer et al. 2021,
-  eq. (10.4)).
+  eq. (10.4)). The equations also contain disturbances $d_1, d_2, d_3$ with no set given; the method
+  is for deterministic systems, so ddma takes them as 0.
+- Prop. 1 is false as printed (two-sided); Thm. 2, which uses it, is right (R-0097, item 5).
 - Proof of Thm. 1: "$\le (1 - \mu)^m$" should be "$\ge$".
 - The remark after Def. 4 says that $\mu, \delta \to 0$ gives the usual relation; states of
   probability 0 are still left out (R-0097, item 3).

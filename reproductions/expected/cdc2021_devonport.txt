@@ -18,7 +18,7 @@ What the result is worth (heading wrapped, obstacle cells = meets):
   largest share of a cell missed by one pair, 20,000 new states: 0.035 % (allowed 10 %)
   Theorem 1 for the 24 moves of 2 minutes: probability at least 0.080, for a state drawn again before every move
   ddma's guarantee for the whole winning set (33 moves): 0.031, same reading
-  simulated runs from 20,000 states of these cells that succeed: 100.00 % (measured, not guaranteed)
+  simulated runs from 20,000 states of these cells that succeed: 100.00 % (measured at the sampling instants, not guaranteed)
 
 Fig. 2, the two start states:
   from (0.1, 0.1, -1.05): target reached after <t>

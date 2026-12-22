@@ -120,7 +120,7 @@ def test_translation_and_periodic_match_the_direct_build():
     assert np.array_equal(A.succ_ptr, B.succ_ptr) and np.array_equal(A.succ_idx, B.succ_idx)
     assert np.array_equal(A.first, B.first) and np.array_equal(A.last, B.last)
     names = [a.name for a in B.guarantee.assumptions]
-    assert names == ["uniform_iid_samples", "translation_invariance"]
+    assert names == ["uniform_iid_samples", "translation_invariance", "periodicity"]
     # the heading wraps: cell 3 reaches cell 0
     assert 0 in A.successor_cells(int(np.ravel_multi_index((1, 1, 3), (4, 3, 4))), 0) % 4
 
@@ -168,6 +168,18 @@ def test_record_and_refusals():
     assert c.steps > 1 and not c.proves_steps and np.isinf(c.steps_bound([[0.5]])).all()
     g = c.guarantee
     assert g.claim.reading == "redrawn" and g.claim.probability == pytest.approx(0.9**c.steps)
+    # the plain controller proves nothing per state either, live or stored
+    assert not ctrl.proves_steps and np.isinf(ctrl.steps_bound([[1.5]])).all()
+    from ddma.catalogue._helpers import CellSet
+    from ddma.comparison._store import GridWinningSet, _encode_cellset
+    from ddma.comparison._tasks import answer_metrics
+
+    pts = np.linspace(0.1, 5.9, 50)[:, None]
+    for live in (CellSet(ctrl), CellSet(c)):
+        stored = GridWinningSet(*_encode_cellset(live, "sets"))
+        assert live.contains(pts).any() and np.array_equal(live.contains(pts), stored.contains(pts))
+        for s in (live, stored):
+            assert answer_metrics(s, pts)["answer_yes_fraction"] == 0.0
     d = PacReachController(ctrl, A, density_ratio=2.0).guarantee
     assert d.claim.probability == pytest.approx(0.9 * 0.8 ** (c.steps - 1))
     assert d.status == "new_unproven"
@@ -217,3 +229,33 @@ def test_comparison_refuses_disturbed_entries():
         benchmarks=["vehicle_reach_course"], methods=["ddma.pac_abstraction.reach"]
     ).runs
     assert [r.status for r in rs] != ["ok"] and "deterministic" in str(rs[0])
+
+
+def test_periodic_record_and_read_only_simulator():
+    X = _line(4)
+
+    def f(x, u):
+        y = x + 0.5
+        y.flags.writeable = False
+        return y
+
+    A = build_pac_abstraction(f, X, [[0.0]], 0.1, 0.01, periodic=(0,), n_samples=500)
+    assert A.successor_cells(3, 0).tolist() == [0, 3]
+    assert int(A.relation.witness.abstract_state(np.array([4.2]))) == 0
+    assert "periodicity" in [a.name for a in A.guarantee.assumptions]
+    assert A.guarantee.status == "published"
+    A.as_abstraction()  # the side conditions hold
+    B = build_pac_abstraction(
+        lambda x, u: x + 0.5, X, [[0.0], [1.0]], 0.1, 0.01, translation=(0,), n_samples=500
+    )
+    assert B.guarantee.status == "new_unproven" and B.coverage.law.per_input
+
+
+def test_progress_facts_are_refused():
+    from types import SimpleNamespace
+
+    A = build_pac_abstraction(lambda x, u: x + 0.5, _line(4), [[0.0]], 0.1, 0.01)
+    ctrl = ddma.reach_avoid(A, np.arange(4) == 3, np.zeros(4, bool))
+    fake = SimpleNamespace(value=ctrl.value, progress=("fact",))
+    with pytest.raises(ValueError, match="progress"):
+        PacReachController(fake, A)
