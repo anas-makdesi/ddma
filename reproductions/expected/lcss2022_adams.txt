@@ -12,15 +12,15 @@ Experiment 2 with split cells: cells, mean lower, mean upper of the controller
   axis source
       256 0.276 0.795
       320 0.352 0.790
-      384 0.370 0.785
-      448 0.390 0.779
-      512 0.410 0.777
+      384 0.371 0.786
+      448 0.397 0.780
+      512 0.414 0.778
   axis longest_image
       256 0.276 0.795
       320 0.352 0.790
-      384 0.381 0.783
-      448 0.407 0.774
-      512 0.440 0.771
+      384 0.382 0.783
+      448 0.408 0.774
+      512 0.444 0.771
 Experiment 3 (Fig. 4(b)), noise 0.05 in x3, x4, x5, which stay in [-0.4, 0.4]
   printed lower bound outside D: up to 1.00, above 0.95 on 45% of it
   0.05 as covariance: no system does better than 0.795

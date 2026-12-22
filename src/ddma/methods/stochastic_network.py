@@ -60,6 +60,7 @@ HULLS = ("overlap", "all", "none")
 SCORES = ("into", "out_of")
 AXES = ("longest_image", "source")
 _INSIDE = "inside_cells"
+_DECIDED = 1e-7  # the lower values lose 1e-10 per step
 
 
 # ------------------------------------------------------------------ the system
@@ -189,7 +190,8 @@ class _Networks:
 
     def box(self, x_lo, x_hi, u_lo, u_hi) -> tuple:
         """The box around the affine bounds."""
-        return self.affine_bounds(x_lo, x_hi, u_lo, u_hi).interval()
+        a, b = self.affine_bounds(x_lo, x_hi, u_lo, u_hi).interval()
+        return np.minimum(a, b), np.maximum(a, b)  # on a point the two cross by rounding
 
 
 def network_system(
@@ -224,6 +226,8 @@ def whiten(networks: Sequence[NeuralNetwork], noise: GaussianNoise) -> tuple:
     :math:`T W_L, T b_L` as last layer [elementary].
 
     Cells, :math:`X_{safe}` and the sets of the goal are then boxes in :math:`z`."""
+    if noise.cut_off is not None:
+        raise TypeError("noise that is cut off has no independent coordinates after a rotation")
     values, V = np.linalg.eigh(noise.cov)
     if values.min() <= 1e-12 * values.max():
         raise ValueError("the covariance matrix is singular")
@@ -336,16 +340,19 @@ class TraceRefinement:
 
 def _score(model, result: TraceBounds, rule: str) -> np.ndarray:
     """:math:`\\theta(q)`: the gap of a cell times the summed widths of the intervals on the
-    probabilities of moving into it (as printed in the source), or out of it."""
+    probabilities of moving into it from the cells (as in the source), or out of it. A gap of the
+    size of the numerical tolerance counts as none."""
     ptr, idx, lower, upper = model.table()
     width = upper - lower
     n = model.n_states
     if rule == "into":
-        total = np.bincount(idx, weights=width, minlength=n)
+        cells = slice(ptr[(n - 1) * model.n_inputs])  # without the moves of the outside
+        total = np.bincount(idx[cells], weights=width[cells], minlength=n)
     else:
         pair = np.repeat(np.arange(ptr.size - 1), np.diff(ptr))
         total = np.bincount(pair // model.n_inputs, weights=width, minlength=n)
-    return ((result.own_upper - result.lower) * total)[: n - 1]
+    gap = result.own_upper - result.lower
+    return np.where(gap > _DECIDED, gap * total, 0.0)[: n - 1]
 
 
 def _axes(system, lo, hi, rule: str) -> np.ndarray:
@@ -381,8 +388,8 @@ def refine_for_trace(
       the edge is, so on a part of the state space where the network is affine it always gives the
       same coordinate, and the cells never get smaller in the others (``R-0113``, item 4).
 
-    A cell with a gap of 0 is never split. The result is that of the last round; a bound can get
-    worse by a split (see :func:`ddma.core.interval_abstraction`)."""
+    A cell without a gap (up to 1e-7) is never split. The result is that of the last round; a
+    bound can get worse by a split (see :func:`ddma.core.interval_abstraction`)."""
     if not isinstance(system, AffineBoundSystem):
         raise TypeError("the system needs affine bounds (network_system, AffineBoundSystem)")
     if not isinstance(system.input_space, FiniteSet):

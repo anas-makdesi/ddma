@@ -61,14 +61,18 @@ class AutomatonPolicy:
 
     def choose(self, x, memory: int, pick: str = "center", rng=None) -> tuple:
         """``(u, next memory)`` at the state ``x``; ``(None, memory)`` when nothing can be
-        guaranteed from here."""
+        guaranteed from here, or when the letter at ``x`` violates the goal (a set can cut
+        through the cell of ``x``)."""
         r = self.abstraction.relation
         q = _abstract_states(r.witness, x)
         p = -1 if q < 0 else int(self.result.policy[q, memory])
         if p < 0:
             return None, memory
-        u = np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng))
-        return u, self.result.next_memory(memory, self.propositions(x), p)
+        try:
+            after = self.result.next_memory(memory, self.propositions(x), p)
+        except RuntimeError:
+            return None, memory
+        return np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng)), after
 
     def closed_loop(self, x0, rng, steps: int, disturbance=None, pick: str = "center") -> tuple:
         """One simulated run ``(states, memories, inputs)`` of at most ``steps`` steps."""

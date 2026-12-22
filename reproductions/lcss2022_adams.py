@@ -1,6 +1,6 @@
 """Adams, Lahijanian, Laurenti, IEEE L-CSS 6, 2022: networks with noise as dynamics (wave 8).
 
-Source: `adams2022formal`, read in arXiv 2203.05903v2. The paper has three experiments, shows only
+Source: `adams2022formal`, read in arXiv 2203.05903v3. The paper has three experiments, shows only
 pictures and publishes neither the networks nor code. What runs here:
 
 1. Experiment 2 (Fig. 4(a)): four networks with three layers of 20 neurons, trained here on the

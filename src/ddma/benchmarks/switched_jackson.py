@@ -116,9 +116,9 @@ def benchmark() -> Benchmark:
         setup={"partition": (32, 32)},
         reported={"states": 1500},
         notes=(
-            "Table I of adams2022formal gives 0.2 I as covariance; its Fig. 4(a) is impossible "
-            "for that noise and fits a standard deviation of 0.2, which is used here "
-            "(reproductions/lcss2022_adams.py).",
+            "Table I of adams2022formal gives 0.2 I as covariance; its Fig. 4(a) is above what any "
+            "controller can reach on this system with that noise, and fits a "
+            "standard deviation of 0.2, which is used here (reproductions/lcss2022_adams.py).",
             "jackson2021strategy has its own, much smaller noise.",
         ),
     )

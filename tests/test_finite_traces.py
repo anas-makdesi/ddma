@@ -180,6 +180,10 @@ def test_wrong_inputs():
         prefix_probability(model, other, d)
     with pytest.raises(ValueError, match="one value per state"):
         prefix_probability(model, aut, {"d": np.array([True])})
+    P = np.array([[[0, 1.0]], [[0, 0]]])  # state 1 has no input
+    blocked = IntervalTransitions.from_dense(P, P)
+    with pytest.raises(ValueError, match="enabled input"):
+        prefix_probability(blocked, aut, d)
     with pytest.raises(ValueError, match="policy"):
         prefix_probability(model, aut, d, policy=np.zeros((2, 5), int))
     with pytest.raises(ValueError, match="does not exist"):

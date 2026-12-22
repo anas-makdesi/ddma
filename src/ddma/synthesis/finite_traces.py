@@ -295,11 +295,12 @@ def prefix_probability(
     :func:`prefix_automaton`, without a time limit, and the controller that reaches it.
 
     ``labels`` and ``policy`` as in :func:`ddma.synthesis.stochastic.automaton_probability`, and the
-    result is of the same kind. ``lower`` and ``upper`` are valid wherever the iteration stops: each
-    stops when ten steps change no value by more than ``tol`` or after ``max_sweeps`` steps. That
-    is a test of progress, not of the distance to the best bounds. Where nothing can be guaranteed
-    the controller takes the input with the largest upper value. The largest probability that any
-    controller guarantees is not computed, so ``limit`` equals ``upper``."""
+    result is of the same kind. Every state needs an enabled input. ``lower`` and ``upper`` are
+    valid wherever the iteration stops: each stops when ten steps change no value by more than
+    ``tol`` or after ``max_sweeps`` steps. That is a test of progress, not of the distance to the
+    best bounds. Where nothing can be guaranteed the controller takes the input with the largest
+    upper value. The largest probability that any controller guarantees is not computed, so
+    ``limit`` equals ``upper``."""
     if not _is_prefix_automaton(automaton):
         raise ValueError("the automaton has to come from prefix_automaton")
     n_q = model.n_states
@@ -311,6 +312,11 @@ def prefix_probability(
             raise ValueError(f"a state proposition needs one value per state ({n_q})")
         inside = np.stack(masks, axis=1) if masks else np.zeros((n_q, 0), bool)
         labels = CellLabels(tuple(labels), inside, ~inside)
+    if not np.asarray(model.enabled_mask, bool).any(axis=1).all():
+        raise ValueError(
+            "a state without an enabled input: whether a run may end there is a question of the "
+            "goal; let it stay in place, or use automaton_probability"
+        )
     if labels.n_cells != n_q:
         raise ValueError(f"labels have {labels.n_cells} cells, the model {n_q} states")
     _check_automaton(automaton, labels, {})
@@ -330,12 +336,17 @@ def prefix_probability(
         got = np.take_along_axis(values, np.maximum(policy, 0)[..., None], axis=2)[..., 0]
         return np.where(policy >= 0, got, 0.0), policy
 
+    # where every letter ends the formula, the goal is met now
+    met = np.all(moves.after == n_s - 1, axis=0)
+    if policy is not None:
+        met &= policy >= 0
+
     def iterate(V, step):
         V[:, -1] = 1.0
         old = V
         for k in range(1, max_sweeps + 1):
             V = step(V)
-            V[:, -1] = 1.0
+            V[:, -1] = V[met] = 1.0
             if k % 10 == 0:
                 if np.abs(V - old).max() <= tol:
                     break

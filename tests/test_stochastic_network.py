@@ -11,6 +11,7 @@ from ddma.methods.formula_refinement import aligned_masks
 from ddma.methods.neural_network import LinearBounds, NeuralNetwork
 from ddma.methods.stochastic_network import (
     AffineBoundSystem,
+    _score,
     network_system,
     refine_for_trace,
     trace_bounds,
@@ -126,6 +127,8 @@ def test_whitening():
     x = rng.uniform(-1, 1, (50, 2))
     for f, g in zip(nets, new):
         np.testing.assert_allclose(g(x @ T.T), f(x) @ T.T, atol=1e-10)
+    with pytest.raises(TypeError, match="cut off"):
+        whiten(nets, core.GaussianNoise(0.0, cov, support=X))
     with pytest.raises(ValueError, match="singular"):
         whiten(nets, core.GaussianNoise(0.0, np.diag([1.0, 0.0])))
 
@@ -195,6 +198,46 @@ def test_refinement_closes_the_gap():
 def masks_first(P):
     sets = {"d": core.Box([0.5, -1.0], [1.0, 1.0]), "o": core.Box([-0.5, 0.5], [0.0, 1.0])}
     return aligned_masks(P, sets)
+
+
+def test_a_set_that_cuts_through_a_cell():
+    s, P = corridor()
+    A = core.interval_abstraction(s, P, points(s))
+    r = trace_bounds(A, "G !o & F d", {"d": SETS["d"], "o": core.Box([-0.2, 0.4], [0.2, 1.0])})
+    x = np.array([-0.19, 0.45])  # in the obstacle, in a cell that is not
+    q = int(P.index_of(x[None])[0])
+    assert r.lower[q] == 0 and r.upper[q] > 0
+    assert r.controller.choose(x, 0) == (None, 0)
+    assert r.controller.choose([-0.24, 0.3], 0)[0] is not None
+
+
+def test_decided_cells_are_not_split_and_the_outside_does_not_count():
+    s, P = corridor(std=0.15, n=4)
+    r = refine_for_trace(s, P, "G !o & F d", masks_first(P), rounds=2, per_round=200)
+    lo, hi = r.cells.cell_boxes(np.arange(r.cells.n_cells))
+    goal = lo[:, 0] >= 0.5
+    np.testing.assert_allclose((hi - lo)[goal], 0.5)
+    np.testing.assert_array_equal(r.result.lower[:-1][goal], 1.0)
+    model = r.abstraction.abstract.stochastic_transitions()
+    ptr, idx, low, high = model.table()
+    row = np.repeat(np.arange(ptr.size - 1), np.diff(ptr)) // model.n_inputs
+    width = np.zeros(model.n_states)
+    np.add.at(width, idx[row < model.n_states - 1], (high - low)[row < model.n_states - 1])
+    gap = r.result.own_upper - r.result.lower
+    want = np.where(gap > 1e-7, gap * width, 0.0)[:-1]
+    np.testing.assert_allclose(_score(model, r.result, "into"), want, atol=1e-12)
+
+
+@pytest.mark.parametrize("activation", ["relu", "tanh", "sigmoid"])
+def test_a_cell_of_one_point(activation):
+    rng = np.random.default_rng(5)
+    for _ in range(40):
+        s = network_system(networks(rng, activation, m=1), X, core.GaussianNoise(0.0, std=[1, 1]))
+        x, u = rng.uniform(-1, 1, (3, 2)), np.zeros((3, 1))
+        r = s.landing_range(x, x, u, u, X)
+        p = s.landing_probability(x, u, X)
+        np.testing.assert_allclose(r.lo[:, 0], p, atol=1e-12)
+        np.testing.assert_allclose(r.hi[:, 0], p, atol=1e-12)
 
 
 def test_axis_rule_of_the_source_never_changes_its_mind():
