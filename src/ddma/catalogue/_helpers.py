@@ -318,6 +318,8 @@ class CellSet:
     def __init__(self, controller):
         self.controller = controller
         self.X = controller.abstraction.X
+        #: False when the guarantee covers most states of a cell but no given one (R-0097)
+        self.certifies_points = bool(getattr(controller, "certifies_points", True))
 
     def contains(self, x):
         """Whether each row of ``x`` lies in a winning cell."""

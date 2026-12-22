@@ -43,6 +43,14 @@ probability at least 0.935, whatever the disturbance does, and no controller get
   over the samples, if you chose the grid and the inputs without looking at them. This is not a
   probability of the system, and ddma never multiplies the two.
 
+## Unknown noise and a linear system
+
+If the system is linear and the input can move the state in every direction, use
+{func}`~ddma.methods.target_point_abstraction.target_point_abstraction`
+({doc}`Badings et al. 2023 </methods/badings2023robust>`). It steers to target points, so the
+probabilities depend on the input only and all cells share the same samples. Its result goes into
+`probability_bounds` as above.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded

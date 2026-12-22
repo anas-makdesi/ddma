@@ -43,10 +43,15 @@ kloetzer2008fully
 vanderschaft2004equivalence
 megawati2018bisimulation
 alanwar2023datadriven
+badings2023robust
+lavaei2023datadriven
+mathiesen2025certified
 haesaert2017verification
 yordanov2012temporal
 tabuada2006linear
 ajeleye2023
 kazemi2024
+devonport2021symbolic
+soudjani2013adaptive
 bound-estimators
 ```
