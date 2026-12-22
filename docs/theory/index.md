@@ -80,6 +80,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0090](R-0090.md) | smallest and largest probability of landing in a box when the shift and the size of log-concave noise range over a box (corners; closed form) [elementary; special cases published] | Dutreix and Coogan 2021 (TAC), Prop. 2, Thm. 1; Blaas et al. 2020, Prop. 2; Prékopa 1973 | {meth}`ddma.core.IndependentNoise.box_range`, {meth}`ddma.core.StochasticSystem.landing_range` |
 | [R-0093](R-0093.md) | data-driven reachable sets of an unknown linear system from noisy state measurements: models under a bound on the measurement term (Prop. 3), with kernel constraints (Prop. 4), the practical approach without a guarantee (Alg. 4); a bound on the measurement term from a set of matrices and a one-step box for constrained models (elementary) | Alanwar et al. 2023 (TAC), Sec. IV-C | {mod}`ddma.methods.matrix_zonotope_measurement_noise`, {class}`~ddma.methods.matrix_zonotope_reachability.ConstrainedMatrixZonotopeOracle` |
 | [R-0094](R-0094.md) | expected total cost within $N$ steps, with or without stopping, on a finite model with a set of distributions per state and input: dynamic programming for the best guaranteed cost and for a cost that no controller can beat; infinite costs, reduction to the worst-case cost of R-0067 without probabilities, reach-avoid probability as a cost [elementary] | Bertsekas 2017, Prop. 1.3.1; Nilim and El Ghaoui 2005, Thm. 1 | {func}`ddma.core.expected_cost` |
+| [R-0095](R-0095.md) | reaching a target while avoiding a set, and staying safe, without a time limit, on a finite model with a set of distributions per state and input: checked upper and lower bounds (one application of the one-step operator), states reached with certainty; bounds for one controller and for one adversary enclose the best guarantee; checks for sets of distributions, with a strict increase in place of a ranking function [elementary] | Chatterjee, Quatmann, Schäffeler, Weininger, Winkler and Zilken 2025, Props. 3-5; Haddad and Monmege 2018; Bahmani et al. 2026, Example 1 | {meth}`ddma.core.StochasticTransitions.safety_probability`, {meth}`ddma.core.StochasticTransitions.reach_avoid_probability` |
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
 
 ## New results (statements kept private until published)
@@ -177,5 +178,6 @@ R-0089
 R-0090
 R-0093
 R-0094
+R-0095
 R-0097
 ```

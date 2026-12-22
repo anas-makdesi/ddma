@@ -1104,7 +1104,7 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticTransitions
-   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability
+   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability, extreme, confined
 .. autoclass:: ddma.core.MarkovTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.IntervalTransitions
@@ -1112,6 +1112,11 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. autoclass:: ddma.core.SetValuedTransitions
    :members: from_clusters, from_transitions, table, support, mean, to_intervals
 .. autoclass:: ddma.core.ProbabilityResult
+
+.. automodule:: ddma.core.unlimited
+   :no-members:
+.. autofunction:: ddma.core.unlimited.lowest_reach
+.. autofunction:: ddma.core.unlimited.highest_reach
 
 Progress facts (core change CR-2):
 
