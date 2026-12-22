@@ -109,28 +109,27 @@ def test_keeping_the_best_bounds(script):
 def test_the_undecided_part_need_not_vanish():
     """Sec. VI of the source says that it tends to 0. Here every run stays in [0, 1] for ever:
     x+ = 0.9 - 2 (x - 0.6)^2 + noise in [-0.1, 0.1]. The bound of the source's Prop. 1, with
-    g(x, y) = 0.9 - 2 y^2 + 2.4 x - 0.72, is too high at the peak for every cell size, so the
-    model may leave again and again, and the lower bound is 0 on every grid."""
+    g(x, y) = 0.18 - 2 y^2 + 2.4 x cut off to [0.1, 1.1], is too high at the peak for every cell
+    size, so the model may leave whenever it comes there, and the lower bound is 0 on every grid."""
 
     def f(x, u, w):
         return 0.9 - 2 * (x - 0.6) ** 2
 
     def box(lo, hi, u_lo, u_hi):
-        return tuple(0.9 - 2 * y**2 + 2.4 * x - 0.72 for x, y in ((lo, hi), (hi, lo)))
+        return tuple(np.clip(0.18 - 2 * y**2 + 2.4 * x, 0.1, 1.1) for x, y in ((lo, hi), (hi, lo)))
 
-    D = core.Box([0], [2])
+    D = core.Box([0], [1.2])
     nominal = core.DiscreteTimeSystem(f, D, core.FiniteSet([[0.0]]))
-    system = core.StochasticSystem.from_nominal(
-        nominal, core.UniformNoise([-0.1], [0.1]), nominal_box=box, clip_to=D
-    )
+    noise = core.GaussianNoise(std=[0.05], support=core.Box([-0.1], [0.1]))
+    system = core.StochasticSystem.from_nominal(nominal, noise, nominal_box=box)
     rng = np.random.default_rng(0)
     x = rng.uniform(0, 1, (2000, 1))
     for _ in range(50):
         x = system.sample_step(rng, x, np.zeros((2000, 1)))
         assert np.all((x >= 0) & (x <= 1))
-    for n in (16, 64, 256):
-        grid = ddma.RectangularPartition.uniform([0], [2], [n])
-        out = np.arange(n) >= n // 2
+    for n in (24, 96, 384):
+        grid = ddma.RectangularPartition.uniform([0], [1.2], [n])
+        out = np.arange(n) >= n * 5 // 6
         r = answer_goal(system, grid, IDLE, ALWAYS_OUT, {"p0": out}, ">=", 0.5, max_rounds=0)
         assert np.all(r.lower[~out] < 1e-9) and np.all(r.upper[~out] == 1)
         assert np.all(r.undecided == ~out)
@@ -257,7 +256,7 @@ def test_extreme_runs(kind, acceptance, k, _):
             np.any([none, *(c.basin for c in runs.sets if c.wins == w)], axis=0)
             for w in (True, False)
         )
-        # Theorem 2 of the source: the basins are where the bounds are 1 and 0
+        # Alg. 2 of the source: here the unions of the basins are where the bounds are 1 and 0
         real = np.zeros(size, bool)
         real[np.flatnonzero(np.diff(runs.best[0]))] = True
         np.testing.assert_array_equal(wins.ravel()[real], runs.upper.ravel()[real] > 1 - 1e-9)
@@ -324,3 +323,57 @@ def test_a_set_that_can_be_broken_gets_the_score():
     masks = {"p0": np.array([False, False, True, False])}
     score = split_scores(abstraction, ALWAYS_OUT, masks, [True, False, False])
     assert score.tolist() == [0, 1, 0]
+
+
+def _reach_of_best(model, aut, labels):
+    runs = extreme_runs(model, aut, labels)
+    wins = np.any([c.basin for c in runs.sets if c.wins], axis=0).ravel()
+    return runs.upper.ravel(), highest_reach(_as_chain(runs), np.arange(wins.size), wins)
+
+
+def test_the_best_chain_does_not_circle_at_equal_values():
+    """From 0 to {0, 1, 2}, from 1 to {0, 3}; 2 wins (5) or loses (6) with 0.5 each; 3 to 4 to 5.
+    The shortest way to 5 leads over 2 and is not the best one."""
+    up = np.zeros((7, 1, 7))
+    for q, to in enumerate([[0, 1, 2], [0, 3], [5, 6], [4], [5], [5], [6]]):
+        up[q, 0, to] = 1
+    up[2, 0, [5, 6]] = 0.5
+    low = np.where(up == 0.5, 0.5, 0)
+    model = core.IntervalTransitions.from_dense(low, up)
+    p0 = np.arange(7) == 5
+    upper, reach = _reach_of_best(model, on_labels("Inf(0)", 1), {"p0": p0})
+    np.testing.assert_allclose(upper, [1, 1, 0.5, 1, 1, 1, 0], atol=1e-9)
+    np.testing.assert_allclose(reach, upper, atol=1e-8)
+
+
+def test_the_best_chain_leaves_a_state_with_an_open_label():
+    up = np.array([[[1.0, 1.0]], [[0.0, 1.0]]])
+    model = core.IntervalTransitions.from_dense(np.zeros((2, 1, 2)), up)
+    aut = core.read_hoa(
+        'HOA: v1\nStates: 1\nStart: 0\nAP: 2 "bad" "p"\nAcceptance: 1 Inf(0)\n--BODY--\n'
+        "State: 0\n[!0&1] 0 {0}\n[!0&!1] 0\n--END--"
+    )
+    p = np.array([[False, False], [False, True]])
+    labels = core.CellLabels(("bad", "p"), p, np.array([[False, True], [True, False]]))
+    upper, reach = _reach_of_best(model, aut, labels)
+    np.testing.assert_allclose(upper, 1)
+    np.testing.assert_allclose(reach, 1)
+
+
+def test_cells_that_fail_for_certain_are_not_split():
+    """x+ = 0.5 x + noise, never [0.3, 1] and at some time [-0.5, 0]: the edge of the first set lies
+    inside a cell, but the cells right of 0.5 are answered from the start."""
+    aut = core.read_hoa(
+        'HOA: v1\nStates: 2\nStart: 0\nAP: 2 "bad" "g"\nAcceptance: 1 Inf(0)\n--BODY--\n'
+        "State: 0\n[!0&!1] 0\n[!0&1] 1 {0}\nState: 1\n[!0] 1 {0}\n--END--"
+    )
+    X = core.Box([-1], [1])
+    system = core.StochasticSystem.from_nominal(
+        core.LinearSystem([[0.5]], [[0.0]], X, IDLE.set), core.UniformNoise([-0.1], [0.1])
+    )
+    grid = ddma.RectangularPartition.uniform([-1], [1], [4])
+    sets = {"bad": core.Box([0.3], [1]), "g": core.Box([-0.5], [0])}
+    r = answer_goal(system, grid, IDLE, aut, sets, ">=", 0.9, stop=0.02)
+    lo, hi = r.partition.cell_boxes(np.arange(r.partition.n_cells))
+    assert r.finished
+    assert np.sum(lo[:, 0] >= 0.5) == 1

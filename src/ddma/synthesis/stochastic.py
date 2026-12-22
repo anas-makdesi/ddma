@@ -49,7 +49,6 @@ from ..core.unlimited import (
     _best,
     _circles,
     _fixed,
-    _layers,
     _mean,
     _replace,
     _rows_of,
@@ -750,6 +749,47 @@ def _basin(model, rows, members) -> np.ndarray:
         inside = near
 
 
+def _best_chain(prod: _Product, rows, upper, wins) -> tuple:
+    """The Markov chain ``(ptr, idx, prob)`` over all states of an adversary who reaches ``wins``
+    with the probabilities ``upper``. Moves with the best mean of ``upper`` are not enough: the run
+    could circle for ever at equal values. So states with ``upper`` > 0 but no path to ``wins``
+    change, one layer after the other, to an equally good move that has one. When all have a path,
+    the run cannot stay outside for ever, except where ``upper`` is 0."""
+    big, n = prod.model, upper.size
+
+    def best(rows, V):
+        chain = big.extreme(V, True, rows)
+        state, k = _best(prod.state(rows), _mean(chain, V), True)
+        return state, _select(chain, k)
+
+    state, chain = best(rows, upper)
+    top = _mean(chain, upper)
+    at = np.full(n, -1)
+    at[state] = np.arange(state.size)
+    near = wins.copy()
+    while True:
+        source = state[_rows_of(chain[0])]
+        while True:  # who has a path
+            new = np.zeros(n, bool)
+            new[source[near[chain[1]] & (chain[2] > 0)]] = True
+            if not np.any(new & ~near):
+                break
+            near |= new
+        lost = np.zeros(n, bool)
+        lost[state] = (upper[state] > GAIN) & ~near[state]
+        some = rows[lost[prod.state(rows)]]
+        if not some.size:
+            break
+        who, other = best(some, upper + GAIN * near)
+        good = (_mean(other, near.astype(float)) > 0) & (_mean(other, upper) >= top[at[who]] - GAIN)
+        if not good.any():
+            break
+        chain = _replace(chain, _select(other, np.flatnonzero(good)), at[who[good]])
+    size = np.zeros(n, np.int64)
+    size[state] = np.diff(chain[0])
+    return np.append(0, np.cumsum(size)), *chain[1:]
+
+
 def extreme_runs(
     model: StochasticTransitions,
     automaton: Automaton,
@@ -760,8 +800,9 @@ def extreme_runs(
     """The runs behind the two bounds of :func:`automaton_probability` for one controller: the
     chain of the most helpful adversary, and the sets in which the adversary can keep the run for
     ever. A method that refines a model uses them to find the states that keep the two bounds apart
-    (`dutreix2021specification`, Secs. V and VI, for interval Markov chains; the winning and losing
-    components there are the unions of the basins here).
+    (`dutreix2021specification`, Secs. V and VI, for interval Markov chains; Alg. 2 there returns
+    the unions of the basins here. Its Defs. 11 and 12 also contain the states from which the run
+    is certain to end in one of several such sets, but not in which one).
 
     Arguments as in :func:`automaton_probability`; ``policy`` may be left out only when the model
     has one input."""
@@ -791,20 +832,7 @@ def extreme_runs(
     wins, loses = (_circling_sets(big, r, prod.level, k) for r, k in ((helped, 0), (rows, 1)))
     lower = 1 - highest_reach(big, rows, (loses >= 0) | stuck)
     upper = highest_reach(big, helped, wins >= 0)
-    chain = big.extreme(upper, True, helped)
-    # in a losing set the run could circle for ever at equal values: go closer to a winning one
-    inner = np.flatnonzero(loses[prod.state(helped)] >= 0)
-    if inner.size:
-        far = _layers(big, helped, wins >= 0)
-        closer = upper - GAIN * np.where(far < 0, n, far) / n
-        chain = _replace(chain, big.extreme(closer, True, helped[inner]), inner)
-        value = _mean(chain, closer)
-    else:
-        value = _mean(chain, upper)
-    state, k = _best(prod.state(helped), value, True)
-    chain = _select(chain, k)
-    size = np.zeros(n, np.int64)
-    size[state] = np.diff(chain[0])
+    chain = _best_chain(prod, helped, upper, wins >= 0)
     shape = (n_q, n_s)
     sets = [
         CirclingSet(good, m.reshape(shape), _basin(big, r, m).reshape(shape))
@@ -818,7 +846,7 @@ def extreme_runs(
     return ExtremeRuns(
         lower.reshape(shape),
         upper.reshape(shape),
-        (np.append(0, np.cumsum(size)), *chain[1:]),
+        chain,
         tuple(sets),
         memory,
     )

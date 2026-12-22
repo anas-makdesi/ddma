@@ -24,7 +24,9 @@ and never comes back to a state it has already visited. If the adversary can bri
 that, the amount goes instead to the cells of this set with a move that can be switched off
 (lower bound 0): these can break the set.
 
-Two points are ddma's reading. The source does not print the value of ``path_stop``. And its Alg. 3
+Three points are ddma's reading. The word of a run starts with the label of its first state; the
+text of the source (Sec. III, Def. 7) skips this label, but its Fig. 7 is only obtained with it. The
+source does not print the value of ``path_stop``. And its Alg. 3
 ends a path at every state that can be brought for certain into such a set, also when the set itself
 can never be broken (a violated safety goal stays violated). There is then no cell to give the
 amount to; ddma treats such a state like any other one on the way and goes on.
@@ -142,7 +144,9 @@ def split_scores(
     loose |= ~np.all(labels.inside | labels.outside, axis=1)
     score = np.where(in_basin, 0.0, amount).sum(axis=1)
     for c in breakable:
-        score += np.where(loose, amount[c.basin].sum() * c.members.sum(axis=1), 0.0)
+        # the pairs where the run stops form one set; leave out those where it stops for certain
+        part = c.members if c.wins else c.members & (runs.upper > 0)
+        score += np.where(loose, amount[c.basin].sum() * part.sum(axis=1), 0.0)
     return score[:K]
 
 

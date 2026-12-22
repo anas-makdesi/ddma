@@ -62,8 +62,11 @@ What ddma decided where the source is silent or was changed:
 
 | Point | Source | ddma |
 |---|---|---|
+| Label of the first state | the text skips it (Sec. III, Def. 7), but Fig. 7 (top) is only obtained when it is read | read |
 | Probability at which a path is dropped | a threshold $p_{stop}$, value not printed | `path_stop=0.01` |
 | Sets that no adversary can break | a path ends there too, and there is no cell to give the amount to | the states are treated like any other on the way |
+| Cells that lie only partly in a set of the goal | do not occur | count as cells with a move that can be switched off |
+| A bound equal to $p$ | for $\ge$, a cell with lower bound below $p$ and upper bound equal to $p$ counts as decided | undecided, since the probability may be $p$ or less |
 | Several equally helpful adversaries | not discussed | one of them; the number of cells depends on it |
 | A split that makes a bound worse | possible, each round stands alone | `keep=True` keeps the better bound of all rounds; `keep=False` is the source's rule |
 | Dynamics and noise | mixed monotone, symmetric noise with one peak | any system with bounds on its landing probabilities ({class}`~ddma.core.LandingRanges`) |
@@ -87,10 +90,10 @@ The case study is the switch of eq. (17) on $[0, 4]^2$
 | Final pictures (Figs. 6 and 7, bottom) | drawn | same regions; nowhere does one say yes and the other no |
 | Run time | 1 h 56 min and 3 h 15 min | about 100 s and 5 s |
 
-The counts cannot be expected to agree exactly, since $p_{stop}$ and the choice between equally
-helpful adversaries are not printed. For goal 1 they move as follows: with `path_stop=0.001` 2681 cells
-and 14.3 % after 12 rounds; with another choice between equal adversaries 3231 cells and 12.7 % after
-15 rounds.
+The source prints neither $p_{stop}$ nor how it chooses between equally helpful adversaries, and both
+change the counts. For goal 1 (not in the script): with `path_stop=0.001` 2681 cells and 14.3 % after
+12 rounds; with another choice between equal adversaries, tried during development, 3231 cells and
+12.7 % after 15 rounds. Whether this also explains the factor of five for goal 2 is not known.
 
 As a check that does not use the source, 2000 simulated runs from each of 150 random states per goal
 never leave the bounds by more than 5 standard errors.
@@ -99,21 +102,23 @@ never leave the bounds by more than 5 standard errors.
 
 - **The undecided part need not tend to zero.** Sec. VI argues that the errors of the transition bounds
   vanish with the cell size, so that the undecided volume tends to zero. The first does not give the
-  second when the goal has no time limit. Example: $x^+ = 0.9 - 2(x - 0.6)^2 + \varsigma$ with $\varsigma$
-  uniform on $[-0.1, 0.1]$. From $[0, 1]$ the noise-free part lies in $[0.18, 0.9]$, so the run stays in
-  $[0, 1]$ for ever, with probability 1. The decomposition function of the source's Prop. 1,
-  $g(x, y) = 0.18 - 2y^2 + 2.4x$, bounds the noise-free part on a cell of width $h$ around 0.6 by
-  $0.9 + 2.4h - h^2/2$. This is above 0.9 for every small $h$, so the model allows a small chance of leaving, in
-  every round of every run, and over infinite time this adds up: the lower bound of "stay in $[0, 1]$"
-  is 0 on 16, 64 and 256 cells, the upper bound is 1, and all of $[0, 1]$ stays undecided. This example is
-  ddma's own (elementary; `test_the_undecided_part_need_not_vanish`). The follow-up
-  `dutreix2022abstraction` (Sec. 4.3.3) says that convergence is only conjectured. The theorems and
-  the answers are not affected, only the promise that the rounds end; ddma stops at `max_rounds`
-  or `max_cells` and says so in `finished`.
+  second when the goal has no time limit. Example on $D = [0, 1.2]$:
+  $x^+ = F(x) + \varsigma$ with $F(x) = 0.9 - 2(x - 0.6)^2$ and Gaussian noise (standard deviation 0.05)
+  cut off to $[-0.1, 0.1]$. Since $F$ lies in $[0.18, 0.9]$, the run stays in $[0, 1]$ for ever, with
+  probability 1. The decomposition function of the source's Prop. 1,
+  $g(x, y) = 0.18 - 2y^2 + 2.4x$ (cut off to $[0.1, 1.1]$), bounds $F$ on a cell of width $h$ around 0.6 by
+  $0.9 + 2.4h - h^2/2$. This is above 0.9 for every small $h$, so the model allows a small chance of
+  leaving from there. The run can come back to this cell again and again, and over infinite time the
+  chance adds up to 1: the lower bound of "stay in $[0, 1]$" is 0 on 24, 96 and 384 cells, the upper
+  bound is 1, and all of $[0, 1]$ stays undecided. This example is ddma's own (elementary;
+  `test_the_undecided_part_need_not_vanish`). The follow-up `dutreix2022abstraction` (Sec. 4.3.3)
+  says that convergence is only conjectured. The theorems and the answers are not affected, only the
+  promise that the rounds end; ddma stops at `max_rounds` or `max_cells` and says so in `finished`.
 - **More rounds can make a bound worse** (Sec. VI of the source; example on R-0096).
 
 ## Not reproduced
 
 - The exact numbers of cells and rounds, the 21.37 % and the run times (table above).
-- The authors' code was not looked at.
+- The [authors' code](https://github.com/gtfactslab/TACStochasticVerification) is public (link in Sec. VI
+  of the source), but was not looked at.
 - Choosing inputs: the source has none; its follow-up `dutreix2022abstraction` does.
