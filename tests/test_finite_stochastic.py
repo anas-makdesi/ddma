@@ -113,6 +113,24 @@ def test_backends_give_the_same_bits(kind):
 
 
 @pytest.mark.skipif(_core is None, reason="needs the compiled kernel")
+@pytest.mark.parametrize("share", [0.05, 0.12, 0.13, 0.6, 1.0])
+def test_full_and_sparse_rows_give_the_same_bits(share):
+    """The kernel reads a row that holds more than 1/8 of the states in another way than a short
+    one; row sums miss 1 by rounding in both directions."""
+    rng = np.random.default_rng(int(100 * share))
+    for n in (40, 200):
+        p = np.where(rng.random((n, 2, n)) < share, rng.random((n, 2, n)), 0.0)
+        p[..., 0] += 1e-3
+        p /= p.sum(axis=2, keepdims=True)
+        w = rng.choice([0.0, 0.5], (n, 2, 1))  # some rows without any freedom
+        model = IntervalTransitions.from_dense(p * (1 - w), np.minimum(p * (1 + w), 1.0))
+        V = np.round(rng.random(n), 2)
+        for highest in (False, True):
+            a, b = (model.mean(V, highest, backend=k) for k in ("numpy", "cpp"))
+            assert np.array_equal(a, b)
+
+
+@pytest.mark.skipif(_core is None, reason="needs the compiled kernel")
 def test_threads_do_not_change_the_result():
     from ddma.threads import get_num_threads, set_num_threads
 

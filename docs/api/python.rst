@@ -853,7 +853,7 @@ Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
    :members: hull, misses
 .. autoexception:: ddma.methods.inclusion_tube.TubeFailure
 
-ReLU networks with certified bounds (``ddma.methods.neural_network``)
+Networks with certified bounds (``ddma.methods.neural_network``)
 ----------------------------------------------------------------------
 
 .. automodule:: ddma.methods.neural_network
@@ -1489,6 +1489,27 @@ Probabilistic temporal formulas (PCTL) on random systems, and splitting cells fo
 .. autoclass:: ddma.methods.formula_refinement.FormulaRefinement
    :members: volume
 .. autofunction:: ddma.methods.formula_refinement.aligned_masks
+
+Networks with random noise as dynamics, for goals on finite runs (wave 8; see
+:doc:`../methods/adams2022formal`):
+
+.. automodule:: ddma.methods.stochastic_network
+   :no-members:
+.. autofunction:: ddma.methods.stochastic_network.network_system
+.. autoclass:: ddma.methods.stochastic_network.AffineBoundSystem
+   :members: landing_range
+.. autofunction:: ddma.methods.stochastic_network.whiten
+.. autofunction:: ddma.methods.stochastic_network.trace_bounds
+.. autoclass:: ddma.methods.stochastic_network.TraceBounds
+   :members: controller, guarantee, classify
+.. autofunction:: ddma.methods.stochastic_network.refine_for_trace
+.. autoclass:: ddma.methods.stochastic_network.TraceRefinement
+   :members: volume
+.. automodule:: ddma.synthesis.finite_traces
+   :no-members:
+.. autofunction:: ddma.synthesis.finite_traces.prefix_automaton
+.. autofunction:: ddma.synthesis.finite_traces.holds_on_word
+.. autofunction:: ddma.synthesis.finite_traces.prefix_probability
 
 Progress facts (core change CR-2):
 

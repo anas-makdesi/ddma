@@ -109,10 +109,13 @@ def linear_regions(
     (the pre-image of eq. (20)), so it cuts the region along a hyperplane, or keeps one sign on
     it. A cut counts when the largest balls of both sides have a radius above ``min_radius``
     (default 1e-6 times the largest half-width of the box, above the tolerance of the linear
-    programs); otherwise the region stays whole, so the regions always cover the box. Raises ``ValueError`` above ``max_regions``.
+    programs); otherwise the region stays whole, so the regions always cover the box. Raises
+    ``ValueError`` above ``max_regions``.
     """
     lo, hi = np.asarray(lo, float).reshape(-1), np.asarray(hi, float).reshape(-1)
     n = network.n_in
+    if network.activation != "relu":
+        raise ValueError(f"a {network.activation} network has no linear pieces")
     _boxes(lo, hi, n)
     if np.any(lo >= hi):
         raise ValueError("the domain needs lo < hi on every axis")

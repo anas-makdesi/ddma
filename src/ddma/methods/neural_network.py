@@ -1,4 +1,4 @@
-"""Feed-forward ReLU networks as maps: evaluation, certified bounds on boxes, training.
+"""Feed-forward networks as maps: evaluation, certified bounds on boxes, training.
 
 A :class:`NeuralNetwork` is
 :math:`N(z) = W_L \\sigma(\\cdots \\sigma(W_1 z + b_1) \\cdots) + b_L`
@@ -6,6 +6,8 @@ with :math:`\\sigma(y) = \\max(y, \\alpha y)` (ReLU for :math:`\\alpha = 0`, lea
 for :math:`0 < \\alpha < 1`), the networks of [mathiesen2025certified], Sec. 2.1. It is an
 ordinary NumPy function on rows, so it can be used wherever ddma takes a function, and it
 offers the map-level model contract (:class:`ddma.core.IntervalMap`): ``box_bounds``.
+:math:`\\sigma` can also be tanh or the logistic function :math:`1 / (1 + e^{-y})`
+(``activation``), the other two activations of [adams2022formal], Sec. II.
 
 Bounds. :meth:`NeuralNetwork.linear_bounds` is backward linear bound propagation (CROWN,
 [zhang2018crown], Thm. 3.2 and Cor. 3.3; [mathiesen2025certified], App. D.2): on a box, each
@@ -30,6 +32,8 @@ from dataclasses import dataclass
 import numpy as np
 
 __all__ = ["LinearBounds", "NeuralNetwork", "fit_network"]
+
+ACTIVATIONS = ("relu", "tanh", "sigmoid")
 
 
 @dataclass(frozen=True, eq=False)
@@ -61,8 +65,47 @@ def _boxes(lo, hi, d):
     return lo, hi
 
 
+def _s_lines(f, rate, lo, up):
+    """A line above and a line below an increasing function ``f`` with derivative ``rate`` that is
+    convex for y < 0 and concave for y > 0, on [lo, up]: ``(slope, constant)`` of each
+    ([zhang2018crown], Tables 2 and 3, Sec. 3.3).
+
+    On a side where ``f`` only bends one way: the chord and the tangent at the middle. Else the
+    line above is the tangent at some d > 0 that passes above the left end (then it is above
+    ``f`` on [0, up] by concavity, and on [lo, 0] by convexity, being above both ends), or the
+    chord when no such d <= up exists. The line below is the mirror image."""
+    f_lo, f_up = f(lo), f(up)
+    width = up - lo
+    flat = width < 1e-7  # a chord would be mostly rounding; f is increasing
+    chord = np.where(flat, 0.0, (f_up - f_lo) / np.where(flat, 1.0, width))
+    mid = 0.5 * (lo + up)
+
+    def touching(end, f_end, far, sign):
+        # bisection for the smallest |d| whose tangent is on the right side of (end, f_end);
+        # `good` always is, wherever the search stops
+        good, bad = far, np.zeros_like(far)
+        for _ in range(30):
+            d = 0.5 * (good + bad)
+            ok = sign * (f(d) + rate(d) * (end - d) - f_end) >= 0
+            good, bad = np.where(ok, d, good), np.where(ok, bad, d)
+        return good, sign * (f(far) + rate(far) * (end - far) - f_end) >= 0
+
+    d_up, tangent_up = touching(lo, f_lo, np.maximum(up, 0.0), 1.0)
+    d_low, tangent_low = touching(up, f_up, np.minimum(lo, 0.0), -1.0)
+    d_up, tangent_up = np.where(lo >= 0, mid, d_up), (lo >= 0) | ((up > 0) & tangent_up)
+    d_low, tangent_low = np.where(up <= 0, mid, d_low), (up <= 0) | ((lo < 0) & tangent_low)
+    s = np.where(tangent_up & ~flat, rate(d_up), chord)
+    t = np.where(tangent_up & ~flat, f(d_up) - s * d_up, np.where(flat, f_up, f_lo - s * lo))
+    low = np.where(tangent_low & ~flat, rate(d_low), chord)
+    below = np.where(
+        tangent_low & ~flat, f(d_low) - low * d_low, np.where(flat, f_lo, f_lo - low * lo)
+    )
+    return s, t, low, below
+
+
 class NeuralNetwork:
-    """A feed-forward network with ReLU or leaky ReLU hidden layers and a linear output.
+    """A feed-forward network with ReLU, leaky ReLU, tanh or sigmoid hidden layers and a linear
+    output.
 
     Parameters
     ----------
@@ -70,9 +113,17 @@ class NeuralNetwork:
         the output layer.
     slope : :math:`\\alpha \\in [0, 1)`, the slope of the activation for negative inputs
         (0: ReLU; PyTorch's leaky ReLU uses 0.01).
+    activation : ``"relu"`` (with ``slope``), ``"tanh"`` or ``"sigmoid"``, for all hidden layers.
     """
 
-    def __init__(self, weights: Sequence, biases: Sequence, *, slope: float = 0.0):
+    def __init__(
+        self,
+        weights: Sequence,
+        biases: Sequence,
+        *,
+        slope: float = 0.0,
+        activation: str = "relu",
+    ):
         self.weights = [np.atleast_2d(np.asarray(W, float)) for W in weights]
         self.biases = [np.asarray(b, float).reshape(-1) for b in biases]
         self.slope = float(slope)
@@ -85,6 +136,11 @@ class NeuralNetwork:
                 raise ValueError(f"layer {k} has weights that are not finite")
         if not 0.0 <= self.slope < 1.0:
             raise ValueError("slope must lie in [0, 1)")
+        self.activation = str(activation)
+        if self.activation not in ACTIVATIONS:
+            raise ValueError(f"activation must be one of {ACTIVATIONS}")
+        if self.activation != "relu" and self.slope:
+            raise ValueError("slope is for relu only")
 
     @property
     def n_in(self) -> int:
@@ -114,8 +170,13 @@ class NeuralNetwork:
         for k, (W, b) in enumerate(zip(self.weights, self.biases)):
             y = y @ W.T + b
             if k < last:
-                y = np.maximum(y, self.slope * y if self.slope else 0.0)
+                y = self._activate(y)
         return y
+
+    def _activate(self, y):
+        if self.activation == "relu":
+            return np.maximum(y, self.slope * y if self.slope else 0.0)
+        return np.tanh(y) if self.activation == "tanh" else 0.5 + 0.5 * np.tanh(0.5 * y)
 
     # ------------------------------------------------------------------------- bounds
     def _ranges(self, c, r, mode="backward"):
@@ -123,7 +184,7 @@ class NeuralNetwork:
         arithmetic intersected with affine bounds propagated forward through the layers
         (``"forward"``, cheap for few inputs) and, for ``"backward"``, with CROWN for the
         neurons that these leave undecided on some box."""
-        a = self.slope
+        relu = self.activation == "relu"
         k, d = c.shape
         out = []
         lo, hi = c - r, c + r
@@ -137,31 +198,42 @@ class NeuralNetwork:
             nl = np.maximum(nl, bL - np.abs(AL).sum(-1))
             nu = np.minimum(nu, bU + np.abs(AU).sum(-1))
             if j and mode == "backward":
-                free = np.flatnonzero(np.any((nl < 0) & (nu > 0), axis=0))
+                bent = (nl < 0) & (nu > 0) if relu else nl < nu
+                free = np.flatnonzero(np.any(bent, axis=0))
                 if free.size:
                     B = self._backward(np.eye(b.size)[free], j, out, c, r)
                     nl[:, free] = np.maximum(nl[:, free], B.b_lo - np.abs(B.A_lo).sum(-1))
                     nu[:, free] = np.minimum(nu[:, free], B.b_hi + np.abs(B.A_hi).sum(-1))
             nl = np.minimum(nl, nu)  # crossed by rounding only
             out.append((nl, nu))
-            lo, hi = np.maximum(nl, a * nl), np.maximum(nu, a * nu)
-            s, t, low = self._lines(nl, nu)
-            AL, bL = AL * low[..., None], bL * low
+            lo, hi = self._activate(nl), self._activate(nu)
+            s, t, low, below = self._lines(nl, nu)
+            # every line has a slope >= 0
+            AL, bL = AL * low[..., None], bL * low + below
             AU, bU = AU * s[..., None], bU * s + t
         return out
 
     def _lines(self, lo, up):
         """The activation on [lo, up] (Tables 2-3 of [zhang2018crown]): the line above, slope
-        ``s`` and constant ``t``, and the slope ``low`` of the line through 0 below (the
-        slope of the larger side, their adaptive choice, Sec. 3.2). The tables are for ReLU;
-        the lines for a leaky ReLU (two slopes a < 1) follow the same way [elementary]."""
+        ``s`` and constant ``t``, and the line below, slope ``low`` and constant ``below``. For
+        ReLU that one goes through 0 (the slope of the larger side, their adaptive choice,
+        Sec. 3.2). The tables are for ReLU and for tanh and sigmoid (:func:`_s_lines`); the lines
+        for a leaky ReLU (two slopes a < 1) follow the same way [elementary]."""
+        if self.activation != "relu":
+            return _s_lines(self._activate, self._rate, lo, up)
         a = self.slope
         on, off = lo >= 0, up <= 0
         w = np.where(on | off, 1.0, up - lo)
         s = np.where(on, 1.0, np.where(off, a, (up - a * lo) / w))
         t = np.where(on | off, 0.0, up - s * up)
         low = np.where(on, 1.0, np.where(off, a, np.where(up >= -lo, 1.0, a)))
-        return s, t, low
+        return s, t, low, 0.0
+
+    def _rate(self, y):
+        """The derivative of tanh or of the sigmoid."""
+        if self.activation == "tanh":
+            return 1.0 - np.tanh(y) ** 2
+        return 0.25 * (1.0 - np.tanh(0.5 * y) ** 2)
 
     def _backward(self, C, layer, ranges, c, r) -> LinearBounds:
         """Affine bounds of ``C`` times the pre-activation of ``layer``; ``C`` (p, n_out of
@@ -173,15 +245,20 @@ class NeuralNetwork:
         bu = np.broadcast_to(C @ b, (k, p)).copy()
         bl = bu.copy()
         for j in range(layer - 1, -1, -1):
-            s, t, low = self._lines(*ranges[j])
+            s, t, low, below = self._lines(*ranges[j])
+            smooth = self.activation != "relu"  # else the line below has no constant
             W, b = self.weights[j], self.biases[j]
             pos, neg = np.maximum(up, 0.0), np.minimum(up, 0.0)
             bu += np.einsum("kpi,ki->kp", pos, t)
+            if smooth:
+                bu += np.einsum("kpi,ki->kp", neg, below)
             up = pos * s[:, None, :] + neg * low[:, None, :]
             bu += up @ b
             up = up @ W
             pos, neg = np.maximum(lo, 0.0), np.minimum(lo, 0.0)
             bl += np.einsum("kpi,ki->kp", neg, t)
+            if smooth:
+                bl += np.einsum("kpi,ki->kp", pos, below)
             lo = pos * low[:, None, :] + neg * s[:, None, :]
             bl += lo @ b
             lo = lo @ W
@@ -213,16 +290,23 @@ class NeuralNetwork:
             "weights": [W.tolist() for W in self.weights],
             "biases": [b.tolist() for b in self.biases],
             "slope": self.slope,
+            "activation": self.activation,
         }
 
     @classmethod
     def from_dict(cls, d) -> NeuralNetwork:
         """The network of :meth:`to_dict`."""
-        return cls(d["weights"], d["biases"], slope=d.get("slope", 0.0))
+        return cls(
+            d["weights"],
+            d["biases"],
+            slope=d.get("slope", 0.0),
+            activation=d.get("activation", "relu"),
+        )
 
     def __repr__(self) -> str:
         sizes = " x ".join(map(str, (self.n_in, *self.hidden, self.n_out)))
-        return f"NeuralNetwork({sizes}, slope={self.slope:g})"
+        kind = f"slope={self.slope:g}" if self.activation == "relu" else self.activation
+        return f"NeuralNetwork({sizes}, {kind})"
 
 
 def fit_network(

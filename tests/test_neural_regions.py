@@ -95,6 +95,8 @@ def test_a_neuron_that_does_not_cut_the_box_adds_no_region():
     assert r.pattern == (True, False) and r.b[0] == 5.0
     with pytest.raises(ValueError, match="more than 1 regions"):
         linear_regions(_abs_net(), [-1], [1], max_regions=1)
+    with pytest.raises(ValueError, match="no linear pieces"):
+        linear_regions(NeuralNetwork(net.weights, net.biases, activation="tanh"), [-1], [1])
 
 
 def test_mesh_interpolates_and_covers():

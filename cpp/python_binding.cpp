@@ -735,7 +735,7 @@ static arr mean_interval(arri64 ptr, arri64 idx, arr lower, arr upper, arr V, ar
   double* o = out.mutable_data();
   py::gil_scoped_release release;
   ddma::mean_interval(ptr.data(), idx.data(), lower.data(), upper.data(), V.data(), rank.data(),
-                      pairs.data(), pairs.size(), work, o);
+                      V.size(), pairs.data(), pairs.size(), work, o);
   return out;
 }
 
