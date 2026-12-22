@@ -77,12 +77,16 @@ average.claim.value  # root mean square gap at time 2
 
 | | says | does not say |
 |---|---|---|
-| {class}`~ddma.core.LargestOutput` | the gap stays below a level **during the whole run**, with a probability | anything for all times when $c > 0$: noise that never dies out passes every level at some time in general, so give a horizon |
+| {class}`~ddma.core.LargestOutput` | the gap stays below a level **during the whole run**, with a probability | anything for all times when $c > 0$: noise that never dies out may pass every level at some time, so give a horizon |
 | {class}`~ddma.core.OutputMoment` | the **average** gap at each single time | how large the gap gets along a run |
 
 For example, with $\kappa = 2$, $c = 0.02$ and $V$ the squared gap: from equal starts the average
 squared gap is at most 0.01 at every time. The gap reaches 1 within 10 time units with probability
-at most 0.18.
+at most 0.182.
+
+When the system has inputs or a disturbance, pass a value or a set for `u` and `w`: with a set the
+condition holds for every signal with values in it. The disturbance set of the system is the
+default.
 
 For a system that is not linear, find a condition by hand, state it as a
 {class}`~ddma.core.DriftCondition`, and let {func}`~ddma.core.check_drift` look for a
@@ -94,4 +98,5 @@ can reach.
 Zamani et al. 2014 (`zamani2014symbolic`, eq. (IX.1)) bound the average of $V$ with $c / (e\kappa)$
 where the right constant is $c / \kappa$. Two copies of $\dot x = -x + u$ with inputs that differ by
 1 drift a distance of almost 1 apart, while the printed constant allows $1/\sqrt e \approx 0.61$.
-ddma uses $c / \kappa$.
+Their Theorem 5.1 is therefore false as printed, and their bound on the distance to the noise-free
+system has the same fault (R-0107, item 4). ddma uses $c / \kappa$.

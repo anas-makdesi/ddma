@@ -206,10 +206,35 @@ def test_methods_for_systems_without_noise_do_not_see_a_vector_field():
             assert not core.has(s, cap)
 
 
+def test_scope_and_relations_see_the_random_noise():
+    s = scalar(g=5.0)
+    assert "random noise" in core.Scope(time=("continuous",)).check(s)
+    assert core.Scope(time=("continuous",), random_noise="any").check(s) is None
+
+
+def test_moments_keep_a_small_covariance_beside_a_large_mean():
+    s = scalar(-1.0, g=0.01)
+    for x0, t in ((1e6, 0.1), (1e7, 1.0)):
+        _, P = s.moments([x0], t)
+        assert P[0, 0] == pytest.approx(1e-4 * (1 - np.exp(-2 * t)) / 2, rel=1e-9)
+
+
+@pytest.mark.parametrize("fast", [-40.0, -60.0, -1000.0])
+def test_exact_sampling_of_a_fast_system(fast):
+    s = core.LinearJumpDiffusion(
+        A=[[-1.0, 1.0], [0.5, fast]], G=np.eye(2), state_space=R2, input_space=NO_U
+    )
+    np.testing.assert_allclose(s.discretize(1.0).law.cov, s.moments([0.0, 0.0], 1.0)[1], rtol=1e-9)
+
+
 def test_linear_record_copies_pickles_and_serialises():
     s = two_state(name="p")
     r = dataclasses.replace(s, C=[[0.0, 1.0]])
     np.testing.assert_allclose(r.output_map(np.array([[3.0, 4.0]])), [[4.0]])
+    plain = core.LinearJumpDiffusion(A=-np.eye(2), G=np.eye(2), state_space=R2, input_space=NO_U)
+    r = dataclasses.replace(plain, C=[[1.0, 0.0]])  # the default output follows C too
+    np.testing.assert_allclose(r.output_map(np.array([[3.0, 4.0]])), [[3.0]])
+    assert r.output_space is None
     p = pickle.loads(pickle.dumps(s))
     np.testing.assert_allclose(p.moments([1.0, 0.0], 1.0, u=[0.1], w=[0.0])[1],
                                s.moments([1.0, 0.0], 1.0, u=[0.1], w=[0.0])[1])  # fmt: skip
@@ -304,5 +329,15 @@ def test_joint_system_keeps_a_state_dependent_rate_of_one_system():
     jump = [core.LinearJump(1.0, [[0.1]])]
     with pytest.raises(ValueError, match="equal rates"):
         core.joint_system(scalar(jumps=jump), scalar(jumps=[core.LinearJump(2.0, [[0.1]])]))
-    with pytest.raises(ValueError, match="same input"):
-        core.joint_system(scalar(), two_state(), inputs="same")
+    with pytest.raises(ValueError, match="equal input sets"):
+        core.joint_system(two_state(), dataclasses.replace(two_state(), input_space=R1),
+                          inputs="same")  # fmt: skip
+    with pytest.raises(ValueError, match="outputs have dimensions"):
+        core.joint_system(two_state(), as_functions(dataclasses.replace(two_state(), C=np.eye(2))))
+
+
+def test_joint_system_uses_an_output_map_of_the_user():
+    s = scalar(g=0.5, output_map=lambda x: 10 * x[:, 0])
+    J = core.joint_system(s, s)
+    assert not isinstance(J, core.LinearJumpDiffusion)
+    np.testing.assert_allclose(J.output_map(np.array([[2.0, 1.0], [0.0, 3.0]])), [[10.0], [-30.0]])

@@ -12,15 +12,16 @@ from a start with :math:`V(x_0) = v_0` and at every time :math:`t`,
   (:func:`mean_bound`);
 - over a whole run :math:`\\Pr[\\sup_{t \\le T} V(x_t) \\ge \\ell]` is bounded by
   :func:`exceedance_bound` (Kushner 1967, `kushner1967stochastic`, Ch. III, Thm. 1, as stated in
-  Zamani et al. 2017, `zamani2017approximations`, Prop. 3.7). For :math:`c = 0` the bound is
-  :math:`v_0 / \\ell` for all times together (`julius2009approximations`, Thm. 3).
+  Zamani et al. 2017, `zamani2017approximations`, Prop. 3.7, for :math:`\\kappa > 0`).
+  For :math:`c = 0` the bound is :math:`v_0 / \\ell` for all times together
+  (`julius2009approximations`, Thm. 3).
 
 When :math:`V` also bounds an output, :math:`\\|y\\|^q \\le \\gamma V`, both say how large
 :math:`y` gets. With :math:`y` the gap between two systems (:func:`~ddma.core.joint_system`)
 they are the two kinds of guarantee of the continuous-time papers: the largest gap over all
 times, with a probability (`julius2009approximations`, Thm. 3), and the average gap at each
-single time (`zamani2014symbolic`, Thms. 5.1, 5.3). The second does **not** bound the largest
-gap over a time interval.
+single time (the metric of `zamani2014symbolic`, Sec. V, there at sampling instants). The second
+does **not** bound the largest gap over a time interval.
 
 :class:`DriftCondition` holds the numbers and builds the guarantees.
 :func:`quadratic_condition` computes it for :math:`V = x^\\top M x` and a linear system;
@@ -82,7 +83,7 @@ def mean_bound(v0, kappa: float, c: float, t=None):
     """
     kappa, c = _rates(kappa, c)
     v0 = _nonnegative("v0", v0)
-    if t is None:
+    if t is None or np.all(np.isinf(t)):
         limit = 0.0 if c == 0 else (c / kappa if kappa else np.inf)
         out = np.maximum(v0, limit)
     else:
@@ -95,15 +96,16 @@ def mean_bound(v0, kappa: float, c: float, t=None):
 def exceedance_bound(v0, level, kappa: float, c: float, horizon: float | None = None):
     """A bound on :math:`\\Pr[\\sup_{0 \\le t \\le T} V(x_t) \\ge \\ell]` when
     :math:`V \\ge 0` and :math:`\\mathcal L V \\le -\\kappa V + c` (R-0107, item 3; Kushner 1967,
-    Ch. III, Thm. 1, as stated in `zamani2017approximations`, Prop. 3.7):
+    Ch. III, Thm. 1, as stated in `zamani2017approximations`, Prop. 3.7, for
+    :math:`\\kappa > 0`, and in `santoyo2021barrier`, Thm. 1):
 
     - :math:`1 - (1 - v_0 / \\ell)\\, e^{-c T / \\ell}` for :math:`\\ell \\ge c / \\kappa`;
     - :math:`\\bigl(e^{-\\kappa T} v_0 + (1 - e^{-\\kappa T}) c / \\kappa\\bigr) / \\ell` for
       :math:`\\ell \\le c / \\kappa`, and :math:`(v_0 + c T) / \\ell` for :math:`\\kappa = 0`.
 
     ``horizon = None`` is all times: :math:`v_0 / \\ell` for :math:`c = 0`, and 1 (no
-    information) for :math:`c > 0`: noise that never dies out exceeds every level at some time in
-    general. ``v0`` is :math:`V(x_0)`, or its mean for a random start. The result is at most 1.
+    information) for :math:`c > 0`: noise that never dies out may exceed every level at some
+    time. ``v0`` is :math:`V(x_0)`, or its mean for a random start. The result is at most 1.
     Arrays broadcast.
     """
     kappa, c = _rates(kappa, c)
@@ -285,11 +287,14 @@ def _definite(M) -> np.ndarray:
 
 def quadratic_condition(system, M, *, u=None, w=None, kappa: float | None = None) -> DriftCondition:
     """The :class:`DriftCondition` of :math:`V = x^\\top M x` for a
-    :class:`~ddma.core.LinearJumpDiffusion` with the constant input ``u`` and disturbance
-    ``w`` (both default to zero).
+    :class:`~ddma.core.LinearJumpDiffusion`.
+
+    ``u`` and ``w`` are one value, or a bounded set: the condition then holds for every signal
+    with values in it (for its box hull; the largest c over the corners, R-0107, item 5). ``u`` is
+    required when the system has an input; ``w`` defaults to the disturbance set of the system.
 
     Here :math:`\\mathcal L V = x^\\top Q x + 2 q^\\top x + s` with (`julius2009approximations`,
-    eq. (40) for the first line)
+    Sec. IV-A, for Q)
 
     .. math::
 
@@ -301,9 +306,9 @@ def quadratic_condition(system, M, *, u=None, w=None, kappa: float | None = None
     and :math:`\\bar b = B u + E w + c + \\sum_j \\lambda_j r_j`. The best possible decay is
     :math:`\\kappa^* = -\\lambda_{\\max}(M^{-1} Q)`; ValueError when it is negative. ``kappa``
     defaults to :math:`\\kappa^*` when :math:`q = 0` and to :math:`\\kappa^* / 2` otherwise (then
-    :math:`c = s + q^\\top (-Q - \\kappa M)^{-1} q` is the smallest one that fits, R-0107,
+    :math:`c = \\max\\, s + q^\\top (-Q - \\kappa M)^{-1} q` is the smallest one that fits, R-0107,
     item 5). A smaller ``kappa`` may be given. ``gain`` is the best one for the output
-    :math:`C x`.
+    :math:`C x`, and None when the system has an output map of its own.
 
     For the gap between two systems take ``joint_system(a, b)`` as ``system``; an M that is
     only semidefinite there needs a small multiple of the identity added. The computed
@@ -316,21 +321,32 @@ def quadratic_condition(system, M, *, u=None, w=None, kappa: float | None = None
     M = _definite(M)
     if M.shape[0] != system.n_x:
         raise ValueError(f"M must have dimension {system.n_x}, got {M.shape[0]}")
-    A, b = np.array(system.A), system._affine_part(u, w)
-    Q, q, s = np.zeros_like(M), np.zeros(system.n_x), 0.0
+    us = _corners(u, system.n_u, "u")
+    if w is None and system.disturbance is not None:
+        w = system.disturbance.support
+    ws = _corners(w, system.n_w, "w")
+    A, Q, s = np.array(system.A), np.zeros_like(M), 0.0
+    b = np.array([system.B @ ui + system.E @ wi + system.c for ui in us for wi in ws])
+    size_b = np.array([np.abs(system.B) @ np.abs(ui) + np.abs(system.E) @ np.abs(wi)
+                       + np.abs(system.c) for ui in us for wi in ws])  # fmt: skip
+    q, size_q = np.zeros(system.n_x), np.zeros(system.n_x)
     for i in range(system.n_brownian):
         F, g = system.F[i], system.G[:, i]
         Q += F.T @ M @ F
         q += F.T @ M @ g
+        size_q += np.abs(F.T) @ np.abs(M) @ np.abs(g)
         s += float(g @ M @ g)
     for j in system.jumps:
         A += j.rate * j.R
         b = b + j.rate * j.r
+        size_b = size_b + j.rate * np.abs(j.r)
         Q += j.rate * j.R.T @ M @ j.R
         q += j.rate * j.R.T @ M @ j.r
+        size_q += j.rate * np.abs(j.R.T) @ np.abs(M) @ np.abs(j.r)
         s += float(j.rate * j.r @ M @ j.r)
     Q += M @ A + A.T @ M
-    q = q + M @ b
+    q = q + b @ M  # one row per corner
+    q[np.abs(q) <= 1e-14 * (size_q + size_b @ np.abs(M))] = 0.0  # rounding
     Li = np.linalg.inv(np.linalg.cholesky(M))
     N = Li @ Q @ Li.T
     size = np.linalg.norm(Li, 2) ** 2 * (np.linalg.norm(Q, 2) + np.linalg.norm(M, 2))
@@ -351,15 +367,45 @@ def quadratic_condition(system, M, *, u=None, w=None, kappa: float | None = None
         )
     c = s
     if affine:
-        c += float(q @ np.linalg.solve(-0.5 * (Q + Q.T) - kappa * M, q))
+        c += float(np.max(np.sum(q.T * np.linalg.solve(-0.5 * (Q + Q.T) - kappa * M, q.T), axis=0)))
     a = Assumption(
         "system_matrices",
-        "the matrices of the linear system, its jump rates and the constant input and "
-        "disturbance are the true ones; LV <= -kappa V + c was checked for V = x'Mx by "
-        "eigenvalues in floating-point arithmetic",
-        parameters={"M": M, "kappa": kappa, "c": c},
+        "the matrices of the linear system and its jump rates are the true ones, and input and "
+        "disturbance stay in the boxes given here; LV <= -kappa V + c was checked for V = x'Mx "
+        "by eigenvalues in floating-point arithmetic",
+        parameters={
+            "M": M,
+            "kappa": kappa,
+            "c": c,
+            "u_lo": us.min(axis=0),
+            "u_hi": us.max(axis=0),
+            "w_lo": ws.min(axis=0),
+            "w_hi": ws.max(axis=0),
+        },
     )
-    return DriftCondition(kappa, c, Quadratic(M), output_gain(M, system.C), 2.0, (a,))
+    gain = output_gain(M, system.C) if system.has_linear_output else None
+    return DriftCondition(kappa, c, Quadratic(M), gain, 2.0, (a,))
+
+
+def _corners(v, n: int, name: str) -> np.ndarray:
+    """The rows whose convex hull holds every value of an input: one row for a point, the
+    corners of the box hull for a set."""
+    if n == 0:
+        return np.zeros((1, 0))
+    if v is None:
+        raise ValueError(f"the system has an input {name}: give its value or its set")
+    if not hasattr(v, "box_hull"):
+        return _rows(v, 1, n, name)
+    hull = v.box_hull()
+    if hull.dim != n or not (np.all(np.isfinite(hull.lo)) and np.all(np.isfinite(hull.hi))):
+        raise ValueError(f"the set of {name} must be bounded and of dimension {n}")
+    free = np.flatnonzero(hull.lo < hull.hi)
+    if free.size > 16:
+        raise ValueError(f"the set of {name} has too many corners (2^{free.size})")
+    out = np.repeat(hull.lo[None], 2**free.size, axis=0)
+    for i, k in enumerate(free):
+        out[(np.arange(out.shape[0]) >> i) & 1 == 1, k] = hull.hi[k]
+    return out
 
 
 @dataclass(frozen=True, eq=False)

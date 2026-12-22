@@ -45,6 +45,7 @@ import numpy as np
 
 from .capability import register_capability
 from .noise import GaussianNoise
+from .sets import same_set
 from .statespace import (
     LinearSystem,
     _batch,
@@ -57,6 +58,7 @@ from .statespace import (
     _rows,
 )
 from .stochastic import StochasticSystem
+from .systems import identity_output
 from .timedomain import ContinuousTime, DiscreteTime, SampledFrom
 
 __all__ = [
@@ -445,8 +447,8 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         dx = (A x + B u + E w + c)\\,dt + \\sum_i (F_i x + G_i)\\,dB_i
         + \\sum_j (R_j x + r_j)\\,dp_j, \\qquad y = C x,
 
-    with constant jump rates (`julius2009approximations`, eqs. (25)-(31), without input and
-    with :math:`G = 0`). ``F`` is a sequence of n_brownian matrices (or None), ``G`` a matrix
+    with constant jump rates (`julius2009approximations`, eqs. (25)-(31), have
+    :math:`G = 0`). ``F`` is a sequence of n_brownian matrices (or None), ``G`` a matrix
     with n_brownian columns (or None), ``jumps`` a sequence of :class:`LinearJump`. ``drift``,
     ``diffusion`` and ``n_brownian`` are derived from them and cannot be given.
     """
@@ -489,7 +491,10 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
             raise TypeError(f"the jumps must be LinearJump records of dimension {n}")
         identity_out = np.array_equal(C, np.eye(n))
         given_y = self.output_space
-        if isinstance(self.output_map, _LinearOutput):  # rebuilt from the current C
+        if self.output_map is identity_output or isinstance(self.output_map, _LinearOutput):
+            # built here before (dataclasses.replace passes it back in): follow the current C
+            if self.output_space is self.state_space and not identity_out:
+                given_y = None  # Y = X was the default of the copied record
             object.__setattr__(self, "output_map", None)
         if self.output_map is None and not identity_out:
             object.__setattr__(self, "output_map", _LinearOutput(C))
@@ -500,6 +505,11 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         for name, (want, got) in dims.items():
             if want != got:
                 raise ValueError(f"{name}: the matrices give {want}, the sets give {got}")
+
+    @property
+    def has_linear_output(self) -> bool:
+        """True when the output is :math:`C x`, not an ``output_map`` of the user's own."""
+        return self.output_map is identity_output or isinstance(self.output_map, _LinearOutput)
 
     def _noise_matrices(self, n):
         G = None if self.G is None else _matrix(self.G, n, "G")
@@ -531,11 +541,10 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         and (n_x, n_x), with a leading axis when ``times`` is a sequence.
 
         ``x0`` is the start (its mean, with covariance ``cov0``, when it is random); ``u`` and
-        ``w`` are constant and default to zero. With :math:`z = (x, 1)` the matrix
-        :math:`Z = E[z z^\\top]` obeys a linear equation, which one matrix exponential solves
-        (R-0107, item 1; for Brownian noise Jimenez 2015, `jimenez2015simplified`): exact up
-        to rounding. The exponential has :math:`(n_x + 1)^2` rows, so this is for a few tens of
-        states.
+        ``w`` are constant and default to zero. The covariance and the products of the mean obey
+        one linear equation, which one matrix exponential solves (R-0107, item 1; for Brownian
+        noise Jimenez 2015, `jimenez2015simplified`): exact up to rounding. The exponential has
+        :math:`n_x^2 + (n_x + 1)^2` rows, so this is for a few tens of states.
         """
         from scipy.linalg import expm
 
@@ -552,24 +561,30 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
             L[:n, :n], L[:n, n] = M, v
             return L
 
+        # state of the linear equation: the covariance P, then m m^T for the lifted mean
+        # m = (E x, 1). P is not computed as a difference of second moments, which would lose
+        # it to rounding when the mean is large
         drift = lift(self.A, self._affine_part(u, w))
-        K = np.zeros(((n + 1) ** 2,) * 2)
-        for i in range(self.n_brownian):
-            L = lift(self.F[i], self.G[:, i])
-            K += np.kron(L, L)
+        nn = n * n
+        K = np.zeros((nn + (n + 1) ** 2,) * 2)
+        noise = [(1.0, self.F[i], self.G[:, i]) for i in range(self.n_brownian)]
+        noise += [(j.rate, j.R, j.r) for j in self.jumps]
+        for rate, F, g in noise:
+            top = np.hstack([F, g[:, None]])
+            K[:nn, :nn] += rate * np.kron(F, F)
+            K[:nn, nn:] += rate * np.kron(top, top)
         for j in self.jumps:
-            L = lift(j.R, j.r)
-            drift = drift + j.rate * L
-            K += j.rate * np.kron(L, L)
-        K += np.kron(drift, eye) + np.kron(eye, drift)
+            drift = drift + j.rate * lift(j.R, j.r)
+        Ad = drift[:n, :n]
+        K[:nn, :nn] += np.kron(Ad, eye[:n, :n]) + np.kron(eye[:n, :n], Ad)
+        K[nn:, nn:] = np.kron(drift, eye) + np.kron(eye, drift)
         z0 = np.append(x0, 1.0)
-        Z0 = np.outer(z0, z0)
-        Z0[:n, :n] += S0
+        start = np.concatenate([S0.ravel(), np.outer(z0, z0).ravel()])
         means, covs = np.empty((t.size, n)), np.empty((t.size, n, n))
         for i, s in enumerate(t):
-            Z = (expm(K * s) @ Z0.ravel()).reshape(n + 1, n + 1)
-            means[i] = Z[:n, n]
-            P = Z[:n, :n] - np.outer(means[i], means[i])
+            v = expm(K * s) @ start
+            means[i] = v[nn:].reshape(n + 1, n + 1)[:n, n]
+            P = v[:nn].reshape(n, n)
             covs[i] = 0.5 * (P + P.T)
         return (means[0], covs[0]) if np.ndim(times) == 0 else (means, covs)
 
@@ -593,16 +608,23 @@ class LinearJumpDiffusion(JumpDiffusionSystem):
         if not tau > 0:
             raise ValueError("discretize needs tau > 0")
         n = self.n_x
+        # the covariance over tau / 2^k, then doubled k times: over the whole period the block
+        # with -A would grow without bound for a fast stable system
+        k = int(max(0, np.ceil(np.log2(max(np.linalg.norm(self.A, 1) * tau, 1.0)))))
         N = np.zeros((2 * n, 2 * n))
         N[:n, :n], N[:n, n:], N[n:, n:] = -self.A, self.G @ self.G.T, self.A.T
-        P = expm(N * tau)
-        Phi = P[n:, n:].T
-        cov = Phi @ P[:n, n:]
+        P = expm(N * (tau / 2**k))
+        step = P[n:, n:].T
+        cov = step @ P[:n, n:]
+        for _ in range(k):
+            cov = cov + step @ cov @ step.T
+            step = step @ step
         L = np.zeros((2 * n, 2 * n))
         L[:n, :n], L[:n, n:] = self.A, np.eye(n)
-        J = expm(L * tau)[:n, n:]
+        L = expm(L * tau)
+        Phi, J = L[:n, :n], L[:n, n:]
         link = self._link("exact", "matrix exponential")
-        linear_out = isinstance(self.output_map, _LinearOutput)
+        linear_out = self.has_linear_output
         shared = self._shared(name)
         if linear_out:
             shared["output_map"] = None
@@ -640,7 +662,15 @@ class _OutputGap:
 
     def __call__(self, x):
         x = np.asarray(x, dtype=float)
-        return np.asarray(self.a(x[..., : self.n])) - np.asarray(self.b(x[..., self.n :]))
+        k = x.shape[:-1]
+        y1 = np.asarray(self.a(x[..., : self.n]), dtype=float).reshape(*k, -1)
+        y2 = np.asarray(self.b(x[..., self.n :]), dtype=float).reshape(*k, -1)
+        if y1.shape != y2.shape:
+            raise ValueError(
+                f"the two outputs have dimensions {y1.shape[-1]} and {y2.shape[-1]}: a gap needs "
+                "equal ones"
+            )
+        return y1 - y2
 
 
 def _jump_pairs(a, b) -> list:
@@ -678,7 +708,8 @@ def joint_system(a, b, *, inputs="separate"):
     ``inputs``:
 
     - ``"separate"``: the joint input is :math:`(u_1, u_2)`;
-    - ``"same"``: one input for both (`zamani2014symbolic`, Def. 3.1 with equal inputs);
+    - ``"same"``: one input for both, from the same set (`zamani2014symbolic`, Def. 3.1 with
+      equal inputs);
     - a function ``k(x1, u1, x2)`` on rows: the joint input is :math:`u_1` and
       :math:`u_2 = k(x_1, u_1, x_2)`, an interface from the inputs of ``a`` to those of ``b``.
 
@@ -695,8 +726,8 @@ def joint_system(a, b, *, inputs="separate"):
     interface = inputs if callable(inputs) else None
     if interface is None and inputs not in ("separate", "same"):
         raise ValueError("inputs must be 'separate', 'same' or a function k(x1, u1, x2)")
-    if inputs == "same" and a.n_u != b.n_u:
-        raise ValueError(f"the same input needs equal dimensions, got {a.n_u} and {b.n_u}")
+    if inputs == "same" and not same_set(a.input_space, b.input_space):
+        raise ValueError("the same input needs equal input sets")
     n1, n2, nu1, nw1 = a.n_x, b.n_x, a.n_u, a.n_w
     X = product(a.state_space, b.state_space)
     U = product(a.input_space, b.input_space) if inputs == "separate" else a.input_space
@@ -713,11 +744,11 @@ def joint_system(a, b, *, inputs="separate"):
     m = max(int(a.n_brownian), int(b.n_brownian))
     common = {"disturbance": W, "n_w": a.n_w + b.n_w, "name": f"{a.name or 'a'} | {b.name or 'b'}"}
 
-    linear = all(isinstance(s, LinearJumpDiffusion) for s in (a, b)) and interface is None
-    if linear and all(
-        isinstance(s.output_map, _LinearOutput) or np.array_equal(s.C, np.eye(s.n_x))
-        for s in (a, b)
-    ) and a.C.shape[0] == b.C.shape[0]:  # fmt: skip
+    gap = _OutputGap(a, b)
+    gap(np.zeros((2, n1 + n2)))  # ValueError when the outputs have different dimensions
+
+    linear = all(isinstance(s, LinearJumpDiffusion) and s.has_linear_output for s in (a, b))
+    if linear and interface is None:
         return _joint_linear(a, b, X, U, inputs, pairs, m, common)
 
     def split(x, u, w):
@@ -764,7 +795,7 @@ def joint_system(a, b, *, inputs="separate"):
         diffusion=diffusion if m else None,
         n_brownian=m,
         jumps=tuple(joint_jump(*p) for p in pairs),
-        output_map=_OutputGap(a, b),
+        output_map=gap,
         **common,
     )
     object.__setattr__(out, "output_space", None)

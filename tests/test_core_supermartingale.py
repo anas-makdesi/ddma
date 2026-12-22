@@ -148,6 +148,40 @@ def test_quadratic_condition_holds_and_is_tight(seed, affine):
         assert -D.kappa - 0.05 < rate <= -D.kappa + 1e-9
 
 
+def test_quadratic_condition_covers_every_input_and_disturbance():
+    s = core.LinearJumpDiffusion(
+        A=[[-1.0, 0.2], [0.0, -2.0]],
+        B=[[1.0], [0.0]],
+        E=[[1.0, 0.0], [0.0, 1.0]],
+        G=[[0.1], [0.0]],
+        state_space=core.Box([-9, -9], [9, 9]),
+        input_space=core.Box([-1.0], [1.0]),
+        disturbance=core.Box([-5.0, 0.0], [5.0, 1.0]),
+    )
+    with pytest.raises(ValueError, match="input u"):
+        core.quadratic_condition(s, np.eye(2))
+    D = core.quadratic_condition(s, np.eye(2), u=s.input_space)
+    rng = np.random.default_rng(0)
+    assert not core.check_drift(s, D, rng, 20000).refuted
+    values = [core.quadratic_condition(s, np.eye(2), u=[1.0], w=w).c
+              for w in ([5.0, 1.0], [5.0, 0.0], [-5.0, 1.0])]  # fmt: skip
+    assert D.c == pytest.approx(max(values))
+    # the signal w = (5, 1), u = 1 for ever stays inside the bound
+    m, P = s.moments([0.0, 0.0], 30.0, u=[1.0], w=[5.0, 1.0])
+    assert m @ m + np.trace(P) <= D.mean(0.0)
+    with pytest.raises(ValueError, match="bounded"):
+        core.quadratic_condition(s, np.eye(2), u=core.Box([-np.inf], [0.0]))
+
+
+def test_rounding_in_the_constant_part_does_not_cost_the_bound_for_all_times():
+    s = core.LinearJumpDiffusion(
+        A=[[-1.0]], B=[[1.0]], F=[[[0.5]]], c=[-0.3], state_space=R1, input_space=R1
+    )
+    D = core.quadratic_condition(s, [[1.0]], u=[0.1 * 3])
+    assert D.c == 0.0 and D.kappa == pytest.approx(1.75)
+    assert D.output_exceedance(1.0, 2.0) == pytest.approx(0.25)
+
+
 def _h(s, D, x, u):
     return s.generator(D.V, x, u) + D.kappa * D.V(x[None])[0]
 
@@ -172,6 +206,10 @@ def test_quadratic_condition_refuses_what_it_cannot_bound():
         core.quadratic_condition(scalar(-1.0, g=1.0), [[1.0]], kappa=2.5)
     with pytest.raises(ValueError, match="dimension"):
         core.quadratic_condition(scalar(-1.0, g=1.0), np.eye(2))
+    own = scalar(-1.0, g=1.0, output_map=lambda x: 10 * x)
+    D = core.quadratic_condition(own, [[1.0]])  # C x is not its output
+    with pytest.raises(TypeError, match="gain"):
+        D.average_output(0.0)
     with pytest.raises(TypeError, match="LinearJumpDiffusion"):
         core.quadratic_condition(object(), [[1.0]])
 
