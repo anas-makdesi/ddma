@@ -296,6 +296,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 |---|---|---|
 | $\varsigma$ (`noise`) | random noise with a known law (or known from samples), drawn independently at every step; the disturbance $w \in W$ beside it stays worst case | ddma's name ($w$ in most sources); {class}`~ddma.core.StochasticSystem` |
 | $x^+ = f_0(x, u, w) + s(x, u, w) \odot \varsigma$ | system without noise plus noise of size $s \ge 0$ (coordinate by coordinate) | ddma's form of Soudjani and Abate 2013, eq. (6.2); {class}`~ddma.core.AffineNoise` |
+| $d_a$ | target point: the state to which abstract input $a$ steers the noise-free successor | Badings et al. 2023, eq. (8); {class}`~ddma.methods.target_point_abstraction.TargetPointInputs` |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |

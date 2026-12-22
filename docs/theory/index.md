@@ -81,6 +81,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0094](R-0094.md) | expected total cost within $N$ steps, with or without stopping, on a finite model with a set of distributions per state and input: dynamic programming for the best guaranteed cost and for a cost that no controller can beat; infinite costs, reduction to the worst-case cost of R-0067 without probabilities, reach-avoid probability as a cost [elementary] | Bertsekas 2017, Prop. 1.3.1; Nilim and El Ghaoui 2005, Thm. 1 | {func}`ddma.core.expected_cost` |
 | [R-0096](R-0096.md) | what a finite random model proves about a system with random noise and a worst-case disturbance: bounds on the probability of safety and reach-avoid within $N$ steps (lower for the refined controller, upper for all controllers that use the abstract inputs), why the published transfer for every event needs adversaries with memory, $p^N$ for noise cut off at a box, $1 - (1 - \delta)^N$ for an $(\varepsilon, \delta)$ relation, bound of $\delta$ from landing ranges [elementary] | Badings and Abate 2025, Def. 7, Thm. 2; Haesaert, Soudjani and Abate 2017, Defs. 8, 9, Thms. 3, 5, 7; Soudjani and Abate 2013, Thms. 3.2, 3.6 | {func}`ddma.core.probability_bounds`, {func}`ddma.core.interval_abstraction`, {func}`ddma.core.markov_abstraction`, {func}`ddma.core.smallest_delta`, {func}`ddma.core.bounded_noise_guarantee`, {func}`ddma.core.lipschitz_error` |
 | [R-0097](R-0097.md) | a relation that holds for most states of a cell: probability $1 - \zeta$ for one move from a drawn state, $(1 - \zeta)^m$ only if the state is drawn again before every move, nothing for real runs of two moves or more without a further assumption; bound under a density assumption [elementary] | Devonport, Saoud and Arcak 2021 (CDC), Def. 4, Thm. 1; Coppola, Peruffo and Mazo 2022 (arXiv:2211.01793), Sec. 3.3 | {func}`ddma.core.success_probability`, {func}`ddma.core.most_states_guarantee`, relation kind `pac_alternating_simulation` |
+| [R-0101](R-0101.md) | abstraction of a linear system with target points and probabilities counted from noise samples: relation, interval of Clopper and Pearson, confidence of the whole model, one common bound for the cells a first batch of samples did not reach; why such cells must not get the probability 0 (corrects Thm. 2) | Badings et al. 2023 (JAIR), Secs. 3-5, Thms. 1, 2, Cor. 3; Meggendorfer et al. 2024 (arXiv:2404.05424), App. A.3; Badings et al. 2026 (arXiv:2611.25654), Remark 3; rest elementary, written out | {func}`ddma.methods.target_point_abstraction.target_point_abstraction` |
 
 ## New results (statements kept private until published)
 
@@ -178,4 +179,5 @@ R-0090
 R-0094
 R-0096
 R-0097
+R-0101
 ```
