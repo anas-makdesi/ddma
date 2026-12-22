@@ -24,16 +24,17 @@ authors' own data), `reproductions/tac2023_alanwar_measurement_noise.py` (Fig. 3
 `tests/test_matrix_zonotope_reachability.py`, `tests/test_matrix_zonotope_measurement_noise.py`.
 
 Catalogue entry #12 of the abstraction-methods plan, wave 5, roadmap M3.3. This page covers
-the linear part of the paper (Secs. II-IV, Algs. 1-4). Polynomial systems (Sec. V-A, Alg. 5) and Lipschitz nonlinear systems (Sec. V-B,
-Alg. 6) are not built yet (see Reproduction).
+the linear part of the paper (Secs. II-IV, Algs. 1-4) and, in its last two sections,
+polynomial systems (Sec. V-A, Alg. 5) and Lipschitz systems (Sec. V-B, Alg. 6, corrected).
 
 ## Status
 
 - MATLAB: planned (full parity, later stage); the authors' own code uses CORA's
   `matZonotope` and `conZonotope`, which a MATLAB port can call directly.
 - Comparison: registered (`ddma.matrix_zonotope.lti`, `ddma.matrix_zonotope.lti.safety`,
-  `ddma.matrix_zonotope.lti.constrained.safety`); Props. 3-4 and Alg. 4 are not, because the
-  benchmark entries give exact states as data.
+  `ddma.matrix_zonotope.lti.constrained.safety`, `ddma.matrix_zonotope.polynomial.safety`,
+  `ddma.matrix_zonotope.polynomial.mean_value.safety`); Props. 3-4 and Alg. 4 are not, because
+  the benchmark entries give exact states as data, and Alg. 6 is not (reason in its section).
 
 ## Problem
 
@@ -162,8 +163,8 @@ $\mathcal{Z}_v = \langle 0, 0.002 \cdot \mathbf{1} \rangle$, $\mathcal{M}_o = \m
   is not only a formality.
 
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): Fig. 2(b) (N4SID comparison), Fig.
-2(c) (reachset conformance), Table II (run times), polynomial systems (Sec. V-A, Fig. 3(b), Table III), Lipschitz systems (Sec. V-B, Fig. 3(c)),
-and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
+2(c) (reachset conformance), Tables II and III (run times) and the SVEA vehicle experiment
+(Sec. VI-D, Fig. 5).
 
 ## Known issues in the source
 
@@ -204,6 +205,9 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   the code uses 0.005 in the side information and 3 steps; the figure uses the printed 0.001
   and 6 steps.
 
+- **Theorem 5 (Lipschitz systems) is false as printed**: the margin of Alg. 6 is too small. See
+  the last section and [R-0099](../theory/R-0099.md).
+
 ## Deviations from the source
 
 - Constraint compression, the emptiness check and zero side-information entries (above).
@@ -211,3 +215,135 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   rows of $H^\dagger$ stays about constant), so more data do not help on `dc_motor_pola`.
   Alg. 2's set does shrink (Comparison harness).
 - The harness entry of Alg. 2 uses ddma's one-step box instead of the hull of Prop. 2 (above).
+
+## Polynomial systems (Sec. V-A, Alg. 5)
+
+**Code:** {mod}`ddma.methods.matrix_zonotope_nonlinear`, recipes
+{mod}`ddma.methods.matrix_zonotope_nonlinear_recipe`; theory [R-0092](../theory/R-0092.md);
+tests `tests/test_matrix_zonotope_nonlinear.py`. Read on 2026-12-22: Secs. V-A and VI-B.
+
+The system is $x(k+1) = \Theta_{tr} h(x(k), u(k)) + w(k)$ with unknown coefficients
+$\Theta_{tr}$ and a known list $h$ of monomials that includes all those present, for example
+every monomial up to a known degree. With $\Omega = [h(x_1, u_1) \dots h(x_T, u_T)]$ of full
+row rank:
+
+1. $\mathcal{M}^p_\Sigma = (X_+ - \mathcal{M}_w)\, \Omega^\dagger$ contains $\Theta_{tr}$
+   (Lemma 2); the constraints of Alg. 2 and the side information of Alg. 3 carry over
+   (Remark 8).
+2. $\mathcal{R}_{k+1} = \mathcal{M}^p_\Sigma\, h(\mathrm{int}(\mathcal{R}_k),
+   \mathrm{int}(\mathcal{U}_k)) + \mathcal{Z}_w$: interval hulls, then the range of each
+   monomial, then the product of Prop. 2 (our reading; Alg. 5 does not say how the product is
+   computed). Every $\mathcal{R}_k$ contains the exact reachable
+   set (Thm. 4).
+
+The assumption that $h$ misses no monomial is not checked, but the constrained set is empty,
+and ddma refuses the data, when no coefficients explain them within the noise bound.
+
+**Mean value form (standard in interval analysis, applied here by ddma, not in the source).**
+The box of monomial ranges treats $x$ and
+$x^2$ as independent. For grid cells the oracle can also use the mean value form, which keeps
+the link and is quadratically tight in the cell size where the slopes cancel (R-0092 item 6).
+
+### Fig. 3(b)
+
+`reproductions/tac2023_alanwar_polynomial.py` uses ddma's random data, and
+`reproductions/tac2023_alanwar_polynomial_authors.py` the authors' saved run (`run_poly2.mat`
+in their repository, a download).
+
+- On the authors' data the Alg. 5 sets equal theirs to $10^{-11}$ at all three steps.
+- Their constrained sets repeat the sign slip F-188. At step 1 ddma gives them back with the
+  slip ($10^{-7}$ for Alg. 2, $4 \cdot 10^{-6}$ for Alg. 3); with the right sign the hulls
+  differ by $3 \cdot 10^{-5}$ and $6 \cdot 10^{-3}$. With the slip the set of coefficients
+  misses $\Theta_{tr}$, so those sets do not carry the guarantee, although they contain the
+  exact hull here.
+- Their data matrix lists the constant monomial twice (rank 15 with 16 rows), against the rank
+  condition of Lemma 2; the sets are unaffected (R-0092).
+- Their model-based sets add the noise once, after the last step, instead of at every step. The
+  exact reachable set therefore sticks out by about $3 \cdot 10^{-4}$ at step 3
+  ($x_1 \le 2.2496$ against $2.2493$).
+
+### Comparison with the bounded-derivative method
+
+The two methods use different prior knowledge: Alg. 5 the list of monomials, the
+bounded-derivative method (`makdesi2024datadriven`) ranges of the partial derivatives.
+
+- Fig. 3(b)'s system, the same 140 transitions, true derivative ranges, step 3, width over the
+  exact width, median of 20 data draws: Alg. 5 2.06 ($x_1$) and 1.23 ($x_2$), bounded
+  derivatives 1.33 and 1.19. The spread over the draws is larger for bounded derivatives
+  (1.16-1.55 and 1.07-1.67, against 1.95-2.13 and 1.21-1.25).
+- Safety on the shared entries, quick preset, certified fraction of the safe set (no violation
+  in any run). Alg. 5 uses 100 transitions; the bounded-derivative method uses the preset's
+  data.
+
+| Entry | Alg. 5 | Alg. 5, mean value form | bounded derivatives (transitions) | estimated bounds | map known (`ddma.jacobian_image.safety`) |
+|---|---|---|---|---|---|
+| `acc2d_l4dc` | 0.905 | 0.905 | 0.895 (2,000) | 0.884 | 0.905 |
+| `lotka_volterra_2d` | 0.416 | 0.530 | 0.437 (2,000) | 0.427 | 0.504 |
+| `lotka_volterra_2d_euler` | 1.000 | 1.000 | 1.000 (2,000) | 1.000 | 1.000 |
+| `lorenz_tac` | 0.558 | 0.564 | 0.410 (500,000) | 0.208 | 0.560 |
+
+Three of these entries are noise-free, so there 100 transitions give the coefficients up to
+rounding and the comparison is between ways of bounding a known polynomial. On `lorenz_tac`,
+which has noise, the known degree gives a larger certified set from 100 transitions than the
+derivative ranges from 500,000 (one data draw, one grid).
+
+## Lipschitz systems (Sec. V-B, Alg. 6)
+
+**Code:** {mod}`ddma.methods.matrix_zonotope_lipschitz`; theory [R-0099](../theory/R-0099.md);
+tests `tests/test_matrix_zonotope_lipschitz.py`. Read on 2026-12-22: Secs. V-B, VI-C and VI-D.
+
+The system is $x(k+1) = f(x(k), u(k)) + w(k)$ with $f$ unknown and Lipschitz. At every step the
+method fits an affine model $M'$ around the centre of the current set by least squares, adds the
+range of its residuals at the data (minus the noise set), and adds a margin $\epsilon_i$ per
+output for the points between the data.
+
+**The printed margin $\epsilon_i = L_i \delta / 2$ is too small** ($\delta$: covering radius of the
+data). Going from a point to its nearest data point changes $f_i$ by up to $L_i \delta$, not half
+of it, and also changes the affine model, which the proof leaves out. For $f(x) = \sin(\pi x) /
+\pi$ with data at $-1, 0, 1$ and $\mathcal{R}_0 = [-1, 1]$, Alg. 6 gives $[-0.25, 0.25]$ and the
+exact set is $[-0.318, 0.318]$. ddma uses one of two corrected margins (R-0099):
+
+- from the paper's knowledge, $(L_i + \|M'_{z,i}\|_2)\, \delta$ (`margin="lipschitz"`);
+- from bounds on the partial derivatives, the change of $f - M'$ along each axis
+  (`margin="jacobian"`).
+
+ddma computes an upper bound of $\delta$ on the current set. The estimate of Remark 9 is no upper
+bound.
+
+### Fig. 3(c)
+
+`reproductions/tac2023_alanwar_lipschitz.py`: the stirred-tank reactor of Bravo, Alamo and
+Camacho (Automatica 42(10), 2006, Sec. 6) with the discretisation of the CORA model that the
+authors' code calls, sampling time 0.015 (code; not printed).
+
+- The figure's three sets of Alg. 6 come out, to about 0.001 in $x_1$ and 0.07 in $x_2$, with the
+  printed margin and $\delta = 0.016$. This one number is fitted to the figure; the paper does not
+  give it. The covering radius of ddma's draw of the same data on $\mathcal{X}_0 \times
+  \mathcal{U}$ is about 0.26, so the figure's sets do not follow from Thm. 5, although they
+  contain the exact ones.
+- With the corrected margin from Lipschitz constants the sets grow so fast that they leave the
+  region where the constants hold before step 3.
+- As in the paper, the linear method (Alg. 1) misses the exact sets. Alg. 5 with monomials of
+  degree 2 contains them here, without a guarantee, since the reactor is not polynomial. The
+  authors' inputs take two values per axis, so $u_i^2$ cannot be told apart from $1$ and $u_i$, and
+  the data matrix with all monomials of degree 2 lacks the rank that Lemma 2 needs.
+
+### Comparison with the bounded-derivative method
+
+Same 600 transitions, same true derivative ranges, step 3, width over the exact width, median of
+10 data draws (one draw for the first row):
+
+| Method | $x_1$ | $x_2$ |
+|---|---|---|
+| Alg. 6 with the derivative margin, all data | 1.04 | 1.36 |
+| Alg. 6 with the derivative margin, data near the current set (`near=0.5`) | 1.01 | 1.10 |
+| bounded derivatives (`makdesi2024datadriven`, growth form, 20 x 20 cells) | 1.00 | 1.05 |
+
+Knowing a range for each partial derivative instead of one Lipschitz constant is what makes the
+method usable here: the constant mixes the axes, and the affine model already removes most of
+the slope.
+
+**Comparison harness:** not registered. The shared entries ask for one-step boxes from every cell
+of a grid. Alg. 6 adds the residual range of all its data to every image, so for a cell it can
+only be coarser than bounding $f - M'$ from the nearest data point, which is the bounded-derivative
+method applied to $f - M'$. The comparison above is on reachable sets, the task of the source.
