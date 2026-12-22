@@ -1054,6 +1054,38 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
 
+Networks that store a grid abstraction (``ddma.methods.network_compression``)
+------------------------------------------------------------------------------
+
+A small network in place of the transition table of a grid abstraction, compared with it at every
+pair of cell and input, and a network for its controller (Majumdar et al. 2023; R-0111); see
+:doc:`../methods/majumdar2023neural`.
+
+.. automodule:: ddma.methods.network_compression
+   :no-members:
+
+.. autoclass:: ddma.methods.network_compression.OracleBoxes
+   :members: boxes
+.. autoclass:: ddma.methods.network_compression.AbstractionBoxes
+   :members: boxes
+.. autoclass:: ddma.methods.network_compression.PredecessorBoxes
+   :members: boxes
+.. autofunction:: ddma.methods.network_compression.compress_corners
+.. autoclass:: ddma.methods.network_compression.CornerStore
+   :members: boxes, pair_boxes, n_bytes
+.. autofunction:: ddma.methods.network_compression.compress_indices
+.. autoclass:: ddma.methods.network_compression.IndexStore
+   :members: pair_boxes, error_rate, n_bytes
+.. autofunction:: ddma.methods.network_compression.mismatch_rate
+.. autoclass:: ddma.methods.network_compression.CompressedAbstraction
+   :members: pair_boxes, successor_cells, n_transitions, expand
+.. autofunction:: ddma.methods.network_compression.candidate_reach_avoid
+.. autofunction:: ddma.methods.network_compression.compress_controller
+.. autoclass:: ddma.methods.network_compression.CompressedController
+   :members: inputs, error_rate, n_bytes
+.. automodule:: ddma.methods.network_compression_recipe
+   :no-members:
+
 Taylor models (``ddma.numerics.taylor``)
 ----------------------------------------
 

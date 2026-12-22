@@ -74,6 +74,8 @@ CHECKS = {
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
     "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
+    "tecs2023_majumdar": (["reproductions/tecs2023_majumdar.py"], "quick"),
+    "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "neurips2022_abate": (["reproductions/neurips2022_abate.py"], "quick"),
     "neurips2022_abate_full": (["reproductions/neurips2022_abate.py", "--full"], "full"),
     "tac2023_alanwar_measurement_noise": (
