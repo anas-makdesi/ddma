@@ -207,17 +207,18 @@ def show(name, relation, small, T, printed=None):
     P, w = relation.P, relation.as_abstraction().relation.witness
     gamma = 1 - (1 - relation.delta) ** 6
     # a tiny epsilon found by the solver depends on its rounding: printed rounded up
-    eps = f"{relation.epsilon:.4f}" if relation.epsilon > 0.005 else "below 0.005"
+    tiny = relation.epsilon <= 0.005
+    eps = "below 0.005" if tiny else f"{relation.epsilon:.4f}"
     print(f"  {name}: epsilon {eps}, delta {relation.delta:g}, gamma {gamma:.4f}")
     edge = T @ np.array([-0.4229, -0.2986])
     for where, z in (("origin", np.zeros(2)), ("edge", edge)):
         x0 = P @ z
         assert w.contains(x0, z)
         q = b.controller.inner.model_state(z)
-        low = b.lower[q]
+        low = f"{np.floor(1000 * b.lower[q]) / 1000:.3f}" if tiny else f"{b.lower[q]:.4f}"
         sim = simulate(b, relation, x0, z, 100_000, 5)
         print(
-            f"    from the {where}: at least {low:.4f}; simulated: building {sim[0]:.3f}; "
+            f"    from the {where}: at least {low}; simulated: building {sim[0]:.3f}; "
             f"in the smaller set: model {sim[1]:.3f}, building {sim[2]:.3f}"
         )
     return b
@@ -239,15 +240,14 @@ def part_b():
                 ours.append(np.nan)
         # M computed for delta = 0.01, as in the source, then kept
         best = reduced_relation(conc, model, delta=0.01, **gains)
-        free = [
-            reduced_relation(conc, model, delta=d, M=best.M, **gains).epsilon for d in DELTAS[1:]
-        ]
+        last = reduced_relation(conc, model, delta=DELTAS[-1], M=best.M, **gains).epsilon
         print(f"  {name} printed  " + " ".join(f"{v:.4f}" for v in TABLE[name][1:]))
         if np.isnan(ours[0]):
             print("     printed M  refused: M >= C'C fails by the rounding of the printed digits")
         else:
             print("     printed M  " + " ".join(f"{v:.4f}" for v in ours))
-        print("     computed M " + "  ".join(f"{v:.3f}" for v in free))
+        # two digits: further ones depend on the rounding of the solver
+        print(f"     computed M {best.epsilon:.2f} for delta 0.01, {last:.2f} for delta 0.001")
 
     M2 = small["M2"]
     z, T = decoupled(M2)

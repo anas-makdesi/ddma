@@ -84,7 +84,7 @@ concrete inputs without limits. ddma refuses a concrete system with limited inpu
 | the two systems separate, 200 steps | 4 in one run, at most 15 expected | 5.0 on average over 200 runs |
 | Table 1, $\delta = 10^{-2}$, M1 to M4 | 0.982, 0.201, 1.575, 0.415 | 0.994, 0.202, refused, 0.416 with the printed $M$; 0.982, 0.077, 1.556, 0.190 with $M$ computed |
 | 6 steps within 0.5 degrees, from the origin, source's gains and $\varepsilon$ | at least 0.684 | at least 0.795 |
-| the same, gains computed by ddma, $\delta = 10^{-6}$ | | at least 0.9989 (simulated 0.999) |
+| the same, gains computed by ddma, $\delta = 10^{-6}$ | | at least 0.998 (simulated 0.999) |
 
 The large step in the last row has a simple reason. The heating input acts directly on the measured temperature,
 so a gain $K$ exists that nearly cancels the output error at every step. ddma then gets
@@ -98,4 +98,4 @@ $\varepsilon = 0.002$ where the source has 0.2.
 - The printed $M$ for M3 violates $M \succeq C^\top C$ by the rounding of its digits.
 
 Not reproduced: the column $\delta = 1$ of Table 1, FAUST²'s numbers, and the noise sequence of Fig. 3
-({doc}`../REPRODUCTION`).
+(`docs/REPRODUCTION.md`).

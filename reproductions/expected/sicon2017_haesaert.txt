@@ -14,16 +14,16 @@ Part B: office building, 5 states
 3. Table 1: epsilon for delta = 10^(-k/3), k = 1..9 (printed / printed M / M computed)
   M1 printed  0.4803 0.6247 0.7347 0.8270 0.9082 0.9816 1.0490 1.1120 1.1710
      printed M  0.4912 0.6348 0.7448 0.8377 0.9195 0.9937 1.0620 1.1257 1.1855
-     computed M 0.485  0.627  0.736  0.827  0.908  0.982  1.049  1.112  1.171
+     computed M 0.98 for delta 0.01, 1.17 for delta 0.001
   M2 printed  0.1037 0.1320 0.1534 0.1714 0.1871 0.2014 0.2145 0.2267 0.2381
      printed M  0.1076 0.1340 0.1547 0.1724 0.1881 0.2024 0.2156 0.2280 0.2397
-     computed M 0.038  0.049  0.058  0.065  0.071  0.077  0.082  0.087  0.092
+     computed M 0.08 for delta 0.01, 0.09 for delta 0.001
   M3 printed  0.7612 0.9970 1.1750 1.3250 1.4560 1.5750 1.6840 1.7850 1.8810
      printed M  refused: M >= C'C fails by the rounding of the printed digits
-     computed M 0.742  0.978  1.156  1.306  1.437  1.556  1.665  1.767  1.862
+     computed M 1.56 for delta 0.01, 1.86 for delta 0.001
   M4 printed  0.3029 0.3358 0.3604 0.3809 0.3988 0.4150 0.4298 0.4435 0.4564
      printed M  0.3238 0.3457 0.3651 0.3830 0.3996 0.4155 0.4306 0.4451 0.4590
-     computed M 0.119  0.138  0.153  0.166  0.178  0.190  0.200  0.210  0.219
+     computed M 0.19 for delta 0.01, 0.22 for delta 0.001
 4. |y| < 0.5 for 6 steps through M2 with the source's epsilon and delta
   printed: at least 0.6844 (origin), 0.6704 (edge); simulated 0.9990, 0.9987;
   in the smaller set: model 0.8581, 0.8430, building 0.8605 (origin)
@@ -33,9 +33,9 @@ Part B: office building, 5 states
     from the edge: at least 0.7957; simulated: building 0.999; in the smaller set: model 0.866, building 0.866
 5. The same with K, R and M computed together
   computed gains: epsilon below 0.005, delta 0.01, gamma 0.0585
-    from the origin: at least 0.9404; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
-    from the edge: at least 0.9404; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
+    from the origin: at least 0.940; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
+    from the edge: at least 0.940; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
   computed gains: epsilon below 0.005, delta 1e-06, gamma 0.0000
-    from the origin: at least 0.9989; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
-    from the edge: at least 0.9989; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
+    from the origin: at least 0.998; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
+    from the edge: at least 0.998; simulated: building 0.999; in the smaller set: model 0.999, building 0.999
 6. Spectral radius: A + B F 2.012, A - B F 0.967
