@@ -155,6 +155,9 @@ class GuaranteeSummary:
       ``"new_unproven"``.
     - ``results``: theory-register IDs (``docs/theory/index.md``) the claim rests on, as
       in :attr:`ddma.core.Guarantee.results`.
+    - ``probability``: the claim holds with this probability over the state inside its cell
+      (:class:`ddma.core.SatisfiedForMostStates`; for a relation that holds for most states,
+      1 minus its violation level); 1.0: for every state. It is not the confidence.
     - ``time_scope``: where in time the claim holds, in words (from
       :meth:`ddma.core.TimeScope.describe`), e.g. ``"at sampling instants (tau = 0.3)"``
       for a result on a sampled continuous-time system; ``None`` when not stated. The
@@ -176,6 +179,7 @@ class GuaranteeSummary:
     unproven: bool = False
     results: tuple[str, ...] = ()
     time_scope: str | None = None
+    probability: float = 1.0
 
     def __post_init__(self):
         from ..core.guarantees import _results
@@ -208,6 +212,8 @@ class GuaranteeSummary:
         sources = [c for g in chain for c in g.sources]
         sources += [a.source for a in assumptions if getattr(a, "source", None) is not None]
         prec = None if relation is None else relation.precision
+        coverage = getattr(relation, "coverage", None)
+        share = 1.0 if coverage is None else 1.0 - coverage.violation
         eps = 0.0 if prec is None else prec.epsilon
         return cls(
             claim=guarantee.claim.kind,
@@ -217,6 +223,7 @@ class GuaranteeSummary:
             assumptions=tuple(a.name for a in assumptions),
             sources=tuple(dict.fromkeys(Citation(s.key, s.location) for s in sources)),
             relation_left=None if relation is None else relation.left,
+            probability=float(getattr(guarantee.claim, "probability", share)),
             epsilon=eps.tolist() if hasattr(eps, "tolist") else eps,
             delta=0.0 if prec is None else float(prec.delta),
             two_sided=False if relation is None else bool(relation.two_sided),
@@ -238,7 +245,8 @@ class GuaranteeSummary:
             return "none"
         if self.conditional or self.confidence is None:
             return "conditional"
-        return "deterministic" if self.confidence == 1.0 else "probabilistic"
+        every = self.confidence == 1.0 and self.probability == 1.0
+        return "deterministic" if every else "probabilistic"
 
     def describe(self) -> str:
         """One line for tables: claim, kind, confidence, whether it is unproven, and the
@@ -248,6 +256,8 @@ class GuaranteeSummary:
         s = f"{self.claim} ({self.kind}"
         if self.kind == "probabilistic":
             s += f", 1-beta = {self.confidence:g}"
+            if self.probability < 1.0:
+                s += f", probability {self.probability:g} over the state"
         if self.status == "new_unproven":
             s += ", new, unproven"
         s += ")"

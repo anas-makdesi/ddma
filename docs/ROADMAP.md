@@ -127,7 +127,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | planned |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | planned |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
-| 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | planned |
+| 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | in progress [#215](https://github.com/anas-makdesi/ddma/pull/215) |
 | 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | planned |
 | 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | planned |
 | 7 Data-driven | 42 | Banse et al. 2023 | M2.21 | planned |
@@ -285,7 +285,7 @@ in wave order. MATLAB parity of each method is tracked on the [parity](guides/pa
 | M2.15 | **Hsu, Majumdar, Mallik, Schmuck (2018)**: multi-layered and lazy synthesis. Wave 4, #26. | Needs the partition core of M3.2. | done [#99](https://github.com/anas-makdesi/ddma/pull/99) |
 | M2.16 | **Weber, Rungger, Reissig (TAC 2017)**: optimized cell shapes. Wave 4, #14. | Changes the grid, not the relation. | done [#100](https://github.com/anas-makdesi/ddma/pull/100) |
 | M2.17 | **Ivanova, Saoud, Girard (2022)**: lazy synthesis for monotone systems. Wave 4, #27. | On-demand successors for monotone systems. | done [#101](https://github.com/anas-makdesi/ddma/pull/101) |
-| M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | planned |
+| M2.18 | **Devonport, Saoud, Arcak (CDC 2021)**: PAC-learned abstractions. Wave 7, #39. | Data-driven child of M2.6. | in progress: the relation is in [#215](https://github.com/anas-makdesi/ddma/pull/215), the method follows |
 | M2.19 | **Lavaei, Frazzoli (L-CSS 2023)**: abstractions with guaranteed confidence. Wave 7, #40. | Data-driven child of M2.6. | planned |
 | M2.20 | **Coppola, Peruffo, Mazo (Automatica 2026)**: abstractions by random exploration. Wave 7, #41. | Data-driven child of M2.6; relation to be confirmed from the full text. | planned |
 | M2.21 | **Banse et al. (L4DC 2023)**: memory-dependent abstractions from output trajectories. Wave 7, #42. | Data-driven, no model-based parent; relation to be confirmed. | planned |
