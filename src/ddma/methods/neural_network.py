@@ -1,7 +1,8 @@
 """Feed-forward ReLU networks as maps: evaluation, certified bounds on boxes, training.
 
-A :class:`NeuralNetwork` is :math:`N(z) = W_L \\sigma(\\cdots \\sigma(W_1 z + b_1) \\cdots) +
-b_L` with :math:`\\sigma(y) = \\max(y, \\alpha y)` (ReLU for :math:`\\alpha = 0`, leaky ReLU
+A :class:`NeuralNetwork` is
+:math:`N(z) = W_L \\sigma(\\cdots \\sigma(W_1 z + b_1) \\cdots) + b_L`
+with :math:`\\sigma(y) = \\max(y, \\alpha y)` (ReLU for :math:`\\alpha = 0`, leaky ReLU
 for :math:`0 < \\alpha < 1`), the networks of [mathiesen2025certified], Sec. 2.1. It is an
 ordinary NumPy function on rows, so it can be used wherever ddma takes a function, and it
 offers the map-level model contract (:class:`ddma.core.IntervalMap`): ``box_bounds``.
