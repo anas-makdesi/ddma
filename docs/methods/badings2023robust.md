@@ -52,11 +52,13 @@ upper one. The confidence is about the samples and is never multiplied with a pr
 1. **Cells without samples get the probability 0.** This is in the text after Fig. 7 and in the
    authors' code. The samples do not justify it. Take 25 samples and a cell that the noise reaches
    with probability 0.05: with probability 28 % no sample lands there, and the model then calls the
-   cell impossible to reach. The proof of Thm. 2 fails at this point, and so does the verdict
-   "unsatisfiable". For one step and a fixed goal the guaranteed (lower) number stays right; for
-   several steps we found neither a proof nor a counterexample. ddma keeps the upper bound for these
-   cells. A later tool paper of the same group (Badings et al. 2026, arXiv:2611.25654, Remark 3) also
-   notes that this bound is not zero.
+   cell impossible to reach. So the verdict "unsatisfiable" can be wrong. The guaranteed (lower)
+   number can also be higher than the true probability of the controller found: R-0101, item 3, has
+   an example with two steps and 95 % stated confidence where this happens in practically every draw.
+   The example is artificial and its probabilities are tiny. In the docking and drone examples
+   below every simulated success rate lies above the guaranteed number. ddma keeps the upper bound for these cells.
+   A later tool paper of the same group (Badings et al. 2026, arXiv:2611.25654, Remark 3) also notes
+   that this bound is not zero.
 2. **What this costs, and how to win it back.** The kept bounds add up over thousands of cells. With
    `pilot`, a first batch of samples picks the cells that get an interval each, and all others share
    one bound. With the paper's $\beta$, this gives equal or higher guarantees than the paper's own
@@ -68,11 +70,15 @@ upper one. The confidence is about the samples and is never multiplied with a pr
    nothing. The columns "whole" below use $\alpha = 0.05$ for the whole model.
 5. **Drawing more samples until the result is good enough** (Algorithm 1) needs a share of $\alpha$
    for every round.
-6. **The merged scheme of Sec. 5.3** is not covered by its proof and is not implemented.
+6. **The merged scheme of Sec. 5.3** needs the original $\alpha = \beta |Act| |S|$, not the smaller
+   one stated, and the authors' code counts samples differently from the text (R-0101). It is not
+   implemented.
 7. **Goals and obstacles are checked only at every second step** in the drone and docking examples.
-8. **In the code:** the goal of the docking example is enlarged to whole cells, 40 times the area of
-   the stated goal; in the drone example one sample of turbulence stands for a pair of steps; the
-   two-zone example uses the coefficient $-0.024$ where eq. (50) has $0.025$.
+8. **In the code:** the goal of the docking example (its numbers are only in the code) is enlarged to
+   whole cells, 20 times its area; in the drone example one sample of turbulence stands for a pair of
+   steps; the two-zone example uses the coefficient $-0.024$ where its own parameter file has $0.025$,
+   and eq. (50) makes this coupling positive; lower bounds are raised to at least $10^{-4}$ and upper
+   bounds rounded down to 5 decimals.
 
 ## Results
 
@@ -113,7 +119,7 @@ file). The paper states about 0.75 for $N \ge 3200$.
 **One-zone temperature (Figs. 13 and 15), average over the cells.** With $N = 12800$ and 64 steps:
 source 0.811, kept 0.792, pilot 0.837, whole 0.811; the model with the known law gives 0.878.
 
-What is not regenerated is listed in {doc}`/REPRODUCTION`.
+What is not regenerated is listed in `docs/REPRODUCTION.md`.
 
 ## Complexity
 

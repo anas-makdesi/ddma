@@ -20,6 +20,7 @@ Figs. 13 and 15: probability to reach 21 C within K steps, average over the cell
    3200   16   0.707   0.586   0.752   0.680   0.877
    3200   64   0.710   0.611   0.753   0.682   0.878
   12800   64   0.811   0.792   0.837   0.811   0.878
+  12800  inf   0.811   0.792     -       -     0.878
   confidence of the whole model at beta = 0.01: 0% (1823 intervals, so alpha of Thm. 2 is 18.2)
 Table 3: guaranteed probability to dock within 16 steps (8 pairs), 3 noise draws
   noise     N   paper   source (range)        simulated   kept   pilot   whole
@@ -35,3 +36,7 @@ The rule 'no sample, probability 0': the true law is 0.95 and 0.05 on two cells
   25 samples, alpha = 0.05, 2000 draws; no sample in the second cell has the probability 27.7%
   with the rule: the model excludes the true law in 28.1% of the draws, and puts the best probability to reach the second cell below its true value 0.05 in 27.9%
   bound kept: the model excludes the true law in 0.2% of the draws, and puts the best probability to reach the second cell below its true value 0.05 in 0.0%
+The same rule over two steps: the guaranteed number against the controller found
+  C =    100, N = 9, 95 % for the model: guaranteed 1.50e-06, true 9.00e-04, ratio 0.00
+  C =   2000, N = 9, 95 % for the model: guaranteed 5.41e-08, true 2.25e-06, ratio 0.02
+  C = 400000, N = 9, 95 % for the model: guaranteed 1.50e-10, true 5.62e-11, ratio 2.67

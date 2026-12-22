@@ -69,7 +69,7 @@ from ..core.relations import Equal, Precision, Relation
 from ..core.sets import Box, FiniteSet, IndexSet
 from ..core.statespace import LinearSystem
 from ..core.stochastic import StochasticSystem
-from ..core.systems import with_output
+from ..core.systems import identity_output, with_output
 
 __all__ = [
     "SharedRowTransitions",
@@ -275,7 +275,8 @@ class SharedRowTransitions(StochasticTransitions):
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """One row per pair; looser with ``joint=True``, whose bound on the sum is lost. For small
-        models only: with a positive ``rest`` every pair lists every state."""
+        models only: with a positive ``rest`` every pair lists every state. Goals without a time
+        limit (``horizon=None``) need this form."""
         P, enabled = self.n_inputs, self.enabled_mask
         lower, upper = np.zeros((2, self._n * P, self._n))
         for pair in np.flatnonzero(enabled):
@@ -392,7 +393,7 @@ def group_steps(system: StochasticSystem, steps: int) -> StochasticSystem:
         raise ValueError("steps must be a positive integer")
     A, B, U = nominal.A, nominal.B, system.input_space
     period = system.time.period
-    if system.output_map is not None:
+    if system.output_map is not identity_output:
         raise TypeError("a system with an output map cannot be grouped")
     powers = [np.linalg.matrix_power(A, g - 1 - i) for i in range(g)]
     law = system.law
@@ -688,7 +689,8 @@ def target_point_abstraction(
     samples = None if known else getattr(law, "samples", None)
     if not known and samples is None:
         raise TypeError(
-            "the noise must be SampledNoise or a law with box_probability and box_range"
+            "the noise must be SampledNoise or have known box probabilities (box_probability "
+            "and box_range)"
         )
     width = np.array([np.diff(e).min() for e in X.edges])
     band = np.maximum(_BAND * width, _rounding(X, targets, A, B, B_inv, c, samples))

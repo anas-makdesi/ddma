@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -381,11 +382,16 @@ def test_refusals():
 
 
 # ------------------------------------------------------------------ the paper's numbers
-def test_one_zone_model_has_the_printed_size():
+def _reproduction():
     path = Path(__file__).parent.parent / "reproductions" / "jair2023_badings.py"
     spec = importlib.util.spec_from_file_location("jair2023_badings", path)
     paper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(paper)
+    return paper
+
+
+def test_one_zone_model_has_the_printed_size():
+    paper = _reproduction()
     system, X = paper.one_zone()
     got = [
         _model(target_point_abstraction(paper.draw(system, 200, seed), X, **paper.SOURCE))
@@ -394,3 +400,55 @@ def test_one_zone_model_has_the_printed_size():
     assert got[0].n_states == 381 and got[0].enabled_mask.sum() == 1511  # Table 2
     sizes = [m.n_transitions() + 1 for m in got]
     assert min(sizes) < 40368 < max(sizes)
+
+
+def test_zero_rule_promises_too_much_for_two_steps():
+    """R-0101, item 3 (c): the model's lower value and the true probability of its controller,
+    against their closed forms, which cross as the example grows."""
+    r = _reproduction()
+    N = 9
+    for C in (40, 300):
+        beta = 0.05 / (6 * C + 5)
+        value = landing_interval(1, N, beta)[0] * (beta / 2) ** (1 / N)
+        assert np.allclose(r.two_step_example(C, N), (value, N / C**2), rtol=1e-6)
+    beta = 0.05 / (6 * 400_000 + 5)
+    value = landing_interval(1, N, beta)[0] * (beta / 2) ** (1 / N)
+    assert value > 2.6 * N / 400_000**2
+
+
+def test_the_sets_of_the_random_system_are_used():
+    s = _sampled(50)
+    small = replace(s, input_space=core.Box([-0.1] * 2, [0.1] * 2))
+    a, b = (target_point_abstraction(x, GRID, alpha=0.1) for x in (s, small))
+    assert _model(b).enabled_mask.sum() < _model(a).enabled_mask.sum()
+    assert np.array_equal(group_steps(small, 2).input_space.hi, [0.1] * 4)
+
+
+def test_grouping_keeps_time_and_start_and_refuses_what_it_would_lose():
+    s = replace(_sampled(50), time=core.DiscreteTime(0.1), initial=core.Box([0, 0], [0.1, 0.1]))
+    g = group_steps(s, 2)
+    assert np.isclose(g.time.period, 0.2) and np.array_equal(g.initial.hi, [0.1, 0.1])
+    noisy = replace(s, measurement_noise=core.Box([-0.01] * 2, [0.01] * 2))
+    for call in (lambda: group_steps(noisy, 2), lambda: target_point_abstraction(noisy, GRID)):
+        with pytest.raises(TypeError, match="exact state"):
+            call()
+
+
+def test_targets_in_the_wrong_shape_are_refused():
+    for targets in (np.zeros((2, 3)), np.zeros(4), np.zeros((0, 2))):
+        with pytest.raises(ValueError, match="targets"):
+            target_point_abstraction(_sampled(50), GRID, targets=targets, alpha=0.1)
+
+
+def test_a_law_without_ranges_is_refused():
+    class Law:
+        dim = 2
+
+        def sample(self, rng, n):
+            return np.zeros((n, 2))
+
+        def box_probability(self, lo, hi, shift, scale):
+            return np.zeros((len(lo), len(shift)))
+
+    with pytest.raises(TypeError, match="box_range"):
+        target_point_abstraction(_system(Law()), GRID)

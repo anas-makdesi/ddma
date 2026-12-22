@@ -15,7 +15,8 @@ Every guarantee is computed in four ways:
 
 1. "source": the paper's rule (a cell that no sample reached gets the probability 0) and the
    intervals of its Thm. 1. This is what the paper reports. The rule breaks the proof of Thm. 2
-   (theory page R-0101, item 3); the last part shows how often.
+   (theory page R-0101, item 3); the last two parts show how often, and that the guaranteed
+   number can be too high.
 2. "kept": ddma's default. Such a cell keeps its upper bound; Clopper-Pearson intervals.
 3. "pilot": a quarter of the samples chooses the cells that get an interval each, and all other
    cells share one bound (the idea of Badings et al. 2026, arXiv 2611.25654, Remark 3).
@@ -174,8 +175,9 @@ def sizes(name, system, X, removed, printed, n_samples):
         got_choices = int(inputs[~removed].sum() + removed.sum())
         got = int(entries[~removed].sum() + removed.sum() + 1)
         assert (model.n_states, got_choices) == (states, choices), (model.n_states, got_choices)
-        print(f"  N = {n:5d}: {states} states, {choices} choices as printed; {got} transitions "
-              f"(printed {want}, ratio {got / want:.2f})")  # fmt: skip
+        note = f" (printed {want}, ratio {got / want:.2f})" if want else ""
+        print(f"  N = {n:5d}: {states} states, {choices} choices as printed; {got} transitions"
+              + note)  # fmt: skip
 
 
 def one_zone_part():
@@ -194,6 +196,13 @@ def one_zone_part():
                 for a in models
             ]
             print(f"  {n:5d}   {K:2d}   " + "   ".join(f"{x.mean():.3f}" for x in v))
+    # no time limit: as plain interval models, which cannot hold the common bound of the pilot
+    shown = []
+    for a in models:
+        table, looser = a.abstract.model.to_intervals()
+        low = None if looser else table.reach_avoid_probability(goal, None, None).lower[:-1]
+        shown.append("  -  " if looser else f"{low.mean():.3f}")
+    print(f"  {n:5d}  inf   " + "   ".join(shown))
     model = target_point_abstraction(draw(system, 3200, 1), X, beta=BETA)
     M = model.method.parameters["intervals"]
     print(f"  confidence of the whole model at beta = 0.01: {model.guarantees[0].confidence:.0%} "
@@ -202,7 +211,8 @@ def one_zone_part():
 
 def docking_sets(X):
     """Goal and critical cells. The source's goal is [-0.05, 0.05] x [-0.05, -0.04]; its code
-    marks every cell that meets it, which makes the goal 40 times as large in position."""
+    marks every cell that meets it, which makes the goal 20 times as large in position. (The goal's
+    numbers are only in the code; the paper gives none.)"""
     goal = cells_in(X, [[[-0.1, 0.1], [-0.1, 0]]], [0, 1])
     boxes = [[[-1, -0.1], [-0.2, 0]], [[0.1, 1], [-0.2, 0]]]
     for i in range(2, 10):
@@ -282,6 +292,38 @@ def zero_rule():
               f"true value 0.05 in {impossible[unseen] / draws:.1%}")  # fmt: skip
 
 
+def two_step_example(C, N):
+    """The example of R-0101, item 3 (c): x+ = -x + u + 2 C + noise, cells of width 1 around
+    0, ..., 2 C + 1, noise 2 J + (at most 0.4), J uniform on 0, ..., C - 1; reach cell 2 C from
+    cell 2 C + 1 in two steps, with ``N`` different values of J sampled. Returns the lower value of
+    the source's model and the true probability of its controller."""
+    K, goal = 2 * C + 2, 2 * C
+    X = RectangularPartition.uniform([-0.5], [K - 0.5], [K])
+    nominal = LinearSystem([[-1.0]], [[1.0]], Box(X.lo, X.hi), Box([-1.6], [1.6]), c=[goal])
+    J = np.random.default_rng(0).choice(C, N, replace=False)
+    s = StochasticSystem.from_nominal(nominal, SampledNoise(2.0 * J))
+    a = target_point_abstraction(s, X, beta=0.05 / (3 * K - 1), unseen="zero")
+    b = probability_bounds(a, 2, target=np.arange(K + 1) == goal)
+    f, policy = a.relation.interface, b.controller.policy
+    first = 2 * np.arange(C)  # the cells the first step reaches, each with probability 1 / C
+    assert f.target(goal + 1, policy[0, goal + 1]) == 0
+    offset = goal - f.targets[f.row[f.first[first] + policy[1, first]], 0]
+    return b.lower[goal + 1], np.isin(offset, first).sum() / C**2
+
+
+def zero_rule_two_steps():
+    print("The same rule over two steps: the guaranteed number against the controller found")
+    N = 9
+    for C in (100, 2000, 400_000):
+        beta = 0.05 / (6 * C + 5)
+        value = landing_interval(1, N, beta)[0] * (beta / 2) ** (1 / N)
+        true = N / C**2
+        if C <= 2000:
+            assert np.allclose(two_step_example(C, N), (value, true), rtol=1e-6)
+        print(f"  C = {C:6d}, N = {N}, 95 % for the model: guaranteed {value:.2e}, "
+              f"true {true:.2e}, ratio {value / true:.2f}")  # fmt: skip
+
+
 def larger_sizes():
     system, X = two_zones()
     printed = (24929617, 37692421, 53815543, 72588298, 91960970)
@@ -300,29 +342,33 @@ DRONE_AVOID = [
 ]  # fmt: skip
 
 
-def drone_part(path, factor=1.0, n_samples=SAMPLES):
+def drone_part(path, factor=1.0, n_samples=(25, 100, 400, 1600, 3200, 12800)):
     """Sec. 6.2. As in the authors' code, one sample of the file is the noise of a *pair* of
-    steps, and samples are drawn from the 1000 of the file with replacement."""
+    steps, and samples are drawn from the 1000 of the file with replacement: a confidence is then
+    about the law of the file, not about turbulence. 64 steps (32 pairs) as in the paper; the
+    start is that of the code (p_z = -2; the caption of Fig. 10 has -6, printed as well)."""
     s = np.genfromtxt(path, delimiter=",")
     law = SampledNoise(factor * np.kron(s, [2.0, 0.2]))
     system, X = drone(law)
     goal = cells_in(X, DRONE_GOAL, [0, 2, 4])
     critical = cells_in(X, DRONE_AVOID, [0, 2, 4])
     printed = {25: 9477795, 100: 13108282, 400: 17203829, 1600: 22419161, 3200: 23691107,
-               12800: 23969028}  # fmt: skip
-    sizes("drone", system, X, critical, (25516, 1228749, [printed[n] for n in n_samples]),
+               6400: 23958183, 12800: 23969028}  # fmt: skip
+    sizes("drone", system, X, critical, (25516, 1228749, [printed.get(n) for n in n_samples]),
           n_samples)  # fmt: skip
     x0 = np.array([-14, 0, 6, 0, -2, 0.0])
     print(f"Sec. 6.2, turbulence factor {factor}: guaranteed (simulated) probability "
-          "to reach the goal in 16 pairs")  # fmt: skip
+          "to reach the goal in 32 pairs")  # fmt: skip
     print("      N   source          kept            pilot           whole")
     for n in n_samples:
         out = []
         for a in variants(system, X, n, 1):
-            b = probability_bounds(a, 16, target=goal, avoid=outside(critical))
+            b = probability_bounds(a, 32, target=goal, avoid=outside(critical))
             rate = success_rate(a, b, x0, goal, outside(critical), law, 10000, 1)
             out.append(f"{b.at(x0)[0]:.3f} ({rate:.3f})")
-        print(f"  {n:5d}   " + "   ".join(out))
+            if len(out) == 1:
+                low_start = b.at(np.array([-14, 0, 6, 0, -6, 0.0]))[0]
+        print(f"  {n:5d}   " + "   ".join(out) + f"   (source from p_z = -6: {low_start:.3f})")
 
 
 def main():
@@ -341,6 +387,7 @@ def main():
         one_zone_part()
         docking_part()
         zero_rule()
+        zero_rule_two_steps()
 
 
 if __name__ == "__main__":
