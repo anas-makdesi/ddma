@@ -17,7 +17,7 @@ on:
 env:
   DDMA_REQUIRE_TOOLS: "1"  # a missing PRISM fails the tests instead of skipping them
   PRISM_VERSION: "4.12"
-  PRISM_SHA256: ""
+  PRISM_SHA256: "c3afc1725ab7baf953822b210de8370af72dd7aaabefea751caa82b30105eb32"
 
 concurrency:
   group: prism-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}

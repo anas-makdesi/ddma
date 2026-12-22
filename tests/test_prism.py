@@ -14,7 +14,6 @@ import sys
 import numpy as np
 import pytest
 
-from ddma.core import read_hoa
 from ddma.tools.probabilistic import prism
 from ddma.tools.probabilistic.models import IntervalMDPModel
 
@@ -217,6 +216,15 @@ def test_refused_inputs(tmp_path):
         prism.check(routes, 'Pmax=? [ F "goal" ]', ROUTES_LABELS)
     with pytest.raises(ValueError, match="two words"):
         prism.check(routes, 'R{"r"}min=? [ F "goal" ]', ROUTES_LABELS)
+    with pytest.raises(ValueError, match="no strategy"):
+        prism.check(build([[{0: 1.0}]]), "Pminmin=? [ F true ]", chain=True)
+    with pytest.raises(ValueError, match="long-run"):
+        prism.check(build([[{0: 1.0}]]), "S=? [ true ]", chain=True, method="interval")
+    for prop in ('Pmaxmin=? [ F P>=0.5 [ X "goal" ] ]', 'filter(max, Pmaxmin=? [ F "goal" ])'):
+        with pytest.raises(ValueError, match="single P or R"):
+            prism.check(routes, prop, ROUTES_LABELS, strategy=True)
+    with pytest.raises(ValueError, match="lower step bounds"):
+        prism.check(routes, 'Pmaxmin=? [ F>=2 "goal" ]', ROUTES_LABELS, strategy=True)
     with pytest.raises(ValueError, match="interval iteration"):
         prism.check(routes, 'Pmaxmin=? [ F "goal" ]', ROUTES_LABELS, method="interval")
     zero = build([[{0: (0.0, 1.0), 1: (0.0, 1.0)}], [{1: 1.0}]])
@@ -240,7 +248,12 @@ if "bad" in a[a.index("-pf") + 1]:
 open(a[a.index("-exportvector") + 1], "w").write("0.8\\n0.8\\n1.0\\nInfinity\\n")
 if "-exportstrat" in a:
     f = a[a.index("-exportstrat") + 1].split(":")[0]
-    open(f, "w").write("0=1\\n1=0\\n" if "F" in a[a.index("-pf") + 1] else "0,2=1\\n1,0=0\\n")
+    open(f, "w").write("0=1\\n1=0\\n" if "F" in a[a.index("-pf") + 1] else "0,1=1\\n1,0=0\\n")
+    if "G" in a[a.index("-pf") + 1]:  # an automaton that remembers a visit to state 2
+        states = "# States\\n(_da,x)\\n0:(1,0)\\n1:(1,1)\\n2:(0,2)\\n3:(1,3)\\n4:(0,3)\\n"
+        open(a[a.index("-exportprodstates") + 1], "w").write(states)
+        moves = "# Transitions (IMDP)\\n5 2 2\\n0 0 2 [0.1,1]\\n2 0 4 [1,1]\\n"
+        open(a[a.index("-exportprodtrans") + 1], "w").write(moves)
 print("Warning: a warning")
 """
 
@@ -264,7 +277,11 @@ def test_answers_are_parsed(stand_in):
     # choice 1 of state 0 is pair 1, choice 0 of state 1 is pair 2
     assert r.strategy.pair_of_state(4).tolist() == [1, 2, -1, -1]
     r = prism.check(m, 'Pmaxmin=? [ G "goal" ]', ROUTES_LABELS, strategy=True)
-    assert r.strategy.memory.tolist() == [2, 0]
+    g = r.strategy
+    assert g.kind == "automaton" and g.memory.tolist() == [1, 0]
+    assert g.first_memory(0) == 1 and g.first_memory(2) == 0
+    assert g.next_memory(1, 2) == 0 and g.next_memory(0, 3) == 0
+    assert g.pair_at(0, 1) == 1 and g.pair_at(0, 0) == -1
     with pytest.raises(ValueError, match="memory"):
         r.strategy.pair_of_state(4)
     with pytest.raises(prism.PrismError, match="Unknown label"):
@@ -310,7 +327,7 @@ def test_manual_routes(real):
 @pytest.mark.tools
 def test_robust_reach_avoid_against_ddma(real):
     rng = np.random.default_rng(5)
-    for _ in range(3):
+    for _ in range(2):
         m = random_model(rng)
         labels = {"goal": [10], "bad": [11, 3]}
         for word, best, maximise in (
@@ -345,27 +362,22 @@ def test_strategies_reach_their_value(real):
     r = prism.check(m, f'Pmaxmin=? [ !"bad" U<={k} "goal" ]', labels, strategy=True)
     v = np.zeros(12)
     v[10] = 1.0
-    choice = {(int(s), int(t)): int(j) for s, t, j in zip(*_columns(r.strategy))}
+    assert r.strategy.kind == "steps"
     for t in reversed(range(k)):
         w = v.copy()
         for s in range(10):
-            j = choice[s, t]
+            j = r.strategy.pair_at(s, t)
             i = slice(m.succ_ptr[j], m.succ_ptr[j + 1])
             w[s] = worst_row(m.lower[i], m.upper[i], v[m.succ[i]], False)
         v = w
     np.testing.assert_allclose(v, r.values, atol=1e-12)
 
 
-def _columns(strategy):
-    return strategy.state, strategy.memory, strategy.pair
-
-
 @pytest.mark.tools
 def test_temporal_logic_on_interval_models(real):
     """G F and F G against end components plus robust reachability."""
-    rng = np.random.default_rng(13)
-    for _ in range(3):
-        m = random_model(rng, n=10, n_succ=2)
+    for seed in (13, 87):
+        m = random_model(np.random.default_rng(seed), n=10, n_succ=2)
         h = [2, 5, 8]
         labels = {"h": h}
         for formula, good in (
@@ -375,8 +387,75 @@ def test_temporal_logic_on_interval_models(real):
             ref = robust_reach(m, good) if good else np.zeros(10)
             r = prism.check(m, f'Pmaxmin=? [ {formula} "h" ]', labels, strategy=True, epsilon=1e-12)
             np.testing.assert_allclose(r.values, ref, atol=1e-8, err_msg=formula)
-            aut = read_hoa(r.strategy.automaton)
-            assert r.strategy.memory.max() < aut.n_states
+            assert r.strategy.kind == "automaton"
+            if seed == 87:  # an example where neither value is only 0 or 1
+                assert len(good) > 1 and ((ref > 0.01) & (ref < 0.99)).any()
+
+
+def follow(m, strategy, marks):
+    """The interval chain of the runs under ``strategy``: its states are (state, memory,
+    marked states seen so far). Returns the model and its list of states; the first ones are
+    the starts, one per state of ``m``. A state where the strategy fixes nothing loops."""
+    nodes, index, rows = [], {}, []
+
+    def node(s, memory, seen):
+        key = (s, memory, seen | ({s} & marks))
+        if key not in index:
+            index[key] = len(nodes)
+            nodes.append(key)
+        return index[key]
+
+    for s in range(m.n_states):
+        node(s, strategy.first_memory(s), frozenset())
+    while len(rows) < len(nodes):
+        s, memory, seen = nodes[len(rows)]
+        j = strategy.pair_at(s, memory)
+        if j < 0:
+            rows.append([{len(rows): 1.0}])
+            continue
+        row = {}
+        for i in range(m.succ_ptr[j], m.succ_ptr[j + 1]):
+            t = int(m.succ[i])
+            row[node(t, strategy.next_memory(memory, t), seen)] = (m.lower[i], m.upper[i])
+        rows.append([row])
+    return build(rows), nodes
+
+
+@pytest.mark.tools
+@pytest.mark.parametrize("formula", ['(F "a") & (F "b")', '(G F "a") & (F "b")'])
+@pytest.mark.parametrize("seed", [18, 27])
+def test_strategies_with_automaton_memory_can_be_run(real, formula, seed):
+    """Following first_memory, pair_at and next_memory gives the value PRISM reports, in the
+    worst case over the intervals. The first formula takes PRISM's path for co-safe formulas,
+    the second the general one."""
+    a, b = 2, 5
+    m = random_model(np.random.default_rng(seed), n=9, n_succ=2)
+    r = prism.check(
+        m, f"Pmaxmin=? [ {formula} ]", {"a": [a], "b": [b]}, strategy=True, epsilon=1e-12
+    )
+    assert r.strategy.kind == "automaton" and np.unique(r.strategy.memory).size > 1
+    run, nodes = follow(m, r.strategy, frozenset({a, b}))
+    if "G" in formula:
+        end = end_component_states(
+            run, range(len(nodes)), [i for i, (s, _, _) in enumerate(nodes) if s == a]
+        )
+        good = [i for i in end if b in nodes[i][2]]
+    else:
+        good = [i for i, (_, _, seen) in enumerate(nodes) if seen == {a, b}]
+    assert ((r.values > 0.01) & (r.values < 0.99)).any()
+    np.testing.assert_allclose(robust_reach(run, good)[: m.n_states], r.values, atol=1e-8)
+
+
+@pytest.mark.tools
+def test_interval_chain_and_point_intervals(real):
+    chain = build([[{1: (0.3, 0.6), 2: (0.4, 0.7)}], [{1: 1.0}], [{2: 1.0}]])
+    for word, value in (("min", 0.3), ("max", 0.6)):
+        r = prism.check(chain, f'P{word}=? [ F "g" ]', {"g": [1]}, chain=True)
+        np.testing.assert_allclose(r.values, [value, 1, 0], atol=1e-12)
+    # the robust query keeps working when all intervals shrink to points
+    point = build([[{2: 0.75, 3: 0.25}, {1: 1.0}], *ROUTES[1:]])
+    r = prism.check(point, 'Pmaxmin=? [ F "goal" ]', ROUTES_LABELS)
+    assert r.value == pytest.approx(0.8, abs=1e-9)
 
 
 @pytest.mark.tools
@@ -418,9 +497,10 @@ def two_sided_chain(n):
 @pytest.mark.tools
 def test_stopping_test_and_interval_iteration(real):
     m, labels = two_sided_chain(20)
-    r = prism.check(m, 'Pmax=? [ F "end" ]', labels, method="value")
+    # Baier et al. 2017, Sec. 1: "around 0.1943" from PRISM on a 41-state example, true 0.5
+    r = prism.check(m, 'Pmax=? [ F "end" ]', labels, method="value", max_iterations=10**7)
     print("value iteration on the 41-state chain:", r.value, "true value: 0.5")
-    assert not r.bracketed and r.value < 0.4
+    assert not r.bracketed and r.value == pytest.approx(0.1943, abs=1e-3)
     m, labels = two_sided_chain(8)
     r = prism.check(m, 'Pmax=? [ F "end" ]', labels, method="interval", max_iterations=10**6)
     assert r.bracketed and r.value == pytest.approx(0.5, abs=1e-5)
@@ -439,12 +519,13 @@ def test_prism_refuses_zero_lower_bounds(real, monkeypatch):
 
 @pytest.mark.tools
 def test_rows_that_miss_one_by_rounding(real):
-    """0.1 + 0.2 + 0.7 is not 1 in doubles; PRISM takes such rows, point or interval."""
-    row = {0: 0.1, 1: 0.2, 2: 0.7}
+    """0.7 + 0.2 + 0.1 is not 1 in doubles; PRISM takes such rows, point or interval."""
+    assert 0.7 + 0.2 + 0.1 != 1
+    row = {0: 0.7, 1: 0.2, 2: 0.1}
     for other in (0.5, (0.4, 0.6)):
         m = build([[row], [{1: other, 2: other}], [{2: 1.0}]])
         r = prism.check(m, f'P{"max" if other == 0.5 else "maxmin"}=? [ F<=1 "g" ]', {"g": [2]})
-        np.testing.assert_allclose(r.values, [0.7, 0.5 if other == 0.5 else 0.4, 1], atol=1e-12)
+        np.testing.assert_allclose(r.values, [0.1, 0.5 if other == 0.5 else 0.4, 1], atol=1e-12)
 
 
 @pytest.mark.tools

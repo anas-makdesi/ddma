@@ -16,24 +16,29 @@ version 2, and ddma ships none of its code.
   (:class:`PrismStrategy`).
 
 **Properties** are PRISM's own strings, with labels in double quotes, for example
-``'Pmaxmin=? [ !"unsafe" U "goal" ]'`` or ``'Pmaxmin=? [ G F "goal" ]'``. On an interval model
+``'Pmaxmin=? [ !"unsafe" U "goal" ]'`` or ``'Pmaxmin=? [ G F "goal" ]'``. On an interval MDP
 the first of the two words is for the strategy and the second for the probabilities inside the
 intervals: ``Pmaxmin`` is the robust value (the strategy maximises, the probabilities are the
 worst case, chosen anew at each step). PRISM reads a single ``Pmax`` as ``Pmaxmax``, the
-*best* case, so :func:`check` refuses single-word queries on interval models.
+*best* case, so :func:`check` refuses single words there. An interval Markov chain has no
+strategy: ``Pmin`` and ``Pmax`` are its lowest and highest value. A bound such as
+``P>=0.9 [...]`` asks whether *every* strategy (and every probability in the intervals) meets
+it, so it is not the question whether a good controller exists; ask for ``Pmaxmin=?`` then.
 
 **What PRISM does not do, and what this module does about it** (source of PRISM 4.12,
 ``explicit/UMDPModelChecker.java`` and ``explicit/IMDPSimple.java``):
 
 - Interval models whose lower bound is 0 on a transition with a positive upper bound are
-  refused by PRISM for every query. :func:`check` says so before starting PRISM. Raising the
+  refused by PRISM for next, until, reachability and temporal-logic queries, with and without
+  step bounds. :func:`check` refuses them for every query, before starting PRISM. Raising the
   bound to a small positive number is *not* a safe repair: with a self-loop that may have
   probability 1, any positive bound on leaving changes the worst-case reachability
   probability from 0 to 1.
 - Interval models are solved by value iteration, which stops when two iterates are close;
   this gives no bound on the error (`baier2017ensuring`, Sec. 1, for ordinary MDPs). The same
-  holds for the default method on ordinary MDPs. Only ``method="interval"`` (interval
-  iteration, ordinary models only) brackets the value. Step-bounded queries are exact up to
+  holds for the default method on ordinary MDPs. ``method="interval"`` (interval
+  iteration) brackets the value, for probabilities and reachability rewards of ordinary
+  models. Step-bounded queries are exact up to
   rounding.
 
 Pairs keep their order: the k-th pair of a state is PRISM's choice k, whatever its action
@@ -67,10 +72,17 @@ __all__ = [
     "write_model",
 ]
 
+#: PRISM's options for the solution methods
 METHODS = {"value": "-valiter", "gauss-seidel": "-gs", "interval": "-ii"}
 _BUILTIN = ("init", "deadlock")
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
-_ONE_WORD = re.compile(r"\b[PR]\s*(?:\{[^}]*\}\s*)?(?:min|max)\s*=\s*\?")
+_QUERY = r"\b[PR]\s*(?:\{[^}]*\}\s*)?"
+_ONE_WORD = re.compile(_QUERY + r"(?:min|max)\s*=\s*\?")
+_TWO_WORDS = re.compile(_QUERY + r"(?:min|max)(?:min|max)\s*=\s*\?")
+#: every P, R or S operator, with a bound or a query
+_OPERATOR = re.compile(r"\b[PRS]\s*(?:\{[^}]*\}\s*)?(?:min|max)*\s*[=<>]")
+_LONG_RUN = re.compile(r"\bS\s*[=<>]|\[\s*S\s*\]")
+_LOWER_STEP_BOUND = re.compile(r"[FGUW]\s*(?:>|=\s*[^?\s]|\[)")
 _TYPES = {"DTMC", "IDTMC", "MDP", "IMDP"}
 
 
@@ -126,6 +138,7 @@ def write_model(
     *,
     initial: int = 0,
     chain: bool = False,
+    interval: bool | None = None,
     state_rewards=None,
     pair_rewards=None,
 ) -> list[Path]:
@@ -134,6 +147,7 @@ def write_model(
 
     ``labels``: ``{name: states}`` with a Boolean mask or state indices; ``initial``: the
     initial state (PRISM's label ``init``); ``chain=True`` writes a Markov chain;
+    ``interval=True`` writes an interval model even when ``lower == upper`` everywhere;
     ``state_rewards`` (one per state) and ``pair_rewards`` (one per pair, collected when the
     pair is used) form the reward structure ``r``. Numbers are written so that they read back
     to the same double."""
@@ -148,7 +162,7 @@ def write_model(
     lo = model.lower[keep].tolist()
     up = model.upper[keep].tolist()
     s_, k_ = state[keep].tolist(), choice[keep].tolist()
-    interval = _is_interval(model)
+    interval = _is_interval(model) or bool(interval)
     val = [f"[{a!r},{b!r}]" for a, b in zip(lo, up)] if interval else [repr(a) for a in lo]
     kind = ("I" if interval else "") + ("DTMC" if chain else "MDP")
     n_pairs = model.n_pairs
@@ -271,9 +285,9 @@ def prism_binary() -> str | None:
     that holds it; else ``PATH``), or None."""
     b = os.environ.get("DDMA_PRISM_BIN")
     if b:
-        p = Path(b)
-        p = p / "prism" if p.is_dir() else p
-        return str(p) if p.is_file() else None
+        if Path(b).is_dir():  # finds prism.bat on Windows
+            return shutil.which("prism", path=b)
+        return b if Path(b).is_file() else None
     return shutil.which("prism")
 
 
@@ -300,21 +314,45 @@ class PrismStrategy:
     model. States (with memory values) for which PRISM fixed nothing, for example target
     states, are left out.
 
-    ``memory`` is ``None`` for strategies that need none (unbounded reachability). For
-    step-bounded properties it counts the steps taken so far. For other temporal-logic
-    formulas it is the state of PRISM's automaton of the formula (of its negation for minimum
-    probabilities), kept in ``automaton`` as HOA text for :func:`ddma.core.read_hoa`."""
+    ``kind`` says what the memory is: ``"none"`` (``memory`` is ``None``; unbounded
+    reachability), ``"steps"`` (the number of steps taken so far; step-bounded properties) or
+    ``"automaton"`` (the state of the automaton PRISM built for the formula). To run the
+    strategy, start with :meth:`first_memory`, take :meth:`pair_at`, and after each step
+    update with :meth:`next_memory`."""
 
     state: np.ndarray
     memory: np.ndarray | None
     choice: np.ndarray
     pair: np.ndarray
-    automaton: str | None = None
+    kind: str = "none"
+    first: np.ndarray | None = None  # automaton: memory per start state
+    moves: dict = field(default_factory=dict)  # automaton: (memory, next state) -> memory
+
+    def __post_init__(self):
+        memory = np.zeros_like(self.state) if self.memory is None else self.memory
+        self._pairs = {
+            (s, m): j for s, m, j in zip(self.state.tolist(), memory.tolist(), self.pair.tolist())
+        }
+
+    def first_memory(self, state: int) -> int:
+        """Memory value of a run that starts in ``state``."""
+        return int(self.first[state]) if self.kind == "automaton" else 0
+
+    def next_memory(self, memory: int, next_state: int) -> int:
+        """Memory value after a step that ends in ``next_state``."""
+        if self.kind == "automaton":
+            return self.moves[memory, int(next_state)]
+        return memory + 1 if self.kind == "steps" else 0
+
+    def pair_at(self, state: int, memory: int = 0) -> int:
+        """Pair to use in ``state`` with ``memory``; ``-1`` where PRISM fixed nothing (any
+        pair will do, or the property is already decided)."""
+        return self._pairs.get((int(state), int(memory)), -1)
 
     def pair_of_state(self, n_states: int) -> np.ndarray:
         """Pair per state (``-1`` where nothing is fixed) of a strategy without memory."""
         if self.memory is not None:
-            raise ValueError("the strategy has memory: use state, memory and pair")
+            raise ValueError("the strategy has memory: use pair_at")
         out = np.full(n_states, -1, np.int64)
         out[self.state] = self.pair
         return out
@@ -324,7 +362,8 @@ class PrismStrategy:
 class PrismResult:
     """Result of :func:`check`. ``values``: one entry per state (float; bool for a property
     with a bound such as ``P>=0.9 [...]``); ``value``: the entry of the initial state;
-    ``bracketed``: whether the method bounds the error of its numbers (interval iteration);
+    ``bracketed``: whether PRISM bounded the error of its numbers (interval iteration, up to
+    rounding);
     ``seconds``: time of the whole run (start of Java and reading included); ``warnings``:
     PRISM's warnings; ``log``: its output; ``command``: the options used."""
 
@@ -338,9 +377,37 @@ class PrismResult:
     command: list[str] = field(default_factory=list)
 
 
-def read_strategy(path, model: IntervalMDPModel, automaton: str | None = None) -> PrismStrategy:
+def _read_product(states, transitions, n: int):
+    """Memory of an automaton strategy from PRISM's product of model and automaton: the
+    memory per start state, and ``{(memory, next state): next memory}``.
+
+    PRISM numbers the product's initial states first, one per model state in order (all
+    states are of interest because :func:`check` asks for all values;
+    ``explicit/LTLModelChecker.java``, ``constructProductModel``)."""
+    _, lines = _data_lines(states)
+    memory, state = [], []
+    for line in lines[1:]:  # the first names the variables: automaton state, model state
+        m = re.fullmatch(r"\d+:\((\d+),(\d+)\)", line)
+        if not m:
+            raise PrismError(f"unexpected product state {line!r}")
+        memory.append(int(m.group(1)))
+        state.append(int(m.group(2)))
+    if state[:n] != list(range(n)):
+        raise PrismError("PRISM's product does not start with one state per model state")
+    moves: dict[tuple[int, int], int] = {}
+    _, lines = _data_lines(transitions)
+    for line in lines[1:]:
+        i, _, j = (int(x) for x in line.split()[:3])
+        if moves.setdefault((memory[i], state[j]), memory[j]) != memory[j]:
+            raise PrismError("the memory of the strategy is not determined by the next state")
+    return np.array(memory[:n], np.int64), moves
+
+
+def read_strategy(path, model: IntervalMDPModel, product=None) -> PrismStrategy:
     """Read a strategy file written by PRISM with ``-exportstrat
-    <file>:type=indices,states=false`` (lines ``state=choice`` or ``state,memory=choice``)."""
+    <file>:type=indices,states=false`` (lines ``state=choice`` or ``state,memory=choice``).
+    ``product``: the files of ``-exportprodstates`` and ``-exportprodtrans`` when the memory
+    is an automaton state; without them the memory counts steps."""
     state, memory, choice = [], [], []
     for line in Path(path).read_text().splitlines():
         if not line.strip():
@@ -356,10 +423,12 @@ def read_strategy(path, model: IntervalMDPModel, automaton: str | None = None) -
     ptr = model.pair_ptr
     if (k >= ptr[s + 1] - ptr[s]).any():
         raise PrismError("the strategy names a choice the model does not have")
-    has_memory = bool(mem.size and mem[0] >= 0)
-    return PrismStrategy(
-        s, mem if has_memory else None, k, ptr[s] + k, automaton if has_memory else None
-    )
+    if product is not None:
+        first, moves = _read_product(*product, model.n_states)
+        return PrismStrategy(s, mem, k, ptr[s] + k, "automaton", first, moves)
+    if mem.size and mem[0] >= 0:
+        return PrismStrategy(s, mem, k, ptr[s] + k, "steps")
+    return PrismStrategy(s, None, k, ptr[s] + k)
 
 
 def _read_vector(path, n: int) -> np.ndarray:
@@ -392,23 +461,30 @@ def check(
     """Check one PRISM property on ``model`` and return its value at every state.
 
     ``labels``, ``initial``, ``chain`` and the rewards are those of :func:`write_model`.
-    ``strategy=True`` also returns an optimal strategy. ``method``: ``"value"``,
-    ``"gauss-seidel"`` or ``"interval"`` (interval iteration, ordinary models only; the only
-    one that brackets the value), default PRISM's choice; ``epsilon``: threshold of the
-    stopping test (PRISM's default 1e-6, relative); ``java_memory``: Java heap, such as
-    ``"4g"``; ``extra``: further PRISM options. Runs PRISM's explicit engine in its own
+    ``strategy=True`` also returns an optimal strategy (for a bound such as ``P>=0.9`` the
+    strategy that does worst). ``method``: ``"value"``, ``"gauss-seidel"`` or ``"interval"``
+    (interval iteration, ordinary models only; brackets the value; PRISM refuses it for some
+    queries, such as total rewards), default PRISM's choice; ``epsilon``: threshold of the
+    stopping test (PRISM's default 1e-6, relative); ``max_iterations``: PRISM gives up with
+    an error after 10000 by default; ``java_memory``: Java heap, such as ``"4g"``; ``extra``:
+    further PRISM options. Runs PRISM's explicit engine in its own
     process; raises :class:`PrismError` when PRISM reports an error and ``ValueError`` for
     the inputs named in the module text."""
     _check_chain(model, chain)
-    interval = _is_interval(model)
+    bare = re.sub(r'"[^"]*"', '""', prop)  # without label names
+    one, two = bool(_ONE_WORD.search(bare)), bool(_TWO_WORDS.search(bare))
+    if chain and two:
+        raise ValueError(
+            "a chain has no strategy: write Pmin=? or Pmax=? for the lowest or highest value "
+            "of an interval chain"
+        )
+    # a query for intervals is also answered when every interval happens to be a point
+    interval = _is_interval(model) or (one if chain else two)
     if interval:
-        if _ONE_WORD.search(prop):
+        if one and not chain:
             raise ValueError(
                 "an interval model needs two words, strategy then probabilities, such as "
                 "Pmaxmin=? (robust) or Pmaxmax=? (best case); PRISM reads Pmax=? as Pmaxmax=?"
-                if not chain
-                else "write Pminmin=? or Pmaxmax=? for the lowest or highest value of an "
-                "interval chain"
             )
         zero = _zero_lower(model)
         if zero.size:
@@ -418,10 +494,16 @@ def check(
             )
         if method == "interval":
             raise ValueError("PRISM has no interval iteration for interval models")
+    if method == "interval" and _LONG_RUN.search(bare):
+        raise ValueError("PRISM ignores interval iteration for long-run (S) properties")
     if method is not None and method not in METHODS:
         raise ValueError(f"method must be one of {sorted(METHODS)}")
     if strategy and chain:
         raise ValueError("a chain has no strategy")
+    if strategy and (len(_OPERATOR.findall(bare)) != 1 or "filter" in bare):
+        raise ValueError("a strategy needs a property with a single P or R operator")
+    if strategy and _LOWER_STEP_BOUND.search(bare):
+        raise ValueError("strategies for lower step bounds such as F>=2 are not read")
     exe = _require_binary()
     with tempfile.TemporaryDirectory(dir=workdir) as d:
         base = Path(d) / "model"
@@ -431,15 +513,17 @@ def check(
             labels,
             initial=initial,
             chain=chain,
+            interval=interval,
             state_rewards=state_rewards,
             pair_rewards=pair_rewards,
         )
         exts = ",".join(f.suffix[1:] for f in files)
-        vec, strat, aut = Path(d) / "values.txt", Path(d) / "strategy.txt", Path(d) / "aut.hoa"
+        vec, strat = Path(d) / "values.txt", Path(d) / "strategy.txt"
+        product = Path(d) / "product.sta", Path(d) / "product.tra"
         opts = ["-explicit", "-pf", prop, "-exportvector", str(vec)]
         if strategy:
             opts += ["-exportstrat", f"{strat}:type=indices,states=false"]
-            opts += ["-exportpropaut:hoa", str(aut)]
+            opts += ["-exportprodstates", str(product[0]), "-exportprodtrans", str(product[1])]
         if method is not None:
             opts.append(METHODS[method])
         if epsilon is not None:
@@ -466,7 +550,7 @@ def check(
         if strategy:
             if not strat.exists():
                 raise PrismError("PRISM returned no strategy for this property")
-            found = read_strategy(strat, model, aut.read_text() if aut.exists() else None)
+            found = read_strategy(strat, model, product if product[0].exists() else None)
     return PrismResult(
         values=values,
         value=values[int(initial)].item(),
