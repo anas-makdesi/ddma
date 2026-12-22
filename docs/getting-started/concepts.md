@@ -868,7 +868,8 @@ part with adversaries that see only the step and the state; that needs adversari
 (see *Interval Markov decision process* above), the probability that the concrete system moves
 from any $x \in X_q$ into $X_{q'}$ lies in $[\underline{\kappa}, \overline{\kappa}](q' \mid q, p)$
 **[elementary]**. Lahijanian et al. 2015 verify PCTL formulas on the interval model and obtain
-lower and upper bounds on the satisfaction probability of the concrete system.
+lower and upper bounds on the satisfaction probability of the concrete system; ddma does the same,
+also for nested formulas ([R-0108](../theory/R-0108.md), {mod}`ddma.synthesis.pctl`).
 
 ### Summary of directions
 

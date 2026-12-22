@@ -84,6 +84,7 @@ _REGISTRY: dict[str, Callable[[], Benchmark]] = {
     "nonlinear_chain_10d": embedding_examples.benchmark_chain,
     "nonlinear_chain_10d_open": embedding_examples.benchmark_chain_open,
     "random_linear_lahijanian": random_linear.benchmark,
+    "random_switched_lahijanian": random_linear.benchmark_switched,
     "scalar_map_tac": scalar_maps.benchmark_tac,
     "scalar_map_thesis": scalar_maps.benchmark_thesis,
     "thermal_two_zone": thermal_two_zone.benchmark,

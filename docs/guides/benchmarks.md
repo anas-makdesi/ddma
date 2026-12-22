@@ -60,6 +60,7 @@ core struct.
 | `nonlinear_chain_10d_open` | A9 | the same as the code ran it: an open chain ($x_0 = x_{N+1} = 0$) | none | controlled invariant in $X$ | embeddings paper, Sec. 7.2; author's script |
 | `thermal_two_zone` | A10 | linear two-zone thermal cell, not monotone | $w \in [-0.4, 0.4]^2$ | safety in $[-1, 1]^2$ | hierarchical manuscript, eqs. (1), (25) |
 | `random_linear_lahijanian` | P1 | planar linear system, random | Gaussian noise cut off to $[-0.4, 0.4]^2$ | $P_{<0.05}$ of an obstacle in one step (and two more) | Lahijanian et al. 2015, Sec. VIII-A |
+| `random_switched_lahijanian` | P1 | planar linear system with three modes to choose from, random | uniform on $[-0.4, 0.4]^2$ | reach a destination past the obstacles, $P_{\ge 0.9}$ | Lahijanian et al. 2015, Sec. VIII-B |
 | `bistable_switch_dutreix` | P2 | nonlinear monotone switch on $[0, 4]^2$, random, the state stays on the boundary | Gaussian noise cut off to $[-0.4, -0.2]^2$ | probabilistic LTL | Dutreix and Coogan 2021, eq. (17) |
 | `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, from the numbers of Sec. 6.2.2) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `office_building_haesaert` | P4 | office air temperature, linear, $n_x = 5$, random, unlimited input; four smaller models in `setup` | Gaussian | stay within 0.5 degrees for 6 steps with the largest probability | Haesaert et al. 2017, Sec. 5.3 |

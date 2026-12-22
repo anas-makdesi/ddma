@@ -1423,6 +1423,27 @@ Random differential equations as grids without noise (wave 6; see
 .. autoclass:: ddma.methods.moment_symbolic.MomentPlan
    :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
 
+Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
+:doc:`../methods/lahijanian2015formal`):
+
+.. automodule:: ddma.synthesis.pctl
+   :no-members:
+.. autofunction:: ddma.synthesis.pctl.parse_pctl
+.. autoclass:: ddma.synthesis.pctl.PCTLFormula
+   :members: propositions, is_path
+.. autofunction:: ddma.synthesis.pctl.check_formula
+.. autofunction:: ddma.synthesis.pctl.formula_bounds
+.. autoclass:: ddma.synthesis.pctl.FormulaCheck
+   :members: undecided
+.. autofunction:: ddma.synthesis.pctl.synthesize_formula
+.. autoclass:: ddma.synthesis.pctl.FormulaSynthesis
+.. automodule:: ddma.methods.formula_refinement
+   :no-members:
+.. autofunction:: ddma.methods.formula_refinement.refine_for_formula
+.. autoclass:: ddma.methods.formula_refinement.FormulaRefinement
+   :members: volume
+.. autofunction:: ddma.methods.formula_refinement.aligned_masks
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
