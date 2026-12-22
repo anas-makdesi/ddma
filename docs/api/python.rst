@@ -738,6 +738,26 @@ samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
 .. automodule:: ddma.methods.sampled_bisimulation_recipe
    :no-members:
 
+Markov chains with memory from output signals (``ddma.methods.memory_markov``)
+------------------------------------------------------------------------------
+
+Markov chains on the last outputs, counted from observed signals (Banse, Romao, Abate and
+Jungers 2023; R-0106); see :doc:`../methods/banse2023datadriven`.
+
+.. automodule:: ddma.methods.memory_markov
+   :no-members:
+
+.. autofunction:: ddma.methods.memory_markov.memory_markov_model
+.. autoclass:: ddma.methods.memory_markov.MemoryMarkovModel
+   :members: from_words, length, n_states, dead_ends, edges, edge_words, state_of,
+             word_probability, always_probability, system
+.. autofunction:: ddma.methods.memory_markov.behaviour_distance
+.. autoclass:: ddma.methods.memory_markov.BehaviourDistance
+   :members: value
+.. autofunction:: ddma.methods.memory_markov.choose_memory
+.. autoclass:: ddma.methods.memory_markov.MemorySearch
+   :members: horizon
+
 Certified neural approximations (``ddma.methods.neural_abstraction``)
 ----------------------------------------------------------------------
 
