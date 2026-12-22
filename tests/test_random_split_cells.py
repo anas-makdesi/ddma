@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -183,6 +185,16 @@ def test_what_previous_refuses(split):
         core.interval_abstraction(system, P, INPUTS, previous=chain)
     with pytest.raises(ValueError, match="another system"):
         core.interval_abstraction(_system(disturbed=False), P, INPUTS, previous=A)
+    wider = dataclasses.replace(system, disturbance=core.Box([-0.5], [0.5]))
+    with pytest.raises(ValueError, match="another system"):
+        core.interval_abstraction(wider, P, INPUTS, previous=A)
+    noisy = core.StochasticSystem.from_nominal(
+        core.LinearSystem([[0.5]], [[1.0]], core.Box([-1.0], [1.0]), core.FiniteSet([[0.0]])),
+        core.GaussianNoise(std=[1.0]),
+        scale=[0.1],
+    )
+    with pytest.raises(ValueError, match="read-only"):  # a copied model cannot become stale
+        noisy.dynamics.scale[0] = 3.0
     with pytest.raises(ValueError, match="other inputs"):
         core.interval_abstraction(system, P, core.FinitePointPartition([[0.2]]), previous=A)
     other = ddma.RectangularPartition.uniform([-1, -2], [2, 2], [3, 4])
@@ -225,6 +237,23 @@ def test_a_split_can_lower_the_bound_of_another_cell():
     assert bound(B, Q)[0] == pytest.approx(1 - 2 * half, abs=1e-6)
     assert bound(B, Q)[0] < bound(A, P)[0] - 0.08
     assert bound(A, P)[0] <= 1 - one + 1e-9 <= bound(A, P)[1]  # the true value at x = -1
+
+
+def test_upper_numbers_combine_only_for_the_same_inputs():
+    # with one input enabled the upper number is about that input; the other one does better
+    U = core.FinitePointPartition([[-0.6], [0.6]])
+    system = core.StochasticSystem.from_nominal(
+        core.LinearSystem([[1.0]], [[1.0]], core.Box([-2.0], [2.0]), core.FiniteSet(U.points)),
+        core.GaussianNoise(std=[0.1]),
+    )
+    P = core.AdaptiveBoxPartition(ddma.RectangularPartition.uniform([-2.0], [2.0], 16))
+    one = np.tile([True, False], (P.n_cells, 1))
+    A = core.interval_abstraction(system, P, U, enabled=one)
+    B = core.interval_abstraction(system, P.split(5), U, previous=A)
+    a, b = (core.probability_bounds(M, 1, safe=core.Box([-1.0], [1.0])) for M in (A, B))
+    assert a.at([-0.5])[1] < b.at([-0.5])[0]
+    assert "every controller" not in a.guarantee.claim.conditions
+    assert "every controller" in b.guarantee.claim.conditions
 
 
 def test_other_functions_accept_split_cells(split):

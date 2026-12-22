@@ -402,7 +402,10 @@ class _KnownRows:
             or previous.method.name != _INTERVAL
         ):
             raise TypeError("previous must be a result of interval_abstraction")
-        if not _is_model_of(previous, system):
+        if (
+            not _is_model_of(previous, system)
+            or previous.concrete.disturbance is not system.disturbance
+        ):
             raise ValueError("previous is a model of another system")
         Y, V = previous.relation.witness.partition, previous.relation.interface.partition
         if not (np.array_equal(X.lo, Y.lo) and np.array_equal(X.hi, Y.hi)):
@@ -503,8 +506,8 @@ def interval_abstraction(
 
     After a split the lower number of :func:`probability_bounds` can be smaller than before, also
     in cells that were not split: two bounds, one per half, say less than one bound on the whole
-    cell. The earlier number still holds for its own controller, so keep the better of the two
-    (``R-0096``, item 4).
+    cell. The earlier number still holds for its own controller, so keep the better of the two;
+    for upper numbers this needs the same enabled inputs in both (``R-0096``, item 4).
 
     The model has the states :math:`0, \\dots, K - 1` for the cells and :math:`K` for everything
     outside the grid. In that state one input is enabled and every distribution is allowed: the
