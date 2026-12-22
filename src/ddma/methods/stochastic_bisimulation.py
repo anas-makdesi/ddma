@@ -464,8 +464,8 @@ def stochastic_bisimulation(concrete, abstract, starts, *, M=None) -> Stochastic
     ``M`` given: it is only checked, with nothing repaired (ValueError when it fails).
 
     The solver's :math:`M` violates the two inequalities by its tolerance. ddma adds a
-    small multiple of :math:`P` that repairs both, where :math:`Q(P) = -I` (R-0110, item 5), and then
-    checks the sum by eigenvalues. :math:`P` exists when the two systems are stable in mean
+    small multiple of :math:`P` that repairs both, where :math:`Q(P) = -I` (R-0110, item 5), and
+    then checks the sum by eigenvalues. :math:`P` exists when the two systems are stable in mean
     square; CertificateError when they are not. The semidefinite program has :math:`n^2 / 2`
     unknowns for :math:`n` joint states: about 3 seconds for 44.
     """
