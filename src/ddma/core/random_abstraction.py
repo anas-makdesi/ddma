@@ -459,7 +459,7 @@ class ProbabilityBounds:
 
 def _steps(horizon) -> int:
     """A number of steps, or ValueError."""
-    if not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
+    if horizon is None or not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
     return int(horizon)
 
