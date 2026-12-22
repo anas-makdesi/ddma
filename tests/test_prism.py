@@ -71,7 +71,7 @@ def random_model(rng, n=12, n_pairs=3, n_succ=4, width=0.3):
 # ------------------------------------------------- an independent robust value iteration
 def worst_row(lo, up, v, best):
     """Extreme expectation of ``v`` over the interval row: start from the lower bounds and
-    hand the rest out in the order of ``v`` (Givan, Leach, Dean 2000, Sec. 4)."""
+    hand the rest out in the order of ``v`` (Givan, Leach, Dean 2000)."""
     p = lo.copy()
     left = 1.0 - lo.sum()
     for i in np.argsort(-v if best else v, kind="stable"):
