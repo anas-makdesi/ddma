@@ -1,0 +1,42 @@
+Alanwar et al. 2023 (TAC), Sec. V-B, Algorithm 6: the printed margin L delta / 2
+  f(x) = sin(pi x) / pi from [-1, 1]: exact next set [-0.318, 0.318]
+    printed, L delta / 2: [-0.250, 0.250], MISSES it
+    L delta: [-0.500, 0.500], contains it
+    corrected: [-0.500, 0.500], contains it
+  f folds back after x = 1, from the point 1.5: exact next set [0.600, 0.600]
+    printed, L delta / 2: [1.250, 1.750], MISSES it
+    L delta: [1.000, 2.000], MISSES it
+    corrected: [0.500, 2.500], contains it
+Sec. VI-C, stirred-tank reactor, 30 trajectories x 20 steps (T = 600)
+  derivative ranges on D x U:
+    [0.9790, 0.9820]  [0.0003, 0.0007]  [0.0150, 0.0150]  [0.0000, 0.0000]
+    [0.5554, 1.1704]  [0.6028, 0.6857]  [0.0000, 0.0000]  [0.0150, 0.0150]
+  Lipschitz constants (2-norm): 0.982, 1.357
+  covering radius of the data on X0 x U: at most 0.261; estimate of Remark 9 0.224; behind Fig. 3(c) (fitted) 0.016
+  step 1: exact hull [-1.866, -1.853] x [-17.37, -16.96]
+    Alg. 1 (linear): [-1.866, -1.852] x [-17.45, -17.04], width over exact 1.03, 0.98, MISSES the exact hull
+    Alg. 5 (degree 2, no u_i^2): [-1.867, -1.852] x [-17.47, -16.85], width over exact 1.18, 1.50, contains the exact hull
+    Alg. 6, printed margin, fitted delta: [-1.874, -1.845] x [-17.38, -16.89], width over exact 2.24, 1.19, contains the exact hull
+    Alg. 6, corrected, derivative bounds: [-1.866, -1.853] x [-17.38, -16.94], width over exact 1.02, 1.07, contains the exact hull
+    Alg. 6, corrected, derivative bounds, near data: [-1.866, -1.853] x [-17.38, -16.95], width over exact 1.01, 1.03, contains the exact hull
+    bounded derivatives: [-1.866, -1.853] x [-17.37, -16.96], width over exact 1.00, 1.01, contains the exact hull
+    (Fig. 3(c), Alg. 6: [-1.874, -1.845] x [-17.38, -16.92])
+  step 2: exact hull [-1.827, -1.811] x [-15.41, -15.12]
+    Alg. 1 (linear): [-1.825, -1.809] x [-15.71, -15.41], width over exact 1.04, 1.04, MISSES the exact hull
+    Alg. 5 (degree 2, no u_i^2): [-1.829, -1.808] x [-15.58, -14.94], width over exact 1.29, 2.25, contains the exact hull
+    Alg. 6, printed margin, fitted delta: [-1.843, -1.795] x [-15.50, -15.05], width over exact 3.00, 1.56, contains the exact hull
+    Alg. 6, corrected, derivative bounds: [-1.827, -1.810] x [-15.44, -15.10], width over exact 1.03, 1.19, contains the exact hull
+    Alg. 6, corrected, derivative bounds, near data: [-1.827, -1.811] x [-15.42, -15.11], width over exact 1.01, 1.07, contains the exact hull
+    bounded derivatives: [-1.827, -1.811] x [-15.41, -15.12], width over exact 1.00, 1.03, contains the exact hull
+    (Fig. 3(c), Alg. 6: [-1.842, -1.795] x [-15.46, -15.08])
+  step 3: exact hull [-1.787, -1.768] x [-14.10, -13.90]
+    Alg. 1 (linear): [-1.785, -1.765] x [-14.60, -14.36], width over exact 1.03, 1.20, MISSES the exact hull
+    Alg. 5 (degree 2, no u_i^2): [-1.791, -1.765] x [-14.34, -13.67], width over exact 1.37, 3.30, contains the exact hull
+    Alg. 6, printed margin, fitted delta: [-1.811, -1.744] x [-14.26, -13.82], width over exact 3.52, 2.17, contains the exact hull
+    Alg. 6, corrected, derivative bounds: [-1.787, -1.768] x [-14.15, -13.87], width over exact 1.04, 1.36, contains the exact hull
+    Alg. 6, corrected, derivative bounds, near data: [-1.787, -1.768] x [-14.11, -13.89], width over exact 1.01, 1.10, contains the exact hull
+    bounded derivatives: [-1.787, -1.768] x [-14.11, -13.89], width over exact 1.01, 1.06, contains the exact hull
+    (Fig. 3(c), Alg. 6: [-1.81, nan] x [-14.19, -13.84])
+  Alg. 6, corrected, Lipschitz constants: stops, a set leaves D before step 3
+  step-3 width over exact, 10 data draws, Alg. 6, derivative bounds, near data: x1 median 1.01 [1.01, 1.01], x2 median 1.10 [1.08, 1.13]
+  step-3 width over exact, 10 data draws, bounded derivatives: x1 median 1.00 [1.00, 1.01], x2 median 1.05 [1.04, 1.08]

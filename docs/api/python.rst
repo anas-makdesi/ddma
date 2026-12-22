@@ -639,12 +639,17 @@ see :doc:`../methods/alanwar2023datadriven`.
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.consistent_models_constrained
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.with_side_information
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.models_from_regressor
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.constrained_models_from_regressor
+.. autofunction:: ddma.methods.matrix_zonotope_reachability.right_inverse
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_step
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reach_guarantee
 .. autofunction:: ddma.methods.matrix_zonotope_reachability.reachable_sets
 .. autoclass:: ddma.methods.matrix_zonotope_reachability.DataDrivenReach
    :members: steps, interval_hulls, output_bounds
 .. autoclass:: ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle
+   :members:
+.. autoclass:: ddma.methods.matrix_zonotope_reachability.ConstrainedMatrixZonotopeOracle
    :members:
 .. automodule:: ddma.methods.matrix_zonotope_reachability_recipe
    :no-members:
@@ -678,6 +683,61 @@ samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
 .. autofunction:: ddma.methods.sampled_bisimulation.check_source_certificate
 .. automodule:: ddma.methods.sampled_bisimulation_recipe
    :no-members:
+
+Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
+-----------------------------------------------------------------------------------------------------
+
+The same with states measured through noise (Alanwar et al. 2023, Props. 3-4, Alg. 4; R-0093);
+see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_measurement_noise
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.measured_columns
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.measurement_error_zonotope
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.consistent_models_measured
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.consistent_models_measured_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.practical_model
+.. autofunction:: ddma.methods.matrix_zonotope_measurement_noise.practical_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_measurement_noise.PracticalModel
+   :members: step
+
+Polynomial systems with matrix zonotopes (``ddma.methods.matrix_zonotope_nonlinear``)
+----------------------------------------------------------------------------------------
+
+Sets of polynomial coefficients consistent with noisy data and reachable sets from them
+(Alanwar et al. 2023, Sec. V-A; R-0092); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear
+   :no-members:
+
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.MonomialBasis
+   :members: up_to_degree, n_z, n_u, degree, names, evaluate, interval, derivative_interval
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.consistent_coefficients_constrained
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.contains_coefficients
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reach_step
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_guarantee
+.. autofunction:: ddma.methods.matrix_zonotope_nonlinear.polynomial_reachable_sets
+.. autoclass:: ddma.methods.matrix_zonotope_nonlinear.PolynomialOracle
+   :members:
+.. automodule:: ddma.methods.matrix_zonotope_nonlinear_recipe
+   :no-members:
+
+Lipschitz systems with a local affine model (``ddma.methods.matrix_zonotope_lipschitz``)
+----------------------------------------------------------------------------------------
+
+Reachable sets of unknown Lipschitz systems from noisy data (Alanwar et al. 2023, Sec. V-B, with
+the margin of Alg. 6 corrected; R-0099); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_lipschitz
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.covering_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.nearest_neighbour_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.local_affine_model
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.residual_zonotope
 
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
@@ -1111,14 +1171,45 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
 .. autoclass:: ddma.core.StochasticTransitions
-   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability
+   :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined
 .. autoclass:: ddma.core.MarkovTransitions
-   :members: from_dense, table, support, mean, to_intervals
+   :members: from_dense, table, row, support, mean, to_intervals
 .. autoclass:: ddma.core.IntervalTransitions
    :members: from_dense, table, support, mean, to_intervals
 .. autoclass:: ddma.core.SetValuedTransitions
    :members: from_clusters, from_transitions, table, support, mean, to_intervals
 .. autoclass:: ddma.core.ProbabilityResult
+
+.. automodule:: ddma.core.unlimited
+   :no-members:
+.. autofunction:: ddma.core.unlimited.lowest_reach
+.. autofunction:: ddma.core.unlimited.highest_reach
+
+What a finite random model proves about a random system (wave 6; see
+:doc:`../guides/random-guarantees`):
+
+.. automodule:: ddma.core.random_abstraction
+   :no-members:
+.. autoclass:: ddma.core.FiniteStochasticSystem
+   :members: stochastic_transitions, enabled, capabilities, to_dict
+.. autoclass:: ddma.core.FiniteStochasticDynamics
+.. autoclass:: ddma.core.CellOrOutside
+   :members: outside, abstract_state, contains
+.. autofunction:: ddma.core.interval_abstraction
+.. autofunction:: ddma.core.probability_bounds
+.. autoclass:: ddma.core.ProbabilityBounds
+   :members: at
+.. autoclass:: ddma.core.RefinedPolicy
+   :members: choose, closed_loop
+.. automodule:: ddma.core.probability_errors
+   :no-members:
+.. autofunction:: ddma.core.markov_abstraction
+.. autofunction:: ddma.core.smallest_delta
+.. autofunction:: ddma.core.largest_coupling
+.. autofunction:: ddma.core.lipschitz_error
+.. autofunction:: ddma.core.density_slope
+.. autofunction:: ddma.core.with_bounded_noise
+.. autofunction:: ddma.core.bounded_noise_guarantee
 
 Progress facts (core change CR-2):
 
@@ -1277,6 +1368,8 @@ Guarantees:
 .. autoclass:: ddma.core.ClosedLoopSimulated
 .. autoclass:: ddma.core.ReachSetInclusion
 .. autoclass:: ddma.core.ValueBounds
+.. autoclass:: ddma.core.SatisfiedWithProbability
+.. autoclass:: ddma.core.ProbabilityError
 .. autoclass:: ddma.core.CostBound
 .. autoclass:: ddma.core.ErrorBound
 .. autofunction:: ddma.core.estimated_bounds_assumptions

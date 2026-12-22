@@ -19,7 +19,11 @@ Conditions played (definitions on the Concepts page, Exact relations):
   Tabuada 2009, Def. 4.7) and 3 (thesis Def. 10): a sampled concrete initial state must
   be related to an abstract initial state, and every simulated successor under a sampled
   concrete input must be related to a successor of :math:`x_a` under some enabled
-  :math:`u_a`.
+  :math:`u_a`;
+- the two kinds for random systems, move condition (:mod:`ddma.core.random_abstraction`,
+  :mod:`ddma.core.probability_errors`): the law of the next abstract state, computed at the
+  sampled state, must lie in the model's set of distributions, respectively be close enough
+  to its distribution.
 
 Conditions that need an existence over the concrete system (condition 1 of alternating
 simulation, the inverse direction of a two-sided relation) cannot be refuted from samples of
@@ -84,7 +88,8 @@ class FalsificationReport:
 
     ``n_pairs``: related pairs drawn; ``n_moves``: (pair, input, successor) triples played;
     ``n_violations``: violated conditions by name (``"output"``, ``"start"``, ``"move"``,
-    ``"not_enabled"``); ``counterexamples``: the first ``max_counterexamples`` of them;
+    ``"not_enabled"``, for random systems ``"distribution"``);
+    ``counterexamples``: the first ``max_counterexamples`` of them;
     ``skipped``: drawn concrete states related to no abstract state (outside the
     relation's domain).
     """
@@ -286,7 +291,7 @@ def _moves_simulation_concrete(game: Game, x, x_a) -> None:
 
 def check_relation(
     abstraction: Abstraction,
-    simulator: Callable,
+    simulator: Callable | None = None,
     rng=None,
     n: int = 100,
     states=None,
@@ -298,7 +303,8 @@ def check_relation(
     """Try to refute the relation of ``abstraction`` by sampling (module docstring).
 
     - ``simulator(x_c, u_c, rng)``: one concrete successor, or None when ``u_c`` is not
-      enabled at ``x_c`` (a model of the real system, disturbance included);
+      enabled at ``x_c`` (a model of the real system, disturbance included). Not used by the
+      kinds for random systems, which compare laws, not single successors;
     - ``n`` concrete states are drawn from ``abstraction.concrete.state_space`` (for the
       start condition of simulation, from its ``initial`` set), unless ``states`` gives
       them;
@@ -306,7 +312,8 @@ def check_relation(
     - ``concrete_inputs``: concrete inputs per abstract input (alternating simulation: the
       centre of the interface's answer, then uniform samples) or per pair (simulation:
       uniform samples of the concrete input space);
-    - ``successors``: simulator calls per (pair, input), for nondeterministic simulators.
+    - ``successors``: simulator calls per (pair, input), for nondeterministic simulators; for
+      random systems the number of random disturbances per (pair, input).
 
     The output condition is checked for every kind that has one; the start and move
     conditions are those of the kind's :class:`~ddma.core.relations.Player` for the
@@ -329,6 +336,8 @@ def check_relation(
         )
     if r.witness is None:
         raise ValueError("the relation has no witness to check against")
+    if player.needs_simulator and simulator is None:
+        raise TypeError(f"the conditions of {r.kind!r} are played with a simulator: give one")
     if player.requires is not None:
         player.requires(abstraction)
     rng = np.random.default_rng() if rng is None else rng

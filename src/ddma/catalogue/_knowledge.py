@@ -72,6 +72,12 @@ class Knowledge:
       orders of ``signs`` are not repeated here).
     - ``offset``: the constant c of a linear entry x+ = A x + B u + E w + c when it is not
       zero (``None`` otherwise): a method that assumes f(0, 0) = 0 must refuse such an entry.
+    - ``polynomial_degree``: a bound on the total degree of the unknown map as a polynomial in
+      z = (x, u), on all of its domain (``None``: not known to be a polynomial; an entry with
+      a saturation or a clipped state is not one). The disturbance must enter additively, as
+      ``w_lo``, ``w_hi`` say. It is not in the store's keys (see ``__repr__``): when a
+      declared degree changes, raise the version of the recipes that read it
+      (:mod:`ddma.methods.matrix_zonotope_nonlinear_recipe`).
     - ``periodic``: state axes on which the unknown map is periodic, ``{axis: period}``
       (e.g. a heading angle: ``{2: 2 pi}``); the entry's state set spans one period on
       such an axis, and a state outside it stands for the same state shifted by whole
@@ -93,17 +99,19 @@ class Knowledge:
     input_order: Any = None
     periodic: Any = None
     offset: np.ndarray | None = None
+    polynomial_degree: int | None = None
 
     def __repr__(self) -> str:
-        """The dataclass repr without ``offset`` (part of the entry's system, and leaving it
-        out keeps stored runs valid), with the fields added after the result store's keys were
-        fixed (``state_order``, ``input_order``, ``periodic``) shown only when set, so that
-        stored runs of entries without them stay valid; an order is shown with its facets or
-        generators (the repr of :class:`ddma.core.OrderCone` names only its kind)."""
+        """The dataclass repr without ``offset`` and ``polynomial_degree`` (part of the entry's
+        system, and leaving them out keeps stored runs valid), with the fields added after the
+        result store's keys were fixed (``state_order``, ``input_order``, ``periodic``) shown
+        only when set, so that stored runs of entries without them stay valid; an order is
+        shown with its facets or generators (the repr of :class:`ddma.core.OrderCone` names
+        only its kind)."""
         parts = []
         for f in fields(self):
             v = getattr(self, f.name)
-            if f.name == "offset":
+            if f.name in ("offset", "polynomial_degree"):
                 continue
             if f.name in _LATER_FIELDS:
                 if v is None:
@@ -165,6 +173,7 @@ def _acc2d_l4dc(b):
         J_hi=J_hi,
         w_lo=np.zeros(2),
         w_hi=np.zeros(2),
+        polynomial_degree=2,
         origin="derived from eq. (4) of L4DC 2021 on X x U (no disturbance); all partial "
         "derivatives are >= 0 there, so the map is increasing in (d, v, u)",
     )
@@ -199,6 +208,7 @@ def _lorenz_tac(b):
         w_lo=W.lo * T0,
         w_hi=W.hi * T0,
         features=((0, 1), (0, 1, 2, 3), (0, 1, 2)),
+        polynomial_degree=2,
         origin="derived from eq. (40) of TAC 2024 on X x U (the paper prints these 'true' "
         "bounds rounded, Sec. V-C); disturbance w T0 in state units",
     )
@@ -220,6 +230,7 @@ def _lotka_volterra_2d(b):
         J_hi=np.hstack([Jx_hi, Ju]),
         w_lo=np.zeros(2),
         w_hi=np.zeros(2),
+        polynomial_degree=2,
         origin=f"setup of the entry {b.id} ([makdesi2026embeddings], Sec. 7.1); checked "
         "against the entry's equations on X",
     )

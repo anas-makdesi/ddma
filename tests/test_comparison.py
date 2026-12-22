@@ -292,10 +292,15 @@ OK_RUNS = {
     # verification), dc_motor_pola (empty, see KNOWN_EMPTY) and thermal_two_zone (safety)
     "ddma.matrix_zonotope.lti": 2,
     "ddma.matrix_zonotope.lti.safety": 3,
+    "ddma.matrix_zonotope.lti.constrained.safety": 3,
     # Lavaei and Frazzoli 2023: bounded safety entries without disturbance and with Jacobian
     # bounds, up to three states (non-empty on its DC motor only, see KNOWN_EMPTY)
     "ddma.sampled_bisimulation.grid.safety": 6,
     "ddma.sampled_bisimulation.iid.safety": 6,
+    # Alanwar et al. 2023, Alg. 5: the polynomial entries with a declared degree (the two
+    # Lotka-Volterra entries, acc2d_l4dc, lorenz_tac)
+    "ddma.matrix_zonotope.polynomial.safety": 4,
+    "ddma.matrix_zonotope.polynomial.mean_value.safety": 4,
     # online_control task (ADHS 2024 unicycle, one lap in the quick preset)
     "ddma.compatible_mpc": 1,
     "ddma.compatible_mpc.frozen": 1,

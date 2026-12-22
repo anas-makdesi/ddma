@@ -3,8 +3,9 @@
 A finite abstraction without probabilities says where the system *can* go. With random noise
 one can say more: *how likely* each landing is. ddma's core stores this as a **set of
 probability distributions for each state and input**, and computes the probability of staying
-safe, or of reaching a target, within $N$ steps, or the expected cost of a run (new in wave 6;
-theory pages [R-0089](../theory/R-0089.md) and [R-0094](../theory/R-0094.md)).
+safe, or of reaching a target, within $N$ steps or without a time limit, or the expected cost of
+a run (new in wave 6; theory pages [R-0089](../theory/R-0089.md),
+[R-0094](../theory/R-0094.md) and [R-0095](../theory/R-0095.md)).
 
 In every step the controller picks an input, an adversary picks a distribution from the set
 $\Gamma(q, p)$, and the next state is drawn from it. The adversary stands for what the model
@@ -59,13 +60,41 @@ fails as soon as a step has to be taken from it.
 What the numbers do and do not say:
 
 - They are probabilities **of the finite model**. A statement about a real system needs a
-  relation between the two (wave 6, next core step).
-- They hold for $N$ steps. There is no infinite-horizon solver yet, on purpose: a state that
-  stays safe with probability 0.999 per step is safe for 100 steps with probability 0.905, but
-  for ever with probability 0.
+  relation between the two: {doc}`random-guarantees`.
 - The probability that the *system* succeeds is not the confidence in a *model* learned from
   data. ddma keeps the two apart (Concepts page, Stochastic systems).
 - They are computed in double precision, without outward rounding.
+
+## Without a time limit
+
+```python
+r = model.safety_probability(safe, horizon=None)
+r = model.reach_avoid_probability(target, avoid, horizon=None)
+r.lower  # the controller found succeeds at least this often
+r.limit  # no controller can guarantee more than this
+r.upper  # no controller succeeds more often, even with a helpful adversary
+r.policy  # (states,): the same input at every step
+```
+
+Repeating the $N$-step computation until little changes is not safe. A state that stays safe with
+probability 0.999 per step is safe for 100 steps with probability 0.905, but for ever with
+probability 0; one step changes the value by less than 0.001. ddma returns 0 here.
+
+So ddma first computes a candidate and then **checks** it, and only the check carries the claim
+(`chatterjee2025certificates` for Markov decision processes; R-0095). If a check fails, the
+answer is the trivial bound 0 or 1. The best guarantee lies between `lower` and `limit`. In the
+tests they are less than $10^{-8}$ apart; the gap grows with the expected number of steps, by
+about $10^{-12}$ per step. The solver needs SciPy (`pip install 'ddma[lp]'`).
+
+**"Find the states that are won for certain, then reach them" is not enough.** It is a common
+recipe, correct for Markov decision processes. With an adversary that can switch a transition
+off (a lower bound of 0) it can lose probability. In the example of `bahmani2026automata`
+(Fig. 1, left), read here as a safety problem, one input lets the adversary choose between
+staying, which is safe, and a move that is lost with probability 1/3. It guarantees 2/3. But the
+adversary can stay for ever, so this input never forces the run into a state that is won for
+certain; the recipe takes the other input and guarantees only 1/3. ddma's solver returns 2/3.
+
+Temporal logic goals beyond reaching and staying safe are not covered yet.
 
 ## Expected cost
 
@@ -103,8 +132,10 @@ r.policy  # an input per step and state, -1 to stop
 
 All solvers ask a model one question: the lowest and the highest mean of a value over
 $\Gamma(q, p)$. A subclass of {class}`~ddma.core.StochasticTransitions` that answers it
-(`mean`), with `n_states`, `n_inputs`, `enabled_mask` and `support`, gets all solvers and a
-widening to intervals. `tests/test_finite_stochastic.py` does this for all distributions within
+(`mean`), with `n_states`, `n_inputs`, `enabled_mask` and `support`, gets all solvers for $N$
+steps and a widening to intervals. Without a time limit it also needs `extreme` (the distribution
+that attains the mean) and `confined` (can the next state stay in a given set for certain?).
+`tests/test_finite_stochastic.py` does this for all distributions within
 a given total variation of a nominal one. The sets of different pairs must be independent; sets
 linked across states do not fit.
 
@@ -135,5 +166,8 @@ extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(
 - For one distribution per pair, the best probability equals the best over all step-dependent
   controllers, found by enumeration.
 - NumPy and the compiled kernel return the same bits.
+- Without a time limit: both examples of Fig. 1 of `bahmani2026automata`, ruin probabilities of
+  random walks, all stationary controllers against all stationary adversaries by enumeration,
+  long horizons on random models, and ddma's winning sets on a learned abstraction.
 - IntervalMDP.jl gives the same values, or valid bounds when a model was widened to intervals
   (`tests/test_stochastic_convert.py`; runs in the workflow `outside-tools-intervalmdp.yml`).

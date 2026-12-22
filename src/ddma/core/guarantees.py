@@ -51,6 +51,8 @@ __all__ = [
     "ClosedLoopSimulated",
     "ReachSetInclusion",
     "ValueBounds",
+    "SatisfiedWithProbability",
+    "ProbabilityError",
     "CostBound",
     "ErrorBound",
     "PairInequality",
@@ -395,11 +397,46 @@ class ReachSetInclusion:
 @dataclass(frozen=True, eq=False)
 class ValueBounds:
     """Lower and upper bounds on the probability of satisfying ``specification`` within
-    ``horizon``, per abstract state (e.g. Skovbekk et al. 2025)."""
+    ``horizon``, per abstract state (e.g. Skovbekk et al. 2025). ``conditions``: for which
+    controllers the upper bound holds, when that is not every controller."""
 
     specification: str = ""
     horizon: int | None = None
+    conditions: str = ""
     kind: str = field(default="value_bounds", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SatisfiedWithProbability:
+    """From every initial state the result names, the closed loop satisfies ``specification``
+    within ``horizon`` steps with probability at least ``probability`` over the noise of the
+    system, whatever the disturbance does. The probability is about the system; the confidence
+    of the guarantee is about data."""
+
+    specification: str = ""
+    probability: float = 1.0
+    horizon: int | None = None
+    kind: str = field(default="satisfied_with_probability", init=False)
+
+    def to_dict(self) -> dict:
+        """Plain-data form (MATLAB parity)."""
+        return _claim_dict(self)
+
+
+@dataclass(frozen=True, eq=False)
+class ProbabilityError:
+    """The probability of ``specification`` within ``horizon`` steps, computed on a finite
+    chain, differs by at most ``value`` from that of the system, from every state of the
+    domain (e.g. `soudjani2013adaptive`, Thm. 3.2)."""
+
+    specification: str = ""
+    horizon: int | None = None
+    value: float = 0.0
+    kind: str = field(default="probability_error", init=False)
 
     def to_dict(self) -> dict:
         """Plain-data form (MATLAB parity)."""

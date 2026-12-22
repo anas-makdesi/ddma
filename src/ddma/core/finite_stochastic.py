@@ -37,12 +37,14 @@ Sec. 2.2). Constraints that link states, such as one unknown mass that acts ever
 not expressible: leaving them out enlarges the choice of the adversary, so lower bounds stay
 valid and upper bounds too, but both may be pessimistic [elementary].
 
-**Solvers** (finite horizon): :meth:`StochasticTransitions.safety_probability` and
+**Solvers**: :meth:`StochasticTransitions.safety_probability` and
 :meth:`StochasticTransitions.reach_avoid_probability`, by robust dynamic programming
-(R-0089; for the lower values `nilim2005robust`, Thm. 1). There is no infinite-horizon
-solver here: stopping such an iteration early can claim too much. A state that stays safe
-with probability 0.999 per step is safe for 100 steps with probability 0.905, for ever with
-probability 0.
+(R-0089; for the lower values `nilim2005robust`, Thm. 1). Without a time limit
+(``horizon=None``) they return bounds that are proven after the computation
+(:mod:`ddma.core.unlimited`, R-0095), because stopping such an iteration early can claim too
+much: a state that stays safe with probability 0.999 per step is safe for 100 steps with
+probability 0.905, for ever with probability 0. A new form needs
+:meth:`StochasticTransitions.extreme` and :meth:`StochasticTransitions.confined` for that.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -54,10 +56,12 @@ The class structure is a software design (new; no published source).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import fsum
 
 import numpy as np
 
 from .finite import ExplicitTransitions, FiniteTransitions, _gather_csr, _mask, _use_cpp
+from .unlimited import solve_unlimited
 
 try:  # optional compiled kernel
     from .. import _core
@@ -74,27 +78,89 @@ __all__ = [
 
 #: how far the probabilities of a pair may miss the sum 1 and still count as rounding
 SUM_TOLERANCE = 1e-9
+#: mass that the lower bounds of an interval pair leave free, below which it counts as rounding
+#: (0.1 added ten times misses 1 by 1e-16); used only without a time limit
+FREE_MASS_TOLERANCE = 2e-15
+
+
+def largest_flow(supply, demand, allowed) -> float:
+    """The largest mass that can be moved from sources with ``supply`` (m,) to sinks with
+    ``demand`` (n,) along the pairs marked in ``allowed`` (m, n): augmenting paths in the
+    bipartite graph, each the shortest one. Used for the membership test of clusters and for
+    the largest coupling of two distributions (:mod:`ddma.core.probability_errors`)."""
+    left, need = np.array(supply, float), np.array(demand, float)
+    allowed = np.asarray(allowed, bool)
+    moved = np.zeros(allowed.shape)
+    # first the direct moves, which settle most of the mass
+    for i, j in zip(*np.nonzero(allowed)):
+        step = min(left[i], need[j])
+        moved[i, j] = step
+        left[i] -= step
+        need[j] -= step
+    while True:
+        # breadth-first search: sources with mass left, through moves that can be undone
+        came_from = np.full(allowed.shape[1], -1)
+        parent = np.where(left > _FLOW_EPS, -2, -1)  # -2: a start, -1: not seen
+        queue, end = list(np.flatnonzero(parent == -2)), -1
+        while queue and end < 0:
+            i = queue.pop(0)
+            for j in np.flatnonzero(allowed[i] & (came_from < 0)):
+                came_from[j] = i
+                if need[j] > _FLOW_EPS:
+                    end = j
+                    break
+                for k in np.flatnonzero((moved[:, j] > _FLOW_EPS) & (parent == -1)):
+                    parent[k] = j
+                    queue.append(k)
+        if end < 0:
+            return float(moved.sum())
+        path, j = [], end
+        while True:
+            i = came_from[j]
+            path.append((i, j))
+            if parent[i] == -2:
+                break
+            j = parent[i]
+        step = min(left[path[-1][0]], need[end])
+        for (i, _), (_, j) in zip(path, path[1:]):
+            step = min(step, moved[i, j])
+        for i, j in path:
+            moved[i, j] += step
+        for (i, _), (_, j) in zip(path, path[1:]):
+            moved[i, j] -= step
+        left[path[-1][0]] -= step
+        need[end] -= step
+
+
+#: mass below this is rounding for :func:`largest_flow`
+_FLOW_EPS = 1e-15
 
 
 @dataclass(frozen=True)
 class ProbabilityResult:
-    """Bounds on the probability of a finite-horizon goal, per initial state.
+    """Bounds on the probability of a goal, per initial state.
 
     - ``lower`` (|Q|,): the controller ``policy`` succeeds with at least this probability,
-      whatever distributions the adversary picks. When the solver chose the controller, no
-      controller has a larger guarantee.
+      whatever distributions the adversary picks. When the solver chose the controller and there
+      is a time limit, no controller has a larger guarantee.
     - ``upper`` (|Q|,): when the solver chose the controller, *no* controller succeeds with a
       larger probability, even if the distributions are picked in its favour. When a policy
       was given, the same for this policy only.
     - ``policy`` (N, |Q|): the input to apply at step ``t`` in state ``q``; -1 where none is
       needed (the goal is already decided) or none is enabled.
-    - ``horizon``: the number of steps :math:`N`.
+    - ``horizon``: the number of steps :math:`N`, or None without a time limit. Then ``policy``
+      has the shape (|Q|,), the same input at every step.
+    - ``limit`` (|Q|,), only without a time limit: no controller (with a given policy: not this
+      policy) guarantees more than this. With a time limit ``lower`` is itself the largest
+      guarantee; without one it is a proven lower bound, so ``limit - lower`` is how much the
+      solver may have missed.
     """
 
     lower: np.ndarray
     upper: np.ndarray
     policy: np.ndarray
-    horizon: int
+    horizon: int | None
+    limit: np.ndarray | None = None
 
 
 # ------------------------------------------------------------------ checks and helpers
@@ -216,6 +282,40 @@ class StochasticTransitions:
         (default: all enabled pairs, in order)."""
         raise NotImplementedError  # pragma: no cover - abstract
 
+    def contains(self, pair: int, gamma, tol: float = SUM_TOLERANCE) -> bool:
+        """Whether the distribution ``gamma`` (|Q|,) lies in :math:`\\Gamma(q, p)` for the pair
+        number ``pair``, up to ``tol`` per state (for clusters: in total); False for a pair that
+        is not enabled."""
+        gamma = self._values(gamma)
+        if not 0 <= pair < self.n_states * self.n_inputs:
+            raise ValueError("a pair number is out of range")
+        if not np.asarray(self.enabled_mask, bool).flat[pair]:
+            return False
+        if gamma.min() < -tol or abs(gamma.sum() - 1) > tol:
+            return False
+        return self._contains(int(pair), gamma, tol)
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        raise NotImplementedError(f"{type(self).__name__} has no membership test")
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """Distributions that attain :meth:`mean`: ``(ptr, idx, prob)``, where row ``i`` (states
+        ``idx[ptr[i]:ptr[i + 1]]``, repeats and zeros allowed) belongs to ``pairs[i]``. Needed
+        only without a time limit (:mod:`ddma.core.unlimited`)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} has no extreme(), which problems without a time limit need"
+        )
+
+    def confined(self, label, pairs=None):
+        """For each pair :math:`(q, p)` in ``pairs`` (default: all enabled ones), can the next
+        state keep the label of :math:`q` with certainty? ``label`` (|Q|,) holds integers.
+        Returns ``(can, ptr, idx)``: a mask over ``pairs``, and for the pairs that can, in order,
+        the states that the distributions of :math:`\\Gamma(q, p)` on that label reach.
+        Needed only without a time limit (:mod:`ddma.core.unlimited`)."""
+        raise NotImplementedError(
+            f"{type(self).__name__} has no confined(), which problems without a time limit need"
+        )
+
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """``(model, looser)``: an interval model with the same enabled inputs whose sets are the
         smallest that contain those of this model, and whether they may be larger. Its bounds
@@ -256,7 +356,7 @@ class StochasticTransitions:
 
     # -------------------------------------------------------------- finite horizon
     def safety_probability(
-        self, safe, horizon: int, policy=None, backend: str = "auto"
+        self, safe, horizon: int | None, policy=None, backend: str = "auto"
     ) -> ProbabilityResult:
         """Bounds on the probability that the states :math:`q_0, \\dots, q_N` all lie in
         ``safe`` (a mask), for :math:`N` = ``horizon``:
@@ -271,12 +371,17 @@ class StochasticTransitions:
         it, as in :meth:`ddma.core.FiniteTransitions.safety`.
 
         ``policy``: evaluate this controller instead of choosing one; ``(N, |Q|)`` inputs, or
-        ``(|Q|,)`` for the same inputs at every step."""
+        ``(|Q|,)`` for the same inputs at every step.
+
+        ``horizon=None``: safe for ever, with proven bounds (:mod:`ddma.core.unlimited`,
+        R-0095)."""
         S = _mask(safe, self.n_states, "safe")
+        if horizon is None:
+            return solve_unlimited(self, ~S, S, policy, safety=True)
         return self._solve(S.astype(float), np.zeros(self.n_states), S, horizon, policy, backend)
 
     def reach_avoid_probability(
-        self, target, avoid=None, horizon: int = 1, policy=None, backend: str = "auto"
+        self, target, avoid=None, horizon: int | None = 1, policy=None, backend: str = "auto"
     ) -> ProbabilityResult:
         """Bounds on the probability that ``target`` is reached at some step
         :math:`k \\le N` = ``horizon`` with no state in ``avoid`` up to and including step
@@ -289,9 +394,14 @@ class StochasticTransitions:
         :math:`V_k = 1` on :math:`T \\setminus A` and 0 on :math:`A`, with ``lower``
         :math:`= V_N`, and the same with :math:`\\max_\\gamma` for ``upper`` (R-0089; without
         an avoid set `mathiesen2024intervalmdp`, eq. (2)). A state outside the target without
-        an enabled input fails. ``policy``: as in :meth:`safety_probability`."""
+        an enabled input fails. ``policy``: as in :meth:`safety_probability`.
+
+        ``horizon=None``: reached at any time, with proven bounds
+        (:mod:`ddma.core.unlimited`, R-0095)."""
         T = _mask(target, self.n_states, "target")
         A = np.zeros_like(T) if avoid is None else _mask(avoid, self.n_states, "avoid")
+        if horizon is None:
+            return solve_unlimited(self, T & ~A, ~T & ~A, policy, safety=False)
         goal = (T & ~A).astype(float)
         return self._solve(goal, goal, ~T & ~A, horizon, policy, backend)
 
@@ -368,6 +478,23 @@ class _TableTransitions(StochasticTransitions):
         """(|Q|, |P|) bool."""
         return (np.diff(self._ptr) > 0).reshape(self._n_states, self._n_inputs)
 
+    def _confined(self, can, row, state):
+        """:meth:`confined` from the mask and the transitions (``row``: position in the
+        mask) of pairs that can."""
+        keep = can[row]
+        key = row[keep] * self._n_states + state[keep]
+        if np.any(np.diff(key) <= 0):  # clusters may overlap
+            key = np.unique(key)
+        count = np.bincount(key // self._n_states, minlength=can.size)[can]
+        return can, np.concatenate([[0], np.cumsum(count)]), key % self._n_states
+
+    def _stays(self, start, state, label):
+        """Does each move from ``start`` to ``state`` keep the label?"""
+        label = np.asarray(label)
+        if label.shape != (self._n_states,):
+            raise ValueError(f"label must have {self._n_states} entries")
+        return label[start] == label[state]
+
     def _support(self, row, state) -> ExplicitTransitions:
         """The transitions (pair ``row[i]`` to ``state[i]``), repeats dropped."""
         key = np.unique(row * self._n_states + state)
@@ -415,6 +542,29 @@ class MarkovTransitions(_TableTransitions):
             return _core.mean_exact(self._ptr, self._idx, self._prob, V, pairs)
         ptr, e = _take(self._ptr, pairs)
         return _sums(ptr, self._prob[e] * V[self._idx[e]])
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        return bool(np.all(np.abs(gamma - self.row(pair)) <= tol))
+
+    def row(self, pair: int) -> np.ndarray:
+        """The distribution (|Q|,) of the pair number ``pair`` (all 0 for a disabled pair)."""
+        at = slice(self._ptr[pair], self._ptr[pair + 1])
+        return np.bincount(self._idx[at], self._prob[at], self._n_states)
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """The distribution itself."""
+        self._values(V)
+        ptr, e = _take(self._ptr, self._pairs(pairs))
+        return ptr, self._idx[e], self._prob[e]
+
+    def confined(self, label, pairs=None):
+        """A pair can when all its successors with positive probability keep the label."""
+        pairs = self._pairs(pairs)
+        ptr, e = _take(self._ptr, pairs)
+        row, state, on = _rows_of(ptr), self._idx[e], self._prob[e] > 0
+        stays = self._stays(pairs[row] // self._n_inputs, state, label)
+        can = np.bincount(row[on & ~stays], minlength=pairs.size) == 0
+        return self._confined(can, row[on], state[on])
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """The same model with equal bounds (never looser)."""
@@ -512,6 +662,58 @@ class IntervalTransitions(_TableTransitions):
         out[short] += left[short] * v[ptr[:-1][short]]
         return out
 
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        at = slice(self._ptr[pair], self._ptr[pair + 1])
+        lower, upper = np.zeros((2, self._n_states))
+        lower[self._idx[at]], upper[self._idx[at]] = self._lower[at], self._upper[at]
+        return bool(np.all((gamma >= lower - tol) & (gamma <= upper + tol)))
+
+    def _free_mass(self) -> np.ndarray:
+        """Per pair, 1 minus the sum of its lower bounds, rounded once. Up to 2e-15 (either way)
+        counts as 0: a smaller rest cannot be told from the rounding of the bounds, and without
+        a time limit it would decide between 0 and 1."""
+        if getattr(self, "_free", None) is None:
+            low, ptr = self._lower.tolist(), self._ptr.tolist()
+            rest = np.array([-fsum([-1.0, *low[a:b]]) for a, b in zip(ptr, ptr[1:], strict=False)])
+            rest[np.abs(rest) <= FREE_MASS_TOLERANCE] = 0.0
+            self._free = rest
+        return self._free
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """The distributions described in :meth:`mean`, for the bounds read as in
+        :meth:`_free_mass`."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        ptr, e = _take(self._ptr, pairs)
+        if not pairs.size:
+            return ptr, self._idx[e], self._lower[e]
+        key = -V if highest else V
+        e = e[np.lexsort((self._idx[e], key[self._idx[e]], _rows_of(ptr)))]  # rows best first
+        prob, gap = self._lower[e].copy(), self._upper[e] - self._lower[e]
+        left, size = self._free_mass()[pairs], np.diff(ptr)
+        prob /= np.maximum(1.0 - np.minimum(left, 0), 1.0)[_rows_of(ptr)]  # an excess by rounding
+        for j in range(int(size.max())):  # as in mean(): the j-th best successor of every row
+            r = np.flatnonzero((size > j) & (left > 0))
+            if not r.size:
+                break
+            take = np.minimum(gap[ptr[r] + j], left[r])
+            prob[ptr[r] + j] += take
+            left[r] -= take
+        # upper bounds that miss 1 by rounding: against the side asked for, as in mean()
+        prob[ptr[:-1]] += np.maximum(left, 0)
+        return ptr, self._idx[e], prob
+
+    def confined(self, label, pairs=None):
+        """A pair can when every successor that changes the label has the lower bound 0 and the
+        upper bounds of the others sum to at least 1 (up to a rounding error of 1e-9)."""
+        pairs = self._pairs(pairs)
+        ptr, e = _take(self._ptr, pairs)
+        row, state, lower, upper = _rows_of(ptr), self._idx[e], self._lower[e], self._upper[e]
+        stays = self._stays(pairs[row] // self._n_inputs, state, label)
+        must_leave = np.bincount(row[~stays & (lower > 0)], minlength=pairs.size)
+        can = (must_leave == 0) & (_sums(ptr, upper * stays) >= 1 - SUM_TOLERANCE)
+        on = stays & (upper > 0) & ((lower > 0) | (self._free_mass()[pairs][row] > 0))
+        return self._confined(can, row[on], state[on])
+
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """This model itself (never looser)."""
         return self, False
@@ -606,6 +808,35 @@ class SetValuedTransitions(_TableTransitions):
         mptr, e = _take(self._mptr, c)
         best = (np.maximum if highest else np.minimum).reduceat(V[self._members[e]], mptr[:-1])
         return _sums(ptr, self._prob[c] * best)
+
+    def _contains(self, pair: int, gamma, tol: float) -> bool:
+        clusters = range(self._ptr[pair], self._ptr[pair + 1])
+        allowed = np.zeros((len(clusters), self._n_states), bool)
+        for row, c in enumerate(clusters):
+            allowed[row, self._members[self._mptr[c] : self._mptr[c + 1]]] = True
+        return bool(largest_flow(self._prob[clusters], gamma, allowed) >= 1 - tol)
+
+    def extreme(self, V, highest: bool = False, pairs=None):
+        """Every cluster lands on its best state (the first one on ties)."""
+        V, pairs = self._values(V), self._pairs(pairs)
+        ptr, c = _take(self._ptr, pairs)
+        mptr, e = _take(self._mptr, c)
+        key = -V if highest else V
+        order = np.lexsort((self._members[e], key[self._members[e]], _rows_of(mptr)))
+        return ptr, self._members[e[order[mptr[:-1]]]], self._prob[c]
+
+    def confined(self, label, pairs=None):
+        """A pair can when each of its clusters with positive probability holds a state with
+        the label."""
+        pairs = self._pairs(pairs)
+        ptr, c = _take(self._ptr, pairs)
+        mptr, e = _take(self._mptr, c)
+        row, cluster, state = _rows_of(ptr), _rows_of(mptr), self._members[e]
+        stays = self._stays(pairs[row[cluster]] // self._n_inputs, state, label)
+        stays &= self._prob[c][cluster] > 0
+        holds = np.bincount(cluster[stays], minlength=c.size) > 0
+        can = np.bincount(row[~holds & (self._prob[c] > 0)], minlength=pairs.size) == 0
+        return self._confined(can, row[cluster[stays]], state[stays])
 
     def to_intervals(self) -> tuple[IntervalTransitions, bool]:
         """Lower bound of a next state: the probability of the clusters that hold only this
