@@ -612,3 +612,10 @@ def test_review_findings_edge_cases():
         Zonotope([0, 0, 0], np.eye(3)).minkowski_sum(5.0)
     with pytest.raises(ValueError):
         random_cz(rng).translate([1.0])
+
+
+@pytest.mark.parametrize("miss", [0.0, 1e-13, 1e-10, 1e-8])
+def test_a_touching_cut_becomes_a_polytope(miss):
+    Z = ConstrainedZonotope([0, 0], np.eye(2)).intersect_halfspace([1, 0], -1 - miss)
+    P = Z.to_polytope()
+    assert P.contains([-1.0, 0.5]) and not P.contains([-0.9, 0.5])

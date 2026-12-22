@@ -724,8 +724,8 @@ class ConstrainedZonotope:
         Rounding: :math:`h^\\top c` can be a sum of large terms that cancel. The rounding of
         these terms is stored with the new constraint. A negative :math:`d_m` that such
         rounding or the slack of :meth:`contains` in the coordinates explains can come from a
-        plane that only touches the set: it is read as 0, which keeps the points on the
-        plane, and counts as rounding of the constraint."""
+        plane that only touches the set: the plane is moved to where it touches, and the
+        shift counts as rounding of the constraint."""
         h = np.asarray(h, float).reshape(-1)
         if h.size != self.dim:
             raise ValueError(f"h must have {self.dim} entries")
@@ -741,6 +741,7 @@ class ConstrainedZonotope:
         if dm < -(np.abs(h) @ (EQUATION_TOL + ROUNDING * reach) + rounding):
             return ConstrainedZonotope.empty(self.dim)
         rounding += max(-dm, 0.0)
+        right = f - hc - 0.5 * dm if dm >= 0 else -spread  # moved onto the touching plane
         dm = max(dm, 0.0)
         A = np.vstack(
             [
@@ -748,7 +749,7 @@ class ConstrainedZonotope:
                 np.concatenate([hG, [0.5 * dm]])[None, :],
             ]
         )
-        b = np.concatenate([self.b, [f - hc - 0.5 * dm]])
+        b = np.concatenate([self.b, [right]])
         G = np.hstack([self.generators, np.zeros((self.dim, 1))])
         rounding = np.concatenate([self._rounding, [rounding]])
         return ConstrainedZonotope._with_rounding(self.center, G, A, b, rounding)

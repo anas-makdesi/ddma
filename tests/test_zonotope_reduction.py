@@ -19,6 +19,7 @@ import pytest
 from ddma.core import (
     ZONOTOPE_REDUCTION_METHODS,
     ConstrainedZonotope,
+    Polytope,
     Zonotope,
     eliminate_constraints,
     reduce_constrained_zonotope,
@@ -442,3 +443,32 @@ def test_many_tiny_generators_together_are_not_dropped():
     Z = ConstrainedZonotope([0.0], np.r_[0.0, 1.0, np.zeros(2000)][None], A, A @ x)
     B = Z.reduce(max_generators=3, rescale=False).box_hull()
     assert B.lo[0] <= 0.4 <= B.hi[0]
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e4, 1e5, 1e6])
+def test_elimination_after_a_cut_far_from_the_origin(offset):
+    """The diagonal of a box far from the origin stays a segment, up to the rounding there."""
+    line = Polytope(np.zeros((0, 2)), np.zeros(0), [[1, -1]], [0.0])
+    Z = ConstrainedZonotope([offset, offset], np.eye(2)).intersection(line)
+    Z = Z.translate([-offset, -offset])
+    R = Z.reduce(max_constraints=0)
+    assert R.n_constraints == 0
+    assert R.support([[1.0, -1.0]])[0] <= 1e-9 + 1e-13 * offset
+    for t in (-1.0, 0.3, 1.0):
+        assert R.contains([t, t])
+
+
+@pytest.mark.parametrize("seed", [40, 84, 166, 206])
+def test_elimination_of_an_almost_point_stays_small(seed):
+    """Enclosures that miss each other by rounding do not make the elimination throw the
+    constraints away."""
+    rng = np.random.default_rng(seed)
+    p, m = int(rng.integers(3, 8)), int(rng.integers(0, 3))
+    A = rng.normal(size=(m, p))
+    xi = np.sign(rng.normal(size=p))
+    Z = ConstrainedZonotope([0, 0], rng.normal(size=(2, p)), A, A @ xi)
+    h = np.random.default_rng(seed + 10**6).normal(size=2)
+    Z = Z.intersect_halfspace(h, -Z.support([-h])[0])  # a plane that touches the set
+    for S in (Z, Z.reduce(max_constraints=0)):
+        B = S.box_hull()
+        assert (B.hi - B.lo).max() < 1e-9

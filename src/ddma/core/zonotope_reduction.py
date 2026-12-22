@@ -331,6 +331,13 @@ def factor_intervals(A, b, sweeps: int = 1, err=None):
 
     Rounding: bounds are widened outward by a relative 1e-12, and by the error ``err`` of
     each constraint (one number per row, default 0), so that they stay enclosures."""
+    E, R, consistent = _intervals(A, b, sweeps, err)
+    return (E, R) if consistent else None
+
+
+def _intervals(A, b, sweeps: int = 1, err=None):
+    """``(E, R, consistent)`` of :func:`factor_intervals`. When an intersection is empty
+    ``consistent`` is False and the affected intervals have their ends in the wrong order."""
     A = np.asarray(A, float)
     b = np.asarray(b, float).reshape(-1)
     nc, p = A.shape
@@ -347,23 +354,26 @@ def factor_intervals(A, b, sweeps: int = 1, err=None):
         pad = 1e-12 * max(1.0, abs(lo), abs(hi)) + err[i] / abs(ai[j])
         return lo - pad, hi + pad
 
+    def sweep_ends(E):
+        """Whether the sweeps end without an empty intersection."""
+        for _ in range(int(sweeps)):
+            for i in range(nc):
+                for j in np.nonzero(A[i])[0]:
+                    lo, hi = row_interval(i, j, E)
+                    E[j, 0], E[j, 1] = max(E[j, 0], lo), min(E[j, 1], hi)
+                    if E[j, 0] > E[j, 1]:
+                        return False
+        return True
+
     E = np.tile([-1.0, 1.0], (p, 1))
-    for _ in range(int(sweeps)):
-        for i in range(nc):
-            for j in np.nonzero(A[i])[0]:
-                lo, hi = row_interval(i, j, E)
-                E[j, 0], E[j, 1] = max(E[j, 0], lo), min(E[j, 1], hi)
-                if E[j, 0] > E[j, 1]:
-                    return None
+    consistent = sweep_ends(E)
     R = np.tile([-np.inf, np.inf], (p, 1))
     unit = np.tile([-1.0, 1.0], (p, 1))
     for i in range(nc):
         for j in np.nonzero(A[i])[0]:
             lo, hi = row_interval(i, j, unit)
             R[j, 0], R[j, 1] = max(R[j, 0], lo), min(R[j, 1], hi)
-            if R[j, 0] > R[j, 1]:
-                return None
-    return E, R
+    return E, R, consistent and not np.any(R[:, 0] > R[:, 1])
 
 
 def rescale_constrained_zonotope(Z):
@@ -467,11 +477,14 @@ def eliminate_constraints(Z, max_constraints: int = 0):
     the multipliers of eq. (29). The result is the set with the bound
     :math:`|\\xi_j| \\le 1` dropped, a superset of ``Z`` (Prop. 5). Factors that appear in
     no constraint are never picked. "Exact" is up to rounding: :math:`r_j \\le 10^{-9}`
-    counts as zero. A constraint that nearly depends on the others is not solved for a factor,
-    because its rounding would move the set (``_rref``): when no exact step is left, it is
-    dropped (a superset). When the row reduction or the enclosures find the set empty but a
-    linear program on ``Z`` does not (rounding), only the first ``max_constraints``
-    constraints are kept (a superset)."""
+    counts as zero. When the rounding of the constraint would move points by more than the
+    slack of a membership test, one generator of that size, along :math:`g_j`, is added. A
+    constraint that nearly depends on the others is not solved for a factor,
+    because its rounding would dominate it (``_rref``): when no exact step is left, it is
+    dropped (a superset). When the row reduction or the enclosures find the set empty, a
+    linear program on ``Z`` decides. If it does not (rounding), the elimination goes on after
+    the enclosures; after the row reduction only the first ``max_constraints`` constraints
+    are kept (a superset)."""
     from .constrained_zonotope import ConstrainedZonotope
 
     def empty_or_dropped():
@@ -495,25 +508,21 @@ def eliminate_constraints(Z, max_constraints: int = 0):
             break
         err = np.abs(T) @ base
         As, bs = A[~weak], b[~weak]
-        fi = factor_intervals(As, bs)
-        if fi is None:
-            return empty_or_dropped()
-        _, R = fi
+        _, R, consistent = _intervals(As, bs, err=err[~weak])
+        if not consistent and Z.is_empty():
+            return ConstrainedZonotope.empty(n)
         largest = np.abs(As).max(axis=0, initial=0.0)
         rj = np.maximum(0.0, np.maximum(np.abs(R[:, 0]), np.abs(R[:, 1])) - 1.0)
         cand = np.nonzero(largest > ZERO_TOL * max(1.0, float(largest.max(initial=0.0))))[0]
-        # solving row i for factor j moves the points by at most g_j err_i / a_ij: keep it
-        # within the rounding that a membership test allows (1e-12 of the set's numbers)
+        # solving row i for factor j moves the points by at most g_j err_i / a_ij. Factors for
+        # which this is within the rounding that a membership test allows (1e-12 of the set's
+        # numbers) come first; for the others a generator of this size is added
         row = np.argmax(np.abs(As), axis=0) if As.shape[0] else np.zeros(As.shape[1], int)
         allowed = 1e-2 * EQUATION_TOL + ROUNDING * (np.abs(G).sum(axis=1) + np.abs(c))
-        cand = np.array(
-            [
-                j
-                for j in cand
-                if np.all(np.abs(G[:, j]) * err[row[j]] <= allowed * np.abs(As[row[j], j]))
-            ],
-            int,
-        )
+        moved = np.zeros_like(G)
+        moved[:, cand] = np.abs(G[:, cand]) * err[row[cand]] / largest[cand]
+        quiet = np.all(moved <= allowed[:, None], axis=0)
+        cand = np.concatenate([cand[quiet[cand]], cand[~quiet[cand]]])
         exact = cand[rj[cand] <= 1e-9]  # above the 1e-12 outward padding of R
         if exact.size:
             j = int(exact[0])
@@ -526,6 +535,7 @@ def eliminate_constraints(Z, max_constraints: int = 0):
             j = int(cand[int(np.argmin(H))])
         i = int(row[j])
         a_ij = A[i, j]
+        extra = None if quiet[j] else G[:, j] * err[i] / abs(a_ij)
         gj, Aj = G[:, j].copy(), A[:, j].copy()
         # eq. (27) with Lambda_G = G E_ji / a_ij, Lambda_A = A E_ji / a_ij (eq. (29), row i)
         G = G - np.outer(gj, A[i]) / a_ij
@@ -537,6 +547,9 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         keep_r = np.arange(A.shape[0]) != i
         G = G[:, keep_c]
         A, b, T = A_new[keep_r][:, keep_c], b_new[keep_r], T[keep_r]
+        if extra is not None:
+            G = np.hstack([G, extra[:, None]])
+            A = np.hstack([A, np.zeros((A.shape[0], 1))])
     out = _clean(c, G, A, b, np.abs(T) @ base)
     if out.is_empty() and not Z.is_empty():
         return ConstrainedZonotope(c, G)  # rounding: drop the constraints (a superset)
