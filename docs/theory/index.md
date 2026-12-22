@@ -77,6 +77,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0087](R-0087.md) | bisimulation and simulation relations of linear differential-algebraic (descriptor) systems (consistent subspaces in conditions (a)-(d), subspace recursion, no relation when a consistent subspace is empty); abstraction on $z = Hx$ with the graph restricted to the consistent subspace (corrects Sec. 5), eq. (55) typo [elementary] | Megawati and van der Schaft 2018 (IJC), eq. (2), Thm. 2, Alg. 1-2, Props. 3, 5, Thm. 5, Sec. 5 | {func}`ddma.methods.subspace_bisimulation.maximal_bisimulation`, {func}`ddma.methods.subspace_bisimulation.maximal_simulation`, {func}`ddma.methods.subspace_bisimulation.projected_abstraction` |
 | [R-0088](R-0088.md) | data-driven reachable sets of an unknown linear system with process noise in a zonotope: the matrix zonotope of models consistent with the data (Lemma 1), its constrained form (Alg. 2), side information (Alg. 3), reachable sets with the product enclosure of Prop. 2 (Thms. 1-3); compressed constraints, zero side-information entries, order reduction, closed-form one-step box [elementary] | Alanwar, Koch, Allgöwer and Johansson 2023 (TAC), Lemma 1, Thms. 1-3, Prop. 2, Algs. 1-3 | {func}`ddma.methods.matrix_zonotope_reachability.consistent_models`, {func}`ddma.methods.matrix_zonotope_reachability.consistent_models_constrained`, {func}`ddma.methods.matrix_zonotope_reachability.with_side_information`, {func}`ddma.methods.matrix_zonotope_reachability.reachable_sets`, {class}`ddma.methods.matrix_zonotope_reachability.MatrixZonotopeOracle` |
 | [R-0089](R-0089.md) | probability of staying safe or of reaching a target while avoiding a set within $N$ steps, on a finite model with a set of distributions per state and input: robust dynamic programming; lowest and highest mean for the three forms; reduction to today's winning sets without probabilities, loss when widening to intervals [elementary] | Nilim and El Ghaoui 2005, Thm. 1; Givan, Leach and Dean 2000; Gracia and Lahijanian 2025, Def. 6, Lemma 1, Thm. 5; Abate et al. 2008, Thm. 1 | {meth}`ddma.core.StochasticTransitions.safety_probability`, {meth}`ddma.core.StochasticTransitions.reach_avoid_probability`, {class}`ddma.core.SetValuedTransitions` |
+| [R-0090](R-0090.md) | smallest and largest probability of landing in a box when the shift and the size of log-concave noise range over a box (corners; closed form) [elementary; special cases published] | Dutreix and Coogan 2021 (TAC), Prop. 2, Thm. 1; Blaas et al. 2020, Prop. 2; Prékopa 1973 | {meth}`ddma.core.IndependentNoise.box_range`, {meth}`ddma.core.StochasticSystem.landing_range` |
 
 ## New results (statements kept private until published)
 
@@ -170,4 +171,5 @@ R-0086
 R-0087
 R-0088
 R-0089
+R-0090
 ```

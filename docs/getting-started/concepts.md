@@ -287,8 +287,13 @@ simulation function in this table.
 
 ### Stochastic systems
 
+Random systems and landing probabilities ({doc}`../guides/random-systems`) and finite random
+models ({doc}`../guides/stochastic`) are in ddma; the relations and guarantees below are planned.
+
 | symbol | meaning | source |
 |---|---|---|
+| $\varsigma$ (`noise`) | random noise with a known law (or known from samples), drawn independently at every step; the disturbance $w \in W$ beside it stays worst case | ddma's name ($w$ in most sources); {class}`~ddma.core.StochasticSystem` |
+| $x^+ = f_0(x, u, w) + s(x, u, w) \odot \varsigma$ | system without noise plus noise of size $s \ge 0$ (coordinate by coordinate) | ddma's form of Soudjani and Abate 2013, eq. (6.2); {class}`~ddma.core.AffineNoise` |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
@@ -490,6 +495,13 @@ $u \in U$, and a measurable output map $H : X \to Y$ into a metric space $(Y, \r
 writes $T$ for the kernel and $h$ for the output map. A system
 $x^+ = f(x, u, w)$ with $w$ drawn independently at each step from a fixed distribution has the
 kernel $\kappa(A \mid x, u) = \Pr[f(x, u, w) \in A]$ **[elementary]**.
+
+**Random system with a disturbance** (Badings and Abate 2025, Def. 5, `badings2025probabilistic`,
+there a robust Markov decision process). In $x^+ = f(x, u, w, \varsigma)$ the noise $\varsigma$ is
+drawn independently at every step from one law, and $w \in W$ is chosen by an adversary before
+the noise is drawn. For fixed $w$ the kernel is $\kappa(A \mid x, u, w) = \Pr[f(x, u, w,
+\varsigma) \in A]$, the **landing probability** of $A$. ddma writes $\varsigma$ for the noise
+because $w$ is the worst-case disturbance everywhere else.
 
 **Interval Markov decision process** (Lahijanian, Andersson and Belta 2015, Def. 5, there
 called a bounded-parameter MDP, `lahijanian2015formal`; introduced by Givan, Leach and Dean 2000,
