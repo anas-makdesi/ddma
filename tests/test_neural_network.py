@@ -1,4 +1,4 @@
-"""ReLU networks: evaluation, certified bounds on boxes, training."""
+"""Networks: evaluation, certified bounds on boxes, training."""
 
 import numpy as np
 import pytest
@@ -38,6 +38,57 @@ def test_bounds_contain_the_network(slope, width):
             assert np.all(y >= B.b_lo + np.einsum("kmd,kd->km", B.A_lo, t) - 1e-12)
             assert np.all(y <= B.b_hi + np.einsum("kmd,kd->km", B.A_hi, t) + 1e-12)
             assert np.all((y >= a - 1e-12) & (y <= b + 1e-12))
+
+
+@pytest.mark.parametrize("activation", ["tanh", "sigmoid"])
+@pytest.mark.parametrize("width", [4.0, 0.3, 1e-8, 0.0])
+def test_bounds_contain_smooth_networks(activation, width):
+    rng = np.random.default_rng(11)
+    f = {"tanh": np.tanh, "sigmoid": lambda y: 1 / (1 + np.exp(-y))}[activation]
+    for sizes in ([1, 5, 1], [2, 16, 16, 3], [3, 8, 8, 8, 2]):
+        W = [3 * rng.normal(size=(b, a)) / np.sqrt(a) for a, b in zip(sizes[:-1], sizes[1:])]
+        net = NeuralNetwork(W, [rng.normal(size=b) for b in sizes[1:]], activation=activation)
+        lo = rng.uniform(-1, 1, (40, sizes[0]))
+        hi = lo + width * rng.uniform(0, 1, lo.shape)
+        z = lo + 0.5 * (hi - lo)
+        y = z
+        for W_k, b_k in zip(net.weights[:-1], net.biases[:-1]):
+            y = f(y @ W_k.T + b_k)
+        assert np.allclose(net(z), y @ net.weights[-1].T + net.biases[-1], atol=1e-13)
+        B = net.linear_bounds(lo, hi)
+        a, b = net.box_bounds(lo, hi)
+        if width == 0.3:
+            ia = net(Interval(lo, hi))
+            assert (b - a).mean() < (ia.hi - ia.lo).mean()
+        for _ in range(200):
+            t = rng.uniform(-1, 1, lo.shape)
+            y = net(0.5 * (lo + hi) + 0.5 * (hi - lo) * t)
+            assert np.all(y >= B.b_lo + np.einsum("kmd,kd->km", B.A_lo, t) - 1e-12)
+            assert np.all(y <= B.b_hi + np.einsum("kmd,kd->km", B.A_hi, t) + 1e-12)
+    again = NeuralNetwork.from_dict(net.to_dict())
+    assert np.array_equal(net(z), again(z)) and activation in repr(net)
+
+
+@pytest.mark.parametrize("activation", ["tanh", "sigmoid"])
+def test_lines_of_one_neuron_touch_or_join_the_curve(activation):
+    """Every line bounds the curve and meets it somewhere, so none can be moved closer."""
+    net = NeuralNetwork([[[1.0]], [[1.0]]], [[0.0], [0.0]], activation=activation)
+    rng = np.random.default_rng(12)
+    lo = rng.uniform(-6, 6, 400)
+    up = lo + rng.exponential(2.0, 400)
+    s, t, low, below = net._lines(lo, up)
+    y = lo + (up - lo) * np.linspace(0, 1, 4001)[:, None]
+    f = net._activate(y)
+    above, under = s * y + t - f, f - (low * y + below)
+    assert above.min() > -1e-14 and under.min() > -1e-14
+    assert above.min(axis=0).max() < 1e-5 and under.min(axis=0).max() < 1e-5
+
+
+def test_activation_is_checked():
+    with pytest.raises(ValueError, match="activation"):
+        NeuralNetwork([[[1.0]]], [[0.0]], activation="gelu")
+    with pytest.raises(ValueError, match="slope"):
+        NeuralNetwork([[[1.0]]], [[0.0]], activation="tanh", slope=0.1)
 
 
 def test_bounds_are_exact_where_no_neuron_changes_sign():

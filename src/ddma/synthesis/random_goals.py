@@ -61,14 +61,18 @@ class AutomatonPolicy:
 
     def choose(self, x, memory: int, pick: str = "center", rng=None) -> tuple:
         """``(u, next memory)`` at the state ``x``; ``(None, memory)`` when nothing can be
-        guaranteed from here."""
+        guaranteed from here, or when the letter at ``x`` violates the goal (a set can cut
+        through the cell of ``x``)."""
         r = self.abstraction.relation
         q = _abstract_states(r.witness, x)
         p = -1 if q < 0 else int(self.result.policy[q, memory])
         if p < 0:
             return None, memory
-        u = np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng))
-        return u, self.result.next_memory(memory, self.propositions(x), p)
+        try:
+            after = self.result.next_memory(memory, self.propositions(x), p)
+        except RuntimeError:
+            return None, memory
+        return np.atleast_1d(_pick_point(r.interface.concrete_inputs(x, q, p), pick, rng)), after
 
     def closed_loop(self, x0, rng, steps: int, disturbance=None, pick: str = "center") -> tuple:
         """One simulated run ``(states, memories, inputs)`` of at most ``steps`` steps."""
@@ -122,8 +126,9 @@ def _state_labels(abstraction, sets: Mapping) -> CellLabels:
 
 
 def automaton_bounds(
-    abstraction: Abstraction, automaton: Automaton, sets: Mapping, *, specification: str = ""
-) -> AutomatonBounds:
+    abstraction: Abstraction, automaton: Automaton, sets: Mapping, *, specification: str = "",
+    solve=automaton_probability,
+) -> AutomatonBounds:  # fmt: skip
     """Bounds on the probability that the run of the concrete system of ``abstraction`` is
     accepted by the deterministic ``automaton``, without a time limit, and the controller that
     reaches the lower one.
@@ -135,7 +140,11 @@ def automaton_bounds(
     way it turns out.
 
     The relation must have one abstract state per concrete state and no error per step; a
-    ``stochastic_simulation`` with :math:`\\delta > 0` is refused."""
+    ``stochastic_simulation`` with :math:`\\delta > 0` is refused.
+
+    ``solve(model, automaton, labels)`` bounds the probability on the finite model; the other
+    choice is :func:`ddma.synthesis.finite_traces.prefix_probability`, for goals that are reached
+    after finitely many steps."""
     r = abstraction.relation
     if r is None or r.kind not in (KIND, APPROXIMATE):
         raise ValueError(f"automaton_bounds needs a {KIND} or a {APPROXIMATE} relation")
@@ -145,7 +154,7 @@ def automaton_bounds(
     if not has(abstraction.abstract, FiniteStochasticDynamics):
         raise ValueError("the abstract system is not finite")
     finite = abstraction.abstract.stochastic_transitions()
-    result = automaton_probability(finite, automaton, _state_labels(abstraction, sets))
+    result = solve(finite, automaton, _state_labels(abstraction, sets))
     conditions = "upper bound: for " + (
         "every controller"
         if _covers_inputs(abstraction)

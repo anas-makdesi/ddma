@@ -379,6 +379,13 @@ def coordinate_range(law, a, b, m_lo, m_hi, s_lo, s_hi):
     return np.clip(lo, 0.0, 1.0), np.clip(hi, 0.0, 1.0)
 
 
+def coordinate_least(law, a, b, m_lo, m_hi, s):
+    """The smallest value of :func:`coordinate_range` alone, for one scale ``s``: that of the
+    worse end of ``[m_lo, m_hi]``."""
+    ends = (_mass_at(law, a, b, m, s) for m in (m_lo, m_hi))
+    return np.clip(np.minimum(*(p - err for p, err in ends)), 0.0, 1.0)
+
+
 def _targets(lo, hi, n: int):
     lo, hi = (np.atleast_2d(np.asarray(v, dtype=float)) for v in (lo, hi))
     if lo.shape != hi.shape or lo.shape[1] != n:
@@ -464,10 +471,13 @@ class IndependentNoise:
         p_lo = p_hi = 1.0
         possible = True  # no factor is exactly zero (a product may still underflow to zero)
         for i, law in enumerate(self.components):
+            # the cells of a partition share their sides: compute each side once
+            side, at = np.unique(np.stack([lo[:, i], hi[:, i]]), axis=1, return_inverse=True)
             a, b = coordinate_range(
-                law, lo[None, :, i], hi[None, :, i],
+                law, side[None, 0], side[None, 1],
                 m1[:, None, i], m2[:, None, i], s1[:, None, i], s2[:, None, i],
             )  # fmt: skip
+            a, b = a[:, at.reshape(-1)], b[:, at.reshape(-1)]
             p_lo, p_hi, possible = p_lo * a, p_hi * b, possible & (b > 0)
         if n > 1:  # n - 1 products, each rounded; 0 and 1 stay exact
             eps = n * np.finfo(float).eps
