@@ -440,7 +440,44 @@ def _index_targets(data, q, p):
     return f, np.where(hi > data.domain[1], data.shape, g)
 
 
-def compress_indices(data, *, rng=None, network=None, **training) -> IndexStore:
+def _positions(data, q, p):
+    """Where the lower and upper corner of each box lies on every axis, in cells from the
+    first one: cell k covers ``[k, k + 1]``. Boxes given by indices: the middle of the cell."""
+    if isinstance(data, _IndexBoxes):
+        f, g = _index_targets(data, q, p)
+        return np.hstack([f + 0.5, g + 0.5])
+    _, lo, hi = data.boxes(q, p)
+    out = []
+    for x in (lo, hi):
+        for j, e in enumerate(data.grid.edges):
+            k = np.clip(np.searchsorted(e, x[:, j], side="right") - 1, 0, len(e) - 2)
+            out.append(k + (x[:, j] - e[k]) / (e[k + 1] - e[k]))
+    return np.stack(out, axis=1)
+
+
+def _nearest_head(net, shape, widen):
+    """Append a layer that turns positions into scores: class k at the middle ``c_k`` of its
+    cell scores ``2 c_k y - c_k^2 = y^2 - (y - c_k)^2``, largest for the nearest middle, so
+    the best class is the cell that holds the position [elementary]. Lower corners are moved
+    down and upper corners up by ``widen`` first."""
+    n, rows, off = len(shape), [], []
+    for j, K in enumerate(shape):
+        for col, c in ((j, np.arange(-1, K) + 0.5), (n + j, np.arange(K + 1) + 0.5)):
+            c = c - 0.5 * K  # smaller numbers
+            W = np.zeros((K + 1, 2 * n))
+            W[:, col] = 2 * c
+            rows.append(W)
+            off.append(-(c**2) - K * c)
+    H, h = np.concatenate(rows), np.concatenate(off)
+    W, b = list(net.weights), list(net.biases)
+    move = np.repeat([-widen, widen], n)
+    W[-1], b[-1] = H @ W[-1], H @ (b[-1] + move) + h  # both layers are affine: fold them into one
+    return NeuralNetwork(W, b, slope=net.slope)
+
+
+def compress_indices(
+    data, *, rng=None, network=None, head: str = "scores", widen: float = 0.01, **training
+) -> IndexStore:
     """Alg. 2 of the source: train a network that names the first and last successor cell on
     each axis (one score per index, mean squared error against 0/1 targets, as in the
     authors' code), compare it with all pairs and keep a table of the pairs whose cells it
@@ -448,7 +485,17 @@ def compress_indices(data, *, rng=None, network=None, **training) -> IndexStore:
 
     Two rules are added for pairs that leave the domain, which the source does not discuss:
     such a pair is right only if the network says so, and a pair whose best score does not
-    lead clearly goes to the table. Arguments as in :func:`compress_corners`."""
+    lead clearly goes to the table.
+
+    ``head``: ``"scores"`` (default) trains the scores as in the source. ``"nearest"``
+    (ddma's choice, not in the source) trains the positions of the box corners, as
+    :func:`compress_corners` does, and sets the last layer so that the best score belongs to
+    the cell at that position; the check over all pairs is the same. ``widen`` (cells) then
+    enlarges the box on every side before the cells are read: more extra transitions, fewer
+    pairs in the table, and cells that a box only touches are found. Other arguments as in
+    :func:`compress_corners`."""
+    if head not in ("scores", "nearest"):
+        raise ValueError("head must be 'scores' or 'nearest'")
     shape = data.shape
     offsets = np.concatenate([[0], np.cumsum(2 * shape + 2)])
     if network is None:
@@ -458,6 +505,8 @@ def compress_indices(data, *, rng=None, network=None, **training) -> IndexStore:
 
         def draw(rng, k):
             q, p = np.divmod(rng.integers(data.n_pairs, size=k), data.n_p)
+            if head == "nearest":
+                return data.features(q, p), _positions(data, q, p)
             f, g = _index_targets(data, q, p)
             Y = np.zeros((k, offsets[-1]))
             rows = np.arange(k)
@@ -469,6 +518,8 @@ def compress_indices(data, *, rng=None, network=None, **training) -> IndexStore:
         network = fit_network(
             None, lo, hi, rng=rng, draw=draw, **{"scale": "common", **_training(training)}
         )
+        if head == "nearest":
+            network = _nearest_head(network, shape, float(widen))
     net = _single(network)
     if net.n_out != offsets[-1]:
         raise ValueError(f"the network needs {offsets[-1]} outputs")
@@ -595,10 +646,10 @@ def candidate_reach_avoid(abst, backward, target, avoid=None, *, keep_candidates
     ``backward``: a store for its :class:`PredecessorBoxes`. Returns a
     :class:`ddma.Controller`.
 
-    ``keep_candidates=False`` is Alg. 3 as printed: a pair that fails is examined again only
-    if its cell is found again. It can miss winning cells: the network may add a
-    transition to a cell that is won later, and nothing brings the pair back then. True
-    (default) keeps failed pairs, which gives the cells of :func:`ddma.reach_avoid` on
+    ``keep_candidates=False`` is Alg. 3 as printed: a cell that fails is examined again only
+    if it is found again. It can miss winning cells: the network may add a transition to a
+    cell that is won later, and nothing brings the first cell back then. True (default) looks
+    up pairs instead of cells and keeps those that failed, which gives the cells of :func:`ddma.reach_avoid` on
     ``abst`` (R-0111 [elementary])."""
     from ..synthesis.controllers import Controller
 
@@ -631,6 +682,8 @@ def candidate_reach_avoid(abst, backward, target, avoid=None, *, keep_candidates
             for j in range(len(shape)):
                 np.cumsum(mark, axis=j, out=mark)
             pool[:, p] |= mark[tuple(slice(0, s) for s in shape)].reshape(-1) > 0
+        if not keep_candidates:
+            pool |= pool.any(axis=1)[:, None]  # eq. (18): cells, with all their inputs
         q, p = np.nonzero(pool & ~(won | avoid)[:, None])
         sat = _summed_area(shape, won)
         good = np.zeros(q.size, bool)
