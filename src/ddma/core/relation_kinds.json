@@ -256,9 +256,9 @@
           "location": "Def. 4, Thm. 1"
         }
       ],
-      "transfer_conditions": "for a first state drawn from the law of its cell and as many moves as the coverage covers (one for this source): probability at least 1 - zeta; more moves need an assumption on where the state lies in its cell, because Thm. 1 redraws the state before every move and does not speak of real runs (R-0094)",
+      "transfer_conditions": "for a first state drawn from the law of its cell and as many moves as the coverage covers (one for this source): probability at least 1 - zeta; more moves need an assumption on where the state lies in its cell, because Thm. 1 redraws the state before every move and does not speak of real runs (R-0097)",
       "results": [
-        "R-0094"
+        "R-0097"
       ],
       "stochastic": false,
       "partial": true

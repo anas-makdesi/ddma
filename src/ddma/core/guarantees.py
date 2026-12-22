@@ -299,7 +299,7 @@ class SatisfiedForMostStates:
     """The closed loop of a **deterministic** concrete system with a refined controller
     satisfies the specification within ``steps`` moves (up to the precision of the relation)
     with probability at least ``probability`` over the state, not from every state of the
-    controller's domain (R-0094, :mod:`ddma.core.coverage`). ``law`` is the law of a state
+    controller's domain (R-0097, :mod:`ddma.core.coverage`). ``law`` is the law of a state
     inside its cell. ``reading`` says which state is random:
 
     - ``"drawn_start"``: the first state only; the moves lie within what the relation covers;

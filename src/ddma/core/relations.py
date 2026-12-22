@@ -101,7 +101,7 @@ def register_transfer(name: str, meaning: str) -> str:
     return name
 
 
-#: transfers that speak of every state: a partial kind has none of them (R-0094)
+#: transfers that speak of every state: a partial kind has none of them (R-0097)
 _EVERY_STATE = frozenset({"control", "verification", "negative"})
 
 
@@ -447,6 +447,14 @@ class FunctionalWitness(Witness, Protocol):
         ...
 
 
+def _single_valued(witness) -> bool:
+    """True when the witness relates each concrete state to at most one abstract state. Having
+    ``abstract_state`` is not enough: :class:`BoxMembership` has it to name one of many."""
+    if isinstance(witness, ComposedWitness):
+        return _single_valued(witness.inner) and _single_valued(witness.outer)
+    return isinstance(witness, FunctionalWitness) and getattr(witness, "single_valued", True)
+
+
 def functional_image(witness, x_c):
     """The abstract state a functional witness relates to ``x_c``, or None when ``x_c`` is
     outside the witness's domain (no abstract state is related to it). Errors other than
@@ -640,6 +648,8 @@ class BoxMembership:
 
     n: int
     name: str = field(default="box_membership", init=False)
+    #: a state is related to many abstract states (every box that contains it)
+    single_valued = False
 
     def contains(self, x_c, x_a) -> bool:
         """True when ``x_c`` lies in the box ``x_a = concatenate([lo, hi])``."""
@@ -1078,7 +1088,12 @@ class Relation:
     def __post_init__(self):
         if self.left not in SIDES:
             raise ValueError(f"left must be one of {SIDES}")
-        relation_kind(self.kind)  # raises for an unregistered kind
+        k = relation_kind(self.kind)  # raises for an unregistered kind
+        if self.coverage is not None and not k.partial:
+            raise RelationError(
+                f"{self.kind} asks its move condition of every related pair; a relation that "
+                "holds for most states is of another kind (e.g. pac_alternating_simulation)"
+            )
 
     @property
     def kind_record(self) -> RelationKind:
@@ -1224,7 +1239,7 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
     if kind.partial and set().union(*kind.transfers.values()) & _EVERY_STATE:
         raise ValueError(
             "a partial kind says nothing about the states it leaves out, so it cannot transfer "
-            f"{sorted(_EVERY_STATE)} (R-0094)"
+            f"{sorted(_EVERY_STATE)} (R-0097)"
         )
     if kind.refine is not None and not callable(kind.refine):
         raise ValueError("refine must be callable(controller, abstraction)")
@@ -1269,11 +1284,6 @@ def _generic_check(concrete, abstract, relation: Relation) -> None:
         )
     if k.partial and not isinstance(relation.coverage, MostStates):
         raise RelationError(f"{k.key} holds for most states only: give a coverage (MostStates)")
-    if not k.partial and relation.coverage is not None:
-        raise RelationError(
-            f"{k.key} asks its move condition of every related pair; a relation that holds for "
-            "most states is of another kind (e.g. pac_alternating_simulation)"
-        )
     exact = Precision(relation.precision.epsilon).exact  # delta is about the moves
     if isinstance(relation.output_match, (Equal, OutputInclusion)) and not exact:
         raise RelationError(f"output match {relation.output_match.name!r} needs epsilon = 0")
@@ -1498,8 +1508,8 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
     side conditions that do not depend on the dynamics.
 
     - The abstraction is on the left, and the relation is one-sided.
-    - The concrete system is deterministic (the source's Sec. II): no recorded disturbance
-      or measurement noise.
+    - The concrete system is deterministic (the source's Sec. II): no recorded disturbance,
+      measurement noise or random noise, and no record of successor sets only.
     - Outputs are compared by a :class:`Distance` (condition (ii)) or are :class:`Equal`.
     - :math:`U_a \\subseteq U_c`: every abstract input is one concrete input, the same in
       every state. Condition (iii) of the source lets the concrete input depend on the related
@@ -1510,20 +1520,29 @@ def _check_pac_alternating(concrete, abstract, relation: Relation) -> None:
 
     Condition (iii), the probability on each cell and its confidence are what the relation's
     guarantee asserts."""
+    from .capability import has
+    from .dynamics import BoxDynamics, FiniteDynamics, PointDynamics, SetDynamics
+
     _generic_check(concrete, abstract, relation)
     if relation.left != "abstract" or relation.two_sided:
         raise RelationError(
             "a pac_alternating_simulation has the abstraction on the left and is one-sided"
         )
-    for what in ("disturbance", "measurement_noise"):
+    for what in ("disturbance", "measurement_noise", "noise"):
         if getattr(concrete, what, None) is not None:
             raise RelationError(
                 f"a pac_alternating_simulation is defined for a deterministic system; this one "
-                f"has a {what} (Devonport et al. 2021, Sec. II)"
+                f"has {what} (Devonport et al. 2021, Sec. II)"
             )
+    set_valued = [c for c in (SetDynamics, BoxDynamics, FiniteDynamics) if has(concrete, c)]
+    if set_valued and not has(concrete, PointDynamics):
+        raise RelationError(
+            "a pac_alternating_simulation is defined for a deterministic system; this record "
+            "gives sets of successors (Devonport et al. 2021, Sec. II)"
+        )
     if not isinstance(relation.output_match, (Equal, Distance)):
         raise RelationError("a pac_alternating_simulation compares outputs by Equal or a Distance")
-    if not isinstance(relation.witness, FunctionalWitness):
+    if not _single_valued(relation.witness):
         raise RelationError(
             "a pac_alternating_simulation relates each state to at most one abstract state: give "
             "a functional witness (e.g. CellMembership)"

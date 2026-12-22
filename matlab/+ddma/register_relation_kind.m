@@ -31,7 +31,7 @@ for j = 1:numel(f)
     end
 end
 if isfield(s, 'partial') && s.partial
-    for j = 1:numel(f)  % a partial kind says nothing about the states it leaves out (R-0094)
+    for j = 1:numel(f)  % a partial kind says nothing about the states it leaves out (R-0097)
         if any(ismember(cellstr(s.transfers.(f{j})), {'control', 'verification', 'negative'}))
             error('ddma:relation_kind', ['a partial kind cannot transfer ''control'', ' ...
                   '''verification'' or ''negative''']);
