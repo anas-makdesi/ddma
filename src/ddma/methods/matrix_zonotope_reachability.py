@@ -187,8 +187,9 @@ def _columns(matrices, rows: int) -> np.ndarray:
 
 
 def models_from_regressor(H, Xp, noise, **names) -> MatrixZonotope:
-    """The matrix zonotope :math:`(X_+ - \\mathcal{M}) H^\\dagger` of every coefficient matrix
-    :math:`\\Theta` with :math:`X_+ = \\Theta H + E` for some :math:`E \\in \\mathcal{M}`
+    """The matrix zonotope :math:`(X_+ - \\mathcal{M}) H^\\dagger`, which contains every
+    coefficient matrix :math:`\\Theta` with :math:`X_+ = \\Theta H + E` for some
+    :math:`E \\in \\mathcal{M}`
     ([alanwar2023datadriven], Lemma 1, eq. (23), whose proof uses only that :math:`H` has full
     row rank; checked here).
 
@@ -707,34 +708,51 @@ class MatrixZonotopeOracle:
 
 
 def _oracle_assumption(models, W, name: str, theorem: str, results=("R-0088",)) -> Assumption:
-    """What a one-step box computed with ``models`` rests on: eq. (22), the noise bounds of the
-    data and of the transitions, and whatever else the annotations of ``models`` list (side
-    information, the bound on the measurement term)."""
+    """What a one-step box computed with ``models`` rests on: the linear system, the noise
+    bounds of the data and of the transitions, and whatever else the annotations of ``models``
+    list (side information, the bound on the measurement term). Models that carry no
+    annotations were not built from data by ddma: that they contain the true one is then
+    itself assumed, as in :func:`reach_guarantee`."""
     notes = models.annotations
     noise = notes.get("data_noise")
-    extra = {k: copy.deepcopy(notes[k]) for k in ("side_information", "measurement") if k in notes}
-    regressor = "[Y_-; U_-]" if "measurement" in notes else "[X_-; U_-]"
-    also = {
-        "side_information": "the side information |Q [A_tr B_tr] - Y| <= R (eq. (32))",
-        "measurement": "the bound on the measurement term V_+ - A_tr V_- (Assumption 1)",
-    }
+    measured = notes.get("measurement")
+    side = notes.get("side_information")
+    equation = "eq. (22)" if measured is None else "eq. (37)"
+    statement = (
+        "x+ = A_tr x + B_tr u + w with unknown A_tr, B_tr and w in Z_w, for the "
+        "data (there with the bound 'data_noise' when given) and for every transition the "
+        f"abstraction covers ({equation}); "
+    )
+    if noise is None:
+        statement += "the given set of models contains [A_tr B_tr] (not built from data by ddma)"
+    elif measured is None:
+        statement += (
+            f"the models {name} were built from such data with [X_-; U_-] of full row rank "
+            "(Lemma 1)"
+        )
+    else:
+        statement += (
+            "the data are y = x + v, and the measurement term V_+ - A_tr V_- (columns "
+            "v(k+1) - A_tr v(k)) lies in the set 'measurement' (Assumption 1); the models were "
+            "built from them with [Y_-; U_-] of full row rank"
+        )
+        theorem = f"Prop. {measured['proposition']}"
+        results = tuple(dict.fromkeys((*results, "R-0093")))
+    if side:
+        statement += "; |Q [A_tr B_tr] - Y| <= R for the side information (eq. (32))"
     return Assumption(
         name="linear_system_noise_bound",
-        statement="x+ = A_tr x + B_tr u + w with unknown A_tr, B_tr and w in Z_w, for the "
-        "data (there with the bound 'data_noise' when given) and for every transition the "
-        "abstraction covers (eq. (22)); the models "
-        f"{name} were built from such data with {regressor} of full row rank (Lemma 1)"
-        + "".join(f"; {also[k]} holds" for k in extra),
+        statement=statement,
         parameters={
             "w_center": W.center.tolist(),
             "w_generators": W.generators.tolist(),
             **({} if noise in (None, _describe(W)) else {"data_noise": noise}),
-            **extra,
+            **({} if not side else {"side_information": copy.deepcopy(side)}),
+            **({} if measured is None else {"measurement": copy.deepcopy(measured)}),
         },
         certified=False,
-        source=Citation(SOURCE, f"eq. (22), {theorem}"),
-        results=results
-        + (("R-0093",) if "measurement" in extra and "R-0093" not in results else ()),
+        source=Citation(SOURCE, f"{equation}, {theorem}"),
+        results=results,
     )
 
 
@@ -751,17 +769,19 @@ class ConstrainedMatrixZonotopeOracle:
               m_{lj} = \\max_{X \\in \\mathcal{N}} |X_{lj}|,
 
     and the lower corner likewise [elementary: :math:`X (x, u) = X (c, u) + X_x (x - c)`,
-    each term at its largest]. It is not larger than the interval hull of the Prop. 2
-    enclosure, which has :math:`|C_{lj}| + \\sum_i \\bar a_i |G_{i,lj}| \\ge m_{lj}` in the
-    second term (:math:`\\bar a_i = \\max |\\beta_i|`), and it needs no factor bounds, which take
+    each term at its largest]. With these exact values it is not larger than the interval hull of
+    the Prop. 2 enclosure, which has :math:`|C_{lj}| + \\sum_i \\bar a_i |G_{i,lj}| \\ge
+    m_{lj}` in the second term (:math:`\\bar a_i = \\max |\\beta_i|`), and it needs no factor bounds, which take
     two linear programs per model generator.
 
     Solving a linear program for :math:`h_l` at every cell and input would be slow, so it is
     solved at ``nodes`` points per axis of the box ``[z_lo, z_hi]`` and interpolated
     multilinearly: :math:`h_l` is a maximum of linear functions, hence convex, and the
     interpolated value is an upper bound [elementary: Jensen's inequality for the weights of
-    the interpolation]. More ``nodes``: tighter boxes, more linear programs (:math:`2 n_x`
-    times ``nodes`` to the power :math:`n_x + n_u`).
+    the interpolation]. So the box returned can be larger than the Prop. 2 hull where
+    :math:`(c, u)` is not a node. More ``nodes`` cost more linear programs (:math:`2 n_x` times
+    ``nodes`` to the power :math:`n_x + n_u`, plus :math:`2 n_x^2` for :math:`m`); a grid that
+    contains the old nodes (3, 5, 9, ...) never gives larger boxes.
 
     Each linear program is replaced by the bound of its dual solution (:meth:`_upper`), so the
     solver's tolerance cannot make a box too small."""

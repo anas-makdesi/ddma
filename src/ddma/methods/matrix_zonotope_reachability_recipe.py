@@ -371,10 +371,16 @@ def _lti_constrained_safety(view, ctx):
     from .matrix_zonotope_reachability import ConstrainedMatrixZonotopeOracle
 
     N, W, T = _models(view, ctx, constrained=True)
-    X, U = view.sets["X"], view.sets["U"]
+    X = view.sets["X"]
+    k_u = int(ctx.budget.options.get("input_cells", ctx.budget.cells))
+    points = np.atleast_2d(input_points(view.sets["U"], k_u))  # also for a finite input set
     nodes = int(ctx.budget.options.get("mz_nodes", MZ_NODES))
     oracle = ConstrainedMatrixZonotopeOracle(
-        N, W, np.concatenate([X.lo, U.lo]), np.concatenate([X.hi, U.hi]), nodes=nodes
+        N,
+        W,
+        np.concatenate([X.lo, points.min(axis=0)]),
+        np.concatenate([X.hi, points.max(axis=0)]),
+        nodes=nodes,
     )
     return _safety_outcome(
         view, ctx, oracle, T, "ddma.matrix_zonotope.lti.constrained.safety",

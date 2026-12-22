@@ -154,6 +154,7 @@ def test_reachable_sets_contain_the_exact_ones(which):
         oracle = ConstrainedMatrixZonotopeOracle(S, W, [-1] * 3, [1] * 3, nodes=2)
         given = oracle.assumption()
         assert "measurement" in given.parameters and "R-0093" in given.results
+        assert "y = x + v" in given.statement and "eq. (37), Prop. 4" in str(given.source)
 
 
 def test_practical_model_is_algorithm_4():

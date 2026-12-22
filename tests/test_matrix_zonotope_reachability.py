@@ -519,3 +519,44 @@ def test_constrained_oracle_checks_its_arguments():
     given = _box_oracle(side).assumption()
     assert "side_information" in given.parameters and given.results == ("R-0088", "R-0093")
     assert "side_information" not in _box_oracle(N).assumption().parameters
+
+
+def test_oracle_assumption_of_models_given_by_hand():
+    """Models not built from data by ddma: that they contain the true one is an assumption."""
+    M = MatrixZonotope(np.hstack([A2, B2]), 0.01 * np.ones((1, 2, 3)))
+    for oracle in (MatrixZonotopeOracle(M, W2), _box_oracle(M)):
+        assert "given set of models" in oracle.assumption().statement
+    rng = np.random.default_rng(25)
+    X, U, Xn = _data(rng, 20)
+    given = MatrixZonotopeOracle(consistent_models(X, W2, U, Xn), W2).assumption()
+    assert "built from such data" in given.statement
+
+
+def test_constrained_safety_with_a_finite_input_set():
+    """Finite input sets have no bounds of their own: the box of the linear programs comes
+    from the points."""
+    from types import SimpleNamespace
+
+    from ddma.core import FiniteSet
+    from ddma.methods import matrix_zonotope_reachability_recipe as recipe
+
+    rng = np.random.default_rng(26)
+    data = _data(rng, 60)
+    N = consistent_models_constrained(data[0], W2, data[1], data[2])
+    X = Box([-1, -1], [1, 1])
+    view = SimpleNamespace(
+        sets={"X": X, "U": FiniteSet([[-1.0], [0.0], [1.0]])},
+        spec=SimpleNamespace(sets={"safe": X}),
+        n_x=2,
+    )
+    ctx = SimpleNamespace(budget=SimpleNamespace(cells=6, options={}))
+    seen = {}
+
+    def outcome(view, ctx, oracle, T, name, note):
+        seen["box"] = (oracle.z_lo.tolist(), oracle.z_hi.tolist())
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(recipe, "_models", lambda *a, **k: (N, W2, 60))
+        mp.setattr(recipe, "_safety_outcome", outcome)
+        recipe._lti_constrained_safety(view, ctx)
+    assert seen["box"] == ([-1, -1, -1], [1, 1, 1])

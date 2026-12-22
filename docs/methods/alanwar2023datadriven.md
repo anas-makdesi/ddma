@@ -73,13 +73,14 @@ The data are $y(k) = x(k) + v(k)$ with $v(k) \in \mathcal{Z}_v$, so $Y_+ = [A_{t
 - **Props. 3 and 4 (with a guarantee).** Given a set $\mathcal{M}_o$ that contains $O$
   (Assumption 1), the model sets of Algs. 1 and 2 with the noise $\mathcal{M}_w +
   \mathcal{M}_o$ contain the true model, and the reachable sets of the state follow as before.
-  $\mathcal{M}_o$ needs some knowledge of $A_{tr}$. The paper's example uses $A_{tr}$ itself;
+  The paper gives no way to find $\mathcal{M}_o$ without knowing $A_{tr}$, and its example uses
+  $A_{tr}$ itself;
   {func}`~ddma.methods.matrix_zonotope_measurement_noise.measurement_error_zonotope` also takes an
   interval or a matrix zonotope that contains it (elementary, R-0093 item 3).
 - **Alg. 4 (without a guarantee).** A least-squares model $\tilde M$ plus a set
   $\mathcal{Z}_{AV}$ read from its residuals. It needs no knowledge of $A_{tr}$ and gives much
-  smaller sets, but they contain the exact ones only if the data show the largest mismatch
-  (Remark 6), which cannot be checked. The guarantee object carries this as an assumption that is
+  smaller sets. They are guaranteed to contain the exact ones if the data show the largest
+  mismatch (Remark 6; R-0093 item 4), which neither the paper nor ddma checks. The guarantee object carries this as an assumption that is
   not certified.
 
 ## Guarantee
@@ -88,7 +89,8 @@ The data are $y(k) = x(k) + v(k)$ with $v(k) \in \mathcal{Z}_v$, so $Y_+ = [A_{t
 {class}`~ddma.methods.matrix_zonotope_reachability.DataDrivenReach` whose guarantee is a
 `ReachSetInclusion`: every $\mathcal{R}_k$ contains the exact reachable set, under the
 assumptions that the system is linear (not checked by ddma), that the noise of the data and
-of the run lies in $\mathcal{Z}_w$, and, for Alg. 3, that the side information is true.
+of the run lies in $\mathcal{Z}_w$, for Alg. 3 that the side information is true, and for Props. 3
+and 4 that $O \in \mathcal{M}_o$ (Assumption 1).
 
 ## Comparison harness
 
@@ -188,13 +190,16 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 - **The same slip in the measurement-noise code** (finding F-238; not in the paper).
   `examples-cmz/b_linearDT_measnoise.m` builds the constraints of eq. (41) with the negated
   generators but keeps the right-hand side $+Y_+ K$, so the constraints fix $-\beta$ instead of
-  $\beta$. On the authors' saved data the resulting set misses the true $[A_{tr}\ B_{tr}]$, so the
+  $\beta$. On the authors' saved data the resulting set misses the true $[A_{tr}\ B_{tr}]$ (it would need
+  factors up to 1.24, where 1 is allowed; the correct set needs 0.88), so the
   sets $\bar{\mathcal{R}}^m_k$ of Fig. 3(a) do not carry the guarantee of Prop. 4. The error is
   small: the correct interval hulls differ from theirs by at most 0.03 over the six steps, and
   theirs still contain the exact sets in the directions tested.
 - **Alg. 4, line 7** adds $\mathcal{Z}_v$ to the set in every step; the authors' code leaves it
   out in the first one. ddma follows the paper.
-- The paper's text says 3 trajectories of 10 steps; the data behind the figure are 10
+- **Fig. 3(a)**: the text says "the same problem setup" as Fig. 2(a) (3 trajectories of 10 steps);
+  the data behind the figure are 10 trajectories of 2 steps.
+- **Fig. 2(a)**: the paper's text says 3 trajectories of 10 steps; the data behind the figure are 10
   trajectories of 3 steps (the text has the two numbers swapped). The published version of
   the code uses 0.005 in the side information and 3 steps; the figure uses the printed 0.001
   and 6 steps.

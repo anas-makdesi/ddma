@@ -16,14 +16,14 @@ The states of the unknown linear system are measured with an error,
   are the model sets of Algs. 1 and 2 with the noise :math:`\\mathcal{M}_w + \\mathcal{M}_o`;
   :func:`~ddma.methods.matrix_zonotope_reachability.reachable_sets` propagates them, and
   :func:`~ddma.methods.matrix_zonotope_reachability.with_side_information` may cut them
-  further. The bound needs some knowledge of :math:`A_{tr}`:
-  :func:`measurement_error_zonotope` builds it from the matrix itself (as the source's
-  example does) or from any interval or matrix zonotope that contains it.
+  further. The source gives no way to find the bound without knowing
+  :math:`A_{tr}`; :func:`measurement_error_zonotope` builds it from the matrix itself (as the
+  source's example does) or from any interval or matrix zonotope that contains it.
 - **Without it (Alg. 4), no guarantee.** :func:`practical_model` fits a least-squares model
   :math:`\\tilde M` and reads the spread of its residuals as the set
   :math:`\\mathcal{Z}_{AV}`; :func:`practical_reachable_sets` propagates both. The source calls
   it a practical approach and states the condition under which it is an over-approximation
-  (Remark 6); that condition cannot be checked from the data, so the result carries it as an
+  (Remark 6); neither the source nor ddma checks it, so the result carries it as an
   assumption that is not certified.
 
 Theory register: R-0093 (Props. 3-4 published; the bound on O from a set of matrices is
@@ -108,7 +108,8 @@ def measurement_error_zonotope(V, A) -> Zonotope:
       enclosed by Prop. 2 [elementary: a superset of the set for the true matrix].
 
     The columns are bounded one by one, so the fact that :math:`v(k+1)` is both in
-    :math:`V_+` and in the next column of :math:`V_-` is not used."""
+    :math:`V_+` and in the next column of :math:`V_-`, or that all columns share one
+    :math:`A_{tr}`, is not used."""
     if isinstance(A, ConstrainedMatrixZonotope):
         S = A
     elif isinstance(A, tuple):
@@ -269,9 +270,9 @@ def practical_reachable_sets(
     **No guarantee from the data alone** (Remark 6): the returned
     :class:`~ddma.core.ReachSetInclusion` rests on the assumption that
     :math:`\\mathcal{Z}_{AV}` covers the mismatch at the states and inputs of the analysis,
-    which is marked as not certified. It is what the induction step uses: with it,
+    which is marked as not certified. It suffices for the induction step: with it,
     :math:`x^+ = \\tilde M (x + v, u) + [\\Delta \\tilde M (x + v, u) - A_{tr} v] + w` lies in
-    the next set. Remark 6 gives a condition on the data for it."""
+    the next set (R-0093, item 4). Remark 6 states a condition on the data instead."""
     import time
 
     if int(steps) < 0:
@@ -305,8 +306,8 @@ def practical_reachable_sets(
                 name="mismatch_covered",
                 statement="for every x in R_k and u in U_k some v in Z_v has (M_tr - M)(x + v, "
                 "u) - A_tr v in Z_AV, where M_tr = [A_tr B_tr] and M is the fitted model: the "
-                "residuals of the data show the largest mismatch (Remark 6); not checkable "
-                "from the data",
+                "residuals of the data show the largest mismatch (Remark 6); not "
+                "checked",
                 origin="estimated",
                 certified=False,
                 parameters=_describe(model.mismatch),
