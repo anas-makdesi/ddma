@@ -133,9 +133,13 @@ def _iid_record(system, states, inputs):
     i.i.d. points, :math:`x` and :math:`u` drawn independently from their sets."""
     from .sampling import ProductLaw, Sampling, SetLaw
 
+    laws = {"z": ProductLaw((SetLaw(states), SetLaw(inputs)))}
+    noise = getattr(system, "noise", None)
+    if noise is not None:  # a random system
+        laws["noise"] = noise.distribution
     return Sampling(
         "iid",
-        laws={"z": ProductLaw((SetLaw(states), SetLaw(inputs)))},
+        laws=laws,
         disturbance=_data_disturbance(system),
         period=getattr(system.time, "period", None),
         source=f"{system.name or type(system).__name__}.sample_transitions",

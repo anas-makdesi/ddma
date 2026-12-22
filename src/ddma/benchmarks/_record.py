@@ -233,24 +233,30 @@ class Noise:
     with a ``sample(rng, n)`` method. When it is ``None``, :math:`w` is only known to lie in
     ``process`` (worst case); ``data_law`` then records how the source drew :math:`w` to
     generate data (``"uniform"``, or ``None`` when the source does not say).
+
+    ``random`` is the law of the random noise :math:`\\varsigma` of a
+    :class:`~ddma.core.StochasticSystem` (``system.noise``), which acts beside :math:`w`.
     """
 
     process: Box | None = None
     measurement: Box | None = None
     distribution: Any = None
     data_law: str | None = None
+    random: Any = None
 
     @property
     def kind(self) -> str:
-        """``"none"``, ``"bounded"`` (worst case over a set) or ``"stochastic"``."""
-        if self.distribution is not None:
+        """``"none"``, ``"bounded"`` (worst case over a set) or ``"stochastic"``
+        (:math:`w` has a law, or there is random noise beside it)."""
+        if self.distribution is not None or self.random is not None:
             return "stochastic"
         if self.process is None and self.measurement is None:
             return "none"
         return "bounded"
 
     def sample(self, rng: np.random.Generator, n: int) -> np.ndarray:
-        """``n`` disturbance values: from ``distribution`` if given, else uniform on ``process``.
+        """``n`` values of the disturbance :math:`w`: from ``distribution`` if given, else
+        uniform on ``process``.
 
         Returns shape ``(n, 0)`` when there is no process noise.
         """
@@ -417,11 +423,13 @@ class Benchmark:
         s = self.system
         d = s.disturbance
         m = getattr(s, "measurement_noise", None)
+        r = getattr(s, "noise", None)
         return Noise(
             process=None if d is None else d.support,
             measurement=None if m is None else m.support,
             distribution=None if d is None else d.distribution,
             data_law=self.setup.get("data_law"),
+            random=None if r is None else r.distribution,
         )
 
     def sample_transitions(self, rng: np.random.Generator, n: int):
