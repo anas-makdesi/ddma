@@ -985,6 +985,20 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. autoclass:: ddma.core.ReachResult
 .. autofunction:: ddma.core.as_finite
 
+Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
+
+.. automodule:: ddma.core.finite_stochastic
+   :no-members:
+.. autoclass:: ddma.core.StochasticTransitions
+   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability
+.. autoclass:: ddma.core.MarkovTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.IntervalTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.SetValuedTransitions
+   :members: from_clusters, from_transitions, table, support, mean, to_intervals
+.. autoclass:: ddma.core.ProbabilityResult
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
