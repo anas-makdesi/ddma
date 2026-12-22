@@ -3,8 +3,8 @@
 A finite abstraction without probabilities says where the system *can* go. With random noise
 one can say more: *how likely* each landing is. ddma's core stores this as a **set of
 probability distributions for each state and input**, and computes the probability of staying
-safe, or of reaching a target, within $N$ steps (new in wave 6; theory page
-[R-0089](../theory/R-0089.md)).
+safe, or of reaching a target, within $N$ steps, or the expected cost of a run (new in wave 6;
+theory pages [R-0089](../theory/R-0089.md) and [R-0094](../theory/R-0094.md)).
 
 In every step the controller picks an input, an adversary picks a distribution from the set
 $\Gamma(q, p)$, and the next state is drawn from it. The adversary stands for what the model
@@ -67,11 +67,43 @@ What the numbers do and do not say:
   data. ddma keeps the two apart (Concepts page, Stochastic systems).
 - They are computed in double precision, without outward rounding.
 
+## Expected cost
+
+Instead of a probability, the controller can minimise what a run costs *on average*. Take the
+costs of {class}`~ddma.core.FiniteCosts`: a running cost per step and a terminal cost where the
+run stops. {func}`~ddma.core.expected_cost` finds the best controller for $N$ steps (theory page
+[R-0094](../theory/R-0094.md)). It is the average of the **total** cost of a run, not a long-run
+average per step.
+
+Say one step costs 1 and reaches the target with probability 1/2, and missing the target
+after 3 steps costs 100:
+
+```python
+from ddma.core import FiniteCosts, MarkovTransitions, expected_cost
+
+coin = MarkovTransitions.from_dense([[[0.5, 0.5]], [[0, 1]]])  # state 1 is the target
+r = expected_cost(coin, FiniteCosts([100, 0], [[1], [1]]), horizon=3)
+r.upper  # [14.25, 0]: 1 + 1/2 + 1/4 steps on average, plus 100 with probability 1/8
+r.policy  # an input per step and state, -1 to stop
+```
+
+- **`upper` is the guarantee here** (a small cost is good): the controller found costs at most
+  this on average, whatever the adversary does. No controller can cost less than `lower`.
+- **An infinite price needs certainty.** The worst-case costs use `inf` outside the target
+  ({doc}`../methods/reissig2019optimal`). Here that makes the average `inf` as soon as the target
+  can be missed with any positive probability. Use a finite price, such as the 100 above.
+- **Stopping.** By default the controller may stop early and pay the terminal cost, as in the
+  worst-case solvers. `may_stop=False` makes every run last exactly $N$ steps.
+- **Without probabilities** (`SetValuedTransitions.from_transitions`) `upper` is the worst-case
+  cost of {func}`~ddma.core.value_iteration` for the same horizon.
+- With costs of 0 and 1 the reach-avoid probability comes back as 1 minus the cost (R-0094,
+  item 5).
+
 ## A form of your own
 
 All solvers ask a model one question: the lowest and the highest mean of a value over
 $\Gamma(q, p)$. A subclass of {class}`~ddma.core.StochasticTransitions` that answers it
-(`mean`), with `n_states`, `n_inputs`, `enabled_mask` and `support`, gets both solvers and a
+(`mean`), with `n_states`, `n_inputs`, `enabled_mask` and `support`, gets all solvers and a
 widening to intervals. `tests/test_finite_stochastic.py` does this for all distributions within
 a given total variation of a nominal one. The sets of different pairs must be independent; sets
 linked across states do not fit.
@@ -92,6 +124,9 @@ extra last state (`out.sink`). For safety put it in the set to avoid: `out.mask(
 
 ## Checks
 
+- Expected cost: Example 1.3.2 of `bertsekas2017dynamic` (inventory control), all nine printed
+  costs and orders (`reproductions/book2017_bertsekas_inventory.py`); the best over all
+  controllers, each evaluated run by run; and all vertices of random interval sets.
 - Both means agree with linear programs built from the definition of each set.
 - The three-state example of `mathiesen2024intervalmdp` (Sec. 3.1) gives the values printed in
   the tool's documentation for 10 steps, 0.95977160640 and 0.9710050144.
