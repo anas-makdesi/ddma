@@ -57,14 +57,14 @@ upper one. The confidence is about the samples and is never multiplied with a pr
    an example with two steps and 95 % stated confidence where this happens in practically every draw.
    The example is artificial and its probabilities are tiny. In the docking and drone examples
    below every simulated success rate lies above the guaranteed number. ddma keeps the upper bound for these cells.
-   A later tool paper of the same group (Badings et al. 2026, arXiv:2611.25654, Remark 3) also notes
+   A later tool paper of the same group (Badings et al. 2026, `badings2026darsy`, Remark 3) also notes
    that this bound is not zero.
 2. **What this costs, and how to win it back.** The kept bounds add up over thousands of cells. With
    `pilot`, a first batch of samples picks the cells that get an interval each, and all others share
    one bound. With the paper's $\beta$, this gives equal or higher guarantees than the paper's own
    model in most of the cases below.
 3. **The interval is wider than needed.** It is the Clopper-Pearson interval at $\beta / N$ in place
-   of $\beta$ (shown before by Meggendorfer et al. 2024, arXiv:2404.05424). ddma uses the latter.
+   of $\beta$ (shown before by Meggendorfer et al. 2024, `meggendorfer2024odds`). ddma uses the latter.
 4. **The confidence of the whole model is not stated in most experiments.** With $\beta = 0.01$ per
    interval the smallest example has 1823 intervals, so Thm. 2 gives $\alpha = 18$, which says
    nothing. The columns "whole" below use $\alpha = 0.05$ for the whole model.

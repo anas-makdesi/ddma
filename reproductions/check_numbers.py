@@ -52,8 +52,10 @@ CHECKS = {
     "ifac2026_acc_invariant": (["reproductions/ifac2026_acc_invariant.py"], "quick"),
     "ifac_embeddings_chain": (["reproductions/ifac_embeddings_chain.py"], "quick"),
     "lcss2023_ajeleye": (["reproductions/lcss2023_ajeleye.py"], "quick"),
+    "lcss2023_lavaei": (["reproductions/lcss2023_lavaei.py"], "quick"),
     "nahs2024_kazemi": (["reproductions/nahs2024_kazemi.py"], "quick"),
     "tac2017_reissig": (["reproductions/tac2017_reissig.py"], "quick"),
+    "siads2013_soudjani": (["reproductions/siads2013_soudjani.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (
         ["reproductions/book2017_bertsekas_inventory.py"],
@@ -66,6 +68,7 @@ CHECKS = {
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "tac2023_alanwar": (["reproductions/tac2023_alanwar.py"], "quick"),
     "tac2023_alanwar_full": (["reproductions/tac2023_alanwar.py", "--full"], "full"),
+    "arxiv2025_mathiesen": (["reproductions/arxiv2025_mathiesen.py"], "quick"),
     "tac2023_alanwar_measurement_noise": (
         ["reproductions/tac2023_alanwar_measurement_noise.py"],
         "quick",
@@ -121,6 +124,7 @@ CHECKS = {
     "deds2017_tran_quick": (["reproductions/deds2017_tran.py", "--quick"], "quick"),
     "hscc2019_tira": (["reproductions/hscc2019_tira.py"], "quick"),
     "book2021_meyer_vessel": (["reproductions/book2021_meyer_vessel.py"], "quick"),
+    "cdc2021_devonport": (["reproductions/cdc2021_devonport.py"], "quick"),
     "nfm2024_sibai": (["reproductions/nfm2024_sibai.py"], "full"),
     "nfm2024_sibai_table1": (["reproductions/nfm2024_sibai_table1.py", "--full"], "full"),
     "cdc2025_janssens": (["reproductions/cdc2025_janssens.py"], "full"),

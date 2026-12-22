@@ -152,7 +152,8 @@ method. A result with no finite bound (a rank, a cost such as
 [families guide](families.md)). Both tasks report, over their test points (the evaluation
 region for `invariant_set`, the free states for `reach_avoid`), the fractions the result
 answers **yes** (in its set: a controller is certified under the result's guarantee, which may
-be new or probabilistic), **no** (proven that no controller exists, under the conditions of
+be new or probabilistic; a set found on a relation that holds for most states only, R-0097,
+certifies no given state and answers yes nowhere), **no** (proven that no controller exists, under the conditions of
 its no guarantee) and **undecided** ({func}`ddma.comparison.answer_metrics`); they sum to 1
 less the conflicts below. Only a
 result with `answer_at(x)` (capability {class}`ddma.catalogue.Answering`; 1, 0 or -1 per state)
@@ -197,6 +198,10 @@ the grid before FP-5):
 - `ddma.symbolic.scenario_growth.reach`: Kazemi et al. 2024 (corrected variant, constant
   bound), $N$ i.i.d. samples of $(x, w)$ per pair with the disturbance set by the method
   (`simulate(x, u, w)`), confidence $1 - \beta$ over the whole abstraction;
+- `ddma.pac_abstraction.reach`: Devonport et al. 2021, the cells hit by i.i.d. samples of each
+  (cell, input) pair, entries without disturbance; right for most states of a cell only, so
+  it answers yes at no state and is grouped apart from the methods with a guarantee for
+  every state;
 - `ddma.symbolic.bounded_derivatives.reach`: the bounded-derivative model (TAC 2024,
   Sec. III-C; thesis Ch. 3, approach 4) with the entry's Jacobian bounds, learned from the
   **same data** as the Ajeleye run (same points, same simulator draws), on the joint grid of
