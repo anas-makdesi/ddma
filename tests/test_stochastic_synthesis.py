@@ -95,6 +95,19 @@ def test_reaching_the_certain_states_is_not_the_best(clusters):
     np.testing.assert_allclose([recipe.lower[1], recipe.limit[1]], 1 / 3, atol=1e-11)
 
 
+def test_an_input_that_only_wins_while_the_adversary_waits_is_not_taken():
+    """Input 0 lets the adversary stay (good) or go to the bad end; input 1 is won with 1/2. The
+    only answer to input 0 with mean 1/2 is to stay, which wins, but its guaranteed mean is 0:
+    the step inside a class of equal values may use only inputs that guarantee the value."""
+    ends = [[[(1.0, [z])], []] for z in (1, 2)]
+    model = SetValuedTransitions.from_clusters([[[(1.0, [0, 2])], [(0.5, [1]), (0.5, [2])]], *ends])
+    r = automaton_probability(model, AGAIN, {"p0": [1, 1, 0]})
+    np.testing.assert_allclose([r.lower[0], r.limit[0]], 0.5, atol=1e-11)
+    assert r.policy[0, 0] == 1
+    r = automaton_probability(model, AGAIN, {"p0": [1, 1, 0]}, policy=[[0], [0], [0]])
+    assert r.lower[0] == r.limit[0] == 0
+
+
 def test_goals_that_need_memory():
     """Both ends of a line again and again: one input goes left, one right."""
     left = MarkovTransitions.from_dense([[[1, 0], [0, 1]], [[1, 0], [0, 1]]])
