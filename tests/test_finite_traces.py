@@ -154,6 +154,19 @@ def test_waiting_for_ever():
     assert own.upper[0] == pytest.approx(0.5, abs=1e-8)
 
 
+def test_the_controller_moves_where_nothing_is_guaranteed():
+    # from 0: input 0 waits, input 1 leads to the goal 1 or the trap 2 with unknown probability
+    lo, hi = np.zeros((2, 3, 2, 3))
+    lo[0, 0, 0] = hi[0, 0, 0] = 1
+    hi[0, 1, 1:] = 1
+    for q in (1, 2):
+        lo[q, :, q] = hi[q, :, q] = 1
+    model = IntervalTransitions.from_dense(lo, hi)
+    out = prefix_probability(model, prefix_automaton("F d"), {"d": np.array([0, 1, 0], bool)})
+    assert out.lower[0] == 0 and out.upper[0] == 1
+    assert out.policy[0, 0] == 1 and out.policy[2, 0] == -1
+
+
 def test_wrong_inputs():
     P = np.eye(2)[:, None]
     model = IntervalTransitions.from_dense(P, P)

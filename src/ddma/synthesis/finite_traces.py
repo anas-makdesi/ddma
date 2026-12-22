@@ -10,7 +10,7 @@ its prefixes does* (`adams2022formal`, Sec. II, after Def. 1). ``G !o & F d`` th
 :func:`prefix_automaton` gives a deterministic automaton for that reading, to be used with
 :func:`ddma.synthesis.random_goals.automaton_bounds` or any other solver of ddma that takes an
 :class:`~ddma.core.Automaton`. It is built letter by letter from the rules that turn an LTLf formula
-into an alternating automaton (`degiacomo2013linear`, Sec. 4): after a letter, what is left of the
+into an alternating automaton (`degiacomo2013linear`, Sec. 6): after a letter, what is left of the
 formula is a positive Boolean combination of obligations for the next letter, and these
 combinations are the states. They are kept as an irredundant "or" of "and"s, so there are finitely
 many.
@@ -297,7 +297,8 @@ def prefix_probability(
     ``labels`` and ``policy`` as in :func:`ddma.synthesis.stochastic.automaton_probability`, and the
     result is of the same kind. ``lower`` and ``upper`` are valid wherever the iteration stops: each
     stops when ten steps change no value by more than ``tol`` or after ``max_sweeps`` steps. That
-    is a test of progress, not of the distance to the best bounds. The largest probability that any
+    is a test of progress, not of the distance to the best bounds. Where nothing can be guaranteed
+    the controller takes the input with the largest upper value. The largest probability that any
     controller guarantees is not computed, so ``limit`` equals ``upper``."""
     if not _is_prefix_automaton(automaton):
         raise ValueError("the automaton has to come from prefix_automaton")
@@ -353,7 +354,8 @@ def prefix_probability(
         lambda V: np.minimum(V, best(moves.next_values(V, True))[0] + _ROUNDING),
     )
     choice = best(moves.next_values(L, False))[1]  # the inputs for which T L >= L + delta
-    choice = np.where(L > 0, choice, -1).astype(np.int32)
+    hopeful = best(moves.next_values(U, True))[1]
+    choice = np.where(L > 0, choice, np.where(U > 0, hopeful, -1)).astype(np.int32)
     if n_s > 1:  # in the last state every input will do
         on = np.asarray(model.enabled_mask, bool)
         choice[:, -1] = np.where(on.any(axis=1), on.argmax(axis=1), -1)

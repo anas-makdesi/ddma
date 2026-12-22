@@ -36,7 +36,7 @@ from ..core.abstractions import Abstraction
 from ..core.labels import CellLabels
 from ..core.ltl import Formula, parse_ltl
 from ..core.multiresolution import AdaptiveBoxPartition
-from ..core.noise import GaussianNoise, coordinate_range
+from ..core.noise import GaussianNoise, coordinate_least
 from ..core.partitions import FinitePointPartition
 from ..core.random_abstraction import CellOrOutside, _masks, interval_abstraction
 from ..core.sets import Box, FiniteSet
@@ -128,14 +128,19 @@ class AffineBoundSystem(StochasticSystem):
         low = B.b_lo + np.einsum("kij,vj->vki", B.A_lo, signs)
         high = B.b_hi + np.einsum("kij,vj->vki", B.A_hi, signs)
         low, high = np.minimum(low, high), np.maximum(low, high)
+        # the targets share their sides: per coordinate a table (corner, box of states, side)
+        tables = []
+        for i, law in enumerate(components):
+            side, at = np.unique(np.stack([lo[:, i], hi[:, i]]), axis=1, return_inverse=True)
+            table = coordinate_least(
+                law, side[0], side[1], low[:, :, i, None], high[:, :, i, None], scale[i]
+            )
+            tables.append((table, at.reshape(-1)[col]))
         best = np.full(row.size, np.inf)
         for v in range(len(signs)):
             p = 1.0
-            for i, law in enumerate(components):
-                s = np.full(1, scale[i])
-                p = p * coordinate_range(
-                    law, lo[col, i], hi[col, i], low[v, row, i], high[v, row, i], s, s
-                )[0]  # fmt: skip
+            for table, at in tables:
+                p = p * table[v][row, at]
             best = np.minimum(best, p)
         better = out.lo.copy()
         # the products are rounded, as in IndependentNoise.box_range

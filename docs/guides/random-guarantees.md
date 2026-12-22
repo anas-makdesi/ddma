@@ -134,6 +134,20 @@ r = refine_for_formula(system, cells, inputs, "P>=0.9 [(!obs & P<0.05 [X obs]) U
 
 A complete example is on the page {doc}`/methods/lahijanian2015formal`.
 
+## Goals on finite runs
+
+"Visit A and B in any order and avoid C until then" is over when it is done. LTLf reads such a formula
+on a finite run, and a run succeeds when one of its prefixes satisfies it.
+{func}`~ddma.synthesis.finite_traces.prefix_automaton` makes an automaton of it for every solver of ddma,
+and {func}`~ddma.methods.stochastic_network.trace_bounds` finds a controller for it on an interval model:
+
+```python
+r = trace_bounds(abstraction, "G !c & F a & F b", sets)
+r.lower, r.own_upper  # what the controller found gets, per cell
+```
+
+See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
+
 ## Worst-case methods for a random system
 
 Cut the noise off at a box and treat it as a disturbance. Every method of ddma for bounded

@@ -1,6 +1,7 @@
 """Networks with noise as interval models (Adams, Lahijanian and Laurenti 2022)."""
 
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -66,7 +67,7 @@ def test_bounds_contain_the_true_probabilities(activation):
 
 
 def test_corner_rule_is_the_minimum_over_all_corners_of_the_boxes():
-    """Lemma 1 of the source with all 2^n * 2^n points against the rule per corner and coordinate."""
+    """Lemma 1 of the source with all 2^n * 2^n points, against the rule per coordinate."""
     rng = np.random.default_rng(2)
     noise = core.GaussianNoise(0.0, std=[0.25, 0.4])
     s = network_system(networks(rng, m=1), X, noise, hull="all")
@@ -259,3 +260,27 @@ def test_any_map_with_affine_bounds():
     x = np.linspace(lo, hi, 50)  # (50, 2, 1)
     p = s.landing_probability(x.reshape(-1, 1), np.zeros((100, 1)), A).reshape(50, 2)
     assert np.all(p.min(axis=0) >= r.lo[:, 0]) and np.all(p.max(axis=0) <= r.hi[:, 0])
+
+
+def test_the_published_picture_needs_the_smaller_noise():
+    """Experiment 2 on 16 x 16 cells: with the printed covariance the printed lower bounds are
+    above what any controller can reach, for the system behind the data as well."""
+    from ddma import benchmarks
+    from ddma.benchmarks import switched_jackson as sj
+
+    root = Path(__file__).resolve().parent.parent
+    printed = np.load(root / "reproductions" / "data" / "lcss2022_adams.npz")["fig4a"]
+    inputs = benchmarks.get("random_switched_jackson").sets["U"]
+    P = core.AdaptiveBoxPartition(RectangularPartition.uniform(sj.X.lo, sj.X.hi, [16, 16]))
+    sets = {k: np.append(v, False) for k, v in aligned_masks(P, sj.SETS).items()}
+    g = -2 + (np.arange(32) + 0.5) / 8
+    q = P.index_of(np.stack(np.meshgrid(g, g), axis=-1).reshape(-1, 2))
+    share = {}
+    for std in (0.2, np.sqrt(0.2)):
+        nominal = core.DiscreteTimeSystem(sj.step, sj.X, inputs)
+        noise = core.GaussianNoise(0.0, std=[std, std])
+        s = core.StochasticSystem.from_nominal(nominal, noise, nominal_box=sj.step_box)
+        A = core.interval_abstraction(s, P, points(s))
+        upper = trace_bounds(A, "G !o & F d1 & F d2", sets).upper[q]
+        share[std] = np.mean(printed.ravel() > upper + 0.03)
+    assert share[0.2] == 0 and share[np.sqrt(0.2)] > 0.3

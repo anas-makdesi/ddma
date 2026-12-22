@@ -97,6 +97,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0108](R-0108.md) | formulas of probabilistic temporal logic (PCTL), also nested, on an interval model of a random system: surely satisfied, surely violated, undecided; what carries over to the system; why cells that surely violate a formula may have to be split, and when a gap cannot close [items 2 to 4 elementary] | Lahijanian, Andersson and Belta 2015, Def. 7, Secs. V, VI; Fecher, Leucker and Wolf 2006, Fig. 4, Thm. 4 | {mod}`ddma.synthesis.pctl`, {mod}`ddma.methods.formula_refinement` |
 | [R-0109](R-0109.md) | a random differential equation is near a grid system without noise, on average at each sampling instant: precision from the triangle inequality in the weighted mean-square distance, noise of one period (exact for linear systems), sharper bounds along a plan, probability for all instants together [elementary]; faults in the examples and in the use of Prop. 5.9 of Zamani et al. 2014 | Zamani et al. 2014, Def. 4.2, Thm. 5.1, Props. 5.9, 5.11 (corrected); Pham, Tabareau and Slotine 2009, Cor. 1 | {mod}`ddma.methods.moment_symbolic`, relation kind `moment_simulation` |
 | [R-0110](R-0110.md) | a simpler random system in continuous time on the same noise: one bound on the gap of the outputs for the whole run, linear hybrid automata with random transitions as one linear system, bound on the risk; existence and repair of the function under mean-square stability, several starts [elementary]; one sign of the printed matrix is wrong | Julius and Pappas 2009 (TAC), Defs. 2, 5, Thms. 3, 7, Cor. 6, Secs. III-B, IV-B | {func}`ddma.methods.stochastic_bisimulation.stochastic_bisimulation`, relation kind `stochastic_simulation_function` |
+| [R-0113](R-0113.md) | networks with random noise as interval models: smallest landing probability over the convex hull of the image, one product per corner of the cell; two iterations for goals on finite runs that are valid wherever they stop; why the printed rule for the side to halve can stall [items 2 to 4 elementary] | Adams, Lahijanian and Laurenti 2022, Prop. 1, Lemma 1, Thms. 1, 2; De Giacomo and Vardi 2013, Secs. 2, 6 | {mod}`ddma.methods.stochastic_network`, {mod}`ddma.synthesis.finite_traces` |
 
 ## New results (statements kept private until published)
 
@@ -210,4 +211,5 @@ R-0107
 R-0108
 R-0109
 R-0110
+R-0113
 ```
