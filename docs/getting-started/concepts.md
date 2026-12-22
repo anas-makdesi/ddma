@@ -307,6 +307,9 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $M_a \preceq_{alt} M_c$ | probabilistic alternating simulation: the law of the next cell lies in $\Gamma(q, p)$ for every input that answers $p$ and every disturbance (relation kind `probabilistic_alternating_simulation`) | Badings and Abate 2025, Def. 7 ($M_2 \preceq_{alt} M_1$) |
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
+| $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. III; {class}`~ddma.core.JumpDiffusionSystem` |
+| $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
+| $\mathcal L V \le -\kappa V + c$ | drift condition; the number $\kappa \ge 0$ is a decay rate, not the kernel $\kappa(\cdot \mid x, u)$ | Zamani et al. 2014, Def. 3.2 ($c = \rho(\lVert u - u' \rVert)$); {class}`~ddma.core.DriftCondition` |
 | $\mu$ | a probability distribution | |
 
 Two kinds of probability stay apart: $\delta$ (the **system** is stochastic) and $1 - \beta$
