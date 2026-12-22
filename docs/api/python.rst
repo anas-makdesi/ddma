@@ -333,6 +333,23 @@ Method of Kazemi, Majumdar, Salamati, Soudjani and Wooding 2024 (roadmap M2.3); 
 .. autoclass:: ddma.methods.scenario_growth.ScenarioGrowthAbstraction
    :members: n_transitions, finite_system, guarantee, relation, n_states, n_inputs
 
+Sampled abstraction, right for most states (``ddma.methods.pac_abstraction``)
+-----------------------------------------------------------------------------
+
+Method of Devonport, Saoud and Arcak 2021 (roadmap M2.18); see
+:doc:`../methods/devonport2021symbolic`.
+
+.. automodule:: ddma.methods.pac_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.pac_abstraction.pac_sample_size
+.. autofunction:: ddma.methods.pac_abstraction.visited_failure_bound
+.. autofunction:: ddma.methods.pac_abstraction.build_pac_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacAbstraction
+   :members: precision, coverage, relation, guarantee, finite_system, as_abstraction
+.. autoclass:: ddma.methods.pac_abstraction.PacReachController
+   :members: guarantee, proves_steps, steps_bound
+
 Other bound estimators (``ddma.methods.bound_estimators``)
 ----------------------------------------------------------
 
@@ -624,6 +641,23 @@ on the cells (Kloetzer and Belta 2008; R-0084); see :doc:`../methods/kloetzer200
    :members: initial_cells, contains, simulate, guarantee
 .. autofunction:: ddma.methods.facet_control.control_strategy
 
+Target points and probabilities from noise samples (``ddma.methods.target_point_abstraction``)
+----------------------------------------------------------------------------------------------
+
+Finite models of a linear system whose noise is known only from samples (Badings et al. 2023;
+R-0101); see :doc:`../methods/badings2023robust`.
+
+.. automodule:: ddma.methods.target_point_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.target_point_abstraction.target_point_abstraction
+.. autofunction:: ddma.methods.target_point_abstraction.group_steps
+.. autofunction:: ddma.methods.target_point_abstraction.landing_interval
+.. autoclass:: ddma.methods.target_point_abstraction.TargetPointInputs
+   :members: target, concrete_inputs, to_dict
+.. autoclass:: ddma.methods.target_point_abstraction.SharedRowTransitions
+   :members: n_rows, input_rows, table, rows_of, row_bounds, mean, support, to_intervals, n_transitions
+
 Data-driven reachability with matrix zonotopes (``ddma.methods.matrix_zonotope_reachability``)
 -----------------------------------------------------------------------------------------------
 
@@ -683,6 +717,39 @@ samples of the step map (Lavaei and Frazzoli 2023; R-0091); see
 .. autofunction:: ddma.methods.sampled_bisimulation.check_source_certificate
 .. automodule:: ddma.methods.sampled_bisimulation_recipe
    :no-members:
+
+Certified neural approximations (``ddma.methods.neural_abstraction``)
+----------------------------------------------------------------------
+
+A ReLU network in place of a known map or vector field, with its largest error proven by box
+splitting (Mathiesen et al. 2025; R-0098); see :doc:`../methods/mathiesen2025certified`.
+
+.. automodule:: ddma.methods.neural_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.neural_abstraction.certify_error
+.. autoclass:: ddma.methods.neural_abstraction.ErrorCertificate
+   :members: holds, fraction, guarantee
+.. autoclass:: ddma.methods.neural_abstraction.NeuralAbstraction
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.TaylorBounds
+   :members:
+.. autoclass:: ddma.methods.neural_abstraction.JacobianMeanValueBounds
+   :members:
+.. automodule:: ddma.methods.neural_abstraction_recipe
+   :no-members:
+
+ReLU networks with certified bounds (``ddma.methods.neural_network``)
+----------------------------------------------------------------------
+
+.. automodule:: ddma.methods.neural_network
+   :no-members:
+
+.. autoclass:: ddma.methods.neural_network.NeuralNetwork
+   :members:
+.. autoclass:: ddma.methods.neural_network.LinearBounds
+   :members:
+.. autofunction:: ddma.methods.neural_network.fit_network
 
 Data-driven reachability from noisy measurements (``ddma.methods.matrix_zonotope_measurement_noise``)
 -----------------------------------------------------------------------------------------------------
@@ -872,6 +939,17 @@ and Tabuada 2010 Thm. 4.1, 4.2; R-0044); see :doc:`../methods/girard2010approxim
    :members: contains, witness, safe_input, lazy_mode, n_winning, guarantee
 .. autoclass:: ddma.methods.switched_symbolic.DwellSafetyController
    :members: contains, witness, next_mode, n_winning, guarantee
+
+Taylor models (``ddma.numerics.taylor``)
+----------------------------------------
+
+.. automodule:: ddma.numerics.taylor
+   :no-members:
+
+.. autofunction:: ddma.numerics.taylor.taylor_variables
+.. autoexception:: ddma.numerics.taylor.EnclosureError
+.. autoclass:: ddma.numerics.taylor.TaylorModel
+   :members: range, sum, reshape
 
 Certificates (``ddma.numerics.certificates``)
 ---------------------------------------------
@@ -1210,6 +1288,21 @@ What a finite random model proves about a random system (wave 6; see
 .. autofunction:: ddma.core.density_slope
 .. autofunction:: ddma.core.with_bounded_noise
 .. autofunction:: ddma.core.bounded_noise_guarantee
+
+Markov chains on adaptive grids with an error from the slope of the density (wave 6; see
+:doc:`../methods/soudjani2013adaptive`):
+
+.. automodule:: ddma.methods.density_gridding
+   :no-members:
+.. autoclass:: ddma.methods.density_gridding.GaussianSlopes
+   :members: change, variation
+.. autofunction:: ddma.methods.density_gridding.cell_errors
+.. autofunction:: ddma.methods.density_gridding.uniform_grid
+.. autofunction:: ddma.methods.density_gridding.adaptive_grid
+.. autofunction:: ddma.methods.density_gridding.density_abstraction
+.. autoclass:: ddma.methods.density_gridding.DensityAbstraction
+   :members: error, safety, index_of
+.. autoclass:: ddma.methods.density_gridding.SafetyEstimate
 
 Progress facts (core change CR-2):
 

@@ -658,6 +658,57 @@ def _pendulum_janssens(b):
     )
 
 
+def _marine_vessel(b):
+    """Marine vessel of Devonport et al. 2021 (Sec. IV), sampled exactly, no disturbance.
+
+    With r(u) = sqrt(u1^2 + u2^2): |df1/dx3|, |df2/dx3| <= r(u), all other partial derivatives
+    of f in x vanish, so L(u) of [reissig2017feedback], Thm. VIII.5, has only L13 = L23 = r(u).
+    The exact solution is x1+ = x1 + int_0^tau (u1 cos a - u2 sin a) dt with a = x3 + u3 t (x2+
+    alike), x3+ = x3 + tau u3. So, with rm the largest r(u) on U: d/dx3 is bounded by tau rm,
+    d/du1 and d/du2 by tau, d/du3 (which moves the angle by t) by rm tau^2 / 2, in rows 1 and 2;
+    the identity in x is exact [elementary]."""
+    from ..benchmarks import marine_vessel as mv
+    from ..core import is_discrete_time
+    from ..methods.symbolic import LipschitzGrowthBound
+
+    if not is_discrete_time(b.system) or getattr(b.system.time, "period", None) is None:
+        return Knowledge(origin="continuous-time entry: knowledge is for its sampled model")
+    tau = float(b.system.time.period)
+    # a variant with other dynamics under the same id gets no knowledge of the source's field
+    probe = np.array([[1.0, 2.0, 0.3], [4.0, 5.0, -2.0], [6.0, 1.0, 1.0]])
+    u = np.array([[0.18, 0.05, 0.1], [0.1, -0.05, 0.0], [0.0, 0.02, -0.07]])
+    got = b.system.step(probe, u, np.zeros((3, b.system.n_w or 0)))
+    if not np.allclose(got, mv.flow(probe, u, tau), rtol=0, atol=1e-9):
+        return Knowledge(origin="a variant of the vessel: no knowledge of the source's field")
+    U = b.sets["U"]
+    rm = float(np.hypot(*np.maximum(np.abs(U.lo), np.abs(U.hi))[:2]))
+    how = (
+        "derived from the vessel's vector field: |df1/dx3|, |df2/dx3| <= sqrt(u1^2 + u2^2), all "
+        "other partial derivatives in x vanish [elementary]"
+    )
+
+    def lipschitz(u):
+        r = float(np.hypot(u[0], u[1]))
+        return np.array([[0.0, 0.0, r], [0.0, 0.0, r], [0.0, 0.0, 0.0]])
+
+    row = [0.0, 0.0, tau * rm, tau, tau, rm * tau**2 / 2]
+    J = np.array([row, row, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]])
+    fixed = np.zeros((3, 6))
+    fixed[:, :3] = np.eye(3)
+    fixed[2, 5] = tau
+    return Knowledge(
+        J_lo=fixed - J,
+        J_hi=fixed + J,
+        w_lo=np.zeros(3),
+        w_hi=np.zeros(3),
+        features=((0, 2, 3, 4, 5), (1, 2, 3, 4, 5), (2, 5)),
+        growth_bound=LipschitzGrowthBound(lipschitz, tau, np.zeros(3), origin=how),
+        flow=FlowBounds(L_x=1.0 + tau * rm, L_w=0.0, w_bar=np.zeros(3), tau=tau, origin=how),
+        origin="flow bounds of the sampled vessel (see flow.origin); Jacobian bounds of the "
+        "exact sampled map in z = (x, u); no disturbance",
+    )
+
+
 def _jet_engine_lavaei(b):
     # x1+ = x1 + tau (-x2 - 1.5 x1^2 - 0.5 x1^3), x2+ = x2 + tau (x1 - u) on |x1| <= 0.5:
     # d x1+/d x1 = 1 - tau (3 x1 + 1.5 x1^2), and 3 x1 + 1.5 x1^2 is increasing for x1 > -1
@@ -727,6 +778,7 @@ _KNOWN = {
     "dcdc_boost": _dcdc_boost,
     "dc_motor_pola": _dc_motor_pola,
     "pendulum_janssens": _pendulum_janssens,
+    "marine_vessel": _marine_vessel,
     "jet_engine_lavaei": _jet_engine_lavaei,
     "consensus_network_zamani": _network,
     "thermal_two_zone": _thermal_two_zone,
