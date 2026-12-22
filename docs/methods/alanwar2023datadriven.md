@@ -251,7 +251,7 @@ bound.
 Camacho (Automatica 42(10), 2006, Sec. 6) with the discretisation of the CORA model that the
 authors' code calls, sampling time 0.015 (code; not printed).
 
-- The figure's three sets of Alg. 6 come out, to about 0.001 in $x_1$ and 0.04 in $x_2$, with the
+- The figure's three sets of Alg. 6 come out, to about 0.001 in $x_1$ and 0.07 in $x_2$, with the
   printed margin and $\delta = 0.016$. This one number is fitted to the figure; the paper does not
   give it. The covering radius of ddma's draw of the same data on $\mathcal{X}_0 \times
   \mathcal{U}$ is about 0.26, so the figure's sets do not follow from Thm. 5, although they

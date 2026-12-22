@@ -254,7 +254,8 @@ def lipschitz_reachable_sets(
     - ``near``: use, at each step, only the data within ``near`` times the width of the box hull
       of :math:`\\mathcal{R}_k \\times \\mathcal{U}_k` around it, for the model and for the
       residuals (Remark 9 allows local information; valid for any subset of the data, R-0099).
-      ``None``: all data, as printed.
+      Axes on which that hull has width 0 do not restrict the data. ``None``: all data, as
+      printed.
     - ``delta``: the covering radius to use with ``margin="printed"`` instead of the computed
       bound (the paper's estimate, :func:`nearest_neighbour_radius`; reproduction only).
     - ``cells``: cells of :func:`covering_radius`.
@@ -309,14 +310,23 @@ def lipschitz_reachable_sets(
             raise ValueError("U must be a zonotope, a box or a point")
         bx, bu = R.box_hull(), Uk.box_hull()
         lo, hi = np.r_[bx.lo, bu.lo], np.r_[bx.hi, bu.hi]
-        if domain is not None and (np.any(lo < domain[0]) or np.any(hi > domain[1])):
-            raise ValueError(
-                f"the set of step {k} leaves the domain on which f is known to be Lipschitz"
-            )
+        if domain is not None:
+            # the hull of a zonotope is centre -+ radius: rounding may push it past an equal bound
+            tol = 1e-12 * np.maximum(1.0, np.maximum(np.abs(domain[0]), np.abs(domain[1])))
+            if np.any(lo < domain[0] - tol) or np.any(hi > domain[1] + tol):
+                raise ValueError(
+                    f"the set of step {k} leaves the domain on which f is known to be Lipschitz"
+                )
+            lo, hi = np.clip(lo, *domain), np.clip(hi, *domain)
         use = np.ones(Z.shape[1], bool)
         if near is not None:
-            pad = near * (hi - lo)
+            pad = np.where(hi > lo, near * (hi - lo), np.inf)
             use = np.all((Z.T >= lo - pad) & (Z.T <= hi + pad), axis=1)
+            if use.sum() < 1 + n + m:
+                raise ValueError(
+                    f"only {int(use.sum())} transitions lie within near = {near} of the set of "
+                    f"step {k}, and the affine model needs at least {1 + n + m}: raise near"
+                )
         x_star, u_star = np.asarray(R.center, float), np.asarray(Uk.center, float)
         M, res = local_affine_model(Xm[:, use], Um[:, use], Xp[:, use], Zw.center, x_star, u_star)
         eps, radius = _margin(margin, Z[:, use].T, lo, hi, M, L, J, cells, delta)

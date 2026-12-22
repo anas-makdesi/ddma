@@ -223,6 +223,33 @@ def test_data_outside_the_domain_are_not_used():
     assert r.sets[1].box_hull().hi[0] < 0.2
 
 
+def test_sets_may_share_a_bound_with_the_domain():
+    """The hull of a box turned into a zonotope can exceed the box by one rounding unit."""
+    rng = np.random.default_rng(1)
+    X, U = rng.uniform(-1, 1, (200, 1)), rng.uniform(-1, 1, (200, 1))
+    for a in np.arange(-10, 10) / 10:
+        for b in np.arange(int(10 * a) + 1, 11) / 10:
+            lipschitz_reachable_sets(
+                X, Box([-0.2], [0.2]), Box([a], [b]), None, 1, inputs=np.clip(U, a, b),
+                successors=0.5 * X, lipschitz=1, domain=([-1, a], [1, b]), cells=10,
+            )  # fmt: skip
+
+
+def test_near_with_points_and_with_too_few_data():
+    rng = np.random.default_rng(2)
+    X, U = rng.uniform(-1, 1, (300, 1)), rng.uniform(-1, 1, (300, 1))
+    kw = {"inputs": U, "successors": 0.5 * np.sin(X) + 0.1 * U, "lipschitz": 0.6}
+    for X0, Uk in ((np.array([0.1]), Box([-0.2], [0.2])), (Box([0], [0.3]), np.array([0.1]))):
+        r = lipschitz_reachable_sets(X, X0, Uk, None, 1, near=1.0, **kw)
+        assert 3 <= r.info["steps"][0]["n_data"] < 300
+        x = np.linspace(0, 0.3, 50) if isinstance(X0, Box) else 0.1
+        u = 0.1 if isinstance(X0, Box) else np.linspace(-0.2, 0.2, 50)
+        y, b = 0.5 * np.sin(x) + 0.1 * u, r.sets[1].box_hull()
+        assert b.lo[0] <= y.min() and y.max() <= b.hi[0]
+    with pytest.raises(ValueError, match="raise near"):
+        lipschitz_reachable_sets(X, Box([3], [3.1]), Box([-1], [1]), None, 1, near=1.0, **kw)
+
+
 # ---------------------------------------------------------------- Fig. 3(c)
 
 
@@ -251,7 +278,7 @@ def test_reactor():
     lo, hi = fig.interval_hulls()
     got = np.stack([lo[1:, 0], hi[1:, 0], lo[1:, 1], hi[1:, 1]], axis=1)
     ok = np.isfinite(rep.FIG_ALG6)
-    assert np.all((np.abs(got - rep.FIG_ALG6) <= [0.002, 0.002, 0.08, 0.08])[ok])
+    assert np.all((np.abs(got - rep.FIG_ALG6) <= [0.002, 0.002, 0.07, 0.07])[ok])
     for near in (None, 0.5):
         lo, hi = rep.alg6(X, Uu, Xn, jacobian=(J_lo, J_hi), near=near).interval_hulls()
         assert np.all(lo <= elo + 1e-12) and np.all(hi >= ehi - 1e-12)
