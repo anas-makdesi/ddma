@@ -277,3 +277,20 @@ def test_what_is_refused():
         sb.stochastic_bisimulation(scalar(-1.0, 1.5), ok, ([1.0], [1.0]))
     with pytest.raises(ValueError, match="length 1"):
         sb.stochastic_bisimulation(ok, ok, ([1.0, 2.0], [1.0]))
+
+
+@pytest.mark.parametrize("size", [1e-6, 1e5])
+def test_the_bound_scales_with_the_starts_and_outputs(found, size):
+    from dataclasses import replace
+
+    simple = found.abstract
+    f = sb.stochastic_bisimulation(S, simple, (size * ONE, size * ONE[:4]))
+    assert f.level(0.25) == pytest.approx(size * found.level(0.25), rel=1e-3)
+    big, small = replace(S, C=S.C * size), replace(simple, C=simple.C * size)
+    g = sb.stochastic_bisimulation(big, small, (ONE, ONE[:4]))
+    assert g.level(0.25) == pytest.approx(size * found.level(0.25), rel=1e-3)
+
+
+def test_start_at_zero(found):
+    f = sb.stochastic_bisimulation(S, found.abstract, (0 * ONE, 0 * ONE[:4]))
+    assert f.v0 == 0 and f.probability(0.1) == 0

@@ -72,9 +72,11 @@ start with $\phi \le \phi_0$. The numbers hold up to rounding in double precisio
   (R-0110, item 5) and checks the result again.
 - Several starts at once: the bound then holds for all starts between them (R-0110, item 6).
 - The user gives the simpler system, as in the source. Inputs (eq. (38)) are refused, as in the source's computations.
-- Pairs of systems that are not stable in mean square are refused.
+- Pairs of systems that are not stable in mean square are refused, unless the user gives $M$.
 
 ## Results in ddma
+
+The percentages are from 400 runs (2000 for the first row), so they can be off by 1 to 2.5 points.
 
 | Quantity | Source | ddma |
 |---|---|---|
@@ -86,9 +88,11 @@ start with $\phi \le \phi_0$. The numbers hold up to rounding in double precisio
 
 The three levels of Figs. 2 to 4 cannot come from the printed system with the start $(1, \dots, 1)$: ddma's numbers are
 the smallest that a quadratic $\phi$ can give there, up to the solver's accuracy. For Fig. 2 the source's line is also
-contradicted by simulation, since more than 25 % of the runs cross it. The plotted gaps of Fig. 2 begin near 0, while the
-stated start has a gap of 0.71, so another start was probably used [inferred]. The start of
-Fig. 4 is random and not printed.
+contradicted by simulation, since more than 25 % of the runs cross it. The curves of Fig. 2 begin near
+$(0, -2.5)$, which is the output of $(1, 1, 1, 1, 0, 0)$ and not of the stated start, so that start was
+probably used there [inferred]; its smallest level is 1.35, which allows 1.53. This does not explain Fig. 3,
+whose curves begin at the output of the stated start. The start of Fig. 4 is random and not printed; its plotted run also
+begins near the output of $(1, \dots, 1)$.
 
 ## Limits
 
@@ -96,5 +100,5 @@ Fig. 4 is random and not printed.
   cautious: in the simulations 2 to 6 % of the runs pass a level that allows 10 or 25 %.
 - An automaton with $L$ modes gives a semidefinite program with all modes stacked: 3 seconds for 21
   modes with two states.
-- The simpler system should die out as the original does; noise that never dies out needs a time limit
+- Noise that does not vanish at $x = 0$ is refused; in general it needs a time limit
   ({doc}`../guides/random-continuous-time`).

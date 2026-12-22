@@ -31,9 +31,9 @@ A *linear stochastic hybrid automaton* (:class:`LinearHybridAutomaton`, Sec. IV)
 between locations with different linear dynamics. :meth:`LinearHybridAutomaton.to_system` writes it
 as one linear system with a block of states per location (eq. (46)).
 
-Not covered, as in the source's computations: inputs (eq. (38)). Also not covered are noise or
-jumps that do not vanish at :math:`x = 0`: no quadratic function can then give a bound for all
-times.
+Not covered, as in the source's computations: inputs (eq. (38)), and noise or jumps that do not
+vanish at :math:`x = 0`. With such noise a quadratic function bounds the gap for all times only if
+the noise cancels in the gap.
 """
 
 from __future__ import annotations
@@ -236,8 +236,8 @@ def _linear(system, name="system") -> LinearJumpDiffusion:
         )
     if np.any(system.c) or np.any(system.G) or any(np.any(j.r) for j in system.jumps):
         raise ValueError(
-            f"{name} has a constant drift, noise or jump term: then the gap has no quadratic "
-            "bound for all times; use core.quadratic_condition with a time horizon"
+            f"{name} has a constant drift, noise or jump term, which this method does "
+            "not cover; use core.quadratic_condition, in general with a time horizon"
         )
     return system
 
@@ -426,7 +426,13 @@ def _decreasing(drift, parts) -> np.ndarray:
 def _solve(drift, parts, C, starts) -> np.ndarray:
     import cvxpy as cp
 
+    # M does not depend on the size of the starts and grows with |C|^2; the solver's tolerances are
+    # partly absolute, so it gets starts and outputs of size one
     n = len(drift)
+    size, gain = np.max(np.linalg.norm(starts, axis=1)), np.linalg.norm(C, 2)
+    starts = starts / size if size > 0 else np.eye(n)
+    gain = gain if gain > 0 else 1.0
+    C = C / gain
     M = cp.Variable((n, n), symmetric=True)
     t = cp.Variable()
     Q = M @ drift + drift.T @ M + sum(N.T @ M @ N for N in parts)
@@ -440,7 +446,7 @@ def _solve(drift, parts, C, starts) -> np.ndarray:
         except cp.error.SolverError:
             continue
         if problem.status in ("optimal", "optimal_inaccurate") and M.value is not None:
-            return 0.5 * (M.value + M.value.T)
+            return 0.5 * gain**2 * (M.value + M.value.T)
     raise CertificateError(f"the semidefinite program was not solved ({problem.status})")
 
 
@@ -457,9 +463,9 @@ def stochastic_bisimulation(concrete, abstract, starts, *, M=None) -> Stochastic
 
     ``M`` given: it is only checked, with nothing repaired (ValueError when it fails).
 
-    The solver's :math:`M` violates the two inequalities by its tolerance. ddma adds the
-    smallest multiple of :math:`P` that repairs both, where :math:`Q(P) = -I` (R-0110, item 5), and
-    then checks the sum by eigenvalues. :math:`P` exists when the two systems are stable in mean
+    The solver's :math:`M` violates the two inequalities by its tolerance. ddma adds a
+    small multiple of :math:`P` that repairs both, where :math:`Q(P) = -I` (R-0110, item 5), and then
+    checks the sum by eigenvalues. :math:`P` exists when the two systems are stable in mean
     square; CertificateError when they are not. The semidefinite program has :math:`n^2 / 2`
     unknowns for :math:`n` joint states: about 3 seconds for 44.
     """
