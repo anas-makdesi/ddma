@@ -829,7 +829,7 @@ $\mathcal{W}(\mathrm{d} x_a^+ \mid x_c^+)$ (their Alg. 3; {class}`~ddma.core.Rem
 goes back to Larsen and Skou 1991 (`larsen1991bisimulation`).
 
 **Probabilistic alternating simulation** (Badings and Abate 2025, Def. 7; with several inputs per
-abstract input, Riccardi et al. 2026, arXiv:2604.01372, Def. 5). The abstraction $M_a$ has a set
+abstract input, Riccardi et al. 2026, `riccardi2026temporal`, Def. 5). The abstraction $M_a$ has a set
 $\Gamma(q, p)$ of distributions per state and input, and $M_c$ may have a worst-case disturbance
 $w \in W$. For a relation that sends each $x$ to one abstract state $q(x)$, $M_a \preceq_{alt} M_c$ if
 

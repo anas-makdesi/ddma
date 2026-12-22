@@ -9,10 +9,10 @@ state and input. This module relates the two:
 - :class:`CellOrOutside` relates a state to its cell, and every state outside the grid to one
   extra abstract state;
 - the relation kind ``"probabilistic_alternating_simulation"`` (`badings2025probabilistic`,
-  Def. 7, with several inputs per abstract input as in Riccardi et al. 2026,
-  arXiv 2604.01372, Def. 5) asks that for
-  every related pair, every enabled abstract input, every concrete input that answers it and
-  every disturbance, the law of the next cell lies in :math:`\\Gamma(q, p)`;
+  Def. 7, with several inputs per abstract input as in `riccardi2026temporal`,
+  Def. 5) asks that for every related pair, every enabled abstract input, every concrete
+  input that answers it and every disturbance, the law of the next cell lies
+  in :math:`\\Gamma(q, p)`;
 - :func:`interval_abstraction` builds such a model from the landing probabilities of a system;
 - :func:`probability_bounds` bounds the probability of staying in a set, or of reaching one,
   within :math:`N` steps: ``lower`` holds for the controller it returns, ``upper`` for every
@@ -607,7 +607,7 @@ class ProbabilityBounds:
 
 def _steps(horizon) -> int:
     """A number of steps, or ValueError."""
-    if not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
+    if horizon is None or not np.isfinite(horizon) or horizon != int(horizon) or horizon < 0:
         raise ValueError("horizon must be a non-negative integer (a goal with a time limit)")
     return int(horizon)
 
