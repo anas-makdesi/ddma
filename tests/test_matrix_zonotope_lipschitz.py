@@ -49,6 +49,22 @@ def test_covering_radius_edge_cases():
         covering_radius(P, [0, 0], [1, 1], weights=[-1, 1])
     with pytest.raises(ValueError, match="norm"):
         covering_radius(P, [0, 0], [1, 1], norm=3)
+    for bad in (
+        lambda: covering_radius([[np.nan, 0]], [0, 0], [1, 1]),
+        lambda: covering_radius(P, [0, 0], [np.inf, 1]),
+        lambda: covering_radius(P, [0, 0], [1, 1], weights=[np.inf, 1]),
+    ):
+        with pytest.raises(ValueError, match="finite"):
+            bad()
+
+
+@pytest.mark.parametrize("thin", [1e-3, 1e-9, 1e-15, 1e-300])
+def test_covering_radius_of_thin_boxes(thin):
+    """One cell across a thin axis; the number of cells must not explode on the way."""
+    P = np.stack(np.meshgrid([-1.0, 0, 1], [0.0], [0.0], indexing="ij"), -1).reshape(-1, 3)
+    d = covering_radius(P, [-1, -thin, 0], [1, thin, thin], cells=1000)
+    assert 0.5 <= d < 0.51
+    assert covering_radius(P, -np.ones(3), np.ones(3), weights=[1, thin, 0], norm=1) < 0.51 + thin
 
 
 def test_the_estimate_of_remark_9_is_no_upper_bound():
@@ -168,7 +184,10 @@ def test_guarantee_and_info():
     r = _easy(jacobian=([[0.4]], [[0.5]]), domain=([-1], [1]))
     assert r.info["margin"] == "jacobian"
     assert r.guarantee.assumptions[0].name == "jacobian_bounds"
-    assert _easy(lipschitz=0.5, margin="printed").guarantee is None
+    printed = _easy(lipschitz=0.5, margin="printed")
+    assert printed.guarantee is None
+    radii = [s["covering_radius"] for s in printed.info["steps"]]
+    assert radii[0] != radii[1]  # computed at every step
 
 
 def test_refusals():
@@ -180,6 +199,9 @@ def test_refusals():
         _easy(lipschitz=1, margin="jacobian")
     with pytest.raises(ValueError, match="J_lo <= J_hi"):
         _easy(jacobian=([[1.0]], [[0.0]]))
+    for bad in (np.inf, np.nan):  # "no knowledge" must not turn into margin 0
+        with pytest.raises(ValueError, match="finite"):
+            _easy(jacobian=([[-0.5]], [[bad]]))
     with pytest.raises(ValueError, match="printed"):
         _easy(lipschitz=1, delta=0.1)
     with pytest.raises(ValueError, match="margin must"):

@@ -674,6 +674,21 @@ Sets of polynomial coefficients consistent with noisy data and reachable sets fr
 .. automodule:: ddma.methods.matrix_zonotope_nonlinear_recipe
    :no-members:
 
+Lipschitz systems with a local affine model (``ddma.methods.matrix_zonotope_lipschitz``)
+----------------------------------------------------------------------------------------
+
+Reachable sets of unknown Lipschitz systems from noisy data (Alanwar et al. 2023, Sec. V-B, with
+the margin of Alg. 6 corrected; R-0099); see :doc:`../methods/alanwar2023datadriven`.
+
+.. automodule:: ddma.methods.matrix_zonotope_lipschitz
+   :no-members:
+
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.lipschitz_reachable_sets
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.covering_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.nearest_neighbour_radius
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.local_affine_model
+.. autofunction:: ddma.methods.matrix_zonotope_lipschitz.residual_zonotope
+
 Finite bisimulations of controllable linear systems (``ddma.methods.linear_bisimulation``)
 ------------------------------------------------------------------------------------------
 

@@ -19,9 +19,9 @@ recipes {mod}`ddma.methods.matrix_zonotope_reachability_recipe`; core sets from
 authors' own data); tests `tests/test_matrix_zonotope_reachability.py`.
 
 Catalogue entry #12 of the abstraction-methods plan, wave 5, roadmap M3.3. This page covers
-the linear part of the paper (Secs. II-IV-B, Algs. 1-3) and, in its last section, polynomial
-systems (Sec. V-A, Alg. 5). Measurement noise (Sec. IV-C, Alg. 4) and Lipschitz nonlinear
-systems (Sec. V-B, Alg. 6) are not built yet (see Reproduction).
+the linear part of the paper (Secs. II-IV-B, Algs. 1-3) and, in its last two sections,
+polynomial systems (Sec. V-A, Alg. 5) and Lipschitz systems (Sec. V-B, Alg. 6, corrected).
+Measurement noise (Sec. IV-C, Alg. 4) is not built yet (see Reproduction).
 
 ## Status
 
@@ -112,8 +112,7 @@ printed continuous-time matrices matches eq. (56) to its printed digits), 3 traj
 
 Not yet reproduced (listed in `docs/REPRODUCTION.md`): Fig. 2(b) (N4SID comparison), Fig.
 2(c) (reachset conformance), Table II (run times), measurement noise (Sec. IV-C, Fig. 3(a)),
-Table III (run times), Lipschitz systems (Sec. V-B, Fig. 3(c)),
-and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
+Table III (run times) and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
 
 ## Known issues in the source
 
@@ -141,6 +140,9 @@ and the SVEA vehicle experiment (Sec. VI-D, Fig. 5).
   trajectories of 3 steps (the text has the two numbers swapped). The published version of
   the code uses 0.005 in the side information and 3 steps; the figure uses the printed 0.001
   and 6 steps.
+
+- **Theorem 5 (Lipschitz systems) is false as printed**: the margin of Alg. 6 is too small. See
+  the last section and [R-0099](../theory/R-0099.md).
 
 ## Deviations from the source
 
@@ -219,3 +221,64 @@ Three of these entries are noise-free, so there 100 transitions give the coeffic
 rounding and the comparison is between ways of bounding a known polynomial. On `lorenz_tac`,
 which has noise, the known degree gives a larger certified set from 100 transitions than the
 derivative ranges from 500,000 (one data draw, one grid).
+
+## Lipschitz systems (Sec. V-B, Alg. 6)
+
+**Code:** {mod}`ddma.methods.matrix_zonotope_lipschitz`; theory [R-0099](../theory/R-0099.md);
+tests `tests/test_matrix_zonotope_lipschitz.py`. Read on 2026-12-22: Secs. V-B, VI-C and VI-D.
+
+The system is $x(k+1) = f(x(k), u(k)) + w(k)$ with $f$ unknown and Lipschitz. At every step the
+method fits an affine model $M'$ around the centre of the current set by least squares, adds the
+range of its residuals at the data (minus the noise set), and adds a margin $\epsilon_i$ per
+output for the points between the data.
+
+**The printed margin $\epsilon_i = L_i \delta / 2$ is too small** ($\delta$: covering radius of the
+data). Going from a point to its nearest data point changes $f_i$ by up to $L_i \delta$, not half
+of it, and also changes the affine model, which the proof leaves out. For $f(x) = \sin(\pi x) /
+\pi$ with data at $-1, 0, 1$ and $\mathcal{R}_0 = [-1, 1]$, Alg. 6 gives $[-0.25, 0.25]$ and the
+exact set is $[-0.318, 0.318]$. ddma uses one of two corrected margins (R-0099):
+
+- from the paper's knowledge, $(L_i + \|M'_{z,i}\|_2)\, \delta$ (`margin="lipschitz"`);
+- from bounds on the partial derivatives, the change of $f - M'$ along each axis
+  (`margin="jacobian"`).
+
+ddma computes an upper bound of $\delta$ on the current set. The estimate of Remark 9 is no upper
+bound.
+
+### Fig. 3(c)
+
+`reproductions/tac2023_alanwar_lipschitz.py`: the stirred-tank reactor of Bravo, Alamo and
+Camacho (Automatica 42(10), 2006, Sec. 6) with the discretisation of the CORA model that the
+authors' code calls, sampling time 0.015 (code; not printed).
+
+- The figure's three sets of Alg. 6 come out, to about 0.001 in $x_1$ and 0.04 in $x_2$, with the
+  printed margin and $\delta = 0.016$. This one number is fitted to the figure; the paper does not
+  give it. The covering radius of ddma's draw of the same data on $\mathcal{X}_0 \times
+  \mathcal{U}$ is about 0.26, so the figure's sets do not follow from Thm. 5, although they
+  contain the exact ones.
+- With the corrected margin from Lipschitz constants the sets grow so fast that they leave the
+  region where the constants hold before step 3.
+- As in the paper, the linear method (Alg. 1) misses the exact sets. Alg. 5 with monomials of
+  degree 2 contains them here, without a guarantee, since the reactor is not polynomial. The
+  authors' inputs take two values per axis, so $u_i^2$ cannot be told apart from $1$ and $u_i$, and
+  the data matrix with all monomials of degree 2 lacks the rank that Lemma 2 needs.
+
+### Comparison with the bounded-derivative method
+
+Same 600 transitions, same true derivative ranges, step 3, width over the exact width, median of
+10 data draws (one draw for the first row):
+
+| Method | $x_1$ | $x_2$ |
+|---|---|---|
+| Alg. 6 with the derivative margin, all data | 1.04 | 1.36 |
+| Alg. 6 with the derivative margin, data near the current set (`near=0.5`) | 1.01 | 1.10 |
+| bounded derivatives (`makdesi2024datadriven`, growth form, 20 x 20 cells) | 1.00 | 1.05 |
+
+Knowing a range for each partial derivative instead of one Lipschitz constant is what makes the
+method usable here: the constant mixes the axes, and the affine model already removes most of
+the slope.
+
+**Comparison harness:** not registered. The shared entries ask for one-step boxes from every cell
+of a grid. Alg. 6 adds the residual range of all its data to every image, so for a cell it can
+only be coarser than bounding $f - M'$ from the nearest data point, which is the bounded-derivative
+method applied to $f - M'$. The comparison above is on reachable sets, the task of the source.

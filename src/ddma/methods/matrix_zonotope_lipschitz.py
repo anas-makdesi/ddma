@@ -21,7 +21,7 @@ u^\\star)` (Alg. 6, line 4), bounds its error at the data points by the range
 :math:`|f_i(z) - f_i(z_j)| \\le L_i \\delta`, not half of it, and (ii) the change
 :math:`M'_z (z - z_j)` of the affine model, which the proof leaves out. Theorem 5 is false with
 the printed margin, and still false with :math:`L_i \\delta` (the margin of the 2021 conference
-version, ``alanwar2021matrix``): two counterexamples are in the theory register, R-0099. The
+paper ``alanwar2021matrix``): two counterexamples are in the theory register, R-0099. The
 margin used here bounds the change of the *residual* :math:`f - M'`,
 
 - ``margin="lipschitz"``: :math:`(L_i + \\|M'_{z,i}\\|_2)\\, \\delta`, from the paper's knowledge;
@@ -98,18 +98,22 @@ def covering_radius(points, lo, hi, *, weights=None, norm=2, cells: int = 20_000
         return float("inf")
     if P.shape[1] != n or hi.size != n or np.any(lo > hi):
         raise ValueError(f"points must have {n} columns and lo <= hi")
+    if not (np.all(np.isfinite(P)) and np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
+        raise ValueError("points, lo and hi must be finite")
     s = np.ones(n) if weights is None else np.asarray(weights, float).reshape(-1)
-    if s.size != n or np.any(s < 0):
-        raise ValueError(f"weights must be {n} numbers >= 0")
+    if s.size != n or not np.all(np.isfinite(s)) or np.any(s < 0):
+        raise ValueError(f"weights must be {n} finite numbers >= 0")
     P, lo, hi = P * s, lo * s, hi * s
     width = hi - lo
     k = np.ones(n, int)
     axes = np.flatnonzero(width > 0)
-    if axes.size:  # cells close to cubes in the scaled coordinates, at most ``cells`` of them
-        side = (np.prod(width[axes] / width[axes].max()) / max(1, cells)) ** (1 / axes.size)
-        k[axes] = np.maximum(1, np.floor(width[axes] / width[axes].max() / side)).astype(int)
-        while np.prod(k.astype(float)) > max(1, cells):
-            k[np.argmax(k)] -= 1
+    while axes.size:  # cells close to cubes in the scaled coordinates, at most ``cells`` of them
+        side = np.exp((np.log(width[axes]).sum() - np.log(max(1, cells))) / axes.size)
+        thin = width[axes] < side  # an axis thinner than a cell is not cut
+        if not np.any(thin):
+            k[axes] = np.floor(width[axes] / side).astype(int)
+            break
+        axes = axes[~thin]
     r = width / (2 * k)
     grid = [lo[i] + r[i] * (2 * np.arange(k[i]) + 1) for i in range(n)]
     C = np.stack(np.meshgrid(*grid, indexing="ij"), axis=-1).reshape(-1, n)
@@ -274,8 +278,10 @@ def lipschitz_reachable_sets(
         if jacobian is None:
             raise ValueError("margin 'jacobian' needs jacobian=(J_lo, J_hi)")
         J = tuple(np.atleast_2d(np.asarray(a, float)) for a in jacobian)
-        if any(a.shape != (n, n + m) for a in J) or np.any(J[0] > J[1]):
-            raise ValueError(f"J_lo <= J_hi must have shape {(n, n + m)}")
+        if any(a.shape != (n, n + m) or not np.all(np.isfinite(a)) for a in J) or np.any(
+            J[0] > J[1]
+        ):
+            raise ValueError(f"J_lo <= J_hi must be finite, of shape {(n, n + m)}")
     else:
         if lipschitz is None:
             raise ValueError(f"margin {margin!r} needs lipschitz")
@@ -313,7 +319,7 @@ def lipschitz_reachable_sets(
             use = np.all((Z.T >= lo - pad) & (Z.T <= hi + pad), axis=1)
         x_star, u_star = np.asarray(R.center, float), np.asarray(Uk.center, float)
         M, res = local_affine_model(Xm[:, use], Um[:, use], Xp[:, use], Zw.center, x_star, u_star)
-        eps, delta = _margin(margin, Z[:, use].T, lo, hi, M, L, J, cells, delta)
+        eps, radius = _margin(margin, Z[:, use].T, lo, hi, M, L, J, cells, delta)
         # with "jacobian" each output may use its own nearest data point, so the noise of
         # different transitions mixes over the outputs: only its box bounds it (R-0099)
         Zw_res = Zonotope.from_box(Zw.box_hull()) if margin == "jacobian" else Zw
@@ -331,7 +337,7 @@ def lipschitz_reachable_sets(
                 "model": M,
                 "residuals": (res.min(axis=1), res.max(axis=1)),
                 "margin": eps,
-                "covering_radius": delta,
+                "covering_radius": radius,
                 "n_data": int(use.sum()),
             }
         )
