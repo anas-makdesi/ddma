@@ -355,6 +355,60 @@
         "R-0041"
       ],
       "stochastic": false
+    },
+    {
+      "key": "stochastic_simulation_function",
+      "symbol": "\\Sigma_c \\preceq_{\\phi} \\Sigma_a",
+      "usual_left": "concrete",
+      "transfers": {
+        "abstract": [
+          "control_with_probability"
+        ],
+        "concrete": [
+          "verification_with_probability"
+        ]
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": false,
+      "compose": null,
+      "sources": [
+        {
+          "key": "julius2009approximations",
+          "location": "Defs. 2 and 5, Thm. 3, Cor. 6 (the gap over all times); Thm. 7 (risk of an unsafe set)"
+        }
+      ],
+      "transfer_conditions": "for two random systems in continuous time on the same noise and a pair of starts in the witness: the largest output gap over the whole run is epsilon or more with probability at most delta. delta is one number for the whole run, not an error per step. Concrete system on the left: the concrete output enters a set with probability at most that of the abstract output entering its epsilon-neighbourhood, plus delta (Thm. 7); with inputs the abstract probability has to hold for every abstract input that uses the past of both systems only. Abstract system on the left: a goal met by the abstract system with margin epsilon is met by the concrete one, joined through the interface, with a probability smaller by at most delta",
+      "results": [
+        "R-0110"
+      ],
+      "stochastic": true
+    },
+    {
+      "key": "moment_simulation",
+      "symbol": "T_a \\preceq^{\\varepsilon}_{E^q} T_c",
+      "usual_left": "abstract",
+      "transfers": {
+        "abstract": [
+          "control_with_probability"
+        ],
+        "concrete": []
+      },
+      "start": "initial_states",
+      "output_condition": true,
+      "needs_interface": true,
+      "compose": null,
+      "sources": [
+        {
+          "key": "zamani2014symbolic",
+          "location": "Def. 4.2, Sec. V, Prop. 5.11"
+        }
+      ],
+      "transfer_conditions": "only for inputs that do not react to the noise: the plan that a controller makes on the abstraction. At each sampling instant the average gap (E|y_c - y_a|^q)^(1/q) is at most epsilon, so the gap reaches l at that instant with probability at most (epsilon/l)^q, and at one of N instants with probability at most N (epsilon/l)^q; nothing holds between the instants or for all times together. Two-sided relations are the bisimulations of the source; the other direction also speaks only of inputs fixed in advance, so it is not registered as a negative answer (R-0109)",
+      "results": [
+        "R-0109"
+      ],
+      "stochastic": false
     }
   ],
   "chains": [

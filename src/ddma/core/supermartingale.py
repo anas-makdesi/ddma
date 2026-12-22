@@ -294,7 +294,7 @@ def quadratic_condition(system, M, *, u=None, w=None, kappa: float | None = None
     required when the system has an input; ``w`` defaults to the disturbance set of the system.
 
     Here :math:`\\mathcal L V = x^\\top Q x + 2 q^\\top x + s` with (`julius2009approximations`,
-    Sec. IV-A, for Q)
+    Sec. III-B, for Q)
 
     .. math::
 

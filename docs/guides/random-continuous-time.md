@@ -58,6 +58,11 @@ both = core.joint_system(plant, reduced)  # its output is the gap between the tw
 A system with fewer noise sources than the other gets zeros: leaving out the noise, or the jumps,
 is one more way to simplify. Inputs can be separate, the same for both, or tied by an interface.
 
+For linear systems without inputs, {func}`~ddma.methods.stochastic_bisimulation.stochastic_bisimulation`
+finds the best function for the next section by itself and returns the abstraction with its relation
+({doc}`../methods/julius2009approximations`). It also takes systems that switch at random between linear
+modes.
+
 ## Two kinds of guarantee
 
 Both come from one function $V \ge 0$ with $\mathcal L V \le -\kappa V + c$, where $\mathcal L V$ is
@@ -100,3 +105,9 @@ where the right constant is $c / \kappa$. Two copies of $\dot x = -x + u$ with i
 1 drift a distance of almost 1 apart, while the printed constant allows $1/\sqrt e \approx 0.61$.
 Their Theorem 5.1 is therefore false as printed, and their bound on the distance to the noise-free
 system has the same fault (R-0107, item 4). ddma uses $c / \kappa$.
+
+## Finding inputs for such a system
+
+{doc}`../methods/zamani2014symbolic` replaces the random system by a grid without noise, finds a list of
+inputs on it, and bounds how far the random state is from the plan: on average at each instant, or
+with a probability at all instants.

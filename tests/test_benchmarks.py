@@ -36,14 +36,18 @@ def _f(b):
     s = b.system
     if core.is_static_map(s):
         return lambda x, z, w=None: s.evaluate(z, w)
-    if isinstance(s, core.StochasticSystem):  # the noise at its mean, a fixed value
-        value = np.asarray(s.law.mean, float)
+    if isinstance(s, core.StochasticSystem):  # the noise at a fixed value: its mean or the middle
+        box = s.law.support
+        mean = s.law.mean if hasattr(s.law, "mean") else 0.5 * (box.lo + box.hi)
+        value = np.asarray(mean, float)
 
         def f(x, u, w=None):
             return s.step(x, u, w, np.broadcast_to(value, (*np.shape(x)[:-1], value.size)))
 
         f.noise = value
         return f
+    if isinstance(s, core.JumpDiffusionSystem):  # the drift
+        return s.drift_at
     return s.rhs if core.is_continuous_time(s) else s.step
 
 
@@ -71,14 +75,17 @@ def test_registry():
         "bistable_switch_dutreix",
         "building_bds01",
         "building_bdu01",
+        "chain_automaton_julius",
         "consensus_network_zamani",
         "dc_motor_lavaei",
         "dc_motor_pola",
+        "dc_motor_zamani",
         "dcdc_boost",
         "gene_regulation_soudjani",
         "iss_iss01",
         "iss_isu01",
         "jet_engine_lavaei",
+        "jump_linear_julius",
         "lorenz_tac",
         "lotka_volterra_2d",
         "lotka_volterra_2d_euler",
@@ -88,7 +95,9 @@ def test_registry():
         "nonlinear_chain_10d_open",
         "office_building_haesaert",
         "pendulum_janssens",
+        "pendulum_zamani",
         "random_linear_lahijanian",
+        "random_switched_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",
@@ -114,6 +123,7 @@ def test_registry():
         "consensus_network_zamani",
         "dc_motor_lavaei",
         "dc_motor_pola",
+        "dc_motor_zamani",
         "dcdc_boost",
         "iss_iss01",
         "iss_isu01",
@@ -129,7 +139,7 @@ def test_entry_is_consistent(bid):
     b = benchmarks.get(bid)
     assert isinstance(b, Benchmark) and b.id == bid
     assert b.source.key in BIB_KEYS
-    assert re.search(r"eqs?\. \(\d|unnumbered", b.source.location), "cite the equation"
+    assert re.search(r"eqs?\. \((\d|[IVX]+\.\d)|unnumbered", b.source.location), "cite the equation"
     for key in re.findall(r"\[(\w+)\]", b.source.notes + " ".join(b.notes)):
         assert key in BIB_KEYS
     s = b.system
