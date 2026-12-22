@@ -1,4 +1,4 @@
-"""Relations that hold for most states of a cell, and what they are worth (R-0094).
+"""Relations that hold for most states of a cell, and what they are worth (R-0097).
 
 A usual relation asks its move condition of *every* related pair of states. A method that
 samples each cell can only say that the condition fails on a small part of the cell. The
@@ -58,7 +58,7 @@ class MostStates:
       controller**, with probability at least :math:`1 - \\zeta` over the first state, all of
       its first ``moves`` moves are matched. 1 for Def. 4 of Devonport et al. 2021. For more
       moves it is not enough that this holds for each fixed input sequence: a controller that
-      chooses its next input from the cell it reached can fail always (R-0094).
+      chooses its next input from the cell it reached can fail always (R-0097).
     """
 
     violation: float
@@ -105,7 +105,7 @@ def success_probability(
     density_ratio: float | None = None,
 ) -> float:
     """Lower bound on the probability that ``steps`` moves of the closed loop are all matched
-    by the abstraction, for a first state drawn from the law of its cell (R-0094).
+    by the abstraction, for a first state drawn from the law of its cell (R-0097).
 
     - ``steps <= coverage.moves``: :math:`1 - \\zeta`, with no further assumption.
     - ``redrawn=True``: :math:`(1 - \\zeta)^m`. This is Theorem 1 of Devonport et al. 2021,
@@ -141,7 +141,7 @@ def success_probability(
         f"the relation covers {coverage.moves} move(s) from a drawn state, not {m}: the run may "
         "enter the uncovered part of a cell every time, so no probability above 0 follows. "
         "Assume a bound on the density of the state inside its cell (density_ratio), or ask "
-        "for the source's statement about redrawn states (redrawn=True), R-0094"
+        "for the source's statement about redrawn states (redrawn=True), R-0097"
     )
 
 
@@ -194,7 +194,7 @@ def most_states_guarantee(
                 "a real run of a deterministic system",
                 certified=False,
                 source=Citation(_PAC, "Thm. 1 (product measure)"),
-                results=("R-0094",),
+                results=("R-0097",),
             ),
         )
     elif m > cov.moves:
@@ -207,7 +207,7 @@ def most_states_guarantee(
                 "law of the cell",
                 parameters={"density_ratio": float(density_ratio), "moves": cov.moves},
                 certified=False,
-                results=("R-0094",),
+                results=("R-0097",),
             ),
         )
     return Guarantee(
@@ -216,7 +216,7 @@ def most_states_guarantee(
         sources=sources,
         status=status,
         depends_on=tuple(base),
-        results=("R-0094",),
+        results=("R-0097",),
         note="probability over the first state in its cell; the confidence over the samples is "
         "separate",
     )

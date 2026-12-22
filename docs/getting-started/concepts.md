@@ -779,7 +779,7 @@ split over the pairs); ddma keeps it on the guarantee of the relation. *What it 
 a state drawn in its cell, one move is matched with probability at least $1 - \zeta$. It gives
 **no** guarantee for every state, and none for real runs of several moves unless something is
 known about where the state lies in the later cells: a run can enter the uncovered part every
-time ([R-0094](../theory/R-0094.md), with an example). With $\zeta = 0$ the uncovered part
+time ([R-0097](../theory/R-0097.md), with an example). With $\zeta = 0$ the uncovered part
 has probability 0, which still is not "for every state".
 
 ### Stochastic relations
@@ -837,7 +837,7 @@ lower and upper bounds on the satisfaction probability of the concrete system.
 | $\varepsilon$-approximate (bi)simulation | $T_c \preceq^{\varepsilon}_S T_a$ | no | (concrete, abstract) | Tabuada 2009, Def. 9.2, 9.5; Girard and Pappas 2007, Def. 10, 14 (numbers counted in the preprint; journal numbering not checked) |
 | $\varepsilon$-approximate alternating (bi)simulation | $T_a \preceq^{\varepsilon}_{AS} T_c$ | yes | (abstract, concrete) | Tabuada 2009, Def. 9.6, 9.8 |
 | A$\varepsilon$A bisimulation | two-sided | yes | (concrete, abstract) | Pola and Tabuada 2009, Def. 3.5 |
-| PAC $\varepsilon$-approximate alternating simulation | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | from most states of a cell, one move (R-0094) | (concrete, abstract) | Devonport et al. 2021, Def. 4 |
+| PAC $\varepsilon$-approximate alternating simulation | $T_a \preceq^{\varepsilon, \zeta}_{PAC} T_c$ | from most states of a cell, one move (R-0097) | (concrete, abstract) | Devonport et al. 2021, Def. 4 |
 | $(\varepsilon, \delta)$ stochastic simulation | $M_a \preceq^{\delta}_{\varepsilon} M_c$ | yes, through $\mathcal{K}$ | (abstract, concrete) | Haesaert et al. 2017, Def. 9 |
 
 ddma always stores $R \subseteq X_c \times X_a$; where the source order is (abstract,

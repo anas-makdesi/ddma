@@ -355,7 +355,7 @@ nfail = nfail + check(rh.custom, 'a registered kind brings its falsifier');
 kb = kn; kb.key = 'test_bad'; kb.transfers = struct('abstract', {{'nope'}}, 'concrete', {{}});
 nfail = nfail + check(raises(@() ddma.register_relation_kind(kb), 'ddma:relation_kind'), ...
     'a transfer that is not registered is refused');
-kp = ddma.relation_kind('pac_alternating_simulation');  % holds for most states only (R-0094)
+kp = ddma.relation_kind('pac_alternating_simulation');  % holds for most states only (R-0097)
 nfail = nfail + check(kp.partial && ~ks.partial && isequal(kp.transfers.abstract, {'control_most_states'}), ...
     'a partial kind transfers no answer for every state');
 kp.key = 'test_partial'; kp.transfers = struct('abstract', {{'control'}}, 'concrete', {{}});

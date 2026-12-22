@@ -101,7 +101,7 @@ def register_transfer(name: str, meaning: str) -> str:
     return name
 
 
-#: transfers that speak of every state: a partial kind has none of them (R-0094)
+#: transfers that speak of every state: a partial kind has none of them (R-0097)
 _EVERY_STATE = frozenset({"control", "verification", "negative"})
 
 
@@ -1239,7 +1239,7 @@ def register_relation_kind(kind: RelationKind, replace: bool = False) -> Relatio
     if kind.partial and set().union(*kind.transfers.values()) & _EVERY_STATE:
         raise ValueError(
             "a partial kind says nothing about the states it leaves out, so it cannot transfer "
-            f"{sorted(_EVERY_STATE)} (R-0094)"
+            f"{sorted(_EVERY_STATE)} (R-0097)"
         )
     if kind.refine is not None and not callable(kind.refine):
         raise ValueError("refine must be callable(controller, abstraction)")

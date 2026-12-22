@@ -1,4 +1,4 @@
-"""Relations that hold for most states of a cell (ddma.core.coverage, R-0094)."""
+"""Relations that hold for most states of a cell (ddma.core.coverage, R-0097)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ Z = 0.1
 
 
 def _step(x):
-    """The example of R-0094, item 3: cells A = [0, 1), B = [1, 2), C = [2, 3)."""
+    """The example of R-0097, item 3: cells A = [0, 1), B = [1, 2), C = [2, 3)."""
     x = np.asarray(x, float)
     return np.where(x < 1, 2 - Z / 2, np.where(x < 2 - Z, 1.5, 2.5))
 
@@ -193,7 +193,7 @@ def test_success_probability():
 
 
 def test_example_where_every_real_run_fails():
-    """R-0094, item 3: the relation holds with violation 0.1 and the redrawn bound is 0.81,
+    """R-0097, item 3: the relation holds with violation 0.1 and the redrawn bound is 0.81,
     but every run from A is in C after two moves."""
     rng = np.random.default_rng(0)
     A = _abstraction()
@@ -209,7 +209,7 @@ def test_example_where_every_real_run_fails():
 
 
 def test_density_bound_is_attained_by_a_real_run():
-    """R-0094, item 4: A = [0, 1) misses its last tenth and spreads the rest evenly over
+    """R-0097, item 4: A = [0, 1) misses its last tenth and spreads the rest evenly over
     [1, 1 + 1/k), so the density of x_1 is k times the uniform one; B misses [1, 1 + Z)."""
     for k in (1.0, 2.0, 4.0):
         x0 = (np.arange(200000) + 0.5) / 200000
@@ -221,7 +221,7 @@ def test_density_bound_is_attained_by_a_real_run():
 
 
 def test_fixed_sequences_do_not_cover_a_controller_that_reacts():
-    """R-0094, several moves per draw: every fixed input sequence fails on a tenth of the
+    """R-0097, several moves per draw: every fixed input sequence fails on a tenth of the
     first states, the controller that applies input i in cell B_i fails on all of them."""
     x0 = (np.arange(10000) + 0.5) / 10000
     cell = np.floor(10 * x0).astype(int)  # the cell B_i reached from x_0
@@ -240,7 +240,7 @@ def test_guarantee():
     assert g.claim.kind == "satisfied_for_most_states" and g.claim.reading == "drawn_start"
     assert g.claim.probability == pytest.approx(0.9) and g.status == "published"
     assert not g.conditional() and g.overall_confidence() == pytest.approx(0.99)
-    assert g.depends_on == A.guarantees and g.results == ("R-0094",)
+    assert g.depends_on == A.guarantees and g.results == ("R-0097",)
     assert g.sources == A.guarantee.sources
 
     g = core.most_states_guarantee(A, "reach_avoid", 2, redrawn=True)

@@ -352,7 +352,7 @@ def refine(controller, abstraction: Abstraction) -> RefinedController:
     if r.coverage is not None:
         raise ValueError(
             f"a {r.kind!r} relation holds for most states of a cell only: a run can leave it, so "
-            "no controller refines with a guarantee for every run (R-0094). What such a "
+            "no controller refines with a guarantee for every run (R-0097). What such a "
             "controller is worth: ddma.core.most_states_guarantee"
         )
     if "control" not in r.transfers:
