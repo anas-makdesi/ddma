@@ -64,6 +64,8 @@ core struct.
 | `gene_regulation_soudjani` | P3 | gene regulation, $n_x = 3$, random; sampling interval not printed (1 s, from the numbers of Sec. 6.2.2) | Gaussian, grows with the state | probability of staying within 10 % of the steady state for 10 steps | Soudjani and Abate 2013, eq. (6.2) |
 | `office_building_haesaert` | P4 | office air temperature, linear, $n_x = 5$, random, unlimited input; four smaller models in `setup` | Gaussian | stay within 0.5 degrees for 6 steps with the largest probability | Haesaert et al. 2017, Sec. 5.3 |
 | `two_zone_heating_haesaert` | P5 | two heated zones and the outside temperature, linear, random, unlimited inputs | Gaussian | reach $[20.5, 21]^2$ and stay | Haesaert et al. 2017, eq. (2) |
+| `jump_linear_julius` | P6 | linear, continuous time, $n_x = 6$, two outputs, no input, random | Brownian noise and jumps proportional to the state | largest output gap to three simpler systems | Julius and Pappas 2009, Sec. V-A, eq. (48) |
+| `chain_automaton_julius` | P7 | oscillator that switches at random between 21 frequencies, continuous time, written as one linear system with $n_x = 42$; other frequency steps with `ddma.benchmarks.jump_linear.chain_automaton` | Brownian noise proportional to the state, random switches | largest output gap to one oscillator | Julius and Pappas 2009, Sec. V-B |
 | `unicycle_mpc_safe` | A11 | unicycle, continuous time, inputs $(v, \delta)$ | $w \in [-0.05, 0.05]^3$ | reach-avoid (sets in figure only) | EJC 2023, Sec. 5, eq. (13) |
 | `unicycle_mpc_online` | A11 | unicycle, Euler $dT = 0.2$ | $d \in [-0.05, 0.05]^3$ | sequenced visits (sets in figure only) | ADHS 2024, Sec. 5, eq. (17) |
 | `dcdc_boost` | C1 | switched boost converter, two modes, continuous time ($\tau = 0.5$) | none | safety in $[1.3, 1.7] \times [5.7, 5.8]$ | Girard, Pola, Tabuada 2010, Sec. 5.1 |
@@ -215,7 +217,7 @@ fit without changing it:
   capabilities; zonotopes or polytopes add a new set type, not a new field.
 - `noise` is a read-only view of the system: the process disturbance $W$
   (`system.disturbance.support`), the measurement noise (`system.measurement_noise`) and, for
-  stochastic systems, a distribution (`noise.random` for the noise of a random system,
+  stochastic systems, a distribution (`noise.random` for the noise of a random system, the word `"continuous_time"` in continuous time,
   {doc}`random-systems`); `noise.kind` is `"none"`, `"bounded"` or
   `"stochastic"`. How the source drew $w$ for its data is `setup["data_law"]`.
 - `spec.kind` covers safety, reach-avoid, assume-guarantee contracts and LTL formulas over

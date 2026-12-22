@@ -361,6 +361,9 @@ nfail = nfail + check(kp.partial && ~ks.partial && isequal(kp.transfers.abstract
 kr = ddma.relation_kind('probabilistic_alternating_simulation');  % random systems (R-0096)
 nfail = nfail + check(isequal(kr.transfers.abstract, {'control_with_probability'}) && ...
     isequal(kst.transfers.abstract, {'control_with_probability'}), 'a random kind transfers no sure answer');
+kj = ddma.relation_kind('stochastic_simulation_function');  % continuous time (R-0110)
+nfail = nfail + check(kj.stochastic && isequal(kj.transfers.concrete, {'verification_with_probability'}), ...
+    'stochastic simulation function transfers verification with a probability');
 kp.key = 'test_partial'; kp.transfers = struct('abstract', {{'control'}}, 'concrete', {{}});
 nfail = nfail + check(raises(@() ddma.register_relation_kind(kp), 'ddma:relation_kind'), ...
     'a partial kind cannot transfer control');

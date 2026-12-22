@@ -24,6 +24,7 @@ from ..core import sets as _core_sets
 from ..core.guarantees import Citation
 from ..core.maps import SetValuedMap
 from ..core.statespace import ContinuousTimeSystem, DiscreteTimeSystem, LinearSystem
+from ..core.stochastic_ct import JumpDiffusionSystem
 from ..core.systems import System as _CoreSystem
 from ..core.timedomain import DiscreteTime, is_continuous_time
 
@@ -235,7 +236,9 @@ class Noise:
     generate data (``"uniform"``, or ``None`` when the source does not say).
 
     ``random`` is the law of the random noise :math:`\\varsigma` of a
-    :class:`~ddma.core.StochasticSystem` (``system.noise``), which acts beside :math:`w`.
+    :class:`~ddma.core.StochasticSystem` (``system.noise``), which acts beside :math:`w`; for a
+    :class:`~ddma.core.JumpDiffusionSystem` it is the word ``"continuous_time"``, because
+    Brownian motions and jump times are not drawn from one law per step.
     """
 
     process: Box | None = None
@@ -424,12 +427,15 @@ class Benchmark:
         d = s.disturbance
         m = getattr(s, "measurement_noise", None)
         r = getattr(s, "noise", None)
+        random = None if r is None else r.distribution
+        if isinstance(s, JumpDiffusionSystem):
+            random = "continuous_time"
         return Noise(
             process=None if d is None else d.support,
             measurement=None if m is None else m.support,
             distribution=None if d is None else d.distribution,
             data_law=self.setup.get("data_law"),
-            random=None if r is None else r.distribution,
+            random=random,
         )
 
     def sample_transitions(self, rng: np.random.Generator, n: int):

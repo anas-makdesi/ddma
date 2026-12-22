@@ -124,7 +124,7 @@ join the wave whose machinery they need.
 | 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | planned |
 | 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | planned |
 | 6 Stochastic | 33 | Badings et al. 2023 | M4.9 | done [#227](https://github.com/anas-makdesi/ddma/pull/227) (without the merged scheme of Sec. 5.3) |
-| 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | planned |
+| 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | done [#237](https://github.com/anas-makdesi/ddma/pull/237) (without inputs) |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | done [#219](https://github.com/anas-makdesi/ddma/pull/219) (core part), [#224](https://github.com/anas-makdesi/ddma/pull/224) |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | planned |
 | 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | done [#215](https://github.com/anas-makdesi/ddma/pull/215), [#221](https://github.com/anas-makdesi/ddma/pull/221) |
@@ -367,7 +367,7 @@ time, when a reproduction needs them.
 | M4.7 | **Lahijanian, Andersson, Belta (TAC 2015)**: interval MDP abstraction. Wave 6, #30; IMPaCT or IntervalMDP.jl as cross-check. | Paper results reproduced on M4.3. | planned; models in which single cells are split are ready [#231](https://github.com/anas-makdesi/ddma/pull/231) |
 | M4.8 | **Dutreix, Coogan (TAC 2021)**: interval Markov chains for mixed-monotone systems. Wave 6, #31. | Paper results reproduced; compared with M2.7. | planned; models in which single cells are split are ready [#231](https://github.com/anas-makdesi/ddma/pull/231) |
 | M4.9 | **Badings et al. (2023)**: scenario interval MDPs for unknown noise. Wave 6, #33. | Paper results reproduced with the stated confidence. | done [#227](https://github.com/anas-makdesi/ddma/pull/227) (`ddma.methods.target_point_abstraction`, R-0101): model sizes of Table 2 equal, Table 3 and the drone reproduced up to two values; cells without samples keep an upper bound, because Thm. 2 is false as printed; not in the comparison harness yet (needs a task whose answer is a probability); Sec. 5.3 and the satellite example left out |
-| M4.10 | **Julius, Pappas (TAC 2009)**: stochastic simulation functions. Wave 6, #8. | Error bound of the source reproduced on its example. | planned; random systems in continuous time and bounds on their gaps are ready [#234](https://github.com/anas-makdesi/ddma/pull/234) |
+| M4.10 | **Julius, Pappas (TAC 2009)**: stochastic simulation functions. Wave 6, #8. | Error bound of the source reproduced on its example. | done: Python [#234](https://github.com/anas-makdesi/ddma/pull/234) (core part), [#237](https://github.com/anas-makdesi/ddma/pull/237) (`ddma.methods.stochastic_bisimulation`, R-0110, relation kind `stochastic_simulation_function`); Fig. 7 reproduced, the levels of Figs. 2 to 4 not; inputs, one matrix per location and MATLAB are left |
 | M4.11 | **Zamani et al. (2014)**: approximate bisimulation of stochastic systems in moments. Wave 6, #32. | Paper results reproduced. | planned; random systems in continuous time and bounds on their gaps are ready [#234](https://github.com/anas-makdesi/ddma/pull/234) |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
@@ -494,4 +494,5 @@ linked in the M0 and M1 tables.
 | [#232](https://github.com/anas-makdesi/ddma/pull/232) | M2.21 |
 | [#233](https://github.com/anas-makdesi/ddma/pull/233) | M2.20 |
 | [#234](https://github.com/anas-makdesi/ddma/pull/234) | M4.10, M4.11 (random systems in continuous time, core part) |
+| [#237](https://github.com/anas-makdesi/ddma/pull/237) | M4.10 |
 | [#236](https://github.com/anas-makdesi/ddma/pull/236) | M4.3 (no time limit for a concrete system) |
