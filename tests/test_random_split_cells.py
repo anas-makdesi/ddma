@@ -283,3 +283,23 @@ def test_partitions_that_are_refused():
 
     with pytest.raises(ValueError, match="do not fill"):
         core.interval_abstraction(_system(), Hole(_root(3)), INPUTS)
+
+
+def test_goals_without_a_time_limit_on_split_cells(split):
+    # the same cells in another order as a full grid: the same numbers, and more time helps
+    P = core.AdaptiveBoxPartition(_root(4))
+    P, fine = P.split(np.arange(P.n_cells)), _root(8)
+    lo, hi = P.cell_boxes(np.arange(P.n_cells))
+    to = fine.index_of(0.5 * (lo + hi))
+    target, avoid = core.Box([-0.5, -0.5], [0.5, 0.5]), core.Box([-2.0, 1.0], [2.0, 2.0])
+    a, b = (
+        core.probability_bounds(
+            core.interval_abstraction(_system(), X_q, INPUTS), None, target=target, avoid=avoid
+        )
+        for X_q in (P, fine)
+    )
+    np.testing.assert_allclose(a.lower[:-1], b.lower[to], atol=1e-6)
+    np.testing.assert_allclose(a.upper[:-1], b.upper[to], atol=1e-6)
+    short = core.probability_bounds(split[1], 3, target=target, avoid=avoid)
+    ever = core.probability_bounds(split[1], None, target=target, avoid=avoid)
+    assert np.all(ever.lower >= short.lower - 1e-6) and ever.lower.max() > 0.3
