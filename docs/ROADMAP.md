@@ -119,7 +119,7 @@ join the wave whose machinery they need.
 | 5 Linear, PWA, DAE | 24 | Kloetzer, Belta 2008 | M3.5 | done |
 | 5 Linear, PWA, DAE | 25 | Yordanov et al. 2012 | M3.6 | done |
 | 5 Linear, PWA, DAE | 12 | Alanwar et al. 2023 (compared with wave 5) | M3.3 | linear part done [#206](https://github.com/anas-makdesi/ddma/pull/206) |
-| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | planned |
+| 6 Stochastic | — | Markov systems, interval MDPs | M4.2, M4.3 | M4.3 in progress [#209](https://github.com/anas-makdesi/ddma/pull/209) |
 | 6 Stochastic | 29 | Soudjani, Abate 2013 | M4.6 | planned |
 | 6 Stochastic | 30 | Lahijanian, Andersson, Belta 2015 | M4.7 | planned |
 | 6 Stochastic | 31 | Dutreix, Coogan 2021 | M4.8 | planned |
@@ -358,7 +358,7 @@ time, when a reproduction needs them.
 |---|---|---|---|
 | M4.1 | **Measurement noise** in systems and data: an output map with noise, and data with measured outputs. Today's models are the case of exact state measurement. | Existing results unchanged; a test where noisy data still give a sound model. | planned |
 | M4.2 | **Markov systems.** A discrete-time stochastic system with a transition kernel, sampled from the stochastic benchmarks of the catalogue (ARCH-COMP entries). | Two instances: a linear Gaussian system and a nonlinear one. | planned |
-| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | planned |
+| M4.3 | **Interval MDP** as a second kind of abstract system: robust value iteration for safety and reach-avoid in the C++ core (Givan, Leach, Dean 2000), and export to the PRISM format for richer specifications; the product with the automata of MS extends to interval MDPs here. | Values checked against a published example and against an external solver on the same file. | in progress: finite models and horizons of $N$ steps [#209](https://github.com/anas-makdesi/ddma/pull/209) (`ddma.core.finite_stochastic`, R-0089: one distribution, intervals, or fixed probabilities of clusters per state and input; safety and reach-avoid in Python and C++; same values as IntervalMDP.jl [#205](https://github.com/anas-makdesi/ddma/pull/205); PRISM files [#207](https://github.com/anas-makdesi/ddma/pull/207)); left: unlimited horizon, the product with the automata of MS, guarantees for a concrete system (M4.5), MATLAB |
 | M4.4 | **Skovbekk, Laurenti, Frew, Lahijanian (TAC 2025)**: Gaussian-process interval-MDP abstraction. | Paper results reproduced; compared with M2.5 and ddma's models on shared benchmarks. | planned |
 | M4.5 | **Stochastic relations**: the $(\varepsilon, \delta)$ approximate simulation relations of Haesaert, Soudjani and Abate (2017) as a relation kind with its guarantee. Wave 6, #9. | One abstraction with a stated $(\varepsilon, \delta)$ and a test of the transferred bound. | planned |
 | M4.6 | **Soudjani, Abate (SIADS 2013)**: Markov-chain abstraction by gridding with an explicit error. Wave 6, #29; AMYTISS as cross-check. | Paper results reproduced; error bound checked against the source. | planned |
@@ -476,3 +476,5 @@ linked in the M0 and M1 tables.
 | [#109](https://github.com/anas-makdesi/ddma/pull/109) | MS.2, MS.4, MS.6 (and M2.7, the traffic controller) |
 | [#110](https://github.com/anas-makdesi/ddma/pull/110) | MS.2, MS.6: solver speed and the Oink cross-check |
 | [#112](https://github.com/anas-makdesi/ddma/pull/112) | Ongoing: performance (profiling) |
+| [#208](https://github.com/anas-makdesi/ddma/pull/208) | M4: references for the wave 6 core |
+| [#209](https://github.com/anas-makdesi/ddma/pull/209) | M4.3 (finite models, $N$ steps) |

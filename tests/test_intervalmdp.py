@@ -214,13 +214,21 @@ def test_bmdp_tool_file(tmp_path):
     m = random_model(rng, max_actions=1)
     write_bmdp_tool(tmp_path / "m.txt", m, terminal=[4, 2])
     back, terminal = read_bmdp_tool(tmp_path / "m.txt")
-    assert terminal.tolist() == [4, 2]
+    assert terminal.tolist() == [2, 4]
     for name in ("pair_ptr", "pair_action", "succ_ptr", "succ", "lower", "upper"):
         assert np.array_equal(getattr(back, name), getattr(m, name)), name
     with pytest.raises(ValueError, match="in every state"):
         write_bmdp_tool(tmp_path / "x.txt", staying_or_going())
     with pytest.raises(ValueError, match="terminal"):
         write_bmdp_tool(tmp_path / "x.txt", m, terminal=[12])
+    # a mask means the states where it is True, as in solve_with_intervalmdp
+    mask = np.isin(np.arange(m.n_states), [4, 2])
+    write_bmdp_tool(tmp_path / "mask.txt", m, terminal=mask)
+    assert (tmp_path / "mask.txt").read_text() == (tmp_path / "m.txt").read_text()
+    write_bmdp_tool(tmp_path / "set.txt", m, terminal={4, 2})
+    assert (tmp_path / "set.txt").read_text() == (tmp_path / "m.txt").read_text()
+    with pytest.raises(ValueError, match="one entry per state"):
+        write_bmdp_tool(tmp_path / "x.txt", m, terminal=mask[:-1])
 
 
 # ------------------------------------------------------------------- reference
