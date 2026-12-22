@@ -40,7 +40,8 @@ probability at least 0.935, whatever the disturbance does, and no controller get
 - The upper number covers the controllers named in the claim. If you give only some of the inputs,
   it covers only controllers that use those.
 - For noise known only from samples, give `alpha`. The bounds then hold with confidence $1 - \alpha$
-  over the samples, if you chose the grid and the inputs without looking at them. This is not a probability of the system, and ddma never multiplies the two.
+  over the samples, if you chose the grid and the inputs without looking at them. This is not a
+  probability of the system, and ddma never multiplies the two.
 
 ## Worst-case methods for a random system
 
