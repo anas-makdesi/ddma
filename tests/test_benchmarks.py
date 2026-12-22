@@ -36,6 +36,14 @@ def _f(b):
     s = b.system
     if core.is_static_map(s):
         return lambda x, z, w=None: s.evaluate(z, w)
+    if isinstance(s, core.StochasticSystem):  # the noise at its mean, a fixed value
+        value = np.array([c.mean for c in s.law.components])
+
+        def f(x, u, w=None):
+            return s.step(x, u, w, np.broadcast_to(value, (*np.shape(x)[:-1], value.size)))
+
+        f.noise = value
+        return f
     return s.rhs if core.is_continuous_time(s) else s.step
 
 
@@ -60,11 +68,13 @@ def test_registry():
         "bas7_control_12h_3std_read",
         "bas7_control_2std",
         "bas7_control_read",
+        "bistable_switch_dutreix",
         "building_bds01",
         "building_bdu01",
         "consensus_network_zamani",
         "dc_motor_pola",
         "dcdc_boost",
+        "gene_regulation_soudjani",
         "iss_iss01",
         "iss_isu01",
         "lorenz_tac",
@@ -73,6 +83,7 @@ def test_registry():
         "nonlinear_chain_10d",
         "nonlinear_chain_10d_open",
         "pendulum_janssens",
+        "random_linear_lahijanian",
         "scalar_map_tac",
         "scalar_map_thesis",
         "thermal_two_zone",
@@ -165,7 +176,9 @@ def test_entry_simulates(bid):
     x0 = b.sets["X"].sample(rng, 1)[0]
     us = b.sets["U"].sample(rng, 5)
     ws = b.noise.sample(rng, 5)
-    xs = b.system.simulate(x0, us, ws)
+    random = isinstance(b.system, core.StochasticSystem)
+    noise = {"noise": np.vstack([_f(b).noise] * 5)} if random else {}
+    xs = b.system.simulate(x0, us, ws, **noise)
     assert xs.shape == (6, b.system.n_x)
     np.testing.assert_array_equal(xs[1], _f(b)(x0, us[0], ws[0]))
     np.testing.assert_array_equal(xs[1:], np.vstack([_f(b)(xs[k], us[k], ws[k]) for k in range(5)]))

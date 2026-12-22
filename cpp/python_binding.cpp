@@ -10,6 +10,7 @@
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
 #include "ddma_small_lp.hpp"
+#include "ddma_stochastic.hpp"
 #include "ddma_synthesis.hpp"
 
 #include <algorithm>
@@ -703,7 +704,57 @@ static py::tuple solve_emerson_lei_cpp(arr8 owner, arri64 src, arri64 dst, arru6
   return py::make_tuple(win, s0, s1, build_seconds);
 }
 
+// ------------------------------------------------ finite stochastic models (one step)
+// The arrays are checked once by the Python constructors; only the sizes are checked here.
+static std::ptrdiff_t pair_work(const arri64& ptr, const arri64& pairs) {
+  const auto n_pairs = std::ptrdiff_t(ptr.size()) - 1;
+  const std::int64_t *p = ptr.data(), *k = pairs.data();
+  std::ptrdiff_t work = 0;
+  for (std::ptrdiff_t i = 0; i < std::ptrdiff_t(pairs.size()); ++i) {
+    if (k[i] < 0 || k[i] >= n_pairs) throw std::invalid_argument("pair out of range");
+    work += p[k[i] + 1] - p[k[i]];
+  }
+  return work;
+}
+
+static arr mean_exact(arri64 ptr, arri64 idx, arr prob, arr V, arri64 pairs) {
+  const auto work = pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_exact(ptr.data(), idx.data(), prob.data(), V.data(), pairs.data(), pairs.size(),
+                   work, o);
+  return out;
+}
+
+static arr mean_interval(arri64 ptr, arri64 idx, arr lower, arr upper, arr V, arri64 rank,
+                         arri64 pairs) {
+  if (rank.size() != V.size()) throw std::invalid_argument("rank and V must have one size");
+  const auto work = pair_work(ptr, pairs);
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_interval(ptr.data(), idx.data(), lower.data(), upper.data(), V.data(), rank.data(),
+                      pairs.data(), pairs.size(), work, o);
+  return out;
+}
+
+static arr mean_clusters(arri64 ptr, arr prob, arri64 mptr, arri64 members, arr V, bool highest,
+                         arri64 pairs) {
+  // clusters, not members: a cheap estimate that only decides about threads
+  const auto work = pair_work(ptr, pairs) * (1 + members.size() / std::max<py::ssize_t>(1, prob.size()));
+  arr out(pairs.size());
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::mean_clusters(ptr.data(), prob.data(), mptr.data(), members.data(), V.data(), highest,
+                      pairs.data(), pairs.size(), work, o);
+  return out;
+}
+
 PYBIND11_MODULE(_core, mod) {
+  mod.def("mean_exact", &mean_exact, "Mean of V per pair (one distribution)");
+  mod.def("mean_interval", &mean_interval, "Extreme mean of V per pair (probability bounds)");
+  mod.def("mean_clusters", &mean_clusters, "Extreme mean of V per pair (fixed cluster masses)");
   mod.def("monitor_list", &monitor_list, "Monitor level 2: one point against a list");
   mod.def("monitor_full", &monitor_full, "Monitor level 3: points [first, last) against all earlier ones");
   mod.def("monitor_all", &monitor_all, "check_data: all pairs");

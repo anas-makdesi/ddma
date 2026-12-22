@@ -236,6 +236,12 @@ IntervalMDP.jl (Julia) as an outside solver; see :doc:`../methods/intervalmdp`.
 .. autofunction:: ddma.tools.probabilistic.read_bmdp_tool
 .. autofunction:: ddma.tools.probabilistic.write_bmdp_tool
 .. autoexception:: ddma.tools.probabilistic.IntervalMDPError
+.. automodule:: ddma.tools.probabilistic.convert
+   :no-members:
+.. autofunction:: ddma.tools.probabilistic.to_interval_model
+.. autoclass:: ddma.tools.probabilistic.ExportedModel
+   :members: mask
+.. autofunction:: ddma.tools.probabilistic.from_interval_model
 
 Interval reachability and successor oracles (``ddma.methods.interval_reachability``, ``ddma.core.oracles``)
 -----------------------------------------------------------------------------------------------------------
@@ -1071,6 +1077,20 @@ Finite transition systems (the one contract all synthesis reads, core change 1):
 .. autoclass:: ddma.core.ReachResult
 .. autofunction:: ddma.core.as_finite
 
+Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
+
+.. automodule:: ddma.core.finite_stochastic
+   :no-members:
+.. autoclass:: ddma.core.StochasticTransitions
+   :members: n_states, n_inputs, enabled_mask, support, mean, to_intervals, safety_probability, reach_avoid_probability
+.. autoclass:: ddma.core.MarkovTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.IntervalTransitions
+   :members: from_dense, table, support, mean, to_intervals
+.. autoclass:: ddma.core.SetValuedTransitions
+   :members: from_clusters, from_transitions, table, support, mean, to_intervals
+.. autoclass:: ddma.core.ProbabilityResult
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
@@ -1129,6 +1149,37 @@ State-space systems (roadmap M1.5):
 .. autoclass:: ddma.core.LinearSystem
    :members: step, rhs, output, successor_box, successors, simulate, sample_transitions, discretize, capabilities, as_discrete_time_system, as_continuous_time_system, from_control
 .. autofunction:: ddma.core.rk4_step
+
+Random systems (wave 6; see :doc:`../guides/random-systems`):
+
+.. automodule:: ddma.core.stochastic
+   :no-members:
+.. autoclass:: ddma.core.StochasticSystem
+   :members: from_nominal, step, sample_step, simulate, sample_transitions, landing_probability, landing_range, estimate_landing, capabilities, to_dict
+.. autoclass:: ddma.core.AffineNoise
+   :members: scale_at, scale_bounds, pull_back
+.. autoclass:: ddma.core.LandingRange
+.. autoclass:: ddma.core.LandingEstimate
+.. autoclass:: ddma.core.StochasticDynamics
+.. autoclass:: ddma.core.LandingProbability
+.. autoclass:: ddma.core.LandingRanges
+.. automodule:: ddma.core.noise
+   :no-members:
+.. autoclass:: ddma.core.IndependentNoise
+   :members: support, sample, box_probability, box_range
+.. autoclass:: ddma.core.GaussianNoise
+   :members: support, sample, box_probability, box_range, image
+.. autoclass:: ddma.core.UniformNoise
+.. autoclass:: ddma.core.SampledNoise
+   :members: sample, counts, box_range
+.. autoclass:: ddma.core.Normal1D
+   :members: mass, best_start, best_rate
+.. autoclass:: ddma.core.Uniform1D
+   :members: mass
+.. autoclass:: ddma.core.NoiseLaw
+.. autoclass:: ddma.core.BoxProbability
+.. autoclass:: ddma.core.BoxProbabilityRange
+.. autofunction:: ddma.core.clopper_pearson
 
 Modes, switched systems and networks (core change 3; see :doc:`../guides/composition`):
 
