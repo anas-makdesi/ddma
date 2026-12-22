@@ -217,27 +217,31 @@ def zonotope_volume(Z, max_terms: int = 2_000_000) -> float:
 
 
 # ---------------------------------------------------------------- constrained zonotopes
-def _rref(A: np.ndarray, b: np.ndarray, err: np.ndarray):
+def _rref(A: np.ndarray, b: np.ndarray, base: np.ndarray, T: np.ndarray | None = None):
     """Row operations on ``[A | b]`` (Gauss-Jordan; pivot = entry largest relative to the
-    infinity norm of its row, as [scott2016constrained], Appendix), with a bound of the
-    rounding in each row carried along (``err``: the bound for the given rows,
-    :func:`_row_errors`).
+    infinity norm of its row, as [scott2016constrained], Appendix), with an estimate of the
+    rounding in each row.
 
-    Returns ``(A, b, err, weak)`` without redundant rows, or ``None`` when a row says that the
+    The estimate: each row is a combination :math:`t [A_0 | b_0]` of rows with the rounding
+    ``base`` (:func:`_row_errors`), so it carries :math:`\\sum_k |t_k|\\,\\mathrm{base}_k`.
+    ``T`` holds the combinations of the given rows (default: they are the rows with rounding
+    ``base``).
+
+    Returns ``(A, b, T, weak)`` without redundant rows, or ``None`` when a row says that the
     set is empty. Row operations keep the solution set of :math:`A \\xi = b` [elementary].
     Dividing a row by a pivot also divides its rounding, so when a row nearly depends on the
     others its reduced form can cut off points of the set (finding F-284). Hence:
 
     - a row whose remaining entries are all below its rounding is dropped (a superset);
     - a row whose rounding is above ``MAX_ROW_ERROR`` times its largest remaining entry is
-      not reduced: it is returned as it was given, after the others, with ``weak`` True.
-
-    The rows returned have the solutions of the rows given, up to ``err``."""
-    A0, b0, err0 = A, b, err
-    A, b, err = A.astype(float).copy(), b.astype(float).copy(), err.astype(float).copy()
-    nc = A.shape[0]
+      not reduced: it is returned as it was given, after the others, with ``weak`` True."""
+    nc, p = A.shape
+    T = np.eye(nc) if T is None else T
+    A0, b0, T0 = A, b, T
+    A, b, T = A.astype(float).copy(), b.astype(float).copy(), T.copy()
+    err = np.abs(T) @ base
     used_cols: list[int] = []
-    pivot_of: dict[int, int] = {}
+    solved: set[int] = set()
     free = set(range(nc))
     while free:
         best, bi, bj = 0.0, -1, -1
@@ -255,24 +259,24 @@ def _rref(A: np.ndarray, b: np.ndarray, err: np.ndarray):
         piv = A[bi, bj]
         A[bi] /= piv
         b[bi] /= piv
-        err[bi] /= abs(piv)
+        T[bi] /= piv
         A[bi, bj] = 1.0
         for i in range(nc):
             if i != bi and A[i, bj] != 0.0:
                 f = A[i, bj]
                 A[i] -= f * A[bi]
                 b[i] -= f * b[bi]
-                err[i] += abs(f) * err[bi]
+                T[i] -= f * T[bi]
                 A[i, bj] = 0.0
-                # entries that are rounding only; removing them moves the row by less than err
-                A[i, np.abs(A[i]) <= 1e-2 * err[i]] = 0.0
-        pivot_of[bi] = bj
+        err = np.abs(T) @ base
+        solved.add(bi)
         used_cols.append(bj)
         free.discard(bi)
     strong, weak = [], []
     for i in range(nc):
-        if i in pivot_of:
+        if i in solved:
             strong.append(i)
+            A[i, np.abs(A[i]) <= err[i] / p] = 0.0  # rounding only, together at most err[i]
         elif np.abs(A[i]).max(initial=0.0) > err[i]:
             weak.append(i)
         elif abs(b[i]) > np.abs(A[i]).sum() + err[i]:
@@ -280,7 +284,7 @@ def _rref(A: np.ndarray, b: np.ndarray, err: np.ndarray):
     return (
         np.vstack([A[strong], A0[weak]]),
         np.concatenate([b[strong], b0[weak]]),
-        np.concatenate([err[strong], err0[weak]]),
+        np.vstack([T[strong], T0[weak]]),
         np.arange(len(strong) + len(weak)) >= len(strong),
     )
 
@@ -365,10 +369,12 @@ def rescale_constrained_zonotope(Z):
     def empty_or_unchanged():
         return ConstrainedZonotope.empty(Z.dim) if Z.is_empty() else Z
 
-    red = _rref(Z.A, Z.b, _row_errors(Z.A, Z.b, Z.center))
+    base = _row_errors(Z.A, Z.b, Z.center)
+    red = _rref(Z.A, Z.b, base)
     if red is None:
         return empty_or_unchanged()
-    A, b, err, weak = red
+    A, b, T, weak = red
+    err = np.abs(T) @ base
     fi = factor_intervals(A[~weak], b[~weak], err=err[~weak])
     if fi is None:
         return empty_or_unchanged()
@@ -381,8 +387,19 @@ def rescale_constrained_zonotope(Z):
     fixed[np.nonzero(A[~weak][alone])[1]] = True
     allowed = EQUATION_TOL + ROUNDING * (np.abs(Z.generators).sum(axis=1) + np.abs(Z.center))
     fixed &= np.all(np.abs(Z.generators) * xr <= 1e-2 * allowed[:, None], axis=0)
-    xr = np.maximum(xr, min(1.0, err[~weak].max(initial=0.0) / MAX_ROW_ERROR))
-    xr[fixed] = 0.0
+    # a wider interval inside [-1, 1] is an enclosure too; it keeps the scaled constraints
+    # above their rounding
+    wide = np.maximum(xr, min(1.0, err[~weak].max(initial=0.0) / MAX_ROW_ERROR))
+    while True:
+        # fixing factors also moves the constraints they are in: not beyond the rounding that
+        # what is left of a constraint may carry
+        left = (np.abs(A) * wide)[:, ~fixed].max(axis=1, initial=0.0)
+        moved = (np.abs(A) * xr)[:, fixed].sum(axis=1)
+        bad = fixed & np.any(A[(left > 0) & (moved > MAX_ROW_ERROR * left)] != 0.0, axis=0)
+        if not bad.any():
+            break
+        fixed &= ~bad
+    xr = np.where(fixed, 0.0, wide)
     xm = np.clip(xm, -1.0 + xr, 1.0 - xr)
     G, c = Z.generators * xr, Z.center + Z.generators @ xm
     A2, b2 = A * xr, b - A @ xm
@@ -460,14 +477,15 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         raise ValueError("max_constraints must be >= 0")
     n = Z.dim
     c, G, A, b = Z.center.copy(), Z.generators.copy(), Z.A.copy(), Z.b.copy()
-    err = _row_errors(A, b, Z.center)
+    base, T = _row_errors(A, b, Z.center), np.eye(A.shape[0])
     while A.shape[0] > max_constraints:
-        red = _rref(A, b, err)
+        red = _rref(A, b, base, T)
         if red is None:
             return empty_or_dropped()
-        A, b, err, weak = red
+        A, b, T, weak = red
         if A.shape[0] <= max_constraints:
             break
+        err = np.abs(T) @ base
         As, bs = A[~weak], b[~weak]
         fi = factor_intervals(As, bs)
         if fi is None:
@@ -493,7 +511,7 @@ def eliminate_constraints(Z, max_constraints: int = 0):
             j = int(exact[0])
         elif weak.any() or not cand.size:
             keep_r = np.arange(A.shape[0]) != (A.shape[0] - 1 if weak.any() else np.argmax(err))
-            A, b, err = A[keep_r], b[keep_r], err[keep_r]
+            A, b, T = A[keep_r], b[keep_r], T[keep_r]
             continue
         else:
             H = [_hausdorff_estimate(G, A, int(k), rj[k]) for k in cand]
@@ -506,11 +524,11 @@ def eliminate_constraints(Z, max_constraints: int = 0):
         c = c + gj * b[i] / a_ij
         A_new = A - np.outer(Aj, A[i]) / a_ij
         b_new = b - Aj * b[i] / a_ij
-        err = err + np.abs(Aj / a_ij) * err[i]
+        T = T - np.outer(Aj, T[i]) / a_ij
         keep_c = np.arange(G.shape[1]) != j
         keep_r = np.arange(A.shape[0]) != i
         G = G[:, keep_c]
-        A, b, err = A_new[keep_r][:, keep_c], b_new[keep_r], err[keep_r]
+        A, b, T = A_new[keep_r][:, keep_c], b_new[keep_r], T[keep_r]
     out = _clean(ConstrainedZonotope, c, G, A, b, n)
     if out.is_empty() and not Z.is_empty():
         return ConstrainedZonotope(c, G)  # rounding: drop the constraints (a superset)
