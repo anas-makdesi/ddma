@@ -26,14 +26,23 @@ how far are these probabilities from the true ones?
 import numpy as np
 from ddma.methods import latent_model as lm, latent_training as lt
 
+
 class Line:  # a point pushed left or right; a run is over outside [-1, 1]
     n_actions, n_u, n_labels, time_limit = 2, 0, 1, 30
-    def reset(self, k, rng): return rng.uniform(-0.5, 0.5, (k, 1))
+
+    def reset(self, k, rng):
+        return rng.uniform(-0.5, 0.5, (k, 1))
+
     def step(self, x, u, rng):
         x = x + 0.2 * np.where(u == 1, 1, -1)[:, None] + rng.normal(0, 0.02, x.shape)
         return x, -0.5 * np.minimum(np.abs(x[:, 0]), 1), np.abs(x[:, 0]) > 1
-    def observe(self, x): return x
-    def labels(self, x): return np.abs(x) > 1
+
+    def observe(self, x):
+        return x
+
+    def labels(self, x):
+        return np.abs(x) > 1
+
 
 env, rng = Line(), np.random.default_rng(0)
 given = lambda y, rng: (y[:, 0] < 0).astype(int)  # the controller to imitate
