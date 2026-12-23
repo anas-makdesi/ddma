@@ -1,6 +1,6 @@
 Gracia, Laurenti, Mazo, Abate, Lahijanian 2025, Table 1 (samples drawn here)
 Pendulum, no time limit
-  100x100 cells, N = 5000, clusters, hoeffding: e_avg 0.114, without target and unsafe cells 0.119 (paper 0.552); mean lower bound 0.881
+  100x100 cells, N = 5000, clusters, hoeffding: e_avg 0.115, without target and unsafe cells 0.120 (paper 0.552); mean lower bound 0.880
     [<t> model, <t> bounds]
   100x100 cells, N = 100000, clusters, hoeffding: e_avg 0.018, without target and unsafe cells 0.019 (paper 0.003); mean lower bound 0.981
     [<t> model, <t> bounds]

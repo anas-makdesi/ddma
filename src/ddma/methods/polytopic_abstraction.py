@@ -39,6 +39,7 @@ the box :math:`f(X_q, u, W, C_i)` meets. Three models read this:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 import numpy as np
@@ -84,6 +85,8 @@ PIECES = "gracia2025beyond"
 RESULT = "R-0138"
 #: probability outside the pieces that is taken for the rounding error of their sum
 REST_TOLERANCE = 1e-12
+#: how many periods an image may lie away from 0: farther out, rounding hides the position
+MAX_TURNS = 2**20
 BOUNDS = ("clopper-pearson", "hoeffding")
 #: largest number of entries that a model may get by writing out where escaping mass can land
 MAX_ENTRIES = 200_000_000
@@ -299,7 +302,7 @@ class ClusteredTransitions(_TableTransitions):
 
         c_low, c_up = np.zeros((2, new_c[-1]))
         own = np.arange(self._cptr[-1]) + shift[_rows_of(self._cptr)]
-        c_low[own], c_up[own] = self._c_lower, self._c_upper
+        c_low[own], c_up[own] = (np.minimum(v, 1.0) for v in (self._c_lower, self._c_upper))
         c_up[new_c[1:][cluster_size > 0] - 1] = self.escape
         count = np.bincount(np.concatenate([old, row]), minlength=ptr.size - 1)
         return ClusteredTransitions(
@@ -337,6 +340,7 @@ class ClusteredTransitions(_TableTransitions):
         mass lands in one of these two (``R-0138``, item 3)."""
         n, m = self._n_states, self._n_inputs
         enabled = np.diff(self._ptr) > 0
+        leaks = enabled & (np.diff(self._ptr) < n)  # rows with some state to escape to
         # the two new states stay where they are, under their first input
         ptr = np.append(self._ptr, self._ptr[-1] + np.repeat([1, 2], m))
         base = ClusteredTransitions.__new__(ClusteredTransitions)
@@ -348,8 +352,8 @@ class ClusteredTransitions(_TableTransitions):
             _c_lower=np.append(self._c_lower, one), _c_upper=np.append(self._c_upper, one),
         ).items():  # fmt: skip
             setattr(base, name, value)
-        row = np.repeat(np.flatnonzero(enabled), 2)
-        size = np.append(enabled, np.zeros(2 * m, bool)).astype(np.int64)
+        row = np.repeat(np.flatnonzero(leaks), 2)
+        size = np.append(leaks, np.zeros(2 * m, bool)).astype(np.int64)
         idx = np.append(self._idx, [n, n + 1])
         return base._with_entries(m, ptr, idx, row, np.tile([n, n + 1], row.size // 2), size)
 
@@ -468,6 +472,8 @@ class NoisePieces:
             weight = _exact(weight, None)
             rest = max(1.0 - weight.sum(), 0.0)
         keep = weight > 0
+        if not keep.any():
+            raise ValueError("the law gives the region no probability")
         return cls(lo[keep], hi[keep], weight[keep], region, rest=rest, law=law)
 
     @classmethod
@@ -547,7 +553,10 @@ class _Landing:
             raise ValueError(f"the grid needs {system.n_x} coordinates")
         _check_inputs(U, system.input_space)
         if pieces.law is not None and not _same_law(pieces.law, system.law):
-            raise ValueError("the pieces come from another law than the noise of the system")
+            raise ValueError(
+                "the pieces come from another law than the noise of the system; make them with "
+                "NoisePieces.from_law(system.law, ...)"
+            )
         self.image = _affine_image(system) if image is None else image
         self.X, self.U, self.pieces = X, U, pieces
         self.shape = np.array(X.shape, np.int64)
@@ -576,6 +585,14 @@ class _Landing:
             low, high = X.lo[i], X.hi[i]
             if i in self.periodic and not np.all(np.isfinite(a[:, i]) & np.isfinite(b[:, i])):
                 raise ValueError(f"image must be bounded along the periodic coordinate {i}")
+            if i in self.periodic and np.any(b[:, i] - a[:, i] >= high - low):
+                raise ValueError(f"an image is longer than the period of coordinate {i}")
+            if i in self.periodic and np.any(
+                np.abs(np.append(a[:, i], b[:, i])) > MAX_TURNS * (high - low)
+            ):
+                raise ValueError(
+                    f"image is too far from the grid along the periodic coordinate {i}"
+                )
             for v, to in ((a[:, i], first), (b[:, i], last)):
                 turn = 0
                 if i in self.periodic:
@@ -637,7 +654,9 @@ def _same_law(a, b):
     """False when the plain-data forms of two laws differ; laws without one count as the same."""
     if a is b or not (hasattr(a, "to_dict") and hasattr(b, "to_dict")):
         return True
-    return a.to_dict() == b.to_dict()
+    x, y = (json.dumps(v.to_dict(), default=lambda w: np.asarray(w).tolist()) for v in (a, b))
+    # a law of measured values has them in ``samples``; its plain-data form only counts them
+    return x == y and np.array_equal(getattr(a, "samples", 0), getattr(b, "samples", 0))
 
 
 def _box_entries(first, last):
@@ -709,8 +728,9 @@ def _affine_image(system):
     def image(x_lo, x_hi, u_lo, u_hi, w_lo, w_hi):
         a, b = form.nominal_box(x_lo, x_hi, u_lo, u_hi)
         s, t = form.scale_bounds(x_lo, x_hi, u_lo, u_hi)
-        a = a + np.minimum(s * w_lo, t * w_lo)
-        b = b + np.maximum(s * w_hi, t * w_hi)
+        with np.errstate(invalid="ignore"):  # 0 times an infinite noise value is 0 here
+            low, high = ([np.where(k == 0, 0.0, k * w) for k in (s, t)] for w in (w_lo, w_hi))
+        a, b = a + np.minimum(*low), b + np.maximum(*high)
         D = form.clip_to
         return (a, b) if D is None else (np.clip(a, D.lo, D.hi), np.clip(b, D.lo, D.hi))
 

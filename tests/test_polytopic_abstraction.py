@@ -210,6 +210,14 @@ def test_limit_without_a_time_limit_covers_mass_that_comes_back():
     most = model.reach_avoid_probability([False, True, False], None, 100).lower
     assert most[0] == pytest.approx(1.0)
     assert np.all(r.limit >= most - 1e-9) and r.lower[0] == pytest.approx(0.9)
+    # a row that holds every state has nowhere to escape to
+    ptr, idx = [0, 3, 4, 5], [0, 1, 2, 1, 2]
+    low, up = [0, 0.4, 0, 1, 1], [0.4, 1, 0.2, 1, 1]
+    full = ClusteredTransitions(1, ptr, idx, low, up, ptr, np.arange(5), low, up, 0.1)
+    target, avoid = [False, True, False], [False, False, True]
+    short = full.reach_avoid_probability(target, avoid, None)
+    long = full.reach_avoid_probability(target, avoid, 2000)
+    np.testing.assert_allclose(short.lower, long.lower, atol=1e-6)
 
 
 # ------------------------------------------------------------------ pieces of the noise
@@ -493,6 +501,54 @@ def test_pieces_must_come_from_the_law_of_the_system():
             make(system, X, U, pieces, image=image)
     same = core.GaussianNoise(0.0, std=[0.3, 0.3], support=Box([-1, -1], [1, 1]))
     polytopic_abstraction(system, X, U, NoisePieces.from_law(same, same.support, 3), image=image)
+
+
+def test_measured_values_are_part_of_the_law():
+    from ddma.methods.wasserstein_abstraction import EmpiricalNoise
+
+    rng = np.random.default_rng(0)
+    one, other = (EmpiricalNoise(rng.uniform(c, c + 0.1, (50, 1))) for c in (0, 0.5))
+    nominal = core.LinearSystem([[0.5]], [[1.0]], Box([0], [1]), core.FiniteSet([[0.0]]))
+    system = core.StochasticSystem.from_nominal(nominal, other)
+    X, U = RectangularPartition.uniform([0], [1], [5]), core.FinitePointPartition([[0.0]])
+    with pytest.raises(ValueError, match="another law"):
+        set_valued_abstraction(system, X, U, NoisePieces.from_law(one, Box([0], [1]), 7))
+    set_valued_abstraction(system, X, U, NoisePieces.from_law(other, Box([0], [1]), 7))
+
+
+def test_huge_images_around_a_circle_are_refused():
+    law = core.UniformNoise([0], [1])
+    U = core.FinitePointPartition([[0.0]])
+    system = core.StochasticSystem(
+        lambda x, u, w, s: np.mod(x + s, 1.0), Box([0], [1]), core.FiniteSet([[0.0]]), noise=law
+    )
+    X, pieces = (
+        RectangularPartition.uniform([0], [1], [10]),
+        NoisePieces.from_law(law, law.support, 2),
+    )
+    for lo, hi in ((-1e20, 1e20), (1e300, 1e300), (-5e18, 5e18), (0, 1)):
+        for make in (polytopic_abstraction, set_valued_abstraction):
+            with pytest.raises(ValueError, match="period"):
+                make(system, X, U, pieces, periodic=[0],
+                     image=lambda a, *_, lo=lo, hi=hi: (a * 0 + lo, a * 0 + hi))  # fmt: skip
+
+
+def test_noise_without_an_end_on_some_coordinates_only():
+    nominal = core.LinearSystem(np.eye(2) / 2, [[0.0], [0.0]], Box([0, 0], [1, 1]),
+                                core.FiniteSet([[0.0]]))  # fmt: skip
+    law = core.GaussianNoise(0.0, std=[0.1, 0.1])
+    system = core.StochasticSystem.from_nominal(nominal, law, scale=[1.0, 0.0])
+    w = law.sample(np.random.default_rng(0), 300)
+    pieces = NoisePieces.from_samples(w, 5, support=Box([-np.inf] * 2, [np.inf] * 2))
+    X = RectangularPartition.uniform([0, 0], [1, 1], [4, 4])
+    a = polytopic_abstraction(system, X, core.FinitePointPartition([[0.0]]), pieces, alpha=0.1)
+    top = np.append(X.cell_centers(X.all_indices())[:, 1] > 0.5, False).astype(float)
+    assert np.all(a.abstract.stochastic_transitions().mean(top, True)[:16] <= 0.51 + top[:16])
+
+
+def test_region_without_probability():
+    with pytest.raises(ValueError, match="no probability"):
+        NoisePieces.from_law(core.GaussianNoise(0.0, std=[1.0]), Box([50], [51]), 3)
 
 
 def test_rounding_is_not_mass_outside_the_pieces():

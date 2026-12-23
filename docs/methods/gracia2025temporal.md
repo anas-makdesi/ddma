@@ -112,7 +112,7 @@ as the average over all states; for case 5 that average is 0.16 in ddma where th
 
 | case (Table 1 of `gracia2025temporal`) | $N$ | source | ddma | ddma, Clopper-Pearson |
 |---|---|---|---|---|
-| pendulum, $100^2$ cells | 5000 / $10^4$ / $10^5$ | 0.552 / 0.007 / 0.003 | 0.119 / 0.050 / 0.019 | 0.078 / / |
+| pendulum, $100^2$ cells | 5000 / $10^4$ / $10^5$ | 0.552 / 0.007 / 0.003 | 0.120 / 0.050 / 0.019 | 0.078 / / |
 | pendulum with less torque, $200^2$ | $5 \cdot 10^4$ / $10^6$ / $10^7$ | 0.440 / 0.048 / 0.033 | 0.100 / 0.029 / 0.026 | |
 | the same without clusters | $10^7$ | 0.164 | 0.087 | |
 | 3-D unicycle, $39^3$ | $10^4$ / $10^5$ / $10^6$ | 0.579 / 0.267 / 0.156 | 0.120 / 0.105 / 0.101 | 0.102 / / |
@@ -138,7 +138,7 @@ as the average over all states; for case 5 that average is 0.16 in ddma where th
   met with probability 1, and ddma proves it: the gap is 0.000 within 60 steps, and 0.063 within 30. The printed gap may come from
   an iteration that was stopped early (a guess).
 - *Target and obstacles.* Both papers take the unsafe set as one state. The first one seems to do so with the target as well (Sec. 4.2 calls it
-  bigger than the other regions); the second one does not say. Without `apart=` the gap of the interval model on $30^2$ cells is
+  bigger than the other regions); the second one defines the target as a set of states and does not say how many it used. Without `apart=` the gap of the interval model on $30^2$ cells is
   0.37 instead of 0.14.
 
 ## Complexity
