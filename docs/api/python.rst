@@ -1774,6 +1774,26 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.synthesis.finite_traces.holds_on_word
 .. autofunction:: ddma.synthesis.finite_traces.prefix_probability
 
+Controllers moved between random systems with networks (wave 8; see
+:doc:`../methods/nadali2025stochastic`):
+
+.. automodule:: ddma.methods.stochastic_neural_simulation
+   :no-members:
+.. autoclass:: ddma.methods.stochastic_neural_simulation.GapModel
+   :members: mean, box
+.. autoclass:: ddma.methods.stochastic_neural_simulation.ExponentialSum
+   :members: after
+.. autofunction:: ddma.methods.stochastic_neural_simulation.fit_transfer
+.. autofunction:: ddma.methods.stochastic_neural_simulation.certify_transfer
+.. autoclass:: ddma.methods.stochastic_neural_simulation.TransferCertificate
+   :members: failure, as_abstraction
+.. autofunction:: ddma.methods.stochastic_neural_simulation.check_model
+.. autofunction:: ddma.methods.stochastic_neural_simulation.run_bound
+.. autofunction:: ddma.methods.stochastic_neural_simulation.grid_slack
+.. autofunction:: ddma.methods.stochastic_neural_simulation.samples_needed
+.. autoclass:: ddma.methods.stochastic_neural_simulation.PrintedConditions
+   :members: slacks, possible, best_probability
+
 Small random models learned from a controller, and checks of their error (wave 8; see
 :doc:`../methods/delgrange2022distillation`):
 
