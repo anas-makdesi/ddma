@@ -843,6 +843,8 @@ Finite models whose bounds on the transition probabilities are functions of an i
 .. autofunction:: ddma.methods.continuous_inputs.expected_reward
 .. autofunction:: ddma.methods.continuous_inputs.safety_probability
 .. autofunction:: ddma.methods.continuous_inputs.reach_avoid_probability
+.. autoclass:: ddma.methods.continuous_inputs.ContinuousInputTransitions
+   :members: n_states, input_set, best_input, highest_mean, input_mean
 .. autoclass:: ddma.methods.continuous_inputs.ContinuousInputResult
 .. autoclass:: ddma.methods.continuous_inputs.InputBounds
    :members: bounds, slopes
@@ -1793,6 +1795,9 @@ Finite stochastic models (wave 6; see :doc:`../guides/stochastic`):
 
 .. automodule:: ddma.core.finite_stochastic
    :no-members:
+.. autoclass:: ddma.core.StochasticModel
+   :members: n_states, input_set, can_act, best_input, highest_mean, input_mean, safety_probability, reach_avoid_probability
+.. autoclass:: ddma.core.BestInput
 .. autoclass:: ddma.core.StochasticTransitions
    :members: n_states, n_inputs, enabled_mask, support, mean, contains, to_intervals, safety_probability, reach_avoid_probability, extreme, confined, embedded
 .. autoclass:: ddma.core.MarkovTransitions
