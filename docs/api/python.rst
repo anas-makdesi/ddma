@@ -1805,7 +1805,7 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autoclass:: ddma.methods.latent_transport.LearnedTransitions
    :members: restart, n_actions, probability, table
 .. autoclass:: ddma.methods.latent_transport.BitModel
-   :members: params, log_odds, draw, probability
+   :members: params, log_odds, draw, probability, words
 
 Progress facts (core change CR-2):
 

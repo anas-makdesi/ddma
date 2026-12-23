@@ -76,7 +76,7 @@ class TransportOptions:
     - ``temperatures`` of the relaxed random draws: next latent state, map to latent states,
       :math:`\\bar\\pi`, latent action of an input (the last for continuous inputs only);
     - ``stay``: probability that a restart lasts one more step, so it lasts 4 steps on average
-      (appendix B.2 of the source; its appendix B.8 counts 3);
+      (the 3 of the source's appendix B.8 are the steps after the first);
     - ``mix``, ``tau_mix``: as in :class:`~ddma.methods.latent_training.TrainingOptions`;
     - ``scale``: measure states and inputs in units of their spread (the source does not).
     """

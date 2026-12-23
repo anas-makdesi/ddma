@@ -218,6 +218,18 @@ def test_table_of_learned_transitions():
     assert prob.min() >= 0.05
 
 
+def test_words_found_bit_by_bit():
+    """All words with their probabilities; with ``first`` given that bit."""
+    M = learned(2).model
+    c = np.random.default_rng(3).normal(size=(3, 6)).astype(np.float32)
+    row, words, p = M.words(c, chunk=2)
+    assert row.size == 3 * 16 and np.allclose(np.bincount(row, p), 1)
+    assert np.allclose(p, M.probability(c[row], words), atol=1e-6)
+    row1, words1, p1 = M.words(c, first=1)
+    whole = M.probability(c[row1], words1) / M.probability(c[row1], words1, 1)
+    assert np.all(words1[:, 0] == 1) and np.allclose(p1, whole, atol=1e-6)
+
+
 def test_runs_with_restarts():
     """The restart follows every run, lasts 1 / (1 - stay) steps on average, has reward 0, and
     its label is the first."""
