@@ -58,7 +58,9 @@ in every cell. Without the proof it would be undecided.
 Cells and edges are identical to the stored ones, cell by cell and edge by edge. The networks give the stored
 trajectories up to rounding.
 
-**Table I.** The formulas are true on the graph of Fig. 2, except $\varphi_2$ from the cell named in the caption. As statements
+**Table I.** The formulas are true on the graph of Fig. 2, except
+$\varphi_2$ from the cell named in the caption, and $\varphi_3$ from the cell in the caption unless it is read as
+"such a move some day". As statements
 about the network none is proven:
 
 | formula, first cell | paper | graph of Fig. 2 | ddma, all states of the cell | share of 1000 simulated starts |
@@ -96,7 +98,8 @@ the runs of the NNV toolbox.
   of the network go there.
 - **Loops are deleted on the evidence of samples** (Assumption 2). For most deleted loops ddma finds a proof
   that the cell is left, so there the step was right. For the other 12 of 117 no proof was found, but 300 simulated runs
-  per cell all leave, the slowest after 640 steps.
+  per cell all leave, the slowest after several hundred steps. (Assumption 2 says that few samples in a cell follow from
+  leaving it. The recipe uses the converse.)
 - **Table I is about the graph.** An edge says that some state of the cell can take it. "Some run"
   cannot be concluded from that for a given state, and $\varphi_2$ holds only because loops and cells were deleted.
 - The caption of Table I starts from $P_{27}$ and $P_{26}$, the text from $P_{28}$ and $P_4$.

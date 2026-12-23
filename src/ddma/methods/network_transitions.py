@@ -35,6 +35,7 @@ input), one box per abstract input; a controller chooses among several abstract 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -73,7 +74,7 @@ REFINEMENT = Citation("reissig2017feedback", "Def. V.2, Thm. VI.3")
 _SAME = Assumption(
     "same_system",
     "every step of the concrete system from a state of the box, under an input of the input set, "
-    "lies in the bounds of the model",
+    "lies in the bounds of the model, and every state, also outside the box, has a next state",
 )
 _MARGIN = 1e-12  # added to every image, relative to its size
 
@@ -195,16 +196,27 @@ def _images(model, lo, hi):
     return a - _MARGIN * (1 + np.abs(a)), b + _MARGIN * (1 + np.abs(b))
 
 
-def _widest(model, lo, hi, weight):
-    """Per box the axis along which halving helps most: where the affine bounds of the outputs
-    vary most (relative to ``weight``, a length per output), else the longest side."""
+def _widest(model, lo, hi, weight, wide):
+    """Per box the axis, among those marked in ``wide``, along which halving helps most: where the
+    affine bounds of the outputs vary most (relative to ``weight``, a length per output), else the
+    longest side."""
     if hasattr(model, "linear_bounds"):
         B = model.linear_bounds(lo, hi)
         s = (np.abs(B.A_lo) + np.abs(B.A_hi) + np.abs(B.A_hi - B.A_lo)) / weight[:, None]
         s = s.sum(axis=1)
-        s = np.where(hi > lo, s + 1e-9 * s.max(axis=1, keepdims=True) + 1e-300, -1.0)
-        return s.argmax(axis=1)
-    return (hi - lo).argmax(axis=1)
+        s = np.where(np.isfinite(s), s, 0.0)  # bounds that overflow: any axis
+        longest = (hi - lo) / (hi - lo).max(axis=1, keepdims=True)
+        s = s + (1e-9 * s.max(axis=1, keepdims=True) + 1e-300) * longest
+        return np.where(wide, s, -1.0).argmax(axis=1)
+    return np.where(wide, hi - lo, -1.0).argmax(axis=1)
+
+
+def _idle(model, lo, hi, y_lo, y_hi, weight, wide):
+    """Per box whether halving the axes in ``wide`` gains nothing: with these axes shrunk to their
+    midpoint the image ``[y_lo, y_hi]`` stays the same up to 1e-6 of ``weight``."""
+    mid = 0.5 * (lo + hi)
+    a, b = _images(model, np.where(wide, mid, lo), np.where(wide, mid, hi))
+    return np.all((a - y_lo <= 1e-6 * weight) & (y_hi - b <= 1e-6 * weight), axis=1)
 
 
 def _halve(lo, hi, axis):
@@ -265,7 +277,8 @@ class CellTransitions:
     States :math:`0, \\dots, K - 1` are the cells of ``partition`` and :math:`K` is everything
     outside its box. ``possible`` (K + 1, |P|, K + 1): the edges, all that could not be ruled out.
     ``confirmed``: the edges for which a point of the cell is known that the model with its error
-    and disturbance sends there (up to rounding): no finer computation removes them. From
+    and disturbance sends there: no finer computation removes them. (Up to rounding: where an image
+    only touches a cell, an edge may be marked although the point just misses it.) From
     the state outside every edge is possible, as nothing is known there. ``n_boxes`` counts the
     boxes on which the model was bounded."""
 
@@ -276,7 +289,7 @@ class CellTransitions:
     possible: np.ndarray
     confirmed: np.ndarray
     n_boxes: int
-    _cache: dict = field(default_factory=dict, repr=False)
+    _cache: dict = field(default_factory=dict, init=False, repr=False)
 
     @property
     def outside(self) -> int:
@@ -339,7 +352,8 @@ class CellTransitions:
         ``propositions``: per name the cells (numbers, or a mask) where it holds; it is false
         outside the box. ``progress``: proofs of :meth:`leaving_proofs` and
         :func:`leaving_sets`. All inputs are branches
-        of the tree: "for all runs" means for all inputs."""
+        of the tree: "for all runs" means for all inputs. "For some run" is proven only where "for
+        all runs" is, also where one of several inputs would do."""
         from ..synthesis.ctl import check_ctl
 
         progress = tuple(progress)
@@ -399,8 +413,9 @@ class CellTransitions:
 
 class SafeCells:
     """The largest set of cells in which a controller can keep the run for ever, inside the cells
-    ``safe`` (a mask over the cells), for abstract inputs that are points: the fixed point of the
-    safety operator on :attr:`CellTransitions.transitions` ([tabuada2009verification], Thm. 6.6).
+    ``safe`` (a boolean mask over the cells), for abstract inputs that are points: the
+    fixed point of the safety operator on :attr:`CellTransitions.transitions`
+    ([tabuada2009verification], Thm. 6.6).
 
     ``winning`` (K,) and ``allowed`` (K, |P|): the cells and their inputs."""
 
@@ -408,7 +423,10 @@ class SafeCells:
         A = abstraction
         if not np.array_equal(A.input_lo, A.input_hi):
             raise ValueError("a controller needs input points, not input boxes")
-        r = A.transitions.safety(A.mask(np.asarray(safe, bool)))
+        safe = np.asarray(safe)
+        if safe.dtype != bool:
+            raise TypeError("safe is a boolean mask over the cells, not cell numbers")
+        r = A.transitions.safety(A.mask(safe))
         self.abstraction = A
         self.winning, self.allowed = r.winning[:-1], r.allowed[:-1]
         self.guarantee = Guarantee(
@@ -454,8 +472,8 @@ def cell_transitions(
     - ``partition``: cells that are exactly boxes;
     - ``inputs``: ``(lo, hi)`` (|P|, n_u), a box of inputs per abstract input; an edge is possible
       when some input of the box may lead there. Equal rows are input points;
-    - ``max_boxes``: budget. Then, and below ``finest`` times the size of a cell, edges stay
-      undecided and are kept;
+    - ``max_boxes``: budget. Then, and where every side that matters for the image is at most
+      ``finest`` times that of the cell, edges stay undecided and are kept;
     - ``points``: points per axis tried first in each cell to confirm edges.
 
     Each cell (times its input box) is bounded on boxes that are halved as long as their image meets
@@ -485,12 +503,15 @@ def cell_transitions(
             meets[:, :K] &= c_lo[:, i] <= y_hi[:, i, None]
             meets[:, :K] &= y_lo[:, i, None] < c_end[:, i]
         meets[:, K] = np.any((y_lo < bottom) | (y_hi > top), axis=1)
+        meets[np.isnan(y_lo).any(axis=1) | np.isnan(y_hi).any(axis=1)] = True  # nothing is known
         return meets
 
     def confirm(z, pair):
         for s in range(0, len(z), chunk):
             q, p = np.divmod(pair[s : s + chunk], P)
-            hit = reached(*model.box_bounds(z[s : s + chunk], z[s : s + chunk]))
+            y_lo, y_hi = model.box_bounds(z[s : s + chunk], z[s : s + chunk])
+            known = np.isfinite(y_lo).all(axis=1) & np.isfinite(y_hi).all(axis=1)
+            hit = reached(y_lo, y_hi) & known[:, None]
             np.logical_or.at(confirmed, (q, p), hit)
 
     # one box per (cell, input), and a first set of points inside it
@@ -499,10 +520,13 @@ def cell_transitions(
     size = np.where(hi > lo, hi - lo, 1.0)
     pair = np.arange(K * P)
     moving = np.any(hi > lo, axis=0)
-    axes = [(np.arange(points) + 0.5) / points if m else [0.5] for m in moving]
-    grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, lo.shape[1])
-    if len(grid) > 1000:  # many dimensions: some of the points
-        grid = grid[np.linspace(0, len(grid) - 1, 1000).astype(int)]
+    shape = [points if m else 1 for m in moving]
+    total = math.prod(shape)
+    if total <= 1000:
+        grid = (np.stack(np.unravel_index(np.arange(total), shape), axis=-1) + 0.5) / shape
+    else:  # many dimensions: some of the points
+        at = np.random.default_rng(0).integers(0, shape, (1000, len(shape)))
+        grid = (at + 0.5) / shape
     for t in grid:
         confirm(lo + t * (hi - lo), pair)
 
@@ -518,13 +542,18 @@ def cell_transitions(
             q, p = np.divmod(k, P)
             open_ = meets & ~confirmed[q, p]
             busy = open_.any(axis=1)
-            small = np.all((b - a) <= finest * size[k], axis=1)
+            wide = (b - a) > finest * size[k]
+            small = ~wide.any(axis=1)
             small |= n_boxes + sum(map(len, next_pair)) >= max_boxes
+            ask = np.flatnonzero(busy & ~small)
+            if ask.size:
+                same = (model, a[ask], b[ask], y_lo[ask], y_hi[ask], weight, wide[ask])
+                small[ask] = _idle(*same)
             stop = busy & small
             np.logical_or.at(kept, (q[stop], p[stop]), open_[stop])
             go = busy & ~small
             if go.any():
-                x, y = _halve(a[go], b[go], _widest(model, a[go], b[go], weight))
+                x, y = _halve(a[go], b[go], _widest(model, a[go], b[go], weight, wide[go]))
                 next_lo.append(x)
                 next_hi.append(y)
                 next_pair.append(np.concatenate([k[go], k[go]]))

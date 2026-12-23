@@ -12,7 +12,8 @@ Thm. 6.23), every state satisfies the formula or not.
 go to the other. Then "for all runs" can be proven and "for some run" cannot be read off the graph:
 an edge may belong to other states of the cell than the one the run is in. So a state is in ``yes``
 when every concrete state of its cell satisfies the formula, in ``no`` when none does, else
-undecided (R-0118, item 3). ``E`` is proven only where ``A`` is, as every state has some run. In a
+undecided (R-0118, item 3). ``E`` is proven only where ``A`` is, as every state has some run; this
+also holds with several inputs, although there one input could be enough. In a
 cell with two successors ``EX`` of one of them is undecided, and ``AX`` of the pair is proven.
 
 **Progress.** An abstraction has loops that no run follows for ever. Progress facts

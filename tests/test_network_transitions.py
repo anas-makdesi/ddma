@@ -140,6 +140,44 @@ def test_edges_of_a_shift():
     assert little.possible[:-1].sum() >= 8  # stopped early: nothing is lost
 
 
+def test_an_axis_that_does_not_matter_costs_nothing():
+    # x+ = x + 0.5 with an input that the network ignores; cells touch, so edges stay undecided
+    ignored = NeuralNetwork([[[1.0, 0.0]]], [[0.5]])
+    T = cell_transitions(ignored, grid(4, 1), inputs=([[-1.0]], [[1.0]]))
+    plain = cell_transitions(affine([[1.0]], [0.5]), grid(4, 1))
+    assert (T.possible == plain.possible).all() and T.n_boxes < 1000
+    # two states, the second one ignored
+    T = cell_transitions(affine([[0.9, 0.0], [0.3, 0.0]], [0.01, 0.02]), grid(8), finest=2**-6)
+    assert T.n_boxes < 20_000
+    constant = cell_transitions(affine(np.zeros((2, 2)), [0.0, 0.0]), grid(8))
+    assert constant.n_boxes == 64 and constant.confirmed[:-1, 0].any(axis=1).all()
+    # an axis that matters although the affine bounds are flat: |x|, seen as relu(x) + relu(-x)
+    bend = NeuralNetwork([[[1.0], [-1.0]], [[1.0, 1.0]]], [[0.0, 0.0], [0.25]])
+    T = cell_transitions(bend, RectangularPartition.uniform([-1.0], [1.0], [1]), finest=2**-6)
+    assert T.possible[0, 0].all() and T.undecided == 0
+
+
+def test_bounds_that_are_not_numbers_rule_nothing_out():
+    class Overflow:
+        n_in = 1
+
+        def box_bounds(self, lo, hi):
+            bad = hi > 0.8
+            return np.where(bad, np.nan, 0.5 * lo - 0.1), np.where(bad, np.nan, 0.5 * hi - 0.1)
+
+    T = cell_transitions(Overflow(), grid(2, 1), max_boxes=200)
+    assert T.possible[1].all() and T.undecided > 0 and not T.confirmed[1, 0, 2]
+    assert SafeCells(T, np.ones(2, bool)).winning.tolist() == [True, False]
+    with pytest.raises(TypeError, match="boolean mask"):
+        SafeCells(T, [0, 1])
+
+
+def test_many_dimensions():
+    n = 12
+    T = cell_transitions(affine(0.5 * np.eye(n), np.zeros(n)), grid(1, n), max_boxes=10)
+    assert T.confirmed[0, 0].tolist() == [True, False] and not T.possible[0, 0, 1]
+
+
 def test_error_covers_the_system():
     def f(x):
         return np.stack([0.9 * x[:, 0] + 0.2 * x[:, 1], 0.8 * x[:, 1] - 0.3 * x[:, 0] ** 2], axis=1)
@@ -166,7 +204,8 @@ def test_error_covers_the_system():
     E = T.possible.copy()
     q = int(P.index_of(x[:1])[0])
     E[q, 0, int(P.index_of(f(x[:1]))[0])] = False
-    B = dataclasses.replace(T, possible=E, _cache={}).as_abstraction(system)
+    assert T.transitions is T.transitions
+    B = dataclasses.replace(T, possible=E).as_abstraction(system)
     assert check_relation(B, step, rng=rng, states=x[:1]).refuted
     with pytest.raises(ValueError, match="vector field"):
         cell_transitions(NeuralAbstraction(net, cert, continuous=True), P)
