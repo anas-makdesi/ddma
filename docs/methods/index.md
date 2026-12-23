@@ -51,6 +51,7 @@ mathiesen2025certified
 majumdar2023neural
 abate2022neural
 adams2022formal
+delgrange2022distillation
 haesaert2017verification
 julius2009approximations
 yordanov2012temporal
