@@ -810,6 +810,31 @@ nominal one (Gracia et al. 2023, 2025; R-0128); see :doc:`../methods/gracia2025e
 .. autoclass:: ddma.methods.wasserstein_abstraction.TransportTransitions
    :members: mean, extreme, confined, support, embedded, to_intervals
 
+Bayesian linear regression (``ddma.numerics.bayesian_regression``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.numerics.bayesian_regression
+   :no-members:
+
+.. autoclass:: ddma.numerics.bayesian_regression.BayesianLinearModel
+   :members:
+
+One model for all parameters of a credible set (``ddma.methods.credible_set_abstraction``)
+------------------------------------------------------------------------------------------
+
+Finite models of a system learned by Bayesian linear regression (Schön et al. 2024; R-0145); see
+:doc:`../methods/schoen2024bayesian`.
+
+.. automodule:: ddma.methods.credible_set_abstraction
+   :no-members:
+
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_abstraction
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_set_system
+.. autofunction:: ddma.methods.credible_set_abstraction.credible_assumption
+.. autofunction:: ddma.methods.credible_set_abstraction.overlap_error
+.. autoclass:: ddma.methods.credible_set_abstraction.OverlapTransitions
+   :members: mean, extreme, confined, support, embedded, to_intervals
+
 Systems whose mode jumps at random (``ddma.methods.jump_abstraction``)
 ----------------------------------------------------------------------
 
@@ -875,6 +900,25 @@ Esmaeil Zadeh Soudjani et al. 2015; R-0144; see :doc:`../methods/soudjani2015dyn
 .. autofunction:: ddma.methods.bayesian_network.out_weights
 .. autoclass:: ddma.methods.bayesian_network.NetworkSafety
    :members: lower, upper
+
+Random systems that must stay safe at all times (``ddma.methods.switched_diffusion``)
+--------------------------------------------------------------------------------------
+
+Finite models that also count exits between the sampling instants (Laurenti et al. 2021; R-0143);
+see :doc:`../methods/laurenti2021formal`.
+
+.. automodule:: ddma.methods.switched_diffusion
+   :no-members:
+
+.. autoclass:: ddma.methods.switched_diffusion.SampledSwitchedDiffusion
+   :members: n_modes, n_x, n_u, state, sample_step
+.. autofunction:: ddma.methods.switched_diffusion.whitened_grids
+.. autofunction:: ddma.methods.switched_diffusion.diffusion_abstraction
+.. autofunction:: ddma.methods.switched_diffusion.all_time_safety
+.. autoclass:: ddma.methods.switched_diffusion.AllTimeBounds
+   :members: start, at
+.. autoclass:: ddma.methods.switched_diffusion.DiffusionCells
+   :members: abstract_state, unsafe, offsets, n_states
 
 Random models with inputs from a continuous set (``ddma.methods.continuous_inputs``)
 ------------------------------------------------------------------------------------

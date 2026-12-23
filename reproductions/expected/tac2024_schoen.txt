@@ -1,0 +1,54 @@
+1. Credible set for 1 - alpha = 0.9: squared radius, and its real probability
+  package, Van der Pol    8 unknowns: printed 9.21 (0.675), correct 13.36 (0.900)
+  building, n = 7 states 16 unknowns: printed 84.12 (1.000), correct 23.54 (0.900)
+  building, n = 2 rows   16 unknowns: printed 9.21 (0.096), correct 23.54 (0.900)
+2. Package delivery, 100 x 100 points, 5 inputs per axis
+  read off: Fig. 7 largest delta_1 0.18 for N = 1e4; Fig. 10 min/max 0/0.04, 0.21/0.47, 0.66/0.77
+  N =   10000 printed   largest delta_1 0.178, probability from 0.00 to 0.15
+  N =   10000 corrected largest delta_1 0.051, probability from 0.00 to 0.29
+  N =   10000 printed, only 5 inputs (corners and 0): probability from 0.00 to 0.09
+  N =  100000 printed   largest delta_1 0.056, probability from 0.19 to 0.51
+  N =  100000 corrected largest delta_1 0.016, probability from 0.51 to 0.69
+  N =  100000 printed, only 5 inputs (corners and 0): probability from 0.10 to 0.45
+  N = 1000000 printed   largest delta_1 0.018, probability from 0.64 to 0.78
+  N = 1000000 corrected largest delta_1 0.005, probability from 0.74 to 0.84
+  N = 1000000 printed, only 5 inputs (corners and 0): probability from 0.60 to 0.75
+2. Package delivery, 300 x 300 points, 5 inputs per axis
+  read off: Fig. 7 largest delta_1 0.18 for N = 1e4; Fig. 10 min/max 0/0.04, 0.21/0.47, 0.66/0.77
+  N =   10000 printed   largest delta_1 0.180, probability from 0.00 to 0.18
+  N =   10000 corrected largest delta_1 0.051, probability from 0.00 to 0.32
+  N =   10000 printed, only 5 inputs (corners and 0): probability from 0.00 to 0.12
+  N =  100000 printed   largest delta_1 0.057, probability from 0.24 to 0.56
+  N =  100000 corrected largest delta_1 0.016, probability from 0.54 to 0.73
+  N =  100000 printed, only 5 inputs (corners and 0): probability from 0.15 to 0.50
+  N = 1000000 printed   largest delta_1 0.018, probability from 0.66 to 0.80
+  N = 1000000 corrected largest delta_1 0.005, probability from 0.76 to 0.86
+  N = 1000000 printed, only 5 inputs (corners and 0): probability from 0.63 to 0.78
+3. Simulated runs of the controller for N = 1e6, printed delta_1
+  60 steps, 16 starting points: met in 0.94 to 0.98 of 500 runs (guaranteed: 0.64 to 0.78); from (-5, -5): 0.96 of 1000 (Fig. 12: 99 of 100)
+  100 steps, 16 starting points: met in 0.99 to 1.00 of 500 runs (guaranteed: 0.64 to 0.78); from (-5, -5): 1.00 of 1000 (Fig. 12: 99 of 100)
+4. Van der Pol, 200 x 200 points, 5 inputs, from (-2, 0), (0, 0), (0, 2), (1.5, 0)
+  N =   10000 printed   largest delta_1 0.523, probability 0.00 0.01 0.00 0.33
+  N =   10000 corrected largest delta_1 0.071, probability 0.00 0.24 0.29 0.58
+  N =  100000 printed   largest delta_1 0.177, probability 0.01 0.38 0.42 0.65
+  N =  100000 corrected largest delta_1 0.022, probability 0.24 0.53 0.56 0.74
+  N = 1000000 printed   largest delta_1 0.057, probability 0.25 0.57 0.60 0.76
+  N = 1000000 corrected largest delta_1 0.007, probability 0.35 0.62 0.65 0.79
+5. ddma, Van der Pol, 5 inputs, 60 steps, at least, from the points of section 4
+  24 x 24 cells, N =   10000, overlap     0.00 0.01 0.02 0.16
+  24 x 24 cells, N =   10000, disturbance 0.00 0.02 0.03 0.19
+  24 x 24 cells, N =  100000, overlap     0.00 0.04 0.05 0.25
+  24 x 24 cells, N =  100000, disturbance 0.00 0.05 0.07 0.26
+  24 x 24 cells, N = 1000000, overlap     0.00 0.06 0.08 0.28
+  24 x 24 cells, N = 1000000, disturbance 0.00 0.06 0.08 0.29
+  48 x 48 cells, N =   10000, overlap     0.05 0.21 0.23 0.47
+  48 x 48 cells, N =   10000, disturbance 0.08 0.30 0.33 0.56
+  48 x 48 cells, N =  100000, overlap     0.13 0.40 0.43 0.65
+  48 x 48 cells, N =  100000, disturbance 0.16 0.46 0.50 0.70
+  48 x 48 cells, N = 1000000, overlap     0.18 0.49 0.52 0.72
+  48 x 48 cells, N = 1000000, disturbance 0.19 0.51 0.55 0.74
+6. ddma, package delivery, 24 x 24 cells, 3 inputs per axis, no time limit, N = 1e6
+  masks       overlap     probability at least 0.630 to 0.678
+  masks       disturbance probability at least 0.997 to 0.998
+  closed sets overlap     probability at least 0.109 to 0.120
+  closed sets disturbance probability at least 0.667 to 0.672

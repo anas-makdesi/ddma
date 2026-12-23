@@ -48,6 +48,7 @@ coppola2024bundled
 badings2023probabilities
 nazeri2025formal
 gracia2025efficient
+schoen2024bayesian
 rickard2023formal
 mathiesen2025scalable
 nazeri2026factored
@@ -88,6 +89,7 @@ devonport2021symbolic
 coppola2026datadriven
 soudjani2013adaptive
 dutreix2021specification
+laurenti2021formal
 majumdar2024symbolic
 zamani2014symbolic
 jafarpour2025probabilistic
