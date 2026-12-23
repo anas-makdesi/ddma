@@ -41,6 +41,7 @@ import numpy as np
 
 from .capability import has
 from .guarantees import Assumption, Citation, Guarantee, _claim_dict
+from .sets import fixed_coordinates
 from .statespace import _rows, _sample_set, _sample_uncertainty
 from .stochastic_ct import Generator, LinearJumpDiffusion, Quadratic
 from .timedomain import TimeScope
@@ -399,7 +400,7 @@ def _corners(v, n: int, name: str) -> np.ndarray:
     hull = v.box_hull()
     if hull.dim != n or not (np.all(np.isfinite(hull.lo)) and np.all(np.isfinite(hull.hi))):
         raise ValueError(f"the set of {name} must be bounded and of dimension {n}")
-    free = np.flatnonzero(hull.lo < hull.hi)
+    free = np.flatnonzero(~fixed_coordinates(hull.lo, hull.hi))
     if free.size > 16:
         raise ValueError(f"the set of {name} has too many corners (2^{free.size})")
     out = np.repeat(hull.lo[None], 2**free.size, axis=0)

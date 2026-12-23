@@ -37,7 +37,7 @@ import itertools
 
 import numpy as np
 
-from ._lp_bounds import upper_bounds
+from ._lp_bounds import largest_on_points, upper_bounds
 from .sets import Box, Euclidean, Sampleable, SupportFunction
 from .zonotope import MeetsBoxes
 
@@ -332,13 +332,15 @@ class Polytope:
 
     def box_hull(self) -> Box:
         """The smallest box containing the set, up to the solver's accuracy; infinite where
-        the set is unbounded. Raises ``ValueError`` for the empty set. Cached.
+        the set is unbounded. Raises ``ValueError`` for the empty set, by the answer of
+        :meth:`is_empty`, which is the solver's own. Cached.
 
         Every side is a bound that holds for every point of the set as stored, with
         coefficients of any size: 2n linear programs propose it and it is evaluated in exact
         arithmetic (:mod:`ddma.core._lp_bounds`), so an inaccurate solver can only make the
         box larger, or infinite. For a set built with :meth:`from_vertices` it is the
-        smallest box around the points given."""
+        smallest box around the points given; copies and images of the set keep the points,
+        :meth:`to_dict` keeps the rows only."""
         if self._hull is None:
             if self.is_empty():
                 raise ValueError("the empty set has no box hull")
@@ -358,10 +360,7 @@ class Polytope:
         D = np.atleast_2d(np.asarray(D, float))
         if self._points is None:
             return upper_bounds(D, *self._lp_rows())
-        V = self._points
-        # rounding of a scalar product: at most n eps / (1 - n eps) times |d|'|x|
-        room = 2 * (self.dim + 1) * np.finfo(float).eps * (np.abs(D) @ np.abs(V).T)
-        return (D @ V.T + room).max(axis=1)
+        return largest_on_points(D, self._points)
 
     def is_bounded(self) -> bool:
         """Whether the set is bounded (the empty set is). Cached."""
@@ -637,20 +636,22 @@ class Polytope:
                         r[r == 0] = 1.0
                         M /= r[:, None]
                         v /= r
-            return Polytope(H, k, H_eq, k_eq)
+            return Polytope(H, k, H_eq, k_eq)._with_points(self, lambda V: V @ A.T + b)
         self._need_bounded("affine_image() with a singular or non-square map")
         return Polytope.from_vertices(self.vertices() @ A.T + b)
 
     def translate(self, v) -> Polytope:
         """:math:`X + v` (exact)."""
         v = np.asarray(v, float).reshape(-1)
-        return Polytope(self.H, self.k + self.H @ v, self.H_eq, self.k_eq + self.H_eq @ v)
+        P = Polytope(self.H, self.k + self.H @ v, self.H_eq, self.k_eq + self.H_eq @ v)
+        return P._with_points(self, lambda V: V + v)
 
     def reflect(self) -> Polytope:
         """:math:`-X = \\{-x : x \\in X\\}` (exact). The "Minkowski difference" of
         [belta2017formal], Def. A.8, is ``X.minkowski_sum(Y.reflect())``; the Pontryagin
         difference is :meth:`pontryagin_difference`."""
-        return Polytope(-self.H, self.k, -self.H_eq, self.k_eq)
+        P = Polytope(-self.H, self.k, -self.H_eq, self.k_eq)
+        return P._with_points(self, lambda V: -V)
 
     def minkowski_sum(self, other) -> Polytope:
         """:math:`X \\oplus Y = \\{x + y\\}` ([belta2017formal], Def. A.7) of two bounded
@@ -820,10 +821,18 @@ class Polytope:
 
     __hash__ = None
 
+    def _with_points(self, source, f) -> Polytope:
+        """This set, with the points of ``source`` (see :meth:`from_vertices`) mapped by ``f``:
+        the box of an image is then still the one around the points."""
+        if source._points is not None:
+            self._points = f(source._points) + 0.0
+        return self
+
     def __reduce__(self):
         return (
             type(self),
             (np.array(self.H), np.array(self.k), np.array(self.H_eq), np.array(self.k_eq)),
+            None if self._points is None else {"_points": self._points},
         )
 
     def to_dict(self) -> dict:

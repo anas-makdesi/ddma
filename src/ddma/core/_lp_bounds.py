@@ -14,9 +14,9 @@ small. The source evaluates in interval arithmetic or with directed rounding; he
 numbers are exact fractions, and only the result is rounded, upwards.
 
 The term :math:`r^\\top x` needs bounds of the coordinates. The source assumes them, and
-`keil2006computational`, Thm. 2, asks for :math:`r_j = 0` where there is none. Here they are
-themselves among the bounds asked for, and are found together. Let the coordinates :math:`G`
-have proposals for both :math:`\\pm e_j` whose remainders vanish outside :math:`G`. With
+`keil2006computational`, Thm. 2, asks for :math:`r_j = 0` where there is none on either
+side. Here they are themselves among the bounds asked for, and are found together. Let the
+coordinates :math:`G` have proposals for both :math:`\\pm e_j` whose remainders vanish outside :math:`G`. With
 :math:`R_{ji}` the larger :math:`|r_i|` of the two and :math:`v_j \\ge 0` at least the two
 constants, every :math:`x \\in X` has :math:`|x| \\le v + R |x|` on :math:`G`. If a vector
 :math:`z > 0` has :math:`R z < z` and :math:`v + R z \\le z`, then :math:`|x| \\le z`
@@ -33,7 +33,7 @@ from fractions import Fraction
 
 import numpy as np
 
-__all__ = ["upper_bounds"]
+__all__ = ["largest_on_points", "upper_bounds"]
 
 #: a bound further than this above the solver's own value (relative, at least 1) is tried again
 _GAP = 1e-7
@@ -71,7 +71,8 @@ class _Rows:
     def scaled(self):
         """Powers of two ``(row, col, size)`` that bring the entries of ``M`` and ``b`` near 1
         (rows and columns in turn divided by the geometric mean of their extreme entries), and
-        the scaled data. HiGHS drops entries below 1e-9 and has absolute tolerances."""
+        the scaled data; empty when the numbers leave the range of floats. HiGHS drops entries
+        below 1e-9 and has absolute tolerances."""
         if self._scaled is None:
             A = np.abs(self.M)
             A[A == 0] = np.nan
@@ -90,11 +91,15 @@ class _Rows:
                 row = -middle(L + col[None, :], 1)
                 col = -middle(L + row[:, None], 0)
             row, col = np.round(row), np.round(col)
-            M = np.ldexp(np.ldexp(self.M, row[:, None].astype(int)), col[None, :].astype(int))
-            b = np.ldexp(self.b, row.astype(int))
+            with np.errstate(over="ignore"):
+                M = np.ldexp(np.ldexp(self.M, row[:, None].astype(int)), col[None, :].astype(int))
+                b = np.ldexp(self.b, row.astype(int))
             top = np.abs(b).max(initial=0.0)
-            size = int(np.round(np.log2(top))) if top > 0 else 0
-            self._scaled = M, np.ldexp(b, -size), row.astype(int), col.astype(int)
+            if np.isfinite(top) and np.all(np.isfinite(M)):
+                size = int(np.round(np.log2(top))) if top > 0 else 0
+                self._scaled = M, np.ldexp(b, -size), row.astype(int), col.astype(int)
+            else:
+                self._scaled = ()
         return self._scaled
 
 
@@ -105,8 +110,13 @@ def _solve(rows: _Rows, d, scaled: bool):
 
     m = rows.m
     if scaled:
+        if not rows.scaled():
+            return "none", None, None
         M, b, row, col = rows.scaled()
-        c = np.ldexp(d, col)
+        with np.errstate(over="ignore"):
+            c = np.ldexp(d, col)
+        if not np.all(np.isfinite(c)):
+            return "none", None, None
         shift = int(np.round(np.log2(np.abs(c).max()))) if np.any(c) else 0
         c = np.ldexp(c, -shift)
     else:
@@ -217,6 +227,17 @@ def _coordinate_bounds(proposals, n):
         if all(b < a and c + b <= a for a, b, c in zip(zz, Rz, v)):
             return dict(zip(order, zz))
     return {}
+
+
+def largest_on_points(D, V) -> np.ndarray:
+    """For each row ``d`` of ``D`` the largest :math:`d^\\top x` over the rows of ``V``, in
+    exact arithmetic and rounded upwards."""
+    points = [[Fraction(float(a)) for a in x] for x in V]
+    out = []
+    for d in np.atleast_2d(np.asarray(D, float)):
+        use = [(int(j), Fraction(float(d[j]))) for j in np.flatnonzero(d)]
+        out.append(_up(max(sum((q * x[j] for j, q in use), Fraction(0)) for x in points)))
+    return np.array(out)
 
 
 def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:

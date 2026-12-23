@@ -3,6 +3,8 @@ in exact arithmetic, never lie outside its box, whatever the size of the coeffic
 
 from __future__ import annotations
 
+import copy
+import pickle
 from fractions import Fraction
 
 import numpy as np
@@ -19,6 +21,8 @@ from ddma.core import (
 )
 from ddma.core import _lp_bounds as lp_bounds
 from ddma.core.frames import FramePartition
+from ddma.core.sets import fixed_coordinates
+from ddma.core.supermartingale import _corners
 
 pytest.importorskip("scipy")
 
@@ -179,3 +183,51 @@ def test_successor_box_with_a_polytope_of_disturbances():
     )
     _, hi = S.successor_box([[0.0]], [[0.0]], [[0.0]], [[0.0]])
     assert hi[0, 0] >= 1.9
+
+
+# ------------------------------------------------------------------ found by the reviews
+
+
+def test_points_survive_copies_and_images():
+    P = Polytope.from_vertices([[0, 0], [1e10, 0], [0, 1.0]])
+    want = P.box_hull()
+    same = [copy.copy(P), copy.deepcopy(P), pickle.loads(pickle.dumps(P)), P.translate([0, 0])]
+    same += [P.affine_image(np.eye(2)), P.reflect().reflect()]
+    assert all(Q.box_hull() == want for Q in same)
+    G = RectangularPartition([[-1, 1e9, 1.1e10], [0, 0.4, 0.8, 1.2]])
+    for part in (G, FramePartition(Frame.linear(np.eye(2)), G)):
+        assert 2 in part.cells_meeting(P)  # holds (0, 1)
+
+
+def test_cells_of_a_nearly_singular_frame():
+    """The bounds are taken in the directions of the frame, without its rounded inverse."""
+    M = [
+        [-0.7819084623568421, -0.2571922406188707],
+        [-0.7819084724752365, -0.25719224320808753],
+    ]
+    e = 1.0391006979907655  # (-1, -1) is mapped just beyond it
+    G = RectangularPartition([[-10, e, 2 * e + 10], [-10, 10]])
+    S = Polytope.from_box(Box([-1, -1], [1, 1]))
+    assert list(FramePartition(Frame.linear(M), G).cells_meeting(S)) == [0, 1]
+
+
+def test_a_coordinate_with_one_value_stays_fixed():
+    """x_j = 0.1 / 3 is no float, so its box has a tiny width; it is still no free coordinate."""
+    n = 17
+    P = Polytope([np.eye(n)[0], -np.eye(n)[0]], [1, 0], 3 * np.eye(n)[1:], np.full(n - 1, 0.1))
+    B = P.box_hull()
+    value = Fraction(0.1) / 3
+    assert Fraction(float(B.lo[1])) <= value <= Fraction(float(B.hi[1]))
+    assert list(np.flatnonzero(~fixed_coordinates(B.lo, B.hi))) == [0]
+    assert _corners(P, n, "u").shape == (2, n)
+    assert list(fixed_coordinates([0, 0, -np.inf, 1], [0, 1e-300, 0, 1 + 1e-12])) == [
+        True, False, False, False,
+    ]  # fmt: skip
+
+
+def test_numbers_near_the_end_of_the_range():
+    B = Polytope([[1e-310], [1], [-1]], [1, 1, 1]).box_hull()
+    assert B == Box([-1], [1])
+    P = Polytope.from_vertices([[1e-200], [2e-200]])
+    assert P._upper_bounds([[1e-200]])[0] > 0
+    assert Polytope.from_vertices([[1e200], [2e200]])._upper_bounds([[-1e200]])[0] < -1e300

@@ -749,16 +749,16 @@ class FramePartition:
         """Flat indices of cells that may meet ``S`` (a superset; sound). For an affine
         frame: the cells of the frame's partition meeting the box hull of :math:`\\Phi(S)`,
         computed from the support function of ``S`` when it has one, else from its box hull.
-        A polytope ``S`` in an invertible frame is mapped exactly first."""
+        For a polytope ``S`` the hull is proven to hold :math:`\\Phi(S)`."""
         f = self.frame
-        if isinstance(S, Polytope) and f.is_affine and f.bijective:
-            return self.partition.cells_meeting(S.affine_image(f.matrix, f.offset))
         if f.is_affine:
             M, b = f.matrix, f.offset
             if isinstance(S, Polytope):
                 if S.is_empty():
                     return np.array([], dtype=np.intp)
-                hi, lo = S._upper_bounds(M) + b, -S._upper_bounds(-M) + b
+                # bounds proven for the rows of S as given, in the directions of the frame
+                hi = np.nextafter(S._upper_bounds(M) + b, np.inf)
+                lo = np.nextafter(-S._upper_bounds(-M) + b, -np.inf)
                 lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
             elif hasattr(S, "support"):
                 hi = S.support(M) + b
