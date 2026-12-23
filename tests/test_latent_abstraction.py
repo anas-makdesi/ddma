@@ -230,6 +230,10 @@ def test_thin_and_touching_sets():
     assert not (A.answers() == -1).any()
     A = latent_abstraction(S, h, (40,), 40, goal=Box([1.0, -1.0], [1.5, 1.0]))
     assert A.answers()[A.abstract_state([1.0, 0.0])][0] == 0
+    A = latent_abstraction(S, h, (9,), 9, goal=Box([0.0, 0.0], [0.0, 0.0]), goal_reading="image")
+    assert not A.goal.any()
+    outside = Box([0.9, -1.0], [1.5, 1.0]), Box([1.2, -1.0], [2.0, 1.0])
+    latent_abstraction(S, h, (9,), 9, goal=outside[0], unsafe=outside[1])  # they overlap outside X
     # a goal state on the face of a wall is not lost
     A = latent_abstraction(S, h, (40,), 40, goal=slab, unsafe=Box([0.3, -1.0], [1.0, 1.0]))
     assert A.answers()[A.abstract_state([0.3, 0.0])][0] != -1

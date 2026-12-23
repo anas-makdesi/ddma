@@ -86,7 +86,8 @@ own encoders (two layers of 32 or 64 neurons), known dynamics.
 | 26 states | 48.15 ± 3.55 % | not run | 27.2 % | 91.2 % |
 
 - The goal region of the third column is the box around the image of the goal set; the source uses the
-  convex hull of samples. This changes the size of the region, not the shares here.
+  convex hull of samples. This changes the size of the region, not the shares here (checked with a tolerance of $10^{-9}$ at
+  the faces).
 - The statement "every run reaches the goal" is true for the first two rows, also by simulation. What
   fails is its proof through the latent space.
 - With ddma's extra training terms one latent coordinate becomes small exactly near the goal set, and
@@ -120,8 +121,9 @@ kernels, the inclusion GPs of the three case studies and the PPO controller; non
 - **Goal region.** Lemma 2 and App. C.2 remove from the image of the goal set all latent points of other
   states. App. B.7, on the implementation, takes every cell inside the image. With a convex encoder that
   keeps $x_1$, as in the first example, a latent point stands for goal states only if it lies below all others
-  at the same $x_1$ (R-0120, item 5). In Fig. 1(a) the domain reaches far below the goal region, so the
-  sound region would be empty and the printed 99.999 % cannot come from it. With ddma's encoder the state
+  at the same $x_1$ (R-0120, item 5). In Fig. 1(a), as drawn, the domain reaches far below the goal region, so
+  the sound region would be empty and the printed 99.999 % cannot come from it (read off the figure, the
+  network is not published). With ddma's encoder the state
   $(-0.117, 0.081, -1)$, far from the goal set $\|x\|_\infty \le 0.2$, counts as a goal state. For 6 and 26
   states only the wording of App. B.7 is known.
 - **The radius after Prop. 3** (App. B.1) has the exponent $1/n_p$ where the source it cites needs $1/n_x$. For

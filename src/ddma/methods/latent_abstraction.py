@@ -443,7 +443,13 @@ def latent_abstraction(
     if not hasattr(X, "lo") or not np.all(np.isfinite(np.r_[X.lo, X.hi])):
         raise TypeError("the state set must be a bounded box")
     unsafe = _sets(unsafe)
-    if goal is not None and any(np.all((goal.lo < S.hi) & (S.lo < goal.hi)) for S in unsafe):
+    if goal is not None and any(
+        np.all(
+            np.minimum(np.minimum(goal.hi, S.hi), X.hi)
+            > np.maximum(np.maximum(goal.lo, S.lo), X.lo)
+        )
+        for S in unsafe
+    ):
         raise ValueError("the goal overlaps an unsafe set")
     n_u = system.n_u
     if inputs is None:
@@ -484,7 +490,7 @@ def latent_abstraction(
     none = np.zeros(len(lo), bool)
     in_bad = np.any([f[0] for f in flags], axis=0) if flags else none
     meets_bad = np.any([f[1] for f in flags], axis=0) if flags else none
-    if goal is None:
+    if goal is None or (goal_reading == "image" and not in_goal.any()):
         good = np.zeros(K, bool)
     elif goal_reading == "all states":
         good = used & ~some(~in_goal)
