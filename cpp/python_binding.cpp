@@ -9,6 +9,7 @@
 #include "ddma_games.hpp"
 #include "ddma_growth.hpp"
 #include "ddma_monitor.hpp"
+#include "ddma_product.hpp"
 #include "ddma_scaling.hpp"
 #include "ddma_small_lp.hpp"
 #include "ddma_stochastic.hpp"
@@ -780,6 +781,35 @@ static py::tuple smallest_scales(arri64 x, arri64 target, arr gain, arr dist, ar
   return py::make_tuple(best, arg);
 }
 
+// One coordinate of the mean over product-form distributions (ddma_product.hpp).
+static arr product_step(arr W, arri64 next_offset, arri64 next_box, arri64 row, arri64 parent,
+                        arri64 offset, arri64 box, arri64 ptr, arri64 idx, arr lower, arr upper,
+                        arr rest, arr free, arr total, std::int64_t size, bool highest) {
+  static_assert(sizeof(ddma::SliceBox) == 3 * sizeof(std::int64_t), "a box is three integers");
+  if (box.ndim() != 3 || next_box.ndim() != 3 || box.shape(2) != 3 || next_box.shape(2) != 3 ||
+      next_box.shape(1) != box.shape(1) + 1)
+    throw std::invalid_argument("the boxes must have the shapes (G, n, 3) and (N, n + 1, 3)");
+  const std::int64_t G = row.size(), N = next_box.shape(0), R = rest.size();
+  if (parent.size() != G || box.shape(0) != G || offset.size() != G + 1 ||
+      next_offset.size() != N + 1 || next_offset.data()[N] != W.size() || ptr.size() != R + 1 ||
+      free.size() != R || total.size() != R || idx.size() != lower.size() || idx.size() != upper.size() || size < 1)
+    throw std::invalid_argument("the arrays do not fit each other");
+  for (std::int64_t g = 0; g < G; ++g)
+    if (row.data()[g] < 0 || row.data()[g] >= R || parent.data()[g] < 0 || parent.data()[g] >= N)
+      throw std::invalid_argument("a group refers to a row or group that is not there");
+  arr out(offset.data()[G]);
+  const ddma::ProductStep p{W.data(), next_offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(next_box.data()), N, row.data(),
+                            parent.data(), offset.data(),
+                            reinterpret_cast<const ddma::SliceBox*>(box.data()), G, box.shape(1),
+                            ptr.data(), idx.data(), lower.data(), upper.data(), rest.data(),
+                            free.data(), total.data(), size, highest};
+  double* o = out.mutable_data();
+  py::gil_scoped_release release;
+  ddma::product_step(p, o);
+  return out;
+}
+
 // Lowest mean under a transport budget: (mean, prob, state); the last two are empty unless
 // `plans` asks for distributions that attain the mean (2 * row length entries per pair).
 static py::tuple mean_transport(arri64 ptr, arri64 idx, arr lower, arr upper, arr free, arr lo, arr hi,
@@ -837,6 +867,8 @@ static arr cost_to_label(arri64 ptr, arri64 idx, arr lower, arr upper, arr free,
 }
 
 PYBIND11_MODULE(_core, mod) {
+  mod.def("product_step", &product_step,
+          "Lowest or highest mean over one coordinate of product-form distributions");
   mod.def("smallest_scales", &smallest_scales,
           "Smallest scale per target set and piece of a cell, and the sample that attains it");
   mod.def("cost_to_label", &cost_to_label, "Lowest mean cost of moving a pair's mass to a label");
