@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -350,3 +352,26 @@ def test_refusals():
         uncertain_linear_system(A, B, S, W, LAW, c=[1.0])
     with pytest.raises(TypeError, match="Box"):
         uncertain_linear_system(A, B, S, W, LAW, disturbance=core.Box([0], [1]))
+
+
+# ------------------------------------------------------------------ the paper's drone example
+def test_drone_example_with_and_without_the_rule_for_unseen_cells():
+    path = Path(__file__).parent.parent / "reproductions" / "aaai2023_badings.py"
+    spec = importlib.util.spec_from_file_location("aaai2023_badings", path)
+    paper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(paper)
+    noise = SampledNoise(np.random.default_rng(0).normal(0, paper.NOISE**0.5, (paper.N, 2)))
+    corners, nominal, edge, *_ = paper.DRONE["mass 0.75 to 1.25"]
+    outside_goal = ~paper.GOAL[:-1]
+    low = {}
+    for name in ("CODE", "TEXT", "DDMA"):
+        a, b = paper.drone_bounds(corners, nominal, noise, **getattr(paper, name))
+        low[name] = b.lower[:-1]
+    assert np.all(low["TEXT"][outside_goal] == 0)  # R-0126, item 2
+    assert low["CODE"].mean() == pytest.approx(0.790, abs=0.02)
+    assert low["DDMA"].mean() == pytest.approx(0.850, abs=0.02)
+    # safe at the edge of the box with the uncertainty, not without it (Fig. 5)
+    true = paper.drone(*edge)
+    assert np.mean(paper.success(a, b, *true, 100, 1) >= low["DDMA"]) >= 0.995
+    a, b = paper.drone_bounds([nominal], nominal, noise, **paper.CODE)
+    assert np.mean(paper.success(a, b, *true, 100, 1) >= b.lower[:-1]) < 0.98

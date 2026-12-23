@@ -196,7 +196,7 @@ def _dynamics(system) -> UncertainLinearDynamics:
 class TargetSetInputs:
     """The input that answers the ``p``-th enabled target set :math:`T = d + [-h, h]` of cell
     ``q`` at the state :math:`x`: it brings :math:`\\hat A x + \\hat B u + c` into :math:`T`, as
-    near to the centre :math:`d` as possible ([badings2023probabilities], eq. (13)).
+    near to the centre :math:`d` as possible ([badings2023probabilities], eq. (22)).
 
     "Near" is the Euclidean distance, as in the source, for one input and whenever the best input
     without constraints is allowed. Otherwise it is the largest distance over the coordinates,
