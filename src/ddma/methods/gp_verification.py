@@ -246,7 +246,7 @@ def _mask(partition, sets) -> np.ndarray:
         out[:K] = sets
         return out
     lo, hi = partition.cell_boxes(np.arange(K))
-    slack = face_slack(lo, hi)
+    slack = face_slack(partition)
     for S in sets if isinstance(sets, (list, tuple)) else [sets]:
         out[:K] |= cells_in_box(lo, hi, slack, S)
     return out

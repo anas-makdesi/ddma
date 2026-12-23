@@ -421,7 +421,7 @@ def test_masks_with_one_very_small_cell():
     for a in (-0.6, -0.2, 0.2, 0.4):
         mask = aligned_masks(Q, {"a": core.Box([a], [1])})["a"]
         assert np.array_equal(mask, lo[:, 0] > a - 0.1)
-    for halvings in (20, 27):  # the small cell beside the face, for every face
+    for halvings in (20, 28):  # the small cell beside the face, for every face
         P = ddma.RectangularPartition.uniform([-10], [10], [200])
         for k in range(1, 200, 7):
             Q = core.AdaptiveBoxPartition(P)
@@ -453,6 +453,14 @@ def test_masks_next_to_huge_outer_cells(far):
                 aligned_masks(P, {"a": core.Box(b[:1], b[1:])})
         with pytest.raises(ValueError, match="beyond"):
             aligned_masks(P, {"a": core.Box([-far], [far * (1 + 1e-8)])})
+    P = core.AdaptiveBoxPartition(grid).split([0, 21])  # more than one huge cell per side
+    lo, _ = P.cell_boxes(np.arange(P.n_cells))
+    assert np.array_equal(
+        aligned_masks(P, {"a": core.Box([0.5], [1])})["a"], (lo[:, 0] > 0.45) & (lo[:, 0] < 0.95)
+    )
+    for b in ([0.5 + 1e-7, 1], [0.5, 1 + 1e-7]):
+        with pytest.raises(ValueError, match="cuts through"):
+            aligned_masks(P, {"a": core.Box(b[:1], b[1:])})
 
 
 @pytest.mark.parametrize("rule", ["source", "influence"])

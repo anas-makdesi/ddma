@@ -63,9 +63,9 @@ def aligned_masks(cells, sets: Mapping) -> dict:
     cuts through a cell, is thinner than a cell or reaches beyond the cells: no mask over the
     cells can say that a run that leaves them may be in the set. Give such a set as a set.
     A set face counts as equal to a cell face when they are closer than about 1e-9 of the
-    distance to the next cell face on that axis."""
+    distance to the next cell face on that axis (before the splits, for a face of the grid)."""
     lo, hi = cells.cell_boxes(np.arange(cells.n_cells))
-    slack = face_slack(lo, hi)
+    slack = face_slack(cells)
     low, high, slow, shigh = outer_faces(lo, hi, slack)
     out = {}
     for name, boxes in sets.items():
