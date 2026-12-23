@@ -989,6 +989,33 @@ Abstractions from Gaussian processes (``ddma.methods.gp_abstraction``)
 .. automodule:: ddma.methods.gp_abstraction_recipe
    :no-members:
 
+Regression with a confidence (``ddma.numerics.gp_confidence``)
+--------------------------------------------------------------
+
+.. automodule:: ddma.numerics.gp_confidence
+   :no-members:
+
+.. autoclass:: ddma.numerics.gp_confidence.ConfidentGaussianProcess
+   :members:
+.. autofunction:: ddma.numerics.gp_confidence.rkhs_approximation
+
+Verification of learned systems (``ddma.methods.gp_verification``)
+------------------------------------------------------------------
+
+.. automodule:: ddma.methods.gp_verification
+   :no-members:
+
+.. autoclass:: ddma.methods.gp_verification.LearnedMap
+   :members:
+.. autofunction:: ddma.methods.gp_verification.learned_transitions
+.. autoclass:: ddma.methods.gp_verification.LearnedTransitions
+   :members: outside, model, mask, check
+.. autofunction:: ddma.methods.gp_verification.confidence_levels
+.. autofunction:: ddma.methods.gp_verification.printed_model
+
+.. automodule:: ddma.methods.gp_verification_recipe
+   :no-members:
+
 Networks with certified bounds (``ddma.methods.neural_network``)
 ----------------------------------------------------------------------
 

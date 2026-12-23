@@ -55,6 +55,7 @@ abate2024bisimulation
 yang2024transition
 adams2022formal
 hashimoto2022learning
+skovbekk2025formal
 reed2025verification
 haesaert2017verification
 julius2009approximations

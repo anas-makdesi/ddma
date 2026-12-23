@@ -1,0 +1,305 @@
+"""Verification of a learned system with finitely many actions (R-0124, items 4 to 6)."""
+
+import importlib
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy")
+
+from ddma import RectangularPartition  # noqa: E402
+from ddma.core import Assumption, Box  # noqa: E402
+from ddma.core.oracles import build_oracle_abstraction  # noqa: E402
+from ddma.methods.gp_verification import (  # noqa: E402
+    LearnedMap,
+    confidence_levels,
+    learned_transitions,
+    printed_model,
+)
+from ddma.numerics.gp_confidence import (  # noqa: E402
+    ConfidentGaussianProcess,
+    rkhs_approximation,
+)
+from ddma.numerics.rkhs_regression import RadialKernel  # noqa: E402
+from ddma.synthesis.pctl import check_formula  # noqa: E402
+
+REPRO = Path(__file__).resolve().parents[1] / "reproductions"
+KERNEL = RadialKernel()
+MAPS = [np.array([[0.4, 0.1], [0.0, 0.5]]), np.array([[0.9, 0.3], [-0.3, 0.9]])]
+X = RectangularPartition.uniform([-1, -1], [1, 1], [16, 16])
+GOAL, AVOID = Box([-0.5, -0.5], [0.5, 0.5]), Box([0.5, 0.5], [1, 1])
+
+
+def learned(delta=0.05, T=150, noise=0.005, actions=(0, 1), seed=0, parts=1):
+    rng = np.random.default_rng(seed)
+    out = []
+    for a in actions:
+        x = rng.uniform(-1, 1, (T, 2))
+        y = x @ MAPS[a].T + noise * rng.normal(size=(T, 2))
+        row = []
+        for i in range(2):
+            w = MAPS[a][i]
+            B, z = rkhs_approximation(
+                KERNEL, lambda x, w=w: x @ w, lambda x, w=w: np.tile(w, (len(x), 1)), 0.0,
+                [-1, -1], [1, 1],
+            )  # fmt: skip
+            share = delta / (2 * len(actions))
+            row.append(ConfidentGaussianProcess(KERNEL, x, y[:, i], B, noise, share, misfit=z))
+        out.append(row)
+    return LearnedMap(out, parts=parts)
+
+
+@pytest.fixture(scope="module")
+def model():
+    return learned_transitions(learned(), X)
+
+
+class Boxes:
+    """An oracle with given images, for hand-made models."""
+
+    def __init__(self, lo, hi):
+        self.lo, self.hi, self.n_actions = lo, hi, lo.shape[1]
+
+    def box_image(self, lo, hi, u):
+        return self.lo[:, int(u[0])], self.hi[:, int(u[0])]
+
+    def assumption(self):
+        return Assumption("given", "the images are given")
+
+
+def test_true_steps_are_transitions(model):
+    ptr, idx = model.transitions.rows()
+    rng = np.random.default_rng(3)
+    x = rng.uniform(-1, 1, (2000, 2))
+    q = X.index_of(x)
+    for a, A in enumerate(MAPS):
+        y = x @ A.T
+        inside = np.all(np.abs(y) <= 1, axis=1)
+        target = np.where(inside, X.index_of(np.clip(y, -1, 1)), model.outside)
+        rows = q * 2 + a
+        assert all(t in idx[ptr[r] : ptr[r + 1]] for r, t in zip(rows, target))
+        assert np.all((model.image_lo[q, a] <= y) & (y <= model.image_hi[q, a]))
+
+
+def test_transitions_against_brute_force():
+    rng = np.random.default_rng(0)
+    P = RectangularPartition([np.array([0, 1.0, 1.5, 3.0]), np.array([-1, 0.0, 2.0])])
+    lo = rng.uniform(-3, 4, (6, 3, 2))
+    hi = lo + rng.exponential(1.0, (6, 3, 2))
+    M = learned_transitions(Boxes(lo, hi), P)
+    clo, chi = P.cell_boxes(np.arange(6))
+    ptr, idx = M.transitions.rows()
+    sizes = set()
+    for q in range(6):
+        for a in range(3):
+            meet = np.all((clo <= hi[q, a]) & (chi >= lo[q, a]), axis=1)
+            out = np.any((lo[q, a] < P.lo) | (hi[q, a] > P.hi))
+            want = np.append(np.flatnonzero(meet), [6] if out else []).astype(int)
+            got = idx[ptr[3 * q + a] : ptr[3 * q + a + 1]]
+            assert np.array_equal(np.sort(got), want)
+            sizes.add(len(want))
+    assert 1 in sizes and max(sizes) > 2  # images apart from the grid, and wide ones
+    for a in range(3):  # from outside a run may go anywhere
+        assert np.array_equal(np.sort(idx[ptr[18 + a] : ptr[19 + a]]), np.arange(7))
+
+
+def test_answers_hold_for_true_runs(model):
+    formula = "P>=0.9 [ (!O & inside) U<=6 G ]"
+    found = model.check(formula, {"O": AVOID, "G": GOAL})
+    assert found.yes[:-1].sum() > 20 and found.no[:-1].sum() > 10
+    rng = np.random.default_rng(7)
+    x = rng.uniform(-1, 1, (3000, 2))
+    q = X.index_of(x)
+    won, lost = np.zeros(3000, bool), np.zeros(3000, bool)
+    for _ in range(7):
+        won |= ~lost & np.all(np.abs(x) <= 0.5, axis=1)
+        lost |= ~won & (np.all(x >= 0.5, axis=1) | np.any(np.abs(x) > 1, axis=1))
+        a = rng.integers(0, 2, 3000)
+        x = np.where((a == 0)[:, None], x @ MAPS[0].T, x @ MAPS[1].T)
+    assert np.all(won[found.yes[q]])
+    assert not np.any(won[found.no[q]])
+    g = found.guarantee
+    assert np.isclose(g.overall_confidence(), 0.95) and g.results == ("R-0124",)
+    assert "skovbekk2025formal" in {c.key for c in g.sources}
+
+
+def test_interval_form_and_leaving(model):
+    M = model.model
+    lower, upper = M._lower, M._upper
+    assert np.all(upper == 1) and set(np.unique(lower)) <= {0.0, 1.0}
+    # a run that has left is not inside, and may come back
+    stay = model.check("P>=0.95 [ (!inside) U inside ]", {})
+    assert stay.yes[:-1].all() and stay.undecided[-1]
+
+
+def test_sets_made_of_cells(model):
+    m = model.mask([GOAL, AVOID])
+    centres = X.cell_centers(X.all_indices()) if X.all_indices().ndim > 1 else None
+    lo, hi = X.cell_boxes(np.arange(256))
+    c = (lo + hi) / 2
+    want = np.all(np.abs(c) < 0.5, 1) | np.all(c > 0.5, 1)
+    assert np.array_equal(m[:-1], want) and not m[-1]
+    assert centres is None or np.allclose(centres, c)
+    assert np.array_equal(model.mask(want)[:-1], want)
+    with pytest.raises(ValueError, match="cuts through"):
+        model.mask(Box([0, 0], [0.3, 0.5]))
+    with pytest.raises(ValueError, match="one boolean per cell"):
+        model.mask(np.ones(3, bool))
+
+
+def test_confidence_levels():
+    P = RectangularPartition.uniform([-1, -1], [1, 1], [16, 16])
+    formula, sets = "P>=0.9 [ F<=1 G ]", {"G": Box([-0.25, -0.25], [0.25, 0.25])}
+    deltas = (1e-6, 0.05, 0.5)
+
+    def make(d):
+        return learned(d, T=60, noise=0.02, actions=(0,), parts=2)
+
+    yes, no = confidence_levels(make, P, formula, sets, deltas)
+    assert set(np.unique(yes)) <= {*deltas, 1.0}
+    for d in deltas:
+        found = learned_transitions(make(d), P).check(formula, sets)
+        assert np.array_equal(yes <= d, found.yes) and np.array_equal(no <= d, found.no)
+    assert (yes == 1e-6).any() and len(np.unique(np.append(yes, no))) > 2
+
+
+def test_error_per_step_counterexample():
+    """R-0124, item 5: exact law of the learning error, printed bound 0.96, true value 0 on the
+    data sets of probability 0.2."""
+    ridge = 0.6 / 6.9
+    gains = (1.5 + 1.5 * ridge * np.array([1.0, -4.0])) / (1 + ridge)
+    assert np.allclose(gains, [1.5, 0.9])
+    P = RectangularPartition([np.array([-2, -1.2, 1.2, 2.0])])
+    lo, hi = P.cell_boxes(np.arange(3))
+    far = np.maximum(np.abs(lo), np.abs(hi))
+
+    def failure(i, a, eps):
+        return sum(p * (np.abs(1.5 - g) * far > eps) for p, g in zip((0.8, 0.2), gains))
+
+    M = printed_model(0.9 * lo[:, None], 0.9 * hi[:, None], failure, P)
+    found = check_formula(M, "P<=0.05 [ F<=2 out ]", {"out": np.arange(4) == 3})
+    assert np.isclose(1 - found.upper[1], 0.96) and found.yes[1]
+    x = 1.0
+    assert 1.5 * 1.5 * x > 2  # the system leaves [-2, 2] in two steps
+
+
+def test_learned_map_with_inputs():
+    """(x, u) as one argument: the same boxes as a known shift, and the grid abstraction takes
+    it."""
+    rng = np.random.default_rng(0)
+    z = rng.uniform(-1, 1, (120, 2))
+
+    def f(z):
+        return 0.5 * z[:, 0] + 0.4 * z[:, 1]
+
+    w = np.array([0.5, 0.4])
+    B, zeta = rkhs_approximation(
+        KERNEL, f, lambda x: np.tile(w, (len(x), 1)), 0.0, [-1] * 2, [1] * 2
+    )
+    g = ConfidentGaussianProcess(KERNEL, z, f(z), B, 0.0, 0.05, misfit=zeta)
+    L = LearnedMap([g], joint=True, offset=[3.0])
+    lo = np.array([[-0.5], [0.2]])
+    a, b = L.box_image(lo, lo + 0.1, [0.3])
+    assert np.all(a <= 3 + 0.5 * lo + 0.12) and np.all(b >= 3 + 0.5 * (lo + 0.1) + 0.12)
+    assert np.all(b - a < 0.2)
+    rows = L.box_image(lo, lo + 0.1, np.array([[0.3], [0.3]]))
+    assert np.allclose(rows, (a, b))
+    abst = build_oracle_abstraction(LearnedMap([g], joint=True), Box([-1], [1]), [[0.0]], [10])
+    assert abst.n_states == 10
+    with pytest.raises(ValueError, match="numbered actions"):
+        learned_transitions(L, RectangularPartition.uniform([-1], [1], [4]))
+    assert "subtracting" in L.assumption().statement and L.assumption().confidence == 1.0
+
+
+def test_rows_with_different_actions(model):
+    L = learned()
+    lo, hi = X.cell_boxes(np.arange(4))
+    ylo, yhi = L.box_image(lo, hi, np.array([[0], [1], [1], [0]]))
+    a = [0, 1, 1, 0]
+    assert np.allclose(ylo, model.image_lo[np.arange(4), a])
+    assert np.allclose(yhi, model.image_hi[np.arange(4), a])
+    for bad in ([2], [0.5], [0, 1]):
+        with pytest.raises(ValueError):
+            L.box_image(lo[:3], hi[:3], bad)
+    with pytest.raises(ValueError, match="one process per coordinate"):
+        LearnedMap([[], [1]])
+    with pytest.raises(ValueError, match="offset"):
+        LearnedMap(L.processes, offset=[1.0])
+
+
+@pytest.mark.parametrize("points", [20, pytest.param(160, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("name", ["acc2d_l4dc", "jet_engine_lavaei"])
+def test_declared_knowledge_is_true(name, points):
+    """The norm bounds and misfits of the comparison entries, recomputed from the maps (the misfit
+    needs a fine grid, 20 s)."""
+    from ddma import benchmarks
+    from ddma.benchmarks.lavaei_frazzoli import TAU
+    from ddma.catalogue._knowledge import knowledge
+
+    b = benchmarks.get(name)
+    know = knowledge(b).whole_map
+    lo, hi = (np.concatenate([getattr(b.sets[s], e) for s in "XU"]) for e in ("lo", "hi"))
+    ls = np.array(know.lengthscale)
+    if name == "acc2d_l4dc":
+        p = b.setup["parameters"]
+        T0, M = p["T0"], p["M"]
+
+        def f(z):
+            v = z[:, 1]
+            drag = (p["f0"] + p["f1"] * v + p["f2"] * v**2) / M
+            return np.stack([z[:, 0] + (v - p["v_c"]) * T0, v + (z[:, 2] - drag) * T0], 1)
+
+        def slope(z):
+            v, one = z[:, 1], np.ones(len(z))
+            dv = 1 - T0 * (p["f1"] + 2 * p["f2"] * v) / M
+            return np.stack([one, T0 * one, 0 * one], 1), np.stack([0 * one, dv, T0 * one], 1)
+
+        curvature = (0.0, 2 * p["f2"] * T0 / M * ls[1] ** 2)
+    else:
+
+        def f(z):
+            a, b_, u = z.T
+            return np.stack([a + TAU * (-b_ - 1.5 * a**2 - 0.5 * a**3), b_ + TAU * (a - u)], 1)
+
+        def slope(z):
+            a, one = z[:, 0], np.ones(len(z))
+            da = 1 - TAU * (3 * a + 1.5 * a**2)
+            return np.stack([da, -TAU * one, 0 * one], 1), np.stack([TAU * one, one, -TAU * one], 1)
+
+        curvature = (4.5 * TAU * ls[0] ** 2, 0.0)
+    Xd, Ud, Xn = b.sample_data(np.random.default_rng(0), 200)
+    assert np.allclose(Xn, f(np.hstack([Xd, Ud])), atol=1e-9)
+    kernel = RadialKernel(lengthscale=know.lengthscale)
+    for i in range(2):
+        B, zeta = rkhs_approximation(
+            kernel, lambda z, i=i: f(z)[:, i] - know.centre[i], lambda z, i=i: slope(z)[i],
+            curvature[i], lo, hi, centres=5, ridge=1e-8, points=points,
+        )  # fmt: skip
+        assert points == 20 or zeta <= know.misfit[i]
+        assert 1.49 * B <= know.norm_bound[i] <= 1.52 * B
+
+
+@pytest.fixture(scope="module")
+def paper():
+    sys.path.insert(0, str(REPRO))
+    try:
+        yield importlib.import_module("tac2025_skovbekk")
+    finally:
+        sys.path.remove(str(REPRO))
+
+
+def test_paper_false_steps(paper, capsys):
+    paper.part1()
+    paper.part2()
+    out = capsys.readouterr().out
+    assert "norm 0.887, bound 0.505" in out
+    assert "staying two steps is 0.96" in out
+
+
+def test_paper_figure_2(paper, capsys):
+    paper.part3(False)
+    out = capsys.readouterr().out
+    assert out.count("wrong answers 0") == 2
+    assert "414 /  567 /   43" in out
