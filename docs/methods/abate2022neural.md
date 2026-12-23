@@ -3,7 +3,8 @@
 **Source:** `abate2022neural` (Abate, Edwards and Giacobbe, "Neural Abstractions", NeurIPS 2022),
 read in full with its appendices as arXiv:2301.11683 on 2026-12-22, and `edwards2023tradeoff` (Edwards,
 Giacobbe and Abate, "On the Trade-Off Between Efficiency and Precision of Neural Abstraction", QEST
-2023), read as arXiv:2307.15546, of which only the error per region (Sec. 3.3) is built. The
+2023), read as arXiv:2307.15546, for the error per region (Sec. 3.3); its other two shapes are on the
+page {doc}`edwards2023tradeoff`. The
 authors' code (github.com/aleccedwards/neural-abstractions-nips22, MPL-2.0) was read, and its six
 published models were checked. Sets over time: `althoff2008reachability`. Theory register:
 [R-0112](../theory/R-0112.md).
@@ -151,7 +152,6 @@ Not reproduced (`docs/REPRODUCTION.md`): the runs of SpaceEx and Flow\*, the dRe
 - **Proof of the error:** box splitting with affine bounds in place of dReal.
 - **Training:** samples drawn anew, no retraining on counterexamples (the source's loop,
   Sec. 3, Fig. 2). The error bound is found by the proof instead of being given.
-- **Not built** from the 2023 paper: piecewise constant and sigmoid networks.
 
 ## Related later work
 
