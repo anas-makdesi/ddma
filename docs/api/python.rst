@@ -842,6 +842,30 @@ ReLU networks as piecewise affine systems with an error per piece (Abate et al. 
 .. automodule:: ddma.methods.neural_regions_recipe
    :no-members:
 
+Transition systems of networks (``ddma.methods.network_transitions``)
+---------------------------------------------------------------------
+
+Cells where the data are, proven edges between them and proofs that a set of cells is left (Yang et
+al. 2024; R-0118); see :doc:`../methods/yang2024transition`.
+
+.. automodule:: ddma.methods.network_transitions
+   :no-members:
+
+.. autofunction:: ddma.methods.network_transitions.entropy_partition
+.. autoclass:: ddma.methods.network_transitions.EntropyPartition
+   :members:
+.. autofunction:: ddma.methods.network_transitions.cell_transitions
+.. autoclass:: ddma.methods.network_transitions.CellTransitions
+   :members:
+.. autofunction:: ddma.methods.network_transitions.leaving_proof
+.. autofunction:: ddma.methods.network_transitions.leaving_sets
+.. autoclass:: ddma.methods.network_transitions.LeavingProof
+   :members:
+.. autoclass:: ddma.methods.network_transitions.SafeCells
+   :members:
+.. automodule:: ddma.methods.network_transitions_recipe
+   :no-members:
+
 Sets over a time horizon from affine bounds (``ddma.methods.inclusion_tube``)
 -----------------------------------------------------------------------------
 
@@ -1500,6 +1524,18 @@ Random differential equations as grids without noise (wave 6; see
    :members: epsilon, index_of, cells_in, relation, guarantee, as_abstraction, plan, plan_visits
 .. autoclass:: ddma.methods.moment_symbolic.MomentPlan
    :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
+
+Formulas of computation tree logic (CTL) on graphs and on abstractions (wave 8; see
+:doc:`../methods/yang2024transition`):
+
+.. automodule:: ddma.synthesis.ctl
+   :no-members:
+.. autofunction:: ddma.synthesis.ctl.parse_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLFormula
+   :members: propositions
+.. autofunction:: ddma.synthesis.ctl.check_ctl
+.. autoclass:: ddma.synthesis.ctl.CTLCheck
+   :members: undecided, with_guarantee
 
 Probabilistic temporal formulas (PCTL) on random systems, and splitting cells for them (wave 6; see
 :doc:`../methods/lahijanian2015formal`):
