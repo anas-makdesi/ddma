@@ -202,6 +202,21 @@ def test_a_mode_with_nearly_equal_rates():
     assert least[0] <= 0.99995 <= most[0]
 
 
+@pytest.mark.parametrize(
+    "f, nodes, b, true",
+    [
+        (32.197407222647975, 1000, 1428364.13, 9.5071e-8),
+        (32.30016037814718, 200, 1765752.87, 1.06220e-7),
+    ],
+)
+def test_the_margin_covers_the_doublings(f, nodes, b, true):
+    """The variance given both ends is lost to rounding here."""
+    system = SampledSwitchedDiffusion([mode([[f]])], box(b), 1.0)
+    A = diffusion_abstraction(system, whitened_grids(system, 2 * b / 9), nodes=nodes)
+    low, high = all_time_safety(A, 1.0).at([0.0])
+    assert low <= true * (1 - 1e-4) and high >= true * (1 - 1e-4)
+
+
 # ------------------------------------------------------------------ the whole horizon
 @pytest.mark.parametrize(
     "f, c, lo, hi, dt, T, cells",

@@ -217,8 +217,8 @@ def _norm(a):
 
 def _flow(F, Q, c, t: float) -> tuple:
     """``(E, C, d)`` for the time ``t``: :math:`e^{Ft}`, the covariance
-    :math:`\\int_0^t e^{Fs} Q e^{F^\\top s} ds` and the drift :math:`\\int_0^t e^{Fs} c\\, ds`. Power
-    series for a short time ``s``, then doublings: :math:`E(2s) = E(s)^2`,
+    :math:`\\int_0^t e^{Fs} Q e^{F^\\top s} ds` and the drift :math:`\\int_0^t e^{Fs} c\\, ds`.
+    Power series for a short time ``s``, then doublings: :math:`E(2s) = E(s)^2`,
     :math:`C(2s) = C(s) + E(s) C(s) E(s)^\\top`, :math:`d(2s) = d(s) + E(s) d(s)`.
 
     Not ``scipy.linalg.expm``: SciPy 1.18.1 is wrong by up to 30 % for triangular matrices with two
@@ -247,6 +247,9 @@ class _Period:
     def __init__(self, mode: LinearJumpDiffusion, safe_set, period: float, nodes: int):
         n = mode.n_x
         self.tau, self.n, self.K = period, n, int(nodes)
+        # a margin for rounding, relative to the terms of a sum: the doublings of _flow amplify it
+        # about as the size of F times the period
+        self.eps = 256 * n * _EPS * (1.0 + period * np.linalg.norm(mode.A, 1))
         t = np.linspace(0.0, period, self.K + 1)
         with np.errstate(over="ignore", invalid="ignore"):
             flow = [_flow(mode.A, mode.G @ mode.G.T, mode.c, s) for s in t]
@@ -320,9 +323,7 @@ class _Period:
         self.var[:, [0, -1]] = 0.0
         # the difference can cancel, for example when F is unstable: its rounding error
         wrong = np.linalg.norm(self.C[-1] - np.eye(n), 2)  # that of the coordinates
-        self.off = (256 * n * _EPS + 8 * wrong) * (
-            np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2)
-        )
+        self.off = (self.eps + 8 * wrong) * (np.sum(h**2, axis=1)[:, None] + np.sum(r**2, axis=2))
         full = _norm(h)
         bend = 2 * _norm(hFF) * full + 2 * _norm(hF) ** 2 + 2 * np.abs(np.sum(hFQ * h, axis=1))
         self.tops_free = self._tops(self.var_free + self.off, curve * bend)
@@ -352,7 +353,7 @@ class _Period:
         best = np.ones(high.shape[1])
         for level, (peak, var) in enumerate(zip(self.peak, tops)):
             top = self._merge(top) if level else top
-            gap = self.l[face] - top - peak[face] - 256 * self.n * _EPS * size
+            gap = self.l[face] - top - peak[face] - self.eps * size
             with np.errstate(under="ignore", over="ignore"):
                 p = np.exp(-np.square(np.maximum(gap, 0.0)) / (2.0 * var[:, face, None]))
             np.minimum(best, p.sum(axis=0) * (1 + 1e-9), out=best)
@@ -371,7 +372,7 @@ class _Period:
         P, M = np.maximum(self.E[-1], 0.0), np.minimum(self.E[-1], 0.0)
         a, b = lo @ P.T + hi @ M.T + self.d[-1], hi @ P.T + lo @ M.T + self.d[-1]
         size = np.maximum(np.abs(lo), np.abs(hi)).max(initial=0.0) + np.abs(self.d[-1]).max()
-        slack = 64 * self.n * _EPS * (size * np.abs(self.E[-1]).sum(axis=1).max() + 1.0)
+        slack = 0.25 * self.eps * (size * np.abs(self.E[-1]).sum(axis=1).max() + 1.0)
         return a - slack, b + slack
 
     def _size(self, lo, hi):
@@ -405,7 +406,7 @@ class _Period:
         """At its largest, the probability that :math:`h z(t)` is below ``face`` at all of
         some times, bounded by the best single time. ``under`` (times, boxes) bounds the mean from
         below, ``var`` is the variance up to the error ``off``."""
-        gap = self.l[face] - under + 256 * self.n * _EPS * size
+        gap = self.l[face] - under + self.eps * size
         # the worst variance within the error; without a positive one the time says nothing
         var = np.where(gap >= 0, (var - off)[:, None], (var + off)[:, None])
         ok = (var > 0) & (var > off[:, None])
@@ -428,7 +429,7 @@ class _Period:
             more = self.bend_start[f] * reach[i] + self.bend_drift[f] + self.bend_end[f] * gap
             # most pairs are far from the face, which one bound with the largest means shows
             top = high1[f].max(axis=0)[i] + high2[f].max(axis=0)[j] + more
-            room = self.l[f] - top - self.peak[-1][f] - 256 * self.n * _EPS * size
+            room = self.l[f] - top - self.peak[-1][f] - self.eps * size
             far = np.exp(-np.square(np.maximum(room, 0.0)) / (2.0 * self.tops[0][:, f].max()))
             close = np.flatnonzero(far > 1e-15)
             out += np.where(far > 1e-15, 0.0, 2e-15 * self.cuts[-1])
