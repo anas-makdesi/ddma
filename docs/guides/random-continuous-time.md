@@ -111,3 +111,9 @@ system has the same fault (R-0107, item 4). ddma uses $c / \kappa$.
 {doc}`../methods/zamani2014symbolic` replaces the random system by a grid without noise, finds a list of
 inputs on it, and bounds how far the random state is from the plan: on average at each instant, or
 with a probability at all instants.
+
+## Staying near the noise-free run
+
+{doc}`../methods/jafarpour2025probabilistic` bounds the gap between a random system and its noise-free copy with a
+high probability, at one time or for a whole run. It needs noise of bounded size. For very small probabilities of failure
+this is much sharper than a bound from the average.
