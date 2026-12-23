@@ -113,7 +113,7 @@ as the average over all states; for case 5 that average is 0.16 in ddma where th
 | case (Table 1 of `gracia2025temporal`) | $N$ | source | ddma | ddma, Clopper-Pearson |
 |---|---|---|---|---|
 | pendulum, $100^2$ cells | 5000 / $10^4$ / $10^5$ | 0.552 / 0.007 / 0.003 | 0.120 / 0.050 / 0.019 | 0.078 / / |
-| pendulum with less torque, $200^2$ | $5 \cdot 10^4$ / $10^6$ / $10^7$ | 0.440 / 0.048 / 0.033 | 0.100 / 0.029 / 0.026 | |
+| pendulum with less torque, $200^2$ | $5 \cdot 10^4$ / $10^6$ / $10^7$ | 0.440 / 0.048 / 0.033 | 0.101 / 0.029 / 0.026 | |
 | the same without clusters | $10^7$ | 0.164 | 0.087 | |
 | 3-D unicycle, $39^3$ | $10^4$ / $10^5$ / $10^6$ | 0.579 / 0.267 / 0.156 | 0.120 / 0.105 / 0.101 | 0.102 / / |
 | 3-D unicycle, difficult, $39^3$ | $10^6$ | 0.241 | 0.116 (0.116 without clusters) | |
