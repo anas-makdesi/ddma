@@ -155,6 +155,13 @@ def test_growth_bound_of_a_stiff_system(a):
         assert np.exp(-slow) <= r[1] <= np.exp(-slow) * (1 + 1e-4)
 
 
+def test_other_bounds_of_stiff_systems():
+    # 6.5e-9 too small with the fixed margin
+    beta = linear_beta(np.diag([-1.67794178976349e7, 1.0]))
+    assert beta(0.2, 1.0) >= 0.2 * np.e
+    assert linear_beta([[1.0]])(0.2, 1.0) == pytest.approx(0.2 * np.e, rel=1e-14)
+
+
 def test_bounds_out_of_range_are_infinite():
     assert np.all(np.isinf(LipschitzGrowthBound([[800.0]], 1.0)([1.0])))
     assert linear_beta([[800.0]])(1.0, 1.0) == np.inf

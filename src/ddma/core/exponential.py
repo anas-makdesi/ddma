@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-__all__ = ["ExponentialOutOfRange", "linear_flow", "matrix_exponential"]
+__all__ = ["ExponentialOutOfRange", "linear_flow", "matrix_exponential", "rounding_margin"]
 
 _TERMS = 24
 _MAX_HALVINGS = 30
@@ -65,10 +65,12 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
     (`vanloan1978computing`), without his block matrix, which holds :math:`-F` and grows
     without bound for a fast stable system.
 
-    Not outward rounded. The error is like that of a relative change of ``F`` by a few eps (here
-    a few times (1 + t |F|) eps in slow modes, when others are fast), times the conditioning of
-    the problem; ``d``, and ``C`` for an indefinite ``Q``, can cancel to less than their errors.
-    For small dense matrices: about 40 matrix products.
+    Not outward rounded. The error is a few times (1 + t |F|) eps for slow modes among fast ones
+    (:func:`rounding_margin`). It can be much larger, as with any method of this kind and with
+    SciPy's, when large powers of ``F`` cancel: 4e-7 for [[7313, -6118], [8745, -7316]], and no
+    digit is right for entries of about 7e6 of that kind. ``d``, and ``C`` for an indefinite
+    ``Q``, can cancel to less than their errors. For small dense matrices: about 40 matrix
+    products.
 
     Raises :class:`ExponentialOutOfRange` (an OverflowError and a ValueError) when an entry is
     too large for a floating-point number (an infinite or undefined entry could pass a later
@@ -94,6 +96,14 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
     if not all(v is None or np.all(np.isfinite(v)) for v in out):
         raise ExponentialOutOfRange(_TOO_LARGE)
     return out
+
+
+def rounding_margin(F, t: float) -> float:
+    """A relative margin for the rounding of :func:`linear_flow` in bounds that must not be too
+    small: 64 n eps (1 + t |F|). An estimate, not a proof: the largest error measured is about
+    10 eps t |F| (up to 6 states, no cancellation of large powers of ``F``)."""
+    F = np.atleast_2d(np.asarray(F, dtype=float))
+    return float(64 * len(F) * np.finfo(float).eps * (1.0 + abs(t) * np.linalg.norm(F, 1)))
 
 
 def _series(F, t, Q, c) -> tuple:

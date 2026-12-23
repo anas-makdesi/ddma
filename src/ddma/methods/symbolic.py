@@ -45,7 +45,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Assumption, Citation, Guarantee, RelationHolds
-from ..core.exponential import ExponentialOutOfRange, linear_flow
+from ..core.exponential import ExponentialOutOfRange, linear_flow, rounding_margin
 
 __all__ = [
     "GridAbstraction",
@@ -135,6 +135,7 @@ class LipschitzGrowthBound:
         self.origin = origin
         self.certified = bool(certified)
         self._cache: dict = {}
+        self._margins: dict = {}
 
     @staticmethod
     def _check(L):
@@ -174,6 +175,12 @@ class LipschitzGrowthBound:
         self._cache[key] = out
         return out
 
+    def _rounding(self, u) -> float:
+        key = None if not callable(self._L) else tuple(np.asarray(u, float).ravel())
+        if key not in self._margins:
+            self._margins[key] = rounding_margin(self.matrix(u), self.tau)
+        return self._margins[key]
+
     def __call__(self, r, u=None) -> np.ndarray:
         """:math:`\\beta(r, u)` for half-widths ``r`` (n,) and one input point ``u``;
         infinite when the exponential is out of range."""
@@ -182,13 +189,10 @@ class LipschitzGrowthBound:
             raise ValueError("r must be nonnegative")
         try:
             Phi, psi = self.matrices(u)
+            rounding = self._rounding(u)
         except ExponentialOutOfRange:
             return np.full(r.shape, np.inf)
-        # the rounding of a slow direction grows with the fastest one: an estimate with a wide
-        # margin (measured: below 1e-15 tau |L|), not a proof; no larger than _MARGIN until
-        # n tau |L| is about 7e4
-        size = 1.0 + self.tau * np.linalg.norm(self.matrix(u), 1)
-        rounding = 64 * len(Phi) * np.finfo(float).eps * size
+        # wider than _MARGIN only for very stiff systems: n tau |L| above about 7e4
         return (Phi @ r + psi) * (1 + max(_MARGIN, rounding))
 
     def assumption(self) -> Assumption:

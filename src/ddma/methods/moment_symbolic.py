@@ -66,7 +66,7 @@ import numpy as np
 from ..core import Abstraction, Box, Citation, FiniteSet, Guarantee, LinearJumpDiffusion
 from ..core.abstractions import Method
 from ..core.builders import Scope
-from ..core.exponential import linear_flow
+from ..core.exponential import linear_flow, rounding_margin
 from ..core.finite import DeterministicTransitions
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.moments import KIND, MomentBall, MomentDistance, moment_tail
@@ -421,6 +421,14 @@ def _along_flow(system, cert, X, u, tau, substeps) -> tuple:
             f"not be computed with {N} Runge-Kutta steps per period: increase substeps"
         )
     return Y, gap, top, inside
+
+
+def _slack(system, tau) -> float:
+    """The relative margin for rounding: larger than ``_SLACK`` only for very fast linear
+    systems."""
+    if not isinstance(system, LinearJumpDiffusion):
+        return _SLACK
+    return max(_SLACK, rounding_margin(system.A, tau))
 
 
 def _linear_step(system, u, dt) -> tuple:
@@ -824,7 +832,7 @@ def build_moment_model(
         if not np.all(np.isfinite(h)):  # max() would pass over a NaN
             raise ValueError("the noise of one period could not be computed: use a shorter tau")
         gap = max(gap, float(np.max(h, initial=0.0)))
-    radius = c.radius(tau, gap, c.rounding(d), input_error) * (1 + _SLACK)
+    radius = c.radius(tau, gap, c.rounding(d), input_error) * (1 + _slack(system, tau))
     return MomentModel(
         system,
         c,
@@ -910,7 +918,8 @@ class MomentPlan:
             avg.append(rho * avg[-1] + np.sqrt(h) + r)
             flow.append(rho_flow * flow[-1] + r)
             power = max(power, top)
-        return np.array(avg) * (1 + _SLACK), np.array(flow) * (1 + _SLACK), power
+        slack = 1 + _slack(m.system, m.tau)
+        return np.array(avg) * slack, np.array(flow) * slack, power
 
     @property
     def average_gap(self) -> np.ndarray:

@@ -93,7 +93,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..core import Box, Citation, Guarantee
-from ..core.exponential import ExponentialOutOfRange, matrix_exponential
+from ..core.exponential import ExponentialOutOfRange, matrix_exponential, rounding_margin
 from ..core.guarantees import Assumption, RelationHolds
 from ..core.relations import CellInputs, Distance, Precision, Relation
 from .symbolic import GridAbstraction
@@ -141,7 +141,10 @@ def linear_beta(A) -> Callable:
             E = matrix_exponential(A * float(t))
         except ExponentialOutOfRange:
             return float("inf")
-        return float(np.linalg.norm(E, np.inf) * float(np.max(r)))
+        rounding = rounding_margin(A, t)
+        if rounding <= _MARGIN:  # covered by the margin of build_symbolic_model
+            rounding = 0.0
+        return float(np.linalg.norm(E, np.inf) * float(np.max(r))) * (1 + rounding)
 
     beta.source = Citation(ZPMT, "(2.2)")
     return beta
