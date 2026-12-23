@@ -21,6 +21,7 @@ from ddma.core import (
     UnionSet,
 )
 from ddma.core import _lp_bounds as lp_bounds
+from ddma.core import polytope as polytope_module
 from ddma.core.frames import FramePartition, _add_up
 from ddma.core.sets import fixed_coordinates
 from ddma.core.supermartingale import _corners
@@ -274,3 +275,166 @@ def test_sums_are_rounded_up_to_the_end_of_the_range():
     assert all(Fraction(z) >= Fraction(x) + Fraction(y) for x, y, z in zip(a[:3], b[:3], s[:3]))
     assert s[1] == -top and s[3] == np.inf
     assert _add_up(np.array([1.0]), np.array([2.0]))[0] == 3.0
+
+
+# ------------------------------------------------------------ emptiness and support function
+def far_interval():
+    """1e-10 x <= -1, -x <= 1e11: the interval [-1e11, -1e10]."""
+    return Polytope([[1e-10], [-1]], [-1, 1e11])
+
+
+def test_a_set_with_points_is_not_called_empty():
+    P = far_interval()
+    assert not P.is_empty()
+    B = P.box_hull()
+    assert B.lo[0] == -1e11 and -1.0000001e10 <= -1e10 <= B.hi[0] < -0.9999999e10
+    assert P.meets_boxes([[-1e11], [-2e10]], [[-9e10], [-1.5e10]]).all()
+    G = RectangularPartition([[-1e11, -5e10, 0, 5e10]])
+    assert list(FramePartition(Frame.identity(1), G).cells_meeting(P)) == [0, 1]
+    assert P.difference(Box([0], [1]))
+    assert not Polytope.from_box(Box([-1], [1])).contains_set(P)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_empty_only_with_a_proof(seed):
+    """Random sets of very different scales: never empty with a point inside (exact), and the
+    empty ones are still recognised."""
+    rng = np.random.default_rng(seed)
+    points = proven = 0
+    for _ in range(120):
+        n = int(rng.integers(1, 5))
+        m = int(rng.integers(n + 1, 3 * n + 5))
+        units = 10.0 ** rng.uniform(-6, 6, n)
+        H = rng.normal(size=(m, n)) / units * 10.0 ** rng.uniform(-3, 3, (m, 1))
+        x = rng.normal(size=n) * units
+        size = np.abs(H) @ np.abs(x)
+        k = H @ x + (rng.exponential(size=m) * (rng.random(m) < 0.5) + 1e-12) * size
+        assert not Polytope(H, k).is_empty()
+        assert np.all(Polytope(H, k).meets_boxes([x], [x]))
+        points += 1
+        # one more row that contradicts a positive combination of the others by 10 %
+        y = rng.exponential(size=m)
+        E = Polytope(np.vstack([H, -(y @ H)]), np.append(k, -(y @ k) - 0.1 * (y @ np.abs(k))))
+        proven += E.is_empty()
+    assert points == 120 and proven >= 117
+
+
+def test_flat_and_empty_sets_with_ordinary_numbers():
+    assert Polytope([[1, 0], [-1, 0]], [-1, -1]).is_empty()
+    assert Polytope(np.zeros((0, 2)), [], [[1, 1], [1, 1]], [0, 1]).is_empty()
+    assert Polytope([[0.0, 0.0]], [-1.0]).is_empty()
+    assert Polytope(np.zeros((0, 2)), [], [[0, 0]], [1]).is_empty()
+    assert not Polytope(np.zeros((0, 2)), [], [[1 / 3, 0.1], [1, 0.3]], [0.1, 0.3]).is_empty()
+    # rows that are parallel only up to rounding meet far away, beyond the other rows
+    X = Polytope.from_vertices(np.random.default_rng(0).normal(size=(12, 3)))
+    wide = X.minkowski_sum(Box(-0.1 * np.ones(3), 0.1 * np.ones(3)))
+    assert X.difference(wide) == []
+
+
+def test_empty_when_the_solver_fails(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("linear program failed: test")
+
+    monkeypatch.setattr(polytope_module, "_lp", broken)
+    assert not Polytope([[1], [-1]], [1, 1]).is_empty()
+    assert Polytope([[1], [-1]], [-2, 1]).is_empty()
+
+
+def test_support_is_never_too_small():
+    P = tiny_coefficient()
+    assert 2 <= P.support([[1, 0]])[0] < 2 + 1e-12 and P.support([[-1, 0]])[0] == 1
+    # so the set is not called part of a smaller one, and shrinking leaves enough room
+    assert not Polytope([[1, 0]], [1]).contains_set(P)
+    small = Polytope([[1, 0]], [3]).pontryagin_difference(P)
+    assert 1 - 1e-12 < small.k[0] <= 1
+    assert Polytope.full(1).support([[1]])[0] == np.inf
+    assert Polytope.empty(1).support([[1]])[0] == -np.inf
+
+
+def test_a_needed_row_is_not_removed():
+    """u1 <= 1.5 cuts the set of ``tiny_coefficient``, although the solver sees u1 <= 1."""
+    P = tiny_coefficient()
+    Q = Polytope(np.vstack([P.H, [1, 0]]), np.append(P.k, 1.5))
+    assert any(np.array_equal(h, [1, 0]) for h in Q.minimal().H)
+    # and the part beyond it is not missing from the difference
+    assert P.difference(Polytope([[1, 0]], [1.5]))
+
+
+def test_a_clear_gap_is_seen_next_to_large_numbers():
+    """The solver's tolerance is absolute: with right sides of 1e8 its first proposal
+    overlooks a gap of 1, and the proof needs the refined one."""
+    assert Polytope([[1, 0], [-1, 0], [0, 1], [0, -1]], [0, -1, 1e8, 1e8]).is_empty()
+    assert Polytope([[1.0], [-1.0]], [1e5, -1e5 - 0.01]).is_empty()
+    rng = np.random.default_rng(3)
+    for _ in range(20):
+        n = int(rng.integers(1, 4))
+        H = np.vstack([rng.normal(size=(5, n)), np.eye(n), -np.eye(n)])
+        c = rng.normal(size=n) * 10.0 ** rng.uniform(3, 7)
+        X = Polytope(H, H @ c + 1.0)
+        g = rng.normal(size=n)
+        g /= np.linalg.norm(g)
+        top = X.support(g)[0]
+        assert X.intersection(Polytope(-g[None], [-(top + 1e-3)])).is_empty()
+        assert not X.intersection(Polytope(-g[None], [-(top - 1e-3)])).is_empty()
+
+
+def test_operations_on_a_set_the_solver_calls_empty():
+    """{1e-10 x <= -1, -x <= 1e11}, the interval [-1e11, -1e10]."""
+    P = Polytope([[1e-10], [-1.0]], [-1.0, 1e11])
+    np.testing.assert_allclose(np.sort(P.vertices()[:, 0]), [-1e11, -1e10])
+    c, r = P.chebyshev_ball()
+    np.testing.assert_allclose([c[0], r], [-5.5e10, 4.5e10])
+    np.testing.assert_allclose(P.volume(), 9e10)
+    B = P.affine_image([[1.0], [1.0]]).box_hull()
+    np.testing.assert_allclose([B.lo, B.hi], [[-1e11] * 2, [-1e10] * 2])
+
+
+def test_cutting_beside_a_large_polytope():
+    """A hyperplane that misses the set by little leaves one cell, without an error."""
+    rng = np.random.default_rng(4)
+    for _ in range(10):
+        n = int(rng.integers(2, 5))
+        s = 10.0 ** rng.uniform(2, 5)
+        H = np.vstack([rng.normal(size=(6, n)), np.eye(n), -np.eye(n)])
+        X = Polytope(H, H @ (rng.normal(size=n) * s) + s)
+        g = rng.normal(size=n)
+        cells, _ = polytope_module.arrangement_cells(
+            X, g[None], [-(X.support(g)[0] + 10.0 ** rng.uniform(-7, -1))]
+        )
+        assert len(cells) == 1
+
+
+def test_unbounded_sets_whose_rows_differ_by_rounding():
+    """0.3 is not three times 0.1 in floating point, so the support function is infinite;
+    the tests with a tolerance still take the two half-planes for equal."""
+    X, Y = Polytope([[0.1, 0.3]], [1.0]), Polytope([[0.3, 0.9]], [3.0])
+    assert Y.contains_set(X) and X.contains_set(Y)
+    assert X.difference(Y) == [] and Y.difference(X) == []
+    assert X.intersection(Y).minimal().n_rows == 1
+    assert not Polytope([[0.1, 0.31]], [1.0]).contains_set(X)
+
+
+def test_difference_with_a_slightly_larger_set_is_empty():
+    rng = np.random.default_rng(5)
+    for _ in range(10):
+        n = int(rng.integers(3, 5))
+        H = np.vstack([rng.normal(size=(6, n)), np.eye(n), -np.eye(n)])
+        X = Polytope(H, np.ones(len(H)))
+        assert X.difference(Polytope(H, 1 + 2e-7 * np.linalg.norm(H, axis=1))) == []
+
+
+def test_nearly_parallel_rows_do_not_count_as_parallel():
+    """Two rows with an angle of 1e-12 have multipliers near 1e12; what they leave over is not
+    rounding."""
+    X = Polytope([[-0.7000000000001999, 0.4999999999995, -8e-13], [0.7, -0.5, 0]], [1e-12, 0])
+    x = np.array([-7.142857142857143, -10, 6.7851400136688005])
+    Y = Polytope([[-0.2, -0.5, -0.8]], [1.0004])
+    assert X.contains(x) and not Y.contains(x)
+    assert not Y.contains_set(X)
+
+
+def test_minimal_keeps_a_row_with_tiny_numbers():
+    P = Polytope([[1e-15], [-1.0]], [1.0, 0.0]).minimal()
+    np.testing.assert_allclose([P.box_hull().lo[0], P.box_hull().hi[0]], [0, 1e15])
+    Q = Polytope(np.zeros((0, 2)), [], [[1.0, 0], [0, 1e-11]], [1.0, 1e-11]).minimal()
+    np.testing.assert_allclose(Q.box_hull().hi, [1, 1])
