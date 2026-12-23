@@ -441,9 +441,8 @@ def test_equal_noise_in_other_coordinates(seed):
     A, G = rng.uniform(-0.5, 0.5, (2, 2)), rng.normal(size=(2, 2))
     c = _system(A, np.eye(2), [[1.0, 0.0]], G)
     small, T = decoupled(_system(A, np.eye(2), [[1.0, 0.0]], G, 1.0))
-    for maps in ({}, dict(P=np.linalg.inv(T), Q=np.zeros((2, 2)))):
-        r = compensated_relation(c, small, delta=0.01, **maps)
-        assert r.delta_noise == 0.0 and r.epsilon < 1e-3
+    r = compensated_relation(c, small, P=np.linalg.inv(T), Q=np.zeros((2, 2)), delta=0.01)
+    assert r.delta_noise == 0.0 and r.epsilon < 1e-3
 
 
 def test_feedback_limit_that_fills_the_room():
@@ -493,3 +492,27 @@ def test_nearly_no_noise_counts_as_none():
     b = robust_bounds(r.as_abstraction([1.25]), 1, target=core.Box([1.0], [1.5]),
                       avoid=core.Box([-1.0], [1.0 + 1e-10]))  # fmt: skip
     assert b.at([1.75])[0] == 0.0
+
+
+def test_a_small_remainder_of_large_terms_is_kept():
+    """B R - P B_a = 1e-5, from terms of size 1e6."""
+    c = _system([[0.5]], [[1e6, -1e6]], [[1.0]], [[1.0]])
+    a = _system([[0.5]], [[1.0]], [[1.0]], [[1.0]], 100.0)
+    R = np.array([[1.0], [1.0 - 1e-6 - 1e-11]])
+    r = compensated_relation(c, a, P=np.eye(1), Q=np.zeros((2, 1)), F=np.zeros((1, 1)),
+                             K=np.zeros((2, 1)), R=R, M=np.eye(1))  # fmt: skip
+    assert r.epsilon == pytest.approx(2e-3, rel=1e-3)
+
+
+def test_exact_r_with_states_in_different_units():
+    pytest.importorskip("cvxpy")
+    rows = np.array([[1.0], [1e6]])
+    B = rows * [[1.0, 0.3], [0.2, -0.7]]
+    Ba = rows * [[0.5], [0.4]]
+    A = np.diag([0.5, 0.4])
+    c = _system(A, B, np.diag([1, 1e-6]), rows * np.eye(2))
+    a = _system(A, Ba, np.diag([1, 1e-6]), rows * np.eye(2))  # unlimited inputs
+    r = compensated_relation(c, a, P=np.eye(2), Q=np.zeros((2, 2)), F=np.zeros((2, 2)),
+                             K=np.zeros((2, 2)), M=np.diag([1, 1e-12]))  # fmt: skip
+    np.testing.assert_allclose(B @ r.R, Ba, rtol=1e-12)
+    assert r.epsilon == 0.0

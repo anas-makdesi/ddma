@@ -97,8 +97,9 @@ __all__ = [
 SOURCE = "vanhuijgevoort2020similarity"
 _ROBUST = "haesaert2018robust"
 _RESULT = "R-0127"
-#: two terms of the error equation that agree up to this are taken as equal
-SAME_TOL = 1e-11
+#: two terms of the error equation that agree up to this are taken as equal (a rounding error of
+#: a matrix product is about 1e-15 of its terms)
+SAME_TOL = 1e-13
 #: relative tolerance of the radius when a ball is compared with a set
 TIE_TOL = 1e-9
 
@@ -725,6 +726,9 @@ def compensated_relation(
     - ``P``, ``Q``: default :func:`~ddma.methods.linear_gaussian_reduction.matching_maps`;
     - ``F``: the compensator, instead of ``delta``; ``K``, ``R``: gains of the interface. What is
       not given is optimised together with ``M`` (needs CVXPY);
+      When :math:`B R = P B_a` has a solution, the smallest one is taken as ``R``, which is best
+      for :math:`\\varepsilon`. It can leave less room in a bounded concrete input set than another
+      ``R``;
     - ``M`` (with ``F``, ``K`` and ``R``): the shape of the relation, positive definite. It is
       scaled to the smallest multiple with :math:`M \\succeq C^\\top C`;
     - ``feedback_limit``: a bound per input on :math:`|K_i e|` for the search of ``K``, to leave
@@ -764,7 +768,10 @@ def compensated_relation(
     K = None if K is None else _given(K, (m, n), "K")
     R = None if R is None else _given(R, (m, q), "R")
     if R is None:  # R enters through B R - P B_a alone, so an R that makes it zero is best
-        exact = np.linalg.lstsq(B, P @ abstract.nominal.B)[0]
+        PB = P @ abstract.nominal.B
+        size = np.maximum(np.abs(B).max(axis=1), np.abs(PB).max(axis=1))[:, None]
+        size[size == 0] = 1.0  # rows in one scale: the states may have very different units
+        exact = np.linalg.lstsq(B / size, PB / size)[0]
         if not np.any(_difference(B, exact, P, abstract.nominal.B)):
             R = exact
     if feedback_limit is not None:
@@ -783,7 +790,10 @@ def compensated_relation(
         dof = _rank(_difference(G, np.eye(d), P, abstract.noise_matrix))
         c_w = _quantile(delta_noise, dof) if dof else 0.0
         if not np.isfinite(c_w):
-            raise ValueError("the noise matrices differ (G and P G_a): give delta_noise > 0")
+            raise ValueError(
+                "the noise matrices differ (G and P G_a): give delta_noise > 0, or a more exact P "
+                "and Q if they should be equal"
+            )
         if not np.isfinite(c_u) and (R is None or np.any(_difference(B, R, P, abstract.nominal.B))):
             raise ValueError("the input set of the abstract system must be bounded")
         c_bound = c_u if np.isfinite(c_u) else 0.0
@@ -864,8 +874,10 @@ def _output_has_density(witness, eps) -> bool:
     if not isinstance(system, LinearGaussianSystem):
         return False
     CG = system.nominal.C @ system.noise_matrix
-    spread = np.linalg.svd(CG @ CG.T, compute_uv=False)[-1] ** 0.5
-    return _rank(CG) == CG.shape[0] and spread >= 1e6 * TIE_TOL * np.max(eps)
+    if _rank(CG) < CG.shape[0]:
+        return False
+    spread = np.linalg.svd(CG, compute_uv=False)[-1]
+    return spread >= 1e6 * TIE_TOL * np.max(eps)
 
 
 def robust_bounds(
@@ -896,8 +908,9 @@ def robust_bounds(
     than :math:`(1 - \\delta)^N`.
 
     A ball that only touches ``avoid``, up to :math:`10^{-9} \\varepsilon`, does not count as
-    meeting it when the noise reaches every direction of the output: the output then hits the
-    boundary of ``avoid`` with probability 0. Otherwise it counts.
+    meeting it when the noise spreads the output by at least :math:`10^{-3} \\varepsilon` in every
+    direction: the output then hits the boundary of ``avoid`` with probability 0. Otherwise it
+    counts.
 
     For ``target`` the lower bound also holds without a time limit."""
     r = abstraction.relation
