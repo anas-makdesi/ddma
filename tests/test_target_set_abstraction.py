@@ -310,6 +310,54 @@ def test_input_in_a_polytope():
         f.steer(np.zeros(2), core.Box([5, 5], [6, 6]))
 
 
+def test_input_in_a_polytope_with_an_equality_row():
+    U = core.Polytope([[1, 0], [-1, 0], [0, 1], [0, -1.0]], [0.6] * 4, [[1, -1.0]], [0.0])
+    a = target_set_abstraction(_system(U=U), GRID, size=0.4)
+    m, rng = _model(a), np.random.default_rng(7)
+    pairs = np.argwhere(m.enabled_mask[:-1])
+    assert len(pairs) > 20
+    for q, p in pairs[::15]:
+        _successors(rng, a, q, p, 3)
+
+
+def test_target_points_are_reached_by_two_inputs():
+    a = target_set_abstraction(_system(), GRID, size=0.0)
+    pairs = np.argwhere(_model(a).enabled_mask[:-1])
+    assert len(pairs) > 20
+    rng = np.random.default_rng(8)
+    for q, p in pairs[::15]:
+        _successors(rng, a, q, p, 3)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e6, 1e9])
+def test_coordinates_of_very_different_size(scale):
+    """The target set lies just out of reach in the small coordinate, whatever the other's size."""
+    X = ddma.RectangularPartition([[-scale, scale], [0, 1, 1.0008, 4]])
+    U = core.Box([-1], [1])
+    s = uncertain_linear_system(
+        [np.diag([0.5, 1.0])], [[[0.0], [1.0]]], core.Box(X.lo, X.hi), U,
+        GaussianNoise(std=[1e-3 * scale, 1e-6]),
+    )  # fmt: skip
+    size = [[scale, 0.449]]
+    a = target_set_abstraction(s, X, targets=[[0.0, 1.45]], size=size)
+    # reachable from x_2 = 1, not from x_2 = 0 (it needs the input 1.001)
+    assert _model(a).enabled_mask[:, 0].tolist() == [False, True, False, True]
+    a = target_set_abstraction(s, X, targets=[[0.0, 1.449]], size=size)
+    assert _model(a).enabled_mask[0, 0]  # touches: the input 1 reaches x_2 = 1
+    f = a.relation.interface
+    assert f.concrete_inputs(np.zeros(2), 0, 0).points[0] == pytest.approx([1.0])
+    with pytest.raises(ValueError, match="no input"):
+        f.steer(np.array([0.0, -1e-3]), f.target(0, 0))
+
+
+def test_simulation_needs_the_weights():
+    s = _system()
+    x, u, noise = np.zeros(2), np.zeros(2), np.zeros(2)
+    np.testing.assert_allclose(s.step(x, u, [0, 0, 1, 0, 0], noise=noise), C)
+    with pytest.raises(ValueError, match="sum to 1"):
+        s.step(x, u, noise=noise)
+
+
 def test_refusals():
     s = _sampled(50)
     for kwargs, message in (
@@ -370,8 +418,9 @@ def test_drone_example_with_and_without_the_rule_for_unseen_cells():
     assert np.all(low["TEXT"][outside_goal] == 0)  # R-0126, item 2
     assert low["CODE"].mean() == pytest.approx(0.790, abs=0.02)
     assert low["DDMA"].mean() == pytest.approx(0.850, abs=0.02)
-    # safe at the edge of the box with the uncertainty, not without it (Fig. 5)
-    true = paper.drone(*edge)
-    assert np.mean(paper.success(a, b, *true, 100, 1) >= low["DDMA"]) >= 0.995
+    # safe at the edge of the box (Fig. 5); further out the controller for one mass fails first
+    assert np.mean(paper.success(a, b, *paper.drone(*edge), 100, 1) >= low["DDMA"]) >= 0.995
+    true = paper.drone(1 - 1.4 * 0.25, 0)
+    assert np.mean(paper.success(a, b, *true, 100, 1) >= low["DDMA"]) >= 0.98
     a, b = paper.drone_bounds([nominal], nominal, noise, **paper.CODE)
-    assert np.mean(paper.success(a, b, *true, 100, 1) >= b.lower[:-1]) < 0.98
+    assert np.mean(paper.success(a, b, *true, 100, 1) >= b.lower[:-1]) < 0.96

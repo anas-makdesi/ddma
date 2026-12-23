@@ -82,11 +82,13 @@ probability.
    25, 40, 40 cells in the code, and two entries of its input matrix, 0.005 and 0.003, are far from what the model
    gives (0.0002 and 0.00001). The code raises all lower bounds to at least $10^{-4}$ and rounds upper bounds down to 5
    decimals. From reading the current public code: a cell in which no input is enabled is not marked as a failure,
-   so in "stay inside" problems it would count as safe with probability 1.
+   so in "stay inside" problems it would count as safe with probability 1. And the test whether a sample box that
+   covers several goal cells also leaves the grid looks at the wrong sample (`partially_out[x]` in
+   `compute_probabilities.py`, where the index should be `c`), so the lower bound for the goal can be too high.
 
 ## Results
 
-"Code" is the authors' code rebuilt (own noise draws), "text" uses the bounds as printed, and "ddma" the defaults with
+"Code" is the authors' code rebuilt (own noise draws, and without some details that are listed in the script), "text" uses the bounds as printed, and "ddma" the defaults with
 $\alpha = 0.05$. All use 20,000 samples.
 
 **Drone with uncertain mass**, guarantee to reach the goal within 12 steps, average over the 480 cells:
@@ -94,7 +96,7 @@ $\alpha = 0.05$. All use 20,000 samples.
 | version | mass 0.75 to 1.25 | mass 1 only | confidence |
 |---|---|---|---|
 | code | 0.790 | 0.904 | none |
-| text | 0.250 (the goal cells only) | 0.250 | 92 % |
+| text | 0.250 (the goal cells only) | 0.250 | 96 % |
 | ddma | 0.850 | 0.903 | 95 % |
 | ddma, input set | 0.788 | 0.903 | 95 % |
 | ddma, one box per target set | 0.797 | 0.903 | 95 % |
@@ -108,16 +110,18 @@ mass 0.75 (edge of the box) and 2 at 0.5:
 | | code | 100 | 100 | 100 | 100 | 100 | 99.4 | 79.8 |
 | | ddma | 100 | 100 | 100 | 100 | 100 | 99.0 | 94.0 |
 | mass 1 only | paper | 99.8 | 100 | 97.7 | 94.5 | 91.7 | 82.9 | 56.9 |
-| | code | 100 | 100 | 98.8 | 96.0 | 93.3 | 88.8 | 53.3 |
+| | code | 100 | 100 | 99.4 | 99.0 | 96.5 | 89.0 | 53.1 |
 | | ddma | 100 | 100 | 99.4 | 99.0 | 96.0 | 86.9 | 53.1 |
 
 So the paper's main message holds: planning with the uncertainty is safe in the whole box, and planning without it is
-not. Fig. 10 (mass and spring coefficient) gives the same picture: without the uncertainty 90.4 % (paper), 89.2 %
+not. The share of unsafe start cells at the edge is smaller than printed for the mass (1.0 % against 5.5 %). It
+depends on details: with twice the level $\beta$ the rebuilt code has 4.0 %, presumably because other inputs of almost equal value
+are then chosen. Fig. 10 (mass and spring coefficient) gives the same picture: without the uncertainty 90.4 % (paper), 89.4 %
 (code) and 88.8 % (ddma) at the edge of the box.
 
 **One room (Table 1 and Fig. 7)**, staying between 18.5 and 23.5 degrees for 15 steps, with uncertain radiator power
-and unknown neighbours. The average guarantee grows with the grid from 0.81 (15 x 25 cells) to 0.92 (50 x 70) with
-ddma, one box per target set. The rebuilt code has 0.80 to 1.02 times the printed number of transitions, but much
+and unknown neighbours. With ddma, one box per target set, the average guarantee grows with the grid from 0.81 (15 x 25
+cells) to 0.92 (50 x 70), and is 0.90 for 70 x 100. The rebuilt code has 0.80 to 1.02 times the printed number of transitions, but much
 lower guarantees than the maps of Fig. 7 show (0.08 and 0.62 on average for these two grids). The reason is not known.
 **Fig. 11 (anesthesia)** is not reproduced either: the rebuilt code guarantees at most 0.14, the figure shows values
 near 1.

@@ -17,7 +17,9 @@ What is regenerated:
 Every guarantee comes in up to four versions:
 
 1. "code": the authors' code rebuilt: a cell that no sample reached gets the probability 0, one
-   box per target set, the intervals of Lemmas 1 and 2. No confidence (R-0126, item 2);
+   box per target set, the intervals of Lemmas 1 and 2. No confidence (R-0126, item 2). Not
+   rebuilt: goal cells as one state, the smallest lower bound 1e-4, rounding to 5 decimals,
+   Hoeffding's lower bound for the outside, and the random choice of merged samples;
 2. "text": the same with the bound of Lemma 2 for every cell, as the text says, and one box per cell
    and target set;
 3. "ddma": the defaults, 95 % confidence for the whole model;
@@ -41,8 +43,8 @@ from ddma.core.noise import SampledNoise
 from ddma.core.rectangular import RectangularPartition
 from ddma.methods.target_set_abstraction import target_set_abstraction, uncertain_linear_system
 
-N, BETA = 20_000, 1e-8  # samples; level of each bound
-CODE = {"beta": BETA, "interval": "source", "unseen": "zero", "error": "input_set",
+N, BETA = 20_000, 1e-8  # samples; level of an interval
+CODE = {"beta": BETA / 2, "interval": "source", "unseen": "zero", "error": "input_set",
         "rows": "target", "merge": 0.01}  # fmt: skip
 TEXT = CODE | {"unseen": "bounded", "pilot": 0, "rows": "pair"}
 DDMA = {"alpha": 0.05, "merge": 0.01}
@@ -128,7 +130,8 @@ def drone_part():
     print("Drone, uncertain mass: guarantee to reach the goal, average over the 480 cells and")
     print("largest value outside the 120 goal cells")
     for name, options in (
-        ("code", CODE), ("text", TEXT), ("ddma", DDMA), ("ddma, target", DDMA | {"rows": "target"})
+        ("code", CODE), ("text", TEXT), ("ddma", DDMA),
+        ("ddma, input", DDMA | {"error": "input_set"}), ("ddma, target", DDMA | {"rows": "target"})
     ):  # fmt: skip
         row = []
         for box in (corners, [nominal]):
@@ -139,7 +142,7 @@ def drone_part():
               f"confidence {a.guarantees[0].confidence:.0%}")  # fmt: skip
     deviations = np.arange(11) / 5
     print(
-        "Fig. 3: start cells (%) where the simulated share of successes is at least the guarantee"
+        "Figs. 5, 10: start cells (%) with a simulated share of successes of at least the guarantee"
     )
     print("  deviation (1 = edge of the box)   " + " ".join(f"{d:5.1f}" for d in deviations))
     for name, (corners, nominal, edge, *printed) in DRONE.items():
@@ -240,7 +243,7 @@ def anesthesia_part(shapes):
         centres = X.cell_centers(X.all_indices())
         inner = np.all((centres > safe.lo + width) & (centres < safe.hi - width), axis=1)
         a = target_set_abstraction(system, X, targets=centres[inner], size=1.4 * width,
-                                   **CODE | {"merge": 0.03})  # fmt: skip
+                                   **CODE | {"merge": 0.02})  # fmt: skip
         v = probability_bounds(a, 20, safe=inside(X)).lower[:-1]
         print(f"  {shape}: code, average {v.mean():.2f}, largest {v.max():.2f}")
 
