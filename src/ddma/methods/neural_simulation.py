@@ -802,8 +802,14 @@ class _Prover:
         k = self.ns + self.p.mh
         return self.p.step(t[:, : self.ns] @ self.p.P.T, t[:, k:], t[:, self.ns : k]) @ self.p.Q.T
 
-    def inputs(self, lo, hi) -> tuple:
+    def raw_inputs(self, lo, hi) -> tuple:
+        """Bounds of the interface before clipping, widened like its rows by the rounding: where
+        large weights cancel, the bounds alone would cut off the exact value."""
         a, b = self.K.box_bounds(lo, hi)
+        return a - self.K_rounding, b + self.K_rounding
+
+    def inputs(self, lo, hi) -> tuple:
+        a, b = self.raw_inputs(lo, hi)
         return np.clip(a, self.p.U.lo, self.p.U.hi), np.clip(b, self.p.U.lo, self.p.U.hi)
 
     def remainder(self, lo, hi) -> np.ndarray:
@@ -874,10 +880,10 @@ class _Prover:
         for row, a, b in zip(p.P, self.state_lo, self.state_hi):
             m.row(list(zip(z, row)), a, b)
         ((terms, const),) = m.network(self.V, z[: self.ns], lo[: self.ns], hi[: self.ns])
-        m.row(terms, LEVEL - const, np.inf)
+        m.row(terms, LEVEL - const - self.V_rounding[0], np.inf)
         # u = K(s, u_hat), clipped
         u = []
-        raw_lo, raw_hi = (v[0] for v in self.K.box_bounds(lo[None], hi[None]))
+        raw_lo, raw_hi = (v[0] for v in self.raw_inputs(lo[None], hi[None]))
         for i, (terms, const) in enumerate(m.network(self.K, z, lo, hi)):
             v = m.var(raw_lo[i], raw_hi[i])
             m.row([*terms, (v, -1.0)], -const - self.K_rounding[i], -const + self.K_rounding[i])
