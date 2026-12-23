@@ -106,6 +106,7 @@ cites its ID in the docstring or in the guarantee's note.
 | [R-0120](R-0120.md) | an abstraction on cells of a learned latent space, sound through a cover of the state set; when a latent cell stands for goal states only; errors of a Gaussian process on boxes for a known norm bound; counterexamples to three published statements [elementary] | published, corrected | `reed2025verification`, `reissig2017feedback`, `reed2025error` |
 | [R-0121](R-0121.md) | a small random model learned from a controller: the average difference of values is bounded by the average one-step error in the long run (constant for rewards corrected); confidence from independent draws, not from the steps of one run (counterexamples), and from independent restarts [elementary]; all properties of a path at once, from the initial states [elementary] | Delgrange, Nowé and Pérez 2022 (AAAI), Lemma 3.4, Thm. 3.5, Lemma B.3 (corrected); Gelada et al. 2019, Lemma 8; Hoeffding 1963, Thm. 2 | {mod}`ddma.methods.latent_model` |
 | [R-0123](R-0123.md) | Gaussian process regression with bounds that hold for sure (known norm bound and noise bound) and the grid abstraction built on it: any regulariser, range over a cell, norm of a polynomial on an interval, relation per cell, limits of what noisy data can teach [elementary]; the source's example has no invariant set as printed, and its safe exploration needs one more condition | Hashimoto et al. 2022 (Automatica), Lemmas 1 to 3, 5, Def. 5, Prop. 1, Thm. 1; Srinivas et al. 2012, Lemma 7.2; Reed et al. 2025 (AAAI), Thm. 2; Karvonen 2021, Thm. 2.4 | {class}`ddma.numerics.rkhs_regression.NoisyGaussianProcess`, {mod}`ddma.methods.gp_abstraction` |
+| [R-0126](R-0126.md) | abstraction of a linear system with uncertain matrices, target sets and noise known from samples: relation, valid boxes around the successors, interval of Clopper and Pearson, merged samples, confidence of the whole model; any upper bound for a cell without samples is at least $1 - \beta^{1/N}$; the count of intervals in Thm. 2 repaired; the matrices at the corners of a parameter box need not enclose the others [correction, elementary] | Badings, Romao, Abate and Jansen 2023 (AAAI, `badings2023probabilities`), Defs. 3-6, Lemmas 1, 2, 4, Thms. 1, 2, App. A, B; rest elementary, written out | {func}`ddma.methods.target_set_abstraction.target_set_abstraction`, {func}`ddma.methods.target_set_abstraction.transition_interval`, {func}`ddma.methods.target_set_abstraction.merge_samples` |
 
 ## New results (statements kept private until published)
 
@@ -228,4 +229,5 @@ R-0118
 R-0120
 R-0121
 R-0123
+R-0126
 ```
