@@ -227,11 +227,11 @@ class _Period:
         n = mode.n_x
         self.tau, self.n, self.K = period, n, int(nodes)
         t = np.linspace(0.0, period, self.K + 1)
-        with np.errstate(over="ignore", invalid="ignore"):
+        try:
             flow = [linear_flow(mode.A, s, Q=mode.G @ mode.G.T, c=mode.c) for s in t]
+        except OverflowError as err:
+            raise ValueError(_TOO_FAST) from err
         E, cov, mean = (np.array(v) for v in zip(*flow))
-        if not all(np.all(np.isfinite(v)) for v in (E, cov, mean)):
-            raise ValueError(_TOO_FAST)
         lam, V = np.linalg.eigh(cov[-1])
         if not lam[0] * _MAX_CONDITION > lam[-1]:
             raise ValueError(

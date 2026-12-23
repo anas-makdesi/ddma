@@ -17,6 +17,7 @@ import numpy as np
 __all__ = ["linear_flow", "matrix_exponential"]
 
 _TERMS = 24
+_TOO_LARGE = "the exponential of this matrix over this duration is too large for a number"
 
 
 def _halvings(F, t: float) -> int:
@@ -32,7 +33,7 @@ def _halvings(F, t: float) -> int:
     size *= float(max(np.linalg.norm(N4, 1) ** 0.25, np.linalg.norm(N4 @ N, 1) ** 0.2))
     small = 4.0 * abs(t) * size
     if not math.isfinite(small):
-        raise ValueError("the matrix times the duration is too large for an exponential")
+        raise OverflowError(_TOO_LARGE)
     return max(0, math.ceil(math.log2(small))) if small > 0 else 0
 
 
@@ -51,8 +52,9 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
     without bound for a fast stable system.
 
     The rounding error grows with the size of ``F t`` (tests: below 256 n eps (1 + t |F|)
-    relative to the largest entry). For small dense matrices: about 40 matrix products. An
-    overflow gives entries that are not finite."""
+    relative to the largest entry). For small dense matrices: about 40 matrix products.
+    Raises OverflowError when an entry is too large for a floating-point number (an infinite or
+    undefined entry could pass a later comparison unseen)."""
     F = np.asarray(F, dtype=float)
     t = float(t)
     if F.ndim != 2 or F.shape[0] != F.shape[1]:
@@ -68,7 +70,15 @@ def linear_flow(F, t: float, *, Q=None, c=None) -> tuple:
         c = np.asarray(c, dtype=float)
         if c.ndim not in (1, 2) or c.shape[0] != n:
             raise ValueError(f"c must have {n} rows, got shape {c.shape}")
-    k = _halvings(F, t)
+    with np.errstate(over="ignore", invalid="ignore"):  # checked in the end
+        out = _series(F, t, Q, c)
+    if not all(v is None or np.all(np.isfinite(v)) for v in out):
+        raise OverflowError(_TOO_LARGE)
+    return out
+
+
+def _series(F, t, Q, c) -> tuple:
+    n, k = len(F), _halvings(F, t)
     s = t / 2.0**k
     E, P = np.eye(n), np.eye(n)
     C = None if Q is None else np.zeros_like(Q)

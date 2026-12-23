@@ -98,10 +98,18 @@ def test_wrong_arguments():
         ([[1.0]], np.inf, {}),
         (np.eye(2), 1.0, {"Q": np.eye(3)}),
         (np.eye(2), 1.0, {"c": np.ones(3)}),
-        ([[1e300]], 1e300, {}),
     ]:
         with pytest.raises(ValueError):
             linear_flow(F, t, **kw)
+
+
+@pytest.mark.parametrize(
+    "F, t", [([[1e300]], 1e300), ([[1e300]], 1.0), ([[800.0]], 1.0), ([[800.0, 0], [0, -1]], 1.0)]
+)
+def test_an_overflow_is_refused(F, t):
+    """Not infinite or undefined entries, which a later comparison could let pass."""
+    with pytest.raises(OverflowError):
+        linear_flow(F, t, c=np.ones(len(F)))
 
 
 def test_no_other_matrix_exponential_in_ddma():
