@@ -66,6 +66,27 @@ def on_a_grid(model, k):
     return model.numbered(np.repeat(np.arange(n), len(grid)), np.tile(grid, (n, 1)))
 
 
+def sparse(rng, n, m):
+    """Many probabilities that vanish at a corner, so waiting is often an input, and circles."""
+    base = rng.dirichlet(np.full(n, 0.4), n) * (rng.random((n, n)) < 0.6)
+    base /= np.maximum(base.sum(1, keepdims=True), 1e-9)
+    empty = base.sum(1) < 0.5
+    base[empty] = np.eye(n)[empty]
+    best = rng.integers(0, 2, (n, n, m)).astype(float)
+    k = rng.random((n, n, m)) * 0.5 / m * (rng.random((n, n)) < 0.45)[..., None]
+    low = base * rng.uniform(0.8, 1, (n, n))
+    k_low = np.minimum(k, low[..., None] / m)
+    parts = (
+        (low - (k_low * best**2).sum(-1) / 2, k_low * best, -k_low),
+        (np.maximum(base, low) + (k * best**2).sum(-1) / 2, -k * best, k),
+    )
+    for part in parts:
+        for table in part:
+            table[n - 2 :] = 0
+        part[0][n - 2 :] = np.eye(n)[n - 2 :]
+    return ci.QuadraticBounds(Box([0] * m, [1] * m), *parts)
+
+
 def goals(n):
     end = np.arange(n) == n - 1
     return (
@@ -122,6 +143,20 @@ def test_safe_for_ever_at_a_single_input():
     r = ci.safety_probability(b, np.array([True, False]), None)
     assert r.limit[0] == r.upper[0] == 1 and r.policy[0, 0] == pytest.approx(0.3, abs=1e-6)
     assert r.lower[0] in (0, 1)  # not continuous: a rounding error in the input decides
+
+
+@pytest.mark.parametrize("best", [0.0, 1.0])
+def test_safe_for_ever_on_the_edge_of_the_input_set(best):
+    """The leak 0.4 (a - best)^2 vanishes at a corner, which an optimiser misses by 1e-16."""
+    leak = np.array([0.4 * best**2, -0.8 * best, 0.8])
+    b = quadratic(
+        3,
+        {(0, 0): (0.5 - leak[0], -leak[1], -leak[2]), (0, 1): (0.5,), (1, 0): (0.7,), (2, 2): (1,)},
+        {(0, 0): (1,), (0, 1): (0.6,), (0, 2): leak}
+        | {(1, 0): (1,), (1, 1): (0.3,), (2, 2): (1,)},
+    )  # fmt: skip
+    r = ci.safety_probability(b, SAFE, None)
+    assert r.policy[0, 0] == best and np.array_equal(r.lower, [1, 1, 0])
 
 
 def test_a_leak_that_no_input_closes():
@@ -192,6 +227,18 @@ def test_curved_bounds_against_many_inputs(seed):
         np.testing.assert_allclose(goal(finite, policy=choice).lower, r.lower, atol=1e-9)
 
 
+@pytest.mark.parametrize("seed", range(10))
+def test_circles_and_waiting_against_many_inputs(seed):
+    rng = np.random.default_rng(seed)
+    n, m = int(rng.integers(4, 7)), 1 + seed % 2
+    model = ci.ContinuousInputTransitions(sparse(rng, n, m))
+    grid = on_a_grid(model, 21 if m == 1 else 6)
+    for goal in goals(n):
+        r, g = goal(model), goal(grid)
+        assert np.all(r.lower >= g.lower - 1e-6) and np.max(r.limit - r.lower) < 1e-4
+        assert np.all(r.limit >= g.lower - 1e-9) and np.all(r.upper >= g.upper - 1e-9)
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_affine_bounds_against_many_inputs(seed):
     """Vertices for the guarantee, the whole set for the upper value."""
@@ -253,10 +300,50 @@ def test_inexact_answers_give_bounds_on_the_safe_side(seed, eps):
             np.testing.assert_allclose(r.upper, best.upper, atol=1e-7)
 
 
+class OneLooseState(StochasticModel):
+    """State 0 moves on slowly, to the goal 1 with 0.6 and to the loss 2 with 0.4. State 3 can
+    wait or move to the goal or the loss; there the answers are ``eps`` too large."""
+
+    n_states, input_set = 4, Box([0], [1])
+
+    def __init__(self, eps, speed=1e-3):
+        p = np.zeros((4, 2, 4))
+        p[0, :, :3] = [1 - speed, 0.6 * speed, 0.4 * speed]
+        p[1, :, 1] = p[2, :, 2] = p[3, 0, 3] = 1
+        p[3, 1, [1, 2]] = 0.5
+        self.p, self.eps = p, eps
+
+    def best_input(self, V, states, near=None, backend="auto"):
+        table = self.p[states] @ V
+        best = table.max(axis=1)
+        inputs = table.argmax(axis=1).astype(float)[:, None]
+        return BestInput(inputs, best, best + self.eps * (np.asarray(states) == 3))
+
+    def highest_mean(self, V, states, near=None, backend="auto"):
+        return self.best_input(V, states).limit
+
+    def input_mean(self, V, states, inputs, highest=False, backend="auto"):
+        return self.p[states, inputs[:, 0].astype(int)] @ V
+
+    def numbered(self, states, inputs):
+        full, count = np.zeros((4, max(np.bincount(states).max(), 1), 4)), np.zeros(4, int)
+        for q, a in zip(states, inputs[:, 0].astype(int), strict=True):
+            full[q, count[q]], count[q] = self.p[q, a], count[q] + 1
+        return MarkovTransitions.from_dense(full)
+
+
+@pytest.mark.parametrize("eps", [1e-7, 1e-6, 0.03])
+def test_a_state_without_a_proof_costs_the_others_nothing(eps):
+    r = OneLooseState(eps).reach_avoid_probability(np.arange(4) == 1, None, None)
+    for value in (r.lower, r.limit, r.upper):
+        assert value[0] == pytest.approx(0.6, abs=1e-4)
+    assert r.lower[3] == pytest.approx(0.5) and r.limit[3] == r.upper[3] == 1
+
+
 def test_a_bad_optimiser_cannot_make_a_wrong_claim(monkeypatch):
     b = curved(np.random.default_rng(1), 5, 2, 0.15)
     good = [goal(ci.ContinuousInputTransitions(b)) for goal in goals(5)]
-    monkeypatch.setattr(ci, "_maximise", lambda f, A, start: start)
+    monkeypatch.setattr(ci, "_maximise", lambda f, A, start, sharp=False: start)
     for goal, g in zip(goals(5), good, strict=True):
         r = goal(ci.ContinuousInputTransitions(b))
         assert np.all(r.lower <= g.limit + 1e-12) and np.all(r.limit >= g.lower - 1e-12)

@@ -341,6 +341,17 @@ class StochasticModel:
         limit."""
         return self.best_input(V, states).inputs
 
+    def sharper(self) -> StochasticModel:
+        """The same model with its search made as accurate as it can be, asked in single states
+        where a small error of the answer decides (default: the model itself)."""
+        return self
+
+    def tidy_inputs(self, inputs) -> np.ndarray:
+        """The inputs that a search returned, moved where rounding seems to have kept it from a
+        special point, such as a corner of the input set (default: as they are). Without a time
+        limit an input that is 1e-16 off can leak for ever. No claim depends on it."""
+        return inputs
+
     def enough_inputs(self, states):
         """``(states, inputs)``, entries as in :meth:`numbered`, when finitely many inputs per
         state are enough: for every ``V`` one of them has the largest lowest mean. None (the

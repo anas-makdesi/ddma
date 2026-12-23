@@ -92,7 +92,7 @@ def test_a_bad_optimiser_cannot_make_a_wrong_claim(monkeypatch):
     rng = np.random.default_rng(3)
     model, R = curved(rng), rng.random(6)
     good = ci.expected_reward(model, R, 4, upper=False)
-    monkeypatch.setattr(ci, "_maximise", lambda f, A, start: A.center)
+    monkeypatch.setattr(ci, "_maximise", lambda f, A, start, sharp: A.center)
     bad = ci.expected_reward(model, R, 4, upper=False)
     assert np.all(bad.lower <= good.lower + 1e-9)
     assert np.all(bad.limit >= good.lower - 1e-12)

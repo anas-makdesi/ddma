@@ -58,6 +58,11 @@ ROOM, RAISES = 1e-12, 3
 LOOSE = 1e-5
 #: most steps, and room per step, of the iteration for loose answers
 MAX_CLIMB, CLIMB_ROOM = 500, 1e-8
+#: gain per step that counts as 0 when it is measured against the state's own value: smaller
+#: changes of the probabilities are lost in rounding (as ``FREE_MASS_TOLERANCE`` for the bounds)
+TINY = 2e-15
+#: inputs that value iteration finds are listed when they are this far (relative) from the others
+APART = 1e-4
 #: gain below which a new input does not count as better
 GAIN = 1e-9
 
@@ -70,21 +75,21 @@ class _Listed:
         self.states, self.inputs = np.zeros(0, np.int64), None
         self._finite = None
 
-    def add(self, states, inputs) -> bool:
-        """Adds one input per state; False when all of them were there."""
-        states, inputs = np.asarray(states, np.int64), np.asarray(inputs)
+    def add(self, states, inputs, apart: float = 0.0) -> bool:
+        """Adds one input per state; False when all of them were there, up to the relative
+        distance ``apart`` for vectors."""
+        states, inputs = np.asarray(states, np.int64), self.model.tidy_inputs(np.asarray(inputs))
         if self.inputs is None:
             fresh = np.ones(states.size, bool)
             self.inputs = inputs[:0]
         else:
-            fresh = np.array(
-                [
-                    not np.any(np.all((self.inputs == a).reshape(self.states.size, -1), axis=1)
-                               & (self.states == q))
-                    for q, a in zip(states, inputs, strict=True)
-                ],
-                bool,
-            )  # fmt: skip
+            width = 0.0
+            if apart and self.inputs.dtype.kind == "f" and self.inputs.size:
+                width = apart * np.abs(self.inputs).max(axis=0)
+            fresh = np.ones(states.size, bool)
+            for i, (q, a) in enumerate(zip(states, inputs, strict=True)):
+                near = np.abs(self.inputs[self.states == q] - a) <= width
+                fresh[i] = not near.reshape(len(near), -1).all(axis=1).any()
         if fresh.any():
             self.states = np.concatenate([self.states, states[fresh]])
             self.inputs = np.concatenate([self.inputs, inputs[fresh]])
@@ -115,15 +120,15 @@ class _Listed:
         return self.inputs[order[np.searchsorted(self._pairs, pairs, sorter=order)]]
 
 
-def _low(model, V, states):
+def _low(model, V, states, near=None):
     """``(inputs, their lowest means, a number that no input's lowest mean exceeds)``."""
-    b = model.best_input(V, states)
+    b = model.best_input(V, states, near)
     return b.inputs, b.mean, np.maximum(b.limit, b.mean)
 
 
-def _high(model, V, states):
+def _high(model, V, states, near=None):
     """The same for the highest mean."""
-    inputs = model.high_input(V, states)
+    inputs = model.high_input(V, states) if near is None else near
     mean = model.input_mean(V, states, inputs, highest=True)
     return inputs, mean, np.maximum(model.highest_mean(V, states, inputs), mean)
 
@@ -138,13 +143,14 @@ def _broken(ask, model, x, states, room):
     inputs, mean, bound = ask(model, x, states)
     gain, bound = mean - x[states], bound - x[states]
     # differences of rounded numbers decide nothing: where the room is not clearly there, ask
-    # again with the state's own value moved to 0, which a run that stays keeps exactly
+    # again with the state's own value moved to 0, starting from the input found
     unsure = np.flatnonzero(bound > -room - 16 * n * np.finfo(float).eps)
-    if room == 0:
-        for i in unsure:
-            one, own, top = ask(model, x - x[states[i]], states[i : i + 1])
-            inputs[i], gain[i], bound[i] = one[0], own[0], top[0]
-    bad = unsure[bound[unsure] > -room]
+    sharp = model.sharper()
+    for i in unsure:
+        near = model.tidy_inputs(inputs[i : i + 1])
+        one, own, top = ask(sharp, x - x[states[i]], states[i : i + 1], near)
+        inputs[i], gain[i], bound[i] = one[0], own[0], top[0]
+    bad = unsure[bound[unsure] > (-room if room else TINY)]
     return states[bad], inputs[bad], gain[bad], bound[bad]
 
 
@@ -187,7 +193,7 @@ def _bound(model, listed, goal, free, ask, reach_most: bool, against: bool, gues
     :math:`L` (module docstring). For ``against`` and ``guess`` see :func:`_candidate`."""
     n = model.n_states
     lost = np.zeros(n, bool)  # states that got the trivial value
-    room = max(ROOM, 256 * n * np.finfo(float).eps)  # far above the rounding of a mean
+    room = first = max(ROOM, 256 * n * np.finfo(float).eps)  # far above the rounding of a mean
     raises, rounds, climbed = 0, 0, False
     while True:
         finite, pairs = listed.finite, listed.pairs(free & ~lost)
@@ -217,6 +223,8 @@ def _bound(model, listed, goal, free, ask, reach_most: bool, against: bool, gues
             room = max(10 * room, 4 * float((bound - gain).max()))
             continue
         lost[states] = True
+        # the other states need not pay for these
+        room, raises, rounds, climbed = first, 0, 0, False
 
 
 def _improve(model, listed, goal, free, safety: bool):
@@ -225,7 +233,7 @@ def _improve(model, listed, goal, free, safety: bool):
     V, near = goal.astype(float), None
     for _ in range(SWEEPS):
         best = model.best_input(sign * V, states, near)
-        listed.add(states, best.inputs)
+        listed.add(states, best.inputs, APART)
         new, near = V.copy(), best.inputs
         new[states] = np.clip(sign * best.mean, 0.0, 1.0)
         change, V = float(np.abs(new - V).max()), new

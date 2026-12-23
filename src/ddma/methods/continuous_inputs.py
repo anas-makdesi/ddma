@@ -53,6 +53,7 @@ precision without outward rounding.
 
 from __future__ import annotations
 
+import copy
 import itertools
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
@@ -393,12 +394,24 @@ def _planes(A: _Inputs, value, slope):
     return ok, np.where(ok[:, None], slope, 0.0), np.where(ok, value, np.inf)
 
 
-def _maximise(f, A: _Inputs, start):
-    """A point of the input set where the concave function ``f`` is (nearly) largest."""
+def _maximise(f, A: _Inputs, start, sharp: bool = False):
+    """A point of the input set where the concave function ``f`` is (nearly) largest. ``sharp``:
+    also when ``f`` changes so little over the set that the optimiser would stop at once."""
     from scipy.optimize import minimize
 
     # in coordinates that run from 0 to 1, so that the units of the inputs do not matter
     lo, width = A.hull.lo, np.where(A.hull.hi > A.hull.lo, A.hull.hi - A.hull.lo, 1.0)
+
+    if sharp:
+        with np.errstate(invalid="ignore"):
+            f0, d0 = f(start)
+        change = float(np.abs(np.where(A.fixed, 0.0, d0 * width)).max())
+        if np.isfinite(change) and change > 0:
+            plain = f
+
+            def f(a):
+                value, slope = plain(a)
+                return (value - f0) / change, slope / change
 
     def scaled(c):
         size = float(np.max(np.abs(c["jac"](A.hull.hi) * width))) or 1.0
@@ -449,6 +462,10 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
             best, best_a = float(g.max()), a
 
     look(start)
+    sharp = tol == 0
+    if sharp and A.vertices is not None:
+        for a in A.vertices:
+            look(a)
     while True:
         j = int(np.argmax(np.where(closed, -np.inf, cap)))
         if closed[j] or cap[j] <= best + tol:
@@ -457,7 +474,7 @@ def _best_concave(model, A: _Inputs, q: int, V, start, tol: float):
         w = v - v[j]
         w_lower, w_upper = np.zeros(n), np.zeros(n)
         w_lower[order[:j]], w_upper[order[j + 1 :]] = w[:j], w[j + 1 :]
-        look(_maximise(_weighted(model, q, w_lower, w_upper), A, best_a))
+        look(_maximise(_weighted(model, q, w_lower, w_upper), A, best_a, sharp))
         closed[j], solved = True, solved + 1
 
 
@@ -737,10 +754,44 @@ class ContinuousInputTransitions(StochasticModel):
         count, number = np.zeros(n, np.int64), np.zeros(states.size, np.int64)
         for i, q in enumerate(states):
             number[i], count[q] = count[q], count[q] + 1
-        lower, upper = np.zeros((2, n, max(int(count.max()), 1), n))
-        if states.size:
-            lower[states, number], upper[states, number] = _checked(self.model, states, inputs)
-        return _rows(lower, upper)
+        k = max(int(count.max()), 1)
+        order = np.argsort(states * k + number)
+        size, rows = np.zeros(n * k, np.int64), []
+        inputs, step = np.asarray(inputs, float), max(1, 2**22 // n)
+        for i in range(0, states.size, step):  # not all rows at once as a dense table
+            at = order[i : i + step]
+            lo, hi = _checked(self.model, states[at], inputs[at])
+            lo = np.clip(lo, 0.0, 1.0)  # as in _rows
+            hi = np.maximum(np.minimum(hi, 1.0), lo)
+            row, idx = np.nonzero(hi > 0)
+            size[states[at] * k + number[at]] = np.bincount(row, minlength=at.size)
+            rows.append((idx, lo[row, idx], hi[row, idx]))
+        idx, lo, hi = (
+            (np.concatenate(c) for c in zip(*rows, strict=True)) if rows else np.zeros((3, 0))
+        )
+        ptr = np.concatenate([[0], np.cumsum(size)])
+        return IntervalTransitions(k, ptr, idx.astype(np.int64), lo, hi)
+
+    def sharper(self) -> ContinuousInputTransitions:
+        """The same model with ``tol = 0``: every maximisation that can matter is run, also of
+        functions that hardly change over the input set."""
+        if self.tol == 0:
+            return self
+        other = copy.copy(self)
+        other.tol = 0.0
+        return other
+
+    def tidy_inputs(self, inputs) -> np.ndarray:
+        """Moves coordinates onto the box around the input set, and points onto a vertex, when
+        they are within 1e-9 of its width."""
+        A = self._A
+        inputs, near = np.array(inputs, float), 1e-9 * (A.hull.hi - A.hull.lo)
+        moved = np.where(inputs - A.hull.lo <= near, A.hull.lo, inputs)
+        moved = np.where(A.hull.hi - moved <= near, A.hull.hi, moved)
+        for v in A.vertices if A.vertices is not None else ():
+            moved[np.all(np.abs(inputs - v) <= near, axis=1)] = v
+        inside = A.set.contains(moved) if len(moved) else np.zeros(0, bool)
+        return np.where(np.asarray(inside, bool)[:, None], moved, inputs)
 
     def high_input(self, V, states) -> np.ndarray:
         """The point at which the search of :meth:`highest_mean` ended."""
