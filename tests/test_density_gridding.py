@@ -130,6 +130,41 @@ def test_variation_bounds_the_total_variation_distance(make):
         assert bound <= 2.5 * true + 1e-9
 
 
+@pytest.mark.parametrize("n, exact, product", [(1, 0.0399, 0.0399), (2, 0.0564, 0.0782),
+                                               (3, 0.0690, 0.1149)])  # fmt: skip
+def test_variation_is_exact_for_noise_of_constant_size(n, exact, product):
+    """The mean moves by 0.1 noise sizes per coordinate: van Huijgevoort and Haesaert, Lemma 6."""
+    slopes = linear(0.5 * np.eye(n), 0.5, core.Box(-np.ones(n), np.ones(n)))
+    got = slopes.variation(np.zeros(n), np.full(n, 0.1))[0]
+    assert got == pytest.approx(exact, abs=5e-5)
+    one = slopes.variation(np.zeros(n), np.eye(n)[0] * 0.1)[0]
+    assert 1 - (1 - one) ** n == pytest.approx(product, abs=5e-5)
+    # P(the likelier law is right) - P(it is wrong), along the line between the two means
+    z = np.random.default_rng(0).standard_normal(400_000)
+    g = 0.1 * np.sqrt(n)
+    assert np.mean(z < g / 2) - np.mean(z < -g / 2) == pytest.approx(got, abs=2e-3)
+
+
+@pytest.mark.parametrize("c", [0.02, 0.3, 3.0])
+def test_variation_with_noise_sizes_that_vary_in_two_coordinates(c):
+    box = core.Box([0.0, 0.0], [1.0, 1.0])
+    nominal = core.DiscreteTimeSystem(lambda x, u, w: 0.5 * x, box, core.Box([], []))
+    system = core.StochasticSystem.from_nominal(
+        nominal, core.GaussianNoise(std=[1.0, 1.0]), scale=lambda x, u, w: 0.4 + c * x[:, ::-1],
+        nominal_box=lambda a, b, u, v: (0.5 * a, 0.5 * b),
+        scale_box=lambda a, b, u, v: (0.4 + c * a[:, ::-1], 0.4 + c * b[:, ::-1]),
+    )  # fmt: skip
+    slopes = dg.GaussianSlopes(system, 0.5 * np.eye(2), c * np.eye(2)[::-1])
+    axis = np.linspace(-12, 12, 481)
+    Z = np.stack(np.meshgrid(axis, axis, indexing="ij"), axis=-1).reshape(-1, 2)
+    for size in (0.1, 0.5, 1.0):
+        points = size * np.array(list(itertools.product([0.0, 0.5, 1.0], repeat=2)))
+        p = np.array([density(slopes, Z, np.broadcast_to(x, Z.shape)) for x in points])
+        pairs = itertools.combinations(p, 2)
+        true = max(0.5 * abs(a - b).sum() * (axis[1] - axis[0]) ** 2 for a, b in pairs)
+        assert true <= slopes.variation(np.zeros(2), np.full(2, size))[0] <= 1.0
+
+
 def exact_safety(slopes, N, nodes=200):
     """Gauss-Legendre integration of the recursion on [-1, 1]: ``p(x)`` for rows of x."""
     q, w = np.polynomial.legendre.leggauss(nodes)

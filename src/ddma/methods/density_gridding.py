@@ -290,18 +290,27 @@ class GaussianSlopes:
     def variation(self, lo, hi) -> np.ndarray:
         """Per box a bound on the total variation distance
         :math:`\\frac12 \\int |t(\\bar x \\mid x) - t(\\bar x \\mid x')| \\, d\\bar x` over all
-        :math:`x, x'` of the box: half of the integral in (3.14), here over the whole space. With
-        :math:`\\Delta\\mu` the width of the mean's range and
-        :math:`[\\sigma_1, \\sigma_2]` the range of the size, it is at most
-        :math:`2\\Phi(\\Delta\\mu / 2\\sigma_1) - 1 + 2\\varphi(1) \\ln(\\sigma_2/\\sigma_1)` in one
-        coordinate, and :math:`1 - \\prod_l (1 - v_l)` over independent coordinates [elementary,
-        R-0102]."""
+        :math:`x, x'` of the box: half of the integral in (3.14), here over the whole space.
+
+        Let :math:`\\gamma_l` be the width of the mean's range divided by the smallest size
+        :math:`\\sigma_1`, and :math:`w_l = 2\\varphi(1) \\ln(\\sigma_2/\\sigma_1)`. Moving the mean
+        costs at most :math:`2\\Phi(\\|\\gamma\\| / 2) - 1` (`vanhuijgevoort2020similarity`,
+        Lemma 6), changing the sizes at most :math:`1 - \\prod_l (1 - w_l)`. The bound is their
+        sum or, where that is smaller,
+        :math:`1 - \\prod_l (2 - 2\\Phi(\\gamma_l / 2) - w_l)` [elementary, R-0102]. For noise of
+        constant size it is the first term alone."""
         from math import erf
 
         m1, m2, s1, s2, _, _ = self._cells(lo, hi)
-        shift = np.vectorize(erf, otypes=[float])((m2 - m1) / (2.0 * np.sqrt(2.0) * s1))
-        v = np.minimum(shift + 2.0 * _C * np.exp(-0.5) * np.log(s2 / s1), 1.0)
-        return 1.0 - np.prod(1.0 - v, axis=1)
+        moved = np.vectorize(lambda g: erf(g / np.sqrt(8.0)), otypes=[float])  # 2 Phi(g/2) - 1
+        g = (m2 - m1) / s1
+        w = 2.0 * _C * np.exp(-0.5) * np.log(s2 / s1)
+
+        def any_differs(v):  # independent coordinates, each differing with probability v_l
+            return 1.0 - np.prod(1.0 - np.minimum(v, 1.0), axis=1)
+
+        joint = moved(np.linalg.norm(g, axis=1)) + any_differs(w)
+        return np.minimum(joint, any_differs(moved(g) + w))
 
 
 def _check_kind(kind, scaling, n):
@@ -572,7 +581,12 @@ class DensityAbstraction:
             ProbabilityError("safety", N, e),
             assumptions=self.assumptions,
             sources=(
-                Citation(SOURCE, "eq. (3.14)" if half else "Thm. 3.4 with eq. (3.13)"),
+                (
+                    Citation(SOURCE, "eq. (3.14)"),
+                    Citation("vanhuijgevoort2020similarity", "Lemma 6"),
+                )
+                if half
+                else (Citation(SOURCE, "Thm. 3.4 with eq. (3.13)"),)
             ),
             results=(RESULT, "R-0096"),
             note="noise independent over time; the bound on the density in closed form is "
