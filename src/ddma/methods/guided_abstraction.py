@@ -112,12 +112,13 @@ class Tube:
     periodic: tuple = ()
 
     def __post_init__(self):
-        origin, width = self.grid.lattice()  # ValueError unless uniform
-        ends = np.array([e[-1] for e in self.grid.edges])
-        if np.any(np.abs(origin + width * self.grid.shape - ends) > 1e-6 * width) or np.any(
-            origin != [e[0] for e in self.grid.edges]
-        ):
-            raise ValueError("the cells at the border of the grid must be as large as the others")
+        self.grid.lattice()  # ValueError unless uniform
+        width = _lattice(self.grid)[1]
+        for e, w in zip(self.grid.edges, width):
+            if max(abs(e[1] - e[0] - w), abs(e[-1] - e[-2] - w)) > 1e-6 * w:
+                raise ValueError(
+                    "the cells at the border of the grid must be as large as the others"
+                )
         cells = np.asarray(self.cells, np.int64)
         points = np.atleast_2d(np.asarray(self.points, float))
         choices = np.asarray(self.choices, np.int64)
@@ -174,6 +175,8 @@ def grid_cells(grid, x, periodic=()) -> np.ndarray:
     """The number of the grid cell of each row of ``x``, -1 outside the grid. A coordinate within
     1e-9 of a cell width of an edge is read as on the edge, as for the boxes of the model."""
     X = np.atleast_2d(np.asarray(x, float))
+    if X.shape[1] != grid.ndim:
+        raise ValueError(f"states need {grid.ndim} entries")
     first, width = _lattice(grid)
     n = np.asarray(grid.shape)
     v = (X - first) / width
@@ -602,9 +605,9 @@ def guided_abstraction(
       cell with :math:`x_i` below the cell's upper edge, unless the box is a single point on this
       axis or ends at the end of the grid. This holds when :math:`f_i(x, u) = x_i + g(x, u)` and
       the box comes from interval arithmetic on this sum, also when the sum is then cut off at the
-      ends of the grid. A box that ends on an edge then does not meet the next cell. ddma does not
-      check the claim. Axes with noise need no claim, because the law of the noise has a density
-      (``R-0139``, item 5).
+      ends of the grid (not inside it). A box that ends on an edge then does not meet the next
+      cell. ddma does not check the claim. Axes with noise need no claim, because the law of the
+      noise has a density (``R-0139``, item 5).
 
     On a periodic axis of the tube :math:`f` must respect the wrapping: moving :math:`x` by the
     length of the grid on that axis must not change the next state modulo that length. ddma does
@@ -682,26 +685,35 @@ def tube_masks(tube: Tube, target, avoid=None) -> tuple:
     as a :class:`~ddma.core.Box`; a closed cell that only touches ``avoid`` meets it.
 
     On a periodic axis a state is in a set when its copy inside the grid is, so describe the sets
-    there. A set that says something else about the next two turns on either side is refused."""
+    there. A set that says something else about the next two turns on either side is refused.
+    Both ends of such an axis are one point: a set that touches one end meets the cells at both."""
     lo, hi = tube.cell_boxes()
+    axes = list(tube.periodic)
+    turn = np.zeros(lo.shape[1])
+    turn[axes] = [tube.grid.edges[i][-1] - tube.grid.edges[i][0] for i in axes]
+    slack = np.zeros_like(lo)
+    slack[:, axes] = 1e-6 * (hi - lo)[:, axes]  # to tell touching from reaching over the end
 
-    def test(S, k, *box):
-        return box_tests(S, *box)[k]
+    def copies(turns):
+        for k in itertools.product(range(-turns, turns + 1), repeat=len(axes)):
+            if any(k):
+                by = np.zeros(lo.shape[1])
+                by[axes] = k
+                yield by * turn
 
     for S, k in ((target, 0), (avoid, 1)):
-        for i in tube.periodic if S is not None else ():
-            turn = tube.grid.edges[i][-1] - tube.grid.edges[i][0]
-            slack = 1e-6 * (hi - lo) * (np.arange(lo.shape[1]) == i)  # touching ends do not count
-            a, b = lo + slack, hi - slack
-            for shift in (-2, -1, 1, 2):
-                by = np.where(np.arange(lo.shape[1]) == i, shift * turn, 0.0)
-                if np.any(test(S, k, a + by, b + by) > test(S, k, a, b)):
-                    raise ValueError(
-                        f"a set reaches beyond the grid on the periodic axis {i}: "
-                        "describe it inside the grid"
-                    )
-    T = np.append(test(target, 0, lo, hi), False)
-    A = np.zeros(tube.n_cells, bool) if avoid is None else test(avoid, 1, lo, hi)
+        for by in copies(2) if S is not None else ():
+            there = box_tests(S, lo + slack + by, hi - slack + by)[k]
+            if np.any(there > box_tests(S, lo, hi)[k]):
+                raise ValueError(
+                    "a set reaches beyond the grid on a periodic axis: describe it inside the grid"
+                )
+    T = np.append(box_tests(target, lo, hi)[0], False)
+    A = np.zeros(tube.n_cells, bool)
+    if avoid is not None:
+        A = box_tests(avoid, lo, hi)[1]
+        for by in copies(1):
+            A = A | box_tests(avoid, lo + by, hi + by)[1]
     return T, np.append(A, True)
 
 

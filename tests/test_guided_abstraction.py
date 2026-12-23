@@ -475,7 +475,7 @@ def test_noise_range_must_hold_noise():
 def test_sets_on_a_periodic_axis_are_described_inside_the_grid():
     grid = RectangularPartition.uniform([-np.pi, 0], [np.pi, 1], [32, 2])
     tube = ga.full_tube(grid, [[0.0]], periodic=(0,))
-    with pytest.raises(ValueError, match="periodic axis 0"):
+    with pytest.raises(ValueError, match="periodic axis"):
         ga.tube_masks(tube, core.Box([-1, 0], [0, 1]), core.Box([3.2, 0], [4, 1]))
     # up to the end of the grid, or free on that axis: fine
     T, A = ga.tube_masks(tube, core.Box([-1, 0], [np.pi, 1]), core.Box([-100, 0.7], [100, 0.9]))
@@ -494,3 +494,21 @@ def test_a_huge_box_of_one_input_does_not_hide_the_others():
         ga.guided_abstraction(system, tube, noise_cells=1), core.Box([1], [2])
     )
     np.testing.assert_allclose(r.lower[:-1], 1)
+
+
+def test_sets_and_the_seam_of_periodic_axes():
+    grid = RectangularPartition.uniform([0, 0], [4, 4], [4, 4])
+    tube = ga.full_tube(grid, [[1.0]], periodic=(0, 1))
+    with pytest.raises(ValueError, match="periodic axis"):  # beyond the grid on both axes at once
+        ga.tube_masks(tube, core.Box([2, 2], [3, 3]), core.Box([5, 5], [6, 6]))
+    # 4 is the same angle as 0
+    A = ga.tube_masks(tube, core.Box([2, 0], [3, 1]), core.Box([3.5, 1.2], [4, 1.8]))[1]
+    np.testing.assert_array_equal(np.flatnonzero(A), [1, 13, 16])
+
+
+def test_fine_grids_and_wrong_dimensions():
+    grid = RectangularPartition.uniform([-np.pi], [np.pi], [300_000])
+    tube = ga.Tube(grid, [0, 299_999], [[0.0]], [[0], [0]])
+    np.testing.assert_array_equal(tube.state_of([[-np.pi], [np.pi], [0.0]]), [0, 1, 2])
+    with pytest.raises(ValueError, match="1 entries"):
+        tube.state_of([[0.0, 1.0]])

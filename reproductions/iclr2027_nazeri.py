@@ -24,8 +24,9 @@ touches a cell, both the code and we ignore the contact. Unlike the paper, Colli
 PlanarRobot and Drone4D are trained without the penalty near unsafe sets: with it our controller for
 PlanarRobot reaches the target in 86 % of the simulated runs only and nothing is proven. The
 battery has one more layer of cells, which holds only the full battery: with the 20 layers of the
-paper a full battery (100) falls to 95, still in the top cell [95, 100], so the model lets it stay
-full for ever and proves nothing. The smaller boxes of the authors' code leave this step out.
+paper a full battery (100) falls to 95, still in the top cell [95, 100]. So the model must allow that
+it stays full away from the pad, where the tube has no such cells, and nothing is proven for the
+first state. The smaller boxes of the authors' code leave this step out.
 
 Run:  python reproductions/iclr2027_nazeri.py            (under 2 min: the small systems)
       python reproductions/iclr2027_nazeri.py --full     (all of the above)
@@ -206,7 +207,8 @@ def quad4_battery_box(a, b, c, d):
     lo, hi = natural_bounds(lambda x, u: quad4(x, u, 0.1), (a[:, :4], b[:, :4]), (c, d))
     # the pad ends at edges of cells: a cell lies on it or not
     on = np.all([(a[:, i] >= p - TOUCH) & (b[:, i] <= r + TOUCH) for i, (p, r) in PAD.items()], 0)
-    # a battery is never above 100: the last cell [100, 105] holds the full battery only
+    # a battery is never above 100: the last cell [100, 105] stands for the full battery only. Every
+    # step is a whole number of cells, so a box that ends at 100 is a point or never takes its end
     full = [np.minimum(e[:, 4], 100) for e in (a, b)]
     q = [np.where(on, np.minimum(e + 10, 100), e - 5) for e in full]
     return np.column_stack([lo, q[0]]), np.column_stack([hi, q[1]])

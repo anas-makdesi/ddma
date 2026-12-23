@@ -117,6 +117,12 @@ below the guarantee is 0.951 with it and 0.708 without. (Axes with noise need no
    The four systems of Table 2 are said to be taken from `badings2025policy`. There the noise is triangular, and the authors use
    its half-width as the standard deviation of a Gaussian.
 
+5. **A full battery.** With the 20 battery cells of the paper a full battery (100) falls to 95 in one step, which still lies
+   in the top cell $[95, 100]$. So the model must allow that it stays full while the quadcopter flies away from the pad. On
+   the full grid this does no harm. On a tube it does: such states were never visited, so they count as failure. With each of
+   our four trained controllers nothing was proven for the first state. The smaller boxes of the authors' code leave this
+   step out. ddma uses one more cell, which holds only the full battery.
+
 ## Results
 
 One trained controller per system (ours, seed 0). "ddma" uses boxes that contain all next states, "as code" the smaller
@@ -131,4 +137,4 @@ What is not regenerated is listed in `docs/REPRODUCTION.md`.
 ## Complexity
 
 Memory: one box (two numbers per axis) per pair of an active cell and an input. Time: one pass over all pairs per sweep,
-RESULT_TIME per pair on one core; sweeps look only at cells whose possible next values changed.
+about 3 microseconds per pair on one core for the examples; sweeps look only at cells whose possible next values changed.
