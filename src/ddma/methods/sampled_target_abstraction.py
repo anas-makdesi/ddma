@@ -1,8 +1,8 @@
 """Finite models of a nonlinear system with additive noise from samples of the dynamics and of the
 noise (Nazeri, Badings, Soudjani and Abate 2025, [nazeri2025datadriven]).
 
-The system is :math:`x^+ = f(x, u) + \\varsigma`. Neither :math:`f` nor the law of the noise is given
-by a formula; what is needed is
+The system is :math:`x^+ = f(x, u) + \\varsigma`. No formula is needed for :math:`f` or for the law
+of the noise, only
 
 - noise-free samples :math:`(x_l, u_l, f(x_l, u_l))`, from a simulator or as recorded data;
 - a matrix :math:`J_q \\ge 0` per cell that bounds how fast :math:`f` changes with the state:
@@ -11,12 +11,12 @@ by a formula; what is needed is
 - independent samples of the noise.
 
 The idea: as in :mod:`ddma.methods.target_set_abstraction` the abstract input :math:`j` means "bring
-the noise-free successor into a box around the cell :math:`j`", here the cell scaled about its centre
-:math:`d_j` by a factor :math:`\\lambda_{qj}`. Whether that is possible from *every* state of the
-cell :math:`q`, and with which factor, is read off the samples: the cell is cut into small pieces
-(the source calls them voxels); for each piece one sample is chosen whose input, applied anywhere in
-the piece, reaches the scaled cell; :math:`\\lambda_{qj}` is the largest factor over the pieces. The
-noise samples then give intervals of probabilities for the box.
+the noise-free successor into a box around the cell :math:`j`", here the cell scaled about its
+centre :math:`d_j` by a factor :math:`\\lambda_{qj}`. Whether that is possible from *every* state
+of the cell :math:`q`, and with which factor, is read off the samples: the cell is cut into small
+pieces (the source calls them voxels); for each piece one sample is chosen whose input, applied
+anywhere in the piece, reaches the scaled cell; :math:`\\lambda_{qj}` is the largest factor over
+the pieces. The noise samples then give intervals of probabilities for the box.
 
 - :func:`reachable_targets`: the factors and the inputs (Algorithm 1 of the source);
 - :func:`sampled_target_abstraction`: the finite model, with the relation that carries its bounds
@@ -24,16 +24,16 @@ noise samples then give intervals of probabilities for the box.
 
 **Where ddma departs from the source** (theory page ``R-0132``, with proofs and examples):
 
-1. *The scaling factor.* Eq. (10) draws a line through the radii at the factors 1 and 2 and claims an
-   upper bound of the factor needed. That holds for results between 1 and 2 only. Below 1 (and
+1. *The scaling factor.* Eq. (10) draws a line through the radii at the factors 1 and 2 and claims
+   an upper bound of the factor needed. That holds for results between 1 and 2 only. Below 1 (and
    above 2) the result can be too small when the cells are not cubes: the successor then misses the
    scaled cell, and the guarantee is lost. ddma computes the smallest factor exactly, coordinate by
    coordinate (``scale="coordinates"``); it is never larger than what the source's
    condition allows (``scale="ball"``). ``scale="secant"`` rebuilds eq. (10) for comparison.
 2. *Cells without samples.* By eq. (16) a cell that no noise sample reached has a positive upper
    bound. The source's models list only the transitions seen in the samples, and its confidence
-   counts only these. As in ``R-0101``, item 3, the samples do not justify it. Here ``pilot`` samples
-   choose the cells that get an interval each, and all others share one bound.
+   counts only these. As in ``R-0101``, item 3, the samples do not justify it. Here ``pilot``
+   samples choose the cells that get an interval each, and all others share one bound.
 """
 
 from __future__ import annotations
@@ -201,8 +201,7 @@ def _input_rows(inputs, n_u: int) -> np.ndarray:
 def reachable_targets(
     system: StochasticSystem, X: RectangularPartition, slopes, *, inputs=None, states=None,
     data: TransitionData | None = None, pieces=None, max_scale: float = 1.5,
-    min_scale: float = 0.0, targets: RectangularPartition | None = None,
-    scale: str = "coordinates", backend: str = "auto",
+    targets: RectangularPartition | None = None, scale: str = "coordinates", backend: str = "auto",
 ) -> ReachableTargets:  # fmt: skip
     """The factors :math:`\\lambda_{qj}` and the inputs that go with them (Algorithm 1 of
     [nazeri2025datadriven]; ``R-0132``, items 1 and 2).
@@ -233,8 +232,8 @@ def reachable_targets(
     T = X if targets is None else targets
     if not isinstance(T, RectangularPartition) or T.ndim != n:
         raise TypeError(f"targets must be a RectangularPartition with {n} coordinates")
-    if not (np.isfinite(max_scale) and 0 <= min_scale <= max_scale and max_scale > 0):
-        raise ValueError("the scales must satisfy 0 <= min_scale <= max_scale, max_scale > 0")
+    if not 0 < max_scale < np.inf:
+        raise ValueError("max_scale must be positive and finite")
     J = _slopes(slopes, X)
     lo, hi = X.cell_boxes(np.arange(K))
     if (data is None) == (inputs is None):
@@ -248,9 +247,11 @@ def reachable_targets(
     else:
         if states is not None:
             raise ValueError("states goes with inputs, not with data")
-        U = np.asarray(data.U, float)
-        inside = np.flatnonzero(X.contains(data.X))
-        home = X.index_of(data.X[inside])
+        if data.states is None:
+            raise ValueError("the data must hold the states and their noise-free successors")
+        U = np.asarray(data.inputs, float)
+        inside = np.flatnonzero(X.contains(data.states))
+        home = X.index_of(data.states[inside])
         inside = inside[np.argsort(home, kind="stable")]
         at = np.append(0, np.cumsum(np.bincount(home, minlength=K)))
         pieces = 1 if pieces is None else pieces
@@ -272,7 +273,7 @@ def reachable_targets(
             used = inside[at[q] : at[q + 1]]
             if not used.size:
                 continue
-            x, y, at_state = data.X[used], data.Y[used], np.arange(used.size)
+            x, y, at_state = data.states[used], data.successors[used], np.arange(used.size)
         lands = np.flatnonzero(T.contains(y))
         if not lands.size:
             continue
@@ -295,7 +296,7 @@ def reachable_targets(
         best, arg = smallest_scales(
             at_state[lands], local.ravel(), gain, off, need, len(names), backend
         )
-        factor = np.maximum(best.max(axis=1), min_scale)
+        factor = best.max(axis=1)
         ok = np.flatnonzero(factor <= max_scale)
         count[q] = ok.size
         found.append((names[ok], factor[ok], used[lands[arg[ok]]]))
@@ -355,11 +356,11 @@ def sampled_target_abstraction(
 ) -> Abstraction:  # fmt: skip
     """The finite model of [nazeri2025datadriven] and the relation that carries its bounds over.
 
-    - ``system``: :math:`x^+ = f(x, u) + \\varsigma` with :class:`~ddma.core.SampledNoise`, or with a
-      law whose box probabilities are known (then no confidence is involved);
-    - ``X``, ``slopes`` and ``sampling`` (``inputs``, ``states``, ``data``, ``pieces``, ``max_scale``,
-      ``targets``, ``scale``): see :func:`reachable_targets`. A result of that function can be
-      given as ``reach`` instead, for several models with the same inputs;
+    - ``system``: :math:`x^+ = f(x, u) + \\varsigma` with :class:`~ddma.core.SampledNoise`, or with
+      a law whose box probabilities are known (then no confidence is involved);
+    - ``X``, ``slopes`` and ``sampling`` (``inputs``, ``states``, ``data``, ``pieces``,
+      ``max_scale``, ``targets``, ``scale``): see :func:`reachable_targets`. A result of that
+      function can be given as ``reach`` instead, for several models with the same inputs;
     - ``alpha``: the probability over the noise samples that some bound of the model is wrong. It is
       split evenly over the :math:`M` intervals of the model;
     - ``pilot``: how many of the samples, taken from the front, only choose cells (default: a
@@ -369,8 +370,9 @@ def sampled_target_abstraction(
       [badings2023robust], with which the source compares
       (:func:`~ddma.methods.target_point_abstraction.landing_interval`);
     - ``unseen``: ``"zero"`` is the source's rule: a cell that no sample reached gets the
-      probability 0, and ``alpha`` is split over the transitions seen. The samples do not justify
-      it: the relation then has the confidence 0 and a note. For comparison only;
+      probability 0 (the outside keeps its upper bound), and ``alpha`` is split over the
+      transitions left. The samples do not justify it: the relation then has the confidence 0 and
+      a note. For comparison only;
     - ``merge``: see :func:`~ddma.methods.target_set_abstraction.merge_samples`.
 
     The grid and the samples of :math:`f` must be chosen without looking at the noise samples. The
