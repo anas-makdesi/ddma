@@ -52,6 +52,7 @@ majumdar2023neural
 abate2022neural
 nadali2024transfer
 edwards2023tradeoff
+abate2024bisimulation
 adams2022formal
 nadali2025stochastic
 haesaert2017verification
