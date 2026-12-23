@@ -93,7 +93,7 @@ only needs runs that were not used to build the model. New are the statements ab
 | states and inputs in their own units | scaled to spread 1 (`scale`) |
 | step sizes of Table 3, no schedule given; a falling one is called good practice, not necessary (B.8) | falls linearly, to $3.5 \cdot 10^{-5}$ after 400,000 steps |
 | pendulum trained on its own runs | on runs of 50 steps from any angle and speed, as for 2022 |
-| TensorFlow | NumPy, one core, 10 to 25 minutes for 400,000 steps |
+| TensorFlow | NumPy, one core, about 4 to 40 minutes for 400,000 steps |
 | the restart is a state, left with probability 1/4 per step (B.2, B.8); how the learned probabilities are used from there in the verification is not described | in the finished model it is left at once, with the learned probabilities given that it is left |
 
 ## Reproduced results
@@ -121,14 +121,14 @@ What the models say, against the runs of the learned controller (discount 0.99 a
 
 ddma stops at the end of the run. The source's formulas for the return, and for the Pendulum's failure, can also be read as going on through later runs, so these columns compare only roughly.
 
-- **Claim that holds: faster learning.** CartPole reaches 200 and MountainCar -122 or better at the first report, after 50,000 steps. With the method of 2022 CartPole jumped above 160 only after about 300,000 steps. A second
-  run each with other random draws gives the same picture (CartPole 196 to 200 in all reports, MountainCar -119 to -130). MountainCar gets a little worse later in the first run (-141 at the end).
+- **Claim that holds for CartPole and MountainCar, with ddma's settings: faster learning.** CartPole reaches 200 and MountainCar -122 or better at the first report, after 50,000 steps. With the method of 2022 CartPole jumped above 160 only after about 300,000 steps. A second
+  run each with other random draws gives the same picture (CartPole 196 to 200 in all reports, MountainCar -119 to -130). In the first run MountainCar varies between -119 and -148 later (-141 at the end). For Acrobot the difference to 2022 is small, the Pendulum is not better.
 - **Claim that does not hold in ddma: a good model without counting.** The learned probabilities answer questions badly, although their losses look like the counted ones. For MountainCar the learned model has the smaller loss (0.318 against 0.360),
-  but says that the goal is reached in 0.6 % of the runs instead of all. The step into the goal happens once per run, that is in 1 of 120 steps, and the learned model gives each of these steps a probability below 0.00002. The average loss
+  but says that the goal is reached within 130 steps in 0.6 % of the runs instead of all. The step into the goal happens once per run, that is in 1 of 120 steps, and the learned model gives each of these steps a probability below 0.00002. The average loss
   hardly sees this. Count the transitions ({func}`~ddma.methods.latent_model.estimate_transitions`) before asking such questions.
-- **Pendulum: only in part.** The learned controller swings up, but its return is -399 against -149 of the given one, and -166 with the method of 2022. More than ten settings were tried, several of them stopped early; at their last reports most were between -550 and -1100. The stored one was chosen by its return.
-- **Printed settings.** With Table 3 and unscaled states the learned controller of CartPole stays between 56 and 140 of 200 for 400,000 steps, and $L_P$ of the learned probabilities at 0.96 to 1.00. Scaling the states to spread 1 alone brings 200 from the first report, with $L_P$ still at 0.98; the other weights and
-  the falling step size bring it down.
+- **Pendulum: only in part.** The learned controller swings up, but its return is -399 against -149 of the given one, and -166 with the method of 2022. More than ten settings were tried, all but two of them stopped early; at their last reports most were between -550 and -1100. The stored one was chosen by its return.
+- **Printed settings.** With Table 3 and unscaled states the learned controller of CartPole stays between 56 and 140 of 200 for 400,000 steps, and $L_P$ of the learned probabilities at 0.96 to 1.00. Scaling the states to spread 1 alone brings 200 from the first report, with $L_P$ still at 0.95 to 0.99 (a run of 200,000 steps). The other settings of `OWN` together bring it down;
+  which of them matter was not tested. Several settings were tried for CartPole too: with earlier ones the return fell again, to between 30 and 111, after a good start.
 - **What the bounds say.** At $\gamma = 0.99$ the long-run bounds are 36 to 92 for a probability. They are below 1 only for discounts up to 0.52 to 0.73.
 
 ## Known issues
@@ -139,8 +139,8 @@ ddma stops at the end of the run. The source's formulas for the return, and for 
 - **The steady state $\bar\xi$ is not one.** The text calls it the stationary distribution of the latent model, but its bits, except the labels, are
   fixed as fair and independent (Sec. 3.2). It is stationary only by chance, and the cost can then never be 0 (R-0131).
 - **"Posterior collapse is not observed, naturally avoided in WAEs"** (Sec. 4). In ddma it is the steady-state term with its fair bits that seems to prevent
-  a collapse. In the one run made with the weight 10 for this term in place of 100, more than 99.9 % of the states that CartPole visits under the given controller had the same latent state
-  (six reports checked; more than 60 latent states in use with weight 100), and the learned controller fell after 9 steps.
+  a collapse. In two runs with the weight 10 for this term in place of 100 (other settings differed), more than 99.9 % of the states that CartPole visits under the given controller had the same latent state
+  (all reports of one run checked; more than 60 latent states in use with weight 100), and the learned controller fell after 9 steps.
 - **Penalised critics overestimate.** For two latent steps that differ in one bit the best critic of the printed setting reports 2.9 times (CartPole) and 6 times
   (MountainCar) the distance (R-0131, item 4).
 - **The bounds say nothing at $\gamma = 0.99$:** with the printed losses of Table 1 they are 38 to 64 for a probability on the four systems treated here (13 for LunarLander). A bound below 1
