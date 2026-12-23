@@ -17,10 +17,10 @@ What is printed and compared with the source:
    (10 noise realisations, 5 steps);
 5. the guarantee that ddma proves for the same system from data (R-0129), and simulated runs.
 
-Not reproduced: the printed function as a proof of "gap at most 0.7 with probability 90 %" (see 3), the
-Lipschitz constant 9.39 (Lemma 9.2 gives another number, see 1), the program at the source's size
-(553,559 samples with 783 noise values each; see 2 for why the size does not matter), AMYTISS
-(ddma's own solver is used).
+Not reproduced: the printed function as a proof of "gap at most 0.7 with probability 90 %"
+(see 3), the Lipschitz constant 9.39 (Lemma 9.2 gives another number, see 1), the program at the
+source's size (553,559 samples with 783 noise values each; see 2 for why the size does not
+matter), AMYTISS (ddma's own solver is used).
 
 Run: python reproductions/lcss2023_lavaei_random.py          (about 30 s)
      add --plot to draw Fig. 2 into reproductions/results/lcss2023_lavaei_random.png
