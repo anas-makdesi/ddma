@@ -28,6 +28,8 @@ be known before. ddma has not found this step in a source.
 
 from __future__ import annotations
 
+import functools
+import itertools
 import math
 from fractions import Fraction
 
@@ -41,6 +43,10 @@ _GAP = 1e-7
 _SMALL = 1e-4
 #: coefficients below this (or above its inverse) are near those the solver drops or refuses
 _ROUGH = 1e-7
+#: remainders below this (relative) are of rounding size
+_TINY = 1e-13
+#: right sides beyond this many units are cut in the proposals for an emptiness proof
+_FAR = 1e8
 
 
 def _up(q: Fraction) -> float:
@@ -62,11 +68,16 @@ class _Rows:
         self.m, self.n = H.shape
         self.M = np.vstack([H, H_eq])
         self.b = np.concatenate([k, k_eq])
-        self.exact = [
-            [(int(j), Fraction(float(row[j]))) for j in np.flatnonzero(row)] for row in self.M
-        ]
-        self.rhs = [Fraction(float(v)) for v in self.b]
         self._scaled = None
+
+    @functools.cached_property
+    def exact(self):
+        """Per row its non-zero entries as (coordinate, fraction)."""
+        return [[(int(j), Fraction(float(r[j]))) for j in np.flatnonzero(r)] for r in self.M]
+
+    @functools.cached_property
+    def rhs(self):
+        return [Fraction(float(v)) for v in self.b]
 
     def scaled(self):
         """Powers of two ``(row, col, size)`` that bring the entries of ``M`` and ``b`` near 1
@@ -194,16 +205,21 @@ def _without_remainder(rows: _Rows, d, y, use=None):
     return y if all(v >= 0 for v in y[: rows.m]) else None
 
 
-def _ray(rows: _Rows, scaled: bool):
-    """A proposal ``(y, size, miss)`` for a proof that the polyhedron is empty: ``y`` are the
+def _rays(rows: _Rows, scaled: bool):
+    """Proposals ``(y, size, miss)`` for a proof that the polyhedron is empty: ``y`` are the
     multipliers of the smallest :math:`s \\ge 0` for which some point misses no row by more than
     :math:`s`, ``size`` compares the entries of ``y``, and ``miss`` holds :math:`s` in the
-    units of each row. ``None`` without one."""
+    units of each row.
+
+    The solver's tolerance is absolute, so next to right sides of 1e8 it overlooks a gap of 1.
+    Each further proposal therefore comes from the same program with the origin moved to the
+    point found last, in the unit of what that point still misses (the refinement step of
+    `gleixner2016iterative`, Thm. 3.1, here for proposals only)."""
     from scipy.optimize import linprog
 
     if scaled:
         if not rows.scaled():
-            return None
+            return
         M, _, row, _ = rows.scaled()
     else:
         # every row divided by a power of two near its largest entry
@@ -214,31 +230,37 @@ def _ray(rows: _Rows, scaled: bool):
             M = np.ldexp(rows.M, row[:, None])
     with np.errstate(over="ignore"):
         b = np.ldexp(rows.b, row)
-    top = np.abs(b).max(initial=0.0)
-    if not (np.isfinite(top) and np.all(np.isfinite(M))):
-        return None
-    unit = int(np.round(np.log2(top))) if top > 0 else 0  # one unit for all right sides
-    b = np.ldexp(b, -unit)
+    if not (np.all(np.isfinite(b)) and np.all(np.isfinite(M))):
+        return
     m, n = rows.m, rows.n
-    res = linprog(
-        np.r_[np.zeros(n), 1.0],
-        A_ub=np.hstack([np.vstack([M, -M[m:]]), -np.ones((len(b) + len(b) - m, 1))]),
-        b_ub=np.r_[b, -b[m:]],
-        bounds=[(None, None)] * n + [(0, None)],
-        method="highs",
-    )
-    if res.status != 0:
-        return None
-    w = np.maximum(-np.asarray(res.ineqlin.marginals, float), 0.0)
-    size = np.r_[w[:m], w[m : len(b)] - w[len(b) :]]
-    with np.errstate(over="ignore"):
-        y, miss = (
-            np.ldexp(size, row),
-            np.ldexp(np.full(len(b), max(float(res.fun), 0.0)), unit - row),
+    A = np.hstack([np.vstack([M, -M[m:]]), -np.ones((2 * len(b) - m, 1))])
+    top = np.abs(b).max(initial=0.0)
+    for _ in range(4):
+        unit = int(np.round(np.log2(top))) if top > 0 else 0  # one unit for all right sides
+        with np.errstate(over="ignore"):
+            c = np.clip(np.ldexp(b, -unit), -_FAR, _FAR)  # a row far away takes no part
+        res = linprog(
+            np.r_[np.zeros(n), 1.0],
+            A_ub=A,
+            b_ub=np.r_[c, -c[m:]],
+            bounds=[(None, None)] * n + [(0, None)],
+            method="highs",
         )
-    if not (np.all(np.isfinite(y)) and np.all(np.isfinite(miss))):
-        return None
-    return y, np.abs(size), miss
+        if res.status != 0:
+            return
+        w = np.maximum(-np.asarray(res.ineqlin.marginals, float), 0.0)
+        size = np.r_[w[:m], w[m : len(b)] - w[len(b) :]]
+        with np.errstate(over="ignore", invalid="ignore"):
+            y = np.ldexp(size, row)
+            miss = np.ldexp(np.full(len(b), max(float(res.fun), 0.0)), unit - row)
+            b = b - M @ np.ldexp(res.x[:n], unit)
+        if np.all(np.isfinite(y)) and np.all(np.isfinite(miss)):
+            yield y, np.abs(size), miss
+        if not np.all(np.isfinite(b)):
+            return
+        before, top = top, max((-b[:m]).max(initial=0.0), np.abs(b[m:]).max(initial=0.0))
+        if not 0 < top < before / 4:
+            return
 
 
 def proven_empty(H, k, H_eq, k_eq) -> bool:
@@ -269,11 +291,7 @@ def proven_empty(H, k, H_eq, k_eq) -> bool:
             for up in (True, False) if i >= rows.m else (a > 0,):
                 axis.setdefault((j, up), (i, a))
     d = np.zeros(rows.n)
-    for scaled in (False, True):
-        ray = _ray(rows, scaled)
-        if ray is None:
-            continue
-        y, size, miss = ray
+    for y, size, miss in itertools.chain(_rays(rows, False), _rays(rows, True)):
         v, r = _evaluate(rows, d, y.tolist())
         if not r and v < 0:
             return True
@@ -384,7 +402,7 @@ def largest_on_points(D, V) -> np.ndarray:
     return np.array(out)
 
 
-def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
+def upper_bounds(D, H, k, H_eq, k_eq, *, box=None, rounded=False) -> np.ndarray:
     """For each row ``d`` of ``D`` a float that is at least :math:`d^\\top x` for every
     :math:`x` of the non-empty polyhedron :math:`\\{\\mathsf{H} x \\le \\mathsf{k}, \\mathsf{H}_=
     x = \\mathsf{k}_=\\}` (the numbers as stored), and equal to the largest value up to the
@@ -393,7 +411,13 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
     One linear program per row, two per coordinate when a remainder needs its bound, and a
     second one on scaled data where the first gives no bound or a loose one, or where numbers
     are so small or large that the solver may solve another problem. Raises ``RuntimeError``
-    when the solver fails and leaves a row without a bound."""
+    when the solver fails and leaves a row without a bound.
+
+    ``box = (lo, hi)``: bounds of the coordinates known to hold on the set; they save the
+    programs per coordinate. ``rounded``: a remainder of rounding size (``_TINY`` relative to
+    the terms it is left from) counts as 0 in a coordinate without a bound. Rows that are
+    parallel only up to rounding then bound each other, as a test with a tolerance expects,
+    but such a bound is not proven."""
     D = np.atleast_2d(np.asarray(D, float))
     rows = _Rows(H, k, H_eq, k_eq)
     n, K = rows.n, D.shape[0]
@@ -412,6 +436,7 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
     asked = sorted(set(index))
     proposals = [[] for _ in dirs]
     multipliers = [[] for _ in dirs]
+    small = [[] for _ in dirs]
     values = [None] * len(dirs)
     failures = [None] * len(dirs)
     solved = set()
@@ -424,11 +449,20 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
         if y is not None:
             proposals[i].append(_evaluate(rows, dirs[i], y.tolist()))
             multipliers[i].append(y)
+            small[i].append(tiny(i, y) if rounded else None)
             failures[i] = None
             if value is not None:
                 values[i] = value
         elif state != "none" and not proposals[i]:
             failures[i] = state
+
+    known = np.full(2 * n, np.inf)  # of x_j, then of -x_j
+    if box is not None:
+        known = np.concatenate([np.asarray(box[1], float), -np.asarray(box[0], float)])
+
+    def tiny(i, y):
+        """Per coordinate what counts as a remainder of rounding size."""
+        return _TINY * (np.abs(dirs[i]) + np.abs(np.asarray(y, float)) @ np.abs(rows.M))
 
     def complete(ids):
         """Proposals for the coordinates that remainders of ``ids`` use, and theirs."""
@@ -438,7 +472,7 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
             for _, r in proposals[i]:
                 for j in r:
                     for q in (j, n + j):
-                        if q not in seen:
+                        if q not in seen and np.isinf(known[q]):
                             seen.add(q)
                             todo.append(q)
                             propose(q, False)
@@ -449,6 +483,7 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
     def combine(ids):
         z = _coordinate_bounds(proposals, n)
         up = [_up(z[j]) if j in z else math.inf for j in range(n)] * 2  # of x_j, then of -x_j
+        up = [min(a, float(b)) for a, b in zip(up, known)]
         out = dict.fromkeys(ids, math.inf)
         for i in range(2 * n):
             if i in out:
@@ -456,12 +491,14 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
         for _ in range(n + 2):
             before = dict(out)
             for i in ids:
-                for v, r in proposals[i]:
+                for (v, r), least in zip(proposals[i], small[i]):
                     total = v
                     for j, q in r.items():
                         # q x_j is largest at the upper bound of x_j, or of -x_j when q < 0
                         side = up[j] if q > 0 else up[n + j]
                         if math.isinf(side):
+                            if least is not None and abs(q) <= least[j]:
+                                continue
                             total = None
                             break
                         total += abs(q) * Fraction(side)
@@ -501,6 +538,7 @@ def upper_bounds(D, H, k, H_eq, k_eq) -> np.ndarray:
                     y = _without_remainder(rows, dirs[i], y)
                     if y is not None:
                         proposals[i].append(_evaluate(rows, dirs[i], y))
+                        small[i].append(None)
             out = combine(ids)
     for i in asked:
         if math.isinf(out[i]) and failures[i] is not None:

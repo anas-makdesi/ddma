@@ -420,7 +420,8 @@ def certify_region_errors(
         extra = np.repeat(c[None], 2, axis=0)
         for v in np.flatnonzero(cut):
             H = Hs[i[v]]
-            room = ks[i[v]] + 1e-12 * (1 + np.abs(ks[i[v]])) - H @ c[v]
+            big = np.abs(H) @ np.abs(c[v])
+            room = ks[i[v]] + 1e-12 * (1 + np.abs(ks[i[v]])) + 1e-15 * n * big - H @ c[v]
             limit = eps[i[v], j[v]] - _MARGIN * (1 + size[v])
             ok[v] = True
             for w, (g, off) in enumerate([

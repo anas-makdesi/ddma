@@ -358,3 +358,66 @@ def test_a_needed_row_is_not_removed():
     assert any(np.array_equal(h, [1, 0]) for h in Q.minimal().H)
     # and the part beyond it is not missing from the difference
     assert P.difference(Polytope([[1, 0]], [1.5]))
+
+
+def test_a_clear_gap_is_seen_next_to_large_numbers():
+    """The solver's tolerance is absolute: with right sides of 1e8 its first proposal
+    overlooks a gap of 1, and the proof needs the refined one."""
+    assert Polytope([[1, 0], [-1, 0], [0, 1], [0, -1]], [0, -1, 1e8, 1e8]).is_empty()
+    assert Polytope([[1.0], [-1.0]], [1e5, -1e5 - 0.01]).is_empty()
+    rng = np.random.default_rng(3)
+    for _ in range(20):
+        n = int(rng.integers(1, 4))
+        H = np.vstack([rng.normal(size=(5, n)), np.eye(n), -np.eye(n)])
+        c = rng.normal(size=n) * 10.0 ** rng.uniform(3, 7)
+        X = Polytope(H, H @ c + 1.0)
+        g = rng.normal(size=n)
+        g /= np.linalg.norm(g)
+        top = X.support(g)[0]
+        assert X.intersection(Polytope(-g[None], [-(top + 1e-3)])).is_empty()
+        assert not X.intersection(Polytope(-g[None], [-(top - 1e-3)])).is_empty()
+
+
+def test_operations_on_a_set_the_solver_calls_empty():
+    """{1e-10 x <= -1, -x <= 1e11}, the interval [-1e11, -1e10]."""
+    P = Polytope([[1e-10], [-1.0]], [-1.0, 1e11])
+    np.testing.assert_allclose(np.sort(P.vertices()[:, 0]), [-1e11, -1e10])
+    c, r = P.chebyshev_ball()
+    np.testing.assert_allclose([c[0], r], [-5.5e10, 4.5e10])
+    np.testing.assert_allclose(P.volume(), 9e10)
+    B = P.affine_image([[1.0], [1.0]]).box_hull()
+    np.testing.assert_allclose([B.lo, B.hi], [[-1e11] * 2, [-1e10] * 2])
+
+
+def test_cutting_beside_a_large_polytope():
+    """A hyperplane that misses the set by little leaves one cell, without an error."""
+    rng = np.random.default_rng(4)
+    for _ in range(10):
+        n = int(rng.integers(2, 5))
+        s = 10.0 ** rng.uniform(2, 5)
+        H = np.vstack([rng.normal(size=(6, n)), np.eye(n), -np.eye(n)])
+        X = Polytope(H, H @ (rng.normal(size=n) * s) + s)
+        g = rng.normal(size=n)
+        cells, _ = polytope_module.arrangement_cells(
+            X, g[None], [-(X.support(g)[0] + 10.0 ** rng.uniform(-7, -1))]
+        )
+        assert len(cells) == 1
+
+
+def test_unbounded_sets_whose_rows_differ_by_rounding():
+    """0.3 is not three times 0.1 in floating point, so the support function is infinite;
+    the tests with a tolerance still take the two half-planes for equal."""
+    X, Y = Polytope([[0.1, 0.3]], [1.0]), Polytope([[0.3, 0.9]], [3.0])
+    assert Y.contains_set(X) and X.contains_set(Y)
+    assert X.difference(Y) == [] and Y.difference(X) == []
+    assert X.intersection(Y).minimal().n_rows == 1
+    assert not Polytope([[0.1, 0.31]], [1.0]).contains_set(X)
+
+
+def test_difference_with_a_slightly_larger_set_is_empty():
+    rng = np.random.default_rng(5)
+    for _ in range(10):
+        n = int(rng.integers(3, 5))
+        H = np.vstack([rng.normal(size=(6, n)), np.eye(n), -np.eye(n)])
+        X = Polytope(H, np.ones(len(H)))
+        assert X.difference(Polytope(H, 1 + 2e-7 * np.linalg.norm(H, axis=1))) == []

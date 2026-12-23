@@ -96,6 +96,16 @@ def _no_point(H, k, H_eq, k_eq) -> bool:
     return st == 2 and proven_empty(H, k, H_eq, k_eq)
 
 
+def _largest(d, H, k, H_eq, k_eq):
+    """The solver's ``(status, value)`` of the largest ``d @ x``; status ``None`` when it
+    fails."""
+    try:
+        st, _, val = _lp(-np.asarray(d, float), H, k, H_eq, k_eq)
+    except RuntimeError:
+        return None, None
+    return st, (None if val is None else -val)
+
+
 def _nullspace(E, n, tol=1e-10):
     """Orthonormal basis (n, d) of the null space of ``E`` (rows)."""
     if E.shape[0] == 0:
@@ -365,12 +375,14 @@ class Polytope:
                 self._hull = Box(np.minimum(lo, hi), np.maximum(lo, hi))
         return self._hull
 
-    def _upper_bounds(self, D) -> np.ndarray:
+    def _upper_bounds(self, D, rounded=False) -> np.ndarray:
         """Per row ``d`` of ``D`` a number that :math:`d^\\top x` never exceeds on the
-        (non-empty) set (:mod:`ddma.core._lp_bounds`): :meth:`support` without its checks."""
+        (non-empty) set (:mod:`ddma.core._lp_bounds`): :meth:`support` without its checks.
+        ``rounded``: see :func:`ddma.core._lp_bounds.upper_bounds`; for tests
+        with a tolerance only."""
         D = np.atleast_2d(np.asarray(D, float))
         if self._points is None:
-            return upper_bounds(D, *self._lp_rows())
+            return upper_bounds(D, *self._lp_rows(), rounded=rounded)
         return largest_on_points(D, self._points)
 
     def is_bounded(self) -> bool:
@@ -426,11 +438,29 @@ class Polytope:
                 st, _, val = _lp(H[i], H[rest], k[rest], Eall, fall)
                 if st == 0 and k[i] - val <= tol:  # min of h_i x over the set is k_i
                     found[i] = True
-            if not found.any():  # pragma: no cover - numerical corner
+            if not found.any():
+                U = self._unit_rows()
+                if U is not None:  # the solver takes small coefficients for zero
+                    return U._affine_hull()
                 raise RuntimeError(
                     "could not find the affine hull of this polytope (numerically degenerate)"
                 )
             implicit |= found
+
+    def _unit_rows(self) -> Polytope | None:
+        """The same set with rows of unit length (up to rounding), for the solver; ``None``
+        when they have it."""
+        out, change = [], False
+        for M, v in ((self.H, self.k), (self.H_eq, self.k_eq)):
+            r = np.linalg.norm(M, axis=1)
+            r[r == 0] = 1.0
+            change = change or bool(np.any(np.abs(r - 1.0) > 1e-9))
+            out += [M / r[:, None], v / r]
+        if not change:
+            return None
+        U = Polytope(*out)
+        U._empty = self._empty
+        return U
 
     def vertices(self) -> np.ndarray:
         """The vertices :math:`V(X)` (one per row), so that the set is their convex hull
@@ -474,7 +504,8 @@ class Polytope:
     def minimal(self) -> Polytope:
         """The same set with redundant inequality rows removed (one linear program per row:
         a row is dropped when the other rows already keep :math:`h_i^\\top x \\le k_i`, up to
-        the tolerance) and independent equality rows; rows are scaled to unit length."""
+        the tolerance; at the end the rows kept must prove that of every row dropped) and
+        independent equality rows; rows are scaled to unit length."""
         if self.is_empty():
             return Polytope.empty(self.dim)
         n = self.dim
@@ -499,8 +530,13 @@ class Polytope:
         keep = np.ones(H.shape[0], bool)
         for i in range(H.shape[0]):
             keep[i] = False
-            # a proven bound: a row is never dropped because the solver misses its use
-            keep[i] = bool(upper_bounds(H[i : i + 1], H[keep], k[keep], E, f)[0] > k[i] + tol)
+            st, val = _largest(H[i], H[keep], k[keep], E, f)
+            keep[i] = st not in (0, 2) or (st == 0 and val > k[i] + tol)
+        # the solver can miss the use of a row: what it dropped needs a proof
+        gone = np.flatnonzero(~keep)
+        if gone.size:
+            up = upper_bounds(H[gone], H[keep], k[keep], E, f, rounded=True)
+            keep[gone[up > k[gone] + tol]] = True
         P = Polytope(H[keep], k[keep], E, f)
         P._empty, P._bounded, P._vertices = False, self._bounded, self._vertices
         P._points = self._points
@@ -558,9 +594,16 @@ class Polytope:
         c[-1] = -1.0
         flat = self.H_eq.shape[0] > 0 and np.linalg.matrix_rank(self.H_eq, tol=1e-12) > 0
         if flat:
-            _, x, _ = _lp(np.zeros(n), *self._lp_rows())
+            st, x, _ = _lp(np.zeros(n), *self._lp_rows())
+        else:
+            st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
+        if st == 2:  # the solver finds no point, and there is no proof that there is none
+            U = self._unit_rows()
+            if U is None:
+                raise RuntimeError("the linear program of the Chebyshev ball finds no point")
+            return U.chebyshev_ball()
+        if flat:
             return x, 0.0
-        st, sol, _ = _lp(c, A, b, Aeq, self.k_eq)
         if st == 3:
             _, x, _ = _lp(np.zeros(n), *self._lp_rows())
             return x, float("inf")
@@ -717,25 +760,32 @@ class Polytope:
         satisfies :math:`h_{Y}(h_i) \\le k_i` and every equality row holds on all of
         ``other`` [elementary]. Each comparison allows ``tol`` times the size of the data, so
         rounding errs towards True by that much; the support values of a polytope ``other``
-        are proven bounds (:meth:`support`), never too small. A negative ``tol`` asks for a
-        margin: then a set with equality rows contains nothing but sets on which those rows
-        hold exactly (in practice: no inclusion is certified). The empty set is a subset of
-        everything."""
+        are proven bounds (:meth:`support`), never too small, except that in a direction
+        without a bound two rows that are parallel up to rounding count as parallel. A
+        negative ``tol`` asks for a margin: then a set with equality rows contains
+        nothing but sets on which those rows hold exactly (in practice: no inclusion is
+        certified). The empty set is a subset of everything."""
         if not hasattr(other, "support"):
             raise TypeError("contains_set needs a set with a support function")
         if getattr(other, "is_empty", None) is not None and callable(other.is_empty):
             if other.is_empty():
                 return True
         eps = tol * self._scale()
+        support = other.support
+        if isinstance(other, Polytope) and tol >= 0:
+
+            def support(D):
+                return other._upper_bounds(D, rounded=True)
+
         if self.H.shape[0]:
-            h = np.asarray(other.support(self.H), float)
+            h = np.asarray(support(self.H), float)
             if np.all(h == -np.inf):
                 return True
             if np.any(h > self.k + eps):
                 return False
         if self.H_eq.shape[0]:
-            up = np.asarray(other.support(self.H_eq), float)
-            dn = -np.asarray(other.support(-self.H_eq), float)
+            up = np.asarray(support(self.H_eq), float)
+            dn = -np.asarray(support(-self.H_eq), float)
             e = max(eps, 0.0)  # a negative tol asks equality rows to hold exactly
             if np.any(up > self.k_eq + e) or np.any(dn < self.k_eq - e):
                 return False
@@ -803,6 +853,7 @@ class Polytope:
             return [self]
         Hq = np.vstack([Q.H, Q.H_eq, -Q.H_eq])
         kq = np.concatenate([Q.k, Q.k_eq, -Q.k_eq])
+        hull = self.box_hull()
         pieces = []
         for j in range(Hq.shape[0]):
             P = Polytope(
@@ -811,11 +862,15 @@ class Polytope:
                 self.H_eq,
                 self.k_eq,
             )
-            if P.is_empty():
-                continue
             thr = tol * max(1.0, abs(kq[j]), float(np.linalg.norm(Hq[j])))
-            if P._upper_bounds(Hq[j])[0] - kq[j] > thr:
-                pieces.append(P)
+            # dropped only with a proof that h_j x - k_j <= thr on the rest of the set
+            rest = (np.vstack([self.H, Hq[:j]]), np.r_[self.k, kq[:j]], self.H_eq, self.k_eq)
+            st, val = _largest(Hq[j], *rest)
+            if st in (0, 2) and not (st == 0 and val - kq[j] > thr):
+                up = upper_bounds(Hq[j], *rest, box=(hull.lo, hull.hi), rounded=True)[0]
+                if up - kq[j] <= thr or _no_point(*rest):
+                    continue
+            pieces.append(P)
         return pieces
 
     # ------------------------------------------------------------------ records
