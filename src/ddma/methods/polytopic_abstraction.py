@@ -85,7 +85,7 @@ PIECES = "gracia2025beyond"
 RESULT = "R-0138"
 #: probability outside the pieces that is taken for the rounding error of their sum
 REST_TOLERANCE = 1e-12
-#: how many periods an image may lie away from 0: farther out, rounding hides the position
+#: how many periods an image may lie away from the grid: farther out, rounding hides the position
 MAX_TURNS = 2**20
 BOUNDS = ("clopper-pearson", "hoeffding")
 #: largest number of entries that a model may get by writing out where escaping mass can land
@@ -588,7 +588,7 @@ class _Landing:
             if i in self.periodic and np.any(b[:, i] - a[:, i] >= high - low):
                 raise ValueError(f"an image is longer than the period of coordinate {i}")
             if i in self.periodic and np.any(
-                np.abs(np.append(a[:, i], b[:, i])) > MAX_TURNS * (high - low)
+                np.abs(np.append(a[:, i], b[:, i]) - low) > MAX_TURNS * (high - low)
             ):
                 raise ValueError(
                     f"image is too far from the grid along the periodic coordinate {i}"
@@ -654,7 +654,11 @@ def _same_law(a, b):
     """False when the plain-data forms of two laws differ; laws without one count as the same."""
     if a is b or not (hasattr(a, "to_dict") and hasattr(b, "to_dict")):
         return True
-    x, y = (json.dumps(v.to_dict(), default=lambda w: np.asarray(w).tolist()) for v in (a, b))
+
+    def plain(w):
+        return w.tolist() if isinstance(w, (np.ndarray, np.generic)) else repr(w)
+
+    x, y = (json.loads(json.dumps(v.to_dict(), default=plain)) for v in (a, b))
     # a law of measured values has them in ``samples``; its plain-data form only counts them
     return x == y and np.array_equal(getattr(a, "samples", 0), getattr(b, "samples", 0))
 

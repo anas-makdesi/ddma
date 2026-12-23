@@ -533,6 +533,21 @@ def test_huge_images_around_a_circle_are_refused():
                      image=lambda a, *_, lo=lo, hi=hi: (a * 0 + lo, a * 0 + hi))  # fmt: skip
 
 
+def test_a_circle_far_from_zero_and_equal_laws():
+    zero, minus = (core.UniformNoise([z], [0.25]) for z in (0.0, -0.0))
+    U, start = core.FinitePointPartition([[0.0]]), 2.0**22
+    system = core.StochasticSystem(
+        lambda x, u, w, s: start + np.mod(x - start + s, 1.0),
+        Box([start], [start + 1]), core.FiniteSet([[0.0]]), noise=zero,
+    )  # fmt: skip
+    X = RectangularPartition.uniform([start], [start + 1], [8])
+    model = set_valued_abstraction(
+        system, X, U, NoisePieces.from_law(minus, Box([0], [0.25]), 2), periodic=[0],
+        image=lambda a, b, ul, uh, wl, wh: (a + wl, b + wh),
+    ).abstract.stochastic_transitions()  # fmt: skip
+    assert model.mean(np.r_[np.arange(8.0), 9], True)[0] == pytest.approx(2.5)
+
+
 def test_noise_without_an_end_on_some_coordinates_only():
     nominal = core.LinearSystem(np.eye(2) / 2, [[0.0], [0.0]], Box([0, 0], [1, 1]),
                                 core.FiniteSet([[0.0]]))  # fmt: skip
