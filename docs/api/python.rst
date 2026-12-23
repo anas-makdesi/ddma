@@ -533,6 +533,29 @@ Soudjani and Abate 2017); see :doc:`../methods/haesaert2017verification`.
 .. autofunction:: ddma.methods.linear_gaussian_reduction.decoupled
 .. autofunction:: ddma.methods.linear_gaussian_reduction.gaussian_norm_tail
 
+Output error against probability (``ddma.methods.coupling_compensator``)
+------------------------------------------------------------------------
+
+Grids and smaller models of linear systems with Gaussian noise, with a compensator between the two
+noises (van Huijgevoort and Haesaert 2022); see
+:doc:`../methods/vanhuijgevoort2020similarity`.
+
+.. automodule:: ddma.methods.coupling_compensator
+   :no-members:
+
+.. autofunction:: ddma.methods.coupling_compensator.compensated_relation
+.. autoclass:: ddma.methods.coupling_compensator.CompensatedRelation
+   :members: delta, as_abstraction
+.. autofunction:: ddma.methods.coupling_compensator.robust_bounds
+.. autoclass:: ddma.methods.coupling_compensator.RobustBounds
+   :members: at
+.. autoclass:: ddma.methods.coupling_compensator.CompensatedWitness
+   :members: outside, point, distance, contains, first_abstract_state, abstract_noise, next_abstract_state, sample_related
+.. autoclass:: ddma.methods.coupling_compensator.GridInterface
+   :members: concrete_inputs
+.. autofunction:: ddma.methods.coupling_compensator.compensator_delta
+.. autofunction:: ddma.methods.coupling_compensator.compensator_radius
+
 Simpler random systems in continuous time (``ddma.methods.stochastic_bisimulation``)
 ------------------------------------------------------------------------------------
 
