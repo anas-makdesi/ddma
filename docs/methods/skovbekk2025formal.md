@@ -47,7 +47,8 @@ and 43.
 - **A sharper error bound**, with the computed determinant in place of its largest possible value and any regulariser. The source needs
   $\sigma^2 = 1 + 2/T$, ten thousand times the variance of its measurement errors.
 - **Range over a cell** from the learned function and its derivatives at the centre, in place of branch and bound.
-- **Leaving the box.** From outside a run may come back. Write `inside` into the formula to forbid it.
+- **Leaving the box.** From outside a run may come back. Write `inside` into the formula to forbid it. A set that reaches out of the box
+  counts as possible outside, so it never gives a wrong answer.
 
 ## Guarantee
 

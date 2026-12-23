@@ -202,11 +202,10 @@ class LearnedTransitions:
         if isinstance(sets, np.ndarray):
             return surely, surely
         boxes = sets if isinstance(sets, (list, tuple)) else [sets]
-        tol = 1e-9 * (self.partition.hi - self.partition.lo)
         possibly = surely.copy()
         possibly[-1] = any(
-            np.any(np.asarray(S.lo, float) < self.partition.lo - tol)
-            or np.any(np.asarray(S.hi, float) > self.partition.hi + tol)
+            np.any(np.asarray(S.lo, float) < self.partition.lo)
+            or np.any(np.asarray(S.hi, float) > self.partition.hi)
             for S in boxes
         )
         return surely, possibly
