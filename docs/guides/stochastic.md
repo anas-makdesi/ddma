@@ -235,7 +235,7 @@ model.safety_probability([True, False], 5, policy=np.full((2, 1), 0.5)).lower[0]
 Without a time limit (`horizon=None`) the controller holds one input vector per state, the same at every step:
 
 ```python
-model.safety_probability([True, False], None).limit[0]  # 2e-11 (0 is true): a leak of 0.1 per step fails some day
+model.safety_probability([True, False], None).limit[0]  # 2e-11; the true value is 0
 r = model.reach_avoid_probability([False, True], None, None)
 r.lower[0], r.policy.shape  # 0.0, (2, 1): leaving state 0 is allowed, but not guaranteed
 ```
