@@ -362,6 +362,12 @@ def test_inputs_in_very_different_units_keep_their_vertices(unit):
         np.testing.assert_allclose(row, rows[0], atol=1e-6)
 
 
+def test_empty_input_set_is_refused():
+    U = core.Polytope([[1.0, 0], [-1, 0], [0, 1], [0, -1]], [-1.0, -1, 1, 1])
+    with pytest.raises(ValueError, match="empty"):
+        _system(U=U)
+
+
 def test_tolerance_of_the_target_counts_in_the_box_through_the_inverse():
     """A target missed by less than the tolerance, and a coordinate that the nominal input does not
     move but the true one does: the box must hold the successor."""
