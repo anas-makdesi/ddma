@@ -1612,17 +1612,20 @@ def _check_simulation_function(concrete, abstract, relation: Relation) -> None:
 
 def _check_stochastic_simulation_function(concrete, abstract, relation: Relation) -> None:
     """Stochastic simulation function (Julius and Pappas 2009, Defs. 2 and 5) as a relation with
-    precision :math:`(\\varepsilon, \\delta)`: the shared conditions, two random systems in
-    continuous time, outputs compared by a :class:`Distance`, one :math:`\\varepsilon` for all
+    precision :math:`(\\varepsilon, \\delta)`: the shared conditions, two random systems, both in
+    continuous time or both in discrete time (`lavaei2019compositional`, Def. 3.3; R-0115),
+    outputs compared by a :class:`Distance`, one :math:`\\varepsilon` for all
     times and a witness (the pairs of starts it holds for). When the concrete system has to answer
     inputs of the abstract one (abstract on the left, or two-sided) an interface is needed."""
     from .capability import has
+    from .stochastic import StochasticDynamics
     from .stochastic_ct import Generator
 
     _generic_check(concrete, abstract, relation)
-    if not (has(concrete, Generator) and has(abstract, Generator)):
+    if not any(has(concrete, c) and has(abstract, c) for c in (Generator, StochasticDynamics)):
         raise RelationError(
-            "stochastic_simulation_function relates two random systems in continuous time"
+            "stochastic_simulation_function relates two random systems, both in continuous time "
+            "or both in discrete time"
         )
     if not isinstance(relation.output_match, Distance):
         raise RelationError("stochastic_simulation_function compares outputs by a distance")
