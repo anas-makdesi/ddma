@@ -1974,6 +1974,15 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autoclass:: ddma.methods.latent_training.Cycles
    :members: inner
 .. autoclass:: ddma.methods.latent_training.Environment
+.. automodule:: ddma.methods.latent_transport
+   :no-members:
+.. autofunction:: ddma.methods.latent_transport.train_latent_transport
+.. autoclass:: ddma.methods.latent_transport.TransportOptions
+.. autoclass:: ddma.methods.latent_transport.TransportRecord
+.. autoclass:: ddma.methods.latent_transport.LearnedTransitions
+   :members: restart, n_actions, probability, table
+.. autoclass:: ddma.methods.latent_transport.BitModel
+   :members: params, log_odds, draw, probability, words
 
 .. automodule:: ddma.methods.noise_partitioning
    :no-members:

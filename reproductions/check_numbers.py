@@ -100,6 +100,7 @@ CHECKS = {
     "tecs2023_majumdar_full": (["reproductions/tecs2023_majumdar.py", "--full"], "full"),
     "arxiv2024_nadali": (["reproductions/arxiv2024_nadali.py"], "quick"),
     "aaai2022_delgrange": (["reproductions/aaai2022_delgrange.py"], "quick"),
+    "iclr2023_delgrange": (["reproductions/iclr2023_delgrange.py"], "quick"),
     "cav2024_abate": (["reproductions/cav2024_abate.py"], "quick"),
     "cav2024_abate_full": (["reproductions/cav2024_abate.py", "--full"], "full"),
     "cav2025_abate": (["reproductions/cav2025_abate.py"], "quick"),

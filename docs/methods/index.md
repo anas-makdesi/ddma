@@ -65,6 +65,7 @@ hashimoto2022learning
 skovbekk2025formal
 nadali2025stochastic
 delgrange2022distillation
+delgrange2023wasserstein
 reed2025verification
 skovbekk2023formal
 haesaert2017verification

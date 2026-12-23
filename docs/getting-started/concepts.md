@@ -881,7 +881,8 @@ controller $\bar\pi(a \mid z)$ that sees only these, and a finite model $\bar P(
 $\bar R(z, a)$ (Delgrange et al. 2022, who write $s, \bar s, \bar a$ for $x, z, a$). There is no relation that holds for
 every state. What is bounded is an average, over the long-run distribution $\xi$ of the controlled system or over the initial states:
 the transition loss $L_P$ and the reward loss $L_R$ are the average one-step errors, and they bound the average difference of
-the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.methods.latent_model`).
+the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.methods.latent_model`). Two ways to learn it:
+{mod}`ddma.methods.latent_training` and {mod}`ddma.methods.latent_transport`.
 
 ### Summary of directions
 
