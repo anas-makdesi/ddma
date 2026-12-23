@@ -495,8 +495,27 @@ def test_time_limit_covers_the_verifier():
         ("x", "y", "z"), lambda s: s, {"a": lambda s: s[0] ** 3 + s[1] ** 3 + s[2] ** 3 == 114}
     )
     start = time.perf_counter()
-    with pytest.raises((LearningFailed, SolverUndecided)):
-        learn_bisimulation(p, time_limit=2)
+    for limit in (0.05, 0.07, 0.09, 2):  # rounding to milliseconds must not end a question early
+        with pytest.raises(LearningFailed):
+            learn_bisimulation(p, time_limit=limit)
+    assert time.perf_counter() - start < 10
+
+
+def test_time_limit_covers_the_domain():
+    """Time that runs out while Z3 works on the domain is a failure of the search."""
+    p = IntegerProgram(
+        ("x", "y", "z"),
+        lambda s: (s[0] * s[1] + 1, s[1] * s[2] + 1, s[2] * s[0] + 1),
+        {"a": lambda s: s[0] > 5},
+        domain=lambda s: both(
+            s[0] >= 1, s[1] >= 1, s[2] >= 1, s[0] ** 3 + s[1] ** 3 != s[2] ** 3 + 5
+        ),
+    )
+    start = time.perf_counter()
+    with pytest.raises(LearningFailed):
+        learn_bisimulation(p, time_limit=1, query_timeout=60)
+    with pytest.raises(SolverUndecided):  # a time of less than 1 ms is not "no limit"
+        p.check_domain(1e-4)
     assert time.perf_counter() - start < 10
 
 
