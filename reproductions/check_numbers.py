@@ -60,6 +60,8 @@ CHECKS = {
     "tac2014_zamani": (["reproductions/tac2014_zamani.py"], "full"),
     "tac2015_lahijanian": (["reproductions/tac2015_lahijanian.py"], "full"),
     "lcss2022_adams": (["reproductions/lcss2022_adams.py"], "full"),
+    "lcss2023_reed": (["reproductions/lcss2023_reed.py"], "full"),
+    "lcss2023_reed_table": (["reproductions/lcss2023_reed.py", "--table"], "full"),
     "neus2025_nadali": (["reproductions/neus2025_nadali.py"], "full"),
     "book2009_tabuada_behaviours": (["reproductions/book2009_tabuada_behaviours.py"], "quick"),
     "book2017_bertsekas_inventory": (

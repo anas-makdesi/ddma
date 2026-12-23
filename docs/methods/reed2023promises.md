@@ -113,7 +113,20 @@ The networks and data are our own (sizes of Table I), and the dynamics and the s
 The first abstraction agrees with the printed one. After two refinements ddma leaves 14.5 % undecided where the source has 0.07 %. The corrected rule with a well-trained plain process guarantees more than the source's method did with a deep kernel
 before refinement.
 
-@@CAR@@
+**The car** (Table III, three states, goal $\varphi_1$: avoid $b$, reach $a$), and the **five-state example** (same goal), before and after two refinements:
+
+| | states | yes | no | undecided | after: states | yes | no | undecided |
+|---|---|---|---|---|---|---|---|---|
+| car, printed, plain process | 20,482 | 17.7 | 40.9 | 41.5 | 40,482 | 36.7 | 43.4 | 19.9 |
+| car, printed, all features | 20,482 | 18.6 | 36.3 | 45.1 | 40,490 | 38.1 | 39.0 | 22.9 |
+| car, printed, own feature | 20,482 | 20.1 | 36.5 | 43.5 | 38,885 | 42.7 | 44.1 | 13.3 |
+| car, own feature, short training, rule of the source | 20,482 | 24.1 | 34.5 | 41.5 | 40,482 | 39.2 | 36.3 | 24.5 |
+| car, plain process, maximised, rule of the source | 20,482 | 30.8 | 34.6 | 34.6 | 39,336 | 42.2 | 37.2 | 20.6 |
+| **car, plain process, maximised, corrected, confidence 0.99** | 20,482 | 23.7 | 34.0 | 42.4 | 40,482 | 29.7 | 35.0 | 35.3 |
+| five states, printed, own feature | 21,171 | 17.1 | 15.9 | 67.0 | 42,633 | 44.4 | 16.2 | 39.5 |
+
+For the car the first abstraction again agrees with the printed one (1 to 4 points apart). After two refinements more cells stay undecided than in the source. The corrected rule guarantees 24 % of the volume before and 30 % after refinement, where
+the false rule says 31 % and 42 % for the same model. The networks of the source are not published, so the gap after refinement could not be traced. Neither the order in which cells are refined nor the false upper bound of Theorem 1 explains it in the planar example (both tested, same percentages).
 
 **Runs of the true system.** From 200 states of the yes part, 20 runs each: all met the goal, also with the uncorrected rule. Its error does no harm in these examples, because a run seldom visits the same place twice.
 
