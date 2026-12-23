@@ -376,11 +376,16 @@
         {
           "key": "julius2009approximations",
           "location": "Defs. 2 and 5, Thm. 3, Cor. 6 (the gap over all times); Thm. 7 (risk of an unsafe set)"
+        },
+        {
+          "key": "lavaei2019compositional",
+          "location": "Def. 3.3, Thm. 3.6 (discrete time)"
         }
       ],
-      "transfer_conditions": "for two random systems in continuous time on the same noise and a pair of starts in the witness: the largest output gap over the whole run is epsilon or more with probability at most delta. delta is one number for the whole run, not an error per step. Concrete system on the left: the concrete output enters a set with probability at most that of the abstract output entering its epsilon-neighbourhood, plus delta (Thm. 7); with inputs the abstract probability has to hold for every abstract input that uses the past of both systems only. Abstract system on the left: a goal met by the abstract system with margin epsilon is met by the concrete one, joined through the interface, with a probability smaller by at most delta",
+      "transfer_conditions": "for two random systems on the same noise, both in continuous time or both in discrete time (there the noises may also be independent), and a pair of starts in the witness: the largest output gap over the whole run is epsilon or more with probability at most delta. delta is one number for the whole run, not an error per step; when the guarantee names a horizon, the run ends there and delta says nothing about later times (discrete time: R-0115, item 2). Concrete system on the left: the concrete output enters a set with probability at most that of the abstract output entering its epsilon-neighbourhood, plus delta (Thm. 7); with inputs the abstract probability has to hold for every abstract input that uses the past of both systems only. Abstract system on the left: a goal met by the abstract system with margin epsilon is met by the concrete one, joined through the interface, with a probability smaller by at most delta",
       "results": [
-        "R-0110"
+        "R-0110",
+        "R-0115"
       ],
       "stochastic": true
     },

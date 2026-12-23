@@ -32,6 +32,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..core.abstractions import Abstraction, Method
+from ..core.capability import has
+from ..core.guarantees import Assumption, Citation, Guarantee, RelationHolds
+from ..core.noise import GaussianNoise
+from ..core.relations import Distance, Precision, Relation
+from ..core.stochastic import StochasticDynamics
+from ..core.supermartingale import LargestOutput
+from ..core.timedomain import TimeScope
+from .approximate_bisimulation import LevelSetWitness
 from .network_training import Adam, backward, forward, random_network
 from .neural_network import NeuralNetwork
 from .neural_simulation import InterfaceNetwork
@@ -42,6 +51,7 @@ __all__ = [
     "PrintedConditions",
     "TransferCertificate",
     "certify_transfer",
+    "check_model",
     "fit_transfer",
     "grid_slack",
     "run_bound",
@@ -267,6 +277,129 @@ class TransferCertificate:
         v0 = self.V(np.atleast_2d(np.asarray(q0, float)))
         bounds = [run_bound(v0, self.level, k, c, steps) for k, c in self.rates if c < self.level]
         return np.min(bounds, axis=0) if bounds else np.ones_like(v0)
+
+    def as_abstraction(self, target, source, joint, steps: int, v0: float) -> Abstraction:
+        """The source as an :class:`~ddma.core.Abstraction` of the target, relation
+        ``stochastic_simulation_function`` with precision ``(epsilon, delta)``, for the starts with
+        :math:`V \\le` ``v0`` and runs of ``steps`` steps.
+
+        ``joint`` is the matrix that maps :math:`(x, \\hat x)` to the coordinates of the model. Both
+        systems need Gaussian noise that is added; whether the model describes them is checked at
+        random points (:func:`check_model`), not proved, and is listed as an assumption."""
+        check_model(self.model, target, source, joint)
+        delta = float(min(run_bound(v0, self.level, k, c, steps) for k, c in self.rates))
+        if not delta < 1:
+            raise ValueError("the certificate says nothing for so many steps and such starts")
+        relation = Relation(
+            "stochastic_simulation_function",
+            left="abstract",
+            output_match=Distance(norm="inf"),
+            precision=Precision(self.epsilon, delta),
+            witness=LevelSetWitness(_PairValue(self.V, np.asarray(joint, float)), float(v0)),
+            interface=_PairInterface(self.interface, np.asarray(joint, float)),
+        )
+        source_of_bound = Citation("lavaei2019compositional", "Def. 3.3, Thm. 3.6")
+        scope = TimeScope("steps", target.time.period)
+        gap = Guarantee(
+            LargestOutput(self.epsilon, delta, float(steps), "infinity norm of the output gap"),
+            assumptions=(
+                Assumption(
+                    "inside_the_sets",
+                    "counted until a system leaves its state set or the limits of the model",
+                ),
+                Assumption("model", "the joint model describes both systems (checked at samples)"),
+            ),
+            sources=(source_of_bound,),
+            results=("R-0115",),
+            time_scope=scope,
+        )
+        holds = Guarantee(
+            RelationHolds(relation),
+            depends_on=(gap,),
+            sources=(source_of_bound, Citation("nadali2025stochastic", "Def. 5")),
+            results=("R-0115",),
+            time_scope=scope,
+            note=f"for runs of {int(steps)} steps",
+        )
+        method = Method(
+            "ddma.stochastic_neural_simulation",
+            sources=(Citation("nadali2025stochastic", "Sec. 3 (corrected, R-0115)"),),
+            parameters={"epsilon": self.epsilon, "steps": int(steps), "v0": float(v0)},
+        )
+        return Abstraction(target, source, relation, (holds, gap), method)
+
+
+@dataclass(frozen=True, eq=False)
+class _PairValue:
+    """V as a function of the two states."""
+
+    V: ExponentialSum
+    joint: np.ndarray
+
+    def value(self, x_c, x_a) -> float:
+        return float(self.V((self.joint @ np.r_[x_c, x_a])[None])[0])
+
+    def to_dict(self) -> dict:
+        return {
+            "type": "exponential_sum",
+            "a": self.V.a.tolist(),
+            "b": self.V.b.tolist(),
+            "joint": self.joint.tolist(),
+        }
+
+
+@dataclass(frozen=True, eq=False)
+class _PairInterface:
+    """The interface as a function of the two states and the source input."""
+
+    interface: InterfaceNetwork
+    joint: np.ndarray
+    name: str = "interface_network"
+
+    def concrete_inputs(self, x_c, x_a, u_a) -> np.ndarray:
+        q = self.joint @ np.r_[np.ravel(x_c), np.ravel(x_a)]
+        return self.interface(np.r_[q, np.ravel(u_a)][None])[0]
+
+    def to_dict(self) -> dict:
+        return {**self.interface.to_dict(), "joint": self.joint.tolist()}
+
+
+def check_model(model: GapModel, target, source, joint, *, points: int = 2000, seed: int = 0):
+    """Compare ``model`` with two :class:`~ddma.core.StochasticSystem` at random states and inputs;
+    ValueError when the mean is off by more than ``R``, the noise is not Gaussian and added, or its
+    covariance is not ``S``. The two noises are taken as independent."""
+    if not (has(target, StochasticDynamics) and has(source, StochasticDynamics)):
+        raise ValueError("both systems must be random systems in discrete time")
+    for s in (target, source):
+        if not isinstance(s.law, GaussianNoise) or s.law.cut_off is not None:
+            raise ValueError("the proof needs Gaussian noise without a cut-off")
+    joint = np.asarray(joint, float)
+    rng = np.random.default_rng(seed)
+    k, nx = int(points), target.n_x
+    x = rng.uniform(target.state_space.lo, target.state_space.hi, (k, nx))
+    xh = rng.uniform(source.state_space.lo, source.state_space.hi, (k, source.n_x))
+    u = rng.uniform(-model.u_max, model.u_max, (k, model.u_max.size))
+    uh = rng.uniform(-model.uh_max, model.uh_max, (k, model.uh_max.size))
+
+    def after(s, sh):
+        a = target.step(x, u, None, np.broadcast_to(s, (k, target.n_noise)))
+        b = source.step(xh, uh, None, np.broadcast_to(sh, (k, source.n_noise)))
+        return np.c_[a, b] @ joint.T
+
+    m, mh = target.law.mean, source.law.mean
+    base = after(m, mh)
+    size = 1e-9 * (1 + np.abs(base).max())
+    if np.any(np.abs(base - model.mean(np.c_[x, xh] @ joint.T, u, uh)) > model.R + size):
+        raise ValueError("the model does not give the mean of the two systems")
+    columns = [after(m + e, mh) - base for e in np.eye(target.n_noise)]
+    columns += [after(m, mh + e) - base for e in np.eye(source.n_noise)]
+    if any(np.ptp(c, axis=0).max() > size for c in columns):
+        raise ValueError("the noise must be added, with the same size at every state")
+    J = np.array([c[0] for c in columns]).T
+    n = target.n_noise
+    S = J[:, :n] @ target.law.cov @ J[:, :n].T + J[:, n:] @ source.law.cov @ J[:, n:].T
+    if not np.allclose(S, model.S, rtol=1e-6, atol=1e-12 * max(1.0, np.abs(S).max())):
+        raise ValueError("the model does not have the covariance of the two noises")
 
 
 def _input_planes(interface, lo, hi):

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from ddma import core
 from ddma.methods.neural_network import NeuralNetwork
 from ddma.methods.neural_simulation import InterfaceNetwork
 from ddma.methods.stochastic_neural_simulation import (
@@ -10,6 +11,7 @@ from ddma.methods.stochastic_neural_simulation import (
     GapModel,
     PrintedConditions,
     certify_transfer,
+    check_model,
     fit_transfer,
     grid_slack,
     run_bound,
@@ -219,3 +221,50 @@ def test_certify_refuses_what_it_cannot_prove(trained):
         certify_transfer(V, InterfaceNetwork(net, [-1.0], [1.0]), vehicle(), 0.4)
     with pytest.raises(ValueError, match="positive semidefinite"):
         GapModel(np.eye(1), [[1]], [[1]], [[-1.0]], [1], [1], [])
+
+
+def vehicle_systems(size=0.01):
+    noise = core.GaussianNoise
+    A, B = np.array([[1, 0.1], [0, 1]]), np.array([[0.005], [0.1]])
+    X = core.Box([0, -0.3], [4, 0.3])
+    Y = core.Box([-np.inf], [np.inf])
+    target = core.StochasticSystem(
+        lambda x, u, w, s: x @ A.T + u @ B.T + s, X, core.Box([-0.5], [0.5]),
+        noise=noise(std=[size, size]), output_space=Y, output_map=lambda x: x[..., :1],
+    )  # fmt: skip
+    source = core.StochasticSystem(
+        lambda x, u, w, s: x + 0.1 * u + s, core.Box([0], [4]), core.Box([-0.2], [0.2]),
+        noise=noise(std=[size]), output_space=Y, output_map=lambda x: x,
+    )  # fmt: skip
+    return target, source
+
+
+JOINT = [[1, 0, -1], [0, 1, 0]]
+
+
+def test_record_of_the_relation(trained):
+    V, K, cert = trained
+    target, source = vehicle_systems()
+    ab = cert.as_abstraction(target, source, JOINT, 10, 0.05)
+    r = ab.relation
+    assert r.kind == "stochastic_simulation_function" and r.left == "abstract"
+    assert 0 < r.precision.delta < 1 and r.precision.epsilon == 0.4
+    assert r.witness.contains([2, 0], [2]) and not r.witness.contains([2, 0], [2.39])
+    np.testing.assert_allclose(
+        r.interface.concrete_inputs([2.1, 0.1], [2.0], [0.2]), K([[0.1, 0.1, 0.2]])[0]
+    )
+    gap = ab.guarantees[1]
+    assert gap.claim.horizon == 10 and "inside_the_sets" in str(gap.assumptions)
+    with pytest.raises(ValueError, match="says nothing"):
+        cert.as_abstraction(target, source, JOINT, 10**6, 0.05)
+
+
+def test_model_is_compared_with_the_systems():
+    target, source = vehicle_systems()
+    check_model(vehicle(), target, source, JOINT)
+    with pytest.raises(ValueError, match="covariance"):
+        check_model(vehicle(0.02), target, source, JOINT)
+    wrong = vehicle()
+    object.__setattr__(wrong, "F", np.eye(2))
+    with pytest.raises(ValueError, match="mean"):
+        check_model(wrong, target, source, JOINT)
