@@ -84,7 +84,9 @@ def sample_sizes():
         f"  M = {source_noise_samples(q, 0.01, MU)} (printed 783) belongs to a variance bound "
         f"Q = {q:.3e}, which is not printed"
     )
-    f_max = max(np.linalg.norm(step(grid(101), u, np.zeros((101**2, 2))), axis=1).max()
+    # |f| is largest at a corner of X: x2+ is affine, x1+ increasing in x1 and decreasing in x2
+    corners = np.array(list(itertools.product((-0.5, 0.5), repeat=2)))
+    f_max = max(np.linalg.norm(step(corners, u, np.zeros((4, 2))), axis=1).max()
                 for u in (-0.5, 0.5))  # fmt: skip
     g = np.linspace(-0.5, 0.5, 101)
     J = np.array([[[1 - 0.01 * (3 * a + 1.5 * a * a), -0.01], [0.01, 1.0]] for a in g])
@@ -142,10 +144,11 @@ def printed_guarantee():
         p = source_gap_bound(0.01 * d2 + Q3, PSI, alpha, 0.7, T)
         print(f"  {n} x {n} cells: (3.1) needs alpha <= {alpha:.2f}; the bound is then {p:.2f}")
     print(f"  a bound of 0.1 needs alpha = {(Q3 + PSI * T) / (0.1 * 0.49):.0f}")
+    far = 2 * 0.975**2
     low = min(source_gap_bound(q, PSI, 0.01 + q / far, 0.7, T) for q in np.geomspace(1e-6, 1e6, 99))
-    print(f"  smallest bound over every constant q3 >= 0 and |q1|, |q2| <= 0.01: {low:.2f}")
-    print("  no state keeps the distance 0.7 from the border of X (at most 0.5): with this gap")
-    print("  the smaller safe set in (3.3) is empty, whatever the probability is")
+    print(f"  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, 20 x 20 cells: {low:.2f}")
+    print("  no state keeps the distance 0.7 from all states outside X (at most 0.5): with this")
+    print("  gap the smaller safe set in (3.3) is empty, whatever the probability is")
 
 
 def figure_2(rng):

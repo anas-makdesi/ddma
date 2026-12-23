@@ -50,7 +50,10 @@ the model get more than $\varepsilon$ apart within $T$ steps? With an answer, a 
 import numpy as np
 from ddma import benchmarks
 from ddma.methods.sampled_random_bisimulation import (
-    centred_jacobian, fit_random_model, repeatable_step)
+    centred_jacobian,
+    fit_random_model,
+    repeatable_step,
+)
 
 b = benchmarks.get("jet_engine_random_lavaei")
 X = b.sets["X"]
@@ -58,19 +61,19 @@ simulator = repeatable_step(b.system, np.random.default_rng(0), 20_001)
 # bounds on the derivatives of f with respect to x, over X
 A, L_e = centred_jacobian([[0.98125, -0.01], [0.01, 1]], [[1.01125, -0.01], [0.01, 1]])
 model = fit_random_model(simulator, X, [[-0.5], [0.0], [0.5]], 40, 0.15, 5, A=A, L_e=L_e)
-model.gap(model.worst_start(), 5)            # about 0.065: the gap 0.15 is reached at most this often
-model.control(X, 5).probability([-0.3, 0.3]) # about 0.81: stay in X for 5 steps, confidence 0.99
+model.gap(model.worst_start(), 5)  # about 0.065: the gap 0.15 is reached at most this often
+model.control(X, 5).probability([-0.3, 0.3])  # about 0.81: stay in X for 5 steps, confidence 0.99
 ```
 
 `model.as_abstraction(b.system, 5)` gives the relation record (kind `stochastic_simulation_function`, precision
 $(\varepsilon, \delta)$ for the whole run).
 
-**What it depends on.** The noise is added and independent from step to step; the simulator can repeat a noise value; $A$ and $L_e$ are given (bounds on the
+**What it depends on.** The noise is added and independent from step to step, and the simulator draws it from the law of the real system; the simulator can repeat a noise value; $A$ and $L_e$ are given (bounds on the
 derivatives are enough). Without $A$ the constant $L_e$ is that of the whole system, and nothing useful comes out unless the system contracts strongly.
 At run time the simulator has to be available next to the system.
 
 **What it costs.** The number of runs is (samples + cells) × inputs + noise samples. The number of cells grows exponentially with the dimension. Every step
-adds $c / \ell$ or more to the probability of a gap, so the bound is for short runs.
+adds to the probability of a gap (about $c / \ell$ for $\kappa = 1$, more and more for $\kappa > 1$), so the bound is for short runs.
 
 ## Reproduction (`reproductions/lcss2023_lavaei_random.py`)
 
@@ -80,7 +83,7 @@ Sec. 7: keep a jet engine compressor with noise of standard deviation 0.01 in $[
 |---|---|---|
 | samples $N$ (5.1) | 553,559 | 553,559 |
 | noise values $M$ | 783 | 783 with the variance bound $1.96 \cdot 10^{-4}$, which is not printed |
-| Lipschitz constant $L_g$ | 9.39 | 0.115 from Lemma 9.2 |
+| Lipschitz constant $L_g$ | 9.39 | 0.116 from Lemma 9.2 |
 | best value of the program | $-0.041$ | $-0.042$, reached by a **constant** function for every system; $-0.0418$ with the printed coefficients |
 | gap 0.7 reached within 5 steps | at most 10 % | the theorem gives at most 393 %, for the best $\alpha$ that is allowed |
 | Fig. 2 (top), 10 runs | stay in the set | stay in the set |
@@ -105,14 +108,17 @@ controllers of AMYTISS (ddma's solver is used).
 Found by ddma's own calculation; R-0129, item 6 has the details.
 
 - **The 90 % guarantee is impossible.** The constant 16 in $S$ limits $\alpha$ to about 8.4, and Thm. 3.4 then bounds the
-  probability by 3.9. No function of the source's form does better. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
+  probability by 3.9. No function of the source's form gets below 3.88. The printed 10 % would need $\alpha = 331$, and $\alpha$ is not printed.
 - **The gap 0.7 is larger than the set allows.** No state of $[-0.5, 0.5]^2$ is farther than 0.5 from the border, so nothing is left of
-  the safe set after shrinking it by 0.7, and (3.3) says nothing.
+  the safe set after shrinking it by 0.7, and (3.3) says nothing. (Read literally, the source measures the distance only to states of the state set outside
+  the safe set. Here both sets are the same, so nothing is shrunk, and (3.3) says nothing about leaving the square.)
 - **The function knows nothing about the system.** Its quadratic part is at most 0.02, less than the growth $\psi = 0.047$ that is allowed per step. So the condition holds for
   every system.
 - **Lemma 4.2 is for one average.** It is used for all $553{,}559$ states, all cells and all inputs together, and for coefficients chosen after seeing the samples.
-- **Thm. 5.1** shows that some bisimulation function exists, not that the one found from data is one.
-- **The controller reads the cell of the real state.** The theorem compares two systems that get the same inputs from the model's state.
-- **(5.1)** leaves out one unknown and uses the share of a square instead of a round ball: 814,237 samples instead of 553,559.
+- **Thm. 5.1**: the proof shows that some bisimulation function exists, and asserts it for the one found from data.
+- **The controller reads the cell of the real state**, as we read "state feedback (lookup table)". The theorem compares two systems under the
+  same inputs, so both would have to use the state of the model.
+- **Sample size.** The case study counts 4 unknowns instead of 5, and Thm. 5.1 uses the share of a square instead of a round ball: 814,237 samples
+  instead of 553,559.
 
 The follow-up for networks of systems (`lavaei2023mdp`, arXiv 2309.07941) uses the same lemma and a function with the constant term 143.

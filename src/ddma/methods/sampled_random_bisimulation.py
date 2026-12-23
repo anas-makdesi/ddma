@@ -65,11 +65,13 @@ import numpy as np
 
 from ..core import Box, Citation, Guarantee
 from ..core.abstractions import Abstraction, Method
+from ..core.capability import has
 from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, ProbabilityResult
 from ..core.guarantees import Assumption, RelationHolds, SatisfiedWithProbability
-from ..core.noise import GaussianNoise, clopper_pearson
+from ..core.noise import BoxProbability, BoxProbabilityRange, GaussianNoise, clopper_pearson
 from ..core.relations import Distance, Precision, Relation, SameInput
 from ..core.sets import FiniteSet
+from ..core.statespace import identity_output
 from ..core.stochastic import StochasticSystem
 from ..core.supermartingale import LargestOutput
 from ..core.timedomain import TimeScope
@@ -131,7 +133,7 @@ def gap_probability(v0, level: float, kappa: float, c: float, steps: int):
     :math:`E[V_{t+1} \\mid \\text{past}] \\le \\kappa V_t + c` while :math:`V_t < \\ell`, for any
     :math:`\\kappa > 0`: :func:`~ddma.methods.stochastic_neural_simulation.run_bound` for
     :math:`\\kappa \\le 1`, and :math:`(\\kappa^T v_0 + c \\sum_{i<T} \\kappa^i) / \\ell` for
-    :math:`\\kappa > 1` (R-0129, item 2). ``v0`` may be an array."""
+    :math:`\\kappa > 1` (`xue2025finitetime`, Thm. 1; R-0129, item 2). ``v0`` may be an array."""
     if kappa <= 1:
         return run_bound(v0, level, kappa, c, steps)
     v0 = np.asarray(v0, float)
@@ -153,7 +155,15 @@ def gap_probability(v0, level: float, kappa: float, c: float, steps: int):
 def repeatable_step(system, rng: np.random.Generator, draws: int) -> Callable:
     """``step(X, u, z)`` for a :class:`~ddma.core.StochasticSystem`: rows of states, one input, and
     the number ``z`` of a noise value (one for all rows, or one per row). The same ``z`` gives the
-    same noise in every run. ``draws`` values are drawn from the system's law with ``rng``."""
+    same noise in every run. ``draws`` values are drawn from the system's law with ``rng``.
+    Refused: a worst-case disturbance or measurement noise beside the random noise (the method
+    has no place for them), next states that are clipped to a box, and a law that is itself known
+    only from samples (drawing from the samples is not drawing from the law)."""
+    _check_system(system)
+    if not has(system.law, BoxProbability) and has(system.law, BoxProbabilityRange):
+        raise TypeError(
+            "the law is known only from samples: use one of them per number z, each once"
+        )
     noise = np.asarray(system.law.sample(rng, int(draws)), float)
 
     def step(X, u, z):
@@ -163,6 +173,16 @@ def repeatable_step(system, rng: np.random.Generator, draws: int) -> Callable:
         return system.step(X, U, noise=s)
 
     return step
+
+
+def _check_system(system) -> None:
+    if system.n_w:
+        raise ValueError("the method covers random noise only, not a worst-case disturbance")
+    if system.measurement_noise is not None:
+        raise ValueError("the method needs states measured without error")
+    form = system.noise_form
+    if form is not None and form.clip_to is not None:
+        raise ValueError("next states clipped to a box are not a state plus noise")
 
 
 def centred_jacobian(J_lo, J_hi) -> tuple:
@@ -230,18 +250,31 @@ def _rounding(Y, w, lo, a, shape, beta: float) -> _Rounding:
     window = np.stack(np.unravel_index(np.arange(np.prod(wide)), wide), -1)
     n_w = len(window)
     ptr, idx, hits, out = [np.zeros(1, np.int64)], [], [], np.empty(K * J, np.int64)
+    # a next state this close to a border (in cells) may be rounded to either side of it
+    near = (
+        64 * np.finfo(float).eps * (1 + (np.abs(lo) + a + np.abs(w).max() + np.abs(Y).max()) / side)
+    )
     block = max(1, 200_000 // M)  # small enough for the processor's cache
     for b in range(0, K * J, block):
         Yb = flat[b : b + block]
         B = len(Yb)
         inside, code, s = np.ones((B, M), bool), n_w * np.arange(B)[:, None], []
+        border = np.zeros((B, M), bool)
         for i in range(n):  # one axis at a time
             y = Yb[:, i, None] + w[None, :, i]
-            k = np.floor((y - lo[i]) / a[i] * size[i])
+            v = (y - lo[i]) / a[i] * size[i]
+            k = np.floor(v)
+            v -= k
+            border |= (v < near[i]) | (v > 1 - near[i])
             k[(k == size[i]) & (y <= lo[i] + a[i])] = size[i] - 1
             inside &= (k >= 0) & (k < size[i])
             code = code + (k - first[b : b + B, i, None]) * stride[i]
             s.append(y - (lo[i] + (k + 0.5) * side[i]))
+        if np.any(np.count_nonzero(border, axis=1) > 1):
+            raise ValueError(
+                "several next states of a cell centre lie on a border between cells, where "
+                "rounding decides the cell: use another number of cells"
+            )
         s = [v * inside for v in s]
         at = np.unravel_index(np.arange(b, b + B), (K, J))
         m0[at] = inside.mean(1)
@@ -443,8 +476,9 @@ class SampledRandomModel:
             ),
             Assumption(
                 "repeatable_simulator",
-                "the simulator gives the same noise for the same number, and has the f0 of the "
-                "system",
+                "the simulator has the f0 of the system, gives the same noise for the same number, "
+                "and its noise values 1, 2, ... are independent draws from the law of the "
+                "system's noise, independent of the runs that are to be controlled",
                 certified=False,
             ),
             Assumption("rounding", "floating-point rounding is not certified", certified=False),
@@ -462,8 +496,9 @@ class SampledRandomModel:
         def dynamics(x, u, w, s):
             return rounded(system.step(rounded(x), u, noise=s))
 
+        inputs = FiniteSet(self.inputs) if self.inputs.shape[1] else system.input_space
         return StochasticSystem(
-            dynamics, system.state_space, FiniteSet(self.inputs), noise=system.noise,
+            dynamics, system.state_space, inputs, noise=system.noise,
             output_space=system.output_space, time=system.time, name="rounded to cells",
         )  # fmt: skip
 
@@ -472,7 +507,10 @@ class SampledRandomModel:
         relation ``stochastic_simulation_function`` with precision ``(epsilon, delta)`` for runs of
         ``steps`` steps and starts with :math:`S \\le` ``v0`` (default: every state with its own
         cell). The abstract system is :meth:`rounded_system`; the interval model ``transitions``
-        encloses its probabilities."""
+        encloses its probabilities. The outputs of ``system`` have to be its states."""
+        _check_system(system)
+        if system.output_map is not None and system.output_map is not identity_output:
+            raise ValueError("the gap is one between states: the system must output its state")
         v0 = self.worst_start() if v0 is None else float(v0)
         delta = float(self.gap(v0, steps))
         if not delta < 1:
@@ -489,6 +527,7 @@ class SampledRandomModel:
         sources = (
             Citation(LSFZ, "Def. 3.1, Thm. 3.4 (corrected, R-0129)"),
             Citation("lavaei2019compositional", "Thm. 3.6"),
+            Citation("xue2025finitetime", "Thm. 1"),
             Citation("maurer2009empirical", "Thm. 4"),
         )
         end = float(steps) * (system.time.period or 1.0)
@@ -621,6 +660,7 @@ class GapController:
             sources=(
                 Citation(LSFZ, "Defs. 2.1, 3.1, Thm. 3.4, Sec. 6.1 (corrected, R-0129)"),
                 Citation("lavaei2019compositional", "Thm. 3.6"),
+                Citation("xue2025finitetime", "Thm. 1"),
                 Citation("maurer2009empirical", "Thm. 4"),
                 Citation("clopper1934use", "the interval"),
             ),
@@ -719,12 +759,14 @@ def fit_random_model(
     corners = np.array(list(itertools.product((1.0, -1.0), repeat=n))) * h
 
     def bound(P, c):
-        """The bound for the worst start, not cut off at 1, and the level."""
+        """The bound for the worst start (then the same not cut off at 1), and the level."""
         level = epsilon**2 * float(np.linalg.eigvalsh(P)[0]) * (1 - ROUNDING)
         s0 = float(np.max(np.sum((corners @ P) * corners, -1)))
-        raw = [(k**steps * s0 + ck * sum(k**i for i in range(steps))) / level
-               for k, ck in zip(kappas, c)]  # fmt: skip
-        return min(raw), level
+        with np.errstate(over="ignore", invalid="ignore"):
+            raw = [(k**steps * s0 + ck * np.sum(k ** np.arange(steps))) / level
+                   for k, ck in zip(np.array(kappas), c)]  # fmt: skip
+        best = min(gap_probability(s0, level, k, ck, steps) for k, ck in zip(kappas, c))
+        return (best, float(np.nanmin([*raw, np.inf]))), level
 
     best = None
     for Q in _shapes(A) if P is None else (P,):

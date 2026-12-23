@@ -4,7 +4,7 @@
   N, c = 5 (the optimal value counted too): 639499
     printed 553559
   M = 783 (printed 783) belongs to a variance bound Q = 1.958e-04, which is not printed
-  Lemma 9.2 with lambda_max(P) <= 0.02: L = 0.115 (printed 9.39)
+  Lemma 9.2 with lambda_max(P) <= 0.02: L = 0.116 (printed 9.39)
   Lemma 6.1, one transition probability within 0.01, confidence 0.99: 250000 runs per cell and input
 
 2. The program (4.3b): 1,000 samples, 20 x 20 cells, 3 inputs, 200 noise values
@@ -18,9 +18,9 @@
   20 x 20 cells: (3.1) needs alpha <= 8.43; the bound is then 3.93
   29 x 29 cells: (3.1) needs alpha <= 8.29; the bound is then 4.00
   a bound of 0.1 needs alpha = 331
-  smallest bound over every constant q3 >= 0 and |q1|, |q2| <= 0.01: 3.94
-  no state keeps the distance 0.7 from the border of X (at most 0.5): with this gap
-  the smaller safe set in (3.3) is empty, whatever the probability is
+  smallest bound over all q3 >= 0, |q1|, |q2| <= 0.01, 20 x 20 cells: 3.88
+  no state keeps the distance 0.7 from all states outside X (at most 0.5): with this
+  gap the smaller safe set in (3.3) is empty, whatever the probability is
 
 4. The two finite models (29 x 29 cells of diameter below 0.05, 21 inputs) and Fig. 2
   P(safe for 5 steps) from (-0.3, 0.3): 1.000000 from data, 1.000000 from the model

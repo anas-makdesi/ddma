@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from ddma import benchmarks
-from ddma.core import Box, GaussianNoise, StochasticSystem, UniformNoise
+from ddma.core import Box, GaussianNoise, SampledNoise, StochasticSystem, UniformNoise
 from ddma.core.statespace import DiscreteTimeSystem
 from ddma.methods import sampled_random_bisimulation as srb
 from ddma.methods.sampled_bisimulation import source_lipschitz_nonlinear, source_sample_size
@@ -348,3 +348,75 @@ def test_gaussian_model(jet):
         srb.gaussian_markov_model(mean, 0 * mean, X, 8)
     with pytest.raises(ValueError):
         srb.gaussian_markov_model(mean, mean * 0 + 1, X, 7)
+
+
+# ------------------------------------------------------------------ found by the reviews
+def scalar_system(noise, f=lambda x, u, w=None: 0.5 * x, **kw):
+    X = Box([-1.0], [1.0])
+    return StochasticSystem.from_nominal(DiscreteTimeSystem(f, X, Box([], []), **kw), noise)
+
+
+def fit_scalar(system, cells=20, epsilon=0.3, steps=5, **kw):
+    step = srb.repeatable_step(system, np.random.default_rng(0), 2001)
+    kw = {"A": [[0.5]], "L_e": 0.0, "noise_samples": 2000, **kw}
+    return srb.fit_random_model(
+        step, system.state_space, np.zeros((1, 0)), cells, epsilon, steps, **kw
+    )
+
+
+def test_systems_outside_the_method_are_refused():
+    g = GaussianNoise(0.0, std=[0.05])
+    disturbed = scalar_system(g, lambda x, u, w: 0.5 * x + w, disturbance=Box([-0.3], [0.3]))
+    records = scalar_system(SampledNoise(np.random.default_rng(0).normal(size=(20, 1))))
+    noisy_sensor = scalar_system(g, measurement_noise=Box([-0.1], [0.1]))
+    for system, error in (
+        (disturbed, ValueError),
+        (records, TypeError),
+        (noisy_sensor, ValueError),
+    ):
+        with pytest.raises(error):
+            srb.repeatable_step(system, np.random.default_rng(0), 10)
+    m = fit_scalar(scalar_system(g))
+    scaled = scalar_system(g, output_map=lambda x: 10 * x, output_space=Box([-10.0], [10.0]))
+    with pytest.raises(ValueError, match="output"):
+        m.as_abstraction(scaled, 3)
+    with pytest.raises(ValueError):
+        m.as_abstraction(disturbed, 3)
+
+
+def test_noise_values_on_the_borders_are_refused():
+    """Next states that lie on a border between cells: rounding would decide the cell."""
+
+    def step(x, u, z):
+        s = np.random.default_rng(5).choice([-0.05, 0.05], 201)
+        return 1.0 * x + s[np.broadcast_to(z, len(x)), None]
+
+    X = Box([-1.0], [1.0])
+    with pytest.raises(ValueError, match="border"):
+        srb.fit_random_model(
+            step, X, np.zeros((1, 0)), 20, 0.3, 3, A=[[1.0]], L_e=0.0, noise_samples=200
+        )
+
+
+def test_no_inputs_and_many_steps():
+    s = scalar_system(GaussianNoise(0.0, std=[0.05]))
+    m = fit_scalar(s, steps=5000)  # 1.5**5000 is no float
+    assert 0 < m.gap(0.0, 5000) <= 1
+    a = m.as_abstraction(s, 5)
+    assert a.abstract.n_u == 0
+
+
+def test_the_kept_shape_has_the_least_bound():
+    F = np.array([[0.5, 0.4], [0.0, 0.5]])
+    X = Box([-1.0, -1.0], [1.0, 1.0])
+    f = DiscreteTimeSystem(lambda x, u, w=None: x @ F.T, X, Box([], []))
+    s = StochasticSystem.from_nominal(f, GaussianNoise(0.0, std=[0.05, 0.05]))
+    step = srb.repeatable_step(s, np.random.default_rng(0), 5001)
+
+    def gap(P):
+        m = srb.fit_random_model(
+            step, X, np.zeros((1, 0)), 20, 0.5, 20, A=F, L_e=0.0, noise_samples=5000, P=P
+        )
+        return float(m.gap(m.worst_start(), 20))
+
+    assert gap(None) <= min(gap(P) for P in srb._shapes(F)) + 1e-12
