@@ -81,6 +81,39 @@ If the system is linear and the input can move the state in every direction, use
 probabilities depend on the input only and all cells share the same samples. Its result goes into
 `probability_bounds` as above.
 
+If few cells have an enabled input, first try other target points, for example on the edges between
+cells (`targets`). {func}`~ddma.methods.target_bundle_abstraction.target_bundle_abstraction` also
+allows inputs that aim at one of several points, whichever the state can reach
+({doc}`Coppola et al. 2024 </methods/coppola2024bundled>`).
+
+If the matrices are uncertain, or there are fewer inputs than states, use
+{func}`~ddma.methods.target_set_abstraction.target_set_abstraction`
+({doc}`/methods/badings2023probabilities`). It steers to target sets, and its guarantees hold for all
+matrices in the hull of the given ones.
+
+If the system also has a mode that jumps at random (a heater that is in one room or the other, calm or
+strong wind), build an abstraction for each mode and put them together with
+{func}`~ddma.methods.jump_abstraction.jump_abstraction`
+({doc}`Rickard et al. 2023 </methods/rickard2023formal>`).
+
+## Unknown noise and a nonlinear system
+
+If the dynamics are nonlinear, and known from a simulator or from noise-free data together with bounds on their
+partial derivatives, use {func}`~ddma.methods.sampled_target_abstraction.sampled_target_abstraction`
+({doc}`/methods/nazeri2025formal`). It finds inputs that steer a whole cell into a scaled target cell from samples.
+
+The models of these three functions work with `horizon=None` as they are when `pilot` is used (always the default of the last
+two).
+
+## A noise law that may be off
+
+If a noise law is given but may not be exact, or if you have a few measured noise values and a distance
+that surely covers the true law, use
+{func}`~ddma.methods.wasserstein_abstraction.wasserstein_abstraction`
+({doc}`Gracia et al. 2023 and 2025 </methods/gracia2025efficient>`). The bounds then hold for every law
+within that distance. The system need not be linear. Mass moves between touching cells for free, so
+use cells that are small compared with the obstacles.
+
 ## Goals without a time limit
 
 `horizon=None` asks for ever: stay safe for ever, or reach the target at some time. Temporal logic
@@ -110,6 +143,10 @@ b = automaton_bounds(
 b.at([0.0])  # (1, 1): both sets again and again, for certain
 xs, memory, us = b.controller.closed_loop([0.0], np.random.default_rng(0), steps=100)
 ```
+
+If only the values that the noise can take are known, or if exactly 1 must be told from nearly 1, use
+{func}`~ddma.methods.support_games.almost_sure_control`: it finds the cells where a controller meets
+such a goal with probability 1 ({doc}`/methods/majumdar2024symbolic`).
 
 **When a result carries over to the real system:**
 
@@ -151,6 +188,18 @@ r.lower, r.own_upper  # what the controller found gets, per cell
 ```
 
 See {doc}`/methods/adams2022formal`, where the dynamics are neural networks.
+
+When the system is learned from noisy data, the error of the learned model is not noise: it is the same at every
+visit of a state, so it must not be drawn again in every step.
+{func}`~ddma.methods.deep_kernel.fixed_error_system` treats it as a disturbance, and
+{doc}`/methods/reed2023promises` shows an example where the other way promises 0.88 and the truth is 0.14.
+
+## Noise that multiplies the state, or has several peaks
+
+{func}`~ddma.methods.noise_partitioning.component_noise_system` makes a random system whose noise is added to or
+multiplies each coordinate, with laws such as a mixture of two uniform ones; every function above accepts it.
+{func}`~ddma.methods.noise_partitioning.cluster_bounds` improves the two numbers without a finer grid. See
+{doc}`/methods/skovbekk2023formal`.
 
 ## Worst-case methods for a random system
 
@@ -208,6 +257,10 @@ the input after the two have separated, or when the controller of the smaller mo
 The upper number does not cover runs that use it before a separation. `resume=True` in {class}`~ddma.core.RememberingPolicy` makes the controller
 start a new memory then, which helps in practice and is not part of the guarantee. The proofs are on
 [R-0100](../theory/R-0100.md).
+
+{doc}`../methods/vanhuijgevoort2020similarity` also couples the two noises, so that $\varepsilon$ can be made smaller at the
+price of a larger $\delta$, and puts the system or a smaller one on a grid in one step. Its
+{func}`~ddma.methods.coupling_compensator.robust_bounds` subtracts $\delta$ only until the goal is decided.
 
 ## Testing a relation
 

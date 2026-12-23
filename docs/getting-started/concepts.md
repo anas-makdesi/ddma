@@ -299,6 +299,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\varsigma$ (`noise`) | random noise with a known law (or known from samples), drawn independently at every step; the disturbance $w \in W$ beside it stays worst case | ddma's name ($w$ in most sources); {class}`~ddma.core.StochasticSystem` |
 | $x^+ = f_0(x, u, w) + s(x, u, w) \odot \varsigma$ | system without noise plus noise of size $s \ge 0$ (coordinate by coordinate) | ddma's form of Soudjani and Abate 2013, eq. (6.2); {class}`~ddma.core.AffineNoise` |
 | $d_a$ | target point: the state to which abstract input $a$ steers the noise-free successor | Badings et al. 2023, eq. (8); {class}`~ddma.methods.target_point_abstraction.TargetPointInputs` |
+| $\mathcal W_s(p, \hat p) \le \varepsilon$ | noise law within the Wasserstein distance $\varepsilon$ (order $s$) of a nominal law $\hat p$ | Gracia et al. 2025, Sec. 3 ({class}`~ddma.methods.wasserstein_abstraction.WassersteinBall`) |
 | $M = (X, \pi, \kappa, U, H, Y)$ | Markov decision process | Haesaert et al. 2017, Def. 1–2 ($T$ for the kernel, $h$ for the output map) |
 | $\kappa(\cdot \mid x, u)$ | stochastic kernel | Haesaert et al. 2017 ($T$) |
 | $\pi$ | initial distribution | Haesaert et al. 2017 |
@@ -313,6 +314,7 @@ models ({doc}`../guides/stochastic`) are in ddma, and so are the relations betwe
 | $\delta$ | probability error of a stochastic relation | Haesaert et al. 2017 |
 | $\mathcal{W}(\cdot \mid x_c, x_a, u_a)$ | joint law of the two next states behind a stochastic relation ({class}`~ddma.core.CoupledWitness`) | Haesaert et al. 2017, Def. 9 ($\mathbb{W}_T$) |
 | $x^+ = A x + B u + G w$, $w \sim N(0, I)$ | linear system with Gaussian noise that two systems share ({class}`~ddma.methods.linear_gaussian_reduction.LinearGaussianSystem`); here $w$ is random | Haesaert et al. 2017, Sec. 5.3 ($B_w$ for $G$) |
+| $\gamma = F (x - P x_a)$ | compensator: wanted difference $w - w_a$ of the noises of two systems ({class}`~ddma.methods.coupling_compensator.CompensatedRelation`); not the failure probability over a horizon, also written $\gamma$ | van Huijgevoort and Haesaert 2022, Sec. 3 |
 | $N$ | horizon of a finite-horizon guarantee | Haesaert et al. 2017 |
 | $dx = f\,dt + g\,dB + \sum_j r_j(x)\,dp_j$ | random system in continuous time: drift, Brownian noise, jumps $x \to x + r_j(x)$ at rate $\lambda_j(x)$ | Julius and Pappas 2009, Sec. II-A; {class}`~ddma.core.JumpDiffusionSystem` |
 | $\mathcal L V$ | generator: average rate of change of $V$ along the runs | Julius and Pappas 2009, eq. (23) |
@@ -881,7 +883,8 @@ controller $\bar\pi(a \mid z)$ that sees only these, and a finite model $\bar P(
 $\bar R(z, a)$ (Delgrange et al. 2022, who write $s, \bar s, \bar a$ for $x, z, a$). There is no relation that holds for
 every state. What is bounded is an average, over the long-run distribution $\xi$ of the controlled system or over the initial states:
 the transition loss $L_P$ and the reward loss $L_R$ are the average one-step errors, and they bound the average difference of
-the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.methods.latent_model`).
+the values with discount $\gamma$ ([R-0121](../theory/R-0121.md), {mod}`ddma.methods.latent_model`). Two ways to learn it:
+{mod}`ddma.methods.latent_training` and {mod}`ddma.methods.latent_transport`.
 
 ### Summary of directions
 

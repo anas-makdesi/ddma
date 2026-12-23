@@ -100,6 +100,125 @@ def test_means_of_a_joint_bound_solve_the_linear_program():
                 assert m.mean(V, highest, [pair])[0] == pytest.approx(sign * best.fun, abs=1e-9)
 
 
+def _largest_mass(m, r, inside, target=None):
+    """Largest probability of the state ``target`` over the laws of row ``r`` (joint bound) that
+    stay in the set ``inside``, None without such a law."""
+    from scipy.optimize import linprog
+
+    n = m.n_states
+    ptr, idx, *_, rest = m.table()
+    lower, upper = m.row_bounds(r)
+    block = np.ones((1, n))
+    block[0, idx[ptr[r] : ptr[r + 1]]] = 0
+    cost = np.zeros(n)
+    if target is not None:
+        cost[target] = -1
+    best = linprog(cost, block, [rest[r]], np.ones((1, n)), [1],
+                   bounds=np.stack([lower, np.where(inside, upper, 0)], 1))  # fmt: skip
+    return -best.fun if best.status == 0 else None
+
+
+def test_extreme_laws_of_a_joint_bound_attain_the_mean():
+    rng = np.random.default_rng(12)
+    for _ in range(150):
+        m, _ = _random_model(rng, True)
+        V = rng.random(m.n_states) if rng.random() < 0.5 else rng.integers(0, 3, m.n_states) / 2
+        pairs = rng.permutation(np.flatnonzero(m.enabled_mask))
+        for highest in (False, True):
+            ptr, state, prob = m.extreme(V, highest, pairs)
+            for i, pair in enumerate(pairs):
+                part = slice(ptr[i], ptr[i + 1])
+                law = np.bincount(state[part], prob[part], m.n_states)
+                assert m.contains(pair, law, tol=1e-9)
+                assert law @ V == pytest.approx(m.mean(V, highest, [pair])[0], abs=1e-9)
+
+
+def test_confined_moves_of_a_joint_bound_agree_with_linear_programs():
+    rng = np.random.default_rng(13)
+    seen = set()
+    for _ in range(60):
+        m, _ = _random_model(rng, True)
+        label = rng.integers(0, 2, m.n_states)
+        pairs = np.flatnonzero(m.enabled_mask)
+        can, ptr, idx = m.confined(label, pairs)
+        assert can.shape == pairs.shape and len(ptr) == can.sum() + 1
+        rows = iter(np.split(idx, ptr[1:-1]))
+        for pair, yes in zip(pairs, can):
+            r, own = int(m.rows_of(pair)), label == label[pair // m.n_inputs]
+            assert yes == (_largest_mass(m, r, own) is not None)
+            if yes:
+                mass = [_largest_mass(m, r, own, t) if own[t] else 0 for t in range(m.n_states)]
+                np.testing.assert_array_equal(
+                    np.sort(next(rows)), np.flatnonzero(np.array(mass) > 1e-9)
+                )
+            seen.add(bool(yes))
+    assert seen == {True, False}
+
+
+def test_long_lists_of_moves_come_in_parts_and_have_a_limit(monkeypatch):
+    from ddma.methods import target_point_abstraction as module
+
+    rng = np.random.default_rng(14)
+    m = next(
+        m
+        for m, _ in (_random_model(rng, True) for _ in range(1000))
+        if m.n_states > 5 and m.enabled_mask.sum() > 9 and m.confined(np.zeros(m.n_states))[1][-1]
+    )
+    whole = m.confined(np.zeros(m.n_states, int))
+    for some in (1, 7):
+        monkeypatch.setattr(module, "_AT_ONCE", some)
+        for a, b in zip(whole, m.confined(np.zeros(m.n_states, int))):
+            np.testing.assert_array_equal(a, b)
+    monkeypatch.setattr(module, "_MOST_LISTED", 3)
+    with pytest.raises(ValueError, match="coarser grid"):
+        m.confined(np.zeros(m.n_states, int))
+
+
+def test_rounding_errors_of_extreme_do_not_grow_with_the_model():
+    rng = np.random.default_rng(15)
+    rows, size, n = 20_000, 20, 50
+    idx = np.sort(np.argsort(rng.random((rows, n)), axis=1)[:, :size], axis=1)
+    law = rng.dirichlet(np.ones(size), rows)
+    lower, upper = 0.7 * law, np.minimum(1, 1.4 * law)
+    m = SharedRowTransitions(
+        n, np.arange(rows + 1) * size, idx.ravel(), lower.ravel(), upper.ravel(),
+        rest=np.full(rows, 0.1), first=np.arange(n + 1) * (rows // n), row=np.arange(rows),
+        joint=True,
+    )  # fmt: skip
+    ptr, _, prob = m.extreme(rng.random(n))
+    assert np.abs(np.add.reduceat(prob, ptr[:-1]) - 1).max() < 5e-15
+
+
+def test_without_a_time_limit_separate_bounds_need_the_written_out_model():
+    row = dict(ptr=[0, 1], idx=[0], lower=[0.5], upper=[1.0], rest=[0.2])
+    m = SharedRowTransitions(3, **row, first=[0, 1, 1, 1], row=[0])
+    with pytest.raises(NotImplementedError, match="pilot"):
+        m.extreme(np.zeros(3))
+    # with rest 0 (or 1, no information) the two readings agree
+    for rest in (0.0, 1.0):
+        row["rest"] = [rest]
+        a, b = (SharedRowTransitions(3, **row, first=[0, 1, 1, 1], row=[0], joint=joint)
+                for joint in (False, True))  # fmt: skip
+        V = np.array([1.0, 0.0, 0.5])
+        for x, y in zip(a.extreme(V), b.extreme(V)):
+            np.testing.assert_array_equal(x, y)
+
+
+@pytest.mark.parametrize("bad", [False, True])
+def test_goals_without_a_time_limit_on_a_model_with_a_common_bound(bad):
+    """The limit of longer and longer runs, on the shared rows as they are."""
+    a = target_point_abstraction(_sampled(3000), GRID, alpha=0.05, pilot=750)
+    m = _model(a)
+    assert isinstance(m, SharedRowTransitions) and m.joint
+    goal = core.Box([-0.334, -0.201], [0.334, 0.201])
+    options = {"avoid": core.Box([1 / 3, 0.6], [1, 1])} if bad else {}
+    ever = core.probability_bounds(a, None, target=goal, **options)
+    long = core.probability_bounds(a, 400, target=goal, **options)
+    assert np.all(ever.lower[:-1] >= long.lower[:-1] - 1e-6)
+    np.testing.assert_allclose(ever.lower[:-1], long.lower[:-1], atol=1e-4)
+    assert ever.lower[:-1].max() > 0.5
+
+
 def test_joint_bound_limits_the_sum():
     row = dict(ptr=[0, 1], idx=[0], lower=[0.5], upper=[1.0], rest=[0.2])
     each = SharedRowTransitions(3, **row, first=[0, 1, 1, 1], row=[0])
@@ -349,6 +468,18 @@ def test_wide_input_matrix():
     q = a.relation.witness.abstract_state(x)
     u = a.relation.interface.concrete_inputs(x, q, 0).points[0]
     np.testing.assert_allclose(A @ x + wide @ u + C, a.relation.interface.target(q, 0), atol=1e-12)
+
+
+def test_badly_scaled_input_matrix_stays_within_the_band():
+    """The computed inverse misses the target by about 1e-7 here, more than 1e-9 of a cell."""
+    from ddma.methods.target_point_abstraction import _rounding
+
+    bad = np.array([[5.094e-4, -277.90, -1.2309e-3], [-2.3611e-3, -462.33, 4.763e-4]])
+    X = ddma.RectangularPartition.uniform([1e4, 1e4], [1e4 + 3, 1e4 + 3], [3, 3])
+    d, x = X.cell_centers(X.all_indices()), np.array([1e4 + 0.3, 1e4 + 2.1])
+    inverse = np.linalg.pinv(bad)
+    miss = np.abs((d - A @ x) @ inverse.T @ bad.T + A @ x - d).max(axis=0)
+    assert np.all(miss <= _rounding(X, d, A, bad, inverse, np.zeros(2), None))
 
 
 def test_refusals():
