@@ -1,0 +1,7 @@
+qest2023_edwards_node1.npz holds the weights of the neural ODE NODE1, read from the formula in
+the model file experiments/node1/node1.model of https://github.com/aleccedwards/qest-na (Edwards,
+Giacobbe, Abate, "On the Trade-Off Between Efficiency and Precision of Neural Abstraction", QEST
+2023).
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of
+the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
