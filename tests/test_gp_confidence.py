@@ -251,6 +251,24 @@ def test_bounds_do_not_depend_on_the_place_of_the_data():
             np.testing.assert_array_equal(a, b)
 
 
+def test_one_data_point_far_from_the_others():
+    """A far point says nothing about f near 0, wherever it stands in the data."""
+    x = np.linspace(-1, 1, 25)[:, None]
+    q = np.linspace(-0.9, 0.9, 7)[:, None]
+    kernel = RadialKernel(lengthscale=0.7)
+
+    def process(points):
+        y = np.exp(-(points[:, 0] ** 2) / 2)
+        return ConfidentGaussianProcess(kernel, points, y, 1.0, 0.0, 0.05, regulariser=1e-3)
+
+    near = process(x)._functionals(q, True)
+    for far in (1e3, 1e6, 1e12):
+        for points in (np.vstack([[[far]], x]), np.vstack([x, [[far]]])):
+            mean, sd, _ = process(points)._functionals(q, True)
+            np.testing.assert_allclose(mean, near[0], rtol=1e-6, atol=1e-7)
+            np.testing.assert_allclose(sd, near[1], rtol=1e-3)
+
+
 def test_known_function_of_tiny_size_or_on_a_fine_grid():
     kernel = RadialKernel()
     f = lambda x: 1e-170 * np.exp(-(x[:, 0] ** 2) / 2)  # noqa: E731

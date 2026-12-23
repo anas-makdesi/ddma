@@ -44,6 +44,7 @@ from ..core.finite_stochastic import IntervalTransitions
 from ..core.guarantees import SpecificationSatisfied
 from ..core.random_abstraction import _grid
 from ..synthesis.pctl import FormulaCheck, check_formula
+from ._aligned import cells_in_box
 
 __all__ = [
     "LearnedMap",
@@ -243,21 +244,8 @@ def _mask(partition, sets) -> np.ndarray:
         out[:K] = sets
         return out
     lo, hi = partition.cell_boxes(np.arange(K))
-    # rounded edges count as equal, measured by the smallest cell: outer cells can be huge
-    tol = np.maximum(1e-9 * np.min(hi - lo, axis=0), 4 * np.spacing(np.maximum(abs(lo), abs(hi))))
     for S in sets if isinstance(sets, (list, tuple)) else [sets]:
-        a, b = np.asarray(S.lo, float), np.asarray(S.hi, float)
-        inside = np.all((lo >= a - tol) & (hi <= b + tol), axis=1)
-        meets = np.all((lo < b - tol) & (hi > a + tol), axis=1)
-        if np.any(meets & ~inside):
-            raise ValueError(
-                "a set cuts through cells: choose a grid whose edges contain its faces"
-            )
-        edge = tol.min(axis=0)
-        reaches = np.all((partition.lo + edge < b) & (partition.hi - edge > a))
-        if reaches and not np.any(inside):
-            raise ValueError("a set inside the grid is thinner than a cell and holds none")
-        out[:K] |= inside
+        out[:K] |= cells_in_box(lo, hi, S)
     return out
 
 
