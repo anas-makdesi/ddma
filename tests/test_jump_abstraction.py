@@ -491,6 +491,8 @@ def test_an_input_set_that_misses_inputs_of_a_mode_is_refused():
         core.UnionSet([Box([0, -0.6, -0.6], [1, -0.5, 0.6]), Box([0, 0.5, -0.6], [1, 0.6, 0.6])]),
         core.ProductSet((core.FiniteSet([[0.0]]), U)),
         core.ProductSet((numbers, Box([-0.6, -0.6], [0.6, 0.5]))),
+        core.ProductSet((numbers, Box([-0.6], [0.6]))),  # one input too few
+        core.IndexSet(5),
     ):
         for bad in (
             JumpSystem(modes, SOME, KNOWN, input_space=wrong),
@@ -507,6 +509,8 @@ def test_an_input_set_that_misses_inputs_of_a_mode_is_refused():
         Box([0, -0.6, -0.6], [1, 0.6, 0.6]),
         core.ProductSet((numbers, U)),
         core.ProductSet((Box([0], [1]), Box([-1, -1], [1, 1]))),
+        core.ProductSet((numbers, Box([-0.6], [0.6]), Box([-1], [1]))),
+        core.ProductSet((numbers, core.ProductSet((Box([-0.6], [0.6]), Box([-1], [1]))))),
         core.UnionSet([Box([b, -0.6, -0.6], [b, 0.6, 0.6]) for b in (0, 1)]),
     ):
         jump_abstraction(JumpSystem(modes, SOME, KNOWN, input_space=right), parts)
@@ -532,11 +536,29 @@ def test_modes_are_given_as_numbers():
             lift(cells, modes=wrong)
 
 
-def test_a_union_of_sets_without_a_plain_form_is_not_known_to_be_equal():
+def test_what_is_known_about_sets():
+    from ddma.core.frames import Frame, FrameCell
+    from ddma.methods.jump_abstraction import _equal_sets, _surely_holds
+
     class Ball:
         dim = 2
 
-    from ddma.methods.jump_abstraction import _equal_sets
+        def contains(self, u):
+            return True
 
-    ball = Ball()
-    assert not _equal_sets(core.UnionSet([ball]), core.UnionSet([ball]))
+    a, b, unit = Ball(), Ball(), core.Box([-1, -1], [1, 1])
+    assert _equal_sets(core.UnionSet([a]), core.UnionSet([a]))
+    assert not _equal_sets(core.UnionSet([a]), core.UnionSet([b]))
+    assert not _equal_sets(core.ProductSet((a, unit)), core.ProductSet((b, unit)))
+    # sets whose plain form does not say everything
+    small = core.Box([0, 0], [1, 1])
+    cells = [FrameCell(Frame.identity(2), unit, domain=d) for d in (unit, small)]
+    assert not _equal_sets(*cells)
+    # finitely many inputs are compared without the tolerance of ``contains``
+    flat = core.Polytope([[1e-10], [-1.0]], [1e-10, 1.0])  # the interval [-1, 1]
+    numbers = core.FiniteSet([[0.0]])
+    assert not _surely_holds(core.ProductSet((numbers, flat)), 0, core.FiniteSet([[5.0]]))
+    two = core.FiniteSet([[0.0, 0.0], [1.0, 1.0]])
+    assert _surely_holds(core.ProductSet((numbers, unit)), 0, two)
+    assert not _surely_holds(core.ProductSet((numbers, unit)), 1, two)
+    assert not _surely_holds(core.Box([0, 0], [1, 1]), 0, two)

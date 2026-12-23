@@ -49,19 +49,22 @@ import numpy as np
 
 from ..core.abstractions import Abstraction, Method
 from ..core.capability import has
+from ..core.constrained_zonotope import ConstrainedZonotope
 from ..core.finite import ExplicitTransitions
 from ..core.finite_stochastic import IntervalTransitions, MarkovTransitions, StochasticTransitions
 from ..core.guarantees import Citation, Guarantee, RelationHolds
 from ..core.labels import box_tests
 from ..core.modes import Modes
 from ..core.noise import BoxProbability, BoxProbabilityRange
+from ..core.polytope import Polytope
 from ..core.products import ProductSet
 from ..core.random_abstraction import KIND, CellOrOutside, FiniteStochasticSystem, _is_model_of
 from ..core.rectangular import RectangularPartition
 from ..core.relations import Equal, Precision, Relation
-from ..core.sets import Box, FiniteSet, IndexSet
+from ..core.sets import Box, FiniteSet, IndexSet, UnionSet
 from ..core.stochastic import StochasticDynamics
 from ..core.systems import _SignatureMixin, with_output
+from ..core.zonotope import Zonotope
 from .target_point_abstraction import SharedRowTransitions, target_point_abstraction
 
 __all__ = [
@@ -85,33 +88,47 @@ def _numbers_set(n: int) -> FiniteSet:
 
 
 def _equal_sets(a, b) -> bool:
-    """True only when the sets are known to be equal."""
+    """True only when the sets are known to be equal: the same object, or the same data for the
+    kinds of sets whose plain form holds everything that decides membership."""
     if a is b:
         return True
-    if isinstance(a, ProductSet) and isinstance(b, ProductSet):
-        return len(a.factors) == len(b.factors) and all(map(_equal_sets, a.factors, b.factors))
-    try:
-        return type(a) is type(b) and bool(a.to_dict() == b.to_dict())
-    except (AttributeError, ValueError):  # a set, or a part of one, without a plain-data form
+    if type(a) is not type(b):
         return False
+    if isinstance(a, (ProductSet, UnionSet)):
+        a, b = (s.factors if isinstance(s, ProductSet) else s.members for s in (a, b))
+        return len(a) == len(b) and all(map(_equal_sets, a, b))
+    if type(a) in (Box, FiniteSet, Polytope, Zonotope, ConstrainedZonotope):
+        return bool(a.to_dict() == b.to_dict())
+    return False
+
+
+def _boxes_inside(S, lo, hi) -> np.ndarray:
+    """Per box: True only when ``S`` is known to hold it. As :func:`ddma.core.box_tests`, also for
+    products."""
+    if isinstance(S, ProductSet) and S.flat:
+        if S.dim != lo.shape[1]:
+            raise ValueError("the set has another dimension")
+        parts = zip(S.factors, S.slices)
+        return np.all([_boxes_inside(f, lo[:, at], hi[:, at]) for f, at in parts], axis=0)
+    if isinstance(S, UnionSet):
+        return np.any([_boxes_inside(m, lo, hi) for m in S.members], axis=0)
+    return box_tests(S, lo, hi)[0]
 
 
 def _surely_holds(S, b: int, U) -> bool:
     """True only when the set ``S`` is known to hold :math:`(b, u)` for every :math:`u` in ``U``."""
-    if isinstance(S, ProductSet) and S.flat and len(S.factors) == 2 and S.factors[0].dim == 1:
-        if not S.factors[0].contains([float(b)]):
-            return False
-        S, front = S.factors[1], ()
-        if _equal_sets(S, U):
-            return True
-    else:
-        front = (float(b),)
-    if isinstance(U, FiniteSet):
-        return all(S.contains(np.append(front, u)) for u in U.points)
+    front = np.array([[float(b)]])
     try:
-        box = U.box_hull()
-        return bool(box_tests(S, np.append(front, box.lo), np.append(front, box.hi))[0][0])
-    except (AttributeError, NotImplementedError, TypeError, ValueError):  # no box, no such test
+        if isinstance(S, ProductSet) and len(S.factors) == 2 and _equal_sets(S.factors[1], U):
+            return bool(_boxes_inside(S.factors[0], front, front)[0])
+        if isinstance(U, FiniteSet):
+            lo = hi = U.points
+        else:
+            box = U.box_hull()
+            lo, hi = box.lo[None], box.hi[None]
+        front = np.repeat(front, len(lo), axis=0)
+        return bool(np.all(_boxes_inside(S, np.hstack([front, lo]), np.hstack([front, hi]))))
+    except (AttributeError, NotImplementedError, TypeError, ValueError):  # it cannot be decided
         return False
 
 
@@ -138,9 +155,9 @@ class JumpSystem(_SignatureMixin):
     - ``input_space``: only needed when the modes have different input sets. It must hold
       :math:`(b, u)` for every switching action :math:`b` of a mode and every input :math:`u` of
       that mode, because the abstractions use all of them. This is checked when an abstraction is
-      built, which is refused when it is not known to be true. Known are: the default, a product of
-      the actions and a set equal to that of the mode, and sets for which
-      :func:`ddma.core.box_tests` finds the box around the mode's inputs inside.
+      built, which is refused when it is not known to be true. It is known for the default, and
+      for boxes, finite sets, their products and unions when one member of the union holds the
+      whole box around the mode's inputs (or the point, if they are finitely many).
 
     A state is the vector :math:`(z, x)` and an input the vector :math:`(b, u)`, mode and action
     as numbers. The step uses the dynamics and the noise of the *current* mode; :math:`x^+` and
