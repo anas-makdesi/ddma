@@ -165,8 +165,8 @@ class Pendulum:
 
 class PendulumEverywhere(Pendulum):
     """For training only: 50 steps from any angle and speed. The source trains on the pendulum
-    itself but notes (appendix, "globally-robust RL policy") that starts drawn from all states
-    help when the learned controller goes where the original never does."""
+    itself. It proposes random starts (appendix, "globally-robust RL policy") for training the
+    original controller; ddma uses them here for the runs that the small model learns from."""
 
     time_limit = 50
 
@@ -330,7 +330,7 @@ def trusted_steps(match, runs, confidence=CONFIDENCE, limit=0.5):
 def train(key, replay, seed, folder, steps=1_000_000):
     """Train one map; writes ``folder/KEY-REPLAY-SEED.npz``. ``replay``: ``"paper"``, or with one
     change, ``"uniform"`` (plain memory) or ``"marginal"`` (the entropy that the text of the
-    source describes; its figures fit the entropy of single states)."""
+    source describes; its curves fit the entropy of single states)."""
     Path(folder).mkdir(parents=True, exist_ok=True)
     d = dict(np.load(DATA))
     net = _unpack(d, f"{key}.rl")
@@ -385,8 +385,11 @@ def collect(folder):
     out, files = dict(np.load(DATA)), sorted(Path(folder).glob("*.npz"))
     if not files:
         raise SystemExit(f"no training runs in {folder}")
+    names = [f.stem.rsplit("-", 1)[0] for f in files]
+    if len(set(names)) < len(names):
+        raise SystemExit("keep one seed per system and replay in the folder")
     for f in files:
-        key, replay, seed = f.stem.split("-")
+        key, replay, _ = f.stem.split("-")
         d = np.load(f)
         history = json.loads(str(d["history"]))
         name = key if replay == "paper" else f"{key}-{replay}"

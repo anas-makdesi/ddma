@@ -186,8 +186,8 @@ class TrainingOptions:
     An annealed weight moves as :math:`(1 - \\tau)^{t - t_0}` after the first
     :math:`t_0` = ``start`` steps. ``entropy_of``: ``"marginal"`` rewards that the latent states
     differ between states, as the text of the source says; ``"states"`` rewards that the latent
-    state of a single state is random, which is what its figure of the entropy shows (maximal at
-    the start, near 0 at the end)."""
+    state of a single state is random, which fits an unused figure in its arXiv files and the
+    returns it reports (see the method page)."""
 
     bits: int = 9
     latent_actions: int = 0
@@ -336,7 +336,8 @@ class _Model:
         return (out.reshape(-1, self.A, size) * weights.reshape(-1, self.A, 1)).sum(axis=1)
 
     def terms(self, B: _Batch, noise, t1, t2, s1, s2):
-        """``(distortion, rate)`` of every step, and the entropies of the average encoders.
+        """``(distortion, rate)`` of every step, and the two entropies
+        (states, latent actions).
         Temperatures: ``t1, t2`` of the bits, ``s1, s2`` of the latent actions."""
         n, A, floor = self.opt.bits, self.A, self.opt.min_std
         logit = self.encoder(B.y)
