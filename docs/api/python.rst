@@ -1666,6 +1666,37 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.synthesis.finite_traces.holds_on_word
 .. autofunction:: ddma.synthesis.finite_traces.prefix_probability
 
+Small random models learned from a controller, and checks of their error (wave 8; see
+:doc:`../methods/delgrange2022distillation`):
+
+.. automodule:: ddma.methods.latent_model
+   :no-members:
+.. autoclass:: ddma.methods.latent_model.LatentModel
+   :members:
+.. autofunction:: ddma.methods.latent_model.estimate_transitions
+.. autofunction:: ddma.methods.latent_model.samples_needed
+.. autofunction:: ddma.methods.latent_model.loss_from_draws
+.. autofunction:: ddma.methods.latent_model.loss_from_cycles
+.. autofunction:: ddma.methods.latent_model.reach_gap
+.. autofunction:: ddma.methods.latent_model.return_gap
+.. autofunction:: ddma.methods.latent_model.bisimulation_gap
+.. autofunction:: ddma.methods.latent_model.path_gap
+.. autoclass:: ddma.methods.latent_model.LossBound
+.. autoclass:: ddma.methods.latent_model.GapBound
+   :members: share
+.. autoclass:: ddma.methods.latent_model.AverageGap
+.. automodule:: ddma.methods.latent_training
+   :no-members:
+.. autofunction:: ddma.methods.latent_training.train_latent_model
+.. autoclass:: ddma.methods.latent_training.TrainingOptions
+.. autoclass:: ddma.methods.latent_training.TrainingRecord
+.. autoclass:: ddma.methods.latent_training.LatentController
+   :members: encode, draw, input
+.. autofunction:: ddma.methods.latent_training.run_cycles
+.. autoclass:: ddma.methods.latent_training.Cycles
+   :members: inner
+.. autoclass:: ddma.methods.latent_training.Environment
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
