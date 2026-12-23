@@ -1,12 +1,21 @@
 """Goals without a time limit on finite random models whose inputs are not numbered
 (ddma.core.unlimited_inputs, R-0142)."""
 
+import copy
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
 from test_stochastic_model import N_INPUTS, N_STATES, Sloppy, bounds, random_model
 
-from ddma.core import BestInput, Box, MarkovTransitions, Polytope, StochasticModel
+from ddma.core import (
+    BestInput,
+    Box,
+    IntervalTransitions,
+    MarkovTransitions,
+    Polytope,
+    StochasticModel,
+)
 from ddma.core import unlimited_inputs as module
 from ddma.core.unlimited import lowest_reach
 from ddma.methods import continuous_inputs as ci
@@ -210,6 +219,47 @@ def test_a_gain_as_small_as_rounding_is_not_ignored(p):
     r = Hidden(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
     assert r.limit[0] >= best - 1e-3 * (best - 0.5)
     assert r.upper[0] >= best - 1e-3 * (best - 0.5)
+
+
+class Favourable(Hidden):
+    """Only favourable distributions have the gain, so the search for ``lower`` cannot find it."""
+
+    def __init__(self, p, gain):
+        super().__init__(p, gain)
+        self.high, self.p = self.p, self.p.copy()
+        self.p[0, 2] = [1 - p, p / 2, p / 2]
+
+    def _on_high(self, method, *args, **kwargs):
+        other = copy.copy(self)
+        other.p = self.high
+        return getattr(Hidden, method)(other, *args, **kwargs)
+
+    def highest_mean(self, V, states, near=None, backend="auto"):
+        return self._on_high("highest_mean", V, states)
+
+    def high_input(self, V, states):
+        return self._on_high("high_input", V, states)
+
+    def input_mean(self, V, states, inputs, highest=False, backend="auto"):
+        if highest:
+            return self._on_high("input_mean", V, states, inputs)
+        return super().input_mean(V, states, inputs)
+
+    def numbered(self, states, inputs):
+        lo = np.minimum(self.p, self.high)[states, inputs[:, 0].astype(int)]
+        hi = np.maximum(self.p, self.high)[states, inputs[:, 0].astype(int)]
+        full, count = np.zeros((2, 3, max(np.bincount(states).max(), 1), 3)), np.zeros(3, int)
+        for i, q in enumerate(states):
+            full[:, q, count[q]], count[q] = (lo[i], hi[i]), count[q] + 1
+        return IntervalTransitions.from_dense(*full)
+
+
+@pytest.mark.parametrize("p", [1e-14, 1e-13])
+def test_a_small_gain_of_favourable_distributions_only_is_not_ignored(p):
+    r = Favourable(p, 1.5e-15).reach_avoid_probability(GOAL, None, None)
+    best = 0.5 + 1.5e-15 / p
+    # interval rows leave out the last 2e-15 of probability (R-0095), here a part of the gain
+    assert r.lower[0] <= 0.5 + 1e-9 and r.upper[0] >= (best + 0.5) / 2
 
 
 def test_tidying_keeps_an_input_in_its_set():
