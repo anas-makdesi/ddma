@@ -103,7 +103,7 @@ class ObservationTree:
         """The class of a state with feature values ``phi`` and this observation."""
         k = 0
         for _ in range(self.depth):
-            yes = sum(w * p for w, p in zip(self.weights[k], phi)) + self.offsets[k] >= 0
+            yes = _affine(self.weights[k], self.offsets[k], phi) >= 0
             k = 2 * k + (1 if yes else 2)
         return self.leaves[k - (2**self.depth - 1)]
 
@@ -312,7 +312,7 @@ class LearnedBisimulation:
 
 
 def _affine(weights, offset, phi):
-    return sum((int(w) * p for w, p in zip(weights, phi) if w), 0) + offset
+    return sum((int(w) * p for w, p in zip(weights, phi) if w), 0) + int(offset)
 
 
 def _feature_names(program, features) -> tuple:
