@@ -223,21 +223,26 @@ class _Net:
     W: list
     b: list
     slope: float
+    activation: str = "relu"  # with ``slope``, or "tanh"
 
     @classmethod
-    def draw(cls, sizes, slope, rng):
+    def draw(cls, sizes, slope, rng, activation="relu"):
         W, b = [], []
         for m, k in zip(sizes[:-1], sizes[1:]):
             r = np.sqrt(6.0 / (m + k))  # Glorot, the usual default for dense layers
             W.append(ad.Var(rng.uniform(-r, r, (k, m)).astype(np.float32)))
             b.append(ad.Var(np.zeros(k, np.float32)))
-        return cls(W, b, slope)
+        return cls(W, b, slope, activation)
+
+    def act(self, x):
+        """The activation of the hidden layers."""
+        return ad.tanh(x) if self.activation == "tanh" else ad.leaky_relu(x, self.slope)
 
     def __call__(self, x):
         for k, (W, b) in enumerate(zip(self.W, self.b)):
             x = ad.affine(x, W, b)
             if k < len(self.W) - 1:
-                x = ad.leaky_relu(x, self.slope)
+                x = self.act(x)
         return x
 
     def network(self, shift=0.0, scale=1.0) -> NeuralNetwork:
@@ -246,26 +251,28 @@ class _Net:
         b = [v.value.astype(float) for v in self.b]
         W[0] = W[0] / scale
         b[0] = b[0] - W[0] @ np.broadcast_to(shift, W[0].shape[1])
-        return NeuralNetwork(W, b, slope=self.slope)
+        return NeuralNetwork(W, b, slope=self.slope, activation=self.activation)
 
 
 class _Adam:
     """Adam (`kingma2015adam`, Alg. 1), in place."""
 
-    def __init__(self, params, rate):
+    def __init__(self, params, rate, beta1=0.9, beta2=0.999):
         self.params, self.rate, self.t = params, rate, 0
+        self.beta1, self.beta2 = beta1, beta2
         self.m = [np.zeros_like(p.value) for p in params]
         self.v = [np.zeros_like(p.value) for p in params]
 
     def step(self):
         self.t += 1
-        rate = self.rate * np.sqrt(1 - 0.999**self.t) / (1 - 0.9**self.t)
+        b1, b2 = self.beta1, self.beta2
+        rate = self.rate * np.sqrt(1 - b2**self.t) / (1 - b1**self.t)
         for p, m, v in zip(self.params, self.m, self.v):
             g = np.asarray(p.grad, m.dtype)
-            m *= 0.9
-            v *= 0.999
-            m += 0.1 * g
-            v += 0.001 * (g * g)
+            m *= b1
+            v *= b2
+            m += (1 - b1) * g
+            v += (1 - b2) * (g * g)
             p.value -= float(rate) * m / (np.sqrt(v) + 1e-8)
 
 

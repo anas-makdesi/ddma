@@ -2,7 +2,8 @@
 
 A :class:`Var` holds an array and knows how to pass a gradient back to what it was computed from;
 :func:`backward` walks the graph from a scalar. Only the operations that
-:mod:`ddma.methods.latent_training` needs exist. Shapes broadcast as in NumPy.
+:mod:`ddma.methods.latent_training` and :mod:`ddma.methods.latent_transport` need exist. Shapes
+broadcast as in NumPy.
 """
 
 from __future__ import annotations
@@ -99,10 +100,30 @@ def affine(x, W: Var, b: Var) -> Var:
     )
 
 
+def matmul(x: Var, W: Var) -> Var:
+    """``x W`` for rows ``x``."""
+    X, M = x.value, W.value
+    return Var(X @ M, ((x, lambda g: g @ M.T), (W, lambda g: X.T @ g)))
+
+
 def leaky_relu(x: Var, slope: float) -> Var:
     """``max(x, slope x)``."""
     d = np.where(x.value > 0, 1.0, slope).astype(x.value.dtype)
     return Var(x.value * d, ((x, lambda g: g * d),))
+
+
+def tanh(x: Var) -> Var:
+    """``tanh(x)``."""
+    y = np.tanh(x.value)
+    return Var(y, ((x, lambda g: g * (1 - y * y)),))
+
+
+def norm(x: Var) -> Var:
+    """Euclidean length of every row; its gradient at 0 is taken as 0."""
+    v = x.value
+    y = np.sqrt((v * v).sum(axis=1))
+    unit = v / np.maximum(y, 1e-12)[:, None].astype(v.dtype)
+    return Var(y, ((x, lambda g: g[:, None] * unit),))
 
 
 def sigmoid(x: Var) -> Var:

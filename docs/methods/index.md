@@ -55,6 +55,7 @@ abate2024bisimulation
 yang2024transition
 adams2022formal
 delgrange2022distillation
+delgrange2023wasserstein
 reed2025verification
 haesaert2017verification
 julius2009approximations
