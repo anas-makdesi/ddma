@@ -130,7 +130,7 @@ def _vertices(A):
         V = A.vertices()
         if not len(V):
             raise ValueError("the input set is empty")
-        rank = np.linalg.matrix_rank(V - V[0], tol=1e-9 * max(np.ptp(V, axis=0).max(), 1e-300))
+        rank = np.linalg.matrix_rank(V - V[0], tol=1e-10 * max(np.ptp(V, axis=0).max(), 1e-300))
         rows = 0 if A.H_eq is None or not len(A.H_eq) else np.linalg.matrix_rank(A.H_eq)
         if rank < A.dim - rows:
             # vertices closer than the tolerance of Polytope are merged, which would lose inputs
@@ -486,18 +486,20 @@ def _favourable(model, A: _Inputs, q: int, W, start, tol: float, rounds: int = 5
         raise ValueError("convex_concave bounds need a polytope as input set")
     points = A.corners - A.center  # planes and points relative to the centre of the set
     top, a, offsets, planes = 1.0, start, [], []
-    for _ in range(rounds):
+
+    def add(a):
+        nonlocal top
         ok, slope, value = _planes(A, *h(a))
-        if not ok.any() and not planes:  # a vertex with infinite slopes: start in the middle
-            a = A.center
-            ok, slope, value = _planes(A, *h(a))
-        if not ok.any():
+        if ok.any():
+            offsets.append((value + slope @ (A.center - a))[ok])
+            planes.append(slope[ok])
+            top = min(top, float((offsets[-1] + A.rise(planes[-1], A.center)).min()))
+
+    add(A.center)  # at the edge of the set slopes may be infinite or nearly so
+    for _ in range(rounds):
+        add(a)
+        if not planes:
             break
-        offsets.append((value + slope @ (A.center - a))[ok])
-        planes.append(slope[ok])
-        top = min(
-            top, float((offsets[-1] + A.rise(planes[-1], A.center)).min())
-        )  # each plane alone
         c, D = np.concatenate(offsets), np.concatenate(planes)
         # largest t with t <= c + D a, for a = a mixture of the vertices (weights mu)
         k = len(points)

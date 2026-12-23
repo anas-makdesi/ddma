@@ -565,6 +565,8 @@ def test_a_polytope_too_small_for_its_coordinates_is_refused():
         ci.QuadraticBounds(small, (np.zeros((2, 2)), c1), (np.ones((2, 2)), 0 * c1))
     flat = Polytope.from_vertices([[0, 0, 1], [1, 1, 1]])  # flat on purpose
     assert len(ci._Inputs(flat).vertices) == 2
+    long = Polytope.from_vertices([[0, 0], [1e6, 0], [1e6, 5e-4], [0, 5e-4]])
+    assert len(ci._Inputs(long).vertices) == 4
 
 
 def test_infinite_gradients_do_not_spoil_the_bounds():
@@ -586,3 +588,17 @@ def test_infinite_gradients_do_not_spoil_the_bounds():
     assert r.lower == pytest.approx([0.5, 1.5]) and r.limit == pytest.approx([0.5, 1.5], abs=1e-6)
     r = ci.expected_reward(model(Box([0, 0], [0, 0])), [0, 1], 1, discount=0)
     assert r.limit.tolist() == [0, 1]
+    # vertices with a rounding error have huge slopes instead of infinite ones
+    simplex = Polytope(-np.eye(2), [0, 0], [[1, 1]], [1])
+    up = Own(
+        simplex, lambda a: [0, 0, 0],
+        lambda a: [0.5 * np.sqrt(abs(a[0])) + 0.1, 0.3 * np.sqrt(abs(a[1])) + 0.1, 1],
+        lambda a: np.zeros((3, 2)),
+        lambda a: [
+            [0.25 / np.sqrt(a[0]) if a[0] > 0 else inf, 0],
+            [0, 0.15 / np.sqrt(a[1]) if a[1] > 0 else inf], [0, 0],
+        ],
+        "convex_concave",
+    )  # fmt: skip
+    r = ci.expected_reward(up, [1, 1, 0], 1)
+    assert r.upper[2] == pytest.approx(0.2 + np.sqrt(0.34), abs=1e-5)
