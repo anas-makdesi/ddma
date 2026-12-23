@@ -89,6 +89,8 @@ CHECKS = {
     "qest2023_rickard": (["reproductions/qest2023_rickard.py"], "full"),
     "qest2023_rickard_quick": (["reproductions/qest2023_rickard.py", "--quick"], "quick"),
     "qest2023_rickard_sizes": (["reproductions/qest2023_rickard.py", "--sizes"], "full"),
+    "tac2021_laurenti": (["reproductions/tac2021_laurenti.py"], "quick"),
+    "tac2021_laurenti_table": (["reproductions/tac2021_laurenti.py", "--table"], "full"),
     "lcss2024_coppola": (["reproductions/lcss2024_coppola.py"], "quick"),
     "jair2023_badings_sizes": (["reproductions/jair2023_badings.py", "--sizes"], "full"),
     "aaai2023_badings": (["reproductions/aaai2023_badings.py"], "quick"),
