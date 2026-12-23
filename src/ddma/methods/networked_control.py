@@ -679,9 +679,10 @@ def simulate_network(
 
     ``plant_step(x, u) -> x_next``. A reach-avoid run ends at the target. ``pick``: ``"first"``
     or ``"random"`` among the allowed inputs. Returns a dict: ``x`` (T+1, n), ``u`` (T, m) the
-    applied inputs, ``ages`` (T,) the age of the newest state packet at the controller (-1: none yet),
-    ``reached`` (the instant the target was reached, or None), ``modes``. ``RuntimeError`` when the controller has no
-    input (a broken assumption), ``ValueError`` when the goal is not guaranteed from ``x0``."""
+    applied inputs, ``ages`` (T,) the age of the newest state packet at the controller (-1: none
+    yet), ``reached`` (the instant the target was reached, or None), ``modes``. ``RuntimeError``
+    when the controller has no input (a broken assumption), ``ValueError`` when the goal is not
+    guaranteed from ``x0``."""
     if pick not in ("first", "random"):
         raise ValueError("pick must be 'first' or 'random'")
     rng = np.random.default_rng() if rng is None else rng
