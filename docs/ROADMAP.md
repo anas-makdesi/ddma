@@ -43,7 +43,7 @@ from #40 on with its item.
 | M2 External methods, deterministic | 33 of 34 items done (M2.1, M2.3 to M2.31, M2.33 to M2.35); open: sampling interface in the core (M2.2) | waves 1 to 4, 7 to 9 |
 | MS Specifications and synthesis | MS.1 done; games for any automaton acceptance in Python ([#109](https://github.com/anas-makdesi/ddma/pull/109)); next: the patrol problem of Reissig et al. (MS.6) | — |
 | M3 Sets beyond boxes | in progress: zonotopes ([#88](https://github.com/anas-makdesi/ddma/pull/88)) the partition core ([#97](https://github.com/anas-makdesi/ddma/pull/97)) and polytopes ([#120](https://github.com/anas-makdesi/ddma/pull/120)); next: wave 5 | wave 4 (partition core), wave 5 |
-| M4 Stochastic systems | in progress: M4.2, M4.5 to M4.11 and M4.13 to M4.15 done | waves 6 and 9 |
+| M4 Stochastic systems | in progress: M4.2, M4.5 to M4.11 and M4.13 to M4.16 done | waves 6 and 9 |
 | M5 Relations without a partition | 5 of 11 items done (M5.1, M5.6 to M5.9) | waves 2, 3, 5 |
 | M6 Breadth | switched systems ([#94](https://github.com/anas-makdesi/ddma/pull/94)) and compositional networks ([#98](https://github.com/anas-makdesi/ddma/pull/98)) arrived through wave 3 | — |
 | Long-term targets | not started; kept open by every design choice | — |
@@ -127,7 +127,6 @@ join the wave whose machinery they need.
 | 6 Stochastic | 8 | Julius, Pappas 2009 | M4.10 | done [#237](https://github.com/anas-makdesi/ddma/pull/237) (without inputs) |
 | 6 Stochastic | 9 | Haesaert, Soudjani, Abate 2017 | M4.5 | done [#219](https://github.com/anas-makdesi/ddma/pull/219) (core part), [#224](https://github.com/anas-makdesi/ddma/pull/224) |
 | 6 Stochastic | 32 | Zamani et al. 2014 | M4.11 | done [#239](https://github.com/anas-makdesi/ddma/pull/239) |
-| M4.16 | **Gracia et al. (2023, 2025)**: noise laws within a Wasserstein distance of a nominal one. Wave 9, #84. | Paper results reproduced. | Python done (`ddma.methods.wasserstein_abstraction`, R-0128), no core change: maps of Experiments 1 to 6 and 11 to 13 agree with the figures, 9 and 10 not (reason unknown); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB later |
 | 7 Data-driven | 39 | Devonport, Saoud, Arcak 2021 | M2.18 | done [#215](https://github.com/anas-makdesi/ddma/pull/215), [#221](https://github.com/anas-makdesi/ddma/pull/221) |
 | 7 Data-driven | 40 | Lavaei, Frazzoli 2023 | M2.19 | done [#220](https://github.com/anas-makdesi/ddma/pull/220) |
 | 7 Data-driven | 41 | Coppola, Peruffo, Mazo 2026 | M2.20 | done [#233](https://github.com/anas-makdesi/ddma/pull/233) |
@@ -151,6 +150,7 @@ join the wave whose machinery they need.
 | 9 Models learned from noisy data | 109 (methods catalogue) | Badings, Romao, Abate, Jansen 2023 (uncertain matrices) | M4.14 | done [#258](https://github.com/anas-makdesi/ddma/pull/258) |
 | 9 Models learned from noisy data | 103 (methods catalogue) | van Huijgevoort, Haesaert 2022 | M4.15 | done [#259](https://github.com/anas-makdesi/ddma/pull/259) |
 | 9 Models learned from noisy data | 168 (methods catalogue) | Skovbekk, Laurenti, Frew, Lahijanian 2023 (known model, general noise) | M4.13 | done [#261](https://github.com/anas-makdesi/ddma/pull/261) |
+| 9 Models learned from noisy data | 84 (methods catalogue) | Gracia, Boskos, Laurenti, Mazo 2023 (extended with Lahijanian 2025) | M4.16 | done [#263](https://github.com/anas-makdesi/ddma/pull/263) |
 | not yet placed | 28 | Saoud et al. 2026, complete abstractions | M5.3 | planned |
 
 ## M0: Foundations
@@ -399,6 +399,7 @@ time, when a reproduction needs them.
 | M4.13 | **Skovbekk, Laurenti, Frew, Lahijanian (L-CSS 2023)**: interval Markov chains by cutting the noise into pieces. Wave 9, methods catalogue #168. | Interval models for noise that multiplies the state or has several peaks, and better bounds without a finer grid. | done: Python [#261](https://github.com/anas-makdesi/ddma/pull/261) (`ddma.methods.noise_partitioning`, R-0125): the pictures of Figs. 2(a), 3, 4(d) and 5 reproduced (89 to 99.5 % of the points equal); the learned example (Figs. 4(a) to 4(c)), Fig. 6 and the printed accuracy of Fig. 2 not; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.14 | **Badings, Romao, Abate, Jansen (AAAI 2023)**: linear systems with uncertain matrices and noise known from samples. Wave 9. | Guarantees that hold for every matrix in a set, on top of the noise from samples of M4.9; its counting of boxes can be reused by methods for nonlinear systems. | done: Python [#258](https://github.com/anas-makdesi/ddma/pull/258) (`ddma.methods.target_set_abstraction`, R-0126): Figs. 5 and 10 and the sizes of Table 1 reproduced, Figs. 7 and 11 not; cells without samples keep an upper bound, which the authors' code leaves out; not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 | M4.15 | **van Huijgevoort, Haesaert (Automatica 2022)**: coupling compensator for $(\varepsilon, \delta)$ simulation relations. Wave 9, methods catalogue #103. | Paper results reproduced on M4.5. | done: Python [#259](https://github.com/anas-makdesi/ddma/pull/259) (`ddma.methods.coupling_compensator`, R-0127); Fig. 1 and all $(\varepsilon, \delta)$ reproduced, Fig. 2 within 0.05. Open: MATLAB; the harness (no measure for probabilities yet) |
+| M4.16 | **Gracia et al. (HSCC 2023, NAHS 2025)**: noise laws within a Wasserstein distance of a nominal one. Wave 9, methods catalogue #84. | Paper results reproduced. | done: Python [#263](https://github.com/anas-makdesi/ddma/pull/263) (`ddma.methods.wasserstein_abstraction`, R-0128), no core change: maps of Experiments 1 to 6 and 11 to 13 agree with the figures, 7 and 8 roughly, 9 and 10 not (reason unknown); not in the comparison harness yet (needs a task whose answer is a probability); MATLAB planned |
 
 ## M5: Relations without a partition, and ddma's own unpackaged results
 
@@ -543,3 +544,4 @@ linked in the M0 and M1 tables.
 | [#258](https://github.com/anas-makdesi/ddma/pull/258) | M4.14 |
 | [#259](https://github.com/anas-makdesi/ddma/pull/259) | M4.15 |
 | [#261](https://github.com/anas-makdesi/ddma/pull/261) | M4.13 |
+| [#263](https://github.com/anas-makdesi/ddma/pull/263) | M4.16 |
