@@ -71,6 +71,7 @@ delgrange2023wasserstein
 reed2025verification
 reed2023promises
 skovbekk2023formal
+riccardi2026temporal
 haesaert2017verification
 vanhuijgevoort2020similarity
 julius2009approximations
@@ -84,5 +85,6 @@ soudjani2013adaptive
 dutreix2021specification
 majumdar2024symbolic
 zamani2014symbolic
+jafarpour2025probabilistic
 bound-estimators
 ```

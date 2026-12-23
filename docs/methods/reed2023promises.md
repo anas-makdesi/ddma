@@ -95,10 +95,10 @@ The networks and data are our own (sizes of Table I), and the dynamics and the s
 | deep kernel, all features | 0.258 / 0.182 | 0.46 / 0.27 | 0.051 / 0.008 | 0.214 / 0.164 | 0.64 / 0.16 | 0.072 / 0.005 | 0.191 / 0.263 | 0.29 / 0.28 | 0.105 / 0.026 |
 | deep kernel, own feature | 0.172 / 0.128 | 0.21 / 0.10 | 0.052 / 0.007 | 0.086 / 0.154 | 0.11 / 0.05 | 0.072 / 0.004 | 0.129 / 0.178 | 0.11 / 0.05 | 0.108 / 0.016 |
 
-- With short training the order of the source comes out: the plain process is worst in every dimension, and the deep kernel on its own feature is the better of the two deep kernels.
+- With short training the main points of the source come out: the plain process is worst in every dimension, and the deep kernel on its own feature is the better of the two deep kernels. The network with a process on its error changes places with one of them in 3 and in 5 states.
 - **The advantage over the plain process disappears when the likelihood is maximised.** After the short training the length scale and the noise level are still near their starting values (noise
   about 0.1 instead of 0.01). Trained to the end, on the same 100 to 400 transitions, the plain process beats or matches every model of the source's table, without a network and
-  without the 900 to 49,600 transitions that train one.
+  without the 900 to 49,750 transitions that train one.
 - Trained to the end, the deep kernels are overconfident: 43 to 85 % of the values lie within two standard deviations, where 95 % are expected. The source reports this effect for one of its models (21 %).
 
 **The planar example** (goal $\varphi_2$: avoid $b$, visit $a$ and $c$). Percent of the volume where the goal is met with probability at least 0.95 (yes), or less than 0.95 (no):
@@ -134,9 +134,9 @@ before refinement.
 | **five states, plain process, maximised, corrected, confidence 0.99** | 21,171 | 16.8 | 14.1 | 69.1 | 41,171 | 16.8 | 14.1 | 69.1 |
 
 - The first abstractions of the car agree with the printed ones: 18 to 24 % yes for the deep kernels, against 19 to 20 %, and 13 % against 18 % for the plain process with short training. Its refinement needs more than 15 GB of memory and was not run. For the five states ddma guarantees 11.3 % where the source has 17.1 %.
-- The order of refinement matters when more than 10,000 cells are open. With the order in the text of the source (highest score first) the car with all features and the five states gain nothing. With that of the authors' program (lowest first) the car with the own feature
+- The order of refinement matters when more than 10,000 cells are open. With the order in the text of the source (highest score first) the car with all features and the five states gain almost nothing. With that of the authors' program (lowest first) the car with the own feature
   reaches 41.9 % yes, close to the printed 42.7 %. The gains of the car with all features (38.1 %) and of the five states (44.4 %) were not reached. The networks of the source are not published, so the reason could not be traced. In the planar example the order
-  makes no difference, and the false upper bound of Theorem 1 does not either (tested, same percentages).
+  makes no difference, because every open cell is refined.
 - The corrected rule guarantees 24 % of the volume for the car before and 30 % after refinement, where the false rule says 31 % and 42 % for the same model.
 - For the five states the source shows no plain process, since it "cannot scale". Trained to the end it runs here (75 min for three rounds), and with the corrected rule it guarantees as much before refinement as the source reports for a deep kernel (16.8 % against 17.1 %).
 

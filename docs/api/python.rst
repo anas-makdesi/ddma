@@ -1901,6 +1901,24 @@ Random differential equations as grids without noise (wave 6; see
 .. autoclass:: ddma.methods.moment_symbolic.MomentPlan
    :members: signal, average_gap, flow_gap, probability_at, probability_all, average_guarantee, run_guarantee
 
+Gap between a random system and its noise-free copy, with high probability (wave 9; see
+:doc:`../methods/jafarpour2025probabilistic`):
+
+.. automodule:: ddma.methods.stochastic_deviation
+   :no-members:
+.. autofunction:: ddma.methods.stochastic_deviation.contraction_bound
+.. autoclass:: ddma.methods.stochastic_deviation.DeviationBound
+   :members: n, half_widths, norm, log_growth, spread, flow_gap, radius, moment_radius, probability_at, tube, run_probability, room, at_time, whole_run, to_dict
+.. autoclass:: ddma.methods.stochastic_deviation.DeviationTube
+   :members: radius
+.. autoclass:: ddma.methods.stochastic_deviation.EnlargedBox
+   :members: distance, contains, box_hull
+.. autoclass:: ddma.methods.stochastic_deviation.OutputAtTime
+.. autofunction:: ddma.methods.stochastic_deviation.deviation_factor
+.. autofunction:: ddma.methods.stochastic_deviation.deviation_tail
+.. autofunction:: ddma.methods.stochastic_deviation.bound_along
+.. autofunction:: ddma.methods.stochastic_deviation.plan_probability
+
 Formulas of computation tree logic (CTL) on graphs and on abstractions (wave 8; see
 :doc:`../methods/yang2024transition`):
 
@@ -2066,6 +2084,21 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autofunction:: ddma.methods.noise_partitioning.cluster_bounds
 .. autoclass:: ddma.methods.noise_partitioning.ClusterBounds
    :members: improved
+
+.. automodule:: ddma.methods.verified_input_sets
+   :no-members:
+.. autoclass:: ddma.methods.verified_input_sets.InputBoxes
+   :members:
+.. autofunction:: ddma.methods.verified_input_sets.reach_avoid_sets
+.. autoclass:: ddma.methods.verified_input_sets.VerifiedInputSets
+   :members: wrap, cell_of, at, input_set
+.. autofunction:: ddma.methods.verified_input_sets.largest_radius
+.. autoclass:: ddma.methods.verified_input_sets.PredictiveSelector
+   :members: predict, choose, run
+.. autoclass:: ddma.methods.verified_input_sets.Run
+   :members: cost
+.. autofunction:: ddma.methods.verified_input_sets.quadratic_cost
+.. autofunction:: ddma.methods.verified_input_sets.nearest_target_center
 
 Progress facts (core change CR-2):
 
