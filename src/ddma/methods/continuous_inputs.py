@@ -88,6 +88,9 @@ __all__ = [
 SHAPES = ("linear", "concave_convex", "convex_concave")
 #: how far bounds may miss an inequality and still count as rounding
 _ROUNDING = 1e-9
+#: about how many numbers one bound of a finite model holds when many means are asked at once
+#: (at least |Q|^2)
+_MODEL_ENTRIES = 1_000_000
 
 
 # ------------------------------------------------------------------ the input set
@@ -343,6 +346,8 @@ def _shifted(c, by: float) -> list:
 def _checked(model, q, a):
     """``model.bounds(q, a)``, refused where they are no bounds on a distribution."""
     lo, hi = model.bounds(q, a)
+    if not np.shape(lo) == np.shape(hi) == (len(q), model.n_states):
+        raise ValueError("bounds must return two arrays with one row per state asked")
     if type(model) is QuadraticBounds:
         return lo, hi  # checked by the constructor for every input, up to rounding
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi))):
@@ -669,7 +674,7 @@ class ContinuousInputTransitions(StochasticModel):
         `delimpaltadakis2023interval`), else the best point found by one maximisation per next
         state that can matter. ``mean`` is computed again on an ordinary interval model, and
         ``limit`` comes from tangent planes (R-0136, item 2), not from the optimiser."""
-        V, states, A = self._values(V), np.asarray(states, np.int64), self._A
+        V, states, A = self._values(V), self._asked(states), self._A
         self._look(states)
         if not states.size:
             return BestInput(np.zeros((0, A.dim)), np.zeros(0), np.zeros(0))
@@ -679,22 +684,22 @@ class ContinuousInputTransitions(StochasticModel):
             table = self._finite.mean(V, pairs=pairs, backend=backend).reshape(-1, k)
             best = table.max(axis=1)
             return BestInput(A.vertices[table.argmax(axis=1)], best, best)
-        near = np.tile(A.center, (states.size, 1)) if near is None else np.asarray(near, float)
+        near = self._start(near, states.size)
         inputs, limit = np.zeros((states.size, A.dim)), np.zeros(states.size)
         for i, q in enumerate(states):
             inputs[i], _, limit[i], solved = _best_concave(
                 self.model, A, int(q), V, near[i], self.tol
             )
             self.solved += solved
-        mean = self.input_mean(V, states, inputs, backend=backend)
+        mean = self._means(V, states, inputs, False, backend)
         return BestInput(inputs, mean, np.maximum(limit, mean))
 
     def highest_mean(self, V, states, near=None, backend: str = "auto") -> np.ndarray:
         """Bounds from linear programs over tangent planes, or from the vertices (R-0136,
         item 4)."""
-        V, states = self._values(V), np.asarray(states, np.int64)
+        V, states = self._values(V), self._asked(states)
         self._look(states)
-        near = np.tile(self._A.center, (states.size, 1)) if near is None else np.asarray(near)
+        near = self._start(near, states.size)
         return np.array(
             [
                 _favourable(self.model, self._A, int(q), V, a, self.tol)
@@ -705,21 +710,65 @@ class ContinuousInputTransitions(StochasticModel):
     def input_mean(
         self, V, states, inputs, highest: bool = False, backend: str = "auto"
     ) -> np.ndarray:
-        """The mean on the ordinary interval model that has the given inputs only."""
-        V, states = self._values(V), np.asarray(states, np.int64)
+        """The mean on the ordinary interval model that has the given inputs only. ``inputs``: one
+        input vector of the input set per entry of ``states``, shape (len(states), m)."""
+        V, states, inputs = self._values(V), self._asked(states), np.asarray(inputs, float)
+        if not states.size and not inputs.size:
+            return np.zeros(0)
+        if inputs.shape != (states.size, self._A.dim):
+            raise ValueError(
+                f"inputs must have the shape {(states.size, self._A.dim)}, one input vector per "
+                "state asked"
+            )
+        if states.size and not (
+            np.all(np.isfinite(inputs)) and np.all(self.input_set.contains(inputs))
+        ):
+            raise ValueError("an input is not in the input set")
+        return self._means(V, states, inputs, highest, backend)
+
+    def _asked(self, states) -> np.ndarray:
+        """The numbers of the states asked for, checked."""
+        out = np.asarray(states)
+        if out.size == 0:
+            return np.zeros(0, np.int64)
+        if out.ndim != 1 or not np.issubdtype(out.dtype, np.integer):
+            raise ValueError("states must be a list of state numbers")
+        if out.min() < 0 or out.max() >= self.n_states:
+            raise ValueError(f"a state number is not between 0 and {self.n_states - 1}")
+        return out.astype(np.int64)
+
+    def _means(self, V, states, inputs, highest: bool, backend: str) -> np.ndarray:
+        """:meth:`input_mean` without the checks of its arguments."""
         _refuse_missing(self.model, states)
         if not states.size:
             return np.zeros(0)
-        out, left, n = np.empty(states.size), np.arange(states.size), self.n_states
         lo, hi = _checked(self.model, states, inputs)
-        while left.size:  # one model holds one input per state
-            _, first = np.unique(states[left], return_index=True)
-            at = left[first]
-            lower, upper = np.zeros((2, n, 1, n))
-            lower[states[at], 0], upper[states[at], 0] = lo[at], hi[at]
-            out[at] = _rows(lower, upper).mean(V, highest, states[at], backend)
-            left = np.delete(left, first)
+        # the mean of a row does not depend on its state, so question i takes row i of a finite
+        # model; many questions are split over several models of limited size
+        n, out = self.n_states, np.empty(states.size)
+        size = n * max(1, _MODEL_ENTRIES // n**2)
+        for start in range(0, states.size, size):
+            part = slice(start, start + size)
+            m = states[part].size
+            k = -(-m // n)
+            lower, upper = np.zeros((2, n * k, n))
+            lower[:m], upper[:m] = lo[part], hi[part]
+            finite = _rows(lower.reshape(n, k, n), upper.reshape(n, k, n))
+            out[part] = finite.mean(V, highest, np.arange(m), backend)
         return out
+
+    def _start(self, near, size: int) -> np.ndarray:
+        """Where the searches start: ``near``, or the centre of the input set in place of a point
+        that is not in it."""
+        center = np.tile(self._A.center, (size, 1))
+        if near is None or not size:
+            return center
+        near = np.asarray(near, float)
+        if near.shape != center.shape:
+            raise ValueError(f"near must have the shape {center.shape}, one input vector per state")
+        near = np.where(np.isfinite(near).all(axis=1, keepdims=True), near, center)
+        inside = np.reshape(self.input_set.contains(near), (size, 1))
+        return np.where(inside, near, center)
 
 
 def expected_reward(

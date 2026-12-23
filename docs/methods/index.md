@@ -50,6 +50,7 @@ nazeri2025formal
 gracia2025efficient
 rickard2023formal
 delimpaltadakis2023interval
+gracia2025temporal
 lahijanian2015formal
 lavaei2023datadriven
 lavaei2023constructing
