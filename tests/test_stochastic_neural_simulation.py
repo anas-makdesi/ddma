@@ -3,8 +3,14 @@
 import numpy as np
 import pytest
 
+from ddma.methods.neural_network import NeuralNetwork
+from ddma.methods.neural_simulation import InterfaceNetwork
 from ddma.methods.stochastic_neural_simulation import (
+    ExponentialSum,
+    GapModel,
     PrintedConditions,
+    certify_transfer,
+    fit_transfer,
     grid_slack,
     run_bound,
     samples_needed,
@@ -132,3 +138,84 @@ def test_samples_needed():
     assert 1000 * np.exp(-2 * n * 0.1**2) <= 0.01 < 1000 * np.exp(-2 * (n - 1) * 0.1**2)
     with pytest.raises(ValueError):
         samples_needed(1.0, 0.0, 0.01, 10)
+
+
+def vehicle(size=0.01, R=None):
+    """1D-2D in (gap, target speed); the size of the noise is ddma's choice."""
+    S = np.diag([2 * size**2, size**2])
+    G = [[0.005], [0.1]]
+    return GapModel([[1, 0.1], [0, 1]], G, [[-0.1], [0]], S, [0.5], [0.2], [0.3], R=R)
+
+
+def test_gap_model_follows_both_systems():
+    rng = np.random.default_rng(3)
+    x, xh = rng.uniform(-1, 1, (5, 2)), rng.uniform(-1, 1, (5, 1))
+    u, uh = rng.uniform(-0.5, 0.5, (5, 1)), rng.uniform(-0.2, 0.2, (5, 1))
+    nxt = x @ np.array([[1, 0.1], [0, 1]]).T + u @ np.array([[0.005, 0.1]])
+    q = np.c_[x[:, :1] - xh, x[:, 1:]]
+    want = np.c_[nxt[:, :1] - (xh + 0.1 * uh), nxt[:, 1:]]
+    np.testing.assert_allclose(vehicle().mean(q, u, uh), want)
+
+
+def test_average_over_the_noise_is_the_formula():
+    model = vehicle(0.05)
+    V = ExponentialSum(np.array([[3.0, 1.0], [-2.0, 4.0]]), np.array([-1.0, 0.5]))
+    m = np.array([[0.1, -0.2]])
+    noise = np.random.default_rng(4).normal(size=(400000, 2)) * np.sqrt(np.diag(model.S))
+    assert V.after(model)(m)[0] == pytest.approx(V(m + noise).mean(), rel=5e-3)
+    worst = V.after(vehicle(0.05, R=[0.02, 0.01]))(m)[0]
+    r = np.random.default_rng(5).uniform(-1, 1, (200, 2)) * [0.02, 0.01]
+    assert np.all(V.after(model)(m + r) <= worst)
+
+
+@pytest.fixture(scope="module")
+def trained():
+    rng = np.random.default_rng(1)
+    V, K = fit_transfer(vehicle(), 0.4, rng=rng, rounds=5000, batch=512, hidden=(16, 16))
+    return V, K, certify_transfer(V, K, vehicle(), 0.4, tolerance=1e-3)
+
+
+def test_proved_numbers_cover_sampled_states(trained):
+    V, K, cert = trained
+    model, rng, n = vehicle(), np.random.default_rng(6), 40000
+    q = np.clip(rng.uniform(-1.1, 1.1, (n, 2)), -1, 1) * [0.4, 0.3]
+    uh = np.clip(rng.uniform(-1.5, 1.5, (n, 1)), -1, 1) * 0.2
+    change = V.after(model)(model.mean(q, K(np.c_[q, uh]), uh))
+    low = V(q) < cert.level
+    for kappa, c in cert.rates:
+        seen = (change - kappa * V(q))[low].max()
+        assert seen <= c + 1e-12
+        assert c <= max(seen, 0) + 0.02
+    face = np.c_[np.full(2000, 0.4), rng.uniform(-0.3, 0.3, 2000)]
+    assert cert.level <= V(face).min() and cert.level <= V(-face).min()
+
+
+def test_failure_bound_covers_simulated_runs(trained):
+    V, K, cert = trained
+    model, rng, n, T = vehicle(), np.random.default_rng(7), 4000, 20
+    q, hit, live = np.zeros((n, 2)), np.zeros(n, bool), np.ones(n, bool)
+    for t in range(T):
+        uh = np.full((n, 1), 0.2 if t % 10 < 5 else -0.2)
+        q = model.mean(q, K(np.c_[q, uh]), uh) + rng.normal(size=(n, 2)) * np.sqrt(np.diag(model.S))
+        hit |= live & (np.abs(q[:, 0]) >= 0.4)
+        live &= ~hit & (np.abs(q[:, 1]) <= 0.3)
+    assert hit.mean() <= cert.failure([[0, 0]], T)[0]
+    assert cert.failure([[0, 0]], T)[0] < 1
+
+
+def test_a_small_cell_budget_stays_valid(trained):
+    V, K, cert = trained
+    rough = certify_transfer(V, K, vehicle(), 0.4, tolerance=1e-3, max_cells=3000)
+    assert rough.rates[0][1] >= cert.rates[0][1] - 1e-3
+
+
+def test_certify_refuses_what_it_cannot_prove(trained):
+    V, K, _ = trained
+    flat = ExponentialSum(np.zeros((1, 2)), np.zeros(1))
+    with pytest.raises(ValueError, match="nothing to prove"):
+        certify_transfer(flat, K, vehicle(), 0.4)
+    net = NeuralNetwork([np.zeros((1, 3))], [np.zeros(1)])
+    with pytest.raises(ValueError, match="may leave"):
+        certify_transfer(V, InterfaceNetwork(net, [-1.0], [1.0]), vehicle(), 0.4)
+    with pytest.raises(ValueError, match="positive semidefinite"):
+        GapModel(np.eye(1), [[1]], [[1]], [[-1.0]], [1], [1], [])
