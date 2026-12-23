@@ -1,0 +1,35 @@
+Example 1: reach the lowest row of 50 x 50 cells within 50 steps
+  single targets: 0 enabled (printed: none); pairs: 2401
+  transitions 46945 (printed 42391, ratio 1.11); alpha = beta N M L = 0.12 (printed 0.12)
+  guarantee: average over the cells, and at six cells with centres
+                              average   (0.5, -15.5)  (0.5, -5.5)  (0.5, 4.5)  (15.5, 4.5)  (-15.5, -15.5)  (24.5, -15.5)
+  printed (colours of Fig. 6)   0.344           0.84         0.69        0.00         0.76            0.24           0.36
+  source                        0.341          0.839        0.682       0.004        0.756           0.230          0.372
+  source, one row at a time     0.382          0.866        0.795       0.033        0.827           0.385          0.390
+  ddma, hull                    0.353          0.841        0.725       0.007        0.774           0.267          0.402
+  ddma                          0.395          0.867        0.816       0.051        0.827           0.430          0.419
+  single targets on edges       0.591          0.862        0.840       0.817        0.819           0.851          0.849
+  known law, hull               0.400          0.882        0.845       0.029        0.877           0.383          0.474
+  known law                     0.441          0.902        0.889       0.120        0.901           0.533          0.484
+  known law, edges              0.666          0.902        0.902       0.901        0.902           0.898          0.893
+Table I: double integrator, reach [-2, 2]^2 within 5 steps; printed values in brackets
+  grid     transitions STP    transitions MTP    alpha of the MTP
+  11 x 11       0 (    -)      2240 ( 1907)    Thm. 2: 0.0005; enabled pairs in place of N M: 0.0006 (0.0006)
+  15 x 15       0 (    -)      5462 ( 5592)    Thm. 2: 0.0019; enabled pairs in place of N M: 0.0021 (0.002)
+  18 x 18    6339 ( 6423)     22871 (26511)    Thm. 2: 0.0040; enabled pairs in place of N M: 0.0148 (0.01)
+  20 x 20   15550 (13155)     55256 (52580)    Thm. 2: 0.0061; enabled pairs in place of N M: 0.0355 (0.03)
+  22 x 22   23869 (22422)     83587 (90896)    Thm. 2: 0.0089; enabled pairs in place of N M: 0.0524 (0.05)
+  states with a positive guarantee [%], as computed / with lower bounds raised to 1e-4
+  grid     STP                     MTP
+  11 x 11  7.4 / 7.4 (   -)     57.9 / 63.6 (61.9)
+  15 x 15  4.0 / 4.0 (   -)     54.2 / 62.2 (62.2)
+  18 x 18  54.3 / 54.3 (54.3)     54.3 / 60.5 (66.0)
+  20 x 20  64.5 / 64.5 (62.5)     64.5 / 66.8 (68.5)
+  22 x 22  62.8 / 62.8 (61.1)     62.8 / 65.5 (66.9)
+  guarantee, average over the cells
+  grid     STP     MTP     ddma: single  pairs, hull  pairs
+  11 x 11  0.074   0.307   0.074         0.311        0.315
+  15 x 15  0.040   0.190   0.040         0.196        0.214
+  18 x 18  0.267   0.267   0.271         0.271        0.271
+  20 x 20  0.392   0.392   0.397         0.397        0.397
+  22 x 22  0.353   0.353   0.359         0.359        0.359
