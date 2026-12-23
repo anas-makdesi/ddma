@@ -290,3 +290,29 @@ def test_error_on_a_common_side_is_the_smaller_one():
     table = _ErrorTable((m,), cover, 0.05, 1)
     at = table.at(np.array([[-0.5], [0.0], [0.5]]), np.zeros((3, 1)))[:, 0]
     assert at[1] == min(at[0], at[2]) and at[0] != at[2]
+
+
+def test_no_statement_outside_the_cover_and_a_trivial_one_without_a_bound():
+    states = core.Box([-1.0], [1.0])
+    x = np.array([[0.5], [0.8]])
+    noise = core.GaussianNoise(0.0, std=[0.1])
+    cover = RectangularPartition.uniform(states.lo, states.hi, [4])
+    kw = {"cover": cover, "delta": 0.05}
+    system = fixed_error_system([DeepKernelModel(x, x, [0.5], [1.0], [0.1])], states, noise, **kw)
+    wide = RectangularPartition.uniform([-2.0], [2.0], [8])
+    goal = {"d": [core.Box([0.5], [1.0])]}
+    with pytest.raises(ValueError, match="cover"):
+        sparse_trace_bounds(system, wide, "F d", goal)
+    # a length scale far below the cells: no finite bound, so nothing is guaranteed
+    m = DeepKernelModel(x, x, [0.01], [1.0], [0.1])
+    assert np.all(np.isinf(m.error_bound(*cover.cell_boxes(np.arange(4)), 0.05)))
+    r = sparse_trace_bounds(fixed_error_system([m], states, noise, **kw), cover, "F d", goal)
+    q = r.index_of(np.array([[-0.9], [0.9]]))
+    assert np.allclose(r.lower[q], [0, 1]) and np.allclose(r.upper[q], 1)
+
+
+def test_many_features():
+    d = 12
+    g = GaussianProcess(np.zeros((1, d)), np.zeros(1), 1.0, signal=1.0, noise=0.1)
+    e = g.sample_error(np.full((1, d), -1.8), np.full((1, d), 1.8), 0.05)
+    assert np.isfinite(e).all() and e[0, 0] > 1

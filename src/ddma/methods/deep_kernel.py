@@ -343,11 +343,22 @@ class _ErrorTable:
         lo, hi = cover.cell_boxes(np.arange(cover.n_cells))
         volume = np.prod(hi - lo, axis=1)
         share = delta * volume / volume.sum() / (len(models) * models[0].n_out)
-        self.table = np.stack([m.error_bound(lo, hi, share, pieces=pieces) for m in models])
+        table = np.stack([m.error_bound(lo, hi, share, pieces=pieces) for m in models])
+        # No bound (infinity) means that nothing is known about the next state. An interval of
+        # this length around the mean says the same: it holds the best and the worst place for
+        # every cell of the cover.
+        far = np.maximum(np.abs(cover.lo), np.abs(cover.hi)) + (cover.hi - cover.lo)
+        largest = max(np.abs(m.mean(0.5 * (lo + hi))).max() for m in models)
+        self.table = np.minimum(table, 1e6 * (far.max() + largest))
+
+    def _inside(self, lo, hi):
+        slack = 1e-9 * (self.cover.hi - self.cover.lo)
+        if np.any(lo < self.cover.lo - slack) or np.any(hi > self.cover.hi + slack):
+            raise ValueError("the error of the model is bounded on the states of the cover only")
 
     def at(self, x, u):
-        """The bound of the cell of each state, the smallest one on a common side of cells; outside
-        the grid that of the nearest cell."""
+        """The bound of the cell of each state, the smallest one on a common side of cells."""
+        self._inside(x, x)
         a = np.asarray(u)[:, 0].astype(int)
         x = np.clip(x, self.cover.lo, self.cover.hi)
         at = np.stack(np.unravel_index(self.cover.index_of(x), self.cover.shape), axis=1)
@@ -362,6 +373,7 @@ class _ErrorTable:
 
     def over(self, x_lo, x_hi, u):
         """The largest bound of the cells that meet each box."""
+        self._inside(x_lo, x_hi)
         first, last = self.cover.box_to_cells(x_lo, x_hi)
         # a box that ends on a side of a cell does not need the cell behind it: the bound of a cell
         # holds on its closure, as the error is continuous

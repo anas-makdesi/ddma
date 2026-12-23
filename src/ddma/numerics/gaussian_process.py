@@ -251,7 +251,7 @@ class GaussianProcess:
                 if n <= 4:
                     radius = np.sqrt(chdtri(count, b * 0.5**n))
                 else:  # Chernoff bound, R-0133, item 4
-                    radius = np.sqrt(count) + np.sqrt(-2 * (np.log(b) - n * np.log(2)))
+                    radius = np.sqrt(float(count)) + np.sqrt(-2 * (np.log(b) - n * np.log(2)))
                 more = (n <= last) & ~wide
                 term = np.where(more, radius * np.exp(np.where(more, log_power, 0.0)), term)
                 rest = rest + np.where(more, term, 0.0)

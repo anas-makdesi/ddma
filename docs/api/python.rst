@@ -1741,6 +1741,7 @@ Networks with random noise as dynamics, for goals on finite runs (wave 8; see
 .. autofunction:: ddma.methods.stochastic_network.refine_for_trace
 .. autoclass:: ddma.methods.stochastic_network.TraceRefinement
    :members: volume
+
 Systems learned with Gaussian processes on the features of a network, and goals on finite runs for
 sparse models with many cells (wave 9; see :doc:`../methods/reed2023promises`):
 
