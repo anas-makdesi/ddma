@@ -55,8 +55,6 @@ class GaussianProcess:
         self.signal, self.noise = float(signal), float(noise)
         if np.any(self.ell <= 0) or self.signal <= 0 or self.noise <= 0:
             raise ValueError("lengthscales, signal and noise must be positive")
-        # distances are taken from the middle of the data: far from the origin they would cancel
-        self._middle = 0.5 * (self.Z.min(axis=0) + self.Z.max(axis=0))
         K = self.kernel(self.Z, self.Z)
         K[np.diag_indices_from(K)] += self.noise**2
         self._L = cholesky(K, lower=True)
@@ -74,10 +72,11 @@ class GaussianProcess:
 
     def kernel(self, a, b) -> np.ndarray:
         """:math:`\\kappa` between the rows of ``a`` and ``b``."""
-        a = (np.asarray(a, float) - self._middle) / self.ell
-        b = (np.asarray(b, float) - self._middle) / self.ell
-        sq = (a * a).sum(1)[:, None] + (b * b).sum(1) - 2 * a @ b.T
-        return self.signal**2 * np.exp(-0.5 * np.maximum(sq, 0.0))
+        from scipy.spatial.distance import cdist
+
+        # from the differences: |a|^2 + |b|^2 - 2 a.b cancels far from the origin
+        a, b = np.asarray(a, float) / self.ell, np.asarray(b, float) / self.ell
+        return self.signal**2 * np.exp(-0.5 * cdist(a, b, "sqeuclidean"))
 
     def mean(self, z) -> np.ndarray:
         """:math:`\\mu(z)` (k, m)."""
@@ -94,13 +93,11 @@ class GaussianProcess:
         """The derivative of :math:`\\mu` (k, m, d)."""
         z = np.atleast_2d(np.asarray(z, float))
         K = self.kernel(z, self.Z)
-        first = (
-            K
-            @ (self.alpha[:, :, None] * (self.Z - self._middle)[:, None, :]).reshape(
-                len(self.Z), -1
-            )
-        ).reshape(len(z), self.n_out, self.n_in)
-        return (first - (K @ self.alpha)[:, :, None] * (z - self._middle)[:, None, :]) / self.ell**2
+        parts = [
+            (K * (self.Z[:, i] - z[:, i, None])) @ self.alpha / self.ell[i] ** 2
+            for i in range(self.n_in)
+        ]
+        return np.stack(parts, axis=2)
 
     def _resolved(self) -> bool:
         """Whether double precision resolves the posterior variance. Rounding changes the kernel

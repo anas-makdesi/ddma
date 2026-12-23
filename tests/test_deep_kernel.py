@@ -346,6 +346,18 @@ def test_data_far_from_the_origin_give_the_same_bounds():
         assert np.allclose(a, near.sample_error(q, q + 0.125, 0.01), rtol=1e-4)
 
 
+def test_two_groups_of_data_far_apart():
+    """The same for data that are spread widely, so that no centre helps."""
+    x = np.linspace(-3, 3, 13)[:, None]
+    near = GaussianProcess(x, np.sin(x), 1.0, noise=0.01)
+    both = np.vstack([x - 2.0**26, x + 2.0**26])
+    far = GaussianProcess(both, np.sin(np.vstack([x, x])), 1.0, noise=0.01)
+    q = np.arange(-24, 25)[:, None] / 8.0
+    for off in (-(2.0**26), 2.0**26):
+        assert np.allclose(far.mean(q + off), near.mean(q), atol=1e-6)
+        assert np.allclose(far.std(q + off), near.std(q), atol=1e-6)
+
+
 def test_no_small_bound_when_rounding_hides_the_variance():
     """Signal / noise = 1e8: the variance of 1e-4 at the data point disappears next to 1e12."""
     g = GaussianProcess([[0.5]], [[0.5]], 1.0, signal=1e6, noise=0.01)
@@ -368,7 +380,9 @@ def test_nothing_known_on_a_grid_far_larger_than_the_cover():
         [m], X, core.GaussianNoise(0.0, std=[0.1]), cover=RectangularPartition([[-1.0, 1.0]]),
         delta=0.05,
     )  # fmt: skip
-    lo, hi = system.nominal_box(np.array([[-1.0]]), np.array([[1.0]]), *2 * [np.zeros((1, 1))])
+    lo, hi = system.noise_form.nominal_box(
+        np.array([[-1.0]]), np.array([[1.0]]), *2 * [np.zeros((1, 1))]
+    )
     assert lo[0, 0] < -1e90 and hi[0, 0] > 1e90
     grid = RectangularPartition([[-1e9, -1.0, 1.0, 1e9]])
     sides = [core.Box([-1e9], [-1.0]), core.Box([1.0], [1e9])]
