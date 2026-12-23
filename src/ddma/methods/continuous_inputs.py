@@ -710,14 +710,16 @@ class ContinuousInputTransitions(StochasticModel):
         _refuse_missing(self.model, states)
         if not states.size:
             return np.zeros(0)
-        # the finite model numbers the inputs asked for the same state 0, 1, ...
-        order = np.argsort(states, kind="stable")
-        number = np.empty(states.size, np.int64)
-        number[order] = np.arange(states.size) - np.searchsorted(states[order], states[order])
-        k, n = int(number.max()) + 1, self.n_states
-        lower, upper = np.zeros((2, n, k, n))
-        lower[states, number], upper[states, number] = _checked(self.model, states, inputs)
-        return _rows(lower, upper).mean(V, highest, states * k + number, backend)
+        out, left, n = np.empty(states.size), np.arange(states.size), self.n_states
+        lo, hi = _checked(self.model, states, inputs)
+        while left.size:  # one model holds one input per state
+            _, first = np.unique(states[left], return_index=True)
+            at = left[first]
+            lower, upper = np.zeros((2, n, 1, n))
+            lower[states[at], 0], upper[states[at], 0] = lo[at], hi[at]
+            out[at] = _rows(lower, upper).mean(V, highest, states[at], backend)
+            left = np.delete(left, first)
+        return out
 
 
 def expected_reward(

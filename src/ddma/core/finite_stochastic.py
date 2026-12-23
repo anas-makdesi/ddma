@@ -47,14 +47,14 @@ probability 0.905, for ever with probability 0. A new form needs
 :meth:`StochasticTransitions.extreme` and :meth:`StochasticTransitions.confined` for that.
 
 **Inputs that are not numbered.** The N-step solvers do not ask for a mean per input number but
-what the best input of a state is (:meth:`StochasticModel.best_input`). A model with numbered
-inputs answers from the table of its means. A model whose input is a vector from a continuous set
-answers by an optimisation, which may miss a little: it also says how much no input exceeds, and
-the solvers carry that through all steps (R-0137). :class:`StochasticModel` holds this contract
-and the N-step solvers, :class:`StochasticTransitions` is the part with numbered inputs. The first
-model with input vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`.
-Solvers without a time limit, products with automata, costs and relations to a real system need
-numbered inputs so far.
+what the best input of a state is (:meth:`StochasticModel.best_input`).
+:class:`StochasticTransitions` (numbered inputs) answers from the table of its means. A model whose
+input is a vector from a continuous set answers by an optimisation, which may miss a little: it
+also says how much no input exceeds, and the solvers carry that through all steps (R-0137).
+:class:`StochasticModel` holds this contract and the N-step solvers. The first model with input
+vectors is :class:`ddma.methods.continuous_inputs.ContinuousInputTransitions`. Solvers without a
+time limit, products with automata, costs and relations to a real system need
+:class:`StochasticTransitions` so far.
 
 **What the numbers are about.** They are probabilities of the finite model. That they bound
 those of a concrete system is the claim of a relation between the two, which this module does
@@ -166,8 +166,9 @@ class ProbabilityResult:
       has the shape (|Q|,), the same input at every step.
     - ``limit`` (|Q|,): no controller (with a given policy: not this policy) guarantees more than
       this, so ``limit - lower`` is how much the solver may have missed. It is there without a
-      time limit, and with one when the best inputs are found by an optimisation over a
-      continuous set. None: ``lower`` is itself the largest guarantee.
+      time limit, and with one when the best inputs are found by a search that may miss a little
+      (:class:`StochasticModel`). None: ``lower`` is itself the largest guarantee; with a given
+      policy only that no other number was computed.
     """
 
     lower: np.ndarray
@@ -397,8 +398,8 @@ class StochasticModel:
 
     def _unlimited(self, goal, free, policy, safety: bool) -> ProbabilityResult:
         raise NotImplementedError(
-            f"{type(self).__name__} has no numbered inputs, which problems without a time limit "
-            "need: give a horizon"
+            f"{type(self).__name__} is not a StochasticTransitions, which problems without a time "
+            "limit need: give a horizon"
         )
 
     def _probability(self, last, settled, free, horizon, policy, backend, upper):
@@ -414,7 +415,8 @@ class StochasticModel:
         """Backward recursion ``value = reward + gain * best mean`` from ``last``: ``(lower,
         limit, upper, inputs)``. ``free``: the states where an input matters; the other states,
         and free states without an enabled input, have the value ``settled`` at every step before
-        the last. ``limit`` is None when ``lower`` is exact, ``upper`` when it is not asked for.
+        the last. ``limit`` is None when ``lower`` is exact or the policy is given, ``upper`` when
+        it is not asked for.
         ``probability``: the goal is a probability, so cut the values off at 0 and 1 (R-0137)."""
         if horizon != int(horizon) or horizon < 0:
             raise ValueError("horizon must be a non-negative integer")
