@@ -2088,6 +2088,21 @@ Small random models learned from a controller, and checks of their error (wave 8
 .. autoclass:: ddma.methods.noise_partitioning.ClusterBounds
    :members: improved
 
+.. automodule:: ddma.methods.verified_input_sets
+   :no-members:
+.. autoclass:: ddma.methods.verified_input_sets.InputBoxes
+   :members:
+.. autofunction:: ddma.methods.verified_input_sets.reach_avoid_sets
+.. autoclass:: ddma.methods.verified_input_sets.VerifiedInputSets
+   :members: wrap, cell_of, at, input_set
+.. autofunction:: ddma.methods.verified_input_sets.largest_radius
+.. autoclass:: ddma.methods.verified_input_sets.PredictiveSelector
+   :members: predict, choose, run
+.. autoclass:: ddma.methods.verified_input_sets.Run
+   :members: cost
+.. autofunction:: ddma.methods.verified_input_sets.quadratic_cost
+.. autofunction:: ddma.methods.verified_input_sets.nearest_target_center
+
 Progress facts (core change CR-2):
 
 .. autoclass:: ddma.core.ProgressFact
