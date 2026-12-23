@@ -19,11 +19,13 @@ Fig. 3, noise multiplies, 0.1 as standard deviation
   2215 cells; 16365 points: 89.1% equal, opposite answers at 5
   answered only here 10.0%, only in the picture 0.8%
   upper left (x1 < 0.375, x2 > 0.5): yes on 95.1%, in the picture on 65.4%
-  only 8 steps, 64 x 64 cells: yes on 40.3% of it
-  only 10 steps, 64 x 64 cells: yes on 56.9% of it
-  only 11 steps, 64 x 64 cells: yes on 66.7% of it
-  only 12 steps, 64 x 64 cells: yes on 76.7% of it
-  only 14 steps, 64 x 64 cells: yes on 89.1% of it
+  the same on 64 x 64 equal cells, yes on
+  only 8 steps: 40.3%
+  only 10 steps: 56.9%
+  only 11 steps: 66.7%
+  only 12 steps: 76.7%
+  only 14 steps: 89.1%
+  no limit on the steps: 89.6%
 Fig. 4(d), linear system, noise N(0, 0.1^2)
   556 cells; 4096 points: 96.7% equal, opposite answers at 1
   answered only here 0.9%, only in the picture 2.4%

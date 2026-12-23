@@ -165,10 +165,15 @@ def fig_3() -> None:
     model = core.interval_abstraction(system, grid, core.FinitePointPartition(system.input_space))
     goal_, bad = masks(grid, GOAL_3, AVOID_3)
     transitions = model.abstract.stochastic_transitions()
-    for N in (8, 10, 11, 12, 14):
-        low = transitions.reach_avoid_probability(goal_, bad, N).lower[:-1].reshape(64, 64)
-        yes = (low >= P).repeat(2, 0).repeat(2, 1)
-        print(f"  only {N} steps, 64 x 64 cells: yes on {np.mean(yes[left]):.1%} of it")
+    print("  the same on 64 x 64 equal cells, yes on")
+    for N in (8, 10, 11, 12, 14, None):
+        if N is None:
+            low = core.probability_bounds(model, None, target=goal_, avoid=bad).lower
+        else:
+            low = transitions.reach_avoid_probability(goal_, bad, N).lower
+        yes = (low[:-1].reshape(64, 64) >= P).repeat(2, 0).repeat(2, 1)
+        steps = "no limit on the steps" if N is None else f"only {N} steps"
+        print(f"  {steps}: {np.mean(yes[left]):.1%}")
 
 
 def fig_4() -> None:

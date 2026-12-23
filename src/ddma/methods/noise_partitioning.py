@@ -23,7 +23,7 @@ symmetric is turned into an interval model on the cells of a grid.
 
 What ddma adds or does differently (statements and proofs: ``R-0125``):
 
-- products and sums with any sign, not only with positive numbers;
+- products with any sign, not only with positive numbers;
 - ``rule="shift"``: for a law made of parts with log-concave densities, the smallest and largest
   probability over the box of noise-free successors (``R-0090``), never worse than the best pieces.
   Use it when the law allows it: with ``"pieces"`` a finer grid does not close the gap. If images
@@ -94,6 +94,7 @@ class Mixture1D:
             raise ValueError("a mixture needs one weight per component")
         if not (np.all(np.isfinite(w)) and np.all(w > 0) and abs(w.sum() - 1.0) <= 1e-12):
             raise ValueError("the weights must be positive and sum to 1")
+        w = w / w.sum()
         w.setflags(write=False)
         self.weights = w
         self.lower = float(min(c.lower for c in self.components))
@@ -125,7 +126,7 @@ class Mixture1D:
 
     def sample(self, rng, n: int):
         """``n`` independent draws."""
-        which = rng.choice(self.weights.size, size=int(n), p=self.weights / self.weights.sum())
+        which = rng.choice(self.weights.size, size=int(n), p=self.weights)
         out = np.empty(int(n))
         for k, c in enumerate(self.components):
             at = np.flatnonzero(which == k)
@@ -167,7 +168,8 @@ def sure_noise(a, b, z_lo, z_hi, enters: str = "add") -> tuple:
     interval, empty when ``lo > hi``. Arrays are matched entry by entry.
 
     These are :math:`(\\epsilon_3, \\epsilon_4)` of `skovbekk2023formal`, Cor. 2 and, for positive
-    numbers, Cor. 3; any sign: ``R-0125``, item 2."""
+    numbers, Cor. 3 (which print 0, 0 where the interval here is empty); any sign: ``R-0125``,
+    item 2."""
     a, b, z_lo, z_hi = _numbers(a, b, z_lo, z_hi, enters)
     l1, h1 = _solve(a, b, z_lo, enters)
     l2, h2 = _solve(a, b, z_hi, enters)
@@ -258,7 +260,8 @@ def _range_by_shift(law, a, b, z_lo, z_hi, enters):
         (law, np.maximum(z_lo, 0.0), np.maximum(z_hi, 0.0), z_hi >= 0),
         (mirrored, np.maximum(-z_hi, 0.0), np.maximum(-z_lo, 0.0), z_lo < 0),
     ):
-        p, q = coordinate_range(one, a, b, 0.0, 0.0, s_lo, s_hi)
+        with np.errstate(over="ignore"):  # a target edge at 0: best scale 1 / tiny
+            p, q = coordinate_range(one, a, b, 0.0, 0.0, s_lo, s_hi)
         lo, hi = np.where(there, np.minimum(lo, p), lo), np.where(there, np.maximum(hi, q), hi)
     return lo, hi
 
@@ -286,8 +289,9 @@ def piecewise_landing_range(post_lo, post_hi, prob, targets, *, inner=None) -> t
         raise ValueError("post_lo and post_hi need the shape (K, M, n) and prob the shape (M,)")
     if not np.all(post_lo <= post_hi):  # also refuses NaN
         raise ValueError("the boxes of the successors must satisfy lo <= hi")
-    if not np.all(prob >= 0) or prob.sum() > 1 + 1e-9:
+    if not np.all(prob >= 0) or prob.sum() > 1 + 1e-12:
         raise ValueError("prob must be nonnegative and sum to at most 1")
+    prob = prob / max(prob.sum(), 1.0)
     t_lo, t_hi, _ = _target_boxes(targets, post_lo.shape[2])
     if not np.all(t_lo <= t_hi):
         raise ValueError("the target boxes must satisfy lo <= hi")
@@ -300,7 +304,7 @@ def piecewise_landing_range(post_lo, post_hi, prob, targets, *, inner=None) -> t
     for j in range(t_lo.shape[0]):
         inside = np.all((post_lo >= t_lo[j]) & (post_hi <= t_in[j]), axis=2)
         meets = np.all((post_lo <= t_hi[j]) & (post_hi >= t_lo[j]), axis=2)
-        # through the complement as well, so that "every piece" gives exactly 1
+        # exactly 1 (0) when every piece counts (none does) and no mass is missing
         lo[:, j] = np.maximum(inside @ prob - slack, 0.0)
         hi[:, j] = np.minimum(meets @ prob + rest + slack, 1.0)
         lo[:, j] = np.where(inside.all(axis=1) & (rest == 0.0), 1.0, lo[:, j])
@@ -371,7 +375,11 @@ class ComponentNoiseSystem(StochasticSystem):
             raise TypeError("the landing probability depends on the disturbance: give w")
         X, U, W, one_x = self._point_rows(x, u, w)
         lo, hi, one_a = _target_boxes(targets, self.n_x)
+        if not np.all(lo <= hi):
+            raise ValueError("the target boxes must satisfy lo <= hi")
         z = np.asarray(self.dynamics.nominal(X, U, W), float)
+        if z.shape != X.shape or not np.all(np.isfinite(z)):
+            raise ValueError(f"the noise-free successors must be finite, with shape {X.shape}")
         p = 1.0
         for i, law in enumerate(self.law.components):
             v = _solve(lo[None, :, i], hi[None, :, i], z[:, None, i], self.enters[i])
@@ -395,6 +403,8 @@ class ComponentNoiseSystem(StochasticSystem):
         z_lo, z_hi = (np.asarray(v, float) for v in self.nominal_box(x_lo, x_hi, u_lo, u_hi))
         if z_lo.shape != (k, n) or z_hi.shape != (k, n):
             raise ValueError(f"nominal_box must return two arrays of shape ({k}, {n})")
+        if not np.all(np.isfinite(z_lo) & np.isfinite(z_hi) & (z_lo <= z_hi)):
+            raise ValueError("the boxes of nominal_box must be bounded and satisfy lo <= hi")
         of = _range_by_pieces if self.rule == "pieces" else _range_by_shift
         p_lo, p_hi = np.ones((2, k, lo.shape[0]))
         possible = np.ones(p_hi.shape, bool)
@@ -425,7 +435,7 @@ def component_noise_system(
     - ``noise``: independent coordinates with known laws, one per state, for example
       ``IndependentNoise([Mixture1D([0.5, 0.5], [Uniform1D(-2, -1), Uniform1D(1, 2)]), ...])``. For
       :math:`B \\varsigma` with a matrix the sums :math:`b_i^\\top \\varsigma` are in general
-      dependent (`skovbekk2023formal`, Remark 3, speaks of correlated ones): not covered;
+      dependent: not covered;
     - ``enters``: ``"add"`` or ``"multiply"``, one for all coordinates or one each;
     - ``nominal_box``: a :class:`~ddma.core.BoxDynamics` or a function with the signature of its
       ``successor_box``; default: that of ``nominal``."""
@@ -616,7 +626,11 @@ def cluster_bounds(
         raise TypeError("clusters need an interval model on a full grid (interval_abstraction)")
     if abstraction.method is None or abstraction.method.name != "ddma.core.interval_abstraction":
         raise TypeError("clusters need a result of interval_abstraction")
-    if not _is_model_of(abstraction, system) or not has(system, LandingRanges):
+    if (
+        not _is_model_of(abstraction, system)
+        or abstraction.concrete.disturbance is not system.disturbance
+        or not has(system, LandingRanges)
+    ):
         raise ValueError("abstraction is not a model of this system")
     if not has(system.law, BoxProbability):
         raise ValueError(

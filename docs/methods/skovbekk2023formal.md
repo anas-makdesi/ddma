@@ -67,11 +67,11 @@ neighbouring successors as one larger target, for which the bounds are tighter. 
 | Source | ddma |
 |---|---|
 | product: "without loss of generality" positive numbers | any sign; the possible noise values can then be two intervals (R-0125, item 2) |
-| uncorrelated noise coordinates | independent ones: the product of the probabilities needs it |
+| uncorrelated noise coordinates (Thm. 2) | independent ones: the product of the probabilities needs it |
 | best pieces only | also the exact range over the box of successors, for mixtures too |
 | which cells to join: left open | boxes that grow layer by layer from the best successor; the best of them is kept |
 | Alg. 1 updates the numbers in place, also with a time limit | one sweep per step with a time limit (R-0125, item 5) |
-| Alg. 1 stops after one pass | sweeps until nothing changes |
+| Alg. 1 is one pass that can be repeated until nothing improves | repeated until no number changes by more than `tol`, at most `sweeps` times |
 | Taylor models for the Duffing oscillator | sampled derivatives in the reproduction, without proof |
 
 ## Reproduction
@@ -89,23 +89,25 @@ with the same answer (yes, no, undecided), "opposite" a yes against a no.
 | Fig. 5, Duffing oscillator, 10 steps | 8419 | 94.9 % | 0 of 65,366 | no proof for the boxes |
 
 - **The system of Fig. 2** is taken from another paper and not printed. Case Study 1 of `lahijanian2015formal` gives the picture.
-- **Fig. 3.** In the upper left corner the state walks down to the goal in many steps. ddma answers yes on 94 % of it, the picture on 65 %.
-  With only 11 steps ddma has 67 %, so the iteration behind the picture was probably stopped early (inferred).
+- **Fig. 3.** In the upper left corner the state walks down to the goal in many steps. The picture has yes on 65 % of it, ddma on 94 %
+  (95 % with 0.1 as standard deviation). On a uniform grid of $64 \times 64$ cells and with 0.1 as standard deviation it is 90 % without a step limit and 67 % with only 11 steps, so the iteration behind the picture was probably stopped early (inferred).
 - **Alg. 1** on the 64 cells of Fig. 4(a), with the known system: 12 cells become 16 with yes, 16 undecided become 12; the
   lower bound rises by 0.073 on average in 24 cells. The paper has 0.10 in 8 cells for its learned model.
 
 ## Known issues
 
-- **Fig. 2 does not follow from the printed formula (Cor. 2). Important.** The paper reports that its lower bounds differ
-  from those of a method with the exact range by $8 \cdot 10^{-4}$ on average and 0.02 at most. The formula gives 0.061 on average and
-  0.30 at most on $16 \times 16$ cells, and the difference grows on finer grids: 0.106 and 0.45 on $64 \times 64$. Reason: images are half as wide as the cells,
-  so for any size of the cells only the middle half of the noise values is sure in each coordinate, and 75 % of the probability
-  stays open (R-0125, item 4). The picture agrees with the exact range on 99.5 % of the square, so it was probably made with it (inferred).
+- **The printed accuracy of Fig. 2 could not be obtained from Cor. 2. Important.** The paper reports that its lower bounds differ
+  from those of a method with the exact range by $8 \cdot 10^{-4}$ on average and 0.02 at most. It does not say on which grid. On uniform grids the formula gives 0.061 on average and
+  0.30 at most for $16 \times 16$ cells, and the difference grows on finer ones: 0.106 and 0.45 for $64 \times 64$. Reason: images are half as wide as the cells.
+  In each coordinate only half of the noise values that lead from the middle of the image into a target are sure, whatever the size of the cells, and 75 % of the probability
+  stays open (R-0125, item 4). Joining cells (Alg. 1) removes the average gap for $16 \times 16$ cells (−0.002), but not the largest (0.098).
+  The picture agrees with the exact range on 99.5 % of the square, so it may have been made with it (inferred).
   `gracia2026optimality`, Thm. 4, shows a related limit. The bounds are correct, only loose.
 - **Eqs. (4b) and (7b)** are printed with $= \emptyset$ where $\ne \emptyset$ is meant.
-- **Thm. 2** counts $(3 + 2d)^n$ pieces. Two are enough for each pair of cells (R-0125, item 1). In Cor. 2 the cases for
-  $\epsilon_3, \epsilon_4$ always give $A - C$ and $B - D$.
-- **Uncorrelated is not enough** (Thm. 2, Remark 3): the proof multiplies probabilities.
+- **Thm. 2** counts up to $(3 + 2d)\,n$ pieces. For each pair of cells two are enough for the lower and two for the upper bound (R-0125, item 1). The cases of Cor. 2 for
+  $\epsilon_3, \epsilon_4$ all give $A - C$ and $B - D$, except Case 1, where that interval is empty and the source prints 0, 0.
+- **Uncorrelated is not enough.** Thm. 2 asks for uncorrelated coordinates. Working coordinate by coordinate, as Cors. 2 and 3 do,
+  needs the product of the probabilities, hence independence (example in R-0125).
 - **Alg. 1 with a time limit** can return a lower bound that is too large (example in R-0125, item 5). The figures that use it have no limit.
 - **More than one input** and split cells are not covered by `cluster_bounds`.
 

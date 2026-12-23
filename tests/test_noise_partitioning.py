@@ -1,6 +1,7 @@
 """Interval models by cutting the noise into pieces (Skovbekk, Laurenti, Frew, Lahijanian 2023)."""
 
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -351,3 +352,47 @@ def test_boxes_of_the_car_contain_successors(paper):
     for _ in range(20):
         y = system.dynamics.nominal(lo + (hi - lo) * rng.random((200, 3)), None, None)
         assert np.all((y >= a - 1e-12) & (y <= b + 1e-12))
+
+
+@pytest.mark.parametrize("rule", ["pieces", "shift"])
+@pytest.mark.parametrize("enters", ["add", "multiply"])
+def test_wrong_boxes_and_successors_are_refused(rule, enters):
+    X, noise = core.Box([-1.0], [2.0]), core.GaussianNoise(0.0, std=[0.02])
+    nominal = core.DiscreteTimeSystem(
+        lambda x, u, w: np.where(x > 1, np.nan, -0.5 * x), X, core.FiniteSet([[0.0]])
+    )
+    for box in (
+        lambda a, b, u, v: (-0.5 * a, -0.5 * b),  # ends not swapped
+        lambda a, b, u, v: (a * np.nan, b * np.nan),
+        lambda a, b, u, v: (a - np.inf, b),
+    ):
+        s = component_noise_system(nominal, noise, enters=enters, rule=rule, nominal_box=box)
+        with pytest.raises(ValueError, match="nominal_box"):
+            s.landing_range([[0.5]], [[1.5]], [[0.0]], [[0.0]], core.Box([-0.55], [-0.45]))
+    with pytest.raises(ValueError, match="finite"):
+        s.landing_probability([1.5], [0.0], core.Box([-1.0], [1.0]))
+    with pytest.raises(ValueError, match="lo <= hi"):
+        s.landing_probability([1.0], [0.0], ([[1.0]], [[-1.0]]))
+
+
+def test_clusters_refuse_a_model_for_other_disturbances():
+    def system(size):
+        nominal = core.DiscreteTimeSystem(
+            step, core.Box([-1.0], [1.0]), core.FiniteSet([[0.0]]),
+            disturbance=core.Uncertainty(core.Box([-size], [size])), n_w=1,
+        )  # fmt: skip
+        return component_noise_system(
+            nominal, core.GaussianNoise(0.0, std=[0.1]),
+            nominal_box=lambda a, b, u, v: (0.5 * a - size, 0.5 * b + size),
+        )  # fmt: skip
+
+    def step(x, u, w):
+        return 0.5 * x + (0.0 if w is None else w)
+
+    small, big = system(0.05), system(1.0)
+    big = replace(small, disturbance=big.disturbance, nominal_box=big.nominal_box)
+    _, model = model_of(small, [8])
+    inside = np.append(np.ones(8, bool), False)
+    assert cluster_bounds(small, model, 5, safe=inside).lower.max() > 0.9
+    with pytest.raises(ValueError, match="not a model"):
+        cluster_bounds(big, model, 5, safe=inside)
